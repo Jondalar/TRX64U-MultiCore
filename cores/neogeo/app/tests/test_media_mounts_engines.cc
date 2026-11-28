@@ -385,7 +385,12 @@ static std::vector<Prof> profiles()
         n.name = "neogeo"; n.cfg = "/usb0/cores/neogeo/neogeo.cfg"; n.base = &neogeo_desc; n.game = true;
         n.make_io = [] { return (CoreIo *)new NeoIo; };
         n.world = [](FakeFs &fs) { fs.put("/usb0/a.neo", neo_file(1)); fs.put("/usb0/b.neo", neo_file(2)); };
-        n.prep = [](Run &r) { snprintf(r.c.cor_path, sizeof(r.c.cor_path), "/usb0/cores/neogeo/neogeo.cor"); };
+        n.prep = [](Run &r) {
+            snprintf(r.c.cor_path, sizeof(r.c.cor_path), "/usb0/cores/neogeo/neogeo.cor");
+            static const Bytes bios(0x20000, 0x5A);                                  // D12: a start without a system ROM is a failure of its own; the host stages one as it does at the board
+            OpIn in = in_blob("data", bios.data(), (uint32_t)bios.size());
+            r.op("neogeo.put_bios_uni", &in, 1);
+        };
         n.cases = { game_case("neogeo.run", "/usb0/a.neo", "/usb0/b.neo") };
         v.push_back(n);
     }

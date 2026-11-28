@@ -260,6 +260,7 @@ Neo Geo CD (drive, LC8951, CDDA, CD-DA audio); encrypted sets (no on-the-fly dec
     and writing the DDR2 <w> ms)`. Generic: `CoreCtx::job_note` (ctx.h), shown by `MenuCtl::job_text` and the status line of `tick`; `tick` raises the pump close for a task
     with `closes_menu` that ended without an error or a cancel (only the Neo Geo's folder task has `pick_dir` and `closes_menu` among all records and descriptors).
   - **Units (Mac, `CA_GROUP=neogeo CA_UNITS="neogeo neogeo_menuctl" tests/coreapp/run.sh`):** `test_neogeo: 205 checks, 0 failed`, `test_neogeo_menuctl: 18 checks, 0 failed`.
+  - **CI fix (PR #169, job neogeo B, step 8):** `neogeo_mounts` failed 17 checks because its world staged no BIOS, and D12 now answers a release with no system ROM as the start's error (-7 = OPE_FAILED, mount 1). The world stages the Universe BIOS through `neogeo.put_bios_uni` as the host does; no product code changed. `CA_GROUP=neogeo` and `CA_GROUP=shared` pass.
     test_neogeo: the folder set below 64 MB needs no copy (both C pairs straight); the same set in 64 KB steps gives the same DDR2 bytes and registers, the plan only at the end;
     above 64 MB a pair is one unmasked copy and a lone c2 one copy with mask 1, every byte where the core's map says; the job through the operation (2.2 MB, at least 2 steps, the
     percentage rising, the note, the machine held until the last step), a cancel, a release whose card move never finishes (the start's error, then the notice of a cold reset).
