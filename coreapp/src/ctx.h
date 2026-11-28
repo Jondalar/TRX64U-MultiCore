@@ -96,6 +96,7 @@ struct CoreCtx {
     bool job_cancel;                      // the caller wants the running job dropped (the partial file is removed)
     int job_pct;                          // 0-100, written by the operation
     char job_path[260];                   // the file being written, written by the operation once it is placed
+    char job_note[96];                    // T143 D10: what a job that writes no file is doing now (the menu shows it instead of the task's generic text); emptied by the menu at each start
     // The files the core's bundle installs on the card (record 8, instfiles.h): the application sets it, null in builds that link no bundle; -1 = cannot write.
     int (*install_files)(CoreCtx *c);
     // T260 P7: the application host's dialogs for a core whose code asks the person (coredlg.h); null in builds that have none (tests, before the start).

@@ -171,7 +171,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T140 | 3 | 🔨 | Analogue picture on the A/V port: S-Video and composite, PAL and NTSC | S3 AV + 5.17 done 11-18 (Alex: shipped = done); open: CP/M hang after reset (5.19), load stop, T170 SRQ | [T140](docs/todo/T140.md) |
 | T141 | 3 | 🔨 | USB keyboard types into every core (C128 extra keys, Amiga raw keys), not only the menus | Board steps closed 11-18; open: USB Ctrl+Amiga+Amiga reset, caps LED (left out, decide with Alex) | [T141](docs/todo/T141.md) |
 | T142 | 3 | 🔨 | SNES as a large core from MiSTer SNES (snestang Verilog) | Board 11-02: sound correct (BRR sign), USB pad ok; S10 closed 11-18; open: menu verdict text | [T142](docs/todo/T142.md) |
-| T143 | 3 | 🔨 | Neo Geo as a large core from MiSTer NeoGeo | Stripes + S5 done 11-18 (Alex: shipped = done); USB pad ok 11-02 (T156); load progress open | [T143](docs/todo/T143.md) |
+| T143 | 3 | 🔨 | Neo Geo as a large core from MiSTer NeoGeo | 11-28 board FAIL (no start, slow silent folder load): D10-D12 built (job with progress, menu closes); board step open | [T143](docs/todo/T143.md) |
 | T146 | 3 | ✅ | The host menu is on the screen at once: a saved picture of the last menu, LVGL builds behind it | Done 11-15 (Alex: in builds for weeks) | [T146](docs/todo/T146.md) |
 | T147 | 3 | 📅 | A logo on the host app's start screen | Planned (Alex 10-28); no spec | [T147](docs/todo/T147.md) |
 | T152 | 3 | ✅ | Our update as .txu (host, app), split from foreign firmware; flash locked under large cores (F8) | Done 11-15 (Alex: in builds for weeks) | [T152](docs/todo/T152.md) |

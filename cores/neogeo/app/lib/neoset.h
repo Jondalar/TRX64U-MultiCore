@@ -90,6 +90,24 @@ uint32_t neo_cfg_word(const NeoSetInfo &s, bool adpcma_ext);
 // Streams the files into the DDR2 and writes the plan into the core's registers (the core is held). 0 or a reason.
 int neo_load(CoreCtx *c, const NeoParts &p, const NeoPlan &pl, char *msg, int msglen);
 
+// The same in steps (D10): neo_load_begin, then neo_load_step until it answers NEO_LOAD_DONE (the plan is in the registers) or NEO_LOAD_FAIL (a reason in msg, the files closed).
+// A step returns NEO_LOAD_MORE once it has read `budget` bytes or run `max_ms` (0: no limit) and parts are left. neo_load_abort closes the files of a load that is dropped.
+// Two C files of one pair with the same size are read side by side and written as whole words (D11).
+enum { NEO_LOAD_DONE = 0, NEO_LOAD_FAIL = 1, NEO_LOAD_MORE = 2 };
+struct NeoLoad {
+    int part;                           // the part read now (NeoParts::p)
+    uint32_t off;                       // its bytes done
+    CoreFile *f, *f2;                   // its file, and the file of its C mate when the two are merged
+    int8_t mate[NEO_FILES_MAX];         // the C mate merged into part i, -1: none
+    uint64_t taken;                     // bit i: part i is merged into its pair's c1 and has no step of its own
+    uint64_t done, total;               // bytes of the set read, all of them
+    uint32_t read_ms, put_ms;           // time reading the files, time converting and writing the DDR2
+};
+void neo_load_begin(const NeoParts &p, NeoLoad *ld);
+int neo_load_step(CoreCtx *c, const NeoParts &p, const NeoPlan &pl, NeoLoad *ld, uint32_t budget, uint32_t max_ms, char *msg, int msglen);
+void neo_load_abort(CoreCtx *c, NeoLoad *ld);
+const char *neo_load_file(const NeoParts &p, const NeoLoad &ld);       // the path of the part read next ("" at the end)
+
 // Bytes into the DDR2 at any address: below the CPU's limit straight through the window, otherwise through the staging megabyte and the core's copy engine (which also does the byte masks).
 bool neo_put(CoreCtx *c, uint32_t abs_dst, const uint8_t *data, uint32_t n, int mask_mode);   // mask_mode: 0 all bytes, 1 bytes 0,1 of every four, 2 bytes 2,3
 void neo_fix_rearrange(uint8_t *data, uint32_t n);                                           // n a multiple of 32, in place

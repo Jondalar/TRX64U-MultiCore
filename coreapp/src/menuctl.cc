@@ -2476,6 +2476,7 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     job_task_ = &t;
     c_->job_pct = 0;
     c_->job_path[0] = 0;
+    c_->job_note[0] = 0;
     c_->job_cancel = false;
     job_bare_ = bare;
     job_node_ = &t == &node_task_;                                   // T262 P4: a node's job says what the node says, and a percentage only once the operation reports one
@@ -2511,6 +2512,8 @@ void MenuCtl::job_text(char *left, int ln, char *right, int rn, char *sub, int s
     const bool pct = !job_node_ || job_seen_pct_ || c_->job_pct > 0;         // a node's job shows a percentage once the operation reports one; a file written by a task always does
     if (c_->job_path[0]) {
         snprintf(left, ln, "Writing %s", c_->job_path);
+    } else if (c_->job_note[0]) {                                    // T143 D10: the operation says what it is doing (a ROM set read into the machine)
+        snprintf(left, ln, "%s", c_->job_note);
     } else if (job_node_) {
         job_busy(left, ln);
     } else {
@@ -2552,6 +2555,7 @@ bool MenuCtl::tick()
     }
     const Task &t = *job_task_;
     OpResult r;
+    const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
     c_->job_step = true;
     job_started_ = true;
     int rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
@@ -2574,6 +2578,8 @@ bool MenuCtl::tick()
         char s[240];
         if (c_->job_path[0]) {
             snprintf(s, sizeof(s), "Writing %s: %d%s  (<- cancels)", c_->job_path, c_->job_pct, "%");
+        } else if (c_->job_note[0]) {
+            snprintf(s, sizeof(s), "%s: %d%s  (<- cancels)", c_->job_note, c_->job_pct, "%");
         } else if (job_node_ && !job_seen_pct_) {                                        // T262 P4: no percentage before the operation reports one
             char bz[64];
             job_busy(bz, sizeof(bz));
@@ -2605,6 +2611,10 @@ bool MenuCtl::tick()
         if (!dropped) {
             sf_open_results(src);
         }
+    }
+    if (t.closes_menu && !job_node_ && !cancel_asked && !dropped) {                       // T143 D10: a job whose task closes the menu (a game loaded from a folder) closes it once it has run, as a key's R_CLOSE does
+        leave();
+        (app_mode_ ? close_req_ : pump_close_) = true;
     }
     return true;
 }

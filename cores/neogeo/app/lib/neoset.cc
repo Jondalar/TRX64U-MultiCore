@@ -493,119 +493,242 @@ static uint32_t v_abs(const NeoPlan &pl, uint32_t vv)
     return vv < 0x1000000u ? pl.v1_base + vv : pl.v2_base + (vv - 0x1000000u);
 }
 
-#define NEO_CHUNK 32768
-static uint8_t g_in[NEO_CHUNK];
-static uint8_t g_out[2 * NEO_CHUNK];
+#define NEO_CHUNK 65536                                         // bytes read from one file at a time (D11); a multiple of 128, spr_convert_dbl's block
+alignas(4) static uint8_t g_in[NEO_CHUNK];
+alignas(4) static uint8_t g_in2[NEO_CHUNK];                     // the second file of a C pair read side by side (D11)
+alignas(4) static uint8_t g_out[2 * NEO_CHUNK];
 
 static int fail(char *msg, int msglen, const char *what, const char *path)
 {
     snprintf(msg, msglen, "%s %s", what, path);
-    return 1;
+    return NEO_LOAD_FAIL;
+}
+
+// MiSTer's load_crom_to_mem for the two files of one pair at once (D11): the 16 bit words of each file are permuted inside every block of 32 words (spr_convert_skp: out[i] =
+// in[(i & ~31) | ((i >> 1) & 15) | (((i & 1) ^ 1) << 4)]); c1 (even index) is bytes 2,3 of every 32 bit word of the region, c2 bytes 0,1. n64 is a multiple of 64.
+static void c_merge(const uint8_t *c1, const uint8_t *c2, uint8_t *out, uint32_t n64)
+{
+    for (uint32_t b = 0; b < n64; b += 64) {
+        for (uint32_t i = 0; i < 32; i++) {
+            uint32_t src = ((i >> 1) & 15) | (((i & 1) ^ 1) << 4);
+            uint16_t lo, hi;
+            memcpy(&lo, c2 + b + 2 * src, 2);
+            memcpy(&hi, c1 + b + 2 * src, 2);
+            const uint8_t w[4] = { (uint8_t)lo, (uint8_t)(lo >> 8), (uint8_t)hi, (uint8_t)(hi >> 8) };
+            memcpy(out + 2 * b + 4 * i, w, 4);
+        }
+    }
+}
+
+// The c2 file (index + 1) of the pair the C file i is c1 of, when the two can be written as whole words: the same size. -1: none.
+static int c_mate(const NeoParts &p, int i)
+{
+    const NeoPart &q = p.p[i];
+    if (q.kind != NK_C || (q.index & 1) || !q.size) {
+        return -1;
+    }
+    for (int k = 0; k < p.n; k++) {
+        if (k != i && p.p[k].kind == NK_C && p.p[k].index == q.index + 1 && p.p[k].size == q.size) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+static bool mated(const NeoLoad &ld, int i)
+{
+    return (ld.taken >> i) & 1u;
+}
+
+// Moves ld->part to the next part that has bytes of its own (not merged into another); false when none is left.
+static bool next_part(const NeoParts &p, NeoLoad *ld)
+{
+    while (ld->part < p.n && (!p.p[ld->part].size || mated(*ld, ld->part))) {
+        ld->part++;
+    }
+    return ld->part < p.n;
+}
+
+void neo_load_begin(const NeoParts &p, NeoLoad *ld)
+{
+    memset(ld, 0, sizeof(*ld));
+    for (int i = 0; i < p.n; i++) {
+        ld->mate[i] = -1;
+        ld->total += p.p[i].size;
+    }
+    for (int i = 0; i < p.n; i++) {
+        int k = c_mate(p, i);
+        if (k >= 0 && !mated(*ld, k) && !mated(*ld, i)) {
+            ld->mate[i] = (int8_t)k;
+            ld->taken |= 1ull << k;
+        }
+    }
+    next_part(p, ld);
+}
+
+void neo_load_abort(CoreCtx *c, NeoLoad *ld)
+{
+    if (ld->f) {
+        c->fs->close(ld->f);
+    }
+    if (ld->f2) {
+        c->fs->close(ld->f2);
+    }
+    ld->f = ld->f2 = 0;
+}
+
+const char *neo_load_file(const NeoParts &p, const NeoLoad &ld)
+{
+    return ld.part < p.n ? p.p[ld.part].path : "";
+}
+
+static void write_plan(CoreIo *io, const NeoPlan &pl);
+
+int neo_load_step(CoreCtx *c, const NeoParts &p, const NeoPlan &pl, NeoLoad *ld, uint32_t budget, uint32_t max_ms, char *msg, int msglen)
+{
+    CoreIo *io = c->io;
+    const uint32_t t0 = io->now_ms();
+    uint32_t moved = 0;
+    while (next_part(p, ld)) {
+        const NeoPart &q = p.p[ld->part];
+        const int mi = ld->mate[ld->part];
+        if (!ld->f) {
+            ld->f = c->fs->open(q.path, false);
+            if (!ld->f) {
+                return fail(msg, msglen, "cannot open", q.path);
+            }
+            if (mi >= 0) {
+                ld->f2 = c->fs->open(p.p[mi].path, false);
+                if (!ld->f2) {
+                    neo_load_abort(c, ld);
+                    return fail(msg, msglen, "cannot open", p.p[mi].path);
+                }
+            }
+            ld->off = 0;
+        }
+        const uint32_t off = ld->off;
+        const uint32_t n = q.size - off > NEO_CHUNK ? NEO_CHUNK : q.size - off;
+        uint32_t ta = io->now_ms();
+        if (!ld->f->read((uint64_t)q.src_off + off, g_in, n)) {
+            neo_load_abort(c, ld);
+            return fail(msg, msglen, "cannot read (the medium is gone?)", q.path);
+        }
+        if (mi >= 0 && !ld->f2->read((uint64_t)p.p[mi].src_off + off, g_in2, n)) {
+            neo_load_abort(c, ld);
+            return fail(msg, msglen, "cannot read (the medium is gone?)", p.p[mi].path);
+        }
+        uint32_t tb = io->now_ms();
+        ld->read_ms += tb - ta;
+        bool ok = true;
+        switch (q.kind) {
+        case NK_P: {
+            if (q.index == 5 && off >= 0x80000) {
+                break;
+            }
+            if (p.p_swap) {
+                for (uint32_t k = 0; k + 1 < n; k += 2) {
+                    uint8_t t = g_in[k]; g_in[k] = g_in[k + 1]; g_in[k + 1] = t;
+                }
+            }
+            ok = neo_put(c, pl.rom_base + p_base(q.index) + off, g_in, n, 0);
+            break;
+        }
+        case NK_S: {
+            uint32_t w = off + n > 0x80000 ? (off >= 0x80000 ? 0 : 0x80000 - off) : n;
+            uint32_t w32 = (w + 31u) & ~31u;
+            memset(g_in + w, 0, w32 - w);
+            neo_fix_rearrange(g_in, w32);
+            if (w32) ok = neo_put(c, pl.rom_base + 0x80000 + off, g_in, w32, 0);
+            break;
+        }
+        case NK_M:
+            ok = neo_put(c, pl.m1_base + off, g_in, n, 0);
+            break;
+        case NK_V: {
+            uint32_t vv = (uint32_t)(q.index - 16) * 0x80000u + off;
+            if (vv < 0x1000000u && vv + n > 0x1000000u) {          // the chunk crosses from the first V space into the second
+                uint32_t a = 0x1000000u - vv;
+                ok = neo_put(c, v_abs(pl, vv), g_in, a, 0) && neo_put(c, v_abs(pl, 0x1000000u), g_in + a, n - a, 0);
+            } else {
+                ok = neo_put(c, v_abs(pl, vv), g_in, n, 0);
+            }
+            break;
+        }
+        case NK_C: {
+            // c1 (even index) fills bytes 2,3 of every four of a region twice the size, c2 bytes 0,1 (c_merge). A pair of the same size is written as whole words (D11); a file
+            // without its mate goes through the staging megabyte with the copy engine's byte mask.
+            uint32_t n64 = (n + 63u) & ~63u, pair = (uint32_t)(q.index - 64) >> 1;
+            uint32_t dst = pl.rom_base + ((uint32_t)pl.c_start << 20) + (pair << 20) + 2 * off;
+            memset(g_in + n, 0, n64 - n);
+            if (mi >= 0) {
+                memset(g_in2 + n, 0, n64 - n);
+                c_merge(g_in, g_in2, g_out, n64);
+                ok = neo_put(c, dst, g_out, n64 * 2, 0);
+            } else {
+                const bool c1 = !(q.index & 1);
+                memset(g_in2, 0, n64);                              // the half of the other file: not written (the byte mask keeps what the DDR2 holds)
+                c_merge(c1 ? g_in : g_in2, c1 ? g_in2 : g_in, g_out, n64);
+                ok = neo_put(c, dst, g_out, n64 * 2, c1 ? 2 : 1);
+            }
+            break;
+        }
+        case NK_CNEO:                                                // .neo: C1 and C2 bytes alternate; MiSTer swaps the middle two bytes of every four (spr_bswap) and permutes with spr_convert_dbl
+        case NK_CRAW: {                                              // a C file of index 15 (the whole sprite ROM in one file): spr_convert_dbl without the swap
+            uint32_t n128 = (n + 127u) & ~127u;
+            memset(g_in + n, 0, n128 - n);
+            if (q.kind == NK_CNEO) {
+                for (uint32_t k = 0; k + 4 <= n128; k += 4) {
+                    uint8_t t = g_in[k + 1]; g_in[k + 1] = g_in[k + 2]; g_in[k + 2] = t;
+                }
+            }
+            for (uint32_t b = 0; b < n128; b += 128) {              // spr_convert_dbl: out[i] = in[(i & ~63) | ((i ^ 1) & 1) | ((i >> 1) & 0x1E) | (((i & 2) ^ 2) << 4)]
+                for (uint32_t i = 0; i < 64; i++) {
+                    uint32_t src = ((i ^ 1) & 1) | ((i >> 1) & 0x1E) | (((i & 2) ^ 2) << 4);
+                    g_out[b + 2 * i] = g_in[b + 2 * src];
+                    g_out[b + 2 * i + 1] = g_in[b + 2 * src + 1];
+                }
+            }
+            ok = neo_put(c, pl.rom_base + ((uint32_t)pl.c_start << 20) + off, g_out, n128, 0);
+            break;
+        }
+        default:
+            break;
+        }
+        ld->put_ms += io->now_ms() - tb;
+        if (!ok) {
+            neo_load_abort(c, ld);
+            snprintf(msg, msglen, "the DDR2 copy engine did not answer while loading %s", q.path);
+            return NEO_LOAD_FAIL;
+        }
+        const uint32_t got = mi >= 0 ? 2 * n : n;
+        ld->off += n;
+        ld->done += got;
+        moved += got;
+        if (ld->off >= q.size) {
+            neo_load_abort(c, ld);                                  // closes the part's file(s)
+            ld->part++;
+        }
+        if (next_part(p, ld) && (moved >= budget || (max_ms && io->now_ms() - t0 >= max_ms))) {
+            return NEO_LOAD_MORE;
+        }
+    }
+    write_plan(io, pl);
+    return NEO_LOAD_DONE;
 }
 
 int neo_load(CoreCtx *c, const NeoParts &p, const NeoPlan &pl, char *msg, int msglen)
 {
-    for (int i = 0; i < p.n; i++) {
-        const NeoPart &q = p.p[i];
-        if (!q.size) {
-            continue;
-        }
-        CoreFile *f = c->fs->open(q.path, false);
-        if (!f) {
-            return fail(msg, msglen, "cannot open", q.path);
-        }
-        for (uint32_t off = 0; off < q.size; off += NEO_CHUNK) {
-            uint32_t n = q.size - off > NEO_CHUNK ? NEO_CHUNK : q.size - off;
-            if (!f->read((uint64_t)q.src_off + off, g_in, n)) {
-                c->fs->close(f);
-                return fail(msg, msglen, "cannot read (the medium is gone?)", q.path);
-            }
-            bool ok = true;
-            switch (q.kind) {
-            case NK_P: {
-                if (q.index == 5 && off >= 0x80000) {
-                    break;
-                }
-                if (p.p_swap) {
-                    for (uint32_t k = 0; k + 1 < n; k += 2) {
-                        uint8_t t = g_in[k]; g_in[k] = g_in[k + 1]; g_in[k + 1] = t;
-                    }
-                }
-                ok = neo_put(c, pl.rom_base + p_base(q.index) + off, g_in, n, 0);
-                break;
-            }
-            case NK_S: {
-                if (off + n > 0x80000) {
-                    n = off >= 0x80000 ? 0 : 0x80000 - off;
-                }
-                uint32_t n32 = (n + 31u) & ~31u;
-                memset(g_in + n, 0, n32 - n);
-                neo_fix_rearrange(g_in, n32);
-                if (n32) ok = neo_put(c, pl.rom_base + 0x80000 + off, g_in, n32, 0);
-                break;
-            }
-            case NK_M:
-                ok = neo_put(c, pl.m1_base + off, g_in, n, 0);
-                break;
-            case NK_V: {
-                uint32_t vv = (uint32_t)(q.index - 16) * 0x80000u + off;
-                if (vv < 0x1000000u && vv + n > 0x1000000u) {          // the chunk crosses from the first V space into the second
-                    uint32_t a = 0x1000000u - vv;
-                    ok = neo_put(c, v_abs(pl, vv), g_in, a, 0) && neo_put(c, v_abs(pl, 0x1000000u), g_in + a, n - a, 0);
-                } else {
-                    ok = neo_put(c, v_abs(pl, vv), g_in, n, 0);
-                }
-                break;
-            }
-            case NK_C: {
-                // MiSTer's load_crom_to_mem: the file's 16 bit words are permuted inside every block of 32 words (spr_convert_skp: out[i] = in[(i & ~31) | ((i >> 1) & 15) |
-                // (((i & 1) ^ 1) << 4)]) and spread to every second word of a region twice the size; c1 (even index) fills the odd words (bytes 2,3 of every four), c2 the even ones.
-                uint32_t n64 = (n + 63u) & ~63u, slot = ((uint32_t)q.index & 1) ^ 1, pair = (uint32_t)(q.index - 64) >> 1;
-                memset(g_in + n, 0, n64 - n);
-                memset(g_out, 0, n64 * 2);
-                for (uint32_t b = 0; b < n64; b += 64) {
-                    for (uint32_t i = 0; i < 32; i++) {
-                        uint32_t src = ((i >> 1) & 15) | (((i & 1) ^ 1) << 4);
-                        const uint8_t *w = g_in + b + 2 * src;
-                        uint8_t *d = g_out + 2 * b + 4 * i + 2 * slot;
-                        d[0] = w[0];
-                        d[1] = w[1];
-                    }
-                }
-                ok = neo_put(c, pl.rom_base + ((uint32_t)pl.c_start << 20) + (pair << 20) + 2 * off, g_out, n64 * 2, slot ? 2 : 1);
-                break;
-            }
-            case NK_CNEO:                                                // .neo: C1 and C2 bytes alternate; MiSTer swaps the middle two bytes of every four (spr_bswap) and permutes with spr_convert_dbl
-            case NK_CRAW: {                                              // a C file of index 15 (the whole sprite ROM in one file): spr_convert_dbl without the swap
-                uint32_t n128 = (n + 127u) & ~127u;
-                memset(g_in + n, 0, n128 - n);
-                if (q.kind == NK_CNEO) {
-                    for (uint32_t k = 0; k + 4 <= n128; k += 4) {
-                        uint8_t t = g_in[k + 1]; g_in[k + 1] = g_in[k + 2]; g_in[k + 2] = t;
-                    }
-                }
-                for (uint32_t b = 0; b < n128; b += 128) {              // spr_convert_dbl: out[i] = in[(i & ~63) | ((i ^ 1) & 1) | ((i >> 1) & 0x1E) | (((i & 2) ^ 2) << 4)]
-                    for (uint32_t i = 0; i < 64; i++) {
-                        uint32_t src = ((i ^ 1) & 1) | ((i >> 1) & 0x1E) | (((i & 2) ^ 2) << 4);
-                        g_out[b + 2 * i] = g_in[b + 2 * src];
-                        g_out[b + 2 * i + 1] = g_in[b + 2 * src + 1];
-                    }
-                }
-                ok = neo_put(c, pl.rom_base + ((uint32_t)pl.c_start << 20) + off, g_out, n128, 0);
-                break;
-            }
-            default:
-                break;
-            }
-            if (!ok) {
-                c->fs->close(f);
-                snprintf(msg, msglen, "the DDR2 copy engine did not answer while loading %s", q.path);
-                return 1;
-            }
-        }
-        c->fs->close(f);
+    NeoLoad ld;
+    neo_load_begin(p, &ld);
+    int rc;
+    while ((rc = neo_load_step(c, p, pl, &ld, 0xFFFFFFFFu, 0, msg, msglen)) == NEO_LOAD_MORE) {
     }
-    CoreIo *io = c->io;
+    return rc == NEO_LOAD_DONE ? 0 : 1;
+}
+
+// The plan into the core's registers, once every byte is in.
+static void write_plan(CoreIo *io, const NeoPlan &pl)
+{
     neo_wr32(io, NEO_ROM_BASE, pl.rom_base);
     neo_wr32(io, NEO_V1_BASE, pl.v1_base);
     neo_wr32(io, NEO_V2_BASE, pl.v2_base);
@@ -617,5 +740,4 @@ int neo_load(CoreCtx *c, const NeoParts &p, const NeoPlan &pl, char *msg, int ms
     neo_wr32(io, NEO_M_MASK, pl.m_mask);
     io->wr(NEO_C_START, pl.c_start);
     neo_wr32(io, NEO_CFG, pl.cfg);
-    return 0;
 }

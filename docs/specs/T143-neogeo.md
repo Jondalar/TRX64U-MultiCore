@@ -119,9 +119,9 @@ Decisions (the coordinator's brief: the simplest display that is consistent with
   When the job ends without an error and its task has `closes_menu`, the menu closes (`tick` raises the close the loop takes, as `pend_tick` does since T262 P7). Without
   `job_step` (a stored mount restored at the start, the API) the operation runs all steps in one call, as before. A `.neo` file (Run) keeps the T226 note "Loading cartridge...".
 - **D11 The loader writes whole words.** Two C files of one pair (c1, c2 of the same size) are read side by side and written as whole 32 bit words, straight through the DDR2
-  window below `NEO_CPU_LIMIT` (staged with the copy engine only above it, one copy per MB). Before, every 32 KB of each C file went through the staging megabyte and a masked copy
-  (half of the 64 KB staged were zeros) with a wait of at least one tick (5 ms). Files are read in 64 KB pieces. The log gets one line per load: MB, time reading, time
-  converting and writing.
+  window below `NEO_CPU_LIMIT` (staged with the copy engine only above it, one copy per 128 KB piece). Before, every 32 KB of each C file went through the staging megabyte and a
+  masked copy (half of the 64 KB staged were zeros) with a wait of at least one tick (5 ms). A C file without its mate keeps the masked copy. Files are read in 64 KB pieces. The log
+  gets one line per load: KB read, time reading, time converting and writing.
 - **D12 A failed release is told.** `neo_release` keeps its reason; the start of a game (folder or `.neo`) answers it as its error, so the menu shows it; a release from any other
   path (reset, restart, restored mount) puts it up as the start notice. `release_core` stays as it is (other cores' releases are not changed).
 
@@ -244,6 +244,28 @@ Neo Geo CD (drive, LC8951, CDDA, CD-DA audio); encrypted sets (no on-the-fly dec
 - **Bench `pixw` (new, `tb_pixw.v`, iverilog, ci row `neogeo_pixw`):** `neo_pixw` alone, six rows of 320 known pixels in on `dotst`, the 128 bit words out on `pw_en`/`pw_rdy` put back together, every pixel compared. Builder 2026-11-01: `PASS pixw:  6 rows x 320 pixels, every pixel in its place`. Control `mut_pixw` (`NEO_MUT_PIXSLOT`: the old expression): `PASS mut_pixw: the bench failed as it must ( bad pixels per column mod 8: 0 0 0 0 0 0 240 240 (frames 1, overruns 0))`, i.e. 480 of 1920 pixels, exactly the columns 6 and 7.
 - **Not shown:** the board. Alex counted one column in eight, the sim shows two (6 and 7); Vivado may size the expression differently, the pattern is the same family. Board step: new bitstream, Metal Slug, stripes gone. If a stripe is left, the next suspect is the hand-over of a line to the ui side (`ln_half`, `lb` read while the next line is written).
 - **2026-11-18 - board steps closed as done (shipped and in use):** the stripes step (Neo Geo sprite stripes gone, 2026-11-01 above), S5 (save after a restart; 96 MB game) - Alex 2026-11-15: "Under A there is nothing I would not class as DONE! That has been in the builds for days/weeks, we had bugs and re-tests in part"; Alex 2026-11-18, shown these steps as open: "that is old stuff that has been running for ages, we had this already 3-4 days ago" and "tick it off in the TODOs/specs, otherwise it shows up again with some agent" (translated).
+
+- **2026-11-28 - D10-D12 built (board test of main-3624ec20: "no game starts", the folder load slow and silent).**
+  - **Cause, from the code (no board log of the test exists):** the folder task is a stepped job (`MenuCtl::run_task`: `ask` and `pick_dir` start `start_job`), and `op_run_dir`
+    did not step: one call read the whole set with the job page at 0 %; `MenuCtl::tick` never closed the menu, so a game that was loaded ran behind the open menu and its folder
+    browser; and `release_core` drops the release's answer, so a release that failed (no BIOS, a move that timed out) held the machine without a word. The record of the tested
+    `neogeo.cor` (record 6, `descrec.py dump`) has the task with `pick_dir`, `ask`, `closes_menu`; app and bitstream are both of 3624ec20; the record carries no identity
+    section, so the P1-4 check does not hold the core. Not a regression of the move: `neogeo.cc` and `neoset.cc` moved unchanged (register names only), `run_task`, `start_job`
+    and `tick` are the 2026-11-18 code apart from T262's display; what made the 2026-10-31 load work and this one not is not shown by the code. If D12's message comes up on the
+    board, it names the step that fails.
+  - **Built:** `neoset.cc` loads in steps (`neo_load_begin`, `neo_load_step`, `neo_load_abort`; `neo_load` runs them all); C pairs of the same size as whole words (`c_merge`);
+    64 KB reads; read and write times. `neogeo.cc`: `op_run_dir` with `job_step` is the job (`dir_job`: 1 MB or 250 ms a call, `job_pct` by bytes, `job_note`
+    "`<set>: <n> of <m> MB, <file>`", cancel holds the machine with an empty slot); the start split into `start_prepare` / `start_finish`; `neo_release` keeps its reason
+    (`release_why`), the start answers it, any other release posts it as the notice; the log line `[neogeo] <set>: <n> KB read in <t> ms (reading the files <r> ms, converting
+    and writing the DDR2 <w> ms)`. Generic: `CoreCtx::job_note` (ctx.h), shown by `MenuCtl::job_text` and the status line of `tick`; `tick` raises the pump close for a task
+    with `closes_menu` that ended without an error or a cancel (only the Neo Geo's folder task has `pick_dir` and `closes_menu` among all records and descriptors).
+  - **Units (Mac, `CA_GROUP=neogeo CA_UNITS="neogeo neogeo_menuctl" tests/coreapp/run.sh`):** `test_neogeo: 205 checks, 0 failed`, `test_neogeo_menuctl: 18 checks, 0 failed`.
+    test_neogeo: the folder set below 64 MB needs no copy (both C pairs straight); the same set in 64 KB steps gives the same DDR2 bytes and registers, the plan only at the end;
+    above 64 MB a pair is one unmasked copy and a lone c2 one copy with mask 1, every byte where the core's map says; the job through the operation (2.2 MB, at least 2 steps, the
+    percentage rising, the note, the machine held until the last step), a cancel, a release whose card move never finishes (the start's error, then the notice of a cold reset).
+    test_neogeo_menuctl: Home, Cartridge, the task, the folder picker, "Use this folder", the offered name, the job page with the note, the game running, `take_pump_close`.
+  - **Speed, from the code (not measured):** for 16 MB of C ROM (four 4 MB files) the old path made 512 masked copies, each waiting at least one 5 ms tick (2.6 s or more), and wrote
+    32 MB into the staging megabyte (half zeros); now 16 MB are written straight. Reading the medium is not changed; the new log line gives the split on the board.
 
 ---
 <!-- Closing: Status -> DONE (date) + which scenarios are green where; the TODO row gets a tick and a history entry, in the same commit as the code. -->
