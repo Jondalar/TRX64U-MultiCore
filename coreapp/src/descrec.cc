@@ -550,6 +550,12 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                 if (ns == 0 || nn == 0) {
                     return r.fail("description record, section %s: entry %u has no size or no name", nm, (unsigned)i);
                 }
+                if (into) {                                            // a part lies inside a whole image of one size (a part of a part, or past its end, would write outside the compose buffer)
+                    const RomSpec &im = out->sec->roms[into - 1];
+                    if (im.into || !im.sizes[0] || im.sizes[1] || !d.sizes[0] || d.sizes[1] || (uint64_t)d.at + d.sizes[0] > im.sizes[0]) {
+                        return r.fail("description record, section %s: entry %u is a part that does not lie inside a whole image of one size", nm, (unsigned)i);
+                    }
+                }
             }
             out->sec->nroms = (int)n;
         } else if (id == 4) {

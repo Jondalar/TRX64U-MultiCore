@@ -156,6 +156,33 @@ int main()
         CHECK(rom_compose(&pf, img, 4, 0, pr, buf));
         const uint8_t want[12] = { 1, 2, 3, 4, 0, 0, 0, 0, 9, 8, 7, 6 };
         CHECK(memcmp(buf, want, 12) == 0);
+        // a part that would end past its image is refused and nothing is written beyond the buffer
+        static const RomSpec far_img[4] = { img[0], img[1], { "High", { "high.bin", 0 }, { 4, 0 }, false, 0, 0, 0, false, 1, 10 }, img[3] };
+        uint8_t guard[16];
+        memset(guard, 0xEE, sizeof(guard));
+        CHECK(!rom_compose(&pf, far_img, 4, 0, pr, guard));
+        CHECK(guard[12] == 0xEE && guard[15] == 0xEE);
+        // roms_from_flash (libboard.cc): the parts of a composed image count, the composed image itself does not; a part beside a whole-file image is not read
+        {
+            FakeFs ff;
+            ff.put("/flash/roms/p/low.bin", std::vector<uint8_t>{1, 2, 3, 4});
+            ff.put("/flash/roms/p/high.bin", std::vector<uint8_t>{9, 8, 7, 6});
+            ff.put("/flash/roms/p/other.rom", std::vector<uint8_t>{5, 5});
+            CHECK_EQ(rom_scan(&ff, "p", img, 4, pr, sum, sizeof(sum)), ROM_FOUND);
+            CHECK(pr[0].composed && fs_path_is_flash(pr[1].hit.dir));
+            CHECK(rom_files_all_flash(img, 4, pr));                     // the image has no file, the parts and the other ROM are on /flash
+            RomResult mix[4];
+            memcpy(mix, pr, sizeof(mix));
+            strcpy(mix[2].hit.dir, "/usb0/roms/p");
+            CHECK(!rom_files_all_flash(img, 4, mix));                   // one part on a stick: the start waits for it
+            memcpy(mix, pr, sizeof(mix));
+            mix[0].composed = false;                                    // a whole-file image in /flash: its parts are not read, one is absent
+            strcpy(mix[0].hit.dir, "/flash/roms/p");
+            mix[2].status = ROM_MISSING;
+            CHECK(rom_files_all_flash(img, 4, mix));
+            mix[0].status = ROM_MISSING;
+            CHECK(!rom_files_all_flash(img, 4, mix));
+        }
         // a whole file wins
         pf.put("/sd/roms/p/img.rom", std::vector<uint8_t>(12, 7));
         CHECK_EQ(rom_scan(&pf, "p", img, 4, pr, sum, sizeof(sum)), ROM_FOUND);

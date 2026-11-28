@@ -733,6 +733,16 @@ class CoreSections(unittest.TestCase):
             self.assertEqual((c["note_state"], c["lock_state"], len(c["values"])), ("vc20.note", "vc20.lock" if "lock" in extra else None, 1))
             self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
         self.assertFalse(any(x["note_state"] for x in D.parse_desc(D.compile_text(base))["cset"]))
+        # the reader refuses a note state on a row that is not a file row (the file bit of its time code cleared)
+        import struct
+        b = bytearray(D.compile_text(base + 'note_state = "vc20.note"\n'))
+        row = [x["key"] for x in D.parse_desc(bytes(b))["cset"]].index("Kit file")
+        tab, cnt = struct.unpack_from("<II", b, 24 + 8 * D.ORDER.index("cset"))
+        self.assertGreater(cnt, row)
+        when_at = tab + 36 * row + 4 * 5
+        struct.pack_into("<I", b, when_at, struct.unpack_from("<I", b, when_at)[0] & ~D.FILE_FLAG)
+        with self.assertRaises(D.DescError):
+            D.parse_desc(bytes(b))
         with self.assertRaisesRegex(D.DescError, "note_state is for a file row"):
             D.compile_text(self.text + '\n[[core_setting]]\nkey = "Row"\nvalues = ["a", "b"]\napply = "vc20.row"\nnote_state = "vc20.note"\n')
 
@@ -748,6 +758,32 @@ class CoreSections(unittest.TestCase):
                 D.compile_text(self.text + text)
         with self.assertRaises(D.DescError, msg="at without into"):
             D.compile_text(self.text + part.replace("into = 1\n", ""))
+        # the image must be whole and the part must lie inside it: a typo in at is refused, never written past the compose buffer
+        for what, text in (("at past the image", part.replace("0x1000", "0x80000")), ("at + size past the image", part.replace("0x1000", "0xFFFFFFFF"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(self.text + text)
+        n = len(D.parse_desc(D.compile_text(self.text))["rom"])
+        part2 = part.replace("Part", "Part2").replace("part.bin", "part2.bin").replace("into = 1", "into = %d" % (n + 1)).replace("0x1000", "0")
+        with self.assertRaises(D.DescError, msg="a part of a part"):
+            D.compile_text(self.text + part + part2)
+        # the reader refuses the same on a record that was patched
+        import struct
+        good = D.compile_text(self.text + part)
+        at, rom = struct.unpack_from("<I", good, D.HEADER_V5)[0], None
+        while at < len(good):
+            sid, ln = struct.unpack_from("<II", good, at)
+            if sid == D.SEC_ROMS:
+                rom = at + 8
+            at += 8 + ln
+        ew = 3 + D.ROM_SIZES_MAX + D.ROM_NAMES_MAX
+        part_at = rom + 4 + 4 * ew * n                              # the words of the last entry: role, put (= at), flags, sizes
+        img_at = rom + 4                                            # the first entry, BASIC: an image of one size
+        for what, off, val in (("at past the image", part_at + 4, 0x80000), ("an image with two sizes", img_at + 16, 4096), ("a part with two sizes", part_at + 16, 4096),
+                               ("a flag of its own", part_at + 8, (1 << 16) | 1), ("an image after it", part_at + 8, 14 << 16)):
+            b = bytearray(good)
+            struct.pack_into("<I", b, off, val)
+            with self.assertRaises(D.DescError, msg=what):
+                D.parse_desc(bytes(b))
 
     def test_register_bits_with_a_condition_and_up_to_64_bytes(self):
         # a reg_bind setting may have a show_state (its offset sits above the time code) and 64 bytes; a text or a file setting may not be register bits

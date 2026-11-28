@@ -1513,6 +1513,9 @@ def _sec_roms(roms, st):
             if "put_op" in r or any(k in r for k in ("required", "shared", "check", "set")) or len(sizes) != 1 or into > len(roms) or roms.index(r) < into or "at" not in r:
                 raise DescError("%s: a part (into) has an at, one size and an image before it, and no put_op, required, shared, check or set" % what)
             put = _int_in(r, "at", 0, 2 ** 32 - 1, what, 0)
+            img = roms[into - 1]
+            if img.get("into", 0) or len(img["sizes"]) != 1 or put + sizes[0] > img["sizes"][0]:
+                raise DescError("%s: a part goes into an image that is whole (one size, not a part itself) and lies inside it (at + size at most the image size)" % what)
             flags |= into << 16
         else:
             if "at" in r:
@@ -2493,6 +2496,9 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                 if w[2] & ~0xFFFF07 or not sizes or not names or w[3 + len(sizes):3 + ROM_SIZES_MAX] != (0,) * (ROM_SIZES_MAX - len(sizes)):
                     raise DescError("%s: entry %d has bad flags, sizes or names" % (what, i))
                 if w[2] >> 16:
+                    img = roms[(w[2] >> 16) - 1] if (w[2] >> 16) <= i else None
+                    if w[2] & 0xFFFF or img is None or "into" in img or len(img["sizes"]) != 1 or len(sizes) != 1 or w[1] + sizes[0] > img["sizes"][0]:
+                        raise DescError("%s: entry %d is a part with a flag of its own, or an image that is missing, a part, has no single size or is too small" % (what, i))
                     roms.append({"role": S(w[0], True), "into": w[2] >> 16, "at": w[1], "sizes": sizes, "names": names})
                     continue
                 roms.append({"role": S(w[0], True), "put_op": S(w[1], True), "required": bool(w[2] & 1), "shared": bool(w[2] & 2), "check": bool(w[2] & 4), "set": w[2] >> 8, "sizes": sizes, "names": names})
@@ -3039,6 +3045,8 @@ def parse_desc(blob):
         if when & 32:                                                 # T258 D10: the value string before the lock state is the state that holds the foot note of a file row
             if nv < 2 or fv + nv > len(out["value"]):
                 raise DescError("description record: a bad core setting")
+            if not file:
+                raise DescError("description record: a note state on a row that is not a file row")
             note = out["value"][fv + nv - 1]
             nv -= 1
             when &= ~32

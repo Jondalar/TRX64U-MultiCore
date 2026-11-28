@@ -65,6 +65,10 @@ uint8_t *rom_scratch(uint32_t *size);
 // part cannot be read any more (stick pulled).
 bool rom_compose(CoreFs *fs, const RomSpec *specs, int n, int i, const RomResult *res, uint8_t *buf);
 
+// True when every file the scan will read is on /flash: a whole-file ROM, or the parts of an image made from parts. A part whose image is a whole file
+// is not read, and the composed image has no file of its own, so neither counts.
+bool rom_files_all_flash(const RomSpec *specs, int n, const RomResult *res);
+
 // Reads the file of a hit into buf (at least hit.size bytes). False when it cannot be read any more (stick pulled).
 bool rom_read(CoreFs *fs, const RomHit *hit, uint8_t *buf);
 

@@ -1,5 +1,6 @@
 #include "romfind.h"
 #include "corefolder.h"
+#include "fsif.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -502,9 +503,26 @@ bool rom_compose(CoreFs *fs, const RomSpec *specs, int n, int i, const RomResult
         if (specs[j].into != i + 1) {
             continue;
         }
+        if ((uint64_t)specs[j].at + res[j].hit.size > specs[i].sizes[0]) {
+            return false;                              // a part past the end of its image: never write outside buf
+        }
         char path[160];
         snprintf(path, sizeof(path), "%s/%s", res[j].hit.dir, res[j].hit.name);
         if (res[j].status != ROM_FOUND || fs->load(path, buf + specs[j].at, res[j].hit.size) != (int)res[j].hit.size) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool rom_files_all_flash(const RomSpec *specs, int n, const RomResult *res)
+{
+    for (int i = 0; i < n; i++) {
+        const int of = specs[i].into;
+        if (res[i].composed || (of && !res[of - 1].composed)) {
+            continue;
+        }
+        if (res[i].status != ROM_FOUND || !fs_path_is_flash(res[i].hit.dir)) {
             return false;
         }
     }
