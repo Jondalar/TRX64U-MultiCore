@@ -72,7 +72,7 @@ b44c9853995101172565f937e908ce039ec118f6 cores/c64ref/gideon/wd177x.vhd
 66741b7a0a48f04d2cf05c7ca038fc8e87e6fa1b cores/c64ref/sid_sock_audio_c64ref.v
 44662f3c0e97e4eaedb2eff4029f55cfd117e3bc cores/c64ref/slot_port_c64ref.v
 c0268743e6e5497db4da79ab2825f6ca969d83ee cores/common/av_guard.v
-076db1d887c60783941e8a185b6f099203ce580a cores/common/av_port.v
+2fe6505bc817e6ae26cb1ef4f650010d7d96dd2f cores/common/av_port.v
 08294536e7eaa9405e663e1e7dd0b2e2704a6965 cores/common/dma_win.v
 43a5b148329181767d04d85bcb28aad259b63ed9 cores/common/drive_l2.vhd
 03e612c1f8152dbb1a9b3927781b9617d50872e5 cores/common/drive_l2_empty.v
