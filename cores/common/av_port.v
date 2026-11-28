@@ -25,7 +25,7 @@
 // V = s x 27), 5.6 us after 0H, 10 cycles; NTSC at 180 degrees (U = -38), 5.3 us after 0H (19 cycles), 9 cycles. Not while the composite sync
 // is low (no burst in a broad pulse).
 // Subcarrier: a 26-bit phase accumulator, increment = fsc / f_clk x 2^26 for the clock of the System Mode (vmode) and the standard: 0.47 Hz a
-// step, each constant within 0.25 Hz of the standard's 4.43361875 / 3.579545 MHz. PAL or NTSC is the raster's rate (D8: the analogue PAL is
+// step, each constant is the rounded one, within 0.25 Hz of the standard's 4.43361875 / 3.579545 MHz (against the MMCM's exact clocks, tools/mmcm_drp_gen.v: at most 0.22 Hz). PAL or NTSC is the raster's rate (D8: the analogue PAL is
 // always 50 Hz, NTSC always 60): v60 = NTSC, so the System Modes PAL-60 and NTSC-50 go out as NTSC and PAL.
 //
 // DSP: 1 puts the seven multiplications (the matrix's three, U, V, the two carrier products) into DSP48s; 0 builds them in LUTs (a constant
@@ -54,7 +54,7 @@ module av_port #(
         case ({v60, vmode})
         3'b000:  inc <= 26'h900035;              // PAL  4.43361875 MHz on 31.527778 MHz
         3'b001:  inc <= 26'h8abacd;              // PAL  on 32.725694
-        3'b010:  inc <= 26'h8a9008;              // PAL  on 32.765152
+        3'b010:  inc <= 26'h8a9009;              // PAL  on 32.765152 (the rounded constant: 0x8a9008 would be 0.29 Hz off)
         3'b011:  inc <= 26'h8fbda1;              // PAL  on 31.584821
         3'b100:  inc <= 26'h7442d8;              // NTSC 3.579545 MHz on 31.527778
         3'b101:  inc <= 26'h700162;              // NTSC on 32.725694
