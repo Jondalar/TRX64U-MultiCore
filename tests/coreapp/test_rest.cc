@@ -256,6 +256,16 @@ static uint32_t drv_size(int slot) { return slot == 0 ? 0x10000u : 0; }
 static Cbm1541Api g_dapi;
 static const void *drive_tab(uint32_t *size) { *size = sizeof(g_dapi); return &g_dapi; }
 
+// T268 B3: the input route's hook, as restsrv.cc sets it to restinput_serve
+static std::string g_in_body, g_in_ctype;
+static bool g_in_post, g_in_menu;
+static int fake_input(bool post, const char *ctype, const char *body, int len, bool menu, char *out, int cap, int *status)
+{
+    g_in_post = post; g_in_ctype = ctype; g_in_body.assign(body, len); g_in_menu = menu;
+    *status = post ? 200 : 200;
+    return snprintf(out, cap, "{\"keyboard\":{\"inputs\":[]},\"errors\":[]}");
+}
+
 static const char *g_pw = "";
 static const char *hook_pw(void) { return g_pw; }
 static int hook_ident(char *b, int cap) { return snprintf(b, cap, "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \"core\" : \"TRX2\", \"rpc\" : 4312 }"); }
@@ -597,6 +607,24 @@ int main()
         memset(&h, 0, sizeof(h));
         rest_set_hooks(h);
         temp_on(false);
+    }
+
+    // ---- T268 B3: machine:input - GET and POST reach the hook with the body (a batch above the inline body comes through the route's buffer), 413 above its cap
+    {
+        Rig r;
+        CHECK_EQ(http(r, "GET", "/v1/machine:input").status, 501);       // a build without the hook
+        rest_input = fake_input;
+        Resp g = http(r, "GET", "/v1/machine:input");
+        CHECK_EQ(g.status, 200); CHECK(!g_in_post); CHECK(has(g.body, "\"keyboard\""));
+        std::string batch = "{\"events\":[" + std::string(3000, ' ') + "{\"kind\":\"release_all\"}]}";
+        r.c.menu_open = true;
+        Resp p = http(r, "POST", "/v1/machine:input", batch, "application/json");
+        CHECK_EQ(p.status, 200); CHECK(g_in_post); CHECK(g_in_body == batch); CHECK_STR(g_in_ctype.c_str(), "application/json"); CHECK(g_in_menu);
+        r.c.menu_open = false;
+        Resp big = http(r, "POST", "/v1/machine:input", std::string(REST_INPUT_BODY_MAX + 1, ' '), "application/json");
+        CHECK_EQ(big.status, 413); CHECK(has(big.body, "JSON body is too large."));
+        CHECK_EQ(http(r, "PUT", "/v1/machine:input").status, 405);
+        rest_input = 0;
     }
 
     // ---- T268 B6: the streams - `ip` is the destination, video stops the debug stream first, another name 404

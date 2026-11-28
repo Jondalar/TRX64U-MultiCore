@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4-B6, B8 done (§5); B3, B7, B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1-B6, B8 done (§5); B7, B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1 B2 B4-B6 B8 built (fw/u24-ultimate-rest); open: B3 B7 B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1-B6 B8 built (fw/u24-ultimate-rest); open: B7 B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -87,6 +87,18 @@ Filled in per part (B1-B9) as the commits land.
   0.6.0 carried it, the lock at its source ca07a9ef has the same hash; 4.1 appended unreleased), `api.md` 4.8.16 and the version notes 1.2.7/1.2.9, the readme's
   example of a refusal. Bench: `tests/uicore` (`uic_token_ok`), `tests/loader` `libload` (the forward, 1890 checks), `tests/coreapp` `libcompat` (4.1 loads, 4.2 is
   refused naming 4.1).
+- **B3, machine:input (2026-11-28):** `coreapp/src/restinput.cc/.h`, derived from the fork's `route_input.cc` (PROVENANCE row): `input_api.h` checks the whole batch
+  (400 `events[i]: ...`, nothing applied), then the events go in order to `Keyboard_USB`'s REST matrix (tap queued 2 ticks down, press/release persistent),
+  `JoystickOutput`'s REST lines and the virtual mouse (`UsbHidDriver::restMouse`, paced from `rest_mouse_queue.h`, 429 when the queue has no room); with the menu
+  open (`CoreCtx::menu_open`) keyboard events go to the menu's key queue (`route_input_menu.h`). `input_api.h`, `route_input_menu.h`, `rest_mouse_queue.h` are taken
+  unchanged from `vendor/gideon/software/api` (`-idirafter` in the core app's Makefile). `rest.cc`: the route GET/POST (`rest_input`, set by `restsrv.cc`; 501
+  without), the POST body into a heap buffer of 16 KB (`REST_INPUT_BODY_MAX`, 413 "JSON body is too large." above; trx64g's cap is 4096: every batch the schema
+  allows fits here). Found and built: the base never pointed `Keyboard_USB` at the host's key matrix (`setMatrix` had no caller, so its REST matrix reached nothing):
+  the first request does (MATRIX_KEYB, the address `hw.cc`'s `matrix_keys` writes) with the USB keyboard's own forwarding left off (`enableMatrix` stays false), so
+  only REST keys reach the core. Tests: `tests/coreapp` units `input_api_validation` (29) and `input_api_state` (47), the vendored tests built as the fork's Makefile
+  builds them with the fork's RTOS stubs (`io/usb/tests/FreeRTOS.h`, `task.h`, now in `tools/gideon_app.list`), `restinput` (55 checks: batch refused whole,
+  press/release/tap, menu, release_all and the reset's release, mouse pacing and 429), `rest` (1327: the route, the body buffer, 413).
+- **RISC-V (2026-11-28, B1-B6, B8, B3):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1505780 bytes).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
@@ -95,9 +107,4 @@ Filled in per part (B1-B9) as the commits land.
 - **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new
   `uic_token_ok`), `serve_alias` skips the destructive refusal then; a successful reset/reboot calls the input release hook (B3); `apps:run_file` and
   `apps/{id}:run` 423 while `appsvc_rpc_port()` (a `RestHooks` member) is set, else 404.
-- **B3 input:** `coreapp/src/restinput.cc/.h` over `input_api.h` (taken unchanged) and the REST matrix/joystick/mouse of the linked `keyboard_usb.cc`,
-  `joystick_output.cc`, `usb_hid.cc` (all three in the base already), apply derived from the fork's `route_input.cc` (PROVENANCE row); a heap sink of 16 KB for
-  `POST /v1/machine:input` in `rest_body_plan`; the two vendored tests of `vendor/gideon/software/api/tests` run from `tests/coreapp/run.sh`.
 - **B9:** `api.md` (the routes, `token_ok`), README "What is new", this file and the TODO row.
-- **Found for B3:** `vendor/gideon/software/api/tests/input_api_validation_test.cpp` builds and passes natively (29 tests); `input_api_state_test.cpp` does not
-  build in this tree: the fork's `io/usb/tests/FreeRTOS.h` and `task.h` stubs were not vendored (`tools/gideon_sources.sh`), so B3 brings stubs for it.

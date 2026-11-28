@@ -219,8 +219,10 @@ software/io/usb/hid_decoder.h
 software/io/usb/keyboard_usb.cc
 software/io/usb/keyboard_usb.h
 software/io/usb/nano_minimal.nan
+software/io/usb/tests/FreeRTOS.h
 software/io/usb/tests/host_test/host_test.h
 software/io/usb/tests/host_test_main.cpp
+software/io/usb/tests/task.h
 software/io/usb/usb_ax88772.cc
 software/io/usb/usb_ax88772.h
 software/io/usb/usb_base.cc

@@ -1,6 +1,7 @@
 #include "restsrv.h"
 #include "nettransport.h"
 #include "rest.h"
+#include "restinput.h"
 #include "corereport.h"
 #include "rpc.h"
 #include "uic.h"
@@ -146,6 +147,8 @@ void restsrv_start(CoreCtx *c, bool (*net_up)(char *, int))
     g_ctx = c;
     RestTemp t = { temp_create, temp_write, temp_close, temp_remove, temp_free };
     rest_set_temp(t);
+    rest_input = restinput_serve;            // T268 B3: machine:input over the USB keyboard's REST matrix, the joystick's REST lines and the virtual mouse
+    rest_input_release = restinput_release_all;
     NetConfig cfg;
     cfg.port = RESTSRV_PORT;
     cfg.clients_max = RESTSRV_CLIENTS_MAX;

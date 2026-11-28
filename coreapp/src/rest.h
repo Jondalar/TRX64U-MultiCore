@@ -10,6 +10,7 @@
 //   GET  /v1/state/<name>               one state value with its revision
 //   GET  /v1/events                     the events a WS client can subscribe to
 //   GET  /v1/drives                     the Ultimate's list of the drives, from the drive library's table (T268 B5; RestHooks::drive_table)
+//   GET  /v1/machine:input              what REST holds down (T268 B3; rest_input); POST applies a batch of key, joystick and mouse events
 //   and the alias table below: the paths our board tests, deploy scripts and JTAG tools use today (Q2), each one naming an operation.
 //
 // The adapter has no operation names of its own except in the alias table. A native route takes the name from the path, so an operation a library
@@ -66,6 +67,13 @@ int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 // T268 B8: `t` is the UI service's token (uic_token_ok of rest_uic); false without the service. SvcNet::token_ok (appsvc.cc) is this.
 bool rest_token_ok(const char *t);
 int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *body, int body_len, OpResult *r);
+
+// T268 B3: POST and GET /v1/machine:input. The application sets these to restinput_serve and restinput_release_all (restinput.h; restsrv.cc on the board); null
+// (a bench without them): the route answers 501, a reset releases nothing. A POST's body is read into a buffer of REST_INPUT_BODY_MAX bytes (413 above it): the
+// largest batch input_api.h takes (64 events of 8 names) fits; trx64g's own cap is 4096 (fork route_input.cc INPUT_JSON_BODY_MAX_SIZE).
+#define REST_INPUT_BODY_MAX 16384
+extern int (*rest_input)(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
+extern void (*rest_input_release)(void);
 
 // The answer for a request that never became ready (HS_BAD): a status and a short JSON body.
 int rest_serve_bad(const HttpReq &q, char *out, int cap);

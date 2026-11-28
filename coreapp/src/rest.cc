@@ -749,6 +749,8 @@ int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
     return svc_call(c, name, args, r);
 }
 int (*rest_report)(CoreCtx *c, char *body, int cap, char *stamp, int stamplen);
+int (*rest_input)(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
+void (*rest_input_release)(void);
 
 bool rest_token_ok(const char *t)
 {
@@ -944,6 +946,19 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             return respond_text(out, cap, 507, "The answer does not fit");
         }
     }
+    if (!strcmp(q.path, "/v1/machine:input")) {                          // T268 B3
+        if (!get && !post) {
+            return respond_text(out, cap, 405, "GET or POST");
+        }
+        if (!rest_input) {
+            return errors_reply(out, cap, 501, "This build has no REST input");
+        }
+        int blen = q.body_len;
+        const char *body = q.sink ? q.sink->data(&blen) : q.body;
+        int status = 200;
+        int n = rest_input(post, q.ctype, body, blen, c->menu_open, out + BODY_AT, cap - BODY_AT - 1, &status);
+        return n < 0 ? errors_reply(out, cap, 507, "The answer does not fit") : respond_inplace(out, cap, status, n);
+    }
     if (!strcmp(q.path, "/v1/drives")) {
         return get ? list_drives(c, out, cap) : respond_text(out, cap, 405, "GET only");
     }
@@ -1118,6 +1133,40 @@ public:
     }
 };
 
+// T268 B3: the body of POST /v1/machine:input, in a heap buffer of REST_INPUT_BODY_MAX bytes
+class RestMemSink : public HttpSink {
+public:
+    char *buf;
+    int n;
+    RestMemSink() : buf(0), n(0) { }
+    int write(const char *d, int len)
+    {
+        if (!buf) {
+            buf = (char *)NET_ALLOC(REST_INPUT_BODY_MAX + 1);
+            if (!buf) {
+                return 507;
+            }
+        }
+        if (len > REST_INPUT_BODY_MAX - n) {
+            return 413;
+        }
+        memcpy(buf + n, d, len);
+        n += len;
+        buf[n] = 0;
+        return 0;
+    }
+    const char *data(int *len) const
+    {
+        *len = n;
+        return buf ? buf : "";
+    }
+    void free_self()
+    {
+        free(buf);
+        net_delete(this);
+    }
+};
+
 // An upload route's sink: a temp file on Temp, refused 413 when Content-Length is above its free space. `type` of the drives names the file (ext "=type").
 static int file_sink(HttpReq *q, const RestAlias *al, const JsonObj *args)
 {
@@ -1145,6 +1194,23 @@ int rest_body_plan(CoreCtx *c, HttpReq *q)
 {
     if (gate_of(*q) != GATE_OK) {                                         // refused before any route: the answer needs no body, none is read
         q->skip_body = true;
+        return 0;
+    }
+    if (!strcmp(q->path, "/v1/machine:input")) {                          // T268 B3: the batch into a buffer of its own; no route, no body
+        if (!rest_input || strcmp(q->method, "POST")) {
+            q->skip_body = true;
+            return 0;
+        }
+        if (!q->chunked && q->content_length > REST_INPUT_BODY_MAX) {
+            q->bad_why = "JSON body is too large.";
+            return 413;
+        }
+        RestMemSink *m = net_new<RestMemSink>();
+        if (!m) {
+            q->bad_why = "No memory for the request";
+            return 507;
+        }
+        q->sink = m;
         return 0;
     }
     JsonObj *seg = net_new<JsonObj>();                                    // the query's and the path's arguments, as serve_alias will see them
