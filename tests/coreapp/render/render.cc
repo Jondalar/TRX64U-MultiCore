@@ -1,6 +1,7 @@
 // Renders the core application's menu natively (the real ui.cc, MenuCtl and LVGL, the board stubbed) to PNG,
 // upscaled 2x like the pixel layer's scale 2. The same picture a core shows on the board, without one.
 //   tests/coreapp/render/run.sh <outdir>
+#include "bootcfg.h"
 #include "overlay_probe.h"
 #include "hostos.h"
 #include "appdlg.h"
