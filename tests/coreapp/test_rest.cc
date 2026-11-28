@@ -265,7 +265,7 @@ static bool g_in_post, g_in_menu;
 static int fake_input(bool post, const char *ctype, const char *body, int len, bool menu, char *out, int cap, int *status)
 {
     g_in_post = post; g_in_ctype = ctype; g_in_body.assign(body, len); g_in_menu = menu;
-    *status = post ? 200 : 200;
+    *status = 200;
     return snprintf(out, cap, "{\"keyboard\":{\"inputs\":[]},\"errors\":[]}");
 }
 
