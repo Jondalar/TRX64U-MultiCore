@@ -5,7 +5,7 @@ Written from the 8563 programmer's reference (register set R0-R37, status bit 7,
 R18/R19, block copy/fill R24 b7 / R30, 80 x 25 text with attributes, 640 x 200 bitmap) and NOT from the MiSTer RTL. The model has no
 timing: it applies the register semantics to a 64 KiB RAM and renders the frame the registers describe.
 
-  vdc_model.py gen <dir>                  writes stim_N.hex (bus operations for tb_c128_vdc) and exp_N.json (+ frame_N.txt) for N = 1..3
+  vdc_model.py gen <dir>                  writes stim_N.hex (bus operations for tb_c128_vdc) and exp_N.json (+ frame_N.txt) for N = 1..10
   vdc_model.py check <dir> N <prefix>
                                           compares what the testbench wrote (<prefix>.reads/.busy/.vram/.frame) with the model
 
@@ -14,9 +14,8 @@ Bus operation words, 16 bit hex, op in the high byte (the testbench decodes them
   04 wait until status bit 7 is set     05 vv idle vv*256 clocks   06 measure the busy time after the last write (logged)
   07 vv skip vv frames                  08 capture the next whole frame   FF end (dump the VRAM)
 Test 1: registers, data port, fill, copy, busy flag, 64 KiB wrap.  Test 2: 80 x 25 text with attributes.  Test 3: 640 x 200 bitmap.
-Test 4: test 2 with R25 low nibble 0 (the value the C128 flat KERNAL programs): deviation probe D1, see check().
-The model's picture is the character grid from x = 0 (character 0, bit 7 is the first pixel of the first line); R25 b3-0 = 7 is the
-value for which the exported window of the MiSTer VDC sits on that grid.
+Test 4 / 5 / 6-10: test 2 with R25 low nibble 0 (the value the C128 flat KERNAL programs) / 3 / 1, 2, 4, 5, 6 (test 2 is 7). The model's picture is the character grid from x = 0
+(character 0, bit 7 is the first pixel of the first line); the exported window sits on that grid for every R25 low nibble (T113 D1).
 """
 import hashlib
 import json
@@ -417,6 +416,58 @@ def prog3():
     return p
 
 
+def prog11():
+    """T257 fault 8: the outline CREST part's frame routine as the demo plays it: bitmap mode, copy on, then 100 times (R32/R33 = the line's source, R30 = 80)
+    with the status-bit-7 wait; every block's busy time is measured (06)."""
+    p = Prog()
+    p.init_regs({25: 0x87, 26: 0xE1})
+    p.fill(0, 0x55, 16000)
+    p.set_ua(0x2000)
+    for j in range(80):
+        p.data((j * 5 + 1) & 0xFF)
+    p.reg(24, 0xA0)
+    p.set_ua(0)
+    for i in range(100):
+        src = 0x2000 + (i % 7) * 3
+        p.reg(32, src >> 8)
+        p.reg(33, src & 0xFF)
+        p.block(80, "t11.copy80.%d" % i)
+    p.reg(24, 0x20)
+    p.end()
+    return p
+
+
+OUTLINE_REGS = {1: 0x50, 2: 0x66, 3: 0x49, 4: 0x1E, 5: 0x02, 6: 0x0A, 7: 0x16, 9: 0x09, 10: 0x20, 11: 0x07, 20: 0x08, 23: 0x09, 24: 0x20,
+                25: 0x87, 26: 0x11, 28: 0x30, 29: 0x07, 34: 0x7D, 35: 0x64, 36: 0x05}
+
+
+def prog12():
+    """T257 fault 8, the part as it runs: the outline part's registers (100 lines displayed of 312, bitmap), the frame sync of its main loop (status bit 5 low,
+    then high), then the frame routine's 100 copies of 80 bytes; marks (0A) at the sync and after the last copy, and a status read right after it:
+    bit 5 must still be 1 (the copies are done inside the vertical blank, as on VICE where they take 9.6 ms of the 13.6 ms blank)."""
+    p = Prog()
+    p.init_regs(OUTLINE_REGS)
+    p.fill(0, 0x55, 16000)
+    p.set_ua(0x2000)
+    for j in range(80):
+        p.data((j * 5 + 1) & 0xFF)
+    for rnd in range(3):
+        p.ops.append(0x0900)
+        p.ops.append(0x0A00 | (rnd * 2))
+        p.reg(24, 0xA0)
+        p.set_ua(0)
+        for i in range(100):
+            src = 0x2000 + (i % 7) * 3
+            p.reg(32, src >> 8)
+            p.reg(33, src & 0xFF)
+            p.block(80, "t12.copy80.%d.%d" % (rnd, i))
+        p.ops.append(0x0A00 | (rnd * 2 + 1))
+        p.rd_status("t12.after100.%d" % rnd, 0x20, 0x20)
+    p.reg(24, 0x20)
+    p.end()
+    return p
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 def frame_text(rows):
     return "\n".join("".join("%x" % x for x in row) for row in rows) + "\n"
@@ -428,7 +479,8 @@ def fhash(rows):
 
 def gen(d):
     os.makedirs(d, exist_ok=True)
-    for n, mk in ((1, prog1), (2, prog2), (3, prog3), (4, lambda: prog2(0))):
+    for n, mk in ((1, prog1), (2, prog2), (3, prog3), (4, lambda: prog2(0)), (5, lambda: prog2(3)),
+                  (6, lambda: prog2(1)), (7, lambda: prog2(2)), (8, lambda: prog2(4)), (9, lambda: prog2(5)), (10, lambda: prog2(6)), (11, prog11), (12, prog12)):
         p = mk()
         with open(os.path.join(d, "stim_%d.hex" % n), "w") as f:
             f.write("\n".join("%04x" % w for w in p.ops) + "\n")
@@ -443,7 +495,7 @@ def gen(d):
               fhash(p.frame) if p.frame else "-"))
 
 
-def check(d, n, prefix, dev=False, nominal_clks_per_col=16):
+def check(d, n, prefix, nominal_clks_per_col=16):
     exp = json.load(open(os.path.join(d, "exp_%d.json" % n)))
     res = []
 
@@ -514,22 +566,7 @@ def check(d, n, prefix, dev=False, nominal_clks_per_col=16):
                         if first is None:
                             first = (x, y, a[x], b[x])
             msg = "hash model %s rtl %s; %d pixels differ; first x=%d y=%d expected %s got %s" % ((mh, gh, cnt) + first)
-            if dev:
-                # known deviation D1: say how far the picture is off (the window of the RTL against the character grid)
-                best = None
-                for sft in range(-8, 9):
-                    bad = sum(1 for a, b in zip(mrows, grows) for x in range(max(0, -sft), min(len(a), len(a) - sft))
-                              if a[x + sft] != b[x])
-                    if best is None or bad < best[1]:
-                        best = (sft, bad)
-                print("dev| D1 %s: %s" % (lab, msg))
-                print("dev| D1 %s: the RTL picture equals the model shifted left by %d pixels (%d differing pixels outside the "
-                      "%d border columns); the window starts at pixel %d of character 0 and shows border for the last %d pixels"
-                      % (lab, best[0], best[1], best[0], best[0], best[0]))
-                if os.environ.get("STRICT_ALIGN"):
-                    rec(False, lab, msg)
-            else:
-                rec(False, lab, msg)
+            rec(False, lab, msg)
     return all(res)
 
 
@@ -537,7 +574,7 @@ if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "gen":
         gen(sys.argv[2])
     elif len(sys.argv) >= 5 and sys.argv[1] == "check":
-        ok = check(sys.argv[2], int(sys.argv[3]), sys.argv[4], dev="--dev" in sys.argv)
+        ok = check(sys.argv[2], int(sys.argv[3]), sys.argv[4])
         sys.exit(0 if ok else 1)
     else:
         print(__doc__)

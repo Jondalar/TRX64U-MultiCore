@@ -37,7 +37,7 @@
 //         6 mount      u32 count, then that many slot names
 //         7 reset writes   u32 count (1..8), then per entry reg, value (CoreDesc::reset_writes)
 //         8 id feature     3 words: reg, mask (1..255), value (CoreDesc::id_feat_reg, id_feat_mask, id_feat_val)
-//         9 report regs    u32 count (1..24), then per entry name, reg, bytes (1, 2 or 4) (CoreDesc::report_regs)
+//         9 report regs    u32 count (1..64, REPORT_REGS_MAX), then per entry name, reg, bytes (1, 2 or 4) (CoreDesc::report_regs)
 //        10 raw keys       6 words: flags (b0 the core's code takes the keys that are down, DescCode::rawkeys_held: then reg, code and both tables are 0), reg, caps_usage, caps_code, nhid, nmod,
 //                          then the nhid key codes and the nmod (8) modifier codes, each table padded to a multiple of 4 (CoreDesc::rawkeys)
 //        11 alt video      15 words of section 2's video part (CoreDesc::alt_video)

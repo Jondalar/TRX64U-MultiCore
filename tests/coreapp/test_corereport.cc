@@ -142,6 +142,28 @@ int main()
         CHECK(has(t, "declares no register list"));
         CHECK(r.io.reads.empty());
     }
+    // ---- T257 S7, D6: a register of a page above 0 (the C128's E) and a name longer than the column - the digits and the padding are the report's own,
+    // not the board's printf ($E104 kept whole, a one-byte value in two digits, a 48-character name not cut); the check takes the whole 64 KiB window
+    {
+        Rig r;
+        static const ReportReg paged[] = { { "VDC R22 character total and displayed horizontal", 0xE104, 1 }, { "short", 0xE1A0, 2 } };
+        r.d.report_regs = paged; r.d.nreport_regs = 2;
+        r.io.regs[0x104] = 0x84;                                  // FakeIo keeps 0x000-0xFFF: 0xE104 reads regs[0x104]
+        r.io.regs[0x1A0] = 0x0D; r.io.regs[0x1A1] = 0x00;
+        std::string t(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(has(t, "VDC R22 character total and displayed horizontal $E104 = $84\n"));
+        CHECK(has(t, "short                                    $E1A0 = $000D\n"));
+        CHECK(!has(t, "%*") && !has(t, "$104 "));
+        CoreDesc d = testcore::desc;                              // the test core as it is (the rig's settings name operations it does not register)
+        d.report_regs = paged; d.nreport_regs = 2;
+        CHECK(!desc_check(&d));
+        static const ReportReg top[] = { { "top", 0xFFFC, 4 } };
+        d.report_regs = top; d.nreport_regs = 1;
+        CHECK(!desc_check(&d));
+        static const ReportReg past[] = { { "past", 0xFFFD, 4 } };
+        d.report_regs = past;
+        CHECK(desc_check(&d) && strstr(desc_check(&d), "64 KiB"));
+    }
     // ---- S3: no secrets ------------------------------------------------------------------------------------------------------------------------
     {
         Rig r;

@@ -127,7 +127,7 @@ int main()
         static const ReportReg unnamed[] = { { "", 0x10, 1 } };
         d.report_regs = unnamed;
         CHECK(desc_check(&d) && strstr(desc_check(&d), "report_regs"));
-        static const ReportReg far_[] = { { "far", 0xFFE, 4 } };
+        static const ReportReg far_[] = { { "far", 0xFFFD, 4 } };          // T257 D6: the whole 64 KiB window, its end is the limit
         d.report_regs = far_;
         CHECK(desc_check(&d) && strstr(desc_check(&d), "report_regs"));
     }

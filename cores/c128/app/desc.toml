@@ -78,6 +78,209 @@ core_label = "Picture 40 / 80"
 [mount]
 names = ["Drive A"]
 
+# ---- T257 D6: the registers the bug report names (F8 -> Bug report, GET /v1/report): the VDC's R0-R37, its status and the selected register, read through the
+# side-effect-free read-back of page E. reg is gateware.toml vdc_rb.reg[n] (0xE100 + n): a name of the TOML A cannot name one element of an array, so the number stands
+# here and in c128.cc's c128_report_regs
+[[report_reg]]
+name = "VDC R0 horizontal total"
+reg = 0xE100
+bytes = 1
+
+[[report_reg]]
+name = "VDC R1 horizontal displayed"
+reg = 0xE101
+bytes = 1
+
+[[report_reg]]
+name = "VDC R2 horizontal sync position"
+reg = 0xE102
+bytes = 1
+
+[[report_reg]]
+name = "VDC R3 sync widths (vertical, horizontal)"
+reg = 0xE103
+bytes = 1
+
+[[report_reg]]
+name = "VDC R4 vertical total"
+reg = 0xE104
+bytes = 1
+
+[[report_reg]]
+name = "VDC R5 vertical total adjust"
+reg = 0xE105
+bytes = 1
+
+[[report_reg]]
+name = "VDC R6 vertical displayed"
+reg = 0xE106
+bytes = 1
+
+[[report_reg]]
+name = "VDC R7 vertical sync position"
+reg = 0xE107
+bytes = 1
+
+[[report_reg]]
+name = "VDC R8 interlace mode"
+reg = 0xE108
+bytes = 1
+
+[[report_reg]]
+name = "VDC R9 character total vertical"
+reg = 0xE109
+bytes = 1
+
+[[report_reg]]
+name = "VDC R10 cursor mode and start line"
+reg = 0xE10A
+bytes = 1
+
+[[report_reg]]
+name = "VDC R11 cursor end line"
+reg = 0xE10B
+bytes = 1
+
+[[report_reg]]
+name = "VDC R12 display start high"
+reg = 0xE10C
+bytes = 1
+
+[[report_reg]]
+name = "VDC R13 display start low"
+reg = 0xE10D
+bytes = 1
+
+[[report_reg]]
+name = "VDC R14 cursor position high"
+reg = 0xE10E
+bytes = 1
+
+[[report_reg]]
+name = "VDC R15 cursor position low"
+reg = 0xE10F
+bytes = 1
+
+[[report_reg]]
+name = "VDC R16 light pen vertical"
+reg = 0xE110
+bytes = 1
+
+[[report_reg]]
+name = "VDC R17 light pen horizontal"
+reg = 0xE111
+bytes = 1
+
+[[report_reg]]
+name = "VDC R18 update address high"
+reg = 0xE112
+bytes = 1
+
+[[report_reg]]
+name = "VDC R19 update address low"
+reg = 0xE113
+bytes = 1
+
+[[report_reg]]
+name = "VDC R20 attribute start high"
+reg = 0xE114
+bytes = 1
+
+[[report_reg]]
+name = "VDC R21 attribute start low"
+reg = 0xE115
+bytes = 1
+
+[[report_reg]]
+name = "VDC R22 character total and displayed horizontal"
+reg = 0xE116
+bytes = 1
+
+[[report_reg]]
+name = "VDC R23 character displayed vertical"
+reg = 0xE117
+bytes = 1
+
+[[report_reg]]
+name = "VDC R24 vertical smooth scroll, block copy mode"
+reg = 0xE118
+bytes = 1
+
+[[report_reg]]
+name = "VDC R25 horizontal smooth scroll, mode"
+reg = 0xE119
+bytes = 1
+
+[[report_reg]]
+name = "VDC R26 foreground and background colour"
+reg = 0xE11A
+bytes = 1
+
+[[report_reg]]
+name = "VDC R27 address increment per row"
+reg = 0xE11B
+bytes = 1
+
+[[report_reg]]
+name = "VDC R28 character set address, RAM type"
+reg = 0xE11C
+bytes = 1
+
+[[report_reg]]
+name = "VDC R29 underline scan line"
+reg = 0xE11D
+bytes = 1
+
+[[report_reg]]
+name = "VDC R30 word count"
+reg = 0xE11E
+bytes = 1
+
+[[report_reg]]
+name = "VDC R31 data (the register's own byte, no RAM access)"
+reg = 0xE11F
+bytes = 1
+
+[[report_reg]]
+name = "VDC R32 block copy source high"
+reg = 0xE120
+bytes = 1
+
+[[report_reg]]
+name = "VDC R33 block copy source low"
+reg = 0xE121
+bytes = 1
+
+[[report_reg]]
+name = "VDC R34 display enable begin"
+reg = 0xE122
+bytes = 1
+
+[[report_reg]]
+name = "VDC R35 display enable end"
+reg = 0xE123
+bytes = 1
+
+[[report_reg]]
+name = "VDC R36 DRAM refresh rate"
+reg = 0xE124
+bytes = 1
+
+[[report_reg]]
+name = "VDC R37 sync polarity"
+reg = 0xE125
+bytes = 1
+
+[[report_reg]]
+name = "VDC status"
+reg = 0xE126
+bytes = 1
+
+[[report_reg]]
+name = "VDC selected register"
+reg = 0xE127
+bytes = 1
+
 # ---- ROMs. The system image is the one file the machine needs; the drive ROMs are optional and the 1541's is shared with the C64 side
 [[rom]]
 role = "C128 system ROM image"
@@ -132,7 +335,7 @@ apply = "c128.set_joy"
 
 [[core_setting]]
 key = "Datasette port"
-values = ["Off (file only)", "External datasette"]
+values = ["Off", "External datasette"]
 apply = "c128.set_dset"
 
 [[core_setting]]

@@ -30,7 +30,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     [mount]                        # section 6: names = the slots of CoreDesc::mount_slots; their three functions (spec, mount, eject) are code
     [[reset_write]]                # section 7: RegWrite, written with every settings commit - reg, value (1 .. 8 of them)
     [id_feature]                   # section 8: CoreDesc::id_feat_reg / mask / val - reg, mask (not 0), value: how an id_shared core is told apart by its gateware
-    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 24 of them
+    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 64 of them (T257 D6)
     [rawkeys]                      # section 10: RawKeySpec, a USB keyboard as the core's own key events - reg, hid (the machine's code per HID usage, 0xFF none), mod (8 codes),
                                    # caps_usage, caps_code; or held = true + caps_usage: the core's code takes the keys that are down (DescCode::rawkeys_held), no tables
     [alt_video]                    # section 11: CoreDesc::alt_video, the keys of [video]
@@ -1568,7 +1568,7 @@ SECMEDIA_FIELDS = (("prefix", "t"), ("nunits", "u2"), ("mount_reg", "u16"), ("mo
 ROMSET_FIELDS = (("role", "t"), ("ext", "t"), ("size_text", "t"), ("example", "t"), ("max", "u4"), ("choice_key", "t"), ("auto_label", "t"), ("want", "u16"),
                  ("head_bytes", "u8"), ("window_off", "u32"), ("mirror_size", "u32"), ("mirror_stride", "u32"), ("clear_below", "u32"))
 ROMSET_MAX_, ROMSET_SIZES_ = 8, 3
-RESETW_MAX, REPORT_MAX = 8, 24
+RESETW_MAX, REPORT_MAX = 8, 64                                  # REPORT_MAX: desc.h REPORT_REGS_MAX (T257 D6)
 RAWKEY_MODS = 8
 _RANGES = {"u": lambda b: (0, 2 ** b - 1), "i": lambda b: (-2 ** (b - 1), 2 ** (b - 1) - 1)}
 
