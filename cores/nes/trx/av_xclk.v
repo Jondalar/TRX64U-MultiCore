@@ -6,7 +6,7 @@
 // One write per sample (a dot, or a half dot of a SNES high-resolution line): the sample's syncs, window and colour go into an 8-entry ring in LUT
 // RAM; the write pointer crosses into rclk as Gray code. rclk takes each entry as soon as its pointer has crossed, and the outputs hold it until the
 // next one: the raster comes out with a fixed delay of two or three rclk, every edge on the rclk clock nearest to it (at most one rclk, 31 ns, of
-// jitter). The read side needs no full flag: the samples come at least 90 ns apart (a SNES half dot), rclk takes one each clock (31 ns). While rclk
+// jitter). The read side needs no full flag: the samples come at least 71 ns apart (a ZX Next dot; a SNES half dot is 90 ns), rclk takes one each clock (31 ns). While rclk
 // stands (a System Mode switch gates sys_clk), the ring may wrap: the first entries read after it can be stale, then the reader has caught up.
 module av_xclk (
     input  wire        wclk,

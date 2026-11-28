@@ -1442,7 +1442,9 @@ module top #(
         else if (l2_av_hs && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
     end
     wire        av_ok;
-    av_guard av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
+    // T259 P6: the band starts at 14 kHz, not 15: a memory stall holds this machine's tick and is never paid back, so a 60 Hz line
+    // (about 2081 sys_clk) can run past the default 2133-clock limit and the guard would black the port out for two fields
+    av_guard #(.LINE_MIN(14000)) av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
     av_port #(.DSP(1)) av_out (
         .clk(sys_clk), .mode(av_ok ? av_md2 : 2'd0), .vmode(vmode_sys), .v60(av_v60),
         .hs(l2_av_hs), .cs(l2_av_cs), .de(l2_av_de), .rgb(l2_av_rgb),

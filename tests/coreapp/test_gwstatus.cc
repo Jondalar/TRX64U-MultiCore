@@ -225,7 +225,7 @@ int main()
         CHECK(M.waited_ms >= 50);
     }
 
-    // ---- T259 P5: the A/V port register: found by the status bit GW_F_AV (not the version: the Amiga cores' mode_req is version 4 without it), written as the mode with the standard bits 0, never read back
+    // ---- T259 P5: the A/V port register: found by the status bit GW_F_AV (not the version: a mode_req's version says nothing about the A/V port; the Amiga copies are version 4, the others 2), written as the mode with the standard bits 0, never read back
     {
         GwStatus s = GwStatus();
         s.present = true; s.version = 2; s.flags = GW_F_AV;

@@ -47,7 +47,9 @@ module zxnext_avout (
         else if (hs_r && !hs_d && ln != 10'h3FF) ln <= ln + 10'd1;
     end
     wire ok;
-    av_guard guard (.clk(clk), .hs(hs_r), .vs(vs_r), .ok(ok));
+    // T259 P6: the band starts at 14 kHz, not 15: a memory stall holds this machine's tick and is never paid back, so a 60 Hz line
+    // (about 2081 sys_clk) can run past the default 2133-clock limit and the guard would black the port out for two fields
+    av_guard #(.LINE_MIN(14000)) guard (.clk(clk), .hs(hs_r), .vs(vs_r), .ok(ok));
     // DSP = 1, as the host, the C128 and the C64SCPU (D14); the LUT variant costs about 520 LUT more (T259 5)
     av_port #(.DSP(1)) port (
         .clk(clk), .mode(ok ? md2 : 2'd0), .vmode(vmode), .v60(v60),

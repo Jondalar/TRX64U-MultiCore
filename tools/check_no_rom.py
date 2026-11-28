@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 ROOTS = ("cores/zx", "cores/cpc")
-OK_EXT = {".v", ".sv", ".vh", ".vhd", ".tcl", ".toml", ".sh", ".py", ".sha256", ".meta", ".hex"}
+OK_EXT = {".v", ".sv", ".vh", ".vhd", ".tcl", ".toml", ".sh", ".py", ".sha256", ".meta", ".hex", ".xdc"}  # .xdc: a large core's pin file (T259 P6 avid_pins.xdc)
 OK_NAMES = {"NOTICE", "COPYING", "SHA256SUMS"}
 HEX_MAX = 16 * 1024
 APP_SRC_MAX = 64 * 1024     # a C++ source of the Spectrum's or the CPC's app (cores/zx/app/lib: zx.cc, zx_snap.*, the tape deck; cores/cpc/app/lib: cpc.cc, cpc_disk.*, the tape deck); our biggest is 17 KB

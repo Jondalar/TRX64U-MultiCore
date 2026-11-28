@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 ZXN = "cores/zxnext"
-OK_EXT = {".v", ".sv", ".vh", ".vhd", ".tcl", ".toml", ".sh", ".py", ".sha256", ".meta", ".hex", ".txt", ".h", ".cc", ".s"}
+OK_EXT = {".v", ".sv", ".vh", ".vhd", ".tcl", ".toml", ".sh", ".py", ".sha256", ".meta", ".hex", ".txt", ".h", ".cc", ".s", ".xdc"}  # .xdc: T259 P6 avid_pins.xdc
 OK_NAMES = {"NOTICE", "COPYING", "SHA256SUMS"}
 HEX_MAX = 16 * 1024
 NO_HEADER = {"audio/dac.vhd": "Xilinx application note XAPP154 sigma-delta, no header upstream",

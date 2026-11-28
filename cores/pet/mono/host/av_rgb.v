@@ -141,8 +141,9 @@ module av_rgb (
     end
 
     // ---- the line RAMs: pair x 128 words x 128 bit, write ui_clk, read clk every clock (A: the first line, B: the second line of a pair)
-    (* ram_style = "block" *) reg [127:0] lba [0:255];
-    (* ram_style = "block" *) reg [127:0] lbb [0:255];
+    // T259 P6, the PET's copy: distributed, not block - the PET has no RAMB36 left (72 of 75 tiles after synthesis, T134 section 5, plus T216's)
+    (* ram_style = "distributed" *) reg [127:0] lba [0:255];
+    (* ram_style = "distributed" *) reg [127:0] lbb [0:255];
     always @(posedge ui_clk) begin
         if (a_we_a) lba[a_wa] <= a_wd;
         if (a_we_b) lbb[a_wa] <= a_wd;
