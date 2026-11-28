@@ -66,7 +66,7 @@ apple2app run apple2_createflow test_createflow.cc $A2ND
 apple2app control cf_chunk newfile.h 's|^#define NF_CHUNK 16384u|#define NF_CHUNK 0x7FFFFFFFu|' test_createflow.cc $A2ND
 apple2app control cf_remove newfile.cc 's|^        fs_->remove(full_); .*|        (void)0;|' test_createflow.cc $A2ND
 # the bug report on the real descriptor (T162 D3: the registers it names, the count of the reads)
-apple2app run apple2_corereport test_corereport.cc $SVC corereport.cc bugreport.cc board.cc $A2L   # board.cc: board_name, which the report calls
+apple2app run apple2_corereport test_corereport.cc $SVC corereport.cc iectrace.cc bugreport.cc board.cc $A2L   # board.cc: board_name, which the report calls
 # every key of its menu (its own goldens golden/keywalk_apple2.txt, ids_apple2.txt) and the reach of its declaration over the API: the walks of test_keywalk and test_uicover on its table
 apple2app run apple2_keywalk test_keywalk.cc instfiles.cc instcore.cc $A2DM
 apple2app run apple2_uicover test_uicover.cc uiapp.cc $SVC $A2DM

@@ -491,6 +491,81 @@ size = 0x44
   offset = 0x43
   width = 8
   dir = "r"
+
+# F000-F037 (T170 D5): the serial port's bus trace (c128_iectrace.v, a page of its own, in cpu_clk). id "IECT", version 1, depth_log2 10 (1024 events), tick_hz the clock the
+# times count in; ctrl W b0 clears the ring and the counters, W b1 takes a snapshot, R b0 the snapshot is running; ev_total, live and the four edge counters are read from
+# the snapshot; rd_idx the slot (b9:0) whose event rd_data gives: [31:16] ticks since the event before, [9] C128 mode, [8] FSDIR, [7:4] the board port's lines, [3:0] the bus
+[[block]]
+name = "iectrace"
+module = "c128_iectrace"
+owner = "core"
+address = 0x101AF000
+size = 0x38
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "version"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "depth_log2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "tick_hz"
+  offset = 0x8
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x10
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "ev_total"
+  offset = 0x14
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "live"
+  offset = 0x18
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cnt_atn"
+  offset = 0x20
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_clk"
+  offset = 0x24
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_data"
+  offset = 0x28
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_srq"
+  offset = 0x2C
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "rd_idx"
+  offset = 0x30
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "rd_data"
+  offset = 0x34
+  width = 32
+  dir = "r"
 # 0x10020000: the drive of the core (Gideon's mm_drive, c64u_drive_l2 behind drv_io_*): the 1541 or the 1581 as the app selects, with the shipped maps cbm1541 (the 1541 and the parameter RAM) and wd177x (the 1581's controller)
 [[block]]
 name = "drive_a"

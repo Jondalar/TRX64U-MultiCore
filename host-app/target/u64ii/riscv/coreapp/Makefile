@@ -189,6 +189,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			diag.cc \
 			bugreport.cc \
 			corereport.cc \
+			iectrace.cc \
 			netfs.cc \
 			netops.cc \
 			netsvc.cc \

@@ -90,6 +90,8 @@ SCHEMA = {
     # parses no TOML. Absent = HEAP_DEFAULT, the heap every core had before. 0 = the region left behind the linked image and the stack reserve (P4-1). Otherwise at
     # least HEAP_MIN, a multiple of 16, at most HEAP_MAX; whether the image fits with it is the packer's check.
     "heap":         ("int",  False),
+    # T170: the ports a large core's layer 2 has beyond the contract's 247 (tools/contract_ports.py): the flat build has no partition to bound it
+    "layer2_extra": ("list", False),
 }
 # T239.3 D25, V-4: cores/<id>/app/sdk.toml, the TOML B of a core's app (tools/libtab.py, tools/app_build.py read the tables [[library]] and [sizes]) and, in its [app] table, the switches of
 # a core on its way onto the SDK. It lies in the core's app part (cores/*/app/** is no part of a bitstream key), not in
@@ -270,6 +272,8 @@ def check():
             bad += err("app %r is none of %s" % (t.get("app"), ", ".join(APPS)))
         if "delivery" in t and t["delivery"] not in DELIVERIES:
             bad += err("delivery %r is none of %s" % (t["delivery"], ", ".join(DELIVERIES)))
+        if "layer2_extra" in t and not is_large:
+            bad += err("layer2_extra belongs to a large core's cores/%s/mono/core.toml (the flat build has no partition to bound the ports)" % name)
         if is_large and t.get("delivery") != "cfw":
             bad += err("a large-core descriptor (mono/core.toml) says delivery = \"cfw\"")
         if t.get("delivery") == "cfw":

@@ -21,7 +21,7 @@ service_op = "c128.service"
 service_period_ms = 20
 type_op = "c128.type_script"           # Run Disk: reset, type LOAD"*",8,1 and RUN at READY
 run_op = "c128.run_prg"                # Load + run, and Mount & Run of a file inside a disk image
-caps = ["iec", "drive_a"]
+caps = ["iec", "drive_a", "iec_trace"]   # T170 D6: iec_trace = the gateware has the bus trace page (page F), the bug report reads it
 
 # the VDC's picture: 640 x 480 is the largest (woven interlace), shown 2 x 2 centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
 [video]
