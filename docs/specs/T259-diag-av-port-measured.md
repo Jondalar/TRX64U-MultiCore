@@ -250,6 +250,12 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   open, Alex (translated): "A and B can run in parallel, can't they?" - "Yes, do it." So the board fixes (Neo Geo, the Atari's BASIC
   setting and menu key, the C128 port of `c128-integ`) merge into `integration` while P5 is open; P5 is rebased onto `integration` before
   its one full build. With it (translated): "more coding, less iterative testing. That is annoying."
+- **D19 (Alex, 2026-11-28): every core gets the analogue output, not only the three of D7.** Told that P5 builds it into the host (and
+  through it the DFX cores, D10), the C128 and the C64SCPU only, Alex (translated): "But the analogue video should go into every core.
+  All of it. That is the purpose of 259 ???" and "all cores. I said that clearly, in my view." D7 named who comes first, not who is
+  left out; D2 stands. So P6: the ten large cores without it (amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet, zx, zxnext) get
+  `av_port` and `av_guard` with their own picture path, the A/V capability bit and the Analog row, in one full build together with the
+  gateware of #146, so that 0.3.0 waits for one build, not two. P5 (PR #173) merges as it is: P6 builds on it.
 
 ### Open questions for Alex
 
