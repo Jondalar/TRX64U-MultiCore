@@ -49,3 +49,10 @@ Nothing of U24's base parts. The SDK release is made by the pipeline after the m
 ## §5 Built
 
 Filled in per part (B1-B9) as the commits land.
+
+- **B1, the body path (2026-11-28):** `httpreq.h/.cc`: after the head the reader asks the application's plan (`HttpReq::plan`, the transport's
+  `NetApp::body_plan`) where the body goes: the inline body (1024 bytes, now chunked too), a sink (`HttpSink`: a temp file of an upload), or nowhere (a request the
+  gates refuse is answered without reading its body). Chunked bodies and `multipart/form-data` (the first part is the file, its `filename` the name, as trx64g's
+  attachment writer) are decoded in the reader. `rest.cc`: `rest_body_plan`, the file sink over `RestTemp` (4 KB pieces; 413 above the free space before the body,
+  507 and the file removed on a failed write), `RestAlias::body`/`ext`. `restsrv.cc`: `RestTemp` on the file manager's managed temp files (category `upload`).
+  The host application has no plan: unchanged (`tests/hostapp` `test_webnet` 132 checks). Bench: `tests/coreapp` unit `httpbody` (228 checks), `rest` (1022).

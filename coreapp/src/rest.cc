@@ -96,7 +96,7 @@ static int respond_text(char *out, int cap, int status, const char *msg)
 
 int rest_serve_bad(const HttpReq &q, char *out, int cap)
 {
-    return respond_text(out, cap, q.bad_status ? q.bad_status : 400, "The request could not be read");
+    return respond_text(out, cap, q.bad_status ? q.bad_status : 400, q.bad_why ? q.bad_why : "The request could not be read");
 }
 
 // ---- arguments from the query and the body ----------------------------------------------------------------------------------------
@@ -497,10 +497,33 @@ void rest_set_hooks(const RestHooks &h)
     s_hooks = h;
 }
 
+// The gates every request passes before any route, in this order: the start (T192.3), the service switch and the password (T228 R21), the token (T192.1 D-G).
+enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_PASSWORD, GATE_TOKEN };
+static int gate_of(const HttpReq &q)
+{
+    if (s_start_gate) {
+        return GATE_START;
+    }
+    if (s_hooks.enabled && !s_hooks.enabled()) {
+        return GATE_OFF;
+    }
+    if (s_hooks.password && !(rest_uic && !strcmp(q.path, "/v1/ui/ws"))) {
+        const char *pw = s_hooks.password();
+        if (pw && pw[0] && strcmp(q.password, pw) != 0) {                // a missing header is an empty string: it never equals a set password
+            return GATE_PASSWORD;
+        }
+    }
+    if (rest_uic && uic_gate(rest_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) != 0) {    // S2: before every route
+        return GATE_TOKEN;
+    }
+    return GATE_OK;
+}
+
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
 {
     *ws = false;
-    if (s_start_gate) {                                                   // before the token gate exists: nothing of the service is reached
+    const int gate = gate_of(q);
+    if (gate == GATE_START) {                                             // before the token gate exists: nothing of the service is reached
         char what[sizeof(s_start_what)];
         memcpy(what, s_start_what, sizeof(what));
         what[sizeof(what) - 1] = 0;
@@ -522,20 +545,15 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         }
         return respond(out, cap, 503, b, p);
     }
-    if (s_hooks.enabled && !s_hooks.enabled()) {
+    if (gate == GATE_OFF) {
         return respond_text(out, cap, 503, "The web remote control service is disabled");
     }
-    if (s_hooks.password && !(rest_uic && !strcmp(q.path, "/v1/ui/ws"))) {
-        const char *pw = s_hooks.password();
-        if (pw && pw[0] && strcmp(q.password, pw) != 0) {                // a missing header is an empty string: it never equals a set password
-            return respond_text(out, cap, 401, "The network password is needed: header X-Password");
-        }
+    if (gate == GATE_PASSWORD) {
+        return respond_text(out, cap, 401, "The network password is needed: header X-Password");
     }
-    if (rest_uic) {                                                       // T192.1 D-G: the token gate comes before every route (S2)
+    if (gate == GATE_TOKEN) {                                             // T192.1 D-G: the token gate comes before every route (S2)
         const bool is_ws_path = !strcmp(q.path, "/v1/ws") || !strcmp(q.path, "/v1/ui/ws");
-        if (uic_gate(rest_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) != 0) {
-            return respond_text(out, cap, 401, is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token");
-        }
+        return respond_text(out, cap, 401, is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token");
     }
     if (rest_uic && !strcmp(q.path, "/")) {
         if (strcmp(q.method, "GET")) {
@@ -669,4 +687,149 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         return respond_text(out, cap, 405, "That path takes another method");
     }
     return respond_text(out, cap, 404, "No such route");
+}
+
+// ---- the body path (T268 B1) ----------------------------------------------------------------------------------------------------------
+static RestTemp s_temp;
+void rest_set_temp(const RestTemp &t)
+{
+    s_temp = t;
+}
+
+// An upload: a managed temp file, written in pieces of 4 KB (the socket gives 256 bytes at a time; FatFs writes whole sectors). A failed write removes the file.
+class RestFileSink : public HttpSink {
+public:
+    char ext[12];
+    void *h;
+    char p[200];
+    char *buf;
+    int fill;
+    RestFileSink() : h(0), buf(0), fill(0) { ext[0] = 0; p[0] = 0; }
+    int open(const char *name)
+    {
+        if (h || p[0]) {
+            return 0;
+        }
+        if (!s_temp.create) {
+            return 507;
+        }
+        char nm[HTTP_NAME_MAX + 16];
+        if (ext[0]) {
+            snprintf(nm, sizeof(nm), "upload.%s", ext);
+        } else {
+            snprintf(nm, sizeof(nm), "%s", name && name[0] ? name : "upload");
+        }
+        buf = (char *)NET_ALLOC(4096);
+        h = buf ? s_temp.create(nm, p, sizeof(p)) : 0;
+        if (!h) {
+            p[0] = 0;
+            return 507;
+        }
+        return 0;
+    }
+    bool flush()
+    {
+        bool ok = !fill || s_temp.write(h, buf, fill);
+        fill = 0;
+        return ok;
+    }
+    int write(const char *d, int n)
+    {
+        if (!h) {
+            return 0;                                                 // no file was opened (a multipart body before its first part)
+        }
+        while (n > 0) {
+            int take = 4096 - fill < n ? 4096 - fill : n;
+            memcpy(buf + fill, d, take);
+            fill += take;
+            d += take;
+            n -= take;
+            if (fill == 4096 && !flush()) {
+                return 507;
+            }
+        }
+        return 0;
+    }
+    int close()
+    {
+        if (!h) {
+            return 0;
+        }
+        bool ok = flush();
+        ok = s_temp.close(h) && ok;
+        h = 0;
+        if (!ok) {
+            abort();
+            return 507;
+        }
+        return 0;
+    }
+    void abort()
+    {
+        if (h) {
+            s_temp.close(h);
+            h = 0;
+        }
+        if (p[0] && s_temp.remove) {
+            s_temp.remove(p);
+        }
+        p[0] = 0;
+    }
+    const char *path() const { return p; }
+    void free_self()
+    {
+        free(buf);
+        net_delete(this);
+    }
+};
+
+// The value of `name` in a query ("a=1&type=d64"), percent decoded, "" when absent.
+static void query_value(const char *query, const char *name, char *out, int max)
+{
+    JsonObj o;
+    char why[64];
+    memset(&o, 0, sizeof(o));
+    out[0] = 0;
+    if (form_into(query, &o, why, sizeof(why))) {
+        const JsonVal *v = o.get(name);
+        if (v && v->t == J_STR) {
+            snprintf(out, max, "%s", v->s);
+        }
+    }
+}
+
+int rest_body_plan(CoreCtx *c, HttpReq *q)
+{
+    (void)c;
+    if (gate_of(*q) != GATE_OK) {                                         // refused before any route: the answer needs no body, none is read
+        q->skip_body = true;
+        return 0;
+    }
+    JsonObj seg;
+    memset(&seg, 0, sizeof(seg));
+    const RestAlias *al = match_alias(q->method, q->path, &seg);
+    if (!al || al->body != REST_BODY_FILE) {
+        return 0;                                                         // the inline body
+    }
+    uint64_t room = 0;
+    if (!s_temp.create || !s_temp.free_bytes || !s_temp.free_bytes(&room)) {
+        q->bad_why = "This board has no volume for uploads (Temp)";
+        return 507;
+    }
+    if (!q->chunked && (uint64_t)q->content_length > room) {
+        q->bad_why = "The upload is larger than the free space of Temp";
+        return 413;
+    }
+    RestFileSink *f = net_new<RestFileSink>();
+    if (!f) {
+        q->bad_why = "No memory for the upload";
+        return 507;
+    }
+    if (al->ext && al->ext[0] == '=') {                                    // the extension is an argument of the query (the drives' `type`)
+        query_value(q->query, al->ext + 1, f->ext, sizeof(f->ext));
+    } else if (al->ext) {
+        snprintf(f->ext, sizeof(f->ext), "%s", al->ext);
+    }
+    q->sink = f;
+    return 0;
 }

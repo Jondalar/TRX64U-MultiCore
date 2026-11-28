@@ -125,6 +125,8 @@ static Resp http(Rig &r, const std::string &method, const std::string &target, c
     raw += "\r\n" + body;
     HttpReq *q = new HttpReq;
     http_init(q);
+    q->plan = [](void *u, HttpReq *h) { return rest_body_plan((CoreCtx *)u, h); };      // as the transport asks it (T268 B1)
+    q->plan_user = &r.c;
     for (size_t i = 0; i < raw.size() && (q->state == HS_HEAD || q->state == HS_BODY); i += 7) {
         http_feed(q, raw.data() + i, (int)std::min<size_t>(7, raw.size() - i));
     }
@@ -132,6 +134,7 @@ static Resp http(Rig &r, const std::string &method, const std::string &target, c
     Resp rs;
     rs.ws = false;
     int n = q->state == HS_READY ? rest_serve(&r.c, *q, out.data(), cap, &rs.ws) : rest_serve_bad(*q, out.data(), cap);
+    http_release(q);
     delete q;
     rs.status = 0;
     if (n < 0) {

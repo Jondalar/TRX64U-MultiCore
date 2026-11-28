@@ -18,6 +18,7 @@
 #include "ctx.h"
 #include "svcjson.h"
 #include "httpreq.h"
+#include <stdint.h>
 
 // The whole response (status line, headers, body) for a ready request in out[0..cap); returns its length, or -1 when it does not fit. *ws is set
 // when the request was a WebSocket handshake that was accepted: out then holds the 101 and the caller speaks frames from here.
@@ -60,6 +61,23 @@ int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *bo
 // The answer for a request that never became ready (HS_BAD): a status and a short JSON body.
 int rest_serve_bad(const HttpReq &q, char *out, int cap);
 
+// T268 B1 (TRX64-Ultimate U24): where a body goes (HttpReq::plan, asked by the transport once the head is read). A request the gates refuse (start, service off,
+// password, token) is answered without its body (skip_body); an upload route (RestAlias::body REST_BODY_FILE) streams into a temp file through RestTemp, refused 413
+// when Content-Length is above the free space; every other route takes the inline body (HTTP_BODY_MAX), chunked or not. 0, or the status that refuses.
+int rest_body_plan(CoreCtx *c, HttpReq *q);
+
+// The temp files of the uploads. On the board (restsrv.cc) the file manager's managed temp files on the volume "Temp" (create_temp_file, as trx64g's
+// attachment_writer.h); a bench gives its own. create: a new file named after `name` ("upload.prg"), its path into path[0..len), a handle or null; write: all n
+// bytes or false; close: false when the file is not complete; free_bytes: false when the volume is not there.
+struct RestTemp {
+    void *(*create)(const char *name, char *path, int len);
+    bool (*write)(void *h, const void *d, int n);
+    bool (*close)(void *h);
+    void (*remove)(const char *path);
+    bool (*free_bytes)(uint64_t *out);
+};
+void rest_set_temp(const RestTemp &t);
+
 // The alias table is data; tests read it too.
 struct RestAlias {
     const char *method;                   // "PUT"
@@ -67,7 +85,10 @@ struct RestAlias {
     const char *ops;                      // the operation name
     const char *from;                     // an argument the client names `from` is `to` for the operation; null: none renamed
     const char *to;
+    int body;                             // T268 B1: REST_BODY_INLINE (the request's body holds arguments), REST_BODY_FILE (the body is a file: an upload)
+    const char *ext;                      // REST_BODY_FILE: the upload's extension ("prg"); null: the client's file name decides
 };
+enum { REST_BODY_INLINE = 0, REST_BODY_FILE = 1 };
 extern const RestAlias rest_aliases[];
 extern const int rest_naliases;
 
