@@ -125,7 +125,7 @@ sim="skipped (no SDL2 or no host C++ compiler)"
 if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1 && { pkg-config --exists sdl2 2>/dev/null || command -v sdl2-config >/dev/null 2>&1; }; then
   ( cd "$P" && "${CLEAN[@]}" SDL_VIDEODRIVER=dummy bin/menusim --desc example/app/desc.toml --keys F1 --shot "$W/menusim.png" ) >"$W/menusim.log" 2>&1 \
     && [ -s "$W/menusim.png" ] || { tail -20 "$W/menusim.log" >&2; fail "bin/menusim does not start from the package"; }
-  sim="menusim: $(grep -c . "$W/menusim.log") log lines, picture $(wc -c < "$W/menusim.png" | tr -d ' ') bytes"
+  sim="menusim: $(grep -c . "$W/menusim.log" || true) log lines, picture $(wc -c < "$W/menusim.png" | tr -d ' ') bytes"
 fi
 tst="skipped (no host C++ compiler)"
 if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1; then
