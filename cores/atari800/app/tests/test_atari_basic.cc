@@ -137,7 +137,7 @@ int main()
         CHECK(io.mx_log.size() == 6 && only_f5(io.mx_log[5], false));
         CHECK(!a8_state(&c)->opt_held);
     }
-    // --- On from the settings file: no F5 write at the start, at a cold start or from the service
+    // --- On from the settings file: the start and every cold start write F5 up (never down), the service writes nothing
     {
         AtariIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
         fs.put_text("/sd/cores/atari800.cfg", "[Atari 800 XL Settings]\nBASIC=On\n\n");
@@ -145,12 +145,59 @@ int main()
         CHECK_EQ(st->value(st->find("BASIC")), 1);
         Ui ui;
         CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+        CHECK_EQ(io.mx_log.size(), 1);
+        CHECK(io.mx_log.size() == 1 && only_f5(io.mx_log[0], false));     // an F5 left by an earlier instance of the app does not stay down
         char msg[300];
         CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(io.mx_log.size(), 2);
+        CHECK(io.mx_log.size() == 2 && only_f5(io.mx_log[1], false));
         io.regs[A8_FRAMES] = 100;
         service(c);
-        CHECK_EQ(io.mx_log.size(), 0);
+        CHECK_EQ(io.mx_log.size(), 2);
         CHECK_EQ(io.reset_releases, 2);
+    }
+    // --- "at next reset": Reset (F7) after BASIC changed is a cold start with F5 as the setting says; Reset without a change stays warm
+    {
+        auto warm_writes = [](const AtariIo &io, size_t from) {          // CTRL writes with the KEEP bit (a warm reset) since log entry `from`
+            int n = 0;
+            for (size_t i = from; i < io.log.size(); i++) if (io.log[i].reg == A8_CTRL && (io.log[i].v & A8_CTRL_KEEP)) n++;
+            return n;
+        };
+        AtariIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+        setup(c, io, fs, px, st, v);
+        Ui ui;
+        io.regs[A8_FRAMES] = 10;
+        CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+        io.regs[A8_FRAMES] = 40;
+        service(c);                                                      // 30 frames: F5 is up
+        CHECK_EQ(io.mx_log.size(), 2);
+        char msg[300];
+        size_t l0 = io.log.size();
+        int rel0 = io.reset_releases;
+        CHECK_EQ(boot_warm_reset(&c, msg, sizeof(msg)), 0);              // no change: warm, no key
+        CHECK_EQ(warm_writes(io, l0), 1);
+        CHECK_EQ(io.mx_log.size(), 2);
+        CHECK_EQ(io.reset_releases, rel0 + 1);
+        st->set(st->find("BASIC"), 1);                                   // Off -> On: Reset is a cold start with F5 up
+        l0 = io.log.size();
+        CHECK_EQ(boot_warm_reset(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(warm_writes(io, l0), 0);
+        CHECK_EQ(io.mx_log.size(), 3);
+        CHECK(io.mx_log.size() == 3 && only_f5(io.mx_log[2], false));
+        CHECK(a8_state(&c)->basic);
+        l0 = io.log.size();
+        CHECK_EQ(boot_warm_reset(&c, msg, sizeof(msg)), 0);              // the change is taken: the next Reset is warm again
+        CHECK_EQ(warm_writes(io, l0), 1);
+        CHECK_EQ(io.mx_log.size(), 3);
+        st->set(st->find("BASIC"), 0);                                   // On -> Off: cold start, F5 down before the release, up after 25 frames
+        io.events.clear();
+        l0 = io.log.size();
+        CHECK_EQ(boot_warm_reset(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(warm_writes(io, l0), 0);
+        CHECK_EQ(io.mx_log.size(), 4);
+        CHECK(io.mx_log.size() == 4 && only_f5(io.mx_log[3], true));
+        CHECK(index_of(io.events, "F5 down") >= 0 && last_of(io.events, "mode_unreset") > index_of(io.events, "F5 down"));
+        CHECK(!a8_state(&c)->basic);
     }
     DONE("test_atari_basic");
 }

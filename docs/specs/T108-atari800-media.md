@@ -122,7 +122,7 @@ and is **not** checked in — only generated disks are.
 - **D7 The setting is an F5 row "BASIC", Off by default** (Alex, 2026-11-28, after the Boulder Dash finding of 5.7, translated: "Can this not become
   an option in the menu under F5, how it should behave?" - shown the default Off, games run at once, BASIC is the exception: "ok"). A core setting of the
   machine (F5, `when = reset`, like "RAM size"); with Off the application holds F5 (OPTION) itself across every cold start, the menu's "Mount D1: and cold
-  start" included, and lets it go after about 0.5 s; a warm reset needs nothing (the OS keeps BASICF). Core library and TOML only (D24). **Built 2026-11-28** (5.8).
+  start" included, and lets it go after about 0.5 s; a warm reset keeps what the cold start chose (the OS keeps BASICF), so "Reset" after a change of the setting is a cold start (review 2026-11-28: the setting holds "at next reset"). Core library and TOML only (D24). **Built 2026-11-28** (5.8).
 - **D4 The answer time is a number in the report.** The bench prints the worst answer time per run, as
   the Amiga's audio bench prints its worst pitch deviation. A regression in the application's loop then
   shows up as a number before anyone hears about it from the board.
@@ -328,6 +328,7 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
   (F5 held: 1)". So the OS screen sits where the disk's first segment lands, and with F5 held PORTB bit 1 gives RAM at $A000-$BFFF on the core:
   5.5's second suspicion is refuted on the machine too, and S3's gateware half is proven (tier 3 in `ci/sims.txt`, by hand: `atari_osbasic`,
   `atari_osoption`).
+- Timing behind the 25-frame hold: the osoption bench prints when the OS looks at OPTION. `run_osoption.log`: "the OS reads CONSOL for OPTION (fetch of $C49A) 115287 us after the machine left reset; F5 held: '1'". 115 ms is 5.8 PAL frames; the hold of 25 frames (0.5 s) covers it with a factor of 4.
 
 
 ### 5.8 D7 built (2026-11-28, branch `a8-basic`)
@@ -339,15 +340,16 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
   key matrix (`CoreIo::matrix_keys`) before CTRL = 0 and the release of the reset, and keeps the low byte of `A8_FRAMES`. The service
   (`atari800.service`, every 5 ms, not while the menu holds the machine) adds up the frames and writes the matrix to zero after 25 (0.5 s PAL, 0.4 s
   NTSC). The frame counter counts on the machine's clock enable, which the hold stops (`a8_core.vhd`), so a cold start from the menu counts from the
-  close of the menu. A warm reset (`a8_warm_reset`) does not call the release: no F5. With On the release writes no F5; only a key that an earlier Off
-  start left down goes up.
+  close of the menu. A warm reset (`a8_warm_reset`) does not call the release: no F5 - unless BASIC differs from the value of the last cold start: then it calls
+  `boot_cold_reset` (review 2026-11-28), so the setting holds from the next reset of either kind. With On the release always writes F5 up (one matrix write), so a key an
+  earlier app instance left down never stays.
 - The BASIC ROM stays `required = true`. Read from the code: an optional ROM without a file is ROM_ABSENT (`romfind.h`), `boot_put_roms` skips it and
   tells nobody, the BASIC array keeps what the core holds, and with the row at On the OS maps that array at $A000. To refuse On without the file is new
   code for a case nobody asked for.
 - Proof (native, run once on the Mac, `CA_UNITS=a8_basic`): `test_atari_basic: 52 checks, 0 failed`. Off: F5 down before the last `mode_unreset` of
-  the start, still down after 24 frames (across the 8-bit wrap), up at 25, once; a warm reset writes nothing; the menu's Cold start and "Mount D1: and
+  the start, still down after 24 frames (across the 8-bit wrap), up at 25, once; a warm reset writes nothing (a warm reset after a change of BASIC is a cold start with F5 as the setting says: `a8_basic`); the menu's Cold start and "Mount D1: and
   cold start" (the browser's first `.atr` action through `ops_run_bound`) hold it again; ten service calls without frames keep it down; switched to On,
-  the next cold start lets it go. On from the `.cfg`: no matrix write at the start, at a cold start or from the service. The goldens
+  the next cold start lets it go. On from the `.cfg`: F5 up at the start and at every cold start, nothing from the service. The goldens
   `menu_atari800.txt`, `ids_atari800.txt` and `keywalk_atari800.txt` are written again (UPDATE_GOLDEN, a8_desc and a8_keywalk PASS); in the menu dump
   the new row is the only change.
 - Not checked: the RISC-V build, the other CI units (a8_descgen compares the record with the descriptor, a8_uicover walks the new row), the emulator

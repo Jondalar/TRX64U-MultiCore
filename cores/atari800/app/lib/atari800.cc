@@ -38,7 +38,7 @@ static void a8_flags(CoreCtx *c)
 static int op_ram(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(A8_RAM_SEL, (uint8_t)a.i(0)); return OPE_OK; }
 static int op_flags(CoreCtx *c, const OpArgs &, OpOut &) { a8_flags(c); return OPE_OK; }
 static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(A8_THROTTLE, (uint8_t)(1u << a.i(0))); return OPE_OK; }
-// T108 D7: the value is kept for the next cold start's release (a8_release); nothing goes to the core here
+// T108 D7: the value is kept for the next release, which is a cold start (a8_release; a Reset after a change is one); nothing goes to the core here
 static int op_basic(CoreCtx *c, const OpArgs &a, OpOut &) { a8_state(c)->basic = a.i(0) != 0; return OPE_OK; }
 static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 6) };
 static const ArgSpec flags_arg[] = { ARG_INT("value", 0, 1) };
@@ -99,7 +99,8 @@ static int a8_init(CoreCtx *c, char *, int)
 // the machine before it lets the keyboard go (host/app_input.v: keys = (ovl_own ? 0 : vis) | s2). The application's own key matrix (s2, CoreIo::matrix_keys)
 // reaches the core even while the menu has the keyboard. F5 is OPTION (cores/atari800/trx/a8_keys.vhd: coption <= keys(6); index 6 = column 0, row 6).
 // The key stays down until the machine has run A8_OPTION_FRAMES frames (A8_FRAMES counts the machine's frames and stands while the machine is held, so a
-// cold start from the menu counts from the close). A warm reset needs nothing: the OS keeps what the cold start chose.
+// cold start from the menu counts from the close). The OS keeps what the cold start chose through a warm reset, so a Reset after the setting BASIC changed is a cold start
+// (a8_warm_reset): the setting holds from the next reset, whichever kind.
 #define A8_KEY_F5       0x40              // m[0] bit 6
 #define A8_OPTION_FRAMES 25               // 0.5 s at 50 Hz, 0.4 s at 60 Hz
 
@@ -118,8 +119,8 @@ static int a8_release(CoreCtx *c, char *, int)
         st->opt_held = true;
         st->opt_last = c->io->rd(A8_FRAMES);
         st->opt_frames = 0;
-    } else if (st->opt_held) {
-        option_key(c, false);                    // BASIC On since the last cold start: the key of that one goes up
+    } else {
+        option_key(c, false);                    // BASIC On: never a key down, whatever an earlier instance of the app left in the matrix
         st->opt_held = false;
     }
     c->io->wr(A8_CTRL, 0);
@@ -147,6 +148,10 @@ static void option_service(CoreCtx *c)
 // A reset that keeps the RAM: CTRL b2 is looked at when the reset begins (a8_core.vhd, "the sweep starts when the reset does").
 static int a8_warm_reset(CoreCtx *c, char *msg, int msglen)
 {
+    const int basic = c->settings ? c->settings->find("BASIC") : -1;
+    if (basic >= 0 && (c->settings->value(basic) != 0) != a8_state(c)->basic) {
+        return boot_cold_reset(c, msg, msglen);      // BASIC differs from the last cold start: only a cold start (with F5 held as the setting says) takes it
+    }
     c->io->wr(A8_CTRL, A8_CTRL_HOLD | A8_CTRL_KEEP);
     c->io->mode_reset(true);
     a8_write_cart_reg(c);
