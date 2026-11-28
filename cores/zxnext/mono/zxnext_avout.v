@@ -5,10 +5,9 @@
 // parameters) or stopped (the freeze).
 //
 // The machine runs on cpu_clk (100 MHz) with enables (zxn_clk.v), av_port on sys_clk (its subcarrier comes from the System Mode's clock), so the
-// dots cross here: every dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late, zxn_core.v) goes into a 16-entry FIFO with Gray
-// pointers, and sys_clk takes one entry a clock while the FIFO is not empty. sys_clk (31.5-32.8 MHz) is faster than the dots, so the FIFO stays
-// near empty and every dot is held until the next arrives: the raster keeps its timing to one sys_clk (about 31 ns). The machine's stalls (a cache
-// miss holds the master clock, zxn_mem.v) delay the dots, and the raster with them.
+// dots cross here through cores/common/av_xclk.v: one write per dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late,
+// zxn_core.v), sys_clk takes each as it arrives and holds it until the next: the raster keeps its timing to one sys_clk (about 31 ns). The
+// machine's stalls (a cache miss holds the master clock, zxn_mem.v) delay the dots, and the raster with them.
 //
 // The mode is mode_req's 0x4F0A b1:0 (mono/host/mode_req.v, written by the core app; 0 off, 1 RGB, 2 S-Video + composite, 3 off), crossed into clk
 // here. PAL or NTSC is the raster's rate (D8): a field of fewer than 288 lines (between two rising edges of vs) goes out as NTSC, else PAL; vmode
@@ -24,25 +23,17 @@ module zxnext_avout (
     output wire [7:0]  av_r, av_g, av_b,    // the DAC words in the names map (AVID_R/G/B[9:2]), av_port's I/O flops
     output wire        av_syn_n, av_fb
 );
-    // ---- the crossing: 16 dots, written in mclk, read in clk
-    reg  [11:0] fifo [0:15];
-    reg  [3:0]  wb = 4'd0, wg = 4'd0;
-    wire [3:0]  wb_n = wb + 4'd1;
-    always @(posedge mclk) if (dot) begin
-        fifo[wb] <= {rgb9, hs_n, vs_n, bk_n};
-        wb <= wb_n;
-        wg <= wb_n ^ (wb_n >> 1);
-    end
-    (* ASYNC_REG = "TRUE" *) reg [3:0] wg1 = 4'd0, wg2 = 4'd0;
-    reg  [3:0]  rb = 4'd0;
-    reg  [11:0] q = 12'h00E;            // black, no sync, blanked
-    always @(posedge clk) begin
-        wg1 <= wg; wg2 <= wg1;
-        if (wg2 != (rb ^ (rb >> 1))) begin q <= fifo[rb]; rb <= rb + 4'd1; end
-    end
-    wire [2:0] r3 = q[11:9], g3 = q[8:6], b3 = q[5:3];
+    // ---- the crossing (cores/common/av_xclk.v): the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
+    wire [2:0]  r3 = rgb9[8:6], g3 = rgb9[5:3], b3 = rgb9[2:0];
+    wire        x_hs, x_vs, x_cs, x_de;
+    wire [23:0] x_rgb;
+    av_xclk xclk (
+        .wclk(mclk), .we(dot), .hs(~hs_n), .vs(~vs_n), .cs(hs_n ^ vs_n), .de(bk_n),
+        .rgb({r3, r3, r3[2:1], g3, g3, g3[2:1], b3, b3, b3[2:1]}),
+        .rclk(clk), .hs_o(x_hs), .vs_o(x_vs), .cs_o(x_cs), .de_o(x_de), .rgb_o(x_rgb)
+    );
 
-    // ---- t0 for av_port: the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
+    // ---- t0 for av_port
     (* ASYNC_REG = "TRUE" *) reg [1:0] md1 = 2'd0, md2 = 2'd0;
     reg        hs_r = 1'b0, vs_r = 1'b0, cs_r = 1'b0, de_r = 1'b0, hs_d = 1'b0, vs_d = 1'b0;
     reg [23:0] rgb_r = 24'd0;
@@ -50,8 +41,7 @@ module zxnext_avout (
     reg        v60 = 1'b0;
     always @(posedge clk) begin
         md1 <= av_mode; md2 <= md1;
-        hs_r <= ~q[2]; vs_r <= ~q[1]; cs_r <= q[2] ^ q[1]; de_r <= q[0];
-        rgb_r <= {r3, r3, r3[2:1], g3, g3, g3[2:1], b3, b3, b3[2:1]};
+        hs_r <= x_hs; vs_r <= x_vs; cs_r <= x_cs; de_r <= x_de; rgb_r <= x_rgb;
         hs_d <= hs_r; vs_d <= vs_r;
         if (vs_r && !vs_d) begin v60 <= ln < 10'd288; ln <= 10'd0; end
         else if (hs_r && !hs_d && ln != 10'h3FF) ln <= ln + 10'd1;
