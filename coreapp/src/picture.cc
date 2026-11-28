@@ -15,6 +15,7 @@ static uint16_t g_mask = EDID_ROW_MASK;              // the rows the screen take
 static uint16_t g_native = 0;                        // the rows it flags as native
 static bool g_no_edid = false;                       // T235 §5: the screen named none of the listed rows (no EDID, a corrupt one, or none of the machine's family)
 static int g_msys = VID_SYS_PAL50;                   // the machine's 50 / 60 Hz family (Q6)
+static int g_sysmode = VID_SYS_PAL50;                // the System Mode as it is (PAL 50, NTSC 60, PAL-60, NTSC-50), for the page's text; g_msys is only its family
 static bool g_gw = false;                            // the gateware takes the mode (status register answered)
 static int g_list[PIC_ROWS_MAX], g_nlist = 0;        // the table rows (family * 6 + hdmi) the Picture item lists: value n + PIC_DEFAULT_ROWS is g_list[n]
 static int g_hd_hdmi = -1;            // the host's default: the mode the host handed over (D11c)
@@ -131,6 +132,7 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     bool vic_scaled = g_gw && env && env->vic_scale && d->video.w == 0 && d->nsettings + 2 <= SETTINGS_MAX;   // T222: the VIC path's scale (0x4F01)
     bool vic_smooth = vic_scaled && env->vic_smooth && d->nsettings + 3 <= SETTINGS_MAX;                    // T227: and its smoothing (0x4F0B)
     g_vic_scale = vic_scaled;
+    g_sysmode = g_msys;
     g_msys = vic_family(g_msys);
     int extra = (scaled || vic_smooth) ? 3 : vic_scaled ? 2 : 1;       // Picture; Scale and Smoothing for a frame-buffer core on the gateware and for the VIC path with the smoothing register; Picture and Scale for an older VIC path
     if (d->nsettings + extra > SETTINGS_MAX) {
@@ -342,7 +344,7 @@ void picture_modes(CoreCtx *c, PictureModes *out)
     out->no_edid = g_no_edid;
     out->n = PIC_DEFAULT_ROWS + g_nlist;
     out->ndefault = PIC_DEFAULT_ROWS;
-    out->msys_name = video_sys_name(g_msys);
+    out->msys_name = video_sys_name(g_sysmode);
     int grow = g_gw && c->video ? video_gateware_row() : -1;    // T235 D4: the rate shown is the row the gateware runs (0x4F07), not the table's row for the screen's names
     bool cur_default = out->cur < PIC_DEFAULT_ROWS;
     for (int i = 0; i < out->n; i++) {
@@ -469,11 +471,11 @@ void smooth_apply(CoreCtx *c, int value)
     }
 }
 
-// The host's A/V mode: the third field of the `video=` line of its boot.cfg, the value of its F8 row Analogue out (T265 P4, T259 P5). boot.cfg is at most BOOT_MAX entries of about 250 bytes;
-// the line is near the top (bootcfg_format writes it before the entries), so the first 8 KiB hold it. No file, or no line: RGB, the host's power-on value.
+// The host's A/V mode: the third field of the `video=` line of its boot.cfg, the value of its F8 row Analogue out (T265 P4, T259 P5). boot.cfg is at most BOOT_TEXT_MAX bytes (the host's own buffer, bootcfg.h);
+// FsIf::load returns -1 for a file that does not fit its buffer, so the buffer is that size and the whole file is read. No file, or no line: RGB, the host's power-on value.
 static int read_host_av(CoreCtx *c)
 {
-    static char text[8192 + 1];
+    static char text[BOOT_TEXT_MAX + 1];
     if (!c->fs) {
         return VID_AV_RGB;
     }
@@ -548,6 +550,7 @@ void picture_set_system(CoreCtx *c, int sys)
     if (!c->video || sys < 0) {
         return;
     }
+    g_sysmode = sys;
     sys = vic_family(sys);
     c->video->set_machine_sys(sys);                // the capture's family is the machine's, before the early return below
     int hdmi = current_hdmi(c);
@@ -706,6 +709,9 @@ int picture_start(CoreCtx *c, int sys, int hdmi_now)
         sys = VID_SYS_PAL50;
     }
     int pidx = picture_index(c->desc);
+    if (sys >= 0) {
+        g_sysmode = sys;
+    }
     if (g_vic_scale && g_gw) {                     // T222: the family the gateware runs (its row, from the System Mode), not the hand-over's
         int grow = video_gateware_row();
         if (grow >= 0) {

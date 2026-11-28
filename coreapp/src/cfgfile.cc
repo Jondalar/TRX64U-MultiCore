@@ -44,12 +44,26 @@ static int head_len(const char *s)
     return n;
 }
 
+// T235 5 / review 2026-11-28: the full list of T235 stored "576p (50 Hz)" and "480p (60 Hz)"; the one row "576p / 480p" holds both now.
+static bool res_alias(const char *s, int n)
+{
+    return (n == 4 && (!strncasecmp(s, "576p", 4) || !strncasecmp(s, "480p", 4)));
+}
+
+static bool res_both(const char *s, int n)
+{
+    return n == 11 && !strncasecmp(s, "576p / 480p", 11);
+}
+
 bool cfgfile_label_head_equal(const char *a, const char *b)
 {
     a = skip_space(a);
     b = skip_space(b);
     int la = head_len(a), lb = head_len(b);
-    return la > 0 && la == lb && strncasecmp(a, b, la) == 0;
+    if (la > 0 && la == lb && strncasecmp(a, b, la) == 0) {
+        return true;
+    }
+    return la > 0 && lb > 0 && (res_alias(a, la) || res_alias(b, lb)) && (res_alias(a, la) ? res_both(b, lb) : res_both(a, la));
 }
 
 int cfgfile_parse(const char *text, int len, cfg_item_cb item, void *user)

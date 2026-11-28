@@ -12,6 +12,7 @@
 #include "c128_keys.h"
 #include "videomode.h"
 #include "picture.h"
+#include "picmodes.h"
 #include "menuctl.h"
 #include "keyboard.h"
 #include "engines.h"
@@ -904,6 +905,15 @@ int main()
             int s = -1, h = -1;
             CHECK(video_unpack(video_current, &s, &h));                      // ... and the application knows it (a later Picture change keeps the system)
             CHECK_EQ(s, m);
+            {   // the Picture page's foot line names the System Mode as it is (PAL-60 is not "NTSC 60 Hz"), not the 50 / 60 Hz family the gateware takes
+                static const char *const sysname[4] = { "PAL 50 Hz", "NTSC 60 Hz", "PAL 60 Hz", "NTSC 50 Hz" };
+                PictureModes pm;
+                picture_modes(&r.c, &pm);
+                char foot[240];
+                picmodes_info(&pm, foot, sizeof(foot));
+                std::string want = std::string("The rate follows the System Mode: ") + sysname[m] + ".";
+                CHECK(strstr(foot, want.c_str()) != 0);
+            }
             // the same value again: no second PLL change (the screen would lose its sync), the format byte is rewritten harmlessly
             g_applied.clear();
             r.apply("System Mode");

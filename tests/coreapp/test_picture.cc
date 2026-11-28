@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 #include "check.h"
+#include "cfgfile.h"
 #include "fakes.h"
 #include "test_core.h"
 #include "cores.h"
@@ -65,6 +66,18 @@ static void layout_table()
         if (l.w * s <= mw) CHECK(x + l.w * s <= mw);
         if (l.h * s <= mh) CHECK(y + l.h * s <= mh);
     }
+}
+
+// How a .cfg line, a web page or an older release finds its value (settings_ops.cc: the exact label, then the head before a note in brackets).
+static int find_label(const Setting &st, const char *label)
+{
+    for (int v = 0; v < st.nvalues; v++) {
+        if (cfgfile_label_equal(st.values[v], label)) return v;
+    }
+    for (int v = 0; v < st.nvalues; v++) {
+        if (cfgfile_label_head_equal(st.values[v], label)) return v;
+    }
+    return -1;
 }
 
 struct Rig {
@@ -150,6 +163,16 @@ static void modes_page()
     env.sys = VID_SYS_PAL50;
     Rig r(&testcore::desc, 0, "/usb0/cores/x.cfg", &env);
     CHECK(!r.why);
+    {   // the T235 full list stored "576p (50 Hz)" and "480p (60 Hz)": both are the one row "576p / 480p" (value 2); "1280 x 720 (50 Hz)" is its resolution; Auto is unknown
+        int pi = picture_index(&r.ext);
+        CHECK_STR(r.ext.settings[pi].values[2], "576p / 480p");
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p (50 Hz)"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "480p (60 Hz)"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p / 480p"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "1280 x 720 (50 Hz)"), 3);
+        CHECK_EQ(find_label(r.ext.settings[pi], "720p (50 Hz)"), -1);
+    }
     PictureModes pm;
     picture_modes(&r.c, &pm);
     CHECK_EQ(pm.n, PIC_DEFAULT_ROWS + 3);
@@ -197,6 +220,18 @@ static void picmodes_shared()
     pm.n = 2;
     picmodes_info(&pm, b, sizeof(b));
     CHECK_STR(b, "Your screen offers 1 mode. Nothing changes until you pick one.");
+    {   // the host's own page (ndefault 0, no msys_name): the sentences it always had, also when a row keeps the other rate (review 2026-11-28)
+        PictureModes h;
+        memset(&h, 0, sizeof(h));
+        h.n = 4;
+        h.row[1].refresh_dhz = 500; h.row[2].refresh_dhz = 500; h.row[3].refresh_dhz = 600;
+        picmodes_info(&h, b, sizeof(b));
+        CHECK_STR(b, "Your screen offers 3 modes. The 60 Hz ones are listed too: the core runs at 50 Hz.");
+        CHECK(!strstr(b, "System Mode"));
+        h.sys60 = true; h.row[1].refresh_dhz = 600; h.row[2].refresh_dhz = 600; h.row[3].refresh_dhz = 500;
+        picmodes_info(&h, b, sizeof(b));
+        CHECK_STR(b, "Your screen offers 3 modes. The 50 Hz ones are listed too: the core runs at 60 Hz.");
+    }
     pm.fallback = true;
     picmodes_info(&pm, b, sizeof(b));
     CHECK_STR(b, "This screen names no 50 Hz modes; 60 Hz modes are listed.");
@@ -337,6 +372,30 @@ static void fixed_frame()
     // through the application: a Picture choice of 576p / 720p moves nothing on the layer
 }
 
+// T235 §5 (the defect of 2026-11-17): a valid EDID that names exactly the six television rows gives the mask EDID_LIST_NONE, but no_edid is its own flag: the page says what the screen offers
+static void edid_six_rows()
+{
+    PictureEnv env;
+    memset(&env, 0, sizeof(env));
+    env.mask = EDID_LIST_NONE;
+    env.sys = VID_SYS_PAL50;
+    env.no_edid = false;
+    Rig r(&testcore::desc, 0, "/usb0/cores/six.cfg", &env);
+    PictureModes pm;
+    picture_modes(&r.c, &pm);
+    CHECK(!pm.no_edid);
+    char b[200];
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(!strstr(b, "did not name"));
+    CHECK(strstr(b, "Your screen offers 3 modes") != 0);
+    env.no_edid = true;                                                    // no or a corrupt EDID: the same mask, the other foot
+    Rig n(&testcore::desc, 0, "/usb0/cores/none.cfg", &env);
+    picture_modes(&n.c, &pm);
+    CHECK(pm.no_edid);
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(strstr(b, "The screen did not name its modes") != 0);
+}
+
 int main()
 {
     layout_table();
@@ -344,5 +403,6 @@ int main()
     extension();
     modes_page();
     picmodes_shared();
+    edid_six_rows();
     DONE("test_picture");
 }

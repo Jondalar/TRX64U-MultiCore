@@ -24,6 +24,7 @@
 #include "configlist.h"
 #include <string.h>
 #define BOOT_MAX 32                       // T223 D1 (Alex, 2026-11-15): 32 entries; the boot ROM does not read boot.cfg
+#define BOOT_TEXT_MAX (BOOT_MAX * 260 + 128)  // the biggest boot.cfg the host writes: its own text buffers are this size (FsIf::load fails for a file that does not fit its buffer)
 #define BOOT_COUNTDOWN_DEFAULT 5          // Alex, T84 D4a: the default starts by itself after 5 s
 #define BOOT_AUTOSTART_MAX 60
 #define BOOT_NAME_MAX 47                  // BootEntry::name without its terminator

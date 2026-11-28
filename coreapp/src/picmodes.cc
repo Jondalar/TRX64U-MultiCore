@@ -91,6 +91,20 @@ void picmodes_info(const PictureModes *pm, char *out, int n)
         nother += picmodes_other_family(pm, i);
     }
     out[0] = 0;
+    if (!pm->msys_name || !pm->msys_name[0]) {                                       // the host's own page (no System Mode to name): the sentences it always had
+        if (pm->no_edid) {
+            snprintf(out, n, "The screen did not name its modes; the standard TV modes are listed.");
+        } else if (pm->fallback) {
+            snprintf(out, n, "This screen names no %d Hz modes; %d Hz modes are listed.", pm->sys60 ? 60 : 50, pm->sys60 ? 50 : 60);
+        } else if (nres > 0 && nother > 0) {
+            snprintf(out, n, "Your screen offers %d modes. The %d Hz ones are listed too: the core runs at %d Hz.", nres, pm->sys60 ? 50 : 60, pm->sys60 ? 60 : 50);
+        } else if (nres == 1) {
+            snprintf(out, n, "Your screen offers 1 mode. Nothing changes until you pick one.");
+        } else {
+            snprintf(out, n, "Your screen offers %d modes. Nothing changes until you pick one.", nres);
+        }
+        return;
+    }
     if (pm->no_edid) {
         picmodes_append(out, n, "The screen did not name its modes; the standard TV modes are listed.");
     } else if (pm->fallback) {
@@ -104,10 +118,8 @@ void picmodes_info(const PictureModes *pm, char *out, int n)
             picmodes_append(out, n, t);
         }
     }
-    if (pm->msys_name && pm->msys_name[0]) {                                         // T235 D4: the rate is the machine's, not a choice of the picture
-        snprintf(t, sizeof(t), "The rate follows the System Mode: %s.", pm->msys_name);
-        picmodes_append(out, n, t);
-    }
+    snprintf(t, sizeof(t), "The rate follows the System Mode: %s.", pm->msys_name);   // T235 D4: the rate is the machine's, not a choice of the picture
+    picmodes_append(out, n, t);
     if (nother > 0 && !pm->no_edid && !pm->fallback) {                               // T259 D12: the rows that keep their own rate, named from the table
         char names[120] = "";
         int k = 0;

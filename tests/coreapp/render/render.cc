@@ -1771,11 +1771,25 @@ static void analog_menu(const char *out)
         ux_rowtext(r, row, &l, &v, &a);
         UXCHECK(v.find(st.text) != std::string::npos && g_av_written == st.wrote, "Analog: expected %s written as %d, row says \"%s\", wrote %d", st.text, st.wrote, v.c_str(), g_av_written);
     }
-    for (int i = 0; i < 3; i++) { r.m->key(KEY_LEFT); }                  // S-Video, RGB, Off, from Host: back at the start, the host's value again
+    r.m->key(KEY_LEFT); r.m->key(KEY_LEFT);                              // S-Video, RGB, Off ...
+    g_av_written = -1;
+    r.m->key(KEY_LEFT);                                                  // ... from Host: back at the start, the host's value written again
     CHECK(g_av_written == 2);
     r.fs.put_text("/Flash/boot.cfg", "video=-1,-1,0\n");                // the host's row was switched Off meanwhile: from Host reads it again
-    r.m->key(KEY_RIGHT); r.m->key(KEY_LEFT);
+    r.m->key(KEY_RIGHT);
+    g_av_written = -1;
+    r.m->key(KEY_LEFT);
     CHECK(g_av_written == 0);
+    {   // a boot.cfg above 8 KiB (the host's buffer is BOOT_TEXT_MAX): the line is read, not lost to a failed load
+        std::string big = "video=-1,-1,2\n";
+        while (big.size() < 8300) { big += "# " + std::string(200, 'x') + "\n"; }
+        CHECK(big.size() > 8192 && big.size() <= BOOT_TEXT_MAX);
+        r.fs.put_text("/Flash/boot.cfg", big);
+        r.m->key(KEY_RIGHT);
+        g_av_written = -1;
+        r.m->key(KEY_LEFT);
+        CHECK(g_av_written == 2);
+    }
     ui_menu_render(*r.m); lv_timer_handler();
     lv_obj_invalidate(lv_screen_active()); lv_timer_handler();
     char p[512];
