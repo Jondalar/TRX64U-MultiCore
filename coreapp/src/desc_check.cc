@@ -13,6 +13,14 @@
 #include "engines.h"
 #include "mediamounts.h"
 
+// T272: the width's factor for the descriptor's pixel aspect at its scale (video.cc width_factor's rule); the scale for a square pixel
+static int aspect_wf(const VideoDesc &v)
+{
+    if (!v.aspect_x || !v.aspect_y) return v.scale;
+    const int sx = (2 * v.scale * v.aspect_x + v.aspect_y) / (2 * v.aspect_y);
+    return sx < 1 ? 1 : sx;
+}
+
 static bool text(const char *s) { return s && s[0]; }
 
 // A refusal that names a thing: kept in one buffer, valid until the next check (the checker runs at start-up and in the benches).
@@ -245,7 +253,7 @@ const char *desc_check_with(const CoreDesc *d, const OpRegistry &reg)
     } else {
         if (d->video.scale < 1 || d->video.scale > 3) return "video.scale must be 1, 2 or 3";
         if (!d->video.h || d->video.nbuf < 2) return "video: size and at least two buffers";
-        if (d->video.x0 < 0 || d->video.y0 < 0 || d->video.x0 + (int)(d->video.w * d->video.scale) > 1920 ||
+        if (d->video.x0 < 0 || d->video.y0 < 0 || d->video.x0 + (int)(d->video.w * aspect_wf(d->video)) > 1920 ||
             d->video.y0 + (int)(d->video.h * d->video.scale) > 1080) {
             return "video: the layer does not fit on 1920 x 1080";
         }

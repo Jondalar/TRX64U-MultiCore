@@ -65,7 +65,8 @@ void Video::set_rows(uint32_t h)
 // T272: the width's factor that goes with the height's factor s for the descriptor's pixel aspect (video_layout_aspect's Integer rule); s for a square pixel
 static int width_factor(const VideoDesc &d, int s)
 {
-    const int ax = d.aspect_x ? d.aspect_x : 1, ay = d.aspect_y ? d.aspect_y : 1;
+    if (!d.aspect_x || !d.aspect_y) return s;                         // 0 on either side = square, as video_layout_aspect's fallback
+    const int ax = d.aspect_x, ay = d.aspect_y;
     const int sx = (2 * s * ax + ay) / (2 * ay);
     return sx < 1 ? 1 : sx;
 }

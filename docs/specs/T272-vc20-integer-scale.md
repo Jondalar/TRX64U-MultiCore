@@ -1,6 +1,6 @@
 # T272 — At Scale Integer every VIC-20 pixel has the same whole number of output pixels (5 x 3 at 1080p)
 
-**Status:** DONE (2026-11-29), built on branch `i127`; S1 (board) not run, S2 (bench) updated, not run (Alex, 2026-11-28, translated: "Just build the stuff in, off to the builder. Forget this whole test aria.").
+**Status:** IN PROGRESS (2026-11-29): built on branch `i127`; S1 (board) not run, S2 (bench) updated, not run (Alex, 2026-11-28, translated: "Just build the stuff in, off to the builder. Forget this whole test aria.").
 Open (one line, as in the TODO table): Built 11-29 (branch i127): writer 1:1, pixel aspect 5:3 in the app; S1 board step and S2 bench not run
 **Repo:** TRX64U-MultiCore — the VC-20 core (`cores/vc20/rtl/trx/vc20_pixw.vhd`, its bench, `cores/vc20/app`), the core application (`coreapp/src`, `app/video`), `tools/descrec.py`.
 **Number:** T272 (T271 is the Amiga joystick spec, written at the same time).
