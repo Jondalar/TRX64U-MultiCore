@@ -100,6 +100,31 @@ Scenario: S6 DDR2 sharing: the host's own clients are not starved
 - **D8 Licence (read from the file headers, 2026-10-28):** top-level `LICENSE` is GPL v2 text. `neogeo.sv` and `rtl/io`, `rtl/cd`, `rtl/mem`, `rtl/video`: "GPL v2 or (at your option) any later version", Copyright 2018 Sean 'Furrtek' Gonsalves (video, cells: GPL v3 or later); `rtl/cpu/FX68K`: GPL v3 or later (Jorge Cwik); `rtl/jt12`, `rtl/jt49`: GPL v3 (own `LICENSE` files); `rtl/cpu/T80`: BSD-style (Daniel Wallner, 7 files, redistribution conditions in the headers); `rtl/mem/ddram.sv`, `sdram.sv`: GPL v3 or later (Sorgelig) - replaced by ours. **Verdict: CLEAR for our GPL-3.0-or-later tree** (every group is v3 or "v2 or later"; T80's BSD notice must stay in the NOTICE); nothing here is "v2 only" or non-commercial. Open: the `.xml` set lists and `loader.cpp` (Main_MiSTer, GPL v3) are read for the layout only, not copied. BIOS (`sp-s2.sp1`, `neo-epo.sp1`, `uni-bios.rom`, `000-lo.lo`, `sfix.sfix`) and games are the user's, never in the repository, a release or a `.cfw`.
 - **D9 Media:** the core application reads sets from the SD (zip store or folder, `.neo` as the single-file format first), `romsets.xml` is replaced by an embedded table in the application; decrypted sets only (as upstream: "does not support encrypted ROMs", README).
 
+### D10-D12: the folder load (board test of main-3624ec20, 2026-11-28)
+Alex, 2026-11-28 (translated): "building a cartridge image from a folder is very slow and has no UX display at all of what, where, how long. It does not start either ... mslug does
+not work, the other games neither." What the code does (record 6 of the tested `neogeo.cor` and the tree at 3624ec20):
+- The task "Load a ROM set from a folder" has `pick_dir`, `ask` and `closes_menu`. `MenuCtl::run_task` starts every task with `ask` and `pick_dir` as a stepped job
+  (`start_job`); `desc.h` Task::pick_dir says the operation has to take `CoreCtx::job_step`. `op_run_dir` does not: the whole set is read in the first call, on the executor,
+  while the menu waits. The job page shows "Building the image" and 0 % until the end (the 2026-10-31 board note "loading shows no progress (0 %)").
+- `MenuCtl::tick` ends every job with a status line and never closes the menu: after a load that worked, the machine runs behind the open menu, which still shows the folder
+  browser.
+- `release_core` (`coreapp/src/boot.cc`) drops the result of the core's release. When `neo_release` fails (no BIOS, the zoom table or the card image not moved in), the machine
+  stays held, the menu closes and nothing is told.
+
+Decisions (the coordinator's brief: the simplest display that is consistent with the other cores; no new per-core code in `coreapp/` or `uicore/`):
+- **D10 The folder load is a stepped job.** `op_run_dir` takes `job_step`: the first call checks the set and holds the machine, every call loads about 1 MB (at most about
+  250 ms), and the last call releases the machine. The display is the menu's own job page (the one every pick-folder task has): a percentage of the set's bytes, the bar, and
+  one line that says what is read now (`<set>: <file>, <n> of <m> MB`). For that line the menu gets one generic field, `CoreCtx::job_note`: what a stepped operation that writes
+  no file is doing; the page and the status line show it instead of the task's generic text. Left (`<-`) cancels between two steps: the machine stays held and the slot is empty.
+  When the job ends without an error and its task has `closes_menu`, the menu closes (`tick` raises the close the loop takes, as `pend_tick` does since T262 P7). Without
+  `job_step` (a stored mount restored at the start, the API) the operation runs all steps in one call, as before. A `.neo` file (Run) keeps the T226 note "Loading cartridge...".
+- **D11 The loader writes whole words.** Two C files of one pair (c1, c2 of the same size) are read side by side and written as whole 32 bit words, straight through the DDR2
+  window below `NEO_CPU_LIMIT` (staged with the copy engine only above it, one copy per MB). Before, every 32 KB of each C file went through the staging megabyte and a masked copy
+  (half of the 64 KB staged were zeros) with a wait of at least one tick (5 ms). Files are read in 64 KB pieces. The log gets one line per load: MB, time reading, time
+  converting and writing.
+- **D12 A failed release is told.** `neo_release` keeps its reason; the start of a game (folder or `.neo`) answers it as its error, so the menu shows it; a release from any other
+  path (reset, restart, restored mount) puts it up as the start notice. `release_core` stays as it is (other cores' releases are not changed).
+
 ## §3a Open questions for Alex (one at a time)
 
 1. Is the Neo Geo to be built even though the LUT estimate (13.5-18.5k LUT6) straddles the 16.7k ceiling and the BRAM needs three cuts (D4)?
