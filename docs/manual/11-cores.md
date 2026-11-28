@@ -217,7 +217,7 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 11.8.2 Media: `.atr` and `.xfd` (`Mount D1: and cold start`, `Mount D1:`, `Mount D2:` to `Mount D4:`), `.xex` `.obx` `.com` (`Run (boot disk in D1:, cold start)`), `.car`
 `.rom` `.bin` (`Insert cartridge, cold start`). Home slots: `D1:` to `D4:` and `Cartridge`.
 
-11.8.3 Settings (F5): `RAM size` (`64 KB`, `128 KB`, `320 KB Compy Shop`, `320 KB Rambo`, `576 KB Compy Shop`, `576 KB Rambo`, `1088 KB Rambo`; default `64 KB`, at next reset), `Video standard` (`PAL`, `NTSC`; default `PAL`, at next reset), `Joystick ports`, `CPU speed` (`1x`, `2x`, `4x`, `8x`; default `1x`), `LED Load Indicator`. F7: `Reset`, `Cold start`, `Reload ROMs, cold start`, `Remove cartridge, cold start`, `Eject D1:` to `Eject D4:`, `Create blank ATR`.
+11.8.3 Settings (F5): `RAM size` (`64 KB`, `128 KB`, `320 KB Compy Shop`, `320 KB Rambo`, `576 KB Compy Shop`, `576 KB Rambo`, `1088 KB Rambo`; default `64 KB`, at next reset), `Video standard` (`PAL`, `NTSC`; default `PAL`, at next reset), `BASIC` (`Off`, `On`; default `Off`, at next reset), `Joystick ports`, `CPU speed` (`1x`, `2x`, `4x`, `8x`; default `1x`), `LED Load Indicator`. With `BASIC` `Off` the core holds OPTION for the first 25 frames of each cold start, so the XL OS does not switch on BASIC. A `Reset` after a change of `BASIC` is a cold start; otherwise `Reset` keeps what the last cold start chose. Many disks and `.xex` files need `Off`. Set `On` to get the `READY` prompt. F7: `Reset`, `Cold start`, `Reload ROMs, cold start`, `Remove cartridge, cold start`, `Eject D1:` to `Eject D4:`, `Create blank ATR`.
 
 ## 11.9 Nintendo Entertainment System
 

@@ -17,6 +17,7 @@ extern const CoreDesc neogeo_desc;              // cores.h lists the shared app'
 struct NeoIo : FakeIo {
     uint32_t copies = 0;
     bool cpu_over = false, bad_align = false;
+    bool mover_dead = false;                                            // D12: the moves of the zoom table and the card images never finish
     std::vector<uint8_t> mv_cmds;
     NeoIo() { ddr.assign(0x07000000, 0); }                              // window offsets 0 .. 0x06FFFFFF = absolute 0x01000000 .. 0x07FFFFFF
     void ddr_write(uint32_t off, const void *p, uint32_t n) override
@@ -36,6 +37,7 @@ struct NeoIo : FakeIo {
         if (reg != NEO_MV_GO) return;
         uint8_t cmd = regs[NEO_MV_CMD];
         mv_cmds.push_back(cmd);
+        if (mover_dead && !(cmd & NEO_MV_COPY)) return;
         if (cmd & NEO_MV_COPY) {
             uint32_t src = r32(NEO_CP_SRC), dst = r32(NEO_CP_DST), len = r32(NEO_CP_LEN);
             int mode = cmd & 3;
@@ -208,7 +210,30 @@ int main()
         CHECK_EQ(io.r32(NEO_C_MASK), 0x3FFFFFu);
         CHECK_EQ(io.r32(NEO_CFG), pl.cfg);
         CHECK_EQ(io.regs[NEO_C_START], 3);
-        CHECK(io.copies > 0);                                              // the sprites go through the copy engine (the byte masks keep the partner's bytes)
+        CHECK_EQ(io.copies, 0u);                                           // D11: both C pairs are whole words, written straight through the window below the CPU's limit
+        // D10: the same set in steps of 64 KB gives the same DDR2 and registers; the bytes done only grow, the last step writes the plan
+        NeoIo io2; CoreCtx c2; memset(&c2, 0, sizeof(c2)); c2.io = &io2; c2.fs = &fs;
+        NeoLoad ld;
+        neo_load_begin(parts, &ld);
+        CHECK_EQ(ld.total, (uint64_t)(p1.size() + s1.size() + m1.size() + v1.size() + 0x1000 + 4 * 0x20000));
+        CHECK(ld.mate[2] == 3 && ld.mate[4] == 5 && ((ld.taken >> 3) & 1) && ((ld.taken >> 5) & 1));   // c1 with c2, c3 with c4
+        int steps = 0, rc;
+        uint64_t last = 0;
+        bool grows = true, early_plan = false;
+        while ((rc = neo_load_step(&c2, parts, pl, &ld, 0x10000, 0, msg, sizeof(msg))) == NEO_LOAD_MORE && steps < 1000) {
+            steps++;
+            grows &= ld.done > last && ld.done < ld.total;
+            last = ld.done;
+            early_plan |= io2.r32(NEO_C_MASK) != 0;
+        }
+        CHECK_EQ(rc, NEO_LOAD_DONE);
+        CHECK(steps >= 6);                                                 // a part smaller than the budget shares its step with the next
+        CHECK(grows && !early_plan);
+        CHECK_EQ(ld.done, ld.total);
+        CHECK(!ld.f && !ld.f2);
+        CHECK(io2.ddr == io.ddr);
+        CHECK_EQ(io2.r32(NEO_C_MASK), 0x3FFFFFu);
+        CHECK_EQ(io2.r32(NEO_CFG), pl.cfg);
     }
     // ---- a missing file, a Darksoft style entry, a set that does not fit
     {
@@ -245,20 +270,31 @@ int main()
         auto add = [&](int kind, int index, const char *path, size_t n) {
             NeoPart &q = parts.p[parts.n++]; q.kind = (uint8_t)kind; q.index = index; q.size = (uint32_t)n; snprintf(q.path, sizeof(q.path), "%s", path);
         };
+        std::vector<uint8_t> c3 = bytes(0x8000, 24);
+        put(fs, "/sd/g/c3.c3", c3);
         add(NK_P, 4, "/sd/g/p.p1", pp.size());
         add(NK_C, 64 + 2 * 70, "/sd/g/c1.c1", c1.size());                // pair 70: 70 MB above the C ROM base
         add(NK_C, 64 + 2 * 70 + 1, "/sd/g/c2.c2", c2.size());
+        add(NK_C, 64 + 2 * 71 + 1, "/sd/g/c3.c3", c3.size());            // a c2 without its c1: the copy engine's byte mask keeps the other half
         NeoPlan pl; char msg[200];
         const uint32_t ROM = 0x01300000u;
         CHECK_EQ(neo_plan(parts, ROM, 0x010A0000u, &pl, msg, sizeof(msg)), 0);
         CHECK_EQ(neo_load(&c, parts, pl, msg, sizeof(msg)), 0);
         CHECK(!io.cpu_over && !io.bad_align);
         CHECK(io.copies >= 2);
+        size_t whole = 0, masked1 = 0, masked2 = 0;
+        for (uint8_t m : io.mv_cmds) { whole += m == NEO_MV_COPY; masked1 += m == (NEO_MV_COPY | 1); masked2 += m == (NEO_MV_COPY | 2); }
+        CHECK(whole >= 1);                                                 // D11: the pair as whole words through the staging megabyte
+        CHECK_EQ(masked1, 1u);                                             // the lone c2: bytes 0,1 of every four
+        CHECK_EQ(masked2, 0u);
         bool ok = true;
         const uint32_t cbase = ROM + (3u << 20);
         CHECK(cbase + (70u << 20) > 0x04000000u);                          // really beyond the CPU
         for (size_t a = 0; a < c1.size(); a++) ok &= io.at(cbase + crom_addr(70, 0, (uint32_t)a)) == c1[a];
         for (size_t a = 0; a < c2.size(); a++) ok &= io.at(cbase + crom_addr(70, 1, (uint32_t)a)) == c2[a];
+        CHECK(ok);
+        ok = true;
+        for (size_t a = 0; a < c3.size(); a++) ok &= io.at(cbase + crom_addr(71, 1, (uint32_t)a)) == c3[a] && io.at(cbase + crom_addr(71, 0, (uint32_t)a)) == 0;
         CHECK(ok);
     }
     // ---- neo_put at the edges: below the CPU's limit straight, across it and above it through the staging megabyte and the copy engine
@@ -504,6 +540,69 @@ int main()
                 CHECK_EQ(ops_run_bound(&c, act.op, act.bind, act.nbind, "/usb0/games/fifth.neo", &r), 0);
             }
         }
+    }
+    // ---- D10: the folder load as the menu steps it (CoreCtx::job_step): about 1 MB a call, the share of the bytes and a note, the machine held until the last call releases it;
+    // a cancel between two calls leaves the machine held with no game. D12: a release that fails is the answer of the start, and the notice of a release from elsewhere.
+    {
+        NeoIo io; FakeFs fs; PxRec px;
+        CoreCtx c; memset(&c, 0, sizeof(c));
+        c.desc = &neogeo_desc; c.io = &io; c.fs = &fs;
+        Settings st(neogeo_desc.settings, neogeo_desc.nsettings, neogeo_desc.store, &fs, "/sd/neogeo.cfg", 0);
+        st.load();
+        c.settings = &st;
+        Video vid(neogeo_desc.video, &px, &io);
+        c.video = &vid;
+        char msg[300];
+        OpResult r;
+        std::vector<uint8_t> bios = bytes(0x20000, 81);
+        OpIn ib = in_blob("data", bios.data(), (uint32_t)bios.size());
+        CHECK_EQ(neogeo_desc.init(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(ops_call(&c, "neogeo.put_bios_uni", &ib, 1, &r), OPE_OK);
+        fs.put("/usb0/roms/neogeo/romsets.xml", std::vector<uint8_t>(XML, XML + strlen(XML)));
+        std::vector<uint8_t> cc[4] = { bytes(0x80000, 91), bytes(0x80000, 92), bytes(0x80000, 93), bytes(0x80000, 94) };
+        put(fs, "/usb0/games/aoft/p1.p1", bytes(0x10000, 95)); put(fs, "/usb0/games/aoft/s1.s1", bytes(0x4000, 96)); put(fs, "/usb0/games/aoft/m1.m1", bytes(0x8000, 97));
+        put(fs, "/usb0/games/aoft/v1.v1", bytes(0x20000, 98)); put(fs, "/usb0/games/aoft/v2.v2", bytes(0x2000, 99));
+        put(fs, "/usb0/games/aoft/c1.c1", cc[0]); put(fs, "/usb0/games/aoft/c2.c2", cc[1]); put(fs, "/usb0/games/aoft/c3.c3", cc[2]); put(fs, "/usb0/games/aoft/c4.c4", cc[3]);
+        const Task &t = neogeo_desc.tasks[1];
+        CHECK_STR(t.op, "neogeo.run_dir");
+        CHECK(t.pick_dir && t.ask && t.closes_menu);                       // the menu runs it as a stepped job (MenuCtl::run_task) and closes after it
+        auto step = [&](const char *arg) { c.job_step = true; int rc = ops_run_bound(&c, t.op, t.bind, t.nbind, 0, &r, 0, arg); c.job_step = false; return rc; };
+        int steps = 0, rc, last = -1;
+        bool rising = true, held = true, note = true;
+        while ((rc = step("/usb0/games/aoft/aoft")) == 0 && r.more && steps < 100) {
+            steps++;
+            rising &= c.job_pct > last && c.job_pct < 100;
+            last = c.job_pct;
+            held &= io.in_reset && !c.program_loaded && !c.started;
+            note &= strstr(c.job_note, "aoft: ") == c.job_note && strstr(c.job_note, " MB, ") != 0;
+        }
+        CHECK_EQ(rc, 0);
+        CHECK(steps >= 2);                                                 // 2.1 MB in steps of about 1 MB
+        CHECK(rising && held && note);
+        CHECK_EQ(c.job_pct, 100);
+        CHECK(c.program_loaded && c.started && !io.in_reset);
+        bool ok = true;
+        const uint32_t cbase = NEO_DDR_BASE + NEO_W_ROM + ((uint32_t)io.regs[NEO_C_START] << 20);
+        for (size_t a = 0; a < cc[0].size(); a += 97) ok &= io.at(cbase + crom_addr(0, 0, (uint32_t)a)) == cc[0][a] && io.at(cbase + crom_addr(0, 1, (uint32_t)a)) == cc[1][a];
+        CHECK(ok);
+        // a cancel after the first step: the machine stays held, the slot is empty; the next call starts the set again
+        CHECK_EQ(step("/usb0/games/aoft/aoft"), 0);
+        CHECK(r.more && io.in_reset && !c.program_loaded);
+        c.job_cancel = true;
+        CHECK_EQ(step("/usb0/games/aoft/aoft"), 0);
+        CHECK(!r.more && strstr(r.msg, "Cancelled") != 0);
+        CHECK(!c.job_cancel && io.in_reset && !c.program_loaded);
+        // D12: the card image does not reach the core: the start answers why and the machine stays held; a reset tells it as the notice
+        io.mover_dead = true;
+        while ((rc = step("/usb0/games/aoft/aoft")) == 0 && r.more) {
+        }
+        CHECK(rc != 0);
+        CHECK(strstr(r.msg, "memory card image") != 0 && strstr(r.msg, "stays held") != 0);
+        CHECK(io.in_reset && !c.notice_pending);
+        CHECK(boot_cold_reset(&c, msg, sizeof(msg)) == 0);
+        CHECK(c.notice_pending && strstr(c.notice, "memory card image") != 0);
+        CHECK(io.in_reset);
+        io.mover_dead = false;
     }
     DONE("test_neogeo");
 }

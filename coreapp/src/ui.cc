@@ -1167,7 +1167,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
 // ---- the question an application asks (T104.3 D4) --------------------------------------------------------------------------------------------------
 // T167: the question and the bar are cards in the overlay container (trx_overlay(): last child of the screen, where LVGL's search for the topmost
 // covering object finds them). Three objects, each changed on its own: the veil that dims the screen (made once per question, never drawn again by a
-// tick), the question's card (built again when the question changes; a choose or edit list keeps its rows and a key writes them in place, T260 fix)
+// tick), the question's card (built again when the question changes; the choose and edit lists, the pickers, the text and the yes/no questions keep their rows and objects and a key writes them in place, T260 fix, T239.3 S16)
 // and the bar's card (its labels and its fill change in place).
 // A tick of the bar therefore draws a few hundred pixels of the bar's own card and nothing of the screen behind it.
 static uint32_t g_dlg_rev;
@@ -1176,10 +1176,14 @@ static uint32_t g_dlg_gen;                       // trx_overlay_gen() the object
 static lv_obj_t *g_veil, *g_qcard, *g_bcard, *g_bl1, *g_bl2, *g_bfill;
 static uint32_t g_qsig;
 static lv_obj_t *g_qtxt;                                  // the text label of the open question
-// T260 fix (Rick and Alex, 2026-11-27: about 2 s per key in the diag core's A/V panel): the rows of a choose or edit list are kept, so a key that moves the
+// T260 fix (Rick and Alex, 2026-11-27: about 2 s per key in the diag core's A/V panel): the rows of a choose or edit list, of a picker, a text and a yes/no question are kept, so a key that moves the
 // selection, scrolls the window or changes a value retexts them (trx_row_retext) instead of building the card again over the veil.
 static lv_obj_t *g_qrow[DLG_ITEMS_MAX];
 static int g_qrown, g_qroww;
+static lv_obj_t *g_qcap;                                  // a picker's folder line, 0 for the other kinds
+static lv_obj_t *g_qin, *g_qbtn[2], *g_qleft;             // the input line of a text question, the two buttons of a yes/no question, its "s left" label
+static char g_qleft_txt[40];
+static int g_qcaret;                                      // the button that has the focus
 static lv_obj_t *g_qpos;                                  // the "a-b of n" label of the kept list, 0 when the list fits
 static int g_qposr;                                       // the right edge of that label inside the card
 static uint32_t g_qinplace;                               // keys served by retexting the kept rows (the bench's count)
@@ -1193,7 +1197,7 @@ static void dialog_objs_forget(void)
     g_qsig = 0;
     g_qtxt = 0;
     g_qrown = 0;
-    g_qpos = 0;
+    g_qpos = g_qcap = g_qin = g_qbtn[0] = g_qbtn[1] = g_qleft = 0;
     g_bkind = -1;
 }
 
@@ -1215,10 +1219,16 @@ static void dlg_hint(lv_obj_t *card, int w, int h, const char *s)
     trx_txt(card, t.space_md, h - 22, s, t.caption, t.muted, w - 2 * t.space_md);
 }
 
-// A choose or edit list keeps its row objects: the window, the selection and the rows' texts are written in place (dialog_rows_retext).
+// A choose, edit or picker list keeps its row objects: the window, the selection and the rows' texts (a picker: also its folder line) are written in
+// place (dialog_rows_retext).
+static bool picker_kind(const DlgView &v)
+{
+    return v.kind == DK_PICK_FILE || v.kind == DK_PICK_FOLDER;
+}
+
 static bool list_kind(const DlgView &v)
 {
-    return (v.kind == DK_CHOOSE || v.kind == DK_EDIT) && v.rows > 0;
+    return (v.kind == DK_CHOOSE || v.kind == DK_EDIT || picker_kind(v)) && v.rows > 0;
 }
 
 // What the question's card shows (everything of the view except the bar). For a list kind only its shape: the rows' content is retexted in place.
@@ -1241,8 +1251,12 @@ static uint32_t question_sig(const DlgView &v)
     } else {
         add(v.text, strlen(v.text) + 1);
     }
-    add(v.input, strlen(v.input) + 1);
-    add(&v.caret, sizeof(v.caret));
+    if (!list_kind(v) && v.kind != DK_TEXT) {            // a picker's folder line (g_qcap) and a text question's input line (g_qin) change in place
+        add(v.input, strlen(v.input) + 1);
+    }
+    if (v.kind != DK_BUTTONS && v.kind != DK_TEXT) {     // the focus of a yes/no question moves in place (g_qbtn), the caret of a text question is not drawn
+        add(&v.caret, sizeof(v.caret));
+    }
     add(&v.rows, sizeof(v.rows));
     if (list_kind(v)) {
         bool pos = v.nitems > v.rows;                    // the "a-b of n" label is there or not; its text changes in place
@@ -1250,9 +1264,11 @@ static uint32_t question_sig(const DlgView &v)
         add(&v.buttons, sizeof(v.buttons));
         return h ? h : 1;
     }
-    add(&v.nitems, sizeof(v.nitems));
-    add(&v.first, sizeof(v.first));
-    add(&v.sel, sizeof(v.sel));
+    if (v.kind != DK_BUTTONS) {                          // the focus of a yes/no question is v.sel (and drives v.first): it moves in place
+        add(&v.nitems, sizeof(v.nitems));
+        add(&v.first, sizeof(v.first));
+        add(&v.sel, sizeof(v.sel));
+    }
     for (int i = 0; i < v.rows && i < DLG_ITEMS_MAX; i++) {
         add(v.row[i], strlen(v.row[i]) + 1);
         if (v.row_val[i]) {
@@ -1261,7 +1277,8 @@ static uint32_t question_sig(const DlgView &v)
         add(&v.row_dir[i], 1);
     }
     add(&v.buttons, sizeof(v.buttons));
-    add(&v.remaining_s, sizeof(v.remaining_s));
+    const bool timed = v.remaining_s > 0;                // the seconds left count down in place (g_qleft)
+    add(&timed, sizeof(timed));
     return h ? h : 1;
 }
 
@@ -1282,6 +1299,9 @@ static bool dialog_rows_retext(const DlgView &v)
             return false;
         }
     }
+    if (g_qcap && strcmp(lv_label_get_text(g_qcap), v.input)) {
+        lv_label_set_text(g_qcap, v.input);
+    }
     if (g_qpos) {
         const TrxTheme &t = trx_theme();
         char pos[32];
@@ -1292,6 +1312,47 @@ static bool dialog_rows_retext(const DlgView &v)
         }
     }
     g_qinplace++;
+    return true;
+}
+
+// The card of a text or yes/no question stays: the input line takes the typed text, the focus moves between the buttons, the countdown takes its seconds.
+// False: the card holds no such object (the caller builds it again).
+static bool dialog_small_retext(const DlgView &v)
+{
+    const TrxTheme &t = trx_theme();
+    bool changed = false;
+    if (v.kind == DK_TEXT) {
+        if (!g_qin) {
+            return false;
+        }
+        char shown[DLG_TEXT_MAX + 4];
+        snprintf(shown, sizeof(shown), "%s_", v.input);
+        if (strcmp(lv_label_get_text(g_qin), shown)) {
+            lv_label_set_text(g_qin, shown);
+            changed = true;
+        }
+    } else if (v.kind == DK_BUTTONS) {
+        if (g_qbtn[0] && g_qbtn[1] && g_qcaret != v.caret) {
+            trx_row_select(g_qbtn[0], v.caret == 0);
+            trx_row_select(g_qbtn[1], v.caret == 1);
+            g_qcaret = v.caret;
+            changed = true;
+        }
+        if (v.remaining_s > 0) {
+            if (!g_qleft) {
+                return false;
+            }
+            char left[40];
+            snprintf(left, sizeof(left), "%d s left", v.remaining_s);
+            if (strcmp(g_qleft_txt, left)) {
+                snprintf(g_qleft_txt, sizeof(g_qleft_txt), "%s", left);
+                lv_label_set_text(g_qleft, left);
+                lv_obj_set_style_text_color(g_qleft, lv_color_hex(v.remaining_s <= 10 ? t.warn : t.muted), 0);
+                changed = true;
+            }
+        }
+    }
+    g_qinplace += changed;
     return true;
 }
 
@@ -1327,12 +1388,12 @@ static lv_obj_t *question_card(lv_obj_t *top, const DlgView &v)
             lv_obj_t *box = trx_box(card, t.space_lg, cy, w - 2 * t.space_lg, 28, t.bg, 1, t.accent);
             char shown[DLG_TEXT_MAX + 4];
             snprintf(shown, sizeof(shown), "%s_", v.input);
-            trx_txt(box, t.space_sm, 6, shown, t.body, t.ink, w - 2 * t.space_lg - 2 * t.space_sm);
+            g_qin = trx_txt(box, t.space_sm, 6, shown, t.body, t.ink, w - 2 * t.space_lg - 2 * t.space_sm);
             cy += 40;
         }
         if (rows) {
             if (v.kind != DK_CHOOSE && v.kind != DK_EDIT) {
-                trx_txt(card, t.space_lg, cy, v.input, t.caption, t.accent, w - 2 * t.space_lg);
+                g_qcap = trx_txt(card, t.space_lg, cy, v.input, t.caption, t.accent, w - 2 * t.space_lg);
                 cy += 18;
             }
             const bool keep = list_kind(v) && rows <= DLG_ITEMS_MAX;
@@ -1361,15 +1422,17 @@ static lv_obj_t *question_card(lv_obj_t *top, const DlgView &v)
         } else if (v.kind == DK_BUTTONS) {
             bool yn = (v.buttons & SVC_BUTTON_YES) && (v.buttons & SVC_BUTTON_NO);
             if (yn) {
-                trx_btn(card, w - t.space_lg - 200, h - 54, 90, "YES", TB_PRIMARY, v.caret == 0, false);
-                trx_btn(card, w - t.space_lg - 100, h - 54, 90, "NO", TB_SECONDARY, v.caret == 1, false);
+                g_qbtn[0] = trx_btn(card, w - t.space_lg - 200, h - 54, 90, "YES", TB_PRIMARY, v.caret == 0, false);
+                g_qbtn[1] = trx_btn(card, w - t.space_lg - 100, h - 54, 90, "NO", TB_SECONDARY, v.caret == 1, false);
+                g_qcaret = v.caret;
             } else {
                 trx_btn(card, w - t.space_lg - 90, h - 54, 90, "OK", TB_PRIMARY, true, false);
             }
             if (v.remaining_s > 0) {                           // a timed question (T175 prompts): the seconds left, left of the buttons
                 char left[40];
                 snprintf(left, sizeof(left), "%d s left", v.remaining_s);
-                trx_txt(card, t.space_lg, h - 46, left, t.body, v.remaining_s <= 10 ? t.warn : t.muted, 150);
+                g_qleft = trx_txt(card, t.space_lg, h - 46, left, t.body, v.remaining_s <= 10 ? t.warn : t.muted, 150);
+                snprintf(g_qleft_txt, sizeof(g_qleft_txt), "%s", left);
             }
         }
         const char *hint = v.kind == DK_CHOOSE ? "UP/DOWN  MOVE   RETURN  CHOOSE   <-  CANCEL"
@@ -1418,13 +1481,13 @@ void ui_dialog_render(AppDlg &d)
             lv_obj_set_style_bg_opa(g_veil, LV_OPA_50, 0);
             lv_obj_move_to_index(g_veil, 0);
         }
-        if (!g_qcard || sig != g_qsig || (list_kind(v) && !dialog_rows_retext(v))) {
+        if (!g_qcard || sig != g_qsig || (list_kind(v) && !dialog_rows_retext(v)) || ((v.kind == DK_TEXT || v.kind == DK_BUTTONS) && !dialog_small_retext(v))) {
             if (g_qcard) {
                 lv_obj_delete(g_qcard);
             }
             g_qtxt = 0;
             g_qrown = 0;
-            g_qpos = 0;
+            g_qpos = g_qcap = g_qin = g_qbtn[0] = g_qbtn[1] = g_qleft = 0;
             g_qcard = question_card(top, v);
             g_qsig = sig;
             if (g_bcard) {
@@ -1436,7 +1499,7 @@ void ui_dialog_render(AppDlg &d)
     } else if (g_veil) {                                                                       // only the bar is left
         lv_obj_delete(g_veil);
         lv_obj_delete(g_qcard);
-        g_veil = g_qcard = g_qtxt = g_qpos = 0;
+        g_veil = g_qcard = g_qtxt = g_qpos = g_qcap = g_qin = g_qbtn[0] = g_qbtn[1] = g_qleft = 0;
         g_qrown = 0;
         g_qsig = 0;
     }

@@ -55,8 +55,8 @@ public:
     Result apply_named(const char *name, int arg, bool *known);
     // Reads the browser's directory again and reports whether anything changed (media that mounted late).
     bool relist();
-    // A new file is being made in steps (T122 §5): true while a progress display stands. The run loop calls tick() each pass; one call is one
-    // chunk written (or the start of the job), the answer says whether the screen changed.
+    // A new file is being made in steps (T122 §5), or another stepped job runs (a ROM set read into the machine, T143 D10): true while a progress display stands. The run loop
+    // calls tick() each pass; one call is one chunk (or the start of the job), the answer says whether the screen changed.
     bool busy() const { return busy_; }
     bool tick();
     // The controller's own clock, once per pass of the run loop (or of the service, T192.3 leaf 9): a wizard's look at its input, the next chunk of a job, the monitor's stops, the
@@ -110,6 +110,8 @@ public:
     bool status_bad() const { return status_bad_; }
     bool chooser() const { return chooser_; }
     bool entering() const { return entry_; }                      // a prompt is up (an address, or a name)
+    // The menu hotkey closes the menu only when nothing is under way: not while a key is learned and not in a stepped job (the job would stop with the machine held and its files open).
+    bool hotkey_leaves() const { return learn_ < 0 && !busy_; }
     bool learning() const { return learn_ >= 0; }                 // T207: "Press the new key" is up (entry_ too); the run loop runs no hotkey meanwhile
     const MenuTree &tree() const { return tree_; }
     bool closable() const;
@@ -125,7 +127,7 @@ public:
     bool take_screen();                                            // T228 R1: the screen an operation asked for (CoreCtx::want_screen, menu.screen) is shown; true: moved
     bool screen_way(const char *layout, char *out, int n) const;   // T228 R1: how the screen of that layout is opened (the keys help); false: none here
     void app_start();                                             // runs the open tab's `enter` operation (an application's screens)
-    // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick): the loop closes the menu as it does for a key's R_CLOSE; an application's session
+    // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick; a job whose task has closes_menu, tick, T143 D10): the loop closes the menu as it does for a key's R_CLOSE; an application's session
     // raises close_req_ instead (take_close_request).
     bool take_pump_close() { bool r = pump_close_; pump_close_ = false; return r; }
     bool take_close_request() { bool r = close_req_; close_req_ = false; return r; }   // the application asked for its screens to close (follow = "close")

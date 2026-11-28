@@ -11,6 +11,8 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_A8+=(
 a8app() { local INC=("${INC_A8[@]}") CORE_TESTS="$TESTS_A8" CA_APP=atari800 APPLIB="$A8LIB"; "$@"; }
 ca_in atari800 && if command -v 64tass >/dev/null; then "$ROOT/tools/gen_xexboot.sh" --check; else echo "(64tass not installed: the xexboot.asm / xexboot_bin.h drift check is skipped)"; fi
 a8app run a8_boot test_boot_atari.cc $ATARI
+# T108 D7: the setting "BASIC" Off holds OPTION (F5) in the app's key matrix through every cold start, the service lets it go after 25 frames
+a8app run a8_basic test_atari_basic.cc $ATARI
 a8app run a8_xex test_atari_xex.cc atari_xex.cc
 a8app run a8_sio test_atari_sio.cc atari_sio.cc atari_atr.cc
 a8app control sio_nowrite atari_sio.cc 's/if (d->write(pend_sector_, data_)) {/if (true) {/' test_atari_sio.cc atari_sio.cc atari_atr.cc

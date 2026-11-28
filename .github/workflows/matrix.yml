@@ -1,7 +1,7 @@
 name: Matrix
 run-name: "matrix @${{ github.event.pull_request.head.sha || github.sha }}"
 
-# T239.5 (D8-D10, D22, the scenarios S1-S7 of docs/specs/T239.5-core-pipeline.md): the pipeline of every push, pull request from a fork and dispatch - the only one since D22
+# T239.5 (D8-D10, D22, the scenarios S1-S7 of docs/specs/done/T239.5-core-pipeline.md): the pipeline of every push, pull request from a fork and dispatch - the only one since D22
 # (pipeline.yml holds the triggers and calls this file). The lanes from top to bottom: the tree checks and the dispatcher of every push, the SDK (A), the
 # bitstreams of the host and of each core that moved to the SDK, the host menu, one lane per moved core (B); the same thirteen steps from left to right
 # (1 lint, 2 unit tests, 3 what has changed, 4 comparison, 5 what must be in it, 6 build, 7 complete and fits, 8-10 tests mock bitstream -> service,
@@ -564,7 +564,7 @@ jobs:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
       actions: write
-    name: "Bitstreams: the host and ${{ matrix.core }}"
+    name: "Bitstream: ${{ matrix.core }}"
     needs: [dispatch, approve, sims, host-bits]
     if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cores != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' && needs.host-bits.result != 'failure' && needs.host-bits.result != 'cancelled' }}
     runs-on: ubuntu-latest

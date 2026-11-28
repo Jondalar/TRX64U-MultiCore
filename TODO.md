@@ -40,7 +40,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | ID | M | Status | Task | Open | Details |
 |---|---|---|---|---|---|
 | T89 | 3 | ✅ | Apple IIe core from NanoApple2 as a core in the host/core split | Done (Alex 10-30); rest open to contributors | [T89](docs/todo/T89.md) |
-| T108 | 3 | 🔨 | The Atari 800 XL starts what you give it: a disk, an executable or a cartridge | S3: F5 "BASIC" Off by default (D7, 11-28), not built; Boulder Dash needs it (5.7); S5-S7 not re-checked | [T108](docs/specs/T108-atari800-media.md) |
+| T108 | 3 | 🔨 | The Atari 800 XL starts what you give it: a disk, an executable or a cartridge | S3: D7 built 11-28 (5.8), board step open; menu key does nothing (5.9); S5-S7 not re-checked | [T108](docs/specs/T108-atari800-media.md) |
 | T95 | 3 | 🔨 | NES core: NES_MiSTer (GPL v3), cycle accurate, 10 mapper modules | Unbuilt mappers (prices spec 5.10, Q2 for Alex); 720p done 11-18 (Alex: shipped = done) | [T95](docs/todo/T95.md) |
 | T107 | 1 | ✅ | Every application chooses its own video mode, the host re-asserts its own when a core returns | Done 11-15 (Alex: in builds for weeks) | [T107](docs/todo/T107.md) |
 | T104.1 | 2 | ✅ | Contribution model: libraries and apps register ops, state, menus; one service layer | Done 11-18 (Alex: shipped = done) | [T104.1](docs/specs/done/T104.1-contribution-model.md) |
@@ -124,7 +124,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T239.1 | 2 | ✅ | GitHub is the development home (A): PRs and CI there, private material in a Gitea side repo | Done 11-22 (D50): release 0.2.1 from GitHub; S2 S3 S7 S11 S16, scratch layout wait for external code | [T239.1](docs/specs/done/T239.1-github-home.md) |
 | T239.2 | 2 | ⏸ | Platform checkpoint (D): each host gateware release publishes static checkpoint + core template | Parked 11-27 (Alex): no DFX core is built outside yet; decided 11-19 (D1-D5), not built | [T239.2](docs/specs/T239.2-platform-checkpoint.md) |
 | T53 | 2 | 📅 | 100T (XC7A100T machines at users): universal packages 50T+100T | Lifted 11-20 (Alex); emu builds 100T (S46/S47); structures once a 100T bitstream can be tested | [T53](docs/specs/T53-ue2-build.md) |
-| T239.3 | 2 | 🔨 | App core with an API for sub-apps and libraries (B); trx64u as library; the app SDK | D61 on main 11-28; open: S7 S9 S10-S12 S15 S16 S19, cores.h externs, moved cores' controls in CI | [T239.3](docs/specs/T239.3-app-core-sdk.md) |
+| T239.3 | 2 | 🔨 | App core with an API for sub-apps and libraries (B); trx64u as library; the app SDK | D61 on main 11-28; S16 built (pick-redraw), board step; open: S7 S9-S12 S15 S19, cores.h externs | [T239.3](docs/specs/T239.3-app-core-sdk.md) |
 | T239.4 | 2 | ⏸ | Registry (C): the host menu installs cores and host updates over HTTPS; TRNG in the null core | Parked 11-27 until T239.3 and T239.6 are done; decided 11-19 (D1-D6), not built | [T239.4](docs/specs/T239.4-registry-tls.md) |
 | T239.5 | 2 | ✅ | The matrix pipeline per core (the only one since D22): SDK part + lanes of the moved cores, tests from TOML A/B | Done 11-28 (D27): main-3624ec20 green, all 17 cores own app and lane; leftovers to T239.3 | [T239.5](docs/specs/done/T239.5-core-pipeline.md) |
 | T239.6 | 2 | ⏭ | Host app built from the SDK like every core app; its own code = libraries of the host core (T239.3 D6) | D9 11-27 (Alex): build after the last core move - done 11-28 (#164); decided 11-25 (D1-D8) | [T239.6](docs/specs/T239.6-host-on-sdk.md) |
@@ -171,7 +171,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T140 | 3 | 🔨 | Analogue picture on the A/V port: S-Video and composite, PAL and NTSC | S3 AV + 5.17 done 11-18 (Alex: shipped = done); open: CP/M hang after reset (5.19), load stop, T170 SRQ | [T140](docs/todo/T140.md) |
 | T141 | 3 | 🔨 | USB keyboard types into every core (C128 extra keys, Amiga raw keys), not only the menus | Board steps closed 11-18; open: USB Ctrl+Amiga+Amiga reset, caps LED (left out, decide with Alex) | [T141](docs/todo/T141.md) |
 | T142 | 3 | 🔨 | SNES as a large core from MiSTer SNES (snestang Verilog) | Board 11-02: sound correct (BRR sign), USB pad ok; S10 closed 11-18; open: menu verdict text | [T142](docs/todo/T142.md) |
-| T143 | 3 | 🔨 | Neo Geo as a large core from MiSTer NeoGeo | Stripes + S5 done 11-18 (Alex: shipped = done); USB pad ok 11-02 (T156); load progress open | [T143](docs/todo/T143.md) |
+| T143 | 3 | 🔨 | Neo Geo as a large core from MiSTer NeoGeo | 11-28 board FAIL (no start, slow silent folder load): D10-D12 built (job with progress, menu closes); board step open | [T143](docs/todo/T143.md) |
 | T146 | 3 | ✅ | The host menu is on the screen at once: a saved picture of the last menu, LVGL builds behind it | Done 11-15 (Alex: in builds for weeks) | [T146](docs/todo/T146.md) |
 | T147 | 3 | 📅 | A logo on the host app's start screen | Planned (Alex 10-28); no spec | [T147](docs/todo/T147.md) |
 | T152 | 3 | ✅ | Our update as .txu (host, app), split from foreign firmware; flash locked under large cores (F8) | Done 11-15 (Alex: in builds for weeks) | [T152](docs/todo/T152.md) |

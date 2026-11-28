@@ -98,6 +98,8 @@ atari_gate: core:atari800
 nes: large:nes
 nes_maps: large:nes
 atari_machine: core:atari800
+atari_osbasic: core:atari800
+atari_osoption: core:atari800
 atari_disk: core:atari800
 atari_disk_ghost: core:atari800
 atari_disk_nobaud: core:atari800

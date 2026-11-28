@@ -592,7 +592,7 @@ static void set_label_w(lv_obj_t *lab, const char *s, const lv_font_t *f, int ro
 }
 
 // The row's user data: what the row was last given, so a change can be written without reading LVGL's styles back.
-enum { ROW_VAL = 1, ROW_SEL = 2, ROW_DIM = 4, ROW_STRONG = 8, ROW_MARK = 16, ROW_HEAD = 32 };
+enum { ROW_VAL = 1, ROW_SEL = 2, ROW_DIM = 4, ROW_STRONG = 8, ROW_MARK = 16, ROW_HEAD = 32, ROW_TOGGLE = 64 };
 
 // T187 D9: a ring with a gap at the top right, 10 px, beside a label: "takes effect at the next reset". One object (its notch is a child of it, not of the row).
 #define RESET_MARK_D 10
@@ -1195,7 +1195,7 @@ bool trx_status_row_retext(lv_obj_t *row, const TrxStatusRow &r, int w)
 bool trx_setting_row_retext(lv_obj_t *row, const TrxSettingRow &r, int w)
 {
     const TrxTheme &t = trx_theme();
-    if (!row || r.reset) {
+    if (!row || r.reset || (((uintptr_t)lv_obj_get_user_data(row) & ROW_TOGGLE) != 0) != r.toggle) {   // a switch row is never written with a value, nor a value row with a switch
         return false;
     }
     const char *val = r.toggle ? 0 : r.value;
@@ -1268,7 +1268,7 @@ lv_obj_t *trx_setting_row(lv_obj_t *par, int x, int y, int w, const TrxSettingRo
     } else if (val) {
         trx_txt(row, w - cw - t.space_md, ty, val, t.body, r.dim ? t.muted : t.ink);
     }
-    lv_obj_set_user_data(row, (void *)(uintptr_t)(r.selected ? ROW_SEL | ROW_STRONG : 0u));
+    lv_obj_set_user_data(row, (void *)(uintptr_t)((r.selected ? ROW_SEL | ROW_STRONG : 0u) | (r.toggle ? ROW_TOGGLE : 0u)));
     if (next_y) {
         *next_y = y + h + 1;
     }
