@@ -71,9 +71,9 @@ bool rest_token_ok(const char *t);
 int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *body, int body_len, OpResult *r);
 
 // T268 B3: POST and GET /v1/machine:input. The application sets these to restinput_serve and restinput_release_all (restinput.h; restsrv.cc on the board); null
-// (a bench without them): the route answers 501, a reset releases nothing. A POST's body is read into a buffer of REST_INPUT_BODY_MAX bytes (413 above it): the
-// largest batch input_api.h takes (64 events of 8 names) fits; trx64g's own cap is 4096 (fork route_input.cc INPUT_JSON_BODY_MAX_SIZE).
-#define REST_INPUT_BODY_MAX 16384
+// (a bench without them): the route answers 501, a reset releases nothing. A POST's body is read into a buffer of REST_INPUT_BODY_MAX bytes, trx64g's cap (fork
+// route_input.cc INPUT_JSON_BODY_MAX_SIZE); a longer one is 400 {"errors":["JSON body is too large."]}, trx64g's answer.
+#define REST_INPUT_BODY_MAX 4096
 extern int (*rest_input)(bool post, const char *ctype, const char *body, int len, bool menu_open, char *out, int cap, int *status);
 extern void (*rest_input_release)(void);
 
@@ -116,8 +116,9 @@ struct RestAlias {
     int status;                           // T268 B5: a row that refuses (ops null): the status, and `refuse` the text, its %s the value of the pattern's first {name}
     const char *refuse;
     int flags;                            // T268 B7: REST_RELEASE_INPUT - after the operation succeeded, every REST key, line and button is let go (rest_input_release)
+                                          // T268 B6: REST_NAME_NOCASE - the pattern's last segment before ':' is matched without case (trx64g's stream names)
 };
-enum { REST_RELEASE_INPUT = 1 };
+enum { REST_RELEASE_INPUT = 1, REST_NAME_NOCASE = 2 };
 enum { REST_BODY_INLINE = 0, REST_BODY_FILE = 1 };
 extern const RestAlias rest_aliases[];
 extern const int rest_naliases;

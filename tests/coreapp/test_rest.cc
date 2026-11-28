@@ -621,7 +621,7 @@ int main()
         temp_on(false);
     }
 
-    // ---- T268 B3: machine:input - GET and POST reach the hook with the body (a batch above the inline body comes through the route's buffer), 413 above its cap
+    // ---- T268 B3: machine:input - GET and POST reach the hook with the body (a batch above the inline body comes through the route's buffer), 400 above its cap
     {
         Rig r;
         CHECK_EQ(http(r, "GET", "/v1/machine:input").status, 501);       // a build without the hook
@@ -634,7 +634,8 @@ int main()
         CHECK_EQ(p.status, 200); CHECK(g_in_post); CHECK(g_in_body == batch); CHECK_STR(g_in_ctype.c_str(), "application/json"); CHECK(g_in_menu);
         r.c.menu_open = false;
         Resp big = http(r, "POST", "/v1/machine:input", std::string(REST_INPUT_BODY_MAX + 1, ' '), "application/json");
-        CHECK_EQ(big.status, 413); CHECK(has(big.body, "JSON body is too large."));
+        CHECK_EQ(big.status, 400); CHECK_STR(big.body.c_str(), "{\"errors\":[\"JSON body is too large.\"]}");   // trx64g's cap and answer
+        CHECK_EQ(REST_INPUT_BODY_MAX, 4096);
         CHECK_EQ(http(r, "PUT", "/v1/machine:input").status, 405);
         rest_input = 0;
     }
@@ -707,6 +708,12 @@ int main()
         CHECK_STR(g_streams.c_str(), "stop 0;stop 1;stop 2;");
         Resp no = http(r, "PUT", "/v1/streams/video:start");
         CHECK_EQ(no.status, 400); CHECK(has(no.body, "dest"));         // no destination: the operation names its missing argument
+        g_streams.clear();
+        CHECK_EQ(http(r, "PUT", "/v1/streams/Video:start?ip=host").status, 200);   // the name without case, as trx64g's strcasecmp
+        CHECK_EQ(http(r, "PUT", "/v1/streams/AUDIO:stop").status, 200);
+        CHECK_STR(g_streams.c_str(), "stop 2;start 0 host 0;stop 1;");
+        CHECK_EQ(http(r, "PUT", "/V1/streams/video:stop").status, 404);           // only the name: the rest of the path is matched as written
+        CHECK_EQ(http(r, "PUT", "/v1/streams/video:STOP").status, 404);
         Resp bad = http(r, "PUT", "/v1/streams/sprites:start?ip=host");
         CHECK_EQ(bad.status, 404); CHECK_STR(bad.body.c_str(), "{\"errors\":[\"Unrecognized stream name 'sprites'\"]}");
         CHECK_EQ(http(r, "PUT", "/v1/streams/sprites:stop").status, 404);

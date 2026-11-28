@@ -80,8 +80,9 @@ Filled in per part (B1-B9) as the commits land.
   not registered) is answered without reading its body. Bench: `rest` (1244 checks).
 - **B6, streams (2026-11-28):** `PUT /v1/streams/{video,audio,debug}:start` -> `stream.start_to` (`id` 0/1/2 and `stop_after=0` fixed, `ip` -> `dest`, the
   default port 11000 + id is the operation's), `:stop` -> `stream.stop`; the video start calls `stream.stop id=2` first (`RestAlias::before`), as trx64g's route
-  stops the debug stream; another name is 404 "Unrecognized stream name '<x>'". Without `ip` the operation names its missing argument `dest` (400; trx64g says
-  `ip`). The names are matched as written (trx64g compares without case; C64RE sends them in lower case). Bench: `rest` (1305 checks).
+  stops the debug stream; another name is 404 "Unrecognized stream name '<x>'". Without `ip` the operation names its missing argument `dest` (400; trx64g's route
+  does not check `ip`: it calls no `Validate`). The name is matched without case (`RestAlias::flags` `REST_NAME_NOCASE`, the pattern's last segment before ':'),
+  as trx64g's `StreamNameToInt` (strcasecmp); the rest of the path is matched as written. Bench: `rest` (1305 checks; 1395 with the review's fixes).
 - **B8, the token for libraries (2026-11-28):** `SvcNet::token_ok(const char *t)` appended (`svctab.h`): true when `t` is the UI service's token, false otherwise,
   before the first login and without the service. `uic_token_ok` (`uicore`, the gate's own comparison), `rest_token_ok` (`rest_uic`), `appsvc.cc`'s table, the loader's
   table forwards it (`libsvc.cc`, size-checked). Base API 4.1: `U2A_BASE_MINOR` 1, `coreapp/version.toml` `base_api`, `api_lock.toml` (4.0 marked released: SDK
@@ -93,19 +94,19 @@ Filled in per part (B1-B9) as the commits land.
   `JoystickOutput`'s REST lines and the virtual mouse (`UsbHidDriver::restMouse`, paced from `rest_mouse_queue.h`, 429 when the queue has no room); with the menu
   open (`CoreCtx::menu_open`) keyboard events go to the menu's key queue (`route_input_menu.h`). `input_api.h`, `route_input_menu.h`, `rest_mouse_queue.h` are taken
   unchanged from `vendor/gideon/software/api` (`-idirafter` in the core app's Makefile). `rest.cc`: the route GET/POST (`rest_input`, set by `restsrv.cc`; 501
-  without), the POST body into a heap buffer of 16 KB (`REST_INPUT_BODY_MAX`, 413 "JSON body is too large." above; trx64g's cap is 4096: every batch the schema
-  allows fits here). Found and built: the base never pointed `Keyboard_USB` at the host's key matrix (`setMatrix` had no caller, so its REST matrix reached nothing):
+  without), the POST body into a heap buffer of 4096 bytes (`REST_INPUT_BODY_MAX`, trx64g's `INPUT_JSON_BODY_MAX_SIZE`); a longer one is 400
+  `{"errors":["JSON body is too large."]}`, trx64g's answer (`rest_serve_bad`). Found and built: the base never pointed `Keyboard_USB` at the host's key matrix (`setMatrix` had no caller, so its REST matrix reached nothing):
   the first request does (MATRIX_KEYB, the address `hw.cc`'s `matrix_keys` writes) with the USB keyboard's own forwarding left off (`enableMatrix` stays false), so
   only REST keys reach the core. Tests: `tests/coreapp` units `input_api_validation` (29) and `input_api_state` (47), the vendored tests built as the fork's Makefile
   builds them with the fork's RTOS stubs (`io/usb/tests/FreeRTOS.h`, `task.h`, now in `tools/gideon_app.list`), `restinput` (55 checks: batch refused whole,
-  press/release/tap, menu, release_all and the reset's release, mouse pacing and 429), `rest` (1327: the route, the body buffer, 413).
+  press/release/tap, menu, release_all and the reset's release, mouse pacing and 429), `rest` (1327: the route, the body buffer, the cap's 400).
 - **B7, machine and apps (2026-11-28):** D2 built: `serve_alias` skips the destructive refusal when the request carries the UI service's token (`rest_token_ok` of
   `t=`, Bearer or `X-Trx-Token`); without the token the refusal stays (409). `machine:poweroff` -> `machine.power_off` (an operation of the core's library);
   `machine:reset` and `:reboot` let the REST input go after the operation succeeded (`RestAlias::flags` `REST_RELEASE_INPUT`, `rest_input_release` =
   `restinput_release_all`). `PUT /v1/apps:run_file` and `/v1/apps/<id>:run`: 423 "the runtime service runs already (part of the core)" while a runtime port is
   announced (`RestHooks::rpc_port` = `appsvc_rpc_port`, set by `netsvc.cc`), else 404; another method 405. Bench: `rest` (1381 checks: without a token 409, with it
   reset/reboot/`configs:reset_to_default` run unasked, `POST /v1/ops/<destructive>` still asks, the release only after a successful reset, poweroff, 423/404).
-- **RISC-V (2026-11-28, B1-B6, B8, B3):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1505780 bytes).
+- **RISC-V (2026-11-28, B1-B6, B8, B3):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1505780 bytes; 1506644 with B7, B9 and the review's fixes).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
@@ -113,14 +114,17 @@ Filled in per part (B1-B9) as the commits land.
   consent) and 4.8.16 (`token_ok`, B8); the SDK readme's "What is new in 0.6.1 (base API 4.1)"; `app/sdkpkg/SDK_VERSION` 0.6.1; this file and the TODO row.
   The release is the pipeline's after the merge (Alex).
 
-**Where this differs from trx64g (decided while building, for the review):**
+**Where this differs from trx64g (reviewed 2026-11-28):**
 
-- The body of `machine:input` may be 16 KB (trx64g: 4096): every batch `input_api.h`'s schema allows fits.
 - `PUT /v1/drives/a:mount` with a `type` that is not the file's extension is 400: the drive library reads an image by its extension (trx64g reads it as `type`).
-- The stream names are matched as written (trx64g: without case); without `ip` the refusal names the operation's argument `dest`.
+  This is D3's "as far as the drive library takes them"; an upload (POST) is named after `type`, so there `type` decides as on trx64g.
+- Without `ip` a stream start is 400 naming `dest`; trx64g's route does not check `ip`.
+- Matched to trx64g in the review: the `machine:input` cap (was 16 KB, 413) and the stream names without case (were matched as written).
 - The base had never pointed `Keyboard_USB` at the host's key matrix; the first `machine:input` request does (B3), with the USB keyboard's own forwarding off.
-  From then on `Keyboard_USB` writes MATRIX_KEYB bytes 0-7 whenever its state changes, and so does `CoreIo::matrix_keys` (`cbm_run`'s typed start): a typed start
-  and REST keys at the same time can overwrite each other. Open for the review.
+  From then on `Keyboard_USB` writes MATRIX_KEYB bytes 0-7 whenever its state changes, and so does `CoreIo::matrix_keys`. Only `cbm_run`'s typed start
+  (`cbm_run_queue_script`, the operation that types a script after a reset, T206) writes through `matrix_keys`; the REST runners do not (`cbm_prg_type_start`
+  puts RUN or SYS into the keyboard buffer, as trx64g's runner does). A typed script and REST keys at the same time can overwrite each other: the last writer
+  wins, as two hands on one keyboard. Kept so (review 2026-11-28).
 
 **Next:** the review of the branch, the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
 `t=` with `token_ok`, the operations `crt.run`, `prg.load_reset`, `machine.power_off`) and the board test of U24 §5.

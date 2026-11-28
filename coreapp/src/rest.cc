@@ -5,6 +5,7 @@
 #include "netalloc.h"
 #include "uic.h"
 #include "cbm1541_api.h"
+#include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,13 +55,14 @@ const RestAlias rest_aliases[] = {
     { "PUT", "/v1/drives/{drive}:off", NO_DRIVE },
     { "PUT", "/v1/drives/{drive}:reset", NO_DRIVE },
     // T268 B6: the streams as trx64g's (fork route_streams.cc): `ip` is the destination ("host[:port]", the port 11000 + id when none is given), the stream runs until it
-    // is stopped (stop_after 0); the video stream stops the debug stream first. Another name is 404 "Unrecognized stream name".
-    { "PUT", "/v1/streams/video:start", "stream.start_to", "ip", "dest", 0, 0, "id=0&stop_after=0", 0, "stream.stop?id=2" },
-    { "PUT", "/v1/streams/audio:start", "stream.start_to", "ip", "dest", 0, 0, "id=1&stop_after=0" },
-    { "PUT", "/v1/streams/debug:start", "stream.start_to", "ip", "dest", 0, 0, "id=2&stop_after=0" },
-    { "PUT", "/v1/streams/video:stop", "stream.stop", 0, 0, 0, 0, "id=0" },
-    { "PUT", "/v1/streams/audio:stop", "stream.stop", 0, 0, 0, 0, "id=1" },
-    { "PUT", "/v1/streams/debug:stop", "stream.stop", 0, 0, 0, 0, "id=2" },
+    // is stopped (stop_after 0); the video stream stops the debug stream first. The name is matched without case (trx64g's StreamNameToInt compares with strcasecmp);
+    // another name is 404 "Unrecognized stream name".
+    { "PUT", "/v1/streams/video:start", "stream.start_to", "ip", "dest", 0, 0, "id=0&stop_after=0", 0, "stream.stop?id=2", 0, 0, REST_NAME_NOCASE },
+    { "PUT", "/v1/streams/audio:start", "stream.start_to", "ip", "dest", 0, 0, "id=1&stop_after=0", 0, 0, 0, 0, REST_NAME_NOCASE },
+    { "PUT", "/v1/streams/debug:start", "stream.start_to", "ip", "dest", 0, 0, "id=2&stop_after=0", 0, 0, 0, 0, REST_NAME_NOCASE },
+    { "PUT", "/v1/streams/video:stop", "stream.stop", 0, 0, 0, 0, "id=0", 0, 0, 0, 0, REST_NAME_NOCASE },
+    { "PUT", "/v1/streams/audio:stop", "stream.stop", 0, 0, 0, 0, "id=1", 0, 0, 0, 0, REST_NAME_NOCASE },
+    { "PUT", "/v1/streams/debug:stop", "stream.stop", 0, 0, 0, 0, "id=2", 0, 0, 0, 0, REST_NAME_NOCASE },
     { "PUT", "/v1/streams/{stream}:start", NO_STREAM },
     { "PUT", "/v1/streams/{stream}:stop", NO_STREAM },
     { "GET", "/v1/configs/{_}/{key}", "settings.get", 0, 0 },
@@ -135,6 +137,10 @@ static int respond_text(char *out, int cap, int status, const char *msg)
 
 int rest_serve_bad(const HttpReq &q, char *out, int cap)
 {
+    if (q.bad_status == 413 && !strcmp(q.path, "/v1/machine:input")) {   // T268 B3: a batch above REST_INPUT_BODY_MAX, answered as trx64g answers it (400)
+        static const char big[] = "{\"errors\":[\"JSON body is too large.\"]}";
+        return respond(out, cap, 400, big, (int)sizeof(big) - 1);
+    }
     return respond_text(out, cap, q.bad_status ? q.bad_status : 400, q.bad_why ? q.bad_why : "The request could not be read");
 }
 
@@ -397,6 +403,11 @@ static const RestAlias *match_alias(const char *method, const char *path, JsonOb
             continue;
         }
         const char *pat = al.pattern, *s = path;
+        const char *nc_from = 0, *nc_to = 0;                              // T268 B6: REST_NAME_NOCASE - the last segment's name, up to its ':'
+        if (al.flags & REST_NAME_NOCASE) {
+            nc_from = strrchr(al.pattern, '/');
+            nc_to = nc_from ? strchr(nc_from, ':') : 0;
+        }
         JsonObj t;
         memset(&t, 0, sizeof(t));
         bool ok = true;
@@ -440,7 +451,7 @@ static const RestAlias *match_alias(const char *method, const char *path, JsonOb
                 }
                 pat = close + 1;
                 s += sl;
-            } else if (*pat == *s) {
+            } else if (*pat == *s || (nc_to && pat > nc_from && pat < nc_to && tolower((unsigned char)*pat) == tolower((unsigned char)*s))) {
                 pat++;
                 s++;
             } else {
