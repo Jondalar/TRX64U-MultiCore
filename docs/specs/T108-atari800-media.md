@@ -371,6 +371,8 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
   - (a) The hotkey map of this core is off (`hk_current().mod_a` = HK_NONE). Then `HkLoop::poll` returns 0, so there is no menu, and `hk_regs` writes
     zeros, so the host does not hide RESTORE and the Atari warm starts (the typed line is gone). The map is the core's `[hotkeys]`, unless the settings
     hold another "Hotkey modifier" (F7, Hotkeys page, `Modifier`; per core in its `.cfg`).
+    Read 2026-11-28 (coordinator, FTP, read only): the board's `/SD/cores/atari800/atari800.cfg` holds only `Video standard=PAL`, no hotkey
+    key, so the map is the core's default (`desc.toml` `[hotkeys]`), not a stored Off: (a) by a stored setting is ruled out.
   - (b) The menu opens and is not drawn. The machine stops (the cursor stops), and the second press closes the menu (the flicker).
   The emulator round cannot tell them apart: its core is a register model with ROM stand-ins, and no Atari runs in it.
 - Board reads that decide it (no power cycle, no flash):
