@@ -10,4 +10,5 @@ delivery     = "cfw"           # a LARGE core (T134 Q1, Alex 2026-11-10): this f
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
 experimental = true            # first board start 2026-11-11 (T134); in the test release as experimental (Alex)
 sources      = ["cores/pet", ":(exclude)cores/pet/sim"]
+layer2_extra = ["av_v60"]      # T259 P6: the PET's 60 Hz setting for the A/V port's scan-out (mono/host/hdmi_out.v)
 roms         = ["pet basic", "pet editor", "pet kernal", "pet characters"]

@@ -18,6 +18,7 @@
 #include "memops.h"
 #include "ops_glue.h"
 #include "picture.h"
+#include "mousesink.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -370,6 +371,7 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
 static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     int rc = cbm_run_service(c, &scpu_state(c)->run, machine());
+    mouse_sink_pace(c);                        // T269: the USB mouse as a 1351 on the POT registers (the core's service is its own, so the base's media.poll does not run)
     o.more = cbm1541_service(c);
     return rc;
 }
@@ -454,6 +456,12 @@ static void c64scpu_register(OpRegistry &r)
 
 static const char *const caps[] = { "iec", "drive_a" };
 
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
+// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
+static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x0D } };
+static const MouseSinkSpec c64scpu_mouse = { SCPU_POT_X1, SCPU_POT_Y1, SCPU_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
+
 extern const CoreDesc c64scpu_desc;
 const CoreDesc c64scpu_desc = {
     { 'S', 'C', 'P', 'U' },
@@ -476,7 +484,7 @@ const CoreDesc c64scpu_desc = {
     0, 0,
     c64scpu_register,
     caps, 2,
-    false, false, 0, 0, 0, 0, 0, 0, 0,
+    false, false, c64scpu_reset_writes, 1, 0, 0, 0, &c64scpu_mouse, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse (T269), fbwin
     "c64scpu.type_script",                              // type_op (T206: Run Disk)
     "c64scpu.run_prg",                                  // run_op (T206: Mount & Run of a file inside a disk image)
     65536,                                              // cold_ram_bytes: the RAM block the RAM window reaches (SRAM and SuperRAM are not cleared by the restart yet)

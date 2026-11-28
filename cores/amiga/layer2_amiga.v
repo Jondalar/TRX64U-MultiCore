@@ -259,7 +259,13 @@ module layer2_amiga #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6 (the flat build only, mono/core.toml layer2_extra): the machine's own raster for the A/V port in top.v, sys_clk, high = active
+    output wire av_hs,
+    output wire av_vs,
+    output wire av_cs,
+    output wire av_de,
+    output wire [23:0] av_rgb
 );
 
     // the DDR2 ports c_* (real time) and e_* (general) are the Amiga's; the others of the edge stay idle
@@ -280,6 +286,7 @@ module layer2_amiga #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren), .e_rd_valid(e_rd_valid),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .audio_sample_en(audio_sample_en), .audio_l(audio_l), .audio_r(audio_r),
+        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb),
         .cw_we(cw_we), .cw_re(cw_re), .cw_addr(cw_addr), .cw_wdata(cw_wdata), .cw_rdata(cw_rdata), .cw_ack(cw_ack),
         .cw_irq(cw_irq), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata), .px_ev_vsync(px_ev_vsync),
         .px_ev_flip(px_ev_flip), .build(usr_access), .ddr_cal(ddr_cal), .drv_led(a_drv_led), .drv_hd(a_drv_hd), .frame_done_o(a_frame_done));

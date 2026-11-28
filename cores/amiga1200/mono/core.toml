@@ -14,6 +14,9 @@ order        = 5
 experimental = true
 # The variant of build_mono.tcl: the host features are the DFX build's (jtag on, UCI and UDP streams off).
 mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_C64VIDEO"]   # T164 WP18: no VIC path, no C64 text (hdmi_out); Ethernet stays
+# T259 P6: the machine's own raster leaves layer 2 for the A/V port in mono/host/top.v (av_guard, av_port); the flat build has no partition, the contract's
+# 247 ports stay as they are (T170's field)
+layer2_extra = ["av_hs", "av_vs", "av_cs", "av_de", "av_rgb"]
 sources      = ["cores/amiga1200", "cores/amiga", ":(exclude)cores/amiga/sim", ":(exclude)cores/amiga/mono"]
 top          = "cores/amiga/layer2_amiga.v"
 roms         = ["Kickstart 3.1"]

@@ -255,7 +255,14 @@ module layer2_cpc #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
+    input  wire [1:0] av_mode,
+    output wire [7:0] av_r,
+    output wire [7:0] av_g,
+    output wire [7:0] av_b,
+    output wire av_syn_n,
+    output wire av_fb
 );
 
     // Freeze (T92 D12, T83 Q6 as changed, T85): the contract's machine pause stops the whole machine at once (cpc_core). The application's C64_STOP
@@ -263,6 +270,8 @@ module layer2_cpc #(
     // (a System Mode switch) and machine_ctl[1] (the JTAG CPU pause) hold the machine as well. c64_halted answers when the machine is held and
     // the window, the tape's and the FDC's line transactions and the frame writer have nothing on their way.
     wire z_running, z_drv_led;
+    wire        av_hs, av_vs, av_cs, av_de;
+    wire [23:0] av_rgb;
     cpc_core #(.ID_TRX2(0)) cpc (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | mc_halt_s[1] | machine_ctl[1]), .halted(c64_halted), .running(z_running), .drv_led(z_drv_led),
@@ -279,7 +288,14 @@ module layer2_cpc #(
         .dbg_re(dbg_re && dbg_trx_sel), .dbg_addr(dbg_addr[11:0]), .j_rdata(trx_j_rdata), .j_rvalid(trx_j_rvalid),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren),
-        .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid));
+        .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
+        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb));
+    // T259 P6: the Gate Array's raster on the A/V port (RGB, or S-Video and composite), behind the timing guard
+    cpc_avout avout (
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode),
+        .hs(av_hs), .vs(av_vs), .cs(av_cs), .de(av_de), .rgb(av_rgb),
+        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
+    );
     assign c64_leds = {4'b0000, z_running};
 
     // the 1541 and the serial bus do not exist here: the windows of the application answer at once with 0

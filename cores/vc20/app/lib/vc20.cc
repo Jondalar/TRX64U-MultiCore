@@ -289,6 +289,10 @@ static void vc20_register(OpRegistry &r)
 // or loads as these say, T104.2 D3).
 static const char *const caps[] = { "iec", "drive_a" };
 
+// T269 D5: POT_PINS at every start (desc.toml [[reset_write]], gateware.toml block pot): PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
+// released while it counts (T175: the only setting that pulled the pot lines low)
+static const RegWrite vc20_reset_writes[1] = { { VC20_POT_PINS, 0x0D } };
+
 extern const CoreDesc vc20_desc;
 const CoreDesc vc20_desc = {
     { 'V', 'C', '2', '0' },
@@ -312,7 +316,7 @@ const CoreDesc vc20_desc = {
     0, 0,
     vc20_register,
     caps, 2,
-    false, false, 0, 0, 0, 0, 0, 0, 0,
+    false, false, vc20_reset_writes, 1, 0, 0, 0, 0, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse, fbwin
     "vc20.type_script",
     "vc20.run_prg",
     0x10000,

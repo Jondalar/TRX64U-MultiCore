@@ -98,7 +98,14 @@ module nes_core #(
     output wire [15:0] c_wdf_mask,
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
-    input  wire        c_rd_valid
+    input  wire        c_rd_valid,
+    // T259 P6: the machine's own raster for the A/V port in the flat build's top.v (sys_clk, high = active): line sync, vertical sync, composite
+    // sync, window, colour
+    output wire        av_hs,
+    output wire        av_vs,
+    output wire        av_cs,
+    output wire        av_de,
+    output wire [23:0] av_rgb
 );
     // ---------------------------------------------------------------- the app's requests (sys_clk) into the machine clock
     wire [7:0]  ctrl;
@@ -171,7 +178,7 @@ module nes_core #(
     wire [15:0] sample;
     wire [5:0]  color;
     wire [8:0]  cycle, scanline;
-    wire        px_ce_o, corepaused, apu_ce, nes_hblank, nes_vblank;
+    wire        px_ce_o, corepaused, apu_ce, nes_hblank, nes_vblank, nes_hsync, nes_vsync;
     wire [1:0]  joypad_clock;
     wire [2:0]  joypad_out;
     wire [4:0]  pad_data1, pad_data2;
@@ -196,7 +203,7 @@ module nes_core #(
         .debug_dots(1'b0),
         .mapper_has_savestate(), .increaseSSHeaderCount(1'b0), .save_state(1'b0), .load_state(1'b0), .savestate_number(2'd0),
         .sleep_savestate(), .state_loaded(),
-        .hsync(), .hblank(nes_hblank), .vsync(), .vblank(nes_vblank), .composite_a(), .composite_b(),
+        .hsync(nes_hsync), .hblank(nes_hblank), .vsync(nes_vsync), .vblank(nes_vblank), .composite_a(), .composite_b(),
         .Savestate_SDRAMAddr(), .Savestate_SDRAMRdEn(), .Savestate_SDRAMWrEn(), .Savestate_SDRAMWriteData(), .Savestate_SDRAMReadData(8'd0),
         .SaveStateExt_Din(), .SaveStateExt_Adr(), .SaveStateExt_wren(), .SaveStateExt_rst(), .SaveStateExt_Dout(64'd0), .SaveStateExt_load(),
         .SAVE_out_Din(), .SAVE_out_Dout(64'd0), .SAVE_out_Adr(), .SAVE_out_rnw(), .SAVE_out_ena(), .SAVE_out_be(), .SAVE_out_done(1'b0),
@@ -257,6 +264,23 @@ module nes_core #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data),
         .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren)
     );
+
+    // the A/V port's raster (T259 P6): the PPU's own picture before the frame writer, as it makes it - every dot (px_q, the frame writer's strobe) with
+    // its colour, the PPU's hsync and vsync (ppu.sv: high = active; dots 278..302 of the line, three lines from 244 at NTSC, 269 at PAL and Dendy) and
+    // its blanking (dots 269..326, the vblank lines): the whole 283-dot window with its borders, 341 dots a line, 262 lines (the odd frame's short
+    // line at NTSC) or 312 (PAL, Dendy). The colour is nes_pal's RGB565 widened by bit repetition. The composite sync is hsync or vsync. Crossed into
+    // sys_clk.
+    reg  [23:0] ax_rgb = 24'd0;
+    reg         ax_hs = 1'b0, ax_vs = 1'b0, ax_de = 1'b0, ax_we = 1'b0;
+    always @(posedge cpu_clk) begin
+        ax_we <= px_q;
+        if (px_q) begin
+            ax_rgb <= {rgb565[15:11], rgb565[15:13], rgb565[10:5], rgb565[10:9], rgb565[4:0], rgb565[4:2]};
+            ax_hs <= nes_hsync; ax_vs <= nes_vsync; ax_de <= ~(nes_hblank | nes_vblank);
+        end
+    end
+    av_xclk avx (.wclk(cpu_clk), .we(ax_we), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
+                 .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops
     reg [1:0] dph = 2'd0;

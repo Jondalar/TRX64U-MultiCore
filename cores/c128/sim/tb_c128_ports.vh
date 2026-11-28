@@ -183,6 +183,9 @@
     wire tape_write;
     reg  [3:0] pot_cmp = 0;
     wire pot_dis;
+    reg  pot_mode = 0;
+    reg  [7:0] pot_x1 = 0;
+    reg  [7:0] pot_y1 = 0;
     wire [3:0] vdc_rgbi;
     wire vdc_ce;
     wire vdc_hb;

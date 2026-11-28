@@ -16,6 +16,9 @@ sources      = ["cores/neogeo", ":(exclude)cores/neogeo/sim", "cores/common"]
 # The host's menu overlay (host/overlay.v, 3.5 block RAM tiles) is stubbed out (cores/neogeo/mono/stubs/overlay_stub.v), as the C128's is: the generic core application draws on the
 # pixel layer and never writes the overlay's registers; the tiles are what the 75 of the XC7A50T leave the machine (cores/neogeo/mono/build_mono.tcl).
 mono_env     = ["TRX_FEATURES=jtag", "TRX_STUB=overlay", "TRX_DEFS=NO_NET NO_C64VIDEO"]   # T164: no Ethernet, no VIC path, no C64 text
+# T259 P6: the machine's own raster leaves layer 2 for the A/V port in mono/host/top.v (av_guard, av_port); the flat build has no partition, the contract's
+# 247 ports stay as they are (T170's field)
+layer2_extra = ["av_hs", "av_vs", "av_cs", "av_de", "av_rgb"]
 # The files the user supplies, names only (never in the repository, a release or a .cfw): the BIOS (one of sp-s2.sp1 for the MVS / AES, uni-bios.rom, neo-epo.sp1), the zoom table
 # 000-lo.lo, the fix ROM sfix.sfix, in the core's folder (or the library); the games are ROM sets (a .neo file, a MAME-named folder or zip with a romsets.xml).
 roms         = ["sp-s2.sp1", "uni-bios.rom", "000-lo.lo", "sfix.sfix"]

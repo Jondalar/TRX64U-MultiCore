@@ -85,6 +85,8 @@ module hdmi_out #(
     // audio: the samples held in the mclk domain, a toggle per sample
     input  wire [47:0] snd_hold,
     input  wire        snd_tgl,
+    // T259 P6: the A/V port's mode (mode_req 0x4F0A b1:0, cpu_clk) for the core's own analogue output in top.v
+    output wire [1:0]  av_mode,
 
     // status
     output wire        gt_ready,
@@ -117,7 +119,8 @@ module hdmi_out #(
     mode_req mreq (
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .c64_type(c64_type), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
-        .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode)
+        .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode),
+        .av_mode(av_mode), .av_std()
     );
     cdce_mode i2c (.clk(clk50), .rst(cdce_rst | vm_rst), .scl_low(scl_low), .sda_low(sda_low), .done(i2c_done),
                    .mode(vm_mode), .lock(c64_type));
@@ -241,9 +244,15 @@ module hdmi_out #(
     // pixels. ce_enc also runs while the timing is reset (ce is low then) so that the encoder's reset reaches its registers.
     wire [9:0] tmds_0, tmds_1, tmds_2;
     wire [11:0] e_sx = m_xact0;
-    wire [11:0] e_fwm1 = m_xact0 + m_hact - 12'd1;
+    // T259 P6 (this copy only): the two sums are registered - static while the timing runs, a clock later after a mode change
+    // (snes run 46184832797: WNS -0.099 ns, mtim yact0 -> the sum -> the encoder's packet CE)
+    reg  [11:0] e_fwm1 = 12'd0;
+    reg  [10:0] e_ey = 11'd0;
+    always @(posedge pix_clk) begin
+        e_fwm1 <= m_xact0 + m_hact - 12'd1;
+        e_ey   <= m_yact0 + m_vact;
+    end
     wire [10:0] e_sy = m_yact0;
-    wire [10:0] e_ey = m_yact0 + m_vact;
     hdmi #(
         .DVI_OUTPUT(1'b0), .IT_CONTENT(1'b1), .VIDEO_ID_CODE(0), .VIDEO_RATE(165_000_000), .RUNTIME(1), .MAX_PACKETS(3),
         .AUDIO_RATE(48_000), .AUDIO_BIT_WIDTH(24),

@@ -1,7 +1,7 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** DECIDED (2026-11-28).
-**Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/common/`; the
+**Status:** IN PROGRESS (2026-11-28): built on branch `t269`, checks only; the full build (S8) and the board steps (S1-S7) are open.
+**Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
 **Origin:** GitHub issue #146 (tester, release 0.2.1, C64 Ultimate, core c128): "POT X/POT Y not recognized, C1351 Mouse not
@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): DECIDED 11-28 (#146): c128, c64scpu, vc20 + USB mouse as 1351; building with T259 P6
+Open (one line, as in the TODO table): BUILT 11-28 (branch t269): c128, c64scpu, vc20 POT + USB mouse as 1351, checks only; open: full build (P6), board S1-S7
 
 ---
 
@@ -20,7 +20,7 @@ A tester plugs a 1351 into port 1, starts the C128 core and reads `PEEK(54297)` 
 Paddles and the 1351 do not work in any of our C= cores.
 
 **Why 255, from the code.** The SID model (`vendor/icepi/c64_redip_sid/reDIP-SID/gateware/sid_pot.sv`) runs a 9-bit counter: 256
-cycles discharge (`:41` `discharge = pot_cnt[8]`), then 256 cycles count; the POT register loads the count when `pot_charged` rises,
+cycles discharge (`:41` `discharge = pot_cnt[8]`), then 256 cycles count; the POT register loads the count while `pot_charged` is high (a level, `:64`: a line high from the first count cycle reads $00),
 or 0xFF when it never does (`:64-68`). `pot_charged` = the comparator of the port CIA 1 selects (`c64_top_c128.v:1081-1084`), synced
 in `layer2_c128.v:612`. But nothing ever discharges the port's lines:
 - the reDIP wrapper drops the SID's `pot_discharge` (`vendor/icepi/c64_redip_sid.v:239-260` connects only `pot_charged`, `:257`);
@@ -83,7 +83,7 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 | S4 | P2 | paddles in port 1 on c128 and c64scpu: the S1 loop runs across the range while each paddle turns; paddles in port 2 read the same from a program that selects port 2 ($DC00 b7, interrupts off) | board |
 | S5 | P3 | VC-20, paddles in port 1: `10 PRINT PEEK(36872);PEEK(36873):GOTO 10` follows the paddles | board |
 | S6 | P4 | c128 (C64 mode) and c64scpu, a USB mouse and no 1351: the S1 loop changes within $00-$7F; GEOS (1351 driver) moves the pointer; left button selects | board (Alex's USB mouse) |
-| S7 | P5 | nothing in port 1: the S1 loop shows 255; a USB pad's B button reads 0 in $D419 while held | board |
+| S7 | P5 | nothing in port 1: the S1 loop shows a steady value (255 if the empty line stays low, $00 if it rises at once: the level load of `sid_pot.sv:64`, open until measured); a USB pad's B button reads 0 in $D419 while held | board |
 | S8 | P6 | the full build of T259 P6: `=== core c128: WNS` ≥ 0, the same for c64scpu and vc20, no `FAILED` | CI build log |
 
 ## §3 Decision
@@ -96,7 +96,7 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 
 The design as proposed:
 
-- **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/common/c64_redip_sid_pot.v` (module
+- **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/c64u/c64_redip_sid_pot.v` (module
   `c64_redip_sid_pot`), identical to `vendor/icepi/c64_redip_sid.v` plus the output `pot_dis` from `sid_api`'s `pot_discharge`. The
   vendor wrapper is host-pinned (`contract/host_pin.txt:241`), so it is not edited. c128 and c64scpu instantiate the copy; `pot_dis`
   is no longer tied to 0. The comparators keep feeding `pot_charged` through the existing CIA 1 select.
@@ -116,7 +116,7 @@ The design as proposed:
 - **D5 VC-20.** The same shared module in a counter mode of its own (the 6561 model has none): a 512-cycle counter on the VIC's phi2
   (256 discharge, 256 count, load on `charged` or 0xFF), port 1's comparators X1/Y1, `vc20_core.vhd` takes the two bytes instead of
   `x"FF"`; `POT_PINS` in the VC-20's register page. No USB-mouse override (no 1351 software base on the VIC-20).
-- **D6 One shared module** `cores/common/pot_port.v`: port select, generator, phase counter (VC-20 mode by parameter), pin drive
+- **D6 One shared module** `cores/c64u/pot_port.v`: port select, generator, phase counter (VC-20 mode by parameter), pin drive
   from `POT_PINS`. Per core: the top's wiring, the register bytes, the TOML A rows (T264 check).
 - **D7 Built with T259 P6** in one full build (T259 D19).
 
@@ -139,4 +139,62 @@ The design as proposed:
 
 ## §5 Decisions taken while building
 
-(empty)
+Built on branch `t269` (from `t259-p5`), 2026-11-28, without benches (Alex, 2026-11-28). Checks run, each green: yosys `read_verilog -sv -noautowire`
+of every changed Verilog file (with and without `TAPE`) and an elaboration of `pot_port` in both modes; GHDL analyse and elaboration of the VC-20's VHDL
+(`--std=08`, `vc20_regs.vhd` also `--std=93c`; `vic20.vhd` does not analyse in 93c before this change either); `c++ -fsyntax-only` with the flags of
+`tests/coreapp/run.sh` of `mousesink.cc`, `desc_check.cc`, `mouse_exports.cc`, `engines.cc`, `c128.cc`, `c64scpu.cc`, `vc20.cc` (each app's `drvtab.h`)
+and of `mouse_board.cc` (FreeRTOS headers of `vendor/gideon`, `__riscv_xlen` and `reent.h` stubbed); `tools/check_d24.py`; `tools/check_core_names.py`;
+`tools/toml_a_list.py check` and `tools/toml_a_gen.py check` for c128 (214 bytes), c64scpu (97), vc20 (42); `tools/sdk_api.py check` (hash unchanged);
+`tools/descrec.py compile` of the three `desc.toml`.
+
+Where the two new modules live: not in `cores/common`, which is in the `shared:` section of `host/layers.txt` (a new file there changes the
+host pin, T94 D13, and would route the host again). `c64_redip_sid_pot.v` and `pot_port.v` are in `cores/c64u/` (the C64U source tree
+c128 and c64scpu read in place, in both cores' keys); the VC-20 keeps its own copy, `cores/vc20/pot_port.v` (T164 3a: copies, not
+links; its key covers `cores/vc20`). `tools/host_pin.sh --check`: the host is unchanged. `tests/rtl_check/test_rtl_check.py` still names
+17 / 15 / 7 blocks for c128 / c64scpu / vc20; `rtl_check` now reports 20 / 16 / 8 (the c128 count was off before T269), the test is not changed here because its group would run and its vc20 case is red on integration already; its group runs only when `tools/rtl_check.py` or `tests/rtl_check` change.
+
+What was built:
+- **D1** `cores/c64u/c64_redip_sid_pot.v`: the vendor text with the output `pot_dis` (`:60`) = `sid_api` `pot_discharge` (`:263`). c128
+  `c64_top_c128.v:804-825`, c64scpu `c64_top_c64scpu.v:757-778` instantiate it; `assign pot_dis = 1'b0` is gone. `vendor/icepi/c64_redip_sid.v` is unchanged.
+- **D2** `cores/c64u/c64u_io.v:134,255-258,415-418`: POT_PINS 079 (reset 0), POT_MODE 07A (b0, reset 0), POT_X1 / POT_Y1 07B / 07C (reset 0xFF), all
+  read back. POT_PINS: b0 DIS driven, b1 DIS level, b2 ADJ driven, b3 ADJ level in the discharge phase, b4-b7 the same in the count phase. The pins
+  follow it in layer 2 (`pot_pins`, `pot_port.v:91`; c128 `layer2_c128.v:615`, c64scpu `layer2_c64scpu.v:576`), so PIN_CTRL b5 is no longer read by
+  these cores and PADDLE_ADJ left the tie-off (`tie_ff` W 330 -> 328, 337 -> 335). The first value 0x0D (Q1) is a `[[reset_write]]` in each `desc.toml`
+  (c128 `:83`, c64scpu `:58`, vc20 `:313`) and `reset_writes` in the compiled descriptors (`c128.cc:1207`, `c64scpu.cc:462`, `vc20.cc:294`).
+- **D3** `pot_port.v:40-63` (VC20 = 0) in the tops (c128 `:1090`, c64scpu `:1042`): the generator counts the SID's own strobe
+  (`vic_phi2_n && !vic_stall`), held at 0 in the discharge phase; charged = g > value. From the code (`sid_api.sv` `start`, `sid_core.sv` `voice_cycle`,
+  `sid_pot.sv`): the SID samples two clocks after the strobe, g is then its count + 1, so it loads exactly the value. Derived, not measured. POT_X1 /
+  POT_Y1 are taken in the discharge phase only, so a value never changes while the SID counts. Comparators, CIA 1 PA6/PA7 select and the USB pad's POT
+  buttons are as before (P5).
+- **D4** The mouse library. A pot1351 record names the three registers or none (`desc_check.cc:167-171`). With registers, `mouse_sink_pace`
+  (`mousesink.cc:36` `pot_pace`) asks the board's `MousePotLines` (`mousesink.h:33`) for the two values, writes POT_X1 / POT_Y1 when they change or
+  when the override turns on, then POT_MODE b0 = 1 while a mouse is registered (Q4: `usb_hid_get_active_mouse_interfaces`, the rule of Gideon's
+  `C64_MOUSE_EN_1`), 0 when none is. The board side `mouse_board.cc:36` holds its own `MousePotPacer` (position x 2, `MOUSE_POT_COUNTS_PER_STEP`) and
+  advances it only when the library writes, so two writes a driver can see between two of its reads stay inside one pacing window. A record with no
+  register keeps the old path (`MousePots::position` -> `usb_hid_set_mouse1_position`): TRX64-Ultimate's trx64u and the library's existing tests
+  (`cores/amiga*/app/tests/test_mouselib.cc`, `test_desc.cc`) see no change. Buttons unchanged (`MousePots::buttons`, 0x30). `mouse_api.h`: comments only.
+  `[mouse] kind = "pot1351"` (c128 `desc.toml:89`, c64scpu `:64`) and the same spec in the compiled descriptors; the mouse library in `sdk.toml`
+  (c128 `:65`, c64scpu `:60`); TOML A block `pot` (c128 `gateware.toml:125`, c64scpu `:111`).
+  - Decided while building: c128 and c64scpu run their own service (`c128.service`, `c64scpu.service`, 20 ms), not `media.poll`, so the service calls
+    `mouse_sink_pace(c)` (`c128.cc:1064`, `c64scpu.cc:374`), as `zxnext.cc` does. The values change at most every 20 ms; the pacer allows 63 counts in
+    any 24 ms, so two writes in a row share one window: about 63 pot counts per 40 ms, some 60 % of the fastest pointer on Gideon's firmware.
+  - What follows from the library: every USB mouse report of these cores goes to the 1351 (the mouse makes no cursor keys there any more), and the base
+    adds the F7 rows Mouse Sensitivity and Mouse Acceleration (`baseset.cc` `wanted`: a core with a mouse record).
+- **D5** `pot_port.v:64-88` (VC20 = 1) in `layer2_vc20.v:343` on sys_clk: a 9-bit counter on the rising edge of the 6561's phi2 (`vc20_core.vhd`
+  `pot_cyc`, `o_p2h` `:241`, `:372`), port 1's comparators X / Y, the values into `i_potx` / `i_poty` (`:250`). POT_PINS at 0x0B4 (`vc20_regs.vhd:154,195`,
+  the generated constant `R_POT_POT_PINS`, `gateware.toml:218`); the pin drive `layer2_vc20.v:347`.
+- **D6** One file `cores/c64u/pot_port.v`, two modules: `pot_port` in the machine's clock, `pot_pins` in the clock of POT_PINS (the register needs no
+  synchronizer; the phase crosses in two flip-flops).
+- Source lists: `core_sources.tcl` of c128 and c64scpu (core read and `l2_v`) and of vc20; `rtl_check_sources.tcl` of c128 and c64scpu; the file lists of
+  the C128 and C64SCPU machine benches and their regenerated `tb_*_ports.vh` / `tb_*_inst.vh` (the c64scpu generator also added the missing `scpu_fast`).
+
+Not proven:
+- Every board step, S1-S7. The generator's exact load value is read from the SID model, not measured.
+- S7: with the discharge on, an empty port reads 255 only if its line stays below the threshold for the 256 count cycles. T175 measured idle 1 without
+  a discharge; what pulls the line up, and how fast, is not known. If an empty port reads low, the count-phase bits of POT_PINS are the place (a re-pack).
+- Room and timing (P6, the C128 at Slice 99.7 %): four register bytes with read-back, the generator and the pin drive; no estimate (Alex: none). S8 is
+  the full build of T259 P6.
+- `tests/rtl_check/test_rtl_check.py` counts the blocks of c128 (17), c64scpu (15), vc20 (7): each has one block more now. That optional group runs only
+  when `tools/rtl_check.py` or `tests/rtl_check` change; not updated, not run.
+- Not run (Alex: no tests): the native units, the render bench, ue2emu (the two new F7 rows), the RISC-V build, the benches.
+- The `ifndef SID_REDIP` path (trx_sid): its `pot_dis` drives the generator as well; no core builds it.

@@ -10,5 +10,8 @@ delivery     = "cfw"           # a LARGE core since 2026-11-01 (T164 Q1 "Second 
                                # large core. Just build."): this file is the only descriptor, no DFX lane; cores/amiga/mono/build_mono.tcl, lane large-amiga
 experimental = true
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
+# T259 P6: the machine's own raster leaves layer 2 for the A/V port in mono/host/top.v (av_guard, av_port); the flat build has no partition, the contract's
+# 247 ports stay as they are (T170's field)
+layer2_extra = ["av_hs", "av_vs", "av_cs", "av_de", "av_rgb"]
 sources      = ["cores/amiga", ":(exclude)cores/amiga/sim"]
 roms         = ["Kickstart 1.3"]

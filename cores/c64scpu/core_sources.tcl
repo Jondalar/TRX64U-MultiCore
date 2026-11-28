@@ -53,11 +53,14 @@ set core_read {
     $kawari/hires_pixel_sequencer.v $kawari/hires_matrix.v $kawari/hires_addressgen.v $kawari/cycles.v \
     $kawari/comp_sync.v $kawari/bus_access.v $kawari/border.v $kawari/addressgen_spartan.v $c64scpu/vicii_c64scpu.v ]
   read_verilog -sv [list $c64scpu/c64_top_c64scpu.v $c64u/c64_turbo_c64u.v $c64scpu/c64_bus_arbiter_c64scpu.v]
+  # T269: the reDIP wrapper that hands out the SID's discharge phase, and the POT lines (port select, port 1's generator)
+  read_verilog -sv [list ../cores/c64u/c64_redip_sid_pot.v ../cores/c64u/pot_port.v]
   read_verilog $c64scpu/c64_core_c64scpu.v $c64scpu/c64_mem_c64scpu.v $c64scpu/c64scpu_ramd.v $c64scpu/c64scpu_romc.v $c64scpu/c64scpu_chr.v $c64scpu/scpu_pport.v $c64scpu/cpu65816_c64scpu.v $c64scpu/scpu_mem.v $c64scpu/scpu_cache.v $c64scpu/scpu_cfgtab.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v
   read_xdc -mode out_of_context $c64scpu/c64_core_ooc.xdc
 }
 set core_files [concat [trx_tree $core] [trx_tree $trxsid] [glob $c64scpu/*.v] [glob $c64scpu/cpu/*.vhd] \
-  $c64u/c64_turbo_c64u.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v [lsort [glob mem/*.mem]]]
+  $c64u/c64_turbo_c64u.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v ../cores/c64u/c64_redip_sid_pot.v ../cores/c64u/pot_port.v \
+  [lsort [glob mem/*.mem]]]
 # one SID block (SID_REDIP; SID2 in the build's defines makes it two SIDs), no turbo (NO_TURBO: the engine stays as the CPU's clock source), no REU unless the build asks for it
 set core_synth [list -include_dirs [list $core $kawari $core/c64_redip_sid/reDIP-SID/gateware] \
   -verilog_define SID_REDIP -verilog_define NO_TURBO -verilog_define NO_REU]
@@ -68,6 +71,7 @@ set g_files {}
 foreach n $g_names { lappend g_files $gdir/$n }
 lappend g_files $gdir/c64u_pseudo_dpram_8x32_x7.vhd $gdir/c64u_drive_mem.vhd $gdir/uci_unit_c64u.vhd $gdir/c64u_l2.vhd
 set l2_v [list $c64scpu/layer2_c64scpu.v ../cores/c1541/drive_leds_map.v $c64u/c64u_io.v $c64u/c64u_sys.v $c64u/cart_fill_c64u.v \
-  $c64u/dma_win_c64u.v $c64u/iec_bus_c64u.v $c64u/sid_sock_audio_c64u.v $c64scpu/dma_win_c64scpu.v $c64scpu/c64scpu_ddrx.v $c64scpu/c64scpu_regs.v $c64scpu/c64scpu_joyswap.v]
+  $c64u/dma_win_c64u.v $c64u/iec_bus_c64u.v $c64u/sid_sock_audio_c64u.v $c64scpu/dma_win_c64scpu.v $c64scpu/c64scpu_ddrx.v $c64scpu/c64scpu_regs.v $c64scpu/c64scpu_joyswap.v \
+  ../cores/c64u/pot_port.v]
 # Flat build (cores/c64scpu/mono/build_mono.tcl): no out-of-context run, the caller reads core_read and the layer-2 sources itself.
 return

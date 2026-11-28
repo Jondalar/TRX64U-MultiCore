@@ -85,11 +85,16 @@ if {$n != 1} { error "layer2_zxnext.v: 'module layer2_zxnext ' not found exactly
 set fh [open $bdir/layer2_mono.v w]; puts -nonewline $fh $txt; close $fh
 read_verilog [concat [list $zxn/gen/zxnext.v $zx/trx/zx_keys.v $zx/shared/zxcpc_keyeng.v] [lsort [glob $zxn/trx/*.v]] [list $bdir/layer2_mono.v]]
 
+# T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/zxnext_avout.v), the crossing into sys_clk, the foundation block
+# and the timing guard
+read_verilog [list ../cores/zxnext/mono/zxnext_avout.v $common/av_port.v $common/av_guard.v]
+
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
 trx_sd_xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
+read_xdc ../cores/zxnext/mono/avid_pins.xdc
 
 set incs [list $core $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs

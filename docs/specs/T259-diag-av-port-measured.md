@@ -528,3 +528,30 @@ Board steps for Alex (one session, the package of this branch; the app half sets
 - **Picture page wording (2026-11-28):** the one row "576p / 480p" is named for the machine's rate on the page and in the chip (`page_name`, `picture.cc`): "576p" in the 50 Hz family, "480p" in the 60 Hz one; the stored value text stays "576p / 480p" (a .cfg label). The foot line says only what is true: `The rate follows the System Mode: PAL 50 Hz.` plus, when rows keep their own rate (a PC mode has a 60 Hz row only), `800 x 600, 1024 x 768 and 1280 x 1024 run at 60 Hz.`, the names taken from the page's rows; the count of modes appears only when no row differs (`Your screen offers 3 modes. Nothing changes until you pick one. The rate follows ...`).
 - **A chosen resolution takes the row `resolve_pick` gives (2026-11-28, found while rewriting the per-core copies):** before, an explicit resolution asked the gateware for `video_mode_index(hdmi, g_msys)`; for 800 x 600 / 1024 x 768 / 1280 x 1024 on a PAL machine that is row 3 / 4 / 5, which the 50 Hz half of the table does not have (the PC rows are 9 / 10 / 11). `target()` now uses `resolve_pick` for it (the table row of the machine's family, a PC mode its 60 Hz row, the other family when the screen names nothing in the machine's, Q6), the same function Default from Host and Default from EDID use. One hunk in `coreapp/src/picture.cc`; the per-core and shared tests expect it.
 - **Per-core copies (2026-11-28):** `cores/{nes,atari800,c64scpu}/app/tests/test_picture.cc`, `cores/{nes,atari800}/app/tests/test_pictfollow.cc`, `cores/nes/app/tests/test_hotkeys.cc` (the fixture's value list), `cores/nes/app/tests/render.h` (the closed row reads `Default from Host`), `cores/{amiga,amiga1200}/app/tests/test_scale.cc` (`pv()` and the loop over every value), the `golden/keywalk_nes.txt` hashes (the Picture labels) are on the new list; `cores/amiga1200/app/tests/render.h` needed no change. Their runs are in the report of the commit.
+
+### P6 (D19), built 2026-11-28 on `t259-p6`: the ten other large cores
+
+Built without benches (Alex, 2026-11-28, translated: "Just build the stuff in, off to the builder. Forget this whole test aria."): each
+core's changed Verilog parsed with yosys (`-noautowire`, `hierarchy`, `proc`: no implicit net), `contract_ports --check` (247 ports plus
+the core's extras), `core_toml --check`, `check_large_copies`, `layers_check`, `host_pin --check` (the host unchanged). Every core: its
+`mono/host/` copy's `mode_req` answers 0x4F0A (reset 0x01 = RGB) and sets status 0x4F06 bit 6, so the Analog row shows; `avid_pins.xdc`
+(the C128's) read in `build_mono.tcl`; AVID_CLK through an ODDR; `av_guard` with its default band (lines 15.0-16.5 kHz, fields 45-65 Hz);
+`av_port #(.DSP(1))` in sys_clk; NTSC when a field has fewer than 288 lines (D8). The FROM file of each copy names the edit.
+
+| Core | Picture path (native raster before the HDMI scaler) | What av_port gets |
+|---|---|---|
+| amiga, amiga1200 | minimig `_hsync`/`_vsync`/`_csync` (with serration, `agnus_beamcounter.v:421`), Denise RGB and blanking, in sys_clk (`amiga_core.v:327`, A1200 `:340`) | 15.6 / 15.7 kHz, 312/313 or 262/263 lines, interlace native; lores, hires, superhires dots as they are; 31 kHz modes black by the guard |
+| snes | the PPU samples the frame writer takes, HSYNC/VSYNC/HDE/VDE (`snes_core.v:304`), through `trx/av_xclk.v` from cpu_clk | 262/263 at 60 Hz, 312/313 at 50 Hz, PPU interlace kept |
+| nes | every PPU dot with its `nes_pal` colour and the PPU's syncs and blanking (`nes_core.v:279`), through `trx/av_xclk.v` | 341 dots x 262 (NTSC) or 312 (PAL/Dendy) |
+| neogeo | `ce_pix` (6 MHz), LSPC HSYNC (taken active low, a NAND: `videosync.v:215`, not simulated), the rebuilt VSYNC (`neo_top.v:224`), through `trx/av_xclk.v` from clk48 | 15.625 kHz, 59.19 Hz or 50 Hz |
+| c264 | the TED's `csync`/`hsync`/`vsync` and blankings (`ted.v:1290-1343`), `colors_to_rgb` (`c264_core.v:201,320-325`) | 15.56 kHz, 312 (PAL TED) or 262 lines |
+| cpc | `color_mix`'s registered outputs with the Gate Array's HSYNC/VSYNC, csync = hs xor vs (`cpc_core.v:309,316`) | 15.64 kHz, the lines the CRTC programs (312 standard) |
+| zx | the ULA's HSync/VSync/HBlank/VBlank and I,R,G,B (`zx_core.v:217-225,385-392`) | 15.6 kHz, 312 (48K) or 311 (128K) lines, 50 Hz |
+| zxnext | `o_RGB`, `o_RGB_HS_n`/`VS_n`/`BK_n` at the dot strobe (`zxn_core.v:212,268-273`), `mono/zxnext_avout.v` through `trx/av_xclk.v` from cpu_clk | 15.6 kHz, 50 / 60 Hz (the scan doubler is not in this port) |
+| pet | no 15 kHz raster (`pet_vid.v:39`: 800 dots a line at 39.4 kHz): the host's scan-out `av_rgb.v` in its copy (with host/'s `hdmi_out.v`, `pix_layer.v`, `mode_req.v`), the standard from the PET's 50/60 Hz setting (`av_v60`) | 312 / 263 lines from the frame buffer, 400 source lines averaged to 200 |
+
+`av_xclk.v` (an 8-entry async FIFO, one write per dot, one sys_clk of edge jitter) is a copy in the `trx/` of each core that needs it, not
+in `cores/common`: a new file there changes the host pin (T94 D13) and would route the host again. Known behaviour for the board: a
+stopped machine (Freeze, a System Mode switch, a pause) stops its raster, the guard turns the port black; memory stalls (SNES, NES,
+Neo Geo, Next, the Amiga's elastic ce28) stretch native lines and may show as line jitter. Not proven: Vivado room and timing per core,
+every picture on a television (Alex's board steps).

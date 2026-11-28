@@ -307,3 +307,9 @@ own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]          # the digit keys: CT
 # the slot of the core's own media engine; its three functions (spec, mount, eject) are the drive library's code
 [mount]
 names = ["Drive A"]
+
+# ---- T269 D5: the control port's POT lines (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
+# released while it counts (0x0D; T175: the only setting that pulled the pot lines low). Another value is a re-pack of the core's file, no Vivado run
+[[reset_write]]
+reg = "pot.pot_pins"
+value = 0x0D

@@ -262,6 +262,8 @@ module layer2_vc20 #(
     wire vc_halted, vc_running;
     wire tp_motor_on, tp_write;
     wire [7:0] tp_pin;
+    wire       pot_cyc, pot_dis;
+    wire [7:0] pot_x, pot_y, pot_pins;
 
     // the 1541 and the serial bus, as in layer2.v; the debug master of the C64 module is not here
     wire [2:0] drva_leds_n;
@@ -329,8 +331,21 @@ module layer2_vc20 #(
         .dbg_re(dbg_re && dbg_trx_sel), .dbg_addr(dbg_addr[11:0]), .j_rdata(trx_j_rdata), .j_rvalid(trx_j_rvalid),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren),
-        .tp_read_pin(c2n_read_i), .tp_sense_pin(c2n_sense_i), .tp_motor_on(tp_motor_on), .tp_write(tp_write), .tp_pin(tp_pin)
+        .tp_read_pin(c2n_read_i), .tp_sense_pin(c2n_sense_i), .tp_motor_on(tp_motor_on), .tp_write(tp_write), .tp_pin(tp_pin),
+        .pot_x(pot_x), .pot_y(pot_y), .pot_cyc(pot_cyc), .pot_pins(pot_pins)
     );
+
+    // T269 D5: the control port's POT lines (PADDLE_CMP[1:0] = X, Y of port 1). The 6561 model reads $9008 / $9009 straight from its inputs, so
+    // the measurement is ours (cores/vc20/pot_port.v, VC-20 mode): 256 cycles discharge, 256 count, each value loads at its comparator or 0xFF.
+    // PADDLE_DIS / PADDLE_ADJ follow its phase as POT_PINS (0x0B4) says; reset 0 = released, the app writes the core's value at its start.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] pc_s1 = 2'b00, pc_s2 = 2'b00;
+    always @(posedge sys_clk) begin pc_s1 <= paddle_cmp_i[1:0]; pc_s2 <= pc_s1; end
+    pot_port #(.VC20(1)) pot_meas (
+        .clk(sys_clk), .cyc(pot_cyc), .dis_i(1'b0), .sel1(1'b1), .sel2(1'b0), .cmp({2'b00, pc_s2}), .btn(2'b00),
+        .mode(1'b0), .x1(8'hFF), .y1(8'hFF), .charged(), .dis(pot_dis), .potx(pot_x), .poty(pot_y)
+    );
+    pot_pins pot_pin_drv (.clk(cpu_clk), .dis(pot_dis), .pins(pot_pins),
+        .dis_o(paddle_dis_o), .dis_en(paddle_dis_en), .adj_o(paddle_adj_o), .adj_en(paddle_adj_en));
     assign c64_halted = vc_halted;
     assign c64_leds = {4'b0000, vc_running};
 
@@ -391,10 +406,6 @@ module layer2_vc20 #(
     assign c2n_read_en = 1'b0;
     assign c2n_read_o = 1'b1;
     assign c2n_sense_o = 1'b0;
-    assign paddle_adj_en = 1'b0;
-    assign paddle_adj_o = 1'b0;
-    assign paddle_dis_en = 1'b0;
-    assign paddle_dis_o = 1'b0;
     assign pp_data = 8'd0;
     assign pp_eof = 1'b0;
     assign pp_req = 1'b0;
