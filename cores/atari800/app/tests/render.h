@@ -764,6 +764,105 @@ static int render_core_first(const char *out, int argc, char **argv)   // before
         close();
     }
 
+    {   // T239.3 S16 (Alex, 2026-11-27: never redraw the whole screen unless something changed): the card of a file picker stays. DOWN changes the pixels of two rows,
+        // PAGEDOWN and END move the window in place (rows and "a-b of n"), and the picture equals a card built afresh for the same state.
+        static HostOs pos_;
+        AppDlg dlg(&pos_, &r.fs);
+        for (int k = 0; k < 40; k++) {
+            char fn[64];
+            snprintf(fn, sizeof(fn), "/usb0/pick16/file_%02d.bin", k);
+            r.fs.put_text(fn, "x");
+        }
+        std::atomic<bool> done(false);
+        bool ok = true;
+        char pout[128];
+        std::thread worker;
+        auto open_picker = [&](int downs) {
+            done = false;
+            worker = std::thread([&] { ok = dlg.pick_file("/usb0/pick16", ".bin", pout, sizeof(pout)); done = true; });
+            for (int i = 0; i < 3000 && !dlg.open(); i++) {
+                dlg.service();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            CHECK(dlg.open());
+            dlg.service();
+            for (int i = 0; i < downs; i++) {
+                dlg.take_key(KEY_DOWN);
+            }
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+        };
+        auto close_picker = [&] {
+            dlg.take_key(KEY_BREAK);
+            for (int i = 0; i < 3000 && !done; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            worker.join();
+            CHECK(!ok);
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+        };
+        static uint16_t pbefore[960 * 540], pkept[960 * 540];
+        auto pchanged = [&](const uint16_t *ref, int *y0, int *y1) {
+            size_t n = 0;
+            *y0 = 540;
+            *y1 = -1;
+            for (int y = 0; y < 540; y++) {
+                for (int x = 0; x < 960; x++) {
+                    if (fb[y * 960 + x] != ref[y * 960 + x]) {
+                        n++;
+                        *y0 = y < *y0 ? y : *y0;
+                        *y1 = y > *y1 ? y : *y1;
+                    }
+                }
+            }
+            return n;
+        };
+        auto ppress = [&](int key) {                                      // a key that moves the selection or the window is served in place, one count each
+            memcpy(pbefore, fb, sizeof(pbefore));
+            const int s0 = dlg.view().sel, f0 = dlg.view().first;
+            const uint32_t c0 = ui_dialog_inplace();
+            dlg.take_key(key);
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+#ifndef UI_DIALOG_REBUILD
+            CHECK(ui_dialog_inplace() == c0 + ((dlg.view().sel != s0 || dlg.view().first != f0) ? 1 : 0));
+#endif
+        };
+        open_picker(0);
+        CHECK(dlg.view().kind == DK_PICK_FILE && dlg.view().nitems > dlg.view().rows);
+        snprintf(p, sizeof(p), "%s/picker_0.png", out);
+        png(p, 2);
+        const int prh = trx_row_h() + 1;
+        const uint32_t pin0 = ui_dialog_inplace();
+        int y0, y1;
+        ppress(KEY_DOWN);
+        const size_t pn_down = pchanged(pbefore, &y0, &y1);
+        CHECK(pn_down > 0 && y1 - y0 < 2 * prh);                          // the row left and the row selected
+        ppress(KEY_PAGEDOWN);
+        ppress(KEY_PAGEDOWN);
+        CHECK(dlg.view().first > 0);                                       // the second page key moves the window
+        ppress(KEY_END);
+        CHECK(dlg.view().sel == dlg.view().nitems - 1);
+        const int pfirst_end = dlg.view().first;
+        const int psel_end = dlg.view().sel;
+        memcpy(pkept, fb, sizeof(pkept));
+        snprintf(p, sizeof(p), "%s/picker_1.png", out);
+        png(p, 2);
+        const uint32_t pin1 = ui_dialog_inplace();
+        close_picker();
+        open_picker(psel_end);                                             // the same state, its card built afresh
+        CHECK(dlg.view().first == pfirst_end);
+        const size_t pn_fresh = pchanged(pkept, &y0, &y1);
+        CHECK(pn_fresh == 0);
+        printf("picker: %d of %d rows shown, keys in place %u, DOWN %zu px, fresh card differs in %zu px\n", dlg.view().rows, dlg.view().nitems,
+               (unsigned)(pin1 - pin0), pn_down, pn_fresh);
+        close_picker();
+    }
+
     {   // T167 S4: the menu's own job display (a new image written in steps: "Building the image", NN %). The row is in the pane, not an overlay, but it is redrawn the
         // same way: every tick changes its text, and no state between two draw tasks may hold a pixel that is not the pane's own (the rows of the old and the new picture,
         // the pane colour). The probe watches the rows of the pane.

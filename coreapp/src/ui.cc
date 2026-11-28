@@ -1180,6 +1180,7 @@ static lv_obj_t *g_qtxt;                                  // the text label of t
 // selection, scrolls the window or changes a value retexts them (trx_row_retext) instead of building the card again over the veil.
 static lv_obj_t *g_qrow[DLG_ITEMS_MAX];
 static int g_qrown, g_qroww;
+static lv_obj_t *g_qcap;                                  // a picker's folder line, 0 for the other kinds
 static lv_obj_t *g_qpos;                                  // the "a-b of n" label of the kept list, 0 when the list fits
 static int g_qposr;                                       // the right edge of that label inside the card
 static uint32_t g_qinplace;                               // keys served by retexting the kept rows (the bench's count)
@@ -1193,7 +1194,7 @@ static void dialog_objs_forget(void)
     g_qsig = 0;
     g_qtxt = 0;
     g_qrown = 0;
-    g_qpos = 0;
+    g_qpos = g_qcap = 0;
     g_bkind = -1;
 }
 
@@ -1215,10 +1216,16 @@ static void dlg_hint(lv_obj_t *card, int w, int h, const char *s)
     trx_txt(card, t.space_md, h - 22, s, t.caption, t.muted, w - 2 * t.space_md);
 }
 
-// A choose or edit list keeps its row objects: the window, the selection and the rows' texts are written in place (dialog_rows_retext).
+// A choose, edit or picker list keeps its row objects: the window, the selection and the rows' texts (a picker: also its folder line) are written in
+// place (dialog_rows_retext).
+static bool picker_kind(const DlgView &v)
+{
+    return v.kind == DK_PICK_FILE || v.kind == DK_PICK_FOLDER;
+}
+
 static bool list_kind(const DlgView &v)
 {
-    return (v.kind == DK_CHOOSE || v.kind == DK_EDIT) && v.rows > 0;
+    return (v.kind == DK_CHOOSE || v.kind == DK_EDIT || picker_kind(v)) && v.rows > 0;
 }
 
 // What the question's card shows (everything of the view except the bar). For a list kind only its shape: the rows' content is retexted in place.
@@ -1241,7 +1248,9 @@ static uint32_t question_sig(const DlgView &v)
     } else {
         add(v.text, strlen(v.text) + 1);
     }
-    add(v.input, strlen(v.input) + 1);
+    if (!list_kind(v)) {                                 // a picker's folder line changes in place (g_qcap)
+        add(v.input, strlen(v.input) + 1);
+    }
     add(&v.caret, sizeof(v.caret));
     add(&v.rows, sizeof(v.rows));
     if (list_kind(v)) {
@@ -1281,6 +1290,9 @@ static bool dialog_rows_retext(const DlgView &v)
         if (!trx_row_retext(g_qrow[i], r, g_qroww)) {
             return false;
         }
+    }
+    if (g_qcap && strcmp(lv_label_get_text(g_qcap), v.input)) {
+        lv_label_set_text(g_qcap, v.input);
     }
     if (g_qpos) {
         const TrxTheme &t = trx_theme();
@@ -1332,7 +1344,7 @@ static lv_obj_t *question_card(lv_obj_t *top, const DlgView &v)
         }
         if (rows) {
             if (v.kind != DK_CHOOSE && v.kind != DK_EDIT) {
-                trx_txt(card, t.space_lg, cy, v.input, t.caption, t.accent, w - 2 * t.space_lg);
+                g_qcap = trx_txt(card, t.space_lg, cy, v.input, t.caption, t.accent, w - 2 * t.space_lg);
                 cy += 18;
             }
             const bool keep = list_kind(v) && rows <= DLG_ITEMS_MAX;
@@ -1424,7 +1436,7 @@ void ui_dialog_render(AppDlg &d)
             }
             g_qtxt = 0;
             g_qrown = 0;
-            g_qpos = 0;
+            g_qpos = g_qcap = 0;
             g_qcard = question_card(top, v);
             g_qsig = sig;
             if (g_bcard) {
@@ -1436,7 +1448,7 @@ void ui_dialog_render(AppDlg &d)
     } else if (g_veil) {                                                                       // only the bar is left
         lv_obj_delete(g_veil);
         lv_obj_delete(g_qcard);
-        g_veil = g_qcard = g_qtxt = g_qpos = 0;
+        g_veil = g_qcard = g_qtxt = g_qpos = g_qcap = 0;
         g_qrown = 0;
         g_qsig = 0;
     }
