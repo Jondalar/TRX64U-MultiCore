@@ -112,7 +112,11 @@ module top #(
     output wire [0:0]  ddr2_ck_p, ddr2_ck_n, ddr2_cke, ddr2_cs_n, ddr2_odt,
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
-    output wire        LED_DATA, LED_CLOCK  // case LED strip, WS2812 or APA102
+    output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
+    // T259 P6: the A/V port's THS8136 DAC, RGB or S-Video and composite out of the core's own raster (layer 2: mono/c264_avout.v, cores/common/av_port.v).
+    // Three 8 bit words, MSB first, names map (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: mono/avid_pins.xdc)
+    output wire [9:2]  AVID_R, AVID_G, AVID_B,
+    output wire        AVID_CLK, AVID_SYNCn, AVID_FB
 );
     // T79 effective decouple (sys_clk): the JTAG bit (dc_jtag, declared below) or the app's request
     // (ultimate_sys 0x10060620 bit 0, cpu_clk, 2-FF synchronised). Every user below uses this one.
@@ -1398,6 +1402,7 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
+    wire [1:0]  av_mode;                    // T259 P6: mode_req's 0x4F0A b1:0 (cpu_clk), for the core's analogue output in layer 2
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1415,9 +1420,12 @@ module top #(
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
-        .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
+    // T259 P6: the DAC takes the words on its CLK, the inverted sys_clk, half a clock after they change (the words are IOB flops in sys_clk)
+    ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
+        .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
 
     // ---- analog audio: the same SID samples to the codec over I2S -------------
     wire i2s_bclk, i2s_lrck, i2s_data, i2s_spk;
@@ -1869,6 +1877,8 @@ module top #(
         .ui_rst(ui_rst | dc_ui),
         .usr_access(usr_access),
         .vmode_sys(vmode_sys),
+        .av_mode(av_mode),                  // T259 P6: the core's analogue output (layer2_extra, mono/core.toml)
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB),
         .win_cram_addr(win_cram_addr),
         .win_cram_use(l2_win_cram_use),
         .win_port_addr(win_port_addr),

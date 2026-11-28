@@ -96,7 +96,15 @@ module c264_core #(
     input  wire        tp_sense_pin,
     output wire        tp_motor_on,
     output wire        tp_write,
-    output wire [7:0]  tp_pin
+    output wire [7:0]  tp_pin,
+
+    // T259 P6: the TED's own raster for the A/V port (mono/c264_avout.v), sys_clk, one clock after the TED's registers like the colour
+    // (colors_to_rgb's register): line sync, vertical sync and composite sync high in the pulse, the window = the TED's blanking off
+    output reg         av_hs = 1'b0,
+    output reg         av_vs = 1'b0,
+    output reg         av_cs = 1'b0,
+    output reg         av_de = 1'b0,
+    output wire [23:0] av_rgb
 );
     // ---------------------------------------------------------------- the app's settings (cpu_clk) into sys_clk
     wire [7:0]  ctrl;
@@ -164,6 +172,7 @@ module c264_core #(
     wire [6:0]  c16_color;
     wire        cpuenable, mux, ras, cas, cs0, cs1, aec, rdy, rnw, irq_n;
     wire        hblank, vblank, ted_pal;
+    wire        ted_csync_n, ted_hsync_n, ted_vsync;   // T259 P6: ted.v's csync and hsync are low in the pulse, vsync high in the vsync lines
     wire signed [15:0] digi_sound;
     reg  [7:0]  c16_datalatch = 8'hFF;
     reg  [15:0] c16_addrlatch = 16'hFFFF;
@@ -189,7 +198,7 @@ module c264_core #(
     ted mos8360 (
         .clk(sys_clk), .clk_en(ted_en), .reset(sreset),
         .addr_in(c16_addr), .addr_out(ted_addr), .data_in(c16_data), .data_out(ted_data),
-        .cpuclk(), .rw(rnw), .color(c16_color), .csync(), .hsync(), .vsync(),
+        .cpuclk(), .rw(rnw), .color(c16_color), .csync(ted_csync_n), .hsync(ted_hsync_n), .vsync(ted_vsync),
         .hblank(hblank), .vblank(vblank), .irq(irq_n), .ba(rdy), .mux(mux), .ras(ras), .cas(cas),
         .cs0(cs0), .cs1(cs1), .aec(aec), .k(kbus), .snd(), .digi_sound(digi_sound), .pal(ted_pal),
         .cpuenable(cpuenable), .burst(), .even(), .data_oe(), .refresh_o()
@@ -310,6 +319,11 @@ module c264_core #(
     wire [3:0] cr, cg, cb;
     colors_to_rgb colordecode (.clk(sys_clk), .color(c16_color), .red(cr), .green(cg), .blue(cb));
     wire [15:0] rgb565 = {cr, cr[3], cg, cg[3:2], cb, cb[3]};
+    // T259 P6: the same colour as 8 bit a component, and the TED's syncs and window one clock late like colors_to_rgb's output
+    assign av_rgb = {cr, cr, cg, cg, cb, cb};
+    always @(posedge sys_clk) begin
+        av_hs <= ~ted_hsync_n; av_vs <= ted_vsync; av_cs <= ~ted_csync_n; av_de <= ~(hblank | vblank);
+    end
 
     // the dot phase: the same count as the TED's phicounter[1:0] (both start at 0, both move on ted_en or reset), so that the
     // dot strobe sits at a fixed place of every dot, two TED clocks after the TED has latched the colour
