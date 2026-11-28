@@ -286,7 +286,7 @@ RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, 
             }
             o.hit.size = s.sizes[0];
         } else if (np) {
-            snprintf(hint, sizeof(hint), " Or its parts:");
+            snprintf(hint, sizeof(hint), "%s", ROM_PARTS_HINT);
             for (int j = 0; j < n; j++) {
                 if (specs[j].into == i + 1) {
                     strncat(hint, "\n", sizeof(hint) - strlen(hint) - 1);        // T258 D12: one name per line, so the message pane never breaks a name at its hyphens
@@ -521,6 +521,15 @@ bool rom_compose(CoreFs *fs, const RomSpec *specs, int n, int i, const RomResult
         }
     }
     return true;
+}
+
+void rom_parts_one_line(char *text)
+{
+    for (char *p = strstr(text, ROM_PARTS_HINT); p && *p; p++) {
+        if (*p == '\n') {
+            *p = ' ';
+        }
+    }
 }
 
 bool rom_files_all_flash(const RomSpec *specs, int n, const RomResult *res)

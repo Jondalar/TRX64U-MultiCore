@@ -162,6 +162,16 @@ int main()
         memset(guard, 0xEE, sizeof(guard));
         CHECK(!rom_compose(&pf, far_img, 4, 0, pr, guard));
         CHECK(guard[12] == 0xEE && guard[15] == 0xEE);
+        // the status row one-line form: only the names behind the parts hint are joined, a core own list of lines is left alone
+        {
+            char t[160];
+            snprintf(t, sizeof(t), "Image missing. Or its parts:\nlow.bin\nhigh.bin");
+            rom_parts_one_line(t);
+            CHECK_STR(t, "Image missing. Or its parts: low.bin high.bin");
+            snprintf(t, sizeof(t), "ROM files of the PET:\nBASIC\nEditor");
+            rom_parts_one_line(t);
+            CHECK_STR(t, "ROM files of the PET:\nBASIC\nEditor");
+        }
         // roms_from_flash (libboard.cc): the parts of a composed image count, the composed image itself does not; a part beside a whole-file image is not read
         {
             FakeFs ff;

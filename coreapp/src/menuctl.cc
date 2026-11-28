@@ -9,6 +9,7 @@
 #include "menuflows.h"
 #include "picmodes.h"
 #include "picture.h"
+#include "romfind.h"
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -356,11 +357,7 @@ const char *MenuCtl::session_word(bool upper) const
 void MenuCtl::set_status(const char *s, bool bad)
 {
     snprintf(status_, sizeof(status_), "%s", s);
-    for (char *p = status_; *p; p++) {                  // T258 D12: the status is one line; a text with lines (the ROM files message) reads on as one
-        if (*p == '\n') {
-            *p = ' ';
-        }
-    }
+    rom_parts_one_line(status_);                         // T258 D12: the status is one line: the names of an image parts read on as one; other texts with lines stay as they were
     status_bad_ = bad;
 }
 
