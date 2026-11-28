@@ -32,7 +32,7 @@ number. The drop-in line stays in `TREX/TRX64-Ultimate`.
 | T260 | 3 | 🔨 | Diag core reaches every connector pin; a new test is a TOML on the SD, no build; own app, matrix lane (T239.5 D15) | 11-26 merged into integration (#152): own app + lane; board: A/V RGB proven (T259) | [T260](docs/specs/T260-diag-all-pins-tests-loaded.md) |
 | T261 | 2 | 🔨 | Builder serves TRX64-Ultimate too; SDK lane publishes SDK releases; trx64u.cor from their GitHub pre-release | Builder fw row live, SDK releases, emu net image proven (D8); trx64u pin on fw-main-d72ab54a (t239.3); D9 char ROM ok | [T261](docs/specs/T261-builder-sdk-for-trx64-ultimate.md) |
 | T262 | 2 | ✅ | SDK: runtime list rows, choice list, tab visibility, job caption, search providers for libraries; 3 menu defects | Done 11-25 (D5): SDK 0.5.1 published (sdk-0.5.1-40f47ac8); later FW findings = SDK patch release | [T262](docs/specs/done/T262-sdk-library-ui-requests.md) |
-| T267 | 2 | 🔨 | SDK guide: a developer outside the repository gets from zero to a .cor of their own core, step by step | Guide built, Mac steps run 11-28; open: wiki page; SDK 0.6.0 menusim lacks 3 files (§5 F1) | [T267](docs/specs/T267-sdk-guide.md) |
+| T267 | 2 | 🔨 | SDK guide: a developer outside the repository gets from zero to a .cor of their own core, step by step | Guide built, Mac steps run 11-28; open: wiki page; menusim fix for the SDK package made, in the next SDK (§5 F1) | [T267](docs/specs/T267-sdk-guide.md) |
 
 ## Board test required
 

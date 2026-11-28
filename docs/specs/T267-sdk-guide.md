@@ -7,7 +7,7 @@
 **Depends on:** T239.3 (the SDK, base API 4.0), T261 (the SDK releases of the pipeline).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): Guide built, Mac steps run 11-28; open: wiki page; SDK 0.6.0 menusim lacks 3 files (§5 F1)
+Open (one line, as in the TODO table): Guide built, Mac steps run 11-28; open: wiki page; menusim fix for the SDK package made, in the next SDK (§5 F1)
 
 ---
 
@@ -71,7 +71,11 @@ Scenario: a person follows the guide from zero to a .cor
   `tools/core_toml.py` with a `cores/` folder (`tests/coreapp/srclist.sh` runs `core_toml.py lanes`: `srclist: tools/core_toml.py lanes
   failed`), `app/sdkpkg/maps` (`descrec: .../menusim/app/sdkpkg/maps: No such file or directory`) and
   `host-app/software/components/u64_str.h` (`menuctl.cc` includes it). With the three added by hand it ran. The guide says how (6.2).
-  The fix in `tools/sdk_pack.sh` is code and is not made here; when it is in a published SDK, 6.2 and its three rows in section 11 go.
+  Fixed (2026-11-28, branch `sdk-menusim`): `tools/sdk_pack.sh` now puts `tools/core_toml.py`, `app/sdkpkg/maps/*.map.toml` and
+  `host-app/software/components/u64_str.h` into `menusim/` and makes the empty `cores/`; `tools/sdk_check.sh` is red when one of them is
+  missing and, where SDL2 and a C++ compiler exist, starts `bin/menusim --desc example/app/desc.toml --keys F1 --shot` from the package.
+  Run on a Mac-built package: the example and `cores/ddt_novic/app/desc.toml` both give `key F1 -> area 0 tab 0`. When the fix is in a
+  published SDK, 6.2 and its three rows in section 11 go.
 - **F2: `rtl_check.py` of 0.6.0 reports one finding on `ddt_novic`'s TOML A:** `block geom, property lines (dir r): byte +0x1
   (0x101A0036) has no read in the RTL` (`ddt_regs.v` answers `GEOM_LINES[15:8]`, 0 for 200 lines; the check counts a byte that answers
   the constant 0 as no read). The lane's `tools/toml_a_list.py check ddt_novic` passes. The guide shows both (8.1, 8.2).
