@@ -33,7 +33,7 @@ number. The drop-in line stays in `TREX/TRX64-Ultimate`.
 | T261 | 2 | 🔨 | Builder serves TRX64-Ultimate too; SDK lane publishes SDK releases; trx64u.cor from their GitHub pre-release | Builder fw row live, SDK releases, emu net image proven (D8); trx64u pin on fw-main-d72ab54a (t239.3); D9 char ROM ok | [T261](docs/specs/T261-builder-sdk-for-trx64-ultimate.md) |
 | T262 | 2 | ✅ | SDK: runtime list rows, choice list, tab visibility, job caption, search providers for libraries; 3 menu defects | Done 11-25 (D5): SDK 0.5.1 published (sdk-0.5.1-40f47ac8); later FW findings = SDK patch release | [T262](docs/specs/done/T262-sdk-library-ui-requests.md) |
 | T267 | 2 | 🔨 | SDK guide: a developer outside the repository gets from zero to a .cor of their own core, step by step | Guide in README + wiki 11-28; menusim fix for the SDK package made, ships with the next SDK (§5 F1) | [T267](docs/specs/T267-sdk-guide.md) |
-| T268 | 2 | 🔨 | C64RE drives trx64u through the base's REST as trx64g: Ultimate routes, uploads, keys, token for libraries (TRX64-Ultimate U24) | B1 B2 B4-B6 built (fw/u24-ultimate-rest); open: B3 B7-B9, review, merge, SDK release, board test (U24 §5) | [T268](docs/specs/T268-ultimate-rest-in-the-base.md) |
+| T268 | 2 | 🔨 | C64RE drives trx64u through the base's REST as trx64g: Ultimate routes, uploads, keys, token for libraries (TRX64-Ultimate U24) | B1 B2 B4-B6 B8 built (fw/u24-ultimate-rest); open: B3 B7 B9, review, merge, SDK release, board test (U24 §5) | [T268](docs/specs/T268-ultimate-rest-in-the-base.md) |
 
 ## Board test required
 

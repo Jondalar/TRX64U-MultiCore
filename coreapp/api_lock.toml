@@ -53,7 +53,14 @@ headers = "176b3dbd37e17705eae830273e0b3de8e9da92d9d1c927318751c57562790e50"
 # 4.0 (T239.3 P2-6, D57, D58): api->trx (SvcTrx, SvcRing), api->c64 (SvcC64), api->lib->find and LibRecord::exports gone, C64Api (c64_api.h) gone; no library file is loaded (a file of kind
 # lib is refused); libslot.h (the exports of the linked libraries at slots fixed when the app is linked, LibSlot::at_start and g_libslot_bound for a library with `register`); SvcNet::announce;
 # U2A3_NEEDS_MAX 8; CoreDialogs (T260, T239.3 D54, was 3.7: coredlg.h, CoreCtx::dialogs with edit_list and text, api.md 9.8); u2p_api_t without trx and c64, with root.
+# Released: SDK 0.6.0 carried it (its source ca07a9ef has this hash); the hash is fixed.
 [[lock]]
 version = "4.0"
-released = false
+released = true
 headers = "908e382622e163388b76e59e0b2ec821228618ba3c12675202a18d8da03d4e4a"
+#
+# 4.1 (T268 B8, SDK 0.6.1): SvcNet::token_ok (svctab.h), the UI service's token for a library's own socket (TRX64-Ultimate U24 T2).
+[[lock]]
+version = "4.1"
+released = false
+headers = "0df3b876295d94802c26924cce12c9669886ffdb9cf0eee3b780d46b6c8af26f"

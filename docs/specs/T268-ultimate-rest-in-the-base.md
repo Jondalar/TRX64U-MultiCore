@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4-B6 done (§5); B3, B7-B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4-B6, B8 done (§5); B3, B7, B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1 B2 B4-B6 built (fw/u24-ultimate-rest); open: B3 B7-B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1 B2 B4-B6 B8 built (fw/u24-ultimate-rest); open: B3 B7 B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -81,6 +81,12 @@ Filled in per part (B1-B9) as the commits land.
   default port 11000 + id is the operation's), `:stop` -> `stream.stop`; the video start calls `stream.stop id=2` first (`RestAlias::before`), as trx64g's route
   stops the debug stream; another name is 404 "Unrecognized stream name '<x>'". Without `ip` the operation names its missing argument `dest` (400; trx64g says
   `ip`). The names are matched as written (trx64g compares without case; C64RE sends them in lower case). Bench: `rest` (1305 checks).
+- **B8, the token for libraries (2026-11-28):** `SvcNet::token_ok(const char *t)` appended (`svctab.h`): true when `t` is the UI service's token, false otherwise,
+  before the first login and without the service. `uic_token_ok` (`uicore`, the gate's own comparison), `rest_token_ok` (`rest_uic`), `appsvc.cc`'s table, the loader's
+  table forwards it (`libsvc.cc`, size-checked). Base API 4.1: `U2A_BASE_MINOR` 1, `coreapp/version.toml` `base_api`, `api_lock.toml` (4.0 marked released: SDK
+  0.6.0 carried it, the lock at its source ca07a9ef has the same hash; 4.1 appended unreleased), `api.md` 4.8.16 and the version notes 1.2.7/1.2.9, the readme's
+  example of a refusal. Bench: `tests/uicore` (`uic_token_ok`), `tests/loader` `libload` (the forward, 1890 checks), `tests/coreapp` `libcompat` (4.1 loads, 4.2 is
+  refused naming 4.1).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
@@ -89,7 +95,6 @@ Filled in per part (B1-B9) as the commits land.
 - **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new
   `uic_token_ok`), `serve_alias` skips the destructive refusal then; a successful reset/reboot calls the input release hook (B3); `apps:run_file` and
   `apps/{id}:run` 423 while `appsvc_rpc_port()` (a `RestHooks` member) is set, else 404.
-- **B8:** `SvcNet::token_ok` appended (base 4.1: `libfmt.h` `U2A_BASE_MINOR`, `version.toml`, `api_lock.toml`, `api.md`), the loader's table forwards it.
 - **B3 input:** `coreapp/src/restinput.cc/.h` over `input_api.h` (taken unchanged) and the REST matrix/joystick/mouse of the linked `keyboard_usb.cc`,
   `joystick_output.cc`, `usb_hid.cc` (all three in the base already), apply derived from the fork's `route_input.cc` (PROVENANCE row); a heap sink of 16 KB for
   `POST /v1/machine:input` in `rest_body_plan`; the two vendored tests of `vendor/gideon/software/api/tests` run from `tests/coreapp/run.sh`.

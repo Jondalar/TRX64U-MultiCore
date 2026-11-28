@@ -2534,7 +2534,8 @@ static int fk_peer(int, char *, int) { return -1; }
 static uint32_t g_connect_ms;
 static int fk_connect(const char *host, uint16_t port, uint32_t ms) { g_connect_ms = ms; if (!strcmp(host, "nowhere") || port == 0) { return -6; } int h = g_next_fd++; g_open[h] = false; return h; }
 static int fk_resolve(const char *name, char *buf, int len) { if (!strcmp(name, "nowhere") || len < 9) { return -1; } strcpy(buf, "0.0.0.77"); return 8; }
-static const SvcNet g_fknet = { sizeof(SvcNet), fk_listen, fk_accept, fk_recv, fk_send, fk_close, fk_wait, fk_peer, fk_connect, fk_resolve };
+static bool fk_token_ok(const char *t) { return t && !strcmp(t, "0123456789abcdef0123456789abcdef"); }
+static const SvcNet g_fknet = { sizeof(SvcNet), fk_listen, fk_accept, fk_recv, fk_send, fk_close, fk_wait, fk_peer, fk_connect, fk_resolve, 0, fk_token_ok };
 static SvcJobH *fj_start(int (*fn)(SvcJobH *, void *), void *user, uint32_t)
 {
     for (int i = 0; i < 4; i++) {
@@ -2581,12 +2582,14 @@ static void net_and_jobs()
     CHECK_EQ(api0->net->connect("host", 80, 1000), -7);                                     // the same for the outgoing half
     char ipbuf[20];
     CHECK_EQ(api0->net->resolve("host", ipbuf, sizeof(ipbuf)), -1);
+    CHECK(!api0->net->token_ok("0123456789abcdef0123456789abcdef"));                        // base 4.1 (T268 B8): no base table, no token
     CHECK(api0->job->start(job_fn, 0, 4096) == 0);
     CHECK(!api0->job->running(0) && !api0->job->stop_requested());
     w.ld->set_net(&g_fknet);
     w.ld->set_job(&g_fkjob);
     w.ld->set_job_cancel(fj_cancel_one);
     CHECK(w.ld->info(ha) && api0->net != &g_fknet && api0->job != &g_fkjob);                // the loader's tables, not the base's
+    CHECK(api0->net->token_ok("0123456789abcdef0123456789abcdef") && !api0->net->token_ok("x") && !api0->net->token_ok(0));   // the base's answer
 
     Img a("capp", "P");
     a.kind = U2A3_KIND_APP;

@@ -63,6 +63,8 @@ extern bool (*rest_ui_op_ask)(const char *op, const char *query, const char *bod
 // Every operation a network path calls (REST, the JSON-RPC sockets) goes through this and not through svc_call: a destructive one does not run, it fails with the way to ask
 // (D19a, one gate for every route). Without the service nothing is destructive and it is svc_call.
 int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r);
+// T268 B8: `t` is the UI service's token (uic_token_ok of rest_uic); false without the service. SvcNet::token_ok (appsvc.cc) is this.
+bool rest_token_ok(const char *t);
 int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *body, int body_len, OpResult *r);
 
 // The answer for a request that never became ready (HS_BAD): a status and a short JSON body.

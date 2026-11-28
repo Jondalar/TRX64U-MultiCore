@@ -750,6 +750,11 @@ int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 }
 int (*rest_report)(CoreCtx *c, char *body, int cap, char *stamp, int stamplen);
 
+bool rest_token_ok(const char *t)
+{
+    return rest_uic && uic_token_ok(rest_uic, t);
+}
+
 // T162: the report as a download - plain text, and the browser saves it under <YYYYMMDD-HHMMSS>.txt
 static int respond_report(CoreCtx *c, char *out, int cap)
 {
