@@ -20,6 +20,7 @@
 // them for its memory, trx64u's among them).
 #define DRIVE_MAPS "mode:readwrite=rw,readonly=ro,unlinked;type:d64,g64,d71,g71,d81"
 #define NO_DRIVE 0, 0, 0, 0, 0, 0, 0, 0, 400, "Invalid Drive '%s'"
+#define NO_STREAM 0, 0, 0, 0, 0, 0, 0, 0, 404, "Unrecognized stream name '%s'"
 const RestAlias rest_aliases[] = {
     { "PUT", "/v1/machine:reset", "machine.warm_reset", 0, 0 },
     { "PUT", "/v1/machine:reboot", "machine.cold_reset", 0, 0 },
@@ -51,6 +52,16 @@ const RestAlias rest_aliases[] = {
     { "PUT", "/v1/drives/{drive}:on", NO_DRIVE },
     { "PUT", "/v1/drives/{drive}:off", NO_DRIVE },
     { "PUT", "/v1/drives/{drive}:reset", NO_DRIVE },
+    // T268 B6: the streams as trx64g's (fork route_streams.cc): `ip` is the destination ("host[:port]", the port 11000 + id when none is given), the stream runs until it
+    // is stopped (stop_after 0); the video stream stops the debug stream first. Another name is 404 "Unrecognized stream name".
+    { "PUT", "/v1/streams/video:start", "stream.start_to", "ip", "dest", 0, 0, "id=0&stop_after=0", 0, "stream.stop?id=2" },
+    { "PUT", "/v1/streams/audio:start", "stream.start_to", "ip", "dest", 0, 0, "id=1&stop_after=0" },
+    { "PUT", "/v1/streams/debug:start", "stream.start_to", "ip", "dest", 0, 0, "id=2&stop_after=0" },
+    { "PUT", "/v1/streams/video:stop", "stream.stop", 0, 0, 0, 0, "id=0" },
+    { "PUT", "/v1/streams/audio:stop", "stream.stop", 0, 0, 0, 0, "id=1" },
+    { "PUT", "/v1/streams/debug:stop", "stream.stop", 0, 0, 0, 0, "id=2" },
+    { "PUT", "/v1/streams/{stream}:start", NO_STREAM },
+    { "PUT", "/v1/streams/{stream}:stop", NO_STREAM },
     { "GET", "/v1/configs/{_}/{key}", "settings.get", 0, 0 },
     { "PUT", "/v1/configs/{_}/{key}", "settings.set", 0, 0 },
     { "PUT", "/v1/configs:reset_to_default", "settings.reset_to_host", 0, 0 },

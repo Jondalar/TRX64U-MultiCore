@@ -65,6 +65,12 @@ static int op_dmount(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::strin
 static int op_deject(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("eject ") + a.s(0); return OPE_OK; }
 static int op_dreset(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("reset ") + a.s(0); return OPE_OK; }
 static int op_dpower(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("power ") + std::to_string(a.i(0)); return OPE_OK; }
+// T268 B6: the base's stream operations (netops.cc), as calls in order
+static std::string g_streams;
+static int op_sstart(CoreCtx *, const OpArgs &a, OpOut &) { g_streams += "start " + std::to_string(a.i(0)) + " " + a.s(1) + " " + std::to_string(a.i(2)) + ";"; return OPE_OK; }
+static int op_sstop(CoreCtx *, const OpArgs &a, OpOut &) { g_streams += "stop " + std::to_string(a.i(0)) + ";"; return OPE_OK; }
+static const ArgSpec sstart_args[] = { ARG_INT("id", 0, 2), ARG_STRING("dest", 36), ARG_INT("stop_after", 0, 65535) };
+static const ArgSpec sstop_args[] = { ARG_INT("id", 0, 2) };
 static int op_drun(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("run ") + a.s(0) + " " + a.s(1); return OPE_OK; }
 static std::string g_load;
 static int op_cload(CoreCtx *, const OpArgs &a, OpOut &) { g_load = std::string(a.s(0)) + " " + std::to_string(a.i(1)); return OPE_OK; }
@@ -87,6 +93,8 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("drive.eject", dslot_args, 1, op_deject);
     r->add_op("drive.reset", dslot_args, 1, op_dreset);
     r->add_op("drive.set_power", dpower_args, 1, op_dpower);
+    r->add_op("stream.start_to", sstart_args, 3, op_sstart);
+    r->add_op("stream.stop", sstop_args, 1, op_sstop);
     r->add_op("drive.mount_run", drun_args, 2, op_drun);
     r->add_op("prg.load", cload_args, 2, op_cload);
     r->add_op("zz.fresh", fresh_args, 4, op_fresh);
@@ -589,6 +597,28 @@ int main()
         memset(&h, 0, sizeof(h));
         rest_set_hooks(h);
         temp_on(false);
+    }
+
+    // ---- T268 B6: the streams - `ip` is the destination, video stops the debug stream first, another name 404
+    {
+        Rig r;
+        g_streams.clear();
+        Resp v = http(r, "PUT", "/v1/streams/video:start?ip=client:11000");
+        CHECK_EQ(v.status, 200); CHECK(has(v.body, "\"errors\":[]"));
+        CHECK_STR(g_streams.c_str(), "stop 2;start 0 client:11000 0;");
+        g_streams.clear();
+        CHECK_EQ(http(r, "PUT", "/v1/streams/audio:start?ip=host").status, 200);
+        CHECK_EQ(http(r, "PUT", "/v1/streams/debug:start?ip=host%3A6000").status, 200);
+        CHECK_STR(g_streams.c_str(), "start 1 host 0;start 2 host:6000 0;");
+        g_streams.clear();
+        for (const char *n : { "video", "audio", "debug" }) CHECK_EQ(http(r, "PUT", std::string("/v1/streams/") + n + ":stop").status, 200);
+        CHECK_STR(g_streams.c_str(), "stop 0;stop 1;stop 2;");
+        Resp no = http(r, "PUT", "/v1/streams/video:start");
+        CHECK_EQ(no.status, 400); CHECK(has(no.body, "dest"));         // no destination: the operation names its missing argument
+        Resp bad = http(r, "PUT", "/v1/streams/sprites:start?ip=host");
+        CHECK_EQ(bad.status, 404); CHECK_STR(bad.body.c_str(), "{\"errors\":[\"Unrecognized stream name 'sprites'\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/streams/sprites:stop").status, 404);
+        CHECK_EQ(http(r, "GET", "/v1/streams/video:stop").status, 405);
     }
 
     // ---- the aliases are data: each one names an operation of the registry or of nobody

@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4, B5 done (§5); B3, B6-B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4-B6 done (§5); B3, B7-B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1 B2 B4 B5 built (fw/u24-ultimate-rest); open: B3 B6-B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1 B2 B4-B6 built (fw/u24-ultimate-rest); open: B3 B7-B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -77,13 +77,15 @@ Filled in per part (B1-B9) as the commits land.
   library reads an image by its extension), a refusing row (`status`, `refuse`), and `{name}` ends at the pattern's next character. The library refuses .d71/.g71
   with its reason ("is no disk image (.d64, .g64 or .d81)", 409), a .d81 without the 1581 gateware likewise. A request a row refuses (a letter, a bad type, an operation
   not registered) is answered without reading its body. Bench: `rest` (1244 checks).
+- **B6, streams (2026-11-28):** `PUT /v1/streams/{video,audio,debug}:start` -> `stream.start_to` (`id` 0/1/2 and `stop_after=0` fixed, `ip` -> `dest`, the
+  default port 11000 + id is the operation's), `:stop` -> `stream.stop`; the video start calls `stream.stop id=2` first (`RestAlias::before`), as trx64g's route
+  stops the debug stream; another name is 404 "Unrecognized stream name '<x>'". Without `ip` the operation names its missing argument `dest` (400; trx64g says
+  `ip`). The names are matched as written (trx64g compares without case; C64RE sends them in lower case). Bench: `rest` (1305 checks).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
 **Next (the design the remaining parts follow, written at the hand-over of 2026-11-28):**
 
-- **B6 streams:** literal rows `video|audio|debug` -> `stream.start_to id=0|1|2 stop_after=0`, `ip` -> `dest`; video first stops the debug stream as trx64g
-  (fork route_streams.cc); a catch-all 404 "Unrecognized stream name '%s'".
 - **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new
   `uic_token_ok`), `serve_alias` skips the destructive refusal then; a successful reset/reboot calls the input release hook (B3); `apps:run_file` and
   `apps/{id}:run` 423 while `appsvc_rpc_port()` (a `RestHooks` member) is set, else 404.
