@@ -88,7 +88,15 @@ module zx_core #(
     input  wire        e_rdy,
     output wire [127:0] e_wdf_data,
     output wire [15:0] e_wdf_mask,
-    output wire        e_wdf_wren
+    output wire        e_wdf_wren,
+
+    // T259 P6: the ULA's own raster for the A/V port (mono/zx_avout.v), sys_clk, one clock after the ULA: line sync and vertical sync high in
+    // the pulse (ula.sv HSync, VSync), the composite sync HSync xor VSync, the window = neither blanking, the colour as the frame writer's
+    output reg         av_hs = 1'b0,
+    output reg         av_vs = 1'b0,
+    output reg         av_cs = 1'b0,
+    output reg         av_de = 1'b0,
+    output reg  [23:0] av_rgb = 24'd0
 );
     // ================================================================ the app's settings (cpu_clk) into sys_clk
     wire [7:0]  r_ctrl;
@@ -377,6 +385,12 @@ module zx_core #(
     wire [4:0] lv5 = I ? 5'd31 : 5'd26;
     wire [5:0] lv6 = I ? 6'd63 : 6'd53;
     wire [15:0] rgb565 = {R ? lv5 : 5'd0, G ? lv6 : 6'd0, B ? lv5 : 5'd0};
+    // T259 P6: the same levels in 8 bit (215 / 255) and the ULA's syncs for the A/V port
+    wire [7:0] lv8 = I ? 8'd255 : 8'd215;
+    always @(posedge sys_clk) begin
+        av_hs <= HSync; av_vs <= VSync; av_cs <= HSync ^ VSync; av_de <= ~HBlank & ~VBlank;
+        av_rgb <= {R ? lv8 : 8'd0, G ? lv8 : 8'd0, B ? lv8 : 8'd0};
+    end
     reg  [15:0] rgb_d = 16'd0;
     always @(posedge sys_clk) if (ce_7mp) rgb_d <= rgb565;
     wire [15:0] rgb_w = rgb565;

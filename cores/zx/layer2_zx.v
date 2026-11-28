@@ -254,7 +254,14 @@ module layer2_zx #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
+    input  wire [1:0] av_mode,
+    output wire [7:0] av_r,
+    output wire [7:0] av_g,
+    output wire [7:0] av_b,
+    output wire av_syn_n,
+    output wire av_fb
 );
 
     // Freeze (T91 D12, T83 Q6 as changed, T85): the contract's machine pause stops the whole machine at the next frame boundary (zx_core).
@@ -265,6 +272,8 @@ module layer2_zx #(
     wire [26:0] t_addr;
     wire [2:0]  t_cmd;
     wire        t_en;
+    wire        av_hs, av_vs, av_cs, av_de;
+    wire [23:0] av_rgb;
     zx_core #(.ID_TRX2(0)) zx (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | mc_halt_s[1] | machine_ctl[1]), .halted(c64_halted), .running(z_running),
@@ -280,7 +289,14 @@ module layer2_zx #(
         .build(usr_access), .ddr_cal(ddr_cal),
         .dbg_re(dbg_re && dbg_trx_sel), .dbg_addr(dbg_addr[11:0]), .j_rdata(trx_j_rdata), .j_rvalid(trx_j_rvalid),
         .c_addr(t_addr), .c_cmd(t_cmd), .c_en(t_en), .c_rdy(c_rdy), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
-        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren));
+        .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
+        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb));
+    // T259 P6: the ULA's raster on the A/V port (RGB, or S-Video and composite), behind the timing guard
+    zx_avout avout (
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode),
+        .hs(av_hs), .vs(av_vs), .cs(av_cs), .de(av_de), .rgb(av_rgb),
+        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
+    );
     assign c_addr = t_addr;
     assign c_cmd = t_cmd;
     assign c_en = t_en;
