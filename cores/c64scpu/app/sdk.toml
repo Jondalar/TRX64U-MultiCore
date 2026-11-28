@@ -24,7 +24,7 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 name = "c64scpu"
 sources = ["c64scpu.cc"]
 headers = ["c64scpu_map.h", "c64scpu_prg.h", "c64scpu_regs.h", "hk_defaults.h", "drive_rom_pick.h"]
-needs = ["cbm1541", "cbmprg", "cbmrun", "newfile"]
+needs = ["cbm1541", "cbmprg", "cbmrun", "newfile", "mouse"]
 tests = { unit = ["c64scpu"], service = ["c64scpu_descgen", "c64scpu_romreq"], ui = ["c64scpu_video", "c64scpu_picture", "c64scpu_desc", "c64scpu_hotkeys", "c64scpu_ledcores", "c64scpu_joyswap", "c64scpu_keywalk"], api = ["c64scpu_uicover"] }
 
 [[library]]
@@ -54,3 +54,11 @@ needs = ["cbmprg"]
 name = "newfile"
 sources = ["newfile.cc"]
 headers = ["newfile.h"]
+
+# T269 D4: the USB mouse as a 1351 on port 1 (the descriptor's mouse spec, kind pot1351 on the POT registers): the same sources as the shared app's library; the core's service paces it
+[[library]]
+name = "mouse"
+sources = ["mousesink.cc", "mouse_exports.cc", "mouse_board.cc"]
+headers = ["mousesink.h", "mouse_api.h"]
+exports = [{ name = "mouse", major = 1, table = "mouse_table" }]
+init = "mouse_lib_init"

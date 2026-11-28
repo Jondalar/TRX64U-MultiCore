@@ -17,6 +17,11 @@
 #define C128_CAPSLK        C128_OFS(DRV_machine_capslk_ADDR)              // b0: the CAPS LOCK latch
 #define C128_JOY           C128_OFS(DRV_machine_joy_swap_ADDR)              // b0: the host's joystick ports 1 and 2 are swapped before the core (T157); live; back to 0 by COLD
 #define C128_PIN_CTRL      C128_OFS(DRV_tape_pin_ctrl_ADDR)                        // c64u_io PIN_CTRL (page 0): b0 MOTOR out, b1 WRITE out, b4 READ / SENSE pins feed the machine; b2 (streamer drives READ) and b3 (SENSE pull) stay 0 with an external datasette (T214)
+// T269: the POT lines (c64u_io page 0, gateware.toml block pot): PADDLE_DIS / PADDLE_ADJ per phase of the SID's POT counter, port 1's generator (b0) and its two values
+#define C128_POT_PINS      C128_OFS(DRV_pot_pot_pins_ADDR)
+#define C128_POT_MODE      C128_OFS(DRV_pot_pot_mode_ADDR)
+#define C128_POT_X1        C128_OFS(DRV_pot_pot_x1_ADDR)
+#define C128_POT_Y1        C128_OFS(DRV_pot_pot_y1_ADDR)
 #define C128_XKEYS         C128_OFS(DRV_machine_xkeys_ADDR)              // 24 bits, 028-02A: byte n = extra matrix column Kn, bit r = row r, 1 = pressed
 #define C128_XSPECIAL      C128_OFS(DRV_machine_xspecial_ADDR)              // levels, the core acts on the rising edge
 #define C128_XS_CAPSLK   0x01

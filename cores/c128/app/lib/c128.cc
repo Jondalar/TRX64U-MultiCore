@@ -22,6 +22,7 @@
 #include "video.h"
 #include "picture.h"
 #include "hotkeys.h"
+#include "mousesink.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -1060,6 +1061,7 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
             auto_follow(c);
         }
     }
+    mouse_sink_pace(c);                        // T269: the USB mouse as a 1351 on the POT registers (the core's service is its own, so the base's media.poll does not run)
     o.more = cbm1541_service(c);
     return rc;
 }
@@ -1199,6 +1201,12 @@ static const ReportReg c128_report_regs[40] = {
     { "VDC selected register", 0xE127, 1 },
 };
 
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
+// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
+static const RegWrite c128_reset_writes[1] = { { C128_POT_PINS, 0x0D } };
+static const MouseSinkSpec c128_mouse = { C128_POT_X1, C128_POT_Y1, C128_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
+
 extern const CoreDesc c128_desc;
 const CoreDesc c128_desc = {
     { 'C', '1', '2', '8' },
@@ -1222,7 +1230,7 @@ const CoreDesc c128_desc = {
     0, 0,
     c128_register,
     caps, 3,
-    false, false, 0, 0, 0, 0, 0, 0, 0,
+    false, false, c128_reset_writes, 1, 0, 0, 0, &c128_mouse, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse (T269), fbwin
     "c128.type_script",                                 // type_op (T206: Run Disk)
     "c128.run_prg",                                     // run_op (T217: Load + run, and Mount & Run of a file inside a disk image)
     65536,                                              // cold_ram_bytes: RAM block 0, what the RAM window reaches (block 1 and the VDC's RAM it does not)
