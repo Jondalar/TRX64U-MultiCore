@@ -235,7 +235,7 @@ bool video_gw_has_follow(const GwStatus &st)
 
 bool video_gw_has_av(const GwStatus &st)
 {
-    return st.present && st.version >= 2;
+    return st.present && (st.flags & GW_F_AV) != 0;
 }
 
 bool video_gw_set_av_io(const GwIo *io, int mode)

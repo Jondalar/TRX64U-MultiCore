@@ -105,13 +105,14 @@ void video_layout_scaled(int w, int h, int hdmi, int sys, int scale_mode, int bi
 #define GW_FOLLOW     0x4F02               // T234: write 0 Off / 1 On (Amiga cores: the HDMI frame follows the core's frame); read back at 0x4F0C. Version 4
 #define GW_FOLLOW_AT  0x4F0C
 #define GW_SCALE_AT   0x4F0A               // T222: the scale in use
-#define GW_AV         0x4F0A               // T259 P5: write/read the A/V port (the host's mode_req, version >= 2): b1:0 mode 0 Off / 1 RGB / 2 S-Video, b3:2 standard (0: the core's)
+#define GW_AV         0x4F0A               // T259 P5: write/read the A/V port (a mode_req with GW_F_AV set): b1:0 mode 0 Off / 1 RGB / 2 S-Video, b3:2 standard (0: the core's)
 #define GW_MAGIC      0x48
 #define GW_F_GT_READY   0x01
 #define GW_F_PIX_LOCKED 0x02
 #define GW_F_RUNNING    0x04
 #define GW_F_ROW_LOCKED 0x08
 #define GW_F_C64_TYPE   0x10
+#define GW_F_AV         0x40               // T259 P5: 0x4F0A is the A/V port register (set by the three mode_req copies that decode it: the host's, the C128's, the C64SCPU's; the Amiga's report version 4 without it)
 #define GW_F_REFUSED    0x80
 struct GwStatus {
     bool    present;                       // the magic answered
@@ -138,7 +139,7 @@ bool video_gw_has_follow(const GwStatus &st);
 // Writes Frame follow (0 Off, 1 On), polls 0x4F0C until it reads back, then waits until the transmitter runs again on a locked pixel clock (the gateware re-tunes the
 // synthesizer for the other row set like after a mode request) or `timeout_ms` has passed. False: not 0 / 1, not read back, or not up in time.
 bool video_gw_set_follow_io(const GwIo *io, int on, int timeout_ms);
-// T259 P5: a gateware with the A/V port register (mode_req version >= 2). The register is the host's: it keeps its value across a core start.
+// T259 P5: a gateware with the A/V port register (status bit GW_F_AV of 0x4F06; the version says nothing: the Amiga cores' mode_req is version 4 and has none). The register is the host's: it keeps its value across a core start.
 bool video_gw_has_av(const GwStatus &st);
 // Writes the A/V mode (VID_AV_*, standard 0: the core's own raster). False: not a mode. No read-back: 0x4F0A reads the scale in use on a VIC-scaler gateware.
 bool video_gw_set_av_io(const GwIo *io, int mode);

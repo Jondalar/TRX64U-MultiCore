@@ -5,7 +5,7 @@
 //                 row (hm_locked, the 1080p rows) is accepted. A frame-buffer core (c64_type = 0) gets the request as it is.
 //   read  0x4F04  magic 0x48
 //         0x4F05  version 2 (1 = no A/V register)
-//         0x4F06  {last request refused, 0, 0, c64_type, row in use is locked, running, pix_locked, gt_ready}
+//         0x4F06  {last request refused, A/V port present (T259 P5: 0x4F0A is the A/V register), 0, c64_type, row in use is locked, running, pix_locked, gt_ready}
 //         0x4F07  the mode hdmi_timing runs (mode_q), 0..11
 //         0x4F08  requests written (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
@@ -93,7 +93,7 @@ module mode_req (
         case (addr[3:0])
         4'd4: rdata <= 8'h48;
         4'd5: rdata <= 8'd2;
-        4'd6: rdata <= {ref_b, 2'b00, c64_type, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
+        4'd6: rdata <= {ref_b, 1'b1, 1'b0, c64_type, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
         4'd7: rdata <= {4'd0, mq_b};
         4'd8: rdata <= wr_cnt;
         4'd10: rdata <= {4'd0, av_reg};

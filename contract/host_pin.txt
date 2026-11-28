@@ -144,7 +144,7 @@ e03bb76349c74f37c145691a54f085bbaef13cc2 host/key_epoch.txt
 f11973768bbdee0fc071da23a18d35f5eb80f656 host/mem/ovl_font8.mem
 09447c10be5e136bbc82bf68c3c976691d1ef50b host/mig_ddr2.prj
 96c75e3a6565183852b5c488f132be0ce3e567db host/mode_ctl.v
-1a923730b246ba95c1234e0071872abec8331d81 host/mode_req.v
+766f278e0fb29d26256d865bca4c4ef6bb1490cf host/mode_req.v
 876dea50363120b87633dbc7f434a8504cbeab04 host/overlay.v
 c42899c664f5e0697503d567c5afdea021bcf9fd host/pal_ram.v
 c5c6c60edd7a004e594f2c5a06ea7d81bab1fff7 host/pins.xdc

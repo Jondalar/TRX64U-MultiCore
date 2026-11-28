@@ -225,12 +225,17 @@ int main()
         CHECK(M.waited_ms >= 50);
     }
 
-    // ---- T259 P5: the A/V port register (mode_req version >= 2): found by the version, written as the mode with the standard bits 0, never read back
+    // ---- T259 P5: the A/V port register: found by the status bit GW_F_AV (not the version: the Amiga cores' mode_req is version 4 without it), written as the mode with the standard bits 0, never read back
     {
         GwStatus s = GwStatus();
-        s.present = true; s.version = 2;
+        s.present = true; s.version = 2; s.flags = GW_F_AV;
         CHECK(video_gw_has_av(s));
-        s.version = 1; CHECK(!video_gw_has_av(s));                                  // a gateware without the register
+        s.version = 3; CHECK(video_gw_has_av(s));                                   // the C64SCPU's (3)
+        s.version = 1; s.flags = 0; CHECK(!video_gw_has_av(s));                     // a gateware without the register
+        s.version = 2; CHECK(!video_gw_has_av(s));                                  // version 2 without the bit
+        s.version = 4; CHECK(!video_gw_has_av(s));                                  // the Amiga cores: version 4, no register
+        s.version = 4; s.flags = GW_F_GT_READY | GW_F_PIX_LOCKED | GW_F_RUNNING | GW_F_ROW_LOCKED | GW_F_C64_TYPE; CHECK(!video_gw_has_av(s));
+        s.version = 4; s.flags = GW_F_AV; CHECK(video_gw_has_av(s));
         s.version = 2; s.present = false; CHECK(!video_gw_has_av(s));
         fresh(); M.version = 2;
         CHECK(video_gw_set_av_io(&io, VID_AV_SVIDEO));

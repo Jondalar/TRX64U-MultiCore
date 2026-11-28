@@ -66,7 +66,7 @@ static bool b_gw_status(HvGwStatus *s)
 }
 static void b_gw_av_write(int mode, int std)
 {
-    if (GW(0x4F04) == 0x48 && GW(0x4F05) >= 2) {                  // a host older than version 2 has no A/V register
+    if (GW(0x4F04) == 0x48 && (GW(0x4F06) & 0x40)) {             // status bit 6: this mode_req has the A/V register (the version does not say)
         GW(0x4F0A) = (uint8_t)((mode & 3) | ((std & 3) << 2));
     }
 }
