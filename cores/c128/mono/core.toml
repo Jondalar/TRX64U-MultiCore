@@ -13,7 +13,7 @@ order        = 14
 experimental = true            # since T100 D9.6 a failed flat build turns the run red too (T94 D8's exemption is gone); the flag keeps the bench rows soft
 # All of cores/c128 plus what the core's sources read in place: the c64u source tree (no descriptor, never built) and icepi.
 # The flat build's own key (ci/lib.sh mono_key) leaves sim/ and mono/reports/ out again.
-sources      = ["cores/c128", "cores/c1541", ":(exclude)cores/c1541/sim", "cores/c64u", ":(exclude)cores/c64u/sim", "vendor/icepi", "vendor/mister"]
+sources      = ["cores/c128", "cores/c1541", ":(exclude)cores/c1541/sim", "cores/c64u", ":(exclude)cores/c64u/sim", "vendor/icepi"]
 # The variant of the routed measurement r_v1 (T113 5.4): VDC whole 64 KiB, Z80, tape, REU, two SIDs + sockets' audio, ROM in the DDR2
 # behind the line cache; the defines come to MONO NO_TURBO RAM_P2 ROM_CACHE SID2 SID_REDIP SOCK_AUDIO TAPE VDC64 VDC_WHOLE Z80.
 # 5.7: the host's menu overlay (mono/host/overlay.v, 3.5 block RAM tiles) is stubbed out (cores/c128/mono/stubs/overlay_stub.v): the generic core application draws on the pixel

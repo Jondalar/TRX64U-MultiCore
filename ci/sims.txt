@@ -284,10 +284,8 @@
 2|neogeo_sprites|5400|sh cores/neogeo/sim/run.sh sprites
 1|neogeo_pad|300|sh cores/neogeo/sim/run.sh pad
 1|neogeo_pixw|300|sh cores/neogeo/sim/run.sh pixw
-# T140 S2 (the C128's analogue output, c128_avout.v and c128_yc.v, MiSTer yc_out.sv numbers): sync, blanking, burst, bars, PAL alternation in the four System Modes
+# T140 S2, T259 P5 (the C128's analogue output, c128_avout.v through cores/common/av_port.v and av_guard.v): sync, blanking, burst, bars, PAL alternation, hue in the four System Modes
 1|c128_avout|900|sh cores/c128/sim/run_avout.sh
-# T140 D24 item 1 (c128_avpins.v): every ball of the A/V port carries the bit of the word the board says (Y on the luma pin's group)
-1|c128_avpins|120|sh cores/c128/sim/run_avpins.sh
 # T140 D24 item 4: the C128 release build without the JTAG debug master, a dev build with --jtag (source guards)
 1|c128_variant|60|sh cores/c128/sim/run_variant.sh
 # T140 Q2b/Q2c (the C128 large core without Ethernet, WiFi UART kept: its copy of ultimate_sys.vhd with g_net = 0 by NO_NET): the Ethernet window acks, reads 0, eth pins/irq/dma idle under noise; guards: Ethernet inside the g_eth generate, uart_dma outside, core.toml NO_NET, top.v NET_ON = 0
@@ -311,6 +309,10 @@
 2|hdmi_out|9000|sh host/sim/hdmi_out/run.sh
 # T265 P4: host/av_rgb.v (RGB out of the host) with the real pix_layer second requester, mig_arb and the MIG model: raster per standard, csync, FB, 11/16 levels, two-line average, 1:1 and crop, 4:3 squeeze, flip, std follows the core, off; the HDMI side reads the same buffer
 2|avrgb|7200|sh host/sim/avrgb/run.sh
+# T259 P5: the A/V port's foundation block (cores/common/av_port.v) in the four System Modes: levels (sync 0, blank 77, white 252 / RGB 175), burst position, length and level, the subcarrier measured over a frame, PAL alternation, hue decoded against the burst, RGB, off
+1|avport|900|ci/sim_iv.sh avport/tb_av_port.v -y cores/common
+# T259 P5: the timing guard (cores/common/av_guard.v) in front of av_port: 15 kHz PAL / NTSC rasters pass, 31 kHz, 100 Hz fields and a stopped raster go black, a 31 kHz band passes the 31 kHz raster
+1|avguard|900|ci/sim_iv.sh avport/tb_av_guard.v -y cores/common
 # T164 WP8 (S8): the VIC raster stays locked in 1080p (vic_scaler on hdmi_timing's counters, PAL and NTSC model, FRAMES frames each, default 100)
 2|vicscale|9000|sh host/sim/vicscale/run.sh
 # T175 S1: the probe engine of the Port Diagnostics core through its register window against a loop-back model (exact WAIT / timestamps / pin pulse, EDGES at the window's edge, time-to-flip, FIFO overflow, LOOP, GO, release at END / ABORT, live pins)

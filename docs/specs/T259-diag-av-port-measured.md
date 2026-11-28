@@ -2,7 +2,7 @@
 
 **Status:** BUILT (P1-P4, P6) and on `integration`; board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
 the output for the host, the C128 and the C64SCPU is built from the standards (P5, its own change); chroma and composite are seen
-when it is built. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
+when it is built. P5's gateware built 2026-11-28 on branch `t259-p5-gw` (§5, last entry): benches pass, no Vivado run, no board yet. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
 Alex's request, for MultiCore to register and build; T259 was kept for it (Alex, 2026-11-23). Registered 2026-11-24, Alex
 (translated): "ok, let an agent build this on an extra branch (T259) into the diag core please. I get the cable today/tomorrow
 and can test it."
@@ -405,3 +405,111 @@ REST key log is on #73, not in this repository)**
   and in the .toml; with one, none; `test_avpresets` wants trim 15 / 31), `test_portdiag: 60 checks, 0 failed`, `test_diag_avtrace: 83 checks, 0 failed` (golden `diag_av_trace.txt`
   regenerated: only the trim register writes change). `cores/diag/sim/avregs/run.sh`: `PASS tb_avregs errors=0 checks=63`, `PASS tb_avsync errors=0 checks=146`
   (`tb_avregs.v` now expects trim x 8: +5 adds 40, -3 subtracts 24). `diag_avmap` does not use the trim and was not run; yosys parses `diag_avout.v` clean.
+
+**P5 built (2026-11-28, branch `t259-p5-gw` from `integration` 7e957e0e; the gateware half, the settings rows are the app agent's; no Vivado run yet, the pipeline's full build is the timing and room proof)**
+
+What is where:
+- `cores/common/av_port.v`, the foundation block (D9, D14). In: an RGB stream (8 bits a colour), the line's sync `hs`, the composite sync `cs`, the window
+  `de`, all in sys_clk; the System Mode `vmode` (the clock) and the raster's rate `v60`. Out: the three words in the names map and the two pins, as I/O flops.
+  - mode 1 RGB: T265 P4's (x 11/16, 0 outside the window, SYNCn = csync, FB high).
+  - mode 2 S-Video (D12): luma on G, chroma on B, composite on R at once; FB low; SYNCn = csync.
+  - mode 0 and 3: every word 0, SYNCn high, FB low.
+  - Parameter `DSP` (D5, D14): 0, the default, the seven multiplications in LUTs (the standard block); 1 = in DSP48s, for a core whose room needs
+    it. The same numbers either way (the bench runs both).
+- `cores/common/av_guard.v`, the timing guard (D9 amended). Parameters: `F_CLK` (32 MHz), `LINE_MIN` / `LINE_MAX` (15,000 / 16,500 Hz), `FIELD_MIN` /
+  `FIELD_MAX` (45 / 65 Hz), `SETTLE` (2 good fields). `ok` falls in the clock a line or field period leaves the band or no edge comes within the longest
+  period; it rises after `SETTLE` good fields in a row. The caller gives the port mode 0 while `ok` is low.
+- Host: `host/av_rgb.v` feeds av_port (DSP 1) from its raster; mode 2 fetches the window as mode 1 does. `host/hdmi_out.v` takes `vmode_sys` (top.v had it)
+  for the subcarrier. `host/mode_req.v`: comment only, the register held all four bits already. `host/build.tcl` reads `$common/av_port.v`. Host pin updated
+  (D10 is Alex's go for the host's encoder).
+- C128 and C64SCPU: `c128_avout.v` / `c64scpu_avout.v` keep the raster from the VIC and the palette, cross the mode into sys_clk and drive av_port (DSP 1)
+  behind av_guard. top.v wires AVID_R/G/B, SYNCn and FB straight from it (SYNCn and FB were tied to 1 / 0). Deleted: `c128_yc.v`, `c128_avpins.v`,
+  `c64scpu_yc.v`, `c64scpu_avpins.v` and the bench `c128_avpins`. Their `mono/host` copies: `mode_req.v`, `hdmi_out.v` (FROM says what).
+  `core.toml` sources drop `vendor/mister` (no build reads it now).
+- The diag core is not touched (D6: the measuring tool).
+
+The register as each bitstream sees it (0x4F0A of the overlay window, `overlay_mode_status.av_mode` in `coreapp/gateware/host.toml`):
+- **Host** (also the picture of the DFX cores apple2, atari800, vc20: the host scans their frame buffer out, D10, D15): read and write, b1:0 mode,
+  b3:2 standard (0 follows the core's measured raster, 1 = 50 Hz, 2 = 60 Hz, 3 = as 0), version 2, power-up 0x01. It keeps its value across a core swap.
+- **Large cores** are one flat bitstream with their own copy of the host files. The core app writes the same address; it lands in the copy's `mode_req`.
+  The register starts at 0x01 with the core's bitstream; the host's value is not carried over, so the app writes the value it resolved (D13, "from Host")
+  after the start. The standard bits are held but not used: the VIC's raster and the System Mode decide (D8).
+  - C128: the copy is the host's `mode_req.v` (version 2): 0x4F0A reads back.
+  - C64SCPU: write only. A read of 0x4F0A stays the scale (T222), and the version stays 3 (4 would claim the Frame follow register,
+    `app/video/videomode.cc`). The app must not poll 0x4F0A back on a gateware with the C64-type flag.
+  - The other large cores have no analogue output. Their copies ignore a write of 0x4F0A (version 1, or the Amiga's version 4); a read there is
+    not the A/V register.
+
+Taken from the standards while building (no knob for the person):
+- PAL or NTSC is the raster's rate (D8): 50 Hz goes out as PAL, 60 Hz as NTSC, so the System Modes PAL-60 and NTSC-50 give NTSC and PAL. The
+  subcarrier's increment is one of eight constants (two standards x the four System Mode clocks of `mode_ctl.v`), each within 0.25 Hz.
+- Levels (D6): sync 0, blanking 77, white 252 in luma; chroma about 128. NTSC has no 7.5 IRE set-up (black = blanking), as Rick's 1702 ran (11-27);
+  the T140 encoder had used blanking 73 for NTSC.
+- Burst: 38 codes amplitude (half the blanking level: 0.3 V peak to peak PAL, 40 IRE NTSC). PAL at 135 / 225 degrees with the V switch, from 5.6 us
+  after 0H for 10 cycles; NTSC at 180 degrees from 5.3 us for 9 cycles. None while the composite sync is low.
+- V sign: the standard's (the burst's V side is the line's V sign). T140's `VINV = 1` (the Sony, 2026-10-31) is not carried over: it was found on the
+  scan-group map, where the words were scrambled. The bench decodes the hue against the burst as a TV does.
+- Composite clamps at 255: the DAC's top is 1.02 V, the standard's 100 % yellow and cyan reach 1.23 V.
+
+Cost (Yosys 0.70 `synth_xilinx -family xc7 -flatten`, `nice -n 15` on the Mac; LUT = LUT1-6 + INV + SRL16E):
+
+| block | LUT | FF | DSP48E1 | CARRY4 |
+|---|---|---|---|---|
+| `av_port` DSP = 1 | 255 | 182 | 7 | 43 |
+| `av_port` DSP = 0 | 774 | 325 | 0 | 82 |
+| `av_guard` | 42 | 40 | 0 | 11 |
+| host `av_rgb`, before -> after (4 RAMB36 both) | 494 -> 694 (+200) | 395 -> 544 | 0 -> 7 | 79 -> 113 |
+| `c128_avout` with encoder and palette, before -> after (with the guard) | 463 -> 421 (-42) | 250 -> 261 | 8 -> 7 | |
+
+DSP = 1 for all three users (D14: the alternative where a core needs it; all three do). The LUT variant costs 520 LUT more. Shift-add would
+replace only the five constant multiplications (the matrix, U, V); the two of the carrier (U x sine, V x cosine) are variable x variable.
+- Host: `pb_l1` 13,735 of 17,400 LUT (T265) goes to about 13,935 (80.1 %) with DSP = 1 and to about 14,455 (83.1 %) with DSP = 0. Placement failed at
+  83.1 % before (`host/build.tcl:207`). `pb_l1` uses 24 of its 80 DSP48 sites (T265 P4 report); no core can use them.
+- C128 and C64SCPU: their limit is slices (C128 99.7 %, T194; C64SCPU 96 %, T227); they use 12 and 30 of 120 DSP48s. The T140 encoder used 8 DSP48s,
+  the new one 7.
+- The C64SCPU's numbers are the C128's: the same two modules, the same wrapper.
+
+Benches (run once each on the Mac, `nice -n 15`, Icarus Verilog; registered in `ci/sims.txt`, lane host):
+- `avport` (`ci/sim_iv.sh avport/tb_av_port.v -y cores/common`, 2 min 42 s): four checkers, one per System Mode clock, DSP = 1 in modes 1 and 3,
+  DSP = 0 in 0 and 2. Every clock of one S-Video frame: luma bit-exact (77 + 11/16 of BT.601 Y), composite = clamp(luma + chroma - 128), sync
+  (luma 0, chroma 128, SYNCn low exactly in the sync), FB low; burst position, length, level on every line, its phase line to line, the hue of
+  six bars decoded against the burst as a TV does; the subcarrier by a least-squares fit over the zero crossings of a frame. One RGB frame
+  (x 11/16, black outside, SYNCn, FB high). 5,000 clocks off (all 0, SYNCn high, FB low). Report lines:
+  `M1 NTSC on 32.725694 MHz: fsc 3579545.460136 Hz (standard 3579545.454500, 0.005636 Hz off) from 31422 crossings over 40898.000000 cycles; burst from clock 173..173 to 254..254 after 0H (window 170..176, 8.969183 cycles), peak to peak 76..76, on 260 lines, 0 bad; burst phase line to line 259 measured, 0 bad; hue on 360 bars, worst 1.636145 deg, worst vector error 2.879268 %, 0 bad`
+  `M2 NTSC on 32.765152 MHz: fsc 3579545.252915 Hz (standard 3579545.454500, -0.201585 Hz off) from 31386 crossings over 40849.000000 cycles; burst from clock 173..173 to 254..254 after 0H (window 170..176, 8.958382 cycles), peak to peak 76..76, on 260 lines, 0 bad; burst phase line to line 259 measured, 0 bad; hue on 360 bars, worst 1.360512 deg, worst vector error 2.407126 %, 0 bad`
+  `M0 PAL  on 31.527778 MHz: fsc 4433618.651755 Hz (standard 4433618.750000, -0.098245 Hz off) from 51167 crossings over 64579.000000 cycles; burst from clock 177..178 to 246..247 after 0H (window 173..179, 9.984431 cycles), peak to peak 76..76, on 309 lines, 0 bad; burst phase line to line 308 measured, 0 bad; hue on 360 bars, worst 1.406957 deg, worst vector error 2.471748 %, 0 bad`
+  `M3 PAL  on 31.584821 MHz: fsc 4433618.690755 Hz (standard 4433618.750000, -0.059245 Hz off) from 51081 crossings over 64461.000000 cycles; burst from clock 177..178 to 246..247 after 0H (window 173..180, 9.966399 cycles), peak to peak 76..76, on 309 lines, 0 bad; burst phase line to line 308 measured, 0 bad; hue on 360 bars, worst 0.871631 deg, worst vector error 1.688249 %, 0 bad`
+  `M1: 240 S-Video window lines, 240 RGB window lines, 5000 off samples; 3924997 checks ok, 0 failed` (M2 the same; M0 and M3: 288 lines,
+  4486831 checks ok, 0 failed), `PASS tb_av_port`.
+- `avguard` (`ci/sim_iv.sh avport/tb_av_guard.v -y cores/common`, 3 min 12 s): the default guard in front of av_port, a 31 kHz guard beside it:
+  `phase 1 PAL 2016 x 312: lit from clock 1886979 (dark until 1886978), 1257981 clocks lit / 1886978 black since`
+  `phase 2 31 kHz 1008 x 525: 0 lit / 3173169 black from the second line on; the 31 kHz guard: lit from 1587602, 1587599 lit / 1585570 black`
+  `phase 3 PAL again: lit from clock 1886979 (dark until 1886978)`
+  `phase 4 2016 x 156 (100 Hz): 0 lit / 943473 black after the first short field`
+  `phase 5 NTSC 2080 x 263: lit from clock 1641123 (dark until 1641122)`
+  `phase 6 stopped: 0 lit / 97852 black after 2149 clocks`
+  `PASS tb_av_guard`
+- `c128_avout` (`sh cores/c128/sim/run_avout.sh`, Verilator 5.052, the C128's wrapper with the guard and av_port, mode 2): luma on AVID_G,
+  chroma on AVID_B, composite on AVID_R; levels, burst, bars, PAL alternation and hue in the four System Modes, after the guard opened:
+  `M3 PAL : 1277 lines, 15 serrated, 5 frames, D=10 clocks, 12164 checks ok, 0 failed`
+  `M2 NTSC: 1459 lines, 18 serrated, 6 frames, D=10 clocks, 14602 checks ok, 0 failed`
+  `M1 NTSC: 1456 lines, 18 serrated, 6 frames, D=10 clocks, 14578 checks ok, 0 failed`
+  `M0 PAL : 1273 lines, 15 serrated, 5 frames, D=10 clocks, 12132 checks ok, 0 failed`
+  `PASS run_avout`. The C64SCPU's wrapper is the same file but for the module name; no bench of its own.
+- Yosys lint (`read_verilog -noautowire`, `hierarchy -check`, `check -assert`) of `av_port.v` and `av_guard.v`; `-noautowire` parse of every
+  touched module and the three `top.v` (host, C128, C64SCPU): no error.
+
+Not checked (nothing ran but the benches above and Yosys):
+- Vivado: timing and room of the host (pb_l1), the C128 and the C64SCPU. The pipeline's full build is the proof (`cores/common` is in every host and
+  large-core key).
+- The benches `avrgb` and `hdmi_out` (tier 2; their run scripts and instances follow the new port): both compile with Icarus, neither ran.
+- A picture on a set: the Sony over SCART RGB (mode 1) and the 1702 on luma/chroma and composite (mode 2), PAL on a Y/C set.
+
+Board steps for Alex (one session, the package of this branch; the app half sets the register):
+1. Host menu, A/V Out = RGB, the Sony on SCART: the picture as before (T265 P4), the TV switches to RGB by itself (FB).
+2. Host menu, A/V Out = S-Video: the 1702 on the Y/C cable shows the host menu in colour, then on the composite cable (the same output, the R
+   word) in colour too. At System Mode PAL the analogue picture is PAL 50 Hz, at NTSC it is NTSC 60.
+3. Start the C128 with S-Video: the 1702 shows the C128's 40-column screen in colour on Y/C and on composite; switch the System Mode to NTSC (and
+   PAL-60, NTSC-50 if at hand): the set keeps the picture (NTSC for 60 Hz, PAL for 50 Hz). Then RGB on the Sony: the C128's picture over SCART RGB.
+4. The C64SCPU: the same as step 3, one standard is enough.
+5. Off: no picture on either set.

@@ -50,8 +50,8 @@ Not taken: `vdc_peek.vhd` (the MEGA65's HyperRAM/REST window), their `vdcram.v` 
 - `c64_bus_arbiter_c128.v`, `c64_pla_c128.v`, `cpu6510_c128.v`: copies of `vendor/icepi/c64_bus_arbiter.v`, `c64_pla.v`, `cpu6510.v` (GPL-3.0-or-later) with the
   C128 map, the 2 MHz bus cycles, the 8502's port bit 6.
 - `c64_top_c128.v`, `c64_core_c128.v`, `c64_mem_c128.v`, `layer2_c128.v`: copies of the `cores/c64u` files, cut down and extended.
-- `mono/c128_yc.v` (T140, 2026-10-30): derived from `vendor/mister/yc_out.sv` (Mike Simone, GPL-2.0-or-later): the same colour matrix, carrier, PAL switching
-  and burst, rebuilt with the constant multiplications in DSP48s, a 26-bit carrier and fewer register stages. `mono/c128_avout.v` (T140): ours.
+- `mono/c128_avout.v` (T140, T259 P5): ours. The words come from `cores/common/av_port.v` and `av_guard.v` (T259 P5, ours, written from the standards);
+  the T140 encoder `mono/c128_yc.v` (derived from `vendor/mister/yc_out.sv`, GPL-2.0-or-later) and `mono/c128_avpins.v` are gone with it.
 - `mono/top.v` (T140 D1, T164 WP18): copy of the host copy's `top.v` (`mono/host/top.v`, the A500's set) with the A/V port added and `c64_type` 1 (`mono/top.v.diff`). The Ethernet cut of T140 Q2b is the host's `NO_NET` / `g_net`; the C128 fork of `ultimate_sys.vhd` is gone.
 - `iec_bus_c128.v` (T170): copy of `cores/c64u/iec_bus_c64u.v` (ours) with the SRQ line and the trace taps. `c128_iecfs.v` (above), `c128_iectrace.v` (T170 D2, the bus trace): ours.
 - `mono/` (the flat build `build_mono.tcl`, `iec_srq_pins.xdc` (T170, the SRQ input's ball), `stubs/`, `reports/`), `sim/` (benches), `core.toml`, `core_sources.tcl`, `c64_core_ooc.xdc`.

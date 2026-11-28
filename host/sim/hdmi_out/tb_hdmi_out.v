@@ -105,7 +105,7 @@ module tb;
     wire [7:0] pxl_rdata, tx_rdata; wire pxe_v, pxe_f, ovl_own;
     wire [2:0] dp, dn; wire cp, cn; wire scl, sda;
     hdmi_out dut (
-        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .cdce_rst(cdce_rst), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(1'b0),
+        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(2'd0), .cdce_rst(cdce_rst), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(1'b0),
         .core_decouple(1'b0),
         .refclk_p(refclk), .refclk_n(~refclk), .data_p(dp), .data_n(dn), .clk_p(cp), .clk_n(cn),
         .scl_low(scl), .sda_low(sda), .i2c_done(i2c_done),

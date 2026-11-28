@@ -9,9 +9,10 @@
 //         0x4F07  the mode hdmi_timing runs (mode_q), 0..11
 //         0x4F08  requests written (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
-//   write/read 0x4F0A  A/V port (T265 P4): b1:0 mode (0 off, 1 RGB, 2 and 3 reserved: they read back and switch the output off), b3:2 standard
-//                  (0 follows the core's measured raster, 1 = 50 Hz, 2 = 60 Hz, 3 = as 0), b7:4 read 0. Reset value 0x01 (RGB on, T265 D9). It is
-//                  held in clk_sys, is not routed through the core and keeps its value across a core start or swap (av_mode / av_std).
+//   write/read 0x4F0A  A/V port (T265 P4, T259 P5): b1:0 mode (0 off, 1 RGB, 2 S-Video: luma on G, chroma on B, composite on R at once; 3 reserved:
+//                  reads back and switches the output off), b3:2 standard (0 follows the core's measured raster, 1 = 50 Hz, 2 = 60 Hz, 3 = as 0; 50 Hz
+//                  goes out as PAL, 60 Hz as NTSC, T259 D8), b7:4 read 0. Reset value 0x01 (RGB on, T265 D9). It is held in clk_sys, is not routed
+//                  through the core and keeps its value across a core start or swap (av_mode / av_std).
 // An accepted request (and any change of the effective row, e.g. the family bit) holds vm_rst for 8 clk50 clocks: cdce_mode starts its two
 // writes again, the transmitters follow (top.v), the pixel clock moves, mmcm_pix relocks and hdmi_timing takes mode_pix while its reset is high.
 // The connections to the overlay window are the write decode here and the read mux (rhit / rdata over overlay.v's rdata, one clk_sys after
@@ -34,7 +35,7 @@ module mode_req (
     input  wire        pix_locked,         // any clock
     input  wire        running,            // hdmi_timing.running (clk_pix)
     input  wire [3:0]  mode_q,              // hdmi_timing.mode_q (clk_pix)
-    output wire [1:0]  av_mode,             // clk_sys: A/V port mode (0 off, 1 RGB)
+    output wire [1:0]  av_mode,             // clk_sys: A/V port mode (0 off, 1 RGB, 2 S-Video, 3 off)
     output wire [1:0]  av_std               // clk_sys: A/V standard (0 follow the core, 1 = 50 Hz, 2 = 60 Hz)
 );
 `include "hdmi_modes.vh"

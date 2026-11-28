@@ -16,6 +16,10 @@
 //         0x4F08  requests written to 0x4F00 (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
 //         0x4F0A  the scale in use (scale_pix), 0..2
+//   write 0x4F0A  T259 P5: the A/V port (the host's register, host/mode_req.v): b1:0 mode (0 off, 1 RGB, 2 S-Video + composite, 3 off), b3:2 the
+//                 standard (held, not used: the core's analogue output follows the VIC's raster, mono/c64scpu_avout.v). Write only here: a read of
+//                 0x4F0A stays the scale (T222), so the version stays 3 (4 would claim the Frame follow register, app/video/videomode.cc). It
+//                 touches neither the counters, the refused bit nor the scale. Power-up 0x01 (RGB on, as the host's, T265 D9).
 //   write 0x4F0B  T227 smoothing of the VIC picture: 0 Off, 1 On (any other value is refused and nothing changes). Taken in clk_pix at the next frame
 //                 start like the scale (smooth_pix). Power-up 0 (Off).
 //   read  0x4F0B  the smoothing in use (smooth_pix), 0..1
@@ -45,7 +49,8 @@ module mode_req (
     input  wire        gt_ready,           // any clock
     input  wire        pix_locked,         // any clock
     input  wire        running,            // hdmi_timing.running (clk_pix)
-    input  wire [3:0]  mode_q              // hdmi_timing.mode_q (clk_pix)
+    input  wire [3:0]  mode_q,             // hdmi_timing.mode_q (clk_pix)
+    output wire [1:0]  av_mode             // clk_sys: T259 P5 the A/V port's mode (0x4F0A b1:0)
 );
 `include "scpu_hdmi_modes.vh"
     // ---- clk_sys: the writes
@@ -61,6 +66,9 @@ module mode_req (
         if (we && addr == 15'h4F01 && wdata < 8'd3) begin sc_val <= wdata[1:0]; sc_tgl <= ~sc_tgl; end
         if (we && addr == 15'h4F0B && wdata < 8'd2) begin sm_val <= wdata[0]; sm_tgl <= ~sm_tgl; end
     end
+    reg  [3:0] av_reg = 4'b0001;
+    always @(posedge clk_sys) if (we && addr == 15'h4F0A) av_reg <= wdata[3:0];
+    assign av_mode = av_reg[1:0];
 
     // ---- clk50: take, check, hold
     (* ASYNC_REG = "TRUE" *) reg [2:0] tgl_s = 3'b000;

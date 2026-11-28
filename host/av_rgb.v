@@ -1,6 +1,8 @@
-// T265 P4: the host's RGB out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core) at
-// 15 kHz, in sys_clk (dot4x), black outside the window; csync on SYNCn, FB high while RGB is on; the words are the 565 pixel widened by bit
-// repetition, x 11/16 (shifts and adds, no DSP). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G, AVID_B[9:2] = B (top.v).
+// T265 P4, T259 P5: the host's analogue out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core:
+// apple2, atari800, vc20, T259 D10 / D15) at 15 kHz, in sys_clk (dot4x), black outside the window. The words and the two pins come from the
+// foundation block cores/common/av_port.v (T259 D9): mode 1 RGB (the 565 pixel widened by bit repetition, x 11/16, csync on SYNCn, FB high),
+// mode 2 S-Video (luma on G, chroma on B, composite on R; FB low), PAL or NTSC by the raster's rate (D8), the subcarrier from the System Mode's
+// clock (vmode). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G, AVID_B[9:2] = B (top.v).
 //
 // Raster: its own, 4 sys_clk per dot, 504 x 312 (50 Hz) or 520 x 263 (60 Hz), hsync 37 / 38 dots, three broad vsync lines (the sync
 // timing of cores/c128/mono/c128_avout.v). The window is 1600 sys_clk (400 dots) wide, 91 dots after the sync's edge, 288 (50 Hz) or
@@ -13,7 +15,7 @@
 // are asked for into line RAM A (the first line) and B (the second line of a pair), pair L+1 mod 2; the output reads A and B at the same
 // address every clock, so no word is held. Only format 1 (RGB565) is shown; another format leaves the port black.
 module av_rgb (
-    // the app's register (cpu_clk): mode 0 off / 1 RGB, std 0 follow the core / 1 50 Hz / 2 60 Hz
+    // the app's register (cpu_clk): mode 0 off / 1 RGB / 2 S-Video / 3 off, std 0 follow the core / 1 50 Hz / 2 60 Hz
     input  wire         cpu_clk,
     input  wire [1:0]   r_mode,
     input  wire [1:0]   r_std,
@@ -22,8 +24,9 @@ module av_rgb (
     input  wire [15:0]  r_w, r_h, r_stride,
     input  wire [31:0]  r_front, r_back,
     input  wire         cfg_tgl, front_tgl, back_tgl,
-    // the core's raster (sys_clk), for std 0
+    // the core's raster (sys_clk), for std 0; the System Mode in use (sys_clk), whose clock sys_clk is
     input  wire [8:0]   pix_y,
+    input  wire [1:0]   vmode,
     // the fetcher: the request (toggle, data stable until the next one), its completion and the line RAMs' write port (ui_clk)
     output reg          a_rq_tgl = 1'b0,
     output reg  [26:4]  a_rq_addr = 23'd0,
@@ -36,13 +39,10 @@ module av_rgb (
     input  wire         a_we_a, a_we_b,
     input  wire [7:0]   a_wa,
     input  wire [127:0] a_wd,
-    // sys_clk
+    // sys_clk; the words and pins are av_port's I/O flops
     input  wire         clk,
-    (* IOB = "TRUE" *) output reg [7:0] r_o = 8'd0,
-    (* IOB = "TRUE" *) output reg [7:0] g_o = 8'd0,
-    (* IOB = "TRUE" *) output reg [7:0] b_o = 8'd0,
-    (* IOB = "TRUE" *) output reg       syn_n = 1'b1,
-    (* IOB = "TRUE" *) output reg       fb = 1'b0
+    output wire [7:0]   r_o, g_o, b_o,
+    output wire         syn_n, fb
 );
     // ---- crossings into sys_clk
     (* ASYNC_REG = "TRUE" *) reg [3:0] mo1 = 4'd0, mo2 = 4'd0;
@@ -63,7 +63,7 @@ module av_rgb (
         if (s_fr[2] != s_fr[1]) c_show <= r_front[26:4];
         if (s_bk[2] != s_bk[1]) c_show <= r_back[26:4];
     end
-    wire on = mo2[1:0] == 2'd1;
+    wire on = mo2[1:0] == 2'd1 || mo2[1:0] == 2'd2;         // RGB or S-Video: the window is fetched
 
     // std 0: the core's raster as measured, the highest line number of a frame of pix_y
     reg [8:0] py_d = 9'd0, py_max = 9'd311, py_run = 9'd0;
@@ -164,7 +164,7 @@ module av_rgb (
         end
     end
 
-    // stage 1: the RAMs' output registers (qa / qb) and the lane; stage 2: widen, add; stage 3: average, x 11/16, the pin registers
+    // stage 1: the RAMs' output registers (qa / qb) and the lane; stage 2: widen, add; then av_port (t0 = stage 2: the average, its window, the syncs)
     reg [127:0] qa, qb;
     reg [2:0]   lane1 = 3'd0;
     reg         two1 = 1'b0;
@@ -186,19 +186,13 @@ module av_rgb (
         sg <= {1'b0, wa8[15:8]}  + {1'b0, wb8[15:8]};
         sb <= {1'b0, wa8[7:0]}   + {1'b0, wb8[7:0]};
     end
-    // x 11/16 = (8x + 2x + x) / 16 of the average
-    function [7:0] lvl(input [8:0] sum);
-        reg [7:0] x;
-        reg [11:0] t;
-        begin x = sum[8:1]; t = {1'b0, x, 3'd0} + {3'd0, x, 1'b0} + {4'd0, x}; lvl = t[11:4]; end
-    endfunction
-    reg [1:0] cs_d = 2'd0;
-    always @(posedge clk) begin
-        cs_d  <= {cs_d[0], cs_w};
-        r_o   <= (on && on_p[1]) ? lvl(sr) : 8'd0;
-        g_o   <= (on && on_p[1]) ? lvl(sg) : 8'd0;
-        b_o   <= (on && on_p[1]) ? lvl(sb) : 8'd0;
-        syn_n <= on ? ~cs_d[1] : 1'b1;
-        fb    <= on;
-    end
+    // the syncs as late as the sums: hs = the line's sync (every line), cs = the composite sync
+    reg [1:0] cs_d = 2'd0, hs_d = 2'd0;
+    always @(posedge clk) begin cs_d <= {cs_d[0], cs_w}; hs_d <= {hs_d[0], hc < HS4}; end
+    // DSP = 1: pb_l1's tight resource is LUTs; its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
+    av_port #(.DSP(1)) port (
+        .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(s60),
+        .hs(hs_d[1]), .cs(cs_d[1]), .de(on_p[1]), .rgb({sr[8:1], sg[8:1], sb[8:1]}),
+        .av_r(r_o), .av_g(g_o), .av_b(b_o), .av_syn_n(syn_n), .av_fb(fb)
+    );
 endmodule

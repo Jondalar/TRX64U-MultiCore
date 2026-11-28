@@ -130,8 +130,8 @@ if {[info exists ::env(TRX_STUB)]} {
   }
 }
 read_verilog $host_v
-# T140 D1: the analogue picture (S-Video, composite) on the A/V port: our wrapper and MiSTer's encoder (vendor/mister, GPL v2+)
-read_verilog -sv [list $c64scpu/mono/c64scpu_avout.v $c64scpu/mono/c64scpu_yc.v $c64scpu/mono/c64scpu_avpins.v]
+# T140 D1, T259 P5: the analogue picture (RGB, S-Video, composite) on the A/V port: our raster wrapper, the foundation block and the timing guard (cores/common)
+read_verilog -sv [list $c64scpu/mono/c64scpu_avout.v $common/av_port.v $common/av_guard.v]
 read_vhdl -library work $gvhdl
 
 # the core (core_read of core_sources.tcl, without its out-of-context XDC)

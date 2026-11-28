@@ -113,7 +113,7 @@ module top #(
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
-    // T265 P4: the A/V port's THS8136 DAC, RGB out of the host (hdmi_out's av_rgb). Three 8 bit words, MSB first, names map (T259 5)
+    // T265 P4, T259 P5: the A/V port's THS8136 DAC, RGB or S-Video and composite out of the host (hdmi_out's av_rgb). Three 8 bit words, MSB first, names map (T259 5)
     output wire [9:2]  AVID_R, AVID_G, AVID_B,
     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
 );
@@ -1406,7 +1406,7 @@ module top #(
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
     hdmi_out #(.SMOOTH(1)) hout (
-        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
+        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(vmode_sys),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
         .refclk_p(HDMI_REFCLK_P), .refclk_n(HDMI_REFCLK_N),
         .data_p(HDMI_DATA_P), .data_n(HDMI_DATA_N), .clk_p(HDMI_CLK_P), .clk_n(HDMI_CLK_N),

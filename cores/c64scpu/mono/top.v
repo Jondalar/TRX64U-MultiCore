@@ -114,8 +114,8 @@ module top #(
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
-    // T140 D1: the A/V port's THS8136 DAC, S-Video and composite out of c64scpu_avout. Three 8 bit words, MSB first
-    // (balls and channel assignment from the boundary scan of 2026-09-30, bit order inside a channel not yet measured: avid_pins.xdc)
+    // T140 D1, T259 P5: the A/V port's THS8136 DAC, RGB or S-Video and composite out of c64scpu_avout (cores/common/av_port.v). Three 8 bit
+    // words in the names map, MSB first (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: avid_pins.xdc)
     output wire [9:2]  AVID_R, AVID_G, AVID_B,
     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
 );
@@ -1404,6 +1404,7 @@ module top #(
     // GTPs. T222: every row of U16 D2 and the scale at 0x4F01; the request is held to the System Mode's family and to the seven VIC-locked rows
     // (this core's mode_req is a C64-type one without a switch); vmode gives the encoder the clock rate of the System Mode.
     wire        gt_ready, video_locked_s;
+    wire [1:0]  av_mode;                    // T259 P5: mode_req's write of 0x4F0A b1:0 (cpu_clk), for c64scpu_avout
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .fam_v60(mc_cdce_v60), .vmode(vmode),
@@ -1421,22 +1422,18 @@ module top #(
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
-        .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
-    // T140 D1: the VIC's native picture as S-Video and composite on the A/V port (HDMI and analogue at the same time). The DAC words
-    // change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a clock later.
-    wire [7:0] av_y, av_c, av_cv;
+    // T140 D1, T259 P5: the VIC's native picture as RGB, or S-Video and composite, on the A/V port (HDMI and analogue at the same time), the mode
+    // from mode_req's 0x4F0A (av_mode). The DAC words change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a
+    // clock later.
     c64scpu_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .pix(pix_color), .px(pix_x), .py(pix_y),
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .pix(pix_color), .px(pix_x), .py(pix_y),
         .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
-        .y_o(av_y), .c_o(av_c), .cv_o(av_cv)
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
     );
-    // which word goes to which ball: c64scpu_avpins.v (T140 D24: the luma pin carries the Y word, the board found Y and CV on the wrong groups)
-    c64scpu_avpins avpins (.y(av_y), .c(av_c), .cv(av_cv), .AVID_R(AVID_R), .AVID_G(AVID_G), .AVID_B(AVID_B));
-    assign AVID_SYNCn = 1'b1;           // the sync is in the Y and CV words
-    assign AVID_FB    = 1'b0;
     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
 
