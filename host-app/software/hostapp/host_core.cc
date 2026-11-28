@@ -479,9 +479,9 @@ int hc_direct_toggle(void)
     return hc_cfg_save();
 }
 
-void hc_av_set(bool on)
+void hc_av_set(int mode)
 {
-    g_cfg.vid_av = on ? 1 : 0;
+    g_cfg.vid_av = mode < 0 ? 0 : mode > 2 ? 1 : mode;
     hc_cfg_save();
     hv_av_apply(g_cfg.vid_av);
 }

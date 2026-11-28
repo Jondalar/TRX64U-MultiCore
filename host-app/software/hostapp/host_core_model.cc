@@ -273,7 +273,18 @@ public:
     int field_set(const char *key, const char *value, char *why, int n) override
     {
         int kind = hc_set_kind_of(key);
-        if (kind == SK_DIRECT || kind == SK_AUTO || kind == SK_PROTECT || kind == SK_FTP || kind == SK_AV) {
+        if (kind == SK_AV) {                              // T259 P5: Off, RGB or S-Video by name; on is RGB as before
+            int m = !strcasecmp(value, "off") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "rgb") || !strcasecmp(value, "on") || !strcmp(value, "1") ? 1
+                  : !strcasecmp(value, "s-video") || !strcasecmp(value, "svideo") || !strcmp(value, "2") ? 2 : -1;
+            if (m < 0) {
+                snprintf(why, n, "off, rgb or s-video");
+                return 1;
+            }
+            hc_av_set(m);
+            touched();
+            return 0;
+        }
+        if (kind == SK_DIRECT || kind == SK_AUTO || kind == SK_PROTECT || kind == SK_FTP) {
             bool want;
             if (!parse_bool(value, &want)) {
                 snprintf(why, n, "on or off");

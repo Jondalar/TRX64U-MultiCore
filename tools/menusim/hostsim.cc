@@ -8,12 +8,16 @@
 #include "host_rig.h"                       // the tree's tests/hostapp (run.sh puts it on the include path)
 #include "keyboard.h"
 #include "simwin.h"
+#include "guard.h"
 
 extern void hostui_test_init(const char *cfgtext);
 extern uint32_t hostui_test_key(int k);
 extern void hostui_test_pump(void);
 extern void hostui_test_mode(int sys, int hdmi);
 extern int hostui_test_dump(char *out, int max);
+
+// hostui.cc reads the guard word block the boot ROM left (guard_board.cc); the simulator has none: a start by something else
+const GuardInfo &guard_info(void) { static GuardInfo g; return g; }
 
 struct Opts {
     const char *tree = 0, *mode = "1080p", *keys = 0, *shot = 0;      // 1080p: the mode stored as the user's choice, as the core simulator's default

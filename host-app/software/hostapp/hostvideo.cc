@@ -32,11 +32,11 @@ static void ensure(void)
     }
 }
 
-void hv_av_apply(int on)
+void hv_av_apply(int mode)
 {
     ensure();
     if (io && io->gw_av_write) {
-        io->gw_av_write(on ? 1 : 0, 0);
+        io->gw_av_write(mode < 0 ? 0 : mode > 2 ? 1 : mode, 0);          // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
     }
 }
 

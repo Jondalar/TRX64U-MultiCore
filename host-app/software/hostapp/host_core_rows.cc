@@ -944,8 +944,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     }
     case SK_AV:
         name = hc_set_name(SK_AV);
-        snprintf(v, sizeof(v), "%s", cfg.vid_av ? "RGB" : "off");
-        help = "The menu and the cores' pictures on the A/V port, for a SCART RGB cable. off: nothing on the port. Saved at once.";
+        snprintf(v, sizeof(v), "%s", cfg.vid_av == 2 ? "S-Video" : cfg.vid_av ? "RGB" : "Off");
+        help = "The A/V port: RGB for a SCART cable, S-Video (luma, chroma and composite) for a monitor or TV with Y/C or composite input, Off: nothing on the port. A core's Analog setting 'from Host' takes this one. Saved at once; RGB at power-on.";
         break;
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
@@ -994,7 +994,6 @@ bool hc_set_toggle_state(int kind)
     case SK_DIRECT: return hc_cfg().direct;
     case SK_AUTO: return hc_cfg().countdown > 0;
     case SK_PROTECT: return flashprot_enabled();
-    case SK_AV: return hc_cfg().vid_av != 0;
     case SK_FTP: return ftp_state_now().on;
     }
     return false;
