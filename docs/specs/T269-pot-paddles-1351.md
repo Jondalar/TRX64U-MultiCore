@@ -1,6 +1,6 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** PROPOSED (2026-11-28).
+**Status:** DECIDED (2026-11-28).
 **Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/common/`; the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): PROPOSED 11-28 (#146): spec only; Q1-Q5 open; gateware with T259 P6 in one full build
+Open (one line, as in the TODO table): DECIDED 11-28 (#146): c128, c64scpu, vc20 + USB mouse as 1351; building with T259 P6
 
 ---
 
@@ -86,7 +86,15 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 | S7 | P5 | nothing in port 1: the S1 loop shows 255; a USB pad's B button reads 0 in $D419 while held | board |
 | S8 | P6 | the full build of T259 P6: `=== core c128: WNS` ≥ 0, the same for c64scpu and vc20, no `FAILED` | CI build log |
 
-## §3 Decision (proposed)
+## §3 Decision
+
+- **Scope (Alex, 2026-11-28, translated): "#146 then only into the 8-bit C= cores, please."** That is the c128, the c64scpu and the vc20;
+  the c264 and the pet have no POT inputs (§1), the Amiga and the other cores are out.
+- **The USB mouse as a 1351 goes into the same build (Alex, 2026-11-28, translated, on Q2): "Right away, yes."**
+- Built without benches, wired and parsed, then the builder (Alex, 2026-11-28, translated: "Just build the stuff in, off to the
+  builder. Forget this whole test aria.").
+
+The design as proposed:
 
 - **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/common/c64_redip_sid_pot.v` (module
   `c64_redip_sid_pot`), identical to `vendor/icepi/c64_redip_sid.v` plus the output `pot_dis` from `sid_api`'s `pot_discharge`. The
@@ -114,11 +122,11 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 
 ### Open questions for Alex
 
-1. Q1: The first `POT_PINS` value is DIS low + ADJ high for the discharge (T175 data), changeable by `.cor` re-pack: agreed?
-2. Q2: The USB mouse as a 1351 (D3, D4) in this build, or only the real port now?
-3. Q3: The VC-20's paddles (D5) in this build?
-4. Q4: USB mouse override on automatically while a USB mouse is plugged (as Gideon's `C64_MOUSE_EN_1`), or a row in the core's menu?
-5. Q5: The real-port steps (S1-S5) need a 1351 and paddles: the tester of #146, or does Alex have them now?
+1. ~~Q1~~ Taken: DIS low + ADJ high (T175 data); a `.cor` re-pack changes it without a Vivado run.
+2. ~~Q2~~ Answered (Alex, 2026-11-28, translated): "Right away, yes." The USB mouse as a 1351 (D3, D4) is in this build.
+3. ~~Q3~~ Answered by the scope (Alex, 2026-11-28, translated): "#146 then only into the 8-bit C= cores, please." The VC-20 is one: D5 is in.
+4. ~~Q4~~ Taken: on automatically while a USB mouse is plugged, as Gideon's firmware does (`C64_MOUSE_EN_1`); a menu row only if Alex asks.
+5. Q5: the real-port steps (S1-S5) need a 1351 and paddles: the #146 tester's devices; Alex checks the USB mouse (S6).
 
 ## §4 Out (to decide with Alex)
 
