@@ -334,3 +334,9 @@ Open questions: none (Q1 = D4, Q2 = D5, Q3 = D6, Q4 = D7).
   guard page names it (`host_core_flow_guard.cc`). The flash copy keeps `/Flash/trx/hostrecovery.app` (`guard.h` GUARD_COPY); the recovery
   program's own build files (`ci/trxapps.sh`, `ci/lane.sh`) are a different file and keep their names. Units: `tools/test_make_release_mc.py`
   OK (22), `ci/test_prerelease.sh` ok. Proof: the first green pre-release of main (T239.5 D27).
+
+**State 2026-11-28 (main-3624ec20):** P1-P5 are on `main` (merged with T239.3/T239.5, #152-#167); the branch `t265` is history. S1 board
+2026-11-28 (Alex, Board Test page, card "Install the host update": the `.txu` from `/SD/txu`, power off and on, the host starts and names
+3624ec20); S8 WNS +0.126 ns (above); S9 and S10 by the matrix and the first green main pre-release (T239.5 D27). Open: S2-S5 (the guard
+and the recovery on the board), S6 (not decidable from 11-28: the host installed before may already have written the record), S7 (the
+host's RGB on the Sony with a DFX core; T259 P5 changes `av_rgb.v`, so S7 is taken with T259's board step).
