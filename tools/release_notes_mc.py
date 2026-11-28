@@ -136,7 +136,6 @@ PARAS = {
         "Needs the **SuperCPU ROM** in `cores/c64scpu/roms/`: `scpu64.rom` (131,072 bytes; 65,536 or 262,144 bytes and the names",
         "`scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom` work too), and the three C64 ROMs `basic-901226-01.bin`, `kernal-901227-03.bin`",
         "and `chargen-901225-01.bin`. The 1541 and 1581 ROMs and the JiffyDOS ROMs are optional: they are for the drives.",
-        "The analogue output powers up in RGB: for a Y/C (S-Video) or composite set set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**.",
     ],
     "amiga1200": [
         "Needs its own copy of a Kickstart in `cores/amiga1200/roms/` (not shared with the Amiga core): one `.rom` of 256 or 512 KB. Its **Auto**",
@@ -145,7 +144,6 @@ PARAS = {
     "c128": [
         "Needs **one system ROM image** of exactly 73,728 bytes in `cores/c128/roms/`, named",
         "`boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`. Hold **C=** at the start for the C64 mode.",
-        "The analogue output powers up in RGB: for a Y/C (S-Video) or composite set set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**.",
     ],
     "vc20": [
         "Needs three files in `cores/vc20/roms/`: the **PAL** Kernal (8,192 bytes) as `kernal.bin`, Basic (8,192) as",
@@ -564,6 +562,11 @@ def render(a, cors, bit_len, alen, dest):
         w("- **%s:** %s" % (c["title"], MEDIA[c["id"]]))
     w("")
     w("No core mounts a disk, an `.adf` or an `.hdf` by itself: mount what you want from the menu.")
+    w("")
+    w("**Analogue picture (the A/V port, T259):** every core and the host menu put their picture out on the A/V port as well. It powers up in")
+    w("RGB (SCART): for a Y/C (S-Video) or composite set, set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**. PAL is")
+    w("50 Hz and NTSC 60 Hz, as the machine runs; a 31 kHz picture (some Amiga modes) stays black on the port. For the menu on a television, pick")
+    w("the **576p** (PAL) or **480p** (NTSC) picture row.")
     w("")
     w("**Back to the host menu:** in the common menu, **F8** System, \"Return to host menu\" - no power cycle needed.")
     w("TRX64 and C64U: switch the power off and on.")
