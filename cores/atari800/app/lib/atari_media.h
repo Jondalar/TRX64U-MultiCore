@@ -13,7 +13,13 @@ struct AtariState {
     char cart_name[56];
     char disk_spec[SIO_DRIVES][FS_PATH_MAX + 8];      // T180 D2: what is in each drive in the words of the stored mounts: the path, or "xex <path>" for a boot disk made of a .xex
     char cart_path[FS_PATH_MAX];                  // ... and the cartridge's path
-    explicit AtariState(CoreIo *io) : link(io), sio(&link, disk), cart_mode(0)
+    // T108 D7: the setting "BASIC" (atari800.set_basic, false = Off) and OPTION (F5) held in the application's key matrix since the last cold start, with the frames
+    // the machine has run since (A8_FRAMES, counted by the service from `opt_last`)
+    bool basic;
+    bool opt_held;
+    uint8_t opt_last;
+    uint16_t opt_frames;
+    explicit AtariState(CoreIo *io) : link(io), sio(&link, disk), cart_mode(0), basic(false), opt_held(false), opt_last(0), opt_frames(0)
     {
         for (int i = 0; i < SIO_DRIVES; i++) { disk[i] = 0; disk_spec[i][0] = 0; }
         cart_name[0] = 0;

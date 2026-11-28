@@ -1,7 +1,7 @@
 # T108 — the Atari 800 XL starts what you give it: a disk, an executable or a cartridge
 
-**Status:** IN PROGRESS. D1 built and green 2026-10-17 (S1, S2, S4 and their controls, §5); S3, S5-S8 open then (S8 closed 2026-11-18). 2026-10-28 (Alex): the cartridge works on the board; S8 still needs a game from D1: and a .xex. **2026-11-15 sync:** the application stop of 5.6 (2026-10-23) is overtaken: the Atari application ran on the board on 2026-11-01 (`.atr` boots, README of 11-02) and its menu row (floppy LED) passed on 2026-11-04 (T159, 76ad599fa); the native tests for S5-S7 exist (`tests/coreapp/test_atari_xex.cc`, `test_atari_media.cc`, `test_atari_sio.cc`) but this sync did not re-check that each §2 scenario has its proof, and S3 (OPTION/BASIC off) and S8 (a .xex, a game from D1: with a photo) have no recorded pass; not DONE. The row's "recheck the 10-23 app stop" is outdated. **2026-11-18:** S8 closed as done (shipped and in use, end of §5); its run with BASIC off goes with S3, which stays open (`coreapp/cores/atari800.cc` has no BASIC setting).
-**Repo:** TRX64U-MultiCore — the core application (`coreapp/cores/atari_*.cc`), the core's SIO and console
+**Status:** IN PROGRESS. D1 built and green 2026-10-17 (S1, S2, S4 and their controls, §5); S3, S5-S8 open then (S8 closed 2026-11-18). 2026-10-28 (Alex): the cartridge works on the board; S8 still needs a game from D1: and a .xex. **2026-11-15 sync:** the application stop of 5.6 (2026-10-23) is overtaken: the Atari application ran on the board on 2026-11-01 (`.atr` boots, README of 11-02) and its menu row (floppy LED) passed on 2026-11-04 (T159, 76ad599fa); the native tests for S5-S7 exist (`tests/coreapp/test_atari_xex.cc`, `test_atari_media.cc`, `test_atari_sio.cc`) but this sync did not re-check that each §2 scenario has its proof, and S3 (OPTION/BASIC off) and S8 (a .xex, a game from D1: with a photo) have no recorded pass; not DONE. The row's "recheck the 10-23 app stop" is outdated. **2026-11-18:** S8 closed as done (shipped and in use, end of §5); its run with BASIC off goes with S3, which stays open. **2026-11-28:** D7 built (the F5 row "BASIC", Off by default; unit `a8_basic`, 5.8); S3 waits for the board step of 5.8 (Boulder Dash from D1:). The menu key (C= + CTRL + RESTORE) does nothing on the board (5.9, open).
+**Repo:** TRX64U-MultiCore — the core's application (`cores/atari800/app/lib/atari*.cc`, its own app since T239.5 D15), the core's SIO and console
 inputs (`cores/atari800/trx/`), a new simulation under `cores/atari800/sim/`, `ci/sims.txt`.
 **Number:** T108 (registry: the table in `TODO.md`).
 **Origin:** Alex at the board, 2026-10-16, after Boulder Dash would not start: "Hm ... Spec ? ATARI 800
@@ -122,7 +122,7 @@ and is **not** checked in — only generated disks are.
 - **D7 The setting is an F5 row "BASIC", Off by default** (Alex, 2026-11-28, after the Boulder Dash finding of 5.7, translated: "Can this not become
   an option in the menu under F5, how it should behave?" - shown the default Off, games run at once, BASIC is the exception: "ok"). A core setting of the
   machine (F5, `when = reset`, like "RAM size"); with Off the application holds F5 (OPTION) itself across every cold start, the menu's "Mount D1: and cold
-  start" included, and lets it go after about 0.5 s; a warm reset needs nothing (the OS keeps BASICF). Core library and TOML only (D24).
+  start" included, and lets it go after about 0.5 s; a warm reset needs nothing (the OS keeps BASICF). Core library and TOML only (D24). **Built 2026-11-28** (5.8).
 - **D4 The answer time is a number in the report.** The bench prints the worst answer time per run, as
   the Amiga's audio bench prints its worst pitch deviation. A regression in the application's loop then
   shows up as a number before anyone hears about it from the board.
@@ -325,3 +325,35 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
 - Two GHDL benches (`cores/atari800/sim/machine/run.sh osbasic|osoption`, branch `a8-boulder`, not committed yet) boot the real OS in the core with and
   without OPTION and check RAMTOP and the display list; their result is recorded here when they end.
 
+
+### 5.8 D7 built (2026-11-28, branch `a8-basic`)
+
+- The row: `cores/atari800/app/desc.toml` and `cores/atari800/app/lib/atari800.cc`, "BASIC" after "Video standard", values Off / On, default Off,
+  `when = "reset"`, operation `atari800.set_basic`. The operation keeps the value in `AtariState::basic`; nothing goes to the core.
+- The hold: `a8_release` is the release of every cold start (`boot.cc` release_core: the start, Cold start, Reload ROMs, Reload core, "Mount D1: and
+  cold start", Run of a `.xex`, a cartridge in or out). With Off it writes m[0] = 0x40 (F5, `a8_keys.vhd` `coption <= keys(6)`) into the application's
+  key matrix (`CoreIo::matrix_keys`) before CTRL = 0 and the release of the reset, and keeps the low byte of `A8_FRAMES`. The service
+  (`atari800.service`, every 5 ms, not while the menu holds the machine) adds up the frames and writes the matrix to zero after 25 (0.5 s PAL, 0.4 s
+  NTSC). The frame counter counts on the machine's clock enable, which the hold stops (`a8_core.vhd`), so a cold start from the menu counts from the
+  close of the menu. A warm reset (`a8_warm_reset`) does not call the release: no F5. With On the release writes no F5; only a key that an earlier Off
+  start left down goes up.
+- The BASIC ROM stays `required = true`. Read from the code: an optional ROM without a file is ROM_ABSENT (`romfind.h`), `boot_put_roms` skips it and
+  tells nobody, the BASIC array keeps what the core holds, and with the row at On the OS maps that array at $A000. To refuse On without the file is new
+  code for a case nobody asked for.
+- Proof (native, run once on the Mac, `CA_UNITS=a8_basic`): `test_atari_basic: 52 checks, 0 failed`. Off: F5 down before the last `mode_unreset` of
+  the start, still down after 24 frames (across the 8-bit wrap), up at 25, once; a warm reset writes nothing; the menu's Cold start and "Mount D1: and
+  cold start" (the browser's first `.atr` action through `ops_run_bound`) hold it again; ten service calls without frames keep it down; switched to On,
+  the next cold start lets it go. On from the `.cfg`: no matrix write at the start, at a cold start or from the service. The goldens
+  `menu_atari800.txt`, `ids_atari800.txt` and `keywalk_atari800.txt` are written again (UPDATE_GOLDEN, a8_desc and a8_keywalk PASS); in the menu dump
+  the new row is the only change.
+- Not checked: the RISC-V build, the other CI units (a8_descgen compares the record with the descriptor, a8_uicover walks the new row), the emulator
+  picture of the F5 page (ux-review), the board. The machine's side of S3 ($A000 holds RAM after the boot) is the `osoption` bench of 5.7 or the
+  board step.
+- Board step: start the Atari 800 XL, leave F5 "BASIC" at Off, F3 `boulderdash.atr`, "Mount D1: and cold start". Expected: the trainer menu with a
+  readable scroll text. Control: "BASIC" On, Cold start: the `READY` prompt.
+
+### 5.9 The menu key does nothing (2026-11-28, board test of main-3624ec20)
+
+- Board (Alex): "Start Atari 800 XL. Type a line. Hold C= and CTRL, press RESTORE, and again." Expected: the menu opens and closes. Alex: "The keys
+  do 'nothing' except the screen flickers once" (translated). The same keys open the menu on the Apple IIe, the CPC and the ZX of the same package;
+  the emulator round (`tests/coreapp/emu/core_round.sh`, `cores/atari800/app/ue2emu.toml`) opened and closed the Atari's menu with them.
