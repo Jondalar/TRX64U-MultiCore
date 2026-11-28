@@ -54,6 +54,7 @@ struct Opts {
     const char *core = 0, *desc = 0, *mode = "1080p", *keys = 0, *shot = 0, *toml = 0, *ops = 0, *stick = 0, *root = ".", *say = 0, *msg_title = 0, *msg_text = 0, *stats = 0, *shots = 0;
     const char *loading = 0;                                                         // T239.3 D41: --loading DIR[,N], a folder a job still fetches: its list fails N times (default 1000) and says loading
     bool paused = false, stopped = false, elements = false;                         // T256: the PAUSED tag over the still; the places of the elements of the UI TOML
+    bool av = false;                                                                 // T259 P5: --av, the gateware has the A/V port register (the Analog row); the simulator has no gateware, so it is off unless asked
     bool picture = false;                                                            // T256: --picture X,Y,W,H, the running picture of a frame-buffer core on the canvas (the still has its geometry)
     int pic[4] = { 0, 0, 0, 0 };
     int scale = 0;
@@ -64,7 +65,7 @@ static void usage(void)
 {
     fprintf(stderr, "menusim <core>|--desc FILE [--root TREE] [--mode 1080p|1080p60|720p|720p60|576p|480p|800x600|1024x768|1280x1024] [--toml FILE] [--ops FILE]\n"
                     "        [--stick FILE] [--scale N] [--keys K1,K2,... --shot out.png] [--stats FILE] [--shots DIR] [--say TEXT] [--message TITLE TEXT]\n"
-                    "        [--paused] [--stopped] [--elements] [--picture X,Y,W,H] [--loading DIR[,N[,REASON]]]\n"
+                    "        [--paused] [--stopped] [--elements] [--av] [--picture X,Y,W,H] [--loading DIR[,N[,REASON]]]\n"
                     "        keys also: FIND:text SEL:n GOTO:F3/tab (the main loop's goto_screen to a place) LIBDIR:/path (lib.show: the Library opens there) PUMP:n (n passes of the menu's clock)\n");
     exit(2);
 }
@@ -168,6 +169,7 @@ static bool make_menu(const CoreDesc *src, Menu *m, std::string *why, uint32_t *
     struct Held { DescRecord rec; std::vector<uint8_t> bytes; CoreDesc out; MenuMerge mm; CoreCtx c; };
     Held *h = new Held();                                     // lives for the run: the menu points into it
     PictureEnv env = { EDID_ROW_MASK, 0, true, mode.sys };
+    env.av = o.av;                                            // T259 P5: the board sets it from the gateware (status bit 6 of 0x4F06, video_gw_has_av); there is no gateware here: off, --av turns the Analog row on
     CoreDesc *ext = board_desc(src, &env);
     *rec_n = 0;
     if (o.toml) {
@@ -551,6 +553,7 @@ int main(int argc, char **argv)
         else if (a == "--say") { o.say = val(); }
         else if (a == "--loading") { o.loading = val(); }
         else if (a == "--paused") { o.paused = true; }
+        else if (a == "--av") { o.av = true; }
         else if (a == "--stopped") { o.stopped = true; }
         else if (a == "--elements") { o.elements = true; }
         else if (a == "--picture") { if (sscanf(val(), "%d,%d,%d,%d", &o.pic[0], &o.pic[1], &o.pic[2], &o.pic[3]) != 4) usage(); o.picture = true; }

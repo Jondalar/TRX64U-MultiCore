@@ -14,6 +14,7 @@
 #define SCALE_OP   "scale.apply"           // T107 D8
 #define SMOOTH_OP  "smooth.apply"          // T164 Q3
 #define FOLLOW_OP  "follow.apply"          // T234
+#define ANALOG_OP  "analog.apply"          // T259 P5 D12
 
 // T164 G11-G14: what the application knows about the screen and the gateware when it builds the items.
 struct PictureEnv {
@@ -25,26 +26,28 @@ struct PictureEnv {
     bool vic_smooth;          // T227: that gateware also smooths (video_gateware_vic_smooth(), register 0x4F0B): the Scale item gets a Smoothing item after it
     bool follow;              // T234: the gateware has Frame follow (video_gateware_follow(), register 0x4F02): a frame-buffer core gets the item Frame follow after the others. Last: the initialisers of the tests leave it 0
     bool no_edid;             // T235 §5: no EDID or a corrupt one (mask is then EDID_LIST_NONE, which a valid EDID naming exactly the six television rows gives too). Last, as follow
+    bool av;                  // T259 P5: the gateware has the A/V port register (video_gateware_av(), 0x4F0A): every core gets the item Analog. Last, as follow
 };
 
 // out = *d with the Picture item after d's own settings; for every frame-buffer core on a host whose gateware scales (env->gateware), Scale and
 // Smoothing follow it; a core whose picture is the VIC (no frame buffer) on a gateware with the VIC scaler (env->vic_scale, T222) gets Scale (0x4F01), and Smoothing too when env->vic_smooth (T227, 0x4F0B). `store` holds the merged array (SETTINGS_MAX items) and has to outlive `out`. Returns null, or the reason when the core has no
 // room for the items or declares a key itself. The menu, the boot sequence and the settings read the merged copy (CoreCtx::desc points at it), never
-// the table's original. On the gateware path (env->gateware, not the VIC path) the Picture list is Auto and every row of the mode table at its own rate, the machine's rate first within a resolution (T235; the mask only marks the rows the screen names); without it, and on the VIC path, the resolutions of video_modes_hdmi_list() for the mask and the machine's family (D11a, Q6);
+// the table's original. The Picture list is "Default from Host", "Default from EDID" and the resolutions of video_modes_hdmi_list() for the mask and the machine's family (D11a, Q6; T259 D12, T235 D4: no rate in the choice, the rate is the machine's). On a gateware that has the A/V port register (env->av) the item Analog follows the others (from Host, Off, RGB, S-Video; T259 D12, D13);
 // env null: every row, no gateware.
 const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, const PictureEnv *env = 0);
 // The board's answer, for run.cc: reads the EDID and probes the gateware.
 void picture_env_read(PictureEnv *env, int sys);
 
-// T187 D5: what the mode list of the Picture page shows (PictureModes, picmodes.h; the host fills the same struct): row 0 Auto, row n the n-th entry
-// of the Picture list (the order of the item's values): on the gateware path outside the VIC path (T235) every row of the mode table at its own rate, else a resolution.
+// T187 D5: what the mode list of the Picture page shows (PictureModes, picmodes.h; the host fills the same struct): row 0 Default from Host, row 1 Default from EDID, row n + 1 the n-th
+// resolution (the order of the item's values).
 void picture_modes(CoreCtx *c, PictureModes *out);
 
 // Index of the Picture item in c->desc->settings, -1 when the descriptor is not an extended one.
 int picture_index(const CoreDesc *d);
 
-// The item's apply (WHEN_LIVE). value 0 is Auto: the mode the host is set to (host.cfg [Video] Mode, read at picture_start; D10c) when the screen takes it,
-// else the mode the host handed over, else the best the screen offers (D11c; without the gateware the core's own wish); value n is the n-th entry of the list (a table row at its own rate on the gateware path outside the VIC path, T235; else a resolution). Sets the mode when it differs from the one the picture is in, then lets the scale
+// The item's apply (WHEN_LIVE). value 0 is Default from Host: the mode the host is set to (host.cfg [Video] Mode, read at picture_start; D10c) when the screen takes it,
+// else the mode the host handed over, else the best the screen offers (D11c; without the gateware the core's own wish); value 1 is Default from EDID: the screen's preferred (native) mode;
+// value n + 1 is the n-th resolution of the list, at the machine's rate (T259 D12). Sets the mode when it differs from the one the picture is in, then lets the scale
 // and the position follow, and starts the confirm-or-revert wait of Q7 (picture_service).
 void picture_apply(CoreCtx *c, int value);
 
@@ -52,16 +55,18 @@ void picture_apply(CoreCtx *c, int value);
 int scale_index(const CoreDesc *d);
 int smooth_index(const CoreDesc *d);
 int follow_index(const CoreDesc *d);                 // T234: -1 when the gateware has no Frame follow
+int analog_index(const CoreDesc *d);                 // T259 P5: -1 when the gateware has no A/V port register
 void scale_apply(CoreCtx *c, int value);
 void smooth_apply(CoreCtx *c, int value);
+void analog_apply(CoreCtx *c, int value);            // T259 P5 D12: 0 from Host (the host's F8 row Analogue out, boot.cfg video=), 1 Off, 2 RGB, 3 S-Video: written to 0x4F0A
 void follow_apply(CoreCtx *c, int value);            // T234: 0 Off (the host's standard 50 Hz rows, no follow loop), 1 On (T188); the gateware re-tunes like for a mode change
 
 // Start-up: the application is in `hdmi_now` (what the host handed over, -1: nothing) in system `sys` (-1: nothing).
-// Takes the mode the stored choice says (Auto when there is none), through the same path as a change at run time.
+// Takes the mode the stored choice says (Default from Host when there is none), through the same path as a change at run time.
 // Returns the mode the picture is in.
 int picture_start(CoreCtx *c, int sys, int hdmi_now);
 
-// T224 D2/D3: "Boot safe graphics mode". Puts Picture = Auto, Scale = Integer, Smoothing = Off in force for this run (Settings::override_value: nothing is written, the stored values
+// T224 D2/D3: "Boot safe graphics mode". Puts Picture = Default from Host, Scale = Integer, Smoothing = Off in force for this run (Settings::override_value: nothing is written, the stored values
 // stay in the .cfg); only those of the three the core has. Call after the settings are read and before picture_start. Returns how many it overrode.
 int picture_safe(CoreCtx *c);
 

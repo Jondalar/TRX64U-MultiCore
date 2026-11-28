@@ -1,23 +1,25 @@
-// T140 S2 "the encoder in simulation", for the C128's analogue output (cores/c128/mono/c128_avout.v around MiSTer's yc_out.sv).
+// T140 S2 "the encoder in simulation", for the C128's analogue output (cores/c128/mono/c128_avout.v; since T259 P5 the words come from the
+// foundation block cores/common/av_port.v behind the timing guard av_guard.v, S-Video mode, the levels and the PAL/NTSC choice of T259 D6 / D8).
 // One checker per System Mode (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50), each with its own clock and a model of the VIC's pixel stream
 // (palette index, raster x in dots, raster line; a dot every 4 clocks): 16 colour bars of 25 dots across the 400-dot window, in the
-// palette's own colours (pal_ram's reset contents). The checker watches the three DAC words and measures, per standard:
+// palette's own colours (pal_ram's reset contents). The guard opens after three fields; the checker watches the three DAC words (luma on
+// AVID_G, chroma on AVID_B, composite on AVID_R) and measures, per standard (PAL for the 50 Hz modes 0 and 3, NTSC for the 60 Hz modes 1 and 2):
 //   sync    the Y word is 0 for the sync: width, line period (HT dots x 4 clocks), 3 serrated vsync lines at the expected raster lines,
 //           LT lines per frame; the sync is a pulse (the Y word is back at the blanking level after it)
 //   blank   Y = BLK between the sync and the picture, in the front porch, and on a line outside the picture window
 //   burst   after the sync's trailing edge: amplitude (peak to peak on the C word around 128), frequency (zero crossings, fsc +-4 %),
 //           C = 128 while the sync is low and in the blanking after the burst; the burst of a vsync line is not there
-//   bars    on a line in the middle of the window: Y of each bar = BLK + 11/16 of the BT.601 luma of its palette colour (+-2);
+//   bars    on a line in the middle of the window: Y of each bar = BLK (77) + 11/16 of the BT.601 luma of its palette colour (+-3);
 //           the grey bars (0 1 11 12 15) carry no chroma, the others do, at the colour subcarrier's frequency (+-5 %)
 //   PAL     the burst's phase against a reference at the exact subcarrier moves by +-90 degrees from line to line, the sign
 //           alternating; NTSC: it does not move (+-25 degrees)
 // The final line is PASS tb_c128_avout or FAIL; every check prints "ok" or "FAIL <scenario> ...".
 `timescale 1ns / 1ps
 
-module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parameter real FCLK = 31527777.78, parameter real RUN = 75000000.0)
+module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parameter real FCLK = 31527777.78, parameter real RUN = 160000000.0)
     (output integer o_fail, output integer o_ok);
     localparam bit V60 = (VMODE == 1) || (VMODE == 2);
-    localparam bit PAL = (VMODE == 0) || (VMODE == 2);
+    localparam bit PAL = !V60;                        // T259 D8: the analogue PAL is always 50 Hz, NTSC always 60
     localparam integer HT = V60 ? 520 : 504;
     localparam integer LT = V60 ? 263 : 312;
     localparam integer Y0 = V60 ? 31 : 16;
@@ -25,7 +27,7 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
     localparam integer XS = V60 ? 4 : 5;
     localparam integer WD = V60 ? 38 : 37;
     localparam integer VSL0 = V60 ? 12 : 296;         // raster line of the first serrated sync period
-    localparam integer BLK = PAL ? 77 : 73;
+    localparam integer BLK = 77;                      // T259 D6: 0.3 V in both standards
     localparam real FSC = PAL ? 4433618.75 : 3579545.4545;
     localparam integer LINE = HT * 4;                 // clocks per line
 
@@ -50,8 +52,8 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
     end
 
     wire [7:0] y_o, c_o, cv_o;
-    c128_avout #(.PAL_VINV(1)) dut (.clk(clk), .vmode(VMODE[1:0]), .pix(gp), .px(gx), .py(gy),
-        .pal_clk(clk), .pal_we(1'b0), .pal_addr(6'd0), .pal_wdata(8'd0), .y_o(y_o), .c_o(c_o), .cv_o(cv_o));
+    c128_avout dut (.clk(clk), .vmode(VMODE[1:0]), .av_mode(2'd2), .pix(gp), .px(gx), .py(gy),
+        .pal_clk(clk), .pal_we(1'b0), .pal_addr(6'd0), .pal_wdata(8'd0), .av_r(cv_o), .av_g(y_o), .av_b(c_o), .av_syn_n(), .av_fb());
 
     // ---- the clocks of the sync's leading edge: the model's own time base, to find the pipeline delay
     longint unsigned t = 0;
@@ -83,8 +85,8 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
         else begin nfail = nfail + 1; $display("FAIL M%0d %s", VMODE, what); end
     endtask
 
-    function automatic real lum(input integer r, input integer g, input integer b);   // yc_out's own coefficients: 306 R + 601 G + 117 B
-        lum = ((306 * r + 601 * g + 117 * b) / 1024);
+    function automatic real lum(input integer r, input integer g, input integer b);   // av_port's: (77 R + 150 G + 29 B) / 256, BT.601
+        lum = ((77 * r + 150 * g + 29 * b + 128) / 256);
     endfunction
 
     reg [23:0] pal16 [0:15];
@@ -203,8 +205,7 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
                         zvec(a, b, lead_t, zs, zc);
                         ws = zs * us + zc * uc; wc = zc * us - zs * uc;
                         // burst expressed in the U frame is at 180 +- 45 degrees: Im > 0 means 135 degrees = the +V line
-                        sg = PAL ? ((bwc > 0.0) ? 1.0 : -1.0) : 1.0;
-                        if (PAL) sg = -sg;       // the board's order: V is opposite to yc_out.sv's against the same burst swing (c128_yc VINV)
+                        sg = PAL ? ((bwc > 0.0) ? 1.0 : -1.0) : 1.0;   // the standard's order (T259 D6): the burst's V side is the line's V sign
                         yy2 = lum(pal16[k][23:16], pal16[k][15:8], pal16[k][7:0]);
                         ue = 0.492 * (pal16[k][7:0] - yy2); ve = 0.877 * (pal16[k][23:16] - yy2);
                         ang_e = $atan2(ve, ue); ang_m = $atan2(sg * wc, ws);
@@ -262,10 +263,14 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
 
     // the capture state machine: a period starts at the Y word's fall to 0 and ends at the next one
     reg [7:0] yq = 8'd255;
+    // the guard keeps the port off (every word 0) for its first three fields and opens at a vsync line; the capture starts two lines before the
+    // next frame's vsync, so the first period it finishes is a whole normal line and the first serrated block it sees is whole
+    longint unsigned t_open = 0;
+    always @(posedge clk) if (t_open == 0 && y_o != 8'd0) t_open <= t;
     integer   rec = 0;
     always @(posedge clk) begin
         yq <= y_o;
-        if (t > 20) begin
+        if (t_open != 0 && t > t_open + LINE * (LT - 2)) begin
             if (yq != 0 && y_o == 0) begin               // a leading edge
                 if (cap && n > 8) begin
                     // finish the period before: normal or serrated by its low width
@@ -325,7 +330,7 @@ module tb_c128_avout;
     avchk #(.VMODE(2), .HALF(15.260), .FCLK(32765151.52)) m2 (.o_fail(f2), .o_ok(k2));
     avchk #(.VMODE(3), .HALF(15.829), .FCLK(31584821.43)) m3 (.o_fail(f3), .o_ok(k3));
     initial begin
-        #75000010;
+        #160000010;
         if (f0 + f1 + f2 + f3 == 0 && k0 > 0 && k1 > 0 && k2 > 0 && k3 > 0) $display("PASS tb_c128_avout");
         else $display("FAIL tb_c128_avout: %0d checks failed", f0 + f1 + f2 + f3);
         $finish;

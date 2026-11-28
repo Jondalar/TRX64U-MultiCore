@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 #include "check.h"
+#include "cfgfile.h"
 #include "fakes.h"
 #include "test_core.h"
 #include "cores.h"
@@ -67,14 +68,26 @@ static void layout_table()
     }
 }
 
+// How a .cfg line, a web page or an older release finds its value (settings_ops.cc: the exact label, then the head before a note in brackets).
+static int find_label(const Setting &st, const char *label)
+{
+    for (int v = 0; v < st.nvalues; v++) {
+        if (cfgfile_label_equal(st.values[v], label)) return v;
+    }
+    for (int v = 0; v < st.nvalues; v++) {
+        if (cfgfile_label_head_equal(st.values[v], label)) return v;
+    }
+    return -1;
+}
+
 struct Rig {
     FakeIo io; FakeFs fs; PxRec px; CoreDesc ext; Setting items[SETTINGS_MAX + 4]; CoreCtx c; Settings *st; Video *vid;
     const char *why;
-    Rig(const CoreDesc *d, FakeFs *shared = 0, const char *cfg = "/usb0/cores/x.cfg")
+    Rig(const CoreDesc *d, FakeFs *shared = 0, const char *cfg = "/usb0/cores/x.cfg", const PictureEnv *env = 0)
     {
         if (shared) fs = *shared;
         memset(&c, 0, sizeof(c));
-        why = picture_extend(d, &ext, items);
+        why = picture_extend(d, &ext, items, env);
         c.desc = &ext; c.io = &io; c.fs = &fs;
         st = new Settings(ext.settings, ext.nsettings, d->store, &fs, cfg, 0);
         st->load();
@@ -97,9 +110,10 @@ static void extension()
         CHECK_STR(s.key, "Picture");
         CHECK_EQ(picture_index(&ext), ext.nsettings - 1);
         CHECK_EQ(picture_index(d), -1);                    // the table's descriptor is untouched
-        CHECK_EQ(s.nvalues, 1 + VID_HDMI_COUNT);
-        CHECK_STR(s.values[0], "Auto");
-        for (int m = 0; m < VID_HDMI_COUNT; m++) CHECK_STR(s.values[1 + m], video_hdmi_name(m));
+        CHECK_EQ(s.nvalues, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);            // T259 D12: the two defaults, then the resolutions, no Hz
+        CHECK_STR(s.values[0], "Default from Host");
+        CHECK_STR(s.values[1], "Default from EDID");
+        for (int m = 0; m < VID_HDMI_COUNT; m++) CHECK_STR(s.values[PIC_DEFAULT_ROWS + m], video_hdmi_name(m));
         CHECK_EQ(s.def, 0);
         CHECK_EQ(s.when, WHEN_LIVE);
         CHECK_STR(s.apply, PICTURE_OP);
@@ -108,8 +122,8 @@ static void extension()
         menu_build(&ext, &t);
         static char buf[8192];
         menu_dump(&ext, &t, buf, sizeof(buf));
-        CHECK(strstr(buf, "setting Picture = Auto | 576p / 480p | 1280 x 720 | 1920 x 1080") != 0);
-        CHECK(strstr(buf, "(default Auto, live)") != 0);
+        CHECK(strstr(buf, "setting Picture = Default from Host | Default from EDID | 576p / 480p | 1280 x 720 | 1920 x 1080") != 0);
+        CHECK(strstr(buf, "(default Default from Host, live)") != 0);
     }
 
     // room: a core with SETTINGS_MAX - 1 settings of its own gets the last place; a core with SETTINGS_MAX is refused with a reason, never overflowed
@@ -139,7 +153,54 @@ static bool pos_is(Rig &r, int scale, int x0, int y0)
     return r.vid->scale() == scale && r.vid->x0() == x0 && r.vid->y0() == y0;
 }
 
-static int pic(Rig &r, int hdmi) { (void)r; return 1 + hdmi; }
+// T259 D12 / T235 D4: the page of a core - the two defaults, then the resolutions the screen names, no rate in the choice; the rate is the System Mode's
+static void modes_page()
+{
+    PictureEnv env;
+    memset(&env, 0, sizeof(env));
+    env.mask = (uint16_t)((1u << 0) | (1u << 1) | (1u << 2));              // a PAL screen naming 576p50, 720p50 and 1080p50
+    env.native = (uint16_t)(1u << 1);                                      // 720p50 is its native mode
+    env.sys = VID_SYS_PAL50;
+    Rig r(&testcore::desc, 0, "/usb0/cores/x.cfg", &env);
+    CHECK(!r.why);
+    {   // the T235 full list stored "576p (50 Hz)" and "480p (60 Hz)": both are the one row "576p / 480p" (value 2); "1280 x 720 (50 Hz)" is its resolution; Auto is unknown
+        int pi = picture_index(&r.ext);
+        CHECK_STR(r.ext.settings[pi].values[2], "576p / 480p");
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p (50 Hz)"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "480p (60 Hz)"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "576p / 480p"), 2);
+        CHECK_EQ(find_label(r.ext.settings[pi], "1280 x 720 (50 Hz)"), 3);
+        CHECK_EQ(find_label(r.ext.settings[pi], "720p (50 Hz)"), -1);
+    }
+    PictureModes pm;
+    picture_modes(&r.c, &pm);
+    CHECK_EQ(pm.n, PIC_DEFAULT_ROWS + 3);
+    CHECK_EQ(pm.ndefault, PIC_DEFAULT_ROWS);
+    CHECK_EQ(pm.cur, 0);
+    CHECK(!strncmp(pm.row[0].name, "Default from Host", 17));
+    CHECK_STR(pm.row[1].name, "Default from EDID (1280 x 720)");           // the native resolution, at the machine's rate
+    CHECK_STR(pm.row[2].name, "576p");                                    // the page names the resolution the machine's rate gives: PAL 50 Hz is 576p
+    CHECK_STR(pm.row[3].name, "1280 x 720");
+    CHECK_STR(pm.row[4].name, "1920 x 1080");
+    CHECK(pm.row[0].now && !pm.row[1].now && !pm.row[2].now && !pm.row[3].now && !pm.row[4].now);   // one mark, on the choice in force
+    CHECK(!pm.fallback);
+    char b[200];
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK_STR(b, "Your screen offers 3 modes. Nothing changes until you pick one. The rate follows the System Mode: PAL 50 Hz.");
+    {   // the same screen, an NTSC machine: the one row is 480p
+        PictureEnv e2 = env;
+        e2.sys = VID_SYS_NTSC60;
+        e2.mask = (uint16_t)((1u << 6) | (1u << 7) | (1u << 8));
+        Rig n(&testcore::desc, 0, "/usb0/cores/y.cfg", &e2);
+        PictureModes pn;
+        picture_modes(&n.c, &pn);
+        CHECK_STR(pn.row[2].name, "480p");
+    }
+    r.st->set(picture_index(r.c.desc), 3);                                 // a resolution is chosen: its row is the mark, the defaults have none
+    picture_modes(&r.c, &pm);
+    CHECK(!pm.row[0].now && !pm.row[1].now && pm.cur == 3);
+}
 
 
 static void runtime_change()
@@ -159,6 +220,18 @@ static void picmodes_shared()
     pm.n = 2;
     picmodes_info(&pm, b, sizeof(b));
     CHECK_STR(b, "Your screen offers 1 mode. Nothing changes until you pick one.");
+    {   // the host's own page (ndefault 0, no msys_name): the sentences it always had, also when a row keeps the other rate (review 2026-11-28)
+        PictureModes h;
+        memset(&h, 0, sizeof(h));
+        h.n = 4;
+        h.row[1].refresh_dhz = 500; h.row[2].refresh_dhz = 500; h.row[3].refresh_dhz = 600;
+        picmodes_info(&h, b, sizeof(b));
+        CHECK_STR(b, "Your screen offers 3 modes. The 60 Hz ones are listed too: the core runs at 50 Hz.");
+        CHECK(!strstr(b, "System Mode"));
+        h.sys60 = true; h.row[1].refresh_dhz = 600; h.row[2].refresh_dhz = 600; h.row[3].refresh_dhz = 500;
+        picmodes_info(&h, b, sizeof(b));
+        CHECK_STR(b, "Your screen offers 3 modes. The 50 Hz ones are listed too: the core runs at 60 Hz.");
+    }
     pm.fallback = true;
     picmodes_info(&pm, b, sizeof(b));
     CHECK_STR(b, "This screen names no 50 Hz modes; 60 Hz modes are listed.");
@@ -192,6 +265,22 @@ static void picmodes_shared()
     CHECK(picmodes_key(&sel, 2, 0, PMK_OK) == PMA_CLOSE);
     sel = 2;
     CHECK(picmodes_key(&sel, 3, 1, PMK_OTHER) == PMA_NONE);
+    {   // T259 D12: the foot line says the rate and which rows keep their own, named from the rows; no count of modes
+        PictureModes m;
+        memset(&m, 0, sizeof(m));
+        m.n = 6; m.ndefault = 2; m.msys_name = "PAL 50 Hz";
+        const char *nm[6] = { "Default from Host", "Default from EDID", "576p", "1280 x 720", "800 x 600", "1024 x 768" };
+        const unsigned dh[6] = { 0, 0, 500, 500, 600, 600 };
+        for (int i = 0; i < 6; i++) { snprintf(m.row[i].name, sizeof(m.row[i].name), "%s", nm[i]); m.row[i].refresh_dhz = dh[i]; }
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: PAL 50 Hz. 800 x 600 and 1024 x 768 run at 60 Hz.");
+        m.n = 5;
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: PAL 50 Hz. 800 x 600 runs at 60 Hz.");
+        m.n = 4; m.sys60 = true; m.msys_name = "NTSC 60 Hz"; m.row[2].refresh_dhz = 600; m.row[3].refresh_dhz = 500;
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: NTSC 60 Hz. 1280 x 720 runs at 50 Hz.");
+    }
     PictureModes q;                                            // a PC mode has only a 60 Hz row: listed beside the 50 Hz television rows it is no fallback; a television row of the other family is
     memset(&q, 0, sizeof(q));
     picmodes_set_row(&q, 1, "576p / 480p", VID_HDMI_480_576, (uint16_t)((1u << 0) | (1u << 9)), 0, VID_SYS_PAL50, -1, true);
@@ -199,43 +288,6 @@ static void picmodes_shared()
     CHECK(!q.fallback);
     picmodes_set_row(&q, 3, "1280 x 720", VID_HDMI_720P, (uint16_t)(1u << 7), 0, VID_SYS_PAL50, -1, true);
     CHECK(q.fallback);
-    // T235: the full list - a row of the table with its own rate, the mark of the rows the screen names, the foot line that explains it
-    {
-        PictureModes f;
-        memset(&f, 0, sizeof(f));
-        f.n = 3;
-        picmodes_set_row_at(&f, 0, "Auto", 8, false, 0, 8, true);
-        picmodes_set_row_at(&f, 1, "1280 x 720", 1, true, 0, 8, false);                 // 720p50: named
-        picmodes_set_row_at(&f, 2, "1280 x 720", 7, false, 1u << 7, 8, false);         // 720p60: not named
-        CHECK(f.full && !f.fallback);
-        CHECK(f.row[0].now && !f.row[0].named && f.row[0].mode == -1);
-        CHECK(f.row[1].named && f.row[1].mode == 1 && !f.row[1].now);
-        CHECK(!f.row[2].named && f.row[2].mode == 7);
-        picmodes_refresh_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "50.1 Hz");                                                        // the raster's own rate (hdmi_modes.vh row 1)
-        picmodes_refresh_text(&f, 2, b, sizeof(b));
-        CHECK_STR(b, "59.8 Hz");
-        picmodes_tag_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "*");
-        picmodes_tag_text(&f, 2, b, sizeof(b));
-        CHECK_STR(b, "native");
-        f.row[1].now = true;
-        picmodes_tag_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "now  *");
-        picmodes_info(&f, b, sizeof(b));
-        CHECK(strstr(b, "* = the screen names this mode") != 0);
-        f.no_edid = true;
-        picmodes_info(&f, b, sizeof(b));
-        CHECK(strstr(b, "did not name its modes") != 0 && !strstr(b, "* ="));
-        picmodes_set_row_at(&f, 1, "1280 x 720", 1, true, 0, 1, false);                // the mark needs the cursor key too: the same name at 50 and 60 Hz is two rows
-        PictureModes g = f;
-        g.n = 3;
-        PicPage pp;
-        picpage_open(&pp, &f);
-        pp.sel = 2;
-        picpage_refresh(&pp, &g, true);
-        CHECK_EQ(pp.sel, 2);                                                            // the cursor keeps the 60 Hz row, not the first row of that name
-    }
     picmodes_confirm(8, "1280 x 720, 50.0 Hz", "1920 x 1080, 50.0 Hz", b, sizeof(b));
     CHECK_STR(b, "1280 x 720, 50.0 Hz\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_kept_text("1280 x 720", b, sizeof(b));                // the D4 chip after the question: kept, or the mode that came back
@@ -320,11 +372,37 @@ static void fixed_frame()
     // through the application: a Picture choice of 576p / 720p moves nothing on the layer
 }
 
+// T235 §5 (the defect of 2026-11-17): a valid EDID that names exactly the six television rows gives the mask EDID_LIST_NONE, but no_edid is its own flag: the page says what the screen offers
+static void edid_six_rows()
+{
+    PictureEnv env;
+    memset(&env, 0, sizeof(env));
+    env.mask = EDID_LIST_NONE;
+    env.sys = VID_SYS_PAL50;
+    env.no_edid = false;
+    Rig r(&testcore::desc, 0, "/usb0/cores/six.cfg", &env);
+    PictureModes pm;
+    picture_modes(&r.c, &pm);
+    CHECK(!pm.no_edid);
+    char b[200];
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(!strstr(b, "did not name"));
+    CHECK(strstr(b, "Your screen offers 3 modes") != 0);
+    env.no_edid = true;                                                    // no or a corrupt EDID: the same mask, the other foot
+    Rig n(&testcore::desc, 0, "/usb0/cores/none.cfg", &env);
+    picture_modes(&n.c, &pm);
+    CHECK(pm.no_edid);
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(strstr(b, "The screen did not name its modes") != 0);
+}
+
 int main()
 {
     layout_table();
     fixed_frame();
     extension();
+    modes_page();
     picmodes_shared();
+    edid_six_rows();
     DONE("test_picture");
 }

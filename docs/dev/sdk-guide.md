@@ -202,7 +202,7 @@ the full run is step 6 (`build`).
 6.1 The menu simulator shows the menu of your core on your computer, from `desc.toml`. A hook does nothing in it, and an operation
 shows its row without running. The first start compiles the application natively; later starts compile only what changed.
 
-6.2 **SDK 0.6.0 only:** the package's simulator lacks three files and stops at `srclist: tools/core_toml.py lanes failed`
+6.2 **SDK 0.6.0 only; fixed from the next SDK release:** the package's simulator lacks three files and stops at `srclist: tools/core_toml.py lanes failed`
 (section 11). Add them once: **[Mac]**
 
 ```sh

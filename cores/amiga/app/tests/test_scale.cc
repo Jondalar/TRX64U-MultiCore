@@ -39,8 +39,8 @@ const CoreDesc *const core_table[] = { &amiga_desc, &testcore::desc, 0 };
 
 struct L { int w, h, hdmi, sys, mode, bx, by, ow, oh, x0, y0; };
 
-// T235: the Picture value of a resolution on a PAL machine (the list is every row of the table, the machine's rate first within a resolution)
-static int pv(int hdmi) { static const int v[VID_HDMI_COUNT] = { 1, 3, 5, 7, 8, 9 }; return v[hdmi]; }
+// T259 D12: the Picture value of a resolution (the list is Default from Host, Default from EDID, then the resolutions the screen names - here every row - in the order of the table)
+static int pv(int hdmi) { return PIC_DEFAULT_ROWS + hdmi; }
 
 static void layouts()
 {
@@ -271,28 +271,20 @@ static void items_and_apply()
       picture_apply(&r.c, pv(VID_HDMI_720P));
       CHECK_EQ(g_gw.size(), 1u);
     }
-    // T107 5.10, T235: every Picture value of the A1200 through the item's own path (Settings, regset_apply_setting, the operation, picture_apply): the byte the
-    // application writes to the gateware's request register (0x4F00) is the row the value names - the list is every row of the table (9 rows), the machine's rate
-    // first within a resolution, and the value says the family itself (no silent fallback any more)
+    // T107 5.10, T259 D12: every Picture value of the core through the item's own path (Settings, regset_apply_setting, the operation, picture_apply): the byte the
+    // application writes to the gateware's request register (0x4F00) is the row the value names - the list is the six resolutions, no rate in it; the rate is the machine's family
+    // (the 50 Hz row on a PAL machine, the 60 Hz row on an NTSC one), a PC mode has its 60 Hz row only
     for (int sys = VID_SYS_PAL50; sys <= VID_SYS_NTSC60; sys++) {
-        int rows[10], n = 0;
         for (int h = 0; h < VID_HDMI_COUNT; h++) {
-            for (int k = 0; k < 2; k++) {
-                int row = (k == 0 ? sys : 1 - sys) * 6 + h;
-                if ((EDID_ROW_MASK >> row) & 1u) rows[n++] = row;
-            }
-        }
-        CHECK_EQ(n, 9);
-        for (int v = 1; v <= n; v++) {
             Rig r(&SC_REC);
             g_fw.clear(); g_gw.clear();
             picture_start(&r.c, sys, VID_HDMI_1080P);                // the gateware starts in 1080p; a 60 Hz host asks for the 60 Hz family at once
             size_t before = g_gw.size();
             int idx = picture_index(&r.ext);
-            CHECK_EQ(r.ext.settings[idx].nvalues, 10);
-            CHECK(r.st->set(idx, v));
+            CHECK_EQ(r.ext.settings[idx].nvalues, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);
+            CHECK(r.st->set(idx, pv(h)));
             regset_apply_setting(&r.c, idx);
-            int want = rows[v - 1];
+            int want = (h >= VID_HDMI_800x600 ? VID_SYS_NTSC60 : sys) * 6 + h;
             if (want == sys * 6 + VID_HDMI_1080P) {
                 CHECK_EQ(g_gw.size(), before);                       // the mode that is up: nothing is written
             } else {
@@ -303,9 +295,7 @@ static void items_and_apply()
                     CHECK_EQ(video_mode_index(g_gw.back().second, g_gw.back().first), want);
                 }
             }
-            char lbl[48];                                            // the label the menu shows for the value is the mode it applies, with its rate
-            snprintf(lbl, sizeof(lbl), "%s (%d Hz)", want % 6 == VID_HDMI_480_576 ? (want / 6 ? "480p" : "576p") : video_hdmi_name(want % 6), want / 6 ? 60 : 50);
-            CHECK_STR(r.ext.settings[idx].values[v], lbl);
+            CHECK_STR(r.ext.settings[idx].values[pv(h)], video_hdmi_name(h));      // the label the menu shows for the value is the resolution, with no rate
         }
     }
 #endif

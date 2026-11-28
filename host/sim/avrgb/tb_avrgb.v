@@ -69,7 +69,7 @@ module tb;
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb;
     av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std),
         .r_ctrl(av_ctrl), .r_w(av_w), .r_h(av_h), .r_stride(av_stride), .r_front(av_front), .r_back(av_back),
-        .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y),
+        .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y), .vmode(2'd0),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
         .clk(sys_clk), .r_o(r_o), .g_o(g_o), .b_o(b_o), .syn_n(syn_n), .fb(fb));

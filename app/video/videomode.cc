@@ -233,6 +233,20 @@ bool video_gw_has_follow(const GwStatus &st)
     return st.present && st.version >= 4;
 }
 
+bool video_gw_has_av(const GwStatus &st)
+{
+    return st.present && (st.flags & GW_F_AV) != 0;
+}
+
+bool video_gw_set_av_io(const GwIo *io, int mode)
+{
+    if (mode < 0 || mode >= VID_AV_COUNT) {
+        return false;
+    }
+    io->wr(GW_AV, (uint8_t)mode);                      // b3:2 = 0: the standard is the core's (T259 D8)
+    return true;
+}
+
 int video_gw_row_for(const GwStatus &st, int sys, int hdmi)
 {
     if (video_gw_has_scale(st) && sys == VID_SYS_PAL60) {
@@ -447,6 +461,22 @@ bool video_gateware_follow(void)
 bool video_set_follow_gateware(int on)
 {
     return video_gw_set_follow_io(&k_gw_io, on, GW_APPLY_TIMEOUT_MS);
+}
+
+bool video_gateware_av(void)
+{
+    static bool seen = false;                      // as video_gateware_vic_scale: only a yes is kept
+    if (!seen) {
+        GwStatus st;
+        video_gw_probe_io(&k_gw_io, &st);
+        seen = video_gw_has_av(st);
+    }
+    return seen;
+}
+
+bool video_set_av_gateware(int mode)
+{
+    return video_gw_set_av_io(&k_gw_io, mode);
 }
 
 bool video_apply_gateware(int sys, int hdmi)

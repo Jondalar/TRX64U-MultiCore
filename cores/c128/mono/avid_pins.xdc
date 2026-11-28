@@ -1,5 +1,6 @@
 # T140 D1: the A/V port's DAC pins for the C128 large core (read by build_mono.tcl). Balls, standard and drive are the lines of host/c64u.xdc
-# (Gideon's issue-615 constraints); the host's pins.xdc has none of them. Which word goes to which ball: cores/c128/mono/top.v.
+# (Gideon's issue-615 constraints), the same as host/pins.xdc. The words are the names map (cores/common/av_port.v, T259 P5): AVID_R composite or R,
+# AVID_G luma or G, AVID_B chroma or B, MSB first.
 set_property IOSTANDARD LVCMOS18 [get_ports AVID_*]
 set_property DRIVE 4 [get_ports AVID_*]
 set_property PACKAGE_PIN C19 [get_ports {AVID_B[9]}]

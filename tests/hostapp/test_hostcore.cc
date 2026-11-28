@@ -263,8 +263,11 @@ static void commands()
     g_saves = 0;
     hc_av_set(false);
     CHECK(hc_cfg().vid_av == 0 && stub_av_applied == 0 && g_saves == 1 && g_disk.find(",0\n") != std::string::npos);
-    hc_av_set(true);
+    hc_av_set(1);
     CHECK(hc_cfg().vid_av == 1 && stub_av_applied == 1 && g_saves == 2);
+    hc_av_set(2);                                     // T259 P5: S-Video, stored as 2 and written as 2
+    CHECK(hc_cfg().vid_av == 2 && stub_av_applied == 2 && g_saves == 3 && g_disk.find(",2\n") != std::string::npos);
+    hc_av_set(1);
     char why[64] = "";
     stub_pic_ok = true;
     CHECK(hc_picture_set(2, why, sizeof(why)) && stub_pic_last == 2);

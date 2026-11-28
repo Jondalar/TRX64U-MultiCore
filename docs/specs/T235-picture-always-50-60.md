@@ -1,6 +1,6 @@
 # T235 — The Picture list always offers every resolution at 50 Hz and at 60 Hz; the modes the screen names are marked, not the only ones
 
-**Status:** BUILT, MERGED into main 2026-11-17 (Alex: "merge and build"); board (S5) closed as done 2026-11-18 (shipped and in use, §5); one defect open (§5: an EDID naming exactly the six TV rows reads as none). D4 (2026-11-27, Alex) changes the list to resolutions only: not yet built. Proposed 2026-11-17.
+**Status:** BUILT, MERGED into main 2026-11-17 (Alex: "merge and build"); board (S5) closed as done 2026-11-18 (shipped and in use, §5); the §5 defect (an EDID naming exactly the six TV rows read as none) is closed by the code of 2026-11-28, see D4. D4 (2026-11-27, Alex) changes the list to resolutions only: built 2026-11-28 in T259 P5 (the app half, §5). Proposed 2026-11-17.
 **Repo:** TRX64U-MultiCore — the generic core application only (`coreapp/src/picture.cc` `picture_modes`, the Picture page in
 `menuctl.cc`/`run.cc`, its unit `test_picture`), the manual's Picture paragraph. No gateware, no per-core C.
 **Number:** T235 (TODO.md table).
@@ -39,7 +39,7 @@ No mutation tests (T174 D5.4).
   column as today; rows the screen names carry a short mark beside the rate; the foot line explains the mark instead of "This screen
   names no 50 Hz modes"; `Auto` keeps its rule (from the screen). Only modes of the core's own table are listed.
 - **D3:** generic code only (T192 D24, T213 D4: `tools/check_d24.py` rc 0); every core gets it.
-- **D4 (Alex, 2026-11-27; replaces D1 and D2's rate rows, not yet built):** the HDMI Picture item lists resolutions only. 50 or 60 Hz is
+- **D4 (Alex, 2026-11-27; replaces D1 and D2's rate rows; built 2026-11-28, §5):** the HDMI Picture item lists resolutions only. 50 or 60 Hz is
   the machine's (its System Mode: PAL, NTSC; T259 D8), not a choice of the HDMI output. Alex (translated): "Picture mode of the HDMI
   output suggests that I change something about the signal ... I don't change anything", "PAL/NTSC are CPU settings first". The rate
   stays on the page as information, taken from the row the gateware runs (0x4F07), not from the table, with the System Mode named
@@ -65,9 +65,20 @@ No mutation tests (T174 D5.4).
   machine's rate first, `*` where the app's EDID reading names the row, the new foot lines); builder: "coreapp render: 297065 checks, 0 failed". The
   fixtures' old resolution lists (`n`, `list`), which nothing read any more, were removed after the review (the mark is the app's own EDID reading,
   tested on its own terms in `tests/coreapp/test_edid.cc`).
-- **Open defect (review 2026-11-17), S2 fails for one kind of screen:** an EDID that names exactly the six television rows (576p50, 720p50,
+- **Defect (review 2026-11-17, closed 2026-11-28, see D4 below), S2 failed for one kind of screen:** an EDID that names exactly the six television rows (576p50, 720p50,
   1080p50, 480p60, 720p60, 1080p60) and no PC mode yields the mask `EDID_LIST_NONE` (`app/video/edid.h:14`, 0x01C7), which the app also uses
   for "no EDID or a corrupt one": `picture.cc:368` sets `no_edid`, so no row gets `*` and the foot says the screen named nothing. Fix: a flag for
   "no or corrupt EDID" apart from the mask. To be fixed before T235 counts as done.
 
 **2026-11-18 - board steps closed as done (shipped and in use):** S5 (1080p50 picked from the Picture list) - the T234 board pass of 2026-11-18 ran the A1200 at 1080p50 and 720p50 (T234 §5); Alex 2026-11-18, shown these steps as open: "that is old stuff that has been running for ages, we had this already 3-4 days ago" and "tick it off in the TODOs/specs, otherwise it shows up again with some agent" (translated).
+
+**2026-11-28 - D4 built with T259 P5 (branch `t259-p5-app`, the app half; Alex 2026-11-28: "more coding, less iterative testing").**
+- **Built (generic app only; `check_d24.py` is the coordinator's run):** the Picture item of every core is `Default from Host` (value 0, the old Auto's rule: host.cfg mode, else the host's hand-over, else the best), `Default from EDID` (value 1: the resolution the
+  screen flags native when the list holds it, else the best row) and the resolutions the screen names (value n + 2; `video_modes_hdmi_list`, `coreapp/src/picture.cc`). T235 D1/D2's full list of 9 rows at 50 and 60 Hz, the `*` mark, the foot line about the mark and the
+  path `full_list()` / `picmodes_set_row_at` are gone; the foot line is the old one (how many modes) plus " The rate follows the System Mode: PAL 50 Hz." (`PictureModes::msys_name`). A chosen resolution runs in the machine's family (`g_msys`); the rate of a row on the page
+  is the row the gateware runs (`video_gateware_row`, 0x4F07) when its resolution is the running one, else the table's row of the family.
+- **Compatibility:** the first two value texts are fixed (`Default from Host` carries no note any more, so `settings.cc` writes it as it is: the cut at " (" is gone). A .cfg with `Picture=Auto` or an unknown text reads the default, value 0 = Default from Host, which is what Auto asked for. A
+  .cfg with `Picture=1280 x 720 (50 Hz)` still finds `1280 x 720` (`cfgfile_label_head_equal`). REST `picture.apply` takes 0..10.
+- **The page names the two defaults' modes** (`Default from Host (1920 x 1080)`): the name is for the page and the chip, never the stored text.
+- **Defect of §5 (2026-11-17, an EDID that names exactly the six television rows read as none): CLOSED (2026-11-28, read in the code).** `no_edid` is its own flag, set from the EDID parse (`!ok`, `picture.cc` `picture_env_read` and the screen change), not from the mask; `fill_values` sets it only for a mask that lists no row. A valid EDID with the mask `EDID_LIST_NONE` therefore says "Your screen offers 3 modes"; the mark that made the defect visible is gone with the old list. Proof: `test_picture` `edid_six_rows`.
+- **Evidence:** `test_picture: 270 checks, 0 failed` (the list, the page, the info line), render bench shared `coreapp render (shared): 11046 checks, 0 failed` (the five screens: 6, 4, 1 modes, none, corrupt; the apply and the 8-second question). The per-core copies of the picture tests were brought to the new list afterwards (T259 §5, 2026-11-28).

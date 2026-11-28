@@ -9,13 +9,18 @@
 //                 counters nor the refused bit, which belong to 0x4F00). Taken into clk_pix and handed to the picture (scale_pix) at
 //                 the next frame start (fstart): no restart of the synthesizer, the transmitters or mmcm_pix. Power-up 1 (Fit).
 //   read  0x4F04  magic 0x48
-//         0x4F05  version 3 (T222: this core's copy; U16 and the host's generic mode_req.v answer 1; 2 = the scale register 0x4F01 / 0x4F0A exists;
+//         0x4F05  version 3 (T222: this core's copy; U16 answers 1, the host's generic mode_req.v 2 since T265 P4; 2 = the scale register 0x4F01 / 0x4F0A exists;
 //                 T227: 3 = the smoothing register 0x4F0B exists too)
-//         0x4F06  {last request refused, 0, 0, c64_type = 1, row in use is locked, running, pix_locked, gt_ready}
+//         0x4F06  {last request refused, A/V port present (T259 P5: a write of 0x4F0A is the A/V register), 0, c64_type = 1, row in use is locked, running, pix_locked, gt_ready}
 //         0x4F07  the mode hdmi_timing runs (mode_q), 0..11
 //         0x4F08  requests written to 0x4F00 (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
 //         0x4F0A  the scale in use (scale_pix), 0..2
+//   write 0x4F0A  T259 P5: the A/V port (the host's register, host/mode_req.v): b1:0 mode (0 off, 1 RGB, 2 S-Video + composite, 3 off), b3:2 the
+//                 standard (held, not used: the core's analogue output follows the VIC's raster, mono/c64scpu_avout.v). Write only here: a read of
+//                 0x4F0A stays the scale (T222), so the version stays 3 (4 would claim the Frame follow register, app/video/videomode.cc);
+//                 the app tells this write by bit 6 of 0x4F06, not by the version. It
+//                 touches neither the counters, the refused bit nor the scale. Power-up 0x01 (RGB on, as the host's, T265 D9).
 //   write 0x4F0B  T227 smoothing of the VIC picture: 0 Off, 1 On (any other value is refused and nothing changes). Taken in clk_pix at the next frame
 //                 start like the scale (smooth_pix). Power-up 0 (Off).
 //   read  0x4F0B  the smoothing in use (smooth_pix), 0..1
@@ -45,7 +50,8 @@ module mode_req (
     input  wire        gt_ready,           // any clock
     input  wire        pix_locked,         // any clock
     input  wire        running,            // hdmi_timing.running (clk_pix)
-    input  wire [3:0]  mode_q              // hdmi_timing.mode_q (clk_pix)
+    input  wire [3:0]  mode_q,             // hdmi_timing.mode_q (clk_pix)
+    output wire [1:0]  av_mode             // clk_sys: T259 P5 the A/V port's mode (0x4F0A b1:0)
 );
 `include "scpu_hdmi_modes.vh"
     // ---- clk_sys: the writes
@@ -61,6 +67,9 @@ module mode_req (
         if (we && addr == 15'h4F01 && wdata < 8'd3) begin sc_val <= wdata[1:0]; sc_tgl <= ~sc_tgl; end
         if (we && addr == 15'h4F0B && wdata < 8'd2) begin sm_val <= wdata[0]; sm_tgl <= ~sm_tgl; end
     end
+    reg  [3:0] av_reg = 4'b0001;
+    always @(posedge clk_sys) if (we && addr == 15'h4F0A) av_reg <= wdata[3:0];
+    assign av_mode = av_reg[1:0];
 
     // ---- clk50: take, check, hold
     (* ASYNC_REG = "TRUE" *) reg [2:0] tgl_s = 3'b000;
@@ -120,7 +129,7 @@ module mode_req (
         case (addr[3:0])
         4'd4: rdata <= 8'h48;
         4'd5: rdata <= 8'd3;
-        4'd6: rdata <= {ref_b, 2'b00, 1'b1, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
+        4'd6: rdata <= {ref_b, 1'b1, 1'b0, 1'b1, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
         4'd7: rdata <= {4'd0, mq_b};
         4'd8: rdata <= wr_cnt;
         4'd10: rdata <= {6'd0, sq_b};

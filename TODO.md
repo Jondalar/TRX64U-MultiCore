@@ -32,7 +32,7 @@ number. The drop-in line stays in `TREX/TRX64-Ultimate`.
 | T260 | 3 | 🔨 | Diag core reaches every connector pin; a new test is a TOML on the SD, no build; own app, matrix lane (T239.5 D15) | 11-26 merged into integration (#152): own app + lane; board: A/V RGB proven (T259) | [T260](docs/specs/T260-diag-all-pins-tests-loaded.md) |
 | T261 | 2 | 🔨 | Builder serves TRX64-Ultimate too; SDK lane publishes SDK releases; trx64u.cor from their GitHub pre-release | Builder fw row live, SDK releases, emu net image proven (D8); trx64u pin on fw-main-d72ab54a (t239.3); D9 char ROM ok | [T261](docs/specs/T261-builder-sdk-for-trx64-ultimate.md) |
 | T262 | 2 | ✅ | SDK: runtime list rows, choice list, tab visibility, job caption, search providers for libraries; 3 menu defects | Done 11-25 (D5): SDK 0.5.1 published (sdk-0.5.1-40f47ac8); later FW findings = SDK patch release | [T262](docs/specs/done/T262-sdk-library-ui-requests.md) |
-| T267 | 2 | 🔨 | SDK guide: a developer outside the repository gets from zero to a .cor of their own core, step by step | Guide built, Mac steps run 11-28; open: wiki page; SDK 0.6.0 menusim lacks 3 files (§5 F1) | [T267](docs/specs/T267-sdk-guide.md) |
+| T267 | 2 | 🔨 | SDK guide: a developer outside the repository gets from zero to a .cor of their own core, step by step | Guide in README + wiki 11-28; menusim fix for the SDK package made, ships with the next SDK (§5 F1) | [T267](docs/specs/T267-sdk-guide.md) |
 
 ## Board test required
 
@@ -117,7 +117,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T232 | 1 | ✅ | Pad/joystick keys: A-Z plus learn by key press (GitHub #80) | Done 11-20: closed by Alex (#80); in main since 11-18, ships with the next release; USB keyboard learn: T237 | [T232](docs/specs/done/T232-padkeys-letters-learn.md) |
 | T233 | 3 | ✅ | CPC floppy controller repair: RQM never waits for a scan, bounded waits, one owner of drive state | Board PASS 11-18 (Alex); merged into main (e6f960c1f) | [T233](docs/specs/done/T233-cpc-fdc-repair.md) |
 | T234 | 2 | ✅ | Amiga frame follow (T188) as a setting, default Off = standard HDMI rows (Worms DC, 1080p50 reports) | Board PASS 11-18 (Alex: S4, S5, A500); merged into main (1b8f69485) | [T234](docs/specs/done/T234-amiga-frame-follow-switch.md) |
-| T235 | 2 | 🔨 | Picture list always offers 50 Hz and 60 Hz per resolution; EDID modes marked (T187 D5 changed) | D4 11-27 (Alex): resolutions only, Hz shown from the running row (System Mode's); not built; EDID 6-TV-rows defect | [T235](docs/specs/T235-picture-always-50-60.md) |
+| T235 | 2 | 🔨 | Picture list always offers 50 Hz and 60 Hz per resolution; EDID modes marked (T187 D5 changed) | D4 app built 11-28 (T259 P5), per-core tests on the new list; open: board proof | [T235](docs/specs/T235-picture-always-50-60.md) |
 | T236 | 2 | 🔨 | Native menu simulator (Mac): real coreapp UI with board stubs, live keys, menu TOML reloaded at run time | Merged 11-17 (C64U_emu built it); window not looked at yet: tools/menusim/run.sh | [T236](docs/specs/T236-menu-simulator.md) |
 | T237 | 2 | 📝 | Core app: a key pressed on a USB keyboard is learned (hotkeys T207, pad keys T232) | PROPOSED 11-18 (T232 review; Alex: "B") | [T237](docs/specs/T237-usb-key-learn.md) |
 | T238 | 2 | 🔨 | GitHub: experimental cores get their own issue form; issue forms fit the released packages | On GitHub 11-19 (e5e0b6fcb, 4 labels); S3 Alex looks; adjusted after discussion #103 | [T238](docs/specs/T238-experimental-core-issues.md) |

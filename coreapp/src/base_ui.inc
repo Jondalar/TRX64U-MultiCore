@@ -10,6 +10,7 @@ static const UiPlace g_base_place = {
     }, 6,
     {
         { "picture.apply", "Picture", "video", "video", 10 },
+        { "analog.apply", "Analog", "video", "video", 15 },
         { "scale.apply", "Scale", "video", "video", 20 },
         { "smooth.apply", "Smoothing", "video", "video", 30 },
         { "follow.apply", "Frame follow", "video", "video", 40 },
@@ -26,7 +27,7 @@ static const UiPlace g_base_place = {
         { "base.mouse_accel", 0, "appinput", "app", 190 },
         { "base.wheel_sens", 0, "appinput", "app", 200 },
         { "base.wheel_dir", 0, "appinput", "app", 210 },
-    }, 17
+    }, 18
 };
 static const UiElements g_base_elem = {
     {

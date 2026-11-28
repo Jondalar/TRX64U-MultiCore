@@ -19,7 +19,7 @@
 #   libs/     shared.toml: the TOML B of the shared app, the catalog of the shared libraries (their sources are in base/)
 #   gateware/ shared.toml: the TOML A of the shared app (the reference a core's TOML A starts from); host.toml: the TOML A of the host bitstream, whose base blocks no [[window]] may cover
 #             (descrec.py reads it beside itself; --toml-a names the TOML A of an app linked for another design)
-#   menusim/  the menu simulator with the tree it builds from (tools/menusim/run.sh inside), and bin/menusim, which runs it
+#   menusim/  the menu simulator with the tree it builds from (tools/menusim/run.sh inside; tools/core_toml.py, an empty cores/, app/sdkpkg/maps, u64_str.h), and bin/menusim, which runs it
 #   example/  app/sdkpkg/example: a library of two files with a menu TOML, the core hooks and a host test, and the TOML A, TOML B and description of the example core's app
 #   licenses/ the licence texts of the third-party code the base links (FreeRTOS, lwIP, LVGL, FatFs), copied from vendor/gideon/software
 #   api.md    app/sdkpkg/api.md: the API document; tools/check_api_doc.py (lint) keeps it complete against the headers
@@ -88,11 +88,13 @@ mkdir -p "$M"
         -not -name 'test_*' -not -path '*/golden/*' -not -path '*/render/*' -not -path '*/output/*' -not -path '*/.ci/*' -not -name '.DS_Store' -not -name '*.o' -not -name '*.d'
     done
     echo host-app/target/u64ii/riscv/coreapp/Makefile
-    for f in tools/gen_base_ui.py tools/descrec.py tools/libtab.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/hostgen.sh; do [ -f "$f" ] && echo "$f"; done
+    # what run.sh reads beyond the source lists: core_toml.py (lanes, sdk), the module maps of descrec.py drivers, u64_str.h (an include of the sources, by a path outside the listed folders)
+    for f in tools/core_toml.py app/sdkpkg/maps/*.map.toml host-app/software/components/u64_str.h tools/gen_base_ui.py tools/descrec.py tools/libtab.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/hostgen.sh; do [ -f "$f" ] && echo "$f"; done
     find vendor/gideon/software/lvgl -type f -not -path '*/demos/*' -not -path '*/examples/*' -not -path '*/docs/*' -not -path '*/tests/*' -not -path '*/scripts/*' -not -path '*/env_support/*' -not -name '.DS_Store'
   ) | LC_ALL=C sort -u > "$t/menusim.list"
 }
 ( cd "$ROOT" && COPYFILE_DISABLE=1 tar -cf - -T "$t/menusim.list" ) | ( cd "$M" && tar -xf - )
+mkdir -p "$M/cores"       # core_toml.py reads cores/: the package has none of its own, so no core is "own app" there (bin/menusim --desc names a core's description)
 mkdir -p "$P/bin"
 cat > "$P/bin/menusim" <<'MENUSIM'
 #!/usr/bin/env bash

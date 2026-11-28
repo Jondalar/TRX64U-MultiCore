@@ -6,6 +6,7 @@
 #include "check.h"
 #include "fakes.h"
 #include "libguard.h"
+#include "bootcfg.h"
 #include "board.h"
 
 struct FlashFs : FakeFs {
@@ -122,6 +123,22 @@ int main()
             CHECK_EQ(p.skip, LIBSKIP_NONE); CHECK(!p.armed); CHECK(strstr(p.why, "could not read"));
             CHECK(fs.text(path) == before); CHECK_EQ(fs.writes, 0);
             CHECK(g.finished()); CHECK_EQ(fs.writes, 0);
+        }
+        // ---- review 2026-11-28: a boot.cfg above 8 KiB (the host writes up to BOOT_TEXT_MAX) is read whole: FsIf::load fails for a file that does not fit the buffer
+        {
+            FlashFs fs;
+            std::string big = "countdown=7\ncore=/usb1/a.cor|Alpha|aa|1234\n";
+            while (big.size() < 8300) {
+                big += "# " + std::string(200, 'x') + "\n";
+            }
+            CHECK(big.size() > 8192 && big.size() < BOOT_TEXT_MAX);
+            fs.put_text(path, big);
+            LibGuard g(&fs, path);
+            LibGuardPlan p;
+            g.begin(false, &p);
+            g.arm(&p);
+            CHECK(p.armed && !strstr(p.why, "could not read"));
+            CHECK(fs.text(path).find("core=/usb1/a.cor|Alpha|aa|1234") != std::string::npos);
         }
         // ---- a medium that does not take the write: unguarded, said, the start goes on
         {

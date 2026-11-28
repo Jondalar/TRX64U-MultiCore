@@ -5,9 +5,9 @@
 #include <strings.h>
 
 namespace {
-// The host's boot.cfg is at most BOOT_MAX core lines of about 250 bytes; too large for a task stack, so static.
+// The host's boot.cfg is at most BOOT_TEXT_MAX bytes (bootcfg.h; FsIf::load fails for a file that does not fit); too large for a task stack, so static.
 BootCfg g_cfg;
-char g_text[8192];
+char g_text[BOOT_TEXT_MAX];
 }
 
 // True when `path` is certainly not there: its folder lists and holds no entry of that name (case-insensitive, as FAT), or the folder
