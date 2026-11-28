@@ -1229,7 +1229,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             vTaskDelay(1);
         } else {
             libtab_freeze_request();                // the menu is open already: the request is answered
-            if (!app_host.session() && !menu->learning() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned
+            if (!app_host.session() && menu->hotkey_leaves() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned; not in the middle of a stepped job
                 uiapp_local_leave();                  // T181: the menu hotkey closes it again (the leave intent; the loop closes below)
                 if (!close_req) {
                     continue;

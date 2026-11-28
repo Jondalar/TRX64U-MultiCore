@@ -1068,8 +1068,10 @@ int main(int argc, char **argv)
         CHECK(r.m->goto_spec("F5/jobs"));
         r.go_to("Search");
         g_jobcalls = 0; g_jobpct = 0;
+        CHECK(r.m->hotkey_leaves());
         r.m->key(KEY_RETURN);                                                    // the job starts
         CHECK(r.m->busy());
+        CHECK(!r.m->hotkey_leaves());                                             // the menu hotkey does not close the menu in the middle of a job
         CHECK_STR(r.left(0).c_str(), "Asking the server");                        // the node's `busy` text, not "Building the image"
         CHECK_STR(r.right(0).c_str(), "");                                        // no percentage: the operation reported none
         CHECK(strstr(r.m->status(), "Asking the server") != 0 && strstr(r.m->status(), "Building") == 0);
@@ -1081,6 +1083,7 @@ int main(int argc, char **argv)
         CHECK_STR(r.right(0).c_str(), "40%");
         CHECK_STR(r.left(0).c_str(), "Asking the server");
         CHECK(r.m->tick() && !r.m->busy());                                       // the last step
+        CHECK(r.m->hotkey_leaves());
         // a node with no `busy` is called what it is labelled
         r.go_to("Fetch");
         g_jobcalls = 0; g_jobpct = 0;

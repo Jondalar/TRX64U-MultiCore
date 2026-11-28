@@ -110,6 +110,8 @@ public:
     bool status_bad() const { return status_bad_; }
     bool chooser() const { return chooser_; }
     bool entering() const { return entry_; }                      // a prompt is up (an address, or a name)
+    // The menu hotkey closes the menu only when nothing is under way: not while a key is learned and not in a stepped job (the job would stop with the machine held and its files open).
+    bool hotkey_leaves() const { return learn_ < 0 && !busy_; }
     bool learning() const { return learn_ >= 0; }                 // T207: "Press the new key" is up (entry_ too); the run loop runs no hotkey meanwhile
     const MenuTree &tree() const { return tree_; }
     bool closable() const;
