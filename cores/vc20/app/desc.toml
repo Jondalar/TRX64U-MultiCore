@@ -25,13 +25,16 @@ type_op = "vc20.type_script"
 run_op = "vc20.run_prg"
 caps = ["iec", "drive_a"]              # the VIC-20 carries the 1541 (drive_l2) on the IEC bus
 
-# 376 x 283 shown 3 x 3 (VIC-20 pixels 5 : 3 as the writer makes them square), centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
+# 224 x 283, one buffer pixel per VIC-20 pixel (vc20_pixw, T272); a VIC-20 pixel is 5 : 3 wide (aspect_x : aspect_y), so the layer shows every pixel 5 x 3 at
+# 1080p Integer: 1120 x 849 centred on 1920 x 1080 (x0, y0 with scale 3 as the height's factor). The buffers are the core's reset values of FB_BASE / FB_STRIDE
 [video]
-w = 376
+w = 224
 h = 283
 scale = 3
-x0 = 396
+x0 = 400
 y0 = 115
+aspect_x = 5
+aspect_y = 3
 fb_base = "video.fb_base.reset"
 fb_stride = "video.fb_stride.reset"
 nbuf = 4

@@ -3,15 +3,15 @@
 -- the next buffer in the ring). Written for this project (TREX), no upstream code; the shape is cores/c264/rtl/trx/c264_pixw.v
 -- (line buffer in sys_clk, written to the DDR2 in ui_clk, the line is handed over when its last word is stored).
 --
--- Pixel shape. The 6561 delivers 228 x 283 visible pixels (hblank low for 228 pixel clocks, vblank low from line 29 to line 311) of about 1.67 : 1 (wide). The layer scales by whole numbers, so the
--- writer makes the pixels square before: every three VIC-20 pixels become five frame buffer pixels (widths 2, 1, 2), 380 per
--- line; with COLS = 376 the window drops two at each side (about 1.2 VIC-20 pixels of border). Lines are 1:1: LINES = 283 is
--- the whole visible height, from the first line after vblank.
+-- Pixel shape (T272, #127). The 6561 delivers 228 x 283 visible pixels (hblank low for 228 pixel clocks, vblank low from line 29 to line 311) of about 5 : 3
+-- (wide). The writer stores them 1:1, one frame buffer pixel per VIC-20 pixel: COLS = 224 drops two at each side, LINES = 283 is the whole visible height,
+-- from the first line after vblank. The pixel layer makes them 5 : 3 by its two output sizes (PX_OSIZE), from the descriptor's pixel aspect (desc.toml
+-- [video] aspect_x / aspect_y), so every VIC-20 pixel gets the same whole number of output pixels at Integer (5 x 3 at 1080p).
 --
 -- Everything on the sys_clk side moves on `fpix`, one strobe per frame buffer pixel, made from the machine's pixel enable
--- `ce_pix` (one or two strobes after it, the colour, hblank and vblank are held for them), so the pause (the machine keeps
+-- `ce_pix` (one strobe the clock after it, the colour, hblank and vblank are held for it), so the pause (the machine keeps
 -- its pixel enable, the 6561 runs on) needs nothing here. A completed line goes to the ui_clk side by a toggle; that side
--- reads the 128-bit word (8 pixels, little endian, 47 words a row) from the line buffer and writes it through the host's e_
+-- reads the 128-bit word (8 pixels, little endian, 28 words a row) from the line buffer and writes it through the host's e_
 -- port (MIG command, data with the command, one command at a time).
 --
 -- MUT_PIXW <> 0: the window starts that many pixels later. The bench (VC20_MUT_PIXW) must fail with it.
@@ -21,7 +21,7 @@ use ieee.numeric_std.all;
 
 entity vc20_pixw is
   generic (
-    COLS     : integer := 376;
+    COLS     : integer := 224;
     LINES    : integer := 283;
     X0       : integer := 2;
     Y0       : integer := 0;
@@ -70,8 +70,7 @@ architecture rtl of vc20_pixw is
   attribute ASYNC_REG : string;
 
   -- ------------------------------------------------------------------ sys_clk side
-  signal np      : unsigned(1 downto 0) := "00";     -- frame buffer pixels still to come for the last ce_pix
-  signal tri     : unsigned(1 downto 0) := "00";     -- position inside the group of three VIC-20 pixels
+  signal np      : std_logic := '0';                 -- the strobe for the last ce_pix is still to come
   signal fpix    : std_logic := '0';
   signal col     : std_logic_vector(15 downto 0) := (others => '0');
   signal hbl     : std_logic := '1';
@@ -134,13 +133,13 @@ architecture rtl of vc20_pixw is
   signal e_cmd_i : std_logic_vector(2 downto 0) := "000";
   attribute ASYNC_REG of ln_s : signal is "TRUE";
 begin
-  assert COLS = 376 report "vc20_pixw: the row address is built for COLS = 376" severity failure;
+  assert COLS = 224 report "vc20_pixw: the row address is built for COLS = 224" severity failure;
   frame_tgl <= ftgl_i;
   seq       <= std_logic_vector(seq_i);
   overruns  <= std_logic_vector(over_i);
   latest    <= latest_i;
 
-  -- ce_pix -> up to two strobes: widths 2, 1, 2 per group of three visible pixels; a blanked pixel gives one strobe and restarts the group
+  -- ce_pix -> one strobe, the clock after it
   process (sys_clk)
   begin
     if rising_edge(sys_clk) then
@@ -149,15 +148,10 @@ begin
         col <= to565(PAL(to_integer(unsigned(colour))));
         hbl <= hblank;
         vbl <= vblank;
-        if hblank = '1' then
-          np <= "01"; tri <= "00";
-        else
-          if tri = 1 then np <= "01"; else np <= "10"; end if;
-          if tri = 2 then tri <= "00"; else tri <= tri + 1; end if;
-        end if;
-      elsif np /= 0 then
+        np <= '1';
+      elsif np = '1' then
         fpix <= '1';
-        np <= np - 1;
+        np <= '0';
       end if;
     end if;
   end process;
@@ -263,8 +257,8 @@ begin
       s_a <= fb_stride; s_b <= s_a;   if s_a = s_b then s_q <= s_b; end if;
       base_w   := unsigned(b_q(27 downto 1));            -- 16-bit units
       stride_w := unsigned(s_q(27 downto 1));
-      r := resize(u_row, 27);                             -- a row is COLS units: 376 = 256 + 64 + 32 + 16 + 8
-      row_w := shift_left(r, 8) + shift_left(r, 6) + shift_left(r, 5) + shift_left(r, 4) + shift_left(r, 3);
+      r := resize(u_row, 27);                             -- a row is COLS units: 224 = 128 + 64 + 32
+      row_w := shift_left(r, 7) + shift_left(r, 6) + shift_left(r, 5);
       if ui_rst = '1' then
         us <= U_IDLE; e_en_i <= '0';
       else

@@ -105,31 +105,51 @@ int video_mode_index(int hdmi, int sys)
 
 void video_layout_scaled(int w, int h, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0)
 {
+    video_layout_aspect(w, h, 1, 1, hdmi, sys, scale_mode, bias_x, bias_y, ow, oh, x0, y0);
+}
+
+void video_layout_aspect(int w, int h, int ax, int ay, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0)
+{
     int fw = 0, fh = 0;
     video_active_size(hdmi, sys, &fw, &fh);
     if (fw <= 0 || fh <= 0) {
         video_active_size(VID_HDMI_1080P, sys, &fw, &fh);
     }
+    if (ax < 1 || ay < 1) {
+        ax = ay = 1;                                   // 0 : 0, the descriptor's square pixel
+    }
     int w_out = w, h_out = h;
     if (w > 0 && h > 0) {
+        const long sw = (long)w * ax, sh = (long)h * ay;   // the picture's shape on the screen
         if (scale_mode == VID_SCALE_FILL) {
             w_out = fw;
             h_out = fh;
         } else if (scale_mode == VID_SCALE_FIT) {
-            if ((long)fw * h <= (long)fh * w) {
+            if ((long)fw * sh <= (long)fh * sw) {
                 w_out = fw;
-                h_out = (int)((long)fw * h / w);
+                h_out = (int)((long)fw * sh / sw);
             } else {
                 h_out = fh;
-                w_out = (int)((long)fh * w / h);
+                w_out = (int)((long)fh * sw / sh);
             }
         } else {
-            int s = fw / w < fh / h ? fw / w : fh / h;
-            if (s < 1) {
-                s = 1;
+            // Integer: a whole factor per axis, so every source pixel has the same number of output pixels. The height's is the largest that fits, the
+            // width's the whole number nearest to it times the aspect; both go down together until the width fits too (square: both the same, the old rule)
+            int sy = fh / h < 1 ? 1 : fh / h, sx = 1;
+            for (;; sy--) {
+                sx = (2 * sy * ax + ay) / (2 * ay);
+                if (sx < 1) {
+                    sx = 1;
+                }
+                if (w * sx <= fw || sy == 1) {
+                    break;
+                }
             }
-            w_out = w * s;
-            h_out = h * s;
+            if (w * sx > fw && sx > 1) {
+                sx = fw / w < 1 ? 1 : fw / w;
+            }
+            w_out = w * sx;
+            h_out = h * sy;
         }
     }
     int rx = fw - w_out, ry = fh - h_out;

@@ -336,8 +336,9 @@ The golden menu `tests/coreapp/golden/menu_vc20.txt` shows what the whitelist me
 ## 7. Picture, Freeze, USB pads, volume, bug report, the way back
 
 **Picture.** `VideoDesc` says where the core's frame buffers are: the app writes `fb_base` and `fb_stride` into `reg_fb_base`/`reg_fb_stride`, reads
-`reg_latest`/`reg_seq`, and puts the layer at `x0,y0` with `scale`. `bpp` 0 or 2 is RGB565; 4 is the A1200's own 32-bit layer. The HDMI mode, Scale and
-Smoothing are the person's choice (section 4), not the descriptor's. A core that draws its own picture (`video.w == 0`, the C64 family on the VIC scaler
+`reg_latest`/`reg_seq`, and puts the layer at `x0,y0` with `scale`. `bpp` 0 or 2 is RGB565; 4 is the A1200's own 32-bit layer. A source pixel that is not
+square has `aspect_x`/`aspect_y` (width : height, 1..15 each; the VIC-20's 5 : 3, T272): the buffer holds the machine's pixels 1:1 and `video_layout_aspect` lays
+them out, at Scale Integer with a whole factor per axis (5 x 3 at 1080p). The HDMI mode, Scale and Smoothing are the person's choice (section 4), not the descriptor's. A core that draws its own picture (`video.w == 0`, the C64 family on the VIC scaler
 path; trx64u's `[video]` is all zero) leaves the whole record zero; `desc_check` refuses `h`, `fb_base`, `fb_stride` or `nbuf` set with `w == 0`, and a
 `fb_base` below the DDR2 window (0x01000000).
 

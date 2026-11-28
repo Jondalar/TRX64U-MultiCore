@@ -29,7 +29,8 @@
 //                      b2 id_shared, b3 own_volume, b4 no_tone, b5 menu_first), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps (comma separated), and the 19th: hooks, the name of
 //                      the library of the bundle whose export "corehooks" is the core's code (1 to 15 characters of a-z 0-9 _; none = 0xFFFFFFFF, and the writer then leaves the word out)
 //         2 video      19 words: w h scale x0 y0 fb_base fb_stride nbuf reg_latest reg_seq reg_fb_base reg_fb_stride bpp pxfmt h60, then the freeze: reg_status mask timeout_ms word
-//                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone)
+//                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone); or 21: then aspect_x aspect_y, the shape of a source pixel
+//                      (each 1..15, T272; the writer leaves the two words out for a square pixel)
 //         3 roms       u32 count, then per ROM 16 words: role, put_op, flags (b0 required, b1 shared, b2 check, bits 15:8 set, bits 23:16 into: T258, a part of the image of that 1-based spec; the put word is then its byte offset in the image), 3 sizes (0 = none), 10 file names (none = end)
 //         4 settings   u32 count, then per entry: the index of the core setting, reg, shift, mask, number of bytes, the bytes padded to a multiple of 4 (RegBind: that setting is those
 //                      register bits and has no operation)

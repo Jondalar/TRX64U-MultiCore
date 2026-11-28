@@ -148,18 +148,20 @@ int main()
         CHECK_EQ(r.io.bad_writes, 0);
         CHECK_EQ(r.io.regs[T20_RAM_EXT], 0);
         CHECK_EQ(r.io.regs[T20_RAM_RO], 0);
-        // the picture (T119): the buffers announced to the core, the layer set up for 376 x 283 at 3 x 3 as vc20_regs.vhd resets them
-        CHECK_EQ(vc20_desc.video.w, 376);
+        // the picture (T119, T272): the buffers announced to the core, the layer set up for 224 x 283 (VIC-20 pixels 1:1, 5 : 3 wide) as vc20_regs.vhd resets them
+        CHECK_EQ(vc20_desc.video.w, 224);
         CHECK_EQ(vc20_desc.video.h, 283);
         CHECK_EQ(vc20_desc.video.scale, 3);
+        CHECK_EQ(vc20_desc.video.aspect_x, 5);
+        CHECK_EQ(vc20_desc.video.aspect_y, 3);
         CHECK_EQ(vc20_desc.video.nbuf, 4);
         CHECK(!r.vid->own_picture());
         CHECK_EQ(reg32(r.io, T20_FB_BASE), T20_FB_ADDR);
         CHECK_EQ(reg32(r.io, T20_FB_STRIDE), T20_FB_STRIDE_BYTES);
         r.vid->show();
-        CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 376u);
-        CHECK_EQ(r.px.last(PX_STRIDE), 752u);
-        CHECK_EQ(r.px.last(PX_POS), (115u << 16) | 396u);                       // 1128 x 849 centred on 1920 x 1080
+        CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+        CHECK_EQ(r.px.last(PX_STRIDE), 448u);
+        CHECK_EQ(r.px.last(PX_POS), (115u << 16) | 400u);                       // 1120 x 849 centred on 1920 x 1080
         CHECK_EQ(r.px.last(PX_CTRL), Video::ctrl_value(3, true));
         CHECK_EQ(r.px.last(PX_FRONT), T20_FB_ADDR);
         r.io.regs[T20_FB_LATEST] = 0x82;
