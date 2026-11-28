@@ -136,6 +136,7 @@ PARAS = {
         "Needs the **SuperCPU ROM** in `cores/c64scpu/roms/`: `scpu64.rom` (131,072 bytes; 65,536 or 262,144 bytes and the names",
         "`scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom` work too), and the three C64 ROMs `basic-901226-01.bin`, `kernal-901227-03.bin`",
         "and `chargen-901225-01.bin`. The 1541 and 1581 ROMs and the JiffyDOS ROMs are optional: they are for the drives.",
+        "The analogue output powers up in RGB: for a Y/C (S-Video) or composite set set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**.",
     ],
     "amiga1200": [
         "Needs its own copy of a Kickstart in `cores/amiga1200/roms/` (not shared with the Amiga core): one `.rom` of 256 or 512 KB. Its **Auto**",
@@ -144,6 +145,7 @@ PARAS = {
     "c128": [
         "Needs **one system ROM image** of exactly 73,728 bytes in `cores/c128/roms/`, named",
         "`boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`. Hold **C=** at the start for the C64 mode.",
+        "The analogue output powers up in RGB: for a Y/C (S-Video) or composite set set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**.",
     ],
     "vc20": [
         "Needs three files in `cores/vc20/roms/`: the **PAL** Kernal (8,192 bytes) as `kernal.bin`, Basic (8,192) as",
