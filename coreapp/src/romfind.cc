@@ -93,10 +93,12 @@ static const char *dir_at(int r) { return r < ndirs ? dirs[r] : sdirs[r - ndirs]
 static const FsEntryShort *list_at(int r) { return r < ndirs ? listing[r] : slisting[r - ndirs]; }
 static int count_at(int r) { return r < ndirs ? nlist[r] : nslist[r - ndirs]; }
 
+static bool first_name_only;                       // a sentence that has to make room for what follows it names only the first file of a ROM
+
 static void names_of(const RomSpec &s, char *out, int n)
 {
     out[0] = 0;
-    for (int i = 0; i < ROM_NAMES_MAX && s.names[i]; i++) {
+    for (int i = 0; i < (first_name_only ? 1 : ROM_NAMES_MAX) && s.names[i]; i++) {
         strncat(out, i ? " or " : "", n - strlen(out) - 1);
         strncat(out, s.names[i], n - strlen(out) - 1);
     }
@@ -114,27 +116,39 @@ static void end_sentence(char *out, int outlen)
     }
 }
 
+// `extra` is added to the sentence in out whole: the sentences of out are dropped from the end (the developer start's list of roots) until it fits.
+static void fit_extra(char *out, int outlen, const char *extra)
+{
+    const size_t le = strlen(extra);
+    while (strlen(out) + 1 + le >= (size_t)outlen) {
+        char *cut = 0;
+        for (char *p = out; *p; p++) {
+            if (p[0] == '.' && p[1] == ' ') {
+                cut = p;
+            }
+        }
+        if (!cut) {
+            break;
+        }
+        cut[1] = 0;
+    }
+    end_sentence(out, outlen);
+    strncat(out, extra, outlen - strlen(out) - 1);
+}
+
 // The sentence for a ROM that is not found: what was looked for and where, or what was wrong with the file that was there.
 // `extra` (T258: the names of a ROM's parts) is added to the sentence of a ROM that is missing; a file that was there and refused has its own sentence.
+// It has to arrive whole in outlen (an operation's message is OP_MSG_MAX): when it does not fit with all the names of the ROM, the sentence names the first one.
 static void make_text(const RomSpec &s, RomStatus bad, const char *bad_text, const char *folder, char *out, int outlen, const char *extra = "")
 {
     make_text_base(s, bad, bad_text, folder, out, outlen);
     if (extra[0] && bad == ROM_MISSING) {
-        const size_t le = strlen(extra);
-        while (strlen(out) + 1 + le >= (size_t)outlen) {   // what is added must arrive whole: the sentences of the base text are dropped from the end (the developer start's list of roots) until it fits
-            char *cut = 0;
-            for (char *p = out; *p; p++) {
-                if (p[0] == '.' && p[1] == ' ') {
-                    cut = p;
-                }
-            }
-            if (!cut) {
-                break;
-            }
-            cut[1] = 0;
+        if (strlen(out) + 1 + strlen(extra) >= (size_t)outlen) {
+            first_name_only = true;
+            make_text_base(s, bad, bad_text, folder, out, outlen);
+            first_name_only = false;
         }
-        end_sentence(out, outlen);
-        strncat(out, extra, outlen - strlen(out) - 1);
+        fit_extra(out, outlen, extra);
     }
 }
 
@@ -287,17 +301,11 @@ RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, 
                     make_text(specs[miss], ROM_MISSING, "", folder, text, sizeof(text));
                     bad = ROM_MISSING;
                 }
-                end_sentence(text, sizeof(text));
-                strncat(text, " The ", sizeof(text) - strlen(text) - 1);
-                strncat(text, s.role, sizeof(text) - strlen(text) - 1);
-                strncat(text, " needs all its parts", sizeof(text) - strlen(text) - 1);
-                if (bad == ROM_MISSING) {
-                    strncat(text, ". Put it there, or use one ", sizeof(text) - strlen(text) - 1);
-                } else {
-                    strncat(text, ", or use one ", sizeof(text) - strlen(text) - 1);
-                }
-                strncat(text, s.names[0], sizeof(text) - strlen(text) - 1);
-                strncat(text, bad == ROM_MISSING ? "." : " instead.", sizeof(text) - strlen(text) - 1);
+                char tail[160];
+                snprintf(tail, sizeof(tail), " The %s needs all its parts%s%s%s", s.role, bad == ROM_MISSING ? ". Put it there, or use one " : ", or use one ", s.names[0],
+                         bad == ROM_MISSING ? "." : " instead.");
+                const int room = (!s.required && !s.set) ? (int)sizeof(o.why) : sumlen;     // where the sentence goes: the optional ROM's own text, or the summary
+                fit_extra(text, room < (int)sizeof(text) ? room : (int)sizeof(text), tail);
             }
         }
         if (found) {

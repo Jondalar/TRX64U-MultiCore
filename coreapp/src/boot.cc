@@ -166,7 +166,7 @@ bool boot_leave_key(int key)
 BootResult boot_start(CoreCtx *c, BootUi *ui)
 {
     const CoreDesc *d = c->desc;
-    char msg[OP_MSG_MAX];                       // the sentence of an image that can also be made from its parts names them (T258)
+    char msg[400];                              // the sentence of an image that can also be made from its parts names them (T258): longer than an operation's message (OP_MSG_MAX)
     if (d->romset || d->window_media || d->sector_media || d->mouse) {
         engines_of(c);                            // made here, on the one task there is, before any other task asks for it
     }
@@ -180,7 +180,7 @@ BootResult boot_start(CoreCtx *c, BootUi *ui)
     bool told = false;
     bool refused = false;                         // a ROM set found and refused: told at once, looked at again after 5 s (T104 5.1)
     const bool way_back = boot_offers_return(c);
-    char shown[OP_MSG_MAX + 160];
+    char shown[400 + 160];
     while (d->nroms || d->romset) {
         RomStatus st = d->nroms ? scan_roms(c, res, msg, sizeof(msg)) : ROM_FOUND;
         if (st == ROM_FOUND && d->romset) {
