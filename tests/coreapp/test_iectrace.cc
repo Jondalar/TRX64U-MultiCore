@@ -1,4 +1,4 @@
-// T170 D2: the serial port's bus trace in the bug report (iectrace.cc) against a model of the register page of cores/c128/c128_iectrace.v: the page is
+// T170 D2: the serial port's bus trace in the bug report (iectrace.cc) against a model of a core's trace register page (the TOML A block `iectrace`): the page is
 // found by its ID bytes and by nothing else, the report lists the newest events oldest first with their times and lines, the counters come from a
 // snapshot, a wrapped ring is read at the right slots, and a core without the page gets no section.
 #include <string>
@@ -10,7 +10,7 @@
 
 static bool has(const std::string &s, const char *part) { return s.find(part) != std::string::npos; }
 
-// the page, as the gateware answers it (offsets as in c128_iectrace.v)
+// the page, as the gateware answers it (offsets as in the TOML A block `iectrace`)
 struct PageIo : CoreIo {
     bool present = true;
     uint32_t hz = 31527778, total = 0, atn = 0, clk = 0, dat = 0, srq = 0;
@@ -66,9 +66,9 @@ struct PageIo : CoreIo {
     void delay_ms(uint32_t) { }
     void delay_us(uint32_t) { }
     // an event: delta ticks, 4 bus bits, 4 port bits, fs out, C128 mode
-    void push(uint32_t dt, unsigned bus, unsigned port, bool fs, bool c128)
+    void push(uint32_t dt, unsigned bus, unsigned port, bool fs, bool mode)
     {
-        ring[total & 1023] = (dt << 16) | (c128 ? 0x200u : 0) | (fs ? 0x100u : 0) | (port << 4) | bus;
+        ring[total & 1023] = (dt << 16) | (mode ? 0x200u : 0) | (fs ? 0x100u : 0) | (port << 4) | bus;
         total++;
     }
 };
