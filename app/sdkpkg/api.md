@@ -706,7 +706,7 @@ Since base 3.3.
 Since base 4.0. It replaces api->trx->announce.
 
 4.8.15.1 `void announce(uint16_t port)` records the TCP port on which the core's runtime service listens (the runtime contract of TRX64, TCP 4312). 0 takes the port back.
-4.8.15.2 The base keeps the port. The UDP ident reply (port 64, a request `json`) reports it as `rpc` in the member `trx64`, beside the `id` and `caps` of the identity block. `/v1/info` does not report it.
+4.8.15.2 The base keeps the port. The UDP ident reply (port 64, a request `json`) reports it as `rpc` in the member `trx64`, beside the `id` and `caps` of the identity block; `GET /v1/info` reports the same member (T268).
 4.8.15.3 The port is on the account of the image that announced it. The release of that image takes the port back.
 4.8.15.4 Any task may call it.
 

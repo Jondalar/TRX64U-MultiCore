@@ -56,3 +56,8 @@ Filled in per part (B1-B9) as the commits land.
   attachment writer) are decoded in the reader. `rest.cc`: `rest_body_plan`, the file sink over `RestTemp` (4 KB pieces; 413 above the free space before the body,
   507 and the file removed on a failed write), `RestAlias::body`/`ext`. `restsrv.cc`: `RestTemp` on the file manager's managed temp files (category `upload`).
   The host application has no plan: unchanged (`tests/hostapp` `test_webnet` 132 checks). Bench: `tests/coreapp` unit `httpbody` (228 checks), `rest` (1022).
+- **B2, identity and refusals (2026-11-28):** `netsvc.cc` builds the members the UDP ident reply and `/v1/info` share once (`ident_common`); `/v1/info` adds
+  `product` (bare), `firmware_version`, `git_commit_hash`, `fpga_version`, `core_version`, `hostname`, `ethernet_mac`/`wifi_mac` (first of each kind with an address),
+  `trx64` (with `rpc` when a runtime port is announced) and `errors` through `RestHooks::ident`. `GET /v1/version` answers `{"version":"0.1","errors":[]}`. A wrong
+  or missing `X-Password` is 403 `{"errors":["Forbidden."]}` (trx64g); the token's 401 carries `errors` beside `msg`. A request the gates refuse is answered
+  without reading its body. The comments that said `/v1/info` does not report `rpc` (`svctab.h`, `api.md` 4.8.15.2) follow. Bench: `rest` (1062 checks).

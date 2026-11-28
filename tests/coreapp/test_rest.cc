@@ -18,6 +18,7 @@
 #include "keyboard.h"
 #include "memops.h"
 #include "rpccontract.h"
+#include "uic.h"
 #include <fstream>
 #include <set>
 
@@ -167,6 +168,34 @@ static std::string rpc(RpcSession *s, const std::string &msg)
 }
 
 
+// T268: a UI service with a token, as uiapp.cc makes it on the board (the token file read at the first pass of the UI task)
+static const char g_tok[] = "0123456789abcdef0123456789abcdef";
+struct TokDom : UicDomain {
+    const char *app() override { return "core"; }
+    const char *keys_owner() override { return "menu"; }
+    void snapshot(UicW &w) override { w.ks("screen", "home"); }
+    void intent(const UicIntent &, UicReply *r) override { r->r = UR_BAD; }
+};
+static TokDom g_tdom;
+static UicService g_tsvc;
+static char g_tsnap[2000];
+static int tok_load(void *, char *buf, int cap) { return snprintf(buf, cap, "%s\n", g_tok); }
+static bool tok_save(void *, const char *, int) { return true; }
+static void ui_with_token()
+{
+    static UicPort port;
+    memset(&port, 0, sizeof(port));
+    port.file_load = tok_load;
+    port.file_save = tok_save;
+    memset(&g_tsvc, 0, sizeof(g_tsvc));
+    uic_init(&g_tsvc, &port, &g_tdom, g_tsnap, sizeof(g_tsnap));
+    uic_service(&g_tsvc);
+    rest_uic = &g_tsvc;
+}
+static const char *g_pw = "";
+static const char *hook_pw(void) { return g_pw; }
+static int hook_ident(char *b, int cap) { return snprintf(b, cap, "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \"core\" : \"TRX2\", \"rpc\" : 4312 }"); }
+
 static std::string hexs(const uint8_t *d, int n) { std::string s; char b[3]; for (int i = 0; i < n; i++) { snprintf(b, 3, "%02x", d[i]); s += b; } return s; }
 
 int main()
@@ -257,6 +286,41 @@ int main()
         CHECK_EQ(sl.status, 200); CHECK(has(sl.body, "\"name\":\"zz.text\"") && has(sl.body, "\"name\":\"zz.none\""));
         Resp ev = http(r, "GET", "/v1/events");
         CHECK_EQ(ev.status, 200); CHECK(has(ev.body, "\"name\":\"zz.changed\"") && has(ev.body, "\"name\":\"zz.ping\"") && has(ev.body, "\"payload\":null"));
+    }
+
+    // ---- T268 B2: the Ultimate's /v1/info members and /v1/version; the password refused 403 as trx64g, the token 401 with `errors`
+    {
+        Rig r;
+        Resp v = http(r, "GET", "/v1/version");
+        CHECK_EQ(v.status, 200); CHECK_STR(v.body.c_str(), "{\"version\":\"0.1\",\"errors\":[]}");
+        CHECK_EQ(http(r, "POST", "/v1/version").status, 405);
+        CHECK(has(http(r, "GET", "/v1/info").body, ",\"errors\":[]}"));
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.password = hook_pw;
+        h.ident = hook_ident;
+        rest_set_hooks(h);
+        Resp i = http(r, "GET", "/v1/info");
+        CHECK_EQ(i.status, 200);
+        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"product\" : \"C64 Ultimate\"") && has(i.body, "\"rpc\" : 4312") && has(i.body, "\"errors\":[]"));
+        g_pw = "secret";
+        Resp f = http(r, "GET", "/v1/info");
+        CHECK_EQ(f.status, 403); CHECK_STR(f.body.c_str(), "{\"errors\":[\"Forbidden.\"]}");
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", "X-Password: wrong\r\n").status, 403);
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", "X-Password: secret\r\n").status, 200);
+        g_pw = "";
+        ui_with_token();
+        Resp t = http(r, "GET", "/v1/info");
+        CHECK_EQ(t.status, 401); CHECK(has(t.body, "\"errors\":[\"A token is needed") && has(t.body, "\"msg\":\"A token is needed"));
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", std::string("X-Trx-Token: ") + g_tok + "\r\n").status, 200);
+        CHECK_EQ(http(r, "GET", std::string("/v1/info?t=") + g_tok).status, 200);
+        // a body the gate refuses is not read: the answer is the refusal, not 413
+        std::string big(5000, 'x');
+        CHECK_EQ(http(r, "POST", "/v1/ops/zz.fresh", big, "application/json").status, 401);
+        rest_uic = 0;
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        CHECK_EQ(http(r, "POST", "/v1/ops/zz.fresh", big, "application/json").status, 413);
     }
 
     // ---- REST: calling, and what S2 asks - an operation the adapters have never heard of

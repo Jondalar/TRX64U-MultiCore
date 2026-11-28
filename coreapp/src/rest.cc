@@ -548,12 +548,21 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     if (gate == GATE_OFF) {
         return respond_text(out, cap, 503, "The web remote control service is disabled");
     }
-    if (gate == GATE_PASSWORD) {
-        return respond_text(out, cap, 401, "The network password is needed: header X-Password");
+    if (gate == GATE_PASSWORD) {                                          // T268 B2: trx64g's answer (FW api/routes.h:324-335), which C64RE reads as "wants its password"
+        static const char forbidden[] = "{\"errors\":[\"Forbidden.\"]}";
+        return respond(out, cap, 403, forbidden, (int)sizeof(forbidden) - 1);
     }
-    if (gate == GATE_TOKEN) {                                             // T192.1 D-G: the token gate comes before every route (S2)
+    if (gate == GATE_TOKEN) {                                             // T192.1 D-G: the token gate comes before every route (S2); T268 B2: `errors` beside `msg`
         const bool is_ws_path = !strcmp(q.path, "/v1/ws") || !strcmp(q.path, "/v1/ui/ws");
-        return respond_text(out, cap, 401, is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token");
+        const char *msg = is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token";
+        char b[300];
+        int p = 0;
+        json_put(b, sizeof(b), &p, "{\"code\":%d,\"msg\":", OPE_ARG);
+        json_put_string(b, sizeof(b), &p, msg);
+        json_put(b, sizeof(b), &p, ",\"more\":false,\"errors\":[");
+        json_put_string(b, sizeof(b), &p, msg);
+        json_put(b, sizeof(b), &p, "]}");
+        return respond(out, cap, 401, b, p);
     }
     if (rest_uic && !strcmp(q.path, "/")) {
         if (strcmp(q.method, "GET")) {
@@ -578,11 +587,18 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     if (strncmp(q.path, "/v1/", 4) != 0 && strcmp(q.path, "/v1")) {
         return respond_text(out, cap, 404, "Nothing here: the interface is under /v1/");
     }
+    if (!strcmp(q.path, "/v1/version")) {                                  // T268 B2: the Ultimate's REST interface version (FW api/routes.cc:156-169)
+        if (!get) {
+            return respond_text(out, cap, 405, "GET only");
+        }
+        static const char ver[] = "{\"version\":\"0.1\",\"errors\":[]}";
+        return respond(out, cap, 200, ver, (int)sizeof(ver) - 1);
+    }
     if (!strcmp(q.path, "/v1/info")) {
         if (!get) {
             return respond_text(out, cap, 405, "GET only");
         }
-        char b[520];
+        char b[1280];
         int p = 0;
         OpRegistry *reg = ops_of(c);
         json_put(b, sizeof(b), &p, "{\"api\":1,\"core\":");
@@ -599,7 +615,14 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
             json_put(b, sizeof(b), &p, ",\"unique_id\":");
             json_put_string(b, sizeof(b), &p, uid);
         }
-        json_put(b, sizeof(b), &p, "}");
+        if (s_hooks.ident) {                                              // T268 B2: the Ultimate's members (none of them is one of the base's)
+            char id[700];
+            int n = s_hooks.ident(id, sizeof(id));
+            if (n > 0) {
+                json_put(b, sizeof(b), &p, ",%s", id);
+            }
+        }
+        json_put(b, sizeof(b), &p, ",\"errors\":[]}");
         return respond(out, cap, 200, b, p);
     }
     if (rest_uic && strncmp(q.path, "/v1/ui/", 7) == 0) {

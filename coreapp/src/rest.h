@@ -1,7 +1,8 @@
 // The REST adapter of the service layer (T104.1 D3, Q2, Q8): HTTP/1.1 requests in, the registry's operations and state values out. Pure - the bytes
 // come and go through the caller, so tests/coreapp/ drives it without a socket, and restsrv.cc (board only) is the socket loop around it.
 //
-//   GET  /v1/info                       what this is: the core, the counts
+//   GET  /v1/info                       what this is: the core, the counts, and the Ultimate's members (product, versions, `trx64`; T268 B2)
+//   GET  /v1/version                    the version of the Ultimate's REST interface it answers as, {"version":"0.1"} (T268 B2)
 //   GET  /v1/ops[?from=N]               the registered operations with their argument types, in pages
 //   GET  /v1/ops/<name>                 one operation
 //   POST /v1/ops/<name>                 calls it; arguments as a JSON object, a form body or the query: {"code":0,"msg":"..","more":false}
@@ -25,13 +26,16 @@
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws);
 
 // T228 R21, the network settings as TRX64-Ultimate's REST reads them. password (api/routes.h:325-335): when it returns a non-empty string, a request without the
-// header `X-Password: <it>` is answered 401 before any route (the token gate included); /v1/ui/ws is checked by its token alone, a browser cannot set the header on
-// a socket. enabled (httpd.cc:24, 32): false = every request is refused 503 (FW closes the port; here the shared transport stays open, see restsrv.cc). unique_id
-// (api/routes.cc:218-223): a non-empty string is added to /v1/info. No hooks (the benches): nothing is asked, nothing is added.
+// header `X-Password: <it>` is answered 403 {"errors":["Forbidden."]} before any route (the token gate included; T268 B2: the status and body of trx64g's); /v1/ui/ws
+// is checked by its token alone, a browser cannot set the header on a socket. enabled (httpd.cc:24, 32): false = every request is refused 503 (FW closes the port;
+// here the shared transport stays open, see restsrv.cc). unique_id (api/routes.cc:218-223): a non-empty string is added to /v1/info. ident (T268 B2): the members
+// of the Ultimate's /v1/info (product, versions, host name, MACs, `trx64`) without the braces, written into buf; their length, -1 when they do not fit; netsvc.cc
+// builds them with the UDP ident reply's builder. No hooks (the benches): nothing is asked, nothing is added.
 struct RestHooks {
     const char *(*password)(void);
     bool (*enabled)(void);
     const char *(*unique_id)(void);
+    int (*ident)(char *buf, int cap);
 };
 void rest_set_hooks(const RestHooks &h);
 

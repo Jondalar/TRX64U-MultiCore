@@ -148,7 +148,7 @@ typedef struct SvcNet {
     int (*resolve)(const char *name, char *buf, int len);                   // the IPv4 address of a name (or of a dotted address) as "a.b.c.d" in buf; the length, or -1
     // Base 4.0 (it was SvcTrx::announce): the TCP port the core's runtime service listens on (the TRX64 runtime contract, TCP 4312). The base keeps it and its UDP
     // ident reply (port 64, a "json" request; netsvc.cc) reports it as `rpc` in the member `trx64`, beside the identity block's id and caps (trx_io_ident); /v1/info
-    // does not report it. 0 takes it back. The port is on the account of the image that announced it: its release takes it back too (S14). Task: any.
+    // reports the same member (T268 B2). 0 takes it back. The port is on the account of the image that announced it: its release takes it back too (S14). Task: any.
     void (*announce)(uint16_t port);
 } SvcNet;
 
