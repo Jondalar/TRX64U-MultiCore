@@ -22,7 +22,6 @@ read_verilog -sv $neo_v
 read_verilog -sv $neo_sv
 read_vhdl -library work $neo_vhdl
 read_verilog -sv $trx
-read_verilog ../cores/common/av_xclk.v   ;# T259 P6: neo_top's crossing of the raster for the A/V port
 if {[info exists ::env(TRX_RTL)] && $::env(TRX_RTL) eq "1"} {
   synth_design -top $top -part $part -mode out_of_context -rtl
   puts "=== T143 ooc: $top elaborated"

@@ -72,8 +72,8 @@ read_verilog [list $hd/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/h
   $hd/cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v $hd/pix_layer.v $hd/c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
 read_vhdl -library work $gvhdl
-# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, and av_xclk (the machine's raster into sys_clk, read by the core's trx/ glue)
-read_verilog [list $common/av_port.v $common/av_guard.v $common/av_xclk.v]
+# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_xclk (the machine's raster into sys_clk) is trx/av_xclk.v, read with trx/
+read_verilog [list $common/av_port.v $common/av_guard.v]
 
 # layer 2: the machine as tools/snes_gen.py makes it (gen/snes.v), our glue (trx/); layer2_snes.v becomes the module "layer2" that top.v instantiates (top.v passes no parameters; REU_BASE keeps its default)
 set fh [open $snes/layer2_snes.v]; set txt [read $fh]; close $fh

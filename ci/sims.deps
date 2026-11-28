@@ -153,9 +153,9 @@ atari_disk_slow: @a8disk
 # the NES benches compile cores/nes (gen/ = the machine as tools/nes_gen.py made it, trx/ = our glue, sim/ = the benches and their cartridge
 # generator) and nothing of the host: the DDR2 port is modelled in cores/nes/sim/ddr2c_model.v, not read from host/. `rtl/` (the pristine
 # upstream copy) and the generator are lint's, not the benches'.
-nes: cores/nes cores/common/av_xclk.v
-nes_maps: cores/nes cores/common/av_xclk.v
-nes_l2: cores/nes cores/common/av_xclk.v
+nes: cores/nes
+nes_maps: cores/nes
+nes_l2: cores/nes
 nes_padswap: cores/nes
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh
@@ -234,7 +234,7 @@ zxnext_pins: cores/zxnext/layer2_zxnext.v cores/zxnext/sim/run_pins.sh tools/che
 
 # T142: the SNES benches build snes_core under Verilator from cores/snes/gen (SNES_MiSTer's VHDL as Verilog, made by tools/snes_gen.py from rtl/), trx/ (our parts), with
 # tb_snes.v, the DDR2 model and the reference memory of cores/snes/sim; every bench assembles the programs its modes name with tools/snes_asm.py.
-@snesrtl = cores/snes/gen cores/snes/trx cores/common/av_xclk.v cores/snes/sim/run.sh cores/snes/sim/tb_snes.v cores/snes/sim/ddr2_model.v cores/snes/sim/snes_mem_ref.v tools/snes_asm.py tools/snes_expect.py
+@snesrtl = cores/snes/gen cores/snes/trx cores/snes/sim/run.sh cores/snes/sim/tb_snes.v cores/snes/sim/ddr2_model.v cores/snes/sim/snes_mem_ref.v tools/snes_asm.py tools/snes_expect.py
 snes_boot: @snesrtl :(glob)cores/snes/sim/prog/boot.* :(glob)cores/snes/sim/prog/mvn.*
 snes_mem: @snesrtl :(glob)cores/snes/sim/prog/mem.*
 snes_dsp: @snesrtl :(glob)cores/snes/sim/prog/dsp.* tools/snes_dsp_fw.py
@@ -268,7 +268,7 @@ c128_cold: @c128
 c128_phase: @c128
 c128_chr: @c128
 c128_regs: cores/c128 :(exclude)cores/c128/mono
-@neogeo = cores/neogeo cores/common/av_xclk.v :(exclude)cores/neogeo/mono :(exclude)cores/neogeo/core.toml
+@neogeo = cores/neogeo :(exclude)cores/neogeo/mono :(exclude)cores/neogeo/core.toml
 neogeo_mover: @neogeo
 neogeo_p68k: @neogeo
 neogeo_video: @neogeo

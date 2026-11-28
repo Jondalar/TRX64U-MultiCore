@@ -9,7 +9,7 @@ out=$here/build/l2
 mkdir -p "$out"
 python3 "$here/mk_l2tb.py" "$root/cores/nes/layer2_nes.v" "$out/tb_nes_l2.v"
 g=$root/cores/nes/gen
-src="$g/regs_savestates.sv $g/nes.v $g/ppu.sv $g/apu.sv $g/cart.sv $g/mappers/*.sv $g/t65/t65_nes.v $root/cores/nes/trx/*.v $root/cores/common/av_xclk.v $root/cores/nes/layer2_nes.v"
+src="$g/regs_savestates.sv $g/nes.v $g/ppu.sv $g/apu.sv $g/cart.sv $g/mappers/*.sv $g/t65/t65_nes.v $root/cores/nes/trx/*.v $root/cores/nes/layer2_nes.v"
 # shellcheck disable=SC2086
 nice -n 15 verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD -j 2 --top-module tb_nes_l2 \
   -Mdir "$out/obj" --x-assign 0 --x-initial 0 "$out/tb_nes_l2.v" $src > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; echo "FAIL build"; exit 1; }

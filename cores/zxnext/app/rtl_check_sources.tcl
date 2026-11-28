@@ -3,12 +3,12 @@
 # cores/zxnext/mono/host is not read, the request is the cw_* ports of the top. A file that mono/build_mono.tcl adds to or takes from that path has to be changed here too.
 ../cores/common/av_guard.v
 ../cores/common/av_port.v
-../cores/common/av_xclk.v
 ../cores/zx/shared/zxcpc_keyeng.v
 ../cores/zx/trx/zx_keys.v
 ../cores/zxnext/gen/zxnext.v
 ../cores/zxnext/layer2_zxnext.v
 ../cores/zxnext/mono/zxnext_avout.v
+../cores/zxnext/trx/av_xclk.v
 ../cores/zxnext/trx/zxn_audio.v
 ../cores/zxnext/trx/zxn_clk.v
 ../cores/zxnext/trx/zxn_core.v

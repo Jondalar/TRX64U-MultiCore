@@ -87,7 +87,7 @@ read_verilog [concat [list $zxn/gen/zxnext.v $zx/trx/zx_keys.v $zx/shared/zxcpc_
 
 # T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/zxnext_avout.v), the crossing into sys_clk, the foundation block
 # and the timing guard
-read_verilog [list ../cores/zxnext/mono/zxnext_avout.v $common/av_xclk.v $common/av_port.v $common/av_guard.v]
+read_verilog [list ../cores/zxnext/mono/zxnext_avout.v $common/av_port.v $common/av_guard.v]
 
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc

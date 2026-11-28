@@ -1,6 +1,7 @@
+// T259 P6: this core's own copy (T164 3a: copies, not links; a file in cores/common would change the host pin, T94 D13).
 // T259 P6: a core's native raster from the clock the machine makes it in into sys_clk, for the A/V port (av_port.v, av_guard.v), which must run in
-// sys_clk: its subcarrier is made from the System Mode's clock. Read in place by the large cores whose machine is not in sys_clk (SNES and NES:
-// cpu_clk with the master clock as an enable; Neo Geo: its own 48 MHz).
+// sys_clk: its subcarrier is made from the System Mode's clock. Each large core whose machine is not in sys_clk keeps a copy in its trx/ (SNES and
+// NES: cpu_clk with the master clock as an enable; Neo Geo: its own 48 MHz; ZX Next: cpu_clk at the dot strobe).
 //
 // One write per sample (a dot, or a half dot of a SNES high-resolution line): the sample's syncs, window and colour go into an 8-entry ring in LUT
 // RAM; the write pointer crosses into rclk as Gray code. rclk takes each entry as soon as its pointer has crossed, and the outputs hold it until the

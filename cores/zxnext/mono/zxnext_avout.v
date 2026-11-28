@@ -5,7 +5,7 @@
 // parameters) or stopped (the freeze).
 //
 // The machine runs on cpu_clk (100 MHz) with enables (zxn_clk.v), av_port on sys_clk (its subcarrier comes from the System Mode's clock), so the
-// dots cross here through cores/common/av_xclk.v: one write per dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late,
+// dots cross here through trx/av_xclk.v: one write per dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late,
 // zxn_core.v), sys_clk takes each as it arrives and holds it until the next: the raster keeps its timing to one sys_clk (about 31 ns). The
 // machine's stalls (a cache miss holds the master clock, zxn_mem.v) delay the dots, and the raster with them.
 //
@@ -23,7 +23,7 @@ module zxnext_avout (
     output wire [7:0]  av_r, av_g, av_b,    // the DAC words in the names map (AVID_R/G/B[9:2]), av_port's I/O flops
     output wire        av_syn_n, av_fb
 );
-    // ---- the crossing (cores/common/av_xclk.v): the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
+    // ---- the crossing (trx/av_xclk.v): the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
     wire [2:0]  r3 = rgb9[8:6], g3 = rgb9[5:3], b3 = rgb9[2:0];
     wire        x_hs, x_vs, x_cs, x_de;
     wire [23:0] x_rgb;

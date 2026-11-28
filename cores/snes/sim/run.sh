@@ -11,8 +11,8 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 s=$root/cores/snes
-src="$s/trx/*.v $root/cores/common/av_xclk.v $s/gen/snes.v"
-src_ref="$(ls $s/trx/*.v | grep -v 'snes_mem.v$' | grep -v 'snes_cch.v$' | tr '\n' ' ') $here/snes_mem_ref.v $root/cores/common/av_xclk.v $s/gen/snes.v"
+src="$s/trx/*.v $s/gen/snes.v"
+src_ref="$(ls $s/trx/*.v | grep -v 'snes_mem.v$' | grep -v 'snes_cch.v$' | tr '\n' ' ') $here/snes_mem_ref.v $s/gen/snes.v"
 mkdir -p "$here/build"
 build() { # build <dir> <real|ref|name> [verilator options]
   d=$1; kind=$2; shift 2
