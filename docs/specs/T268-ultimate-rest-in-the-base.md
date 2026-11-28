@@ -61,3 +61,7 @@ Filled in per part (B1-B9) as the commits land.
   `trx64` (with `rpc` when a runtime port is announced) and `errors` through `RestHooks::ident`. `GET /v1/version` answers `{"version":"0.1","errors":[]}`. A wrong
   or missing `X-Password` is 403 `{"errors":["Forbidden."]}` (trx64g); the token's 401 carries `errors` beside `msg`. A request the gates refuse is answered
   without reading its body. The comments that said `/v1/info` does not report `rpc` (`svctab.h`, `api.md` 4.8.15.2) follow. Bench: `rest` (1062 checks).
+- **B4, runners (2026-11-28):** `runners:run_prg` -> `prg.run`, `:load_prg` -> `prg.load_reset` (the row that named `prg.load` is gone: it needs `start` and runs),
+  `:run_crt` -> `c64.run_crt`; PUT with `file` (-> `path`), POST with the body as an upload (`upload.prg` / `upload.crt` on Temp, raw or multipart) whose path is
+  `path`. A multipart body without a part is 400 "Upload of file failed." as trx64g. `tools/d24_ledger.txt`: `ids rest.cc c64 2` (the two rows naming
+  `c64.run_crt`, U24 D2). The stale comment above the table (readmem/writemem "none does yet") follows the code. Bench: `rest` (1116 checks).

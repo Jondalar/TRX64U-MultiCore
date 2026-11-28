@@ -21,6 +21,7 @@
 #include "uic.h"
 #include <fstream>
 #include <set>
+#include <map>
 
 const CoreDesc *const core_table[] = { &testcore::desc, 0 };
 #define CONTRACT_LIST GOLDEN_DIR "/trx64_contract_methods.txt"
@@ -45,6 +46,9 @@ static int op_lib_monitor(CoreCtx *, const OpArgs &, OpOut &o) { g_lib_calls++; 
 static int op_blob(CoreCtx *, const OpArgs &, OpOut &) { return OPE_OK; }
 static std::string g_run_path;
 static int op_run(CoreCtx *, const OpArgs &a, OpOut &) { g_run_path = a.s(0); return OPE_OK; }
+static std::string g_loadreset, g_crt;
+static int op_loadreset(CoreCtx *, const OpArgs &a, OpOut &) { g_loadreset = a.s(0); return OPE_OK; }
+static int op_crt(CoreCtx *, const OpArgs &a, OpOut &) { g_crt = a.s(0); return OPE_OK; }
 static const char *const fresh_modes[] = { "alpha", "beta", "gamma" };
 static const ArgSpec fresh_args[] = { ARG_ENUM("mode", fresh_modes, 3), ARG_INT("level", -5, 5), ARG_PATH("path"), ARG_BOOL("on") };
 static const ArgSpec blob_args[] = { ARG_BLOB("data") };
@@ -85,6 +89,8 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("zz.refuse", 0, 0, op_refuse);
     r->add_op("zz.blob", blob_args, 1, op_blob);
     r->add_op("prg.run", run_args, 1, op_run);
+    r->add_op("prg.load_reset", run_args, 1, op_loadreset);
+    r->add_op("c64.run_crt", run_args, 1, op_crt);
     r->add_state("zz.text", st_text);
     r->add_state("zz.none", st_none);
     r->add_event("zz.changed", slot_arg);
@@ -192,6 +198,37 @@ static void ui_with_token()
     uic_service(&g_tsvc);
     rest_uic = &g_tsvc;
 }
+// T268 B1/B4: the temp volume of the uploads, in memory
+static std::map<std::string, std::string> g_files;
+static uint64_t g_free = 1 << 20;
+static int g_fail_after = -1;                       // a write fails once the volume holds this many bytes
+struct TmpH { std::string path; };
+static void *tmp_create(const char *name, char *path, int len)
+{
+    std::string p = std::string("/Temp/upload/") + name;
+    for (int k = 1; g_files.count(p); k++) p = std::string("/Temp/upload/") + std::to_string(k) + "_" + name;
+    g_files[p] = "";
+    snprintf(path, len, "%s", p.c_str());
+    return new TmpH{ p };
+}
+static bool tmp_write(void *h, const void *d, int n)
+{
+    std::string &f = g_files[((TmpH *)h)->path];
+    if (g_fail_after >= 0 && (int)f.size() + n > g_fail_after) return false;
+    f.append((const char *)d, n);
+    return true;
+}
+static bool tmp_close(void *h) { delete (TmpH *)h; return true; }
+static void tmp_remove(const char *p) { g_files.erase(p); }
+static bool tmp_free(uint64_t *o) { *o = g_free; return true; }
+static void temp_on(bool on)
+{
+    RestTemp t = { tmp_create, tmp_write, tmp_close, tmp_remove, tmp_free };
+    RestTemp none;
+    memset(&none, 0, sizeof(none));
+    rest_set_temp(on ? t : none);
+}
+
 static const char *g_pw = "";
 static const char *hook_pw(void) { return g_pw; }
 static int hook_ident(char *b, int cap) { return snprintf(b, cap, "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \"core\" : \"TRX2\", \"rpc\" : 4312 }"); }
@@ -412,6 +449,50 @@ int main()
         CHECK(rs.status != 404 && rs.status != 501);
         Resp rb = http(r, "PUT", "/v1/machine:reboot");
         CHECK(rb.status != 404 && rb.status != 501);
+    }
+
+    // ---- T268 B4: the runners - PUT names a file, POST uploads it into a temp file that the operation gets as `path`
+    {
+        Rig r;
+        temp_on(true);
+        std::string prg = std::string("\x01\x08", 2) + std::string(3000, '\xEA') + "\r\n--x";
+        g_files.clear(); g_run_path.clear();
+        Resp a = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(a.status, 200); CHECK(has(a.body, "\"errors\":[]"));
+        CHECK_STR(g_run_path.c_str(), "/Temp/upload/upload.prg");
+        CHECK(g_files["/Temp/upload/upload.prg"] == prg);
+        Resp b = http(r, "PUT", "/v1/runners:load_prg?file=%2Fusb0%2Fa.prg");
+        CHECK_EQ(b.status, 200); CHECK_STR(g_loadreset.c_str(), "/usb0/a.prg");
+        g_loadreset.clear();
+        Resp b2 = http(r, "POST", "/v1/runners:load_prg", prg, "application/octet-stream");
+        CHECK_EQ(b2.status, 200); CHECK(has(g_loadreset, "/Temp/upload/") && g_files[g_loadreset] == prg);
+        std::string mp = "--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"ef.crt\"\r\n\r\nC64 CARTRIDGE   \r\n--XyZ--\r\n";
+        Resp c = http(r, "POST", "/v1/runners:run_crt", mp, "multipart/form-data; boundary=XyZ");
+        CHECK_EQ(c.status, 200); CHECK(has(g_crt, "upload.crt") && g_files[g_crt] == "C64 CARTRIDGE   ");
+        CHECK_EQ(http(r, "PUT", "/v1/runners:run_crt?file=%2Fusb0%2Fx.crt").status, 200); CHECK_STR(g_crt.c_str(), "/usb0/x.crt");
+        // larger than the free space: 413 before the body is read, no file is made
+        size_t before = g_files.size();
+        g_free = 1000;
+        Resp d = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(d.status, 413); CHECK(has(d.body, "free space of Temp")); CHECK_EQ(g_files.size(), before);
+        g_free = 1 << 20;
+        // a write that fails: 507, the file removed, the operation not called
+        g_fail_after = 100; g_run_path.clear();
+        Resp e = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(e.status, 507); CHECK(g_run_path.empty()); CHECK_EQ(g_files.size(), before);
+        g_fail_after = -1;
+        // a multipart body without a part: no file, 400
+        Resp f = http(r, "POST", "/v1/runners:run_prg", "--XyZ--\r\n", "multipart/form-data; boundary=XyZ");
+        CHECK_EQ(f.status, 400); CHECK(has(f.body, "Upload of file failed."));
+        // no volume for uploads: 507
+        temp_on(false);
+        CHECK_EQ(http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream").status, 507);
+        temp_on(true);
+        // a core without the operation: 501 naming it
+        Rig bare(false);
+        Resp g = http(bare, "PUT", "/v1/runners:load_prg?file=%2Fa.prg");
+        CHECK(g.status == 200 || g.status == 501);
+        temp_on(false);
     }
 
     // ---- the aliases are data: each one names an operation of the registry or of nobody

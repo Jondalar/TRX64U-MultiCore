@@ -11,10 +11,11 @@
 #include "gitinfo.h"
 
 // ---- the alias table (Q2) ------------------------------------------------------------------------------------------------------
-// The paths of Gideon's REST that our own tests and scripts use, each pointing at an operation of this service layer. An alias whose operation no
-// contributor of this core registered answers 501 and names it, so a script finds out what the core lacks instead of getting a 404.
-// `machine:reset` is the CPU reset that keeps the RAM and `machine:reboot` the full restart (T79.1 PoC 3/4: reset writes the ROM images back,
-// reboot initialises them all); `readmem` and `writemem` need an operation that a core registers for its own memory (none does yet).
+// The paths of Gideon's REST that our own tests and scripts use, and those C64RE's c64u backend uses (T268, TRX64-Ultimate U24 D2), each pointing at an operation of
+// this service layer. An alias whose operation no contributor of this core registered answers 501 and names it, so a script finds out what the core lacks instead
+// of getting a 404. `machine:reset` is the CPU reset that keeps the RAM and `machine:reboot` the full restart (T79.1 PoC 3/4: reset writes the ROM images back,
+// reboot initialises them all); `readmem` and `writemem` reach the core's own memory operations (machine.read_mem, machine.write_mem: a core's library registers
+// them for its memory, trx64u's among them).
 const RestAlias rest_aliases[] = {
     { "PUT", "/v1/machine:reset", "machine.warm_reset", 0, 0 },
     { "PUT", "/v1/machine:reboot", "machine.cold_reset", 0, 0 },
@@ -22,8 +23,14 @@ const RestAlias rest_aliases[] = {
     { "GET", "/v1/machine:readmem", "machine.read_mem", 0, 0 },
     { "PUT", "/v1/machine:writemem", "machine.write_mem", 0, 0 },
     { "POST", "/v1/machine:writemem", "machine.write_mem", 0, 0 },
+    // T268 B4: the runners, a file on the device (PUT, `file`) or the body (POST, an upload into a temp file); load_prg resets, loads and leaves READY with the
+    // BASIC pointers set, as trx64g's (fork route_runners.cc:94-162): the operation prg.load_reset of the core's library, not prg.load (which needs `start` and runs)
     { "PUT", "/v1/runners:run_prg", "prg.run", "file", "path" },
-    { "PUT", "/v1/runners:load_prg", "prg.load", "file", "path" },
+    { "POST", "/v1/runners:run_prg", "prg.run", 0, 0, REST_BODY_FILE, "prg" },
+    { "PUT", "/v1/runners:load_prg", "prg.load_reset", "file", "path" },
+    { "POST", "/v1/runners:load_prg", "prg.load_reset", 0, 0, REST_BODY_FILE, "prg" },
+    { "PUT", "/v1/runners:run_crt", "c64.run_crt", "file", "path" },
+    { "POST", "/v1/runners:run_crt", "c64.run_crt", 0, 0, REST_BODY_FILE, "crt" },
     { "GET", "/v1/configs/{_}/{key}", "settings.get", 0, 0 },
     { "PUT", "/v1/configs/{_}/{key}", "settings.set", 0, 0 },
     { "PUT", "/v1/configs:reset_to_default", "settings.reset_to_host", 0, 0 },
@@ -277,6 +284,28 @@ static int respond_result(char *out, int cap, const OpResult &r)
     return respond(out, cap, svc_http_status(r.code), b, p);
 }
 
+// Sets the string argument `k` of `o` to `v` (replacing one of that name); false when it does not fit.
+static bool obj_set(JsonObj *o, const char *k, const char *v)
+{
+    int l = (int)strlen(v) + 1, slot = -1;
+    for (int i = 0; i < o->n; i++) {
+        if (!strcmp(o->key[i], k)) slot = i;
+    }
+    if ((slot < 0 && o->n >= JSON_KV_MAX) || o->used + l > JSON_BUF_MAX || strlen(k) >= JSON_KEY_MAX) {
+        return false;
+    }
+    if (slot < 0) {
+        slot = o->n++;
+        snprintf(o->key[slot], JSON_KEY_MAX, "%s", k);
+    }
+    memcpy(o->buf + o->used, v, l);
+    memset(&o->v[slot], 0, sizeof(o->v[slot]));
+    o->v[slot].t = J_STR;
+    o->v[slot].s = o->buf + o->used;
+    o->used += l;
+    return true;
+}
+
 // The alias that matches method and path, with the segment arguments filled into `o`. Null: none.
 static const RestAlias *match_alias(const char *method, const char *path, JsonObj *o)
 {
@@ -398,6 +427,17 @@ static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias
             if (!strcmp(o->key[k], al->from) && !o->get(al->to)) {
                 snprintf(o->key[k], JSON_KEY_MAX, "%s", al->to);
             }
+        }
+    }
+    if (al->body == REST_BODY_FILE) {                                     // T268 B4: the upload's temp file is the argument `path`
+        const char *up = q.sink ? q.sink->path() : "";
+        if (!up[0]) {
+            svc_fail(&r, OPE_ARG, "Upload of file failed.");
+            return alias_reply(out, cap, r);
+        }
+        if (!obj_set(o, "path", up)) {
+            svc_fail(&r, OPE_ARG, "more arguments than this adapter keeps");
+            return alias_reply(out, cap, r);
         }
     }
     svc_call(c, op, o, &r);
