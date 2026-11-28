@@ -256,6 +256,10 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   left out; D2 stands. So P6: the ten large cores without it (amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet, zx, zxnext) get
   `av_port` and `av_guard` with their own picture path, the A/V capability bit and the Analog row, in one full build together with the
   gateware of #146, so that 0.3.0 waits for one build, not two. P5 (PR #173) merges as it is: P6 builds on it.
+- **D20 (Alex, 2026-11-28, on D11's trigger, open question 5 of P5): no "Primary out" setting.** Alex (translated): "I don't get it.
+  If I want analogue, I set it to 'analog' or 540p." The person who watches the analogue port picks the 576p (PAL, canvas 720 x 540,
+  D17) or 480p (NTSC) Picture row; the canvas follows that row as `coreapp/src/video.cc` already does, and Analog (D12) switches the
+  port itself. D11 needs no trigger of its own.
 
 ### Open questions for Alex
 
