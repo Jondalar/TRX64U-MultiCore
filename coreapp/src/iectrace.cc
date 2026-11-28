@@ -2,7 +2,7 @@
 #include "bugreport.h"
 #include <stdio.h>
 
-// the page (cores/c128/c128_iectrace.v is the text of record)
+// the page: the offsets are those of the TOML A block `iectrace` (cores/c128/app/gateware.toml), which is the source; tools/test_descrec.py (IecTracePage) holds them equal
 #define P_ID        0x000
 #define P_VERSION   0x004
 #define P_DEPTH     0x005

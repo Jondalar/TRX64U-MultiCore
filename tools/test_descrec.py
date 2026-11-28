@@ -1739,6 +1739,29 @@ class TomlANames(unittest.TestCase):
         self.assertEqual([c["reg_bind"]["reg"] for c in r["cset"] if c.get("reg_bind")], [0xA1, 0xA2, 0xB0])
 
 
+class IecTracePage(unittest.TestCase):
+    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` of cores/c128/app/gateware.toml is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
+    holds them as P_* numbers and the page's base as IECTRACE_PAGE: they are the block's."""
+    ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    NAMES = {"id": "P_ID", "version": "P_VERSION", "depth_log2": "P_DEPTH", "tick_hz": "P_TICK_HZ", "ctrl": "P_CTRL", "ev_total": "P_TOTAL", "live": "P_LIVE", "cnt_atn": "P_CNT_ATN",
+             "cnt_clk": "P_CNT_CLK", "cnt_data": "P_CNT_DATA", "cnt_srq": "P_CNT_SRQ", "rd_idx": "P_IDX", "rd_data": "P_DATA"}
+
+    def test_the_offsets_of_the_reader_are_the_blocks(self):
+        with open(os.path.join(self.ROOT, "cores", "c128", "app", "gateware.toml")) as f:
+            doc = D.toml_loads(f.read())
+        blk = [b for b in doc["block"] if b["name"] == "iectrace"]
+        self.assertEqual(len(blk), 1)
+        with open(os.path.join(self.ROOT, "coreapp", "src", "iectrace.cc")) as f:
+            code = f.read()
+        with open(os.path.join(self.ROOT, "coreapp", "src", "iectrace.h")) as f:
+            head = f.read()
+        defs = {m.group(1): int(m.group(2), 0) for m in re.finditer(r"^#define\s+(P_[A-Z_]+)\s+(0x[0-9A-Fa-f]+)", code, re.M)}
+        props = {p["name"]: p["offset"] for p in blk[0]["property"]}
+        self.assertEqual({self.NAMES[k]: v for k, v in props.items()}, defs)
+        page = int(re.search(r"#define\s+IECTRACE_PAGE\s+(0x[0-9A-Fa-f]+)", head).group(1), 0)
+        self.assertEqual(blk[0]["address"] & 0xFFFF, page)                   # the window's low 16 bits: the core's register window offset
+
+
 class ExampleCore(unittest.TestCase):
     """T239.3 S17: the SDK's example core has a TOML A of its own (the base's blocks and one block of the core's, its map beside it), a description with the library that is its code, and
     the menu record of its library; the three compile and merge from the files of the package alone."""
