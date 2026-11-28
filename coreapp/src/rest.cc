@@ -22,8 +22,9 @@
 #define NO_DRIVE 0, 0, 0, 0, 0, 0, 0, 0, 400, "Invalid Drive '%s'"
 #define NO_STREAM 0, 0, 0, 0, 0, 0, 0, 0, 404, "Unrecognized stream name '%s'"
 const RestAlias rest_aliases[] = {
-    { "PUT", "/v1/machine:reset", "machine.warm_reset", 0, 0 },
-    { "PUT", "/v1/machine:reboot", "machine.cold_reset", 0, 0 },
+    { "PUT", "/v1/machine:reset", "machine.warm_reset", 0, 0, 0, 0, 0, 0, 0, 0, 0, REST_RELEASE_INPUT },     // T268 B7: and the REST input let go, as trx64g's
+    { "PUT", "/v1/machine:reboot", "machine.cold_reset", 0, 0, 0, 0, 0, 0, 0, 0, 0, REST_RELEASE_INPUT },    // route_machine.cc does
+    { "PUT", "/v1/machine:poweroff", "machine.power_off", 0, 0 },                                         // T268 B7: an operation of the core's library
     { "PUT", "/v1/machine:reload_roms", "machine.reload_roms", 0, 0 },
     { "GET", "/v1/machine:readmem", "machine.read_mem", 0, 0 },
     { "PUT", "/v1/machine:writemem", "machine.write_mem", 0, 0 },
@@ -664,7 +665,8 @@ static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias
         svc_fail(&r, OPE_UNSUPPORTED, "%s needs the operation %s, which this core did not register", q.path, al->ops);
         return alias_reply(out, cap, r);
     }
-    if (rest_ui_op_destructive && rest_ui_op_destructive(op)) {                   // an alias carries its arguments in the path: it cannot wait for an answer
+    const bool consent = rest_token_ok(q.tok_q) || rest_token_ok(q.tok_bearer) || rest_token_ok(q.tok_x);   // T268 D2: the token is the person's consent
+    if (!consent && rest_ui_op_destructive && rest_ui_op_destructive(op)) {       // an alias carries its arguments in the path: it cannot wait for an answer
         svc_fail(&r, OPE_FAILED, "%s asks for a confirmation first: POST /v1/ops/%s and answer the question it opens", q.path, op);
         return alias_reply(out, cap, r);
     }
@@ -706,6 +708,9 @@ static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias
         call_before(c, al->before, &r);
     }
     svc_call(c, op, o, &r);
+    if (r.code == OPE_OK && (al->flags & REST_RELEASE_INPUT) && rest_input_release) {
+        rest_input_release();
+    }
     return alias_reply(out, cap, r);
 }
 
@@ -958,6 +963,14 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         int status = 200;
         int n = rest_input(post, q.ctype, body, blen, c->menu_open, out + BODY_AT, cap - BODY_AT - 1, &status);
         return n < 0 ? errors_reply(out, cap, 507, "The answer does not fit") : respond_inplace(out, cap, status, n);
+    }
+    if (!strcmp(q.path, "/v1/apps:run_file") || (!strncmp(q.path, "/v1/apps/", 9) && strlen(q.path) > 13 && !strcmp(q.path + strlen(q.path) - 4, ":run"))) {
+        // T268 B7: the runtime service (trxmon on trx64g, an app there) is the core's here: started with the core, never by this route
+        if (strcmp(q.method, "PUT")) {
+            return respond_text(out, cap, 405, "PUT only");
+        }
+        const uint16_t port = s_hooks.rpc_port ? s_hooks.rpc_port() : 0;
+        return port ? errors_reply(out, cap, 423, "the runtime service runs already (part of the core)") : errors_reply(out, cap, 404, "No such application");
     }
     if (!strcmp(q.path, "/v1/drives")) {
         return get ? list_drives(c, out, cap) : respond_text(out, cap, 405, "GET only");

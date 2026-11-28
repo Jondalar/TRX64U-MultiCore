@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1-B6, B8 done (§5); B7, B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1-B8 done (§5); B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1-B6 B8 built (fw/u24-ultimate-rest); open: B7 B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1-B8 built (fw/u24-ultimate-rest); open: B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -39,7 +39,8 @@ U24 §3 (route by route) and §5 are the scenarios; each part names its bench in
 - **D2 (U24 D4, Alex 2026-11-28: the token counts as the person's consent), recorded against T192.1 D19a:** a request that carries the UI service's token runs the
   operation of an alias row (the Ultimate's routes: `machine:reset`, `:reboot`, and the rest of the table) without the question on the screen. `POST
   /v1/ops/<name>`, the JSON-RPC sockets and the menu keep asking (D19a unchanged there). Without a token (a build without the UI service's token) an alias of a
-  destructive operation is refused as before.
+  destructive operation is refused as before. Scope (the coordinating session's answer of 2026-11-28, from Alex's D4): every row of the alias table, the
+  Ultimate's routes added by this spec and `configs:reset_to_default` included, not only `machine:reset` and `:reboot`.
 - **D3 (U24 D5):** mouse events, `multipart/form-data`, chunked bodies, `GET /v1/version`, the IEC and printer entries of `/v1/drives` from what the core has, and
   the image types d64/g64/d71/g71/d81 as far as the drive library takes them, as trx64g has them.
 
@@ -98,13 +99,16 @@ Filled in per part (B1-B9) as the commits land.
   only REST keys reach the core. Tests: `tests/coreapp` units `input_api_validation` (29) and `input_api_state` (47), the vendored tests built as the fork's Makefile
   builds them with the fork's RTOS stubs (`io/usb/tests/FreeRTOS.h`, `task.h`, now in `tools/gideon_app.list`), `restinput` (55 checks: batch refused whole,
   press/release/tap, menu, release_all and the reset's release, mouse pacing and 429), `rest` (1327: the route, the body buffer, 413).
+- **B7, machine and apps (2026-11-28):** D2 built: `serve_alias` skips the destructive refusal when the request carries the UI service's token (`rest_token_ok` of
+  `t=`, Bearer or `X-Trx-Token`); without the token the refusal stays (409). `machine:poweroff` -> `machine.power_off` (an operation of the core's library);
+  `machine:reset` and `:reboot` let the REST input go after the operation succeeded (`RestAlias::flags` `REST_RELEASE_INPUT`, `rest_input_release` =
+  `restinput_release_all`). `PUT /v1/apps:run_file` and `/v1/apps/<id>:run`: 423 "the runtime service runs already (part of the core)" while a runtime port is
+  announced (`RestHooks::rpc_port` = `appsvc_rpc_port`, set by `netsvc.cc`), else 404; another method 405. Bench: `rest` (1381 checks: without a token 409, with it
+  reset/reboot/`configs:reset_to_default` run unasked, `POST /v1/ops/<destructive>` still asks, the release only after a successful reset, poweroff, 423/404).
 - **RISC-V (2026-11-28, B1-B6, B8, B3):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1505780 bytes).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
 **Next (the design the remaining parts follow, written at the hand-over of 2026-11-28):**
 
-- **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new
-  `uic_token_ok`), `serve_alias` skips the destructive refusal then; a successful reset/reboot calls the input release hook (B3); `apps:run_file` and
-  `apps/{id}:run` 423 while `appsvc_rpc_port()` (a `RestHooks` member) is set, else 404.
 - **B9:** `api.md` (the routes, `token_ok`), README "What is new", this file and the TODO row.

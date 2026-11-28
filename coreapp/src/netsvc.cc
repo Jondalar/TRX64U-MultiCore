@@ -1,6 +1,7 @@
 #include "netsvc.h"
 #include "libtab.h"
 #include "rest.h"
+#include "appsvc.h"
 #include "network_config.h"
 #include "network_interface.h"
 #include "syslog.h"
@@ -203,6 +204,7 @@ void netsvc_apply(CoreCtx *c)
     h.unique_id = unique_id;
     h.ident = rest_ident;
     h.drive_table = drive_table;
+    h.rpc_port = appsvc_rpc_port;                                   // T268 B7: apps:run_file and apps/<id>:run say the runtime service runs (423)
     rest_set_hooks(h);
     xTaskCreate(ident_task, "UDP Ident Task", 2 * configMINIMAL_STACK_SIZE, NULL, PRIO_NETSERVICE, NULL);
     libtab_start(c);                                                // what the linked libraries start once the network is set (the Ultimate DMA service, TCP 64: only for a core that has the dma.* operations)

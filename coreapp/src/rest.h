@@ -33,13 +33,15 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws);
 // here the shared transport stays open, see restsrv.cc). unique_id (api/routes.cc:218-223): a non-empty string is added to /v1/info. ident (T268 B2): the members
 // of the Ultimate's /v1/info (product, versions, host name, MACs, `trx64`) without the braces, written into buf; their length, -1 when they do not fit; netsvc.cc
 // builds them with the UDP ident reply's builder. drive_table (T268 B5): the drive library's export "cbm1541" major 1 (cbm1541_api.h) and its size, null when the
-// app has none (netsvc.cc: libtab_export). No hooks (the benches): nothing is asked, nothing is added.
+// app has none (netsvc.cc: libtab_export). rpc_port (T268 B7): apps:run_file and apps/<id>:run answer 423 while it is not 0 (the runtime service is the core's,
+// it runs already), 404 otherwise. No hooks (the benches): nothing is asked, nothing is added.
 struct RestHooks {
     const char *(*password)(void);
     bool (*enabled)(void);
     const char *(*unique_id)(void);
     int (*ident)(char *buf, int cap);
     const void *(*drive_table)(uint32_t *size);
+    uint16_t (*rpc_port)(void);                   // T268 B7: the runtime service's announced TCP port, 0 none (appsvc_rpc_port)
 };
 void rest_set_hooks(const RestHooks &h);
 
@@ -95,7 +97,9 @@ struct RestTemp {
 };
 void rest_set_temp(const RestTemp &t);
 
-// The alias table is data; tests read it too. The first row that matches method and path is taken.
+// The alias table is data; tests read it too. The first row that matches method and path is taken. T268 D2 (TRX64-Ultimate U24 D4, Alex 2026-11-28: the token
+// counts as the person's consent): a request that carries the UI service's token runs the operation of every row, a destructive one (D19a) included, without the
+// question on the screen; without a token (a build without the UI service's token) a row of a destructive operation is refused, it cannot wait for the answer.
 struct RestAlias {
     const char *method;                   // "PUT"
     const char *pattern;                  // "/v1/machine:reset", or segments with {name} (becomes the argument `name`; it ends at '/' or at the pattern's next character) and {_} (ignored)
@@ -111,7 +115,9 @@ struct RestAlias {
     const char *before;                   // T268 B6: an operation called first with its arguments, "stream.stop?id=2"; its result is not looked at
     int status;                           // T268 B5: a row that refuses (ops null): the status, and `refuse` the text, its %s the value of the pattern's first {name}
     const char *refuse;
+    int flags;                            // T268 B7: REST_RELEASE_INPUT - after the operation succeeded, every REST key, line and button is let go (rest_input_release)
 };
+enum { REST_RELEASE_INPUT = 1 };
 enum { REST_BODY_INLINE = 0, REST_BODY_FILE = 1 };
 extern const RestAlias rest_aliases[];
 extern const int rest_naliases;

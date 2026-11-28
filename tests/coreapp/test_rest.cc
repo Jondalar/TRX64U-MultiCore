@@ -50,6 +50,8 @@ static int op_run(CoreCtx *, const OpArgs &a, OpOut &) { g_run_path = a.s(0); re
 static std::string g_loadreset, g_crt;
 static int op_loadreset(CoreCtx *, const OpArgs &a, OpOut &) { g_loadreset = a.s(0); return OPE_OK; }
 static int op_crt(CoreCtx *, const OpArgs &a, OpOut &) { g_crt = a.s(0); return OPE_OK; }
+static int g_poweroff;
+static int op_poweroff(CoreCtx *, const OpArgs &, OpOut &) { g_poweroff++; return OPE_OK; }
 static const char *const fresh_modes[] = { "alpha", "beta", "gamma" };
 static const ArgSpec fresh_args[] = { ARG_ENUM("mode", fresh_modes, 3), ARG_INT("level", -5, 5), ARG_PATH("path"), ARG_BOOL("on") };
 static const ArgSpec blob_args[] = { ARG_BLOB("data") };
@@ -95,6 +97,7 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("drive.set_power", dpower_args, 1, op_dpower);
     r->add_op("stream.start_to", sstart_args, 3, op_sstart);
     r->add_op("stream.stop", sstop_args, 1, op_sstop);
+    r->add_op("machine.power_off", 0, 0, op_poweroff);
     r->add_op("drive.mount_run", drun_args, 2, op_drun);
     r->add_op("prg.load", cload_args, 2, op_cload);
     r->add_op("zz.fresh", fresh_args, 4, op_fresh);
@@ -265,6 +268,15 @@ static int fake_input(bool post, const char *ctype, const char *body, int len, b
     *status = post ? 200 : 200;
     return snprintf(out, cap, "{\"keyboard\":{\"inputs\":[]},\"errors\":[]}");
 }
+
+// T268 B7: what the UI service says about destructive operations (uiapp.cc's list), the release of the REST input, the core's power off, the runtime port
+static bool fake_destructive(const char *op) { return !strcmp(op, "machine.warm_reset") || !strcmp(op, "machine.cold_reset") || !strcmp(op, "settings.reset_to_host") || !strcmp(op, "zz.fresh"); }
+static int g_asked;
+static bool fake_ask(const char *, const char *, const char *, int, char *reply, int cap, int *status) { g_asked++; *status = 202; snprintf(reply, cap, "{\"asked\":true}"); return true; }
+static int g_released;
+static void fake_release(void) { g_released++; }
+static uint16_t g_port;
+static uint16_t hook_port(void) { return g_port; }
 
 static const char *g_pw = "";
 static const char *hook_pw(void) { return g_pw; }
@@ -625,6 +637,58 @@ int main()
         CHECK_EQ(big.status, 413); CHECK(has(big.body, "JSON body is too large."));
         CHECK_EQ(http(r, "PUT", "/v1/machine:input").status, 405);
         rest_input = 0;
+    }
+
+    // ---- T268 B7 and D2: the token is the person's consent for every alias row (U24 D4); without it a destructive row is refused; /v1/ops keeps asking.
+    // A successful reset lets the REST input go; poweroff; the apps rows 423 while the runtime service's port is announced, else 404
+    {
+        Rig r;
+        rest_ui_op_destructive = fake_destructive;
+        rest_ui_op_ask = fake_ask;
+        rest_input_release = fake_release;
+        // no UI service, so no token: the destructive rows are refused as before
+        Resp nr = http(r, "PUT", "/v1/machine:reset");
+        CHECK_EQ(nr.status, 409); CHECK(has(nr.body, "asks for a confirmation first"));
+        CHECK_EQ(http(r, "PUT", "/v1/configs:reset_to_default").status, 409);
+        // with the token: every row runs unasked
+        ui_with_token();
+        const std::string tok = std::string("X-Trx-Token: ") + g_tok + "\r\n";
+        g_asked = 0; g_released = 0;
+        Resp rs = http(r, "PUT", "/v1/machine:reset", "", "", tok);
+        CHECK(rs.status != 409 && rs.status != 401 && rs.status != 501); CHECK(!has(rs.body, "asks for a confirmation"));
+        CHECK_EQ(g_released, rs.status == 200 ? 1 : 0);              // let go only when the reset ran
+        Resp rb = http(r, "PUT", std::string("/v1/machine:reboot?t=") + g_tok);
+        CHECK(rb.status != 409 && rb.status != 401); CHECK(!has(rb.body, "asks for a confirmation"));
+        r.c.media_restoring = true;                                  // boot.cc: the cold reset of a mount that wants one succeeds at once
+        int rel0 = g_released;
+        Resp rb2 = http(r, "PUT", std::string("/v1/machine:reboot?t=") + g_tok);
+        CHECK_EQ(rb2.status, 200); CHECK_EQ(g_released, rel0 + 1);
+        r.c.media_restoring = false;
+        r.st->set(1, 2);
+        Resp cf = http(r, "PUT", "/v1/configs:reset_to_default", "", "", std::string("Authorization: Bearer ") + g_tok + "\r\n");
+        CHECK_EQ(cf.status, 200); CHECK_EQ(r.st->value(1), 1); CHECK_EQ(g_asked, 0);
+        // a row whose operation is not destructive and succeeds: no release unless the row says so
+        int rel = g_released;
+        CHECK_EQ(http(r, "PUT", "/v1/machine:poweroff", "", "", tok).status, 200); CHECK_EQ(g_poweroff, 1); CHECK_EQ(g_released, rel);
+        // POST /v1/ops/<destructive> with the token still asks (D19a)
+        Resp op = http(r, "POST", "/v1/ops/zz.fresh", "{\"mode\":0,\"level\":1,\"path\":\"/x\",\"on\":true}", "application/json", tok);
+        CHECK_EQ(op.status, 202); CHECK_EQ(g_asked, 1);
+        // the apps rows
+        CHECK_EQ(http(r, "PUT", "/v1/apps:run_file?app=trxmon&action=serve", "", "", tok).status, 404);
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.rpc_port = hook_port;
+        rest_set_hooks(h);
+        g_port = 4312;
+        Resp ap = http(r, "PUT", "/v1/apps/trxmon:run?action=serve", "", "", tok);
+        CHECK_EQ(ap.status, 423); CHECK_STR(ap.body.c_str(), "{\"errors\":[\"the runtime service runs already (part of the core)\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/apps:run_file?app=x", "", "", tok).status, 423);
+        g_port = 0;
+        CHECK_EQ(http(r, "PUT", "/v1/apps/trxmon:run", "", "", tok).status, 404);
+        CHECK_EQ(http(r, "GET", "/v1/apps/trxmon:run", "", "", tok).status, 405);
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        rest_uic = 0; rest_ui_op_destructive = 0; rest_ui_op_ask = 0; rest_input_release = 0;
     }
 
     // ---- T268 B6: the streams - `ip` is the destination, video stops the debug stream first, another name 404
