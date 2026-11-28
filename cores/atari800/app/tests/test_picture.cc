@@ -98,9 +98,10 @@ static void extension()
         CHECK_STR(s.key, "Picture");
         CHECK_EQ(picture_index(&ext), ext.nsettings - 1);
         CHECK_EQ(picture_index(d), -1);                    // the table's descriptor is untouched
-        CHECK_EQ(s.nvalues, 1 + VID_HDMI_COUNT);
-        CHECK_STR(s.values[0], "Auto");
-        for (int m = 0; m < VID_HDMI_COUNT; m++) CHECK_STR(s.values[1 + m], video_hdmi_name(m));
+        CHECK_EQ(s.nvalues, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);            // T259 D12: the two defaults, then the resolutions, no Hz
+        CHECK_STR(s.values[0], "Default from Host");
+        CHECK_STR(s.values[1], "Default from EDID");
+        for (int m = 0; m < VID_HDMI_COUNT; m++) CHECK_STR(s.values[PIC_DEFAULT_ROWS + m], video_hdmi_name(m));
         CHECK_EQ(s.def, 0);
         CHECK_EQ(s.when, WHEN_LIVE);
         CHECK_STR(s.apply, PICTURE_OP);
@@ -109,8 +110,8 @@ static void extension()
         menu_build(&ext, &t);
         static char buf[8192];
         menu_dump(&ext, &t, buf, sizeof(buf));
-        CHECK(strstr(buf, "setting Picture = Auto | 576p / 480p | 1280 x 720 | 1920 x 1080") != 0);
-        CHECK(strstr(buf, "(default Auto, live)") != 0);
+        CHECK(strstr(buf, "setting Picture = Default from Host | Default from EDID | 576p / 480p | 1280 x 720 | 1920 x 1080") != 0);
+        CHECK(strstr(buf, "(default Default from Host, live)") != 0);
     }
 
     // room: a core with SETTINGS_MAX - 1 settings of its own gets the last place; a core with SETTINGS_MAX is refused with a reason, never overflowed
@@ -140,13 +141,13 @@ static bool pos_is(Rig &r, int scale, int x0, int y0)
     return r.vid->scale() == scale && r.vid->x0() == x0 && r.vid->y0() == y0;
 }
 
-static int pic(Rig &r, int hdmi) { (void)r; return 1 + hdmi; }
+static int pic(Rig &r, int hdmi) { (void)r; return PIC_DEFAULT_ROWS + hdmi; }
 
 
 static void runtime_change()
 {
 
-    // the Atari: its 14-pixel offset is the same in every mode, and Auto stays 1080p after a smaller mode was chosen
+    // the Atari: its 14-pixel offset is the same in every mode, and Default from Host stays 1080p after a smaller mode was chosen
     Rig a(&atari800_desc);
     CHECK_EQ(picture_start(&a.c, VID_SYS_PAL50, VID_HDMI_1080P), VID_HDMI_1080P);
     CHECK(pos_is(a, 3, 426, 108));
@@ -204,7 +205,7 @@ static void picmodes_shared()
     CHECK(picmodes_key(&sel, 3, 2, PMK_OK) == PMA_CLOSE);
     CHECK(picmodes_key(&sel, 3, 1, PMK_BACK) == PMA_CLOSE);
     sel = 1;
-    CHECK(picmodes_key(&sel, 2, 0, PMK_OK) == PMA_CLOSE);          // one mode: Auto and the mode are one picture, RETURN on either closes (D5 edge case 1)
+    CHECK(picmodes_key(&sel, 2, 0, PMK_OK) == PMA_CLOSE);          // one mode: Default from Host and the mode are one picture, RETURN on either closes (D5 edge case 1)
     sel = 0;
     CHECK(picmodes_key(&sel, 2, 0, PMK_OK) == PMA_CLOSE);
     sel = 2;
@@ -216,55 +217,18 @@ static void picmodes_shared()
     CHECK(!q.fallback);
     picmodes_set_row(&q, 3, "1280 x 720", VID_HDMI_720P, (uint16_t)(1u << 7), 0, VID_SYS_PAL50, -1, true);
     CHECK(q.fallback);
-    // T235: the full list - a row of the table with its own rate, the mark of the rows the screen names, the foot line that explains it
-    {
-        PictureModes f;
-        memset(&f, 0, sizeof(f));
-        f.n = 3;
-        picmodes_set_row_at(&f, 0, "Auto", 8, false, 0, 8, true);
-        picmodes_set_row_at(&f, 1, "1280 x 720", 1, true, 0, 8, false);                 // 720p50: named
-        picmodes_set_row_at(&f, 2, "1280 x 720", 7, false, 1u << 7, 8, false);         // 720p60: not named
-        CHECK(f.full && !f.fallback);
-        CHECK(f.row[0].now && !f.row[0].named && f.row[0].mode == -1);
-        CHECK(f.row[1].named && f.row[1].mode == 1 && !f.row[1].now);
-        CHECK(!f.row[2].named && f.row[2].mode == 7);
-        picmodes_refresh_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "50.1 Hz");                                                        // the raster's own rate (hdmi_modes.vh row 1)
-        picmodes_refresh_text(&f, 2, b, sizeof(b));
-        CHECK_STR(b, "59.8 Hz");
-        picmodes_tag_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "*");
-        picmodes_tag_text(&f, 2, b, sizeof(b));
-        CHECK_STR(b, "native");
-        f.row[1].now = true;
-        picmodes_tag_text(&f, 1, b, sizeof(b));
-        CHECK_STR(b, "now  *");
-        picmodes_info(&f, b, sizeof(b));
-        CHECK(strstr(b, "* = the screen names this mode") != 0);
-        f.no_edid = true;
-        picmodes_info(&f, b, sizeof(b));
-        CHECK(strstr(b, "did not name its modes") != 0 && !strstr(b, "* ="));
-        picmodes_set_row_at(&f, 1, "1280 x 720", 1, true, 0, 1, false);                // the mark needs the cursor key too: the same name at 50 and 60 Hz is two rows
-        PictureModes g = f;
-        g.n = 3;
-        PicPage pp;
-        picpage_open(&pp, &f);
-        pp.sel = 2;
-        picpage_refresh(&pp, &g, true);
-        CHECK_EQ(pp.sel, 2);                                                            // the cursor keeps the 60 Hz row, not the first row of that name
-    }
     picmodes_confirm(8, "1280 x 720, 50.0 Hz", "1920 x 1080, 50.0 Hz", b, sizeof(b));
     CHECK_STR(b, "1280 x 720, 50.0 Hz\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_kept_text("1280 x 720", b, sizeof(b));                // the D4 chip after the question: kept, or the mode that came back
     CHECK_STR(b, "Picture 1280 x 720");
     picmodes_back_text("1920 x 1080", b, sizeof(b));
     CHECK(strstr(b, "Picture") && strstr(b, "back to 1920 x 1080"));
-    // T187 D9: one "now" mark, on the chosen row. Auto chosen: Auto's row, the row of the mode it resolved to has none; a fixed mode: its row only; the cursor opens on it
+    // T187 D9: one "now" mark, on the chosen row. Default from Host chosen: Default from Host's row, the row of the mode it resolved to has none; a fixed mode: its row only; the cursor opens on it
     for (int cur = 0; cur < 3; cur++) {
         PictureModes d;
         memset(&d, 0, sizeof(d));
         d.n = 3; d.cur = cur;
-        const int hd[3] = { VID_HDMI_720P, VID_HDMI_1080P, VID_HDMI_720P };           // Auto resolved to 720p (the same as row 2)
+        const int hd[3] = { VID_HDMI_720P, VID_HDMI_1080P, VID_HDMI_720P };           // Default from Host resolved to 720p (the same as row 2)
         for (int i = 0; i < 3; i++) {
             picmodes_set_row(&d, i, "x", hd[i], 0xFFFF, 0, VID_SYS_PAL50, hd[cur], cur == 0);
         }
@@ -283,7 +247,7 @@ static void picmodes_shared()
     PictureModes a;
     memset(&a, 0, sizeof(a));
     a.n = 4; a.cur = 1;
-    snprintf(a.row[0].name, sizeof(a.row[0].name), "Auto");
+    snprintf(a.row[0].name, sizeof(a.row[0].name), "Default from Host");
     snprintf(a.row[1].name, sizeof(a.row[1].name), "576p / 480p");
     snprintf(a.row[2].name, sizeof(a.row[2].name), "1280 x 720");
     snprintf(a.row[3].name, sizeof(a.row[3].name), "1920 x 1080");
@@ -306,7 +270,7 @@ static void picmodes_shared()
     CHECK(picpage_key(&pg, PMK_BACK) == PMA_CLOSE);
 }
 
-// T104.2 D5: a core that draws its own picture has no wish. Auto leaves the screen in the mode it is in; a chosen mode is still applied.
+// T104.2 D5: a core that draws its own picture has no wish. Default from Host leaves the screen in the mode it is in; a chosen mode is still applied.
 
 // T107 5.x (2026-10-20): the host's output is always 1920 x 1080 (host/overlay.v:8, host/vic_scaler.v), whatever mode the
 // application asked for, so the layout is the 1080p layout in EVERY mode and system. Apple II 280 x 192 is 560 x 384 at scale 2
@@ -342,7 +306,7 @@ static void fixed_frame()
             picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
             Rig ref(d);
             ref.vid->set_mode(VID_HDMI_1080P, VID_SYS_PAL50);
-            picture_apply(&r.c, 1 + m);
+            picture_apply(&r.c, PIC_DEFAULT_ROWS + m);
             CHECK(pos_is(r, ref.vid->scale(), ref.vid->x0(), ref.vid->y0()));
         }
     }

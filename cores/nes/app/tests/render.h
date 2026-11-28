@@ -49,8 +49,8 @@ static void nes_picture_pc(const char *out)
     }
 }
 
-// T164 D10c amended (Alex 2026-11-04): the Picture row of a core says which mode "Auto" is and whose it is ("Auto (1280 x 720 from host)" with the host's stored mode,
-// "Auto (W x H from screen)" without one). The row has to fit at every mode the host offers: the value is never cut to dots (view_bounds names the text as a key).
+// T259 D12 (T164 D10c amended): the closed Picture row of a core shows its value, "Default from Host" (the host's stored mode or not: the choice says it, no note stands behind it any more) and
+// the page's arrow. The row has to fit at every mode the host offers: the value is never cut to dots (view_bounds names the text as a key).
 static void modes_picture_row(const char *out)
 {
     char p[512];
@@ -86,7 +86,7 @@ static void modes_picture_row(const char *out)
             ui_menu_render(*r.m);
             lv_timer_handler();
             char expect[64];
-            snprintf(expect, sizeof(expect), "Auto (%s from %s)", host ? video_hdmi_name(md.hdmi) : "", host ? "host" : "screen");
+            snprintf(expect, sizeof(expect), "Default from Host");
             bool seen = false;
             for (int i = 0; i < r.m->rows(); i++) {
                 char l[120], rt[120];
@@ -97,9 +97,9 @@ static void modes_picture_row(const char *out)
                 std::string rts = rt;                                                    // D5: the closed row ends in " >" (it opens the page of the modes)
                 CHECK(rts.size() > 2 && rts.compare(rts.size() - 2, 2, " >") == 0);
                 if (rts.size() > 2) { rts.resize(rts.size() - 2); }
-                bool ok = host ? rts == expect : (!strncmp(rts.c_str(), "Auto (", 6) && rts.size() >= 13 && !strcmp(rts.c_str() + rts.size() - 13, " from screen)"));
-                if (!ok) printf("PICROW %s %s: \"%s\", wanted \"%s\"\n", md.name, host ? "host" : "screen", rt, host ? expect : "Auto (... from screen)");
-                CHECK(ok);                                                              // the D10c check: the row says where Auto comes from
+                bool ok = rts == expect;
+                if (!ok) printf("PICROW %s %s: \"%s\", wanted \"%s\"\n", md.name, host ? "host" : "screen", rt, expect);
+                CHECK(ok);                                                              // the row says the choice, whatever the host holds
             }
             CHECK(seen);
             const char *keys[2] = { nes_ext.settings[pi].values[0], 0 };
