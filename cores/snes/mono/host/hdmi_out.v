@@ -244,9 +244,15 @@ module hdmi_out #(
     // pixels. ce_enc also runs while the timing is reset (ce is low then) so that the encoder's reset reaches its registers.
     wire [9:0] tmds_0, tmds_1, tmds_2;
     wire [11:0] e_sx = m_xact0;
-    wire [11:0] e_fwm1 = m_xact0 + m_hact - 12'd1;
+    // T259 P6 (this copy only): the two sums are registered - static while the timing runs, a clock later after a mode change
+    // (snes run 46184832797: WNS -0.099 ns, mtim yact0 -> the sum -> the encoder's packet CE)
+    reg  [11:0] e_fwm1 = 12'd0;
+    reg  [10:0] e_ey = 11'd0;
+    always @(posedge pix_clk) begin
+        e_fwm1 <= m_xact0 + m_hact - 12'd1;
+        e_ey   <= m_yact0 + m_vact;
+    end
     wire [10:0] e_sy = m_yact0;
-    wire [10:0] e_ey = m_yact0 + m_vact;
     hdmi #(
         .DVI_OUTPUT(1'b0), .IT_CONTENT(1'b1), .VIDEO_ID_CODE(0), .VIDEO_RATE(165_000_000), .RUNTIME(1), .MAX_PACKETS(3),
         .AUDIO_RATE(48_000), .AUDIO_BIT_WIDTH(24),

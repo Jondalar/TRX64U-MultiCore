@@ -14,6 +14,8 @@ reset 0x01 = RGB, read back at 0x4F0A), status 0x4F06 bit 6 set (A/V port presen
 cores/c128/mono/host/hdmi_out.v; top.v: the AVID_* ports (balls: ../avid_pins.xdc), av_guard and av_port (cores/common) on sys_clk, fed from layer 2's
 av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not taken from host/: av_rgb.v (the host's scan-out of the frame buffer).
 
+T259 P6 timing (2026-11-28, run 46184832797): hdmi_out.v registers the encoder's e_fwm1 and e_ey (static sums of the timing's values; snes WNS -0.099 ns on mtim yact0 -> the encoder's packet CE). This copy only.
+
 Files:
 app_i2c.v
 app_input.v
