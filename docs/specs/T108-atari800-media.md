@@ -323,7 +323,11 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
 - Not a regression: T264 P2 changed only `cores/atari800/trx/a8_regs.vhd` (same addresses); the SIO, ATR and media sources are unchanged since 11-12.
 - The fix is D7 (S3). Board check without it: mount, close the menu, hold F5 and press C= + CTRL + R (cold reset) or hold the rocker, keep F5 about 2 s.
 - Two GHDL benches (`cores/atari800/sim/machine/run.sh osbasic|osoption`, branch `a8-boulder`, not committed yet) boot the real OS in the core with and
-  without OPTION and check RAMTOP and the display list; their result is recorded here when they end.
+  without OPTION and check RAMTOP and the display list. Result 2026-11-28 (container, about 70 min each, both PASS): osbasic "OS variables after 73
+  frames: RAMTOP $A0, SAVMSC $9C40, SDLSTL $9C20, BASICF $00 (F5 held: 0)"; osoption "after 82 frames: RAMTOP $C0, SAVMSC $BC40, SDLSTL $BC20, BASICF $01
+  (F5 held: 1)". So the OS screen sits where the disk's first segment lands, and with F5 held PORTB bit 1 gives RAM at $A000-$BFFF on the core:
+  5.5's second suspicion is refuted on the machine too, and S3's gateware half is proven (tier 3 in `ci/sims.txt`, by hand: `atari_osbasic`,
+  `atari_osoption`).
 
 
 ### 5.8 D7 built (2026-11-28, branch `a8-basic`)
