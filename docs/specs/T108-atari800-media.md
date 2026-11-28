@@ -357,3 +357,26 @@ Board (Alex): the same garbage as in 5.5; a cartridge (Centipede) runs. Read fro
 - Board (Alex): "Start Atari 800 XL. Type a line. Hold C= and CTRL, press RESTORE, and again." Expected: the menu opens and closes. Alex: "The keys
   do 'nothing' except the screen flickers once" (translated). The same keys open the menu on the Apple IIe, the CPC and the ZX of the same package;
   the emulator round (`tests/coreapp/emu/core_round.sh`, `cores/atari800/app/ue2emu.toml`) opened and closed the Atari's menu with them.
+- Read from the code (2026-11-28, not built): the path of the menu key is the same for the Apple IIe, which passed. The Apple IIe is a partial core on
+  the same host bitstream too (`apple2.cor` 2,525,582 bytes and `atari800.cor` 2,377,332 bytes in the package, against about 3 MB for a large core).
+  Both apps link the same base sources, the same `base_blocks` (`sdk.toml`) and the same `[hotkeys]` (`mod = [61, 58]`, RESTORE opens the menu,
+  `pc_keys`). The detection (`HkLoop::poll`, `HkDetect`, `CoreIo::keys_read`: U64II_KEYB_ROW and U64_RESTORE_REG of the host) and the host's mask
+  (`ultimate_sys.vhd` 0x60-0x6A, `host/app_input.v`) are host and base code. The Atari's library (`atari800.cc`, `atari_media.cc`, `atari_sio.cc`)
+  touches neither the keys nor the menu, and the core's register window cannot answer the host's keyboard registers (U2P_IO_BASE + 0x400 is a
+  decode of `ultimate_sys`, not of the core window).
+- What these keys do in the Atari: C= is the inverse key (code 39), CTRL is CTRL (`a8_keys.vhd`). The XL OS key table at $FB51 gives $81 (inverse
+  on/off) for CTRL + code 39: nothing changes on the screen. RESTORE is the RESET key (`a8_machine.vhd`: `ANTIC_RNMI_N => not reset_rnmi`), and the OS
+  answers it with a warm start (screen cleared, `READY`). So the flicker is RESTORE reaching the machine or the menu's layer, nothing else.
+- Two explanations are left. Each has one cause, and the code cannot decide between them:
+  - (a) The hotkey map of this core is off (`hk_current().mod_a` = HK_NONE). Then `HkLoop::poll` returns 0, so there is no menu, and `hk_regs` writes
+    zeros, so the host does not hide RESTORE and the Atari warm starts (the typed line is gone). The map is the core's `[hotkeys]`, unless the settings
+    hold another "Hotkey modifier" (F7, Hotkeys page, `Modifier`; per core in its `.cfg`).
+  - (b) The menu opens and is not drawn. The machine stops (the cursor stops), and the second press closes the menu (the flicker).
+  The emulator round cannot tell them apart: its core is a register model with ROM stand-ins, and no Atari runs in it.
+- Board reads that decide it (no power cycle, no flash):
+  1. REST to the core app (the token as for every core app): `GET /v1/configs/x/Hotkey%20modifier` and `GET /v1/configs/x/Hotkey%20menu`. Expected:
+     `WIN / CMD + CTRL` and `F12`. `Off` is (a).
+  2. Alex, at `READY`: type ABC without RETURN, hold C= + CTRL, press RESTORE once, let go, type D. ABC gone and `READY` again is (a). ABC still there,
+     no D, the cursor stands still is (b), and then `GET /v1/ui/state` says `"menu_open": true`. ABC and D both there: the app saw no hotkey and the
+     host hid RESTORE. That is neither explanation.
+  3. `tools/trxdbg.sh console` right after the press: `[core] menu open ... ms after the request` is (b); no line is (a).
