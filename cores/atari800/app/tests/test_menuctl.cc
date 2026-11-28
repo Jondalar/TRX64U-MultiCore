@@ -129,6 +129,8 @@ int main()
     CHECK_EQ(r.io.regs[A8_RAM_SEL], 0);                           // written at the next reset, not now
     CHECK(r.m->status() != 0 && strstr(r.m->status(), "next reset") != 0);
     CHECK(r.fs.text("/usb0/cores/atari800.cfg").find("RAM size=128 KB") != std::string::npos);
+    r.m->key(KEY_DOWN);                                           // BASIC (F5 held through a cold start)
+    CHECK(r.left(r.m->selected()) == "BASIC");
     r.m->key(KEY_DOWN); r.m->key(KEY_DOWN);                       // Joystick ports (live)
     CHECK(r.left(r.m->selected()) == "Joystick ports");
     r.io.regs[A8_FLAGS] = 0;
