@@ -48,13 +48,20 @@ area = "F7"
 tab = "settings"
 heading = "Menu"
 
-# ---- the rows. Picture, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
+# ---- the rows. Picture, Analog, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
 [[place]]
 op = "picture.apply"
 key = "Picture"
 route = "video"
 group = "video"
 order = 10
+
+[[place]]
+op = "analog.apply"
+key = "Analog"
+route = "video"
+group = "video"
+order = 15
 
 [[place]]
 op = "scale.apply"
@@ -176,9 +183,16 @@ hotkey_modifiers = ["Off", "CTRL", "C=", "C= + CTRL", "C= + L SHIFT", "C= + RUN/
 # of a core on a gateware that has the register; the default of Scale on the VIC path is Fit (picture_extend)
 [[core_setting]]
 key = "Picture"
-values = ["Auto"]
+values = ["Default from Host"]
 pick = "video.modes"
 apply = "picture.apply"
+
+# T259 P5 D12, D13: the A/V port of every core on a gateware that has the register (picture.cc); from Host takes the host's F8 row Analogue out
+[[core_setting]]
+key = "Analog"
+values = ["from Host", "Off", "RGB", "S-Video"]
+default = "from Host"
+apply = "analog.apply"
 
 [[core_setting]]
 key = "Scale"

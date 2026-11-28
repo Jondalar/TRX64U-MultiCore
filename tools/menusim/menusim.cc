@@ -168,6 +168,7 @@ static bool make_menu(const CoreDesc *src, Menu *m, std::string *why, uint32_t *
     struct Held { DescRecord rec; std::vector<uint8_t> bytes; CoreDesc out; MenuMerge mm; CoreCtx c; };
     Held *h = new Held();                                     // lives for the run: the menu points into it
     PictureEnv env = { EDID_ROW_MASK, 0, true, mode.sys };
+    env.av = true;                                            // T259 P5: the gateware of the board has the A/V port register: every core has the Analog row
     CoreDesc *ext = board_desc(src, &env);
     *rec_n = 0;
     if (o.toml) {

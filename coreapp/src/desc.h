@@ -82,6 +82,7 @@ struct RegWrite {
 #define VOLUME_KEY "Volume"
 #define SCALE_KEY   "Scale"                // T107 D8: added with Picture to every frame-buffer core on a host whose gateware scales (T164 G14)
 #define SMOOTH_KEY  "Smoothing"            // T164 Q3: added with Scale
+#define ANALOG_KEY  "Analog"               // T259 P5 D12: added to every core whose gateware has the A/V port register (from Host, Off, RGB, S-Video)
 #define FOLLOW_KEY  "Frame follow"         // T234: added after Smoothing to a frame-buffer core whose gateware has the Frame follow register (the Amiga cores)
 // T239.3 D32: the run-time lists a core's choice row may name with its `pick` (menubuild.cc menu_pick_fill serves them; video.modes is the Picture row of the base alone). tools/descrec.py CORE_PICKS is the same list.
 static inline bool setting_pick_served(const char *name)

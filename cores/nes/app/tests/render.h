@@ -6,8 +6,8 @@
 static const Floors FLOOR = { 18, 354, 0, 45, 45, 1, 12, 7, 21, 27, 135, 3, 21, 21, 2 };
 #define RENDER_PM_CORE &nes_desc, "nes"                         // the core of the picture-mode pages (pm_page_fixtures)
 #elif RENDER_PART == 3
-// T164 WP16: the Picture page of a core that is not the A1200, on a screen that names one PC mode (a monitor): the list is Auto and every row of the table (T235; the PC mode is
-// listed at 60 Hz only, the screen names 1024 x 768), Scale and Smoothing are there for every frame-buffer core. The page as the monitor gets it in 1024 x 768.
+// T164 WP16: the Picture page of a core that is not the A1200, on a screen that names one PC mode (a monitor): the list is the two defaults and the resolution the screen names (T259 D12;
+// the PC mode is listed at 60 Hz only, the screen names 1024 x 768), Scale and Smoothing are there for every frame-buffer core. The page as the monitor gets it in 1024 x 768.
 static void nes_picture_pc(const char *out)
 {
     char p[512];
@@ -17,14 +17,14 @@ static void nes_picture_pc(const char *out)
         nes_ext = *board_desc(&nes_desc, &pc);
         int pi = picture_index(&nes_ext), si = scale_index(&nes_ext), mi = smooth_index(&nes_ext);
         CHECK(pi >= 0 && si >= 0 && mi >= 0);
-        CHECK(nes_ext.settings[pi].nvalues == 10 && !strcmp(nes_ext.settings[pi].values[pic_value50(VID_HDMI_1024x768)], "1024 x 768 (60 Hz)"));
+        CHECK(nes_ext.settings[pi].nvalues == PIC_DEFAULT_ROWS + 1 && !strcmp(nes_ext.settings[pi].values[PIC_DEFAULT_ROWS], "1024 x 768"));   // T259 D12: the screen names one resolution
         Rig n(&nes_ext, "/usb0/cores/nes.cfg");
         n.c.started = true;
         n.c.program_loaded = true;
         ui_open(&nes_ext);
         picture_start(&n.c, VID_SYS_PAL50, VID_HDMI_1080P);
         n.vid->init();
-        n.st->set(pi, pic_value50(VID_HDMI_1024x768));
+        n.st->set(pi, PIC_DEFAULT_ROWS);
         n.st->set(si, VID_SCALE_FIT);
         n.st->set(mi, 1);
         n.m->open();

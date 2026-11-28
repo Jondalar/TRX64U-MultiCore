@@ -2108,7 +2108,7 @@ bool MenuCtl::picture_row(const MenuEntry &e) const
            !strcasecmp(c_->desc->settings[e.index].key, PICTURE_KEY);
 }
 
-// T187 D5 (GitHub #50): the Picture row opens the page of the modes (every row of the table at 50 and 60 Hz on the gateware path, T235; the screen's own marked). Browsing applies nothing; RETURN on another row applies it through the setting's
+// T187 D5 (GitHub #50): the Picture row opens the page of the modes (T259 D12: Default from Host, Default from EDID, the resolutions the screen names). Browsing applies nothing; RETURN on another row applies it through the setting's
 // operation (the one REST and the web call) and starts the confirm of picture_service; RETURN on the mode in force, <- and ESC close it with no change.
 void MenuCtl::pick_modes_refresh(bool keep_cursor)
 {
@@ -2116,7 +2116,7 @@ void MenuCtl::pick_modes_refresh(bool keep_cursor)
     int keep_mode = -1;
     if (keep_cursor && pick_sel_ < pm_.n) {
         snprintf(keep, sizeof(keep), "%s", pm_.row[pick_sel_].name);
-        keep_mode = pm_.row[pick_sel_].mode;                         // T235: 1280 x 720 at 50 and at 60 Hz share a name
+        keep_mode = pm_.row[pick_sel_].mode;
     }
     picture_modes(c_, &pm_);
     if (keep[0]) {
@@ -2181,9 +2181,6 @@ bool MenuCtl::pick_key(int k, Result *out)
             } else {
                 char m[96], nm[64];
                 snprintf(nm, sizeof(nm), "%s", pm_.row[pick_sel_].name);
-                if (pm_.full && pm_.row[pick_sel_].mode >= 0) {      // T235: the chip names the rate too ("1280 x 720, 50.0 Hz")
-                    picmodes_mode_text(EDID_ROW_MASK, video_row_sys(pm_.row[pick_sel_].mode), video_row_hdmi(pm_.row[pick_sel_].mode), nm, sizeof(nm));
-                }
                 picmodes_kept_text(nm, m, sizeof(m));
                 toast(m);                                            // T187 D4: the chip in the top bar
                 set_status("", false);

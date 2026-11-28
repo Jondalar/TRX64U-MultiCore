@@ -45,7 +45,7 @@ int main()
         v.vid_sys = 1; v.vid_hdmi = 4;
         char txt[4096];
         CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0);
-        CHECK(strstr(txt, "video=1,4\n") != 0 && v.vid_av == 1);   // T265 D9: the A/V port is on (RGB) unless the file says 0; on is not written
+        CHECK(strstr(txt, "video=1,4\n") != 0 && v.vid_av == 1);   // T265 D9: the A/V port is on (RGB) unless the file says 0 or 2; RGB is not written
         BootCfg w;
         bootcfg_init(&w);
         bootcfg_parse(&w, txt);
@@ -55,6 +55,12 @@ int main()
         bootcfg_init(&w);
         bootcfg_parse(&w, txt);
         CHECK(w.vid_sys == 1 && w.vid_hdmi == 4 && w.vid_av == 0);
+        v.vid_av = 2;                                              // T259 P5: S-Video round trip; the text reader finds it too, and an absent line reads RGB
+        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0 && strstr(txt, "video=1,4,2") != 0);
+        bootcfg_init(&w);
+        bootcfg_parse(&w, txt);
+        CHECK(w.vid_sys == 1 && w.vid_hdmi == 4 && w.vid_av == 2 && bootcfg_text_av(txt) == 2);
+        CHECK(bootcfg_text_av("countdown=5\nvideo=-1,-1,0\ncore=a|b|c\n") == 0 && bootcfg_text_av("countdown=5\n") == 1 && bootcfg_text_av("video=1,4\n") == 1);
         bootcfg_init(&w);
         bootcfg_parse(&w, "video=1,4\n");                         // a file of an older host: no third field, RGB on
         CHECK(w.vid_hdmi == 4 && w.vid_av == 1);

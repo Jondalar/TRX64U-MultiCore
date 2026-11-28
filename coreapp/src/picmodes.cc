@@ -33,19 +33,6 @@ void picmodes_set_row(PictureModes *pm, int i, const char *name, int hdmi, uint1
     pm->sys60 = msys == VID_SYS_NTSC60;
 }
 
-void picmodes_set_row_at(PictureModes *pm, int i, const char *name, int row, bool named, uint16_t native, int now_row, bool cur_auto)
-{
-    PictureModeRow &r = pm->row[i];
-    snprintf(r.name, sizeof(r.name), "%s", name);
-    bool ok = row >= 0 && row < EDID_ROWS;
-    r.refresh_dhz = ok ? picmodes_row_dhz(row) : 0;
-    r.native = ok && ((native >> row) & 1);
-    r.named = i > 0 && ok && named;
-    r.mode = i > 0 && ok ? row : -1;
-    r.now = i == 0 ? cur_auto : (!cur_auto && ok && row == now_row);
-    pm->full = true;
-}
-
 void picmodes_mode_text(uint16_t mask, int sys, int hdmi, char *out, int n)
 {
     int row;
@@ -82,7 +69,7 @@ void picmodes_tag_text(const PictureModes *pm, int i, char *out, int n)
 
 static bool picmodes_mixed(const PictureModes *pm)             // T187 F6: rows of the other family than the core's (a PC mode has only a 60 Hz row) stand in the list
 {
-    for (int i = 1; i < pm->n; i++) {
+    for (int i = pm->ndefault ? pm->ndefault : 1; i < pm->n; i++) {
         uint32_t d = pm->row[i].refresh_dhz;
         if (d && (pm->sys60 ? d < 550 : d >= 550)) {
             return true;
@@ -93,22 +80,23 @@ static bool picmodes_mixed(const PictureModes *pm)             // T187 F6: rows 
 
 void picmodes_info(const PictureModes *pm, char *out, int n)
 {
-    if (pm->full) {                                                                  // T235: every mode is listed; the mark says what the screen names
-        if (pm->no_edid) {
-            snprintf(out, n, "The screen did not name its modes. Every mode is listed; RETURN tries one.");
-        } else {
-            snprintf(out, n, "* = the screen names this mode. Others may work: RETURN tries one and asks you to keep it.");
-        }
-    } else if (pm->no_edid) {
+    const int nres = pm->n - (pm->ndefault ? pm->ndefault : 1);                      // the resolutions: the rows after the defaults
+    if (pm->no_edid) {
         snprintf(out, n, "The screen did not name its modes; the standard TV modes are listed.");
     } else if (pm->fallback) {
         snprintf(out, n, "This screen names no %d Hz modes; %d Hz modes are listed.", pm->sys60 ? 60 : 50, pm->sys60 ? 50 : 60);
     } else if (pm->n > 1 && picmodes_mixed(pm)) {
-        snprintf(out, n, "Your screen offers %d modes. The %d Hz ones are listed too: the core runs at %d Hz.", pm->n - 1, pm->sys60 ? 50 : 60, pm->sys60 ? 60 : 50);
-    } else if (pm->n - 1 == 1) {
+        snprintf(out, n, "Your screen offers %d modes. The %d Hz ones are listed too: the core runs at %d Hz.", nres, pm->sys60 ? 50 : 60, pm->sys60 ? 60 : 50);
+    } else if (nres == 1) {
         snprintf(out, n, "Your screen offers 1 mode. Nothing changes until you pick one.");
     } else {
-        snprintf(out, n, "Your screen offers %d modes. Nothing changes until you pick one.", pm->n - 1);
+        snprintf(out, n, "Your screen offers %d modes. Nothing changes until you pick one.", nres);
+    }
+    if (pm->msys_name && pm->msys_name[0]) {                                         // T235 D4: the rate is the machine's, not a choice of the picture
+        size_t l = strlen(out);
+        if (l + 1 < (size_t)n) {
+            snprintf(out + l, n - l, " The rate follows the System Mode: %s.", pm->msys_name);
+        }
     }
 }
 
