@@ -167,10 +167,10 @@ static const char *check_engines(const CoreDesc *d, const OpRegistry &reg)
         if (m.kind == MOUSE_POT1351) {                                 // T269 D4: the 1351 names the core's POT_X1, POT_Y1 and POT_MODE, or no register (the board's own pot lines)
             if (m.reg_dx >= REG_LIMIT || m.reg_dy >= REG_LIMIT || m.reg_btn >= REG_LIMIT) return "mouse: a register outside the register block";
             if ((m.reg_dx || m.reg_dy || m.reg_btn) && !(m.reg_dx && m.reg_dy && m.reg_btn)) return "mouse: a 1351 names its three registers or none";
-            return check_ranges(d);
+        } else {
+            if (m.clamp < 1 || m.step < 1 || m.step > 127 || m.interval_ms < 1) return "mouse: a clamp, a step of 1..127 and an interval are needed";
+            if (m.reg_dx >= REG_LIMIT || m.reg_dy >= REG_LIMIT || m.reg_btn >= REG_LIMIT) return "mouse: a register outside the register block";
         }
-        if (m.clamp < 1 || m.step < 1 || m.step > 127 || m.interval_ms < 1) return "mouse: a clamp, a step of 1..127 and an interval are needed";
-        if (m.reg_dx >= REG_LIMIT || m.reg_dy >= REG_LIMIT || m.reg_btn >= REG_LIMIT) return "mouse: a register outside the register block";
     }
     if (d->pad) {
         const PadSpec &p = *d->pad;

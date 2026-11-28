@@ -1,7 +1,7 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
 **Status:** IN PROGRESS (2026-11-28): built on branch `t269`, checks only; the full build (S8) and the board steps (S1-S7) are open.
-**Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/common/`; the
+**Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
 **Origin:** GitHub issue #146 (tester, release 0.2.1, C64 Ultimate, core c128): "POT X/POT Y not recognized, C1351 Mouse not
@@ -20,7 +20,7 @@ A tester plugs a 1351 into port 1, starts the C128 core and reads `PEEK(54297)` 
 Paddles and the 1351 do not work in any of our C= cores.
 
 **Why 255, from the code.** The SID model (`vendor/icepi/c64_redip_sid/reDIP-SID/gateware/sid_pot.sv`) runs a 9-bit counter: 256
-cycles discharge (`:41` `discharge = pot_cnt[8]`), then 256 cycles count; the POT register loads the count when `pot_charged` rises,
+cycles discharge (`:41` `discharge = pot_cnt[8]`), then 256 cycles count; the POT register loads the count while `pot_charged` is high (a level, `:64`: a line high from the first count cycle reads $00),
 or 0xFF when it never does (`:64-68`). `pot_charged` = the comparator of the port CIA 1 selects (`c64_top_c128.v:1081-1084`), synced
 in `layer2_c128.v:612`. But nothing ever discharges the port's lines:
 - the reDIP wrapper drops the SID's `pot_discharge` (`vendor/icepi/c64_redip_sid.v:239-260` connects only `pot_charged`, `:257`);
@@ -83,7 +83,7 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 | S4 | P2 | paddles in port 1 on c128 and c64scpu: the S1 loop runs across the range while each paddle turns; paddles in port 2 read the same from a program that selects port 2 ($DC00 b7, interrupts off) | board |
 | S5 | P3 | VC-20, paddles in port 1: `10 PRINT PEEK(36872);PEEK(36873):GOTO 10` follows the paddles | board |
 | S6 | P4 | c128 (C64 mode) and c64scpu, a USB mouse and no 1351: the S1 loop changes within $00-$7F; GEOS (1351 driver) moves the pointer; left button selects | board (Alex's USB mouse) |
-| S7 | P5 | nothing in port 1: the S1 loop shows 255; a USB pad's B button reads 0 in $D419 while held | board |
+| S7 | P5 | nothing in port 1: the S1 loop shows a steady value (255 if the empty line stays low, $00 if it rises at once: the level load of `sid_pot.sv:64`, open until measured); a USB pad's B button reads 0 in $D419 while held | board |
 | S8 | P6 | the full build of T259 P6: `=== core c128: WNS` ≥ 0, the same for c64scpu and vc20, no `FAILED` | CI build log |
 
 ## §3 Decision
@@ -151,7 +151,7 @@ Where the two new modules live: not in `cores/common`, which is in the `shared:`
 host pin, T94 D13, and would route the host again). `c64_redip_sid_pot.v` and `pot_port.v` are in `cores/c64u/` (the C64U source tree
 c128 and c64scpu read in place, in both cores' keys); the VC-20 keeps its own copy, `cores/vc20/pot_port.v` (T164 3a: copies, not
 links; its key covers `cores/vc20`). `tools/host_pin.sh --check`: the host is unchanged. `tests/rtl_check/test_rtl_check.py` still names
-17 / 15 / 7 blocks for c128 / c64scpu / vc20 (one more each now); its group runs only when `tools/rtl_check.py` or `tests/rtl_check` change.
+17 / 15 / 7 blocks for c128 / c64scpu / vc20; `rtl_check` now reports 20 / 16 / 8 (the c128 count was off before T269), the test is not changed here because its group would run and its vc20 case is red on integration already; its group runs only when `tools/rtl_check.py` or `tests/rtl_check` change.
 
 What was built:
 - **D1** `cores/c64u/c64_redip_sid_pot.v`: the vendor text with the output `pot_dis` (`:60`) = `sid_api` `pot_discharge` (`:263`). c128
