@@ -190,6 +190,22 @@ const DescBlock *descrec_block(const DescRecord &rec, const char *name)
     return 0;
 }
 
+bool descrec_has_block(const DescRecord *rec, const char *name)
+{
+    if (!name) {
+        return false;
+    }
+    if (rec && descrec_block(*rec, name)) {
+        return true;
+    }
+    for (unsigned i = 0; i < sizeof(g_base_blocks) / sizeof(g_base_blocks[0]); i++) {
+        if (!strcmp(g_base_blocks[i].name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const DescProp *descrec_prop(const DescRecord &rec, const DescBlock &b, const char *name)
 {
     for (uint32_t i = 0; name && rec.map && i < b.nprop; i++) {
