@@ -271,7 +271,7 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
    optional; native timings kept (Amiga 15 kHz PAL/NTSC with interlace and hires, SNES 240p/288p and interlace); one common layer in
    `cores/common/` (in: RGB pixel, sync, blank, timing; out: the C64U DAC map, levels, optional PAL/NTSC encoding); the tap before the
    HDMI scaler; 31 kHz Amiga modes never reach a 15 kHz TV unchecked; DSP and LUT cost measured per core. Under review (2026-11-27).
-5. D11's trigger. With the analogue port as the main output the menu uses the 576p / 480p canvas, but no setting "Primary out: HDMI / Analog" exists in this repository (no row, no register, no `boot.cfg` field); D11 is not built until Alex names the trigger.
+5. ~~D11's trigger.~~ Answered: D20 (the 576p / 480p Picture row; no "Primary out" setting).
 - **D16 (Alex, 2026-11-27, on Rick's two requests of #73): both go into the diag core now.** Alex (translated): "Well, the one is a
   'mini' thing in the test in the diag core, isn't it? The other should be doable in the .toml or the diag app too." So: the
   Subcarrier trim gets a step of about 4 Hz (`diag_avout.v`: the trim adds trim x 8 to the increment instead of trim x 64; the panel

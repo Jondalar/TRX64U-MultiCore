@@ -7,7 +7,7 @@
 **Depends on:** T239.3 (the SDK, base API 4.0), T261 (the SDK releases of the pipeline).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): Guide built, Mac steps run 11-28; open: wiki page; menusim fix for the SDK package made, in the next SDK (§5 F1)
+Open (one line, as in the TODO table): Guide in README + wiki 11-28; menusim fix for the SDK package made, ships with the next SDK (§5 F1)
 
 ---
 
