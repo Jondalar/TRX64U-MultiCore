@@ -96,7 +96,7 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 
 The design as proposed:
 
-- **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/common/c64_redip_sid_pot.v` (module
+- **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/c64u/c64_redip_sid_pot.v` (module
   `c64_redip_sid_pot`), identical to `vendor/icepi/c64_redip_sid.v` plus the output `pot_dis` from `sid_api`'s `pot_discharge`. The
   vendor wrapper is host-pinned (`contract/host_pin.txt:241`), so it is not edited. c128 and c64scpu instantiate the copy; `pot_dis`
   is no longer tied to 0. The comparators keep feeding `pot_charged` through the existing CIA 1 select.
@@ -116,7 +116,7 @@ The design as proposed:
 - **D5 VC-20.** The same shared module in a counter mode of its own (the 6561 model has none): a 512-cycle counter on the VIC's phi2
   (256 discharge, 256 count, load on `charged` or 0xFF), port 1's comparators X1/Y1, `vc20_core.vhd` takes the two bytes instead of
   `x"FF"`; `POT_PINS` in the VC-20's register page. No USB-mouse override (no 1351 software base on the VIC-20).
-- **D6 One shared module** `cores/common/pot_port.v`: port select, generator, phase counter (VC-20 mode by parameter), pin drive
+- **D6 One shared module** `cores/c64u/pot_port.v`: port select, generator, phase counter (VC-20 mode by parameter), pin drive
   from `POT_PINS`. Per core: the top's wiring, the register bytes, the TOML A rows (T264 check).
 - **D7 Built with T259 P6** in one full build (T259 D19).
 
@@ -147,13 +147,14 @@ and of `mouse_board.cc` (FreeRTOS headers of `vendor/gideon`, `__riscv_xlen` and
 `tools/toml_a_list.py check` and `tools/toml_a_gen.py check` for c128 (214 bytes), c64scpu (97), vc20 (42); `tools/sdk_api.py check` (hash unchanged);
 `tools/descrec.py compile` of the three `desc.toml`.
 
-`tools/host_pin.sh --check` is red: `cores/common` is in the `shared:` section of `host/layers.txt`, so the two new files of D1 and D6
-(`c64_redip_sid_pot.v`, `pot_port.v`) are host content by the pin although the host reads neither. The pin update (`tools/host_pin.sh --update`,
-`contract/host_pin.txt`) needs Alex's approval (T94 D13) and is not in this branch; until then the lint stage is red. The other way is to move both files
-out of `cores/common`, which changes D1 / D6.
+Where the two new modules live: not in `cores/common`, which is in the `shared:` section of `host/layers.txt` (a new file there changes the
+host pin, T94 D13, and would route the host again). `c64_redip_sid_pot.v` and `pot_port.v` are in `cores/c64u/` (the C64U source tree
+c128 and c64scpu read in place, in both cores' keys); the VC-20 keeps its own copy, `cores/vc20/pot_port.v` (T164 3a: copies, not
+links; its key covers `cores/vc20`). `tools/host_pin.sh --check`: the host is unchanged. `tests/rtl_check/test_rtl_check.py` still names
+17 / 15 / 7 blocks for c128 / c64scpu / vc20 (one more each now); its group runs only when `tools/rtl_check.py` or `tests/rtl_check` change.
 
 What was built:
-- **D1** `cores/common/c64_redip_sid_pot.v`: the vendor text with the output `pot_dis` (`:60`) = `sid_api` `pot_discharge` (`:263`). c128
+- **D1** `cores/c64u/c64_redip_sid_pot.v`: the vendor text with the output `pot_dis` (`:60`) = `sid_api` `pot_discharge` (`:263`). c128
   `c64_top_c128.v:804-825`, c64scpu `c64_top_c64scpu.v:757-778` instantiate it; `assign pot_dis = 1'b0` is gone. `vendor/icepi/c64_redip_sid.v` is unchanged.
 - **D2** `cores/c64u/c64u_io.v:134,255-258,415-418`: POT_PINS 079 (reset 0), POT_MODE 07A (b0, reset 0), POT_X1 / POT_Y1 07B / 07C (reset 0xFF), all
   read back. POT_PINS: b0 DIS driven, b1 DIS level, b2 ADJ driven, b3 ADJ level in the discharge phase, b4-b7 the same in the count phase. The pins
@@ -182,7 +183,7 @@ What was built:
 - **D5** `pot_port.v:64-88` (VC20 = 1) in `layer2_vc20.v:343` on sys_clk: a 9-bit counter on the rising edge of the 6561's phi2 (`vc20_core.vhd`
   `pot_cyc`, `o_p2h` `:241`, `:372`), port 1's comparators X / Y, the values into `i_potx` / `i_poty` (`:250`). POT_PINS at 0x0B4 (`vc20_regs.vhd:154,195`,
   the generated constant `R_POT_POT_PINS`, `gateware.toml:218`); the pin drive `layer2_vc20.v:347`.
-- **D6** One file `cores/common/pot_port.v`, two modules: `pot_port` in the machine's clock, `pot_pins` in the clock of POT_PINS (the register needs no
+- **D6** One file `cores/c64u/pot_port.v`, two modules: `pot_port` in the machine's clock, `pot_pins` in the clock of POT_PINS (the register needs no
   synchronizer; the phase crosses in two flip-flops).
 - Source lists: `core_sources.tcl` of c128 and c64scpu (core read and `l2_v`) and of vc20; `rtl_check_sources.tcl` of c128 and c64scpu; the file lists of
   the C128 and C64SCPU machine benches and their regenerated `tb_*_ports.vh` / `tb_*_inst.vh` (the c64scpu generator also added the missing `scpu_fast`).

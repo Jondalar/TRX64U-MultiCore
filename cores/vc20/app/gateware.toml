@@ -212,7 +212,7 @@ size = 0x01
     shift = 4
     bits = 1
 
-# 0B4 POT_PINS (T269 D2, D5): PADDLE_DIS and PADDLE_ADJ per phase of the core's POT counter (cores/common/pot_port.v): bits 0-3 in the discharge phase, bits 4-7 in
+# 0B4 POT_PINS (T269 D2, D5): PADDLE_DIS and PADDLE_ADJ per phase of the core's POT counter (cores/vc20/pot_port.v): bits 0-3 in the discharge phase, bits 4-7 in
 # the count phase, each as driven, level (reset 0: both pins released). The app writes the core's value at its start (desc.toml reset_write; vc20_regs.vhd, layer2_vc20.v)
 [[block]]
 name = "pot"

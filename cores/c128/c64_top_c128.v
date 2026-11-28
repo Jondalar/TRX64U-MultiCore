@@ -800,7 +800,7 @@ assign sid_f_full = 1'b0;
 assign sid_f_empty = 1'b1;
 assign sid_f_quiet = 1'b1;
 assign sid_lv_data = 8'd0;
-// T269 D1: the copy of the vendor wrapper that hands out the SID's discharge phase (cores/common/c64_redip_sid_pot.v)
+// T269 D1: the copy of the vendor wrapper that hands out the SID's discharge phase (cores/c64u/c64_redip_sid_pot.v)
 c64_redip_sid_pot c64_redip_sid_0 (
   .clk                 (clk),
   .reset               (cpu_reset),
@@ -1084,7 +1084,7 @@ c64_keyboard #(
 // The paddle port in use is the one CIA 1 port A selects (bit 6 = port 1, bit 7 = port 2, as the keyboard's
 // POT lines do); the comparator of a port is OR-ed with the joystick buttons that pull the line. T269 D3: while POT_MODE b0 is
 // set, port 1's two inputs come from the generator (POT_X1 / POT_Y1), timed on the SID's own strobe and discharge phase
-// (cores/common/pot_port.v).
+// (cores/c64u/pot_port.v).
 wire pot_sel1 = cia1_pa_out[6] || !cia1_ddra[6];
 wire pot_sel2 = cia1_pa_out[7] || !cia1_ddra[7];
 pot_port #(.VC20(0)) pot_port_0 (

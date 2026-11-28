@@ -38,7 +38,7 @@
 //                              POT_PINS since T269). The direction of the C2N pins is not known from any source (T103 §5): nothing is driven until a
 //                              board session sets these bits.
 //     079      POT_PINS   RW   T269 D2, reset 0 = both pins released: b0 PADDLE_DIS driven, b1 its level, b2 PADDLE_ADJ driven, b3 its level, in the
-//                              SID's discharge phase; b4-b7 the same in its count phase (cores/common/pot_port.v pot_pins). The app writes it at the
+//                              SID's discharge phase; b4-b7 the same in its count phase (cores/c64u/pot_port.v pot_pins). The app writes it at the
 //                              core's start from the core's TOML (reset_write; 0x0D = DIS low + ADJ high while discharging, T175)
 //     07A      POT_MODE   RW   T269 D3, reset 0: b0 port 1's POT lines come from the generator (POT_X1 / POT_Y1), not from the comparators:
 //                              a USB mouse as a 1351, on while one is plugged (the mouse library, mousesink.cc)

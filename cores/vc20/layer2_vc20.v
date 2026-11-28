@@ -336,7 +336,7 @@ module layer2_vc20 #(
     );
 
     // T269 D5: the control port's POT lines (PADDLE_CMP[1:0] = X, Y of port 1). The 6561 model reads $9008 / $9009 straight from its inputs, so
-    // the measurement is ours (cores/common/pot_port.v, VC-20 mode): 256 cycles discharge, 256 count, each value loads at its comparator or 0xFF.
+    // the measurement is ours (cores/vc20/pot_port.v, VC-20 mode): 256 cycles discharge, 256 count, each value loads at its comparator or 0xFF.
     // PADDLE_DIS / PADDLE_ADJ follow its phase as POT_PINS (0x0B4) says; reset 0 = released, the app writes the core's value at its start.
     (* ASYNC_REG = "TRUE" *) reg [1:0] pc_s1 = 2'b00, pc_s2 = 2'b00;
     always @(posedge sys_clk) begin pc_s1 <= paddle_cmp_i[1:0]; pc_s2 <= pc_s1; end
