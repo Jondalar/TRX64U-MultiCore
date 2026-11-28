@@ -157,7 +157,7 @@ static void modes_page()
     CHECK_EQ(pm.cur, 0);
     CHECK(!strncmp(pm.row[0].name, "Default from Host", 17));
     CHECK_STR(pm.row[1].name, "Default from EDID (1280 x 720)");           // the native resolution, at the machine's rate
-    CHECK_STR(pm.row[2].name, "576p / 480p");
+    CHECK_STR(pm.row[2].name, "576p");                                    // the page names the resolution the machine's rate gives: PAL 50 Hz is 576p
     CHECK_STR(pm.row[3].name, "1280 x 720");
     CHECK_STR(pm.row[4].name, "1920 x 1080");
     CHECK(pm.row[0].now && !pm.row[1].now && !pm.row[2].now && !pm.row[3].now && !pm.row[4].now);   // one mark, on the choice in force
@@ -165,6 +165,15 @@ static void modes_page()
     char b[200];
     picmodes_info(&pm, b, sizeof(b));
     CHECK_STR(b, "Your screen offers 3 modes. Nothing changes until you pick one. The rate follows the System Mode: PAL 50 Hz.");
+    {   // the same screen, an NTSC machine: the one row is 480p
+        PictureEnv e2 = env;
+        e2.sys = VID_SYS_NTSC60;
+        e2.mask = (uint16_t)((1u << 6) | (1u << 7) | (1u << 8));
+        Rig n(&testcore::desc, 0, "/usb0/cores/y.cfg", &e2);
+        PictureModes pn;
+        picture_modes(&n.c, &pn);
+        CHECK_STR(pn.row[2].name, "480p");
+    }
     r.st->set(picture_index(r.c.desc), 3);                                 // a resolution is chosen: its row is the mark, the defaults have none
     picture_modes(&r.c, &pm);
     CHECK(!pm.row[0].now && !pm.row[1].now && pm.cur == 3);
@@ -221,6 +230,22 @@ static void picmodes_shared()
     CHECK(picmodes_key(&sel, 2, 0, PMK_OK) == PMA_CLOSE);
     sel = 2;
     CHECK(picmodes_key(&sel, 3, 1, PMK_OTHER) == PMA_NONE);
+    {   // T259 D12: the foot line says the rate and which rows keep their own, named from the rows; no count of modes
+        PictureModes m;
+        memset(&m, 0, sizeof(m));
+        m.n = 6; m.ndefault = 2; m.msys_name = "PAL 50 Hz";
+        const char *nm[6] = { "Default from Host", "Default from EDID", "576p", "1280 x 720", "800 x 600", "1024 x 768" };
+        const unsigned dh[6] = { 0, 0, 500, 500, 600, 600 };
+        for (int i = 0; i < 6; i++) { snprintf(m.row[i].name, sizeof(m.row[i].name), "%s", nm[i]); m.row[i].refresh_dhz = dh[i]; }
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: PAL 50 Hz. 800 x 600 and 1024 x 768 run at 60 Hz.");
+        m.n = 5;
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: PAL 50 Hz. 800 x 600 runs at 60 Hz.");
+        m.n = 4; m.sys60 = true; m.msys_name = "NTSC 60 Hz"; m.row[2].refresh_dhz = 600; m.row[3].refresh_dhz = 500;
+        picmodes_info(&m, b, sizeof(b));
+        CHECK_STR(b, "The rate follows the System Mode: NTSC 60 Hz. 1280 x 720 runs at 50 Hz.");
+    }
     PictureModes q;                                            // a PC mode has only a 60 Hz row: listed beside the 50 Hz television rows it is no fallback; a television row of the other family is
     memset(&q, 0, sizeof(q));
     picmodes_set_row(&q, 1, "576p / 480p", VID_HDMI_480_576, (uint16_t)((1u << 0) | (1u << 9)), 0, VID_SYS_PAL50, -1, true);

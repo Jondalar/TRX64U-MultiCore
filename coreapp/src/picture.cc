@@ -287,6 +287,9 @@ static Pick target(CoreCtx *c, int value, int now)
         fill_values();
     }
     if (value >= PIC_DEFAULT_ROWS && value - PIC_DEFAULT_ROWS < g_nlist) {
+        if (resolve_pick(video_row_hdmi(g_list[value - PIC_DEFAULT_ROWS]), &p)) {      // the row of the machine's family; a PC mode has its 60 Hz row only, and the other family when the screen names nothing in the machine's (Q6)
+            return p;
+        }
         p.sys = g_msys;
         p.hdmi = video_row_hdmi(g_list[value - PIC_DEFAULT_ROWS]);
         return p;
@@ -318,6 +321,15 @@ static Pick target(CoreCtx *c, int value, int now)
     return best_pick();
 }
 
+// T259 D12: the page names the resolution the machine's rate gives: the one row "576p / 480p" is "576p" in the 50 Hz family and "480p" in the 60 Hz one (the rate follows the System Mode, D8)
+static const char *page_name(int hdmi)
+{
+    if (hdmi == VID_HDMI_480_576) {
+        return g_msys == VID_SYS_NTSC60 || g_msys == VID_SYS_PAL60 ? "480p" : "576p";
+    }
+    return video_hdmi_name(hdmi);
+}
+
 void picture_modes(CoreCtx *c, PictureModes *out)
 {
     memset(out, 0, sizeof(*out));
@@ -343,7 +355,7 @@ void picture_modes(CoreCtx *c, PictureModes *out)
             }
             hdmi = a.hdmi;
             if (hdmi >= 0) {
-                snprintf(name, sizeof(name), "%s (%s)", g_values[i], video_hdmi_name(hdmi));
+                snprintf(name, sizeof(name), "%s (%s)", g_values[i], page_name(hdmi));
             } else {
                 snprintf(name, sizeof(name), "%s", g_values[i]);
             }
@@ -353,7 +365,7 @@ void picture_modes(CoreCtx *c, PictureModes *out)
             out->row[i].now = out->cur == i;
         } else {
             hdmi = video_row_hdmi(g_list[i - PIC_DEFAULT_ROWS]);
-            picmodes_set_row(out, i, g_values[i], hdmi, g_mask, g_native, g_msys, now, cur_default);
+            picmodes_set_row(out, i, page_name(hdmi), hdmi, g_mask, g_native, g_msys, now, cur_default);
         }
         if (grow >= 0 && hdmi >= 0 && hdmi == video_row_hdmi(grow)) {
             out->row[i].refresh_dhz = picmodes_row_dhz(grow);

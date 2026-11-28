@@ -67,36 +67,60 @@ void picmodes_tag_text(const PictureModes *pm, int i, char *out, int n)
     snprintf(out, n, "%s%s%s%s%s", r.now ? "now" : "", r.now && r.native ? "  " : "", r.native ? "native" : "", (r.now || r.native) && r.named ? "  " : "", r.named ? "*" : "");
 }
 
-static bool picmodes_mixed(const PictureModes *pm)             // T187 F6: rows of the other family than the core's (a PC mode has only a 60 Hz row) stand in the list
+static bool picmodes_other_family(const PictureModes *pm, int i)   // T187 F6: a row of the other family than the machine's (a PC mode has only a 60 Hz row)
 {
-    for (int i = pm->ndefault ? pm->ndefault : 1; i < pm->n; i++) {
-        uint32_t d = pm->row[i].refresh_dhz;
-        if (d && (pm->sys60 ? d < 550 : d >= 550)) {
-            return true;
-        }
+    uint32_t d = pm->row[i].refresh_dhz;
+    return d && (pm->sys60 ? d < 550 : d >= 550);
+}
+
+static void picmodes_append(char *out, int n, const char *s)
+{
+    size_t l = strlen(out);
+    if (l + 1 < (size_t)n) {
+        snprintf(out + l, n - l, "%s%s", l ? " " : "", s);
     }
-    return false;
 }
 
 void picmodes_info(const PictureModes *pm, char *out, int n)
 {
-    const int nres = pm->n - (pm->ndefault ? pm->ndefault : 1);                      // the resolutions: the rows after the defaults
+    const int first = pm->ndefault ? pm->ndefault : 1;
+    const int nres = pm->n - first;                                                  // the resolutions: the rows after the defaults
+    char t[160];
+    int nother = 0;
+    for (int i = first; i < pm->n; i++) {
+        nother += picmodes_other_family(pm, i);
+    }
+    out[0] = 0;
     if (pm->no_edid) {
-        snprintf(out, n, "The screen did not name its modes; the standard TV modes are listed.");
+        picmodes_append(out, n, "The screen did not name its modes; the standard TV modes are listed.");
     } else if (pm->fallback) {
-        snprintf(out, n, "This screen names no %d Hz modes; %d Hz modes are listed.", pm->sys60 ? 60 : 50, pm->sys60 ? 50 : 60);
-    } else if (pm->n > 1 && picmodes_mixed(pm)) {
-        snprintf(out, n, "Your screen offers %d modes. The %d Hz ones are listed too: the core runs at %d Hz.", nres, pm->sys60 ? 50 : 60, pm->sys60 ? 60 : 50);
-    } else if (nres == 1) {
-        snprintf(out, n, "Your screen offers 1 mode. Nothing changes until you pick one.");
-    } else {
-        snprintf(out, n, "Your screen offers %d modes. Nothing changes until you pick one.", nres);
+        snprintf(t, sizeof(t), "This screen names no %d Hz modes; %d Hz modes are listed.", pm->sys60 ? 60 : 50, pm->sys60 ? 50 : 60);
+        picmodes_append(out, n, t);
+    } else if (nother == 0) {
+        if (nres == 1) {
+            picmodes_append(out, n, "Your screen offers 1 mode. Nothing changes until you pick one.");
+        } else {
+            snprintf(t, sizeof(t), "Your screen offers %d modes. Nothing changes until you pick one.", nres);
+            picmodes_append(out, n, t);
+        }
     }
     if (pm->msys_name && pm->msys_name[0]) {                                         // T235 D4: the rate is the machine's, not a choice of the picture
-        size_t l = strlen(out);
-        if (l + 1 < (size_t)n) {
-            snprintf(out + l, n - l, " The rate follows the System Mode: %s.", pm->msys_name);
+        snprintf(t, sizeof(t), "The rate follows the System Mode: %s.", pm->msys_name);
+        picmodes_append(out, n, t);
+    }
+    if (nother > 0 && !pm->no_edid && !pm->fallback) {                               // T259 D12: the rows that keep their own rate, named from the table
+        char names[120] = "";
+        int k = 0;
+        for (int i = first; i < pm->n; i++) {
+            if (!picmodes_other_family(pm, i)) {
+                continue;
+            }
+            size_t l = strlen(names);
+            k++;
+            snprintf(names + l, sizeof(names) - l, "%s%s", k == 1 ? "" : (k == nother ? " and " : ", "), pm->row[i].name);
         }
+        snprintf(t, sizeof(t), "%s run%s at %d Hz.", names, nother == 1 ? "s" : "", pm->sys60 ? 50 : 60);
+        picmodes_append(out, n, t);
     }
 }
 

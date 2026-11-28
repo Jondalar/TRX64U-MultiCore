@@ -1569,6 +1569,7 @@ static void pm_make_edid(uint8_t *e, int *len, const uint8_t *vics, int nv, unsi
 // family when the screen names it (a PC mode has only a 60 Hz row). `host_h` / `edid_h`: the resolution the two defaults ask for (the mode the host handed over; the screen's native one, else its best);
 // `nat` the native row, `info` the foot line. The names and the rates are the app's own reading of the fixture's EDID (video_modes_offered, tested on its own terms in tests/coreapp/test_edid.cc).
 #define PM_RATE " The rate follows the System Mode: PAL 50 Hz."
+#define PM_RATE_ONLY "The rate follows the System Mode: PAL 50 Hz."      // the rows that keep their own rate follow it, named from the rows (T259 D12)
 struct PmFx { const char *name; uint8_t vics[3]; int nv; unsigned pc; bool bad, none; unsigned nat; int autohdmi; int edid_h; const char *info; };
 static unsigned pm_row_dhz(int row)
 {
@@ -1619,7 +1620,7 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     if (nl == 0) { pmask = EDID_LIST_NONE; nl = video_modes_hdmi_list(pmask, VID_SYS_PAL50, lst); }
     const int nrows = PIC_DEFAULT_ROWS + nl;
     CHECK(r.m->rows() == nrows);                                        // the two defaults and the resolutions
-    CHECK(!strcmp(r.m->status(), f.info));                               // 6: the foot line says how many modes the screen offers and that the rate follows the System Mode
+    CHECK(!strcmp(r.m->status(), f.info));                               // 6: the foot line says that the rate follows the System Mode and which rows keep their own rate
     char leg[120];
     r.m->footer_legend(leg, sizeof(leg));
     CHECK(strstr(leg, "RETURN  USE THIS MODE") && strstr(leg, "BROWSE"));  // the key bar
@@ -1631,9 +1632,10 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
         int hdmi = i == 0 ? f.autohdmi : i == 1 ? f.edid_h : lst[i - PIC_DEFAULT_ROWS];
         int row = 0;
         if (!video_modes_resolve(i < PIC_DEFAULT_ROWS ? (uint16_t)EDID_ROW_MASK : pmask, VID_SYS_PAL50, hdmi, &row)) { row = hdmi; }
-        if (i == 0) { CHECK(l == std::string("Default from Host (") + video_hdmi_name(hdmi) + ")"); }
-        else if (i == 1) { CHECK(l == std::string("Default from EDID (") + video_hdmi_name(hdmi) + ")"); }
-        else { CHECK(l == video_hdmi_name(hdmi)); }
+        const char *pn = hdmi == VID_HDMI_480_576 ? "576p" : video_hdmi_name(hdmi);              // T259 D12: PAL 50 Hz: the one row is 576p
+        if (i == 0) { CHECK(l == std::string("Default from Host (") + pn + ")"); }
+        else if (i == 1) { CHECK(l == std::string("Default from EDID (") + pn + ")"); }
+        else { CHECK(l == pn); }
         unsigned dh = pm_row_dhz(row);
         bool nat = (f.nat >> row) & 1, now = i == 0;
         char ex[64];
@@ -1708,8 +1710,8 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
 static void pm_page_fixtures(const char *out)
 {
     static const PmFx fx[] = {
-        { "six",     { 17, 19, 159 }, 3, 7u, false, false, 1u << 2, 2, 2, "Your screen offers 6 modes. The 60 Hz ones are listed too: the core runs at 50 Hz." PM_RATE },
-        { "four",    { 17, 159, 0 },  2, 3u, false, false, 1u << 2, 2, 2, "Your screen offers 4 modes. The 60 Hz ones are listed too: the core runs at 50 Hz." PM_RATE },
+        { "six",     { 17, 19, 159 }, 3, 7u, false, false, 1u << 2, 2, 2, PM_RATE_ONLY " 800 x 600, 1024 x 768 and 1280 x 1024 run at 60 Hz." },
+        { "four",    { 17, 159, 0 },  2, 3u, false, false, 1u << 2, 2, 2, PM_RATE_ONLY " 800 x 600 and 1024 x 768 run at 60 Hz." },
         { "one",     { 147, 0, 0 },   1, 0u, false, false, 1u << 1, 1, 1, "Your screen offers 1 mode. Nothing changes until you pick one." PM_RATE },
         { "none",    { 0, 0, 0 },     0, 0u, false, true,  0,       0, 2, "The screen did not name its modes; the standard TV modes are listed." PM_RATE },
         { "corrupt", { 17, 19, 159 }, 3, 7u, true,  false, 0,       0, 2, "The screen did not name its modes; the standard TV modes are listed." PM_RATE },
