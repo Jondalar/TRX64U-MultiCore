@@ -11,11 +11,11 @@ struct CoreCtx;
 enum MouseKind : uint8_t { MOUSE_COUNTERS = 0, MOUSE_POT1351 = 1 };
 
 struct MouseSinkSpec {
-    uint16_t reg_dx, reg_dy, reg_btn;     // reg_dy: this write sends the pair (MOUSE_COUNTERS only)
-    int16_t clamp;                        // 4000: the accumulator
-    int16_t step;                         // 127: one pair
-    uint8_t interval_ms;                  // 2
-    MouseKind kind;                       // the backend; MOUSE_POT1351 uses none of the fields above
+    uint16_t reg_dx, reg_dy, reg_btn;     // reg_dy: this write sends the pair (MOUSE_COUNTERS). MOUSE_POT1351 (T269): POT_X1, POT_Y1 and POT_MODE of the core, or all three 0: the board's own pot lines
+    int16_t clamp;                        // 4000: the accumulator (MOUSE_COUNTERS only)
+    int16_t step;                         // 127: one pair (MOUSE_COUNTERS only)
+    uint8_t interval_ms;                  // 2: the shortest time between two writes
+    MouseKind kind;                       // the backend
 };
 
 // The critical section around the accumulators (the input task and the poll task share them; each library sets its own: mouse_board.cc here, pad_board.cc for the pad service; both use portENTER_CRITICAL). The board sets it once; null: none (benches).
@@ -28,7 +28,8 @@ public:
 
 // The 1351 backend's board side: the POT lines and joystick port 1. x / y are the pointer position in counts (the board scales it to the
 // pot value; a 1351 steps the pot by two per count); joy is the port-1 byte, active low (left 0x10, right 0x01, middle 0x02, 0x1F released).
-// Called from the USB task. Null (benches, a board without pots): the 1351 backend writes nothing.
+// Called from the USB task. Null (benches, a board without pots): the 1351 backend writes nothing. position() is called only for a record that
+// names no register (the board's own pot lines); a record that names the core's POT registers is paced through mousesink.h MousePotLines (T269).
 class MousePots {
 public:
     virtual ~MousePots() { }
