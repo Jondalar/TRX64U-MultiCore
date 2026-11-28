@@ -505,9 +505,19 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                 RomSpec &d = out->sec->roms[i];
                 memset(&d, 0, sizeof(d));
                 d.role = r.str(SW(o), &bad);
-                d.put_op = r.str(SW(o + 1), &bad);
                 uint32_t fl = SW(o + 2);
-                if (bad || !d.role || !d.role[0] || !d.put_op || !d.put_op[0] || (fl & ~0xFF07u)) {
+                const uint32_t into = fl >> 16;                           // T258: bits 23:16 = the 1-based spec this file is a part of (0: none); the put word then is the part's byte offset in that image
+                if (fl >> 24 || (into && (into > i || (fl & 0xFFFFu)))) {
+                    return r.fail("description record, section %s: entry %u has a bad flag or a part that does not follow its image", nm, (unsigned)i);
+                }
+                if (into) {
+                    d.into = (uint8_t)into;
+                    d.at = SW(o + 1);
+                } else {
+                    d.put_op = r.str(SW(o + 1), &bad);
+                }
+                fl &= 0xFFFFu;
+                if (bad || !d.role || !d.role[0] || (!into && (!d.put_op || !d.put_op[0])) || (fl & ~0xFF07u)) {
                     return r.fail("description record, section %s: entry %u has a bad role, operation or flag", nm, (unsigned)i);
                 }
                 out->sec->rom_check[i] = (fl & 4) != 0;
@@ -1488,12 +1498,21 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
         when &= ~(uint32_t)DR_SET_FILE;
         const bool listed = (when & 16) != 0;                  // T239.3 D32: the value string before the lock state names the list that fills the row at run time (its pick)
         when &= ~(uint32_t)16;
+        const bool noted = (when & 32) != 0;                   // T258 D10: the value string before the lock state holds the state that gives a file row's foot note
+        when &= ~(uint32_t)32;
         if (when & 4) {                                        // T228 R21: the last value string is the state that locks the row (its text replaces the value); old records never set the flag
             if (nv >= 1 && (uint64_t)fv + nv <= tb[V].count) {
                 d.lock_state = out->values[fv + nv - 1];
                 nv--;
             }
             when &= 3;
+        }
+        if (noted) {
+            if (!file || nv < 2 || (uint64_t)fv + nv > tb[V].count) {
+                return r.fail("description record: core setting %u has a bad note state", (unsigned)i);
+            }
+            d.note_state = out->values[fv + nv - 1];
+            nv--;
         }
         if (listed) {
             if (nv < 2 || when >= 2 || file || (uint64_t)fv + nv > tb[V].count) {

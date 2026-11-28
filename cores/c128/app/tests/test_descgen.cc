@@ -113,6 +113,8 @@ static void compare(const CoreDesc &want, const CoreDesc &got)
         EQN("rom required", a.required, b.required);
         EQS("rom put_op", a.put_op, b.put_op);
         EQN("rom set", a.set, b.set);
+        EQN("rom into", a.into, b.into);
+        EQN("rom at", a.at, b.at);
         EQN("rom shared", a.shared, b.shared);
         EQN("rom has check (code)", a.check != 0, b.check != 0);
     }
@@ -144,6 +146,7 @@ static void compare(const CoreDesc &want, const CoreDesc &got)
         EQS("setting show_state", a.show_state, b.show_state);
         EQS("setting label", a.label, b.label);
         EQS("setting lock_state", a.lock_state, b.lock_state);
+        EQS("setting note_state", a.note_state, b.note_state);
     }
 
     EQN("ntasks", want.ntasks, got.ntasks);

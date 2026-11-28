@@ -723,6 +723,32 @@ class CoreSections(unittest.TestCase):
         with self.assertRaises(D.DescError, msg="no apply"):
             D.compile_text(text.replace('apply = "vc20.use_kit"', ""))
 
+    def test_a_file_setting_may_name_the_state_of_its_foot_note(self):
+        # T258 D10: note_state rides as a value string behind the file's blank, before the lock state (flag 32 of the time code)
+        base = self.text + '\n[[core_setting]]\nkey = "Kit file"\nfile = true\nwhen = "reset"\napply = "vc20.use_kit"\n'
+        for extra in ('note_state = "vc20.note"\n', 'note_state = "vc20.note"\nlock_state = "vc20.lock"\n'):
+            b = D.compile_text(base + extra)
+            r = D.parse_desc(b)
+            c = [x for x in r["cset"] if x["key"] == "Kit file"][0]
+            self.assertEqual((c["note_state"], c["lock_state"], len(c["values"])), ("vc20.note", "vc20.lock" if "lock" in extra else None, 1))
+            self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertFalse(any(x["note_state"] for x in D.parse_desc(D.compile_text(base))["cset"]))
+        with self.assertRaisesRegex(D.DescError, "note_state is for a file row"):
+            D.compile_text(self.text + '\n[[core_setting]]\nkey = "Row"\nvalues = ["a", "b"]\napply = "vc20.row"\nnote_state = "vc20.note"\n')
+
+    def test_a_rom_part_carries_its_image_and_its_offset(self):
+        # T258: into = the 1-based spec whose image the file is a part of, at = its byte offset; the put word holds the offset, the flags bits 23:16 the image
+        part = '\n[[rom]]\nrole = "Part"\nnames = ["part.bin"]\nsizes = [4096]\ninto = 1\nat = 0x1000\n'
+        r = D.parse_desc(D.compile_text(self.text + part))
+        self.assertEqual([(x["role"], x.get("into"), x.get("at")) for x in r["rom"] if x["role"] == "Part"], [("Part", 1, 0x1000)])
+        self.assertFalse(any(x.get("into") for x in r["rom"] if x["role"] != "Part"))
+        for what, text in (("put_op", part + 'put_op = "x.put"\n'), ("no at", part.replace("at = 0x1000\n", "")), ("required", part + "required = true\n"),
+                           ("two sizes", part.replace("[4096]", "[4096, 8192]")), ("an image after it", part.replace("into = 1", "into = 14"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(self.text + text)
+        with self.assertRaises(D.DescError, msg="at without into"):
+            D.compile_text(self.text + part.replace("into = 1\n", ""))
+
     def test_register_bits_with_a_condition_and_up_to_64_bytes(self):
         # a reg_bind setting may have a show_state (its offset sits above the time code) and 64 bytes; a text or a file setting may not be register bits
         vals = ", ".join('"v%d"' % i for i in range(64))

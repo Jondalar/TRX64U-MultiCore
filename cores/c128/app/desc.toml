@@ -302,6 +302,49 @@ names = ["1581.rom", "1581.bin", "dos1581.rom"]
 sizes = [32768]
 put_op = "c128.put_drive_rom1581"
 
+# T258: VICE's six files are the parts of the system image (spec 1): found by VICE's names, the image is made from them at their offsets when no image file is found
+[[rom]]
+role = "C64 BASIC"
+names = ["basic64-901226-01.bin"]
+sizes = [8192]
+into = 1
+at = 0x00000
+
+[[rom]]
+role = "C64 KERNAL"
+names = ["kernal64-901227-03.bin"]
+sizes = [8192]
+into = 1
+at = 0x02000
+
+[[rom]]
+role = "C128 editor and KERNAL"
+names = ["kernal-318020-05.bin"]
+sizes = [16384]
+into = 1
+at = 0x04000
+
+[[rom]]
+role = "C128 BASIC low"
+names = ["basiclo-318018-04.bin"]
+sizes = [16384]
+into = 1
+at = 0x08000
+
+[[rom]]
+role = "C128 BASIC high"
+names = ["basichi-318019-04.bin"]
+sizes = [16384]
+into = 1
+at = 0x0C000
+
+[[rom]]
+role = "Character ROM"
+names = ["chargen-315079-01.bin"]
+sizes = [8192]
+into = 1
+at = 0x10000
+
 # ---- settings
 [[core_setting]]
 key = "40/80 DISPLAY (at next reset)"
@@ -368,6 +411,7 @@ key = "JiffyDOS 1541 ROM"
 file = true
 when = "reset"
 apply = "c128.use_jiffy_1541"
+note_state = "c128.jf1541_note"      # T258 D10: the foot note says what the 8 KiB half needs (the stock 1541 ROM), in place of the path
 
 [[core_setting]]
 key = "JiffyDOS 1581 ROM"
