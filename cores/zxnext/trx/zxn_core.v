@@ -89,7 +89,15 @@ module zxn_core #(
     output wire [15:0] c_wdf_mask,
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
-    input  wire        c_rd_valid
+    input  wire        c_rd_valid,
+
+    // T259 P6: the machine's own raster for the A/V port (mono/zxnext_avout.v), cpu_clk: the dot strobe of the frame writer and, valid at it,
+    // the machine's RGB output (o_RGB, o_RGB_HS_n, o_RGB_VS_n, o_RGB_BK_n)
+    output wire        av_dot,
+    output wire [8:0]  av_rgb9,
+    output wire        av_hs_n,
+    output wire        av_vs_n,
+    output wire        av_bk_n
 );
     // ---------------------------------------------------------------- the app's requests (sys_clk) into the machine clock
     wire [7:0]  ctrl;
@@ -258,6 +266,11 @@ module zxn_core #(
     reg  [2:0] px_p = 3'd0;
     always @(posedge cpu_clk) px_p <= {px_p[1:0], r14};
     wire        px_q = px_p[1];                              // two clocks after the CLK_14 edge that produced the dot
+    assign av_dot = px_q;                                    // T259 P6: the same dots for the A/V port
+    assign av_rgb9 = rgb;
+    assign av_hs_n = rgb_hs_n;
+    assign av_vs_n = rgb_vs_n;
+    assign av_bk_n = rgb_bk_n;
     wire [15:0] rgb565 = {rgb[8:6], rgb[8:7], rgb[5:3], rgb[5:3], rgb[2:0], rgb[2:1]};
     reg  [9:0]  x0;
     reg  [8:0]  y0;

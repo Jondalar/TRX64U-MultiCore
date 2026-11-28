@@ -17,4 +17,5 @@ sources      = ["cores/zxnext", ":(exclude)cores/zxnext/sim", ":(exclude)cores/z
                                # rtl/ is the pristine upstream copy; what is built is gen/ (tracked), which tools/zxnext_gen.py makes from it and
                                # ci/lint.sh checks. The C64 -> ZX Spectrum key table is the Spectrum core's (zx_keys.v and its engine): read, not copied.
                                # cores/amiga1200/sd: the SD interface with IOB flops (T149 D5), read in place; the flat builds of amiga1200 and zxnext only.
+layer2_extra = ["av_mode", "av_r", "av_g", "av_b", "av_syn_n", "av_fb"]   # T259 P6: the A/V port out of the core's own raster (mono/zxnext_avout.v)
 roms         = []              # the Next has none of its own: its boot ROM is in the source, its OS and ROMs are on the user's SD image
