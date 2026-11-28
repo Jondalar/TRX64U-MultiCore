@@ -180,6 +180,9 @@
     wire tape_write;
     reg  [3:0] pot_cmp = 0;
     wire pot_dis;
+    reg  pot_mode = 0;
+    reg  [7:0] pot_x1 = 0;
+    reg  [7:0] pot_y1 = 0;
     reg  chr_wclk = 0;
     reg  chr_we = 0;
     reg  [11:0] chr_a = 0;
@@ -216,6 +219,7 @@
     wire scpu_hwenable;
     wire scpu_dosext;
     wire scpu_e_flag;
+    wire scpu_fast;
     wire ram_m_req_tgl;
     wire [12:0] ram_m_req_line;
     reg  ram_m_done_tgl = 0;

@@ -220,6 +220,10 @@ module c64_core_c128 #(
     // the POT lines (c64_top_c128.v): comparator levels of the two ports, the SID's discharge phase
     input  wire [3:0] pot_cmp,
     output wire       pot_dis,
+    // T269: port 1's generator (c64u_io.v POT_MODE b0, POT_X1, POT_Y1; the app's clock, quasi-static)
+    input  wire       pot_mode,
+    input  wire [7:0] pot_x1,
+    input  wire [7:0] pot_y1,
     // T113: the C128's extras
     output wire [3:0] vdc_rgbi,             // variant 1 (whole VDC): its pixel stream for the frame writer (clk)
     output wire       vdc_ce, vdc_hb, vdc_vb,
@@ -541,7 +545,7 @@ module c64_core_c128 #(
         .hid_key_report_out(), .hid_key_modifiers_out(), .hid_key_0_out(),
 
         .tape_read(tape_read), .tape_sense_n(tape_sense_n), .tape_cass_motor_n(tape_motor_n), .tape_write(tape_write),
-        .pot_cmp(pot_cmp), .pot_dis(pot_dis),
+        .pot_cmp(pot_cmp), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .ps2_fifo_rd_en(), .ps2_fifo_rd_data(8'h0), .ps2_fifo_rd_valid(1'b0),
 
         .cart_flags(16'h0300),          // icepi's own cartridge: unused (ext_cart_en)
