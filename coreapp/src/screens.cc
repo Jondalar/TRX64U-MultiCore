@@ -375,7 +375,7 @@ static uint32_t win_shape(int n, int first, int avail)
     h = hi(h, cnt);
     for (int j = 0; j < cnt; j++) {
         const Unit &u = g_u[pl[j].k];
-        h = hi(h, pl[j].sticky | u.heading << 1 | u.h << 2 | (u.heading ? 0 : (g_it[u.item].kind == MenuCtl::IK_SETTING ? 1 : 2)) << 12);
+        h = hi(h, pl[j].sticky | u.heading << 1 | u.h << 2 | (u.heading ? 0 : (g_it[u.item].kind == MenuCtl::IK_SETTING ? (g_it[u.item].toggle ? 3 : 1) : 2)) << 12);
     }
     const int f = first < n ? first : 0;
     return hi(h, n != 0 && !(f == 0 && last >= n));

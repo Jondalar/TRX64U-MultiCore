@@ -339,6 +339,62 @@ static void s16_form_scroll(const char *out)
     printf("PASS S16 form scroll: %d window scrolls written in place, each the page built afresh\n", scrolls);
 }
 
+// T239.3 S16 (review): a settings page that mixes switches and value rows. A switch row and a value row have the same number of children, so a scroll that reused the one for the other
+// would write a value into a switch's track box. The window shape names the kind; the page after every DOWN past the margin is the page built afresh, 0 px.
+static void s16_settings_scroll(const char *out)
+{
+    static const char *const sw[] = { "Off", "On" };
+    static const char *const ch[] = { "Low", "Mid", "High" };
+    static const ArgSpec val_arg[] = { ARG_INT("value", 0, 100) };
+    static const LibTabDecl tabs[] = { { "F5", "mix", "Mix", TW_SETTINGS, "mix", 0 } };
+    static const char *const looks[] = { "split;title=Mix;side=Side", 0 };
+    static char keys[16][16];
+    static LibSettingDecl sets[16];
+    for (int i = 0; i < 16; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "Opt %d", i);
+        const bool toggle = (i % 3) != 1;                                  // switch, value, switch, switch, value ...
+        sets[i] = { "mix", keys[i], toggle ? sw : ch, toggle ? 2 : 3, 0, 0, 0, "s16.set" };
+    }
+    LibRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.struct_size = sizeof(rec);
+    rec.tabs = tabs; rec.ntabs = 1;
+    rec.settings = sets; rec.nsettings = 16;
+    rec.tab_layouts = looks;
+    Contributor cs[] = { { "s16m", CR_LIB, &rec } };
+    CoreDesc *base = board_desc(&atari800_desc);
+    Rig c(base, "/usb0/cores/s16m.cfg");
+    c.c.started = true;
+    OpRegistry *reg = ops_of(&c.c);
+    reg->contributor("s16m");
+    reg->add_op("s16.set", val_arg, 1, t262_noop);
+    static CoreDesc merged;
+    static MenuMerge mm;
+    CHECK(contrib_merge(base, 0, 0, cs, 1, reg, &merged, &mm) == 0);
+    c.c.desc = &merged; c.c.merge = &mm;
+    ui_open(&merged);
+    c.m->rebuild();
+    c.m->open();
+    CHECK(c.m->goto_spec("F5/mix"));
+    ui_menu_render(*c.m);
+    lv_obj_invalidate(lv_screen_active());
+    lv_timer_handler();
+    CHECK(find_label(lv_screen_active(), "Opt 0") != 0);
+    int scrolls = 0;
+    for (int k = 0; k < 15; k++) {
+        const uint32_t ip0 = screens_inplace_writes();
+        const uint32_t px = key_px(c, KEY_DOWN);
+        if (px > 100000) {
+            scrolls++;                                                     // the mix differs after the shift: the page is built again, as it must be
+        }
+        (void)ip0;
+        area_case("Settings (switches and values): DOWN", px, 400000, &c);
+    }
+    CHECK(find_label(lv_screen_active(), "Opt 0") == 0 && find_label(lv_screen_active(), "Opt 15") != 0);
+    CHECK(scrolls >= 1);
+    printf("PASS S16 settings scroll: switches and values mixed, %d window shifts to another mix (built again), each page equal to the page built afresh (0 px)\n", scrolls);
+}
+
 // T239.3 S16 (Alex, 2026-11-27: never redraw the whole screen unless something changed): the library layout. A key that scrolls the window of its list writes the rows that
 // stand and the count label; a mark that comes writes its row; the picture is the page built afresh (area_case compares).
 static void s16_library(const char *out)
@@ -650,6 +706,7 @@ static int render_core_first(const char *out, int argc, char **argv)   // before
         t262_rows(out, "app;title=Form;side=Side");
         t262_form_scroll(out);
         s16_form_scroll(out);
+        s16_settings_scroll(out);
         s16_library(out);
         t262_list(out);
         t262_search_tab(out);
@@ -1485,6 +1542,7 @@ static void render_core_late(const char *out)                          // after 
     t262_rows(out, "app;title=Form;side=Side");
     t262_form_scroll(out);
     s16_form_scroll(out);
+    s16_settings_scroll(out);
     s16_library(out);
     t262_list(out);
     t262_search_tab(out);
