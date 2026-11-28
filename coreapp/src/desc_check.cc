@@ -262,6 +262,16 @@ const char *desc_check_with(const CoreDesc *d, const OpRegistry &reg)
     if (d->nroms < 0 || d->nroms > ROMS_MAX || (d->nroms && !d->roms)) return fail("roms: %d listed, the scan's result arrays take ROMS_MAX (%d)", d->nroms, ROMS_MAX);
     for (int i = 0; i < d->nroms; i++) {
         const RomSpec &r = d->roms[i];
+        if (r.into) {                                   // T258: a part of another ROM's image: put with that image, never by itself
+            if (!text(r.role) || !text(r.names[0]) || !r.sizes[0] || r.sizes[1] || r.put_op || r.required || r.set || r.check) return fail("roms: part \"%s\" needs a role, a name and exactly one size, and has no put operation, set, check function or required flag", r.role ? r.role : "?");
+            if (r.into > d->nroms || r.into > i || d->roms[r.into - 1].into || !d->roms[r.into - 1].sizes[0] || d->roms[r.into - 1].sizes[1]) return fail("roms: part \"%s\" goes into spec %d, which is not an image of one size that comes before the part in the list", r.role, (int)r.into);
+            if ((uint64_t)r.at + r.sizes[0] > d->roms[r.into - 1].sizes[0]) return fail("roms: part \"%s\" ends beyond its image", r.role);
+            for (int j = 0; j < i; j++) {
+                const RomSpec &q = d->roms[j];
+                if (q.into == r.into && r.at < q.at + q.sizes[0] && q.at < r.at + r.sizes[0]) return fail("roms: parts \"%s\" and \"%s\" overlap", q.role, r.role);
+            }
+            continue;
+        }
         if (!text(r.role) || !text(r.names[0]) || !r.sizes[0] || !text(r.put_op)) return "roms: role, a name, a size and put are needed";
         const OpDef *o = reg.find_op(r.put_op);
         if (!o) return fail("roms: \"%s\" is put by operation \"%s\", which no contributor registered", r.role, r.put_op);
@@ -273,7 +283,7 @@ const char *desc_check_with(const CoreDesc *d, const OpRegistry &reg)
         const ReportReg &r = d->report_regs[i];
         if (!text(r.name)) return "report_regs: every register needs a name";
         if (r.bytes != 1 && r.bytes != 2 && r.bytes != 4) return fail("report_regs: \"%s\" is %u bytes wide (1, 2 or 4)", r.name, (unsigned)r.bytes);
-        if ((uint32_t)r.reg + r.bytes > 0x1000) return fail("report_regs: \"%s\" lies outside the register page", r.name);
+        if ((uint32_t)r.reg + r.bytes > 0x10000) return fail("report_regs: \"%s\" lies outside the 64 KiB register window", r.name);   // T257 D6: every page of the window (the C128's is E)
     }
     if (d->nsettings > SETTINGS_MAX - 1) return "settings: too many - the application adds Picture and the libraries add theirs (SETTINGS_MAX)";
     for (int i = 0; i < d->nsettings; i++) {

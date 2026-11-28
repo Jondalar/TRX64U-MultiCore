@@ -67,7 +67,7 @@ amigaapp run amiga_baseset test_baseset.cc amiga.cc $BASEL
 amigaapp run amiga_scale test_scale.cc desc_check.cc $AMA
 amigaapp run amiga_newdisk test_newdisk.cc $AMD
 amigaapp run amiga_createflow test_createflow.cc $AMD
-amigaapp run amiga_corereport test_corereport.cc $SVC corereport.cc bugreport.cc board.cc $AMD   # board.cc: board_name, which the report calls
+amigaapp run amiga_corereport test_corereport.cc $SVC corereport.cc iectrace.cc bugreport.cc board.cc $AMD   # board.cc: board_name, which the report calls
 amigaapp run amiga_corefolder test_corefolder.cc start.cc handover.cc amiga.cc $BASEL
 # T180 D10 (#40): the home folder of every core (the Amiga 500 here): Set as home folder lands in its .cfg, Enter Home on Startup decides where F3 opens
 amigaapp run amiga_home test_home.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc amiga.cc libfiles.cc $BASEL

@@ -500,10 +500,12 @@ run rest test_rest.cc $RESTSRC
 run cut test_cut.cc overlay.cc libload.cc libmenu.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc libfiles.cc table.cc $BASEL xinput.cc cbm_run.cc $C64 descrec.cc
 
 # T162: the core application's bug report - sections, the descriptor's named registers (and no others), the file, GET /v1/report, no secrets
-CRSRC="$RESTSRC corereport.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8
+CRSRC="$RESTSRC corereport.cc iectrace.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8; iectrace.cc: T170 D2
 run corereport test_corereport.cc $CRSRC
 control cr_overwrite corereport.cc 's|if (c->fs->stat(path, \&sz, \&dir)) {|if (false) {|' test_corereport.cc $CRSRC
 control cr_no_folder corereport.cc 's|if (c->fs->mkdir(dirs\[i\])) {|if (true) {|' test_corereport.cc $CRSRC
+# T170 D2: the serial port trace in the bug report (iectrace.cc) against a model of the register page
+run iectrace test_iectrace.cc iectrace.cc bugreport.cc
 control rs_setop settings_ops.cc 's/    bool saved = c->settings->set(i, v);/    bool saved = true; (void)v;/' test_rest.cc $RESTSRC
 
 # T104.1 (Alex 2026-10-26): the memory of every core as machine.read_mem / machine.write_mem: the unit memops of each app (apple2_memops, a8_memops, nes_memops ...); the shared app has no core of it left (T239.3 D61)

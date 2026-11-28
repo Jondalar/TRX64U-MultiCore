@@ -54,6 +54,25 @@ static bool row_present(const CmReq &r, const CmEntry *e, int n)
     return false;
 }
 
+// T258: an image that is not there as a file is there when every part that names it is (at least one part names it). `image` is the row's number among the core's rows, from 1.
+static bool parts_present(const CmReq *reqs, int nreq, const char *core, int image, const CmEntry *e, int n)
+{
+    int parts = 0;
+    for (int i = 0; i < nreq; i++) {
+        const CmReq &r = reqs[i];
+        if (core && strcasecmp(r.core, core)) {
+            continue;
+        }
+        if ((r.flags & 8) && (r.flags >> 4) == image) {
+            parts++;
+            if (!row_present(r, e, n)) {
+                return false;
+            }
+        }
+    }
+    return parts > 0;
+}
+
 static void add_text(char *out, int len, const char *s)
 {
     size_t l = strlen(out);
@@ -111,13 +130,18 @@ static void rom_status(const CmReq *reqs, int nreq, const char *core, const CmEn
             }
         }
     }
+    int ordinal = 0;                                  // the row's number among this core's rows, from 1 (a part names the row it belongs to by it)
     for (int i = 0; i < nreq; i++) {
         const CmReq &r = reqs[i];
-        if ((core && strcasecmp(r.core, core)) || r.set || !(r.flags & 1)) {
+        if (core && strcasecmp(r.core, core)) {
+            continue;
+        }
+        ordinal++;
+        if (r.set || !(r.flags & 1) || (r.flags & 8)) {
             continue;
         }
         (*need)++;
-        if (row_present(r, entries, n)) {
+        if (row_present(r, entries, n) || parts_present(reqs, nreq, core, ordinal, entries, n)) {
             (*have)++;
         } else {
             char nm[56], t[80];
@@ -191,7 +215,7 @@ bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
     bool ok = descrec_parse(rec, n, d, why, sizeof(why)) == 0 && d->has_core && d->sec;
     for (int i = 0; ok && i < d->sec->nroms; i++) {
         const RomSpec &r = d->sec->roms[i];
-        ok = row_add(out, r.role, r.names, ROM_NAMES_MAX, r.sizes, (r.required ? 1 : 0) | (r.shared ? 2 : 0), r.set);
+        ok = row_add(out, r.role, r.names, ROM_NAMES_MAX, r.sizes, (r.required ? 1 : 0) | (r.shared ? 2 : 0) | (r.into ? 8 | (r.into << 4) : 0), r.set);
     }
     if (ok && d->sec->has_romset) {
         const RomSetSpec &q = d->sec->romset;

@@ -121,6 +121,9 @@
     reg  iec_atn_i = 0;
     reg  iec_clk_i = 0;
     reg  iec_data_i = 0;
+    wire iec_srq_o;
+    reg  iec_srq_i = 0;
+    wire fs_dir;
     reg  [9:0] cram_addr = 0;
     reg  cram_we = 0;
     reg  [3:0] cram_wdata = 0;
@@ -196,6 +199,8 @@
     reg  vd_we = 0;
     reg  [7:0] vd_wdata = 0;
     wire [7:0] vd_rdata;
+    reg  [17:0] vk_req = 0;
+    wire [8:0] vk_ans;
     reg  chr_wclk = 0;
     reg  chr_we = 0;
     reg  [12:0] chr_a = 0;

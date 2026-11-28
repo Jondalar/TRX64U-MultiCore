@@ -508,10 +508,12 @@ import descrec
 open(out + "/roms4.bin", "wb").write(descrec.compile_text(open(root + "/tests/hostapp/golden/roms_record.toml").read()))
 am = root + "/cores/amiga/app/desc.toml"   # T239.5: the Amiga's description names its TOML A (toml_a), found beside it
 open(out + "/romset.bin", "wb").write(descrec.compile_text(open(am).read(), am))
+c1 = root + "/cores/c128/app/desc.toml"   # T258: the C128's system image and the six files of VICE that make it (ROM parts: into)
+open(out + "/c128.bin", "wb").write(descrec.compile_text(open(c1).read(), c1))
 PY
 t_test_coremaint() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1
-  "$T/test_coremaint" "$T/cmrec/roms4.bin" "$T/cmrec/romset.bin"
+  "$T/test_coremaint" "$T/cmrec/roms4.bin" "$T/cmrec/romset.bin" "$T/cmrec/c128.bin"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_coremaint t_test_coremaint

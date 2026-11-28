@@ -28,7 +28,7 @@
 #define C128_ROM_HITS      C128_OFS(DRV_rom_hits_ADDR)
 #define C128_ROM_MISSES    C128_OFS(DRV_rom_misses_ADDR)
 #define C128_ROM_BASE      C128_OFS(DRV_rom_base_ADDR)              // 32 bit, little endian: the DDR2 byte address of the system ROM image
-#define C128_FB_LATEST     C128_OFS(DRV_video_fb_latest_ADDR)              // b7 valid, b2 the picture is woven (interlace, 480 rows; else 400), b1:0 the buffer of the newest complete VDC picture
+#define C128_FB_LATEST     C128_OFS(DRV_video_fb_latest_ADDR)              // b7 valid, b2 the picture has 480 rows (woven in interlace, or more than 200 lines, T257; else 400), b1:0 the buffer of the newest complete VDC picture
 #define C128_FRAME_SEQ     C128_OFS(DRV_video_frame_seq_ADDR)
 #define C128_FB_OVERRUNS   C128_OFS(DRV_video_fb_overruns_ADDR)
 #define C128_FB_BASE       C128_OFS(DRV_video_fb_base_ADDR)              // 32 bit, reset 0x01D00000

@@ -142,6 +142,28 @@ int main()
         CHECK(has(t, "declares no register list"));
         CHECK(r.io.reads.empty());
     }
+    // ---- T257 S7, D6: a register of a page above 0 (the C128's E) and a name longer than the column - the digits and the padding are the report's own,
+    // not the board's printf ($E104 kept whole, a one-byte value in two digits, a 48-character name not cut); the check takes the whole 64 KiB window
+    {
+        Rig r;
+        static const ReportReg paged[] = { { "VDC R22 character total and displayed horizontal", 0xE104, 1 }, { "short", 0xE1A0, 2 } };
+        r.d.report_regs = paged; r.d.nreport_regs = 2;
+        r.io.regs[0x104] = 0x84;                                  // FakeIo keeps 0x000-0xFFF: 0xE104 reads regs[0x104]
+        r.io.regs[0x1A0] = 0x0D; r.io.regs[0x1A1] = 0x00;
+        std::string t(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(has(t, "VDC R22 character total and displayed horizontal $E104 = $84\n"));
+        CHECK(has(t, "short                                    $E1A0 = $000D\n"));
+        CHECK(!has(t, "%*") && !has(t, "$104 "));
+        CoreDesc d = testcore::desc;                              // the test core as it is (the rig's settings name operations it does not register)
+        d.report_regs = paged; d.nreport_regs = 2;
+        CHECK(!desc_check(&d));
+        static const ReportReg top[] = { { "top", 0xFFFC, 4 } };
+        d.report_regs = top; d.nreport_regs = 1;
+        CHECK(!desc_check(&d));
+        static const ReportReg past[] = { { "past", 0xFFFD, 4 } };
+        d.report_regs = past;
+        CHECK(desc_check(&d) && strstr(desc_check(&d), "64 KiB"));
+    }
     // ---- S3: no secrets ------------------------------------------------------------------------------------------------------------------------
     {
         Rig r;
@@ -348,6 +370,31 @@ int main()
         ListGrow::free_heap() = 0;
         core_report_edid_reader() = 0;
         g_edid_len = 0;
+    }
+    // ---- T170 D2: the serial port trace section - only for a core with the capability "iec_trace" whose page answers "IECT" (FakeIo masks the page to 0x000-0xFFF) ----
+    {
+        static const char *const trace_caps[] = { "iec", "iec_trace" };
+        static const char *const iec_only[] = { "iec", "drive_a" };
+        Rig r;
+        r.d.caps = trace_caps; r.d.ncaps = 2;
+        std::string t0(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(!has(t0, "Serial port trace"));                      // the capability, no page
+        memcpy(r.io.regs, "IECT", 4); r.io.regs[4] = 1; r.io.regs[5] = 10;
+        r.io.regs[0x14] = 0;                                       // no event
+        std::string t1(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(has(t1, "== Serial port trace (T170) =="));
+        CHECK(has(t1, "No event recorded."));
+        CHECK(t1.find("== Serial port trace") < t1.find("== Heap =="));
+        r.d.caps = iec_only; r.d.ncaps = 2;                        // "iec" but not "iec_trace", the page there: not read at all
+        r.io.reads.clear();
+        std::string t2(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(!has(t2, "Serial port trace"));
+        bool page_f = false;
+        for (uint32_t a : r.io.reads) page_f = page_f || (a >= 0xF000u && a < 0x10000u);
+        CHECK(!page_f);
+        r.d.caps = 0; r.d.ncaps = 0;                               // the page, no capability: not read
+        std::string t3(g_out, core_report_build(&r.c, 0, false, "", 0, g_out, sizeof(g_out)));
+        CHECK(!has(t3, "Serial port trace"));
     }
     DONE("test_corereport");
 }

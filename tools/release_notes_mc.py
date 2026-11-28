@@ -60,9 +60,9 @@ CORES = [
                "`basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional: the 1541 ROM "
                "(16,384 or 32,768), the 1581 ROM (32,768), the JiffyDOS 1541 and 1581 ROMs",
          needed="the SuperCPU ROM, BASIC, KERNAL and the character ROM",
-         sources="host-app/software/hostapp/romreq_table.inc:46-53 (the core's RomSpec rows)"),
+         sources="host-app/software/hostapp/romreq_table.inc:53-60 (the core's RomSpec rows)"),
     dict(id="c128", match=("commodore 128",), title="Commodore 128", folder="c128",
-         files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`",
+         files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`; or VICE's six files `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`",
          needed="the system ROM image",
          sources="cores/c128/app/lib/c128.cc (roms[]); cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
     dict(id="pet", match=("commodore pet",), title="Commodore PET", folder="pet",

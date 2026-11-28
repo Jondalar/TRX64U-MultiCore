@@ -205,6 +205,59 @@ int main(int argc, char **argv)
         cm_rom_status("Nintendo Entertainment System", e, 2, &need, &have, miss, sizeof(miss));
         CHECK(need == 0 && have == 0 && !miss[0]);
     }
+    // ---- T258: the C128's system image is there as its file, or as all of VICE's six files, not as five of them
+    {
+        static const struct { const char *name; uint32_t size; } vice[6] = {
+            { "basic64-901226-01.bin", 8192 }, { "kernal64-901227-03.bin", 8192 }, { "kernal-318020-05.bin", 16384 },
+            { "basiclo-318018-04.bin", 16384 }, { "basichi-318019-04.bin", 16384 }, { "chargen-315079-01.bin", 8192 } };
+        CmEntry e[6];
+        memset(e, 0, sizeof(e));
+        int need, have;
+        char miss[120];
+        cm_rom_status("Commodore 128", e, 0, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 0 && !strcmp(miss, "boot0.rom"));
+        for (int k = 0; k < 6; k++) { strcpy(e[k].name, vice[k].name); e[k].size = vice[k].size; }
+        cm_rom_status("Commodore 128", e, 5, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 0);
+        cm_rom_status("Commodore 128", e, 6, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 1 && !miss[0]);
+        e[5].size = 4096;
+        cm_rom_status("Commodore 128", e, 6, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 0);
+        memset(e, 0, sizeof(e));
+        strcpy(e[0].name, "boot0.rom"); e[0].size = 73728;
+        cm_rom_status("Commodore 128", e, 1, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 1);
+    }
+    // ---- T258: the same on the C128's record (cores/c128/app/desc.toml, argv[3]): the host reads the rows of the record, where a part is flagged 8 | into << 4
+    if (argc >= 4) {
+        Bytes rec;
+        CHECK(slurp(argv[3], &rec));
+        CmRows *rows = new CmRows;
+        CHECK(cm_rows_from_record(rec.data(), (uint32_t)rec.size(), rows));
+        CHECK(rows->n == 9);
+        CHECK(rows->n == 9 && rows->req[0].flags == 1 && rows->req[0].sizes[0] == 73728 && !rows->req[0].sizes[1]);
+        for (int k = 3; k < rows->n && k < 9; k++) {
+            CHECK(rows->req[k].flags == (8 | (1 << 4)));                          // a part of the image of row 1
+        }
+        static const struct { const char *name; uint32_t size; } vice[6] = {
+            { "basic64-901226-01.bin", 8192 }, { "kernal64-901227-03.bin", 8192 }, { "kernal-318020-05.bin", 16384 },
+            { "basiclo-318018-04.bin", 16384 }, { "basichi-318019-04.bin", 16384 }, { "chargen-315079-01.bin", 8192 } };
+        CmEntry e[6];
+        memset(e, 0, sizeof(e));
+        int need, have;
+        char miss[120];
+        for (int k = 0; k < 6; k++) { strcpy(e[k].name, vice[k].name); e[k].size = vice[k].size; }
+        cm_rom_status_rows(*rows, e, 6, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 1 && !miss[0]);                                 // all six parts
+        cm_rom_status_rows(*rows, e, 5, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 0);                                             // five of them
+        memset(e, 0, sizeof(e));
+        strcpy(e[0].name, "boot0.rom"); e[0].size = 73728;
+        cm_rom_status_rows(*rows, e, 1, &need, &have, miss, sizeof(miss));
+        CHECK(need == 1 && have == 1 && !miss[0]);                                 // the image file
+        delete rows;
+    }
     Ram *w = world();
     CmReport *rep = new CmReport;
     cm_scan(*w, *w, rep);

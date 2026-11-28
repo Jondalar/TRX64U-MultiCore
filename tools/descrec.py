@@ -30,7 +30,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     [mount]                        # section 6: names = the slots of CoreDesc::mount_slots; their three functions (spec, mount, eject) are code
     [[reset_write]]                # section 7: RegWrite, written with every settings commit - reg, value (1 .. 8 of them)
     [id_feature]                   # section 8: CoreDesc::id_feat_reg / mask / val - reg, mask (not 0), value: how an id_shared core is told apart by its gateware
-    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 24 of them
+    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 64 of them (T257 D6)
     [rawkeys]                      # section 10: RawKeySpec, a USB keyboard as the core's own key events - reg, hid (the machine's code per HID usage, 0xFF none), mod (8 codes),
                                    # caps_usage, caps_code; or held = true + caps_usage: the core's code takes the keys that are down (DescCode::rawkeys_held), no tables
     [alt_video]                    # section 11: CoreDesc::alt_video, the keys of [video]
@@ -1042,7 +1042,7 @@ def compile_desc(doc, merged=(), app_base=False):
     setbinds = []
     lists = _opt(doc, "lists", dict, "description", {})
     for cs in _opt(doc, "core_setting", list, "description", []):
-        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "label", "empty", "pick", "reg_bind", "file", "romset_choice"}, "core_setting")
+        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "note_state", "label", "empty", "pick", "reg_bind", "file", "romset_choice"}, "core_setting")
         key = _need(cs, "key", str, "core_setting")
         what = "core_setting " + key
         if key.lower() in seen_set:
@@ -1133,6 +1133,12 @@ def compile_desc(doc, merged=(), app_base=False):
         if list_pick:
             vals = list(vals) + [list_pick]                      # T239.3 D32: the row's pick (the run-time list), the value string before the lock state; flag 16 of the time code
             wcode |= 16
+        note = _opt(cs, "note_state", str, what, None)         # T258 D10: while this state has a text the row's foot note says it in place of the path; the value string before the lock state, flag 32 of the time code (a kind 3 row only)
+        if note:
+            if not cs.get("file"):
+                raise DescError("%s: note_state is for a file row" % what)
+            vals = list(vals) + [note]
+            wcode |= 32
         lock = _opt(cs, "lock_state", str, what, None)         # T228 R21: while this state has a text the row shows it in place of the value and refuses edits (FW set_override); the record keeps it as the last value string, flag 4 of the time code
         if lock:
             vals = list(vals) + [lock]
@@ -1492,7 +1498,7 @@ def _sec_roms(roms, st):
         raise DescError("rom: 1 to %d entries" % ROMS_MAX)
     out = struct.pack("<I", len(roms))
     for r in roms:
-        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check"}, "rom")
+        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check", "into", "at"}, "rom")
         role = _need(r, "role", str, "rom")
         what = "rom " + role
         names = _need(r, "names", list, what)
@@ -1502,7 +1508,20 @@ def _sec_roms(roms, st):
         if not 1 <= len(sizes) <= ROM_SIZES_MAX or not all(isinstance(x, int) and not isinstance(x, bool) and 0 < x < 2 ** 32 for x in sizes):
             raise DescError("%s: 1 to %d sizes in bytes" % (what, ROM_SIZES_MAX))
         flags = (1 if _opt(r, "required", bool, what, False) else 0) | (2 if _opt(r, "shared", bool, what, False) else 0) | (4 if _opt(r, "check", bool, what, False) else 0) | (_int_in(r, "set", 0, 255, what, 0) << 8)
-        w = [st.add(role), st.add(_need(r, "put_op", str, what)), flags] + sizes + [0] * (ROM_SIZES_MAX - len(sizes)) + [st.add(x) for x in names] + [NONE] * (ROM_NAMES_MAX - len(names))
+        into = _int_in(r, "into", 0, ROMS_MAX, what, 0)
+        if into:                                                   # T258: a part of another ROM's image: bits 23:16 of the flags are the 1-based index of that spec, the put word holds the byte offset in its image (a part has no put operation)
+            if "put_op" in r or any(k in r for k in ("required", "shared", "check", "set")) or len(sizes) != 1 or into > len(roms) or roms.index(r) < into or "at" not in r:
+                raise DescError("%s: a part (into) has an at, one size and an image before it, and no put_op, required, shared, check or set" % what)
+            put = _int_in(r, "at", 0, 2 ** 32 - 1, what, 0)
+            img = roms[into - 1]
+            if img.get("into", 0) or len(img["sizes"]) != 1 or put + sizes[0] > img["sizes"][0]:
+                raise DescError("%s: a part goes into an image that is whole (one size, not a part itself) and lies inside it (at + size at most the image size)" % what)
+            flags |= into << 16
+        else:
+            if "at" in r:
+                raise DescError("%s: at is for a part (into)" % what)
+            put = st.add(_need(r, "put_op", str, what))
+        w = [st.add(role), put, flags] + sizes + [0] * (ROM_SIZES_MAX - len(sizes)) + [st.add(x) for x in names] + [NONE] * (ROM_NAMES_MAX - len(names))
         out += struct.pack("<%dI" % len(w), *w)
     return out
 
@@ -1568,7 +1587,7 @@ SECMEDIA_FIELDS = (("prefix", "t"), ("nunits", "u2"), ("mount_reg", "u16"), ("mo
 ROMSET_FIELDS = (("role", "t"), ("ext", "t"), ("size_text", "t"), ("example", "t"), ("max", "u4"), ("choice_key", "t"), ("auto_label", "t"), ("want", "u16"),
                  ("head_bytes", "u8"), ("window_off", "u32"), ("mirror_size", "u32"), ("mirror_stride", "u32"), ("clear_below", "u32"))
 ROMSET_MAX_, ROMSET_SIZES_ = 8, 3
-RESETW_MAX, REPORT_MAX = 8, 24
+RESETW_MAX, REPORT_MAX = 8, 64                                  # REPORT_MAX: desc.h REPORT_REGS_MAX (T257 D6)
 RAWKEY_MODS = 8
 _RANGES = {"u": lambda b: (0, 2 ** b - 1), "i": lambda b: (-2 ** (b - 1), 2 ** (b - 1) - 1)}
 
@@ -2474,8 +2493,14 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                 if NONE in nw[:sum(x != NONE for x in nw)]:
                     raise DescError("%s: entry %d has a name behind a gap" % (what, i))
                 names = [S(x, True) for x in nw if x != NONE]
-                if w[2] & ~0xFF07 or not sizes or not names or w[3 + len(sizes):3 + ROM_SIZES_MAX] != (0,) * (ROM_SIZES_MAX - len(sizes)):
+                if w[2] & ~0xFFFF07 or not sizes or not names or w[3 + len(sizes):3 + ROM_SIZES_MAX] != (0,) * (ROM_SIZES_MAX - len(sizes)):
                     raise DescError("%s: entry %d has bad flags, sizes or names" % (what, i))
+                if w[2] >> 16:
+                    img = roms[(w[2] >> 16) - 1] if (w[2] >> 16) <= i else None
+                    if w[2] & 0xFFFF or img is None or "into" in img or len(img["sizes"]) != 1 or len(sizes) != 1 or w[1] + sizes[0] > img["sizes"][0]:
+                        raise DescError("%s: entry %d is a part with a flag of its own, or an image that is missing, a part, has no single size or is too small" % (what, i))
+                    roms.append({"role": S(w[0], True), "into": w[2] >> 16, "at": w[1], "sizes": sizes, "names": names})
+                    continue
                 roms.append({"role": S(w[0], True), "put_op": S(w[1], True), "required": bool(w[2] & 1), "shared": bool(w[2] & 2), "check": bool(w[2] & 4), "set": w[2] >> 8, "sizes": sizes, "names": names})
             out["rom"] = roms
         elif sid == SEC_SETBIND:
@@ -3016,6 +3041,15 @@ def parse_desc(blob):
             lock = out["value"][fv + nv - 1]
             nv -= 1
             when &= ~4
+        note = None
+        if when & 32:                                                 # T258 D10: the value string before the lock state is the state that holds the foot note of a file row
+            if nv < 2 or fv + nv > len(out["value"]):
+                raise DescError("description record: a bad core setting")
+            if not file:
+                raise DescError("description record: a note state on a row that is not a file row")
+            note = out["value"][fv + nv - 1]
+            nv -= 1
+            when &= ~32
         list_pick = None
         if when & 16:                                                 # T239.3 D32: the value string before the lock state names the list that fills the row's values (its pick)
             if nv < 2 or fv + nv > len(out["value"]):
@@ -3026,7 +3060,7 @@ def parse_desc(blob):
         if not s(key) or (not s(apply) and (apply != NONE or ver < 6)) or nv < (1 if when >= 2 or file or list_pick else 2) or fv + nv > len(out["value"]) or df >= nv or when > 3 or (file and (when > 1 or nv != 1 or base != 0 or not s(apply))):
             raise DescError("description record: a bad core setting")
         out["cset"].append({"key": s(key), "group": s(group), "values": out["value"][fv:fv + nv], "default": df, "when": {0: "live", 1: "reset", 2: "text", 3: "secret"}[when],
-                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "pick": list_pick, "file": file})
+                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "note_state": note, "pick": list_pick, "file": file})
     if out["own"] != bool(out["task"] or out["media"] or out["ftype"] or out["cset"]):
         raise DescError("description record: the own-menu flag and the tables of the own menu disagree")
     out["sections"] = False
@@ -3250,6 +3284,8 @@ def decoded_to_doc(rec):
                 d["show_state"] = c["show_state"]
             if c.get("lock_state"):
                 d["lock_state"] = c["lock_state"]
+            if c.get("note_state"):
+                d["note_state"] = c["note_state"]
             doc["core_setting"].append(d)
     return doc
 

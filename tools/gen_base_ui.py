@@ -96,7 +96,7 @@ def main(argv):
         if not rows:
             raise descrec.DescError("the base UI TOML needs [[core_setting]] rows")
         for r in rows:
-            if r["file"] or r["lock_state"]:
+            if r["file"] or r["lock_state"] or r["note_state"]:
                 raise descrec.DescError('row "%s": a file row or a locked row is a core\'s, not the base\'s' % r["key"])
             if r["when"] not in ("live", "text", "secret"):
                 raise descrec.DescError('row "%s": the base has live, text and secret rows (when = "%s")' % (r["key"], r["when"]))
