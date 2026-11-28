@@ -100,6 +100,13 @@ static void compare(const CoreDesc &want, const CoreDesc &got)
     EQS("store", want.store, got.store);
     EQN("min_contract", want.min_contract, got.min_contract);
 
+    EQN("nreport_regs", want.nreport_regs, got.nreport_regs);                   // T257 D6: the compiled-in list and the record's section 9 are the same list
+    for (int i = 0; i < want.nreport_regs && i < got.nreport_regs; i++) {
+        EQS("report reg name", want.report_regs[i].name, got.report_regs[i].name);
+        EQN("report reg", want.report_regs[i].reg, got.report_regs[i].reg);
+        EQN("report reg bytes", want.report_regs[i].bytes, got.report_regs[i].bytes);
+    }
+
     EQN("nroms", want.nroms, got.nroms);
     for (int i = 0; i < want.nroms && i < got.nroms; i++) {
         const RomSpec &a = want.roms[i], &b = got.roms[i];

@@ -266,13 +266,15 @@ Negative controls: none (no flash, no persistence).
     `PASS run_regs`; `run_vkpeek.sh` `33 checks ok`, `longest wait for an ack: 20 cpu clocks`, `PASS run_vkpeek`.
   - **D6 (the register list).** The version-6 register table of the description record is not ported: main's record has its own section 9 (`[[report_reg]]`: name, reg, bytes), as the merge
     note above foresaw. The 40 entries are in `cores/c128/app/desc.toml` (`reg` as numbers 0xE100 + n: a TOML A name cannot name one element of the array `vdc_rb.reg`) and, because the
-    C128's app still has its compiled-in descriptor and `c128_descgen` compares the two field by field, as the table `c128_report_regs` in `cores/c128/app/lib/c128.cc`. `REPORT_REGS_MAX`
+    C128's app still has its compiled-in descriptor, as the table `c128_report_regs` in `cores/c128/app/lib/c128.cc`. The board makes the descriptor from the record (`desc_record`), so the
+    record's section 9 is the list the report reads (unit `c128_report`, `cores/c128/app/tests/test_c128_report.cc`: the 40 entries of the record reach the report, nothing else of page E is
+    read); the C table is never used there, and `c128_descgen` (`compare()`: `nreport_regs`, then name, reg and bytes of each entry) holds the two lists equal. `REPORT_REGS_MAX`
     (`desc.h`) and `REPORT_MAX` (`tools/descrec.py`) are 64; `desc_check.cc` takes the whole 64 KiB window; the amiga's copy of the limit test (`cores/amiga/app/tests/test_corereport.cc`)
     moves its "far" entry to 0xFFFD + 4. The S7 fix of `corereport.cc` (the report's own digits and padding) is ported unchanged, with its check in `tests/coreapp/test_corereport.cc`.
     `bundle.cc`'s merge of a record with a register table and the `--desc` rule of `tools/pack_large_cor.sh` are not ported: main's packers take `cores/c128/app/desc.toml` as record 6 already.
   - **D11 in the app.** `dset_names` "Off" is in `cores/c128/app/lib/c128.cc` and in the `Datasette port` row of `desc.toml`; `cores/c128/app/tests/golden/menu_c128.txt` follows.
   - **Proof (Mac, once):** `CA_GROUP=c128 tests/coreapp/run.sh`: `test c128: PASS`, `c128pic`, `c128_desc`, `c128_descgen`, `c128_hotkeys`, `c128_ledcores`, `c128_joyswap`, `c128_keywalk`,
-    `c128_uicover`, `c128_mounts`, `c128_romreq`: PASS; `corereport` (shared) and `amiga_corereport`: PASS.
+    `c128_uicover`, `c128_mounts`, `c128_romreq`, `c128_report`: PASS; `corereport` (shared) and `amiga_corereport`: PASS.
 
 ## Questions only Alex can answer (one at a time)
 
