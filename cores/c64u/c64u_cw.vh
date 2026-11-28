@@ -17,6 +17,10 @@
 `define CW_RS8          16'h0040
 `define CW_CORE_CAPS    16'h0070    // R 32 bit: host_caps | the core's bits
 `define CW_PIN_CTRL     16'h0078    // RW, reset 0: pins released and ignored (see c64u_io.v)
+`define CW_POT_PINS     16'h0079    // T269: RW, reset 0: PADDLE_DIS / PADDLE_ADJ per phase (see c64u_io.v)
+`define CW_POT_MODE     16'h007A    // T269: RW, b0 port 1's POT lines from POT_X1 / POT_Y1 (a USB mouse as a 1351)
+`define CW_POT_X1       16'h007B    // T269: RW, the value the SID loads for port 1's POT X while POT_MODE b0
+`define CW_POT_Y1       16'h007C    // T269: RW, the same for POT Y
 `define CW_SOCK         16'h0080    // T37: + Gideon's C64_IO_BASE offset of SID1/2_BASE (08/09), _MASK (0C/0D), _EN (11/12),
                                     // STEREO_ADDRSEL (14)
 `define CW_SOCK_GAIN    16'h00A4    // T37: U64_AUDIO_MIXER bytes 4-7 (socket 1 R, L, socket 2 R, L)
