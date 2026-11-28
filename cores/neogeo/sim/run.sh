@@ -36,7 +36,7 @@ for f in $r/cells/*.v $r/io/*.v $r/io/*.sv $r/video/*.v $r/cpu/cpu_68k.v $r/cpu/
   case " $fixed " in *" $bn "*) continue;; esac
   vend="$vend $f"
 done
-src="$here/tb_neo.v $here/neo_ddr2.v $here/neo_clk48_sim.v $(ls $n/trx/*.v | grep -v neo_clk48.v | tr '\n' ' ') $n/fix/*.v $b/t80pa.v $vend"
+src="$here/tb_neo.v $here/neo_ddr2.v $here/neo_clk48_sim.v $(ls $n/trx/*.v | grep -v neo_clk48.v | tr '\n' ' ') $n/fix/*.v $root/cores/common/av_xclk.v $b/t80pa.v $vend"
 cp "$r/cpu/FX68K/microrom.mem" "$r/cpu/FX68K/nanorom.mem" "$b/" 2>/dev/null || true
 build() { # build <dir> [verilator options]
   d=$1; shift

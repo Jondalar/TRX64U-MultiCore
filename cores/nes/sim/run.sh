@@ -14,7 +14,7 @@ mkdir -p "$out"
 python3 "$here/mkcart.py" "$out"
 for v in tone cpu banks2 banks3 inv pad mmc1 mmc2 mmc3 mmc4 vrc24 mmc66 mmc34 mmc71 mmc79; do python3 "$here/mkcart.py" "$out" $v; done
 g=$root/cores/nes/gen
-src="$g/regs_savestates.sv $g/nes.v $g/ppu.sv $g/apu.sv $g/cart.sv $g/mappers/*.sv $g/t65/t65_nes.v $root/cores/nes/trx/*.v"
+src="$g/regs_savestates.sv $g/nes.v $g/ppu.sv $g/apu.sv $g/cart.sv $g/mappers/*.sv $g/t65/t65_nes.v $root/cores/nes/trx/*.v $root/cores/common/av_xclk.v"
 build() { # build <dir> [verilator options]
   d=$1; shift
   # shellcheck disable=SC2086
