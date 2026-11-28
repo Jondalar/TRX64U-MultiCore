@@ -1167,7 +1167,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
 // ---- the question an application asks (T104.3 D4) --------------------------------------------------------------------------------------------------
 // T167: the question and the bar are cards in the overlay container (trx_overlay(): last child of the screen, where LVGL's search for the topmost
 // covering object finds them). Three objects, each changed on its own: the veil that dims the screen (made once per question, never drawn again by a
-// tick), the question's card (built again when the question changes; a choose or edit list keeps its rows and a key writes them in place, T260 fix)
+// tick), the question's card (built again when the question changes; the choose and edit lists, the pickers, the text and the yes/no questions keep their rows and objects and a key writes them in place, T260 fix, T239.3 S16)
 // and the bar's card (its labels and its fill change in place).
 // A tick of the bar therefore draws a few hundred pixels of the bar's own card and nothing of the screen behind it.
 static uint32_t g_dlg_rev;
@@ -1176,7 +1176,7 @@ static uint32_t g_dlg_gen;                       // trx_overlay_gen() the object
 static lv_obj_t *g_veil, *g_qcard, *g_bcard, *g_bl1, *g_bl2, *g_bfill;
 static uint32_t g_qsig;
 static lv_obj_t *g_qtxt;                                  // the text label of the open question
-// T260 fix (Rick and Alex, 2026-11-27: about 2 s per key in the diag core's A/V panel): the rows of a choose or edit list are kept, so a key that moves the
+// T260 fix (Rick and Alex, 2026-11-27: about 2 s per key in the diag core's A/V panel): the rows of a choose or edit list, of a picker, a text and a yes/no question are kept, so a key that moves the
 // selection, scrolls the window or changes a value retexts them (trx_row_retext) instead of building the card again over the veil.
 static lv_obj_t *g_qrow[DLG_ITEMS_MAX];
 static int g_qrown, g_qroww;

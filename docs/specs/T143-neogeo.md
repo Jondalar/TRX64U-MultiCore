@@ -111,13 +111,13 @@ not work, the other games neither." What the code does (record 6 of the tested `
 - `release_core` (`coreapp/src/boot.cc`) drops the result of the core's release. When `neo_release` fails (no BIOS, the zoom table or the card image not moved in), the machine
   stays held, the menu closes and nothing is told.
 
-Decisions (the coordinator's brief: the simplest display that is consistent with the other cores; no new per-core code in `coreapp/` or `uicore/`):
+Decisions (the coordinator, from Alex's board report of 2026-11-28: "building a cartridge image from a folder is very slow and has no UX display at all of what, where, how long", translated; the simplest display that is consistent with the other cores; no new per-core code in `coreapp/` or `uicore/`):
 - **D10 The folder load is a stepped job.** `op_run_dir` takes `job_step`: the first call checks the set and holds the machine, every call loads about 1 MB (at most about
   250 ms), and the last call releases the machine. The display is the menu's own job page (the one every pick-folder task has): a percentage of the set's bytes, the bar, and
   one line that says what is read now (`<set>: <file>, <n> of <m> MB`). For that line the menu gets one generic field, `CoreCtx::job_note`: what a stepped operation that writes
   no file is doing; the page and the status line show it instead of the task's generic text. Left (`<-`) cancels between two steps: the machine stays held and the slot is empty.
   When the job ends without an error and its task has `closes_menu`, the menu closes (`tick` raises the close the loop takes, as `pend_tick` does since T262 P7). Without
-  `job_step` (a stored mount restored at the start, the API) the operation runs all steps in one call, as before. A `.neo` file (Run) keeps the T226 note "Loading cartridge...".
+  `job_step` (a stored mount restored at the start, the API) the operation runs all steps in one call, as before. A `.neo` file (Run) keeps the T226 note "Loading cartridge...". The menu hotkey does not close the menu while a stepped job runs (`MenuCtl::hotkey_leaves`, `run.cc`), so the machine is never left held with the files open.
 - **D11 The loader writes whole words.** Two C files of one pair (c1, c2 of the same size) are read side by side and written as whole 32 bit words, straight through the DDR2
   window below `NEO_CPU_LIMIT` (staged with the copy engine only above it, one copy per 128 KB piece). Before, every 32 KB of each C file went through the staging megabyte and a
   masked copy (half of the 64 KB staged were zeros) with a wait of at least one tick (5 ms). A C file without its mate keeps the masked copy. Files are read in 64 KB pieces. The log

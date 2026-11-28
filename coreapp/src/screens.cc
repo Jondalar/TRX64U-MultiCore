@@ -972,11 +972,12 @@ static TrxStatusRow lib_status_row(const MenuCtl::BrowseRow &r, int lw_row, bool
     const TrxTheme &t = trx_theme();
     char nm[64];
     const char *dirsl = r.dir && strcmp(r.name, "..") ? "/" : "";
-    const int vw = r.value[0] ? trx_text_w(r.value, t.caption) + t.space_md : 0;
+    const char *val = r.value[0] ? r.value : " ";                // every row has a value label (a blank one when it has no size): a row is written into another by its words alone
+    const int vw = trx_text_w(val, t.caption) + t.space_md;      // the room the row reserves for the value it is given, a blank one too
     const int fixed = (r.marked ? trx_text_w("* ", t.body) : 0) + trx_text_w(dirsl, t.body) + (r.badge[0] ? trx_text_w("  ", t.body) + trx_text_w(r.badge, t.body) : 0);
     const int tx = t.space_sm + 4 + t.space_md + t.space_sm;
     snprintf(title, tn, "%s%s%s%s%s", r.marked ? "* " : "", trx_fit_name(r.name, lw_row - tx - vw - fixed - 4, t.body, nm, sizeof(nm), ui_name_squeeze()), dirsl, r.badge[0] ? "  " : "", r.badge);
-    TrxStatusRow row = { title, r.value[0] ? r.value : " ", (TrxTone)r.tone, selected, false };     // every row has a value label (a blank one when it has no size): a row is written into another by its words alone
+    TrxStatusRow row = { title, val, (TrxTone)r.tone, selected, false };
     return row;
 }
 
