@@ -12,6 +12,8 @@ reset 0x01 = RGB, read back at 0x4F0A), status 0x4F06 bit 6 set (A/V port presen
 cores/c128/mono/host/hdmi_out.v; top.v: the AVID_* ports (balls: ../avid_pins.xdc), av_guard and av_port (cores/common) on sys_clk, fed from layer 2's
 av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not taken from host/: av_rgb.v (the host's scan-out of the frame buffer).
 
+T259 P6 timing (2026-11-28, run 46184832797: WNS -0.483 ns on hout/mtim/row -> vtot_m1, pix_mmcm): hdmi_timing.v's htot_m1, vtot_m1 and ey_e are two-term sums of the registered xact0 / yact0 (a clock later; rst plus wait_n's 8 clocks cover it). This copy only.
+
 Files:
 app_i2c.v
 app_input.v
