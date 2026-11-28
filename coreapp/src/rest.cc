@@ -24,13 +24,14 @@ const RestAlias rest_aliases[] = {
     { "PUT", "/v1/machine:writemem", "machine.write_mem", 0, 0 },
     { "POST", "/v1/machine:writemem", "machine.write_mem", 0, 0 },
     // T268 B4: the runners, a file on the device (PUT, `file`) or the body (POST, an upload into a temp file); load_prg resets, loads and leaves READY with the
-    // BASIC pointers set, as trx64g's (fork route_runners.cc:94-162): the operation prg.load_reset of the core's library, not prg.load (which needs `start` and runs)
+    // BASIC pointers set, as trx64g's (fork route_runners.cc:94-162): the operation prg.load_reset of the core's library, not prg.load (which needs `start` and runs);
+    // run_crt names the generic crt.run (`path`), which a core's library registers for its cartridges (no core name in this file, T192 D24)
     { "PUT", "/v1/runners:run_prg", "prg.run", "file", "path" },
     { "POST", "/v1/runners:run_prg", "prg.run", 0, 0, REST_BODY_FILE, "prg" },
     { "PUT", "/v1/runners:load_prg", "prg.load_reset", "file", "path" },
     { "POST", "/v1/runners:load_prg", "prg.load_reset", 0, 0, REST_BODY_FILE, "prg" },
-    { "PUT", "/v1/runners:run_crt", "c64.run_crt", "file", "path" },
-    { "POST", "/v1/runners:run_crt", "c64.run_crt", 0, 0, REST_BODY_FILE, "crt" },
+    { "PUT", "/v1/runners:run_crt", "crt.run", "file", "path" },
+    { "POST", "/v1/runners:run_crt", "crt.run", 0, 0, REST_BODY_FILE, "crt" },
     { "GET", "/v1/configs/{_}/{key}", "settings.get", 0, 0 },
     { "PUT", "/v1/configs/{_}/{key}", "settings.set", 0, 0 },
     { "PUT", "/v1/configs:reset_to_default", "settings.reset_to_host", 0, 0 },

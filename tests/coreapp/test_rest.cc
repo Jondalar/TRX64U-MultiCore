@@ -90,7 +90,7 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("zz.blob", blob_args, 1, op_blob);
     r->add_op("prg.run", run_args, 1, op_run);
     r->add_op("prg.load_reset", run_args, 1, op_loadreset);
-    r->add_op("c64.run_crt", run_args, 1, op_crt);
+    r->add_op("crt.run", run_args, 1, op_crt);
     r->add_state("zz.text", st_text);
     r->add_state("zz.none", st_none);
     r->add_event("zz.changed", slot_arg);

@@ -34,7 +34,8 @@ U24 §3 (route by route) and §5 are the scenarios; each part names its bench in
 ## §3 Decisions
 
 - **D1 (U24 D2, Alex 2026-11-28):** the Ultimate-shaped routes go into the base as rows of the alias table, each naming an operation; what is core-specific
-  is an operation of the core's library (`c64.run_crt`, `prg.load_reset`, `machine.power_off`). An alias whose operation is not registered answers 501, as before.
+  is an operation of the core's library under a generic name (`crt.run`, `prg.load_reset`, `machine.power_off`), so the base's table names no core (T192 D24: no
+  ledger exception; the coordinating session's answer of 2026-11-28, trx64u registers `crt.run`, U24 T3). An alias whose operation is not registered answers 501, as before.
 - **D2 (U24 D4, Alex 2026-11-28: the token counts as the person's consent), recorded against T192.1 D19a:** a request that carries the UI service's token runs the
   operation of an alias row (the Ultimate's routes: `machine:reset`, `:reboot`, and the rest of the table) without the question on the screen. `POST
   /v1/ops/<name>`, the JSON-RPC sockets and the menu keep asking (D19a unchanged there). Without a token (a build without the UI service's token) an alias of a
@@ -62,9 +63,9 @@ Filled in per part (B1-B9) as the commits land.
   or missing `X-Password` is 403 `{"errors":["Forbidden."]}` (trx64g); the token's 401 carries `errors` beside `msg`. A request the gates refuse is answered
   without reading its body. The comments that said `/v1/info` does not report `rpc` (`svctab.h`, `api.md` 4.8.15.2) follow. Bench: `rest` (1062 checks).
 - **B4, runners (2026-11-28):** `runners:run_prg` -> `prg.run`, `:load_prg` -> `prg.load_reset` (the row that named `prg.load` is gone: it needs `start` and runs),
-  `:run_crt` -> `c64.run_crt`; PUT with `file` (-> `path`), POST with the body as an upload (`upload.prg` / `upload.crt` on Temp, raw or multipart) whose path is
-  `path`. A multipart body without a part is 400 "Upload of file failed." as trx64g. `tools/d24_ledger.txt`: `ids rest.cc c64 2` (the two rows naming
-  `c64.run_crt`, U24 D2). The stale comment above the table (readmem/writemem "none does yet") follows the code. Bench: `rest` (1116 checks).
+  `:run_crt` -> `crt.run` (`path`; first built naming `c64.run_crt` with a D24 ledger line, renamed by D1 and the line removed); PUT with `file` (-> `path`), POST with
+  the body as an upload (`upload.prg` / `upload.crt` on Temp, raw or multipart) whose path is `path`. A multipart body without a part is 400 "Upload of file failed."
+  as trx64g. The stale comment above the table (readmem/writemem "none does yet") follows the code. Bench: `rest` (1116 checks).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
