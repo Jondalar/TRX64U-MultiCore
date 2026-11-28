@@ -1,0 +1,134 @@
+# T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
+
+**Status:** PROPOSED (2026-11-28).
+**Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/common/`; the
+mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
+**Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
+**Origin:** GitHub issue #146 (tester, release 0.2.1, C64 Ultimate, core c128): "POT X/POT Y not recognized, C1351 Mouse not
+usable in all related C= cores. Attach the mouse in port 1 as usual, test values with basic, stays 255." Plan of 2026-11-28:
+C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T259 P6.
+**Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
+**Milestone:** M3.
+
+Open (one line, as in the TODO table): PROPOSED 11-28 (#146): spec only; Q1-Q5 open; gateware with T259 P6 in one full build
+
+---
+
+## §1 The problem
+
+A tester plugs a 1351 into port 1, starts the C128 core and reads `PEEK(54297)` / `PEEK(54298)` ($D419/$D41A): always 255.
+Paddles and the 1351 do not work in any of our C= cores.
+
+**Why 255, from the code.** The SID model (`vendor/icepi/c64_redip_sid/reDIP-SID/gateware/sid_pot.sv`) runs a 9-bit counter: 256
+cycles discharge (`:41` `discharge = pot_cnt[8]`), then 256 cycles count; the POT register loads the count when `pot_charged` rises,
+or 0xFF when it never does (`:64-68`). `pot_charged` = the comparator of the port CIA 1 selects (`c64_top_c128.v:1081-1084`), synced
+in `layer2_c128.v:612`. But nothing ever discharges the port's lines:
+- the reDIP wrapper drops the SID's `pot_discharge` (`vendor/icepi/c64_redip_sid.v:239-260` connects only `pot_charged`, `:257`);
+- so the top ties it: `c64_top_c128.v:792` `assign pot_dis = 1'b0`;
+- and the pin is released anyway: `layer2_c128.v:617` `paddle_dis_en = pin_ctrl[5]`; the app writes PIN_CTRL only as 0x13 / 0x00
+  (`cores/c128/app/lib/c128.cc:415`, the datasette), so b5 is never set. `PADDLE_ADJ` is a tie-off (`layer2_c128.v:302,311`).
+
+A 1351 times its answer from the SID's discharge; with no discharge the comparator never reports "charged" in the count phase and
+the SID loads 0xFF. A paddle has the same problem (its capacitor is never emptied).
+
+**The cores today:**
+
+| Core | Chip with POT inputs | POT state today |
+|---|---|---|
+| c128 (both modes) | SID (reDIP, `SID_REDIP`, `core_sources.tcl:78`) | comparators wired, no discharge (above) |
+| c64scpu | SID (reDIP, `core_sources.tcl:63`) | the same: `c64_top_c64scpu.v:745` `pot_dis = 0`, `:1033-1036` select, `layer2_c64scpu.v:578` `paddle_dis_en = pin_ctrl[5]` |
+| vc20 | VIC 6561, POTX/POTY at $9008/$9009 (`m6561.vhd:454-455` reads the inputs straight) | constant: `vc20_core.vhd:241-242` `i_potx => x"FF"`, `i_poty => x"FF"`; pins tied off `layer2_vc20.v:394-397` |
+| c264 | none (TED) | pins tied off `layer2_c264.v:382-385`; nothing to do |
+| pet | none | pins tied off `layer2_pet.v:361-364`; nothing to do |
+| c64u | not built (no `core.toml`) | — |
+
+**The board path.** The joystick ports' POT lines (pins 5 and 9) are not FPGA pins. The FPGA has four comparator inputs
+`PADDLE_CMP[3:0]` (E14, L6, N5, L4, LVCMOS18) and two outputs `PADDLE_DIS` (N22) and `PADDLE_ADJ` (AA20, LVCMOS33): `host/pins.xdc:289-296`,
+Gideon's `host/c64u.xdc:213-217,408,418,470-474`. Every core gets them through the contract (`contract/layer2_ports.txt:112,187-190`) and
+drives them through `OBUFT`s released while decoupled (`host/top.v:1635-1636`, `cores/c128/mono/top.v:1646-1647`). Measured on the board
+(T175, `docs/todo/T175.md:46`, 2026-11-15): idle every CMP bit reads 1, a pin pulled to ground reads 0; of the six settings
+(DIS low/high x ADJ released/low/high) only **DIS low + ADJ high** pulled both pot lines of port 2 low; DIS high never did. What DIS
+and ADJ are was a hypothesis (TRX64-Ultimate T47 §4.6: DIS high = discharge); this data point does not support it.
+
+**Gideon's design.** His C64 core's VHDL is not in `vendor/gideon` (124 VHDL files, none names a paddle or pot). His software shows the
+interface: "Paddle Override" (`software/u64/u64_config.cc:460`), the override bytes `C64_PADDLE_1_X..2_Y` and `C64_MOUSE_EN_1/2` at
+`C64_IO_BASE + 0x32-0x37` (`software/system/u64.h:140-145`), written by `JoystickOutput::apply` (`software/io/c64/joystick_output.cc:132-138`)
+from a USB mouse paced by `MousePotPacer` (`mouse_pot_pacer.h`). Measured on his core (TRX64-Ultimate T47, 2026-10-08): a USB mouse moves
+$D419/$D41A within $00-$7F.
+
+**The USB mouse here.** The host app has USB mouse support (`host-app/software/io/usb/usb_hid.cc:106` `usb_hid_set_mouse1_position`).
+The core app's mouse library takes every report (`coreapp/src/mouse_board.cc:38`); a core without a `[mouse]` record drops it
+(`coreapp/src/mousesink.cc:80-82`). Only amiga, amiga1200 and zxnext have one. Its `pot1351` backend hands the position to Gideon's
+`JoystickOutput` (`mouse_board.cc:22-25`), which writes `C64_IO_BASE + 0x32/0x33`; our host decodes only 0x30/0x31 there
+(`host/ultimate_sys.vhd:1195-1199`, the joystick bits to `app_joy1/2`), so a position never reaches a core. The buttons would (0x30).
+
+**Parts:**
+- **P1** A real 1351 in port 1 of the SID cores (c128 both modes, c64scpu): the lines are never discharged.
+- **P2** Real paddles in port 1 and port 2 of the SID cores: the same path.
+- **P3** VC-20: POTX/POTY are constants.
+- **P4** A USB mouse as a 1351 in the SID cores: the position has no receiver.
+- **P5** What works today keeps working: nothing plugged reads 255; a USB pad's buttons B/X on the POT lines (`vendor/icepi/c64_keyboard.v:383-384`).
+- **P6** Room and timing: the C128 is at Slice 8,122 of 8,150 (99.7 %, `T257` §"Last measured").
+
+## §2 Scenarios — what proves it is solved
+
+Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this). Alex owns a USB mouse, no paddles and no 1351
+(TRX64-Ultimate T47 Q1, 2026-10-03); the real-port steps need the tester's devices (Q5).
+
+| # | Solves | Scenario | Proof (board step) |
+|---|---|---|---|
+| S1 | P1 | c128 in C64 mode and in C128 mode, 1351 in port 1: `10 PRINT PEEK(54297);PEEK(54298):GOTO 10` shows values that change while the mouse moves, never a constant 255 | board, photo or the tester's report on #146 |
+| S2 | P1 | the same on c64scpu | board |
+| S3 | P1 | 1351 in port 1, a 1351 program (GEOS with the 1351 input driver) on c128 (C64 mode) and c64scpu: the pointer follows the mouse in both axes without jumps; the left button selects | board |
+| S4 | P2 | paddles in port 1 on c128 and c64scpu: the S1 loop runs across the range while each paddle turns; paddles in port 2 read the same from a program that selects port 2 ($DC00 b7, interrupts off) | board |
+| S5 | P3 | VC-20, paddles in port 1: `10 PRINT PEEK(36872);PEEK(36873):GOTO 10` follows the paddles | board |
+| S6 | P4 | c128 (C64 mode) and c64scpu, a USB mouse and no 1351: the S1 loop changes within $00-$7F; GEOS (1351 driver) moves the pointer; left button selects | board (Alex's USB mouse) |
+| S7 | P5 | nothing in port 1: the S1 loop shows 255; a USB pad's B button reads 0 in $D419 while held | board |
+| S8 | P6 | the full build of T259 P6: `=== core c128: WNS` ≥ 0, the same for c64scpu and vc20, no `FAILED` | CI build log |
+
+## §3 Decision (proposed)
+
+- **D1 The SID's discharge drives the port.** A copy of the reDIP wrapper, `cores/common/c64_redip_sid_pot.v` (module
+  `c64_redip_sid_pot`), identical to `vendor/icepi/c64_redip_sid.v` plus the output `pot_dis` from `sid_api`'s `pot_discharge`. The
+  vendor wrapper is host-pinned (`contract/host_pin.txt:241`), so it is not edited. c128 and c64scpu instantiate the copy; `pot_dis`
+  is no longer tied to 0. The comparators keep feeding `pot_charged` through the existing CIA 1 select.
+- **D2 The pins' behaviour is a register, not a build.** New byte `POT_PINS` in `cores/c64u/c64u_io.v` at 079 (free; the file is
+  shared by c128 and c64scpu, not host-pinned): for DIS and for ADJ an enable and a level, once for the discharge phase and once for
+  the count phase (8 bits). It replaces PIN_CTRL b5. The core app writes it at the core's start from the core's TOML; changing it is a
+  `.cor` re-pack, no Vivado run. First value from the only board data (§1): discharge = DIS low + ADJ high, count = both released.
+- **D3 A pot generator for the override.** `POT_MODE` (07A, b0 = port 1 override on) and `POT_X1` / `POT_Y1` (07B/07C). While b0 = 1,
+  port 1's `pot_charged` comes from a generator, not the comparators: an 8-bit count of phi2 from the end of the SID's discharge
+  phase, `charged = count >= value`. The SID then loads the byte itself, in its own 512-cycle window, the way it reads a real line.
+  Lost: a mux on the SID's read data at $D419/$D41A (cheaper by a few LUT, but a value would change outside the SID's window).
+- **D4 The mouse library writes the core's registers.** The `pot1351` backend (`coreapp/src/mousesink.cc`) paces with
+  `MousePotPacer` and writes the pacer's `potX()`/`potY()` to the registers its `[mouse]` record names (`reg_dx` = POT_X1,
+  `reg_dy` = POT_Y1, `reg_btn` = POT_MODE), instead of `usb_hid_set_mouse1_position`. Buttons keep their path (`buttons()`, 0x30).
+  `desc_check.cc:167` ("the 1351 uses no register of the core") changes accordingly. c128 and c64scpu `desc.toml` get
+  `[mouse] kind = "pot1351"`. Generic library code, no per-core C (T192 D24).
+- **D5 VC-20.** The same shared module in a counter mode of its own (the 6561 model has none): a 512-cycle counter on the VIC's phi2
+  (256 discharge, 256 count, load on `charged` or 0xFF), port 1's comparators X1/Y1, `vc20_core.vhd` takes the two bytes instead of
+  `x"FF"`; `POT_PINS` in the VC-20's register page. No USB-mouse override (no 1351 software base on the VIC-20).
+- **D6 One shared module** `cores/common/pot_port.v`: port select, generator, phase counter (VC-20 mode by parameter), pin drive
+  from `POT_PINS`. Per core: the top's wiring, the register bytes, the TOML A rows (T264 check).
+- **D7 Built with T259 P6** in one full build (T259 D19).
+
+### Open questions for Alex
+
+1. Q1: The first `POT_PINS` value is DIS low + ADJ high for the discharge (T175 data), changeable by `.cor` re-pack: agreed?
+2. Q2: The USB mouse as a 1351 (D3, D4) in this build, or only the real port now?
+3. Q3: The VC-20's paddles (D5) in this build?
+4. Q4: USB mouse override on automatically while a USB mouse is plugged (as Gideon's `C64_MOUSE_EN_1`), or a row in the core's menu?
+5. Q5: The real-port steps (S1-S5) need a 1351 and paddles: the tester of #146, or does Alex have them now?
+
+## §4 Out (to decide with Alex)
+
+- c264 and pet: the machines have no POT inputs; nothing is built.
+- `trx64u.cor` and `trx64g.cor`: not built in this repository.
+- USB mouse on port 2; overriding port 2.
+- Scaling a paddle's range: the board's comparator threshold is not the SID's; values are shown as measured.
+- A real SID in a socket on the same lines (T37): who discharges then is not handled.
+- The diag core's paddle measurement (T175 S4) as a precondition: not needed, D2 makes the pins a register.
+
+## §5 Decisions taken while building
+
+(empty)
