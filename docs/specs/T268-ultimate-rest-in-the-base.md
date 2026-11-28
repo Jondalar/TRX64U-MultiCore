@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part (B1-B9 below); the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4 done (§5); B3, B5-B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1-B9 on fw/u24-ultimate-rest; open: review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1 B2 B4 built (fw/u24-ultimate-rest); open: B3 B5-B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -65,3 +65,27 @@ Filled in per part (B1-B9) as the commits land.
   `:run_crt` -> `c64.run_crt`; PUT with `file` (-> `path`), POST with the body as an upload (`upload.prg` / `upload.crt` on Temp, raw or multipart) whose path is
   `path`. A multipart body without a part is 400 "Upload of file failed." as trx64g. `tools/d24_ledger.txt`: `ids rest.cc c64 2` (the two rows naming
   `c64.run_crt`, U24 D2). The stale comment above the table (readmem/writemem "none does yet") follows the code. Bench: `rest` (1116 checks).
+- **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
+  board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
+
+**Next (the design the remaining parts follow, written at the hand-over of 2026-11-28):**
+
+- **B5 drives:** `GET /v1/drives` from the drive library's table (`libtab_export("cbm1541", 1)`, `Cbm1541Api::drive_info`: `powered`, `unit`, `type`, `image_path`,
+  `image_name`, `last_dir`; `rom` "" - the table has none, and `cbm1541.cc` is at its D24 ledger value), no `b` (one slot), no `softiec`/printer entries (neither the base
+  nor trx64u has a software IEC or printer: nothing to list). The rows: literal letters (`/v1/drives/a:mount` with the fixed argument `slot=drive_a`), a catch-all row
+  per action (`/v1/drives/{drive}:mount`, 400 "Invalid Drive '%s'"); `RestAlias` learns `fixed` (form text, `?name` a default), `maps` (`mode:readwrite=rw,...;
+  type:d64,g64,d71,g71,d81`, a miss is 400 "Invalid Type '%s'"), a refusal status, and `match_alias` lets `{name}` stop at the pattern's next character (`:`). POST
+  mount: `ext` "=type" (already read by `rest_body_plan`); PUT mount: `image` -> `path`, `type` checked against the file's extension and dropped.
+  `:remove` -> `drive.eject`, `:on`/`:off` -> `drive.set_power value=1|0`, `:reset` -> `drive.reset`.
+- **B6 streams:** literal rows `video|audio|debug` -> `stream.start_to id=0|1|2 stop_after=0`, `ip` -> `dest`; video first stops the debug stream as trx64g
+  (fork route_streams.cc); a catch-all 404 "Unrecognized stream name '%s'".
+- **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new
+  `uic_token_ok`), `serve_alias` skips the destructive refusal then; a successful reset/reboot calls the input release hook (B3); `apps:run_file` and
+  `apps/{id}:run` 423 while `appsvc_rpc_port()` (a `RestHooks` member) is set, else 404.
+- **B8:** `SvcNet::token_ok` appended (base 4.1: `libfmt.h` `U2A_BASE_MINOR`, `version.toml`, `api_lock.toml`, `api.md`), the loader's table forwards it.
+- **B3 input:** `coreapp/src/restinput.cc/.h` over `input_api.h` (taken unchanged) and the REST matrix/joystick/mouse of the linked `keyboard_usb.cc`,
+  `joystick_output.cc`, `usb_hid.cc` (all three in the base already), apply derived from the fork's `route_input.cc` (PROVENANCE row); a heap sink of 16 KB for
+  `POST /v1/machine:input` in `rest_body_plan`; the two vendored tests of `vendor/gideon/software/api/tests` run from `tests/coreapp/run.sh`.
+- **B9:** `api.md` (the routes, `token_ok`), README "What is new", this file and the TODO row.
+- **Found for B3:** `vendor/gideon/software/api/tests/input_api_validation_test.cpp` builds and passes natively (29 tests); `input_api_state_test.cpp` does not
+  build in this tree: the fork's `io/usb/tests/FreeRTOS.h` and `task.h` stubs were not vendored (`tools/gideon_sources.sh`), so B3 brings stubs for it.
