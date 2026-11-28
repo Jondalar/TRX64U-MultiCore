@@ -1595,6 +1595,15 @@ The macros fill an `OpBind`.
 
 5.6.1 These three are the defaults of the headers. The app of a core is linked with the numbers of its own TOML B (`python3 tools/app_build.py table` lists every key of `[sizes]` with its default and its range), and the objects that depend on them are compiled for that core: the registry's arrays are part of the class. A registration past a maximum is refused with the message that names it (`OPS_MAX`, `STATES_MAX`, `EVENTS_MAX`).
 
+### 5.7 The operations the REST routes call
+
+Since base 4.1 (T268, TRX64-Ultimate U24).
+
+5.7.1 The base's REST door on port 80 answers the Ultimate's routes as rows of a table, each naming an operation. A row whose operation no contributor of the core registered answers 501 and names the operation; a library registers the name to make the route work. The names are generic: the base names no core.
+5.7.2 The rows and their operations: `PUT /v1/machine:reset` `machine.warm_reset`, `:reboot` `machine.cold_reset` (both let every key, line and button that REST holds go after the operation succeeded), `:poweroff` `machine.power_off`, `GET :readmem` `machine.read_mem`, `PUT`/`POST :writemem` `machine.write_mem`; `/v1/runners:run_prg` `prg.run`, `:load_prg` `prg.load_reset` (reset, load, READY with the BASIC pointers set, no RUN), `:run_crt` `crt.run`, each with the argument `path` (`PUT` with `file=`, `POST` with the file as the body: an upload into a managed temp file on Temp, raw or `multipart/form-data`); `/v1/drives/a:mount` `drive.mount` (`slot` drive_a, `path`, `mode` rw, ro or unlinked from readwrite, readonly, unlinked; `type` d64, g64, d71, g71, d81 is the image's extension), `:remove` `drive.eject`, `:on` and `:off` `drive.set_power`, `:reset` `drive.reset`; `/v1/streams/<video|audio|debug>:start` `stream.start_to` (`ip` is `dest`), `:stop` `stream.stop`; `/v1/configs/<category>/<key>` `settings.get` and `settings.set`, `configs:reset_to_default` `settings.reset_to_host`.
+5.7.3 The base answers these itself: `GET /v1/info` (with the members of the Ultimate and `trx64`), `GET /v1/version`, `GET /v1/drives` (from the export `cbm1541`), `GET` and `POST /v1/machine:input` (keyboard, joystick and mouse over the base's REST sources), `PUT /v1/apps:run_file` and `/v1/apps/<id>:run` (423 while a runtime port is announced, 4.8.15; else 404).
+5.7.4 A request that carries the UI service's token (4.8.16) runs the operation of every row without the question on the screen, a destructive one included; `POST /v1/ops/<name>` and the menu keep asking. Every answer of a row carries `errors`, an empty list on success.
+
 ## 6. The record
 
 ### 6.1 `LibRecord`

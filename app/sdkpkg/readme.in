@@ -263,6 +263,18 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
 
+## What is new in 0.6.1 (base API 4.1, T268)
+
+The base API is 4.1 (4.0 is released with SDK 0.6.0 and stays as it was). A library built against 4.0 loads and runs on 4.1 unchanged.
+
+- **`api->net->token_ok` (`api.md` 4.8.16).** A library's own socket (the monitor of trx64u) checks a client's token against the UI service's token, once per connection.
+- **The Ultimate's REST routes (`api.md` 5.7).** `/v1/info` carries the Ultimate's members and `trx64`; `GET /v1/version`; the runners take an upload (`POST`, raw,
+  chunked or `multipart/form-data`, into a managed temp file on Temp; 413 above its free space, 507 on a failed write); `runners:run_crt` calls `crt.run`,
+  `runners:load_prg` calls `prg.load_reset`; `/v1/drives` and drive A's mount (file or upload), remove, on, off, reset; the video, audio and debug streams;
+  `machine:poweroff` (`machine.power_off`); `machine:input` (keyboard, joystick, mouse); the apps rows answer 423 while a runtime port is announced. A wrong
+  `X-Password` is 403 `{"errors":["Forbidden."]}`. A library registers the operation a row names to make it work; a row without one answers 501.
+- **The token is the consent.** A request that carries the token runs every row unasked, a destructive one included; `POST /v1/ops/<name>` and the menu keep asking.
+
 ## Licence
 
 GNU General Public License, version 3 or later: `LICENSE`. `lib/` and `base/` also link and carry FreeRTOS, lwIP, LVGL and FatFs under their own

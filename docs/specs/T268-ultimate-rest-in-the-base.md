@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1-B8 done (§5); B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): B1-B9 built on `fw/u24-ultimate-rest` (§5); open: review, merge, the SDK release 0.6.1 (the pipeline, after Alex's merge), the board test (U24 §5).
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1-B8 built (fw/u24-ultimate-rest); open: B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1-B9 built (fw/u24-ultimate-rest); open: review, merge, SDK 0.6.1 release, board test (U24 §5)
 
 ---
 
@@ -109,6 +109,18 @@ Filled in per part (B1-B9) as the commits land.
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
-**Next (the design the remaining parts follow, written at the hand-over of 2026-11-28):**
+- **B9, documentation (2026-11-28):** `api.md` 5.7 (the rows of the REST table and the operations they call, what the base answers itself, the token as the
+  consent) and 4.8.16 (`token_ok`, B8); the SDK readme's "What is new in 0.6.1 (base API 4.1)"; `app/sdkpkg/SDK_VERSION` 0.6.1; this file and the TODO row.
+  The release is the pipeline's after the merge (Alex).
 
-- **B9:** `api.md` (the routes, `token_ok`), README "What is new", this file and the TODO row.
+**Where this differs from trx64g (decided while building, for the review):**
+
+- The body of `machine:input` may be 16 KB (trx64g: 4096): every batch `input_api.h`'s schema allows fits.
+- `PUT /v1/drives/a:mount` with a `type` that is not the file's extension is 400: the drive library reads an image by its extension (trx64g reads it as `type`).
+- The stream names are matched as written (trx64g: without case); without `ip` the refusal names the operation's argument `dest`.
+- The base had never pointed `Keyboard_USB` at the host's key matrix; the first `machine:input` request does (B3), with the USB keyboard's own forwarding off.
+  From then on `Keyboard_USB` writes MATRIX_KEYB bytes 0-7 whenever its state changes, and so does `CoreIo::matrix_keys` (`cbm_run`'s typed start): a typed start
+  and REST keys at the same time can overwrite each other. Open for the review.
+
+**Next:** the review of the branch, the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
+`t=` with `token_ok`, the operations `crt.run`, `prg.load_reset`, `machine.power_off`) and the board test of U24 §5.
