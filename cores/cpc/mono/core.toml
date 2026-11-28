@@ -14,4 +14,5 @@ pipeline     = true            # T233 D7: back in the pipeline after the board p
 sources      = ["cores/cpc", "cores/zx/rtl", "cores/zx/gen", "cores/zx/shared"]
                                # the Z80 (rtl/T80, gen/t80pa.v), the AY (rtl/ym2149.sv) and shared/ are the Spectrum core's files: read here, never copied;
                                # a change to them rebuilds both cores. rtl/ula.sv is the Spectrum's alone but sits in the same directory and goes along.
+layer2_extra = ["av_mode", "av_r", "av_g", "av_b", "av_syn_n", "av_fb"]   # T259 P6: the A/V port out of the core's own raster (mono/cpc_avout.v)
 roms         = ["cpc os6128", "cpc basic6128", "cpc amsdos", "cpc os664", "cpc basic664", "cpc os464", "cpc basic464"]

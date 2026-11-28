@@ -81,10 +81,14 @@ read_verilog -sv [list $cpc/rtl/GA40010/ga40010.sv $cpc/rtl/GA40010/video.sv $cp
   $cpc/rtl/GA40010/rslatch.v $cpc/rtl/UM6845R.v $cpc/rtl/i8255.v $cpc/rtl/Amstrad_MMU.v $cpc/rtl/color_mix.sv $cpc/gen/u765.sv $zx/rtl/ym2149.sv]
 read_verilog [concat [list $zx/gen/t80pa.v] [lsort [glob $zx/shared/*.v]] [lsort [glob $cpc/trx/*.v]] [list $bdir/layer2_mono.v]]
 
+# T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/cpc_avout.v), the foundation block and the timing guard
+read_verilog [list ../cores/cpc/mono/cpc_avout.v $common/av_port.v $common/av_guard.v]
+
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
+read_xdc ../cores/cpc/mono/avid_pins.xdc
 
 set incs [list $core $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs
