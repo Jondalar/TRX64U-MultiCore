@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4 done (§5); B3, B5-B9 next; the SDK release and the board test follow the merge.
+**Status:** IN PROGRESS (2026-11-28): built on `fw/u24-ultimate-rest` part by part: B1, B2, B4, B5 done (§5); B3, B6-B9 next; the SDK release and the board test follow the merge.
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1 B2 B4 built (fw/u24-ultimate-rest); open: B3 B5-B9, review, merge, SDK release, board test (U24 §5)
+Open (one line, as in the TODO table): B1 B2 B4 B5 built (fw/u24-ultimate-rest); open: B3 B6-B9, review, merge, SDK release, board test (U24 §5)
 
 ---
 
@@ -66,18 +66,22 @@ Filled in per part (B1-B9) as the commits land.
   `:run_crt` -> `crt.run` (`path`; first built naming `c64.run_crt` with a D24 ledger line, renamed by D1 and the line removed); PUT with `file` (-> `path`), POST with
   the body as an upload (`upload.prg` / `upload.crt` on Temp, raw or multipart) whose path is `path`. A multipart body without a part is 400 "Upload of file failed."
   as trx64g. The stale comment above the table (readmem/writemem "none does yet") follows the code. Bench: `rest` (1116 checks).
+- **B5, drives (2026-11-28):** `GET /v1/drives` builds trx64g's list from the drive library's table (export `cbm1541` 1, `RestHooks::drive_table`, set by
+  `netsvc.cc`): drive `a` when the core has its window (`image_size(0)`), `enabled`/`bus_id`/`type` from `drive_info` (not made yet: off, the library's default unit 8),
+  `image_file` the name, `image_path` its folder; `rom` is the setting of Gideon's c1541 store for the drive's type (`ROM for 1541 mode`, which trx64u has and its
+  "Set as 1541 ROM" writes), `""` when the core has none - the drive library itself keeps no ROM name (`CbmDrive::set_rom_file` loads the bytes only). No `b`,
+  `softiec` or printer entry: the base has one drive slot, no software IEC and no printer. The rows: `a:mount` (PUT `image` -> `path`, POST the body as
+  `upload.<type>`), `:remove` -> `drive.eject`, `:on`/`:off` -> `drive.set_power value=1|0`, `:reset` -> `drive.reset`, all with `slot=drive_a` fixed; another
+  letter 400 "Invalid Drive '<x>'". `RestAlias` learned `fixed` (`?name` a default), `maps` (`mode` readwrite/readonly/unlinked -> rw/ro/unlinked, `type`
+  d64/g64/d71/g71/d81; another value 400 "Invalid Type 'xyz'"), `ext` "=type" (the upload's name; for PUT the file's extension must be it, 400 else: the drive
+  library reads an image by its extension), a refusing row (`status`, `refuse`), and `{name}` ends at the pattern's next character. The library refuses .d71/.g71
+  with its reason ("is no disk image (.d64, .g64 or .d81)", 409), a .d81 without the 1581 gateware likewise. A request a row refuses (a letter, a bad type, an operation
+  not registered) is answered without reading its body. Bench: `rest` (1244 checks).
 - **RISC-V (2026-11-28, B1 B2 B4):** `tools/build_coreapp.sh` (u64-build-env) compiles and links the shared app with them (`coreapp.bin` 1478060 bytes); the
   board-only code (`restsrv.cc`'s temp files, `netsvc.cc`'s identity builder) has no bench, it is checked by this build and the board test only.
 
 **Next (the design the remaining parts follow, written at the hand-over of 2026-11-28):**
 
-- **B5 drives:** `GET /v1/drives` from the drive library's table (`libtab_export("cbm1541", 1)`, `Cbm1541Api::drive_info`: `powered`, `unit`, `type`, `image_path`,
-  `image_name`, `last_dir`; `rom` "" - the table has none, and `cbm1541.cc` is at its D24 ledger value), no `b` (one slot), no `softiec`/printer entries (neither the base
-  nor trx64u has a software IEC or printer: nothing to list). The rows: literal letters (`/v1/drives/a:mount` with the fixed argument `slot=drive_a`), a catch-all row
-  per action (`/v1/drives/{drive}:mount`, 400 "Invalid Drive '%s'"); `RestAlias` learns `fixed` (form text, `?name` a default), `maps` (`mode:readwrite=rw,...;
-  type:d64,g64,d71,g71,d81`, a miss is 400 "Invalid Type '%s'"), a refusal status, and `match_alias` lets `{name}` stop at the pattern's next character (`:`). POST
-  mount: `ext` "=type" (already read by `rest_body_plan`); PUT mount: `image` -> `path`, `type` checked against the file's extension and dropped.
-  `:remove` -> `drive.eject`, `:on`/`:off` -> `drive.set_power value=1|0`, `:reset` -> `drive.reset`.
 - **B6 streams:** literal rows `video|audio|debug` -> `stream.start_to id=0|1|2 stop_after=0`, `ip` -> `dest`; video first stops the debug stream as trx64g
   (fork route_streams.cc); a catch-all 404 "Unrecognized stream name '%s'".
 - **B7:** `machine:poweroff` -> `machine.power_off`; D2 (token = consent): `rest_serve` knows whether the request carried the UI service's token (a new

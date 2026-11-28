@@ -9,6 +9,7 @@
 //   GET  /v1/state[?from=N]             the state values, in pages
 //   GET  /v1/state/<name>               one state value with its revision
 //   GET  /v1/events                     the events a WS client can subscribe to
+//   GET  /v1/drives                     the Ultimate's list of the drives, from the drive library's table (T268 B5; RestHooks::drive_table)
 //   and the alias table below: the paths our board tests, deploy scripts and JTAG tools use today (Q2), each one naming an operation.
 //
 // The adapter has no operation names of its own except in the alias table. A native route takes the name from the path, so an operation a library
@@ -30,12 +31,14 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws);
 // is checked by its token alone, a browser cannot set the header on a socket. enabled (httpd.cc:24, 32): false = every request is refused 503 (FW closes the port;
 // here the shared transport stays open, see restsrv.cc). unique_id (api/routes.cc:218-223): a non-empty string is added to /v1/info. ident (T268 B2): the members
 // of the Ultimate's /v1/info (product, versions, host name, MACs, `trx64`) without the braces, written into buf; their length, -1 when they do not fit; netsvc.cc
-// builds them with the UDP ident reply's builder. No hooks (the benches): nothing is asked, nothing is added.
+// builds them with the UDP ident reply's builder. drive_table (T268 B5): the drive library's export "cbm1541" major 1 (cbm1541_api.h) and its size, null when the
+// app has none (netsvc.cc: libtab_export). No hooks (the benches): nothing is asked, nothing is added.
 struct RestHooks {
     const char *(*password)(void);
     bool (*enabled)(void);
     const char *(*unique_id)(void);
     int (*ident)(char *buf, int cap);
+    const void *(*drive_table)(uint32_t *size);
 };
 void rest_set_hooks(const RestHooks &h);
 
@@ -82,15 +85,22 @@ struct RestTemp {
 };
 void rest_set_temp(const RestTemp &t);
 
-// The alias table is data; tests read it too.
+// The alias table is data; tests read it too. The first row that matches method and path is taken.
 struct RestAlias {
     const char *method;                   // "PUT"
-    const char *pattern;                  // "/v1/machine:reset", or segments with {name} (becomes the argument `name`) and {_} (ignored)
-    const char *ops;                      // the operation name
+    const char *pattern;                  // "/v1/machine:reset", or segments with {name} (becomes the argument `name`; it ends at '/' or at the pattern's next character) and {_} (ignored)
+    const char *ops;                      // the operation name; null: a row that only refuses (status, refuse)
     const char *from;                     // an argument the client names `from` is `to` for the operation; null: none renamed
     const char *to;
     int body;                             // T268 B1: REST_BODY_INLINE (the request's body holds arguments), REST_BODY_FILE (the body is a file: an upload)
-    const char *ext;                      // REST_BODY_FILE: the upload's extension ("prg"); null: the client's file name decides
+    const char *ext;                      // REST_BODY_FILE: the upload's extension ("prg"); null: the client's file name decides. "=name" (T268 B5): the argument `name` is the
+                                          // file's extension - an upload's temp file is named after it, the `path` of a file must end in it; it is not passed on
+    const char *fixed;                    // T268 B5: arguments the row sets, form text ("slot=drive_a&value=1"); a name with '?' in front is a default, set only when the client gave none
+    const char *maps;                     // T268 B5: the values an argument may take, "mode:readwrite=rw,unlinked;type:d64,g64": "a=b" passes b on, a value not listed is 400
+                                          // "Invalid <Name> '<value>'" (trx64g's words, fork route_drives.cc)
+    const char *before;                   // T268 B6: an operation called first with its arguments, "stream.stop?id=2"; its result is not looked at
+    int status;                           // T268 B5: a row that refuses (ops null): the status, and `refuse` the text, its %s the value of the pattern's first {name}
+    const char *refuse;
 };
 enum { REST_BODY_INLINE = 0, REST_BODY_FILE = 1 };
 extern const RestAlias rest_aliases[];

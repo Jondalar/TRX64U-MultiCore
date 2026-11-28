@@ -19,6 +19,7 @@
 #include "memops.h"
 #include "rpccontract.h"
 #include "uic.h"
+#include "cbm1541_api.h"
 #include <fstream>
 #include <set>
 #include <map>
@@ -63,6 +64,7 @@ static std::string g_drive;
 static int op_dmount(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("mount ") + a.s(0) + " " + a.s(1) + " " + std::to_string(a.i(2)); return OPE_OK; }
 static int op_deject(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("eject ") + a.s(0); return OPE_OK; }
 static int op_dreset(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("reset ") + a.s(0); return OPE_OK; }
+static int op_dpower(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("power ") + std::to_string(a.i(0)); return OPE_OK; }
 static int op_drun(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("run ") + a.s(0) + " " + a.s(1); return OPE_OK; }
 static std::string g_load;
 static int op_cload(CoreCtx *, const OpArgs &a, OpOut &) { g_load = std::string(a.s(0)) + " " + std::to_string(a.i(1)); return OPE_OK; }
@@ -70,6 +72,7 @@ static const char *const dmodes[] = { "rw", "ro", "unlinked" };
 static const ArgSpec dmount_args[] = { ARG_SLOT("slot"), ARG_PATH("path"), ARG_ENUM("mode", dmodes, 3) };
 static const ArgSpec dslot_args[] = { ARG_SLOT("slot") };
 static const ArgSpec drun_args[] = { ARG_SLOT("slot"), ARG_PATH("path") };
+static const ArgSpec dpower_args[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec cload_args[] = { ARG_PATH("path"), ARG_INT("start", 0, 65535) };
 static const MemRegion t_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "RAM" } };
 static const MemMap t_mem = { t_regions, 1, false, 0 };
@@ -83,6 +86,7 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("drive.mount", dmount_args, 3, op_dmount);
     r->add_op("drive.eject", dslot_args, 1, op_deject);
     r->add_op("drive.reset", dslot_args, 1, op_dreset);
+    r->add_op("drive.set_power", dpower_args, 1, op_dpower);
     r->add_op("drive.mount_run", drun_args, 2, op_drun);
     r->add_op("prg.load", cload_args, 2, op_cload);
     r->add_op("zz.fresh", fresh_args, 4, op_fresh);
@@ -228,6 +232,21 @@ static void temp_on(bool on)
     memset(&none, 0, sizeof(none));
     rest_set_temp(on ? t : none);
 }
+
+// T268 B5: the drive library's table (cbm1541_api.h), as the board's netsvc.cc hands it to REST
+static Cbm1541Info g_dinfo;
+static bool g_dmade = true;
+static bool drv_info(int slot, Cbm1541Info *in)
+{
+    if (slot || !g_dmade) return false;
+    uint32_t have = in->size;
+    memcpy(in, &g_dinfo, have < sizeof(g_dinfo) ? have : sizeof(g_dinfo));
+    in->size = have;
+    return true;
+}
+static uint32_t drv_size(int slot) { return slot == 0 ? 0x10000u : 0; }
+static Cbm1541Api g_dapi;
+static const void *drive_tab(uint32_t *size) { *size = sizeof(g_dapi); return &g_dapi; }
 
 static const char *g_pw = "";
 static const char *hook_pw(void) { return g_pw; }
@@ -495,18 +514,96 @@ int main()
         temp_on(false);
     }
 
+    // ---- T268 B5: the drives - the list from the drive library's table, drive A's rows with the slot fixed, another letter 400, type and mode in trx64g's words
+    {
+        Rig r;
+        temp_on(true);
+        g_files.clear();
+        CHECK_STR(http(r, "GET", "/v1/drives").body.c_str(), "{\"drives\":[],\"errors\":[]}");     // no drive library: no drive
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.drive_table = drive_tab;
+        rest_set_hooks(h);
+        memset(&g_dapi, 0, sizeof(g_dapi));
+        g_dapi.size = sizeof(g_dapi);
+        g_dapi.drive_info = drv_info;
+        g_dapi.image_size = drv_size;
+        memset(&g_dinfo, 0, sizeof(g_dinfo));
+        g_dinfo.size = sizeof(g_dinfo);
+        g_dinfo.type = CBM1541_TYPE_UNSET; g_dinfo.powered = 1; g_dinfo.unit = 9;
+        g_dinfo.image_path = "/usb0/games/disk.d64"; g_dinfo.image_name = "disk.d64"; g_dinfo.last_dir = "/usb0/games";
+        Resp l = http(r, "GET", "/v1/drives");
+        CHECK_EQ(l.status, 200);
+        CHECK_STR(l.body.c_str(), "{\"drives\":[{\"a\":{\"enabled\":true,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"disk.d64\",\"image_path\":\"/usb0/games\"}}],\"errors\":[]}");
+        g_dinfo.image_path = 0; g_dinfo.image_name = 0; g_dinfo.powered = 0;
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"enabled\":false,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"\",\"image_path\":\"\""));
+        g_dmade = false;                                             // the library has not made the drive yet: listed off at its default unit
+        CHECK(has(http(r, "GET", "/v1/drives").body, "{\"a\":{\"enabled\":false,\"bus_id\":8,"));
+        g_dmade = true;
+        CHECK_EQ(http(r, "POST", "/v1/drives").status, 405);
+        // PUT mount: image -> path, the slot fixed, mode in trx64g's words (readwrite the default), type checked against the extension and not passed on
+        g_drive.clear();
+        Resp m = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=d64&mode=readonly");
+        CHECK_EQ(m.status, 200); CHECK(has(m.body, "\"errors\":[]")); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.d64 1");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.g64").status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.g64 0");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&mode=unlinked&slot=iec%3Adrive_b").status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.d64 2");
+        Resp bt = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=xyz");
+        CHECK_EQ(bt.status, 400); CHECK_STR(bt.body.c_str(), "{\"errors\":[\"Invalid Type 'xyz'\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&mode=fast").status, 400);
+        Resp mm = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=g64");
+        CHECK_EQ(mm.status, 400); CHECK(has(mm.body, "no .g64"));
+        // POST mount: the body into upload.<type>, its path the operation's
+        std::string d64(174848, '\x00');
+        g_drive.clear();
+        Resp u = http(r, "POST", "/v1/drives/a:mount?type=d64&mode=readwrite", d64, "application/octet-stream");
+        CHECK_EQ(u.status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /Temp/upload/upload.d64 0"); CHECK(g_files["/Temp/upload/upload.d64"] == d64);
+        size_t before = g_files.size();
+        Resp ub = http(r, "POST", "/v1/drives/a:mount?type=t64", d64, "application/octet-stream");     // a bad type: refused before the body, no file
+        CHECK_EQ(ub.status, 400); CHECK(has(ub.body, "Invalid Type 't64'")); CHECK_EQ(g_files.size(), before);
+        // another letter: 400 "Invalid Drive", the body not read (no 413 for an image above the inline body)
+        Resp nb = http(r, "POST", "/v1/drives/b:mount?type=d64", d64, "application/octet-stream");
+        CHECK_EQ(nb.status, 400); CHECK_STR(nb.body.c_str(), "{\"errors\":[\"Invalid Drive 'b'\"]}"); CHECK_EQ(g_files.size(), before);
+        CHECK_EQ(http(r, "PUT", "/v1/drives/softiec:mount?image=%2Fa.d64").status, 400);
+        // remove, on, off, reset
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:remove").status, 200); CHECK_STR(g_drive.c_str(), "eject drive_a");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:on").status, 200); CHECK_STR(g_drive.c_str(), "power 1");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:off").status, 200); CHECK_STR(g_drive.c_str(), "power 0");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:reset").status, 200); CHECK_STR(g_drive.c_str(), "reset drive_a");
+        for (const char *act : { "remove", "on", "off", "reset" }) {
+            Resp x = http(r, "PUT", std::string("/v1/drives/b:") + act);
+            CHECK_EQ(x.status, 400); CHECK(has(x.body, "Invalid Drive 'b'"));
+        }
+        CHECK_EQ(http(r, "GET", "/v1/drives/a:reset").status, 405);
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:nothing").status, 404);
+        // `rom`: the setting of Gideon's c1541 store that names the ROM of the drive's type, when the core has it (trx64u: "ROM for 1541 mode")
+        static const char *const romv[] = { "1541-ii.rom" };
+        static const Setting romset[] = { { "ROM for 1541 mode", romv, 1, 0, WHEN_LIVE, 0, 0, 32, 0, 1 } };
+        Settings *rs = new Settings(romset, 1, "c1541", &r.fs, "", 0);
+        rs->load();
+        r.c.settings = rs;
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"type\":\"1541\",\"rom\":\"1541-ii.rom\""));
+        g_dinfo.type = CBM1541_TYPE_1581;                            // another type names its own key, which this core has not
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"type\":\"1581\",\"rom\":\"\""));
+        r.c.settings = r.st;
+        delete rs;
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        temp_on(false);
+    }
+
     // ---- the aliases are data: each one names an operation of the registry or of nobody
     {
         for (int i = 0; i < rest_naliases; i++) {
-            CHECK(rest_aliases[i].method && rest_aliases[i].pattern && rest_aliases[i].ops);
-            CHECK(!strncmp(rest_aliases[i].pattern, "/v1/", 4));
+            const RestAlias &al = rest_aliases[i];
+            CHECK(al.method && al.pattern && (al.ops || (al.status >= 400 && al.refuse)));    // T268 B5: a row without an operation refuses with a status and words
+            CHECK(!strncmp(al.pattern, "/v1/", 4));
         }
         Rig r;
         OpRegistry *reg = ops_of(&r.c);
         int served = 0;
         for (int i = 0; i < rest_naliases; i++) {
             char names[96];
-            snprintf(names, sizeof(names), "%s", rest_aliases[i].ops);
+            snprintf(names, sizeof(names), "%s", rest_aliases[i].ops ? rest_aliases[i].ops : "");
             for (char *t = strtok(names, "|"); t; t = strtok(0, "|")) served += reg->find_op(t) != 0;
         }
         CHECK(served >= 6);

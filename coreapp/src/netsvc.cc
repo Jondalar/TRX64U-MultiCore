@@ -184,6 +184,12 @@ static void ident_task(void *)
     }
 }
 
+// T268 B5: GET /v1/drives reads the drive library's table, when the app is linked with it
+static const void *drive_table(uint32_t *size)
+{
+    return libtab_export("cbm1541", 1, size);
+}
+
 void netsvc_apply(CoreCtx *c)
 {
     static bool started;
@@ -196,6 +202,7 @@ void netsvc_apply(CoreCtx *c)
     h.enabled = rest_enabled;
     h.unique_id = unique_id;
     h.ident = rest_ident;
+    h.drive_table = drive_table;
     rest_set_hooks(h);
     xTaskCreate(ident_task, "UDP Ident Task", 2 * configMINIMAL_STACK_SIZE, NULL, PRIO_NETSERVICE, NULL);
     libtab_start(c);                                                // what the linked libraries start once the network is set (the Ultimate DMA service, TCP 64: only for a core that has the dma.* operations)

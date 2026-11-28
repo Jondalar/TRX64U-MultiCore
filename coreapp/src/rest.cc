@@ -4,6 +4,8 @@
 #include "wsproto.h"
 #include "netalloc.h"
 #include "uic.h"
+#include "cbm1541_api.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,8 @@
 // of getting a 404. `machine:reset` is the CPU reset that keeps the RAM and `machine:reboot` the full restart (T79.1 PoC 3/4: reset writes the ROM images back,
 // reboot initialises them all); `readmem` and `writemem` reach the core's own memory operations (machine.read_mem, machine.write_mem: a core's library registers
 // them for its memory, trx64u's among them).
+#define DRIVE_MAPS "mode:readwrite=rw,readonly=ro,unlinked;type:d64,g64,d71,g71,d81"
+#define NO_DRIVE 0, 0, 0, 0, 0, 0, 0, 0, 400, "Invalid Drive '%s'"
 const RestAlias rest_aliases[] = {
     { "PUT", "/v1/machine:reset", "machine.warm_reset", 0, 0 },
     { "PUT", "/v1/machine:reboot", "machine.cold_reset", 0, 0 },
@@ -32,6 +36,21 @@ const RestAlias rest_aliases[] = {
     { "POST", "/v1/runners:load_prg", "prg.load_reset", 0, 0, REST_BODY_FILE, "prg" },
     { "PUT", "/v1/runners:run_crt", "crt.run", "file", "path" },
     { "POST", "/v1/runners:run_crt", "crt.run", 0, 0, REST_BODY_FILE, "crt" },
+    // T268 B5: the drives. Drive A is the drive library's one slot (drive_a); another letter is 400 "Invalid Drive" as on trx64g (fork route_drives.cc), which a core without
+    // a second drive answers there too. PUT mounts a file of the device (`image`), POST the body (an upload named upload.<type>); `type` is the image's extension, which is
+    // what the drive library reads an image by; `mode` is trx64g's word for the library's rw / ro / unlinked.
+    { "PUT", "/v1/drives/a:mount", "drive.mount", "image", "path", REST_BODY_INLINE, "=type", "slot=drive_a&?mode=readwrite", DRIVE_MAPS },
+    { "POST", "/v1/drives/a:mount", "drive.mount", 0, 0, REST_BODY_FILE, "=type", "slot=drive_a&?mode=readwrite", DRIVE_MAPS },
+    { "PUT", "/v1/drives/a:remove", "drive.eject", 0, 0, 0, 0, "slot=drive_a" },
+    { "PUT", "/v1/drives/a:on", "drive.set_power", 0, 0, 0, 0, "value=1" },
+    { "PUT", "/v1/drives/a:off", "drive.set_power", 0, 0, 0, 0, "value=0" },
+    { "PUT", "/v1/drives/a:reset", "drive.reset", 0, 0, 0, 0, "slot=drive_a" },
+    { "PUT", "/v1/drives/{drive}:mount", NO_DRIVE },
+    { "POST", "/v1/drives/{drive}:mount", NO_DRIVE },
+    { "PUT", "/v1/drives/{drive}:remove", NO_DRIVE },
+    { "PUT", "/v1/drives/{drive}:on", NO_DRIVE },
+    { "PUT", "/v1/drives/{drive}:off", NO_DRIVE },
+    { "PUT", "/v1/drives/{drive}:reset", NO_DRIVE },
     { "GET", "/v1/configs/{_}/{key}", "settings.get", 0, 0 },
     { "PUT", "/v1/configs/{_}/{key}", "settings.set", 0, 0 },
     { "PUT", "/v1/configs:reset_to_default", "settings.reset_to_host", 0, 0 },
@@ -277,6 +296,56 @@ static int list_events(CoreCtx *c, char *out, int cap)
     return respond(out, cap, 200, body, p);
 }
 
+static RestHooks s_hooks;
+
+// T268 B5: GET /v1/drives as trx64g's (fork route_drives.cc:19-54): one {"<letter>":{...}} per drive of the core, every member always there. The drive is the drive
+// library's drive A (its export "cbm1541", the hook drive_table), listed when the core has its window (image_size); `rom` is the setting that names the drive's ROM in
+// Gideon's c1541 store ("ROM for 1541 mode", the one the type uses), "" when the core has none. Neither a software IEC drive nor a printer is in the base: none is listed.
+// A drive the library has not made yet answers drive_info false: it is listed off, at the library's own default unit 8 (d1541_drive.cc CbmDrive::CbmDrive).
+static int list_drives(CoreCtx *c, char *out, int cap)
+{
+    char b[900];
+    int p = 0;
+    json_put(b, sizeof(b), &p, "{\"drives\":[");
+    uint32_t size = 0;
+    const Cbm1541Api *api = s_hooks.drive_table ? (const Cbm1541Api *)s_hooks.drive_table(&size) : 0;
+    if (api && size >= offsetof(Cbm1541Api, image_size) + sizeof(api->image_size) && api->drive_info && api->image_size && api->image_size(0) > 0) {
+        Cbm1541Info in;
+        memset(&in, 0, sizeof(in));
+        in.size = sizeof(in);
+        if (!api->drive_info(0, &in)) {
+            memset(&in, 0, sizeof(in));
+            in.unit = 8;
+        }
+        static const char *const types[] = { "1541", "1571", "1581", "1541" };    // UNSET: the drive behaves as a 1541 (cbm1541_api.h)
+        const char *type = types[in.type >= 0 && in.type <= 3 ? in.type : 3];
+        char key[32], dir[200] = "";
+        snprintf(key, sizeof(key), "ROM for %s mode", type);
+        const char *rom = cfg_text(c, key);
+        if (in.image_name && in.image_path) {                             // trx64g's image_path is the folder of the image
+            const char *slash = strrchr(in.image_path, '/');
+            int dl = slash ? (int)(slash - in.image_path) : 0;
+            if (dl == 0 && slash) {
+                dl = 1;                                                   // an image in the root: "/"
+            }
+            dl = dl < (int)sizeof(dir) ? dl : (int)sizeof(dir) - 1;      // the board's printf has no "%.*s"
+            memcpy(dir, in.image_path, dl);
+            dir[dl] = 0;
+        }
+        json_put(b, sizeof(b), &p, "{\"a\":{\"enabled\":%s,\"bus_id\":%d,\"type\":", in.powered ? "true" : "false", in.unit);
+        json_put_string(b, sizeof(b), &p, type);
+        json_put(b, sizeof(b), &p, ",\"rom\":");
+        json_put_string(b, sizeof(b), &p, rom);
+        json_put(b, sizeof(b), &p, ",\"image_file\":");
+        json_put_string(b, sizeof(b), &p, in.image_name ? in.image_name : "");
+        json_put(b, sizeof(b), &p, ",\"image_path\":");
+        json_put_string(b, sizeof(b), &p, dir);
+        json_put(b, sizeof(b), &p, "}}");
+    }
+    json_put(b, sizeof(b), &p, "],\"errors\":[]}");
+    return respond(out, cap, 200, b, p);
+}
+
 static int respond_result(char *out, int cap, const OpResult &r)
 {
     char b[OP_MSG_MAX * 2 + 64 + 400];
@@ -334,8 +403,12 @@ static const RestAlias *match_alias(const char *method, const char *path, JsonOb
                 }
                 memcpy(name, pat + 1, nl);
                 name[nl] = 0;
-                const char *seg_end = strchr(s, '/');
-                int sl = seg_end ? (int)(seg_end - s) : (int)strlen(s);
+                const char stop = close[1] && close[1] != '/' ? close[1] : '/';    // T268 B5: "{drive}:mount" ends the segment at the ':'
+                const char *seg_end = s;
+                while (*seg_end && *seg_end != '/' && *seg_end != stop) {
+                    seg_end++;
+                }
+                int sl = (int)(seg_end - s);
                 if (sl == 0) {
                     ok = false;
                     break;
@@ -411,8 +484,169 @@ static int alias_reply(char *out, int cap, const OpResult &r)
     return respond(out, cap, svc_http_status(r.code), b, p);
 }
 
+// Removes every argument named k.
+static void obj_del(JsonObj *o, const char *k)
+{
+    int w = 0;
+    for (int i = 0; i < o->n; i++) {
+        if (strcmp(o->key[i], k)) {
+            if (w != i) {
+                memcpy(o->key[w], o->key[i], JSON_KEY_MAX);
+                o->v[w] = o->v[i];
+            }
+            w++;
+        }
+    }
+    o->n = w;
+}
+
+static const char *obj_str(const JsonObj *o, const char *k)
+{
+    const JsonVal *v = o->get(k);
+    return v && v->t == J_STR ? v->s : 0;
+}
+
+// T268 B5: the row's fixed arguments ("slot=drive_a&?mode=readwrite"): each one replaces the client's, a '?' one only fills in a missing one. False when they do not fit.
+static bool apply_fixed(JsonObj *o, const char *fixed)
+{
+    for (const char *f = fixed; f && *f;) {
+        const char *amp = strchr(f, '&');
+        const int len = amp ? (int)(amp - f) : (int)strlen(f);
+        const char *eq = (const char *)memchr(f, '=', len);
+        const bool dflt = *f == '?';
+        const int ks = dflt ? 1 : 0;
+        const int kl = (eq ? (int)(eq - f) : len) - ks;
+        const int vl = eq ? len - (int)(eq - f) - 1 : 0;
+        char k[JSON_KEY_MAX], v[64];
+        if (kl <= 0 || kl >= (int)sizeof(k) || vl >= (int)sizeof(v)) {
+            return false;
+        }
+        memcpy(k, f + ks, kl);
+        k[kl] = 0;
+        if (vl) {
+            memcpy(v, eq + 1, vl);
+        }
+        v[vl] = 0;
+        if (!dflt || !o->get(k)) {
+            obj_del(o, k);
+            if (!obj_set(o, k, v)) {
+                return false;
+            }
+        }
+        f = amp ? amp + 1 : f + len;
+    }
+    return true;
+}
+
+// T268 B5: the values the row's arguments may take ("mode:readwrite=rw,unlinked;type:d64,g64"), compared without case. A listed "a=b" becomes b; a value that is not
+// listed is refused with trx64g's words in why ("Invalid Type 'xyz'"). An argument the client did not give is not looked at.
+static bool apply_maps(JsonObj *o, const char *maps, char *why, int whylen)
+{
+    for (const char *m = maps; m && *m;) {
+        const char *semi = strchr(m, ';');
+        const char *end = semi ? semi : m + strlen(m);
+        const char *colon = (const char *)memchr(m, ':', end - m);
+        char name[JSON_KEY_MAX];
+        const int nl = colon ? (int)(colon - m) : 0;
+        if (nl > 0 && nl < (int)sizeof(name)) {
+            memcpy(name, m, nl);
+            name[nl] = 0;
+            const char *val = obj_str(o, name);
+            bool hit = !val;
+            for (const char *e = colon + 1; val && !hit && e < end;) {
+                const char *comma = (const char *)memchr(e, ',', end - e);
+                const char *ee = comma ? comma : end;
+                const char *to = (const char *)memchr(e, '=', ee - e);
+                const int al = (int)((to ? to : ee) - e);
+                if ((int)strlen(val) == al && !strncasecmp(val, e, al)) {
+                    hit = true;
+                    char nv[32];
+                    const int tl = to ? (int)(ee - to - 1) : 0;
+                    if (to && tl < (int)sizeof(nv)) {
+                        memcpy(nv, to + 1, tl);
+                        nv[tl] = 0;
+                        obj_del(o, name);
+                        obj_set(o, name, nv);
+                    }
+                }
+                e = comma ? comma + 1 : end;
+            }
+            if (!hit) {
+                snprintf(why, whylen, "Invalid %c%s '%s'", name[0] >= 'a' && name[0] <= 'z' ? name[0] - 32 : name[0], name + 1, val);
+                return false;
+            }
+        }
+        m = semi ? semi + 1 : end;
+    }
+    return true;
+}
+
+// The extension of a path without its dot, "" when it has none.
+static const char *ext_of(const char *path)
+{
+    const char *slash = strrchr(path, '/'), *dot = strrchr(path, '.');
+    return dot && (!slash || dot > slash) ? dot + 1 : "";
+}
+
+// The value of the pattern's first {name}: the path's (match_alias put it behind the query's arguments).
+static const char *seg_first(const RestAlias *al, const JsonObj *o)
+{
+    const char *open = strchr(al->pattern, '{'), *close = open ? strchr(open, '}') : 0;
+    if (!close || close - open - 1 >= JSON_KEY_MAX) {
+        return "";
+    }
+    char name[JSON_KEY_MAX];
+    memcpy(name, open + 1, close - open - 1);
+    name[close - open - 1] = 0;
+    for (int k = o->n - 1; k >= 0; k--) {
+        if (!strcmp(o->key[k], name) && o->v[k].t == J_STR) {
+            return o->v[k].s;
+        }
+    }
+    return "";
+}
+
+// trx64g's refusal: {"errors":["..."]} with the status
+static int errors_reply(char *out, int cap, int status, const char *msg)
+{
+    char b[300];
+    int p = 0;
+    json_put(b, sizeof(b), &p, "{\"errors\":[");
+    json_put_string(b, sizeof(b), &p, msg);
+    json_put(b, sizeof(b), &p, "]}");
+    return respond(out, cap, status, b, p);
+}
+
+// T268 B6: the row's `before` ("stream.stop?id=2"), when its operation is registered; what it answers is not looked at.
+static void call_before(CoreCtx *c, const char *before, OpResult *r)
+{
+    const char *qm = strchr(before, '?');
+    const int ol = qm ? (int)(qm - before) : (int)strlen(before);
+    char op[64];
+    if (ol >= (int)sizeof(op)) {
+        return;
+    }
+    memcpy(op, before, ol);
+    op[ol] = 0;
+    JsonObj *a = ops_of(c)->find_op(op) ? net_new<JsonObj>() : 0;
+    if (!a) {
+        return;
+    }
+    memset(a, 0, sizeof(*a));
+    char why[64];
+    if (form_into(qm ? qm + 1 : "", a, why, sizeof(why))) {
+        svc_call(c, op, a, r);
+    }
+    net_delete(a);
+}
+
 static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias *al, char *out, int cap)
 {
+    if (!al->ops) {                                                       // T268 B5: a row that only refuses (a drive letter the core has not)
+        char msg[160];
+        snprintf(msg, sizeof(msg), al->refuse ? al->refuse : "%s", seg_first(al, o));
+        return errors_reply(out, cap, al->status ? al->status : 400, msg);
+    }
     const char *op = al->ops;
     OpResult r;
     if (!ops_of(c)->find_op(op)) {
@@ -430,6 +664,22 @@ static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias
             }
         }
     }
+    char why[96];
+    if (!apply_fixed(o, al->fixed)) {
+        svc_fail(&r, OPE_ARG, "more arguments than this adapter keeps");
+        return alias_reply(out, cap, r);
+    }
+    if (!apply_maps(o, al->maps, why, sizeof(why))) {
+        return errors_reply(out, cap, 400, why);
+    }
+    if (al->ext && al->ext[0] == '=') {                                   // T268 B5: the argument that names the file's extension is not the operation's
+        const char *want = obj_str(o, al->ext + 1), *path = obj_str(o, "path");
+        if (al->body != REST_BODY_FILE && want && want[0] && path && strcasecmp(ext_of(path), want)) {
+            snprintf(why, sizeof(why), "The file is no .%s: its extension is its type here", want);
+            return errors_reply(out, cap, 400, why);
+        }
+        obj_del(o, al->ext + 1);
+    }
     if (al->body == REST_BODY_FILE) {                                     // T268 B4: the upload's temp file is the argument `path`
         const char *up = q.sink ? q.sink->path() : "";
         if (!up[0]) {
@@ -440,6 +690,9 @@ static int serve_alias(CoreCtx *c, const HttpReq &q, JsonObj *o, const RestAlias
             svc_fail(&r, OPE_ARG, "more arguments than this adapter keeps");
             return alias_reply(out, cap, r);
         }
+    }
+    if (al->before) {
+        call_before(c, al->before, &r);
     }
     svc_call(c, op, o, &r);
     return alias_reply(out, cap, r);
@@ -532,7 +785,6 @@ bool rest_start_gate(void)
     return s_start_gate;
 }
 
-static RestHooks s_hooks;
 void rest_set_hooks(const RestHooks &h)
 {
     s_hooks = h;
@@ -675,6 +927,9 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         if (n == -1) {
             return respond_text(out, cap, 507, "The answer does not fit");
         }
+    }
+    if (!strcmp(q.path, "/v1/drives")) {
+        return get ? list_drives(c, out, cap) : respond_text(out, cap, 405, "GET only");
     }
     if (!strcmp(q.path, "/v1/report")) {
         return get ? respond_report(c, out, cap) : respond_text(out, cap, 405, "GET only");
@@ -847,34 +1102,9 @@ public:
     }
 };
 
-// The value of `name` in a query ("a=1&type=d64"), percent decoded, "" when absent.
-static void query_value(const char *query, const char *name, char *out, int max)
+// An upload route's sink: a temp file on Temp, refused 413 when Content-Length is above its free space. `type` of the drives names the file (ext "=type").
+static int file_sink(HttpReq *q, const RestAlias *al, const JsonObj *args)
 {
-    JsonObj o;
-    char why[64];
-    memset(&o, 0, sizeof(o));
-    out[0] = 0;
-    if (form_into(query, &o, why, sizeof(why))) {
-        const JsonVal *v = o.get(name);
-        if (v && v->t == J_STR) {
-            snprintf(out, max, "%s", v->s);
-        }
-    }
-}
-
-int rest_body_plan(CoreCtx *c, HttpReq *q)
-{
-    (void)c;
-    if (gate_of(*q) != GATE_OK) {                                         // refused before any route: the answer needs no body, none is read
-        q->skip_body = true;
-        return 0;
-    }
-    JsonObj seg;
-    memset(&seg, 0, sizeof(seg));
-    const RestAlias *al = match_alias(q->method, q->path, &seg);
-    if (!al || al->body != REST_BODY_FILE) {
-        return 0;                                                         // the inline body
-    }
     uint64_t room = 0;
     if (!s_temp.create || !s_temp.free_bytes || !s_temp.free_bytes(&room)) {
         q->bad_why = "This board has no volume for uploads (Temp)";
@@ -889,11 +1119,33 @@ int rest_body_plan(CoreCtx *c, HttpReq *q)
         q->bad_why = "No memory for the upload";
         return 507;
     }
-    if (al->ext && al->ext[0] == '=') {                                    // the extension is an argument of the query (the drives' `type`)
-        query_value(q->query, al->ext + 1, f->ext, sizeof(f->ext));
-    } else if (al->ext) {
-        snprintf(f->ext, sizeof(f->ext), "%s", al->ext);
-    }
+    const char *e = al->ext && al->ext[0] == '=' ? obj_str(args, al->ext + 1) : al->ext;   // a mapped value: one of the row's listed words
+    snprintf(f->ext, sizeof(f->ext), "%s", e ? e : "");
     q->sink = f;
     return 0;
+}
+
+int rest_body_plan(CoreCtx *c, HttpReq *q)
+{
+    if (gate_of(*q) != GATE_OK) {                                         // refused before any route: the answer needs no body, none is read
+        q->skip_body = true;
+        return 0;
+    }
+    JsonObj *seg = net_new<JsonObj>();                                    // the query's and the path's arguments, as serve_alias will see them
+    if (!seg) {
+        q->bad_why = "No memory for the request";
+        return 507;
+    }
+    memset(seg, 0, sizeof(*seg));
+    char why[96];
+    const bool args_ok = form_into(q->query, seg, why, sizeof(why));
+    const RestAlias *al = match_alias(q->method, q->path, seg);
+    int rc = 0;
+    if (al && (!al->ops || !ops_of(c)->find_op(al->ops) || !args_ok || !apply_maps(seg, al->maps, why, sizeof(why)))) {
+        q->skip_body = true;                                              // T268 B5: refused without its body (a drive the core has not, an operation it did not register, a bad type)
+    } else if (al && al->body == REST_BODY_FILE) {
+        rc = file_sink(q, al, seg);
+    }
+    net_delete(seg);
+    return rc;                                                            // 0 without a sink: the inline body
 }
