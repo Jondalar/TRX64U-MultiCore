@@ -2,6 +2,7 @@
 ../cores/pet/layer2_pet.v
 ../cores/pet/mono/host/app_i2c.v
 ../cores/pet/mono/host/app_input.v
+../cores/pet/mono/host/av_rgb.v
 ../cores/pet/mono/host/bling_io.v
 ../cores/pet/mono/host/bling_keyboard.v
 ../cores/pet/mono/host/bootrom_pkg.vhd
