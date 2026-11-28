@@ -1745,9 +1745,18 @@ static void analog_menu(const char *out)
     int ai = analog_index(d);
     CHECK(ai >= 0 && d->settings[ai].nvalues == 4 && d->settings[ai].def == 0);
     CHECK(!strcmp(d->settings[ai].values[0], "from Host") && !strcmp(d->settings[ai].values[1], "Off") && !strcmp(d->settings[ai].values[2], "RGB") && !strcmp(d->settings[ai].values[3], "S-Video"));
+    g_av_written = -1;
     picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
     r.vid->init();
-    CHECK(g_av_written == 2);                                           // D13: it starts at from Host, which is the host's S-Video
+    CHECK(g_av_written == 2);                                           // D13: it starts at from Host, which is the host's S-Video; written at the start, not only when the row is changed (a large core's own bitstream powers up in RGB)
+    {   // a stored choice is written at the start too: Off
+        Rig o(d, "/usb0/cores/analog_t259_off.cfg");
+        o.c.started = true; o.c.program_loaded = true;
+        CHECK(o.st->set(ai, 1));
+        g_av_written = -1;
+        picture_start(&o.c, VID_SYS_PAL50, VID_HDMI_1080P);
+        CHECK(g_av_written == 0);
+    }
     r.m->open();
     r.m->key(KEY_F5); r.m->key('2');
     int row = -1;
