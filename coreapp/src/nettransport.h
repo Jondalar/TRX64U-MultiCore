@@ -33,6 +33,9 @@ public:
     // True while the application answers every request with a short fixed refusal (the core app's start gate): the transport then serves one client at a
     // time from static buffers and allocates nothing, so a client polling a long start cannot take heap the start itself needs.
     virtual bool starting() { return false; }
+    // T268 B1: once the head of a request with a body is read, where the body goes (HttpReq::plan): -1 the inline body as before (the host application), 0 read it
+    // (q->sink set or not, q->skip_body), a status refuses it. Called on the client's task.
+    virtual int body_plan(HttpReq *q) { (void)q; return -1; }
 };
 
 struct NetConfig {

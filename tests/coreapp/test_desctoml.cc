@@ -120,6 +120,16 @@ int main(int argc, char **argv)
         CHECK(pw && pw->address == bad[k] && !descrec_in_io_span(pw->address, pw->size));      // read as written; the grant of io.window refuses it
         delete p;
     }
+
+    // descrec_has_block: the record's blocks, then the base blocks of the TOML A the app is linked with. This harness's table is coreapp/gateware/shared.toml's (run.sh), which has
+    // c64cart, as an app of one core linked with its own TOML A has it (trx64u's c64_basic.toml); the shared app and the apps with `base_blocks` take theirs from host.toml, without it.
+    CHECK(descrec_has_block(d, "cart_flash") && descrec_has_block(d, "mixer"));               // the record's alone
+    CHECK(!descrec_has_block(0, "cart_flash") && !descrec_has_block(0, "mixer"));
+    CHECK(descrec_has_block(0, "c64cart") && descrec_has_block(d, "c64cart"));                // the linked TOML A's, with and without a record
+    // c64cart_lib_core's case (c64cart_exports.cc, not in this native build): a bundle without a record on an app linked with c64cart turns the port on, as F7 (run.cc) does
+    const DescRecord *none = 0;
+    CHECK(descrec_has_block(none, "c64cart"));
+    CHECK(!descrec_has_block(0, "nope") && !descrec_has_block(d, "nope") && !descrec_has_block(d, 0) && !descrec_has_block(0, 0));
     delete d;
 
     DONE("test_desctoml");

@@ -1,7 +1,7 @@
 // The VIC-20 descriptor (T83, T104; Alex 2026-10-22: "apart from trx64 and c64u, switch everything to the generic core app for now"). It
 // replaces the VC-20 build of Gideon's application (fork branch t90-c16app, software/io/vc20/vc20.cc): the three ROMs into the host's
 // aperture, the memory expansion as two register settings taken in reset, Reset and Reload ROMs, and a .prg run or loaded through the PRG
-// library (cbm_run.cc). The picture (T119): four 376 x 283 buffers the core's frame writer fills (vc20_pixw), shown 3 x 3 on the pixel layer
+// library (cbm_run.cc). The picture (T119, T272): four 224 x 283 buffers the core's frame writer fills (vc20_pixw), shown 5 x 3 on the pixel layer
 // as for the C264; the host's scaler only gets the idle raster it locks to. Freeze is the host's C64_STOP and the status byte says when the core holds. The register block is
 // cores/vc20/rtl/trx/vc20_regs.vhd. The 1541 drive A is the cbm1541 library (T104.1 D15, cbm1541.cc): the descriptor
 // splices its settings, tasks, file actions, media slot and ROM in (cbm1541_desc.h); see T83 section 5.
@@ -289,6 +289,10 @@ static void vc20_register(OpRegistry &r)
 // or loads as these say, T104.2 D3).
 static const char *const caps[] = { "iec", "drive_a" };
 
+// T269 D5: POT_PINS at every start (desc.toml [[reset_write]], gateware.toml block pot): PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
+// released while it counts (T175: the only setting that pulled the pot lines low)
+static const RegWrite vc20_reset_writes[1] = { { VC20_POT_PINS, 0x0D } };
+
 extern const CoreDesc vc20_desc;
 const CoreDesc vc20_desc = {
     { 'V', 'C', '2', '0' },
@@ -303,16 +307,16 @@ const CoreDesc vc20_desc = {
     tasks, 2 + CBM1541_NTASKS,
     filetypes, 2 + CBM1541_NFILETYPES,
     media, 2,
-    // 376 x 283 shown 3 x 3 (1128 x 849, VIC-20 pixels 5 : 3 as the writer makes them square), centred on 1920 x 1080; the buffers are the core's
-    // reset values of FB_BASE / FB_STRIDE
-    { 376, 283, 3, 396, 115, VC20_FB_ADDR, VC20_FB_STRIDE_BYTES, 4, VC20_FB_LATEST, VC20_FRAME_SEQ, VC20_FB_BASE, VC20_FB_STRIDE },
+    // 224 x 283, one buffer pixel per VIC-20 pixel, a pixel 5 : 3 wide (T272): 5 x 3 at 1080p Integer, 1120 x 849 centred on 1920 x 1080; the buffers are the core's
+    // reset values of FB_BASE / FB_STRIDE (desc.toml [video] is the same)
+    { 224, 283, 3, 400, 115, VC20_FB_ADDR, VC20_FB_STRIDE_BYTES, 4, VC20_FB_LATEST, VC20_FRAME_SEQ, VC20_FB_BASE, VC20_FB_STRIDE, 0, 0, 0, 5, 3 },
     { VC20_STATUS, VC20_ST_HELD, 200 },
     vc20_init, vc20_release, 0, 20,
     "vc20.service", 20, false,                  // a PRG waits for READY while the machine runs, not while the menu holds it; the drive's poll rides on it
     0, 0,
     vc20_register,
     caps, 2,
-    false, false, 0, 0, 0, 0, 0, 0, 0,
+    false, false, vc20_reset_writes, 1, 0, 0, 0, 0, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse, fbwin
     "vc20.type_script",
     "vc20.run_prg",
     0x10000,

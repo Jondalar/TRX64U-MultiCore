@@ -4,6 +4,7 @@
 #include "videomode.h"
 #include "cfgfile.h"
 #include "fsif.h"
+#include "bootcfg.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -14,8 +15,9 @@ static uint16_t g_mask = EDID_ROW_MASK;              // the rows the screen take
 static uint16_t g_native = 0;                        // the rows it flags as native
 static bool g_no_edid = false;                       // T235 §5: the screen named none of the listed rows (no EDID, a corrupt one, or none of the machine's family)
 static int g_msys = VID_SYS_PAL50;                   // the machine's 50 / 60 Hz family (Q6)
+static int g_sysmode = VID_SYS_PAL50;                // the System Mode as it is (PAL 50, NTSC 60, PAL-60, NTSC-50), for the page's text; g_msys is only its family
 static bool g_gw = false;                            // the gateware takes the mode (status register answered)
-static int g_list[PIC_ROWS_MAX], g_nlist = 0;        // T235: the table rows (family * 6 + hdmi) the Picture item lists: value n + 1 is g_list[n]
+static int g_list[PIC_ROWS_MAX], g_nlist = 0;        // the table rows (family * 6 + hdmi) the Picture item lists: value n + PIC_DEFAULT_ROWS is g_list[n]
 static int g_hd_hdmi = -1;            // the host's default: the mode the host handed over (D11c)
 static int g_host_hdmi = -1;          // T164 D10c: the resolution the host's own Picture is set to (host.cfg [Video] Mode); -1: "From the screen", no file, unreadable
 static int g_last_value = 0;                         // the Picture value in force
@@ -24,6 +26,8 @@ static bool g_have_sig = false;
 static uint32_t g_next_poll = 0;
 static bool g_poll_armed = false;
 static bool g_vic_scale = false;                     // T222: the core's picture is the VIC through the gateware's scaler, which has a scale register
+static bool g_av = false;                            // T259 P5: the gateware has the A/V port register: the Analog item exists
+static int g_host_av = -1;                           // the host's A/V mode (boot.cfg video=, its F8 row Analogue out), read at picture_start; -1: not read yet
 static bool g_list_dirty = false;                    // the Picture list was rebuilt outside picture_service (the C128's System Mode): the next picture_service says so
 static void set_machine_sys(CoreCtx *c, int sys);
 
@@ -37,24 +41,21 @@ static int vic_family(int sys)
     return (sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60) ? VID_SYS_NTSC60 : VID_SYS_PAL50;
 }
 
-// "Auto" and then the rows of the list (T235: every row of the table with its rate on the gateware path, else the resolutions the screen takes). The first value says where its mode comes from (T164 D10c amended): "Auto (1280 x 720 from host)" when the core
-// uses the mode the host stored, "Auto (1920 x 1080 from screen)" when it uses what it picked from the screen; plain "Auto" until the picture starts.
-static char g_auto_text[40] = "Auto";
-static const char *g_values[1 + PIC_ROWS_MAX];
-static char g_label[PIC_ROWS_MAX][32];                  // T235: the value texts of the full list ("1280 x 720 (50 Hz)"); the .cfg keeps them
-static char g_rname[PIC_ROWS_MAX][20];                  // and the names the page shows beside the rate ("1280 x 720")
-// T235: a core on the gateware path (not the VIC path, which runs the System Mode's family only) is offered every row of the table, at its own rate
-static bool full_list(void) { return g_gw && !g_vic_scale; }
-// A snapshot of the value texts before the list is rebuilt: the texts of the full list live in g_label, which the rebuild overwrites.
+// T259 D12: "Default from Host", "Default from EDID", then the resolutions the screen names (T235 D4: no Hz in the choice; the rate is the machine's, its System Mode).
+// The first two values are fixed texts; the mode each one asks for now is on the Picture page (picture_modes), not in the label, so the .cfg keeps a stable text.
+static const char *const k_default_values[PIC_DEFAULT_ROWS] = { "Default from Host", "Default from EDID" };
+static const char *g_values[PIC_DEFAULT_ROWS + PIC_ROWS_MAX];
+static char g_label[PIC_ROWS_MAX][32];                  // the value texts of the resolutions ("1280 x 720")
+// A snapshot of the value texts before the list is rebuilt: the texts of the resolutions live in g_label, which the rebuild overwrites.
 struct OldValues {
-    char text[1 + PIC_ROWS_MAX][40];
-    const char *p[1 + PIC_ROWS_MAX];
+    char text[PIC_DEFAULT_ROWS + PIC_ROWS_MAX][40];
+    const char *p[PIC_DEFAULT_ROWS + PIC_ROWS_MAX];
     int n;
 };
 static void snapshot_values(OldValues *o)
 {
-    o->n = 1 + g_nlist;
-    for (int i = 0; i < 1 + PIC_ROWS_MAX; i++) {
+    o->n = PIC_DEFAULT_ROWS + g_nlist;
+    for (int i = 0; i < PIC_DEFAULT_ROWS + PIC_ROWS_MAX; i++) {
         o->p[i] = 0;
         o->text[i][0] = 0;
         if (i < o->n && g_values[i]) {
@@ -76,35 +77,19 @@ static void fill_values(void)
         nh = video_modes_hdmi_list(g_mask, g_msys, hl);
     }
     g_nlist = 0;
-    if (full_list()) {                                 // every row of the table, both rates, the machine's rate first within a resolution (an old .cfg that says "1280 x 720" finds that one)
-        int own = g_msys == VID_SYS_NTSC60 ? 1 : 0;
-        for (int h = 0; h < VID_HDMI_COUNT; h++) {
-            for (int k = 0; k < 2; k++) {
-                int fam = k == 0 ? own : 1 - own;
-                int row = fam * 6 + h;
-                if (!((EDID_ROW_MASK >> row) & 1u)) {
-                    continue;                          // a PC mode has no 50 Hz row
-                }
-                const char *nm = h == VID_HDMI_480_576 ? (fam ? "480p" : "576p") : video_hdmi_name(h);
-                snprintf(g_rname[g_nlist], sizeof(g_rname[0]), "%s", nm);
-                snprintf(g_label[g_nlist], sizeof(g_label[0]), "%s (%d Hz)", nm, fam ? 60 : 50);
-                g_list[g_nlist++] = row;
-            }
+    for (int i = 0; i < nh; i++) {
+        int row;
+        if (video_modes_resolve(g_mask, g_msys, hl[i], &row)) {
+            snprintf(g_label[g_nlist], sizeof(g_label[0]), "%s", video_hdmi_name(hl[i]));
+            g_list[g_nlist++] = row;
         }
-    } else {
-        for (int i = 0; i < nh; i++) {
-            int row;
-            if (video_modes_resolve(g_mask, g_msys, hl[i], &row)) {
-                snprintf(g_label[g_nlist], sizeof(g_label[0]), "%s", video_hdmi_name(hl[i]));
-                snprintf(g_rname[g_nlist], sizeof(g_rname[0]), "%s", video_hdmi_name(hl[i]));
-                g_list[g_nlist++] = row;
-            }
-        }
-        drop_unlocked();
     }
-    g_values[0] = g_auto_text;
+    drop_unlocked();
+    for (int i = 0; i < PIC_DEFAULT_ROWS; i++) {
+        g_values[i] = k_default_values[i];
+    }
     for (int i = 0; i < g_nlist; i++) {
-        g_values[1 + i] = g_label[i];
+        g_values[PIC_DEFAULT_ROWS + i] = g_label[i];
     }
 }
 
@@ -121,7 +106,6 @@ static void drop_unlocked(void)
         int h = video_row_hdmi(g_list[i]);
         if (h < VID_HDMI_800x600 || (h == VID_HDMI_800x600 && g_msys == VID_SYS_NTSC60)) {
             snprintf(g_label[n], sizeof(g_label[0]), "%s", g_label[i]);
-            snprintf(g_rname[n], sizeof(g_rname[0]), "%s", g_rname[i]);
             g_list[n++] = g_list[i];
         }
     }
@@ -148,6 +132,7 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     bool vic_scaled = g_gw && env && env->vic_scale && d->video.w == 0 && d->nsettings + 2 <= SETTINGS_MAX;   // T222: the VIC path's scale (0x4F01)
     bool vic_smooth = vic_scaled && env->vic_smooth && d->nsettings + 3 <= SETTINGS_MAX;                    // T227: and its smoothing (0x4F0B)
     g_vic_scale = vic_scaled;
+    g_sysmode = g_msys;
     g_msys = vic_family(g_msys);
     int extra = (scaled || vic_smooth) ? 3 : vic_scaled ? 2 : 1;       // Picture; Scale and Smoothing for a frame-buffer core on the gateware and for the VIC path with the smoothing register; Picture and Scale for an older VIC path
     if (d->nsettings + extra > SETTINGS_MAX) {
@@ -155,21 +140,21 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     }
     for (int i = 0; i < d->nsettings; i++) {
         if (!strcasecmp(d->settings[i].key, PICTURE_KEY) || !strcasecmp(d->settings[i].key, SCALE_KEY) || !strcasecmp(d->settings[i].key, SMOOTH_KEY) ||
-            !strcasecmp(d->settings[i].key, FOLLOW_KEY)) {
-            return "settings: the keys Picture, Scale, Smoothing and Frame follow belong to the application";
+            !strcasecmp(d->settings[i].key, FOLLOW_KEY) || !strcasecmp(d->settings[i].key, ANALOG_KEY)) {
+            return "settings: the keys Picture, Analog, Scale, Smoothing and Frame follow belong to the application";
         }
         store[i] = d->settings[i];
     }
-    snprintf(g_auto_text, sizeof(g_auto_text), "Auto");        // the text of a core that has not started its picture: picture_start names the mode
     fill_values();
     const BaseRow *prow = menu_base_row(PICTURE_OP, PICTURE_KEY), *srow = menu_base_row(SCALE_OP, SCALE_KEY), *mrow = menu_base_row(SMOOTH_OP, SMOOTH_KEY), *frow = menu_base_row(FOLLOW_OP, FOLLOW_KEY);
-    if (!prow || !srow || !mrow || !frow || !prow->pick || strcmp(prow->pick, "video.modes") || srow->nvalues != VID_SCALE_COUNT) {
-        return "settings: the base UI TOML has no Picture, Scale, Smoothing and Frame follow rows that fit the picture service";    // the rows (label, kind, values, default) are the base UI TOML's; below is what a row cannot say
+    const BaseRow *arow = menu_base_row(ANALOG_OP, ANALOG_KEY);
+    if (!prow || !srow || !mrow || !frow || !arow || !prow->pick || strcmp(prow->pick, "video.modes") || srow->nvalues != VID_SCALE_COUNT) {
+        return "settings: the base UI TOML has no Picture, Analog, Scale, Smoothing and Frame follow rows that fit the picture service";    // the rows (label, kind, values, default) are the base UI TOML's; below is what a row cannot say
     }
     Setting &p = store[d->nsettings];
     menu_base_setting(p, *prow);                   // every field, `bind` too: the store may be stack memory
-    p.values = g_values;                           // the pick "video.modes": Auto and the rows the screen takes
-    p.nvalues = 1 + g_nlist;
+    p.values = g_values;                           // the pick "video.modes": Default from Host, Default from EDID and the resolutions the screen takes
+    p.nvalues = PIC_DEFAULT_ROWS + g_nlist;
     if (vic_scaled) {
         Setting &q = store[d->nsettings + 1];
         menu_base_setting(q, *srow);
@@ -184,6 +169,11 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     }
     if (g_gw && env && env->follow && d->video.w != 0 && d->nsettings + extra + 1 <= SETTINGS_MAX) {      // T234: the Amiga cores' Frame follow, with the other picture rows (F5 Video)
         menu_base_setting(store[d->nsettings + extra], *frow);       // the gateware powers up Off (T234 D1)
+        extra++;
+    }
+    g_av = g_gw && env && env->av && d->nsettings + extra + 1 <= SETTINGS_MAX;      // T259 P5 D12: every core whose gateware has the A/V port register gets Analog (default from Host, D13)
+    if (g_av) {
+        menu_base_setting(store[d->nsettings + extra], *arow);
         extra++;
     }
     *out = *d;
@@ -208,6 +198,7 @@ void picture_env_read(PictureEnv *env, int sys)
     env->vic_scale = video_gateware_vic_scale();
     env->vic_smooth = video_gateware_vic_smooth();
     env->follow = video_gateware_follow();
+    env->av = video_gateware_av();
     env->sys = sys;
 }
 
@@ -235,6 +226,7 @@ static int index_of_op(const CoreDesc *d, const char *op, const char *key)
 int scale_index(const CoreDesc *d)  { return index_of_op(d, SCALE_OP, SCALE_KEY); }
 int smooth_index(const CoreDesc *d) { return index_of_op(d, SMOOTH_OP, SMOOTH_KEY); }
 int follow_index(const CoreDesc *d) { return index_of_op(d, FOLLOW_OP, FOLLOW_KEY); }
+int analog_index(const CoreDesc *d) { return index_of_op(d, ANALOG_OP, ANALOG_KEY); }
 
 // A mode of the machine's family and the resolution the person means. With the gateware the row decides the family (Q6: the other one only
 // when the screen has nothing in the machine's); the firmware path of an old host has one family, the machine's.
@@ -274,23 +266,41 @@ static int current_hdmi(CoreCtx *c)
     return video_unpack(video_current, &sys, &hdmi) ? hdmi : -1;
 }
 
-// The mode a value asks for (D11c, D10c): a row of the list as it stands (a table row at its own rate on the gateware path outside the VIC path, T235, whether or not the screen names it: the 8-second confirm is the safety); Auto: the host's own Picture
-// choice (host.cfg) when it names a resolution the screen takes, else the mode the host handed over when the screen takes that; else the best the screen offers. Without the gateware Auto is still what the picture fits in (ADR-0057: the frame is fixed
-// at 1080p there and the mode is the only lever). On the gateware path Auto is the same for a core that draws its own picture (T228 R20: the screen's EDID decides, best_pick); without the
-// gateware a core that draws its own picture (Video::own_picture) has no wish, and Auto then leaves the screen in the mode it is in (`now`, -1 when nobody knows).
+// "Default from EDID" (T259 D12): the screen's preferred mode: the resolution it flags as native when the list holds it, else the best row of the list. The rate is the machine's (resolve_pick).
+static Pick edid_pick(void)
+{
+    int nat = video_modes_best((uint16_t)(g_native & g_mask), g_msys);
+    Pick p;
+    if (nat >= 0 && g_native != 0 && resolve_pick(video_row_hdmi(nat), &p)) {
+        return p;
+    }
+    return best_pick();
+}
+
+// The mode a value asks for (D11c, D10c; T259 D12). A resolution of the list (value >= PIC_DEFAULT_ROWS): that resolution at the machine's rate (the 8-second confirm is the safety).
+// Value 1, "Default from EDID": edid_pick. Value 0, "Default from Host": the host's own Picture choice (host.cfg) when it names a resolution the screen takes, else the mode the host handed
+// over when the screen takes that; else the best the screen offers. Without the gateware it is still what the picture fits in (ADR-0057: the frame is fixed
+// at 1080p there and the mode is the only lever). On the gateware path it is the same for a core that draws its own picture (T228 R20: the screen's EDID decides, best_pick);
+// without the gateware a core that draws its own picture (Video::own_picture) has no wish, and the host default then leaves the screen in the mode it is in (`now`, -1 when nobody knows).
 static Pick target(CoreCtx *c, int value, int now)
 {
     Pick p;
     if (g_nlist == 0) {                            // a caller that never built the items (the list is the defaults')
         fill_values();
     }
-    if (value > 0 && value - 1 < g_nlist) {                  // a row of the list: the full list names the family, the others run the machine's
-        p.sys = full_list() ? video_row_sys(g_list[value - 1]) : g_msys;
-        p.hdmi = video_row_hdmi(g_list[value - 1]);
+    if (value >= PIC_DEFAULT_ROWS && value - PIC_DEFAULT_ROWS < g_nlist) {
+        if (resolve_pick(video_row_hdmi(g_list[value - PIC_DEFAULT_ROWS]), &p)) {      // the row of the machine's family; a PC mode has its 60 Hz row only, and the other family when the screen names nothing in the machine's (Q6)
+            return p;
+        }
+        p.sys = g_msys;
+        p.hdmi = video_row_hdmi(g_list[value - PIC_DEFAULT_ROWS]);
         return p;
     }
+    if (value == 1) {
+        return edid_pick();
+    }
     if (g_gw) {
-        if (g_host_hdmi >= 0 && resolve_pick(g_host_hdmi, &p)) {         // D10c: Auto is the host's own choice ...
+        if (g_host_hdmi >= 0 && resolve_pick(g_host_hdmi, &p)) {         // D10c: the host's own choice ...
             return p;
         }
         if (g_hd_hdmi >= 0 && resolve_pick(g_hd_hdmi, &p)) {             // ... else the mode the host had up
@@ -313,6 +323,15 @@ static Pick target(CoreCtx *c, int value, int now)
     return best_pick();
 }
 
+// T259 D12: the page names the resolution the machine's rate gives: the one row "576p / 480p" is "576p" in the 50 Hz family and "480p" in the 60 Hz one (the rate follows the System Mode, D8)
+static const char *page_name(int hdmi)
+{
+    if (hdmi == VID_HDMI_480_576) {
+        return g_msys == VID_SYS_NTSC60 || g_msys == VID_SYS_PAL60 ? "480p" : "576p";
+    }
+    return video_hdmi_name(hdmi);
+}
+
 void picture_modes(CoreCtx *c, PictureModes *out)
 {
     memset(out, 0, sizeof(*out));
@@ -323,39 +342,37 @@ void picture_modes(CoreCtx *c, PictureModes *out)
     int pi = picture_index(c->desc);
     out->cur = pi >= 0 && c->settings ? c->settings->value(pi) : g_last_value;
     out->no_edid = g_no_edid;
-    out->n = 1 + g_nlist;
-    Pick a = { 0, -1 };
-    if (c->video) {
-        a = target(c, 0, now);
-    }
-    bool full = full_list();
-    int now_row = full && now >= 0 ? video_row_of(now, current_sys()) : -1;
+    out->n = PIC_DEFAULT_ROWS + g_nlist;
+    out->ndefault = PIC_DEFAULT_ROWS;
+    out->msys_name = video_sys_name(g_sysmode);
+    int grow = g_gw && c->video ? video_gateware_row() : -1;    // T235 D4: the rate shown is the row the gateware runs (0x4F07), not the table's row for the screen's names
+    bool cur_default = out->cur < PIC_DEFAULT_ROWS;
     for (int i = 0; i < out->n; i++) {
-        if (full) {                                             // T235: the table row, the rate of its own clock, a mark when the screen names it
-            int row = i == 0 ? (a.hdmi >= 0 ? video_row_of(a.hdmi, a.sys) : -1) : g_list[i - 1];
-            bool named = !out->no_edid && row >= 0 && ((g_mask >> row) & 1u);
-            picmodes_set_row_at(out, i, i == 0 ? g_values[0] : g_rname[i - 1], row, named, g_native, now_row, out->cur == 0);
+        char name[48];
+        int hdmi;
+        if (i < PIC_DEFAULT_ROWS) {                             // the two defaults name the mode they ask for now
+            Pick a = { 0, -1 };
+            if (c->video) {
+                a = target(c, i, now);
+            }
+            hdmi = a.hdmi;
+            if (hdmi >= 0) {
+                snprintf(name, sizeof(name), "%s (%s)", g_values[i], page_name(hdmi));
+            } else {
+                snprintf(name, sizeof(name), "%s", g_values[i]);
+            }
+            bool fb = out->fallback;
+            picmodes_set_row(out, i, name, hdmi, EDID_ROW_MASK, g_native, g_msys, now, i == 0 ? out->cur == 0 : true);
+            out->fallback = fb;                                 // a default is no listed row: it names no fallback
+            out->row[i].now = out->cur == i;
         } else {
-            int hdmi = i == 0 ? a.hdmi : video_row_hdmi(g_list[i - 1]);
-            picmodes_set_row(out, i, g_values[i], hdmi, g_mask, g_native, g_msys, now, out->cur == 0);
+            hdmi = video_row_hdmi(g_list[i - PIC_DEFAULT_ROWS]);
+            picmodes_set_row(out, i, page_name(hdmi), hdmi, g_mask, g_native, g_msys, now, cur_default);
+        }
+        if (grow >= 0 && hdmi >= 0 && hdmi == video_row_hdmi(grow)) {
+            out->row[i].refresh_dhz = picmodes_row_dhz(grow);
         }
     }
-}
-
-
-// The text of the first value: the mode Auto asks for now, and whose it is. The host's when it is the mode its host.cfg stores, else the screen's (what the core
-// picked from the EDID, or the mode the host had up when it stored none).
-static void auto_label(CoreCtx *c, int now)
-{
-    Pick p = target(c, 0, now);
-#ifdef TRX_AUTO_PLAIN                              // render bench control: the old plain text
-    p.hdmi = -1;
-#endif
-    if (p.hdmi < 0 || p.hdmi >= VID_HDMI_COUNT) {
-        snprintf(g_auto_text, sizeof(g_auto_text), "Auto");
-        return;
-    }
-    snprintf(g_auto_text, sizeof(g_auto_text), "Auto (%s from %s)", video_hdmi_name(p.hdmi), g_host_hdmi >= 0 && p.hdmi == g_host_hdmi ? "host" : "screen");
 }
 
 static bool apply_mode(int sys, int hdmi)
@@ -378,7 +395,7 @@ static char g_result[80];                          // T187 D4/D5: what the chip 
 
 static void mode_text(int sys, int hdmi, char *out, int n)
 {
-    picmodes_mode_text(full_list() ? EDID_ROW_MASK : g_mask, g_gw ? (sys ? VID_SYS_NTSC60 : VID_SYS_PAL50) : sys, hdmi, out, n);       // T235: a row the screen does not name has its own rate too
+    picmodes_mode_text(g_gw ? EDID_ROW_MASK : g_mask, g_gw ? ((sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60) ? VID_SYS_NTSC60 : VID_SYS_PAL50) : sys, hdmi, out, n);       // on the gateware a row the screen does not name has its own rate too
 }
 
 void picture_confirm_names(char *now, int nn, char *prev, int pn)
@@ -454,6 +471,39 @@ void smooth_apply(CoreCtx *c, int value)
     }
 }
 
+// The host's A/V mode: the third field of the `video=` line of its boot.cfg, the value of its F8 row Analogue out (T265 P4, T259 P5). boot.cfg is at most BOOT_TEXT_MAX bytes (the host's own buffer, bootcfg.h);
+// FsIf::load returns -1 for a file that does not fit its buffer, so the buffer is that size and the whole file is read. No file, or no line: RGB, the host's power-on value.
+static int read_host_av(CoreCtx *c)
+{
+    static char text[BOOT_TEXT_MAX + 1];
+    if (!c->fs) {
+        return VID_AV_RGB;
+    }
+    int n = c->fs->load(FS_FLASH_BOOT_MULTICORE, text, sizeof(text) - 1);
+    if (n <= 0) {
+        return VID_AV_RGB;
+    }
+    text[n] = 0;
+    return bootcfg_text_av(text);
+}
+
+void analog_apply(CoreCtx *c, int value)
+{
+    if (!g_av) {
+        return;
+    }
+    int mode;
+    if (value <= 0) {                              // from Host: the host's own value, read again here so a change of the host's row since the start counts
+        g_host_av = read_host_av(c);
+        mode = g_host_av;
+    } else {
+        mode = value - 1;                          // 1 Off, 2 RGB, 3 S-Video are the register's 0, 1, 2
+    }
+    if (!video_set_av_gateware(mode)) {
+        printf("[core] analog: the gateware did not take mode %d\n", mode);
+    }
+}
+
 void follow_apply(CoreCtx *, int value)
 {
     if (!video_set_follow_gateware(value == 1 ? 1 : 0)) {
@@ -470,7 +520,7 @@ void picture_apply(CoreCtx *c, int value)
     Pick p = target(c, value, now);
     bool changed = false;
     if (p.hdmi >= 0 && (p.hdmi != now || (g_gw && p.sys != nsys))) {
-        printf("[core] picture: %s (%s)\n", video_hdmi_name(p.hdmi), value <= 0 ? "auto" : "chosen");
+        printf("[core] picture: %s (%s)\n", video_hdmi_name(p.hdmi), value < PIC_DEFAULT_ROWS ? "default" : "chosen");
         if (!apply_mode(p.sys, p.hdmi)) {
             printf("[core] picture: the mode did not come up, the previous one stays\n");
             p.sys = nsys;
@@ -500,6 +550,7 @@ void picture_set_system(CoreCtx *c, int sys)
     if (!c->video || sys < 0) {
         return;
     }
+    g_sysmode = sys;
     sys = vic_family(sys);
     c->video->set_machine_sys(sys);                // the capture's family is the machine's, before the early return below
     int hdmi = current_hdmi(c);
@@ -542,10 +593,16 @@ static int op_follow(CoreCtx *c, const OpArgs &a, OpOut &)
     follow_apply(c, a.i(0));
     return OPE_OK;
 }
+static int op_analog(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    analog_apply(c, a.i(0));
+    return OPE_OK;
+}
 static const ArgSpec follow_args[] = { ARG_INT("value", 0, 1) };
+static const ArgSpec analog_args[] = { ARG_INT("value", 0, 3) };
 static const ArgSpec scale_args[] = { ARG_INT("value", 0, VID_SCALE_COUNT - 1) };
 static const ArgSpec smooth_args[] = { ARG_INT("value", 0, 1) };
-static const ArgSpec picture_args[] = { ARG_INT("value", 0, PIC_ROWS_MAX) };
+static const ArgSpec picture_args[] = { ARG_INT("value", 0, PIC_DEFAULT_ROWS + PIC_ROWS_MAX - 1) };
 
 // The picture as the descriptor states it, for the Home panel (menuflows.h MenuFacts): the scale it is at now, not the descriptor's.
 static const char *st_video_line(CoreCtx *c)
@@ -567,6 +624,7 @@ void picture_register(OpRegistry &r)
     r.add_op(SCALE_OP, scale_args, 1, op_scale);
     r.add_op(SMOOTH_OP, smooth_args, 1, op_smooth);
     r.add_op(FOLLOW_OP, follow_args, 1, op_follow);
+    r.add_op(ANALOG_OP, analog_args, 1, op_analog);
 }
 
 static void note_screen(void)
@@ -591,7 +649,7 @@ static void set_machine_sys(CoreCtx *c, int sys)
     int pidx = picture_index(c->desc);
     if (pidx >= 0) {
         Setting &s = const_cast<Setting &>(c->desc->settings[pidx]);
-        s.nvalues = 1 + g_nlist;
+        s.nvalues = PIC_DEFAULT_ROWS + g_nlist;
         if (c->settings) {
             c->settings->remap(pidx, old.p, old.n);
         }
@@ -635,7 +693,7 @@ int picture_safe(CoreCtx *c)
     }
     int n = 0;
     const int idx[3] = { picture_index(c->desc), scale_index(c->desc), smooth_index(c->desc) };
-    const int safe[3] = { 0 /* Auto */, VID_SCALE_INTEGER, 0 /* Off */ };
+    const int safe[3] = { 0 /* Default from Host */, VID_SCALE_INTEGER, 0 /* Off */ };
     for (int k = 0; k < 3; k++) {
         if (idx[k] >= 0) {
             c->settings->override_value(idx[k], safe[k]);
@@ -651,6 +709,9 @@ int picture_start(CoreCtx *c, int sys, int hdmi_now)
         sys = VID_SYS_PAL50;
     }
     int pidx = picture_index(c->desc);
+    if (sys >= 0) {
+        g_sysmode = sys;
+    }
     if (g_vic_scale && g_gw) {                     // T222: the family the gateware runs (its row, from the System Mode), not the hand-over's
         int grow = video_gateware_row();
         if (grow >= 0) {
@@ -687,12 +748,16 @@ int picture_start(CoreCtx *c, int sys, int hdmi_now)
     if (midx >= 0 && c->settings) {
         smooth_apply(c, c->settings->value(midx));
     }
+    int aidx = analog_index(c->desc);
+    if (aidx >= 0 && c->settings) {
+        analog_apply(c, c->settings->value(aidx));                   // the A/V port: the host's value, or the core's own choice
+    }
     int fidx = follow_index(c->desc);
     if (fidx >= 0 && c->settings) {
         follow_apply(c, c->settings->value(fidx));                   // before the mode: the gateware re-tunes for the row set once (T234)
     }
     if (p.hdmi >= 0 && (p.hdmi != hdmi_now || (g_gw && p.sys != run_sys))) {
-        printf("[core] picture %s: %s instead of %s\n", value <= 0 ? "auto" : "chosen", video_hdmi_name(p.hdmi),
+        printf("[core] picture %s: %s instead of %s\n", value < PIC_DEFAULT_ROWS ? "default" : "chosen", video_hdmi_name(p.hdmi),
                hdmi_now < 0 ? "what the screen said" : video_hdmi_name(hdmi_now));
         if (apply_mode(p.sys, p.hdmi)) {
             video_current = video_pack(p.sys, p.hdmi);
@@ -704,7 +769,6 @@ int picture_start(CoreCtx *c, int sys, int hdmi_now)
     }
     memset(&g_cf, 0, sizeof(g_cf));
     note_screen();
-    auto_label(c, hdmi_now);
     return c->video->set_mode(p.hdmi, p.sys);
 }
 
@@ -777,14 +841,13 @@ int picture_service(CoreCtx *c)
     int pidx = picture_index(c->desc);
     if (pidx >= 0) {
         Setting &s = const_cast<Setting &>(c->desc->settings[pidx]);
-        s.nvalues = 1 + g_nlist;
+        s.nvalues = PIC_DEFAULT_ROWS + g_nlist;
         if (c->settings) {
             c->settings->remap(pidx, old.p, old.n);
         }
     }
     ev |= PS_LIST_CHANGED;
     int hdmi = current_hdmi(c), sys = current_sys();
-    auto_label(c, hdmi);
     if (hdmi >= 0 && !(mask & (1u << video_mode_index(hdmi, sys)))) {
         Pick p = best_pick();
         printf("[core] screen changed: %s %s is not on its list, applying %s\n", video_sys_name(sys), video_hdmi_name(hdmi), video_hdmi_name(p.hdmi));
@@ -795,13 +858,6 @@ int picture_service(CoreCtx *c)
         if (apply_mode(p.sys, p.hdmi)) {
             video_current = video_pack(p.sys, p.hdmi);
             c->video->set_mode(p.hdmi, p.sys);
-            if (full_list() && pidx >= 0 && c->settings) {         // T235: the list does not shrink with the screen, so a stored choice the new screen does not name stays on it: for this run it reads Auto (nothing is written)
-                int v = c->settings->value(pidx);
-                if (v > 0 && v - 1 < g_nlist && !((mask >> g_list[v - 1]) & 1u)) {
-                    c->settings->override_value(pidx, 0);
-                    g_last_value = 0;
-                }
-            }
         }
     }
     return ev;

@@ -1,6 +1,9 @@
 # The source list of the ZX Spectrum core's design for tools/rtl_check.py (tests/rtl_check, the case of cores/zx/app/gateware.toml): the core's own files (cores/zx: layer2_zx.v, rtl/, trx/, gen/, shared/). The host copy in cores/zx/mono/host is the flat build's host, not the register path of the core window, so it is left out; a file that cores/zx/mono/build_mono.tcl adds to or takes from this path has to be changed here too.
+../cores/common/av_guard.v
+../cores/common/av_port.v
 ../cores/zx/gen/t80pa.v
 ../cores/zx/layer2_zx.v
+../cores/zx/mono/zx_avout.v
 ../cores/zx/rtl/T80/T80.vhd
 ../cores/zx/rtl/T80/T80_ALU.vhd
 ../cores/zx/rtl/T80/T80_MCode.vhd

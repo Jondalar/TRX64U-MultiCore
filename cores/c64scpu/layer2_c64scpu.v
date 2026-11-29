@@ -289,24 +289,22 @@ module layer2_c64scpu #(
     assign c_addr[26:3] = k_c_addr[26:3];
 
     // the ports of blocks this core does not have (the ring's APPLY, the debugger, its JTAG page, the drive debug map, the
-    // reference core's second DDR2 port) and the POT adjust pin, which has no logic yet
+    // reference core's second DDR2 port)
 `ifdef TAPE
-    c64scpu_tie_ff #(.W(330)) tie_ff (.clk(cpu_clk),
+    c64scpu_tie_ff #(.W(328)) tie_ff (.clk(cpu_clk),
         .o({drive_dbg,
             ap_addr, ap_req, ap_wdata,
             pp_data, pp_eof, pp_req, pp_valid,
             dbg_ev, dbg_own, dbg_stop,
-            trx_j_rdata, trx_j_rvalid,
-            paddle_adj_en, paddle_adj_o}));
+            trx_j_rdata, trx_j_rvalid}));
 `else
-    c64scpu_tie_ff #(.W(337)) tie_ff (.clk(cpu_clk),
+    c64scpu_tie_ff #(.W(335)) tie_ff (.clk(cpu_clk),
         .o({drive_dbg,
             ap_addr, ap_req, ap_wdata,
             c2n_motor_o, c2n_motor_en, c2n_read_o, c2n_read_en, c2n_write_o, c2n_write_en, c2n_sense_o,
             pp_data, pp_eof, pp_req, pp_valid,
             dbg_ev, dbg_own, dbg_stop,
-            trx_j_rdata, trx_j_rvalid,
-            paddle_adj_en, paddle_adj_o}));
+            trx_j_rdata, trx_j_rvalid}));
 `endif
 
     // ---- the application's window (cw_*) ------------------------------------------------------------------------------------
@@ -333,6 +331,8 @@ module layer2_c64scpu #(
     wire [31:0] sock_gain;
     wire [49:0] sid_rs8;
     wire  [7:0] pin_ctrl;
+    wire  [7:0] pot_pins, pot_x1, pot_y1;
+    wire        pot_mode;
     wire        udp_we, stream_mute;
     wire  [7:0] udp_addr, udp_wdata, stream_ena;
     wire        uci_re, uci_we, pb_re, pb_we, rc_re, rc_we, uci_ack, pb_ack, rc_ack;
@@ -405,6 +405,7 @@ module layer2_c64scpu #(
         .build(usr_access), .ddr_cal(ddr_cal),
         .sid_resid8(sid_resid8), .rs8_cfg(sid_rs8),
         .core_caps(core_caps), .level_irq({rc_irq, 1'b0, drva_irq, uci_irq}), .pin_ctrl(pin_ctrl),
+        .pot_pins(pot_pins), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .sock_base(sock_base), .sock_mask(sock_mask), .sock_en(sock_en), .sock_split(sock_split), .sock_gain(sock_gain),
         .udp_we(udp_we), .udp_addr(udp_addr), .udp_wdata(udp_wdata), .stream_ena(stream_ena), .stream_mute(stream_mute),
         .uci_re(uci_re), .uci_we(uci_we), .uci_addr(uci_addr), .uci_rdata(uci_rdata), .uci_ack(uci_ack),
@@ -567,15 +568,13 @@ module layer2_c64scpu #(
 `endif
 
     // ---- the POT lines (the joystick ports' comparators) -----------------------------------------------------------------------
-    // Hypothesis (T47 4.6): PADDLE_CMP[i] = 1 once the capacitor of that pot has reached the threshold, PADDLE_DIS discharges
-    // while the SID's POT counter is in its discharge phase. Nothing is driven until PIN_CTRL b5.
+    // PADDLE_CMP[i] = 1 while the line is above the threshold (idle 1, T175). T269: PADDLE_DIS and PADDLE_ADJ follow the SID's discharge
+    // phase as POT_PINS says (cores/c64u/pot_port.v pot_pins; reset 0 = released, the app writes the core's value at its start).
     (* ASYNC_REG = "TRUE" *) reg [3:0] pc_s1 = 4'd0, pc_s2 = 4'd0;
     always @(posedge sys_clk) begin pc_s1 <= paddle_cmp_i; pc_s2 <= pc_s1; end
     wire pot_dis;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] pd_s = 2'b00;
-    always @(posedge cpu_clk) pd_s <= {pd_s[0], pot_dis};
-    assign paddle_dis_o  = pd_s[1];
-    assign paddle_dis_en = pin_ctrl[5];
+    pot_pins pot_pin_drv (.clk(cpu_clk), .dis(pot_dis), .pins(pot_pins),
+        .dis_o(paddle_dis_o), .dis_en(paddle_dis_en), .adj_o(paddle_adj_o), .adj_en(paddle_adj_en));
 
     // ---- T113: no UDP streams, no sampler / Ultimate audio (Alex); the real SID sockets' ADC audio only with -DSOCK_AUDIO -----------
     wire signed [23:0] c_audio_l, c_audio_r;
@@ -676,7 +675,7 @@ module layer2_c64scpu #(
         .sock_base(sock_base), .sock_mask(sock_mask), .sock_en(sock_en), .sock_split(sock_split),
         .slot_sid1(sid_sock1_n), .slot_sid2(sid_sock2_n), .slot_sid_addr(sid_sock_addr),
         .tape_read(trd_s_1), .tape_sense_n(tsn_s_1), .tape_motor_n(tape_motor_n), .tape_write(tape_write),
-        .pot_cmp(pc_s2), .pot_dis(pot_dis),
+        .pot_cmp(pc_s2), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .chr_wclk(cpu_clk), .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w),
         .dbg_clr_tgl(dbg_clr_w), .fr_min(fr_min_w), .fr_max(fr_max_w),
         .rom_req_tgl(rom_req_tgl), .rom_req_line(rom_req_line), .rom_done_tgl(rom_done_tgl), .rom_fill(rom_fill),

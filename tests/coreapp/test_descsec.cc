@@ -208,6 +208,37 @@ int main(int argc, char **argv)
             CHECK_EQ(parse(b, d, why, sizeof(why)), -1);
             CHECK(strstr(why, "section roms") != 0);
         }
+    // T258: a ROM part (into / at) must lie inside a whole image of one size: the reader refuses what rom_compose would write past the buffer
+    {
+        const uint32_t gs = section_at(ex, 3);
+        CHECK(gs != 0);
+        if (gs) {
+            const uint32_t ew = 3 + ROM_SIZES_MAX + ROM_NAMES_MAX, e0 = gs + 8 + 4, e1 = e0 + 4 * ew;
+            Bytes base = ex;
+            patch(base, e0 + 12, 8192); patch(base, e0 + 16, 0); patch(base, e0 + 20, 0);          // the image: one size
+            patch(base, e1 + 4, 0); patch(base, e1 + 8, 1u << 16);                                  // the part: at 0, into 1, no flag of its own
+            patch(base, e1 + 12, 4096); patch(base, e1 + 16, 0); patch(base, e1 + 20, 0);
+            CHECK_EQ(parse(base, d, why, sizeof(why)), 0);
+            CHECK(d->sec->roms[1].into == 1 && d->sec->roms[1].at == 0);
+            Bytes b = base; patch(b, e1 + 4, 4096);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), 0);                                             // exactly to the end
+            b = base; patch(b, e1 + 4, 0x80000);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);
+            CHECK(strstr(why, "section roms") != 0 && strstr(why, "part") != 0);
+            b = base; patch(b, e1 + 4, 4097);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // one byte past the end
+            b = base; patch(b, e1 + 4, 0xFFFFFFFFu);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // at + size overflows 32 bits
+            b = base; patch(b, e1 + 16, 4096);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // a part with two sizes
+            b = base; patch(b, e0 + 16, 4096);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // an image with two sizes
+            b = base; patch(b, e1 + 12, 0); patch(b, e1 + 16, 0);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // a part with no size
+            b = base; patch(b, e1 + 8, (1u << 16) | 1);
+            CHECK_EQ(parse(b, d, why, sizeof(why)), -1);                                            // a part with a flag of its own
+        }
+    }
     }
     DONE("descsec");
 }

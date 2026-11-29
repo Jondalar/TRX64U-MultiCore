@@ -1,6 +1,7 @@
 // Renders the core application's menu natively (the real ui.cc, MenuCtl and LVGL, the board stubbed) to PNG,
 // upscaled 2x like the pixel layer's scale 2. The same picture a core shows on the board, without one.
 //   tests/coreapp/render/run.sh <outdir>
+#include "bootcfg.h"
 #include "overlay_probe.h"
 #include "hostos.h"
 #include "appdlg.h"
@@ -271,8 +272,8 @@ static int find_file_row(Rig &c, const char *name)
 static RecordMenu *g_cut;                                           // the record core of main()
 
 
-// T235: the Picture value of a resolution at 50 Hz on a PAL machine (the list is Auto and every row of the table, the machine's rate first within a resolution)
-static int pic_value50(int hdmi) { static const int v[VID_HDMI_COUNT] = { 1, 3, 5, 7, 8, 9 }; return v[hdmi]; }
+// T259 D12: the Picture value of a resolution on a screen that names every mode (the list is the two defaults, then the six resolutions in the order of VID_HDMI_*)
+static int pic_value50(int hdmi) { return PIC_DEFAULT_ROWS + hdmi; }
 
 #ifndef RENDER_OWN_APP
 // The rows themselves, on the made-up core (T239 D17: the checks of a core's Settings case that need no core of their own; the case is that core's build's): the value on the middle of its
@@ -690,7 +691,7 @@ static void ux_rowtext(Rig &r, int i, std::string *l, std::string *v, bool *act)
 }
 
 // The rows of the Hotkeys page by the names the page gives them (T187 gate 1: no "Hotkey:" prefix on a page that is called Hotkeys)
-// T216 D11: a dialog task of a settings tab shows ">" like a page row; the pad-mapping tasks are the ones of that kind ("Map buttons, pad N", "Map port 2 buttons")
+// T216 D11: a dialog task of a settings tab shows ">" like a page row; the pad-mapping tasks are the ones of that kind ("Map buttons, pad N", "Map buttons, port 2")
 static bool is_map_task(const std::string &l) { return !strncmp(l.c_str(), "Map ", 4); }
 
 static bool hk_page_label(const std::string &l)
@@ -1565,12 +1566,12 @@ static void pm_make_edid(uint8_t *e, int *len, const uint8_t *vics, int nv, unsi
         *len = 256;
     }
 }
-// T235: the page lists Auto and the 9 rows of the mode table (kPmRows, the machine's rate first within a resolution), whatever the screen names; the rows it names carry "*".
-// The mark is the app's own reading of the fixture's EDID (video_modes_offered, tested on its own terms in tests/coreapp/test_edid.cc); `nat` the native row, `info` the foot line.
-struct PmFx { const char *name; uint8_t vics[3]; int nv; unsigned pc; bool bad, none; unsigned nat; int autohdmi; const char *info; };
-static const int kPmRows[9] = { 0, 6, 1, 7, 2, 8, 9, 10, 11 };            // table rows of the list on a PAL machine, in the order of the Picture values 1..9
-static const char *pm_row_name(int row) { int h = row % 6; return h == VID_HDMI_480_576 ? (row >= 6 ? "480p" : "576p") : video_hdmi_name(h); }
-static int pm_row_hdmi(int row) { return row % 6; }
+// T259 D12, T235 D4: the page lists "Default from Host", "Default from EDID" and the resolutions the screen names (no rate in the choice), each resolution once; the rate of a row is the table row of the machine's
+// family when the screen names it (a PC mode has only a 60 Hz row). `host_h` / `edid_h`: the resolution the two defaults ask for (the mode the host handed over; the screen's native one, else its best);
+// `nat` the native row, `info` the foot line. The names and the rates are the app's own reading of the fixture's EDID (video_modes_offered, tested on its own terms in tests/coreapp/test_edid.cc).
+#define PM_RATE " The rate follows the System Mode: PAL 50 Hz."
+#define PM_RATE_ONLY "The rate follows the System Mode: PAL 50 Hz."      // the rows that keep their own rate follow it, named from the rows (T259 D12)
+struct PmFx { const char *name; uint8_t vics[3]; int nv; unsigned pc; bool bad, none; unsigned nat; int autohdmi; int edid_h; const char *info; };
 static unsigned pm_row_dhz(int row)
 {
     const EdidRow *er = edid_row(row);
@@ -1614,48 +1615,61 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     r.m->key(KEY_RETURN);
     ui_menu_render(*r.m); lv_timer_handler();
     CHECK(std::string(r.m->title()) == "Picture" && r.m->selected() == 0);
-    CHECK(r.m->rows() == 10);                                           // Auto and the 9 rows of the table
-    CHECK(!strcmp(r.m->status(), f.info));                               // 6: the foot line says what the mark means (or that the screen named nothing)
+    uint16_t pmask = env.mask;                                           // what the app lists: a mask that names nothing is the television rows
+    int lst[VID_HDMI_COUNT];
+    int nl = video_modes_hdmi_list(pmask, VID_SYS_PAL50, lst);
+    if (nl == 0) { pmask = EDID_LIST_NONE; nl = video_modes_hdmi_list(pmask, VID_SYS_PAL50, lst); }
+    const int nrows = PIC_DEFAULT_ROWS + nl;
+    CHECK(r.m->rows() == nrows);                                        // the two defaults and the resolutions
+    CHECK(!strcmp(r.m->status(), f.info));                               // 6: the foot line says that the rate follows the System Mode and which rows keep their own rate
     char leg[120];
     r.m->footer_legend(leg, sizeof(leg));
     CHECK(strstr(leg, "RETURN  USE THIS MODE") && strstr(leg, "BROWSE"));  // the key bar
     CHECK(!r.m->toast_text()[0]);                                       // R2: no chip over the question that is not there yet
     int nnow = 0;
-    uint16_t pmask = env.mask;                                           // what the app lists: a mask that names nothing is the television rows, none named
-    bool pnone = env.no_edid;
-    { int tmp[VID_HDMI_COUNT]; if (video_modes_hdmi_list(pmask, VID_SYS_PAL50, tmp) == 0) { pmask = EDID_LIST_NONE; pnone = true; } }
-    int autorow = 0;
-    if (!video_modes_resolve(pmask, VID_SYS_PAL50, f.autohdmi, &autorow)) { autorow = f.autohdmi; }
-    for (int i = 0; i < r.m->rows() && i <= 9; i++) {                   // 1: Auto + the 9 rows in order; the rate of the row's own clock; "*" when the screen names it; native from the EDID; Auto is the choice: one "now" (T187 D9), on Auto's row
+    for (int i = 0; i < r.m->rows() && i < nrows; i++) {                // 1: the defaults, then the resolutions in order; the rate of the row's own clock; native from the EDID; Default from Host is the choice: one "now" (T187 D9)
         std::string l, v; bool a;
         ux_rowtext(r, i, &l, &v, &a);
-        int row = i == 0 ? autorow : kPmRows[i - 1];
-        if (i == 0) { CHECK(l.compare(0, 4, "Auto") == 0); } else { CHECK(l == pm_row_name(row)); }
+        int hdmi = i == 0 ? f.autohdmi : i == 1 ? f.edid_h : lst[i - PIC_DEFAULT_ROWS];
+        int row = 0;
+        if (!video_modes_resolve(i < PIC_DEFAULT_ROWS ? (uint16_t)EDID_ROW_MASK : pmask, VID_SYS_PAL50, hdmi, &row)) { row = hdmi; }
+        const char *pn = hdmi == VID_HDMI_480_576 ? "576p" : video_hdmi_name(hdmi);              // T259 D12: PAL 50 Hz: the one row is 576p
+        if (i == 0) { CHECK(l == std::string("Default from Host (") + pn + ")"); }
+        else if (i == 1) { CHECK(l == std::string("Default from EDID (") + pn + ")"); }
+        else { CHECK(l == pn); }
         unsigned dh = pm_row_dhz(row);
-        bool nat = (f.nat >> row) & 1, now = i == 0, named = i > 0 && !pnone && ((pmask >> row) & 1);
+        bool nat = (f.nat >> row) & 1, now = i == 0;
         char ex[64];
-        snprintf(ex, sizeof(ex), "%s%s%s%s%s%s%u.%u Hz", now ? "now" : "", now && nat ? " " : "", nat ? "native" : "", (now || nat) && named ? " " : "", named ? "*" : "", (now || nat || named) ? "   " : "", dh / 10, dh % 10);
+        snprintf(ex, sizeof(ex), "%s%s%s%s%u.%u Hz", now ? "now" : "", now && nat ? " " : "", nat ? "native" : "", (now || nat) ? "   " : "", dh / 10, dh % 10);
         UXCHECK(v == ex, "%s: row %d says \"%s\", expected \"%s\"", what, i, v.c_str(), ex);
         nnow += v.find("now") != std::string::npos;
     }
-    CHECK(nnow == 1 && r.m->selected() == 0);                           // D9: one mark, on the chosen row (Auto); the cursor opened on it
-    for (int i = 0; i <= 9; i++) {                                      // 2, 3: every cursor position: the page lies inside the canvas, nothing is cut
+    CHECK(nnow == 1 && r.m->selected() == 0);                           // D9: one mark, on the chosen row (Default from Host); the cursor opened on it
+    for (int i = 0; i < nrows; i++) {                                   // 2, 3: every cursor position: the page lies inside the canvas, nothing is cut
         select_row(r, i);
         char w2[200];
         snprintf(w2, sizeof(w2), "%s cursor %d", what, i);
         CHECK(view_bounds(w2, want.w, want.h) == 0);
     }
     select_row(r, 0);
-    for (int i = 0; i <= 9; i++) { r.m->key(KEY_DOWN); }                // 4: browsing applies nothing
-    for (int i = 0; i <= 9; i++) { r.m->key(KEY_UP); }
+    for (int i = 0; i < nrows; i++) { r.m->key(KEY_DOWN); }             // 4: browsing applies nothing
+    for (int i = 0; i < nrows; i++) { r.m->key(KEY_UP); }
     CHECK(g_pm_applies == 0 && !picture_confirm_pending() && r.st->value(picture_index(d)) == 0);
     ui_menu_render(*r.m); lv_timer_handler();
     lv_obj_invalidate(lv_screen_active()); lv_timer_handler();
     snprintf(p, sizeof(p), "%s/pm-%s-%s-%s.png", out, core, f.name, shell);
     { PxRec::Pl g = r.px.place.empty() ? PxRec::Pl{ 32, 114, 960, 540 } : r.px.place.back(); png_out(p, fw, fh, g.x, g.y, g.w, g.h); }
-    int trow = -1;                                                      // the first row that is not the mode in force (the screen may not name it: it is tried all the same, T235)
-    for (int i = 0; i < 9; i++) { if (kPmRows[i] != autorow) { trow = i + 1; break; } }
-    CHECK(trow > 0);
+    int autorow = 0;                                                    // the row Default from Host runs: the mode the host handed over
+    if (!video_modes_resolve(pmask, VID_SYS_PAL50, f.autohdmi, &autorow)) { autorow = f.autohdmi; }
+    int trow = -1;                                                      // the first resolution that is not the mode in force
+    for (int i = 0; i < nl; i++) { if (lst[i] != f.autohdmi) { trow = PIC_DEFAULT_ROWS + i; break; } }
+    if (trow < 0) {                                                     // one resolution only, the mode in force: both defaults ask for it, so there is nothing to apply
+        CHECK(nl == 1);
+        r.m->key(KEY_LEFT);
+        r.m->key(KEY_ESCAPE);
+        CHECK(g_pm_applies == 0);
+        return;
+    }
     select_row(r, trow);
     r.m->key(KEY_RETURN);                                               // 4: RETURN on a mode: one apply, the question pending
     CHECK(g_pm_applies == 1 && picture_confirm_pending());
@@ -1663,10 +1677,12 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     picture_confirm_names(nw, sizeof(nw), pv, sizeof(pv));
     char want_now[96], want_prev[96];
     {
-        int rn = kPmRows[trow - 1], rp = autorow;
+        int rn = 0;
+        if (!video_modes_resolve(EDID_ROW_MASK, VID_SYS_PAL50, lst[trow - PIC_DEFAULT_ROWS], &rn)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }
+        int rp = autorow;
         unsigned dn = pm_row_dhz(rn), dp = pm_row_dhz(rp);
-        snprintf(want_now, sizeof(want_now), "%s, %u.%u Hz", video_hdmi_name(pm_row_hdmi(rn)), dn / 10, dn % 10);
-        snprintf(want_prev, sizeof(want_prev), "%s, %u.%u Hz", video_hdmi_name(pm_row_hdmi(rp)), dp / 10, dp % 10);
+        snprintf(want_now, sizeof(want_now), "%s, %u.%u Hz", video_hdmi_name(rn % 6), dn / 10, dn % 10);
+        snprintf(want_prev, sizeof(want_prev), "%s, %u.%u Hz", video_hdmi_name(rp % 6), dp / 10, dp % 10);
     }
     CHECK(!strcmp(nw, want_now) && !strcmp(pv, want_prev));             // 5: the question names the new mode and the one that comes back
     ui_picture_question(8, nw, pv);
@@ -1695,11 +1711,11 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
 static void pm_page_fixtures(const char *out)
 {
     static const PmFx fx[] = {
-        { "six",     { 17, 19, 159 }, 3, 7u, false, false, 1u << 2, 2, "* = the screen names this mode. Others may work: RETURN tries one and asks you to keep it." },
-        { "four",    { 17, 159, 0 },  2, 3u, false, false, 1u << 2, 2, "* = the screen names this mode. Others may work: RETURN tries one and asks you to keep it." },
-        { "one",     { 147, 0, 0 },   1, 0u, false, false, 1u << 1, 1, "* = the screen names this mode. Others may work: RETURN tries one and asks you to keep it." },
-        { "none",    { 0, 0, 0 },     0, 0u, false, true,  0,       0, "The screen did not name its modes. Every mode is listed; RETURN tries one." },
-        { "corrupt", { 17, 19, 159 }, 3, 7u, true,  false, 0,       0, "The screen did not name its modes. Every mode is listed; RETURN tries one." },
+        { "six",     { 17, 19, 159 }, 3, 7u, false, false, 1u << 2, 2, 2, PM_RATE_ONLY " 800 x 600, 1024 x 768 and 1280 x 1024 run at 60 Hz." },
+        { "four",    { 17, 159, 0 },  2, 3u, false, false, 1u << 2, 2, 2, PM_RATE_ONLY " 800 x 600 and 1024 x 768 run at 60 Hz." },
+        { "one",     { 147, 0, 0 },   1, 0u, false, false, 1u << 1, 1, 1, "Your screen offers 1 mode. Nothing changes until you pick one." PM_RATE },
+        { "none",    { 0, 0, 0 },     0, 0u, false, true,  0,       0, 2, "The screen did not name its modes; the standard TV modes are listed." PM_RATE },
+        { "corrupt", { 17, 19, 159 }, 3, 7u, true,  false, 0,       0, 2, "The screen did not name its modes; the standard TV modes are listed." PM_RATE },
     };
     for (const PmFx &f : fx) {
 #ifdef RENDER_PM_CORE                                       // T239 D17: a core's own build names its core (render.h RENDER_PART 2)
@@ -1712,6 +1728,76 @@ static void pm_page_fixtures(const char *out)
 }
 #endif
 
+
+#ifndef RENDER_OWN_APP
+// T259 P5 D12, D13: the Analog row of every core on a gateware with the A/V port register: it starts at "from Host" and writes the host's value (boot.cfg video=, here S-Video); Off, RGB and S-Video
+// write 0, 1, 2 to the register; going back to "from Host" writes the host's value again.
+static int g_av_written = -1;
+bool video_set_av_gateware(int mode) { g_av_written = mode; return true; }
+static void analog_menu(const char *out)
+{
+    PictureEnv env = { EDID_ROW_MASK, 0, true, VID_SYS_PAL50 };
+    env.av = true;
+    CoreDesc *d = board_desc(&testcore::desc, &env);
+    Rig r(d, "/usb0/cores/analog_t259.cfg");
+    r.fs.put_text("/Flash/boot.cfg", "countdown=5\nautostart_s=5\ndirect=1\ndefault=0\nvideo=-1,-1,2\n");
+    r.c.started = true; r.c.program_loaded = true;
+    ui_open(d);
+    int ai = analog_index(d);
+    CHECK(ai >= 0 && d->settings[ai].nvalues == 4 && d->settings[ai].def == 0);
+    CHECK(!strcmp(d->settings[ai].values[0], "from Host") && !strcmp(d->settings[ai].values[1], "Off") && !strcmp(d->settings[ai].values[2], "RGB") && !strcmp(d->settings[ai].values[3], "S-Video"));
+    g_av_written = -1;
+    picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+    r.vid->init();
+    CHECK(g_av_written == 2);                                           // D13: it starts at from Host, which is the host's S-Video; written at the start, not only when the row is changed (a large core's own bitstream powers up in RGB)
+    {   // a stored choice is written at the start too: Off
+        Rig o(d, "/usb0/cores/analog_t259_off.cfg");
+        o.c.started = true; o.c.program_loaded = true;
+        CHECK(o.st->set(ai, 1));
+        g_av_written = -1;
+        picture_start(&o.c, VID_SYS_PAL50, VID_HDMI_1080P);
+        CHECK(g_av_written == 0);
+    }
+    r.m->open();
+    r.m->key(KEY_F5); r.m->key('2');
+    int row = -1;
+    for (int i = 0; i < r.m->rows(); i++) { std::string l, v; bool a; ux_rowtext(r, i, &l, &v, &a); if (l == "Analog") { row = i; CHECK(v.find("from Host") != std::string::npos); } }
+    CHECK(row >= 0);
+    if (row < 0) { return; }
+    select_row(r, row);
+    static const struct { const char *text; int wrote; } step[] = { { "Off", 0 }, { "RGB", 1 }, { "S-Video", 2 } };
+    for (const auto &st : step) {
+        r.m->key(KEY_RIGHT);
+        std::string l, v; bool a;
+        ux_rowtext(r, row, &l, &v, &a);
+        UXCHECK(v.find(st.text) != std::string::npos && g_av_written == st.wrote, "Analog: expected %s written as %d, row says \"%s\", wrote %d", st.text, st.wrote, v.c_str(), g_av_written);
+    }
+    r.m->key(KEY_LEFT); r.m->key(KEY_LEFT);                              // S-Video, RGB, Off ...
+    g_av_written = -1;
+    r.m->key(KEY_LEFT);                                                  // ... from Host: back at the start, the host's value written again
+    CHECK(g_av_written == 2);
+    r.fs.put_text("/Flash/boot.cfg", "video=-1,-1,0\n");                // the host's row was switched Off meanwhile: from Host reads it again
+    r.m->key(KEY_RIGHT);
+    g_av_written = -1;
+    r.m->key(KEY_LEFT);
+    CHECK(g_av_written == 0);
+    {   // a boot.cfg above 8 KiB (the host's buffer is BOOT_TEXT_MAX): the line is read, not lost to a failed load
+        std::string big = "video=-1,-1,2\n";
+        while (big.size() < 8300) { big += "# " + std::string(200, 'x') + "\n"; }
+        CHECK(big.size() > 8192 && big.size() <= BOOT_TEXT_MAX);
+        r.fs.put_text("/Flash/boot.cfg", big);
+        r.m->key(KEY_RIGHT);
+        g_av_written = -1;
+        r.m->key(KEY_LEFT);
+        CHECK(g_av_written == 2);
+    }
+    ui_menu_render(*r.m); lv_timer_handler();
+    lv_obj_invalidate(lv_screen_active()); lv_timer_handler();
+    char p[512];
+    snprintf(p, sizeof(p), "%s/analog-video-page.png", out);
+    { PxRec::Pl g = r.px.place.empty() ? PxRec::Pl{ 32, 114, 960, 540 } : r.px.place.back(); png_out(p, 1920, 1080, g.x, g.y, g.w, g.h); }
+}
+#endif
 
 #ifdef RENDER_CORE_FILE
 #define RENDER_PART 3
@@ -1754,6 +1840,7 @@ int main(int argc, char **argv)
     pm_page_fixtures(out);
 #endif
 #ifndef RENDER_OWN_APP
+    analog_menu(out);
     ux_wifi(out, &testcore::desc, "test");
 #endif
 #ifdef RENDER_CORE_LATE

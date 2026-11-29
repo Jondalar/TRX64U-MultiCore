@@ -27,6 +27,11 @@ for f in VERSION README.md api.md LICENSE NOTICE include/libapi.h include/libfmt
          libs/shared.toml gateware/shared.toml gateware/host.toml bin/menusim menusim/tools/menusim/run.sh menusim/tools/menusim/menusim.cc example/Makefile example/app/desc.toml example/app/toml_b.toml example/gateware/example.toml example/gateware/example_ctl.map.toml; do
   [ -f "$P/$f" ] || fail "the package lacks $f"
 done
+# the inputs of the package's menu simulator that no source list names: run.sh reads core_toml.py (and its cores/ folder), the module maps and u64_str.h (SDK 0.6.0 lacked all three)
+for f in menusim/tools/core_toml.py menusim/host-app/software/components/u64_str.h menusim/app/sdkpkg/maps/c64cart.map.toml; do
+  [ -f "$P/$f" ] || fail "the package's menu simulator lacks $f"
+done
+[ -d "$P/menusim/cores" ] || fail "the package's menu simulator lacks the folder cores/ (core_toml.py lanes reads it)"
 [ -f "$P/test/drv_fake.h" ] || fail "the package lacks test/drv_fake.h (sdk_pack.sh and the README promise it)"
 want="$(sed -n 's/^base_archive_sha256 //p' "$P/VERSION")"
 have="$( (sha256sum "$P/lib/libtrxbase.a" 2>/dev/null || shasum -a 256 "$P/lib/libtrxbase.a") | cut -d' ' -f1)"
@@ -115,8 +120,15 @@ if command -v "${RV}gcc" >/dev/null 2>&1; then
   dep_hdrs="$(cat appout/obj/*.d | tr -d '\\' | tr ' ' '\n' | grep "/base/inc/" | sort -u | wc -l | tr -d ' ')"
   app_res="app.bin $(wc -c < appout/app.bin | tr -d " ") bytes, report buffer $rep_sz bytes, $nd dependency files with $dep_hdrs package headers, none names $ROOT, packed into a .cor"
 fi
+# the simulator starts from the package alone: the example's menu, headless, one key, one picture (needs SDL2 and a C++ compiler; without them only the files above are checked)
+sim="skipped (no SDL2 or no host C++ compiler)"
+if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1 && { pkg-config --exists sdl2 2>/dev/null || command -v sdl2-config >/dev/null 2>&1; }; then
+  ( cd "$P" && "${CLEAN[@]}" SDL_VIDEODRIVER=dummy bin/menusim --desc example/app/desc.toml --keys F1 --shot "$W/menusim.png" ) >"$W/menusim.log" 2>&1 \
+    && [ -s "$W/menusim.png" ] || { tail -20 "$W/menusim.log" >&2; fail "bin/menusim does not start from the package"; }
+  sim="menusim: $(grep -c . "$W/menusim.log" || true) log lines, picture $(wc -c < "$W/menusim.png" | tr -d ' ') bytes"
+fi
 tst="skipped (no host C++ compiler)"
 if command -v "${CXX_HOST:-c++}" >/dev/null 2>&1; then
   "${CLEAN[@]}" make test CXX_HOST="${CXX_HOST:-c++}" >"$W/test.log" 2>&1 && tst="$(tail -1 "$W/test.log")" || { cat "$W/test.log" >&2; fail "the host test"; }
 fi
-echo "sdk_check: ok: trx64-sdk-$ver: base API $maj.$min (VERSION, README, image/version.toml, include/libfmt.h agree), headers ${hv:0:12}: menu record $(wc -c < example.menu.bin | tr -d " ") bytes; $app_res; $tst"
+echo "sdk_check: ok: trx64-sdk-$ver: base API $maj.$min (VERSION, README, image/version.toml, include/libfmt.h agree), headers ${hv:0:12}: menu record $(wc -c < example.menu.bin | tr -d " ") bytes; $app_res; $sim; $tst"

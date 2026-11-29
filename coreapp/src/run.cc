@@ -471,11 +471,21 @@ static void collect_rom_names(void)
     char own[96];
     rom_scan(ctx.fs, ctx.desc->folder, ctx.desc->roms, ctx.desc->nroms, res, sum, sizeof(sum), ctx.board ? ctx.board->rom_dir : 0,
              rom_own_dir(ctx.cor_path, own, sizeof(own)) ? own : 0);
+    int parts = 0;
     for (int i = 0; i < ctx.desc->nroms; i++) {
-        if (res[i].status == ROM_FOUND) {
+        const int of = ctx.desc->roms[i].into;                 // T258 D11: an image made from its parts is one value, "VICE parts (n)" (n = the parts used); a part of an image that is not made so is not listed
+        if (res[i].status == ROM_FOUND && !res[i].composed && of && res[of - 1].composed) {
+            parts++;
+        } else if (res[i].status == ROM_FOUND && !res[i].composed && !of) {
             strncat(rom_names, rom_names[0] ? ", " : "", sizeof(rom_names) - strlen(rom_names) - 1);
             strncat(rom_names, res[i].hit.name, sizeof(rom_names) - strlen(rom_names) - 1);
         }
+    }
+    if (parts) {
+        char pn[24];
+        snprintf(pn, sizeof(pn), "VICE parts (%d)", parts);
+        strncat(rom_names, rom_names[0] ? ", " : "", sizeof(rom_names) - strlen(rom_names) - 1);
+        strncat(rom_names, pn, sizeof(rom_names) - strlen(rom_names) - 1);
     }
 }
 
@@ -780,8 +790,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         static char app_folders[APP_FOLDERS_MAX][APP_PATH_MAX];
         int nf = AppIndex::folders(&ctx, app_folders, APP_FOLDERS_MAX);
         app_index.set_multicore(!ctx.board || ctx.board->can_return_host);                  // the predicate of the state host.multicore (diag.cc)
-        // CART_APP_NEED (libfmt.h, T239.3 D40): the cartridge tools only where the running core's TOML A has the block c64cart - read from the bundle's description record, since the one app runs many cores
-        app_index.set_cart_port(bundle.desc && descrec_block(*bundle.desc, "c64cart") != 0);
+        // CART_APP_NEED (libfmt.h, T239.3 D40): the cartridge tools only where the running core's TOML A has the block c64cart - read from the bundle's description record, since the
+        // shared app runs many cores, or from the TOML A an app of one core is linked with (trx64u)
+        app_index.set_cart_port(descrec_has_block(bundle.desc, "c64cart"));
         app_index.set_prg_apps(ops_of(&ctx)->find_op(PRG_APP_OP) != 0);                    // T228 R21 #14: a core that registered the operation gets "Run with App"
         app_index.scan(ctx.fs, app_folders, nf, &say_out);
         printf("[app] %d application(s) in %s\n", app_index.count(), nf ? app_folders[0] : "(no folder)");
@@ -1229,7 +1240,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             vTaskDelay(1);
         } else {
             libtab_freeze_request();                // the menu is open already: the request is answered
-            if (!app_host.session() && !menu->learning() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned
+            if (!app_host.session() && menu->hotkey_leaves() && (hotkey_poll() & (1u << HKA_MENU))) {   // T207: not while a key is being learned; not in the middle of a stepped job
                 uiapp_local_leave();                  // T181: the menu hotkey closes it again (the leave intent; the loop closes below)
                 if (!close_req) {
                     continue;

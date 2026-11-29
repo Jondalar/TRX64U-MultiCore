@@ -131,6 +131,10 @@ module c64_top_c128 #(
   input  wire iec_data_in,
   input  wire iec_clk_in,
   input  wire iec_atn_in,
+  // T170: the fast serial line (SRQ) and the direction of the fast serial port ($D505 bit 3, 1 = this machine sends); '0' = line low
+  output wire iec_srq_out,
+  input  wire iec_srq_in,
+  output wire fs_dir,
 
   // 1541 drive ROM
   output reg         drive_rom_en,
@@ -177,10 +181,14 @@ module c64_top_c128 #(
   output wire       tape_cass_motor_n,
   output wire       tape_write,
 
-  // POT (T103, c64u): the four comparator levels of the joystick ports (X1, Y1, X2, Y2; 1 = the capacitor has
-  // reached the threshold, hypothesis T47 4.6) and the discharge request (the SID's discharge phase)
+  // POT (T103, c64u; T269): the four comparator levels of the joystick ports (X1, Y1, X2, Y2; 1 = the line is above the
+  // threshold, idle 1, T175), the SID's discharge phase (pot_dis: layer 2 drives PADDLE_DIS / PADDLE_ADJ from it as POT_PINS says),
+  // and port 1's generator: POT_MODE b0 and the two values POT_X1 / POT_Y1 (c64u_io.v, the app's clock; a USB mouse as a 1351)
   input  wire [3:0] pot_cmp,
   output wire       pot_dis,
+  input  wire       pot_mode,
+  input  wire [7:0] pot_x1,
+  input  wire [7:0] pot_y1,
 
   // PS2 emulation
   output wire       ps2_fifo_rd_en,
@@ -394,7 +402,10 @@ module c64_top_c128 #(
   input  wire  [15:0] vd_addr,
   input  wire         vd_we,
   input  wire   [7:0] vd_wdata,
-  output wire   [7:0] vd_rdata
+  output wire   [7:0] vd_rdata,
+  input  wire         vk_clk,          // T257: the VDC read-back (c128_x.v) on the ungated clock: it answers while clk is stopped (§5 fault 3)
+  input  wire  [17:0] vk_req,
+  output wire   [8:0] vk_ans
 );
 
 // ---------------------------------------------------------------------------
@@ -415,6 +426,7 @@ always @(posedge clk)
 wire  [3:0] vic_pix_color_i;
 wire        vic_cpu_reset;
 wire        vic_stall;
+reg         fast_en = 1'b0;         // the 2 MHz mode is on (its sequencer below); the VIC leaves the CPU half to the CPU then (T257 fault 4)
 wire        vic_clk_phi;
 wire        vic_phi2_l;
 wire        vic_phi2_p;
@@ -456,7 +468,7 @@ wire        vic_audio_sample_en;
 wire signed [23:0] sid_audio_sample_word_0;
 wire signed [23:0] sid_audio_sample_word_1;
 
-vicii_kawari #(
+vicii_kawari_c128 #(
   .VIDEO_CLK_FREQUENCY(TMDS_CLK_FREQUENCY),
   .AUDIO_RATE(48_000)
 ) video_kawari_0 (
@@ -466,6 +478,7 @@ vicii_kawari #(
   .reset               (vic_cpu_reset),
   .reset_req           (vic_reset_req || vic_trst),
   .stall               (vic_stall),
+  .fast                (fast_en),
   .clk_phi             (vic_clk_phi),
   .phi2_l              (vic_phi2_l),
   .phi2_p              (vic_phi2_p),
@@ -680,10 +693,12 @@ assign cpu_we   = c8502_we;
 // machine slows to 1 MHz for them. ph counts the clocks since phi2_p. The CPU is clocked (ce_x) at ph 8 and 24 (phi2_h, phi2_l)
 // after a capture of the bus data one clock earlier (cap_x); a cycle started at ph 8 whose address turns out to be io_class is not
 // done in the VIC half: its capture and clock enable are skipped and it is done in the next CPU half like a 1 MHz cycle.
+// The 8502 ignores BA in this mode (cpu_rdy), so the VIC must not take the CPU half: fast_en keeps its AEC with PHI (vicii_c128.v `fast`),
+// a badline's c-accesses and the sprite DMA no longer steal it (T257 fault 4: the CPU took the VIC's screen byte as its own read).
 reg   [5:0] ph = 6'd0;
 always @(posedge clk) if (!vic_stall) ph <= vic_phi2_p ? 6'd0 : ph + 6'd1;
 wire        io_class;
-reg         fast_en = 1'b0, fast_lcyc = 1'b0, fast_hok = 1'b0;
+reg         fast_lcyc = 1'b0, fast_hok = 1'b0;
 wire        fast_req = c128_fast && !c128_n && !z80_act;
 always @(posedge clk) begin
   if (cpu_reset || cpu_paused || reu_dma_active || ext_dma_cyc) begin fast_en <= 1'b0; fast_lcyc <= 1'b0; fast_hok <= 1'b0; end
@@ -778,7 +793,6 @@ wire       sid_hit_bus  = sid_hit || sock_hit != 2'b00;
 wire [7:0] sid_dout_bus = sock_hit != 2'b00 ? sock_dout : sid_dout;
 
 `ifdef SID_REDIP
-assign pot_dis = 1'b0;
 assign sid_hit = 1'b1;
 assign sid_fhit = 1'b0;      // the two-SID reDIP has no op FIFO: every SID access of the turbo CPU is a bus cycle
 assign sid_frd = 8'd0;
@@ -786,7 +800,8 @@ assign sid_f_full = 1'b0;
 assign sid_f_empty = 1'b1;
 assign sid_f_quiet = 1'b1;
 assign sid_lv_data = 8'd0;
-c64_redip_sid c64_redip_sid_0 (
+// T269 D1: the copy of the vendor wrapper that hands out the SID's discharge phase (cores/c64u/c64_redip_sid_pot.v)
+c64_redip_sid_pot c64_redip_sid_0 (
   .clk                 (clk),
   .reset               (cpu_reset),
   .clk_phi             (vic_clk_phi),
@@ -806,7 +821,8 @@ c64_redip_sid c64_redip_sid_0 (
   .sid_pan             (sid_pan),
   .sid_auto_mono       (sid_auto_mono),
   .pot_x               (sid_pot_x),
-  .pot_y               (sid_pot_y)
+  .pot_y               (sid_pot_y),
+  .pot_dis             (pot_dis)
 );
 `else
 c64_trx_sid_c64u c64_trx_sid_0 (
@@ -908,6 +924,7 @@ wire [7:0] cia1_pb_out;
 wire [7:0] cia1_ddrb;
 wire       cia1_tod_out;
 wire       cia1_flag_n;
+wire       cia1_sp_in, cia1_cnt_in, cia1_sp_out, cia1_cnt_out;   // T170: CIA 1's serial register faces the bus's DATA and SRQ (c128_iecfs.v)
 wire       cia1_irq;
 wire       cia1_model = flags[0];
 
@@ -931,10 +948,10 @@ c64_redip_cia #(
   .pb_in     (cia1_pb_in),
   .pb_out    (cia1_pb_out),
   .ddrb      (cia1_ddrb),
-  .sp_in     (1'b1),
-  .sp_out    (),
-  .cnt_in    (1'b1),
-  .cnt_out   (),
+  .sp_in     (cia1_sp_in),
+  .sp_out    (cia1_sp_out),
+  .cnt_in    (cia1_cnt_in),
+  .cnt_out   (cia1_cnt_out),
   .flag_n    (cia1_flag_n),
   .pc_n      (),
   .irq       (cia1_irq),
@@ -1065,11 +1082,17 @@ c64_keyboard #(
 );
 
 // The paddle port in use is the one CIA 1 port A selects (bit 6 = port 1, bit 7 = port 2, as the keyboard's
-// POT lines do); the comparator of a port is OR-ed with the joystick buttons that pull the line.
+// POT lines do); the comparator of a port is OR-ed with the joystick buttons that pull the line. T269 D3: while POT_MODE b0 is
+// set, port 1's two inputs come from the generator (POT_X1 / POT_Y1), timed on the SID's own strobe and discharge phase
+// (cores/c64u/pot_port.v).
 wire pot_sel1 = cia1_pa_out[6] || !cia1_ddra[6];
 wire pot_sel2 = cia1_pa_out[7] || !cia1_ddra[7];
-assign sid_pot_x = joy_pot_x || (pot_sel1 && pot_cmp[0]) || (pot_sel2 && pot_cmp[2]);
-assign sid_pot_y = joy_pot_y || (pot_sel1 && pot_cmp[1]) || (pot_sel2 && pot_cmp[3]);
+pot_port #(.VC20(0)) pot_port_0 (
+  .clk(clk), .cyc(vic_phi2_n && !vic_stall), .dis_i(pot_dis),
+  .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pot_cmp), .btn({joy_pot_y, joy_pot_x}),
+  .mode(pot_mode), .x1(pot_x1), .y1(pot_y1),
+  .charged({sid_pot_y, sid_pot_x}), .dis(), .potx(), .poty()
+);
 
 // ---------------------------------------------------------------------------
 // the cassette port (c64u: the streamer and the recorder are outside, c64u_tape.v)
@@ -1077,7 +1100,14 @@ assign sid_pot_y = joy_pot_y || (pot_sel1 && pot_cmp[1]) || (pot_sel2 && pot_cmp
 
 wire tape_cass_sense_n = tape_sense_n;
 wire tape_act = !tape_cass_motor_n;
-assign cia1_flag_n = tape_read;
+// T170: fast serial. SRQ and DATA into CIA 1's CNT / SP / FLAG, its CNT and SP out onto SRQ and DATA, by FSDIR (c128_iecfs.v)
+wire fs_data_gate;
+wire iec_data_out_a;                    // the machine's DATA pull before CIA 1's serial register adds its own
+assign iec_data_out = iec_data_out_a & fs_data_gate;
+c128_iecfs iecfs (
+  .fs_dir(fs_dir), .c128_n(c128_n), .srq_bus(iec_srq_in), .data_bus(iec_data_in), .cnt_out(cia1_cnt_out), .sp_out(cia1_sp_out),
+  .tape_read(tape_read), .cnt_in(cia1_cnt_in), .sp_in(cia1_sp_in), .flag_n(cia1_flag_n), .srq_out(iec_srq_out), .data_gate(fs_data_gate)
+);
 assign tape_write = cpu_pout[3];
 
 // ---------------------------------------------------------------------------
@@ -1563,7 +1593,7 @@ reg   [7:0] z80_vdc_q = 8'h00;
 always @(posedge clk) if (x_bus_en && !vdc_cen) z80_vdc_q <= vdc_dout;
 wire  [7:0] vdc_dout_a = z80_act ? z80_vdc_q : vdc_dout;
 c64_bus_arbiter_c128 c64_bus_arbiter_0 (
-  .mmu_en(vic_phi2_n && !vic_stall), .ram_bank(ram_bank), .ram_vic(mem_cmd_vic), .vic_bank_tag(mem_vic_tag), .c128_n(c128_n), .z80_n(z80_n_mmu),
+  .mmu_en(vic_phi2_n && !vic_stall), .ram_bank(ram_bank), .ram_vic(mem_cmd_vic), .vic_bank_tag(mem_vic_tag), .c128_n(c128_n), .fsdir(fs_dir), .z80_n(z80_n_mmu),
   .z80io(z80_io_a), .z80_act(z80_act), .fast_lcyc(fast_lcyc), .io_class(io_class), .d4080_n(!x_d4080), .boot64(x_boot64),
   .ram_color_a10(ram_color_a10),
   .vdc_cen(vdc_cen), .vdc_we(vdc_we_a), .vdc_rs(vdc_rs), .vdc_din(vdc_din), .vdc_dout(vdc_dout_a),
@@ -1709,7 +1739,7 @@ c64_bus_arbiter_c128 c64_bus_arbiter_0 (
 
   .sdram_pending (sdram_pending),
 
-  .iec_data_out (iec_data_out),
+  .iec_data_out (iec_data_out_a),
   .iec_clk_out  (iec_clk_out),
   .iec_atn_out  (iec_atn_out),
   .cia2_iec_lines (cia2_iec_lines),
@@ -2093,7 +2123,8 @@ c128_x x (
   .vicie_cs(!vicie_cen), .vicie_we(vicie_we_a), .vicie_a0(vicie_a0), .vicie_din(vicie_din), .vicie_dout(vicie_dout),
   .k_sel(k_sel), .fast(c128_fast),
   .vdc_rgbi(vdc_rgbi), .vdc_ce(vdc_ce), .vdc_hb(vdc_hb), .vdc_vb(vdc_vb), .vdc_il(vdc_il),
-  .vd_clk(vd_clk), .vd_addr(vd_addr), .vd_we(vd_we), .vd_wdata(vd_wdata), .vd_rdata(vd_rdata)
+  .vd_clk(vd_clk), .vd_addr(vd_addr), .vd_we(vd_we), .vd_wdata(vd_wdata), .vd_rdata(vd_rdata),
+  .vk_clk(vk_clk), .vk_req(vk_req), .vk_ans(vk_ans)
 );
 
 endmodule

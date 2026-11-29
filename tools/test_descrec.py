@@ -723,6 +723,83 @@ class CoreSections(unittest.TestCase):
         with self.assertRaises(D.DescError, msg="no apply"):
             D.compile_text(text.replace('apply = "vc20.use_kit"', ""))
 
+    def test_a_folder_setting_is_kind_4_and_reads_back(self):
+        # T266 D5: a folder the person selects (Setting::kind 4) is a text row with the file bit on its time code; it reads back as a text that is a folder
+        text = self.text + '\n[[core_setting]]\nkey = "Kit folder"\nfolder = true\nmaxlen = 60\ndefault = ""\napply = "vc20.use_kit"\n'
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        c = [x for x in r["cset"] if x["key"] == "Kit folder"][0]
+        self.assertEqual((c["folder"], c["file"], c["when"], c["base"], c["apply"]), (True, False, "text", 60, "vc20.use_kit"))
+        self.assertFalse(any(x["folder"] for x in r["cset"] if x["key"] != "Kit folder"))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        for what, extra in (("text", "text = true"), ("values", 'values = ["a", "b"]'), ("pick", 'pick = "x"'), ("reg_bind", "reg_bind = { reg = 1, mask = 1 }")):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(text + extra + "\n")
+        with self.assertRaises(D.DescError, msg="file and folder"):
+            D.compile_text(self.text + '\n[[core_setting]]\nkey = "Kit both"\nfile = true\nfolder = true\napply = "vc20.use_kit"\n')
+
+    def test_a_file_setting_may_name_the_state_of_its_foot_note(self):
+        # T258 D10: note_state rides as a value string behind the file's blank, before the lock state (flag 32 of the time code)
+        base = self.text + '\n[[core_setting]]\nkey = "Kit file"\nfile = true\nwhen = "reset"\napply = "vc20.use_kit"\n'
+        for extra in ('note_state = "vc20.note"\n', 'note_state = "vc20.note"\nlock_state = "vc20.lock"\n'):
+            b = D.compile_text(base + extra)
+            r = D.parse_desc(b)
+            c = [x for x in r["cset"] if x["key"] == "Kit file"][0]
+            self.assertEqual((c["note_state"], c["lock_state"], len(c["values"])), ("vc20.note", "vc20.lock" if "lock" in extra else None, 1))
+            self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertFalse(any(x["note_state"] for x in D.parse_desc(D.compile_text(base))["cset"]))
+        # the reader refuses a note state on a row that is not a file row (the file bit of its time code cleared)
+        import struct
+        b = bytearray(D.compile_text(base + 'note_state = "vc20.note"\n'))
+        row = [x["key"] for x in D.parse_desc(bytes(b))["cset"]].index("Kit file")
+        tab, cnt = struct.unpack_from("<II", b, 24 + 8 * D.ORDER.index("cset"))
+        self.assertGreater(cnt, row)
+        when_at = tab + 36 * row + 4 * 5
+        struct.pack_into("<I", b, when_at, struct.unpack_from("<I", b, when_at)[0] & ~D.FILE_FLAG)
+        with self.assertRaises(D.DescError):
+            D.parse_desc(bytes(b))
+        with self.assertRaisesRegex(D.DescError, "note_state is for a file row"):
+            D.compile_text(self.text + '\n[[core_setting]]\nkey = "Row"\nvalues = ["a", "b"]\napply = "vc20.row"\nnote_state = "vc20.note"\n')
+
+    def test_a_rom_part_carries_its_image_and_its_offset(self):
+        # T258: into = the 1-based spec whose image the file is a part of, at = its byte offset; the put word holds the offset, the flags bits 23:16 the image
+        part = '\n[[rom]]\nrole = "Part"\nnames = ["part.bin"]\nsizes = [4096]\ninto = 1\nat = 0x1000\n'
+        r = D.parse_desc(D.compile_text(self.text + part))
+        self.assertEqual([(x["role"], x.get("into"), x.get("at")) for x in r["rom"] if x["role"] == "Part"], [("Part", 1, 0x1000)])
+        self.assertFalse(any(x.get("into") for x in r["rom"] if x["role"] != "Part"))
+        for what, text in (("put_op", part + 'put_op = "x.put"\n'), ("no at", part.replace("at = 0x1000\n", "")), ("required", part + "required = true\n"),
+                           ("two sizes", part.replace("[4096]", "[4096, 8192]")), ("an image after it", part.replace("into = 1", "into = 14"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(self.text + text)
+        with self.assertRaises(D.DescError, msg="at without into"):
+            D.compile_text(self.text + part.replace("into = 1\n", ""))
+        # the image must be whole and the part must lie inside it: a typo in at is refused, never written past the compose buffer
+        for what, text in (("at past the image", part.replace("0x1000", "0x80000")), ("at + size past the image", part.replace("0x1000", "0xFFFFFFFF"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(self.text + text)
+        n = len(D.parse_desc(D.compile_text(self.text))["rom"])
+        part2 = part.replace("Part", "Part2").replace("part.bin", "part2.bin").replace("into = 1", "into = %d" % (n + 1)).replace("0x1000", "0")
+        with self.assertRaises(D.DescError, msg="a part of a part"):
+            D.compile_text(self.text + part + part2)
+        # the reader refuses the same on a record that was patched
+        import struct
+        good = D.compile_text(self.text + part)
+        at, rom = struct.unpack_from("<I", good, D.HEADER_V5)[0], None
+        while at < len(good):
+            sid, ln = struct.unpack_from("<II", good, at)
+            if sid == D.SEC_ROMS:
+                rom = at + 8
+            at += 8 + ln
+        ew = 3 + D.ROM_SIZES_MAX + D.ROM_NAMES_MAX
+        part_at = rom + 4 + 4 * ew * n                              # the words of the last entry: role, put (= at), flags, sizes
+        img_at = rom + 4                                            # the first entry, BASIC: an image of one size
+        for what, off, val in (("at past the image", part_at + 4, 0x80000), ("an image with two sizes", img_at + 16, 4096), ("a part with two sizes", part_at + 16, 4096),
+                               ("a flag of its own", part_at + 8, (1 << 16) | 1), ("an image after it", part_at + 8, 14 << 16)):
+            b = bytearray(good)
+            struct.pack_into("<I", b, off, val)
+            with self.assertRaises(D.DescError, msg=what):
+                D.parse_desc(bytes(b))
+
     def test_register_bits_with_a_condition_and_up_to_64_bytes(self):
         # a reg_bind setting may have a show_state (its offset sits above the time code) and 64 bytes; a text or a file setting may not be register bits
         vals = ", ".join('"v%d"' % i for i in range(64))
@@ -1451,7 +1528,7 @@ group = "audio_2"
     def test_the_base_table_is_whole_and_current(self):
         rec = D.parse_desc(D.compile_checked(open(os.path.join(self.ROOT, "coreapp", "base_ui.toml")).read(), app_base=True))
         names = {r["group"] for r in rec["group_route"]}
-        self.assertEqual([r["group"] for r in rec["group_route"]], ["video", "audio", "hotkeys", "appinput", "storage", "menu"])
+        self.assertEqual([r["group"] for r in rec["group_route"]], ["video", "audio", "hotkeys", "machine_input", "appinput", "storage", "menu"])
         for p in rec["place"]:
             self.assertIn(p["route"], names, p["op"])
             self.assertIn("group", p)
@@ -1461,6 +1538,39 @@ group = "audio_2"
         self.assertEqual(len(orders), len(set(orders)))
         r = subprocess.run([sys.executable, os.path.join(self.ROOT, "tools", "gen_base_ui.py"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class InputTab(unittest.TestCase):
+    """T273 D4 (S5): the rows every core's F5 Input tab shares have one name, one set of values and the group "input"; the compiler refuses another."""
+    OK = ('[[core_setting]]\nkey = "Joystick ports"\ngroup = "input"\nvalues = ["Normal", "Swapped"]\napply = "x.joy"\n'
+          '[[core_setting]]\nkey = "Mouse Sensitivity"\nlabel = "Mouse sensitivity"\ngroup = "input"\nrange = [1, 16]\ndefault = 8\napply = "mouse.sens"\n'
+          '[[task]]\nlabel = "Map buttons, pad 1"\nop = "menu.pad_map_1"\ngroup = "input"\n')
+
+    def test_the_common_rows_compile(self):
+        D.compile_text(self.OK)
+
+    def test_every_core_toml_of_the_tree_passes(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for core in sorted(os.listdir(os.path.join(root, "cores"))):
+            p = os.path.join(root, "cores", core, "app", "desc.toml")
+            if os.path.exists(p):
+                D._input_rows_check(__import__("tomllib").loads(open(p).read()))
+
+    def test_a_swap_row_outside_the_input_tab_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('key = "Joystick ports"\ngroup = "input"\n', 'key = "Joystick ports"\n'))
+
+    def test_other_swap_values_are_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('["Normal", "Swapped"]', '["Joystick 1 = port 1", "Swapped"]'))
+
+    def test_another_mouse_label_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('label = "Mouse sensitivity"', 'label = "Mouse cursor sensitivity"'))
+
+    def test_another_map_task_name_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('label = "Map buttons, pad 1"', 'label = "Map pad 1"'))
 
 
 class Elements(unittest.TestCase):
@@ -1675,6 +1785,29 @@ class TomlANames(unittest.TestCase):
         r = D.parse_desc(D.compile_text(open(VC20).read(), VC20))
         self.assertEqual((r["freeze"]["reg_status"], r["video"]["reg_fb_base"], r["video"]["fb_base"]), (0xA4, 0xC4, 0x01D00000))
         self.assertEqual([c["reg_bind"]["reg"] for c in r["cset"] if c.get("reg_bind")], [0xA1, 0xA2, 0xB0])
+
+
+class IecTracePage(unittest.TestCase):
+    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` of cores/c128/app/gateware.toml is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
+    holds them as P_* numbers and the page's base as IECTRACE_PAGE: they are the block's."""
+    ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    NAMES = {"id": "P_ID", "version": "P_VERSION", "depth_log2": "P_DEPTH", "tick_hz": "P_TICK_HZ", "ctrl": "P_CTRL", "ev_total": "P_TOTAL", "live": "P_LIVE", "cnt_atn": "P_CNT_ATN",
+             "cnt_clk": "P_CNT_CLK", "cnt_data": "P_CNT_DATA", "cnt_srq": "P_CNT_SRQ", "rd_idx": "P_IDX", "rd_data": "P_DATA"}
+
+    def test_the_offsets_of_the_reader_are_the_blocks(self):
+        with open(os.path.join(self.ROOT, "cores", "c128", "app", "gateware.toml")) as f:
+            doc = D.toml_loads(f.read())
+        blk = [b for b in doc["block"] if b["name"] == "iectrace"]
+        self.assertEqual(len(blk), 1)
+        with open(os.path.join(self.ROOT, "coreapp", "src", "iectrace.cc")) as f:
+            code = f.read()
+        with open(os.path.join(self.ROOT, "coreapp", "src", "iectrace.h")) as f:
+            head = f.read()
+        defs = {m.group(1): int(m.group(2), 0) for m in re.finditer(r"^#define\s+(P_[A-Z_]+)\s+(0x[0-9A-Fa-f]+)", code, re.M)}
+        props = {p["name"]: p["offset"] for p in blk[0]["property"]}
+        self.assertEqual({self.NAMES[k]: v for k, v in props.items()}, defs)
+        page = int(re.search(r"#define\s+IECTRACE_PAGE\s+(0x[0-9A-Fa-f]+)", head).group(1), 0)
+        self.assertEqual(blk[0]["address"] & 0xFFFF, page)                   # the window's low 16 bits: the core's register window offset
 
 
 class ExampleCore(unittest.TestCase):

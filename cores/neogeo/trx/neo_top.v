@@ -76,7 +76,14 @@ module neo_top (
     output wire [15:0] c_wdf_mask,
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
-    input  wire        c_rd_valid
+    input  wire        c_rd_valid,
+    // T259 P6: the machine's own raster for the A/V port in the flat build's top.v (sys_clk, high = active): line sync, vertical sync, composite
+    // sync, window, colour
+    output wire        av_hs,
+    output wire        av_vs,
+    output wire        av_cs,
+    output wire        av_de,
+    output wire [23:0] av_rgb
 );
     // ---------------------------------------------------------------- the clock
     wire clk48, locked48;
@@ -210,6 +217,13 @@ module neo_top (
     wire [26:0] pw_addr;
     wire [127:0] pw_data;
     wire [15:0] fb_over_w;
+    // the A/V port's raster (T259 P6): the machine's own picture before the frame writer, as it makes it - every pixel (ce_pix, 6 MHz) with its colour
+    // (neo_core: the palette word, shadow applied), the LSPC's HSYNC (videosync.v: low = active, 4.7 us), neo_core's vertical sync (rebuilt as upstream
+    // does, high = active) and the blanking: 384 pixels a line (15.625 kHz), the LSPC's frame (59.19 Hz, or 50 Hz at the machine's PAL setting,
+    // videosync.v VMODE). The composite sync is the line sync or the vertical sync. Crossed into sys_clk.
+    wire ax_hs = ~hsync;
+    av_xclk avx (.wclk(clk48), .we(ce_pix), .hs(ax_hs), .vs(vsync), .cs(ax_hs | vsync), .de(~(hblank | vblank)), .rgb({pix_r, pix_g, pix_b}),
+                 .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
     neo_pixw pixw (
         .sys_clk(clk48), .sys_rst(rs48[1]), .dotst(ce_pix), .rgb565({pix_r[7:3], pix_g[7:2], pix_b[7:3]}), .hblank(hblank), .vblank(vblank),
         .quiet(pw_quiet), .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over_w), .seen_cols(seen_cols[9:0]), .seen_lines(seen_lines[9:0]),

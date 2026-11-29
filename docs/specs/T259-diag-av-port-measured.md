@@ -2,7 +2,7 @@
 
 **Status:** BUILT (P1-P4, P6) and on `integration`; board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
 the output for the host, the C128 and the C64SCPU is built from the standards (P5, its own change); chroma and composite are seen
-when it is built. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
+when it is built. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). P5 built 2026-11-28 on `t259-p5` (§5): the gateware half (`av_port`, `av_guard`; host, C128, C64SCPU; benches pass) and the app half (the settings of every core, D8, D12, D13, with T235 D4; host S-Video); open: the D11 trigger (question 5), the full build, the board. Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
 Alex's request, for MultiCore to register and build; T259 was kept for it (Alex, 2026-11-23). Registered 2026-11-24, Alex
 (translated): "ok, let an agent build this on an extra branch (T259) into the diag core please. I get the cable today/tomorrow
 and can test it."
@@ -245,6 +245,22 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   Names (the walk texts say A = R, B = G, C = B); a playground value leaves the row's label as it was; the GOOD answer of the avrgb and
   avsync choice questions is form only (said in the files); `NTSC-50.rix01` is NTSC at 50 Hz, `NTSC-60.rix02` NTSC at 60 Hz, as §1 reads.
 
+- **D18 (Alex, 2026-11-28): P5 (the analogue output, with T235 D4) is built in parallel with the board fixes of main-3624ec20.** Shown
+  that P5 is foundation work (a full build of every core) and that the rule of 2026-11-16 holds everything else while such a bundle is
+  open, Alex (translated): "A and B can run in parallel, can't they?" - "Yes, do it." So the board fixes (Neo Geo, the Atari's BASIC
+  setting and menu key, the C128 port of `c128-integ`) merge into `integration` while P5 is open; P5 is rebased onto `integration` before
+  its one full build. With it (translated): "more coding, less iterative testing. That is annoying."
+- **D19 (Alex, 2026-11-28): every core gets the analogue output, not only the three of D7.** Told that P5 builds it into the host (and
+  through it the DFX cores, D10), the C128 and the C64SCPU only, Alex (translated): "But the analogue video should go into every core.
+  All of it. That is the purpose of 259 ???" and "all cores. I said that clearly, in my view." D7 named who comes first, not who is
+  left out; D2 stands. So P6: the ten large cores without it (amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet, zx, zxnext) get
+  `av_port` and `av_guard` with their own picture path, the A/V capability bit and the Analog row, in one full build together with the
+  gateware of #146, so that 0.3.0 waits for one build, not two. P5 (PR #173) merges as it is: P6 builds on it.
+- **D20 (Alex, 2026-11-28, on D11's trigger, open question 5 of P5): no "Primary out" setting.** Alex (translated): "I don't get it.
+  If I want analogue, I set it to 'analog' or 540p." The person who watches the analogue port picks the 576p (PAL, canvas 720 x 540,
+  D17) or 480p (NTSC) Picture row; the canvas follows that row as `coreapp/src/video.cc` already does, and Analog (D12) switches the
+  port itself. D11 needs no trigger of its own.
+
 ### Open questions for Alex
 
 1. ~~Does the RGB mode (P2) become a setting of the cores?~~ Answered: D2.
@@ -255,6 +271,7 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
    optional; native timings kept (Amiga 15 kHz PAL/NTSC with interlace and hires, SNES 240p/288p and interlace); one common layer in
    `cores/common/` (in: RGB pixel, sync, blank, timing; out: the C64U DAC map, levels, optional PAL/NTSC encoding); the tap before the
    HDMI scaler; 31 kHz Amiga modes never reach a 15 kHz TV unchecked; DSP and LUT cost measured per core. Under review (2026-11-27).
+5. ~~D11's trigger.~~ Answered: D20 (the 576p / 480p Picture row; no "Primary out" setting).
 - **D16 (Alex, 2026-11-27, on Rick's two requests of #73): both go into the diag core now.** Alex (translated): "Well, the one is a
   'mini' thing in the test in the diag core, isn't it? The other should be doable in the .toml or the diag app too." So: the
   Subcarrier trim gets a step of about 4 Hz (`diag_avout.v`: the trim adds trim x 8 to the increment instead of trim x 64; the panel
@@ -389,3 +406,154 @@ REST key log is on #73, not in this repository)**
   and in the .toml; with one, none; `test_avpresets` wants trim 15 / 31), `test_portdiag: 60 checks, 0 failed`, `test_diag_avtrace: 83 checks, 0 failed` (golden `diag_av_trace.txt`
   regenerated: only the trim register writes change). `cores/diag/sim/avregs/run.sh`: `PASS tb_avregs errors=0 checks=63`, `PASS tb_avsync errors=0 checks=146`
   (`tb_avregs.v` now expects trim x 8: +5 adds 40, -3 subtracts 24). `diag_avmap` does not use the trim and was not run; yosys parses `diag_avout.v` clean.
+
+**P5 built (2026-11-28, branch `t259-p5-gw` from `integration` 7e957e0e; the gateware half, the settings rows are the app agent's; no Vivado run yet, the pipeline's full build is the timing and room proof)**
+
+What is where:
+- `cores/common/av_port.v`, the foundation block (D9, D14). In: an RGB stream (8 bits a colour), the line's sync `hs`, the composite sync `cs`, the window
+  `de`, all in sys_clk; the System Mode `vmode` (the clock) and the raster's rate `v60`. Out: the three words in the names map and the two pins, as I/O flops.
+  - mode 1 RGB: T265 P4's (x 11/16, 0 outside the window, SYNCn = csync, FB high).
+  - mode 2 S-Video (D12): luma on G, chroma on B, composite on R at once; FB low; SYNCn = csync.
+  - mode 0 and 3: every word 0, SYNCn high, FB low.
+  - Parameter `DSP` (D5, D14): 0, the default, the seven multiplications in LUTs (the standard block); 1 = in DSP48s, for a core whose room needs
+    it. The same numbers either way (the bench runs both).
+- `cores/common/av_guard.v`, the timing guard (D9 amended). Parameters: `F_CLK` (32 MHz), `LINE_MIN` / `LINE_MAX` (15,000 / 16,500 Hz), `FIELD_MIN` /
+  `FIELD_MAX` (45 / 65 Hz), `SETTLE` (2 good fields). `ok` falls in the clock a line or field period leaves the band or no edge comes within the longest
+  period; it rises after `SETTLE` good fields in a row. The caller gives the port mode 0 while `ok` is low.
+- Host: `host/av_rgb.v` feeds av_port (DSP 1) from its raster; mode 2 fetches the window as mode 1 does. `host/hdmi_out.v` takes `vmode_sys` (top.v had it)
+  for the subcarrier. `host/mode_req.v`: comment only, the register held all four bits already. `host/build.tcl` reads `$common/av_port.v`. Host pin updated
+  (D10 is Alex's go for the host's encoder).
+- C128 and C64SCPU: `c128_avout.v` / `c64scpu_avout.v` keep the raster from the VIC and the palette, cross the mode into sys_clk and drive av_port (DSP 1)
+  behind av_guard. top.v wires AVID_R/G/B, SYNCn and FB straight from it (SYNCn and FB were tied to 1 / 0). Deleted: `c128_yc.v`, `c128_avpins.v`,
+  `c64scpu_yc.v`, `c64scpu_avpins.v` and the bench `c128_avpins`. Their `mono/host` copies: `mode_req.v`, `hdmi_out.v` (FROM says what).
+  `core.toml` sources drop `vendor/mister` (no build reads it now).
+- The diag core is not touched (D6: the measuring tool).
+
+The register as each bitstream sees it (0x4F0A of the overlay window, `overlay_mode_status.av_mode` in `coreapp/gateware/host.toml`):
+- **Host** (also the picture of the DFX cores apple2, atari800, vc20: the host scans their frame buffer out, D10, D15): read and write, b1:0 mode,
+  b3:2 standard (0 follows the core's measured raster, 1 = 50 Hz, 2 = 60 Hz, 3 = as 0), status bit 6 of 0x4F06 set, power-up 0x01. It keeps its value across a core swap.
+- **Large cores** are one flat bitstream with their own copy of the host files. The core app writes the same address; it lands in the copy's `mode_req`.
+  The register starts at 0x01 with the core's bitstream; the host's value is not carried over, so the app writes the value it resolved (D13, "from Host")
+  after the start. The standard bits are held but not used: the VIC's raster and the System Mode decide (D8).
+  - C128: the copy is the host's `mode_req.v` (version 2, bit 6 set): 0x4F0A reads back.
+  - C64SCPU: write only. A read of 0x4F0A stays the scale (T222), and the version stays 3 (4 would claim the Frame follow register,
+    `app/video/videomode.cc`). The app must not poll 0x4F0A back on a gateware with the C64-type flag.
+  - The other large cores have no analogue output. Their copies ignore a write of 0x4F0A (version 1, or the Amiga's version 4); a read there is
+    not the A/V register.
+
+Taken from the standards while building (no knob for the person):
+- PAL or NTSC is the raster's rate (D8): 50 Hz goes out as PAL, 60 Hz as NTSC, so the System Modes PAL-60 and NTSC-50 give NTSC and PAL. The
+  subcarrier's increment is one of eight constants (two standards x the four System Mode clocks of `mode_ctl.v`), each within 0.25 Hz (review 2026-11-28: against the MMCM's exact clocks, `tools/mmcm_drp_gen.v`, PAL on PAL-60's clock is 0x8a9009, 0.20 Hz; 0x8a9008 was 0.29 Hz off; the other seven are the rounded values, at most 0.22 Hz).
+- Levels (D6): sync 0, blanking 77, white 252 in luma; chroma about 128. NTSC has no 7.5 IRE set-up (black = blanking), as Rick's 1702 ran (11-27);
+  the T140 encoder had used blanking 73 for NTSC.
+- Burst: 38 codes amplitude (half the blanking level: 0.3 V peak to peak PAL, 40 IRE NTSC). PAL at 135 / 225 degrees with the V switch, from 5.6 us
+  after 0H for 10 cycles; NTSC at 180 degrees from 5.3 us for 9 cycles. None while the composite sync is low.
+- V sign: the standard's (the burst's V side is the line's V sign). T140's `VINV = 1` (the Sony, 2026-10-31) is not carried over: it was found on the
+  scan-group map, where the words were scrambled. The bench decodes the hue against the burst as a TV does.
+- Composite clamps at 255: the DAC's top is 1.02 V, the standard's 100 % yellow and cyan reach 1.23 V.
+
+Cost (Yosys 0.70 `synth_xilinx -family xc7 -flatten`, `nice -n 15` on the Mac; LUT = LUT1-6 + INV + SRL16E):
+
+| block | LUT | FF | DSP48E1 | CARRY4 |
+|---|---|---|---|---|
+| `av_port` DSP = 1 | 255 | 182 | 7 | 43 |
+| `av_port` DSP = 0 | 774 | 325 | 0 | 82 |
+| `av_guard` | 42 | 40 | 0 | 11 |
+| host `av_rgb`, before -> after (4 RAMB36 both) | 494 -> 694 (+200) | 395 -> 544 | 0 -> 7 | 79 -> 113 |
+| `c128_avout` with encoder and palette, before -> after (with the guard) | 463 -> 421 (-42) | 250 -> 261 | 8 -> 7 | |
+
+DSP = 1 for all three users (D14: the alternative where a core needs it; all three do). The LUT variant costs 520 LUT more. Shift-add would
+replace only the five constant multiplications (the matrix, U, V); the two of the carrier (U x sine, V x cosine) are variable x variable.
+- Host: `pb_l1` 13,735 of 17,400 LUT (T265) goes to about 13,935 (80.1 %) with DSP = 1 and to about 14,455 (83.1 %) with DSP = 0. Placement failed at
+  83.1 % before (`host/build.tcl:207`). `pb_l1` uses 24 of its 80 DSP48 sites (T265 P4 report); no core can use them.
+- C128 and C64SCPU: their limit is slices (C128 99.7 %, T194; C64SCPU 96 %, T227); they use 12 and 30 of 120 DSP48s. The T140 encoder used 8 DSP48s,
+  the new one 7.
+- The C64SCPU's numbers are the C128's: the same two modules, the same wrapper.
+
+Benches (run once each on the Mac, `nice -n 15`, Icarus Verilog; registered in `ci/sims.txt`, lane host):
+- `avport` (`ci/sim_iv.sh avport/tb_av_port.v -y cores/common`, 2 min 42 s): four checkers, one per System Mode clock, DSP = 1 in modes 1 and 3,
+  DSP = 0 in 0 and 2. Every clock of one S-Video frame: luma bit-exact (77 + 11/16 of BT.601 Y), composite = clamp(luma + chroma - 128), sync
+  (luma 0, chroma 128, SYNCn low exactly in the sync), FB low; burst position, length, level on every line, its phase line to line, the hue of
+  six bars decoded against the burst as a TV does; the subcarrier by a least-squares fit over the zero crossings of a frame. One RGB frame
+  (x 11/16, black outside, SYNCn, FB high). 5,000 clocks off (all 0, SYNCn high, FB low). Report lines:
+  `M1 NTSC on 32.725694 MHz: fsc 3579545.460136 Hz (standard 3579545.454500, 0.005636 Hz off) from 31422 crossings over 40898.000000 cycles; burst from clock 173..173 to 254..254 after 0H (window 170..176, 8.969183 cycles), peak to peak 76..76, on 260 lines, 0 bad; burst phase line to line 259 measured, 0 bad; hue on 360 bars, worst 1.636145 deg, worst vector error 2.879268 %, 0 bad`
+  `M2 NTSC on 32.765152 MHz: fsc 3579545.252915 Hz (standard 3579545.454500, -0.201585 Hz off) from 31386 crossings over 40849.000000 cycles; burst from clock 173..173 to 254..254 after 0H (window 170..176, 8.958382 cycles), peak to peak 76..76, on 260 lines, 0 bad; burst phase line to line 259 measured, 0 bad; hue on 360 bars, worst 1.360512 deg, worst vector error 2.407126 %, 0 bad`
+  `M0 PAL  on 31.527778 MHz: fsc 4433618.651755 Hz (standard 4433618.750000, -0.098245 Hz off) from 51167 crossings over 64579.000000 cycles; burst from clock 177..178 to 246..247 after 0H (window 173..179, 9.984431 cycles), peak to peak 76..76, on 309 lines, 0 bad; burst phase line to line 308 measured, 0 bad; hue on 360 bars, worst 1.406957 deg, worst vector error 2.471748 %, 0 bad`
+  `M3 PAL  on 31.584821 MHz: fsc 4433618.690755 Hz (standard 4433618.750000, -0.059245 Hz off) from 51081 crossings over 64461.000000 cycles; burst from clock 177..178 to 246..247 after 0H (window 173..180, 9.966399 cycles), peak to peak 76..76, on 309 lines, 0 bad; burst phase line to line 308 measured, 0 bad; hue on 360 bars, worst 0.871631 deg, worst vector error 1.688249 %, 0 bad`
+  `M1: 240 S-Video window lines, 240 RGB window lines, 5000 off samples; 3924997 checks ok, 0 failed` (M2 the same; M0 and M3: 288 lines,
+  4486831 checks ok, 0 failed), `PASS tb_av_port`.
+- `avguard` (`ci/sim_iv.sh avport/tb_av_guard.v -y cores/common`, 3 min 12 s): the default guard in front of av_port, a 31 kHz guard beside it:
+  `phase 1 PAL 2016 x 312: lit from clock 1886979 (dark until 1886978), 1257981 clocks lit / 1886978 black since`
+  `phase 2 31 kHz 1008 x 525: 0 lit / 3173169 black from the second line on; the 31 kHz guard: lit from 1587602, 1587599 lit / 1585570 black`
+  `phase 3 PAL again: lit from clock 1886979 (dark until 1886978)`
+  `phase 4 2016 x 156 (100 Hz): 0 lit / 943473 black after the first short field`
+  `phase 5 NTSC 2080 x 263: lit from clock 1641123 (dark until 1641122)`
+  `phase 6 stopped: 0 lit / 97852 black after 2149 clocks`
+  `PASS tb_av_guard`
+- `c128_avout` (`sh cores/c128/sim/run_avout.sh`, Verilator 5.052, the C128's wrapper with the guard and av_port, mode 2): luma on AVID_G,
+  chroma on AVID_B, composite on AVID_R; levels, burst, bars, PAL alternation and hue in the four System Modes, after the guard opened:
+  `M3 PAL : 1277 lines, 15 serrated, 5 frames, D=10 clocks, 12164 checks ok, 0 failed`
+  `M2 NTSC: 1459 lines, 18 serrated, 6 frames, D=10 clocks, 14602 checks ok, 0 failed`
+  `M1 NTSC: 1456 lines, 18 serrated, 6 frames, D=10 clocks, 14578 checks ok, 0 failed`
+  `M0 PAL : 1273 lines, 15 serrated, 5 frames, D=10 clocks, 12132 checks ok, 0 failed`
+  `PASS run_avout`. The C64SCPU's wrapper is the same file but for the module name; no bench of its own.
+- Yosys lint (`read_verilog -noautowire`, `hierarchy -check`, `check -assert`) of `av_port.v` and `av_guard.v`; `-noautowire` parse of every
+  touched module and the three `top.v` (host, C128, C64SCPU): no error.
+
+Not checked (nothing ran but the benches above and Yosys):
+- Vivado: timing and room of the host (pb_l1), the C128 and the C64SCPU. The pipeline's full build is the proof (`cores/common` is in every host and
+  large-core key).
+- The benches `avrgb` and `hdmi_out` (tier 2; their run scripts and instances follow the new port): both compile with Icarus, neither ran.
+- A picture on a set: the Sony over SCART RGB (mode 1) and the 1702 on luma/chroma and composite (mode 2), PAL on a Y/C set.
+
+Board steps for Alex (one session, the package of this branch; the app half sets the register):
+1. Host menu, A/V Out = RGB, the Sony on SCART: the picture as before (T265 P4), the TV switches to RGB by itself (FB).
+2. Host menu, A/V Out = S-Video: the 1702 on the Y/C cable shows the host menu in colour, then on the composite cable (the same output, the R
+   word) in colour too. At System Mode PAL the analogue picture is PAL 50 Hz, at NTSC it is NTSC 60.
+3. Start the C128 (it powers up in RGB, see the known consequence in §5: set Analog, or the host's F8 Analogue out, to S-Video for a Y/C or composite set) with S-Video: the 1702 shows the C128's 40-column screen in colour on Y/C and on composite; switch the System Mode to NTSC (and
+   PAL-60, NTSC-50 if at hand): the set keeps the picture (NTSC for 60 Hz, PAL for 50 Hz). Then RGB on the Sony: the C128's picture over SCART RGB.
+4. The C64SCPU: the same as step 3, one standard is enough.
+5. Off: no picture on either set.
+
+**P5, the app half (2026-11-28, branch `t259-p5-app`; D8, D11-D13, D17, D18; T235 D4 with it).** The gateware half (the S-Video / composite encoder) is another branch; the register contract is host 0x4F0A, `[1:0]` 0 off, 1 RGB, 2 S-Video (luma on G, chroma on B, composite on R), 3 reserved, `[3:2]` the standard as before.
+- **Every core, generic (D24):** the item `Analog` (`coreapp/base_ui.toml`, op `analog.apply`, `picture.cc`): `from Host` (default, D13), `Off`, `RGB`, `S-Video`, in the F5 Video page under Picture. It exists when the gateware sets status bit 6 of 0x4F06 (`GW_F_AV`, `video_gw_has_av`, `PictureEnv::av`; the version does not say, review finding 1); `from Host` reads the host's value
+  from the `video=` line of `/Flash/boot.cfg` (`bootcfg_text_av`, RGB when there is no file or line) every time it is applied, so a change of the host's row counts; Off, RGB, S-Video write 0, 1, 2 (`video_set_av_gateware`, standard bits 0, no read-back: 0x4F0A reads the scale in use on a VIC-scaler gateware). The Picture item is T235 D4's list (D12: `Default from Host`, `Default from EDID`, the resolutions the screen names). PAL / NTSC is the System Mode only: the list has no rate choice.
+- **The host (F8 `Analogue out`, `host-app/software/hostapp/`):** the row is `Off`, `RGB`, `S-Video` (LEFT / RIGHT / RETURN step through them, a choice item `settings.av` with `set.av` / `set.av_prev`); `boot.cfg` `video=<sys>,<hdmi>,<av>` takes `2` for S-Video (RGB is still not written, `0` is off); an older host reads `2` as RGB; `hv_av_apply(mode)` writes 0x4F0A with mode 0..2.
+- **Not built, a question for Alex (D11):** the 576p / 480p canvas when the analogue port is the main output. The trigger the spec names, "Primary out: HDMI / Analog" of the TRX64U-FW session, is not a setting in this repository (no row, no register, no `boot.cfg` field); `trx_canvas_for` and `video_place_menu` choose the canvas from the HDMI mode only. Nothing was invented for it.
+- **Evidence:** `test_gwstatus: 88 checks, 0 failed` (the register), `test_picture: 270 checks, 0 failed`, render bench shared `11046 checks, 0 failed` (the `Analog` row: starts at from Host and writes the host's S-Video, steps Off / RGB / S-Video write 0 / 1 / 2, from Host again reads the changed `boot.cfg`), `test_bootcfg: all ok`, `test_hostcore: 897 passed, 0 failed`, `run_hostvideo: ok`. Pictures from the menu simulator, which has no gateware and so shows the Analog row only with `--av` (`tools/menusim/run.sh nes --av --keys F5,2,FIND:Analog`: a picture of the row, not of a core that has the register; `--host --keys F8,DOWN,DOWN,RIGHT`). `hostsim.cc` got the stub of `guard_info()` its link was missing.
+- **Not checked:** the RISC-V build, the UX review in ue2emu, the other tests of the host group, the units of the cores not named in the per-core line below, any board.
+- **The gate of `Analog` (2026-11-28, corrected after review):** the first reading, "version >= 2", was wrong: the Amiga 500/1200 `mode_req` report version 4 and do not decode 0x4F0A, so the row showed there and did nothing. The gate is now a capability: status bit 6 of 0x4F06 (`GW_F_AV` 0x40, bits 6:5 were 0), set in exactly the three gateware copies that decode 0x4F0A (`host/mode_req.v`, `cores/c128/mono/host/mode_req.v`, `cores/c64scpu/mono/host/mode_req.v`); `video_gw_has_av` is `st.present && (st.flags & GW_F_AV)`, and the host app's own F8 write (`hostvideo_board.cc`) tests the same bit. `test_gwstatus`: versions 1, 2 and 4 without the bit give no row, with the bit a row. A gateware older than this bit has no Analog row until it is rebuilt. The host bench `host_modepath` (`host/sim/modepath/tb_modepath.v`) still wanted bits 6:5 = 0 and was red on integration from this change (run 46210936582,
+  `FAIL status flags 01001111`); it now wants bit 6 = 1 and bit 5 = 0 (2026-11-29, local run: `PASS modepath`). The same check in the C64SCPU copy's bench
+  `c64scpu_mode_req` (`cores/c64scpu/sim/hdmi/tb_mode_req.v`) likewise (`PASS mode_req: path`, `: i2c`, `: scale`).
+- **Known consequence of D13 (2026-11-28, review):** the C128 and the C64SCPU power up in RGB and "from Host" takes the host's default, RGB (T265 D9), so a Y/C or composite set shows no picture from these two cores until the user sets **Analog** (F5 Video) or the host's F8 **Analogue out** to **S-Video**. Decided by D13, not changed; the line is in the release notes of both cores (`tools/release_notes_mc.py`, PARAS) and in the board steps.
+- **Contract facts from the gateware half (t259-p5-gw, 0c96e7199), checked in the app (2026-11-28):** (1) C128 and C64SCPU power up with 0x4F0A = 1 (RGB) in their own bitstream, so the resolved `Analog` value is written at every start: `picture_start` calls `analog_apply` for every core that has the item (generic, no per-core code), `from Host` resolved from the third `video=` field of `boot.cfg`; the render bench `analog_menu` resets the recorder to -1 and checks the write at start (from Host = 2 with S-Video in `boot.cfg`; a stored Off writes 0), not only after a row change. (2) 0x4F0A is write-only on the C64SCPU (a read returns the scale, T222; its status version stays 3): no code path reads 0x4F0A as the A/V value (`video_gw_set_av_io` only writes; the host writes it in `hostvideo_board.cc`). The one read of 0x4F0A is the T222 scale poll (`GW_SCALE_AT`, `video_gw_set_scale_io`), which wants exactly the scale. The gate is status bit 6 of 0x4F06 (see the gate paragraph above).
+- **Picture page wording (2026-11-28):** the one row "576p / 480p" is named for the machine's rate on the page and in the chip (`page_name`, `picture.cc`): "576p" in the 50 Hz family, "480p" in the 60 Hz one; the stored value text stays "576p / 480p" (a .cfg label). The foot line says only what is true: `The rate follows the System Mode: PAL 50 Hz.` plus, when rows keep their own rate (a PC mode has a 60 Hz row only), `800 x 600, 1024 x 768 and 1280 x 1024 run at 60 Hz.`, the names taken from the page's rows; the count of modes appears only when no row differs (`Your screen offers 3 modes. Nothing changes until you pick one. The rate follows ...`).
+- **A chosen resolution takes the row `resolve_pick` gives (2026-11-28, found while rewriting the per-core copies):** before, an explicit resolution asked the gateware for `video_mode_index(hdmi, g_msys)`; for 800 x 600 / 1024 x 768 / 1280 x 1024 on a PAL machine that is row 3 / 4 / 5, which the 50 Hz half of the table does not have (the PC rows are 9 / 10 / 11). `target()` now uses `resolve_pick` for it (the table row of the machine's family, a PC mode its 60 Hz row, the other family when the screen names nothing in the machine's, Q6), the same function Default from Host and Default from EDID use. One hunk in `coreapp/src/picture.cc`; the per-core and shared tests expect it.
+- **Per-core copies (2026-11-28):** `cores/{nes,atari800,c64scpu}/app/tests/test_picture.cc`, `cores/{nes,atari800}/app/tests/test_pictfollow.cc`, `cores/nes/app/tests/test_hotkeys.cc` (the fixture's value list), `cores/nes/app/tests/render.h` (the closed row reads `Default from Host`), `cores/{amiga,amiga1200}/app/tests/test_scale.cc` (`pv()` and the loop over every value), the `golden/keywalk_nes.txt` hashes (the Picture labels) are on the new list; `cores/amiga1200/app/tests/render.h` needed no change. Their runs are in the report of the commit.
+
+### P6 (D19), built 2026-11-28 on `t259-p6`: the ten other large cores
+
+Built without benches (Alex, 2026-11-28, translated: "Just build the stuff in, off to the builder. Forget this whole test aria."): each
+core's changed Verilog parsed with yosys (`-noautowire`, `hierarchy`, `proc`: no implicit net), `contract_ports --check` (247 ports plus
+the core's extras), `core_toml --check`, `check_large_copies`, `layers_check`, `host_pin --check` (the host unchanged). Every core: its
+`mono/host/` copy's `mode_req` answers 0x4F0A (reset 0x01 = RGB) and sets status 0x4F06 bit 6, so the Analog row shows; `avid_pins.xdc`
+(the C128's) read in `build_mono.tcl`; AVID_CLK through an ODDR; `av_guard` with its default band (lines 15.0-16.5 kHz, fields 45-65 Hz);
+`av_port #(.DSP(1))` in sys_clk; NTSC when a field has fewer than 288 lines (D8). The FROM file of each copy names the edit.
+
+| Core | Picture path (native raster before the HDMI scaler) | What av_port gets |
+|---|---|---|
+| amiga, amiga1200 | minimig `_hsync`/`_vsync`/`_csync` (with serration, `agnus_beamcounter.v:421`), Denise RGB and blanking, in sys_clk (`amiga_core.v:327`, A1200 `:340`) | 15.6 / 15.7 kHz, 312/313 or 262/263 lines, interlace native; lores, hires, superhires dots as they are; 31 kHz modes black by the guard |
+| snes | the PPU samples the frame writer takes, HSYNC/VSYNC/HDE/VDE (`snes_core.v:304`), through `trx/av_xclk.v` from cpu_clk | 262/263 at 60 Hz, 312/313 at 50 Hz, PPU interlace kept |
+| nes | every PPU dot with its `nes_pal` colour and the PPU's syncs and blanking (`nes_core.v:279`), through `trx/av_xclk.v` | 341 dots x 262 (NTSC) or 312 (PAL/Dendy) |
+| neogeo | `ce_pix` (6 MHz), LSPC HSYNC (taken active low, a NAND: `videosync.v:215`, not simulated), the rebuilt VSYNC (`neo_top.v:224`), through `trx/av_xclk.v` from clk48 | 15.625 kHz, 59.19 Hz or 50 Hz |
+| c264 | the TED's `csync`/`hsync`/`vsync` and blankings (`ted.v:1290-1343`), `colors_to_rgb` (`c264_core.v:201,320-325`) | 15.56 kHz, 312 (PAL TED) or 262 lines |
+| cpc | `color_mix`'s registered outputs with the Gate Array's HSYNC/VSYNC, csync = hs xor vs (`cpc_core.v:309,316`) | 15.64 kHz, the lines the CRTC programs (312 standard) |
+| zx | the ULA's HSync/VSync/HBlank/VBlank and I,R,G,B (`zx_core.v:217-225,385-392`) | 15.6 kHz, 312 (48K) or 311 (128K) lines, 50 Hz |
+| zxnext | `o_RGB`, `o_RGB_HS_n`/`VS_n`/`BK_n` at the dot strobe (`zxn_core.v:212,268-273`), `mono/zxnext_avout.v` through `trx/av_xclk.v` from cpu_clk | 15.6 kHz, 50 / 60 Hz (the scan doubler is not in this port) |
+| pet | no 15 kHz raster (`pet_vid.v:39`: 800 dots a line at 39.4 kHz): the host's scan-out `av_rgb.v` in its copy (with host/'s `hdmi_out.v`, `pix_layer.v`, `mode_req.v`), the standard from the PET's 50/60 Hz setting (`av_v60`) | 312 / 263 lines from the frame buffer, 400 source lines averaged to 200 |
+
+`av_xclk.v` (an 8-entry async FIFO, one write per dot, one sys_clk of edge jitter) is a copy in the `trx/` of each core that needs it, not
+in `cores/common`: a new file there changes the host pin (T94 D13) and would route the host again. Known behaviour for the board: a
+stopped machine (Freeze, a System Mode switch, a pause) stops its raster, the guard turns the port black; memory stalls (SNES, NES,
+Neo Geo, Next, the Amiga's elastic ce28) stretch native lines and may show as line jitter. Not proven: Vivado room and timing per core,
+every picture on a television (Alex's board steps).

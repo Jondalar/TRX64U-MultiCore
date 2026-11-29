@@ -54,6 +54,7 @@ module hdmi_timing (
     wire do_align = align && hm_locked(m);
     // T164 run 1126 (cpc -0.165 ns, nes -0.039 ns at 150 MHz: m -> table -> four-term sums -> vtot_m1 / htot_m1): the row is registered
     // before the sums. One clock more for the derived values; m is captured while rst and is stable for many clocks before rst falls.
+    // T259 P6 (this copy only): htot_m1, vtot_m1 and ey_e are two-term sums of the registered xact0 / yact0, so they settle a clock later still.
     reg  [104:0] row = 105'd0;
     always @(posedge clk) row <= hm_row(m);
     wire [6:0]  r_vic   = row[104:98];
@@ -79,12 +80,12 @@ module hdmi_timing (
         rate <= hm_rate(m);
         hfp <= r_hfp; hs0 <= r_hfp; hs1 <= r_hfp + r_hsync;
         xact0 <= r_hfp + r_hsync + r_hbp;
-        htot_m1 <= r_hfp + r_hsync + r_hbp + r_hact - 12'd1;
+        htot_m1 <= xact0 + r_hact - 12'd1;          // T259 P6 (neogeo copy): from the registered xact0, a clock later (run 46184832797: -0.48 ns on the four-term sums)
         vs0 <= r_vfp; vs1 <= r_vfp + r_vsync;
         yact0 <= r_vfp + r_vsync + r_vbp;
-        vtot_m1 <= r_vfp + r_vsync + r_vbp + r_vact - 11'd1;
+        vtot_m1 <= yact0 + r_vact - 11'd1;          // T259 P6 (neogeo copy): from the registered yact0, a clock later
         sy_e <= r_vfp + r_vsync + r_vbp;
-        ey_e <= r_vfp + r_vsync + r_vbp + r_vact;
+        ey_e <= yact0 + r_vact;                     // T259 P6 (neogeo copy): from the registered yact0, a clock later
     end
     // the encoder's TMDS-clock positions: g x
     function [12:0] times_g(input [11:0] v, input [3:0] g);

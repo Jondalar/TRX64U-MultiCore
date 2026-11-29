@@ -12,11 +12,12 @@
 #include <string.h>
 
 // ---- settings ------------------------------------------------------------------------------------------------------------
-enum { S_RAM = 0, S_VIDEO, S_JOY, S_SPEED, S_LED, S_COUNT };
+enum { S_RAM = 0, S_VIDEO, S_BASIC, S_JOY, S_SPEED, S_LED, S_COUNT };
 
 static const char *const ram_names[]   = { "64 KB", "128 KB", "320 KB Compy Shop", "320 KB Rambo", "576 KB Compy Shop",
                                            "576 KB Rambo", "1088 KB Rambo" };
 static const char *const video_names[] = { "PAL", "NTSC" };
+static const char *const basic_names[] = { "Off", "On" };   // T108 D7: Off by default
 static const char *const joy_names[]   = { "Normal", "Swapped" };
 static const char *const led_names[]   = { "On", "Off" };   // T159 D-all: the A1200's "LED Load Indicator" (base operation led.load), case LED 1 = the gateware's drive activity
 static const char *const speed_names[] = { "1x", "2x", "4x", "8x" };
@@ -37,14 +38,18 @@ static void a8_flags(CoreCtx *c)
 static int op_ram(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(A8_RAM_SEL, (uint8_t)a.i(0)); return OPE_OK; }
 static int op_flags(CoreCtx *c, const OpArgs &, OpOut &) { a8_flags(c); return OPE_OK; }
 static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(A8_THROTTLE, (uint8_t)(1u << a.i(0))); return OPE_OK; }
+// T108 D7: the value is kept for the next release, which is a cold start (a8_release; a Reset after a change is one); nothing goes to the core here
+static int op_basic(CoreCtx *c, const OpArgs &a, OpOut &) { a8_state(c)->basic = a.i(0) != 0; return OPE_OK; }
 static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 6) };
 static const ArgSpec flags_arg[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec speed_arg[] = { ARG_INT("value", 0, 3) };
+static const ArgSpec basic_arg[] = { ARG_INT("value", 0, 1) };
 
 static const Setting settings[S_COUNT] = {
     { "RAM size",         ram_names,   7, 0, WHEN_RESET, "atari800.set_ram" },
     { "Video standard",   video_names, 2, 0, WHEN_RESET, "atari800.set_flags" },
-    { "Joystick ports",   joy_names,   2, 0, WHEN_LIVE,  "atari800.set_flags" },
+    { "BASIC",            basic_names, 2, 0, WHEN_RESET, "atari800.set_basic" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "atari800.set_flags", 0, 0, "input" },
     { "CPU speed",        speed_names, 4, 0, WHEN_LIVE,  "atari800.set_speed" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
 };
@@ -89,16 +94,64 @@ static int a8_init(CoreCtx *c, char *, int)
     return 0;
 }
 
+// ---- T108 D7: BASIC Off is OPTION held through the cold start -------------------------------------------------------------
+// On a cold start the XL OS maps BASIC in unless CONSOL shows OPTION when it looks, about 0.1 s after the reset. A finger is too late: the menu releases
+// the machine before it lets the keyboard go (host/app_input.v: keys = (ovl_own ? 0 : vis) | s2). The application's own key matrix (s2, CoreIo::matrix_keys)
+// reaches the core even while the menu has the keyboard. F5 is OPTION (cores/atari800/trx/a8_keys.vhd: coption <= keys(6); index 6 = column 0, row 6).
+// The key stays down until the machine has run A8_OPTION_FRAMES frames (A8_FRAMES counts the machine's frames and stands while the machine is held, so a
+// cold start from the menu counts from the close). The OS keeps what the cold start chose through a warm reset, so a Reset after the setting BASIC changed is a cold start
+// (a8_warm_reset): the setting holds from the next reset, whichever kind.
+#define A8_KEY_F5       0x40              // m[0] bit 6
+#define A8_OPTION_FRAMES 25               // 0.5 s at 50 Hz, 0.4 s at 60 Hz
+
+static void option_key(CoreCtx *c, bool down)
+{
+    uint8_t m[8] = { 0 };
+    m[0] = down ? A8_KEY_F5 : 0;
+    c->io->matrix_keys(m);
+}
+
 static int a8_release(CoreCtx *c, char *, int)
 {
+    AtariState *st = a8_state(c);
+    if (!st->basic) {
+        option_key(c, true);                     // down before the machine runs
+        st->opt_held = true;
+        st->opt_last = c->io->rd(A8_FRAMES);
+        st->opt_frames = 0;
+    } else {
+        option_key(c, false);                    // BASIC On: never a key down, whatever an earlier instance of the app left in the matrix
+        st->opt_held = false;
+    }
     c->io->wr(A8_CTRL, 0);
     c->io->mode_reset(false);
     return 0;
 }
 
+// From the core's service (atari800.service, the poll task: it runs only while the menu does not hold the machine). The low byte of the frame counter is
+// added up per call, so it may wrap between two calls.
+static void option_service(CoreCtx *c)
+{
+    AtariState *st = a8_state(c);
+    if (!st->opt_held) {
+        return;
+    }
+    uint8_t f = c->io->rd(A8_FRAMES);
+    st->opt_frames = (uint16_t)(st->opt_frames + (uint8_t)(f - st->opt_last));
+    st->opt_last = f;
+    if (st->opt_frames >= A8_OPTION_FRAMES) {
+        option_key(c, false);
+        st->opt_held = false;
+    }
+}
+
 // A reset that keeps the RAM: CTRL b2 is looked at when the reset begins (a8_core.vhd, "the sweep starts when the reset does").
 static int a8_warm_reset(CoreCtx *c, char *msg, int msglen)
 {
+    const int basic = c->settings ? c->settings->find("BASIC") : -1;
+    if (basic >= 0 && (c->settings->value(basic) != 0) != a8_state(c)->basic) {
+        return boot_cold_reset(c, msg, msglen);      // BASIC differs from the last cold start: only a cold start (with F5 held as the setting says) takes it
+    }
     c->io->wr(A8_CTRL, A8_CTRL_HOLD | A8_CTRL_KEEP);
     c->io->mode_reset(true);
     a8_write_cart_reg(c);
@@ -116,7 +169,7 @@ static int op_eject(CoreCtx *c, const OpArgs &a, OpOut &o) { return a8_eject(c, 
 static int op_mount(CoreCtx *c, const OpArgs &a, OpOut &o) { return a8_mount(c, a.s(0), a.i(1), a.i(2) != 0, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_run_xex(CoreCtx *c, const OpArgs &a, OpOut &o) { return a8_run_xex(c, a.s(0), 0, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_insert_cart(CoreCtx *c, const OpArgs &a, OpOut &o) { return a8_insert_cart(c, a.s(0), 0, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_service(CoreCtx *c, const OpArgs &, OpOut &o) { o.more = a8_service(c); return OPE_OK; }
+static int op_service(CoreCtx *c, const OpArgs &, OpOut &o) { option_service(c); o.more = a8_service(c); return OPE_OK; }
 static const ArgSpec drive_arg[] = { ARG_INT("drive", 0, 3) };
 static const ArgSpec mount_args[] = { ARG_PATH("path"), ARG_INT("drive", 0, 3), ARG_INT("boot", 0, 1) };
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
@@ -192,6 +245,7 @@ static void atari800_register(OpRegistry &r)
     r.add_op("atari800.set_ram", ram_arg, 1, op_ram);
     r.add_op("atari800.set_flags", flags_arg, 1, op_flags);
     r.add_op("atari800.set_speed", speed_arg, 1, op_speed);
+    r.add_op("atari800.set_basic", basic_arg, 1, op_basic);
     r.add_op("atari800.put_os", rom_arg, 1, op_put_os);
     r.add_op("atari800.put_basic", rom_arg, 1, op_put_basic);
     r.add_op("atari800.remove_cart", 0, 0, op_hook<a8_remove_cart>);

@@ -29,15 +29,16 @@
 //                      b2 id_shared, b3 own_volume, b4 no_tone, b5 menu_first), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps (comma separated), and the 19th: hooks, the name of
 //                      the library of the bundle whose export "corehooks" is the core's code (1 to 15 characters of a-z 0-9 _; none = 0xFFFFFFFF, and the writer then leaves the word out)
 //         2 video      19 words: w h scale x0 y0 fb_base fb_stride nbuf reg_latest reg_seq reg_fb_base reg_fb_stride bpp pxfmt h60, then the freeze: reg_status mask timeout_ms word
-//                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone)
-//         3 roms       u32 count, then per ROM 16 words: role, put_op, flags (b0 required, b1 shared, bits 15:8 set), 3 sizes (0 = none), 10 file names (none = end)
+//                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone); or 21: then aspect_x aspect_y, the shape of a source pixel
+//                      (each 1..15, T272; the writer leaves the two words out for a square pixel)
+//         3 roms       u32 count, then per ROM 16 words: role, put_op, flags (b0 required, b1 shared, b2 check, bits 15:8 set, bits 23:16 into: T258, a part of the image of that 1-based spec; the put word is then its byte offset in the image), 3 sizes (0 = none), 10 file names (none = end)
 //         4 settings   u32 count, then per entry: the index of the core setting, reg, shift, mask, number of bytes, the bytes padded to a multiple of 4 (RegBind: that setting is those
 //                      register bits and has no operation)
 //         5 hotkeys    22 words: mod_a mod_b, 7 action keys, task count, 4 task keys, vol_key, swap_key, own_keys (low, high), core_op, core_key, core_label, pc_keys
 //         6 mount      u32 count, then that many slot names
 //         7 reset writes   u32 count (1..8), then per entry reg, value (CoreDesc::reset_writes)
 //         8 id feature     3 words: reg, mask (1..255), value (CoreDesc::id_feat_reg, id_feat_mask, id_feat_val)
-//         9 report regs    u32 count (1..24), then per entry name, reg, bytes (1, 2 or 4) (CoreDesc::report_regs)
+//         9 report regs    u32 count (1..64, REPORT_REGS_MAX), then per entry name, reg, bytes (1, 2 or 4) (CoreDesc::report_regs)
 //        10 raw keys       6 words: flags (b0 the core's code takes the keys that are down, DescCode::rawkeys_held: then reg, code and both tables are 0), reg, caps_usage, caps_code, nhid, nmod,
 //                          then the nhid key codes and the nmod (8) modifier codes, each table padded to a multiple of 4 (CoreDesc::rawkeys)
 //        11 alt video      15 words of section 2's video part (CoreDesc::alt_video)
@@ -100,7 +101,7 @@
 //   fact   label op first_bind nbind flags ask ask_off first_size nsize          (flags bit 0: closes the menu, bit 1: repeat - the ask word names the operation that says how many
 //                                                                       entries there are, T228 R21, bit 2: the data the operation returns is shown as text;
 //                                                                       bits 15:8 the sheet letter; ask_off a signed 16 bit word)
-//   cset   key group first_value nvalues def when apply base                     (when 0: live, 1: at the next reset, 2: a text, 3: a secret text; bit 2 lock_state, bit 3 a file the person selects, bits 15:8 show_state)
+//   cset   key group first_value nvalues def when apply base                     (when 0: live, 1: at the next reset, 2: a text, 3: a secret text; bit 2 lock_state, bit 3 a file the person selects, bit 4 pick, bit 5 note_state (T258: a file row's foot note), bits 15:8 show_state)
 //   A tab's `groups` string is, for an information tab, the comma separated lines it shows (the application's fixed ones); a tasks, media or settings
 //   tab lists the groups its entries name; a system tab lists the groups its layout's `pages` shows (T228 R6).
 //   hide   id         rename id label
@@ -168,7 +169,7 @@
 #define DR_CSETS 330
 #endif
 #define DR_TABLES 17
-#define DR_SET_FILE 8                             // T239.3 D17: bit 3 of a core setting's time code: a file the person selects (Setting::kind 3); bit 2 is the lock flag, bits 15:8 the show_state
+#define DR_SET_FILE 8                             // T239.3 D17: bit 3 of a core setting's time code: a file the person selects (Setting::kind 3), or, on a text's time code, a folder (kind 4, T266 D5); bit 2 is the lock flag, bits 15:8 the show_state
 #define DR_SETBINDS 16                            // T239.3 D17: core settings that are register bits
 #define DR_BIND_BYTES 64                          // ... and the bytes one of them maps its values to
 #define DR_CAPS 8
@@ -348,6 +349,9 @@ bool descrec_in_io_span(uint32_t address, uint32_t size);
 // TOML A: the block `name` of a version 7 record, its property `name`, and the field `name` of a property; null when there is none (also for a record without TOML A). Their pointers stay
 // inside the record's DescMap.
 const DescBlock *descrec_block(const DescRecord &rec, const char *name);
+// Whether the running core has the block `name`: the record's TOML A has it (rec may be null), or it is a base block of the TOML A the app is linked with. The second answers for an app
+// of one core, linked with that core's TOML A (BASETAB_TOMLA; trx64u: its record 6 carries no TOML A); the shared app is linked with the host's, so there only the record answers.
+bool descrec_has_block(const DescRecord *rec, const char *name);
 const DescProp *descrec_prop(const DescRecord &rec, const DescBlock &b, const char *name);
 const DescField *descrec_field(const DescRecord &rec, const DescProp &p, const char *name);
 

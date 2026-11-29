@@ -55,7 +55,7 @@ sizes = [8192]
 required = true
 put_op = "atari800.put_basic"
 
-# ---- settings: the video standard and the RAM size are taken at the next reset; the two flag items share one operation, which rereads both
+# ---- settings: the video standard and the RAM size are taken at the next reset, BASIC at the next reset (a Reset after a change is a cold start); the two flag items share one operation, which rereads both
 [[core_setting]]
 key = "RAM size"
 values = ["64 KB", "128 KB", "320 KB Compy Shop", "320 KB Rambo", "576 KB Compy Shop", "576 KB Rambo", "1088 KB Rambo"]
@@ -68,8 +68,16 @@ values = ["PAL", "NTSC"]
 when = "reset"
 apply = "atari800.set_flags"
 
+# T108 D7: Off = the app holds OPTION (F5) through every cold start, so the XL OS leaves BASIC out; On = the OS maps BASIC in. A warm reset keeps what the cold start chose, so Reset after a change of this setting is a cold start
+[[core_setting]]
+key = "BASIC"
+values = ["Off", "On"]
+when = "reset"
+apply = "atari800.set_basic"
+
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "atari800.set_flags"
 

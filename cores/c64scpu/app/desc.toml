@@ -53,6 +53,23 @@ own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]          # the digit keys: CT
 [mount]
 names = ["Drive A"]
 
+# ---- T269: the POT lines of the joystick ports (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while the SID discharges, both released
+# while it counts (0x0D; T175: the only setting that pulled the pot lines low). Another value is a re-pack of the core's file, no Vivado run
+[[reset_write]]
+reg = "pot.pot_pins"
+value = 0x0D
+
+# the USB mouse as a 1351 on port 1 (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
+# USB mouse is plugged; the buttons go to joystick port 1 (left = fire, right = up). clamp and step are the counters' and unused; the lines are written at most every interval_ms
+[mouse]
+kind = "pot1351"
+reg_dx = "pot.pot_x1"
+reg_dy = "pot.pot_y1"
+reg_btn = "pot.pot_mode"
+clamp = 0
+step = 0
+interval_ms = 1
+
 # ---- ROMs. Without the SuperCPU ROM the core is not released (the 65816 stays in reset); its content is checked by the core's code
 [[rom]]
 role = "SuperCPU ROM"
@@ -121,6 +138,7 @@ apply = "c64scpu.set_jiffy"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "c64scpu.set_joy"
 

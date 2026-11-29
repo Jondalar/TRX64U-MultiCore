@@ -50,6 +50,13 @@ struct RomSpec {
     // first, then in the shared <root>/roms of every root. A machine ROM (KERNAL, BASIC ...) never sets it: the C64's file there is not
     // the C16's.
     bool shared;
+    // T258: a ROM that is one part of another ROM's image (VICE ships the C128 system image as six files). `into` is the 1-based index of the spec
+    // whose image this file is a part of (0: none), `at` the byte offset of the file in that image. The part has its own names and its one size and is
+    // searched like any ROM, but it is never put by itself (put_op null, no check function, not required). The image's spec comes before its parts in the list. The spec it goes into is found when its own file is found, or
+    // else when every part that names it is found; then boot puts the image the parts make, zero-filled where no part lies. The parts fit inside the
+    // image's one size and do not overlap (desc_check).
+    uint8_t into;
+    uint32_t at;
 };
 
 // ---- settings (D10) --------------------------------------------------------------------------------------------------
@@ -75,6 +82,7 @@ struct RegWrite {
 #define VOLUME_KEY "Volume"
 #define SCALE_KEY   "Scale"                // T107 D8: added with Picture to every frame-buffer core on a host whose gateware scales (T164 G14)
 #define SMOOTH_KEY  "Smoothing"            // T164 Q3: added with Scale
+#define ANALOG_KEY  "Analog"               // T259 P5 D12: added to every core whose gateware has the A/V port register (from Host, Off, RGB, S-Video)
 #define FOLLOW_KEY  "Frame follow"         // T234: added after Smoothing to a frame-buffer core whose gateware has the Frame follow register (the Amiga cores)
 // T239.3 D32: the run-time lists a core's choice row may name with its `pick` (menubuild.cc menu_pick_fill serves them; video.modes is the Picture row of the base alone). tools/descrec.py CORE_PICKS is the same list.
 static inline bool setting_pick_served(const char *name)
@@ -98,7 +106,8 @@ struct Setting {
     const char *group;
     // T104.2 UI: 0 a choice among `values`; 1 a text the person types (values[0] is its default, `base` its longest length); 2 the same, shown as stars;
     // 3 (T185 D4) a file the person selects in a file selector (RETURN on the row): the text is the file's path (values[0] "" = none selected), `apply` is
-    // the operation that checks a chosen path and keeps it (one text argument "path", "" clears), it is never applied by a reset
+    // the operation that checks a chosen path and keeps it (one text argument "path", "" clears), it is never applied by a reset;
+    // 4 (T266 D5) a folder the person selects in the folder picker (RETURN on the row): stored and applied as a text of kind 1 (values[0] its default, `base` its longest length, values[1] what an empty text shows)
     uint8_t kind;
     // T104.2 UI: the row is listed only while this condition holds (contrib.h cond_holds over the state values); null: always
     const char *show_state;
@@ -106,6 +115,8 @@ struct Setting {
     const char *label;
     // T228 R21 (FW ConfigItem::setOverride, config.h:140): the name of a state; while it has a text the row shows that text in place of the value and refuses changes by the menu; the stored value stays. Null: none.
     const char *lock_state;
+    // T258 D10: the name of a state; while it has a text, the row's foot note says it in place of the path (the selected file's path is the foot of a kind 3 row otherwise)
+    const char *note_state;
     // T239.3 D32: a choice among values whose list changes at run time names it (the TOML's `pick`); `values` is what the row shows until the list has filled it. Null: the values are the row's. Last.
     const char *pick;
 };
@@ -211,6 +222,9 @@ struct VideoDesc {
     // Last in the record, so the positional initialisers stay as they are.
     uint8_t pxfmt;
     uint16_t h60;
+    // T272 (#127): the shape of one source pixel, width : height (the VIC-20's 5 : 3); 0 : 0 is square. The gateware path lays the picture out with it
+    // (video_layout_aspect: Integer is a whole factor per axis), so a frame buffer holds the machine's pixels 1:1. The two bytes fill the struct's tail padding.
+    uint8_t aspect_x, aspect_y;
     uint32_t stride_bytes() const { return pxfmt == 3 ? 16 * ((w + 31) / 32) : w * pixel_bytes(); }
 };
 
@@ -249,7 +263,7 @@ struct ReportReg {
     uint16_t reg;
     uint8_t bytes;
 };
-#define REPORT_REGS_MAX 24
+#define REPORT_REGS_MAX 64                // T257 D6: the C128 declares R0-R37, the status and the selected register, 40 one-byte entries; a record's section 9 takes as many
 
 struct CoreDesc {
     char id[4];                           // the ID block at the core window: "A8XL", "NES_"
@@ -285,7 +299,7 @@ struct CoreDesc {
     const char *program_ext;              // file extension the first-start file picker shows
     // the core's contributor: registers the operations and states the names above refer to (null: the core needs none)
     void (*register_ops)(OpRegistry &r);
-    // what the machine has, by name (T104.1 Q10): "sio", "iec", "drive_a", "cartridge". A library whose capability is not in this list is
+    // what the machine has, by name (T104.1 Q10): "sio", "iec", "drive_a", "cartridge", "iec_trace" (the core has the serial bus trace page, T170: the report reads it). A library whose capability is not in this list is
     // refused at the load, with a message that names the library and the capability; null/0: the core claims none. A name is 1..15 of
     // [a-z0-9_], as the field of a .u2a is; desc_check refuses the rest.
     const char *const *caps; int ncaps;

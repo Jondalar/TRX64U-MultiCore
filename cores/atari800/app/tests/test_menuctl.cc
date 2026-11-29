@@ -129,14 +129,9 @@ int main()
     CHECK_EQ(r.io.regs[A8_RAM_SEL], 0);                           // written at the next reset, not now
     CHECK(r.m->status() != 0 && strstr(r.m->status(), "next reset") != 0);
     CHECK(r.fs.text("/usb0/cores/atari800.cfg").find("RAM size=128 KB") != std::string::npos);
-    r.m->key(KEY_DOWN); r.m->key(KEY_DOWN);                       // Joystick ports (live)
-    CHECK(r.left(r.m->selected()) == "Joystick ports");
-    r.io.regs[A8_FLAGS] = 0;
-    r.m->key(KEY_RETURN);
-    CHECK_EQ(r.io.regs[A8_FLAGS] & A8_FLAG_SWAP, A8_FLAG_SWAP);   // live: in the register now
-    r.m->key(KEY_LEFT);                                           // back
-    CHECK_EQ(r.io.regs[A8_FLAGS] & A8_FLAG_SWAP, 0);
-    r.m->key(KEY_DOWN);                                           // CPU speed
+    r.m->key(KEY_DOWN); r.m->key(KEY_DOWN);                       // Video standard, BASIC (F5 held through a cold start)
+    CHECK(r.left(r.m->selected()) == "BASIC");
+    r.m->key(KEY_DOWN);                                           // CPU speed (T273 D1: Joystick ports stands on the Input tab, below)
     r.m->key(KEY_LEFT);                                           // wraps to 8x
     CHECK_EQ(r.io.regs[A8_THROTTLE], 8);
     // a write protected card: the value holds, the screen says it cannot be saved
@@ -145,6 +140,20 @@ int main()
     CHECK(r.m->status_bad() && strstr(r.m->status(), "cannot be saved") != 0);
     CHECK_EQ(r.io.regs[A8_THROTTLE], 1);
     r.fs.read_only = false;
+    // T273 D1: Joystick ports (live) is the first row of F5's Input tab (its number depends on the tabs this build has)
+    {
+        int in = -1;
+        const MenuArea &fa = r.m->tree().a[r.m->area()];
+        for (int b = 0; b < fa.ntabs; b++) if (fa.tabs[b].name && !strcmp(fa.tabs[b].name, "Input")) in = b;
+        CHECK(in >= 0);
+        if (in >= 0) r.m->key('1' + in);
+    }
+    CHECK(r.left(r.m->selected()) == "Joystick ports");
+    r.io.regs[A8_FLAGS] = 0;
+    r.m->key(KEY_RETURN);
+    CHECK_EQ(r.io.regs[A8_FLAGS] & A8_FLAG_SWAP, A8_FLAG_SWAP);   // live: in the register now
+    r.m->key(KEY_LEFT);                                           // back
+    CHECK_EQ(r.io.regs[A8_FLAGS] & A8_FLAG_SWAP, 0);
     // Reset to host defaults: the cursor only selects, RETURN does it (Alex, board 2026-10-16: moving
     // onto the row fired it, which is the bug - "Einmal return reicht")
     r.m->key(KEY_F8);

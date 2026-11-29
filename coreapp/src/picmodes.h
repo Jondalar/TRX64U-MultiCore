@@ -6,25 +6,28 @@
 #include <stdint.h>
 #include "videomode.h"
 
-// Row 0 is Auto, row n the n-th resolution of the list (the order of the Picture item's values, so the row index is the item's value). `refresh_dhz` is the pixel
+// A core's page: row 0 is "Default from Host", row 1 "Default from EDID" (T259 D12), row n + 1 the n-th resolution of the list (the order of the Picture item's values, so the
+// row index is the item's value). The host's own page: row 0 Auto, then the resolutions. `refresh_dhz` is the pixel
 // clock over the raster of the row the gateware is asked for (tenths of Hz, 0: unknown); `now`: the mode the picture is in (Auto's row too when Auto is the choice);
 // `native`: the screen flags it as its native one.
 struct PictureModeRow {
     char name[48];
     uint32_t refresh_dhz;
     bool now, native;
-    int mode;                 // T235: the table row (0-11) of a core's row, -1 for Auto and for the host's rows (they have a resolution only)
-    bool named;               // T235: the screen's EDID names this row (the mark beside the rate)
+    int mode;                 // the table row (0-11), -1 for the defaults and for the host's rows (they have a resolution only)
+    bool named;               // the screen's EDID names this row (the mark beside the rate)
 };
-#define PIC_ROWS_MAX 9        // T235: the rows of the mode table that exist (hdmi_modes.vh: 3 at 50 Hz, 6 at 60 Hz)
+#define PIC_ROWS_MAX 9        // the rows of the mode table that exist (hdmi_modes.vh: 3 at 50 Hz, 6 at 60 Hz)
+#define PIC_DEFAULT_ROWS 2    // T259 D12: the rows of a core's Picture item before its resolutions (Default from Host, Default from EDID)
 struct PictureModes {
-    int n;                    // rows, Auto included
-    int cur;                  // the row of the choice in force (0: Auto)
+    int n;                    // rows, the defaults included
+    int ndefault;             // the rows before the resolutions: PIC_DEFAULT_ROWS in a core, 0 (= 1: Auto) in the host's page
+    const char *msys_name;    // T235 D4: the System Mode the rate follows ("PAL 50 Hz"); null: the page says nothing about it (the host's page)
+    int cur;                  // the row of the choice in force (a default or a resolution)
     bool fallback;            // a listed row is of the other 50/60 Hz family than the machine's (the screen names none in the machine's)
     bool sys60;               // the machine's family is 60 Hz (for the wording of the fallback line)
     bool no_edid;             // the screen named nothing: the television rows are listed
-    bool full;                // T235: every row of the table at its own rate is listed, the rows the screen names carry a mark (a core on the gateware path)
-    PictureModeRow row[1 + PIC_ROWS_MAX];
+    PictureModeRow row[PIC_DEFAULT_ROWS + PIC_ROWS_MAX];
 };
 
 // Refresh of an EDID row in tenths of Hz (pixel clock over the raster), 0 when the row is unknown.
@@ -32,8 +35,6 @@ uint32_t picmodes_row_dhz(int row);
 // Fills row i: `hdmi` the resolution it asks for (-1: unknown), `msys` the machine's family, `now_hdmi` the resolution in force (-1: none), `cur_auto` the choice is Auto.
 void picmodes_set_row(PictureModes *pm, int i, const char *name, int hdmi, uint16_t mask, uint16_t native, int msys, int now_hdmi, bool cur_auto);
 
-// T235: row i of the full list: `row` the table row it asks for (-1: unknown), `named` the screen names it, `now_row` the row in force (-1: none). Sets pm->full.
-void picmodes_set_row_at(PictureModes *pm, int i, const char *name, int row, bool named, uint16_t native, int now_row, bool cur_auto);
 // "1280 x 720, 50.0 Hz" for the resolution as the screen's list asks for it in family `sys` (the name alone when the raster is unknown, "the previous mode" for none).
 void picmodes_mode_text(uint16_t mask, int sys, int hdmi, char *out, int n);
 

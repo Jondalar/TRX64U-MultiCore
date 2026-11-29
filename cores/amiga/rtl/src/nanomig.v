@@ -25,6 +25,7 @@ module nanomig ( input wire ce28,
    // video
    output	 hs, // horizontal sync
    output	 vs, // vertical sync
+   output	 cs, // composite sync (TRX T259 P6: minimig's _csync, for the A/V port)
    output [3:0]	 r,
    output [3:0]	 g,
    output [3:0]	 b,
@@ -1522,7 +1523,7 @@ minimig minimig
 	//video
 	._hsync       (hs_in            ), // horizontal sync
 	._vsync       (vs_in            ), // vertical sync
-	._csync       (                 ), // composite sync
+	._csync       (cs               ), // composite sync
 	.field1       (field1_w         ),
 	.lace         (lace_w           ),
 	.red          (red              ), // red

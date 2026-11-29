@@ -15,6 +15,7 @@
 #define VC20_RAM_EXT    VC20_OFS(DRV_machine_ram_ext_ADDR)        // b0 3K at $0400, b1 8K at $2000, b2 8K at $4000, b3 8K at $6000, b4 8K at $A000; taken from the register at once
 #define VC20_RAM_RO     VC20_OFS(DRV_machine_ram_ro_ADDR)         // the same bits: the block is read only (b4: the $A000 block as a ROM)
 #define VC20_TAPE_PIN   VC20_OFS(DRV_tape_tape_pin_ADDR)
+#define VC20_POT_PINS   VC20_OFS(DRV_pot_pot_pins_ADDR)         // T269: PADDLE_DIS / PADDLE_ADJ per phase of the core's POT counter (gateware.toml block pot)
 #define VC20_STATUS     VC20_OFS(DRV_machine_status_ADDR)
 #define VC20_ST_HELD    DRV_machine_status_held_MASK
 #define VC20_FB_LATEST  VC20_OFS(DRV_video_fb_latest_ADDR)
@@ -22,7 +23,7 @@
 #define VC20_FB_BASE    VC20_OFS(DRV_video_fb_base_ADDR)
 #define VC20_FB_STRIDE  VC20_OFS(DRV_video_fb_stride_ADDR)
 
-// the picture (T119): four buffers of 376 x 283 RGB565 at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
+// the picture (T119, T272): four buffers of 224 x 283 RGB565 at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
 #define VC20_FB_ADDR    DRV_video_fb_base_reset
 #define VC20_FB_STRIDE_BYTES DRV_video_fb_stride_reset
 

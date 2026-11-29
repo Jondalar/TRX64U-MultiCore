@@ -190,6 +190,22 @@ const DescBlock *descrec_block(const DescRecord &rec, const char *name)
     return 0;
 }
 
+bool descrec_has_block(const DescRecord *rec, const char *name)
+{
+    if (!name) {
+        return false;
+    }
+    if (rec && descrec_block(*rec, name)) {
+        return true;
+    }
+    for (unsigned i = 0; i < sizeof(g_base_blocks) / sizeof(g_base_blocks[0]); i++) {
+        if (!strcmp(g_base_blocks[i].name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const DescProp *descrec_prop(const DescRecord &rec, const DescBlock &b, const char *name)
 {
     for (uint32_t i = 0; name && rec.map && i < b.nprop; i++) {
@@ -471,7 +487,9 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             }
             out->has_core = true;
         } else if (id == 2) {
-            NEED(19);
+            if (len != 76 && len != 84) {                                     // 19 words, or 21 with the pixel aspect (T272)
+                return r.fail("description record, section %s: %u bytes, 76 or 84 expected", nm, (unsigned)len);
+            }
             VideoDesc &v = out->sec->video;
             memset(&v, 0, sizeof(v));
             v.w = SW(0); v.h = SW(1);
@@ -482,12 +500,14 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             FreezeDesc &f = out->sec->freeze;
             memset(&f, 0, sizeof(f));
             uint32_t fr = SW(15), fm = SW(16), ft = SW(17), fw = SW(18);
+            uint32_t ax = len == 84 ? SW(19) : 0, ay = len == 84 ? SW(20) : 0;
             bool no_pic = scale == 0 && !(v.w | v.h | (uint32_t)v.x0 | (uint32_t)v.y0 | v.fb_base | v.fb_stride | nbuf | bpp | pxfmt | h60 | reg[0] | reg[1] | reg[2] | reg[3]);   // no picture of the core's own: the host's scaler shows it, the record holds a freeze alone
             if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
-                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1) {
+                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len == 84 && (no_pic || ax < 1 || ax > 15 || ay < 1 || ay > 15))) {
                 return r.fail("description record, section %s: a number is out of range", nm);
             }
             v.scale = (uint8_t)scale; v.nbuf = (uint8_t)nbuf; v.bpp = (uint8_t)bpp; v.pxfmt = (uint8_t)pxfmt; v.h60 = (uint16_t)h60;
+            v.aspect_x = (uint8_t)ax; v.aspect_y = (uint8_t)ay;
             v.reg_latest = (uint16_t)reg[0]; v.reg_seq = (uint16_t)reg[1]; v.reg_fb_base = (uint16_t)reg[2]; v.reg_fb_stride = (uint16_t)reg[3];
             f.reg_status = (uint16_t)fr; f.mask = (uint8_t)fm; f.timeout_ms = (uint16_t)ft; f.word = fw != 0;
             out->sec->has_video = true;
@@ -505,9 +525,19 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                 RomSpec &d = out->sec->roms[i];
                 memset(&d, 0, sizeof(d));
                 d.role = r.str(SW(o), &bad);
-                d.put_op = r.str(SW(o + 1), &bad);
                 uint32_t fl = SW(o + 2);
-                if (bad || !d.role || !d.role[0] || !d.put_op || !d.put_op[0] || (fl & ~0xFF07u)) {
+                const uint32_t into = fl >> 16;                           // T258: bits 23:16 = the 1-based spec this file is a part of (0: none); the put word then is the part's byte offset in that image
+                if (fl >> 24 || (into && (into > i || (fl & 0xFFFFu)))) {
+                    return r.fail("description record, section %s: entry %u has a bad flag or a part that does not follow its image", nm, (unsigned)i);
+                }
+                if (into) {
+                    d.into = (uint8_t)into;
+                    d.at = SW(o + 1);
+                } else {
+                    d.put_op = r.str(SW(o + 1), &bad);
+                }
+                fl &= 0xFFFFu;
+                if (bad || !d.role || !d.role[0] || (!into && (!d.put_op || !d.put_op[0])) || (fl & ~0xFF07u)) {
                     return r.fail("description record, section %s: entry %u has a bad role, operation or flag", nm, (unsigned)i);
                 }
                 out->sec->rom_check[i] = (fl & 4) != 0;
@@ -539,6 +569,12 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
                 }
                 if (ns == 0 || nn == 0) {
                     return r.fail("description record, section %s: entry %u has no size or no name", nm, (unsigned)i);
+                }
+                if (into) {                                            // a part lies inside a whole image of one size (a part of a part, or past its end, would write outside the compose buffer)
+                    const RomSpec &im = out->sec->roms[into - 1];
+                    if (im.into || !im.sizes[0] || im.sizes[1] || !d.sizes[0] || d.sizes[1] || (uint64_t)d.at + d.sizes[0] > im.sizes[0]) {
+                        return r.fail("description record, section %s: entry %u is a part that does not lie inside a whole image of one size", nm, (unsigned)i);
+                    }
                 }
             }
             out->sec->nroms = (int)n;
@@ -1484,16 +1520,29 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
             d.show_state = r.str((when >> 8) - 1, &bad);
             when &= 0xFF;
         }
-        const bool file = (when & DR_SET_FILE) != 0;           // T239.3 D17: a file the person selects (Setting::kind 3); its time code is live or reset as any other's
+        bool file = (when & DR_SET_FILE) != 0;                 // T239.3 D17: a file the person selects (Setting::kind 3); its time code is live or reset as any other's
         when &= ~(uint32_t)DR_SET_FILE;
+        const bool folder = file && (when & 3) == 2;           // T266 D5: the flag on a text's time code: a folder the person selects (Setting::kind 4), stored as the text it is
+        if (folder) {
+            file = false;
+        }
         const bool listed = (when & 16) != 0;                  // T239.3 D32: the value string before the lock state names the list that fills the row at run time (its pick)
         when &= ~(uint32_t)16;
+        const bool noted = (when & 32) != 0;                   // T258 D10: the value string before the lock state holds the state that gives a file row's foot note
+        when &= ~(uint32_t)32;
         if (when & 4) {                                        // T228 R21: the last value string is the state that locks the row (its text replaces the value); old records never set the flag
             if (nv >= 1 && (uint64_t)fv + nv <= tb[V].count) {
                 d.lock_state = out->values[fv + nv - 1];
                 nv--;
             }
             when &= 3;
+        }
+        if (noted) {
+            if (!file || nv < 2 || (uint64_t)fv + nv > tb[V].count) {
+                return r.fail("description record: core setting %u has a bad note state", (unsigned)i);
+            }
+            d.note_state = out->values[fv + nv - 1];
+            nv--;
         }
         if (listed) {
             if (nv < 2 || when >= 2 || file || (uint64_t)fv + nv > tb[V].count) {
@@ -1516,7 +1565,7 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
         d.nvalues = (int)nv;
         d.def = (int)df;
         d.when = (uint8_t)(when >= 2 ? 0 : when);
-        d.kind = (uint8_t)(file ? 3 : when >= 2 ? when - 1 : 0);      // 2: a text, 3: a secret text (its default is values[0], `base` its longest length)
+        d.kind = (uint8_t)(file ? 3 : folder ? 4 : when >= 2 ? when - 1 : 0);      // 2: a text, 3: a secret text (its default is values[0], `base` its longest length)
         if (file) {
             out->values[fv] = "";                                  // none selected: the record has no empty strings, it holds a blank
         }

@@ -11,6 +11,8 @@
 --   0A1 RAM_EXT  RW   b0 3K at $0400, b1 8K at $2000, b2 8K at $4000, b3 8K at $6000, b4 8K at $A000
 --   0A2 RAM_RO   RW   the same bits: the block is read only (b4: a cartridge image)
 --   0B0 TAPE_PIN RW   b0 MOTOR pin driven, b1 WRITE pin driven, b4 the datasette's READ and SENSE pins are the VIC-20's inputs (reset 0 = every pin released), as PET_TAPE_PIN
+--   0B4 POT_PINS RW   T269: b0 PADDLE_DIS driven, b1 its level, b2 PADDLE_ADJ driven, b3 its level in the discharge phase of the core's POT counter; b4-b7 the same
+--                     in its count phase (reset 0 = both released; cores/vc20/pot_port.v pot_pins in layer2_vc20.v)
 --   0A4 STATUS   R    b0 machine in reset, b1 halted
 --   0A8-0A9 FRAMES    R   frame counter (low 16 bits)
 --   0AC-0AD CPUADDR   R   the CPU's address bus (a sample, read twice to be sure)
@@ -51,6 +53,7 @@ entity vc20_regs is
     fb_base  : out std_logic_vector(31 downto 0);
     fb_stride : out std_logic_vector(31 downto 0);
     tape_pin : out std_logic_vector(7 downto 0);
+    pot_pins : out std_logic_vector(7 downto 0);     -- T269: POT_PINS, this clock
     status   : in  std_logic_vector(7 downto 0);
     frames   : in  std_logic_vector(15 downto 0);
     cpuaddr  : in  std_logic_vector(15 downto 0);
@@ -77,6 +80,7 @@ architecture rtl of vc20_regs is
   constant R_MACHINE_FRAMES : integer := 16#0A8#;
   constant R_MACHINE_CPU_ADDR : integer := 16#0AC#;
   constant R_TAPE_TAPE_PIN : integer := 16#0B0#;
+  constant R_POT_POT_PINS : integer := 16#0B4#;
   constant R_VIDEO_FB_LATEST : integer := 16#0C0#;
   constant R_VIDEO_FRAME_SEQ : integer := 16#0C1#;
   constant R_VIDEO_FB_OVERRUNS : integer := 16#0C2#;
@@ -86,6 +90,7 @@ architecture rtl of vc20_regs is
   signal ctrl_r   : std_logic_vector(7 downto 0) := x"00";
   signal ext_r    : std_logic_vector(4 downto 0) := (others => '0');
   signal tpin_r   : std_logic_vector(7 downto 0) := (others => '0');
+  signal potp_r   : std_logic_vector(7 downto 0) := (others => '0');
   signal ro_r     : std_logic_vector(4 downto 0) := (others => '0');
   signal base_r   : std_logic_vector(31 downto 0) := x"01D00000";
   signal stride_r : std_logic_vector(31 downto 0) := x"00100000";
@@ -115,6 +120,7 @@ begin
   ctrl    <= ctrl_r;
   ram_ext <= ext_r;
   tape_pin <= tpin_r;
+  pot_pins <= potp_r;
   ram_ro  <= ro_r;
   fb_base <= base_r;
   fb_stride <= stride_r;
@@ -145,6 +151,7 @@ begin
           when R_MACHINE_CTRL => ctrl_r <= wdata;
           when R_MACHINE_RAM_EXT => ext_r <= wdata(4 downto 0);
           when R_TAPE_TAPE_PIN => tpin_r <= wdata;
+          when R_POT_POT_PINS => potp_r <= wdata;
           when R_MACHINE_RAM_RO => ro_r <= wdata(4 downto 0);
           when R_VIDEO_FB_BASE => base_r(7 downto 0) <= wdata;
           when R_VIDEO_FB_BASE + 1 => base_r(15 downto 8) <= wdata;
@@ -185,6 +192,7 @@ begin
           when R_MACHINE_CTRL => q <= ctrl_r;
           when R_MACHINE_RAM_EXT => q <= "000" & ext_r;
           when R_TAPE_TAPE_PIN => q <= tpin_r;
+          when R_POT_POT_PINS => q <= potp_r;
           when R_MACHINE_RAM_RO => q <= "000" & ro_r;
           when R_MACHINE_STATUS => q <= s_q;
           when R_MACHINE_FRAMES => q <= f_q(7 downto 0);

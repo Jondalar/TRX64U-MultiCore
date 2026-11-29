@@ -160,6 +160,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			wsproto.cc \
 			nettransport.cc \
 			restsrv.cc \
+			restinput.cc \
 			regset.cc \
 			engines.cc \
 			ledload.cc \
@@ -189,6 +190,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			diag.cc \
 			bugreport.cc \
 			corereport.cc \
+			iectrace.cc \
 			netfs.cc \
 			netops.cc \
 			netsvc.cc \
@@ -301,6 +303,9 @@ OPTIONS  = -march=$(MARCH) -mabi=$(MABI) $(EFFORT) -ffunction-sections -fdata-se
 OPTIONS += -gdwarf-2 -Os -DRISCV -DU64=2 -DUSB2513 -DOS -DCLOCK_FREQ=100000000 -Wno-write-strings -DFP_SUPPORT=1
 # coreapp/ffconf first: FatFs finds its ffconf.h there (the original with FF_USE_FASTSEEK on, T104 5.16), before chan_fat/full and hostapp
 OPTIONS += -I$(PATH_SW)/../../coreapp/ffconf
+# T268 B3: input_api.h, route_input_menu.h and rest_mouse_queue.h of Gideon's REST API (vendor/gideon, taken unchanged) for restinput.cc; searched after every other
+# directory, so a header of the same name in host-app/software (json.h) is the one taken
+OPTIONS += -idirafter $(PATH_SW)/../../vendor/gideon/software/api
 OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -DTRX_COREAPP=1 -I$(PATH_SW)/hostapp
 OPTIONS += -I$(PATH_SW)/lvgl -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 # T239.3 D15: heap_5 with one region defined at the first allocation (coreapp/src/heapcfg.c); its size is the heap word of the image, set per core by the packer

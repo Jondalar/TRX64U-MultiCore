@@ -7,13 +7,13 @@ Commodore 264 (C16, Plus/4) F1/home 5 fixed:10:Save as config...
 Commodore 264 (C16, Plus/4) F1/home 6 fixed:11:Load config...
 Commodore 264 (C16, Plus/4) F5/settings 0 set:Model (at next reset)
 Commodore 264 (C16, Plus/4) F5/settings 1 set:RAM (at next reset)
-Commodore 264 (C16, Plus/4) F5/settings 2 set:Joystick ports (at next reset)
-Commodore 264 (C16, Plus/4) F5/settings 3 set:Datasette port
-Commodore 264 (C16, Plus/4) F5/settings 4 set:Drive
-Commodore 264 (C16, Plus/4) F5/settings 5 set:Drive Bus ID
-Commodore 264 (C16, Plus/4) F5/settings 6 set:Extra RAM
-Commodore 264 (C16, Plus/4) F5/settings 7 set:Disk swap delay
-Commodore 264 (C16, Plus/4) F5/settings 8 set:LED Load Indicator
+Commodore 264 (C16, Plus/4) F5/settings 2 set:Datasette port
+Commodore 264 (C16, Plus/4) F5/settings 3 set:Drive
+Commodore 264 (C16, Plus/4) F5/settings 4 set:Drive Bus ID
+Commodore 264 (C16, Plus/4) F5/settings 5 set:Extra RAM
+Commodore 264 (C16, Plus/4) F5/settings 6 set:Disk swap delay
+Commodore 264 (C16, Plus/4) F5/settings 7 set:LED Load Indicator
+Commodore 264 (C16, Plus/4) F5/input 0 set:Joystick ports (at next reset)
 Commodore 264 (C16, Plus/4) F8/expert 0 fixed:13:Actions
 Commodore 264 (C16, Plus/4) F8/expert 1 fixed:6:Restart core
 Commodore 264 (C16, Plus/4) F8/expert 2 fixed:7:Return to host menu

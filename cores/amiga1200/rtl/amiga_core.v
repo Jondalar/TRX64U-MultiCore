@@ -84,7 +84,13 @@ module amiga_core #(
     input  wire [63:0]  ddr_cal,
     output wire         drv_led,                    // T159 D2: a drive motor runs, or the hard disk is accessed (sys_clk)
     output wire         drv_hd,                     // T159 D4: the hard disk access alone (sys_clk)
-    output wire         frame_done_o                // T188 D3: a toggle (sys_clk) when a frame is complete in the DDR2 (amiga_fb frame_done_tgl); the host's output follows it
+    output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame is complete in the DDR2 (amiga_fb frame_done_tgl); the host's output follows it
+    // T259 P6: the chipset's own raster for the A/V port (sys_clk, high = active): line sync, vertical sync, composite sync, window, colour
+    output reg          av_hs = 1'b0,
+    output reg          av_vs = 1'b0,
+    output reg          av_cs = 1'b0,
+    output reg          av_de = 1'b0,
+    output reg  [23:0]  av_rgb = 24'd0
 );
     parameter [26:0] BASE = 27'h0800000;           // DDR2 byte 0x1000000 (16-bit word address)
 
@@ -184,7 +190,7 @@ module amiga_core #(
     // ---------------------------------------------------------------- the chipset
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
-    wire hs, vs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
+    wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;
     wire fastram_sel; wire [25:1] fastram_addr;   // T138: [25] = the Zorro III board (ramaddr[28] of the CPU wrapper)
@@ -221,7 +227,7 @@ module amiga_core #(
         .ce28(ce28), .clk_sys(sys_clk), .reset(hold | reset_kbd), .por(sys_rst),
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
-        .hs(hs), .vs(vs), .r(vr), .g(vg), .b(vb),
+        .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
         .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .hires_o(hires_o),
         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
@@ -325,4 +331,13 @@ module amiga_core #(
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;
     assign frame_done_o = fd_tgl;
+
+    // ---------------------------------------------------------------- the A/V port's raster (T259 P6)
+    // The chipset's own picture as it makes it, in sys_clk on ce28, before the frame buffer: Denise's colour, Agnus' syncs (minimig's _hsync, _vsync and
+    // _csync with its serration pulses, all three low = active) and blanking. Lores, hires and superhires dots, interlace (the long and short field's
+    // vsync half a line apart) and the 31 kHz modes go out unchanged; top.v's av_guard keeps what is outside the 15 kHz band off the port.
+    always @(posedge sys_clk) begin
+        av_hs <= ~hs; av_vs <= ~vs; av_cs <= ~cs; av_de <= ~(hbl_o | vbl_o);
+        av_rgb <= {vr, vg, vb};
+    end
 endmodule

@@ -33,6 +33,8 @@ drive_mem: host
 flash_gate: host
 flash_boot: host
 avrgb: host
+avport: host
+avguard: host
 dma_bus: host
 vc20: core:vc20
 vc20_pixw: core:vc20
@@ -98,6 +100,8 @@ atari_gate: core:atari800
 nes: large:nes
 nes_maps: large:nes
 atari_machine: core:atari800
+atari_osbasic: core:atari800
+atari_osoption: core:atari800
 atari_disk: core:atari800
 atari_disk_ghost: core:atari800
 atari_disk_nobaud: core:atari800
@@ -174,6 +178,8 @@ c128_pause: large:c128
 c128_scan: large:c128
 c128_vdc: large:c128
 c128_pixw: large:c128
+c128_vdcil: large:c128
+c128_vkpeek: large:c128
 c128_romc: large:c128
 c128_ramd: large:c128
 c128_ramddr: large:c128
@@ -197,7 +203,6 @@ neogeo_sprites: large:neogeo
 neogeo_pad: large:neogeo
 neogeo_pixw: large:neogeo
 c128_avout: large:c128
-c128_avpins: large:c128
 c128_variant: large:c128
 c128_nonet: large:c128
 amiga1200_bling: large:amiga1200
@@ -231,6 +236,8 @@ c64scpu_mdust: large:c64scpu
 c128_vicpic: large:c128
 c128_vicshow: large:c128
 c128_act: large:c128
+c128_iec: large:c128
+c128_iec_cia: large:c128
 c128_vicpic_tear: large:c128
 c64scpu_hdmi_timing: large:c64scpu
 c64scpu_mode_req: large:c64scpu

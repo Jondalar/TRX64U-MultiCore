@@ -7,8 +7,9 @@
 //                          it); 0 = the menu with the countdown. Absent = 1.
 //   default=0              index of the default entry, -1 = none
 //   video=<system>,<hdmi>,<av>  the picture: system 0 PAL / 1 NTSC, hdmi 0 576p/480p, 1 720p, 2 1080p,
-//                          3 800x600, 4 1024x768, 5 1280x1024. Missing or -1 = ask the screen (T105). av (T265 P4, D9): the A/V port,
-//                          0 off, 1 RGB; absent or anything else = 1 (RGB on at power-on). An older host reads the first two and drops the third.
+//                          3 800x600, 4 1024x768, 5 1280x1024. Missing or -1 = ask the screen (T105). av (T265 P4, D9; T259 P5): the A/V port,
+//                          0 off, 1 RGB, 2 S-Video; absent or anything else = 1 (RGB on at power-on). An older host reads the first two and drops the third;
+//                          one that knows only 0 and 1 reads 2 as RGB.
 //   lib_attempt=1          written by a core application (coreapp/src/libguard.h): a start that loads libraries is under way and has not
 //                          finished; absent when 0. The host keeps it across its own saves.
 //   core=<path>|<name>|<sha256 of the partial>[|<file size>[|<mtime>[|<header digest hex>]]]
@@ -21,7 +22,9 @@
 #define HOST_BOOTCFG_H
 
 #include "configlist.h"
+#include <string.h>
 #define BOOT_MAX 32                       // T223 D1 (Alex, 2026-11-15): 32 entries; the boot ROM does not read boot.cfg
+#define BOOT_TEXT_MAX (BOOT_MAX * 260 + 128)  // the biggest boot.cfg the host writes: its own text buffers are this size (FsIf::load fails for a file that does not fit its buffer)
 #define BOOT_COUNTDOWN_DEFAULT 5          // Alex, T84 D4a: the default starts by itself after 5 s
 #define BOOT_AUTOSTART_MAX 60
 #define BOOT_NAME_MAX 47                  // BootEntry::name without its terminator
@@ -43,7 +46,7 @@ struct BootCfg {
     int def;
     int vid_sys;              // -1 = not chosen
     int vid_hdmi;             // -1 = not chosen: the screen is asked
-    int vid_av;               // T265 P4: the A/V port, 1 = RGB (default), 0 = off
+    int vid_av;               // T265 P4, T259 P5: the A/V port, 1 = RGB (default), 0 = off, 2 = S-Video
     int lib_attempt;          // 0 = none under way
     int n;
     BootEntry e[BOOT_MAX];
@@ -55,6 +58,31 @@ struct BootCfg {
 
 void bootcfg_init(BootCfg *c);
 void bootcfg_parse(BootCfg *c, const char *text);
+
+// The A/V value (0 off, 1 RGB, 2 S-Video; T259 P5) of the text after the second comma of `video=`; null or unknown: 1. Inline: the core application reads boot.cfg with it and links no bootcfg.cc.
+static inline int bootcfg_av_field(const char *comma2)
+{
+    if (comma2 && comma2[1] == '0') {
+        return 0;
+    }
+    return (comma2 && comma2[1] == '2') ? 2 : 1;
+}
+
+// The A/V value of the `video=` line of a whole boot.cfg text (null-terminated), 1 when there is none.
+static inline int bootcfg_text_av(const char *text)
+{
+    const char *p = strstr(text, "video=");
+    while (p && p != text && p[-1] != '\n') {
+        p = strstr(p + 1, "video=");
+    }
+    if (!p) {
+        return 1;
+    }
+    const char *c1 = strchr(p, ',');
+    const char *nl = strchr(p, '\n');
+    const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
+    return bootcfg_av_field(c2 && (!nl || c2 < nl) ? c2 : 0);
+}
 int  bootcfg_format(const BootCfg *c, char *out, int max);   // length, -1 if it does not fit
 bool bootcfg_add(BootCfg *c, const char *name, const char *path, const char *hash, unsigned size = 0, unsigned mtime = 0, unsigned hdr = 0);
 void bootcfg_remove(BootCfg *c, int i);

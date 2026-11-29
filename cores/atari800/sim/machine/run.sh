@@ -33,7 +33,7 @@ if [ -z "$IN_CONTAINER" ]; then
 fi
 . "$root/cores/atari800/sim/files.sh"
 cd "$out"
-W=$out/work
+W=$out/work_$what
 mkdir -p "$W"
 cd "$W"
 rm -f ./*.cf
@@ -50,8 +50,15 @@ case "$what" in
   # RAM. What is left is the picture (build/frame.ppm), the frame timing and the DDR2 window.
   os)      G="-gOS_HEX=$out/osxl.hex -gBASIC_HEX=$out/basxl.hex -gTESTOS=0"
            G="$G -gRAMSEL=1 -gFRAMES=${FRAMES:-30} -gPPM=$out/frame.ppm" ;;
-  *) echo "run.sh boot|cart8|cart16|cartmax|os"; exit 2 ;;
+  # T108 S3: the real XL OS at the board's 64 KB, a cold start without and with F5 (OPTION) held. osbasic: BASIC stays mapped,
+  # RAMTOP $A0, the screen's display list at $9C20. osoption: PORTB bit 1 takes BASIC away, the OS's RAM test finds RAM up to
+  # $BFFF, RAMTOP $C0, the display list at $BC20. Both print when the OS read CONSOL. About 1.3 s of simulated time each.
+  osbasic) G="-gOS_HEX=$out/osxl.hex -gBASIC_HEX=$out/basxl.hex -gTESTOS=0 -gRAMSEL=0 -gFRAMES=${FRAMES:-10}"
+           G="$G -gEXP_RAMTOP=160 -gEXP_SDLST=39968 -gPPM=$out/frame_osbasic.ppm" ;;
+  osoption) G="-gOS_HEX=$out/osxl.hex -gBASIC_HEX=$out/basxl.hex -gTESTOS=0 -gRAMSEL=0 -gFRAMES=${FRAMES:-10}"
+           G="$G -gOPTION=1 -gEXP_RAMTOP=192 -gEXP_SDLST=48160 -gPPM=$out/frame_osoption.ppm" ;;
+  *) echo "run.sh boot|cart8|cart16|cartmax|os|osbasic|osoption"; exit 2 ;;
 esac
 nice -n 15 ghdl -r $A8OPTS tb_a8_machine $G "$@" --ieee-asserts=disable --stop-time=${STOP:-3000ms} > "run_$what.log" 2>&1 || true
-grep -E "ok  |FAIL|PASS|error|Error|tone|cache|frames run|loaded|cartridge" "run_$what.log" | sed 's/^.*(report [a-z]*)://'
+grep -E "ok  |FAIL|PASS|error|Error|tone|cache|frames run|loaded|cartridge|OS variables|reads CONSOL" "run_$what.log" | sed 's/^.*(report [a-z]*)://'
 grep -q "PASS tb_a8_machine" "run_$what.log"

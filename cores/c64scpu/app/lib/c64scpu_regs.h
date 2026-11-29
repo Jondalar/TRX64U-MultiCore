@@ -11,6 +11,11 @@
 #define SCPU_ID0         SCPU_OFS(DRV_ident_id_ADDR)                  // page 0: "SCPU" (the host's ID block, bytes S C P U)
 #define SCPU_CAPS        SCPU_OFS(DRV_page_id_caps_ADDR)              // 0x01: this page, layout version 1 (step 1); 0x02: with the SuperCPU registers below (steps 2-4)
 #define SCPU_JOY         SCPU_OFS(DRV_machine_joy_swap_ADDR)          // b0: the host's joystick ports 1 and 2 are swapped before the core (T157); live; back to 0 by COLD
+// T269: the POT lines (c64u_io page 0, gateware.toml block pot): PADDLE_DIS / PADDLE_ADJ per phase of the SID's POT counter, port 1's generator (b0) and its two values
+#define SCPU_POT_PINS    SCPU_OFS(DRV_pot_pot_pins_ADDR)
+#define SCPU_POT_MODE    SCPU_OFS(DRV_pot_pot_mode_ADDR)
+#define SCPU_POT_X1      SCPU_OFS(DRV_pot_pot_x1_ADDR)
+#define SCPU_POT_Y1      SCPU_OFS(DRV_pot_pot_y1_ADDR)
 #define SCPU_STATUS      SCPU_OFS(DRV_status_status_ADDR)             // b3 held (Freeze), b4 PAL; b0 SuperCPU ROM valid, b1 20 MHz in effect, b2 emulation mode (E flag)
 #define SCPU_ST_HELD     DRV_status_status_held_MASK
 #define SCPU_ROM_CTRL    SCPU_OFS(DRV_rom_ctrl_ADDR)                  // W b0: flush the line caches: the C64 image's, the SuperCPU ROM's and the 65816's 32 KiB cache of SRAM and

@@ -11,8 +11,8 @@
 // Selection of the picture: on a 1080p row (hm_locked) the VIC path (gear 1) is in the chain, on every other row hdmi_timing's own (black)
 // picture goes into the overlay: the scaler's three clocks of delay would shift the pixels against `pce` of a repeated row.
 //
-// The A/V port (T265 P4): av_rgb.v scans the pixel layer's shown buffer out at 15 kHz in sys_clk (own raster, a second requester in
-// pix_layer's fetcher); the register is mode_req's 0x4F0A. The words go to the AVID pins in top.v.
+// The A/V port (T265 P4, T259 P5): av_rgb.v scans the pixel layer's shown buffer out at 15 kHz in sys_clk (own raster, a second requester in
+// pix_layer's fetcher) as RGB or S-Video and composite (cores/common/av_port.v); the register is mode_req's 0x4F0A. The words go to the AVID pins in top.v.
 //
 // c64_type (static): the core is a C64-type one, held to the System Mode's family and to the VIC-locked rows (mode_req, cdce_mode `lock`). The
 // DFX host ties it to 0 (no DFX core ships on the VIC path, T164 Q4); a large C64-type core's top sets 1.
@@ -22,6 +22,7 @@ module hdmi_out #(
     input  wire        clk50,
     input  wire        cpu_clk,          // the application's bus clock (overlay, pixel layer, mode request, palette)
     input  wire        sys_clk,          // the C64 system clock (VIC pixel side, freeze text, measure register)
+    input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (top.v vmode_sys), whose clock sys_clk is: the A/V port's subcarrier
     input  wire        cdce_rst,         // clk50: por_rst | ~clocks_ok; cdce_mode also restarts with every accepted mode request
     input  wire        gt_rst,           // clk50: GTP reset (the synthesizer settles for 50 ms first)
     input  wire        c64_type,
@@ -230,7 +231,7 @@ module hdmi_out #(
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
-        .pix_y(pix_y),
+        .pix_y(pix_y), .vmode(vmode_sys),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
         .clk(sys_clk), .r_o(av_r), .g_o(av_g), .b_o(av_b), .syn_n(av_syn_n), .fb(av_fb)

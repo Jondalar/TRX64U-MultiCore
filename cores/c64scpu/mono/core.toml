@@ -15,7 +15,7 @@ experimental = true            # since T100 D9.6 a failed flat build turns the r
 # All of cores/c64scpu (the area trial in cores/c64scpu/trial left out: it is no input of the build) plus what the core's sources read in place:
 # the c64u source tree (no descriptor, never built), icepi, the 1541's drive LEDs.
 # The flat build's own key (ci/lib.sh mono_key) leaves sim/ and mono/reports/ out again.
-sources      = ["cores/c64scpu", ":(exclude)cores/c64scpu/trial", "cores/c1541", ":(exclude)cores/c1541/sim", "cores/c64u", ":(exclude)cores/c64u/sim", "vendor/icepi", "vendor/mister"]
+sources      = ["cores/c64scpu", ":(exclude)cores/c64scpu/trial", "cores/c1541", ":(exclude)cores/c1541/sim", "cores/c64u", ":(exclude)cores/c64u/sim", "vendor/icepi"]
 # The variant: the C64 with one SID (T227 D2: no SID2, the reDIP block runs mono), the sockets' audio, the REU and the ROM and the RAM in the DDR2 behind their caches (no switch for that: it is the only memory path).
 # The defines come to MONO NO_TURBO SID_REDIP SOCK_AUDIO. No TAPE: no cassette port block (T249, Alex 2026-11-21: no SuperCPU software comes on tape).
 # The host's menu overlay (mono/host/overlay.v, 3.5 block RAM tiles) is stubbed out (cores/c64scpu/mono/stubs/overlay_stub.v): the generic core application draws on the pixel

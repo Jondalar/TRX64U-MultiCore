@@ -33,7 +33,9 @@ static bool g_hint_bad;
 static uint32_t g_cheap;
 static uint32_t g_inplace;                        // T262 P9: renders that wrote the rows' words in place instead of building the pane
 static int g_mfirst;                              // the first unit of the main list in the window (a tab with more rows than the panel holds)
-static int g_munits, g_mdrawn_to;                 // the units the window was made from and the one after the last drawn, for the position label
+static lv_obj_t *g_pos;                           // the "a-b / n" label, 0 when the window shows every unit
+static int g_pos_w, g_pos_h;
+static int g_munits, g_mdrawn_to;                // the units the window was made from and the one after the last drawn, for the position label
 
 // the library
 static lv_obj_t *g_win[MAXW];                     // the window's rows
@@ -43,6 +45,9 @@ static int g_selpan_w, g_selpan_h;
 static char g_lib_path[200];
 static int g_lib_first;
 static int lib_rows(bool sheet);
+static bool lib_plain(MenuCtl &m, int sel);
+static uint32_t lib_text_sig(MenuCtl &m, int sel);
+static bool lib_retext(MenuCtl &m, int sel);
 static bool g_live;
 static bool g_viewer;
 static int g_full;                                // a full screen without the menu's frame is up: 1 Timewarp, 2 a text grid
@@ -61,6 +66,7 @@ void screens_forget(void)
     g_valid = false;
     g_hint = 0;
     g_selpan = 0;
+    g_pos = 0;
     g_wn = 0;
     memset(g_obj, 0, sizeof(g_obj));
     memset(g_robj, 0, sizeof(g_robj));
@@ -331,45 +337,93 @@ static int main_avail(bool bar, bool status)
     return H - 30 - (bar ? 38 : 0) - top - 2 * t.space_sm + 2;
 }
 
-static int rows_of(lv_obj_t *card, int x, int y, int w, const char *slot, int sel, int avail)
+// What a window draws, in order: the sticky heading of the group the first row belongs to, then the units that fit. A unit is a heading or a row; k is its index in g_u.
+#define MAXPLAN 96
+struct PlanE { int16_t k; bool sticky; };
+static int plan_window(int n, int first, int avail, PlanE *out, int *last_drawn)
 {
-    const TrxTheme &t = trx_theme();
-    int n = units(slot);
-    int y0 = y;
-    int first = g_mfirst < n ? g_mfirst : 0;
-    int last_drawn = first;
-    if (first > 0 && !g_u[first].heading) {                           // sticky heading: the group the first row belongs to
+    int cnt = 0, y = 0;
+    first = first < n ? first : 0;
+    *last_drawn = first;
+    if (first > 0 && !g_u[first].heading) {
         for (int k = first - 1; k >= 0; k--) {
             if (g_u[k].heading) {
-                trx_txt(card, x + t.space_xs, y + 6, g_u[k].title, t.caption, t.muted);
+                out[cnt++] = { (int16_t)k, true };
                 y += HEAD_H;
                 break;
             }
         }
     }
-    for (int k = first; k < n; k++) {
-        if (y - y0 + g_u[k].h + (g_u[k].heading && k + 1 < n ? g_u[k + 1].h : 0) > avail) {          // a heading stays with its first row
+    for (int k = first; k < n && cnt < MAXPLAN; k++) {
+        if (y + g_u[k].h + (g_u[k].heading && k + 1 < n ? g_u[k + 1].h : 0) > avail) {          // a heading stays with its first row
             break;
         }
-        last_drawn = k + 1;
+        *last_drawn = k + 1;
+        out[cnt++] = { (int16_t)k, false };
+        y += g_u[k].h;
+    }
+    return cnt;
+}
+
+// The shape of a window: what is drawn at which height, and whether the "a-b / n" label is there. A window of the same shape is written in place when it scrolls.
+static uint32_t win_shape(int n, int first, int avail)
+{
+    PlanE pl[MAXPLAN];
+    int last;
+    int cnt = plan_window(n, first, avail, pl, &last);
+    uint32_t h = 2166136261u;
+    h = hi(h, cnt);
+    for (int j = 0; j < cnt; j++) {
+        const Unit &u = g_u[pl[j].k];
+        h = hi(h, pl[j].sticky | u.heading << 1 | u.h << 2 | (u.heading ? 0 : (g_it[u.item].kind == MenuCtl::IK_SETTING ? (g_it[u.item].toggle ? 3 : 1) : 2)) << 12);
+    }
+    const int f = first < n ? first : 0;
+    return hi(h, n != 0 && !(f == 0 && last >= n));
+}
+
+static PlanE g_wpl[MAXPLAN];                       // the main window as drawn: its entries, the object of each (a row or a heading's label), the first unit
+static lv_obj_t *g_wo[MAXPLAN];
+static int g_wcnt, g_wfirst_drawn;
+
+static int rows_of(lv_obj_t *card, int x, int y, int w, const char *slot, int sel, int avail)
+{
+    const TrxTheme &t = trx_theme();
+    int n = units(slot);
+    int y0 = y;
+    int last_drawn;
+    PlanE pl[MAXPLAN];
+    const int first = g_mfirst < n ? g_mfirst : 0;
+    const int cnt = plan_window(n, first, avail, pl, &last_drawn);
+    const bool main_win = !strcmp(slot, "main");
+    for (int j = 0; j < cnt; j++) {
+        const int k = pl[j].k;
+        lv_obj_t *o = 0;
         if (g_u[k].heading) {
-            trx_txt(card, x + t.space_xs, y + 6, g_u[k].title, t.caption, t.muted);
-            y += g_u[k].h;
-            continue;
-        }
-        int i = g_u[k].item;
-        const Item &it = g_it[i];
-        bool focus = it.kind != MenuCtl::IK_INFO && it.kind != MenuCtl::IK_VALUE;         // a line that only shows something takes no focus
-        lv_obj_t *o;
-        if (it.kind == MenuCtl::IK_SETTING) {
-            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == sel, it.dim, it.reset, TT_MUTED };
-            o = trx_setting_row(card, x, y, w, r, &y);
+            o = trx_txt(card, x + t.space_xs, y + 6, g_u[k].title, t.caption, t.muted);
+            y += pl[j].sticky ? HEAD_H : g_u[k].h;
         } else {
-            TrxStatusRow r = { it.title, it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0)), tone_of(it), focus && i == sel, it.dim };
-            o = trx_status_row(card, x, y, w, r, &y);
+            int i = g_u[k].item;
+            const Item &it = g_it[i];
+            bool focus = it.kind != MenuCtl::IK_INFO && it.kind != MenuCtl::IK_VALUE;         // a line that only shows something takes no focus
+            if (it.kind == MenuCtl::IK_SETTING) {
+                TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == sel, it.dim, it.reset, TT_MUTED };
+                o = trx_setting_row(card, x, y, w, r, &y);
+            } else {
+                TrxStatusRow r = { it.title, it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0)), tone_of(it), focus && i == sel, it.dim };
+                o = trx_status_row(card, x, y, w, r, &y);
+            }
+            g_obj[i] = focus ? o : 0;
+            g_robj[i] = o;
         }
-        g_obj[i] = focus ? o : 0;
-        g_robj[i] = o;
+        if (main_win) {
+            g_wpl[j] = pl[j];
+            g_wo[j] = o;
+        }
+    }
+    if (main_win) {
+        g_wcnt = cnt;
+        g_wfirst_drawn = first;
+        g_pos = 0;
     }
     g_munits = n;
     g_mdrawn_to = last_drawn;
@@ -403,12 +457,6 @@ static const char *row_meta(const Item &it)
 static bool row_has_meta(const Item &it)
 {
     return it.kind == MenuCtl::IK_SETTING ? (!it.toggle && it.value[0]) : row_meta(it)[0] != 0;
-}
-
-// The layouts whose rows rows_of() draws and nothing else of the pane depends on (an application's screens, the grid and the library have their own draws).
-static bool inplace_layout(MenuCtl &m)
-{
-    return !m.layout_is("library") && !m.layout_is("app") && !m.layout_is("grid") && !m.layout_is("terminal") && !m.app_mode();
 }
 
 static uint32_t text_sig(void)
@@ -455,6 +503,8 @@ static bool retext_rows(void)
     return true;
 }
 
+static uint32_t g_shape_now;                      // the shape of the main window this frame (win_shape), 0 for a layout that does not scroll it
+
 static uint32_t signature(MenuCtl &m)
 {
     uint32_t h = 2166136261u;
@@ -463,17 +513,16 @@ static uint32_t signature(MenuCtl &m)
     h = hi(h, m.tab());
     h = hs(h, m.tab_name());
     h = hi(h, m.closable());
-    h = hi(h, g_mfirst);
+    h = hi(h, g_shape_now);
     char s[120];
     m.session_line(s, sizeof(s));
     h = hs(h, s);
-    const bool inplace = inplace_layout(m);
     for (int i = 0; i < g_n; i++) {
         const Item &it = g_it[i];
         h = hs(h, it.slot);
         h = hs(h, it.group);
         h = hi(h, it.hidden);
-        if (inplace && retext_item(it)) {                                // T262 P9: the words, colours and switch of such a row are written in place (text_sig); its shape is part of the pane
+        if (retext_item(it)) {                                // T262 P9: the words, colours and switch of such a row are written in place (text_sig); its shape is part of the pane
             h = hi(h, it.kind | it.primary << 8 | it.link << 9 | it.enabled << 10 | it.toggle << 12 | it.reset << 14 | (row_has_meta(it) ? 1 : 0) << 15);
             continue;
         }
@@ -503,14 +552,18 @@ static uint32_t signature(MenuCtl &m)
             h = hs(h, m.search_query());
             h = hi(h, m.search_active() | m.search_source_count() << 1);
         }
-        h = hi(h, g_lib_first);
-        for (int i = g_lib_first; i < m.rows() && i < g_lib_first + 2 * lib_rows(false) + 2; i++) {      // the rows the window can show (a list longer than 512 rows must redraw for a mark on row 600 too)
-            MenuCtl::BrowseRow br;
-            m.browse_row(i, &br);
-            h = hi(h, br.marked);
-            h = hs(h, br.badge);
-            if (m.media_level()) {                                        // what a medium is changes under the list (a card in, a stick out)
-                h = hs(h, br.sub);
+        if (lib_plain(m, m.selected())) {                                 // the window's rows are status rows: where the window stands and the words of its rows are written in place (lib_retext)
+            h = hi(h, 1 + trx_window(m.rows(), m.selected(), g_lib_first, lib_rows(false)).count);
+        } else {
+            h = hi(h, g_lib_first);
+            for (int i = g_lib_first; i < m.rows() && i < g_lib_first + 2 * lib_rows(false) + 2; i++) {      // the rows the window can show (a list longer than 512 rows must redraw for a mark on row 600 too)
+                MenuCtl::BrowseRow br;
+                m.browse_row(i, &br);
+                h = hi(h, br.marked);
+                h = hs(h, br.badge);
+                if (m.media_level()) {                                    // what a medium is changes under the list (a card in, a stick out)
+                    h = hs(h, br.sub);
+                }
             }
         }
     }
@@ -635,13 +688,12 @@ static int split_avail(bool bar)
     return main_avail(bar, false) - (foot ? foot * (trx_btn_h() + trx_theme().space_sm) : 0);
 }
 
-// "a-b / n" in the corner of a panel whose rows do not all fit
-static void pos_label(lv_obj_t *card, int w, int h)
+// "a-b / n" in the corner of a panel whose rows do not all fit; false: the window shows every unit and there is no label
+static bool pos_text(char *s, int n)
 {
     if (g_munits == 0 || (g_mfirst == 0 && g_mdrawn_to >= g_munits)) {
-        return;
+        return false;
     }
-    const TrxTheme &t = trx_theme();
     int a = 0, z = 0;
     for (int k = 0; k < g_munits; k++) {
         if (g_u[k].heading) {
@@ -658,13 +710,91 @@ static void pos_label(lv_obj_t *card, int w, int h)
     for (int k = 0; k < g_munits; k++) {
         tot += !g_u[k].heading;
     }
+    snprintf(s, n, "%d-%d / %d", a + 1, z, tot);
+    return true;
+}
+
+static int pos_x(const char *s)
+{
+    return g_pos_h ? X0 : X0 + g_pos_w - trx_text_w(s, trx_theme().caption);
+}
+
+static void pos_label(lv_obj_t *card, int w, int h)
+{
     char s[32];
-    snprintf(s, sizeof(s), "%d-%d / %d", a + 1, z, tot);
-    if (h) {                                                         // h: the y of the button bar; the counter sits at the left of it, never under the buttons
-        trx_txt(card, X0, h + 8, s, t.caption, t.muted);
-    } else {
-        trx_txt(card, X0 + w - trx_text_w(s, t.caption), trx_content_h() - 22, s, t.caption, t.muted);
+    g_pos = 0;
+    if (!pos_text(s, sizeof(s))) {
+        return;
     }
+    const TrxTheme &t = trx_theme();
+    g_pos_w = w;
+    g_pos_h = h;
+    if (h) {                                                         // h: the y of the button bar; the counter sits at the left of it, never under the buttons
+        g_pos = trx_txt(card, X0, h + 8, s, t.caption, t.muted);
+    } else {
+        g_pos = trx_txt(card, pos_x(s), trx_content_h() - 22, s, t.caption, t.muted);
+    }
+}
+
+// The main window moved and keeps its shape (the signature says so): every row and heading takes the content of the unit now at its place, the label its text.
+// False: a row cannot be written in place; the caller builds the pane again.
+static bool scroll_rows(int n, int avail)
+{
+    PlanE pl[MAXPLAN];
+    int last;
+    const int cnt = plan_window(n, g_mfirst, avail, pl, &last);
+    if (cnt != g_wcnt) {
+        return false;
+    }
+    for (int j = 0; j < cnt; j++) {
+        if (pl[j].sticky != g_wpl[j].sticky || g_u[pl[j].k].heading != g_u[g_wpl[j].k].heading) {
+            return false;
+        }
+    }
+    for (int j = 0; j < cnt; j++) {                                  // the rows that left the window
+        if (!g_u[g_wpl[j].k].heading) {
+            g_obj[g_u[g_wpl[j].k].item] = g_robj[g_u[g_wpl[j].k].item] = 0;
+        }
+    }
+    for (int j = 0; j < cnt; j++) {
+        const Unit &u = g_u[pl[j].k];
+        lv_obj_t *o = g_wo[j];
+        if (u.heading) {
+            if (strcmp(lv_label_get_text(o), u.title)) {
+                lv_label_set_text(o, u.title);
+            }
+            continue;
+        }
+        const int i = u.item;
+        const Item &it = g_it[i];
+        const bool focus = it.kind != MenuCtl::IK_INFO && it.kind != MenuCtl::IK_VALUE;
+        const int w = lv_obj_get_width(o);
+        bool ok;
+        if (it.kind == MenuCtl::IK_SETTING) {
+            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, TT_MUTED };
+            ok = trx_setting_row_retext(o, r, w);
+        } else {
+            const char *meta = row_meta(it);
+            TrxStatusRow r = { it.title, meta[0] ? meta : 0, tone_of(it), focus && i == g_sel, it.dim };
+            ok = trx_status_row_retext(o, r, w);
+        }
+        if (!ok) {
+            return false;
+        }
+        trx_row_select(o, focus && i == g_sel);
+        g_obj[i] = focus ? o : 0;
+        g_robj[i] = o;
+    }
+    memcpy(g_wpl, pl, sizeof(PlanE) * cnt);
+    g_wfirst_drawn = g_mfirst;
+    g_munits = n;
+    g_mdrawn_to = last;
+    char s[32];
+    if (g_pos && pos_text(s, sizeof(s)) && strcmp(lv_label_get_text(g_pos), s)) {
+        lv_label_set_text(g_pos, s);
+        lv_obj_set_x(g_pos, pos_x(s));
+    }
+    return true;
 }
 
 // ---- split / settings ------------------------------------------------------------------------------------------------------------------------
@@ -835,6 +965,115 @@ static void draw_selpan(MenuCtl &m, int sel)
     }
 }
 
+// A row of the library's list: the name cut in the middle, "* " for a marked file, "/" for a folder, the badge, the size at the right (T209 R5). One function for the build and the
+// write in place (lib_retext), so that both give the same row.
+static TrxStatusRow lib_status_row(const MenuCtl::BrowseRow &r, int lw_row, bool selected, char *title, size_t tn)
+{
+    const TrxTheme &t = trx_theme();
+    char nm[64];
+    const char *dirsl = r.dir && strcmp(r.name, "..") ? "/" : "";
+    const char *val = r.value[0] ? r.value : " ";                // every row has a value label (a blank one when it has no size): a row is written into another by its words alone
+    const int vw = trx_text_w(val, t.caption) + t.space_md;      // the room the row reserves for the value it is given, a blank one too
+    const int fixed = (r.marked ? trx_text_w("* ", t.body) : 0) + trx_text_w(dirsl, t.body) + (r.badge[0] ? trx_text_w("  ", t.body) + trx_text_w(r.badge, t.body) : 0);
+    const int tx = t.space_sm + 4 + t.space_md + t.space_sm;
+    snprintf(title, tn, "%s%s%s%s%s", r.marked ? "* " : "", trx_fit_name(r.name, lw_row - tx - vw - fixed - 4, t.body, nm, sizeof(nm), ui_name_squeeze()), dirsl, r.badge[0] ? "  " : "", r.badge);
+    TrxStatusRow row = { title, val, (TrxTone)r.tone, selected, false };
+    return row;
+}
+
+static lv_obj_t *g_lpos;                                           // the count label at the top right of the list's card
+static int g_lpos_lw;
+
+// The words of that label: "773-784 of 784" (T209 R5: entries only) on the browser, "N found" on a search; none on the media level.
+static void lib_items_text(MenuCtl &m, int sel, char *items, int n)
+{
+    items[0] = 0;
+    if (m.in_search_tab()) {
+        snprintf(items, n, m.search_active() ? "%d found" : "", m.rows());
+    } else if (!m.media_level()) {
+        TrxWindow w0 = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
+        m.pos_text(items, n, w0.first, lib_rows(false));
+    }
+}
+
+static int lib_items_x(MenuCtl &m, const char *items)
+{
+    const TrxTheme &t = trx_theme();
+    return g_lpos_lw - t.space_md - trx_text_w(items, t.caption) - (m.in_search_tab() ? t.space_sm : 0);
+}
+
+// The list as a plain one: every row of the window is a status row (no media level, no "more" line), so a window that scrolled or a mark that came is written into the rows that stand.
+static bool lib_plain(MenuCtl &m, int sel)
+{
+    if (m.media_level() || m.chooser()) {
+        return false;
+    }
+    TrxWindow w = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
+    for (int k = 0; k < w.count; k++) {
+        MenuCtl::BrowseRow r;
+        m.browse_row(w.first + k, &r);
+        if (r.info) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The words of the window's rows and of its count label: what lib_retext writes.
+static uint32_t lib_text_sig(MenuCtl &m, int sel)
+{
+    const TrxTheme &t = trx_theme();
+    (void)t;
+    uint32_t h = 2166136261u;
+    TrxWindow w = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
+    char items[24];
+    lib_items_text(m, sel, items, sizeof(items));
+    h = hs(h, items);
+    for (int k = 0; k < w.count; k++) {
+        MenuCtl::BrowseRow r;
+        m.browse_row(w.first + k, &r);
+        h = hs(h, r.name);
+        h = hs(h, r.badge);
+        h = hs(h, r.value);
+        h = hi(h, r.marked | r.dir << 1 | (r.tone + 1) << 2);
+    }
+    return hi(h, w.first);
+}
+
+static void draw_selpan(MenuCtl &m, int sel);
+
+// The list stays; its rows and its count label take the words of the window now (a page key, a mark, a file that came). False: a row cannot be written in place.
+static bool lib_retext(MenuCtl &m, int sel)
+{
+    const TrxTheme &t = trx_theme();
+    TrxWindow w = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
+    if (w.count != g_wn) {
+        return false;
+    }
+    const int lw_row = g_lpos_lw - 2 * t.space_md;
+    for (int k = 0; k < w.count; k++) {
+        MenuCtl::BrowseRow r;
+        m.browse_row(w.first + k, &r);
+        char title[100];
+        TrxStatusRow row = lib_status_row(r, lw_row, false, title, sizeof(title));
+        if (!trx_status_row_retext(g_win[k], row, lw_row)) {
+            return false;
+        }
+        trx_row_select(g_win[k], w.first + k == g_sel);
+    }
+    g_wfirst = w.first;
+    char items[24];
+    lib_items_text(m, sel, items, sizeof(items));
+    if (g_lpos && strcmp(lv_label_get_text(g_lpos), items)) {
+        lv_label_set_text(g_lpos, items);
+        lv_obj_set_x(g_lpos, lib_items_x(m, items));
+    }
+    if (sel == g_sel) {                                              // a move of the selection draws the panel itself (apply_selection)
+        draw_selpan(m, sel);
+    }
+    return true;
+}
+
 static void build_library(lv_obj_t *c, MenuCtl &m, int sel)
 {
     const TrxTheme &t = trx_theme();
@@ -884,14 +1123,10 @@ static void build_library(lv_obj_t *c, MenuCtl &m, int sel)
     } else {
         upper(p, sizeof(p), m.browse_path());
         trx_txt(card, t.space_md, t.space_sm, p, t.caption, t.muted, lw - 160);
-        if (media) {
-            items[0] = 0;
-        } else {                                                   // ux-review R5: "773-784 of 784" (entries only, ".." and the "more" line not counted) once the list is longer than its window
-            TrxWindow w0 = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
-            m.pos_text(items, sizeof(items), w0.first, lib_rows(false));
-        }
+        lib_items_text(m, sel, items, sizeof(items));
     }
-    trx_txt(card, lw - t.space_md - trx_text_w(items, t.caption) - (m.in_search_tab() ? t.space_sm : 0), m.in_search_tab() ? 5 : t.space_sm, items, t.caption, t.muted);
+    g_lpos_lw = lw;
+    g_lpos = trx_txt(card, lib_items_x(m, items), m.in_search_tab() ? 5 : t.space_sm, items, t.caption, t.muted);
     TrxWindow w = trx_window(m.rows(), sel, g_lib_first, lib_rows(false));
     g_lib_first = w.first;
     g_wfirst = w.first;
@@ -914,14 +1149,8 @@ static void build_library(lv_obj_t *c, MenuCtl &m, int sel)
             g_win[k] = trx_row_at(card, t.space_md, ry, lw - 2 * t.space_md, mr, &ry);
             continue;
         }
-        char title[100], nm[64];
-        const char *dirsl = r.dir && strcmp(r.name, "..") ? "/" : "";
-        const int lw_row = lw - 2 * t.space_md;                      // T209 R5: a long name is cut in the middle ("start...end.ext"), the size stays whole at the right
-        const int vw = r.value[0] ? trx_text_w(r.value, t.caption) + t.space_md : 0;
-        const int fixed = (r.marked ? trx_text_w("* ", t.body) : 0) + trx_text_w(dirsl, t.body) + (r.badge[0] ? trx_text_w("  ", t.body) + trx_text_w(r.badge, t.body) : 0);
-        const int tx = t.space_sm + 4 + t.space_md + t.space_sm;
-        snprintf(title, sizeof(title), "%s%s%s%s%s", r.marked ? "* " : "", trx_fit_name(r.name, lw_row - tx - vw - fixed - 4, t.body, nm, sizeof(nm), ui_name_squeeze()), dirsl, r.badge[0] ? "  " : "", r.badge);
-        TrxStatusRow row = { title, r.value[0] ? r.value : 0, (TrxTone)r.tone, w.first + k == sel, false };
+        char title[100];
+        TrxStatusRow row = lib_status_row(r, lw - 2 * t.space_md, w.first + k == sel, title, sizeof(title));
         g_win[k] = trx_status_row(card, t.space_md, ry, lw - 2 * t.space_md, row, &ry);
     }
     g_selpan_w = LIB_SIDE_W;
@@ -999,6 +1228,11 @@ static void build_terminal(lv_obj_t *scr, bool fresh, const TextGrid *g)
 }
 
 // ---- the viewer: View and Hex View of a file, in the pixel font so that columns line up ---------------------------------------------------------------
+#define VIEW_OBJ_MAX 64
+static lv_obj_t *g_vrow[VIEW_OBJ_MAX], *g_vstat;       // the labels of the viewer's lines and of its status line
+static bool g_vchanged;
+static bool viewer_retext(MenuCtl &m);
+
 static void build_viewer(lv_obj_t *c, MenuCtl &m)
 {
     const TrxTheme &t = trx_theme();
@@ -1010,14 +1244,38 @@ static void build_viewer(lv_obj_t *c, MenuCtl &m)
     int y = trx_head(c, X0, 12, W, crumb, slash ? slash + 1 : file, 0, TT_MUTED);
     lv_obj_t *card = trx_card(c, X0, y, W, MenuCtl::VIEW_ROWS * 13 + 12, false);
     char line[128];
-    for (int r = 0; r < MenuCtl::VIEW_ROWS; r++) {
+    for (int r = 0; r < MenuCtl::VIEW_ROWS && r < VIEW_OBJ_MAX; r++) {
         m.view_line(r, line, sizeof(line));
-        if (line[0]) {
-            trx_txt(card, 6, 6 + r * 13, line, &lv_font_unscii_8, t.ink);
+        g_vrow[r] = trx_txt(card, 6, 6 + r * 13, line, &lv_font_unscii_8, t.ink);
+    }
+    m.view_status(line, sizeof(line));
+    g_vstat = trx_txt(c, X0, trx_content_h() - 22, line, t.caption, t.muted);
+}
+
+// The viewer stays; its lines and its status take the words of the file's window now (a key that scrolls it). False: the viewer is not built.
+static bool viewer_retext(MenuCtl &m)
+{
+    if (!g_vrow[0] || !g_vstat) {
+        return false;
+    }
+    char line[128];
+    for (int r = 0; r < MenuCtl::VIEW_ROWS && r < VIEW_OBJ_MAX; r++) {
+        m.view_line(r, line, sizeof(line));
+        if (strcmp(lv_label_get_text(g_vrow[r]), line)) {
+            lv_label_set_text(g_vrow[r], line);
+            g_vchanged = true;
         }
     }
     m.view_status(line, sizeof(line));
-    trx_txt(c, X0, trx_content_h() - 22, line, t.caption, t.muted);
+    if (strcmp(lv_label_get_text(g_vstat), line)) {
+        lv_label_set_text(g_vstat, line);
+        g_vchanged = true;
+    }
+    if (g_vchanged) {
+        g_inplace++;
+        g_vchanged = false;
+    }
+    return true;
 }
 
 // ---- the pixel layer's own page ("timeline" layout): no menu, no bar. The base draws nothing on it (T256 D12): a library paints its own UI as elements. Over the still the page is transparent
@@ -1519,14 +1777,12 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
     }
     if (m.viewer()) {
         static uint32_t vsig;
-        uint32_t h = hs(hi(hi(2166136261u, m.view_is_hex()), 7), m.view_title());
-        char l[128];
-        for (int r = 0; r < MenuCtl::VIEW_ROWS; r++) {
-            m.view_line(r, l, sizeof(l));
-            h = hs(h, l);
-        }
+        uint32_t h = hi(hi(2166136261u, m.view_is_hex()), 7);          // the shape: what kind of view and which file; the lines and the status are written in place
+        h = hs(h, m.view_title());
         if (g_valid && g_viewer && h == vsig && trx_shell_same(scr, info, route, m.area(), ui_shell_tab(m))) {
-            return true;
+            if (viewer_retext(m)) {
+                return true;
+            }
         }
         ui_menu_forget_rows();
         lv_obj_t *c = trx_shell(scr, info, route, m.area(), ui_shell_tab(m));
@@ -1603,6 +1859,9 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         g_lib_first = trx_window(sheet ? m.chooser_count() : m.rows(), sel, g_lib_first, lib_rows(sheet)).first;
         m.note_scroll(g_lib_first);
     }
+    bool windowed = false;                                        // the main list scrolls as a window of units (a split or status page)
+    int win_n = 0, win_avail = 0;
+    g_shape_now = 0;
     if (!lib) {
         static int w_area = -1, w_tab = -1;
         if (w_area != m.area() || w_tab != m.tab()) {
@@ -1620,6 +1879,10 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         const int avail = status ? main_avail(false, true) : split_avail(items_in("bar") > 0);
         g_mfirst = window_first(n, sel, g_mfirst, avail);
         m.note_scroll(g_mfirst);
+        win_n = n;
+        win_avail = avail;
+        windowed = strcmp(nm, "app") && strcmp(nm, "grid") && strcmp(nm, "terminal") && strcmp(nm, "desk");
+        g_shape_now = windowed ? win_shape(n, g_mfirst, avail) : 0;
         int tot = 0;
         for (int k = 0; k < n; k++) {
             tot += g_u[k].h;
@@ -1632,17 +1895,32 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         return true;
     }
     uint32_t sig = signature(m);
-    const uint32_t tsig = text_sig();
+    const bool plain_lib = lib && !sheet && lib_plain(m, sel);
+    const uint32_t tsig = plain_lib ? lib_text_sig(m, sel) : text_sig();
     bool same = g_valid && g_area == m.area() && g_tab == m.tab() && trx_shell_same(scr, info, route, m.area(), ui_shell_tab(m)) && sig == g_sig;
-    if (same && tsig != g_tsig && inplace_layout(m)) {                 // T262 P9: only the words of the rows moved: they are written in place
+    if (same && plain_lib) {                                              // the list's window scrolled or a word of its rows changed: its rows are written in place
+        if (tsig != g_tsig) {
+            if (lib_retext(m, sel)) {
+                g_tsig = tsig;
+                g_inplace++;
+            } else {
+                same = false;
+            }
+        }
+    } else if (same && windowed && g_mfirst != g_wfirst_drawn) {                 // the window scrolled and keeps its shape: every row is written in place
+        if (scroll_rows(win_n, win_avail)) {
+            g_tsig = tsig;
+            g_inplace++;
+        } else {
+            same = false;
+        }
+    } else if (same && tsig != g_tsig) {                                  // T262 P9: only the words of the rows moved: they are written in place
         if (retext_rows()) {
             g_tsig = tsig;
             g_inplace++;
         } else {
             same = false;
         }
-    } else if (same && tsig != g_tsig) {
-        same = false;
     }
     if (same) {
         apply_selection(m, sel, sheet);

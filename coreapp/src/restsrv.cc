@@ -1,12 +1,15 @@
 #include "restsrv.h"
 #include "nettransport.h"
 #include "rest.h"
+#include "restinput.h"
 #include "corereport.h"
 #include "rpc.h"
 #include "uic.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "netalloc.h"
+#include "filemanager.h"
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -50,6 +53,7 @@ public:
     int serve(const HttpReq &q, char *out, int cap, bool *ws) { return rest_serve(g_ctx, q, out, cap, ws); }
     int serve_bad(const HttpReq &q, char *out, int cap) { return rest_serve_bad(q, out, cap); }
     bool starting() { return rest_start_gate(); }
+    int body_plan(HttpReq *q) { return rest_body_plan(g_ctx, q); }
     NetWs *ws_open_path(const char *path)
     {
         if (rest_uic && !strcmp(path, "/v1/ui/ws")) {
@@ -84,11 +88,67 @@ public:
 };
 CoreNet g_net;
 
+// T268 B1: the uploads' temp files are the file manager's managed temp files (create_temp_file, category "upload", as trx64g's attachment_writer.h), on the volume
+// "Temp" the tempdisk library mounts on the monolith; a board without it has no volume and an upload route answers 507.
+void *temp_create(const char *name, char *path, int len)
+{
+    File *f = 0;
+    mstring p;
+    if (FileManager::getFileManager()->create_temp_file("upload", name, FA_WRITE | FA_CREATE_ALWAYS, &f, &p) != FR_OK || !f) {
+        return 0;
+    }
+    snprintf(path, len, "%s", p.c_str());
+    return f;
+}
+bool temp_write(void *h, const void *d, int n)
+{
+    uint32_t tr = 0;
+    return ((File *)h)->write(d, n, &tr) == FR_OK && (int)tr == n;
+}
+bool temp_close(void *h)
+{
+    FileManager::getFileManager()->fclose((File *)h);
+    return true;
+}
+void temp_remove(const char *path)
+{
+    FileManager::getFileManager()->delete_file(path);
+}
+// The free space of the volume the temp files go to: the first part of the temp path ("/Temp").
+bool temp_free(uint64_t *out)
+{
+    mstring t;
+    if (FileManager::getFileManager()->get_temp_path("upload", "x", &t) != FR_OK) {
+        return false;
+    }
+    char vol[64];
+    const char *s = t.c_str();
+    const char *e = s[0] == '/' ? strchr(s + 1, '/') : 0;
+    int l = e ? (int)(e - s) : (int)strlen(s);
+    if (l <= 1 || l >= (int)sizeof(vol)) {
+        return false;
+    }
+    memcpy(vol, s, l);
+    vol[l] = 0;
+    Path p;
+    p.cd(vol);
+    uint32_t clusters = 0, csize = 0;
+    if (FileManager::getFileManager()->get_free(&p, clusters, csize) != FR_OK) {
+        return false;
+    }
+    *out = (uint64_t)clusters * csize;
+    return true;
+}
+
 }
 
 void restsrv_start(CoreCtx *c, bool (*net_up)(char *, int))
 {
     g_ctx = c;
+    RestTemp t = { temp_create, temp_write, temp_close, temp_remove, temp_free };
+    rest_set_temp(t);
+    rest_input = restinput_serve;            // T268 B3: machine:input over the USB keyboard's REST matrix, the joystick's REST lines and the virtual mouse
+    rest_input_release = restinput_release_all;
     NetConfig cfg;
     cfg.port = RESTSRV_PORT;
     cfg.clients_max = RESTSRV_CLIENTS_MAX;

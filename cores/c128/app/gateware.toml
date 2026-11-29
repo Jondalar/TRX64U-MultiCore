@@ -105,7 +105,7 @@ size = 0x4
   width = 32
   dir = "r"
 
-# 078 PIN_CTRL: reset 0 = every pin released. b0 drive MOTOR with the machine's motor bit, b1 drive WRITE with the machine's write line, b2 drive READ with the streamer's line, b3 SENSE pulled low while the streamer or the recorder ask for it, b4 the SENSE and READ pins feed the machine (an external datasette), b5 drive PADDLE_DIS (layer2_c128.v pin_ctrl)
+# 078 PIN_CTRL: reset 0 = every pin released. b0 drive MOTOR with the machine's motor bit, b1 drive WRITE with the machine's write line, b2 drive READ with the streamer's line, b3 SENSE pulled low while the streamer or the recorder ask for it, b4 the SENSE and READ pins feed the machine (an external datasette); b5 is not read by this core (the paddle pins follow POT_PINS since T269, block pot)
 [[block]]
 name = "tape"
 module = "c64u_io"
@@ -115,6 +115,60 @@ size = 0x1
   [[block.property]]
   name = "pin_ctrl"
   offset = 0x0
+  width = 8
+  dir = "rw"
+
+# 079-07C, T269: the POT lines (c64u_io.v). 079 POT_PINS: PADDLE_DIS and PADDLE_ADJ per phase of the SID's POT counter, bits 0-3 in the discharge phase, bits 4-7 in the count
+# phase, each as driven, level (reset 0: both released; the app writes the core's value at its start, desc.toml reset_write). 07A POT_MODE b0: port 1's POT lines come from POT_X1 / POT_Y1
+# (07B / 07C), not from the comparators: the USB mouse as a 1351 (the mouse library writes all three, desc.toml [mouse])
+[[block]]
+name = "pot"
+module = "c64u_io"
+owner = "core"
+address = 0x101A0079
+size = 0x4
+  [[block.property]]
+  name = "pot_pins"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "dis_drive"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "dis_level"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "adj_drive"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "adj_level"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "count_pins"
+    shift = 4
+    bits = 4
+  [[block.property]]
+  name = "pot_mode"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "override"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "pot_x1"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "pot_y1"
+  offset = 0x3
   width = 8
   dir = "rw"
 
@@ -282,7 +336,7 @@ size = 0x14
   width = 32
   dir = "r"
 
-# E060 fb_latest b7 valid, b2 the picture is woven, b1:0 the buffer of the newest complete VDC picture; E061 frame_seq; E062 fb_overruns; E064 fb_base and E068 fb_stride (reset values 0x01D00000 and 0x00100000: three buffers of 640 x 480 RGB565); E070 vdc_ctrl b0 the frame writer is enabled (reset 1)
+# E060 fb_latest b7 valid, b2 the picture has 480 rows (woven in interlace, or a frame of more than 200 lines, T257), b1:0 the buffer of the newest complete VDC picture; E061 frame_seq; E062 fb_overruns; E064 fb_base and E068 fb_stride (reset values 0x01D00000 and 0x00100000: three buffers of 640 x 480 RGB565); E070 vdc_ctrl b0 the frame writer is enabled (reset 1)
 [[block]]
 name = "video"
 module = "c128_regs"
@@ -459,6 +513,112 @@ size = 0x5
   name = "seq"
   offset = 0x4
   width = 8
+  dir = "r"
+
+# E100-E143 (T257 D4-D6): the VDC's read-back without a read's side effects. reg[n] = R n for n = 0-37, reg[38] the status byte, reg[39] the register selected by $D600,
+# reg[40..63] read 0xFF; each read is held until the VDC answers (on the ungated sys_clk). pk_addr the VRAM address (as R18/R19 would address it) of the next pk_data read;
+# pk_data the VRAM byte there, then pk_addr goes up by 1; pk_stat b0 the last read got no answer within 1023 clocks (it returned 0xFF)
+[[block]]
+name = "vdc_rb"
+module = "c128_regs"
+owner = "core"
+address = 0x101AE100
+size = 0x44
+  [[block.property]]
+  name = "reg"
+  offset = 0x0
+  width = 8
+  count = 64
+  dir = "r"
+  [[block.property]]
+  name = "pk_addr"
+  offset = 0x40
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "pk_data"
+  offset = 0x42
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "pk_stat"
+  offset = 0x43
+  width = 8
+  dir = "r"
+
+# F000-F037 (T170 D5): the serial port's bus trace (c128_iectrace.v, a page of its own, in cpu_clk). id "IECT", version 1, depth_log2 10 (1024 events), tick_hz the clock the
+# times count in; ctrl W b0 clears the ring and the counters, W b1 takes a snapshot, R b0 the snapshot is running; ev_total, live and the four edge counters are read from
+# the snapshot; rd_idx the slot (b9:0) whose event rd_data gives: [31:16] ticks since the event before, [9] C128 mode, [8] FSDIR, [7:4] the board port's lines, [3:0] the bus
+[[block]]
+name = "iectrace"
+module = "c128_iectrace"
+owner = "core"
+address = 0x101AF000
+size = 0x38
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "version"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "depth_log2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "tick_hz"
+  offset = 0x8
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x10
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "ev_total"
+  offset = 0x14
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "live"
+  offset = 0x18
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cnt_atn"
+  offset = 0x20
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_clk"
+  offset = 0x24
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_data"
+  offset = 0x28
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "cnt_srq"
+  offset = 0x2C
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "rd_idx"
+  offset = 0x30
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "rd_data"
+  offset = 0x34
+  width = 32
   dir = "r"
 # 0x10020000: the drive of the core (Gideon's mm_drive, c64u_drive_l2 behind drv_io_*): the 1541 or the 1581 as the app selects, with the shipped maps cbm1541 (the 1541 and the parameter RAM) and wd177x (the 1581's controller)
 [[block]]

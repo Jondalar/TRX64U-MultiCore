@@ -279,8 +279,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV:
-        hc_av_set(!hc_cfg().vid_av);
-        hc_ui_note(hc_cfg().vid_av ? "Analogue out: RGB" : "Analogue out: off", HCT_HOST);
+        hc_av_set((hc_cfg().vid_av + (dir < 0 ? 2 : 1)) % 3);             // Off, RGB, S-Video: RIGHT / RETURN forward, LEFT back
+        hc_ui_note(hc_cfg().vid_av == 2 ? "Analogue out: S-Video" : hc_cfg().vid_av ? "Analogue out: RGB" : "Analogue out: off", HCT_HOST);
         break;
     case SK_PROTECT:
         hc_protect_set(!flashprot_enabled());

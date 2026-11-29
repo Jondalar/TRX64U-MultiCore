@@ -106,6 +106,7 @@ apply = "cpc.set_crtc"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "cpc.set_joy"
 

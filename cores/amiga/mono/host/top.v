@@ -112,7 +112,11 @@ module top #(
     output wire [0:0]  ddr2_ck_p, ddr2_ck_n, ddr2_cke, ddr2_cs_n, ddr2_odt,
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
-    output wire        LED_DATA, LED_CLOCK  // case LED strip, WS2812 or APA102
+    output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
+    // T259 P6 (this large core's copy): the A/V port's THS8136 DAC, RGB or S-Video and composite from the machine's own raster (cores/common/av_port.v).
+    // Three 8 bit words in the names map, MSB first (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: mono/avid_pins.xdc)
+    output wire [9:2]  AVID_R, AVID_G, AVID_B,
+    output wire        AVID_CLK, AVID_SYNCn, AVID_FB
 );
     // T79 effective decouple (sys_clk): the JTAG bit (dc_jtag, declared below) or the app's request
     // (ultimate_sys 0x10060620 bit 0, cpu_clk, 2-FF synchronised). Every user below uses this one.
@@ -1398,6 +1402,7 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
+    wire [1:0]  av_mode;                    // T259 P6: mode_req's 0x4F0A b1:0 (cpu_clk), for the A/V port below
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1415,10 +1420,37 @@ module top #(
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
-        .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
         .core_fr_tgl(drive_dbg[255]),                // T188 D3: the Amiga core's frame event (layer2_amiga.v drive_dbg[255])
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
+
+    // ---- T259 P6: the A/V port (the THS8136 DAC: RGB, or S-Video and composite at once), driven from the machine's own raster (layer 2's av_*, sys_clk),
+    // not from the frame buffer: the line rate, the lines, interlace and the dots as the machine makes them, HDMI and analogue at the same time. The mode
+    // is mode_req's 0x4F0A b1:0 (av_mode, cpu_clk; the core app writes it, T259 D12 / D13). PAL or NTSC is the raster's rate (T259 D8: fewer than 288
+    // lines from one vertical sync to the next = 60 Hz = NTSC); the subcarrier comes from sys_clk, the System Mode's clock (vmode_sys). av_guard switches
+    // the port off while the raster is outside the 15 kHz television band (T259 D9; its default band). The DAC words change on sys_clk's rising edge,
+    // the DAC takes them on its CLK, the inverted sys_clk, half a clock later. The blocks: cores/common/av_port.v (DSP 1, as the C128's) and av_guard.v.
+    wire        l2_av_hs, l2_av_vs, l2_av_cs, l2_av_de;
+    wire [23:0] l2_av_rgb;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] av_md1 = 2'd0, av_md2 = 2'd0;
+    reg         av_hs_d = 1'b0, av_vs_d = 1'b0, av_v60 = 1'b0;
+    reg  [9:0]  av_lines = 10'd0;
+    always @(posedge sys_clk) begin
+        av_md1 <= av_mode; av_md2 <= av_md1;
+        av_hs_d <= l2_av_hs; av_vs_d <= l2_av_vs;
+        if (l2_av_vs && !av_vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
+        else if (l2_av_hs && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
+    end
+    wire        av_ok;
+    av_guard av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
+    av_port #(.DSP(1)) av_out (
+        .clk(sys_clk), .mode(av_ok ? av_md2 : 2'd0), .vmode(vmode_sys), .v60(av_v60),
+        .hs(l2_av_hs), .cs(l2_av_cs), .de(l2_av_de), .rgb(l2_av_rgb),
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
+    );
+    ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
+        .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
 
     // ---- analog audio: the same SID samples to the codec over I2S -------------
     wire i2s_bclk, i2s_lrck, i2s_data, i2s_spk;
@@ -1876,7 +1908,8 @@ module top #(
         .win_port_rom(win_port_rom),
         .win_port_use(l2_win_port_use),
         .win_port_wdata(win_port_wdata),
-        .win_port_we(win_port_we)
+        .win_port_we(win_port_we),
+        .av_hs(l2_av_hs), .av_vs(l2_av_vs), .av_cs(l2_av_cs), .av_de(l2_av_de), .av_rgb(l2_av_rgb)   // T259 P6 (layer2_extra)
     );
 
 endmodule

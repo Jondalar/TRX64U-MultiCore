@@ -98,7 +98,11 @@ module pet_core (
     output wire        tp_motor_on,
     output wire        tp_write,
     output wire        tp_sense_pull,
-    output wire [7:0]  tp_pin
+    output wire [7:0]  tp_pin,
+
+    // T259 P6: the machine's 60 Hz setting (sys_clk, quasi static) for the A/V port's scan-out (mono/host/hdmi_out.v): pet_vid's raster is
+    // 39.4 kHz (800 dots a line at one dot per sys_clk), not a 15 kHz one, so the analogue picture is the host's scan-out of the frame buffer
+    output wire        av_v60
 );
     // ---------------------------------------------------------------- the app's settings (cpu_clk) into sys_clk
     wire [7:0]  ctrl;
@@ -144,6 +148,7 @@ module pet_core (
     wire [3:0] rom_sel_s = set_s2[9:6];
     wire       diag_s    = set_s2[10];
     wire       hz50_s    = set_s2[11];
+    assign av_v60 = ~hz50_s;
     wire [1:0] phos_s    = set_s2[13:12];
     wire [1:0] ramsz_s   = set_s2[15:14];
     wire [1:0] spcpu_s   = set_s2[17:16];

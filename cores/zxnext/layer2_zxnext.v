@@ -255,7 +255,14 @@ module layer2_zxnext #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
+    input  wire [1:0] av_mode,
+    output wire [7:0] av_r,
+    output wire [7:0] av_g,
+    output wire [7:0] av_b,
+    output wire av_syn_n,
+    output wire av_fb
 );
 
     // Freeze (T83 Q6 as changed, T85, D10: choosing Freeze must freeze): the contract's machine pause stops the whole machine, with
@@ -265,6 +272,8 @@ module layer2_zxnext #(
     // (zxn_clk): the machine stands at the next master cycle and resumes exactly there.
     // c64_halted answers when the machine is paused and the picture writer has nothing on its way to the DDR2 (zxn_core `halted`).
     wire n_running, n_halted;
+    wire       av_dot, av_hs_n, av_vs_n, av_bk_n;
+    wire [8:0] av_rgb9;
     assign ram_rdata = 8'd0;                         // the JTAG peek of a window byte: the Next has no window (its RAM is the DDR2 behind caches)
     zxn_core #(.ID_TRX2(0)) zxn (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
@@ -283,7 +292,14 @@ module layer2_zxnext #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask),
-        .c_wdf_wren(c_wdf_wren), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid));
+        .c_wdf_wren(c_wdf_wren), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
+        .av_dot(av_dot), .av_rgb9(av_rgb9), .av_hs_n(av_hs_n), .av_vs_n(av_vs_n), .av_bk_n(av_bk_n));
+    // T259 P6: the machine's raster on the A/V port (RGB, or S-Video and composite), crossed into sys_clk, behind the timing guard
+    zxnext_avout avout (
+        .mclk(cpu_clk), .dot(av_dot), .rgb9(av_rgb9), .hs_n(av_hs_n), .vs_n(av_vs_n), .bk_n(av_bk_n),
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode),
+        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
+    );
     assign c64_halted = n_halted;
     assign c64_leds = {4'b0000, n_running};
 

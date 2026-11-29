@@ -216,12 +216,7 @@ bool roms_from_flash(CoreCtx *c)
                  rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0) != ROM_FOUND) {
         return false;
     }
-    for (int i = 0; i < d->nroms; i++) {
-        if (res[i].status != ROM_FOUND || !fs_path_is_flash(res[i].hit.dir)) {
-            return false;
-        }
-    }
-    return true;
+    return rom_files_all_flash(d->roms, d->nroms, res);
 }
 
 // Is the Commodore key down on the C64's own keyboard? The matrix, scanned as Keyboard_C64::scan_keyboard does (row/column registers of the

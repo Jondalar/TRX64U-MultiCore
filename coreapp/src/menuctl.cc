@@ -9,6 +9,7 @@
 #include "menuflows.h"
 #include "picmodes.h"
 #include "picture.h"
+#include "romfind.h"
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,8 @@
 #include <strings.h>
 #include <ctype.h>
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
+
+#define FOLDER_SHOW 60   // T266 D4: the longest path a folder row shows whole (the row's own limit); a longer one (F3 "Set as home folder" keeps 63) is cut in the middle
 
 
 // T262 review 2: every operation the menu calls runs with CoreCtx::menu_op raised and with no question left over from an earlier call, so a question (ops_ask_list through the
@@ -46,7 +49,7 @@ static bool fm_on_browser(void *user);
 
 MenuCtl::MenuCtl(CoreCtx *c, MenuHost *h) : c_(c), h_(h), fm_(c, FileMgr::Port{ this, fm_say, fm_on_browser }), area_(0), tab_(0), status_bad_(false), chooser_(false),
     chooser_ft_(0), chooser_sel_(0), chooser_acts_(0), chooser_n_(0), entry_text_mode_(false), entry_task_(0),
-    pick_(false), pick_task_(0), pick_set_(-1), pick_n_(0), pick_sel_(0), pick_ok_(true), busy_(false), job_started_(false), job_bare_(false), job_node_(false), job_seen_pct_(false), job_task_(0),
+    pick_(false), pick_task_(0), pick_set_(-1), pick_folder_(false), pick_n_(0), pick_sel_(0), pick_ok_(true), busy_(false), job_started_(false), job_bare_(false), job_node_(false), job_seen_pct_(false), job_task_(0),
     entry_(false), entry_act_(0), entry_def_(0), entry_n_(0), entry_fresh_(false), app_mode_(false), flow_q_(0)
 {
     pick_list_ = 0;
@@ -356,6 +359,7 @@ const char *MenuCtl::session_word(bool upper) const
 void MenuCtl::set_status(const char *s, bool bad)
 {
     snprintf(status_, sizeof(status_), "%s", s);
+    rom_parts_one_line(status_);                         // T258 D12: the status is one line: the names of an image parts read on as one; other texts with lines stay as they were
     status_bad_ = bad;
 }
 
@@ -821,7 +825,7 @@ int MenuCtl::rows()
         if (pick_form_) {
             return sf_edit_ >= 0 ? 1 : sf_rows();                    // T262 P5: the form, or the one line being typed
         }
-        return pick_modes_ ? pm_.n : pick_sets_ ? pick_n_ : pick_dyn_ ? pick_dyn_rows() : 1 + pick_n_;
+        return pick_modes_ ? pm_.n : pick_sets_ ? pick_n_ : pick_dyn_ ? pick_dyn_rows() : pick_head() + pick_n_;
     }
     if (entry_ && entry_text_mode_) {
         return 1;
@@ -970,6 +974,28 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         }
         return;
     }
+    if (pick_ && pick_set_ >= 0 && pick_folder_) {                  // T266 D1, D2: the picker of a folder setting: "[ use this folder ]", "No folder", then the folders
+        if (i == 0) {
+            snprintf(left, ln, "[ use this folder ]");
+            if (strcmp(pick_path_, "/") == 0) {
+                snprintf(left, ln, "Open a medium first");
+                *active = false;
+            } else if (sub && sn) {
+                snprintf(sub, sn, "%s", pick_path_);
+            }
+        } else if (i == 1) {
+            snprintf(left, ln, "No folder");
+            if (sub && sn) {
+                snprintf(sub, sn, "RETURN clears the setting");
+            }
+        } else if (i - 2 < pick_n_) {
+            snprintf(left, ln, "%s%s", pick_list_[i - 2].name, strcmp(pick_list_[i - 2].name, "..") ? "/" : "");
+            if (!pick_ok_ && sub && sn) {
+                snprintf(sub, sn, "This folder cannot be read");
+            }
+        }
+        return;
+    }
     if (pick_ && pick_set_ >= 0) {                                  // T185 D4: the selector of a file
         if (i == 0) {
             snprintf(left, ln, "No file");
@@ -997,7 +1023,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (i == 0) {
             snprintf(left, ln, "%s", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
             if (strcmp(pick_path_, "/") == 0) {
-                snprintf(left, ln, "Pick a medium first");
+                snprintf(left, ln, "Open a medium first");
                 *active = false;
             } else if (sub && sn) {
                 snprintf(sub, sn, "%s", pick_path_);
@@ -1127,7 +1153,10 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             const char *t = c_->settings->text(e.index);
             const char *base = strrchr(t, '/');
             snprintf(right, rn, "%s", *t ? (base ? base + 1 : t) : "Not selected");
-            if (sub && sn && *t) {
+            const char *nt = s.note_state ? ops_state(c_, s.note_state) : 0;        // T258 D10: what the row needs, in the foot while it is selected
+            if (sub && sn && (nt && *nt)) {
+                snprintf(sub, sn, "%s", nt);
+            } else if (sub && sn && *t) {
                 snprintf(sub, sn, "%s", t);
             }
             break;
@@ -1143,6 +1172,20 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                     right[k < rn - 1 ? k : rn - 2] = '*';
                 }
                 right[n < rn - 1 ? n : rn - 1] = 0;
+            } else if (s.kind == 4 && *t) {                          // T266 D4: a folder's path, cut in the middle when it is long
+                const int len = (int)strlen(t);
+                if (len <= FOLDER_SHOW) {
+                    snprintf(right, rn, "%s", t);
+                } else {
+                    const int head = (FOLDER_SHOW - 3) / 3, tail = FOLDER_SHOW - 3 - head;
+                    char h[FOLDER_SHOW];                             // the board's printf knows no string precision (printf lint): the head is copied
+                    memcpy(h, t, (size_t)head);
+                    h[head] = 0;
+                    snprintf(right, rn, "%s...%s", h, t + len - tail);
+                }
+                if (sub && sn) {
+                    snprintf(sub, sn, "%s", t);                          // the whole path in the foot while the row is selected, as a file row's
+                }
             } else {
                 snprintf(right, rn, "%s", *t ? t : (s.nvalues > 1 ? s.values[1] : "Not set"));
             }
@@ -1699,7 +1742,7 @@ void MenuCtl::load_pick()
         pick_n_ = 1;
     }
     for (int i = 0; i < n; i++) {
-        if (pick_list_[up + i].dir || pick_set_ >= 0) {         // the folder browser of a task lists folders only, the selector of a file everything
+        if (pick_list_[up + i].dir || (pick_set_ >= 0 && !pick_folder_)) {         // the folder browser of a task and the picker of a folder list folders only, the selector of a file everything
             if (pick_n_ != up + i) {
                 pick_list_[pick_n_] = pick_list_[up + i];
             }
@@ -1714,7 +1757,9 @@ void MenuCtl::load_pick()
 void MenuCtl::pick_status()
 {
     char s[220];
-    if (pick_set_ >= 0) {
+    if (pick_set_ >= 0 && pick_folder_) {
+        snprintf(s, sizeof(s), "Choose the folder for \"%s\"; \"[ use this folder ]\" takes it, <- goes up, ESC cancels", setting_label(pick_set_));
+    } else if (pick_set_ >= 0) {
         snprintf(s, sizeof(s), "Choose the file for \"%s\"; RETURN takes it, <- goes up, ESC cancels", setting_label(pick_set_));
     } else {
         snprintf(s, sizeof(s), "Choose the folder; \"%s\" takes it, <- goes up, ESC cancels", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
@@ -1733,19 +1778,42 @@ void MenuCtl::begin_pick_file(int idx)
     pick_ = true;
     pick_task_ = 0;
     pick_set_ = idx;
+    pick_folder_ = c_->desc->settings[idx].kind == 4;              // T266 D1: a folder setting opens the same screen with folders only
     pick_sets_ = false;
     pick_dyn_ = false;
     pick_path_[0] = 0;
     const char *cur = c_->settings->text(idx);
     const char *slash = strrchr(cur, '/');
-    if (slash && slash != cur && (size_t)(slash - cur) < sizeof(pick_path_)) {
+    bool loaded = false;                                           // T266: the folder set now was read already; not a second time
+    if (pick_folder_) {                                            // opens at the folder set now, else where the Create task's browser opens, else the list of the media
+        while (*cur == ' ') {
+            cur++;
+        }
+        size_t cl = strlen(cur);
+        while (cl > 1 && cur[cl - 1] == '/') {
+            cl--;
+        }
+        pick_ok_ = false;
+        if (cl && cl < sizeof(pick_path_)) {
+            memcpy(pick_path_, cur, cl);
+            pick_path_[cl] = 0;
+            pick_sel_ = 0;
+            load_pick();
+            loaded = pick_ok_;
+        }
+        if (!loaded) {
+            start_path(pick_path_, sizeof(pick_path_));
+        }
+    } else if (slash && slash != cur && (size_t)(slash - cur) < sizeof(pick_path_)) {
         memcpy(pick_path_, cur, (size_t)(slash - cur));
         pick_path_[slash - cur] = 0;
     } else {
         start_path(pick_path_, sizeof(pick_path_));
     }
     pick_sel_ = 0;
-    load_pick();
+    if (!loaded) {
+        load_pick();
+    }
     if (!pick_ok_ && strcmp(pick_path_, "/") != 0) {
         snprintf(pick_path_, sizeof(pick_path_), "/");
         load_pick();
@@ -2083,16 +2151,26 @@ void MenuCtl::begin_set_load()
 MenuCtl::Result MenuCtl::pick_take(const char *path)
 {
     const Setting &s = c_->desc->settings[pick_set_];
+    if (pick_folder_ && s.base > 0 && strlen(path) > (size_t)s.base) {      // T266 D4: the text keeps at most `base` characters; say so in words, not as the call's refusal
+        char m[120];
+        snprintf(m, sizeof(m), "This folder's path is longer than %d characters; choose a folder higher up", (int)s.base);
+        set_status(m, true);
+        return R_REDRAW;
+    }
     OpIn in = in_str("path", path);
     OpResult r;
-    int rc = m_call(c_, s.apply, &in, 1, &r);
+    int rc = pick_folder_ ? settings_set(c_, s.key, path[0] ? path : " ", &r) : m_call(c_, s.apply, &in, 1, &r);   // T266: a folder is kept as the text the REST setting call keeps
     if (rc) {
         set_status(r.msg[0] ? r.msg : "The file was not taken", true);
         return R_REDRAW;
     }
     pick_ = false;
     pick_release();
+    if (pick_folder_ && !path[0]) {                                  // T266 D2: the call echoes the blank it keeps; say what the row says
+        snprintf(r.msg, sizeof(r.msg), "%s: Not set", setting_label(pick_set_));
+    }
     pick_set_ = -1;
+    pick_folder_ = false;
     set_status(r.msg, false);
     return R_REDRAW;
 }
@@ -2103,7 +2181,7 @@ bool MenuCtl::picture_row(const MenuEntry &e) const
            !strcasecmp(c_->desc->settings[e.index].key, PICTURE_KEY);
 }
 
-// T187 D5 (GitHub #50): the Picture row opens the page of the modes (every row of the table at 50 and 60 Hz on the gateware path, T235; the screen's own marked). Browsing applies nothing; RETURN on another row applies it through the setting's
+// T187 D5 (GitHub #50): the Picture row opens the page of the modes (T259 D12: Default from Host, Default from EDID, the resolutions the screen names). Browsing applies nothing; RETURN on another row applies it through the setting's
 // operation (the one REST and the web call) and starts the confirm of picture_service; RETURN on the mode in force, <- and ESC close it with no change.
 void MenuCtl::pick_modes_refresh(bool keep_cursor)
 {
@@ -2111,7 +2189,7 @@ void MenuCtl::pick_modes_refresh(bool keep_cursor)
     int keep_mode = -1;
     if (keep_cursor && pick_sel_ < pm_.n) {
         snprintf(keep, sizeof(keep), "%s", pm_.row[pick_sel_].name);
-        keep_mode = pm_.row[pick_sel_].mode;                         // T235: 1280 x 720 at 50 and at 60 Hz share a name
+        keep_mode = pm_.row[pick_sel_].mode;
     }
     picture_modes(c_, &pm_);
     if (keep[0]) {
@@ -2176,9 +2254,6 @@ bool MenuCtl::pick_key(int k, Result *out)
             } else {
                 char m[96], nm[64];
                 snprintf(nm, sizeof(nm), "%s", pm_.row[pick_sel_].name);
-                if (pm_.full && pm_.row[pick_sel_].mode >= 0) {      // T235: the chip names the rate too ("1280 x 720, 50.0 Hz")
-                    picmodes_mode_text(EDID_ROW_MASK, video_row_sys(pm_.row[pick_sel_].mode), video_row_hdmi(pm_.row[pick_sel_].mode), nm, sizeof(nm));
-                }
                 picmodes_kept_text(nm, m, sizeof(m));
                 toast(m);                                            // T187 D4: the chip in the top bar
                 set_status("", false);
@@ -2360,7 +2435,7 @@ bool MenuCtl::pick_key(int k, Result *out)
             return true;
         }
     }
-    int n = 1 + pick_n_;
+    int n = pick_head() + pick_n_;
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
@@ -2383,6 +2458,28 @@ bool MenuCtl::pick_key(int k, Result *out)
     case KEY_RETURN:
     case KEY_SPACE:
     case KEY_RIGHT: {
+        if (pick_folder_ && pick_set_ >= 0 && pick_sel_ <= 1) {      // T266 D1, D2: "[ use this folder ]" takes the folder shown, "No folder" clears the setting
+            if (k == KEY_RIGHT) {
+                *out = R_NONE;
+                return true;
+            }
+            if (pick_sel_ == 1) {
+                *out = pick_take("");
+                return true;
+            }
+            if (strcmp(pick_path_, "/") == 0) {
+                set_status("Open a medium first; the list of the media is not a folder", true);
+                *out = R_REDRAW;
+                return true;
+            }
+            if (!pick_ok_) {
+                set_status("This folder cannot be read; <- goes up", true);
+                *out = R_REDRAW;
+                return true;
+            }
+            *out = pick_take(pick_path_);
+            return true;
+        }
         if (pick_sel_ == 0 && pick_set_ >= 0) {                      // "No file": the selection is cleared
             if (k == KEY_RIGHT) {
                 *out = R_NONE;
@@ -2417,7 +2514,8 @@ bool MenuCtl::pick_key(int k, Result *out)
             *out = R_REDRAW;
             return true;
         }
-        const char *name = pick_list_[pick_sel_ - 1].name;
+        const int row = pick_sel_ - pick_head();
+        const char *name = pick_list_[row].name;
         if (!strcmp(name, "..")) {
             return pick_key(KEY_LEFT, out);
         }
@@ -2427,7 +2525,7 @@ bool MenuCtl::pick_key(int k, Result *out)
             *out = R_REDRAW;
             return true;
         }
-        if (pick_set_ >= 0 && !pick_list_[pick_sel_ - 1].dir) {      // a file: the setting's operation checks it and keeps it
+        if (pick_set_ >= 0 && !pick_list_[row].dir) {      // a file: the setting's operation checks it and keeps it
             if (k == KEY_RIGHT) {
                 *out = R_NONE;
                 return true;
@@ -2476,6 +2574,7 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     job_task_ = &t;
     c_->job_pct = 0;
     c_->job_path[0] = 0;
+    c_->job_note[0] = 0;
     c_->job_cancel = false;
     job_bare_ = bare;
     job_node_ = &t == &node_task_;                                   // T262 P4: a node's job says what the node says, and a percentage only once the operation reports one
@@ -2511,6 +2610,8 @@ void MenuCtl::job_text(char *left, int ln, char *right, int rn, char *sub, int s
     const bool pct = !job_node_ || job_seen_pct_ || c_->job_pct > 0;         // a node's job shows a percentage once the operation reports one; a file written by a task always does
     if (c_->job_path[0]) {
         snprintf(left, ln, "Writing %s", c_->job_path);
+    } else if (c_->job_note[0]) {                                    // T143 D10: the operation says what it is doing (a ROM set read into the machine)
+        snprintf(left, ln, "%s", c_->job_note);
     } else if (job_node_) {
         job_busy(left, ln);
     } else {
@@ -2552,6 +2653,7 @@ bool MenuCtl::tick()
     }
     const Task &t = *job_task_;
     OpResult r;
+    const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
     c_->job_step = true;
     job_started_ = true;
     int rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
@@ -2574,6 +2676,8 @@ bool MenuCtl::tick()
         char s[240];
         if (c_->job_path[0]) {
             snprintf(s, sizeof(s), "Writing %s: %d%s  (<- cancels)", c_->job_path, c_->job_pct, "%");
+        } else if (c_->job_note[0]) {
+            snprintf(s, sizeof(s), "%s: %d%s  (<- cancels)", c_->job_note, c_->job_pct, "%");
         } else if (job_node_ && !job_seen_pct_) {                                        // T262 P4: no percentage before the operation reports one
             char bz[64];
             job_busy(bz, sizeof(bz));
@@ -2592,7 +2696,7 @@ bool MenuCtl::tick()
         fm_.load_dir();
         fm_.up_while_gone();
     }
-    char s[240];
+    char s[OP_MSG_MAX];
     if (r.msg[0]) {
         snprintf(s, sizeof(s), "%s", r.msg);
     } else {
@@ -2605,6 +2709,10 @@ bool MenuCtl::tick()
         if (!dropped) {
             sf_open_results(src);
         }
+    }
+    if (t.closes_menu && !job_node_ && !cancel_asked && !dropped) {                       // T143 D10: a job whose task closes the menu (a game loaded from a folder) closes it once it has run, as a key's R_CLOSE does
+        leave();
+        (app_mode_ ? close_req_ : pump_close_) = true;
     }
     return true;
 }
@@ -2923,7 +3031,7 @@ MenuCtl::Result MenuCtl::run_task(const Task &t, const char *text)
         set_status("", false);
         return R_REDRAW;
     }
-    char s[240];
+    char s[OP_MSG_MAX];
     if (t.ask && r.msg[0]) {
         snprintf(s, sizeof(s), "%s", r.msg);
     } else {
@@ -3412,7 +3520,7 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
         return drive_row(copy);
     }
     const MenuEntry &e = e0;
-    char msg[240];
+    char msg[OP_MSG_MAX];
     msg[0] = 0;
     switch (e.kind) {
     case EK_TASK: {
@@ -3441,7 +3549,7 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
             begin_learn(e.index);
             return R_REDRAW;
         }
-        if (c_->desc->settings[e.index].kind == 3) {
+        if (c_->desc->settings[e.index].kind == 3 || c_->desc->settings[e.index].kind == 4) {
             begin_pick_file(e.index);
             return R_REDRAW;
         }
@@ -3637,7 +3745,7 @@ MenuCtl::Result MenuCtl::run_fixed(const MenuEntry &e)
     if (!fd) {
         return R_NONE;
     }
-    char msg[240];
+    char msg[OP_MSG_MAX];
     OpResult r;
     msg[0] = 0;
     if (fd->pre_op) {
@@ -3774,7 +3882,7 @@ MenuCtl::Result MenuCtl::run_node(const MenuNode &n, const char *label)
         if (take_screen()) {                                                    // T228 R1: a row that opens a screen (menu.screen)
             return R_REDRAW;
         }
-        char s[240];
+        char s[OP_MSG_MAX];
         snprintf(s, sizeof(s), "%s", r.msg[0] ? r.msg : label);
         set_status(s, false);
         fm_.apply_pending();

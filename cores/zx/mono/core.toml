@@ -14,4 +14,5 @@ sources      = ["cores/zx"]
                                # rtl/ula.sv and rtl/ym2149.sv are built as they are; the VHDL of the Z80 (rtl/T80) is the source of gen/t80pa.v
                                # (tools/zx_gen.sh; the lint stage checks the Verilog against it), so it stays in the key. sim/ is in the key too:
                                # host/layers.txt (the host's, not ours to edit) lists the other cores' sim/ directories under ignore:, not this one's
+layer2_extra = ["av_mode", "av_r", "av_g", "av_b", "av_syn_n", "av_fb"]   # T259 P6: the A/V port out of the core's own raster (mono/zx_avout.v)
 roms         = ["zx 48.rom", "zx 128.rom"]

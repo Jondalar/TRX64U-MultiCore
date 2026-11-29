@@ -203,6 +203,7 @@ static void t_token()
     std::string h = http("GET", "/v1/ui/hello", 0, &st);
     CHECK(st == 200 && has(h, "\"grant\":true") && has(h, "\"ui\":2"));
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, 0) == 401);       // before any token everything but the public routes is refused
+    CHECK(!uic_token_ok(&S, "00000000000000000000000000000000"));   // T268 B8: no token yet, nothing is one
     std::string tok = grant_token();
     CHECK(tok.size() == 32);
     CHECK(E.log.size() == 1 && E.log[0] == "save" && E.file.substr(0, 32) == tok);   // S1: on disk before the answer left
@@ -219,6 +220,10 @@ static void t_token()
     CHECK(uic_gate(&S, "GET", "/v1/ops", (tok + "0").c_str(), 0, 0) == 401);     // longer
     CHECK(uic_gate(&S, "GET", "/v1/ops", tok.substr(0, 31).c_str(), 0, 0) == 401);   // shorter
     CHECK(uic_gate(&S, "GET", "/v1/ops", "", 0, 0) == 401);
+    // T268 B8: token_ok (SvcNet::token_ok for a library's own socket) says the same as the gate
+    CHECK(uic_token_ok(&S, tok.c_str()));
+    CHECK(!uic_token_ok(&S, bad.c_str()) && !uic_token_ok(&S, (tok + "0").c_str()) && !uic_token_ok(&S, tok.substr(0, 31).c_str()));
+    CHECK(!uic_token_ok(&S, "") && !uic_token_ok(&S, 0) && !uic_token_ok(0, tok.c_str()));
     // S2: the public routes are exactly these; the table walk with no token
     const char *routes[][2] = { { "GET", "/" }, { "GET", "/v1/ui/hello" }, { "POST", "/v1/ui/grant" }, { "GET", "/v1/info" }, { "GET", "/v1/ops" }, { "POST", "/v1/ops/x" },
         { "GET", "/v1/state" }, { "GET", "/v1/state/x" }, { "GET", "/v1/events" }, { "GET", "/v1/ui/state" }, { "POST", "/v1/ui/intent" }, { "GET", "/v1/ws" }, { "GET", "/v1/ui/ws" },

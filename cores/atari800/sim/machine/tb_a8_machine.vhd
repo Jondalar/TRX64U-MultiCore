@@ -37,6 +37,14 @@ entity tb_a8_machine is
     CTRL_ADDR : integer := 16#4000#;
     DDR_LAT   : integer := 40;
     DDR_BUSY  : integer := 10;
+    -- T108 S3 (run.sh osbasic / osoption, real XL OS): OPTION = 1 holds F5 (OPTION) from before the release until the OS's
+    -- variables are read, as a finger on the key at power-up. EXP_RAMTOP >= 0: once the OS has opened its screen, read RAMTOP
+    -- ($6A), SAVMSC ($58) and SDLSTL ($230) through the window and check RAMTOP and SDLSTL against EXP_RAMTOP and EXP_SDLST.
+    -- RAMTOP is where the OS's RAM test (C4A9-C4C6: write, read back, page by page from $2800) stopped: $A0 when BASIC covers
+    -- $A000-$BFFF, $C0 when PORTB bit 1 put RAM there.
+    OPTION     : integer := 0;
+    EXP_RAMTOP : integer := -1;
+    EXP_SDLST  : integer := -1;
     PPM       : string  := "");
 end entity;
 
@@ -235,6 +243,24 @@ begin
     end if;
   end process;
 
+  -- T108 S3: when the XL OS reads CONSOL for OPTION at a cold start (the fetch of $C49A, LDA CONSOL, in the path WARMST = 0),
+  -- counted from the moment the machine left its reset: the window a key held for the OS must cover
+  opt_mon : process (sys_clk)
+    variable t_run : time := 0 ns;
+    variable seen : boolean := false;
+    variable rn_d : std_logic := '0';
+  begin
+    if rising_edge(sys_clk) then
+      if rn_d = '0' and tap_reset_n = '1' then t_run := now; end if;
+      rn_d := tap_reset_n;
+      if TESTOS = 0 and not seen and tap_reset_n = '1' and tap_cpu = '1' and tap_addr = x"C49A" then
+        seen := true;
+        report "the OS reads CONSOL for OPTION (fetch of $C49A) " & integer'image((now - t_run) / 1 us) &
+               " us after the machine left reset; F5 held: " & std_logic'image(keys(6));
+      end if;
+    end if;
+  end process;
+
   -- the sound: zero crossings of the 24 bit samples once the tone is on
   audio_mon : process (mclk)
     variable prev : signed(23 downto 0) := (others => '0');
@@ -428,6 +454,7 @@ begin
     end if;
     -- a few bytes of the loaded ROM read back (the window reads ROM too)
     wait for 3 ms;                                        -- the RAM sweep of the reset (65,536 clocks = 2.1 ms)
+    if OPTION = 1 then keys(6) <= '1'; end if;            -- T108 S3: F5 = OPTION down before the machine starts
     cw_write(16#0A0#, x"00");                             -- release: the machine starts
     -- ============================================================ boot
     wait_frames(FRAMES);
@@ -435,6 +462,28 @@ begin
     report "frames run: " & integer'image(rv);
     ram_rd(16#80#, f0);
     report "the OS's vertical blank counter: " & integer'image(f0);
+    -- ============================================================ T108 S3: BASIC mapped or not, and where the OS put its screen
+    if EXP_RAMTOP >= 0 then
+      -- the OS's power-up clear writes $FF and $00 over every byte, so a value counts once it is neither and held 40 ms later
+      for poll in 1 to 200 loop
+        ram_rd(16#231#, hi); ram_rd(16#6A#, lo);
+        exit when hi /= 0 and hi /= 255 and lo /= 0 and lo /= 255;
+        wait for 20 ms;
+      end loop;
+      wait for 40 ms;
+      ram_rd(16#6A#, rv); ram_rd(16#58#, lo); ram_rd(16#59#, hi); i := lo + 256 * hi;
+      ram_rd(16#230#, lo); ram_rd(16#231#, hi); j := lo + 256 * hi;
+      ram_rd(16#3F8#, rv2);
+      cw_rd16(16#0AC#, rv3);
+      report "OS variables after " & integer'image(rv3) & " frames: RAMTOP $" & to_hstring(to_unsigned(rv, 8)) &
+             ", SAVMSC $" & to_hstring(to_unsigned(i, 16)) & ", SDLSTL $" & to_hstring(to_unsigned(j, 16)) &
+             ", BASICF $" & to_hstring(to_unsigned(rv2, 8)) & " (F5 held: " & integer'image(OPTION) & ")";
+      ck(rv = EXP_RAMTOP, "RAMTOP (the top of RAM the OS found) is $" & to_hstring(to_unsigned(EXP_RAMTOP, 8)) & ": $" & to_hstring(to_unsigned(rv, 8)));
+      if EXP_SDLST >= 0 then
+        ck(j = EXP_SDLST, "the screen's display list (SDLSTL) is at $" & to_hstring(to_unsigned(EXP_SDLST, 16)) & ": $" & to_hstring(to_unsigned(j, 16)));
+      end if;
+      keys(6) <= '0';
+    end if;
     if TESTOS = 1 then
     ck(f0 >= FRAMES - 3, "the OS's vertical blank counter counts: " & integer'image(f0));
     ram_is(16#600#, 1, "base RAM check of the OS");

@@ -30,6 +30,8 @@ struct Model {
     bool retuning = false;
     int retune_polls = 0;
     bool retune_never = false;
+    uint8_t av = 0xFF;              // T259 P5: the A/V port register (0x4F0A write), 0xFF = never written
+    int av_writes = 0;
 };
 static Model M;
 
@@ -41,6 +43,7 @@ static void wr(uint32_t off, uint8_t v)
         M.retuning = true; M.retune_polls = 0;
         return;
     }
+    if (off == GW_AV) { M.av_writes++; M.av = v; return; }
     if (off == GW_SCALE) { M.scale_writes++; M.scale_pend = v; M.scale_polls = 0; return; }
     if (off == GW_REQ) {
         M.writes++;
@@ -220,6 +223,29 @@ int main()
         fresh(); M.version = 4; M.retune_delay = 20;                                // the re-tune takes its time: waited for, not abandoned at the first status
         CHECK(video_gw_set_follow_io(&io, 1, GW_APPLY_TIMEOUT_MS));
         CHECK(M.waited_ms >= 50);
+    }
+
+    // ---- T259 P5: the A/V port register: found by the status bit GW_F_AV (not the version: a mode_req's version says nothing about the A/V port; the Amiga copies are version 4, the others 2), written as the mode with the standard bits 0, never read back
+    {
+        GwStatus s = GwStatus();
+        s.present = true; s.version = 2; s.flags = GW_F_AV;
+        CHECK(video_gw_has_av(s));
+        s.version = 3; CHECK(video_gw_has_av(s));                                   // the C64SCPU's (3)
+        s.version = 1; s.flags = 0; CHECK(!video_gw_has_av(s));                     // a gateware without the register
+        s.version = 2; CHECK(!video_gw_has_av(s));                                  // version 2 without the bit
+        s.version = 4; CHECK(!video_gw_has_av(s));                                  // the Amiga cores: version 4, no register
+        s.version = 4; s.flags = GW_F_GT_READY | GW_F_PIX_LOCKED | GW_F_RUNNING | GW_F_ROW_LOCKED | GW_F_C64_TYPE; CHECK(!video_gw_has_av(s));
+        s.version = 4; s.flags = GW_F_AV; CHECK(video_gw_has_av(s));
+        s.version = 2; s.present = false; CHECK(!video_gw_has_av(s));
+        fresh(); M.version = 2;
+        CHECK(video_gw_set_av_io(&io, VID_AV_SVIDEO));
+        CHECK(M.av == 2 && M.av_writes == 1);                                       // b1:0 = 2, b3:2 = 0
+        CHECK(video_gw_set_av_io(&io, VID_AV_RGB));
+        CHECK(M.av == 1 && M.av_writes == 2);
+        CHECK(video_gw_set_av_io(&io, VID_AV_OFF));
+        CHECK(M.av == 0 && M.av_writes == 3);
+        CHECK(!video_gw_set_av_io(&io, 3) && !video_gw_set_av_io(&io, -1));        // 3 is reserved: not written
+        CHECK_EQ(M.av_writes, 3);
     }
 
     DONE("gwstatus");

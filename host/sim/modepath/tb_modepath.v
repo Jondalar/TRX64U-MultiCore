@@ -122,8 +122,9 @@ module tb;
         bus_read(4); if (rd !== 8'h48) begin fails = fails + 1; $display("FAIL status magic %h", rd); end
         bus_read(5); if (rd !== 8'h02) begin fails = fails + 1; $display("FAIL status version %h", rd); end
         bus_read(6);
-        if (rd[0] !== 1'b1 || rd[1] !== 1'b1 || rd[2] !== 1'b1 || rd[3] !== (exp_row == 2 || exp_row == 8) || rd[4] !== c64_r || rd[7] !== exp_ref[0] || rd[6:5] !== 2'b0) begin
-            fails = fails + 1; $display("FAIL status flags %b: want gt 1 pix_locked 1 running 1 locked %0d c64 %0d refused %0d", rd, (exp_row == 2 || exp_row == 8), c64_r, exp_ref);
+        if (rd[0] !== 1'b1 || rd[1] !== 1'b1 || rd[2] !== 1'b1 || rd[3] !== (exp_row == 2 || exp_row == 8) || rd[4] !== c64_r || rd[7] !== exp_ref[0] || rd[6] !== 1'b1 || rd[5] !== 1'b0) begin
+            // bit 6: the A/V port is present (T259 P5, host/mode_req.v: register 0x4F0A); bit 5 is 0
+            fails = fails + 1; $display("FAIL status flags %b: want gt 1 pix_locked 1 running 1 locked %0d c64 %0d av 1 refused %0d", rd, (exp_row == 2 || exp_row == 8), c64_r, exp_ref);
         end
         bus_read(7); if (rd !== exp_row[7:0]) begin fails = fails + 1; $display("FAIL status mode %0d want %0d", rd, exp_row); end
         bus_read(8); if (rd !== reqs[7:0]) begin fails = fails + 1; $display("FAIL status requests written %0d want %0d", rd, reqs[7:0]); end

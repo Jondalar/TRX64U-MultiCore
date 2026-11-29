@@ -2,6 +2,7 @@
 // block; T239.3 D57). PROVENANCE: the flash read follows vendor/gideon/software/app_loader/app_api_impl.cc (GPL-3.0, submodule commit aa2ef5dc): api_flash_read,
 // api_machine_handover. Changed: the hand-over gives the pixel layer back first, as the update jump of hw.cc does.
 #include "appsvc.h"
+#include "rest.h"
 #include "hw.h"
 #include "iomap.h"
 #include "itu.h"
@@ -267,7 +268,8 @@ static volatile uint16_t s_rpc_port;
 static void net_announce(uint16_t port) { s_rpc_port = port; }
 uint16_t appsvc_rpc_port(void) { return s_rpc_port; }
 
-static const SvcNet g_net = { sizeof(SvcNet), net_listen, net_accept, net_recv, net_send, net_close, net_wait, net_peer, net_connect, net_resolve, net_announce };
+// SvcNet::token_ok (base 4.1, T268 B8): the UI service's token, as REST checks it (rest_token_ok)
+static const SvcNet g_net = { sizeof(SvcNet), net_listen, net_accept, net_recv, net_send, net_close, net_wait, net_peer, net_connect, net_resolve, net_announce, rest_token_ok };
 const SvcNet *appsvc_net(void) { return &g_net; }
 
 // ---- the flash, the hand-over ----------------------------------------------------------------------------------------------------------------------

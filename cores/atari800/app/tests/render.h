@@ -3,7 +3,7 @@
 // render.cc includes it three times: RENDER_PART 1 its headers, 2 the floors of its walks and the rows it adds to the shared walks, 3 its cases and the calls of main().
 #if RENDER_PART == 1
 #elif RENDER_PART == 2
-static const Floors FLOOR = { 15, 327, 0, 114, 57, 1, 12, 21, 18, 24, 120, 3, 21, 21, 2 };
+static const Floors FLOOR = { 15, 327, 0, 114, 57, 1, 12, 15, 18, 24, 120, 3, 21, 21, 2 };   // T273 (2026-11-29): the input rows on their own tab, walk measured again
 #define HKL_PIC(s) ((s) == &atari800_desc)             // its learned keys are pictured (hotkey_learn)
 // its pages of the UX shots (ux_shots, the rows of jobs[])
 #define RENDER_UX_JOBS \
@@ -22,6 +22,15 @@ static void areas_core(void)
         c.fs.put_text(pn, "x");
     }
     c.fs.put_text("/usb0/sub/inner.atr", "x");
+    {
+        std::string lines;                                            // T239.3 S16: a text of 100 lines for the viewer (a file whose type no action knows: RIGHT shows it)
+        for (int k = 0; k < 100; k++) {
+            char ln[48];
+            snprintf(ln, sizeof(ln), "line %03d of the text to scroll\n", k);
+            lines += ln;
+        }
+        c.fs.put_text("/usb0/zview/note.xyz", lines.c_str());
+    }
     for (int i = 0; i < 40; i++) {
         char pn[64];
         snprintf(pn, sizeof(pn), "/usb0/sub2/f%02d.atr", i);
@@ -120,6 +129,27 @@ static void areas_core(void)
         area_case("Library: RETURN on a full folder", key_px(c, KEY_RETURN), 120000, &c);
         area_case("Library: LEFT from a full folder", key_px(c, KEY_LEFT), 120000, &c);
     }
+    // the viewer of a file: a key that scrolls it retexts the lines
+    {
+        int dir = find_dir_row(c, "zview");
+        CHECK(dir >= 0);
+        select_row(c, dir);
+        key_px(c, KEY_RETURN);
+        c.m->relist();
+        ui_menu_render(*c.m); lv_timer_handler();
+        const int note = find_file_row(c, "note.xyz");
+        CHECK(note >= 0);
+        select_row(c, note);
+        key_px(c, KEY_RIGHT);                                         // the file has no action: RIGHT shows it
+        CHECK(c.m->viewer());
+        const uint32_t ip0 = screens_inplace_writes();
+        const uint32_t px = key_px(c, KEY_PAGEDOWN);
+        CHECK(g_key_frames == 0 && screens_inplace_writes() == ip0 + 1);
+        CHECK(find_label(lv_screen_active(), "line 030 of the text to scroll") != 0 || find_label(lv_screen_active(), "line 024 of the text to scroll") != 0);
+        area_case("Viewer: page key (the lines are written in place)", px, 120000, &c);
+        printf("PASS S16 viewer: PAGEDOWN %u px, one write in place\n", (unsigned)px);
+        key_px(c, KEY_LEFT);
+    }
 }
 
 // T262 P9: a key that runs an operation and changes a value on a screen redraws that row, not the content area. The area LVGL holds after the key is the time (about 2.2 ms for every
@@ -127,10 +157,10 @@ static void areas_core(void)
 static const char *g_t262_val = "One";
 static int t262_cycle(CoreCtx *, const OpArgs &, OpOut &) { g_t262_val = !strcmp(g_t262_val, "One") ? "Two" : "One"; return OPE_OK; }
 static const char *t262_state(CoreCtx *) { return g_t262_val; }
-static void t262_rows(const char *out)
+static void t262_rows(const char *out, const char *look = "split;title=Form;side=Side")   // T239.3 S16: also the application's layout, whose rows are written in place the same way
 {
     static const LibTabDecl tabs[] = { { "F5", "form", "Form", TW_NODES, 0, 0 } };
-    static const char *const looks[] = { "split;title=Form;side=Side", 0 };
+    const char *const looks[] = { look, 0 };
     static const LibNodeDecl nodes[] = {
         { "F5/form", LN_OP, "Category", "t262.cycle", 0, 1, 0, 0, 0, 0, 0, false, "chip=@t262.val" },
         { "F5/form", LN_OP, "Name", "t262.cycle", 0, 2, 0, 0, 0, 0, 0, false, "chip=@t262.val" },
@@ -253,6 +283,184 @@ static void t262_form_scroll(const char *out)
     snprintf(p, sizeof(p), "%s/t262-form-scroll.png", out);
     png(p, 2);
     printf("PASS t262 form scroll: rows hid under a scrolled window, the window is full to the last row\n");
+}
+
+// T239.3 S16: the window of a split page that scrolls keeps its rows: a key that moves it writes the rows that stand and the "a-b / n" label, the picture is the page built afresh.
+static void s16_form_scroll(const char *out)
+{
+    static const LibTabDecl tabs[] = { { "F5", "form", "Form", TW_NODES, 0, 0 } };
+    static const char *const looks[] = { "split;title=Form;side=Side", 0 };
+    static char labels[30][16];
+    static LibNodeDecl nodes[30];
+    for (int i = 0; i < 30; i++) {
+        snprintf(labels[i], sizeof(labels[i]), "Field %d", i);
+        nodes[i] = { "F5/form", LN_OP, labels[i], "t262.noop", 0, (int16_t)(i + 1), 0, 0, 0, 0, 0, false, 0 };
+    }
+    LibRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.struct_size = sizeof(rec);
+    rec.tabs = tabs; rec.ntabs = 1;
+    rec.nodes = nodes; rec.nnodes = 30;
+    rec.tab_layouts = looks;
+    Contributor cs[] = { { "s16f", CR_LIB, &rec } };
+    CoreDesc *base = board_desc(&atari800_desc);
+    Rig c(base, "/usb0/cores/s16f.cfg");
+    c.c.started = true;
+    OpRegistry *reg = ops_of(&c.c);
+    reg->contributor("s16f");
+    reg->add_op("t262.noop", 0, 0, t262_noop);
+    static CoreDesc merged;
+    static MenuMerge mm;
+    CHECK(contrib_merge(base, 0, 0, cs, 1, reg, &merged, &mm) == 0);
+    c.c.desc = &merged; c.c.merge = &mm;
+    ui_open(&merged);
+    c.m->rebuild();
+    c.m->open();
+    CHECK(c.m->goto_spec("F5/form"));
+    ui_menu_render(*c.m);
+    lv_obj_invalidate(lv_screen_active());
+    lv_timer_handler();
+    int scrolls = 0;
+    for (int k = 0; k < 29; k++) {
+        const uint32_t ip0 = screens_inplace_writes();
+        const uint32_t px = key_px(c, KEY_DOWN);
+        if (screens_inplace_writes() != ip0) {
+            scrolls++;
+            CHECK(g_key_frames == 0 && screens_inplace_writes() == ip0 + 1);
+            CHECK(px < 200000);
+            area_case("Form: window scroll (rows written in place)", px, 200000, &c);
+        }
+    }
+    CHECK(scrolls > 5);
+    CHECK(find_label(lv_screen_active(), "Field 0") == 0 && find_label(lv_screen_active(), "Field 29") != 0);
+    char p[512];
+    snprintf(p, sizeof(p), "%s/s16-form-scroll.png", out);
+    png(p, 2);
+    printf("PASS S16 form scroll: %d window scrolls written in place, each the page built afresh\n", scrolls);
+}
+
+// T239.3 S16 (review): a settings page that mixes switches and value rows. A switch row and a value row have the same number of children, so a scroll that reused the one for the other
+// would write a value into a switch's track box. The window shape names the kind; the page after every DOWN past the margin is the page built afresh, 0 px.
+static void s16_settings_scroll(const char *out)
+{
+    static const char *const sw[] = { "Off", "On" };
+    static const char *const ch[] = { "Low", "Mid", "High" };
+    static const ArgSpec val_arg[] = { ARG_INT("value", 0, 100) };
+    static const LibTabDecl tabs[] = { { "F5", "mix", "Mix", TW_SETTINGS, "mix", 0 } };
+    static const char *const looks[] = { "split;title=Mix;side=Side", 0 };
+    static char keys[16][16];
+    static LibSettingDecl sets[16];
+    for (int i = 0; i < 16; i++) {
+        snprintf(keys[i], sizeof(keys[i]), "Opt %d", i);
+        const bool toggle = (i % 3) != 1;                                  // switch, value, switch, switch, value ...
+        sets[i] = { "mix", keys[i], toggle ? sw : ch, toggle ? 2 : 3, 0, 0, 0, "s16.set" };
+    }
+    LibRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.struct_size = sizeof(rec);
+    rec.tabs = tabs; rec.ntabs = 1;
+    rec.settings = sets; rec.nsettings = 16;
+    rec.tab_layouts = looks;
+    Contributor cs[] = { { "s16m", CR_LIB, &rec } };
+    CoreDesc *base = board_desc(&atari800_desc);
+    Rig c(base, "/usb0/cores/s16m.cfg");
+    c.c.started = true;
+    OpRegistry *reg = ops_of(&c.c);
+    reg->contributor("s16m");
+    reg->add_op("s16.set", val_arg, 1, t262_noop);
+    static CoreDesc merged;
+    static MenuMerge mm;
+    CHECK(contrib_merge(base, 0, 0, cs, 1, reg, &merged, &mm) == 0);
+    c.c.desc = &merged; c.c.merge = &mm;
+    ui_open(&merged);
+    c.m->rebuild();
+    c.m->open();
+    CHECK(c.m->goto_spec("F5/mix"));
+    ui_menu_render(*c.m);
+    lv_obj_invalidate(lv_screen_active());
+    lv_timer_handler();
+    CHECK(find_label(lv_screen_active(), "Opt 0") != 0);
+    int scrolls = 0;
+    for (int k = 0; k < 15; k++) {
+        const uint32_t ip0 = screens_inplace_writes();
+        const uint32_t px = key_px(c, KEY_DOWN);
+        if (px > 100000) {
+            scrolls++;                                                     // the mix differs after the shift: the page is built again, as it must be
+        }
+        (void)ip0;
+        area_case("Settings (switches and values): DOWN", px, 400000, &c);
+    }
+    CHECK(find_label(lv_screen_active(), "Opt 0") == 0 && find_label(lv_screen_active(), "Opt 15") != 0);
+    CHECK(scrolls >= 1);
+    printf("PASS S16 settings scroll: switches and values mixed, %d window shifts to another mix (built again), each page equal to the page built afresh (0 px)\n", scrolls);
+}
+
+// T239.3 S16 (Alex, 2026-11-27: never redraw the whole screen unless something changed): the library layout. A key that scrolls the window of its list writes the rows that
+// stand and the count label; a mark that comes writes its row; the picture is the page built afresh (area_case compares).
+static void s16_library(const char *out)
+{
+    LibRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.struct_size = sizeof(rec);
+    Contributor cs[] = { { "s16l", CR_LIB, &rec } };
+    static const SkelTab f3tabs[] = { { "browse", "Browse", 1, TW_BROWSER, 0, "library" } };
+    static const SkelArea f3areas[] = { { "F3", "Library", false, f3tabs, 1 } };
+    static const Skeleton f3sk = { f3areas, 1 };
+    CoreDesc *base = board_desc(&atari800_desc);
+    Rig c(base, "/usb0/cores/s16l.cfg");
+    for (int i = 0; i < 40; i++) {
+        char fn[64];
+        snprintf(fn, sizeof(fn), "/usb0/s16lib/file_%02d.atr", i);
+        c.fs.put_text(fn, "x");
+    }
+    c.c.started = true;
+    OpRegistry *reg = ops_of(&c.c);
+    reg->contributor("s16l");
+    static CoreDesc merged;
+    static MenuMerge mm;
+    CHECK(contrib_merge(base, &f3sk, 0, cs, 1, reg, &merged, &mm) == 0);
+    c.c.desc = &merged; c.c.merge = &mm;
+    ui_open(&merged);
+    c.m->rebuild();
+    c.m->open();
+    CHECK(c.m->goto_spec("F3/browse"));
+    ui_menu_render(*c.m); lv_timer_handler();
+    c.m->relist();
+    ui_menu_render(*c.m); lv_timer_handler();
+    CHECK(c.m->layout_is("library") && c.m->screen());
+    int d = find_dir_row(c, "usb0");
+    CHECK(d >= 0);
+    select_row(c, d);
+    key_px(c, KEY_RETURN);
+    c.m->relist();
+    ui_menu_render(*c.m); lv_timer_handler();
+    d = find_dir_row(c, "s16lib");
+    CHECK(d >= 0);
+    select_row(c, d);
+    key_px(c, KEY_RETURN);
+    c.m->relist();
+    ui_menu_render(*c.m); lv_timer_handler();
+    CHECK(c.m->rows() >= 40);
+    lv_obj_invalidate(lv_screen_active());
+    lv_timer_handler();
+    int scrolls = 0;
+    static const int keys[] = { KEY_PAGEDOWN, KEY_PAGEDOWN, KEY_PAGEDOWN, KEY_PAGEUP, KEY_END, KEY_HOME };
+    for (int key : keys) {
+        const uint32_t ip0 = screens_inplace_writes();
+        const uint32_t px = key_px(c, key);
+        if (screens_inplace_writes() != ip0) {
+            scrolls++;
+            CHECK(g_key_frames == 0 && screens_inplace_writes() == ip0 + 1);
+            area_case("Library page: window scroll (rows written in place)", px, 260000, &c);
+        } else {
+            area_case("Library page: key inside the window", px, 80000, &c);
+        }
+    }
+    CHECK(scrolls >= 3);
+    char pn[512];
+    snprintf(pn, sizeof(pn), "%s/s16-library.png", out);
+    png(pn, 2);
+    printf("PASS S16 library page: %d window scrolls written in place, each the page built afresh\n", scrolls);
 }
 
 // T262 D5 finding 16: the Library's path header is one line. A long folder name is cut in the middle (UX R5), it does not wrap into the first row (R2).
@@ -495,7 +703,11 @@ static int render_core_first(const char *out, int argc, char **argv)   // before
     char p[512];
     if (getenv("T262_ONLY")) {                                      // T262 P9: only the area of a key that runs an operation
         t262_rows(out);
+        t262_rows(out, "app;title=Form;side=Side");
         t262_form_scroll(out);
+        s16_form_scroll(out);
+        s16_settings_scroll(out);
+        s16_library(out);
         t262_list(out);
         t262_search_tab(out);
         t262_path_header(out);
@@ -762,6 +974,218 @@ static int render_core_first(const char *out, int argc, char **argv)   // before
         printf("edit list: %d of 24 rows shown, in place %u, RIGHT %zu px, DOWN %zu px, fresh card differs in %zu px\n", dlg.view().rows,
                (unsigned)(ui_dialog_inplace() - in0), n_right, n_down, n_fresh);
         close();
+    }
+
+    {   // T239.3 S16 (Alex, 2026-11-27: never redraw the whole screen unless something changed): the card of a file picker stays. DOWN changes the pixels of two rows,
+        // PAGEDOWN and END move the window in place (rows and "a-b of n"), and the picture equals a card built afresh for the same state.
+        static HostOs pos_;
+        AppDlg dlg(&pos_, &r.fs);
+        for (int k = 0; k < 40; k++) {
+            char fn[64];
+            snprintf(fn, sizeof(fn), "/usb0/pick16/file_%02d.bin", k);
+            r.fs.put_text(fn, "x");
+        }
+        std::atomic<bool> done(false);
+        bool ok = true;
+        char pout[128];
+        std::thread worker;
+        auto open_picker = [&](int downs) {
+            done = false;
+            worker = std::thread([&] { ok = dlg.pick_file("/usb0/pick16", ".bin", pout, sizeof(pout)); done = true; });
+            for (int i = 0; i < 3000 && !dlg.open(); i++) {
+                dlg.service();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            CHECK(dlg.open());
+            dlg.service();
+            for (int i = 0; i < downs; i++) {
+                dlg.take_key(KEY_DOWN);
+            }
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+        };
+        auto close_picker = [&] {
+            dlg.take_key(KEY_BREAK);
+            for (int i = 0; i < 3000 && !done; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            worker.join();
+            CHECK(!ok);
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+        };
+        static uint16_t pbefore[960 * 540], pkept[960 * 540];
+        auto pchanged = [&](const uint16_t *ref, int *y0, int *y1) {
+            size_t n = 0;
+            *y0 = 540;
+            *y1 = -1;
+            for (int y = 0; y < 540; y++) {
+                for (int x = 0; x < 960; x++) {
+                    if (fb[y * 960 + x] != ref[y * 960 + x]) {
+                        n++;
+                        *y0 = y < *y0 ? y : *y0;
+                        *y1 = y > *y1 ? y : *y1;
+                    }
+                }
+            }
+            return n;
+        };
+        auto ppress = [&](int key) {                                      // a key that moves the selection or the window is served in place, one count each
+            memcpy(pbefore, fb, sizeof(pbefore));
+            const int s0 = dlg.view().sel, f0 = dlg.view().first;
+            const uint32_t c0 = ui_dialog_inplace();
+            dlg.take_key(key);
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+#ifndef UI_DIALOG_REBUILD
+            CHECK(ui_dialog_inplace() == c0 + ((dlg.view().sel != s0 || dlg.view().first != f0) ? 1 : 0));
+#endif
+        };
+        open_picker(0);
+        CHECK(dlg.view().kind == DK_PICK_FILE && dlg.view().nitems > dlg.view().rows);
+        snprintf(p, sizeof(p), "%s/picker_0.png", out);
+        png(p, 2);
+        const int prh = trx_row_h() + 1;
+        const uint32_t pin0 = ui_dialog_inplace();
+        int y0, y1;
+        ppress(KEY_DOWN);
+        const size_t pn_down = pchanged(pbefore, &y0, &y1);
+        CHECK(pn_down > 0 && y1 - y0 < 2 * prh);                          // the row left and the row selected
+        ppress(KEY_PAGEDOWN);
+        ppress(KEY_PAGEDOWN);
+        CHECK(dlg.view().first > 0);                                       // the second page key moves the window
+        ppress(KEY_END);
+        CHECK(dlg.view().sel == dlg.view().nitems - 1);
+        const int pfirst_end = dlg.view().first;
+        const int psel_end = dlg.view().sel;
+        memcpy(pkept, fb, sizeof(pkept));
+        snprintf(p, sizeof(p), "%s/picker_1.png", out);
+        png(p, 2);
+        const uint32_t pin1 = ui_dialog_inplace();
+        close_picker();
+        open_picker(psel_end);                                             // the same state, its card built afresh
+        CHECK(dlg.view().first == pfirst_end);
+        const size_t pn_fresh = pchanged(pkept, &y0, &y1);
+        CHECK(pn_fresh == 0);
+        printf("picker: %d of %d rows shown, keys in place %u, DOWN %zu px, fresh card differs in %zu px\n", dlg.view().rows, dlg.view().nitems,
+               (unsigned)(pin1 - pin0), pn_down, pn_fresh);
+        close_picker();
+    }
+
+    {   // T239.3 S16: the card of a yes/no question and of a text question stays. A key moves the focus or types a letter in place (one count each), the pixels changed
+        // stay within the button row or the input line, and the picture equals a card built afresh for the same state.
+        static HostOs pos3_;
+        AppDlg dlg(&pos3_, &r.fs);
+        std::atomic<bool> done(false);
+        bool yes = false, textok = true;
+        char tbuf[40];
+        std::thread worker;
+        auto open_q = [&](bool text, int keys_a, int keys_b) {            // keys_a: before the first render (the card is built for that state), keys_b: after it
+            done = false;
+            tbuf[0] = 0;
+            worker = std::thread([&] {
+                if (text) {
+                    textok = dlg.text("Name", tbuf, sizeof(tbuf));
+                } else {
+                    yes = dlg.confirm("Delete the file", "Are you sure?");
+                }
+                done = true;
+            });
+            for (int i = 0; i < 3000 && !dlg.open(); i++) {
+                dlg.service();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            CHECK(dlg.open());
+            dlg.service();
+            for (int i = 0; i < keys_a; i++) {
+                dlg.take_key(text ? 'a' + i : KEY_RIGHT);
+            }
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+            for (int i = 0; i < keys_b; i++) {
+                const uint32_t c0 = ui_dialog_inplace();
+                dlg.take_key(text ? 'a' + keys_a + i : KEY_RIGHT);
+                dlg.service();
+                ui_dialog_render(dlg);
+                lv_timer_handler();
+#ifndef UI_DIALOG_REBUILD
+                CHECK(ui_dialog_inplace() == c0 + 1);
+#endif
+            }
+        };
+        auto close_q = [&] {
+            dlg.take_key(KEY_BREAK);
+            for (int i = 0; i < 3000 && !done; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            worker.join();
+            dlg.service();
+            ui_dialog_render(dlg);
+            lv_timer_handler();
+        };
+        static uint16_t qbefore[960 * 540], qkept[960 * 540];
+        auto qchanged = [&](const uint16_t *ref, int *y0, int *y1) {
+            size_t n = 0;
+            *y0 = 540;
+            *y1 = -1;
+            for (int y = 0; y < 540; y++) {
+                for (int x = 0; x < 960; x++) {
+                    if (fb[y * 960 + x] != ref[y * 960 + x]) {
+                        n++;
+                        *y0 = y < *y0 ? y : *y0;
+                        *y1 = y > *y1 ? y : *y1;
+                    }
+                }
+            }
+            return n;
+        };
+        int y0, y1;
+        // yes/no: RIGHT moves the focus from YES to NO
+        open_q(false, 0, 0);
+        CHECK(dlg.view().kind == DK_BUTTONS);
+        memcpy(qbefore, fb, sizeof(qbefore));
+        const uint32_t b0 = ui_dialog_inplace();
+        dlg.take_key(KEY_RIGHT);
+        dlg.service();
+        ui_dialog_render(dlg);
+        lv_timer_handler();
+        CHECK(ui_dialog_inplace() == b0 + 1);
+        const size_t qn_btn = qchanged(qbefore, &y0, &y1);
+        CHECK(qn_btn > 0 && y1 - y0 < 50);                                // the two buttons only
+        memcpy(qkept, fb, sizeof(qkept));
+        close_q();
+        open_q(false, 1, 0);                                              // the same state, its card built afresh
+        const size_t qn_btn_fresh = qchanged(qkept, &y0, &y1);
+        CHECK(qn_btn_fresh == 0);
+        close_q();
+        // text: three letters typed in place, one count each, the card equals one built with the same text
+        open_q(true, 0, 0);
+        CHECK(dlg.view().kind == DK_TEXT);
+        memcpy(qbefore, fb, sizeof(qbefore));
+        const uint32_t t0 = ui_dialog_inplace();
+        dlg.take_key('a');
+        dlg.service();
+        ui_dialog_render(dlg);
+        lv_timer_handler();
+        CHECK(ui_dialog_inplace() == t0 + 1);
+        const size_t qn_txt = qchanged(qbefore, &y0, &y1);
+        CHECK(qn_txt > 0 && y1 - y0 < 30);                                // the input line only
+        dlg.take_key('b');
+        dlg.service();
+        ui_dialog_render(dlg);
+        lv_timer_handler();
+        CHECK(ui_dialog_inplace() == t0 + 2);
+        memcpy(qkept, fb, sizeof(qkept));
+        close_q();
+        open_q(true, 2, 0);
+        const size_t qn_txt_fresh = qchanged(qkept, &y0, &y1);
+        CHECK(qn_txt_fresh == 0);
+        close_q();
+        printf("PASS S16 questions: focus move %zu px, a typed letter %zu px, fresh cards differ in %zu and %zu px\n", qn_btn, qn_txt, qn_btn_fresh, qn_txt_fresh);
     }
 
     {   // T167 S4: the menu's own job display (a new image written in steps: "Building the image", NN %). The row is in the pane, not an overlay, but it is redrawn the
@@ -1115,7 +1539,11 @@ static void render_core_canvas(void)                                   // after 
 static void render_core_late(const char *out)                          // after the shared pages
 {
     t262_rows(out);
+    t262_rows(out, "app;title=Form;side=Side");
     t262_form_scroll(out);
+    s16_form_scroll(out);
+    s16_settings_scroll(out);
+    s16_library(out);
     t262_list(out);
     t262_search_tab(out);
     t262_path_header(out);

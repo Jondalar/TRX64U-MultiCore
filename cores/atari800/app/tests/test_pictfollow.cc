@@ -1,5 +1,5 @@
-// T164 WP16 (S10, S11, S12, Q7, G11-G14 on the application side): the Picture item of a core lists every row of the table at its own rate (T235; the screen's
-// EDID only marks the rows it names), follows the screen when it changes, and picks the mode in the order core choice > host default > best fit; a mode chosen from the open menu is kept by any key or taken back
+// T164 WP16 (S10, S11, S12, Q7, G11-G14 on the application side): the Picture item of a core lists "Default from Host", "Default from EDID" and the resolutions the screen names, with no rate in the choice (T259 D12, T235 D4; the rate is the
+// machine's, its System Mode), follows the screen when it changes, and picks the mode in the order core choice > host default > best fit; a mode chosen from the open menu is kept by any key or taken back
 // after 8 s. The host is faked: the gateware's request and status (video_apply_gateware, video_gateware_row), the hot-plug line and the EDID that
 // the screen answers. The EDIDs are synthetic (a CEA block with the VICs that name the rows), the rows are those of host/hdmi_modes.vh:
 // 0 576p50, 1 720p50, 2 1080p50, 6 480p60, 7 720p60, 8 1080p60, 9 800 x 600, 10 1024 x 768, 11 1280 x 1024 (60 Hz).
@@ -140,52 +140,41 @@ static void screen_tvpc(uint32_t sig = 5)
     fix_sum(g_edid);
 }
 
-// the labels of the Picture item, "Auto" first; the note the first one carries once the picture runs ("Auto (1280 x 720 from host)", D10c) is cut: these tests are about the list
+// the labels of the Picture item: the two defaults, then the resolutions the screen names (T259 D12)
 static std::string list_of(const CoreDesc &d)
 {
     int pi = picture_index(&d);
     std::string s;
     for (int v = 0; v < d.settings[pi].nvalues; v++) {
-        std::string l = d.settings[pi].values[v];
-        if (v == 0 && l.find(" (") != std::string::npos) {
-            l.erase(l.find(" ("));
-        }
-        s += l;
+        s += d.settings[pi].values[v];
         s += v + 1 < d.settings[pi].nvalues ? "|" : "";
     }
     return s;
 }
-// T235: the value texts of the full list (the machine's rate first within a resolution)
-#define L576 "576p (50 Hz)"
-#define L480 "480p (60 Hz)"
-#define L720 "1280 x 720 (50 Hz)"
-#define L720_60 "1280 x 720 (60 Hz)"
-#define L1080 "1920 x 1080 (50 Hz)"
-#define L1080_60 "1920 x 1080 (60 Hz)"
-#define L800 "800 x 600 (60 Hz)"
-#define L1024 "1024 x 768 (60 Hz)"
-#define L1280 "1280 x 1024 (60 Hz)"
-#define FULL_PAL "Auto|" L576 "|" L480 "|" L720 "|" L720_60 "|" L1080 "|" L1080_60 "|" L800 "|" L1024 "|" L1280
-#define FULL_NTSC "Auto|" L480 "|" L576 "|" L720_60 "|" L720 "|" L1080_60 "|" L1080 "|" L800 "|" L1024 "|" L1280
+#define DEFAULTS "Default from Host|Default from EDID"
+#define LIST_TV DEFAULTS "|576p / 480p|1280 x 720|1920 x 1080"      // the television rows of the machine's family: no EDID, a corrupt one, six television names, a 50 Hz screen
 // the plain resolution names the host writes into host.cfg
 #define H576 "576p / 480p"
 #define H720 "1280 x 720"
 #define H1080 "1920 x 1080"
-// the rows the screen names, as the page marks them: a string of the table rows (0-11) in ascending order, "-" for none
-static std::string named_rows(const CoreDesc &d)
+// the page's rows after the defaults: their names, "-" for none
+static std::string page_rows(const CoreDesc &d)
 {
     CoreCtx c; memset(&c, 0, sizeof(c));
     c.desc = &d;
     PictureModes pm;
     picture_modes(&c, &pm);
     std::string s;
-    for (int i = 1; i < pm.n; i++) {
-        if (pm.row[i].named) {
-            s += (s.empty() ? "" : ",") + std::to_string(pm.row[i].mode);
-        }
+    for (int i = pm.ndefault; i < pm.n; i++) {
+        s += (s.empty() ? "" : "|") + std::string(pm.row[i].name);
     }
     return s.empty() ? "-" : s;
 }
+
+// the values of the television list (tv50, tv_six, no EDID): 576p, 1280 x 720, 1920 x 1080 after the two defaults
+#define V576 (PIC_DEFAULT_ROWS + 0)
+#define V720 (PIC_DEFAULT_ROWS + 1)
+#define V1080 (PIC_DEFAULT_ROWS + 2)
 
 struct Rig {
     FakeIo io; FakeFs fs; PxRec px; CoreDesc ext; Setting items[SETTINGS_MAX + 4]; CoreCtx c; Settings *st; Video *vid;
@@ -212,21 +201,21 @@ struct Rig {
     int pic() const { return picture_index(&ext); }
 };
 
-// ---- S10 / T235 S1, S2, S4: every row is offered, the screen's rows are marked -------------------------------------------------------------
-// S10 on the Atari: every frame-buffer core, not only one - the same list as the NES's (the shared unit's s10_lists)
+// ---- S10 / T259 D12: the resolutions the screen names -------------------------------------------------------------
+// S10 on the Atari: every frame-buffer core, not only one - the same list as the NES's
 static void s10_atari()
 {
     // every frame-buffer core, not only one: the same list in the Atari
     tv50_no1080();
     { Rig r(&atari800_desc);
-      CHECK_STR(list_of(r.ext).c_str(), FULL_PAL);
-      CHECK_STR(named_rows(r.ext).c_str(), "0,1");
+      CHECK_STR(list_of(r.ext).c_str(), DEFAULTS "|576p / 480p|1280 x 720");
+      CHECK_STR(page_rows(r.ext).c_str(), "576p|1280 x 720");
     }
 }
 static void s12_precedence()
 {
     tv50();                                                                              // rows 0 1 2 8
-    // the host handed over 720p; the core has no choice: Auto is the host's default
+    // the host handed over 720p; the core has no choice: Default from Host is the host's default
     { Rig r(&atari800_desc);
       g_gw_row = 1;
       picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_720P);
@@ -235,27 +224,28 @@ static void s12_precedence()
     }
     // the core's own Picture (1080p, stored in its .cfg) wins over the host's 720p
     { Rig a(&atari800_desc);
-      CHECK(a.st->set(a.pic(), 5));
+      CHECK(a.st->set(a.pic(), V1080));
       Rig r(&atari800_desc, &a.fs);
       g_gw_row = 1;
       CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_720P), VID_HDMI_1080P);
       CHECK(g_gw.size() == 1 && g_gw[0] == std::make_pair((int)VID_SYS_PAL50, (int)VID_HDMI_1080P));
     }
-    // the core's own choice is not named by the screen (T235): it is still the choice
+    // the core's own choice is not named by the screen: it is no value of the list (T235 D4), the item reads Default from Host and the host's hand-over stays
     { Rig a(&atari800_desc);
-      CHECK(a.st->set(a.pic(), 5));
+      CHECK(a.st->set(a.pic(), V1080));
       tv50_no1080();
       Rig r(&atari800_desc, &a.fs);
       g_gw_row = 0;
-      CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_480_576), VID_HDMI_1080P);
-      CHECK(g_gw.size() == 1 && g_gw[0] == std::make_pair((int)VID_SYS_PAL50, (int)VID_HDMI_1080P));
+      CHECK_EQ(r.st->value(r.pic()), 0);
+      CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_480_576), VID_HDMI_480_576);
+      CHECK_EQ(g_gw.size(), 0u);
     }
-    // at run time: Auto after a choice goes to the host's default, not to what was up
+    // at run time: Default from Host after a choice goes to the host's default, not to what was up
     tv50();
     { Rig r(&atari800_desc);
       g_gw_row = 1;
       picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_720P);
-      picture_apply(&r.c, 5);                                                            // 1080p50
+      picture_apply(&r.c, V1080);                                                        // 1080p50
       CHECK_EQ(r.vid->mode(), VID_HDMI_1080P);
       picture_apply(&r.c, 0);
       CHECK_EQ(r.vid->mode(), VID_HDMI_720P);
@@ -270,7 +260,7 @@ static void s11_follow()
     Rig r(&atari800_desc);
     picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);                                  // running 1080p50
     CHECK_EQ(r.vid->mode(), VID_HDMI_1080P);
-    CHECK(r.st->set(r.pic(), 5));                                                        // Picture = 1920 x 1080 (50 Hz) (stored)
+    CHECK(r.st->set(r.pic(), V1080));                                                    // Picture = 1920 x 1080 (stored)
     g_gw.clear();
     // nothing changed: polls are cheap (the signature only) and apply nothing
     g_edid_reads = 0;
@@ -299,11 +289,10 @@ static void s11_follow()
     CHECK(g_gw.size() == 1 && g_gw[0] == std::make_pair((int)VID_SYS_PAL50, (int)VID_HDMI_720P));
     CHECK_EQ(r.vid->mode(), VID_HDMI_720P);
     CHECK_EQ(g_edid_reads, 1);
-    CHECK_STR(list_of(r.ext).c_str(), FULL_PAL);                                      // the list is the same; the marks follow
-    CHECK_STR(named_rows(r.ext).c_str(), "0,1");
+    CHECK_STR(list_of(r.ext).c_str(), DEFAULTS "|576p / 480p|1280 x 720");           // the list is what the new screen names
     CHECK(!picture_confirm_pending());                                                   // a screen that took the mode away needs no question
-    CHECK_EQ(r.st->value(r.pic()), 0);                                                   // the stored 1080p50 is not named by it: the item reads Auto for this run ...
-    CHECK(r.fs.text("/usb0/cores/x.cfg").find(L1080) != std::string::npos);              // ... and the file keeps the choice
+    CHECK_EQ(r.st->value(r.pic()), 0);                                                   // the stored 1080p is not named by it: the item reads Default from Host for this run ...
+    CHECK(r.fs.text("/usb0/cores/x.cfg").find("Picture=" H1080) != std::string::npos);              // ... and the file keeps the choice
     // the same EDID again (any number of polls, a replug of the same screen): nothing is applied, nothing read
     for (int i = 0; i < 3; i++) {
         r.io.advance(500000);
@@ -319,8 +308,7 @@ static void s11_follow()
     ev = picture_service(&r.c);
     CHECK(ev & PS_LIST_CHANGED);
     CHECK_EQ(g_gw.size(), 1u);
-    CHECK_STR(list_of(r.ext).c_str(), FULL_PAL);
-    CHECK_STR(named_rows(r.ext).c_str(), "0,1,2,8");
+    CHECK_STR(list_of(r.ext).c_str(), LIST_TV);
     // a screen that is attached but silent on the DDC lines is asked again at the next poll and nothing is applied meanwhile
     tv60only(12);
     g_answers = false;
@@ -335,28 +323,28 @@ static void s11_follow()
     CHECK(g_gw.size() == 2 && g_gw[1] == std::make_pair((int)VID_SYS_NTSC60, (int)VID_HDMI_1080P));   // 720p50 is gone, 60 Hz only: 1080p60, silently
 }
 
-// the list is fixed (T235), so a new screen moves no stored choice; the machine's family does (the machine's rate comes first): the choice keeps its label
+// the list follows the screen (T259 D12), a stored choice keeps its label: the resolution; the machine's family changes no row of it
 static void s11_remap()
 {
     tv50();
     Rig r(&atari800_desc);
     picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
-    CHECK(r.st->set(r.pic(), 5));                                                        // 1920 x 1080 (50 Hz)
+    CHECK(r.st->set(r.pic(), V1080));                                                    // 1920 x 1080
     std::string cfg = r.fs.text("/usb0/cores/x.cfg");
     static const uint8_t v[] = { 31, 17 };                                               // the new screen: 1080p50 and 576p only
     screen_tv(v, 2, 20);
     r.io.advance(500000);
     picture_service(&r.c);
-    CHECK_STR(list_of(r.ext).c_str(), FULL_PAL);
-    CHECK_EQ(r.st->value(r.pic()), 5);
-    CHECK_STR(r.st->label(r.pic()), L1080);
+    CHECK_STR(list_of(r.ext).c_str(), DEFAULTS "|576p / 480p|1920 x 1080");
+    CHECK_EQ(r.st->value(r.pic()), PIC_DEFAULT_ROWS + 1);                                // the choice keeps its label, its value is the new place
+    CHECK_STR(r.st->label(r.pic()), H1080);
     CHECK(r.fs.text("/usb0/cores/x.cfg") == cfg);                                       // following the screen writes no file
     CHECK_EQ(g_gw.size(), 0u);
-    // the machine's family changes (a core whose clock follows its System Mode): the list is built again, the choice stays the same row
+    // the machine's family changes (a core whose clock follows its System Mode): the list is built again, the choice stays the same resolution
     picture_set_system(&r.c, VID_SYS_NTSC60);
-    CHECK_STR(list_of(r.ext).c_str(), FULL_NTSC);
-    CHECK_STR(r.st->label(r.pic()), L1080);
-    CHECK_EQ(r.st->value(r.pic()), 6);
+    CHECK_STR(list_of(r.ext).c_str(), DEFAULTS "|576p / 480p|1920 x 1080");
+    CHECK_STR(r.st->label(r.pic()), H1080);
+    CHECK_EQ(r.st->value(r.pic()), PIC_DEFAULT_ROWS + 1);
 }
 
 // ---- Q7: confirm or revert -------------------------------------------------------------------------------------------------------------------
@@ -394,8 +382,8 @@ static void q7_confirm()
       picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
       r.c.menu_open = true;
       r.io.advance(1000000);
-      CHECK(r.st->set(r.pic(), 5));                                                      // the item says 1080p (it is what is up)
-      picture_apply(&r.c, 5);
+      CHECK(r.st->set(r.pic(), V1080));                                                  // the item says 1080p (it is what is up)
+      picture_apply(&r.c, V1080);
       CHECK(!picture_confirm_pending());                                                 // 1080p is up already: nothing changed, nothing to ask
       CHECK(r.st->set(r.pic(), 3));
       g_gw.clear();
@@ -418,8 +406,8 @@ static void q7_confirm()
         CHECK(chip && std::string(chip).rfind("Picture: back to 1920 x 1080", 0) == 0);
         CHECK(!picture_take_result()); }                                                 // read once
       CHECK_EQ(g_gw_row, 2);
-      CHECK_EQ(r.st->value(r.pic()), 5);                                                 // the item says what is up again, and the .cfg too
-      CHECK(r.fs.text("/usb0/cores/x.cfg").find(L1080) != std::string::npos);
+      CHECK_EQ(r.st->value(r.pic()), V1080);                                             // the item says what is up again, and the .cfg too
+      CHECK(r.fs.text("/usb0/cores/x.cfg").find("Picture=" H1080) != std::string::npos);
     }
     // a change with the menu closed (REST, the web page) asks too (Q7 amended): the question is raised, no key goes back after 8 s
     { Rig r(&atari800_desc);
@@ -471,7 +459,7 @@ static void q7_confirm()
 static void start_from_status()
 {
     tv50();
-    // a DFX core's gateware is in the mode the host put it in: no request when Auto wants that mode
+    // a DFX core's gateware is in the mode the host put it in: no request when Default from Host wants that mode
     { Rig r(&atari800_desc);
       g_gw_row = 1;                                                                      // 720p50 is up
       picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_720P);
@@ -486,12 +474,12 @@ static void start_from_status()
     }
 }
 
-// ---- D10c: Auto is the host's own choice (host.cfg), on the gateware path too ---------------------------------------------------------------
+// ---- D10c: Default from Host is the host's own choice (host.cfg), on the gateware path too ---------------------------------------------------------------
 static void d10c_host_auto()
 {
     auto host = [](Rig &r, const char *mode) { r.fs.put_text("/Flash/trx/host.cfg", std::string("[Video]\nMode=") + mode + "\nSystem=PAL 50 Hz\n"); };
     tv50();                                                                              // rows 0 1 2 8
-    // host 720p, core Auto: 720p; the hand-over carries nothing (-1), only the file says it
+    // host 720p, core Default from Host: 720p; the hand-over carries nothing (-1), only the file says it
     { Rig r(&atari800_desc); host(r, H720);
       g_gw_row = 2;
       CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, -1), VID_HDMI_720P);
@@ -501,15 +489,15 @@ static void d10c_host_auto()
     { Rig r(&atari800_desc); host(r, H720);
       g_gw_row = 2;
       CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P), VID_HDMI_720P); }
-    // host 720p, the core's own choice 1080p: 1080p; Auto at run time then goes to the host's 720p
+    // host 720p, the core's own choice 1080p: 1080p; Default from Host at run time then goes to the host's 720p
     { Rig a(&atari800_desc);
-      CHECK(a.st->set(a.pic(), 5));
+      CHECK(a.st->set(a.pic(), V1080));
       Rig r(&atari800_desc, &a.fs); host(r, H720);
       g_gw_row = 1;
       CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_720P), VID_HDMI_1080P);
       picture_apply(&r.c, 0);
       CHECK_EQ(r.vid->mode(), VID_HDMI_720P); }
-    // the host is set to "From the screen" or has no file: Auto is the mode the host had up, as before D10c
+    // the host is set to "From the screen" or has no file: Default from Host is the mode the host had up, as before D10c
     { Rig r(&atari800_desc); host(r, "From the screen");
       g_gw_row = 2;
       CHECK_EQ(picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P), VID_HDMI_1080P);
@@ -537,7 +525,7 @@ static void d5_page_rebuild()
     tv50();
     Rig r(&atari800_desc);
     picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
-    CHECK(r.st->set(r.pic(), 5));                                                        // 1080p50 stored and up
+    CHECK(r.st->set(r.pic(), V1080));                                                    // 1080p stored and up
     MenuCtl m(&r.c, &host);
     m.open();
     m.key(KEY_F5); m.key('2');                                                           // T205 D1: the core, Video: the second tab of F5
@@ -547,20 +535,18 @@ static void d5_page_rebuild()
     while (m.selected() < row) m.key(KEY_DOWN);
     m.key(KEY_RETURN);
     CHECK(std::string(m.title()) == "Picture");
-    CHECK_EQ(m.rows(), 10);                                                              // Auto and the nine rows of the table
-    CHECK_EQ(m.selected(), 5);                                                           // the cursor starts on the mode in force
+    CHECK_EQ(m.rows(), PIC_DEFAULT_ROWS + 3);                                            // the two defaults and the three resolutions of the screen
+    CHECK_EQ(m.selected(), V1080);                                                       // the cursor starts on the mode in force
     char l[100], rr[100]; bool a;
-    m.row(1, l, 100, rr, 100, &a);                                                       // 576p50: named by the screen, the mark stands left of the rate
-    CHECK(std::string(l) == "576p" && std::string(rr).find("*") != std::string::npos && std::string(rr).find("50.") != std::string::npos);
-    m.row(2, l, 100, rr, 100, &a);                                                       // 480p60: not named, no mark, still a row
-    CHECK(std::string(l) == "480p" && std::string(rr).find("*") == std::string::npos && (std::string(rr).find("59.") != std::string::npos || std::string(rr).find("60.") != std::string::npos));
-    m.row(3, l, 100, rr, 100, &a);
-    m.row(4, l, 100, rr, 100, &a);
-    CHECK(std::string(l) == "1280 x 720" && (std::string(rr).find("59.") != std::string::npos || std::string(rr).find("60.") != std::string::npos));
-    m.key(KEY_UP);                                                                       // 1280 x 720 (60 Hz), the row above 1080p50
-    m.key(KEY_UP);                                                                       // 1280 x 720 (50 Hz)
-    CHECK_EQ(m.selected(), 3);
-    // a screen that names nothing of 1080p: the list stays whole, the cursor keeps its row (50 and 60 Hz share the name), the marks move
+    m.row(0, l, 100, rr, 100, &a);
+    CHECK(std::string(l).rfind("Default from Host", 0) == 0);
+    m.row(V576, l, 100, rr, 100, &a);                                                    // 576p: the page names the resolution the machine's rate gives, the rate of the PAL row
+    CHECK(std::string(l) == "576p" && std::string(rr).find("50.") != std::string::npos);
+    m.row(V720, l, 100, rr, 100, &a);
+    CHECK(std::string(l) == "1280 x 720" && std::string(rr).find("50.") != std::string::npos);
+    m.key(KEY_UP);                                                                       // 1280 x 720
+    CHECK_EQ(m.selected(), V720);
+    // a screen that names nothing of 1080p: the list shrinks, the cursor keeps its resolution by name
     g_attached = false;
     r.io.advance(500000);
     picture_service(&r.c);
@@ -570,36 +556,29 @@ static void d5_page_rebuild()
     CHECK(ev & PS_LIST_CHANGED);
     m.rebuild();
     CHECK(std::string(m.title()) == "Picture");
-    CHECK_EQ(m.rows(), 10);
-    CHECK_EQ(m.selected(), 3);
-    m.row(3, l, 100, rr, 100, &a);
+    CHECK_EQ(m.rows(), PIC_DEFAULT_ROWS + 2);
+    CHECK_EQ(m.selected(), V720);
+    m.row(V720, l, 100, rr, 100, &a);
     CHECK(std::string(l) == "1280 x 720" && std::string(rr).find("50.") != std::string::npos);
-    m.key(KEY_DOWN); m.key(KEY_DOWN);                                                    // 1080p50: no longer named
-    m.row(m.selected(), l, 100, rr, 100, &a);
-    CHECK(std::string(l) == "1920 x 1080" && std::string(rr).find("*") == std::string::npos);
 }
 
-// T235 S3: an unnamed mode is picked from the page, applied with the 8-second question; LEFT or ESC (the revert) puts the previous one back at once
-static void t235_unnamed_pick()
+// T235 S3 / D4: a resolution the screen names only in the other family is picked from the page: it runs in that family (the screen has nothing in the machine's), applied with the
+// 8-second question; LEFT or ESC (the revert) puts the previous one back at once
+static void t235_other_family_pick()
 {
     tv60only();                                                                          // the photo's screen: no 50 Hz row named
     { Rig r(&atari800_desc);
       g_gw_row = 8;
-      picture_start(&r.c, VID_SYS_NTSC60, VID_HDMI_1080P);                               // up in 1080p60 (a named row)
+      picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);                                // up in 1080p60 (the screen's own rate for a PAL machine)
       r.c.menu_open = true;
       r.io.advance(1000000);
       g_gw.clear();
-      picture_apply(&r.c, 6);                                                            // 1080p50 (a 60 Hz machine lists its own rate first): not named
-      CHECK(g_gw.size() == 1 && g_gw[0] == std::make_pair((int)VID_SYS_PAL50, (int)VID_HDMI_1080P));
+      picture_apply(&r.c, V720);
+      CHECK(g_gw.size() == 1 && g_gw[0] == std::make_pair((int)VID_SYS_NTSC60, (int)VID_HDMI_720P));
       CHECK(picture_confirm_pending());
       char now[48], prev[48];
       picture_confirm_names(now, sizeof(now), prev, sizeof(prev));
-      char want[48];
-      picmodes_mode_text(EDID_ROW_MASK, VID_SYS_PAL50, VID_HDMI_1080P, want, sizeof(want));
-      CHECK_STR(now, want);                                                              // the question names the rate of the row, not the screen's other family
-      CHECK(std::string(now).find("1920 x 1080, 50.") == 0);
-      picmodes_mode_text(EDID_ROW_MASK, VID_SYS_NTSC60, VID_HDMI_1080P, want, sizeof(want));
-      CHECK_STR(prev, want);
+      CHECK(std::string(now).find("1280 x 720, 59.") == 0 || std::string(now).find("1280 x 720, 60.") == 0);      // the question names the rate of the row, not the machine's family
       CHECK(std::string(prev).find("1920 x 1080, 59.") == 0 || std::string(prev).find("1920 x 1080, 60.") == 0);
       picture_service(&r.c);
       picture_confirm_revert();                                                          // LEFT / ESC
@@ -607,13 +586,13 @@ static void t235_unnamed_pick()
       CHECK(ev & PS_CONFIRM_END);
       CHECK(g_gw.size() == 2 && g_gw[1] == std::make_pair((int)VID_SYS_NTSC60, (int)VID_HDMI_1080P));
     }
-    { Rig r(&atari800_desc);                                                             // no key: the 8 s run out and the screen's mode is back
+    { Rig r(&atari800_desc);                                                             // no key: the 8 s run out and the previous mode is back
       g_gw_row = 8;
-      picture_start(&r.c, VID_SYS_NTSC60, VID_HDMI_1080P);
+      picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
       r.c.menu_open = true;
       r.io.advance(1000000);
       g_gw.clear();
-      picture_apply(&r.c, 6);
+      picture_apply(&r.c, V720);
       picture_service(&r.c);
       r.io.advance(8100000);
       int ev = picture_service(&r.c);
@@ -633,6 +612,6 @@ int main()
     start_from_status();
     d10c_host_auto();
     d5_page_rebuild();
-    t235_unnamed_pick();
+    t235_other_family_pick();
     DONE("pictfollow");
 }

@@ -42,6 +42,7 @@ timeout_ms = 200
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "zxnext.set_joy"
 

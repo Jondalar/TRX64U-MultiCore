@@ -12,6 +12,7 @@
 #include "c128_keys.h"
 #include "videomode.h"
 #include "picture.h"
+#include "picmodes.h"
 #include "menuctl.h"
 #include "keyboard.h"
 #include "engines.h"
@@ -305,7 +306,7 @@ int main()
     {
         Rig q;
         q.fs.put(IMG, Bytes(32768, 1));
-        RomResult rr[8];
+        RomResult rr[ROMS_MAX];
         char summary[300];
         CHECK_EQ(rom_scan(&q.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0), ROM_WRONG_SIZE);
         CHECK(strstr(summary, "73728") != 0);
@@ -325,6 +326,101 @@ int main()
         CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &res), OPE_OK);
         CHECK(r.io.dw.empty());
         CHECK_EQ(r.io.flushes, 2);
+    }
+    // ---- T258: VICE's six files make the system image (bytes generated here, never a real ROM)
+    {
+        static const struct { const char *name; uint32_t size; } vice[6] = {
+            { "basic64-901226-01.bin", 8192 }, { "kernal64-901227-03.bin", 8192 }, { "kernal-318020-05.bin", 16384 },
+            { "basiclo-318018-04.bin", 16384 }, { "basichi-318019-04.bin", 16384 }, { "chargen-315079-01.bin", 8192 } };
+        Bytes want;
+        for (int k = 0; k < 6; k++) {
+            Bytes b = pattern(20 + k, vice[k].size);
+            want.insert(want.end(), b.begin(), b.end());
+        }
+        CHECK_EQ(want.size(), T_ROM_BYTES);
+        auto put_parts = [&](Rig &r, int skip) {
+            size_t at = 0;
+            for (int k = 0; k < 6; k++) {
+                if (k != skip) r.fs.put(std::string("/usb0/roms/c128/") + vice[k].name, Bytes(want.begin() + at, want.begin() + at + vice[k].size));
+                at += vice[k].size;
+            }
+        };
+        RomResult rr[ROMS_MAX];
+        char summary[OP_MSG_MAX];                    // the size the code really uses for a sentence (ops.h)
+        // S1: the parts alone start the machine with the image they make, the character set in the VIC's store too
+        {
+            Rig r;
+            put_parts(r, -1);
+            CHECK(r.boot());
+            CHECK(r.window(T_ROM_WIN, T_ROM_BYTES) == want);
+            CHECK(memcmp(r.io.chr, want.data() + 0x10000, 8192) == 0);
+            CHECK_EQ(r.io.flushes, 1);
+        }
+        // S2: a whole image wins over the parts
+        {
+            Rig r;
+            put_parts(r, -1);
+            r.image(5);
+            CHECK(r.boot());
+            CHECK(r.window(T_ROM_WIN, T_ROM_BYTES) == pattern(5, T_ROM_BYTES));
+        }
+        // S3: five of six: told by the missing one, all its parts are needed; nothing is put
+        {
+            Rig r;
+            put_parts(r, 3);
+            CHECK_EQ(rom_scan(&r.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
+            CHECK(strstr(summary, "basiclo-318018-04.bin") != 0 && strstr(summary, "needs all its parts") != 0);
+            CHECK(!rr[0].composed);
+        }
+        // S4: a part of the wrong size is told by name and size
+        {
+            Rig r;
+            put_parts(r, 5);
+            r.fs.put("/usb0/roms/c128/chargen-315079-01.bin", Bytes(4096, 1));
+            CHECK_EQ(rom_scan(&r.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0), ROM_WRONG_SIZE);
+            CHECK(strstr(summary, "chargen-315079-01.bin") != 0 && strstr(summary, "4096 bytes") != 0 && strstr(summary, "8192") != 0);
+        }
+        // S5: nothing there: the sentence names the image's files and the parts
+        {
+            Rig r;
+            CHECK_EQ(rom_scan(&r.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
+            CHECK(strstr(summary, "boot0.rom") != 0 && strstr(summary, "basic64-901226-01.bin") != 0);
+            // the whole sentence arrives, in the buffer the code really uses: the sentence ends with "Or its parts:" and each part's name stands on its own line (T258 D12: six lines, the last is the end of the text), the sentences are joined by full stops
+            CHECK(strstr(summary, "\nchargen-315079-01.bin") != 0 && strlen(summary) < sizeof(summary) - 1);
+            CHECK(strstr(summary, ". Or its parts:\nbasic64-901226-01.bin\nkernal64-901227-03.bin\nkernal-318020-05.bin\nbasiclo-318018-04.bin\nbasichi-318019-04.bin\nchargen-315079-01.bin") != 0);
+            CHECK(strcmp(summary + strlen(summary) - strlen("\nchargen-315079-01.bin"), "\nchargen-315079-01.bin") == 0 && !strchr(strstr(summary, "Or its parts:"), ','));
+            // with a core folder (the .cor start): the longest of the C128's own sentences, whole, joined by a full stop
+            CHECK_EQ(rom_scan(&r.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0, "/sd/cores/Commodore_128/roms"), ROM_MISSING);
+            CHECK(strstr(summary, "/sd/cores/Commodore_128/roms/. Or its parts:\nbasic64-901226-01.bin\n") != 0 && strstr(summary, "\nchargen-315079-01.bin") != 0);
+        }
+        // S5b: the same on the real paths of Reload (machine.reload_roms) and of the developer start (no core folder: the roots list would not fit and is cut at a sentence)
+        {
+            Rig r;
+            r.image();
+            CHECK(r.boot());
+            r.fs.files.erase(IMG);
+            r.fs.names.erase(IMG);
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &res), OPE_FAILED);
+            CHECK(strstr(res.msg, "\nchargen-315079-01.bin") != 0 && strlen(res.msg) < sizeof(res.msg) - 1);
+            put_parts(r, 3);
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &res), OPE_FAILED);
+            CHECK(strstr(res.msg, "basiclo-318018-04.bin) not found") != 0 && strstr(res.msg, "needs all its parts. Put it there, or use one boot0.rom.") != 0);
+            Rig d;
+            CHECK_EQ(rom_scan(&d.fs, c128_desc.folder, c128_desc.roms, c128_desc.nroms, rr, summary, sizeof(summary), 0, 0), ROM_MISSING);
+            CHECK(strstr(summary, "\nchargen-315079-01.bin") != 0 && strlen(summary) < sizeof(summary) - 1);
+            CHECK(strstr(summary, ". Or its parts:\n") != 0);
+        }
+        // S6: Reload takes parts that arrived after the start
+        {
+            Rig r;
+            r.image();
+            CHECK(r.boot());
+            r.fs.files.erase(IMG);
+            r.fs.names.erase(IMG);
+            put_parts(r, -1);
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &res), OPE_OK);
+            CHECK(r.window(T_ROM_WIN, T_ROM_BYTES) == want);
+        }
     }
     // ---- the menu's file action: .rom -> load as system image (exactly 72 KiB), from any folder
     {
@@ -629,6 +725,7 @@ int main()
         CHECK(has_rom81);
         CHECK(desc_has_capability(&c128_desc, "drive_a"));
         CHECK(desc_has_capability(&c128_desc, "iec"));
+        CHECK(desc_has_capability(&c128_desc, "iec_trace"));    // T170: the report reads the bus trace page only for this
         CHECK_EQ(c128_desc.nmedia, 1);
         CHECK_STR(c128_desc.media[0].name, "Drive A:");
         CHECK_STR(c128_desc.roms[0].put_op, "c128.put_rom");
@@ -808,6 +905,15 @@ int main()
             int s = -1, h = -1;
             CHECK(video_unpack(video_current, &s, &h));                      // ... and the application knows it (a later Picture change keeps the system)
             CHECK_EQ(s, m);
+            {   // the Picture page's foot line names the System Mode as it is (PAL-60 is not "NTSC 60 Hz"), not the 50 / 60 Hz family the gateware takes
+                static const char *const sysname[4] = { "PAL 50 Hz", "NTSC 60 Hz", "PAL 60 Hz", "NTSC 50 Hz" };
+                PictureModes pm;
+                picture_modes(&r.c, &pm);
+                char foot[240];
+                picmodes_info(&pm, foot, sizeof(foot));
+                std::string want = std::string("The rate follows the System Mode: ") + sysname[m] + ".";
+                CHECK(strstr(foot, want.c_str()) != 0);
+            }
             // the same value again: no second PLL change (the screen would lose its sync), the format byte is rewritten harmlessly
             g_applied.clear();
             r.apply("System Mode");
@@ -1051,7 +1157,6 @@ int main()
                 { "c128.use_jiffy_c64", "c128part", "no C64 BASIC", OPE_FAILED },
                 { "c128.use_jiffy_c64", "s16383", "16383 bytes", OPE_FAILED },
                 { "c128.use_jiffy_c64", "k8bad", "$FCE2", OPE_FAILED },
-                { "c128.use_jiffy_1541", "s8192", "upper half", OPE_FAILED },
                 { "c128.use_jiffy_1541", "s16383", "16383 bytes", OPE_FAILED },
                 { "c128.use_jiffy_1541", "zero", "empty", OPE_FAILED },
                 { "c128.use_jiffy_1581", "s16384", "32768", OPE_FAILED },
@@ -1139,6 +1244,108 @@ int main()
             CHECK(r->io.dm.rom() == s41);
             delete (CbmDrive *)r->c.drive; r->c.drive = 0;
             delete r;
+            // the window the drive library shows: a 16 KiB ROM lies in both halves of its 32 KiB (d1541_drive.cc put_rom)
+            auto win = [](Bytes b) { if (b.size() == 16384) b.insert(b.end(), b.begin(), b.end()); return b; };
+            // T258 D6 S11: the 8,192-byte JiffyDOS file is the upper half: the stock ROM's first 8 KiB, then the file (a 16 KiB and a 32 KiB stock ROM alike)
+            for (uint32_t stock_n : { 16384u, 32768u }) {
+                Bytes sk = pattern(13, stock_n), half = pattern(12, 8192);
+                Rig *h = new Rig();
+                h->io.dm.multi = true;
+                h->image();
+                put(*h, "c64.bin", c64part(2)); put(*h, "c128.bin", c128part(3)); put(*h, "half.bin", half);
+                h->fs.put("/usb0/roms/c128/1541.rom", sk);
+                OpResult ho;
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c64", "c64.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c128", "c128.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "half.bin", &ho), OPE_OK);
+                h->set("ROM set", 1);
+                CHECK(h->boot());
+                Bytes want16(sk.begin() + (stock_n - 16384), sk.begin() + (stock_n - 16384) + 8192);   // the 1541 part of the file is its last 16 KiB
+                want16.insert(want16.end(), half.begin(), half.end());
+                CHECK(h->io.dm.rom() == win(want16));
+                setrom(*h, 0, &ho);
+                CHECK(h->io.dm.rom() == win(sk));                                 // back to Standard: the stock ROM whole
+                setrom(*h, 1, &ho);
+                CHECK(h->io.dm.rom() == win(want16));
+                CHECK_EQ(ho.msg[0], 0);
+                delete (CbmDrive *)h->c.drive; h->c.drive = 0;
+                delete h;
+            }
+            // S12: the half without a stock ROM: the line says the stock ROM is needed, drive A holds no ROM, the machine starts
+            {
+                Rig *h = new Rig();
+                h->io.dm.multi = true;
+                h->image();
+                put(*h, "c64.bin", c64part(2)); put(*h, "c128.bin", c128part(3)); put(*h, "half.bin", pattern(12, 8192));
+                OpResult ho;
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c64", "c64.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c128", "c128.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "half.bin", &ho), OPE_OK);
+                // T258 D10 (timing): at the pick, before any start, the note is there and the reply of the pick says it instead of "used from the next start"
+                const char *pn = "The half needs the stock 1541 ROM too: put it in roms/c128 (USB stick or SD card)";
+                CHECK(!strcmp(ops_state(&h->c, "c128.jf1541_note"), pn));
+                CHECK(!strcmp(ho.msg, (std::string("JiffyDOS 1541 ROM: half.bin selected. ") + pn).c_str()));
+                { OpIn none = in_str("path", ""); memset(&ho, 0, sizeof(ho)); CHECK_EQ(ops_call(&h->c, "c128.use_jiffy_1541", &none, 1, &ho), OPE_OK); }   // no file: no note
+                CHECK_EQ(ops_state(&h->c, "c128.jf1541_note")[0], 0);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "half.bin", &ho), OPE_OK);
+                CHECK(h->boot());
+                setrom(*h, 1, &ho);
+                if (!strstr(ho.msg, "JiffyDOS 1541 ROM needs the stock ROM too")) printf("  S12: \"%s\"\n", ho.msg);
+                CHECK(strstr(ho.msg, "JiffyDOS 1541 ROM needs the stock ROM too. Put it in roms/c128 on a USB stick or SD card.") != 0);
+                CHECK(h->io.dm.rom() == Bytes(32768, 0));
+                // T258 D10: the row's foot note (Setting::note_state) says what the half needs and where it goes; it fits the foot (under 100 characters)
+                const char *fn = ops_state(&h->c, "c128.jf1541_note");
+                CHECK(fn && !strcmp(fn, "The half needs the stock 1541 ROM too: put it in roms/c128 (USB stick or SD card)") && strlen(fn) < 100);
+                // the stock ROM arrives later (put again): the composition follows
+                Bytes sk = pattern(13, 16384);
+                OpIn in = in_blob("data", sk.data(), sk.size());
+                CHECK_EQ(ops_call(&h->c, "c128.put_drive_rom", &in, 1, &ho), OPE_OK);
+                Bytes want16(sk.begin(), sk.begin() + 8192), half = pattern(12, 8192);
+                want16.insert(want16.end(), half.begin(), half.end());
+                CHECK(h->io.dm.rom() == win(want16));
+                CHECK(ops_state(&h->c, "c128.jf1541_note")[0] == 0);       // the stock ROM is there: no note
+                delete (CbmDrive *)h->c.drive; h->c.drive = 0;
+                delete h;
+            }
+            // T258 D10 (timing): a 16 KiB file without stock, and the half with the stock ROM in the folder, give no note and the plain reply
+            {
+                Rig *h = new Rig();
+                h->io.dm.multi = true;
+                h->image();
+                put(*h, "j16.bin", pattern(14, 16384)); put(*h, "half.bin", pattern(12, 8192));
+                OpResult ho;
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "j16.bin", &ho), OPE_OK);
+                CHECK_EQ(ops_state(&h->c, "c128.jf1541_note")[0], 0);
+                CHECK(strstr(ho.msg, "selected, used from the next start with ROM set JiffyDOS") != 0);
+                delete (CbmDrive *)h->c.drive; h->c.drive = 0;
+                delete h;
+            }
+            // S13: a whole 16,384-byte JiffyDOS 1541 file is taken whole; the half's refusals: 16,383 bytes, empty, all 0xFF
+            {
+                Rig *h = new Rig();
+                h->io.dm.multi = true;
+                h->image();
+                put(*h, "c64.bin", c64part(2)); put(*h, "c128.bin", c128part(3));
+                Bytes j16 = pattern(14, 16384);
+                put(*h, "j16.bin", j16); put(*h, "ff.bin", Bytes(8192, 0xFF)); put(*h, "z.bin", Bytes(8192, 0x00)); put(*h, "s16383", Bytes(16383, 0x55));
+                h->fs.put("/usb0/roms/c128/1541.rom", pattern(13, 16384));
+                OpResult ho;
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c64", "c64.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_c128", "c128.bin", &ho), OPE_OK);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "ff.bin", &ho), OPE_FAILED);
+                CHECK(strstr(ho.msg, "empty") != 0);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "z.bin", &ho), OPE_FAILED);
+                CHECK(strstr(ho.msg, "empty") != 0);
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "s16383", &ho), OPE_FAILED);
+                CHECK(strstr(ho.msg, "needs 8192, 16384 or 32768") != 0);
+                CHECK_STR(txt(*h, "JiffyDOS 1541 ROM").c_str(), "");
+                CHECK_EQ(sel(*h, "c128.use_jiffy_1541", "j16.bin", &ho), OPE_OK);
+                h->set("ROM set", 1);
+                CHECK(h->boot());
+                CHECK(h->io.dm.rom() == win(j16));
+                delete (CbmDrive *)h->c.drive; h->c.drive = 0;
+                delete h;
+            }
             // "Set as 1541 ROM" in the browser replaces the stock 1541 ROM; with JiffyDOS chosen the drive keeps its JiffyDOS ROM
             r = rig(true, true);
             CHECK(r->boot());
@@ -1226,7 +1433,7 @@ int main()
         r.st->load();
         m.open();
         m.key(KEY_F5);
-        m.key('2');
+        m.key('1');                                                   // the core's own tab (the ROM rows); T273: a '2' here now opens the Input tab
         auto left = [&](int i) { char l[300], v[100]; bool a; m.row(i, l, 300, v, 100, &a); return std::string(l); };
         auto value = [&](int i) { char l[300], v[100]; bool a; m.row(i, l, 300, v, 100, &a); return std::string(v); };
         auto find = [&](const char *t) { for (int i = 0; i < m.rows(); i++) if (left(i) == t) return i; return -1; };

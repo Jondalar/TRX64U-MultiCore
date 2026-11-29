@@ -10,9 +10,10 @@ Atari 800 XL F1/home 8 fixed:10:Save as config...
 Atari 800 XL F1/home 9 fixed:11:Load config...
 Atari 800 XL F5/settings 0 set:RAM size
 Atari 800 XL F5/settings 1 set:Video standard
-Atari 800 XL F5/settings 2 set:Joystick ports
+Atari 800 XL F5/settings 2 set:BASIC
 Atari 800 XL F5/settings 3 set:CPU speed
 Atari 800 XL F5/settings 4 set:LED Load Indicator
+Atari 800 XL F5/input 0 set:Joystick ports
 Atari 800 XL F8/expert 0 fixed:13:Actions
 Atari 800 XL F8/expert 1 fixed:6:Restart core
 Atari 800 XL F8/expert 2 fixed:7:Return to host menu

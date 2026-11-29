@@ -27,9 +27,10 @@ area F5 APPLE II
     setting Palette = Original | IIgs | AppleWin (default Original, live)
     setting Scanlines = Off | On (default Off, live)
     setting Character ROM set = First 4 KB | Second 4 KB (default First 4 KB, live)
+    setting LED Load Indicator = On | Off (default On, live)
+  tab 2 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
     setting CAPS LOCK = On | Off | Follow SHIFT LOCK (default Follow SHIFT LOCK, live)
-    setting LED Load Indicator = On | Off (default On, live)
 area F8 System (shifted)
   tab 1 System
     heading Actions

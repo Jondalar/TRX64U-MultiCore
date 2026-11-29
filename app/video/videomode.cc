@@ -105,31 +105,51 @@ int video_mode_index(int hdmi, int sys)
 
 void video_layout_scaled(int w, int h, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0)
 {
+    video_layout_aspect(w, h, 1, 1, hdmi, sys, scale_mode, bias_x, bias_y, ow, oh, x0, y0);
+}
+
+void video_layout_aspect(int w, int h, int ax, int ay, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0)
+{
     int fw = 0, fh = 0;
     video_active_size(hdmi, sys, &fw, &fh);
     if (fw <= 0 || fh <= 0) {
         video_active_size(VID_HDMI_1080P, sys, &fw, &fh);
     }
+    if (ax < 1 || ay < 1) {
+        ax = ay = 1;                                   // 0 : 0, the descriptor's square pixel
+    }
     int w_out = w, h_out = h;
     if (w > 0 && h > 0) {
+        const long sw = (long)w * ax, sh = (long)h * ay;   // the picture's shape on the screen
         if (scale_mode == VID_SCALE_FILL) {
             w_out = fw;
             h_out = fh;
         } else if (scale_mode == VID_SCALE_FIT) {
-            if ((long)fw * h <= (long)fh * w) {
+            if ((long)fw * sh <= (long)fh * sw) {
                 w_out = fw;
-                h_out = (int)((long)fw * h / w);
+                h_out = (int)((long)fw * sh / sw);
             } else {
                 h_out = fh;
-                w_out = (int)((long)fh * w / h);
+                w_out = (int)((long)fh * sw / sh);
             }
         } else {
-            int s = fw / w < fh / h ? fw / w : fh / h;
-            if (s < 1) {
-                s = 1;
+            // Integer: a whole factor per axis, so every source pixel has the same number of output pixels. The height's is the largest that fits, the
+            // width's the whole number nearest to it times the aspect; both go down together until the width fits too (square: both the same, the old rule)
+            int sy = fh / h < 1 ? 1 : fh / h, sx = 1;
+            for (;; sy--) {
+                sx = (2 * sy * ax + ay) / (2 * ay);
+                if (sx < 1) {
+                    sx = 1;
+                }
+                if (w * sx <= fw || sy == 1) {
+                    break;
+                }
             }
-            w_out = w * s;
-            h_out = h * s;
+            if (w * sx > fw && sx > 1) {
+                sx = fw / w < 1 ? 1 : fw / w;
+            }
+            w_out = w * sx;
+            h_out = h * sy;
         }
     }
     int rx = fw - w_out, ry = fh - h_out;
@@ -231,6 +251,20 @@ bool video_gw_has_smooth(const GwStatus &st)
 bool video_gw_has_follow(const GwStatus &st)
 {
     return st.present && st.version >= 4;
+}
+
+bool video_gw_has_av(const GwStatus &st)
+{
+    return st.present && (st.flags & GW_F_AV) != 0;
+}
+
+bool video_gw_set_av_io(const GwIo *io, int mode)
+{
+    if (mode < 0 || mode >= VID_AV_COUNT) {
+        return false;
+    }
+    io->wr(GW_AV, (uint8_t)mode);                      // b3:2 = 0: the standard is the core's (T259 D8)
+    return true;
 }
 
 int video_gw_row_for(const GwStatus &st, int sys, int hdmi)
@@ -447,6 +481,22 @@ bool video_gateware_follow(void)
 bool video_set_follow_gateware(int on)
 {
     return video_gw_set_follow_io(&k_gw_io, on, GW_APPLY_TIMEOUT_MS);
+}
+
+bool video_gateware_av(void)
+{
+    static bool seen = false;                      // as video_gateware_vic_scale: only a yes is kept
+    if (!seen) {
+        GwStatus st;
+        video_gw_probe_io(&k_gw_io, &st);
+        seen = video_gw_has_av(st);
+    }
+    return seen;
+}
+
+bool video_set_av_gateware(int mode)
+{
+    return video_gw_set_av_io(&k_gw_io, mode);
 }
 
 bool video_apply_gateware(int sys, int hdmi)

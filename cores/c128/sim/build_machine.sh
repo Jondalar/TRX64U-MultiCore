@@ -8,8 +8,8 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:?build dir}; shift || true
 C=$root/vendor/icepi
 K=$C/vicii-kawari/hdl
-U=$root/cores/c64u
 X=$root/cores/c128
+U=$root/cores/c64u           # trx_sid: the core build reads it there too (core_sources.tcl trxsid)
 mkdir -p "$out/gen" "$out/run/mem"
 defs=${C128_SIM_DEFS:-"Z80 SID_REDIP NO_TURBO NO_REU VDC_WHOLE VDC64 TRX_SIM_ROMS"}
 vdefs=""
@@ -43,7 +43,7 @@ EOT
   ls $C/c64_redip_sid/reDIP-SID/gateware/*.sv | grep -v sid_pkg
   echo $C/c64_redip_sid/sid_api.sv $C/c64_redip_sid/sid_multi.sv $C/c64_redip_sid/muladd.sv
   ls $C/hdmi/*.sv
-  ls $C/*.v | grep -vE '/c64_(top|turbo|bus_arbiter)\.v$'
+  ls $C/*.v | grep -vE '/(c64_(top|turbo|bus_arbiter)|vicii_kawari)\.v$'
   ls $C/cdc/*.v $C/c64_c1541/*.v $C/usb_hid_host/rtl/*.v
   echo $C/hdmi/hdmi.v $C/c64_action_replay/c64_action_replay_pla.v $C/c64_redip_sid/dc_blocker.v
   ls $U/trx_sid/rtl/*.v
@@ -52,11 +52,12 @@ EOT
            hires_addressgen cycles comp_sync bus_access border addressgen_spartan; do
     echo $K/$f.v
   done
-  echo $X/vicii_c128.v
-  echo $X/c64_top_c128.v $X/cpu6510_c128.v $U/c64_turbo_c64u.v $X/c64_bus_arbiter_c128.v $X/c64_pla_c128.v $X/c128_map.v $X/c128_x.v $X/c128_act.v
+  echo $X/vicii_c128.v $X/vicii_kawari_c128.v
+  echo $root/cores/c64u/c64_redip_sid_pot.v $root/cores/c64u/pot_port.v
+  echo $X/c64_top_c128.v $X/cpu6510_c128.v $X/c64_turbo_c64u.v $X/c64_bus_arbiter_c128.v $X/c64_pla_c128.v $X/c128_map.v $X/c128_x.v $X/c128_act.v $X/c128_iecfs.v
   echo $X/vdc/vdcram.v $X/vdc/vdc_cpu.v
   echo $X/vdc/vdc_top.sv $X/vdc/vdc_signals.sv $X/vdc/vdc_signals_h.sv $X/vdc/vdc_signals_v.sv $X/vdc/vdc_ramiface.sv $X/vdc/vdc_video.sv
-  echo $X/c64_core_c128.v $X/c64_mem_c128.v $X/c64_mem_c128d.v $X/c128_ramd.v $X/dma_win_c128.v $X/c128_romc.v $X/c128_chr.v $U/cart_slot_c64u.v $U/slot_port_c64u.v
+  echo $X/c64_core_c128.v $X/c64_mem_c128.v $X/c64_mem_c128d.v $X/c128_ramd.v $X/dma_win_c128.v $X/c128_romc.v $X/c128_chr.v $X/cart_slot_c64u.v $X/slot_port_c64u.v
   echo $out/gen/proc_core.v $out/gen/iecdrv_via6522.v $out/gen/T65.v $out/gen/mmu8722.v $out/gen/cpu_z80.v
 } > "$out/gen/files.f"
 

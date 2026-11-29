@@ -53,6 +53,7 @@ EOT
     echo $K/$f.v
   done
   echo $X/vicii_c64scpu.v
+  echo $root/cores/c64u/c64_redip_sid_pot.v $root/cores/c64u/pot_port.v
   echo $X/c64_top_c64scpu.v $U/c64_turbo_c64u.v $X/c64_bus_arbiter_c64scpu.v
   echo $X/c64_core_c64scpu.v $X/c64_mem_c64scpu.v $X/c64scpu_ramd.v $X/c64scpu_romc.v $X/c64scpu_chr.v $X/c64scpu_ddrx.v $U/cart_slot_c64u.v $U/slot_port_c64u.v
   echo $X/cpu65816_c64scpu.v $X/scpu_pport.v $X/scpu_mem.v $X/scpu_cache.v $X/scpu_cfgtab.v $out/gen/s816_cpu.v

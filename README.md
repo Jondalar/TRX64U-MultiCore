@@ -85,7 +85,8 @@ Read the warnings in [manual chapter 1](docs/manual/01-safety-and-applicability.
 
 - [Manual](docs/manual/00-index.md)
 - [Bug report](docs/manual/10-bug-report.md)
-- For developers: [Writing a core application](docs/dev/core-app-guide.md),
+- For developers: [The TRX64 SDK, step by step](docs/dev/sdk-guide.md),
+  [Writing a core application](docs/dev/core-app-guide.md),
   [Building your own core](docs/dev/core-guide.md). The same pages are in the
   [project wiki](https://github.com/Jondalar/TRX64U-MultiCore/wiki).
 

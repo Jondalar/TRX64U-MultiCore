@@ -5,10 +5,15 @@
 //                 row (hm_locked, the 1080p rows) is accepted. A frame-buffer core (c64_type = 0) gets the request as it is.
 //   read  0x4F04  magic 0x48
 //         0x4F05  version 1 (4 in the Amiga copies: T234 adds 0x4F02 / 0x4F0C, below)
-//         0x4F06  {last request refused, 0, 0, c64_type, row in use is locked, running, pix_locked, gt_ready}
+//         0x4F06  {last request refused, A/V port present (T259 P6: 0x4F0A is the A/V register), 0, c64_type, row in use is locked, running, pix_locked, gt_ready}
 //         0x4F07  the mode hdmi_timing runs (mode_q), 0..11
 //         0x4F08  requests written (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
+//   write/read 0x4F0A  A/V port (T265 P4, T259 P5, P6): b1:0 mode (0 off, 1 RGB, 2 S-Video: luma on G, chroma on B, composite on R at once; 3
+//                  reserved: reads back and switches the output off), b3:2 standard (held and read back, not used: PAL or NTSC is the core's
+//                  raster, T259 D8), b7:4 read 0. Reset value 0x01 (RGB on, T265 D9), held in clk_sys (av_mode / av_std). This copy (a large
+//                  core, T259 P6): the register starts at its reset value with the bitstream; top.v drives the A/V port from the core's own
+//                  raster with the mode.
 // T234 (the Amiga copies only; redo 2026-11-17: the default path is the one of before T188): write 0x4F02 bit 0 = Frame follow (0 Off, the power-up
 //   value; 1 On); read 0x4F0C = the value taken. Off: every row is the host's own, rows 0..2 included, and the power-up row is 2, exactly as before
 //   T188. On: a request for row 0, 1 or 2 (the 50 Hz television rows) runs T188's Amiga rows 12, 13, 14 of hdmi_modes_amiga.vh, on which hdmi_timing
@@ -35,7 +40,9 @@ module mode_req (
     input  wire        gt_ready,           // any clock
     input  wire        pix_locked,         // any clock
     input  wire        running,            // hdmi_timing.running (clk_pix)
-    input  wire [3:0]  mode_q              // hdmi_timing.mode_q (clk_pix)
+    input  wire [3:0]  mode_q,              // hdmi_timing.mode_q (clk_pix)
+    output wire [1:0]  av_mode,             // clk_sys: A/V port mode (0 off, 1 RGB, 2 S-Video, 3 off)
+    output wire [1:0]  av_std               // clk_sys: A/V standard (held, not used: T259 D8)
 );
 `include "hdmi_modes_amiga.vh"   // T234: a name of its own - Vivado runs in host/, where host/hdmi_modes.vh (no rows 12..14) would be found first
     // ---- clk_sys: the write
@@ -47,6 +54,10 @@ module mode_req (
         if (we && addr == 15'h4F00) begin req_val <= wdata; req_tgl <= ~req_tgl; wr_cnt <= wr_cnt + 8'd1; end
         if (we && addr == 15'h4F02) fol <= wdata[0];
     end
+    reg  [3:0] av_reg = 4'b0001;          // T265 D9: RGB on at power-on
+    always @(posedge clk_sys) if (we && addr == 15'h4F0A) av_reg <= wdata[3:0];
+    assign av_mode = av_reg[1:0];
+    assign av_std  = av_reg[3:2];
 
     // ---- clk50: take, check, hold
     (* ASYNC_REG = "TRUE" *) reg [2:0] tgl_s = 3'b000;
@@ -90,11 +101,12 @@ module mode_req (
         mq_a <= mode_q; mq_b <= mq_a;
         ack_a <= ack_cnt; ack_b <= ack_a;
         ref_a <= refused; ref_b <= ref_a;
-        rhit <= addr[14:4] == 11'h4F0 && ((addr[3:0] >= 4'd4 && addr[3:0] <= 4'd9) || addr[3:0] == 4'd12);
+        rhit <= addr[14:4] == 11'h4F0 && ((addr[3:0] >= 4'd4 && addr[3:0] <= 4'd10) || addr[3:0] == 4'd12);
         case (addr[3:0])
         4'd4: rdata <= 8'h48;
         4'd5: rdata <= 8'd4;
-        4'd6: rdata <= {ref_b, 2'b00, c64_type, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
+        4'd6: rdata <= {ref_b, 1'b1, 1'b0, c64_type, hm_locked(mq_b), ru_s[2], pl_s[2], gt_s[2]};
+        4'd10: rdata <= {4'd0, av_reg};
         4'd7: rdata <= {4'd0, mq_row};
         4'd8: rdata <= wr_cnt;
         4'd12: rdata <= {7'd0, fol};

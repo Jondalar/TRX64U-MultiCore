@@ -3,11 +3,11 @@
 // render.cc includes it three times: RENDER_PART 1 its headers, 2 the floors of its walks and the rows it adds to the shared walks, 3 its cases and the calls of main().
 #if RENDER_PART == 1
 #elif RENDER_PART == 2
-static const Floors FLOOR = { 18, 354, 0, 45, 45, 1, 12, 7, 21, 27, 135, 3, 21, 21, 2 };
+static const Floors FLOOR = { 15, 321, 0, 0, 0, 1, 12, 7, 21, 27, 135, 3, 21, 21, 2 };   // T273 (2026-11-29): the input rows on their own tab, walk measured again
 #define RENDER_PM_CORE &nes_desc, "nes"                         // the core of the picture-mode pages (pm_page_fixtures)
 #elif RENDER_PART == 3
-// T164 WP16: the Picture page of a core that is not the A1200, on a screen that names one PC mode (a monitor): the list is Auto and every row of the table (T235; the PC mode is
-// listed at 60 Hz only, the screen names 1024 x 768), Scale and Smoothing are there for every frame-buffer core. The page as the monitor gets it in 1024 x 768.
+// T164 WP16: the Picture page of a core that is not the A1200, on a screen that names one PC mode (a monitor): the list is the two defaults and the resolution the screen names (T259 D12;
+// the PC mode is listed at 60 Hz only, the screen names 1024 x 768), Scale and Smoothing are there for every frame-buffer core. The page as the monitor gets it in 1024 x 768.
 static void nes_picture_pc(const char *out)
 {
     char p[512];
@@ -17,14 +17,14 @@ static void nes_picture_pc(const char *out)
         nes_ext = *board_desc(&nes_desc, &pc);
         int pi = picture_index(&nes_ext), si = scale_index(&nes_ext), mi = smooth_index(&nes_ext);
         CHECK(pi >= 0 && si >= 0 && mi >= 0);
-        CHECK(nes_ext.settings[pi].nvalues == 10 && !strcmp(nes_ext.settings[pi].values[pic_value50(VID_HDMI_1024x768)], "1024 x 768 (60 Hz)"));
+        CHECK(nes_ext.settings[pi].nvalues == PIC_DEFAULT_ROWS + 1 && !strcmp(nes_ext.settings[pi].values[PIC_DEFAULT_ROWS], "1024 x 768"));   // T259 D12: the screen names one resolution
         Rig n(&nes_ext, "/usb0/cores/nes.cfg");
         n.c.started = true;
         n.c.program_loaded = true;
         ui_open(&nes_ext);
         picture_start(&n.c, VID_SYS_PAL50, VID_HDMI_1080P);
         n.vid->init();
-        n.st->set(pi, pic_value50(VID_HDMI_1024x768));
+        n.st->set(pi, PIC_DEFAULT_ROWS);
         n.st->set(si, VID_SCALE_FIT);
         n.st->set(mi, 1);
         n.m->open();
@@ -49,8 +49,8 @@ static void nes_picture_pc(const char *out)
     }
 }
 
-// T164 D10c amended (Alex 2026-11-04): the Picture row of a core says which mode "Auto" is and whose it is ("Auto (1280 x 720 from host)" with the host's stored mode,
-// "Auto (W x H from screen)" without one). The row has to fit at every mode the host offers: the value is never cut to dots (view_bounds names the text as a key).
+// T259 D12 (T164 D10c amended): the closed Picture row of a core shows its value, "Default from Host" (the host's stored mode or not: the choice says it, no note stands behind it any more) and
+// the page's arrow. The row has to fit at every mode the host offers: the value is never cut to dots (view_bounds names the text as a key).
 static void modes_picture_row(const char *out)
 {
     char p[512];
@@ -86,7 +86,7 @@ static void modes_picture_row(const char *out)
             ui_menu_render(*r.m);
             lv_timer_handler();
             char expect[64];
-            snprintf(expect, sizeof(expect), "Auto (%s from %s)", host ? video_hdmi_name(md.hdmi) : "", host ? "host" : "screen");
+            snprintf(expect, sizeof(expect), "Default from Host");
             bool seen = false;
             for (int i = 0; i < r.m->rows(); i++) {
                 char l[120], rt[120];
@@ -97,9 +97,9 @@ static void modes_picture_row(const char *out)
                 std::string rts = rt;                                                    // D5: the closed row ends in " >" (it opens the page of the modes)
                 CHECK(rts.size() > 2 && rts.compare(rts.size() - 2, 2, " >") == 0);
                 if (rts.size() > 2) { rts.resize(rts.size() - 2); }
-                bool ok = host ? rts == expect : (!strncmp(rts.c_str(), "Auto (", 6) && rts.size() >= 13 && !strcmp(rts.c_str() + rts.size() - 13, " from screen)"));
-                if (!ok) printf("PICROW %s %s: \"%s\", wanted \"%s\"\n", md.name, host ? "host" : "screen", rt, host ? expect : "Auto (... from screen)");
-                CHECK(ok);                                                              // the D10c check: the row says where Auto comes from
+                bool ok = rts == expect;
+                if (!ok) printf("PICROW %s %s: \"%s\", wanted \"%s\"\n", md.name, host ? "host" : "screen", rt, expect);
+                CHECK(ok);                                                              // the row says the choice, whatever the host holds
             }
             CHECK(seen);
             const char *keys[2] = { nes_ext.settings[pi].values[0], 0 };

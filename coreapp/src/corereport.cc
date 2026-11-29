@@ -5,11 +5,22 @@
 #include "board.h"
 #include "listgrow.h"
 #include "edid.h"
+#include "iectrace.h"
 #include <stdio.h>
 #include <string.h>
 
 #include "gitinfo.h"
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
+
+// The digits and the name padding are made here, not by the board's small_printf (T257 S7): it takes the '0' of "%0*X" as
+// width 0 and prints "%*", cuts "%03X" to exactly 3 digits ($E108 came out as $108) and cuts a "%-40s" name at 40 characters.
+static void hexdig(char *out, uint32_t v, int n)
+{
+    out[n] = 0;
+    for (int k = n - 1; k >= 0; k--, v >>= 4) {
+        out[k] = "0123456789ABCDEF"[v & 15];
+    }
+}
 
 // D3: the registers the descriptor names, in its order. Nothing else of the register window is read.
 static void put_regs(BrOut *o, CoreCtx *c)
@@ -25,7 +36,12 @@ static void put_regs(BrOut *o, CoreCtx *c)
         for (int b = r.bytes - 1; b >= 0; b--) {
             v = (v << 8) | c->io->rd((uint32_t)r.reg + (uint32_t)b);
         }
-        br_put(o, "%-40s $%03X = $%0*X\n", r.name, (unsigned)r.reg, r.bytes * 2, (unsigned)v);
+        static const char pad[] = "                                        ";   // 40 spaces: the name column
+        char off[5], val[9];
+        hexdig(off, r.reg, r.reg < 0x1000 ? 3 : 4);
+        hexdig(val, v, (r.bytes >= 1 && r.bytes <= 4) ? r.bytes * 2 : 8);
+        size_t len = strlen(r.name);
+        br_put(o, "%s%s $%s = $%s\n", r.name, len < 40 ? pad + len : "", off, val);
     }
 }
 
@@ -42,7 +58,7 @@ static void put_settings(BrOut *o, CoreCtx *c)
         const char *key = it.label ? it.label : it.key;
         if (it.kind == 2 || br_secret_name(it.key)) {         // typed as stars: a password, whatever its name; or a key whose name says so
             br_put(o, "%s: %s\n", key, BR_WITHHELD);
-        } else if (it.kind == 1 || it.kind == 3) {
+        } else if (it.kind == 1 || it.kind == 3 || it.kind == 4) {
             br_kv(o, key, "%s", s->text(i));
         } else {
             br_kv(o, key, "%s (%s)", s->label(i), layer[s->layer(i)]);
@@ -169,6 +185,13 @@ int core_report_build(CoreCtx *c, uint32_t fattime, bool time_valid, const char 
 
     br_section(&o, "Core state (registers named by the descriptor)");
     put_regs(&o, c);
+
+    // T170 D2: the serial port's bus trace. The descriptor must declare "iec_trace" (only a core whose gateware has the page; no other core's window
+    // is read at 0xF000), and the page must then answer "IECT".
+    if (desc_has_capability(d, "iec_trace") && c->io && iectrace_present(c->io)) {
+        br_section(&o, "Serial port trace (T170)");
+        iectrace_report(c->io, &o, IECTRACE_SHOW);
+    }
 
     br_section(&o, "Heap");
     put_heap(&o);

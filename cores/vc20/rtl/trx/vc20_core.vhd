@@ -95,7 +95,15 @@ entity vc20_core is
     tp_sense_pin : in  std_logic := '1';
     tp_motor_on  : out std_logic;
     tp_write     : out std_logic;
-    tp_pin       : out std_logic_vector(7 downto 0)
+    tp_pin       : out std_logic_vector(7 downto 0);
+
+    -- T269 D5: the control port's POT lines. pot_x / pot_y are what the 6561 reads at $9008 / $9009 (sys_clk; layer2_vc20.v's pot_port
+    -- measures them, 0xFF = nothing there), pot_cyc is one sys_clk per machine cycle (the rising edge of the 6561's phi2) for its counter,
+    -- pot_pins is the app's POT_PINS register (cpu_clk) for the pin drive
+    pot_x        : in  std_logic_vector(7 downto 0) := x"FF";
+    pot_y        : in  std_logic_vector(7 downto 0) := x"FF";
+    pot_cyc      : out std_logic;
+    pot_pins     : out std_logic_vector(7 downto 0)
   );
 end entity;
 
@@ -144,6 +152,7 @@ architecture rtl of vc20_core is
   signal frame_tgl              : std_logic;
   signal ft_s                   : std_logic_vector(2 downto 0) := (others => '0');
   signal ev_frame               : std_logic;
+  signal p2h, p2h_q, cyc_r      : std_logic := '0';
   attribute ASYNC_REG of ft_s   : signal is "TRUE";
 begin
   -- JTAG-readable proof of life, in sys_clk. Words (trxdbg trx 0 / 4 / 8 ...):
@@ -229,7 +238,7 @@ begin
       i_hold       => hold_req,
       o_held       => held,
       o_tap        => cpu_tap,
-      o_p2h        => open,
+      o_p2h        => p2h,
       o_caddr      => caddr,
       atn_o        => atn_o,
       clk_o        => clk_o,
@@ -238,8 +247,8 @@ begin
       data_i       => iec_data_i,
       i_joy        => joy_n,
       i_fire       => fire_n,
-      i_potx       => x"FF",
-      i_poty       => x"FF",
+      i_potx       => pot_x,
+      i_poty       => pot_y,
       i_ram_ext_ro => ram_ro_i,
       i_ram_ext    => ram_ext_i,
       i_extmem_en  => '0',
@@ -344,11 +353,21 @@ begin
               rdata => cw_rdata, ack => cw_ack, irq => cw_irq, build => build, ddr_cal => ddr_cal,
               px_we => px_we, px_re => px_re, px_rdata => px_rdata,
               ev_vsync => px_ev_vsync, ev_flip => px_ev_flip, ev_frame => ev_frame,
-              ctrl => ctrl, tape_pin => tpin, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
+              ctrl => ctrl, tape_pin => tpin, pot_pins => pot_pins, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
               status => status, frames => std_logic_vector(frames), cpuaddr => caddr,
               fb_latest => fb_latest, fb_seq => fb_seq, fb_over => fb_over);
   -- CA2 low = motor on (the C64's P5 convention); registered and driven in layer2_vc20.v
   tp_motor_on <= not cass_motor_w;
   tp_write    <= cass_write_w;
   tp_pin      <= tpn_s2;
+
+  -- T269: one sys_clk per machine cycle, at the rising edge of the 6561's phi2 (it runs while the machine is held, as the picture does)
+  process (sys_clk)
+  begin
+    if rising_edge(sys_clk) then
+      p2h_q <= p2h;
+      cyc_r <= p2h and not p2h_q;
+    end if;
+  end process;
+  pot_cyc <= cyc_r;
 end architecture;

@@ -38,6 +38,9 @@ bool images_pending;                // the memory card / XRAM images of the save
     uint32_t log_ms;
     uint32_t last_late;
     bool loaded;
+    struct NeoJob *job;                 // D10: the folder load the menu steps (dir_job), between two of its calls
+    bool starting;                      // D12: the start of a game releases the machine now; a failed release is its answer, not a notice
+    char release_why[160];              // D12: why the last release left the machine held, "" when it did not
 };
 
 static NeoState *neo_state(CoreCtx *c)
@@ -74,8 +77,8 @@ static const Setting settings[] = {
     { "[DIP] Settings menu", dip_names,   2, 0, WHEN_LIVE,  0, &b_dip0 },
     { "[DIP] Free play",     dip_names,   2, 0, WHEN_LIVE,  0, &b_dip1 },
     { "[DIP] Freeze",        dip_names,   2, 0, WHEN_LIVE,  0, &b_dip2 },
-    { "Joystick ports",      pad_names,   2, 0, WHEN_LIVE,  0, &b_pad },
-    { "Pad map",             padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Joystick ports", pad_names, 2, 0, WHEN_LIVE, 0, &b_pad, 0, "input" },
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
 };
 
 // T156: the USB pads. The register is the machine's joystick word (neogeo.sv, neo_pad.v). The default map is the positional one of the MiSTer core (neogeo.sv "jp":
@@ -341,22 +344,37 @@ static int neo_init(CoreCtx *c, char *, int)
     return 0;
 }
 
+// D12: the machine stays held. release_core (boot.cc) does not pass the answer on: the start of a game takes it from release_why, every other release puts it up as the notice.
+static int release_failed(CoreCtx *c, char *msg, int msglen, const char *why)
+{
+    NeoState *st = neo_state(c);
+    if (why) {
+        snprintf(msg, msglen, "%s", why);
+    }
+    snprintf(st->release_why, sizeof(st->release_why), "%s. The machine stays held.", msg);
+    printf("[neogeo] release: %s\n", st->release_why);
+    if (!st->starting) {
+        snprintf(c->notice, sizeof(c->notice), "%s", st->release_why);
+        c->notice_pending = true;
+    }
+    return 1;
+}
+
 // The last things before the machine runs: the system ROM it will find, the zoom table and the card images in their block RAMs.
 static int neo_release(CoreCtx *c, char *msg, int msglen)
 {
     NeoState *st = neo_state(c);
+    st->release_why[0] = 0;
     if (select_bios(c, msg, msglen)) {
-        return 1;
+        return release_failed(c, msg, msglen, 0);
     }
     if (st->lo_pending && !mover(c, NEO_MV_LO)) {
-        snprintf(msg, msglen, "Neo Geo: the zoom table did not reach the core");
-        return 1;
+        return release_failed(c, msg, msglen, "Neo Geo: the zoom table did not reach the core");
     }
     st->lo_pending = false;
     if (st->images_pending) {
         if (!mover(c, st->xram ? NEO_MV_XRAM : NEO_MV_MEMCARD)) {
-            snprintf(msg, msglen, "Neo Geo: the memory card image did not reach the core");
-            return 1;
+            return release_failed(c, msg, msglen, "Neo Geo: the memory card image did not reach the core");
         }
         st->images_pending = false;
     }
@@ -434,11 +452,14 @@ struct NeoPartsHeap {
     ~NeoPartsHeap() { free(p); }
 };
 
-static int start_game(CoreCtx *c, NeoParts &parts, const char *game_path, const char *name, const char *spec, char *msg, int msglen)
+// D10: a folder load the menu was stepping is dropped (its files closed); the machine stays as it is (held, with no game).
+static void job_drop(CoreCtx *c);
+
+// The start of a game in two halves (D10): before its files are read (the plan, the save of the game that leaves, the hold) and after them (the save of this one, the release).
+static int start_prepare(CoreCtx *c, NeoParts &parts, NeoPlan *plan, char *msg, int msglen)
 {
     NeoState *st = neo_state(c);
-    NeoPlan plan;
-    if (neo_plan(parts, NEO_ROM_ABS, NEO_M1_ABS, &plan, msg, msglen)) {
+    if (neo_plan(parts, NEO_ROM_ABS, NEO_M1_ABS, plan, msg, msglen)) {
         return 1;
     }
     if (neo_media_flush(c, msg, msglen)) {            // T180 D1, D4: the game that is leaving is in its file first; a save that fails keeps it loaded
@@ -449,10 +470,13 @@ static int start_game(CoreCtx *c, NeoParts &parts, const char *game_path, const 
     st->loaded = false;
     st->spec[0] = 0;
     c->io->delay_ms(2);
-    if (neo_load(c, parts, plan, msg, msglen)) {
-        mount_notify(c, 0);                          // the old game is gone and the slot is empty (T180 D2)
-        return 1;
-    }
+    return 0;
+}
+
+static int start_finish(CoreCtx *c, const NeoParts &parts, const NeoPlan &plan, const NeoLoad &ld, uint32_t t0, const char *game_path, const char *name, const char *spec,
+                        char *msg, int msglen)
+{
+    NeoState *st = neo_state(c);
     snprintf(st->name, sizeof(st->name), "%s", name);
     st->xram = parts.info.xram != 0;
     save_path_of(c, game_path, name, st->save_path, sizeof(st->save_path));
@@ -462,7 +486,37 @@ static int start_game(CoreCtx *c, NeoParts &parts, const char *game_path, const 
     snprintf(st->spec, sizeof(st->spec), "%s", spec);                // T180 D2: stored by the settings pass of boot_finish below (the Persist item's apply)
     printf("[neogeo] %s: ROM space %u MB, C ROM from %u MB, set ends %u MB, cfg %08x (%s)\n", name, (unsigned)((plan.end - NEO_ROM_ABS) >> 20), (unsigned)plan.c_start,
            (unsigned)((plan.end - NEO_ROM_ABS) >> 20), (unsigned)plan.cfg, parts.info.found ? "romsets.xml entry" : "no entry in romsets.xml: no cartridge chip");
-    return boot_finish(c, msg, msglen);
+    printf("[neogeo] %s: %u KB read in %u ms (reading the files %u ms, converting and writing the DDR2 %u ms)\n", name, (unsigned)(ld.done >> 10),
+           (unsigned)(c->io->now_ms() - t0), (unsigned)ld.read_ms, (unsigned)ld.put_ms);
+    st->starting = true;
+    st->release_why[0] = 0;
+    int rc = boot_finish(c, msg, msglen);
+    st->starting = false;
+    if (!rc && st->release_why[0]) {                 // D12: the machine was not released; the menu shows why
+        snprintf(msg, msglen, "%s", st->release_why);
+        return 1;
+    }
+    return rc;
+}
+
+static int start_game(CoreCtx *c, NeoParts &parts, const char *game_path, const char *name, const char *spec, char *msg, int msglen)
+{
+    job_drop(c);
+    NeoPlan plan;
+    if (start_prepare(c, parts, &plan, msg, msglen)) {
+        return 1;
+    }
+    const uint32_t t0 = c->io->now_ms();
+    NeoLoad ld;
+    neo_load_begin(parts, &ld);
+    int rc;
+    while ((rc = neo_load_step(c, parts, plan, &ld, 0xFFFFFFFFu, 0, msg, msglen)) == NEO_LOAD_MORE) {
+    }
+    if (rc != NEO_LOAD_DONE) {
+        mount_notify(c, 0);                          // the old game is gone and the slot is empty (T180 D2)
+        return 1;
+    }
+    return start_finish(c, parts, plan, ld, t0, game_path, name, spec, msg, msglen);
 }
 
 // A .neo file: the chips from the entry of the same name in romsets.xml (without one: none, and the message says so).
@@ -497,27 +551,22 @@ static int run_file(CoreCtx *c, const char *path, char *msg, int msglen)
 static int op_run(CoreCtx *c, const OpArgs &a, OpOut &o) { return run_file(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static const ArgSpec run_args[] = { ARG_PATH("path") };
 
-// A folder of a cartridge's files: path = "<folder>/<set name>" (the menu appends what the person typed to the folder it chose); an empty name is the folder's own.
-static int run_dir(CoreCtx *c, const char *arg, char *msg, int msglen)
+// A folder of a cartridge's files: arg = "<folder>/<set name>" (the menu appends what the person typed to the folder it chose); an empty name is the folder's own. The parts of
+// the set from its entry of romsets.xml; dir and name get the folder and the set's name.
+#define NEO_DIR_MAX 200
+static int dir_parts(CoreCtx *c, const char *arg, NeoParts &parts, char *dir, char *name, char *msg, int msglen)
 {
-    MediaLoading loading(c);                               // T226 S1
-    NeoPartsHeap held;
-    if (!held.p) {
-        snprintf(msg, msglen, "No memory to read the game's files");
-        return 1;
-    }
-    NeoParts &parts = *held.p;
-    char dir[200], name[NEO_NAME], xml[200];
-    snprintf(dir, sizeof(dir), "%s", arg);
+    char xml[200];
+    snprintf(dir, NEO_DIR_MAX, "%s", arg);
     char *slash = strrchr(dir, '/');
     if (!slash) {
         snprintf(msg, msglen, "Choose a folder");
         return 1;
     }
-    snprintf(name, sizeof(name), "%s", slash + 1);
+    snprintf(name, NEO_NAME, "%s", slash + 1);
     *slash = 0;
     if (!name[0]) {
-        base_name(dir, name, sizeof(name), false);
+        base_name(dir, name, NEO_NAME, false);
     }
     NeoSetInfo info;
     xml_path_of(c, dir, xml, sizeof(xml));
@@ -530,14 +579,116 @@ static int run_dir(CoreCtx *c, const char *arg, char *msg, int msglen)
         snprintf(msg, msglen, "cannot read %s", xml);
         return 1;
     }
-    if (neo_parts_xml(c->fs, dir, info, &parts, msg, msglen)) {
+    return neo_parts_xml(c->fs, dir, info, &parts, msg, msglen);
+}
+
+static int run_dir(CoreCtx *c, const char *arg, char *msg, int msglen)
+{
+    MediaLoading loading(c);                               // T226 S1
+    NeoPartsHeap held;
+    if (!held.p) {
+        snprintf(msg, msglen, "No memory to read the game's files");
+        return 1;
+    }
+    char dir[NEO_DIR_MAX], name[NEO_NAME];
+    if (dir_parts(c, arg, *held.p, dir, name, msg, msglen)) {
         return 1;
     }
     char spec[FS_PATH_MAX + 8];
     snprintf(spec, sizeof(spec), "folder %s", arg);
-    return start_game(c, parts, dir, name, spec, msg, msglen);
+    return start_game(c, *held.p, dir, name, spec, msg, msglen);
 }
-static int op_run_dir(CoreCtx *c, const OpArgs &a, OpOut &o) { return run_dir(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+
+// D10: the folder load as the menu's stepped job (Task::pick_dir: the menu calls the operation with CoreCtx::job_step again while it answers `more`). The first call reads the set's
+// entry and holds the machine, every call reads about NEO_STEP_BYTES, the last one releases the machine. The progress is the share of the set's bytes, the note says what is read.
+#define NEO_STEP_BYTES (1u << 20)
+#define NEO_STEP_MS    250u
+struct NeoJob {
+    NeoParts parts;
+    NeoPlan plan;
+    NeoLoad ld;
+    uint32_t t0;
+    char arg[NEO_DIR_MAX + 8];          // the operation's argument (ARG_STRING 200): a call with another one is another job
+    char dir[NEO_DIR_MAX];
+    char name[NEO_NAME];
+    char spec[FS_PATH_MAX + 8];
+};
+
+static void job_drop(CoreCtx *c)
+{
+    NeoState *st = neo_state(c);
+    if (st->job) {
+        neo_load_abort(c, &st->job->ld);
+        free(st->job);
+        st->job = 0;
+    }
+}
+
+static unsigned mb(uint64_t n) { return (unsigned)((n + (1u << 19)) >> 20); }
+
+static int dir_job(CoreCtx *c, const char *arg, OpOut &o)
+{
+    NeoState *st = neo_state(c);
+    if (st->job && strcmp(st->job->arg, arg)) {
+        job_drop(c);
+    }
+    NeoJob *j = st->job;
+    if (j && c->job_cancel) {
+        char nm[NEO_NAME];
+        snprintf(nm, sizeof(nm), "%s", j->name);
+        job_drop(c);
+        c->job_cancel = false;
+        mount_notify(c, 0);                          // the old game was gone with the first step
+        snprintf(o.msg, o.msglen, "Cancelled: %s is not loaded; the machine is held with no game.", nm);
+        return OPE_OK;
+    }
+    if (!j) {
+        c->job_cancel = false;
+        j = (NeoJob *)calloc(1, sizeof(NeoJob));
+        if (!j) {
+            snprintf(o.msg, o.msglen, "No memory to read the game's files");
+            return OPE_FAILED;
+        }
+        snprintf(j->arg, sizeof(j->arg), "%s", arg);
+        snprintf(j->spec, sizeof(j->spec), "folder %s", arg);
+        if (dir_parts(c, arg, j->parts, j->dir, j->name, o.msg, o.msglen) || start_prepare(c, j->parts, &j->plan, o.msg, o.msglen)) {
+            free(j);
+            return OPE_FAILED;
+        }
+        neo_load_begin(j->parts, &j->ld);
+        j->t0 = c->io->now_ms();
+        st->job = j;
+    }
+    int rc = neo_load_step(c, j->parts, j->plan, &j->ld, NEO_STEP_BYTES, NEO_STEP_MS, o.msg, o.msglen);
+    if (rc == NEO_LOAD_MORE) {
+        int pct = (int)(j->ld.done * 100 / (j->ld.total ? j->ld.total : 1));
+        c->job_pct = pct > 99 ? 99 : pct;
+        char file[FS_NAME_MAX + 1];
+        base_name(neo_load_file(j->parts, j->ld), file, sizeof(file), false);
+        snprintf(c->job_note, sizeof(c->job_note), "%s: %u of %u MB, %s", j->name, mb(j->ld.done), mb(j->ld.total), file);
+        o.more = true;
+        o.msg[0] = 0;
+        return OPE_OK;
+    }
+    if (rc != NEO_LOAD_DONE) {
+        job_drop(c);
+        mount_notify(c, 0);                          // the old game is gone and the slot is empty (T180 D2)
+        return OPE_FAILED;
+    }
+    c->job_pct = 100;
+    st->job = 0;                                     // the files are closed; start_finish reads the job's set, then it is freed
+    int fin = start_finish(c, j->parts, j->plan, j->ld, j->t0, j->dir, j->name, j->spec, o.msg, o.msglen);
+    free(j);
+    return fin ? OPE_FAILED : OPE_OK;
+}
+
+static int op_run_dir(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    if (c->job_step) {
+        return dir_job(c, a.s(0), o);
+    }
+    return run_dir(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;   // a stored mount at the start, the API: every step in this call
+}
 static const ArgSpec run_dir_args[] = { ARG_STRING("path", 200) };
 
 // the prefill of the name prompt: the folder's own name
@@ -656,6 +807,7 @@ static int slot_eject(CoreCtx *c, int, char *msg, int msglen)
     if (neo_media_flush(c, msg, msglen)) {
         return 1;
     }
+    job_drop(c);
     neo_init(c, msg, msglen);
     c->program_loaded = false;
     st->loaded = false;

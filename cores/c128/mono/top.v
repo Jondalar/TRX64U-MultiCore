@@ -101,7 +101,8 @@ module top #(
     inout  wire [7:0] ULPI_DATA,
     output wire       HUB_RESETn, HUB_CLOCK,
     // serial bus (IEC) port: _O = 1 pulls the line low, _I = 1 while it is low
-    input  wire       IEC_ATN_I, IEC_CLOCK_I, IEC_DATA_I, IEC_RESET_I,   // IEC_RESET_I: T62 G19, 1 while the bus RESET line is low
+    input  wire       IEC_ATN_I, IEC_CLOCK_I, IEC_DATA_I, IEC_RESET_I, IEC_SRQ_I,   // T170: IEC_SRQ_I, the fast serial line (K14, mono/iec_srq_pins.xdc)
+      // IEC_RESET_I: T62 G19, 1 while the bus RESET line is low
     output wire       IEC_ATN_O, IEC_CLOCK_O, IEC_DATA_O, IEC_RESET_O, IEC_SRQ_O,
     // DDR2 (constrained in pins.xdc: Gideon's HSTL standards, bank 35)
     inout  wire [15:0] ddr2_dq,
@@ -114,8 +115,8 @@ module top #(
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
-    // T140 D1 (the C128 large core): the A/V port's THS8136 DAC, S-Video and composite out of c128_avout. Three 8 bit words, MSB first
-    // (balls and channel assignment from the boundary scan of 2026-09-30, bit order inside a channel not yet measured: avid_pins.xdc)
+    // T140 D1, T259 P5 (the C128 large core): the A/V port's THS8136 DAC, RGB or S-Video and composite out of c128_avout (cores/common/av_port.v).
+    // Three 8 bit words in the names map, MSB first (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: avid_pins.xdc)
     output wire [9:2]  AVID_R, AVID_G, AVID_B,
     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
 );
@@ -740,7 +741,6 @@ module top #(
 
     // ---- serial bus: the C64, the app's drive A, the board's IEC port -------------
     assign IEC_RESET_O = 1'b0;
-    assign IEC_SRQ_O   = 1'b0;
     // MDIO: open drain, released = pulled high. Debug register 7 can take
     // MDC/MDIO over from the app (tools/trxdbg.py mdio).
     IOBUF b_mdio (.IO(MDIO_DATA), .I(1'b0), .T(mdio_ovr[31] ? mdio_ovr[1] : mdio_out), .O(mdio_in));
@@ -1403,6 +1403,7 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0 (T194, Alex 2026-11-09: every HDMI mode like the other cores): no VIC path (NO_VIC_SCALER), both pictures come from the pixel layer.
     wire        gt_ready, video_locked_s;
+    wire [1:0]  av_mode;                    // T259 P5: mode_req's 0x4F0A b1:0 (cpu_clk), for c128_avout
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1420,22 +1421,18 @@ module top #(
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
-        .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
-    // T140 D1: the VIC's native picture as S-Video and composite on the A/V port (HDMI and analogue at the same time). The DAC words
-    // change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a clock later.
-    wire [7:0] av_y, av_c, av_cv;
+    // T140 D1, T259 P5: the VIC's native picture as RGB, or S-Video and composite, on the A/V port (HDMI and analogue at the same time), the mode
+    // from mode_req's 0x4F0A (av_mode). The DAC words change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a
+    // clock later.
     c128_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .pix(pix_color), .px(pix_x), .py(pix_y),
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .pix(pix_color), .px(pix_x), .py(pix_y),
         .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
-        .y_o(av_y), .c_o(av_c), .cv_o(av_cv)
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
     );
-    // which word goes to which ball: c128_avpins.v (T140 D24: the luma pin carries the Y word, the board found Y and CV on the wrong groups)
-    c128_avpins avpins (.y(av_y), .c(av_c), .cv(av_cv), .AVID_R(AVID_R), .AVID_G(AVID_G), .AVID_B(AVID_B));
-    assign AVID_SYNCn = 1'b1;           // the sync is in the Y and CV words
-    assign AVID_FB    = 1'b0;
     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
 
@@ -1489,6 +1486,7 @@ module top #(
     wire l2_IEC_ATN_O;
     wire l2_IEC_CLOCK_O;
     wire l2_IEC_DATA_O;
+    wire l2_IEC_SRQ_O;
     wire l2_SLOT_DOTCLK;
     wire l2_SLOT_PHI2;
     wire l2_slot_rst_o;
@@ -1548,6 +1546,7 @@ module top #(
     assign IEC_ATN_O = core_decouple ? 1'b0 : l2_IEC_ATN_O;
     assign IEC_CLOCK_O = core_decouple ? 1'b0 : l2_IEC_CLOCK_O;
     assign IEC_DATA_O = core_decouple ? 1'b0 : l2_IEC_DATA_O;
+    assign IEC_SRQ_O  = core_decouple ? 1'b0 : l2_IEC_SRQ_O;      // T170: the core's CNT on SRQ while the machine sends fast serial
     // T135 D6a: under the lock PHI2 / DOTCLK run at the C64 rate from sys_clk (portlock_clk), RESET low; the decouple forces both low
     portlock_clk plclk (.clk(sys_clk), .lock(port_lock), .decouple(core_decouple), .l2_phi2(l2_SLOT_PHI2), .l2_dotclk(l2_SLOT_DOTCLK),
                         .l2_rst_o(l2_slot_rst_o), .phi2(SLOT_PHI2), .dotclk(SLOT_DOTCLK), .rst_o(slot_rst_o), .gen_phi2(), .gen_dotclk());
@@ -1655,6 +1654,8 @@ module top #(
         .IEC_CLOCK_O(l2_IEC_CLOCK_O),
         .IEC_DATA_I(IEC_DATA_I),
         .IEC_DATA_O(l2_IEC_DATA_O),
+        .IEC_SRQ_I(IEC_SRQ_I),
+        .IEC_SRQ_O(l2_IEC_SRQ_O),
         .SLOT_ADDRDIR(l2_SLOT_ADDRDIR),
         .SLOT_ADDROEn(l2_SLOT_ADDROEn),
         .SLOT_BA(l2_SLOT_BA),

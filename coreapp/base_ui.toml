@@ -30,6 +30,13 @@ heading = "Hotkeys"
 label = "Hotkeys"
 page = true
 
+# T273 D3: the machine's mouse rows stand on F5's Input tab with the core's own input rows (the Amiga's mouse rows are its own)
+[[group_route]]
+group = "machine_input"
+area = "F5"
+tab = "input"
+heading = "Input"
+
 [[group_route]]
 group = "appinput"
 area = "F7"
@@ -48,13 +55,20 @@ area = "F7"
 tab = "settings"
 heading = "Menu"
 
-# ---- the rows. Picture, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
+# ---- the rows. Picture, Analog, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
 [[place]]
 op = "picture.apply"
 key = "Picture"
 route = "video"
 group = "video"
 order = 10
+
+[[place]]
+op = "analog.apply"
+key = "Analog"
+route = "video"
+group = "video"
+order = 15
 
 [[place]]
 op = "scale.apply"
@@ -140,14 +154,14 @@ order = 170
 
 [[place]]
 op = "base.mouse_sens"
-route = "appinput"
-group = "app"
+route = "machine_input"
+group = "input"
 order = 180
 
 [[place]]
 op = "base.mouse_accel"
-route = "appinput"
-group = "app"
+route = "machine_input"
+group = "input"
 order = 190
 
 [[place]]
@@ -176,9 +190,16 @@ hotkey_modifiers = ["Off", "CTRL", "C=", "C= + CTRL", "C= + L SHIFT", "C= + RUN/
 # of a core on a gateware that has the register; the default of Scale on the VIC path is Fit (picture_extend)
 [[core_setting]]
 key = "Picture"
-values = ["Auto"]
+values = ["Default from Host"]
 pick = "video.modes"
 apply = "picture.apply"
+
+# T259 P5 D12, D13: the A/V port of every core on a gateware that has the register (picture.cc); from Host takes the host's F8 row Analogue out
+[[core_setting]]
+key = "Analog"
+values = ["from Host", "Off", "RGB", "S-Video"]
+default = "from Host"
+apply = "analog.apply"
 
 [[core_setting]]
 key = "Scale"
@@ -230,7 +251,7 @@ apply = "home.apply"
 [[core_setting]]
 key = "Home Directory"
 label = "Home directory"
-text = true
+folder = true
 maxlen = 60
 default = ""
 apply = "home.apply"
@@ -316,7 +337,7 @@ apply = "base.mouse_mode"
 
 [[core_setting]]
 key = "Mouse Sensitivity"
-label = "Mouse cursor sensitivity"
+label = "Mouse sensitivity"
 range = [1, 16]
 default = 8
 show_state = "set.Mouse_Mode==Cursor keys"
@@ -324,7 +345,7 @@ apply = "base.mouse_sens"
 
 [[core_setting]]
 key = "Mouse Acceleration"
-label = "Mouse cursor acceleration"
+label = "Mouse acceleration"
 values = ["Off", "Adaptive"]
 default = "Off"
 show_state = "set.Mouse_Mode==Cursor keys"

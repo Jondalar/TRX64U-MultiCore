@@ -60,9 +60,9 @@ CORES = [
                "`basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional: the 1541 ROM "
                "(16,384 or 32,768), the 1581 ROM (32,768), the JiffyDOS 1541 and 1581 ROMs",
          needed="the SuperCPU ROM, BASIC, KERNAL and the character ROM",
-         sources="host-app/software/hostapp/romreq_table.inc:46-53 (the core's RomSpec rows)"),
+         sources="host-app/software/hostapp/romreq_table.inc:53-60 (the core's RomSpec rows)"),
     dict(id="c128", match=("commodore 128",), title="Commodore 128", folder="c128",
-         files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`",
+         files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`; or VICE's six files `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`",
          needed="the system ROM image",
          sources="cores/c128/app/lib/c128.cc (roms[]); cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
     dict(id="pet", match=("commodore pet",), title="Commodore PET", folder="pet",
@@ -562,6 +562,11 @@ def render(a, cors, bit_len, alen, dest):
         w("- **%s:** %s" % (c["title"], MEDIA[c["id"]]))
     w("")
     w("No core mounts a disk, an `.adf` or an `.hdf` by itself: mount what you want from the menu.")
+    w("")
+    w("**Analogue picture (the A/V port, T259):** every core and the host menu put their picture out on the A/V port as well. It powers up in")
+    w("RGB (SCART): for a Y/C (S-Video) or composite set, set **Analog** (F5, Video) or the host's **Analogue out** (F8) to **S-Video**. PAL is")
+    w("50 Hz and NTSC 60 Hz, as the machine runs; a 31 kHz picture (some Amiga modes) stays black on the port. For the menu on a television, pick")
+    w("the **576p** (PAL) or **480p** (NTSC) picture row.")
     w("")
     w("**Back to the host menu:** in the common menu, **F8** System, \"Return to host menu\" - no power cycle needed.")
     w("TRX64 and C64U: switch the power off and on.")

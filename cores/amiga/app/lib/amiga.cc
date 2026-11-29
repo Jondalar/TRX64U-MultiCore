@@ -109,7 +109,7 @@ static const Task tasks[] = {
     { "Create blank ADF", "disk.create", new_adf, 3, false, "Name of the new ADF", "disk.suggest.adf", true },
     { "Mount folder as HD0", "sectors.mount_folder", mfold0, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
-    { "Map port 2 buttons", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
+    { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
 };
 
 static const OpBind rdf0[] = { B_FILE("path") };
@@ -338,19 +338,19 @@ static CoreDesc make(int v)
     s[5] = Setting{ "Floppy drives (at next reset)", floppy_names, 4, 1, WHEN_RESET, 0, &b_nfl, 0, 0, 0, 0, "Floppy drives" };
     s[6] = Setting{ "Floppy write protect (next reset)", no_yes, 2, 0, WHEN_RESET, 0, &b_fwp, 0, 0, 0, 0, "Floppy write protect" };
     s[7] = Setting{ "Real-time clock (at next reset)", rtc_names, 2, 0, WHEN_RESET, 0, &b_rtc, 0, 0, 0, 0, "Real-time clock" };   // T191
-    s[8] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy };
+    s[8] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
     int ns = 9;
     if (a.led_load) {                            // T159: applied by the base operation led.load (engines.cc); the selector write is ledload.cc
         s[ns++] = Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 };
     }
 
-    // T225: a USB gamepad as game port 2 (Input tab): On = port 2 comes from the pad only (D1), the type is what the Amiga sees, the task "Map port 2 buttons" opens the dialog
-    s[ns++] = Setting{ "Map port 2 to USB controller", pad2_names, 2, 0, WHEN_LIVE, "amiga.pad2_on", 0, 0, "input", 0, 0 };
-    s[ns++] = Setting{ "Port 2 acts as", pad2_type_names, 3, 0, WHEN_LIVE, "amiga.pad2_type", 0, 0, "input", 0, 0, 0 };
-
     // T190: the mouse's scaling, applied by the base operations mouse.sens (the value is the sensitivity itself: base 1) and mouse.accel
     s[ns++] = Setting{ "Mouse Sensitivity", mouse_sens_names, 16, 7, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" };
     s[ns++] = Setting{ "Mouse Acceleration", mouse_acc_names, 2, 0, WHEN_LIVE, "mouse.accel", 0, 0, "input", 0, 0, "Mouse acceleration" };
+
+    // T225: a USB gamepad as game port 2 (Input tab): On = port 2 comes from the pad only (D1), the type is what the Amiga sees, the task "Map buttons, port 2" opens the dialog; T273 D1: after the mouse rows, next to the task
+    s[ns++] = Setting{ "Map port 2 to USB controller", pad2_names, 2, 0, WHEN_LIVE, "amiga.pad2_on", 0, 0, "input", 0, 0 };
+    s[ns++] = Setting{ "Port 2 acts as", pad2_type_names, 3, 0, WHEN_LIVE, "amiga.pad2_type", 0, 0, "input", 0, 0, 0 };
 
     CoreDesc d;
     memset(&d, 0, sizeof(d));

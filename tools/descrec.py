@@ -23,14 +23,15 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
                                    # corehooks (coreapp/src/core_hooks.h) is the code of the core: init, release, warm_reset, cold_start, media_flush, media_pending and the mount slots
     [video]                        # section 2 with [freeze]: CoreDesc::video (w, h, scale, x0, y0, fb_base, fb_stride, nbuf, reg_latest, reg_seq, reg_fb_base, reg_fb_stride, and bpp,
     [freeze]                       # pxfmt, h60 where 0 is not meant) and CoreDesc::freeze (reg_status, mask, timeout_ms, word); scale 0 with every other number 0 = the core has no
-                                   # picture of its own (it goes through the host's scaler) and a freeze alone
+                                   # picture of its own (it goes through the host's scaler) and a freeze alone. aspect_x + aspect_y (T272, [video] only): a source pixel that is
+                                   # not square, width : height (the VIC-20's 5 : 3), each 1 .. 15
     [[rom]]                        # section 3: a RomSpec - role, names (first match wins), sizes, required, set, shared, put_op; check = true says the core's code checks the content
                                    # (DescCode::rom_check[i]; the check is code and stays so)
     [hotkeys]                      # section 5: a HkSpec - mod, actions (7), tasks, own_keys, vol_key, swap_key, core_op + core_key + core_label, pc_keys
     [mount]                        # section 6: names = the slots of CoreDesc::mount_slots; their three functions (spec, mount, eject) are code
     [[reset_write]]                # section 7: RegWrite, written with every settings commit - reg, value (1 .. 8 of them)
     [id_feature]                   # section 8: CoreDesc::id_feat_reg / mask / val - reg, mask (not 0), value: how an id_shared core is told apart by its gateware
-    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 24 of them
+    [[report_reg]]                 # section 9: ReportReg of the bug report - name, reg, bytes (1, 2 or 4); 1 .. 64 of them (T257 D6)
     [rawkeys]                      # section 10: RawKeySpec, a USB keyboard as the core's own key events - reg, hid (the machine's code per HID usage, 0xFF none), mod (8 codes),
                                    # caps_usage, caps_code; or held = true + caps_usage: the core's code takes the keys that are down (DescCode::rawkeys_held), no tables
     [alt_video]                    # section 11: CoreDesc::alt_video, the keys of [video]
@@ -44,6 +45,8 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     [sector_media]                 # section 16: SectorMediaSpec - prefix nunits mount_reg mount_step feat_reg feat_sectors mbox_status mbox_lba mbox_done stage_off idle_sync_ms done_tag_mask
     # a [[core_setting]] (section 4) with reg_bind = { reg = 161, shift = 0, mask = 31, bytes = [0, 1, 2] } in place of `apply`: the setting is those register bits
     # (regset.h RegBind; bytes has one entry per value, or none: the value itself)
+    # a [[core_setting]] with folder = true, maxlen, default, empty and apply (T266 D5, kind 4): a text row whose editor is the folder picker (RETURN walks the folders, "[ use this folder ]" takes one, "No folder" clears it); the
+    # record is the text's with the file bit on its time code; apply is the operation a text row has (an int "value"); no text, secret, values, list, range, pick or reg_bind
     # a [[core_setting]] with file = true, when = "live" | "reset" and apply (kind 3): a file the person selects in a file selector, the text is its path, none by default; apply takes one
     # text argument "path" (Setting::kind 3; no values, default, base, text, secret or reg_bind). reg_bind takes up to 64 bytes (one per value)
     # a [[core_setting]] (a choice among values) with pick = "<name>" (T239.3 D32, QC of wave 2): the list changes at run time, as a text row's pick names the state that holds its list; the values are what the row
@@ -666,6 +669,35 @@ def _expand_apps(doc):
 CORE_PICKS = ("hotkeys.keys", "hotkeys.modifiers")
 
 
+# T273 D1/D4: the rows every core's F5 Input tab shares, with one name, one set of values and one place (group "input"); a core's own input rows are not checked.
+# By the name the menu shows (label, else key); the two mouse rows also by key, since the key is what the .cfg and REST name.
+INPUT_ROWS = {"Joystick ports": ["Normal", "Swapped"], "Pad map": ["Default", "Custom"], "Mouse sensitivity": None, "Mouse acceleration": ["Off", "Adaptive"]}
+INPUT_KEY_LABELS = {"Mouse Sensitivity": "Mouse sensitivity", "Mouse Acceleration": "Mouse acceleration"}
+INPUT_TASKS = {"menu.pad_map_1": "Map buttons, pad 1", "menu.pad_map_2": "Map buttons, pad 2", "menu.pad_map_port": "Map buttons, port 2"}
+
+
+def _input_rows_check(doc):
+    for cs in doc.get("core_setting") or []:
+        if not isinstance(cs, dict) or not isinstance(cs.get("key"), str):
+            continue                                    # the row's own checks below say what is wrong with it
+        key = cs["key"]
+        name = cs.get("label") or key
+        if key in INPUT_KEY_LABELS and name != INPUT_KEY_LABELS[key]:
+            raise DescError("core_setting %s: the Input tab names this row %r, not %r (T273 D4)" % (key, INPUT_KEY_LABELS[key], name))
+        if name in INPUT_ROWS:
+            if cs.get("group") != "input":
+                raise DescError("core_setting %s: %r stands on the Input tab: group = \"input\" (T273 D4)" % (key, name))
+            want = INPUT_ROWS[name]
+            if want is not None and cs.get("values") != want:
+                raise DescError("core_setting %s: %r has the values %s on every core (T273 D4)" % (key, name, ", ".join(want)))
+    for tk in doc.get("task") or []:
+        if not isinstance(tk, dict) or tk.get("op") not in INPUT_TASKS:
+            continue
+        want = INPUT_TASKS[tk["op"]]
+        if tk.get("label") != want or tk.get("group") != "input":
+            raise DescError("task %s: the task of %s is %r on the Input tab: label %r, group = \"input\" (T273 D4)" % (tk.get("label"), tk["op"], want, want))
+
+
 def compile_desc(doc, merged=(), app_base=False):
     """doc: the parsed TOML (a dict). Returns the record's bytes. `merged`: the names of the libraries whose menus were merged into it (merge_lib_menus).
     `app_base`: the document is the SDK's base UI TOML (coreapp/base_ui.toml, T239.3 D32), whose [[core_setting]] rows are the application's own: they may take the keys and operations
@@ -1038,11 +1070,14 @@ def compile_desc(doc, merged=(), app_base=False):
                 if lab and lab not in task_labels:
                     raise DescError("%s: %s names %r, which is not a task" % (what, k_, lab))
 
+    if not app_base:
+        _input_rows_check(doc)
+
     seen_set = set()
     setbinds = []
     lists = _opt(doc, "lists", dict, "description", {})
     for cs in _opt(doc, "core_setting", list, "description", []):
-        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "label", "empty", "pick", "reg_bind", "file", "romset_choice"}, "core_setting")
+        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "note_state", "label", "empty", "pick", "reg_bind", "file", "folder", "romset_choice"}, "core_setting")
         key = _need(cs, "key", str, "core_setting")
         what = "core_setting " + key
         if key.lower() in seen_set:
@@ -1060,7 +1095,7 @@ def compile_desc(doc, merged=(), app_base=False):
         if not app_base:
             _app_owned(what, key, cs.get("apply") or "")
         list_pick = None                     # a choice row's pick: the name of the list that fills its values at run time (a text row's pick is its own, below)
-        if "pick" in cs and not (cs.get("text") or cs.get("secret") or cs.get("file")):
+        if "pick" in cs and not (cs.get("text") or cs.get("secret") or cs.get("file") or cs.get("folder")):
             list_pick = _opt(cs, "pick", str, what, None)
             if not re.fullmatch(r"[a-z0-9_.]{1,40}", list_pick) or choice or "reg_bind" in cs or (not app_base and list_pick not in CORE_PICKS):
                 raise DescError("%s: pick on a choice among values names the list that fills the values at run time (the values are what the row shows until then); no romset_choice or reg_bind; a core's row names one of %s" % (what, ", ".join(CORE_PICKS)))
@@ -1074,17 +1109,24 @@ def compile_desc(doc, merged=(), app_base=False):
         if _opt(cs, "file", bool, what, False):
             # T239.3 D17: a file the person selects in a file selector (Setting::kind 3): the text is the file's path, none selected by default; `apply` is the operation that checks a
             # chosen path and keeps it (one text argument "path"). The time code keeps its live / reset; FILE_FLAG says the kind (the reader gives values[0] back as "")
-            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind")) or "apply" not in cs:
-                raise DescError("%s: a file setting has an apply and none of text, secret, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
+            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind", "folder")) or "apply" not in cs:
+                raise DescError("%s: a file setting has an apply and none of text, secret, folder, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
             kind_code = 3
             wcode |= FILE_FLAG
             vals = [" "]                    # the record has no empty strings
             default = 0
-        elif _opt(cs, "text", bool, what, False) or _opt(cs, "secret", bool, what, False):
-            # a text the person types: values[0] is its default, base its longest length (T104.2 UI)
+        elif _opt(cs, "text", bool, what, False) or _opt(cs, "secret", bool, what, False) or _opt(cs, "folder", bool, what, False):
+            # a text the person types: values[0] is its default, base its longest length (T104.2 UI). A folder (T266 D5, Setting::kind 4) is the same text, chosen in the folder picker
+            # instead of typed: the record says it as the text's time code with FILE_FLAG set (a file row's time code is never a text's, so the record's format is the one it was)
+            folder = _opt(cs, "folder", bool, what, False)
+            if folder and (cs.get("text") or cs.get("secret") or "list" in cs or "range" in cs or "values" in cs or "pick" in cs or "reg_bind" in cs):
+                raise DescError("%s: a folder setting has an apply, and default, maxlen and empty only (no text, secret, values, list, range, pick, reg_bind)" % what)
             vals = [_opt(cs, "default", str, what, "")]
             wcode = 3 if _opt(cs, "secret", bool, what, False) else 2
             kind_code = wcode - 1
+            if folder:
+                kind_code = 4
+                wcode |= FILE_FLAG
             base = _opt(cs, "maxlen", int, what, 40)
             default = 0
             if vals[0] == "":
@@ -1133,6 +1175,12 @@ def compile_desc(doc, merged=(), app_base=False):
         if list_pick:
             vals = list(vals) + [list_pick]                      # T239.3 D32: the row's pick (the run-time list), the value string before the lock state; flag 16 of the time code
             wcode |= 16
+        note = _opt(cs, "note_state", str, what, None)         # T258 D10: while this state has a text the row's foot note says it in place of the path; the value string before the lock state, flag 32 of the time code (a kind 3 row only)
+        if note:
+            if not cs.get("file"):
+                raise DescError("%s: note_state is for a file row" % what)
+            vals = list(vals) + [note]
+            wcode |= 32
         lock = _opt(cs, "lock_state", str, what, None)         # T228 R21: while this state has a text the row shows it in place of the value and refuses edits (FW set_override); the record keeps it as the last value string, flag 4 of the time code
         if lock:
             vals = list(vals) + [lock]
@@ -1395,6 +1443,7 @@ CORE_REQ = ("name", "title", "short_title", "folder", "store")
 CORE_OPT = ("service_op", "needs_program", "program_ext", "type_op", "run_op", "core_id")
 CORE_INTS = ("min_contract", "reset_ms", "service_period_ms", "live_ms")
 VIDEO_INTS = ("w", "h", "scale", "x0", "y0", "fb_base", "fb_stride", "nbuf", "reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride", "bpp", "pxfmt", "h60")
+VIDEO_ASPECT = ("aspect_x", "aspect_y")                                       # T272: [video] only, both or neither, 1 .. 15 each; two words behind the freeze
 FREEZE_INTS = ("reg_status", "mask", "timeout_ms")
 ROMS_MAX, ROM_NAMES_MAX, ROM_SIZES_MAX = 14, 10, 3
 HK_ACTIONS = 7                                                              # coreapp/src/hotkeys.h HK_NACT
@@ -1459,8 +1508,10 @@ def _scale_ok(v, may_be_none):
 
 
 def _video_words(v, what="video", none_ok=False):
-    _only(v, set(VIDEO_INTS), what)
+    _only(v, set(VIDEO_INTS) | (set(VIDEO_ASPECT) if what == "video" else set()), what)
     if none_ok and not any(v.get(k) for k in VIDEO_INTS):       # [video] with no key, or every key zero: a core with no picture of its own (all words zero)
+        if any(k in v for k in VIDEO_ASPECT):
+            raise DescError("%s: aspect_x and aspect_y belong to a picture of the core's own" % what)
         for k in VIDEO_INTS:
             _int_in(v, k, 0, 0, what, 0)
         return [0] * len(VIDEO_INTS)
@@ -1484,6 +1535,8 @@ def _sec_video(v, fz, st):
     _only(fz, set(FREEZE_INTS) | {"word"}, "freeze")
     w += [_int_in(fz, "reg_status", 0, 65535, "freeze"), _int_in(fz, "mask", 0, 255, "freeze"), _int_in(fz, "timeout_ms", 0, 65535, "freeze"),
           1 if _opt(fz, "word", bool, "freeze", False) else 0]
+    if any(k in v for k in VIDEO_ASPECT):                                    # T272: the shape of a source pixel, width : height; a square one leaves the two words out (19 words)
+        w += [_int_in(v, k, 1, 15, "video") for k in VIDEO_ASPECT]
     return struct.pack("<%dI" % len(w), *w)
 
 
@@ -1492,7 +1545,7 @@ def _sec_roms(roms, st):
         raise DescError("rom: 1 to %d entries" % ROMS_MAX)
     out = struct.pack("<I", len(roms))
     for r in roms:
-        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check"}, "rom")
+        _only(r, {"role", "names", "sizes", "required", "set", "shared", "put_op", "check", "into", "at"}, "rom")
         role = _need(r, "role", str, "rom")
         what = "rom " + role
         names = _need(r, "names", list, what)
@@ -1502,7 +1555,20 @@ def _sec_roms(roms, st):
         if not 1 <= len(sizes) <= ROM_SIZES_MAX or not all(isinstance(x, int) and not isinstance(x, bool) and 0 < x < 2 ** 32 for x in sizes):
             raise DescError("%s: 1 to %d sizes in bytes" % (what, ROM_SIZES_MAX))
         flags = (1 if _opt(r, "required", bool, what, False) else 0) | (2 if _opt(r, "shared", bool, what, False) else 0) | (4 if _opt(r, "check", bool, what, False) else 0) | (_int_in(r, "set", 0, 255, what, 0) << 8)
-        w = [st.add(role), st.add(_need(r, "put_op", str, what)), flags] + sizes + [0] * (ROM_SIZES_MAX - len(sizes)) + [st.add(x) for x in names] + [NONE] * (ROM_NAMES_MAX - len(names))
+        into = _int_in(r, "into", 0, ROMS_MAX, what, 0)
+        if into:                                                   # T258: a part of another ROM's image: bits 23:16 of the flags are the 1-based index of that spec, the put word holds the byte offset in its image (a part has no put operation)
+            if "put_op" in r or any(k in r for k in ("required", "shared", "check", "set")) or len(sizes) != 1 or into > len(roms) or roms.index(r) < into or "at" not in r:
+                raise DescError("%s: a part (into) has an at, one size and an image before it, and no put_op, required, shared, check or set" % what)
+            put = _int_in(r, "at", 0, 2 ** 32 - 1, what, 0)
+            img = roms[into - 1]
+            if img.get("into", 0) or len(img["sizes"]) != 1 or put + sizes[0] > img["sizes"][0]:
+                raise DescError("%s: a part goes into an image that is whole (one size, not a part itself) and lies inside it (at + size at most the image size)" % what)
+            flags |= into << 16
+        else:
+            if "at" in r:
+                raise DescError("%s: at is for a part (into)" % what)
+            put = st.add(_need(r, "put_op", str, what))
+        w = [st.add(role), put, flags] + sizes + [0] * (ROM_SIZES_MAX - len(sizes)) + [st.add(x) for x in names] + [NONE] * (ROM_NAMES_MAX - len(names))
         out += struct.pack("<%dI" % len(w), *w)
     return out
 
@@ -1568,7 +1634,7 @@ SECMEDIA_FIELDS = (("prefix", "t"), ("nunits", "u2"), ("mount_reg", "u16"), ("mo
 ROMSET_FIELDS = (("role", "t"), ("ext", "t"), ("size_text", "t"), ("example", "t"), ("max", "u4"), ("choice_key", "t"), ("auto_label", "t"), ("want", "u16"),
                  ("head_bytes", "u8"), ("window_off", "u32"), ("mirror_size", "u32"), ("mirror_stride", "u32"), ("clear_below", "u32"))
 ROMSET_MAX_, ROMSET_SIZES_ = 8, 3
-RESETW_MAX, REPORT_MAX = 8, 24
+RESETW_MAX, REPORT_MAX = 8, 64                                  # REPORT_MAX: desc.h REPORT_REGS_MAX (T257 D6)
 RAWKEY_MODS = 8
 _RANGES = {"u": lambda b: (0, 2 ** b - 1), "i": lambda b: (-2 ** (b - 1), 2 ** (b - 1) - 1)}
 
@@ -2452,10 +2518,15 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                     raise DescError("%s: the hooks library name is not one" % what)
             out["core"] = c
         elif sid == SEC_VIDEO:
-            if len(p) != 4 * (len(VIDEO_INTS) + 4):
+            if len(p) not in (4 * (len(VIDEO_INTS) + 4), 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT))):
                 raise DescError("%s: %d bytes" % (what, len(p)))
             w = words(len(VIDEO_INTS) + 4)
             v = dict(zip(VIDEO_INTS, w))
+            if len(p) > 4 * (len(VIDEO_INTS) + 4):                         # T272: the pixel aspect behind the freeze
+                asp = words(len(VIDEO_ASPECT), 4 * (len(VIDEO_INTS) + 4))
+                if not all(1 <= x <= 15 for x in asp) or not v["w"]:
+                    raise DescError("%s: the pixel aspect is out of range, or there is no picture" % what)
+                v.update(zip(VIDEO_ASPECT, asp))
             for k in ("x0", "y0"):
                 v[k] = v[k] - 2 ** 32 if v[k] >= 2 ** 31 else v[k]
             if not _scale_ok(v, True) or v["nbuf"] > 8 or v["bpp"] not in (0, 2, 4) or v["pxfmt"] > 4 or v["h60"] > 65535 or max(v[k] for k in ("reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride")) > 65535 or w[-4] > 65535 or w[-3] > 255 or w[-2] > 65535 or w[-1] > 1:
@@ -2474,8 +2545,14 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                 if NONE in nw[:sum(x != NONE for x in nw)]:
                     raise DescError("%s: entry %d has a name behind a gap" % (what, i))
                 names = [S(x, True) for x in nw if x != NONE]
-                if w[2] & ~0xFF07 or not sizes or not names or w[3 + len(sizes):3 + ROM_SIZES_MAX] != (0,) * (ROM_SIZES_MAX - len(sizes)):
+                if w[2] & ~0xFFFF07 or not sizes or not names or w[3 + len(sizes):3 + ROM_SIZES_MAX] != (0,) * (ROM_SIZES_MAX - len(sizes)):
                     raise DescError("%s: entry %d has bad flags, sizes or names" % (what, i))
+                if w[2] >> 16:
+                    img = roms[(w[2] >> 16) - 1] if (w[2] >> 16) <= i else None
+                    if w[2] & 0xFFFF or img is None or "into" in img or len(img["sizes"]) != 1 or len(sizes) != 1 or w[1] + sizes[0] > img["sizes"][0]:
+                        raise DescError("%s: entry %d is a part with a flag of its own, or an image that is missing, a part, has no single size or is too small" % (what, i))
+                    roms.append({"role": S(w[0], True), "into": w[2] >> 16, "at": w[1], "sizes": sizes, "names": names})
+                    continue
                 roms.append({"role": S(w[0], True), "put_op": S(w[1], True), "required": bool(w[2] & 1), "shared": bool(w[2] & 2), "check": bool(w[2] & 4), "set": w[2] >> 8, "sizes": sizes, "names": names})
             out["rom"] = roms
         elif sid == SEC_SETBIND:
@@ -3009,6 +3086,9 @@ def parse_desc(blob):
         when &= 0xFF
         file = bool(when & FILE_FLAG)                                 # T239.3 D17: a file the person selects (Setting::kind 3), live or reset like any other
         when &= ~FILE_FLAG
+        folder = file and (when & 3) == 2                             # T266 D5: FILE_FLAG on a text's time code: a folder the person selects (Setting::kind 4), stored as the text it is
+        if folder:
+            file = False
         lock = None
         if when & 4:                                                  # the last value string is the state that locks the row (T228 R21)
             if nv < 1 or fv + nv > len(out["value"]):
@@ -3016,6 +3096,15 @@ def parse_desc(blob):
             lock = out["value"][fv + nv - 1]
             nv -= 1
             when &= ~4
+        note = None
+        if when & 32:                                                 # T258 D10: the value string before the lock state is the state that holds the foot note of a file row
+            if nv < 2 or fv + nv > len(out["value"]):
+                raise DescError("description record: a bad core setting")
+            if not file:
+                raise DescError("description record: a note state on a row that is not a file row")
+            note = out["value"][fv + nv - 1]
+            nv -= 1
+            when &= ~32
         list_pick = None
         if when & 16:                                                 # T239.3 D32: the value string before the lock state names the list that fills the row's values (its pick)
             if nv < 2 or fv + nv > len(out["value"]):
@@ -3026,7 +3115,7 @@ def parse_desc(blob):
         if not s(key) or (not s(apply) and (apply != NONE or ver < 6)) or nv < (1 if when >= 2 or file or list_pick else 2) or fv + nv > len(out["value"]) or df >= nv or when > 3 or (file and (when > 1 or nv != 1 or base != 0 or not s(apply))):
             raise DescError("description record: a bad core setting")
         out["cset"].append({"key": s(key), "group": s(group), "values": out["value"][fv:fv + nv], "default": df, "when": {0: "live", 1: "reset", 2: "text", 3: "secret"}[when],
-                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "pick": list_pick, "file": file})
+                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "note_state": note, "pick": list_pick, "file": file, "folder": folder})
     if out["own"] != bool(out["task"] or out["media"] or out["ftype"] or out["cset"]):
         raise DescError("description record: the own-menu flag and the tables of the own menu disagree")
     out["sections"] = False
@@ -3235,7 +3324,7 @@ def decoded_to_doc(rec):
                 d = {"key": c["key"], "apply": c["apply"], "file": True, "when": c["when"]}
             elif c["when"] in ("text", "secret"):          # a text the person types: values[0] is its default (a blank stands for none), base its longest length, values[1] what an empty text shows
                 d = {"key": c["key"], "apply": c["apply"], "default": c["values"][0].strip(), "maxlen": c["base"]}
-                d["secret" if c["when"] == "secret" else "text"] = True
+                d["folder" if c.get("folder") else "secret" if c["when"] == "secret" else "text"] = True
                 if len(c["values"]) > 1:
                     d["empty"] = c["values"][1]
                 if len(c["values"]) > 2:
@@ -3250,6 +3339,8 @@ def decoded_to_doc(rec):
                 d["show_state"] = c["show_state"]
             if c.get("lock_state"):
                 d["lock_state"] = c["lock_state"]
+            if c.get("note_state"):
+                d["note_state"] = c["note_state"]
             doc["core_setting"].append(d)
     return doc
 
@@ -3362,16 +3453,16 @@ def _bind_problem(ops, what, label, op, binds, file_ok, ask_ok, text_ok):
     return None
 
 
-APP_KEYS = ("picture", "scale", "smoothing", "frame follow")   # the application's own rows (coreapp/src/desc.h PICTURE_KEY, SCALE_KEY, SMOOTH_KEY, FOLLOW_KEY)
-APP_OPS = ("picture.apply", "scale.apply", "smooth.apply", "follow.apply")  # and their operations (picture.h); desc_check.cc refuses the same
+APP_KEYS = ("picture", "analog", "scale", "smoothing", "frame follow")   # the application's own rows (coreapp/src/desc.h PICTURE_KEY, ANALOG_KEY, SCALE_KEY, SMOOTH_KEY, FOLLOW_KEY)
+APP_OPS = ("picture.apply", "analog.apply", "scale.apply", "smooth.apply", "follow.apply")  # and their operations (picture.h); desc_check.cc refuses the same
 
 
 def _app_owned(what, key, apply):
     """T228 step 2: refuse at pack time what desc_check refuses (a core setting that takes the key or the operation of Picture, Scale, Smoothing or Frame follow)."""
     if key.lower() in APP_KEYS:
-        raise DescError("%s: the keys Picture, Scale, Smoothing and Frame follow belong to the application" % what)
+        raise DescError("%s: the keys Picture, Analog, Scale, Smoothing and Frame follow belong to the application" % what)
     if apply in APP_OPS:
-        raise DescError("%s: the operations picture.apply, scale.apply, smooth.apply and follow.apply belong to the application's own Picture, Scale, Smoothing and Frame follow rows" % what)
+        raise DescError("%s: the operations picture.apply, analog.apply, scale.apply, smooth.apply and follow.apply belong to the application's own Picture, Analog, Scale, Smoothing and Frame follow rows" % what)
 
 
 def _setting_problem(ops, what, key, apply, nvalues, base):

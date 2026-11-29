@@ -255,7 +255,13 @@ module layer2_nes #(
     output wire win_port_rom,
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
-    output wire win_port_we
+    output wire win_port_we,
+    // T259 P6 (the flat build only, mono/core.toml layer2_extra): the machine's own raster for the A/V port in top.v, sys_clk, high = active
+    output wire av_hs,
+    output wire av_vs,
+    output wire av_cs,
+    output wire av_de,
+    output wire [23:0] av_rgb
 );
 
     // Freeze (T83 Q6 as changed, T85, D10: choosing Freeze must freeze): the contract's machine pause stops the whole machine, with
@@ -276,6 +282,7 @@ module layer2_nes #(
         .port_wdata(port_wdata), .ram_rdata(ram_rdata),
         .c64_joy1(c64_joy1), .c64_joy2(c64_joy2), .c64_keys(c64_keys),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .audio_l(audio_l), .audio_r(audio_r),
+        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb),
         .cw_we(cw_we), .cw_re(cw_re), .cw_addr(cw_addr), .cw_wdata(cw_wdata), .cw_rdata(cw_rdata),
         .cw_ack(cw_ack), .cw_irq(cw_irq),
         .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata), .px_ev_vsync(px_ev_vsync), .px_ev_flip(px_ev_flip),

@@ -27,9 +27,11 @@ area F5 ATARI
   tab 1 ATARI
     setting RAM size = 64 KB | 128 KB | 320 KB Compy Shop | 320 KB Rambo | 576 KB Compy Shop | 576 KB Rambo | 1088 KB Rambo (default 64 KB, at next reset)
     setting Video standard = PAL | NTSC (default PAL, at next reset)
-    setting Joystick ports = Normal | Swapped (default Normal, live)
+    setting BASIC = Off | On (default Off, at next reset)
     setting CPU speed = 1x | 2x | 4x | 8x (default 1x, live)
     setting LED Load Indicator = On | Off (default On, live)
+  tab 2 Input
+    setting Joystick ports = Normal | Swapped (default Normal, live)
 area F8 System (shifted)
   tab 1 System
     heading Actions

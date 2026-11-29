@@ -51,8 +51,16 @@ values = ["Blend", "512 wide"]
 when = "reset"
 apply = "snes.set_blend"
 
+# T273 D2: the two USB pads swap players: the pad service's pad.port (pad.cc: player p drives register p ^ port), no register of the core's
+[[core_setting]]
+key = "Joystick ports"
+group = "input"
+values = ["Normal", "Swapped"]
+apply = "pad.port"
+
 [[core_setting]]
 key = "Pad map"
+group = "input"
 values = ["Default", "Custom"]
 apply = "pad.set_map"
 

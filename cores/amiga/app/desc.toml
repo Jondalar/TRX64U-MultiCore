@@ -112,6 +112,7 @@ reg_bind = { reg = "am_rtc.rtc_en", shift = 0, mask = 1 }
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 reg_bind = { reg = "am_machine.joy_cfg", shift = 0, mask = 1 }
 
@@ -119,18 +120,6 @@ reg_bind = { reg = "am_machine.joy_cfg", shift = 0, mask = 1 }
 key = "LED Load Indicator"
 values = ["On", "Off"]
 apply = "led.load"
-
-[[core_setting]]
-key = "Map port 2 to USB controller"
-group = "input"
-values = ["Off", "On"]
-apply = "amiga.pad2_on"
-
-[[core_setting]]
-key = "Port 2 acts as"
-group = "input"
-values = ["Joystick 1 button", "Joystick 2 buttons", "CD32 gamepad"]
-apply = "amiga.pad2_type"
 
 [[core_setting]]
 key = "Mouse Sensitivity"
@@ -147,6 +136,19 @@ label = "Mouse acceleration"
 group = "input"
 values = ["Off", "Adaptive"]
 apply = "mouse.accel"
+
+# T273 D1 (§5): the controller block stands last, next to its task "Map buttons, port 2" (a settings tab lists its tasks below the rows, menutree.cc)
+[[core_setting]]
+key = "Map port 2 to USB controller"
+group = "input"
+values = ["Off", "On"]
+apply = "amiga.pad2_on"
+
+[[core_setting]]
+key = "Port 2 acts as"
+group = "input"
+values = ["Joystick 1 button", "Joystick 2 buttons", "CD32 gamepad"]
+apply = "amiga.pad2_type"
 
 # ---- tasks
 [[task]]
@@ -218,7 +220,7 @@ pick_dir = true
 pick_label = "Use this folder"
 
 [[task]]
-label = "Map port 2 buttons"
+label = "Map buttons, port 2"
 op = "menu.pad_map_port"
 group = "input"
 

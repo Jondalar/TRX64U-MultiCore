@@ -55,8 +55,8 @@ public:
     Result apply_named(const char *name, int arg, bool *known);
     // Reads the browser's directory again and reports whether anything changed (media that mounted late).
     bool relist();
-    // A new file is being made in steps (T122 §5): true while a progress display stands. The run loop calls tick() each pass; one call is one
-    // chunk written (or the start of the job), the answer says whether the screen changed.
+    // A new file is being made in steps (T122 §5), or another stepped job runs (a ROM set read into the machine, T143 D10): true while a progress display stands. The run loop
+    // calls tick() each pass; one call is one chunk (or the start of the job), the answer says whether the screen changed.
     bool busy() const { return busy_; }
     bool tick();
     // The controller's own clock, once per pass of the run loop (or of the service, T192.3 leaf 9): a wizard's look at its input, the next chunk of a job, the monitor's stops, the
@@ -110,6 +110,8 @@ public:
     bool status_bad() const { return status_bad_; }
     bool chooser() const { return chooser_; }
     bool entering() const { return entry_; }                      // a prompt is up (an address, or a name)
+    // The menu hotkey closes the menu only when nothing is under way: not while a key is learned and not in a stepped job (the job would stop with the machine held and its files open).
+    bool hotkey_leaves() const { return learn_ < 0 && !busy_; }
     bool learning() const { return learn_ >= 0; }                 // T207: "Press the new key" is up (entry_ too); the run loop runs no hotkey meanwhile
     const MenuTree &tree() const { return tree_; }
     bool closable() const;
@@ -125,7 +127,7 @@ public:
     bool take_screen();                                            // T228 R1: the screen an operation asked for (CoreCtx::want_screen, menu.screen) is shown; true: moved
     bool screen_way(const char *layout, char *out, int n) const;   // T228 R1: how the screen of that layout is opened (the keys help); false: none here
     void app_start();                                             // runs the open tab's `enter` operation (an application's screens)
-    // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick): the loop closes the menu as it does for a key's R_CLOSE; an application's session
+    // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick; a job whose task has closes_menu, tick, T143 D10): the loop closes the menu as it does for a key's R_CLOSE; an application's session
     // raises close_req_ instead (take_close_request).
     bool take_pump_close() { bool r = pump_close_; pump_close_ = false; return r; }
     bool take_close_request() { bool r = close_req_; close_req_ = false; return r; }   // the application asked for its screens to close (follow = "close")
@@ -309,7 +311,7 @@ private:
     bool text_key(int k, Result *out);
     // T122 §5: the folder browser a Create task opens first (directories only, "Create here" on top), and the job that follows the name
     void begin_pick(const Task &t);
-    void begin_pick_file(int idx);                                 // T185 D4: the file selector of a setting of kind 3 (folders and files, "no file" on top)
+    void begin_pick_file(int idx);                                 // T185 D4: the file selector of a setting of kind 3 (folders and files, "no file" on top); T266: of kind 4 the folder picker
     void begin_set_save();                                         // T180 D5: the name prompt of "Save media set..."
     void begin_set_load();                                         // T180 D5: the list of the sets of "Load media set..."
     void begin_pick_modes();                                       // T187 D5: the Picture row's page - the modes (T235: every row at 50 and 60 Hz, the screen's marked); browsing applies nothing
@@ -320,7 +322,7 @@ private:
     void load_pick();
     void pick_release();
     bool pick_key(int k, Result *out);
-    Result pick_take(const char *path);                            // T185 D4: the selector chose this file (or "" for none) for setting pick_set_
+    Result pick_take(const char *path);                            // T185 D4: the selector chose this file (or "" for none) for setting pick_set_; T266: the folder
     const char *setting_label(int idx) const { const Setting &s = c_->desc->settings[idx]; return s.label ? s.label : s.key; }
     Result start_job(const Task &t, const char *name, bool bare = false);
     void job_text(char *left, int ln, char *right, int rn, char *sub, int sn) const;
@@ -465,6 +467,8 @@ private:
     bool pick_;
     const Task *pick_task_;
     int pick_set_;                                                 // >= 0: the selector chooses the file of this setting (pick_task_ is null)
+    bool pick_folder_;                                             // T266: with pick_set_ >= 0, the setting is a folder (kind 4): folders only, "[ use this folder ]" and "No folder" on top
+    int pick_head() const { return pick_set_ >= 0 && pick_folder_ ? 2 : 1; }   // the rows before the list: the choice(s) on top
     char pick_path_[200];
     FsEntry *pick_list_;                                           // the folder browser's entries: from the heap while it is open (listgrow.h)
     int pick_cap_;

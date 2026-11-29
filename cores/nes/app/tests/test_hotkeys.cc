@@ -52,8 +52,8 @@ int main()
 {
     // ---- S1, S2, S3 on the nes (volume setting, Joystick ports, a Picture item), CTRL as the modifier
     {
-        static Setting px[1] = { { "Picture", 0, 3, 0, WHEN_LIVE, 0, 0 } };
-        static const char *const pv[] = { "Auto", "720p", "1080p" };
+        static Setting px[1] = { { "Picture", 0, 4, 0, WHEN_LIVE, 0, 0 } };
+        static const char *const pv[] = { "Default from Host", "Default from EDID", "1280 x 720", "1920 x 1080" };    // the list of the Picture item (T259 D12)
         px[0].values = pv;
         static CoreDesc base; static Setting bs[SETTINGS_MAX];
         base = nes_desc;
@@ -119,7 +119,8 @@ int main()
         int pi = g.st->find("Picture");
         CHECK(hk_next_picture(&g.c, line, sizeof(line))); CHECK_EQ(g.st->value(pi), 1);
         CHECK(hk_next_picture(&g.c, line, sizeof(line))); CHECK_EQ(g.st->value(pi), 2);
-        CHECK(hk_next_picture(&g.c, line, sizeof(line))); CHECK_EQ(g.st->value(pi), 0); CHECK(strstr(line, "Auto"));
+        CHECK(hk_next_picture(&g.c, line, sizeof(line))); CHECK_EQ(g.st->value(pi), 3);
+        CHECK(hk_next_picture(&g.c, line, sizeof(line))); CHECK_EQ(g.st->value(pi), 0); CHECK(strstr(line, "Default from Host"));
         // through the loop: J with the modifier toggles once however long it is held
         g.io.key(KJ, true);
         seen = 0; first_fire(g, lp, 0, 500, &seen);

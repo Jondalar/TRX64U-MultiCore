@@ -13,7 +13,7 @@ read_vhdl -library work [list \
   $vic/src/t65/T65_Pack.vhd $vic/src/t65/T65_ALU.vhd $vic/src/t65/T65_MCode.vhd $vic/src/t65/T65.vhd \
   $vic/src/vc20_via6522.vhd $vic/src/vic20_clocks.vhd $vic/src/vic20_keyboard.vhd $vic/src/m6561.vhd \
   $vic/trx/vc20_ram.vhd $vic/src/vic20.vhd $vic/trx/vc20_glue.vhd $vic/trx/vc20_regs.vhd $vic/trx/vc20_pixw.vhd $vic/trx/vc20_core.vhd ]
-read_verilog ../cores/vc20/layer2_vc20.v $common/iec_bus.v ../cores/c1541/drive_leds_map.v
+read_verilog ../cores/vc20/layer2_vc20.v $common/iec_bus.v ../cores/vc20/pot_port.v ../cores/c1541/drive_leds_map.v
 read_vhdl -library work $gvhdl
 synth_design -top layer2_vc20 -part $part -mode out_of_context
 write_checkpoint -force $l2_dcp

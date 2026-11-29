@@ -444,6 +444,8 @@ int main()
     CHECK(g_av_writes == 1 && g_av_mode == 1 && g_av_std == 0);
     hv_av_apply(0);
     CHECK(g_av_writes == 2 && g_av_mode == 0 && g_av_std == 0);
+    hv_av_apply(2);                                            // T259 P5: S-Video is mode 2
+    CHECK(g_av_writes == 3 && g_av_mode == 2 && g_av_std == 0);
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

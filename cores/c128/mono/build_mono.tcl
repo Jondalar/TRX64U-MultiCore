@@ -1,6 +1,6 @@
 # T113 §5.3: the C128 as a monolithic full bitstream, measurement build. The host top (this core's copy mono/top.v of host/top.v, T140) and layer2_c128 (as the
 # module "layer2") in ONE design: no HD.RECONFIGURABLE, no pb_l1 / pb_l2 / pb_cpu pblocks, no out-of-context checkpoints, no host cache.
-# Pins and timing constraints are the host's own (read from mono/host/*.xdc) plus mono/avid_pins.xdc; the one timing exception host/build.tcl adds after synthesis
+# Pins and timing constraints are the host's own (read from mono/host/*.xdc) plus mono/avid_pins.xdc and mono/iec_srq_pins.xdc; the one timing exception host/build.tcl adds after synthesis
 # (the 8502's RDY, two clk2x periods) is repeated. Nothing under host/ is edited: Vivado's working directory is host/ and this
 # script is read from cores/c128/mono/.
 #
@@ -143,8 +143,8 @@ if {[info exists ::env(TRX_STUB)]} {
   }
 }
 read_verilog $host_v
-# T140 D1: the analogue picture (S-Video, composite) on the A/V port: our wrapper and MiSTer's encoder (vendor/mister, GPL v2+)
-read_verilog -sv [list $c128/mono/c128_avout.v $c128/mono/c128_yc.v $c128/mono/c128_avpins.v]
+# T140 D1, T259 P5: the analogue picture (RGB, S-Video, composite) on the A/V port: our raster wrapper, the foundation block and the timing guard (cores/common)
+read_verilog -sv [list $c128/mono/c128_avout.v $common/av_port.v $common/av_guard.v]
 read_vhdl -library work $gvhdl
 
 # the C128 core (core_read of core_sources.tcl, without its out-of-context XDC)
@@ -191,6 +191,7 @@ read_xdc $hd/pins.xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
 read_xdc $c128/mono/avid_pins.xdc
+read_xdc $c128/mono/iec_srq_pins.xdc
 
 set incs [list $core $kawari $core/c64_redip_sid/reDIP-SID/gateware $c64u $c128 $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs

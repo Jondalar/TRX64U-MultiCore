@@ -16,6 +16,8 @@ module layer2_c128 #(
     output wire IEC_CLOCK_O,
     input  wire IEC_DATA_I,
     output wire IEC_DATA_O,
+    input  wire IEC_SRQ_I,
+    output wire IEC_SRQ_O,
     output wire SLOT_ADDRDIR,
     output wire SLOT_ADDROEn,
     output wire SLOT_BA,
@@ -289,24 +291,22 @@ module layer2_c128 #(
     assign c_addr[26:3] = k_c_addr[26:3];
 
     // the ports of blocks this core does not have (the ring's APPLY, the debugger, its JTAG page, the drive debug map, the
-    // reference core's second DDR2 port) and the POT adjust pin, which has no logic yet
+    // reference core's second DDR2 port)
 `ifdef TAPE
-    c128_tie_ff #(.W(330)) tie_ff (.clk(cpu_clk),
+    c128_tie_ff #(.W(328)) tie_ff (.clk(cpu_clk),
         .o({drive_dbg,
             ap_addr, ap_req, ap_wdata,
             pp_data, pp_eof, pp_req, pp_valid,
             dbg_ev, dbg_own, dbg_stop,
-            trx_j_rdata, trx_j_rvalid,
-            paddle_adj_en, paddle_adj_o}));
+            trx_j_rdata, trx_j_rvalid}));
 `else
-    c128_tie_ff #(.W(337)) tie_ff (.clk(cpu_clk),
+    c128_tie_ff #(.W(335)) tie_ff (.clk(cpu_clk),
         .o({drive_dbg,
             ap_addr, ap_req, ap_wdata,
             c2n_motor_o, c2n_motor_en, c2n_read_o, c2n_read_en, c2n_write_o, c2n_write_en, c2n_sense_o,
             pp_data, pp_eof, pp_req, pp_valid,
             dbg_ev, dbg_own, dbg_stop,
-            trx_j_rdata, trx_j_rvalid,
-            paddle_adj_en, paddle_adj_o}));
+            trx_j_rdata, trx_j_rvalid}));
 `endif
 
     // ---- the application's window (cw_*) ------------------------------------------------------------------------------------
@@ -333,28 +333,38 @@ module layer2_c128 #(
     wire [31:0] sock_gain;
     wire [49:0] sid_rs8;
     wire  [7:0] pin_ctrl;
+    wire  [7:0] pot_pins, pot_x1, pot_y1;
+    wire        pot_mode;
     wire        udp_we, stream_mute;
     wire  [7:0] udp_addr, udp_wdata, stream_ena;
     wire        uci_re, uci_we, pb_re, pb_we, rc_re, rc_we, uci_ack, pb_ack, rc_ack;
     wire [12:0] uci_addr;
     wire  [7:0] uci_rdata, pb_rdata, rc_rdata;
     wire        uci_irq, drva_irq, rc_irq;
-    wire [31:0] core_caps = host_caps | `CAPAB_HARDWARE_GCR | `CAPAB_C2N_STREAMER | `CAPAB_C2N_RECORDER |
+`ifdef NO_TAP_STREAM
+    wire [31:0] core_tape_caps = 32'd0;     // T257 D11: no .tap streamer, no recorder: the caps the app reads do not claim them
+`else
+    wire [31:0] core_tape_caps = `CAPAB_C2N_STREAMER | `CAPAB_C2N_RECORDER;
+`endif
+    wire [31:0] core_caps = host_caps | `CAPAB_HARDWARE_GCR | core_tape_caps |
                             `CAPAB_RAM_EXPANSION | `CAPAB_MM_DRIVE | `CAPAB_EXTENDED_REU | `CAPAB_COMMAND_INTF;
 
     // the C128's own register page (c128_regs.v) at cw_addr[16:12] = 4'hE; the c64u window answers everything else
     wire        io_ack, io_irq, rg_ack, rg_irq;
     wire  [7:0] io_rdata, rg_rdata;
+    wire        it_ack;                                             // T170: the bus trace's answer, declared before cw_rdata/cw_ack use it
+    wire  [7:0] it_rdata;
     wire        pg_e = !cw_addr[16] && cw_addr[15:12] == 4'hE;
-    reg         pg_e_q = 1'b0, pg_id_q = 1'b0;
+    wire        pg_f = !cw_addr[16] && cw_addr[15:12] == 4'hF;      // T170: the bus trace (c128_iectrace.v)
+    reg         pg_e_q = 1'b0, pg_f_q = 1'b0, pg_id_q = 1'b0;
     reg   [7:0] id_q = 8'd0;
     wire        pg_id = !cw_addr[16] && cw_addr[15:2] == 14'd0;     // bytes 000-003: the identity word is this core's ("C128"), not the c64u window's
     always @(posedge cpu_clk) if (cw_re | cw_we) begin
-        pg_e_q <= pg_e; pg_id_q <= pg_id;
+        pg_e_q <= pg_e; pg_f_q <= pg_f; pg_id_q <= pg_id;
         id_q <= cw_addr[1:0] == 2'd0 ? "C" : cw_addr[1:0] == 2'd1 ? "1" : cw_addr[1:0] == 2'd2 ? "2" : "8";
     end
-    assign cw_rdata = pg_id_q ? id_q : pg_e_q ? rg_rdata : io_rdata;
-    assign cw_ack   = pg_e ? rg_ack : io_ack;
+    assign cw_rdata = pg_id_q ? id_q : pg_e_q ? rg_rdata : pg_f_q ? it_rdata : io_rdata;
+    assign cw_ack   = pg_e ? rg_ack : pg_f ? it_ack : io_ack;
     assign cw_irq   = io_irq | rg_irq;
     wire [23:0] x_usb, xk_layer;
     wire [63:0] keys_m;
@@ -363,6 +373,8 @@ module layer2_c128 #(
     wire  [7:0] c128_status, pw_latest, pw_seq;
     wire [15:0] pw_over;
     wire        rom_busy_w, pw_ftgl;
+    wire [17:0] vk_req_w;                // T257: the VDC read-back, register page (cpu_clk) <-> c128_x.v (sys_clk)
+    wire  [8:0] vk_ans_w;
     wire        chr_we_w, dbg_clr_w;                 // T113 5.7: the character store's write port and the debug clear, from the register page
     wire [12:0] chr_a_w;
     wire  [7:0] chr_d_w, chr_q_w;
@@ -380,7 +392,7 @@ module layer2_c128 #(
         .clk(cpu_clk), .we(cw_we && pg_e), .re(cw_re && pg_e), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .irq(rg_irq),
         .sp_caps(sp_caps), .sp_4080(sp_4080), .sp_mon(sp_mon), .x_usb(x_usb),
         .mon_sel(rg_mon), .d4080(rg_d4080), .capslk(rg_capslk), .boot64(rg_boot64), .joy_swap(rg_joy), .vdc_en(rg_vdc_en), .rom_flush_tgl(rom_flush_tgl), .cold_tgl(cold_tgl_w), .cold_busy(cold_busy_w),
-        .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w), .dbg_clr_tgl(dbg_clr_w),
+        .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w), .dbg_clr_tgl(dbg_clr_w), .vk_req(vk_req_w), .vk_ans(vk_ans_w),
         .rom_waits(rom_waits_w), .rom_fill_max(rom_fmax_w), .fr_min(fr_min_w), .fr_max(fr_max_w), .ram_cnt(ram_cnt_w), .act(act_w),
         .fb_base(rg_fb_base), .fb_stride(rg_fb_stride),
         .status(c128_status), .rom_busy(rom_busy_w), .rom_hits(rom_hits_w), .rom_misses(rom_miss_w),
@@ -402,6 +414,7 @@ module layer2_c128 #(
         .build(usr_access), .ddr_cal(ddr_cal),
         .sid_resid8(sid_resid8), .rs8_cfg(sid_rs8),
         .core_caps(core_caps), .level_irq({rc_irq, 1'b0, drva_irq, uci_irq}), .pin_ctrl(pin_ctrl),
+        .pot_pins(pot_pins), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .sock_base(sock_base), .sock_mask(sock_mask), .sock_en(sock_en), .sock_split(sock_split), .sock_gain(sock_gain),
         .udp_we(udp_we), .udp_addr(udp_addr), .udp_wdata(udp_wdata), .stream_ena(stream_ena), .stream_mute(stream_mute),
         .uci_re(uci_re), .uci_we(uci_we), .uci_addr(uci_addr), .uci_rdata(uci_rdata), .uci_ack(uci_ack),
@@ -426,6 +439,13 @@ module layer2_c128 #(
     wire  [8:0] cart_fill_addr;
     wire  [7:0] cart_fill_be;
     wire [63:0] cart_fill_data;
+`ifdef NO_CART_EMU
+    // T257 D11: no emulated cartridge, so no DDR2 fill for it: the `c` command port stays idle (c_en 0, no write data; the host's
+    // ddr2_port takes nothing from it, the ROM/RAM line fetches and the frame writer use the `e` port), the cache-fill side of the
+    // core is quiet and the request is never answered because it is never made (c64_core_c128 ties cart_req_tgl to 0).
+    assign cart_ack_tgl = 1'b0, cart_fill_be = 8'd0, cart_fill_addr = 9'd0, cart_fill_data = 64'd0;
+    c128_tie_ff #(.W(176)) tie_c (.clk(cpu_clk), .o({k_c_addr, c_cmd, c_en, c_wdf_data, c_wdf_mask, c_wdf_wren}));
+`else
     cart_fill_c64u #(.ROM_BASE_BLOCK({1'b0, REU_BASE})) cfill (
         .ui_clk(ui_clk), .ui_rst(ui_rst || !ddr_calib), .rom_sel(cart_rom_sel),
         .req_tgl(cart_req_tgl), .req_we(cart_req_we), .req_addr(cart_req_addr),
@@ -436,6 +456,7 @@ module layer2_c128 #(
         .app_wdf_data(c_wdf_data), .app_wdf_mask(c_wdf_mask), .app_wdf_wren(c_wdf_wren),
         .app_wdf_rdy(c_wdf_rdy), .app_rd_data(c_rd_data), .app_rd_data_valid(c_rd_valid)
     );
+`endif
 
     // ---- the app's DMA window into the C64 -----------------------------------------------------------------------------------
     wire        dma_cyc_req, dma_cyc_we, dma_cyc_done, cram_we_w;
@@ -462,17 +483,25 @@ module layer2_c128 #(
     );
 
     // ---- the serial bus: the C64, the drive, the board port ----------------------------------------------------------------
-    wire c64_atn_i, c64_clk_i, c64_data_i;
+    wire c64_atn_i, c64_clk_i, c64_data_i, c64_srq_o, c64_srq_i, fs_dir_w;
     wire drv_atn_i, drv_clk_i, drv_data_i;
     wire drva_clk_o, drva_data_o;
-    iec_bus_c64u iec (
-        .clk(sys_clk), .c64_atn_o(c64_atn_o), .c64_clk_o(c64_clk_o), .c64_data_o(c64_data_o),
-        .c64_atn_i(c64_atn_i), .c64_clk_i(c64_clk_i), .c64_data_i(c64_data_i),
+    wire [3:0] iec_tap_bus, iec_tap_port;
+    iec_bus_c128 iec (
+        .clk(sys_clk), .c64_atn_o(c64_atn_o), .c64_clk_o(c64_clk_o), .c64_data_o(c64_data_o), .c64_srq_o(c64_srq_o),
+        .c64_atn_i(c64_atn_i), .c64_clk_i(c64_clk_i), .c64_data_i(c64_data_i), .c64_srq_i(c64_srq_i),
         .cpu_clk(cpu_clk), .drv_clk_o(drva_clk_o), .drv_data_o(drva_data_o),
         .drv_atn_i(drv_atn_i), .drv_clk_i(drv_clk_i), .drv_data_i(drv_data_i),
         .port_off(iec_port_off),
-        .port_atn_i(IEC_ATN_I), .port_clk_i(IEC_CLOCK_I), .port_data_i(IEC_DATA_I),
-        .port_atn_o(IEC_ATN_O), .port_clk_o(IEC_CLOCK_O), .port_data_o(IEC_DATA_O)
+        .port_atn_i(IEC_ATN_I), .port_clk_i(IEC_CLOCK_I), .port_data_i(IEC_DATA_I), .port_srq_i(IEC_SRQ_I),
+        .port_atn_o(IEC_ATN_O), .port_clk_o(IEC_CLOCK_O), .port_data_o(IEC_DATA_O), .port_srq_o(IEC_SRQ_O),
+        .tap_bus(iec_tap_bus), .tap_port(iec_tap_port)
+    );
+    // T170 D2: the bus trace, a register page of its own (page F, c128_iectrace.v), read by the application's bug report
+    c128_iectrace iectr (
+        .sys_clk(sys_clk), .bus(iec_tap_bus), .port(iec_tap_port), .fs_dir(fs_dir_w), .c128_mode(!c128_stat[0]),
+        .tick_hz(vmode_sys == 2'd0 ? 32'd31527778 : 32'd32727273),
+        .clk(cpu_clk), .we(cw_we && pg_f), .re(cw_re && pg_f), .addr(cw_addr), .wdata(cw_wdata), .rdata(it_rdata), .ack(it_ack)
     );
 
     // ---- the drive (Gideon's mm_drive: a 1541 or a 1581 as the app selects) at 0x10020000 -----------------------------------
@@ -515,11 +544,13 @@ module layer2_c128 #(
 `ifdef TAPE
     // ---- the cassette port ----------------------------------------------------------------------------------------------------
     // A pulse in cpu_clk per C64 cycle (the recorder's time base) from the C64's bus events (sys_clk, gated: none while paused).
+`ifndef NO_TAP_STREAM
     reg ev_tgl = 1'b0;
     always @(posedge sys_clk) if (io_ev) ev_tgl <= ~ev_tgl;
     (* ASYNC_REG = "TRUE" *) reg [2:0] ev_s = 3'b000;
     always @(posedge cpu_clk) ev_s <= {ev_s[1:0], ev_tgl};
     wire phi2_pulse = ev_s[2] != ev_s[1];
+`endif
     // the machine's side of the port into cpu_clk
     (* ASYNC_REG = "TRUE" *) reg [1:0] mot_s = 2'b11, wr_s = 2'b11, rdp_s = 2'b11, snp_s = 2'b11;
     always @(posedge cpu_clk) begin
@@ -530,7 +561,14 @@ module layer2_c128 #(
     end
     wire motor_on = !mot_s[1];
     wire sense_pull, c2n_rd_o, c2n_rd_en, c2n_wr_o, c2n_wr_en;
+`ifdef NO_TAP_STREAM
+    // T257 D11: no .tap streamer (c64u_c2n_l2): the cassette port is the external datasette's only. Nothing pulls SENSE, nothing drives
+    // the read pin, the playback (pb_*) and record (rc_*) windows answer 0 with an ack and raise no IRQ.
+    assign sense_pull = 1'b0, c2n_rd_o = 1'b1, c2n_rd_en = 1'b0, c2n_wr_o = 1'b1, c2n_wr_en = 1'b0;
+    assign pb_rdata = 8'd0, pb_ack = 1'b1, rc_rdata = 8'd0, rc_ack = 1'b1, rc_irq = 1'b0;
+`endif
     wire sense_low = sense_pull || (pin_ctrl[4] && !snp_s[1]);   // the SENSE line is low: our own pull, or an external datasette's key
+`ifndef NO_TAP_STREAM
     c64u_c2n_l2 c2n (
         .clock(cpu_clk), .reset(cpu_rst), .c64_stopped(drv_halt), .phi2_tick(phi2_pulse),
         .pb_read(pb_re), .pb_write(pb_we), .pb_addr(cw_addr[11:0]), .pb_wdata(cw_wdata), .pb_rdata(pb_rdata), .pb_ack(pb_ack),
@@ -540,7 +578,8 @@ module layer2_c128 #(
         .read_i(pin_ctrl[4] ? rdp_s[1] : 1'b1), .write_i(wr_s[1]),
         .read_o(c2n_rd_o), .read_en(c2n_rd_en), .write_o(c2n_wr_o), .write_en(c2n_wr_en)
     );
-    // and back into the C64's clock: CIA 1 FLAG = the streamer's line while it drives it, else the pin if used, else idle high
+`endif
+    // and back into the C64's clock: CIA 1 FLAG = the streamer's line while it drives it (never with NO_TAP_STREAM), else the pin if used, else idle high
     wire rd_line = c2n_rd_en ? c2n_rd_o : (pin_ctrl[4] ? rdp_s[1] : 1'b1);
     (* ASYNC_REG = "TRUE" *) reg [1:0] trd_s = 2'b11, tsn_s = 2'b11;
     always @(posedge sys_clk) begin
@@ -568,15 +607,13 @@ module layer2_c128 #(
 `endif
 
     // ---- the POT lines (the joystick ports' comparators) -----------------------------------------------------------------------
-    // Hypothesis (T47 4.6): PADDLE_CMP[i] = 1 once the capacitor of that pot has reached the threshold, PADDLE_DIS discharges
-    // while the SID's POT counter is in its discharge phase. Nothing is driven until PIN_CTRL b5.
+    // PADDLE_CMP[i] = 1 while the line is above the threshold (idle 1, T175). T269: PADDLE_DIS and PADDLE_ADJ follow the SID's discharge
+    // phase as POT_PINS says (cores/c64u/pot_port.v pot_pins; reset 0 = released, the app writes the core's value at its start).
     (* ASYNC_REG = "TRUE" *) reg [3:0] pc_s1 = 4'd0, pc_s2 = 4'd0;
     always @(posedge sys_clk) begin pc_s1 <= paddle_cmp_i; pc_s2 <= pc_s1; end
     wire pot_dis;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] pd_s = 2'b00;
-    always @(posedge cpu_clk) pd_s <= {pd_s[0], pot_dis};
-    assign paddle_dis_o  = pd_s[1];
-    assign paddle_dis_en = pin_ctrl[5];
+    pot_pins pot_pin_drv (.clk(cpu_clk), .dis(pot_dis), .pins(pot_pins),
+        .dis_o(paddle_dis_o), .dis_en(paddle_dis_en), .adj_o(paddle_adj_o), .adj_en(paddle_adj_en));
 
     // ---- T113: no UDP streams, no sampler / Ultimate audio (Alex); the real SID sockets' ADC audio only with -DSOCK_AUDIO -----------
     wire signed [23:0] c_audio_l, c_audio_r;
@@ -672,6 +709,7 @@ module layer2_c128 #(
         .keys(keys_m), .joy1(joy_a), .joy2(joy_b), .restore(c64_restore), .freeze_btn(c64_freeze),
         .iec_atn_o(c64_atn_o), .iec_clk_o(c64_clk_o), .iec_data_o(c64_data_o),
         .iec_atn_i(c64_atn_i), .iec_clk_i(c64_clk_i), .iec_data_i(c64_data_i),
+        .iec_srq_o(c64_srq_o), .iec_srq_i(c64_srq_i), .fs_dir(fs_dir_w),
         .cram_addr(cram_addr), .cram_we(cram_we_w), .cram_wdata(cram_wdata_w), .cram_rdata(cram_rdata),
         .bus_addr(bus_addr_w), .io_ev(io_ev), .io_ev_addr(io_ev_addr), .io_ev_data(io_ev_data),
         .io_ev_we(io_ev_we), .io_ev_io(io_ev_io), .io_oe(uci_oe), .io_dout(uci_dout),
@@ -688,10 +726,11 @@ module layer2_c128 #(
         .sock_base(sock_base), .sock_mask(sock_mask), .sock_en(sock_en), .sock_split(sock_split),
         .slot_sid1(sid_sock1_n), .slot_sid2(sid_sock2_n), .slot_sid_addr(sid_sock_addr),
         .tape_read(trd_s_1), .tape_sense_n(tsn_s_1), .tape_motor_n(tape_motor_n), .tape_write(tape_write),
-        .pot_cmp(pc_s2), .pot_dis(pot_dis),
+        .pot_cmp(pc_s2), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .x_keys(xk_layer), .x_capslk(rg_capslk), .x_d4080(rg_d4080), .x_boot64(rg_boot64),
         .vdc_rgbi(vdc_rgbi), .vdc_ce(vdc_ce), .vdc_hb(vdc_hb), .vdc_vb(vdc_vb), .vdc_il(vdc_il), .c128_fast(c128_fast), .c128_stat(c128_stat),
         .vd_clk(cpu_clk), .vd_addr(vd_addr_t), .vd_we(vd_we_t), .vd_wdata(vd_wdata_t), .vd_rdata(vd_rdata_k),
+        .vk_req(vk_req_w), .vk_ans(vk_ans_w),
         .chr_wclk(cpu_clk), .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w),
         .dbg_clr_tgl(dbg_clr_w), .fr_min(fr_min_w), .fr_max(fr_max_w), .act_q(act_w)
 `ifdef ROM_CACHE
@@ -716,12 +755,12 @@ module layer2_c128 #(
     c128_tie_ff #(.W(25)) tie_vd (.clk(cpu_clk), .o({vd_addr_t, vd_we_t, vd_wdata_t}));
     c128_keep #(.W(8)) keep_vd (.i(vd_rdata_k), .o());
 `ifdef VDC_WHOLE
-    // variant 1: the frame writer c128_pixw.v (a copy of the C264 core's c264_pixw.v with il/field ports: non-interlaced frames doubled to 640 x 400, interlaced ones woven into 640 x 480) fed with the VDC's pixels
+    // variant 1: the frame writer c128_pixw.v (a copy of the C264 core's c264_pixw.v with il/field ports: non-interlaced frames of up to 240 lines doubled to 640 x 480 (T257; 200 lines = 400 rows), interlaced ones woven into 640 x 480) fed with the VDC's pixels
     // as RGB565, 640 x 200 a frame or field, into the e_* port of the host's DDR2 arbiter; the buffer address registers are the app's (quasi-static)
     wire [15:0] vdc_rgb565;
     c128_rgbi rgbi_i (.rgbi(vdc_rgbi), .rgb565(vdc_rgb565));
     wire pw_quiet;
-    c128_pixw #(.X0(0), .Y0(0), .COLS(640), .LINES(200), .LINES_IL(240)) pixw (
+    c128_pixw #(.X0(0), .Y0(0), .COLS(640), .LINES(240), .LINES_IL(240), .LINES_BASE(200)) pixw (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(vdc_ce && c64_ce && rg_vdc_en), .rgb565(vdc_rgb565),
         .hblank(vdc_hb), .vblank(vdc_vb), .il(vdc_il[1]), .field(vdc_il[0]), .quiet(pw_quiet), .frame_tgl(pw_ftgl), .latest(pw_latest), .seq(pw_seq),
         .overruns(pw_over), .fb_base(rg_fb_base), .fb_stride(rg_fb_stride),

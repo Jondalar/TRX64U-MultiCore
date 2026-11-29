@@ -132,6 +132,9 @@
 2|nes|1800|sh cores/nes/sim/run.sh frame pal norender nonmi tone win cpu inv pause
 2|nes_maps|1800|sh cores/nes/sim/run.sh banks2 banks3 mmc1 mmc2 mmc3 mmc4 vrc24 mmc66 mmc34 mmc71 mmc79
 2|atari_machine|5400|sh cores/atari800/sim/machine/run.sh boot
+# T108 S3: the real XL OS at 64 KB, a cold start without (osbasic: RAMTOP $A0, display list $9C20) and with F5 held (osoption: RAMTOP $C0, $BC20)
+3|atari_osbasic|5400|sh cores/atari800/sim/machine/run.sh osbasic
+3|atari_osoption|5400|sh cores/atari800/sim/machine/run.sh osoption
 # T108 D1: the real XL OS boots a disk through the application's own SIO responder (cores/atari800/app/lib/atari_sio.cc compiled into the
 # simulator). Measured on the Mac in a container of 2 cores, two benches at a time: the boot 64 min (2.3 s of simulated time). The empty D1: that has to end at READY needs
 # 6.6 s of simulated time and is not here: it is the one mode run by hand (T108 5.3).
@@ -252,6 +255,8 @@
 1|c128_scan|120|sh cores/c128/sim/run_scan.sh
 1|c128_vdc|1800|sh cores/c128/sim/run_vdc.sh
 1|c128_pixw|1800|sh cores/c128/sim/run_pixw.sh
+1|c128_vdcil|1800|sh cores/c128/sim/run_vdcil.sh
+1|c128_vkpeek|1800|sh cores/c128/sim/run_vkpeek.sh
 1|c128_romc|300|sh cores/c128/sim/run_romc.sh
 1|c128_ramd|900|sh cores/c128/sim/run_ramd.sh
 1|c128_ramddr|3600|sh cores/c128/sim/run_ramddr.sh
@@ -279,10 +284,8 @@
 2|neogeo_sprites|5400|sh cores/neogeo/sim/run.sh sprites
 1|neogeo_pad|300|sh cores/neogeo/sim/run.sh pad
 1|neogeo_pixw|300|sh cores/neogeo/sim/run.sh pixw
-# T140 S2 (the C128's analogue output, c128_avout.v and c128_yc.v, MiSTer yc_out.sv numbers): sync, blanking, burst, bars, PAL alternation in the four System Modes
+# T140 S2, T259 P5 (the C128's analogue output, c128_avout.v through cores/common/av_port.v and av_guard.v): sync, blanking, burst, bars, PAL alternation, hue in the four System Modes
 1|c128_avout|900|sh cores/c128/sim/run_avout.sh
-# T140 D24 item 1 (c128_avpins.v): every ball of the A/V port carries the bit of the word the board says (Y on the luma pin's group)
-1|c128_avpins|120|sh cores/c128/sim/run_avpins.sh
 # T140 D24 item 4: the C128 release build without the JTAG debug master, a dev build with --jtag (source guards)
 1|c128_variant|60|sh cores/c128/sim/run_variant.sh
 # T140 Q2b/Q2c (the C128 large core without Ethernet, WiFi UART kept: its copy of ultimate_sys.vhd with g_net = 0 by NO_NET): the Ethernet window acks, reads 0, eth pins/irq/dma idle under noise; guards: Ethernet inside the g_eth generate, uart_dma outside, core.toml NO_NET, top.v NET_ON = 0
@@ -306,6 +309,10 @@
 2|hdmi_out|9000|sh host/sim/hdmi_out/run.sh
 # T265 P4: host/av_rgb.v (RGB out of the host) with the real pix_layer second requester, mig_arb and the MIG model: raster per standard, csync, FB, 11/16 levels, two-line average, 1:1 and crop, 4:3 squeeze, flip, std follows the core, off; the HDMI side reads the same buffer
 2|avrgb|7200|sh host/sim/avrgb/run.sh
+# T259 P5: the A/V port's foundation block (cores/common/av_port.v) in the four System Modes: levels (sync 0, blank 77, white 252 / RGB 175), burst position, length and level, the subcarrier measured over a frame, PAL alternation, hue decoded against the burst, RGB, off
+1|avport|900|ci/sim_iv.sh avport/tb_av_port.v -y cores/common
+# T259 P5: the timing guard (cores/common/av_guard.v) in front of av_port: 15 kHz PAL / NTSC rasters pass, 31 kHz, 100 Hz fields and a stopped raster go black, a 31 kHz band passes the 31 kHz raster
+1|avguard|900|ci/sim_iv.sh avport/tb_av_guard.v -y cores/common
 # T164 WP8 (S8): the VIC raster stays locked in 1080p (vic_scaler on hdmi_timing's counters, PAL and NTSC model, FRAMES frames each, default 100)
 2|vicscale|9000|sh host/sim/vicscale/run.sh
 # T175 S1: the probe engine of the Port Diagnostics core through its register window against a loop-back model (exact WAIT / timestamps / pin pulse, EDGES at the window's edge, time-to-flip, FIFO overflow, LOOP, GO, release at END / ABORT, live pins)
@@ -352,6 +359,9 @@
 1|c128_vicpic|1800|sh cores/c128/sim/run_vicpic.sh
 1|c128_vicshow|7200|sh cores/c128/sim/run_vicshow.sh
 1|c128_act|120|sh cores/c128/sim/run_act.sh
+# T170: the fast serial wiring, the bus with SRQ and the bus trace (iverilog); CIA 1's serial register behind the wiring (Verilator)
+1|c128_iec|120|sh cores/c128/sim/run_iec.sh
+1|c128_iec_cia|600|sh cores/c128/sim/run_iec_cia.sh
 1|c128_vicpic_tear|3600|sh cores/c128/sim/run_vicpic_tear.sh
 # T222 (S1-S6): this core's copy of the host video files (cores/c64scpu/mono/host) with the HDMI rows and scales of TRX64-Ultimate's U16: the timing per row, the mode request / scale register, the TMDS bit repeater, vic_scaler on hdmi_timing (7 rows x 3 scales + 3 controls), c64_text's geometry, hdmi_out end to end (1080p50 and 576p50 from the GTP words)
 1|c64scpu_hdmi_timing|900|sh cores/c64scpu/sim/hdmi/run_one.sh tb_hdmi_timing.v

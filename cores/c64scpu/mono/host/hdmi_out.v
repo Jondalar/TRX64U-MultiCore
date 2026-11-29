@@ -84,6 +84,9 @@ module hdmi_out #(
     input  wire [47:0] snd_hold,
     input  wire        snd_tgl,
 
+    // T259 P5: the A/V port's mode (mode_req's write of 0x4F0A, cpu_clk) for the core's own analogue output in top.v
+    output wire [1:0]  av_mode,
+
     // status
     output wire        gt_ready,
     output wire        video_locked_s,   // clk50: the picture is up (and locked to the VIC where the VIC path is in use)
@@ -118,7 +121,7 @@ module hdmi_out #(
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
         .clk_pix(pix_clk), .mode_pix(mode_pix), .fstart(fstart), .scale_pix(scale_pix), .smooth_pix(smooth_pix),
-        .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode)
+        .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode), .av_mode(av_mode)
     );
     cdce_mode i2c (.clk(clk50), .rst(cdce_rst | vm_rst), .scl_low(scl_low), .sda_low(sda_low), .done(i2c_done), .mode(vm_mode));
 

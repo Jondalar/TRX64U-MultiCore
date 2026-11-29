@@ -89,6 +89,8 @@ if {[info exists ::env(TRX_STUB)]} {
 }
 read_verilog $host_v
 read_vhdl -library work $gvhdl
+# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_xclk (the machine's raster into sys_clk) is trx/av_xclk.v, read with trx/
+read_verilog [list $common/av_port.v $common/av_guard.v]
 
 # layer 2: the Neo Geo machine (cores/neogeo/sources.tcl: the vendored chip models and the fixed copies, T80 as VHDL, fx68k's microcode tables copied to the working directory),
 # our glue (trx/), layer2_neogeo.v becomes the module "layer2" that top.v instantiates (top.v passes no parameters; REU_BASE keeps its default)
@@ -105,6 +107,7 @@ read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
+read_xdc ../cores/neogeo/mono/avid_pins.xdc   ;# T259 P6: the A/V port's balls
 
 set incs [list $core $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs

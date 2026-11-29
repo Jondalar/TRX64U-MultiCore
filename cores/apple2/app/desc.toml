@@ -87,12 +87,14 @@ apply = "apple2.set_cfg"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "apple2.set_cfg"
 
 # the machine's CAPS LOCK: on, off, or the C64U's SHIFT LOCK
 [[core_setting]]
 key = "CAPS LOCK"
+group = "input"
 values = ["On", "Off", "Follow SHIFT LOCK"]
 default = 2
 apply = "apple2.set_caps"

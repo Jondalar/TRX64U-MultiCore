@@ -1,12 +1,12 @@
-// The Commodore 128 descriptor (T113 section 5.5, T104). One system ROM image (72 KiB, the boot0.rom layout) goes through the DDR2 window
+// The Commodore 128 descriptor (T113 section 5.5, T104). One system ROM image (72 KiB, the boot0.rom layout; one file, or made from VICE's six part files, T258) goes through the DDR2 window
 // into the ROM line cache's backing store, then ROM_CTRL.b0 flushes the cache. With the setting ROM set = JiffyDOS (T185) the kit files the person selected
 // (one row each in the settings, or the file action in the browser) are written over the C64 and C128 KERNAL parts of that image first, and drive A takes
 // the JiffyDOS DOS ROM of its type. Settings: the 40/80 DISPLAY switch (D4080, taken at reset)
-// and the picture shown (MON_SEL: the VIC-IIe's capture, or the VDC's 640 x 400, or 640 x 480 woven in interlace, both on the pixel layer: Integer, Fit or Fill as for every core), which the
+// and the picture shown (MON_SEL: the VIC-IIe's capture, or the VDC's 640 x 400, or 640 x 480 (woven in interlace, or a frame of more than 200 lines, T257), both on the pixel layer: Integer, Fit or Fill as for every core), which the
 // Auto switch (T194 D12: on/off, time) moves to the chip that is being used, and a core hotkey (40/80) flips by hand.
 // Drive A is the cbm1541 library with the 1541 and the 1581 (cbm1541_desc.h, CBM1581_*). The register page is c128_regs.h; the extra keys of
 // the USB keyboard are c128_xkey_for (below), delivered by rawkeys.cc in held mode (T141 P2). Run Disk (T206) resets the machine and types the start at
-// READY (c128.type_script, the shared cbm_run job). T217: Load / Load + run of a .prg and the inner Mount & Run (run_op). Not in this descriptor: cartridge port, REU, see T113 section 5.5 "Open".
+// READY (c128.type_script, the shared cbm_run job). T217: Load / Load + run of a .prg and the inner Mount & Run (run_op). Not in this descriptor: cartridge port, REU, .tap streamer (T257 D11: the gateware has no emulated cartridge and no streamer), see T113 section 5.5 "Open".
 #include "hk_defaults.h"
 #include "ctx.h"
 #include "boot.h"
@@ -22,6 +22,7 @@
 #include "video.h"
 #include "picture.h"
 #include "hotkeys.h"
+#include "mousesink.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -63,7 +64,7 @@ struct C128State {
     uint8_t jf[2 * IMG_PART];
     DriveRomPick d1541, d1581;
 };
-static const DriveRomKind kind1541 = { "drive.put_rom", "c128", "1541", false, true };
+static const DriveRomKind kind1541 = { "drive.put_rom", "c128", "1541", false, true, true };
 static const DriveRomKind kind1581 = { "drive.put_rom1581", "c128", "1581", true, true };
 
 static C128State *c128_state(CoreCtx *c)
@@ -103,7 +104,7 @@ static const uint32_t autot_ms[] = { 500, 1000, 2000, 3000 };
 #define AUTOT_DEF 1
 
 static const char *const joy_names[]   = { "Normal", "Swapped" };
-static const char *const dset_names[]  = { "Off (file only)", "External datasette" };
+static const char *const dset_names[]  = { "Off", "External datasette" };
 // T140 D24: the System Mode, the four the C64 Ultimate offers (the System Mode setting of its menu): the VIC's line and frame, the machine's clock and the colour standard of the
 // analogue output (cores/c128/mono/c128_avout.v) follow it. Values in the order of t_video_mode.
 #define KEY_SYSMODE "System Mode"
@@ -117,13 +118,13 @@ static const Setting settings[12 + CBM1541_NSETTINGS] = {
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
     { KEY_AUTOT, autot_names, 4, AUTOT_DEF, WHEN_LIVE, "c128.set_auto_time", 0 },
-    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c128.set_joy", 0 },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c128.set_joy", 0, 0, "input" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, "c128.set_dset", 0 },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c128.set_sysmode", 0 },
     { KEY_ROMSET, romset_names, 2, 0, WHEN_RESET, "c128.set_romset", 0 },
     { KEY_JF_C128, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_c128", 0, 0, 0, 3 },
     { KEY_JF_C64,  kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_c64",  0, 0, 0, 3 },
-    { KEY_JF_1541, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1541", 0, 0, 0, 3 },
+    { KEY_JF_1541, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1541", 0, 0, 0, 3, 0, 0, 0, "c128.jf1541_note" },
     { KEY_JF_1581, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1581", 0, 0, 0, 3 },
     CBM1541_SETTINGS,
 };
@@ -409,7 +410,7 @@ static int op_toggle_picture(CoreCtx *c, const OpArgs &, OpOut &o)
 }
 
 // T214: an external datasette on the C2N port (same device as on the PET, GitHub #26). PIN_CTRL b0 MOTOR and b1 WRITE driven, b4 READ / SENSE are inputs (0x13);
-// b2 / b3 stay off (the file streamer must not drive READ or pull SENSE then). Off releases every pin. WRITE out is not proven by a SAVE on real tape yet.
+// b2 / b3 stay off (the gateware has no .tap streamer since T257 D11; there is nothing else on the port). Off releases every pin. WRITE out is not proven by a SAVE on real tape yet.
 static int op_set_dset(CoreCtx *c, const OpArgs &a, OpOut &)
 {
     c->io->wr(C128_PIN_CTRL, (uint8_t)(a.i(0) ? 0x13 : 0x00));
@@ -587,7 +588,7 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 // The person selects each file (a row of the settings or the file action in the browser); nothing is searched. Four roles:
 //   C128  16384 bytes (the C128 KERNAL chip U35: editor + Z80 BIOS + KERNAL -> image +0x4000), or 32768 (the C128DCR kit's one file: the C64 part first)
 //   C64   8192 (the C64 KERNAL alone, reset vector $FCE2 -> image +0x2000) or 16384 (BASIC + KERNAL, "CBMBASIC" at offset 4 -> image +0x0000)
-//   1541  16384 or 32768 (the sizes the drive takes; the 8 KiB form is the upper half of the ROM only and is refused with that reason)
+//   1541  16384 or 32768 (the sizes the drive takes), or 8192 (the upper half of the ROM, the chip 901229: drive_pick_apply puts it over the stock ROM's lower 8 KiB)
 //   1581  32768
 // Each part ends in the 6502 vectors; the reset vector (last four bytes: offset size-4) points into the KERNAL at $E000 or above. What tells the C64 part
 // from the C128 part is, in the 16 KiB form, the C64 BASIC at its start (the text "CBMBASIC" at offset 4; the C128's part has none); the 8 KiB KERNAL has no
@@ -601,14 +602,18 @@ static bool jf_basic_at4(const uint8_t *d)
     return memcmp(d + 4, "CBMBASIC", 8) == 0;
 }
 
+static bool all_same(const uint8_t *d, uint32_t n)
+{
+    if (!n) return true;                                // nothing to read: empty
+    for (uint32_t i = 1; i < n; i++) {
+        if (d[i] != d[0]) return false;
+    }
+    return d[0] == 0x00 || d[0] == 0xFF;
+}
+
 static const char *jf_part_fault(const uint8_t *d, uint32_t size, bool c64_part)
 {
-    bool zero = true, ff = true;
-    for (uint32_t i = 0; i < size; i++) {
-        zero = zero && d[i] == 0x00;
-        ff = ff && d[i] == 0xFF;
-    }
-    if (zero || ff) {
+    if (all_same(d, size)) {
         return "it is empty (all 0x00 or all 0xFF)";
     }
     uint32_t vec = (uint32_t)d[size - 4] | ((uint32_t)d[size - 3] << 8);
@@ -627,23 +632,13 @@ static const char *jf_part_fault(const uint8_t *d, uint32_t size, bool c64_part)
     return 0;
 }
 
-static bool all_same(const uint8_t *d, uint32_t n)
-{
-    for (uint32_t i = 1; i < n; i++) {
-        if (d[i] != d[0]) {
-            return false;
-        }
-    }
-    return d[0] == 0x00 || d[0] == 0xFF;
-}
-
 // The sizes a role takes (before the file is read), and the check of its content. Returns null when the file is what the role takes.
 static bool kit_size_ok(int which, uint64_t n)
 {
     switch (which) {
     case KIT_C128: return n == IMG_PART || n == 2 * IMG_PART;
     case KIT_C64:  return n == IMG_PART / 2 || n == IMG_PART;
-    case KIT_1541: return n == 16384u || n == 32768u;
+    case KIT_1541: return n == ROM_HALF || n == 16384u || n == 32768u;
     default:       return n == 32768u;
     }
 }
@@ -651,11 +646,7 @@ static bool kit_size_ok(int which, uint64_t n)
 // One status line each (UX review 2026-11-07): which file sizes are which kit part is in the T185 spec, not on the screen.
 static void kit_size_why(int which, uint64_t n, char *why, int wl)
 {
-    if (which == KIT_1541 && n == 8192u) {
-        snprintf(why, wl, "8192 bytes is the upper half of a 1541 ROM; needs 16384 or 32768");
-        return;
-    }
-    static const char *const want[KIT_N] = { "16384 or 32768", "8192 or 16384", "16384 or 32768", "32768" };
+    static const char *const want[KIT_N] = { "16384 or 32768", "8192 or 16384", "8192, 16384 or 32768", "32768" };
     snprintf(why, wl, "%u bytes, needs %s", (unsigned)fs_size32(n), want[which]);
 }
 
@@ -735,7 +726,7 @@ static int use_kit(CoreCtx *c, const OpArgs &a, int which, OpOut &o)
         return OPE_FAILED;
     }
     if (path[0]) {
-        snprintf(o.msg, o.msglen, "%s: %s selected, used from the next start with ROM set JiffyDOS", kit_key[which], base_name(path));
+        rom_pick_msg(o.msg, o.msglen, kit_key[which], base_name(path), which == KIT_1541 ? rom_half_note(c, KEY_JF_1541, kind1541.what, c128_state(c)->d1541.n_stock, true) : "");
     } else {
         snprintf(o.msg, o.msglen, "%s: no file selected", kit_key[which]);
     }
@@ -893,11 +884,17 @@ static int op_set_romset(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec romset_arg[] = { ARG_INT("value", 0, 1) };
 
-static const RomSpec roms[3] = {
+// The system image is the boot0.rom file, or VICE's six files (T258): the parts at their offsets in the image, found by VICE's names.
+static const RomSpec roms[9] = {
     { "C128 system ROM image", { "boot0.rom", "c128.rom", "c128-system.rom", "c128_system.rom", 0 }, { C128_ROM_BYTES, 0 }, true, 0, "c128.put_rom" },
-    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 },
-      { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
+    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
     { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
+    { "C64 BASIC", { "basic64-901226-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x00000 },
+    { "C64 KERNAL", { "kernal64-901227-03.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x02000 },
+    { "C128 editor and KERNAL", { "kernal-318020-05.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x04000 },
+    { "C128 BASIC low", { "basiclo-318018-04.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x08000 },
+    { "C128 BASIC high", { "basichi-318019-04.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x0C000 },
+    { "Character ROM", { "chargen-315079-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x10000 },
 };
 
 // ---- control -------------------------------------------------------------------------------------------------------------------
@@ -1037,7 +1034,8 @@ static int op_type(CoreCtx *c, const OpArgs &a, OpOut &o)
 static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 
 
-// T113 D11: the VDC's buffers are 640 x 480, 480 rows when the picture is woven (FB_LATEST b2: the newest complete picture is interlaced), else 400 rows (200 lines doubled).
+// T113 D11, T257: the VDC's buffers are 640 x 480, 480 rows when FB_LATEST b2 is set (the newest complete picture has all 480 rows: a woven pair, or a frame of more than 200 lines that is not
+// interlaced), else 400 rows (200 lines doubled).
 // The layer follows the newest picture; the height is the layer's geometry, so the layout (Picture, HDMI mode) is made for it.
 static void c128_rows(CoreCtx *c)
 {
@@ -1063,6 +1061,7 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
             auto_follow(c);
         }
     }
+    mouse_sink_pace(c);                        // T269: the USB mouse as a 1351 on the POT registers (the core's service is its own, so the base's media.poll does not run)
     o.more = cbm1541_service(c);
     return rc;
 }
@@ -1134,10 +1133,11 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.run_prg", path_arg, 1, op_run);
     r.add_op("c128.load_prg", path_arg, 1, op_load);
     r.add_state("c128.auto_diag", state_auto_diag);
+    r.add_state("c128.jf1541_note", [](CoreCtx *c) { return rom_half_note(c, KEY_JF_1541, kind1541.what, c128_state(c)->d1541.n_stock); });   // T258 D10: the foot note of the JiffyDOS 1541 row
     cbm1541_register(r);
 }
 
-static const char *const caps[] = { "iec", "drive_a" };
+static const char *const caps[] = { "iec", "drive_a", "iec_trace" };   // T170 D6: iec_trace = the gateware has the bus trace page (the report reads it)
 
 // T141 P2: the USB keyboard's extra keys. The application hands the usages down (rawkeys.h, held mode); c128_xkeys_apply writes XKEYS / XSPECIAL.
 static void c128_keys_held(CoreCtx *c, const uint8_t *usages, int n)
@@ -1156,6 +1156,57 @@ static const HkSpec hk_c128 = {
     { HKK_CTRL, HK_NONE, { HK_RESTORE, HKK_PLUS, HKK_MINUS, HKK_R, HKK_J, HKK_P, HKK_D } }, 0, 0, HKO_DIGITS,
     "c128.toggle_picture", "Hotkey picture 40/80", "Picture 40 / 80" };
 
+// T257 D6: the registers the bug report names (F8 -> Bug report, GET /v1/report): the VDC's R0-R37, its status and the selected register, read through the
+// read-back of page E (gateware.toml vdc_rb.reg: 0xE100 + n), which changes nothing in the VDC. desc.toml carries the same list ([[report_reg]]).
+static const ReportReg c128_report_regs[40] = {
+    { "VDC R0 horizontal total", 0xE100, 1 },
+    { "VDC R1 horizontal displayed", 0xE101, 1 },
+    { "VDC R2 horizontal sync position", 0xE102, 1 },
+    { "VDC R3 sync widths (vertical, horizontal)", 0xE103, 1 },
+    { "VDC R4 vertical total", 0xE104, 1 },
+    { "VDC R5 vertical total adjust", 0xE105, 1 },
+    { "VDC R6 vertical displayed", 0xE106, 1 },
+    { "VDC R7 vertical sync position", 0xE107, 1 },
+    { "VDC R8 interlace mode", 0xE108, 1 },
+    { "VDC R9 character total vertical", 0xE109, 1 },
+    { "VDC R10 cursor mode and start line", 0xE10A, 1 },
+    { "VDC R11 cursor end line", 0xE10B, 1 },
+    { "VDC R12 display start high", 0xE10C, 1 },
+    { "VDC R13 display start low", 0xE10D, 1 },
+    { "VDC R14 cursor position high", 0xE10E, 1 },
+    { "VDC R15 cursor position low", 0xE10F, 1 },
+    { "VDC R16 light pen vertical", 0xE110, 1 },
+    { "VDC R17 light pen horizontal", 0xE111, 1 },
+    { "VDC R18 update address high", 0xE112, 1 },
+    { "VDC R19 update address low", 0xE113, 1 },
+    { "VDC R20 attribute start high", 0xE114, 1 },
+    { "VDC R21 attribute start low", 0xE115, 1 },
+    { "VDC R22 character total and displayed horizontal", 0xE116, 1 },
+    { "VDC R23 character displayed vertical", 0xE117, 1 },
+    { "VDC R24 vertical smooth scroll, block copy mode", 0xE118, 1 },
+    { "VDC R25 horizontal smooth scroll, mode", 0xE119, 1 },
+    { "VDC R26 foreground and background colour", 0xE11A, 1 },
+    { "VDC R27 address increment per row", 0xE11B, 1 },
+    { "VDC R28 character set address, RAM type", 0xE11C, 1 },
+    { "VDC R29 underline scan line", 0xE11D, 1 },
+    { "VDC R30 word count", 0xE11E, 1 },
+    { "VDC R31 data (the register's own byte, no RAM access)", 0xE11F, 1 },
+    { "VDC R32 block copy source high", 0xE120, 1 },
+    { "VDC R33 block copy source low", 0xE121, 1 },
+    { "VDC R34 display enable begin", 0xE122, 1 },
+    { "VDC R35 display enable end", 0xE123, 1 },
+    { "VDC R36 DRAM refresh rate", 0xE124, 1 },
+    { "VDC R37 sync polarity", 0xE125, 1 },
+    { "VDC status", 0xE126, 1 },
+    { "VDC selected register", 0xE127, 1 },
+};
+
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
+// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
+static const RegWrite c128_reset_writes[1] = { { C128_POT_PINS, 0x0D } };
+static const MouseSinkSpec c128_mouse = { C128_POT_X1, C128_POT_Y1, C128_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
+
 extern const CoreDesc c128_desc;
 const CoreDesc c128_desc = {
     { 'C', '1', '2', '8' },
@@ -1165,21 +1216,21 @@ const CoreDesc c128_desc = {
     "c128",
     "C128 Settings",
     1,
-    roms, 3,
+    roms, 9,
     settings, 12 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 7,
     media, 1,
-    // the VDC's picture: 640 x 480 is the largest (interlace woven, T113 D11), shown 2 x 2 (1280 x 960) centred on 1920 x 1080; without interlace the layer shows 400 rows
-    // (c128_rows, 1280 x 800 as before); the buffers are the core's reset values of FB_BASE / FB_STRIDE
+    // the VDC's picture: 640 x 480 is the largest (interlace woven, T113 D11, or a frame of more than 200 lines, T257), shown 2 x 2 (1280 x 960) centred on 1920 x 1080;
+    // a frame of 200 lines without interlace shows 400 rows (c128_rows, 1280 x 800 as before); the buffers are the core's reset values of FB_BASE / FB_STRIDE
     { 640, 480, 2, 320, 60, C128_FB_ADDR, C128_FB_STRIDE_BYTES, 3, C128_FB_LATEST, C128_FRAME_SEQ, C128_FB_BASE, C128_FB_STRIDE },
     { C128_STATUS, C128_ST_HELD, 200, false },
     c128_init, c128_release, 0, 50,
     "c128.service", 20, false,
     0, 0,
     c128_register,
-    caps, 2,
-    false, false, 0, 0, 0, 0, 0, 0, 0,
+    caps, 3,
+    false, false, c128_reset_writes, 1, 0, 0, 0, &c128_mouse, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse (T269), fbwin
     "c128.type_script",                                 // type_op (T206: Run Disk)
     "c128.run_prg",                                     // run_op (T217: Load + run, and Mount & Run of a file inside a disk image)
     65536,                                              // cold_ram_bytes: RAM block 0, what the RAM window reaches (block 1 and the VDC's RAM it does not)
@@ -1187,7 +1238,7 @@ const CoreDesc c128_desc = {
     0, 0, 0, 0,                                // cold_start, id_feat_reg, id_feat_mask, id_feat_val
     0, 0,                                      // menu_rec, menu_rec_n
     0,                                         // core_id
-    0, 0,                                      // report_regs, n
+    c128_report_regs, 40,                      // report_regs, n (T257 D6)
     &c128_rawkeys, false, 0, 0, false,         // rawkeys (T141), own_volume, pad, live_ms, menu_first
     cbm1541_media_flush, cbm1541_media_pending,   // T180 D4: the drive's write-back
     &cbm1541_mount_slots,                      // T180 D2, D5: Drive A

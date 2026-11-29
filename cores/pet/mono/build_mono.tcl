@@ -87,10 +87,15 @@ read_verilog [list $pr/src/cpu6502.v $pr/src/pia6520.v $pr/src/via6522.v $pr/src
   $pr/trx/pet_keys.v $pr/trx/pet_padkeys.v $pr/trx/pet_audio.v $pr/trx/pet_tape.v $pr/trx/pet_mem.v $pr/trx/pet_win.v $pr/trx/pet_vid.v \
   $pr/trx/pet_regs.v $pr/trx/pet_pixw.v $pr/trx/pet_core.v $bdir/layer2_mono.v]
 
+# T259 P6: the A/V port - the PET has no 15 kHz raster of its own, so it is the host's scan-out of the frame buffer (mono/host/av_rgb.v in hdmi_out.v)
+# with the foundation block
+read_verilog [list $hd/av_rgb.v $common/av_port.v]
+
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
 read_xdc $hd/gtp_pins.xdc
 read_xdc $hd/usb_pins.xdc
+read_xdc ../cores/pet/mono/avid_pins.xdc
 
 set incs [list $core $hd]
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type -include_dirs $incs {*}$synth_defs

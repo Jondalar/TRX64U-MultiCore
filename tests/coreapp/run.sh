@@ -493,6 +493,33 @@ SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc httpreq.cc r
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
+# T268 B1: the body path of the request reader - raw, chunked and multipart bodies split at every byte, the caps, a failed write, no plan as before
+run httpbody test_httpbody.cc httpreq.cc
+# T268 B3: machine:input. input_api.h's own host tests (vendor/gideon/software/api/tests, built as the fork's Makefile builds them, with the RTOS stubs of
+# io/usb/tests), and the route's apply (restinput.cc) over the base's own Keyboard_USB and JoystickOutput (host-app/software) with a bench mouse. Their include path
+# is the fork's tree (its components/system headers natively, not the board's), so they are built here and not by `run`.
+VSW="$ROOT/vendor/gideon/software"
+vrun() {   # vrun NAME SOURCE... -- FLAGS...
+  local name="$1"; shift
+  ca_in shared || return 0
+  ca_unit "$name" || return 0
+  local t0=$SECONDS srcs=()
+  while [ "$1" != "--" ]; do srcs+=("$1"); shift; done; shift
+  $CXX -std=gnu++14 -g -fno-exceptions -pthread "$@" "${srcs[@]}" -o "$T/$name" || { echo "test $name: does not build" >&2; exit 1; }
+  "$T/$name" > "$T/$name.log" 2>&1 || { cat "$T/$name.log"; echo "test $name: FAIL" >&2; exit 1; }
+  tail -1 "$T/$name.log"
+  echo "test $name: PASS $((SECONDS - t0))s"
+  PASS=$((PASS + 1))
+}
+VINC=(-I"$VSW/api" -I"$VSW/components" -I"$VSW/system" -I"$VSW/io/stream" -I"$VSW/io/usb/tests")
+vrun input_api_validation "$VSW/api/tests/input_api_validation_test.cpp" "$VSW/api/json.cc" "$VSW/components/mystring.cc" "$VSW/components/pattern.cc" \
+  "$VSW/system/small_printf.cc" "$VSW/io/usb/tests/host_test_main.cpp" -- -fexceptions "${VINC[@]}"
+vrun input_api_state "$VSW/api/tests/input_api_state_test.cpp" "$VSW/io/usb/keyboard_usb.cc" "$VSW/io/c64/joystick_output.cc" "$VSW/io/c64/keyboard_c64.cc" \
+  "$VSW/io/usb/tests/host_test_main.cpp" -- -fexceptions -DNO_FILE_ACCESS "${VINC[@]}" -I"$VSW/io/c64" -I"$VSW/io/usb" -I"$VSW/infra"
+HSW="$ROOT/host-app/software"
+vrun restinput "$TST/test_restinput.cc" "$SRC/restinput.cc" "$HSW/io/usb/keyboard_usb.cc" "$HSW/io/c64/joystick_output.cc" "$HSW/io/c64/keyboard_c64.cc" "$HSW/api/json.cc" \
+  "$VSW/components/mystring.cc" "$VSW/components/pattern.cc" "$VSW/system/small_printf.cc" -- -Wall -Wno-unused-function -DNO_FILE_ACCESS -I"$TST" -I"$SRC" \
+  -I"$HSW/io/usb" -I"$HSW/io/c64" -I"$HSW/api" -I"$VSW/components" -I"$VSW/system" -I"$VSW/io/stream" -I"$VSW/infra" -I"$VSW/io/usb/tests" -idirafter "$VSW/api"
 # T192.1 MVP: the UI service on the real menu - ids, intents through the key path, questions, the token on the routes
 # T192.1 D21: the API is generated from the declaration; the walk of every row, setting value and operation of a core's declaration is its app's unit <core>_uicover (T239.5 D13, T239.3 D61: the shared table is empty, the shared unit is gone)
 # T192.3 S6 / S15: every key of the menu of a core, one hash per (tab, start state) against a golden made before the intent cut: each core's unit <core>_keywalk with its goldens keywalk_<core>.txt and ids_<core>.txt (T239.5 D13, T239.3 D61: the shared unit is gone with the shared table's last core)
@@ -500,10 +527,12 @@ run rest test_rest.cc $RESTSRC
 run cut test_cut.cc overlay.cc libload.cc libmenu.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc libfiles.cc table.cc $BASEL xinput.cc cbm_run.cc $C64 descrec.cc
 
 # T162: the core application's bug report - sections, the descriptor's named registers (and no others), the file, GET /v1/report, no secrets
-CRSRC="$RESTSRC corereport.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8
+CRSRC="$RESTSRC corereport.cc iectrace.cc bugreport.cc overlay.cc descrec.cc"   # descrec.cc: T228 R8; iectrace.cc: T170 D2
 run corereport test_corereport.cc $CRSRC
 control cr_overwrite corereport.cc 's|if (c->fs->stat(path, \&sz, \&dir)) {|if (false) {|' test_corereport.cc $CRSRC
 control cr_no_folder corereport.cc 's|if (c->fs->mkdir(dirs\[i\])) {|if (true) {|' test_corereport.cc $CRSRC
+# T170 D2: the serial port trace in the bug report (iectrace.cc) against a model of the register page
+run iectrace test_iectrace.cc iectrace.cc bugreport.cc
 control rs_setop settings_ops.cc 's/    bool saved = c->settings->set(i, v);/    bool saved = true; (void)v;/' test_rest.cc $RESTSRC
 
 # T104.1 (Alex 2026-10-26): the memory of every core as machine.read_mem / machine.write_mem: the unit memops of each app (apple2_memops, a8_memops, nes_memops ...); the shared app has no core of it left (T239.3 D61)

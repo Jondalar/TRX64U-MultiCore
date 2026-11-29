@@ -7,8 +7,10 @@ const MouseSinkSpec *g_spec;
 int acc_dx, acc_dy;
 uint8_t btn, btn_sent;
 MousePots *g_pots;
+MousePotLines *g_lines;
 int16_t pot_x, pot_y;
 uint8_t pot_joy = 0x1F;
+uint8_t vx_sent, vy_sent, mode_sent;          // what the core's POT_X1, POT_Y1 and POT_MODE hold (T269)
 uint32_t last_ms;
 bool first = true;
 int g_sens = -1, g_acc = -1;                 // -1: not set
@@ -23,6 +25,49 @@ int clampi(int v, int lim)
     return v > lim ? lim : (v < -lim ? -lim : v);
 }
 
+// T269 D4: a 1351 record that names the core's POT registers; one that names none uses the board's own pot lines (MousePots::position)
+bool pot_regs(const MouseSinkSpec *m)
+{
+    return m->reg_dx || m->reg_dy || m->reg_btn;
+}
+
+// The 1351 on the core's POT registers: the board's pacer turns the position into the two values; they are written when they change or when the override
+// turns on, then POT_MODE b0 (port 1 from them) while a USB mouse is plugged, 0 when none is. Everything is written again after a reset.
+bool pot_pace(CoreCtx *c, const MouseSinkSpec *m)
+{
+    if (!pot_regs(m) || !g_lines) {
+        return false;
+    }
+    uint32_t now = c->io->now_ms();
+    if (!first && now - last_ms < m->interval_ms) {
+        return false;
+    }
+    int16_t x, y;
+    {
+        Guard g;
+        x = pot_x;
+        y = pot_y;
+    }
+    uint8_t vx = 0xFF, vy = 0xFF;
+    bool on = g_lines->lines(x, y, now, first, &vx, &vy);
+    bool wrote = false;
+    if (on && (first || mode_sent != 1 || vx != vx_sent || vy != vy_sent)) {
+        c->io->wr(m->reg_dx, vx);
+        c->io->wr(m->reg_dy, vy);
+        vx_sent = vx;
+        vy_sent = vy;
+        wrote = true;
+    }
+    uint8_t mode = on ? 1 : 0;
+    if (first || mode != mode_sent) {
+        c->io->wr(m->reg_btn, mode);                  // after the values: the generator never shows a stale pair
+        mode_sent = mode;
+    }
+    last_ms = now;
+    first = false;
+    return wrote;
+}
+
 }
 
 void mouse_sink_set_crit(MouseCrit *c)
@@ -35,12 +80,18 @@ void mouse_sink_set_pots(MousePots *pots)
     g_pots = pots;
 }
 
+void mouse_sink_set_lines(MousePotLines *lines)
+{
+    g_lines = lines;
+}
+
 void mouse_sink_reset()
 {
     pot_x = pot_y = 0;
     pot_joy = 0x1F;
     acc_dx = acc_dy = 0;
     btn = btn_sent = 0;
+    vx_sent = vy_sent = mode_sent = 0;
     last_ms = 0;
     first = true;
 }
@@ -82,14 +133,19 @@ void mouse_sink_motion(int dx, int dy, uint8_t buttons)
     }
     if (g_spec->kind == MOUSE_POT1351) {
         // the driver's own rule (HidMouseInterpreter::applyRelativeMotion): X adds, Y subtracts; the position wraps
-        pot_x = (int16_t)(pot_x + dx);
-        pot_y = (int16_t)(pot_y - dy);
+        {
+            Guard g;                                  // the poll's side reads it for the core's POT registers (pot_pace)
+            pot_x = (int16_t)(pot_x + dx);
+            pot_y = (int16_t)(pot_y - dy);
+        }
         uint8_t joy = 0x1F;
         if (buttons & 1) joy &= ~0x10;
         if (buttons & 2) joy &= ~0x01;
         if (buttons & 4) joy &= ~0x02;
         if (g_pots) {
-            g_pots->position(pot_x, pot_y);
+            if (!pot_regs(g_spec)) {
+                g_pots->position(pot_x, pot_y);
+            }
             if (joy != pot_joy) {
                 g_pots->buttons(joy);
             }
@@ -114,6 +170,9 @@ bool mouse_sink_pace(CoreCtx *c)
     const MouseSinkSpec *m = c->desc->mouse;
     if (!m) {
         return false;
+    }
+    if (m->kind == MOUSE_POT1351) {
+        return pot_pace(c, m);
     }
     uint32_t now = c->io->now_ms();
     if (!first && now - last_ms < m->interval_ms) {
