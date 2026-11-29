@@ -257,6 +257,14 @@ module layer2_c264 #(
     output wire win_port_we,
     // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
     input  wire [1:0] av_mode,
+    // T259 P7 (D21): the menu on the analogue picture: 0x4F0A b4 (cpu_clk), the pixel layer's scan-out (sys_clk) for the one av_port, the raster's own standard out
+    input  wire av_menu,
+    input  wire avx_hs,
+    input  wire avx_cs,
+    input  wire avx_de,
+    input  wire avx_v60,
+    input  wire [23:0] avx_rgb,
+    output wire av_v60,
     output wire [7:0] av_r,
     output wire [7:0] av_g,
     output wire [7:0] av_b,
@@ -332,7 +340,8 @@ module layer2_c264 #(
 
     // T259 P6: the TED's raster on the A/V port (RGB, or S-Video and composite), behind the timing guard
     c264_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode),
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .av_menu(av_menu),
+        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb), .av_v60(av_v60),
         .hs(av_hs), .vs(av_vs), .cs(av_cs), .de(av_de), .rgb(av_rgb),
         .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
     );

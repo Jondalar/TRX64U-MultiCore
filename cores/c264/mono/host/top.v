@@ -1403,6 +1403,11 @@ module top #(
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
     wire [1:0]  av_mode;                    // T259 P6: mode_req's 0x4F0A b1:0 (cpu_clk), for the core's analogue output in layer 2
+    // T259 P7 (D21): 0x4F0A b4 (cpu_clk) = the menu is shown: the core's av_port (layer 2, mono/c264_avout.v) then takes the pixel layer's scan-out (av_rgb.v in
+    // hdmi_out.v, avx_*) instead of the machine's raster. The scan-out fetches nothing while the menu is off (its mode 0); its standard is the raster's (av_v60).
+    wire        av_menu_c, av_v60;
+    wire        avx_hs, avx_cs, avx_de, avx_v60;
+    wire [23:0] avx_rgb;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1421,6 +1426,8 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
+        .av_menu(av_menu_c), .av_rmode(av_menu_c ? av_mode : 2'd0), .av_rstd(av_v60 ? 2'd2 : 2'd1), .vmode_sys(vmode_sys),
+        .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
     // T259 P6: the DAC takes the words on its CLK, the inverted sys_clk, half a clock after they change (the words are IOB flops in sys_clk)
@@ -1878,6 +1885,7 @@ module top #(
         .usr_access(usr_access),
         .vmode_sys(vmode_sys),
         .av_mode(av_mode),                  // T259 P6: the core's analogue output (layer2_extra, mono/core.toml)
+        .av_menu(av_menu_c), .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb), .av_v60(av_v60),   // T259 P7
         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB),
         .win_cram_addr(win_cram_addr),
         .win_cram_use(l2_win_cram_use),
