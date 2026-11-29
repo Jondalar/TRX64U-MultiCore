@@ -23,7 +23,7 @@
 #define VC20_FB_BASE    VC20_OFS(DRV_video_fb_base_ADDR)
 #define VC20_FB_STRIDE  VC20_OFS(DRV_video_fb_stride_ADDR)
 
-// the picture (T119): four buffers of 376 x 283 RGB565 at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
+// the picture (T119, T272): four buffers of 224 x 283 RGB565 at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
 #define VC20_FB_ADDR    DRV_video_fb_base_reset
 #define VC20_FB_STRIDE_BYTES DRV_video_fb_stride_reset
 

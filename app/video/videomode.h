@@ -90,6 +90,10 @@ int video_mode_index(int hdmi, int sys);
 // Where a picture of w x h source pixels goes in that frame: output size ow x oh and position, `bias` as for video_layout (source pixels, they
 // scale with the picture). Pure.
 void video_layout_scaled(int w, int h, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0);
+// T272 (#127): the same for a source pixel of the shape ax : ay (width : height; 0 or 1 : 1 is square, video_layout_scaled). Fit and Fill keep the shape
+// w * ax : h * ay; Integer is a whole factor per axis: the largest height factor that fits, the width factor the nearest whole number to it times ax / ay,
+// both lowered together until the width fits (the VIC-20's 5 : 3 at 1080p: 5 x 3). Pure.
+void video_layout_aspect(int w, int h, int ax, int ay, int hdmi, int sys, int scale_mode, int bias_x, int bias_y, int *ow, int *oh, int *x0, int *y0);
 // T164 WP16 (G2, G14): the gateware's request (0x4F00) and status (0x4F04..) registers in the overlay window, which every core has through the host.
 // The status tells the gateware from an old host (magic), and when a requested mode is up. The access goes through GwIo so a test can play the
 // register file; the board's wrapper below supplies the real one. Offsets are bytes of the overlay window.

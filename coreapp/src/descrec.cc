@@ -471,7 +471,9 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             }
             out->has_core = true;
         } else if (id == 2) {
-            NEED(19);
+            if (len != 76 && len != 84) {                                     // 19 words, or 21 with the pixel aspect (T272)
+                return r.fail("description record, section %s: %u bytes, 76 or 84 expected", nm, (unsigned)len);
+            }
             VideoDesc &v = out->sec->video;
             memset(&v, 0, sizeof(v));
             v.w = SW(0); v.h = SW(1);
@@ -482,12 +484,14 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             FreezeDesc &f = out->sec->freeze;
             memset(&f, 0, sizeof(f));
             uint32_t fr = SW(15), fm = SW(16), ft = SW(17), fw = SW(18);
+            uint32_t ax = len == 84 ? SW(19) : 0, ay = len == 84 ? SW(20) : 0;
             bool no_pic = scale == 0 && !(v.w | v.h | (uint32_t)v.x0 | (uint32_t)v.y0 | v.fb_base | v.fb_stride | nbuf | bpp | pxfmt | h60 | reg[0] | reg[1] | reg[2] | reg[3]);   // no picture of the core's own: the host's scaler shows it, the record holds a freeze alone
             if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
-                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1) {
+                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len == 84 && (no_pic || ax < 1 || ax > 15 || ay < 1 || ay > 15))) {
                 return r.fail("description record, section %s: a number is out of range", nm);
             }
             v.scale = (uint8_t)scale; v.nbuf = (uint8_t)nbuf; v.bpp = (uint8_t)bpp; v.pxfmt = (uint8_t)pxfmt; v.h60 = (uint16_t)h60;
+            v.aspect_x = (uint8_t)ax; v.aspect_y = (uint8_t)ay;
             v.reg_latest = (uint16_t)reg[0]; v.reg_seq = (uint16_t)reg[1]; v.reg_fb_base = (uint16_t)reg[2]; v.reg_fb_stride = (uint16_t)reg[3];
             f.reg_status = (uint16_t)fr; f.mask = (uint8_t)fm; f.timeout_ms = (uint16_t)ft; f.word = fw != 0;
             out->sec->has_video = true;

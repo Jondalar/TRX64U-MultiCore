@@ -221,6 +221,9 @@ struct VideoDesc {
     // Last in the record, so the positional initialisers stay as they are.
     uint8_t pxfmt;
     uint16_t h60;
+    // T272 (#127): the shape of one source pixel, width : height (the VIC-20's 5 : 3); 0 : 0 is square. The gateware path lays the picture out with it
+    // (video_layout_aspect: Integer is a whole factor per axis), so a frame buffer holds the machine's pixels 1:1. The two bytes fill the struct's tail padding.
+    uint8_t aspect_x, aspect_y;
     uint32_t stride_bytes() const { return pxfmt == 3 ? 16 * ((w + 31) / 32) : w * pixel_bytes(); }
 };
 

@@ -2,7 +2,7 @@
 -- as the KERNAL does, white background, cyan border, every screen code on the screen, a character set of non-repeating patterns
 -- written through the app's ROM block window - no Commodore ROM is involved) and writes its picture to the model of the host's e_ port.
 -- A reference picture is taken independently from the 6561's own outputs (colour number, hblank, vblank at every pixel enable, the
--- bench's own palette and its own rule for three VIC-20 pixels -> five frame buffer pixels); every complete frame the core reports is
+-- bench's own palette, one frame buffer pixel per VIC-20 pixel since T272); every complete frame the core reports is
 -- compared pixel by pixel with it, in the buffer the core names. Also checked: the registers (FB_BASE / FB_STRIDE written through
 -- the app's window and read back, FB_LATEST and FRAME_SEQ follow the reports), every command on the e_ port is a plain write
 -- (cmd 0, data with the command, mask 0, 16-byte aligned, inside the four buffers), no line was late, the buffers go round, and
@@ -79,8 +79,8 @@ architecture sim of tb_vc20_pixw is
     return std_logic_vector(to_unsigned((r * 2 + r / 8) * 2048 + (g * 4 + g / 4) * 32 + (b * 2 + b / 8), 16));
   end function;
 
-  constant WIN_X0 : integer := 2;            -- the bench's window: the first frame buffer pixel is the third of the line
-  constant NCOL   : integer := 376;
+  constant WIN_X0 : integer := 2;            -- the bench's window: the first frame buffer pixel is the third VIC-20 pixel of the line
+  constant NCOL   : integer := 224;
   constant NROW   : integer := 283;
   constant WPR    : integer := NCOL / 8;     -- words a row
   constant BUFW   : integer := 16#4000#;     -- words a buffer (stride 0x40000 bytes)
@@ -130,7 +130,7 @@ begin
     variable hb_prev : std_logic := '1';
     variable seq_prev : std_logic_vector(7 downto 0) := (others => '0');
     variable w : integer;
-    variable bad, f, p, sel, buf, nb, nbk, nt, ncy : integer;
+    variable bad, p, buf, nb, nbk, nt, ncy : integer;
     variable word : std_logic_vector(127 downto 0);
     variable got, exp : std_logic_vector(15 downto 0);
     variable rep_n : integer := 0;
@@ -172,13 +172,7 @@ begin
         bad := 0; nbk := 0; nb := 0; nt := 0; ncy := 0; shown := 0;
         for r in 0 to NROW - 1 loop
           for c in 0 to NCOL - 1 loop
-            f := c + WIN_X0;
-            case f mod 5 is
-              when 0 | 1 => sel := 0;
-              when 2     => sel := 1;
-              when others => sel := 2;
-            end case;
-            p := 3 * (f / 5) + sel;
+            p := c + WIN_X0;
             exp := rgb565(PAL(ref(r, p)));
             word := ddr(buf * BUFW + r * WPR + c / 8);
             got := word(((c mod 8) + 1) * 16 - 1 downto (c mod 8) * 16);

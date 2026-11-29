@@ -62,25 +62,34 @@ void Video::set_rows(uint32_t h)
     }
 }
 
+// T272: the width's factor that goes with the height's factor s for the descriptor's pixel aspect (video_layout_aspect's Integer rule); s for a square pixel
+static int width_factor(const VideoDesc &d, int s)
+{
+    if (!d.aspect_x || !d.aspect_y) return s;                         // 0 on either side = square, as video_layout_aspect's fallback
+    const int ax = d.aspect_x, ay = d.aspect_y;
+    const int sx = (2 * s * ax + ay) / (2 * ay);
+    return sx < 1 ? 1 : sx;
+}
+
 int Video::wanted_hdmi() const
 {
     if (own_picture()) {                           // own picture: no wish
         return -1;
     }
     const VideoDesc &p = pic_ ? prim_ : d_;        // the descriptor's own picture, also while the alternative is on
-    return video_mode_fits(p.w * pref_scale_, p.h * pref_scale_, false);
+    return video_mode_fits(p.w * width_factor(p, pref_scale_), p.h * pref_scale_, false);
 }
 
-// The descriptor's x0/y0 are for 1920 x 1080. What they hold beyond the centre is the core's own
-// offset (the Atari's 14 hires pixels); keep it in source pixels so it can follow into any mode.
+// The descriptor's x0/y0 are for 1920 x 1080, with `scale` as the height's factor (and the width's, or for a pixel that is not square the one width_factor gives).
+// What they hold beyond the centre is the core's own offset (the Atari's 14 hires pixels); keep it in source pixels so it can follow into any mode.
 void Video::init_bias()
 {
     int fw = 0, fh = 0;
     video_mode_size(VID_HDMI_1080P, &fw, &fh);
-    int s = d_.scale ? d_.scale : 1;
-    bias_x_ = (d_.x0 - (fw - (int)d_.w * s) / 2) / s;
+    int s = d_.scale ? d_.scale : 1, sx = width_factor(d_, s);
+    bias_x_ = (d_.x0 - (fw - (int)d_.w * sx) / 2) / sx;
     bias_y_ = (d_.y0 - (fh - (int)d_.h * s) / 2) / s;
-    ow_ = d_.w * (uint32_t)s;                      // gateware: until set_mode says otherwise, the descriptor's own size
+    ow_ = d_.w * (uint32_t)sx;                     // gateware: until set_mode says otherwise, the descriptor's own size
     oh_ = d_.h * (uint32_t)s;
 }
 
@@ -207,7 +216,7 @@ void Video::select_picture(int n)
         d_ = prim_;
         bias_x_ = prim_bx_;
         bias_y_ = prim_by_;
-        ow_ = d_.w * (uint32_t)(d_.scale ? d_.scale : 1);
+        ow_ = d_.w * (uint32_t)width_factor(d_, d_.scale ? d_.scale : 1);
         oh_ = d_.h * (uint32_t)(d_.scale ? d_.scale : 1);
         vw_ = d_.w;
         vh_ = d_.h;
@@ -233,7 +242,7 @@ int Video::set_mode(int hdmi, int sys)
     if (gw_) {
         int ow = 0, oh = 0, x0 = 0, y0 = 0;
         alt_height(sys);
-        video_layout_scaled((int)d_.w, (int)d_.h, hdmi, sys, scale_mode_, bias_x_, bias_y_, &ow, &oh, &x0, &y0);
+        video_layout_aspect((int)d_.w, (int)d_.h, d_.aspect_x, d_.aspect_y, hdmi, sys, scale_mode_, bias_x_, bias_y_, &ow, &oh, &x0, &y0);   // T272: per axis for a pixel that is not square
         bool moved = (uint32_t)ow != ow_ || (uint32_t)oh != oh_ || x0 != d_.x0 || y0 != d_.y0;
         ow_ = (uint32_t)ow;
         oh_ = (uint32_t)oh;

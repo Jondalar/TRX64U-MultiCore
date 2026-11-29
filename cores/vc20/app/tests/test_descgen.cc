@@ -194,6 +194,7 @@ static void compare(const CoreDesc &want, const CoreDesc &got)
     EQN("video reg_latest", va.reg_latest, vb.reg_latest); EQN("video reg_seq", va.reg_seq, vb.reg_seq);
     EQN("video reg_fb_base", va.reg_fb_base, vb.reg_fb_base); EQN("video reg_fb_stride", va.reg_fb_stride, vb.reg_fb_stride);
     EQN("video bpp", va.bpp, vb.bpp); EQN("video pxfmt", va.pxfmt, vb.pxfmt); EQN("video h60", va.h60, vb.h60);
+    EQN("video aspect_x", va.aspect_x, vb.aspect_x); EQN("video aspect_y", va.aspect_y, vb.aspect_y);
     EQN("freeze reg_status", want.freeze.reg_status, got.freeze.reg_status);
     EQN("freeze mask", want.freeze.mask, got.freeze.mask);
     EQN("freeze timeout_ms", want.freeze.timeout_ms, got.freeze.timeout_ms);
