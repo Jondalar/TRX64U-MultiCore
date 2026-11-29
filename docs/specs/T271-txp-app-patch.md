@@ -79,6 +79,13 @@ To be written with Alex.
 - **D4 (Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
   the `.txp` to `<core folder>/configs/<name>.txp` (the core folder: the entry's path without its extension, for a `.ue2` / `.cfw` as for a
   `.cor`). The Config menu lists it there next to the `.cfg` files; the original on the stick may go (P2).
+- **D5 (Alex, 2026-11-29; translated: "Yes, but then the core menu needs 'valid txps' and something to choose from, doesn't it?", to: may a
+  `.txp` be a core's default config, so the countdown boots the patch).** Yes. The choice is the one configs have today: the Config overlay
+  lists `<core folder>/configs/` (`host_core_cfgov.cc`), its default key makes the selected row the entry's auto config (`hc_cfgov_default`,
+  the seventh field of `core=` in `boot.cfg`), the menu editor's row cycles it (`HCA_ENTRY_DEFCFG_PREV/NEXT`), its delete key removes it.
+  New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has the `.txp`'s `bit_sha256` (the user may
+  have replaced the `.ue2` with a newer firmware); one that no longer fits is greyed with its reason and can neither start nor be the default.
+  The D2 question (ESP32 older or unknown) stops the countdown too and waits for the key (P3).
 
 ## §4 Out
 
