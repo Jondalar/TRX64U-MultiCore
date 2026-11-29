@@ -126,6 +126,9 @@ int main(int argc, char **argv)
     CHECK(descrec_has_block(d, "cart_flash") && descrec_has_block(d, "mixer"));               // the record's alone
     CHECK(!descrec_has_block(0, "cart_flash") && !descrec_has_block(0, "mixer"));
     CHECK(descrec_has_block(0, "c64cart") && descrec_has_block(d, "c64cart"));                // the linked TOML A's, with and without a record
+    // c64cart_lib_core's case (c64cart_exports.cc, not in this native build): a bundle without a record on an app linked with c64cart turns the port on, as F7 (run.cc) does
+    const DescRecord *none = 0;
+    CHECK(descrec_has_block(none, "c64cart"));
     CHECK(!descrec_has_block(0, "nope") && !descrec_has_block(d, "nope") && !descrec_has_block(d, 0) && !descrec_has_block(0, 0));
     delete d;
 
