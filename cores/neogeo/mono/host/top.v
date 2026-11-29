@@ -1451,7 +1451,9 @@ module top #(
         else if (l2_av_hs && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
     end
     wire        av_ok;
-    av_guard av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
+    // T259 D24: the band starts at 14 kHz, not 15: av_retime replays the machine's mean line, its stalls included, so a stalling field can
+    // make the line longer than 15.625 kHz allows (4 % stalled = 15.0 kHz)
+    av_guard #(.LINE_MIN(14000)) av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
     av_port #(.DSP(1)) av_out (
         .clk(sys_clk), .mode((av_ok || av_sel) ? av_md2 : 2'd0), .vmode(vmode_sys), .v60(av_sel ? avx_v60 : av_v60),
         .hs(av_sel ? avx_hs : l2_av_hs), .cs(av_sel ? avx_cs : l2_av_cs), .de(av_sel ? avx_de : l2_av_de), .rgb(av_sel ? avx_rgb : l2_av_rgb),

@@ -8,7 +8,7 @@
 ../cores/zxnext/gen/zxnext.v
 ../cores/zxnext/layer2_zxnext.v
 ../cores/zxnext/mono/zxnext_avout.v
-../cores/zxnext/trx/av_xclk.v
+../cores/zxnext/trx/av_retime.v
 ../cores/zxnext/trx/zxn_audio.v
 ../cores/zxnext/trx/zxn_clk.v
 ../cores/zxnext/trx/zxn_core.v
