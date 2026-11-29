@@ -101,3 +101,6 @@ the check sits in the compiler every core's TOML already passes, no new CI step.
   (`menu.pad_map_1`, `menu.pad_map_2`, `menu.pad_map_port`). `tools/test_descrec.py` class `InputTab` (S5): every desc.toml of the tree passes, and a row
   outside the tab, other swap values, another mouse label and another task name are each refused.
 - Manual: 11.1.12a (the Input tab), the C16 / Plus/4 values in 11.5.3.
+- **Render floors** (`cores/<core>/app/tests/render.h`, 12 cores): the walk counts fall where rows left the core's first tab, and a tab of one row is
+  not walked (`tests/coreapp/render/render.cc:643`, `n < 2`): the NES's first tab and the Input tab of the Atari, C16 and CPC. Set to the counts of the walk
+  (2026-11-29, branch run 46236550665 red on the ZX's: `39 marked rows, 39 legends`, `18 value changes`); every rule check of the walks: 0 failed.
