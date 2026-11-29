@@ -16,9 +16,14 @@ av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not t
 
 T259 P6 timing (2026-11-28, run 46184832797): hdmi_out.v registers the encoder's e_fwm1 and e_ey (static sums of the timing's values; snes WNS -0.099 ns on mtim yact0 -> the encoder's packet CE). This copy only.
 
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/pix_layer.v as it is (the only difference to the older copy was the A/V requester, the av_*
+exports and the a_* request port, 77 lines). av_rgb.v added: a copy of host/av_rgb.v (parameter PORT: 0 = no av_port inside, its words leave on x_hs / x_cs / x_de / x_v60 / x_rgb; HT4 from (s60, vmode); HA0 332) unchanged, line buffers in block RAM (the build then sits at 75 of 75 RAMB tiles). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
+mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). top.v switches the one av_port between the machine's raster (av_guard, as before) and the scan-out (av_menu two flops into sys_clk, plain mode, no guard).
+
 Files:
 app_i2c.v
 app_input.v
+av_rgb.v
 bling_io.v
 bling_keyboard.v
 bootrom_pkg.vhd
