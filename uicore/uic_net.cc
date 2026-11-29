@@ -34,6 +34,11 @@ static bool token_matches(UicService *s, const char *given)
     return uic_ct_equal(b, c);
 }
 
+bool uic_token_ok(UicService *s, const char *t)
+{
+    return s && s->port.file_save && token_matches(s, t);
+}
+
 int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx)
 {
     if (!s->port.file_save) return 0;               // a build without a token (benches of other parts)

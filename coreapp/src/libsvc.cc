@@ -662,6 +662,12 @@ struct LibSvc {
         l->host_->leave();
         return l->base_net_->close(h);
     }
+    // Base 4.1: the token is the base's; nothing of it goes on an image's account
+    static bool net_token_ok(const char *t)
+    {
+        const SvcNet *n = L()->base_net_;
+        return n && n->size >= offsetof(SvcNet, token_ok) + sizeof(n->token_ok) && n->token_ok && n->token_ok(t);
+    }
     static int net_recv(int h, void *buf, int len) { const SvcNet *n = L()->base_net_; return n && n->recv ? n->recv(h, buf, len) : -1; }
     static int net_send(int h, const void *buf, int len) { const SvcNet *n = L()->base_net_; return n && n->send ? n->send(h, buf, len) : -1; }
     static int net_wait(const int *handles, int n, uint32_t timeout_ms) { const SvcNet *t = L()->base_net_; return t && t->wait ? t->wait(handles, n, timeout_ms) : -1; }
@@ -761,6 +767,7 @@ void LibLoader::add_services()
     net_.connect = LibSvc::net_connect;
     net_.resolve = LibSvc::net_resolve;
     net_.announce = LibSvc::net_announce;
+    net_.token_ok = LibSvc::net_token_ok;
     job_.size = sizeof(job_);
     job_.start = LibSvc::job_start;
     job_.cancelled = LibSvc::job_cancelled;

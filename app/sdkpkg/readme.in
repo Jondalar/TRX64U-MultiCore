@@ -97,7 +97,7 @@ is a call the base makes itself. The library that is the whole code of a core is
 This package is base API @ABI_MAJOR@.@ABI_MINOR@. The same number is `U2A_ABI_MAJOR` and `U2A_BASE_MINOR` in `include/libfmt.h`, the `base_api` line of
 `base/version.toml` (the base of this package), and the `base_api` line of `VERSION`. A file says in `LIB_NEEDS` (`APP_NEEDS`)
 (`base>=@ABI_MAJOR@.@ABI_MINOR@`) which base API it needs; the loader refuses a file that needs a newer base, with a message that names both versions
-("needs base 4.1, this base is 4.0"), and a file built for another major (a file of major 3 is refused: build it again against this package).
+("needs base 4.2, this base is 4.1"), and a file built for another major (a file of major 3 is refused: build it again against this package).
 
 The public headers of this package are the files of `include/`. Their content hash, comments and blanks left out, starts with `@API_HASH@`.
 In the source repository a lock file holds that hash for every version, and the lint is red when the headers of a released version change. There is one base minor per SDK release: what is added before the release stays under the coming minor (SDK 0.2.0 is base 3.2).
@@ -262,6 +262,18 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   and RETURN call back on the menu task, RETURN on an action row closes the list and answers the row, ESC closes it): the dialog of a panel of registers that comes from a file at run
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
+
+## What is new in 0.6.1 (base API 4.1, T268)
+
+The base API is 4.1 (4.0 is released with SDK 0.6.0 and stays as it was). A library built against 4.0 loads and runs on 4.1 unchanged.
+
+- **`api->net->token_ok` (`api.md` 4.8.16).** A library's own socket (the monitor of trx64u) checks a client's token against the UI service's token, once per connection.
+- **The Ultimate's REST routes (`api.md` 5.7).** `/v1/info` carries the Ultimate's members and `trx64`; `GET /v1/version`; the runners take an upload (`POST`, raw,
+  chunked or `multipart/form-data`, into a managed temp file on Temp; 413 above its free space, 507 on a failed write); `runners:run_crt` calls `crt.run`,
+  `runners:load_prg` calls `prg.load_reset`; `/v1/drives` and drive A's mount (file or upload), remove, on, off, reset; the video, audio and debug streams;
+  `machine:poweroff` (`machine.power_off`); `machine:input` (keyboard, joystick, mouse); the apps rows answer 423 while a runtime port is announced. A wrong
+  `X-Password` is 403 `{"errors":["Forbidden."]}`. A library registers the operation a row names to make it work; a row without one answers 501.
+- **The token is the consent.** A request that carries the token runs every row unasked, a destructive one included; `POST /v1/ops/<name>` and the menu keep asking.
 
 ## Licence
 

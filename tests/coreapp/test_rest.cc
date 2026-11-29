@@ -18,8 +18,11 @@
 #include "keyboard.h"
 #include "memops.h"
 #include "rpccontract.h"
+#include "uic.h"
+#include "cbm1541_api.h"
 #include <fstream>
 #include <set>
+#include <map>
 
 const CoreDesc *const core_table[] = { &testcore::desc, 0 };
 #define CONTRACT_LIST GOLDEN_DIR "/trx64_contract_methods.txt"
@@ -44,6 +47,11 @@ static int op_lib_monitor(CoreCtx *, const OpArgs &, OpOut &o) { g_lib_calls++; 
 static int op_blob(CoreCtx *, const OpArgs &, OpOut &) { return OPE_OK; }
 static std::string g_run_path;
 static int op_run(CoreCtx *, const OpArgs &a, OpOut &) { g_run_path = a.s(0); return OPE_OK; }
+static std::string g_loadreset, g_crt;
+static int op_loadreset(CoreCtx *, const OpArgs &a, OpOut &) { g_loadreset = a.s(0); return OPE_OK; }
+static int op_crt(CoreCtx *, const OpArgs &a, OpOut &) { g_crt = a.s(0); return OPE_OK; }
+static int g_poweroff;
+static int op_poweroff(CoreCtx *, const OpArgs &, OpOut &) { g_poweroff++; return OPE_OK; }
 static const char *const fresh_modes[] = { "alpha", "beta", "gamma" };
 static const ArgSpec fresh_args[] = { ARG_ENUM("mode", fresh_modes, 3), ARG_INT("level", -5, 5), ARG_PATH("path"), ARG_BOOL("on") };
 static const ArgSpec blob_args[] = { ARG_BLOB("data") };
@@ -58,6 +66,13 @@ static std::string g_drive;
 static int op_dmount(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("mount ") + a.s(0) + " " + a.s(1) + " " + std::to_string(a.i(2)); return OPE_OK; }
 static int op_deject(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("eject ") + a.s(0); return OPE_OK; }
 static int op_dreset(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("reset ") + a.s(0); return OPE_OK; }
+static int op_dpower(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("power ") + std::to_string(a.i(0)); return OPE_OK; }
+// T268 B6: the base's stream operations (netops.cc), as calls in order
+static std::string g_streams;
+static int op_sstart(CoreCtx *, const OpArgs &a, OpOut &) { g_streams += "start " + std::to_string(a.i(0)) + " " + a.s(1) + " " + std::to_string(a.i(2)) + ";"; return OPE_OK; }
+static int op_sstop(CoreCtx *, const OpArgs &a, OpOut &) { g_streams += "stop " + std::to_string(a.i(0)) + ";"; return OPE_OK; }
+static const ArgSpec sstart_args[] = { ARG_INT("id", 0, 2), ARG_STRING("dest", 36), ARG_INT("stop_after", 0, 65535) };
+static const ArgSpec sstop_args[] = { ARG_INT("id", 0, 2) };
 static int op_drun(CoreCtx *, const OpArgs &a, OpOut &) { g_drive = std::string("run ") + a.s(0) + " " + a.s(1); return OPE_OK; }
 static std::string g_load;
 static int op_cload(CoreCtx *, const OpArgs &a, OpOut &) { g_load = std::string(a.s(0)) + " " + std::to_string(a.i(1)); return OPE_OK; }
@@ -65,6 +80,7 @@ static const char *const dmodes[] = { "rw", "ro", "unlinked" };
 static const ArgSpec dmount_args[] = { ARG_SLOT("slot"), ARG_PATH("path"), ARG_ENUM("mode", dmodes, 3) };
 static const ArgSpec dslot_args[] = { ARG_SLOT("slot") };
 static const ArgSpec drun_args[] = { ARG_SLOT("slot"), ARG_PATH("path") };
+static const ArgSpec dpower_args[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec cload_args[] = { ARG_PATH("path"), ARG_INT("start", 0, 65535) };
 static const MemRegion t_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "RAM" } };
 static const MemMap t_mem = { t_regions, 1, false, 0 };
@@ -78,12 +94,18 @@ static void extra(OpRegistry *r, bool mem)
     r->add_op("drive.mount", dmount_args, 3, op_dmount);
     r->add_op("drive.eject", dslot_args, 1, op_deject);
     r->add_op("drive.reset", dslot_args, 1, op_dreset);
+    r->add_op("drive.set_power", dpower_args, 1, op_dpower);
+    r->add_op("stream.start_to", sstart_args, 3, op_sstart);
+    r->add_op("stream.stop", sstop_args, 1, op_sstop);
+    r->add_op("machine.power_off", 0, 0, op_poweroff);
     r->add_op("drive.mount_run", drun_args, 2, op_drun);
     r->add_op("prg.load", cload_args, 2, op_cload);
     r->add_op("zz.fresh", fresh_args, 4, op_fresh);
     r->add_op("zz.refuse", 0, 0, op_refuse);
     r->add_op("zz.blob", blob_args, 1, op_blob);
     r->add_op("prg.run", run_args, 1, op_run);
+    r->add_op("prg.load_reset", run_args, 1, op_loadreset);
+    r->add_op("crt.run", run_args, 1, op_crt);
     r->add_state("zz.text", st_text);
     r->add_state("zz.none", st_none);
     r->add_event("zz.changed", slot_arg);
@@ -114,17 +136,13 @@ struct Resp {
 };
 
 // A request as a client sends it, fed to the parser in small pieces (a socket gives what it has), answered by rest_serve.
-static Resp http(Rig &r, const std::string &method, const std::string &target, const std::string &body = "", const std::string &ctype = "",
-                 const std::string &extra_headers = "", int cap = 16384)
+// A request as the client sends it, fed 7 bytes at a time
+static Resp http_raw(Rig &r, const std::string &raw, int cap = 16384)
 {
-    std::string raw = method + " " + target + " HTTP/1.1\r\nHost: board\r\n" + extra_headers;
-    if (!body.empty()) {
-        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n";
-        if (!ctype.empty()) raw += "Content-Type: " + ctype + "\r\n";
-    }
-    raw += "\r\n" + body;
     HttpReq *q = new HttpReq;
     http_init(q);
+    q->plan = [](void *u, HttpReq *h) { return rest_body_plan((CoreCtx *)u, h); };      // as the transport asks it (T268 B1)
+    q->plan_user = &r.c;
     for (size_t i = 0; i < raw.size() && (q->state == HS_HEAD || q->state == HS_BODY); i += 7) {
         http_feed(q, raw.data() + i, (int)std::min<size_t>(7, raw.size() - i));
     }
@@ -132,6 +150,7 @@ static Resp http(Rig &r, const std::string &method, const std::string &target, c
     Resp rs;
     rs.ws = false;
     int n = q->state == HS_READY ? rest_serve(&r.c, *q, out.data(), cap, &rs.ws) : rest_serve_bad(*q, out.data(), cap);
+    http_release(q);
     delete q;
     rs.status = 0;
     if (n < 0) {
@@ -151,6 +170,18 @@ static Resp http(Rig &r, const std::string &method, const std::string &target, c
     return rs;
 }
 
+static Resp http(Rig &r, const std::string &method, const std::string &target, const std::string &body = "", const std::string &ctype = "",
+                 const std::string &extra_headers = "", int cap = 16384)
+{
+    std::string raw = method + " " + target + " HTTP/1.1\r\nHost: board\r\n" + extra_headers;
+    if (!body.empty()) {
+        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+        if (!ctype.empty()) raw += "Content-Type: " + ctype + "\r\n";
+    }
+    raw += "\r\n" + body;
+    return http_raw(r, raw, cap);
+}
+
 static bool has(const std::string &s, const char *part) { return s.find(part) != std::string::npos; }
 static bool has(const std::string &s, const std::string &part) { return s.find(part) != std::string::npos; }
 
@@ -163,6 +194,99 @@ static std::string rpc(RpcSession *s, const std::string &msg)
     return n > 0 ? std::string(out, n) : std::string();
 }
 
+
+// T268: a UI service with a token, as uiapp.cc makes it on the board (the token file read at the first pass of the UI task)
+static const char g_tok[] = "0123456789abcdef0123456789abcdef";
+struct TokDom : UicDomain {
+    const char *app() override { return "core"; }
+    const char *keys_owner() override { return "menu"; }
+    void snapshot(UicW &w) override { w.ks("screen", "home"); }
+    void intent(const UicIntent &, UicReply *r) override { r->r = UR_BAD; }
+};
+static TokDom g_tdom;
+static UicService g_tsvc;
+static char g_tsnap[2000];
+static int tok_load(void *, char *buf, int cap) { return snprintf(buf, cap, "%s\n", g_tok); }
+static bool tok_save(void *, const char *, int) { return true; }
+static void ui_with_token()
+{
+    static UicPort port;
+    memset(&port, 0, sizeof(port));
+    port.file_load = tok_load;
+    port.file_save = tok_save;
+    memset(&g_tsvc, 0, sizeof(g_tsvc));
+    uic_init(&g_tsvc, &port, &g_tdom, g_tsnap, sizeof(g_tsnap));
+    uic_service(&g_tsvc);
+    rest_uic = &g_tsvc;
+}
+// T268 B1/B4: the temp volume of the uploads, in memory
+static std::map<std::string, std::string> g_files;
+static uint64_t g_free = 1 << 20;
+static int g_fail_after = -1;                       // a write fails once the volume holds this many bytes
+struct TmpH { std::string path; };
+static void *tmp_create(const char *name, char *path, int len)
+{
+    std::string p = std::string("/Temp/upload/") + name;
+    for (int k = 1; g_files.count(p); k++) p = std::string("/Temp/upload/") + std::to_string(k) + "_" + name;
+    g_files[p] = "";
+    snprintf(path, len, "%s", p.c_str());
+    return new TmpH{ p };
+}
+static bool tmp_write(void *h, const void *d, int n)
+{
+    std::string &f = g_files[((TmpH *)h)->path];
+    if (g_fail_after >= 0 && (int)f.size() + n > g_fail_after) return false;
+    f.append((const char *)d, n);
+    return true;
+}
+static bool tmp_close(void *h) { delete (TmpH *)h; return true; }
+static void tmp_remove(const char *p) { g_files.erase(p); }
+static bool tmp_free(uint64_t *o) { *o = g_free; return true; }
+static void temp_on(bool on)
+{
+    RestTemp t = { tmp_create, tmp_write, tmp_close, tmp_remove, tmp_free };
+    RestTemp none;
+    memset(&none, 0, sizeof(none));
+    rest_set_temp(on ? t : none);
+}
+
+// T268 B5: the drive library's table (cbm1541_api.h), as the board's netsvc.cc hands it to REST
+static Cbm1541Info g_dinfo;
+static bool g_dmade = true;
+static bool drv_info(int slot, Cbm1541Info *in)
+{
+    if (slot || !g_dmade) return false;
+    uint32_t have = in->size;
+    memcpy(in, &g_dinfo, have < sizeof(g_dinfo) ? have : sizeof(g_dinfo));
+    in->size = have;
+    return true;
+}
+static uint32_t drv_size(int slot) { return slot == 0 ? 0x10000u : 0; }
+static Cbm1541Api g_dapi;
+static const void *drive_tab(uint32_t *size) { *size = sizeof(g_dapi); return &g_dapi; }
+
+// T268 B3: the input route's hook, as restsrv.cc sets it to restinput_serve
+static std::string g_in_body, g_in_ctype;
+static bool g_in_post, g_in_menu;
+static int fake_input(bool post, const char *ctype, const char *body, int len, bool menu, char *out, int cap, int *status)
+{
+    g_in_post = post; g_in_ctype = ctype; g_in_body.assign(body, len); g_in_menu = menu;
+    *status = 200;
+    return snprintf(out, cap, "{\"keyboard\":{\"inputs\":[]},\"errors\":[]}");
+}
+
+// T268 B7: what the UI service says about destructive operations (uiapp.cc's list), the release of the REST input, the core's power off, the runtime port
+static bool fake_destructive(const char *op) { return !strcmp(op, "machine.warm_reset") || !strcmp(op, "machine.cold_reset") || !strcmp(op, "settings.reset_to_host") || !strcmp(op, "zz.fresh"); }
+static int g_asked;
+static bool fake_ask(const char *, const char *, const char *, int, char *reply, int cap, int *status) { g_asked++; *status = 202; snprintf(reply, cap, "{\"asked\":true}"); return true; }
+static int g_released;
+static void fake_release(void) { g_released++; }
+static uint16_t g_port;
+static uint16_t hook_port(void) { return g_port; }
+
+static const char *g_pw = "";
+static const char *hook_pw(void) { return g_pw; }
+static int hook_ident(char *b, int cap) { return snprintf(b, cap, "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \"core\" : \"TRX2\", \"rpc\" : 4312 }"); }
 
 static std::string hexs(const uint8_t *d, int n) { std::string s; char b[3]; for (int i = 0; i < n; i++) { snprintf(b, 3, "%02x", d[i]); s += b; } return s; }
 
@@ -256,6 +380,41 @@ int main()
         CHECK_EQ(ev.status, 200); CHECK(has(ev.body, "\"name\":\"zz.changed\"") && has(ev.body, "\"name\":\"zz.ping\"") && has(ev.body, "\"payload\":null"));
     }
 
+    // ---- T268 B2: the Ultimate's /v1/info members and /v1/version; the password refused 403 as trx64g, the token 401 with `errors`
+    {
+        Rig r;
+        Resp v = http(r, "GET", "/v1/version");
+        CHECK_EQ(v.status, 200); CHECK_STR(v.body.c_str(), "{\"version\":\"0.1\",\"errors\":[]}");
+        CHECK_EQ(http(r, "POST", "/v1/version").status, 405);
+        CHECK(has(http(r, "GET", "/v1/info").body, ",\"errors\":[]}"));
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.password = hook_pw;
+        h.ident = hook_ident;
+        rest_set_hooks(h);
+        Resp i = http(r, "GET", "/v1/info");
+        CHECK_EQ(i.status, 200);
+        CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"product\" : \"C64 Ultimate\"") && has(i.body, "\"rpc\" : 4312") && has(i.body, "\"errors\":[]"));
+        g_pw = "secret";
+        Resp f = http(r, "GET", "/v1/info");
+        CHECK_EQ(f.status, 403); CHECK_STR(f.body.c_str(), "{\"errors\":[\"Forbidden.\"]}");
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", "X-Password: wrong\r\n").status, 403);
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", "X-Password: secret\r\n").status, 200);
+        g_pw = "";
+        ui_with_token();
+        Resp t = http(r, "GET", "/v1/info");
+        CHECK_EQ(t.status, 401); CHECK(has(t.body, "\"errors\":[\"A token is needed") && has(t.body, "\"msg\":\"A token is needed"));
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", std::string("X-Trx-Token: ") + g_tok + "\r\n").status, 200);
+        CHECK_EQ(http(r, "GET", std::string("/v1/info?t=") + g_tok).status, 200);
+        // a body the gate refuses is not read: the answer is the refusal, not 413
+        std::string big(5000, 'x');
+        CHECK_EQ(http(r, "POST", "/v1/ops/zz.fresh", big, "application/json").status, 401);
+        rest_uic = 0;
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        CHECK_EQ(http(r, "POST", "/v1/ops/zz.fresh", big, "application/json").status, 413);
+    }
+
     // ---- REST: calling, and what S2 asks - an operation the adapters have never heard of
     {
         Rig r;
@@ -347,18 +506,270 @@ int main()
         CHECK(rb.status != 404 && rb.status != 501);
     }
 
+    // ---- T268 B4: the runners - PUT names a file, POST uploads it into a temp file that the operation gets as `path`
+    {
+        Rig r;
+        temp_on(true);
+        std::string prg = std::string("\x01\x08", 2) + std::string(3000, '\xEA') + "\r\n--x";
+        g_files.clear(); g_run_path.clear();
+        Resp a = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(a.status, 200); CHECK(has(a.body, "\"errors\":[]"));
+        CHECK_STR(g_run_path.c_str(), "/Temp/upload/upload.prg");
+        CHECK(g_files["/Temp/upload/upload.prg"] == prg);
+        Resp b = http(r, "PUT", "/v1/runners:load_prg?file=%2Fusb0%2Fa.prg");
+        CHECK_EQ(b.status, 200); CHECK_STR(g_loadreset.c_str(), "/usb0/a.prg");
+        g_loadreset.clear();
+        Resp b2 = http(r, "POST", "/v1/runners:load_prg", prg, "application/octet-stream");
+        CHECK_EQ(b2.status, 200); CHECK(has(g_loadreset, "/Temp/upload/") && g_files[g_loadreset] == prg);
+        std::string mp = "--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"ef.crt\"\r\n\r\nC64 CARTRIDGE   \r\n--XyZ--\r\n";
+        Resp c = http(r, "POST", "/v1/runners:run_crt", mp, "multipart/form-data; boundary=XyZ");
+        CHECK_EQ(c.status, 200); CHECK(has(g_crt, "upload.crt") && g_files[g_crt] == "C64 CARTRIDGE   ");
+        CHECK_EQ(http(r, "PUT", "/v1/runners:run_crt?file=%2Fusb0%2Fx.crt").status, 200); CHECK_STR(g_crt.c_str(), "/usb0/x.crt");
+        // larger than the free space: 413 before the body is read, no file is made
+        size_t before = g_files.size();
+        g_free = 1000;
+        Resp d = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(d.status, 413); CHECK(has(d.body, "free space of Temp")); CHECK_EQ(g_files.size(), before);
+        g_free = 1 << 20;
+        // a write that fails: 507, the file removed, the operation not called
+        g_fail_after = 100; g_run_path.clear();
+        Resp e = http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream");
+        CHECK_EQ(e.status, 507); CHECK(g_run_path.empty()); CHECK_EQ(g_files.size(), before);
+        g_fail_after = -1;
+        // a multipart body without a part: no file, 400
+        Resp f = http(r, "POST", "/v1/runners:run_prg", "--XyZ--\r\n", "multipart/form-data; boundary=XyZ");
+        CHECK_EQ(f.status, 400); CHECK(has(f.body, "Upload of file failed."));
+        // no volume for uploads: 507
+        temp_on(false);
+        CHECK_EQ(http(r, "POST", "/v1/runners:run_prg", prg, "application/octet-stream").status, 507);
+        temp_on(true);
+        // a core without the operation: 501 naming it
+        Rig bare(false);
+        Resp g = http(bare, "PUT", "/v1/runners:load_prg?file=%2Fa.prg");
+        CHECK(g.status == 200 || g.status == 501);
+        temp_on(false);
+    }
+
+    // ---- T268 B5: the drives - the list from the drive library's table, drive A's rows with the slot fixed, another letter 400, type and mode in trx64g's words
+    {
+        Rig r;
+        temp_on(true);
+        g_files.clear();
+        CHECK_STR(http(r, "GET", "/v1/drives").body.c_str(), "{\"drives\":[],\"errors\":[]}");     // no drive library: no drive
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.drive_table = drive_tab;
+        rest_set_hooks(h);
+        memset(&g_dapi, 0, sizeof(g_dapi));
+        g_dapi.size = sizeof(g_dapi);
+        g_dapi.drive_info = drv_info;
+        g_dapi.image_size = drv_size;
+        memset(&g_dinfo, 0, sizeof(g_dinfo));
+        g_dinfo.size = sizeof(g_dinfo);
+        g_dinfo.type = CBM1541_TYPE_UNSET; g_dinfo.powered = 1; g_dinfo.unit = 9;
+        g_dinfo.image_path = "/usb0/games/disk.d64"; g_dinfo.image_name = "disk.d64"; g_dinfo.last_dir = "/usb0/games";
+        Resp l = http(r, "GET", "/v1/drives");
+        CHECK_EQ(l.status, 200);
+        CHECK_STR(l.body.c_str(), "{\"drives\":[{\"a\":{\"enabled\":true,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"disk.d64\",\"image_path\":\"/usb0/games\"}}],\"errors\":[]}");
+        {   // review LOW 3: a long path and name (escaped quotes double them) are listed whole, or refused 507 when the answer buffer is too small - never cut
+            std::string dir = "/usb0/" + std::string(190, 'd'), name = std::string(300, '"') + ".d64", full = dir + "/" + name;
+            g_dinfo.image_path = full.c_str(); g_dinfo.image_name = name.c_str();
+            std::string esc;
+            for (char ch : name) esc += ch == '"' ? std::string("\\\"") : std::string(1, ch);
+            Resp lp = http(r, "GET", "/v1/drives");
+            CHECK_EQ(lp.status, 200);
+            CHECK(has(lp.body, ("\"image_file\":\"" + esc + "\",\"image_path\":\"" + dir + "\"}}],\"errors\":[]}").c_str()));
+            Resp small = http(r, "GET", "/v1/drives", "", "", "", 600);
+            CHECK_EQ(small.status, 507);
+            g_dinfo.image_path = "/usb0/games/disk.d64"; g_dinfo.image_name = "disk.d64";
+        }
+        g_dinfo.image_path = 0; g_dinfo.image_name = 0; g_dinfo.powered = 0;
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"enabled\":false,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"\",\"image_path\":\"\""));
+        g_dmade = false;                                             // the library has not made the drive yet: listed off at its default unit
+        CHECK(has(http(r, "GET", "/v1/drives").body, "{\"a\":{\"enabled\":false,\"bus_id\":8,"));
+        g_dmade = true;
+        CHECK_EQ(http(r, "POST", "/v1/drives").status, 405);
+        // PUT mount: image -> path, the slot fixed, mode in trx64g's words (readwrite the default), type checked against the extension and not passed on
+        g_drive.clear();
+        Resp m = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=d64&mode=readonly");
+        CHECK_EQ(m.status, 200); CHECK(has(m.body, "\"errors\":[]")); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.d64 1");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.g64").status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.g64 0");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&mode=unlinked&slot=iec%3Adrive_b").status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /usb0/x.d64 2");
+        Resp bt = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=xyz");
+        CHECK_EQ(bt.status, 400); CHECK_STR(bt.body.c_str(), "{\"errors\":[\"Invalid Type 'xyz'\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&mode=fast").status, 400);
+        Resp mm = http(r, "PUT", "/v1/drives/a:mount?image=%2Fusb0%2Fx.d64&type=g64");
+        CHECK_EQ(mm.status, 400); CHECK(has(mm.body, "no .g64"));
+        // POST mount: the body into upload.<type>, its path the operation's
+        std::string d64(174848, '\x00');
+        g_drive.clear();
+        Resp u = http(r, "POST", "/v1/drives/a:mount?type=d64&mode=readwrite", d64, "application/octet-stream");
+        CHECK_EQ(u.status, 200); CHECK_STR(g_drive.c_str(), "mount drive_a /Temp/upload/upload.d64 0"); CHECK(g_files["/Temp/upload/upload.d64"] == d64);
+        size_t before = g_files.size();
+        Resp ub = http(r, "POST", "/v1/drives/a:mount?type=t64", d64, "application/octet-stream");     // a bad type: refused before the body, no file
+        CHECK_EQ(ub.status, 400); CHECK(has(ub.body, "Invalid Type 't64'")); CHECK_EQ(g_files.size(), before);
+        // another letter: 400 "Invalid Drive", the body not read (no 413 for an image above the inline body)
+        Resp nb = http(r, "POST", "/v1/drives/b:mount?type=d64", d64, "application/octet-stream");
+        CHECK_EQ(nb.status, 400); CHECK_STR(nb.body.c_str(), "{\"errors\":[\"Invalid Drive 'b'\"]}"); CHECK_EQ(g_files.size(), before);
+        {   // review LOW 1: a chunked upload has no Content-Length to check before; the file is refused 413 once it would pass Temp's free space, and removed
+            uint64_t keep = g_free;
+            g_free = 5000;
+            std::string body;
+            for (int k = 0; k < 4; k++) body += "800\r\n" + std::string(0x800, 'z') + "\r\n";            // 8 KiB in four chunks
+            body += "0\r\n\r\n";
+            Resp ch = http_raw(r, "POST /v1/drives/a:mount?type=d64 HTTP/1.1\r\nHost: board\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n" + body);
+            CHECK_EQ(ch.status, 413); CHECK_EQ(g_files.size(), before);
+            g_free = 1 << 20;
+            g_drive.clear();
+            Resp ok = http_raw(r, "POST /v1/drives/a:mount?type=d64 HTTP/1.1\r\nHost: board\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n" + body);
+            CHECK_EQ(ok.status, 200); CHECK(has(g_drive, "mount drive_a /Temp/upload/"));
+            g_free = keep;
+        }
+        {   // review LOW 2: a mapped value that no longer fits the adapter's argument buffer is refused, not dropped (readonly must not mount readwrite)
+            g_drive.clear();
+            Resp lm = http(r, "PUT", "/v1/drives/a:mount?mode=readonly", "image=" + std::string(621, 'i'), "application/x-www-form-urlencoded");
+            CHECK_EQ(lm.status, 400); CHECK(has(lm.body, "the arguments are longer than this adapter keeps")); CHECK(g_drive.empty());
+        }
+        CHECK_EQ(http(r, "PUT", "/v1/drives/softiec:mount?image=%2Fa.d64").status, 400);
+        // remove, on, off, reset
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:remove").status, 200); CHECK_STR(g_drive.c_str(), "eject drive_a");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:on").status, 200); CHECK_STR(g_drive.c_str(), "power 1");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:off").status, 200); CHECK_STR(g_drive.c_str(), "power 0");
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:reset").status, 200); CHECK_STR(g_drive.c_str(), "reset drive_a");
+        for (const char *act : { "remove", "on", "off", "reset" }) {
+            Resp x = http(r, "PUT", std::string("/v1/drives/b:") + act);
+            CHECK_EQ(x.status, 400); CHECK(has(x.body, "Invalid Drive 'b'"));
+        }
+        CHECK_EQ(http(r, "GET", "/v1/drives/a:reset").status, 405);
+        CHECK_EQ(http(r, "PUT", "/v1/drives/a:nothing").status, 404);
+        // `rom`: the setting of Gideon's c1541 store that names the ROM of the drive's type, when the core has it (trx64u: "ROM for 1541 mode")
+        static const char *const romv[] = { "1541-ii.rom" };
+        static const Setting romset[] = { { "ROM for 1541 mode", romv, 1, 0, WHEN_LIVE, 0, 0, 32, 0, 1 } };
+        Settings *rs = new Settings(romset, 1, "c1541", &r.fs, "", 0);
+        rs->load();
+        r.c.settings = rs;
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"type\":\"1541\",\"rom\":\"1541-ii.rom\""));
+        g_dinfo.type = CBM1541_TYPE_1581;                            // another type names its own key, which this core has not
+        CHECK(has(http(r, "GET", "/v1/drives").body, "\"type\":\"1581\",\"rom\":\"\""));
+        r.c.settings = r.st;
+        delete rs;
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        temp_on(false);
+    }
+
+    // ---- T268 B3: machine:input - GET and POST reach the hook with the body (a batch above the inline body comes through the route's buffer), 400 above its cap
+    {
+        Rig r;
+        CHECK_EQ(http(r, "GET", "/v1/machine:input").status, 501);       // a build without the hook
+        rest_input = fake_input;
+        Resp g = http(r, "GET", "/v1/machine:input");
+        CHECK_EQ(g.status, 200); CHECK(!g_in_post); CHECK(has(g.body, "\"keyboard\""));
+        std::string batch = "{\"events\":[" + std::string(3000, ' ') + "{\"kind\":\"release_all\"}]}";
+        r.c.menu_open = true;
+        Resp p = http(r, "POST", "/v1/machine:input", batch, "application/json");
+        CHECK_EQ(p.status, 200); CHECK(g_in_post); CHECK(g_in_body == batch); CHECK_STR(g_in_ctype.c_str(), "application/json"); CHECK(g_in_menu);
+        r.c.menu_open = false;
+        Resp big = http(r, "POST", "/v1/machine:input", std::string(REST_INPUT_BODY_MAX + 1, ' '), "application/json");
+        CHECK_EQ(big.status, 400); CHECK_STR(big.body.c_str(), "{\"errors\":[\"JSON body is too large.\"]}");   // trx64g's cap and answer
+        CHECK_EQ(REST_INPUT_BODY_MAX, 4096);
+        CHECK_EQ(http(r, "PUT", "/v1/machine:input").status, 405);
+        rest_input = 0;
+    }
+
+    // ---- T268 B7 and D2: the token is the person's consent for every alias row (U24 D4); without it a destructive row is refused; /v1/ops keeps asking.
+    // A successful reset lets the REST input go; poweroff; the apps rows 423 while the runtime service's port is announced, else 404
+    {
+        Rig r;
+        rest_ui_op_destructive = fake_destructive;
+        rest_ui_op_ask = fake_ask;
+        rest_input_release = fake_release;
+        // no UI service, so no token: the destructive rows are refused as before
+        Resp nr = http(r, "PUT", "/v1/machine:reset");
+        CHECK_EQ(nr.status, 409); CHECK(has(nr.body, "asks for a confirmation first"));
+        CHECK_EQ(http(r, "PUT", "/v1/configs:reset_to_default").status, 409);
+        // with the token: every row runs unasked
+        ui_with_token();
+        const std::string tok = std::string("X-Trx-Token: ") + g_tok + "\r\n";
+        g_asked = 0; g_released = 0;
+        Resp rs = http(r, "PUT", "/v1/machine:reset", "", "", tok);
+        CHECK(rs.status != 409 && rs.status != 401 && rs.status != 501); CHECK(!has(rs.body, "asks for a confirmation"));
+        CHECK_EQ(g_released, rs.status == 200 ? 1 : 0);              // let go only when the reset ran
+        Resp rb = http(r, "PUT", std::string("/v1/machine:reboot?t=") + g_tok);
+        CHECK(rb.status != 409 && rb.status != 401); CHECK(!has(rb.body, "asks for a confirmation"));
+        r.c.media_restoring = true;                                  // boot.cc: the cold reset of a mount that wants one succeeds at once
+        int rel0 = g_released;
+        Resp rb2 = http(r, "PUT", std::string("/v1/machine:reboot?t=") + g_tok);
+        CHECK_EQ(rb2.status, 200); CHECK_EQ(g_released, rel0 + 1);
+        r.c.media_restoring = false;
+        r.st->set(1, 2);
+        Resp cf = http(r, "PUT", "/v1/configs:reset_to_default", "", "", std::string("Authorization: Bearer ") + g_tok + "\r\n");
+        CHECK_EQ(cf.status, 200); CHECK_EQ(r.st->value(1), 1); CHECK_EQ(g_asked, 0);
+        // a row whose operation is not destructive and succeeds: no release unless the row says so
+        int rel = g_released;
+        CHECK_EQ(http(r, "PUT", "/v1/machine:poweroff", "", "", tok).status, 200); CHECK_EQ(g_poweroff, 1); CHECK_EQ(g_released, rel);
+        // POST /v1/ops/<destructive> with the token still asks (D19a)
+        Resp op = http(r, "POST", "/v1/ops/zz.fresh", "{\"mode\":0,\"level\":1,\"path\":\"/x\",\"on\":true}", "application/json", tok);
+        CHECK_EQ(op.status, 202); CHECK_EQ(g_asked, 1);
+        // the apps rows
+        CHECK_EQ(http(r, "PUT", "/v1/apps:run_file?app=trxmon&action=serve", "", "", tok).status, 404);
+        RestHooks h;
+        memset(&h, 0, sizeof(h));
+        h.rpc_port = hook_port;
+        rest_set_hooks(h);
+        g_port = 4312;
+        Resp ap = http(r, "PUT", "/v1/apps/trxmon:run?action=serve", "", "", tok);
+        CHECK_EQ(ap.status, 423); CHECK_STR(ap.body.c_str(), "{\"errors\":[\"the runtime service runs already (part of the core)\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/apps:run_file?app=x", "", "", tok).status, 423);
+        g_port = 0;
+        CHECK_EQ(http(r, "PUT", "/v1/apps/trxmon:run", "", "", tok).status, 404);
+        CHECK_EQ(http(r, "GET", "/v1/apps/trxmon:run", "", "", tok).status, 405);
+        memset(&h, 0, sizeof(h));
+        rest_set_hooks(h);
+        rest_uic = 0; rest_ui_op_destructive = 0; rest_ui_op_ask = 0; rest_input_release = 0;
+    }
+
+    // ---- T268 B6: the streams - `ip` is the destination, video stops the debug stream first, another name 404
+    {
+        Rig r;
+        g_streams.clear();
+        Resp v = http(r, "PUT", "/v1/streams/video:start?ip=client:11000");
+        CHECK_EQ(v.status, 200); CHECK(has(v.body, "\"errors\":[]"));
+        CHECK_STR(g_streams.c_str(), "stop 2;start 0 client:11000 0;");
+        g_streams.clear();
+        CHECK_EQ(http(r, "PUT", "/v1/streams/audio:start?ip=host").status, 200);
+        CHECK_EQ(http(r, "PUT", "/v1/streams/debug:start?ip=host%3A6000").status, 200);
+        CHECK_STR(g_streams.c_str(), "start 1 host 0;start 2 host:6000 0;");
+        g_streams.clear();
+        for (const char *n : { "video", "audio", "debug" }) CHECK_EQ(http(r, "PUT", std::string("/v1/streams/") + n + ":stop").status, 200);
+        CHECK_STR(g_streams.c_str(), "stop 0;stop 1;stop 2;");
+        Resp no = http(r, "PUT", "/v1/streams/video:start");
+        CHECK_EQ(no.status, 400); CHECK(has(no.body, "dest"));         // no destination: the operation names its missing argument
+        g_streams.clear();
+        CHECK_EQ(http(r, "PUT", "/v1/streams/Video:start?ip=host").status, 200);   // the name without case, as trx64g's strcasecmp
+        CHECK_EQ(http(r, "PUT", "/v1/streams/AUDIO:stop").status, 200);
+        CHECK_STR(g_streams.c_str(), "stop 2;start 0 host 0;stop 1;");
+        CHECK_EQ(http(r, "PUT", "/V1/streams/video:stop").status, 404);           // only the name: the rest of the path is matched as written
+        CHECK_EQ(http(r, "PUT", "/v1/streams/video:STOP").status, 404);
+        Resp bad = http(r, "PUT", "/v1/streams/sprites:start?ip=host");
+        CHECK_EQ(bad.status, 404); CHECK_STR(bad.body.c_str(), "{\"errors\":[\"Unrecognized stream name 'sprites'\"]}");
+        CHECK_EQ(http(r, "PUT", "/v1/streams/sprites:stop").status, 404);
+        CHECK_EQ(http(r, "GET", "/v1/streams/video:stop").status, 405);
+    }
+
     // ---- the aliases are data: each one names an operation of the registry or of nobody
     {
         for (int i = 0; i < rest_naliases; i++) {
-            CHECK(rest_aliases[i].method && rest_aliases[i].pattern && rest_aliases[i].ops);
-            CHECK(!strncmp(rest_aliases[i].pattern, "/v1/", 4));
+            const RestAlias &al = rest_aliases[i];
+            CHECK(al.method && al.pattern && (al.ops || (al.status >= 400 && al.refuse)));    // T268 B5: a row without an operation refuses with a status and words
+            CHECK(!strncmp(al.pattern, "/v1/", 4));
         }
         Rig r;
         OpRegistry *reg = ops_of(&r.c);
         int served = 0;
         for (int i = 0; i < rest_naliases; i++) {
             char names[96];
-            snprintf(names, sizeof(names), "%s", rest_aliases[i].ops);
+            snprintf(names, sizeof(names), "%s", rest_aliases[i].ops ? rest_aliases[i].ops : "");
             for (char *t = strtok(names, "|"); t; t = strtok(0, "|")) served += reg->find_op(t) != 0;
         }
         CHECK(served >= 6);

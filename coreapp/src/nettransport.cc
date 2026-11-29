@@ -158,6 +158,11 @@ void ws_loop(int fd, NetWs *rs)
     free(frame);
 }
 
+int plan_tramp(void *user, HttpReq *q)
+{
+    return ((NetApp *)user)->body_plan(q);
+}
+
 void client_done()
 {
     portENTER_CRITICAL();
@@ -191,14 +196,20 @@ void client_task(void *arg)
         vTaskDelete(NULL);
     }
     http_init(q);
+    q->plan = plan_tramp;                                           // T268 B1: the application says where a body goes
+    q->plan_user = g_app;
     set_timeout(fd, 5000);
     char buf[256];
+    const TickType_t t0 = xTaskGetTickCount();
     while (q->state == HS_HEAD || q->state == HS_BODY) {
         int r = recv(fd, buf, sizeof(buf), 0);
         if (r <= 0) {
             break;                                                  // closed, or the client was too slow
         }
         http_feed(q, buf, r);
+        if (http_read_overdue(q, (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS))) {
+            break;                                                  // T268 review: too slow on average; dropped unanswered as above
+        }
     }
     bool ws = false;
     char wspath[HTTP_PATH_MAX];
@@ -250,6 +261,7 @@ void client_task(void *arg)
             xSemaphoreGive(g_out_lock);
         }
     }
+    http_release(q);                                               // the body's sink (an upload's temp file stays where the route put it)
     if (gated) {
         g_gate_busy = false;
     } else {

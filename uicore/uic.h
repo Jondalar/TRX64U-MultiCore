@@ -249,6 +249,8 @@ void uic_release(UicService *s);
 // when absent); the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello, POST /v1/ui/grant. Everything else needs the token.
 int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx);
 bool uic_route_public(const char *method, const char *path);
+// T268 B8: true when `t` is the service's token (the same comparison as uic_gate's), false for anything else, before a token exists and in a build without one.
+bool uic_token_ok(UicService *s, const char *t);
 // The /v1/ui/hello, /v1/ui/grant, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
 // or -2 when the path is none of these (the transport goes on). `v1` is the transport's own handler for /v1/ui/state?v=1; here only v2.
 int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status);

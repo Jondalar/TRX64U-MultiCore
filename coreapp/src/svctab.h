@@ -148,8 +148,12 @@ typedef struct SvcNet {
     int (*resolve)(const char *name, char *buf, int len);                   // the IPv4 address of a name (or of a dotted address) as "a.b.c.d" in buf; the length, or -1
     // Base 4.0 (it was SvcTrx::announce): the TCP port the core's runtime service listens on (the TRX64 runtime contract, TCP 4312). The base keeps it and its UDP
     // ident reply (port 64, a "json" request; netsvc.cc) reports it as `rpc` in the member `trx64`, beside the identity block's id and caps (trx_io_ident); /v1/info
-    // does not report it. 0 takes it back. The port is on the account of the image that announced it: its release takes it back too (S14). Task: any.
+    // reports the same member (T268 B2). 0 takes it back. The port is on the account of the image that announced it: its release takes it back too (S14). Task: any.
     void (*announce)(uint16_t port);
+    // Base 4.1 (T268 B8, TRX64-Ultimate U24 T2): true when `t` is the token of the base's UI service, the one every REST request and the UI socket carry (t=,
+    // Authorization: Bearer, X-Trx-Token); false for anything else, before the first login made one, and in a build without the UI service. For a socket of a
+    // library's own (trx64u's monitor) that checks a client's token, once per connection. The comparison takes the same time for every wrong token. Task: any.
+    bool (*token_ok)(const char *t);
 } SvcNet;
 
 // The tables of the exports a file uses (base 4.0, T239.3 D31, P2-6; libslot.h). need(n) is the table of the calling image's own needs entry number n: the file lists
