@@ -69,4 +69,4 @@ Branch `t266`, 2026-11-29. Not run on the board.
 | S2 | Board step by hand: not run. The saved text is the same key and path as before; `home_dir()` and F1 are not changed. |
 | S3 | The same pictures for `vc20`, `amiga` and `nes` (menusim). |
 
-Found while checking: a chosen path longer than 60 characters (the setting's maxlen, D4) is refused by `settings_set` ("the text is too long"), the picker stays up. Whether the limit should grow is Alex's question.
+A chosen path longer than 60 characters (the setting's maxlen, D4) is refused before the call with "This folder's path is longer than 60 characters; choose a folder higher up" (`MenuCtl::pick_take`); the picker stays up (`vc20_7_too_long_msg`). The limit stays 60 (D4).

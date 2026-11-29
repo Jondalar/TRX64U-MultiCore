@@ -2141,6 +2141,12 @@ void MenuCtl::begin_set_load()
 MenuCtl::Result MenuCtl::pick_take(const char *path)
 {
     const Setting &s = c_->desc->settings[pick_set_];
+    if (pick_folder_ && s.base > 0 && strlen(path) > (size_t)s.base) {      // T266 D4: the text keeps at most `base` characters; say so in words, not as the call's refusal
+        char m[120];
+        snprintf(m, sizeof(m), "This folder's path is longer than %d characters; choose a folder higher up", (int)s.base);
+        set_status(m, true);
+        return R_REDRAW;
+    }
     OpIn in = in_str("path", path);
     OpResult r;
     int rc = pick_folder_ ? settings_set(c_, s.key, path[0] ? path : " ", &r) : m_call(c_, s.apply, &in, 1, &r);   // T266: a folder is kept as the text the REST setting call keeps
