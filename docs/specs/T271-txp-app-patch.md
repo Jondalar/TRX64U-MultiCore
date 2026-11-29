@@ -56,7 +56,19 @@ Parts:
 
 ## §2 Scenarios
 
-To be written with Alex.
+Agreed with Alex 2026-11-29 ("passt").
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bit_sha256`) | tool test |
+| S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has its `bit_sha256`; with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
+| S3 | P3 | the Config menu shows the `.txp` as a patch; started with it, the bitstream comes from the core and the application from the `.txp`, and the patched firmware runs | board, with Jusii's real `.txp` |
+| S4 | P3 | the `.txp` as the default: the countdown boots the patch, RETURN on the row still starts the core plain | app test, board |
+| S5 | P4 | the core's `.ue2` is replaced by another firmware: the `.txp` is greyed with its reason, neither starts nor can be the default | app test |
+| S6 | P5 | the module's ESP32 the same or newer: no question; older or not read: "Boot anyway? Y/N", N goes back to the menu, Y starts | app test, board |
+| S7 | P1 | a `.txp` damaged after it was attached: the start refuses it with its reason | app test |
+
+With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by name.
 
 ## §3 Decisions
 
