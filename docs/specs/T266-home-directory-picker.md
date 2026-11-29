@@ -1,6 +1,6 @@
 # T266 — the Home directory of every core is chosen with a folder picker, as a medium is mounted
 
-**Status:** PROPOSED (2026-11-28).
+**Status:** IN PROGRESS (2026-11-29): built on branch `t266` (phase D of the 0.3.0 plan, Alex's order 2026-11-28).
 **Repo:** TRX64U-MultiCore — the generic core app (`coreapp/base_ui.toml`, the row kinds of the settings page, the file browser's picker), for every core; no core code, no gateware.
 **Number:** T266 (registry: the table in `TODO.md`).
 **Origin:** GitHub issue #168. Alex at the board, 2026-11-28 (board test of `main-3624ec20`, NES, APP (F7), Settings, "Home directory"), translated: "QoL: a picker here like at the medium mount. For all cores. So a new todo and an enhancement on GitHub please."
@@ -33,11 +33,23 @@ Parts:
 
 ## §3 The decision
 
-Open: written with Alex before it is built (the picker's rows, how "clear" is offered, whether the text entry stays as a second way).
+Taken from Alex's words (2026-11-28, translated: "a picker here like at the medium mount"); the details by the coordinator, 2026-11-29, from what the
+application already has, to be confirmed at the board step (S2):
+
+- **D1 The picker is the one the application has.** The row opens the pick screen of the file rows (T185 D4, `MenuCtl::begin_pick_file`) in a folder
+  mode: folders only, no files; RETURN on a folder enters it, `..` goes up. Row 0 is "[ use this folder ]", the wording of the application's
+  folder picker (`AppDlg::pick_folder`, `svctab.h` `pick_folder`); it takes the folder shown. It opens at the current value, or where the Create
+  task's folder browser opens when the value is empty or can no longer be read, then at the root of the media.
+- **D2 Clearing.** Row 1 is "No folder": it clears the value (an empty Home directory behaves as today). The file rows have "No file" in the same place.
+- **D3 No text entry.** The picker replaces the text editor; a folder that does not exist cannot be named any more.
+- **D4 The value.** The same key ("Home Directory"), the same path text and length (60), so a saved value stays valid (P3). The row shows the path,
+  cut in the middle when it is long (R5), "Not set" when empty.
+- **D5 Generic.** A new row kind (a `folder = true` row of the base UI TOML, the base's only one), nothing per core (P2, D24).
 
 ## §4 Out
 
-Not decided yet.
+- The medium mount's own browser (F1 / F3) is not changed.
+- A folder row in a core's UI TOML: possible with D5, none is added.
 
 ## §5 Built
 
