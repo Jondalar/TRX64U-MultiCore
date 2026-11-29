@@ -65,6 +65,11 @@ To be written with Alex.
   a command offers the boot menu's cores whose bitstream is the one the `.txp` names ("valid cores"), and adds it to the chosen one. In that
   core's Config menu (C) it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
   core entry the user already has (P4): a vendor `.ue2` / `.cfw` or a large `.cor` whose bitstream has that hash.
+- **D2 (Alex, 2026-11-29; translated: "the version should be in the .cor, plus the ESP32 hash where possible. If we are 'further' (as now
+  with 1.30 on the ESP32 against the 1.14 in the firmwares), fine; if it does NOT fit, ask 'boot anyway Y/N'?"; read as the patch file).**
+  The `.txp` names the ESP32 firmware version its application needs and, where the author has it, the hash of that ESP32 image. At the
+  start the host asks the module for its version: the same or a newer one starts without a question; an older one, or none read, asks
+  "Boot anyway? Y/N". The host writes nothing to the ESP32 on its own (P5).
 
 ## §4 Out
 
