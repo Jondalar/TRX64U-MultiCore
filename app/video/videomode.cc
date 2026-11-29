@@ -261,6 +261,12 @@ bool video_gw_has_av(const GwStatus &st)
 // T259 P7 (D21): the register holds the mode (b1:0) and the menu bit (b4) in one byte, and a write of either part must not undo the other: the last mode and the last menu state are kept here
 static int g_av_mode = VID_AV_RGB;                     // the gateware's reset value is RGB
 static int g_av_menu = 0;
+static int g_av_layer = 0;                             // T259 D25: the core's own picture is the pixel layer's (the C128's VDC): b4 as for the menu
+
+static uint8_t av_byte(void)
+{
+    return (uint8_t)(g_av_mode | (g_av_menu || g_av_layer ? GW_AV_MENU : 0));
+}
 
 bool video_gw_set_av_io(const GwIo *io, int mode)
 {
@@ -268,14 +274,20 @@ bool video_gw_set_av_io(const GwIo *io, int mode)
         return false;
     }
     g_av_mode = mode;
-    io->wr(GW_AV, (uint8_t)(mode | (g_av_menu ? GW_AV_MENU : 0)));   // b3:2 = 0: the standard is the core's (T259 D8)
+    io->wr(GW_AV, av_byte());                      // b3:2 = 0: the standard is the core's (T259 D8)
     return true;
 }
 
 void video_gw_set_av_menu_io(const GwIo *io, bool menu)
 {
     g_av_menu = menu ? 1 : 0;
-    io->wr(GW_AV, (uint8_t)(g_av_mode | (g_av_menu ? GW_AV_MENU : 0)));
+    io->wr(GW_AV, av_byte());
+}
+
+void video_gw_set_av_layer_io(const GwIo *io, bool layer)
+{
+    g_av_layer = layer ? 1 : 0;
+    io->wr(GW_AV, av_byte());
 }
 
 int video_gw_row_for(const GwStatus &st, int sys, int hdmi)
@@ -514,6 +526,15 @@ void video_set_av_menu(bool menu)
 {
     if (video_gateware_av()) {
         video_gw_set_av_menu_io(&k_gw_io, menu);
+    }
+}
+
+void video_set_av_layer(bool layer)
+{
+    if (video_gateware_av()) {
+        video_gw_set_av_layer_io(&k_gw_io, layer);
+    } else {
+        g_av_layer = layer ? 1 : 0;               // kept for the first mode write
     }
 }
 

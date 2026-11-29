@@ -135,6 +135,7 @@ static const Setting settings[12 + CBM1541_NSETTINGS] = {
 static void follow_picture(CoreCtx *c, int mon80)
 {
     c128_state(c)->mon_seen = mon80;
+    analog_layer(mon80 != 0);                       // T259 D25: one analogue out, the picture HDMI shows: the VDC through the pixel layer, the VIC as its raster
     if (!c->video) {
         return;
     }

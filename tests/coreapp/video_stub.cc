@@ -28,6 +28,8 @@ bool video_set_av_gateware(int) __attribute__((weak));
 bool video_set_av_gateware(int) { return true; }
 void video_set_av_menu(bool) __attribute__((weak));
 void video_set_av_menu(bool) { }                              // T259 P7
+void video_set_av_layer(bool) __attribute__((weak));
+void video_set_av_layer(bool) { }                             // T259 D25
 bool video_edid_sig(uint32_t *) __attribute__((weak));
 bool video_edid_sig(uint32_t *) { return false; }
 bool video_read_edid(uint8_t *, int, int *len) __attribute__((weak));

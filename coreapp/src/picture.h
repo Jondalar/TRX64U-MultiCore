@@ -59,6 +59,7 @@ int analog_index(const CoreDesc *d);                 // T259 P5: -1 when the gat
 void scale_apply(CoreCtx *c, int value);
 void smooth_apply(CoreCtx *c, int value);
 void analog_apply(CoreCtx *c, int value);            // T259 P5 D12: 0 from Host (the host's F8 row Analogue out, boot.cfg video=), 1 Off, 2 RGB, 3 S-Video: written to 0x4F0A
+void analog_layer(bool shown);                       // T259 D25: the core's shown picture is in the pixel layer (RGB565): the A/V port shows the layer, as HDMI
 void follow_apply(CoreCtx *c, int value);            // T234: 0 Off (the host's standard 50 Hz rows, no follow loop), 1 On (T188); the gateware re-tunes like for a mode change
 
 // Start-up: the application is in `hdmi_now` (what the host handed over, -1: nothing) in system `sys` (-1: nothing).

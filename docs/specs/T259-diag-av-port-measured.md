@@ -153,6 +153,7 @@ Scenario: S6 fits
 | S9 | P7 | every other large core (amiga, amiga1200, c128, c264, cpc, snes, neogeo, zx, zxnext): the same board steps | board |
 | S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the centred window (D22), in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
+| S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
 No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only for persistence).
@@ -310,7 +311,8 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
 - **D25 (Alex, 2026-11-29, board S9, the C128 showing the VDC on HDMI and the VIC on the Sony; translated: "There is only one output for
   analogue. It must be in step with HDMI."): the A/V port shows the picture HDMI shows.** For the C128: while HDMI shows the VDC (MON_SEL
   b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
-  VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule.
+  VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule. Built in P7, before the merge of
+  #186 (Alex, 2026-11-29: "gerne mit rein", to: in P7 before the merge, or a step of its own after it).
 
 ### Open questions for Alex
 
@@ -741,3 +743,14 @@ now, that is all correct." The game picture of the SNES and the NeoGeo bends sid
 build); the ZX Next bends briefly while it loads (translated: "I think it also makes such 'distortions' when data is loaded ... but only
 very briefly"): the same stall, its retimer is in D24's build. Not covered by S9: the Amiga 500 and 1200 (their picture comes with D24,
 S13) and D25 (the C128's VDC on the A/V port, not built).
+
+### P7 D25 (2026-11-29 night, on t259-p7)
+
+No gateware change: the C128's top already switches its av_port to the pixel layer's scan-out on 0x4F0A b4 (D21), and the VDC's picture is in
+the layer as RGB565 (format 1, the only one `av_rgb.v` shows; the VIC-IIe's capture is format 3). `app/video/videomode.{h,cc}`: a second
+flag beside the menu's, `video_gw_set_av_layer_io` / `video_set_av_layer`; b4 = menu OR layer, so the menu closing over the VDC keeps the
+scan-out and a mode write keeps both. `coreapp/src/picture.{h,cc}` `analog_layer(shown)`, generic; the C128's `follow_picture`
+(`cores/c128/app/lib/c128.cc`), the one place every picture change goes through (start, Auto switch, hotkey, monitor key, Picture shown),
+calls it with `mon80`. The comments of `c128_avout.v` and `top.v` say so (comment-only, no new key, T215). S14: `test_gwstatus` (the
+layer bit set, kept over a menu close and a mode write, cleared for the VIC) 109 checks, 0 failed; `test_c128`, `test_c128pic` pass;
+the board part open.

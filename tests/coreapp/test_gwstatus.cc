@@ -263,5 +263,24 @@ int main()
         CHECK(M.av == 0);
     }
 
+    // ---- T259 D25: the core's own picture in the pixel layer (the C128's VDC) sets b4 too; the menu and the layer each keep it while the other clears
+    {
+        fresh(); M.version = 2;
+        CHECK(video_gw_set_av_io(&io, VID_AV_RGB));
+        video_gw_set_av_layer_io(&io, true);
+        CHECK(M.av == (GW_AV_MENU | 1));                                            // the VDC shown: the port scans the layer out
+        video_gw_set_av_menu_io(&io, true);
+        video_gw_set_av_menu_io(&io, false);
+        CHECK(M.av == (GW_AV_MENU | 1));                                            // the menu closed over the VDC: b4 stays
+        CHECK(video_gw_set_av_io(&io, VID_AV_SVIDEO));
+        CHECK(M.av == (GW_AV_MENU | 2));                                            // a mode write keeps it
+        video_gw_set_av_layer_io(&io, false);
+        CHECK(M.av == 2);                                                           // the VIC shown: its own raster again
+        video_gw_set_av_menu_io(&io, true);
+        CHECK(M.av == (GW_AV_MENU | 2));                                            // the menu over the VIC
+        video_gw_set_av_menu_io(&io, false);
+        CHECK(M.av == 2);
+    }
+
     DONE("gwstatus");
 }

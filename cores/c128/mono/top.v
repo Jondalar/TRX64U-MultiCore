@@ -1404,8 +1404,8 @@ module top #(
     // GTPs. c64_type 0 (T194, Alex 2026-11-09: every HDMI mode like the other cores): no VIC path (NO_VIC_SCALER), both pictures come from the pixel layer.
     wire        gt_ready, video_locked_s;
     wire [1:0]  av_mode;                    // T259 P5: mode_req's 0x4F0A b1:0 (cpu_clk), for c128_avout
-    // T259 P7 (D21): 0x4F0A b4 (cpu_clk) = the menu is shown: c128_avout then puts the pixel layer's scan-out (av_rgb.v in hdmi_out.v, avx_*) on its av_port
-    // instead of the VIC's raster. The scan-out fetches nothing while the menu is off (its mode 0); its standard is the System Mode's (60 Hz = vmode 1, 2).
+    // T259 P7 (D21, D25): 0x4F0A b4 (cpu_clk) = the menu or the VDC is shown (the app sets it for either): c128_avout then puts the pixel layer's scan-out (av_rgb.v in hdmi_out.v, avx_*) on its av_port
+    // instead of the VIC's raster. The scan-out fetches nothing while b4 is clear (its mode 0); its standard is the System Mode's (60 Hz = vmode 1, 2).
     wire        av_menu_c;
     wire        avx_hs, avx_cs, avx_de, avx_v60;
     wire [23:0] avx_rgb;

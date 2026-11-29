@@ -14,7 +14,7 @@
 //   active    raster x 96..495 (400 dots), lines Y0..Y0+ACT-1 (16/272 at 312 lines, 31/240 at 263 lines, wrapping over the frame end)
 //   vsync     three serrated lines (the sync is low for the whole line but the last W dots): vpos VS..VS+2 (280 / 244)
 //
-// T259 P7 (D21): while the menu is shown (av_menu = 0x4F0A b4) the one av_port takes hs / cs / de / rgb / v60 from the pixel layer's scan-out (x_*, hdmi_out's
+// T259 P7 (D21, D25): while the menu or the VDC is shown (av_menu = 0x4F0A b4, set by the app for either) the one av_port takes hs / cs / de / rgb / v60 from the pixel layer's scan-out (x_*, hdmi_out's
 // av_rgb.v) with the plain mode, no guard; otherwise the VIC raster as above.
 // The mode is mode_req's 0x4F0A b1:0 (mono/host/mode_req.v: written by the core app, write only in this core; 0 off, 1 RGB, 2 S-Video + composite, 3 off), crossed
 // into sys_clk here. PAL or NTSC is the raster's rate (T259 D8): vmode 0 PAL and 3 NTSC-50 (63 x 312, 50 Hz) go out as PAL, 1 NTSC and
@@ -24,7 +24,7 @@ module c128_avout (
     input  wire        clk,             // sys_clk
     input  wire [1:0]  vmode,           // sys_clk domain
     input  wire [1:0]  av_mode,         // cpu_clk domain (mode_req)
-    input  wire        av_menu,         // cpu_clk domain (mode_req 0x4F0A b4, T259 P7): the menu is shown, the port takes x_* (the pixel layer's scan-out)
+    input  wire        av_menu,         // cpu_clk domain (mode_req 0x4F0A b4, T259 P7, D25): the menu or the VDC is shown, the port takes x_* (the pixel layer's scan-out)
     input  wire        x_hs, x_cs, x_de, x_v60,   // clk: the scan-out (hdmi_out's av_rgb), aligned as hs_r / cs_r / de_r / rgb_w are
     input  wire [23:0] x_rgb,
     input  wire [3:0]  pix,             // VIC pixel (colour index), raster position px / py, all clk

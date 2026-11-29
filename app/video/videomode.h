@@ -150,6 +150,9 @@ bool video_gw_has_av(const GwStatus &st);
 bool video_gw_set_av_io(const GwIo *io, int mode);
 // T259 P7: sets the menu bit (b4) with the last mode written by video_gw_set_av_io (RGB until one is); a later mode write keeps the bit. Call it only on a gateware with the register.
 void video_gw_set_av_menu_io(const GwIo *io, bool menu);
+// T259 D25: the core shows its own picture through the pixel layer (the C128's VDC), so the A/V port scans the layer out as for the menu: b4 is set
+// while the menu is shown OR this is; a mode write and a menu change keep it.
+void video_gw_set_av_layer_io(const GwIo *io, bool layer);
 #define VID_AV_OFF    0
 #define VID_AV_RGB    1
 #define VID_AV_SVIDEO 2
@@ -184,6 +187,8 @@ bool video_gateware_av(void);
 bool video_set_av_gateware(int mode);
 // T259 P7: the menu is shown / hidden: sets the menu bit of the A/V register when the gateware has it (video_gateware_av), else nothing. Board side.
 void video_set_av_menu(bool menu);
+// T259 D25: the core's shown picture is the pixel layer's (RGB565): the A/V port shows it as HDMI does. Board side; kept for the next write without the register.
+void video_set_av_layer(bool layer);
 // Board side (D11b): a signature of the screen that is attached. False: nothing is attached (hot-plug low); then *sig is not touched. The
 // signature is made of the base block's checksum and extension count, read without the rest of the EDID.
 bool video_edid_sig(uint32_t *sig);
