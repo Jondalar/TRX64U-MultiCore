@@ -588,3 +588,13 @@ the scan-out shows lines the core never draws (the size `av_rgb` latches against
 top and bottom: it runs at 60 Hz (240 window lines for a 270-line canvas) although 50 Hz is set, the same on HDMI (1080p60). The NES
 (Zelda) is clean in the video; the SNES' left and right edges are ragged at the top of the picture; the Neo Geo's left edge slightly.
 C128: "Risen From Oblivion" starts after a clean reset (no regression; the hang came after an earlier session).
+
+Cause of the menu bend (reading, 2026-11-29; Alex: the SCPU is clean when still, so the vertical sync's form is not it): `av_rgb.v` makes
+its line from a fixed count of sys_clk, `HT4` = 2016 (50 Hz) or 2080 (60 Hz), but sys_clk is the System Mode's clock. The count is right
+only when the standard and the System Mode agree: 60 Hz on the PAL clock (31.5278 MHz) gives 2080 / 31.5278 = 65.97 us a line, 15.16 kHz
+instead of 15.734 kHz (-3.7 %); 50 Hz on the NTSC clock 61.6 us (+3.9 %). The Apple IIe (a 262-line raster: `py_max` < 288, so 60 Hz) and
+the PET (60 Hz) run such a raster on the PAL board, the television's line oscillator holds it only at the edge of its range and
+overshoots after every vertical sync: the S in the upper third. The host menu (50 Hz on PAL) and the VC-20 have the nominal line and are
+straight. `c64scpu_avout.v` takes its standard from the System Mode itself, so its line is always nominal. Fix: `av_rgb.v` (and the PET's
+copy) takes HT4, HS4 and the window from the pair (System Mode clock, standard): 60 Hz on the PAL clock 2004 sys_clk a line (63.56 us),
+50 Hz on the NTSC clock 2094 (64.0 us).
