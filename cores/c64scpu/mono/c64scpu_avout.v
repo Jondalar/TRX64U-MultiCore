@@ -14,6 +14,8 @@
 //   active    raster x 96..495 (400 dots), lines Y0..Y0+ACT-1 (16/272 at 312 lines, 31/240 at 263 lines, wrapping over the frame end)
 //   vsync     three serrated lines (the sync is low for the whole line but the last W dots): vpos VS..VS+2 (280 / 244)
 //
+// T259 P7 (D21): while the menu is shown (av_menu = 0x4F0A b4) the one av_port takes hs / cs / de / rgb / v60 from the pixel layer's scan-out (x_*, hdmi_out's
+// av_rgb.v) with the plain mode, no guard; otherwise the VIC raster as above.
 // The mode is mode_req's 0x4F0A b1:0 (mono/host/mode_req.v: written by the core app, write only in this core; 0 off, 1 RGB, 2 S-Video + composite, 3 off), crossed
 // into sys_clk here. PAL or NTSC is the raster's rate (T259 D8): vmode 0 PAL and 3 NTSC-50 (63 x 312, 50 Hz) go out as PAL, 1 NTSC and
 // 2 PAL-60 (65 x 263, 60 Hz) as NTSC; vmode also names the clock the subcarrier is made from (mode_ctl.v: 0 31.5278, 1 32.7257,
@@ -22,6 +24,9 @@ module c64scpu_avout (
     input  wire        clk,             // sys_clk
     input  wire [1:0]  vmode,           // sys_clk domain
     input  wire [1:0]  av_mode,         // cpu_clk domain (mode_req)
+    input  wire        av_menu,         // cpu_clk domain (mode_req 0x4F0A b4, T259 P7): the menu is shown, the port takes x_* (the pixel layer's scan-out)
+    input  wire        x_hs, x_cs, x_de, x_v60,   // clk: the scan-out (hdmi_out's av_rgb), aligned as hs_r / cs_r / de_r / rgb_w are
+    input  wire [23:0] x_rgb,
     input  wire [3:0]  pix,             // VIC pixel (colour index), raster position px / py, all clk
     input  wire [9:0]  px,
     input  wire [8:0]  py,
@@ -84,13 +89,15 @@ module c64scpu_avout (
     pal_ram pal_i (.clk_w(pal_clk), .we(pal_we), .addr(pal_addr), .wdata(pal_wdata), .idx(idx_r), .rgb(rgb_w));
 
     (* ASYNC_REG = "TRUE" *) reg [1:0] md1 = 2'd0, md2 = 2'd0;
-    always @(posedge clk) begin md1 <= av_mode; md2 <= md1; end
+    (* ASYNC_REG = "TRUE" *) reg [1:0] mn1 = 2'd0;
+    always @(posedge clk) begin md1 <= av_mode; md2 <= md1; mn1 <= {mn1[0], av_menu}; end
+    wire sel = mn1[1];                             // T259 P7: the menu is shown
     wire ok;
     av_guard guard (.clk(clk), .hs(hs_r), .vs(vs_cur), .ok(ok));
     // DSP = 1: the core's room is slices, not DSP48s (T259 5); the encoder this replaces (T140 c64scpu_yc.v) used them too
     av_port #(.DSP(1)) port (
-        .clk(clk), .mode(ok ? md2 : 2'd0), .vmode(vmode), .v60(v60),
-        .hs(hs_r), .cs(cs_r), .de(de_r), .rgb(rgb_w),
+        .clk(clk), .mode((ok || sel) ? md2 : 2'd0), .vmode(vmode), .v60(sel ? x_v60 : v60),
+        .hs(sel ? x_hs : hs_r), .cs(sel ? x_cs : cs_r), .de(sel ? x_de : de_r), .rgb(sel ? x_rgb : rgb_w),
         .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
     );
 endmodule

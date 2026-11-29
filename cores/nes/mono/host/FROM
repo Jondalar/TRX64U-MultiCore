@@ -14,9 +14,16 @@ reset 0x01 = RGB, read back at 0x4F0A), status 0x4F06 bit 6 set (A/V port presen
 cores/c128/mono/host/hdmi_out.v; top.v: the AVID_* ports (balls: ../avid_pins.xdc), av_guard and av_port (cores/common) on sys_clk, fed from layer 2's
 av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not taken from host/: av_rgb.v (the host's scan-out of the frame buffer).
 
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/pix_layer.v as it is (the only difference to the older copy was the A/V requester, the av_*
+exports and the a_* request port, 77 lines). av_rgb.v added: a copy of host/av_rgb.v with three edits only - parameter PORT (1 = av_port inside as in the host; 0 = none, its
+inputs leave on x_hs / x_cs / x_de / x_v60 / x_rgb for the core's own av_port in top.v), HT4 from the pair (s60, vmode) so the line is nominal for every System Mode clock,
+HA0 332 (was 364). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
+mode_req.v: 0x4F0A b4 = av_menu. top.v (mono/host/top.v) switches the one av_port between the machine's raster and the scan-out.
+
 Files:
 app_i2c.v
 app_input.v
+av_rgb.v
 bling_io.v
 bling_keyboard.v
 bootrom_pkg.vhd

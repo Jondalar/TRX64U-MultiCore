@@ -1403,6 +1403,12 @@ module top #(
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
     wire [1:0]  av_mode;                    // T259 P6: mode_req's 0x4F0A b1:0 (cpu_clk), for the A/V port below
+    // T259 P7 (D21): 0x4F0A b4 (cpu_clk) = the menu is shown: the A/V port then takes the pixel layer's scan-out (av_rgb.v in hdmi_out.v) instead of the
+    // machine's raster. The scan-out fetches nothing while the menu is off (its mode 0). Its standard is the native raster's (av_v60, sys_clk).
+    wire        av_menu_c;
+    wire        avx_hs, avx_cs, avx_de, avx_v60;
+    wire [23:0] avx_rgb;
+    reg         av_v60 = 1'b0;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1421,6 +1427,8 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
+        .av_menu(av_menu_c), .av_rmode(av_menu_c ? av_mode : 2'd0), .av_rstd(av_v60 ? 2'd2 : 2'd1), .vmode_sys(vmode_sys),
+        .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
@@ -1428,15 +1436,20 @@ module top #(
     // not from the frame buffer: the line rate, the lines, interlace and the dots as the machine makes them, HDMI and analogue at the same time. The mode
     // is mode_req's 0x4F0A b1:0 (av_mode, cpu_clk; the core app writes it, T259 D12 / D13). PAL or NTSC is the raster's rate (T259 D8: fewer than 288
     // lines from one vertical sync to the next = 60 Hz = NTSC); the subcarrier comes from sys_clk, the System Mode's clock (vmode_sys). av_guard switches
+    // T259 P7: while the menu is shown (av_sel, 0x4F0A b4 two flops into sys_clk) the port takes the scan-out of the pixel layer (hdmi_out's av_rgb, avx_*)
+    // with the plain mode, no guard; the DAC words stay av_port's I/O flops.
     // the port off while the raster is outside the 15 kHz television band (T259 D9; its default band). The DAC words change on sys_clk's rising edge,
     // the DAC takes them on its CLK, the inverted sys_clk, half a clock later. The blocks: cores/common/av_port.v (DSP 1, as the C128's) and av_guard.v.
     wire        l2_av_hs, l2_av_vs, l2_av_cs, l2_av_de;
     wire [23:0] l2_av_rgb;
     (* ASYNC_REG = "TRUE" *) reg [1:0] av_md1 = 2'd0, av_md2 = 2'd0;
-    reg         av_hs_d = 1'b0, av_vs_d = 1'b0, av_v60 = 1'b0;
+    reg         av_hs_d = 1'b0, av_vs_d = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] av_mn1 = 2'd0;
+    wire        av_sel = av_mn1[1];            // the menu is shown: the port takes the scan-out
     reg  [9:0]  av_lines = 10'd0;
     always @(posedge sys_clk) begin
         av_md1 <= av_mode; av_md2 <= av_md1;
+        av_mn1 <= {av_mn1[0], av_menu_c};
         av_hs_d <= l2_av_hs; av_vs_d <= l2_av_vs;
         if (l2_av_vs && !av_vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
         else if (l2_av_hs && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
@@ -1446,8 +1459,8 @@ module top #(
     // (about 2081 sys_clk) can run past the default 2133-clock limit and the guard would black the port out for two fields
     av_guard #(.LINE_MIN(14000)) av_grd (.clk(sys_clk), .hs(l2_av_hs), .vs(l2_av_vs), .ok(av_ok));
     av_port #(.DSP(1)) av_out (
-        .clk(sys_clk), .mode(av_ok ? av_md2 : 2'd0), .vmode(vmode_sys), .v60(av_v60),
-        .hs(l2_av_hs), .cs(l2_av_cs), .de(l2_av_de), .rgb(l2_av_rgb),
+        .clk(sys_clk), .mode((av_ok || av_sel) ? av_md2 : 2'd0), .vmode(vmode_sys), .v60(av_sel ? avx_v60 : av_v60),
+        .hs(av_sel ? avx_hs : l2_av_hs), .cs(av_sel ? avx_cs : l2_av_cs), .de(av_sel ? avx_de : l2_av_de), .rgb(av_sel ? avx_rgb : l2_av_rgb),
         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
     );
     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),

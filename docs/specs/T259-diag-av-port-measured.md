@@ -617,3 +617,50 @@ overshoots after every vertical sync: the S in the upper third. The host menu (5
 straight. `c64scpu_avout.v` takes its standard from the System Mode itself, so its line is always nominal. Fix: `av_rgb.v` (and the PET's
 copy) takes HT4, HS4 and the window from the pair (System Mode clock, standard): 60 Hz on the PAL clock 2004 sys_clk a line (63.56 us),
 50 Hz on the NTSC clock 2094 (64.0 us).
+
+### P7 pilot (D21), built 2026-11-29 on t259-p7
+
+NES and C64SCPU, built without benches, no Vivado run, no board. The other nine large cores (S9) and the host's own `av_rgb.v` are not part of the pilot.
+
+What changed:
+
+| File | Change |
+|---|---|
+| `cores/{nes,c64scpu}/mono/host/pix_layer.v` | replaced by `host/pix_layer.v`; the diff to the old copy was only the A/V requester (the `av_*` exports, the `a_*` request port, the requester in the fetcher), checked with `diff` first |
+| `cores/{nes,c64scpu}/mono/host/av_rgb.v` (new) | copy of `host/av_rgb.v`, three edits: parameter `PORT` (1 = `av_port` inside; 0 = none, its inputs leave on `x_hs`, `x_cs`, `x_de`, `x_v60`, `x_rgb`, sys_clk, as they enter `av_port` in the host; for PORT 1 the `x_*` are 0, for PORT 0 `r_o`/`g_o`/`b_o` are 0, `syn_n` 1, `fb` 0); HT4 from (s60, vmode), table below; `HA0` 332 (was 364), `NW` 1600. The header and `FROM` say so |
+| `cores/{nes,c64scpu}/mono/host/hdmi_out.v` | `av_rgb #(.PORT(0))` on `pix_layer`'s requester wired as `host/hdmi_out.v` does; new ports: `av_menu` out, `av_rmode`, `av_rstd`, `vmode_sys` in, `avx_*` out; `pix_y` is the core's raster line (unused for `r_std` != 0) |
+| `cores/{nes,c64scpu}/mono/host/mode_req.v` | 0x4F0A b4 = `av_menu` (reset 0, written by the app; the NES copy reads it back as b4, the C64SCPU's 0x4F0A still reads the scale, T222); header updated |
+| `cores/nes/mono/host/top.v` | `av_menu` two flops into sys_clk (`av_sel`); `av_port`'s hs, cs, de, rgb, v60 come from the scan-out while `av_sel`, its mode is the plain mode (no `av_guard`); scan-out `r_mode` = `av_mode` while the menu is on, 0 otherwise (nothing fetched while the game runs); `r_std` = 2 when `av_v60`, else 1 |
+| `cores/c64scpu/mono/top.v`, `mono/c64scpu_avout.v` | `c64scpu_avout` takes `av_menu` and the scan-out's `x_*` as inputs (`av_menu` two flops inside, as `av_mode`), the one `av_port` is fed from them while the menu is on, no guard; `r_std` = 2 for vmode 1 and 2. `mono/top.v.diff` is not renewed (it was already behind `host/top.v`) |
+| `cores/{nes,c64scpu}/mono/build_mono.tcl`, `host/FROM` | `$hd/av_rgb.v` read; FROM names the P7 edits and lists the file |
+| `app/video/videomode.{h,cc}` | `GW_AV_MENU` 0x10; `video_gw_set_av_io` keeps the last mode and writes `mode | menu`; `video_gw_set_av_menu_io(io, menu)`; `video_set_av_menu(bool)` (board side, only when the gateware has `GW_F_AV`) |
+| `coreapp/src/ui.cc` | `ui_show()` calls `video_set_av_menu(true)`, `ui_hide()` `video_set_av_menu(false)`, after the `ov_on()` / `trx_lv_*` branches (both paths); generic, no core name |
+| `tests/coreapp/video_stub.cc`, `test_gwstatus.cc` | weak `video_set_av_menu` stub; the S11 block |
+
+`host/mode_req.v` (read only): `av_reg <= wdata[3:0]` and a read returns `{4'd0, av_reg}`, so a write with b4 set changes nothing there and b7:4 read 0.
+
+HT4 (sys_clk per line; the window `HA0 + NW` = 1932 stays 1.5 us or more below every HT4):
+
+| standard | vmode 0 PAL 31.5278 | 1 NTSC 32.7257 | 2 PAL-60 32.7652 | 3 NTSC-50 31.5848 MHz |
+|---|---|---|---|---|
+| 50 Hz (s60 = 0) | 2016 (63.94 us) | 2094 (63.98 us) | 2097 (64.00 us) | 2016 (63.83 us) |
+| 60 Hz (s60 = 1) | 2004 (63.56 us) | 2080 (63.56 us) | 2080 (63.48 us) | 2007 (63.54 us) |
+
+Evidence (each report line):
+- yosys `read_verilog -sv -noautowire` + `hierarchy` + `proc` + `check -assert` of `av_rgb.v` (PORT 1 and, with `chparam`, PORT 0) with `av_port.v`, of `pix_layer.v`, `mode_req.v`, `hdmi_out.v`, `top.v` of both cores and `c64scpu_avout.v` (with `av_port`, `av_guard`, `pal_ram`): no error, no implicit net (only the usual floating-point-parameter and memory warnings). `hdmi_out.v` with its host modules and `hierarchy -top hdmi_out`: no port or module error (the Xilinx primitives left out).
+- `tools/contract_ports.py --check`: `contract: c64scpu matches (247 ports)`, `contract: nes matches (247 ports, 5 extra)` (last line of the run: `contract: zxnext matches (247 ports, 6 extra)`).
+- `tools/core_toml.py --check`: `core.toml: ok (6 cores, 14 large-core descriptors)`.
+- `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`.
+- `ci/layers_check.sh`: `layers.txt: every file in exactly one section`.
+- `tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)`.
+- `tools/check_d24.py`: exit 0 (only ledger exceptions printed).
+- `CA_GROUP=shared CA_UNITS=gwstatus TEST_TIER=fast tests/coreapp/run.sh`: `gwstatus: 101 checks, 0 failed`; `test gwstatus: PASS`. No golden moved (none run: the change touches no render path).
+- `tools/check_todo.py`: `check_todo: ok`.
+
+| Scenario | State |
+|---|---|
+| S8 | board (Alex): the menu on the TV in RGB and S-Video with the game running and frozen, native picture back at close, the Sony and the 1702 keep the lock at both switches |
+| S10 | code: the table above and `HA0` in `av_rgb.v` of both copies, yosys parse clean; board (Alex): the menu of the NES and C64SCPU straight at 60 Hz on the PAL clock. The host's own `av_rgb.v` and the PET's copy are not changed here (next host build, S9 build) |
+| S11 | done for the register write: `test_gwstatus` (mode, then menu: b4 and the mode; a mode write while shown keeps b4; menu off: b4 clear, mode kept). `ui_show` / `ui_hide` themselves are not driven by a unit (no test links `ui.cc` with a gateware model); they are the two one-line calls in `coreapp/src/ui.cc` |
+
+Not proven: Vivado room (two more line RAMs of 256 x 128 bit each, the requester in `pix_layer`) and timing in either core, the mux in front of `av_port` against the 31-33 MHz sys_clk, a picture on a television. The scan-out's standard reaches it through its own two-flop crossing as 01 / 10, so a standard change can show one clock of 00 or 11 (follow the core's raster) before it settles.

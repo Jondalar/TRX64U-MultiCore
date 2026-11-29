@@ -110,6 +110,7 @@ void video_layout_aspect(int w, int h, int ax, int ay, int hdmi, int sys, int sc
 #define GW_FOLLOW_AT  0x4F0C
 #define GW_SCALE_AT   0x4F0A               // T222: the scale in use
 #define GW_AV         0x4F0A               // T259 P5: write/read the A/V port (a mode_req with GW_F_AV set): b1:0 mode 0 Off / 1 RGB / 2 S-Video, b3:2 standard (0: the core's)
+#define GW_AV_MENU    0x10                 // T259 P7: 0x4F0A b4 = the menu is shown (the pixel layer is on the analogue picture too); b7:5 are not kept
 #define GW_MAGIC      0x48
 #define GW_F_GT_READY   0x01
 #define GW_F_PIX_LOCKED 0x02
@@ -147,6 +148,8 @@ bool video_gw_set_follow_io(const GwIo *io, int on, int timeout_ms);
 bool video_gw_has_av(const GwStatus &st);
 // Writes the A/V mode (VID_AV_*, standard 0: the core's own raster). False: not a mode. No read-back: 0x4F0A reads the scale in use on a VIC-scaler gateware.
 bool video_gw_set_av_io(const GwIo *io, int mode);
+// T259 P7: sets the menu bit (b4) with the last mode written by video_gw_set_av_io (RGB until one is); a later mode write keeps the bit. Call it only on a gateware with the register.
+void video_gw_set_av_menu_io(const GwIo *io, bool menu);
 #define VID_AV_OFF    0
 #define VID_AV_RGB    1
 #define VID_AV_SVIDEO 2
@@ -179,6 +182,8 @@ bool video_set_follow_gateware(int on);
 // T259 P5: does the gateware under this core have the A/V port register (video_gw_has_av)? And set it (VID_AV_*). Board side.
 bool video_gateware_av(void);
 bool video_set_av_gateware(int mode);
+// T259 P7: the menu is shown / hidden: sets the menu bit of the A/V register when the gateware has it (video_gateware_av), else nothing. Board side.
+void video_set_av_menu(bool menu);
 // Board side (D11b): a signature of the screen that is attached. False: nothing is attached (hot-plug low); then *sig is not touched. The
 // signature is made of the base block's checksum and extension count, read without the rest of the EDID.
 bool video_edid_sig(uint32_t *sig);

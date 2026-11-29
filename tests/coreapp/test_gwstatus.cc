@@ -248,5 +248,20 @@ int main()
         CHECK_EQ(M.av_writes, 3);
     }
 
+    // ---- T259 P7 (S11): the menu bit 0x4F0A b4: set when the menu is shown (ui_show), cleared when the layer goes back to the core (ui_hide), the mode kept; a mode write keeps the bit
+    {
+        fresh(); M.version = 2;
+        CHECK(video_gw_set_av_io(&io, VID_AV_SVIDEO));
+        CHECK(M.av == 2);
+        video_gw_set_av_menu_io(&io, true);
+        CHECK(M.av == (GW_AV_MENU | 2));                                            // the menu bit with the mode written before
+        CHECK(video_gw_set_av_io(&io, VID_AV_RGB));
+        CHECK(M.av == (GW_AV_MENU | 1));                                            // a mode write while the menu is shown keeps b4
+        video_gw_set_av_menu_io(&io, false);
+        CHECK(M.av == 1);                                                           // b4 clear, the mode kept
+        CHECK(video_gw_set_av_io(&io, VID_AV_OFF));
+        CHECK(M.av == 0);
+    }
+
     DONE("gwstatus");
 }
