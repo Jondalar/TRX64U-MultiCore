@@ -131,11 +131,13 @@ reg_bind = { reg = "neo_machine.dip", shift = 2, mask = 1 }
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 reg_bind = { reg = "neo_machine.joy", shift = 0, mask = 1 }
 
 [[core_setting]]
 key = "Pad map"
+group = "input"
 values = ["Default", "Custom"]
 apply = "pad.set_map"
 

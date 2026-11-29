@@ -3,10 +3,10 @@ Nintendo Entertainment System F1/home 1 media:nes.cartridge.image
 Nintendo Entertainment System F1/home 2 fixed:10:Save as config...
 Nintendo Entertainment System F1/home 3 fixed:11:Load config...
 Nintendo Entertainment System F5/settings 0 set:Console type
-Nintendo Entertainment System F5/settings 1 set:Joystick ports
-Nintendo Entertainment System F5/settings 2 set:Pad map
-Nintendo Entertainment System F5/input 0 task:Map buttons, pad 1
-Nintendo Entertainment System F5/input 1 task:Map buttons, pad 2
+Nintendo Entertainment System F5/input 0 set:Joystick ports
+Nintendo Entertainment System F5/input 1 set:Pad map
+Nintendo Entertainment System F5/input 2 task:Map buttons, pad 1
+Nintendo Entertainment System F5/input 3 task:Map buttons, pad 2
 Nintendo Entertainment System F8/expert 0 fixed:13:Actions
 Nintendo Entertainment System F8/expert 1 fixed:6:Restart core
 Nintendo Entertainment System F8/expert 2 fixed:7:Return to host menu

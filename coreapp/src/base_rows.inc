@@ -36,8 +36,8 @@ static const BaseRow g_base_row[] = {
     { "Hotkey picture mode", "Picture mode", g_base_values_10, 66, 0, 0, 0, "hotkeys.apply", 0, "hotkeys.keys" },
     { "Joystick Input", "Joystick input", g_base_values_11, 6, 0, 0, 0, "base.joystick", 0, 0 },
     { "Mouse Mode", "Mouse as", g_base_values_12, 3, 0, 0, 0, "base.mouse_mode", 0, 0 },
-    { "Mouse Sensitivity", "Mouse cursor sensitivity", g_base_values_13, 16, 7, 1, 0, "base.mouse_sens", "set.Mouse_Mode==Cursor keys", 0 },
-    { "Mouse Acceleration", "Mouse cursor acceleration", g_base_values_14, 2, 0, 0, 0, "base.mouse_accel", "set.Mouse_Mode==Cursor keys", 0 },
+    { "Mouse Sensitivity", "Mouse sensitivity", g_base_values_13, 16, 7, 1, 0, "base.mouse_sens", "set.Mouse_Mode==Cursor keys", 0 },
+    { "Mouse Acceleration", "Mouse acceleration", g_base_values_14, 2, 0, 0, 0, "base.mouse_accel", "set.Mouse_Mode==Cursor keys", 0 },
     { "Mouse Wheel Sensitivity", "Mouse wheel sensitivity", g_base_values_13, 16, 7, 1, 0, "base.wheel_sens", 0, 0 },
     { "Mouse Wheel Direction", "Mouse wheel direction", g_base_values_15, 2, 0, 0, 0, "base.wheel_dir", 0, 0 },
 };

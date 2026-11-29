@@ -1,7 +1,7 @@
 # T273 — Every core's F5 Input tab has the same structure and the same wording; what only one core has stands in its block
 
-**Status:** DECIDED (2026-11-29, Alex): D1-D4; building on branch t273.
-Open (one line, as in the TODO table): Decided 11-29 (D1-D4: one INPUT tab per core from the TOML); building on branch t273
+**Status:** IN PROGRESS (2026-11-29): built on branch t273, S1-S3 menu simulator pictures and S5 unit green; S4 not run.
+Open (one line, as in the TODO table): Built 11-29 (branch t273): INPUT tab from the TOML in 14 cores, descrec check; S4 not run
 **Repo:** TRX64U-MultiCore — the cores' UI TOML (`cores/*/app/desc.toml`), the base UI TOML (`coreapp/base_ui.toml`), the compiler (`tools/descrec.py`).
 **Number:** T273 (next free in `TODO.md` after T272).
 **Origin:** plan item D3 of 2026-11-28 ("input section alike in every core"). Alex, 2026-11-29 (translated): "Apart from the game consoles it should
@@ -85,4 +85,22 @@ the check sits in the compiler every core's TOML already passes, no new CI step.
 
 ## §5 Decisions taken while building
 
-(empty)
+- **Block order (changes D1's order of the blocks, not its content).** A settings tab lists its tasks below its rows (`coreapp/src/menutree.cc`, T212 D8), so the
+  tasks `Map buttons, ...` always stand last. To keep the controller block in one piece it is the last block: **Ports, Mouse, Keyboard, Controller**. The Amiga's
+  `Map port 2 to USB controller` and `Port 2 acts as` moved behind its mouse rows (desc.toml and the library table, both cores); the PET already had this order.
+  Seen in the menu simulator, all 14 cores (S1): `tools/menusim/run.sh <core> --keys F5,4`.
+- **The base mouse rows** (`coreapp/base_ui.toml`): a route `machine_input` (F5, tab `input`, heading `Input`, not drawn: it repeats the tab's title) and the places of
+  `base.mouse_sens` / `base.mouse_accel` on it, group `input`; labels `Mouse sensitivity` / `Mouse acceleration`. F7 of the C128, the SuperCPU and the Next has no
+  `Input` heading any more (S3, picture). The route `appinput` stays for the F7 rows that need a capability no core names.
+- **The c264's swap row** keeps its key `Joystick ports (at next reset)` (the hotkey's `swap_key` and the .cfg name it); label, group and values are the common ones. A .cfg names a value by its label (desc.h Setting::values): an old `Joystick 1 = port 1`
+  is not a label any more and falls back to the default, `Normal`, the same port order; `Swapped` stays.
+- **The SNES swap** is the row `Joystick ports`, `apply = "pad.port"`: player p drives register p ^ port (`coreapp/src/pad.cc`), set at every start from the
+  setting; the swap hotkey (CTRL + J) works on the SNES from now on, as it does on every core that has the row.
+- **The check (D4)** is `_input_rows_check` in `tools/descrec.py`, run by `compile_desc` for every core's TOML (not the base UI TOML): the four common rows by
+  name (`Joystick ports`, `Pad map`, `Mouse sensitivity`, `Mouse acceleration`; the two mouse keys also by key) and the three map tasks by operation
+  (`menu.pad_map_1`, `menu.pad_map_2`, `menu.pad_map_port`). `tools/test_descrec.py` class `InputTab` (S5): every desc.toml of the tree passes, and a row
+  outside the tab, other swap values, another mouse label and another task name are each refused.
+- Manual: 11.1.12a (the Input tab), the C16 / Plus/4 values in 11.5.3.
+- **Render floors** (`cores/<core>/app/tests/render.h`, 12 cores): the walk counts fall where rows left the core's first tab, and a tab of one row is
+  not walked (`tests/coreapp/render/render.cc:643`, `n < 2`): the NES's first tab and the Input tab of the Atari, C16 and CPC. Set to the counts of the walk
+  (2026-11-29, branch run 46236550665 red on the ZX's: `39 marked rows, 39 legends`, `18 value changes`); every rule check of the walks: 0 failed.

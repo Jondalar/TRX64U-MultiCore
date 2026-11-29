@@ -3,6 +3,6 @@
 // render.cc includes it three times: RENDER_PART 1 its headers, 2 the floors of its walks and the rows it adds to the shared walks, 3 its cases and the calls of main().
 #if RENDER_PART == 1
 #elif RENDER_PART == 2
-static const Floors FLOOR = { 15, 351, 0, 243, 81, 1, 12, 25, 18, 24, 120, 3, 21, 0, 2 };
+static const Floors FLOOR = { 15, 345, 0, 150, 75, 1, 12, 18, 18, 24, 120, 3, 21, 0, 2 };   // T273 (2026-11-29): the input rows on their own tab, walk measured again
 #elif RENDER_PART == 3
 #endif

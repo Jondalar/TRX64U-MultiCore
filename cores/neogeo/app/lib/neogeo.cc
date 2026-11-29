@@ -77,8 +77,8 @@ static const Setting settings[] = {
     { "[DIP] Settings menu", dip_names,   2, 0, WHEN_LIVE,  0, &b_dip0 },
     { "[DIP] Free play",     dip_names,   2, 0, WHEN_LIVE,  0, &b_dip1 },
     { "[DIP] Freeze",        dip_names,   2, 0, WHEN_LIVE,  0, &b_dip2 },
-    { "Joystick ports",      pad_names,   2, 0, WHEN_LIVE,  0, &b_pad },
-    { "Pad map",             padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Joystick ports", pad_names, 2, 0, WHEN_LIVE, 0, &b_pad, 0, "input" },
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
 };
 
 // T156: the USB pads. The register is the machine's joystick word (neogeo.sv, neo_pad.v). The default map is the positional one of the MiSTer core (neogeo.sv "jp":

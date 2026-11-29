@@ -138,6 +138,7 @@ apply = "c64scpu.set_jiffy"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "c64scpu.set_joy"
 

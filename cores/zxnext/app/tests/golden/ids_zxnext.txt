@@ -3,11 +3,11 @@ ZX Spectrum Next F1/home 1 task:NMI: Multiface (M1 button)
 ZX Spectrum Next F1/home 2 media:zxnext.sd.image
 ZX Spectrum Next F1/home 3 fixed:10:Save as config...
 ZX Spectrum Next F1/home 4 fixed:11:Load config...
-ZX Spectrum Next F5/settings 0 set:Joystick ports
-ZX Spectrum Next F5/settings 1 set:Frame lock to 50 Hz
-ZX Spectrum Next F5/settings 2 set:Board issue
-ZX Spectrum Next F5/settings 3 task:F3: 50 / 60 Hz
-ZX Spectrum Next F5/settings 4 task:F8: CPU speed
+ZX Spectrum Next F5/settings 0 set:Frame lock to 50 Hz
+ZX Spectrum Next F5/settings 1 set:Board issue
+ZX Spectrum Next F5/settings 2 task:F3: 50 / 60 Hz
+ZX Spectrum Next F5/settings 3 task:F8: CPU speed
+ZX Spectrum Next F5/input 0 set:Joystick ports
 ZX Spectrum Next F8/expert 0 fixed:13:Actions
 ZX Spectrum Next F8/expert 1 fixed:6:Restart core
 ZX Spectrum Next F8/expert 2 fixed:7:Return to host menu

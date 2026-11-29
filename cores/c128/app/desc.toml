@@ -390,6 +390,7 @@ apply = "c128.set_auto_time"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "c128.set_joy"
 

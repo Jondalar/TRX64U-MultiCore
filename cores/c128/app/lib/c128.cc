@@ -118,7 +118,7 @@ static const Setting settings[12 + CBM1541_NSETTINGS] = {
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
     { KEY_AUTOT, autot_names, 4, AUTOT_DEF, WHEN_LIVE, "c128.set_auto_time", 0 },
-    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c128.set_joy", 0 },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c128.set_joy", 0, 0, "input" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, "c128.set_dset", 0 },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c128.set_sysmode", 0 },
     { KEY_ROMSET, romset_names, 2, 0, WHEN_RESET, "c128.set_romset", 0 },

@@ -5,10 +5,11 @@ Super Nintendo F1/home 3 fixed:10:Save as config...
 Super Nintendo F1/home 4 fixed:11:Load config...
 Super Nintendo F5/settings 0 set:Video standard
 Super Nintendo F5/settings 1 set:Pseudo high resolution
-Super Nintendo F5/settings 2 set:Pad map
-Super Nintendo F5/settings 3 set:DSP firmware
-Super Nintendo F5/input 0 task:Map buttons, pad 1
-Super Nintendo F5/input 1 task:Map buttons, pad 2
+Super Nintendo F5/settings 2 set:DSP firmware
+Super Nintendo F5/input 0 set:Joystick ports
+Super Nintendo F5/input 1 set:Pad map
+Super Nintendo F5/input 2 task:Map buttons, pad 1
+Super Nintendo F5/input 3 task:Map buttons, pad 2
 Super Nintendo F8/expert 0 fixed:13:Actions
 Super Nintendo F8/expert 1 fixed:6:Restart core
 Super Nintendo F8/expert 2 fixed:7:Return to host menu

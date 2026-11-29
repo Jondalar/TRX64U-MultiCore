@@ -52,8 +52,8 @@ int main()
         CHECK(d3.settings[i].values == r->values && d3.settings[i].nvalues == r->nvalues && d3.settings[i].kind == r->kind && d3.settings[i].base == r->base);
         CHECK((d3.settings[i].label == r->label) || !strcmp(d3.settings[i].label, r->label));
     }
-    const Setting &dir = d3.settings[d2.nsettings + 1];                         // the text row: its default is the empty text, 60 characters at most
-    CHECK(dir.kind == 1 && dir.base == 60 && dir.nvalues == 1 && !strcmp(dir.values[0], ""));
+    const Setting &dir = d3.settings[d2.nsettings + 1];                         // the folder row (T266 D5): its default is the empty text, 60 characters at most
+    CHECK(dir.kind == 4 && dir.base == 60 && dir.nvalues == 1 && !strcmp(dir.values[0], ""));
     CHECK(!baseset_extend(&nes_desc, &d4, s4));
     for (int i = nes_desc.nsettings; i < d4.nsettings; i++) {
         const BaseRow *r = row(d4.settings[i].apply, d4.settings[i].key);

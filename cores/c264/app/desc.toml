@@ -100,7 +100,8 @@ reg_bind = { reg = "c264_machine.ram_size", mask = 0x01 }
 [[core_setting]]
 key = "Joystick ports (at next reset)"
 label = "Joystick ports"
-values = ["Joystick 1 = port 1", "Swapped"]
+group = "input"
+values = ["Normal", "Swapped"]
 when = "reset"
 reg_bind = { reg = "c264_machine.joy_swap", mask = 0x01 }
 

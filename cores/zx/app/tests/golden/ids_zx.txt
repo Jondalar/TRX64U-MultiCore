@@ -4,9 +4,9 @@ ZX Spectrum 48K / 128K F1/home 2 media:zx.tape.image
 ZX Spectrum 48K / 128K F1/home 3 fixed:10:Save as config...
 ZX Spectrum 48K / 128K F1/home 4 fixed:11:Load config...
 ZX Spectrum 48K / 128K F5/settings 0 set:Model
-ZX Spectrum 48K / 128K F5/settings 1 set:Joystick port 1
-ZX Spectrum 48K / 128K F5/settings 2 set:Joystick port 2
-ZX Spectrum 48K / 128K F5/settings 3 set:Tape sound
+ZX Spectrum 48K / 128K F5/settings 1 set:Tape sound
+ZX Spectrum 48K / 128K F5/input 0 set:Joystick port 1
+ZX Spectrum 48K / 128K F5/input 1 set:Joystick port 2
 ZX Spectrum 48K / 128K F8/expert 0 fixed:13:Actions
 ZX Spectrum 48K / 128K F8/expert 1 fixed:6:Restart core
 ZX Spectrum 48K / 128K F8/expert 2 fixed:7:Return to host menu

@@ -49,7 +49,7 @@ static const Setting settings[S_COUNT] = {
     { "RAM size",         ram_names,   7, 0, WHEN_RESET, "atari800.set_ram" },
     { "Video standard",   video_names, 2, 0, WHEN_RESET, "atari800.set_flags" },
     { "BASIC",            basic_names, 2, 0, WHEN_RESET, "atari800.set_basic" },
-    { "Joystick ports",   joy_names,   2, 0, WHEN_LIVE,  "atari800.set_flags" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "atari800.set_flags", 0, 0, "input" },
     { "CPU speed",        speed_names, 4, 0, WHEN_LIVE,  "atari800.set_speed" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
 };

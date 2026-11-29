@@ -669,6 +669,35 @@ def _expand_apps(doc):
 CORE_PICKS = ("hotkeys.keys", "hotkeys.modifiers")
 
 
+# T273 D1/D4: the rows every core's F5 Input tab shares, with one name, one set of values and one place (group "input"); a core's own input rows are not checked.
+# By the name the menu shows (label, else key); the two mouse rows also by key, since the key is what the .cfg and REST name.
+INPUT_ROWS = {"Joystick ports": ["Normal", "Swapped"], "Pad map": ["Default", "Custom"], "Mouse sensitivity": None, "Mouse acceleration": ["Off", "Adaptive"]}
+INPUT_KEY_LABELS = {"Mouse Sensitivity": "Mouse sensitivity", "Mouse Acceleration": "Mouse acceleration"}
+INPUT_TASKS = {"menu.pad_map_1": "Map buttons, pad 1", "menu.pad_map_2": "Map buttons, pad 2", "menu.pad_map_port": "Map buttons, port 2"}
+
+
+def _input_rows_check(doc):
+    for cs in doc.get("core_setting") or []:
+        if not isinstance(cs, dict) or not isinstance(cs.get("key"), str):
+            continue                                    # the row's own checks below say what is wrong with it
+        key = cs["key"]
+        name = cs.get("label") or key
+        if key in INPUT_KEY_LABELS and name != INPUT_KEY_LABELS[key]:
+            raise DescError("core_setting %s: the Input tab names this row %r, not %r (T273 D4)" % (key, INPUT_KEY_LABELS[key], name))
+        if name in INPUT_ROWS:
+            if cs.get("group") != "input":
+                raise DescError("core_setting %s: %r stands on the Input tab: group = \"input\" (T273 D4)" % (key, name))
+            want = INPUT_ROWS[name]
+            if want is not None and cs.get("values") != want:
+                raise DescError("core_setting %s: %r has the values %s on every core (T273 D4)" % (key, name, ", ".join(want)))
+    for tk in doc.get("task") or []:
+        if not isinstance(tk, dict) or tk.get("op") not in INPUT_TASKS:
+            continue
+        want = INPUT_TASKS[tk["op"]]
+        if tk.get("label") != want or tk.get("group") != "input":
+            raise DescError("task %s: the task of %s is %r on the Input tab: label %r, group = \"input\" (T273 D4)" % (tk.get("label"), tk["op"], want, want))
+
+
 def compile_desc(doc, merged=(), app_base=False):
     """doc: the parsed TOML (a dict). Returns the record's bytes. `merged`: the names of the libraries whose menus were merged into it (merge_lib_menus).
     `app_base`: the document is the SDK's base UI TOML (coreapp/base_ui.toml, T239.3 D32), whose [[core_setting]] rows are the application's own: they may take the keys and operations
@@ -1040,6 +1069,9 @@ def compile_desc(doc, merged=(), app_base=False):
             for lab in (m.get(k_) or "").split(","):
                 if lab and lab not in task_labels:
                     raise DescError("%s: %s names %r, which is not a task" % (what, k_, lab))
+
+    if not app_base:
+        _input_rows_check(doc)
 
     seen_set = set()
     setbinds = []

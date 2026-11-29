@@ -95,7 +95,7 @@ int main(int argc, char **argv)
     menu_place_groups(menu_place_base(), store, bd.nsettings);
     {
         const UiPlace *b = menu_place_base();
-        CHECK_EQ(b->nroutes, 6);
+        CHECK_EQ(b->nroutes, 7);                                       // T273 D3: machine_input (the base mouse rows on F5 Input)
         for (int i = 0; i < b->nroutes; i++) CHECK(strcmp(b->routes[i].group, "look") && strcmp(b->routes[i].heading, "Look"));   // T239.3 D56: F7 App has no Look group
         for (const char *gone : { "Overlay Transparency", "Color Scheme", "Filename overflow squeeze", "Navigation Style" }) CHECK(!find(bd, gone));
         const struct { const char *key, *route, *area, *tab, *heading, *group; } want[] = {

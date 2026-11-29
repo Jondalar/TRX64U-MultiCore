@@ -87,7 +87,7 @@ static int op_board(CoreCtx *c, const OpArgs &a, OpOut &)
 static const ArgSpec board_arg[] = { ARG_INT("value", 0, 3) };
 
 static const Setting settings[3] = {
-    { "Joystick ports",        joy_names,  2, 0, WHEN_LIVE, "zxnext.set_joy" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "zxnext.set_joy", 0, 0, "input" },
     { "Frame lock to 50 Hz",   lock_names, 2, 0, WHEN_LIVE, "zxnext.set_lock" },
     { "Board issue",           board_names, 4, BOARD_AUTO, WHEN_RESET, "zxnext.set_board" },
 };

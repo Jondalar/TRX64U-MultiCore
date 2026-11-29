@@ -37,8 +37,8 @@ static const ArgSpec joy_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const padmap_names[] = { "Default", "Custom" };
 static const Setting settings[3] = {
     { "Console type", sys_names, 3, 0, WHEN_RESET, "nes.set_system" },
-    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "nes.set_joy" },
-    { "Pad map",      padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "nes.set_joy", 0, 0, "input" },
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
 };
 
 // T156: the USB pads. Bit order of the register is the controller's own (A B Select Start Up Down Left Right); the default map is D3 with the SNES

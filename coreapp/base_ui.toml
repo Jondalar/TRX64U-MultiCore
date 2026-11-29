@@ -30,6 +30,13 @@ heading = "Hotkeys"
 label = "Hotkeys"
 page = true
 
+# T273 D3: the machine's mouse rows stand on F5's Input tab with the core's own input rows (the Amiga's mouse rows are its own)
+[[group_route]]
+group = "machine_input"
+area = "F5"
+tab = "input"
+heading = "Input"
+
 [[group_route]]
 group = "appinput"
 area = "F7"
@@ -147,14 +154,14 @@ order = 170
 
 [[place]]
 op = "base.mouse_sens"
-route = "appinput"
-group = "app"
+route = "machine_input"
+group = "input"
 order = 180
 
 [[place]]
 op = "base.mouse_accel"
-route = "appinput"
-group = "app"
+route = "machine_input"
+group = "input"
 order = 190
 
 [[place]]
@@ -330,7 +337,7 @@ apply = "base.mouse_mode"
 
 [[core_setting]]
 key = "Mouse Sensitivity"
-label = "Mouse cursor sensitivity"
+label = "Mouse sensitivity"
 range = [1, 16]
 default = 8
 show_state = "set.Mouse_Mode==Cursor keys"
@@ -338,7 +345,7 @@ apply = "base.mouse_sens"
 
 [[core_setting]]
 key = "Mouse Acceleration"
-label = "Mouse cursor acceleration"
+label = "Mouse acceleration"
 values = ["Off", "Adaptive"]
 default = "Off"
 show_state = "set.Mouse_Mode==Cursor keys"

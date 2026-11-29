@@ -337,11 +337,11 @@ int main()
             CHECK(r.io.log.empty());
         }
         {
-            FakeFs fs;                                                                    // S7: the setting "DSP firmware" (index 3) overrides the title for every DSP cartridge, not for others
+            FakeFs fs;                                                                    // S7: the setting "DSP firmware" (index 4 since T273: Joystick ports stands before it) overrides the title for every DSP cartridge, not for others
             fs.put("/sd/games/mk.sfc", image(0x80000, 0x03, 0x09, 0x00, 0x01, "SUPER MARIO KART"));
             fs.put("/sd/games/plain.sfc", image(0x80000, 0x00, 0x09, 0x00, 0x01));
             SnesRig r(&fs);
-            r.st->set(3, 3);                                                              // DSP-3
+            r.st->set(4, 3);                                                              // DSP-3
             char msg[300];
             CHECK(run(r, "/sd/games/mk.sfc", msg, sizeof(msg)) != OPE_OK);
             CHECK(strstr(msg, "dsp3.bin") != 0 && strstr(msg, "DSP-3") != 0 && strstr(msg, "dsp1b.bin") == 0);

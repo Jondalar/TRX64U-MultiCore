@@ -418,7 +418,7 @@ static void check_folder()
         r.m->open();
         browse_nowhere(r);
         CHECK_STR(picker_start(r).c_str(), "/");
-        CHECK_STR(r.row0().c_str(), "Pick a medium first|");
+        CHECK_STR(r.row0().c_str(), "Open a medium first|");      // T266 D1 review: one wording with the pick screen
         r.m->key(KEY_RETURN);
         CHECK(r.m->picking());
         CHECK(!r.m->entering());
