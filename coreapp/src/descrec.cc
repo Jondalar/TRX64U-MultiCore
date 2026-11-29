@@ -1520,8 +1520,12 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
             d.show_state = r.str((when >> 8) - 1, &bad);
             when &= 0xFF;
         }
-        const bool file = (when & DR_SET_FILE) != 0;           // T239.3 D17: a file the person selects (Setting::kind 3); its time code is live or reset as any other's
+        bool file = (when & DR_SET_FILE) != 0;                 // T239.3 D17: a file the person selects (Setting::kind 3); its time code is live or reset as any other's
         when &= ~(uint32_t)DR_SET_FILE;
+        const bool folder = file && (when & 3) == 2;           // T266 D5: the flag on a text's time code: a folder the person selects (Setting::kind 4), stored as the text it is
+        if (folder) {
+            file = false;
+        }
         const bool listed = (when & 16) != 0;                  // T239.3 D32: the value string before the lock state names the list that fills the row at run time (its pick)
         when &= ~(uint32_t)16;
         const bool noted = (when & 32) != 0;                   // T258 D10: the value string before the lock state holds the state that gives a file row's foot note
@@ -1561,7 +1565,7 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
         d.nvalues = (int)nv;
         d.def = (int)df;
         d.when = (uint8_t)(when >= 2 ? 0 : when);
-        d.kind = (uint8_t)(file ? 3 : when >= 2 ? when - 1 : 0);      // 2: a text, 3: a secret text (its default is values[0], `base` its longest length)
+        d.kind = (uint8_t)(file ? 3 : folder ? 4 : when >= 2 ? when - 1 : 0);      // 2: a text, 3: a secret text (its default is values[0], `base` its longest length)
         if (file) {
             out->values[fv] = "";                                  // none selected: the record has no empty strings, it holds a blank
         }

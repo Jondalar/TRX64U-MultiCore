@@ -45,6 +45,8 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     [sector_media]                 # section 16: SectorMediaSpec - prefix nunits mount_reg mount_step feat_reg feat_sectors mbox_status mbox_lba mbox_done stage_off idle_sync_ms done_tag_mask
     # a [[core_setting]] (section 4) with reg_bind = { reg = 161, shift = 0, mask = 31, bytes = [0, 1, 2] } in place of `apply`: the setting is those register bits
     # (regset.h RegBind; bytes has one entry per value, or none: the value itself)
+    # a [[core_setting]] with folder = true, maxlen, default, empty and apply (T266 D5, kind 4): a text row whose editor is the folder picker (RETURN walks the folders, "[ use this folder ]" takes one, "No folder" clears it); the
+    # record is the text's with the file bit on its time code; apply is the operation a text row has (an int "value"); no text, secret, values, list, range, pick or reg_bind
     # a [[core_setting]] with file = true, when = "live" | "reset" and apply (kind 3): a file the person selects in a file selector, the text is its path, none by default; apply takes one
     # text argument "path" (Setting::kind 3; no values, default, base, text, secret or reg_bind). reg_bind takes up to 64 bytes (one per value)
     # a [[core_setting]] (a choice among values) with pick = "<name>" (T239.3 D32, QC of wave 2): the list changes at run time, as a text row's pick names the state that holds its list; the values are what the row
@@ -1043,7 +1045,7 @@ def compile_desc(doc, merged=(), app_base=False):
     setbinds = []
     lists = _opt(doc, "lists", dict, "description", {})
     for cs in _opt(doc, "core_setting", list, "description", []):
-        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "note_state", "label", "empty", "pick", "reg_bind", "file", "romset_choice"}, "core_setting")
+        _only(cs, {"key", "group", "values", "list", "range", "unit", "default", "when", "apply", "base", "text", "secret", "maxlen", "show_state", "lock_state", "note_state", "label", "empty", "pick", "reg_bind", "file", "folder", "romset_choice"}, "core_setting")
         key = _need(cs, "key", str, "core_setting")
         what = "core_setting " + key
         if key.lower() in seen_set:
@@ -1061,7 +1063,7 @@ def compile_desc(doc, merged=(), app_base=False):
         if not app_base:
             _app_owned(what, key, cs.get("apply") or "")
         list_pick = None                     # a choice row's pick: the name of the list that fills its values at run time (a text row's pick is its own, below)
-        if "pick" in cs and not (cs.get("text") or cs.get("secret") or cs.get("file")):
+        if "pick" in cs and not (cs.get("text") or cs.get("secret") or cs.get("file") or cs.get("folder")):
             list_pick = _opt(cs, "pick", str, what, None)
             if not re.fullmatch(r"[a-z0-9_.]{1,40}", list_pick) or choice or "reg_bind" in cs or (not app_base and list_pick not in CORE_PICKS):
                 raise DescError("%s: pick on a choice among values names the list that fills the values at run time (the values are what the row shows until then); no romset_choice or reg_bind; a core's row names one of %s" % (what, ", ".join(CORE_PICKS)))
@@ -1075,17 +1077,24 @@ def compile_desc(doc, merged=(), app_base=False):
         if _opt(cs, "file", bool, what, False):
             # T239.3 D17: a file the person selects in a file selector (Setting::kind 3): the text is the file's path, none selected by default; `apply` is the operation that checks a
             # chosen path and keeps it (one text argument "path"). The time code keeps its live / reset; FILE_FLAG says the kind (the reader gives values[0] back as "")
-            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind")) or "apply" not in cs:
-                raise DescError("%s: a file setting has an apply and none of text, secret, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
+            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind", "folder")) or "apply" not in cs:
+                raise DescError("%s: a file setting has an apply and none of text, secret, folder, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
             kind_code = 3
             wcode |= FILE_FLAG
             vals = [" "]                    # the record has no empty strings
             default = 0
-        elif _opt(cs, "text", bool, what, False) or _opt(cs, "secret", bool, what, False):
-            # a text the person types: values[0] is its default, base its longest length (T104.2 UI)
+        elif _opt(cs, "text", bool, what, False) or _opt(cs, "secret", bool, what, False) or _opt(cs, "folder", bool, what, False):
+            # a text the person types: values[0] is its default, base its longest length (T104.2 UI). A folder (T266 D5, Setting::kind 4) is the same text, chosen in the folder picker
+            # instead of typed: the record says it as the text's time code with FILE_FLAG set (a file row's time code is never a text's, so the record's format is the one it was)
+            folder = _opt(cs, "folder", bool, what, False)
+            if folder and (cs.get("text") or cs.get("secret") or "list" in cs or "range" in cs or "values" in cs or "pick" in cs or "reg_bind" in cs):
+                raise DescError("%s: a folder setting has an apply, and default, maxlen and empty only (no text, secret, values, list, range, pick, reg_bind)" % what)
             vals = [_opt(cs, "default", str, what, "")]
             wcode = 3 if _opt(cs, "secret", bool, what, False) else 2
             kind_code = wcode - 1
+            if folder:
+                kind_code = 4
+                wcode |= FILE_FLAG
             base = _opt(cs, "maxlen", int, what, 40)
             default = 0
             if vals[0] == "":
@@ -3045,6 +3054,9 @@ def parse_desc(blob):
         when &= 0xFF
         file = bool(when & FILE_FLAG)                                 # T239.3 D17: a file the person selects (Setting::kind 3), live or reset like any other
         when &= ~FILE_FLAG
+        folder = file and (when & 3) == 2                             # T266 D5: FILE_FLAG on a text's time code: a folder the person selects (Setting::kind 4), stored as the text it is
+        if folder:
+            file = False
         lock = None
         if when & 4:                                                  # the last value string is the state that locks the row (T228 R21)
             if nv < 1 or fv + nv > len(out["value"]):
@@ -3071,7 +3083,7 @@ def parse_desc(blob):
         if not s(key) or (not s(apply) and (apply != NONE or ver < 6)) or nv < (1 if when >= 2 or file or list_pick else 2) or fv + nv > len(out["value"]) or df >= nv or when > 3 or (file and (when > 1 or nv != 1 or base != 0 or not s(apply))):
             raise DescError("description record: a bad core setting")
         out["cset"].append({"key": s(key), "group": s(group), "values": out["value"][fv:fv + nv], "default": df, "when": {0: "live", 1: "reset", 2: "text", 3: "secret"}[when],
-                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "note_state": note, "pick": list_pick, "file": file})
+                            "apply": s(apply), "base": base, "show_state": show, "label": s(label), "lock_state": lock, "note_state": note, "pick": list_pick, "file": file, "folder": folder})
     if out["own"] != bool(out["task"] or out["media"] or out["ftype"] or out["cset"]):
         raise DescError("description record: the own-menu flag and the tables of the own menu disagree")
     out["sections"] = False
@@ -3280,7 +3292,7 @@ def decoded_to_doc(rec):
                 d = {"key": c["key"], "apply": c["apply"], "file": True, "when": c["when"]}
             elif c["when"] in ("text", "secret"):          # a text the person types: values[0] is its default (a blank stands for none), base its longest length, values[1] what an empty text shows
                 d = {"key": c["key"], "apply": c["apply"], "default": c["values"][0].strip(), "maxlen": c["base"]}
-                d["secret" if c["when"] == "secret" else "text"] = True
+                d["folder" if c.get("folder") else "secret" if c["when"] == "secret" else "text"] = True
                 if len(c["values"]) > 1:
                     d["empty"] = c["values"][1]
                 if len(c["values"]) > 2:

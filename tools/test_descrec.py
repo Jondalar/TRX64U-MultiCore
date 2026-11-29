@@ -723,6 +723,21 @@ class CoreSections(unittest.TestCase):
         with self.assertRaises(D.DescError, msg="no apply"):
             D.compile_text(text.replace('apply = "vc20.use_kit"', ""))
 
+    def test_a_folder_setting_is_kind_4_and_reads_back(self):
+        # T266 D5: a folder the person selects (Setting::kind 4) is a text row with the file bit on its time code; it reads back as a text that is a folder
+        text = self.text + '\n[[core_setting]]\nkey = "Kit folder"\nfolder = true\nmaxlen = 60\ndefault = ""\napply = "vc20.use_kit"\n'
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        c = [x for x in r["cset"] if x["key"] == "Kit folder"][0]
+        self.assertEqual((c["folder"], c["file"], c["when"], c["base"], c["apply"]), (True, False, "text", 60, "vc20.use_kit"))
+        self.assertFalse(any(x["folder"] for x in r["cset"] if x["key"] != "Kit folder"))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        for what, extra in (("text", "text = true"), ("values", 'values = ["a", "b"]'), ("pick", 'pick = "x"'), ("reg_bind", "reg_bind = { reg = 1, mask = 1 }")):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(text + extra + "\n")
+        with self.assertRaises(D.DescError, msg="file and folder"):
+            D.compile_text(self.text + '\n[[core_setting]]\nkey = "Kit both"\nfile = true\nfolder = true\napply = "vc20.use_kit"\n')
+
     def test_a_file_setting_may_name_the_state_of_its_foot_note(self):
         # T258 D10: note_state rides as a value string behind the file's blank, before the lock state (flag 32 of the time code)
         base = self.text + '\n[[core_setting]]\nkey = "Kit file"\nfile = true\nwhen = "reset"\napply = "vc20.use_kit"\n'

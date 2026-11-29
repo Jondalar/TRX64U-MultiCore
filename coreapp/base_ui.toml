@@ -244,7 +244,7 @@ apply = "home.apply"
 [[core_setting]]
 key = "Home Directory"
 label = "Home directory"
-text = true
+folder = true
 maxlen = 60
 default = ""
 apply = "home.apply"

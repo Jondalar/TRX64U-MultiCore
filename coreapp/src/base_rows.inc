@@ -25,7 +25,7 @@ static const BaseRow g_base_row[] = {
     { "Tone", 0, g_base_values_5, 3, 0, 0, 0, "tone.apply", 0, 0 },
     { "Persist medium mounts", 0, g_base_values_6, 2, 0, 0, 0, "media.persist_apply", 0, 0 },
     { "Enter Home on Startup", "Enter home on startup", g_base_values_6, 2, 0, 0, 0, "home.apply", 0, 0 },
-    { "Home Directory", "Home directory", g_base_values_7, 1, 0, 60, 1, "home.apply", 0, 0 },
+    { "Home Directory", "Home directory", g_base_values_7, 1, 0, 60, 4, "home.apply", 0, 0 },
     { "Menu opens at", 0, g_base_values_8, 2, 0, 0, 0, "home.apply", 0, 0 },
     { "Hotkey modifier", "Modifier", g_base_values_9, 8, 0, 0, 0, "hotkeys.apply", 0, "hotkeys.modifiers" },
     { "Hotkey menu", "Menu open / close", g_base_values_10, 66, 0, 0, 0, "hotkeys.apply", 0, "hotkeys.keys" },

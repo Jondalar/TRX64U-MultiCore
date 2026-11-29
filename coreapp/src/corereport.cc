@@ -58,7 +58,7 @@ static void put_settings(BrOut *o, CoreCtx *c)
         const char *key = it.label ? it.label : it.key;
         if (it.kind == 2 || br_secret_name(it.key)) {         // typed as stars: a password, whatever its name; or a key whose name says so
             br_put(o, "%s: %s\n", key, BR_WITHHELD);
-        } else if (it.kind == 1 || it.kind == 3) {
+        } else if (it.kind == 1 || it.kind == 3 || it.kind == 4) {
             br_kv(o, key, "%s", s->text(i));
         } else {
             br_kv(o, key, "%s (%s)", s->label(i), layer[s->layer(i)]);

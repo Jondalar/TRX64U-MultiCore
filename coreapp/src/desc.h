@@ -106,7 +106,8 @@ struct Setting {
     const char *group;
     // T104.2 UI: 0 a choice among `values`; 1 a text the person types (values[0] is its default, `base` its longest length); 2 the same, shown as stars;
     // 3 (T185 D4) a file the person selects in a file selector (RETURN on the row): the text is the file's path (values[0] "" = none selected), `apply` is
-    // the operation that checks a chosen path and keeps it (one text argument "path", "" clears), it is never applied by a reset
+    // the operation that checks a chosen path and keeps it (one text argument "path", "" clears), it is never applied by a reset;
+    // 4 (T266 D5) a folder the person selects in the folder picker (RETURN on the row): stored and applied as a text of kind 1 (values[0] its default, `base` its longest length, values[1] what an empty text shows)
     uint8_t kind;
     // T104.2 UI: the row is listed only while this condition holds (contrib.h cond_holds over the state values); null: always
     const char *show_state;

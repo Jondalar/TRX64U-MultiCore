@@ -53,4 +53,20 @@ application already has, to be confirmed at the board step (S2):
 
 ## §5 Built
 
-Nothing built yet.
+Branch `t266`, 2026-11-29. Not run on the board.
+
+- **Row kind (D5).** `Setting::kind` 4 = a folder (`coreapp/src/desc.h`), stored, loaded and set over REST exactly as the text kind 1 (every `kind != 0` path of `settings.cc` / `settings_ops.cc` already did that), so the saved value, the key and `home.apply` are untouched (D4, P3).
+  `base_ui.toml`: "Home Directory" has `folder = true` in place of `text = true` (maxlen 60, default "" as before); `tools/gen_base_ui.py` emits kind 4 into `base_rows.inc`.
+- **Record format extended, version kept.** A folder row is the text row's time code with the file bit set - a combination the readers refused before, so every existing core record decodes as it did (all 17 `cores/*/app/desc.toml` compile byte-identical, review 11-29); an older application refuses a record that has a folder row. `tools/descrec.py` (writer `folder = true`, refused together with `file`; reader sets `"folder"`; `decoded_to_doc` writes it back) and `coreapp/src/descrec.cc` (`folder` next to `file`, `d.kind = 4`). No core row is added (§4); the C reader's folder path has no unit test (only the Python writer and reader do), the Home directory itself is a base row and does not go through a record.
+- **Picker (D1, D2, D3).** `menuctl.cc`: `begin_pick_file` opens the file rows' pick screen in folder mode for kind 4 (`pick_folder_`, `pick_head()` = 2 rows on top): row 0 "[ use this folder ]", row 1 "No folder", then `..` and the folders (`load_pick` lists folders only); RETURN on a folder enters it, `..` / LEFT goes up, ESC cancels (the existing keys). It opens at the value when that folder can be read, else at `start_path`, else at "/" (the list of the media; "[ use this folder ]" there says "Pick a medium first" and refuses). `pick_take` keeps the choice through `settings_set` (the REST setting call). RETURN on the row no longer opens a text editor.
+- **Row display (D4).** `menuctl.cc` EK_SETTING: "Not set" when empty; a path over `FOLDER_SHOW` (40) characters is cut in the middle with "...".
+- Also: `corereport.cc` prints kind 4 like a text; `menutree.cc`'s description dump says "a folder the person selects"; comments in `desc.h`, `descrec.h`, `menubuild.h`, `tools/descrec.py` updated.
+- Unit: `tools/test_descrec.py` `test_a_folder_setting_is_kind_4_and_reads_back` (124 tests OK); `gen_base_ui.py --check`, `check_todo.py`, `check_d24.py` green. No `tools/dev.sh`, no benches.
+
+| # | Evidence |
+|---|----------|
+| S1 | menusim pictures (1080p, 960x540 canvas; a stick of 3 files in 3 nested folders from `scratchpad/t266/stick.txt`): `<core>_1_row` (row "Not set"), `_2_picker` (opened at /usb0), `_3_inside` (after entering a folder), `_4b_set_short` / `_4c_set_cut_middle` (row after "[ use this folder ]"; the 47-character path is cut in the middle), `_5_reopen_at_value` (the picker opens at the value), `_6_no_folder` (row back to "Not set"). `ux-review` agent not run. |
+| S2 | Board step by hand: not run. The saved text is the same key and path as before; `home_dir()` and F1 are not changed. |
+| S3 | The same pictures for `vc20`, `amiga` and `nes` (menusim). |
+
+A chosen path longer than 60 characters (the setting's maxlen, D4) is refused before the call with "This folder's path is longer than 60 characters; choose a folder higher up" (`MenuCtl::pick_take`); the picker stays up (`vc20_7_too_long_msg`). The limit stays 60 (D4).
