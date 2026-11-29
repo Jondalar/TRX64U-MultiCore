@@ -723,6 +723,10 @@ Run 46284892744 (4ba9cf1f1): every large core built but the PET; the builder rej
 `=== impl pass 1 (ExtraTimingOpt): WNS -0.096 ns`, `=== impl pass (AltSpreadLogic_high): WNS -0.102 ns`, the path
 `hout/mtim/row_reg[12]` -> `hout/mtim/vtot_m1_reg[10]` (pix_mmcm 150 MHz, 9 levels, 4 CARRY4) in `hdmi_timing.v`, a copy of the host's that
 P7 did not change; P7 changed only the PET's `av_rgb.v` (its LUT line buffers), so the placement moved. Fix: the PET takes the A1200's list,
-two more placements (ExtraNetDelay_high, ExtraPostPlacementOpt) after AltSpreadLogic_high (`build_mono.tcl`). BRAM tiles of the run (of 75): SNES 75, Neo Geo 75, C128 73, CPC 72, C64SCPU 70, C264 68.5,
+two more placements (ExtraNetDelay_high, ExtraPostPlacementOpt) after AltSpreadLogic_high (`build_mono.tcl`). Run 46298888041 (5d9242201):
+still red, `=== impl pass (ExtraNetDelay_high): WNS -0.022 ns` (kept), `ExtraPostPlacementOpt: WNS -0.028 ns`, the worst path now
+`hout/mtim/yact0_reg[1]` -> the audio packet's CE (10 levels). Both paths start at the mode's derived values, which change only while
+`rst` is high, and the generator starts 9 clocks after it falls (`wait_n == 8`): the PET's `build_mono.tcl` gives the paths from them
+two clocks (`set_multicycle_path -setup 2 / -hold 1`, after `opt_design`, a guard if fewer than 20 registers match). BRAM tiles of the run (of 75): SNES 75, Neo Geo 75, C128 73, CPC 72, C64SCPU 70, C264 68.5,
 A500 51, A1200 51, NES 33.5.
 
