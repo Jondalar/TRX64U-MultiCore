@@ -15,9 +15,18 @@ only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same
 T259 P5 (2026-11-28): mode_req.v is host/mode_req.v of that day (the A/V register 0x4F0A, version 2; its comment says what this copy does with it), hdmi_out.v
 hands mode_req's av_mode out to top.v (new port av_mode) for the core's own analogue output (mono/c128_avout.v).
 
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. av_rgb.v added: host/av_rgb.v as it is (D22 state; parameter PORT 0 here: no av_port inside, its inputs leave on
+x_hs / x_cs / x_de / x_v60 / x_rgb for the core's own av_port). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out,
+av_rmode / av_rstd / vmode_sys in, avx_* out. mode_req.v: 0x4F0A b4 = av_menu (write and read back with the register; reset 0). pix_layer.v: this core's own copy (T194, format 3 and the VIC capture, see the T194 entry) with the A/V requester of host/pix_layer.v added (the av_* exports,
+the a_* request and answer ports, the requester in the fetcher; the patch of host/pix_layer.v without the requester onto host/pix_layer.v, applied without change to this copy);
+the other differences to host/pix_layer.v are the T194 ones only (the VIC's capture with 13-word rows padded to 416 pixels, three slots, STILL_STATUS, st_* ports, the two-port palette
+and pal_* ports, format 3). mono/top.v and mono/c128_avout.v (the same file as the C64SCPU's but for the module name and its header) switch the one av_port between the VIC's raster
+and the scan-out (av_menu_c, avx_*; the scan-out's mode is av_mode while the menu is shown, else 0; its standard is the System Mode's, vmode_sys 1 or 2 = 60 Hz).
+
 Files:
 app_i2c.v
 app_input.v
+av_rgb.v
 bling_io.v
 bling_keyboard.v
 bootrom_pkg.vhd
