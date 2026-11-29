@@ -719,3 +719,10 @@ picture scrolls. The SNES (`snes_mem.v:7`), the Neo Geo and the ZX Next stop on 
 `av_xclk.v`; the cores whose machine never stops (C64SCPU, C128, Amigas, ZX, CPC, C264) showed no such fault. The one-clock jitter of
 `av_xclk.v` named earlier (31 ns, a sixth of a NES dot) does not make it. Not fixed by P7.
 
+Run 46284892744 (4ba9cf1f1): every large core built but the PET; the builder rejected `mono-pet-5a704db30736d8a5` on timing:
+`=== impl pass 1 (ExtraTimingOpt): WNS -0.096 ns`, `=== impl pass (AltSpreadLogic_high): WNS -0.102 ns`, the path
+`hout/mtim/row_reg[12]` -> `hout/mtim/vtot_m1_reg[10]` (pix_mmcm 150 MHz, 9 levels, 4 CARRY4) in `hdmi_timing.v`, a copy of the host's that
+P7 did not change; P7 changed only the PET's `av_rgb.v` (its LUT line buffers), so the placement moved. Fix: the PET takes the A1200's list,
+two more placements (ExtraNetDelay_high, ExtraPostPlacementOpt) after AltSpreadLogic_high (`build_mono.tcl`). BRAM tiles of the run (of 75): SNES 75, Neo Geo 75, C128 73, CPC 72, C64SCPU 70, C264 68.5,
+A500 51, A1200 51, NES 33.5.
+

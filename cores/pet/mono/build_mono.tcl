@@ -132,7 +132,7 @@ puts "=== impl pass 1 (ExtraTimingOpt): WNS $wns ns"
 if {$wns < 0 && $stop eq "route"} {
   write_checkpoint -force $bdir/routed_pass1.dcp
   set best $wns; set best_dcp $bdir/routed_pass1.dcp
-  foreach dir {AltSpreadLogic_high} {
+  foreach dir {AltSpreadLogic_high ExtraNetDelay_high ExtraPostPlacementOpt} {   ;# T259 P7 run 46284892744: WNS -0.096 ns (pass 1), -0.102 ns (AltSpreadLogic_high), hdmi_timing row -> vtot_m1; the A1200's list
     open_checkpoint $bdir/opt.dcp
     set w [impl_pass $dir]
     puts "=== impl pass ($dir): WNS $w ns"
