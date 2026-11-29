@@ -1,0 +1,75 @@
+# T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
+
+**Status:** PROPOSED (2026-11-29).
+**Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
+outside authors), tools (a packer and a checker).
+**Number:** T271 (TODO.md table; T270 is the Amiga interlace spec, T272 and T273 are taken).
+**Origin:** Alex, 2026-11-29, after a forum exchange with Jusii, the author of PRKL (app-only patches of the C64 Ultimate firmware).
+Alex asked (forum, 19:29): "would you be willing to talk about a specific version for MultiCore users? Like a .txp (next to .ue2/.cfw)? I
+guess you don't want to publish a full 8MB file ... I would want to allow people to run your patch version like softboot, but it should
+'tell' the MultiCore boot loader which bitstream it is relying on." Jusii (19:41): "You guessed right, I don't want to ship the bitstream,
+so prkl stays as app-only patches. A .txp next to .ue2/.cfw sounds like good fit for that. [...] How about you write the spec for the .txp
+as you know what the boot loader needs, and I review it and build to it? Few things I would like to see in it: the bitstream identified by
+hash, not only by FPGA version number. The version stayed 0x22 when the CPU got new instructions, so number alone doesn't tell if app runs
+on it; which ESP32 version the app needs, as prkl checks it and I think your boot does not write the ESP; some checksum and version field so
+your loader can refuse broken or wrong file. And one question, where the bitstream comes from on users device? From official firmware file
+what user has on the stick?" Alex to this session (translated): "New spec: soft patches for firmwares ... basically another extension
+that can be set as a 'config' for a core (I'd like that!) ... the bitstream must be hashed, he will meet our format if we give him a spec."
+**Depends on:** T223 (boot menu entries and their configs), T137 / T254 (a vendor firmware as a boot entry, its version), the full-firmware
+start path (`host_core.cc` `hc_start_sequence`, `legacy.cc` `legacy_jump`).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+An outside author changes only the application of a vendor firmware (Commodore's C64 Ultimate 1.2.1, the RISC-V program) and will not
+ship the vendor's bitstream. A MultiCore user wants to start that patched application on the vendor's bitstream from the boot menu, and
+still start the unpatched firmware too.
+
+What the host does today (read in the code, 2026-11-29):
+
+- A `.ue2` / `.cfw` or a large `.cor` in the boot menu starts as a full firmware: the bitstream goes to `/Flash/legacy/fullcore.bit`
+  (`hostapp/legacy.h:12-14`), the application waits in the DDR2 at 0x03000000 (`STAGE_APP_ADDR`, `coreboot.h:12`), a trampoline at
+  0x03F00000 copies it to 0x00030000 and sends IPROG; the new bitstream's boot ROM sees `[0xFFFC] == 0x1571BABE` and jumps to `[0xFFF8]`
+  = 0x30000 (`cfw.h:13, 23-25`, `legacy.cc:526-563`). The numbers in the forum post (bitstream 0x000000, application 0x2200000) are the
+  flash layout of an installed firmware, and the application's address there is 0x220000 (`flashfw.h:15-21`), not 0x2200000.
+- In a `.ue2` the host finds up to 8 `.bit` files and takes the first whose IDCODE matches the FPGA, the application record
+  `{0x30000, len, 0x30000}` behind the last one, and the ESP32 set (`cfw.cc:360-429`, `espinspect.h`).
+- A bitstream is identified by hash in a large `.cor` (`bit_sha256`, `cor_pack.py:807-813`; `fwconvert.cc:119-126` writes it for a
+  converted vendor file). `known_fw.h` knows four vendor files by their SHA-256; Commodore 1.2.1 is not among them.
+- A config is `<core folder>/configs/<name>.cfg`, read only by the core application after its start (`configlist.cc:23`, `run.cc:647`); it
+  cannot choose a bitstream or an application, and a `.cfw` / `.ue2` entry takes no configs (`host_core.cc:714` `hc_ecfg_ok`).
+- No start of another application on a running bitstream exists any more (`apps/softboot` left with T261 D6, b2ac65667).
+- Nothing at boot reads or writes the ESP32's firmware; Settings has a manual inspect and write of the set in a `.cfw` / `.ue2`
+  (`host_core_flow_esp.cc`).
+
+Parts:
+
+- **P1 The file.** A format an outside author builds to: the patched application, the bitstream it needs (by hash), what else it needs
+  (the ESP32 firmware), its own identity and version, a checksum, so that the host can refuse a broken or wrong file.
+- **P2 Attaching it.** The user tells the host which core the patch belongs to.
+- **P3 Starting it.** The boot menu starts the core with the patch or without.
+- **P4 The bitstream's source.** Where the host takes the named bitstream from on the user's device.
+- **P5 The ESP32.** What the host does when the module's firmware is not the one the patch needs.
+- **P6 The page for the author.** The format as a document Jusii can review and build to.
+
+## §2 Scenarios
+
+To be written with Alex.
+
+## §3 Decisions
+
+- **D1 (Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
+  an option in the 'C'onfig menu ... then I can start the core with the patch, or without").** A `.txp` is attached in the file browser:
+  a command offers the boot menu's cores whose bitstream is the one the `.txp` names ("valid cores"), and adds it to the chosen one. In that
+  core's Config menu (C) it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
+  core entry the user already has (P4): a vendor `.ue2` / `.cfw` or a large `.cor` whose bitstream has that hash.
+
+## §4 Out
+
+To be decided with Alex.
+
+## §5 Build notes
+
+None yet.
