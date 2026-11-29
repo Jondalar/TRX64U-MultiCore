@@ -76,6 +76,9 @@ To be written with Alex.
   bitstream (`bit_sha256`), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
   hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
   come with it for the author (P6).
+- **D4 (Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
+  the `.txp` to `<core folder>/configs/<name>.txp` (the core folder: the entry's path without its extension, for a `.ue2` / `.cfw` as for a
+  `.cor`). The Config menu lists it there next to the `.cfg` files; the original on the stick may go (P2).
 
 ## §4 Out
 
