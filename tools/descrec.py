@@ -1077,8 +1077,8 @@ def compile_desc(doc, merged=(), app_base=False):
         if _opt(cs, "file", bool, what, False):
             # T239.3 D17: a file the person selects in a file selector (Setting::kind 3): the text is the file's path, none selected by default; `apply` is the operation that checks a
             # chosen path and keeps it (one text argument "path"). The time code keeps its live / reset; FILE_FLAG says the kind (the reader gives values[0] back as "")
-            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind")) or "apply" not in cs:
-                raise DescError("%s: a file setting has an apply and none of text, secret, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
+            if cs.get("text") or cs.get("secret") or any(k in cs for k in ("values", "list", "range", "unit", "default", "maxlen", "empty", "pick", "base", "reg_bind", "folder")) or "apply" not in cs:
+                raise DescError("%s: a file setting has an apply and none of text, secret, folder, values, list, range, unit, default, maxlen, empty, pick, base, reg_bind" % what)
             kind_code = 3
             wcode |= FILE_FLAG
             vals = [" "]                    # the record has no empty strings

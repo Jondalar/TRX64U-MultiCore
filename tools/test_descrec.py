@@ -735,6 +735,8 @@ class CoreSections(unittest.TestCase):
         for what, extra in (("text", "text = true"), ("values", 'values = ["a", "b"]'), ("pick", 'pick = "x"'), ("reg_bind", "reg_bind = { reg = 1, mask = 1 }")):
             with self.assertRaises(D.DescError, msg=what):
                 D.compile_text(text + extra + "\n")
+        with self.assertRaises(D.DescError, msg="file and folder"):
+            D.compile_text(self.text + '\n[[core_setting]]\nkey = "Kit both"\nfile = true\nfolder = true\napply = "vc20.use_kit"\n')
 
     def test_a_file_setting_may_name_the_state_of_its_foot_note(self):
         # T258 D10: note_state rides as a value string behind the file's blank, before the lock state (flag 32 of the time code)

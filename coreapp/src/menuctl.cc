@@ -18,7 +18,7 @@
 #include <ctype.h>
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
 
-#define FOLDER_SHOW 40   // T266 D4: the longest path a folder row shows whole; a longer one is cut in the middle
+#define FOLDER_SHOW 60   // T266 D4: the longest path a folder row shows whole (the row's own limit); a longer one (F3 "Set as home folder" keeps 63) is cut in the middle
 
 
 // T262 review 2: every operation the menu calls runs with CoreCtx::menu_op raised and with no question left over from an earlier call, so a question (ops_ask_list through the
@@ -978,7 +978,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (i == 0) {
             snprintf(left, ln, "[ use this folder ]");
             if (strcmp(pick_path_, "/") == 0) {
-                snprintf(left, ln, "Pick a medium first");
+                snprintf(left, ln, "Open a medium first");
                 *active = false;
             } else if (sub && sn) {
                 snprintf(sub, sn, "%s", pick_path_);
@@ -1023,7 +1023,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (i == 0) {
             snprintf(left, ln, "%s", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
             if (strcmp(pick_path_, "/") == 0) {
-                snprintf(left, ln, "Pick a medium first");
+                snprintf(left, ln, "Open a medium first");
                 *active = false;
             } else if (sub && sn) {
                 snprintf(sub, sn, "%s", pick_path_);
@@ -1179,6 +1179,9 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                 } else {
                     const int head = (FOLDER_SHOW - 3) / 3, tail = FOLDER_SHOW - 3 - head;
                     snprintf(right, rn, "%.*s...%s", head, t, t + len - tail);
+                }
+                if (sub && sn) {
+                    snprintf(sub, sn, "%s", t);                          // the whole path in the foot while the row is selected, as a file row's
                 }
             } else {
                 snprintf(right, rn, "%s", *t ? t : (s.nvalues > 1 ? s.values[1] : "Not set"));
@@ -1778,6 +1781,7 @@ void MenuCtl::begin_pick_file(int idx)
     pick_path_[0] = 0;
     const char *cur = c_->settings->text(idx);
     const char *slash = strrchr(cur, '/');
+    bool loaded = false;                                           // T266: the folder set now was read already; not a second time
     if (pick_folder_) {                                            // opens at the folder set now, else where the Create task's browser opens, else the list of the media
         while (*cur == ' ') {
             cur++;
@@ -1792,8 +1796,9 @@ void MenuCtl::begin_pick_file(int idx)
             pick_path_[cl] = 0;
             pick_sel_ = 0;
             load_pick();
+            loaded = pick_ok_;
         }
-        if (!pick_ok_) {
+        if (!loaded) {
             start_path(pick_path_, sizeof(pick_path_));
         }
     } else if (slash && slash != cur && (size_t)(slash - cur) < sizeof(pick_path_)) {
@@ -1803,7 +1808,9 @@ void MenuCtl::begin_pick_file(int idx)
         start_path(pick_path_, sizeof(pick_path_));
     }
     pick_sel_ = 0;
-    load_pick();
+    if (!loaded) {
+        load_pick();
+    }
     if (!pick_ok_ && strcmp(pick_path_, "/") != 0) {
         snprintf(pick_path_, sizeof(pick_path_), "/");
         load_pick();
@@ -2156,6 +2163,9 @@ MenuCtl::Result MenuCtl::pick_take(const char *path)
     }
     pick_ = false;
     pick_release();
+    if (pick_folder_ && !path[0]) {                                  // T266 D2: the call echoes the blank it keeps; say what the row says
+        snprintf(r.msg, sizeof(r.msg), "%s: Not set", setting_label(pick_set_));
+    }
     pick_set_ = -1;
     pick_folder_ = false;
     set_status(r.msg, false);
@@ -2456,6 +2466,11 @@ bool MenuCtl::pick_key(int k, Result *out)
             }
             if (strcmp(pick_path_, "/") == 0) {
                 set_status("Open a medium first; the list of the media is not a folder", true);
+                *out = R_REDRAW;
+                return true;
+            }
+            if (!pick_ok_) {
+                set_status("This folder cannot be read; <- goes up", true);
                 *out = R_REDRAW;
                 return true;
             }

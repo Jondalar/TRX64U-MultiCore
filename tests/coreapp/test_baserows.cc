@@ -38,9 +38,10 @@ int main()
         const BaseRow &r = all[i];
         CHECK(r.key && r.key[0] && r.apply && r.apply[0] && r.values && r.nvalues >= 1);
         CHECK(r.def >= 0 && r.def < r.nvalues);
-        CHECK(r.kind == 0 || r.kind == 1);
+        CHECK(r.kind == 0 || r.kind == 1 || r.kind == 4);                  // a choice, a text, or a folder (T266 D5)
         CHECK(!r.pick || !strcmp(r.pick, "video.modes") || !strcmp(r.pick, "hotkeys.modifiers") || !strcmp(r.pick, "hotkeys.keys"));
-        CHECK(r.pick || r.nvalues >= 2 || r.kind == 1);                    // a row with no pick is a choice among values, or a text
+        CHECK(r.pick || r.nvalues >= 2 || r.kind == 1 || r.kind == 4);     // a row with no pick is a choice among values, a text or a folder
+        CHECK(strcasecmp(r.key, "Home Directory") || r.kind == 4);        // T266 D5: the Home directory is the base's folder row
         for (int j = i + 1; j < n; j++) {
             CHECK(strcmp(all[j].apply, r.apply) || strcasecmp(all[j].key, r.key));
         }
