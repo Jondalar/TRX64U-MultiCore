@@ -1,7 +1,7 @@
 // T259 P7 (D21), this core's copy of host/av_rgb.v. Edits to the copy, nothing else: (a) parameter PORT: 1 = av_port inside as in the host, 0 = no av_port, the
 // words av_port would take leave on x_hs / x_cs / x_de / x_rgb / x_v60 (sys_clk) for the core's own av_port in top.v, which switches between them and the
-// machine's raster; (b) HT4 from the pair (s60, vmode): the line is nominal for every System Mode clock (64.0 us at 50 Hz, 63.56 us at 60 Hz, within one
-// sys_clk); (c) HA0 332 instead of 364 (the window starts about 10.5 us after the sync's leading edge).
+// machine's raster; (b) HT4 from the pair (s60, vmode): the line is nominal for every System Mode clock (64.0 us at 50 Hz, 63.56 us at 60 Hz, within 0.3 %:
+// the cells the VIC uses keep its counts, 2016 = 63.94 us, 2080 on the PAL-60 clock = 63.48 us); (c) HA0 332 instead of 364 (the window starts about 10.5 us after the sync's leading edge).
 // T265 P4, T259 P5: the host's analogue out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core:
 // apple2, atari800, vc20, T259 D10 / D15) at 15 kHz, in sys_clk (dot4x), black outside the window. The words and the two pins come from the
 // foundation block cores/common/av_port.v (T259 D9): mode 1 RGB (the 565 pixel widened by bit repetition, x 11/16, csync on SYNCn, FB high),
@@ -85,7 +85,7 @@ module av_rgb #(
 
     // ---- the raster: hc in sys_clk, 4 per dot; ly the line
     // T259 P7: the line is nominal for the System Mode's clock (vmode: 0 PAL 31.5278, 1 NTSC 32.7257, 2 PAL-60 32.7652, 3 NTSC-50 31.5848 MHz):
-    // 64.0 us at 50 Hz, 63.56 us at 60 Hz within one sys_clk (before: 2016 / 2080 whatever the clock)
+    // 64.0 us at 50 Hz, 63.56 us at 60 Hz within 0.3 % (2016 and the PAL-60 2080 are the VIC's counts; before: 2016 / 2080 whatever the clock)
     wire [11:0] HT4 = s60 ? ((vmode == 2'd0) ? 12'd2004 : (vmode == 2'd3) ? 12'd2007 : 12'd2080)
                           : ((vmode == 2'd1) ? 12'd2094 : (vmode == 2'd2) ? 12'd2097 : 12'd2016);
     wire [8:0]  LT  = s60 ? 9'd263 : 9'd312;
