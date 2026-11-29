@@ -159,6 +159,7 @@ brace off each end and the blanks around them, nothing else; `rest_ident` calls 
 `rest_object_members` makes of the text as `render` writes it (`trx64` last), `/v1/info`'s braces must close, and the function's cases
 (exact cap, empty object, nested last member, no object, null) are checked: 1429 checks; with the old loops in a MUTDIR copy of `rest.cc`
 they fail as they must. The bench's hook had written the members by hand, so it never ran the board's stripping.
+SDK 0.6.2 carries the fix (`app/sdkpkg/SDK_VERSION`, the readme's What is new in 0.6.2); the base API stays 4.1.
 
 **Next:** the fix's PR (MultiCore), the merge (Alex), SDK 0.6.2 by the pipeline, then TRX64-Ultimate's pin of it (U24 T1 moves on from
 0.6.1, its T2-T4 are built) and the board test of U24 §5.
