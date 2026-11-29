@@ -11,7 +11,6 @@
 #include "versions.h"
 #include "trx_io.h"
 #include "json.h"
-#include "network_interface.h"
 #include "gitinfo.h"
 #include "FreeRTOS.h"
 #include "task.h"

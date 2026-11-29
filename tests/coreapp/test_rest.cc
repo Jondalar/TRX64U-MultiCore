@@ -136,15 +136,9 @@ struct Resp {
 };
 
 // A request as a client sends it, fed to the parser in small pieces (a socket gives what it has), answered by rest_serve.
-static Resp http(Rig &r, const std::string &method, const std::string &target, const std::string &body = "", const std::string &ctype = "",
-                 const std::string &extra_headers = "", int cap = 16384)
+// A request as the client sends it, fed 7 bytes at a time
+static Resp http_raw(Rig &r, const std::string &raw, int cap = 16384)
 {
-    std::string raw = method + " " + target + " HTTP/1.1\r\nHost: board\r\n" + extra_headers;
-    if (!body.empty()) {
-        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n";
-        if (!ctype.empty()) raw += "Content-Type: " + ctype + "\r\n";
-    }
-    raw += "\r\n" + body;
     HttpReq *q = new HttpReq;
     http_init(q);
     q->plan = [](void *u, HttpReq *h) { return rest_body_plan((CoreCtx *)u, h); };      // as the transport asks it (T268 B1)
@@ -174,6 +168,18 @@ static Resp http(Rig &r, const std::string &method, const std::string &target, c
         if (cl != std::string::npos) CHECK_EQ(atoi(rs.head.c_str() + cl + 16), (int)rs.body.size());
     }
     return rs;
+}
+
+static Resp http(Rig &r, const std::string &method, const std::string &target, const std::string &body = "", const std::string &ctype = "",
+                 const std::string &extra_headers = "", int cap = 16384)
+{
+    std::string raw = method + " " + target + " HTTP/1.1\r\nHost: board\r\n" + extra_headers;
+    if (!body.empty()) {
+        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+        if (!ctype.empty()) raw += "Content-Type: " + ctype + "\r\n";
+    }
+    raw += "\r\n" + body;
+    return http_raw(r, raw, cap);
 }
 
 static bool has(const std::string &s, const char *part) { return s.find(part) != std::string::npos; }
@@ -565,6 +571,18 @@ int main()
         Resp l = http(r, "GET", "/v1/drives");
         CHECK_EQ(l.status, 200);
         CHECK_STR(l.body.c_str(), "{\"drives\":[{\"a\":{\"enabled\":true,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"disk.d64\",\"image_path\":\"/usb0/games\"}}],\"errors\":[]}");
+        {   // review LOW 3: a long path and name (escaped quotes double them) are listed whole, or refused 507 when the answer buffer is too small - never cut
+            std::string dir = "/usb0/" + std::string(190, 'd'), name = std::string(300, '"') + ".d64", full = dir + "/" + name;
+            g_dinfo.image_path = full.c_str(); g_dinfo.image_name = name.c_str();
+            std::string esc;
+            for (char ch : name) esc += ch == '"' ? std::string("\\\"") : std::string(1, ch);
+            Resp lp = http(r, "GET", "/v1/drives");
+            CHECK_EQ(lp.status, 200);
+            CHECK(has(lp.body, ("\"image_file\":\"" + esc + "\",\"image_path\":\"" + dir + "\"}}],\"errors\":[]}").c_str()));
+            Resp small = http(r, "GET", "/v1/drives", "", "", "", 600);
+            CHECK_EQ(small.status, 507);
+            g_dinfo.image_path = "/usb0/games/disk.d64"; g_dinfo.image_name = "disk.d64";
+        }
         g_dinfo.image_path = 0; g_dinfo.image_name = 0; g_dinfo.powered = 0;
         CHECK(has(http(r, "GET", "/v1/drives").body, "\"enabled\":false,\"bus_id\":9,\"type\":\"1541\",\"rom\":\"\",\"image_file\":\"\",\"image_path\":\"\""));
         g_dmade = false;                                             // the library has not made the drive yet: listed off at its default unit
@@ -593,6 +611,25 @@ int main()
         // another letter: 400 "Invalid Drive", the body not read (no 413 for an image above the inline body)
         Resp nb = http(r, "POST", "/v1/drives/b:mount?type=d64", d64, "application/octet-stream");
         CHECK_EQ(nb.status, 400); CHECK_STR(nb.body.c_str(), "{\"errors\":[\"Invalid Drive 'b'\"]}"); CHECK_EQ(g_files.size(), before);
+        {   // review LOW 1: a chunked upload has no Content-Length to check before; the file is refused 413 once it would pass Temp's free space, and removed
+            uint64_t keep = g_free;
+            g_free = 5000;
+            std::string body;
+            for (int k = 0; k < 4; k++) body += "800\r\n" + std::string(0x800, 'z') + "\r\n";            // 8 KiB in four chunks
+            body += "0\r\n\r\n";
+            Resp ch = http_raw(r, "POST /v1/drives/a:mount?type=d64 HTTP/1.1\r\nHost: board\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n" + body);
+            CHECK_EQ(ch.status, 413); CHECK_EQ(g_files.size(), before);
+            g_free = 1 << 20;
+            g_drive.clear();
+            Resp ok = http_raw(r, "POST /v1/drives/a:mount?type=d64 HTTP/1.1\r\nHost: board\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n" + body);
+            CHECK_EQ(ok.status, 200); CHECK(has(g_drive, "mount drive_a /Temp/upload/"));
+            g_free = keep;
+        }
+        {   // review LOW 2: a mapped value that no longer fits the adapter's argument buffer is refused, not dropped (readonly must not mount readwrite)
+            g_drive.clear();
+            Resp lm = http(r, "PUT", "/v1/drives/a:mount?mode=readonly", "image=" + std::string(621, 'i'), "application/x-www-form-urlencoded");
+            CHECK_EQ(lm.status, 400); CHECK(has(lm.body, "the arguments are longer than this adapter keeps")); CHECK(g_drive.empty());
+        }
         CHECK_EQ(http(r, "PUT", "/v1/drives/softiec:mount?image=%2Fa.d64").status, 400);
         // remove, on, off, reset
         CHECK_EQ(http(r, "PUT", "/v1/drives/a:remove").status, 200); CHECK_STR(g_drive.c_str(), "eject drive_a");

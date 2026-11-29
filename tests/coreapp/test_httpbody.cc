@@ -191,5 +191,39 @@ int main()
         Run d = feed(head("Transfer-Encoding: gzip\r\n"), 3, true);
         CHECK_EQ(d.state, HS_BAD); CHECK_EQ(d.status, 501);
     }
+    // the file name is the parameter `filename`, not a name that ends in it (review LOW 4)
+    {
+        Run a = feed(head("Content-Length: 2\r\nContent-Disposition: attachment; xfilename=\"evil.prg\"\r\n") + "ab", 3, true);
+        CHECK_EQ(a.state, HS_READY); CHECK(a.name.empty());
+        Run b = feed(head("Content-Length: 2\r\nContent-Disposition: attachment; xfilename=\"evil.prg\"; filename=\"good.prg\"\r\n") + "ab", 3, true);
+        CHECK_STR(b.name.c_str(), "good.prg");
+        Run c = feed(head("Content-Length: 2\r\nContent-Disposition: filename=first.prg\r\n") + "ab", 3, true);
+        CHECK_STR(c.name.c_str(), "first.prg");
+    }
+    // the read's average rate (review MEDIUM 2): HTTP_READ_GRACE_MS, then HTTP_READ_MIN_BPS of the body taken so far; a request read in full is never overdue
+    {
+        HttpReq *q = new HttpReq;
+        http_init(q);
+        q->plan = plan;
+        MemSink s;
+        s.cap = 1 << 22;
+        g_sink = &s;
+        CHECK(!http_read_overdue(q, HTTP_READ_GRACE_MS));                   // the head, within the grace
+        CHECK(http_read_overdue(q, HTTP_READ_GRACE_MS + 1));                // a head that trickles past it
+        std::string h = head("Content-Length: 2000000\r\n");
+        http_feed(q, h.data(), (int)h.size());
+        CHECK_EQ(q->state, HS_BODY);
+        CHECK(http_read_overdue(q, 40000));                                 // nothing of the body after 40 s (a byte every 4 s would be 10)
+        std::string part(1 << 20, 'x');
+        http_feed(q, part.data(), (int)part.size());                        // 1 MiB: 128 s more at 8 KB/s
+        CHECK(!http_read_overdue(q, HTTP_READ_GRACE_MS + 128000));
+        CHECK(http_read_overdue(q, HTTP_READ_GRACE_MS + 128001));
+        std::string rest2(2000000 - (1 << 20), 'y');
+        http_feed(q, rest2.data(), (int)rest2.size());
+        CHECK_EQ(q->state, HS_READY);
+        CHECK(!http_read_overdue(q, 10000000));                             // read in full: the transport serves it
+        http_release(q);
+        delete q;
+    }
     DONE("test_httpbody");
 }

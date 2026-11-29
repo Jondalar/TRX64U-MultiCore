@@ -58,11 +58,14 @@ static void bad(HttpReq *q, int status, const char *why = 0)
 }
 
 // The file name of a Content-Disposition value ('form-data; name="f"; filename="game.prg"'), as trx64g takes it (fork attachment_writer.h): leading dots and slashes
-// dropped, at most HTTP_NAME_MAX - 1 characters.
+// dropped, at most HTTP_NAME_MAX - 1 characters. Only a parameter of that name counts: "filename=" at the start or after ';', ' ' or a tab (not "xfilename=").
 static void disposition_name(const char *v, char *out, int max)
 {
     out[0] = 0;
     const char *f = strstr(v, "filename=");
+    while (f && f > v && f[-1] != ';' && f[-1] != ' ' && f[-1] != '\t') {
+        f = strstr(f + 9, "filename=");
+    }
     if (!f) {
         return;
     }
@@ -576,4 +579,13 @@ void http_release(HttpReq *q)
         q->sink->free_self();
         q->sink = 0;
     }
+}
+
+bool http_read_overdue(const HttpReq *q, unsigned elapsed_ms)
+{
+    if (q->state != HS_HEAD && q->state != HS_BODY) {
+        return false;
+    }
+    const unsigned long long allowed = HTTP_READ_GRACE_MS + (unsigned long long)(q->body_total > 0 ? q->body_total : 0) * 1000u / HTTP_READ_MIN_BPS;
+    return elapsed_ms > allowed;
 }

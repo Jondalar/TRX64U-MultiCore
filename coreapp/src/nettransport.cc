@@ -200,12 +200,16 @@ void client_task(void *arg)
     q->plan_user = g_app;
     set_timeout(fd, 5000);
     char buf[256];
+    const TickType_t t0 = xTaskGetTickCount();
     while (q->state == HS_HEAD || q->state == HS_BODY) {
         int r = recv(fd, buf, sizeof(buf), 0);
         if (r <= 0) {
             break;                                                  // closed, or the client was too slow
         }
         http_feed(q, buf, r);
+        if (http_read_overdue(q, (unsigned)((xTaskGetTickCount() - t0) * portTICK_PERIOD_MS))) {
+            break;                                                  // T268 review: too slow on average; dropped unanswered as above
+        }
     }
     bool ws = false;
     char wspath[HTTP_PATH_MAX];

@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-28): B1-B9 built on `fw/u24-ultimate-rest` (§5); open: review, merge, the SDK release 0.6.1 (the pipeline, after Alex's merge), the board test (U24 §5).
+**Status:** IN PROGRESS (2026-11-29): B1-B9 built on `fw/u24-ultimate-rest` (§5), reviewed by MultiCore, its findings fixed; open: PR, merge, the SDK release 0.6.1 (the pipeline, after Alex's merge), the board test (U24 §5).
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1-B9 built (fw/u24-ultimate-rest); open: review, merge, SDK 0.6.1 release, board test (U24 §5)
+Open (one line, as in the TODO table): B1-B9 built and reviewed (fw/u24-ultimate-rest); open: PR, merge, SDK 0.6.1 release, board test (U24 §5)
 
 ---
 
@@ -36,7 +36,9 @@ U24 §3 (route by route) and §5 are the scenarios; each part names its bench in
 - **D1 (U24 D2, Alex 2026-11-28):** the Ultimate-shaped routes go into the base as rows of the alias table, each naming an operation; what is core-specific
   is an operation of the core's library under a generic name (`crt.run`, `prg.load_reset`, `machine.power_off`), so the base's table names no core (T192 D24: no
   ledger exception; the coordinating session's answer of 2026-11-28, trx64u registers `crt.run`, U24 T3). An alias whose operation is not registered answers 501, as before.
-- **D2 (U24 D4, Alex 2026-11-28: the token counts as the person's consent), recorded against T192.1 D19a:** a request that carries the UI service's token runs the
+- **D2 (U24 D4), recorded against T192.1 D19a.** Alex, 2026-11-28, to U24 §6 question 1 ("Does the token count as the person's consent?"): "A" - the option as
+  asked: "(a) A token holder's Ultimate routes (`machine:reset`, `:reboot`) and a monitor connection with a valid token run unasked; `/v1/ops/...` and the menu
+  keep asking." In the base: a request that carries the UI service's token runs the
   operation of an alias row (the Ultimate's routes: `machine:reset`, `:reboot`, and the rest of the table) without the question on the screen. `POST
   /v1/ops/<name>`, the JSON-RPC sockets and the menu keep asking (D19a unchanged there). Without a token (a build without the UI service's token) an alias of a
   destructive operation is refused as before. Scope (the coordinating session's answer of 2026-11-28, from Alex's D4): every row of the alias table, the
@@ -126,5 +128,19 @@ Filled in per part (B1-B9) as the commits land.
   puts RUN or SYS into the keyboard buffer, as trx64g's runner does). A typed script and REST keys at the same time can overwrite each other: the last writer
   wins, as two hands on one keyboard. Kept so (review 2026-11-28).
 
-**Next:** the review of the branch, the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
+**MultiCore's review of c415a5a83 (2026-11-29): no HIGH; fixed before the push:**
+
+- MEDIUM, the read's time: the transport's 5 s counted per `recv`, so a byte every 4 s held an upload (4 KB buffer, temp file, client slot) for ever.
+  `http_read_overdue` (`httpreq.cc`): after `HTTP_READ_GRACE_MS` (30 s) a request still being read must have come at `HTTP_READ_MIN_BPS` (8 KB/s) on average;
+  `nettransport.cc` drops it unanswered past that, `http_release` removes the file. A 1 MB cartridge may take 158 s.
+- MEDIUM, D2 quotes Alex's answer and the option as asked (§3).
+- LOW: a chunked upload is refused 413 once the file would pass Temp's free space at the plan (`RestFileSink::room`); a mapped argument that no longer fits
+  the adapter's buffer is refused 400 instead of dropped (`apply_maps`: `mode=readonly` with a 621-byte form value had mounted read-write); `GET /v1/drives`
+  is built in the answer buffer and refused 507 when it does not fit, never cut (was a 900-byte stack buffer); `filename=` counts only as a parameter of
+  Content-Disposition (not `xfilename=`); a doubled include in `netsvc.cc`. `rest.cc`'s `"%.*s"` sits in a `//` comment, which the printf lint strips.
+- Tests: `test_httpbody` 243 checks (the rate, `filename=`), `test_rest` 1417 (the chunked room, the map, a long name and path, the 507), `test_nettransport`
+  62 (the shim's clock moves 200 ms per one-byte recv: dropped unanswered; 1 ms: served); a negative control per fix fails (each fix off in a MUTDIR copy,
+  and `rest.cc` of c415a5a83).
+
+**Next:** the PR (MultiCore), the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
 `t=` with `token_ok`, the operations `crt.run`, `prg.load_reset`, `machine.power_off`) and the board test of U24 §5.

@@ -51,6 +51,9 @@ int xTaskCreate(void (*fn)(void *), const char *, unsigned, void *arg, unsigned,
 }
 void vTaskDelete(void *) { pthread_exit(0); }
 void vTaskDelay(unsigned ms) { usleep(ms * 1000); }
+// The tick count (1 ms, portTICK_PERIOD_MS): moved on only by the scripted connections, by `ms_per_recv` of each recv that hands out bytes (the read's average rate)
+static std::atomic<unsigned> g_tick(0);
+unsigned xTaskGetTickCount(void) { return g_tick.load(); }     // TickType_t of netshim/FreeRTOS.h
 
 struct Sem { std::mutex m; std::condition_variable cv; bool taken; };
 void *xSemaphoreCreateMutex(void) { Sem *s = new Sem; s->taken = false; return s; }
@@ -77,6 +80,7 @@ struct Conn {
     size_t pos = 0;
     size_t trickle = 1000;           // at most this many bytes per recv
     bool hold = false;               // after the input: idle (EAGAIN) until released, instead of closing
+    unsigned ms_per_recv = 0;        // the clock moves on this much with every recv that hands out bytes (a client that sends slowly)
     std::atomic<bool> release{false};
     std::string sent;
     std::atomic<bool> closed{false};
@@ -117,6 +121,7 @@ ssize_t shim_recv(int fd, void *buf, size_t n, int)
         size_t k = std::min(std::min(n, c->trickle), c->in.size() - c->pos);
         memcpy(buf, c->in.data() + c->pos, k);
         c->pos += k;
+        g_tick += c->ms_per_recv;
         return (ssize_t)k;
     }
     if (c->hold && !c->release) {
@@ -135,13 +140,14 @@ ssize_t shim_send(int fd, const void *buf, size_t n, int)
 int shim_close(int fd) { conn_of(fd)->closed = true; return 0; }
 }
 
-static Conn *connect(const std::string &in, size_t trickle = 1000, bool hold = false, const std::string &later = "")
+static Conn *connect(const std::string &in, size_t trickle = 1000, bool hold = false, const std::string &later = "", unsigned ms_per_recv = 0)
 {
     Conn *c = new Conn;
     c->in = in;
     c->later = later;
     c->trickle = trickle;
     c->hold = hold;
+    c->ms_per_recv = ms_per_recv;
     { std::lock_guard<std::mutex> l(g_cm); g_pending.push_back(c); }
     g_ccv.notify_one();
     return c;
@@ -289,6 +295,13 @@ int main(void)
         CHECK(done(c) && c->sent.empty() && g_reqs.size() == before);
         c = connect("");
         CHECK(done(c) && c->sent.empty() && g_reqs.size() == before);
+        // T268 review: a client that keeps each recv inside the socket's 5 s but sends too slowly on average (http_read_overdue) is dropped unanswered;
+        // the same bytes at a fair rate are served. Each recv hands out one byte and moves the clock 200 ms on: past the 30 s grace the body is far behind 8 KB/s.
+        std::string slow = "POST /trickle HTTP/1.1\r\nHost: t\r\nContent-Length: 900\r\n\r\n" + std::string(900, 's');
+        c = connect(slow, 1, false, "", 200);
+        CHECK(done(c) && c->sent.empty() && g_reqs.size() == before && c->pos < slow.size());
+        c = connect(slow, 1, false, "", 1);
+        CHECK(done(c) && starts(c->sent, "HTTP/1.1 200") && g_reqs.size() == before + 1);
     }
     // slots are released after errors and closes: far more connections than slots, one after the other
     for (int i = 0; i < 12; i++) {

@@ -8,6 +8,10 @@
 #define HTTP_QUERY_MAX 256
 #define HTTP_CTYPE_MAX 128
 #define HTTP_NAME_MAX 64
+// T268 review: a request is read at HTTP_READ_MIN_BPS on average after a grace of HTTP_READ_GRACE_MS (http_read_overdue). The transport's 5 s per recv alone let a client
+// that sends a byte every 4 s hold an upload (its 4 KB buffer, its temp file, a client slot) for ever. 8 KB/s: a 1 MB cartridge may take 158 s.
+#define HTTP_READ_GRACE_MS 30000
+#define HTTP_READ_MIN_BPS 8192
 
 enum HttpState { HS_HEAD = 0, HS_BODY, HS_READY, HS_BAD };
 
@@ -81,6 +85,9 @@ void http_init(HttpReq *q);
 int http_feed(HttpReq *q, const char *data, int n);
 // After the answer: the sink goes back to its maker; a request that is not HS_READY aborts it first (its file goes).
 void http_release(HttpReq *q);
+// True when a request still being read (HS_HEAD, HS_BODY) has taken longer than HTTP_READ_GRACE_MS plus its body bytes so far at HTTP_READ_MIN_BPS; `elapsed_ms`
+// counts from its first recv. The transport then drops it unanswered, as a client that went quiet (http_release removes an upload's file).
+bool http_read_overdue(const HttpReq *q, unsigned elapsed_ms);
 
 // Percent decoding (and '+' as a space when `plus`) of s[0..n) into out[0..max). False when it does not fit or an escape is bad.
 bool http_unescape(const char *s, int n, char *out, int max, bool plus);

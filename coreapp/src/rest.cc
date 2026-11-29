@@ -320,11 +320,13 @@ static RestHooks s_hooks;
 // library's drive A (its export "cbm1541", the hook drive_table), listed when the core has its window (image_size); `rom` is the setting that names the drive's ROM in
 // Gideon's c1541 store ("ROM for 1541 mode", the one the type uses), "" when the core has none. Neither a software IEC drive nor a printer is in the base: none is listed.
 // A drive the library has not made yet answers drive_info false: it is listed off, at the library's own default unit 8 (d1541_drive.cc CbmDrive::CbmDrive).
+// Built in place (respond_inplace): an image path of any length fits the answer buffer or is refused 507, never cut.
 static int list_drives(CoreCtx *c, char *out, int cap)
 {
-    char b[900];
+    char *b = out + BODY_AT;
+    const int bcap = cap - BODY_AT - 1;
     int p = 0;
-    json_put(b, sizeof(b), &p, "{\"drives\":[");
+    bool ok = bcap > 0 && json_put(b, bcap, &p, "{\"drives\":[");
     uint32_t size = 0;
     const Cbm1541Api *api = s_hooks.drive_table ? (const Cbm1541Api *)s_hooks.drive_table(&size) : 0;
     if (api && size >= offsetof(Cbm1541Api, image_size) + sizeof(api->image_size) && api->drive_info && api->image_size && api->image_size(0) > 0) {
@@ -350,18 +352,18 @@ static int list_drives(CoreCtx *c, char *out, int cap)
             memcpy(dir, in.image_path, dl);
             dir[dl] = 0;
         }
-        json_put(b, sizeof(b), &p, "{\"a\":{\"enabled\":%s,\"bus_id\":%d,\"type\":", in.powered ? "true" : "false", in.unit);
-        json_put_string(b, sizeof(b), &p, type);
-        json_put(b, sizeof(b), &p, ",\"rom\":");
-        json_put_string(b, sizeof(b), &p, rom);
-        json_put(b, sizeof(b), &p, ",\"image_file\":");
-        json_put_string(b, sizeof(b), &p, in.image_name ? in.image_name : "");
-        json_put(b, sizeof(b), &p, ",\"image_path\":");
-        json_put_string(b, sizeof(b), &p, dir);
-        json_put(b, sizeof(b), &p, "}}");
+        ok = ok && json_put(b, bcap, &p, "{\"a\":{\"enabled\":%s,\"bus_id\":%d,\"type\":", in.powered ? "true" : "false", in.unit);
+        ok = ok && json_put_string(b, bcap, &p, type);
+        ok = ok && json_put(b, bcap, &p, ",\"rom\":");
+        ok = ok && json_put_string(b, bcap, &p, rom);
+        ok = ok && json_put(b, bcap, &p, ",\"image_file\":");
+        ok = ok && json_put_string(b, bcap, &p, in.image_name ? in.image_name : "");
+        ok = ok && json_put(b, bcap, &p, ",\"image_path\":");
+        ok = ok && json_put_string(b, bcap, &p, dir);
+        ok = ok && json_put(b, bcap, &p, "}}");
     }
-    json_put(b, sizeof(b), &p, "],\"errors\":[]}");
-    return respond(out, cap, 200, b, p);
+    ok = ok && json_put(b, bcap, &p, "],\"errors\":[]}");
+    return ok ? respond_inplace(out, cap, 200, p) : respond_text(out, cap, 507, "The answer does not fit");
 }
 
 static int respond_result(char *out, int cap, const OpResult &r)
@@ -589,7 +591,10 @@ static bool apply_maps(JsonObj *o, const char *maps, char *why, int whylen)
                         memcpy(nv, to + 1, tl);
                         nv[tl] = 0;
                         obj_del(o, name);
-                        obj_set(o, name, nv);
+                        if (!obj_set(o, name, nv)) {                     // no room left for the mapped value: refused, not dropped (a readonly mount would go readwrite)
+                            snprintf(why, whylen, "the arguments are longer than this adapter keeps");
+                            return false;
+                        }
                     }
                 }
                 e = comma ? comma + 1 : end;
@@ -1071,6 +1076,7 @@ void rest_set_temp(const RestTemp &t)
 }
 
 // An upload: a managed temp file, written in pieces of 4 KB (the socket gives 256 bytes at a time; FatFs writes whole sectors). A failed write removes the file.
+// `room` is Temp's free space when the plan was made: the file is refused 413 once it would grow past it (a chunked body has no Content-Length to check before).
 class RestFileSink : public HttpSink {
 public:
     char ext[12];
@@ -1078,7 +1084,8 @@ public:
     char p[200];
     char *buf;
     int fill;
-    RestFileSink() : h(0), buf(0), fill(0) { ext[0] = 0; p[0] = 0; }
+    uint64_t room, total;
+    RestFileSink() : h(0), buf(0), fill(0), room(0), total(0) { ext[0] = 0; p[0] = 0; }
     int open(const char *name)
     {
         if (h || p[0]) {
@@ -1112,6 +1119,10 @@ public:
         if (!h) {
             return 0;                                                 // no file was opened (a multipart body before its first part)
         }
+        if ((uint64_t)n > room - total) {
+            return 413;
+        }
+        total += (uint64_t)n;
         while (n > 0) {
             int take = 4096 - fill < n ? 4096 - fill : n;
             memcpy(buf + fill, d, take);
@@ -1191,7 +1202,8 @@ public:
     }
 };
 
-// An upload route's sink: a temp file on Temp, refused 413 when Content-Length is above its free space. `type` of the drives names the file (ext "=type").
+// An upload route's sink: a temp file on Temp, refused 413 when Content-Length is above its free space, and while it is written once the file passes it (chunked).
+// `type` of the drives names the file (ext "=type").
 static int file_sink(HttpReq *q, const RestAlias *al, const JsonObj *args)
 {
     uint64_t room = 0;
@@ -1210,6 +1222,7 @@ static int file_sink(HttpReq *q, const RestAlias *al, const JsonObj *args)
     }
     const char *e = al->ext && al->ext[0] == '=' ? obj_str(args, al->ext + 1) : al->ext;   // a mapped value: one of the row's listed words
     snprintf(f->ext, sizeof(f->ext), "%s", e ? e : "");
+    f->room = room;
     q->sink = f;
     return 0;
 }
