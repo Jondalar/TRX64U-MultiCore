@@ -807,3 +807,11 @@ next; after an overrun jump the replay could start inside an hs pulse. Answered:
 Not proven: the real stall statistics of the four cores (the bench uses random stalls: 0.85 % and 3.4 % of the time for the NES-like
 machine, about 1.6 % and 10.8 % with catch-up for the Amiga-like one); a 1024 ring (the first SNES / Neo Geo size) overran at the
 bench's stall spread, 2048 did not. Board: S13.
+
+Runs: 46306902411 cancelled twice by Lint (tree) (the bench `av_retime` had no owner in `ci/sims.lane`, fixed in 7b29e7ce). Run
+46310015947: A500, A1200, NES, Neo Geo and ZX Next routed; the SNES missed timing, WNS -0.088 ns after both placements, cpu_mmcm
+(10 ns), `l2/snes/audio/cr/a_w1` -> the input register of the cubic's first multiplier, 14 levels (9 CARRY4): `a = 3 (p1 - p2) + p3 - p0`,
+four adders in one clock, a path the retimer did not touch (its distributed RAM moved the placement). Fix: `snes_cubic` sums a's two
+parts over two clocks as it already did b's (run 1093); the result comes one clock later (10 instead of 9; the pair is taken only after
+12 quiet clocks). Proof: an iverilog bench of the old module against the new, 19,979 random inputs, the new output equals the old one a
+clock later, 0 differ (scratch bench, not in the tree).
