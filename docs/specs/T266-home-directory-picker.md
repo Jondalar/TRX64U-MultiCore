@@ -1,6 +1,6 @@
 # T266 — the Home directory of every core is chosen with a folder picker, as a medium is mounted
 
-**Status:** IN PROGRESS (2026-11-29): built on branch `t266` (phase D of the 0.3.0 plan, Alex's order 2026-11-28).
+**Status:** IN PROGRESS (2026-11-29): built, in integration since 11-29 (PR #177; phase D of the 0.3.0 plan, Alex's order 2026-11-28); S2 board step open.
 **Repo:** TRX64U-MultiCore — the generic core app (`coreapp/base_ui.toml`, the row kinds of the settings page, the file browser's picker), for every core; no core code, no gateware.
 **Number:** T266 (registry: the table in `TODO.md`).
 **Origin:** GitHub issue #168. Alex at the board, 2026-11-28 (board test of `main-3624ec20`, NES, APP (F7), Settings, "Home directory"), translated: "QoL: a picker here like at the medium mount. For all cores. So a new todo and an enhancement on GitHub please."
