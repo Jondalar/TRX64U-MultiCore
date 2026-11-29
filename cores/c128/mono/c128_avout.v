@@ -8,7 +8,8 @@
 // made here from the raster position (hx, ly), which follows the VIC while it runs (a dot step loads the position) and runs on
 // by itself while the VIC is paused, so the picture does not lose its sync in the freeze menu.
 //
-//   sx  = dots since the sync's leading edge: raster x XS (5 at 63 cycles, 4 at 65), so the lines are 63/65 cycles apart as the VIC's
+//   sx  = dots since the sync's leading edge: raster x XS (11 at 63 cycles, 4 at 65; T259 P7: 5 before at 63, the right border was cut
+//         on the Sony, board 2026-11-29; 65 not measured), so the lines are 63/65 cycles apart as the VIC's
 //   hsync     sx < W (37 dots = 4.7 us at 63 cycles, 38 = 4.65 us at 65)
 //   active    raster x 96..495 (400 dots), lines Y0..Y0+ACT-1 (16/272 at 312 lines, 31/240 at 263 lines, wrapping over the frame end)
 //   vsync     three serrated lines (the sync is low for the whole line but the last W dots): vpos VS..VS+2 (280 / 244)
@@ -35,7 +36,7 @@ module c128_avout (
 
     wire [9:0] HT = v60 ? 10'd520 : 10'd504;
     wire [8:0] LT = v60 ? 9'd263  : 9'd312;
-    wire [9:0] XS = v60 ? 10'd4   : 10'd5;
+    wire [9:0] XS = v60 ? 10'd4   : 10'd11;      // T259 P7: 50 Hz 6 dots later (was 5), the 400-dot window centred 36.2 us after the edge
     wire [9:0] W  = v60 ? 10'd38  : 10'd37;
     wire [8:0] Y0 = v60 ? 9'd31   : 9'd16;
     wire [8:0] ACT = v60 ? 9'd240 : 9'd272;

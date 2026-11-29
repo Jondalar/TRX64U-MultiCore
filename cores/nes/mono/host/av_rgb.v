@@ -1,7 +1,10 @@
-// T259 P7 (D21), this core's copy of host/av_rgb.v. Edits to the copy, nothing else: (a) parameter PORT: 1 = av_port inside as in the host, 0 = no av_port, the
-// words av_port would take leave on x_hs / x_cs / x_de / x_rgb / x_v60 (sys_clk) for the core's own av_port in top.v, which switches between them and the
-// machine's raster; (b) HT4 from the pair (s60, vmode): the line is nominal for every System Mode clock (64.0 us at 50 Hz, 63.56 us at 60 Hz, within 0.3 %:
-// the cells the VIC uses keep its counts, 2016 = 63.94 us, 2080 on the PAL-60 clock = 63.48 us); (c) HA0 332 instead of 364 (the window starts about 10.5 us after the sync's leading edge).
+// T259 P7 (D21, 2026-11-29): (a) parameter PORT: 1 = av_port inside (the host, the PET), 0 = no av_port, the words av_port would take
+// leave on x_hs / x_cs / x_de / x_rgb / x_v60 (sys_clk) for a large core's own av_port in its top, which switches between them and the
+// machine's raster while the menu is shown; (b) HT4 from the pair (s60, vmode): the line is nominal for every System Mode clock (64.0 us at
+// 50 Hz, 63.56 us at 60 Hz within 0.3 %: before, 2016 / 2080 whatever the clock, 60 Hz on the PAL clock was 3.7 % long and the TV bent the
+// top); (c) the window 1440 sys_clk instead of 1600, centred 36.1 us after the sync's leading edge (HA0 by vmode) instead of starting at 364:
+// the Sony shows about 11.5-60.5 us of the line (board 2026-11-29), the 50.8 us window lost both edges. Every large core's
+// mono/host/av_rgb.v is a copy of this file (the PET's with its line buffers in distributed RAM).
 // T265 P4, T259 P5: the host's analogue out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core:
 // apple2, atari800, vc20, T259 D10 / D15) at 15 kHz, in sys_clk (dot4x), black outside the window. The words and the two pins come from the
 // foundation block cores/common/av_port.v (T259 D9): mode 1 RGB (the 565 pixel widened by bit repetition, x 11/16, csync on SYNCn, FB high),
@@ -9,7 +12,7 @@
 // clock (vmode). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G, AVID_B[9:2] = B (top.v).
 //
 // Raster: its own, 312 (50 Hz) or 263 (60 Hz) lines of HT4 sys_clk (2004-2097 by standard and System Mode, below), hsync 37 / 38 dots, three broad vsync lines (the sync
-// timing of cores/c128/mono/c128_avout.v). The window is 1600 sys_clk (400 dots) wide, 332 sys_clk after the sync's edge, 288 (50 Hz) or
+// timing of cores/c128/mono/c128_avout.v). The window is 1440 sys_clk wide (45.7 us at the PAL clock), centred 36.1 us after the sync's edge, 288 (50 Hz) or
 // 240 (60 Hz) lines from line 22 / 18; the source picture (W <= 960 pixels) is spread over the window by a phase accumulator (nearest),
 // one output sample per sys_clk. Standard: r_std 1 = 50 Hz, 2 = 60 Hz, 0 and 3 = the core's raster as measured (pix_y: lines per frame).
 // Vertical: a source taller than 1.25 x the window's lines (the menu at 540 / 576 / 480 / 600, the Apple II at 384) goes out with two lines
@@ -90,7 +93,9 @@ module av_rgb #(
                           : ((vmode == 2'd1) ? 12'd2094 : (vmode == 2'd2) ? 12'd2097 : 12'd2016);
     wire [8:0]  LT  = s60 ? 9'd263 : 9'd312;
     wire [11:0] HS4 = s60 ? 12'd152 : 12'd148;       // hsync 38 / 37 dots
-    localparam [11:0] HA0 = 12'd332, NW = 12'd1600;  // the window: 332 sys_clk (about 10.5 us) after the sync's edge, 400 dots; 1932 < every HT4 - 1.5 us
+    // the window: NW sys_clk centred 36.1 us after the sync's edge (HA0 = 36.1 us x clock - NW / 2); its end (1858-1903) < every HT4 - 1.5 us
+    localparam [11:0] NW = 12'd1440;
+    wire [11:0] HA0 = (vmode == 2'd1) ? 12'd461 : (vmode == 2'd2) ? 12'd463 : (vmode == 2'd3) ? 12'd420 : 12'd418;
     wire [8:0]  VA0 = s60 ? 9'd18 : 9'd22;           // first window line (lines 0-2: broad pulses)
     wire [8:0]  ACT = s60 ? 9'd240 : 9'd288;
     reg  [11:0] hc = 12'd0;

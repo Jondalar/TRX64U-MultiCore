@@ -92,7 +92,8 @@ Parts:
 - **P7 The menu on the analogue picture of every large core** (T140 D23, D21; board 2026-11-29): the eleven large cores other than the PET send their
   native raster to the port, the menu is never in it; the scan-out of the pixel layer (`av_rgb.v`, as the host and the PET) takes the
   port while the menu is shown. The scan-out's line is nominal for every pair of System Mode clock and standard (60 Hz on the PAL clock
-  was 3.7 % too long: the S bend of the Apple IIe's and the PET's menu) and its window starts 1 us earlier (the right edge was cut).
+  was 3.7 % too long: the S bend of the Apple IIe's and the PET's menu) and its window is narrower and centred (D22: the Sony cut both
+  edges); the host's `av_rgb.v` is the file every core copies.
 
 ## §2 Scenarios
 
@@ -150,7 +151,7 @@ Scenario: S6 fits
 | S7 | P6 | app test: a free value per knob reaches av_cfg; save and load give the same knobs; board: Alex tunes PAL RGB | `tests/`, board |
 | S8 | P7 | pilot NES and C64SCPU: board, the menu on the TV (RGB and S-Video) with the game running and frozen, the game picture native again when the menu closes, the Sony and the 1702 keep the lock at both switches | board |
 | S9 | P7 | every other large core (amiga, amiga1200, c128, c264, cpc, snes, neogeo, zx, zxnext): the same board steps | board |
-| S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the window start, in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
+| S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the centred window (D22), in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
 | S6 | All | Vivado report | CI |
 
@@ -279,6 +280,17 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   the I/O flops. Each large core gets the host's `pix_layer.v` (the A/V requester, the only difference to the copies, 77 lines) and
   `av_rgb.v` in its `mono/host/`. Alex's order of 11-29 (translated: "a fix for 2 of the cores here and then apply it to all"): NES and
   C64SCPU first (S8), then the other nine (S9) in one build; the host's own `av_rgb.v` (S10) goes with the next host build.
+
+- **D22 (Alex, 2026-11-29, board: the pilot's menu on the Sony, translated: "As with the host menu, something is missing at the right of
+  the border, and left and right in the menu ... has nothing to do with the ratio or scaling, whatever is set"; then "The menu concerns
+  the host menu too! and I think all the others"): the window of the scan-out is narrower and centred, in the host too.** The Sony
+  showed the C64SCPU's menu cut left and right (D21's 1600 sys_clk window, 50.8 us, from 10.5 us after the sync's edge) and the VIC
+  picture's right border cut. Read from the photos: the Sony shows about 11.5-60.5 us of the line. So the window is 1440 sys_clk
+  (45.7 us at the PAL clock, 44.0 us at the NTSC clock), centred 36.1 us after the sync's edge (HA0 by vmode: 418 / 461 / 463 / 420),
+  and the VIC raster of the C64SCPU and the C128 sends its sync 6 dots later at 50 Hz (XS 11, was 5: the 400-dot window centred 36.2 us
+  after the edge; 60 Hz unchanged, not measured). `host/av_rgb.v` takes the change (Alex's second sentence is the approval of the host
+  change, T94 D13; the host pin is renewed in the same commit) and becomes the file every large core copies unchanged (PORT 0), the
+  PET's copy with its distributed line buffers; the host's frame-buffer cores (apple2, atari800, vc20) get it with the host build.
 
 ### Open questions for Alex
 
@@ -664,3 +676,20 @@ Evidence (each report line):
 | S11 | done for the register write: `test_gwstatus` (mode, then menu: b4 and the mode; a mode write while shown keeps b4; menu off: b4 clear, mode kept). `ui_show` / `ui_hide` themselves are not driven by a unit (no test links `ui.cc` with a gateware model); they are the two one-line calls in `coreapp/src/ui.cc` |
 
 Not proven: Vivado room (two more line RAMs of 256 x 128 bit each, the requester in `pix_layer`) and timing in either core, the mux in front of `av_port` against the 31-33 MHz sys_clk, a picture on a television. The scan-out's standard reaches it through its own two-flop crossing as 01 / 10, so a standard change can show one clock of 00 or 11 (follow the core's raster) before it settles.
+
+Board 2026-11-29 evening (Alex, the pilot's cores from run 46273333829, the Sony, RGB): the C64SCPU's menu is on the TV while the menu
+is open and the native picture comes back when it closes (S8 for the C64SCPU, RGB); the menu loses a few pixels left and right, the
+native picture a part of its right border, whatever the Picture rows say (D22). The NES not yet reported.
+
+### P7 D22 (2026-11-29 evening, on t259-p7)
+
+| File | Change |
+|---|---|
+| `host/av_rgb.v` | the pilot copy's three edits (PORT, the HT4 table, the window) taken into the host; window 1440 sys_clk, HA0 418 / 461 / 463 / 420 by vmode (36.1 us x clock - 720); end 1858-1903 < every HT4 - 1.5 us; host pin renewed (`tools/host_pin.sh --update`) |
+| `cores/{nes,c64scpu}/mono/host/av_rgb.v`, `FROM` | copies of `host/av_rgb.v`, unchanged |
+| `cores/pet/mono/host/av_rgb.v`, `FROM` | renewed from `host/av_rgb.v`, its one edit kept (the line buffers distributed) |
+| `cores/c64scpu/mono/c64scpu_avout.v`, `cores/c128/mono/c128_avout.v` | XS 11 at 63 cycles (was 5); 65 cycles unchanged |
+
+Evidence: yosys (`-noautowire`, `hierarchy`, `proc`, `check -assert`) clean for `host/av_rgb.v`, the copies with PORT 0 and 1, the PET's,
+`c64scpu_avout.v` and `c128_avout.v` with `av_port`, `av_guard`, `pal_ram`; `tools/host_pin.sh --check`: `host pin: the host is unchanged
+(334 files)` after the update; `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`. Board: open.
