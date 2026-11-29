@@ -88,6 +88,14 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   bitstream (`bit_sha256`), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
   hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
   come with it for the author (P6).
+  **The addresses, for whoever builds this (Alex, 2026-11-29: "the main thing is that your Claude session understands what it is to
+  build").** A `.txp` carries nothing new: its application is the vendor's own application, patched, so `app_load` and `app_entry` are the
+  values of the vendor's own application record, `{dest 0x30000, len, run 0x30000}` (the host checks them in every `.ue2`, `cfw.cc:415`).
+  0x30000 is the RAM (DDR2) address the application is linked for and runs at; 0x220000 is where an installed firmware keeps that record
+  in the flash (`bootrom.c:85` `FLASH_APPL`), and the vendor's boot ROM copies it from there to 0x30000. Starting a `.txp` is the start of a
+  `.ue2` / `.cfw` / large `.cor` today (`hc_start_sequence`, `legacy_jump`): the core entry's bitstream to `/Flash/legacy/fullcore.bit`,
+  the application into the DDR2 (staged at 0x03000000, copied to 0x30000 by the trampoline), the magic at 0xFFFC, IPROG; the only
+  difference is that the application comes out of the `.txp` instead of the entry. Nothing is written to the flash's application slot.
 - **D4 (Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
   the `.txp` to `<core folder>/configs/<name>.txp` (the core folder: the entry's path without its extension, for a `.ue2` / `.cfw` as for a
   `.cor`). The Config menu lists it there next to the `.cfg` files; the original on the stick may go (P2).
