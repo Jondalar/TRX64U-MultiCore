@@ -108,6 +108,7 @@ atari_disk_nobaud: core:atari800
 atari_disk_slow: core:atari800
 nes_l2: large:nes
 nes_padswap: large:nes
+av_retime: large:nes
 null_regs: core:null
 c64u_cw: none
 c64u_pktport: none
