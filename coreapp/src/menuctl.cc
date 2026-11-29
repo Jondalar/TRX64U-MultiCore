@@ -18,6 +18,8 @@
 #include <ctype.h>
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
 
+#define FOLDER_SHOW 40   // T266 D4: the longest path a folder row shows whole; a longer one is cut in the middle
+
 
 // T262 review 2: every operation the menu calls runs with CoreCtx::menu_op raised and with no question left over from an earlier call, so a question (ops_ask_list through the
 // service) belongs to the call that asked it and is never raised by a later, unrelated menu call; a call from any other door finds menu_op down and asks nothing.
@@ -47,7 +49,7 @@ static bool fm_on_browser(void *user);
 
 MenuCtl::MenuCtl(CoreCtx *c, MenuHost *h) : c_(c), h_(h), fm_(c, FileMgr::Port{ this, fm_say, fm_on_browser }), area_(0), tab_(0), status_bad_(false), chooser_(false),
     chooser_ft_(0), chooser_sel_(0), chooser_acts_(0), chooser_n_(0), entry_text_mode_(false), entry_task_(0),
-    pick_(false), pick_task_(0), pick_set_(-1), pick_n_(0), pick_sel_(0), pick_ok_(true), busy_(false), job_started_(false), job_bare_(false), job_node_(false), job_seen_pct_(false), job_task_(0),
+    pick_(false), pick_task_(0), pick_set_(-1), pick_folder_(false), pick_n_(0), pick_sel_(0), pick_ok_(true), busy_(false), job_started_(false), job_bare_(false), job_node_(false), job_seen_pct_(false), job_task_(0),
     entry_(false), entry_act_(0), entry_def_(0), entry_n_(0), entry_fresh_(false), app_mode_(false), flow_q_(0)
 {
     pick_list_ = 0;
@@ -823,7 +825,7 @@ int MenuCtl::rows()
         if (pick_form_) {
             return sf_edit_ >= 0 ? 1 : sf_rows();                    // T262 P5: the form, or the one line being typed
         }
-        return pick_modes_ ? pm_.n : pick_sets_ ? pick_n_ : pick_dyn_ ? pick_dyn_rows() : 1 + pick_n_;
+        return pick_modes_ ? pm_.n : pick_sets_ ? pick_n_ : pick_dyn_ ? pick_dyn_rows() : pick_head() + pick_n_;
     }
     if (entry_ && entry_text_mode_) {
         return 1;
@@ -968,6 +970,28 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             snprintf(left, ln, "%s", sets_[i]);
             if (sub && sn) {
                 snprintf(sub, sn, "RETURN loads this set and resets the core");
+            }
+        }
+        return;
+    }
+    if (pick_ && pick_set_ >= 0 && pick_folder_) {                  // T266 D1, D2: the picker of a folder setting: "[ use this folder ]", "No folder", then the folders
+        if (i == 0) {
+            snprintf(left, ln, "[ use this folder ]");
+            if (strcmp(pick_path_, "/") == 0) {
+                snprintf(left, ln, "Pick a medium first");
+                *active = false;
+            } else if (sub && sn) {
+                snprintf(sub, sn, "%s", pick_path_);
+            }
+        } else if (i == 1) {
+            snprintf(left, ln, "No folder");
+            if (sub && sn) {
+                snprintf(sub, sn, "RETURN clears the setting");
+            }
+        } else if (i - 2 < pick_n_) {
+            snprintf(left, ln, "%s%s", pick_list_[i - 2].name, strcmp(pick_list_[i - 2].name, "..") ? "/" : "");
+            if (!pick_ok_ && sub && sn) {
+                snprintf(sub, sn, "This folder cannot be read");
             }
         }
         return;
@@ -1148,6 +1172,14 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                     right[k < rn - 1 ? k : rn - 2] = '*';
                 }
                 right[n < rn - 1 ? n : rn - 1] = 0;
+            } else if (s.kind == 4 && *t) {                          // T266 D4: a folder's path, cut in the middle when it is long
+                const int len = (int)strlen(t);
+                if (len <= FOLDER_SHOW) {
+                    snprintf(right, rn, "%s", t);
+                } else {
+                    const int head = (FOLDER_SHOW - 3) / 3, tail = FOLDER_SHOW - 3 - head;
+                    snprintf(right, rn, "%.*s...%s", head, t, t + len - tail);
+                }
             } else {
                 snprintf(right, rn, "%s", *t ? t : (s.nvalues > 1 ? s.values[1] : "Not set"));
             }
@@ -1704,7 +1736,7 @@ void MenuCtl::load_pick()
         pick_n_ = 1;
     }
     for (int i = 0; i < n; i++) {
-        if (pick_list_[up + i].dir || pick_set_ >= 0) {         // the folder browser of a task lists folders only, the selector of a file everything
+        if (pick_list_[up + i].dir || (pick_set_ >= 0 && !pick_folder_)) {         // the folder browser of a task and the picker of a folder list folders only, the selector of a file everything
             if (pick_n_ != up + i) {
                 pick_list_[pick_n_] = pick_list_[up + i];
             }
@@ -1719,7 +1751,9 @@ void MenuCtl::load_pick()
 void MenuCtl::pick_status()
 {
     char s[220];
-    if (pick_set_ >= 0) {
+    if (pick_set_ >= 0 && pick_folder_) {
+        snprintf(s, sizeof(s), "Choose the folder for \"%s\"; \"[ use this folder ]\" takes it, <- goes up, ESC cancels", setting_label(pick_set_));
+    } else if (pick_set_ >= 0) {
         snprintf(s, sizeof(s), "Choose the file for \"%s\"; RETURN takes it, <- goes up, ESC cancels", setting_label(pick_set_));
     } else {
         snprintf(s, sizeof(s), "Choose the folder; \"%s\" takes it, <- goes up, ESC cancels", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
@@ -1738,12 +1772,31 @@ void MenuCtl::begin_pick_file(int idx)
     pick_ = true;
     pick_task_ = 0;
     pick_set_ = idx;
+    pick_folder_ = c_->desc->settings[idx].kind == 4;              // T266 D1: a folder setting opens the same screen with folders only
     pick_sets_ = false;
     pick_dyn_ = false;
     pick_path_[0] = 0;
     const char *cur = c_->settings->text(idx);
     const char *slash = strrchr(cur, '/');
-    if (slash && slash != cur && (size_t)(slash - cur) < sizeof(pick_path_)) {
+    if (pick_folder_) {                                            // opens at the folder set now, else where the Create task's browser opens, else the list of the media
+        while (*cur == ' ') {
+            cur++;
+        }
+        size_t cl = strlen(cur);
+        while (cl > 1 && cur[cl - 1] == '/') {
+            cl--;
+        }
+        pick_ok_ = false;
+        if (cl && cl < sizeof(pick_path_)) {
+            memcpy(pick_path_, cur, cl);
+            pick_path_[cl] = 0;
+            pick_sel_ = 0;
+            load_pick();
+        }
+        if (!pick_ok_) {
+            start_path(pick_path_, sizeof(pick_path_));
+        }
+    } else if (slash && slash != cur && (size_t)(slash - cur) < sizeof(pick_path_)) {
         memcpy(pick_path_, cur, (size_t)(slash - cur));
         pick_path_[slash - cur] = 0;
     } else {
@@ -2090,7 +2143,7 @@ MenuCtl::Result MenuCtl::pick_take(const char *path)
     const Setting &s = c_->desc->settings[pick_set_];
     OpIn in = in_str("path", path);
     OpResult r;
-    int rc = m_call(c_, s.apply, &in, 1, &r);
+    int rc = pick_folder_ ? settings_set(c_, s.key, path[0] ? path : " ", &r) : m_call(c_, s.apply, &in, 1, &r);   // T266: a folder is kept as the text the REST setting call keeps
     if (rc) {
         set_status(r.msg[0] ? r.msg : "The file was not taken", true);
         return R_REDRAW;
@@ -2098,6 +2151,7 @@ MenuCtl::Result MenuCtl::pick_take(const char *path)
     pick_ = false;
     pick_release();
     pick_set_ = -1;
+    pick_folder_ = false;
     set_status(r.msg, false);
     return R_REDRAW;
 }
@@ -2362,7 +2416,7 @@ bool MenuCtl::pick_key(int k, Result *out)
             return true;
         }
     }
-    int n = 1 + pick_n_;
+    int n = pick_head() + pick_n_;
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
@@ -2385,6 +2439,23 @@ bool MenuCtl::pick_key(int k, Result *out)
     case KEY_RETURN:
     case KEY_SPACE:
     case KEY_RIGHT: {
+        if (pick_folder_ && pick_set_ >= 0 && pick_sel_ <= 1) {      // T266 D1, D2: "[ use this folder ]" takes the folder shown, "No folder" clears the setting
+            if (k == KEY_RIGHT) {
+                *out = R_NONE;
+                return true;
+            }
+            if (pick_sel_ == 1) {
+                *out = pick_take("");
+                return true;
+            }
+            if (strcmp(pick_path_, "/") == 0) {
+                set_status("Open a medium first; the list of the media is not a folder", true);
+                *out = R_REDRAW;
+                return true;
+            }
+            *out = pick_take(pick_path_);
+            return true;
+        }
         if (pick_sel_ == 0 && pick_set_ >= 0) {                      // "No file": the selection is cleared
             if (k == KEY_RIGHT) {
                 *out = R_NONE;
@@ -2419,7 +2490,8 @@ bool MenuCtl::pick_key(int k, Result *out)
             *out = R_REDRAW;
             return true;
         }
-        const char *name = pick_list_[pick_sel_ - 1].name;
+        const int row = pick_sel_ - pick_head();
+        const char *name = pick_list_[row].name;
         if (!strcmp(name, "..")) {
             return pick_key(KEY_LEFT, out);
         }
@@ -2429,7 +2501,7 @@ bool MenuCtl::pick_key(int k, Result *out)
             *out = R_REDRAW;
             return true;
         }
-        if (pick_set_ >= 0 && !pick_list_[pick_sel_ - 1].dir) {      // a file: the setting's operation checks it and keeps it
+        if (pick_set_ >= 0 && !pick_list_[row].dir) {      // a file: the setting's operation checks it and keeps it
             if (k == KEY_RIGHT) {
                 *out = R_NONE;
                 return true;
@@ -3453,7 +3525,7 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
             begin_learn(e.index);
             return R_REDRAW;
         }
-        if (c_->desc->settings[e.index].kind == 3) {
+        if (c_->desc->settings[e.index].kind == 3 || c_->desc->settings[e.index].kind == 4) {
             begin_pick_file(e.index);
             return R_REDRAW;
         }

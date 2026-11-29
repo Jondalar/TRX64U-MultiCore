@@ -311,7 +311,7 @@ private:
     bool text_key(int k, Result *out);
     // T122 §5: the folder browser a Create task opens first (directories only, "Create here" on top), and the job that follows the name
     void begin_pick(const Task &t);
-    void begin_pick_file(int idx);                                 // T185 D4: the file selector of a setting of kind 3 (folders and files, "no file" on top)
+    void begin_pick_file(int idx);                                 // T185 D4: the file selector of a setting of kind 3 (folders and files, "no file" on top); T266: of kind 4 the folder picker
     void begin_set_save();                                         // T180 D5: the name prompt of "Save media set..."
     void begin_set_load();                                         // T180 D5: the list of the sets of "Load media set..."
     void begin_pick_modes();                                       // T187 D5: the Picture row's page - the modes (T235: every row at 50 and 60 Hz, the screen's marked); browsing applies nothing
@@ -322,7 +322,7 @@ private:
     void load_pick();
     void pick_release();
     bool pick_key(int k, Result *out);
-    Result pick_take(const char *path);                            // T185 D4: the selector chose this file (or "" for none) for setting pick_set_
+    Result pick_take(const char *path);                            // T185 D4: the selector chose this file (or "" for none) for setting pick_set_; T266: the folder
     const char *setting_label(int idx) const { const Setting &s = c_->desc->settings[idx]; return s.label ? s.label : s.key; }
     Result start_job(const Task &t, const char *name, bool bare = false);
     void job_text(char *left, int ln, char *right, int rn, char *sub, int sn) const;
@@ -467,6 +467,8 @@ private:
     bool pick_;
     const Task *pick_task_;
     int pick_set_;                                                 // >= 0: the selector chooses the file of this setting (pick_task_ is null)
+    bool pick_folder_;                                             // T266: with pick_set_ >= 0, the setting is a folder (kind 4): folders only, "[ use this folder ]" and "No folder" on top
+    int pick_head() const { return pick_set_ >= 0 && pick_folder_ ? 2 : 1; }   // the rows before the list: the choice(s) on top
     char pick_path_[200];
     FsEntry *pick_list_;                                           // the folder browser's entries: from the heap while it is open (listgrow.h)
     int pick_cap_;

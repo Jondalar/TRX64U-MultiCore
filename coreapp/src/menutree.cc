@@ -1029,10 +1029,13 @@ int menu_dump(const CoreDesc *d, const MenuTree *t, char *out, int max)
                     if (s.kind == 3) {
                         EMIT("a file the person selects (none by default, %s)", s.when == WHEN_RESET ? "at next reset" : "live");
                     }
-                    for (int v = 0; v < (s.kind == 3 ? 0 : s.nvalues); v++) {
+                    if (s.kind == 4) {
+                        EMIT("a folder the person selects (none by default, %s)", s.when == WHEN_RESET ? "at next reset" : "live");
+                    }
+                    for (int v = 0; v < (s.kind == 3 || s.kind == 4 ? 0 : s.nvalues); v++) {
                         EMIT("%s%s", v ? " | " : "", s.values[v]);
                     }
-                    if (s.kind != 3) {
+                    if (s.kind != 3 && s.kind != 4) {
                         EMIT(" (default %s, %s)", s.values[s.def], s.when == WHEN_RESET ? "at next reset" : "live");
                     }
                     if (s.show_state) {

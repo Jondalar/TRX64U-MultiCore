@@ -22,7 +22,7 @@ struct BaseRow {
     int nvalues;
     int def;
     int32_t base;               // a range row (Mouse Sensitivity): the operation gets base + index; a text row: its longest length
-    uint8_t kind;               // Setting::kind: 0 a choice among values, 1 a text
+    uint8_t kind;               // Setting::kind: 0 a choice among values, 1 a text, 4 a folder chosen in the folder picker (stored as a text)
     const char *apply;
     const char *show_state;     // the condition that lists the row; null: always
     const char *pick;           // null: the values are the row's; else the name of the list that fills them at run time ("video.modes", "hotkeys.modifiers", "hotkeys.keys") and `values` is what the row shows until it has

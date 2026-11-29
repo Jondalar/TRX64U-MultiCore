@@ -169,7 +169,7 @@
 #define DR_CSETS 330
 #endif
 #define DR_TABLES 17
-#define DR_SET_FILE 8                             // T239.3 D17: bit 3 of a core setting's time code: a file the person selects (Setting::kind 3); bit 2 is the lock flag, bits 15:8 the show_state
+#define DR_SET_FILE 8                             // T239.3 D17: bit 3 of a core setting's time code: a file the person selects (Setting::kind 3), or, on a text's time code, a folder (kind 4, T266 D5); bit 2 is the lock flag, bits 15:8 the show_state
 #define DR_SETBINDS 16                            // T239.3 D17: core settings that are register bits
 #define DR_BIND_BYTES 64                          // ... and the bytes one of them maps its values to
 #define DR_CAPS 8
