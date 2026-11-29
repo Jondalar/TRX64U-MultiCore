@@ -1,9 +1,11 @@
 // T265 P4: av_rgb (the host's RGB out) with the real pix_layer (its second requester in the DDR2 fetcher, with the HDMI pixel side running on the
 // same buffer), mig_arb and the MIG UI model. A synthetic RGB565 picture in the DDR2 model; the words on the pins are compared, every sys_clk of
 // every checked frame, with a model written out here from the spec (T265 P4, D10):
-//   raster of each standard (line = 2016 / 2080 clocks, frame = 312 / 263 lines, hsync 148 / 152 clocks, three broad lines), the window
-//   (91 dots = 364 clocks after the sync edge, 1600 clocks wide, black outside), FB, the levels (x 11/16: black 0, white 175), the two-line
-//   average (a source taller than 1.25 x the window), 1:1 with bars or crop, the 4:3 squeeze (960 source pixels over the window), the flip
+//   raster of each standard and System Mode (line = HT4 by (60 Hz, vmode): 50 Hz 2016 / 2094 / 2097 / 2016, 60 Hz 2004 / 2080 / 2080 / 2007;
+//   frame = 312 / 263 lines, hsync 148 / 152 clocks, three broad lines), the window (HA0 by vmode 418 / 461 / 463 / 420 clocks after the sync
+//   edge, 1440 clocks wide, black outside), FB, the levels (x 11/16: black 0, white 175), the two-line average (a source taller than
+//   1.25 x the window), fitted into 272 / 224 rows by the line accumulator when taller than that (D23: 2 or 3 source lines a row, the 60 Hz
+//   menu of 540 lines), 1:1 with bars or crop, the 4:3 squeeze (960 source pixels over the window), the flip
 //   to the other buffer, the standard follows the core's pix_y raster (std 0), mode off.
 // PASS only when every phase checked at least one frame without a mismatch and the HDMI side counted no underrun.
 `timescale 1ps/1ps
@@ -65,11 +67,11 @@ module tb;
         .hs_in(1'b0), .vs_in(1'b0), .cx_in(h), .cy_in(vv),
         .rgb(), .de(), .hs(), .vs(), .cx(), .cy());
 
-    reg [1:0] r_mode = 2'd1, r_std = 2'd1;
+    reg [1:0] r_mode = 2'd1, r_std = 2'd1, vmode = 2'd0;
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb;
     av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std),
         .r_ctrl(av_ctrl), .r_w(av_w), .r_h(av_h), .r_stride(av_stride), .r_front(av_front), .r_back(av_back),
-        .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y), .vmode(2'd0),
+        .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y), .vmode(vmode),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
         .clk(sys_clk), .r_o(r_o), .g_o(g_o), .b_o(b_o), .syn_n(syn_n), .fb(fb));
@@ -138,15 +140,32 @@ module tb;
     // ---- what is expected (phase parameters)
     integer ph_buf = 0, ph_w = 960, ph_h = 540, ph_stride = 1920, ph_60 = 0, ph_on = 1, ph_hdmi = 1;
     integer chk = 0, nframes = 0, nchk_frames = 0, nsamp = 0, errs = 0, shown_err = 0;
-    integer e_act, e_va0, e_lt, e_ht, e_hs, e_two, e_hsn, e_crop, e_over, e_rows, e_top, e_src0;
+    integer e_act, e_va0, e_lt, e_ht, e_hs, e_two, e_hsn, e_crop, e_over, e_rows, e_top, e_src0, e_ha0, e_fit, e_n3, e_ylast, e_vacc, e_vt, e_k3, e_y, e_r;
+    integer fy [0:539];                                                 // the first source line of each shown row of a two-line source
     task derive; begin
-        e_act = ph_60 ? 240 : 288; e_va0 = ph_60 ? 18 : 22; e_lt = ph_60 ? 263 : 312; e_ht = ph_60 ? 2080 : 2016; e_hs = ph_60 ? 152 : 148;
+        e_act = ph_60 ? 240 : 288; e_va0 = ph_60 ? 18 : 22; e_lt = ph_60 ? 263 : 312; e_hs = ph_60 ? 152 : 148;
+        e_ht  = ph_60 ? ((vmode == 0) ? 2004 : (vmode == 3) ? 2007 : 2080) : ((vmode == 1) ? 2094 : (vmode == 2) ? 2097 : 2016);   // HT4 by (s60, vmode)
+        e_ha0 = (vmode == 1) ? 461 : (vmode == 2) ? 463 : (vmode == 3) ? 420 : 418;
+        e_fit = ph_60 ? 224 : 272;
         e_two = ph_h * 4 > e_act * 5;                                   // taller than 1.25 x the window
         e_hsn = e_two ? ph_h / 2 : ph_h;
         e_crop = e_hsn > e_act; e_over = e_hsn - e_act;
-        e_rows = e_crop ? e_act : e_hsn;
-        e_top  = e_crop ? 0 : (e_act - e_hsn) / 2;
-        e_src0 = e_crop ? (e_two ? (e_over / 2) * 2 : e_over / 2) : 0;
+        if (e_two && e_hsn > e_fit) begin                              // D23: a tall source is fitted, not cropped
+            e_rows = e_fit; e_top = (e_act - e_fit) / 2; e_src0 = 0;
+        end else begin
+            e_rows = e_crop ? e_act : e_hsn;
+            e_top  = e_crop ? 0 : (e_act - e_hsn) / 2;
+            e_src0 = e_crop ? e_over / 2 : 0;                           // (a two-line source never crops: its rows <= the fit < the window)
+        end
+        // the line accumulator: row r shows source line fy[r] (and the next one, averaged); the step is 2, or 3 when vt >= rows
+        e_vacc = 0; e_y = 0; e_n3 = 0; e_ylast = 0;
+        for (e_r = 0; e_r < e_rows; e_r = e_r + 1) begin
+            if (e_two) begin
+                fy[e_r] = e_y; e_ylast = e_y;
+                e_vt = e_vacc + ph_h - 2 * e_rows; e_k3 = e_vt >= e_rows;
+                e_y = e_y + 2 + e_k3; e_n3 = e_n3 + e_k3; e_vacc = e_k3 ? e_vt - e_rows : e_vt;
+            end else begin fy[e_r] = e_src0 + e_r; e_ylast = e_src0 + e_r; end
+        end
     end endtask
     function [7:0] levl(input integer v); begin levl = (v * 11) / 16; end endfunction     // the average x 11/16
     function [7:0] w5(input [4:0] c); begin w5 = {c, c[4:2]}; end endfunction
@@ -154,8 +173,8 @@ module tb;
     function [23:0] want(input integer t, input integer r);               // window clock t of shown row r
         integer xs, y0, y1; reg [15:0] a, b; integer ar, ag, ab, br, bg, bb;
         begin
-            xs = (t * ph_w) / 1600;
-            y0 = e_src0 + (e_two ? 2 * r : r); y1 = e_two ? y0 + 1 : y0;
+            xs = (t * ph_w) / 1440;
+            y0 = fy[r]; y1 = e_two ? y0 + 1 : y0;
             a = srcpix(ph_buf, xs, y0); b = srcpix(ph_buf, xs, y1);
             ar = w5(a[15:11]); ag = w6(a[10:5]); ab = w5(a[4:0]); br = w5(b[15:11]); bg = w6(b[10:5]); bb = w5(b[4:0]);
             want = {levl((ar + br) / 2), levl((ag + bg) / 2), levl((ab + bb) / 2)};
@@ -197,9 +216,9 @@ module tb;
             if (fb !== (ph_on ? 1'b1 : 1'b0)) begin errs = errs + 1; if (shown_err < 8) $display("FAIL FB %b", fb); shown_err = shown_err + 1; end
             if (!ph_on) begin
                 if (wv !== 24'd0 || syn_n !== 1'b1) begin errs = errs + 1; if (shown_err < 8) $display("FAIL off: %h syn %b", wv, syn_n); shown_err = shown_err + 1; end
-            end else if (lineno >= e_va0 + e_top && lineno < e_va0 + e_top + e_rows && c >= 364 && c < 364 + 1600) begin
-                t = c - 364; r = lineno - e_va0 - e_top;
-                if (wv !== want(t, r)) begin errs = errs + 1; if (shown_err < 8) $display("FAIL line %0d row %0d clock %0d: %h want %h (src x %0d)", lineno, r, t, wv, want(t, r), (t * ph_w) / 1600); shown_err = shown_err + 1; end
+            end else if (lineno >= e_va0 + e_top && lineno < e_va0 + e_top + e_rows && c >= e_ha0 && c < e_ha0 + 1440) begin
+                t = c - e_ha0; r = lineno - e_va0 - e_top;
+                if (wv !== want(t, r)) begin errs = errs + 1; if (shown_err < 8) $display("FAIL line %0d row %0d clock %0d: %h want %h (src x %0d)", lineno, r, t, wv, want(t, r), (t * ph_w) / 1440); shown_err = shown_err + 1; end
             end else if (wv !== 24'd0) begin errs = errs + 1; if (shown_err < 8) $display("FAIL line %0d clock %0d: %h outside the window", lineno, c, wv); shown_err = shown_err + 1; end
         end
     end
@@ -209,9 +228,9 @@ module tb;
     always @(posedge sys_clk) if (nframes != last_nf) begin last_nf = nframes; $display("[%0t ps] frame %0d", $time, nframes); $fflush; end
     integer fr0, under0, i, only = 0;
     function go(input integer n); begin go = (only == 0) || (only == n); end endfunction
-    task phase(input integer nm, input integer bsel, input integer w, input integer hh, input integer stride, input integer s60, input integer coreln, input integer on);
+    task phase(input integer nm, input integer bsel, input integer w, input integer hh, input integer stride, input integer s60, input integer coreln, input integer on, input integer vm);
     begin
-        chk = 0; ph_buf = bsel; ph_w = w; ph_h = hh; ph_stride = stride; ph_60 = s60; ph_on = on; derive;
+        chk = 0; vmode = vm; ph_buf = bsel; ph_w = w; ph_h = hh; ph_stride = stride; ph_60 = s60; ph_on = on; derive;
         core_lines = coreln;
         wr32(12'h094, stride); wr32(12'h090, {hh[15:0], w[15:0]});
         wr32(12'h084, (bsel == 0) ? BUF0 : (bsel == 1) ? BUF1 : BUF2);
@@ -228,8 +247,9 @@ module tb;
             #(64'd20000000000);
             chk = 0;
         end
-        $display("phase %0d: %0s %0dx%0d stride %0d, %0d frame checked, %0d samples, window rows %0d top %0d (S=%0d, src0 %0d), %0d errors", nm,
-                 s60 ? "60 Hz" : "50 Hz", w, hh, stride, 1, nsamp, e_rows, e_top, e_two ? 2 : 1, e_src0, errs - i);
+        if (on && e_two && e_hsn > e_fit && e_n3 == 0) begin errs = errs + 1; $display("FAIL phase %0d: the fit has no 3-step row", nm); end
+        $display("phase %0d: %0s vmode %0d (line %0d, window at %0d) %0dx%0d stride %0d, %0d frame checked, %0d samples, window rows %0d top %0d (S=%0d, src0 %0d, source lines %0d..%0d, %0d 3-step rows), %0d errors", nm,
+                 s60 ? "60 Hz" : "50 Hz", vm, e_ht, e_ha0, w, hh, stride, 1, nsamp, e_rows, e_top, e_two ? 2 : 1, e_src0, fy[0], e_ylast + (e_two ? 1 : 0), e_n3, errs - i);
     end endtask
 
     initial begin
@@ -239,7 +259,7 @@ module tb;
         wr32(12'h09C, 255);
         r_std = 2'd1;
         if ($value$plusargs("only=%d", only)) hdmi_on = 0;                  // +only=N: one phase, without the HDMI side (a quick rerun)
-        if (go(1)) phase(1, 0, 960, 540, 1920, 0, 312, 1);                                // the menu, 50 Hz: two lines averaged, 270 rows, bars
+        if (go(1)) phase(1, 0, 960, 540, 1920, 0, 312, 1, 0);                                // the menu, 50 Hz: two lines averaged, 270 rows, bars
         // the flip: the other buffer by PX_BACK
         if (go(1)) begin
         chk = 0; ph_buf = 1; wr32(12'h088, BUF1);
@@ -251,16 +271,29 @@ module tb;
         rd_status; $display("HDMI side while both read the DDR2: lines not shown for underrun %0d", st[15:8]); if (st[15:8] != 0) errs = errs + 1;
         hdmi_on = 0;                                                           // the rest without the HDMI pixel side (simulation time)
         r_std = 2'd2;
-        if (go(2)) phase(2, 0, 960, 540, 1920, 1, 312, 1);                                // 60 Hz: 270 rows cropped to 240
+        if (go(2)) phase(2, 0, 960, 540, 1920, 1, 312, 1, 0);                                // 60 Hz, 540 lines: fitted into 224 rows (D23, 2 or 3 source lines a row; was 270 rows cropped to 240)
         r_std = 2'd0;
-        if (go(3)) phase(3, 2, 640, 384, 1280, 1, 263, 1);                                // std 0, the core's raster 263 lines: 60 Hz; 384 lines two into one (192 rows)
-        if (go(4)) phase(4, 0, 960, 283, 1920, 0, 312, 1);                                // std 0, the core's raster 312 lines: 50 Hz; 283 lines 1:1, centred
+        if (go(3)) phase(3, 2, 640, 384, 1280, 1, 263, 1, 0);                                // std 0, the core's raster 263 lines: 60 Hz; 384 lines two into one (192 rows)
+        if (go(4)) phase(4, 0, 960, 283, 1920, 0, 312, 1, 0);                                // std 0, the core's raster 312 lines: 50 Hz; 283 lines 1:1, centred
         r_std = 2'd1;
-        if (go(5)) phase(5, 2, 640, 384, 1280, 0, 312, 1);                                // 50 Hz, 384 lines: two into one, 192 rows
-        if (go(6)) phase(6, 0, 960, 540, 1920, 0, 312, 0);                                // off
+        if (go(5)) phase(5, 2, 640, 384, 1280, 0, 312, 1, 0);                                // 50 Hz, 384 lines: two into one, 192 rows
+        // D21: the other System Modes' lines and windows (the sync and window checks run with their HT4 / HA0; the pictures vary)
+        r_std = 2'd2;
+        if (go(7)) phase(7, 0, 960, 540, 1920, 1, 312, 1, 1);                                // 60 Hz, vmode 1 (2080, window 461): the 540-line fit
+        r_std = 2'd1;
+        if (go(8)) phase(8, 1, 960, 540, 1920, 0, 312, 1, 2);                                // 50 Hz, vmode 2 (2097, 463): 270 rows, exact 2:1
+        r_std = 2'd2;
+        if (go(9)) phase(9, 2, 640, 384, 1280, 1, 263, 1, 3);                                // 60 Hz, vmode 3 (2007, 420): 384 lines, 192 rows
+        r_std = 2'd1;
+        if (go(10)) phase(10, 0, 960, 283, 1920, 0, 312, 1, 1);                              // 50 Hz, vmode 1 (2094, 461): 1:1 centred
+        r_std = 2'd2;
+        if (go(11)) phase(11, 1, 960, 540, 1920, 1, 263, 1, 2);                              // 60 Hz, vmode 2 (2080, 463): the fit
+        r_std = 2'd1;
+        if (go(12)) phase(12, 2, 640, 384, 1280, 0, 312, 1, 3);                              // 50 Hz, vmode 3 (2016, 420)
+        if (go(6)) phase(6, 0, 960, 540, 1920, 0, 312, 0, 0);                                // off
         if (only == 0 && (nchk_frames < 6 || cnt_hs_ok < 1000 || cnt_long < 10)) begin errs = errs + 1; $display("FAIL too little observed: %0d frames, %0d hsyncs, %0d broad", nchk_frames, cnt_hs_ok, cnt_long); end
         if (errs == 0 && only != 0) $display("PASS avrgb (phase %0d only)", only);
-        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 7 phases (50/60 Hz, 2:1 average, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
+        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 13 phases (50/60 Hz in all four System Modes, 2:1 average, the 3-step fit, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
         else $display("FAIL avrgb: %0d errors", errs);
         $finish;
     end
