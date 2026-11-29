@@ -2,12 +2,12 @@
 // virtual mouse of the bench. A batch is checked whole before anything is applied; press and release hold until released, a tap is queued and timed by the
 // keyboard's 20 ms tick; with the menu open the keys go to the menu's key queue; release_all and restinput_release_all (a reset) let everything go; the mouse
 // queue refuses a batch it has no room for (429).
+#include <string>
+#include <vector>                                                  // the std headers first: keyboard_usb.h brings Gideon's integer.h, whose max() macro breaks them
 #include "check.h"
 #include "restinput.h"
 #include "keyboard_usb.h"
 #include "joystick_output.h"
-#include <string>
-#include <vector>
 
 extern "C" void wait_ms(int) { }                                   // Keyboard_C64 waits through it; nothing to wait for here
 extern "C" uint16_t getMsTimer(void) { return 0; }                 // the USB keyboard's repeat clock (no USB report comes here)

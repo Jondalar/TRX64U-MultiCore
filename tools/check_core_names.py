@@ -6,6 +6,7 @@
 
 A hit is, in a file tracked under tests/coreapp (outside cores/):
   - the id of a core with an app of its own (cores/<id>/app/sdk.toml) as a word of the text or as a token of the file's name (split at '_', '.', '/');
+    a printf conversion is not a word ("%zx" prints a size_t, it does not name the zx core), so the conversions are taken out of a line before it is searched;
   - a symbol TEST_APP_<X> (any file tracked under tests/, ci/, tools/, coreapp/ or uicore/ is searched for these).
 The ledger tools/core_names_ledger.txt holds the cores whose tests have not moved yet (`<id> TEST_APP_<X>`, one per line), and a moved core that a shared
 file still names for a reason the move cannot remove (`<id> <path>`: that file only, with the reason in a comment); it only shrinks.
@@ -51,6 +52,7 @@ def ledger():
 def hits(files, ids):
     word = re.compile(r'(?<![\w-])(%s)(?![\w-])' % "|".join(re.escape(i) for i in sorted(ids, key=len, reverse=True)))
     sym = re.compile(r'\bTEST_APP_\w+')
+    conv = re.compile(r'%[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|j|z|t|L)?[diouxXeEfFgGaAcspn%]')   # a printf conversion (C11 7.21.6.1)
     out = []   # (core id or symbol, file, line number, text)
     for f in files:
         if f in SELF or not f.startswith(SYMS_IN):
@@ -70,7 +72,7 @@ def hits(files, ids):
             for m in sym.finditer(ln):
                 out.append((m.group(0), f, n, ln.strip()))
             if names:
-                for m in word.finditer(ln):
+                for m in word.finditer(conv.sub(" ", ln)):
                     out.append((m.group(1), f, n, ln.strip()))
     return out
 

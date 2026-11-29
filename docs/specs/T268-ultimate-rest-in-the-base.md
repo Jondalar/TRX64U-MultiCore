@@ -142,5 +142,14 @@ Filled in per part (B1-B9) as the commits land.
   62 (the shim's clock moves 200 ms per one-byte recv: dropped unanswered; 1 ms: served); a negative control per fix fails (each fix off in a MUTDIR copy,
   and `rest.cc` of c415a5a83).
 
+**CI of PR #181 (2026-11-29):**
+
+- Lint (sdk): `tools/check_core_names.py` (T239 D17) read the `"%zx"` of `test_httpbody.cc` as the zx core. The gate is adapted, not the format (Alex):
+  it takes the printf conversions out of a line before it searches it for a core's id; `--report` on this tree loses that one hit and keeps the other four.
+- Apptests: `test_restinput.cc` included `<vector>` after `keyboard_usb.h`, whose `integer.h` (Gideon) defines `max(a,b)`; gcc 11's `stl_bvector.h` broke on it
+  (clang on the Mac passed). libstdc++ undefines `max` in `c++config.h`, which `check.h`'s `<string>` had already brought in, so the macro was live again
+  for `<vector>`. The std headers come first. In CI's image (`trx64u-build@706a976b`) the old order fails as in CI and the new one builds and passes,
+  as does `test_httpbody` with its `"%zx"`; `ci/lint.sh sdk` passes the gate.
+
 **Next:** the PR (MultiCore), the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
 `t=` with `token_ok`, the operations `crt.run`, `prg.load_reset`, `machine.power_off`) and the board test of U24 §5.

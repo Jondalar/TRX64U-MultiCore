@@ -84,7 +84,7 @@ static std::string chunked(const std::string &body, int piece)
     char h[16];
     for (size_t i = 0; i < body.size(); i += piece) {
         size_t n = std::min<size_t>(piece, body.size() - i);
-        snprintf(h, sizeof(h), "%lx", (unsigned long)n);
+        snprintf(h, sizeof(h), "%zx", n);
         o += std::string(h) + (i ? "" : ";ext=1") + "\r\n" + body.substr(i, n) + "\r\n";
     }
     return o + "0\r\nX-Trailer: y\r\n\r\n";
