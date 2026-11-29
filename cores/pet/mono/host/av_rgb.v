@@ -16,7 +16,9 @@
 // 240 (60 Hz) lines from line 22 / 18; the source picture (W <= 960 pixels) is spread over the window by a phase accumulator (nearest),
 // one output sample per sys_clk. Standard: r_std 1 = 50 Hz, 2 = 60 Hz, 0 and 3 = the core's raster as measured (pix_y: lines per frame).
 // Vertical: a source taller than 1.25 x the window's lines (the menu at 540 / 576 / 480 / 600, the Apple II at 384) goes out with two lines
-// averaged into one; any other height 1:1, centred, black bars above and below or cropped.
+// averaged into one, and since T259 D23 fitted into FIT rows (272 at 50 Hz, 224 at 60 Hz: what a TV shows of 288 / 240, D17) by a
+// line accumulator: 2 or 3 source lines a row, the first two of them averaged (sources up to 3 x FIT lines); any other height 1:1,
+// centred, black bars above and below or cropped.
 //
 // Source lines come from the DDR2 through pix_layer's fetcher (the a_* ports, ui_clk): at hc 8 of line L the line(s) of output line L+1
 // are asked for into line RAM A (the first line) and B (the second line of a pair), pair L+1 mod 2; the output reads A and B at the same
@@ -124,14 +126,18 @@ module av_rgb #(
     wire [10:0] hs_n  = two_n ? {1'b0, c_h[10:1]} : c_h;
     wire        crop  = hs_n > act_x;
     wire [10:0] over  = hs_n - act_x;
+    wire [8:0]  FIT   = s60 ? 9'd224 : 9'd272;               // T259 D23: rows a TV shows (the 60 Hz menu lost its top and foot bars)
+    wire        fit_n = two_n && hs_n > {2'b00, FIT};       // a tall source: fitted, not cropped
+    reg  [10:0] f_h = 11'd0;                                 // source lines (the fit's accumulator step)
     always @(posedge clk) if (hc == 12'd0 && ly == 9'd3) begin
         f_en   <= on && c_ctrl[0] && c_ctrl[3:1] == 3'd1 && c_w != 10'd0 && c_h != 11'd0;
         f_two  <= two_n;
         f_w    <= c_w;
         f_n    <= {1'b0, c_w[9:3]} + {7'd0, c_w[2:0] != 3'd0};
-        f_rows <= crop ? ACT : hs_n[8:0];
-        f_top  <= crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
-        f_src0 <= crop ? (two_n ? {over[10:1], 1'b0} : {1'b0, over[10:1]}) : 11'd0;
+        f_rows <= fit_n ? FIT : crop ? ACT : hs_n[8:0];
+        f_top  <= fit_n ? (ACT - FIT) >> 1 : crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
+        f_src0 <= (crop && !two_n) ? {1'b0, over[10:1]} : 11'd0;
+        f_h    <= c_h;
         f_stride <= c_stride;
         f_show <= c_show;
     end
@@ -142,13 +148,19 @@ module av_rgb #(
     reg [26:4]  la = 23'd0;                              // the first source line of the next request, in 16 byte units
     reg [10:0]  kk = 11'd0;
     wire [26:4] st16 = {7'd0, f_stride[15:4]};
+    // T259 D23: a two-line source steps 2 or 3 lines a row so that f_h lines fill f_rows rows (vacc < f_rows; t = vacc + f_h - 2 rows;
+    // an exact 2:1 source, the 50 Hz menu, steps 2 every row as before)
+    reg  [11:0] vacc = 12'd0;
+    wire [11:0] vt   = vacc + {1'b0, f_h} - {2'b00, f_rows, 1'b0};
+    wire        k3   = f_two && (vt >= {3'b000, f_rows});
     always @(posedge clk) begin
-        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; end
+        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; vacc <= 12'd0; end
         else if (kk != 11'd0) begin la <= la + st16; kk <= kk - 11'd1; end
         if (hc == 12'd8 && f_en && (ly + 9'd1 >= VA0) && ln_in) begin
             a_rq_addr <= la; a_rq_stride <= f_stride; a_rq_n <= f_n; a_rq_two <= f_two; a_rq_pair <= ln[0];
             a_rq_tgl <= ~a_rq_tgl;
-            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16);
+            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16) + (k3 ? st16 : 23'd0);
+            if (f_two) vacc <= k3 ? vt - {3'b000, f_rows} : vt;
         end
     end
     reg ok0 = 1'b0, ok1 = 1'b0;                          // pair 0 / 1 holds the line of the window line that reads it

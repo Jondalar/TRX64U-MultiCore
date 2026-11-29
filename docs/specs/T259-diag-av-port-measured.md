@@ -292,6 +292,13 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   change, T94 D13; the host pin is renewed in the same commit) and becomes the file every large core copies unchanged (PORT 0), the
   PET's copy with its distributed line buffers; the host's frame-buffer cores (apple2, atari800, vc20) get it with the host build.
 
+- **D23 (2026-11-29 evening, board: the pilot's NES menu on the Sony at 60 Hz, Alex, translated: "the menu is there, but 'overscan' or
+  whatever the problem is").** The NES's menu lost its top bar and its foot: a 540-line canvas goes out as 270 averaged lines, which the
+  60 Hz window (240 lines) cropped, 15 a side, and the TV hides some more. So a source of more than 1.25 x the window (the menu) is
+  fitted, not cropped: into 272 rows at 50 Hz and 224 at 60 Hz (what a TV shows of 288 / 240, D17), 2 or 3 source lines a row by a line
+  accumulator, the first two averaged; the 50 Hz menu (540 into 270) steps 2 every row as before. Any other height stays 1:1 (the
+  frame-buffer cores' pictures). In `host/av_rgb.v`, so in every copy.
+
 ### Open questions for Alex
 
 1. ~~Does the RGB mode (P2) become a setting of the cores?~~ Answered: D2.
@@ -689,6 +696,7 @@ native picture a part of its right border, whatever the Picture rows say (D22). 
 | `cores/{nes,c64scpu}/mono/host/av_rgb.v`, `FROM` | copies of `host/av_rgb.v`, unchanged |
 | `cores/pet/mono/host/av_rgb.v`, `FROM` | renewed from `host/av_rgb.v`, its one edit kept (the line buffers distributed) |
 | `cores/c64scpu/mono/c64scpu_avout.v`, `cores/c128/mono/c128_avout.v` | XS 11 at 63 cycles (was 5); 65 cycles unchanged |
+| `host/av_rgb.v` and every copy (D23) | `FIT` 272 / 224, `fit_n`, `f_h`, the line accumulator `vacc` / `vt` / `k3` in the requester; the two-line crop gone |
 
 Evidence: yosys (`-noautowire`, `hierarchy`, `proc`, `check -assert`) clean for `host/av_rgb.v`, the copies with PORT 0 and 1, the PET's,
 `c64scpu_avout.v` and `c128_avout.v` with `av_port`, `av_guard`, `pal_ram`; `tools/host_pin.sh --check`: `host pin: the host is unchanged
