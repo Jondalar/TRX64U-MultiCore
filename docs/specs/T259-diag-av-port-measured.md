@@ -307,6 +307,10 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   one more blank line into the vertical blank. The buffer is block RAM where there is room (NES, ZX Next), distributed where there is
   none (SNES, Neo Geo: 75 of 75 tiles after P7). A SNES interlaced screen goes out as 240p. Board: the scrolling NES, SNES and Neo Geo
   without the sideways lines.
+- **D25 (Alex, 2026-11-29, board S9, the C128 showing the VDC on HDMI and the VIC on the Sony; translated: "There is only one output for
+  analogue. It must be in step with HDMI."): the A/V port shows the picture HDMI shows.** For the C128: while HDMI shows the VDC (MON_SEL
+  b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
+  VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule.
 
 ### Open questions for Alex
 
