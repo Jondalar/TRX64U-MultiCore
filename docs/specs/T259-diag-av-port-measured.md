@@ -734,3 +734,10 @@ still red, `=== impl pass (ExtraNetDelay_high): WNS -0.022 ns` (kept), `ExtraPos
 two clocks (`set_multicycle_path -setup 2 / -hold 1`, after `opt_design`, a guard if fewer than 20 registers match). BRAM tiles of the run (of 75): SNES 75, Neo Geo 75, C128 73, CPC 72, C64SCPU 70, C264 68.5,
 A500 51, A1200 51, NES 33.5.
 
+
+**S9 on the board (Alex, 2026-11-29 night; the .cor files of run 46303277304, commit 8cc32e4d, the Sony over SCART, Analog on).** Alex
+(translated): "C264 ok, CPC ok, SNES menu ok, NeoGeo menu ok, ZX Spectrum ok, ZX Spectrum Next menu ok, PET ok; C128: the menu comes
+now, that is all correct." The game picture of the SNES and the NeoGeo bends sideways as it did before (D24, the retimer is not in this
+build); the ZX Next bends briefly while it loads (translated: "I think it also makes such 'distortions' when data is loaded ... but only
+very briefly"): the same stall, its retimer is in D24's build. Not covered by S9: the Amiga 500 and 1200 (their picture comes with D24,
+S13) and D25 (the C128's VDC on the A/V port, not built).
