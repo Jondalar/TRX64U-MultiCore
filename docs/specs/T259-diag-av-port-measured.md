@@ -1,6 +1,6 @@
 # T259 — The diag core measures the A/V port: which group carries what, the bit order, RGB, SYNCn and FB; the tester's working values become presets
 
-**Status:** BUILT (P1-P4, P6) and on `integration`; board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
+**Status:** BUILT (P1-P4, P6) and on `integration`; P7 (D21, the menu on the analogue picture) in progress on `t259-p7` (2026-11-29); board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
 the output for the host, the C128 and the C64SCPU is built from the standards (P5, its own change); chroma and composite are seen
 when it is built. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). P5 built 2026-11-28 on `t259-p5` (§5): the gateware half (`av_port`, `av_guard`; host, C128, C64SCPU; benches pass) and the app half (the settings of every core, D8, D12, D13, with T235 D4; host S-Video); open: the D11 trigger (question 5), the full build, the board. Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
 Alex's request, for MultiCore to register and build; T259 was kept for it (Alex, 2026-11-23). Registered 2026-11-24, Alex
@@ -89,6 +89,10 @@ Parts:
   (`c64_basic` analogue output, its own spec there); then, by D2, to every core where it fits and to the host. If H1 holds, the C128
   and C64SCPU need their ball map changed (`c128_avpins.v`, `c64scpu_avpins.v`: a word per named channel) before any other value of
   Rick's or the Sony's is carried over, because those values were found on the scan groups.
+- **P7 The menu on the analogue picture of every large core** (T140 D23, D21; board 2026-11-29): the eleven large cores other than the PET send their
+  native raster to the port, the menu is never in it; the scan-out of the pixel layer (`av_rgb.v`, as the host and the PET) takes the
+  port while the menu is shown. The scan-out's line is nominal for every pair of System Mode clock and standard (60 Hz on the PAL clock
+  was 3.7 % too long: the S bend of the Apple IIe's and the PET's menu) and its window starts 1 us earlier (the right edge was cut).
 
 ## §2 Scenarios
 
@@ -144,6 +148,10 @@ Scenario: S6 fits
 | S4 | P4 | app test: each preset sets every knob (`tests/coreapp/test_diagtest.cc`) | `tests/` |
 | S5 | P1-P4 | app test: the walk writes every step; board: a full walk | `tests/`, board |
 | S7 | P6 | app test: a free value per knob reaches av_cfg; save and load give the same knobs; board: Alex tunes PAL RGB | `tests/`, board |
+| S8 | P7 | pilot NES and C64SCPU: board, the menu on the TV (RGB and S-Video) with the game running and frozen, the game picture native again when the menu closes, the Sony and the 1702 keep the lock at both switches | board |
+| S9 | P7 | every other large core (amiga, amiga1200, c128, c264, cpc, snes, neogeo, zx, zxnext): the same board steps | board |
+| S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the window start, in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
+| S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
 | S6 | All | Vivado report | CI |
 
 No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only for persistence).
@@ -261,6 +269,17 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   D17) or 480p (NTSC) Picture row; the canvas follows that row as `coreapp/src/video.cc` already does, and Analog (D12) switches the
   port itself. D11 needs no trigger of its own.
 
+- **D21 (Alex, 2026-11-29, translated: "Oh Claude. Every time such rubbish. Repair it, please."): the menu on the analogue picture is
+  built (T140 D23), P7.** §4 had left it out although D23 (2026-10-31) says every core with an analogue output shows a menu. The way,
+  chosen in the reading of 2026-11-29 for the shortest path: the native raster stays the game's picture (D8, the Amiga and SNES timings
+  of 11-27 untouched); while the menu is shown, the port takes the pixel layer's scan-out, `av_rgb.v` as in the host and the PET, at
+  the standard of the native raster (no standard switch for the TV); the core app says when (0x4F0A b4, written with the mode by
+  `ui_show` / `ui_hide`; the host's mode_req keeps b7:4 at 0). One `av_port` per core: the scan-out exports its sync, window and
+  pixel (a parameter of `av_rgb.v`, the host keeps its own port), the core's top switches the port's input, so the DAC words stay in
+  the I/O flops. Each large core gets the host's `pix_layer.v` (the A/V requester, the only difference to the copies, 77 lines) and
+  `av_rgb.v` in its `mono/host/`. Alex's order of 11-29 (translated: "a fix for 2 of the cores here and then apply it to all"): NES and
+  C64SCPU first (S8), then the other nine (S9) in one build; the host's own `av_rgb.v` (S10) goes with the next host build.
+
 ### Open questions for Alex
 
 1. ~~Does the RGB mode (P2) become a setting of the cores?~~ Answered: D2.
@@ -293,7 +312,7 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
 ## §4 Out
 
 - A scope measurement of levels and full scale at the port (no scope at hand); the TV's view is what is measured.
-- The menu on the analogue picture (T140 D23).
+- ~~The menu on the analogue picture (T140 D23).~~ Wrongly left out; built as P7 (D21, 2026-11-29).
 - The encoder changes in the C128, the C64SCPU, the other cores and the host: P5 and D2 are separate changes after the results
   (as T201 P5), one per core, each with its room measured.
 
