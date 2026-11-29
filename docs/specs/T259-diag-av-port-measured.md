@@ -701,3 +701,12 @@ native picture a part of its right border, whatever the Picture rows say (D22). 
 Evidence: yosys (`-noautowire`, `hierarchy`, `proc`, `check -assert`) clean for `host/av_rgb.v`, the copies with PORT 0 and 1, the PET's,
 `c64scpu_avout.v` and `c128_avout.v` with `av_port`, `av_guard`, `pal_ram`; `tools/host_pin.sh --check`: `host pin: the host is unchanged
 (334 files)` after the update; `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`. Board: open.
+
+The NES's distortion (board 11-29 evening, video: the moving key and map sprites and a scrolled text smeared sideways, the still text
+sharp), read in the code: a miss of the cartridge cache stops the whole machine (`cores/nes/trx/nes_mem.v:14`, "A miss HOLDS THE WHOLE
+MACHINE"; `nes_core.v:148` `ce_r <= cap_r & ~stall`), so the native raster stops in the middle of a line and that line is longer; the TV's
+line lock jumps and the following lines sit sideways until it has caught up. Misses come with new tiles and sprites, so mostly while the
+picture scrolls. The SNES (`snes_mem.v:7`), the Neo Geo and the ZX Next stop on a miss too, and all four pass the raster through
+`av_xclk.v`; the cores whose machine never stops (C64SCPU, C128, Amigas, ZX, CPC, C264) showed no such fault. The one-clock jitter of
+`av_xclk.v` named earlier (31 ns, a sixth of a NES dot) does not make it. Not fixed by P7.
+
