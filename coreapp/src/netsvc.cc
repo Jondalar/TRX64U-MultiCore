@@ -97,16 +97,7 @@ static int rest_ident(char *buf, int cap)
     if (trx) {
         obj->add("trx64", trx);
     }
-    const char *out = obj->render();
-    int l = (int)strlen(out);
-    int a = 0, b = l;                                               // the members only: the outer braces and the blanks around them go
-    while (a < l && (out[a] == '{' || out[a] == ' ' || out[a] == '\n')) a++;
-    while (b > a && (out[b - 1] == '}' || out[b - 1] == ' ' || out[b - 1] == '\n')) b--;
-    int n = b - a < cap ? b - a : -1;
-    if (n >= 0) {
-        memcpy(buf, out + a, n);
-        buf[n] = 0;
-    }
+    int n = rest_object_members(obj->render(), buf, cap);             // the outer braces only: `trx64`, the last member, keeps its own
     delete obj;
     return n;
 }

@@ -44,6 +44,10 @@ struct RestHooks {
     uint16_t (*rpc_port)(void);                   // T268 B7: the runtime service's announced TCP port, 0 none (appsvc_rpc_port)
 };
 void rest_set_hooks(const RestHooks &h);
+// The members of a rendered JSON object without its own braces, for ident to hand over (api/json.h JSON_Object::render: "{ \n", the members, "}"):
+// one '{' and one '}' and the blanks around them go, nothing else (a member that is an object keeps its own braces). Its length, -1 when obj is
+// no object or the members do not fit cap (with the 0).
+int rest_object_members(const char *obj, char *buf, int cap);
 
 // The start gate (T192.3 section 5, board 2026-11-09): the application opens its port before its start sequence, which can wait for as long as it
 // takes (a missing ROM, the medium), so a client reaches it then and learns why. While the gate is on, every request is answered 503
