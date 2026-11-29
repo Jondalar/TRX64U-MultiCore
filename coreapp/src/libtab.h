@@ -22,7 +22,7 @@ struct LibEntry {
     void (*init)(const BoardProfile &b);                // once, when the board is known (coreapp.cc), before the core runs. Null: none
     void (*start)(CoreCtx *c);                          // once, after the network settings are pushed (netsvc.cc). Null: none
     bool (*freeze_request)(void);                       // true once when the library asks for the menu (the command interface's FREEZE); read by the service loop. Null: none
-    void (*core)(CoreCtx *c, const CoreDesc *d, const DescRecord *rec);   // the core's description is known (rec: the bundle's record, null before it is read; run.cc calls this again once it is): the library takes what it needs from it. Null: none
+    void (*core)(CoreCtx *c, const CoreDesc *d, const DescRecord *rec);   // the core's description is known (rec: the bundle's record, null before it is read and when the bundle has none; run.cc calls this again once it is read): the library takes what it needs from it. Null: none
     // Base 4.0: a library from outside this repository (TOML B `register`): the file interface of lib_register, called at start through LibLoader::link (libtab_link), which takes
     // its record with the checks of a loaded file. Null: none
     int (*reg)(const LibApi *api, LibRecord *out);

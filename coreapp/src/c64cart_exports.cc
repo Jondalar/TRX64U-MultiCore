@@ -95,10 +95,11 @@ void c64cart_bind(CoreCtx *c, LibLoader &)
     g_c = c;
 }
 
-// The library's `core` entry (libtab.h): the bundle's description record says whether the running core has the port (rec null before it is read: not yet).
+// The library's `core` entry (libtab.h): the bundle's description record, or the TOML A an app of one core is linked with (trx64u), says whether the running core has the port.
+// rec is null before the record is read and when the bundle has none: then only the linked TOML A answers (the shared app's and the base_blocks apps' have no c64cart).
 void c64cart_lib_core(CoreCtx *, const CoreDesc *, const DescRecord *rec)
 {
-    g_port = rec && descrec_block(*rec, "c64cart") != 0;
+    g_port = descrec_has_block(rec, "c64cart");
 }
 
 const void *c64cart_table(void) { return &g_cart; }

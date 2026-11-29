@@ -349,6 +349,9 @@ bool descrec_in_io_span(uint32_t address, uint32_t size);
 // TOML A: the block `name` of a version 7 record, its property `name`, and the field `name` of a property; null when there is none (also for a record without TOML A). Their pointers stay
 // inside the record's DescMap.
 const DescBlock *descrec_block(const DescRecord &rec, const char *name);
+// Whether the running core has the block `name`: the record's TOML A has it (rec may be null), or it is a base block of the TOML A the app is linked with. The second answers for an app
+// of one core, linked with that core's TOML A (BASETAB_TOMLA; trx64u: its record 6 carries no TOML A); the shared app is linked with the host's, so there only the record answers.
+bool descrec_has_block(const DescRecord *rec, const char *name);
 const DescProp *descrec_prop(const DescRecord &rec, const DescBlock &b, const char *name);
 const DescField *descrec_field(const DescRecord &rec, const DescProp &p, const char *name);
 
