@@ -1,7 +1,7 @@
 # T273 — Every core's F5 Input tab has the same structure and the same wording; what only one core has stands in its block
 
-**Status:** IN PROGRESS (2026-11-29): built on branch t273, S1-S3 menu simulator pictures and S5 unit green; S4 not run.
-Open (one line, as in the TODO table): Built 11-29 (branch t273): INPUT tab from the TOML in 14 cores, descrec check; S4 not run
+**Status:** IN PROGRESS (2026-11-29): built, in integration since 11-29 (PR #182); S1-S3 menu simulator pictures and S5 unit green; S4 and the board not run.
+Open (one line, as in the TODO table): In integration 11-29 (#182): INPUT tab from the TOML in 14 cores, descrec check; S4 and board not run
 **Repo:** TRX64U-MultiCore — the cores' UI TOML (`cores/*/app/desc.toml`), the base UI TOML (`coreapp/base_ui.toml`), the compiler (`tools/descrec.py`).
 **Number:** T273 (next free in `TODO.md` after T272).
 **Origin:** plan item D3 of 2026-11-28 ("input section alike in every core"). Alex, 2026-11-29 (translated): "Apart from the game consoles it should
