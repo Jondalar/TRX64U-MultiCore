@@ -299,6 +299,15 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   accumulator, the first two averaged; the 50 Hz menu (540 into 270) steps 2 every row as before. Any other height stays 1:1 (the
   frame-buffer cores' pictures). In `host/av_rgb.v`, so in every copy.
 
+- **D24 (Alex, 2026-11-29, on the NES's distortion, the cache miss that stops the machine mid-line, §5; translated: "ok, we did say it is
+  fine to have 2-3 different implementations, because some cores a) have too little room or b) need their own solutions").** The four
+  cores whose machine stops on a miss (NES, SNES, Neo Geo, ZX Next) get a retimer between the machine and `av_port`, in place of the
+  plain crossing `av_xclk.v`: the machine writes its lines into a buffer of a few lines; the port's raster runs in sys_clk with a fixed
+  line length that never stops and reads two or three lines behind; when the machine has fallen behind at a frame's end, the port puts
+  one more blank line into the vertical blank. The buffer is block RAM where there is room (NES, ZX Next), distributed where there is
+  none (SNES, Neo Geo: 75 of 75 tiles after P7). A SNES interlaced screen goes out as 240p. Board: the scrolling NES, SNES and Neo Geo
+  without the sideways lines.
+
 ### Open questions for Alex
 
 1. ~~Does the RGB mode (P2) become a setting of the cores?~~ Answered: D2.
