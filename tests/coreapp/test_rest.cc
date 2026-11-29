@@ -286,7 +286,23 @@ static uint16_t hook_port(void) { return g_port; }
 
 static const char *g_pw = "";
 static const char *hook_pw(void) { return g_pw; }
-static int hook_ident(char *b, int cap) { return snprintf(b, cap, "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \"core\" : \"TRX2\", \"rpc\" : 4312 }"); }
+// netsvc.cc rest_ident's path: the object as JSON_Object::render writes it (api/json.h: "{ \n", "  \"key\" : value" per member, "," between, "\n", "}"),
+// with `trx64`, an object, as the last member; rest_object_members takes the outer braces off.
+static const char k_ident_render[] = "{ \n  \"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \n  \"core\" : \"TRX2\",\n  \"rpc\" : 4312\n}\n}";
+static int hook_ident(char *b, int cap) { return rest_object_members(k_ident_render, b, cap); }
+// braces outside strings balance and never go below zero (a JSON text's objects close)
+static bool braces_close(const std::string &s)
+{
+    int d = 0;
+    bool str = false;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (str) { if (s[i] == '\\') i++; else if (s[i] == '"') str = false; continue; }
+        if (s[i] == '"') str = true;
+        else if (s[i] == '{') d++;
+        else if (s[i] == '}' && --d < 0) return false;
+    }
+    return d == 0 && !str;
+}
 
 static std::string hexs(const uint8_t *d, int n) { std::string s; char b[3]; for (int i = 0; i < n; i++) { snprintf(b, 3, "%02x", d[i]); s += b; } return s; }
 
@@ -395,6 +411,19 @@ int main()
         Resp i = http(r, "GET", "/v1/info");
         CHECK_EQ(i.status, 200);
         CHECK(has(i.body, "\"core\":\"Test Machine\"") && has(i.body, "\"product\" : \"C64 Ultimate\"") && has(i.body, "\"rpc\" : 4312") && has(i.body, "\"errors\":[]"));
+        CHECK(braces_close(i.body));                                     // `trx64`, the last member, keeps its closing brace (2026-11-29: it lost it)
+        {
+            char m[256];
+            const char *want = "\"product\" : \"C64 Ultimate\",\n  \"trx64\" : { \n  \"core\" : \"TRX2\",\n  \"rpc\" : 4312\n}";
+            CHECK_EQ(rest_object_members(k_ident_render, m, sizeof(m)), (int)strlen(want)); CHECK_STR(m, want);
+            CHECK_EQ(rest_object_members(k_ident_render, m, (int)strlen(want) + 1), (int)strlen(want));
+            CHECK_EQ(rest_object_members(k_ident_render, m, (int)strlen(want)), -1);       // the 0 does not fit
+            CHECK_EQ(rest_object_members("{ \n}", m, sizeof(m)), 0); CHECK_STR(m, "");
+            CHECK_EQ(rest_object_members(" {\"a\" : {}} \n", m, sizeof(m)), 8); CHECK_STR(m, "\"a\" : {}");
+            CHECK_EQ(rest_object_members("[1]", m, sizeof(m)), -1);
+            CHECK_EQ(rest_object_members("{", m, sizeof(m)), -1);
+            CHECK_EQ(rest_object_members(0, m, sizeof(m)), -1);
+        }
         g_pw = "secret";
         Resp f = http(r, "GET", "/v1/info");
         CHECK_EQ(f.status, 403); CHECK_STR(f.body.c_str(), "{\"errors\":[\"Forbidden.\"]}");
