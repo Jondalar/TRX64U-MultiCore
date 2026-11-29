@@ -25,6 +25,9 @@ extern const CoreDesc c128_desc;                // cores.h lists the shared app'
 
 // picture.cc calls the board's video_apply (video_stub.cc has a weak one that does nothing): this bench records the System Modes it is given
 static std::vector<std::pair<int, int>> g_applied;
+// T259 D25: the A/V layer bit the app asks for (the board-side setter; this one wins over the weak stub of video_stub.cc): -1 never called
+static int g_av_layer = -1;
+void video_set_av_layer(bool layer) { g_av_layer = layer ? 1 : 0; }
 void video_apply(int sys, int hdmi) { g_applied.push_back({ sys, hdmi }); }
 
 #define T_PAGE        0xE000u
@@ -467,6 +470,7 @@ int main()
         CHECK_EQ(r.io.e[0x20], 1);
         CHECK(r.vid->visible());
         CHECK_EQ(r.px.last(PX_CTRL), Video::ctrl_value(2, true));
+        CHECK_EQ(g_av_layer, 1);                                  // T259 D25 (S14): the VDC shown, the A/V port takes the layer
         r.vid->hide(); r.vid->show();
         CHECK(r.vid->visible());
         // and back: the layer shows the VIC's capture, and show() after a menu brings that one back
@@ -475,6 +479,7 @@ int main()
         CHECK_EQ(r.io.e[0x20], 0);
         CHECK(r.vid->visible());
         CHECK_EQ(r.vid->picture(), 1);
+        CHECK_EQ(g_av_layer, 0);                                  // D25: the VIC shown, its own raster
         r.vid->hide(); r.vid->show();
         CHECK(r.vid->visible());
         CHECK_EQ(r.vid->picture(), 1);
@@ -489,9 +494,11 @@ int main()
         CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
         CHECK_EQ(r.vid->picture(), 1);
         CHECK(r.vid->visible());
+        CHECK_EQ(g_av_layer, 0);                                  // D25: the key's switch to the VIC moves the A/V port too
         r.io.e[0x20] = 1;
         CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
         CHECK(r.vid->visible());
+        CHECK_EQ(g_av_layer, 1);                                  // and back to the VDC
         // the menu is open: the layer is the menu's, the service must not take it back
         r.vid->hide();
         r.c.menu_open = true;

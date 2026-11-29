@@ -752,5 +752,6 @@ flag beside the menu's, `video_gw_set_av_layer_io` / `video_set_av_layer`; b4 = 
 scan-out and a mode write keeps both. `coreapp/src/picture.{h,cc}` `analog_layer(shown)`, generic; the C128's `follow_picture`
 (`cores/c128/app/lib/c128.cc`), the one place every picture change goes through (start, Auto switch, hotkey, monitor key, Picture shown),
 calls it with `mon80`. The comments of `c128_avout.v` and `top.v` say so (comment-only, no new key, T215). S14: `test_gwstatus` (the
-layer bit set, kept over a menu close and a mode write, cleared for the VIC) 109 checks, 0 failed; `test_c128`, `test_c128pic` pass;
-the board part open.
+layer bit set, kept over a menu close and a mode write, cleared for the VIC) 109 checks, 0 failed; `test_c128` (review: that every
+picture change of the C128 asks for the bit: Picture shown both ways, the monitor-switch key both ways) 7228 checks, 0 failed;
+`test_c128pic` passes; the board part open.
