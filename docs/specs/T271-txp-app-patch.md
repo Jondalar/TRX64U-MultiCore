@@ -70,6 +70,12 @@ To be written with Alex.
   The `.txp` names the ESP32 firmware version its application needs and, where the author has it, the hash of that ESP32 image. At the
   start the host asks the module for its version: the same or a newer one starts without a question; an older one, or none read, asks
   "Boot anyway? Y/N". The host writes nothing to the ESP32 on its own (P5).
+- **D3 (Alex, 2026-11-29: "ja bitte", to: the container as the `.cor`'s, or a small fixed binary header).** A `.txp` is built like a `.cor`
+  (`tools/cor_pack.py` docstring, `hostapp/cor.cc`): its own magic `TRXTXP01`, the body length, then records `{u32 type, u32 len, value}`:
+  a JSON manifest and the application. The manifest names the patch (name, version, author, the vendor firmware it is based on), the
+  bitstream (`bit_sha256`), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
+  hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
+  come with it for the author (P6).
 
 ## §4 Out
 
