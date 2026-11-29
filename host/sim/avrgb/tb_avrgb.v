@@ -293,7 +293,7 @@ module tb;
         if (go(6)) phase(6, 0, 960, 540, 1920, 0, 312, 0, 0);                                // off
         if (only == 0 && (nchk_frames < 6 || cnt_hs_ok < 1000 || cnt_long < 10)) begin errs = errs + 1; $display("FAIL too little observed: %0d frames, %0d hsyncs, %0d broad", nchk_frames, cnt_hs_ok, cnt_long); end
         if (errs == 0 && only != 0) $display("PASS avrgb (phase %0d only)", only);
-        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 13 phases (50/60 Hz in all four System Modes, 2:1 average, the 3-step fit, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
+        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 12 phases (50/60 Hz in all four System Modes, 2:1 average, the 3-step fit, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
         else $display("FAIL avrgb: %0d errors", errs);
         $finish;
     end
