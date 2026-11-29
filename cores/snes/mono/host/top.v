@@ -1436,10 +1436,10 @@ module top #(
     // not from the frame buffer: the line rate, the lines, interlace and the dots as the machine makes them, HDMI and analogue at the same time. The mode
     // is mode_req's 0x4F0A b1:0 (av_mode, cpu_clk; the core app writes it, T259 D12 / D13). PAL or NTSC is the raster's rate (T259 D8: fewer than 288
     // lines from one vertical sync to the next = 60 Hz = NTSC); the subcarrier comes from sys_clk, the System Mode's clock (vmode_sys). av_guard switches
-    // T259 P7: while the menu is shown (av_sel, 0x4F0A b4 two flops into sys_clk) the port takes the scan-out of the pixel layer (hdmi_out's av_rgb, avx_*)
-    // with the plain mode, no guard; the DAC words stay av_port's I/O flops.
     // the port off while the raster is outside the 15 kHz television band (T259 D9; its default band). The DAC words change on sys_clk's rising edge,
     // the DAC takes them on its CLK, the inverted sys_clk, half a clock later. The blocks: cores/common/av_port.v (DSP 1, as the C128's) and av_guard.v.
+    // T259 P7: while the menu is shown (av_sel, 0x4F0A b4 two flops into sys_clk) the port takes the scan-out of the pixel layer (hdmi_out's av_rgb, avx_*)
+    // with the plain mode, no guard; the DAC words stay av_port's I/O flops.
     wire        l2_av_hs, l2_av_vs, l2_av_cs, l2_av_de;
     wire [23:0] l2_av_rgb;
     (* ASYNC_REG = "TRUE" *) reg [1:0] av_md1 = 2'd0, av_md2 = 2'd0;
