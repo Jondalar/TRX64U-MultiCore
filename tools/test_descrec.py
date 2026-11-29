@@ -1528,7 +1528,7 @@ group = "audio_2"
     def test_the_base_table_is_whole_and_current(self):
         rec = D.parse_desc(D.compile_checked(open(os.path.join(self.ROOT, "coreapp", "base_ui.toml")).read(), app_base=True))
         names = {r["group"] for r in rec["group_route"]}
-        self.assertEqual([r["group"] for r in rec["group_route"]], ["video", "audio", "hotkeys", "appinput", "storage", "menu"])
+        self.assertEqual([r["group"] for r in rec["group_route"]], ["video", "audio", "hotkeys", "machine_input", "appinput", "storage", "menu"])
         for p in rec["place"]:
             self.assertIn(p["route"], names, p["op"])
             self.assertIn("group", p)
@@ -1538,6 +1538,39 @@ group = "audio_2"
         self.assertEqual(len(orders), len(set(orders)))
         r = subprocess.run([sys.executable, os.path.join(self.ROOT, "tools", "gen_base_ui.py"), "--check"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class InputTab(unittest.TestCase):
+    """T273 D4 (S5): the rows every core's F5 Input tab shares have one name, one set of values and the group "input"; the compiler refuses another."""
+    OK = ('[[core_setting]]\nkey = "Joystick ports"\ngroup = "input"\nvalues = ["Normal", "Swapped"]\napply = "x.joy"\n'
+          '[[core_setting]]\nkey = "Mouse Sensitivity"\nlabel = "Mouse sensitivity"\ngroup = "input"\nrange = [1, 16]\ndefault = 8\napply = "mouse.sens"\n'
+          '[[task]]\nlabel = "Map buttons, pad 1"\nop = "menu.pad_map_1"\ngroup = "input"\n')
+
+    def test_the_common_rows_compile(self):
+        D.compile_text(self.OK)
+
+    def test_every_core_toml_of_the_tree_passes(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for core in sorted(os.listdir(os.path.join(root, "cores"))):
+            p = os.path.join(root, "cores", core, "app", "desc.toml")
+            if os.path.exists(p):
+                D._input_rows_check(__import__("tomllib").loads(open(p).read()))
+
+    def test_a_swap_row_outside_the_input_tab_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('key = "Joystick ports"\ngroup = "input"\n', 'key = "Joystick ports"\n'))
+
+    def test_other_swap_values_are_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('["Normal", "Swapped"]', '["Joystick 1 = port 1", "Swapped"]'))
+
+    def test_another_mouse_label_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('label = "Mouse sensitivity"', 'label = "Mouse cursor sensitivity"'))
+
+    def test_another_map_task_name_is_refused(self):
+        with self.assertRaisesRegex(D.DescError, "T273 D4"):
+            D.compile_text(self.OK.replace('label = "Map buttons, pad 1"', 'label = "Map pad 1"'))
 
 
 class Elements(unittest.TestCase):

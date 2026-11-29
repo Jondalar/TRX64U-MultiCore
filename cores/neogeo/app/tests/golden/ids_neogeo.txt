@@ -9,10 +9,10 @@ SNK Neo Geo F5/settings 3 set:Memory card
 SNK Neo Geo F5/settings 4 set:[DIP] Settings menu
 SNK Neo Geo F5/settings 5 set:[DIP] Free play
 SNK Neo Geo F5/settings 6 set:[DIP] Freeze
-SNK Neo Geo F5/settings 7 set:Joystick ports
-SNK Neo Geo F5/settings 8 set:Pad map
-SNK Neo Geo F5/input 0 task:Map buttons, pad 1
-SNK Neo Geo F5/input 1 task:Map buttons, pad 2
+SNK Neo Geo F5/input 0 set:Joystick ports
+SNK Neo Geo F5/input 1 set:Pad map
+SNK Neo Geo F5/input 2 task:Map buttons, pad 1
+SNK Neo Geo F5/input 3 task:Map buttons, pad 2
 SNK Neo Geo F8/expert 0 fixed:13:Actions
 SNK Neo Geo F8/expert 1 fixed:6:Restart core
 SNK Neo Geo F8/expert 2 fixed:7:Return to host menu

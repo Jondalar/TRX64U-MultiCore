@@ -42,7 +42,7 @@ static C264State *c264_state(CoreCtx *c)
 #define KEY_JOY   "Joystick ports (at next reset)"
 static const char *const model_names[] = { "C16 / C116", "Plus/4" };
 static const char *const ram_names[]   = { "16 KB (C16, C116)", "64 KB" };
-static const char *const joy_names[]   = { "Joystick 1 = port 1", "Swapped" };
+static const char *const joy_names[]   = { "Normal", "Swapped" };
 static const RegBind b_model = { C264_MODEL, 0, 1, 0 };
 static const RegBind b_ram   = { C264_RAM_SIZE, 0, 1, 0 };
 static const RegBind b_joy   = { C264_JOY_SWAP, 0, 1, 0 };
@@ -55,7 +55,7 @@ static const RegBind b_dset = { C264_TAPE_PIN, 0, 0x11, dset_bytes };
 static const Setting settings[4 + CBM1541_NSETTINGS] = {
     { KEY_MODEL, model_names, 2, 1, WHEN_RESET, 0, &b_model, 0, 0, 0, 0, "Model" },
     { KEY_RAM,   ram_names,   2, 1, WHEN_RESET, 0, &b_ram, 0, 0, 0, 0, "RAM" },
-    { KEY_JOY,   joy_names,   2, 0, WHEN_RESET, 0, &b_joy, 0, 0, 0, 0, "Joystick ports" },
+    { KEY_JOY, joy_names, 2, 0, WHEN_RESET, 0, &b_joy, 0, "input", 0, 0, "Joystick ports" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, 0, &b_dset },
     CBM1541_SETTINGS,
 };

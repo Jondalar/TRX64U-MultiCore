@@ -123,7 +123,7 @@ static const ArgSpec flag_arg[]  = { ARG_INT("value", 0, 1) };
 static const Setting settings[S_COUNT] = {
     { "Model",                  model_names, 3, 2, WHEN_RESET, "cpc.set_model" },
     { "CRTC type",              crtc_names,  2, 1, WHEN_RESET, "cpc.set_crtc" },
-    { "Joystick ports",         joy_names,   2, 0, WHEN_LIVE,  "cpc.set_joy" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "cpc.set_joy", 0, 0, "input" },
     { "Disks write protected",  wp_names,    2, 0, WHEN_LIVE,  "cpc.set_wp" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
 };

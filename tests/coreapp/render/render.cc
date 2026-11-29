@@ -691,7 +691,7 @@ static void ux_rowtext(Rig &r, int i, std::string *l, std::string *v, bool *act)
 }
 
 // The rows of the Hotkeys page by the names the page gives them (T187 gate 1: no "Hotkey:" prefix on a page that is called Hotkeys)
-// T216 D11: a dialog task of a settings tab shows ">" like a page row; the pad-mapping tasks are the ones of that kind ("Map buttons, pad N", "Map port 2 buttons")
+// T216 D11: a dialog task of a settings tab shows ">" like a page row; the pad-mapping tasks are the ones of that kind ("Map buttons, pad N", "Map buttons, port 2")
 static bool is_map_task(const std::string &l) { return !strncmp(l.c_str(), "Map ", 4); }
 
 static bool hk_page_label(const std::string &l)

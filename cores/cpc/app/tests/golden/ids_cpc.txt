@@ -7,9 +7,9 @@ Amstrad CPC 464 / 664 / 6128 F1/home 5 fixed:10:Save as config...
 Amstrad CPC 464 / 664 / 6128 F1/home 6 fixed:11:Load config...
 Amstrad CPC 464 / 664 / 6128 F5/settings 0 set:Model
 Amstrad CPC 464 / 664 / 6128 F5/settings 1 set:CRTC type
-Amstrad CPC 464 / 664 / 6128 F5/settings 2 set:Joystick ports
-Amstrad CPC 464 / 664 / 6128 F5/settings 3 set:Disks write protected
-Amstrad CPC 464 / 664 / 6128 F5/settings 4 set:LED Load Indicator
+Amstrad CPC 464 / 664 / 6128 F5/settings 2 set:Disks write protected
+Amstrad CPC 464 / 664 / 6128 F5/settings 3 set:LED Load Indicator
+Amstrad CPC 464 / 664 / 6128 F5/input 0 set:Joystick ports
 Amstrad CPC 464 / 664 / 6128 F8/expert 0 fixed:13:Actions
 Amstrad CPC 464 / 664 / 6128 F8/expert 1 fixed:6:Restart core
 Amstrad CPC 464 / 664 / 6128 F8/expert 2 fixed:7:Return to host menu

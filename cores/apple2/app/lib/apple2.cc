@@ -62,8 +62,8 @@ static const Setting settings[S_COUNT] = {
     { "Palette",          palette_names, 3, 0, WHEN_LIVE, "apple2.set_cfg" },
     { "Scanlines",        scan_names,    2, 0, WHEN_LIVE, "apple2.set_cfg" },
     { "Character ROM set", charset_names, 2, 0, WHEN_LIVE, "apple2.set_cfg" },
-    { "Joystick ports",   joy_names,     2, 0, WHEN_LIVE, "apple2.set_cfg" },
-    { "CAPS LOCK",        caps_names,    3, CAPS_FOLLOW, WHEN_LIVE, "apple2.set_caps" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "apple2.set_cfg", 0, 0, "input" },
+    { "CAPS LOCK", caps_names, 3, CAPS_FOLLOW, WHEN_LIVE, "apple2.set_caps", 0, 0, "input" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
 };
 

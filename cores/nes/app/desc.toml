@@ -50,11 +50,13 @@ apply = "nes.set_system"
 
 [[core_setting]]
 key = "Joystick ports"
+group = "input"
 values = ["Normal", "Swapped"]
 apply = "nes.set_joy"
 
 [[core_setting]]
 key = "Pad map"
+group = "input"
 values = ["Default", "Custom"]
 apply = "pad.set_map"
 

@@ -13,11 +13,12 @@ area F3 Library
       filetype .img: Mount SD image and reset | Mount SD image
 area F5 NEXT
   tab 1 NEXT
-    setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Frame lock to 50 Hz = On | Off (default On, live)
     setting Board issue = Auto | Issue 2 | Issue 4 | Issue 5 (default Auto, at next reset)
     task F3: 50 / 60 Hz
     task F8: CPU speed
+  tab 2 Input
+    setting Joystick ports = Normal | Swapped (default Normal, live)
 area F8 System (shifted)
   tab 1 System
     heading Actions

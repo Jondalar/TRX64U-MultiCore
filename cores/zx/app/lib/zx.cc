@@ -110,8 +110,8 @@ static const ArgSpec ear_arg[]   = { ARG_INT("value", 0, 1) };
 
 static const Setting settings[S_COUNT] = {
     { "Model",              model_names, 2, 0, WHEN_RESET, "zx.set_model" },
-    { "Joystick port 1",    joy_names,   5, 0, WHEN_LIVE,  "zx.set_joy1" },
-    { "Joystick port 2",    joy_names,   5, 1, WHEN_LIVE,  "zx.set_joy2" },
+    { "Joystick port 1", joy_names, 5, 0, WHEN_LIVE, "zx.set_joy1", 0, 0, "input" },
+    { "Joystick port 2", joy_names, 5, 1, WHEN_LIVE, "zx.set_joy2", 0, 0, "input" },
     { "Tape sound",         ear_names,   2, 0, WHEN_LIVE,  "zx.set_ear" },
 };
 

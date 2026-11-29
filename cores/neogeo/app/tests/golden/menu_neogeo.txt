@@ -19,9 +19,9 @@ area F5 NEO GEO
     setting [DIP] Settings menu = Off | On (default Off, live)
     setting [DIP] Free play = Off | On (default Off, live)
     setting [DIP] Freeze = Off | On (default Off, live)
+  tab 2 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Pad map = Default | Custom (default Default, live)
-  tab 2 Input
     task Map buttons, pad 1
     task Map buttons, pad 2
 area F8 System (shifted)

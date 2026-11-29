@@ -1433,7 +1433,7 @@ int main()
         r.st->load();
         m.open();
         m.key(KEY_F5);
-        m.key('2');
+        m.key('1');                                                   // the core's own tab (the ROM rows); T273: a '2' here now opens the Input tab
         auto left = [&](int i) { char l[300], v[100]; bool a; m.row(i, l, 300, v, 100, &a); return std::string(l); };
         auto value = [&](int i) { char l[300], v[100]; bool a; m.row(i, l, 300, v, 100, &a); return std::string(v); };
         auto find = [&](const char *t) { for (int i = 0; i < m.rows(); i++) if (left(i) == t) return i; return -1; };

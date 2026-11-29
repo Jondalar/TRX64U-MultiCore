@@ -4,10 +4,11 @@ static const UiPlace g_base_place = {
         { "video", "F5", "video", "Video", 0, false },
         { "audio", "F5", "audio", "Audio", 0, false },
         { "hotkeys", "F7", "settings", "Hotkeys", "Hotkeys", true },
+        { "machine_input", "F5", "input", "Input", 0, false },
         { "appinput", "F7", "settings", "Input", 0, false },
         { "storage", "F7", "settings", "Storage", 0, false },
         { "menu", "F7", "settings", "Menu", 0, false },
-    }, 6,
+    }, 7,
     {
         { "picture.apply", "Picture", "video", "video", 10 },
         { "analog.apply", "Analog", "video", "video", 15 },
@@ -23,8 +24,8 @@ static const UiPlace g_base_place = {
         { "hotkeys.apply", 0, "hotkeys", "input", 110 },
         { "base.joystick", 0, "appinput", "app", 160 },
         { "base.mouse_mode", 0, "appinput", "app", 170 },
-        { "base.mouse_sens", 0, "appinput", "app", 180 },
-        { "base.mouse_accel", 0, "appinput", "app", 190 },
+        { "base.mouse_sens", 0, "machine_input", "input", 180 },
+        { "base.mouse_accel", 0, "machine_input", "input", 190 },
         { "base.wheel_sens", 0, "appinput", "app", 200 },
         { "base.wheel_dir", 0, "appinput", "app", 210 },
     }, 18

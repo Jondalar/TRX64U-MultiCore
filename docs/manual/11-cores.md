@@ -71,11 +71,13 @@ The tab `Audio` holds `Volume` (0 % to 200 % in steps of 5 %, default 100 %) whe
 
 11.1.11 **Compact layout.** At 576p, 480p and 800 x 600 the core menu has a compact layout that is not cut. The pictures of the compact layout of the core menu are *picture pending*: ue2emu shows the 960 x 540 canvas of the core menu at 1080p only, so the compact layout cannot be photographed there.
 
-11.1.12 **USB gamepads and mouse.** NES, SNES and Neo Geo take USB gamepads (T156): two pads in the order they are plugged in (the first is player 1), the stick counts as the D-pad. HID gamepads work, and so do Xbox 360 and Xbox One pads (XInput, T196). The default map follows the SNES layout that is printed on most pads. The setting `Pad map` (`Default`, `Custom`; first tab of **F5**) and the rows `Map buttons, pad 1` and `Map buttons, pad 2` (tab `Input` of **F5**) let you press each
+11.1.12 **USB gamepads and mouse.** NES, SNES and Neo Geo take USB gamepads (T156): two pads in the order they are plugged in (the first is player 1), the stick counts as the D-pad. HID gamepads work, and so do Xbox 360 and Xbox One pads (XInput, T196). The default map follows the SNES layout that is printed on most pads. The setting `Pad map` (`Default`, `Custom`) and the rows `Map buttons, pad 1` and `Map buttons, pad 2` (tab `Input` of **F5**) let you press each
 button once to map it; the map is kept in the `.cfg` of the core. A pad with an unusual report may not be
-understood. The other cores keep the keyboard and the joystick ports. The Amiga 500 and the Amiga 1200 take a USB mouse (T104). Two settings in the Input group scale it, as the Ultimate's own menu does (T190, GitHub #51): `Mouse sensitivity` (1 to 16,
+understood. The other cores keep the keyboard and the joystick ports. The Amiga 500 and the Amiga 1200 take a USB mouse (T104). Two settings on the `Input` tab of **F5** scale it, as the Ultimate's own menu does (T190, GitHub #51): `Mouse sensitivity` (1 to 16,
 default 8 = 1:1; 1 is an eighth of the movement, 16 is twice) and `Mouse acceleration` (`Off`, `Adaptive`; default `Off`). A change acts at once and is kept in the `.cfg` of the core.
-A high-resolution mouse (1000 DPI and more) that moves the pointer too far wants a sensitivity below 8.
+A high-resolution mouse (1000 DPI and more) that moves the pointer too far wants a sensitivity below 8. The C128, the SuperCPU and the ZX Spectrum Next take a USB mouse too; their two rows have the same names and stand in the same place.
+
+11.1.12a **The Input tab (T273).** Every core with an input setting lists all of them on the tab `Input` of **F5**, in the same order and with the same names: `Joystick ports` (`Normal`, `Swapped`; the ZX Spectrum has `Joystick port 1` and `Joystick port 2`, one interface each), then `Mouse sensitivity` and `Mouse acceleration`, then the keyboard rows of the core (`CAPS LOCK` on the Apple II; `Keyboard mapping` and the five `Pad / joystick` keys on the PET), then the controller: `Pad map` and the rows `Map buttons, pad 1` and `Map buttons, pad 2` (on the Amiga `Map port 2 to USB controller`, `Port 2 acts as` and `Map buttons, port 2`). The VC-20 and the PET have no `Joystick ports`: the VC-20's one port takes both joystick ports of the board, the PET's pad keys are the same on both. The SNES swaps its two pads with `Joystick ports`. A core without an input setting has no `Input` tab.
 
 11.1.13 **Configs.** `Save as config...` (F1 Home) asks for a name and writes `<core folder>/configs/<name>.cfg`: a full copy of the settings and one line for each mounted medium. `Load config...` lists them (the row shows how many are saved) and applies one. A set of media made before the configs (`<core folder>/media/<name>.mnt`) is listed as a config. The host's boot menu lists the configs of a core too.
 
@@ -177,7 +179,7 @@ model has BASIC and no built-in programs.
 
 11.5.2 Media: `.prg` and `.p00` (`Run PRG`, `Load PRG (no reset, no start)`). A `.bin` of 16 or 32 KB has `Load as cartridge (Plus/4)`. Drive A is a 1541 as in 11.1.16 (`.d64`, `.g64`, optional `1541.rom`).
 
-11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `Joystick ports` (`Joystick 1 = port 1`, `Swapped`; at next reset), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
+11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `Joystick ports` (`Normal`, `Swapped`; at next reset, tab `Input`), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
 
 ## 11.6 Amiga (OCS/ECS, 68000)
 

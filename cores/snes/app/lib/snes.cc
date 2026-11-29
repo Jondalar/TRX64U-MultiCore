@@ -75,11 +75,13 @@ static const ArgSpec blend_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const dspfw_names[] = { "Auto", "DSP-1", "DSP-2", "DSP-3", "DSP-4" };
 static const ArgSpec dspfw_arg[] = { ARG_INT("value", 0, 4) };
 static const char *const padmap_names[] = { "Default", "Custom" };
-enum { SET_DSPFW = 3 };                                                  // the index of "DSP firmware" in the table below
-static const Setting settings[4] = {
+static const char *const joy_names[] = { "Normal", "Swapped" };
+enum { SET_DSPFW = 4 };                                                  // the index of "DSP firmware" in the table below
+static const Setting settings[5] = {
     { "Video standard",        video_names, 3, 0, WHEN_RESET, "snes.set_video" },
     { "Pseudo high resolution", blend_names, 2, 0, WHEN_RESET, "snes.set_blend" },
-    { "Pad map",               padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "pad.port", 0, 0, "input" },   // T273 D2: the two pads swap players (pad.cc)
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
     { "DSP firmware",          dspfw_names, 5, 0, WHEN_RESET, "snes.set_dspfw" },
 };
 
@@ -621,7 +623,7 @@ const CoreDesc snes_desc = {
     "SNES Settings",
     1,
     0, 0,
-    settings, 4,
+    settings, 5,
     tasks, 5,
     filetypes, 2,
     media, 1,
