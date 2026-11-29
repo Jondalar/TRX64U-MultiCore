@@ -557,3 +557,25 @@ in `cores/common`: a new file there changes the host pin (T94 D13) and would rou
 stopped machine (Freeze, a System Mode switch, a pause) stops its raster, the guard turns the port black; memory stalls (SNES, NES,
 Neo Geo, Next, the Amiga's elastic ce28) stretch native lines and may show as line jitter. Not proven: Vivado room and timing per core,
 every picture on a television (Alex's board steps).
+
+### Board 2026-11-29, main-d15ba01a (Alex, the Sony and the 1702; translated)
+
+| Picture | Seen | Path (code) |
+|---|---|---|
+| Host menu | right edge a few pixels cut | `host/av_rgb.v`: window dots 91-491 of 504, ends at the line's front porch |
+| VC-20, Atari 800 XL (DFX) | all good, the menu too | host scan-out `host/av_rgb.v` |
+| Apple IIe (DFX) | picture wrong ("distorted", Wasteland photo); the host menu shows through at the bottom "as if a buffer were not empty" | host scan-out `host/av_rgb.v` |
+| PET | picture "distorted", the menu too; HDMI comes as 1080p60 although 50 Hz is set | its copy of `av_rgb.v` |
+| C64SCPU, C264 | the C64 / TED picture good; no menu | native raster in sys_clk |
+| C128 | the VIC picture on the TV while HDMI shows the VDC (CP/M); C64 mode: the C64 picture; no menu | native raster in sys_clk (VIC) |
+| Amiga 1200 | no picture, sound yes; the TV flashes white now and then, else black; no menu | native raster on the elastic ce28, `av_guard` |
+| NES | game picture, distorted; no menu | native raster through `trx/av_xclk.v` |
+| SNES | as the NES, more distortion when something moves | native raster through `trx/av_xclk.v` |
+| Neo Geo | no menu; the game picture with slight to medium distortion | native raster through `trx/av_xclk.v` |
+
+Reading of the code (2026-11-29): (1) no large core can show the menu on the TV: their av_port takes the native raster, the menu is
+never in it (T140 D23 not built, §4); only the PET, which scans its frame buffer out, has it. (2) `av_xclk.v` passes each sample on with
+its arrival time (no retiming), so a machine whose dots come unevenly (memory stalls of the NES, SNES, Neo Geo; the Amiga's elastic ce28)
+gives uneven lines; the cores whose raster is a steady enable in sys_clk (C128, C64SCPU, C264) are clean. (3) The Apple IIe, the PET and
+the host menu's right edge are in the scan-out `av_rgb.v` (geometry), the photos are to come.
+Separate regression: C128, "Risen From Oblivion" stays at "Depacking" (#122, T257).
