@@ -579,3 +579,12 @@ its arrival time (no retiming), so a machine whose dots come unevenly (memory st
 gives uneven lines; the cores whose raster is a steady enable in sys_clk (C128, C64SCPU, C264) are clean. (3) The Apple IIe, the PET and
 the host menu's right edge are in the scan-out `av_rgb.v` (geometry), the photos are to come.
 Separate regression: C128, "Risen From Oblivion" stays at "Depacking" (#122, T257).
+
+Photos and videos of 11-29 (Alex): the Apple IIe's and the PET's core menu bend in the upper third of the field (an S to the right and
+back over about 50 lines, the text in it squeezed), the rest straight: the television's line timebase catching up after the vertical sync.
+The SCPU's raster has the same vertical sync (`c64scpu_avout.v`: three lines low but the last W dots) and is clean, so the sync's form
+alone does not explain it: open. Below the Apple IIe's picture the host's old File Browser foot ("hash ok", "UP/DOWN select") is on the TV:
+the scan-out shows lines the core never draws (the size `av_rgb` latches against what the core uses: to be read). The PET's menu is cut
+top and bottom: it runs at 60 Hz (240 window lines for a 270-line canvas) although 50 Hz is set, the same on HDMI (1080p60). The NES
+(Zelda) is clean in the video; the SNES' left and right edges are ragged at the top of the picture; the Neo Geo's left edge slightly.
+C128: "Risen From Oblivion" starts after a clean reset (no regression; the hang came after an earlier session).
