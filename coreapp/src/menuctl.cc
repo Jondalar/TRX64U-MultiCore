@@ -1178,7 +1178,10 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                     snprintf(right, rn, "%s", t);
                 } else {
                     const int head = (FOLDER_SHOW - 3) / 3, tail = FOLDER_SHOW - 3 - head;
-                    snprintf(right, rn, "%.*s...%s", head, t, t + len - tail);
+                    char h[FOLDER_SHOW];                             // the board's printf knows no string precision (printf lint): the head is copied
+                    memcpy(h, t, (size_t)head);
+                    h[head] = 0;
+                    snprintf(right, rn, "%s...%s", h, t + len - tail);
                 }
                 if (sub && sn) {
                     snprintf(sub, sn, "%s", t);                          // the whole path in the foot while the row is selected, as a file row's
