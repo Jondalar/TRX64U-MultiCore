@@ -322,6 +322,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
   VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule. Built in P7, before the merge of
   #186 (Alex, 2026-11-29: "gerne mit rein", to: in P7 before the merge, or a step of its own after it).
+- **D26 (Alex, 2026-11-30, after the 4096 ring did not fit, translated: "Ok, then the NeoGeo core gets a note that NO A/V is
+  possible, and that's it").** The Neo Geo has no A/V output: a note in the manual (11.16.5) and on the wiki's Cores page; S13 for
+  the Neo Geo is closed by this decision, not by a board pass. The gateware stays as built (the 2048 ring).
 
 ### Open questions for Alex
 
@@ -787,7 +790,7 @@ last one the A1200's own: `core_sources.tcl` takes it out of the A500 list) repl
 |---|---|---|---|
 | NES | `ax_we` (dot, 5.37 MHz) | 13 / 6 / 4096 / block / 2 | 6 tiles (33.5 -> 39.5) |
 | SNES | `ev_p` | 11 / 5 / 1024 / distributed / 2 | about 1000 LUT (75 tiles used) |
-| Neo Geo | `ce_pix` (6 MHz, clk48) | 12 / 5 / 2048 / distributed / 2 (11 / 1024 until 2026-11-30) | measured 1351 LUT at 11 (832 as RAM; the core 27019 of 32600, 75 of 75 tiles); `av_guard` LINE_MIN 14000 as the NES and SNES |
+| Neo Geo | `ce_pix` (6 MHz, clk48) | 11 / 5 / 1024 / distributed / 2 (12 / 2048 tried 2026-11-30: did not fit) | measured 1351 LUT at 11 (832 as RAM; the core 27019 of 32600, 75 of 75 tiles); `av_guard` LINE_MIN 14000 as the NES and SNES |
 | ZX Next | `dot` (14 MHz) | 14 / 3 / 8192 / block / 2 | 7 tiles (55.5 -> 62.5) |
 | A500 | `ce28` | 14 / 4 / 8192 / block / 1 | 8 tiles (51 -> 59) |
 | A1200 | `ce28` | 14 / 6 / 8192 / block / 1 | 11 tiles (51 -> 62) |
@@ -829,4 +832,10 @@ Is it in the DDR2? There should be room there"): no, it is in the FPGA's LUTs; t
 ROM cache), so a ring there adds traffic to the cause and needs a port of its own; 8192 in LUTs is about 4000 LUT more (95 %). Decided
 (Alex: "Versuchen wir es", to: 4096 with a lag of 2048, about 1350 LUT more): `AW 12`, `TARGET 2048` (5.3 lines either side).
 Alex (2026-11-30, translated: "ok, but the rest can go to main"): P7, D24 and D25 go to integration and on to main with the Neo Geo's
-Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same branch once its run is green.
+Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same branch once its run is green (superseded: it did not fit, see below).
+
+**The Neo Geo's 4096 ring does not fit (2026-11-30).** Run 46369783129 (builder run 5565): 28832 of 32600 LUT after opt_design (88.4 %;
+27019 with the 2048 ring), the router at WNS -1.838 ns, TNS -619 ns, stopped by the builder's two-hour limit; the second build
+(run 46370833024, the integration run of #187) placed at WNS -2.37 ns. Back to a ring of 2048 entries (`AW 11`, `TARGET 1024`;
+the instance line is the one of the bitstream built by builder run 5436 and delivered by run 46316918312, the .cor of the S13 board
+test), so integration and #188 can go on. Metal Slug: the Neo Geo has no A/V output (D26).
