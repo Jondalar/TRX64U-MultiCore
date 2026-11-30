@@ -50,7 +50,7 @@ Parts:
 
 ## §2 Scenarios
 
-Proposed 2026-11-30, not yet agreed.
+Agreed with Alex 2026-11-30 ("Passt").
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
