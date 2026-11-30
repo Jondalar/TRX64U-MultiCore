@@ -209,6 +209,8 @@ check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
+check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
+check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py
 check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_release.py
 check "SDK release publication (T261 D4)" python3 -W ignore ci/test_publish_sdk.py
 check "select.sh" bash -c '

@@ -94,3 +94,26 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
   `ci/test_keys.sh` item 8: the file order.py writes equals `ci/keys.sh`, and named_key returns every entry's key.
 - Only a real run proves: that `ci/keys.sh` runs once (job logs) and the time of S5.
 
+
+**P1, P1a promote path (built, 2026-11-30; a real run still has to show it).**
+- `ci/promote.py find --mode main|tag` (step "Package - take over or build" of the dispatcher, only on a push to main or a v* tag): main = the newest green run of `pipeline.yml` on
+  `integration` (push) whose commit has the tree of this commit and which still holds the artifacts `package` and `update`; tag = the run on `main` of the tag's commit, waited
+  for (30 s poll, 70 min limit; no run within 3 min = build). Outputs `promote`, `from_run`, `from_sha`, `reason`; one report line in the run summary ("PROMOTE: ..." or
+  "BUILD: <reason>", D3/S3). Without a package to take, or when GitHub does not answer, the run builds as before (the D29 path on a tag).
+- `ci/dispatch.py --promote yes`: no lane, lint, test, bitstream, package or update (the documentation-only branch of the dispatcher); `ci/order.py` with `PROMOTE=true` keys nothing
+  and writes an empty work order and an empty `entry-names.txt`. The dispatcher's timeout is 90 min for the tag's wait; `CI_BASE_COR` is not filled on a promote run.
+- Job `promote` (matrix.yml): downloads `package` and `update` of `from_run` (cross-run `download-artifact`), `ci/promote.sh` -> `tools/promote_package.py`, uploads both under the
+  same names; `prerelease` needs it (`(package and update) or promote`), `summary` lists it. `sdk-release` does not run (it needs the SDK lane).
+- `tools/promote_package.py` (the logic of `tools/release_promote.py`, which has no caller since T239.1 D47 and is left as it is): host app/ELF stamps, `hostrecovery.bin` again a
+  copy of the app (gap a), every `.cor` (`cor_pack.retag`: `version` and the app's TRXVSTAMP), the `.txu` again packed, `.cfw`/`.ue2` again made from the updater code of the source
+  file and new blobs (gap b: the installer id and the name carry the new version or `main-<sha8>`), `manifest.json` and `SHA256SUMS` as `ci/package.sh` writes them (gap d), tag: `-dev+<sha8>`
+  off, main: `-dev+<old>` -> `-dev+<new sha8>` (gap c; also for a core taken from the base's package with an older sha8). A `promoted` object in the manifest names the source. Gate
+  inside the job: `tools/check_bundle.py`, `cor_pack.py check` of every `.cor`, every pinned import against its `COR_SHA256`, and the versions against `ci/version.sh` in its tag
+  form (a tree that differs from the one the package was built from is red).
+- Defaults the coordinator set (not decisions of Alex): a tag whose main run is red stops red (nothing is released from a red main); the `.cor` bit/app commit fields keep the commit the core was built from. Also a default: a tag waits for the main run to be
+  completed (not only for its artifacts), so the pre-release comes a few minutes after the main package, not at the same moment.
+- Tests: `tools/test_promote_package.py` (S1: tag and main package promoted, unstamped with the source's own strings, every file equals the source byte for byte) and `ci/test_promote.py` (S3: the choice; S2/S1 inputs:
+  the dispatcher with `--promote yes` starts nothing, `order.py` with `PROMOTE=true` keys nothing); both in `ci/lint.sh`.
+- Only a real run proves: the cross-run artifact download with the job token, tree-id matching against real runs (`head_commit.tree_id`), the 14-day expiry, that the updater
+  code of the `.cfw` carries nothing that should change with the commit (it is reused byte for byte; its compile embeds gitinfo), SD/, `unzip.u2a` and the SDK tarball
+  showing no commit, S5/S6 and the times of S1/S2.
