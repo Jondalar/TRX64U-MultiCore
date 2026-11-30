@@ -76,7 +76,7 @@ Agreed with Alex 2026-11-30 ("Passt").
 
 ## §4 Out
 
-To be decided with Alex.
+Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing left out).
 
 ## §5 Build notes
 
