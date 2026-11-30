@@ -4,6 +4,10 @@
 #   tools/release_mc.sh <pre-release tag> [options]
 #       --publish                 also create the GitHub release v<x.y.z> (without it: download and check only)
 #       --out <dir>               where the pre-release is downloaded to <dir>/pkg-<tag> [default: dist]
+#       --tag <tag>               the tag the release is made for [default: v<x.y.z>]: v<x.y.z> or v<x.y.z>-rc<n> (a release candidate,
+#                                 Alex 2026-11-30: "0.3.0-rc1, and then it just says 0.3.0" - the files and the board show x.y.z)
+#       --title <text>            the release's title [default: TRX64 MultiCore <x.y.z>]
+#       --notes <file>            the release notes [default: the pre-release's INSTALL.md]
 #
 # <pre-release tag> is the pre-release the pipeline published in the builds repository (MC_BUILDS_REPO of ci/pkg.env), <branch>-<8 hex of the commit>,
 # e.g. main-51e89821, or v0.2.1-<sha8> for the build of the tag v0.2.1. `latest` takes the newest main-<sha8> one (tools/builds.sh latest). The download needs
@@ -23,14 +27,16 @@
 #      pre-release of its tag build (S12), a dev build is only checked. The commit is the one in the notes of the pre-release, which has to start with the
 #      <sha8> of its tag and with the commit field of the .txu. The tag v<x.y.z> is made by Alex alone (D28): the tool checks that it exists in $MC_SRC_REPO and names that commit, and
 #      stops otherwise (this stop is also the end of a dry run before the tag exists);
-#   5. without --publish: prints the files and what would be published; with --publish: gh release create v<x.y.z> --verify-tag in $MC_SRC_REPO, as a
-#      draft with every file of the pre-release and no other file of the download folder (INSTALL.md is the notes), then published once the draft holds them all.
+#   5. without --publish: prints the files and what would be published; with --publish: gh release create <tag> (v<x.y.z>, or --tag) --verify-tag in
+#      $MC_SRC_REPO, as a draft with every file of the pre-release and no other file of the download folder (the notes: --notes, else INSTALL.md),
+#      then published once the draft holds them all.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 source "$ROOT/ci/pkg.env"
 OUT="$ROOT/dist"
 PUBLISH=0
+TAG=""; TITLE=""; NOTES=""
 VER="${1:-}"
 [ -n "$VER" ] || { sed -n '2,5p' "$0"; exit 2; }
 case "$VER" in -h|--help) sed -n '2,5p' "$0"; exit 0;; esac
@@ -40,6 +46,9 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --publish) PUBLISH=1; shift;;
         --out) OUT="$2"; shift 2;;
+        --tag) TAG="$2"; shift 2;;
+        --title) TITLE="$2"; shift 2;;
+        --notes) NOTES="$2"; shift 2;;
         -h|--help) sed -n '2,5p' "$0"; exit 0;;
         *) echo "unknown option $1" >&2; exit 2;;
     esac
@@ -101,23 +110,27 @@ BTOML="$(gh api -H 'Accept: application/vnd.github.raw' "repos/$MC_SRC_REPO/cont
 echo "    version $REL ($TXU_VER), commit $COMMIT, host key $HOST_KEY"
 [ "$PUBLISH" != 1 ] || [ "$TXU_VER" = "$REL" ] || die "pre-release $VER is a dev build ($TXU_VER): a release is made from the pre-release of the tag build v$REL (S12): release stopped"
 
-echo ">>> would publish v$REL in $MC_SRC_REPO from $PKG:"
+TAG="${TAG:-v$REL}"
+case "$TAG" in "v$REL"|"v$REL"-rc[1-9]|"v$REL"-rc[1-9][0-9]) ;; *) die "tag $TAG is neither v$REL nor v$REL-rc<n> (the version the .txu names)";; esac
+TITLE="${TITLE:-TRX64 MultiCore $REL}"
+echo ">>> would publish $TAG in $MC_SRC_REPO from $PKG:"
 printf '    %s\n' $files
 if [ "$PUBLISH" != 1 ]; then
     echo "    publish it with: tools/release_mc.sh $VER --publish"
 fi
 # D28: the release is made for a tag that only Alex creates; --verify-tag makes gh refuse to make one. The tag has to be the commit of the pre-release.
-TAGSHA="$(gh api "repos/$MC_SRC_REPO/commits/v$REL" --jq .sha 2>/dev/null || true)"
-[ -n "$TAGSHA" ] || die "no tag v$REL in $MC_SRC_REPO: Alex creates the tag (D28), then run this again"
-[ "$TAGSHA" = "$COMMIT" ] || die "tag v$REL is $TAGSHA, the pre-release was built from $COMMIT: release stopped"
-echo "    tag v$REL names $COMMIT"
+TAGSHA="$(gh api "repos/$MC_SRC_REPO/commits/$TAG" --jq .sha 2>/dev/null || true)"
+[ -n "$TAGSHA" ] || die "no tag $TAG in $MC_SRC_REPO: Alex creates the tag (D28), then run this again"
+[ "$TAGSHA" = "$COMMIT" ] || die "tag $TAG is $TAGSHA, the pre-release was built from $COMMIT: release stopped"
+echo "    tag $TAG names $COMMIT"
 [ "$PUBLISH" = 1 ] || exit 0
 
-echo ">>> release v$REL in $MC_SRC_REPO"
-[ -s "$PKG/INSTALL.md" ] || die "pre-release $VER has no INSTALL.md (the notes)"
-gh release create "v$REL" --repo "$MC_SRC_REPO" --verify-tag --draft --title "TRX64 MultiCore $REL" --notes-file "$PKG/INSTALL.md" "${assets[@]}"
+echo ">>> release $TAG in $MC_SRC_REPO"
+NOTES="${NOTES:-$PKG/INSTALL.md}"
+[ -s "$NOTES" ] || die "no release notes: $NOTES"
+gh release create "$TAG" --repo "$MC_SRC_REPO" --verify-tag --draft --title "$TITLE" --notes-file "$NOTES" "${assets[@]}"
 want="${#assets[@]}"
-have="$(gh release view "v$REL" --repo "$MC_SRC_REPO" --json assets --jq '.assets | length')"
+have="$(gh release view "$TAG" --repo "$MC_SRC_REPO" --json assets --jq '.assets | length')"
 [ "$have" = "$want" ] || die "the draft holds $have assets, $want were attached: left as a draft"
-gh release edit "v$REL" --repo "$MC_SRC_REPO" --draft=false
-gh release view "v$REL" --repo "$MC_SRC_REPO" --json url,isImmutable --jq '">>> \(.url)  immutable: \(.isImmutable)"'
+gh release edit "$TAG" --repo "$MC_SRC_REPO" --draft=false
+gh release view "$TAG" --repo "$MC_SRC_REPO" --json url,isImmutable --jq '">>> \(.url)  immutable: \(.isImmutable)"'
