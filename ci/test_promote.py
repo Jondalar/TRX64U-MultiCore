@@ -57,6 +57,28 @@ class MainChoice(unittest.TestCase):
     def find(self, runs, tree=T1):
         return PR.find("main", PR.Gh(Fake(runs)), tree, "m" * 40)
 
+    def test_an_integration_run_of_the_tree_still_going_is_waited_for(self):    # S2: main merged before integration finished
+        runs = [run(5, status="in_progress", conclusion=None, arts={})]
+
+        def finish(n):
+            if n == 2:
+                runs[0].update(status="completed", conclusion="success", arts={"package": False, "update": False})
+        c = Clock(finish)
+        d = PR.find("main", PR.Gh(Fake(runs)), T1, "m" * 40, c.sleep, c.now)
+        self.assertEqual((d["promote"], d["from_run"], c.slept), (True, 5, 2))
+
+    def test_a_short_api_outage_is_retried(self):
+        fails = [2]
+
+        def get(path):
+            if fails[0]:
+                fails[0] -= 1
+                raise OSError("502")
+            return Fake([run(5, arts={"package": False, "update": False})])(path)
+        c = Clock()
+        d = PR.find("main", PR.Gh(get), T1, "m" * 40, c.sleep, c.now)
+        self.assertEqual((d["promote"], c.slept), (True, 2))
+
     def test_same_tree_green_with_artifacts_is_taken_newest_first(self):         # S2
         d = self.find([run(1), run(2), run(3, tree=T2)])
         self.assertEqual((d["promote"], d["from_run"]), (True, 2))

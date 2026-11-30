@@ -29,6 +29,7 @@ POLL_S = 30
 APPEAR_S = 180            # a tag pushed at once after the merge: the main run may start a moment later
 WAIT_S = 70 * 60
 NEEDED = ("package", "update")
+API_TRIES = 3             # reads of GitHub's API a poll apart before a wait gives up
 
 
 class Stop(Exception):
@@ -56,26 +57,44 @@ class Gh:
         return t or self.get("git/commits/%s" % run["head_sha"])["tree"]["sha"]
 
 
-def choose_main(gh, tree):
-    """(run | None, reason): the integration run whose package main takes over"""
-    why = ""
-    for r in gh.runs(branch="integration", event="push", status="completed"):
-        if gh.tree_of(r) != tree:
+def polled(read, sleep):
+    """read() with up to API_TRIES tries a poll apart: a short outage of GitHub's API does not end a wait that has run for an hour"""
+    for i in range(API_TRIES):
+        try:
+            return read()
+        except (OSError, ValueError, KeyError):
+            if i == API_TRIES - 1:
+                raise
+            sleep(POLL_S)
+
+
+def choose_main(gh, tree, sleep=time.sleep, clock=time.monotonic):
+    """(run | None, reason): the integration run whose package main takes over. Main is often merged while the integration run of the
+    same tree is still going (2026-11-30): the newest run of the tree that has not finished is waited for, up to WAIT_S."""
+    t0 = clock()
+    while True:
+        same = [r for r in polled(lambda: gh.runs(branch="integration", event="push"), sleep) if gh.tree_of(r) == tree]
+        if same and same[0].get("status") != "completed" and clock() - t0 < WAIT_S:
+            sleep(POLL_S)
             continue
-        if r.get("conclusion") != "success":
-            why = why or "the integration run %d of this tree was %s" % (r["id"], r.get("conclusion"))
-        elif gh.have_artifacts(r["id"]):
-            return r, ""
-        else:
-            why = why or "the integration run %d kept no package and update files (expired or not made)" % r["id"]
-    return None, why or "no integration run of the tree %s" % tree[:12]
+        why = ""
+        for r in same:
+            if r.get("status") != "completed":
+                why = why or "the integration run %d of this tree did not finish within %d min" % (r["id"], WAIT_S // 60)
+            elif r.get("conclusion") != "success":
+                why = why or "the integration run %d of this tree was %s" % (r["id"], r.get("conclusion"))
+            elif polled(lambda: gh.have_artifacts(r["id"]), sleep):
+                return r, ""
+            else:
+                why = why or "the integration run %d kept no package and update files (expired or not made)" % r["id"]
+        return None, why or "no integration run of the tree %s" % tree[:12]
 
 
 def choose_tag(gh, sha, sleep=time.sleep, clock=time.monotonic):
     """(run | None, reason); raises Stop for a red main run"""
     t0 = clock()
     while True:
-        runs = [r for r in gh.runs(head_sha=sha, event="push") if r.get("head_branch") == "main"]
+        runs = [r for r in polled(lambda: gh.runs(head_sha=sha, event="push"), sleep) if r.get("head_branch") == "main"]
         waited = clock() - t0
         if not runs:
             if waited >= APPEAR_S:
@@ -85,7 +104,7 @@ def choose_tag(gh, sha, sleep=time.sleep, clock=time.monotonic):
             if r.get("status") == "completed":
                 if r.get("conclusion") != "success":
                     raise Stop("the main run %d of the commit %s is %s: nothing is released from it" % (r["id"], sha[:8], r.get("conclusion")))
-                if gh.have_artifacts(r["id"]):
+                if polled(lambda: gh.have_artifacts(r["id"]), sleep):
                     return r, ""
                 return None, "the main run %d kept no package and update files (expired or not made)" % r["id"]
             if waited >= WAIT_S:
@@ -104,7 +123,7 @@ def report(mode, run, reason, tree, sha):
 def find(mode, gh, tree, sha, sleep=time.sleep, clock=time.monotonic):
     """-> {promote, from_run, from_sha, reason, line}; Stop for a tag over a red main"""
     if mode == "main":
-        run, why = choose_main(gh, tree)
+        run, why = choose_main(gh, tree, sleep, clock)
     elif mode == "tag":
         run, why = choose_tag(gh, sha, sleep, clock)
     else:

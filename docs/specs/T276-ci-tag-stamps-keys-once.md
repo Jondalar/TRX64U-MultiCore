@@ -120,3 +120,8 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
 - Only a real run proves: the cross-run artifact download with the job token, tree-id matching against real runs (`head_commit.tree_id`), the 14-day expiry, that the updater
   code of the `.cfw` carries nothing that should change with the commit (it is reused byte for byte; its compile embeds gitinfo), SD/, `unzip.u2a` and the SDK tarball
   showing no commit, S5/S6 and the times of S1/S2.
+- **Review 2026-11-30:** no blocking finding. Two fixes after it: a push to `main` waits (up to 70 min, every 30 s) for an integration
+  run of the same tree that is still going, instead of building at once (main is often merged before integration finished); every read
+  of GitHub's API in a wait is tried three times a poll apart (`ci/promote.py` `polled`). Tests `test_an_integration_run_of_the_tree_still_going_is_waited_for`,
+  `test_a_short_api_outage_is_retried` (`ci/test_promote.py`, 13 tests OK). Known: a promoted `main` run publishes no
+  `sdk-<version>-<main sha8>` (the integration run of the tree published the SDK).
