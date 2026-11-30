@@ -211,6 +211,11 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 
 11.7.3 **Frame follow** as in 11.6.8 (default `Off`).
 
+11.7.4 **Hardware test.** The German CD32 edition of *Wing Commander* ran on a Commodore 64 Ultimate (XC7A50T)
+with MultiCore `0.2.1`, Amiga 1200 core `0.3.0`, Kickstart 3.1 (`40.068`) and `2M` Chip RAM.
+Set `Fast RAM` to `4M` and reset the Amiga to boot from the HDF mounted in `HD0`. The intro played with
+video and sound. The built-in keyboard and an ArcadeR on joystick port 2 worked in the menus and during a test flight.
+
 ## 11.8 Atari 800 XL
 
 11.8.1 ROMs in `cores/atari800/roms/`, both required: `ATARIXL.ROM` (exactly 16,384 bytes) and `BASIC.ROM` or `ATARIBAS.ROM`
