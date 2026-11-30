@@ -110,9 +110,12 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
   off, main: `-dev+<old>` -> `-dev+<new sha8>` (gap c; also for a core taken from the base's package with an older sha8). A `promoted` object in the manifest names the source. Gate
   inside the job: `tools/check_bundle.py`, `cor_pack.py check` of every `.cor`, every pinned import against its `COR_SHA256`, and the versions against `ci/version.sh` in its tag
   form (a tree that differs from the one the package was built from is red).
-- Defaults the coordinator set (not decisions of Alex): a tag whose main run is red stops red (nothing is released from a red main); the `.cor` bit/app commit fields keep the commit the core was built from. Also a default: a tag waits for the main run to be
+- P3: `release/imports/release.txt` (`trx64u keep`, `trx64g strip`; an import not named keeps its bytes); only a tag strips `trx64g.cor`, and only its manifest `version`.
+- Defaults the coordinator set (not decisions of Alex): a tag whose main run is red stops red (nothing is released from a red main); `trx64g.cor` shows its own SemVer
+  (`0.3.1`, as in 0.2.1) and not the bundle's; the `.cor` bit/app commit fields keep the commit the core was built from. Also a default: a tag waits for the main run to be
   completed (not only for its artifacts), so the pre-release comes a few minutes after the main package, not at the same moment.
-- Tests: `tools/test_promote_package.py` (S1: tag and main package promoted, unstamped with the source's own strings, every file equals the source byte for byte) and `ci/test_promote.py` (S3: the choice; S2/S1 inputs:
+- Tests: `tools/test_promote_package.py` (S1: tag and main package promoted, unstamped with the source's own strings, every file equals the source byte for byte; the pinned
+  `trx64u.cor` unchanged, `trx64g.cor` `X.Y.Z` on a tag and untouched on main, the policy default keep, the gate passes) and `ci/test_promote.py` (S3: the choice; S2/S1 inputs:
   the dispatcher with `--promote yes` starts nothing, `order.py` with `PROMOTE=true` keys nothing); both in `ci/lint.sh`.
 - Only a real run proves: the cross-run artifact download with the job token, tree-id matching against real runs (`head_commit.tree_id`), the 14-day expiry, that the updater
   code of the `.cfw` carries nothing that should change with the commit (it is reused byte for byte; its compile embeds gitinfo), SD/, `unzip.u2a` and the SDK tarball

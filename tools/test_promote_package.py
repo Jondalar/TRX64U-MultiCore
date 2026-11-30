@@ -204,6 +204,11 @@ class PromoteTest(unittest.TestCase):
         for n in ("trx64u.cor", "trx64g.cor"):
             self.assertEqual(open(os.path.join(out, n), "rb").read(), open(os.path.join(self.src, n), "rb").read())
 
+    def test_the_policy_file_of_the_repository(self):                                   # S6, P3
+        pol = PP.read_policy(os.path.join(os.path.dirname(HERE), "release", "imports", "release.txt"))
+        self.assertEqual(pol, {"trx64u": "keep", "trx64g": "strip"})
+        self.assertEqual(set(pol), {cid for cid, _, _ in PP.import_pins(os.path.dirname(HERE))})      # every import is named, every name is an import
+
     def test_a_tag_of_another_commit_is_refused(self):
         pr = PP.Promoter("tag", SHA_B, "v0.3.0", None, self.policy, self.root)
         with self.assertRaises(PP.PromoteError):
