@@ -36,7 +36,16 @@ Parts:
 
 ## §2 Scenarios
 
-To be agreed with Alex.
+Agreed with Alex 2026-11-30 ("ja").
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | the diag core reads the EDID of the attached screen and writes it to the SD; the bytes are the screen's | board, Alex's two screens |
+| S2 | P1 | the audio part of the EDID is shown: formats, channels, sample rates, speakers | unit test with two real EDIDs |
+| S3 | P2 | shown live: the mode, the VIC, HDMI or DVI, the measured sample rate, N and CTS (now, minimum, maximum) | sim bench: the panel's values equal the packets'; board at 720p60 and 1080p50 |
+| S4 | P3 | the noise plays left, right or on both channels | board, Alex's screens |
+| S5 | P4 | V1 to V4 each change exactly their part of the stream, and the noise still plays | bench decoding the packets; board |
+| S6 | P5 | a test run walks V0 to V4 and asks each time "Do you hear the noise? Y/N"; at the end one report is on the SD: the EDID, the values sent, the answer per variant | app test |
 
 ## §3 Decisions
 
