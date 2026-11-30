@@ -54,12 +54,13 @@ Proposed 2026-11-30, not yet agreed.
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1 | a tag on a `main` commit with a package: the pre-release is published within 5 minutes of the push; every `.cor`, app, `.txu`, `INSTALL.md` and the zip show `X.Y.Z`; every other byte equals the main package | the next tag run; a unit test that unstamps the tag package and compares it with the main package |
-| S2 | P1, P1a | a merge of `integration` into `main`: the main run builds nothing, it publishes the integration package of the same tree as `main-<sha8>` within minutes; a tag pushed before that waits for it | the next merge into `main`; its run's report line |
-| S3 | P2 | a run computes the entry names once, in the dispatcher; no later job runs `ci/keys.sh` | the job logs of a main run; a unit test: the names a job reads equal what `ci/keys.sh` prints |
-| S4 | P2 | a main run whose bitstreams are all cached: its time against today's (measured above) | the next main run, its report line |
-| S5 | P3 | `trx64g.cor` in a release shows `X.Y.Z` | the next tag run |
-| S6 | P4 | a build stopped by hand frees its slot at the next poll | builder unit test (`pull/test_poll.py`) |
+| S1 | P1 | a tag on a `main` commit: the run builds and fetches nothing, stamps the main package, and publishes the pre-release within 5 minutes of the main package; every `.cor`, app, `.txu`, `INSTALL.md` and the zip show `X.Y.Z`; every other byte equals the main package | the next tag run, its report line; a unit test that unstamps the tag package and compares it with the main package |
+| S2 | P1a | a merge of `integration` into `main`: the main run builds nothing, it publishes the integration package of the same tree as `main-<sha8>` within minutes; a tag pushed before that waits for it | the next merge into `main`, its run's report line |
+| S3 | P1a | a `main` commit without an integration package of its tree (D3): the main run builds as today and its report says why | a unit test of the choice; the report line of such a run when one happens |
+| S4 | P2 | a run computes the entry names once, in the dispatcher; no later job runs `ci/keys.sh` | the job logs of a run; a unit test: the names a job reads equal what `ci/keys.sh` prints |
+| S5 | P2 | an integration run whose bitstreams are all cached: its time against today's 15 min | the next integration run, its report line |
+| S6 | P3 | `trx64g.cor` in a release shows `X.Y.Z` | the next tag run |
+| S7 | P4 | a build stopped by hand frees its slot at the next poll | builder unit test (`pull/test_poll.py`) |
 
 ## §3 Decisions
 
@@ -69,6 +70,9 @@ Proposed 2026-11-30, not yet agreed.
 - **D2 (Alex, 2026-11-30: "Ja", to: the main run builds nothing either, it takes over the integration package of the same tree).**
   The package is built once, on `integration`; `main` and a tag are metadata on it (P1a). A tag run waits for the main package of its
   commit.
+- **D3 (Alex, 2026-11-30: "Ja", to: without an integration package of the same tree the main run builds as today).** A commit made on
+  `main` directly, or a tree whose integration package has expired (the artifact `package` is kept 14 days), is built by the main run
+  itself; its report names the reason (S3).
 
 ## §4 Out
 
