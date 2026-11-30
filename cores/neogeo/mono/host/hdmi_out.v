@@ -87,6 +87,13 @@ module hdmi_out #(
     input  wire        snd_tgl,
     // T259 P6: the A/V port's mode (mode_req 0x4F0A b1:0, cpu_clk) for the core's own analogue output in top.v
     output wire [1:0]  av_mode,
+    // T259 P7 (D21): the menu on the analogue picture. av_menu = mode_req's 0x4F0A b4 (cpu_clk, written by the app: the pixel layer is shown). av_rmode
+    // and av_rstd (top.v, cpu_clk side, quasi-static) are the scan-out's mode and standard; its words (sys_clk) leave on avx_* for the core's one av_port.
+    output wire        av_menu,
+    input  wire [1:0]  av_rmode, av_rstd,
+    input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (the scan-out's line follows the clock, av_rgb.v)
+    output wire        avx_hs, avx_cs, avx_de, avx_v60,
+    output wire [23:0] avx_rgb,
 
     // status
     output wire        gt_ready,
@@ -120,7 +127,7 @@ module hdmi_out #(
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .c64_type(c64_type), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
         .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode),
-        .av_mode(av_mode), .av_std()
+        .av_mode(av_mode), .av_std(), .av_menu(av_menu)
     );
     cdce_mode i2c (.clk(clk50), .rst(cdce_rst | vm_rst), .scl_low(scl_low), .sda_low(sda_low), .done(i2c_done),
                    .mode(vm_mode), .lock(c64_type));
@@ -190,6 +197,15 @@ module hdmi_out #(
     );
 
     // ---- the pixel layer (DDR2) on top of that, and the still capture
+    wire [6:0]   avc_ctrl;
+    wire [15:0]  avc_w, avc_h, avc_stride;
+    wire [31:0]  avc_front, avc_back;
+    wire         avc_cfg, avc_fr, avc_bk;
+    wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
+    wire [26:4]  a_rq_addr;
+    wire [15:0]  a_rq_stride;
+    wire [7:0]   a_rq_n, a_wa;
+    wire [127:0] a_wd;
     wire [23:0] p_rgb;
     wire        p_de, p_hs, p_vs;
     wire [11:0] p_cx;
@@ -200,10 +216,28 @@ module hdmi_out #(
         .ui_clk(ui_clk), .ui_rst(ui_rst), .v_addr(v_addr), .v_cmd(v_cmd), .v_en(v_en),
         .v_rdy(v_rdy), .v_wdf_data(v_wdf_data), .v_wdf_mask(v_wdf_mask), .v_wdf_wren(v_wdf_wren),
         .v_rd_data(v_rd_data), .v_rd_data_valid(v_rd_data_valid), .v_urgent(v_urgent),
+        .av_ctrl(avc_ctrl), .av_w(avc_w), .av_h(avc_h), .av_stride(avc_stride), .av_front(avc_front), .av_back(avc_back),
+        .av_cfg_tgl(avc_cfg), .av_front_tgl(avc_fr), .av_back_tgl(avc_bk),
+        .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
+        .a_done_tgl(a_done_tgl), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
         .vclk(sys_clk), .pix(pix_color), .px(pix_x), .py(pix_y), .v60(v60),
         .clk(pix_clk), .ce(pce), .hact(m_hact), .vact(m_vact), .xact0(m_xact0), .yact0(m_yact0),
         .rgb_in(o_rgb), .de_in(o_de), .hs_in(o_hs), .vs_in(o_vs), .cx_in(o_cx), .cy_in(o_cy),
         .rgb(p_rgb), .de(p_de), .hs(p_hs), .vs(p_vs), .cx(p_cx), .cy(p_cy)
+    );
+
+    // ---- T259 P7 (D21): the A/V port's scan-out of the same shown buffer at 15 kHz (PORT 0: av_port is top.v's, fed from avx_* while the menu is shown)
+    wire [7:0] avr_r, avr_g, avr_b;
+    wire       avr_syn_n, avr_fb;
+    av_rgb #(.PORT(0)) avr (
+        .cpu_clk(cpu_clk), .r_mode(av_rmode), .r_std(av_rstd),
+        .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
+        .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
+        .pix_y(pix_y), .vmode(vmode_sys),
+        .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
+        .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
+        .clk(sys_clk), .r_o(avr_r), .g_o(avr_g), .b_o(avr_b), .syn_n(avr_syn_n), .fb(avr_fb),
+        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb)
     );
 
     // ---- the freeze menu's C64 text on top: the still the app drew on the pixel layer stays below it

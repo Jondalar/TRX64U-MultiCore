@@ -1,6 +1,6 @@
 # T259 — The diag core measures the A/V port: which group carries what, the bit order, RGB, SYNCn and FB; the tester's working values become presets
 
-**Status:** BUILT (P1-P4, P6) and on `integration`; board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
+**Status:** BUILT (P1-P4, P6) and on `integration`; P7 (D21, the menu on the analogue picture) in progress on `t259-p7` (2026-11-29); board 2026-11-26 (RGB, Sony) and 2026-11-27 (luma, Sony; luma, chroma, composite at NTSC 60 and 50 on Rick's 1702, #73). D6-D15 (2026-11-27):
 the output for the host, the C128 and the C64SCPU is built from the standards (P5, its own change); chroma and composite are seen
 when it is built. D17 (2026-11-27): the 576p canvas is 720 x 540 (PAL overscan). P5 built 2026-11-28 on `t259-p5` (§5): the gateware half (`av_port`, `av_guard`; host, C128, C64SCPU; benches pass) and the app half (the settings of every core, D8, D12, D13, with T235 D4; host S-Video); open: the D11 trigger (question 5), the full build, the board. Built 2026-11-24 on branch `t259-diag-av`. Written PROPOSED (2026-11-23) in the TRX64-Ultimate session at
 Alex's request, for MultiCore to register and build; T259 was kept for it (Alex, 2026-11-23). Registered 2026-11-24, Alex
@@ -89,6 +89,11 @@ Parts:
   (`c64_basic` analogue output, its own spec there); then, by D2, to every core where it fits and to the host. If H1 holds, the C128
   and C64SCPU need their ball map changed (`c128_avpins.v`, `c64scpu_avpins.v`: a word per named channel) before any other value of
   Rick's or the Sony's is carried over, because those values were found on the scan groups.
+- **P7 The menu on the analogue picture of every large core** (T140 D23, D21; board 2026-11-29): the eleven large cores other than the PET send their
+  native raster to the port, the menu is never in it; the scan-out of the pixel layer (`av_rgb.v`, as the host and the PET) takes the
+  port while the menu is shown. The scan-out's line is nominal for every pair of System Mode clock and standard (60 Hz on the PAL clock
+  was 3.7 % too long: the S bend of the Apple IIe's and the PET's menu) and its window is narrower and centred (D22: the Sony cut both
+  edges); the host's `av_rgb.v` is the file every core copies.
 
 ## §2 Scenarios
 
@@ -144,6 +149,11 @@ Scenario: S6 fits
 | S4 | P4 | app test: each preset sets every knob (`tests/coreapp/test_diagtest.cc`) | `tests/` |
 | S5 | P1-P4 | app test: the walk writes every step; board: a full walk | `tests/`, board |
 | S7 | P6 | app test: a free value per knob reaches av_cfg; save and load give the same knobs; board: Alex tunes PAL RGB | `tests/`, board |
+| S8 | P7 | pilot NES and C64SCPU: board, the menu on the TV (RGB and S-Video) with the game running and frozen, the game picture native again when the menu closes, the Sony and the 1702 keep the lock at both switches | board |
+| S9 | P7 | every other large core (amiga, amiga1200, c128, c264, cpc, snes, neogeo, zx, zxnext): the same board steps | board |
+| S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the centred window (D22), in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
+| S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
+| S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
 No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only for persistence).
@@ -261,6 +271,49 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   D17) or 480p (NTSC) Picture row; the canvas follows that row as `coreapp/src/video.cc` already does, and Analog (D12) switches the
   port itself. D11 needs no trigger of its own.
 
+- **D21 (Alex, 2026-11-29, translated: "Oh Claude. Every time such rubbish. Repair it, please."): the menu on the analogue picture is
+  built (T140 D23), P7.** §4 had left it out although D23 (2026-10-31) says every core with an analogue output shows a menu. The way,
+  chosen in the reading of 2026-11-29 for the shortest path: the native raster stays the game's picture (D8, the Amiga and SNES timings
+  of 11-27 untouched); while the menu is shown, the port takes the pixel layer's scan-out, `av_rgb.v` as in the host and the PET, at
+  the standard of the native raster (no standard switch for the TV); the core app says when (0x4F0A b4, written with the mode by
+  `ui_show` / `ui_hide`; the host's mode_req keeps b7:4 at 0). One `av_port` per core: the scan-out exports its sync, window and
+  pixel (a parameter of `av_rgb.v`, the host keeps its own port), the core's top switches the port's input, so the DAC words stay in
+  the I/O flops. Each large core gets the host's `pix_layer.v` (the A/V requester, the only difference to the copies, 77 lines) and
+  `av_rgb.v` in its `mono/host/`. Alex's order of 11-29 (translated: "a fix for 2 of the cores here and then apply it to all"): NES and
+  C64SCPU first (S8), then the other nine (S9) in one build; the host's own `av_rgb.v` (S10) goes with the next host build.
+
+- **D22 (Alex, 2026-11-29, board: the pilot's menu on the Sony, translated: "As with the host menu, something is missing at the right of
+  the border, and left and right in the menu ... has nothing to do with the ratio or scaling, whatever is set"; then "The menu concerns
+  the host menu too! and I think all the others"): the window of the scan-out is narrower and centred, in the host too.** The Sony
+  showed the C64SCPU's menu cut left and right (D21's 1600 sys_clk window, 50.8 us, from 10.5 us after the sync's edge) and the VIC
+  picture's right border cut. Read from the photos: the Sony shows about 11.5-60.5 us of the line. So the window is 1440 sys_clk
+  (45.7 us at the PAL clock, 44.0 us at the NTSC clock), centred 36.1 us after the sync's edge (HA0 by vmode: 418 / 461 / 463 / 420),
+  and the VIC raster of the C64SCPU and the C128 sends its sync 6 dots later at 50 Hz (XS 11, was 5: the 400-dot window centred 36.2 us
+  after the edge; 60 Hz unchanged, not measured). `host/av_rgb.v` takes the change (Alex's second sentence is the approval of the host
+  change, T94 D13; the host pin is renewed in the same commit) and becomes the file every large core copies unchanged (PORT 0), the
+  PET's copy with its distributed line buffers; the host's frame-buffer cores (apple2, atari800, vc20) get it with the host build.
+
+- **D23 (2026-11-29 evening, board: the pilot's NES menu on the Sony at 60 Hz, Alex, translated: "the menu is there, but 'overscan' or
+  whatever the problem is").** The NES's menu lost its top bar and its foot: a 540-line canvas goes out as 270 averaged lines, which the
+  60 Hz window (240 lines) cropped, 15 a side, and the TV hides some more. So a source of more than 1.25 x the window (the menu) is
+  fitted, not cropped: into 272 rows at 50 Hz and 224 at 60 Hz (what a TV shows of 288 / 240, D17), 2 or 3 source lines a row by a line
+  accumulator, the first two averaged; the 50 Hz menu (540 into 270) steps 2 every row as before. Any other height stays 1:1 (the
+  frame-buffer cores' pictures). In `host/av_rgb.v`, so in every copy.
+
+- **D24 (Alex, 2026-11-29, on the NES's distortion, the cache miss that stops the machine mid-line, §5; translated: "ok, we did say it is
+  fine to have 2-3 different implementations, because some cores a) have too little room or b) need their own solutions").** The four
+  cores whose machine stops on a miss (NES, SNES, Neo Geo, ZX Next) get a retimer between the machine and `av_port`, in place of the
+  plain crossing `av_xclk.v`: the machine writes its lines into a buffer of a few lines; the port's raster runs in sys_clk with a fixed
+  line length that never stops and reads two or three lines behind; when the machine has fallen behind at a frame's end, the port puts
+  one more blank line into the vertical blank. The buffer is block RAM where there is room (NES, ZX Next), distributed where there is
+  none (SNES, Neo Geo: 75 of 75 tiles after P7). A SNES interlaced screen goes out as 240p. Board: the scrolling NES, SNES and Neo Geo
+  without the sideways lines.
+- **D25 (Alex, 2026-11-29, board S9, the C128 showing the VDC on HDMI and the VIC on the Sony; translated: "There is only one output for
+  analogue. It must be in step with HDMI."): the A/V port shows the picture HDMI shows.** For the C128: while HDMI shows the VDC (MON_SEL
+  b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
+  VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule. Built in P7, before the merge of
+  #186 (Alex, 2026-11-29: "gerne mit rein", to: in P7 before the merge, or a step of its own after it).
+
 ### Open questions for Alex
 
 1. ~~Does the RGB mode (P2) become a setting of the cores?~~ Answered: D2.
@@ -293,7 +346,7 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
 ## §4 Out
 
 - A scope measurement of levels and full scale at the port (no scope at hand); the TV's view is what is measured.
-- The menu on the analogue picture (T140 D23).
+- ~~The menu on the analogue picture (T140 D23).~~ Wrongly left out; built as P7 (D21, 2026-11-29).
 - The encoder changes in the C128, the C64SCPU, the other cores and the host: P5 and D2 are separate changes after the results
   (as T201 P5), one per core, each with its room measured.
 
@@ -598,3 +651,107 @@ overshoots after every vertical sync: the S in the upper third. The host menu (5
 straight. `c64scpu_avout.v` takes its standard from the System Mode itself, so its line is always nominal. Fix: `av_rgb.v` (and the PET's
 copy) takes HT4, HS4 and the window from the pair (System Mode clock, standard): 60 Hz on the PAL clock 2004 sys_clk a line (63.56 us),
 50 Hz on the NTSC clock 2094 (64.0 us).
+
+### P7 pilot (D21), built 2026-11-29 on t259-p7
+
+NES and C64SCPU, built without benches, no Vivado run, no board. The other nine large cores (S9) and the host's own `av_rgb.v` are not part of the pilot.
+
+What changed:
+
+| File | Change |
+|---|---|
+| `cores/{nes,c64scpu}/mono/host/pix_layer.v` | replaced by `host/pix_layer.v`; the diff to the old copy was only the A/V requester (the `av_*` exports, the `a_*` request port, the requester in the fetcher), checked with `diff` first |
+| `cores/{nes,c64scpu}/mono/host/av_rgb.v` (new) | copy of `host/av_rgb.v`, three edits: parameter `PORT` (1 = `av_port` inside; 0 = none, its inputs leave on `x_hs`, `x_cs`, `x_de`, `x_v60`, `x_rgb`, sys_clk, as they enter `av_port` in the host; for PORT 1 the `x_*` are 0, for PORT 0 `r_o`/`g_o`/`b_o` are 0, `syn_n` 1, `fb` 0); HT4 from (s60, vmode), table below; `HA0` 332 (was 364), `NW` 1600. The header and `FROM` say so |
+| `cores/{nes,c64scpu}/mono/host/hdmi_out.v` | `av_rgb #(.PORT(0))` on `pix_layer`'s requester wired as `host/hdmi_out.v` does; new ports: `av_menu` out, `av_rmode`, `av_rstd`, `vmode_sys` in, `avx_*` out; `pix_y` is the core's raster line (unused for `r_std` != 0) |
+| `cores/{nes,c64scpu}/mono/host/mode_req.v` | 0x4F0A b4 = `av_menu` (reset 0, written by the app; the NES copy reads it back as b4, the C64SCPU's 0x4F0A still reads the scale, T222); header updated |
+| `cores/nes/mono/host/top.v` | `av_menu` two flops into sys_clk (`av_sel`); `av_port`'s hs, cs, de, rgb, v60 come from the scan-out while `av_sel`, its mode is the plain mode (no `av_guard`); scan-out `r_mode` = `av_mode` while the menu is on, 0 otherwise (nothing fetched while the game runs); `r_std` = 2 when `av_v60`, else 1 |
+| `cores/c64scpu/mono/top.v`, `mono/c64scpu_avout.v` | `c64scpu_avout` takes `av_menu` and the scan-out's `x_*` as inputs (`av_menu` two flops inside, as `av_mode`), the one `av_port` is fed from them while the menu is on, no guard; `r_std` = 2 for vmode 1 and 2. `mono/top.v.diff` is not renewed (it was already behind `host/top.v`) |
+| `cores/{nes,c64scpu}/mono/build_mono.tcl`, `host/FROM` | `$hd/av_rgb.v` read; FROM names the P7 edits and lists the file |
+| `app/video/videomode.{h,cc}` | `GW_AV_MENU` 0x10; `video_gw_set_av_io` keeps the last mode and writes `mode | menu`; `video_gw_set_av_menu_io(io, menu)`; `video_set_av_menu(bool)` (board side, only when the gateware has `GW_F_AV`) |
+| `coreapp/src/ui.cc` | `ui_show()` calls `video_set_av_menu(true)`, `ui_hide()` `video_set_av_menu(false)`, after the `ov_on()` / `trx_lv_*` branches (both paths); generic, no core name |
+| `tests/coreapp/video_stub.cc`, `test_gwstatus.cc` | weak `video_set_av_menu` stub; the S11 block |
+
+`host/mode_req.v` (read only): `av_reg <= wdata[3:0]` and a read returns `{4'd0, av_reg}`, so a write with b4 set changes nothing there and b7:4 read 0.
+
+HT4 (sys_clk per line; the window `HA0 + NW` = 1932 stays 1.5 us or more below every HT4):
+
+| standard | vmode 0 PAL 31.5278 | 1 NTSC 32.7257 | 2 PAL-60 32.7652 | 3 NTSC-50 31.5848 MHz |
+|---|---|---|---|---|
+| 50 Hz (s60 = 0) | 2016 (63.94 us) | 2094 (63.98 us) | 2097 (64.00 us) | 2016 (63.83 us) |
+| 60 Hz (s60 = 1) | 2004 (63.56 us) | 2080 (63.56 us) | 2080 (63.48 us) | 2007 (63.54 us) |
+
+Evidence (each report line):
+- yosys `read_verilog -sv -noautowire` + `hierarchy` + `proc` + `check -assert` of `av_rgb.v` (PORT 1 and, with `chparam`, PORT 0) with `av_port.v`, of `pix_layer.v`, `mode_req.v`, `hdmi_out.v`, `top.v` of both cores and `c64scpu_avout.v` (with `av_port`, `av_guard`, `pal_ram`): no error, no implicit net (only the usual floating-point-parameter and memory warnings). `hdmi_out.v` with its host modules and `hierarchy -top hdmi_out`: no port or module error (the Xilinx primitives left out).
+- `tools/contract_ports.py --check`: `contract: c64scpu matches (247 ports)`, `contract: nes matches (247 ports, 5 extra)` (last line of the run: `contract: zxnext matches (247 ports, 6 extra)`).
+- `tools/core_toml.py --check`: `core.toml: ok (6 cores, 14 large-core descriptors)`.
+- `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`.
+- `ci/layers_check.sh`: `layers.txt: every file in exactly one section`.
+- `tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)`.
+- `tools/check_d24.py`: exit 0 (only ledger exceptions printed).
+- `CA_GROUP=shared CA_UNITS=gwstatus TEST_TIER=fast tests/coreapp/run.sh`: `gwstatus: 101 checks, 0 failed`; `test gwstatus: PASS`. No golden moved (none run: the change touches no render path).
+- `tools/check_todo.py`: `check_todo: ok`.
+
+| Scenario | State |
+|---|---|
+| S8 | board (Alex): the menu on the TV in RGB and S-Video with the game running and frozen, native picture back at close, the Sony and the 1702 keep the lock at both switches |
+| S10 | code: the table above and `HA0` in `av_rgb.v` of both copies, yosys parse clean; board (Alex): the menu of the NES and C64SCPU straight at 60 Hz on the PAL clock. The host's own `av_rgb.v` and the PET's copy are not changed here (next host build, S9 build) |
+| S11 | done for the register write: `test_gwstatus` (mode, then menu: b4 and the mode; a mode write while shown keeps b4; menu off: b4 clear, mode kept). `ui_show` / `ui_hide` themselves are not driven by a unit (no test links `ui.cc` with a gateware model); they are the two one-line calls in `coreapp/src/ui.cc` |
+
+Not proven: Vivado room (two more line RAMs of 256 x 128 bit each, the requester in `pix_layer`) and timing in either core, the mux in front of `av_port` against the 31-33 MHz sys_clk, a picture on a television. The scan-out's standard reaches it through its own two-flop crossing as 01 / 10, so a standard change can show one clock of 00 or 11 (follow the core's raster) before it settles.
+
+Board 2026-11-29 evening (Alex, the pilot's cores from run 46273333829, the Sony, RGB): the C64SCPU's menu is on the TV while the menu
+is open and the native picture comes back when it closes (S8 for the C64SCPU, RGB); the menu loses a few pixels left and right, the
+native picture a part of its right border, whatever the Picture rows say (D22). The NES not yet reported.
+
+### P7 D22 (2026-11-29 evening, on t259-p7)
+
+| File | Change |
+|---|---|
+| `host/av_rgb.v` | the pilot copy's three edits (PORT, the HT4 table, the window) taken into the host; window 1440 sys_clk, HA0 418 / 461 / 463 / 420 by vmode (36.1 us x clock - 720); end 1858-1903 < every HT4 - 1.5 us; host pin renewed (`tools/host_pin.sh --update`) |
+| `cores/{nes,c64scpu}/mono/host/av_rgb.v`, `FROM` | copies of `host/av_rgb.v`, unchanged |
+| `cores/pet/mono/host/av_rgb.v`, `FROM` | renewed from `host/av_rgb.v`, its one edit kept (the line buffers distributed) |
+| `cores/c64scpu/mono/c64scpu_avout.v`, `cores/c128/mono/c128_avout.v` | XS 11 at 63 cycles (was 5); 65 cycles unchanged |
+| `host/av_rgb.v` and every copy (D23) | `FIT` 272 / 224, `fit_n`, `f_h`, the line accumulator `vacc` / `vt` / `k3` in the requester; the two-line crop gone |
+
+Evidence: yosys (`-noautowire`, `hierarchy`, `proc`, `check -assert`) clean for `host/av_rgb.v`, the copies with PORT 0 and 1, the PET's,
+`c64scpu_avout.v` and `c128_avout.v` with `av_port`, `av_guard`, `pal_ram`; `tools/host_pin.sh --check`: `host pin: the host is unchanged
+(334 files)` after the update; `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`. Board: open.
+
+The NES's distortion (board 11-29 evening, video: the moving key and map sprites and a scrolled text smeared sideways, the still text
+sharp), read in the code: a miss of the cartridge cache stops the whole machine (`cores/nes/trx/nes_mem.v:14`, "A miss HOLDS THE WHOLE
+MACHINE"; `nes_core.v:148` `ce_r <= cap_r & ~stall`), so the native raster stops in the middle of a line and that line is longer; the TV's
+line lock jumps and the following lines sit sideways until it has caught up. Misses come with new tiles and sprites, so mostly while the
+picture scrolls. The SNES (`snes_mem.v:7`), the Neo Geo and the ZX Next stop on a miss too, and all four pass the raster through
+`av_xclk.v`; the cores whose machine never stops (C64SCPU, C128, Amigas, ZX, CPC, C264) showed no such fault. The one-clock jitter of
+`av_xclk.v` named earlier (31 ns, a sixth of a NES dot) does not make it. Not fixed by P7.
+
+Run 46284892744 (4ba9cf1f1): every large core built but the PET; the builder rejected `mono-pet-5a704db30736d8a5` on timing:
+`=== impl pass 1 (ExtraTimingOpt): WNS -0.096 ns`, `=== impl pass (AltSpreadLogic_high): WNS -0.102 ns`, the path
+`hout/mtim/row_reg[12]` -> `hout/mtim/vtot_m1_reg[10]` (pix_mmcm 150 MHz, 9 levels, 4 CARRY4) in `hdmi_timing.v`, a copy of the host's that
+P7 did not change; P7 changed only the PET's `av_rgb.v` (its LUT line buffers), so the placement moved. Fix: the PET takes the A1200's list,
+two more placements (ExtraNetDelay_high, ExtraPostPlacementOpt) after AltSpreadLogic_high (`build_mono.tcl`). Run 46298888041 (5d9242201):
+still red, `=== impl pass (ExtraNetDelay_high): WNS -0.022 ns` (kept), `ExtraPostPlacementOpt: WNS -0.028 ns`, the worst path now
+`hout/mtim/yact0_reg[1]` -> the audio packet's CE (10 levels). Both paths start at the mode's derived values, which change only while
+`rst` is high, and the generator starts 9 clocks after it falls (`wait_n == 8`): the PET's `build_mono.tcl` gives the paths from them
+two clocks (`set_multicycle_path -setup 2 / -hold 1`, after `opt_design`, a guard if fewer than 20 registers match). BRAM tiles of the run (of 75): SNES 75, Neo Geo 75, C128 73, CPC 72, C64SCPU 70, C264 68.5,
+A500 51, A1200 51, NES 33.5.
+
+
+**S9 on the board (Alex, 2026-11-29 night; the .cor files of run 46303277304, commit 8cc32e4d, the Sony over SCART, Analog on).** Alex
+(translated): "C264 ok, CPC ok, SNES menu ok, NeoGeo menu ok, ZX Spectrum ok, ZX Spectrum Next menu ok, PET ok; C128: the menu comes
+now, that is all correct." The game picture of the SNES and the NeoGeo bends sideways as it did before (D24, the retimer is not in this
+build); the ZX Next bends briefly while it loads (translated: "I think it also makes such 'distortions' when data is loaded ... but only
+very briefly"): the same stall, its retimer is in D24's build. Not covered by S9: the Amiga 500 and 1200 (their picture comes with D24,
+S13) and D25 (the C128's VDC on the A/V port, not built).
+
+### P7 D25 (2026-11-29 night, on t259-p7)
+
+No gateware change: the C128's top already switches its av_port to the pixel layer's scan-out on 0x4F0A b4 (D21), and the VDC's picture is in
+the layer as RGB565 (format 1, the only one `av_rgb.v` shows; the VIC-IIe's capture is format 3). `app/video/videomode.{h,cc}`: a second
+flag beside the menu's, `video_gw_set_av_layer_io` / `video_set_av_layer`; b4 = menu OR layer, so the menu closing over the VDC keeps the
+scan-out and a mode write keeps both. `coreapp/src/picture.{h,cc}` `analog_layer(shown)`, generic; the C128's `follow_picture`
+(`cores/c128/app/lib/c128.cc`), the one place every picture change goes through (start, Auto switch, hotkey, monitor key, Picture shown),
+calls it with `mon80`. The comments of `c128_avout.v` and `top.v` say so (comment-only, no new key, T215). S14: `test_gwstatus` (the
+layer bit set, kept over a menu close and a mode write, cleared for the VIC) 109 checks, 0 failed; `test_c128` (review: that every
+picture change of the C128 asks for the bit: Picture shown both ways, the monitor-switch key both ways) 7228 checks, 0 failed;
+`test_c128pic` passes; the board part open.

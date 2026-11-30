@@ -24,7 +24,7 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
     localparam integer LT = V60 ? 263 : 312;
     localparam integer Y0 = V60 ? 31 : 16;
     localparam integer ACT = V60 ? 240 : 272;
-    localparam integer XS = V60 ? 4 : 5;
+    localparam integer XS = V60 ? 4 : 11;                // T259 D22: c128_avout's 50 Hz sync 6 dots later
     localparam integer WD = V60 ? 38 : 37;
     localparam integer VSL0 = V60 ? 12 : 296;         // raster line of the first serrated sync period
     localparam integer BLK = 77;                      // T259 D6: 0.3 V in both standards
@@ -52,7 +52,8 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
     end
 
     wire [7:0] y_o, c_o, cv_o;
-    c128_avout dut (.clk(clk), .vmode(VMODE[1:0]), .av_mode(2'd2), .pix(gp), .px(gx), .py(gy),
+    c128_avout dut (.clk(clk), .vmode(VMODE[1:0]), .av_mode(2'd2), .av_menu(1'b0),     // T259 P7: the VIC raster, never the scan-out
+        .x_hs(1'b0), .x_cs(1'b0), .x_de(1'b0), .x_v60(1'b0), .x_rgb(24'd0), .pix(gp), .px(gx), .py(gy),
         .pal_clk(clk), .pal_we(1'b0), .pal_addr(6'd0), .pal_wdata(8'd0), .av_r(cv_o), .av_g(y_o), .av_b(c_o), .av_syn_n(), .av_fb());
 
     // ---- the clocks of the sync's leading edge: the model's own time base, to find the pipeline delay
