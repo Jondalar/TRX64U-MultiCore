@@ -1,7 +1,7 @@
 # The Amiga core (T85), NanoMig/Minimig-AGA in cores/amiga/rtl. Licences: its NOTICE.
 id           = "amiga"
 name         = "Amiga (OCS/ECS, 68000)"
-version      = "0.2.0"
+version      = "0.3.0"
 contract     = 2
 app          = "blueprint"     # the generic core application; the Amiga 500's record is amiga_desc: its own app cores/amiga/app (T239.5 D15), not the shared one (cores/amiga/app/lib/amiga.cc)
 order        = 3

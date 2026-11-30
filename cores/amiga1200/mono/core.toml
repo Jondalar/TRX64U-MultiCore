@@ -6,7 +6,7 @@
 # large:amiga1200, ci/bitstream_mono.sh, ci/lib.sh mono_key) and --check validates it; `list` and the DFX stages do not see it. TRX_CORE_DESC names it for get/env in cores/amiga1200/mono/build.sh.
 id           = "amiga1200"
 name         = "Amiga 1200 (AGA, 68020)"
-version      = "0.3.0"
+version      = "0.4.0"
 contract     = 2
 app          = "blueprint"     # the generic core application; the A1200's record is amiga1200_desc: its own app cores/amiga1200/app (T213.3), not the shared one
 delivery     = "cfw"
