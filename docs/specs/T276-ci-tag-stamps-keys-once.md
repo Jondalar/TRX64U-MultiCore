@@ -1,4 +1,4 @@
-# T276 — A tag only stamps the version into the package of its commit, and a run computes the bitstream keys once
+# T276 — Integration builds the package once; main takes it over and a tag only stamps the version, and a run computes the bitstream keys once
 
 **Status:** PROPOSED (2026-11-30).
 **Repo:** TRX64U-MultiCore — the pipeline (`.github/workflows/matrix.yml`, `ci/`); P4 is in the builder repository (`pull/`).
@@ -41,6 +41,8 @@ The rc1 tag run went the other way: it took the `.cor` of the base's package (T2
 Parts:
 
 - **P1 Tag = metadata.** A tag run builds and fetches nothing; it stamps the version into the package the main run made of the commit.
+- **P1a Main = metadata.** The merge of `integration` into `main` has the tree `integration` was built and tested with (rc2: the
+  integration run 15 min and the main run 15.5 min over the same tree `07729bd5`, sequence picture of 2026-11-30); the main run builds it again.
 - **P2 Keys once.** A run computes the entry names once; every later job reads them.
 - **P3 The imports.** `trx64g.cor` (and any import that is not pinned byte for byte) shows `X.Y.Z` in a release.
 - **P4 The builder's slot.** A stopped build's claim holds a build slot until `claim_timeout_h` (11 h); today one stopped NeoGeo build
@@ -53,7 +55,7 @@ Proposed 2026-11-30, not yet agreed.
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
 | S1 | P1 | a tag on a `main` commit with a package: the pre-release is published within 5 minutes of the push; every `.cor`, app, `.txu`, `INSTALL.md` and the zip show `X.Y.Z`; every other byte equals the main package | the next tag run; a unit test that unstamps the tag package and compares it with the main package |
-| S2 | P1 | a tag on a commit without a main package | per D2 |
+| S2 | P1, P1a | a merge of `integration` into `main`: the main run builds nothing, it publishes the integration package of the same tree as `main-<sha8>` within minutes; a tag pushed before that waits for it | the next merge into `main`; its run's report line |
 | S3 | P2 | a run computes the entry names once, in the dispatcher; no later job runs `ci/keys.sh` | the job logs of a main run; a unit test: the names a job reads equal what `ci/keys.sh` prints |
 | S4 | P2 | a main run whose bitstreams are all cached: its time against today's (measured above) | the next main run, its report line |
 | S5 | P3 | `trx64g.cor` in a release shows `X.Y.Z` | the next tag run |
@@ -64,6 +66,9 @@ Proposed 2026-11-30, not yet agreed.
 - **D1 (Alex, 2026-11-30, translated: "A tag is meta information. It must not take this long." - "The version should come from a
   property, not from the code or the build").** A tag run builds nothing and fetches no bitstream: it takes the package of the tagged
   commit and stamps the version (P1).
+- **D2 (Alex, 2026-11-30: "Ja", to: the main run builds nothing either, it takes over the integration package of the same tree).**
+  The package is built once, on `integration`; `main` and a tag are metadata on it (P1a). A tag run waits for the main package of its
+  commit.
 
 ## §4 Out
 
