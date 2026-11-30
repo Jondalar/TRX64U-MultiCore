@@ -787,7 +787,7 @@ last one the A1200's own: `core_sources.tcl` takes it out of the A500 list) repl
 |---|---|---|---|
 | NES | `ax_we` (dot, 5.37 MHz) | 13 / 6 / 4096 / block / 2 | 6 tiles (33.5 -> 39.5) |
 | SNES | `ev_p` | 11 / 5 / 1024 / distributed / 2 | about 1000 LUT (75 tiles used) |
-| Neo Geo | `ce_pix` (6 MHz, clk48) | 11 / 5 / 1024 / distributed / 2 | about 1000 LUT (75 tiles used); `av_guard` LINE_MIN 14000 as the NES and SNES |
+| Neo Geo | `ce_pix` (6 MHz, clk48) | 12 / 5 / 2048 / distributed / 2 (11 / 1024 until 2026-11-30) | measured 1351 LUT at 11 (832 as RAM; the core 27019 of 32600, 75 of 75 tiles); `av_guard` LINE_MIN 14000 as the NES and SNES |
 | ZX Next | `dot` (14 MHz) | 14 / 3 / 8192 / block / 2 | 7 tiles (55.5 -> 62.5) |
 | A500 | `ce28` | 14 / 4 / 8192 / block / 1 | 8 tiles (51 -> 59) |
 | A1200 | `ce28` | 14 / 6 / 8192 / block / 1 | 11 tiles (51 -> 62) |
@@ -819,3 +819,12 @@ clock later, 0 differ (scratch bench, not in the tree).
 **S13 and S14 on the board (Alex, 2026-11-30; the .cor files of run 46316918312: NES, SNES, Neo Geo, ZX Next, A500, A1200, C128).**
 Alex (translated): "Everything is ok now with the A/V out, except Metal Slug. The picture comes." S14 (the C128's VDC on the A/V port)
 and S13 pass for the NES, SNES, ZX Next, A500 and A1200; the Neo Geo's Metal Slug is open (what it does is still to be described).
+
+**Neo Geo, Metal Slug (board 2026-11-30, the .cor of run 46316918312).** Alex (translated): "Sits too high overall, and at the bottom
+something flickers through, or after menu on/off it is black." The day before, without the retimer, Metal Slug filled the screen. Read
+as: the ring of 2048 (2.6 lines either side of the lag of 1024 at 384 pixels a line) is smaller than Metal Slug's stalls; it overruns
+(`ovr`: the replay jumps to TARGET behind the writer, lines are lost) and the picture moves up by the lost lines, by another number each
+field. Not measured (no counter of the ring on the board). Alex asked whether the ring is in the DDR2 (translated: "8192 bytes of buffer?
+Is it in the DDR2? There should be room there"): no, it is in the FPGA's LUTs; the Neo Geo's stalls are its own waits on the DDR2 (the
+ROM cache), so a ring there adds traffic to the cause and needs a port of its own; 8192 in LUTs is about 4000 LUT more (95 %). Decided
+(Alex: "Versuchen wir es", to: 4096 with a lag of 2048, about 1350 LUT more): `AW 12`, `TARGET 2048` (5.3 lines either side).
