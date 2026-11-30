@@ -839,3 +839,9 @@ Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same bra
 (run 46370833024, the integration run of #187) placed at WNS -2.37 ns. Back to a ring of 2048 entries (`AW 11`, `TARGET 1024`;
 the instance line is the one of the bitstream built by builder run 5436 and delivered by run 46316918312, the .cor of the S13 board
 test), so integration and #188 can go on. Metal Slug: the Neo Geo has no A/V output (D26).
+
+**The ZX Next's benches and the 0.3.0 RC (2026-11-30).** D24 changed the ZX Next's top (av_retime), so all 13 benches of the lane `large:zxnext`
+run again on integration: about 3.5 h on the GitHub runner (zxnext_mem_a 4155 s, zxnext_mem_b 3626 s, zxnext_clk 2816 s; run 46370833024,
+cancelled at 09:56 with 5 of 13 PASS, nothing cached). Alex, asked whether #191 and #188 wait for them (translated): "proceed that way" - merge
+without waiting; the benches finish on integration (run 46401299922) and their result is recorded here afterwards. Not checked before the
+package: 8 of the 13 ZX Next benches on this tree; the ZX Next itself ran on the board in S13.
