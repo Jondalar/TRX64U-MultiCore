@@ -3,7 +3,7 @@
 # Passes its GHDL bench with a test OS and routes inside pb_l2 (run 26); no board yet (experimental).
 id           = "atari800"
 name         = "Atari 800 XL"
-version      = "0.0.1"
+version      = "0.1.0"
 contract     = 2
 app          = "blueprint"     # T84 D12 / T93: the blueprint, not Gideon's application
 order        = 4               # core order of docs/todo/T79.md
