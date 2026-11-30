@@ -828,3 +828,5 @@ field. Not measured (no counter of the ring on the board). Alex asked whether th
 Is it in the DDR2? There should be room there"): no, it is in the FPGA's LUTs; the Neo Geo's stalls are its own waits on the DDR2 (the
 ROM cache), so a ring there adds traffic to the cause and needs a port of its own; 8192 in LUTs is about 4000 LUT more (95 %). Decided
 (Alex: "Versuchen wir es", to: 4096 with a lag of 2048, about 1350 LUT more): `AW 12`, `TARGET 2048` (5.3 lines either side).
+Alex (2026-11-30, translated: "ok, but the rest can go to main"): P7, D24 and D25 go to integration and on to main with the Neo Geo's
+Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same branch once its run is green.
