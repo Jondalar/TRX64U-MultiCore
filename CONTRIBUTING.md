@@ -70,10 +70,8 @@ We take an issue only if we can reproduce it end to end, exactly as you saw it. 
 
 ## Pull requests
 
-The work happens on our own Gitea; GitHub receives the history from there. A pull request is therefore a patch
-we apply on Gitea with your name on the commit, run through our CI and ship in a release. The pull request is
-then closed, naming the build that carries it. **Closed does not mean refused**; a refusal says so, with the
-reason.
+A pull request goes into the branch `integration`. The CI of this repository runs on it, the maintainer merges it,
+and the next release carries it. A refusal says so, with the reason.
 
 - Keep one change per pull request, and say what it fixes and how you checked it on the board.
 - For a core: changes inside `cores/<core>/` and its core application (`coreapp/cores/<core>*`) are the easiest
@@ -82,3 +80,4 @@ reason.
 - Third-party code keeps its licence ([LICENSING.md](LICENSING.md), [PROVENANCE.md](PROVENANCE.md)). Say where
   code came from and under which licence.
 - We write the specification for a change ourselves; describe the behaviour you want in the pull request.
+- **No game compatibility lists**, and no reports that a single title runs: not in the manual, not in the wiki (2026-11-30).
