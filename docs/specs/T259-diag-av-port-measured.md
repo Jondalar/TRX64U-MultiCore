@@ -815,3 +815,7 @@ four adders in one clock, a path the retimer did not touch (its distributed RAM 
 parts over two clocks as it already did b's (run 1093); the result comes one clock later (10 instead of 9; the pair is taken only after
 12 quiet clocks). Proof: an iverilog bench of the old module against the new, 19,979 random inputs, the new output equals the old one a
 clock later, 0 differ (scratch bench, not in the tree).
+
+**S13 and S14 on the board (Alex, 2026-11-30; the .cor files of run 46316918312: NES, SNES, Neo Geo, ZX Next, A500, A1200, C128).**
+Alex (translated): "Everything is ok now with the A/V out, except Metal Slug. The picture comes." S14 (the C128's VDC on the A/V port)
+and S13 pass for the NES, SNES, ZX Next, A500 and A1200; the Neo Geo's Metal Slug is open (what it does is still to be described).
