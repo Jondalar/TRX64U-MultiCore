@@ -1,0 +1,52 @@
+# T275 — The diag core tells why a screen plays no HDMI sound: it reads what the screen takes, shows what is sent, plays a test noise, and switches the stream's audio variants until the screen plays it
+
+**Status:** PROPOSED (2026-11-30).
+**Repo:** TRX64U-MultiCore — the diag core (`cores/diag`: its gateware, with its own copy of the HDMI encoder, and its app).
+**Number:** T275 (TODO.md table).
+**Origin:** Alex, 2026-11-30, after issue #189 (translated): "Plan an audio diag part in the diag core per spec, please".
+**Depends on:** T175 (the diag core), T260 (tests as TOML on the SD), T164 (the HDMI encoder and the EDID read).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+Issue #189 (Mikey351AU, 2026-11-30): a Sony KDL-22S5700 plays no sound from the MultiCore cores (Atari 800, Amiga, NES, CPC), at 100 % and
+200 % volume. The same cable on an LG LF5900 plays it. On the Sony, the Commodore firmware started as a core plays sound. Alex's Samsung and
+Sony play the cores' sound. The Commodore firmware brings its own bitstream and HDMI encoder; the MultiCore cores send through copies of the
+host's encoder (`host/hdmi_enc`, from hdl-util with our changes; a large core carries its own copy under `cores/<id>/mono/host/`). So the
+Sony takes the Commodore stream's audio and not ours, and nothing today tells which part of ours it refuses.
+
+What there is (read 2026-11-30):
+
+- The app reads the EDID over the HDMI DDC lines (`app/video/videomode.cc` `video_read_edid`, 128 or 256 bytes) and parses its video part
+  (`app/video/edid.cc`); it neither keeps the bytes nor reads the audio part (the CEA block's audio and speaker descriptors).
+- The encoder measures the CTS of the audio clock regeneration packet in pixel clocks (`audio_clock_regeneration_packet.sv`, T164 WP4) and
+  sends N for 48 kHz; the AVI InfoFrame carries the VIC set at run time. None of it can be read by the app.
+- The diag core (`cores/diag`) has its own copy of the host files, the HDMI encoder included (`cores/diag/mono/host/FROM`): a change there
+  touches no other core.
+
+Parts:
+
+- **P1 What the screen takes:** the EDID read, kept on the SD, its audio part shown.
+- **P2 What is sent:** the stream's video and audio parameters shown live.
+- **P3 A test sound** that does not depend on a machine.
+- **P4 Variants:** the audio parts of the stream switched one at a time, to find what a screen refuses.
+- **P5 The report:** one file to attach to an issue.
+
+## §2 Scenarios
+
+To be agreed with Alex.
+
+## §3 Decisions
+
+- **D1 (Alex, 2026-11-30, translated: "Include it, white noise or so as the sound").** P4 is part of this spec: the variants are switched at
+  run time in the diag core's own encoder. The test sound (P3) is a noise.
+
+## §4 Out
+
+To be decided with Alex.
+
+## §5 Build notes
+
+None yet.
