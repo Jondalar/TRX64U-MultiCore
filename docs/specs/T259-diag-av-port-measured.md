@@ -322,6 +322,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
   VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule. Built in P7, before the merge of
   #186 (Alex, 2026-11-29: "gerne mit rein", to: in P7 before the merge, or a step of its own after it).
+- **D26 (Alex, 2026-11-30, after the 4096 ring did not fit, translated: "Ok, then the NeoGeo core gets a note that NO A/V is
+  possible, and that's it").** The Neo Geo has no A/V output: a note in the manual (11.16.5) and on the wiki's Cores page; S13 for
+  the Neo Geo is closed by this decision, not by a board pass. The gateware stays as built (the 2048 ring).
 
 ### Open questions for Alex
 
@@ -835,4 +838,4 @@ Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same bra
 27019 with the 2048 ring), the router at WNS -1.838 ns, TNS -619 ns, stopped by the builder's two-hour limit; the second build
 (run 46370833024, the integration run of #187) placed at WNS -2.37 ns. Back to a ring of 2048 entries (`AW 11`, `TARGET 1024`;
 the instance line is the one of the bitstream built by builder run 5436 and delivered by run 46316918312, the .cor of the S13 board
-test), so integration and #188 can go on; Metal Slug stays open.
+test), so integration and #188 can go on. Metal Slug: the Neo Geo has no A/V output (D26).
