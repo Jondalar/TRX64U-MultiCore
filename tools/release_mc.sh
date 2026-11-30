@@ -5,7 +5,8 @@
 #       --publish                 also create the GitHub release (v<x.y.z>, or --tag; without it: download and check only)
 #       --out <dir>               where the pre-release is downloaded to <dir>/pkg-<tag> [default: dist]
 #       --tag <tag>               the tag the release is made for [default: v<x.y.z>]: v<x.y.z> or v<x.y.z>-rc<n> (a release candidate,
-#                                 Alex 2026-11-30: "0.3.0-rc1, and then it just says 0.3.0" - the files and the board show x.y.z)
+#                                 Alex 2026-11-30: "0.3.0-rc1, and then it just says 0.3.0" - the files and the board show x.y.z;
+#                                 published as a GitHub pre-release, never "Latest": it lives a few days)
 #       --title <text>            the release's title [default: TRX64 MultiCore <x.y.z>]
 #       --notes <file>            the release notes [default: the pre-release's INSTALL.md]
 #
@@ -128,7 +129,8 @@ echo "    tag $TAG names $COMMIT"
 echo ">>> release $TAG in $MC_SRC_REPO"
 NOTES="${NOTES:-$PKG/INSTALL.md}"
 [ -s "$NOTES" ] || die "no release notes: $NOTES"
-gh release create "$TAG" --repo "$MC_SRC_REPO" --verify-tag --draft --title "$TITLE" --notes-file "$NOTES" "${assets[@]}"
+rc=(); case "$TAG" in *-rc*) rc=(--prerelease --latest=false);; esac    # Alex 2026-11-30: a release candidate lives a few days, a pre-release
+gh release create "$TAG" --repo "$MC_SRC_REPO" --verify-tag --draft --title "$TITLE" --notes-file "$NOTES" ${rc[@]+"${rc[@]}"} "${assets[@]}"
 want="${#assets[@]}"
 have="$(gh release view "$TAG" --repo "$MC_SRC_REPO" --json assets --jq '.assets | length')"
 [ "$have" = "$want" ] || die "the draft holds $have assets, $want were attached: left as a draft"
