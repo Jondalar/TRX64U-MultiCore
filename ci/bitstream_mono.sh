@@ -46,7 +46,7 @@ red_reset "$stage"
 for core in "${cores[@]}"; do
   [ "$(python3 "$ROOT/tools/core_toml.py" get "$core" delivery)" = cfw ] || { echo "$core: delivery is not \"cfw\"" >&2; exit 2; }
   [ -f "$ROOT/cores/$core/mono/build_mono.tcl" ] || { echo "cores/$core/mono/build_mono.tcl is missing" >&2; exit 2; }
-  K="$(mono_key "$part" "$core")"
+  if [ -n "${CI_COLLECT_ONLY:-}" ] && named_keys_on; then K="$(named_key mono "$core")"; else K="$(mono_key "$part" "$core")"; fi      # T276 P2
   entry="$cache/mono-$core-$K"
   named=""; if plan_has "large:$core" || plan_has "lane:large:$core"; then named=1; fi
   echo "::group::mono $core $K"

@@ -11,6 +11,8 @@
          GH_TOKEN         optional: only lifts the rate limit of the read (the builds repository is public)
          MC_BUILDS_REPO   default from ci/pkg.env; BUILDS_API default https://api.github.com
          ORDER_SHA        the commit of the run (default: HEAD of the checkout)
+         ENTRY_NAMES_OUT  T276 P2: where entry-names.txt goes: every entry name of this tree and the imports', one per line, the names ci/keys.sh and ci/imports.py print. The
+                          dispatcher uploads it as the artifact entry-names; every later job reads it (FETCH_KEYS, CI_ENTRY_NAMES) and runs no ci/keys.sh of its own.
 
 The entries are the cache entry names ci/keys.sh prints (host-<H>, aux-<A>, core-<id>-<C>, mono-<id>-<K>); the release of an entry is `bit-<entry>` (D19). An entry is
 missing when that release does not exist or is still a draft. work-order.json is `{"version": 1, "sha": ..., "lanes": [...], "entries": [...]}`; entries lists the missing
@@ -180,6 +182,9 @@ def main():
     cors = json.loads(os.environ.get("COR_TARGETS") or "[]")
     ref = reference_core()
     every = entry_names()
+    if os.environ.get("ENTRY_NAMES_OUT"):       # T276 P2: the one place a run computes the names (about 3 min); the later jobs read this file
+        with open(os.environ["ENTRY_NAMES_OUT"], "w") as f:
+            f.write("".join(n + "\n" for n in every + import_names()))
     names = needed(every, children, cors, ref)
     rel = Releases(os.environ.get("BUILDS_API", "https://api.github.com"), repo, os.environ.get("GH_TOKEN", ""))
     known = {}

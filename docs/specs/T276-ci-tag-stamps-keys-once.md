@@ -80,4 +80,17 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
 
 ## §5 Build notes
 
-None yet.
+**P2 keys once (built, 2026-11-30; a real run still has to show it).**
+- `ci/order.py` writes `entry-names.txt` (env `ENTRY_NAMES_OUT`: the names `ci/keys.sh` printed, then the imports' names) in the dispatcher's work-order step
+  (matrix.yml, step "Work order"); the dispatcher uploads it as the artifact `entry-names` (retention 3).
+- The jobs `host-bits`, `bits`, `core`, `collect` and `cor.yml` download it and export `FETCH_KEYS` and `CI_ENTRY_NAMES` (a step "Entry names (T276 P2 ...)"); `cor.yml`
+  does it only when the artifact exists (a run by hand has no dispatcher and computes as before). `ci/fetch_bits.py` already honoured `FETCH_KEYS`.
+- `ci/lib.sh`: `named_keys_on`, `named_key host|aux|core <id>|mono <id>` (strict: `CI_ENTRY_NAMES` set and the entry missing or twice = red). Call sites: `ci/pack_one.sh`
+  (lane step 11 of a DFX core: host, core, reference core), and the collect path only when `CI_COLLECT_ONLY` is set too: `ci/bitstream.sh` (aux), `ci/bitstream_layers.sh`
+  (host, core, reference core; `ooc_key` is computed only where a build needs it), `ci/bitstream_mono.sh`. `build_core`/`ooc_key` stay for a build. Without `CI_ENTRY_NAMES`
+  (dev.sh, the builder, a Mac) everything computes as before.
+- `ci/lane.sh package names` copies the downloaded file instead of running `ci/fetch_bits.sh --names` (which would have truncated the file it reads).
+- Tests: `ci/test_entry_names.py` (order.py writes names + imports; fetch_bits subsets from the file; named_key incl. the red cases), registered in `ci/lint.sh`;
+  `ci/test_keys.sh` item 8: the file order.py writes equals `ci/keys.sh`, and named_key returns every entry's key.
+- Only a real run proves: that `ci/keys.sh` runs once (job logs) and the time of S5.
+

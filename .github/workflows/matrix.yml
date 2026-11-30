@@ -123,6 +123,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLAN_JSON_FILE: ${{ env.CI_TEMP }}/handoff/plan.json
           WORK_ORDER_OUT: ${{ env.CI_TEMP }}/handoff/work-order.json
+          ENTRY_NAMES_OUT: ${{ env.CI_TEMP }}/handoff/entry-names.txt     # T276 P2: the one place a run computes the names
           CHILDREN: ${{ steps.dispatch.outputs.package == 'true' && '["cor","package"]' || '["cor"]' }}
           COR_TARGETS: ${{ steps.dispatch.outputs.order_targets }}
           CORES: ${{ steps.dispatch.outputs.cores }}
@@ -138,6 +139,12 @@ jobs:
         with:
           name: work-order
           path: ${{ env.CI_TEMP }}/handoff/work-order.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff/entry-names.txt
           retention-days: 3
           if-no-files-found: error
       - name: The base's .cor for the package (T239.5 D24)
@@ -533,6 +540,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 3 Key
         run: ci/lane.sh bits:host key
       - name: 6 Vivado (the builder) and 11 keep (the entries from the builds repository)
@@ -600,6 +615,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 3 Key
         run: ci/lane.sh "bits:$CORE" key
       - name: 6 Vivado (the builder) and 11 keep (the entries from the builds repository)
@@ -669,6 +692,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
           path: ${{ env.CI_TEMP }}/ci-cache
@@ -1021,6 +1052,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 11 Entry names (every lane's and the imports')
         id: bitnames
         run: |

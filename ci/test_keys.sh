@@ -10,6 +10,7 @@
 #  7. the builder's way (T239.1 D14): the key code alone in a folder of its own runs with --data over a checkout of HEAD made as the builder makes it
 #     (core.symlinks=false: a symlink is a plain file holding its link text). Its names are those of a plain checkout of HEAD, and no file of the read
 #     tree runs or is written: every script and module the key code could start or import is planted there and leaves a marker when it runs.
+#  8. (T276 P2) the names ci/order.py writes for the dispatcher are what ci/keys.sh prints, and lib.sh named_key gives back the key of each
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
@@ -40,10 +41,19 @@ ci/keys.sh > "$W/a.txt" & pa=$!
 T79_ROUTE=zzz TRX_SID=other TRX_FEATURES=none ci/keys.sh > "$W/b.txt" & pb=$!
 "$W/ref/ci/keys.sh" > "$W/r.txt" & pr=$!
 "$W/code/ci/keys.sh" --data "$W/data" > "$W/s.txt" 2> "$W/s.err" & ps=$!
+# 8 (T276 P2, S4): the names the dispatcher writes into entry-names.txt are what ci/keys.sh prints (ci/order.py runs it), and ci/lib.sh named_key reads each key back
+python3 -I -c 'import sys; sys.path.insert(0, "ci"); import order; open(sys.argv[1], "w").write("".join(n + "\n" for n in order.entry_names()))' "$W/o.txt" & po=$!
 wait "$pa" || fail "ci/keys.sh failed"; wait "$pb" || fail "ci/keys.sh with stray options failed"
 wait "$pr" || fail "ci/keys.sh in a plain checkout of HEAD failed"
 wait "$ps" || fail "the key code with --data over the checkout failed: $(tail -3 "$W/s.err")"
+wait "$po" || fail "ci/order.py entry_names failed"
 a="$(cat "$W/a.txt")"; b="$(cat "$W/b.txt")"
+[ "$a" = "$(cat "$W/o.txt")" ] || fail "the names ci/order.py writes differ from ci/keys.sh"
+( source ci/lib.sh; export CI_ENTRY_NAMES="$W/a.txt"
+  while IFS= read -r e; do
+    case "$e" in host-*|aux-*) k="$(named_key "${e%%-*}")" ;; core-*) id="${e#core-}"; k="$(named_key core "${id%-*}")" ;; mono-*) id="${e#mono-}"; k="$(named_key mono "${id%-*}")" ;; esac
+    [ "$k" = "${e##*-}" ] || exit 41
+  done < "$W/a.txt" ) || fail "named_key does not give back the key of an entry of ci/keys.sh (code $?)"
 [ "$a" = "$b" ] || fail "a stray TRX_SID / T79_ROUTE of the caller moved the names"
 n="$(printf '%s\n' "$a" | wc -l | tr -d ' ')"
 want=$(( 3 + $(python3 ci/plan.py lanes | grep -c '^core:') + $(python3 ci/plan.py lanes | grep -c '^large:') ))

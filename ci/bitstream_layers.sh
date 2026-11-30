@@ -239,7 +239,7 @@ core_entry_ok() {
 # lane run the cache janitor, so lanes in parallel never run it twice.
 build_layered() {
   local out="$1" part="$2" lane="${3:-}" lf="$ROOT/host/layers.txt" cache ref H hostdir core O C coredir failed="" ldir named why host_ok=1
-  local sn=bit-c64u todo mk_host=1 mk_gc=1
+  local sn=bit-c64u todo mk_host=1 mk_gc=1 fromnames=""
   HANDOFF_OUT="$out"
   cache="${CI_BIT_CACHE:-/cache/multicore/bit}"
   ref="$(layer_reference "$lf")"
@@ -257,7 +257,8 @@ build_layered() {
     *) echo "unknown lane $lane" >&2; return 1 ;;
   esac
   red_reset "$sn"
-  H="$(host_key "$part")"
+  # T276 P2: collect (reads the cache only) takes the keys from the dispatcher's names, not from a hash of the whole tree again
+  if [ -n "${CI_COLLECT_ONLY:-}" ] && named_keys_on; then fromnames=1; H="$(named_key host)"; else H="$(host_key "$part")"; fi
   hostdir="$cache/host-$H"
   named=""; if plan_has host || plan_has lane:host; then named=1; fi
   if [ "$mk_host" = 0 ]; then
@@ -317,11 +318,15 @@ build_layered() {
       mark_red "$sn" "$core" "not built: the host is red"; plan_note "$out" "dfx:$core" "RED: the host is red"; failed="$failed $core"
       continue
     fi
-    O="$(ooc_key "$part" "$core")"
-    # a core may name its own place/route directives (core.toml place, route); they go into its key and its Vivado run only
-    CORE_PLACE="$(python3 "$ROOT/tools/core_toml.py" get "$core" place)"; CORE_PLACE="${CORE_PLACE:-${T79_PLACE:-}}"
-    CORE_ROUTE="$(python3 "$ROOT/tools/core_toml.py" get "$core" route)"; CORE_ROUTE="${CORE_ROUTE:-${T79_ROUTE:-}}"
-    C="$(T79_PLACE="$CORE_PLACE" T79_ROUTE="$CORE_ROUTE" core_key "$H" "$O")"
+    if [ -n "$fromnames" ]; then
+      O=""; C="$(named_key core "$core")"     # T276 P2: the ooc key is only needed to build (below), and collect builds nothing
+    else
+      O="$(ooc_key "$part" "$core")"
+      # a core may name its own place/route directives (core.toml place, route); they go into its key and its Vivado run only
+      CORE_PLACE="$(python3 "$ROOT/tools/core_toml.py" get "$core" place)"; CORE_PLACE="${CORE_PLACE:-${T79_PLACE:-}}"
+      CORE_ROUTE="$(python3 "$ROOT/tools/core_toml.py" get "$core" route)"; CORE_ROUTE="${CORE_ROUTE:-${T79_ROUTE:-}}"
+      C="$(T79_PLACE="$CORE_PLACE" T79_ROUTE="$CORE_ROUTE" core_key "$H" "$O")"
+    fi
     coredir="$cache/core-$core-$C"
     named=""; if [ "$core" = "$ref" ] || plan_has "dfx:$core" || plan_has "lane:dfx:$core"; then named=1; fi
     echo "::group::core $core $C"
@@ -332,7 +337,7 @@ build_layered() {
       [ ! -f "$coredir/DONE" ] || echo "core entry $C was routed against another host build (host_sha or host key differ): implementing again"
       if [ "$core" = "$ref" ]; then
         echo "core $core is the reference core: its partial and full image are the host build's"
-        derive_ref_core "$coredir" "$core" "$C" "$H" "$part" "$hostdir" "$O"
+        derive_ref_core "$coredir" "$core" "$C" "$H" "$part" "$hostdir" "${O:-$(ooc_key "$part" "$core")}"
       elif [ -n "${CI_COLLECT_ONLY:-}" ]; then
         echo "core $core $C is not in the cache: NOT built (collect only reads)"; failed="$failed $core"; echo "::endgroup::"
         mark_red "$sn" "$core" "not in the cache (collect builds nothing)"; plan_note "$out" "dfx:$core" "RED: not in the cache"; continue
@@ -376,7 +381,8 @@ json.dump(out, open(dst, "w"), indent=2)
 PY
     rm -rf "${ldir:?}"
     if [ "$mk_host" = 1 ]; then
-      echo "layers: host from $(cat "$hostdir/from"), core $ref from $(cat "$cache/core-$ref-$(core_key "$H" "$(ooc_key "$part" "$ref")")/from")" > "$out/from"
+      if [ -n "$fromnames" ]; then Cref="$(named_key core "$ref")"; else Cref="$(core_key "$H" "$(ooc_key "$part" "$ref")")"; fi
+      echo "layers: host from $(cat "$hostdir/from"), core $ref from $(cat "$cache/core-$ref-$Cref/from")" > "$out/from"
     else
       echo "lane $lane: against host $H (built from $(cat "$hostdir/from"))" > "$out/from"
     fi
