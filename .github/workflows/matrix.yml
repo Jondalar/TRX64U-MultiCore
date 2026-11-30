@@ -96,8 +96,9 @@ jobs:
           # the plan carries the tier of this run: a sims leg (ci/child.sh sim) reads it from the plan artifact
           python3 ci/orchestrate.py stamp "$CI_HANDOFF/plan.json" --tier "$tier"
           # T239.5 D24: a run that makes the whole package takes the .cor of the core lanes it does not start from the base's package
-          # (ci/base_cor.py); the dispatcher starts a lane the plan does not touch only when that package has no .cor of it
-          if python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if not p.get("docs_only") and (p.get("scope", "full") == "full" or sys.argv[2] == "yes") else 1)' \
+          # (ci/base_cor.py); the dispatcher starts a lane the plan does not touch only when that package has no .cor of it.
+          # D29: not on a tag. A release shows X.Y.Z (T221 D1), so a tag run packs every .cor itself; a base's .cor carries X.Y.Z-dev+<sha8>.
+          if [ "${GITHUB_REF_TYPE:-}" != tag ] && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if not p.get("docs_only") and (p.get("scope", "full") == "full" or sys.argv[2] == "yes") else 1)' \
                "$CI_HANDOFF/plan.json" "$update"; then
             base="$(python3 -c 'import json, sys; print((json.load(open(sys.argv[1])).get("base") or {}).get("commit") or "none")' "$CI_HANDOFF/plan.json")"
             python3 -I ci/base_cor.py "$base" "$CI_HANDOFF/base-cor" $(python3 -I tools/core_toml.py lanes | awk '{print $1}')
