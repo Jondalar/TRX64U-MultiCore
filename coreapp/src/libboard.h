@@ -29,6 +29,14 @@ LibLoader *lib_board_loader(void);
 // The core has started (boot_start returned): the boot-attempt counter is cleared, so the next start loads the libraries again.
 void lib_board_started(void);
 
+// The user leaves the start for the host before it finished (RUN/STOP in the ROM dialog, boot.cc): no crash, so the counter is cleared as well.
+// Without this the counter stayed at 1 and every later start skipped the libraries (T104.1 5.5, Kawari report 2026-11-30).
+void lib_board_left(void);
+
+// The guard's sentence when it skipped the libraries of this start ("The libraries were not loaded: ..."), "" otherwise. A start message adds it,
+// so a missing operation of a skipped library does not read like a fault of the core.
+const char *lib_board_skipped(void);
+
 // How many contributions the menu merge refused (bundle_merge): the Home line says so, the log names each.
 void lib_board_menu_note(int refused);
 

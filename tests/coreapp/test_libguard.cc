@@ -3,6 +3,8 @@
 // never finished skip them. The counter is one key of the profile's boot.cfg, written only when its value changes. The file system is the
 // board's flash guard over a map: a write the CoreFs would refuse is refused here too, so the paths the guard uses are the allowed ones.
 #include <string>
+#include <fstream>
+#include <sstream>
 #include "check.h"
 #include "fakes.h"
 #include "libguard.h"
@@ -192,6 +194,21 @@ int main()
         g2.begin(false, &p);
         g2.arm(&p);
         CHECK(!p.armed); CHECK_EQ(fs.refused_writes, 2);
+    }
+    // ---- the board's start (run.cc BoardUi, Kawari report 2026-11-30): the user's way back from the ROM dialog clears the counter before it leaves
+    // (it stayed at 1 and every later start skipped the libraries), and a start message of a skipped start names the skip
+    {
+        std::ifstream f(std::string(COREAPP_DIR) + "/src/run.cc");
+        CHECK(f.good());
+        std::stringstream ss;
+        ss << f.rdbuf();
+        std::string src = ss.str();
+        size_t ui = src.find("class BoardUi : public BootUi");
+        size_t end = src.find("};", ui);
+        size_t left = src.find("lib_board_left();", ui), back = src.find("return hw_return_to_host(msg, n);", ui);
+        CHECK(ui != std::string::npos && left < back && back < end);
+        size_t skip = src.find("lib_board_skipped()", ui), shown = src.find("ui_message(title, text, bad);", ui);
+        CHECK(skip < shown && shown < end);
     }
     DONE("test_libguard");
 }
