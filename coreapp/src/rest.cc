@@ -824,6 +824,26 @@ bool rest_start_gate(void)
     return s_start_gate;
 }
 
+int rest_object_members(const char *obj, char *buf, int cap)
+{
+    int a = 0, b = obj ? (int)strlen(obj) : 0;
+    while (a < b && isspace((unsigned char)obj[a])) a++;
+    while (b > a && isspace((unsigned char)obj[b - 1])) b--;
+    if (b - a < 2 || obj[a] != '{' || obj[b - 1] != '}') {
+        return -1;
+    }
+    a++;
+    b--;
+    while (a < b && isspace((unsigned char)obj[a])) a++;
+    while (b > a && isspace((unsigned char)obj[b - 1])) b--;
+    if (b - a >= cap) {
+        return -1;
+    }
+    memcpy(buf, obj + a, b - a);
+    buf[b - a] = 0;
+    return b - a;
+}
+
 void rest_set_hooks(const RestHooks &h)
 {
     s_hooks = h;

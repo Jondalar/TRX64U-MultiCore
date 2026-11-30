@@ -1405,6 +1405,11 @@ module top #(
     // (this core's mode_req is a C64-type one without a switch); vmode gives the encoder the clock rate of the System Mode.
     wire        gt_ready, video_locked_s;
     wire [1:0]  av_mode;                    // T259 P5: mode_req's write of 0x4F0A b1:0 (cpu_clk), for c64scpu_avout
+    // T259 P7 (D21): 0x4F0A b4 (cpu_clk) = the menu is shown: c64scpu_avout then puts the pixel layer's scan-out (av_rgb.v in hdmi_out.v, avx_*) on its av_port
+    // instead of the VIC's raster. The scan-out fetches nothing while the menu is off (its mode 0); its standard is the System Mode's (60 Hz = vmode 1, 2).
+    wire        av_menu_c;
+    wire        avx_hs, avx_cs, avx_de, avx_v60;
+    wire [23:0] avx_rgb;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .fam_v60(mc_cdce_v60), .vmode(vmode),
@@ -1423,6 +1428,8 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
+        .av_menu(av_menu_c), .av_rmode(av_menu_c ? av_mode : 2'd0), .av_rstd((vmode_sys == 2'd1 || vmode_sys == 2'd2) ? 2'd2 : 2'd1), .vmode_sys(vmode_sys),
+        .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
@@ -1430,7 +1437,8 @@ module top #(
     // from mode_req's 0x4F0A (av_mode). The DAC words change on sys_clk's rising edge, the DAC takes them on its CLK, the inverted sys_clk, half a
     // clock later.
     c64scpu_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .pix(pix_color), .px(pix_x), .py(pix_y),
+        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .av_menu(av_menu_c),
+        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb), .pix(pix_color), .px(pix_x), .py(pix_y),
         .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB)
     );

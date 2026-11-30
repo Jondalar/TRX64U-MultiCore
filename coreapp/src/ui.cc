@@ -8,6 +8,7 @@
 #include "trx_lv_port.h"
 #include "overlay.h"
 #include "video.h"
+#include "videomode.h"
 #include "lvgl.h"
 #include "trxview.h"
 #include "screens.h"
@@ -1888,6 +1889,7 @@ void ui_show(void)
         } else {
             trx_lv_resume();
         }
+        video_set_av_menu(true);                       // T259 P7: the analogue picture shows the pixel layer too (0x4F0A b4, where the gateware has it)
         apply_alpha();
     }
 }
@@ -1949,6 +1951,7 @@ void ui_hide(void)
         } else {
             trx_lv_suspend();
         }
+        video_set_av_menu(false);
     }
 }
 

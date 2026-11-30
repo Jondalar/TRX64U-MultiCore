@@ -91,6 +91,12 @@ class BoardUi : public BootUi {
 public:
     void message(const char *title, const char *text, bool bad)
     {
+        char both[800];
+        const char *skip = lib_board_skipped();
+        if (skip[0] && !strstr(text, skip)) {      // the "Libraries skipped" message itself is the sentence
+            snprintf(both, sizeof(both), "%s\n\n%s", text, skip);
+            text = both;
+        }
         ui_message(title, text, bad);
         char what[200];
         snprintf(what, sizeof(what), "%s: %s", title, text);
@@ -107,7 +113,11 @@ public:
         }
         return leave;
     }
-    bool return_to_host(char *msg, int n) { return hw_return_to_host(msg, n); }
+    bool return_to_host(char *msg, int n)
+    {
+        lib_board_left();                         // the user's way back is no crash: the next start loads the libraries again
+        return hw_return_to_host(msg, n);
+    }
 };
 
 class LogStdout : public LibLog {

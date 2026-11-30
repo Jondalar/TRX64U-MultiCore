@@ -14,9 +14,16 @@ says what this copy does with it); hdmi_out.v hands mode_req's av_mode out to to
 AVID ports and the AVID_CLK ODDR (as host/top.v) and wires av_mode and the words to layer 2 (layer2_extra, mono/core.toml), where the core's
 own analogue output mono/cpc_avout.v drives them.
 
+T259 P7 (2026-11-29, D21): the menu on the analogue picture. av_rgb.v added: host/av_rgb.v as it is (D22 state; parameter PORT 0 here: no av_port inside, its inputs leave on
+x_hs / x_cs / x_de / x_v60 / x_rgb for the core's own av_port). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out,
+av_rmode / av_rstd / vmode_sys in, avx_* out. mode_req.v: 0x4F0A b4 = av_menu (write and read back with the register; reset 0). pix_layer.v: host/pix_layer.v as it is (the only difference to the older copy was the A/V requester). The core's one av_port is in layer 2 (mono/cpc_avout.v): layer 2
+gets the new ports av_menu, avx_hs / avx_cs / avx_de / avx_v60 / avx_rgb (in) and av_v60 (out, the raster's own standard; layer2_extra, mono/core.toml); top.v wires them, the
+scan-out's mode is av_mode while the menu is shown, else 0, its standard av_v60.
+
 Files:
 app_i2c.v
 app_input.v
+av_rgb.v
 bling_io.v
 bling_keyboard.v
 bootrom_pkg.vhd

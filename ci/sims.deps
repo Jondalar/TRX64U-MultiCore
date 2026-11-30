@@ -156,6 +156,7 @@ atari_disk_slow: @a8disk
 nes: cores/nes
 nes_maps: cores/nes
 nes_l2: cores/nes
+av_retime: cores/nes cores/snes/trx/av_retime.v cores/neogeo/trx/av_retime.v cores/zxnext/trx/av_retime.v cores/amiga/rtl/trx/av_retime.v cores/amiga1200/rtl/av_retime.v
 nes_padswap: cores/nes
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh

@@ -1,20 +1,31 @@
+// T259 P7 (D21, 2026-11-29): (a) parameter PORT: 1 = av_port inside (the host, the PET), 0 = no av_port, the words av_port would take
+// leave on x_hs / x_cs / x_de / x_rgb / x_v60 (sys_clk) for a large core's own av_port in its top, which switches between them and the
+// machine's raster while the menu is shown; (b) HT4 from the pair (s60, vmode): the line is nominal for every System Mode clock (64.0 us at
+// 50 Hz, 63.56 us at 60 Hz within 0.3 %: before, 2016 / 2080 whatever the clock, 60 Hz on the PAL clock was 3.7 % long and the TV bent the
+// top); (c) the window 1440 sys_clk instead of 1600, centred 36.1 us after the sync's leading edge (HA0 by vmode) instead of starting at 364:
+// the Sony shows about 11.5-60.5 us of the line (board 2026-11-29), the 50.8 us window lost both edges. Every large core's
+// mono/host/av_rgb.v is a copy of this file (the PET's with its line buffers in distributed RAM).
 // T265 P4, T259 P5: the host's analogue out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core:
 // apple2, atari800, vc20, T259 D10 / D15) at 15 kHz, in sys_clk (dot4x), black outside the window. The words and the two pins come from the
 // foundation block cores/common/av_port.v (T259 D9): mode 1 RGB (the 565 pixel widened by bit repetition, x 11/16, csync on SYNCn, FB high),
 // mode 2 S-Video (luma on G, chroma on B, composite on R; FB low), PAL or NTSC by the raster's rate (D8), the subcarrier from the System Mode's
 // clock (vmode). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G, AVID_B[9:2] = B (top.v).
 //
-// Raster: its own, 4 sys_clk per dot, 504 x 312 (50 Hz) or 520 x 263 (60 Hz), hsync 37 / 38 dots, three broad vsync lines (the sync
-// timing of cores/c128/mono/c128_avout.v). The window is 1600 sys_clk (400 dots) wide, 91 dots after the sync's edge, 288 (50 Hz) or
+// Raster: its own, 312 (50 Hz) or 263 (60 Hz) lines of HT4 sys_clk (2004-2097 by standard and System Mode, below), hsync 37 / 38 dots, three broad vsync lines (the sync
+// timing of cores/c128/mono/c128_avout.v). The window is 1440 sys_clk wide (45.7 us at the PAL clock), centred 36.1 us after the sync's edge, 288 (50 Hz) or
 // 240 (60 Hz) lines from line 22 / 18; the source picture (W <= 960 pixels) is spread over the window by a phase accumulator (nearest),
 // one output sample per sys_clk. Standard: r_std 1 = 50 Hz, 2 = 60 Hz, 0 and 3 = the core's raster as measured (pix_y: lines per frame).
 // Vertical: a source taller than 1.25 x the window's lines (the menu at 540 / 576 / 480 / 600, the Apple II at 384) goes out with two lines
-// averaged into one; any other height 1:1, centred, black bars above and below or cropped.
+// averaged into one, and since T259 D23 fitted into FIT rows (272 at 50 Hz, 224 at 60 Hz: what a TV shows of 288 / 240, D17) by a
+// line accumulator: 2 or 3 source lines a row, the first two of them averaged (sources up to 3 x FIT lines); any other height 1:1,
+// centred, black bars above and below or cropped.
 //
 // Source lines come from the DDR2 through pix_layer's fetcher (the a_* ports, ui_clk): at hc 8 of line L the line(s) of output line L+1
 // are asked for into line RAM A (the first line) and B (the second line of a pair), pair L+1 mod 2; the output reads A and B at the same
 // address every clock, so no word is held. Only format 1 (RGB565) is shown; another format leaves the port black.
-module av_rgb (
+module av_rgb #(
+    parameter PORT = 1                  // 1: av_port inside (r_o ... fb); 0: its inputs on x_* (the core's top owns the port)
+) (
     // the app's register (cpu_clk): mode 0 off / 1 RGB / 2 S-Video / 3 off, std 0 follow the core / 1 50 Hz / 2 60 Hz
     input  wire         cpu_clk,
     input  wire [1:0]   r_mode,
@@ -42,7 +53,10 @@ module av_rgb (
     // sys_clk; the words and pins are av_port's I/O flops
     input  wire         clk,
     output wire [7:0]   r_o, g_o, b_o,
-    output wire         syn_n, fb
+    output wire         syn_n, fb,
+    // PORT = 0: what av_port takes (sys_clk), 0 when PORT = 1
+    output wire         x_hs, x_cs, x_de, x_v60,
+    output wire [23:0]  x_rgb
 );
     // ---- crossings into sys_clk
     (* ASYNC_REG = "TRUE" *) reg [3:0] mo1 = 4'd0, mo2 = 4'd0;
@@ -75,10 +89,15 @@ module av_rgb (
     wire s60 = (mo2[3:2] == 2'd2) || ((mo2[3:2] == 2'd0 || mo2[3:2] == 2'd3) && py_max < 9'd288);
 
     // ---- the raster: hc in sys_clk, 4 per dot; ly the line
-    wire [11:0] HT4 = s60 ? 12'd2080 : 12'd2016;     // 65 / 63 cycles x 8 dots x 4
+    // T259 P7: the line is nominal for the System Mode's clock (vmode: 0 PAL 31.5278, 1 NTSC 32.7257, 2 PAL-60 32.7652, 3 NTSC-50 31.5848 MHz):
+    // 64.0 us at 50 Hz, 63.56 us at 60 Hz within 0.3 % (2016 and the PAL-60 2080 are the VIC's counts; before: 2016 / 2080 whatever the clock)
+    wire [11:0] HT4 = s60 ? ((vmode == 2'd0) ? 12'd2004 : (vmode == 2'd3) ? 12'd2007 : 12'd2080)
+                          : ((vmode == 2'd1) ? 12'd2094 : (vmode == 2'd2) ? 12'd2097 : 12'd2016);
     wire [8:0]  LT  = s60 ? 9'd263 : 9'd312;
     wire [11:0] HS4 = s60 ? 12'd152 : 12'd148;       // hsync 38 / 37 dots
-    localparam [11:0] HA0 = 12'd364, NW = 12'd1600;  // the window: 91 dots after the sync's edge, 400 dots
+    // the window: NW sys_clk centred 36.1 us after the sync's edge (HA0 = 36.1 us x clock - NW / 2); its end (1858-1903) < every HT4 - 1.5 us
+    localparam [11:0] NW = 12'd1440;
+    wire [11:0] HA0 = (vmode == 2'd1) ? 12'd461 : (vmode == 2'd2) ? 12'd463 : (vmode == 2'd3) ? 12'd420 : 12'd418;
     wire [8:0]  VA0 = s60 ? 9'd18 : 9'd22;           // first window line (lines 0-2: broad pulses)
     wire [8:0]  ACT = s60 ? 9'd240 : 9'd288;
     reg  [11:0] hc = 12'd0;
@@ -107,14 +126,18 @@ module av_rgb (
     wire [10:0] hs_n  = two_n ? {1'b0, c_h[10:1]} : c_h;
     wire        crop  = hs_n > act_x;
     wire [10:0] over  = hs_n - act_x;
+    wire [8:0]  FIT   = s60 ? 9'd224 : 9'd272;               // T259 D23: rows a TV shows (the 60 Hz menu lost its top and foot bars)
+    wire        fit_n = two_n && hs_n > {2'b00, FIT};       // a tall source: fitted, not cropped
+    reg  [10:0] f_h = 11'd0;                                 // source lines (the fit's accumulator step)
     always @(posedge clk) if (hc == 12'd0 && ly == 9'd3) begin
         f_en   <= on && c_ctrl[0] && c_ctrl[3:1] == 3'd1 && c_w != 10'd0 && c_h != 11'd0;
         f_two  <= two_n;
         f_w    <= c_w;
         f_n    <= {1'b0, c_w[9:3]} + {7'd0, c_w[2:0] != 3'd0};
-        f_rows <= crop ? ACT : hs_n[8:0];
-        f_top  <= crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
-        f_src0 <= crop ? (two_n ? {over[10:1], 1'b0} : {1'b0, over[10:1]}) : 11'd0;
+        f_rows <= fit_n ? FIT : crop ? ACT : hs_n[8:0];
+        f_top  <= fit_n ? (ACT - FIT) >> 1 : crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
+        f_src0 <= (crop && !two_n) ? {1'b0, over[10:1]} : 11'd0;
+        f_h    <= c_h;
         f_stride <= c_stride;
         f_show <= c_show;
     end
@@ -125,13 +148,19 @@ module av_rgb (
     reg [26:4]  la = 23'd0;                              // the first source line of the next request, in 16 byte units
     reg [10:0]  kk = 11'd0;
     wire [26:4] st16 = {7'd0, f_stride[15:4]};
+    // T259 D23: a two-line source steps 2 or 3 lines a row so that f_h lines fill f_rows rows (vacc < f_rows; t = vacc + f_h - 2 rows;
+    // an exact 2:1 source, the 50 Hz menu, steps 2 every row as before)
+    reg  [11:0] vacc = 12'd0;
+    wire [11:0] vt   = vacc + {1'b0, f_h} - {2'b00, f_rows, 1'b0};
+    wire        k3   = f_two && (vt >= {3'b000, f_rows});
     always @(posedge clk) begin
-        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; end
+        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; vacc <= 12'd0; end
         else if (kk != 11'd0) begin la <= la + st16; kk <= kk - 11'd1; end
         if (hc == 12'd8 && f_en && (ly + 9'd1 >= VA0) && ln_in) begin
             a_rq_addr <= la; a_rq_stride <= f_stride; a_rq_n <= f_n; a_rq_two <= f_two; a_rq_pair <= ln[0];
             a_rq_tgl <= ~a_rq_tgl;
-            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16);
+            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16) + (k3 ? st16 : 23'd0);
+            if (f_two) vacc <= k3 ? vt - {3'b000, f_rows} : vt;
         end
     end
     reg ok0 = 1'b0, ok1 = 1'b0;                          // pair 0 / 1 holds the line of the window line that reads it
@@ -189,10 +218,16 @@ module av_rgb (
     // the syncs as late as the sums: hs = the line's sync (every line), cs = the composite sync
     reg [1:0] cs_d = 2'd0, hs_d = 2'd0;
     always @(posedge clk) begin cs_d <= {cs_d[0], cs_w}; hs_d <= {hs_d[0], hc < HS4}; end
-    // DSP = 1: pb_l1's tight resource is LUTs; its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
-    av_port #(.DSP(1)) port (
-        .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(s60),
-        .hs(hs_d[1]), .cs(cs_d[1]), .de(on_p[1]), .rgb({sr[8:1], sg[8:1], sb[8:1]}),
-        .av_r(r_o), .av_g(g_o), .av_b(b_o), .av_syn_n(syn_n), .av_fb(fb)
-    );
+    generate if (PORT != 0) begin : g_port
+        // DSP = 1: pb_l1's tight resource is LUTs; its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
+        av_port #(.DSP(1)) port (
+            .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(s60),
+            .hs(hs_d[1]), .cs(cs_d[1]), .de(on_p[1]), .rgb({sr[8:1], sg[8:1], sb[8:1]}),
+            .av_r(r_o), .av_g(g_o), .av_b(b_o), .av_syn_n(syn_n), .av_fb(fb)
+        );
+        assign x_hs = 1'b0, x_cs = 1'b0, x_de = 1'b0, x_v60 = 1'b0, x_rgb = 24'd0;
+    end else begin : g_ext
+        assign r_o = 8'd0, g_o = 8'd0, b_o = 8'd0, syn_n = 1'b1, fb = 1'b0;
+        assign x_hs = hs_d[1], x_cs = cs_d[1], x_de = on_p[1], x_v60 = s60, x_rgb = {sr[8:1], sg[8:1], sb[8:1]};
+    end endgenerate
 endmodule

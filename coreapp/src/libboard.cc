@@ -265,6 +265,7 @@ bool commodore_key_held(CoreIo *io)
 
 LibGuard *guard;
 char summary[96] = "none";
+char skip_why[200];                       // the guard's sentence when it skipped the libraries of this start, "" otherwise
 bool done;
 
 }
@@ -274,6 +275,16 @@ void lib_board_started(void)
     if (guard && !guard->finished()) {
         printf("[lib] the boot-attempt counter could not be cleared: the next start skips the libraries\n");
     }
+}
+
+void lib_board_left(void)
+{
+    lib_board_started();
+}
+
+const char *lib_board_skipped(void)
+{
+    return skip_why;
 }
 
 static int menu_refused;
@@ -353,6 +364,7 @@ void lib_board_load(CoreCtx *c, LibBootReport *rep, const BundleExtras *bundle)
     if (plan.skip) {
         rep->skipped = true;
         snprintf(summary, sizeof(summary), "skipped: %s", plan.skip == LIBSKIP_KEY ? "C= held" : "last start did not finish");
+        snprintf(skip_why, sizeof(skip_why), "%s", plan.why);
         return;
     }
     static ConsoleLog log;

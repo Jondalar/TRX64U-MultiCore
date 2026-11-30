@@ -487,6 +487,11 @@ static int read_host_av(CoreCtx *c)
     return bootcfg_text_av(text);
 }
 
+void analog_layer(bool shown)
+{
+    video_set_av_layer(shown);
+}
+
 void analog_apply(CoreCtx *c, int value)
 {
     if (!g_av) {

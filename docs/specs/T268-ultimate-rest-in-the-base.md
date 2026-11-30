@@ -1,6 +1,6 @@
 # T268 — C64RE drives trx64u through the base's REST as it drives trx64g: the Ultimate's routes, uploads, the keys, the token for libraries
 
-**Status:** IN PROGRESS (2026-11-29): B1-B9 built on `fw/u24-ultimate-rest` (§5), reviewed by MultiCore, its findings fixed; open: PR, merge, the SDK release 0.6.1 (the pipeline, after Alex's merge), the board test (U24 §5).
+**Status:** IN PROGRESS (2026-11-29): B1-B9 merged (#181, SDK 0.6.1); a fix of B2's `/v1/info` on `fw/rest-ident-json` (below); open: its PR, merge, SDK 0.6.2, the board test (U24 §5).
 **Repo:** TRX64U-MultiCore — the base: `coreapp/src` (REST, the body path, the input route), `uicore` (the token check), the SDK's `api.md`. The client side and the
 trx64u library are TRX64-Ultimate's (its spec U24, branch `u24-c64re`: T1-T4) and C64RE's (C1-C3).
 **Number:** T268 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ TRX64-Ultimate's spec U24 (`docs/specs/U24-c64re-on-trx64u.md`): §3 the routes 
 does), T239.3 (the SDK, `api.md`, `base_api`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): B1-B9 built and reviewed (fw/u24-ultimate-rest); open: PR, merge, SDK 0.6.1 release, board test (U24 §5)
+Open (one line, as in the TODO table): B1-B9 merged (#181, SDK 0.6.1); fix /v1/info (fw/rest-ident-json): PR, merge, SDK 0.6.2; board test
 
 ---
 
@@ -151,5 +151,15 @@ Filled in per part (B1-B9) as the commits land.
   for `<vector>`. The std headers come first. In CI's image (`trx64u-build@706a976b`) the old order fails as in CI and the new one builds and passes,
   as does `test_httpbody` with its `"%zx"`; `ci/lint.sh sdk` passes the gate.
 
-**Next:** the PR (MultiCore), the merge (Alex), the SDK 0.6.1 release by the pipeline, then TRX64-Ultimate's T1-T4 (U24: the SDK pin, the monitor's
-`t=` with `token_ok`, the operations `crt.run`, `prg.load_reset`, `machine.power_off`) and the board test of U24 §5.
+**After the merge: `/v1/info` was no JSON on a board with the TRX I/O block (2026-11-29, `fw/rest-ident-json`).** TRX64-Ultimate's first
+pipeline on SDK 0.6.1 stopped in its emulator test: `GET /v1/info` did not parse ("Expecting ',' delimiter: line 13 column 28"). `rest_ident`
+(`netsvc.cc`) took the members out of `JSON_Object::render`'s text by dropping every leading `{` and every trailing `}` with the blanks; the
+last member, `trx64` (`trx_io_ident`), is an object, so its own closing brace went too. `rest_object_members` (`rest.cc`, `rest.h`) takes one
+brace off each end and the blanks around them, nothing else; `rest_ident` calls it. `test_rest`'s ident hook now hands over what
+`rest_object_members` makes of the text as `render` writes it (`trx64` last), `/v1/info`'s braces must close, and the function's cases
+(exact cap, empty object, nested last member, no object, null) are checked: 1429 checks; with the old loops in a MUTDIR copy of `rest.cc`
+they fail as they must. The bench's hook had written the members by hand, so it never ran the board's stripping.
+SDK 0.6.2 carries the fix (`app/sdkpkg/SDK_VERSION`, the readme's What is new in 0.6.2); the base API stays 4.1.
+
+**Next:** the fix's PR (MultiCore), the merge (Alex), SDK 0.6.2 by the pipeline, then TRX64-Ultimate's pin of it (U24 T1 moves on from
+0.6.1, its T2-T4 are built) and the board test of U24 §5.

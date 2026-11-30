@@ -76,7 +76,7 @@ read_verilog -sv [list {*}[glob $hd/hdmi_enc/*.sv] $hd/hdmi_enc/hdmi.v $core/hdm
   $core/hdmi/source_product_description_info_frame.sv]
 set host_v [list $hd/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/hdmi_timing.v $hd/mode_req.v $hd/cdce_mode.v $hd/tmds_rep.v $hd/mode_ctl.v $hd/c64u_keyboard.v $hd/bling_keyboard.v $hd/jtag_dbg.v $hd/ddr2_port.v $hd/ddr2_ctrl.v $hd/ddr2_lean.v $hd/cal_seq.v $hd/i2s_out.v $hd/trx_gain.v $hd/portlock_clk.v $hd/esp_ctl.v $hd/ui_buttons.v \
   $hd/con_ring.v $hd/pktport_host.v $hd/app_i2c.v $hd/overlay.v $hd/usb_phy.v $common/iec_bus.v \
-  $hd/cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v $hd/pix_layer.v $hd/c64_text.v $common/trx_engine.v \
+  $hd/cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v $hd/pix_layer.v $hd/av_rgb.v $hd/c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
 # a variant may leave a host block out: its file is replaced by a stub with the same ports
 if {[info exists ::env(TRX_STUB)]} {
@@ -89,7 +89,7 @@ if {[info exists ::env(TRX_STUB)]} {
 }
 read_verilog $host_v
 read_vhdl -library work $gvhdl
-# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_xclk (the machine's raster into sys_clk) is trx/av_xclk.v, read with trx/
+# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_retime (the machine's raster into sys_clk at a steady line, T259 D24) is trx/av_retime.v, read with trx/
 read_verilog [list $common/av_port.v $common/av_guard.v]
 
 # layer 2: the Neo Geo machine (cores/neogeo/sources.tcl: the vendored chip models and the fixed copies, T80 as VHDL, fx68k's microcode tables copied to the working directory),

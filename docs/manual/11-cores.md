@@ -319,6 +319,8 @@ image into the memory of the board. Battery RAM is written back to `cores/snes/s
 11.16.4 USB gamepad (11.1.12): the default map is by **position**, as on the Neo Geo CD pad: the pad's bottom button is A, right B, left C, top D; the shoulder `L` is Coin; Start and Select as printed. The alternative (by name: SNES A = A) is a table change that has not been
 made.
 
+11.16.5 **No A/V output.** The Neo Geo has no picture on the A/V port (RGB, S-Video, composite). Use HDMI.
+
 ## 11.17 Showcase: mandelbrUlt and Look Ma, No VIC
 
 11.17.1 Two C64U demos by DDT as cores that show their picture over the HDMI of the host: `DDT Mandelbrot (mandelbrUlt)` and `DDT Look Ma, No VIC`. No ROM and no media. The menu has the areas of 11.1.3; its task is `Reset`. Both are experimental.
