@@ -263,6 +263,14 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
 
+## What is new in 0.6.3 (base API 4.1)
+
+A fix; the base API stays 4.1.
+
+- **RUN/STOP in the dialog `ROM files` no longer locks the libraries out.** The way back to the host before a start finished left the crash
+  guard's counter (`lib_attempt=1` in the host's `boot.cfg`) set, so every later start skipped the libraries and then stopped on an operation
+  of a skipped library ("no operation"). The way back now clears the counter; a start message of a start whose libraries were skipped says so.
+
 ## What is new in 0.6.2 (base API 4.1)
 
 A fix; the base API stays 4.1, and a library built against 4.0 or 4.1 loads as before.
