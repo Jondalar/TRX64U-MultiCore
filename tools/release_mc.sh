@@ -2,7 +2,7 @@
 # One multi-core release, taken over from a finished CI pre-release of the builds repository into a GitHub release of this repository (T94 P5; T239.1 S12, D47).
 #
 #   tools/release_mc.sh <pre-release tag> [options]
-#       --publish                 also create the GitHub release v<x.y.z> (without it: download and check only)
+#       --publish                 also create the GitHub release (v<x.y.z>, or --tag; without it: download and check only)
 #       --out <dir>               where the pre-release is downloaded to <dir>/pkg-<tag> [default: dist]
 #       --tag <tag>               the tag the release is made for [default: v<x.y.z>]: v<x.y.z> or v<x.y.z>-rc<n> (a release candidate,
 #                                 Alex 2026-11-30: "0.3.0-rc1, and then it just says 0.3.0" - the files and the board show x.y.z)
@@ -25,7 +25,7 @@
 #   4. the version x.y.z is the version of the .txu without its -dev+<sha8> (ci/version.sh: the build of a tag is x.y.z, any other build x.y.z-dev+<sha8>,
 #      bundle.toml names x.y.z) and has to equal the bundle.toml of the commit. With --publish the .txu has to carry the plain x.y.z: a release is made from the
 #      pre-release of its tag build (S12), a dev build is only checked. The commit is the one in the notes of the pre-release, which has to start with the
-#      <sha8> of its tag and with the commit field of the .txu. The tag v<x.y.z> is made by Alex alone (D28): the tool checks that it exists in $MC_SRC_REPO and names that commit, and
+#      <sha8> of its tag and with the commit field of the .txu. The tag (v<x.y.z>, or --tag) is made by Alex alone (D28): the tool checks that it exists in $MC_SRC_REPO and names that commit, and
 #      stops otherwise (this stop is also the end of a dry run before the tag exists);
 #   5. without --publish: prints the files and what would be published; with --publish: gh release create <tag> (v<x.y.z>, or --tag) --verify-tag in
 #      $MC_SRC_REPO, as a draft with every file of the pre-release and no other file of the download folder (the notes: --notes, else INSTALL.md),
@@ -38,8 +38,8 @@ OUT="$ROOT/dist"
 PUBLISH=0
 TAG=""; TITLE=""; NOTES=""
 VER="${1:-}"
-[ -n "$VER" ] || { sed -n '2,5p' "$0"; exit 2; }
-case "$VER" in -h|--help) sed -n '2,5p' "$0"; exit 0;; esac
+[ -n "$VER" ] || { sed -n '2,10p' "$0"; exit 2; }
+case "$VER" in -h|--help) sed -n '2,10p' "$0"; exit 0;; esac
 shift
 [ "$VER" != latest ] || VER="$("$HERE/builds.sh" latest)"
 while [ $# -gt 0 ]; do
@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
         --tag) TAG="$2"; shift 2;;
         --title) TITLE="$2"; shift 2;;
         --notes) NOTES="$2"; shift 2;;
-        -h|--help) sed -n '2,5p' "$0"; exit 0;;
+        -h|--help) sed -n '2,10p' "$0"; exit 0;;
         *) echo "unknown option $1" >&2; exit 2;;
     esac
 done
@@ -108,15 +108,15 @@ case "$COMMIT" in "$TXU_COMMIT"*) ;; *) die "the .txu names commit $TXU_COMMIT, 
 BTOML="$(gh api -H 'Accept: application/vnd.github.raw' "repos/$MC_SRC_REPO/contents/bundle.toml?ref=$COMMIT" 2>/dev/null | sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' | head -1 || true)"
 [ "$BTOML" = "$REL" ] || die "the .txu names version $REL, bundle.toml of $COMMIT names '${BTOML:-nothing}': release stopped"
 echo "    version $REL ($TXU_VER), commit $COMMIT, host key $HOST_KEY"
-[ "$PUBLISH" != 1 ] || [ "$TXU_VER" = "$REL" ] || die "pre-release $VER is a dev build ($TXU_VER): a release is made from the pre-release of the tag build v$REL (S12): release stopped"
-
 TAG="${TAG:-v$REL}"
 case "$TAG" in "v$REL"|"v$REL"-rc[1-9]|"v$REL"-rc[1-9][0-9]) ;; *) die "tag $TAG is neither v$REL nor v$REL-rc<n> (the version the .txu names)";; esac
 TITLE="${TITLE:-TRX64 MultiCore $REL}"
+[ "$PUBLISH" != 1 ] || [ "$TXU_VER" = "$REL" ] || die "pre-release $VER is a dev build ($TXU_VER): a release is made from the pre-release of the tag build $TAG (S12): release stopped"
+
 echo ">>> would publish $TAG in $MC_SRC_REPO from $PKG:"
 printf '    %s\n' $files
 if [ "$PUBLISH" != 1 ]; then
-    echo "    publish it with: tools/release_mc.sh $VER --publish"
+    echo "    publish it with: tools/release_mc.sh $VER ${TAG:+--tag $TAG }${NOTES:+--notes $NOTES }--publish${TITLE:+ (and --title as given)}"
 fi
 # D28: the release is made for a tag that only Alex creates; --verify-tag makes gh refuse to make one. The tag has to be the commit of the pre-release.
 TAGSHA="$(gh api "repos/$MC_SRC_REPO/commits/$TAG" --jq .sha 2>/dev/null || true)"
