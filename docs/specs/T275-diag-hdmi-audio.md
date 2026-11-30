@@ -42,6 +42,9 @@ To be agreed with Alex.
 
 - **D1 (Alex, 2026-11-30, translated: "Include it, white noise or so as the sound").** P4 is part of this spec: the variants are switched at
   run time in the diag core's own encoder. The test sound (P3) is a noise.
+- **D2 (Alex, 2026-11-30: "passt", to the list).** The variants; each changes one part against what every core sends today:
+  V0 today's stream (CTS measured, 48 kHz, audio InfoFrame on); V1 CTS fixed, computed from the pixel clock of the mode; V2 44.1 kHz;
+  V3 32 kHz; V4 audio InfoFrame off.
 
 ## §4 Out
 
