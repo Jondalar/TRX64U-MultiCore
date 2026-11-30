@@ -153,6 +153,8 @@ Scenario: S6 fits
 | S9 | P7 | every other large core (amiga, amiga1200, c128, c264, cpc, snes, neogeo, zx, zxnext): the same board steps | board |
 | S10 | P7 | the scan-out's line length per System Mode clock and standard (2004 / 2080 / 2016 / 2094 ... sys_clk) and the centred window (D22), in the host and every copy (the table in the code, yosys parse); board: the Apple IIe's and the PET's menu straight | code, board |
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
+| S12 | D24 | bench: a machine that stalls (NES-like without catch-up: light, heavy, a two-field pause; Amiga-like with catch-up and lost ticks; the small distributed ring of the SNES and Neo Geo): every output line has the replay's length, the samples come out complete and in order, blank lines only before the stream's vsync, the replay starts again after a pause | `ci/sims.txt` (`cores/nes/sim/run_retime.sh`) |
+| S13 | D24 | board: the NES, SNES, Neo Geo and ZX Next scrolling without sideways lines, the A500 and A1200 game picture steady (no black, no flashing), RGB and composite, the Sony and the 1702 | board |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -306,8 +308,15 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   plain crossing `av_xclk.v`: the machine writes its lines into a buffer of a few lines; the port's raster runs in sys_clk with a fixed
   line length that never stops and reads two or three lines behind; when the machine has fallen behind at a frame's end, the port puts
   one more blank line into the vertical blank. The buffer is block RAM where there is room (NES, ZX Next), distributed where there is
-  none (SNES, Neo Geo: 75 of 75 tiles after P7). A SNES interlaced screen goes out as 240p. Board: the scrolling NES, SNES and Neo Geo
-  without the sideways lines.
+  none (SNES, Neo Geo: 75 of 75 tiles after P7). Board: the scrolling NES, SNES and Neo Geo without the sideways lines.
+  **Amended the same evening: the Amigas too** (Alex, after the A500 and A1200 showed the menu but a black or flashing game picture;
+  translated: "but why didn't you fix the picture at the same time?! that only takes longer again ... what is the cause of it on the
+  Amiga?" and, with the A500 video, "Yes. A500 does a bit but only flaky"). Same cause: `amiga_ce.v` stops the whole machine on a chip RAM
+  miss and pays the ticks back later at up to 10/9 of the rate, so a line gets longer and later shorter; `av_guard` drops the port for
+  every line outside 15.0-16.5 kHz and needs two good fields back (the black and blue alternation of the video). The retimer stores
+  samples, not pictures, so interlace and the vsync lines' serrations go out as the machine made them (the "240p" of the first text
+  is gone). The line length (§5 "D24 retimer"): the Amigas the nominal one (their ticks are caught up), the four others the machine's
+  mean line of the last two fields (their stalls are never caught up, the field gets longer).
 - **D25 (Alex, 2026-11-29, board S9, the C128 showing the VDC on HDMI and the VIC on the Sony; translated: "There is only one output for
   analogue. It must be in step with HDMI."): the A/V port shows the picture HDMI shows.** For the C128: while HDMI shows the VDC (MON_SEL
   b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
@@ -605,7 +614,7 @@ the core's extras), `core_toml --check`, `check_large_copies`, `layers_check`, `
 | zxnext | `o_RGB`, `o_RGB_HS_n`/`VS_n`/`BK_n` at the dot strobe (`zxn_core.v:212,268-273`), `mono/zxnext_avout.v` through `trx/av_xclk.v` from cpu_clk | 15.6 kHz, 50 / 60 Hz (the scan doubler is not in this port) |
 | pet | no 15 kHz raster (`pet_vid.v:39`: 800 dots a line at 39.4 kHz): the host's scan-out `av_rgb.v` in its copy (with host/'s `hdmi_out.v`, `pix_layer.v`, `mode_req.v`), the standard from the PET's 50/60 Hz setting (`av_v60`) | 312 / 263 lines from the frame buffer, 400 source lines averaged to 200 |
 
-`av_xclk.v` (an 8-entry async FIFO, one write per dot, one sys_clk of edge jitter) is a copy in the `trx/` of each core that needs it, not
+`av_xclk.v` (an 8-entry async FIFO, one write per dot, one sys_clk of edge jitter; replaced by `av_retime.v` in D24, §5 "D24 retimer") is a copy in the `trx/` of each core that needs it, not
 in `cores/common`: a new file there changes the host pin (T94 D13) and would route the host again. Known behaviour for the board: a
 stopped machine (Freeze, a System Mode switch, a pause) stops its raster, the guard turns the port black; memory stalls (SNES, NES,
 Neo Geo, Next, the Amiga's elastic ce28) stretch native lines and may show as line jitter. Not proven: Vivado room and timing per core,
@@ -755,3 +764,69 @@ calls it with `mon80`. The comments of `c128_avout.v` and `top.v` say so (commen
 layer bit set, kept over a menu close and a mode write, cleared for the VIC) 109 checks, 0 failed; `test_c128` (review: that every
 picture change of the C128 asks for the bit: Picture shown both ways, the monitor-switch key both ways) 7228 checks, 0 failed;
 `test_c128pic` passes; the board part open.
+
+### D24 retimer (2026-11-29 evening, on t259-retime, branched from t259-p7)
+
+`av_retime.v` (one file, six byte-identical copies: `cores/{nes,snes,neogeo,zxnext}/trx/`, `cores/amiga/rtl/trx/`, `cores/amiga1200/rtl/`, the
+last one the A1200's own: `core_sources.tcl` takes it out of the A500 list) replaces `av_xclk.v` with the same ports.
+
+- Write side: one sample per strobe, `{hs, vs, cs, de, R, G, B}` with CW bits a colour, into a ring of 2^AW; the write pointer crosses as Gray code.
+- Read side (sys_clk): SPL samples a line (counted between two rising hs on the write side) spread over LP clocks by a Bresenham accumulator
+  that starts again at every line start, so every line out has LP clocks. LP: MODE 2 = the machine's mean line over two fields
+  (clocks between three vsyncs / its lines, a 21-step divider) less 1; MODE 1 = SPL + SPL x 7282 / 65536 (= x 10/9, the Amigas' nominal);
+  The shortest line of a field (the pace without stalls) was the first choice for the four: it piles up the whole stall of a field in the
+  ring every field, and the bench's heavy NES load (3.4 %) ran an 8192 ring dry (`FAIL underrun/overrun at line 391 (fill 1)`); taken out.
+- The replay lags by TARGET samples. Before the stream line three lines ahead of its vsync it puts in blank lines (the machine's measured hs
+  width, no picture) while fewer than TARGET samples wait, at most 16 a field.
+- An underrun (a pause, a reset) or an overrun: the line in progress goes on blank to its own end, blank lines follow, the replay starts
+  again at a line start once TARGET samples wait (priming drops what is above TARGET, and after a jump waits for a sample without hs).
+- SPL is the larger count of the last two lines. A line with another count than SPL (the NES's short line at NTSC, the NTSC Amiga's
+  long and short lines) comes out longer or shorter by its samples, as the machine makes it (about 0.3 %); accepted, not in the bench.
+
+| Core | Strobe | AW / CW / TARGET / RAM / MODE | Estimate |
+|---|---|---|---|
+| NES | `ax_we` (dot, 5.37 MHz) | 13 / 6 / 4096 / block / 2 | 6 tiles (33.5 -> 39.5) |
+| SNES | `ev_p` | 11 / 5 / 1024 / distributed / 2 | about 1000 LUT (75 tiles used) |
+| Neo Geo | `ce_pix` (6 MHz, clk48) | 12 / 5 / 2048 / distributed / 2 (11 / 1024 until 2026-11-30) | measured 1351 LUT at 11 (832 as RAM; the core 27019 of 32600, 75 of 75 tiles); `av_guard` LINE_MIN 14000 as the NES and SNES |
+| ZX Next | `dot` (14 MHz) | 14 / 3 / 8192 / block / 2 | 7 tiles (55.5 -> 62.5) |
+| A500 | `ce28` | 14 / 4 / 8192 / block / 1 | 8 tiles (51 -> 59) |
+| A1200 | `ce28` | 14 / 6 / 8192 / block / 1 | 11 tiles (51 -> 62) |
+
+The Amigas sample in sys_clk on ce28 (their av_* were registered in sys_clk every clock before). Their 31 kHz modes give LP under 1600
+clocks, so no output, and the guard keeps the port off as before.
+
+Bench S12 (`sh cores/nes/sim/run_retime.sh`, iverilog, 10 variants, 14 min on the Mac): `PASS run_retime`, e.g.
+`[HEAVY] lines 2803, line period 2072 rclk, inserts 1, LP 2060, SPL 341, started 1, runs dry 0, running at the end 1 PASS tb_av_retime`,
+`[SMALL HEAVY] ... LP 2060 ... runs dry 0 ... PASS`, `[AMIGA HEAVY] lines 3746, line period 2017 rclk, inserts 2, LP 2017, SPL 1816 ... PASS`,
+`[AMIGA PAUSE] ... runs dry 1, running at the end 1 PASS`.
+
+Review (sonnet, before the push), fixed: an underrun on a line's last tick made that line one tick long; one odd line moved SPL for the
+next; after an overrun jump the replay could start inside an hs pulse. Answered: the bound is TARGET + SPL < 2^AW - 16 (SNES hires, SPL
+680: 1704 < 2032).
+
+Not proven: the real stall statistics of the four cores (the bench uses random stalls: 0.85 % and 3.4 % of the time for the NES-like
+machine, about 1.6 % and 10.8 % with catch-up for the Amiga-like one); a 1024 ring (the first SNES / Neo Geo size) overran at the
+bench's stall spread, 2048 did not. Board: S13.
+
+Runs: 46306902411 cancelled twice by Lint (tree) (the bench `av_retime` had no owner in `ci/sims.lane`, fixed in 7b29e7ce). Run
+46310015947: A500, A1200, NES, Neo Geo and ZX Next routed; the SNES missed timing, WNS -0.088 ns after both placements, cpu_mmcm
+(10 ns), `l2/snes/audio/cr/a_w1` -> the input register of the cubic's first multiplier, 14 levels (9 CARRY4): `a = 3 (p1 - p2) + p3 - p0`,
+four adders in one clock, a path the retimer did not touch (its distributed RAM moved the placement). Fix: `snes_cubic` sums a's two
+parts over two clocks as it already did b's (run 1093); the result comes one clock later (10 instead of 9; the pair is taken only after
+12 quiet clocks). Proof: an iverilog bench of the old module against the new, 19,979 random inputs, the new output equals the old one a
+clock later, 0 differ (scratch bench, not in the tree).
+
+**S13 and S14 on the board (Alex, 2026-11-30; the .cor files of run 46316918312: NES, SNES, Neo Geo, ZX Next, A500, A1200, C128).**
+Alex (translated): "Everything is ok now with the A/V out, except Metal Slug. The picture comes." S14 (the C128's VDC on the A/V port)
+and S13 pass for the NES, SNES, ZX Next, A500 and A1200; the Neo Geo's Metal Slug is open (what it does is still to be described).
+
+**Neo Geo, Metal Slug (board 2026-11-30, the .cor of run 46316918312).** Alex (translated): "Sits too high overall, and at the bottom
+something flickers through, or after menu on/off it is black." The day before, without the retimer, Metal Slug filled the screen. Read
+as: the ring of 2048 (2.6 lines either side of the lag of 1024 at 384 pixels a line) is smaller than Metal Slug's stalls; it overruns
+(`ovr`: the replay jumps to TARGET behind the writer, lines are lost) and the picture moves up by the lost lines, by another number each
+field. Not measured (no counter of the ring on the board). Alex asked whether the ring is in the DDR2 (translated: "8192 bytes of buffer?
+Is it in the DDR2? There should be room there"): no, it is in the FPGA's LUTs; the Neo Geo's stalls are its own waits on the DDR2 (the
+ROM cache), so a ring there adds traffic to the cause and needs a port of its own; 8192 in LUTs is about 4000 LUT more (95 %). Decided
+(Alex: "Versuchen wir es", to: 4096 with a lag of 2048, about 1350 LUT more): `AW 12`, `TARGET 2048` (5.3 lines either side).
+Alex (2026-11-30, translated: "ok, but the rest can go to main"): P7, D24 and D25 go to integration and on to main with the Neo Geo's
+Metal Slug open (S13 for the Neo Geo); the 4096 ring rides along in the same branch once its run is green.

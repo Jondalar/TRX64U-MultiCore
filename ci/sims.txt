@@ -147,6 +147,8 @@
 3|atari_disk_slow|7200|sh cores/atari800/sim/disk/run.sh slow
 2|nes_l2|900|sh cores/nes/sim/run_l2.sh
 1|nes_padswap|300|sh cores/nes/sim/run_padswap.sh
+# T259 D24 S12 (iverilog, about 11 min): av_retime against stalling machines, 10 variants; the six copies must equal cores/nes/trx/av_retime.v
+2|av_retime|1800|sh cores/nes/sim/run_retime.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
 1|null_regs|300|sh cores/null/sim/run.sh
 # T103 c64u (iverilog, seconds): the core's cw_* window (c64u_io + c64u_sys, the cartridge descriptor included); its mutation controls must end in FAIL.

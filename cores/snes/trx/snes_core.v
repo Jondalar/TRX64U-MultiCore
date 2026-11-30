@@ -295,7 +295,9 @@ module snes_core #(
     // the A/V port's raster (T259 P6): the PPU's own picture before the frame writer, as it makes it - the samples the frame writer takes (both halves
     // of a high-resolution dot, the main pixel of a low-resolution one), with the PPU's HSYNC and VSYNC (PPU.vhd: high = active, 23 dots and 3 lines; in
     // an interlaced field VSYNC starts half a line later, VSYNC_I_HSTART) and its window HDE and VDE. 262 / 263 lines at 60 Hz, 312 / 313 at 50 Hz (the
-    // machine's PAL setting), 224 or 239 lines of picture, interlace as the PPU runs it. The composite sync is HSYNC or VSYNC. Crossed into sys_clk.
+    // machine's PAL setting), 224 or 239 lines of picture, interlace as the PPU runs it. The composite sync is HSYNC or VSYNC. Into sys_clk through
+    // trx/av_retime.v (T259 D24): a ring of 2048 samples in distributed RAM (the block RAM is full; 5 bits a colour, the PPU's own depth),
+    // replayed at the machine's mean line, so a cache miss that holds the machine no longer makes a line longer.
     reg  [23:0] ax_rgb = 24'd0;
     reg         ax_hs = 1'b0, ax_vs = 1'b0, ax_de = 1'b0;
     always @(posedge cpu_clk)
@@ -303,7 +305,7 @@ module snes_core #(
             ax_rgb <= {rgb_out[7:0], rgb_out[15:8], rgb_out[23:16]};
             ax_hs <= hsync; ax_vs <= vsync; ax_de <= hde & vde;
         end
-    av_xclk avx (.wclk(cpu_clk), .we(ev_p), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
+    av_retime #(.AW(11), .CW(5), .TARGET(1024), .RAM("distributed"), .MODE(2)) avx (.wclk(cpu_clk), .we(ev_p), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
                  .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops

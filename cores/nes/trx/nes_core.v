@@ -268,8 +268,9 @@ module nes_core #(
     // the A/V port's raster (T259 P6): the PPU's own picture before the frame writer, as it makes it - every dot (px_q, the frame writer's strobe) with
     // its colour, the PPU's hsync and vsync (ppu.sv: high = active; dots 278..302 of the line, three lines from 244 at NTSC, 269 at PAL and Dendy) and
     // its blanking (dots 269..326, the vblank lines): the whole 283-dot window with its borders, 341 dots a line, 262 lines (the odd frame's short
-    // line at NTSC) or 312 (PAL, Dendy). The colour is nes_pal's RGB565 widened by bit repetition. The composite sync is hsync or vsync. Crossed into
-    // sys_clk.
+    // line at NTSC) or 312 (PAL, Dendy). The colour is nes_pal's RGB565 widened by bit repetition. The composite sync is hsync or vsync. Into sys_clk
+    // through trx/av_retime.v (T259 D24): a ring of 8192 dots (6 bits a colour: green whole, red and blue within 3/255), replayed at the machine's mean line, so a
+    // cache miss that holds the machine no longer makes a line longer.
     reg  [23:0] ax_rgb = 24'd0;
     reg         ax_hs = 1'b0, ax_vs = 1'b0, ax_de = 1'b0, ax_we = 1'b0;
     always @(posedge cpu_clk) begin
@@ -279,7 +280,7 @@ module nes_core #(
             ax_hs <= nes_hsync; ax_vs <= nes_vsync; ax_de <= ~(nes_hblank | nes_vblank);
         end
     end
-    av_xclk avx (.wclk(cpu_clk), .we(ax_we), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
+    av_retime #(.AW(13), .CW(6), .TARGET(4096), .MODE(2)) avx (.wclk(cpu_clk), .we(ax_we), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
                  .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops

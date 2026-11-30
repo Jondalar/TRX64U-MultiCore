@@ -5,9 +5,9 @@
 // parameters) or stopped (the freeze).
 //
 // The machine runs on cpu_clk (100 MHz) with enables (zxn_clk.v), av_port on sys_clk (its subcarrier comes from the System Mode's clock), so the
-// dots cross here through trx/av_xclk.v: one write per dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late,
-// zxn_core.v), sys_clk takes each as it arrives and holds it until the next: the raster keeps its timing to one sys_clk (about 31 ns). The
-// machine's stalls (a cache miss holds the master clock, zxn_mem.v) delay the dots, and the raster with them.
+// dots cross here through trx/av_retime.v (T259 D24): one write per dot (the frame writer's strobe, a 14 MHz CLK_14 edge two cpu_clk late,
+// zxn_core.v) into a ring of 16384 dots (3 bits a colour, the machine's own), replayed in sys_clk at the machine's mean line. The machine's
+// stalls (a cache miss holds the master clock, zxn_mem.v) delay the dots but no longer the lines.
 //
 // The mode is mode_req's 0x4F0A b1:0 (mono/host/mode_req.v, written by the core app; 0 off, 1 RGB, 2 S-Video + composite, 3 off), crossed into clk
 // here. PAL or NTSC is the raster's rate (D8): a field of fewer than 288 lines (between two rising edges of vs) goes out as NTSC, else PAL; vmode
@@ -30,11 +30,11 @@ module zxnext_avout (
     output wire [7:0]  av_r, av_g, av_b,    // the DAC words in the names map (AVID_R/G/B[9:2]), av_port's I/O flops
     output wire        av_syn_n, av_fb
 );
-    // ---- the crossing (trx/av_xclk.v): the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
+    // ---- the crossing (trx/av_retime.v): the syncs high in the pulse, the composite sync their xor, the window, 8 bit a colour
     wire [2:0]  r3 = rgb9[8:6], g3 = rgb9[5:3], b3 = rgb9[2:0];
     wire        x_hs, x_vs, x_cs, x_de;
     wire [23:0] x_rgb;
-    av_xclk xclk (
+    av_retime #(.AW(14), .CW(3), .TARGET(8192), .MODE(2)) xclk (
         .wclk(mclk), .we(dot), .hs(~hs_n), .vs(~vs_n), .cs(hs_n ^ vs_n), .de(bk_n),
         .rgb({r3, r3, r3[2:1], g3, g3, g3[2:1], b3, b3, b3[2:1]}),
         .rclk(clk), .hs_o(x_hs), .vs_o(x_vs), .cs_o(x_cs), .de_o(x_de), .rgb_o(x_rgb)
@@ -57,7 +57,8 @@ module zxnext_avout (
         else if (hs_r && !hs_d && ln != 10'h3FF) ln <= ln + 10'd1;
     end
     wire ok;
-    // T259 P6: the band starts at 14 kHz, not 15: a memory stall holds this machine's tick and is never paid back, so a 60 Hz line
+    // T259 P6: the band starts at 14 kHz, not 15: a memory stall holds this machine's tick and is never paid back (D24: av_retime replays the
+    // machine's mean line, its stalls included), so a 60 Hz line
     // (about 2081 sys_clk) can run past the default 2133-clock limit and the guard would black the port out for two fields
     av_guard #(.LINE_MIN(14000)) guard (.clk(clk), .hs(hs_r), .vs(vs_r), .ok(ok));
     // DSP = 1, as the host, the C128 and the C64SCPU (D14); the LUT variant costs about 520 LUT more (T259 5)

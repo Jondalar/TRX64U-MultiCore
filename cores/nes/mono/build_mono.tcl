@@ -70,7 +70,7 @@ read_verilog [list $hd/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/h
   $hd/cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v $hd/pix_layer.v $hd/av_rgb.v $hd/c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
 read_vhdl -library work $gvhdl
-# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_xclk (the machine's raster into sys_clk) is trx/av_xclk.v, read with trx/
+# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_retime (the machine's raster into sys_clk at a steady line, T259 D24) is trx/av_retime.v, read with trx/
 read_verilog [list $common/av_port.v $common/av_guard.v]
 
 # layer 2: the machine as tools/nes_gen.py makes it (gen/: SystemVerilog, and the 6502 as Verilog), our glue (trx/); layer2_nes.v becomes the module "layer2" that top.v

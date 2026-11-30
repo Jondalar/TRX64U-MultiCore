@@ -13,33 +13,36 @@ module snes_cubic (
     input  wire               clk,
     input  wire signed [15:0] p0, p1, p2, p3,   // four neighbours; the result lies between p1 and p2
     input  wire        [15:0] x,                // 0 .. 65535 = p1 .. p2
-    output reg  signed [17:0] y = 18'sd0        // 9 clocks behind the inputs
+    output reg  signed [17:0] y = 18'sd0        // 10 clocks behind the inputs
 );
-    // The inputs are registered here first and b's four terms are summed over two clocks (run 1093: WNS -0.019 ns, r2_reg -> m2, 14 levels).
+    // The inputs are registered here first and b's four terms are summed over two clocks (run 1093: WNS -0.019 ns, r2_reg -> m2, 14 levels);
+    // a's two parts likewise since T259 D24 (run 46310015947: WNS -0.088 ns, a_w -> m1's input register, 4 adders, 14 levels).
     reg signed [15:0] p0r = 16'sd0, p1r = 16'sd0, p2r = 16'sd0, p3r = 16'sd0;
     reg        [15:0] xr = 16'd0;
     // y = p1 + x/2 * ((p2 - p0) + x * ((2 p0 - 5 p1 + 4 p2 - p3) + x * (3 (p1 - p2) + p3 - p0)))
-    wire signed [19:0] a_w = 3 * ($signed({{4{p1r[15]}}, p1r}) - $signed({{4{p2r[15]}}, p2r})) + $signed({{4{p3r[15]}}, p3r}) - $signed({{4{p0r[15]}}, p0r});
+    wire signed [19:0] ap_w = 3 * ($signed({{4{p1r[15]}}, p1r}) - $signed({{4{p2r[15]}}, p2r}));
+    wire signed [19:0] aq_w = $signed({{4{p3r[15]}}, p3r}) - $signed({{4{p0r[15]}}, p0r});
     wire signed [19:0] bp_w = 2 * $signed({{4{p0r[15]}}, p0r}) - 5 * $signed({{4{p1r[15]}}, p1r});
     wire signed [19:0] bq_w = 4 * $signed({{4{p2r[15]}}, p2r}) - $signed({{4{p3r[15]}}, p3r});
     wire signed [19:0] c_w = $signed({{4{p2r[15]}}, p2r}) - $signed({{4{p0r[15]}}, p0r});
-    reg signed [19:0] bp1, bq1;
-    reg signed [19:0] a1, c1, b2, c2, u3, c3, c4, v5, t1, t2;
-    reg signed [15:0] q1, q2, q3, q4, q5, q6;
+    reg signed [19:0] ap1, aq1, bp1, bq1;
+    reg signed [19:0] c1, a2, b2, c2, b3, c3, u4, c4, c5, v6, t1, t2;
+    reg signed [15:0] q1, q2, q3, q4, q5, q6, q7;
     reg        [15:0] x1, x2, x3, x4, x5, x6;
     reg signed [19:0] t3;
-    wire signed [36:0] m1 = a1 * $signed({1'b0, x1});
-    wire signed [36:0] m2 = u3 * $signed({1'b0, x3});
-    wire signed [36:0] m3 = v5 * $signed({1'b0, x5});
+    wire signed [36:0] m1 = a2 * $signed({1'b0, x2});
+    wire signed [36:0] m2 = u4 * $signed({1'b0, x4});
+    wire signed [36:0] m3 = v6 * $signed({1'b0, x6});
     always @(posedge clk) begin
         p0r <= p0; p1r <= p1; p2r <= p2; p3r <= p3; xr <= x;
-        a1 <= a_w; bp1 <= bp_w; bq1 <= bq_w; c1 <= c_w; q1 <= p1r; x1 <= xr;
-        t1 <= m1 >>> 16; b2 <= bp1 + bq1; c2 <= c1; q2 <= q1; x2 <= x1;
-        u3 <= b2 + t1; c3 <= c2; q3 <= q2; x3 <= x2;
-        t2 <= m2 >>> 16; c4 <= c3; q4 <= q3; x4 <= x3;
-        v5 <= c4 + t2; q5 <= q4; x5 <= x4;
-        t3 <= m3 >>> 16; q6 <= q5; x6 <= x5;
-        y <= $signed({{2{q6[15]}}, q6}) + (t3 >>> 1);
+        ap1 <= ap_w; aq1 <= aq_w; bp1 <= bp_w; bq1 <= bq_w; c1 <= c_w; q1 <= p1r; x1 <= xr;
+        a2 <= ap1 + aq1; b2 <= bp1 + bq1; c2 <= c1; q2 <= q1; x2 <= x1;
+        t1 <= m1 >>> 16; b3 <= b2; c3 <= c2; q3 <= q2; x3 <= x2;
+        u4 <= b3 + t1; c4 <= c3; q4 <= q3; x4 <= x3;
+        t2 <= m2 >>> 16; c5 <= c4; q5 <= q4; x5 <= x4;
+        v6 <= c5 + t2; q6 <= q5; x6 <= x5;
+        t3 <= m3 >>> 16; q7 <= q6;
+        y <= $signed({{2{q7[15]}}, q7}) + (t3 >>> 1);
     end
 endmodule
 
@@ -108,7 +111,7 @@ module snes_audio #(
     always @(posedge clk) begin
         rq_s <= {rq_s[1:0], rq};
         if (rq_s[2] != rq_s[1]) pend <= 1'b1;
-        if (pend && settle >= 5'd12 && !(rq_s[2] != rq_s[1])) begin       // the pipeline (9 clocks) has seen no new pair for 12 clocks
+        if (pend && settle >= 5'd12 && !(rq_s[2] != rq_s[1])) begin       // the pipeline (10 clocks) has seen no new pair for 12 clocks
             pend <= 1'b0;
             hands <= hands + 16'd1;
             pk_v <= 1'b1;                                            // the peak follows from the registered pair, two clocks later (run 1091: -0.141 ns from cl/y into pk_out)
