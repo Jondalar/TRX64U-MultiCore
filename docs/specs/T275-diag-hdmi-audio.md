@@ -57,7 +57,8 @@ Agreed with Alex 2026-11-30 ("ja").
 
 ## §4 Out
 
-To be decided with Alex.
+- **The fix of the cores (Alex, 2026-11-30: "Eigene Spec", own spec).** What the diag finds is carried into the host's encoder
+  (`host/hdmi_enc`) and every core's copy by a spec of its own, once the result is known; T275 changes only the diag core.
 
 ## §5 Build notes
 
