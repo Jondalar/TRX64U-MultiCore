@@ -93,7 +93,7 @@ public:
     {
         char both[800];
         const char *skip = lib_board_skipped();
-        if (skip[0]) {
+        if (skip[0] && !strstr(text, skip)) {      // the "Libraries skipped" message itself is the sentence
             snprintf(both, sizeof(both), "%s\n\n%s", text, skip);
             text = both;
         }
