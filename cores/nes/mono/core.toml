@@ -3,7 +3,7 @@
 # modules. GPL v3 (cores/nes/rtl/NOTICE).
 id           = "nes"
 name         = "Nintendo Entertainment System"
-version      = "0.0.1"
+version      = "0.1.0"
 contract     = 2
 app          = "blueprint"     # the generic core application; the NES's record is nes_desc: its own app cores/nes/app (T239.5 D15), not Gideon's application
 order        = 8               # after the Atari 800 XL (4), C16 (7); core order of docs/todo/T79.md
