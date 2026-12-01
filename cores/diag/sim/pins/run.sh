@@ -29,7 +29,7 @@ wiring() { # top layer2
   grep -q 'diag_slot_pads slot_pads (.SLOT_ADDR(SLOT_ADDR), .SLOT_DATA(SLOT_DATA), .SLOT_RWn(SLOT_RWn), .port_off(port_off),' "$1" &&
   grep -q '\.SLOT_DATA(slot_d_i),' "$1" &&
   ! grep -v '^ *//' "$1" | grep -v 'diag_pads kbjoy_pads' | grep -v 'inout  wire \[4:0\] KBJOY_1_JOY' | grep -q 'KBJOY_[12]_JOY\[\|KBJOY_[12]_JOY[,)]' &&
-  grep -q '\.pins_async(dg_in), \.dg_en(dg_en), \.dg_o(dg_o), \.dg_z(dg_z),' "$2" && grep -q '\.dc(dg_dc)' "$2" &&
+  grep -q '\.pins_async(dg_in), \.dg_en(eg_en), \.dg_o(eg_o), \.dg_z(dg_z),' "$2" && grep -q 'pot_pin_mux potmux (.use_pot(pot_c\[0\]), .e_en(eg_en), .e_o(eg_o),.*\.o_en(dg_en), \.o_o(dg_o));' "$2" && grep -q '\.dc(dg_dc)' "$2" &&
   grep -q '\.e_en(e_en), \.e_addr(e_addr), \.e_cmd(e_cmd), \.e_wdf_data(e_wdf_data), \.e_wdf_mask(e_wdf_mask), \.e_wdf_wren(e_wdf_wren),' "$2" &&
   grep -q '\.e_rdy(e_rdy), \.e_rd_valid(e_rd_valid), \.e_rd_data(c_rd_data)' "$2" && grep -q '\.calib(ddr_calib)' "$2"
 }

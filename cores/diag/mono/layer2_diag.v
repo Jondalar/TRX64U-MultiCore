@@ -144,6 +144,12 @@ module layer2_diag (
     input  wire [4:0] machine_ctl,
     input  wire [1:0] mc_halt_s,
     input  wire mclk,
+    // T275: the HDMI audio variants and the encoder's snapshot (diag_regs 0E0-0F5; hdmi_out.v aud_*)
+    output wire [4:0] aud_cfg,
+    output wire aud_req_tgl,
+    output wire aud_clr_tgl,
+    input  wire aud_ack_tgl,
+    input  wire [143:0] aud_hold,
     input  wire mclk_rst,
     output wire [3:0] pix_color,
     output wire [9:0] pix_x,
@@ -290,6 +296,18 @@ module layer2_diag (
         .dis_o(pot_dis_o), .dis_en(pot_dis_en), .adj_o(pot_adj_o), .adj_en(pot_adj_en),
         .cnt(pot_cnt), .xing(pot_xing), .disend(pot_disend), .periods(pot_periods), .live(pot_live), .phase(pot_phase)
     );
+    // T275 S4: the test noise of the HDMI audio test, in the mclk domain, one new pair per I2S frame; it is the core's audio, so the master volume and the tone preset apply as for every core.
+    // A 32 bit LFSR (taps 32, 22, 2, 1); the left channel takes its low 16 bits, the right its high 16, at -18 dBFS.
+    wire [1:0] aud_noise;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] nz_a = 2'd0, nz_b = 2'd0;
+    reg [31:0] nz = 32'h1ACE1234;
+    always @(posedge mclk) begin
+        nz_a <= aud_noise;
+        nz_b <= nz_a;
+        if (audio_sample_en) nz <= {nz[30:0], nz[31] ^ nz[21] ^ nz[1] ^ nz[0]};
+    end
+    assign audio_l = nz_b[0] ? $signed({{3{nz[15]}}, nz[15:0], 5'd0}) : 24'sd0;
+    assign audio_r = nz_b[1] ? $signed({{3{nz[31]}}, nz[31:16], 5'd0}) : 24'sd0;
     diag_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(usr_access), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
@@ -299,6 +317,7 @@ module layer2_diag (
         .fifo_q(e_fq), .fifo_level(e_lvl), .fifo_rd(e_rd),
         .live(e_live), .drv_en(dg_en), .guard_now(e_gnow), .cap_rst(e_caprst), .av_cfg(av_cfg),
         .e_we(r_we), .e_off(r_off), .e_wd(r_wd), .e_wack(r_wack),
+        .aud_cfg(aud_cfg), .aud_noise(aud_noise), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
         .pot_ctrl(pot_c), .pot_cnt(pot_cnt), .pot_xing(pot_xing), .pot_disend(pot_disend), .pot_live(pot_live), .pot_phase(pot_phase), .pot_periods(pot_periods),
         .cap_sel(c_sel), .cap_st({3'b000, c_rdvalid, c_rdbusy, c_over, c_idle, c_sampling}), .cap_count(c_count), .cap_lost(c_lost), .cap_lines({12'd0, c_lines}),
         .rd_start(c_rdstart), .rd_line_ix(c_rdix), .rd_valid_i(c_rdvalid), .rd_data(c_rddata)
@@ -382,8 +401,6 @@ module layer2_diag (
     assign ap_addr = 16'd0;
     assign ap_req = 1'b0;
     assign ap_wdata = 8'd0;
-    assign audio_l = 24'sd0;
-    assign audio_r = 24'sd0;
     assign c64_ce = 1'b1;               // the enable of the host's c64_gclk gate: 0 would stop that clock
     assign c64_halted = 1'b0;
     assign c64_leds = 5'd0;

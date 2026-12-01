@@ -61,6 +61,10 @@ size = 0x10
     name = "pot"
     shift = 5
     bits = 1
+    [[block.property.field]]
+    name = "aud"
+    shift = 6
+    bits = 1
   [[block.property]]
   name = "build"
   offset = 0x08
@@ -574,3 +578,116 @@ size = 0x10
   width = 8
   count = 16
   dir = "r"
+
+# 0E0-0F5: the HDMI audio variants and what the diag core's encoder sends (T275, hdmi_enc of cores/diag/mono/host, aud_mon.v). cfg picks the stream's parts (all 0 = the stream of every other core), noise plays
+# white noise on the left / right / both channels (after the volume, so it does not depend on F5), snap asks the encoder side for a snapshot of its measurements (busy reads 1 until it is taken), clr
+# restarts the CTS minimum and maximum; the rest is the snapshot (little endian bytes).
+[[block]]
+name = "aud"
+module = "diag_regs"
+owner = "core"
+address = 0x101A00E0
+size = 0x16
+  [[block.property]]
+  name = "cfg"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "rate"
+    shift = 0
+    bits = 2
+    [[block.property.field]]
+    name = "cts_fix"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "ainfo_off"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "cts_nom"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "noise"
+  offset = 0x01
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "snap"
+  offset = 0x02
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "busy"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "clr"
+  offset = 0x03
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "cts_now"
+  offset = 0x04
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "cts_min"
+  offset = 0x07
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "cts_max"
+  offset = 0x0A
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "n"
+  offset = 0x0D
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "src_rate"
+  offset = 0x0F
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "enc_rate"
+  offset = 0x11
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "mode"
+  offset = 0x13
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "vic"
+  offset = 0x14
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "flags"
+  offset = 0x15
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "hdmi"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "acr_seen"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "rates_ok"
+    shift = 2
+    bits = 1

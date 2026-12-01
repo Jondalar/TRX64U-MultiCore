@@ -69,7 +69,7 @@ module tb_pot;
         #200;
         // ---- registers: reset, readback, adj 3 -> 0, DCAPS ----
         rdb(12'h090); check(rv == 8'h00, "POT_CTRL resets to 0");
-        rdb(12'h006); check(rv == 8'h3F, "DCAPS b5 (POT block) is set");
+        rdb(12'h006); check(rv == 8'h7F, "DCAPS b5 (POT block) and b6 (HDMI audio variants) are set");
         wr(12'h090, 8'h0C); rdb(12'h090); check(rv == 8'h00, "adj 3 writes as 0");
         wr(12'h090, 8'h7F); rdb(12'h090); check(rv == 8'h73, "CTRL readback: all bits, adj 3 -> 0 gives 0x73");
         wr(12'h090, 8'h00);

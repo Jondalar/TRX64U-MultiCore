@@ -1416,6 +1416,10 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
+    // T275: the diag core's HDMI audio variants (layer 2 registers 0E0-0F5) and the encoder's snapshot
+    wire [4:0]  aud_cfg;
+    wire        aud_req_tgl, aud_clr_tgl, aud_ack_tgl;
+    wire [143:0] aud_hold;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1434,6 +1438,7 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
@@ -1693,6 +1698,7 @@ module top #(
         .audio_l(l2_audio_l),
         .audio_r(l2_audio_r),
         .audio_sample_en(audio_sample_en),
+        .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
         .adc_sdo(AUDIO_SDO),
         .adc_bclk(i2s_bclk),
         .adc_lrck(i2s_lrck),

@@ -86,6 +86,12 @@ module hdmi_out #(
     input  wire [47:0] snd_hold,
     input  wire        snd_tgl,
 
+    // T275: the audio variants of the diag core's encoder and what it sends (aud_mon.v); aud_cfg {cts_nom, ainfo_off, cts_fix_en, fs_sel[1:0]} is cpu_clk and static, the toggles are cpu_clk
+    input  wire [4:0]  aud_cfg,
+    input  wire        aud_req_tgl, aud_clr_tgl,
+    output wire        aud_ack_tgl,
+    output wire [143:0] aud_hold,
+
     // status
     output wire        gt_ready,
     output wire        video_locked_s,   // clk50: the picture is up (and locked to the VIC where the VIC path is in use)
@@ -236,6 +242,20 @@ module hdmi_out #(
         if (snd_tgl_s[2] != snd_tgl_s[1]) hdmi_snd <= snd_hold;
     end
     wire hdmi_sample_en;
+    (* ASYNC_REG = "TRUE" *) reg [4:0] aud_cfg_a = 5'd0, aud_cfg_b = 5'd0;
+    always @(posedge pix_clk) begin aud_cfg_a <= aud_cfg; aud_cfg_b <= aud_cfg_a; end
+    // T275: the standard pixel clock of each row (the rows' own hm_rate is the C64-locked one, up to 0.3 % off it), for the CTS variant "nominal"
+    function [31:0] nom_rate(input [3:0] m);
+        case (m)
+        4'd0: nom_rate = 32'd27000000;  4'd1: nom_rate = 32'd74250000;  4'd2: nom_rate = 32'd148500000;
+        4'd6: nom_rate = 32'd25175000;  4'd7: nom_rate = 32'd74250000;  4'd8: nom_rate = 32'd148500000;
+        4'd9: nom_rate = 32'd40000000;  4'd10: nom_rate = 32'd65000000; 4'd11: nom_rate = 32'd108000000;
+        default: nom_rate = 32'd0;
+        endcase
+    endfunction
+    wire [31:0] rate_nom = nom_rate(m_mode);
+    wire acr_sent;
+    wire [19:0] acr_n, acr_cts;
 
     // ---- the encoder: the chain's outputs are registers that change on the edge ending a `ce` clock; the frame constants are the mode's, in
     // pixels. ce_enc also runs while the timing is reset (ce is low then) so that the encoder's reset reaches its registers.
@@ -246,7 +266,7 @@ module hdmi_out #(
     wire [10:0] e_ey = m_yact0 + m_vact;
     hdmi #(
         .DVI_OUTPUT(1'b0), .IT_CONTENT(1'b1), .VIDEO_ID_CODE(0), .VIDEO_RATE(165_000_000), .RUNTIME(1), .MAX_PACKETS(3),
-        .AUDIO_RATE(48_000), .AUDIO_BIT_WIDTH(24),
+        .AUDIO_BIT_WIDTH(24),
         .BIT_WIDTH(12), .BIT_HEIGHT(11),
         .VENDOR_NAME(64'h5452583634000000),                        // "TRX64"
         .PRODUCT_DESCRIPTION(128'h43363420556C74696D61746500000000), // "C64 Ultimate"
@@ -258,7 +278,14 @@ module hdmi_out #(
         .sx_e(e_sx), .fw_m1(e_fwm1), .sy_e(e_sy), .ey_e(e_ey),
         .audio_sample_word_0(hdmi_snd[47:24]), .audio_sample_word_1(hdmi_snd[23:0]),
         .audio_sample_en(hdmi_sample_en),
+        .aud_cfg(aud_cfg_b), .rate_nom(rate_nom), .acr_sent(acr_sent), .acr_n(acr_n), .acr_cts(acr_cts),
         .tmds_0(tmds_0), .tmds_1(tmds_1), .tmds_2(tmds_2)
+    );
+
+    aud_mon amon (
+        .clk(pix_clk), .ce(pce), .rate(m_rate), .enc_en(hdmi_sample_en), .src_ev(snd_tgl_s[2] != snd_tgl_s[1]),
+        .acr_sent(acr_sent), .acr_n(acr_n), .acr_cts(acr_cts), .mode(m_mode), .vic(m_vic),
+        .req_tgl(aud_req_tgl), .clr_tgl(aud_clr_tgl), .ack_tgl(aud_ack_tgl), .hold(aud_hold)
     );
 
     // ---- the bit repeater and the GTPs

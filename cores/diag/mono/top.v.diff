@@ -1,4 +1,3 @@
-// T175 (Port Diagnostics) / T201 (A/V test picture) / T260 (pin bank): this core's copy mono/top.v of mono/host/top.v (mono/top.v.diff, `diff host/top.v top.v`): KBJOY_1_JOY / KBJOY_2_JOY are open-drain pads (diag_pads.v), the cartridge port's A / D / R/W lines are the pads of diag_slot_pads (diag_pads.v), layer 2 has the pin bank (dg_in / dg_en / dg_o / dg_z, mono/diag_dgin.vh and rtl/diag_pintab.vh generated from rtl/pins.toml) through which the engine drives the slot, C2N, PADDLE, IEC, SID and LED pins (guarded and released in the gateware), the A/V port (AVID_*) is driven by layer 2's group words, and layer 2's engine client e_* writes the capture ring. Everything else is the host's.
 0a1
 > // T175 / T201 / T260: the diag core's copy of the host copy's top.v (mono/host/top.v; mono/top.v.diff): the open-drain joystick pads, the cartridge port pads and the pin bank of layer 2 (T260: dg_in / dg_en / dg_o / dg_z, the engine drives the slot, C2N, PADDLE, IEC, SID and LED pins), the A/V port (AVID_*) from layer 2's group words (T201). Everything else is the host's.
 67c68
@@ -63,11 +62,18 @@
 >     // T260: the LED pads and the bank: released = the host's own function (here the idle level), driven by the engine unless the core is decoupled
 >     assign LED_DATA  = (dg_en[IX_LED_DATA] & ~core_decouple) ? dg_o[IX_LED_DATA] : 1'b0;            // case LED strip: out (OPT-bling), idle level
 >     assign LED_CLOCK = (dg_en[IX_LED_CLOCK] & ~core_decouple) ? dg_o[IX_LED_CLOCK] : 1'b0;
-1440c1458
+1400a1419,1422
+>     // T275: the diag core's HDMI audio variants (layer 2 registers 0E0-0F5) and the encoder's snapshot
+>     wire [4:0]  aud_cfg;
+>     wire        aud_req_tgl, aud_clr_tgl, aud_ack_tgl;
+>     wire [143:0] aud_hold;
+1418a1441
+>         .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
+1440c1463
 <     assign LED_BOARDn = 1'b0;               // off: active high despite the name (green, on the FPGA module)
 ---
 >     assign LED_BOARDn = (dg_en[IX_LED_BOARDn] & ~core_decouple) ? dg_o[IX_LED_BOARDn] : 1'b0;     // off when released; the pin's LEVEL is what the bank sets (T260)
-1456,1458c1474,1476
+1456,1458c1479,1481
 <     assign LED_CASE1n = !led1n;
 <     assign LED_CASE2n = !led2n;
 <     assign LED_CASE3n = 1'b0;
@@ -75,7 +81,7 @@
 >     assign LED_CASE1n = (dg_en[IX_LED_CASE1n] & ~core_decouple) ? dg_o[IX_LED_CASE1n] : !led1n;
 >     assign LED_CASE2n = (dg_en[IX_LED_CASE2n] & ~core_decouple) ? dg_o[IX_LED_CASE2n] : !led2n;
 >     assign LED_CASE3n = (dg_en[IX_LED_CASE3n] & ~core_decouple) ? dg_o[IX_LED_CASE3n] : 1'b0;
-1528,1530c1546,1548
+1528,1530c1551,1553
 <     assign IEC_ATN_O = core_decouple ? 1'b0 : l2_IEC_ATN_O;
 <     assign IEC_CLOCK_O = core_decouple ? 1'b0 : l2_IEC_CLOCK_O;
 <     assign IEC_DATA_O = core_decouple ? 1'b0 : l2_IEC_DATA_O;
@@ -83,7 +89,7 @@
 >     assign IEC_ATN_O = core_decouple ? 1'b0 : dg_en[IX_IEC_ATN_O] ? dg_o[IX_IEC_ATN_O] : l2_IEC_ATN_O;
 >     assign IEC_CLOCK_O = core_decouple ? 1'b0 : dg_en[IX_IEC_CLOCK_O] ? dg_o[IX_IEC_CLOCK_O] : l2_IEC_CLOCK_O;
 >     assign IEC_DATA_O = core_decouple ? 1'b0 : dg_en[IX_IEC_DATA_O] ? dg_o[IX_IEC_DATA_O] : l2_IEC_DATA_O;
-1532,1542c1550,1560
+1532,1542c1555,1565
 <     portlock_clk plclk (.clk(sys_clk), .lock(port_lock), .decouple(core_decouple), .l2_phi2(l2_SLOT_PHI2), .l2_dotclk(l2_SLOT_DOTCLK),
 <                         .l2_rst_o(l2_slot_rst_o), .phi2(SLOT_PHI2), .dotclk(SLOT_DOTCLK), .rst_o(slot_rst_o), .gen_phi2(), .gen_dotclk());
 <     assign SLOT_ADDRDIR = port_off ? 1'b1 : l2_SLOT_ADDRDIR;
@@ -107,18 +113,18 @@
 >     assign SLOT_IO2n = port_off ? 1'b1 : dg_en[IX_SLOT_IO2n] ? dg_o[IX_SLOT_IO2n] : l2_SLOT_IO2n;
 >     assign SLOT_ROMHn = port_off ? 1'b1 : dg_en[IX_SLOT_ROMHn] ? dg_o[IX_SLOT_ROMHn] : l2_SLOT_ROMHn;
 >     assign SLOT_ROMLn = port_off ? 1'b1 : dg_en[IX_SLOT_ROMLn] ? dg_o[IX_SLOT_ROMLn] : l2_SLOT_ROMLn;
-1547a1566,1571
+1547a1571,1576
 >     // T260: the address, data and R/W pads, with the bank's drive (diag_slot_pads.v); under port_off they are the host's idle
 >     diag_slot_pads slot_pads (.SLOT_ADDR(SLOT_ADDR), .SLOT_DATA(SLOT_DATA), .SLOT_RWn(SLOT_RWn), .port_off(port_off),
 >         .l2_a(slot_a), .l2_ahi_t(slot_ahi_t), .l2_d_o(slot_d_o), .l2_d_t(slot_d_t), .l2_rw(slot_rw),
 >         .a_en(dg_en[IX_SLOT_ADDR0 +: 16]), .a_o(dg_o[IX_SLOT_ADDR0 +: 16]), .a_z(dg_z[IX_SLOT_ADDR0 +: 16]),
 >         .d_en(dg_en[IX_SLOT_DATA0 +: 8]), .d_o(dg_o[IX_SLOT_DATA0 +: 8]), .rw_en(dg_en[IX_SLOT_RWn]), .rw_o(dg_o[IX_SLOT_RWn]),
 >         .a_i(slot_a_i), .d_i(slot_d_i), .rw_i(slot_rw_i));
-1616c1640
+1616c1645
 <     IOBUF b_c2n_motor (.IO(C2N_MOTOR), .I(l2_c2n_motor_o), .T(core_decouple | ~l2_c2n_motor_en), .O(c2n_motor_i));
 ---
 >     IOBUF b_c2n_motor (.IO(C2N_MOTOR), .I(1'b0), .T(core_decouple | ~dg_en[IX_C2N_MOTOR]), .O(c2n_motor_i));   // T260: open drain, the bank pulls it low (D4)
-1621,1628c1645,1654
+1621,1628c1650,1659
 <     IOBUF b_c2n_sense (.IO(C2N_SENSE), .I(1'b0),          .T(core_decouple | ~l2_c2n_sense_o), .O(c2n_sense_i));   // open drain
 <     IOBUF b_c2n_read  (.IO(C2N_READ),  .I(l2_c2n_read_o),  .T(core_decouple | ~l2_c2n_read_en),  .O(c2n_read_i));
 <     IOBUF b_c2n_write (.IO(C2N_WRITE), .I(l2_c2n_write_o), .T(core_decouple | ~l2_c2n_write_en), .O(c2n_write_i));
@@ -138,17 +144,19 @@
 >     assign SLOT_SID1n    = core_decouple ? 1'b1 : dg_en[IX_SLOT_SID1n] ? dg_o[IX_SLOT_SID1n] : l2_sid_sock1_n;
 >     assign SLOT_SID2n    = core_decouple ? 1'b1 : dg_en[IX_SLOT_SID2n] ? dg_o[IX_SLOT_SID2n] : l2_sid_sock2_n;
 >     assign SLOT_SID_ADDR = core_decouple ? 1'b0 : dg_en[IX_SLOT_SID_ADDR] ? dg_o[IX_SLOT_SID_ADDR] : l2_sid_sock_addr;
-1629a1656,1657
+1629a1661,1662
 >     // T260: dg_in, the snapshot input of the bank: every pin's net (generated; after the pad instances above, which declare the levels it reads)
 >     `include "diag_dgin.vh"
-1641c1669
+1641c1674
 <         .SLOT_DATA(SLOT_DATA),
 ---
 >         .SLOT_DATA(slot_d_i),
-1689a1718,1719
+1667a1701
+>         .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
+1689a1724,1725
 >         .dg_in(dg_in), .dg_en(dg_en), .dg_o(dg_o), .dg_z(dg_z), .dg_dc(dc_cpu),
 >         .av_ga(av_ga), .av_gb(av_gb), .av_gc(av_gc), .av_syn_n(av_syn_n), .av_fb(av_fb),
-1879a1910,1919
+1879a1916,1925
 > 
 >     // T201: the A/V port. Which ball is in which group: the boundary scan's three groups of eight (as cores/c128/mono/c128_avpins.v; the words are MSB first in the order listed).
 >     // Which word (Y, C, CVBS) goes to which group and in which bit order is layer 2's register setting (diag_avout.v). The DAC takes the words on CLK, the inverted sys_clk.
