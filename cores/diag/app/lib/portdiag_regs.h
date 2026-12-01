@@ -8,13 +8,14 @@
 #define PD_OFS(addr)    ((addr) - DRV_ident_ADDR)
 
 #define PD_ID           PD_OFS(DRV_ident_id_ADDR)   // "DIAG", byte 0 first
-#define PD_CAPS         PD_OFS(DRV_ident_dcaps_ADDR)   // DCAPS: b0 joystick pins open drain, b1 PADDLE_DIS / PADDLE_ADJ driven by the engine, b2 A/V encoder, b3 pin bank v2, b4 capture, b5 POT block
+#define PD_CAPS         PD_OFS(DRV_ident_dcaps_ADDR)   // DCAPS: b0 joystick pins open drain, b1 PADDLE_DIS / PADDLE_ADJ driven by the engine, b2 A/V encoder, b3 pin bank v2, b4 capture, b5 POT block, b6 HDMI audio variants
 #define PD_CAP_PINS     0x01
 #define PD_CAP_PADDLE   0x02
 #define PD_CAP_AV       0x04           // T201: the A/V test encoder (the registers below)
 #define PD_CAP_BANK     0x08           // T260: the pin table ROM and DRIVE by index
 #define PD_CAP_CAPTURE  0x10           // T260: the capture ring
 #define PD_CAP_POT      0x20           // T277: the POT measurement block (the registers below)
+#define PD_CAP_AUD      0x40           // T275: the HDMI audio variants and the encoder's snapshot (the registers below)
 #define PD_TICKS        PD_OFS(DRV_ident_ticks_us_x256_ADDR)          // 00C-00F, 32 bit little endian: clock ticks per microsecond x 256
 #define PD_CTRL         PD_OFS(DRV_engine_ctrl_ADDR)   // W: b0 RUN (edge), b1 ABORT, b2 GO, b3 CLEAR FIFO, b4 CAP RESET
 #define PD_CTRL_RUN     0x01
@@ -71,6 +72,28 @@
 #define PD_POT_FOUND    PD_OFS(DRV_pot_found_ADDR)      // R: b3:0 a crossing was seen on CMP0..3 in the last period, b7:4 the CMP level at the end of the discharge
 #define PD_POT_LIVE     PD_OFS(DRV_pot_live_ADDR)       // R: b3:0 the comparators now (synchronised), b4 phase (1 count)
 #define PD_POT_CNT      PD_OFS(DRV_pot_cnt_ADDR)        // R: four bytes, the count of CMP0..3 (cycles after the discharge ended; 0xFF with no crossing flag = none)
+
+// T275: the HDMI audio variants of the diag core's own encoder and what it sends (gateware cores/diag/rtl/diag_regs.v 0E0-0F5, mono/host/aud_mon.v).
+#define PD_AUD_CFG      PD_OFS(DRV_aud_cfg_ADDR)        // RW: b1:0 sample rate (0 48, 1 44.1, 2 32 kHz), b2 CTS from the mode's pixel clock, b3 no audio InfoFrame, b4 CTS of the standard pixel clock
+#define PD_AUD_RATE_SH  0
+#define PD_AUD_CTSFIX   0x04
+#define PD_AUD_AINFOFF  0x08
+#define PD_AUD_CTSNOM   0x10
+#define PD_AUD_NOISE    PD_OFS(DRV_aud_noise_ADDR)      // RW: b1:0 the test noise (0 off, 1 left, 2 right, 3 both)
+#define PD_AUD_SNAP     PD_OFS(DRV_aud_snap_ADDR)       // W 1: take a snapshot of the encoder's measurements; R b0: not taken yet
+#define PD_AUD_CLR      PD_OFS(DRV_aud_clr_ADDR)        // W 1: restart the CTS minimum and maximum
+#define PD_AUD_CTS_NOW  PD_OFS(DRV_aud_cts_now_ADDR)    // R: three bytes each, little endian (the CTS of the last audio clock regeneration packet, the smallest and largest since the last clear)
+#define PD_AUD_CTS_MIN  PD_OFS(DRV_aud_cts_min_ADDR)
+#define PD_AUD_CTS_MAX  PD_OFS(DRV_aud_cts_max_ADDR)
+#define PD_AUD_N        PD_OFS(DRV_aud_n_ADDR)          // R: two bytes, N of that packet
+#define PD_AUD_SRC_RATE PD_OFS(DRV_aud_src_rate_ADDR)   // R: two bytes, samples the SID side delivered in the last second
+#define PD_AUD_ENC_RATE PD_OFS(DRV_aud_enc_rate_ADDR)   // R: two bytes, samples the encoder sent in the last second
+#define PD_AUD_MODE     PD_OFS(DRV_aud_mode_ADDR)       // R: the mode request's row (hdmi_modes.vh)
+#define PD_AUD_VIC      PD_OFS(DRV_aud_vic_ADDR)        // R: the VIC of the row (0: a PC mode)
+#define PD_AUD_FLAGS    PD_OFS(DRV_aud_flags_ADDR)      // R: b0 the islands carry audio (HDMI), b1 an audio clock regeneration packet was seen, b2 the per second counts are valid
+#define PD_AUD_FL_HDMI  0x01
+#define PD_AUD_FL_ACR   0x02
+#define PD_AUD_FL_RATES 0x04
 
 // T201: the A/V test encoder (gateware cores/diag/rtl/diag_regs.v 050-05F), all read/write and live. Reset values are the C128's PAL values.
 #define PD_AV_STD       PD_OFS(DRV_av_std_ADDR)   // 0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50 (the sys_clk must be that System Mode's: the application sets both)

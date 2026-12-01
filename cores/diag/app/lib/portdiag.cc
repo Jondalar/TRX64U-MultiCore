@@ -10,6 +10,7 @@
 #include "panel.h"
 #include "corefolder.h"
 #include "picture.h"
+#include "videomode.h"
 #include "ops_glue.h"
 #include "xinput.h"
 #include <stdio.h>
@@ -361,6 +362,7 @@ static void run_path(CoreCtx *c, const char *path)
     env.xpad_reset = xpad_reset_cb;
     env.xpad_text = xpad_text_cb;
     env.xpad_end = xpad_end_cb;
+    env.read_edid = video_read_edid;                   // T275: the screen's EDID
     const char *fn = strrchr(path, '/');
     snprintf(g_last, sizeof(g_last), "running %s", fn ? fn + 1 : path);
     int rc = diag_run_file(&env, path, &out);
@@ -420,6 +422,16 @@ static int start(CoreCtx *c, const char *path, const char *sub, OpOut &o)
 static int op_run(CoreCtx *c, const OpArgs &a, OpOut &o) { return start(c, a.s(0), "", o); }
 static int op_pick(CoreCtx *c, const OpArgs &, OpOut &o) { return start(c, "", "tests", o); }
 static int op_panel(CoreCtx *c, const OpArgs &, OpOut &o) { return start(c, "", "panels", o); }
+// T275: the two shipped files the tasks start directly (cores/diag/sd/tests/edid.toml, hdmiaudio.toml)
+static int start_shipped(CoreCtx *c, const char *file, OpOut &o)
+{
+    folder_of(c);
+    char p[sizeof(g_path)];
+    snprintf(p, sizeof(p), "%s/tests/%s", g_folder, file);
+    return start(c, p, "", o);
+}
+static int op_edid(CoreCtx *c, const OpArgs &, OpOut &o) { return start_shipped(c, "edid.toml", o); }
+static int op_hdmiaudio(CoreCtx *c, const OpArgs &, OpOut &o) { return start_shipped(c, "hdmiaudio.toml", o); }
 // ---- the start -------------------------------------------------------------------------------------------------------------------------------
 static int pd_init(CoreCtx *c, char *, int)
 {
@@ -455,6 +467,8 @@ static const FileType filetypes[] = {
 static const Task tasks[] = {
     { "Pick a test and run it", "pd.pick", 0, 0, false },
     { "Open a panel", "pd.panel", 0, 0, false },
+    { "Save the screen's EDID", "pd.edid", 0, 0, false },
+    { "HDMI audio test", "pd.hdmiaudio", 0, 0, false },
 };
 static const MediaSlot media[] = {
     { "Port 1", "pd.port1", 0, 0, 0, 0 },
@@ -474,6 +488,8 @@ static void pd_register(OpRegistry &r)
     r.add_op("pd.run", run_args, 1, op_run);
     r.add_op("pd.pick", 0, 0, op_pick);
     r.add_op("pd.panel", 0, 0, op_panel);
+    r.add_op("pd.edid", 0, 0, op_edid);
+    r.add_op("pd.hdmiaudio", 0, 0, op_hdmiaudio);
     r.add_state("pd.port1", st_p1);
     r.add_state("pd.port2", st_p2);
     r.add_state("pd.cmp", st_cmp);
@@ -498,7 +514,7 @@ const CoreDesc portdiag_desc = {
     1,
     0, 0,
     0, 0,                                                  // no settings: the A/V rows are a panel (panels/avout.toml)
-    tasks, 2,
+    tasks, 4,
     filetypes, 1,
     media, 6,
     { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },              // no picture of its own: the application's screens are all there is

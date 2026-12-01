@@ -46,7 +46,7 @@ flow() {
   return 0
 }
 
-flow base "$lib/diagtest.cc $lib/dtv2.cc $lib/panel.cc $lib/pdnames.cc" "$rtl/probe.v" "$rtl/diag_regs.v" "$root/cores/diag/sd/tests" || true
+flow base "$lib/diagtest.cc $lib/edidaudio.cc $lib/dtv2.cc $lib/panel.cc $lib/pdnames.cc" "$rtl/probe.v" "$rtl/diag_regs.v" "$root/cores/diag/sd/tests" || true
 cat "$out/base/log" | grep '^ok \|^FAIL\|^check\|^tb_co\|^co-check'
 for t in $TESTS_ALL; do grep -q "^ok base: $t" "$out/base/log" || { echo "FAIL co: $t does not pass on the engine"; exit 1; }; done
 

@@ -6,6 +6,8 @@ Port Diagnostics F1/home 4 media:pd.pot2
 Port Diagnostics F1/home 5 media:pd.last
 Port Diagnostics F1/home 6 task:Pick a test and run it
 Port Diagnostics F1/home 7 task:Open a panel
+Port Diagnostics F1/home 8 task:Save the screen's EDID
+Port Diagnostics F1/home 9 task:HDMI audio test
 Port Diagnostics F8/expert 0 fixed:13:Actions
 Port Diagnostics F8/expert 1 fixed:6:Restart core
 Port Diagnostics F8/expert 2 fixed:7:Return to host menu

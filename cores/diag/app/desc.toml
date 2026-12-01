@@ -70,6 +70,15 @@ op = "pd.pick"
 label = "Open a panel"
 op = "pd.panel"
 
+# T275: the screen's EDID to the card (results/edid_<time>.bin and .txt), and the HDMI audio test (tests/hdmiaudio.toml: the EDID, then the variants of the HDMI stream with a test noise)
+[[task]]
+label = "Save the screen's EDID"
+op = "pd.edid"
+
+[[task]]
+label = "HDMI audio test"
+op = "pd.hdmiaudio"
+
 # ---- the live page: the state values are read from the registers at every redraw (the POT rows are the measurement block of T277: panel POT enables it)
 [[media]]
 name = "Port 1"

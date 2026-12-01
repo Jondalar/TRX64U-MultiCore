@@ -1213,6 +1213,120 @@ static void test_pot()
     }
 }
 
+// T275: the EDID file (tests/edid.toml, kind = "edid") and the HDMI audio test (tests/hdmiaudio.toml, kind = "hdmiaudio")
+static uint8_t g_fake_edid[256];
+static int g_fake_edid_len;
+static bool fake_read_edid(uint8_t *buf, int cap, int *len)
+{
+    if (g_fake_edid_len <= 0) { *len = 0; return false; }
+    *len = g_fake_edid_len < cap ? g_fake_edid_len : cap;
+    memcpy(buf, g_fake_edid, (size_t)*len);
+    return true;
+}
+
+static void test_hdmiaudio()
+{
+    // a small EDID: header, the name "TESTTV", one CEA block with LPCM 2 channels 48 kHz and the HDMI vendor block
+    memset(g_fake_edid, 0, sizeof(g_fake_edid));
+    static const uint8_t hdr[8] = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 };
+    memcpy(g_fake_edid, hdr, 8);
+    g_fake_edid[126] = 1;
+    g_fake_edid[54 + 18 + 3] = 0xFC;
+    memcpy(g_fake_edid + 54 + 18 + 5, "TESTTV\n", 7);
+    g_fake_edid[127] = (uint8_t)(256 - ([&] { int s = 0; for (int i = 0; i < 127; i++) s += g_fake_edid[i]; return s & 255; })());
+    static const uint8_t cea[] = { 0x02, 0x03, 0x12, 0x20, 0x23, 0x09, 0x07, 0x07, 0x65, 0x03, 0x0C, 0x00, 0x10, 0x00 };
+    memcpy(g_fake_edid + 128, cea, sizeof(cea));
+    g_fake_edid[128 + 2] = 4 + 4 + 6;
+    g_fake_edid[128 + 4] = (1 << 5) | 3;
+    g_fake_edid[128 + 5] = 0x09; g_fake_edid[128 + 6] = 0x07; g_fake_edid[128 + 7] = 0x07;
+    g_fake_edid[128 + 8] = (3 << 5) | 5;
+    g_fake_edid[128 + 9] = 0x03; g_fake_edid[128 + 10] = 0x0C; g_fake_edid[128 + 11] = 0x00; g_fake_edid[128 + 12] = 0x10; g_fake_edid[128 + 13] = 0x00;
+    g_fake_edid[128 + 2] = 14;
+    { int s = 0; for (int i = 0; i < 127; i++) s += g_fake_edid[128 + i]; g_fake_edid[255] = (uint8_t)(256 - (s & 255)); }
+    g_fake_edid_len = 256;
+    {   // the EDID file: the raw bytes and the text
+        Rig r;
+        r.env.read_edid = fake_read_edid;
+        r.fs.put_text("/SD/cores/diag/tests/edid.toml", slurp("cores/diag/sd/tests/edid.toml"));
+        CHECK_EQ(r.run("edid.toml"), 0);
+        CHECK_EQ(r.out.npass, 1);
+        std::string b = r.fs.text("/SD/cores/diag/results/edid_20261102-143015.bin");
+        CHECK_EQ((int)b.size(), 256);
+        CHECK(memcmp(b.data(), g_fake_edid, 256) == 0);
+        std::string x = r.fs.text("/SD/cores/diag/results/edid_20261102-143015.txt");
+        CHECK(x.find("Monitor: TESTTV") != std::string::npos);
+        CHECK(x.find("Audio: LPCM, 2 channels, 32 44.1 48 kHz, sample sizes 16 20 24 bit") != std::string::npos);
+        CHECK(x.find("000: 00 FF FF FF FF FF FF 00") != std::string::npos);
+    }
+    {   // no screen answers: only the text, an error in the count
+        Rig r;
+        g_fake_edid_len = 0;
+        r.env.read_edid = fake_read_edid;
+        r.fs.put_text("/SD/cores/diag/tests/edid.toml", slurp("cores/diag/sd/tests/edid.toml"));
+        CHECK_EQ(r.run("edid.toml"), 0);
+        CHECK_EQ(r.out.nerror, 1);
+        CHECK(r.fs.text("/SD/cores/diag/results/edid_20261102-143015.txt").find("answered no EDID") != std::string::npos);
+        CHECK(r.fs.text("/SD/cores/diag/results/edid_20261102-143015.bin").empty());
+        g_fake_edid_len = 256;
+    }
+    {   // the shipped test: all eight variants answered, the first NO; the variants reach AUD_CFG / AUD_NOISE; everything is off at the end
+        Rig r;
+        r.env.read_edid = fake_read_edid;
+        int asks = 0;
+        r.ui.answer = [&](int) { asks++; return asks == 2 ? DUI_SKIP : DUI_CONTINUE; };      // the intro, then V0 YES, V0 left NO
+        r.fs.put_text("/SD/cores/diag/tests/hdmiaudio.toml", slurp("cores/diag/sd/tests/hdmiaudio.toml"));
+        int rc = r.run("hdmiaudio.toml");
+        if (rc) printf("  hdmiaudio.toml: %s\n", r.out.msg);
+        CHECK_EQ(rc, 0);
+        CHECK_EQ(r.out.npass, 1);
+        CHECK_EQ(r.eng.rd(PD_AUD_CFG), 0);
+        CHECK_EQ(r.eng.rd(PD_AUD_NOISE), 0);
+        std::string t = r.fs.text("/SD/cores/diag/results/hdmiaudio_20261102-143015.toml");
+        CHECK(t.find("status = \"done\"") != std::string::npos);
+        size_t n = 0, at = 0;
+        while ((at = t.find("asked = true", at)) != std::string::npos) { n++; at++; }
+        CHECK_EQ((int)n, 8);
+        CHECK(t.find("rate = \"44.1\"\ncts = \"measured\"\nainfo = \"on\"") != std::string::npos);
+        CHECK(t.find("ainfo = \"off\"") != std::string::npos);
+        CHECK(t.find("cts = \"nominal\"") != std::string::npos);
+        CHECK(t.find("n = 6272") != std::string::npos);
+        CHECK(t.find("cts = 74434") != std::string::npos);
+        n = 0; at = 0;
+        while ((at = t.find("heard = false", at)) != std::string::npos) { n++; at++; }
+        CHECK_EQ((int)n, 1);
+        std::string x = r.fs.text("/SD/cores/diag/results/hdmiaudio_20261102-143015.txt");
+        CHECK(x.find("Audio: LPCM, 2 channels") != std::string::npos);
+        CHECK(x.find("V2 44.1 kHz: 44.1 kHz, CTS measured, audio InfoFrame on, noise both") != std::string::npos);
+        CHECK(x.find("Mode 1280 x 720, 50 Hz (row 1, VIC 19), HDMI") != std::string::npos);
+        CHECK(x.find("the noise heard at 7") != std::string::npos);
+        CHECK(!r.fs.text("/SD/cores/diag/results/edid_20261102-143015.bin").empty());
+    }
+    {   // ESC at the third variant: the walk stops, the rest is not asked, the EDID is saved
+        Rig r;
+        r.env.read_edid = fake_read_edid;
+        int asks = 0;
+        r.ui.answer = [&](int) { asks++; return asks == 4 ? DUI_ABORT : DUI_CONTINUE; };
+        r.fs.put_text("/SD/cores/diag/tests/hdmiaudio.toml", slurp("cores/diag/sd/tests/hdmiaudio.toml"));
+        CHECK_EQ(r.run("hdmiaudio.toml"), 0);
+        CHECK_EQ(r.out.nerror, 1);
+        CHECK_EQ(r.eng.rd(PD_AUD_CFG), 0);
+        std::string t = r.fs.text("/SD/cores/diag/results/hdmiaudio_20261102-143015.toml");
+        CHECK(t.find("status = \"aborted\"") != std::string::npos);
+        size_t n = 0, at = 0;
+        while ((at = t.find("asked = true", at)) != std::string::npos) { n++; at++; }
+        CHECK_EQ((int)n, 2);
+    }
+    {   // a file with no variant, a wrong value; a bitstream without the block
+        Rig r;
+        r.fs.put_text("/SD/cores/diag/tests/h0.toml", "kind = \"hdmiaudio\"\n[test]\nid = \"h0\"\n");
+        CHECK_EQ(r.run("h0.toml"), -1);
+        CHECK(strstr(r.out.msg, "at least one [[variant]]") != 0);
+        r.fs.put_text("/SD/cores/diag/tests/h1.toml", "kind = \"hdmiaudio\"\n[test]\nid = \"h1\"\n[[variant]]\nrate = \"96\"\n");
+        CHECK_EQ(r.run("h1.toml"), -1);
+        CHECK(strstr(r.out.msg, "line 5") != 0);
+    }
+}
+
 int main()
 {
     test_parse_shipped();
@@ -1235,5 +1349,6 @@ int main()
     test_avwalk();
     test_avstd_ask();
     test_pot();
+    test_hdmiaudio();
     DONE("test_diagtest");
 }
