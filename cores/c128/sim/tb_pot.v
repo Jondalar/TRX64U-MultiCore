@@ -1,0 +1,182 @@
+// T277 part 2 step 1: the C128's POT path, digital side. The real slice: c64_redip_sid_pot (sid_api + sid_pot, as core_sources.tcl reads it),
+// pot_port #(.VC20(0)) and pot_pins with POT_PINS = 0x31 (the value c128/desc.toml writes), the comparator synchroniser of layer2_c128.v
+// (two flip-flops), the strobe cyc = vic_phi2_n && !vic_stall. c64_top_c128.v is not instantiated (the whole C128); its two select assigns
+// are copied below (pot_sel1 / pot_sel2) and the wiring of pot_port_0 is the same port list. SWAPSEL (negative check) uses PA7 for port 1.
+// The board is modelled from the pins: a 1351 line is discharged while PADDLE_DIS is driven low, and after DIS leaves low its comparator
+// rises N machine cycles later (N = 0: an empty line, stays 0).
+`timescale 1ns/1ps
+module tb_pot;
+  localparam CPC = 32;                 // clocks per machine cycle
+  reg clk = 0; always #5 clk = ~clk;
+  reg tmds = 0; always #7 tmds = ~tmds;
+  reg reset = 1, reset_s = 1;
+  integer cc = 0;
+  reg phi = 1;
+  wire vic_stall = 1'b0;
+  reg vic_phi2_n_r = 0;
+  wire vic_phi2_n = vic_phi2_n_r;
+  always @(posedge clk) begin
+    cc <= (cc == CPC-1) ? 0 : cc + 1;
+    phi <= (cc < CPC/2 - 1 || cc == CPC-1) ? 1'b1 : 1'b0;      // high for CPC/2 clocks, falls with the strobe
+    vic_phi2_n_r <= (cc == CPC/2 - 2);                         // strobe: the clock where phi falls
+  end
+  wire strobe = vic_phi2_n && !vic_stall;
+
+  // CIA 1 port A as the core sees it
+  reg [7:0] cia1_pa_out = 8'hFF, cia1_ddra = 8'h00;
+`ifdef SWAPSEL
+  wire pot_sel1 = cia1_pa_out[7] || !cia1_ddra[7];
+  wire pot_sel2 = cia1_pa_out[6] || !cia1_ddra[6];
+`else
+  wire pot_sel1 = cia1_pa_out[6] || !cia1_ddra[6];   // c64_top_c128.v, copied
+  wire pot_sel2 = cia1_pa_out[7] || !cia1_ddra[7];
+`endif
+
+  // the SID
+  reg sid_cen = 1, sid_we = 0; reg [8:0] sid_addr = 0; reg [7:0] sid_din = 0; wire [7:0] sid_dout;
+  wire pot_dis; wire sid_pot_x, sid_pot_y;
+  wire signed [23:0] aw0, aw1;
+  c64_redip_sid_pot sid0 (.clk(clk), .reset(reset), .clk_phi(phi), .phi2_n(strobe), .clk_sample(tmds), .reset_sample(reset_s),
+    .cen(sid_cen), .we(sid_we), .addr(sid_addr), .din(sid_din), .dout(sid_dout), .audio_sample_en(1'b0),
+    .audio_sample_word_0(aw0), .audio_sample_word_1(aw1), .sid_model(1'b0), .sid_dual(1'b0), .sid_pan(1'b0), .sid_auto_mono(1'b0),
+    .pot_x(sid_pot_x), .pot_y(sid_pot_y), .pot_dis(pot_dis));
+
+  // the board: comparators from the pins
+  wire dis_o, dis_en, adj_o, adj_en;
+  reg [3:0] cmp_board = 4'd0;
+  integer N [0:3]; integer cnt [0:3]; integer i;
+  initial for (i = 0; i < 4; i = i + 1) begin N[i] = 0; cnt[i] = 0; end
+  wire discharging = dis_en && !dis_o;
+  always @(posedge clk) begin
+    for (i = 0; i < 4; i = i + 1) begin
+      if (discharging) begin cnt[i] <= 0; cmp_board[i] <= 1'b0; end
+      else if (strobe) begin
+        cnt[i] <= cnt[i] + 1;
+        if (N[i] != 0 && cnt[i] + 1 >= N[i]) cmp_board[i] <= 1'b1;
+      end
+    end
+  end
+  // layer2_c128.v:610-616, copied (sys_clk = cpu_clk = clk here)
+  reg [3:0] pc_s1 = 4'd0, pc_s2 = 4'd0;
+  always @(posedge clk) begin pc_s1 <= cmp_board; pc_s2 <= pc_s1; end
+  pot_pins pot_pin_drv (.clk(clk), .dis(pot_dis), .pins(8'h31), .dis_o(dis_o), .dis_en(dis_en), .adj_o(adj_o), .adj_en(adj_en));
+
+  pot_port #(.VC20(0)) pot_port_0 (
+    .clk(clk), .cyc(strobe), .dis_i(pot_dis),
+    .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pc_s2), .btn(2'b00),
+    .mode(1'b0), .x1(8'd0), .y1(8'd0),
+    .charged({sid_pot_y, sid_pot_x}), .dis(), .potx(), .poty());
+
+  integer fails = 0;
+  task check(input [511:0] name, input integer got, input integer exp);
+    begin
+      if (got === exp) $display("PASS %0s: got %0d expected %0d", name, got, exp);
+      else begin $display("FAIL %0s: got %0d expected %0d", name, got, exp); fails = fails + 1; end
+    end
+  endtask
+  task cycles(input integer n); integer k; begin for (k = 0; k < n; k = k + 1) @(posedge strobe); end endtask
+  // read $D419+r with phi high, as the CPU does
+  reg [7:0] rd;
+  task sidread(input [4:0] r);
+    begin
+      @(posedge clk); while (!(cc == 4)) @(posedge clk);
+      sid_cen <= 0; sid_we <= 0; sid_addr <= {4'd0, 1'b0, r} ; @(posedge clk); @(posedge clk); #1 rd = sid_dout;
+      sid_cen <= 1;
+    end
+  endtask
+  task setN(input integer a, input integer b, input integer c, input integer d);
+    begin N[0] = a; N[1] = b; N[2] = c; N[3] = d; end
+  endtask
+  task rdboth(output integer x, output integer y); begin sidread(5'h19); x = rd; sidread(5'h1A); y = rd; end endtask
+  integer rx, ry, ri;
+  integer skew_r, skew_f;
+  // pin check: expected pin = pot_dis delayed by 3 clocks
+  reg [2:0] dhist = 0; integer pin_bad = 0, pin_chk = 0, adj_bad = 0, nrise = 0;
+  always @(posedge clk) begin
+    dhist <= {dhist[1:0], pot_dis};
+    if ($time > 20000) begin
+      pin_chk = pin_chk + 1;
+      if (!(dis_en === 1'b1) || !(dis_o === ~dhist[2])) pin_bad = pin_bad + 1;
+      if (adj_en !== 1'b0) adj_bad = adj_bad + 1;
+    end
+  end
+  integer t_pd, t_pin;
+  reg pd_q = 0, pin_q = 0;
+  integer sk_r = -1, sk_f = -1, cntclk = 0, t_pdr = 0, t_pdf = 0;
+  always @(posedge clk) begin
+    cntclk <= cntclk + 1;
+    pd_q <= pot_dis; pin_q <= dis_o;
+    if ($time > 20000) begin
+      if (pot_dis && !pd_q) t_pdr <= cntclk;            // discharge starts
+      if (!pot_dis && pd_q) t_pdf <= cntclk;            // count starts
+      if (dis_o && !pin_q && sk_f < 0) sk_f = cntclk - t_pdf;  // pin goes high: count phase
+      if (!dis_o && pin_q && sk_r < 0) sk_r = cntclk - t_pdr;  // pin goes low: discharge phase
+    end
+  end
+
+  initial begin
+    repeat (20) @(posedge clk);
+    reset = 0; reset_s = 0;
+    // ---- case 1: port 1 (PA6 out high, PA7 out low)
+    cia1_ddra = 8'hC0; cia1_pa_out = 8'h40;
+    setN(100, 60, 150, 0);                       // X1 Y1 X2 (a device on port 2, Y2 empty)
+    cycles(1200); rdboth(rx, ry);
+    check("case1 port1 POT X (X1 N=100)", rx, 100);
+    check("case1 port1 POT Y (Y1 N=60)", ry, 60);
+    setN(0, 0, 150, 90);
+    cycles(1200); rdboth(rx, ry);
+    check("case1 port2 device does not leak, POT X", rx, 255);
+    check("case1 port2 device does not leak, POT Y", ry, 255);
+    // ---- case 2: port 2 (PA7 high, PA6 low)
+    cia1_pa_out = 8'h80;
+    setN(100, 60, 150, 90);
+    cycles(1200); rdboth(rx, ry);
+    check("case2 port2 POT X (X2 N=150)", rx, 150);
+    check("case2 port2 POT Y (Y2 N=90)", ry, 90);
+    setN(100, 60, 0, 0);
+    cycles(1200); rdboth(rx, ry);
+    check("case2 port1 ignored, POT X", rx, 255);
+    check("case2 port1 ignored, POT Y", ry, 255);
+    // ---- both selected (DDRA input, the reset state): the earlier line wins
+    cia1_ddra = 8'h00; setN(100, 60, 150, 90);
+    cycles(1200); rdboth(rx, ry);
+    check("both selected POT X = min(100,150)", rx, 100);
+    check("both selected POT Y = min(60,90)", ry, 60);
+    // ---- case 3: nothing selected / nothing plugged
+    cia1_ddra = 8'hC0; cia1_pa_out = 8'h00; setN(100, 60, 150, 90);
+    cycles(1200); rdboth(rx, ry);
+    check("case3 nothing selected POT X", rx, 255);
+    check("case3 nothing selected POT Y", ry, 255);
+    cia1_ddra = 8'h00; setN(0, 0, 0, 0);
+    cycles(1200); rdboth(rx, ry);
+    check("case3 nothing plugged POT X", rx, 255);
+    check("case3 nothing plugged POT Y", ry, 255);
+    // ---- case 4: the range, and a change between periods
+    cia1_ddra = 8'hC0; cia1_pa_out = 8'h40;
+    for (ri = 64; ri <= 191; ri = ri + 31) begin
+      setN(ri, 255 - ri, 0, 0);
+      cycles(1200); rdboth(rx, ry);
+      check("case4 range POT X", rx, ri);
+      check("case4 range POT Y", ry, 255 - ri);
+    end
+    setN(64, 191, 0, 0); cycles(1200);
+    @(posedge pot_dis); cycles(2); setN(191, 64, 0, 0);        // a change as a new period starts
+    cycles(100); rdboth(rx, ry);
+    check("case4 old X held during the new discharge", rx, 64);
+    check("case4 old Y held during the new discharge", ry, 191);
+    cycles(412); rdboth(rx, ry);                               // 512 cycles after the change
+    check("case4 X follows within 512 cycles", rx, 191);
+    check("case4 Y follows within 512 cycles", ry, 64);
+    // ---- case 5: the pins
+    cycles(1200);
+    $display("INFO case5 skew pot_dis -> dis_o: discharge %0d clk, count %0d clk (1 machine cycle = %0d clk)", sk_r, sk_f, CPC);
+    check("case5 pins follow pot_dis, mismatching clocks", pin_bad, 0);
+    check("case5 ADJ released, clocks with adj_en", adj_bad, 0);
+    check("case5 pins checked over >= 2 periods (clk)", pin_chk >= 2*512*CPC, 1);
+    check("case5 skew discharge edge (2 FF + register)", sk_r, 3);
+    check("case5 skew count edge (2 FF + register)", sk_f, 3);
+    if (fails == 0) $display("PASS tb_pot"); else $display("FAIL tb_pot: %0d checks", fails);
+    $finish;
+  end
+  initial begin #200000000; $display("FAIL tb_pot: timeout"); $finish; end
+endmodule

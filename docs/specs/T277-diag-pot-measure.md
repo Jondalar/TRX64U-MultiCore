@@ -158,6 +158,19 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
   `pot_port.v` and the c64scpu / VIC-20 `desc.toml` comments are corrected; their value stays 0x0D until the C128 passes.
 - Proof (S9, C128): a 1351 in port 1 moves the pointer in GEOS 128 (or a BASIC loop printing POT X / POT Y, `PEEK(54297)` /
   `PEEK(54298)` with port 1 selected), then the same in port 2; Elrondo46 (D4).
+- Bench `c128_pot` (`cores/c128/sim/tb_pot.v`, `run_pot.sh`, Verilator; lane large:c128): the real `c64_redip_sid_pot` (sid_api + sid_pot),
+  `pot_port #(.VC20(0))`, `pot_pins` with 0x31, the 2-FF comparator synchroniser of `layer2_c128.v`, strobe = `vic_phi2_n && !vic_stall`
+  (32 clk per cycle). `c64_top_c128.v` is not instantiated: its two `pot_sel` assigns are copied. The board is modelled from the pins (a 1351
+  line is low while DIS is driven low; after DIS leaves low it rises N machine cycles later; N = 0 an empty line). The SID registers are read
+  as the CPU does ($D419/$D41A, phi high). Result: the digital path is correct, no off-by-one: POT = N exactly (the line rises after the
+  SID's count of N cycles has been taken; sid_pot loads `pot_cnt[7:0]` at the first cycle where the input is seen high). PASS lines:
+  case1 port 1 X1 N=100 -> 100, Y1 N=60 -> 60, port-2 lines do not leak (255); case2 port 2 X2 150, Y2 90, port 1 ignored (255); both
+  selected (DDRA input) -> the earlier line (100, 60); case3 nothing selected / nothing plugged 255; case4 X 64/95/126/157/188 with Y
+  191/160/129/98/67 read back exactly, a change at a discharge start is held during that discharge and read within 512 cycles; case5
+  `dis_en` 1, `dis_o` = not `pot_dis` delayed by 3 clk (2 FF + register, both edges; 3 of 32 clk of a machine cycle), `adj_en` 0 over >= 2
+  periods. Negative check (`NEG=1 sh cores/c128/sim/run_pot.sh`, port 1 selected by PA7): `FAIL case1 port1 POT X (X1 N=100): got 150
+  expected 100`. Not covered: the two clocks of layer 2 (`sys_clk` / `cpu_clk` are one clock here), `vic_stall` (held 0), the board's
+  real line shape; the SID's two-clock-domain `pot_x1` generator (POT_MODE, off).
 
 ### Part 2, step 1: to the tester (2026-12-02)
 
