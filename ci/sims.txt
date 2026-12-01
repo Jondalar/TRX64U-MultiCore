@@ -155,6 +155,7 @@
 2|cpc_avscan|1800|sh cores/cpc/sim/run_avscan.sh
 2|c264_avscan|1800|sh cores/c264/sim/run_avscan.sh
 2|neogeo_avscan|1800|sh cores/neogeo/sim/run_avscan.sh
+2|pet_avscan|1800|sh cores/pet/sim/run_avscan.sh
 2|amiga_avscan|1800|sh cores/amiga/sim/run_avscan.sh
 2|amiga1200_avscan|1800|sh cores/amiga1200/sim/run_avscan.sh
 # T259 D30 S15 / discussion 172: amiga_fb weaves the two fields of an interlaced screen into one buffer (A500 and the A1200's own copy)

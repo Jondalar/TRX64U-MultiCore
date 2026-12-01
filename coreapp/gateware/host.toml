@@ -998,7 +998,7 @@ size = 0x7
   width = 8
   dir = "r"
   [[block.property]]
-  name = "status"            # bit 7 refused, 6 A/V port present (0x4F0A, T259 P5), 4 C64-type, 3 row locked, 2 running, 1 pix_locked, 0 gt_ready
+  name = "status"            # bit 7 refused, 6 A/V port present (0x4F0A, T259 P5), 5 A/V colour setting present (0x4F0A b6:5, T259 D32), 4 C64-type, 3 row locked, 2 running, 1 pix_locked, 0 gt_ready
   offset = 0x2
   width = 8
   dir = "r"

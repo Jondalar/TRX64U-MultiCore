@@ -1157,7 +1157,11 @@ Not run: the full-core benches that boot the machines (`amiga_l2`, `amiga1200_l2
   `PASS std 0 vmode 0: 1920 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 1)`
   `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 0)` `PASS neogeo_avscan`
 - Weave: `sh cores/amiga/sim/run_fbweave.sh`: `PASS tb_fbweave errors=0`; `sh cores/amiga1200/sim/fbweave/run.sh`: `PASS tb_fbweave: 10 frames (5 doubled / woven complete, 3 first fields without done), field toggles 10, errors=0`, `PASS amiga1200_fbweave`; the merged A1200 full core (real `layer2_amiga.v` + the A1200 `amiga_core.v`): `sh cores/amiga/sim/run_fbwin.sh`: `PASS amiga_fbwin` (two `PASS tb_l2 errors=0`).
-- Each `run_rq` also ran its `CORE=` check (no `av_retime` / `av_xclk` / `av_guard` / `*_avout` in `mono/host/top.v`, `build_mono.tcl`, `core.toml`, no `mono/*_avout.v`). The PET (`AW 7`) was not re-run: its files did not change.
+- Each `run_rq` also ran its `CORE=` check (no `av_retime` / `av_xclk` / `av_guard` / `*_avout` in `mono/host/top.v`, `build_mono.tcl`, `core.toml`, no `mono/*_avout.v`). The PET (`AW 7`) had no bench of its own although its `mono/host` files changed (final review): `cores/pet/sim/run_avscan.sh` (640 x 400 RGB565,
+  1280 bytes a row, 4 buffers from 0x01D00000 step 0x100000) is registered as `pet_avscan`: `PASS std 1 vmode 0 col 0: 1600 requests, 9 frames, 0 errors (w 640 h 400 fmt 1, f_rows 200, s60 0, pal 1 on 2540 lines)`,
+  `PASS std 0 vmode 0 col 0: 1691 requests, 9 frames, 0 errors (... s60 1, pal 0 on 2228 lines)`, `PASS pet_avscan`.
+- Limit left as it is (final review): `av_rgb.v` counts the words of a line in 8 bits (`n_new`); a format-2 source wider than 1020 pixels would wrap
+  and read as fitting. The widest format-2 source is the A1200's 720 pixels.
 - `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `bash tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)`; `sh cores/amiga1200/tools/check_wrapper_fork.sh`: 11 x ok; `python3 ci/test_orchestrate.py`: ok; `python3 tools/check_sims_reads.py`: rc 0; `python3 tools/contract_ports.py --check`: every core matches (247 ports; the D30 cores 1 extra, the A500 and the NES 2; the A1200 is not in the checker); `tools/check_d24.py`: only its ledger exceptions; `python3 tools/check_todo.py`: ok.
 
 ### D32 build (2026-12-01, on t259-d30)

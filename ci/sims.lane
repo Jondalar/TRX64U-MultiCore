@@ -116,6 +116,7 @@ zxnext_avscan: large:zxnext
 cpc_avscan: large:cpc
 c264_avscan: large:c264
 neogeo_avscan: large:neogeo
+pet_avscan: large:pet
 amiga_avscan: large:amiga
 amiga1200_avscan: large:amiga1200
 amiga_fbweave: large:amiga
