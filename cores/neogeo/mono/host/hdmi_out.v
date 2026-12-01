@@ -204,7 +204,8 @@ module hdmi_out #(
     wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
     wire [26:4]  a_rq_addr;
     wire [15:0]  a_rq_stride;
-    wire [7:0]   a_rq_n, a_wa;
+    wire [7:0]   a_rq_n;
+    wire [8:0]   a_wa;
     wire [127:0] a_wd;
     wire [23:0] p_rgb;
     wire        p_de, p_hs, p_vs;
@@ -229,7 +230,7 @@ module hdmi_out #(
     // ---- T259 P7 (D21): the A/V port's scan-out of the same shown buffer at 15 kHz (PORT 0: av_port is top.v's, fed from avx_* while the menu is shown)
     wire [7:0] avr_r, avr_g, avr_b;
     wire       avr_syn_n, avr_fb;
-    av_rgb #(.PORT(0)) avr (
+    av_rgb #(.PORT(0), .AW(6)) avr (
         .cpu_clk(cpu_clk), .r_mode(av_rmode), .r_std(av_rstd),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),

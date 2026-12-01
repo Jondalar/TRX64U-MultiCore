@@ -211,7 +211,8 @@ module hdmi_out #(
     wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
     wire [26:4]  a_rq_addr;
     wire [15:0]  a_rq_stride;
-    wire [7:0]   a_rq_n, a_wa;
+    wire [7:0]   a_rq_n;
+    wire [8:0]   a_wa;
     wire [127:0] a_wd;
     pix_layer #(.SMOOTH(SMOOTH)) pxl (
         .clk_sys(cpu_clk), .we(px_we), .re(px_re), .addr(px_addr), .wdata(px_wdata),
@@ -230,7 +231,7 @@ module hdmi_out #(
     );
 
     // ---- the A/V port: the same shown buffer at 15 kHz (the overlay's start line and the freeze text are not on it, T265 D11)
-    av_rgb avr (
+    av_rgb #(.AW(7)) avr (
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_v60 ? 2'd2 : 2'd1),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),

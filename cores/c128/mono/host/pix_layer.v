@@ -124,7 +124,7 @@ module pix_layer #(
     input  wire         a_rq_pair,
     output reg          a_done_tgl = 1'b0,
     output wire         a_we_a, a_we_b,
-    output wire [7:0]   a_wa,
+    output wire [8:0]   a_wa,
     output wire [127:0] a_wd,
 
     input  wire         vclk,
@@ -773,9 +773,9 @@ module pix_layer #(
     assign v_wdf_wren = st_pend;
     wire rd_go = v_rdy && !st_pend;
     assign a_wd   = v_rd_data;
-    assign a_we_a = v_rd_data_valid && cur_a && !cur_ln && !wa[7];
-    assign a_we_b = v_rd_data_valid && cur_a && cur_ln && !wa[7];
-    assign a_wa   = {q_pair, wa[6:0]};
+    assign a_we_a = v_rd_data_valid && cur_a && !cur_ln;
+    assign a_we_b = v_rd_data_valid && cur_a && cur_ln;
+    assign a_wa   = {q_pair, wa};
     wire rq_edge = u_rq[2] != u_rq[1];
 
     always @(posedge ui_clk) begin

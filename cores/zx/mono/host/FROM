@@ -21,6 +21,8 @@ mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). mono/zx_avout.v (through l
 
 T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
 
+T259 D30 (2026-12-01): av_rgb.v renewed from host/av_rgb.v (format 2, parameter AW, a_wa 9 bit); pix_layer.v and hdmi_out.v carry the same a_wa change (9 bit {pair, word}, no 128 word limit).
+
 Files:
 app_i2c.v
 app_input.v

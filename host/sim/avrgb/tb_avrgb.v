@@ -55,7 +55,7 @@ module tb;
         if (h == 2687) vv <= (vv == 1124) ? 0 : vv + 1;
     end
     wire [6:0] av_ctrl; wire [15:0] av_w, av_h, av_stride; wire [31:0] av_front, av_back; wire av_cfg, av_fr, av_bk;
-    wire a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n, a_wa;
+    wire a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n; wire [8:0] a_wa;
     wire [127:0] a_wd;
     reg  [8:0]  pix_y = 0;
     pix_layer dut (.clk_sys(cpu_clk), .we(p_we), .re(p_re), .addr(p_addr), .wdata(p_wdata), .rdata(p_rdata), .ev_vsync(), .ev_flip(),

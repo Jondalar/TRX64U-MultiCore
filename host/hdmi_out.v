@@ -208,7 +208,8 @@ module hdmi_out #(
     wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
     wire [26:4]  a_rq_addr;
     wire [15:0]  a_rq_stride;
-    wire [7:0]   a_rq_n, a_wa;
+    wire [7:0]   a_rq_n;
+    wire [8:0]   a_wa;
     wire [127:0] a_wd;
     pix_layer #(.SMOOTH(SMOOTH)) pxl (
         .clk_sys(cpu_clk), .we(px_we), .re(px_re), .addr(px_addr), .wdata(px_wdata),
