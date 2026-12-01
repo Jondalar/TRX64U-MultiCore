@@ -865,3 +865,26 @@ Rick (#205, 11:24 UTC): "Tested and NTSC-60, NTSC50, PAL60 look great! PAL-50 in
 photos in the PR; the last two compare Commodore's 1.2.1 firmware with the C128 core in GO64 mode. So on an NTSC-only set: NTSC-50 now in
 colour (was black and white), NTSC and PAL-60 stand still with 6 serrated vsync lines (#204), PAL unchanged (an NTSC set cannot decode it).
 This confirms D27 for the C128; the host and the other cores follow (D28 for the host, 0.3.1).
+
+### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
+Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
+way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
+in line." Testing all 18 cores took about 45-60 minutes; the rest follows "today or tomorrow".
+
+- **CPC, C264, A1200 in black and white: expected, not a fault.** The three run a 50 Hz raster only and offer no System Mode (their
+  `desc.toml` has no NTSC choice); their colour system is the raster's rate (`v60 <= ln < 288` in `cpc_avout.v` / `c264_avout.v`,
+  `av_v60 <= av_lines < 288` in `cores/amiga1200/mono/host/top.v`), so they send PAL, and a 1702 decodes NTSC only (the C128's PAL-50 shows
+  the same, D27 board). Colour on such a set would need an NTSC subcarrier on the 50 Hz raster per core (as the C128's NTSC-50): a new option,
+  not a 0.3.0 fix; not decided.
+- **SNES: colour right (60 Hz = NTSC), the picture moves left and right: a fault, cause open.** The core passes the machine's own sync
+  (`cores/snes/mono/host/top.v:1443-1463`: `l2_av_hs/vs/cs` into `av_port`, `av_guard` LINE_MIN 14000). Needed: a short video (a photo
+  does not show movement) and S-Video or composite.
+- **A1200 "aberrations": a fault, not described yet.** Needed: a video or photos.
+- The other cores: open, Rick's next round.
+
+Peer state of 2026-12-01 (D27 on the other two C64 lines): Kawari (`designs/c64_kawari/av_out.v`) already sends NTSC colour for NTSC-50 and
+makes the full RS-170 vertical block (3 lines equalising, 3 broad, 3 equalising); it changes nothing without a board result. TRX64-Ultimate
+(`designs/c64_basic/av_out.v`, the same block) already sends NTSC colour for NTSC-50 and has made the broad part 6 lines at 60 Hz
+(3 + 6 + 3, commit `f286b9e` on `u24-c64re`, PR #12 there, bench green, no board). Rick was asked (PR #205) to try `trx64u.cor` of
+v0.3.0-rc2 (still 3 + 3 + 3) and `trx64uk.cor` v0.1.0 at NTSC, PAL-60 and NTSC-50: if 3 + 3 + 3 stands on the 1702, the 6 broad lines are not
+needed where the equalising pulses are there.
