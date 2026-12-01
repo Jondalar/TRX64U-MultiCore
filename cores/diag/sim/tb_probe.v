@@ -178,7 +178,7 @@ module tb_probe;
 
         // ================= S3: the pin-table ROM
         rd(12'h080, b); check(b == DG_N, "PIN_COUNT = the table's count");
-        rd(12'h006, b); check(b == 8'h1F, "DCAPS 0x1F");
+        rd(12'h006, b); check(b == 8'h7F, "DCAPS 0x7F");
         for (i = 0; i < 128; i = i + 1) begin
             wr(12'h0A0, i[7:0]);
             begin : romrd

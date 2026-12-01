@@ -17,6 +17,11 @@ static const struct { const char *name; PanelReg r; } reg_names[] = {
     PR("av.vpos", DRV_av_vpos_ADDR, 1, 0, 0xFF), PR("av.map", DRV_av_map_ADDR, 1, 0, 0xFF), PR("av.mode", DRV_av_mode_ADDR, 1, 0, 0xFF),
     PR("av.pch", DRV_av_pch_ADDR, 1, 0, 0xFF), PR("av.rch", DRV_av_rch_ADDR, 1, 0, 0xFF), PR("av.synm", DRV_av_synm_ADDR, 1, 0, 0xFF),
     PR("av.fbm", DRV_av_fbm_ADDR, 1, 0, 0xFF),
+    PR("pot.ctrl", DRV_pot_ctrl_ADDR, 1, 0, 0xFF), PR("pot.ctrl.en", DRV_pot_ctrl_ADDR, 1, 0, 0x01), PR("pot.ctrl.dis_lvl", DRV_pot_ctrl_ADDR, 1, 1, 0x01),
+    PR("pot.ctrl.adj", DRV_pot_ctrl_ADDR, 1, 2, 0x03), PR("pot.ctrl.ntsc", DRV_pot_ctrl_ADDR, 1, 4, 0x01), PR("pot.ctrl.dis_rel", DRV_pot_ctrl_ADDR, 1, 5, 0x01),
+    PR("pot.ctrl.pol", DRV_pot_ctrl_ADDR, 1, 6, 0x01),
+    PR("aud.cfg", DRV_aud_cfg_ADDR, 1, 0, 0xFF), PR("aud.cfg.rate", DRV_aud_cfg_ADDR, 1, 0, 0x03), PR("aud.cfg.cts_fix", DRV_aud_cfg_ADDR, 1, 2, 0x01),
+    PR("aud.cfg.ainfo_off", DRV_aud_cfg_ADDR, 1, 3, 0x01), PR("aud.cfg.cts_nom", DRV_aud_cfg_ADDR, 1, 4, 0x01), PR("aud.noise", DRV_aud_noise_ADDR, 1, 0, 0x03),
 };
 bool portdiag_reg_by_name(const char *name, PanelReg *out)
 {

@@ -4,6 +4,7 @@
 #include "fakes.h"
 #include "portdiag.h"
 #include "panel.h"
+#include "portdiag_regs.h"
 #include <fstream>
 #include <sstream>
 #include <functional>
@@ -57,6 +58,44 @@ int main()
         CHECK_STR(g_p.row[0].key, "Standard");
         CHECK(g_p.row[0].system && g_p.row[0].nvfmt == 4 && g_p.row[0].vfmt[1] == 0x2B);
         CHECK_STR(g_p.row[26].action, "defaults");
+    }
+    // T277: the POT panel: its rows resolve, and a row writes only its own bits of POT_CTRL (ADJ = bits 3:2, two bits wide)
+    {
+        std::ifstream f(std::string(COREAPP_DIR) + "/../cores/diag/sd/panels/pot.toml");
+        std::stringstream s;
+        s << f.rdbuf();
+        std::string t = s.str();
+        CHECK(panel_parse(t.data(), (uint32_t)t.size(), &g_p, portdiag_reg_by_name, err, sizeof(err)) == 0);
+        CHECK_EQ(g_p.nrows, 7);
+        io.regs[PD_POT_CTRL] = 0x03;
+        panel_put(&c, g_p.row[2], 2);                              // ADJ high
+        CHECK_EQ(io.regs[PD_POT_CTRL], 0x0B);
+        panel_put(&c, g_p.row[3], 1);                              // NTSC
+        CHECK_EQ(io.regs[PD_POT_CTRL], 0x1B);
+        panel_defaults(&c, g_p);
+        CHECK_EQ(io.regs[PD_POT_CTRL], 0x00);                      // every row at its default: the block off
+        io.regs[PD_POT_CTRL] = 0;
+    }
+    // T275: the HDMI audio panel: the rows write only their own bits of AUD_CFG, the noise row its register; the defaults put the stream of every core back
+    {
+        std::ifstream f(std::string(COREAPP_DIR) + "/../cores/diag/sd/panels/hdmiaudio.toml");
+        std::stringstream s;
+        s << f.rdbuf();
+        std::string t = s.str();
+        CHECK(panel_parse(t.data(), (uint32_t)t.size(), &g_p, portdiag_reg_by_name, err, sizeof(err)) == 0);
+        CHECK_EQ(g_p.nrows, 6);
+        io.regs[PD_AUD_CFG] = 0;
+        panel_put(&c, g_p.row[1], 2);                              // 32 kHz
+        panel_put(&c, g_p.row[4], 1);                              // no audio InfoFrame
+        CHECK_EQ(io.regs[PD_AUD_CFG], 0x0A);
+        panel_put(&c, g_p.row[2], 1);                              // CTS from the mode's clock
+        panel_put(&c, g_p.row[3], 1);                              // the standard clock's
+        CHECK_EQ(io.regs[PD_AUD_CFG], 0x1E);
+        panel_put(&c, g_p.row[0], 3);
+        CHECK_EQ(io.regs[PD_AUD_NOISE], 3);
+        panel_defaults(&c, g_p);
+        CHECK_EQ(io.regs[PD_AUD_CFG], 0);
+        CHECK_EQ(io.regs[PD_AUD_NOISE], 0);
     }
     PanelReg g;
     CHECK(portdiag_reg_by_name("av.bend", &g) && g.bytes == 2 && g.mask == 0xFFFF);

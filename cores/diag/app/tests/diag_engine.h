@@ -220,7 +220,7 @@ struct Engine : FakeIo {
     {
         reg &= 0xFFF;
         if (reg < 4) return "DIAG"[reg];
-        if (reg == PD_CAPS) return 0x1F;
+        if (reg == PD_CAPS) return 0x7F;
         if (reg >= PD_TICKS && reg < PD_TICKS + 4) return (uint8_t)(tpus256 >> (8 * (reg - PD_TICKS)));
         if (reg == PD_STATUS) return lagging ? stale_status : status();
         if (reg == PD_PC) return (uint8_t)pc;
@@ -252,6 +252,22 @@ struct Engine : FakeIo {
         if (reg >= PD_CAP_COUNT && reg < PD_CAP_COUNT + 4) return (uint8_t)(cap_count >> (8 * (reg - PD_CAP_COUNT)));
         if (reg >= PD_CAP_LOST && reg < PD_CAP_LOST + 4) return (uint8_t)(cap_lost >> (8 * (reg - PD_CAP_LOST)));
         if (reg >= PD_CAP_LINES && reg < PD_CAP_LINES + 3) return (uint8_t)(cap_lines >> (8 * (reg - PD_CAP_LINES)));
+        // T277: the POT measurement block as a fixed model: while enabled, three periods are done, lines 0-2 crossed at 40, 200 and 0, line 3 never, CMP2 high at the end of the discharge
+        if (reg == PD_POT_PERIODS) return (regs[PD_POT_CTRL] & PD_POT_EN) ? 3 : 0;
+        if (reg == PD_POT_FOUND) return (regs[PD_POT_CTRL] & PD_POT_EN) ? 0x47 : 0;
+        if (reg >= PD_POT_CNT && reg < PD_POT_CNT + 4) { static const uint8_t c[4] = { 40, 200, 0, 255 }; return (regs[PD_POT_CTRL] & PD_POT_EN) ? c[reg - PD_POT_CNT] : 255; }
+        // T275: the HDMI audio block as a fixed model: the snapshot is answered at once; 720p50 (row 1, VIC 19), N and the sample counts follow the rate of AUD_CFG, CTS 74434 (74433..74435)
+        if (reg == PD_AUD_SNAP) return 0;
+        if (reg >= PD_AUD_CTS_NOW && reg <= PD_AUD_FLAGS) {
+            int rate = regs[PD_AUD_CFG] & 3;
+            uint32_t n = rate == 1 ? 6272 : rate == 2 ? 4096 : 6144, enc = rate == 1 ? 44100 : rate == 2 ? 32000 : 48000;
+            uint32_t v24[3] = { 74434, 74433, 74435 };
+            if (reg < PD_AUD_N) return (uint8_t)(v24[(reg - PD_AUD_CTS_NOW) / 3] >> (8 * ((reg - PD_AUD_CTS_NOW) % 3)));
+            if (reg < PD_AUD_N + 2) return (uint8_t)(n >> (8 * (reg - PD_AUD_N)));
+            if (reg < PD_AUD_SRC_RATE + 2) return (uint8_t)(48000 >> (8 * (reg - PD_AUD_SRC_RATE)));
+            if (reg < PD_AUD_ENC_RATE + 2) return (uint8_t)(enc >> (8 * (reg - PD_AUD_ENC_RATE)));
+            return reg == PD_AUD_MODE ? 1 : reg == PD_AUD_VIC ? 19 : 7;
+        }
         return regs[reg];
     }
     void wr(uint32_t reg, uint8_t v) override

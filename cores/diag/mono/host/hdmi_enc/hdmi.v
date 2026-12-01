@@ -1,6 +1,8 @@
 // TRX64 host (T164 WP4): the host's copy of vendor/icepi/hdmi/hdmi.v (host/hdmi_enc/hdmi.diff). Every register changes only when `ce` is high (one
 // pixel; clk_pixel is the TMDS clock, `gear` times the pixel clock); cx / cy count pixels, the frame of the mode comes in at run time (sx_e,
 // fw_m1, sy_e, ey_e), the VIC, the picture aspect and the pixel clock rate (audio) are inputs; the AVI InfoFrame carries PR = 0.
+// T275 (the diag core's copy only, cores/diag/mono/host/FROM): the input aud_cfg switches the audio parts of the stream (sample rate with N and the channel status code, CTS measured / from the pixel clock / of the standard
+// pixel clock, audio InfoFrame); with aud_cfg = 0 the stream is the host's.
 // Implementation of HDMI Spec v1.4a
 // By Sameer Puri https://github.com/sameer
 // Converted from SystemVerilog to Verilog
@@ -11,7 +13,6 @@ module hdmi
     parameter IT_CONTENT = 1'b1,
     parameter VIDEO_ID_CODE = 0,
     parameter VIDEO_RATE = 27000000,
-    parameter AUDIO_RATE = 48000,
     parameter AUDIO_BIT_WIDTH = 24,
     parameter BIT_WIDTH = 12,
     parameter BIT_HEIGHT = 11,
@@ -56,6 +57,13 @@ module hdmi
     input [AUDIO_BIT_WIDTH-1:0] audio_sample_word_0,
     input [AUDIO_BIT_WIDTH-1:0] audio_sample_word_1,
     output audio_sample_en,
+
+    // T275 D2 (the diag core's copy; static, any clock): the audio variants. aud_cfg = {cts_nom, ainfo_off, cts_fix_en, fs_sel[1:0]} (fs_sel 0 48 kHz, 1 44.1 kHz, 2 32 kHz). All 0 = the stream of every other core.
+    input [4:0] aud_cfg,
+    input [31:0] rate_nom,               // the standard (CEA / VESA) pixel clock of the mode in Hz: aud_cfg[4] takes the CTS from it
+    output acr_sent,                     // one ce per audio clock regeneration packet chosen; acr_n / acr_cts are what it carries
+    output [19:0] acr_n,
+    output [19:0] acr_cts,
 
     output [9:0] tmds_0,
     output [9:0] tmds_1,
@@ -178,6 +186,10 @@ generate
         end
 
         // See Section 5.2.3.4
+        wire [1:0] fs_sel = aud_cfg[1:0] == 2'd3 ? 2'd0 : aud_cfg[1:0];
+        wire [19:0] cts_fix;
+        cts_fix_calc cts_fix_calc_inst (.clk(clk_pixel), .rate(aud_cfg[4] ? rate_nom : video_rate), .div900(fs_sel == 2'd1), .cts(cts_fix));
+
         wire [23:0] header;
         wire [55:0] sub_0, sub_1, sub_2, sub_3;
         wire [4:0] packet_pixel_counter;
@@ -185,7 +197,6 @@ generate
         packet_picker #(
             .VIDEO_ID_CODE(VIDEO_ID_CODE),
             .IT_CONTENT(IT_CONTENT),
-            .AUDIO_RATE(AUDIO_RATE),
             .AUDIO_BIT_WIDTH(AUDIO_BIT_WIDTH),
             .VENDOR_NAME(VENDOR_NAME),
             .PRODUCT_DESCRIPTION(PRODUCT_DESCRIPTION),
@@ -196,6 +207,13 @@ generate
             .vic(RUNTIME ? vic_code : VIDEO_ID_CODE[6:0]),
             .aspect(aspect),
             .audio_sample_en(audio_sample_en),
+            .fs_sel(fs_sel),
+            .cts_fix_en(aud_cfg[2] | aud_cfg[4]),
+            .cts_fix(cts_fix),
+            .ainfo_off(aud_cfg[3]),
+            .acr_sent(acr_sent),
+            .acr_n(acr_n),
+            .acr_cts(acr_cts),
             .reset(reset),
             .video_field_end(video_field_end),
             .packet_enable(packet_enable),
@@ -253,12 +271,13 @@ generate
             end
         end
 
-        localparam integer AUDIO_CLOCK_COUNTER_WIDTH = $clog2(VIDEO_RATE + AUDIO_RATE + 1);
+        localparam integer AUDIO_CLOCK_COUNTER_WIDTH = $clog2(VIDEO_RATE + 48000 + 1);
 
         reg [AUDIO_CLOCK_COUNTER_WIDTH-1:0] audio_clock_counter;
 
         wire [AUDIO_CLOCK_COUNTER_WIDTH-1:0] rate = RUNTIME ? video_rate[AUDIO_CLOCK_COUNTER_WIDTH-1:0] :
                                                     VIDEO_RATE[AUDIO_CLOCK_COUNTER_WIDTH-1:0];
+        wire [AUDIO_CLOCK_COUNTER_WIDTH-1:0] fs_hz = fs_sel == 2'd1 ? 44100 : fs_sel == 2'd2 ? 32000 : 48000;   // T275: the sample rate of the variant
         wire audio_due = audio_clock_counter >= rate;   // changes with ce only
         assign audio_sample_en = audio_due && ce;       // one clk_pixel pulse per sample, for the user's sample register
 
@@ -266,16 +285,19 @@ generate
             if (reset) begin
                 audio_clock_counter <= 0;
             end else begin
-                audio_clock_counter <= audio_clock_counter + AUDIO_RATE[AUDIO_CLOCK_COUNTER_WIDTH-1:0];
+                audio_clock_counter <= audio_clock_counter + fs_hz;
 
                 if (audio_due)
-                    audio_clock_counter <= audio_clock_counter + AUDIO_RATE[AUDIO_CLOCK_COUNTER_WIDTH-1:0] - rate;
+                    audio_clock_counter <= audio_clock_counter + fs_hz - rate;
             end
         end
     end
     else // DVI_OUTPUT = 1
     begin: dvi_output
         assign audio_sample_en = 1'b0;
+        assign acr_sent = 1'b0;
+        assign acr_n = 20'd0;
+        assign acr_cts = 20'd0;
 
         always @(posedge clk_pixel) if (ce)
         begin

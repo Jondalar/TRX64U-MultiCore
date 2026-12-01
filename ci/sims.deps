@@ -315,6 +315,8 @@ diag_co: cores/diag/rtl cores/diag/sim/tb_co.v cores/diag/sim/co cores/diag/sd/t
 diag_avenc: cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/av/c128_yc_ref.v cores/diag/sim/tb_avenc.v cores/diag/sim/avenc/run.sh
 diag_avregs: cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/tb_avregs.v cores/diag/sim/avregs/run.sh cores/diag/rtl/diag_pinrom.v
 diag_avmap: cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/tb_avmap.v cores/diag/sim/avmap/run.sh cores/diag/rtl/diag_pinrom.v
+diag_pot: cores/diag/rtl/pot_meas.v cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_pinrom.v cores/diag/rtl/diag_pintab.vh cores/diag/sim/tb_pot.v cores/diag/sim/pot/run.sh
+diag_hdmiaudio: cores/diag/mono/host/hdmi_enc cores/diag/mono/host/aud_mon.v cores/diag/mono/host/hdmi_modes.vh cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_pinrom.v cores/diag/sim/tb_hdmiaudio.v cores/diag/sim/tb_audregs.v cores/diag/sim/hdmiaudio/run.sh vendor/icepi/hdmi/audio_info_frame.sv vendor/icepi/hdmi/source_product_description_info_frame.sv
 c1541leds_c128: cores/c1541 cores/c128/layer2_c128.v cores/c128/mono/top.v
 c1541leds_c264: cores/c1541 cores/c264/layer2_c264.v cores/c264/mono/host/top.v
 c1541leds_vc20: cores/c1541 cores/vc20/layer2_vc20.v host/top.v
