@@ -10,10 +10,10 @@
 //         0x4F08  requests written (clk_sys count)
 //         0x4F09  requests processed (clk50 count, crossed as 8 bits, so one read may be torn; equal to 0x4F08 = the refused bit is current)
 //   write/read 0x4F0A  A/V port (T265 P4, T259 P5, P6): b1:0 mode (0 off, 1 RGB, 2 S-Video: luma on G, chroma on B, composite on R at once; 3
-//                  reserved: reads back and switches the output off), b3:2 standard (held and read back, not used: the scan-out's standard is the
-//                  machine's 50 / 60 Hz rate, hdmi_out.v av_v60), b6:5 colour system (T259 D32: 0 Auto, 1 NTSC, 2 PAL, 3 as 0; the rate stays the machine's), b4 and b7 read 0 (a write of b4 is dropped). Reset value 0x01 (RGB on, T265 D9), held in
-//                  clk_sys (av_mode / av_std). This copy (a large core): the register starts at its reset value with the bitstream; the scan-out
-//                  of the frame buffer (av_rgb.v) takes the mode.
+//                  reserved: reads back and switches the output off), b3:2 standard (held and read back, not used: PAL or NTSC is the machine's
+//                  rate, hdmi_out.v av_v60, T259 D8), b6:5 colour system (T259 D32: 0 Auto, 1 NTSC, 2 PAL, 3 as 0; the rate stays the machine's), b4 and b7 read 0 (T259 D30: the A/V port always shows the frame buffer's scan-out; the app's old menu bit b4 is dropped).
+//                  Reset value 0x01 (RGB on, T265 D9), held in clk_sys (av_mode / av_std). This copy (a large core): the register starts at its
+//                  reset value with the bitstream; hdmi_out.v's av_rgb takes the mode.
 // T234 (the Amiga copies only; redo 2026-11-17: the default path is the one of before T188): write 0x4F02 bit 0 = Frame follow (0 Off, the power-up
 //   value; 1 On); read 0x4F0C = the value taken. Off: every row is the host's own, rows 0..2 included, and the power-up row is 2, exactly as before
 //   T188. On: a request for row 0, 1 or 2 (the 50 Hz television rows) runs T188's Amiga rows 12, 13, 14 of hdmi_modes_amiga.vh, on which hdmi_timing
