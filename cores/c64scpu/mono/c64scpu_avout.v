@@ -1,7 +1,7 @@
 // T140 D1 (first made for the C128 core), T259 P5 (D7): the C64SCPU's analogue picture on the A/V port - RGB, or S-Video (Y and C) and composite - from the VIC-II's native
 // 15 kHz picture, no scaler. The words come from the foundation block cores/common/av_port.v (the names map, levels, PAL/NTSC encoding), the
 // timing guard cores/common/av_guard.v switches the port off while the raster is outside the 15 kHz television band (T259 D9).
-// The same file as cores/c128/mono/c128_avout.v but for the module name and this header (a copy per core, T164 3a Q1).
+// The same logic as cores/c128/mono/c128_avout.v; only the module name, this header and the av_menu comments differ (no VDC here; a copy per core, T164 3a Q1).
 //
 // Input: the same stream the HDMI scaler takes (vic_scaler): palette index, raster x (dots), raster line, in sys_clk (dot4x, the
 // machine's clock, 31.5-32.8 MHz by System Mode). The timing is the VIC's own: the line has HT dots (63 or 65 cycles x 8), the
