@@ -15,6 +15,7 @@
 #define SMOOTH_OP  "smooth.apply"          // T164 Q3
 #define FOLLOW_OP  "follow.apply"          // T234
 #define ANALOG_OP  "analog.apply"          // T259 P5 D12
+#define AVCOL_OP   "avcolour.apply"        // T259 D32
 
 // T164 G11-G14: what the application knows about the screen and the gateware when it builds the items.
 struct PictureEnv {
@@ -27,6 +28,7 @@ struct PictureEnv {
     bool follow;              // T234: the gateware has Frame follow (video_gateware_follow(), register 0x4F02): a frame-buffer core gets the item Frame follow after the others. Last: the initialisers of the tests leave it 0
     bool no_edid;             // T235 §5: no EDID or a corrupt one (mask is then EDID_LIST_NONE, which a valid EDID naming exactly the six television rows gives too). Last, as follow
     bool av;                  // T259 P5: the gateware has the A/V port register (video_gateware_av(), 0x4F0A): every core gets the item Analog. Last, as follow
+    bool av_col;              // T259 D32: the gateware also has the A/V colour system setting (video_gateware_av_colour(), 0x4F0A b6:5): the item A/V colour follows Analog. Last, as follow
 };
 
 // out = *d with the Picture item after d's own settings; for every frame-buffer core on a host whose gateware scales (env->gateware), Scale and
@@ -55,10 +57,12 @@ void picture_apply(CoreCtx *c, int value);
 int scale_index(const CoreDesc *d);
 int smooth_index(const CoreDesc *d);
 int follow_index(const CoreDesc *d);                 // T234: -1 when the gateware has no Frame follow
+int avcol_index(const CoreDesc *d);                 // T259 D32: -1 when the gateware has no A/V colour setting
 int analog_index(const CoreDesc *d);                 // T259 P5: -1 when the gateware has no A/V port register
 void scale_apply(CoreCtx *c, int value);
 void smooth_apply(CoreCtx *c, int value);
 void analog_apply(CoreCtx *c, int value);            // T259 P5 D12: 0 from Host (the host's F8 row Analogue out, boot.cfg video=), 1 Off, 2 RGB, 3 S-Video: written to 0x4F0A
+void avcol_apply(CoreCtx *c, int value);            // T259 D32: 0 Auto (NTSC at 60 Hz and NTSC-50, else PAL), 1 NTSC, 2 PAL: written to 0x4F0A b6:5
 void analog_layer(bool shown);                       // T259 D25: the core's shown picture is in the pixel layer (RGB565): the A/V port shows the layer, as HDMI
 void follow_apply(CoreCtx *c, int value);            // T234: 0 Off (the host's standard 50 Hz rows, no follow loop), 1 On (T188); the gateware re-tunes like for a mode change
 

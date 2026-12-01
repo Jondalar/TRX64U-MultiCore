@@ -26,6 +26,7 @@ static bool g_have_sig = false;
 static uint32_t g_next_poll = 0;
 static bool g_poll_armed = false;
 static bool g_vic_scale = false;                     // T222: the core's picture is the VIC through the gateware's scaler, which has a scale register
+static bool g_avcol = false;                         // T259 D32: the gateware has the A/V colour system: the A/V colour item exists
 static bool g_av = false;                            // T259 P5: the gateware has the A/V port register: the Analog item exists
 static int g_host_av = -1;                           // the host's A/V mode (boot.cfg video=, its F8 row Analogue out), read at picture_start; -1: not read yet
 static bool g_list_dirty = false;                    // the Picture list was rebuilt outside picture_service (the C128's System Mode): the next picture_service says so
@@ -140,15 +141,15 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
     }
     for (int i = 0; i < d->nsettings; i++) {
         if (!strcasecmp(d->settings[i].key, PICTURE_KEY) || !strcasecmp(d->settings[i].key, SCALE_KEY) || !strcasecmp(d->settings[i].key, SMOOTH_KEY) ||
-            !strcasecmp(d->settings[i].key, FOLLOW_KEY) || !strcasecmp(d->settings[i].key, ANALOG_KEY)) {
-            return "settings: the keys Picture, Analog, Scale, Smoothing and Frame follow belong to the application";
+            !strcasecmp(d->settings[i].key, FOLLOW_KEY) || !strcasecmp(d->settings[i].key, ANALOG_KEY) || !strcasecmp(d->settings[i].key, AVCOL_KEY)) {
+            return "settings: the keys Picture, Analog, A/V colour, Scale, Smoothing and Frame follow belong to the application";
         }
         store[i] = d->settings[i];
     }
     fill_values();
     const BaseRow *prow = menu_base_row(PICTURE_OP, PICTURE_KEY), *srow = menu_base_row(SCALE_OP, SCALE_KEY), *mrow = menu_base_row(SMOOTH_OP, SMOOTH_KEY), *frow = menu_base_row(FOLLOW_OP, FOLLOW_KEY);
-    const BaseRow *arow = menu_base_row(ANALOG_OP, ANALOG_KEY);
-    if (!prow || !srow || !mrow || !frow || !arow || !prow->pick || strcmp(prow->pick, "video.modes") || srow->nvalues != VID_SCALE_COUNT) {
+    const BaseRow *arow = menu_base_row(ANALOG_OP, ANALOG_KEY), *crow = menu_base_row(AVCOL_OP, AVCOL_KEY);
+    if (!prow || !srow || !mrow || !frow || !arow || !crow || !prow->pick || strcmp(prow->pick, "video.modes") || srow->nvalues != VID_SCALE_COUNT) {
         return "settings: the base UI TOML has no Picture, Analog, Scale, Smoothing and Frame follow rows that fit the picture service";    // the rows (label, kind, values, default) are the base UI TOML's; below is what a row cannot say
     }
     Setting &p = store[d->nsettings];
@@ -176,6 +177,11 @@ const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, con
         menu_base_setting(store[d->nsettings + extra], *arow);
         extra++;
     }
+    g_avcol = g_av && env->av_col && d->nsettings + extra + 1 <= SETTINGS_MAX;      // T259 D32: and the colour system where the gateware has the setting (the status flag, no core name): Auto, NTSC, PAL
+    if (g_avcol) {
+        menu_base_setting(store[d->nsettings + extra], *crow);
+        extra++;
+    }
     *out = *d;
     out->settings = store;
     out->nsettings = d->nsettings + extra;
@@ -199,6 +205,7 @@ void picture_env_read(PictureEnv *env, int sys)
     env->vic_smooth = video_gateware_vic_smooth();
     env->follow = video_gateware_follow();
     env->av = video_gateware_av();
+    env->av_col = env->av && video_gateware_av_colour();
     env->sys = sys;
 }
 
@@ -227,6 +234,7 @@ int scale_index(const CoreDesc *d)  { return index_of_op(d, SCALE_OP, SCALE_KEY)
 int smooth_index(const CoreDesc *d) { return index_of_op(d, SMOOTH_OP, SMOOTH_KEY); }
 int follow_index(const CoreDesc *d) { return index_of_op(d, FOLLOW_OP, FOLLOW_KEY); }
 int analog_index(const CoreDesc *d) { return index_of_op(d, ANALOG_OP, ANALOG_KEY); }
+int avcol_index(const CoreDesc *d)  { return index_of_op(d, AVCOL_OP, AVCOL_KEY); }
 
 // A mode of the machine's family and the resolution the person means. With the gateware the row decides the family (Q6: the other one only
 // when the screen has nothing in the machine's); the firmware path of an old host has one family, the machine's.
@@ -509,6 +517,16 @@ void analog_apply(CoreCtx *c, int value)
     }
 }
 
+void avcol_apply(CoreCtx *, int value)
+{
+    if (!g_avcol) {
+        return;
+    }
+    if (!video_set_av_colour_gateware(value)) {
+        printf("[core] A/V colour: the gateware did not take %d\n", value);
+    }
+}
+
 void follow_apply(CoreCtx *, int value)
 {
     if (!video_set_follow_gateware(value == 1 ? 1 : 0)) {
@@ -603,6 +621,12 @@ static int op_analog(CoreCtx *c, const OpArgs &a, OpOut &)
     analog_apply(c, a.i(0));
     return OPE_OK;
 }
+static int op_avcol(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    avcol_apply(c, a.i(0));
+    return OPE_OK;
+}
+static const ArgSpec avcol_args[] = { ARG_INT("value", 0, VID_AVCOL_COUNT - 1) };
 static const ArgSpec follow_args[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec analog_args[] = { ARG_INT("value", 0, 3) };
 static const ArgSpec scale_args[] = { ARG_INT("value", 0, VID_SCALE_COUNT - 1) };
@@ -630,6 +654,7 @@ void picture_register(OpRegistry &r)
     r.add_op(SMOOTH_OP, smooth_args, 1, op_smooth);
     r.add_op(FOLLOW_OP, follow_args, 1, op_follow);
     r.add_op(ANALOG_OP, analog_args, 1, op_analog);
+    r.add_op(AVCOL_OP, avcol_args, 1, op_avcol);
 }
 
 static void note_screen(void)
@@ -756,6 +781,10 @@ int picture_start(CoreCtx *c, int sys, int hdmi_now)
     int aidx = analog_index(c->desc);
     if (aidx >= 0 && c->settings) {
         analog_apply(c, c->settings->value(aidx));                   // the A/V port: the host's value, or the core's own choice
+    }
+    int cidx = avcol_index(c->desc);
+    if (cidx >= 0 && c->settings) {
+        avcol_apply(c, c->settings->value(cidx));                    // T259 D32: the colour system of the A/V picture, kept per core
     }
     int fidx = follow_index(c->desc);
     if (fidx >= 0 && c->settings) {

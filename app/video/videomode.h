@@ -109,14 +109,16 @@ void video_layout_aspect(int w, int h, int ax, int ay, int hdmi, int sys, int sc
 #define GW_FOLLOW     0x4F02               // T234: write 0 Off / 1 On (Amiga cores: the HDMI frame follows the core's frame); read back at 0x4F0C. Version 4
 #define GW_FOLLOW_AT  0x4F0C
 #define GW_SCALE_AT   0x4F0A               // T222: the scale in use
-#define GW_AV         0x4F0A               // T259 P5: write/read the A/V port (a mode_req with GW_F_AV set): b1:0 mode 0 Off / 1 RGB / 2 S-Video, b3:2 standard (0: the core's)
-#define GW_AV_MENU    0x10                 // T259 P7: 0x4F0A b4 = the menu is shown (the pixel layer is on the analogue picture too); b7:5 are not kept
+#define GW_AV         0x4F0A               // T259 P5: write/read the A/V port (a mode_req with GW_F_AV set): b1:0 mode 0 Off / 1 RGB / 2 S-Video, b3:2 standard (0: the core's), b6:5 colour system (T259 D32, a mode_req with GW_F_AVCOL set)
+#define GW_AV_MENU    0x10                 // T259 P7: 0x4F0A b4 = the menu is shown (the pixel layer is on the analogue picture too); a gateware with GW_F_AVCOL does not keep it
+#define GW_AV_COL_SHIFT 5                  // T259 D32: 0x4F0A b6:5
 #define GW_MAGIC      0x48
 #define GW_F_GT_READY   0x01
 #define GW_F_PIX_LOCKED 0x02
 #define GW_F_RUNNING    0x04
 #define GW_F_ROW_LOCKED 0x08
 #define GW_F_C64_TYPE   0x10
+#define GW_F_AVCOL      0x20               // T259 D32: 0x4F0A b6:5 is the A/V colour system (set by the mode_req of every gateware whose A/V picture comes out of av_rgb.v)
 #define GW_F_AV         0x40               // T259 P5: 0x4F0A is the A/V port register (set by every mode_req that decodes it: the host's and each large core's copy since T259 P6; a core without the bit has no A/V port)
 #define GW_F_REFUSED    0x80
 struct GwStatus {
@@ -148,6 +150,13 @@ bool video_gw_set_follow_io(const GwIo *io, int on, int timeout_ms);
 bool video_gw_has_av(const GwStatus &st);
 // Writes the A/V mode (VID_AV_*, standard 0: the core's own raster). False: not a mode. No read-back: 0x4F0A reads the scale in use on a VIC-scaler gateware.
 bool video_gw_set_av_io(const GwIo *io, int mode);
+// T259 D32: the A/V colour system, independent of the rate (VID_AVCOL_*): a gateware whose status has GW_F_AVCOL. Written with the mode (b6:5, kept by every other write of 0x4F0A).
+bool video_gw_has_av_colour(const GwStatus &st);
+bool video_gw_set_av_colour_io(const GwIo *io, int col);
+#define VID_AVCOL_AUTO 0                   // NTSC at a 60 Hz raster and for the System Mode NTSC-50, else PAL (T259 D8, D27)
+#define VID_AVCOL_NTSC 1
+#define VID_AVCOL_PAL  2
+#define VID_AVCOL_COUNT 3
 // T259 P7: sets the menu bit (b4) with the last mode written by video_gw_set_av_io (RGB until one is); a later mode write keeps the bit. Call it only on a gateware with the register.
 void video_gw_set_av_menu_io(const GwIo *io, bool menu);
 // T259 D25: the core shows its own picture through the pixel layer (the C128's VDC), so the A/V port scans the layer out as for the menu: b4 is set
@@ -185,6 +194,9 @@ bool video_set_follow_gateware(int on);
 // T259 P5: does the gateware under this core have the A/V port register (video_gw_has_av)? And set it (VID_AV_*). Board side.
 bool video_gateware_av(void);
 bool video_set_av_gateware(int mode);
+// T259 D32: does the gateware have the colour setting (video_gw_has_av_colour)? And set it (VID_AVCOL_*). Board side.
+bool video_gateware_av_colour(void);
+bool video_set_av_colour_gateware(int col);
 // T259 P7: the menu is shown / hidden: sets the menu bit of the A/V register when the gateware has it (video_gateware_av), else nothing. Board side.
 void video_set_av_menu(bool menu);
 // T259 D25: the core's shown picture is the pixel layer's (RGB565): the A/V port shows it as HDMI does. Board side; kept for the next write without the register.
