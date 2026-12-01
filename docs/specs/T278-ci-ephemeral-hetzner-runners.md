@@ -1,13 +1,13 @@
 # T278 — A MultiCore Vivado lane can be built on a rented Hetzner server instead of the builder: chosen by hand, published as the builder publishes it, and no server is left running
 
-**Status:** PROPOSED (2026-12-01).
+**Status:** DECIDED (2026-12-01: Alex answered Q1-Q9 and took D2-D9 over; not built).
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/`, `ci/`), the builder repository `TREX/trx64mc-builder`; TRX64-Ultimate's Hetzner Vivado path as the reference:
 its spec U27 (`docs/specs/U27-vivado-hetzner-switch.md`), branch `u27-hetzner` at 1ca6182, not on its `main` yet.
 **Number:** T278 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-01 (translated): the TRX64U-FW session writes a spec beforehand so that TRX64-Ultimate's Hetzner Vivado path can also be used at MultiCore; how MultiCore scales he decides with the MultiCore session (D1). MultiCore made the frame.
 **Author:** the TRX64U-FW session (drafts §1, §2, §3 proposal); decisions are Alex's, recorded quoted.
 **Depends on:** T239.1 (D11 the builder's poll, D14 trust, D21 the environment `bitstreams`, D27 two heavy slots); T239.5 (the matrix; D25 the first red job ends
-the run); T276 (P2 entry names once, P4 stale claims, P5 the fork slot); T239.2 only if Q2 takes its published host checkpoint (parked 2026-11-27); U27 on
+the run); T276 (P2 entry names once, P4 stale claims, P5 the fork slot); T239.2 not needed (Q1 b, Q2 c: the host stays on the builder); U27 on
 TRX64-Ultimate's `main`.
 **Milestone:** M3 (the `TODO.md` row T278).
 
@@ -119,9 +119,11 @@ here is a flash or persistence operation (T174 D5.4).
 
 - **D1 (Alex, 2026-12-01, translated): the scope.** *"Write a spec beforehand, so that it can also be used at MultiCore … how MultiCore then scales is NOT
   for you to solve, I do that with the session directly."* This spec gives the problem, the reference path, what a repository needs to join and what differs
-  for MultiCore. Every MultiCore choice is below under "Open for Alex".
+  for MultiCore. Alex answered MultiCore's questions on 2026-12-01, one at a time to the TRX64U-FW session
+  (Q1-Q9 below, each answer under its question).
 
-**Proposed, taken over from U27.** Decided on 2026-12-01 for TRX64-Ultimate and, by U27 D3, Kawari. For MultiCore each needs Alex's confirmation.
+**Taken over from U27** (decided 2026-12-01 for TRX64-Ultimate and, by U27 D3, Kawari). For MultiCore Alex, 2026-12-01: *"Alle übernehmen"* ("take them
+  all over"): D2-D9 apply.
 - **D2 The switch, by hand** (U27 D1, Alex: *"Also am liebsten umschaltbar"*; *"von Hand ist ok, aber halt so dass ich Laie das finde und verstehe"*).
   Actions → "Vivado: Builder oder Hetzner" (`vivado-host.yml`) writes the repository variable `VIVADO_HOST`; unset is `builder`. Every run's summary says
   where Vivado runs and how to switch.
@@ -130,7 +132,7 @@ here is a flash or persistence operation (T174 D5.4).
   idle at a mark (`vivado_server.py:61-72`). The keeper is a job of `pipeline.yml` beside the matrix (U27 D5); the hourly sweep (`vivado-sweep.yml`, runs
   from `main` only) and the server's power-off cap (360 min, U27 `matrix.yml:159`) are the net.
 - **D4 A server belongs to one repository** (U27 D3, Alex: *"ein Server pro Repo"*). Label `repo=<owner>.<name>`; every take, teardown and sweep selects by
-  it. Whether MultiCore holds one server or several is Q3.
+  it. MultiCore's repository holds 1-4 servers at a time (Q3).
 - **D5 No pull request on a server** (U27 D4, from the code). `hz_*` jobs run only for `push` and `workflow_dispatch`; the runner has one random label and no
   default labels; the job-started hook refuses the rest (`user-data-runner.sh:66-83`). A fork's gateware stays with the builder's fork slot (T276 P5).
 - **D6 The builder's release form** (U27 `hz_publish`, from the build). For MultiCore: `bit-<entry>` as `pull/publish.py` makes it (draft, every digest
@@ -143,7 +145,7 @@ here is a flash or persistence operation (T174 D5.4).
 
 **What a repository needs to join** (from U27's files; MultiCore's form of each is part of the build).
 1. The GitHub App `trx64-hetzner-vivado` installed on `Jondalar/TRX64U-MultiCore`: Administration: write (runner registrations), Variables: read and write
-   (the switch). It already has Contents: write on `trx64mc-builds`. Secret `EPH_APP_KEY`, variable `EPH_APP_ID`, secret `HCLOUD_TOKEN` (which project: Q5).
+   (the switch). It already has Contents: write on `trx64mc-builds`. Secret `EPH_APP_KEY`, variable `EPH_APP_ID`, secret `HCLOUD_TOKEN` (of MultiCore's own project, Q5).
 2. Workflows: `vivado-host.yml`, `vivado-sweep.yml`, the keeper job in `pipeline.yml`, the jobs `hz_start`, `hz_vivado`, `hz_publish` in `matrix.yml`.
 3. The dispatcher reads `VIVADO_HOST` (`hetzner` only for push and dispatch); `ci/order.py` leaves the Hetzner entries out of the builder's work order. The
    builder approves `bitstreams` at once for an empty work order (`pull/poll.py:158-160`), so the fetch jobs need `hz_publish` before them.
@@ -152,48 +154,60 @@ here is a flash or persistence operation (T174 D5.4).
 5. The publisher of D6 (U27's `ci/publish_bits.py` knows one `c64u-<key>` entry only).
 6. `tools/check_workflows.py` rule 6: MultiCore's tests the word `self-hosted` (`:112`); U27's names `hz_vivado` with its exact label expression and
    requires push or dispatch in its `if:` (U27 `tools/check_workflows.py:49-50`).
-7. The snapshot's image is the one the builder's MultiCore row uses (`VIVADO_IMAGE` default `vivado-env:2024.1`, builder README); its cache is Q8.
+7. The snapshot's image is the one the builder's MultiCore row uses (`VIVADO_IMAGE` default `vivado-env:2024.1`, builder README); its cache is MultiCore's (Q8).
 8. `ci/ephemeral/test_dryrun.sh` with the `--fake` worlds in `ci/lint.sh tree`.
 
-**Open for Alex** (one at a time; none is decided here).
+**Asked Alex** (one at a time, by the TRX64U-FW session, 2026-12-01; his answer under each question).
 - **Q1 Which MultiCore lanes may go to Hetzner?**
   a) every lane: the builder builds nothing of such a run; Q2 must be answered.
   b) only `large:<id>` (14 of 20): no host checkpoint leaves the builder; a run with a host change still waits for the builder.
   c) all lanes of a run on one side, by the switch: no run is split between builder and server.
+  **Alex: b)** only the large cores (`large:<id>`) may go to Hetzner; the host and the DFX core lanes stay on the builder.
 - **Q2 Where does a DFX core lane on Hetzner get its host's routed checkpoint?**
   a) the server builds the host lane first and keeps the checkpoint on its disk: it never leaves the server; the builder cannot build that host's cores.
   b) T239.2's published checkpoint (D1 allows it): T239.2 is unparked first; every place can fetch it.
   c) host and DFX core lanes stay on the builder: Q1 b.
+  **c)**, by Q1 b: the question does not arise.
 - **Q3 How many servers does MultiCore hold at a time, and how many lanes run in parallel?**
   a) one server, lanes one after another: the run's Vivado time is the sum of its lanes.
   b) several servers per run: the run takes about its longest lane; more vCPUs (Q5) and more started hours.
   c) one larger server with several lanes in parallel: one boot; Vivado's CPU use per lane on that type is not measured.
+  **Alex (translated):** *"I'd like that optional. Nightlies simply worked through, cheap, however long it takes. When we build as now, in parallel. And
+  then use the hour well. So not all in parallel, rather see how it develops and start runners as needed. For example 1-4 in parallel, but keep them busy
+  for the full hour each."* So: the nightly run takes one server, its lanes one after another; a push or normal run takes 1-4 servers on demand, each
+  filled with lanes for its whole paid hour, not one server per lane.
 - **Q4 Which server type?**
   a) CCX23, 4 dedicated vCPU, EUR 0.1378 per started hour: Vivado at 4 CPUs, 1.5 times the builder's time (U20 F-b).
   b) CCX33, 8 dedicated vCPU, EUR 0.2219: 1.3 times the builder's time (U20 F-b).
   c) larger: not measured.
+  **Alex: b)** CCX33.
 - **Q5 Where do MultiCore's dedicated vCPUs come from, while the recorded limit of 8 is planned for TRX64-Ultimate's and Kawari's CCX23?**
   a) Hetzner raises the shared project's limit: one project, one snapshot, one token.
   b) a project of its own: its own limit, token and snapshot (storage EUR 0.0143 per GB and month, U20 §6 F-b).
   c) share the 8: a MultiCore create fails while the other two hold servers.
+  **Alex: b)** a Hetzner project of MultiCore's own: its own limit (to be requested), token and snapshot.
 - **Q6 Is there a cost ceiling?**
   a) none: every started hour is paid; keeper, sweep and power-off cap are the net.
   b) a monthly ceiling checked before a create: above it the run builds on the builder or fails.
+  **Alex: a)** none; the keeper at minute 55, the hourly sweep and the power-off cap are the net.
 - **Q7 Does the builder stay primary for MultiCore?**
   a) builder by default, Hetzner by the switch (as TRX64-Ultimate, D2).
   b) Hetzner by default, the builder by the switch.
   c) Hetzner only for MultiCore: the builder keeps TRX64-Ultimate, Kawari and the fork slot (D5).
+  **Alex: a)** the builder by default, Hetzner by the switch.
 - **Q8 Which Vivado cache does a new MultiCore server start with?**
   a) the shared snapshot as it is: MultiCore's IP and out-of-context checkpoints are built cold on every new server.
   b) a snapshot with MultiCore's cache entries: warm from the first lane; a snapshot to refresh by hand (`ci/ephemeral/snapshot.sh`) and to pay per GB.
+  **Alex: b)** the snapshot carries MultiCore's Vivado cache from the builder; refreshed by hand with `snapshot.sh`.
 - **Q9 Which key code names what a server publishes?**
   a) the commit's own `ci/keys.sh` (as U27): no trusted-ref step on the Hetzner path.
   b) the trusted ref's key code, as the builder does: a commit that changes key code cannot publish a wrongly named entry into the shared builds repository.
+  **Alex: b)** the trusted ref's key code, as the builder does.
 
 ## §4 Out
 
-- How MultiCore scales on Hetzner (servers, lanes, type, parallelism, cost ceiling, the builder's role): Alex decides it with the MultiCore session directly
-  (D1, 2026-12-01). This spec lists the questions (§3) and solves none of them.
+- The host and the DFX core lanes on Hetzner (Q1 b): they stay on the builder, so no host checkpoint leaves it.
+- A cost ceiling (Q6 a).
 
 ## §5 Decisions taken while building
 
