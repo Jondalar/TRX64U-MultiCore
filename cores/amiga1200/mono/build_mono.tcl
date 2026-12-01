@@ -135,16 +135,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
-# T259 P7 (the PET's, taken by the Amigas in T259 D29): the HDMI mode's derived values in hdmi_timing.v (the table row and its sums: m, row, the porches, the origins, the totals, sx_e,
-# fw_m1, rate) change only while rst is high (`if (rst) m <= mode`) and the generator starts 9 clocks after rst falls (wait_n == 8), so a
-# path from them has two clocks. Run 46298888041: the PET missed 150 MHz on two such paths in every placement (best -0.022 ns,
-# yact0 -> the audio packet's CE; -0.096 ns row -> vtot_m1). The Amiga: run 46668041090 (4c1e03ba), WNS -0.289 ns on
-# yact0 -> the audio packet's CE in every pass; the follow logic of this copy (T188 D3) changes none of these registers.
-set mt_static [get_cells -hier -regexp -filter {IS_SEQUENTIAL && NAME =~ "hout/mtim/(m|row|vic|gear|hact|vact|hpol|vpol|rate|hfp|hs0|hs1|xact0|htot_m1|vfp_r|vs0|vs1|yact0|vtot_m1|sy_e|ey_e|sx_e|fw_m1)_reg.*"}]
-puts "=== T259 P7: [llength $mt_static] static mode registers of hout/mtim get two clocks"
-if {[llength $mt_static] < 20} { error "T259 P7: the static mode registers of hout/mtim were not found ([llength $mt_static])" }
-set_multicycle_path -setup 2 -from $mt_static
-set_multicycle_path -hold 1 -from $mt_static
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 
