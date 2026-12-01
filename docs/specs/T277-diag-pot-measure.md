@@ -83,6 +83,10 @@ Where the code lives:
   D1, D2) is built on this branch `t277-diag-pot` too, so the diag core is built once; PR #208 waits for it. Alex also said "rename the
   spec to t277-diag-pot+edid or so", answering a proposal for a new EDID spec before T275 was found; T275 already holds that part, so
   both specs keep their names and their own scenarios.
+- **D7 (Alex, 2026-12-01, translated: "Do it for 1 core first. If it works there, then the other two. GEOS and games were rather for the C128
+  and the C64, weren't they?").** Part 2 starts with the C128 (GEOS 128 and the 1351 software); the c64scpu and the VIC-20 follow when
+  the C128 passes S9 on the board.
+
 ### Open questions for Alex
 
 1. ~~Is `PADDLE_ADJ` tried as a port select (S8)?~~ Answered: D2 (switchable high / low / open while measuring).
@@ -139,6 +143,21 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
 - So: the names c0..c3 = X1 Y1 X2 Y2 hold; DIS low is the discharge (DIS high discharges nothing); the 1351's range (about 64-191) arrives
   at the FPGA in both ports with ADJ open. The fault of #146 is in the POT paths of the C128, the c64scpu and the VIC-20 (part 2, D3).
   Not run: S5 (paddles), S6 (nothing plugged, photo), S7 (CD32 pad).
+
+### Part 2, step 1: the C128 (D7)
+
+- The pins as the measurement drove them (`cores/diag/rtl/pot_meas.v:40-43`, the test `tests/pot.toml` leaves `dis_rel` 0): in the discharge
+  phase DIS driven at the setting's level, in the count phase DIS driven at the opposite level, ADJ held as set. The three settings that read
+  the 1351 all had DIS low in the discharge and DIS driven high in the count; ADJ open, low or high made no difference to whether it read.
+- The C128 until now (`cores/c128/app/desc.toml` POT_PINS 0x0D, `cores/c64u/pot_port.v` pot_pins: b0 DIS driven, b1 DIS level, b2 ADJ
+  driven, b3 ADJ level in the discharge, b4-b7 the same in the count): DIS low and ADJ high in the discharge, both released in the count.
+  The one difference to every setting that read: DIS released, not driven high, while the SID counts. No setting with DIS released in the
+  count was measured.
+- Change: POT_PINS 0x31 = setting 1 exactly (DIS driven low in the discharge, driven high in the count, ADJ released in both). A re-pack of
+  the .cor (the TOML reset_write); the SID's pot path (`pot_port`, `c64_redip_sid_pot`) is unchanged. The stale T175 claims in
+  `pot_port.v` and the c64scpu / VIC-20 `desc.toml` comments are corrected; their value stays 0x0D until the C128 passes.
+- Proof (S9, C128): a 1351 in port 1 moves the pointer in GEOS 128 (or a BASIC loop printing POT X / POT Y, `PEEK(54297)` /
+  `PEEK(54298)` with port 1 selected), then the same in port 2; Elrondo46 (D4).
 
 ### Part 2, step 1: to the tester (2026-12-02)
 

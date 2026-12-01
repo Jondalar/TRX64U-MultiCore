@@ -5,9 +5,9 @@
 //   pot_pins   in the clock of the POT_PINS register: PADDLE_DIS and PADDLE_ADJ, driven per phase as POT_PINS says
 //
 // The board (host/pins.xdc, T175): four comparator inputs PADDLE_CMP[3:0] = X1, Y1, X2, Y2 (idle 1, a line pulled to ground 0) and the two
-// outputs PADDLE_DIS and PADDLE_ADJ, shared by both ports. The only measured setting that pulled the pot lines low is DIS low + ADJ high
-// (T175, docs/todo/T175.md 2026-11-15), so POT_PINS holds a level and an enable for each pin and each phase, and a .cor re-pack (the core's
-// TOML reset_write) changes them without a Vivado run.
+// outputs PADDLE_DIS and PADDLE_ADJ, shared by both ports. DIS low discharges the lines (T175); the diag core's measurement read a 1351 in both
+// ports with DIS low in the discharge and DIS driven high in the count, ADJ open, low or high (T277, board 2026-12-01). POT_PINS holds a level
+// and an enable for each pin and each phase, so a .cor re-pack (the core's TOML reset_write) changes them without a Vivado run.
 
 // pot_port: VC20 = 0, a SID core. The SID counts and loads its POT registers itself (sid_pot.sv); this module gives it the pot inputs.
 //   charged[0] (POT X) = btn[0] | sel1 & (mode ? generator X : cmp[0]) | sel2 & cmp[2], charged[1] (POT Y) the same with btn[1], cmp[1], cmp[3].

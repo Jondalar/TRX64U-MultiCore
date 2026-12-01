@@ -78,11 +78,12 @@ core_label = "Picture 40 / 80"
 [mount]
 names = ["Drive A"]
 
-# ---- T269: the POT lines of the joystick ports (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while the SID discharges, both released
-# while it counts (0x0D; T175: the only setting that pulled the pot lines low). Another value is a re-pack of the core's file, no Vivado run
+# ---- T269, T277 part 2: the POT lines of the joystick ports (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while the SID discharges and driven
+# high while it counts, PADDLE_ADJ released (0x31): the setting the diag core's POT measurement read a 1351 with in both ports (T277, board 2026-12-01). Until then 0x0D
+# (DIS low and ADJ high in the discharge, both released in the count). Another value is a re-pack of the core's file, no Vivado run
 [[reset_write]]
 reg = "pot.pot_pins"
-value = 0x0D
+value = 0x31
 
 # the USB mouse as a 1351 on port 1 (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
 # USB mouse is plugged; the buttons go to joystick port 1 (left = fire, right = up). clamp and step are the counters' and unused; the lines are written at most every interval_ms
