@@ -14,5 +14,5 @@ pipeline     = true            # T233 D7: back in the pipeline after the board p
 sources      = ["cores/cpc", "cores/zx/rtl", "cores/zx/gen", "cores/zx/shared"]
                                # the Z80 (rtl/T80, gen/t80pa.v), the AY (rtl/ym2149.sv) and shared/ are the Spectrum core's files: read here, never copied;
                                # a change to them rebuilds both cores. rtl/ula.sv is the Spectrum's alone but sits in the same directory and goes along.
-layer2_extra = ["av_mode", "av_menu", "avx_hs", "avx_cs", "avx_de", "avx_v60", "avx_rgb", "av_v60", "av_r", "av_g", "av_b", "av_syn_n", "av_fb"]   # T259 P6, P7 (menu on the A/V port): the A/V port out of the core's own raster (mono/cpc_avout.v)
+layer2_extra = ["av_v60"]      # T259 D30: the Gate Array's measured rate for the A/V port's scan-out of the frame buffer (mono/host/hdmi_out.v)
 roms         = ["cpc os6128", "cpc basic6128", "cpc amsdos", "cpc os664", "cpc basic664", "cpc os464", "cpc basic464"]
