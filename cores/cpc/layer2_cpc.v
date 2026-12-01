@@ -256,21 +256,8 @@ module layer2_cpc #(
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
     output wire win_port_we,
-    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
-    input  wire [1:0] av_mode,
-    // T259 P7 (D21): the menu on the analogue picture: 0x4F0A b4 (cpu_clk), the pixel layer's scan-out (sys_clk) for the one av_port, the raster's own standard out
-    input  wire av_menu,
-    input  wire avx_hs,
-    input  wire avx_cs,
-    input  wire avx_de,
-    input  wire avx_v60,
-    input  wire [23:0] avx_rgb,
-    output wire av_v60,
-    output wire [7:0] av_r,
-    output wire [7:0] av_g,
-    output wire [7:0] av_b,
-    output wire av_syn_n,
-    output wire av_fb
+    // T259 D30, the large core's flat build only (layer2_extra, mono/core.toml): the Gate Array's measured rate, the standard of the A/V port's scan-out of the frame buffer (hdmi_out.v)
+    output wire av_v60
 );
 
     // Freeze (T92 D12, T83 Q6 as changed, T85): the contract's machine pause stops the whole machine at once (cpc_core). The application's C64_STOP
@@ -278,8 +265,7 @@ module layer2_cpc #(
     // (a System Mode switch) and machine_ctl[1] (the JTAG CPU pause) hold the machine as well. c64_halted answers when the machine is held and
     // the window, the tape's and the FDC's line transactions and the frame writer have nothing on their way.
     wire z_running, z_drv_led;
-    wire        av_hs, av_vs, av_cs, av_de;
-    wire [23:0] av_rgb;
+    wire        av_hs, av_vs;
     cpc_core #(.ID_TRX2(0)) cpc (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | mc_halt_s[1] | machine_ctl[1]), .halted(c64_halted), .running(z_running), .drv_led(z_drv_led),
@@ -297,14 +283,17 @@ module layer2_cpc #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren),
         .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
-        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb));
-    // T259 P6: the Gate Array's raster on the A/V port (RGB, or S-Video and composite), behind the timing guard
-    cpc_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .av_menu(av_menu),
-        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb), .av_v60(av_v60),
-        .hs(av_hs), .vs(av_vs), .cs(av_cs), .de(av_de), .rgb(av_rgb),
-        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
-    );
+        .av_hs(av_hs), .av_vs(av_vs));
+    // T259 D30 (D8): the A/V standard is the Gate Array's rate: the line syncs counted between two rising edges of the vertical sync, fewer than 288 = 60 Hz
+    // (NTSC), else 50 Hz (PAL). Quasi-static; hdmi_out.v takes it as the scan-out's standard.
+    reg        hs_d = 1'b0, vs_d = 1'b0, v60 = 1'b0;
+    reg  [9:0] ln = 10'd0;
+    always @(posedge sys_clk) begin
+        hs_d <= av_hs; vs_d <= av_vs;
+        if (av_vs && !vs_d) begin v60 <= ln < 10'd288; ln <= 10'd0; end
+        else if (av_hs && !hs_d && ln != 10'h3FF) ln <= ln + 10'd1;
+    end
+    assign av_v60 = v60;
     assign c64_leds = {4'b0000, z_running};
 
     // the 1541 and the serial bus do not exist here: the windows of the application answer at once with 0
