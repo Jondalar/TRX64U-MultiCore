@@ -106,6 +106,8 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has the `.txp`'s `bit_sha256` (the user may
   have replaced the `.ue2` with a newer firmware); one that no longer fits is greyed with its reason and can neither start nor be the default.
   The D2 question (ESP32 older or unknown) stops the countdown too and waits for the key (P3).
+- **D6 (Alex, 2026-12-01, translated: ".txp directly after 0.3.0 is ok").** T271 is built right after the release 0.3.0, for
+  0.3.1; Jusii's review (#196: a `bits` list per FPGA, `esp_tested`, FlashPatch) is worked in first.
 
 ## §4 Out
 
