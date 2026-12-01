@@ -355,6 +355,10 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   31 kHz modes reach the TV as 15 kHz. The output standard is 50 Hz or 60 Hz by the machine's rate (std 0, as the host does for a
   frame-buffer core). The Neo Geo: D26 stands unless the scan-out fits where the 4096 ring did not (the retimer's room comes free); the
   build says which. The C128 and the C64SCPU keep their VIC raster (D27, board-proven on the 1702).
+  Amended the same day (Alex, translated: "agents per core, including your review" and "when one is at the Amiga:
+  https://github.com/Jondalar/TRX64U-MultiCore/discussions/172"): one agent per core, each result reviewed before it is merged; the Amiga
+  agents take discussion #172 with them (Workbench 640x512 and 320x512 interlace flicker on HDMI, Stocko1): the frame buffer holds both
+  fields woven into one frame, so HDMI shows the 512 lines steady and the A/V scan-out averages two of those lines into one.
 
 ### Open questions for Alex
 
