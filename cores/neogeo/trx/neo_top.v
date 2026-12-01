@@ -77,13 +77,9 @@ module neo_top (
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
     input  wire        c_rd_valid,
-    // T259 P6: the machine's own raster for the A/V port in the flat build's top.v (sys_clk, high = active): line sync, vertical sync, composite
-    // sync, window, colour
-    output wire        av_hs,
-    output wire        av_vs,
-    output wire        av_cs,
-    output wire        av_de,
-    output wire [23:0] av_rgb
+    // T259 D30: the machine's 60 Hz setting (the LSPC's frame has fewer than 288 lines), the standard of the A/V port's scan-out in the flat build's hdmi_out.v;
+    // it is a register of clk48 that changes once a frame, top.v takes it into cpu_clk
+    output wire        av_v60
 );
     // ---------------------------------------------------------------- the clock
     wire clk48, locked48;
@@ -217,15 +213,17 @@ module neo_top (
     wire [26:0] pw_addr;
     wire [127:0] pw_data;
     wire [15:0] fb_over_w;
-    // the A/V port's raster (T259 P6): the machine's own picture before the frame writer, as it makes it - every pixel (ce_pix, 6 MHz) with its colour
-    // (neo_core: the palette word, shadow applied), the LSPC's HSYNC (videosync.v: low = active, 4.7 us), neo_core's vertical sync (rebuilt as upstream
-    // does, high = active) and the blanking: 384 pixels a line (15.625 kHz), the LSPC's frame (59.19 Hz, or 50 Hz at the machine's PAL setting,
-    // videosync.v VMODE). The composite sync is the line sync or the vertical sync. Into sys_clk through trx/av_retime.v (T259 D24): a ring
-    // of 2048 pixels in distributed RAM (the block RAM is full; 5 bits a colour), replayed at the machine's mean line, so a stall of the machine
-    // no longer makes a line longer. 4096 did not fit (2026-11-30: 88 % of the LUT, WNS -1.8 ns in the router); Metal Slug overruns 2048 (T259 §5).
-    wire ax_hs = ~hsync;
-    av_retime #(.AW(11), .CW(5), .TARGET(1024), .RAM("distributed"), .MODE(2)) avx (.wclk(clk48), .we(ce_pix), .hs(ax_hs), .vs(vsync), .cs(ax_hs | vsync), .de(~(hblank | vblank)), .rgb({pix_r, pix_g, pix_b}),
-                 .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
+    // the machine's rate for the A/V port (T259 D30): the lines the LSPC's HSYNC (videosync.v: low = active) gives between two vertical syncs (neo_core's vsync,
+    // high = active); fewer than 288 is the 60 Hz frame (264 lines, 59.19 Hz), the PAL setting's 312 lines is 50 Hz. The picture itself goes to the A/V port
+    // through the frame buffer (neo_pixw), not from here.
+    reg        hs_q = 1'b1, vs_q = 1'b0, v60_r = 1'b0;
+    reg [9:0]  ln_cnt = 10'd0;
+    always @(posedge clk48) begin
+        hs_q <= hsync; vs_q <= vsync;
+        if (vsync && !vs_q) begin v60_r <= ln_cnt < 10'd288; ln_cnt <= 10'd0; end
+        else if (!hsync && hs_q && ln_cnt != 10'h3FF) ln_cnt <= ln_cnt + 10'd1;
+    end
+    assign av_v60 = v60_r;
     neo_pixw pixw (
         .sys_clk(clk48), .sys_rst(rs48[1]), .dotst(ce_pix), .rgb565({pix_r[7:3], pix_g[7:2], pix_b[7:3]}), .hblank(hblank), .vblank(vblank),
         .quiet(pw_quiet), .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over_w), .seen_cols(seen_cols[9:0]), .seen_lines(seen_lines[9:0]),
