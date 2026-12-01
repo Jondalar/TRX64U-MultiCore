@@ -3,7 +3,7 @@
 // the application saw the ack (the same hand-over as snd_hold / snd_tgl). clr_tgl restarts the CTS minimum and maximum.
 //   hold[23:0] CTS of the last audio clock regeneration packet, [47:24] smallest, [71:48] largest since the last clear, [87:72] N, [103:88] audio samples taken from the SID side in the
 //   last second, [119:104] audio samples the encoder sent in the last second, [127:120] mode (the mode request's row), [135:128] VIC, [143:136] flags {b2 the second counts are valid,
-//   b1 an ACR packet was seen, b0 the island carries audio (HDMI, not DVI)}.
+//   b1 an ACR packet was seen, b0 HDMI (wired to 1: the encoder is built with DVI_OUTPUT 0)}.
 module aud_mon (
     input  wire         clk,                // pix_clk
     input  wire         ce,                 // one pixel

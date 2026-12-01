@@ -580,7 +580,7 @@ size = 0x10
   dir = "r"
 
 # 0E0-0F5: the HDMI audio variants and what the diag core's encoder sends (T275, hdmi_enc of cores/diag/mono/host, aud_mon.v). cfg picks the stream's parts (all 0 = the stream of every other core), noise plays
-# white noise on the left / right / both channels (after the volume, so it does not depend on F5), snap asks the encoder side for a snapshot of its measurements (busy reads 1 until it is taken), clr
+# white noise on the left / right / both channels (the core's audio: layer2_diag nz, trx_tone, then the master volume trx_gain and the mute, so the volume (F5) applies), snap asks the encoder side for a snapshot of its measurements (busy reads 1 until it is taken), clr
 # restarts the CTS minimum and maximum; the rest is the snapshot (little endian bytes).
 [[block]]
 name = "aud"

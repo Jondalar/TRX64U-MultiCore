@@ -116,7 +116,7 @@ int edid_audio_text(const uint8_t *edid, int len, char *out, int cap)
                 hdmi++;
                 put(w, "HDMI vendor block: physical address %d.%d.%d.%d", d[3] >> 4, d[3] & 15, d[4] >> 4, d[4] & 15);
                 if (n >= 6) {
-                    put(w, "%s%s", (d[5] & 0x80) ? ", supports AI" : "", (d[5] & 0x08) ? ", 30 bit colour" : "");
+                    put(w, "%s%s%s", (d[5] & 0x80) ? ", supports AI" : "", (d[5] & 0x10) ? ", 30 bit colour" : "", (d[5] & 0x08) ? ", YCbCr 4:4:4 deep colour" : "");
                 }
                 if (n >= 7 && d[6]) {
                     put(w, ", TMDS limit %d MHz", d[6] * 5);

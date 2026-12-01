@@ -15,6 +15,9 @@ module tb;
     localparam CHK = 2;                  // the checked frame: the third (frame 0 has no islands, the pending ACR of frame 1 is sent late)
     parameter [3:0] EXPECT_PR = 4'd0;
     parameter [4:0] CFG = 5'd0;
+    parameter SW = 0;                    // 1: aud_cfg starts as CFG0 and changes to CFG at run time, SWCNT samples into the ACR counter, shortly before the checked frame (T275 review: ACR counter vs. fs_sel)
+    parameter [4:0] CFG0 = 5'd0;
+    parameter SWCNT = 40;
 `include "hdmi_modes.vh"
 
     localparam [104:0] ROW = hm_row(MODE);
@@ -85,6 +88,7 @@ module tb;
     wire sample_en;
     always @(posedge clk) if (sample_en) w0 <= w0 + 24'd1;
 
+    reg [4:0] cfg_r = SW ? CFG0 : CFG;
     wire [9:0] tmds_0, tmds_1, tmds_2;
     wire acr_sent;
     wire [19:0] acr_n, acr_cts;
@@ -98,7 +102,7 @@ module tb;
         .vic_code(R_VIC), .video_rate(RATE), .aspect(ASPECT),
         .sx_e(B[11:0]), .fw_m1(HTOT[11:0] - 12'd1), .sy_e(BV[10:0]), .ey_e(VTOT[10:0]),
         .audio_sample_word_0(w0), .audio_sample_word_1(w1), .audio_sample_en(sample_en),
-        .aud_cfg(CFG), .rate_nom(NOM), .acr_sent(acr_sent), .acr_n(acr_n), .acr_cts(acr_cts),
+        .aud_cfg(cfg_r), .rate_nom(NOM), .acr_sent(acr_sent), .acr_n(acr_n), .acr_cts(acr_cts),
         .tmds_0(tmds_0), .tmds_1(tmds_1), .tmds_2(tmds_2)
     );
 
@@ -168,6 +172,12 @@ module tb;
 
     integer o = 0;                       // output pixel index (one per ce)
     integer lat = -1;                    // pipeline latency in pixels, measured at the first video guard
+    initial if (SW) begin
+        wait (o >= CHK * PIX - 3 * HTOT);
+        wait (dut.true_hdmi_output.packet_picker_inst.audio_clock_regeneration_packet.clk_audio_counter == SWCNT);
+        $display("  mode %0d: aud_cfg %0d -> %0d at ACR counter %0d (pixel %0d)", MODE, CFG0, CFG, SWCNT, o);
+        cfg_r = CFG;
+    end
     reg [29:0] last_sym = 30'd0;
     reg ce_q = 1'b0;
     always @(posedge clk) begin

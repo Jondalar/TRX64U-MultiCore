@@ -34,6 +34,9 @@ wire [19:0] N = fs_sel == 2'd1 ? 20'd6272 : fs_sel == 2'd2 ? 20'd4096 : 20'd6144
 wire [5:0] CLK_AUDIO_COUNTER_END = fs_sel == 2'd1 ? 6'd48 : fs_sel == 2'd2 ? 6'd31 : 6'd47;
 
 logic [5:0] clk_audio_counter;
+logic [1:0] fs_q;                       // T275 review: fs_sel of the last clock; a change restarts the measurement at the next sample (the counter would run past its new END, CTS about 2x)
+logic resync;
+wire resync_now = resync || fs_sel != fs_q;
 
 localparam int CYCLE_TIME_STAMP_COUNTER_WIDTH = 20;
 
@@ -46,6 +49,8 @@ begin
     begin
         clk_audio_counter <= 6'd0;
         clk_audio_counter_wrap <= 1'b0;
+        fs_q <= fs_sel;
+        resync <= 1'b0;
 
         cycle_time_stamp <= 20'd0;
         cycle_time_stamp_counter <= CYCLE_TIME_STAMP_COUNTER_WIDTH'(0);
@@ -54,9 +59,17 @@ begin
     begin
         cycle_time_stamp_counter <= cycle_time_stamp_counter + CYCLE_TIME_STAMP_COUNTER_WIDTH'(1);
 
+        fs_q <= fs_sel;
+        resync <= resync_now && !audio_sample_en;
+
         if (audio_sample_en)
         begin
-            if (clk_audio_counter == CLK_AUDIO_COUNTER_END)
+            if (resync_now)
+            begin   // the first sample after a rate change opens a new measurement: counter and pixel counter from 0, no CTS taken, no packet requested
+                clk_audio_counter <= 6'd0;
+                cycle_time_stamp_counter <= CYCLE_TIME_STAMP_COUNTER_WIDTH'(0);
+            end
+            else if (clk_audio_counter == CLK_AUDIO_COUNTER_END)
             begin
                 clk_audio_counter <= 6'd0;
                 clk_audio_counter_wrap <= !clk_audio_counter_wrap;

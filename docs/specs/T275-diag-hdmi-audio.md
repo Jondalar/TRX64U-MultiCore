@@ -164,4 +164,7 @@ Needs the build that carries this branch (the diag core `diag.cor` and `SD/cores
 - The home page shows no live N / CTS (six media rows only): the live numbers are in the test's dialog and the report.
 - No variant for the GCP, the AVI active format or a 47.98 kHz stream (not in D2; named in the deviations and in the original's software).
 - `diag_co` (the 40-minute co-check of the test runner on the probe engine) was not re-run after the runner got `edidaudio.cc` in its source list; its other benches `diag_pins`, `diag_pot`, `diag_probe`, `diag_avregs` pass (`diag_pins` and `diag_avregs` were red before this change, from T277 part 1: their checks still named the engine's `dg_en` and DCAPS 0x3F / 0x1F; renewed here).
+- The EDID reader reads at most two blocks (`app/video/videomode.cc:418`): audio descriptors in a third block read as "no audio" in the report.
+- Bench coverage of `cores/diag/sim/hdmiaudio/run.sh`: 720p50 and 1080p50 only (`HDMIAUDIO_MODES`); the 27 MHz rows, VGA and the PC rows of `nom_rate` are not simulated. The run-time rate switch (48 -> 32 kHz, 44.1 -> 48 kHz with the ACR counter past the new END) is covered; `audio_clock_regeneration_packet.sv` restarts its measurement at the first sample after an `fs_sel` change.
+- The flag b0 of the snapshot (0F5) is wired to 1: the encoder is built with `DVI_OUTPUT` 0, so the report never says DVI.
 - No Vivado, no RISC-V build, no `tools/dev.sh` (the coordinator runs them); timing of the new pixel-clock logic unmeasured.

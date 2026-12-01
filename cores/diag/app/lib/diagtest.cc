@@ -3501,7 +3501,7 @@ static void ha_snap_text(const HaSnap &s, char *out, int cap)
         return;
     }
     snprintf(out, (size_t)cap, "Mode %s (row %u, VIC %u), %s\nN %u  CTS %u (smallest %u, largest %u)\nSamples per second: from the SID side %u, sent %u%s", ha_mode_name(s.mode), (unsigned)s.mode, (unsigned)s.vic,
-             (s.flags & PD_AUD_FL_HDMI) ? "HDMI" : "DVI", (unsigned)s.n, (unsigned)s.cts_now, (unsigned)s.cts_min, (unsigned)s.cts_max, (unsigned)s.src, (unsigned)s.enc, (s.flags & PD_AUD_FL_RATES) ? "" : " (not counted yet)");
+             (s.flags & PD_AUD_FL_HDMI) ? "HDMI" : "no audio island", (unsigned)s.n, (unsigned)s.cts_now, (unsigned)s.cts_min, (unsigned)s.cts_max, (unsigned)s.src, (unsigned)s.enc, (s.flags & PD_AUD_FL_RATES) ? "" : " (not counted yet)");
 }
 
 struct HaRec {

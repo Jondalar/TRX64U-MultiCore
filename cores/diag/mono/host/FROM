@@ -14,6 +14,8 @@ T260 (2026-11-25): no host copy changed. mono/top.v (the core's own fork, mono/t
 
 T275 (2026-12-01, local difference of this copy, S4-S5; the host and every other core are NOT changed, S14-equivalent is a spec of its own): the HDMI audio variants of the diag core's encoder. hdmi_enc/hdmi.v, packet_picker.sv, audio_clock_regeneration_packet.sv take the run-time inputs aud_cfg / rate_nom (sample rate 48 / 44.1 / 32 kHz with N and the channel status sampling frequency, CTS measured / from the mode's pixel clock / from the standard pixel clock, audio InfoFrame on / off) and give acr_sent / acr_n / acr_cts; audio_sample_packet.sv is a copy of vendor/icepi/hdmi/ (SAMPLING_FREQUENCY became the input sampling_frequency), cts_fix_calc.sv is new, aud_mon.v is new (what the encoder sends, as a snapshot for the register block), hdmi_out.v carries the ports aud_* and instantiates aud_mon. All inputs 0 = the stream of the host's encoder. The A/V and pin changes of the earlier paragraphs stay.
 
+T275 review (2026-12-01): audio_clock_regeneration_packet.sv restarts the measurement (counter and pixel counter from 0, no CTS taken) at the first audio_sample_en after fs_sel changes; before, a switch to a lower END (48 -> 32 kHz at a count of 32..47, 44.1 -> 48 kHz at 48) ran the 6 bit counter to 63 and one packet carried about twice the CTS. With fs_sel constant from reset the module is unchanged.
+
 Files:
 app_i2c.v
 app_input.v

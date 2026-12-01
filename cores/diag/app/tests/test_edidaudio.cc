@@ -57,6 +57,16 @@ int main()
         CHECK(t.find("Extension blocks: 1 (CEA-861: 1)") != std::string::npos);
         CHECK(t.find("no short audio descriptor") == std::string::npos);
     }
+    for (int v = 0; v < 2; v++) {   // HDMI vendor block byte 5: b7 AI, b4 DC_30bit, b3 DC_Y444 (HDMI 1.3a Table 8-6): 0x10 names 30 bit colour only, 0x08 names 4:4:4 deep colour only
+        std::vector<uint8_t> cea;
+        cea.push_back((1 << 5) | 6); cea.insert(cea.end(), { 0x09, 0x07, 0x07, 0x15, 0x07, 0x50 });
+        cea.push_back((3 << 5) | 6); cea.insert(cea.end(), { 0x03, 0x0C, 0x00, 0x10, 0x00, (uint8_t)(v ? 0x08 : 0x10) });
+        std::vector<uint8_t> e = build("DC TV", &cea);
+        edid_audio_text(e.data(), (int)e.size(), out, sizeof(out));
+        std::string t = out;
+        CHECK((t.find(", 30 bit colour") != std::string::npos) == (v == 0));
+        CHECK((t.find("YCbCr 4:4:4 deep colour") != std::string::npos) == (v == 1));
+    }
     {   // a DVI monitor: no extension, no audio, no HDMI block
         std::vector<uint8_t> e = build("DVI MON", 0);
         edid_audio_text(e.data(), (int)e.size(), out, sizeof(out));
