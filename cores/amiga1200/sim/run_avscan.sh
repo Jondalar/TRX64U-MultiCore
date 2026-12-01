@@ -6,6 +6,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 cd "$root"
 b="+w=720 +h=540 +stride=2880 +fmt=2 +front=04000000 +bstride=200000 +nbuf=3"
-OUT=$here/build/avscan50 AVRGB=cores/amiga1200/mono/host/av_rgb.v CORE=amiga1200 CASES="1:0" ARGS="$b +mhz=49920" sh host/sim/avrgb/run_rq.sh
-OUT=$here/build/avscan60 AVRGB=cores/amiga1200/mono/host/av_rgb.v CORE=amiga1200 CASES="2:0 2:1" ARGS="$b +mhz=59940" sh host/sim/avrgb/run_rq.sh
+OUT=$here/build/avscan50 AW=8 FMT2=1 AVRGB=cores/amiga1200/mono/host/av_rgb.v CORE=amiga1200 CASES="1:0" ARGS="$b +mhz=49920" sh host/sim/avrgb/run_rq.sh
+OUT=$here/build/avscan60 AW=8 FMT2=1 AVRGB=cores/amiga1200/mono/host/av_rgb.v CORE=amiga1200 CASES="2:0 2:1" ARGS="$b +mhz=59940" sh host/sim/avrgb/run_rq.sh
 echo "PASS amiga1200_avscan"

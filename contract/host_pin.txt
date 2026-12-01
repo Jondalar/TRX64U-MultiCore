@@ -85,7 +85,7 @@ d917bf6b9355e5eb781e214d2d7a5f9f843913a5 cores/common/trx_io.v
 a0f286560cdb313a32232aa18a167215ad9864d1 cores/common/trx_sys.v
 233932782e4c4607ea3746782b1a8dfd010cca7c host/app_i2c.v
 8a15b7b3a882c00363a135c1f94bcc3ee348abee host/app_input.v
-3c7d20642c8fd9c204b134563f74912f9aa933b3 host/av_rgb.v
+c27bb2bcf11fc7875ed35ea9b5049fe2707d0d30 host/av_rgb.v
 a9c6227d75bc92b19436f1223bfbb6180456eaee host/bling_io.v
 9f20c2013e4947b13306a14767c12354c84508f2 host/bling_keyboard.v
 cb11b90ff7ee7192605ac0a1e927e707827ca724 host/bootrom/Makefile

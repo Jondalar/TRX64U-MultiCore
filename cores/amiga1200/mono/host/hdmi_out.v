@@ -228,7 +228,7 @@ module hdmi_out #(
     );
 
     // ---- the A/V port: the shown buffer scanned out at 15 kHz at all times (game and menu), through av_port in av_rgb.v; the standard is the machine's rate
-    av_rgb avr (
+    av_rgb #(.AW(8), .FMT2(1)) avr (                // T259 D30: the AGA buffer is format 2, 720 pixels = 180 words a line
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_v60 ? 2'd2 : 2'd1), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),

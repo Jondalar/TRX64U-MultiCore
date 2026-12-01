@@ -29,7 +29,10 @@
 // shown; another format leaves the port black, as does a line of more than 2^AW words.
 module av_rgb #(
     parameter PORT = 1,                 // 1: av_port inside (r_o ... fb); 0: its inputs on x_* (the core's top owns the port)
-    parameter AW   = 8                  // T259 D30: a line RAM pair holds 2^AW words of 128 bit (a source line of up to 8 x 2^AW pixels in format 1, 4 x 2^AW in format 2); 8 = 255 words at most
+    parameter AW   = 7,                 // T259 D30: a line RAM pair holds 2^AW words of 128 bit (a source line of up to 8 x 2^AW pixels in format 1, 4 x 2^AW in format 2);
+                                        // 7 = 128 words, the line RAMs of before D30 (every format-1 source is 720 pixels at most); only the A1200 takes 8
+    parameter FMT2 = 0                  // T259 D30: 1 = the 32-bit pixel format 2 (the A1200's AGA buffer); 0 = format 1 only: the format-2 muxes are not built
+                                        // (the host and every other core; the host must stay what it routed with, T259 §5 "D30 build: the host")
 ) (
     // the app's register (cpu_clk): mode 0 off / 1 RGB / 2 S-Video / 3 off, std 0 follow the core / 1 50 Hz / 2 60 Hz
     input  wire         cpu_clk,
@@ -130,7 +133,7 @@ module av_rgb #(
     reg [10:0] f_src0 = 11'd0;                           // first source line
     reg [15:0] f_stride = 16'd0;
     reg [26:4] f_show = 23'd0;
-    wire        fmt2_c = c_ctrl[3:1] == 3'd2;                   // 32 bit pixels: four to a word
+    wire        fmt2_c = FMT2 != 0 && c_ctrl[3:1] == 3'd2;      // 32 bit pixels: four to a word (FMT2 = 0: never, the muxes fold away)
     wire [7:0]  n_new  = fmt2_c ? c_w[9:2] + {7'd0, c_w[1:0] != 2'd0} : {1'b0, c_w[9:3]} + {7'd0, c_w[2:0] != 3'd0};
     wire        n_fits = ((n_new - 8'd1) >> AW) == 8'd0;        // the line (n_new >= 1 words) fits the RAM pair: its last word is word n_new - 1 < 2^AW
     wire [10:0] act_x = {2'b00, ACT};

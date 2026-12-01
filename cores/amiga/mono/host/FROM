@@ -11,7 +11,7 @@ only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same
 
 T259 P6 / P7 (2026-11-28 / 29), as it stands after D30: the A/V port. av_rgb.v is a copy of host/av_rgb.v (PORT 1: av_port inside); pix_layer.v is host/pix_layer.v as it is.
 mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held, b7:4 read 0, reset 0x01 = RGB; since D32 b6:5 the colour system, b4 and b7 read 0), status 0x4F06 bit 6 set (A/V port present; since D32 bit 5 too), keeps its
-version byte 4 (T234). hdmi_out.v: av_rgb #(.AW(8)) on pix_layer's requester as the host's hdmi_out.v wires it, standard `av_v60 ? 2 : 1` (the machine's rate), av_r / av_g / av_b /
+version byte 4 (T234). hdmi_out.v: av_rgb with its defaults (AW 7, FMT2 0: 720 px = 90 words in format 1) on pix_layer's requester as the host's hdmi_out.v wires it, standard `av_v60 ? 2 : 1` (the machine's rate), av_r / av_g / av_b /
 av_syn_n / av_fb out, av_v60 and vmode_sys in. top.v: the AVID_* ports (balls: ../avid_pins.xdc) are hdmi_out's words, AVID_CLK is the inverted sys_clk through an ODDR, av_v60 is
 the lines between two vertical syncs of layer 2's av_hs / av_vs (mono/core.toml layer2_extra).
 

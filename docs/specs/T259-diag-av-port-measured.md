@@ -1177,3 +1177,28 @@ The A/V colour system is a setting of its own, independent of the rate (D32). Re
 - **Host app.** `bootcfg`: `vid_avcol`, the fourth field of `video=` (written only when not Auto, then the A/V field too); `hostvideo`: `gw_av_write(mode, std, col)`, `hv_av_apply(mode, col)`, the board writes b6:5 only when status bit 5 is set; `host_core*`: `hc_avcol_set`, kind `SK_AVCOL` (row "A/V colour" after "Analogue out", key RIGHT / LEFT, web `field_set` auto / ntsc / pal), `hostdecl.cc` fields and item; `tests/hostapp/render/golden/hostrows.txt` and the manual (8.1.8, 11.1.8) follow. The row is always shown (the host's gateware is the pinned host).
 - **Units** (once, unit and happy path): `CA_GROUP=shared CA_UNITS="gwstatus picture descrec descsec desctoml" tests/coreapp/run.sh`: `test_picture: 306 checks, 0 failed` and `gwstatus: 127 checks, 0 failed` were the counts of the first run, which already held the new cases `av_colour` / D32 block (rc 0). Host app: `test_bootcfg: all ok`, `test_hostcore: 901 passed, 0 failed`, `hostvideo: 88 checks, 0 failed`. Render benches run once: `coreapp render (shared): 11063 checks, 0 failed` (new case `avcol_menu`: row after Analog, Auto / NTSC / PAL, writes 0 / 1 / 2, written at the start); host `tests/hostapp/render/run.sh` rc 0 after the expected settings strings, the key counts and `sel=8` of its Cores and ROMs cases followed the new row (`golden/hostrows.txt` has the line).
 - **Not done / open.** Vivado and the pipeline (S16), the board proof on the 1702 (S18 board step: CPC, C264, A1200 in colour with NTSC), the ux-review pictures of the two new rows. Nothing was built for RISC-V.
+
+### D30 build: the host did not route, and why (2026-12-01, evening)
+
+- Runs of t259-d30: 46733746883 (`33ba2868`) and 46740988270 (`37e7c8ad`) were both ended by a red `Lint (tree)` (T239.5 D25): first the T234
+  check (the A1200's `mode_req.v` had drifted from the A500's in its header comment; the two must be byte-identical), then D9-7 of
+  `ci/test_plan.sh` (the `*_avscan` benches of the large cores declared `host/sim/avrgb`, a live `host/` path). The builder did not stop the
+  host job of the first run when GitHub cancelled it; it was stopped by hand after an hour (Alex: "der Host muss IMMER bauen").
+- The host of `33ba2868` did not route: post-place WNS -0.087 (the green D29 + D31 host of `0f727ae4`, run 46693529071: +0.121), then in
+  rip-up the overlaps climbed back from 952 to 18909 at WNS -1.785. pb_l1 Slice LUTs 14247 (81.88 %) against 14169 (81.43 %) green
+  (`utilization_pb_l1_opt.rpt`), the host top +78 LUT; per module (`utilization_hier_synth.rpt`): `hout/avr` 705 -> 759, of it `av_port`
+  318 -> 383, `mreq` and `ovl` unchanged.
+- Cause: D30's common part made `host/av_rgb.v` carry the A1200's format-2 path (the 32-bit lane muxes `da` / `db` and `wa8` / `wb8` in
+  front of `av_port`) and made the line RAMs `2 << AW` deep with AW 8 by default (twice the old depth). Only the A1200 needs either: every
+  format-1 source is at most 720 pixels = 90 words (A500, CPC 720; ZX Next, PET 640; SNES 512; ZX 344 = 43 words; C264 384; NES 256; Neo Geo
+  320; the host's Apple IIe 560 = 70 words), so the old 128 words (AW 7) hold them all; the A1200 is format 2, 720 pixels = 180 words.
+- Fix: `av_rgb.v` parameter `FMT2` (default 0: `fmt2_c` is constant 0 and the format-2 muxes fold away) and `AW` default 7 (the line RAMs of
+  before D30, `a_wok` = the old `!wa[7]` gate); only `cores/amiga1200/mono/host/hdmi_out.v` instantiates `#(.AW(8), .FMT2(1))`; the A500 drops
+  its `.AW(8)`. The bench (`tb_avrgb_rq.v`, `run_rq.sh`) takes `FMT2` and the same default AW 7; the A1200 bench runs `AW=8 FMT2=1`.
+  `cores/zx/mono/host/FROM` said 344 px = 172 words; it is 43.
+- Evidence before the push (yosys `synth_xilinx -flatten`, av_rgb with av_port): green `0f727ae4` LUT 1074 FF 847; failing `33ba2868` LUT 1326
+  FF 856; fixed with the host's defaults LUT 1065 FF 853 (the 6 FF are D32's two colour bits through `mo1` / `mo2`); the A1200's
+  configuration LUT 1347. `pix_layer.v` LUT 2542 -> 2523 (the 9-bit `a_wa` costs nothing), `mode_req` 45 -> 45 LUT in Vivado.
+- The D9-7 rule allows `host/sim/avrgb/run_rq.sh` beside `host/sim/hdmi_timing` and `host/sim/modepath` (a host bench script run on a core's
+  own copy); the avscan benches declare only `run_rq.sh` and `tb_avrgb_rq.v` of that directory.
+- Alex the same evening: "KEINE nightlies bis auf weiteres" (`nightly.yml` disabled on GitHub, re-enabled only on his word).

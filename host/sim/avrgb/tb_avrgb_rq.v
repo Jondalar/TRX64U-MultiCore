@@ -7,10 +7,10 @@
 // standard (g_port.port.pal, PORT 1 only) must be NTSC for col 1, PAL for col 2 and for col 0 the old rule (60 Hz raster or vmode 3: NTSC, else PAL), on every line once the game's set is on). The game's values (default: the Apple IIe's) by plusargs:
 // +w +h +stride (bytes) +fmt (1 RGB565, 2 32 bit) +front (hex byte address of buffer 0) +bstride (hex, bytes between buffers) +nbuf
 // +mhz (the machine's frame rate in millihertz: PX_BACK is written once per frame at that rate, 0 = the old drifting phase) +menu=0 (skip the host menu phase).
-// Parameters (iverilog -P): tb.PORT, tb.AW as the core's hdmi_out instantiates av_rgb.
+// Parameters (iverilog -P): tb.PORT, tb.AW, tb.FMT2 as the core's hdmi_out instantiates av_rgb.
 `timescale 1ns/1ps
 module tb;
-    parameter PORT = 1, AW = 8;
+    parameter PORT = 1, AW = 7, FMT2 = 0;
     integer std_v, vm_v, col_v, g_w, g_h, g_stride, g_fmt, g_nbuf, g_mhz, g_menu;
     reg [31:0] g_front, g_bstride;
     reg cpu_clk = 0, clk = 0, ui_clk = 0;
@@ -27,7 +27,7 @@ module tb;
     wire a_rq_tgl; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n; wire a_rq_two, a_rq_pair;
     reg a_done_tgl = 0;
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb, x_hs, x_cs, x_de, x_v60; wire [23:0] x_rgb;
-    av_rgb #(.PORT(PORT), .AW(AW)) dut (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(r_col), .r_ctrl(r_ctrl), .r_w(r_w), .r_h(r_h), .r_stride(r_stride),
+    av_rgb #(.PORT(PORT), .AW(AW), .FMT2(FMT2)) dut (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(r_col), .r_ctrl(r_ctrl), .r_w(r_w), .r_h(r_h), .r_stride(r_stride),
         .r_front(r_front), .r_back(r_back), .cfg_tgl(cfg_tgl), .front_tgl(front_tgl), .back_tgl(back_tgl), .pix_y(pix_y), .vmode(vmode),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(1'b0), .a_we_b(1'b0), .a_wa(9'd0), .a_wd(128'd0),

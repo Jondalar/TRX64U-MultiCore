@@ -233,7 +233,7 @@ module hdmi_out #(
 
     // ---- the A/V port: the shown buffer at 15 kHz, always (game and menu; the overlay's start line and the freeze text are not on it). The standard is the
     // machine's rate (av_v60, top.v), not 0x4F0A b3:2 and not the scan-out's own pix_y measure
-    av_rgb #(.AW(8)) avr (
+    av_rgb avr (
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_v60 ? 2'd2 : 2'd1), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
