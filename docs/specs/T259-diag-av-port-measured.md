@@ -936,6 +936,43 @@ path the PET missed in P7. The fix is the PET's: the static mode registers of `h
 -hold 1`, a guard if fewer than 20 match) in `cores/amiga/mono/build_mono.tcl` and `cores/amiga1200/mono/build_mono.tcl`. The Amiga copy of
 `hdmi_timing.v` (FOLLOW = 1, T188 D3) assigns these registers only from `m`, which changes only while `rst` is high, as the host's.
 
+### D31 build (2026-12-01)
+
+**1. `trx_mtim_static` (`tools/vivado_lib.tcl`).** One procedure replaces the PET's and the Amigas' inline blocks. It takes every sequential
+cell `<prefix>/(m|row|vic|gear|hact|vact|hpol|vpol|rate|hfp|hs0|hs1|xact0|htot_m1|vfp_r|vs0|vs1|yact0|vtot_m1|sy_e|ey_e|sx_e|fw_m1)_reg*`
+(`prefix` = `hout/mtim`), prints the count, stops the build if fewer than 20 match, and sets `-setup 2` / `-hold 1` from them. Count to
+expect: one cell per bit, about 330 before Vivado trims (m 4, row 105, rate 32, the porches, origins and totals 11-13 each, sx_e / fw_m1 13);
+not measured, no Vivado run here: the first run prints it (`=== T259 D31: N static mode registers of hout/mtim get two clocks`).
+
+Proof that the names are static, read in every copy of `hdmi_timing.v` (host and the copies of c264, cpc, diag, nes, pet, snes, zx, zxnext,
+ddt_mandel are byte-identical to `host/hdmi_timing.v` in the lines that assign them; amiga and amiga1200 add `vs0m1` / `vs1m1` and the follow
+logic; c128 and neogeo take `vtot_m1` (neogeo also `htot_m1`, `ey_e`) from `yact0` / `xact0`; c64scpu declares `htot_m1` / `vtot_m1` as
+outputs): `m` is assigned only in `if (rst) m <= mode;`; `row <= hm_row(m)`; `vic gear hact vact hpol vpol` and the porch / origin / total
+registers from `row` (or, in c128 and neogeo, from `yact0` / `xact0`, which come from `row`); `rate` from `m`; `sx_e`, `fw_m1` from
+`xact0`, `gear`, `htot_m1`. The longest chain is m -> row -> xact0 -> htot_m1 / sx_e (neogeo): four registers, so they settle at most
+4 clocks after `m` changed, i.e. after rst fell, and `running` is set in the ninth clock (`wait_n == 8`). No name had to be taken out.
+`vfp_r` is declared and never assigned in the host copy (no cell, no match). Not in the list because they move while the generator runs:
+`ce`, `cx`, `cy`, `hc`, `vc`, `ph`, `de`, `hs`, `vs`, `running`, `aligned`, the Amigas' follow registers (`fe`, `age`, `pad`, `skip`, `cs`, ...); the
+Amigas' `vs0m1`, `vs1m1`, `s_a`, `s_set` are derived from the same row and would qualify but are not matched (no failing path known).
+
+Callers (right after `opt_design -control_set_merge`, `vivado_lib.tcl` is sourced at the top of each): `host/build.tcl`, and the
+`mono/build_mono.tcl` of amiga, amiga1200, c128, c264, c64scpu, cpc, diag, neogeo, nes, pet, snes, zx, zxnext (13). The PET's and the Amigas'
+inline blocks are gone. Not called: `cores/ddt_mandel` - its generator is `hd/mtim` (not `hout/mtim`), `MODE` is the constant 2 which equals
+the register's initial value, so Vivado may fold the registers away and the guard of 20 could stop a build that has no such path; no run of
+it went red on this.
+
+**2. The host's own path (run 46668041090, host stage, -0.189 / -0.201 ns).** `host/overlay.v`: `started` / `line_on` at `cx_in == 32`
+compared `cy_in >= yact0 && cy_in - yact0 == y0` in one clock. Now three registers (`vy_r`, `ge_r`, `hit_r`, `host/overlay.v:163-172`, all
+under `ce`) compute it from `cy_in`, `yact0` and `y0`, which are stable for the whole line (`cy_in` changes at `cx_in == 0`; `y0` settles a few
+pixels after the frame start, `yact0` is static), and `started` / `line_on` read `hit_r` (`:190-192`). The same pixel: the value `hit_r` holds
+at `cx_in == 32` is the combinational value of the old compare. `c64_text.v`'s `line_on` (`act && line_ok && want`) is a three-register AND: no
+change. The 13 copies carry the same lines (only the font paths differ); `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`;
+`tools/host_pin.sh --update` / `--check`: `host pin: the host is unchanged (334 files)`.
+
+Bench: `sh host/sim/ovl_geom/run.sh 0 2 7` (`ci/sims.txt` `ovl_geom`; its `tb_ovl_geom.v` takes the overlay's first and last line and the text's from
+the mode row, `chk(miny[0] == e_y0 ...)`, so `line_on` / `started` decide it). Before: `OVL_GEOM mode 0 PASS` (overlay y 18..557), `mode 2 PASS` (y 0..1079), `mode 7 PASS` (y 90..629). After: the same three PASS lines with the same pixel counts and edges (388800 / 2073600 / 518400 overlay pixels), `OVL_GEOM ALL PASS`. A shifted box fails it: `hit_r`
+compared with `y0 + 1` (mutant, mode 2): `FAIL overlay top edge: 1, expected 0`, `FAIL overlay pixels: 2071680, expected 2073600`, `OVL_GEOM mode 2 FAIL`. Modes 1, 6, 8-11 not run.
+
 ### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
 Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
 way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
