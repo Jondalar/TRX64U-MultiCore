@@ -180,7 +180,7 @@ b1076de0b4ee32c89b4c283aaf17ce11553e784c host/vic_scaler.v
 d8c80fe00b3a10cc9cc3c88dc5e5a96cca961cc8 tools/patches/gideon/0006-rvlite-mul-pipeline.patch
 5cd51f6b5c452c5aba9b1b8b07c3654214aaebff tools/patches/gideon/0007-rvlite-mul-hold-only-for-a-multiply.patch
 ddc7fa5804e8bd7d1d19178961fcf3906cf20f89 tools/vendor_gideon.sh
-f0a0798b54af6a677855a3a0f5f2a9df179d3cf4 tools/vivado_lib.tcl
+583e04312064696cdecf5351811614bb08c69aac tools/vivado_lib.tcl
 d9d83bf478f4a1b9407f45add6f7c16ef1099e75 vendor/icepi/6502n/README.md
 56503181e2dc7391aacbdd907c694e035a63da6f vendor/icepi/6502n/alu.vhd
 78f09717c1d4f9766c9682b78418630f43fb2b71 vendor/icepi/6502n/bit_cpx_cpy.vhd

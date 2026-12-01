@@ -81,8 +81,10 @@ proc trx_check_boundary {when} {
 # T259 D31: the HDMI mode generator's static registers get two clocks, once for every build that has the generator (hout/mtim of
 # host/hdmi_out.v). In every copy of hdmi_timing.v (host, the large cores', the Amigas' FOLLOW copy, c64scpu, c128, neogeo) these registers
 # are assigned only from `m` (which changes only while rst is high: `if (rst) m <= mode`) or from `row` / xact0 / yact0, a register of
-# them, so they settle at most three clocks after rst falls; the generator starts in the ninth (wait_n == 8). A path that starts at one of
-# them therefore has two clocks (150 MHz pix_mmcm: yact0 -> the audio packet's CE, row -> vtot_m1, run 46298888041 and 46668041090).
+# them, so they settle at most four clocks after rst falls (neogeo: m -> row -> xact0 -> htot_m1 -> fw_m1); the generator starts in the ninth
+# (wait_n == 8). A path that starts at one of them therefore has two clocks (150 MHz pix_mmcm: yact0 -> the audio packet's CE, row -> vtot_m1,
+# run 46298888041 and 46668041090). No -to: a path from them into another clock domain is already untimed (host/pins.xdc, the hdmi_refclk
+# group of set_clock_groups -asynchronous holds pix_mmcm).
 # Not in the list: ce, cx, cy, hc, vc, ph, de, hs, vs, running, aligned and the Amigas' follow logic, which move while it runs.
 # `prefix`: the instance path of the generator. The guard stops the build if the names were not found.
 proc trx_mtim_static {{prefix hout/mtim}} {
