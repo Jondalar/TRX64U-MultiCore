@@ -12,6 +12,7 @@ more detailed than this page are linked, not repeated:
 | `vendor/icepi/ORIGIN.md` | the C64 gateware tree: commits it was taken at, the former patches, later edits |
 | `host-app/PROVENANCE.md` | every file of `host-app/software` that is a copy of the Ultimate application, with sha256 and changes |
 | `cores/c64u/gideon/PROVENANCE.md` | Gideon's VHDL as copied into the c64u core, file by file |
+| `cores/defender/PROVENANCE.md`, `cores/defender/DAR-NOTICE` | the Defender core: upstream commit, sha256 of every taken file, our changes; Dar's terms word for word |
 | `cores/<name>/rtl/NOTICE` | one per vendored core (amiga, amiga1200, apple2, atari800, c264, cpc, neogeo, nes, snes, vc20, zx, zxnext): upstream, commit, header terms, what was left out, what was changed |
 | `cores/<name>/rtl/COPYING`, `LICENSE` | the licence texts the upstream trees ship (cpc, nes, snes, zx, zxnext: GPL; c264: GPL-3; amiga `src/fx68k`: GPL-3) |
 | `LICENSING.md`, `LICENSE` | the licence of our own code |
