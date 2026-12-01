@@ -20,6 +20,8 @@ av_rmode / av_rstd / vmode_sys in, avx_* out. mode_req.v: 0x4F0A b4 = av_menu (w
 gets the new ports av_menu, avx_hs / avx_cs / avx_de / avx_v60 / avx_rgb (in) and av_v60 (out, the raster's own standard; layer2_extra, mono/core.toml); top.v wires them, the
 scan-out's mode is av_mode while the menu is shown, else 0, its standard av_v60.
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
+
 Files:
 app_i2c.v
 app_input.v

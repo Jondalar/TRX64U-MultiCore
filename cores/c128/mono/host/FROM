@@ -23,6 +23,8 @@ the other differences to host/pix_layer.v are the T194 ones only (the VIC's capt
 and pal_* ports, format 3). mono/top.v and mono/c128_avout.v (the same file as the C64SCPU's but for the module name and its header) switch the one av_port between the VIC's raster
 and the scan-out (av_menu_c, avx_*; the scan-out's mode is av_mode while the menu is shown, else 0; its standard is the System Mode's, vmode_sys 1 or 2 = 60 Hz).
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
+
 Files:
 app_i2c.v
 app_input.v

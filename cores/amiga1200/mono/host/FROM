@@ -20,6 +20,8 @@ the av_* exports and the a_* request port). av_rgb.v added: a copy of host/av_rg
 own av_port). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
 mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). top.v (mono/host/top.v) switches the one av_port between the machine's raster and the scan-out (the native path and its guard are as they were).
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
+
 Files:
 app_i2c.v
 app_input.v

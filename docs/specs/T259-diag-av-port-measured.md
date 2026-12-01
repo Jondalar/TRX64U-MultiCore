@@ -871,3 +871,24 @@ This confirms D27 for the C128; the host and the other cores follow (D28 for the
 | Item | Change | Evidence |
 |---|---|---|
 | C64SCPU | `cores/c64scpu/mono/c64scpu_avout.v`: `VL` (3 / 6 serrated vsync lines) and `ntsc` (NTSC subcarrier for NTSC, PAL-60 and NTSC-50; the scan-out path `x_v60 \|\| vmode == 3`), the C128's two changes (#204, #205) with this core's header | `sh cores/c64scpu/sim/run_avout.sh` (new, the C128's `tb_c128_avout.sv` with this core's module name; `ci/sims.txt` `c64scpu_avout`): against the unchanged file `FAIL tb_c64scpu_avout: 3040 checks failed` (`M1`, `M2`: `6 serrated lines per frame (got 3)`; `M3`: burst frequency and `NTSC burst does not move`); with the change `M0 PAL ... 0 failed`, `M1 NTSC ... 0 failed`, `M2 NTSC ... 0 failed`, `M3 NTSC ... 0 failed`, `PASS run_avout` |
+| Host scan-out | `host/av_rgb.v`: `VL` and `vs_l = ly < VL` (3 broad lines at 50 Hz, 6 at 60 Hz); av_port's `.v60` is `s60 \|\| vmode == 3` (PORT 1: the host, the PET, so the DFX cores' picture too); PORT 0 keeps `x_v60` = the raster's rate (a core that offers NTSC-50 adds it in its own top, as the C128 and the C64SCPU do) | `host/sim/avrgb`: new checks (the run of broad lines per frame, `av_port`'s `pal` per phase, the window's place in microseconds per System Mode clock); see the run lines below |
+| Copies | `cores/{amiga,amiga1200,c128,c264,c64scpu,cpc,nes,snes,zx,zxnext}/mono/host/av_rgb.v` = `host/av_rgb.v` unchanged; the PET's and the Neo Geo's merged (their `ram_style = "distributed"` lines kept); every `FROM` says so | `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; yosys `read_verilog -sv`, `hierarchy`, `proc`, `check -assert` clean for the host file (PORT 1 and 0), the PET's and the Neo Geo's |
+| `av_port.v` | the header and the `v60` port comment say D27: the input is the colour system | comments only; the host pin moves (it lists the file) |
+| Host pin | `tools/host_pin.sh --update`: `host/av_rgb.v` and `cores/common/av_port.v` moved (2 of 334 files) | `tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)` |
+
+Item 3 (the host menu's right edge): the board of 11-29 (`main-d15ba01a`, window dots 91-491 of 504) is the build before D22; D22 (`54b4106f0`) already made the window 1440 sys_clk centred 36.1 us after the sync's edge, and `host/av_rgb.v` has had it since. The bench now checks the window's place in time for the four System Mode clocks and both standards: 13.2 - 58.9 us (PAL clock), the end at least 1.5 us before the line's end and below the 60.5 us the Sony shows; no further change of the window. Board: a build with D22 (the host bitstream) on the Sony is still to be looked at.
+
+Item 5 (every other core's A/V path; no change in their code): only the C128 and the C64SCPU offer the System Mode setting (`cores/{c128,c64scpu}/app/desc.toml`, the callers of `video_format` are their `set_sysmode` and the diag core's A/V panel), so only they can run NTSC-50 (vmode 3); for every other large core `vmode` stays 0 and the colour system is the raster's rate.
+
+| Core | Offers NTSC-50 | `v60` of its `av_port` (raster) | Change |
+|---|---|---|---|
+| C128, C64SCPU | yes | `ntsc` (vmode 1, 2, 3); scan-out path `x_v60 \|\| vmode == 3` | done (C128 #205, C64SCPU above) |
+| C264 (`c264_avout.v:39`) | no | `v60 <= ln < 288` (lines of a field) | none |
+| CPC (`cpc_avout.v`), ZX (`zx_avout.v`), ZX Next (`zxnext_avout.v`) | no | `v60 <= ln < 288` | none |
+| Amiga, Amiga 1200, NES, SNES, Neo Geo (`mono/host/top.v`, `av_v60 <= av_lines < 10'd288`) | no | the raster's line count | none |
+| PET (`av_rgb` PORT 1 inside) | no | `s60` of the scan-out | none (the copy takes D29 with the file) |
+| Host, DFX cores | not offered by the host app; the rule is in the file | `s60 \|\| vmode == 3` | done |
+
+LUT / FF effect, from the code (not from a build): the host and every copy gain a 9-bit constant select (`VL`) and a 2-input OR into `av_port`'s `v60` (`pal` is a register that already existed): a few LUT, no FF, no BRAM, no DSP. The C64SCPU copies the C128's three-line change (`VL`, `ntsc`, the OR): the same. `av_port.v` is comments only.
+
+Bench `sh host/sim/avrgb/run.sh` (iverilog, about 55 min on the Mac, niced) on the changed file: `PASS avrgb: 12 frames, 3448 hsyncs, 136 broad pulses, every sample of 12 phases (50/60 Hz in all four System Modes, 3 / 6 broad lines, the colour system, ...)`, `window geometry: centred 36.1 us after the sync, in 11.5 - 60.5 us, 1.5 us before the line's end, in all four System Modes and both standards`, every phase `0 errors`. The same bench against the unchanged `host/av_rgb.v` (`+only=9`, `+only=12`): `FAIL 3 broad vsync lines, want 6` (60 Hz, vmode 3) and `FAIL phase 12: av_port pal = 1, want 0 (60 Hz 0, vmode 3)` (NTSC-50 at 50 Hz went out as PAL).

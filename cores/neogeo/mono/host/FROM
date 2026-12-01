@@ -20,6 +20,8 @@ T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/p
 exports and the a_* request port, 77 lines). av_rgb.v added: the PET's variant of host/av_rgb.v (as cores/pet/mono/host/av_rgb.v): host/av_rgb.v with the two line buffers (* ram_style = "distributed" *) instead of block - the NeoGeo build is at 75 of 75 RAMB tiles, the two buffers would take 4 more; they cost LUTs instead. hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
 mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). top.v switches the one av_port between the machine's raster (av_guard, as before) and the scan-out (av_menu two flops into sys_clk, plain mode, no guard).
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). Its one edit kept (the line buffers distributed).
+
 Files:
 app_i2c.v
 app_input.v

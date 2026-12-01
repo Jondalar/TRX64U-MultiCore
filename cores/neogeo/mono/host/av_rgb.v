@@ -8,11 +8,12 @@
 // T265 P4, T259 P5: the host's analogue out on the A/V port. The pixel layer's shown buffer (the host menu, or the picture of a frame-buffer core:
 // apple2, atari800, vc20, T259 D10 / D15) at 15 kHz, in sys_clk (dot4x), black outside the window. The words and the two pins come from the
 // foundation block cores/common/av_port.v (T259 D9): mode 1 RGB (the 565 pixel widened by bit repetition, x 11/16, csync on SYNCn, FB high),
-// mode 2 S-Video (luma on G, chroma on B, composite on R; FB low), PAL or NTSC by the raster's rate (D8), the subcarrier from the System Mode's
-// clock (vmode). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G, AVID_B[9:2] = B (top.v).
+// mode 2 S-Video (luma on G, chroma on B, composite on R; FB low), the colour system NTSC for a 60 Hz raster and for the System Mode NTSC-50
+// (vmode 3), else PAL (D8, D27), the subcarrier from the System Mode's clock (vmode). The names map, MSB first: AVID_R[9:2] = R, AVID_G[9:2] = G,
+// AVID_B[9:2] = B (top.v).
 //
-// Raster: its own, 312 (50 Hz) or 263 (60 Hz) lines of HT4 sys_clk (2004-2097 by standard and System Mode, below), hsync 37 / 38 dots, three broad vsync lines (the sync
-// timing of cores/c128/mono/c128_avout.v). The window is 1440 sys_clk wide (45.7 us at the PAL clock), centred 36.1 us after the sync's edge, 288 (50 Hz) or
+// Raster: its own, 312 (50 Hz) or 263 (60 Hz) lines of HT4 sys_clk (2004-2097 by standard and System Mode, below), hsync 37 / 38 dots, three (50 Hz) or
+// six (60 Hz) broad vsync lines (D27: three lines roll a 1702 at 60 Hz; the sync timing of cores/c128/mono/c128_avout.v). The window is 1440 sys_clk wide (45.7 us at the PAL clock), centred 36.1 us after the sync's edge, 288 (50 Hz) or
 // 240 (60 Hz) lines from line 22 / 18; the source picture (W <= 960 pixels) is spread over the window by a phase accumulator (nearest),
 // one output sample per sys_clk. Standard: r_std 1 = 50 Hz, 2 = 60 Hz, 0 and 3 = the core's raster as measured (pix_y: lines per frame).
 // Vertical: a source taller than 1.25 x the window's lines (the menu at 540 / 576 / 480 / 600, the Apple II at 384) goes out with two lines
@@ -98,7 +99,7 @@ module av_rgb #(
     // the window: NW sys_clk centred 36.1 us after the sync's edge (HA0 = 36.1 us x clock - NW / 2); its end (1858-1903) < every HT4 - 1.5 us
     localparam [11:0] NW = 12'd1440;
     wire [11:0] HA0 = (vmode == 2'd1) ? 12'd461 : (vmode == 2'd2) ? 12'd463 : (vmode == 2'd3) ? 12'd420 : 12'd418;
-    wire [8:0]  VA0 = s60 ? 9'd18 : 9'd22;           // first window line (lines 0-2: broad pulses)
+    wire [8:0]  VA0 = s60 ? 9'd18 : 9'd22;           // first window line (after the broad lines 0 .. VL - 1)
     wire [8:0]  ACT = s60 ? 9'd240 : 9'd288;
     reg  [11:0] hc = 12'd0;
     reg  [8:0]  ly = 9'd0;
@@ -108,12 +109,13 @@ module av_rgb #(
             ly <= (ly >= LT - 9'd1) ? 9'd0 : ly + 9'd1;
         end else hc <= hc + 12'd1;
     end
-    wire vs_l = ly < 9'd3;
+    wire [8:0] VL = s60 ? 9'd6 : 9'd3;                   // broad vsync lines: 6 at 60 Hz (D27), 3 at 50 Hz
+    wire vs_l = ly < VL;
     wire cs_w = vs_l ? (hc < HT4 - HS4) : (hc < HS4);   // csync active (low on the pin)
     wire [8:0] lv = ly - VA0;                            // the window line (wraps above the line before the first)
     wire act_l = ly >= VA0 && lv < ACT;
 
-    // ---- per frame (at line 3): what is shown and where
+    // ---- per frame (at line 3, inside the broad lines at either standard): what is shown and where
     reg        f_en = 1'b0, f_two = 1'b0;
     reg [9:0]  f_w = 10'd0;
     reg [7:0]  f_n = 8'd0;
@@ -222,13 +224,14 @@ module av_rgb #(
     generate if (PORT != 0) begin : g_port
         // DSP = 1: pb_l1's tight resource is LUTs; its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
         av_port #(.DSP(1)) port (
-            .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(s60),
+            .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(s60 || (vmode == 2'd3)),    // av_port's v60 = the colour system NTSC (D27: also for NTSC-50)
             .hs(hs_d[1]), .cs(cs_d[1]), .de(on_p[1]), .rgb({sr[8:1], sg[8:1], sb[8:1]}),
             .av_r(r_o), .av_g(g_o), .av_b(b_o), .av_syn_n(syn_n), .av_fb(fb)
         );
         assign x_hs = 1'b0, x_cs = 1'b0, x_de = 1'b0, x_v60 = 1'b0, x_rgb = 24'd0;
     end else begin : g_ext
         assign r_o = 8'd0, g_o = 8'd0, b_o = 8'd0, syn_n = 1'b1, fb = 1'b0;
+        // x_v60 is the raster's rate; a core that offers the System Mode NTSC-50 adds it to the colour system in its own top (c128_avout, c64scpu_avout: x_v60 || vmode == 3)
         assign x_hs = hs_d[1], x_cs = cs_d[1], x_de = on_p[1], x_v60 = s60, x_rgb = {sr[8:1], sg[8:1], sb[8:1]};
     end endgenerate
 endmodule

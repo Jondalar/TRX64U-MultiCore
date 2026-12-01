@@ -16,6 +16,8 @@ own (pet_vid.v: 39.4 kHz), so its analogue picture is this scan-out of its frame
 (new port av_v60) as av_rgb's standard instead of 0x4F0A b3:2; mode_req.v's comment says what this copy does; top.v has the AVID ports and
 the AVID_CLK ODDR (as host/top.v), passes vmode_sys to hdmi_out and takes av_v60 from layer 2 (layer2_extra, mono/core.toml).
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). Its one edit kept (the line buffers distributed).
+
 Files:
 app_i2c.v
 app_input.v

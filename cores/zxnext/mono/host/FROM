@@ -18,6 +18,8 @@ T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/p
 exports and the a_* request port, 77 lines). av_rgb.v added: a copy of host/av_rgb.v (parameter PORT: 0 = no av_port inside, its words leave on x_hs / x_cs / x_de / x_v60 / x_rgb; HT4 from (s60, vmode); NW 1440 and HA0 by vmode (T259 D22)) unchanged, line buffers in block RAM. hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
 mode_req.v: 0x4F0A b4 = av_menu (read back, reset 0). The one av_port is in layer 2 (mono/zxnext_avout.v), so the switch is there: layer2_zxnext.v and core.toml layer2_extra gain av_menu, avx_* in and av_v60 out; top.v wires them (av_v60 = the scan-out's standard).
 
+T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
+
 Files:
 app_i2c.v
 app_input.v
