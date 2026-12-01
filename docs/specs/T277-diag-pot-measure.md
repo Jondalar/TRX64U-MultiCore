@@ -64,6 +64,10 @@ Rule: each board scenario names a tester and a 1351 or paddles; Alex and a teste
   MiSTer C64 core and the MEGA65 (their POT / 1351 / paddle handling, what drives the discharge and how the port is selected). What
   they do is written into §5 with file and line, and the design follows it where it fits the C64U's pins.
 
+- **D4 (Alex, 2026-12-01, translated: "No, I don't have one, Elrondo has to test or we find someone else who can").** The board
+  scenarios S3-S8 are run by Elrondo46 (the reporter of #146, a 1351) or another tester with a 1351 and paddles; Alex has neither. The
+  diag core goes to the tester as a test build with a short test plan (the pictures to send back), as Rick's A/V tests did.
+
 Where the code lives:
 
 - Gateware: a POT measurement block in `cores/diag/rtl/` (a new register page in `diag_regs.v`, as the A/V knobs got 0x50-0x5F) and its wiring in `mono/layer2_diag.v` and `mono/top.v` next to the probe engine's pin bank. The cores that read `cores/common/` are not touched.
@@ -74,7 +78,7 @@ Where the code lives:
 
 1. ~~Is `PADDLE_ADJ` tried as a port select (S8)?~~ Answered: D2 (switchable high / low / open while measuring).
 2. ~~Is the fix of the three cores (S9) part of this spec?~~ Answered: D3 (the second part, after the measurement; templates read first).
-3. Who tests on the board: Elrondo46, Rick, Alex (a 1351 and paddles are needed)?
+3. ~~Who tests on the board?~~ Answered: D4 (Elrondo46 or another tester with a 1351 and paddles; Alex has neither).
 4. ~~Does the measurement run in a block of its own, or as a step list on the probe engine?~~ Answered: D1 (a block of its own).
 5. Is the existing `sd/tests/paddle.toml` (assumes DIS high, ADJ low) corrected in this spec to the T175 datum?
 
