@@ -27,6 +27,8 @@ T259 D30 (2026-12-01): the A/V picture of this core is the scan-out of the frame
 r_mode = av_mode (mode_req, inside), r_std = av_v60 (in, from layer 2), the words out on av_r / av_g / av_b / av_syn_n / av_fb; av_menu, av_rmode / av_rstd and avx_* are gone. mode_req.v: 0x4F0A is 4 bit again
 (b4 reads 0, the av_menu port is gone). top.v wires the words to the AVID pins and av_v60 from layer 2. The core's own raster path (mono/c264_avout.v, av_guard) is deleted.
 
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
 Files:
 app_i2c.v
 app_input.v

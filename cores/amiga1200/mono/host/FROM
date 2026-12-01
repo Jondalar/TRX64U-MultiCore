@@ -16,6 +16,8 @@ pix_layer.v and hdmi_out.v carry host's a_wa change (9 bit {pair, word}, no 128 
 status 0x4F06 bit 6 set, version byte 4 (T234). hdmi_out.v: av_rgb with .r_mode(av_mode) and .r_std(av_v60 ? 2'd2 : 2'd1), av_r/g/b, av_syn_n, av_fb out, av_v60 and vmode_sys in. top.v: the AVID_* ports
 (balls: ../avid_pins.xdc) driven by hout, AVID_CLK forwarded from sys_clk, av_v60 counted on layer 2's raw av_hs / av_vs (mono/core.toml layer2_extra); no av_guard, no machine-raster path.
 
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
 Files:
 app_i2c.v
 app_input.v

@@ -16,6 +16,8 @@ av_syn_n / av_fb out, as cores/pet/mono/host/hdmi_out.v wires it. mode_req.v: th
 bit 6 set (A/V port present), reads version 2; b4 is not kept. top.v: the AVID_* ports (balls: ../avid_pins.xdc) driven by hdmi_out, AVID_CLK forwarded from sys_clk, av_v60 counted
 from layer 2's raw PPU syncs (mono/core.toml layer2_extra).
 
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
 Files:
 app_i2c.v
 app_input.v

@@ -3,20 +3,21 @@
 // through the ring of buffers). Every request is checked: its bytes lie inside [shown buffer, + c_h x stride) and inside the row's
 // width, n is the row's words (8 pixels a word in format 1, 4 in format 2); requests per frame = rows shown (f_rows = the rows the vertical rule gives);
 // the raster: lines per frame, the line's length (HT4 by vmode and standard), the broad vsync lines (3 / 6), the window's width (1440 sys_clk).
-// +std=0|1|2 (r_std; 0 = the core's raster as measured), +vm=0..3 (System Mode). The game's values (default: the Apple IIe's) by plusargs:
+// +std=0|1|2 (r_std; 0 = the core's raster as measured), +vm=0..3 (System Mode), +col=0|1|2 (r_col, T259 D32 S18: the colour system 0 Auto / 1 NTSC / 2 PAL: av_port's
+// standard (g_port.port.pal, PORT 1 only) must be NTSC for col 1, PAL for col 2 and for col 0 the old rule (60 Hz raster or vmode 3: NTSC, else PAL), on every line once the game's set is on). The game's values (default: the Apple IIe's) by plusargs:
 // +w +h +stride (bytes) +fmt (1 RGB565, 2 32 bit) +front (hex byte address of buffer 0) +bstride (hex, bytes between buffers) +nbuf
 // +mhz (the machine's frame rate in millihertz: PX_BACK is written once per frame at that rate, 0 = the old drifting phase) +menu=0 (skip the host menu phase).
 // Parameters (iverilog -P): tb.PORT, tb.AW as the core's hdmi_out instantiates av_rgb.
 `timescale 1ns/1ps
 module tb;
     parameter PORT = 1, AW = 8;
-    integer std_v, vm_v, g_w, g_h, g_stride, g_fmt, g_nbuf, g_mhz, g_menu;
+    integer std_v, vm_v, col_v, g_w, g_h, g_stride, g_fmt, g_nbuf, g_mhz, g_menu;
     reg [31:0] g_front, g_bstride;
     reg cpu_clk = 0, clk = 0, ui_clk = 0;
     always #5 cpu_clk = ~cpu_clk;
     always #15.8 clk = ~clk;
     always #2.5 ui_clk = ~ui_clk;
-    reg [1:0] r_mode = 2'd1, r_std = 2'd0;
+    reg [1:0] r_mode = 2'd1, r_std = 2'd0, r_col = 2'd0;
     reg [6:0] r_ctrl = 7'd0;
     reg [15:0] r_w = 960, r_h = 540, r_stride = 1920;
     reg [31:0] r_front = 32'h00400000, r_back = 32'h00800000;
@@ -26,7 +27,7 @@ module tb;
     wire a_rq_tgl; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n; wire a_rq_two, a_rq_pair;
     reg a_done_tgl = 0;
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb, x_hs, x_cs, x_de, x_v60; wire [23:0] x_rgb;
-    av_rgb #(.PORT(PORT), .AW(AW)) dut (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_ctrl(r_ctrl), .r_w(r_w), .r_h(r_h), .r_stride(r_stride),
+    av_rgb #(.PORT(PORT), .AW(AW)) dut (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(r_col), .r_ctrl(r_ctrl), .r_w(r_w), .r_h(r_h), .r_stride(r_stride),
         .r_front(r_front), .r_back(r_back), .cfg_tgl(cfg_tgl), .front_tgl(front_tgl), .back_tgl(back_tgl), .pix_y(pix_y), .vmode(vmode),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(1'b0), .a_we_b(1'b0), .a_wa(9'd0), .a_wd(128'd0),
@@ -90,13 +91,18 @@ module tb;
     end
 
     // the raster, from the DUT's counters: the line's length, the lines of a frame, the broad lines, the window's width (checked once the game's set is on)
-    integer expect_ht, expect_lt;
+    integer expect_ht, expect_lt, col_err = 0, col_chk = 0, exp_ntsc;
     reg [11:0] hc_d = 0;
     always @(posedge clk) begin
         hc_d <= dut.hc;
         if (dut.hc == 12'd0 && hc_d != 12'd0) begin
             expect_ht = dut.s60 ? ((vm_v == 0) ? 2004 : (vm_v == 3) ? 2007 : 2080) : ((vm_v == 1) ? 2094 : (vm_v == 2) ? 2097 : 2016);
             expect_lt = dut.s60 ? 263 : 312;
+            exp_ntsc = (col_v == 1) ? 1 : (col_v == 2) ? 0 : (dut.s60 || vm_v == 3) ? 1 : 0;
+            if (check_on) begin
+                col_chk = col_chk + 1;
+                if (dut.g_port.port.pal !== (exp_ntsc ? 1'b0 : 1'b1)) begin col_err = col_err + 1; if (col_err < 6) $display("FAIL colour system: av_port pal %0d, expected %0d (col %0d, s60 %0d, vm %0d)", dut.g_port.port.pal, !exp_ntsc, col_v, dut.s60, vm_v); end
+            end
             if (check_on) begin
                 if (hcnt0 != expect_ht) begin rast_err = rast_err + 1; if (rast_err < 6) $display("FAIL line %0d long (s60 %0d vm %0d), expected %0d", hcnt0, dut.s60, vm_v, expect_ht); end
             end
@@ -122,7 +128,8 @@ module tb;
     initial begin
         if (!$value$plusargs("std=%d", std_v)) std_v = 0;
         if (!$value$plusargs("vm=%d", vm_v)) vm_v = 0;
-        r_std = std_v; vmode = vm_v;
+        if (!$value$plusargs("col=%d", col_v)) col_v = 0;
+        r_std = std_v; vmode = vm_v; r_col = col_v;
         if (!$value$plusargs("w=%d", g_w)) g_w = 560;
         if (!$value$plusargs("h=%d", g_h)) g_h = 384;
         if (!$value$plusargs("stride=%d", g_stride)) g_stride = 1120;
@@ -160,9 +167,10 @@ module tb;
             wr_back(bufs[(fr + 1) % g_nbuf]);
         end
         #(2 * 20000000);
-        errs = errs + rast_err;
+        errs = errs + rast_err + col_err;
+        if (col_chk < 100) begin errs = errs + 1; $display("FAIL colour system checked on %0d lines only", col_chk); end
         if (rq_total == 0) begin errs = errs + 1; $display("FAIL no request at all: the picture is not shown (f_en %0d)", dut.f_en); end
-        $display("%s std %0d vmode %0d: %0d requests, %0d frames, %0d errors (w %0d h %0d fmt %0d, f_rows %0d, s60 %0d)", errs ? "FAIL" : "PASS", std_v, vm_v, rq_total, frames, errs, g_w, g_h, g_fmt, dut.f_rows, dut.s60);
+        $display("%s std %0d vmode %0d col %0d: %0d requests, %0d frames, %0d errors (w %0d h %0d fmt %0d, f_rows %0d, s60 %0d, pal %0d on %0d lines)", errs ? "FAIL" : "PASS", std_v, vm_v, col_v, rq_total, frames, errs, g_w, g_h, g_fmt, dut.f_rows, dut.s60, dut.g_port.port.pal, col_chk);
         $finish;
     end
 endmodule

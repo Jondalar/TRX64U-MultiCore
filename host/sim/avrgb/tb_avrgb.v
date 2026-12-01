@@ -71,9 +71,9 @@ module tb;
         .hs_in(1'b0), .vs_in(1'b0), .cx_in(h), .cy_in(vv),
         .rgb(), .de(), .hs(), .vs(), .cx(), .cy());
 
-    reg [1:0] r_mode = 2'd1, r_std = 2'd1, vmode = 2'd0;
+    reg [1:0] r_mode = 2'd1, r_std = 2'd1, r_col = 2'd0, vmode = 2'd0;      // r_col: Auto (the colour system by the rate, T259 D32; its cases are in tb_avrgb_rq.v)
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb;
-    av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std),
+    av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(r_col),
         .r_ctrl(av_ctrl), .r_w(av_w), .r_h(av_h), .r_stride(av_stride), .r_front(av_front), .r_back(av_back),
         .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y), .vmode(vmode),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),

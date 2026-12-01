@@ -23,6 +23,8 @@ The game picture on the A/V port is the scan-out of the frame buffer at all time
 default AW 8 (the buffer's line is 344 px = 172 words in format 1), av_r / av_g / av_b / av_syn_n / av_fb out, vmode_sys and av_v60 in (the standard is the ULA raster's rate, measured in layer2_zx.v), no av_mode / av_menu / avx_*;
 mode_req.v = the PET's copy (0x4F0A b3:0 only, b4 not kept); top.v wires the AVID words from hdmi_out and av_v60 from layer 2. mono/zx_avout.v, av_guard and the machine-raster path are removed.
 
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
 Files:
 app_i2c.v
 app_input.v

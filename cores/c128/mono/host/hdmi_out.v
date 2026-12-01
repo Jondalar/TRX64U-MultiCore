@@ -241,7 +241,7 @@ module hdmi_out #(
     wire [7:0] avr_r, avr_g, avr_b;
     wire       avr_syn_n, avr_fb;
     av_rgb #(.PORT(0)) avr (
-        .cpu_clk(cpu_clk), .r_mode(av_rmode), .r_std(av_rstd),
+        .cpu_clk(cpu_clk), .r_mode(av_rmode), .r_std(av_rstd), .r_col(2'd0),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
         .pix_y(pix_y), .vmode(vmode_sys),

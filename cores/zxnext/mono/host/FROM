@@ -24,6 +24,8 @@ T259 D30 (2026-12-01): av_rgb.v renewed from host/av_rgb.v (format 2, parameter 
 
 T259 D30 (2026-12-01): the game picture goes to the A/V port through the frame buffer as the PET does it: hdmi_out.v av_rgb (PORT 1, av_port inside; mode = av_mode, standard = layer 2's av_v60 = the machine's rate) drives av_r/g/b/syn_n/fb, top.v wires them to the AVID pins; mode_req.v av_reg [3:0], no av_menu; layer2_zxnext.v measures the rate (lines < 288), no zxnext_avout, no av_retime, no av_guard.
 
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
 Files:
 app_i2c.v
 app_input.v
