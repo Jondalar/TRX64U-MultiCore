@@ -255,21 +255,9 @@ module layer2_c264 #(
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
     output wire win_port_we,
-    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
-    input  wire [1:0] av_mode,
-    // T259 P7 (D21): the menu on the analogue picture: 0x4F0A b4 (cpu_clk), the pixel layer's scan-out (sys_clk) for the one av_port, the raster's own standard out
-    input  wire av_menu,
-    input  wire avx_hs,
-    input  wire avx_cs,
-    input  wire avx_de,
-    input  wire avx_v60,
-    input  wire [23:0] avx_rgb,
-    output wire av_v60,
-    output wire [7:0] av_r,
-    output wire [7:0] av_g,
-    output wire [7:0] av_b,
-    output wire av_syn_n,
-    output wire av_fb
+    // T259 D30, the large core's flat build only (layer2_extra, mono/core.toml): the TED raster's rate (a field of fewer than 288 lines = 60 Hz), the
+    // standard of the A/V port's scan-out of the frame buffer (hdmi_out.v), quasi-static
+    output wire av_v60
 );
 
     wire c64_atn_i, c64_clk_i, c64_data_i;
@@ -312,8 +300,7 @@ module layer2_c264 #(
     // TED clock enable (c264_core.v), mutes the sound and keeps the dummy raster for the scaler running.
     wire tp_motor_on, tp_write;
     wire [7:0] tp_pin;
-    wire av_hs, av_vs, av_cs, av_de;
-    wire [23:0] av_rgb;
+    wire av_hs, av_vs;
     c264_core #(.ID_TRX2(0)) c2 (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | machine_ctl[1] | app_stop | mc_halt_s[1]), .halted(c2_halted), .running(c2_running),
@@ -335,16 +322,19 @@ module layer2_c264 #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren),
         .tp_read_pin(c2n_read_i), .tp_sense_pin(c2n_sense_i), .tp_motor_on(tp_motor_on), .tp_write(tp_write), .tp_pin(tp_pin),
-        .av_hs(av_hs), .av_vs(av_vs), .av_cs(av_cs), .av_de(av_de), .av_rgb(av_rgb)
+        .av_hs(av_hs), .av_vs(av_vs)
     );
 
-    // T259 P6: the TED's raster on the A/V port (RGB, or S-Video and composite), behind the timing guard
-    c264_avout avout (
-        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .av_menu(av_menu),
-        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb), .av_v60(av_v60),
-        .hs(av_hs), .vs(av_vs), .cs(av_cs), .de(av_de), .rgb(av_rgb),
-        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
-    );
+    // T259 D30 (D8): the A/V port's standard is the TED raster's rate: a field of fewer than 288 lines (between two rising edges of the vertical
+    // sync) is 60 Hz (NTSC), else 50 Hz (PAL). A stopped TED (the machine's pause) keeps the last value.
+    reg        hs_d = 1'b0, vs_d = 1'b0, v60_r = 1'b0;
+    reg [9:0]  ln = 10'd0;
+    always @(posedge sys_clk) begin
+        hs_d <= av_hs; vs_d <= av_vs;
+        if (av_vs && !vs_d) begin v60_r <= ln < 10'd288; ln <= 10'd0; end
+        else if (av_hs && !hs_d && ln != 10'h3FF) ln <= ln + 10'd1;
+    end
+    assign av_v60 = v60_r;
     assign c64_halted = c2_halted;
     assign c64_leds = {4'b0000, c2_running};
 
