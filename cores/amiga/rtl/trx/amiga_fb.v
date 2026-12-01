@@ -4,9 +4,12 @@
 // Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
 // register of this module moves only on ce28 like the chipset. A hires pixel is two ticks; a lores pixel
 // is the same colour for two hires pixels, so the 720 columns are hires pixels. The window starts SKIP_X hires
-// pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines; every line is written
-// to two rows (the layer scales both axes alike, so the lines are doubled here); in an interlaced screen each
-// field is shown alone, the odd field one row lower ("bob").
+// pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines. Without interlace every
+// line is written to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced
+// screen (lace) a line is written to its own row only, 2 y + field1, and the two fields of a pair are woven into
+// one buffer (T259 D30, discussion 172): the buffer is taken and frame_start_tgl toggles at the first field of the
+// pair, frame_done_tgl after the second field, so HDMI shows the 512 rows steady. The rows of a field that
+// has not come yet hold what the buffer held before.
 // Pixels are packed little endian, 8 pixels to a 128-bit word, 90 words to a row. A line is assembled in a
 // line buffer (two halves) in sys_clk and written to the DDR2 in ui_clk through the e_ port.
 // The application owns the choice of the buffer to write and the flip (amiga_regs); wb_idx is the buffer of
@@ -35,6 +38,7 @@ module amiga_fb #(
     input  wire [1:0]  wb_idx,                       // the buffer to write the next frame into (quasi static)
     output reg         frame_start_tgl = 1'b0,
     output reg         frame_done_tgl = 1'b0,
+    output reg         field_tgl = 1'b0,             // toggles when every field is complete in the DDR2 (the machine's field rate: 50 / 60 Hz, also in interlace)
     output reg  [15:0] frames = 16'd0,
     output reg  [15:0] overruns = 16'd0,
     // ui_clk: writes to the e_ port (via amiga_eport client A)
@@ -54,7 +58,9 @@ module amiga_fb #(
     reg        cap = 1'b0;                            // this line is in the window
     reg        tail = 1'b0;                           // the line ended inside a word: it is being padded
     reg [9:0]  cap_ly = 10'd0;
-    reg [1:0]  fwb = 2'd0;                            // buffer of this frame
+    reg [1:0]  fwb = 2'd0;                            // buffer of this frame (of the pair of fields in an interlaced screen)
+    reg        pair_open = 1'b0;                      // the first field of an interlaced pair is in fwb, the second is to come
+    reg        l_lace = 1'b0, l_f1 = 1'b0;            // lace and field1 as the last line of the field began
     reg [127:0] acc = 128'd0;
     reg [2:0]  pk = 3'd0;
     reg [6:0]  grp = 7'd0;
@@ -62,6 +68,7 @@ module amiga_fb #(
     reg [127:0] lb [0:255];
     reg        ln_tgl = 1'b0;
     reg [9:0]  ln_row = 10'd0;
+    reg        ln_dbl = 1'b0;                         // the line goes to row and row + 1 (no interlace)
     reg [1:0]  ln_wb = 2'd0;
     reg        ln_half = 1'b0;
     wire       ack_tgl;                               // from the ui side
@@ -82,8 +89,11 @@ module amiga_fb #(
         if (ce28) begin
             hb_d <= hblank; vb_d <= vblank;
             if (vb_d && !vblank) begin                // frame start
-                in_frame <= enable; ly <= 10'h3FF; fwb <= wb_idx; cap <= 1'b0; tail <= 1'b0;
-                frame_start_tgl <= ~frame_start_tgl;
+                in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
+                if (!pair_open || !enable) begin      // the second field of a pair goes into the buffer of the first
+                    fwb <= wb_idx; pair_open <= 1'b0;
+                    frame_start_tgl <= ~frame_start_tgl;
+                end
                 waiting_last <= 1'b0;
             end else if (!vb_d && vblank) begin       // frame end: the last line may still be on its way
                 if (in_frame) waiting_last <= 1'b1;
@@ -92,7 +102,7 @@ module amiga_fb #(
             if (ls) begin
                 xcnt <= 12'd0; phase <= 1'b0; pk <= 3'd0; grp <= 7'd0;
                 if (!vblank && !(vb_d && !vblank)) begin
-                    ly <= ly_new; cap <= win_new; cap_ly <= ly_new;
+                    ly <= ly_new; cap <= win_new; cap_ly <= ly_new; l_lace <= lace; l_f1 <= field1;
                 end
             end else if (hblank && tail) begin        // the line ended inside a word: finish it with the last pixel repeated
                 acc <= {acc[127:112], acc[127:16]};
@@ -120,7 +130,8 @@ module amiga_fb #(
             if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) begin   // line complete: hand it to the ui side
                 if (ack_s[1] != ln_tgl) overruns <= overruns + 16'd1;
                 ln_tgl <= ~ln_tgl;
-                ln_row <= {cap_ly - SKIP_Y[9:0], 1'b0} + ((lace && field1) ? 10'd1 : 10'd0);
+                ln_row <= {cap_ly - SKIP_Y[9:0], 1'b0} + ((l_lace && l_f1) ? 10'd1 : 10'd0);
+                ln_dbl <= ~l_lace;
                 ln_wb <= fwb; ln_half <= half;
                 half <= ~half;
             end
@@ -128,10 +139,15 @@ module amiga_fb #(
         // frame done: all lines written (acknowledged by the ui side)
         if (waiting_last && ack_s[1] == ln_tgl) begin
             waiting_last <= 1'b0;
-            frame_done_tgl <= ~frame_done_tgl;
-            frames <= frames + 16'd1;
+            field_tgl <= ~field_tgl;
+            if (l_lace && !pair_open) pair_open <= 1'b1;      // the first field of a pair: the buffer is not complete yet
+            else begin
+                pair_open <= 1'b0;
+                frame_done_tgl <= ~frame_done_tgl;
+                frames <= frames + 16'd1;
+            end
         end
-        if (sys_rst) begin in_frame <= 1'b0; waiting_last <= 1'b0; cap <= 1'b0; tail <= 1'b0; end
+        if (sys_rst) begin in_frame <= 1'b0; waiting_last <= 1'b0; cap <= 1'b0; tail <= 1'b0; pair_open <= 1'b0; end
     end
 
     // ------------------------------------------------------------------ ui_clk side
@@ -143,6 +159,7 @@ module amiga_fb #(
     reg [2:0]  us = 3'd0;
     reg [6:0]  ug = 7'd0;
     reg        rep = 1'b0;
+    reg        u_dbl = 1'b0;
     reg [9:0]  u_row = 10'd0;
     reg [1:0]  u_wb = 2'd0;
     reg        u_half = 1'b0;
@@ -161,7 +178,7 @@ module amiga_fb #(
             us <= U_IDLE; a_valid <= 1'b0;
         end else case (us)
         U_IDLE: if (ln_s[2] != ln_s[1]) begin
-            u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; rep <= 1'b0; ug <= 7'd0;
+            u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; u_dbl <= ln_dbl; rep <= 1'b0; ug <= 7'd0;
             us <= U_RD;
         end
         U_RD: begin rd_a <= {u_half, ug}; us <= U_W1; end
@@ -175,7 +192,7 @@ module amiga_fb #(
         U_NEXT: begin
             if (ug == 7'd89) begin
                 ug <= 7'd0;
-                if (!rep) begin rep <= 1'b1; us <= U_RD; end
+                if (u_dbl && !rep) begin rep <= 1'b1; us <= U_RD; end
                 else begin ack_r <= ln_s[2]; us <= U_IDLE; end
             end else begin ug <= ug + 7'd1; us <= U_RD; end
         end

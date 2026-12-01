@@ -84,13 +84,10 @@ module amiga_core #(
     input  wire [63:0]  ddr_cal,
     output wire         drv_led,                    // T159 D2: a drive motor runs, or the hard disk is accessed (sys_clk)
     output wire         drv_hd,                     // T159 D4: the hard disk access alone (sys_clk)
-    output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame is complete in the DDR2 (amiga_fb frame_done_tgl); the host's output follows it
-    // T259 P6: the chipset's own raster for the A/V port (sys_clk, high = active): line sync, vertical sync, composite sync, window, colour
+    output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a field is complete in the DDR2 (amiga_fb field_tgl, the machine's field rate also in interlace, where frame_done_tgl is half of it); the host's HDMI timing follows it
+    // the chipset's raw line and vertical sync (sys_clk, high = active): top.v counts the lines between two vertical syncs for the machine's rate (50 / 60 Hz)
     output wire         av_hs,
-    output wire         av_vs,
-    output wire         av_cs,
-    output wire         av_de,
-    output wire [23:0]  av_rgb
+    output wire         av_vs
 );
     parameter [26:0] BASE = 27'h0800000;           // DDR2 byte 0x1000000 (16-bit word address)
 
@@ -102,7 +99,7 @@ module amiga_core #(
     wire [7:0] r_mdx, r_mdy; wire [2:0] r_mbtn; wire r_mtgl, r_mbdone, r_ovfclr;
     wire [1:0] r_wb;
     wire dlog_empty; wire [9:0] dlog_head; wire dlog_pop;
-    wire fs_tgl, fd_tgl; wire [15:0] fb_frames, fb_over;
+    wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     wire [7:0] status;
     wire [31:0] s_reads, s_miss, s_writes, s_pf, s_hold, s_age, s_info, s_gap, s_debt;
     wire [3:0] r_statsel; wire [31:0] stat_val; wire r_cfgtgl;
@@ -256,7 +253,7 @@ module amiga_core #(
     amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb),
         .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
-        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .frames(fb_frames), .overruns(fb_over),
+        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
 
     // dirty log of floppy sector writes to the application
@@ -317,17 +314,10 @@ module amiga_core #(
     assign running = ~hold;
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;
-    assign frame_done_o = fd_tgl;
+    assign frame_done_o = fld_tgl;
 
-    // ---------------------------------------------------------------- the A/V port's raster (T259 P6)
-    // The chipset's own picture as it makes it, in sys_clk on ce28, before the frame buffer: Denise's colour, Agnus' syncs (minimig's _hsync, _vsync and
-    // _csync with its serration pulses, all three low = active) and blanking. Lores, hires and superhires dots, interlace (the long and short field's
-    // vsync half a line apart) go out as the chipset makes them; top.v's av_guard keeps what is outside the 15 kHz band off the port.
-    // T259 D24: through av_retime.v (this core's copy), one sample a ce28 tick into a ring of 16384 ticks in block RAM (4 bits a colour, Denise's 12-bit palette),
-    // replayed in sys_clk at the nominal rate (LP = SPL x 10/9, MODE 1): the elastic stall of amiga_ce.v stops the ticks and pays them back
-    // later at up to 10/9, so a line no longer gets longer or shorter with it; a lost tick (debt over 4095) becomes a blank line put in
-    // before the next vsync. The 31 kHz modes (LP under 1600 clocks) give no output, so the guard keeps the port off as before.
-    av_retime #(.AW(14), .CW(4), .TARGET(8192), .MODE(1), .K(7282)) avx (
-        .wclk(sys_clk), .we(ce28), .hs(~hs), .vs(~vs), .cs(~cs), .de(~(hbl_o | vbl_o)), .rgb({vr, vr, vg, vg, vb, vb}),
-        .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
+    // ---------------------------------------------------------------- the machine's rate for the A/V port
+    // The picture of the A/V port is the scan-out of the frame buffer (hdmi_out.v av_rgb.v); the chipset's syncs only tell top.v its rate.
+    assign av_hs = ~hs;
+    assign av_vs = ~vs;
 endmodule
