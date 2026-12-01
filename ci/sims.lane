@@ -33,6 +33,7 @@ drive_mem: host
 flash_gate: host
 flash_boot: host
 avrgb: host
+avrgb_rq: host
 avport: host
 avguard: host
 dma_bus: host
