@@ -57,6 +57,13 @@ Rule: each board scenario names a tester and a 1351 or paddles; Alex and a teste
   high, low or open (high-Z) during the measurement, and a panel row shows and changes it, so a tester moving the mouse in port 1 sees at
   once whether ADJ selects the port (S8, the six DIS/ADJ settings).
 
+- **D3 (Alex, 2026-12-01, translated: "Yes please, first measure and know how it works. But ALSO read docs/code/standard! If MiSTer or
+  Mega65 support it, we already have our templates").** The fix of the C128, c64scpu and VIC-20 POT paths (S9) is the second part of
+  T277, built after the board measurement. Before it, and before the measurement block is designed, the POT path of the 1351 and the
+  paddles is read where it is already solved: the SID's POT timing and the 1351's proportional mode (Commodore documentation), the
+  MiSTer C64 core and the MEGA65 (their POT / 1351 / paddle handling, what drives the discharge and how the port is selected). What
+  they do is written into §5 with file and line, and the design follows it where it fits the C64U's pins.
+
 Where the code lives:
 
 - Gateware: a POT measurement block in `cores/diag/rtl/` (a new register page in `diag_regs.v`, as the A/V knobs got 0x50-0x5F) and its wiring in `mono/layer2_diag.v` and `mono/top.v` next to the probe engine's pin bank. The cores that read `cores/common/` are not touched.
@@ -66,7 +73,7 @@ Where the code lives:
 ### Open questions for Alex
 
 1. ~~Is `PADDLE_ADJ` tried as a port select (S8)?~~ Answered: D2 (switchable high / low / open while measuring).
-2. Is the fix of the C128, c64scpu and VIC-20 POT paths (S9) part of this spec, or its own spec after the measurement?
+2. ~~Is the fix of the three cores (S9) part of this spec?~~ Answered: D3 (the second part, after the measurement; templates read first).
 3. Who tests on the board: Elrondo46, Rick, Alex (a 1351 and paddles are needed)?
 4. ~~Does the measurement run in a block of its own, or as a step list on the probe engine?~~ Answered: D1 (a block of its own).
 5. Is the existing `sd/tests/paddle.toml` (assumes DIS high, ADJ low) corrected in this spec to the T175 datum?
