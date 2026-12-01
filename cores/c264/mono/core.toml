@@ -10,5 +10,5 @@ delivery     = "cfw"           # a LARGE core since 2026-11-01 (T164 Q1: pb_l2 i
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
 experimental = true            # routes and boots on the board; until it is in a release set (D8)
 sources      = ["cores/c264", ":(exclude)cores/c264/sim", "cores/c1541", ":(exclude)cores/c1541/sim"]
-layer2_extra = ["av_mode", "av_menu", "avx_hs", "avx_cs", "avx_de", "avx_v60", "avx_rgb", "av_v60", "av_r", "av_g", "av_b", "av_syn_n", "av_fb"]   # T259 P6, P7 (menu on the A/V port): the A/V port out of the core's own raster (mono/c264_avout.v)
+layer2_extra = ["av_v60"]      # T259 D30: the TED raster's rate for the A/V port's scan-out of the frame buffer (mono/host/hdmi_out.v)
 roms         = ["c16 kernal", "c16 basic", "plus4 3plus1"]

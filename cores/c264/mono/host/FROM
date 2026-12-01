@@ -11,8 +11,7 @@ only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same
 
 T259 P6 (2026-11-28): mode_req.v is host/mode_req.v of that day (the A/V register 0x4F0A, version 2, status 0x4F06 bit 6; its comment
 says what this copy does with it); hdmi_out.v hands mode_req's av_mode out to top.v (new port av_mode, as the C128's copy); top.v has the
-AVID ports and the AVID_CLK ODDR (as host/top.v) and wires av_mode and the words to layer 2 (layer2_extra, mono/core.toml), where the core's
-own analogue output mono/c264_avout.v drives them.
+AVID ports and the AVID_CLK ODDR (as host/top.v) and wires av_mode and the words (since T259 D30 see below).
 
 T259 P7 (2026-11-29, D21): the menu on the analogue picture. av_rgb.v added: host/av_rgb.v as it is (D22 state; parameter PORT 0 here: no av_port inside, its inputs leave on
 x_hs / x_cs / x_de / x_v60 / x_rgb for the core's own av_port). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out,
@@ -23,6 +22,10 @@ scan-out's mode is av_mode while the menu is shown, else 0, its standard av_v60.
 T259 D29 (2026-12-01): av_rgb.v renewed from host/av_rgb.v: 6 broad vsync lines at 60 Hz (3 at 50 Hz), av_port's colour system NTSC also for the System Mode NTSC-50 (PORT 1; PORT 0 keeps x_v60 = the raster's rate). A copy of host/av_rgb.v, unchanged.
 
 T259 D30 (2026-12-01): av_rgb.v renewed from host/av_rgb.v (format 2, parameter AW, a_wa 9 bit); pix_layer.v and hdmi_out.v carry the same a_wa change (9 bit {pair, word}, no 128 word limit).
+
+T259 D30 (2026-12-01): the A/V picture of this core is the scan-out of the frame buffer, game and menu alike (PET model). av_rgb.v: PORT 1 (av_port inside, no x_* outputs), default AW. hdmi_out.v: av_rgb with
+r_mode = av_mode (mode_req, inside), r_std = av_v60 (in, from layer 2), the words out on av_r / av_g / av_b / av_syn_n / av_fb; av_menu, av_rmode / av_rstd and avx_* are gone. mode_req.v: 0x4F0A is 4 bit again
+(b4 reads 0, the av_menu port is gone). top.v wires the words to the AVID pins and av_v60 from layer 2. The core's own raster path (mono/c264_avout.v, av_guard) is deleted.
 
 Files:
 app_i2c.v
