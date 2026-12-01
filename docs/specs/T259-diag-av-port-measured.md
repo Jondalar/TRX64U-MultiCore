@@ -335,6 +335,10 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   board 11-29), (2) the Apple IIe's distorted picture with the host File Browser's foot showing through (the host scan-out), (3) D27 in
   the host (NTSC-50 with NTSC colour, 6 serrated vsync lines at 60 Hz) once Rick confirms the C128. Host changes: the host pin with
   Alex's OK, a new host bitstream; every core's copy of `av_rgb.v` follows.
+- **D29 (Alex, 2026-12-01, translated: "A/V out is 0.3.0 ... so we fix 0.3.0 first"; supersedes D28's release).** The A/V fixes go
+  into 0.3.0 final, not 0.3.1: D27 in every place that makes its own sync (the C64SCPU's `c64scpu_avout.v`, the host's `av_rgb.v` and
+  every core's copy of it, the NTSC-50 colour where a core offers that System Mode), the host menu's right edge and the Apple IIe's
+  picture (D28 points 1 and 2), and `cores/common/av_port.v`'s comments on D8. The `.txp` of T271 stays in 0.3.1 (T271 D6).
 
 ### Open questions for Alex
 
