@@ -3,7 +3,7 @@
 // One checker per System Mode (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50), each with its own clock and a model of the VIC's pixel stream
 // (palette index, raster x in dots, raster line; a dot every 4 clocks): 16 colour bars of 25 dots across the 400-dot window, in the
 // palette's own colours (pal_ram's reset contents). The guard opens after three fields; the checker watches the three DAC words (luma on
-// AVID_G, chroma on AVID_B, composite on AVID_R) and measures, per standard (PAL for the 50 Hz modes 0 and 3, NTSC for the 60 Hz modes 1 and 2):
+// AVID_G, chroma on AVID_B, composite on AVID_R) and measures, per standard (PAL for mode 0, NTSC for the modes 1, 2 and 3):
 //   sync    the Y word is 0 for the sync: width, line period (HT dots x 4 clocks), 3 serrated vsync lines at the expected raster lines,
 //           LT lines per frame; the sync is a pulse (the Y word is back at the blanking level after it)
 //   blank   Y = BLK between the sync and the picture, in the front porch, and on a line outside the picture window
@@ -19,7 +19,7 @@
 module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parameter real FCLK = 31527777.78, parameter real RUN = 160000000.0)
     (output integer o_fail, output integer o_ok);
     localparam bit V60 = (VMODE == 1) || (VMODE == 2);
-    localparam bit PAL = !V60;                        // T259 D8: the analogue PAL is always 50 Hz, NTSC always 60
+    localparam bit PAL = (VMODE == 0);                // T259 D8 amended: PAL only in the PAL System Mode; NTSC, PAL-60 and NTSC-50 (an NTSC set shows PAL colour in b/w) go out as NTSC
     localparam integer HT = V60 ? 520 : 504;
     localparam integer LT = V60 ? 263 : 312;
     localparam integer Y0 = V60 ? 31 : 16;
