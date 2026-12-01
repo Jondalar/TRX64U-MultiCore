@@ -303,6 +303,25 @@ ooc_key() {
 # against and its own synthesis; the implementation knobs are part of it.
 core_key() { printf '%s %s impl=%s/%s\n' "$1" "$2" "${T79_PLACE:-}" "${T79_ROUTE:-}" | sha256sum | cut -c1-16; }
 
+# T276 P2: a run computes the entry names once, in the dispatcher (ci/order.py writes entry-names.txt, the jobs download it and set CI_ENTRY_NAMES to it). A job
+# that has the file reads its keys from it and runs no ci/keys.sh; without CI_ENTRY_NAMES (dev.sh, the builder, a Mac) the callers compute the keys as before.
+# named_keys_on: 0 when CI_ENTRY_NAMES is set.
+named_keys_on() { [ -n "${CI_ENTRY_NAMES:-}" ]; }
+# named_key host|aux|core <id>|mono <id>: the 16 digit key of that entry in the names file. The file is set but the entry is not in it (or twice): red, never a silent compute.
+named_key() {
+  local kind="${1:?named_key host|aux|core <id>|mono <id>}" id="${2:-}" pre hits
+  named_keys_on || { echo "named_key: CI_ENTRY_NAMES is not set" >&2; return 2; }
+  [ -s "$CI_ENTRY_NAMES" ] || { echo "named_key: $CI_ENTRY_NAMES is missing or empty" >&2; return 1; }
+  case "$kind" in
+    host|aux) pre="$kind-" ;;
+    core|mono) [ -n "$id" ] || { echo "named_key: $kind needs an id" >&2; return 2; }; pre="$kind-$id-" ;;
+    *) echo "named_key: unknown kind $kind" >&2; return 2 ;;
+  esac
+  hits="$(grep -E "^${pre}[0-9a-f]{16}$" "$CI_ENTRY_NAMES" || true)"
+  [ -n "$hits" ] && [ "$(printf '%s\n' "$hits" | wc -l | tr -d ' ')" = 1 ] || { echo "named_key: $CI_ENTRY_NAMES has no single entry ${pre}<key>" >&2; return 1; }
+  printf '%s\n' "${hits#"$pre"}"
+}
+
 # manifest_get <manifest.json> <field>: one top-level string field.
 manifest_get() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
 

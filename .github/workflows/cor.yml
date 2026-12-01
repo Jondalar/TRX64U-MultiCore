@@ -78,6 +78,17 @@ jobs:
           name: plan
           path: ${{ env.CI_TEMP }}/handoff
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        continue-on-error: true     # a run by hand (workflow_dispatch) has no dispatcher: the keys are computed as before
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2)
+        run: |
+          if [ -s "$RUNNER_TEMP/handoff/entry-names.txt" ]; then
+            echo "FETCH_KEYS=$RUNNER_TEMP/handoff/entry-names.txt" >> "$GITHUB_ENV"
+            echo "CI_ENTRY_NAMES=$RUNNER_TEMP/handoff/entry-names.txt" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: shared-app
           path: ${{ env.CI_TEMP }}/handoff/shared-app

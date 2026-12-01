@@ -59,7 +59,8 @@ No code for a change that has no spec section to point at; a one-line fix points
   and releases the environment `bitstreams`, where the jobs that need them wait without a runner (D21). Environment `vivado` (job approve) is Alex's click for a
   commit the builder does not trust by itself (D14); environment `builds` (jobs prerelease, sdk-release) is the publish. Only a push to `main` or a `v*` tag publishes a pre-release
   `<branch>-<sha8>` in the builds repository (the release bundle, T239.1 D1, D42). A push to `main` or a `v*` tag runs no test job (T239.1 D51: lint, keys,
-  apptests, sims, emulator tests are left out; integration has tested that content): it builds, packs and publishes. A pull request from a fork runs the matrix as a
+  apptests, sims, emulator tests are left out; integration has tested that content): it takes over a package where it can - a push to `main` the integration package of
+  the same tree, a tag the main package of the same commit, the version stamped (job `promote`, `ci/promote.py`, T276) - and builds, packs and publishes where it cannot (it says why). A pull request from a fork runs the matrix as a
   push does (a pull request from a branch of this repository is the push's run). Pushes queue; none is cancelled. The first red job cancels the rest of its run
   (T239.5 D25); the summary page still gets its three tables (D23: what changed, where the run goes, what was done). A core the plan does not touch gets no
   job, a package run included: the package takes its .cor from the base's last package (D24, `ci/base_cor.py`). A push that changes only `**.md`, `docs/**` or
