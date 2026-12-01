@@ -1052,3 +1052,99 @@ Per-core bench lines (all `CASES="2:1 1:0 0:0"` or the core's own two rates, `CO
 **Blockers**: none found for any core; every large core's game picture is in a frame buffer `av_rgb` can read (format 1; the A1200 format 2, made readable by the common part). Open, by the build and the board and not by reading: the Neo Geo's fit (above), the menu being on the pixel layer for every core while it is shown (`ui_show` writes the menu canvas to the layer for the cores that have no `ov_on()`; the NES showed it on the Sony on 2026-11-29, the others by S17), the frame the Amiga's pair of fields needs before the picture is whole (accepted in D30).
 
 **Results of the common part (2026-12-01, iverilog through `heavy.sh`, `run_rq.sh`)**: host copy, the Apple IIe's set, cases 1:0, 2:1, 0:0: `PASS` x3 (1920 / 2206 / 2304 requests, 0 errors; the line length, 312 / 263 lines, 3 / 6 broad lines and the 1440 sys_clk window checked in the same runs). A1200 copy, format 2 (`+w=720 +h=540 +stride=2880 +fmt=2 +front=04000000 +bstride=200000 +nbuf=3 +mhz=49920`), cases 1:0 and 2:0: `PASS` (2182 / 2237 requests, `f_rows` 270 at 50 Hz and 224 at 60 Hz, 0 errors; `n` = 180 words checked on every request). Neo Geo copy with `AW=6` (320 x 224, `+mhz=59185`), case 1:0: `PASS` (1568 requests, `f_rows` 224). yosys `read_verilog -sv`, `proc`, `check -assert` on `host/av_rgb.v`: clean for PORT 1 / AW 8, PORT 0 / AW 8, PORT 1 / AW 6, PORT 0 / AW 7. Not run here: the other cores' own values (their agents), `tools/dev.sh`, Vivado. The full bench `sh host/sim/avrgb/run.sh` (real `pix_layer.v` and the MIG model, about 55 min) runs on the changed fetcher in the background; its line is added when it ends.
+
+
+### D30 build (2026-12-01, integrated on t259-d30)
+
+One agent per core built on `t259-d30-<core>` from the common part above, a second agent reviewed each result; the Neo Geo was built by the
+integrator (the workflow skipped it). Merged one at a time into `t259-d30` with `--no-ff`, then `t259-d27` (D29 timing, D31). The recipe is the PET's
+(steps 1-7 above); the per-core differences from the plan are in the paragraphs. Nothing was built in Vivado and nothing ran on a board: every LUT / FF /
+RAMB number below is an estimate from the code (S16 is the pipeline's bitstream job, S17 the board).
+
+- **SNES** (`cf3ad6f0b`). `hdmi_out.v` `av_rgb avr` PORT 1, `.r_mode(av_mode)`, `.r_std(av_v60 ? 2 : 1)`; `mode_req.v` is the PET's (0x4F0A 4 bit, the app's b4 write is
+  ignored); `top.v`: `av_menu_c`, `avx_*`, `av_md*`, `av_mn1` / `av_sel`, `av_guard`, `av_port` and the mux are gone, the words go to `AVID_*`. Different from the plan:
+  `av_v60` is counted inside `trx/snes_core.v` (cpu_clk, lines of the PPU's HSYNC between two VSYNCs, < 288 = 60 Hz) and leaves layer 2 as the one extra port
+  (`layer2_extra = ["av_v60"]`), so no raw sync crosses into sys_clk; `trx/av_retime.v` deleted. Buffer 512 x 448, stride 1024, 4 from `0x01900000`, f_rows 224 / 224.
+  Estimate: about -1000 LUT (the distributed 2048 x 15 bit ring and its FSM, guard, mux), BRAM unchanged (75 of 75).
+- **NES** (`46f5d6c6a`). As the SNES, but `av_v60` is still counted in `top.v` from layer 2's raw `av_hs` / `av_vs` (`trx/nes_core.v` exports only these, sampled on `px_q`), now
+  behind a 2-flop sync per signal (the raw syncs are cpu_clk signals; the retimer used to carry them into sys_clk). `trx/av_retime.v` deleted. Buffer 256 x 224, stride 512,
+  4 from `0x01D00000`. Estimate: 6 RAMB tiles (the 8192 x 6 bit ring) and 150-300 LUT / FF fewer.
+- **A500** (`a05449524`, `536bbf19d`, `7b1765a9a`). As the recipe; `av_v60` counted in `top.v` from the raw `av_hs` / `av_vs` (`layer2_amiga.v` and `amiga_core.v` keep only these two,
+  `av_cs` / `av_de` / `av_rgb` and the retimer instance are gone), then two `ASYNC_REG` flops into cpu_clk where `av_rgb` reads the standard (review finding). `rtl/trx/av_retime.v`
+  deleted. Weave of discussion #172 in `rtl/trx/amiga_fb.v`: in `lace` a line writes only its own row 2y + field1, the first field of a pair takes `wb_idx` and toggles
+  `frame_start_tgl`, `frame_done_tgl` toggles after the second field (one toggle pair per woven frame, `amiga_regs.v` unchanged); a screen without interlace keeps the doubled line;
+  `lace` turning off inside a pair completes it as a doubled frame. New output `field_tgl` (every field, 50 / 60 Hz also in lace) drives `frame_done_o`, so the HDMI timing's frame
+  follow keeps the field rate (review finding: `frame_done_tgl` is half of it in lace). Buffer 720 x 540, stride 1440, 3 from `0x01D00000`, f_rows 270 / 224.
+  Estimate: the 16384 x 4 bit ring (8 tiles) and 400-600 LUT / 300-400 FF fewer; the weave adds about 6 FF.
+- **A1200** (`75474bd55`, `e515f2a67`, `ca22d39ff`, then the integration commit). Own `rtl/amiga_fb.v` copy (format 2, 180 words a row, crop window registers) with the same weave and
+  the same `field_tgl`; `rtl/av_retime.v` deleted; `top.v` counts `av_v60` from `av_hs` / `av_vs` and takes it two flops into cpu_clk as the A500. **Shared file:** both Amigas build from the one
+  `cores/amiga/layer2_amiga.v`; the A500's change removed its `av_cs` / `av_de` / `av_rgb` outputs, the A1200's agent had meanwhile kept three constant-0 ports in its own `amiga_core.v` for the
+  old shared file (review finding, high). At the merge those three ports and their `assign`s went, `layer2_extra` of the A1200 is `["av_hs", "av_vs"]` as the A500's, the A1200's weave output
+  `field_done_tgl` was renamed `field_tgl` (its testbench too). The A1200's fork diffs `rtl/amiga_core.diff` and `rtl/amiga_fb.diff` are regenerated against the merged shared files
+  (`amiga_regs.diff` was recorded by the A1200 agent: it was red before this work); `sh cores/amiga1200/tools/check_wrapper_fork.sh`: all 11 forks ok. Buffer 720 x 540 format 2, stride 2880,
+  3 from `0x04000000` (0x200000 apart), request `n` = 180 words. Estimate: about -500 LUT, -350 FF, 11 RAMB tiles (the 16384 x 6 bit ring).
+- **ZX Next** (`73a8bd261`). The rate measure moved from `mono/zxnext_avout.v` into `layer2_zxnext.v` (hs / vs falling edges at the dot strobe, cpu_clk, 2-FF sync out as the one extra port `av_v60`);
+  `mono/zxnext_avout.v` and `trx/av_retime.v` deleted, `zxn_core`'s unused `av_rgb9` / `av_bk_n` ports dropped (the plan's table said the measure stays in the avout: it moved). Buffer 640 x 512,
+  stride 1280, 4 from `0x01D00000`, f_rows 256 / 224. Estimate: 7 RAMB tiles, about -300 LUT / -250 FF, +30 LUT for the measure.
+- **ZX** (`b3d2be38e`). Same: the measure moved from `mono/zx_avout.v` (deleted) into `layer2_zx.v` (`av_v60`; 288-line threshold); `zx_core` keeps `av_hs` / `av_vs` for it. Buffer 344 x 280, stride 688,
+  4 from `0x01D00000`, f_rows 280 / 240. Estimate: about -100 LUT / -80 FF.
+- **CPC** (`770e735b3`). Same: `layer2_cpc.v` measures the Gate Array's lines between two vertical sync edges; `mono/cpc_avout.v` deleted. Buffer 720 x 540, stride 1440, 3 from `0x01D00000`, f_rows 270 / 224.
+  50 Hz goes out as PAL, so the 1702 shows black and white (D8, expected). Estimate: about -70 LUT / -80 FF.
+- **C264** (`4e7ee2a7a`). Same: `layer2_c264.v` measures the TED's rate; `mono/c264_avout.v` deleted. Buffer 384 x 288, stride 768, 4 from `0x01D00000`, f_rows 288 / 240 (60 Hz: 24 rows cropped top and bottom, as the PET).
+  Estimate: about -100 LUT / -90 FF.
+- **Neo Geo** (built at the integration; the workflow had skipped it). The SNES's `hdmi_out.v` and `mode_req.v` taken over (a three-way merge of the SNES's change onto the Neo Geo's files; `av_rgb #(.AW(6)) avr`, PORT 1, the copy's line RAMs
+  stay distributed). `trx/neo_top.v`: the retimer instance and the `av_cs` / `av_de` / `av_rgb` / `av_hs` / `av_vs` outputs are gone; `av_v60` is counted in clk48 (lines of the LSPC's HSYNC between two vertical syncs, < 288 = 60 Hz;
+  the PAL setting's 312 lines is 50 Hz) and leaves layer 2 as the one extra port; `top.v` takes it two flops into cpu_clk, `av_guard`, `av_port`, the menu flops and the mux are gone; `trx/av_retime.v` deleted;
+  `core.toml` `layer2_extra = ["av_v60"]`, `build_mono.tcl` reads `$common/av_port.v` only. The overlay stays stubbed (`TRX_STUB=overlay`). Buffer 320 x 224, stride 640, 4 from `0x01200000` (0x40000 apart), f_rows 224 / 224.
+  **Fit, by the estimate and not by a build:** the retimer ring (2048 x 5 bit, 1351 LUT of which 832 as RAM, measured 2026-11-30), the guard and the source mux go, the two line RAMs shrink from 2 x 256 to 2 x 128 entries
+  (AW 6, 40 words used): about 1800 LUT fewer than the last green build (27019 of 32600, 83 %), so about 25200 (77 %); RAMB36 unchanged at 75 of 75 (the line RAMs are distributed, the ring was distributed). The 4096 ring that
+  did not fit (88 % LUT, WNS -1.8 ns in the router) is gone and nothing block-sized is added. **D26 stands until the pipeline's bitstream job for `large:neogeo` is green; it lifts then (S16).**
+
+**Integration (2026-12-01).** Merge order snes, nes, zx, zxnext, cpc, c264, amiga, amiga1200 (all without git conflicts), then `t259-d27` (conflicts in `TODO.md` and this spec only, both resolved: the D29 timing and D31 sections kept in front of the Board 2026-12-01 section and the D30 plan),
+then the A1200 reconciliation and the Neo Geo. Shared edits: `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane`: the retimer bench `av_retime` (`cores/nes/sim/run_retime.sh`, `tb_av_retime.v`) is removed (no `av_retime.v` is left in any core);
+registered per core `<core>_avscan` (`cores/<core>/sim/run_avscan.sh` = `host/sim/avrgb/run_rq.sh` with the core's copy and desc.toml values; seven written at the integration, the NES's and the C264's by their agents) and the weave benches
+`amiga_fbweave` (A500, `tb_fbweave.sv`) and `amiga1200_fbweave` (`sim/fbweave`). `cores/common/av_guard.v` stays: the C128 and the C64SCPU (`c128_avout`, `c64scpu_avout`, `avguard`) read it; `cores/common/av_port.v` is read by every `av_rgb`.
+Host files: none changed by this integration beyond what D30's common part and D31 already pinned (`bash tools/host_pin.sh --check`: the host is unchanged, 334 files).
+
+Review findings and what became of them: A1200 (high: the shared `layer2_amiga.v`) and A500 (medium: fork diffs, A1200 coupling) - resolved by the integration above; A500 low (interlace frame-follow rate, `av_v60` synchroniser) - fixed by the agent;
+SNES / ZX Next / NES / CPC / C264 / ZX lows (`vmode_sys` unused in layer 2, stale P6 / P7 paragraphs in the `FROM` files, the standard starting as PAL until the first vsync, 60 Hz crop of 24 / 20 rows) - none needs a change; the older P6 / P7 paragraphs of the `FROM` files stay as history, the D30 paragraph is the last in each.
+Known and accepted by D30: an NTSC machine in a 31 kHz mode goes out as PAL (the count is lines per vertical sync); the first frame of an Amiga interlace pair holds the previous rows of the field not yet written.
+Not run: the full-core benches that boot the machines (`amiga_l2`, `amiga1200_l2`, `tb_cpc`, the ZX Next Verilator sets: none touches the removed ports by grep, the lane runs them), `host/sim/avrgb/run.sh` (the real fetcher, about 55 min; its line is still missing), Vivado, the board.
+
+**Bench lines after the merge** (iverilog through `heavy.sh`, on `t259-d30`, `run_rq.sh` through each core's `run_avscan.sh`):
+
+- **snes** (`sh cores/snes/sim/run_avscan.sh`):
+  `PASS std 2 vmode 1: 1811 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1892 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 0)` `PASS snes_avscan`
+- **nes** (`sh cores/nes/sim/run_avscan.sh`):
+  `PASS std 2 vmode 1: 1811 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1892 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 0)` `PASS nes_avscan`
+- **zx** (`sh cores/zx/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2260 requests, 9 frames, 0 errors (w 344 h 280 fmt 1, f_rows 280, s60 0)`
+  `PASS std 2 vmode 1: 2279 requests, 10 frames, 0 errors (w 344 h 280 fmt 1, f_rows 240, s60 1)` `PASS zx_avscan`
+- **zxnext** (`sh cores/zxnext/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2059 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 256, s60 0)`
+  `PASS std 2 vmode 1: 1814 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 224, s60 1)`
+  `PASS std 2 vmode 0: 1904 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 224, s60 1)` `PASS zxnext_avscan`
+- **cpc** (`sh cores/cpc/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2175 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 270, s60 0)`
+  `PASS std 2 vmode 1: 2127 requests, 10 frames, 0 errors (w 720 h 540 fmt 1, f_rows 224, s60 1)` `PASS cpc_avscan`
+- **c264** (`sh cores/c264/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2326 requests, 9 frames, 0 errors (w 384 h 288 fmt 1, f_rows 288, s60 0)`
+  `PASS std 2 vmode 1: 1952 requests, 9 frames, 0 errors (w 384 h 288 fmt 1, f_rows 240, s60 1)` `PASS c264_avscan`
+- **amiga** (`sh cores/amiga/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2182 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 270, s60 0)`
+  `PASS std 2 vmode 1: 1816 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 224, s60 1)` `PASS amiga_avscan`
+- **amiga1200** (`sh cores/amiga1200/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2182 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 270, s60 0)`
+  `PASS std 2 vmode 0: 1906 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 224, s60 1)`
+  `PASS std 2 vmode 1: 1816 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 224, s60 1)` `PASS amiga1200_avscan`
+- **neogeo** (`sh cores/neogeo/sim/run_avscan.sh`, `AW=6`, +mhz 59185 / 50000):
+  `PASS std 2 vmode 1: 1839 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1920 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 0)` `PASS neogeo_avscan`
+- Weave: `sh cores/amiga/sim/run_fbweave.sh`: `PASS tb_fbweave errors=0`; `sh cores/amiga1200/sim/fbweave/run.sh`: `PASS tb_fbweave: 10 frames (5 doubled / woven complete, 3 first fields without done), field toggles 10, errors=0`, `PASS amiga1200_fbweave`; the merged A1200 full core (real `layer2_amiga.v` + the A1200 `amiga_core.v`): `sh cores/amiga/sim/run_fbwin.sh`: `PASS amiga_fbwin` (two `PASS tb_l2 errors=0`).
+- Each `run_rq` also ran its `CORE=` check (no `av_retime` / `av_xclk` / `av_guard` / `*_avout` in `mono/host/top.v`, `build_mono.tcl`, `core.toml`, no `mono/*_avout.v`). The PET (`AW 7`) was not re-run: its files did not change.
+- `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `bash tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)`; `sh cores/amiga1200/tools/check_wrapper_fork.sh`: 11 x ok; `python3 ci/test_orchestrate.py`: ok; `python3 tools/check_sims_reads.py`: rc 0; `python3 tools/contract_ports.py --check`: every core matches (247 ports; the D30 cores 1 extra, the A500 and the NES 2; the A1200 is not in the checker); `tools/check_d24.py`: only its ledger exceptions; `python3 tools/check_todo.py`: ok.
