@@ -87,7 +87,11 @@ module amiga_core #(
     output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame or, interlaced, a field is complete in the DDR2 (amiga_fb field_done_tgl); the host's output follows it
     // the chipset's raw line and frame syncs (sys_clk, high = active): top.v counts the lines of a frame from them for the machine's rate (50 / 60 Hz)
     output wire         av_hs,
-    output wire         av_vs
+    output wire         av_vs,
+    // the shared cores/amiga/layer2_amiga.v (A500's, which still has its own A/V raster) connects these three; here the scan-out of the frame buffer replaces them: constants, nothing behind them
+    output wire         av_cs,
+    output wire         av_de,
+    output wire [23:0]  av_rgb
 );
     parameter [26:0] BASE = 27'h0800000;           // DDR2 byte 0x1000000 (16-bit word address)
 
@@ -334,4 +338,7 @@ module amiga_core #(
     // only the rate (lines from one vertical sync to the next) is taken from the chipset.
     assign av_hs = ~hs;
     assign av_vs = ~vs;
+    assign av_cs = 1'b0;
+    assign av_de = 1'b0;
+    assign av_rgb = 24'd0;
 endmodule
