@@ -18,8 +18,9 @@
 // T259 P7 (D21, D25): while the menu or the VDC is shown (av_menu = 0x4F0A b4, set by the app for either) the one av_port takes hs / cs / de / rgb / v60 from the pixel layer's scan-out (x_*, hdmi_out's
 // av_rgb.v) with the plain mode, no guard; otherwise the VIC raster as above.
 // The mode is mode_req's 0x4F0A b1:0 (mono/host/mode_req.v: written by the core app, write only in this core; 0 off, 1 RGB, 2 S-Video + composite, 3 off), crossed
-// into sys_clk here. PAL or NTSC is the raster's rate (T259 D8): vmode 0 PAL and 3 NTSC-50 (63 x 312, 50 Hz) go out as PAL, 1 NTSC and
-// 2 PAL-60 (65 x 263, 60 Hz) as NTSC; vmode also names the clock the subcarrier is made from (mode_ctl.v: 0 31.5278, 1 32.7257,
+// into sys_clk here. PAL or NTSC is the colour system the System Mode names, except PAL-60 (T259 D8, amended): vmode 0 PAL (63 x 312, 50 Hz) goes out as
+// PAL; 1 NTSC, 3 NTSC-50 (63 x 312, 50 Hz, the NTSC subcarrier: an NTSC-only monitor such as the 1702 shows PAL colour as black and white) and
+// 2 PAL-60 (65 x 263, 60 Hz, as before) as NTSC; vmode also names the clock the subcarrier is made from (mode_ctl.v: 0 31.5278, 1 32.7257,
 // 2 32.7652, 3 31.5848 MHz).
 module c128_avout (
     input  wire        clk,             // sys_clk
@@ -39,6 +40,7 @@ module c128_avout (
     output wire        av_syn_n, av_fb
 );
     wire v60 = (vmode == 2'd1) || (vmode == 2'd2);
+    wire ntsc = v60 || (vmode == 2'd3);          // the colour system: NTSC subcarrier (av_port's v60 input) for NTSC, PAL-60 and NTSC-50
 
     wire [9:0] HT = v60 ? 10'd520 : 10'd504;
     wire [8:0] LT = v60 ? 9'd263  : 9'd312;
@@ -98,7 +100,7 @@ module c128_avout (
     av_guard guard (.clk(clk), .hs(hs_r), .vs(vs_cur), .ok(ok));
     // DSP = 1: the core's room is slices, not DSP48s (T259 5); the encoder this replaces (T140 c128_yc.v) used them too
     av_port #(.DSP(1)) port (
-        .clk(clk), .mode((ok || sel) ? md2 : 2'd0), .vmode(vmode), .v60(sel ? x_v60 : v60),
+        .clk(clk), .mode((ok || sel) ? md2 : 2'd0), .vmode(vmode), .v60(sel ? (x_v60 || (vmode == 2'd3)) : ntsc),
         .hs(sel ? x_hs : hs_r), .cs(sel ? x_cs : cs_r), .de(sel ? x_de : de_r), .rgb(sel ? x_rgb : rgb_w),
         .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
     );
