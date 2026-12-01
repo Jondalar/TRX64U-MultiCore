@@ -1,0 +1,10 @@
+# The ColecoVision core (and Sega SG-1000): MiSTer-devel ColecoVision_MiSTer in cores/coleco/rtl/src. Licences: cores/coleco/rtl/NOTICE.
+id           = "coleco"
+name         = "ColecoVision"
+version      = "0.1.0"
+contract     = 2
+app          = "blueprint"     # DRAFT: the core application still has to be moved to cores/coleco/app (sdk.toml, desc.toml, gateware.toml); the 0.2.0 descriptor is in app/lib/coleco.cc
+order        = 22              # after ddt_novic (21); to be set by the maintainer
+experimental = true            # community core, early effort
+sources      = ["cores/coleco", ":(exclude)cores/coleco/sim"]
+roms         = ["coleco.rom"]  # names only: never in the repository, the CI or a .cor; the 8 KB BIOS from the stick
