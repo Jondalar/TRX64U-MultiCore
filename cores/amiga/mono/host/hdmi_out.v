@@ -92,7 +92,7 @@ module hdmi_out #(
     // the A/V port (T265 P4): the words are registers in sys_clk (IOB flops), AVID_CLK is top's ODDR on the inverted sys_clk
     output wire [7:0]  av_r, av_g, av_b,
     output wire        av_syn_n, av_fb,
-    input  wire        av_v60,           // the machine's 60 Hz setting (any clock, quasi static): the scan-out's standard
+    input  wire        av_v60,           // the machine's 60 Hz setting (taken in cpu_clk through two flops in top.v): the scan-out's standard
     input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (the scan-out's line follows the clock, av_rgb.v)
     input  wire        core_fr_tgl,                // T188 D3: toggle of the core's frame-complete event (sys_clk), steers hdmi_timing FOLLOW
 
