@@ -46,7 +46,12 @@ Parts:
 - **P2 Keys once.** A run computes the entry names once; every later job reads them.
 - **P3 The imports.** `trx64g.cor` (and any import that is not pinned byte for byte) shows `X.Y.Z` in a release.
 - **P4 The builder's slot.** A stopped build's claim holds a build slot until `claim_timeout_h` (11 h); today one stopped NeoGeo build
-  halved the builder for the 14 cores of PR #193 (2026-11-30, the claim was removed by hand).
+  halved the builder for the 14 cores of PR #193 (2026-11-30, the claim was removed by hand). Again on 2026-12-01: the c128 build of
+  PR #205 failed at once and its claim held the key and a slot (the result was written by hand, Alex: "Ja").
+- **P5 Fork builds.** The builder cannot build the gateware of an approved outside commit (a fork's pull request): the scratch job of
+  `build.yml` mounts its folders by `${{ }}`, which act_runner 0.6.1 drops (T239.1 §5, open since 2026-11-20). PR #205 (Rick, C128 A/V)
+  failed with "scratch mode needs /scratch and /results mounted" (Gitea run 5875, 2026-12-01); its `.cor` was built from the same commit
+  pushed as a branch of this repository.
 
 ## §2 Scenarios
 
@@ -61,6 +66,7 @@ Agreed with Alex 2026-11-30 ("Passt").
 | S5 | P2 | an integration run whose bitstreams are all cached: its time against today's 15 min | the next integration run, its report line |
 | S6 | P3 | `trx64g.cor` in a release shows `X.Y.Z` | the next tag run |
 | S7 | P4 | a build stopped by hand frees its slot at the next poll | builder unit test (`pull/test_poll.py`) |
+| S8 | P5 | an approved outside commit is built in scratch mode: the job gets its scratch folder, its result folder and the host entry read-only | builder unit test (`pull/test_build.py`); a scratch dispatch on the real runner |
 
 ## §3 Decisions
 
@@ -73,6 +79,10 @@ Agreed with Alex 2026-11-30 ("Passt").
 - **D3 (Alex, 2026-11-30: "Ja", to: without an integration package of the same tree the main run builds as today).** A commit made on
   `main` directly, or a tree whose integration package has expired (the artifact `package` is kept 14 days), is built by the main run
   itself; its report names the reason (S3).
+
+- **D4 (Alex, 2026-12-01, translated: "Ok. Do the 2 points - but WITHOUT making the CI 'slower' if possible").** P4 and P5 are built
+  and go into the builder's `main`. Neither adds work to a trusted run: P4 reads Gitea's run list only while a claim has no result,
+  P5 changes only the scratch job.
 
 ## §4 Out
 
@@ -125,3 +135,22 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
   of GitHub's API in a wait is tried three times a poll apart (`ci/promote.py` `polled`). Tests `test_an_integration_run_of_the_tree_still_going_is_waited_for`,
   `test_a_short_api_outage_is_retried` (`ci/test_promote.py`, 13 tests OK). Known: a promoted `main` run publishes no
   `sdk-<version>-<main sha8>` (the integration run of the tree published the SDK).
+
+**P4, P5 the builder (built, 2026-12-01; builder repository, branch `t276-p4`, merged into its `main`).**
+- P4: `pull/poll.py` `run_ended`/`end_claim`: a claim whose Gitea build run is completed without a result gets the result rc -1 with the reason (`O_EXCL`, a real
+  result is never overwritten) at the next poll; the key and the slot are free (S7, `pull/test_poll.py`).
+- P5: one fork slot, one outside build at a time. act_runner 0.6.1 mounts only literal host paths, so the scratch job mounts `pull/fork-slot` as `/fork` (and the
+  two lock files): the poll moves the run's `scratch/<run>-<sha8>` into the slot, copies the host entry of a core lane (regular files and plain folders only) and
+  writes `.claim`, which `pull/build.sh` checks. The claim records poll-side that it holds the slot; it ends only when its Gitea build run is completed (the
+  container is gone) or at the timeout, never because a result file appeared. Then the poll renames the slot to a private path, removes the host copy without
+  following a link, and moves the folder back; the harvest takes an entry only when its real path is that folder. Job files (`.claim`, the result) are read
+  without following links, regular files only, at most 64 KiB; anything else is "not valid" and fails the build, and no file of the job can stop the poll.
+  `collect()` refuses setuid/setgid/sticky files. Accepted (builder README): a running approved job can hold the heavy lock and the slot up to build.yml's
+  600 min; the maintainer's approval is the gate.
+- Two reviews (2026-12-01): the first found that the first P5 layout (every fork's folders and the whole bitstream cache mounted) let one fork plant entries
+  the poll would publish for another; the second found that a job could end its own claim early, stall the poll with a bad file, or race a symlink. Both
+  are fixed in the layout above (builder commits `6a87f83`, `c058906`).
+- S8 proof on the real runner (2026-12-01): Gitea run 5909 (first layout) and run 5911 (the slot, dispatched by hand from `t276-p4` with a slot prepared as the
+  poll prepares it, lane `large:nope`): the job found `/fork/.claim`, fetched the source into `/fork/src`, ran `ci/bitstream_mono.sh` (stopped at the unknown
+  lane, as meant) and wrote `{"rc": 1}` into `/fork/results/`. The test folders were removed afterwards. The poll's side is shown by its unit tests.
+- Tests: `pull/run_tests.sh` (test_build 10, test_poll 66, test_publish 12, the others unchanged), all OK.
