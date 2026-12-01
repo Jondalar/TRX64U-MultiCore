@@ -1,10 +1,10 @@
-# T277 — The diag core shows, per PADDLE_CMP line, when the POT line crosses its threshold while the discharge runs in the SID's rhythm, so we know which comparator is which port pin; and it saves the screen's EDID and finds which part of the HDMI audio stream a TV refuses (#189)
+# T277 — The diag core shows, per PADDLE_CMP line, when the POT line crosses its threshold while the discharge runs in the SID's rhythm, so we know which comparator is which port pin
 
-**Status:** BUILDING (2026-12-01: D1-D5 decided, Alex: "bau doch mal den Diag Core mit dem Test-set"; D6: the EDID and HDMI audio part joins, same diag build).
+**Status:** BUILDING (2026-12-01: D1-D5 decided, Alex: "bau doch mal den Diag Core mit dem Test-set"; D6: T275 is built on the same branch).
 **Repo:** TRX64U-MultiCore — the diag core (`cores/diag`: gateware `mono/layer2_diag.v`, `rtl/`, its app `cores/diag/app/`).
 **Number:** T277 (TODO.md table).
 **Origin:** Alex, 2026-12-01 (translated): "And about the mouse, Elrondo says it does not work, so wouldn't it be good to do something dedicated with the diag core?" - then "Write such a spec, via an agent."
-**Depends on:** T175 (the diag core, the probe engine), T260 (tests as TOML on the SD), T269 (POT X/Y in the C= cores), issue #146; for P4-P6 issue #189, T228 R8 (the bug report's EDID, `coreapp/src/corereport.cc`), T162 (the bug report).
+**Depends on:** T175 (the diag core, the probe engine), T260 (tests as TOML on the SD), T269 (POT X/Y in the C= cores), issue #146.
 **Milestone:** M3.
 
 ---
@@ -25,14 +25,6 @@ Parts:
 - **P1 The 1351 in port 1 gives no POT X/Y** in the C128, and the same path is in the c64scpu and VIC-20 cores.
 - **P2 Nobody has measured which `PADDLE_CMP` line is which port pin** with the discharge running (port 1 X/Y, port 2 X/Y), nor which `PADDLE_DIS` / `PADDLE_ADJ` levels discharge, nor whether port 1 needs ADJ or another select.
 - **P3 The diag core cannot show it:** no cycle-exact discharge rhythm, and no per-line count from the end of the discharge to the threshold crossing.
-- **P4 HDMI audio is silent on some TVs (#189).** A Sony KDL-22S5700 plays no sound from the Atari 800, Amiga, NES and CPC cores (volume
-  100 % and 200 %), but does from the Commodore core of the original firmware; an LG LF5900 on the same lead plays all of them; Elrondo46
-  and Alex (a Samsung, a Sony KDL) hear every core. So one part of our HDMI audio stream is one this Sony refuses and Gideon's is not.
-- **P5 A tester cannot send us the screen's EDID.** The reporter asked how; in 0.2.1 F8 Bug report answered "no operation
-  \"diag.bug_report\"". Nothing writes the raw EDID and its audio blocks to a file a tester can attach.
-- **P6 Nobody has compared our data islands with Gideon's.** His encoder (`vendor/gideon`, not under the clean-room ban) plays on the
-  Sony; ours does not. The packets that carry audio (ACR with N/CTS, the audio InfoFrame, the audio sample packets with the channel status
-  bits, the GCP, the AVI InfoFrame) have never been put side by side.
 
 ## §2 Scenarios
 
@@ -51,11 +43,6 @@ The measurement the diag core makes: a generator in the diag core's own clock ru
 | S7 | P2 | A CD32 pad (idle, blue held; pin 9 grounded) in port 2: CMP2 moves as in the #146 measurement (1 idle, 0 held), the other lines do not | board, picture; compared with the table in #146 | board session |
 | S8 | P2 | The discharge levels are a knob: DIS high or low, ADJ released / low / high, six settings, each with a 1351 or a paddle in the port: the page shows which setting makes the count start late (discharge works) | board, picture per setting | board session |
 | S9 | P1 | Follow-up, only if Alex puts it into this spec: the C128, c64scpu and VIC-20 POT paths take the mapping and the levels the diag core showed; a 1351 in port 1 gives POT X/Y (`PEEK(54297)`, `PEEK(54298)` change with the mouse) | T269 S1-S6 board steps | board session (see Q2) |
-| S10 | P5 | The diag core saves the screen's EDID: the raw bytes as `results/edid_<time>.bin` and a text with the decoded audio blocks (the CEA short audio descriptors: formats, rates, sizes; the speaker allocation; the HDMI VSDB), from the same reader the bug report uses | unit test with a real EDID (bytes in the test), board: the tester's file | unit, board |
-| S11 | P6 | Bench, no board: Gideon's HDMI encoder and ours, the same video mode and sample rate: every data-island packet decoded and the two streams diffed field by field (ACR N/CTS, audio InfoFrame, sample packets and channel status, GCP, AVI); every difference listed in §5 with file:line | bench | bench |
-| S12 | P4 | The diag core plays a test tone over HDMI, and registers switch the audio stream's parts one at a time: the sample rate (48 / 44.1 / 32 kHz, so N and CTS), the audio InfoFrame (on / off / as Gideon's), the channel status bits (ours / Gideon's), and every further field S11 shows to differ; each switch changes exactly that field (bench, decoded packets) | bench | bench |
-| S13 | P4 | Board, the #189 reporter's Sony (or any set that is silent): the test walks the settings with the tone, the tester answers sound yes/no for each, the result goes to `results/hdmiaudio_<time>.txt` together with the EDID file | board, result file | tester |
-| S14 | P4 | Follow-up, only if Alex puts it into this spec: the setting that gives sound goes into the host's encoder and every core's copy |  |  |
 
 Rule: each board scenario names a tester and a 1351 or paddles; Alex and a tester run them, the results go into §5 with the picture.
 
@@ -92,10 +79,10 @@ Where the code lives:
 - Bench: `cores/diag/sim/pot/` with a modelled 1351 (a line that rises at a delay set from the observed discharge).
 
 - **D6 (Alex, 2026-12-01, before PR #208 was merged; translated: "well, but then the diag core gets built twice ... 15-20 minutes of
-  noise" - "Yes, and rename the spec to t277-diag-pot+edid or so").** P4-P6 (#189: the EDID file, the comparison with Gideon's encoder,
-  the HDMI audio test) join this spec and the same branch `t277-diag-pot`, so the diag core is built once; PR #208 waits for them. The
-  file is renamed `T277-diag-pot-edid.md`. The audio switches live in the diag core's own copy of the HDMI encoder only (a documented
-  local difference of that copy); S14 decides later what goes into the host and the other cores.
+  noise").** T275 (#189: the EDID's audio part, the live N/CTS, the test noise, the audio variants V0-V4; PROPOSED 11-30 with its own
+  D1, D2) is built on this branch `t277-diag-pot` too, so the diag core is built once; PR #208 waits for it. Alex also said "rename the
+  spec to t277-diag-pot+edid or so", answering a proposal for a new EDID spec before T275 was found; T275 already holds that part, so
+  both specs keep their names and their own scenarios.
 ### Open questions for Alex
 
 1. ~~Is `PADDLE_ADJ` tried as a port select (S8)?~~ Answered: D2 (switchable high / low / open while measuring).
