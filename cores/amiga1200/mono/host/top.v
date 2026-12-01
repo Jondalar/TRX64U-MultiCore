@@ -1405,6 +1405,8 @@ module top #(
     // The A/V port (the THS8136 DAC) is av_rgb.v's inside hdmi_out: the shown buffer scanned out at 15 kHz at all times, game and menu. Its standard is the
     // machine's rate (av_v60, below).
     reg         av_v60 = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] av_v60_c = 2'b00;   // av_v60 (sys_clk) taken into cpu_clk, where av_rgb reads the standard
+    always @(posedge cpu_clk) av_v60_c <= {av_v60_c[0], av_v60};
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1423,7 +1425,7 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
-        .vmode_sys(vmode_sys), .av_v60(av_v60),
+        .vmode_sys(vmode_sys), .av_v60(av_v60_c[1]),
         .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB),
         .core_fr_tgl(drive_dbg[255]),                // T188 D3: the Amiga core's frame event (layer2_amiga.v drive_dbg[255])
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)

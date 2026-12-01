@@ -84,14 +84,10 @@ module amiga_core #(
     input  wire [63:0]  ddr_cal,
     output wire         drv_led,                    // T159 D2: a drive motor runs, or the hard disk is accessed (sys_clk)
     output wire         drv_hd,                     // T159 D4: the hard disk access alone (sys_clk)
-    output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame or, interlaced, a field is complete in the DDR2 (amiga_fb field_done_tgl); the host's output follows it
+    output wire         frame_done_o,               // T188 D3: a toggle (sys_clk) when a frame or, interlaced, a field is complete in the DDR2 (amiga_fb field_tgl, the machine's field rate also in interlace, where frame_done_tgl is half of it); the host's HDMI timing follows it
     // the chipset's raw line and frame syncs (sys_clk, high = active): top.v counts the lines of a frame from them for the machine's rate (50 / 60 Hz)
     output wire         av_hs,
-    output wire         av_vs,
-    // the shared cores/amiga/layer2_amiga.v (A500's, which still has its own A/V raster) connects these three; here the scan-out of the frame buffer replaces them: constants, nothing behind them
-    output wire         av_cs,
-    output wire         av_de,
-    output wire [23:0]  av_rgb
+    output wire         av_vs
 );
     parameter [26:0] BASE = 27'h0800000;           // DDR2 byte 0x1000000 (16-bit word address)
 
@@ -270,7 +266,7 @@ module amiga_core #(
         .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb),
         .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .skip_x(win_b[8:0]), .skip_y(win_b[16:9]), .cols_w(win_b[23:17]), .lines(win_b[32:24]),
-        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_done_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
+        .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
 
     // dirty log of floppy sector writes to the application
@@ -338,7 +334,4 @@ module amiga_core #(
     // only the rate (lines from one vertical sync to the next) is taken from the chipset.
     assign av_hs = ~hs;
     assign av_vs = ~vs;
-    assign av_cs = 1'b0;
-    assign av_de = 1'b0;
-    assign av_rgb = 24'd0;
 endmodule

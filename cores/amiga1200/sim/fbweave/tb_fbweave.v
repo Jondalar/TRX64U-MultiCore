@@ -2,7 +2,7 @@
 // 12 active lines; the window skips 2 lines and 2 pixels and takes 6 lines x 16 pixels) drives the real rtl/amiga_fb.v; wb_idx changes at every frame, so a second field that took it
 // would land in another buffer. The pixel is {0, r = source line, g = field1, b = frame id}; the write port is a memory (buffer, row, word) on a 16-bit word address as the
 // A1200's buffers (1440 words a row, 0x100000 words a buffer). Expected: a doubled frame fills rows 2y and 2y + 1; a first field fills its rows 2y + f only; the second field
-// the other rows of the SAME buffer; one frame_start and one frame_done per pair, one field_done per field.
+// the other rows of the SAME buffer; one frame_start and one frame_done per pair, one field_tgl toggle per field.
 `timescale 1ns / 1ps
 module tb;
     reg sys_clk = 0, ui_clk = 0;
@@ -17,7 +17,7 @@ module tb;
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) dut (
         .skip_x(9'd2), .skip_y(8'd2), .cols_w(7'd2), .lines(9'd6),
         .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
-        .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fs), .frame_done_tgl(fd), .field_done_tgl(fld), .frames(frames), .overruns(overruns),
+        .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fs), .frame_done_tgl(fd), .field_tgl(fld), .frames(frames), .overruns(overruns),
         .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
     reg [127:0] mem [0:3*16*16-1];
     integer i, errors = 0, nfs = 0, nfd = 0, nfld = 0, bad_addr = 0;

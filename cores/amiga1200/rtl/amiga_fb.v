@@ -48,7 +48,7 @@ module amiga_fb #(
     input  wire [1:0]  wb_idx,                       // the buffer to write the next frame into (quasi static)
     output reg         frame_start_tgl = 1'b0,
     output reg         frame_done_tgl = 1'b0,                  // a frame is complete in the buffer: a doubled frame, or the second field of a woven pair
-    output reg         field_done_tgl = 1'b0,                  // every field or frame is complete (the host's frame event: the field rate in an interlaced screen)
+    output reg         field_tgl = 1'b0,                  // every field or frame is complete (the host's frame event: the field rate in an interlaced screen)
     output reg  [15:0] frames = 16'd0,
     output reg  [15:0] overruns = 16'd0,
     // ui_clk: writes to the e_ port (via amiga_eport client A)
@@ -162,7 +162,7 @@ module amiga_fb #(
         // frame done: all lines written (acknowledged by the ui side)
         if (waiting_last && ack_s[1] == ln_tgl) begin
             waiting_last <= 1'b0;
-            field_done_tgl <= ~field_done_tgl;
+            field_tgl <= ~field_tgl;
             if (!f_lace || second) begin
                 frame_done_tgl <= ~frame_done_tgl;
                 frames <= frames + 16'd1;
