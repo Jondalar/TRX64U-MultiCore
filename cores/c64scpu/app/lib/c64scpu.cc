@@ -457,7 +457,7 @@ static void c64scpu_register(OpRegistry &r)
 static const char *const caps[] = { "iec", "drive_a" };
 
 // T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
-// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// the SID discharges, both released while it counts (0x0D, from T175; T277 read a 1351 with DIS driven high in the count instead, 0x31, tried on the C128 first). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
 // POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
 static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x0D } };
 static const MouseSinkSpec c64scpu_mouse = { SCPU_POT_X1, SCPU_POT_Y1, SCPU_POT_MODE, 0, 0, 1, MOUSE_POT1351 };

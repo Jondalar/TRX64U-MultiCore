@@ -1202,10 +1202,10 @@ static const ReportReg c128_report_regs[40] = {
     { "VDC selected register", 0xE127, 1 },
 };
 
-// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
-// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while the
+// SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
 // POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
-static const RegWrite c128_reset_writes[1] = { { C128_POT_PINS, 0x0D } };
+static const RegWrite c128_reset_writes[1] = { { C128_POT_PINS, 0x31 } };
 static const MouseSinkSpec c128_mouse = { C128_POT_X1, C128_POT_Y1, C128_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
 
 extern const CoreDesc c128_desc;
