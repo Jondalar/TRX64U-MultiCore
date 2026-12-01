@@ -155,6 +155,9 @@ Scenario: S6 fits
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
 | S12 | D24 | bench: a machine that stalls (NES-like without catch-up: light, heavy, a two-field pause; Amiga-like with catch-up and lost ticks; the small distributed ring of the SNES and Neo Geo): every output line has the replay's length, the samples come out complete and in order, blank lines only before the stream's vsync, the replay starts again after a pause | `ci/sims.txt` (`cores/nes/sim/run_retime.sh`) |
 | S13 | D24 | board: the NES, SNES, Neo Geo and ZX Next scrolling without sideways lines, the A500 and A1200 game picture steady (no black, no flashing), RGB and composite, the Sony and the 1702 | board |
+| S15 | D30 | bench per core: the core's `av_rgb.v` copy with the core's real buffer values (address, size, stride, format, as its app writes them) and its frame rate: every request inside the shown buffer, every output line nominal, 3 / 6 broad lines, the standard by the rate; the old retimer path gone or unused |
+| S16 | D30 | build: every changed core routes (the pipeline's bitstream job), LUT/FF/BRAM per core against its last green run; the Neo Geo fits or D26 stands, with the report line |
+| S17 | D30 | board (Rick, the 1702; Alex, the Sony): SNES, NES, A500, A1200, CPC, C264, ZX, ZX Next, PET, Neo Geo (if built) show the game picture steady in S-Video and composite; the menu over it and back |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -339,6 +342,30 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   into 0.3.0 final, not 0.3.1: D27 in every place that makes its own sync (the C64SCPU's `c64scpu_avout.v`, the host's `av_rgb.v` and
   every core's copy of it, the NTSC-50 colour where a core offers that System Mode), the host menu's right edge and the Apple IIe's
   picture (D28 points 1 and 2), and `cores/common/av_port.v`'s comments on D8. The `.txp` of T271 stays in 0.3.1 (T271 D6).
+- **D30 (Alex, 2026-12-01, after Rick's first look at all 18 cores on a 1702 - CPC, C264, A1200 black and white, the SNES moving
+  sideways, the A1200 "aberrations" - translated: "Good, then I decide that we do it that way. Rebuild!").** The game picture of every
+  large core other than the C128 and the C64SCPU goes to the A/V port through the frame buffer, not through the machine's raster: the
+  core's copy of `av_rgb.v` scans out the buffer the HDMI path shows (the core's pixel writer `*_pixw.v` / `amiga_fb.v`), at all times,
+  game and menu, with its own raster (the host's: 312 / 263 lines, the nominal line per System Mode clock, 3 / 6 broad lines, the window
+  of D22, the colour system of D8 and D27). The cores: amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet (already so), zx, zxnext.
+  Supersedes for them the D8 amendment of 2026-11-27 (the analogue output carries the machine's own raster), D21's "the native raster
+  stays the game's picture" and D24's retimer (it goes where the scan-out replaces it). Accepted with the decision: one frame of delay;
+  where the machine's rate is not exactly 50 / 60 Hz a frame is shown twice or dropped now and then (SNES 60.1 Hz about every 10 s, PAL
+  Amiga 49.92 Hz about every 13 s); the Amiga's interlace goes out as one field (two lines averaged, as the host menu's tall source);
+  31 kHz modes reach the TV as 15 kHz. The output standard is 50 Hz or 60 Hz by the machine's rate (std 0, as the host does for a
+  frame-buffer core). The Neo Geo: D26 stands unless the scan-out fits where the 4096 ring did not (the retimer's room comes free); the
+  build says which. The C128 and the C64SCPU keep their VIC raster (D27, board-proven on the 1702).
+  Amended the same day (Alex, translated: "agents per core, including your review" and "when one is at the Amiga:
+  https://github.com/Jondalar/TRX64U-MultiCore/discussions/172"): one agent per core, each result reviewed before it is merged; the Amiga
+  agents take discussion #172 with them (Workbench 640x512 and 320x512 interlace flicker on HDMI, Stocko1): the frame buffer holds both
+  fields woven into one frame, so HDMI shows the 512 lines steady and the A/V scan-out averages two of those lines into one.
+- **D31 (Alex, 2026-12-01, after the D29 run went red on timing in the Amiga and the host - the same HDMI paths the PET missed in P7 -
+  translated: "Yes, before we iterate around for hours - do it cleanly once?!").** The 150 MHz HDMI paths that start at the mode's static
+  values are fixed once for every build, not per core when one goes red: (1) one procedure in `tools/vivado_lib.tcl` gives the static
+  mode registers of `hout/mtim` two clocks (they change only while `rst` is high; the generator starts 9 clocks after it falls), with a
+  guard that stops the build if fewer than 20 registers match; `host/build.tcl` and every large core's `build_mono.tcl` call it (the
+  PET's own copy of P7 and the Amigas' of D29 go); (2) a path that does not start at those registers (the host run of 4c1e03ba: the
+  overlay's `y0` / `vy` compare into `line_on` / `started`) gets a register stage in the file and every copy, proven unchanged by its bench.
 
 ### Open questions for Alex
 
@@ -908,3 +935,26 @@ every pass -0.289 ns; the worst path `hout/mtim/yact0_reg[4]` -> `hout/hdmi_enc/
 path the PET missed in P7. The fix is the PET's: the static mode registers of `hout/mtim` get two clocks (`set_multicycle_path -setup 2 /
 -hold 1`, a guard if fewer than 20 match) in `cores/amiga/mono/build_mono.tcl` and `cores/amiga1200/mono/build_mono.tcl`. The Amiga copy of
 `hdmi_timing.v` (FOLLOW = 1, T188 D3) assigns these registers only from `m`, which changes only while `rst` is high, as the host's.
+
+### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
+Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
+way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
+in line." Testing all 18 cores took about 45-60 minutes; the rest follows "today or tomorrow".
+
+- **CPC, C264, A1200 in black and white: expected, not a fault.** The three run a 50 Hz raster only and offer no System Mode (their
+  `desc.toml` has no NTSC choice); their colour system is the raster's rate (`v60 <= ln < 288` in `cpc_avout.v` / `c264_avout.v`,
+  `av_v60 <= av_lines < 288` in `cores/amiga1200/mono/host/top.v`), so they send PAL, and a 1702 decodes NTSC only (the C128's PAL-50 shows
+  the same, D27 board). Colour on such a set would need an NTSC subcarrier on the 50 Hz raster per core (as the C128's NTSC-50): a new option,
+  not a 0.3.0 fix; not decided.
+- **SNES: colour right (60 Hz = NTSC), the picture moves left and right: a fault, cause open.** The core passes the machine's own sync
+  (`cores/snes/mono/host/top.v:1443-1463`: `l2_av_hs/vs/cs` into `av_port`, `av_guard` LINE_MIN 14000). Needed: a short video (a photo
+  does not show movement) and S-Video or composite.
+- **A1200 "aberrations": a fault, not described yet.** Needed: a video or photos.
+- The other cores: open, Rick's next round.
+
+Peer state of 2026-12-01 (D27 on the other two C64 lines): Kawari (`designs/c64_kawari/av_out.v`) already sends NTSC colour for NTSC-50 and
+makes the full RS-170 vertical block (3 lines equalising, 3 broad, 3 equalising); it changes nothing without a board result. TRX64-Ultimate
+(`designs/c64_basic/av_out.v`, the same block) already sends NTSC colour for NTSC-50 and has made the broad part 6 lines at 60 Hz
+(3 + 6 + 3, commit `f286b9e` on `u24-c64re`, PR #12 there, bench green, no board). Rick was asked (PR #205) to try `trx64u.cor` of
+v0.3.0-rc2 (still 3 + 3 + 3) and `trx64uk.cor` v0.1.0 at NTSC, PAL-60 and NTSC-50: if 3 + 3 + 3 stands on the 1702, the 6 broad lines are not
+needed where the equalising pulses are there.
