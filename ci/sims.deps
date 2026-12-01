@@ -281,6 +281,7 @@ neogeo_pad: @reads
 neogeo_pixw: @neogeo
 c128_variant: cores/c128/mono/core.toml cores/c128/mono/build.sh cores/c128/mono/build_mono.tcl cores/c128/mono/top.v cores/c128/sim/run_variant.sh
 c128_avout: cores/c128/mono/c128_avout.v cores/common/av_port.v cores/common/av_guard.v cores/c128/sim/run_avout.sh cores/c128/sim/tb_c128_avout.sv cores/c128/mono/host/pal_ram.v
+c64scpu_avout: cores/c64scpu/mono/c64scpu_avout.v cores/common/av_port.v cores/common/av_guard.v cores/c64scpu/sim/run_avout.sh cores/c128/sim/tb_c128_avout.sv cores/c64scpu/mono/host/pal_ram.v
 c128_nonet: cores/c128/sim/nonet cores/c128/mono/core.toml cores/c128/mono/host/ultimate_sys.vhd cores/c128/mono/top.v cores/c128/mono/host/gideon_vhdl.tcl :(glob)cores/c128/mono/host/*.vhd @gideon cores/common/drive_l2.vhd cores/common/drive_mem.vhd cores/common/drive_unit.vhd host/sim/usb/unisim_sim.vhd host/sim/usb/tl_string_util_pkg.vhd
 amiga1200_motorled: cores/amiga1200/sim/motorled cores/amiga1200/rtl/minimig.v cores/amiga/layer2_amiga.v cores/amiga1200/mono/build_mono.tcl
 amiga1200_bling: cores/amiga1200/sim/bling cores/amiga1200/mono/host/bling_io.v cores/amiga1200/mono/host/top.v

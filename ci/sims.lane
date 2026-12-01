@@ -204,6 +204,7 @@ neogeo_sprites: large:neogeo
 neogeo_pad: large:neogeo
 neogeo_pixw: large:neogeo
 c128_avout: large:c128
+c64scpu_avout: large:c64scpu
 c128_variant: large:c128
 c128_nonet: large:c128
 amiga1200_bling: large:amiga1200

@@ -288,6 +288,8 @@
 1|neogeo_pixw|300|sh cores/neogeo/sim/run.sh pixw
 # T140 S2, T259 P5 (the C128's analogue output, c128_avout.v through cores/common/av_port.v and av_guard.v): sync, blanking, burst, bars, PAL alternation, hue in the four System Modes
 1|c128_avout|900|sh cores/c128/sim/run_avout.sh
+# T259 D29: the C64SCPU's analogue output (c64scpu_avout.v): the C128's testbench with this core's module name, 3 / 6 serrated vsync lines, NTSC colour for NTSC-50
+1|c64scpu_avout|900|sh cores/c64scpu/sim/run_avout.sh
 # T140 D24 item 4: the C128 release build without the JTAG debug master, a dev build with --jtag (source guards)
 1|c128_variant|60|sh cores/c128/sim/run_variant.sh
 # T140 Q2b/Q2c (the C128 large core without Ethernet, WiFi UART kept: its copy of ultimate_sys.vhd with g_net = 0 by NO_NET): the Ethernet window acks, reads 0, eth pins/irq/dma idle under noise; guards: Ethernet inside the g_eth generate, uart_dma outside, core.toml NO_NET, top.v NET_ON = 0

@@ -865,3 +865,9 @@ Rick (#205, 11:24 UTC): "Tested and NTSC-60, NTSC50, PAL60 look great! PAL-50 in
 photos in the PR; the last two compare Commodore's 1.2.1 firmware with the C128 core in GO64 mode. So on an NTSC-only set: NTSC-50 now in
 colour (was black and white), NTSC and PAL-60 stand still with 6 serrated vsync lines (#204), PAL unchanged (an NTSC set cannot decode it).
 This confirms D27 for the C128; the host and the other cores follow (D28 for the host, 0.3.1).
+
+### D29 build (2026-12-01, on t259-d27, from integration `533aec72f`)
+
+| Item | Change | Evidence |
+|---|---|---|
+| C64SCPU | `cores/c64scpu/mono/c64scpu_avout.v`: `VL` (3 / 6 serrated vsync lines) and `ntsc` (NTSC subcarrier for NTSC, PAL-60 and NTSC-50; the scan-out path `x_v60 \|\| vmode == 3`), the C128's two changes (#204, #205) with this core's header | `sh cores/c64scpu/sim/run_avout.sh` (new, the C128's `tb_c128_avout.sv` with this core's module name; `ci/sims.txt` `c64scpu_avout`): against the unchanged file `FAIL tb_c64scpu_avout: 3040 checks failed` (`M1`, `M2`: `6 serrated lines per frame (got 3)`; `M3`: burst frequency and `NTSC burst does not move`); with the change `M0 PAL ... 0 failed`, `M1 NTSC ... 0 failed`, `M2 NTSC ... 0 failed`, `M3 NTSC ... 0 failed`, `PASS run_avout` |
