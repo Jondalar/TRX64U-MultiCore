@@ -18,7 +18,7 @@ static CoreCtx *g_ctx;
 static CoreDialogs *host() { return g_ctx ? g_ctx->dialogs : 0; }
 
 // ---- the live page ---------------------------------------------------------------------------------------------------------------------------
-static char g_p1[40], g_p2[40], g_cmp[24];
+static char g_p1[40], g_p2[40], g_cmp[64];
 
 // The pins the page shows are found by their names in the bitstream's table (diag_pins), never by a number. The level of a pin: 1 high, 0 low, '-' when the table has no such pin.
 static char pin_level(CoreCtx *c, const uint32_t w[4], const char *name)
@@ -46,9 +46,50 @@ static const char *st_cmp(CoreCtx *c)
 {
     uint32_t w[4];
     diag_live(c->io, w);
-    snprintf(g_cmp, sizeof(g_cmp), "%c  %c  %c  %c", pin_level(c, w, "PADDLE_CMP0"), pin_level(c, w, "PADDLE_CMP1"), pin_level(c, w, "PADDLE_CMP2"), pin_level(c, w, "PADDLE_CMP3"));
+    int o = snprintf(g_cmp, sizeof(g_cmp), "%c  %c  %c  %c", pin_level(c, w, "PADDLE_CMP0"), pin_level(c, w, "PADDLE_CMP1"), pin_level(c, w, "PADDLE_CMP2"), pin_level(c, w, "PADDLE_CMP3"));
+    if (c->io->rd(PD_CAPS) & PD_CAP_POT) {                         // T277: the POT block's setting and the comparator levels at the end of its discharge phase
+        uint8_t ctl = (uint8_t)c->io->rd(PD_POT_CTRL);
+        if (ctl & PD_POT_EN) {
+            static const char *const adj[4] = { "open", "low", "high", "open" };
+            unsigned e = (c->io->rd(PD_POT_FOUND) >> 4) & 0x0F;
+            snprintf(g_cmp + o, sizeof(g_cmp) - (size_t)o, "  POT DIS %s ADJ %s %s end %u%u%u%u", (ctl & PD_POT_DISHI) ? "hi" : "lo", adj[(ctl >> PD_POT_ADJ_SH) & 3], (ctl & PD_POT_NTSC) ? "NTSC" : "PAL",
+                     e & 1, (e >> 1) & 1, (e >> 2) & 1, (e >> 3) & 1);
+        }
+    }
     return g_cmp;
 }
+
+// T277: the POT measurement block's rows of the live page. Which port pin a comparator is is what the block measures: the names X1 Y1 X2 Y2 are the assumption (CMP0..3 in this order), the raw index is shown too.
+static char g_pot[2][48];
+static bool pot_there(CoreCtx *c) { return (c->io->rd(PD_CAPS) & PD_CAP_POT) != 0; }
+static const char *pot_pair(CoreCtx *c, int k, char *buf, int n)
+{
+    if (!pot_there(c)) {
+        snprintf(buf, n, "no POT block in this bitstream");
+        return buf;
+    }
+    uint8_t ctl = (uint8_t)c->io->rd(PD_POT_CTRL);
+    if (!(ctl & PD_POT_EN)) {
+        snprintf(buf, n, "off (panel POT: Enable)");
+        return buf;
+    }
+    uint8_t fnd = (uint8_t)c->io->rd(PD_POT_FOUND);
+    int o = 0;
+    for (int j = 0; j < 2; j++) {
+        int i = 2 * k + j;
+        unsigned v = c->io->rd(PD_POT_CNT + (uint16_t)i) & 0xFF;
+        char num[8];
+        if (fnd & (1 << i)) {
+            snprintf(num, sizeof(num), "%u", v);
+        } else {
+            snprintf(num, sizeof(num), "--");
+        }
+        o += snprintf(buf + o, n - o, "%s%c%d(c%d) %s", j ? "   " : "", j ? 'Y' : 'X', k + 1, i, num);
+    }
+    return buf;
+}
+static const char *st_pot1(CoreCtx *c) { return pot_pair(c, 0, g_pot[0], sizeof(g_pot[0])); }
+static const char *st_pot2(CoreCtx *c) { return pot_pair(c, 1, g_pot[1], sizeof(g_pot[1])); }
 
 static char g_last[120] = "No test run yet";
 static bool g_busy;
@@ -372,6 +413,9 @@ static int pd_init(CoreCtx *c, char *, int)
 {
     c->io->wr(PD_CTRL, PD_CTRL_ABORT);                 // every output released
     c->io->wr(PD_CTRL, PD_CTRL_CLEAR);
+    if (pot_there(c)) {
+        c->io->wr(PD_POT_CTRL, 0);                     // the POT block off: it keeps driving DIS / ADJ across an app restart otherwise
+    }
     folder_of(c);
     diag_pins_forget();                                // the pin table is read again for this core
     g_ctx = c;
@@ -382,6 +426,9 @@ static int pd_init(CoreCtx *c, char *, int)
 static int pd_release(CoreCtx *c, char *, int)
 {
     c->io->wr(PD_CTRL, PD_CTRL_ABORT);
+    if (pot_there(c)) {
+        c->io->wr(PD_POT_CTRL, 0);
+    }
     return 0;
 }
 
@@ -401,6 +448,8 @@ static const MediaSlot media[] = {
     { "Port 1", "pd.port1", 0, 0, 0, 0 },
     { "Port 2", "pd.port2", 0, 0, 0, 0 },
     { "Comparators", "pd.cmp", 0, 0, 0, 0 },
+    { "POT port 1", "pd.pot1", 0, 0, 0, 0 },
+    { "POT port 2", "pd.pot2", 0, 0, 0, 0 },
     { "Last test", "pd.last", 0, 0, 0, 0 },
 };
 
@@ -416,6 +465,8 @@ static void pd_register(OpRegistry &r)
     r.add_state("pd.port1", st_p1);
     r.add_state("pd.port2", st_p2);
     r.add_state("pd.cmp", st_cmp);
+    r.add_state("pd.pot1", st_pot1);
+    r.add_state("pd.pot2", st_pot2);
     r.add_state("pd.last", st_last);
     MEM_OPS(r, pd_mem, 0xFFFF);
 }
@@ -437,7 +488,7 @@ const CoreDesc portdiag_desc = {
     0, 0,                                                  // no settings: the A/V rows are a panel (panels/avout.toml)
     tasks, 2,
     filetypes, 1,
-    media, 4,
+    media, 6,
     { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },              // no picture of its own: the application's screens are all there is
     { 0, 0, 200 },                                         // nothing to stop: Freeze does not wait
     pd_init, pd_release, 0, 20,

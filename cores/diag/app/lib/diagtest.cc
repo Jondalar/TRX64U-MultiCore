@@ -2959,6 +2959,267 @@ static int run_xpadtest(DiagEnv *env, const XpadTest &t, DiagOutcome *out)
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// T277 D5: the POT test. A file with kind = "pot" walks the settings of the POT measurement block (rtl/pot_meas.v, registers pot.*) one by one: each [[setting]] gives the DIS level of the
+// discharge phase and the ADJ mode; the person moves the 1351 / paddles in the ports while the dialog shows the four counts live (and the lowest and highest each line reached); YES records the setting
+// (current, lowest and highest count per line, which lines crossed, the comparator levels at the end of the discharge), NO skips it, ESC stops. The block is switched off at the end. The result goes to
+// results/<id>_<stamp>.toml and .txt. No probe engine is involved: the block drives DIS / ADJ itself.
+#define POT_SET_MAX 8
+struct PotSet {
+    uint8_t dis_hi, adj;               // adj: 0 open, 1 low, 2 high
+    bool rel, pol;
+};
+struct PotTest {
+    char name[DT_STR], id[DT_NAME], intro[240];
+    int version;
+    bool ntsc;
+    int nset;
+    PotSet set[POT_SET_MAX];
+};
+static PotTest g_pot;
+
+static int pot_parse(const char *text, uint32_t len, PotTest *t, DtErr *err)
+{
+    memset(t, 0, sizeof(*t));
+    int sect = 0;
+    int line = 0;
+    const char *p = text, *end = text + len;
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        int ll = nl ? (int)(nl - p) : (int)(end - p);
+        static char buf[320];
+        line++;
+        if (ll >= (int)sizeof(buf)) {
+            return fail(err, line, "a line is longer than %d characters", (int)sizeof(buf) - 1);
+        }
+        memcpy(buf, p, (size_t)ll);
+        buf[ll] = 0;
+        p = nl ? nl + 1 : end;
+        const char *q = skip_ws(buf);
+        if (!*q || *q == '#' || *q == '\r') {
+            continue;
+        }
+        if (*q == '[') {
+            if (!strncmp(q, "[test]", 6)) {
+                sect = 1;
+            } else if (!strncmp(q, "[[setting]]", 11)) {
+                if (t->nset >= POT_SET_MAX) {
+                    return fail(err, line, "at most %d settings", POT_SET_MAX);
+                }
+                t->set[t->nset].adj = 0;
+                t->nset++;
+                sect = 2;
+            } else {
+                return fail(err, line, "a pot test has the sections [test] and [[setting]]");
+            }
+            continue;
+        }
+        static Kv kv;
+        if (parse_kv(q, &kv, err, line)) {
+            return -1;
+        }
+        if (!sect) {
+            if (strcmp(kv.key, "kind")) {
+                return fail(err, line, "unknown key %s", kv.key);
+            }
+        } else if (sect == 1) {
+            if (!strcmp(kv.key, "name") && kv.type == V_STR) {
+                cpy(t->name, sizeof(t->name), kv.s);
+            } else if (!strcmp(kv.key, "id") && kv.type == V_STR) {
+                if (!kv.s[0] || strlen(kv.s) >= DT_NAME) {
+                    return fail(err, line, "id must be 1 .. %d characters", DT_NAME - 1);
+                }
+                cpy(t->id, sizeof(t->id), kv.s);
+            } else if (!strcmp(kv.key, "version") && kv.type == V_INT) {
+                t->version = (int)kv.i;
+            } else if (!strcmp(kv.key, "intro") && kv.type == V_STR) {
+                cpy(t->intro, sizeof(t->intro), kv.s);
+            } else if (!strcmp(kv.key, "cycle") && kv.type == V_STR) {
+                if (!strcmp(kv.s, "PAL")) {
+                    t->ntsc = false;
+                } else if (!strcmp(kv.s, "NTSC")) {
+                    t->ntsc = true;
+                } else {
+                    return fail(err, line, "cycle is \"PAL\" or \"NTSC\"");
+                }
+            } else {
+                return fail(err, line, "unknown key or wrong type: %s", kv.key);
+            }
+        } else {
+            PotSet &s = t->set[t->nset - 1];
+            if (!strcmp(kv.key, "dis") && kv.type == V_STR && (!strcmp(kv.s, "low") || !strcmp(kv.s, "high"))) {
+                s.dis_hi = !strcmp(kv.s, "high");
+            } else if (!strcmp(kv.key, "adj") && kv.type == V_STR && (!strcmp(kv.s, "open") || !strcmp(kv.s, "low") || !strcmp(kv.s, "high"))) {
+                s.adj = !strcmp(kv.s, "open") ? 0 : !strcmp(kv.s, "low") ? 1 : 2;
+            } else if (!strcmp(kv.key, "dis_released") && kv.type == V_BOOL) {
+                s.rel = kv.i != 0;
+            } else if (!strcmp(kv.key, "crossing_low") && kv.type == V_BOOL) {
+                s.pol = kv.i != 0;
+            } else {
+                return fail(err, line, "a [[setting]] has dis = \"low\" | \"high\", adj = \"open\" | \"low\" | \"high\", dis_released, crossing_low: %s", kv.key);
+            }
+        }
+    }
+    if (!t->id[0]) {
+        return fail(err, 0, "[test] id is missing");
+    }
+    if (!t->nset) {
+        return fail(err, 0, "a pot test needs at least one [[setting]]");
+    }
+    return 0;
+}
+
+struct PotRec {
+    bool taken, seen;                  // seen: a period completed since the setting was written (the 8 bit period counter wraps in 133 ms, so it is only looked at until the first one)
+    uint8_t found, disend;             // found b3:0: a crossing was seen on the line in the last period
+    uint8_t cur[4], lo[4], hi[4];
+};
+
+static const char *const POT_ADJ[3] = { "open", "low", "high" };
+
+// The counts as the dialog shows them: the assumed names X1 Y1 X2 Y2 for CMP0..3 and the raw index; "--" no crossing.
+static void pot_lines(char *out, int cap, const uint8_t cur[4], const uint8_t lo[4], const uint8_t hi[4], uint8_t found, uint8_t disend)
+{
+    int o = 0;
+    for (int i = 0; i < 4; i++) {
+        const char nm[4] = { 'X', 'Y', 'X', 'Y' };
+        if (found & (1 << i)) {
+            o += snprintf(out + o, (size_t)(cap - o), "%c%d (c%d)  %3u   [%u..%u]\n", nm[i], i / 2 + 1, i, (unsigned)cur[i], (unsigned)lo[i], (unsigned)hi[i]);
+        } else {
+            o += snprintf(out + o, (size_t)(cap - o), "%c%d (c%d)   --   no crossing\n", nm[i], i / 2 + 1, i);
+        }
+        if (o >= cap) {
+            return;
+        }
+    }
+    snprintf(out + o, (size_t)(cap - o), "CMP level at the end of the discharge: c0 %d c1 %d c2 %d c3 %d", disend & 1, (disend >> 1) & 1, (disend >> 2) & 1, (disend >> 3) & 1);
+}
+
+static int run_pottest(DiagEnv *env, const PotTest &t, DiagOutcome *out)
+{
+    CoreIo *io = env->io;
+    if (!(io->rd(PD_CAPS) & PD_CAP_POT)) {
+        snprintf(out->msg, sizeof(out->msg), "%s: this bitstream has no POT measurement block", t.id);
+        return -1;
+    }
+    char title[96];
+    snprintf(title, sizeof(title), "%s", t.name[0] ? t.name : t.id);
+    char stamp[16];
+    make_stamp(env, stamp);
+    static PotRec rec[POT_SET_MAX];
+    memset(rec, 0, sizeof(rec));
+    char *txt = g_text, *scr = g_text + 1200;             // the file is parsed: its buffer is free (no new static RAM)
+    const int TXT_N = 1200, SCR_N = 1700;
+    bool aborted = false;
+    if (t.intro[0]) {
+        int a = env->ui->prompt(title, t.intro, 1, 1, 0);
+        if (a == DUI_ABORT) {
+            aborted = true;
+        }
+    }
+    struct Live {
+        DiagEnv *env;
+        char *txt, *scr;
+        const PotTest *t;
+        int k;
+        PotRec *r;
+        uint32_t t0;
+    } lv;
+    for (int k = 0; k < t.nset && !aborted; k++) {
+        const PotSet &st = t.set[k];
+        uint8_t ctl = (uint8_t)(PD_POT_EN | (st.dis_hi ? PD_POT_DISHI : 0) | (st.adj << PD_POT_ADJ_SH) | (t.ntsc ? PD_POT_NTSC : 0) | (st.rel ? PD_POT_DISREL : 0) | (st.pol ? PD_POT_POL : 0));
+        io->wr(PD_POT_CTRL, 0);                            // restart: the block clears its counts and its period counter
+        io->wr(PD_POT_CTRL, ctl);
+        PotRec &r = rec[k];
+        for (int i = 0; i < 4; i++) {
+            r.lo[i] = 255;
+            r.hi[i] = 0;
+        }
+        lv = { env, txt, scr, &t, k, &r, env->now_ms() };
+        auto fill = [](void *p) {                          // the dialog's text, rewritten in place once a second (the menu task calls it)
+            Live *l = (Live *)p;
+            CoreIo *io = l->env->io;
+            PotRec &r = *l->r;
+            if (r.seen || io->rd(PD_POT_PERIODS) != 0) {  // a period has completed: the counts are the block's
+                r.seen = true;
+                r.found = (uint8_t)(io->rd(PD_POT_FOUND) & 0x0F);
+                r.disend = (uint8_t)((io->rd(PD_POT_FOUND) >> 4) & 0x0F);
+                for (int i = 0; i < 4; i++) {
+                    r.cur[i] = (uint8_t)io->rd(PD_POT_CNT + (uint16_t)i);
+                    if (r.found & (1 << i)) {
+                        if (r.cur[i] < r.lo[i]) {
+                            r.lo[i] = r.cur[i];
+                        }
+                        if (r.cur[i] > r.hi[i]) {
+                            r.hi[i] = r.cur[i];
+                        }
+                    }
+                }
+            }
+            const PotSet &s = l->t->set[l->k];
+            pot_lines(l->txt, TXT_N, r.cur, r.lo, r.hi, r.found, r.disend);
+            snprintf(l->scr, SCR_N, "Setting %d of %d: DIS %s in the discharge, ADJ %s%s\nYES: record, next   NO: skip   ESC: stop\n%s", l->k + 1, l->t->nset, s.dis_hi ? "high" : "low", POT_ADJ[s.adj],
+                     s.rel ? ", DIS released in the count" : "", l->txt);
+        };
+        env->delay_ms(30);
+        fill(&lv);
+        int a = env->ui->question_live(title, scr, fill, &lv);
+        if (a == DUI_ABORT) {
+            aborted = true;
+        } else if (a == DUI_CONTINUE) {
+            fill(&lv);
+            r.taken = true;
+        }
+    }
+    io->wr(PD_POT_CTRL, 0);                                // every pin back to the engine's bank
+    char *o_t = g_toml, *o_x = g_txt;
+    Out o = { o_t, 2400, 0, false, 0, 0 };
+    Out x = { o_x, 2400, 0, false, 0, 0 };
+    o.put("# TRX64U Port Diagnostics POT measurement result (T277). count = cycles from the end of the discharge to the first crossing; a line with crossing = false never crossed (no count).\n[meta]\ntest = ");
+    o.str(t.id);
+    o.put("\nversion = %d\ncore = ", t.version);
+    o.str(env->core_version ? env->core_version : "");
+    o.put("\ndate = ");
+    o.str(stamp);
+    o.put("\ncycle = \"%s\"\nstatus = \"%s\"\n", t.ntsc ? "NTSC" : "PAL", aborted ? "aborted" : "done");
+    x.put("POT measurement %s (%s)\nDate %s, %s cycle, %s\nNames X1 Y1 X2 Y2 for c0..c3 are the assumption under test.\n", t.name, t.id, stamp, t.ntsc ? "NTSC" : "PAL", aborted ? "stopped by the tester" : "done");
+    int ntaken = 0;
+    for (int k = 0; k < t.nset; k++) {
+        const PotSet &st = t.set[k];
+        const PotRec &r = rec[k];
+        o.put("\n[[setting]]\ndis = \"%s\"\nadj = \"%s\"\nrecorded = %s\n", st.dis_hi ? "high" : "low", POT_ADJ[st.adj], r.taken ? "true" : "false");
+        x.put("\nSetting %d: DIS %s, ADJ %s: %s\n", k + 1, st.dis_hi ? "high" : "low", POT_ADJ[st.adj], r.taken ? "recorded" : "not recorded");
+        if (!r.taken) {
+            continue;
+        }
+        ntaken++;
+        for (int i = 0; i < 4; i++) {
+            bool c = (r.found >> i) & 1;
+            o.put("c%d_crossing = %s\n", i, c ? "true" : "false");
+            if (c) {
+                o.put("c%d_count = %u\nc%d_min = %u\nc%d_max = %u\n", i, (unsigned)r.cur[i], i, (unsigned)r.lo[i], i, (unsigned)r.hi[i]);
+            }
+        }
+        o.put("end_of_discharge = %u\n", (unsigned)r.disend);
+        pot_lines(txt, TXT_N, r.cur, r.lo, r.hi, r.found, r.disend);
+        x.put("%s\n", txt);
+    }
+    char why[160] = "";
+    if (o.over || x.over || !write_pair(env, t.id, stamp, o_t, o.n, o_x, x.n, out, why, sizeof(why))) {
+        snprintf(out->msg, sizeof(out->msg), "%s", why[0] ? why : "the result does not fit the buffers");
+        return -1;
+    }
+    out->ntests++;
+    if (aborted || !ntaken) {
+        out->nerror++;
+    } else {
+        out->npass++;                                      // no verdict: the counts are the result
+    }
+    snprintf(scr, SCR_N, "%s: %s, %d of %d settings recorded\n\nReport: results/%s_%s.txt", t.name, aborted ? "stopped" : "done", ntaken, t.nset, t.id, stamp);
+    env->ui->show("Port Diagnostics", scr);
+    return 0;
+}
+
 static int load_parse(DiagEnv *env, const char *path, DiagOutcome *out)
 {
     int n = env->fs->load(path, g_text, DT_FILE_MAX);
@@ -3001,6 +3262,19 @@ int diag_run_file(DiagEnv *env, const char *path, DiagOutcome *out)
                 return -1;
             }
             return run_avtest(env, g_av, out);
+        }
+        if (n >= 0 && is_kind(g_text, (uint32_t)n, "pot")) {             // T277 D5
+            DtErr e;
+            if (pot_parse(g_text, (uint32_t)n, &g_pot, &e)) {
+                const char *fn = strrchr(path, '/');
+                if (e.line) {
+                    snprintf(out->msg, sizeof(out->msg), "%s line %d: %s", fn ? fn + 1 : path, e.line, e.msg);
+                } else {
+                    snprintf(out->msg, sizeof(out->msg), "%s: %s", fn ? fn + 1 : path, e.msg);
+                }
+                return -1;
+            }
+            return run_pottest(env, g_pot, out);
         }
         if (n >= 0 && is_kind(g_text, (uint32_t)n, "xpad")) {            // T196 S7
             DtErr e;

@@ -103,8 +103,8 @@ static const char *SMALL =
 
 static void test_parse_shipped()
 {
-    const char *names[] = { "pins", "paddle", "stick2", "cd32", "joystick", "cd32keys" };
-    int steps[] = { 53, 0, 0, 0, 0, 0 };
+    const char *names[] = { "pins", "stick2", "cd32", "joystick", "cd32keys" };
+    int steps[] = { 53, 0, 0, 0, 0 };
     (void)steps;
     for (const char *n : names) {
         std::string text = slurp(std::string("cores/diag/sd/tests/") + n + ".toml");
@@ -377,7 +377,7 @@ static void test_s6_old_words()
         CHECK(want == got);
         files++;
     }
-    CHECK_EQ(files, 5);                                  // cd32, cd32keys, paddle, pins, stick2 are the shipped files of kind test; joystick is a suite, the av and xpad files have their own runners
+    CHECK_EQ(files, 4);                                  // cd32, cd32keys, pins, stick2 are the shipped files of kind test; joystick is a suite, the av, xpad and pot files have their own runners
     // every shipped file of the folder is accepted by its own parser (kinds test and suite here; the others by theirs: the walks in test_avwalk, xpad in test_xpad)
 }
 
@@ -1160,6 +1160,59 @@ static void test_avwalk()
     CHECK(su.find("avprobe") != std::string::npos && su.find("avrgb") != std::string::npos && su.find("avsync") != std::string::npos);
 }
 
+// T277 D5: the POT test (tests/pot.toml, kind = "pot"): six settings walked with the block's registers, YES records, NO skips, ESC stops; the block is off at the end; the result carries the counts
+static void test_pot()
+{
+    {
+        Rig r;
+        r.fs.put_text("/SD/cores/diag/tests/pot.toml", slurp("cores/diag/sd/tests/pot.toml"));
+        int rc = r.run("pot.toml");
+        if (rc) printf("  pot.toml: %s\n", r.out.msg);
+        CHECK_EQ(rc, 0);
+        CHECK_EQ(r.out.ntests, 1);
+        CHECK_EQ(r.out.npass, 1);
+        CHECK_EQ(r.eng.rd(PD_POT_CTRL), 0);                              // switched off at the end
+        std::string t = r.fs.text("/SD/cores/diag/results/pot_20261102-143015.toml");
+        CHECK(t.find("status = \"done\"") != std::string::npos);
+        size_t n = 0, at = 0;
+        while ((at = t.find("recorded = true", at)) != std::string::npos) { n++; at++; }
+        CHECK_EQ((int)n, 6);
+        CHECK(t.find("dis = \"high\"\nadj = \"high\"") != std::string::npos);
+        CHECK(t.find("c0_count = 40") != std::string::npos);
+        CHECK(t.find("c1_count = 200") != std::string::npos);
+        CHECK(t.find("c2_count = 0") != std::string::npos);
+        CHECK(t.find("c3_crossing = false") != std::string::npos);
+        CHECK(t.find("c3_count") == std::string::npos);
+        CHECK(t.find("end_of_discharge = 4") != std::string::npos);
+        std::string x = r.fs.text("/SD/cores/diag/results/pot_20261102-143015.txt");
+        CHECK(x.find("X1 (c0)   40") != std::string::npos);
+        CHECK(x.find("Y2 (c3)   --") != std::string::npos);
+    }
+    {                                                                  // the intro, setting 1 recorded, setting 2 skipped, setting 3 stopped
+        Rig r;
+        int calls = 0;
+        r.ui.answer = [&](int) { calls++; return calls == 3 ? DUI_SKIP : calls == 4 ? DUI_ABORT : DUI_CONTINUE; };
+        r.fs.put_text("/SD/cores/diag/tests/pot.toml", slurp("cores/diag/sd/tests/pot.toml"));
+        CHECK_EQ(r.run("pot.toml"), 0);
+        CHECK_EQ(r.out.nerror, 1);
+        CHECK_EQ(r.eng.rd(PD_POT_CTRL), 0);
+        std::string t = r.fs.text("/SD/cores/diag/results/pot_20261102-143015.toml");
+        CHECK(t.find("status = \"aborted\"") != std::string::npos);
+        size_t n = 0, at = 0;
+        while ((at = t.find("recorded = true", at)) != std::string::npos) { n++; at++; }
+        CHECK_EQ((int)n, 1);
+    }
+    {                                                                  // a file with no setting, a wrong value
+        Rig r;
+        r.fs.put_text("/SD/cores/diag/tests/p0.toml", "kind = \"pot\"\n[test]\nid = \"p0\"\n");
+        CHECK_EQ(r.run("p0.toml"), -1);
+        CHECK(strstr(r.out.msg, "at least one [[setting]]") != 0);
+        r.fs.put_text("/SD/cores/diag/tests/p1.toml", "kind = \"pot\"\n[test]\nid = \"p1\"\n[[setting]]\ndis = \"up\"\n");
+        CHECK_EQ(r.run("p1.toml"), -1);
+        CHECK(strstr(r.out.msg, "line 5") != 0);
+    }
+}
+
 int main()
 {
     test_parse_shipped();
@@ -1181,5 +1234,6 @@ int main()
     test_avpresets();
     test_avwalk();
     test_avstd_ask();
+    test_pot();
     DONE("test_diagtest");
 }

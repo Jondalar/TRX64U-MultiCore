@@ -70,7 +70,7 @@ op = "pd.pick"
 label = "Open a panel"
 op = "pd.panel"
 
-# ---- the live page: the state values are read from the registers at every redraw
+# ---- the live page: the state values are read from the registers at every redraw (the POT rows are the measurement block of T277: panel POT enables it)
 [[media]]
 name = "Port 1"
 state = "pd.port1"
@@ -82,6 +82,14 @@ state = "pd.port2"
 [[media]]
 name = "Comparators"
 state = "pd.cmp"
+
+[[media]]
+name = "POT port 1"
+state = "pd.pot1"
+
+[[media]]
+name = "POT port 2"
+state = "pd.pot2"
 
 [[media]]
 name = "Last test"

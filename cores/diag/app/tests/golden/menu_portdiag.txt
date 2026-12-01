@@ -4,6 +4,8 @@ area F1 Home
     media Port 1
     media Port 2
     media Comparators
+    media POT port 1
+    media POT port 2
     media Last test
     task Pick a test and run it
     task Open a panel

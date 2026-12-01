@@ -8,12 +8,13 @@
 #define PD_OFS(addr)    ((addr) - DRV_ident_ADDR)
 
 #define PD_ID           PD_OFS(DRV_ident_id_ADDR)   // "DIAG", byte 0 first
-#define PD_CAPS         PD_OFS(DRV_ident_dcaps_ADDR)   // DCAPS: b0 joystick pins open drain, b1 PADDLE_DIS / PADDLE_ADJ driven by the engine, b2 A/V encoder, b3 pin bank v2, b4 capture
+#define PD_CAPS         PD_OFS(DRV_ident_dcaps_ADDR)   // DCAPS: b0 joystick pins open drain, b1 PADDLE_DIS / PADDLE_ADJ driven by the engine, b2 A/V encoder, b3 pin bank v2, b4 capture, b5 POT block
 #define PD_CAP_PINS     0x01
 #define PD_CAP_PADDLE   0x02
 #define PD_CAP_AV       0x04           // T201: the A/V test encoder (the registers below)
 #define PD_CAP_BANK     0x08           // T260: the pin table ROM and DRIVE by index
 #define PD_CAP_CAPTURE  0x10           // T260: the capture ring
+#define PD_CAP_POT      0x20           // T277: the POT measurement block (the registers below)
 #define PD_TICKS        PD_OFS(DRV_ident_ticks_us_x256_ADDR)          // 00C-00F, 32 bit little endian: clock ticks per microsecond x 256
 #define PD_CTRL         PD_OFS(DRV_engine_ctrl_ADDR)   // W: b0 RUN (edge), b1 ABORT, b2 GO, b3 CLEAR FIFO, b4 CAP RESET
 #define PD_CTRL_RUN     0x01
@@ -56,6 +57,20 @@
 #define PD_CAP_RADDR    PD_OFS(DRV_capraddr_raddr_ADDR)   // 130-132: the ring byte offset the reader takes (bits 3:0 read 0)
 #define PD_CAP_RCTRL    PD_OFS(DRV_capctl_rctrl_ADDR)   // 134 W: b0 read the 16 bytes at CAP_RADDR into CAP_RDATA
 #define PD_CAP_RDATA    PD_OFS(DRV_caprd_rdata_ADDR)   // 140-14F: the 16 bytes of the last read line
+
+// T277: the POT measurement block (gateware cores/diag/rtl/pot_meas.v, diag_regs.v 090-097). The block drives PADDLE_DIS in the SID's 512-cycle rhythm and counts, per comparator line, the cycles from the end of
+// the discharge to the first crossing.
+#define PD_POT_CTRL     PD_OFS(DRV_pot_ctrl_ADDR)       // RW: b0 enable (the block drives DIS / ADJ), b1 DIS level in the discharge phase, b3:2 ADJ (0 open, 1 low, 2 high), b4 NTSC cycle (0 PAL), b5 DIS released in the count phase, b6 a crossing is CMP low
+#define PD_POT_EN       0x01
+#define PD_POT_DISHI    0x02
+#define PD_POT_ADJ_SH   2
+#define PD_POT_NTSC     0x10
+#define PD_POT_DISREL   0x20
+#define PD_POT_POL      0x40
+#define PD_POT_PERIODS  PD_OFS(DRV_pot_periods_ADDR)    // R: periods completed (8 bit, wraps)
+#define PD_POT_FOUND    PD_OFS(DRV_pot_found_ADDR)      // R: b3:0 a crossing was seen on CMP0..3 in the last period, b7:4 the CMP level at the end of the discharge
+#define PD_POT_LIVE     PD_OFS(DRV_pot_live_ADDR)       // R: b3:0 the comparators now (synchronised), b4 phase (1 count)
+#define PD_POT_CNT      PD_OFS(DRV_pot_cnt_ADDR)        // R: four bytes, the count of CMP0..3 (cycles after the discharge ended; 0xFF with no crossing flag = none)
 
 // T201: the A/V test encoder (gateware cores/diag/rtl/diag_regs.v 050-05F), all read/write and live. Reset values are the C128's PAL values.
 #define PD_AV_STD       PD_OFS(DRV_av_std_ADDR)   // 0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50 (the sys_clk must be that System Mode's: the application sets both)

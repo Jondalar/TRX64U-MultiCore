@@ -252,6 +252,10 @@ struct Engine : FakeIo {
         if (reg >= PD_CAP_COUNT && reg < PD_CAP_COUNT + 4) return (uint8_t)(cap_count >> (8 * (reg - PD_CAP_COUNT)));
         if (reg >= PD_CAP_LOST && reg < PD_CAP_LOST + 4) return (uint8_t)(cap_lost >> (8 * (reg - PD_CAP_LOST)));
         if (reg >= PD_CAP_LINES && reg < PD_CAP_LINES + 3) return (uint8_t)(cap_lines >> (8 * (reg - PD_CAP_LINES)));
+        // T277: the POT measurement block as a fixed model: while enabled, three periods are done, lines 0-2 crossed at 40, 200 and 0, line 3 never, CMP2 high at the end of the discharge
+        if (reg == PD_POT_PERIODS) return (regs[PD_POT_CTRL] & PD_POT_EN) ? 3 : 0;
+        if (reg == PD_POT_FOUND) return (regs[PD_POT_CTRL] & PD_POT_EN) ? 0x47 : 0;
+        if (reg >= PD_POT_CNT && reg < PD_POT_CNT + 4) { static const uint8_t c[4] = { 40, 200, 0, 255 }; return (regs[PD_POT_CTRL] & PD_POT_EN) ? c[reg - PD_POT_CNT] : 255; }
         return regs[reg];
     }
     void wr(uint32_t reg, uint8_t v) override
