@@ -80,7 +80,7 @@ class PromoteTest(unittest.TestCase):
         open(os.path.join(pkg, "trx64g.cor"), "wb").write(g)
         for cid, b in (("trx64u", u), ("trx64g", g)):
             open(os.path.join(self.root, "release", "imports", cid + ".pin"), "w").write(
-                "ID=%s\nPACKAGE=trx64-ultimate\nVERSION=u18\nCOR_FILE=%s.cor\nCOR_SHA256=%s\nCOR_SIZE=%d\n" % (cid, cid, hashlib.sha256(b).hexdigest(), len(b)))
+                "ID=%s\nPACKAGE=fw-package\nVERSION=u18\nCOR_FILE=%s.cor\nCOR_SHA256=%s\nCOR_SIZE=%d\n" % (cid, cid, hashlib.sha256(b).hexdigest(), len(b)))
         self.policy = os.path.join(self.root, "release", "imports", "release.txt")
         open(self.policy, "w").write("# T276 P3\ntrx64u keep\ntrx64g strip\n")
         # the files that are not touched
