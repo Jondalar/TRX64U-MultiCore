@@ -135,6 +135,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

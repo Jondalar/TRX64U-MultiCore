@@ -151,6 +151,7 @@ opt_design
 # T79 run 712: layer 1 is slice-bound at 74 % LUT (many small blocks, each with its own clock,
 # reset and enable: half-filled slices); merge equivalent control sets
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 if {[info exists ::env(TRX_STAGE)] && $::env(TRX_STAGE) eq "host" && !$t79_host_only} { trx_check_boundary "host, after opt_design" }
 # T29 (spec 12.10): the CPU core and the engine's slow-access state run on clk2x, but what the
 # CPU is waiting on (RDY: VIC BA, pause, REU DMA, the cartridge's wait) is a function of clk-domain

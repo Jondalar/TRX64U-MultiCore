@@ -94,7 +94,7 @@ c96e09c963be3dcb603e8370da56f77c2bbe8a22 host/bootrom/crt0.S
 fd3523e28a5e2fdd50f4a75fd2479e2155876dd0 host/bootrom/linker.ld
 2d104fb722d37d4ff8d6144e9916ff5de1daf3d6 host/bootrom/mkpkg.py
 886c4cff075681ba3df1a55db1cf78de51772815 host/bootrom_pkg.vhd
-9082145313caefbc848baa2faba5d84a9784694a host/build.tcl
+89028ffa68c5d8ac9b9e86ce11bd977adbd98dca host/build.tcl
 d5a65f04366891461e58d38243b2b84148215586 host/c64_text.v
 4cdb8cd1053c835810d890651c2f9a5676e2aa13 host/c64u.xdc
 e010adf4a7d960bc0fbe6d3166595b79bc580b32 host/c64u_keyboard.v
@@ -145,7 +145,7 @@ f11973768bbdee0fc071da23a18d35f5eb80f656 host/mem/ovl_font8.mem
 09447c10be5e136bbc82bf68c3c976691d1ef50b host/mig_ddr2.prj
 96c75e3a6565183852b5c488f132be0ce3e567db host/mode_ctl.v
 766f278e0fb29d26256d865bca4c4ef6bb1490cf host/mode_req.v
-876dea50363120b87633dbc7f434a8504cbeab04 host/overlay.v
+4f3808d245a691a4f41643714313b24f7eea0ce1 host/overlay.v
 c42899c664f5e0697503d567c5afdea021bcf9fd host/pal_ram.v
 c5c6c60edd7a004e594f2c5a06ea7d81bab1fff7 host/pins.xdc
 3a36eabee9e1f9765fc8ac424ff0ec190db79aa9 host/pix_layer.v
@@ -180,7 +180,7 @@ b1076de0b4ee32c89b4c283aaf17ce11553e784c host/vic_scaler.v
 d8c80fe00b3a10cc9cc3c88dc5e5a96cca961cc8 tools/patches/gideon/0006-rvlite-mul-pipeline.patch
 5cd51f6b5c452c5aba9b1b8b07c3654214aaebff tools/patches/gideon/0007-rvlite-mul-hold-only-for-a-multiply.patch
 ddc7fa5804e8bd7d1d19178961fcf3906cf20f89 tools/vendor_gideon.sh
-d44fe4d5ebe8553212b0585fd12aaebd2d31323d tools/vivado_lib.tcl
+583e04312064696cdecf5351811614bb08c69aac tools/vivado_lib.tcl
 d9d83bf478f4a1b9407f45add6f7c16ef1099e75 vendor/icepi/6502n/README.md
 56503181e2dc7391aacbdd907c694e035a63da6f vendor/icepi/6502n/alu.vhd
 78f09717c1d4f9766c9682b78418630f43fb2b71 vendor/icepi/6502n/bit_cpx_cpy.vhd

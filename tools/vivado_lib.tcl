@@ -78,6 +78,24 @@ proc trx_check_boundary {when} {
   puts "=== T87 ($when): [llength $const] layer-2 output pins on a constant net: $const"
 }
 
+# T259 D31: the HDMI mode generator's static registers get two clocks, once for every build that has the generator (hout/mtim of
+# host/hdmi_out.v). In every copy of hdmi_timing.v (host, the large cores', the Amigas' FOLLOW copy, c64scpu, c128, neogeo) these registers
+# are assigned only from `m` (which changes only while rst is high: `if (rst) m <= mode`) or from `row` / xact0 / yact0, a register of
+# them, so they settle at most four clocks after rst falls (neogeo: m -> row -> xact0 -> htot_m1 -> fw_m1); the generator starts in the ninth
+# (wait_n == 8). A path that starts at one of them therefore has two clocks (150 MHz pix_mmcm: yact0 -> the audio packet's CE, row -> vtot_m1,
+# run 46298888041 and 46668041090). No -to: a path from them into another clock domain is already untimed (host/pins.xdc, the hdmi_refclk
+# group of set_clock_groups -asynchronous holds pix_mmcm).
+# Not in the list: ce, cx, cy, hc, vc, ph, de, hs, vs, running, aligned and the Amigas' follow logic, which move while it runs.
+# `prefix`: the instance path of the generator. The guard stops the build if the names were not found.
+proc trx_mtim_static {{prefix hout/mtim}} {
+  set names "m|row|vic|gear|hact|vact|hpol|vpol|rate|hfp|hs0|hs1|xact0|htot_m1|vfp_r|vs0|vs1|yact0|vtot_m1|sy_e|ey_e|sx_e|fw_m1"
+  set cells [get_cells -hier -regexp -filter "IS_SEQUENTIAL && NAME =~ \"$prefix/($names)_reg.*\""]
+  puts "=== T259 D31: [llength $cells] static mode registers of $prefix get two clocks"
+  if {[llength $cells] < 20} { error "T259 D31: the static mode registers of $prefix were not found ([llength $cells])" }
+  set_multicycle_path -setup 2 -from $cells
+  set_multicycle_path -hold 1 -from $cells
+}
+
 # sha256 over the given files (contents and names, in the given order) plus
 # free text, cut to 16 hex digits.
 proc trx_hash {files text} {

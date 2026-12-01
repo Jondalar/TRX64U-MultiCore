@@ -359,6 +359,13 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   https://github.com/Jondalar/TRX64U-MultiCore/discussions/172"): one agent per core, each result reviewed before it is merged; the Amiga
   agents take discussion #172 with them (Workbench 640x512 and 320x512 interlace flicker on HDMI, Stocko1): the frame buffer holds both
   fields woven into one frame, so HDMI shows the 512 lines steady and the A/V scan-out averages two of those lines into one.
+- **D31 (Alex, 2026-12-01, after the D29 run went red on timing in the Amiga and the host - the same HDMI paths the PET missed in P7 -
+  translated: "Yes, before we iterate around for hours - do it cleanly once?!").** The 150 MHz HDMI paths that start at the mode's static
+  values are fixed once for every build, not per core when one goes red: (1) one procedure in `tools/vivado_lib.tcl` gives the static
+  mode registers of `hout/mtim` two clocks (they change only while `rst` is high; the generator starts 9 clocks after it falls), with a
+  guard that stops the build if fewer than 20 registers match; `host/build.tcl` and every large core's `build_mono.tcl` call it (the
+  PET's own copy of P7 and the Amigas' of D29 go); (2) a path that does not start at those registers (the host run of 4c1e03ba: the
+  overlay's `y0` / `vy` compare into `line_on` / `started`) gets a register stage in the file and every copy, proven unchanged by its bench.
 
 ### Open questions for Alex
 
@@ -886,29 +893,6 @@ photos in the PR; the last two compare Commodore's 1.2.1 firmware with the C128 
 colour (was black and white), NTSC and PAL-60 stand still with 6 serrated vsync lines (#204), PAL unchanged (an NTSC set cannot decode it).
 This confirms D27 for the C128; the host and the other cores follow (D28 for the host, 0.3.1).
 
-### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
-Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
-way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
-in line." Testing all 18 cores took about 45-60 minutes; the rest follows "today or tomorrow".
-
-- **CPC, C264, A1200 in black and white: expected, not a fault.** The three run a 50 Hz raster only and offer no System Mode (their
-  `desc.toml` has no NTSC choice); their colour system is the raster's rate (`v60 <= ln < 288` in `cpc_avout.v` / `c264_avout.v`,
-  `av_v60 <= av_lines < 288` in `cores/amiga1200/mono/host/top.v`), so they send PAL, and a 1702 decodes NTSC only (the C128's PAL-50 shows
-  the same, D27 board). Colour on such a set would need an NTSC subcarrier on the 50 Hz raster per core (as the C128's NTSC-50): a new option,
-  not a 0.3.0 fix; not decided.
-- **SNES: colour right (60 Hz = NTSC), the picture moves left and right: a fault, cause open.** The core passes the machine's own sync
-  (`cores/snes/mono/host/top.v:1443-1463`: `l2_av_hs/vs/cs` into `av_port`, `av_guard` LINE_MIN 14000). Needed: a short video (a photo
-  does not show movement) and S-Video or composite.
-- **A1200 "aberrations": a fault, not described yet.** Needed: a video or photos.
-- The other cores: open, Rick's next round.
-
-Peer state of 2026-12-01 (D27 on the other two C64 lines): Kawari (`designs/c64_kawari/av_out.v`) already sends NTSC colour for NTSC-50 and
-makes the full RS-170 vertical block (3 lines equalising, 3 broad, 3 equalising); it changes nothing without a board result. TRX64-Ultimate
-(`designs/c64_basic/av_out.v`, the same block) already sends NTSC colour for NTSC-50 and has made the broad part 6 lines at 60 Hz
-(3 + 6 + 3, commit `f286b9e` on `u24-c64re`, PR #12 there, bench green, no board). Rick was asked (PR #205) to try `trx64u.cor` of
-v0.3.0-rc2 (still 3 + 3 + 3) and `trx64uk.cor` v0.1.0 at NTSC, PAL-60 and NTSC-50: if 3 + 3 + 3 stands on the 1702, the 6 broad lines are not
-needed where the equalising pulses are there.
-
 ### D29 build (2026-12-01, on t259-d27, from integration `533aec72f`)
 
 | Item | Change | Evidence |
@@ -943,6 +927,74 @@ Item 4 (the Apple IIe through the host scan-out, D28 point 2): the S bend is the
 What would decide it: a board photo with the Apple IIe running for some minutes (is the foot there in the steady state?) and a `c_show` / `c_h` / `c_stride` readout; or a bench with the app's real sequence (`PX_CTRL` off, `PX_FRONT`, `PX_SIZE`, `PX_STRIDE`, `PX_CTRL` on, then `PX_BACK` per frame) in `host/sim/avrgb` against `pix_layer.v`'s flip.
 
 Item 4, request bench (2026-12-01): `sh host/sim/avrgb/run_rq.sh` (`tb_avrgb_rq.v`, the real `host/av_rgb.v` and `av_port.v`, a fake fetcher that answers every request; about 2.5 min a case, `ci/sims.txt` `avrgb_rq`). Sequence as `Video::write_set` (`coreapp/src/video.cc:10-35`) and `Video::poll` (`:340`) make it, `desc.toml` values: the host menu (960 x 540, stride 1920) first, then `PX_CTRL` off, `PX_KEY`, `PX_FRONT` = buffer 0, `PX_SIZE` 560 x 384, `PX_STRIDE` 1120, three more commits, `PX_CTRL` on, then `PX_BACK` through the ring `0x01D00000 + n x 0x100000` (n = 1, 2, 3, 0 ...) at a phase drifting across the frame. Every request must lie in [shown buffer, + 384 x 1120), its row width within the stride, the shown buffer one of the four, 192 requests a frame. Result: `PASS std 1 vmode 0: 1920 requests, 10 frames, 0 errors`, `std 2 vmode 0` (2304 requests, 12 frames), `std 0 vmode 0`, `std 2 vmode 1`, `std 0 vmode 3` (std 0 = the Apple's 263 x 2080 raster after the menu's 312 x 2016): 0 errors. So `av_rgb.v`'s vertical path does not read past the source's last row for the Apple (560 x 384 is `two_n` with 192 rows, not the fit case: `hs_n` 192 <= `FIT`; the last request reads lines 382 / 383) and the first candidate of the list above, a read beyond `c_h`, is NOT the cause; no change to `host/av_rgb.v`. Not run: the fit path's own range (the menu at 60 Hz, 540 -> 224 rows, steps 2 / 3) is not checked by this bench (it checks the Apple config only). Candidate 1 (`c_show` at once) by reading: `a2_pix.vhd:281-286` names a buffer in `latest` only after its last line is acknowledged, and `Video::poll` writes `PX_BACK` from `latest`, so the A/V path shows a finished buffer; the foot is still unexplained. What is left: candidate 2 (buffer 3 at `0x02000000` not blanked by `Video::init`, `video.cc:284`) and the board readout of `c_show` / `c_h` / `c_stride`.
+
+### D29 build: the Amiga's timing (2026-12-01)
+Pipeline run 46668041090 (4c1e03ba, builder run 3387): `large:amiga` red on timing, `Post Routing Timing Summary | WNS=-0.289 | TNS=-13.561`,
+every pass -0.289 ns; the worst path `hout/mtim/yact0_reg[4]` -> `hout/hdmi_enc/true_hdmi_output.packet_picker_inst/audio_sample_word_packet_reg[2][0][1]/CE`
+(pix_mmcm 6.667 ns, 8 levels, 4 CARRY4, route 60 %) - the HDMI encoder, untouched by D29 (the scan-out's copy moved the placement), the same
+path the PET missed in P7. The fix is the PET's: the static mode registers of `hout/mtim` get two clocks (`set_multicycle_path -setup 2 /
+-hold 1`, a guard if fewer than 20 match) in `cores/amiga/mono/build_mono.tcl` and `cores/amiga1200/mono/build_mono.tcl`. The Amiga copy of
+`hdmi_timing.v` (FOLLOW = 1, T188 D3) assigns these registers only from `m`, which changes only while `rst` is high, as the host's.
+
+### D31 build (2026-12-01)
+
+**1. `trx_mtim_static` (`tools/vivado_lib.tcl`).** One procedure replaces the PET's and the Amigas' inline blocks. It takes every sequential
+cell `<prefix>/(m|row|vic|gear|hact|vact|hpol|vpol|rate|hfp|hs0|hs1|xact0|htot_m1|vfp_r|vs0|vs1|yact0|vtot_m1|sy_e|ey_e|sx_e|fw_m1)_reg*`
+(`prefix` = `hout/mtim`), prints the count, stops the build if fewer than 20 match, and sets `-setup 2` / `-hold 1` from them. Count to
+expect: one cell per bit, about 330 before Vivado trims (m 4, row 105, rate 32, the porches, origins and totals 11-13 each, sx_e / fw_m1 13);
+not measured, no Vivado run here: the first run prints it (`=== T259 D31: N static mode registers of hout/mtim get two clocks`).
+
+Proof that the names are static, read in every copy of `hdmi_timing.v` (host and the copies of c264, cpc, diag, nes, pet, snes, zx, zxnext,
+ddt_mandel are byte-identical to `host/hdmi_timing.v` in the lines that assign them; amiga and amiga1200 add `vs0m1` / `vs1m1` and the follow
+logic; c128 and neogeo take `vtot_m1` (neogeo also `htot_m1`, `ey_e`) from `yact0` / `xact0`; c64scpu declares `htot_m1` / `vtot_m1` as
+outputs): `m` is assigned only in `if (rst) m <= mode;`; `row <= hm_row(m)`; `vic gear hact vact hpol vpol` and the porch / origin / total
+registers from `row` (or, in c128 and neogeo, from `yact0` / `xact0`, which come from `row`); `rate` from `m`; `sx_e`, `fw_m1` from
+`xact0`, `gear`, `htot_m1`. The longest chain is m -> row -> xact0 -> htot_m1 / sx_e (neogeo): four registers, so they settle at most
+4 clocks after `m` changed, i.e. after rst fell, and `running` is set in the ninth clock (`wait_n == 8`). No name had to be taken out.
+`vfp_r` is declared and never assigned in the host copy (no cell, no match). Not in the list because they move while the generator runs:
+`ce`, `cx`, `cy`, `hc`, `vc`, `ph`, `de`, `hs`, `vs`, `running`, `aligned`, the Amigas' follow registers (`fe`, `age`, `pad`, `skip`, `cs`, ...); the
+Amigas' `vs0m1`, `vs1m1`, `s_a`, `s_set` are derived from the same row and would qualify but are not matched (no failing path known).
+
+Callers (right after `opt_design -control_set_merge`, `vivado_lib.tcl` is sourced at the top of each): `host/build.tcl`, and the
+`mono/build_mono.tcl` of amiga, amiga1200, c128, c264, c64scpu, cpc, diag, neogeo, nes, pet, snes, zx, zxnext (13). The PET's and the Amigas'
+inline blocks are gone. Not called: `cores/ddt_mandel` - its generator is `hd/mtim` (not `hout/mtim`), `MODE` is the constant 2 which equals
+the register's initial value, so Vivado may fold the registers away and the guard of 20 could stop a build that has no such path; no run of
+it went red on this.
+
+**2. The host's own path (run 46668041090, host stage, -0.189 / -0.201 ns).** `host/overlay.v`: `started` / `line_on` at `cx_in == 32`
+compared `cy_in >= yact0 && cy_in - yact0 == y0` in one clock. Now three registers (`vy_r`, `ge_r`, `hit_r`, `host/overlay.v:163-172`, all
+under `ce`) compute it from `cy_in`, `yact0` and `y0`, which are stable for the whole line (`cy_in` changes at `cx_in == 0`; `y0` settles a few
+pixels after the frame start, `yact0` is static), and `started` / `line_on` read `hit_r` (`:190-192`). The same pixel: the value `hit_r` holds
+at `cx_in == 32` is the combinational value of the old compare. `c64_text.v`'s `line_on` (`act && line_ok && want`) is a three-register AND: no
+change. The 13 copies carry the same lines (only the font paths differ); `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`;
+`tools/host_pin.sh --update` / `--check`: `host pin: the host is unchanged (334 files)`.
+
+Bench: `sh host/sim/ovl_geom/run.sh 0 2 7` (`ci/sims.txt` `ovl_geom`; its `tb_ovl_geom.v` takes the overlay's first and last line and the text's from
+the mode row, `chk(miny[0] == e_y0 ...)`, so `line_on` / `started` decide it). Before: `OVL_GEOM mode 0 PASS` (overlay y 18..557), `mode 2 PASS` (y 0..1079), `mode 7 PASS` (y 90..629). After: the same three PASS lines with the same pixel counts and edges (388800 / 2073600 / 518400 overlay pixels), `OVL_GEOM ALL PASS`. A shifted box fails it: `hit_r`
+compared with `y0 + 1` (mutant, mode 2): `FAIL overlay top edge: 1, expected 0`, `FAIL overlay pixels: 2071680, expected 2073600`, `OVL_GEOM mode 2 FAIL`. Modes 1, 6, 8-11 not run.
+
+### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
+Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
+way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
+in line." Testing all 18 cores took about 45-60 minutes; the rest follows "today or tomorrow".
+
+- **CPC, C264, A1200 in black and white: expected, not a fault.** The three run a 50 Hz raster only and offer no System Mode (their
+  `desc.toml` has no NTSC choice); their colour system is the raster's rate (`v60 <= ln < 288` in `cpc_avout.v` / `c264_avout.v`,
+  `av_v60 <= av_lines < 288` in `cores/amiga1200/mono/host/top.v`), so they send PAL, and a 1702 decodes NTSC only (the C128's PAL-50 shows
+  the same, D27 board). Colour on such a set would need an NTSC subcarrier on the 50 Hz raster per core (as the C128's NTSC-50): a new option,
+  not a 0.3.0 fix; not decided.
+- **SNES: colour right (60 Hz = NTSC), the picture moves left and right: a fault, cause open.** The core passes the machine's own sync
+  (`cores/snes/mono/host/top.v:1443-1463`: `l2_av_hs/vs/cs` into `av_port`, `av_guard` LINE_MIN 14000). Needed: a short video (a photo
+  does not show movement) and S-Video or composite.
+- **A1200 "aberrations": a fault, not described yet.** Needed: a video or photos.
+- The other cores: open, Rick's next round.
+
+Peer state of 2026-12-01 (D27 on the other two C64 lines): Kawari (`designs/c64_kawari/av_out.v`) already sends NTSC colour for NTSC-50 and
+makes the full RS-170 vertical block (3 lines equalising, 3 broad, 3 equalising); it changes nothing without a board result. TRX64-Ultimate
+(`designs/c64_basic/av_out.v`, the same block) already sends NTSC colour for NTSC-50 and has made the broad part 6 lines at 60 Hz
+(3 + 6 + 3, commit `f286b9e` on `u24-c64re`, PR #12 there, bench green, no board). Rick was asked (PR #205) to try `trx64u.cor` of
+v0.3.0-rc2 (still 3 + 3 + 3) and `trx64uk.cor` v0.1.0 at NTSC, PAL-60 and NTSC-50: if 3 + 3 + 3 stands on the 1702, the 6 broad lines are not
+needed where the equalising pulses are there.
 
 ### D30 build (plan) (2026-12-01, on t259-d30; the common part is built, the per-core work is planned)
 
