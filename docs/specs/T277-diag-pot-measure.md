@@ -126,3 +126,16 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
 2. S6: nothing plugged: photograph the home page. S3: 1351 in port 1, move it slowly left-right and up-down: photograph at three positions. S4: the same in port 2. S5: paddles in port 1, then port 2, turn from end to end: photograph at both ends. S7: a CD32 pad in port 2 (idle, then blue held): photograph both.
 3. S8: run the test `tests/pot.toml` (task "Pick a test and run it"): it walks the six DIS / ADJ settings; at each, move the 1351 or turn the paddle and photograph the screen, then YES. Send the photos and `results/pot_<time>.txt` from the SD card.
 4. What to look for: a setting where the count moves with the device is a setting that discharges. If every setting shows `--` or the same constant for a device, say so and which port.
+
+### Board 2026-12-01: Elrondo46, a real 1351 (#146, merged diag build, `diag.cor` sha256 61539cf2)
+
+- S3, S8 port 1 (`results/pot_20261201-194042.txt`, attached to #146): the counts move on X1 (c0) and Y1 (c1) in the three settings with
+  DIS low; X2 / Y2 stay at no crossing. Setting 1 (DIS low, ADJ open): X1 175 `[79..186]`, Y1 71 `[71..184]`; setting 2 (ADJ low): X1 112
+  `[67..178]`, Y1 30 `[30..30]`; setting 3 (ADJ high): X1 136 `[92..195]`, Y1 128 `[73..164]`. Settings 4-6 (DIS high): no crossing on any
+  line; the comparator levels at the end of the discharge `c0 0 c1 1 c2 0 c3 0`. Elrondo: "I have a signal for 3 first settings, with
+  values changing in port 1. 1351 real mouse".
+- S4 port 2 (his statement, no file; translated from French): "it also works on port 2, the values match but this time on X2 Y2 ... The
+  only thing to look at is why it does not trigger correctly in the cores."
+- So: the names c0..c3 = X1 Y1 X2 Y2 hold; DIS low is the discharge (DIS high discharges nothing); the 1351's range (about 64-191) arrives
+  at the FPGA in both ports with ADJ open. The fault of #146 is in the POT paths of the C128, the c64scpu and the VIC-20 (part 2, D3).
+  Not run: S5 (paddles), S6 (nothing plugged, photo), S7 (CD32 pad).
