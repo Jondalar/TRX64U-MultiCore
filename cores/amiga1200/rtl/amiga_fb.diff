@@ -6,11 +6,17 @@
 < // Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
 ---
 > // Input: the raw 15 kHz stream of Denise (this copy: 24 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
-10c10
+8,10c8,12
+< // to two rows (the layer scales both axes alike, so the lines are doubled here); in an interlaced screen each
+< // field is shown alone, the odd field one row lower ("bob").
 < // Pixels are packed little endian, 8 pixels to a 128-bit word, 90 words to a row. A line is assembled in a
 ---
+> // to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced screen (lace) the two fields are woven
+> // into one frame (T259 D30, discussion 172): a line of the field with field1 = f is written to the one row 2 y + f only, both fields go into the same
+> // buffer (the first field of a pair takes wb_idx and toggles frame_start_tgl, the second keeps the buffer and, with its lines written, toggles
+> // frame_done_tgl), so the layer shows the 2 x 270 rows steady. The rows of the field not yet written hold the previous frame's.
 > // Pixels are packed little endian (this copy: see T136 below for the packing). A line is assembled in a
-13a14,20
+13a16,22
 > // T97 5.10 (this file is the A1200's own copy, cores/amiga1200/rtl/amiga_fb.diff): the crop window is not fixed. Where it starts (skip_x hires
 > // pixels after hblank, skip_y lines after vblank) and how big it is (cols_w words of 8 pixels, lines) are registers the application writes
 > // (it lands at the top left of the 720 x 540 buffer; the application sizes and positions the pixel layer) (amiga_regs 0D0..), quasi static in sys_clk; their defaults are the numbers of
@@ -18,12 +24,12 @@
 > // clears the buffers when it moves the window. A line the source ends before the window is full is padded with black.
 > // T136 (this copy): Lisa's 8 bits per channel, one 32-bit pixel {8'h00, R, G, B} (the A1200 pixel layer's format 2), 4 pixels to a
 > // 128-bit word, 180 words to a row of 720 (cols_w stays in units of 8 pixels: two words); the line buffer holds two rows of up to 256 words.
-22a30,33
+22a32,35
 >     input  wire [8:0]  skip_x,
 >     input  wire [7:0]  skip_y,
 >     input  wire [6:0]  cols_w,
 >     input  wire [8:0]  lines,
-26,28c37,39
+26,28c39,41
 <     input  wire [3:0]  r,
 <     input  wire [3:0]  g,
 <     input  wire [3:0]  b,
@@ -31,23 +37,33 @@
 >     input  wire [7:0]  r,
 >     input  wire [7:0]  g,
 >     input  wire [7:0]  b,
-59,60c70,71
+37c50,51
+<     output reg         frame_done_tgl = 1'b0,
+---
+>     output reg         frame_done_tgl = 1'b0,                  // a frame is complete in the buffer: a doubled frame, or the second field of a woven pair
+>     output reg         field_done_tgl = 1'b0,                  // every field or frame is complete (the host's frame event: the field rate in an interlaced screen)
+57a72,75
+>     reg        f_lace = 1'b0, f_f1 = 1'b0;            // lace and field1 as this frame started
+>     reg        pair_open = 1'b0, first_f1 = 1'b0;     // a first field is in the buffer fwb (written, not completed), its field1
+>     reg        second = 1'b0;                         // this frame is the second field of the pair
+>     reg        ln_dbl = 1'b1;
+59,60c77,78
 <     reg [2:0]  pk = 3'd0;
 <     reg [6:0]  grp = 7'd0;
 ---
 >     reg [1:0]  pk = 2'd0;
 >     reg [7:0]  grp = 8'd0;
-62c73
+62c80
 <     reg [127:0] lb [0:255];
 ---
 >     reg [127:0] lb [0:511];
-65a77
+65a84
 >     reg [7:0]  ln_last = 8'd179;
-73c85
+73c92
 <     wire [15:0] rgb565 = {r, r[3], g, g[3:2], b, b[3]};
 ---
 >     wire [31:0] px32 = {8'h00, r, g, b};
-77,78c89,95
+77,78c96,102
 <     wire        win_new = in_frame & ~vblank & (ly_new >= SKIP_Y) & (ly_new < SKIP_Y + LINES);
 <     wire        in_col = (xcnt >= SKIP_X) && (xcnt < SKIP_X + COLS);
 ---
@@ -58,11 +74,24 @@
 >     wire [7:0]  grp_n = grp + 8'd1;
 >     wire [7:0]  words = {cols_w, 1'b0};               // words of 4 pixels in the window
 >     wire        row_full = (pk == 2'd0) && (grp == words);    // the window is complete
-93c110
+85,86c109,117
+<                 in_frame <= enable; ly <= 10'h3FF; fwb <= wb_idx; cap <= 1'b0; tail <= 1'b0;
+<                 frame_start_tgl <= ~frame_start_tgl;
+---
+>                 in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
+>                 f_lace <= lace; f_f1 <= field1;
+>                 if (lace && pair_open && field1 != first_f1) begin     // the opposite field of the open pair: the same buffer
+>                     second <= 1'b1; pair_open <= 1'b0;
+>                 end else begin                        // a doubled frame, or the first field of a pair
+>                     second <= 1'b0; fwb <= wb_idx;
+>                     frame_start_tgl <= ~frame_start_tgl;
+>                     pair_open <= lace & enable; first_f1 <= field1;
+>                 end
+93c124
 <                 xcnt <= 12'd0; phase <= 1'b0; pk <= 3'd0; grp <= 7'd0;
 ---
 >                 xcnt <= 12'd0; phase <= 1'b0; pk <= 2'd0; grp <= 8'd0; tail <= 1'b0;
-98,102c115,120
+98,102c129,134
 <                 acc <= {acc[127:112], acc[127:16]};
 <                 pk <= pk + 3'd1;
 <                 if (pk == 3'd7) begin
@@ -75,7 +104,7 @@
 >                     lb[{half, grp}] <= {32'h0000, acc[127:32]};
 >                     grp <= grp_n;
 >                     if (grp_n == words) tail <= 1'b0;
-108,112c126,130
+108,112c140,144
 <                     acc <= {rgb565, acc[127:16]};
 <                     pk <= pk + 3'd1;
 <                     if (pk == 3'd7) begin
@@ -87,7 +116,7 @@
 >                     if (pk == 2'd3) begin
 >                         lb[{half, grp}] <= {px32, acc[127:32]};
 >                         grp <= grp + 8'd1;
-118,120c136,138
+118,120c150,152
 <                 if (pk != 3'd0) tail <= 1'b1;         // the window is wider than the line (the Minimig's line holds 753 hires
 <             end                                       // pixels after its blanking, the window needs 756): never leave a word unwritten
 <             if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) begin   // line complete: hand it to the ui side
@@ -95,43 +124,57 @@
 >                 if (!row_full) tail <= 1'b1;          // the window reaches past the line (the Minimig's line holds 753 hires
 >             end                                       // pixels after its blanking): pad it with black, never leave a word unwritten
 >             if ((le && cap && row_full) || (tail && hblank && pk == 2'd3 && grp_n == words)) begin   // line complete: hand it to the ui side
-123c141
+123c155,156
 <                 ln_row <= {cap_ly - SKIP_Y[9:0], 1'b0} + ((lace && field1) ? 10'd1 : 10'd0);
 ---
->                 ln_row <= {cap_ly - {2'd0, skip_y}, 1'b0} + ((lace && field1) ? 10'd1 : 10'd0);
-124a143
+>                 ln_row <= {cap_ly - {2'd0, skip_y}, 1'b0} + ((f_lace && f_f1) ? 10'd1 : 10'd0);
+>                 ln_dbl <= ~f_lace;
+124a158
 >                 ln_last <= (cols_w == 7'd0) ? 8'd0 : words - 8'd1;
-142c161
+131,132c165,169
+<             frame_done_tgl <= ~frame_done_tgl;
+<             frames <= frames + 16'd1;
+---
+>             field_done_tgl <= ~field_done_tgl;
+>             if (!f_lace || second) begin
+>                 frame_done_tgl <= ~frame_done_tgl;
+>                 frames <= frames + 16'd1;
+>             end
+142c179
 <     reg [7:0]  rd_a = 8'd0;
 ---
 >     reg [8:0]  rd_a = 9'd0;
-144c163
+144c181
 <     reg [6:0]  ug = 7'd0;
 ---
 >     reg [7:0]  ug = 8'd0;
-148a168
+145a183
+>     reg        u_dbl = 1'b1;                          // the line goes to two rows (not interlaced)
+148a187
 >     reg [7:0]  u_last = 8'd179;
-154,155c174,175
+154,155c193,194
 <     // 720 words per row: 512 + 128 + 64 + 16
 <     wire [26:0] row_w = ({17'd0, cur_row} << 9) + ({17'd0, cur_row} << 7) + ({17'd0, cur_row} << 6) + ({17'd0, cur_row} << 4);
 ---
 >     // 1,440 16-bit words per row (720 pixels of 4 bytes): 1024 + 256 + 128 + 32
 >     wire [26:0] row_w = ({17'd0, cur_row} << 10) + ({17'd0, cur_row} << 8) + ({17'd0, cur_row} << 7) + ({17'd0, cur_row} << 5);
-164c184
+164c203
 <             u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; rep <= 1'b0; ug <= 7'd0;
 ---
->             u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; u_last <= ln_last; rep <= 1'b0; ug <= 8'd0;
-171c191
+>             u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; u_last <= ln_last; u_dbl <= ln_dbl; rep <= 1'b0; ug <= 8'd0;
+171c210
 <                 a_data <= lb_q; a_addr <= buf_w + row_w + {17'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
 ---
 >                 a_data <= lb_q; a_addr <= buf_w + row_w + {16'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
-176,177c196,197
+176,178c215,217
 <             if (ug == 7'd89) begin
 <                 ug <= 7'd0;
+<                 if (!rep) begin rep <= 1'b1; us <= U_RD; end
 ---
 >             if (ug == u_last) begin
 >                 ug <= 8'd0;
-180c200
+>                 if (!rep && u_dbl) begin rep <= 1'b1; us <= U_RD; end
+180c219
 <             end else begin ug <= ug + 7'd1; us <= U_RD; end
 ---
 >             end else begin ug <= ug + 8'd1; us <= U_RD; end
