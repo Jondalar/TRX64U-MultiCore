@@ -26,6 +26,7 @@ Origin, licence as the files state it and our changes, per block: [PROVENANCE.md
 | Amstrad CPC (Amstrad_MiSTer) | `cores/cpc/rtl` | GPL-2.0 or later | two files without licence text, see NOTICE |
 | C16 / Plus 4 (C16Nano) | `cores/c264/rtl` | GPL-3.0 or later; T65 BSD-style | |
 | Amiga 500 / 1200 (NanoMig) | `cores/amiga/rtl`, `cores/amiga1200/rtl` | mostly GPL-3.0 or later; FX68K GPL-3.0; TG68K LGPL-3.0 or later | files without licence text, see NOTICE |
+| Defender (MiSTer-devel Arcade-Defender_MiSTer: Dar, John E. Kent, Peter Wendrich) | `cores/defender/rtl/src` | Dar's files (`defender.vhd`, `williams_sound_board.vhd`): educational / non-commercial use only, no ROMs, as written in their headers and quoted in `cores/defender/DAR-NOTICE`; Kent's CPU and PIA: GPL; glue written for this project: GPL-3.0-or-later (the combination with Dar's files is under Dar's terms, with the written permission of the host's author, `cores/defender/PROVENANCE.md`) | rtl/NOTICE, DAR-NOTICE |
 | Apple //e (NanoApple2) | `cores/apple2/rtl` | GPL-3.0 as declared by the repository; credit lines only in several files | see NOTICE |
 | VIC-20 (VIC20Nano) | `cores/vc20/rtl` | GPL-3.0 as a repository; three files carry "Replay hardware only" headers; T65 BSD-style | see NOTICE |
 | Atari 800 XL (Atari800_MiSTer) | `cores/atari800/rtl` | upstream headers: non-commercial use, contact the author for other use; three LGPL files | see NOTICE |
