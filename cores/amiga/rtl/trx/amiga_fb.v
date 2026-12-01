@@ -38,6 +38,7 @@ module amiga_fb #(
     input  wire [1:0]  wb_idx,                       // the buffer to write the next frame into (quasi static)
     output reg         frame_start_tgl = 1'b0,
     output reg         frame_done_tgl = 1'b0,
+    output reg         field_tgl = 1'b0,             // toggles when every field is complete in the DDR2 (the machine's field rate: 50 / 60 Hz, also in interlace)
     output reg  [15:0] frames = 16'd0,
     output reg  [15:0] overruns = 16'd0,
     // ui_clk: writes to the e_ port (via amiga_eport client A)
@@ -138,6 +139,7 @@ module amiga_fb #(
         // frame done: all lines written (acknowledged by the ui side)
         if (waiting_last && ack_s[1] == ln_tgl) begin
             waiting_last <= 1'b0;
+            field_tgl <= ~field_tgl;
             if (l_lace && !pair_open) pair_open <= 1'b1;      // the first field of a pair: the buffer is not complete yet
             else begin
                 pair_open <= 1'b0;

@@ -1404,6 +1404,8 @@ module top #(
     wire        gt_ready, video_locked_s;
     // The A/V port shows the scan-out of the frame buffer (hdmi_out.v av_rgb) at all times; av_v60 is the machine's rate, below.
     reg         av_v60 = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] av_v60_c = 2'b00;   // av_v60 (sys_clk) taken into cpu_clk, where av_rgb reads the standard
+    always @(posedge cpu_clk) av_v60_c <= {av_v60_c[0], av_v60};
     wire        l2_av_hs, l2_av_vs;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
@@ -1423,7 +1425,7 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
-        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB), .av_v60(av_v60), .vmode_sys(vmode_sys),
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB), .av_v60(av_v60_c[1]), .vmode_sys(vmode_sys),
         .core_fr_tgl(drive_dbg[255]),                // T188 D3: the Amiga core's frame event (layer2_amiga.v drive_dbg[255])
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );

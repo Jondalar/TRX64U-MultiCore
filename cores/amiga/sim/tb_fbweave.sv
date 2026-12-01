@@ -3,7 +3,7 @@
 // store. Checked: without lace every line is in rows 2 y and 2 y + 1 and one start and one done toggle come per frame; with lace
 // the line y of field f is in row 2 y + f only, both fields are in the buffer the first field took (wb_idx moves in between), one
 // start toggle per pair, the done toggle only after the second field, and a pair that begins with the odd field is the same; a
-// field with lace turned off in between completes the pair as a doubled one.
+// field toggle: one per field; a field with lace turned off in between completes the pair as a doubled one.
 `timescale 1ns / 1ps
 module tb_fbweave;
     reg clk = 1'b0;
@@ -11,13 +11,13 @@ module tb_fbweave;
     reg hblank = 1'b1, vblank = 1'b1, lace = 1'b0, field1 = 1'b0;
     reg [3:0] r = 4'd0, g = 4'd0, b = 4'd0;
     reg [1:0] wb_idx = 2'd0;
-    wire fstart, fdone;
+    wire fstart, fdone, ftgl;
     wire a_valid;
     wire [26:0] a_addr;
     wire [127:0] a_data;
     amiga_fb #(.FB_BASE_W(27'd0), .BUF_STRIDE_W(27'h80000)) dut (
         .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
-        .enable(1'b1), .quiet(), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .frames(), .overruns(),
+        .enable(1'b1), .quiet(), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(),
         .ui_clk(clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
 
     // the row store: pixel 0 of every row of the three buffers, and how often the row was written
@@ -37,11 +37,12 @@ module tb_fbweave;
         begin cr = y[3:0]; cg = {f, y[6:4]}; cb = {2'b10, y[8:7]}; col = {cr, cr[3], cg, cg[3:2], cb, cb[3]}; end
     endfunction
 
-    integer errors = 0, nline, starts = 0, dones = 0;
-    reg fs_q = 1'b0, fd_q = 1'b0;
+    integer errors = 0, nline, starts = 0, dones = 0, fields = 0;
+    reg fs_q = 1'b0, fd_q = 1'b0, ft_q = 1'b0;
     always @(posedge clk) begin
         if (fstart !== fs_q) begin starts = starts + 1; fs_q = fstart; end
         if (fdone !== fd_q) begin dones = dones + 1; fd_q = fdone; end
+        if (ftgl !== ft_q) begin fields = fields + 1; ft_q = ftgl; end
     end
     task check(input ok, input [8*80-1:0] what);
         if (!ok) begin errors = errors + 1; $display("FAIL %0s", what); end
@@ -83,7 +84,7 @@ module tb_fbweave;
             if (bad != 0) $display("  buffer %0d: %0d of 540 rows wrong", bn, bad);
         end
     endtask
-    integer s0, d0, w0;
+    integer s0, d0, w0, f0;
     initial begin
         repeat (100) @(posedge clk);
         // 1. no interlace: doubled lines, one start and one done a frame, buffer 0
@@ -92,11 +93,12 @@ module tb_fbweave;
         check(starts - s0 == 1 && dones - d0 == 1, "non-lace: one start, one done");
         check_buf(0, 1'b0, 0, "non-lace: every line in rows 2y and 2y+1");
         // 2. interlace, the even field first, into buffer 1; wb_idx moves to 2 after the first field began
-        wb_idx = 2'd1; s0 = starts; d0 = dones;
+        wb_idx = 2'd1; s0 = starts; d0 = dones; f0 = fields;
         field(1'b1, 1'b0); wb_idx = 2'd2; settle;
         check(starts - s0 == 1, "lace pair 1: start toggled by the first field");
         check(dones - d0 == 0, "lace pair 1: no done after the first field");
         field(1'b1, 1'b1); settle;
+        check(fields - f0 == 2, "lace pair 1: the field toggle (HDMI follow) comes every field, twice a pair");
         check(starts - s0 == 1, "lace pair 1: the second field did not start a buffer");
         check(dones - d0 == 1, "lace pair 1: one done after the second field");
         check_buf(1, 1'b1, 0, "lace pair 1: even field on even rows, odd on odd");
