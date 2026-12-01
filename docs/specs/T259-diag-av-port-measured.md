@@ -158,6 +158,7 @@ Scenario: S6 fits
 | S15 | D30 | bench per core: the core's `av_rgb.v` copy with the core's real buffer values (address, size, stride, format, as its app writes them) and its frame rate: every request inside the shown buffer, every output line nominal, 3 / 6 broad lines, the standard by the rate; the old retimer path gone or unused |
 | S16 | D30 | build: every changed core routes (the pipeline's bitstream job), LUT/FF/BRAM per core against its last green run; the Neo Geo fits or D26 stands, with the report line |
 | S17 | D30 | board (Rick, the 1702; Alex, the Sony): SNES, NES, A500, A1200, CPC, C264, ZX, ZX Next, PET, Neo Geo (if built) show the game picture steady in S-Video and composite; the menu over it and back |
+| S18 | D32 | bench: `av_rgb.v` with the setting Auto / NTSC / PAL at 50 Hz and 60 Hz: av_port's colour system as set (Auto = the old rule), nothing else of the signal changes; app unit: the row writes the bits, per core, Auto by default; board (Rick, the 1702): CPC, C264, A1200 in colour with NTSC |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -366,6 +367,16 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   guard that stops the build if fewer than 20 registers match; `host/build.tcl` and every large core's `build_mono.tcl` call it (the
   PET's own copy of P7 and the Amigas' of D29 go); (2) a path that does not start at those registers (the host run of 4c1e03ba: the
   overlay's `y0` / `vy` compare into `line_on` / `started`) gets a register stage in the file and every copy, proven unchanged by its bench.
+- **D32 (Alex, 2026-12-01, translated: "God, yes! Please. At least try to output a proper picture in every core." - after the
+  coordinator had promised with D30 that the frame buffer frees the colour system from the rate, and then built D30 with D8's colour
+  rule unchanged, so the CPC, C264 and A1200 stayed black and white on an NTSC set).** The A/V colour system is a setting of its own,
+  independent of the rate, for every picture that comes out of `av_rgb.v`: the host (its menu and the DFX cores apple2, atari800,
+  vc20), the PET and the D30 large cores. Values: Auto (D8 and D27 as before: PAL at 50 Hz, NTSC at 60 Hz and for the System Mode
+  NTSC-50), NTSC (every raster in NTSC colour: a 50 Hz raster goes out as NTSC-50, the signal Rick's 1702 showed in colour and steady,
+  D27 board), PAL (every raster in PAL colour). The rate stays the machine's (D8); only the colour system is chosen. Default Auto. A row
+  of the core app's A/V settings (generic, the core's TOML; no per-core C, T192 D24) and of the host's, stored per core. The C128 and the
+  C64SCPU keep their own A/V path and their System Mode (NTSC-50 already gives NTSC colour there). Built on `t259-d30` before its
+  first push, so the pipeline builds once.
 
 ### Open questions for Alex
 
