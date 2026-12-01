@@ -155,6 +155,9 @@ Scenario: S6 fits
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
 | S12 | D24 | bench: a machine that stalls (NES-like without catch-up: light, heavy, a two-field pause; Amiga-like with catch-up and lost ticks; the small distributed ring of the SNES and Neo Geo): every output line has the replay's length, the samples come out complete and in order, blank lines only before the stream's vsync, the replay starts again after a pause | `ci/sims.txt` (`cores/nes/sim/run_retime.sh`) |
 | S13 | D24 | board: the NES, SNES, Neo Geo and ZX Next scrolling without sideways lines, the A500 and A1200 game picture steady (no black, no flashing), RGB and composite, the Sony and the 1702 | board |
+| S15 | D30 | bench per core: the core's `av_rgb.v` copy with the core's real buffer values (address, size, stride, format, as its app writes them) and its frame rate: every request inside the shown buffer, every output line nominal, 3 / 6 broad lines, the standard by the rate; the old retimer path gone or unused |
+| S16 | D30 | build: every changed core routes (the pipeline's bitstream job), LUT/FF/BRAM per core against its last green run; the Neo Geo fits or D26 stands, with the report line |
+| S17 | D30 | board (Rick, the 1702; Alex, the Sony): SNES, NES, A500, A1200, CPC, C264, ZX, ZX Next, PET, Neo Geo (if built) show the game picture steady in S-Video and composite; the menu over it and back |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -339,6 +342,19 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   into 0.3.0 final, not 0.3.1: D27 in every place that makes its own sync (the C64SCPU's `c64scpu_avout.v`, the host's `av_rgb.v` and
   every core's copy of it, the NTSC-50 colour where a core offers that System Mode), the host menu's right edge and the Apple IIe's
   picture (D28 points 1 and 2), and `cores/common/av_port.v`'s comments on D8. The `.txp` of T271 stays in 0.3.1 (T271 D6).
+- **D30 (Alex, 2026-12-01, after Rick's first look at all 18 cores on a 1702 - CPC, C264, A1200 black and white, the SNES moving
+  sideways, the A1200 "aberrations" - translated: "Good, then I decide that we do it that way. Rebuild!").** The game picture of every
+  large core other than the C128 and the C64SCPU goes to the A/V port through the frame buffer, not through the machine's raster: the
+  core's copy of `av_rgb.v` scans out the buffer the HDMI path shows (the core's pixel writer `*_pixw.v` / `amiga_fb.v`), at all times,
+  game and menu, with its own raster (the host's: 312 / 263 lines, the nominal line per System Mode clock, 3 / 6 broad lines, the window
+  of D22, the colour system of D8 and D27). The cores: amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet (already so), zx, zxnext.
+  Supersedes for them the D8 amendment of 2026-11-27 (the analogue output carries the machine's own raster), D21's "the native raster
+  stays the game's picture" and D24's retimer (it goes where the scan-out replaces it). Accepted with the decision: one frame of delay;
+  where the machine's rate is not exactly 50 / 60 Hz a frame is shown twice or dropped now and then (SNES 60.1 Hz about every 10 s, PAL
+  Amiga 49.92 Hz about every 13 s); the Amiga's interlace goes out as one field (two lines averaged, as the host menu's tall source);
+  31 kHz modes reach the TV as 15 kHz. The output standard is 50 Hz or 60 Hz by the machine's rate (std 0, as the host does for a
+  frame-buffer core). The Neo Geo: D26 stands unless the scan-out fits where the 4096 ring did not (the retimer's room comes free); the
+  build says which. The C128 and the C64SCPU keep their VIC raster (D27, board-proven on the 1702).
 
 ### Open questions for Alex
 
