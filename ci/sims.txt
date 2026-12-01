@@ -147,8 +147,19 @@
 3|atari_disk_slow|7200|sh cores/atari800/sim/disk/run.sh slow
 2|nes_l2|900|sh cores/nes/sim/run_l2.sh
 1|nes_padswap|300|sh cores/nes/sim/run_padswap.sh
-# T259 D24 S12 (iverilog, about 11 min): av_retime against stalling machines, 10 variants; the six copies must equal cores/nes/trx/av_retime.v
-2|av_retime|1800|sh cores/nes/sim/run_retime.sh
+# T259 D30 S15 (iverilog, per core): the A/V scan-out of each large core's av_rgb copy with the core's frame buffer values, host/sim/avrgb/run_rq.sh CORE=<core>
+2|snes_avscan|1800|sh cores/snes/sim/run_avscan.sh
+2|nes_avscan|1800|sh cores/nes/sim/run_avscan.sh
+2|zx_avscan|1800|sh cores/zx/sim/run_avscan.sh
+2|zxnext_avscan|1800|sh cores/zxnext/sim/run_avscan.sh
+2|cpc_avscan|1800|sh cores/cpc/sim/run_avscan.sh
+2|c264_avscan|1800|sh cores/c264/sim/run_avscan.sh
+2|neogeo_avscan|1800|sh cores/neogeo/sim/run_avscan.sh
+2|amiga_avscan|1800|sh cores/amiga/sim/run_avscan.sh
+2|amiga1200_avscan|1800|sh cores/amiga1200/sim/run_avscan.sh
+# T259 D30 S15 / discussion 172: amiga_fb weaves the two fields of an interlaced screen into one buffer (A500 and the A1200's own copy)
+1|amiga_fbweave|600|sh cores/amiga/sim/run_fbweave.sh
+1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
 1|null_regs|300|sh cores/null/sim/run.sh
 # T103 c64u (iverilog, seconds): the core's cw_* window (c64u_io + c64u_sys, the cartridge descriptor included); its mutation controls must end in FAIL.
