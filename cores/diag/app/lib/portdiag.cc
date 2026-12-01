@@ -73,11 +73,23 @@ static const char *pot_pair(CoreCtx *c, int k, char *buf, int n)
         snprintf(buf, n, "off (panel POT: Enable)");
         return buf;
     }
-    uint8_t fnd = (uint8_t)c->io->rd(PD_POT_FOUND);
+    // the flags and the two counts of one period: read again when the period count moved during the reads (at most three times)
+    uint8_t fnd = 0;
+    unsigned cnt[2] = {0, 0};
+    for (int t = 0; t < 3; t++) {
+        unsigned p0 = c->io->rd(PD_POT_PERIODS) & 0xFF;
+        fnd = (uint8_t)c->io->rd(PD_POT_FOUND);
+        for (int j = 0; j < 2; j++) {
+            cnt[j] = c->io->rd(PD_POT_CNT + (uint16_t)(2 * k + j)) & 0xFF;
+        }
+        if ((c->io->rd(PD_POT_PERIODS) & 0xFF) == p0) {
+            break;
+        }
+    }
     int o = 0;
     for (int j = 0; j < 2; j++) {
         int i = 2 * k + j;
-        unsigned v = c->io->rd(PD_POT_CNT + (uint16_t)i) & 0xFF;
+        unsigned v = cnt[j];
         char num[8];
         if (fnd & (1 << i)) {
             snprintf(num, sizeof(num), "%u", v);

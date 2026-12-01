@@ -3142,10 +3142,21 @@ static int run_pottest(DiagEnv *env, const PotTest &t, DiagOutcome *out)
             PotRec &r = *l->r;
             if (r.seen || io->rd(PD_POT_PERIODS) != 0) {  // a period has completed: the counts are the block's
                 r.seen = true;
-                r.found = (uint8_t)(io->rd(PD_POT_FOUND) & 0x0F);
-                r.disend = (uint8_t)((io->rd(PD_POT_FOUND) >> 4) & 0x0F);
+                // the block publishes a period's flags and counts at once, but they are read byte by byte: a period count that moved
+                // during the reads means a mix of two periods, so they are read again (at most three times)
+                for (int t = 0; t < 3; t++) {
+                    unsigned p0 = io->rd(PD_POT_PERIODS) & 0xFF;
+                    uint8_t f = (uint8_t)io->rd(PD_POT_FOUND);
+                    for (int i = 0; i < 4; i++) {
+                        r.cur[i] = (uint8_t)io->rd(PD_POT_CNT + (uint16_t)i);
+                    }
+                    r.found = (uint8_t)(f & 0x0F);
+                    r.disend = (uint8_t)((f >> 4) & 0x0F);
+                    if ((io->rd(PD_POT_PERIODS) & 0xFF) == p0) {
+                        break;
+                    }
+                }
                 for (int i = 0; i < 4; i++) {
-                    r.cur[i] = (uint8_t)io->rd(PD_POT_CNT + (uint16_t)i);
                     if (r.found & (1 << i)) {
                         if (r.cur[i] < r.lo[i]) {
                             r.lo[i] = r.cur[i];
