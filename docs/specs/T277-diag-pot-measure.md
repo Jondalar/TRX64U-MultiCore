@@ -1,6 +1,6 @@
 # T277 — The diag core shows, per PADDLE_CMP line, when the POT line crosses its threshold while the discharge runs in the SID's rhythm, so we know which comparator is which port pin
 
-**Status:** PROPOSED (2026-12-01).
+**Status:** BUILDING (2026-12-01: D1-D5 decided, Alex: "bau doch mal den Diag Core mit dem Test-set").
 **Repo:** TRX64U-MultiCore — the diag core (`cores/diag`: gateware `mono/layer2_diag.v`, `rtl/`, its app `cores/diag/app/`).
 **Number:** T277 (TODO.md table).
 **Origin:** Alex, 2026-12-01 (translated): "And about the mouse, Elrondo says it does not work, so wouldn't it be good to do something dedicated with the diag core?" - then "Write such a spec, via an agent."
@@ -68,6 +68,10 @@ Rule: each board scenario names a tester and a 1351 or paddles; Alex and a teste
   scenarios S3-S8 are run by Elrondo46 (the reporter of #146, a 1351) or another tester with a 1351 and paddles; Alex has neither. The
   diag core goes to the tester as a test build with a short test plan (the pictures to send back), as Rick's A/V tests did.
 
+- **D5 (Alex, 2026-12-01: "Ja bitte", to question 5: replace `cores/diag/sd/tests/paddle.toml`).** The old step-list test (it guesses
+  that DIS high discharges, against the T175 datum) is replaced by a test on the measurement block: paddles and a 1351 in both ports,
+  stepping through the six DIS/ADJ settings, so no level is guessed. The copy in `tests/coreapp/instfiles/sd/tests/` follows.
+
 Where the code lives:
 
 - Gateware: a POT measurement block in `cores/diag/rtl/` (a new register page in `diag_regs.v`, as the A/V knobs got 0x50-0x5F) and its wiring in `mono/layer2_diag.v` and `mono/top.v` next to the probe engine's pin bank. The cores that read `cores/common/` are not touched.
@@ -80,11 +84,11 @@ Where the code lives:
 2. ~~Is the fix of the three cores (S9) part of this spec?~~ Answered: D3 (the second part, after the measurement; templates read first).
 3. ~~Who tests on the board?~~ Answered: D4 (Elrondo46 or another tester with a 1351 and paddles; Alex has neither).
 4. ~~Does the measurement run in a block of its own, or as a step list on the probe engine?~~ Answered: D1 (a block of its own).
-5. Is the existing `sd/tests/paddle.toml` (assumes DIS high, ADJ low) corrected in this spec to the T175 datum?
+5. ~~Is `sd/tests/paddle.toml` corrected?~~ Answered: D5 (replaced by a test on the measurement block).
 
 ## §4 Out
 
-To be decided with Alex.
+Nothing. The second part (S9, the fix of the three cores) waits for the board measurement by D3; it is not left out.
 
 ## §5 Decisions taken while building
 
