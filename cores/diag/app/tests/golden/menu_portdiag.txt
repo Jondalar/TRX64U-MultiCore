@@ -9,6 +9,8 @@ area F1 Home
     media Last test
     task Pick a test and run it
     task Open a panel
+    task Save the screen's EDID
+    task HDMI audio test
 area F3 Library
   tab 1 Browse
     browser Browse
