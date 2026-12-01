@@ -330,6 +330,11 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   D8 is amended: the System Mode NTSC-50 goes out on the A/V port with the NTSC colour subcarrier (an NTSC-only set such as the 1702
   shows PAL colour in black and white); PAL stays PAL. First the C128 (#205, and #204: 6 serrated vsync lines at 60 Hz), both from
   Rick's board results; the other cores and the host follow once the C128 is confirmed.
+- **D28 (Alex, 2026-12-01: "Ja gerne", to: the host's three open points go into 0.3.1 together with the `.txp` of T271).** The host part
+  of T259 is built for 0.3.1, right after 0.3.0: (1) the host menu's right edge on the TV (`host/av_rgb.v`, window dots 91-491 of 504,
+  board 11-29), (2) the Apple IIe's distorted picture with the host File Browser's foot showing through (the host scan-out), (3) D27 in
+  the host (NTSC-50 with NTSC colour, 6 serrated vsync lines at 60 Hz) once Rick confirms the C128. Host changes: the host pin with
+  Alex's OK, a new host bitstream; every core's copy of `av_rgb.v` follows.
 
 ### Open questions for Alex
 

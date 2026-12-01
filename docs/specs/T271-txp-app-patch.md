@@ -107,7 +107,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   have replaced the `.ue2` with a newer firmware); one that no longer fits is greyed with its reason and can neither start nor be the default.
   The D2 question (ESP32 older or unknown) stops the countdown too and waits for the key (P3).
 - **D6 (Alex, 2026-12-01, translated: ".txp directly after 0.3.0 is ok").** T271 is built right after the release 0.3.0, for
-  0.3.1; Jusii's review (#196: a `bits` list per FPGA, `esp_tested`, FlashPatch) is worked in first.
+  0.3.1, together with the host part of T259 (T259 D28); Jusii's review (#196: a `bits` list per FPGA, `esp_tested`, FlashPatch) is worked in first.
 
 ## §4 Out
 
