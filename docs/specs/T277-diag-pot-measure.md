@@ -48,7 +48,12 @@ Rule: each board scenario names a tester and a 1351 or paddles; Alex and a teste
 
 ## §3 Decision
 
-No decisions yet. Where the code would live, if built:
+- **D1 (Alex, 2026-12-01: "Ja, mach das so", to question 4: the measurement is a block of its own in hardware).** A POT measurement
+  block drives PADDLE_DIS in the SID's rhythm (256 cycles discharge, 256 count, its own cycle counter at the System Mode's clock) and
+  latches, per PADDLE_CMP line, the cycle of the first threshold crossing after the discharge ends: four counters in registers, read by
+  the app. Not a step list on the probe engine (it switches pins in steps and cannot time four lines to the cycle).
+
+Where the code lives:
 
 - Gateware: a POT measurement block in `cores/diag/rtl/` (a new register page in `diag_regs.v`, as the A/V knobs got 0x50-0x5F) and its wiring in `mono/layer2_diag.v` and `mono/top.v` next to the probe engine's pin bank. The cores that read `cores/common/` are not touched.
 - App: `cores/diag/app/` only (panel page, `desc.toml` registers, `portdiag_regs.h`, a TOML test). No new per-core C in `coreapp/` or `uicore/` (T192 D24, `tools/check_d24.py`).
@@ -59,7 +64,7 @@ No decisions yet. Where the code would live, if built:
 1. Is `PADDLE_ADJ` tried as a port select (S8), or only as a level of the discharge?
 2. Is the fix of the C128, c64scpu and VIC-20 POT paths (S9) part of this spec, or its own spec after the measurement?
 3. Who tests on the board: Elrondo46, Rick, Alex (a 1351 and paddles are needed)?
-4. Does the measurement run in a block of its own (hardware generator), or as a step list on the probe engine, accepting its timing?
+4. ~~Does the measurement run in a block of its own, or as a step list on the probe engine?~~ Answered: D1 (a block of its own).
 5. Is the existing `sd/tests/paddle.toml` (assumes DIS high, ADJ low) corrected in this spec to the T175 datum?
 
 ## §4 Out
