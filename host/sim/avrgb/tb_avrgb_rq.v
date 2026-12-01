@@ -55,7 +55,9 @@ module tb;
     reg [31:0] lo, hi, a1, a2, bytes;
     reg [31:0] shown_lo;          // the buffer the app has named (the board's buffer ring), apple phase only
     integer ch_true, stride_true, wn_true;
-    reg check_on = 0, arm = 0;
+    reg check_on = 0, arm = 0, in_menu = 0;
+    integer menu_rq = 0;                                  // requests while the host menu (960 x 540) is set: 0 = the menu is not shown (n_fits, AW)
+    always @(a_rq_tgl) if (in_menu) menu_rq = menu_rq + 1;
     reg [8:0] rows_prev = 0;
     reg f_en_p = 0;
     always @(posedge clk) f_en_p <= dut.f_en;
@@ -147,8 +149,11 @@ module tb;
         if (g_menu) begin
         r_ctrl = 7'h03; wr_cfg; r_w = 960; r_h = 540; r_stride = 1920; wr_cfg;
         r_front = 32'h00400000; r_back = 32'h00800000; wr_front(32'h00400000);
+        in_menu = 1;
         repeat (3) begin @(posedge clk); while (!(dut.hc == 12'd5 && dut.ly == 9'd30)) @(posedge clk); end
-        $display("menu: std %0d vmode %0d: f_rows %0d f_two %0d, s60 %0d", std_v, vm_v, dut.f_rows, dut.f_two, dut.s60);
+        in_menu = 0;
+        $display("menu: std %0d vmode %0d: f_rows %0d f_two %0d, s60 %0d, %0d requests", std_v, vm_v, dut.f_rows, dut.f_two, dut.s60, menu_rq);
+        if (menu_rq == 0) begin errs = errs + 1; $display("FAIL the host menu (960 x 540) is not shown: no request (f_en %0d, AW %0d)", dut.f_en, AW); end
         end
         // the app's start (video.cc write_set): PX_CTRL off, KEY, FRONT = buffer 0, SIZE, STRIDE, POS, GALPHA, OSIZE, CTRL on
         apple = 1;

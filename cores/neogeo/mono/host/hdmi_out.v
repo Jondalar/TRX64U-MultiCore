@@ -6,7 +6,7 @@
 //
 // The A/V port (T265 P4, T259 P5, D30): av_rgb.v scans the pixel layer's shown buffer out at 15 kHz in sys_clk (own raster, a second requester in
 // pix_layer's fetcher), game and menu alike, as RGB or S-Video and composite (cores/common/av_port.v); the register is mode_req's 0x4F0A. The words go to
-// the AVID pins in top.v. This copy (the Neo Geo large core, av_rgb with AW 6: a line of 40 words): the standard is the machine's 50 / 60 Hz setting (av_v60, D8), not 0x4F0A b3:2.
+// the AVID pins in top.v. This copy (the Neo Geo large core, av_rgb with AW 7: the game's line is 40 words, the host menu's 120): the standard is the machine's 50 / 60 Hz setting (av_v60, D8), not 0x4F0A b3:2.
 //
 // Clocks: the GTPs run on usrclk = pix_clk / 2; mmcm_pix (x14 / 7 from usrclk) makes pix_clk = the TMDS clock of the mode (92 .. 149 MHz). A
 // pixel lasts `gear` pix_clk (hdmi_timing.v), `pce` is high in the last pix_clk of a pixel; every register of the picture chain after the
@@ -230,7 +230,7 @@ module hdmi_out #(
     );
 
     // ---- the A/V port: the same shown buffer at 15 kHz, game and menu alike (the overlay's start line and the freeze text are not on it, T265 D11)
-    av_rgb #(.AW(6)) avr (
+    av_rgb #(.AW(7)) avr (
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_v60 ? 2'd2 : 2'd1), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),

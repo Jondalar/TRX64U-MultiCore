@@ -1014,7 +1014,7 @@ needed where the equalising pulses are there.
 | Item | Change | Why (the code that needs it) |
 |---|---|---|
 | `host/av_rgb.v` | format 2 (32 bit `{x, R, G, B}`, 4 pixels a word) next to format 1: `f_fmt2` (frame latch), `f_n` = ceil(w / 4) or ceil(w / 8), word `pidx[9:2]` or `pidx[9:3]`, lane `pidx[1:0]` or `pidx[2:0]`, the pixel `da[23:0]` as `pix_layer.v`'s `to888` takes it | the A1200's buffer is `bpp = 4` (`cores/amiga1200/app/desc.toml:37`, `Video::fmt()` = 2); before, `f_en` needed format 1 and the port stayed black |
-| `host/av_rgb.v` | parameter `AW` (default 8): the line RAM pair holds 2^AW words a line (RAM `[0:(2 << AW) - 1]`, index `{a_wa[8], word[AW-1:0]}`); `n_fits` keeps a line of more than 2^AW words off the screen; a word past the pair is dropped | a 720 pixel line in format 2 is 180 words; `pix_layer.v` wrote 128 words a line at most. Block RAM is width bound (128 bit = 2 RAMB36 a RAM), so depth 512 costs no tile; the PET (`AW 7`, 80 words) and the Neo Geo (`AW 6`, 40 words) keep distributed RAM and shrink it instead (instances in their `hdmi_out.v`) |
+| `host/av_rgb.v` | parameter `AW` (default 8 here; 7 since the evening's fix below, with `FMT2`): the line RAM pair holds 2^AW words a line (RAM `[0:(2 << AW) - 1]`, index `{a_wa[8], word[AW-1:0]}`); `n_fits` keeps a line of more than 2^AW words off the screen; a word past the pair is dropped | a 720 pixel line in format 2 is 180 words; `pix_layer.v` wrote 128 words a line at most. Block RAM is width bound (128 bit = 2 RAMB36 a RAM), so depth 512 costs no tile; the PET (`AW 7`, 80 words) and the Neo Geo (`AW 6`, 40 words) keep distributed RAM and shrink it instead (instances in their `hdmi_out.v`) |
 | `host/pix_layer.v`, `host/hdmi_out.v` | `a_wa` is 9 bit `{q_pair, wa[7:0]}`, the `!wa[7]` gate of `a_we_a` / `a_we_b` is gone (`wa` is the 8 bit word counter of the line in flight, `a_rq_n` 8 bit) | the fetcher dropped every word from 128 on |
 | Copies | `cores/*/mono/host/{av_rgb,pix_layer,hdmi_out}.v` of the 12 large cores (amiga, amiga1200, c128, c264, c64scpu, cpc, neogeo, nes, pet, snes, zx, zxnext); `av_rgb.v` = `host/av_rgb.v` but the PET's and the Neo Geo's `ram_style = "distributed"` lines; `FROM` of each says so | `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `tools/host_pin.sh --update` then `--check` |
 | Bench | `host/sim/avrgb/tb_avrgb_rq.v` + `run_rq.sh` take a core's copy and values (`AVRGB=`, `PORT=`, `AW=`, `ARGS="+w +h +stride +fmt +front +bstride +nbuf +mhz"`, `CASES="std:vmode ..."`, `OUT=`, `CORE=`), check every request (inside the shown buffer, `n` words = the row, one request per row shown), `f_rows`, the line length by standard and System Mode, the lines of a frame (312 / 263), the broad vsync lines (3 / 6), the window (1440 sys_clk), and with `CORE=` that the core names no `av_retime` / `av_xclk` / `av_guard` / `*_avout` | S15 |
@@ -1190,7 +1190,7 @@ The A/V colour system is a setting of its own, independent of the rate (D32). Re
   318 -> 383, `mreq` and `ovl` unchanged.
 - Cause: D30's common part made `host/av_rgb.v` carry the A1200's format-2 path (the 32-bit lane muxes `da` / `db` and `wa8` / `wb8` in
   front of `av_port`) and made the line RAMs `2 << AW` deep with AW 8 by default (twice the old depth). Only the A1200 needs either: every
-  format-1 source is at most 720 pixels = 90 words (A500, CPC 720; ZX Next, PET 640; SNES 512; ZX 344 = 43 words; C264 384; NES 256; Neo Geo
+  game's format-1 line is at most 720 pixels = 90 words, the host menu's 960 pixels = 120 words (A500, CPC 720; ZX Next, PET 640; SNES 512; ZX 344 = 43 words; C264 384; NES 256; Neo Geo
   320; the host's Apple IIe 560 = 70 words), so the old 128 words (AW 7) hold them all; the A1200 is format 2, 720 pixels = 180 words.
 - Fix: `av_rgb.v` parameter `FMT2` (default 0: `fmt2_c` is constant 0 and the format-2 muxes fold away) and `AW` default 7 (the line RAMs of
   before D30, `a_wok` = the old `!wa[7]` gate); only `cores/amiga1200/mono/host/hdmi_out.v` instantiates `#(.AW(8), .FMT2(1))`; the A500 drops
@@ -1201,4 +1201,14 @@ The A/V colour system is a setting of its own, independent of the rate (D32). Re
   configuration LUT 1347. `pix_layer.v` LUT 2542 -> 2523 (the 9-bit `a_wa` costs nothing), `mode_req` 45 -> 45 LUT in Vivado.
 - The D9-7 rule allows `host/sim/avrgb/run_rq.sh` beside `host/sim/hdmi_timing` and `host/sim/modepath` (a host bench script run on a core's
   own copy); the avscan benches declare only `run_rq.sh` and `tb_avrgb_rq.v` of that directory.
+- Review of the fix (core by core from the code: desc.toml [video] w, `coreapp/src/video.cc:43`, `video.h:135` bpp 4 = format 2 only on the
+  A1200): every core fits AW 7 except the Neo Geo's AW 6 (64 words): the host menu, 960 x 540 = 120 words, was refused by `n_fits` and the A/V
+  port black while the menu was up (since D30 `0d0233853`). The Neo Geo takes AW 7 (its line RAMs are distributed, about 600 LUT more than AW 6,
+  still under its last green build); `tb_avrgb_rq.v` now fails when the menu phase gets no request, so a core whose AW cannot hold the menu
+  is red in its own avscan bench.
+- Before the push, on the final tree (2026-12-01 night): every lint leg of the run locally (`bash ci/lint.sh tree`, `host`, `core:<id>` for the
+  20 lanes: rc 0 each), `bash ci/test_plan.sh` (`plan test ok`), `tools/dev.sh test` (`apptests ok (tier fast)`) and `tools/dev.sh riscv` (ok);
+  the benches through `heavy.sh`: `run_rq.sh` (host, 10 cases) `PASS run_rq`; `amiga`, `amiga1200` (AW 8, FMT2 1), `c264`, `cpc`, `neogeo`
+  (AW 7), `nes`, `pet`, `snes`, `zx`, `zxnext` `_avscan` all `PASS`, each with the menu phase requested; `PASS tb_fbweave errors=0`;
+  `PASS modepath`. The control: the Neo Geo copy at AW 6 gives `FAIL the host menu (960 x 540) is not shown: no request (f_en 0, AW 6)`.
 - Alex the same evening: "KEINE nightlies bis auf weiteres" (`nightly.yml` disabled on GitHub, re-enabled only on his word).

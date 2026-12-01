@@ -30,7 +30,7 @@
 module av_rgb #(
     parameter PORT = 1,                 // 1: av_port inside (r_o ... fb); 0: its inputs on x_* (the core's top owns the port)
     parameter AW   = 7,                 // T259 D30: a line RAM pair holds 2^AW words of 128 bit (a source line of up to 8 x 2^AW pixels in format 1, 4 x 2^AW in format 2);
-                                        // 7 = 128 words, the line RAMs of before D30 (every format-1 source is 720 pixels at most); only the A1200 takes 8
+                                        // 7 = 128 words, the line RAMs of before D30 (a game line is 720 px at most, the host menu 960 px = 120 words); only the A1200 takes 8
     parameter FMT2 = 0                  // T259 D30: 1 = the 32-bit pixel format 2 (the A1200's AGA buffer); 0 = format 1 only: the format-2 muxes are not built
                                         // (the host and every other core; the host must stay what it routed with, T259 §5 "D30 build: the host")
 ) (
