@@ -359,6 +359,13 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   https://github.com/Jondalar/TRX64U-MultiCore/discussions/172"): one agent per core, each result reviewed before it is merged; the Amiga
   agents take discussion #172 with them (Workbench 640x512 and 320x512 interlace flicker on HDMI, Stocko1): the frame buffer holds both
   fields woven into one frame, so HDMI shows the 512 lines steady and the A/V scan-out averages two of those lines into one.
+- **D31 (Alex, 2026-12-01, after the D29 run went red on timing in the Amiga and the host - the same HDMI paths the PET missed in P7 -
+  translated: "Yes, before we iterate around for hours - do it cleanly once?!").** The 150 MHz HDMI paths that start at the mode's static
+  values are fixed once for every build, not per core when one goes red: (1) one procedure in `tools/vivado_lib.tcl` gives the static
+  mode registers of `hout/mtim` two clocks (they change only while `rst` is high; the generator starts 9 clocks after it falls), with a
+  guard that stops the build if fewer than 20 registers match; `host/build.tcl` and every large core's `build_mono.tcl` call it (the
+  PET's own copy of P7 and the Amigas' of D29 go); (2) a path that does not start at those registers (the host run of 4c1e03ba: the
+  overlay's `y0` / `vy` compare into `line_on` / `started`) gets a register stage in the file and every copy, proven unchanged by its bench.
 
 ### Open questions for Alex
 
