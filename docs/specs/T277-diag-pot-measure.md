@@ -53,6 +53,10 @@ Rule: each board scenario names a tester and a 1351 or paddles; Alex and a teste
   latches, per PADDLE_CMP line, the cycle of the first threshold crossing after the discharge ends: four counters in registers, read by
   the app. Not a step list on the probe engine (it switches pins in steps and cannot time four lines to the cycle).
 
+- **D2 (Alex, 2026-12-01: "Ja", to question 1: PADDLE_ADJ can be switched while the block measures).** A register sets PADDLE_ADJ to
+  high, low or open (high-Z) during the measurement, and a panel row shows and changes it, so a tester moving the mouse in port 1 sees at
+  once whether ADJ selects the port (S8, the six DIS/ADJ settings).
+
 Where the code lives:
 
 - Gateware: a POT measurement block in `cores/diag/rtl/` (a new register page in `diag_regs.v`, as the A/V knobs got 0x50-0x5F) and its wiring in `mono/layer2_diag.v` and `mono/top.v` next to the probe engine's pin bank. The cores that read `cores/common/` are not touched.
@@ -61,7 +65,7 @@ Where the code lives:
 
 ### Open questions for Alex
 
-1. Is `PADDLE_ADJ` tried as a port select (S8), or only as a level of the discharge?
+1. ~~Is `PADDLE_ADJ` tried as a port select (S8)?~~ Answered: D2 (switchable high / low / open while measuring).
 2. Is the fix of the C128, c64scpu and VIC-20 POT paths (S9) part of this spec, or its own spec after the measurement?
 3. Who tests on the board: Elrondo46, Rick, Alex (a 1351 and paddles are needed)?
 4. ~~Does the measurement run in a block of its own, or as a step list on the probe engine?~~ Answered: D1 (a block of its own).
