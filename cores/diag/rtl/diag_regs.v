@@ -3,7 +3,7 @@
 //   000-003 ID        "DIAG"
 //   004 CAPS 0xC0     b6 page 6 (the host's pixel layer), b7 the pixel layer is RGB565 (the host's meaning; the diag bits are DCAPS)
 //   005 CAPS2 0x02    b1 BUILD is there
-//   006 DCAPS         b0 the joystick pins are open-drain outputs in the top, b1 PADDLE_DIS / PADDLE_ADJ are pins of the bank, b2 the A/V test encoder (T201, 050-05F), b3 pin bank v2 (0C0-0DF), b4 capture (100-14F): 0x1F
+//   006 DCAPS         b0 the joystick pins are open-drain outputs in the top, b1 PADDLE_DIS / PADDLE_ADJ are pins of the bank, b2 the A/V test encoder (T201, 050-05F), b3 pin bank v2 (0C0-0DF), b4 capture (100-14F), b5 the POT measurement block (090-097, T277): 0x3F
 //   008-00B BUILD     the bitstream's build stamp (USR_ACCESS)
 //   00C-00F TICKS_US  R  engine clocks per microsecond x 256 (cpu_clk 100 MHz: 0x00006400)
 //   010 IRQ_EN RW, 014 IRQ_CAUSE R/W1C   b7 page flip done, b6 video frame start, b5 the engine stopped or waits for the user
@@ -17,6 +17,7 @@
 //   040-04F LIVE      R  the 128 bit snapshot, byte k = pins 8k+7..8k (pin index = bit), synchronised
 //   070-07F DRVEN     R  bit per pin: the engine drives or overrides it now
 //   080 PIN_COUNT R, 081 GUARD R (b0 GAME or EXROM is low now), 0A0 PIN_IDX RW, 0C0-0DF PIN_ROM R (32 bytes of the entry PIN_IDX, diag_pinrom.v)
+//   090 POT_CTRL RW {b6 pol (a crossing is CMP low), b5 dis_rel (DIS released in the count phase), b4 ntsc, b3:2 adj (0 open, 1 low, 2 high; 3 writes as 0), b1 dis_lvl (DIS level in the discharge phase), b0 en (the block drives DIS / ADJ)}, 091 POT_PERIODS R, 092 POT_FOUND R {b7:4 CMP level at the end of the discharge, b3:0 crossing seen}, 093 POT_LIVE R {b4 phase, b3:0 CMP now}, 094-097 POT_CNT R (count of CMP0..3, 0xFF = none)
 //   100-11F CAP_SEL RW (7 bit pin index per capture lane, 0x7F = unused), 120 CAP_STATUS R, 124 CAP_COUNT, 128 CAP_LOST, 12C CAP_LINES (R, 32 bit), 130 CAP_RADDR RW, 134 CAP_RCTRL W, 140-14F CAP_RDATA R
 //   050-05F A/V test encoder (T201, diag_avout.v; all RW, live, a read gives what was written; reset = the C128's PAL values)
 //     050 STD b1:0 (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50)   051 PERM b2:0 (0..5, 5)   052 REV b2:0 (bit n: group n bit order reversed, 0)   053 VINV b0 (1), FRZ b1 (0: the marker stands still)
@@ -71,7 +72,13 @@ module diag_regs #(
     output wire [18:0] rd_line_ix,
     input  wire        rd_valid_i,
     input  wire [127:0] rd_data,
-    output wire [92:0] av_cfg                       // T201: the A/V encoder's knobs (diag_avout.v lists the fields)
+    output wire [92:0] av_cfg,                      // T201: the A/V encoder's knobs (diag_avout.v lists the fields)
+    // the POT measurement block (T277, pot_meas.v)
+    output wire [6:0]  pot_ctrl,                    // {pol, dis_rel, ntsc, adj[1:0], dis_lvl, en}
+    input  wire [31:0] pot_cnt,
+    input  wire [3:0]  pot_xing, pot_disend, pot_live,
+    input  wire        pot_phase,
+    input  wire [7:0]  pot_periods
 );
     // >>> generated from cores/diag/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
     localparam [11:0] R_IDENT_ID = 12'h000;
@@ -116,6 +123,11 @@ module diag_regs #(
     localparam [11:0] R_DRVEN_DRVEN = 12'h070;
     localparam [11:0] R_PINBANK_COUNT = 12'h080;
     localparam [11:0] R_PINBANK_GUARD = 12'h081;
+    localparam [11:0] R_POT_CTRL = 12'h090;
+    localparam [11:0] R_POT_PERIODS = 12'h091;
+    localparam [11:0] R_POT_FOUND = 12'h092;
+    localparam [11:0] R_POT_LIVE = 12'h093;
+    localparam [11:0] R_POT_CNT = 12'h094;
     localparam [11:0] R_PINSEL_IDX = 12'h0A0;
     localparam [11:0] R_PINROM_ROM = 12'h0C0;
     localparam [11:0] R_CAPSEL_SEL = 12'h100;
@@ -143,6 +155,8 @@ module diag_regs #(
     assign av_cfg = {av_fbm, av_synm, av_rch, av_pch, av_mode, av_map, av_vpos, av_vlen, av_l262, av_eq, av_frz, av_white, av_blank, av_sync, av_gain, av_bamp, av_be, av_bs, av_trim, av_vinv, av_rev, av_perm, av_std};
     // pin table ROM and capture lane selects
     reg [6:0]  pin_idx = 7'd0;
+    reg [6:0]  potc = 7'd0;
+    assign pot_ctrl = potc;
     reg [6:0]  csel [0:31];
     reg [18:0] raddr = 19'd0;
     reg        rv_q = 1'b0, q_rom = 1'b0;
@@ -195,6 +209,7 @@ module diag_regs #(
                 R_ENGINE_IRQ_CAUSE: cause <= (cause & ~w_d) | ev;
                 R_ENGINE_CTRL: begin run <= w_d[0]; abort <= w_d[1]; go <= w_d[2]; fifo_clr <= w_d[3]; cap_rst <= w_d[4]; end
                 R_PINSEL_IDX: pin_idx <= w_d[6:0];
+                R_POT_CTRL: potc <= {w_d[6:4], (w_d[3:2] == 2'd3) ? 2'd0 : w_d[3:2], w_d[1:0]};
                 R_CAPRADDR_RADDR: raddr[3:0] <= w_d[7:4];
                 R_CAPRADDR_RADDR + 12'd1: raddr[11:4] <= w_d;
                 R_CAPRADDR_RADDR + 12'd2: raddr[18:12] <= w_d[6:0];
@@ -239,7 +254,7 @@ module diag_regs #(
                 R_IDENT_ID + 12'd3: q <= 8'h47;                // "G"
                 R_IDENT_CAPS: q <= 8'hC0;
                 R_IDENT_CAPS2: q <= 8'h02;
-                R_IDENT_DCAPS: q <= 8'h1F;
+                R_IDENT_DCAPS: q <= 8'h3F;
                 R_IDENT_BUILD: q <= build[7:0];
                 R_IDENT_BUILD + 12'd1: q <= build[15:8];
                 R_IDENT_BUILD + 12'd2: q <= build[23:16];
@@ -257,6 +272,11 @@ module diag_regs #(
                 R_PINBANK_COUNT: q <= 8'd121;
                 R_PINBANK_GUARD: q <= {7'd0, guard_now};
                 R_PINSEL_IDX: q <= {1'b0, pin_idx};
+                R_POT_CTRL: q <= {1'b0, potc};
+                R_POT_PERIODS: q <= pot_periods;
+                R_POT_FOUND: q <= {pot_disend, pot_xing};
+                R_POT_LIVE: q <= {3'd0, pot_phase, pot_live};
+                R_POT_CNT: q <= pot_cnt[7:0];  R_POT_CNT + 12'd1: q <= pot_cnt[15:8];  R_POT_CNT + 12'd2: q <= pot_cnt[23:16];  R_POT_CNT + 12'd3: q <= pot_cnt[31:24];
                 R_CAPST_STATUS: q <= cap_st;
                 R_CAPCNT_COUNT: q <= cap_count[7:0];  R_CAPCNT_COUNT + 12'd1: q <= cap_count[15:8];  R_CAPCNT_COUNT + 12'd2: q <= cap_count[23:16];  R_CAPCNT_COUNT + 12'd3: q <= cap_count[31:24];
                 R_CAPCNT_LOST: q <= cap_lost[7:0];   R_CAPCNT_LOST + 12'd1: q <= cap_lost[15:8];   R_CAPCNT_LOST + 12'd2: q <= cap_lost[23:16];   R_CAPCNT_LOST + 12'd3: q <= cap_lost[31:24];

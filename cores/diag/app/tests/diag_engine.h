@@ -220,7 +220,7 @@ struct Engine : FakeIo {
     {
         reg &= 0xFFF;
         if (reg < 4) return "DIAG"[reg];
-        if (reg == PD_CAPS) return 0x1F;
+        if (reg == PD_CAPS) return 0x3F;
         if (reg >= PD_TICKS && reg < PD_TICKS + 4) return (uint8_t)(tpus256 >> (8 * (reg - PD_TICKS)));
         if (reg == PD_STATUS) return lagging ? stale_status : status();
         if (reg == PD_PC) return (uint8_t)pc;

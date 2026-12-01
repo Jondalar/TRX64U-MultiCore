@@ -277,6 +277,19 @@ module layer2_diag (
     wire [18:0] c_rdix;
     wire [127:0] c_rddata;
     wire [223:0] c_sel;
+    // T277: the POT measurement block takes PADDLE_DIS / PADDLE_ADJ from the probe engine's pin bank while its enable bit is set (D1, D2); otherwise the engine's values go through (pot_pin_mux, pot_meas.v)
+    wire [127:0] eg_en, eg_o;                           // the engine's own dg_en / dg_o
+    wire [6:0]  pot_c;
+    wire [31:0] pot_cnt;
+    wire [3:0]  pot_xing, pot_disend, pot_live;
+    wire [7:0]  pot_periods;
+    wire        pot_phase, pot_dis_o, pot_dis_en, pot_adj_o, pot_adj_en;
+    pot_pin_mux potmux (.use_pot(pot_c[0]), .e_en(eg_en), .e_o(eg_o), .dis_o(pot_dis_o), .dis_en(pot_dis_en), .adj_o(pot_adj_o), .adj_en(pot_adj_en), .o_en(dg_en), .o_o(dg_o));
+    pot_meas pot (
+        .clk(cpu_clk), .en(pot_c[0]), .dis_lvl(pot_c[1]), .adj(pot_c[3:2]), .ntsc(pot_c[4]), .dis_rel(pot_c[5]), .pol(pot_c[6]), .cmp_i(paddle_cmp_i),
+        .dis_o(pot_dis_o), .dis_en(pot_dis_en), .adj_o(pot_adj_o), .adj_en(pot_adj_en),
+        .cnt(pot_cnt), .xing(pot_xing), .disend(pot_disend), .periods(pot_periods), .live(pot_live), .phase(pot_phase)
+    );
     diag_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(usr_access), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
@@ -286,6 +299,7 @@ module layer2_diag (
         .fifo_q(e_fq), .fifo_level(e_lvl), .fifo_rd(e_rd),
         .live(e_live), .drv_en(dg_en), .guard_now(e_gnow), .cap_rst(e_caprst), .av_cfg(av_cfg),
         .e_we(r_we), .e_off(r_off), .e_wd(r_wd), .e_wack(r_wack),
+        .pot_ctrl(pot_c), .pot_cnt(pot_cnt), .pot_xing(pot_xing), .pot_disend(pot_disend), .pot_live(pot_live), .pot_phase(pot_phase), .pot_periods(pot_periods),
         .cap_sel(c_sel), .cap_st({3'b000, c_rdvalid, c_rdbusy, c_over, c_idle, c_sampling}), .cap_count(c_count), .cap_lost(c_lost), .cap_lines({12'd0, c_lines}),
         .rd_start(c_rdstart), .rd_line_ix(c_rdix), .rd_valid_i(c_rdvalid), .rd_data(c_rddata)
     );
@@ -293,7 +307,7 @@ module layer2_diag (
     probe eng (
         .clk(cpu_clk), .rst(cpu_rst), .run(e_run), .abort(e_abort), .go(e_go), .fifo_clr(e_clr), .dc(dg_dc),
         .st_we(e_stwe), .st_addr(e_staddr), .st_wdata(e_stdata),
-        .pins_async(dg_in), .dg_en(dg_en), .dg_o(dg_o), .dg_z(dg_z),
+        .pins_async(dg_in), .dg_en(eg_en), .dg_o(eg_o), .dg_z(dg_z),
         .fifo_rd(e_rd), .fifo_q(e_fq), .fifo_level(e_lvl), .live(e_live),
         .running(e_running), .waiting(e_waiting), .done(e_done), .ovf(e_ovf), .err(e_err), .refused(e_refused), .guard_trip(e_gtrip), .guard_now(e_gnow),
         .ref_pc(e_refpc), .ref_cnt(e_refcnt), .pc_o(e_pc), .ev(e_ev),
