@@ -4,7 +4,7 @@
 // (palette index, raster x in dots, raster line; a dot every 4 clocks): 16 colour bars of 25 dots across the 400-dot window, in the
 // palette's own colours (pal_ram's reset contents). The guard opens after three fields; the checker watches the three DAC words (luma on
 // AVID_G, chroma on AVID_B, composite on AVID_R) and measures, per standard (PAL for the 50 Hz modes 0 and 3, NTSC for the 60 Hz modes 1 and 2):
-//   sync    the Y word is 0 for the sync: width, line period (HT dots x 4 clocks), 3 serrated vsync lines at the expected raster lines,
+//   sync    the Y word is 0 for the sync: width, line period (HT dots x 4 clocks), 3 (50 Hz) or 6 (60 Hz) serrated vsync lines at the expected raster lines,
 //           LT lines per frame; the sync is a pulse (the Y word is back at the blanking level after it)
 //   blank   Y = BLK between the sync and the picture, in the front porch, and on a line outside the picture window
 //   burst   after the sync's trailing edge: amplitude (peak to peak on the C word around 128), frequency (zero crossings, fsc +-4 %),
@@ -20,6 +20,7 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
     (output integer o_fail, output integer o_ok);
     localparam bit V60 = (VMODE == 1) || (VMODE == 2);
     localparam bit PAL = !V60;                        // T259 D8: the analogue PAL is always 50 Hz, NTSC always 60
+    localparam integer VL = V60 ? 6 : 3;              // serrated vsync lines: 6 at 60 Hz (the 1702 rolls with 3), 3 at 50 Hz
     localparam integer HT = V60 ? 520 : 504;
     localparam integer LT = V60 ? 263 : 312;
     localparam integer Y0 = V60 ? 31 : 16;
@@ -287,7 +288,7 @@ module avchk #(parameter integer VMODE = 0, parameter real HALF = 15.859, parame
                             broad_seq = broad_seq + 1;
                         end else begin
                             if (broad_seq != 0) begin
-                                ok($sformatf("three serrated lines per frame (got %0d)", broad_seq), broad_seq == 3);
+                                ok($sformatf("%0d serrated lines per frame (got %0d)", VL, broad_seq), broad_seq == VL);
                                 frames = frames + 1;
                             end
                             broad_seq = 0;
