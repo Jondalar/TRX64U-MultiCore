@@ -1,0 +1,7 @@
+# T276 P3: what a v* tag does to an import of this directory (tools/promote_package.py, the job promote). One line per import: <id> keep|strip. An import not named here keeps
+# its bytes. A push to main never changes an import.
+#   keep   the file of its pin, byte for byte (its COR_SHA256 is checked again on the promoted package)
+#   strip  the manifest `version` loses its -dev+<sha8> (the .cor shows X.Y.Z); only that string changes, the partial, the application and every other record stay byte for byte
+# Not in the pins' hash (ci/imports.py key): changing a line here makes no import be built again.
+trx64u keep
+trx64g strip

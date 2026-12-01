@@ -325,6 +325,11 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
 - **D26 (Alex, 2026-11-30, after the 4096 ring did not fit, translated: "Ok, then the NeoGeo core gets a note that NO A/V is
   possible, and that's it").** The Neo Geo has no A/V output: a note in the manual (11.16.5) and on the wiki's Cores page; S13 for
   the Neo Geo is closed by this decision, not by a board pass. The gateware stays as built (the 2048 ring).
+- **D27 (Alex, 2026-12-01, to PR #205, translated: "Yes, of course. Rick is in California, he knows and sees what works and is right" -
+  "If it does not work 100 % in the C128, then all cores and the host have it too" - "But first the focus on the two and the C128").**
+  D8 is amended: the System Mode NTSC-50 goes out on the A/V port with the NTSC colour subcarrier (an NTSC-only set such as the 1702
+  shows PAL colour in black and white); PAL stays PAL. First the C128 (#205, and #204: 6 serrated vsync lines at 60 Hz), both from
+  Rick's board results; the other cores and the host follow once the C128 is confirmed.
 
 ### Open questions for Alex
 

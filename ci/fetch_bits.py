@@ -8,7 +8,7 @@ ci/bitstream*.sh read them as they read the builder's cache.
     env  CI_BIT_CACHE   the directory the entries are restored into (default $RUNNER_TEMP/bit)
          CI_HANDOFF     gets bit-releases.json: per entry the release tag and id and the SHA-256 of SHA256SUMS and of every asset (ci/package.sh puts it into manifest.json)
          MC_BUILDS_REPO default from ci/pkg.env; BUILDS_API default https://api.github.com; GH_TOKEN optional (rate limit only; the assets are public)
-         FETCH_KEYS     a file with the entry names, instead of ci/keys.sh (tests; the collect job passes the list it printed with --names)
+         FETCH_KEYS     a file with the entry names, instead of ci/keys.sh (tests; every job after the dispatcher passes ci/order.py's entry-names.txt, T276 P2)
 
 Per entry, nothing is trusted before it has passed these checks: the release is published (not a draft); it has SHA256SUMS; every asset has the SHA-256 that GitHub lists
 for it (`digest`) and the one SHA256SUMS lists, and SHA256SUMS lists no asset that is missing; reports.tar.gz holds plain files with plain names only; manifest.json (when

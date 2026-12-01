@@ -80,4 +80,48 @@ Nothing (Alex, 2026-11-30: "Ja", to: build the whole of it, P1 to P4, nothing le
 
 ## §5 Build notes
 
-None yet.
+**P2 keys once (built, 2026-11-30; a real run still has to show it).**
+- `ci/order.py` writes `entry-names.txt` (env `ENTRY_NAMES_OUT`: the names `ci/keys.sh` printed, then the imports' names) in the dispatcher's work-order step
+  (matrix.yml, step "Work order"); the dispatcher uploads it as the artifact `entry-names` (retention 3).
+- The jobs `host-bits`, `bits`, `core`, `collect` and `cor.yml` download it and export `FETCH_KEYS` and `CI_ENTRY_NAMES` (a step "Entry names (T276 P2 ...)"); `cor.yml`
+  does it only when the artifact exists (a run by hand has no dispatcher and computes as before). `ci/fetch_bits.py` already honoured `FETCH_KEYS`.
+- `ci/lib.sh`: `named_keys_on`, `named_key host|aux|core <id>|mono <id>` (strict: `CI_ENTRY_NAMES` set and the entry missing or twice = red). Call sites: `ci/pack_one.sh`
+  (lane step 11 of a DFX core: host, core, reference core), and the collect path only when `CI_COLLECT_ONLY` is set too: `ci/bitstream.sh` (aux), `ci/bitstream_layers.sh`
+  (host, core, reference core; `ooc_key` is computed only where a build needs it), `ci/bitstream_mono.sh`. `build_core`/`ooc_key` stay for a build. Without `CI_ENTRY_NAMES`
+  (dev.sh, the builder, a Mac) everything computes as before.
+- `ci/lane.sh package names` copies the downloaded file instead of running `ci/fetch_bits.sh --names` (which would have truncated the file it reads).
+- Tests: `ci/test_entry_names.py` (order.py writes names + imports; fetch_bits subsets from the file; named_key incl. the red cases), registered in `ci/lint.sh`;
+  `ci/test_keys.sh` item 8: the file order.py writes equals `ci/keys.sh`, and named_key returns every entry's key.
+- Only a real run proves: that `ci/keys.sh` runs once (job logs) and the time of S5.
+
+
+**P1, P1a promote path (built, 2026-11-30; a real run still has to show it).**
+- `ci/promote.py find --mode main|tag` (step "Package - take over or build" of the dispatcher, only on a push to main or a v* tag): main = the newest green run of `pipeline.yml` on
+  `integration` (push) whose commit has the tree of this commit and which still holds the artifacts `package` and `update`; tag = the run on `main` of the tag's commit, waited
+  for (30 s poll, 70 min limit; no run within 3 min = build). Outputs `promote`, `from_run`, `from_sha`, `reason`; one report line in the run summary ("PROMOTE: ..." or
+  "BUILD: <reason>", D3/S3). Without a package to take, or when GitHub does not answer, the run builds as before (the D29 path on a tag).
+- `ci/dispatch.py --promote yes`: no lane, lint, test, bitstream, package or update (the documentation-only branch of the dispatcher); `ci/order.py` with `PROMOTE=true` keys nothing
+  and writes an empty work order and an empty `entry-names.txt`. The dispatcher's timeout is 90 min for the tag's wait; `CI_BASE_COR` is not filled on a promote run.
+- Job `promote` (matrix.yml): downloads `package` and `update` of `from_run` (cross-run `download-artifact`), `ci/promote.sh` -> `tools/promote_package.py`, uploads both under the
+  same names; `prerelease` needs it (`(package and update) or promote`), `summary` lists it. `sdk-release` does not run (it needs the SDK lane).
+- `tools/promote_package.py` (the logic of `tools/release_promote.py`, which has no caller since T239.1 D47 and is left as it is): host app/ELF stamps, `hostrecovery.bin` again a
+  copy of the app (gap a), every `.cor` (`cor_pack.retag`: `version` and the app's TRXVSTAMP), the `.txu` again packed, `.cfw`/`.ue2` again made from the updater code of the source
+  file and new blobs (gap b: the installer id and the name carry the new version or `main-<sha8>`), `manifest.json` and `SHA256SUMS` as `ci/package.sh` writes them (gap d), tag: `-dev+<sha8>`
+  off, main: `-dev+<old>` -> `-dev+<new sha8>` (gap c; also for a core taken from the base's package with an older sha8). A `promoted` object in the manifest names the source. Gate
+  inside the job: `tools/check_bundle.py`, `cor_pack.py check` of every `.cor`, every pinned import against its `COR_SHA256`, and the versions against `ci/version.sh` in its tag
+  form (a tree that differs from the one the package was built from is red).
+- P3: `release/imports/release.txt` (`trx64u keep`, `trx64g strip`; an import not named keeps its bytes); only a tag strips `trx64g.cor`, and only its manifest `version`.
+- Defaults the coordinator set (not decisions of Alex): a tag whose main run is red stops red (nothing is released from a red main); `trx64g.cor` shows its own SemVer
+  (`0.3.1`, as in 0.2.1) and not the bundle's; the `.cor` bit/app commit fields keep the commit the core was built from. Also a default: a tag waits for the main run to be
+  completed (not only for its artifacts), so the pre-release comes a few minutes after the main package, not at the same moment.
+- Tests: `tools/test_promote_package.py` (S1: tag and main package promoted, unstamped with the source's own strings, every file equals the source byte for byte; the pinned
+  `trx64u.cor` unchanged, `trx64g.cor` `X.Y.Z` on a tag and untouched on main, the policy default keep, the gate passes) and `ci/test_promote.py` (S3: the choice; S2/S1 inputs:
+  the dispatcher with `--promote yes` starts nothing, `order.py` with `PROMOTE=true` keys nothing); both in `ci/lint.sh`.
+- Only a real run proves: the cross-run artifact download with the job token, tree-id matching against real runs (`head_commit.tree_id`), the 14-day expiry, that the updater
+  code of the `.cfw` carries nothing that should change with the commit (it is reused byte for byte; its compile embeds gitinfo), SD/, `unzip.u2a` and the SDK tarball
+  showing no commit, S5/S6 and the times of S1/S2.
+- **Review 2026-11-30:** no blocking finding. Two fixes after it: a push to `main` waits (up to 70 min, every 30 s) for an integration
+  run of the same tree that is still going, instead of building at once (main is often merged before integration finished); every read
+  of GitHub's API in a wait is tried three times a poll apart (`ci/promote.py` `polled`). Tests `test_an_integration_run_of_the_tree_still_going_is_waited_for`,
+  `test_a_short_api_outage_is_retried` (`ci/test_promote.py`, 13 tests OK). Known: a promoted `main` run publishes no
+  `sdk-<version>-<main sha8>` (the integration run of the tree published the SDK).

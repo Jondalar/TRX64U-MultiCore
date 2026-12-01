@@ -31,12 +31,18 @@ part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' "$ROOT/ci/bitstream.sh")"
 cache="${CI_BIT_CACHE:-/cache/multicore/bit}"
 ref="$(layer_reference "$ROOT/host/layers.txt")"
 [ "$core" != "$ref" ] || die "$core is the reference core: its .cor comes out of the host run"
-H="$(host_key "$part")"; hostdir="$cache/host-$H"
-CORE_PLACE="$(python3 "$ROOT/tools/core_toml.py" get "$core" place)"; CORE_PLACE="${CORE_PLACE:-${T79_PLACE:-}}"
-CORE_ROUTE="$(python3 "$ROOT/tools/core_toml.py" get "$core" route)"; CORE_ROUTE="${CORE_ROUTE:-${T79_ROUTE:-}}"
-C="$(T79_PLACE="$CORE_PLACE" T79_ROUTE="$CORE_ROUTE" core_key "$H" "$(ooc_key "$part" "$core")")"
+if named_keys_on; then      # T276 P2: the names the dispatcher computed
+  H="$(named_key host)"; C="$(named_key core "$core")"; Cr="$(named_key core "$ref")"
+else
+  H="$(host_key "$part")"
+  CORE_PLACE="$(python3 "$ROOT/tools/core_toml.py" get "$core" place)"; CORE_PLACE="${CORE_PLACE:-${T79_PLACE:-}}"
+  CORE_ROUTE="$(python3 "$ROOT/tools/core_toml.py" get "$core" route)"; CORE_ROUTE="${CORE_ROUTE:-${T79_ROUTE:-}}"
+  C="$(T79_PLACE="$CORE_PLACE" T79_ROUTE="$CORE_ROUTE" core_key "$H" "$(ooc_key "$part" "$core")")"
+  Cr="$(core_key "$H" "$(ooc_key "$part" "$ref")")"
+fi
+hostdir="$cache/host-$H"
 coredir="$cache/core-$core-$C"
-Cr="$(core_key "$H" "$(ooc_key "$part" "$ref")")"; refdir="$cache/core-$ref-$Cr"
+refdir="$cache/core-$ref-$Cr"
 miss() {
   echo "ci/pack_one.sh: the cache has no bitstream for this tree's gateware: $1" >&2
   echo "  host key $H, $core key $C (reference $ref key $Cr)" >&2

@@ -275,7 +275,12 @@ package)
     # 11: the entry names this package fetches (ci/fetch_bits.sh --names: every lane's and the imports'), into $HANDOFF/entry-names.txt (the job keys GitHub's cache
     # with them and hands them to ci/fetch_bits.sh, T239.1 D40)
     names)
-      "$ROOT/ci/fetch_bits.sh" --names > "$HANDOFF/entry-names.txt"
+      # T276 P2: the dispatcher wrote the names once (ci/order.py ENTRY_NAMES_OUT) and the job downloaded them to CI_ENTRY_NAMES; only a run without that file computes them
+      if [ -n "${CI_ENTRY_NAMES:-}" ]; then
+        [ "$CI_ENTRY_NAMES" = "$HANDOFF/entry-names.txt" ] || cp "$CI_ENTRY_NAMES" "$HANDOFF/entry-names.txt"
+      else
+        "$ROOT/ci/fetch_bits.sh" --names > "$HANDOFF/entry-names.txt"
+      fi
       [ -s "$HANDOFF/entry-names.txt" ] || die "ci/fetch_bits.sh --names named no entry"
       say "$(wc -l < "$HANDOFF/entry-names.txt" | tr -d ' ') entries" ;;
     # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64g.cor), from the

@@ -12,7 +12,8 @@
 //         on the Sony, board 2026-11-29; 65 not measured), so the lines are 63/65 cycles apart as the VIC's
 //   hsync     sx < W (37 dots = 4.7 us at 63 cycles, 38 = 4.65 us at 65)
 //   active    raster x 96..495 (400 dots), lines Y0..Y0+ACT-1 (16/272 at 312 lines, 31/240 at 263 lines, wrapping over the frame end)
-//   vsync     three serrated lines (the sync is low for the whole line but the last W dots): vpos VS..VS+2 (280 / 244)
+//   vsync     serrated lines (the sync is low for the whole line but the last W dots): vpos VS .. VS+VL-1 (VS 280 / 244). VL = 3 lines at 50 Hz, 6 lines at
+//             60 Hz (NTSC and PAL-60): 3 lines roll the picture on a 1702 at 60 Hz (GitHub #73 / discussion #59, T259 §1: preset rix02, "2.5 and 3 roll at 60 Hz")
 //
 // T259 P7 (D21, D25): while the menu or the VDC is shown (av_menu = 0x4F0A b4, set by the app for either) the one av_port takes hs / cs / de / rgb / v60 from the pixel layer's scan-out (x_*, hdmi_out's
 // av_rgb.v) with the plain mode, no guard; otherwise the VIC raster as above.
@@ -48,6 +49,7 @@ module c128_avout (
     wire [8:0] Y0 = v60 ? 9'd31   : 9'd16;
     wire [8:0] ACT = v60 ? 9'd240 : 9'd272;
     wire [8:0] VS = v60 ? 9'd244  : 9'd280;
+    wire [8:0] VL = v60 ? 9'd6    : 9'd3;        // vsync lines: 6 at 60 Hz (3 and 2.5 roll on the 1702), 3 at 50 Hz
 
     // ---- the raster position: loaded at every dot of the VIC, free-running in between ------------------------------------
     reg  [9:0] pxd = 10'd0;
@@ -74,7 +76,7 @@ module c128_avout (
     wire [9:0] sx   = (hx >= XS) ? hx - XS : hx + HT - XS;
     wire [8:0] vpos = (ly >= Y0) ? ly - Y0 : ly + LT - Y0;
     reg        vs_cur = 1'b0;                       // the sync period that began at the last XS belongs to a vsync line
-    always @(posedge clk) if (hx == XS - 10'd1) vs_cur <= (vpos >= VS) && (vpos < VS + 9'd3);
+    always @(posedge clk) if (hx == XS - 10'd1) vs_cur <= (vpos >= VS) && (vpos < VS + VL);
 
     wire hs_w = (sx < W);
     wire cs_w = vs_cur ? (sx < HT - W) : hs_w;

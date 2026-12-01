@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
-    timeout-minutes: 30
+    timeout-minutes: 90     # T276: a tag waits for the main run of its commit (ci/promote.py, at most 70 min)
     env:
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
       CI_REF_TYPE: ${{ github.ref_type }}
@@ -56,6 +56,8 @@ jobs:
       bits_missing: ${{ steps.order.outputs.bits_missing }}
       collect_missing: ${{ steps.order.outputs.collect_missing }}
       from_base: ${{ steps.dispatch.outputs.from_base }}
+      promote: ${{ steps.promote.outputs.promote == 'true' && 'true' || 'false' }}
+      from_run: ${{ steps.promote.outputs.from_run }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
@@ -81,6 +83,15 @@ jobs:
           set -eu
           ci/plan.sh --out "$CI_HANDOFF/plan.json"
           cat "$CI_HANDOFF/plan.json.files" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      # T276 P1, P1a: a push to main takes over the integration package of the same tree, a v* tag stamps the main package of the same commit: nothing is built then.
+      # No package to take (D3) = the run builds as before and says why. A tag over a red main run stops red.
+      - name: Package - take over or build (T276)
+        id: promote
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTE_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'tag' || 'main' }}
+        run: python3 -I ci/promote.py find --mode "$PROMOTE_MODE"
       - name: Dispatcher (the lanes and steps of this push)
         id: dispatch
         env:
@@ -88,6 +99,7 @@ jobs:
           CI_TESTS: ${{ inputs.tests }}     # D23: the overview marks the test cells of a run without tests
           SIMS_INPUT: ${{ contains(github.event.inputs.extra, 'sims') }}
           UPDATE_FORCE: ${{ contains(github.event.inputs.extra, 'update') }}
+          PROMOTE: ${{ steps.promote.outputs.promote == 'true' && 'yes' || 'no' }}
         run: |
           set -eu
           tier="$(ci/select.sh sims-tier)"
@@ -98,14 +110,14 @@ jobs:
           # T239.5 D24: a run that makes the whole package takes the .cor of the core lanes it does not start from the base's package
           # (ci/base_cor.py); the dispatcher starts a lane the plan does not touch only when that package has no .cor of it.
           # D29: not on a tag. A release shows X.Y.Z (T221 D1), so a tag run packs every .cor itself; a base's .cor carries X.Y.Z-dev+<sha8>.
-          if [ "${GITHUB_REF_TYPE:-}" != tag ] && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if not p.get("docs_only") and (p.get("scope", "full") == "full" or sys.argv[2] == "yes") else 1)' \
+          if [ "$PROMOTE" != yes ] && [ "${GITHUB_REF_TYPE:-}" != tag ] && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if not p.get("docs_only") and (p.get("scope", "full") == "full" or sys.argv[2] == "yes") else 1)' \
                "$CI_HANDOFF/plan.json" "$update"; then
             base="$(python3 -c 'import json, sys; print((json.load(open(sys.argv[1])).get("base") or {}).get("commit") or "none")' "$CI_HANDOFF/plan.json")"
             python3 -I ci/base_cor.py "$base" "$CI_HANDOFF/base-cor" $(python3 -I tools/core_toml.py lanes | awk '{print $1}')
             export CI_BASE_COR="$CI_HANDOFF/base-cor"
           fi
           # into a file first: a failing dispatcher fails this step (a pipe into tee would hide its exit code)
-          python3 ci/dispatch.py "$CI_HANDOFF/plan.json" --tier "$tier" --update "$update" > "$CI_HANDOFF/dispatch.out"
+          python3 ci/dispatch.py "$CI_HANDOFF/plan.json" --tier "$tier" --update "$update" --promote "$PROMOTE" > "$CI_HANDOFF/dispatch.out"
           cat "$CI_HANDOFF/dispatch.out" >> "$GITHUB_OUTPUT"
           # D24: the hand-over keeps only the .cor of the lanes this run does not start
           if [ -d "$CI_HANDOFF/base-cor" ]; then
@@ -123,10 +135,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLAN_JSON_FILE: ${{ env.CI_TEMP }}/handoff/plan.json
           WORK_ORDER_OUT: ${{ env.CI_TEMP }}/handoff/work-order.json
+          ENTRY_NAMES_OUT: ${{ env.CI_TEMP }}/handoff/entry-names.txt     # T276 P2: the one place a run computes the names
           CHILDREN: ${{ steps.dispatch.outputs.package == 'true' && '["cor","package"]' || '["cor"]' }}
           COR_TARGETS: ${{ steps.dispatch.outputs.order_targets }}
           CORES: ${{ steps.dispatch.outputs.cores }}
           HOST_BITS: ${{ steps.dispatch.outputs.host_bits }}
+          PROMOTE: ${{ steps.promote.outputs.promote == 'true' && 'true' || 'false' }}     # T276: no key is computed on a run that takes a package over
         run: python3 ci/order.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -138,6 +152,12 @@ jobs:
         with:
           name: work-order
           path: ${{ env.CI_TEMP }}/handoff/work-order.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff/entry-names.txt
           retention-days: 3
           if-no-files-found: error
       - name: The base's .cor for the package (T239.5 D24)
@@ -533,6 +553,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 3 Key
         run: ci/lane.sh bits:host key
       - name: 6 Vivado (the builder) and 11 keep (the entries from the builds repository)
@@ -600,6 +628,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 3 Key
         run: ci/lane.sh "bits:$CORE" key
       - name: 6 Vivado (the builder) and 11 keep (the entries from the builds repository)
@@ -669,6 +705,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
           path: ${{ env.CI_TEMP }}/ci-cache
@@ -1021,6 +1065,14 @@ jobs:
             echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
       - name: 11 Entry names (every lane's and the imports')
         id: bitnames
         run: |
@@ -1165,6 +1217,77 @@ jobs:
     if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.update == 'true' && needs.package.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     uses: ./.github/workflows/update.yml
 
+  # T276 P1, P1a: the run of a push to main or a v* tag that takes a package over (ci/promote.py found it: the integration run of the same tree, or the main run of the tag's commit)
+  # builds nothing and fetches nothing: this job downloads that run's artifacts `package` and `update`, stamps the version into them (tools/promote_package.py) and uploads them
+  # under the same names, so the job prerelease runs unchanged.
+  promote:
+    permissions:     # T239.5 D25: the stop step cancels the run; actions: the artifacts of another run are read with this token
+      contents: read
+      actions: write
+    name: Promote (take the package over and stamp the version)
+    needs: [dispatch]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.promote == 'true' }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 30
+    env:
+      CI_BRANCH: ${{ github.ref_name }}
+      CI_REF_TYPE: ${{ github.ref_type }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Container paths and git
+        run: |
+          git config --system --add safe.directory '*'
+          echo "CI_TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "CI_WS=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: package
+          path: ${{ env.CI_TEMP }}/promote-in/package
+          run-id: ${{ needs.dispatch.outputs.from_run }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: update
+          path: ${{ env.CI_TEMP }}/promote-in/update
+          run-id: ${{ needs.dispatch.outputs.from_run }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+      - name: Stamp the version (tools/promote_package.py)
+        env:
+          CI_PROMOTE_IN: ${{ env.CI_TEMP }}/promote-in
+        run: ci/promote.sh
+      - name: 13 Deliver (the artifact package)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: package
+          path: ${{ env.CI_WS }}/out
+          retention-days: 14
+          if-no-files-found: error
+      - name: The update files (the artifact update)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: update
+          path: ${{ env.CI_WS }}/.update/out
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: true
+      - name: The first red job ends the run (T239.5 D25)
+        if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly and sims-long runs go on to the end
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
+          RED_JOB: ${{ github.job }} ${{ join(matrix.*, ' ') }}
+        run: >-
+          echo "### ❌ red: $RED_JOB - it cancelled the rest of the run (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
+          python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
+          print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
+
   # D1, D42: the package of a push to main or a v* tag becomes a pre-release of the builds repository. The environment `builds` lets only those refs in; the job runs the commit's
   # own scripts with the token of that environment, so the push must be one of Alex's (rulesets of main and v* tags, D15, D28). The package is the whole package of this file.
   prerelease:
@@ -1172,9 +1295,10 @@ jobs:
       contents: read
       actions: write
     name: Pre-release
-    needs: [dispatch, package, update, emu, host-emu, ovtest-emu]
+    needs: [dispatch, package, update, promote, emu, host-emu, ovtest-emu]
     if: >-
-      ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.package.result == 'success' && needs.update.result == 'success'
+      ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && ((needs.package.result == 'success' && needs.update.result == 'success') || needs.promote.result == 'success')
       && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     environment: builds
@@ -1327,7 +1451,7 @@ jobs:
 
   summary:
     name: Result (the matrix)
-    needs: [dispatch, approve, lint, keys, apptests, sdk, sdk-release, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, prerelease]
+    needs: [dispatch, approve, lint, keys, apptests, sdk, sdk-release, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -1343,7 +1467,7 @@ jobs:
                   "sdk": "SDK lane", "sdk-release": "SDK release", "host": "host menu lane", "sims": "benches", "host-bits": "host gateware (builder)",
                   "bits": "core bitstreams (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
                   "host-emu": "emulator test of the host menu", "ovtest-emu": "emulator test of the overlay service", "collect": "package: collect the bitstreams",
-                  "package": "package", "update": "update files", "prerelease": "pre-release"}
+                  "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release"}
           sym = {"success": "\u2705", "failure": "\u274C", "cancelled": "\U0001F6AB cancelled (the first red job ends the run, D25)", "skipped": "\u26AA not in this run"}
           lines = ["### 3 What was done", "", "| | job |", "|---|---|"] + ["| %s | %s |" % (sym.get(v.get("result"), v.get("result")), name.get(k, k)) for k, v in needs.items()]
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
