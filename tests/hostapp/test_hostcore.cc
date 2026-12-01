@@ -19,7 +19,7 @@ extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
 extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
 extern int stub_stage_cb_abort;
-extern int stub_av_applied;
+extern int stub_av_applied, stub_avcol_applied;
 struct StubJump { };
 
 static int g_fail = 0, g_pass = 0;
@@ -267,6 +267,15 @@ static void commands()
     CHECK(hc_cfg().vid_av == 1 && stub_av_applied == 1 && g_saves == 2);
     hc_av_set(2);                                     // T259 P5: S-Video, stored as 2 and written as 2
     CHECK(hc_cfg().vid_av == 2 && stub_av_applied == 2 && g_saves == 3 && g_disk.find(",2\n") != std::string::npos);
+    // T259 D32: the colour system is the fourth field (Auto is not written), goes out with the mode, a mode change keeps it
+    hc_avcol_set(1);
+    CHECK(hc_cfg().vid_avcol == 1 && stub_avcol_applied == 1 && stub_av_applied == 2 && g_disk.find(",2,1\n") != std::string::npos);
+    hc_avcol_set(2);
+    CHECK(hc_cfg().vid_avcol == 2 && stub_avcol_applied == 2 && g_disk.find(",2,2\n") != std::string::npos);
+    hc_av_set(1);
+    CHECK(hc_cfg().vid_av == 1 && hc_cfg().vid_avcol == 2 && stub_av_applied == 1 && stub_avcol_applied == 2 && g_disk.find(",1,2\n") != std::string::npos);
+    hc_avcol_set(0);
+    CHECK(hc_cfg().vid_avcol == 0 && stub_avcol_applied == 0 && g_disk.find(",1,") == std::string::npos);
     hc_av_set(1);
     char why[64] = "";
     stub_pic_ok = true;

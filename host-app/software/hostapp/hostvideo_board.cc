@@ -64,10 +64,11 @@ static bool b_gw_status(HvGwStatus *s)
     s->processed = GW(0x4F09);
     return GW(0x4F04) == 0x48;
 }
-static void b_gw_av_write(int mode, int std)
+static void b_gw_av_write(int mode, int std, int col)
 {
     if (GW(0x4F04) == 0x48 && (GW(0x4F06) & 0x40)) {             // status bit 6: this mode_req has the A/V register (the version does not say)
-        GW(0x4F0A) = (uint8_t)((mode & 3) | ((std & 3) << 2));
+        int c = (GW(0x4F06) & 0x20) ? (col & 3) : 0;             // status bit 5 (T259 D32): b6:5 of the register is the colour system; a mode_req without it keeps the old byte
+        GW(0x4F0A) = (uint8_t)((mode & 3) | ((std & 3) << 2) | (c << 5));
     }
 }
 static void b_enable(void) { U64_HDMI_ENABLE = 1; }

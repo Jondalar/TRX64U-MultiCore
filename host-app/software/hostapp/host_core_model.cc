@@ -284,6 +284,16 @@ public:
             touched();
             return 0;
         }
+        if (kind == SK_AVCOL) {                           // T259 D32: Auto, NTSC or PAL by name
+            int m = !strcasecmp(value, "auto") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "ntsc") || !strcmp(value, "1") ? 1 : !strcasecmp(value, "pal") || !strcmp(value, "2") ? 2 : -1;
+            if (m < 0) {
+                snprintf(why, n, "auto, ntsc or pal");
+                return 1;
+            }
+            hc_avcol_set(m);
+            touched();
+            return 0;
+        }
         if (kind == SK_DIRECT || kind == SK_AUTO || kind == SK_PROTECT || kind == SK_FTP) {
             bool want;
             if (!parse_bool(value, &want)) {

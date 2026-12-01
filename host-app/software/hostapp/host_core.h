@@ -163,6 +163,7 @@ void hc_picture_mirror_test(int sys, int hdmi);          // the bench's way to a
 bool hc_picture_keep(void);                              // any input during the question: keeps the mode and stores it; false when there was no question
 void hc_protect_set(bool on);
 void hc_ftp_set(bool on);
+void hc_avcol_set(int col);                              // T259 D32: the A/V colour system (0 Auto, 1 NTSC, 2 PAL) stored as the fourth field of boot.cfg `video=` and written to the host at once
 void hc_av_set(int mode);                                // T265 P4, T259 P5: the A/V port (0 off, 1 RGB, 2 S-Video) stored in boot.cfg `video=` and written to the host at once
 
 

@@ -56,6 +56,8 @@ void bootcfg_parse(BootCfg *c, const char *text)
                 c->vid_hdmi = (hdmi < 0 || hdmi >= 6) ? -1 : hdmi;
                 const char *comma2 = comma ? strchr(comma + 1, ',') : 0;
                 c->vid_av = bootcfg_av_field(comma2);
+                const char *comma3 = comma2 ? strchr(comma2 + 1, ',') : 0;
+                c->vid_avcol = bootcfg_avcol_field(comma3);
             } else if (!strncmp(p, "lib_attempt=", 12)) {
                 int v = atoi(p + 12);
                 c->lib_attempt = (v < 0) ? 0 : (v > 99 ? 99 : v);
@@ -106,9 +108,14 @@ void bootcfg_parse(BootCfg *c, const char *text)
 int bootcfg_format(const BootCfg *c, char *out, int max)
 {
     // T265 D9: the A/V field is written only when it is not RGB (`,0` off, `,2` S-Video, T259 P5); RGB on is the default, so a file without it stays byte for byte the old one
-    char av[4] = "";
-    if (c->vid_av != 1) {
+    // T259 D32: the colour system is the field after it, written only when it is not Auto (and then the A/V field is written too, RGB as `,1`)
+    char av[8] = "";
+    int col = c->vid_avcol == 1 || c->vid_avcol == 2 ? c->vid_avcol : 0;
+    if (c->vid_av != 1 || col) {
         snprintf(av, sizeof(av), ",%d", c->vid_av < 0 ? 0 : c->vid_av > 2 ? 0 : c->vid_av);
+        if (col) {
+            snprintf(av + 2, sizeof(av) - 2, ",%d", col);
+        }
     }
     int n = snprintf(out, max, "# TRX64 boot menu\ncountdown=%d\nautostart_s=%d\ndirect=%d\ndefault=%d\nvideo=%d,%d%s\n",
                      c->countdown, c->autostart_s, c->direct ? 1 : 0, c->def, c->vid_sys, c->vid_hdmi, av);
