@@ -11,15 +11,16 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_DIAG+
 diagapp() { local INC=("${INC_DIAG[@]}") CORE_TESTS="$TESTS_DIAG" CA_APP=diag APPLIB="$DIAGLIB"; "$@"; }
 # T175, T260: the diag core's app (cores/diag/app/lib), built as that app (diagapp). The shipped tests and presets are the delivery's folder cores/diag/sd (T260 D6; cores/diag/app/tests/diag_examples.h
 # copies it onto a fake card), no record of the .cor. The units are the ones its TOML B names (tests = ...).
-diagapp run diagtest test_diagtest.cc diagtest.cc dtv2.cc panel.cc pdnames.cc instfiles.cc
-diagapp control diagtest_halffile diagtest.cc 's/        if (env->fs->remove(a)) {  /        if (true) {  /' test_diagtest.cc diagtest.cc dtv2.cc panel.cc pdnames.cc instfiles.cc
-diagapp run portdiag test_portdiag.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc dtv2.cc instfiles.cc instcore.cc $BASEL
-diagapp run diag_avtrace test_diag_avtrace.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc dtv2.cc instfiles.cc instcore.cc $BASEL
+diagapp run diagtest test_diagtest.cc diagtest.cc edidaudio.cc dtv2.cc panel.cc pdnames.cc instfiles.cc
+diagapp control diagtest_halffile diagtest.cc 's/        if (env->fs->remove(a)) {  /        if (true) {  /' test_diagtest.cc diagtest.cc edidaudio.cc dtv2.cc panel.cc pdnames.cc instfiles.cc
+diagapp run portdiag test_portdiag.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc edidaudio.cc dtv2.cc instfiles.cc instcore.cc $BASEL
+diagapp run diag_avtrace test_diag_avtrace.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc edidaudio.cc dtv2.cc instfiles.cc instcore.cc $BASEL
 diagapp run dtv2 test_dtv2.cc dtv2.cc
-diagapp run panel test_panel.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc dtv2.cc instfiles.cc instcore.cc $BASEL
+diagapp run edidaudio test_edidaudio.cc edidaudio.cc
+diagapp run panel test_panel.cc portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc edidaudio.cc dtv2.cc instfiles.cc instcore.cc $BASEL
 # T239.5 D13, T260 P7: the diag core's cases of the shared tests, built as its app (diagapp: its library cores/diag/app/lib and its own table, the group diag) - the units its
 # TOML B (cores/diag/app/sdk.toml) names besides the runner's (diagtest, portdiag, diag_avtrace, panel, dtv2 above). The sources are the app's own and the base's (no other core).
-DIAG="portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc dtv2.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
+DIAG="portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc edidaudio.cc dtv2.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 DIAGD="desc_check.cc overlay.cc descrec.cc $DIAG"
 diagapp run diag_memops test_memops.cc $SVC $DIAGD
 RARGS="$T/bundles/desc_own.bin" diagapp run diag_desc test_desc.cc $DIAGD

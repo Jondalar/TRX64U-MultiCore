@@ -1,0 +1,50 @@
+# The HDMI audio panel (T275): the knobs of the diag core's own HDMI encoder (cores/diag/mono/host/hdmi_enc, registers aud.* of gateware.toml) for playing by hand. The test noise goes out on the channel chosen; the
+# stream's parts change one at a time against what every core sends (every row at its first value = that stream). The test tests/hdmiaudio.toml walks them and asks. The values stay until the core is left.
+kind = "panel"
+
+[panel]
+name = "HDMI audio"
+
+[[row]]
+key = "Test noise"
+reg = "aud.noise"
+names = ["Off", "Left", "Right", "Both"]
+min = 0
+max = 3
+default = "Off"
+
+[[row]]
+key = "Sample rate"
+reg = "aud.cfg.rate"
+names = ["48 kHz", "44.1 kHz", "32 kHz"]
+min = 0
+max = 2
+default = "48 kHz"
+
+[[row]]
+key = "CTS"
+reg = "aud.cfg.cts_fix"
+names = ["Measured", "From the mode's pixel clock"]
+min = 0
+max = 1
+default = "Measured"
+
+[[row]]
+key = "CTS of the standard clock"
+reg = "aud.cfg.cts_nom"
+names = ["Off", "On"]
+min = 0
+max = 1
+default = "Off"
+
+[[row]]
+key = "Audio InfoFrame"
+reg = "aud.cfg.ainfo_off"
+names = ["Sent", "Not sent"]
+min = 0
+max = 1
+default = "Sent"
+
+[[row]]
+key = "Defaults"
+action = "defaults"

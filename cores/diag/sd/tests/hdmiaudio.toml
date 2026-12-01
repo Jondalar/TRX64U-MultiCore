@@ -1,0 +1,48 @@
+# The HDMI audio test (T275 S6, issue #189: a screen that plays no sound from the cores). It saves the screen's EDID (results/edid_<time>.bin and .txt), then plays a white noise over HDMI and walks the
+# variants of the diag core's own HDMI encoder one at a time. Raise the volume of the screen. At every variant the page shows what the encoder sends (mode, VIC, N, CTS, samples per second); answer YES when you hear
+# the noise, NO when you do not, ESC stops. Send results/hdmiaudio_<time>.txt and results/edid_<time>.bin.
+#   V0  the stream every core sends today (48 kHz, CTS measured, audio InfoFrame on)         V1  CTS computed from the pixel clock of the mode instead of measured
+#   V2  44.1 kHz     V3  32 kHz     V4  no audio InfoFrame     V5  CTS of the standard pixel clock of the mode (the modes' own clocks are up to 0.3 % off the standard ones)
+# The first three walk the noise through the channels at the stream of V0.
+kind = "hdmiaudio"
+
+[test]
+name = "HDMI audio test"
+id = "hdmiaudio"
+version = 1
+intro = "Raise the screen volume and the master volume (F5); the machine must run. A noise plays over HDMI. YES: you hear it. NO: you do not. ESC stops."
+
+[[variant]]
+name = "V0 as every core sends it"
+rate = "48"
+cts = "measured"
+ainfo = "on"
+noise = "both"
+
+[[variant]]
+name = "V0 left channel only"
+noise = "left"
+
+[[variant]]
+name = "V0 right channel only"
+noise = "right"
+
+[[variant]]
+name = "V1 CTS from the mode's pixel clock"
+cts = "fixed"
+
+[[variant]]
+name = "V2 44.1 kHz"
+rate = "44.1"
+
+[[variant]]
+name = "V3 32 kHz"
+rate = "32"
+
+[[variant]]
+name = "V4 no audio InfoFrame"
+ainfo = "off"
+
+[[variant]]
+name = "V5 CTS of the standard pixel clock"
+cts = "nominal"

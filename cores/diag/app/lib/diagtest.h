@@ -244,6 +244,8 @@ struct DiagEnv {
     int (*xpad_text)(void *ud, char *out, int cap);
     void (*xpad_end)(void *ud);
     void *xpad_ud;
+    // T275: the screen's EDID (buf, max, &len -> false when the screen answered none); the application gives video_read_edid. Null in a run with no screen (the EDID file says so).
+    bool (*read_edid)(uint8_t *buf, int cap, int *len);
 };
 
 struct DiagOutcome {

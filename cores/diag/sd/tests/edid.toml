@@ -1,0 +1,3 @@
+# The screen's EDID to the card (T275 S1): results/edid_<time>.bin (the raw bytes the application read from the screen over the HDMI DDC lines) and results/edid_<time>.txt (the same bytes as hex and the
+# audio part decoded: monitor name, short audio descriptors, speaker allocation, HDMI vendor block). Attach both to an issue.
+kind = "edid"

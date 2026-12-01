@@ -222,6 +222,8 @@ diag_co: large:diag
 diag_avenc: large:diag
 diag_avregs: large:diag
 diag_avmap: large:diag
+diag_pot: large:diag
+diag_hdmiaudio: large:diag
 c1541leds_c128: large:c128
 c1541leds_c264: large:c264
 c1541leds_vc20: core:vc20

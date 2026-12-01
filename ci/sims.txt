@@ -329,6 +329,10 @@
 1|diag_avregs|1500|sh cores/diag/sim/avregs/run.sh
 # T259 S1, S2, S3: the diag core's channel map (names / scan groups), channel probe, RGB mode and SYNCn / FB knobs through the register bus, on the ball vectors (tb_avmap, 40 units)
 1|diag_avmap|1500|sh cores/diag/sim/avmap/run.sh
+# T277 S1, S2: the POT measurement block of the diag core (pot_meas.v, register page 090-097) against a modelled 1351, a paddle, an idle line and a line that never rises: SID rhythm PAL / NTSC, counts, no-crossing, DIS / ADJ settings, pin mux
+1|diag_pot|300|sh cores/diag/sim/pot/run.sh
+# T275 S3, S5: the diag core's own HDMI encoder (mono/host/hdmi_enc) decoded packet by packet in 720p50 and 1080p50 for the six audio variants (V0-V5 of aud_cfg): N / CTS / sample rate, the IEC 60958 channel status over 192 frames, the audio InfoFrame, the schedule, the aud_mon snapshot; each variant changes exactly its field (tb_hdmiaudio.v), and the register page 0E0-0F5 (tb_audregs.v)
+1|diag_hdmiaudio|7200|sh cores/diag/sim/hdmiaudio/run.sh
 # T159 (iverilog + wiring check, seconds): the 1541 drive LEDs reach drive_leds_n through cores/c1541/drive_leds_map.v (motor alone: floppy lit, hard disk dark), per core
 1|c1541leds_c128|120|sh cores/c1541/sim/run_leds.sh c128
 1|c1541leds_c264|120|sh cores/c1541/sim/run_leds.sh c264
