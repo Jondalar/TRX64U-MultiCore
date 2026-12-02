@@ -129,6 +129,10 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   check = ~(magic ^ length ^ crc) (`host/bootrom/bootrom.c:89-92`, `:417-430`). The T265 recovery stays the second safeguard; Jusii's
   FlashPatch is taken as one more updater for the T265 board steps S2-S5.
 
+- **D10 (Alex, 2026-12-02: "Ja"; #196 point 4).** The manifest also carries `format` (the number of its layout, as the large `.cor`
+  has; a host refuses a format it does not know), `app_commit` (the git commit the application was built from, as `pack-large` takes
+  it) and `base` (the vendor firmware as product and version, e.g. "C64 Ultimate" "1.2.1"; the host shows it when no core fits).
+
 ## §4 Out
 
 To be decided with Alex.
