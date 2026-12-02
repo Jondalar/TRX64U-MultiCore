@@ -139,3 +139,9 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
 - So: the names c0..c3 = X1 Y1 X2 Y2 hold; DIS low is the discharge (DIS high discharges nothing); the 1351's range (about 64-191) arrives
   at the FPGA in both ports with ADJ open. The fault of #146 is in the POT paths of the C128, the c64scpu and the VIC-20 (part 2, D3).
   Not run: S5 (paddles), S6 (nothing plugged, photo), S7 (CD32 pad).
+
+### Part 2, step 1: to the tester (2026-12-02)
+
+- Posted in #146 (Alex's go, 2026-12-02): the `c128.cor` of run 46726094495 (`t277-pot-c128` at `adee3d63`), artifact `deliver-c128`, SHA-256
+  `69f08860...2c6fe6`, `tools/cor_pack.py check` clean (large, `0.2.0-dev+adee3d63`). The test: the 1351 in port 1, then port 2, GEOS 128 or
+  `PRINT PEEK(54297), PEEK(54298)`. The C64 with SuperCPU and the VIC-20 follow when it works (D7).
