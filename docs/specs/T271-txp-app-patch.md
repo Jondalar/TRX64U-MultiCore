@@ -195,6 +195,11 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   `version`, so two versions can be registered side by side (the file names carry the version). Registering a file whose name is
   already in `/SD/patches/` asks: "prkl 1.2.1s2p19 is already registered. Replace? Y/N".
 
+- **D15 (Alex, 2026-12-02: "Einverstanden"; #196 second review, point 10).** The `/Flash` file system is shared as the settings are
+  (D11): a started `.txp` application may read and write there (prkl: `/Flash/config/server.json`, `/Flash/config/branding.json`, its
+  Web Remote page in `/Flash/html`, which the user copies by hand or keeps the official one). `/Flash/trx` and `/Flash/legacy` belong
+  to the host: a `.txp` application writes nothing there.
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
