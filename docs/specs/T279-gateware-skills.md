@@ -66,8 +66,11 @@ Nothing decided yet.
   IP", gap 7); Alex lifted that (D6).
 - **Its own release, not `bit-host-<H>`.** Adding it to the existing `bit-host-<H>` releases would change their `SHA256SUMS`, which every package manifest records
   (`bitstreams.entries.<entry>.sha256sums`), and every run's `ci/fetch_bits.py` would download 45 MB more. The builder publishes `dcp-host-<H>` (`static_routed.dcp`
-  and `SHA256SUMS`; its SHA-256 must be the entry manifest's `static_sha`) once the host entry is released, also for a host released before, at the next run that
-  names it; a failure is logged and tried at the next poll, it never holds the run (trx64mc-builder `t279-dcp`: `publish_dcp`, poll step 1a, 5 tests).
+  and `SHA256SUMS`; its SHA-256 must be the entry manifest's `static_sha`). Every poll publishes it, independent of the runs, for the newest published host entry
+  (`pins/tag.bit-host-<H>`) that lacks it, one per poll; `pins/tag.dcp-host-<H>` marks it done, `pins/dcp.refused` an entry it refuses; an API failure is tried at
+  the next poll; it never holds a run (trx64mc-builder `83e3667`, `bf7944a`: `publish_dcp`, `sweep_dcp`; 8 tests). A first version published it from a run's build
+  step; the deploy showed that a run whose entries are all cached never reaches that step (the poll only approves it), so the host of a release would have
+  waited for a run with something to build.
 - **Into the release.** `ci/prerelease.sh`, only for the bundle of a v* tag (id x.y.z): `ci/host_dcp.py` takes `dcp-host-<H>` of the package's host (H from
   `layers.host.host_key`; the host entry's `manifest.json` must be the one the package recorded, its `static_sha` names the file) as
   `trx64host_<x.y.z>_static_routed.dcp` beside the zip, with its own `SHA256SUMS` line, not in the zip; without it the tag's pre-release stops. `tools/release_mc.sh`
