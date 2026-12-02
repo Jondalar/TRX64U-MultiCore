@@ -193,4 +193,10 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
   this repository's `61364b83d`): port 1 takes POT X from `cmp[1]` and POT Y from `cmp[0]` in the SID path and in the VC-20 path; port 2 and
   the USB mouse's generator unchanged. Proven there by its bench with port 1 crossed. It comes into the C128, c64scpu and VC-20 after the
   trx64u board pass with a 1351 in port 1 (D above: trx64u first).
+- The C128 first after all (Alex, 2026-12-02, translated: "I have no mouse and no GEOS and I don't want them either ... Can you take that into the
+  C128 core and build it once please?"): `cores/c128/pot_port.v` is TRX64-Ultimate's file byte for byte (sha256 `f3eb1f50...200d08a7`), the
+  C128's own copy (`core_sources.tcl`, `app/rtl_check_sources.tcl`, its benches read it); `cores/c64u/pot_port.v` (c64scpu) and
+  `cores/vc20/pot_port.v` keep the old order until their pass. Bench `c128_pot` models the board with port 1 crossed (`setN` puts X1 on
+  PADDLE_CMP[1], Y1 on [0]): `PASS tb_pot`, `PASS run_pot negative`; the old file against the same board fails `case1 port1 POT X (X1 N=100):
+  got 60 expected 100` and five more. Board: Elrondo46 with the 1351 in port 1 (BASIC `POT(1)`/`POT(2)` or GEOS 128).
 

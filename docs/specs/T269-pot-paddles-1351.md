@@ -198,3 +198,5 @@ Not proven:
   when `tools/rtl_check.py` or `tests/rtl_check` change; not updated, not run.
 - Not run (Alex: no tests): the native units, the render bench, ue2emu (the two new F7 rows), the RISC-V build, the benches.
 - The `ifndef SID_REDIP` path (trx_sid): its `pot_dis` drives the generator as well; no core builds it.
+- 2026-12-02 (T277): the C128 reads its own copy `cores/c128/pot_port.v` (TRX64-Ultimate U29 D8, port 1's two lines crossed on the board,
+  #146); the c64scpu still reads `cores/c64u/pot_port.v`, the VC-20 its `cores/vc20/pot_port.v`, both in the old order until their pass.
