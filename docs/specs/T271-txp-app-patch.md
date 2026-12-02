@@ -48,7 +48,7 @@ Parts:
 
 - **P1 The file.** A format an outside author builds to: the patched application, the bitstream it needs (by hash), what else it needs
   (the ESP32 firmware), its own identity and version, a checksum, so that the host can refuse a broken or wrong file.
-- **P2 Attaching it.** The user tells the host which core the patch belongs to.
+- **P2 Registering it.** The user registers the patch once; the host offers it at every core it fits (D12).
 - **P3 Starting it.** The boot menu starts the core with the patch or without.
 - **P4 The bitstream's source.** Where the host takes the named bitstream from on the user's device.
 - **P5 The ESP32.** What the host does when the module's firmware is not the one the patch needs.
@@ -61,18 +61,19 @@ Agreed with Alex 2026-11-29 ("passt").
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
 | S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bits` entry) | tool test |
-| S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has one of its `bits` hashes (D7); with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
+| S2 | P2, P4 | the file browser on a `.txp`: the command registers it, the copy lands in `/SD/patches/`; when no core of the boot menu has one of its `bits` hashes (D7) it is registered anyway and the host names the firmware it needs (`base`, e.g. "C64 Ultimate 1.2.1"); the Config menu of every core whose bitstream is in `bits` lists it, of no other core (D12) | app test, emulator |
 | S3 | P3 | the Config menu shows the `.txp` as a patch; started with it, the bitstream comes from the core and the application from the `.txp`, and the patched firmware runs | board, with Jusii's real `.txp` |
 | S4 | P3 | the `.txp` as the default: the countdown boots the patch, RETURN on the row still starts the core plain | app test, board |
 | S5 | P4 | the core's `.ue2` is replaced by another firmware: the `.txp` is greyed with its reason, neither starts nor can be the default | app test |
 | S6 | P5 | the module's ESP32 the same or newer: no question; older or not read: "Boot anyway? Y/N", N goes back to the menu, Y starts | app test, board |
-| S7 | P1 | a `.txp` damaged after it was attached: the start refuses it with its reason | app test |
+| S7 | P1 | a `.txp` damaged after it was registered: the start refuses it with its reason | app test |
+| S8 | P2 | the `.txp` deleted in `/SD/patches/` with the file browser (F3): it is gone from every Config menu; a core that had it as its default starts plain; the Config menu offers no delete on a patch row (D12) | app test |
 
 With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by name.
 
 ## §3 Decisions
 
-- **D1 (Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
+- **D1 (the attaching to one core is replaced by D12; Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
   an option in the 'C'onfig menu ... then I can start the core with the patch, or without").** A `.txp` is attached in the file browser:
   a command offers the boot menu's cores whose bitstream is the one the `.txp` names ("valid cores"), and adds it to the chosen one. In that
   core's Config menu (C) it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
@@ -96,7 +97,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   `.ue2` / `.cfw` / large `.cor` today (`hc_start_sequence`, `legacy_jump`): the core entry's bitstream to `/Flash/legacy/fullcore.bit`,
   the application into the DDR2 (staged at 0x03000000, copied to 0x30000 by the trampoline), the magic at 0xFFFC, IPROG; the only
   difference is that the application comes out of the `.txp` instead of the entry. Nothing is written to the flash's application slot.
-- **D4 (Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
+- **D4 (the place is replaced by D12: `/SD/patches/`; Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
   the `.txp` to `<core folder>/configs/<name>.txp` (the core folder: the entry's path without its extension, for a `.ue2` / `.cfw` as for a
   `.cor`). The Config menu lists it there next to the `.cfg` files; the original on the stick may go (P2).
 - **D5 (Alex, 2026-11-29; translated: "Yes, but then the core menu needs 'valid txps' and something to choose from, doesn't it?", to: may a
@@ -138,6 +139,20 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   vendor's SPI-flash config pages, as they do in the vendor firmware. The host keeps its own settings in `/Flash/trx/host.cfg` and never
   writes those pages (`host-app/software/hostapp/hostcfg.h:1-7`), so neither touches the host's.
 
+- **D12 (Alex, 2026-12-02, translated: "a .txp should not start 'on its own' .. rather, like the 'C' for cores with the matching
+  bitstream, there should be the option that I can start them 'with patch', also preset as config"; "Yes, by itself ... I should
+  'register' a patch somehow, but then via the 'config' at the matching core (== bitstream fits the patch) the patch is offered too").**
+  Replaces the attaching of D1 and the place of D4:
+  - Registering: the file browser's command on a `.txp` copies it to one central folder, `/SD/patches/` (Alex: "ja"). It is
+    registered even when no core of the boot menu fits; the host then names the firmware it needs from `base` (D10; Alex: "ja").
+  - Offering: the Config menu (C) of every core entry whose bitstream's SHA-256 is in the `.txp`'s `bits` (D7) lists every such
+    registered patch next to its configs, by itself; no other core shows it. A core added later that fits shows it too; a core whose
+    bitstream changed no longer does (or greys it, D5).
+  - Default: per core entry, as D5 (the countdown boots the patch, RETURN starts the core plain).
+  - Removing (Alex, translated: "No, the patch must be deleted in the F3 browser and THEN it is gone"): only by deleting the file in
+    `/SD/patches/` with the file browser; the Config menu has no delete on a patch row. A core that had it as its default starts plain.
+  - A `.txp` never starts on its own: no boot menu entry of its own, and the file browser on a `.txp` offers registering, not a start.
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
@@ -148,6 +163,7 @@ Decided with Alex, 2026-12-02 ("Ja"):
   written (D3).
 - **No write to the ESP32.** The host reads the module's version and asks "Boot anyway? Y/N" where D2 says so; it flashes nothing (P5).
 - **No settings per config.** The vendor application and a `.txp`'s application share the vendor's config pages (D11).
+- **No start of a `.txp` on its own** (D12): it starts only as an option of a fitting core.
 
 ## §5 Build notes
 
