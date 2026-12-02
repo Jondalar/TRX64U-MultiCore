@@ -162,7 +162,7 @@ Little endian, built like a `.cor` (`tools/cor_pack.py` docstring):
 8   u32 length of everything after this header
 12  records: u32 type, u32 length, value (back to back, no padding), each once, in this order:
       1 manifest   compact JSON, keys sorted
-      3 app        the application image, raw (e.g. prkl's ultimate.bin, not the .app with its 12-byte header)
+      3 app        the application image: the .app's bytes without its 12-byte header (D13)
 ```
 
 The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader serves both. The manifest:
@@ -187,6 +187,10 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   the hash of that ESP32 image, optional (D2). `esp_tested`: the version it was tested with, shown only (D8).
 - `base`: the vendor firmware it is built on, shown when no core fits (D10, D12).
 
+- **D13 (Alex, 2026-12-02: "Ja"; #196 second review, point 1).** The application record holds the `.app` form of the application
+  without its 12-byte header (the form the vendor updates carry; it differs from `ultimate.bin` only in filler bytes between sections,
+  0xFF instead of 0x00). `app_sha256` is the SHA-256 of exactly the record's bytes.
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
@@ -201,7 +205,7 @@ Decided with Alex, 2026-12-02 ("Ja"):
 
 ## §5 Build notes
 
-- Answers to #196 point 5, from the code (2026-12-02): the application record of a `.txp` is the raw image (prkl's `ultimate.bin`), not
-  the `.app` with its 12-byte `{dest, length, run}` header: those three values are the manifest's `app_load`, `app_size`, `app_entry` (D3).
+- Answers to #196 point 5, from the code (2026-12-02): the application record of a `.txp` carries no 12-byte `{dest, length, run}`
+  header: those three values are the manifest's `app_load`, `app_size`, `app_entry` (D3); which bytes it holds: D13.
   The largest application is 4 MiB: the start stages it at 0x03000000 (`hostapp/coreboot.h:12-13` `STAGE_APP_MAX` 0x400000; the vendor
   start path asserts the same, `hostapp/legacy.cc:35`); prkl's ~1.3 MB fits.
