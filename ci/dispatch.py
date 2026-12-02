@@ -3,7 +3,7 @@
 .github/workflows/matrix.yml and decides the lanes and their steps (D8): the core lanes are the cores that moved to the SDK (a TOML B of their own,
 tools/core_toml.py lanes: a partial core, or a large core with its flat bitstream, T213.3 P5). A lane that runs and whose inputs did not change is served
 from its content-keyed caches (the images stage key, the app test units, the bitstream releases); the sims run on demand only (ci/select.sh sims-tier > 0:
-integration, integ-*, a tag, "[sims]" or the dispatch input), one leg per bench owner the plan names (host, core:<id>, large:<id>).
+a release/* branch, "[sims]" or the dispatch input; not integration since T239.5 D30), one leg per bench owner the plan names (host, core:<id>, large:<id>).
 
 T239.5 D22: this is the only pipeline. The matrix owns the work order and the vivado click (T265 P5); the host gateware is its own job (host-bits: key, fetch,
 report) whenever the whole package is made or the plan changes host/ or the aux designs.

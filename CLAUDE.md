@@ -77,8 +77,9 @@ No code for a change that has no spec section to point at; a one-line fix points
   translated): the pipeline runs `ci/lint.sh`; a red lint is fixed with the next push. `tools/prepush.sh` stays for use by hand.
 - **Sims only on demand** (Alex, 2026-11-08, translated: "the sims come out of the CI ... build the app, build the bitstream, tie the
   package; sims only on demand"; "after W1 we introduce an integration branch, a sim can run there"): a push to `main` or a feature
-  branch starts no sim child (`ci/select.sh sims-tier` = 0); sims run on every push to `integration` and `integ-*` branches, on
-  releases/tags, with the pipeline dispatch input `sims`, or with "[sims]" in the head commit.
+  branch starts no sim child (`ci/select.sh sims-tier` = 0). Since 2026-12-02 neither does a push to `integration` or `integ-*` (T239.5 D30,
+  Alex: "Ja bitte .. ich ertrage es nicht mehr sonst", after a host change held integration for over 3 hours in its sims): sims run on a
+  `release/*` branch, with the pipeline dispatch input `sims`, or with "[sims]" in the head commit.
 - **Benches are not in the push pipeline** (Alex, 2026-10-30: "yes, please", after days spent waiting on runs). All tier-2 benches run
   nightly on `main` (`.github/workflows/nightly.yml`) and on demand. **No benches before a merge** (Alex, 2026-11-15, translated: "we once had only sims and benches at night, didn't we?" -
   yes): build, Vivado through the pipeline, board test; agents run no `tools/benches.sh` unless Alex asks for one.
