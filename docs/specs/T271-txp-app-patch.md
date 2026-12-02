@@ -127,7 +127,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   recognises our base and refuses"; #196 point 3).** The prkl FlashPatch (an app-only updater: it writes 0x220000, the case of #151)
   refuses when the MultiCore host is installed. What it reads: the T265 guard record in the flash, 0x1000 below the application
   (0x21F000 on the 50T, 0x3BF000 on the 100T), four words `{magic, length, crc, check}`, valid when magic = 0x47585254 ("TRXG") and
-  check = ~(magic ^ length ^ crc) (`host/bootrom/bootrom.c:89-92`, `:417-430`). The T265 recovery stays the second safeguard; Jusii's
+  check = ~(magic ^ length ^ crc) (`host/bootrom/bootrom.c:89-92`, `:417-430`), and the application's CRC matches (D17). The T265 recovery stays the second safeguard; Jusii's
   FlashPatch is taken as one more updater for the T265 board steps S2-S5.
 
 - **D10 (Alex, 2026-12-02: "Ja"; #196 point 4).** The manifest also carries `format` (the number of its layout, as the large `.cor`
@@ -204,6 +204,15 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   version).** The D2 question "Boot anyway? Y/N" comes once per patch and ESP32 module version. After Y the host remembers the pair in
   its own settings and asks again only for another patch or when the module reports another version; after N nothing is remembered
   and the next start asks again. A remembered pair no longer stops the countdown (D5).
+
+- **D17 (Alex, 2026-12-02: "Ja", after "I have the impression that it is really a lot of safeguarding"; #196 second review, point 12;
+  amends D9).** A full reinstall of the vendor firmware leaves the guard record in place: Gideon's updater (`update_u64ii.cc:177-178`,
+  `prog_flash.cc` `flash_buffer_at`) and the host's own reinstall (`flashfw.cc`) erase only the sectors they write, and the 50T
+  bitstream of 1.2.1 ends at 0x2172F9, before the record's sector 0x21F000. So the FlashPatch refuses only when the record is valid
+  AND the application is still the host's: the CRC-32 (zlib: reflected 0xEDB88320, init 0xFFFFFFFF, final inverted) over `length`
+  bytes from the application address (0x220000 / 0x3C0000) equals the record's `crc` (`host/bootrom/bootrom.c:280-296`, `:315`,
+  `:371`). After a vendor reinstall the CRC differs and the FlashPatch works as usual. Nothing changes on the host (no clean-up of the
+  record by a reinstall: the CRC check covers both ways). The four words are little endian: the flash holds `54 52 58 47` first.
 
 ## §4 Out
 

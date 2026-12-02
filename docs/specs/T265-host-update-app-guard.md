@@ -74,8 +74,10 @@ Parts:
 - **D2 (proposal):** the host bitstream slot becomes 0x000000-0x1DFFFF (1,966,080 bytes; today's bitstream uses 81 % of it). The
   range 0x1E0000-0x21FFFF (256 KiB) holds the recovery program and, in its last 4 KiB sector (0x21F000), the guard's record:
   magic, application length, CRC-32 of the application as written at 0x220000. App-only updaters write from 0x220000 up and
-  leave this range alone; a full Gideon or Commodore update rewrites it together with the bitstream, which is a clean install of
-  that firmware.
+  leave this range alone. Corrected 2026-12-02 (T271 D17): a full Gideon or Commodore update does NOT rewrite it: it erases only the
+  sectors it writes (`prog_flash.cc` `flash_buffer_at`), and the 50T bitstream of 1.2.1 ends at 0x2172F9, so the record at 0x21F000
+  (and the recovery's tail) stay; the host's own reinstall (`flashfw.cc`) does the same. A vendor boot ROM never reads them, and a
+  stale record no longer matches the application's CRC.
 - **D3 (proposal):** the boot ROM (8 KiB, `bootrom_8k`) computes the CRC while it loads the application. No record (erased) = boot
   as today, so boards from before this host still boot (S6). Record present and CRC equal = boot. Record present and CRC
   different = load and start the recovery program from 0x1E0000. The recovery program reads the recovery copy (D4) into DDR2 and
