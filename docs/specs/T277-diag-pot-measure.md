@@ -153,4 +153,12 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
 - 2026-12-02 (Alex, through the TRX64U-FW session): the POT path is built first in TRX64-Ultimate's `c64_basic` (trx64u: both ports' real pins and the USB
   mouse as a 1351 on port 1), then taken into the C128, the C64 with SuperCPU, the VC-20 and Kawari in one pass. TRX64-Ultimate takes `cores/c64u/pot_port.v`
   (pot_port, pot_pins) unchanged and owns the file from now on; this repository takes copies back. A fix of the axis question above goes into that file.
+- The answer (#146, 2026-12-02, C128 `adee3d63`, POT_PINS 0x31, BASIC `POT(1..4)` min..max while one axis moves): port 1 up/down POT(1) 88..191,
+  POT(2) 173..189; port 2 left/right POT(3) 76..177, POT(4) 161..183 (port 1 left/right and port 2 up/down reach 255 on both lines, no
+  answer). So port 1's two lines are crossed (`cmp[0]` is its Y), port 2 is X2 Y2 as named (and as the JTAG reading of 11-24, CMP[2] = port 2
+  pin 9). Fits GEOS (horizontal moves vertically); GEOS showing no motion for vertical moves is not explained by it. Confidence medium.
+- The fix (TRX64-Ultimate U29 D8, branch `u29-pot` commit `461db43`, `cores/trx_sid/rtl/pot_port.v`, sha256 `f3eb1f50...200d08a7`, base
+  this repository's `61364b83d`): port 1 takes POT X from `cmp[1]` and POT Y from `cmp[0]` in the SID path and in the VC-20 path; port 2 and
+  the USB mouse's generator unchanged. Proven there by its bench with port 1 crossed. It comes into the C128, c64scpu and VC-20 after the
+  trx64u board pass with a 1351 in port 1 (D above: trx64u first).
 
