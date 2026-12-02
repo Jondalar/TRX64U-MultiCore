@@ -1,6 +1,6 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** PROPOSED (2026-11-29).
+**Status:** PROPOSED (2026-11-29); Jusii's review (#196) worked in 2026-12-02 (D7-D12, §4), sent back to him for review.
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
 **Number:** T271 (TODO.md table; T270 is the Amiga interlace spec, T272 and T273 are taken).
@@ -152,6 +152,40 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   - Removing (Alex, translated: "No, the patch must be deleted in the F3 browser and THEN it is gone"): only by deleting the file in
     `/SD/patches/` with the file browser; the Config menu has no delete on a patch row. A core that had it as its default starts plain.
   - A `.txp` never starts on its own: no boot menu entry of its own, and the file browser on a `.txp` offers registering, not a start.
+
+### The file as decided (for the author, P6; D3, D7, D8, D10)
+
+Little endian, built like a `.cor` (`tools/cor_pack.py` docstring):
+
+```
+0   magic "TRXTXP01"
+8   u32 length of everything after this header
+12  records: u32 type, u32 length, value (back to back, no padding), each once, in this order:
+      1 manifest   compact JSON, keys sorted
+      3 app        the application image, raw (e.g. prkl's ultimate.bin, not the .app with its 12-byte header)
+```
+
+The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader serves both. The manifest:
+
+```json
+{
+  "format": 1,
+  "name": "prkl", "version": "1.2.1s2p12", "author": "...",
+  "base": {"product": "C64 Ultimate", "version": "1.2.1"},
+  "bits": [{"idcode": "0362c093", "sha256": "d481e391...4dc763"},
+           {"idcode": "03631093", "sha256": "aef8a9da...905edc"}],
+  "app_size": 1300000, "app_sha256": "...", "app_load": 196608, "app_entry": 196608, "app_commit": "...",
+  "esp_version": "1.14", "esp_sha256": "...", "esp_tested": "1.14"
+}
+```
+
+- `format`: the layout of this manifest; a host refuses a format it does not know (D10).
+- `bits`: one entry per FPGA, the IDCODE the bitstream writes and the SHA-256 of the whole `.bit` file, header included (D7).
+- `app_*`: the application record's size and SHA-256, load and entry 0x30000 (196608, D3), the commit it was built from (D10);
+  at most 4 MiB (§5).
+- `esp_version`: the ESP32 firmware the application needs; the same or newer starts, older or unknown asks (D2). `esp_sha256`:
+  the hash of that ESP32 image, optional (D2). `esp_tested`: the version it was tested with, shown only (D8).
+- `base`: the vendor firmware it is built on, shown when no core fits (D10, D12).
 
 ## §4 Out
 
