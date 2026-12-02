@@ -150,4 +150,7 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
   with 0x31 drives what the diag core's setting 1 drove; `host/top.v` OBUFT releases ADJ). The diag log of 2026-12-01 (setting 1) has both c0 and c1 with
   1351 values and an empty port 2 never crossing, but it cannot tell which line is the horizontal axis (the names X1 Y1 are the assumption). Open: is it only
   c0/c1 swapped on the board, or is POTX also dead in the C128. Asked in #146 (Alex's go): BASIC 7.0 `POT(1..4)` with min/max, one photo per axis and port.
+- 2026-12-02 (Alex, through the TRX64U-FW session): the POT path is built first in TRX64-Ultimate's `c64_basic` (trx64u: both ports' real pins and the USB
+  mouse as a 1351 on port 1), then taken into the C128, the C64 with SuperCPU, the VC-20 and Kawari in one pass. TRX64-Ultimate takes `cores/c64u/pot_port.v`
+  (pot_port, pot_pins) unchanged and owns the file from now on; this repository takes copies back. A fix of the axis question above goes into that file.
 
