@@ -413,7 +413,12 @@ static void t_confirm()
     CHECK(fwc_key(&c, FWCK_Y, 1500) == FWCE_REDRAW && c.state == FWC_ASK2);
     CHECK(fwc_key(&c, FWCK_Y, 1700) == FWCE_NOTHING && c.state == FWC_ASK2);               // inside the first second: the repeat of a held Y
     CHECK(fwc_key(&c, FWCK_RETURN, 1800) == FWCE_NOTHING && c.state == FWC_ASK2);
-    CHECK(fwc_key(&c, FWCK_Y, 2600) == FWCE_GO && c.state == FWC_STARTED);
+    CHECK(fwc_key(&c, FWCK_Y, 2600) == FWCE_NOTHING && c.state == FWC_ASK2);               // 0.8 s after the last key: not yet
+    CHECK(fwc_key(&c, FWCK_Y, 3700) == FWCE_GO && c.state == FWC_STARTED);                 // a second without a key, then Y
+    // #176: a held Y (auto repeat every ~90 ms) never answers the second question, however long it is held; released, Y writes
+    fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100);
+    { bool go = false; for (uint32_t t = 430; t <= 5000; t += 90) go |= fwc_key(&c, FWCK_Y, t) == FWCE_GO; CHECK(!go && c.state == FWC_ASK2); }
+    CHECK(fwc_key(&c, FWCK_Y, 6100) == FWCE_GO && c.state == FWC_STARTED);
     // every other first answer is No: one confirmation is not enough, and RETURN is not Y
     int others[] = { FWCK_RETURN, FWCK_ESCAPE, FWCK_OTHER };
     for (int i = 0; i < 3; i++) { fwc_open(&c, 0); CHECK(fwc_key(&c, (FwcKey)others[i], 100) == FWCE_ABORT && c.state == FWC_CANCELLED); }

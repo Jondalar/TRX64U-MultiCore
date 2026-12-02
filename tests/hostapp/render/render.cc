@@ -2819,7 +2819,7 @@ static const int *g_fw_keys;               // the keys the bench presses at the 
 static const char *g_fw_png3, *g_fw_png4, *g_fw_png5, *g_fw_png6, *g_fw_png_end, *g_fw_out;
 static bool g_fw_shot5;
 static int g_fw_pages;                      // result or refusal pages that waited for a key
-static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YY[] = { 'y', 'y', 0 }, K_YYX[] = { 'y', 'y', 'x', 0 };
+static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YY[] = { 'y', 'y', 0 }, K_YYYX[] = { 'y', 'y', 'y', 'x', 0 };
 static void fw_shot(const char *name)
 {
     if (!name || !g_fw_out) return;
@@ -2982,9 +2982,9 @@ static void scenarios_t137r(const char *out)
     g_fw_keys = K_YX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0 && !hostui_test_fmt_active());
-    // ... Y, then Y at once (the key repeat of a held Y, 0.6 s): not an answer; the X 1.2 s in cancels (#176: no time-out ends it)
+    // ... Y, then a held Y (repeats at 0.6 s and 1.2 s): never an answer; the X at 1.8 s cancels (#176: no time-out ends it)
     g_key_gap_ms = 600;
-    g_fw_keys = K_YYX;
+    g_fw_keys = K_YYYX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0);
     // ... Y and, a second later, Y: it is written
@@ -3481,8 +3481,8 @@ static void scenarios_t152(const char *out)
     g_fw_keys = K_YX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
-    g_key_gap_ms = 600;                         // the held Y's repeat at 0.6 s is not an answer, the X at 1.2 s cancels (#176)
-    g_fw_keys = K_YYX;
+    g_key_gap_ms = 600;                         // a held Y's repeats at 0.6 s and 1.2 s are no answer, the X at 1.8 s cancels (#176)
+    g_fw_keys = K_YYYX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
     // ---- T192.2-S4 at the screen: the flow is a job the loop steps. Started, it returns at once (nothing else of the UI runs: fmt_active); it asks and waits; stepped

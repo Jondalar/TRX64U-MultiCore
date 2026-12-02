@@ -1,11 +1,12 @@
 // The two questions that come before the flash is written (T137 D5, T135 D9). Pure code: keys and a clock go in, a verdict comes out,
-// so tests/hostapp/test_fwconfirm.cc can drive every wrong way and count the writes behind it.
+// so tests/hostapp/test_fwrestore.cc (t_confirm) can drive every wrong way and count the writes behind it.
 //
 //   open (R, the file is checked) -> ASK1: the details page, "Y continues, any other key cancels"
 //   Y                                      -> ASK2: "Last question", "Y starts the write"
-//   Y, 1 s or more after ASK2 began        -> GO (the only way to a first erase); ASK2 has no time-out
+//   Y, 1 s or more after ASK2 began and after the last key -> GO (the only way to a first erase); ASK2 has no time-out (#176)
 //   any other key in ASK1 or ASK2, ESC / RUN-STOP, 60 s without a key in ASK1 -> ABORT (nothing written)
-// The key repeat of a held Y is not an answer to the second question: every key in the first second of ASK2 is ignored.
+// A held Y never answers the second question: every key in the first second of ASK2 is ignored, and a Y only counts after a
+// second without any key (the auto repeat comes every ~90 ms), so the user releases Y and presses it again.
 #ifndef HOST_FWCONFIRM_H
 #define HOST_FWCONFIRM_H
 

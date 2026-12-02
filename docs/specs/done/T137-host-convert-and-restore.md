@@ -96,7 +96,7 @@ Scenario: S4 update MultiCore
   there; on any other file the key does nothing). One modal loop like P: a check page (the whole file is hashed for a `.cfw`/`.ue2`, then both parts are read
   into DDR2 and checked), the first question (details, "Y continues, any other key cancels"), the second ("This is the last question", RETURN within 10 s, not in
   the first second: the repeat of a held Y is not an answer; the answer is Y since 2026-12-02, see the note at the end of this item), the progress page, the result page. Refusals are amber pages that say why and "Nothing was written.".
-  Changed 2026-12-02 (#176, Alex, translated: "DDT is right, countdown out, 'Y' twice"): question 2 is answered with **Y** (still not in its first second), the
+  Changed 2026-12-02 (#176, Alex, translated: "DDT is right, countdown out, 'Y' twice"): question 2 is answered with **Y** (not in its first second, and only after a second without any key, so a held Y never answers), the
   footer reads "Y starts the write    any other key cancels", RETURN, ESC, RUN/STOP and every other key cancel, and question 2 has no countdown and no time-out. Question 1
   is unchanged (its 60 s idle time-out stays). The same state machine (`fwconfirm.cc`) serves the host update from a `.txu` (T152).
 - **D6 What may be restored (P2).** `fw_can_restore` (`fwrestore.cc`): a backup `.cor` whose flash ID is this board's chip, or a `.cfw`/`.ue2` whose whole-file
@@ -184,7 +184,7 @@ and was not brought over).
 **Restore built 2026-10-30 (T137 step 2, branch `worktree-agent-ab3bbec775e48c870` from main `4ccab5b85`; code from `t137-updater`, rewritten, not merged).**
 - Code: `flashfw.cc/.h` (the shared flash layer: checksums, the AXSS walk, `fw_image_seal`, `fw_write`; T152 reuses it), `fwrestore.cc/.h` (`fw_probe`, `fw_can_restore`,
   `fw_restore_stage`), `fwconfirm.cc/.h` (the two questions as pure code), `hostui.cc` (key R, `restore_flow`, the pages, the footers "R restore"), `known_fw.h` unchanged.
-- Benches: `tests/hostapp/run_fwrestore.sh` (`test_fwrestore.cc` over packages from `mkrestoretest.py`, a fake flash with erase semantics; run.sh calls it) with 28 controls
+- Benches: `tests/hostapp/run_fwrestore.sh` (`test_fwrestore.cc` over packages from `mkrestoretest.py`, a fake flash with erase semantics; run.sh calls it) with 31 controls
   (who may be restored x4, the check before the first erase x6, the flash layer x11: order, retry, read-back, tail, stamp, chip, geometry, the two questions x5); the render
   bench's `scenarios_t137r` (the real `hostui.cc` over a tree of every kind of file, a fake flash: the key goes to .cfw/.ue2 and to a backup only, an unknown .cfw and a
   backup of another chip are refused with the flash untouched, "No" at either question writes nothing, a held Y is not an answer, Y and (until 2026-12-02 RETURN, now Y) a second later write it and
@@ -196,7 +196,7 @@ and was not brought over).
   on a `.cor` of ours. The emulator's flash image is a copy that the run drops, so nothing persists.
 - The panel has eight lines (`FM_LINES`, D11; six before): the first question of a restore uses all eight, a long sentence is two lines. Not run: a real restore on the board (Alex's step), a real official
   `.ue2` in the table (`known_fw.h` rows are the four files of D3; the render bench restores a backup, the official path is benched in `test_fwrestore.cc`).
-- **Open for the board** (Alex): B2 a backup `.cor` of the board made by the installer (T135 D8): R, Y, RETURN, power cycle, the original firmware runs; then the MultiCore update
+- **Open for the board** (Alex): B2 a backup `.cor` of the board made by the installer (T135 D8): R, Y, Y, power cycle, the original firmware runs; then the MultiCore update
   file from its menu gets MultiCore back.
 
 **D11 built 2026-11-01 on `t164-d11`** (the look of the update, restore and convert pages; the decision D11 is on `main`). The look of the old draft is ported onto main's pages,
