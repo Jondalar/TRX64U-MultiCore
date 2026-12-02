@@ -199,4 +199,7 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
   `cores/vc20/pot_port.v` keep the old order until their pass. Bench `c128_pot` models the board with port 1 crossed (`setN` puts X1 on
   PADDLE_CMP[1], Y1 on [0]): `PASS tb_pot`, `PASS run_pot negative`; the old file against the same board fails `case1 port1 POT X (X1 N=100):
   got 60 expected 100` and five more. Board: Elrondo46 with the 1351 in port 1 (BASIC `POT(1)`/`POT(2)` or GEOS 128).
+- Posted in #146 (Alex's go, 2026-12-02 14:42 UTC): the `c128.cor` of run 46890250951 (`t277-pot-c128` at `c9e1e6d6`), artifact
+  `deliver-c128`, SHA-256 `91a60946...4a4621`, `tools/cor_pack.py check` clean (`0.2.0-dev+c9e1e6d6`). The test: GEOS 128 both
+  directions; BASIC left/right moves `POT(1)`, up/down `POT(2)`.
 
