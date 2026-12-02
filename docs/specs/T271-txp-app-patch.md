@@ -133,6 +133,11 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   has; a host refuses a format it does not know), `app_commit` (the git commit the application was built from, as `pack-large` takes
   it) and `base` (the vendor firmware as product and version, e.g. "C64 Ultimate" "1.2.1"; the host shows it when no core fits).
 
+- **D11 (Alex, 2026-12-02, translated: "Yes, we leave it that way; at heart he only delivers an 'extended' app for a bitstream that
+  comes from Gideon (via C=)"; #196 point 5c).** No settings per config: the vendor application and a `.txp`'s application share the
+  vendor's SPI-flash config pages, as they do in the vendor firmware. The host keeps its own settings in `/Flash/trx/host.cfg` and never
+  writes those pages (`host-app/software/hostapp/hostcfg.h:1-7`), so neither touches the host's.
+
 ## §4 Out
 
 To be decided with Alex.
