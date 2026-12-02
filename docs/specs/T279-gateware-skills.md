@@ -1,6 +1,6 @@
 # T279 — Three gateware skills: the Artix-7 and the hardware, MultiCore for us, building a core from outside
 
-**Status:** PROPOSED (2026-12-02). Design with Alex in progress; D1-D4 decided.
+**Status:** PROPOSED (2026-12-02). Design with Alex in progress; D1-D6 decided.
 **Repo:** TRX64U-MultiCore (skills 1 and 2, the wiki link); TRX64-Ultimate (skill 3).
 **Number:** T279.
 **Origin:** Alex, 2026-12-02, after the T259 D30 night (the host did not route; the lessons were in no skill), translated: "We need a skill for how one
@@ -41,6 +41,17 @@ To be written with Alex before the skills are built.
 - **D4 (Alex, 2026-12-02, translated: "And they need 1 too"):** TRX64-Ultimate and the Kawari core need skill 1 as well. By Alex's copies
   rule (2026-11-08, "make copies!"), each of the two repositories carries its own copy of skill 1, with a header line naming this
   repository's file as the source; the source is maintained here.
+
+- **D5 (Alex, 2026-12-02, translated: "Most of all I would like the slim example project, a test-picture core with everything needed (large
+  core) and the SDK, build locally, pipeline blueprint - trx64-core-blueprint - and that set up cleanly"; confirmed "Jo"):** the way in for
+  outside core builders is a repository `trx64-core-blueprint`: a test-picture core as a large core with everything it needs, the SDK, a local
+  build and a pipeline blueprint. Reason (Alex, pointing at zdooder's question in discussion #195, 2026-12-01, whether partial cores can be built
+  against the release without the host checkpoint): "I think others will find it hard."
+- **D6 (Alex, 2026-12-02, translated: "yes, we put the .dcp into the release please. Gideon is no problem, and Xilinx we publish anyway and have it
+  in the provenance already; if they have a problem with the open-source project they will say so"):** the host's routed checkpoint
+  (`static_routed.dcp` of the host's cache entry, the host with the core partition empty) is published with the release, from 0.3.0 once the RC
+  phase is done (Alex's answer in #195, 2026-12-02), so a DFX core can be built outside against it. A DFX core fits only the host it was built
+  against; independence is the large core.
 
 ## §4 Out
 
