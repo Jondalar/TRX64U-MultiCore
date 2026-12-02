@@ -145,3 +145,9 @@ Needs: a 1351 (or a paddle pair), the diag core, a camera.
 - Posted in #146 (Alex's go, 2026-12-02): the `c128.cor` of run 46726094495 (`t277-pot-c128` at `adee3d63`), artifact `deliver-c128`, SHA-256
   `69f08860...2c6fe6`, `tools/cor_pack.py check` clean (large, `0.2.0-dev+adee3d63`). The test: the 1351 in port 1, then port 2, GEOS 128 or
   `PRINT PEEK(54297), PEEK(54298)`. The C64 with SuperCPU and the VIC-20 follow when it works (D7).
+- The tester's answer (#146, 2026-12-02 07:52 UTC, GEOS): "X moves Y and Y moves nothing. Only horizontal move of the mouse moves verticaly". Read against the
+  code: the POT path is the same for X and Y (`pot_port.v` POTX = `cmp[0]`, POTY = `cmp[1]`; `sid_api.sv` `$D419` = `xy[0]`, `$D41A` = `xy[1]`; `pot_pins`
+  with 0x31 drives what the diag core's setting 1 drove; `host/top.v` OBUFT releases ADJ). The diag log of 2026-12-01 (setting 1) has both c0 and c1 with
+  1351 values and an empty port 2 never crossing, but it cannot tell which line is the horizontal axis (the names X1 Y1 are the assumption). Open: is it only
+  c0/c1 swapped on the board, or is POTX also dead in the C128. Asked in #146 (Alex's go): BASIC 7.0 `POT(1..4)` with min/max, one photo per axis and port.
+
