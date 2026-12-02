@@ -70,11 +70,14 @@ def fetch(manifest, out, api):
         if parse_sums(sp) != {DCP: want} or digest(a[DCP]) != want:
             raise FetchError("dcp-host-%s: %s is not the checkpoint bit-host-%s names (static_sha %s)" % (h, DCP, h, want[:12]))
         part = out + ".part"
-        got = api.download(a[DCP]["browser_download_url"], part)
-        if got != want:
-            os.unlink(part)
-            raise FetchError("dcp-host-%s: the download has SHA-256 %s, expected %s" % (h, got[:12], want[:12]))
-        os.replace(part, out)
+        try:
+            got = api.download(a[DCP]["browser_download_url"], part)
+            if got != want:
+                raise FetchError("dcp-host-%s: the download has SHA-256 %s, expected %s" % (h, got[:12], want[:12]))
+            os.replace(part, out)
+        finally:
+            if os.path.exists(part):
+                os.unlink(part)
     return h, want
 
 
