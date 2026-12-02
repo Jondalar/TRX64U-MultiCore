@@ -45,7 +45,7 @@ void fw_ask_page(HcPage &pg, const FwAsk &a, const FwConfirm &c, uint32_t now)
         hp_line(&pg, n++, HCT_INK, "The running firmware is erased and written again.");
         hp_line(&pg, n++, HCT_WARN, "From the first erase on, no key stops the write.");
         hp_line(&pg, n++, HCT_MUTED, "The power must stay on until the result.");
-        snprintf(pg.hint, sizeof(pg.hint), "RETURN starts the write (%d s)    any other key cancels", fwc_left(&c, now));
+        snprintf(pg.hint, sizeof(pg.hint), "Y starts the write    any other key cancels");
         return;
     }
     hp_line(&pg, n++, HCT_BAD, "This replaces the running firmware.");

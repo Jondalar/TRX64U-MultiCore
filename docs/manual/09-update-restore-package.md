@@ -26,7 +26,7 @@ restore write these two areas. They do not write the boot menu, the cores or the
 |---|---|---|
 | 1 | Check page: the host reads the file into memory and checks every part. Title `Checking <file>`, a progress bar | **ESC** or **LEFT** cancels. Nothing is written |
 | 2 | Question 1. A red page shows what the write replaces, the version, the effect on the cores and the flash chip | **Y** continues. **RETURN**, **ESC** or any other key cancels. No key for 60 s cancels |
-| 3 | Question 2: `Last question.`, a line that says what is erased and written again, `From the first erase on, no key stops the write.` and `The power must stay on until the result.` The footer shows the seconds that remain | **RETURN** starts the write. The host ignores every key in the first second. After that, any other key cancels. No **RETURN** within 10 s cancels |
+| 3 | Question 2: `Last question.`, a line that says what is erased and written again, `From the first erase on, no key stops the write.` and `The power must stay on until the result.` The footer reads `Y starts the write    any other key cancels` | **Y** starts the write. The host ignores every key in the first second. After that, any other key (**RETURN**, **ESC**, **RUN/STOP**) cancels. The page has no time limit: it stays until you answer |
 | 4 | Write page: `Check the file   done`, then the phases | No key stops the write (9.2.3) |
 | 5 | Read back: the host reads the flash and compares it with the file | |
 | 6 | Result page | Any key returns to the File Browser |
@@ -101,9 +101,9 @@ file says which. The host compares each part with the flash and writes only the 
 
 *Figure 9-3. Question 1 of an update of the host app. The page names the effect on the cores. The footer holds the keys of the page.* The pictures of the update and the restore were made in the emulator: its flash chip shows as `Infineon S25FL128L`, a board shows `Winbond W25Q128`.
 
-![Question 2 of the update: Last question, the erase sentence, no key stops the write, the footer counts the seconds](img/host-update-ask2.png)
+![Question 2 of the update: Last question, the erase sentence, no key stops the write, the footer says Y starts the write](img/host-update-ask2.png)
 
-*Figure 9-4. Question 2. The footer shows the seconds that remain.*
+*Figure 9-4. Question 2. **Y** starts the write; the page waits until a key is pressed.*
 
 9.3.4 The host refuses the file at the page `Cannot update from <file>`:
 

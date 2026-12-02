@@ -95,7 +95,10 @@ Scenario: S4 update MultiCore
 - **D5 Restore at the UI (R).** `R` in the File Browser on a selected `.cfw`/`.ue2` or on a large `.cor` of origin `backup` (the footer says "R restore" only
   there; on any other file the key does nothing). One modal loop like P: a check page (the whole file is hashed for a `.cfw`/`.ue2`, then both parts are read
   into DDR2 and checked), the first question (details, "Y continues, any other key cancels"), the second ("This is the last question", RETURN within 10 s, not in
-  the first second: the repeat of a held Y is not an answer), the progress page, the result page. Refusals are amber pages that say why and "Nothing was written.".
+  the first second: the repeat of a held Y is not an answer; the answer is Y since 2026-12-02, see the note at the end of this item), the progress page, the result page. Refusals are amber pages that say why and "Nothing was written.".
+  Changed 2026-12-02 (#176, Alex, translated: "DDT is right, countdown out, 'Y' twice"): question 2 is answered with **Y** (still not in its first second), the
+  footer reads "Y starts the write    any other key cancels", RETURN, ESC, RUN/STOP and every other key cancel, and question 2 has no countdown and no time-out. Question 1
+  is unchanged (its 60 s idle time-out stays). The same state machine (`fwconfirm.cc`) serves the host update from a `.txu` (T152).
 - **D6 What may be restored (P2).** `fw_can_restore` (`fwrestore.cc`): a backup `.cor` whose flash ID is this board's chip, or a `.cfw`/`.ue2` whose whole-file
   SHA-256 is in `known_fw.h`; never a converted (foreign) `.cor`, a `.cor` of ours, a MultiCore update package or any other `.cfw`. `fw_restore_stage` refuses what
   `fw_can_restore` refuses (a caller cannot forget the gate), reads both parts, compares a `.cor`'s parts with the SHA-256 of its manifest, checks the application
@@ -184,7 +187,7 @@ and was not brought over).
 - Benches: `tests/hostapp/run_fwrestore.sh` (`test_fwrestore.cc` over packages from `mkrestoretest.py`, a fake flash with erase semantics; run.sh calls it) with 28 controls
   (who may be restored x4, the check before the first erase x6, the flash layer x11: order, retry, read-back, tail, stamp, chip, geometry, the two questions x5); the render
   bench's `scenarios_t137r` (the real `hostui.cc` over a tree of every kind of file, a fake flash: the key goes to .cfw/.ue2 and to a backup only, an unknown .cfw and a
-  backup of another chip are refused with the flash untouched, "No" at either question writes nothing, a held Y is not an answer, Y and RETURN a second later write it and
+  backup of another chip are refused with the flash untouched, "No" at either question writes nothing, a held Y is not an answer, Y and (until 2026-12-02 RETURN, now Y) a second later write it and
   the flash holds the application record, a flash that already holds the firmware says so) with 5 controls (`t137r_*`).
 - RISC-V: `ci/trxapps.sh` in `u64-build-env:ci` on the builder builds hostapp and coreapp (run of 2026-10-30, rc 0); `apptests` hostapp, coreapp, loader PASS; render bench 462
   checks, 0 failed. `run_fwrestore.sh` has no `-ftrivial-auto-var-init` (the image's gcc does not know it).
@@ -203,7 +206,7 @@ not its code:
   `TrxPage` on `fm_root` (render bench: "page areas: start step change 1, fm page change 1"); the footer is set before it as a refresh of its own.
 - The keys of the page are the footer while it is up (the saved browser footer comes back at `fm_close`); the line inside the page is gone. The progress pages have one number
   (`pct`, right-aligned on the row of what is being done, with a blank row above) and one bar; the message under the bar is only "Cannot stop now. Wait for the result.".
-- Wording: question 2 is "Last question." + the erase sentence + "no key stops the write" + "power must stay on" (one line each, the RETURN key only in the footer);
+- Wording: question 2 is "Last question." + the erase sentence + "no key stops the write" + "power must stay on" (one line each, the key only in the footer);
   the update question names the version and the sizes, never the commit, and says "The package is complete and intact."; the restore question splits its two long
   sentences over two lines each and says "The restored firmware does not use them."; the update result has a blank row before "Switch the power off and on ..." and no
   "host key" wording; the failed-write page says "If you leave, the board needs to be repaired with a JTAG cable."; a package too big for its slot is not called damaged;

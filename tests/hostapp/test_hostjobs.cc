@@ -140,6 +140,7 @@ static void r_draw(void *c, const HcPage &p, bool)
     if (r->log.empty() || r->log.back() != t) {
         r->log.push_back(t);
     }
+    if (strstr(p.hint, "Y starts the write")) r->now += 1200;                 // the person reads the last question: the host takes no key in its first second
     int k = r->respond ? r->respond(p, r->rstate) : -1;                       // the person looks at the page and presses the key it asks for
     if (k >= 0) {
         if (r->blocking) r->keys.push_back(k);
@@ -241,7 +242,7 @@ static int answer(const HcPage &p, bool retry_once, int &retries)
 {
     std::string h = p.hint;
     if (h.find("Y continues") != std::string::npos) return 'y';
-    if (h.find("RETURN starts the write (9 s)") != std::string::npos) return KEY_RETURN;       // the last question takes no key in its first second
+    if (h.find("Y starts the write") != std::string::npos) return 'y';                       // the last question takes no key in its first second
     if (h.find("any key restarts now") != std::string::npos) return 'x';
     if (h.find("RETURN writes again") != std::string::npos) {
         if (retry_once && retries++ == 0) return KEY_RETURN;
@@ -264,7 +265,7 @@ static std::vector<Case> cases()
     auto resp_no2 = [](const HcPage &top, int &) {                          // 'y' to the first, 'n' to the last question
         std::string h = top.hint;
         if (h.find("Y continues") != std::string::npos) return (int)'y';
-        if (h.find("RETURN starts the write") != std::string::npos) return (int)'n';
+        if (h.find("Y starts the write") != std::string::npos) return (int)'n';
         return -1;
     };
     v.push_back({ "good_both", "both.txu", [](FakeFlash &) { }, resp });
