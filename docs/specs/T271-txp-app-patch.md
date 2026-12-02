@@ -144,4 +144,7 @@ To be decided with Alex.
 
 ## §5 Build notes
 
-None yet.
+- Answers to #196 point 5, from the code (2026-12-02): the application record of a `.txp` is the raw image (prkl's `ultimate.bin`), not
+  the `.app` with its 12-byte `{dest, length, run}` header: those three values are the manifest's `app_load`, `app_size`, `app_entry` (D3).
+  The largest application is 4 MiB: the start stages it at 0x03000000 (`hostapp/coreboot.h:12-13` `STAGE_APP_MAX` 0x400000; the vendor
+  start path asserts the same, `hostapp/legacy.cc:35`); prkl's ~1.3 MB fits.
