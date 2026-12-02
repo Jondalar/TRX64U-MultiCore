@@ -271,9 +271,9 @@ if [ -f "$HANDOFF/bit-imports/DONE" ]; then
       && python3 "$ROOT/tools/cor_pack.py" check "$out/$id.cor" > /dev/null \
       || { rm -f "$out/$id.cor"; mark_red package "cor-$id" "ci/imports.py could not finish $id.cor"; }
   done
-  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (today's pin: the package carries no trex_crt.u2a, no online.u2a)
+  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (the trx64u pin lists trex_crt.u2a; online is a library of trx64u.cor since base 4.0, T239.3 D58)
   if u2a_names="$(python3 -I "$ROOT/ci/imports.py" u2a)"; then
-    [ -n "$u2a_names" ] || echo "no pin lists a U2A file: the package carries no trex_crt.u2a and no online.u2a"
+    [ -n "$u2a_names" ] || echo "no pin lists a U2A file: the package carries no .u2a of theirs"
     for a in $u2a_names; do
       if [ -e "$out/$a" ]; then mark_red package "$a" "the package already holds $a: an imported .u2a does not replace it"
       elif [ -s "$HANDOFF/bit-imports/$a" ]; then cp "$HANDOFF/bit-imports/$a" "$out/"

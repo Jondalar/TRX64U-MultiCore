@@ -1,10 +1,10 @@
 # trx64u.cor is TRX64-Ultimate's file (T239.3 D21, P1-8): their CI builds, tests and delivers it, this package takes it by its sha256 and changes no byte
-# (ci/imports.py pack copies it from the builder's store, finish checks it again). Shell variables. Their build is the file COR_FILE of the generic package
-# PACKAGE, version VERSION, of their Gitea registry; a later build is a new pin (VERSION, COR_FILE, COR_SHA256, COR_SIZE), reviewed.
-# The name PACKAGE/VERSION/COR_FILE is all the pin says; where the registry is comes from the environment of the builder (ci/imports.py, TRX_FW_PKG_URL).
+# (ci/imports.py pack copies it from the builder's store, finish checks it again). Shell variables. Release form (T261 D5, D7): the asset COR_FILE of
+# their pre-release RELEASE in the builds repository, and beside it the applications only trx64u has (U2A), each taken unchanged by name, sha256 and size;
+# a later build is a new pin, reviewed. The .cor may carry the window of the C64 character ROM its Timewarp font needs (T261 D9).
 ID=trx64u
-PACKAGE=trx64-ultimate
-VERSION=u18-base4-17da41f3
-COR_FILE=trx64u_17da41f3.cor
-COR_SHA256=ee8e381250f245cd2ebb00535982c0f0ff75ae667f3e51135a19db0f849b5cb1
-COR_SIZE=3877830
+RELEASE=fw-main-fde82e26
+COR_FILE=trx64u.cor
+COR_SHA256=ef991e6023a9bdb4ab891b4d75ebbd5f1eaa5676a0bd5610ef3bc5e143b8ed5f
+COR_SIZE=3920812
+U2A="trex_crt.u2a:4992891b5c6b71b5e09b68cfac92e29037a6bdd9ce41467d3fad91be4c353c76:89045"
