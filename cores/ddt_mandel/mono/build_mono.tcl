@@ -68,6 +68,8 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+# T259 D31: no trx_mtim_static here - the generator is hd/mtim with the constant MODE 2 (its static registers may fold away, and the
+# guard of 20 would stop this build); see the spec's D31 build notes.
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

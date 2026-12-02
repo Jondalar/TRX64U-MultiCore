@@ -55,7 +55,7 @@ area = "F7"
 tab = "settings"
 heading = "Menu"
 
-# ---- the rows. Picture, Analog, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
+# ---- the rows. Picture, Analog, A/V colour, Scale, Smoothing and Frame follow (picture.cc): the operations are the application's own, the key tells the rows apart
 [[place]]
 op = "picture.apply"
 key = "Picture"
@@ -69,6 +69,13 @@ key = "Analog"
 route = "video"
 group = "video"
 order = 15
+
+[[place]]
+op = "avcolour.apply"
+key = "A/V colour"
+route = "video"
+group = "video"
+order = 16
 
 [[place]]
 op = "scale.apply"
@@ -200,6 +207,13 @@ key = "Analog"
 values = ["from Host", "Off", "RGB", "S-Video"]
 default = "from Host"
 apply = "analog.apply"
+
+# T259 D32: the colour system of that A/V picture, independent of the rate, of every core whose gateware has the setting (the status flag of 0x4F06, picture.cc)
+[[core_setting]]
+key = "A/V colour"
+values = ["Auto", "NTSC", "PAL"]
+default = "Auto"
+apply = "avcolour.apply"
 
 [[core_setting]]
 key = "Scale"

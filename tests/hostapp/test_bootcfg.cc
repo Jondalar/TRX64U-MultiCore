@@ -61,6 +61,24 @@ int main()
         bootcfg_parse(&w, txt);
         CHECK(w.vid_sys == 1 && w.vid_hdmi == 4 && w.vid_av == 2 && bootcfg_text_av(txt) == 2);
         CHECK(bootcfg_text_av("countdown=5\nvideo=-1,-1,0\ncore=a|b|c\n") == 0 && bootcfg_text_av("countdown=5\n") == 1 && bootcfg_text_av("video=1,4\n") == 1);
+        // T259 D32: the colour system is a fourth field, written only when it is not Auto (then the A/V field is written too); an older file and an unknown value read Auto
+        v.vid_av = 1; v.vid_avcol = 1;
+        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0 && strstr(txt, "video=1,4,1,1\n") != 0);
+        bootcfg_init(&w);
+        bootcfg_parse(&w, txt);
+        CHECK(w.vid_sys == 1 && w.vid_hdmi == 4 && w.vid_av == 1 && w.vid_avcol == 1 && bootcfg_text_av(txt) == 1);
+        v.vid_av = 0; v.vid_avcol = 2;
+        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0 && strstr(txt, "video=1,4,0,2\n") != 0);
+        bootcfg_init(&w);
+        bootcfg_parse(&w, txt);
+        CHECK(w.vid_av == 0 && w.vid_avcol == 2);
+        v.vid_av = 2; v.vid_avcol = 0;
+        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0 && strstr(txt, "video=1,4,2\n") != 0);
+        bootcfg_init(&w);
+        bootcfg_parse(&w, "video=1,4,2,9\n");
+        CHECK(w.vid_av == 2 && w.vid_avcol == 0);
+        bootcfg_parse(&w, "video=1,4,2\n");
+        CHECK(w.vid_av == 2 && w.vid_avcol == 0);
         bootcfg_init(&w);
         bootcfg_parse(&w, "video=1,4\n");                         // a file of an older host: no third field, RGB on
         CHECK(w.vid_hdmi == 4 && w.vid_av == 1);

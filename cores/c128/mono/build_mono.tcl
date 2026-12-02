@@ -203,6 +203,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 set rdy_nets [get_nets -quiet -hier -filter {NAME =~ l2/c64/c64/cpu_rdy}]
 if {[llength $rdy_nets] == 1} {
   set sid2x_c [get_clocks -of_objects [get_pins mmcm_sys/CLKOUT1]]

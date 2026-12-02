@@ -1734,6 +1734,8 @@ static void pm_page_fixtures(const char *out)
 // write 0, 1, 2 to the register; going back to "from Host" writes the host's value again.
 static int g_av_written = -1;
 bool video_set_av_gateware(int mode) { g_av_written = mode; return true; }
+static int g_avcol_written = -1;
+bool video_set_av_colour_gateware(int col) { g_avcol_written = col; return true; }   // T259 D32
 static void analog_menu(const char *out)
 {
     PictureEnv env = { EDID_ROW_MASK, 0, true, VID_SYS_PAL50 };
@@ -1797,6 +1799,54 @@ static void analog_menu(const char *out)
     snprintf(p, sizeof(p), "%s/analog-video-page.png", out);
     { PxRec::Pl g = r.px.place.empty() ? PxRec::Pl{ 32, 114, 960, 540 } : r.px.place.back(); png_out(p, 1920, 1080, g.x, g.y, g.w, g.h); }
 }
+// T259 D32: the A/V colour row, after Analog, only where the gateware has the setting (env->av_col: the status flag, no core name): Auto, NTSC, PAL, default Auto, written at the start
+// and at every change; a gateware with the A/V register but without the setting (the C128, the C64SCPU) gets no row and writes nothing.
+static void avcol_menu(void)
+{
+    PictureEnv env = { EDID_ROW_MASK, 0, true, VID_SYS_PAL50 };
+    env.av = true;
+    {   // the register without the colour setting: Analog yes, A/V colour no
+        CoreDesc *d = board_desc(&testcore::desc, &env);
+        CHECK(analog_index(d) >= 0 && avcol_index(d) < 0);
+    }
+    env.av_col = true;
+    CoreDesc *d = board_desc(&testcore::desc, &env);
+    Rig r(d, "/usb0/cores/avcol_t259.cfg");
+    r.fs.put_text("/Flash/boot.cfg", "countdown=5\nautostart_s=5\ndirect=1\ndefault=0\nvideo=-1,-1,1\n");
+    r.c.started = true; r.c.program_loaded = true;
+    ui_open(d);
+    int ci = avcol_index(d), ai = analog_index(d);
+    CHECK(ci == ai + 1 && d->settings[ci].nvalues == 3 && d->settings[ci].def == 0);
+    CHECK(!strcmp(d->settings[ci].key, "A/V colour") && !strcmp(d->settings[ci].values[0], "Auto") && !strcmp(d->settings[ci].values[1], "NTSC") && !strcmp(d->settings[ci].values[2], "PAL"));
+    g_avcol_written = -1;
+    picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+    r.vid->init();
+    CHECK(g_avcol_written == 0);                                         // Auto at the start: written, a bitstream may hold the last value
+    {   // a stored choice is written at the start too: PAL
+        Rig o(d, "/usb0/cores/avcol_t259_pal.cfg");
+        o.c.started = true; o.c.program_loaded = true;
+        CHECK(o.st->set(ci, 2));
+        g_avcol_written = -1;
+        picture_start(&o.c, VID_SYS_PAL50, VID_HDMI_1080P);
+        CHECK(g_avcol_written == 2);
+    }
+    r.m->open();
+    r.m->key(KEY_F5); r.m->key('2');
+    int row = -1;
+    for (int i = 0; i < r.m->rows(); i++) { std::string l, v; bool a; ux_rowtext(r, i, &l, &v, &a); if (l == "A/V colour") { row = i; CHECK(v.find("Auto") != std::string::npos); } }
+    CHECK(row >= 0);
+    if (row < 0) { return; }
+    select_row(r, row);
+    static const struct { const char *text; int wrote; } step[] = { { "NTSC", 1 }, { "PAL", 2 } };
+    for (const auto &st : step) {
+        r.m->key(KEY_RIGHT);
+        std::string l, v; bool a;
+        ux_rowtext(r, row, &l, &v, &a);
+        UXCHECK(v.find(st.text) != std::string::npos && g_avcol_written == st.wrote, "A/V colour: expected %s written as %d, row says \"%s\", wrote %d", st.text, st.wrote, v.c_str(), g_avcol_written);
+    }
+    r.m->key(KEY_LEFT); r.m->key(KEY_LEFT);
+    CHECK(g_avcol_written == 0);                                         // back at Auto
+}
 #endif
 
 #ifdef RENDER_CORE_FILE
@@ -1841,6 +1891,7 @@ int main(int argc, char **argv)
 #endif
 #ifndef RENDER_OWN_APP
     analog_menu(out);
+    avcol_menu();
     ux_wifi(out, &testcore::desc, "test");
 #endif
 #ifdef RENDER_CORE_LATE

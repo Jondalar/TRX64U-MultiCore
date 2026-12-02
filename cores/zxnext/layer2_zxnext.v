@@ -256,21 +256,9 @@ module layer2_zxnext #(
     output wire win_port_use,
     output wire [7:0] win_port_wdata,
     output wire win_port_we,
-    // T259 P6, the large core's flat build only (layer2_extra, mono/core.toml): the A/V port, mode in (mode_req 0x4F0A, cpu_clk), words and pins out
-    input  wire [1:0] av_mode,
-    // T259 P7: the menu on the A/V port: 0x4F0A b4 in (cpu_clk), the pixel layer's scan-out in (sys_clk), the native raster's standard out
-    input  wire av_menu,
-    input  wire avx_hs,
-    input  wire avx_cs,
-    input  wire avx_de,
-    input  wire avx_v60,
-    input  wire [23:0] avx_rgb,
-    output wire av_v60,
-    output wire [7:0] av_r,
-    output wire [7:0] av_g,
-    output wire [7:0] av_b,
-    output wire av_syn_n,
-    output wire av_fb
+    // T259 D30, the large core's flat build only (layer2_extra, mono/core.toml): the machine's 60 Hz setting (sys_clk, quasi static), the
+    // standard of the A/V scan-out of the frame buffer (hdmi_out.v)
+    output wire av_v60
 );
 
     // Freeze (T83 Q6 as changed, T85, D10: choosing Freeze must freeze): the contract's machine pause stops the whole machine, with
@@ -280,8 +268,7 @@ module layer2_zxnext #(
     // (zxn_clk): the machine stands at the next master cycle and resumes exactly there.
     // c64_halted answers when the machine is paused and the picture writer has nothing on its way to the DDR2 (zxn_core `halted`).
     wire n_running, n_halted;
-    wire       av_dot, av_hs_n, av_vs_n, av_bk_n;
-    wire [8:0] av_rgb9;
+    wire       av_dot, av_hs_n, av_vs_n;
     assign ram_rdata = 8'd0;                         // the JTAG peek of a window byte: the Next has no window (its RAM is the DDR2 behind caches)
     zxn_core #(.ID_TRX2(0)) zxn (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
@@ -301,14 +288,20 @@ module layer2_zxnext #(
         .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask),
         .c_wdf_wren(c_wdf_wren), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
-        .av_dot(av_dot), .av_rgb9(av_rgb9), .av_hs_n(av_hs_n), .av_vs_n(av_vs_n), .av_bk_n(av_bk_n));
-    // T259 P6: the machine's raster on the A/V port (RGB, or S-Video and composite), crossed into sys_clk, behind the timing guard
-    zxnext_avout avout (
-        .mclk(cpu_clk), .dot(av_dot), .rgb9(av_rgb9), .hs_n(av_hs_n), .vs_n(av_vs_n), .bk_n(av_bk_n),
-        .clk(sys_clk), .vmode(vmode_sys), .av_mode(av_mode), .av_menu(av_menu),
-        .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb), .av_v60(av_v60),
-        .av_r(av_r), .av_g(av_g), .av_b(av_b), .av_syn_n(av_syn_n), .av_fb(av_fb)
-    );
+        .av_dot(av_dot), .av_hs_n(av_hs_n), .av_vs_n(av_vs_n));
+    // T259 D30 (D8): the machine's rate, the standard of the A/V scan-out: a field of fewer than 288 lines (between two falling edges of vs, counted
+    // by the falling edges of hs, both sampled at the dot strobe) is 60 Hz. Held in cpu_clk, crossed into sys_clk (it only changes with the
+    // machine's 50 / 60 Hz setting). The words of the A/V port come from hdmi_out.v's scan-out of the frame buffer, not from this raster.
+    reg        hs_dq = 1'b1, vs_dq = 1'b1, v60_c = 1'b0;
+    reg [9:0]  ln_c = 10'd0;
+    always @(posedge cpu_clk) if (av_dot) begin
+        hs_dq <= av_hs_n; vs_dq <= av_vs_n;
+        if (!av_vs_n && vs_dq) begin v60_c <= ln_c < 10'd288; ln_c <= 10'd0; end
+        else if (!av_hs_n && hs_dq && ln_c != 10'h3FF) ln_c <= ln_c + 10'd1;
+    end
+    (* ASYNC_REG = "TRUE" *) reg [1:0] v60_s = 2'b00;
+    always @(posedge sys_clk) v60_s <= {v60_s[0], v60_c};
+    assign av_v60 = v60_s[1];
     assign c64_halted = n_halted;
     assign c64_leds = {4'b0000, n_running};
 

@@ -47,6 +47,7 @@ struct BootCfg {
     int vid_sys;              // -1 = not chosen
     int vid_hdmi;             // -1 = not chosen: the screen is asked
     int vid_av;               // T265 P4, T259 P5: the A/V port, 1 = RGB (default), 0 = off, 2 = S-Video
+    int vid_avcol;            // T259 D32: the A/V colour system, 0 = Auto (default), 1 = NTSC, 2 = PAL: the fourth field of `video=`
     int lib_attempt;          // 0 = none under way
     int n;
     BootEntry e[BOOT_MAX];
@@ -66,6 +67,15 @@ static inline int bootcfg_av_field(const char *comma2)
         return 0;
     }
     return (comma2 && comma2[1] == '2') ? 2 : 1;
+}
+
+// The A/V colour system (0 Auto, 1 NTSC, 2 PAL; T259 D32) of the text after the third comma of `video=`; null or unknown: 0.
+static inline int bootcfg_avcol_field(const char *comma3)
+{
+    if (comma3 && comma3[1] == '1') {
+        return 1;
+    }
+    return (comma3 && comma3[1] == '2') ? 2 : 0;
 }
 
 // The A/V value of the `video=` line of a whole boot.cfg text (null-terminated), 1 when there is none.

@@ -79,8 +79,8 @@ set fh [open $bdir/layer2_mono.v w]; puts -nonewline $fh $txt; close $fh
 read_verilog -sv [list $zx/rtl/ula.sv $zx/rtl/ym2149.sv]
 read_verilog [concat [list $zx/gen/t80pa.v] [lsort [glob $zx/shared/*.v]] [lsort [glob $zx/trx/*.v]] [list $bdir/layer2_mono.v]]
 
-# T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/zx_avout.v), the foundation block and the timing guard
-read_verilog [list ../cores/zx/mono/zx_avout.v $common/av_port.v $common/av_guard.v]
+# T259 D30: the A/V port's foundation block, inside hdmi_out's av_rgb (PORT 1)
+read_verilog [list $common/av_port.v]
 
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
@@ -98,6 +98,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

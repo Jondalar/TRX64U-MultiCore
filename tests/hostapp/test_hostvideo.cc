@@ -70,8 +70,8 @@ static void f_legacy(int sys, int hdmi) { g_legacy++; g_legacy_sys = sys; g_lega
 static void f_enable(void) {}
 static uint32_t f_ms(void) { return g_t; }
 static void f_pause(int ms) { g_t += ms; }
-static int g_av_mode = -1, g_av_std = -1, g_av_writes = 0;
-static void f_av(int mode, int std) { g_av_mode = mode; g_av_std = std; g_av_writes++; }
+static int g_av_mode = -1, g_av_std = -1, g_av_col = -1, g_av_writes = 0;
+static void f_av(int mode, int std, int col) { g_av_mode = mode; g_av_std = std; g_av_col = col; g_av_writes++; }
 static const HostVideoIo io = { f_hpd, f_edid, f_present, f_write, f_status, f_legacy, f_enable, f_ms, f_pause, f_av };
 const HostVideoIo *hostvideo_board_io(void) { return &io; }
 
@@ -440,12 +440,18 @@ int main()
     q7();
     picsave();
     // T265 P4: the A/V port goes out as mode 1 (RGB) / 0 (off) with std 0 (the core's raster)
-    hv_av_apply(1);
-    CHECK(g_av_writes == 1 && g_av_mode == 1 && g_av_std == 0);
-    hv_av_apply(0);
-    CHECK(g_av_writes == 2 && g_av_mode == 0 && g_av_std == 0);
-    hv_av_apply(2);                                            // T259 P5: S-Video is mode 2
-    CHECK(g_av_writes == 3 && g_av_mode == 2 && g_av_std == 0);
+    hv_av_apply(1, 0);
+    CHECK(g_av_writes == 1 && g_av_mode == 1 && g_av_std == 0 && g_av_col == 0);
+    hv_av_apply(0, 0);
+    CHECK(g_av_writes == 2 && g_av_mode == 0 && g_av_std == 0 && g_av_col == 0);
+    hv_av_apply(2, 0);                                         // T259 P5: S-Video is mode 2
+    CHECK(g_av_writes == 3 && g_av_mode == 2 && g_av_std == 0 && g_av_col == 0);
+    hv_av_apply(1, 1);                                         // T259 D32: the colour system goes out with the mode: NTSC 1, PAL 2, anything else Auto
+    CHECK(g_av_writes == 4 && g_av_mode == 1 && g_av_col == 1);
+    hv_av_apply(1, 2);
+    CHECK(g_av_writes == 5 && g_av_mode == 1 && g_av_col == 2);
+    hv_av_apply(1, 3);
+    CHECK(g_av_writes == 6 && g_av_col == 0);
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

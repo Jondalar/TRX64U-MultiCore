@@ -875,8 +875,8 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 const char *hc_set_name(int kind)
 {
-    static const char *const id[] = { "direct", "auto", "secs", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av" };
-    return kind >= 0 && kind < 11 ? hc_item_title("settings", id[kind]) : "";
+    static const char *const id[] = { "direct", "auto", "secs", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol" };
+    return kind >= 0 && kind < 12 ? hc_item_title("settings", id[kind]) : "";
 }
 
 int hc_set_kinds(int *k)
@@ -892,6 +892,7 @@ int hc_set_kinds(int *k)
     }
     k[n++] = SK_HDMI;
     k[n++] = SK_AV;
+    k[n++] = SK_AVCOL;
     if (HOSTAPP_FLASH_LOCK) {
         k[n++] = SK_PROTECT;                     // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
     }
@@ -946,6 +947,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_AV);
         snprintf(v, sizeof(v), "%s", cfg.vid_av == 2 ? "S-Video" : cfg.vid_av ? "RGB" : "Off");
         help = "The A/V port: RGB for a SCART cable, S-Video (luma, chroma and composite) for a monitor or TV with Y/C or composite input, Off: nothing on the port. A core's Analog setting 'from Host' takes this one. Saved at once; RGB at power-on.";
+        break;
+    case SK_AVCOL:
+        name = hc_set_name(SK_AVCOL);
+        snprintf(v, sizeof(v), "%s", cfg.vid_avcol == 2 ? "PAL" : cfg.vid_avcol == 1 ? "NTSC" : "Auto");
+        help = "The colour system of the analogue picture, whatever the rate: Auto is PAL at 50 Hz and NTSC at 60 Hz, NTSC and PAL force it (a TV that shows PAL in black and white needs NTSC). Saved at once; Auto at power-on.";
         break;
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
@@ -1002,13 +1008,13 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.direct", "settings.auto", "settings.secs", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av" };
-    return kind >= 0 && kind < 11 ? n[kind] : "";
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol" };
+    return kind >= 0 && kind < 12 ? n[kind] : "";
 }
 
 int hc_set_kind_of(const char *key)
 {
-    for (int k = 0; k < 11; k++) {
+    for (int k = 0; k < 12; k++) {
         if (!strcmp(key, hc_set_key_name(k))) {
             return k;
         }

@@ -282,6 +282,10 @@ void hc_ui_settings_change(int kind, int dir)
         hc_av_set((hc_cfg().vid_av + (dir < 0 ? 2 : 1)) % 3);             // Off, RGB, S-Video: RIGHT / RETURN forward, LEFT back
         hc_ui_note(hc_cfg().vid_av == 2 ? "Analogue out: S-Video" : hc_cfg().vid_av ? "Analogue out: RGB" : "Analogue out: off", HCT_HOST);
         break;
+    case SK_AVCOL:
+        hc_avcol_set((hc_cfg().vid_avcol + (dir < 0 ? 2 : 1)) % 3);        // Auto, NTSC, PAL: RIGHT / RETURN forward, LEFT back
+        hc_ui_note(hc_cfg().vid_avcol == 2 ? "A/V colour: PAL" : hc_cfg().vid_avcol ? "A/V colour: NTSC" : "A/V colour: Auto", HCT_HOST);
+        break;
     case SK_PROTECT:
         hc_protect_set(!flashprot_enabled());
         hc_ui_note(flashprot_enabled() ? "Flash protection on: a large core cannot write the host or its app" : "Flash protection off: a large core can write the whole flash", HCT_HOST);

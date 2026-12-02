@@ -31,6 +31,7 @@ The host applies every change at once. The note line shows the result.
 | `Autostart delay` | `1 s` to `60 s` | `5 s` | 8.3. Shown only with direct boot `off` and autostart `on` |
 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
+| `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
 | `Protect Flash from updates` | `on`, `off` | `off` | 8.5 |
 | `WiFi` | `open` | none | 8.10 |
 | `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
@@ -39,10 +40,12 @@ The host applies every change at once. The note line shows the result.
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
 8.1.6 The host stores the settings of 8.2 and 8.3 in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
-settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video).
+settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
 menu is shown with two lines averaged into one, squeezed to 4:3. The line `Starting <name>` of a direct start is shown on HDMI only. The host switches it on at power-on. `S-Video` puts luma on the G pin, chroma on the B pin and composite on the R pin at the same time (T259 P5); a core's `Analog` setting `from Host` takes the value of this row.
+
+8.1.8 `A/V colour` (T259 D32) is the colour system of the A/V port, independent of the rate, for the host menu and for every picture that comes out of the frame-buffer scan-out. `Auto` is PAL at a 50 Hz raster and NTSC at 60 Hz and for the System Mode NTSC-50; `NTSC` and `PAL` force it (a 50 Hz raster in NTSC colour is NTSC-50; an NTSC-only TV such as a Commodore 1702 shows PAL in black and white). The rate is the machine's and does not change.
 
 ![The Settings page with direct boot off: the two autostart rows show](img/host-settings-autostart.png)
 
@@ -243,7 +246,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `autostart_s=<n>` | The delay that the countdown takes when the autostart is switched on again. Range 1 to 60 | 5 |
 | `direct=<0\|1>` | Direct boot. A line that is missing means 1 | 1 |
 | `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
-| `video=<system>,<hdmi>` | Read once (8.9.5). System 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read). HDMI 0 to 5 as in 8.4.2. -1 is not chosen. A value out of range counts as -1 | `-1,-1` |
+| `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
 | `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 6.1.3); it is read only when it is a valid config name (4.11.1) | |
 
@@ -252,7 +255,8 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 8.9.4 The host reads the file once at the start. You can edit it over FTP (7.2) when the host application does not run.
 
 8.9.5 The host reads the line `video=` once. When it finds a choice there (not `-1,-1`) and `host.cfg` holds no mode (`Mode=From the screen`),
-it copies the system and the mode to `[Video]` in `Flash:/trx/host.cfg` and writes `video=-1,-1` to `boot.cfg`. After that the line has no effect.
+it copies the system and the mode to `[Video]` in `Flash:/trx/host.cfg` and sets both to -1 in `boot.cfg` (`video=-1,-1`). After that they have no effect; the A/V
+fields after them stay and are read at every start.
 
 ## 8.10 WiFi
 

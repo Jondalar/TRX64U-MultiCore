@@ -147,8 +147,20 @@
 3|atari_disk_slow|7200|sh cores/atari800/sim/disk/run.sh slow
 2|nes_l2|900|sh cores/nes/sim/run_l2.sh
 1|nes_padswap|300|sh cores/nes/sim/run_padswap.sh
-# T259 D24 S12 (iverilog, about 11 min): av_retime against stalling machines, 10 variants; the six copies must equal cores/nes/trx/av_retime.v
-2|av_retime|1800|sh cores/nes/sim/run_retime.sh
+# T259 D30 S15 (iverilog, per core): the A/V scan-out of each large core's av_rgb copy with the core's frame buffer values, host/sim/avrgb/run_rq.sh CORE=<core>
+2|snes_avscan|1800|sh cores/snes/sim/run_avscan.sh
+2|nes_avscan|1800|sh cores/nes/sim/run_avscan.sh
+2|zx_avscan|1800|sh cores/zx/sim/run_avscan.sh
+2|zxnext_avscan|1800|sh cores/zxnext/sim/run_avscan.sh
+2|cpc_avscan|1800|sh cores/cpc/sim/run_avscan.sh
+2|c264_avscan|1800|sh cores/c264/sim/run_avscan.sh
+2|neogeo_avscan|1800|sh cores/neogeo/sim/run_avscan.sh
+2|pet_avscan|1800|sh cores/pet/sim/run_avscan.sh
+2|amiga_avscan|1800|sh cores/amiga/sim/run_avscan.sh
+2|amiga1200_avscan|1800|sh cores/amiga1200/sim/run_avscan.sh
+# T259 D30 S15 / discussion 172: amiga_fb weaves the two fields of an interlaced screen into one buffer (A500 and the A1200's own copy)
+1|amiga_fbweave|600|sh cores/amiga/sim/run_fbweave.sh
+1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
 1|null_regs|300|sh cores/null/sim/run.sh
 # T103 c64u (iverilog, seconds): the core's cw_* window (c64u_io + c64u_sys, the cartridge descriptor included); its mutation controls must end in FAIL.
@@ -288,6 +300,8 @@
 1|neogeo_pixw|300|sh cores/neogeo/sim/run.sh pixw
 # T140 S2, T259 P5 (the C128's analogue output, c128_avout.v through cores/common/av_port.v and av_guard.v): sync, blanking, burst, bars, PAL alternation, hue in the four System Modes
 1|c128_avout|900|sh cores/c128/sim/run_avout.sh
+# T259 D29: the C64SCPU's analogue output (c64scpu_avout.v): the C128's testbench with this core's module name, 3 / 6 serrated vsync lines, NTSC colour for NTSC-50
+1|c64scpu_avout|900|sh cores/c64scpu/sim/run_avout.sh
 # T140 D24 item 4: the C128 release build without the JTAG debug master, a dev build with --jtag (source guards)
 1|c128_variant|60|sh cores/c128/sim/run_variant.sh
 # T140 Q2b/Q2c (the C128 large core without Ethernet, WiFi UART kept: its copy of ultimate_sys.vhd with g_net = 0 by NO_NET): the Ethernet window acks, reads 0, eth pins/irq/dma idle under noise; guards: Ethernet inside the g_eth generate, uart_dma outside, core.toml NO_NET, top.v NET_ON = 0
@@ -311,6 +325,7 @@
 2|hdmi_out|9000|sh host/sim/hdmi_out/run.sh
 # T265 P4: host/av_rgb.v (RGB out of the host) with the real pix_layer second requester, mig_arb and the MIG model: raster per standard, csync, FB, 11/16 levels, two-line average, 1:1 and crop, 4:3 squeeze, flip, std follows the core, off; the HDMI side reads the same buffer
 2|avrgb|7200|sh host/sim/avrgb/run.sh
+2|avrgb_rq|1800|sh host/sim/avrgb/run_rq.sh
 # T259 P5: the A/V port's foundation block (cores/common/av_port.v) in the four System Modes: levels (sync 0, blank 77, white 252 / RGB 175), burst position, length and level, the subcarrier measured over a frame, PAL alternation, hue decoded against the burst, RGB, off
 1|avport|900|ci/sim_iv.sh avport/tb_av_port.v -y cores/common
 # T259 P5: the timing guard (cores/common/av_guard.v) in front of av_port: 15 kHz PAL / NTSC rasters pass, 31 kHz, 100 Hz fields and a stopped raster go black, a 31 kHz band passes the 31 kHz raster

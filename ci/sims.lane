@@ -33,6 +33,7 @@ drive_mem: host
 flash_gate: host
 flash_boot: host
 avrgb: host
+avrgb_rq: host
 avport: host
 avguard: host
 dma_bus: host
@@ -108,7 +109,18 @@ atari_disk_nobaud: core:atari800
 atari_disk_slow: core:atari800
 nes_l2: large:nes
 nes_padswap: large:nes
-av_retime: large:nes
+snes_avscan: large:snes
+nes_avscan: large:nes
+zx_avscan: large:zx
+zxnext_avscan: large:zxnext
+cpc_avscan: large:cpc
+c264_avscan: large:c264
+neogeo_avscan: large:neogeo
+pet_avscan: large:pet
+amiga_avscan: large:amiga
+amiga1200_avscan: large:amiga1200
+amiga_fbweave: large:amiga
+amiga1200_fbweave: large:amiga1200
 null_regs: core:null
 c64u_cw: none
 c64u_pktport: none
@@ -204,6 +216,7 @@ neogeo_sprites: large:neogeo
 neogeo_pad: large:neogeo
 neogeo_pixw: large:neogeo
 c128_avout: large:c128
+c64scpu_avout: large:c64scpu
 c128_variant: large:c128
 c128_nonet: large:c128
 amiga1200_bling: large:amiga1200

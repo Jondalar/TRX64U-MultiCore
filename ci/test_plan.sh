@@ -248,7 +248,8 @@ echo "D9-6 ok (base = last green run 10, not the previous commit; both A's and B
 # ---- D9-7 (T164) a large core's benches read its own copy of the host files, never the live host/ ---------------------------------------
 # Declared inputs of every bench owned by a large lane (ci/sims.lane) must hold no file of host/ except the shared bench models host/sim/*.v
 # (mig_ui_model.v: a model, built into no core) and the bench directories of host/sim itself (c128_hdmi_timing runs the host's
-# script on the copy via HOSTDIR); the key of such a bench then does not move on a host change.
+# script on the copy via HOSTDIR; a core's *_avscan runs host/sim/avrgb/run_rq.sh on its own av_rgb.v copy via AVRGB, T259 D30);
+# the key of such a bench then does not move on a host change.
 cat > "$W/largehost.py" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1] + "/ci")
@@ -263,7 +264,7 @@ for n, specs in sorted(deps.items()):
         continue
     for s in specs:
         f = s.split(":)")[-1]
-        if (f == "host" or f.startswith("host/")) and not (f.startswith("host/sim/") and (f.endswith(".v") or f.startswith("host/sim/usb/") or f in ("host/sim/hdmi_timing", "host/sim/modepath"))):
+        if (f == "host" or f.startswith("host/")) and not (f.startswith("host/sim/") and (f.endswith(".v") or f.startswith("host/sim/usb/") or f in ("host/sim/hdmi_timing", "host/sim/modepath", "host/sim/avrgb/run_rq.sh"))):
             bad.append(n + " " + f)
 if bad: print("\n".join(bad))
 sys.exit(1 if bad else 0)

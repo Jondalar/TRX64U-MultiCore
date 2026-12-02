@@ -2,11 +2,15 @@
 // same buffer), mig_arb and the MIG UI model. A synthetic RGB565 picture in the DDR2 model; the words on the pins are compared, every sys_clk of
 // every checked frame, with a model written out here from the spec (T265 P4, D10):
 //   raster of each standard and System Mode (line = HT4 by (60 Hz, vmode): 50 Hz 2016 / 2094 / 2097 / 2016, 60 Hz 2004 / 2080 / 2080 / 2007;
-//   frame = 312 / 263 lines, hsync 148 / 152 clocks, three broad lines), the window (HA0 by vmode 418 / 461 / 463 / 420 clocks after the sync
+//   frame = 312 / 263 lines, hsync 148 / 152 clocks, three (50 Hz) or six (60 Hz) broad lines, T259 D27), the window (HA0 by vmode 418 / 461 / 463 / 420 clocks after the sync
 //   edge, 1440 clocks wide, black outside), FB, the levels (x 11/16: black 0, white 175), the two-line average (a source taller than
 //   1.25 x the window), fitted into 272 / 224 rows by the line accumulator when taller than that (D23: 2 or 3 source lines a row, the 60 Hz
 //   menu of 540 lines), 1:1 with bars or crop, the 4:3 squeeze (960 source pixels over the window), the flip
 //   to the other buffer, the standard follows the core's pix_y raster (std 0), mode off.
+// T259 D27: the broad lines are counted per frame (the run of broad lines after a frame's last normal line: 3 at 50 Hz, 6 at 60 Hz), and the colour system av_port
+// gets (its `pal` register) is read in every phase: NTSC for a 60 Hz raster and for the System Mode NTSC-50, PAL otherwise. T259 D22 / D29 item 3: the window's
+// geometry per System Mode clock (HA0 table above) is checked in time: centred 36.1 us after the sync's edge, ending 1.5 us or more before the line's end and
+// before 60.5 us (what the Sony shows of the line, board 2026-11-29).
 // PASS only when every phase checked at least one frame without a mismatch and the HDMI side counted no underrun.
 `timescale 1ps/1ps
 module tb;
@@ -51,7 +55,7 @@ module tb;
         if (h == 2687) vv <= (vv == 1124) ? 0 : vv + 1;
     end
     wire [6:0] av_ctrl; wire [15:0] av_w, av_h, av_stride; wire [31:0] av_front, av_back; wire av_cfg, av_fr, av_bk;
-    wire a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n, a_wa;
+    wire a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b; wire [26:4] a_rq_addr; wire [15:0] a_rq_stride; wire [7:0] a_rq_n; wire [8:0] a_wa;
     wire [127:0] a_wd;
     reg  [8:0]  pix_y = 0;
     pix_layer dut (.clk_sys(cpu_clk), .we(p_we), .re(p_re), .addr(p_addr), .wdata(p_wdata), .rdata(p_rdata), .ev_vsync(), .ev_flip(),
@@ -67,9 +71,9 @@ module tb;
         .hs_in(1'b0), .vs_in(1'b0), .cx_in(h), .cy_in(vv),
         .rgb(), .de(), .hs(), .vs(), .cx(), .cy());
 
-    reg [1:0] r_mode = 2'd1, r_std = 2'd1, vmode = 2'd0;
+    reg [1:0] r_mode = 2'd1, r_std = 2'd1, r_col = 2'd0, vmode = 2'd0;      // r_col: Auto (the colour system by the rate, T259 D32; its cases are in tb_avrgb_rq.v)
     wire [7:0] r_o, g_o, b_o; wire syn_n, fb;
-    av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std),
+    av_rgb avr (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(r_col),
         .r_ctrl(av_ctrl), .r_w(av_w), .r_h(av_h), .r_stride(av_stride), .r_front(av_front), .r_back(av_back),
         .cfg_tgl(av_cfg), .front_tgl(av_fr), .back_tgl(av_bk), .pix_y(pix_y), .vmode(vmode),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
@@ -140,6 +144,7 @@ module tb;
     // ---- what is expected (phase parameters)
     integer ph_buf = 0, ph_w = 960, ph_h = 540, ph_stride = 1920, ph_60 = 0, ph_on = 1, ph_hdmi = 1;
     integer chk = 0, nframes = 0, nchk_frames = 0, nsamp = 0, errs = 0, shown_err = 0;
+    integer e_vl, e_ntsc;
     integer e_act, e_va0, e_lt, e_ht, e_hs, e_two, e_hsn, e_crop, e_over, e_rows, e_top, e_src0, e_ha0, e_fit, e_n3, e_ylast, e_vacc, e_vt, e_k3, e_y, e_r;
     integer fy [0:539];                                                 // the first source line of each shown row of a two-line source
     task derive; begin
@@ -147,6 +152,7 @@ module tb;
         e_ht  = ph_60 ? ((vmode == 0) ? 2004 : (vmode == 3) ? 2007 : 2080) : ((vmode == 1) ? 2094 : (vmode == 2) ? 2097 : 2016);   // HT4 by (s60, vmode)
         e_ha0 = (vmode == 1) ? 461 : (vmode == 2) ? 463 : (vmode == 3) ? 420 : 418;
         e_fit = ph_60 ? 224 : 272;
+        e_vl = ph_60 ? 6 : 3; e_ntsc = ph_60 || (vmode == 3);
         e_two = ph_h * 4 > e_act * 5;                                   // taller than 1.25 x the window
         e_hsn = e_two ? ph_h / 2 : ph_h;
         e_crop = e_hsn > e_act; e_over = e_hsn - e_act;
@@ -183,7 +189,7 @@ module tb;
 
     // ---- the observer: lines and frames from the sync alone, then the model against every sample
     reg syn_d = 1; integer c = 0, lineno = -1, lowlen = 0, prev_long = 0, linelen = 0, nlines_frame = 0, first_frame_seen = 0;
-    integer cnt_hs_ok = 0, cnt_long = 0, bad_line = 0, bad_hs = 0, bad_frame = 0, last_line_c = 0;
+    integer cnt_hs_ok = 0, cnt_long = 0, bad_line = 0, bad_hs = 0, bad_frame = 0, last_line_c = 0, broad_run = 0, cnt_run_ok = 0, cnt_run_60 = 0;
     reg [23:0] wv; integer r, t;
     always @(negedge sys_clk) begin
         // falling edge of SYNCn = a line's start
@@ -201,10 +207,16 @@ module tb;
                     if (first_frame_seen) begin nframes = nframes + 1; if (chk) nchk_frames = nchk_frames + 1; end
                     first_frame_seen = 1; lineno = 0;
                 end
+                if (!prev_long) broad_run = 0;
+                broad_run = broad_run + 1;
                 cnt_long = cnt_long + 1; prev_long = 1;
             end else begin
-                if (chk && lineno >= 3 && lowlen != e_hs) begin bad_hs = bad_hs + 1; errs = errs + 1; if (shown_err < 8) $display("FAIL hsync %0d wide want %0d (line %0d)", lowlen, e_hs, lineno); shown_err = shown_err + 1; end
-                if (chk && lineno >= 3 && lowlen == e_hs) cnt_hs_ok = cnt_hs_ok + 1;
+                if (prev_long && chk) begin               // the first normal line after a run of broad lines: the run's length
+                    if (broad_run != e_vl) begin errs = errs + 1; if (shown_err < 8) $display("FAIL %0d broad vsync lines, want %0d", broad_run, e_vl); shown_err = shown_err + 1; end
+                    else begin cnt_run_ok = cnt_run_ok + 1; if (e_vl == 6) cnt_run_60 = cnt_run_60 + 1; end
+                end
+                if (chk && lineno >= e_vl && lowlen != e_hs) begin bad_hs = bad_hs + 1; errs = errs + 1; if (shown_err < 8) $display("FAIL hsync %0d wide want %0d (line %0d)", lowlen, e_hs, lineno); shown_err = shown_err + 1; end
+                if (chk && lineno >= e_vl && lowlen == e_hs) cnt_hs_ok = cnt_hs_ok + 1;
                 prev_long = 0;
             end
         end
@@ -247,10 +259,29 @@ module tb;
             #(64'd20000000000);
             chk = 0;
         end
+        if (avr.g_port.port.pal !== (e_ntsc ? 1'b0 : 1'b1)) begin errs = errs + 1; $display("FAIL phase %0d: av_port pal = %b, want %b (60 Hz %0d, vmode %0d)", nm, avr.g_port.port.pal, e_ntsc ? 1'b0 : 1'b1, s60, vm); end
         if (on && e_two && e_hsn > e_fit && e_n3 == 0) begin errs = errs + 1; $display("FAIL phase %0d: the fit has no 3-step row", nm); end
         $display("phase %0d: %0s vmode %0d (line %0d, window at %0d) %0dx%0d stride %0d, %0d frame checked, %0d samples, window rows %0d top %0d (S=%0d, src0 %0d, source lines %0d..%0d, %0d 3-step rows), %0d errors", nm,
                  s60 ? "60 Hz" : "50 Hz", vm, e_ht, e_ha0, w, hh, stride, 1, nsamp, e_rows, e_top, e_two ? 2 : 1, e_src0, fy[0], e_ylast + (e_two ? 1 : 0), e_n3, errs - i);
     end endtask
+
+    // the window's place per System Mode clock (T259 D22): centred 36.1 us after the sync's edge, inside the Sony's 11.5 - 60.5 us, 1.5 us of the line left after it
+    task geometry;
+        real f [0:3]; real ha [0:3]; real t0, t1, th; integer m, std;
+        begin
+            f[0] = 31.527778; f[1] = 32.725694; f[2] = 32.765152; f[3] = 31.584821;
+            ha[0] = 418; ha[1] = 461; ha[2] = 463; ha[3] = 420;
+            for (m = 0; m < 4; m = m + 1)
+                for (std = 0; std < 2; std = std + 1) begin
+                    vmode = m; ph_60 = std; derive;                              // e_ha0 and e_ht of the DUT's table, as the phases check them sample by sample
+                    t0 = e_ha0 / f[m]; t1 = (e_ha0 + 1440) / f[m]; th = e_ht / f[m];
+                    if (e_ha0 != ha[m] || (t0 + t1) / 2.0 < 36.0 || (t0 + t1) / 2.0 > 36.2 || t1 > 60.5 || t0 < 11.5 || th - t1 < 1.5) begin
+                        errs = errs + 1; $display("FAIL window geometry vmode %0d %0s: %f - %f us of a %f us line", m, std ? "60 Hz" : "50 Hz", t0, t1, th);
+                    end
+                end
+            $display("window geometry: centred 36.1 us after the sync, in 11.5 - 60.5 us, 1.5 us before the line's end, in all four System Modes and both standards");
+        end
+    endtask
 
     initial begin
         wait (calib);
@@ -291,9 +322,11 @@ module tb;
         r_std = 2'd1;
         if (go(12)) phase(12, 2, 640, 384, 1280, 0, 312, 1, 3);                              // 50 Hz, vmode 3 (2016, 420)
         if (go(6)) phase(6, 0, 960, 540, 1920, 0, 312, 0, 0);                                // off
+        if (only == 0 && (cnt_run_ok < 8 || cnt_run_60 < 4)) begin errs = errs + 1; $display("FAIL too few vsync runs counted: %0d, of them %0d at 60 Hz", cnt_run_ok, cnt_run_60); end
+        geometry;
         if (only == 0 && (nchk_frames < 6 || cnt_hs_ok < 1000 || cnt_long < 10)) begin errs = errs + 1; $display("FAIL too little observed: %0d frames, %0d hsyncs, %0d broad", nchk_frames, cnt_hs_ok, cnt_long); end
         if (errs == 0 && only != 0) $display("PASS avrgb (phase %0d only)", only);
-        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 12 phases (50/60 Hz in all four System Modes, 2:1 average, the 3-step fit, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
+        else if (errs == 0) $display("PASS avrgb: %0d frames, %0d hsyncs, %0d broad pulses, every sample of 12 phases (50/60 Hz in all four System Modes, 3 / 6 broad lines, the colour system, 2:1 average, the 3-step fit, 1:1, crop, flip, follow, off)", nchk_frames, cnt_hs_ok, cnt_long);
         else $display("FAIL avrgb: %0d errors", errs);
         $finish;
     end

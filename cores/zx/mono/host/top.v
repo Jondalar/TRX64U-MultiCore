@@ -113,7 +113,7 @@ module top #(
     output wire [1:0]  ddr2_dm,
     output wire        BLING_LED,           // keyboard LEDs, WS2812 chain
     output wire        LED_DATA, LED_CLOCK, // case LED strip, WS2812 or APA102
-    // T259 P6: the A/V port's THS8136 DAC, RGB or S-Video and composite out of the core's own raster (layer 2: mono/zx_avout.v, cores/common/av_port.v).
+    // T259 P6: the A/V port's THS8136 DAC, RGB or S-Video and composite out of the frame buffer scanned out at 15 kHz (hdmi_out's av_rgb, cores/common/av_port.v).
     // Three 8 bit words, MSB first, names map (T259 5: AVID_R composite or R, AVID_G luma or G, AVID_B chroma or B; balls: mono/avid_pins.xdc)
     output wire [9:2]  AVID_R, AVID_G, AVID_B,
     output wire        AVID_CLK, AVID_SYNCn, AVID_FB
@@ -1402,15 +1402,9 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
-    wire [1:0]  av_mode;                    // T259 P6: mode_req's 0x4F0A b1:0 (cpu_clk), for the core's analogue output in layer 2
-    // T259 P7 (D21): 0x4F0A b4 (cpu_clk) = the menu is shown: the A/V port then takes the pixel layer's scan-out (av_rgb.v in hdmi_out.v) instead of the
-    // machine's raster. The scan-out fetches nothing while the menu is off (its mode 0). Its standard is the native raster's (av_v60, sys_clk).
-    wire        av_menu_c;
-    wire        avx_hs, avx_cs, avx_de, avx_v60;
-    wire [23:0] avx_rgb;
-    wire        av_v60;                     // layer 2: the ULA raster is 60 Hz
+    wire        av_v60;                     // T259 D30: layer 2: the ULA raster is 60 Hz, the standard of the A/V port's scan-out
     hdmi_out #(.SMOOTH(1)) hout (
-        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
+        .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(vmode_sys),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
         .refclk_p(HDMI_REFCLK_P), .refclk_n(HDMI_REFCLK_N),
         .data_p(HDMI_DATA_P), .data_n(HDMI_DATA_N), .clk_p(HDMI_CLK_P), .clk_n(HDMI_CLK_N),
@@ -1426,9 +1420,8 @@ module top #(
         .tx_cram_addr(tx_cram_addr), .cram_grant(!win_cram_use), .cram_rdata(cram_rdata),
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
-        .snd_hold(snd_hold), .snd_tgl(snd_tgl), .av_mode(av_mode),
-        .av_menu(av_menu_c), .av_rmode(av_menu_c ? av_mode : 2'd0), .av_rstd(av_v60 ? 2'd2 : 2'd1), .vmode_sys(vmode_sys),
-        .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb),
+        .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB), .av_v60(av_v60),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
     // T259 P6: the DAC takes the words on its CLK, the inverted sys_clk, half a clock after they change (the words are IOB flops in sys_clk)
@@ -1885,9 +1878,7 @@ module top #(
         .ui_rst(ui_rst | dc_ui),
         .usr_access(usr_access),
         .vmode_sys(vmode_sys),
-        .av_mode(av_mode),                  // T259 P6: the core's analogue output (layer2_extra, mono/core.toml)
-        .av_menu(av_menu_c), .avx_hs(avx_hs), .avx_cs(avx_cs), .avx_de(avx_de), .avx_v60(avx_v60), .avx_rgb(avx_rgb), .av_v60(av_v60),   // T259 P7
-        .av_r(AVID_R), .av_g(AVID_G), .av_b(AVID_B), .av_syn_n(AVID_SYNCn), .av_fb(AVID_FB),
+        .av_v60(av_v60),                    // T259 D30: the ULA raster's rate (layer2_extra, mono/core.toml)
         .win_cram_addr(win_cram_addr),
         .win_cram_use(l2_win_cram_use),
         .win_port_addr(win_port_addr),
