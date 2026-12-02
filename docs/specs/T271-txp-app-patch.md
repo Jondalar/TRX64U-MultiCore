@@ -140,7 +140,14 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
 
 ## §4 Out
 
-To be decided with Alex.
+Decided with Alex, 2026-12-02 ("Ja"):
+
+- **No bitstream in a `.txp`.** It carries the application only; the bitstream always comes from a core entry the user already has
+  (a vendor `.ue2` / `.cfw` or a large `.cor`, D1, D7).
+- **No install into the flash.** The patched application runs from the RAM only; the flash's application slot (0x220000) is never
+  written (D3).
+- **No write to the ESP32.** The host reads the module's version and asks "Boot anyway? Y/N" where D2 says so; it flashes nothing (P5).
+- **No settings per config.** The vendor application and a `.txp`'s application share the vendor's config pages (D11).
 
 ## §5 Build notes
 
