@@ -116,6 +116,12 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   whole `.bit` file, header included, as `tools/cor_pack.py pack-large` takes it (official 1.2.1: `u64e2_50t.bit` `d481e391...4dc763`,
   `u64e2_100t.bit` `aef8a9da...905edc`, #196).
 
+- **D8 (Alex, 2026-12-02, translated: "Yes, we can do that. He automatically has the ESP32 version that was in the last Commodore or
+  Gideon release, whatever he builds his firmware on. But we work together with him now ... so we do it that way."; #196 point 2).**
+  The manifest carries `esp_tested` (e.g. "1.14"): the ESP32 version the application was tested with, the one of the vendor release
+  its firmware is built on. It is information only: the D2 rule stays (the same or a newer module starts, an older or unknown one asks
+  "Boot anyway? Y/N"); the host shows `esp_tested` in that question and in the report.
+
 ## §4 Out
 
 To be decided with Alex.
