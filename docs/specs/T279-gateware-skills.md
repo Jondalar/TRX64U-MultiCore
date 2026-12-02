@@ -1,6 +1,6 @@
 # T279 — Three gateware skills: the Artix-7 and the hardware, MultiCore for us, building a core from outside
 
-**Status:** PROPOSED (2026-12-02). Design with Alex in progress; D1-D3 decided.
+**Status:** PROPOSED (2026-12-02). Design with Alex in progress; D1-D4 decided.
 **Repo:** TRX64U-MultiCore (skills 1 and 2, the wiki link); TRX64-Ultimate (skill 3).
 **Number:** T279.
 **Origin:** Alex, 2026-12-02, after the T259 D30 night (the host did not route; the lessons were in no skill), translated: "We need a skill for how one
@@ -37,6 +37,10 @@ To be written with Alex before the skills are built.
   live in this repository; skill 3 lives in the TRX64-Ultimate repository and the wiki of this repository links to it.
 - **D3 (Alex, 2026-12-02, translated: "FW / Kawari is our blueprint at the moment"):** the blueprint for skill 3 is TRX64-Ultimate and its
   Kawari core (`TRX64-Ultimate-Kawari`, `trx64uk.cor`, a core built outside this repository for MultiCore).
+
+- **D4 (Alex, 2026-12-02, translated: "And they need 1 too"):** TRX64-Ultimate and the Kawari core need skill 1 as well. By Alex's copies
+  rule (2026-11-08, "make copies!"), each of the two repositories carries its own copy of skill 1, with a header line naming this
+  repository's file as the source; the source is maintained here.
 
 ## §4 Out
 
