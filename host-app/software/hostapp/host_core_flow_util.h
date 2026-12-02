@@ -32,7 +32,7 @@ void read_cb(void *ctx, uint32_t done, uint32_t total);                  // FwSt
 bool abort_cb(void *ctx);                                                // abort callback for a ReadUi
 
 // ---- the two shared waits of the firmware flows, as steps -------------------------------------------------------------------------------------------
-// The two questions ("Y", then RETURN within its time): build the page with `page(pg, ask, confirm, now)`, then step until `done` (`go`: the second RETURN came in its time).
+// The two questions ("Y", then "Y" again): build the page with `page(pg, ask, confirm, now)`, then step until `done` (`go`: the second Y came).
 typedef void (*AskPageFn)(HcPage &pg, const void *ask, const FwConfirm &c, uint32_t now);
 struct AskSub {
     const HcFlowEnv *env;
@@ -53,7 +53,6 @@ private:
     FwConfirm c;
     HcPage pg;
     FwcState hooked;
-    uint32_t shown_left;
 };
 // A written firmware or update starts with the next power-up (T152 D11): the page counts down, then the board is asked to power-cycle itself.
 struct RestartSub {

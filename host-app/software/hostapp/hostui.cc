@@ -3655,7 +3655,7 @@ static char last_fw_why[160];
 // Our own host and/or host app, separate from restoring the vendors' firmware (D2): its own module (txu.cc), its own pages. Shares only the lowest layer with the
 // restore: the flash chip check, the check before the first erase, the write and its read-back (flashfw.cc), the two questions (fwconfirm.cc).
 //   check page     the file is read into DDR2 and every part checked against its SHA-256; ESC cancels, nothing is written
-//   question 1/2   what is replaced, what it does to the cores (D1), what is skipped; "Y"; "RETURN within 10 s"; every other key is No
+//   question 1/2   what is replaced, what it does to the cores (D1), what is skipped; "Y"; "Y" again (no time limit); every other key is No
 //   progress       only the parts that are written; from the first erase on every key is read and dropped
 //   result         written and read back, or the page that says the flash may not boot and offers the write again from memory
 // The flows' pages and their order are host_core_flow.cc's (hc_update_run, ...): they come as data (HcPage), this file draws them and reads the keys.

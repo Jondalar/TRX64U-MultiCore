@@ -2819,7 +2819,7 @@ static const int *g_fw_keys;               // the keys the bench presses at the 
 static const char *g_fw_png3, *g_fw_png4, *g_fw_png5, *g_fw_png6, *g_fw_png_end, *g_fw_out;
 static bool g_fw_shot5;
 static int g_fw_pages;                      // result or refusal pages that waited for a key
-static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YR[] = { 'y', KEY_RETURN, 0 };
+static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YY[] = { 'y', 'y', 0 }, K_YYYX[] = { 'y', 'y', 'y', 'x', 0 };
 static void fw_shot(const char *name)
 {
     if (!name || !g_fw_out) return;
@@ -2899,6 +2899,8 @@ static void fw_hook(int phase, uint64_t done, uint64_t total)
         fw_geom_check();
         fw_shot(phase == -3 ? g_fw_png3 : g_fw_png4);
         if (g_fw_keys && *g_fw_keys) kb_push(*g_fw_keys++);
+        // #176: the last question has no time-out and is drawn once, so every key left is for it (an ignored one draws nothing new)
+        while (phase == -4 && g_fw_keys && *g_fw_keys) kb_push(*g_fw_keys++);
     } else if (phase == -6) {                                                     // the check page: one picture, drawn when the read is done (a tick in between is not drawn)
         if (g_fw_png6 && total && done >= total) { fw_geom_check(); fw_shot(g_fw_png6); g_fw_png6 = 0; }
     } else if (phase == -5 && done == 100 + EFS_APP && total >= 40 && g_esp_png5) { fw_shot(g_esp_png5); g_esp_png5 = 0;
@@ -2975,20 +2977,21 @@ static void scenarios_t137r(const char *out)
     hostui_test_key('r');
     hostui_test_fm_page(pg, sizeof(pg));
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0 && !hostui_test_fmt_active() && has("note='restore cancelled, nothing was written'"));
-    // ... Y, then a key that is not RETURN: no
+    // ... Y, then a key that is not Y (1.1 s later, after the held-key second): no
+    g_key_gap_ms = 1100;
     g_fw_keys = K_YX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0 && !hostui_test_fmt_active());
-    // ... Y, then RETURN at once (the key repeat of a held Y): not an answer
-    g_key_gap_ms = 100;
-    g_fw_keys = K_YR;
+    // ... Y, then a held Y (repeats at 0.6 s and 1.2 s): never an answer; the X at 1.8 s cancels (#176: no time-out ends it)
+    g_key_gap_ms = 600;
+    g_fw_keys = K_YYYX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0);
-    // ... Y and, a second later, RETURN: it is written
+    // ... Y and, a second later, Y: it is written
     g_key_gap_ms = 1100;
     g_fw_png5 = 0; g_fw_shot5 = true;
     g_fw_png_end = "restore_done";
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('r');
     hostui_test_fm_page(pg, sizeof(pg));
     printf("t137r page: %s\n", pg);
@@ -3007,7 +3010,7 @@ static void scenarios_t137r(const char *out)
     memset(&fl->mem[0], 0xFF, fl->mem.size());
     fl->erases = fl->programs = 0;
     g_key_gap_ms = 1100;
-    g_fw_shot5 = false; g_fw_png5 = "restore_progress"; g_fw_png_end = "restore_done2"; g_fw_keys = K_YR;
+    g_fw_shot5 = false; g_fw_png5 = "restore_progress"; g_fw_png_end = "restore_done2"; g_fw_keys = K_YY;
     hostui_test_key('r');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3018,7 +3021,7 @@ static void scenarios_t137r(const char *out)
             memset(&fl->mem[0], 0xFF, fl->mem.size());
             fl->erases = fl->programs = 0;
             g_rs_press_at = press_at; g_esp_ok = esp_ok; g_esp_calls = 0; g_rs_pages = 0; g_rs_page[0] = 0;
-            g_key_gap_ms = 1100; g_fw_shot5 = true; g_fw_png_end = png_end; g_fw_keys = K_YR;
+            g_key_gap_ms = 1100; g_fw_shot5 = true; g_fw_png_end = png_end; g_fw_keys = K_YY;
             hostui_test_key('r');
             g_key_gap_ms = 0;
             hostui_test_fm_page(pg, sizeof(pg));
@@ -3473,12 +3476,13 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(pg, "title=Update the host app?|") && strstr(pg, "This replaces the host app in the flash.") && strstr(pg, "Only the app changes: no core is affected.") &&
           !strstr(pg, "partial core"));
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_up_writes() == 0 && has("note='update cancelled, nothing was written'"));
-    // Y, then a key that is not RETURN: no; Y and RETURN at once: not an answer
+    // Y, then a key that is not Y (1.1 s later): no; Y and Y at once: not an answer
+    g_key_gap_ms = 1100;
     g_fw_keys = K_YX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
-    g_key_gap_ms = 100;
-    g_fw_keys = K_YR;
+    g_key_gap_ms = 600;                         // a held Y's repeats at 0.6 s and 1.2 s are no answer, the X at 1.8 s cancels (#176)
+    g_fw_keys = K_YYYX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
     // ---- T192.2-S4 at the screen: the flow is a job the loop steps. Started, it returns at once (nothing else of the UI runs: fmt_active); it asks and waits; stepped
@@ -3503,13 +3507,13 @@ static void scenarios_t152(const char *out)
         CHECK(!hostui_test_job_active() && !hostui_test_fmt_active() && fl->erases == 0 && hostui_test_up_writes() == 0);
         CHECK(has("note='update cancelled, nothing was written'"));
         hostui_test_job_async(false);
-        g_fw_keys = K_YR;
+        g_fw_keys = K_YY;
     }
     // ---- S1: the app only: the app region is written, the bitstream slot is not touched (read back equal)
     std::vector<uint8_t> before_bit(fl->mem.begin(), fl->mem.begin() + 0x220000);
     g_key_gap_ms = 1100;
     g_fw_png_end = "t152_done_app";
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3548,7 +3552,7 @@ static void scenarios_t152(const char *out)
     // the write: progress shot in the bitstream phase, the bench presses ESC there (no key stops it), the result names the cores
     fw_pick("/Usb0/upd", "newkey.txu");
     g_key_gap_ms = 1100;
-    g_fw_shot5 = false; g_fw_png5 = "t152_progress_host"; g_fw_png_end = "t152_done_host"; g_fw_keys = K_YR;
+    g_fw_shot5 = false; g_fw_png5 = "t152_progress_host"; g_fw_png_end = "t152_done_host"; g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3571,7 +3575,7 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(pg, "title=Update the host app?|") && strstr(pg, "Not written again, the flash holds it already: the host.") && fl->erases == 0);
     g_key_gap_ms = 1100;
     g_fw_shot5 = true;
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3590,7 +3594,7 @@ static void scenarios_t152(const char *out)
             g_key_gap_ms = 1100;
             g_fw_shot5 = true;
             g_fw_png_end = png_end;
-            g_fw_keys = K_YR;
+            g_fw_keys = K_YY;
             hostui_test_key('u');
             g_key_gap_ms = 0;
             hostui_test_fm_page(pg, sizeof(pg));

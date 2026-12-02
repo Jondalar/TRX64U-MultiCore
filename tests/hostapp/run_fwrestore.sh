@@ -67,9 +67,9 @@ fwr_mutant fw_geometry_any flashfw.cc 's/if (fl->get_page_size() != (int)FW_PAGE
 # the two confirmations
 fwr_mutant fwc_one_confirmation fwconfirm.cc 's/            c->state = FWC_ASK2;/            c->state = FWC_STARTED; return FWCE_GO;/'
 fwr_mutant fwc_held_y_answers fwconfirm.cc 's/if (now - c->t_arm < FWC_MIN_GAP_MS) {/if (false) {/'
-fwr_mutant fwc_first_any_key fwconfirm.cc 's/if (k == FWCK_Y) {/if (true) {/'
-fwr_mutant fwc_second_any_key fwconfirm.cc 's/if (k == FWCK_RETURN) {/if (true) {/'
-fwr_mutant fwc_no_timeout fwconfirm.cc 's/if (c->state == FWC_ASK2 \&\& now - c->t_arm >= FWC_ARM_MS) {/if (false) {/'
+fwr_mutant fwc_first_any_key fwconfirm.cc 's/^        if (k == FWCK_Y) {/        if (true) {/'
+fwr_mutant fwc_second_any_key fwconfirm.cc 's/^    if (k == FWCK_Y) {/    if (true) {/'
+fwr_mutant fwc_held_y_repeat fwconfirm.cc 's/if (now - prev < FWC_MIN_GAP_MS) {/if (false) {/'
 # what the firmware's printf cannot do (seen in ue2emu 2026-10-29: "%.8s" printed the whole string, "%08x" printed capitals, "%%" printed two): not in the files that
 # make text a reader parses or a person reads after a write
 if grep -nE '%%|%\.[0-9*]+s|%0[0-9]x' "$H/fwrestore.cc" "$H/flashfw.cc" "$H/fwconfirm.cc" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then echo "run_fwrestore: a format the firmware's printf gets wrong (above)" >&2; exit 1; fi

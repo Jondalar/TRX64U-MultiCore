@@ -227,7 +227,6 @@ bool AskSub::step(HcJob &j)
         draw(e, pg);
         hook(e, -3, 0, 0);                                        // the first question is up
         hooked = c.state;
-        shown_left = 0;
         for (;;) {
             {
                 int k = j.poll_key_nowait();
@@ -238,13 +237,6 @@ bool AskSub::step(HcJob &j)
                 } else {
                     sleep_ms(e, 20);
                     ev = fwc_tick(&c, t);
-                    if (c.state == FWC_ASK2) {
-                        uint32_t left = (uint32_t)fwc_left(&c, t);
-                        if (left != shown_left) {
-                            ev = FWCE_REDRAW;
-                        }
-                        shown_left = left;
-                    }
                 }
                 idle(e);
                 if (ev == FWCE_GO) {
@@ -412,7 +404,7 @@ void up_ask_page(HcPage &pg, const UpAsk &a, const FwConfirm &c, uint32_t now)
         hp_line(&pg, n++, HCT_INK, a.last);
         hp_line(&pg, n++, HCT_WARN, "From the first erase on, no key stops the write.");
         hp_line(&pg, n++, HCT_MUTED, "The power must stay on until the result.");
-        snprintf(pg.hint, sizeof(pg.hint), "RETURN starts the write (%d s)    any other key cancels", fwc_left(&c, now));
+        snprintf(pg.hint, sizeof(pg.hint), "Y starts the write    any other key cancels");
         return;
     }
     hp_line(&pg, n++, HCT_BAD, a.what);
