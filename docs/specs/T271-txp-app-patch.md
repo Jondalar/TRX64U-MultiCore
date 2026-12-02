@@ -76,7 +76,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
 - **D1 (the attaching to one core is replaced by D12; Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
   an option in the 'C'onfig menu ... then I can start the core with the patch, or without").** A `.txp` is attached in the file browser:
   a command offers the boot menu's cores whose bitstream is the one the `.txp` names ("valid cores"), and adds it to the chosen one. In that
-  core's Config menu (C) it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
+  core's Config menu (RIGHT on its boot menu row; Alex's "C") it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
   core entry the user already has (P4): a vendor `.ue2` / `.cfw` or a large `.cor` whose bitstream has that hash.
 - **D2 (Alex, 2026-11-29; translated: "the version should be in the .cor, plus the ESP32 hash where possible. If we are 'further' (as now
   with 1.30 on the ESP32 against the 1.14 in the firmwares), fine; if it does NOT fit, ask 'boot anyway Y/N'?"; asked whether ".cor" meant the patch file: "yes sorry, so in Jusii's .txp").**
@@ -86,8 +86,8 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
 - **D3 (Alex, 2026-11-29: "ja bitte", to: the container as the `.cor`'s, or a small fixed binary header).** A `.txp` is built like a `.cor`
   (`tools/cor_pack.py` docstring, `hostapp/cor.cc`): its own magic `TRXTXP01`, the body length, then records `{u32 type, u32 len, value}`:
   a JSON manifest and the application. The manifest names the patch (name, version, author, the vendor firmware it is based on), the
-  bitstreams (`bits`, D7), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
-  hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
+  bitstreams (`bits`, D7), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version; no
+  image hash, D19). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
   come with it for the author (P6).
   **The addresses, for whoever builds this (Alex, 2026-11-29: "the main thing is that your Claude session understands what it is to
   build").** A `.txp` carries nothing new: its application is the vendor's own application, patched, so `app_load` and `app_entry` are the
@@ -145,7 +145,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   Replaces the attaching of D1 and the place of D4:
   - Registering: the file browser's command on a `.txp` copies it to one central folder, `/SD/patches/` (Alex: "ja"). It is
     registered even when no core of the boot menu fits; the host then names the firmware it needs from `base` (D10; Alex: "ja").
-  - Offering: the Config menu (C) of every core entry whose bitstream's SHA-256 is in the `.txp`'s `bits` (D7) lists every such
+  - Offering: the Config menu (RIGHT on the boot menu row) of every core entry whose bitstream's SHA-256 is in the `.txp`'s `bits` (D7) lists every such
     registered patch next to its configs, by itself; no other core shows it. A core added later that fits shows it too; a core whose
     bitstream changed no longer does (or greys it, D5).
   - Default: per core entry, as D5 (the countdown boots the patch, RETURN starts the core plain).
@@ -225,6 +225,13 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
 
 - **D19 (Alex, 2026-12-02, translated: "Only the version number is enough, I think"; #196 second review, point 5).** No `esp_sha256`:
   the ESP32 set is several images and the host compares only the version (D2, D16). D2's optional image hash is dropped.
+
+### Mock pictures (2026-12-02, host menu simulator, mock data; branch `t271-mock`, not merged)
+
+`docs/specs/T271-mocks/`: the file browser on a `.txp` (P registers it), the three register messages (registered with the cores it
+fits; no core fits yet, names `base`; no SD card), the Config menu of a fitting core with two patch rows (badge "Patch", one "auto"),
+the same patches greyed at a core whose firmware does not fit, the ESP32 question (D2, D8, D16). The Config menu opens with RIGHT on
+the boot menu row, as for configs today.
 
 ## §4 Out
 
