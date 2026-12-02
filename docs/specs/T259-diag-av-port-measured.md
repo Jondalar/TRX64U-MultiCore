@@ -1212,3 +1212,38 @@ The A/V colour system is a setting of its own, independent of the rate (D32). Re
   (AW 7), `nes`, `pet`, `snes`, `zx`, `zxnext` `_avscan` all `PASS`, each with the menu phase requested; `PASS tb_fbweave errors=0`;
   `PASS modepath`. The control: the Neo Geo copy at AW 6 gives `FAIL the host menu (960 x 540) is not shown: no request (f_en 0, AW 6)`.
 - Alex the same evening: "KEINE nightlies bis auf weiteres" (`nightly.yml` disabled on GitHub, re-enabled only on his word).
+
+### Run 46762584127 (`ff59198d`, 2026-12-01 night): green, S16
+
+- The whole run is green (22:43 to 00:55 UTC): 21 lint legs, apptests, the SDK and host-menu lanes, the 18 core lanes, the cor of
+  `ddt_mandel`, 19 bitstream jobs. A watcher line "RED 00:48" was a 502 of GitHub's API, not a job.
+- Host: routed, `Post Routing Timing Summary | WNS=0.065 | TNS=0.000 | WHS=0.050`; `=== T79 pb_l1 | Slice LUTs ... 14174 ... 17400 | 81.46`
+  (green `0f727ae4`: 14169, 81.43 %; failing `33ba2868`: 14247, 81.88 %). The HDPR-72 DRC after the route is the grey-box partial's known
+  error (fpga-gateware skill §5); the job is green.
+- D31, printed by `trx_mtim_static`: `=== T259 D31: 164 static mode registers of hout/mtim` for the host, C128, C264, CPC, diag, Neo Geo,
+  NES, PET, SNES, ZX, ZX Next; 175 for the A500 and the A1200 (`vs0m1` / `vs1m1`); 116 for the C64SCPU (it declares `htot_m1` /
+  `vtot_m1` differently); `ddt_mandel` calls no `trx_mtim_static` (`cores/ddt_mandel/mono/build_mono.tcl:71`, constant MODE 2).
+- S16, every large core of this run (`utilization.rpt`, Slice LUTs / Slice Registers / Block RAM Tile, post-route WNS in ns), against the newest
+  earlier build in the builder's work directories that routed with WNS >= 0:
+
+  | core | now | before (run, commit) |
+  |---|---|---|
+  | amiga | 25148 / 28348 / 51, +0.006 | 25196 / 28354 / 51, +0.115 (46733746883, `33ba2868`) |
+  | amiga1200 | 26199 / 27520 / 51, +0.048 | 26199 / 27520 / 51, +0.048 (46740988270, `37e7c8ad`) |
+  | c128 | 26101 / 26607 / 73, +0.065 | 26145 / 26630 / 73, +0.071 (46726094495, `adee3d63`) |
+  | c264 | 17348 / 20227 / 68.5, +0.282 | 17644 / 20256 / 68.5, +0.222 (46693529071, `0f727ae4`) |
+  | c64scpu | 24312 / 24574 / 70, +0.097 | 24320 / 24558 / 70, +0.027 (46668041090, `4c1e03ba`) |
+  | cpc | 19794 / 22308 / 72, +0.133 | 19900 / 22415 / 72, +0.061 (46668041090) |
+  | diag | 15937 / 18889 / 23.5, +0.119 | 15974 / 18900 / 23.5, +0.094 (46705130428, `f8314da4`) |
+  | neogeo | 25679 / 25303 / 75, +0.081 | 27081 / 25754 / 75, +0.015 (46668041090) |
+  | nes | 20500 / 20958 / 33.5, +0.110 | none left in the work directories |
+  | pet | 26058 / 24803 / 73, +0.042 | 26051 / 24793 / 73, +0.136 (46668041090) |
+  | snes | 24528 / 22931 / 75, +0.261 | 25861 / 23384 / 75, +0.134 (46668041090) |
+  | zx | 16692 / 20227 / 67.5, +0.153 | none left in the work directories |
+  | zxnext | 23165 / 24244 / 55.5, +0.322 | 23541 / 24690 / 62, +0.099 (46668041090) |
+
+  The small cores (apple2, atari800, ddt_novic, vc20, null) route against the host with WNS +0.075. The A500's +0.006 is the smallest
+  margin of the run; it meets timing.
+- The Neo Geo routes with AW 7 (S16 met for it). D26 (no A/V on the Neo Geo) stays until S17 shows its picture on a board; lifting the note
+  is Alex's decision.
+- Open: S17 and the D32 board part of S18 (Rick, the 1702; Alex, the Sony), the Apple IIe A/V foot.
