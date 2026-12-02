@@ -499,8 +499,8 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # the bitstream lanes, step 2: the benches of every owner the plan names (ci/sims.lane: the host, a core, a large core), on integration, integ-*, release/*, tags, the dispatch
-  # input `sims` and "[sims]" (ci/select.sh sims-tier), before Vivado; not on main or a v* tag (D51)
+  # the bitstream lanes, step 2: the benches of every owner the plan names (ci/sims.lane: the host, a core, a large core), on release/*, the dispatch input `sims`
+  # and "[sims]" (ci/select.sh sims-tier), before Vivado; not on main, integration (D30) or a v* tag (D51)
   sims:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read

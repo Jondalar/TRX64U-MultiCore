@@ -228,7 +228,8 @@ check "select.sh" bash -c '
   EXPECT=yes t update GITHUB_REF_NAME=integration &&
   EXPECT=no  t update GITHUB_REF_NAME=feature SELECT_MSG=x CI_BRANCH=feature &&
   EXPECT=yes t update GITHUB_REF_NAME=12/merge CI_BRANCH=main &&
-  EXPECT=2   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push &&
+  EXPECT=0   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push SELECT_MSG=x &&
+  EXPECT=2   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push "SELECT_MSG=x [sims]" &&
   EXPECT=yes t update GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag &&
   EXPECT=no  t update GITHUB_REF_NAME=t40 SELECT_MSG=x &&
   EXPECT=yes t update GITHUB_REF_NAME=t40 UPDATE_FORCE=true &&
@@ -240,7 +241,7 @@ check "select.sh" bash -c '
   EXPECT=2   t sims-tier GITHUB_REF_NAME=t40 GITHUB_EVENT_NAME=push "SELECT_MSG=x [sims]" &&
   EXPECT=0   t sims-tier GITHUB_REF_NAME=main GITHUB_EVENT_NAME=push SELECT_MSG=x &&
   EXPECT=2   t sims-tier GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch SIMS_INPUT=true SELECT_MSG=x &&
-  EXPECT=2   t sims-tier GITHUB_REF_NAME=integ-m1 GITHUB_EVENT_NAME=push'
+  EXPECT=0   t sims-tier GITHUB_REF_NAME=integ-m1 GITHUB_EVENT_NAME=push SELECT_MSG=x'
 # T221 S1/S2: every deliverable has its own x.y.z in its own file, the build strings are made from them (ci/version.sh)
 gcheck tree "versions (T221 S2, base API lock T239.3 S5)" python3 tools/check_versions.py
 gcheck sdk "base API lock test (T239.3 S5)" python3 tools/test_sdk_api.py
