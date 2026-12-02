@@ -214,6 +214,10 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   `:371`). After a vendor reinstall the CRC differs and the FlashPatch works as usual. Nothing changes on the host (no clean-up of the
   record by a reinstall: the CRC check covers both ways). The four words are little endian: the flash holds `54 52 58 47` first.
 
+- **D18 (Alex, 2026-12-02, translated: "It does nothing. 'Start the patch via config or .txp'"; #196 second review, point 13).**
+  Under MultiCore (the check of D9 / D17) the prkl SoftPatch does nothing, like the FlashPatch: both only say "Start the patch via
+  config or .txp" (the registered `.txp` in the core's Config menu, D12).
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
