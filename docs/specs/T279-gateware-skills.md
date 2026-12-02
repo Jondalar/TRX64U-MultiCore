@@ -82,4 +82,8 @@ Nothing decided yet.
   update artifact, `PRERELEASE_NO_PUBLISH=1`: against the real builds repository it stops with `host_dcp: no release dcp-host-fb788af3abc4c644 ... the builder has
   not published this entry`; against a local stand-in of the API serving that host's real checkpoint it stages 29 files, `trx64host_0.3.0_static_routed.dcp`
   (sha256 103804de...) with its line, `every check passed`.
+- **After the deploy (2026-12-02).** The first poll with the sweep published `dcp-host-b7d0b2386f96d051` (08:10 UTC): `static_routed.dcp` 45,610,138 bytes,
+  digest `103804de65dc8adb...`, the `static_sha` of `bit-host-b7d0b2386f96d051/manifest.json`. `ci/host_dcp.py` against the real builds repository, with a manifest
+  naming that host and the recorded SHA-256 of its `manifest.json`: `host_dcp: real.dcp from dcp-host-b7d0b2386f96d051 (103804de65dc8adb), the checkpoint
+  bit-host-b7d0b2386f96d051 names`, rc 0.
 - **Docs.** `docs/dev/core-guide.md` "Building a DFX core outside this repository"; the builder's README.
