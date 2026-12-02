@@ -191,6 +191,10 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   without its 12-byte header (the form the vendor updates carry; it differs from `ultimate.bin` only in filler bytes between sections,
   0xFF instead of 0x00). `app_sha256` is the SHA-256 of exactly the record's bytes.
 
+- **D14 (Alex, 2026-12-02: "Ja"; #196 second review, point 7).** The Config menu shows a patch by its manifest's `name` and
+  `version`, so two versions can be registered side by side (the file names carry the version). Registering a file whose name is
+  already in `/SD/patches/` asks: "prkl 1.2.1s2p19 is already registered. Replace? Y/N".
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
