@@ -200,6 +200,11 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   Web Remote page in `/Flash/html`, which the user copies by hand or keeps the official one). `/Flash/trx` and `/Flash/legacy` belong
   to the host: a `.txp` application writes nothing there.
 
+- **D16 (Alex, 2026-12-02, translated: "This ESP warning only the first time please", then "Ja" to: once per patch and module
+  version).** The D2 question "Boot anyway? Y/N" comes once per patch and ESP32 module version. After Y the host remembers the pair in
+  its own settings and asks again only for another patch or when the module reports another version; after N nothing is remembered
+  and the next start asks again. A remembered pair no longer stops the countdown (D5).
+
 ## §4 Out
 
 Decided with Alex, 2026-12-02 ("Ja"):
