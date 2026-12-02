@@ -61,7 +61,7 @@ Agreed with Alex 2026-11-29 ("passt").
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
 | S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bit_sha256`) | tool test |
-| S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has its `bit_sha256`; with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
+| S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has one of its `bits` hashes (D7); with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
 | S3 | P3 | the Config menu shows the `.txp` as a patch; started with it, the bitstream comes from the core and the application from the `.txp`, and the patched firmware runs | board, with Jusii's real `.txp` |
 | S4 | P3 | the `.txp` as the default: the countdown boots the patch, RETURN on the row still starts the core plain | app test, board |
 | S5 | P4 | the core's `.ue2` is replaced by another firmware: the `.txp` is greyed with its reason, neither starts nor can be the default | app test |
@@ -85,7 +85,7 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
 - **D3 (Alex, 2026-11-29: "ja bitte", to: the container as the `.cor`'s, or a small fixed binary header).** A `.txp` is built like a `.cor`
   (`tools/cor_pack.py` docstring, `hostapp/cor.cc`): its own magic `TRXTXP01`, the body length, then records `{u32 type, u32 len, value}`:
   a JSON manifest and the application. The manifest names the patch (name, version, author, the vendor firmware it is based on), the
-  bitstream (`bit_sha256`), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
+  bitstreams (`bits`, D7), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
   hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
   come with it for the author (P6).
   **The addresses, for whoever builds this (Alex, 2026-11-29: "the main thing is that your Claude session understands what it is to
@@ -103,11 +103,18 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   `.txp` be a core's default config, so the countdown boots the patch).** Yes. The choice is the one configs have today: the Config overlay
   lists `<core folder>/configs/` (`host_core_cfgov.cc`), its default key makes the selected row the entry's auto config (`hc_cfgov_default`,
   the seventh field of `core=` in `boot.cfg`), the menu editor's row cycles it (`HCA_ENTRY_DEFCFG_PREV/NEXT`), its delete key removes it.
-  New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has the `.txp`'s `bit_sha256` (the user may
+  New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has one of the `.txp`'s `bits` hashes (the user may
   have replaced the `.ue2` with a newer firmware); one that no longer fits is greyed with its reason and can neither start nor be the default.
   The D2 question (ESP32 older or unknown) stops the countdown too and waits for the key (P3).
 - **D6 (Alex, 2026-12-01, translated: ".txp directly after 0.3.0 is ok").** T271 is built right after the release 0.3.0, for
   0.3.1 (the host part of T259 moved to 0.3.0 by T259 D29); Jusii's review (#196: a `bits` list per FPGA, `esp_tested`, FlashPatch) is worked in first.
+
+- **D7 (Alex, 2026-12-02, translated: "Yes, because he will build the .txp. He builds the .ue2/.cfw today, and that holds both bitstreams
+  too"; #196 point 1).** The manifest names its bitstreams as a list, one entry per FPGA: `bits: [{"idcode": "0362c093", "sha256": ...},
+  {"idcode": "03631093", "sha256": ...}]` (the IDCODE each bitstream writes to its IDCODE register), so one `.txp` serves the 50T and
+  the 100T, as the vendor `.ue2` does. A core entry fits when its bitstream's SHA-256 is one of the list. The hash is SHA-256 over the
+  whole `.bit` file, header included, as `tools/cor_pack.py pack-large` takes it (official 1.2.1: `u64e2_50t.bit` `d481e391...4dc763`,
+  `u64e2_100t.bit` `aef8a9da...905edc`, #196).
 
 ## §4 Out
 
