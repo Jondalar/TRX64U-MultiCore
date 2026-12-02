@@ -60,7 +60,7 @@ Agreed with Alex 2026-11-29 ("passt").
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bit_sha256`) | tool test |
+| S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bits` entry) | tool test |
 | S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has one of its `bits` hashes (D7); with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
 | S3 | P3 | the Config menu shows the `.txp` as a patch; started with it, the bitstream comes from the core and the application from the `.txp`, and the patched firmware runs | board, with Jusii's real `.txp` |
 | S4 | P3 | the `.txp` as the default: the countdown boots the patch, RETURN on the row still starts the core plain | app test, board |
