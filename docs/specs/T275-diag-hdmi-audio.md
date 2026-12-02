@@ -59,10 +59,12 @@ Agreed with Alex 2026-11-30 ("ja").
 
 - **The fix of the cores (Alex, 2026-11-30: "Eigene Spec", own spec).** What the diag finds is carried into the host's encoder
   (`host/hdmi_enc`) and every core's copy by a spec of its own, once the result is known; T275 changes only the diag core.
+- **Exception (Alex, 2026-12-02, see §5 "Board answer and the first fix").** The NES carries the 192-frame fix of #189 as the test
+  core for the reporter (with the diag core); the host and the other 14 copies stay with that spec of their own.
 
 ## §5 Build notes
 
-Built 2026-12-01 on the branch `t277-diag-pot`, in the one diag build with T277 (T277 D6: the diag core is built once). Nothing outside `cores/diag/` and the CI lists (`ci/sims.*`) changed; the host's `hdmi_enc` and every other core are untouched (§4).
+Built 2026-12-01 on the branch `t277-diag-pot`, in the one diag build with T277 (T277 D6: the diag core is built once). Nothing outside `cores/diag/` and the CI lists (`ci/sims.*`) changed; the host's `hdmi_enc` and every other core are untouched (§4; the NES fix of 2026-12-02 is §4's exception).
 
 ### Added to the plan (Alex to veto)
 
@@ -128,10 +130,10 @@ Schedule (the SCHED lines): one data island of 3 packets on every line, from cx 
 3. **No General Control Packet** (`packet_picker.sv`: types 0 NULL, 1 ACR, 2 audio sample, 3 AVI, 4 SPD, 5 audio InfoFrame only). HDMI 1.4b 5.3.6 needs it only for deep colour and AVMUTE; a source that never mutes need not send it. Sinks that wait for a "Clear_AVMUTE" before they unmute their audio exist; the first board answer decides whether a GCP variant is worth building (not built: not in D2).
 4. **Only one audio InfoFrame per frame, in line 0** and the ACR at most once per millisecond: both are inside the "at least once per two fields" and "at least once per" rules; an HDMI 1.4 sink needs no more.
 5. **AVI InfoFrame without the active format information** (`auxiliary_video_information_info_frame.sv`, the host's fork: A = 0, PR = 0, RGB): not an audio field. The original writes `VID_A = 1`, an active format aspect and, for 16:9, `VID_Y = 1` (software only; the meaning of the register names in the closed gateware is not known).
-6. **Channel status**: no deviation. Consumer PCM, 24 bit, the sampling frequency code follows the variant, clock accuracy level II (bits 28-29 = 0), nothing set above bit 39 (`audio_sample_packet.sv:117-119`).
+6. **Channel status**: the bits are right, the block length was not: found 2026-12-02 (#189), the blocks were 196 frames with two B flags (see "Board answer and the first fix"); fixed in the NES and the diag core only. Consumer PCM, 24 bit, the sampling frequency code follows the variant, clock accuracy level II (bits 28-29 = 0), nothing set above bit 39 (`audio_sample_packet.sv:117-119`).
 7. **The sample rate is exactly 48 kHz of the pixel clock** (`hdmi.v:278-289`), the SID side delivers 48.000 kHz of the 81.375 MHz mclk: a sample is repeated or dropped about once in 20 000 (0.005 %), as the host's encoder always did.
 
-No packet of V0 breaks a rule of the standards. The only part that differs from the standard tables is the CTS value by the clock (1), which the original shares.
+Apart from the block length of 6 (found 2026-12-02), no packet of V0 breaks a rule of the standards. The only part that differs from the standard tables is the CTS value by the clock (1), which the original shares.
 
 ### Cost
 

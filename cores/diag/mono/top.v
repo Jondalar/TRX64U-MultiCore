@@ -463,7 +463,7 @@ module top #(
     wire  [4:0] app_joy1, app_joy2;
     wire        app_reset, app_restore, app_freeze;
     wire        core_reset_req;             // the C64's chips in reset (T39)
-    wire        c64_halted;                 // machine pause (c64_core.v), sys_clk
+    wire        c64_halted;                 // the diag core: 1 only while the core is decoupled (layer 2 ties its own to 0), sys_clk
     wire        speaker_en;
     wire  [3:0] speaker_vol;            // U2PIO_SPEAKER_EN volume, unused (the mixer sets it)
     wire  [7:0] mix_l, mix_r, mix_spk;

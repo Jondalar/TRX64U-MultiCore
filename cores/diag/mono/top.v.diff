@@ -27,6 +27,10 @@
 <     assign SLOT_DATA        = slot_d_t ? 8'bzzzzzzzz : slot_d_o;
 ---
 >     // T260: SLOT_ADDR, SLOT_DATA and SLOT_RWn are the pads of diag_slot_pads (below, after port_off); the bank's engine can drive them
+457c466
+<     wire        c64_halted;                 // machine pause (c64_core.v), sys_clk
+---
+>     wire        c64_halted;                 // the diag core: 1 only while the core is decoupled (layer 2 ties its own to 0), sys_clk
 639c648
 <     assign ETH_LED_YELn = eth_age[27];
 ---
