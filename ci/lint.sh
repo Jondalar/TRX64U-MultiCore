@@ -208,6 +208,7 @@ check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
+check "routed host checkpoint for a release (T279 D6)" python3 -W ignore ci/test_host_dcp.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
 check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py

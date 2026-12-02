@@ -59,4 +59,24 @@ Nothing decided yet.
 
 ## §5 Build
 
-Not started.
+### D6: the host checkpoint in the release (2026-12-02)
+
+- **Where the file is.** `static_routed.dcp` of the host's cache entry (`ci/bitstream_layers.sh`: the routed design with the reference core; every DFX core's
+  `host/core.tcl` routes against it), 45,610,138 bytes for host `b7d0b2386f96d051`. The builder left every `*.dcp` out of its releases (`pull/publish.py`, "third-party
+  IP", gap 7); Alex lifted that (D6).
+- **Its own release, not `bit-host-<H>`.** Adding it to the existing `bit-host-<H>` releases would change their `SHA256SUMS`, which every package manifest records
+  (`bitstreams.entries.<entry>.sha256sums`), and every run's `ci/fetch_bits.py` would download 45 MB more. The builder publishes `dcp-host-<H>` (`static_routed.dcp`
+  and `SHA256SUMS`; its SHA-256 must be the entry manifest's `static_sha`) once the host entry is released, also for a host released before, at the next run that
+  names it; a failure is logged and tried at the next poll, it never holds the run (trx64mc-builder `t279-dcp`: `publish_dcp`, poll step 1a, 5 tests).
+- **Into the release.** `ci/prerelease.sh`, only for the bundle of a v* tag (id x.y.z): `ci/host_dcp.py` takes `dcp-host-<H>` of the package's host (H from
+  `layers.host.host_key`; the host entry's `manifest.json` must be the one the package recorded, its `static_sha` names the file) as
+  `trx64host_<x.y.z>_static_routed.dcp` beside the zip, with its own `SHA256SUMS` line, not in the zip; without it the tag's pre-release stops. `tools/release_mc.sh`
+  takes every file of that pre-release, so the release carries it (D47 unchanged). `ci/test_host_dcp.py` (6 cases, lint).
+- **Content.** No ROM: the reference core's ROM arrays are filled only under `TRX_SIM_ROMS` (`cores/c64ref/c64_mem_c64ref.v`), the other init files are tables
+  of the public tree (GCR, SID waveforms, Kawari, USB). `tools/check_public_tree.py --allow-trx --files` on it: clean; the prerelease runs it again. The file
+  holds the job's container paths (`/cache/pull/work/<run>-<sha8>-host-<n>/src/host/*.xdc`, `/cache/ip_gt_hdmi_<key>/`), no host name, address or user name.
+- **Proof before the push.** The tag path of `ci/prerelease.sh` run on the Mac with the package of integration run 46714535870 (version set to 0.3.0) and its
+  update artifact, `PRERELEASE_NO_PUBLISH=1`: against the real builds repository it stops with `host_dcp: no release dcp-host-fb788af3abc4c644 ... the builder has
+  not published this entry`; against a local stand-in of the API serving that host's real checkpoint it stages 29 files, `trx64host_0.3.0_static_routed.dcp`
+  (sha256 103804de...) with its line, `every check passed`.
+- **Docs.** `docs/dev/core-guide.md` "Building a DFX core outside this repository"; the builder's README.

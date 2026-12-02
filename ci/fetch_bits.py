@@ -12,8 +12,8 @@ ci/bitstream*.sh read them as they read the builder's cache.
 
 Per entry, nothing is trusted before it has passed these checks: the release is published (not a draft); it has SHA256SUMS; every asset has the SHA-256 that GitHub lists
 for it (`digest`) and the one SHA256SUMS lists, and SHA256SUMS lists no asset that is missing; reports.tar.gz holds plain files with plain names only; manifest.json (when
-the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (the host's static_routed.dcp is never published, the host
-checkpoint stays in the builder's cache); host.bit, when present, has the SHA-256 the manifest names as host_sha; every core entry names the host_sha of the host entry fetched with
+the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (bit-host-<H> leaves the host's static_routed.dcp out: it is the
+release dcp-host-<H> of its own, T279 D6, which a run never fetches; ci/host_dcp.py takes it for a release); host.bit, when present, has the SHA-256 the manifest names as host_sha; every core entry names the host_sha of the host entry fetched with
 it. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
 
 D40: the collect job restores $CI_BIT_CACHE from GitHub's cache. An entry found there is used again when it has DONE, its record in .releases/<entry>.json
