@@ -156,6 +156,26 @@ Needs the build that carries this branch (the diag core `diag.cor` and `SD/cores
 3. Send `results/hdmiaudio_<time>.txt` and `.toml` and `results/edid_<time>.bin` and a photo of the page at V0 (the 720p / 1080p row it names). A silent screen at V0 and a YES at one variant names the part the Sony refuses; NO everywhere says it is not N / CTS / the rate / the audio InfoFrame, and the next candidates are the GCP and the channel status (not switchable in this build).
 4. By hand: task **Open a panel**, `panels/hdmiaudio.toml`, the same knobs live (noise channel, sample rate, CTS, CTS of the standard clock, audio InfoFrame).
 
+### Board answer and the first fix (2026-12-02)
+
+- The tester (#189, Mikey351AU): all eight variants silent on the Sony KDL-22S5700 AND on an LG that plays our cores' sound. So the test
+  itself was silent: the diag core's menu is always open, the app's freeze sets C64_STOP (`coreapp/src/freeze.cc:17`), and `mono/top.v`
+  (`c64_mute <= c64_halted | app_s2[1]`, then `snd_l/r` 0) muted the noise before HDMI and I2S. S4 was never run on the board before the
+  build shipped. Fix: in the diag core's `mono/top.v` the app's stop no longer mutes (`c64_mute <= c64_halted`; `mono/top.v.diff` renewed).
+- The tester's finding, read in the code: `packet_picker.sv` tested the current value for the wrap (`frame_counter <= frame_counter + 4;
+  if (frame_counter >= 192) frame_counter <= frame_counter - 192`, non-blocking), so the counter reached 192 and `audio_sample_packet.sv`
+  (`aligned = fc + i`, minus 192) set the B flag again at frame 192: every channel status block was 196 frames with two B flags 4 frames
+  apart. His patch wraps on the new value (`>= 188`: `- 188`, else `+ 4`). The same code is in all 16 copies (host, vendor, every mono
+  core) and in TRX64-Ultimate's `cores/icepi/hdmi/packet_picker.sv:109-111`.
+- Board here (Alex, 2026-12-02): a Sony KDL-32EX700 plays the A1200's and the Kawari core's sound with the old code, so it does not show the
+  fault; only the reporter's Sony can. (The A1200 showed no picture on that Sony at first; unplugging and plugging the HDMI cable again
+  gave the picture: a separate observation, not followed here.)
+- Decision (Alex, 2026-12-02, translated: "then build only the NES and the diag core with his patch on one branch. NES plays sound here too.
+  I test the NES and the diag core first before we give it to him"): the patch in `cores/nes/mono/host/hdmi_enc/packet_picker.sv` and
+  `cores/diag/mono/host/hdmi_enc/packet_picker.sv` only; the host and the other 14 copies stay until the reporter's Sony plays the NES.
+- Bench `diag_hdmiaudio` (`cores/diag/sim/tb_hdmiaudio.v`) now checks the B flag spacing: exactly 192 frames between two B flags, and at
+  least two B flags seen (before, each B flag restarted the block, so 196-frame blocks passed).
+
 ### Not done, and why
 
 - The comparison with Gideon's encoder (its gateware is not public; replaced by the standards check above and the software reading).

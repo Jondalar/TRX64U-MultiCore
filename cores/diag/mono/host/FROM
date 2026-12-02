@@ -16,6 +16,8 @@ T275 (2026-12-01, local difference of this copy, S4-S5; the host and every other
 
 T275 review (2026-12-01): audio_clock_regeneration_packet.sv restarts the measurement (counter and pixel counter from 0, no CTS taken) at the first audio_sample_en after fs_sel changes; before, a switch to a lower END (48 -> 32 kHz at a count of 32..47, 44.1 -> 48 kHz at 48) ran the 6 bit counter to 63 and one packet carried about twice the CTS. With fs_sel constant from reset the module is unchanged.
 
+T275 (2026-12-02, #189): hdmi_enc/packet_picker.sv wraps the IEC 60958 frame counter on the new value (192-frame channel status blocks); host/ not yet.
+
 Files:
 app_i2c.v
 app_input.v

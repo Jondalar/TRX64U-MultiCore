@@ -975,10 +975,8 @@ module top #(
     // ---- the C64 ---------------------------------------------------------------
     wire        audio_sample_en;            // mclk, once per I2S frame (48 kHz)
     wire signed [23:0] audio_l, audio_r;    // mclk
-    // Silent while the app has the C64 stopped (its freeze menu) or the machine
-    // is paused. The app's mixer gains for the UltiSIDs are applied in the SID's
-    // mixer (T25.3), which also decays to 0 on
-    // its own when the C64 clock stops; this cut stays for the app's C64_STOP.
+    // T275: in the diag core silent only while the core is decoupled (c64_halted). The app's stop (C64_STOP) does not mute it: there is
+    // no machine to pause and the menu is always open, so the stop is always set and would silence the HDMI audio test's noise.
     reg         c64_mute = 1'b0;            // sys_clk, set below
     (* ASYNC_REG = "TRUE" *) reg [1:0] pause_mclk = 2'b00;
     always @(posedge mclk) pause_mclk <= {pause_mclk[0], c64_mute};
@@ -1263,7 +1261,7 @@ module top #(
     always @(posedge sys_clk) begin
         app_s1 <= {app_ultimax, 3'b000, app_c64_pause, app_c64_reset};
         app_s2 <= app_s1;
-        c64_mute <= c64_halted | app_s2[1];
+        c64_mute <= c64_halted;             // T275: no machine to pause; the menu is always open (the app's stop is set), so the stop does not mute the test noise
         cart_type_s1 <= app_cart_type;
         cart_type_s2 <= cart_type_s1;
         reu_s1 <= {app_reu_size, app_reu_en};

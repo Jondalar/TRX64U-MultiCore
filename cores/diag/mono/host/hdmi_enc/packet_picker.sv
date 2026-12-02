@@ -107,9 +107,13 @@ begin
     end
     else if (packet_pixel_counter == 5'd31 && packet_type == 3'd2) // Keep track of current IEC 60958 frame
     begin
-        frame_counter <= frame_counter + 8'd4;
-        if (frame_counter >= 8'd192)
-            frame_counter <= frame_counter - 8'd192;
+        // T275 (#189, Mikey351AU's patch): wrap on the new value (frame_counter + 4). The old test on the current value let the counter
+        // reach 192, which repeats frames 0..3: every IEC 60958 channel status block was 196 frames long and carried two B (block start)
+        // flags 4 frames apart.
+        if (frame_counter >= 8'd188)
+            frame_counter <= frame_counter - 8'd188;
+        else
+            frame_counter <= frame_counter + 8'd4;
     end
 end
 
