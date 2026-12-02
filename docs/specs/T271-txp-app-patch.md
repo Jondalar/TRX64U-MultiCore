@@ -122,6 +122,13 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   its firmware is built on. It is information only: the D2 rule stays (the same or a newer module starts, an older or unknown one asks
   "Boot anyway? Y/N"); the host shows `esp_tested` in that question and in the report.
 
+- **D9 (Alex, 2026-12-02, translated: "Yes please, then we have the double safeguard: our recovery boot and his flasher, which
+  recognises our base and refuses"; #196 point 3).** The prkl FlashPatch (an app-only updater: it writes 0x220000, the case of #151)
+  refuses when the MultiCore host is installed. What it reads: the T265 guard record in the flash, 0x1000 below the application
+  (0x21F000 on the 50T, 0x3BF000 on the 100T), four words `{magic, length, crc, check}`, valid when magic = 0x47585254 ("TRXG") and
+  check = ~(magic ^ length ^ crc) (`host/bootrom/bootrom.c:89-92`, `:417-430`). The T265 recovery stays the second safeguard; Jusii's
+  FlashPatch is taken as one more updater for the T265 board steps S2-S5.
+
 ## §4 Out
 
 To be decided with Alex.
