@@ -5,21 +5,22 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+hp() { if [ -e "$H/$1" ]; then echo "$H/$1"; else echo "$HB/$1"; fi; }   # a source of the host libraries (host/app/lib) or of the SDK base (coreapp/src)
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
-[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -o "$T/sha256.o" "$H/sha256.c"
+[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 mkdir -p "$T/espf"
 python3 "$ROOT/tests/hostapp/mkesptest.py" "$T/espf"
 TST="$ROOT/tests/hostapp/test_espflash.cc"
-INC=(-I"$H" -I"$ROOT/tests/hostapp")
+INC=(-I"$H" -I"$HB" -I"$ROOT/tests/hostapp")
 c++ -std=gnu++14 -Wall -Wno-unused-function "${INC[@]}" -o "$T/test_espflash" "$TST" "$H/espflash.cc" "$H/espinspect.cc" "$T/sha256.o" 2>&1
 "$T/test_espflash" "$T/espf"
 ef_mutant() {   # name, source file name (in $H), sed expression
   local name="$1" src="$2" expr="$3" bad="$T/espf/mut_$1.cc" list=()
-  sed -e "$expr" "$H/$src" > "$bad"
-  cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  for f in espflash.cc espinspect.cc; do if [ "$f" = "$src" ]; then list+=("$bad"); else list+=("$H/$f"); fi; done
+  sed -e "$expr" "$(hp "$src")" > "$bad"
+  cmp -s "$bad" "$(hp "$src")" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  for f in espflash.cc espinspect.cc; do if [ "$f" = "$src" ]; then list+=("$bad"); else list+=("$(hp "$f")"); fi; done
   c++ -std=gnu++14 -w "${INC[@]}" -o "$T/espf/mut_$name" "$TST" "${list[@]}" "$T/sha256.o" 2>&1
   if "$T/espf/mut_$name" "$T/espf" > "$T/espf/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
   grep -q '^FAIL' "$T/espf/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }

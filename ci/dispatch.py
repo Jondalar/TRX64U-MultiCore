@@ -115,7 +115,8 @@ def touched(plan, lanes):
     whether the SDK and the host menu lane run (the host app changed, or the lane of the core that lane runs with starts)."""
     run = O.matrix_lanes(plan, lanes)
     apps = plan.get("apps") or {}
-    return run, bool(run or apps.get("core")), bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
+    host = bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
+    return run, bool(run or apps.get("core") or host), host        # T239.6: the host lane links its SDK build from the SDK lane's package
 
 
 def main(argv):

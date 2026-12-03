@@ -7,7 +7,7 @@ file layout as the TRX64 firmware's); this tool does the two things around it:
 
   prepare   the .bit gets the core's id as its design name (field a of the header) and the application becomes a record
             {load 0x30000, length, start 0x30000} + data out of the raw image (coreapp.bin)
-  check     the .cfw is read the way host-app/software/hostapp/cfw.cc cfw_probe reads it (T115 D1): pre-header, the first
+  check     the .cfw is read the way host/app/lib/cfw.cc cfw_probe reads it (T115 D1): pre-header, the first
             .bit whose header holds, its IDCODE against the 50T, the AXSS write (the map of D3), the application record
             behind the last bitstream, the limits of the staging area; and the design name picks the generic logo (D7)
 
@@ -27,7 +27,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trx_pkg as P  # noqa: E402
 
-# the limits of host-app/software/hostapp/cfw.h; a test compares them with that file
+# the limits of host/app/lib/cfw.h; a test compares them with that file
 CFW_APP_ADDR = 0x00030000
 CFW_APP_MAX = 0x00400000
 CFW_BIT_MAX = 0x00800000

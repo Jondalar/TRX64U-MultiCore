@@ -1,4 +1,4 @@
-// Host test of the guard's application side (host-app/software/hostapp/guard.cc, flashfw.cc record + recovery slot; T265 S3-S6): the blocks the boot ROM and the
+// Host test of the guard's application side (host/app/lib/guard.cc, flashfw.cc record + recovery slot; T265 S3-S6): the blocks the boot ROM and the
 // recovery program leave, the provisioning of a host started from the flash, the write order application -> copy -> record and the repair after a recovery start,
 // all against a flash with erase semantics and a RAM disk that BOTH lose their power at a chosen operation: for every possible cut the state that is left must boot
 // a complete application or hand over to a recovery program that finds a complete one, never start a half-written one and never leave nothing.

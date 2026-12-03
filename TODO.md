@@ -21,6 +21,7 @@ number. The drop-in line stays in `TREX/TRX64-Ultimate`.
 
 | ID | M | Status | Task | Open | Details |
 |---|---|---|---|---|---|
+| T281 | 3 | 🔨 | ColecoVision core (#207, #209 from OldMan2525) lives here with its own SDK app: gateware, app, lane, pictures | PROPOSED 12-03 (#207, #209): gateware merged on core-coleco, app migration and pictures in work; board and order open | [T281](docs/specs/T281-colecovision-core.md) |
 | T256 | 2 | 🔨 | Overlay service of the base in the SDK: a library puts pixels over the machine's picture, also while it runs (T239.3 D23) | D1-D14 (Alex 11-23/24); D11 + fix round after T-3 built (SDK 0.4.5); T-3 by FW; D13 A: 2 new calls (0.4.6) | [T256](docs/specs/T256-overlay-service.md) |
 | T92 | 3 | 🔨 | Amstrad/Schneider CPC core from Amstrad_MiSTer in the host/core split (after T91, which builds the shared modules) | #17 fixed by T233 (board PASS 11-18); CPC back in pipeline and manual; old board steps closed 11-18 | [T92](docs/todo/T92.md) |
 | T97 | 3 | ✅ | Amiga 1200 runs AmigaVision from HDF: 68020, fast RAM, images above 4 GiB | Done (Alex 11-08); RAM line in Home > Status dropped | [T97](docs/todo/T97.md) |
@@ -129,7 +130,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T239.3 | 2 | 🔨 | App core with an API for sub-apps and libraries (B); trx64u as library; the app SDK | D61 on main 11-28; S16 built (pick-redraw), board step; FW: trx64u cart port; open: S7 S9-S12 S15 S19, cores.h externs | [T239.3](docs/specs/T239.3-app-core-sdk.md) |
 | T239.4 | 2 | ⏸ | Registry (C): the host menu installs cores and host updates over HTTPS; TRNG in the null core | Parked 11-27 until T239.3 and T239.6 are done; decided 11-19 (D1-D6), not built | [T239.4](docs/specs/T239.4-registry-tls.md) |
 | T239.5 | 2 | ✅ | The matrix pipeline per core (the only one since D22): SDK part + lanes of the moved cores, tests from TOML A/B | Done 11-28 (D27): main-3624ec20 green, all 17 cores own app and lane; leftovers to T239.3 | [T239.5](docs/specs/done/T239.5-core-pipeline.md) |
-| T239.6 | 2 | ⏭ | Host app built from the SDK like every core app; its own code = libraries of the host core (T239.3 D6) | D9 11-27 (Alex): build after the last core move - done 11-28 (#164); decided 11-25 (D1-D8) | [T239.6](docs/specs/T239.6-host-on-sdk.md) |
+| T239.6 | 2 | ⏭ | Host app built from the SDK like every core app; its own code = libraries of the host core (T239.3 D6) | 12-03 moves, S1/S2/S6, cut-over built; open: matrix run (S8), board S4, Alex D12/D14 (§5) | [T239.6](docs/specs/T239.6-host-on-sdk.md) |
 | T213.3 | 2 | ✅ | Amiga 1200 runs its own app from the SDK and goes through the matrix, lint to delivery (T239.3 D3) | Done 11-27: S1-S8 (board 11-25); A500 moved, #125 fix runs (Alex: "A500 läuft") | [T213.3](docs/specs/done/T213.3-a1200-own-app.md) |
 | T240 | 1 | ✅ | Installer: every core found into the boot menu (up to 32, #107) and each core's folder with roms/ | Done 11-20: S1-S4 in ue2emu (S4 without board, Alex); ships in 0.2.1 | [T240](docs/specs/done/T240-installer-all-cores-and-folders.md) |
 | T241 | 2 | ⏸ | SCPU: SuperCPU releases show wrong graphics (Boom intro, #108): find where SRAM and C64 RAM part | 11-21 board: Boom plays, CMD colours OK, no dropouts (T253); open for 0.3.0: #135 (scpu5 d, bigr) | [T241](docs/specs/T241-scpu-repack-graphics.md) |
@@ -160,6 +161,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T277 | 3 | 🔨 | Diag core: POT measurement - which PADDLE_CMP line is which port pin, with the SID's discharge rhythm (#146) | part 1 merged; board 12-01 (Elrondo): 1351 read in both ports with DIS low; part 2 = the 3 cores | [T277](docs/specs/T277-diag-pot-measure.md) |
 | T278 | 3 | 📝 | CI: Vivado builds on ephemeral Hetzner runners instead of the builder (spec by the TRX64U-FW session) | DECIDED 12-01 (Alex: Q1-Q9, D2-D9 taken over): large cores only, 1-4 CCX33, own project; not built | [T278](docs/specs/T278-ci-ephemeral-hetzner-runners.md) |
 | T279 | 3 | 📝 | Three gateware skills: Artix-7 + hardware, MultiCore for us (both here), building a core from outside (FW repo, wiki link) | PROPOSED 12-02, D1-D6; D6 built (dcp-host-<H>, tag pre-release); skills, blueprint: design | [T279](docs/specs/T279-gateware-skills.md) |
+| T282 | 3 | ✅ | Defender arcade core (PR #210, Rick): imported, own SDK app and lane, ROM from the stick | Done (Alex 12-03): board pass, "first-rate"; derived decoder PROMs work; order 24 kept | [T282](docs/specs/done/T282-defender-core.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | 🔨 | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Merged; tests in diag.cor (rec 8) board PASS 11-16; S4 board, S8 open; redraw UX -> T231 | [T175](docs/todo/T175.md) |
 | T176 | 3 | 📅 | Core menus on the screen at once from a saved picture (split out of T146 P5, issue #4) | Deferred (Alex 11-02): split out of T146 P5; not started | [T176](docs/todo/T176.md) |
@@ -203,6 +205,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 ## Done
 
 | ID | M | Status | Task | Open | Details |
+| T280 | 3 | ✅ | TI-99/4A core: PR #102 (Rick) imported with his authorship, migrated to its own 0.3 SDK app and lane (#207) | Done (Alex 12-03): title screen on the board; BASIC, keyboard, joystick, sound not checked (testers) | [T280](docs/specs/done/T280-ti99-core.md) |
 | T255 | 2 | ✅ | DDT's Mandelbrot as a large core: 20 engines, frame buffer, HDMI only, no menu (#123, replaces the partial core) | Done (Alex 11-23): both DDT cores run on the board; S7 not checked; WNS 0.038 ns, 120 DSP | [T255](docs/specs/done/T255-ddt-mandel-large.md) |
 | T169 | 3 | ✅ | User manual rebuilt for the host app: one chapter per menu, engineering-manual style, emulator screenshots | Done (Alex 11-14, closed after the §5 check); left: colour page app fix + picture, Run Update for TRXBK on a backup-started firmware | [T169](docs/todo/T169.md) |
 | T227 | 3 | ✅ | SCPU: smoothing of the VIC picture (horizontal blend), Smoothing row | Done: D3 sharp smoothing, board PASS 11-16 (Fill + Smooth) | [T227](docs/specs/done/T227-scpu-vic-smoothing.md) |

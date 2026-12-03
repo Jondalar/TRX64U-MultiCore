@@ -16,8 +16,8 @@ MABI   ?= ilp32
 
 PATH_SW = ../../../../software
 LVGL    = $(PATH_SW)/lvgl
-# the host app's own lv_conf.h (host-app/host-app)
-PORT    = $(PATH_SW)/hostapp
+# the lv_conf.h of the base (coreapp/src; the host app and every core app compile LVGL with it)
+PORT    = $(PATH_SW)/../../coreapp/src
 
 OUTPUT  = output
 RESULT  = result

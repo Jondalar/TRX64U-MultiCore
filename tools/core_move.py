@@ -323,9 +323,8 @@ def run_emit(inf, out_toml, full, jobs, cache):
 
 def includes_native(drv):
     S = ROOT
-    HA = "host-app/software/hostapp"
     incs = ["app/view", "app/video", "coreapp/src", "uicore", "coreapp/cores", "app/loaders", "app/lib/cbm1541", "app/edit", "tests/coreapp", "tests", "host-app/software/io/c64",
-            "host-app/software/lvgl_port", "host-app/software/filesystem", HA]
+            "host-app/software/lvgl_port", "host-app/software/filesystem"]
     return ["-I" + drv] + ["-I" + os.path.join(S, i) for i in incs]
 
 

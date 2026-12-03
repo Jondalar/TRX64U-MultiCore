@@ -8,7 +8,7 @@ W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 
 # (1) the real gitinfo rule of the apps, compiled into a probe, stamped like ci/package.sh does
-H=host-app/target/u64ii/riscv/hostapp
+H=host-app/target/u64ii/riscv/hostrecovery   # the host app is linked from the SDK package (T239.6); every Makefile of the apps takes the gitinfo rule of rules.mk, whose component is the Makefile's VERSION_COMPONENT: the recovery program's is hostapp
 mkdir -p "$W/out"
 make -s -C "$H" gitinfo OUTPUT="$W/out" >/dev/null 2>&1 || fail "make gitinfo"
 cat > "$W/probe.cc" <<'EOF'

@@ -12,7 +12,7 @@ ROOT="$(cd "$R/../../.." && pwd)"
 RENDER_OWN="$(python3 "$ROOT/tools/core_toml.py" render)" || { echo "render: tools/core_toml.py render failed" >&2; exit 2; }
 if [ "${1:-}" = --own ]; then echo "$RENDER_OWN"; exit 0; fi
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-HA="$ROOT/host-app/software/hostapp"
+HA="$ROOT/host/app/lib"; HAB="$ROOT/coreapp/src"
 L="${ULTIMATE_SW:-$ROOT/vendor/gideon/software}/lvgl"   # ULTIMATE_SW points at another copy
 OUT="${1:-/tmp/coreapp-render}"; mkdir -p "$OUT"
 B="$(mktemp -d)"; T="$B"; CXX="${CXX:-c++}"
@@ -24,9 +24,9 @@ python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1] + "/tools"); import de
 source "$ROOT/tests/ctlcache.sh"
 CC_SUITE=coreapp_render
 trap 'cc_summary; rm -rf "$B"' EXIT
-LK="$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$HA/lv_conf.h")"
-cp "$HA/lv_conf.h" "$B/"   # what lvgl_objs.sh puts beside the objects, made at once so that every unit sees it whether or not an earlier one built
-need_objs() { [ -n "${OBJS:-}" ] || OBJS="$("$ROOT/tests/lvgl_objs.sh" "$L" "$HA/lv_conf.h")"; }
+LK="$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$HAB/lv_conf.h")"
+cp "$HAB/lv_conf.h" "$B/"   # what lvgl_objs.sh puts beside the objects, made at once so that every unit sees it whether or not an earlier one built
+need_objs() { [ -n "${OBJS:-}" ] || OBJS="$("$ROOT/tests/lvgl_objs.sh" "$L" "$HAB/lv_conf.h")"; }
 source "$ROOT/tests/coreapp/srclist.sh"   # T236 D2: the sources, defines and include path, shared with tools/menusim
 RENDER_CORE="${RENDER_CORE:-shared}"
 case " shared all $RENDER_OWN " in *" $RENDER_CORE "*) ;; *) echo "render: RENDER_CORE=$RENDER_CORE is not shared, all or one of: $RENDER_OWN" >&2; exit 2 ;; esac

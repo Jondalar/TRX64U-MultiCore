@@ -259,6 +259,12 @@ if [ -n "$lane_cor" ]; then
     mkdir -p "$out/SD"; cp -R "$d/." "$out/SD/"
     echo "=== SD/ of ${d%/SD}: $(find "$d" -type f | wc -l | tr -d ' ') files"
   done
+  # T282: the licence notice of a core (cores/<id>/rtl/NOTICE, delivered by its lane as docs/NOTICE-<id>) travels with its .cor: docs/NOTICE-<id> in the package
+  for n in "$lane_cor"/deliver-*/docs/NOTICE-*; do
+    [ -f "$n" ] || continue
+    mkdir -p "$out/docs"; cp "$n" "$out/docs/"
+    echo "=== docs/$(basename "$n") from its matrix lane"
+  done
 fi
 
 # T239.1 D43: trx64u.cor and trx64g.cor from the builder's entries (collect: bit-imports). Both pins have COR_SHA256 (T239.3 D21, D46): each file is checked

@@ -1,4 +1,4 @@
-// Host test of the boot app's .cor reader (host-app/software/hostapp/cor.cc) against bundles
+// Host test of the boot app's .cor reader (coreapp/src/cor.cc) against bundles
 // made by tools/cor_pack.py: tests/hostapp/run.sh builds the bundles, compiles this natively and runs it.
 #include "cor.h"
 #include <stdio.h>
