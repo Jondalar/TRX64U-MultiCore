@@ -345,7 +345,7 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_c64scpu:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c64scpu:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c64scpu", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "SOCK_AUDIO")
-must(rc == 0 and "15 block(s), 67 properties agree" in out, "c64scpu: 15 blocks, 67 properties of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "16 block(s), 71 properties agree" in out, "c64scpu: 16 blocks, 71 properties of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl",
               "--top", "layer2_diag",
@@ -379,9 +379,9 @@ with tempfile.TemporaryDirectory() as td:
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
                   "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
     text = open(out_toml).read() if os.path.exists(out_toml) else ""
-    must(rc == 0 and "emit: " in out and "5 block(s), 17 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
+    must(rc == 0 and "emit: " in out and "5 block(s), 18 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
          "emit: the VIC-20's core window (bytes 0..0x1FF) is written from the decode as 5 blocks, 17 properties with the standard block (id, caps, caps2, build), and `check` agrees with the same RTL", out)
-    must("identical (address, width, count, dir): 15" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
+    must("identical (address, width, count, dir): 16" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
          "emit --compare: 15 of the hand-written properties of cores/vc20/app/gateware.toml in that range are the same register (address, width, dir); the RTL has no byte the hand-written file leaves out", out)
 
 # D55 review 1a/4a: a stray `endif / `else is Unsupported (not an IndexError); a rejected emit leaves no file
