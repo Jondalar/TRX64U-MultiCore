@@ -636,10 +636,10 @@ cc_block tz_ok t_tz_ok
 WT="$ROOT/tests/hostapp/test_walltime.cc"
 wt_build() {   # out, handover.cc source, walltime.h source
   mkdir -p "$T/wt_$1"; cp "$3" "$T/wt_$1/walltime.h"; cp "$2" "$T/wt_$1/handover.cc"
-  c++ -std=gnu++11 -w -I"$T/wt_$1" -I"$ROOT/tests/hostapp/ntpstub" -I"$HS/io/rtc" -I"$HS/hostapp" -o "$T/wt_$1/t" "$WT" "$HS/io/rtc/rtc_dummy.cc" "$T/wt_$1/handover.cc" 2>&1
+  c++ -std=gnu++11 -w -I"$T/wt_$1" -I"$ROOT/tests/hostapp/ntpstub" -I"$HS/io/rtc" -I"$HB" -o "$T/wt_$1/t" "$WT" "$HS/io/rtc/rtc_dummy.cc" "$T/wt_$1/handover.cc" 2>&1
 }
 t_wt_ok() {
-  wt_build ok "$HS/hostapp/handover.cc" "$ROOT/coreapp/src/walltime.h"
+  wt_build ok "$HB/handover.cc" "$ROOT/coreapp/src/walltime.h"
   "$T/wt_ok/t"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
