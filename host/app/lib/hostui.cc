@@ -1915,7 +1915,7 @@ static void update_net(void)
 // The autostart rows only exist while direct boot is off: with it on, the menu does not come up by itself, so there is nothing to count down.
 #define SET_SLOTS HC_SET_SLOTS
 static lv_obj_t *s_box[SET_SLOTS], *s_name[SET_SLOTS], *s_val[SET_SLOTS], *s_help, *s_note;
-static int s_help_top, s_pitch, s_help_y = -1;             // the help line sits under the rows that are shown, not under all slots (T265 P4)
+static int s_help_top, s_pitch, s_help_y = -1;             // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static lv_obj_t *s_mk[SET_SLOTS][4];
 static void fill_snapshot(WebSnapshot *w);
 
@@ -1933,6 +1933,28 @@ static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note;
 static uint32_t tone_col(int t);
 static const HcFlowEnv &flow_env_ref(void);
 static void cm_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
+static void update_settings(void);
+static bool abort_key(void);
+// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading and the screen is drawn at every step, ESC ends it.
+static bool cm_progress(void *, const char *what, int done, int total, const char *file)
+{
+    static uint32_t t0;
+    uint32_t t = now_ms();
+    if (done <= 1) {
+        t0 = t;
+    }
+    printf("[host] cores and ROMs: %s %d of %d, %s, at +%u ms\n", what, done, total, file, (unsigned)(t - t0));
+    static uint32_t drawn;
+    if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
+        char tx[96];
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
+        hc_ui_note(tx, HCT_HOST);
+        update_settings();
+        trx_lv_handler();
+        drawn = now_ms();
+    }
+    return abort_key();
+}
 static const HcCmEnv &cm_env_ref(void)
 {
     static HcCmEnv env;
@@ -1941,6 +1963,7 @@ static const HcCmEnv &cm_env_ref(void)
     env.flow = &flow_env_ref();
     env.ask = cm_ask;
     env.ctx = 0;
+    env.progress = cm_progress;
     return env;
 }
 
@@ -2109,8 +2132,16 @@ static void pm_update(void)
 static void build_settings(void)
 {
     lv_obj_t *p = bview(V_SET);
-    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // eleven rows (T163 S4: FTP service, T265 P4: Analogue out) in the height nine had
+    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to twelve rows (T163 S4: FTP service, T265 P4: Analogue out, Direct boot off adds two); the pitch below shrinks to what the canvas holds
     int nw = 290, vx = 330;
+    {                                               // S9 (R1, R2): all SET_SLOTS rows and the info area (four lines, the longest text at 480p; the note takes its place) fit the page; the rows give, the page does not scroll
+        int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
+        if (SET_SLOTS * pitch > avail) {
+            pitch = avail / SET_SLOTS;
+            pitch = pitch < 20 ? 20 : pitch;            // not below the row text; a canvas this small is not a mode the host has
+            sh = pitch - 3;
+        }
+    }
     if (COMPACT) {                                  // the label column is the width of the longest label (measured, as the File Browser's keys), the value takes the rest
         int lw = 0;
         for (int sk = 0; sk < SET_SLOTS; sk++) {
@@ -2126,18 +2157,19 @@ static void build_settings(void)
         txt(p, CX0, COMPACT ? 8 : 14, page_title("settings"), F_TITLE, C_INK);
         sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
     }
+    int ty = (sh - lv_font_get_line_height(F_TEXT)) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
             s_box[i] = box(p, CX0, y0 + i * pitch, CW, sh, C_PANEL, 1, C_LINE);
-            s_name[i] = fit1(txt(s_box[i], 14, COMPACT ? 3 : 5, "", F_TEXT, C_INK, nw), nw);
-            s_val[i] = fit1(txt(s_box[i], vx, COMPACT ? 3 : 5, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
+            s_name[i] = fit1(txt(s_box[i], 14, ty, "", F_TEXT, C_INK, nw), nw);
+            s_val[i] = fit1(txt(s_box[i], vx, ty, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
             marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);
         }
     }
     BSTEP {
         s_help_top = y0 + 4; s_pitch = pitch; s_help_y = y0 + SET_SLOTS * pitch + 4;
         s_help = txt(p, CX0, s_help_y, "", F_SMALL, C_MUTED, CW);
-        s_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        s_note = fit1(txt(p, CX0, s_help_y, "", F_SMALL, C_MUTED, CW), CW);      // S9: the note is shown in the info area, in place of the info text
     }
     build_cm(p);
     build_wm(p);
@@ -2178,8 +2210,9 @@ static void update_settings(void)
     if (s_help_top + n * s_pitch != s_help_y) {
         s_help_y = s_help_top + n * s_pitch;
         lv_obj_set_y(s_help, s_help_y);
+        lv_obj_set_y(s_note, s_help_y);
     }
-    set_txt(s_help, help);
+    set_txt(s_help, nv.note[0] ? "" : help);
     set_txt(s_note, nv.note);
     set_col(s_note, note_color());
 }
@@ -5867,6 +5900,25 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
     return true;
 }
+// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
+bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
+{
+    lv_obj_t *o = which == -1 ? s_help : which == -2 ? s_note : which == -3 ? (s_box[0] ? lv_obj_get_parent(s_box[0]) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_box[which] : NULL;
+    if (!o) {
+        return false;
+    }
+    for (lv_obj_t *q = o; q; q = lv_obj_get_parent(q)) {
+        if (lv_obj_has_flag(q, LV_OBJ_FLAG_HIDDEN)) {
+            return false;
+        }
+    }
+    lv_obj_update_layout(o);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
+    return true;
+}
+const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help) : which == -2 ? lv_label_get_text(s_note) : ""; }
 void hostui_test_pump(void) { web_pump(); picture_tick(); apply_updates(); lv_refr_now(NULL); }
 // The browser's rows as the person reads them: "name|size" per visible row.
 int hostui_test_browse_rows(char *out, int max)

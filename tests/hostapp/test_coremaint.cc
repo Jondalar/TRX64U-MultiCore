@@ -21,6 +21,15 @@ struct Ram : FoFs, CmFs {
     std::map<std::string, std::string> names;           // .cor path -> manifest name
     std::map<std::string, Bytes> records;               // .cor path -> record 6 (T239.3 P1-6)
     struct H { std::string path; size_t pos; };
+    std::vector<std::string> prog;                       // S10: the steps the scan reported ("what:done/total:file")
+    int stop_at = 0;                                     // > 0: progress() says stop at this step of "Reading cores"
+    bool progress(const char *what, int done, int total, const char *file)
+    {
+        char b[160];
+        snprintf(b, sizeof(b), "%s:%d/%d:%s", what, done, total, file);
+        prog.push_back(b);
+        return stop_at > 0 && !strcmp(what, "Reading cores") && done == stop_at;
+    }
 
     void put(const std::string &p, size_t n, int seed)
     {
@@ -260,7 +269,31 @@ int main(int argc, char **argv)
     }
     Ram *w = world();
     CmReport *rep = new CmReport;
-    cm_scan(*w, *w, rep);
+    CHECK(cm_scan(*w, *w, rep));
+
+    // ---- S10: every .cor is one step, in the order of the card, and the total is the same at every step
+    {
+        int reads = 0, total = -1;
+        for (size_t i = 0; i < w->prog.size(); i++) {
+            if (w->prog[i].compare(0, 14, "Reading cores:") == 0) {
+                reads++;
+                int d = 0, t = 0;
+                CHECK(sscanf(w->prog[i].c_str() + 14, "%d/%d", &d, &t) == 2 && d == reads);
+                CHECK(total < 0 || t == total);
+                total = t;
+            }
+        }
+        CHECK(reads == 4 && total == 4);
+        w->prog.clear();
+        w->stop_at = 2;
+        CmReport *part = new CmReport;
+        CHECK(!cm_scan(*w, *w, part));                                                     // ESC at the second core: the scan ends, nothing after it was read
+        int reads2 = 0;
+        for (size_t i = 0; i < w->prog.size(); i++) reads2 += w->prog[i].compare(0, 14, "Reading cores:") == 0;
+        CHECK(reads2 == 2 && part->ncores == 1);
+        w->stop_at = 0;
+        delete part;
+    }
 
     // ---- S6: each core shows present / folder / ROMs / saves
     CHECK(rep->ncores == 4);

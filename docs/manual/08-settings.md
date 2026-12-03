@@ -8,7 +8,7 @@
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
 
 8.1.3 The page shows one row per setting: name and value. A help text for the selected row is at the bottom of the page.
-The host applies every change at once. The note line shows the result.
+The host applies every change at once. The note shows the result in the place of the help text; it goes when the selection moves.
 
 8.1.4 Keys:
 
@@ -186,7 +186,7 @@ status registers, and the firmware starts without protection.
 8.7.1 The page lists the folders of the cores, the ROM files and saves in them, files that belong to no core, and files that are
 there twice. It deletes the files that belong to no core.
 
-8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). The page opens.
+8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (ESC stops): c128.cor`, then `Comparing ROM files 2 of 5 (ESC stops): kernal.bin`). **ESC** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
 
 ![The page Cores and ROMs: one line per core with its ROMs and saves, then the files that belong to no core, then the doubles](img/host-cores-page.png)
 

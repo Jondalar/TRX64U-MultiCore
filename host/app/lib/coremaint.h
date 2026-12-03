@@ -31,6 +31,9 @@ struct CmFs {
     // The ROM needs a core states in record 6 of its .cor (T239.3 P1-6): true and *out filled (cm_rows_from_record) when the .cor carries a record with the
     // core's data sections, false when it has none or it cannot be read - then the table of the descriptors compiled into the application is asked by the core's name.
     virtual bool core_roms(const char *cor_path, CmRows *out) { (void)cor_path; (void)out; return false; }
+    // T239.6 S10: called before each step of the scan with what is being done ("Reading cores", "Comparing ROM files"), the step (from 1), the steps of the phase and the file;
+    // true ends the scan (ESC on the board). The default does nothing, so a view that does not show the scan is not asked.
+    virtual bool progress(const char *what, int done, int total, const char *file) { (void)what; (void)done; (void)total; (void)file; return false; }
 };
 
 // What a core needs. A core whose .cor carries record 6 with the core's data sections states it there (CmFs::core_roms, cm_rows_from_record); for a core
@@ -100,8 +103,8 @@ struct CmReport {
     bool truncated;           // a list was longer than the report holds
 };
 
-// Reads every medium's cores/ folder (not /Flash: Gideon's firmware keeps its ROMs there). Fills *rep.
-void cm_scan(CmFs &list, FoFs &fs, CmReport *rep);
+// Reads every medium's cores/ folder (not /Flash: Gideon's firmware keeps its ROMs there). Fills *rep. False when CmFs::progress ended it (*rep is then partial: not to be shown).
+bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep);
 
 // The ROM files of one core against the table: need/have and the text of what is missing. entries = the files of <core>/roms/.
 void cm_rom_status(const char *core_name, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len);
