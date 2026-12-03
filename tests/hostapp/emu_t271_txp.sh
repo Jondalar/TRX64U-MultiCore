@@ -4,7 +4,7 @@
 #   run 0: no SD card: P on a .txp says so.
 #   run 1: A on both firmwares, P on every patch (registered, offered by, replace?, no fit, damaged, name too long), F1, RIGHT (the Config menu with the patch rows),
 #          D on a patch (auto), RETURN on the patch that needs ESP32 1.30 (the firmware question, then the ESP32 question).
-#   run 2: the first firmware's file is replaced by the other firmware: its auto patch is greyed ("firmware changed: press R"), after R (the full check) "does not fit".
+#   run 2: the first firmware's file is replaced by the other firmware: its auto patch is greyed ("changed: press R"), after R (the full check) "does not fit".
 #
 #   tests/hostapp/emu_t271_txp.sh <images dir with hostapp_emu.elf> <out dir> [SD image (scripts/make-sd-image.sh of u64-emulator, 64 MB)]
 # EMU_SCREEN=480p60 | 720p60 | 1080p60 sets the monitor; the pictures are <out>/t271-<screen>-*.png.

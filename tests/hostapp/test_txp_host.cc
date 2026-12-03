@@ -391,7 +391,7 @@ int main(int argc, char **argv)
     // a file name longer than the default config's name allows
     vfs.put("/Usb0/inbox/Prkl_1.2.1s2p19_with_a_name_that_is_far_too_long.txp", before);
     hc_fo_register_txp(g_fo, "/Usb0/inbox/Prkl_1.2.1s2p19_with_a_name_that_is_far_too_long.txp");
-    CHECK(g_note.find("Cannot register: a patch's file name has up to 31 characters") == 0 && hc_txp_n() == 4);
+    CHECK(g_note.find("Cannot register: name over 31 characters") == 0 && hc_txp_n() == 4);
     // no SD card: it says so and registers nothing
     vfs.dirs.erase("/SD/patches");
     vfs.dirs.erase("/SD");
@@ -492,7 +492,7 @@ int main(int argc, char **argv)
     CHECK(hc_est(0) == ES_CHANGED && hc_ebitsha(0)[0] == 0);
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0));
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 2 && pk.item[1].patch == 2 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[1].b, "firmware changed: press R"));       // only the default is kept, greyed
+    CHECK(pk.n == 2 && pk.item[1].patch == 2 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[1].b, "changed: press R"));       // only the default is kept, greyed
     hc_cfgov_close();
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
     CHECK(cfgn[0] == 0);                                                                       // the countdown starts the core plain

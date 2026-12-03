@@ -280,7 +280,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
         char t[120];
-        snprintf(t, sizeof(t), "Cannot register: a patch's file name has up to %d characters. Rename the file (F3, M).", HC_TXP_FILE_MAX);
+        snprintf(t, sizeof(t), "Cannot register: name over %d characters. Rename it.", HC_TXP_FILE_MAX);
         note(e, t, HCT_WARN);
         return;
     }

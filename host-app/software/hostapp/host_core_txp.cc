@@ -135,7 +135,7 @@ int hc_entry_patches(int i, HcPatchRow *rows, int max)
             if (fit) {
                 p.why[0] = 0;
             } else if (!bs[0]) {
-                snprintf(p.why, sizeof(p.why), "firmware changed: press R");
+                snprintf(p.why, sizeof(p.why), "changed: press R");
             } else {
                 snprintf(p.why, sizeof(p.why), "needs %s %s", g_reg[r].ti.base_product, g_reg[r].ti.base_version);
             }
