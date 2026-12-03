@@ -1,7 +1,7 @@
 // ColecoVision (from c264_audio.v, T90): the console's sound (cv_console audio_o, 14 bit unsigned: SN76489 plus the SGM's AY-3-8910, given here
 // as a 16 bit signed value 0..16383)
 // into 24 bit samples of the host's audio clock: averaged over 656 sys_clk (48.06 kHz), the DC level taken out by a slow
-// tracker (so a silent TED is exactly 0 and the host's mixer sees no step), scaled to the 24 bit range and handed to mclk
+// tracker (so a silent console is exactly 0 and the host's mixer sees no step), scaled to the 24 bit range and handed to mclk
 // by a toggle (stable for 656 clocks, mclk reads it two clocks after the toggle). The pause mutes: the next samples are
 // exactly 0 and the tracker stands. Mono. Written for this project (TREX), no upstream code.
 `timescale 1ns / 1ps
@@ -22,9 +22,8 @@ module coleco_audio (
     wire signed [27:0] a_ext = {{12{a_in[15]}}, a_in};
     wire signed [27:0] acc_n = acc + a_ext;
     wire signed [27:0] diff  = acc_n - dc;
-    // sample = (acc - dc) * 400 / 256, i.e. (avg - dc/656) * 1024. The TED's loudest level is both voices at volume 8 = 2 x 8191
-    // (ted.v GAIN = 2, a unipolar 0..16382), so +-8191 around its mean -> +-8.39 M (24 bit full scale); one voice at volume 8 is
-    // half of that (the VC-20 core's full swing is +-5 M)
+    // sample = (acc - dc) * 400 / 256, i.e. (avg - dc/656) * 1024. The input is the console's 14 bit unipolar mix (0..16383),
+    // so +-8191 around its mean -> +-8.39 M (24 bit full scale)
     wire signed [35:0] scaled = (diff <<< 8) + (diff <<< 7) + (diff <<< 4);
     wire signed [35:0] s8 = scaled >>> 8;
     wire signed [23:0] sat = (s8 > 36'sd8388607) ? 24'sh7FFFFF : (s8 < -36'sd8388608) ? 24'sh800000 : s8[23:0];

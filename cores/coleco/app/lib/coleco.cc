@@ -160,6 +160,8 @@ static int cart_load(CoreCtx *c, const char *path, char *msg, int msglen)
     }
     if (cart_put(c, img, n, msg, msglen)) {
         // the array holds part of the new image and part of the old one: the old cartridge is gone, the slot is empty
+        c->io->wr(CV_CART_PAGES, 1);
+        c->io->wr(CV_SG1000, 0);
         st->cart = false;
         st->sg = false;
         st->cart_name[0] = 0;

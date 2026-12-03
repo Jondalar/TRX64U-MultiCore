@@ -29,9 +29,10 @@ static bool has(const std::string &t, const std::string &re) { return std::regex
 // the aperture of coleco_win.v: 16 KB, the page is BANK
 struct CvIo : FakeIo {
     std::vector<uint8_t> bank[16];
+    bool corrupt = false;   // a read-back that differs (the aperture did not take the write)
     CvIo() { for (auto &b : bank) b.assign(CV_BANK_BYTES, 0); }
     void rom_write(uint32_t off, const void *p, uint32_t n) { memcpy(&bank[regs[CV_BANK] & 15].at(off), p, n); }
-    void rom_read(uint32_t off, void *p, uint32_t n) { memcpy(p, &bank[regs[CV_BANK] & 15].at(off), n); }
+    void rom_read(uint32_t off, void *p, uint32_t n) { memcpy(p, &bank[regs[CV_BANK] & 15].at(off), n); if (corrupt) ((uint8_t *)p)[0] ^= 1; }
 };
 
 static std::vector<uint8_t> image(uint32_t n, uint32_t seed)
@@ -195,6 +196,22 @@ int main()
         CHECK_EQ(r.cart("/usb0/none.col", &res), OPE_FAILED);
         CHECK(strstr(res.msg, "cannot open") != 0);
         CHECK(r.io.log.empty() && !r.c.program_loaded);
+    }
+    // ---- a bank that does not take the write: the slot is empty, the registers are back to PAGES 1 / SG 0, no reset
+    {
+        Rig r;
+        r.fs.put("/usb0/g.col", image(32768, 5));
+        r.fs.put("/usb0/mega.rom", image(65536, 6));
+        OpResult res;
+        CHECK_EQ(r.cart("/usb0/mega.rom", &res), OPE_OK);
+        CHECK_EQ(r.io.regs[CV_CART_PAGES], 3);
+        int releases = r.io.reset_releases;
+        r.io.corrupt = true;
+        CHECK_EQ(r.cart("/usb0/g.col", &res), OPE_FAILED);
+        CHECK(strstr(res.msg, "read-back differs") != 0);
+        CHECK(!r.c.program_loaded && ops_state(&r.c, "coleco.cartridge") == 0);
+        CHECK_EQ(r.io.regs[CV_CART_PAGES], 1); CHECK_EQ(r.io.regs[CV_SG1000], 0);
+        CHECK_EQ(r.io.reset_releases, releases);
     }
     DONE("test_coleco");
 }

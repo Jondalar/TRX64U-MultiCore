@@ -82,5 +82,9 @@ Nothing is left out by decision yet. What the report names as open (order, label
 - Lint: ci/lint.sh core:coleco, host green; tree red only on `slots: 1 of 82 opcode fetches` (red on integration too); sdk red on the missing RISC-V toolchain / u2a_pack of the Mac.
 - Bench `coleco_pad` PASS on the Mac (iverilog); `coleco_boot` needs GHDL, not run here.
 
+### Final checks, 2026-12-03 (second agent)
+- Review agent (diff origin/integration...core-coleco): no bug. Fixed: a failed bank write in `cart_load` now also puts CART_PAGES = 1 and SG1000 = 0 back (unit case "a bank that does not take the write" added to `test_coleco.cc`); stale copy comments of `coleco_audio.v` and `coleco_pixw.v` (TED, 384). Not changed, noted: the sys_clk to cpu_clk filters of `coleco_regs.v` carry no `ASYNC_REG` (gateware change, none made without a reason from Vivado); `check_no_rom.py` and `check_core_id.py` list cores by name and do not name coleco; the boot bench never starts a cartridge (cartridge path proved by the units and the aperture read-back only).
+- Proofs: units `CA_GROUP=coleco` 10 PASS; render build `RENDER_CORE=coleco` 14337 checks, 0 failed (the floors of `render.h` hold); `rtl_check` of the core window 7 blocks, 23 properties agree; `toml_a_list`/`toml_a_gen` PASS; benches `coleco_boot` (GHDL + iverilog, builder, trx64-sim-env:5) and `coleco_pad` PASS; ue2emu `coleco_shots` 5 scenarios and `coleco_missing` pass; lint legs tree, host, core:coleco, rtlchk contract green; `tools/dev.sh riscv` and `test` rc 0. Red on the Mac and not from this diff: sdk leg (no RISC-V toolchain), `rtl_check test` (vc20 block).
+
 ### Hand-over (if this stops here)
 Done: import, app, tests, registrations, pictures, UX review. Next: review agent findings, one push of `core-coleco` when no run is queued, read the matrix run (Vivado for coleco: WNS, LUT/BRAM), fetch the .cor and its sha256. Paths: cores/coleco, tests/ui/features_cores/coleco_*.feature, ci/sims.*.

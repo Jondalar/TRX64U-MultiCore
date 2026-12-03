@@ -4,10 +4,10 @@
 // (line buffer in sys_clk, written to the DDR2 in ui_clk), the right-edge bug found there is not copied: the line is handed
 // over when its last word is stored, not at the end of the blanking.
 //
-// Everything on the sys_clk side moves only on `dotst`, one strobe per TED dot (every fourth TED clock, at the phase where
-// the colour table's output is settled), so the pause (no TED clocks) stops it too. A pixel is one dot; the window is COLS dots
+// Everything on the sys_clk side moves only on `dotst`, one strobe per VDP dot (at the phase where
+// the colour table's output is settled), so the pause (no VDP dots) stops it too. A pixel is one dot; the window is COLS dots
 // wide from the X0'th dot after hblank ends and LINES lines from the Y0'th line after vblank ends. Pixels are packed little
-// endian, 8 to a 128-bit word (48 words a row, no tail: 384 is a multiple of 8). A completed line goes to the ui_clk side by a
+// endian, 8 to a 128-bit word (COLS / 8 words a row, no tail: COLS is a multiple of 8). A completed line goes to the ui_clk side by a
 // toggle; that side reads the word from the line buffer and writes it through the host's e_ port (MIG command, data with
 // the command, one command at a time).
 `timescale 1ns / 1ps
