@@ -75,4 +75,10 @@ Nothing is left out by decision yet. What the report names as open (order, label
 
 ### Build notes
 
-(filled at the end: units, lint legs, the matrix run)
+- Units: `CA_GROUP=coleco tests/coreapp/run.sh` runs 10 units, all PASS (coleco, coleco_memops, coleco_descgen, coleco_romreq, coleco_desc, coleco_hotkeys, coleco_joyswap, coleco_mounts, coleco_keywalk, coleco_uicover). `tools/dev.sh riscv --branch core-coleco` builds `coleco.app` (1,386,372 bytes).
+- Pictures: `tests/ui/features_cores/coleco_shots.feature` (5 scenarios pass) and `coleco_missing.feature` (run with `UI_COLECO_NOROM=1`); the ux-specialist review is PASS, its findings are generic (the missing-ROM text lists five names on one line, the empty slot's hint says "mount" while the action is "Run cartridge").
+- Lint: ci/lint.sh core:coleco, host green; tree red only on `slots: 1 of 82 opcode fetches` (red on integration too); sdk red on the missing RISC-V toolchain / u2a_pack of the Mac.
+- Bench `coleco_pad` PASS on the Mac (iverilog); `coleco_boot` needs GHDL, not run here.
+
+### Hand-over (if this stops here)
+Done: import, app, tests, registrations, pictures, UX review. Next: review agent findings, one push of `core-coleco` when no run is queued, read the matrix run (Vivado for coleco: WNS, LUT/BRAM), fetch the .cor and its sha256. Paths: cores/coleco, tests/ui/features_cores/coleco_*.feature, ci/sims.*.
