@@ -10,10 +10,10 @@ g=$ic/c64_redip_sid/reDIP-SID/gateware
 ln -sf $g/*.mem "$out/run/"
 def=""; [ -n "$NEG" ] && def="-DSWAPSEL"
 verilator --binary --timing -j 2 -O1 --x-assign 0 --x-initial 0 $def -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-TIMESCALEMOD \
-  --top-module tb_pot -I$g --Mdir "$out/obj" -o tb_pot \
+  --top-module tb_pot -I$root/cores/c64u -I$g --Mdir "$out/obj" -o tb_pot \
   $g/sid_pkg.sv $(ls $g/sid_*.sv | grep -v sid_pkg.sv) \
   $ic/c64_redip_sid/sid_api.sv $ic/c64_redip_sid/sid_multi.sv $ic/c64_redip_sid/muladd.sv $ic/c64_redip_sid/dc_blocker.v \
-  $ic/cdc/cdc_sync.v $ic/cdc/cdc_handshake.v $root/cores/c64u/c64_redip_sid_pot.v $root/cores/c128/pot_port.v \
+  $ic/cdc/cdc_sync.v $ic/cdc/cdc_handshake.v $root/cores/c64u/c64_redip_sid_pot.v $root/cores/c128/pot_port.v $root/cores/c64u/c64u_io.v \
   $root/cores/c128/sim/tb_pot.v > "$out/verilator.log" 2>&1 || { tail -40 "$out/verilator.log"; echo "FAIL build"; exit 1; }
 (cd "$out/run" && "$out/obj/tb_pot") | tee "$out/log" | grep -E "^(FAIL|PASS|INFO)" || true
 if [ -n "$NEG" ]; then

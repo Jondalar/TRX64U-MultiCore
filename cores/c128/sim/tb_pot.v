@@ -36,6 +36,9 @@ module tb_pot;
   // the SID
   reg sid_cen = 1, sid_we = 0; reg [8:0] sid_addr = 0; reg [7:0] sid_din = 0; wire [7:0] sid_dout;
   wire pot_dis; wire sid_pot_x, sid_pot_y;
+  wire [1:0] ch_gen, ch_io;                    // pot_port_0 (gen_* regs) and pot_port_1 (the registers c64u_io holds, written over the cw bus); use_io picks which one feeds the SID
+  reg use_io = 1'b0;
+  assign {sid_pot_y, sid_pot_x} = use_io ? ch_io : ch_gen;
   wire signed [23:0] aw0, aw1;
   c64_redip_sid_pot sid0 (.clk(clk), .reset(reset), .clk_phi(phi), .phi2_n(strobe), .clk_sample(tmds), .reset_sample(reset_s),
     .cen(sid_cen), .we(sid_we), .addr(sid_addr), .din(sid_din), .dout(sid_dout), .audio_sample_en(1'b0),
@@ -73,7 +76,21 @@ module tb_pot;
     .clk(clk), .cyc(strobe), .dis_i(pot_dis),
     .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pc_s2), .btn(2'b00),
     .mode(gen_mode), .port2(gen_p2), .x1(gen_x1), .y1(gen_y1),
-    .charged({sid_pot_y, sid_pot_x}), .dis(), .potx(), .poty());
+    .charged(ch_gen), .dis(), .potx(), .poty());
+
+  // T269 (board 2026-12-03, Y does not move): the real register file c64u_io (the one layer2_c128.v instantiates) written byte by byte over the cw bus the way the application's
+  // CoreIo::wr does (a one-clock write strobe, address = register offset), its three outputs into a second pot_port, the same wiring as c64_top_c128.v:1096.
+  reg cw_we = 1'b0; reg [16:0] cw_addr = 17'd0; reg [7:0] cw_wdata = 8'd0;
+  wire [3:0] io_mode; wire [7:0] io_x1, io_y1;
+  c64u_io cwio (.clk(clk), .we(cw_we), .re(1'b0), .addr(cw_addr), .wdata(cw_wdata), .pot_mode(io_mode), .pot_x1(io_x1), .pot_y1(io_y1));
+  pot_port #(.VC20(0)) pot_port_1 (
+    .clk(clk), .cyc(strobe), .dis_i(pot_dis),
+    .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pc_s2), .btn(2'b00),
+    .mode(io_mode[0]), .port2(io_mode[1]), .x1(io_x1), .y1(io_y1),
+    .charged(ch_io), .dis(), .potx(), .poty());
+  task cw_wr(input [11:0] off, input [7:0] v);
+    begin @(posedge clk); cw_addr <= {5'd0, off}; cw_wdata <= v; cw_we <= 1'b1; @(posedge clk); cw_we <= 1'b0; end
+  endtask
 
   integer fails = 0;
   task check(input [511:0] name, input integer got, input integer exp);
@@ -241,6 +258,24 @@ module tb_pot;
     repeat (4) @(posedge clk);
     check("case8 port 2 idle pad, no button", mm_bk, 10'h000);
     gen_mode = 1'b0; gen_p2 = 1'b0;
+    // ---- case 9 (board 2026-12-03): the application's write sequence of mousesink.cc pot_pace (POT_X1 0x07B, POT_Y1 0x07C, then POT_MODE 0x07A) through c64u_io, the SID read with PA6 and with PA7
+    // as the BASIC test did (POKE 56320,95 / 159: PA6 high or PA7 high, DDRA all output). Port 1 mode: PA6 gives x / y, PA7 reads the real lines (empty: 255); port 2 mode the reverse.
+    use_io = 1'b1; setN(0, 0, 0, 0); cia1_ddra = 8'hFF;
+    cw_wr(12'h07B, 8'd35); cw_wr(12'h07C, 8'd90); cw_wr(12'h07A, 8'd1);
+    cia1_pa_out = 8'h5F; cycles(1200); rdboth(rx, ry);
+    check("case9 port 1 mode, PA6: POT X", rx, 35);
+    check("case9 port 1 mode, PA6: POT Y", ry, 90);
+    cia1_pa_out = 8'h9F; cycles(1200); rdboth(rx, ry);
+    check("case9 port 1 mode, PA7: POT X", rx, 255);
+    check("case9 port 1 mode, PA7: POT Y", ry, 255);
+    cw_wr(12'h07B, 8'd101); cw_wr(12'h07C, 8'd12); cw_wr(12'h07A, 8'd3);
+    cia1_pa_out = 8'h9F; cycles(1200); rdboth(rx, ry);
+    check("case9 port 2 mode, PA7: POT X", rx, 101);
+    check("case9 port 2 mode, PA7: POT Y", ry, 12);
+    cia1_pa_out = 8'h5F; cycles(1200); rdboth(rx, ry);
+    check("case9 port 2 mode, PA6: POT X", rx, 255);
+    check("case9 port 2 mode, PA6: POT Y", ry, 255);
+    cw_wr(12'h07A, 8'd0); use_io = 1'b0;
     // ---- case 5: the pins
     cycles(1200);
     $display("INFO case5 skew pot_dis -> dis_o: discharge %0d clk, count %0d clk (1 machine cycle = %0d clk)", sk_r, sk_f, CPC);
