@@ -124,6 +124,7 @@ TREE = {
     "cpc": "os464.rom basic464.rom  os664.rom basic664.rom  os6128.rom basic6128.rom  amsdos.rom",
     "zxnext": "next.img (a whole SD card image)",
     "neogeo": "sp-s2.sp1 neo-epo.sp1 uni-bios.rom  000-lo.lo  sfix.sfix  romsets.xml",
+    "ti99": "994a_rom_hb.u610  994a_rom_lb.u611  994a_grom0.u500  994a_grom1.u501  994a_grom2.u502",
 }
 
 
@@ -298,6 +299,7 @@ MEDIA = {
     "nes": "`.nes` (Run).",
     "ddt_mandel": "none (no disk, no tape, no file).",
     "ddt_novic": "none (no disk, no tape, no file).",
+    "ti99": "none (no cartridge, no disk, no tape: not in this core yet).",
     "diag": "`.toml` test files from `cores/diag/tests/` (a test says what to plug in and press); results go to `cores/diag/results/`.",
     "apple2": "`.dsk` `.do` `.po` `.nib` (Mount D1: and cold start, Mount D1:, Mount D2:).",
     "zx": "`.sna` `.z80` (Run snapshot: the machine starts where the snapshot was taken), `.tap` `.tzx` (Insert tape, then **Tape: Play** in the Tape row of F1; real speed).",
@@ -322,6 +324,7 @@ KNOWN = {
     "zxnext": "**ZX Spectrum Next:** never on the board; the CPU runs from the DDR2 behind a cache and waits on a miss, so the speed of a program that does not fit the cache is below the real machine's. 128K, +3 and Pentagon timing run 1.5 to 2.7 % fast (frame lock); no Sega 6-button pad, no SD pass-through.",
     "snes": "**Super Nintendo (large core):** The ROM and RAM are in the DDR2 behind caches and the machine waits on a miss (about 1 % in the benches); no SA-1, Super FX, Cx4, SPC7110, S-DD1 or ST010/ST011 cartridges (a DSP-n game needs its firmware, section 5; Super Mario Kart with DSP-1 runs on the board); the keys for the buttons are a proposal.",
     "vc20": "**VIC-20:** the common application is never on the board for it; the board retest of the current version is still open.",
+    "ti99": "**TI-99/4A (experimental, community port):** title screen, TI BASIC and typing run on a C64 Ultimate (its author, 0.2.0); sound, joysticks, cartridges and disks are not tried.",
 }
 
 

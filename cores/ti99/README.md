@@ -28,7 +28,7 @@ reported in the core menu.
 `cores/ti99/rtl/src` is Mega99 trimmed to fit the 13,600 LUT / 40 BRAM partition (diff in `rtl/mega99-trims.patch`, files and sha256 in `rtl/NOTICE`).
 `rtl/trx` is ours: `ti99_win.v` (the app's ROM aperture to Mega99's wishbone map), `ti99_regs.v`, `ti99_keys.v`,
 `ti99_pixw.v` (picture into the DDR2 frame buffer), `clkgen_nco.v` (clock enables that follow the System Mode), `ti99_core.v`.
-The benches are in `sim/` (`iverilog -g2012`). The application side is `coreapp/cores/ti99.cc` and `ti99_regs.h`.
+The benches are in `sim/` (`iverilog -g2012`). The application side is the core's own app, `app/` (T280): `app/lib/ti99.cc` (ROM operations, hooks), `app/desc.toml` (menu data), `app/gateware.toml` (the register map), `app/sdk.toml` (what it is linked from), tests in `app/tests/`.
 
 The host's ROM aperture hands the core block-relative addresses (CHAR 0x0000, KERNAL 0x2000, BASIC 0x4000); `ti99_win.v` undoes that and
 the register `WBADD` (0x0A2) selects which GROM slot an image goes to. Anyone porting another core will meet this.

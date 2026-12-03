@@ -357,3 +357,13 @@ made.
 11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
+
+## 11.21 Texas Instruments TI-99/4A
+
+11.21.1 The core `ti99` is a port of zeldin's Mega99 (LGPL-3.0), first built by the community member OldMan2525 and kept in this repository since T280. It is experimental. It needs the console ROM and the three GROMs of your own machine in `cores/ti99/roms/`, with the names of MAME's `ti99_4a` set: `994a_rom_hb.u610` and `994a_rom_lb.u611` (console ROM, high and low bytes, 4,096 bytes each), `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` (6,144 bytes each); also `.bin` or no extension. All five are required (12.2.7). A file of a wrong size, or a file that the core does not take back unchanged, is named in the message.
+
+11.21.2 What has been run on a C64 Ultimate by its author: the title screen, TI BASIC, typing and running programs. Not tried: sound, the joysticks, the CPU speed setting, PAL and NTSC modes beyond one. Not in this core: cartridges (`.rpk`), disks, tape, the p-code card, the TIPI card and the speech synthesiser. There is no file type in the Library.
+
+11.21.3 Settings (F5): `32K RAM card` (`Off`, `On`; default `On`, at next reset), `CPU speed` (`Normal (3 MHz)`, `Fast`; default `Normal (3 MHz)`), `Joystick ports` (`Normal`, `Swapped`; Input tab). F1: `Reset`, `Reload ROMs, reset`. The picture is 280 x 240 pixels, shown at the Scale setting of the video rows.
+
+11.21.4 Keyboard, by what is printed on the C64 keys: `Shift`+`2` is `"`, `Shift`+`7` is `'`, `Shift`+`8` and `Shift`+`9` are `(` and `)`, `Shift`+`/` is `?`, `Shift`+`:` and `Shift`+`;` are `[` and `]`; `C=` is FCTN (`C=`+`P` is also `"`), `CTRL` is CTRL, the left arrow is QUIT (FCTN+`=`), `DEL` and `Shift`+`DEL` are DEL and INS, `HOME` is BEGIN, `RUN/STOP` is CLEAR, the cursor keys are FCTN+`S`, `D`, `E`, `X`. The hotkeys of 11.1.14 are the C64 family's map for now.

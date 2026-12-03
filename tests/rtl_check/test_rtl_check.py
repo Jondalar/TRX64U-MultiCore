@@ -304,6 +304,11 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--toml-a", os.path.join(ROOT, "cores", "ddt_novic", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 1 and all(f in out for f in ['block geom, property lines (dir r): byte +0x1 (0x101A0036) has no read']) and "1 finding(s)" in out, "ddt_novic: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: geom.lines is 16 bit since T264, its high byte answers the constant 0 for 200 lines. Before T264: 6 blocks, 19 properties of gateware.toml agree with the RTL of the core window (ddt_regs.v's ident, irq, ddr_cal, geometry, machine and video registers; page 6, the host's pixel layer, is not described)", out)
 
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/ti99/core_sources.tcl", "--top", "layer2_ti99",
+              "--bus", "layer2_ti99:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
+              "--toml-a", os.path.join(ROOT, "cores", "ti99", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
+must(rc == 0 and "6 block(s), 24 properties agree" in out, "ti99: 6 blocks, 24 properties of gateware.toml agree with the RTL of the core window (ti99_regs.v's ident, irq, ddr_cal, machine, probe and video registers; Mega99's ascending ranges [0:n] and the arithmetic shift >>> are read; page 6 is the hand-over to the host's pixel layer)", out)
+
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zx/app/rtl_check_sources.tcl", "--top", "layer2_zx",
               "--bus", "layer2_zx:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--toml-a", os.path.join(ROOT, "cores", "zx", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
