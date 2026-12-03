@@ -1,5 +1,5 @@
 // T148 S6: the "Cores and ROMs" maintenance - the scan (per core: folder, ROMs present or missing, saves; orphans; duplicates) and the removal of
-// what belongs to no core (host-app/software/hostapp/coremaint.cc) over a RAM disk.
+// what belongs to no core (host/app/lib/coremaint.cc) over a RAM disk.
 #include "coremaint.h"
 #include <stdio.h>
 #include <string.h>

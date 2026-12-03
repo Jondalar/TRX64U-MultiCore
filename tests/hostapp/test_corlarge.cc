@@ -1,4 +1,4 @@
-// Host test of the LARGE .cor (T115 section 7): host-app/software/hostapp/cor.cc + cfw.cc over packages made by tools/cor_pack.py
+// Host test of the LARGE .cor (T115 section 7): coreapp/src/cor.cc + cfw.cc over packages made by tools/cor_pack.py
 // pack-large (tests/hostapp/run.sh builds them). The staging calls of legacy.cc take bit_off/bit_len/app_data/app_len/map from the
 // CfwInfo this test reads, so what is checked here is that they point at the right bytes of the file.
 //   test_corlarge <large.cor> <bit.bin> <app.bin> <icon.bin> <large_gbl4.cor> <large100t.cor> <id_mismatch.cor> <map_mismatch.cor> <dfx.cor> <manifest50t_bit100t.cor>

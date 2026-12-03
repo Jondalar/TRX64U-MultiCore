@@ -82,7 +82,7 @@ find "$P/example" \( -name '*.o' -o -name '*.d' -o -name '*.elf' -o -name '*.u2a
 M="$P/menusim"
 mkdir -p "$M"
 {
-  ( cd "$ROOT" && for d in tools/menusim coreapp app/loaders app/lib/cbm1541 app/edit app/view app/video app/sdk uicore host-app/software/hostapp host-app/software/io/c64 \
+  ( cd "$ROOT" && for d in tools/menusim coreapp app/loaders app/lib/cbm1541 app/edit app/view app/video app/sdk uicore host/app/lib host-app/software/io/c64 \
         host-app/software/lvgl_port host-app/software/filesystem vendor/gideon/software/appsdk tests/coreapp; do
       find "$d" -type f \
         -not -name 'test_*' -not -path '*/golden/*' -not -path '*/render/*' -not -path '*/output/*' -not -path '*/.ci/*' -not -name '.DS_Store' -not -name '*.o' -not -name '*.d'

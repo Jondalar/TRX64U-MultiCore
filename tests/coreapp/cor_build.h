@@ -1,4 +1,4 @@
-// A .cor bundle made in memory (T104 5.14): the layout of tools/cor_pack.py as host-app/software/hostapp/cor.cc reads it - "TRXCOR01", the
+// A .cor bundle made in memory (T104 5.14): the layout of tools/cor_pack.py as coreapp/src/cor.cc reads it - "TRXCOR01", the
 // length behind the first 12 bytes, version 1, the manifest, then one record per part (type 2 partial, 3 application) of type, length, bytes.
 #ifndef TESTS_COREAPP_COR_BUILD_H
 #define TESTS_COREAPP_COR_BUILD_H

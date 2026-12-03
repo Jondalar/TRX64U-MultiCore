@@ -31,7 +31,7 @@ t_romreq_c64scpu() {
   local INC=("${INC_C64SCPU[@]}") CORE_TESTS="$TESTS_C64SCPU" APPLIB="$C64SCPULIB"
   build "$T/gen_romreq_c64scpu" "$TESTS_C64SCPU/gen_romreq.cc" $C64SCPUD
   "$T/gen_romreq_c64scpu" > "$T/romreq_c64scpu.inc"
-  python3 -I - "$T/romreq_c64scpu.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C64SCPU's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_c64scpu.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C64SCPU's app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

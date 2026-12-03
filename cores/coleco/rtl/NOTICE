@@ -1,0 +1,49 @@
+cores/coleco/rtl: ColecoVision (and Sega SG-1000) for TRX64U-MultiCore
+
+src/  vendored from https://github.com/MiSTer-devel/ColecoVision_MiSTer, commit 084cf4c88a857812857ea859ec01b507b3641f0c (2026-09-12),
+      directory rtl/: cv_*.vhd (the console, Arnim Laeuger's fpgacolecovision with MiSTer additions: SGM, MegaCart, SG-1000),
+      T80/ (the Z80, Daniel Wallner, MikeJ, Sorgelig and others), vdp18/ (TMS9918A/9928A, Arnim Laeuger), sn76489_audio.vhd and
+      ym2149_audio.vhd (Matthew Hagerty). Licences: the BSD-style notice in the header of every file; vdp18/COPYING as shipped;
+      COPYING is the upstream repository's GPL-2.0 text (it covers the MiSTer top level, which is NOT vendored here).
+      Not vendored: the MiSTer top (ColecoVision.sv), sys/, the BIOS image (bios.mif) and every ROM.
+
+Changes to src/ (two, both mechanical, for Vivado/standard VHDL):
+  1. every direct entity instantiation 'label : work.X' is written 'label : entity work.X' (all files that instantiate);
+  2. T80/T80.vhd: 'ioq := (ioq and x"7") xor ...' -> 'ioq := (ioq and "000000111") xor ...' (the 4-bit literal against a 9-bit
+     variable; the later T80 releases carry the same fix).
+  Reproduce: sed -E 's/^(\s*[A-Za-z0-9_]+\s*:\s*)work\./\1entity work./' on the pristine files, then change 2.
+
+trx/  written for this project (no upstream code): coleco_core.v, coleco_machine.vhd (wrapper of cv_console), coleco_nco.v, coleco_mem.v,
+      coleco_win.v, coleco_ctrl.v; coleco_regs.v, coleco_pixw.v and coleco_audio.v are adapted from cores/c264/rtl/trx (this project).
+
+sha256 of the pristine upstream files (before the changes above):
+22f0ad3961b2503501d4e9b9f2f2ded26d6279b56da07bde3c4c3809555c1841  rtl/T80/T80.vhd
+8e1dfd1c47fc0ce4a902f3d789f657a93f2b9faa6a72df70e1f12f27649291b8  rtl/T80/T80_ALU.vhd
+a73c512d7f03bc34759de560efe78c1813785c5ae3f52714df149455b876e5a5  rtl/T80/T80_MCode.vhd
+b40f92eb96fc55fa0adc8ca1bbb20d99133ae1dfe3728b146e37ee00ef588783  rtl/T80/T80_Reg.vhd
+b159480ee539d1914c94d5d116863ded72ce68a1d06a5663034f146205c56b4d  rtl/T80/T80pa.vhd
+e8b1c1c2e062f4e3de0f3901f8db5598a06c7c10b8d9abded35cc2d090645c89  rtl/cv_addr_dec.vhd
+e692307981af189885f71ea14041ca7c247eefbc10aeb070a6f7e16d23083847  rtl/cv_bus_mux.vhd
+2576ecd10c4ae85d2a44b57ffe0d7a51ec25677b1aa6ab3787e5a35459c1806a  rtl/cv_clock.vhd
+f5f3aeccaacadc6fdf6d2563aec6447ca69a7867448220b7b04a641fe3a391b7  rtl/cv_console.vhd
+15af9ade83b8bd67b466704a6e1dffe36a2fb180efadea99259a23eda3f87ce2  rtl/cv_ctrl.vhd
+01e3813519a2218c203eb084e847c56dc4022b3c1aab1ec0b53e7c1c54b83bab  rtl/cv_por.vhd
+94098b0acfc91e9bd89840d53eda20e6667c3b71412e97523e39c778a77bd4b6  rtl/sn76489_audio.vhd
+8358e039221ec1ad39bbdf90957ad939f738c556957d796abc656594b0e68eb8  rtl/vdp18/vdp18_addr_mux.vhd
+6aa118d638f5612b60e911274b043883328b5fe8fc5c5aeec94425b3f4e816af  rtl/vdp18/vdp18_clk_gen.vhd
+225f1ea7db3966dcb5f2c6cd327c7bc028551bc6a7532f9ea74556a01c170891  rtl/vdp18/vdp18_col_mux.vhd
+745a8aa589af166c5feeb5cf841f1c467d7d9d0debe895458fe72fcdbb5a3ec2  rtl/vdp18/vdp18_col_pack-p.vhd
+3b827ed5e8dde307ae66434fbc411388a7852f8d06e4d60f6a327b9a6ff1653f  rtl/vdp18/vdp18_core.vhd
+b274121e8cb554b60f46b0916f658e942101f67b10e8844dbbbb23116b71cd06  rtl/vdp18/vdp18_cpuio.vhd
+6285e4c61ed023a7fad026d7376ab4ec82a2125c081200a47f4e0fc207fc84e0  rtl/vdp18/vdp18_ctrl.vhd
+c4941da6792a2c4c2c7fe937567cb1c79b3edbe9e1482c3a91c313f155a4b152  rtl/vdp18/vdp18_hor_vert.vhd
+e4c844f9d5b871a8384e4e96ff14022dc84a9333a5dedfed4692d76c919f5cb8  rtl/vdp18/vdp18_pack-p.vhd
+a17f8ec8ea93c2ced5a70a3b9793268792f879ac2505d3e25454c5cecd5a0b48  rtl/vdp18/vdp18_pattern.vhd
+b57454a1ce20d3e36b01b87e369becfc2ec856fbb320400fdfc93356b4bb091a  rtl/vdp18/vdp18_sprite.vhd
+27e22ff597ede56cfa3d62c7b56407dd0e173660779c2e4aef5f6813b10c6c9f  rtl/ym2149_audio.vhd
+
+Licence position and provenance (added 2026-12-01; details in /PROVENANCE.md at the repository root and cores/coleco/PROVENANCE.md):
+- Our files and the files adapted from the c264 core of this repository (coleco_regs.v, coleco_pixw.v, coleco_audio.v): GPL-3.0-or-later (see /LICENSE).
+- The vendored files under src/ keep their BSD-style headers and are GPL-compatible; src/COPYING (GPL-2.0) is upstream's text for its MiSTer top level.
+- No ROM, BIOS or cartridge content is in this repository, the CI artefacts or a .cor (tools/check_no_roms.sh checks it).
+Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.

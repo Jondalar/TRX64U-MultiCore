@@ -139,6 +139,24 @@ the cached result: `update_design -cell l2 -black_box`, `lock_design -level rout
 `pr_verify` against the host, then `write_bitstream -cell l2 <id>_partial.bit` (only if the setup slack is not negative). Output: `<id>_partial.bit`, utilisation
 reports (`utilization_pb_l2.rpt` is the number that decides whether the core fits), timing.
 
+### Building a DFX core outside this repository
+
+A DFX core is routed against one exact host: its partial fits only the host whose routed checkpoint it was built against, and the host refuses a `.cor`
+bound to another host key. A new host release therefore means a new build of every DFX core. A core that wants to be independent of the host's releases is a
+large core (section 5).
+
+Since 0.3.0 (T279 D6) the release carries the host's routed checkpoint, `trx64host_<x.y.z>_static_routed.dcp` (about 45 MB, listed in `SHA256SUMS`): the
+routed host with its reference core, the file every DFX core of the pipeline routes against. The builds repository holds the same file for every host
+build as the release `dcp-host-<H>`. To build a DFX core against a release:
+
+1. Check out this repository at the release's tag (the contract, `host/core.tcl` and the host's sources must be the release's).
+2. Put your core into the tree as section 2 says (`cores/<id>/`, `core_sources.tcl` setting `l2_dcp`).
+3. In `host/`, with Vivado 2024.1: `TRX_HOST_DCP=<the .dcp> TRX_CORE=<id> TRX_BUILD=build_core_<id> vivado -mode batch -source core.tcl`. The output is in
+   `host/build_core_<id>/`: `<id>_partial.bit`, `<id>_full.bit`, the timing and utilisation reports (`utilization_pb_l2.rpt` decides whether the core fits).
+4. Pack the `.cor` with the host key of that release: `tools/cor_pack.py hostkey host/build_core_<id>/<id>_full.bit` prints it (8 hex; the release's `.txu`
+   names the same key, `tools/txu_pack.py inspect`), then `tools/cor_pack.py pack -o <id>.cor --name ... --version ... --partial <id>_partial.bit --app <app>.bin
+   --host-key <key>`.
+
 ## 4. What the host brings
 
 A core does not see the board. It sees the contract. What the host does for it:

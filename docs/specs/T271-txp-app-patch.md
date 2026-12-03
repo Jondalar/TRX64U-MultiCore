@@ -1,6 +1,6 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** PROPOSED (2026-11-29).
+**Status:** PROPOSED (2026-11-29); Jusii's review (#196) worked in 2026-12-02 (D7-D12, §4), sent back to him for review.
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
 **Number:** T271 (TODO.md table; T270 is the Amiga interlace spec, T272 and T273 are taken).
@@ -48,7 +48,7 @@ Parts:
 
 - **P1 The file.** A format an outside author builds to: the patched application, the bitstream it needs (by hash), what else it needs
   (the ESP32 firmware), its own identity and version, a checksum, so that the host can refuse a broken or wrong file.
-- **P2 Attaching it.** The user tells the host which core the patch belongs to.
+- **P2 Registering it.** The user registers the patch once; the host offers it at every core it fits (D12).
 - **P3 Starting it.** The boot menu starts the core with the patch or without.
 - **P4 The bitstream's source.** Where the host takes the named bitstream from on the user's device.
 - **P5 The ESP32.** What the host does when the module's firmware is not the one the patch needs.
@@ -60,33 +60,34 @@ Agreed with Alex 2026-11-29 ("passt").
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bit_sha256`) | tool test |
-| S2 | P2, P4 | the file browser on a `.txp`: the command offers only the boot menu's cores whose bitstream has its `bit_sha256`; with none it names the firmware the patch needs (e.g. "Commodore 1.2.1"); the copy lands in `<core folder>/configs/` | app test, emulator |
+| S1 | P1, P6 | the packer builds a `.txp` from an application image and the manifest values; the checker takes it, and refuses a broken one with its reason (wrong magic, an application whose SHA-256 is not `app_sha256`, no `bits` entry) | tool test |
+| S2 | P2, P4 | the file browser on a `.txp`: the command registers it, the copy lands in `/SD/patches/` (no SD card: it says so and registers nothing; a known file name asks Replace? Y/N, D14); when no core of the boot menu has one of its `bits` hashes (D7) it is registered anyway and the host names the firmware it needs (`base`, e.g. "C64 Ultimate 1.2.1"); the Config menu of every core whose bitstream is in `bits` lists it, of no other core (D12) | app test, emulator |
 | S3 | P3 | the Config menu shows the `.txp` as a patch; started with it, the bitstream comes from the core and the application from the `.txp`, and the patched firmware runs | board, with Jusii's real `.txp` |
 | S4 | P3 | the `.txp` as the default: the countdown boots the patch, RETURN on the row still starts the core plain | app test, board |
-| S5 | P4 | the core's `.ue2` is replaced by another firmware: the `.txp` is greyed with its reason, neither starts nor can be the default | app test |
+| S5 | P4 | the core's `.ue2` is replaced by another firmware: the `.txp` is greyed with its reason, neither starts nor can be the default; where it was the default, the countdown starts the core plain | app test |
 | S6 | P5 | the module's ESP32 the same or newer: no question; older or not read: "Boot anyway? Y/N", N goes back to the menu, Y starts | app test, board |
-| S7 | P1 | a `.txp` damaged after it was attached: the start refuses it with its reason | app test |
+| S7 | P1 | a `.txp` damaged after it was registered: the start refuses it with its reason | app test |
+| S8 | P2 | the `.txp` deleted in `/SD/patches/` with the file browser (F3): it is gone from every Config menu; a core that had it as its default starts plain; the Config menu offers no delete on a patch row (D12) | app test |
 
 With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by name.
 
 ## §3 Decisions
 
-- **D1 (Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
+- **D1 (the attaching to one core is replaced by D12; Alex, 2026-11-29; translated: "I would find it great if in the browser you can add a .txp with some command to 'valid cores' as
   an option in the 'C'onfig menu ... then I can start the core with the patch, or without").** A `.txp` is attached in the file browser:
   a command offers the boot menu's cores whose bitstream is the one the `.txp` names ("valid cores"), and adds it to the chosen one. In that
-  core's Config menu (C) it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
+  core's Config menu (RIGHT on its boot menu row; Alex's "C") it is then an option next to its configs: the core starts with the patch or without. So the bitstream comes from a
   core entry the user already has (P4): a vendor `.ue2` / `.cfw` or a large `.cor` whose bitstream has that hash.
 - **D2 (Alex, 2026-11-29; translated: "the version should be in the .cor, plus the ESP32 hash where possible. If we are 'further' (as now
   with 1.30 on the ESP32 against the 1.14 in the firmwares), fine; if it does NOT fit, ask 'boot anyway Y/N'?"; asked whether ".cor" meant the patch file: "yes sorry, so in Jusii's .txp").**
-  The `.txp` names the ESP32 firmware version its application needs and, where the author has it, the hash of that ESP32 image. At the
+  The `.txp` names the ESP32 firmware version its application needs (the image hash once named here is dropped, D19). At the
   start the host asks the module for its version: the same or a newer one starts without a question; an older one, or none read, asks
   "Boot anyway? Y/N". The host writes nothing to the ESP32 on its own (P5).
 - **D3 (Alex, 2026-11-29: "ja bitte", to: the container as the `.cor`'s, or a small fixed binary header).** A `.txp` is built like a `.cor`
   (`tools/cor_pack.py` docstring, `hostapp/cor.cc`): its own magic `TRXTXP01`, the body length, then records `{u32 type, u32 len, value}`:
   a JSON manifest and the application. The manifest names the patch (name, version, author, the vendor firmware it is based on), the
-  bitstream (`bit_sha256`), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version, image
-  hash optional). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
+  bitstreams (`bits`, D7), the application (`app_size`, `app_sha256`, `app_load`, `app_entry`: 0x30000) and the ESP32 (D2: version; no
+  image hash, D19). The host checks the header and manifest as for a `.cor` and refuses a file that does not match (P1). A packer and a checker
   come with it for the author (P6).
   **The addresses, for whoever builds this (Alex, 2026-11-29: "the main thing is that your Claude session understands what it is to
   build").** A `.txp` carries nothing new: its application is the vendor's own application, patched, so `app_load` and `app_entry` are the
@@ -96,23 +97,157 @@ With it: Commodore 1.2.1 goes into `known_fw.h`, so the vendor file is known by 
   `.ue2` / `.cfw` / large `.cor` today (`hc_start_sequence`, `legacy_jump`): the core entry's bitstream to `/Flash/legacy/fullcore.bit`,
   the application into the DDR2 (staged at 0x03000000, copied to 0x30000 by the trampoline), the magic at 0xFFFC, IPROG; the only
   difference is that the application comes out of the `.txp` instead of the entry. Nothing is written to the flash's application slot.
-- **D4 (Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
+- **D4 (the place is replaced by D12: `/SD/patches/`; Alex, 2026-11-29: "Kopieren", to: copy the file into the core's folder, or keep a reference to where it was).** Attaching copies
   the `.txp` to `<core folder>/configs/<name>.txp` (the core folder: the entry's path without its extension, for a `.ue2` / `.cfw` as for a
   `.cor`). The Config menu lists it there next to the `.cfg` files; the original on the stick may go (P2).
 - **D5 (Alex, 2026-11-29; translated: "Yes, but then the core menu needs 'valid txps' and something to choose from, doesn't it?", to: may a
   `.txp` be a core's default config, so the countdown boots the patch).** Yes. The choice is the one configs have today: the Config overlay
   lists `<core folder>/configs/` (`host_core_cfgov.cc`), its default key makes the selected row the entry's auto config (`hc_cfgov_default`,
   the seventh field of `core=` in `boot.cfg`), the menu editor's row cycles it (`HCA_ENTRY_DEFCFG_PREV/NEXT`), its delete key removes it.
-  New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has the `.txp`'s `bit_sha256` (the user may
+  New: a `.txp` row is marked as a patch, and the host checks that the entry's bitstream still has one of the `.txp`'s `bits` hashes (the user may
   have replaced the `.ue2` with a newer firmware); one that no longer fits is greyed with its reason and can neither start nor be the default.
   The D2 question (ESP32 older or unknown) stops the countdown too and waits for the key (P3).
 - **D6 (Alex, 2026-12-01, translated: ".txp directly after 0.3.0 is ok").** T271 is built right after the release 0.3.0, for
   0.3.1 (the host part of T259 moved to 0.3.0 by T259 D29); Jusii's review (#196: a `bits` list per FPGA, `esp_tested`, FlashPatch) is worked in first.
 
+- **D7 (Alex, 2026-12-02, translated: "Yes, because he will build the .txp. He builds the .ue2/.cfw today, and that holds both bitstreams
+  too"; #196 point 1).** The manifest names its bitstreams as a list, one entry per FPGA: `bits: [{"idcode": "0362c093", "sha256": ...},
+  {"idcode": "03631093", "sha256": ...}]` (the IDCODE each bitstream writes to its IDCODE register), so one `.txp` serves the 50T and
+  the 100T, as the vendor `.ue2` does. A core entry fits when its bitstream's SHA-256 is one of the list. The hash is SHA-256 over the
+  whole `.bit` file, header included, as `tools/cor_pack.py pack-large` takes it (official 1.2.1: `u64e2_50t.bit` `d481e391...4dc763`,
+  `u64e2_100t.bit` `aef8a9da...905edc`, #196).
+
+- **D8 (Alex, 2026-12-02, translated: "Yes, we can do that. He automatically has the ESP32 version that was in the last Commodore or
+  Gideon release, whatever he builds his firmware on. But we work together with him now ... so we do it that way."; #196 point 2).**
+  The manifest carries `esp_tested` (e.g. "1.14"): the ESP32 version the application was tested with, the one of the vendor release
+  its firmware is built on. It is information only: the D2 rule stays (the same or a newer module starts, an older or unknown one asks
+  "Boot anyway? Y/N"); the host shows `esp_tested` in that question and in the report.
+
+- **D9 (Alex, 2026-12-02, translated: "Yes please, then we have the double safeguard: our recovery boot and his flasher, which
+  recognises our base and refuses"; #196 point 3).** The prkl FlashPatch (an app-only updater: it writes 0x220000, the case of #151)
+  refuses when the MultiCore host is installed. What it reads: the T265 guard record in the flash, 0x1000 below the application
+  (0x21F000 on the 50T, 0x3BF000 on the 100T), four words `{magic, length, crc, check}`, valid when magic = 0x47585254 ("TRXG") and
+  check = ~(magic ^ length ^ crc) (`host/bootrom/bootrom.c:89-92`, `:417-430`), and the application's CRC matches (D17). The T265 recovery stays the second safeguard; Jusii's
+  FlashPatch is taken as one more updater for the T265 board steps S2-S5.
+
+- **D10 (Alex, 2026-12-02: "Ja"; #196 point 4).** The manifest also carries `format` (the number of its layout, as the large `.cor`
+  has; a host refuses a format it does not know), `app_commit` (the git commit the application was built from, as `pack-large` takes
+  it) and `base` (the vendor firmware as product and version, e.g. "C64 Ultimate" "1.2.1"; the host shows it when no core fits).
+
+- **D11 (Alex, 2026-12-02, translated: "Yes, we leave it that way; at heart he only delivers an 'extended' app for a bitstream that
+  comes from Gideon (via C=)"; #196 point 5c).** No settings per config: the vendor application and a `.txp`'s application share the
+  vendor's SPI-flash config pages, as they do in the vendor firmware. The host keeps its own settings in `/Flash/trx/host.cfg` and never
+  writes those pages (`host-app/software/hostapp/hostcfg.h:1-7`), so neither touches the host's.
+
+- **D12 (Alex, 2026-12-02, translated: "a .txp should not start 'on its own' .. rather, like the 'C' for cores with the matching
+  bitstream, there should be the option that I can start them 'with patch', also preset as config"; "Yes, by itself ... I should
+  'register' a patch somehow, but then via the 'config' at the matching core (== bitstream fits the patch) the patch is offered too").**
+  Replaces the attaching of D1 and the place of D4:
+  - Registering: the file browser's command on a `.txp` copies it to one central folder, `/SD/patches/` (Alex: "ja"). It is
+    registered even when no core of the boot menu fits; the host then names the firmware it needs from `base` (D10; Alex: "ja").
+  - Offering: the Config menu (RIGHT on the boot menu row) of every core entry whose bitstream's SHA-256 is in the `.txp`'s `bits` (D7) lists every such
+    registered patch next to its configs, by itself; no other core shows it. A core added later that fits shows it too; a core whose
+    bitstream changed no longer does (or greys it, D5).
+  - Default: per core entry, as D5 (the countdown boots the patch, RETURN starts the core plain).
+  - Removing (Alex, translated: "No, the patch must be deleted in the F3 browser and THEN it is gone"): only by deleting the file in
+    `/SD/patches/` with the file browser; the Config menu has no delete on a patch row. A core that had it as its default starts plain.
+  - A `.txp` never starts on its own: no boot menu entry of its own, and the file browser on a `.txp` offers registering, not a start.
+
+### The file as decided (for the author, P6; D3, D7, D8, D10)
+
+Little endian, built like a `.cor` (`tools/cor_pack.py` docstring):
+
+```
+0   magic "TRXTXP01"
+8   u32 length of everything after this header
+12  records: u32 type, u32 length, value (back to back, no padding), each once, in this order:
+      1 manifest   compact JSON, keys sorted
+      3 app        the application image: the .app's bytes without its 12-byte header (D13)
+```
+
+The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader serves both. The manifest:
+
+```json
+{
+  "format": 1,
+  "name": "prkl", "version": "1.2.1s2p19", "author": "...",
+  "base": {"product": "C64 Ultimate", "version": "1.2.1"},
+  "bits": [{"idcode": "0362c093", "sha256": "d481e391...4dc763"},
+           {"idcode": "03631093", "sha256": "aef8a9da...905edc"}],
+  "app_size": 1300000, "app_sha256": "...", "app_load": 196608, "app_entry": 196608, "app_commit": "...",
+  "esp_version": "1.14", "esp_tested": "1.14"
+}
+```
+
+- `format`: the layout of this manifest; a host refuses a format it does not know (D10).
+- `bits`: one entry per FPGA, the IDCODE the bitstream writes and the SHA-256 of the whole `.bit` file, header included (D7).
+- `app_*`: the application record's size and SHA-256, load and entry 0x30000 (196608, D3), the commit it was built from (D10);
+  at most 4 MiB (§5).
+- `esp_version`: the ESP32 firmware the application needs; the same or newer starts, older or unknown asks once (D2, D16).
+  `esp_tested`: the version it was tested with, shown only (D8). No image hash (D19).
+- `base`: the vendor firmware it is built on, shown when no core fits (D10, D12).
+- What the host checks (#196 second review, points 2-4, 6): it refuses a file whose `app_size` is not the app record's length, whose
+  `app_sha256` is not the record's, or whose `app_load` / `app_entry` are not 0x30000. "Compact JSON, keys sorted" is what the packer
+  writes; the host parses any valid JSON and does not check the order. `idcode`: lower-case hex, eight digits, no prefix; a core fits
+  by the SHA-256 alone, the IDCODE is information. The manifest has no checksum of its own: a damaged application fails `app_sha256`,
+  a damaged `bits` entry fits no core.
+
+- **D13 (Alex, 2026-12-02: "Ja"; #196 second review, point 1).** The application record holds the `.app` form of the application
+  without its 12-byte header (the form the vendor updates carry; it differs from `ultimate.bin` only in filler bytes between sections,
+  0xFF instead of 0x00). `app_sha256` is the SHA-256 of exactly the record's bytes.
+
+- **D14 (Alex, 2026-12-02: "Ja"; #196 second review, point 7).** The Config menu shows a patch by its manifest's `name` and
+  `version`, so two versions can be registered side by side (the file names carry the version). Registering a file whose name is
+  already in `/SD/patches/` asks: "prkl 1.2.1s2p19 is already registered. Replace? Y/N".
+
+- **D15 (Alex, 2026-12-02: "Einverstanden"; #196 second review, point 10).** The `/Flash` file system is shared as the settings are
+  (D11): a started `.txp` application may read and write there (prkl: `/Flash/config/server.json`, `/Flash/config/branding.json`, its
+  Web Remote page in `/Flash/html`, which the user copies by hand or keeps the official one). `/Flash/trx` and `/Flash/legacy` belong
+  to the host: a `.txp` application writes nothing there.
+
+- **D16 (Alex, 2026-12-02, translated: "This ESP warning only the first time please", then "Ja" to: once per patch and module
+  version).** The D2 question "Boot anyway? Y/N" comes once per patch and ESP32 module version. After Y the host remembers the pair in
+  its own settings and asks again only for another patch or when the module reports another version; after N nothing is remembered
+  and the next start asks again. A remembered pair no longer stops the countdown (D5).
+
+- **D17 (Alex, 2026-12-02: "Ja", after "I have the impression that it is really a lot of safeguarding"; #196 second review, point 12;
+  amends D9).** A full reinstall of the vendor firmware leaves the guard record in place: Gideon's updater (`update_u64ii.cc:177-178`,
+  `prog_flash.cc` `flash_buffer_at`) and the host's own reinstall (`flashfw.cc`) erase only the sectors they write, and the 50T
+  bitstream of 1.2.1 ends at 0x2172F9, before the record's sector 0x21F000. So the FlashPatch refuses only when the record is valid
+  AND the application is still the host's: the CRC-32 (zlib: reflected 0xEDB88320, init 0xFFFFFFFF, final inverted) over `length`
+  bytes from the application address (0x220000 / 0x3C0000) equals the record's `crc` (`host/bootrom/bootrom.c:280-296`, `:315`,
+  `:371`). After a vendor reinstall the CRC differs and the FlashPatch works as usual. Nothing changes on the host (no clean-up of the
+  record by a reinstall: the CRC check covers both ways). The four words are little endian: the flash holds `54 52 58 47` first.
+
+- **D18 (Alex, 2026-12-02, translated: "It does nothing. 'Start the patch via config or .txp'"; #196 second review, point 13).**
+  Under MultiCore (the check of D9 / D17) the prkl SoftPatch does nothing, like the FlashPatch: both only say "Start the patch via
+  config or .txp" (the registered `.txp` in the core's Config menu, D12).
+
+- **D19 (Alex, 2026-12-02, translated: "Only the version number is enough, I think"; #196 second review, point 5).** No `esp_sha256`:
+  the ESP32 set is several images and the host compares only the version (D2, D16). D2's optional image hash is dropped.
+
+### Mock pictures (2026-12-02, host menu simulator, mock data; branch `t271-mock`, not merged)
+
+`docs/specs/T271-mocks/`: the file browser on a `.txp` (P registers it), the three register messages (registered with the cores it
+fits; no core fits yet, names `base`; no SD card), the Config menu of a fitting core with two patch rows (badge "Patch", one "auto"),
+the same patches greyed at a core whose firmware does not fit, the ESP32 question (D2, D8, D16). The Config menu opens with RIGHT on
+the boot menu row, as for configs today.
+
 ## §4 Out
 
-To be decided with Alex.
+Decided with Alex, 2026-12-02 ("Ja"):
+
+- **No bitstream in a `.txp`.** It carries the application only; the bitstream always comes from a core entry the user already has
+  (a vendor `.ue2` / `.cfw` or a large `.cor`, D1, D7).
+- **No install into the flash.** The patched application runs from the RAM only; the flash's application slot (0x220000) is never
+  written (D3).
+- **No write to the ESP32.** The host reads the module's version and asks "Boot anyway? Y/N" where D2 says so; it flashes nothing (P5).
+- **No settings per config.** The vendor application and a `.txp`'s application share the vendor's config pages (D11).
+- **No start of a `.txp` on its own** (D12): it starts only as an option of a fitting core.
 
 ## §5 Build notes
 
-None yet.
+- Answers to #196 point 5, from the code (2026-12-02): the application record of a `.txp` carries no 12-byte `{dest, length, run}`
+  header: those three values are the manifest's `app_load`, `app_size`, `app_entry` (D3); which bytes it holds: D13.
+  The largest application is 4 MiB: the start stages it at 0x03000000 (`hostapp/coreboot.h:12-13` `STAGE_APP_MAX` 0x400000; the vendor
+  start path asserts the same, `hostapp/legacy.cc:35`); prkl's ~1.3 MB fits.

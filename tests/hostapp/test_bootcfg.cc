@@ -1,4 +1,4 @@
-// Host test of the boot app's menu file (host-app/software/hostapp/bootcfg.cc).
+// Host test of the boot app's menu file (coreapp/src/bootcfg.cc).
 #include "bootcfg.h"
 #include <stdio.h>
 #include <string.h>

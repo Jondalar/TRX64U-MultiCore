@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """T209 D10: the boot menu's state pictograms as A8 masks (22 x 22, stride 24): a disc with the glyph cut out; the host app tints them
-(green / yellow / red). Writes host-app/software/hostapp/menu_pictos.h."""
+(green / yellow / red). Writes coreapp/src/menu_pictos.h."""
 import sys
 from PIL import Image, ImageDraw
 
@@ -35,4 +35,4 @@ for k, nm in enumerate(["OK", "CHECK", "BAD"]):
         row = [m.getpixel((x, y)) for x in range(N)] + [0] * (STRIDE - N)
         o.append("    " + ", ".join(str(v) for v in row) + ",")
     o.append("};")
-open(sys.argv[1] if len(sys.argv) > 1 else "host-app/software/hostapp/menu_pictos.h", "w").write("\n".join(o) + "\n")
+open(sys.argv[1] if len(sys.argv) > 1 else "coreapp/src/menu_pictos.h", "w").write("\n".join(o) + "\n")

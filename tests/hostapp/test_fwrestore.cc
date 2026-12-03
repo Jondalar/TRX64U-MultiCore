@@ -1,4 +1,4 @@
-// Host test of the restore (host-app/software/hostapp/fwrestore.cc, flashfw.cc, fwconfirm.cc; T137 S2, S3): which file is offered, the check before the
+// Host test of the restore (host/app/lib/fwrestore.cc, flashfw.cc, fwconfirm.cc; T137 S2, S3): which file is offered, the check before the
 // first erase, and the write against a fake flash with the real semantics (a program only clears bits, only an erase sets a sector to 0xFF, every
 // operation is logged). Packages come from tests/hostapp/mkrestoretest.py (the real writers).
 //   test_fwrestore <dir of mkrestoretest.py>
@@ -408,26 +408,30 @@ static void t_chip()
 static void t_confirm()
 {
     FwConfirm c;
-    // Y, then RETURN after the first second: go
+    // Y, then Y after the first second: go
     fwc_open(&c, 1000);
     CHECK(fwc_key(&c, FWCK_Y, 1500) == FWCE_REDRAW && c.state == FWC_ASK2);
-    CHECK(fwc_key(&c, FWCK_RETURN, 1700) == FWCE_NOTHING && c.state == FWC_ASK2);          // inside the first second: the repeat of a held key
-    CHECK(fwc_left(&c, 2000) == 10 || fwc_left(&c, 2000) == 9);
-    CHECK(fwc_key(&c, FWCK_RETURN, 2600) == FWCE_GO && c.state == FWC_STARTED);
+    CHECK(fwc_key(&c, FWCK_Y, 1700) == FWCE_NOTHING && c.state == FWC_ASK2);               // inside the first second: the repeat of a held Y
+    CHECK(fwc_key(&c, FWCK_RETURN, 1800) == FWCE_NOTHING && c.state == FWC_ASK2);
+    CHECK(fwc_key(&c, FWCK_Y, 2600) == FWCE_NOTHING && c.state == FWC_ASK2);               // 0.8 s after the last key: not yet
+    CHECK(fwc_key(&c, FWCK_Y, 3700) == FWCE_GO && c.state == FWC_STARTED);                 // a second without a key, then Y
+    // #176: a held Y (auto repeat every ~90 ms) never answers the second question, however long it is held; released, Y writes
+    fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100);
+    { bool go = false; for (uint32_t t = 430; t <= 5000; t += 90) go |= fwc_key(&c, FWCK_Y, t) == FWCE_GO; CHECK(!go && c.state == FWC_ASK2); }
+    CHECK(fwc_key(&c, FWCK_Y, 6100) == FWCE_GO && c.state == FWC_STARTED);
     // every other first answer is No: one confirmation is not enough, and RETURN is not Y
     int others[] = { FWCK_RETURN, FWCK_ESCAPE, FWCK_OTHER };
     for (int i = 0; i < 3; i++) { fwc_open(&c, 0); CHECK(fwc_key(&c, (FwcKey)others[i], 100) == FWCE_ABORT && c.state == FWC_CANCELLED); }
     // Y alone never starts
     fwc_open(&c, 0); CHECK(fwc_key(&c, FWCK_Y, 100) != FWCE_GO && c.state == FWC_ASK2);
-    // second question: any other key, ESC, and the clock all cancel; a key inside the first second does not
+    // second question: RETURN, ESC and any other key cancel (after the first second)
+    for (int i = 0; i < 3; i++) { fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100); CHECK(fwc_key(&c, (FwcKey)others[i], 1500) == FWCE_ABORT && c.state == FWC_CANCELLED); }
+    // the question has no time-out: left open for minutes, Y still writes
     fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100);
-    CHECK(fwc_key(&c, FWCK_Y, 300) == FWCE_NOTHING && c.state == FWC_ASK2);                // the repeat of the held Y
-    CHECK(fwc_key(&c, FWCK_OTHER, 1500) == FWCE_ABORT);
-    fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100); CHECK(fwc_key(&c, FWCK_ESCAPE, 1500) == FWCE_ABORT);
-    fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100); CHECK(fwc_tick(&c, 5000) == FWCE_NOTHING && fwc_tick(&c, 10100) == FWCE_ABORT && c.state == FWC_CANCELLED);
+    CHECK(fwc_tick(&c, 10100) == FWCE_NOTHING && fwc_tick(&c, 600000) == FWCE_NOTHING && c.state == FWC_ASK2);
+    CHECK(fwc_key(&c, FWCK_Y, 600100) == FWCE_GO && c.state == FWC_STARTED);
+    // the first question keeps its idle time-out
     fwc_open(&c, 0); CHECK(fwc_tick(&c, 59000) == FWCE_NOTHING && fwc_tick(&c, 60000) == FWCE_ABORT);
-    // a RETURN that comes after the 10 s window is not a go
-    fwc_open(&c, 0); fwc_key(&c, FWCK_Y, 100); CHECK(fwc_tick(&c, 10200) == FWCE_ABORT && fwc_key(&c, FWCK_RETURN, 10300) == FWCE_NOTHING && c.state == FWC_CANCELLED);
 }
 
 int main(int argc, char **argv)

@@ -45,7 +45,7 @@ eval "$facts"
 mkdir -p "$out"; out="$(cd "$out" && pwd -P)"; img="$(cd "$img" && pwd -P)"
 # T221: the images of a dev build carry no version (no git in the build container); the package stamps them (ci/package.sh), so the flows run on stamped copies, the pictures show real strings
 mkdir -p "$out/img"; cp "$img/hostapp_emu.elf" "$out/img/"
-if [ -n "$own" ]; then cp "$img/$own.elf" "$out/img/"; else cp "$img/coreapp.elf" "$img/coreapp.app" "$out/img/"; fi
+if [ -n "$own" ]; then cp "$img/$own.elf" "$out/img/"; [ ! -f "$img/$own.app" ] || cp "$img/$own.app" "$out/img/"; else cp "$img/coreapp.elf" "$img/coreapp.app" "$out/img/"; fi
 for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
     python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/img/hostapp_emu.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" >/dev/null || skip "cannot stamp ${fld% *} into hostapp_emu.elf"
 done
@@ -53,7 +53,8 @@ done
 img="$out/img"
 # the core file under test and the ELF the emulator reads its symbols from (EMU_OWN_APP above)
 cor_under_test() {   # cor_under_test OUT.cor
-    if [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
+    if [ -n "$own" ] && [ -f "$img/$own.app" ]; then python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/$core.cor" --app "$img/$own.app" -o "$1" > /dev/null   # the core's app of this tree in the kit's .cor (tools/dev.sh emu: a cached kit .cor holds an older base)
+    elif [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
 }
 elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name the profile reads
     if [ -n "$own" ]; then cp "$img/$own.elf" "$1/coreapp.elf"; else cp "$img/coreapp.elf" "$1/"; fi

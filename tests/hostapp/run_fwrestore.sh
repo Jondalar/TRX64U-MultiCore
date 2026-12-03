@@ -6,11 +6,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+hp() { if [ -e "$H/$1" ]; then echo "$H/$1"; else echo "$HB/$1"; fi; }   # a source of the host libraries (host/app/lib) or of the SDK base (coreapp/src)
 HS="$ROOT/host-app/software"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
-[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -o "$T/sha256.o" "$H/sha256.c"
+[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 # host-app/software/io/flash/flash.h is the Flash class of the Ultimate application, as the board builds it.
 if [ ! -f "$HS/io/flash/flash.h" ]; then
   echo "SKIPPED test_fwrestore: vendor/gideon/software is missing (tools/gideon_sources.sh)"
@@ -18,10 +19,10 @@ if [ ! -f "$HS/io/flash/flash.h" ]; then
 fi
 mkdir -p "$T/fwr"
 python3 "$ROOT/tests/hostapp/mkrestoretest.py" "$T/fwr"
-INC=(-I"$H" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
+INC=(-I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
 TST="$ROOT/tests/hostapp/test_fwrestore.cc"
 # the sources the bench links; a mutant replaces one of them (by its file name) with the changed copy
-srcs=("$H/fwrestore.cc" "$H/flashfw.cc" "$H/fwconfirm.cc" "$H/fwknown.cc" "$H/cfw.cc" "$H/cor.cc" "$H/handover.cc")
+srcs=("$H/fwrestore.cc" "$H/flashfw.cc" "$H/fwconfirm.cc" "$H/fwknown.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function "${INC[@]}" -o "$T/test_fwrestore" "$TST" "${srcs[@]}" "$T/sha256.o" 2>&1
 "$T/test_fwrestore" "$T/fwr"
 # the emulator's flash chip is accepted by a test build only
@@ -29,8 +30,8 @@ c++ -std=gnu++14 -w -DHOSTAPP_EMU_FLASH "${INC[@]}" -o "$T/test_fwrestore_emu" "
 "$T/test_fwrestore_emu" "$T/fwr"
 fwr_mutant() {   # name, source file name (in $H), sed expression
   local name="$1" src="$2" expr="$3" bad="$T/fwr/mut_$1.cc" list=()
-  sed -e "$expr" "$H/$src" > "$bad"
-  cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  sed -e "$expr" "$(hp "$src")" > "$bad"
+  cmp -s "$bad" "$(hp "$src")" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   for f in "${srcs[@]}"; do if [ "$(basename "$f")" = "$src" ]; then list+=("$bad"); else list+=("$f"); fi; done
   c++ -std=gnu++14 -w "${INC[@]}" -o "$T/fwr/mut_$name" "$TST" "${list[@]}" "$T/sha256.o" 2>&1
   if "$T/fwr/mut_$name" "$T/fwr" > "$T/fwr/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
@@ -67,9 +68,9 @@ fwr_mutant fw_geometry_any flashfw.cc 's/if (fl->get_page_size() != (int)FW_PAGE
 # the two confirmations
 fwr_mutant fwc_one_confirmation fwconfirm.cc 's/            c->state = FWC_ASK2;/            c->state = FWC_STARTED; return FWCE_GO;/'
 fwr_mutant fwc_held_y_answers fwconfirm.cc 's/if (now - c->t_arm < FWC_MIN_GAP_MS) {/if (false) {/'
-fwr_mutant fwc_first_any_key fwconfirm.cc 's/if (k == FWCK_Y) {/if (true) {/'
-fwr_mutant fwc_second_any_key fwconfirm.cc 's/if (k == FWCK_RETURN) {/if (true) {/'
-fwr_mutant fwc_no_timeout fwconfirm.cc 's/if (c->state == FWC_ASK2 \&\& now - c->t_arm >= FWC_ARM_MS) {/if (false) {/'
+fwr_mutant fwc_first_any_key fwconfirm.cc 's/^        if (k == FWCK_Y) {/        if (true) {/'
+fwr_mutant fwc_second_any_key fwconfirm.cc 's/^    if (k == FWCK_Y) {/    if (true) {/'
+fwr_mutant fwc_held_y_repeat fwconfirm.cc 's/if (now - prev < FWC_MIN_GAP_MS) {/if (false) {/'
 # what the firmware's printf cannot do (seen in ue2emu 2026-10-29: "%.8s" printed the whole string, "%08x" printed capitals, "%%" printed two): not in the files that
 # make text a reader parses or a person reads after a write
 if grep -nE '%%|%\.[0-9*]+s|%0[0-9]x' "$H/fwrestore.cc" "$H/flashfw.cc" "$H/fwconfirm.cc" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then echo "run_fwrestore: a format the firmware's printf gets wrong (above)" >&2; exit 1; fi

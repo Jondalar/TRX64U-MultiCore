@@ -1,0 +1,54 @@
+# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build, ci/trxapps.sh). The base is the SDK package's (the D3 rows of the SDK are in
+# coreapp/src since the moves of section 5). `webui` is the library of the web UI (D12: part of the host app, no sub-app).
+[app]
+name = "host"
+# D11.6: the host's own app: no descriptor and no record, and its own ultimate_main (hostapp.cc, hostui.cc) in place of the base's start (D11.1)
+kind = "host"
+start = "own"
+toml_a = "../../coreapp/gateware/host.toml"
+sources = ["hostapp.cc"]
+# D11.7: the recovery program's slot image, which guard_board.cc writes to the flash (T265), is a binary object of the app
+blobs = ["recovery_slot.app"]
+
+[[library]]
+name = "bootmenu"
+sources = ["cfwicon.cc", "coreboot.cc", "directboot.cc", "discover.cc", "host_core.cc", "host_core_cfgov.cc", "host_core_flow.cc", "host_core_model.cc", "host_core_nav.cc", "host_core_rows.cc", "host_core_ui.cc", "hostui.cc", "menukeys.cc", "menurows.cc", "menusnap.cc", "ovtext.cc", "srcverify.cc", "startcheck.cc", "startfile.cc"]
+headers = ["cfw_icons.h", "cfwicon.h", "coreboot.h", "directboot.h", "discover.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_ui.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h"]
+
+[[library]]
+name = "esp32"
+sources = ["espflash.cc", "espflash_board.cc", "espinspect.cc", "espreboot.cc", "host_core_flow_esp.cc"]
+headers = ["espflash.h", "espinspect.h", "espreboot.h", "host_core_flow_esp.h"]
+
+# the base's own library (coreapp/libs/shared.toml, as the shared app names it): the host's file manager and its zip reach the cluster link map through it
+[[library]]
+name = "fastseek"
+sources = ["fastseek.cc", "fastseek_exports.cc"]
+headers = ["fastseek.h", "fastseek_api.h"]
+bind = "fastseek_bind"
+
+[[library]]
+name = "flash"
+sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "ftpstate_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "hostvideo_board.cc", "hostwifi_cfg.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]
+headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "fwconvert.h", "fwknown.h", "fwrestore.h", "guard.h", "guardimg.h", "guardnote.h", "host_core_flow_convert.h", "host_core_flow_guard.h", "host_core_flow_restore.h", "known_fw.h", "legacy.h", "ourfw.h", "romreq_table.inc", "txu.h"]
+
+[[library]]
+name = "hostcore"
+sources = ["host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "hostreport.cc", "hostreport_live.cc", "hostzip_board.cc"]
+headers = ["host_core_flow_fileops.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostreport.h", "hostreport_live.h", "hostzip_board.h"]
+
+[[library]]
+name = "webui"
+sources = ["webnet.cc", "webui.cc"]
+headers = ["webnet.h", "webui.h"]
+
+[[library]]
+name = "install"
+sources = ["host_core_cm.cc"]
+headers = ["host_core_cm.h"]
+
+[[library]]
+name = "media"
+sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
+headers = ["fatwalk.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
+

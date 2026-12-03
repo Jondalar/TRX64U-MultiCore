@@ -24,7 +24,7 @@ static TrxTheme k_panel = {
     &lv_font_montserrat_16, &lv_font_montserrat_24,
     148, 36, 38, 28,
     4, 6, 10, 18, 28,
-    0,                               // the concept's radius is 4 (2 for buttons); the build has LV_DRAW_SW_COMPLEX off (hostapp/lv_conf.h: a masked fill costs ~2 ms per 1,000 px), where a box with a radius is not drawn at all
+    0,                               // the concept's radius is 4 (2 for buttons); the build has LV_DRAW_SW_COMPLEX off (coreapp/src/lv_conf.h: a masked fill costs ~2 ms per 1,000 px), where a box with a radius is not drawn at all
     false,
 };
 

@@ -1,4 +1,4 @@
-// Host test of records 6 and 7 of the .cor (T104.1 D9, D12) in the boot app's reader (host-app/software/hostapp/cor.cc, startcheck.cc): the bundles are made
+// Host test of records 6 and 7 of the .cor (T104.1 D9, D12) in the boot app's reader (coreapp/src/cor.cc, startcheck.cc): the bundles are made
 // by tools/cor_pack.py. A bundle with the records is probed with their offsets and hashes, a bundle without them reads as it always did, the records are
 // hashed on a full check (the host verifies a bundle before it starts it), and every way the manifest and the records can disagree is a format error.
 #include "cor.h"

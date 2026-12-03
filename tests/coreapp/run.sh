@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/coreapp/src"
 CORES="$ROOT/coreapp/cores"
-HA="$ROOT/host-app/software/hostapp"
+HA="$ROOT/host/app/lib"; HAB="$ROOT/coreapp/src"
 TST="$ROOT/tests/coreapp"
 T="$(mktemp -d)"
 source "$ROOT/tests/parallel.sh"
@@ -77,7 +77,7 @@ tpath() { if [ -n "${CORE_TESTS:-}" ] && [ -f "$CORE_TESTS/$1" ]; then echo "$CO
 # T239.5 D13: the shared units use no core that moved to its own app (each runs in its app's group), so their table is the shared app's TOML A alone, its base blocks with it
 python3 "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$T/drv" --maps "$ROOT/app/sdkpkg/maps" > /dev/null || { echo "coreapp: the driver table of the shared units was not generated" >&2; exit 1; }
 python3 "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$T/drv" > /dev/null || { echo "coreapp: the base table of the shared units was not generated" >&2; exit 1; }
-INC=(-DGOLDEN_DIR=\"$TST/golden\" -DCOREAPP_DIR=\"$ROOT/coreapp\" -I"$ROOT/host-app/software/io/c64" -DVIDEOMODE_NO_BOARD=1 -I"$SRC" -I"$ROOT/uicore" -I"$CORES" -I"$T/drv" -I"$LOADERS" -I"$VIDEO" -I"$ROOT/app/view" -I"$LIB1541" -I"$EDIT" -I"$HA" -I"$TST" -I"$TST/ftpstub" -I"$TST/hidstub" -I"$ROOT/host-app/software/io/usb")
+INC=(-DGOLDEN_DIR=\"$TST/golden\" -DCOREAPP_DIR=\"$ROOT/coreapp\" -I"$ROOT/host-app/software/io/c64" -DVIDEOMODE_NO_BOARD=1 -I"$SRC" -I"$ROOT/uicore" -I"$CORES" -I"$T/drv" -I"$LOADERS" -I"$VIDEO" -I"$ROOT/app/view" -I"$LIB1541" -I"$EDIT" -I"$HA" -I"$HAB" -I"$TST" -I"$TST/ftpstub" -I"$TST/hidstub" -I"$ROOT/host-app/software/io/usb")
 build() {
   local out="$1" test="$2"; shift 2
   local files=()
@@ -133,7 +133,7 @@ control_job() {
   cp "$LIB1541"/* "$d"/ 2>/dev/null || true
   cp "$EDIT"/* "$d"/ 2>/dev/null || true
   cp "$UZ_APP"/src/*.c "$UZ_APP"/glue.cc "$d"/ 2>/dev/null || true
-  cp "$HA"/handover.* "$HA"/wifinet.h "$d"/
+  cp "$HAB"/handover.* "$HAB"/wifinet.h "$d"/
   # portable in-place edit: GNU sed has no backup-suffix operand and BSD sed demands one, and the
   # difference only showed when this suite started running in CI (run 54)
   sed -e "$expr" "$d/$file" > "$d/$file.sed" && mv "$d/$file.sed" "$d/$file"
@@ -250,6 +250,7 @@ PICSRC="desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.c
 run edid test_edid.cc edid.cc
 run sid_decide test_sid_decide.cc
 run picture test_picture.cc $PICSRC cbm_run.cc freeze.cc
+run altfb test_altfb.cc $BASEL      # an alternative picture that is a frame buffer: its buffer and window, and back (Video::select_picture)
 # T164 WP16 (G2, G14): the gateware is found by its magic and a requested mode is waited for by the status register
 run gwstatus test_gwstatus.cc videomode.cc edid.cc
 
@@ -575,7 +576,7 @@ t_romreq() {
   build "$T/gen_romreq" "$TST/gen_romreq.cc" $DESCS
   "$T/gen_romreq" > "$T/romreq_shared.inc"
   # the host's table also holds the rows of cores that are not in the shared table (every moved core's app has its own): the shared app's rows (none today) must all be in it, in their order
-  python3 -I - "$T/romreq_shared.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the shared app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_shared.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the shared app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 shared = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

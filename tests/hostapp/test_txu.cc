@@ -1,4 +1,4 @@
-// Host test of the MultiCore update (host-app/software/hostapp/txu.cc, flashfw.cc fw_write_parts; T152 S1-S4): the package reader, the checks before the
+// Host test of the MultiCore update (host/app/lib/txu.cc, flashfw.cc fw_write_parts; T152 S1-S4): the package reader, the checks before the
 // first erase, the partial writes against a fake flash that counts every erase and program per region, the survey of the cores. Packages come from
 // tests/hostapp/mktxutest.py (tools/txu_pack.py, the real writer).
 //   test_txu <dir of mktxutest.py>

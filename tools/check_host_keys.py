@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T211 S1: the host app names its keys itself. In host-app/software/hostapp/*.cc|*.h (code only) KEY_HELP and KEY_TASKS never appear, and
+"""T211 S1: the host app names its keys itself. In host/app/lib/*.cc|*.h (code only) KEY_HELP and KEY_TASKS never appear, and
 KEY_PAGEUP / KEY_PAGEDOWN appear only in the remote key-name table (hostdomain.cc) - never a handler that treats them as F1/F3/F5/F7.
 
     tools/check_host_keys.py            check the tree
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIR = "host-app/software/hostapp"
+DIR = "host/app/lib"
 BAD = re.compile(r"\bKEY_(HELP|TASKS)\b")
 PAGE = re.compile(r"\bKEY_(PAGEUP|PAGEDOWN)\b")
 PAGE_OK = {"hostdomain.cc"}

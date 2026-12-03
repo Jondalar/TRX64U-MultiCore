@@ -144,7 +144,7 @@ class Promoter:
             pre = d[:36] if d[:4] == P.PRE_FINGERPRINT else b""
             load, _length, start = struct.unpack_from("<III", d, len(pre))
             code = K.code_of(os.path.join(upd, src[0]))
-            img = code + P.build_blobs(null_bit, app, iid, self.sha8, appc)
+            img = code + P.build_blobs(null_bit, app, iid, self.sha8, appc, rec=rd("recovery_slot.app"))
             name = "trx64host_update_%s%s.%s" % (fid, "" if self.mode == "tag" else "_" + self.date, ext)
             wr(name, pre + struct.pack("<III", load, len(img), start) + img, out_upd)
         # manifest.json, SHA256SUMS

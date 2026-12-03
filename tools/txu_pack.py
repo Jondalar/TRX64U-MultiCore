@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The MultiCore update package, .txu (T152 D3/D5): the writer. The reader and the checks on the board are host-app/software/hostapp/txu.cc; this table
+"""The MultiCore update package, .txu (T152 D3/D5): the writer. The reader and the checks on the board are host/app/lib/txu.cc; this table
 is the same as the comment in txu.h (the selftest compares the constants).
 
   txu_pack.py pack  [--host X.bit] [--app Y.app] --version V --commit C -o out.txu [--iface-provided N] [--iface-needed N]
@@ -31,7 +31,7 @@ PART = 48
 KIND_HOST, KIND_APP = 1, 2
 FLASH_ADDR = {KIND_HOST: 0x000000, KIND_APP: 0x220000}
 SLOT = {KIND_HOST: 0x1E0000, KIND_APP: 0x1E0000}   # T265 D2: the host bitstream ends at 0x1DFFFF, 0x1E0000-0x21FFFF is the recovery and the guard's record
-IFACE_PROVIDED = 1             # host-app/software/hostapp/txu.h TXU_IFACE_PROVIDED / TXU_IFACE_NEEDED (the selftest compares)
+IFACE_PROVIDED = 1             # host/app/lib/txu.h TXU_IFACE_PROVIDED / TXU_IFACE_NEEDED (the selftest compares)
 IFACE_NEEDED = 1
 
 
@@ -196,7 +196,7 @@ def _selftest():
             check(blob[q["off"]:q["off"] + q["size"]] == data, "part bytes survive")
     check(parse(pack(bit, app))["host_key"] == P.axss(bit), "host key = AXSS")
     # the interface constants are the ones of txu.h
-    hh = open(os.path.join(HERE, "..", "host-app", "software", "hostapp", "txu.h")).read()
+    hh = open(os.path.join(HERE, "..", "host", "app", "lib", "txu.h")).read()
     check(int(re.search(r"#define TXU_IFACE_PROVIDED (\d+)u", hh).group(1)) == IFACE_PROVIDED, "TXU_IFACE_PROVIDED = IFACE_PROVIDED")
     check(int(re.search(r"#define TXU_IFACE_NEEDED +(\d+)u", hh).group(1)) == IFACE_NEEDED, "TXU_IFACE_NEEDED = IFACE_NEEDED")
     # the guard's constants are the boot ROM's (host/bootrom/bootrom.c)

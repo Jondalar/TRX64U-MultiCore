@@ -3,7 +3,7 @@
 One application on the lean base (LVGL, Freeze only) that every core without Gideon's Ultimate application runs. This
 build serves no core since T239.3 D61 (Alex, 2026-11-27: "ALL cores switch to the SDK and leave the app"): its core table is empty, every core has an app of its own, linked from the SDK package (`cores/<id>/app/sdk.toml`), and this image is the base of the SDK package. Only the C64 reference core (`trx64g.cor`) runs Gideon's Ultimate application; `trx64u.cor` runs our own application (the VC-20 and the C16/Plus/4 left Gideon's application on 2026-10-22, Alex; the A500 uses the blueprint since T93).
 
-- `src/` the shared services: start and identity (`start.cc`), the hand-over (`host-app/software/hostapp/handover.*`), settings
+- `src/` the shared services: start and identity (`start.cc`), the hand-over (`coreapp/src/handover.*`), settings
   and the `.cfg` format (`settings.cc`, `cfgfile.cc`), the ROM manager (`romfind.cc`, `boot.cc`), the whitelist menu (`menutree.cc`,
   `menuctl.cc`), the video service and Freeze (`video.cc`, `freeze.cc`), the board glue (`hw.cc`, `fm_fs.cc`, `ui.cc`, `run.cc`) and
   `coreapp.cc` (the program).

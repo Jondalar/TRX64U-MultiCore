@@ -1,4 +1,4 @@
-// Host test of the .cfw/.ue2 -> .cor conversion (host-app/software/hostapp/fwconvert.cc, T137 S1, D9) over a RAM disk: the bytes equal what tools/cor_pack.py
+// Host test of the .cfw/.ue2 -> .cor conversion (host/app/lib/fwconvert.cc, T137 S1, D9) over a RAM disk: the bytes equal what tools/cor_pack.py
 // pack_large writes for the same parts (mkconvtest.py makes both), the .cor reads back through the host's own reader, and every way to go wrong leaves no
 // ".part" and no changed target behind.
 //   test_fwconvert <dir of mkconvtest.py>

@@ -1,4 +1,4 @@
-// Host test of delete, copy and move (host-app/software/hostapp/fileops.cc, T139 D1/D2) over a RAM disk with two volumes.
+// Host test of delete, copy and move (coreapp/src/fileops.cc, T139 D1/D2) over a RAM disk with two volumes.
 #include "fileops.h"
 #include "sha256.h"
 #include <stdio.h>

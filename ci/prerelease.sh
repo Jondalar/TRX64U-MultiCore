@@ -13,6 +13,9 @@
 #   - tools/release_check.py zip: the zip holds every file of the bundle;
 #   - tools/check_public_tree.py --allow-trx --files on the bundle and the zip: only trx64u.cor and trx64g.cor may carry what the fourth exception allows.
 # The stage is the bundle and the zip; its SHA256SUMS is the bundle's with a line for the zip added (the one inside the zip cannot name the zip).
+# T279 D6: the bundle of a v* tag (id x.y.z) also carries the routed host checkpoint, trx64host_<x.y.z>_static_routed.dcp (ci/host_dcp.py: the builder's
+# dcp-host-<H> of the package's host, checked against the static_sha of bit-host-<H>), beside the zip and with its own line, not in the zip; without it the
+# tag's pre-release stops (the release must carry it). A DFX core built outside routes against it (docs/dev/core-guide.md, "Building a DFX core outside this repository").
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
@@ -40,9 +43,10 @@ W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
 # made --release: without the cores that are for the pre-release only ([app] release = false: diag) and without their SD folder. Every other pre-release carries them.
 rel=(); [[ "$id" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && rel=(--release)
 sdarg=(); [ ! -d "$P/SD" ] || sdarg=(--sd "$P/SD")
+noticearg=(); for n in "$P"/docs/NOTICE-*; do [ -f "$n" ] && noticearg+=(--notice "$n"); done
 # --bit c64_basic.bit: the host key every .cor is checked against, and the bitstream INSTALL.md describes
 bash "$CI_CODE/tools/make_release_mc.sh" --id "$id" --bit "$P/c64_basic.bit" --app "$P/hostapp.app" --bit-commit "$bitc" --app-commit "$appc" \
-  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
+  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} ${noticearg[@]+"${noticearg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
 D="$W/trx64mc-$id"; ZIP="$W/trx64mc-$id.zip"
 [ -d "$D" ] && [ -s "$ZIP" ] || die "no bundle $D or no zip $ZIP"
 python3 "$CI_CODE/tools/check_release_flash.py" --txu "$txu" --recovery "$D/hostrecovery.bin" --reject "$P/c64_basic.bit" "$D"/trx64host_update_*.cfw "$D"/trx64host_update_*.ue2 \
@@ -51,7 +55,14 @@ python3 "$CI_CODE/tools/release_check.py" zip "$D" "$ZIP" || die "the zip does n
 python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$D" "$ZIP" || die "private content outside trx64u.cor and trx64g.cor"
 rm -rf "$stage"; mkdir -p "$stage"
 cp "$D"/* "$ZIP" "$stage"/
-(cd "$stage" && sha256sum -- "$(basename "$ZIP")" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
+extra=("$(basename "$ZIP")")
+if [ "${#rel[@]}" -gt 0 ]; then
+  dcp="trx64host_${id}_static_routed.dcp"
+  python3 -I "$CI_CODE/ci/host_dcp.py" "$P/manifest.json" "$stage/$dcp" || die "no routed host checkpoint for the release (T279 D6)"
+  python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$stage/$dcp" || die "private content in $dcp"
+  extra+=("$dcp")
+fi
+(cd "$stage" && sha256sum -- "${extra[@]}" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
 echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and trx64mc-$id.zip), every check passed"
 [ -z "${PRERELEASE_NO_PUBLISH:-}" ] || { echo "prerelease: PRERELEASE_NO_PUBLISH set, nothing published"; exit 0; }
 publish_files "$stage"

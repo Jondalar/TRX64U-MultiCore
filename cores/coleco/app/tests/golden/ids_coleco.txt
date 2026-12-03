@@ -1,0 +1,88 @@
+ColecoVision F1/home 0 task:Reset
+ColecoVision F1/home 1 task:Reload ROMs, reset
+ColecoVision F1/home 2 media:coleco.cartridge
+ColecoVision F1/home 3 fixed:10:Save as config...
+ColecoVision F1/home 4 fixed:11:Load config...
+ColecoVision F5/settings 0 set:RAM (at next reset)
+ColecoVision F5/settings 1 set:Title screen
+ColecoVision F5/input 0 set:Joystick ports
+ColecoVision F5/input 1 set:Pad map
+ColecoVision F5/input 2 task:Map buttons, pad 1
+ColecoVision F5/input 3 task:Map buttons, pad 2
+ColecoVision F8/expert 0 fixed:13:Actions
+ColecoVision F8/expert 1 fixed:6:Restart core
+ColecoVision F8/expert 2 fixed:7:Return to host menu
+ColecoVision F8/expert 3 fixed:13:Network
+ColecoVision F8/expert 4 fixed:9:WiFi
+ColecoVision F8/expert 5 fixed:13:Support
+ColecoVision F8/expert 6 fixed:8:Bug report
+ColecoVision F8/expert 7 fixed:17:Keys and help
+ColecoVision F8/expert 8 fixed:13:Reset
+ColecoVision F8/expert 9 fixed:5:Reset to host defaults
+ColecoVision F8/expert 10 fixed:13:Status
+ColecoVision F8/expert 11 info:Build
+ColecoVision F8/expert 12 info:ROMs
+ColecoVision F8/expert 13 info:Libraries
+Record Core F1/home 0 task:Reset
+Record Core F1/home 1 task:Reload ROMs, reset
+Record Core F1/home 2 task:Task 4
+Record Core F1/home 3 task:Task 5
+Record Core F1/home 4 task:Task 6
+Record Core F1/home 5 task:Task 7
+Record Core F1/home 6 task:Task 8
+Record Core F1/home 7 task:Task 9
+Record Core F1/home 8 task:Task 10
+Record Core F1/home 9 task:Task 11
+Record Core F1/home 10 task:Task 12
+Record Core F1/home 11 task:Task 13
+Record Core F1/home 12 task:Task 15
+Record Core F1/home 13 media:test.slot
+Record Core F1/home 14 media:test.slot
+Record Core F1/home 15 media:test.slot
+Record Core F1/home 16 task:Save a copy
+Record Core F1/home 17 task:Make a blank
+Record Core F1/home 18 fixed:10:Save as config...
+Record Core F1/home 19 fixed:11:Load config...
+Record Core F5/settings 0 set:Freeze mode
+Record Core F5/settings 1 set:Sound
+Record Core F5/settings 2 set:Drive
+Record Core F5/settings 3 set:Disk swap delay
+Record Core F5/settings 4 set:RAM (at next reset)
+Record Core F5/settings 5 set:Title screen
+Record Core F5/video 0 set:Picture
+Record Core F5/video 1 set:Scale
+Record Core F5/video 2 set:Smoothing
+Record Core F5/audio 0 set:Volume
+Record Core F5/audio 1 set:Tone
+Record Core F5/input 0 set:Joystick ports
+Record Core F5/input 1 set:Pad map
+Record Core F7/settings 0 fixed:13:Storage
+Record Core F7/settings 1 set:Persist medium mounts
+Record Core F7/settings 2 set:Enter Home on Startup
+Record Core F7/settings 3 set:Home Directory
+Record Core F7/settings 4 fixed:13:Menu
+Record Core F7/settings 5 set:Menu opens at
+Record Core F7/settings 6 fixed:13:Hotkeys
+Record Core F7/settings 7 fixed:16:Hotkeys
+Record Core F7/hotkeys 0 set:Hotkey modifier
+Record Core F7/hotkeys 1 set:Hotkey menu
+Record Core F7/hotkeys 2 set:Hotkey volume up
+Record Core F7/hotkeys 3 set:Hotkey volume down
+Record Core F7/hotkeys 4 set:Hotkey reset
+Record Core F7/hotkeys 5 set:Hotkey swap joystick
+Record Core F7/hotkeys 6 set:Hotkey picture mode
+Record Core F7/hotkeys 7 set:Hotkey Do it
+Record Core F8/expert 0 fixed:13:Actions
+Record Core F8/expert 1 fixed:6:Restart core
+Record Core F8/expert 2 fixed:7:Return to host menu
+Record Core F8/expert 3 fixed:13:Network
+Record Core F8/expert 4 fixed:9:WiFi
+Record Core F8/expert 5 fixed:13:Support
+Record Core F8/expert 6 fixed:8:Bug report
+Record Core F8/expert 7 fixed:17:Keys and help
+Record Core F8/expert 8 fixed:13:Reset
+Record Core F8/expert 9 fixed:5:Reset to host defaults
+Record Core F8/expert 10 fixed:13:Status
+Record Core F8/expert 11 info:Build
+Record Core F8/expert 12 info:ROMs
+Record Core F8/expert 13 info:Libraries

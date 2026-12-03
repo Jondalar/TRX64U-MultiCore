@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the T84 host boot app (host-app) into
-# host-app/target/u64ii/riscv/hostapp/result/hostapp.{bin,elf}
+# Build the recovery program (T265) of the host app, host-app/target/u64ii/riscv/hostrecovery/result/recovery_slot.app, with the libraries (lwip, lvgl). The host app itself is no build
+# of this tree since T239.6: it is linked from the SDK package (host/app/sdk.toml, tools/sdk_core_app.sh; ci/trxapps.sh, ci/lane.sh host build).
 # with riscv32-unknown-elf-gcc from the 1541ultimate build image (u64-build-env,
 # Apple's container CLI), like tools/build_bootrom.sh. nice-d, one job.
 #
@@ -24,6 +24,4 @@ git config --global --add safe.directory /trx || true
 # T265 P2: the recovery program first: the host app links its slot image
 make -C $H/u64ii/riscv/hostrecovery gitinfo
 nice -n 15 make -j'"$JOBS"' -C $H/u64ii/riscv/hostrecovery "$@"
-make -C $H/u64ii/riscv/hostapp gitinfo
-nice -n 15 make -j'"$JOBS"' -C $H/u64ii/riscv/hostapp "$@"
 ' bash "$@"

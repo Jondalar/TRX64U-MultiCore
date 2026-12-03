@@ -1,4 +1,4 @@
-// Host test of the .cfw reader and the DDR2 address map (T115 S1, S2): host-app/software/hostapp/cfw.cc over synthetic
+// Host test of the .cfw reader and the DDR2 address map (T115 S1, S2): host/app/lib/cfw.cc over synthetic
 // images that reproduce the two layouts measured on 2026-10-21 (Gideon's 3.15a and the TRX64U rc1 release), byte for byte
 // where it matters: the offsets of the .bit files and of the application record, the header sizes, the IDCODEs, the decoys.
 //   test_cfw                  the vectors

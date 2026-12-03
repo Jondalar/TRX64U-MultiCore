@@ -1,0 +1,18 @@
+# The Defender core of TRX64U-MultiCore as the core application sees it in ue2emu (the layout of cores/nes/app/ue2emu.toml). Registers from cores/defender/app/gateware.toml
+# (cores/defender/rtl/trx/def_regs.vhd). Read by step 12 of the matrix (tools/ue2emu_core.py profile, T239.5 D13).
+name = "defender"
+id = "DEFN"                  # def_regs.vhd: id := x"4E464544", bytes "DEFN", byte 0 first
+board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
+
+[regs]
+0x005 = 0x02                 # CAPS2 (def_regs.vhd): b1 BUILD
+0x0A0 = 0x00                 # CTRL (def_regs.vhd, reset 0x00); the app's init sets b0 HOLD
+0x0C6 = 0xD0                 # FB_BASE 0x01D00000 (def_regs.vhd, its reset value, little endian)
+0x0C7 = 0x01
+0x0CA = 0x10                 # FB_STRIDE 0x00100000
+
+[handover]
+core = "Defender"            # the manifest's name
+id = "defender"              # core.toml id
+path = "/Usb0/cores/defender.cor"
+video = "1080p"
