@@ -1,0 +1,17 @@
+# The ColecoVision core of TRX64U-MultiCore as the core application sees it in ue2emu (the layout of cores/apple2/app/ue2emu.toml). Registers from
+# cores/coleco/rtl/trx/coleco_regs.v (cores/coleco/app/gateware.toml). Read by step 12 of the matrix (tools/ue2emu_core.py profile, T239.5 D13).
+name = "coleco"
+id = "COLV"                  # coleco_regs.v: the bytes "COLV", byte 0 first
+board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
+
+[regs]
+0x0A0 = 0x00                 # CTRL (coleco_regs.v, reset 0x00); the app's init sets b0 HOLD
+0x0C6 = 0xD0                 # FB_BASE 0x01D00000 (coleco_regs.v, its reset value, little endian)
+0x0C7 = 0x01
+0x0CA = 0x10                 # FB_STRIDE 0x00100000 (coleco_regs.v)
+
+[handover]
+core = "ColecoVision"        # the manifest's name
+id = "coleco"                # core.toml id
+path = "/Usb0/cores/coleco.cor"
+video = "1080p"

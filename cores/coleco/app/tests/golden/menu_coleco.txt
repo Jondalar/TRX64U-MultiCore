@@ -17,10 +17,10 @@ area F3 Library
 area F5 COLECO
   tab 1 COLECO
     setting RAM = 1 KB (ColecoVision) | 8 KB | 32 KB (Super Game Module) (default 1 KB (ColecoVision), at next reset)
-    setting Joystick ports = Player 1 = port 2 | Player 1 = port 1 (default Player 1 = port 2, live)
-    setting Pad map = Default | Custom (default Default, live)
     setting Title screen = Skip | Show (default Skip, live)
   tab 2 Input
+    setting Joystick ports = Normal | Swapped (default Normal, live)
+    setting Pad map = Default | Custom (default Default, live)
     task Map buttons, pad 1
     task Map buttons, pad 2
 area F8 System (shifted)

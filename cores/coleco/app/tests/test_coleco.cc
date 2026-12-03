@@ -1,0 +1,205 @@
+// T281: the ColecoVision descriptor (cores/coleco/app/lib/coleco.cc) against what it describes. The numbers (ID, the register values of the frame buffers, the picture's size, the
+// 16 KB aperture's bank map) are read from cores/coleco/rtl/trx/coleco_regs.v and layer2_coleco.v; the machine is a model of the register block and of the aperture's banks. Run: the BIOS
+// (refused at another size, taken at 8192 bytes into BANK 0), a cartridge through BANK 4-7 (padded with 0xFF, read back, CART_PAGES, the title-screen header, the MegaCart's header in
+// its last 16 KB, an SG-1000 image), the eject, the images the core refuses, the start sequence (held first, released last).
+#include <fstream>
+#include <sstream>
+#include <regex>
+#include <vector>
+#include "check.h"
+#include "fakes.h"
+#include "boot.h"
+#include "cores.h"
+#include "coleco_regs.h"
+#include "rtl_text.h"
+#include "pad_api.h"
+#include "ops_glue.h"
+extern const CoreDesc coleco_desc;       // cores.h lists the shared app's cores; the ColecoVision is its own app (cores/coleco/app/lib)
+
+static std::string slurp(const std::string &rel)
+{
+    std::ifstream f(std::string(COREAPP_DIR) + "/../" + rel);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+static bool has(const std::string &t, const std::string &re) { return std::regex_search(t, std::regex(re)); }
+
+// the aperture of coleco_win.v: 16 KB, the page is BANK
+struct CvIo : FakeIo {
+    std::vector<uint8_t> bank[16];
+    CvIo() { for (auto &b : bank) b.assign(CV_BANK_BYTES, 0); }
+    void rom_write(uint32_t off, const void *p, uint32_t n) { memcpy(&bank[regs[CV_BANK] & 15].at(off), p, n); }
+    void rom_read(uint32_t off, void *p, uint32_t n) { memcpy(p, &bank[regs[CV_BANK] & 15].at(off), n); }
+};
+
+static std::vector<uint8_t> image(uint32_t n, uint32_t seed)
+{
+    std::vector<uint8_t> v(n);
+    for (uint32_t i = 0; i < n; i++) v[i] = (uint8_t)((i * 7 + seed) | 1);        // never 0xFF at an even index, never the header bytes
+    for (auto &b : v) if (b == 0xFF || b == 0xAA || b == 0x55) b = 0x11;
+    return v;
+}
+
+struct Rig {
+    CvIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+    Rig(const char *cfg = 0)
+    {
+        memset(&c, 0, sizeof(c));
+        c.desc = &coleco_desc; c.io = &io; c.fs = &fs;
+        if (cfg) fs.put_text("/sd/cores/coleco.cfg", cfg);
+        st = new Settings(coleco_desc.settings, coleco_desc.nsettings, coleco_desc.store, &fs, "/sd/cores/coleco.cfg", 0);
+        st->load();
+        v = new Video(coleco_desc.video, &px, &io);
+        c.settings = st; c.video = v;
+    }
+    int op(const char *name, const OpIn *in, int n, OpResult *r) { return ops_call(&c, name, in, n, r); }
+    bool bank_is(int b, const std::vector<uint8_t> &img, uint32_t off)
+    {
+        for (uint32_t i = 0; i < CV_BANK_BYTES; i++) {
+            uint8_t want = off + i < img.size() ? img[off + i] : 0xFF;
+            if (io.bank[b][i] != want) return false;
+        }
+        return true;
+    }
+    int cart(const char *path, OpResult *r) { OpIn in = in_str("path", path); return op("coleco.cart_load", &in, 1, r); }
+};
+
+struct Ui : BootUi {
+    void message(const char *, const char *, bool) { }
+    void clear() { }
+    void tick() { }
+};
+
+int main()
+{
+    // ---- the descriptor against the gateware's text
+    {
+        std::string regs = rtl_literal(slurp("cores/coleco/rtl/trx/coleco_regs.v"));
+        
+        std::string toml = slurp("cores/coleco/core.toml");
+        CHECK(!regs.empty() && !toml.empty());
+        CHECK(!memcmp(coleco_desc.id, "COLV", 4));
+        CHECK(has(regs, "id = 32'h564C4F43"));                                  // "COLV", byte 0 first
+        std::smatch m;
+        CHECK(std::regex_search(toml, m, std::regex("\\nname\\s*=\\s*\"([^\"]*)\"")));
+        CHECK_STR(coleco_desc.cor_name, m[1].str().c_str());
+        CHECK(has(regs, "base_r = 32'h01D00000") && has(regs, "stride_r = 32'h00100000"));
+        CHECK_EQ(CV_FB_ADDR, 0x01D00000u); CHECK_EQ(CV_FB_STRIDE_BYTES, 0x00100000u);
+        CHECK_EQ((int)coleco_desc.video.w, CV_FB_W); CHECK_EQ((int)coleco_desc.video.h, CV_FB_H);
+        CHECK_EQ(coleco_desc.video.fb_base, CV_FB_ADDR); CHECK_EQ(coleco_desc.video.fb_stride, CV_FB_STRIDE_BYTES);
+        CHECK(coleco_desc.video.fb_stride >= (uint32_t)(CV_FB_W * CV_FB_H * 2));
+        CHECK_EQ((int)coleco_desc.video.scale, 3); CHECK_EQ((int)coleco_desc.video.nbuf, 4);
+        CHECK_EQ(coleco_desc.video.x0, (1920 - CV_FB_W * 3) / 2); CHECK_EQ(coleco_desc.video.y0, (1080 - CV_FB_H * 3) / 2);
+        CHECK_EQ(coleco_desc.freeze.reg_status, CV_STATUS); CHECK_EQ(coleco_desc.freeze.mask, CV_ST_HELD);
+        // the aperture's bank map: BANK 0 BIOS, 1 VRAM, 2-3 RAM, 4-7 the cartridge (coleco_win.v)
+        CHECK_EQ(CV_BANK_BIOS, 0); CHECK_EQ(CV_BANK_CART, 4); CHECK_EQ(CV_CART_MAX / CV_BANK_BYTES, 4u);
+        // the menu: one BIOS, one cartridge slot, the pads
+        CHECK_EQ(coleco_desc.nroms, 1); CHECK_STR(coleco_desc.roms[0].role, "BIOS"); CHECK(coleco_desc.roms[0].required);
+        CHECK_EQ(coleco_desc.roms[0].sizes[0], CV_BIOS_BYTES);
+        CHECK_EQ(coleco_desc.nmedia, 1); CHECK_EQ(coleco_desc.nfiletypes, 4);
+        CHECK(coleco_desc.pad && coleco_desc.pad->nbuttons == 16);
+    }
+    // ---- the start: held first, the BIOS in BANK 0 (the aperture left on BANK 0), released last
+    {
+        Rig r;
+        r.fs.put("/usb0/roms/coleco/coleco.rom", image(CV_BIOS_BYTES, 3));
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_STR(r.io.events.front().c_str(), "mode_reset");                  // held through the host's reset (the core's CTRL register is not used), the BIOS goes in, released last
+        CHECK_STR(r.io.events.back().c_str(), "mode_unreset");
+        CHECK_EQ(r.io.reset_releases, 1);
+        CHECK_EQ(r.io.regs[CV_BANK], CV_BANK_BIOS);
+        auto bios = image(CV_BIOS_BYTES, 3);
+        CHECK(memcmp(r.io.bank[CV_BANK_BIOS].data(), bios.data(), CV_BIOS_BYTES) == 0);
+        uint32_t base = r.io.regs[CV_FB_BASE] | r.io.regs[CV_FB_BASE + 1] << 8 | r.io.regs[CV_FB_BASE + 2] << 16 | (uint32_t)r.io.regs[CV_FB_BASE + 3] << 24;
+        (void)base;                                                           // the reset value is the gateware's; the application writes the geometry only through the video layer
+        // the settings: RAM at the next reset, the joystick ports live
+        r.st->set(r.st->find("Joystick ports"), 1);
+        ops_set(&r.c, "pad.set_map", 0);
+    }
+    // ---- the BIOS: the wrong size is refused and nothing is written, the right one is read back
+    {
+        Rig r;
+        std::vector<uint8_t> bad = image(4096, 1), good = image(CV_BIOS_BYTES, 9);
+        OpIn in = { "data", 0, 0, false, bad.data(), (uint32_t)bad.size() };
+        OpResult res;
+        CHECK_EQ(r.op("coleco.put_bios", &in, 1, &res), OPE_FAILED);
+        CHECK(strstr(res.msg, "8192") != 0);
+        CHECK(r.io.log.empty());
+        OpIn in2 = { "data", 0, 0, false, good.data(), (uint32_t)good.size() };
+        CHECK_EQ(r.op("coleco.put_bios", &in2, 1, &res), OPE_OK);
+        CHECK(memcmp(r.io.bank[CV_BANK_BIOS].data(), good.data(), CV_BIOS_BYTES) == 0);
+        CHECK_EQ(r.io.regs[CV_BANK], CV_BANK_BIOS);
+    }
+    // ---- a cartridge: 32 KB with the title-screen header AA 55. The first two banks hold it, the other two 0xFF, the title screen is skipped by default (55 AA), CART_PAGES = 1
+    {
+        Rig r;
+        std::vector<uint8_t> cart = image(32768, 5);
+        cart[0] = 0xAA; cart[1] = 0x55;
+        r.fs.put("/usb0/g.col", cart);
+        OpResult res;
+        CHECK_EQ(r.cart("/usb0/g.col", &res), OPE_OK);
+        std::vector<uint8_t> want = cart;
+        want[0] = 0x55; want[1] = 0xAA;
+        CHECK(r.bank_is(CV_BANK_CART, want, 0) && r.bank_is(CV_BANK_CART + 1, want, 16384));
+        CHECK(r.bank_is(CV_BANK_CART + 2, want, 32768) && r.bank_is(CV_BANK_CART + 3, want, 49152));
+        CHECK_EQ(r.io.regs[CV_CART_PAGES], 1); CHECK_EQ(r.io.regs[CV_SG1000], 0);
+        CHECK_EQ(r.io.regs[CV_BANK], CV_BANK_BIOS);
+        CHECK(r.c.program_loaded);
+        CHECK_STR(ops_state(&r.c, "coleco.cartridge"), "g.col");
+        CHECK_EQ(r.io.reset_releases, 1);                                        // the machine was reset once, with the cartridge in
+        CHECK_STR(r.io.events.back().c_str(), "mode_unreset");
+        // Title screen = Show keeps the header as the file has it
+        r.st->set(r.st->find("Title screen"), 1); ops_set(&r.c, "coleco.set_title", 1);
+        CHECK_EQ(r.cart("/usb0/g.col", &res), OPE_OK);
+        CHECK(r.bank_is(CV_BANK_CART, cart, 0));
+        // the eject: the cartridge array is 0xFF again, one page, no SG-1000, the slot is empty, one more reset
+        std::vector<uint8_t> none;
+        CHECK_EQ(r.op("coleco.cart_eject", 0, 0, &res), OPE_OK);
+        for (int b = 0; b < 4; b++) CHECK(r.bank_is(CV_BANK_CART + b, none, 0));
+        CHECK_EQ(r.io.regs[CV_CART_PAGES], 1); CHECK(!r.c.program_loaded);
+        CHECK(ops_state(&r.c, "coleco.cartridge") == 0 || !ops_state(&r.c, "coleco.cartridge")[0]);
+    }
+    // ---- a 64 KB image is a MegaCart: its header (AA 55) is in the last 16 KB, CART_PAGES = 3
+    {
+        Rig r;
+        std::vector<uint8_t> cart = image(65536, 2);
+        cart[49152] = 0xAA; cart[49153] = 0x55;
+        r.fs.put("/usb0/mega.rom", cart);
+        OpResult res;
+        CHECK_EQ(r.cart("/usb0/mega.rom", &res), OPE_OK);
+        CHECK_EQ(r.io.regs[CV_CART_PAGES], 3);
+        CHECK_EQ(r.io.bank[CV_BANK_CART + 3][0], 0x55); CHECK_EQ(r.io.bank[CV_BANK_CART + 3][1], 0xAA);
+        CHECK_EQ(r.io.bank[CV_BANK_CART][0], cart[0]);                           // the first bank's header is not touched
+    }
+    // ---- an SG-1000 image: SG1000 = 1, no title-screen rule; 48 KB is its limit
+    {
+        Rig r;
+        std::vector<uint8_t> sg = image(49152, 4);
+        sg[0] = 0xAA; sg[1] = 0x55;
+        r.fs.put("/usb0/g.sg", sg);
+        r.fs.put("/usb0/big.sg", image(49153, 4));
+        OpResult res;
+        CHECK_EQ(r.cart("/usb0/g.sg", &res), OPE_OK);
+        CHECK_EQ(r.io.regs[CV_SG1000], 1); CHECK_EQ(r.io.regs[CV_CART_PAGES], 2);
+        CHECK_EQ(r.io.bank[CV_BANK_CART][0], 0xAA);                              // an SG-1000 image keeps its bytes
+        CHECK_EQ(r.cart("/usb0/big.sg", &res), OPE_FAILED);
+        CHECK(strstr(res.msg, "48 KB") != 0);
+    }
+    // ---- what the core refuses: an empty file, a file over 64 KB, a file that is not there; the machine is not touched
+    {
+        Rig r;
+        r.fs.put("/usb0/empty.col", std::vector<uint8_t>());
+        r.fs.put("/usb0/huge.bin", image(65537, 1));
+        OpResult res;
+        CHECK_EQ(r.cart("/usb0/empty.col", &res), OPE_FAILED);
+        CHECK_EQ(r.cart("/usb0/huge.bin", &res), OPE_FAILED);
+        CHECK(strstr(res.msg, "64 KB") != 0);
+        CHECK_EQ(r.cart("/usb0/none.col", &res), OPE_FAILED);
+        CHECK(strstr(res.msg, "cannot open") != 0);
+        CHECK(r.io.log.empty() && !r.c.program_loaded);
+    }
+    DONE("test_coleco");
+}

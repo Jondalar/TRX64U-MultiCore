@@ -1,5 +1,5 @@
-// The ColecoVision descriptor (generic application). The BIOS (8 KB, from the stick, never in the repository) goes through the 16 KB ROM aperture
-// with BANK 0; a cartridge image (.col / .rom / .bin, up to 64 KB, MegaCart paging from 64 KB) or an SG-1000 image (.sg, up to 48 KB) goes
+// The ColecoVision descriptor (T281: the tables are the same as desc.toml's, which the generic application builds the record from; the code is here). The BIOS (8 KB, from the stick, never in the repository) goes through the 16 KB ROM aperture
+// with BANK 0; a cartridge image (.col / .rom / .bin, up to 64 KB; an image of 64 KB is a MegaCart, its header is in the last 16 KB) or an SG-1000 image (.sg, up to 48 KB) goes
 // through BANK 4-7, padded with 0xFF, read back, then the machine is reset. Settings: RAM size (1 KB, 8 KB, 32 KB for the Super Game Module),
 // the joystick ports, the USB pads' map, and the BIOS title screen (skipped by default: the loader turns the cartridge's AA 55 header into 55 AA,
 // the test-cartridge header the BIOS starts at once; the image file is not changed). USB pads (pad.h): a 16-bit word per player in CV_PAD1/2. The register block is cores/coleco/rtl/trx/coleco_regs.v.
@@ -34,7 +34,7 @@ static ColecoState *cv_state(CoreCtx *c)
 // ---- settings ------------------------------------------------------------------------------------------------------------------
 #define KEY_RAM "RAM (at next reset)"
 static const char *const ram_names[] = { "1 KB (ColecoVision)", "8 KB", "32 KB (Super Game Module)" };
-static const char *const joy_names[] = { "Player 1 = port 2", "Player 1 = port 1" };
+static const char *const joy_names[] = { "Normal", "Swapped" };   // T157 D1: Normal = player 1 on the C64 port 2
 static const RegBind b_ram = { CV_RAM_MODE, 0, 3, 0 };
 static const RegBind b_joy = { CV_JOY_SWAP, 0, 1, 0 };
 static const char *const padmap_names[] = { "Default", "Custom" };
@@ -43,8 +43,8 @@ static const ArgSpec int01_arg[] = { ARG_INT("value", 0, 1) };
 static int op_title(CoreCtx *c, const OpArgs &a, OpOut &) { cv_state(c)->show_title = a.i(0) == 1; return OPE_OK; }
 static const Setting settings[4] = {
     { KEY_RAM, ram_names, 3, 0, WHEN_RESET, 0, &b_ram, 0, 0, 0, 0, "RAM" },
-    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy },
-    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" },
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
     { "Title screen", title_names, 2, 0, WHEN_LIVE, "coleco.set_title" },
 };
 
@@ -158,6 +158,13 @@ static int cart_load(CoreCtx *c, const char *path, char *msg, int msglen)
         skipped = true;
     }
     if (cart_put(c, img, n, msg, msglen)) {
+        // the array holds part of the new image and part of the old one: the old cartridge is gone, the slot is empty
+        st->cart = false;
+        st->sg = false;
+        st->cart_name[0] = 0;
+        st->cart_path[0] = 0;
+        c->program_loaded = false;
+        mount_notify(c, 0);
         return 1;
     }
     c->io->wr(CV_CART_PAGES, (uint8_t)(((n - 1) >> 14) & 0x3F));
@@ -229,7 +236,7 @@ static const MediaSlot media[] = {
 };
 
 static const MemRegion cv_mem_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "Z80 memory" } };
-static const MemMap cv_mem = { cv_mem_regions, 1, true, 0 };
+static const MemMap cv_mem = { cv_mem_regions, 1, false, 0 };   // no I/O under the RAM window: nothing to switch off
 
 static void cv_register(OpRegistry &r)
 {
