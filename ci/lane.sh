@@ -85,7 +85,11 @@ host)
       t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
       mkdir -p "$o/sdk"
       HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps $ROOT/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$o/sdk"
-      python3 -I "$ROOT/tools/check_app_size.py" "$o/sdk/host.app" ;;
+      python3 -I "$ROOT/tools/check_app_size.py" "$o/sdk/host.app"
+      # and the emulator build of it (HOSTAPP_EMU_FLASH), which the host-emu job runs tests/hostapp/emu_host.sh on beside the old build's
+      mkdir -p "$HANDOFF/host-sdk-emu"
+      APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps $ROOT/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$HANDOFF/host-sdk-emu"
+      cp "$HANDOFF/host-sdk-emu/host.elf" "$o/sdk/hostapp_emu.elf" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 

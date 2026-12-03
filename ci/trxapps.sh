@@ -221,6 +221,11 @@ else
   mkdir -p "$out/hostsdk"
   HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out $B/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk"
   python3 -I "$B/tools/check_app_size.py" "$out/hostsdk/host.app"
+  # the same with HOSTAPP_EMU_FLASH (only flashfw.cc reads it) for the emulator: hostsdk_emu/ is an images directory of tests/hostapp/emu_host.sh (hostapp_emu.elf, coreapp.elf, coreapp.app)
+  mkdir -p "$out/hostsdk_emu"
+  APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out $B/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk_emu"
+  mv "$out/hostsdk_emu/host.elf" "$out/hostsdk_emu/hostapp_emu.elf"; rm -f "$out/hostsdk_emu/host.app" "$out/hostsdk_emu/host.map"
+  cp "$out/coreapp.elf" "$out/coreapp.app" "$out/hostsdk_emu/" 2>/dev/null || cp "$H/u64ii/riscv/coreapp/result/coreapp.elf" "$H/u64ii/riscv/coreapp/result/coreapp.app" "$out/hostsdk_emu/"
   fi
   if [ -z "$only" ]; then
   # T239.3 V-4 (S11): the app of each core of SDK_OWN_APPS, linked from the unpacked package alone against its TOML A and TOML B; the check of its link map is in the script. coreapps/<core>.app is the

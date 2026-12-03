@@ -1014,6 +1014,15 @@ jobs:
           cp "$CI_HANDOFF/host/hostapp_emu.elf" "$CI_HANDOFF/deliver/$HOST_EMU_CORE.elf" "$img/"
           rc=0; EMU_OWN_APP="$HOST_EMU_CORE" UE2EMU_KIT="$RUNNER_TEMP/kit" tests/hostapp/emu_host.sh "$img" "$RUNNER_TEMP/emu-out" || rc=$?
           [ "$rc" -eq 0 ] || { echo "LANE RED: host emu: tests/hostapp/emu_host.sh exit $rc (77: nothing ran)"; exit 1; }
+      - name: 12 Emulator tests on the host app linked from the SDK (T239.6 S7, D8: the same flows, the other build)
+        if: steps.dl.outcome == 'success'
+        shell: bash
+        run: |
+          set -eu
+          img="$RUNNER_TEMP/emu-img-sdk"; mkdir -p "$img"
+          cp "$CI_HANDOFF/host/sdk/hostapp_emu.elf" "$CI_HANDOFF/deliver/$HOST_EMU_CORE.elf" "$img/"
+          rc=0; EMU_OWN_APP="$HOST_EMU_CORE" UE2EMU_KIT="$RUNNER_TEMP/kit" tests/hostapp/emu_host.sh "$img" "$RUNNER_TEMP/emu-out-sdk" || rc=$?
+          [ "$rc" -eq 0 ] || { echo "LANE RED: host emu on the SDK build: tests/hostapp/emu_host.sh exit $rc (77: nothing ran)"; exit 1; }
       - name: Emulator output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

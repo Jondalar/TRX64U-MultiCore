@@ -17,6 +17,7 @@ BASE        := $(SDK)/base
 INCDIRS     := $(addprefix $(BASE)/inc/,$(shell cat $(BASE)/incdirs.txt))
 PATH_INC    := -I. -Idrv -Ilib $(addprefix -I,$(INCDIRS))
 OPTIONS     += -include appsizes.h
+OPTIONS     += $(APP_EXTRA)       # more options from the environment (the host's emulator build: -DHOSTAPP_EMU_FLASH, T239.6 D8)
 # the sources of the cores that ship with the shared app (coreapp/cores/) are not part of an app unless its TOML B says so ([app] base_sources); the libraries' sources are named by LIB_SRCS
 IS_CORE      = $(filter src/coreapp/cores/%,$1)
 SIZED_CORE   = $(foreach s,$(SIZED_SRCS),$(if $(call IS_CORE,$(s)),$(if $(filter $(notdir $(s)),$(BASE_SOURCES)),$(s)),$(s)))

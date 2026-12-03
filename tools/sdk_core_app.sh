@@ -48,7 +48,7 @@ python3 -I "$P/tools/app_build.py" build "${args[@]}" --dry-run || fail "app_bui
 [ -s "$W/out/drv/drvtab.h" ] && [ -s "$W/out/lib/libtab_table.cc" ] && [ -s "$W/out/io.ld" ] || fail "the generated files of the app are missing"
 if [ -n "$nolink" ]; then echo "sdk_core_app: $core: generated, not linked (--no-link)"; exit 0; fi
 command -v "${RV}gcc" >/dev/null 2>&1 || fail "no ${RV}gcc: the app of $core is linked with the compiler of the build image"
-env -i PATH="$PATH" HOME="$W" LANG=C python3 -I "$P/tools/app_build.py" build "${args[@]}" >"$W/link.log" 2>&1 || { tail -40 "$W/link.log" >&2; fail "the link of the app of $core"; }
+env -i PATH="$PATH" HOME="$W" LANG=C ${APP_EXTRA:+APP_EXTRA="$APP_EXTRA"} python3 -I "$P/tools/app_build.py" build "${args[@]}" >"$W/link.log" 2>&1 || { tail -40 "$W/link.log" >&2; fail "the link of the app of $core"; }
 [ -s "$W/out/app.bin" ] && [ -s "$W/out/app.map" ] || fail "app.bin or app.map missing"
 # what the package gave and what the repository gave: the base came from the package alone (no dependency file names the repository's own base), only the core's sources are the repository's
 if grep -l -F -e "$ROOT/coreapp/" -e "$ROOT/app/" -e "$ROOT/uicore/" "$W"/out/obj/*.d 2>/dev/null; then fail "the build of $core read a source or header of the repository's base: it was not made from the package alone"; fi
@@ -67,5 +67,5 @@ cp "$W/out/app.map" "$out/$core.map"
 # T239.5 (the emulator step of a core lane): the ELF of the link, whose symbols ue2emu reads for the app (tests/coreapp/emu/core_round.sh)
 [ -s "$W/out/app.elf" ] || fail "app.elf missing"
 cp "$W/out/app.elf" "$out/$core.elf"
-blocks="$(tr '\n' ' ' < "$W/out/blocks.txt" 2>/dev/null || true)"
+blocks="$({ tr '\n' ' ' < "$W/out/blocks.txt"; } 2>/dev/null || true)"
 echo "sdk_core_app: ok: $core: $(wc -c < "$out/$core.app" | tr -d ' ') bytes from trx64-sdk-$(sed -n 's/^sdk //p' "$P/VERSION"), blocks: ${blocks:-the TOML A}, link map checked"

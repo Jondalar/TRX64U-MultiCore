@@ -130,6 +130,8 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     {
       printf '#!/bin/bash\ncd "%s" || exit 1\nrc=0\nexport EMU_OUT="%s/.dev-out/emu"\n' "$abs" "$abs"
       [ -z "$host_touched" ] || printf 'tests/hostapp/emu_host.sh "%s/.dev-out/trxapps" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
+      # T239.6 D8: the same flows on the host app linked from the SDK package (ci/trxapps.sh: hostsdk_emu/)
+      [ -z "$host_touched" ] || printf '[ ! -d "%s/.dev-out/trxapps/hostsdk_emu" ] || tests/hostapp/emu_host.sh "%s/.dev-out/trxapps/hostsdk_emu" "%s/.dev-out/emu/host-sdk" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs" "$abs"
       printf 'exit $rc\n'
     } | ssh "$host" "cat > $tree/.dev-emu.sh"
     echo "=== dev.sh $mode: emulator scripts on $host (ue2emu in the container image $(grep -o 'UE2EMU_IMAGE:-[^}]*' ci/lib.sh | head -1 | cut -d- -f2))"
