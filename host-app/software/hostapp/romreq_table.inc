@@ -7,6 +7,7 @@
     { "Apple IIe", "apple2", "System ROM", "apple2e.rom", { 16384, 0, 0 }, 1, 0 },
     { "Apple IIe", "apple2", "Video ROM", "apple2e-video.rom", { 8192, 0, 0 }, 1, 0 },
     { "Apple IIe", "apple2", "Disk II ROM", "diskii.rom", { 256, 0, 0 }, 0, 0 },
+    { "Defender", "defender", "Defender", "defender.rom", { 36864, 0, 0 }, 1, 0 },
     { "ZX Spectrum 48K / 128K", "zx", "48K ROM", "48.rom", { 16384, 0, 0 }, 0, 1 },
     { "ZX Spectrum 48K / 128K", "zx", "128K ROM", "128.rom", { 32768, 0, 0 }, 0, 2 },
     { "Amstrad CPC 464 / 664 / 6128", "cpc", "CPC 464 OS", "os464.rom", { 16384, 0, 0 }, 0, 1 },

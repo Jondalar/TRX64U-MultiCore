@@ -1169,7 +1169,7 @@ static void hotkey_learn(const char *out)
             for (int i = 0; i < r.m->rows(); i++) {
                 std::string l, v; bool a;
                 ux_rowtext(r, i, &l, &v, &a);
-                if (l == "Hotkeys" && !v.empty()) { select_row(r, i); break; }       // the entry has a value; a section heading of the same name has none (T280: the TI-99/4A's tab starts with it)
+                if (l == "Hotkeys" && a && !v.empty()) { select_row(r, i); break; }   // an entry that has a value; a section heading of the same name has none (T280: the TI-99/4A tab starts with it; T282)
             }
             r.m->key(KEY_RETURN);
             CHECK(r.m->rows() >= 3 && std::string(r.m->title()) != "Input");

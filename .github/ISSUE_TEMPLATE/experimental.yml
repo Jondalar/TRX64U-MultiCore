@@ -42,6 +42,7 @@ body:
         - c64scpu - C64 with SuperCPU
         - coleco - ColecoVision
         - cpc - Amstrad CPC 464 / 664 / 6128
+        - defender - Defender (arcade)
         - neogeo - SNK Neo Geo
         - nes - Nintendo Entertainment System
         - pet - Commodore PET

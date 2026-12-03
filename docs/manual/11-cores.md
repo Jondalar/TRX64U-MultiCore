@@ -388,3 +388,13 @@ made.
 11.22.3 Settings (F5): `32K RAM card` (`Off`, `On`; default `On`, at next reset), `CPU speed` (`Normal (3 MHz)`, `Fast`; default `Normal (3 MHz)`), `Joystick ports` (`Normal`, `Swapped`; Input tab). F1: `Reset`, `Reload ROMs, reset`. The picture is 280 x 240 pixels, shown at the Scale setting of the video rows.
 
 11.22.4 Keyboard, by what is printed on the C64 keys: `Shift`+`2` is `"`, `Shift`+`7` is `'`, `Shift`+`8` and `Shift`+`9` are `(` and `)`, `Shift`+`/` is `?`, `Shift`+`:` and `Shift`+`;` are `[` and `]`; `C=` is FCTN (`C=`+`P` is also `"`), `CTRL` is CTRL, the left arrow is QUIT (FCTN+`=`), `DEL` and `Shift`+`DEL` are DEL and INS, `HOME` is BEGIN, `RUN/STOP` is CLEAR, the cursor keys are FCTN+`S`, `D`, `E`, `X`. The hotkeys of 11.1.14 take `C=`+`CTRL` as the modifier, because `CTRL` is a typing key on the TI.
+
+## 11.23 Defender (experimental, community core)
+
+Williams Defender (1980) as an arcade core: Dar's machine from the MiSTer Arcade-Defender core, ported by OldMan2525 (T282). The machine's files carry Dar's terms (educational and non-commercial use, no ROMs); see `cores/defender/DAR-NOTICE`.
+
+11.23.1 ROM in `cores/defender/roms/`: `defender.rom`, exactly 36,864 bytes (a file of another size is refused with its size). It is the image of the MiSTer MRA file of Defender (Red Label): the program ROMs, the two colour decoder PROMs, the CMOS defaults and the sound ROM. Make it from your own MAME set with `cores/defender/tools/make_defender_rom.py` (12.3.4). The core has no disk, no tape and no file type: the game starts from the ROM image.
+
+11.23.2 Settings (F5), live: tab `Video`: `Flip picture` (`Off`, `On`; the machine's cocktail input). Tab `Input` (11.1.12a): `Pad map` (`Default`, `Custom`), `Map buttons, pad 1`, `Map buttons, pad 2`. F1 (Home): `Reset`, `Reload ROM, reset`.
+
+11.23.3 Controls. Keyboard: **SPACE** fire; **A** / **Z** up / down; joystick left / right thrust that way and reverse first when the ship faces the other way; **.** thrust, **,** reverse; **B** smart bomb, **H** hyperspace, **1** / **2** start, **5** or **F7** coin, **F1** advance, **F3** auto up, **F5** high-score reset. USB pads (two players): A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin, stick or D-pad to move; `Map buttons` changes them.

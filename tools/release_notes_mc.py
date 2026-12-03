@@ -89,6 +89,9 @@ CORES = [
          files="`apple2e.rom` 16,384, `apple2e-video.rom` 8,192, `diskii.rom` 256 bytes",
          needed="the first two; the third for any floppy",
          sources="cores/apple2/app/lib/apple2.cc (roms); cores/apple2/app/desc.toml"),
+    dict(id="defender", match=("defender",), title="Defender", folder="defender",
+         files="`defender.rom` 36,864 bytes", needed="the one file",
+         sources="cores/defender/app/lib/defender.cc (roms); cores/defender/app/desc.toml"),
     dict(id="coleco", match=("colecovision",), title="ColecoVision (and Sega SG-1000)", folder="coleco",
          files="`coleco.rom` 8,192 bytes (the console's BIOS; also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`)", needed="the BIOS",
          sources="cores/coleco/app/desc.toml ([[rom]]); cores/coleco/app/lib/coleco_regs.h (CV_BIOS_BYTES)"),
@@ -241,6 +244,13 @@ PARAS = {
     "nes": [
         "Needs **no ROM**. A `.nes` file carries its own program; start it from the core's file browser.",
     ],
+    "defender": [
+        "Needs one file in `cores/defender/roms/`: `defender.rom`, exactly 36,864 bytes (a file of another size is refused with its size).",
+        "It is the image of the MiSTer Defender (Red Label) core: the program ROMs, the two colour decoder PROMs, the CMOS defaults and the sound ROM in the order of the MRA file.",
+        "Where to get it: **there is no free legal source for the Defender ROMs.** Make it from your own copy of the MAME set and the MiSTer MRA file with `cores/defender/tools/make_defender_rom.py`",
+        "in the source repository (`python3 make_defender_rom.py \"Defender (Red Label).mra\" defender.zip defender.rom`). We cannot point you to a download.",
+        "The machine is Dar's Defender core: educational use only, no redistribution of a synthesised file with ROMs. The terms and Alex's permission are in the file `NOTICE-defender` beside the `.cor`.",
+    ],
     "apple2": [
         "Needs `apple2e.rom` (16,384 bytes; a file whose reset vector is not `$FA62` is refused) and",
         "`apple2e-video.rom` (8,192 bytes) in `cores/apple2/roms/`. `diskii.rom` (256 bytes, the Disk II controller ROM)",
@@ -313,6 +323,7 @@ MEDIA = {
     "nes": "`.nes` (Run).",
     "ddt_mandel": "none (no disk, no tape, no file).",
     "ddt_novic": "none (no disk, no tape, no file).",
+    "defender": "none (no disk, no tape, no file): the game starts from its ROM image.",
     "ti99": "none (no cartridge, no disk, no tape: not in this core yet).",
     "diag": "`.toml` test files from `cores/diag/tests/` (a test says what to plug in and press); results go to `cores/diag/results/`.",
     "apple2": "`.dsk` `.do` `.po` `.nib` (Mount D1: and cold start, Mount D1:, Mount D2:).",
