@@ -1915,7 +1915,7 @@ static void update_net(void)
 // The autostart rows only exist while direct boot is off: with it on, the menu does not come up by itself, so there is nothing to count down.
 #define SET_SLOTS HC_SET_SLOTS
 static lv_obj_t *s_box[SET_SLOTS], *s_name[SET_SLOTS], *s_val[SET_SLOTS], *s_help, *s_note;
-static int s_help_top, s_pitch, s_help_y = -1;             // the help line sits under the rows that are shown, not under all slots (T265 P4)
+static int s_help_top, s_pitch, s_help_y = -1;             // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static lv_obj_t *s_mk[SET_SLOTS][4];
 static void fill_snapshot(WebSnapshot *w);
 
@@ -2138,6 +2138,7 @@ static void build_settings(void)
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         if (SET_SLOTS * pitch > avail) {
             pitch = avail / SET_SLOTS;
+            pitch = pitch < 20 ? 20 : pitch;            // not below the row text; a canvas this small is not a mode the host has
             sh = pitch - 3;
         }
     }
