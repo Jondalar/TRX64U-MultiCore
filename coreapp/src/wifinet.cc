@@ -1,5 +1,5 @@
 // T184: see wifinet.h. Everything here goes through Gideon's wifi.cc / wifi_cmd.cc as his menu does (network_esp32.cc, wifi.cc connect_ap); there is no
-// call into esp32.cc's Download / Flash (FLASH_EXTRA_PROTECTION leaves them out of the build).
+// call into esp32.cc's Download / Flash: the ESP32 flashing sources are the host's library esp32, which no core app links (tools/libtab.py privcheck).
 #include "wifinet.h"
 #include "wifi.h"
 #include "wifi_cmd.h"

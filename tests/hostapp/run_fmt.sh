@@ -22,9 +22,9 @@ fi
 JOBS="${JOBS:-4}"
 
 # ---- FatFs with the board's configuration -----------------------------------------------------------------------------------------------------
-# hostapp/ffconf.h = the application's with f_expand on; the bench has no RTOS, so no mutex. Nothing else may differ from the board's file.
+# coreapp/ffconf/ffconf.h = the board's file (every app: the original with the cluster link map and f_expand on); the bench has no RTOS, so no mutex. Nothing else may differ from the board's file.
 sed -E -e '/#include "FreeRTOS.h"/d' -e '/#include "semphr.h"/d' -e 's/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/' \
-    -e 's/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/' "$SW/chan_fat/full/ffconf.h" > "$T/ffc/ffconf.h"
+    -e 's/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/' -e 's/^(#define FF_USE_FASTSEEK)[[:space:]]+0/\1 1/' "$SW/chan_fat/full/ffconf.h" > "$T/ffc/ffconf.h"
 python3 -I - "$SW/chan_fat/full/ffconf.h" "$T/ffc/ffconf.h" <<'PY'
 import re, sys
 def defs(p):
@@ -36,9 +36,9 @@ def defs(p):
     return d
 a, b = defs(sys.argv[1]), defs(sys.argv[2])
 diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-assert diff == ["FF_FS_REENTRANT", "FF_USE_EXPAND"], diff
+assert diff == ["FF_FS_REENTRANT", "FF_USE_EXPAND", "FF_USE_FASTSEEK"], diff
 assert a["FF_FS_EXFAT"] == "1" and a["FF_USE_MKFS"] == "1" and a["FF_MAX_SS"] == "4096" and a["FF_MIN_SS"] == "512" and a["FF_LBA64"] == "0" and a["FF_USE_LABEL"] == "0", a
-print("T111 bench ffconf.h: the board's, but for the RTOS mutex (REENTRANT 0) and f_expand (EXPAND 1, as hostapp/ffconf.h)")
+print("T111 bench ffconf.h: the board's, but for the RTOS mutex (REENTRANT 0) and f_expand and the cluster link map (EXPAND 1, FASTSEEK 1, as coreapp/ffconf/ffconf.h)")
 PY
 
 CXXF=(-std=gnu++14 -w -g -O1 -DU64=2 -DRUNS_ON_PC)

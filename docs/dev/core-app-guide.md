@@ -48,7 +48,7 @@ flowchart LR
   HW <-- "contract ports (247)" --> CG
 ```
 
-- The host application (`host-app/software/hostapp/`) always starts first. It is the boot menu, the file browser, the updater and the loader. It has no
+- The host application (`host/app/lib/`) always starts first. It is the boot menu, the file browser, the updater and the loader. It has no
   descriptor and nothing in it is written for a particular core (section 11).
 - The core application starts when the host has loaded the core. It runs on the same RISC-V processor, replaces the host application in memory and is
   the only software that talks to the core while it runs. A partial core lives in layer 2; a large core (`cor_pack.py pack-large`: records 1, 3, 5,
@@ -237,9 +237,9 @@ it). With a `.cor` path, `rom_scan` reads `roms/` of that folder **alone** (`own
 ROM of a shared device (the 1541) that is searched in the core folder and then in the shared folder.
 
 **The host reads the ROM requirements too.** The host's page *Cores and ROMs* (F8, `coremaint.cc`, the table's only user) shows what a core misses from a
-generated table, `host-app/software/hostapp/romreq_table.inc`, made by `tests/coreapp/gen_romreq.cc` from the core table. A changed `RomSpec` without a
+generated table, `host/app/lib/romreq_table.inc`, made by `tests/coreapp/gen_romreq.cc` from the core table. A changed `RomSpec` without a
 regenerated table is a red test run. A core described by its record names its ROMs in record 6, and the host reads them there (T239.3 P1-6;
-`CmFs::core_roms`, `host-app/software/hostapp/hostfs.cc`).
+`CmFs::core_roms`, `host/app/lib/hostfs.cc`).
 
 ## 6. The Library: file types, actions, tasks, media, libraries
 
@@ -501,7 +501,7 @@ under "Not in this package yet". An SDK core is tested as section 22 says.
 
 ## 11. How the host app differs
 
-`host-app/software/hostapp/` is the **host menu**, one program for all cores. It is the application that always starts on the board (the boot ROM runs it
+`host/app/lib/` is the **host menu**, one program for all cores. It is the application that always starts on the board (the boot ROM runs it
 from flash), shows the boot menu (F1), the file browser (F3), the edit menu (F5), network (F7) and settings (F8), and does what a core application never
 does: reads `.cor` bundles (`cor.cc`), stages and verifies them (`coreboot.cc`: `core_stage`), cuts the old core off with the decoupler, streams the partial
 bitstream through the ICAP, writes the hand-over page and jumps; starts full bitstreams (`cfw.cc`, `legacy*.cc`); updates the host and the host app from a
@@ -579,7 +579,7 @@ header or a comment, and name the RTL lines above each block.
   the record is read. `rtl_check` checks a core block like a base block (D43): one with properties is first checked as a base block, and where that fails
   and the RTL hands every byte to a core port, only the hand-over is checked. `--own-core` and `--core-in-design` are accepted and do nothing.
 - **`[identity]`** names the four characters `id` and the `block` that holds them. A block of the base needs the readable properties `id` and `build`
-  (trx64u: `ident` at 0x101A0000); a block of the core needs none (D39: the host's `gateware/host.toml` names `core_trx_io`, a block of layer 2).
+  (trx64u: `ident` at 0x101A0000); a block of the core needs none (D39: the host's `gateware/host.toml` names `ident`, a block of layer 2).
 - **Check it against the RTL:** `python3 -I <SDK>/tools/rtl_check.py check --design designs/c64_basic --toml-a software/trx64u/gateware/c64_basic.toml
   --maps <SDK>/maps`. An RTL pattern the tool does not know is an error, never a pass. The tool of SDK 0.4.5 stops at the first (`trx_sys.v`'s genvar);
   on `t239.3` it stops that block only, lists every such block, and knows the patterns of `c64_basic`: trx64u's whole TOML A passes with no option
@@ -835,7 +835,7 @@ TRX64-Ultimate: `software/trx64g/` holds this repository's packer as it is (`pac
 - D51: `api->wb` for libraries; `register_medium` from a caller that is no library image gets `SVCWB_E_APP` (section 18).
 - T256 D13: `api->overlay->exit_to_machine` and `goto_screen`; a `goto_screen` with the menu closed opens it, and the place waits until it is open.
 - D43: `rtl_check` checks core blocks like base blocks; `--own-core` and `--core-in-design` are accepted and do nothing. D40: a block may have gaps
-  between its properties. D39: the identity block of `host.toml` is `core_trx_io`, a block of the core. The RTL patterns of `c64_basic` are known:
+  between its properties. D39: the identity block of `host.toml` is `ident`, a block of the core. The RTL patterns of `c64_basic` are known:
   trx64u's whole TOML A passes (P1-3, section 15); its own lint has `lint-src` only until it pins 0.4.6.
 
 **On `t239.3` for 0.4.7:**
