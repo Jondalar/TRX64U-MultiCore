@@ -29,12 +29,12 @@ bind = "fastseek_bind"
 
 [[library]]
 name = "flash"
-sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]
+sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "ftpstate_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "hostvideo_board.cc", "hostwifi_cfg.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]
 headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "fwconvert.h", "fwknown.h", "fwrestore.h", "guard.h", "guardimg.h", "guardnote.h", "host_core_flow_convert.h", "host_core_flow_guard.h", "host_core_flow_restore.h", "known_fw.h", "legacy.h", "ourfw.h", "romreq_table.inc", "txu.h"]
 
 [[library]]
 name = "hostcore"
-sources = ["ftpstate_board.cc", "host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "hostvideo_board.cc", "hostreport.cc", "hostreport_live.cc", "hostwifi_cfg.cc", "hostzip_board.cc"]
+sources = ["host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "hostreport.cc", "hostreport_live.cc", "hostzip_board.cc"]
 headers = ["host_core_flow_fileops.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostreport.h", "hostreport_live.h", "hostzip_board.h"]
 
 [[library]]
