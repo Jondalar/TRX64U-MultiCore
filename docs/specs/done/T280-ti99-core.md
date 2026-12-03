@@ -1,6 +1,6 @@
 # T280 — The TI-99/4A core lives in this repository: Rick's PR #102 is imported with his authorship and migrated to the 0.3 SDK app
 
-**Status:** PROPOSED (2026-12-03).
+**Status:** DONE (2026-12-03, merged on Alex's go after the board start).
 **Repo:** TRX64U-MultiCore — `cores/ti99/` (gateware, own SDK app in `cores/ti99/app/`), docs rows (manual, licence, provenance, release notes).
 **Number:** T280 (TODO.md table).
 **Origin:** Alex, 2026-12-03 (translated): "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then
@@ -111,7 +111,7 @@ Verdict: sound as a first port; nothing blocking. Findings (fixed ones marked):
 UX findings (minor, generic app, not TI-specific; Alex's decisions): the F8 ROMs row lists the five file names left-aligned where other status rows are right-aligned (a "5 of 5" badge?);
 `CPU speed` values "Normal (3 MHz)" / "Fast" are unequal; the F3 Library entry exists for a core with no file types and no media (does it show an empty page?); Home repeats the core name and shows "280 x 240, scale 3"; at 480p the F8 ROMs row cuts the five names in the middle ("994a_rom_lb....a_grom1.u501"). Pictures at 480p, 720p and 1080p of F1, F5 (core, video, audio, input) and F8 were opened; nothing else found.
 
-Review of the branch (2026-12-03, one review agent, no blocker): fixed - licence wording of the Mega99 files (no header), manual 11.21.4 and README hotkey text, stale `TRX_CORE` comment, unused stub, the hotkey unit checks every action bit. Left, named: benches do not cover the console ROM path through `ti99_win`, the clkgen `hold` input, IRQ clear / FB_BASE of `tb_regs`; `artix7_hyperphy.v` is read by the `rtl/src/*.v` glob though unused; `ti99_win.v` header text is long; a Verilog range with parameter bounds is read as descending (D8). `tests/rtl_check/test_rtl_check.py` is red on integration at c64scpu (16/71 now) and at the vc20 emit case (5 blocks, 18 properties, identical 16): the pipeline's `rtlchk` lint runs the file because this branch changes it, and went red at c64scpu (three attempts), so both expectations are re-measured in this branch (c64scpu 16/71, vc20 emit 5/18, identical 16); the whole file then passes to its end locally (86 PASS lines). The branch touches neither RTL.
+Review of the branch (2026-12-03, one review agent, no blocker): fixed - licence wording of the Mega99 files (no header), manual 11.22.4 and README hotkey text, stale `TRX_CORE` comment, unused stub, the hotkey unit checks every action bit. Left, named: benches do not cover the console ROM path through `ti99_win`, the clkgen `hold` input, IRQ clear / FB_BASE of `tb_regs`; `artix7_hyperphy.v` is read by the `rtl/src/*.v` glob though unused; `ti99_win.v` header text is long; a Verilog range with parameter bounds is read as descending (D8). `tests/rtl_check/test_rtl_check.py` is red on integration at c64scpu (16/71 now) and at the vc20 emit case (5 blocks, 18 properties, identical 16): the pipeline's `rtlchk` lint runs the file because this branch changes it, and went red at c64scpu (three attempts), so both expectations are re-measured in this branch (c64scpu 16/71, vc20 emit 5/18, identical 16); the whole file then passes to its end locally (86 PASS lines). The branch touches neither RTL.
 
 The lane's render step (`RENDER_CORE=ti99`, step 9) went red in the first pipeline run with the floors copied from DDT (value changes 12, not 18) and with the shared hotkey-learn walk taking the section heading "Hotkeys" for the entry (this core's tab starts with it): floors measured, the walk takes the row that has a value (vc20, zx re-run green). `tests/coreapp/render/run.sh` with `RENDER_CORE=ti99`: 12057 checks, 0 failed.
 
@@ -123,3 +123,8 @@ Q1 boot order (23 provisional, D9). Everything else of the first list is decided
 
 Generic findings for later (not T280's, nothing changed, D10): the F8 ROMs row lists the five file names left-aligned where other status rows are right-aligned (a "5 of 5" badge?); `CPU speed` values
 "Normal (3 MHz)" / "Fast" are unequal; the F3 Library entry exists for a core with no file types and no media; Home repeats the core name and shows "280 x 240, scale 3".
+
+### Board result, 2026-12-03 (Alex)
+- Alex, translated: "Coleco and TI99 ok. Merge." The core starts; with the five MAME `ti99_4a` files the TI title screen ("TEXAS INSTRUMENTS HOME COMPUTER / READY-PRESS ANY KEY TO BEGIN / (c)1981") shows with the colour bars (Alex's photo). Pipeline run 47092160147 green.
+- NOT checked on the board: TI BASIC, keyboard, joystick, sound sign (S9 partly). Left to the testers by Alex's merge decision (deliver fast); S9 stays open as a tester check.
+- The manual section of this core is 11.22 (Coleco took 11.21 on integration first).
