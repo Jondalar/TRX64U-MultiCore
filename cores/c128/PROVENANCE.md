@@ -41,7 +41,7 @@ Not taken: `vdc_peek.vhd` (the MEGA65's HyperRAM/REST window), their `vdcram.v` 
   `dma_win_c128.v`: copy of `cores/c64u/dma_win_c64u.v` that waits for the RAM port's answer.
 - `cart_slot_c64u.v`, `cart_fill_c64u.v`, `slot_port_c64u.v`, `c64_turbo_c64u.v` (T257 D11, 2026-11-23): copies of the files of the same names in `cores/c64u/` (first line names the source; content unchanged), so the C128 reads nothing of the c64u tree for them.
   `cart_slot_c64u.v` and `cart_fill_c64u.v` are read but unused while the define `NO_CART_EMU` is set (the mono build sets it); they stay so the define is switchable.
-- `pot_port.v` (T277, 2026-12-02): TRX64-Ultimate's `cores/trx_sid/rtl/pot_port.v` (U29 D8, `461db43`) byte for byte (sha256 `f3eb1f50...200d08a7`),
+- `pot_port.v` (T277, 2026-12-02): TRX64-Ultimate's `cores/trx_sid/rtl/pot_port.v` (U29 D8, `461db43`), taken byte for byte (sha256 `f3eb1f50...200d08a7`) and changed since (T269 D9, 2026-12-03: the input `port2`, the generator on port 2 while the joystick swap is set; a later sync must carry it),
   ours; port 1's POT lines crossed (X from `cmp[1]`, Y from `cmp[0]`). `cores/c64u/pot_port.v` (the c64scpu's) keeps the old order.
 - `c128_pixw.v`: copy of `cores/c264/rtl/trx/c264_pixw.v` (ours) for the VDC's 640-dot picture, every line written twice, three buffers, 7 bit word counter; T257: frames of up to 240 lines, the rows after a shorter frame written black (ours).
 - `vicii_c128.v`: copy of `vendor/icepi/vicii-kawari/hdl/vicii.v` (Kawari, GPL-3.0-or-later). Two changes: the dot phase (`dot_rising`) stops while `stall` is up and the enable
