@@ -175,7 +175,7 @@ module tb_pot;
     cycles(412); rdboth(rx, ry);                               // 512 cycles after the change
     check("case4 X follows within 512 cycles", rx, 191);
     check("case4 Y follows within 512 cycles", ry, 64);
-    // ---- case 6: the USB mouse's generator on port 1 (POT_MODE b0, no swap): the SID loads exactly the values; the comparator behind it is ignored
+    // ---- case 6: the USB mouse's generator on port 1 (POT_MODE b0, b1 clear): the SID loads exactly the values; the comparator behind it is ignored
     cia1_ddra = 8'hC0; cia1_pa_out = 8'h40;
     gen_x1 = 8'd100; gen_y1 = 8'd60; gen_mode = 1'b1;
     setN(200, 30, 150, 90);                      // a real device in each port, not what the SID must read from port 1

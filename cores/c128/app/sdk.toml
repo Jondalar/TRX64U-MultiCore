@@ -60,7 +60,7 @@ name = "newfile"
 sources = ["newfile.cc"]
 headers = ["newfile.h"]
 
-# T269 D4: the USB mouse as a 1351 on port 1 (the descriptor's mouse spec, kind pot1351 on the POT registers): the same sources as the shared app's library; the core's service paces it
+# T269 D4: the USB mouse as a 1351 on port 1 or port 2 (the descriptor's mouse spec, kind pot1351 on the POT registers): the same sources as the shared app's library; the core's service paces it
 [[library]]
 name = "mouse"
 sources = ["mousesink.cc", "mouse_exports.cc", "mouse_board.cc"]

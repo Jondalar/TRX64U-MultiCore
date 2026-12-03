@@ -56,6 +56,10 @@ bool pot_pace(CoreCtx *c, const MouseSinkSpec *m)
     uint8_t vx = 0xFF, vy = 0xFF;
     bool on = g_lines->lines(x, y, now, first, &vx, &vy) && g_mode != 2;
     bool wrote = false;
+    if (!on) {
+        Guard g;
+        g_hid_btn = 0;                                // no mouse (unplugged, or Off): a button released meanwhile must not come back with the next plug
+    }
     if (on && (first || !(mode_sent & 1) || vx != vx_sent || vy != vy_sent)) {
         c->io->wr(m->reg_dx, vx);
         c->io->wr(m->reg_dy, vy);

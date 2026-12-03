@@ -12,7 +12,7 @@
 // and an enable for each pin and each phase, so a .cor re-pack (the core's TOML reset_write) changes them without a Vivado run.
 
 // pot_port: VC20 = 0, a SID core. The SID counts and loads its POT registers itself (sid_pot.sv); this module gives it the pot inputs.
-//   charged[0] (POT X) = btn[0] | sel1 & (mode ? generator X : cmp[1]) | sel2 & cmp[2], charged[1] (POT Y) the same with btn[1], cmp[0], cmp[3].
+//   charged[0] (POT X) = btn[0] | sel1 & (gen1 ? generator X : cmp[1]) | sel2 & (gen2 ? generator X : cmp[2]), charged[1] (POT Y) the same with btn[1], cmp[0], cmp[3].
 //   The generator (POT_MODE b0, the USB mouse as a 1351; port 1, or port 2 while `port2` = POT_MODE b1 is set, T269 D10): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
 //   charged = g > value. sid_pot.sv takes the strobe two clocks after cyc (sid_api start, voice_cycle 1) and loads its 8-bit count P when
 //   charged: g is P + 1 then, so the SID loads exactly `value` (P = value is the first count with P + 1 > value); value 0xFF never charges

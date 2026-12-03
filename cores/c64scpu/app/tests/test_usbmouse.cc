@@ -21,11 +21,12 @@ struct Pots : MousePots {
 
 // the board's pacer, as a fake: the pot value is the position, a mouse is plugged
 struct Lines : MousePotLines {
+    bool plugged = true;
     bool lines(int16_t x, int16_t y, uint32_t, bool, uint8_t *px, uint8_t *py)
     {
         *px = (uint8_t)x;
         *py = (uint8_t)y;
-        return true;
+        return plugged;
     }
 };
 
@@ -101,7 +102,13 @@ int main()
     CHECK_EQ(last_write(io, SCPU_POT_MODE), 0);
     CHECK_EQ(pots.btn_calls, 0);
 
+    CHECK(mouse_sink_usb_report(0, 0, 1));                                 // a button held, then the mouse is unplugged and plugged again with no report between
     mouse_sink_set_enabled(0);
+    lines.plugged = false;
+    io.delay_ms(5);
+    mouse_sink_pace(&c);
+    CHECK_EQ(last_write(io, SCPU_POT_MODE), 0);
+    lines.plugged = true;
     io.delay_ms(5);
     mouse_sink_pace(&c);
     CHECK_EQ(last_write(io, SCPU_POT_MODE), 1);                            // back on, no button held
