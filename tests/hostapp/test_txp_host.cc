@@ -362,16 +362,16 @@ int main(int argc, char **argv)
     CHECK(hc_txp_n() == 2 && hc_entry_patch_count(0) == 2);
     // no core of the menu has its bitstream: registered anyway, the note names the firmware it needs (base)
     hc_fo_register_txp(g_fo, "/Usb0/inbox/nofit.txp");
-    CHECK(vfs.files.count("/SD/patches/nofit.txp") && hc_txp_n() == 3 && g_note == "Registered: prkl 1.3.2s1p01. No core fits yet - this patch needs C64 Ultimate 1.3.2." && g_note_tone == HCT_WARN);
+    CHECK(vfs.files.count("/SD/patches/nofit.txp") && hc_txp_n() == 3 && g_note == "Registered: prkl 1.3.2s1p01. Needs C64 Ultimate 1.3.2." && g_note_tone == HCT_WARN);
     CHECK(hc_entry_patch_count(0) == 2 && hc_entry_patch_count(1) == 0);                     // a core offers a patch that fits it and no other
     // a firmware that arrives later and fits shows it (D12)
     hc_fo_register_txp(g_fo, "/Usb0/inbox/fits130.txp");
     CHECK(hc_txp_n() == 4 && hc_entry_patch_count(1) == 1 && g_note == "Registered: prkl 1.3.0s1p01. It is offered by: C64 Ultimate 1.3.0.");
     // a file that is damaged or no patch is refused with its reason, nothing is copied
     hc_fo_register_txp(g_fo, "/Usb0/inbox/bad_app_sha.txp");
-    CHECK(!vfs.files.count("/SD/patches/bad_app_sha.txp") && g_note == "refused: SHA-256 mismatch: the patch file is damaged" && g_note_tone == HCT_BAD);
+    CHECK(!vfs.files.count("/SD/patches/bad_app_sha.txp") && g_note == "Cannot register: the patch file is damaged. Copy it again." && g_note_tone == HCT_BAD);
     hc_fo_register_txp(g_fo, "/Usb0/inbox/bad_magic.txp");
-    CHECK(!vfs.files.count("/SD/patches/bad_magic.txp") && g_note == "refused: not an app patch (.txp)");
+    CHECK(!vfs.files.count("/SD/patches/bad_magic.txp") && g_note == "Cannot register: not an app patch (.txp).");
     // D14: a file name that is registered asks Replace? Y/N; N changes nothing, Y replaces
     vfs.put("/Usb0/inbox/good.txp", vfs.files["/Usb0/inbox/esp130.txp"]);                     // another patch under the same file name
     auto before = vfs.files["/SD/patches/good.txp"];
@@ -399,7 +399,7 @@ int main(int argc, char **argv)
     for (auto it = vfs.files.begin(); it != vfs.files.end();) { if (it->first.compare(0, 4, "/SD/") == 0) it = vfs.files.erase(it); else ++it; }
     hc_cfgov_forget();
     hc_fo_register_txp(g_fo, "/Usb0/inbox/esp09.txp");
-    CHECK(!hc_txp_has_sd() && g_note == "Cannot register: there is no SD card. Put one in and try again, the patches are kept on it." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
+    CHECK(!hc_txp_has_sd() && g_note == "Cannot register: no SD card. The patches are kept on it." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
     CHECK(hc_txp_n() == 0 && hc_entry_patch_count(0) == 0);                                   // no card: nothing is offered
     vfs.dirs.insert("/SD");
     vfs.dirs.insert("/SD/patches");

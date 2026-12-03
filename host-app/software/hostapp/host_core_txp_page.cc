@@ -19,6 +19,6 @@ void hc_patch_esp_page(HcPage *pg, const HcEspAsk &q)
     hp_line(pg, 1, HCT_WARN, a);
     snprintf(a, sizeof(a), "The author tested it with %s.", q.tested[0] ? q.tested : q.needs);
     hp_line(pg, 2, HCT_INK, a);
-    hp_line(pg, 3, HCT_MUTED, "The host writes nothing to the module. The patch may not work right.");
+    hp_line(pg, 3, HCT_MUTED, "The host writes nothing to the module. It may not work.");
     snprintf(pg->hint, sizeof(pg->hint), "Y boots the patch anyway    N goes back to the menu");
 }

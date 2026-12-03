@@ -132,7 +132,7 @@ void reg_report(const HcFoEnv &e, const char *src, const char *verb)
         snprintf(t, sizeof(t), "%s: %s %s. It is offered by: %s.", verb, ti.name, ti.version, names);
         note(e, t, HCT_OK);
     } else {
-        snprintf(t, sizeof(t), "%s: %s %s. No core fits yet - this patch needs %s %s.", verb, ti.name, ti.version, ti.base_product, ti.base_version);
+        snprintf(t, sizeof(t), "%s: %s %s. Needs %s %s.", verb, ti.name, ti.version, ti.base_product, ti.base_version);
         note(e, t, HCT_WARN);
     }
 }
@@ -274,7 +274,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
     Scope flow_(e, "register", base_of(path));
     pk.reg = false;
     if (!hc_txp_has_sd()) {
-        note(e, "Cannot register: there is no SD card. Put one in and try again, the patches are kept on it.", HCT_BAD);
+        note(e, "Cannot register: no SD card. The patches are kept on it.", HCT_BAD);
         return;
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
@@ -292,7 +292,11 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
     }
     if (r != TXP_OK) {
         char t[160];
-        snprintf(t, sizeof(t), "refused: %s", txp_result_str(r));
+        if (r == TXP_ERR_HASH) {
+            snprintf(t, sizeof(t), "Cannot register: the patch file is damaged. Copy it again.");
+        } else {
+            snprintf(t, sizeof(t), "Cannot register: %s.", txp_result_str(r));
+        }
         note(e, t, r == TXP_ERR_FORMAT ? HCT_WARN : HCT_BAD);
         return;
     }
