@@ -1,10 +1,10 @@
 # Provenance of host-app (T84)
 
-Everything under `host-app/software/<dir>/` except `hostapp/` is a byte-for-byte copy of `vendor/gideon/software/<dir>/` (Ultimate app, GPL-3.0, Gideon Zweijtzer and contributors; licence headers untouched), vendor/gideon is the 1541ultimate fork at commit `32e5fd5f759e559c386ff711250e732964c6062d`, made by `tools/hostapp_vendor.py copy` from `vendor.list`. `target/` holds the Makefiles derived from `target/common`, `target/libs/riscv/{lwip,lvgl}` and `target/u64ii/riscv/ultimate` of the same commit (trimmed, the C64 side removed).
+Everything under `host-app/software/<dir>/` is a byte-for-byte copy of `vendor/gideon/software/<dir>/` (Ultimate app, GPL-3.0, Gideon Zweijtzer and contributors; licence headers untouched), vendor/gideon is the 1541ultimate fork at commit `32e5fd5f759e559c386ff711250e732964c6062d`, made by `tools/hostapp_vendor.py copy` from `vendor.list`. `target/` holds the Makefiles derived from `target/common`, `target/libs/riscv/{lwip,lvgl}` and `target/u64ii/riscv/ultimate` of the same commit (trimmed, the C64 side removed).
 
 Not copied, linked to vendor/gideon's copy (third-party, own licences): `software/FreeRTOS`, `software/chan_fat`, `software/httpd`, `software/lvgl`, `software/lwip`.
 
-Own code (this repo's licence): `host-app/software/hostapp/`, `coreapp/` (T93, built on this base), `tools/cor_pack.py`, `tools/build_hostapp.sh`, `tools/build_coreapp.sh`.
+Own code (this repo's licence): `host/app/` (the host core's libraries and TOML B, T239.6), `coreapp/` (T93, built on this base), `tools/cor_pack.py`, `tools/build_hostapp.sh`, `tools/build_coreapp.sh`.
 
 | File (under host-app/) | Origin (under vendor/gideon/) | sha256 (first 12) |
 |---|---|---|

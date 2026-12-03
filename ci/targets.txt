@@ -18,6 +18,7 @@ limit large 120
 
 # <pathspec> -> <target>...      (git pathspec from the repository root; a path matches every row it fits)
 host-app        -> app:host
+host/app        -> app:host
 coreapp         -> app:core
 app             -> app:host app:core
 vendor/gideon/software -> app:host app:core

@@ -9,7 +9,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
 HS="$ROOT/host-app/software"
 SW="$ROOT/vendor/gideon/software"
 FFS="$SW/chan_fat/ff14/source"
@@ -22,9 +22,9 @@ fi
 JOBS="${JOBS:-4}"
 
 # ---- FatFs with the board's configuration -----------------------------------------------------------------------------------------------------
-# hostapp/ffconf.h = the application's with f_expand on; the bench has no RTOS, so no mutex. Nothing else may differ from the board's file.
+# coreapp/ffconf/ffconf.h = the board's file (every app: the original with the cluster link map and f_expand on); the bench has no RTOS, so no mutex. Nothing else may differ from the board's file.
 sed -E -e '/#include "FreeRTOS.h"/d' -e '/#include "semphr.h"/d' -e 's/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/' \
-    -e 's/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/' "$SW/chan_fat/full/ffconf.h" > "$T/ffc/ffconf.h"
+    -e 's/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/' -e 's/^(#define FF_USE_FASTSEEK)[[:space:]]+0/\1 1/' "$SW/chan_fat/full/ffconf.h" > "$T/ffc/ffconf.h"
 python3 -I - "$SW/chan_fat/full/ffconf.h" "$T/ffc/ffconf.h" <<'PY'
 import re, sys
 def defs(p):
@@ -36,24 +36,24 @@ def defs(p):
     return d
 a, b = defs(sys.argv[1]), defs(sys.argv[2])
 diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-assert diff == ["FF_FS_REENTRANT", "FF_USE_EXPAND"], diff
+assert diff == ["FF_FS_REENTRANT", "FF_USE_EXPAND", "FF_USE_FASTSEEK"], diff
 assert a["FF_FS_EXFAT"] == "1" and a["FF_USE_MKFS"] == "1" and a["FF_MAX_SS"] == "4096" and a["FF_MIN_SS"] == "512" and a["FF_LBA64"] == "0" and a["FF_USE_LABEL"] == "0", a
-print("T111 bench ffconf.h: the board's, but for the RTOS mutex (REENTRANT 0) and f_expand (EXPAND 1, as hostapp/ffconf.h)")
+print("T111 bench ffconf.h: the board's, but for the RTOS mutex (REENTRANT 0) and f_expand and the cluster link map (EXPAND 1, FASTSEEK 1, as coreapp/ffconf/ffconf.h)")
 PY
 
 CXXF=(-std=gnu++14 -w -g -O1 -DU64=2 -DRUNS_ON_PC)
-INC=(-I"$T/ffc" -I"$FFS" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp" -I"$H" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$ROOT/coreapp/src" -I"$ROOT/uicore")
+INC=(-I"$T/ffc" -I"$FFS" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$ROOT/coreapp/src" -I"$ROOT/uicore")
 obj() { local s="$1" o="$2"; shift 2; c++ "${CXXF[@]}" "${INC[@]}" ${1+"$@"} -c -o "$o" "$s"; }   # obj SRC OUT [flags]
 for c in ff ffunicode ffsystem; do cc -w -g -O1 -I"$T/ffc" -I"$FFS" -I"$HS/filesystem" -c -o "$T/o/$c.o" "$FFS/$c.c" & done
-cc -w -g -O1 -I"$H" -c -o "$T/o/sha256.o" "$H/sha256.c" &   # cor.cc (hostfs.cc names a core by cor_probe, T148)
+cc -w -g -O1 -I"$H" -I"$HB" -c -o "$T/o/sha256.o" "$HB/sha256.c" &   # cor.cc (hostfs.cc names a core by cor_probe, T148)
 wait
 
 SRCS=("$HS/filesystem/blockdev.cc" "$HS/filesystem/partition.cc" "$HS/filesystem/disk.cc" "$HS/filesystem/file_system.cc" "$HS/filesystem/directory.cc"
       "$HS/filesystem/file.cc" "$HS/filesystem/filesystem_fat.cc" "$HS/filesystem/filesystem_root.cc" "$HS/filesystem/diskio.cc"
       "$HS/filemanager/filemanager.cc" "$HS/filemanager/path.cc" "$HS/filemanager/file_device.cc" "$HS/filemanager/file_partition.cc"
       "$HS/components/mystring.cc" "$HS/components/pattern.cc" "$HS/components/size_str.cc"
-      "$H/hostfs.cc" "$H/discover.cc" "$H/mbr.cc" "$H/mediasniff.cc" "$H/mediaui.cc" "$H/mediaglue.cc" "$H/fmt.cc" "$H/fmtconfirm.cc" "$H/cor.cc"
-      "$H/coremaint.cc" "$H/fileops.cc" "$H/bootcfg.cc" "$ROOT/coreapp/src/descrec.cc" "$ROOT/coreapp/src/overlay.cc")   # hostfs.cc::core_roms reads record 6 through cm_rows_from_record (T239.3 P1-6; descrec.cc needs overlay.cc: T256)
+      "$H/hostfs.cc" "$H/discover.cc" "$H/mbr.cc" "$HB/mediasniff.cc" "$HB/mediaui.cc" "$H/mediaglue.cc" "$H/fmt.cc" "$H/fmtconfirm.cc" "$HB/cor.cc"
+      "$H/coremaint.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$ROOT/coreapp/src/descrec.cc" "$ROOT/coreapp/src/overlay.cc")   # hostfs.cc::core_roms reads record 6 through cm_rows_from_record (T239.3 P1-6; descrec.cc needs overlay.cc: T256)
 n=0
 for s in "${SRCS[@]}"; do
   obj "$s" "$T/o/$(basename "${s%.cc}").o" &

@@ -1,4 +1,4 @@
-// Host test of the ESP32 inspection (host-app/software/hostapp/espinspect.cc; T152 D8, S9): vendor-style files with an ESP32 image set (V1.8, V1.11, edge
+// Host test of the ESP32 inspection (host/app/lib/espinspect.cc; T152 D8, S9): vendor-style files with an ESP32 image set (V1.8, V1.11, edge
 // cases), a file without ESP32 part as the control, and - when they are on this machine - the real vendor files.
 //   test_espinspect <dir of mkesptest.py> [real file expected-version]...
 #include "espinspect.h"

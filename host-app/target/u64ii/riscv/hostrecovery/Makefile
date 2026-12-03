@@ -2,7 +2,7 @@
 # application in the flash is not the host's own. The drivers are the host application's (Gideon's GPL tree, host-app/PROVENANCE.md): USB with the hub over I2C, the SD card,
 # the flash drive (attached read-only), FatFs with long names. No LVGL, no network, no video, no audio. recovery_slot.app is what the boot ROM takes (the record, the data and a
 # CRC-32 trailer) and what the host application embeds; the build fails when it does not fit the slot.
-# Built in the u64-build-env container: ci/trxapps.sh, tools/build_hostapp.sh (before the host application, which links recovery_slot.app).
+# Built in the u64-build-env container: ci/trxapps.sh, tools/build_hostapp.sh (before the host application, which links recovery_slot.app from the SDK package, host/app/sdk.toml).
 
 CROSS	     = riscv32-unknown-elf-
 ELFTYPE      = elf32-littleriscv
@@ -78,7 +78,7 @@ VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v/chip_specific_extensions/RV3
 VPATH +=	$(PATH_SW)/portable/riscv
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
-VPATH +=	$(PATH_SW)/hostapp
+VPATH +=	$(PATH_SW)/../../host/app/lib
 VPATH +=	$(PATH_SW)/hostrecovery
 VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/io/c64
@@ -105,7 +105,7 @@ VPATH += $(BASETAB_DIR)
 PATH_INC =  $(addprefix -I, $(VPATH))
 OPTIONS  = -march=$(MARCH) -mabi=$(MABI) $(EFFORT) -ffunction-sections -fdata-sections -nostartfiles -mno-div
 OPTIONS += -gdwarf-2 -Os -DRISCV -DU64=2 -DUSB2513 -DOS -DCLOCK_FREQ=100000000 -Wno-write-strings -DFP_SUPPORT=1
-OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -I$(PATH_SW)/hostapp
+OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1
 OPTIONS += -DconfigTOTAL_HEAP_SIZE=0x100000
 COPTIONS = $(OPTIONS) -std=gnu99
 CPPOPT   = $(OPTIONS) -std=gnu++11 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fpermissive

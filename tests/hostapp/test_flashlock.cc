@@ -1,4 +1,4 @@
-// Host test of the flash protection before a large core (host-app/software/hostapp/flashlock.cc; T152 S5, S6, S7, D6, D7) against a model of the
+// Host test of the flash protection before a large core (host/app/lib/flashlock.cc; T152 S5, S6, S7, D6, D7) against a model of the
 // W25Q128JV's status registers: volatile writes (0x50), the block-protect range, the power-supply lock-down (SRL with SRP = 0), the one-time program
 // lock (SRP and SRL together) which the model records as OTP - the thing that must never happen - and a power cycle that returns the volatile state.
 //   test_flashlock

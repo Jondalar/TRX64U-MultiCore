@@ -118,6 +118,7 @@ vendor/icepi/hdmi
 cores/common
 
 ignore:
+host/app
 host/sim
 host/formal
 host/check

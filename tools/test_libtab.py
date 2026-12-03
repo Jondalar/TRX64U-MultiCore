@@ -308,8 +308,21 @@ class Vic20App(unittest.TestCase):
         self.assertEqual(L.samelib(L.load(SHARED), libs, "cbm1541", [], text=lambda p: text), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class PrivilegeTests(unittest.TestCase):
+    """T239.6 S5 (D10): the host's flash, esp32 and install libraries are inputs of the host's link and of no other app's."""
+
+    def host_libs(self):
+        return L.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "app", "sdk.toml"))
+
+    def test_the_host_toml_b_has_the_three_privileged_libraries(self):
+        self.assertEqual(sorted(set(L.PRIVILEGED) - {l["name"] for l in self.host_libs()}), [])
+
+    def test_a_core_link_with_a_raw_flash_source_is_refused_and_the_hosts_needs_them(self):
+        libs = self.host_libs()
+        flash = next(l for l in libs if l["name"] == "flash")["sources"][0][:-3]
+        self.assertEqual(L.privcheck(libs, "obj/vc20.o obj/hw.o"), [])
+        self.assertIn("is in this app's link", L.privcheck(libs, "obj/vc20.o obj/%s.o" % flash)[0])
+        self.assertIn("is no input of the host's link", L.privcheck(libs, "obj/hostui.o", host=True)[0])
 
 
 class LinkOrderTests(unittest.TestCase):
@@ -341,3 +354,7 @@ class LinkOrderTests(unittest.TestCase):
             L.link_order([self.lib("a", ["b"]), self.lib("b", ["a"])])
         self.assertIn("'a'", str(e.exception))
         self.assertIn("'b'", str(e.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

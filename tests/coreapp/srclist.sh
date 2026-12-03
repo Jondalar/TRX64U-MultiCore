@@ -5,17 +5,19 @@
 # The sources are the board build's own list (SRCS_CC of the core app's Makefile), the ones that live in the application's
 # directories; a file added there is linked here too, so the two lists cannot drift apart (CI 941: the drive library was
 # missing here only). NOT_HERE are the board-only files the native build replaces with the program's main and the stubs.
-SRC="$ROOT/coreapp/src"; CORES="$ROOT/coreapp/cores"; HA="$ROOT/host-app/software/hostapp"
+SRC="$ROOT/coreapp/src"; CORES="$ROOT/coreapp/cores"
 MK="$ROOT/host-app/target/u64ii/riscv/coreapp/Makefile"
-APPDIRS="$SRC $CORES $ROOT/app/loaders $ROOT/app/lib/cbm1541 $ROOT/app/edit $ROOT/app/view $ROOT/app/video $HA $ROOT/uicore"   # $HA: handover, bootcfg
+APPDIRS="$SRC $CORES $ROOT/app/loaders $ROOT/app/lib/cbm1541 $ROOT/app/edit $ROOT/app/view $ROOT/app/video $ROOT/uicore"
 NOT_HERE="libexports.cc libtab.cc c64cart_exports.cc cbm1541_exports.cc sid_exports.cc tempdisk_exports.cc cbmprg_exports.cc table.cc hw.cc run.cc fm_fs.cc fm_medium.cc tempdisk.cc fastseek.cc fastseek_exports.cc ftp_exports.cc libboard.cc nettransport.cc restsrv.cc uiapp_board.cc"
 # the TRX64U's board-side contributors and what they stand on (the U64 registers, USB HID, the network stack, FreeRTOS tasks, lwIP sockets): tests/coreapp/board_stubs.cc stands in
 NOT_HERE="$NOT_HERE libfiles.cc diag.cc netops.cc netsvc.cc dmasvc.cc hostwifi.cc netfs.cc ftp_client.cc resid8.cc dma_uart.cc appsvc.cc network_esp32.cc wifi.cc wifi_cmd.cc esp32.cc wifinet.cc usb_xinput.cc mouse_board.cc pad_board.cc u64_resample.cc restinput.cc"   # restinput.cc: the USB keyboard's REST matrix and the USB mouse (its own unit, restinput); usb_xinput.cc: the XInput USB driver (T196), on the USB stack
+# T239.6: sources of the core app's Makefile that only the host app calls (the settings file, the saved picture settings, the file operations): they stand on Gideon's config store and the board's FileManager, which the native build has not
+NOT_HERE="$NOT_HERE hostcfg.cc hostcfg_io.cc hostvideo.cc fileops.cc"
 # test-only sources: the descriptor check, sha256.c (a SRCS_C file of the Makefile) built as C++, the board's video stubbed
 TEST_SRCS="$ROOT/tests/coreapp/libtab_native.cc $SRC/desc_check.cc $ROOT/tests/coreapp/video_stub.cc $ROOT/tests/coreapp/sha256_cc.cc $ROOT/tests/coreapp/board_stubs.cc"
 # the defines and the include path (LV_CONF_INCLUDE_SIMPLE: lv_conf.h comes from the directory the caller puts first)
 CORE_DEFS="-std=gnu++14 -w -DVIDEOMODE_NO_BOARD=1 -DLV_CONF_INCLUDE_SIMPLE"
-CORE_INCS="-I$ROOT/app/view -I$ROOT/app/video -I$SRC -I$ROOT/uicore -I$CORES -I$ROOT/app/loaders -I$ROOT/app/lib/cbm1541 -I$ROOT/app/edit -I$ROOT/tests/coreapp -I$ROOT/tests -I$ROOT/host-app/software/io/c64 -I$ROOT/host-app/software/lvgl_port -I$ROOT/host-app/software/filesystem -I$HA"
+CORE_INCS="-I$ROOT/app/view -I$ROOT/app/video -I$SRC -I$ROOT/uicore -I$CORES -I$ROOT/app/loaders -I$ROOT/app/lib/cbm1541 -I$ROOT/app/edit -I$ROOT/tests/coreapp -I$ROOT/tests -I$ROOT/host-app/software/io/c64 -I$ROOT/host-app/software/lvgl_port -I$ROOT/host-app/software/filesystem"
 
 source "$ROOT/tests/coreapp/own_drv.sh"   # own_drv_dir: the driver table of a core's own app
 coreapp_srcs() {

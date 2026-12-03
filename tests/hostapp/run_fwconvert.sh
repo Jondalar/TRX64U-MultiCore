@@ -5,16 +5,16 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
-[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -o "$T/sha256.o" "$H/sha256.c"
+[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 mkdir -p "$T/fwt"
 python3 "$ROOT/tests/hostapp/mkconvtest.py" "$T/fwt"
 FWCT="$ROOT/tests/hostapp/test_fwconvert.cc"
 # the sources the bench links
-srcs=("$H/fwconvert.cc" "$H/fwknown.cc" "$H/cfw.cc" "$H/cor.cc" "$H/handover.cc")
-c++ -std=gnu++14 -Wall -Wno-unused-function -I"$H" -o "$T/test_fwconvert" "$FWCT" "${srcs[@]}" "$T/sha256.o" 2>&1
+srcs=("$H/fwconvert.cc" "$H/fwknown.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc")
+c++ -std=gnu++14 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$T/test_fwconvert" "$FWCT" "${srcs[@]}" "$T/sha256.o" 2>&1
 "$T/test_fwconvert" "$T/fwt"
 python3 "$ROOT/tools/cor_pack.py" check "$T/fwt/converted.cor" > /dev/null          # the packer's own reader takes what the host wrote
 # what the firmware's printf cannot do (seen in ue2emu 2026-10-29: "%.8s" printed the whole string, "%08x" printed capitals, "%%" printed two): not in the files that

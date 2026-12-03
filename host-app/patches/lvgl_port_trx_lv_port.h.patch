@@ -4,7 +4,7 @@
  
  #include <stdint.h>
  
-+// The layout resolution is a build choice (-DUI_RES=n, host-app/target/u64ii/riscv/hostapp/Makefile; T101 5.x):
++// The layout resolution is a build choice (-DUI_RES=n on the compiler line of the app, default 0; T101 5.x):
 +//   0  960 x 540 at scale 2: the whole 1920 x 1080 output (today's default)
 +//   1  960 x 540 at scale 1: every UI pixel is one output pixel, the picture centred (a quarter of the screen)
 +// pix_layer.v takes W <= 960 (its line buffer is 2 x 1024 pixels), so a canvas wider than 960 does not exist at scale 1.

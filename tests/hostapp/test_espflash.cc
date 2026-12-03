@@ -1,4 +1,4 @@
-// Host test of the ESP32 flashing (host-app/software/hostapp/espflash.cc; T152 S8) against a model of the ESP32 ROM loader (esp_loader_model.h). Files from
+// Host test of the ESP32 flashing (host/app/lib/espflash.cc; T152 S8) against a model of the ESP32 ROM loader (esp_loader_model.h). Files from
 // mkesptest.py. What is proven: the three images land at 0x0 / 0x8000 / 0x10000 byte for byte (the rest of the last block 0xFF), in the vendor updater's
 // order of commands, at the right baud rate; the pins are armed for the write and free again after it, the chip is put back to run mode whatever happened;
 // the version the module reports afterwards has to be the file's; every failure names where it stopped and whether the ESP32's flash was changed.

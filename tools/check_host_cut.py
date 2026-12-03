@@ -28,7 +28,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_DIR = os.path.join(HERE, "..", "host-app", "software", "hostapp")
+DEFAULT_DIR = os.path.join(HERE, "..", "host", "app", "lib")
+BASE_DIR = os.path.join(HERE, "..", "coreapp", "src")
 LEDGER = os.path.join(HERE, "host_cut_ledger.txt")
 
 KEY_HANDLERS = ["on_key"]
@@ -127,6 +128,8 @@ def refuse_literals(d):
         path = os.path.join(d, fname)
         if not os.path.exists(path):
             path = os.path.join(DEFAULT_DIR, fname)               # the selftest's copies hold the screen and the core only
+        if not os.path.exists(path):
+            path = os.path.join(BASE_DIR, fname)                   # cor.cc is the base's since T239.6 D3
         if not os.path.exists(path):
             continue
         src = open(path).read()

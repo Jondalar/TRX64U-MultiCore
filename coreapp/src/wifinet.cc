@@ -1,5 +1,5 @@
 // T184: see wifinet.h. Everything here goes through Gideon's wifi.cc / wifi_cmd.cc as his menu does (network_esp32.cc, wifi.cc connect_ap); there is no
-// call into esp32.cc's Download / Flash (FLASH_EXTRA_PROTECTION leaves them out of the build).
+// call into esp32.cc's Download / Flash: the ESP32 flashing sources are the host's library esp32, which no core app links (tools/libtab.py privcheck).
 #include "wifinet.h"
 #include "wifi.h"
 #include "wifi_cmd.h"
@@ -279,18 +279,4 @@ bool wifi_net_cfg_get(WifiNetCfg *c)
     return true;
 }
 
-bool wifi_net_cfg_set(const WifiNetCfg *c)
-{
-    ConfigStore *s = wifi_store();
-    if (!s) {
-        return false;
-    }
-    s->set_value(CFG_NET_DHCP_EN, c->dhcp ? 1 : 0);
-    s->set_string(CFG_NET_IP, c->ip);
-    s->set_string(CFG_NET_NETMASK, c->netmask);
-    s->set_string(CFG_NET_GATEWAY, c->gateway);
-    s->set_string(CFG_NET_DNS, c->dns);
-    s->write();
-    s->effectuate();
-    return true;
-}
+// wifi_net_cfg_set (the store's write, a flash write) is the host's: host/app/lib/hostwifi_cfg.cc (T239.6 D10)

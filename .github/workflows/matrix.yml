@@ -433,8 +433,8 @@ jobs:
       contents: read
       actions: write
     name: "Host menu: unit tests, build, deliver"
-    needs: [dispatch, lint, apptests]
-    if: ${{ !cancelled() && needs.dispatch.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.apptests.result == 'success' || needs.apptests.result == 'skipped') && needs.dispatch.outputs.host == 'true' }}
+    needs: [dispatch, lint, apptests, sdk]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.apptests.result == 'success' || needs.apptests.result == 'skipped') && needs.sdk.result == 'success' && needs.dispatch.outputs.host == 'true' }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
@@ -476,6 +476,10 @@ jobs:
           key: ccache-${{ github.sha }}
           restore-keys: |
             ccache-
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: sdk
+          path: ${{ env.CI_TEMP }}/handoff/sdk
       - name: 2 Unit tests (tests/hostapp)
         if: ${{ inputs.tests }}
         run: ci/lane.sh host unit
@@ -1001,7 +1005,7 @@ jobs:
           [ ! -d "$RUNNER_TEMP/gideon-roms" ] || roms=(--roms "$RUNNER_TEMP/gideon-roms")
           ci/emu_kit.sh "$RUNNER_TEMP/kit" --firmware "$CI_HANDOFF/host/hostapp_emu.elf" --cor "$CI_HANDOFF/deliver/$HOST_EMU_CORE.cor" --core "$HOST_EMU_CORE" ${roms[@]+"${roms[@]}"}
           [ -d "$RUNNER_TEMP/gideon-roms" ] || cp -R "$RUNNER_TEMP/kit/roms" "$RUNNER_TEMP/gideon-roms"
-      - name: 12 Emulator tests (tests/hostapp/emu_host.sh - host -> the core's .cor -> menu -> host and the host menu's flows)
+      - name: 12 Emulator tests on the host app linked from the SDK (T239.6 S7, tests/hostapp/emu_host.sh - host -> the core's .cor -> menu -> host and the host menu's flows)
         if: steps.dl.outcome == 'success'
         shell: bash
         run: |

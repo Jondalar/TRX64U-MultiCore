@@ -3,7 +3,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+hp() { if [ -e "$H/$1" ]; then echo "$H/$1"; else echo "$HB/$1"; fi; }   # a source of the host libraries (host/app/lib) or of the SDK base (coreapp/src)
 HS="$ROOT/host-app/software"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 CXX="${CXX:-c++}"
@@ -14,7 +15,7 @@ CXX="${CXX:-c++}"
 source "$ROOT/tests/ctlcache.sh"
 CC_SUITE=hostapp
 trap 'cc_summary; rm -rf "$T"' EXIT
-CC_EXTRA="$H/sha256.c"   # what $T/sha256.o is made of
+CC_EXTRA="$HB/sha256.c"   # what $T/sha256.o is made of
 python3 - "$T" <<'PY'
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.environ.get("ROOT", "."), "tools"))
@@ -111,35 +112,35 @@ open(t + "/nomanifest.cor", "wb").write(rebuild({k: v for k, v in m.items() if k
 open(t + "/v2.cor", "wb").write(rebuild(dict(m, records=2)))
 open(t + "/nodesc.cor", "wb").write(rebuild(m, drop=(6,)))
 PY
-cc -c -Wall -I"$H" -o "$T/sha256.o" "$H/sha256.c"
+cc -c -Wall -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 t_test_cor() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_cor" "$ROOT/tests/hostapp/test_cor.cc" "$H/cor.cc" "$T/sha256.o" 2>&1 | head -30
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_cor" "$ROOT/tests/hostapp/test_cor.cc" "$HB/cor.cc" "$T/sha256.o" 2>&1 | head -30
   "$T/test_cor" "$T/good.cor" "$T/c2.cor" "$T/app.bin" "$T/h2.cor" "$T/short.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_cor t_test_cor
 t_test_correc() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_correc" "$ROOT/tests/hostapp/test_correc.cc" "$H/cor.cc" "$H/startcheck.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1 | head -30
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_correc" "$ROOT/tests/hostapp/test_correc.cc" "$HB/cor.cc" "$H/startcheck.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1 | head -30
   "$T/test_correc" "$T/rec"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_correc t_test_correc
 t_test_bootcfg() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_bootcfg" "$ROOT/tests/hostapp/test_bootcfg.cc" "$H/bootcfg.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_bootcfg" "$ROOT/tests/hostapp/test_bootcfg.cc" "$HB/bootcfg.cc" 2>&1
   "$T/test_bootcfg"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_bootcfg t_test_bootcfg
 # T135: the direct-start decision table, the return marker, direct= in boot.cfg, the text layer's layout (no hardware: -DOVTEXT_BENCH)
 t_test_directboot() {
-  c++ -std=gnu++11 -Wall -DOVTEXT_BENCH -I"$H" -o "$T/test_directboot" "$ROOT/tests/hostapp/test_directboot.cc" "$H/directboot.cc" "$H/handover.cc" "$H/bootcfg.cc" "$H/ovtext.cc" 2>&1
+  c++ -std=gnu++11 -Wall -DOVTEXT_BENCH -I"$H" -I"$HB" -o "$T/test_directboot" "$ROOT/tests/hostapp/test_directboot.cc" "$H/directboot.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$H/ovtext.cc" 2>&1
   "$T/test_directboot"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_directboot t_test_directboot
 # T203 (#69): the start log - the block per start, the file on the SD card (last 10, no SD / read-only), the late boot.cfg read, the late "started by".
 t_test_startfile() {
-c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_startfile" "$ROOT/tests/hostapp/test_startfile.cc" "$H/startfile.cc" "$H/directboot.cc" 2>&1
+c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_startfile" "$ROOT/tests/hostapp/test_startfile.cc" "$H/startfile.cc" "$H/directboot.cc" 2>&1
 "$T/test_startfile"
 return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -147,7 +148,7 @@ cc_block test_startfile t_test_startfile
 # T135 B1/B2: "ours" is the stamp AND the word TRX64 in the application; the updater's copy of ourfw.h is the same file
 t_test_ourfw() {
   cmp -s "$H/ourfw.h" "$ROOT/vendor/gideon/software/application/update_u2p/ourfw.h" || { echo "FAIL: ourfw.h differs between host-app and vendor/gideon (update_trx.cc)" >&2; exit 1; }
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_ourfw" "$ROOT/tests/hostapp/test_ourfw.cc" "$H/handover.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_ourfw" "$ROOT/tests/hostapp/test_ourfw.cc" "$HB/handover.cc" 2>&1
   "$T/test_ourfw"
   return 0
 }
@@ -155,11 +156,11 @@ cc_block test_ourfw t_test_ourfw
 # T139: the kept boot.cfg save, with one decision taken out
 bc_control() { cc_no_controls && return 0;   # name, sed expression
   local name="$1" expr="$2" key
-  key="$(cc_key hostapp "bc $name $expr" -- -std=gnu++11 -w -I"$H" -- "$ROOT/tests/hostapp/test_bootcfg.cc" "$H/bootcfg.cc")"
+  key="$(cc_key hostapp "bc $name $expr" -- -std=gnu++11 -w -I"$H" -I"$HB" -- "$ROOT/tests/hostapp/test_bootcfg.cc" "$HB/bootcfg.cc")"
   cc_cached "$name" "$key" && return 0
-  sed -e "$expr" "$H/bootcfg.cc" > "$T/bc_$name.cc"
-  cmp -s "$T/bc_$name.cc" "$H/bootcfg.cc" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  c++ -std=gnu++11 -w -I"$H" -o "$T/test_bc_$name" "$ROOT/tests/hostapp/test_bootcfg.cc" "$T/bc_$name.cc" 2>&1
+  sed -e "$expr" "$HB/bootcfg.cc" > "$T/bc_$name.cc"
+  cmp -s "$T/bc_$name.cc" "$HB/bootcfg.cc" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  c++ -std=gnu++11 -w -I"$H" -I"$HB" -o "$T/test_bc_$name" "$ROOT/tests/hostapp/test_bootcfg.cc" "$T/bc_$name.cc" 2>&1
   if cc_exec "$T/rl_$name" "$T/test_bc_$name" > "$T/bc_$name.log" 2>&1; then
     echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
   fi
@@ -180,7 +181,7 @@ t_test_lineedit() {
 cc_block test_lineedit t_test_lineedit
 FOT="$ROOT/tests/hostapp/test_fileops.cc"
 t_test_fileops() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_fileops" "$FOT" "$H/fileops.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_fileops" "$FOT" "$HB/fileops.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_fileops"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -188,7 +189,7 @@ cc_block test_fileops t_test_fileops
 # T146: the menu picture (codec, key, settle timer, key queue).
 MST="$ROOT/tests/hostapp/test_menusnap.cc"
 t_test_menusnap() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_menusnap" "$MST" "$H/menusnap.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_menusnap" "$MST" "$H/menusnap.cc" 2>&1
   "$T/test_menusnap"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -215,8 +216,8 @@ cc_block uires t_uires
 
 # T106: the page and the JSON the host application answers with, and the routes a form drives.
 t_test_webui() {
-  c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$H" -I"$ROOT/app/video" -o "$T/test_webui" \
-    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$H/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
+  c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$T/test_webui" \
+    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
   "$T/test_webui" "$H/webui.cc" "$H/webui.h" "$H/webnet.cc"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -225,8 +226,8 @@ cc_block test_webui t_test_webui
 # T192.2 P1/P4 (T192 D23): the host's key map is one table (host_core.cc); the legends are generated from it and equal the footers of the screen before the cut.
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_hostcore() {
-  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/startcheck.cc" "$H/cor.cc" "$H/cfw.cc" "$H/handover.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
+    "$H/host_core.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_hostcore"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -235,8 +236,8 @@ cc_block test_hostcore t_test_hostcore
 # GitHub #93 (T209 spec section "File Browser, n entries"): the File Browser lists a folder of 784 / 3000 entries and pages to its end; what the heap budget cuts is said on a last row.
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_browser_n() {
-  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_browser_n" "$ROOT/tests/hostapp/test_browser_n.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$H/cor.cc" "$H/cfw.cc" "$H/handover.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_browser_n" "$ROOT/tests/hostapp/test_browser_n.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
+    "$H/host_core.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_browser_n"
   return 0
 }
@@ -244,8 +245,8 @@ cc_block test_browser_n t_test_browser_n
 
 # T198 (S2, S3, S9, S12, S15): the config overlay's state over a fake file system. No negative control (T174 D5.4: not a flash operation).
 t_test_cfgov() {
-  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_cfgov" "$ROOT/tests/hostapp/test_cfgov.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_cfgov.cc" "$H/configlist.cc" "$H/startcheck.cc" "$H/cor.cc" "$H/cfw.cc" "$H/handover.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_cfgov" "$ROOT/tests/hostapp/test_cfgov.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
+    "$H/host_core.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_cfgov"
   return 0
 }
@@ -261,8 +262,8 @@ cc_block check_host_cut t_check_host_cut
 
 # T192.1 Q5 / S19: the same routes on the shared transport (coreapp/src: the HTTP reader, the WS framing, the JSON writer), driven with raw requests
 t_test_webnet() {
-  c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
-    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webui.cc" "$H/bugreport.cc" "$ROOT/app/video/videomode.cc" \
+  c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
+    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
     "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/wsproto.cc" \
     "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_webnet"
@@ -274,8 +275,8 @@ cc_block test_webnet t_test_webnet
 # intent that reaches the model, the destructive ones ask first, flows are questions and jobs, text entry, the token. No negative control: not a flash or
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
-  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/startcheck.cc" "$H/cor.cc" "$H/cfw.cc" "$H/handover.cc" "$H/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -293,16 +294,16 @@ cc_block test_nettransport t_test_nettransport
 
 # T101 S3: the list window and the browser's file-name test (S1, the scan, is gone: T101 S10)
 t_test_discover() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_discover" "$ROOT/tests/hostapp/test_discover.cc" "$H/discover.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_discover" "$ROOT/tests/hostapp/test_discover.cc" "$H/discover.cc" 2>&1
   "$T/test_discover"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_discover t_test_discover
 # T101 S10: the start reads (a) the directory entry and (b) the package header of each entry - no part, no listing; adding does the
 # full check once. The stub file system counts stats, opens, listings and bytes.
-SC_SRC=("$H/startcheck.cc" "$H/cor.cc" "$H/bootcfg.cc" "$T/sha256.o")
+SC_SRC=("$H/startcheck.cc" "$HB/cor.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 t_test_startcheck() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_startcheck" "$ROOT/tests/hostapp/test_startcheck.cc" "${SC_SRC[@]}" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_startcheck" "$ROOT/tests/hostapp/test_startcheck.cc" "${SC_SRC[@]}" 2>&1
   "$T/test_startcheck" "$T/good.cor" "$T/c2.cor" "$T/h2.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -314,7 +315,7 @@ fi
 echo "host app: no scan_found / discover_cors left"
 # T115 S1, S2: the .cfw reader, the DDR2 address map and the IPROG bytes, on vectors of the two layouts measured on the board
 t_test_cfw() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_cfw" "$ROOT/tests/hostapp/test_cfw.cc" "$H/cfw.cc" "$H/cor.cc" "$H/handover.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_cfw" "$ROOT/tests/hostapp/test_cfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_cfw"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -322,14 +323,14 @@ cc_block test_cfw t_test_cfw
 # T115 §7: the large .cor (a full bitstream in a package) read through the same parser: offsets, map, IDCODE, hashes on adding, refusals
 LARGEARGS=("$T/large.cor" "$T/lbit.bin" "$T/lapp.bin" "$T/licon.bin" "$T/large_gbl4.cor" "$T/large100t.cor" "$T/large_idm.cor" "$T/large_mapm.cor" "$T/dfx2.cor" "$T/large_bit100.cor")
 t_test_corlarge() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_corlarge" "$ROOT/tests/hostapp/test_corlarge.cc" "$H/cfw.cc" "$H/cor.cc" "$H/handover.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_corlarge" "$ROOT/tests/hostapp/test_corlarge.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_corlarge" "${LARGEARGS[@]}"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_corlarge t_test_corlarge
 # a part read from the medium is checked before it is written/used: a flipped bit on the first read is re-read (board 2026-10-28)
 t_test_srcverify() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_srcverify" "$ROOT/tests/hostapp/test_srcverify.cc" "$H/srcverify.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_srcverify" "$ROOT/tests/hostapp/test_srcverify.cc" "$H/srcverify.cc" "$T/sha256.o" 2>&1
   "$T/test_srcverify"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -337,7 +338,7 @@ cc_block test_srcverify t_test_srcverify
 # the stamp text of the flash file carries a version (cor2/cfw2): a stamp of the old format never matches (board 2026-10-28)
 t_test_stamp() {
   awk '/^int legacy_stamp_text/,/^}/' "$H/legacy.cc" > "$T/stamp_fn.inc"
-  c++ -std=gnu++11 -Wall -I"$H" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" 2>&1
   "$T/test_stamp"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -382,7 +383,7 @@ sed -e '/an old-format or foreign stamp never stays behind/d' "$H/legacy.cc" > "
 echo "stamp removal: present; control keepstamp fails as it must"
 # T115 S3: the FAT12/16 chain walker over fake volumes (the flash drive's measured geometry among them)
 t_test_fatwalk() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_fatwalk" "$ROOT/tests/hostapp/test_fatwalk.cc" "$H/fatwalk.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_fatwalk" "$ROOT/tests/hostapp/test_fatwalk.cc" "$H/fatwalk.cc" 2>&1
   "$T/test_fatwalk"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -393,10 +394,10 @@ FFS="$ROOT/vendor/gideon/software/chan_fat/ff14/source"
 t_test_fatexpand() {
   if [ -f "$FFS/ff.c" ]; then
     mkdir -p "$T/ffc" "$T/stub"
-    # host-app's ffconf.h = the application's with f_expand on (stub RTOS headers: the original includes them)
+    # the base's ffconf.h (coreapp/ffconf: the application's with f_expand on, D11.7; stub RTOS headers: the original includes them)
     : > "$T/stub/FreeRTOS.h"; : > "$T/stub/semphr.h"
-    printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 1\n#error host-app ffconf.h does not enable f_expand\n#endif\n' > "$T/ffcheck.c"
-    cc -fsyntax-only -I"$H" -I"$T/stub" "$T/ffcheck.c"
+    printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 1\n#error the base ffconf.h does not enable f_expand\n#endif\n' > "$T/ffcheck.c"
+    cc -fsyntax-only -I"$ROOT/coreapp/ffconf" -I"$T/stub" "$T/ffcheck.c"
     printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 0\n#error the application ffconf.h is not the 0 this test expects\n#endif\n' > "$T/ffcheck0.c"
     cc -fsyntax-only -I"$ROOT/vendor/gideon/software/chan_fat/full" -I"$T/stub" "$T/ffcheck0.c"
     sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$T/ffc/ffconf.h"
@@ -404,7 +405,7 @@ t_test_fatexpand() {
     for c in ff ffunicode ffsystem; do
       cc -w -I"$T/ffc" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$T/ffc/$c.o" "$FFS/$c.c"
     done
-    c++ -std=gnu++11 -Wall -I"$T/ffc" -I"$H" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -o "$T/test_fatexpand" \
+    c++ -std=gnu++11 -Wall -I"$T/ffc" -I"$H" -I"$HB" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -o "$T/test_fatexpand" \
       "$ROOT/tests/hostapp/test_fatexpand.cc" "$H/fatwalk.cc" "$T/ffc/ff.o" "$T/ffc/ffunicode.o" "$T/ffc/ffsystem.o" 2>&1
     "$T/test_fatexpand"
     if "$T/test_fatexpand" 0 > "$T/fatexpand_bad.log" 2>&1; then
@@ -423,7 +424,7 @@ python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
 ICONARGS=("$ROOT/tools/core_logos/u64/icon.rgb565" "$ROOT/tools/core_logos/trx64/icon.rgb565" "$ROOT/tools/core_logos/firmware/icon.rgb565")
 t_test_cfwicon() {
-  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_cfwicon" "$ICONT" "$H/cfwicon.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_cfwicon" "$ICONT" "$H/cfwicon.cc" 2>&1
   "$T/test_cfwicon" "${ICONARGS[@]}"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -432,11 +433,11 @@ cc_block test_cfwicon t_test_cfwicon
 mutant() { cc_no_controls && return 0;   # name, source file, sed expression, test source, then the other sources of the bench (the arguments: MUTARGS)
   local name="$1" src="$2" expr="$3" test="$4"; shift 4
   local bad="$T/mut_$name.cc" key
-  key="$(cc_key hostapp "mutant $name $src $expr $test $* ${MUTARGS[*]-}" --runargs "${MUTARGS[*]-}" -- -std=gnu++11 -w -I"$H" -- "$test" "$src" "$@")"
+  key="$(cc_key hostapp "mutant $name $src $expr $test $* ${MUTARGS[*]-}" --runargs "${MUTARGS[*]-}" -- -std=gnu++11 -w -I"$H" -I"$HB" -- "$test" "$src" "$@")"
   cc_cached "$name" "$key" && return 0
   sed -e "$expr" "$src" > "$bad"
   cmp -s "$bad" "$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  c++ -std=gnu++11 -w -I"$H" -o "$T/mut_$name" "$test" "$bad" "$@" 2>&1
+  c++ -std=gnu++11 -w -I"$H" -I"$HB" -o "$T/mut_$name" "$test" "$bad" "$@" 2>&1
   if cc_exec "$T/rl_$name" "$T/mut_$name" ${MUTARGS[@]+"${MUTARGS[@]}"} > "$T/mut_$name.log" 2>&1; then
     echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
   fi
@@ -449,7 +450,7 @@ mutant sv_unchecked "$H/srcverify.cc" 's|bool check = j.expect_sha \|\| j.twice;
 # the full check's scratch buffer has to hold the largest part, the records included (a heap overflow only the address sanitizer sees)
 t_rec_scratch() {
   if echo 'int main(){return 0;}' | c++ -fsanitize=address -x c++ - -o "$T/asan_probe" 2>/dev/null && "$T/asan_probe"; then
-    c++ -std=gnu++11 -w -g -fsanitize=address -I"$H" -o "$T/test_correc_asan" "$ROOT/tests/hostapp/test_correc.cc" "$H/cor.cc" "$H/startcheck.cc" "$H/bootcfg.cc" "$T/sha256.o" 2>&1 | head
+    c++ -std=gnu++11 -w -g -fsanitize=address -I"$H" -I"$HB" -o "$T/test_correc_asan" "$ROOT/tests/hostapp/test_correc.cc" "$HB/cor.cc" "$H/startcheck.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1 | head
     "$T/test_correc_asan" "$T/rec" > /dev/null
   else
     echo "NOTE: no AddressSanitizer in this image: the full check's buffer was NOT checked" >&2
@@ -477,7 +478,7 @@ t_test_flashwrite() {
   if [ -f "$FWS/chan_fat/ff14/source/ff.c" ]; then
     mkdir -p "$T/fw"
     sed -E -e '/#include "FreeRTOS.h"/d' -e '/#include "semphr.h"/d' -e 's/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/' "$FWS/chan_fat/full/ffconf.h" > "$T/fw/ffconf.h"
-    FWINC=(-I"$T/fw" -I"$FWS/chan_fat/ff14/source" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp" -I"$H" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/io/flash")
+    FWINC=(-I"$T/fw" -I"$FWS/chan_fat/ff14/source" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/io/flash")
     sed -E -e '/^BlockDevice \*flashdisk_blk;/,$d' -e '/#include "(filemanager|file_device|filesystem_fat|init_function|u64|c64).h"/d' "$HS/filesystem/blockdev_flash.cc" > "$T/fw/blockdev_flash_class.cc"
     grep -q 'BlockDevice_Flash::write' "$T/fw/blockdev_flash_class.cc" || { echo "test_flashwrite: the cut lost write()" >&2; exit 1; }
     c++ -std=gnu++14 -w "${FWINC[@]}" -I"$HS/filesystem" -o "$T/test_flashwrite" "$ROOT/tests/hostapp/test_flashwrite.cc" "$T/fw/blockdev_flash_class.cc" "$HS/filesystem/blockdev.cc" 2>&1
@@ -497,7 +498,7 @@ cc_block test_flashwrite t_test_flashwrite
 
 # T148 S6: the "Cores and ROMs" scan and the removal of what belongs to no core, over a RAM disk. Controls only for what protects saves and the flash medium.
 CMT="$ROOT/tests/hostapp/test_coremaint.cc"
-CMX=("$H/fileops.cc" "$H/bootcfg.cc" "$ROOT/coreapp/src/descrec.cc" "$ROOT/coreapp/src/overlay.cc" "$T/sha256.o")
+CMX=("$HB/fileops.cc" "$HB/bootcfg.cc" "$ROOT/coreapp/src/descrec.cc" "$ROOT/coreapp/src/overlay.cc" "$T/sha256.o")
 # T239.3 P1-6: the records the host reads a core's ROM needs from (record 6): trx64u's four ROMs, and the Amiga's ROM set
 mkdir -p "$T/cmrec"
 python3 -I - "$ROOT" "$T/cmrec" <<'PY'
@@ -512,7 +513,7 @@ c1 = root + "/cores/c128/app/desc.toml"   # T258: the C128's system image and th
 open(out + "/c128.bin", "wb").write(descrec.compile_text(open(c1).read(), c1))
 PY
 t_test_coremaint() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1
   "$T/test_coremaint" "$T/cmrec/roms4.bin" "$T/cmrec/romset.bin" "$T/cmrec/c128.bin"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -520,10 +521,10 @@ cc_block test_coremaint t_test_coremaint
 _cm_control() {   # name, sed expression
   local name="$1" expr="$2"
   mkdir -p "$T/cm_$name"
-  cp "$H/romreq_table.inc" "$H"/*.h "$T/cm_$name/"
+  cp "$H/romreq_table.inc" "$H"/*.h "$HB"/{bootcfg,bugreport,configlist,cor,fileops,fmt,ftpstate,handover,hostcfg,hostvideo,listwin,lv_conf,mediasniff,mediaui,menu_pictos,semver,sha256,wifinet}.h "$T/cm_$name/"
   sed -e "$expr" "$H/coremaint.cc" > "$T/cm_$name/coremaint.cc"
   cmp -s "$T/cm_$name/coremaint.cc" "$H/coremaint.cc" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  c++ -std=gnu++11 -w -I"$T/cm_$name" -I"$H" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/cm_$name/t" "$CMT" "$T/cm_$name/coremaint.cc" "${CMX[@]}" 2>&1
+  c++ -std=gnu++11 -w -I"$T/cm_$name" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/cm_$name/t" "$CMT" "$T/cm_$name/coremaint.cc" "${CMX[@]}" 2>&1
   if "$T/cm_$name/t" > "$T/cm_$name/log" 2>&1; then
     echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
   fi
@@ -570,6 +571,10 @@ cc_block hostwifi t_hostwifi
 t_flashlock() { bash "$ROOT/tests/hostapp/run_flashlock.sh" "$T"; }
 cc_block flashlock t_flashlock
 
+# T239.6 S6: the flash units above compile the sources of the host's flash library, the ones the SDK build links (run_s6.sh)
+t_s6() { bash "$ROOT/tests/hostapp/run_s6.sh"; }
+cc_block s6 t_s6
+
 # T152 D8/S9: the inspection of a .cfw/.ue2 for an ESP32 image set (run_espinspect.sh)
 t_espinspect() { bash "$ROOT/tests/hostapp/run_espinspect.sh" "$T"; }
 cc_block espinspect t_espinspect
@@ -591,12 +596,12 @@ cc_block wifireply t_wifireply
 # T162: the host app's bug report - the sections, the file on the SD card, the REST route, the log limits, no secrets.
 RPT_SRCS=(hostreport.cc hostreport_live.cc bugreport.cc webui.cc)
 rpt_build() {   # dir (holds the sources, mutated or not), out
-  c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
+  c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
     "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
 }
 t_rpt_ok() {
   mkdir -p "$T/rpt_ok"
-  for f in "${RPT_SRCS[@]}"; do cp "$H/$f" "$T/rpt_ok/"; done
+  for f in "${RPT_SRCS[@]}"; do cp "$(hp "$f")" "$T/rpt_ok/"; done
   rpt_build "$T/rpt_ok" "$T/rpt_ok/t"
   "$T/rpt_ok/t"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
@@ -631,10 +636,10 @@ cc_block tz_ok t_tz_ok
 WT="$ROOT/tests/hostapp/test_walltime.cc"
 wt_build() {   # out, handover.cc source, walltime.h source
   mkdir -p "$T/wt_$1"; cp "$3" "$T/wt_$1/walltime.h"; cp "$2" "$T/wt_$1/handover.cc"
-  c++ -std=gnu++11 -w -I"$T/wt_$1" -I"$ROOT/tests/hostapp/ntpstub" -I"$HS/io/rtc" -I"$HS/hostapp" -o "$T/wt_$1/t" "$WT" "$HS/io/rtc/rtc_dummy.cc" "$T/wt_$1/handover.cc" 2>&1
+  c++ -std=gnu++11 -w -I"$T/wt_$1" -I"$ROOT/tests/hostapp/ntpstub" -I"$HS/io/rtc" -I"$HB" -o "$T/wt_$1/t" "$WT" "$HS/io/rtc/rtc_dummy.cc" "$T/wt_$1/handover.cc" 2>&1
 }
 t_wt_ok() {
-  wt_build ok "$HS/hostapp/handover.cc" "$ROOT/coreapp/src/walltime.h"
+  wt_build ok "$HB/handover.cc" "$ROOT/coreapp/src/walltime.h"
   "$T/wt_ok/t"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

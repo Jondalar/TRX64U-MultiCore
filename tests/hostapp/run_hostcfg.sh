@@ -9,10 +9,10 @@ HS="$ROOT/host-app/software"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
 T="$T/hostcfg"; mkdir -p "$T"
-INC=(-I"$ROOT/tests/hostapp/cfgstub" -I"$ROOT/tests/hostapp/stubfs" -I"$HS/hostapp" -I"$ROOT/coreapp/src" -I"$HS/components" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/io/flash"
+INC=(-I"$ROOT/tests/hostapp/cfgstub" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/host/app/lib" -I"$ROOT/coreapp/src" -I"$HS/components" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/io/flash"
      -I"$HS/infra" -I"$HS/system" -I"$HS/userinterface")
 TEST="$ROOT/tests/hostapp/test_hostcfg.cc"
-srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$HS/hostapp/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc")
+srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc")
 c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC "${INC[@]}" -o "$T/test_hostcfg" "$TEST" "${srcs[@]}" 2>&1 | head -30
 "$T/test_hostcfg" | tail -3
 "$T/test_hostcfg" | grep -q ' 0 failed' || { echo "run_hostcfg: the test is red" >&2; exit 1; }
@@ -31,7 +31,7 @@ hc_mutant() {   # name, source file (full path), sed expression (or perl: prefix
     echo "control $name: fails as it must ($(grep -c '^FAIL' "$T/mut_$name.log") check(s) red)"
 }
 CFG="$HS/components/config.cc"
-HC="$HS/hostapp/hostcfg.cc"
+HC="$ROOT/coreapp/src/hostcfg.cc"
 # S1 control: the foreign page is read at every start, not only while our file is new -> FTP follows Gideon's page, the page is read
 hc_mutant s1_foreign_always "$CFG" 's/if (r == CFG_LOAD_TAKEOVER) {/if (true) {/'
 # S1 control: the store looks for its page in the flash at registration (the original's scan) -> the flash is read although our file has the section

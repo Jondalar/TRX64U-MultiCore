@@ -1,4 +1,4 @@
-// Host test of the restore (host-app/software/hostapp/fwrestore.cc, flashfw.cc, fwconfirm.cc; T137 S2, S3): which file is offered, the check before the
+// Host test of the restore (host/app/lib/fwrestore.cc, flashfw.cc, fwconfirm.cc; T137 S2, S3): which file is offered, the check before the
 // first erase, and the write against a fake flash with the real semantics (a program only clears bits, only an erase sets a sector to 0xFF, every
 // operation is logged). Packages come from tests/hostapp/mkrestoretest.py (the real writers).
 //   test_fwrestore <dir of mkrestoretest.py>

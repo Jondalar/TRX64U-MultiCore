@@ -1,4 +1,4 @@
-// T146: the menu picture's codec, its key, the settle timer and the key queue (host-app/software/hostapp/menusnap.cc).
+// T146: the menu picture's codec, its key, the settle timer and the key queue (host/app/lib/menusnap.cc).
 #include "menusnap.h"
 #include <stdio.h>
 #include <stdlib.h>

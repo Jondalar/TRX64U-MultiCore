@@ -51,7 +51,7 @@ MODIFIED = {
     "lvgl_port/trx_lv_port.h": "T93 D9 and 5.14: declares them; T101: UI_RES, TRX_LV_SCALE/X0/Y0",
 }
 THIRD = {"lwip", "lvgl", "FreeRTOS", "chan_fat", "httpd"}
-OWN = {"hostapp"}          # our own code lives in host-app/software/hostapp
+OWN = set()               # no directory of host-app/software is ours: the host app is host/app (T239.6)
 EXTRA_TARGET = ["target/common/environment.mk", "target/common/rules.mk", "target/common/gcc.mk",
                 "target/common/ld.mk", "target/libs/riscv/lwip/makefile", "target/libs/riscv/lvgl/makefile",
                 "target/u64ii/riscv/ultimate/Makefile", "target/u64ii/riscv/ultimate/linker.x"]
@@ -105,14 +105,14 @@ def copy():
             subprocess.check_call(["patch", "-s", d, os.path.join(HA, "patches", rel.replace("/", "_") + ".patch")])
     sha = re.search(r"\| 1541ultimate \| ([0-9a-f]{40}) \|", open(os.path.join(SUB, "VENDOR.md")).read()).group(1)
     out = ["# Provenance of host-app (T84)\n\n",
-           "Everything under `host-app/software/<dir>/` except `hostapp/` is a byte-for-byte copy of "
+           "Everything under `host-app/software/<dir>/` is a byte-for-byte copy of "
            "`vendor/gideon/software/<dir>/` (Ultimate app, GPL-3.0, Gideon Zweijtzer and contributors; "
            "licence headers untouched), vendor/gideon is the 1541ultimate fork at commit `%s`, made by `tools/hostapp_vendor.py copy` from "
            "`vendor.list`. `target/` holds the Makefiles derived from `target/common`, `target/libs/riscv/{lwip,lvgl}` "
            "and `target/u64ii/riscv/ultimate` of the same commit (trimmed, the C64 side removed).\n\n" % sha,
            "Not copied, linked to vendor/gideon's copy (third-party, own licences): "
            + ", ".join("`software/%s`" % t for t in sorted(THIRD)) + ".\n\n",
-           "Own code (this repo's licence): `host-app/software/hostapp/`, `coreapp/` (T93, built on this base), `tools/cor_pack.py`, `tools/build_hostapp.sh`, `tools/build_coreapp.sh`.\n\n",
+           "Own code (this repo's licence): `host/app/` (the host core's libraries and TOML B, T239.6), `coreapp/` (T93, built on this base), `tools/cor_pack.py`, `tools/build_hostapp.sh`, `tools/build_coreapp.sh`.\n\n",
            "| File (under host-app/) | Origin (under vendor/gideon/) | sha256 (first 12) |\n|---|---|---|\n"]
     for rel in items:
         tool = rel.startswith("tools/")

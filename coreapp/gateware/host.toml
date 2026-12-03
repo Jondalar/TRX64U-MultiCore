@@ -13,11 +13,11 @@
 # The overlay palette (0x10145000 + 4 * n, bytes R, G, B of 16 entries, the byte between them undecoded) is three runs of 16 elements with the stride 4, one per colour byte.
 # A property whose read and write registers differ is two properties
 # (irq_mask / status, tx_len / rx_len).
-# The standard block (ID, build) is trx_io at 0x101A0000, which lives in layer 2: it is the core's block here (core_trx_io), and the host's TOML A names it as its
+# The standard block (ID, build) is trx_io at 0x101A0000, which lives in layer 2: it is the core's block here (ident), and the host's TOML A names ident as its
 # identity (D39). The readers accept a core block as the identity; its registers are the running core's, read from that core's own record.
 [identity]
 id = "HOST"
-block = "core_trx_io"
+block = "ident"
 
 [io]
 iobase = 0x10000000
@@ -707,12 +707,28 @@ owner = "core"
 address = 0x10048000
 size = 0x100
 
+# T239.6 D11.6: the standard registers of trx_io (layer 2), (the whole page 0x101A0000-0x101AFFFF is layer 2's) with the registers at the offsets of shared.toml's block ident: the host's app is linked from the SDK, whose hw.cc reads the identity of the running core through them
 [[block]]
-name = "core_trx_io"
+name = "ident"
 module = "trx_io"
 owner = "core"
 address = 0x101A0000
 size = 0x10000
+  [[block.property]]
+  name = "id"
+  offset = 0x00
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x04
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x08
+  width = 32
+  dir = "r"
 
 [[block]]
 name = "dma"
