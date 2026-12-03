@@ -40,6 +40,7 @@ body:
         - c128 - Commodore 128
         - c264 - Commodore 264 (C16, Plus/4)
         - c64scpu - C64 with SuperCPU
+        - coleco - ColecoVision
         - cpc - Amstrad CPC 464 / 664 / 6128
         - neogeo - SNK Neo Geo
         - nes - Nintendo Entertainment System

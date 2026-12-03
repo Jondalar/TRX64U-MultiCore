@@ -63,6 +63,7 @@
     { "SNK Neo Geo", "neogeo", "Universe BIOS", "uni-bios.rom", { 131072, 0, 0 }, 0, 4 },
     { "SNK Neo Geo", "neogeo", "Zoom table (LO ROM)", "000-lo.lo", { 65536, 131072, 0 }, 1, 0 },
     { "SNK Neo Geo", "neogeo", "Board fix ROM", "sfix.sfix", { 131072, 0, 0 }, 1, 0 },
+    { "ColecoVision", "coleco", "BIOS", "coleco.rom|colecovision.rom|bios.col|colecobios.rom|boot.rom", { 8192, 0, 0 }, 1, 0 },
     { "TRX64U", "c64", "BASIC", "basic-901226-01.bin|basic.bin|basic.901226-01|basic.901226-01.bin|basic.rom", { 8192, 0, 0 }, 1, 0 },
     { "TRX64U", "c64", "KERNAL", "kernal-901227-03.bin|kernal.bin|kernal.901227-03|kernal.901227-03.bin|kernal.rom", { 8192, 0, 0 }, 1, 0 },
     { "TRX64U", "c64", "CHAR", "chargen-901225-01.bin|chars.bin|characters.901225-01|characters.901225-01.bin|chargen.bin|chars.rom", { 4096, 0, 0 }, 1, 0 },

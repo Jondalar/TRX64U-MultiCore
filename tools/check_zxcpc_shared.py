@@ -37,6 +37,8 @@ def main(root=ROOT):
             continue      # the Next brings its own Z80N and AY (VHDL of another origin, T116): not a copy of the shared ones
         if f.startswith("cores/c128/z80/"):
             continue      # the C128 carries T80 version 360 (BUSRQ_n timing, T113), not the shared copy; never built beside the ZX/CPC
+        if f.startswith("cores/coleco/rtl/src/T80/"):
+            continue      # the ColecoVision carries the T80 of the MiSTer ColecoVision core (Sorgelig's 2018 version with two mechanical edits, cores/coleco/rtl/NOTICE), not the shared copy; never built beside the ZX/CPC
         if f.startswith("cores/neogeo/rtl/cpu/T80/"):
             continue      # the Neo Geo carries the T80 of the MiSTer core unchanged (T143): its Wait_n handling (Really_Wait, NoRead/Write) differs from the shared copy, which has the Zilog flag fixes instead; never built beside the ZX/CPC
         for n in defs(f):
