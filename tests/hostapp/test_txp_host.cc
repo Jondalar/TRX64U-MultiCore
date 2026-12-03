@@ -384,7 +384,7 @@ int main(int argc, char **argv)
     hc_fo_replace_drop();                                                                     // the screen's order: the question is dropped, then the answer runs
     hc_fo_replace_run(g_fo);
     CHECK(vfs.files["/SD/patches/good.txp"] != before && g_note.find("Registered: prkl 1.2.1s2p30.") == 0);
-    CHECK(hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'Y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'n') == HCA_BROWSE_REPLACE_CANCEL);
+    CHECK(hc_resolve(HCX_BROWSE_ASK_REG, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'Y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'n') == HCA_BROWSE_REPLACE_CANCEL);
     vfs.put("/SD/patches/good.txp", before);                                                  // back to the first one
     vfs.put("/Usb0/inbox/good.txp", before);
     hc_cfgov_forget();

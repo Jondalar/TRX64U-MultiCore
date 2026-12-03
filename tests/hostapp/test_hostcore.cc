@@ -39,7 +39,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    ESC cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    ESC cancels");
-    CHECK_S(hc_foot(HCF_BR_ASK), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
+    CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
+    CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    P register patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    D auto");
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
@@ -112,7 +113,7 @@ static void resolve()
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_RIGHT) == HCA_BROWSE_ENTER && hc_resolve(HCX_BROWSE_INSPECT, KEY_RIGHT) == HCA_BROWSE_ENTER);
     CHECK(hc_resolve(HCX_BROWSE_PICK, 'c') == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, 'a') == HCA_NONE);           // the copy / add keys do nothing in a pick
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_BREAK) == HCA_BROWSE_PICK_CANCEL && hc_resolve(HCX_BROWSE_INSPECT, KEY_ESCAPE) == HCA_BROWSE_PICK_CANCEL);
-    CHECK(hc_resolve(HCX_BROWSE_ASK, KEY_RETURN) == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'N') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK, KEY_ESCAPE) == HCA_BROWSE_REPLACE_CANCEL);
+    CHECK(hc_resolve(HCX_BROWSE_ASK, KEY_RETURN) == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK_REG, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'N') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK, KEY_ESCAPE) == HCA_BROWSE_REPLACE_CANCEL);
     // the editor
     CHECK(hc_resolve(HCX_EDIT, '+') == HCA_ENTRY_MOVE_UP && hc_resolve(HCX_EDIT, '=') == HCA_ENTRY_MOVE_UP && hc_resolve(HCX_EDIT, '-') == HCA_ENTRY_MOVE_DOWN);
     CHECK(hc_resolve(HCX_EDIT, KEY_BACK) == HCA_ENTRY_REMOVE && hc_resolve(HCX_EDIT, 'D') == HCA_ENTRY_DEFAULT && hc_resolve(HCX_EDIT, 'C') == HCA_ENTRY_RENAME);

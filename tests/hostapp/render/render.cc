@@ -1433,7 +1433,7 @@ static void scenarios_t139(const char *out)
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_RETURN);
-    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN or Y replaces the file    any other key cancels'"));
+    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN replaces the file    any other key cancels'"));
     CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1));                 // nothing yet
     hostui_test_key('x');
     CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not replaced. Nothing was changed.'"));

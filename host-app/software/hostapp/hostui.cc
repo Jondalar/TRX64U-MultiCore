@@ -1469,6 +1469,7 @@ static void cd_update(void)
 #define foot_br_pick_copy hc_foot(HCF_BR_PICK_COPY)
 #define foot_br_pick_move hc_foot(HCF_BR_PICK_MOVE)
 #define foot_br_ask hc_foot(HCF_BR_ASK)
+#define foot_br_ask_reg hc_foot(HCF_BR_ASK_REG)
 #define foot_br_backup hc_foot(HCF_BR_BACKUP)
 #define foot_br_txu hc_foot(HCF_BR_TXU)
 #define foot_br_inspect hc_foot(HCF_BR_INSPECT)
@@ -1480,7 +1481,7 @@ static void cd_update(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)

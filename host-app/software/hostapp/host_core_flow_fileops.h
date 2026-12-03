@@ -44,6 +44,7 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);    
 bool hc_fo_pick_move(void);                                                         // the pick copies or moves
 const char *hc_fo_pick_back(void);                                                  // the folder the browser comes back to
 int hc_fo_pick_bsel(void);                                                          // ... and the row
+bool hc_fo_replace_is_reg(void);                                                    // T271: ... and it is the registering of a .txp
 bool hc_fo_replace_pending(void);                                                   // the question "replace?" waits
 void hc_fo_replace_drop(void);                                                      // the question is answered or gone
 void hc_fo_replace_run(const HcFoEnv &e);                                           // the answer is yes

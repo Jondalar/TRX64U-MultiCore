@@ -117,7 +117,7 @@ int hc_ui_ctx(void)
     }
     switch (v.view) {
     case HCV_MENU: return HCX_MENU;
-    case HCV_BROWSE: return hc_fo_replace_pending() ? HCX_BROWSE_ASK : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
+    case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
     case HCV_SET: return v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
     case HCV_NET: return HCX_NET;
@@ -762,7 +762,8 @@ void hc_ui_input(int k, HcUiResult *res)
             }
         }
         break;
-    case HCX_BROWSE_ASK:                                  // T139: the question "replace the file that is there?"
+    case HCX_BROWSE_ASK:
+    case HCX_BROWSE_ASK_REG:                                  // T139: the question "replace the file that is there?"
         hc_fo_replace_drop();
         if (g_env.ask) {
             g_env.ask(g_env.ctx, "", 0, 0);

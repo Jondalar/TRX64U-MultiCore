@@ -265,6 +265,7 @@ bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
 bool hc_fo_replace_pending(void) { return pk.rp_pending; }
+bool hc_fo_replace_is_reg(void) { return pk.rp_pending && pk.reg; }
 
 // ---- register a .txp (T271 D12, D14) ------------------------------------------------------------------------------------------------------------------
 // P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to /SD/patches/ (the copy is read back), and the note says which cores

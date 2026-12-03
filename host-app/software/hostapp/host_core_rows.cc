@@ -399,7 +399,7 @@ static const char *browse_foot_base(void)
     const HcNav &v = hc_nav();
     char path[200];
     if (hc_fo_replace_pending()) {
-        return hc_foot(HCF_BR_ASK);
+        return hc_foot(hc_fo_replace_is_reg() ? HCF_BR_ASK_REG : HCF_BR_ASK);
     }
     if (v.br_mode == HCB_INSPECT) {
         return hc_foot(HCF_BR_INSPECT);

@@ -22,6 +22,7 @@ enum HcCtx {
     HCX_BROWSE_PICK,       // F3, the copy / move target pick
     HCX_BROWSE_INSPECT,    // F3, the pick of a .cfw/.ue2 to look into
     HCX_BROWSE_ASK,        // F3, "replace the file that is there?"
+    HCX_BROWSE_ASK_REG,    // T271: the same question for the registering of a .txp ("Replace? Y/N": Y says yes too)
     HCX_EDIT,              // F5
     HCX_SET,               // F8
     HCX_WIFI,              // F8, the WiFi page
@@ -99,7 +100,7 @@ enum HcFoot {
     HCF_MENU = 0, HCF_BROWSE,                  // HCF_BROWSE: a boot-menu file (the longest of the browser's)
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
     HCF_EDIT, HCF_NET, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
-    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
