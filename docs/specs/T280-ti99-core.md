@@ -51,6 +51,15 @@ registration is never committed.
 D3. `core.toml`: `experimental = true`, `app = "blueprint"` (as the moved cores have it), `order` provisional (Q1).
 D4. Rick's code is reviewed (§5.2); findings that are bugs are fixed in separate commits of ours, not folded into his.
 
+Decided by the coordinating session as architect, 2026-12-03:
+D5. Hotkeys: `C= + CTRL` is the modifier (`hk_typing`, as the other keyboard cores), because CTRL is a TI typing key; unit: `ti99_hotkeys` (CTRL alone and C= alone fire nothing, C= + CTRL + R resets).
+D6. The Input row is `Joystick ports Normal/Swapped` (T273 wording), not Rick's "Swap joysticks".
+D7. The six `rtl/trx` files carry `SPDX-License-Identifier: GPL-3.0-or-later`, which is what LICENSING.md says for the glue of a vendored core (`trx/`); no new licence claim.
+D8. The two `tools/rtl_check.py` edits (ascending `[0:n]` widths, `>>>` / `<<<`) are accepted, with fixtures (`tests/rtl_check/mini10`). A bit- or part-select of a vector declared with a literal ascending range is refused with a message (not read as descending); an ascending range whose bounds are parameters is read as descending (not detected).
+D9. Boot order 23 stays provisional (Alex decides later).
+D10. The generic UX points of the review are not T280's (§5.4, "generic findings for later"); nothing is changed for them here.
+D11. Rick's diagnostic PC trap in `ti99_core.v` is measured in the Vivado run; more than a few hundred LUT or tight timing = removed in a separate commit.
+
 ## §4 Out
 
 Not built, decided beforehand: cartridges (.rpk), disks (FDC DSR), tape, p-code card, TIPI, speech (Rick left them out of the build); a
@@ -70,12 +79,12 @@ emulator profile; boot order and docs rows; the review fixes.
   `ti99_regs.v` got the generated constants block (`toml_a_gen.py convert`: 63 literals). `toml_a_list`: 49 of 49 bytes agree; `rtl_check`: 6 blocks, 24 properties agree.
 - **SDK gaps found by the dry run.** `tools/rtl_check.py` stopped on Mega99's ascending ranges (`wire [0:15] dbg_pc`: width -14, "negative shift count") and on `>>>` (audio
   averaging in `ti99_core.v`). Fixed in the tool: a range `[0:n]` has the same width (whole-vector use is the same value); `>>>` and `<<<` give an unknown result instead of stopping.
-  Known limit (review finding): a bit- or part-select of an ascending vector is read as if descending, nothing refuses it; no fixture yet. Neither edit touches the RTL of any core.
+  A bit- or part-select of a vector declared with a literal ascending range is refused with a message (D8); fixtures `tests/rtl_check/mini10` (topa: whole-vector use and `>>>` pass; topb: `av[0]` refused). Neither edit touches the RTL of any core.
   `tests/rtl_check/test_rtl_check.py` stops at its first failing case: the vc20 (8 blocks, 33 properties) and c128 (20, 107) expectations were stale since T269 and are updated;
-  the c64scpu case is red on integration too (15/67 expected, 16/71 found) and is not touched; the cases after it did not run in my pass.
+  the c64scpu case is red on integration too (15/67 expected, 16/71 found; the branch does not touch the c64scpu RTL) and is not touched; run to the end with that one expectation patched in a scratch copy: see 5.5.
 - **Descriptor.** The data is `desc.toml`; the C file keeps the five ROM operations, init/release and an empty memory map (`machine.read_mem` answers "not reachable", as DDT's).
   Settings: `32K RAM card` (reset, default On), `CPU speed`, and Rick's `Swap joysticks On/Off` became `Joystick ports Normal/Swapped` in the Input tab (T273's rule for every core).
-  The report registers are the state block of the bug report (12 entries, by name now). The hotkey map stays `hk_cbm` (placeholder, Q2).
+  The report registers are the state block of the bug report (12 entries, by name now). The hotkey map is `hk_typing` (C= + CTRL, D5).
 - **Tests** (`cores/ti99/app/tests`, from the DDT set plus a ROM-aperture model): `ti99` (descriptor against the RTL text, start hooks, the five put operations: place in the wishbone
   map, size refusal, read-back refusal), `ti99_memops`, `ti99_desc`, `ti99_descgen`, `ti99_hotkeys`, `ti99_keywalk`, `ti99_uicover`, `ti99_romreq`: `CA_GROUP=ti99 tests/coreapp/run.sh`
   PASS for all 8 programs. Benches: `cores/ti99/sim/run.sh` (new, one sim `ti99` in tier 1, lane `core:ti99`): keys, regs, win, pixw, load PASS, clock enables of the four System
@@ -89,7 +98,7 @@ Verdict: sound as a first port; nothing blocking. Findings (fixed ones marked):
 1. NOTICE: all 39 sha256 prefixes match the files; `artix7_hyperphy.v` is vendored although the sentence said board files are not (fixed in NOTICE: unused). `tms5200_crom.v` reads
    `tms5200_chirp_rom.hex`, not in the tree (harmless with `INCLUDE_VSP` 0; would break a build with the speech synthesiser).
 2. Licence headers: the Mega99 files carry none (upstream: the repository's LGPL-3.0, kept in `rtl/src/LICENSE-Mega99.txt`); our `rtl/trx` files say "Written for this project" but carry
-   no SPDX line. Not changed (LICENSING.md is the rule for our files); a question if Alex wants the SPDX lines.
+   no SPDX line. Fixed by D7: the SPDX line GPL-3.0-or-later is in the six files.
 3. ROMs: none in the repository; names only; the app checks size and reads every image back. Registration of ROMs at the host (`romreq_table.inc`) was correct.
 4. Things that did not fit 0.3: registration in the shared table (replaced), `.v` with ascending ranges and `>>>` (tool, above), no register constants block, hotkey map C64's, setting wording
    (T273). `layer2_ti99.v` is generated by `gen_layer2_ti99.py` from the 0.2.0 `layer2_vc20.v`; the contract check (247 ports) passes today; the generator is not re-run (it would need
@@ -100,11 +109,13 @@ Verdict: sound as a first port; nothing blocking. Findings (fixed ones marked):
 7. Stale text fixed: the unreachable-memory message said "write-only"; an unused `must_match` parameter.
 
 UX findings (minor, generic app, not TI-specific; Alex's decisions): the F8 ROMs row lists the five file names left-aligned where other status rows are right-aligned (a "5 of 5" badge?);
-`CPU speed` values "Normal (3 MHz)" / "Fast" are unequal; the F3 Library entry exists for a core with no file types and no media (does it show an empty page?); Home repeats the core name and shows "280 x 240, scale 3".
+`CPU speed` values "Normal (3 MHz)" / "Fast" are unequal; the F3 Library entry exists for a core with no file types and no media (does it show an empty page?); Home repeats the core name and shows "280 x 240, scale 3"; at 480p the F8 ROMs row cuts the five names in the middle ("994a_rom_lb....a_grom1.u501"). Pictures at 480p, 720p and 1080p of F1, F5 (core, video, audio, input) and F8 were opened; nothing else found.
 
 ### 5.3 Hand-over
 (none: finished in one pass; open: Vivado run and the board, below)
 
 ### 5.4 Open for Alex
-Q1 boot order (23 provisional). Q2 hotkey map (C64's; CTRL is a TI typing key, so `CTRL` as the modifier eats CTRL+key typing: `C= + CTRL` as for the other keyboard cores would fit). Q3 SPDX lines
-in `rtl/trx`. Q4 the generic UX points above. The `rtl_check` tool edits (SDK-adjacent) need his OK.
+Q1 boot order (23 provisional, D9). Everything else of the first list is decided in D5-D10 (hotkeys, SPDX, the `rtl_check` edits, the generic UX points).
+
+Generic findings for later (not T280's, nothing changed, D10): the F8 ROMs row lists the five file names left-aligned where other status rows are right-aligned (a "5 of 5" badge?); `CPU speed` values
+"Normal (3 MHz)" / "Fast" are unequal; the F3 Library entry exists for a core with no file types and no media; Home repeats the core name and shows "280 x 240, scale 3".
