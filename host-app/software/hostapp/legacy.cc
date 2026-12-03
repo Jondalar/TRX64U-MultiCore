@@ -5,6 +5,7 @@
 #include "guardnote.h"
 #include "sha256.h"
 #include "srcverify.h"
+#include "txp.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "itu.h"
@@ -261,7 +262,7 @@ static const char *sv_why(sv_result_t r, bool cor, bool app)
     return "bitstream: two reads of the file differ every time: the medium is unreliable";
 }
 
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
 {
     guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
     memset(p, 0, sizeof(*p));
@@ -385,17 +386,36 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     }
     // the application, permuted into the staging area under the map (D3). A .cor has its SHA-256 in the manifest: checked on every start,
     // the trusted one too (a wrong bit in the application is as fatal as one in the bitstream). A .cfw carries no hash.
-    p->stage_len = (ci.app_len + 127) & ~127u;
+    // T271: a patch (a .txp) brings the application: its bytes and SHA-256 are the patch's, the address map is the entry's (the bitstream decides it); the entry's own
+    // application is not read. The patch's header, manifest and sizes are checked again here, from the file as it is now.
+    TxpInfo pti;
+    struct PatchSrc {
+        FileSource *s;
+        ~PatchSrc() { delete s; }
+    } psrc = { patch ? new FileSource(patch) : 0 };
+    if (patch) {
+        if (!psrc.s->ok()) {
+            *why = "cannot open the patch file";
+            return false;
+        }
+        txp_result_t tr = txp_probe(*psrc.s, pti);
+        if (tr != TXP_OK) {
+            *why = txp_result_str(tr);
+            return false;
+        }
+    }
+    const uint32_t app_len = patch ? pti.app_size : ci.app_len;
+    p->stage_len = (app_len + 127) & ~127u;
     {
         uint32_t t1 = core_cycles();
-        StageCtx sc_app = { cb, ctx, 40, 60, ci.app_len, &ci };
-        SvJob ja = { ci.app_data, ci.app_len, NULL, chunk, sizeof(chunk), ci.from_cor ? ci.app_sha : NULL, false, stage_sink, &sc_app, 3, 1, "application", path };
-        sv_result_t sr = sv_read(src, ja);
+        StageCtx sc_app = { cb, ctx, 40, 60, app_len, &ci };
+        SvJob ja = { patch ? pti.app_off : ci.app_data, app_len, NULL, chunk, sizeof(chunk), patch ? pti.app_sha : (ci.from_cor ? ci.app_sha : NULL), false, stage_sink, &sc_app, 3, 1, "application", patch ? patch : path };
+        sv_result_t sr = sv_read(patch ? (CorSource &)*psrc.s : (CorSource &)src, ja);
         if (sr != SV_OK) {
             *why = sv_why(sr, true, true);
             return false;
         }
-        if (ci.from_cor) {
+        if (patch || ci.from_cor) {
             printf("[host] legacy: application read and checked against its SHA-256 in %u ms\n", (unsigned)((core_cycles() - t1) / CORE_CYC_PER_MS));
         }
     }

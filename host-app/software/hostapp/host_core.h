@@ -99,7 +99,7 @@ enum HcFoot {
     HCF_MENU = 0, HCF_BROWSE,                  // HCF_BROWSE: a boot-menu file (the longest of the browser's)
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
     HCF_EDIT, HCF_NET, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
-    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
@@ -140,6 +140,7 @@ int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; 
 int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
 void hc_start_safe_set(bool on);                            // T224 D2: the next hc_start_sequence hands over "safe graphics mode" (one-shot)
+const char *hc_start_config(void);                      // T271: the config the next hc_start_sequence will hand over ("@<file>" = a patch)
 void hc_start_config_set(const char *name);             // T198: the config the next hc_start_sequence hands over (one-shot, "" = plain)
 int hc_entry_remove(int i);
 int hc_entry_rename(int i, const char *name);            // HCR_REFUSED: the name cannot be used (nothing changed)
@@ -208,7 +209,13 @@ enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_CONTRACT, ES
 EState hc_est(int i);
 const CorInfo &hc_einfo(int i);
 bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor, not a partial bundle
-bool hc_ecfg_ok(int i);                                  // T223 D4: the entry takes configs and the rescue start (all but a .cfw/.ue2)
+bool hc_ecfg_ok(int i);                                  // T223 D4: the entry takes configs and the rescue start (all but a .cfw/.ue2); T271: a .cfw/.ue2 that a registered patch fits takes the overlay too
+// T271 D7: the SHA-256 (64 lower-case hex) of the whole .bit file the host picks for this FPGA, which a .txp's `bits` names. hc_ebitsha: the entry's, from what it stored when
+// it was added (a large .cor: its manifest), "" while the entry is not read, changed or has none yet. hc_bitsha_file reads it from the file (a .cfw/.ue2 is hashed: seconds);
+// hc_bitsha_now uses the stored one while the file is still the entry's, else hc_bitsha_file. False: the file cannot be read.
+const char *hc_ebitsha(int i);
+bool hc_bitsha_file(const char *path, char out[65]);
+bool hc_bitsha_now(const char *path, char out[65]);
 void hc_entry_origin(int i, int origin);                 // a large .cor's icon record names who made it (read with the icon)
 bool hc_startable(int i);                                // an entry the lazy reader has not reached yet starts too: the start verifies and refuses by itself
 int hc_in_menu(const char *path);                        // the index of the entry with that path, -1

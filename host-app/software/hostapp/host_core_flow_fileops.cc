@@ -5,6 +5,9 @@
 #include "mediaui.h"
 #include "hostfs.h"
 #include "bootcfg.h"
+#include "host_core.h"
+#include "host_core_txp.h"
+#include "host_core_cfgov.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -35,6 +38,7 @@ struct Pick {
     int bsel;                                   // ... and the row
     FoPlan rp;                                  // a copy or move that waits for the answer "replace the file that is there?"
     bool rp_pending;
+    bool reg;                                   // T271: the copy that waits is the registering of a .txp (its note says which cores offer the patch)
 };
 Pick pk;
 
@@ -91,9 +95,52 @@ void fo_say(const HcFoEnv &e, FoResult r, const FoPlan *p)
     note(e, t, r == FO_CANCELLED ? HCT_MUTED : (r == FO_ERR_NOROOM || r == FO_ERR_SAME || r == FO_ERR_NOTDIR || r == FO_ERR_DIR_NOTEMPTY ? HCT_WARN : HCT_BAD));
 }
 
+// T271 D12: what the registering says when the copy is there: the patch by its manifest's name and version, the entries that offer it, or the firmware it needs.
+// The entries' bitstreams: a .ue2 / .cfw that has no hash stored yet is read now (a few seconds), so the answer does not wait for the quiet pass.
+void reg_report(const HcFoEnv &e, const char *src, const char *verb)
+{
+    CorSource *s = hc_fs() ? hc_fs()->open(src) : 0;
+    static TxpInfo ti;
+    bool ok = s && txp_probe(*s, ti) == TXP_OK;
+    delete s;
+    if (!ok) {
+        note(e, "Registered.", HCT_OK);
+        return;
+    }
+    hc_cfgov_forget();                                  // the registry is read again, the badges are counted again
+    char names[120] = "";
+    int nfit = 0;
+    const BootCfg &c = hc_cfg();
+    e.busy(e.ctx, "looking for the cores this patch fits...");
+    for (int i = 0; i < c.n; i++) {
+        if (!hc_efull(i)) {
+            continue;
+        }
+        char sha[65];
+        const char *bs = hc_ebitsha(i);
+        if (!bs[0] && cfw_is_name(c.e[i].path) && hc_est(i) != ES_MISSING && hc_bitsha_now(c.e[i].path, sha)) {
+            bs = sha;
+        }
+        if (bs[0] && txp_fits(ti, bs)) {
+            size_t l = strlen(names);
+            snprintf(names + l, sizeof(names) - l, "%s%s", nfit ? ", " : "", c.e[i].name);
+            nfit++;
+        }
+    }
+    char t[200];
+    if (nfit) {
+        snprintf(t, sizeof(t), "%s: %s %s. It is offered by: %s.", verb, ti.name, ti.version, names);
+        note(e, t, HCT_OK);
+    } else {
+        snprintf(t, sizeof(t), "%s: %s %s. No core fits yet - this patch needs %s %s.", verb, ti.name, ti.version, ti.base_product, ti.base_version);
+        note(e, t, HCT_WARN);
+    }
+}
+
 void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
 {
     Scope flow_(e, move ? "move" : "copy", base_of(plan.src));
+    const bool reg = pk.reg && !move;                     // T271: the registering of a .txp (the pick's end below drops the flag; the browser was not in a pick)
     snprintf(fo_label, sizeof(fo_label), "%s", base_of(plan.src));
     int idx[BOOT_MAX];
     int nref = move ? fo_boot_refs(hc_cfg(), plan.src, idx, BOOT_MAX) : 0;
@@ -108,9 +155,17 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         *sl = 0;
     }
     hcf::flog(*e.base, "[host] %s %s -> %s: %s", move ? "move" : "copy", plan.src, plan.dst, fo_text(r));
-    e.pick_end(e.ctx);
+    if (!reg) {
+        e.pick_end(e.ctx);
+    }
     if (r != FO_OK) {
         fo_say(e, r, &plan);
+        return;
+    }
+    hc_cfgov_forget();                                    // T271: a file that came into or left /SD/patches changes what the Config menus offer
+    if (reg) {
+        pk.reg = false;
+        reg_report(e, plan.dst, "Registered");
         return;
     }
     char t[160];
@@ -175,6 +230,7 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
     pk.move = move;
+    pk.reg = false;
     return true;
 }
 
@@ -209,8 +265,80 @@ bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
 bool hc_fo_replace_pending(void) { return pk.rp_pending; }
-void hc_fo_replace_drop(void) { pk.rp_pending = false; }
-void hc_fo_replace_run(const HcFoEnv &e) { fo_run(e, pk.rp, pk.move, true); }
+
+// ---- register a .txp (T271 D12, D14) ------------------------------------------------------------------------------------------------------------------
+// P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to /SD/patches/ (the copy is read back), and the note says which cores
+// of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No SD card: nothing is registered. A name that is there asks Replace? Y/N.
+void hc_fo_register_txp(const HcFoEnv &e, const char *path)
+{
+    Scope flow_(e, "register", base_of(path));
+    pk.reg = false;
+    if (!hc_txp_has_sd()) {
+        note(e, "Cannot register: there is no SD card. Put one in and try again, the patches are kept on it.", HCT_BAD);
+        return;
+    }
+    if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
+        char t[120];
+        snprintf(t, sizeof(t), "Cannot register: a patch's file name has up to %d characters. Rename the file (F3, M).", HC_TXP_FILE_MAX);
+        note(e, t, HCT_WARN);
+        return;
+    }
+    e.busy(e.ctx, "checking the patch (SHA-256)...");
+    FileSource fs(path);
+    static TxpInfo ti;
+    txp_result_t r = fs.ok() ? txp_probe(fs, ti) : TXP_ERR_IO;
+    if (r == TXP_OK) {
+        r = txp_verify_app(fs, ti);
+    }
+    if (r != TXP_OK) {
+        char t[160];
+        snprintf(t, sizeof(t), "refused: %s", txp_result_str(r));
+        note(e, t, r == TXP_ERR_FORMAT ? HCT_WARN : HCT_BAD);
+        return;
+    }
+    FoFs &ffs = *hostfs_fo();
+    FoStat st;
+    if (!ffs.stat(HC_TXP_DIR, &st) && !ffs.make_dir(HC_TXP_DIR)) {
+        note(e, "Cannot register: the folder /SD/patches could not be made on the card.", HCT_BAD);
+        return;
+    }
+    FoPlan plan;
+    FoResult pr = fo_plan(ffs, path, HC_TXP_DIR, false, &plan);
+    if (pr == FO_ERR_SAME) {
+        reg_report(e, path, "Already registered");
+        return;
+    }
+    if (pr == FO_EXISTS) {
+        pk.rp = plan;
+        pk.rp_pending = true;
+        pk.move = false;
+        pk.reg = true;
+        char t[160];
+        static TxpInfo old;                                // the patch that is registered under that file name (D14: "prkl 1.2.1s2p19 is already registered. Replace? Y/N")
+        CorSource *os = hc_fs() ? hc_fs()->open(plan.dst) : 0;
+        const TxpInfo &w = os && txp_probe(*os, old) == TXP_OK ? old : ti;
+        delete os;
+        snprintf(t, sizeof(t), "%s %s is already registered. Replace? Y/N", w.name, w.version);
+        note(e, t, HCT_WARN);
+        if (e.ask) {
+            e.ask(e.ctx, t);
+        }
+        return;
+    }
+    if (pr != FO_OK) {
+        fo_say(e, pr, &plan);
+        return;
+    }
+    pk.reg = true;
+    fo_run(e, plan, false, false);
+    pk.reg = false;
+}
+void hc_fo_replace_drop(void) { pk.rp_pending = false; }       // the screen drops the question, then runs the answer: pk.reg (a registering) stays until that run ends
+void hc_fo_replace_run(const HcFoEnv &e)
+{
+    fo_run(e, pk.rp, pk.move, true);
+    pk.reg = false;
+}
 
 // ---- delete -------------------------------------------------------------------------------------------------------------------
 
@@ -259,6 +387,16 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     }
     for (int k = 0; k < nref && k < BOOT_MAX; k++) {
         e.mark(e.ctx, idx[k]);                           // the menu shows them as missing, as for any file that is gone
+    }
+    hc_cfgov_forget();                                   // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
+    if (!row.is_dir && !strncmp(path, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
+        char want[CONFIG_NAME_MAX + 1];
+        snprintf(want, sizeof(want), "@%s", base_of(path));
+        for (int k = 0; k < hc_cfg().n; k++) {           // a core that had it as its default starts plain (S8), the way the delete of a config clears its default
+            if (!strcasecmp(hc_cfg().e[k].defcfg, want)) {
+                hc_entry_defcfg(k, "");
+            }
+        }
     }
     if (nref) {
         snprintf(t, sizeof(t), "Deleted %s. %d menu entr%s now show%s as missing.", row.name, nref, nref == 1 ? "y" : "ies", nref == 1 ? "s" : "");
@@ -324,7 +462,14 @@ bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32
             return false;
         }
     }
-    return add_entry(e, name, path, "", size, 0, "firmware", old_name);
+    char sha[65] = "";                                         // T271 D7: a .cfw / .ue2 stores the SHA-256 of its bitstream in the entry (a large .cor's manifest has it); a read that fails leaves it to the quiet pass
+    if (cfw_is_name(path)) {
+        e.busy(e.ctx, "reading the bitstream (SHA-256)...");
+        if (!hc_bitsha_file(path, sha)) {
+            sha[0] = 0;
+        }
+    }
+    return add_entry(e, name, path, sha, size, 0, "firmware", old_name);
 }
 
 void hc_fo_browse_add(const HcFoEnv &e, const char *path, bool full, cfw_result_t bcw_res, const CfwInfo &bcw, cor_result_t bci_res, const CorInfo &bci)

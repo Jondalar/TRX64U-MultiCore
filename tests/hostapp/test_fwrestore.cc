@@ -175,7 +175,7 @@ static void t_offers()
     { MemSrc s(load("backup_otherchip.cor")); FwPkg p; fw_probe(s, CFW_IDCODE_XC7A50T, &p); CHECK(p.kind == FWK_BACKUP_COR && !fw_can_restore(p, 0, CHIP) && !fw_can_restore(p, &official, CHIP)); }
     { MemSrc s(load("backup.cor")); FwPkg p; fw_probe(s, CFW_IDCODE_XC7A50T, &p); CHECK(!fw_can_restore(p, 0, "Winbond W25Q64") && !fw_can_restore(p, 0, 0)); }
     // the synthetic files are none of the table's rows; one digit off a real row is none either
-    CHECK(fw_known_count() == 4);
+    CHECK(fw_known_count() == 5);
     CHECK(fw_known_lookup("487a7d2104d6d32f61f33ca36a16439d947cd1b0eab75d5b1e78248de51bb58e") == 0);
     char hex[65];
     { MemSrc s(load("vendor.cfw")); CHECK(fw_file_sha(s, hex, 0, 0, 0) && fw_known_lookup(hex) == 0 && facts["vendor_sha"] == hex); }

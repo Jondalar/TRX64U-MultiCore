@@ -1,0 +1,338 @@
+#include "host_core_txp.h"
+#include "host_core.h"
+#include "cfw.h"
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+
+namespace {
+CmFs *g_cm;
+FoFs *g_fo;
+HcTxp g_reg[HC_TXP_MAX];
+int g_nreg;
+bool g_loaded;
+CmEntry g_ents[64];
+HcTxpIo g_io;
+bool g_have_io;
+
+bool is_txp(const char *name)
+{
+    size_t l = strlen(name);
+    return l > 4 && !strcasecmp(name + l - 4, ".txp");
+}
+
+void load(void)
+{
+    if (g_loaded) {
+        return;
+    }
+    g_loaded = true;
+    g_nreg = 0;
+    if (!g_cm || !hc_fs()) {
+        return;
+    }
+    int n = g_cm->list(HC_TXP_DIR, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
+    static TxpInfo ti;
+    for (int i = 0; i < n && g_nreg < HC_TXP_MAX; i++) {
+        if (g_ents[i].dir || !is_txp(g_ents[i].name) || strlen(g_ents[i].name) > HC_TXP_FILE_MAX) {
+            continue;
+        }
+        char path[96];
+        if (snprintf(path, sizeof(path), "%s/%s", HC_TXP_DIR, g_ents[i].name) >= (int)sizeof(path)) {
+            continue;
+        }
+        CorSource *s = hc_fs()->open(path);
+        if (!s) {
+            continue;
+        }
+        txp_result_t r = txp_probe(*s, ti);
+        delete s;
+        if (r != TXP_OK) {
+            continue;                                              // a file that does not parse is not offered (it cannot say what it fits)
+        }
+        HcTxp &p = g_reg[g_nreg];
+        snprintf(p.file, sizeof(p.file), "%s", g_ents[i].name);
+        p.ti = ti;
+        int at = g_nreg++;
+        while (at > 0 && strcasecmp(g_reg[at - 1].file, g_reg[at].file) > 0) {     // insertion sort by file name
+            HcTxp t = g_reg[at - 1];
+            g_reg[at - 1] = g_reg[at];
+            g_reg[at] = t;
+            at--;
+        }
+    }
+}
+}  // namespace
+
+void hc_txp_io(CmFs *cm, FoFs *fo)
+{
+    g_cm = cm;
+    g_fo = fo;
+    g_loaded = false;
+}
+
+void hc_txp_forget(void) { g_loaded = false; }
+
+bool hc_txp_has_sd(void)
+{
+    FoStat st;
+    return g_fo && g_fo->stat("/SD", &st) && st.dir;
+}
+
+int hc_txp_n(void)
+{
+    load();
+    return g_nreg;
+}
+
+const HcTxp &hc_txp(int i)
+{
+    load();
+    return g_reg[i < 0 || i >= g_nreg ? 0 : i];
+}
+
+int hc_txp_find(const char *file)
+{
+    load();
+    for (int i = 0; i < g_nreg; i++) {
+        if (!strcasecmp(g_reg[i].file, file)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool hc_txp_path(const char *file, char *out, int cap) { return snprintf(out, (size_t)cap, "%s/%s", HC_TXP_DIR, file) < cap; }
+bool hc_txp_name(const char *name) { return is_txp(name); }
+bool hc_txp_defcfg(const char *defcfg) { return defcfg && defcfg[0] == '@'; }
+const char *hc_txp_defcfg_file(const char *defcfg) { return hc_txp_defcfg(defcfg) ? defcfg + 1 : ""; }
+
+// ---- which entry offers which patch ----------------------------------------------------------------------------------------------------------------
+int hc_entry_patches(int i, HcPatchRow *rows, int max)
+{
+    load();
+    int n = 0;
+    if (i < 0 || i >= hc_cfg().n || !hc_efull(i) || g_nreg == 0) {
+        return 0;
+    }
+    const char *bs = hc_ebitsha(i);
+    const char *def = hc_cfg().e[i].defcfg;
+    const int dreg = hc_txp_defcfg(def) ? hc_txp_find(hc_txp_defcfg_file(def)) : -1;
+    for (int r = 0; r < g_nreg && n < max && n < HC_TXP_ROWS; r++) {
+        const bool fit = bs[0] && txp_fits(g_reg[r].ti, bs);
+        if (!fit && r != dreg) {
+            continue;
+        }
+        if (rows) {
+            HcPatchRow &p = rows[n];
+            p.reg = r;
+            p.grey = !fit;
+            if (fit) {
+                p.why[0] = 0;
+            } else if (!bs[0]) {
+                snprintf(p.why, sizeof(p.why), "firmware changed: press R");
+            } else {
+                snprintf(p.why, sizeof(p.why), "needs %s %s", g_reg[r].ti.base_product, g_reg[r].ti.base_version);
+            }
+        }
+        n++;
+    }
+    return n;
+}
+
+int hc_entry_patch_count(int i) { return hc_entry_patches(i, 0, HC_TXP_ROWS); }
+
+void hc_entry_start_config(int i, char *out, int cap)
+{
+    out[0] = 0;
+    if (i < 0 || i >= hc_cfg().n) {
+        return;
+    }
+    const char *def = hc_cfg().e[i].defcfg;
+    if (!hc_txp_defcfg(def)) {
+        snprintf(out, (size_t)cap, "%s", def);
+        return;
+    }
+    HcPatchRow rows[HC_TXP_ROWS];
+    int n = hc_entry_patches(i, rows, HC_TXP_ROWS);
+    for (int k = 0; k < n; k++) {
+        if (!rows[k].grey && !strcasecmp(g_reg[rows[k].reg].file, hc_txp_defcfg_file(def))) {
+            snprintf(out, (size_t)cap, "%s", def);
+            return;
+        }
+    }
+}
+
+// ---- the start --------------------------------------------------------------------------------------------------------------------------------------
+bool hc_patch_prepare(const char *entry_path, const char *file, TxpInfo *ti, char *path, int pcap, const char **why)
+{
+    static char w[96];
+    *why = w;
+    if (!hc_txp_path(file, path, pcap)) {
+        snprintf(w, sizeof(w), "the patch's file name is too long");
+        return false;
+    }
+    CorSource *s = hc_fs() ? hc_fs()->open(path) : 0;
+    if (!s) {
+        snprintf(w, sizeof(w), "the patch %s is not in %s any more", file, HC_TXP_DIR);
+        return false;
+    }
+    txp_result_t r = txp_probe(*s, *ti);
+    delete s;
+    if (r != TXP_OK) {
+        snprintf(w, sizeof(w), "%s: %s", file, txp_result_str(r));
+        return false;
+    }
+    if (!hc_is_full(entry_path)) {
+        snprintf(w, sizeof(w), "a patch starts a full firmware only");
+        return false;
+    }
+    // the application is read and hashed once here, so a file that was damaged after it was registered is refused before anything is staged, with its reason (S7);
+    // the staging checks the same SHA-256 again while it reads (legacy_stage)
+    CorSource *as = hc_fs()->open(path);
+    r = as ? txp_verify_app(*as, *ti) : TXP_ERR_IO;
+    delete as;
+    if (r != TXP_OK) {
+        snprintf(w, sizeof(w), "%s: %s", file, txp_result_str(r));
+        return false;
+    }
+    char sha[65];
+    if (!hc_bitsha_now(entry_path, sha)) {
+        snprintf(w, sizeof(w), "the firmware's bitstream could not be read to compare it with the patch");
+        return false;
+    }
+    if (!txp_fits(*ti, sha)) {
+        snprintf(w, sizeof(w), "%s %s needs %s %s: this firmware is another one", ti->name, ti->version, ti->base_product, ti->base_version);
+        return false;
+    }
+    *why = 0;
+    return true;
+}
+
+// ---- the ESP32 ------------------------------------------------------------------------------------------------------------------------------------
+namespace {
+struct Ack {
+    char sha[65];
+    uint16_t major, minor;
+};
+Ack g_ack[HC_TXP_MAX];
+int g_nack;
+bool g_ack_loaded;
+
+void ack_load(void)
+{
+    if (g_ack_loaded) {
+        return;
+    }
+    g_ack_loaded = true;
+    g_nack = 0;
+    static char buf[HC_TXP_MAX * 96 + 64];
+    int n = g_have_io && g_io.load ? g_io.load(buf, (int)sizeof(buf) - 1) : -1;
+    if (n <= 0) {
+        return;
+    }
+    buf[n] = 0;
+    for (char *l = strtok(buf, "\n"); l && g_nack < HC_TXP_MAX; l = strtok(0, "\n")) {
+        char *a = strchr(l, '|');
+        char *b = a ? strchr(a + 1, '|') : 0;
+        if (strncmp(l, "ack", 3) || !a || !b || b - a - 1 != 64) {
+            continue;
+        }
+        Ack &k = g_ack[g_nack];
+        memcpy(k.sha, a + 1, 64);
+        k.sha[64] = 0;
+        if (txp_ver_parse(b + 1, &k.major, &k.minor)) {
+            g_nack++;
+        }
+    }
+}
+
+bool ack_has(const char *sha, uint16_t major, uint16_t minor)
+{
+    ack_load();
+    for (int i = 0; i < g_nack; i++) {
+        if (!strcmp(g_ack[i].sha, sha) && g_ack[i].major == major && g_ack[i].minor == minor) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ack_save(void)
+{
+    static char buf[HC_TXP_MAX * 96 + 64];
+    int n = 0;
+    for (int i = 0; i < g_nack; i++) {
+        n += snprintf(buf + n, sizeof(buf) - (size_t)n, "ack|%s|%u.%u\n", g_ack[i].sha, (unsigned)g_ack[i].major, (unsigned)g_ack[i].minor);
+    }
+    return g_have_io && g_io.save && g_io.save(buf, n);
+}
+}  // namespace
+
+void hc_txp_install(const HcTxpIo *io)
+{
+    g_have_io = io != 0;
+    if (io) {
+        g_io = *io;
+    }
+    g_ack_loaded = false;
+}
+
+void hc_patch_esp(const char *file, HcEspAsk *out)
+{
+    memset(out, 0, sizeof(*out));
+    int r = hc_txp_find(file);
+    if (r < 0) {
+        return;
+    }
+    const TxpInfo &ti = g_reg[r].ti;
+    uint16_t a = 0, b = 0;
+    out->known = g_have_io && g_io.esp_version && g_io.esp_version(&a, &b);
+    out->major = a;
+    out->minor = b;
+    snprintf(out->needs, sizeof(out->needs), "%s", ti.esp_version);
+    snprintf(out->tested, sizeof(out->tested), "%s", ti.esp_tested);
+    snprintf(out->name, sizeof(out->name), "%s %s", ti.name, ti.version);
+    if (txp_esp_check(ti, out->known, a, b) == TXP_ESP_OK) {
+        return;
+    }
+    out->ask = !(out->known && ack_has(ti.app_sha, a, b));
+}
+
+int hc_patch_esp_answer(const char *file, bool yes)
+{
+    int r = hc_txp_find(file);
+    if (!yes || r < 0) {
+        return HCR_OK;                                              // no: nothing is remembered, the next start asks again
+    }
+    HcEspAsk q;
+    hc_patch_esp(file, &q);
+    if (!q.known) {
+        return HCR_OK;                                              // a version that could not be read has nothing to compare: it asks every time
+    }
+    if (ack_has(g_reg[r].ti.app_sha, q.major, q.minor)) {
+        return HCR_OK;                                              // known already: nothing to write
+    }
+    if (g_nack >= HC_TXP_MAX) {
+        memmove(&g_ack[0], &g_ack[1], sizeof(Ack) * (HC_TXP_MAX - 1));          // the oldest pair goes
+        g_nack = HC_TXP_MAX - 1;
+    }
+    Ack &k = g_ack[g_nack++];
+    snprintf(k.sha, sizeof(k.sha), "%s", g_reg[r].ti.app_sha);
+    k.major = q.major;
+    k.minor = q.minor;
+    return ack_save() ? HCR_OK : HCR_SAVE_FAILED;
+}
+
+bool hc_entry_default_asks(int i)
+{
+    char cfg[CONFIG_NAME_MAX + 1];
+    hc_entry_start_config(i, cfg, sizeof(cfg));
+    if (!hc_txp_defcfg(cfg)) {
+        return false;
+    }
+    HcEspAsk q;
+    hc_patch_esp(hc_txp_defcfg_file(cfg), &q);
+    return q.ask;
+}

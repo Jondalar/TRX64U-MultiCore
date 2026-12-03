@@ -202,7 +202,11 @@ bool hc_row_entry(int i, bool menu_style, HcEntryRow *r)
     r->ctype = !ok ? 0 : !full ? 'P' : cfw_is_name(cfg.e[i].path) ? 0 : 'L';     // T223 D7 (T221 D16): L = a large .cor (flat bitstream), P = a partial (DFX) .cor; a .cfw names no type
     r->ok_state = ok;
     r->configs = hc_ecfg_ok(i) && st != ES_UNKNOWN ? hc_cfgov_count(cfg.e[i].path) : 0;      // one directory read per generation and core (S15); none before the entry has been read (T101 S10: the first frame lists no folder)
-    hc_cfgov_badge(r->configs, r->cfgbadge, sizeof(r->cfgbadge));
+    if (cfw_is_name(cfg.e[i].path)) {
+        hc_cfgov_badge_fw(r->configs, r->cfgbadge, sizeof(r->cfgbadge));          // T271: a foreign firmware counts its patches
+    } else {
+        hc_cfgov_badge(r->configs, r->cfgbadge, sizeof(r->cfgbadge));
+    }
 #ifdef HC_CFG_MARKER_LONG
     snprintf(r->cfgmark, sizeof(r->cfgmark), "%s", r->configs > 0 ? "config" : "");
 #else
@@ -259,7 +263,10 @@ void hc_edit_texts(int first, HcEditTexts *t)
     const BootCfg &cfg = hc_cfg();
     if (cfg.def >= 0 && cfg.def < cfg.n) {                                  // T209 D19: the auto core and, in brackets, its auto config
         const BootEntry &e = cfg.e[cfg.def];
-        if (e.defcfg[0]) {
+        const int pr = hc_txp_defcfg(e.defcfg) ? hc_txp_find(hc_txp_defcfg_file(e.defcfg)) : -1;
+        if (pr >= 0) {                                                       // T271: a patch is shown by its name and version
+            snprintf(t->autol, sizeof(t->autol), "Auto: %s (patch %s %s)", e.name, hc_txp(pr).ti.name, hc_txp(pr).ti.version);
+        } else if (e.defcfg[0]) {
             snprintf(t->autol, sizeof(t->autol), "Auto: %s (%s)", e.name, e.defcfg);
         } else {
             snprintf(t->autol, sizeof(t->autol), "Auto: %s", e.name);
@@ -408,6 +415,9 @@ static const char *browse_foot_base(void)
     }
     if (v.bsel >= 0 && v.bsel < v.bn && v.bl[v.bsel].dir) {
         return strcmp(v.bl[v.bsel].name, "..") ? hc_foot(HCF_BR_DIR) : hc_foot(HCF_BR_PLAIN);
+    }
+    if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_txp_name(v.bl[v.bsel].name)) {
+        return hc_foot(HCF_BR_TXP);                                                        // T271 D12: P registers a .txp
     }
     return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (hc_is_zip_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_ZIP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
 }
@@ -695,6 +705,8 @@ void hc_browse_panel(HcPanel *p)
             ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
             if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed
                 txu_panel(v.bl[v.bsel].name, sz, t, sizeof(t));
+            } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
+                snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
             } else if (hc_is_zip_name(v.bl[v.bsel].name)) {
                 snprintf(t, sizeof(t), "%s\nZip archive. Z unpacks it into this folder or into a folder named after it.", sz);
             } else {

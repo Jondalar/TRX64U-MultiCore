@@ -885,6 +885,7 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
 }
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file };
 
+
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
 static uint32_t nav_free_heap(void) { return media_free_heap(); }
@@ -2480,7 +2481,8 @@ static lv_obj_t *wl_mk[WL_MAX][4];
 // T198: the config overlay - its own panel (two-line rows, a height that follows the row count) under a dimmer that covers the page but not the key bar
 #define OC_MAX HC_CFGOV_ROWS
 #define OC_MIN 5
-static lv_obj_t *oc_root, *oc_panel, *oc_title, *oc_sub, *oc_msg, *oc_a[OC_MAX], *oc_df[OC_MAX], *oc_mk[OC_MAX][4];
+static lv_obj_t *oc_root, *oc_panel, *oc_title, *oc_sub, *oc_msg, *oc_a[OC_MAX], *oc_df[OC_MAX], *oc_mk[OC_MAX][4], *oc_pb[OC_MAX], *oc_pl[OC_MAX];       // T271: oc_pb / oc_pl the "Patch" badge, or the reason a patch is greyed
+static int oc_ow;
 static int oc_rp, oc_hdr, oc_ftr, oc_h, oc_ay;           // oc_ay: the name's offset inside its row (centred)
 static int wl_rows;                               // the rows this canvas holds
 static lv_obj_t *we_root, *we_title, *we_sub, *we_in, *we_msg, *we_keys;
@@ -2538,6 +2540,11 @@ static void build_wifi_panels(void)
             oc_df[i] = box(oc_panel, ow - 24 - DEF_W, y + (oc_rp - 2 - 22) / 2, DEF_W, 22, C_HOST, 0);      // the boot menu row's "auto" badge
             lv_obj_set_style_text_align(txt(oc_df[i], 0, 2, "auto", F_SMALL, C_BG, DEF_W), LV_TEXT_ALIGN_CENTER, 0);
             set_hidden(oc_df[i], true);
+            oc_pb[i] = box(oc_panel, ow - 24 - DEF_W, y + (oc_rp - 2 - 22) / 2, DEF_W, 22, C_PANEL2, 1, C_HOST);       // T271: a patch row's badge, in the look of the "N configs" badge
+            oc_pl[i] = txt(oc_pb[i], 0, 2, "", F_SMALL, C_HOST, DEF_W);
+            lv_obj_set_style_text_align(oc_pl[i], LV_TEXT_ALIGN_CENTER, 0);
+            set_hidden(oc_pb[i], true);
+            oc_ow = ow;
         }
     }
     BSTEP {
@@ -2624,8 +2631,21 @@ static void oc_fill(const HcWifiPick &p)
         set_hidden(oc_a[i], !on);
         marks_show(oc_mk[i], on && i == p.sel);
         set_hidden(oc_df[i], !(on && p.item[i].c[0]));
+        set_hidden(oc_pb[i], !(on && p.item[i].patch));
         if (on) {
             set_txt(oc_a[i], p.item[i].a);
+            const bool grey = p.item[i].patch == 2;                         // T271: a greyed patch (its firmware is another one now) shows its reason where the badge is
+            set_col(oc_a[i], grey ? C_MUTED : C_INK);
+            if (p.item[i].patch) {
+                const int bw = grey ? (COMPACT ? 190 : 214) : DEF_W;
+                lv_obj_set_width(oc_pb[i], bw);
+                lv_obj_set_x(oc_pb[i], oc_ow - 24 - bw);
+                lv_obj_set_style_border_color(oc_pb[i], lv_color_hex(grey ? C_WARN : C_HOST), 0);
+                lv_obj_set_width(oc_pl[i], bw);
+                set_col(oc_pl[i], grey ? C_WARN : C_HOST);
+                set_txt(oc_pl[i], p.item[i].b);
+            }
+            lv_obj_set_x(oc_df[i], oc_ow - 24 - DEF_W - (p.item[i].patch ? DEF_W + 6 : 0));
         }
     }
     set_txt(oc_msg, p.msg);
@@ -3037,6 +3057,8 @@ static void areas_forget(void)
     oc_panel = oc_title = oc_sub = oc_msg = 0;
     memset(oc_a, 0, sizeof(oc_a));
     memset(oc_df, 0, sizeof(oc_df));
+    memset(oc_pb, 0, sizeof(oc_pb));
+    memset(oc_pl, 0, sizeof(oc_pl));
     memset(oc_mk, 0, sizeof(oc_mk));
     we_title = we_sub = we_in = we_msg = we_keys = 0;
     cf_title = cf_text = cf_hint = 0;
@@ -3394,6 +3416,8 @@ static void slog_started(void)
     slog_flush();
 }
 
+static bool confirm_patch_esp(const char *file);   // T271: defined with the other pages (fm_draw and the key loop are below)
+
 // A start from the menu: a .cfw goes the full-firmware way, a .cor the core way. ask: the person pressed RETURN or S
 // (a countdown has no one to ask; a network request asks the same question, which is a service question).
 static void start_any(const char *path, const char *title, const BootEntry *trusted, bool ask)
@@ -3402,6 +3426,12 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
     if (is_full(path)) {
         // Alex 2026-10-28: "We don't need this requester before the start of a large core." Only foreign firmware (.cfw / .ue2) asks.
         if (!ask || !cfw_is_name(path) || confirm_full(title)) {
+            // T271 D2, D16: a start with a patch asks "Boot anyway?" when the module is older or not read (the countdown too: it waits here for the key)
+            const char *pc = hc_start_config();
+            if (hc_txp_defcfg(pc) && !confirm_patch_esp(hc_txp_defcfg_file(pc))) {
+                STARTLOG("patch: not started, the ESP32 question was answered no");
+                return;
+            }
             start_full(path, title, !trusted);          // a menu entry was checked when it was added; a file started once is checked now
         }
         return;
@@ -3711,6 +3741,35 @@ static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
+
+// T271 D2, D8, D16: the question before a start with a patch. True: go on (no question due, or yes). Y remembers the pair (patch, module version); N remembers nothing.
+static bool confirm_patch_esp(const char *file)
+{
+    HcEspAsk q;
+    hc_patch_esp(file, &q);
+    if (!q.ask) {
+        return true;
+    }
+    HcPage pg;
+    hc_patch_esp_page(&pg, q);
+    fmt_active = true;                                  // nothing else starts while the question is up
+    hc_ui_changed();
+    fm_yes_key = 'y';
+    fe_draw(0, pg, true);
+    int k;
+    while ((k = host_getch()) < 0) {
+        fm_service();
+        vTaskDelay(20);
+    }
+    fm_close();
+    fmt_active = false;
+    hc_ui_changed();
+    const bool yes = k == 'y' || k == 'Y';
+    if (yes && hc_patch_esp_answer(file, true) == HCR_SAVE_FAILED) {
+        printf("[host] the answer could not be written to /Flash/trx/txp.cfg: the question comes again next time\n");
+    }
+    return yes;
+}
 static const HcFlowEnv flow_env = { fe_draw, fe_getch_nowait, fe_getch, fe_idle, fe_sleep,
 #ifdef HOSTUI_RENDER_TEST
                                     fe_hook,
@@ -4405,7 +4464,9 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 static const char *direct_run(void)
 {
     const BootEntry &e = cfg.e[cfg.def];
-    const HcStartEntry entry = { e.path, hc_efull(cfg.def), hc_efull(cfg.def) ? NULL : &e, false, e.defcfg };
+    char dc[CONFIG_NAME_MAX + 1];
+    hc_entry_start_config(cfg.def, dc, sizeof(dc));
+    const HcStartEntry entry = { e.path, hc_efull(cfg.def), hc_efull(cfg.def) ? NULL : &e, false, dc };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }
@@ -4423,7 +4484,7 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.direct = cfg.direct;
+    in.direct = cfg.direct && !(cfg.def >= 0 && cfg.def < cfg.n && hc_txp_defcfg(cfg.e[cfg.def].defcfg));   // T271 D16: a patch as the default starts from the menu (the ESP32 question needs the screen); a direct start asks nothing
     in.n = cfg.n;
     in.def = cfg.def;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
@@ -4698,6 +4759,7 @@ static void startup(void)
     STARTLOG("phase UI task starts");
     mt_mark("startup begins");
     hc_init(&core_plat);
+    hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
     hc_nav_init(&nav_plat);
     hc_rows_init(&rows_plat);
@@ -4987,7 +5049,9 @@ void hostui_run(void)
             need_full = true;
         }
         if (cdev & HCC_EXPIRED) {
-            hc_start_config_set(cfg.e[cfg.def].defcfg);          // T198 D8: the countdown starts the entry with its default config
+            char dc[CONFIG_NAME_MAX + 1];
+            hc_entry_start_config(cfg.def, dc, sizeof(dc));        // S5, S8: a default patch that is gone or no longer fits starts plain
+            hc_start_config_set(dc);                              // T198 D8: the countdown starts the entry with its default config
             start_origin = "countdown";
             start_any(cfg.e[cfg.def].path, cfg.e[cfg.def].name, &cfg.e[cfg.def], false);
             start_origin = "menu (key or network request)";
@@ -5190,6 +5254,7 @@ void hostui_test_init_lazy(const char *cfgtext)
 {
     test_open();
     hc_init(&core_plat);
+    hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
     hc_nav_init(&nav_plat);
     hc_rows_init(&rows_plat);

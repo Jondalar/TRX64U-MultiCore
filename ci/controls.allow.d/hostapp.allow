@@ -9,3 +9,5 @@ tests/hostapp/render/run\.sh : (t137r_no_equal_check|t137r_unknown_taken_officia
 tests/hostapp/render/run\.sh : (t152_no_lock|t152_lock_failure_ignored|t152_all_parts_written|t152_equal_part_rewritten|t152_protect_does_not_flip)   # flash - flash lock, parts written and flash protection of the update
 tests/hostapp/render/run\.sh : \$name   # flash - t137_ctl wrapper, called only by the flash entries above
 tests/hostapp/render/run\.sh : t229_(rewrite_identical|write_while_pending)   # flash - Flash:/menu.rows (T229 S7): an identical rows file is not written again, nothing is written while row units are pending
+tests/hostapp/run\.sh : txp_(ack_not_saved|ack_on_no)   # persistence - T271 D16: the answer yes is written to /Flash/trx/txp.cfg, an answer no remembers nothing
+tests/hostapp/run\.sh : txp_(hash_not_stored|delete_keeps_default)   # persistence - T271: the bitstream hash is stored in the boot.cfg entry; deleting a patch clears it as the default

@@ -7,6 +7,8 @@
 #include "configlist.h"
 #include "handover.h"
 #include "menurows.h"
+#include "host_core_txp.h"
+#include "sha256.h"
 
 // ---- the intents' names ------------------------------------------------------------------------------------------------------------------
 static const char *const ACT_NAME[] = {
@@ -64,7 +66,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_BROWSE_INSPECT, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_INSPECT, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_INSPECT, KEY_RETURN, BROWSE_OPEN),
     K(HCX_BROWSE_INSPECT, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_INSPECT, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, "replace the file that is there?": RETURN says yes, every other key no
-    K(HCX_BROWSE_ASK, KEY_RETURN, BROWSE_REPLACE), K(HCX_BROWSE_ASK, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
+    K(HCX_BROWSE_ASK, KEY_RETURN, BROWSE_REPLACE), LET(HCX_BROWSE_ASK, 'y', BROWSE_REPLACE), K(HCX_BROWSE_ASK, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
     // F5
     K(HCX_EDIT, KEY_UP, CURSOR_UP), K(HCX_EDIT, KEY_DOWN, CURSOR_DOWN), K(HCX_EDIT, '+', ENTRY_MOVE_UP), K(HCX_EDIT, '=', ENTRY_MOVE_UP), K(HCX_EDIT, '-', ENTRY_MOVE_DOWN),
     LET(HCX_EDIT, 'd', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_LEFT, ENTRY_DEFCFG_PREV), K(HCX_EDIT, KEY_RIGHT, ENTRY_DEFCFG_NEXT),
@@ -210,7 +212,9 @@ static const Seg F_BR_PICK_COPY[] = { SEL, S1("% opens a folder", BROWSE_OPEN), 
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_PICK_MOVE[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file moves here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
-static const Seg F_BR_ASK[] = { S1("% replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
+static const Seg F_BR_ASK[] = { S1("% or Y replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
+static const Seg F_BR_TXP[] = { SEL, S1("% register patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+                                S1("% up a folder", BROWSE_UP), PIC };      // T271 D12: a .txp registers, it does not start
 static const Seg F_BR_BACKUP[] = { SEL, S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% restore", BROWSE_RESTORE), S1("% copy", BROWSE_COPY),
                                    S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BR_TXU[] = { SEL, S1("% update", BROWSE_UPDATE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
@@ -237,6 +241,7 @@ static const Seg F_PM[] = { SEL, S1("% use this mode", PM_APPLY), S1("% back", B
 
 static const Seg F_CFG[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT), S1("% rename", CONFIG_RENAME), S1("% twice deletes", CONFIG_DELETE) };
 
+static const Seg F_CFG_PATCH[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT) };   // T271 D12: a patch row has no rename and no delete
 static const Seg F_CFG_PLAIN[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK) };   // "Plain start": nothing to default, rename or delete
 
 #define FT(ctx, arr) { ctx, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0])) }
@@ -245,7 +250,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_BROWSE_PICK, F_BR_PICK_COPY), FT(HCX_BROWSE_PICK, F_BR_PICK_MOVE), FT(HCX_BROWSE_ASK, F_BR_ASK), FT(HCX_BROWSE, F_BR_BACKUP), FT(HCX_BROWSE, F_BR_TXU),
     FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_NET, F_NET), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
     FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_ZIP),
-    FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN),
+    FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH),
 };
 
 #define FOOT_MAX 240
@@ -432,6 +437,8 @@ void hc_start_config_set(const char *name)
     snprintf(g_start_cfg, sizeof(g_start_cfg), "%s", name ? name : "");
 }
 
+const char *hc_start_config(void) { return g_start_cfg; }
+
 static bool g_start_safe;
 void hc_start_safe_set(bool on) { g_start_safe = on; }
 
@@ -463,10 +470,18 @@ int hc_entry_add(const char *name, const char *path, const char *hash, unsigned 
     return hc_cfg_save();
 }
 
+static bool bitsha_firmware(const char *path, char *out);
+
 int hc_entry_migrate(int i, StartFs &fs, bool fw)
 {
     if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs, fw)) {
         return HCR_REFUSED;
+    }
+    if (fw && cfw_is_name(g_cfg.e[i].path) && strlen(g_cfg.e[i].hash) != 64) {
+        char sha[65];
+        if (bitsha_firmware(g_cfg.e[i].path, sha)) {                // T271: the bitstream's SHA-256 (hc_ebitsha); a file that cannot be read now gets it from the quiet pass
+            snprintf(g_cfg.e[i].hash, sizeof(g_cfg.e[i].hash), "%s", sha);
+        }
     }
     int r = hc_cfg_save();
     g_edited = false;                                   // the host's own rewrite, not an edit by the person
@@ -572,6 +587,27 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     if (!guard.own) {
         return HC_START_BUSY;
     }
+    // T271: a config named "@<file>" is a registered .txp: the entry's firmware starts with the patch's application (the bitstream stays the entry's). Everything the patch needs is
+    // checked from the files as they are now, before anything is staged; the refusal says why. The patch is no config: nothing of it goes into the start file.
+    bool patch = false;
+    static TxpInfo pti;
+    static char ppath[96];
+    if (hc_txp_defcfg(cfgname)) {
+        const char *pw = NULL;
+        if (!e.full) {
+            return "a patch starts a full firmware only";
+        }
+        if (!hc_patch_prepare(e.path, hc_txp_defcfg_file(cfgname), &pti, ppath, sizeof(ppath), &pw)) {
+            return pw ? pw : "the patch cannot be used";
+        }
+        patch = true;
+        cfgname[0] = 0;
+        if (g_plat.log) {
+            char ln[160];
+            snprintf(ln, sizeof(ln), "[host] start with the patch %s %s", pti.name, pti.version);
+            g_plat.log(ln);
+        }
+    }
     const bool direct = mode == HC_START_DIRECT;
     const char *why = NULL;
     h.lap(h.ctx, NULL);
@@ -579,7 +615,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         LegacyPlan plan;
         // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a scratch file whose stamp names this firmware is used as it is
         // (no image check, no flash compare); only a new or changed file is copied
-        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify)) {
+        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
             return why;
         }
         out->staged = true;
@@ -606,7 +642,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
         }
         h.before_jump(h.ctx, true);
-        if (!cfw_is_name(e.path)) {   // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
+        if (!cfw_is_name(e.path) && !patch) {   // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
             char text[STARTFILE_MAX];
             int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe);
             bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
@@ -664,6 +700,7 @@ struct Ent {
     EState st;
     CorInfo info;
     bool full;
+    char bitsha[65], bitpath[96];                       // T271: the SHA-256 of a large .cor's bitstream (the manifest's), read when a patch asks; bitpath: the entry it was read for
     uint32_t dsize, dmtime;                             // T229: the directory entry as the state was read (what the background stat compares)
 };
 Ent g_ent[BOOT_MAX];
@@ -718,7 +755,78 @@ EState hc_est(int i) { return i >= 0 && i < BOOT_MAX ? g_ent[i].st : ES_UNKNOWN;
 const CorInfo &hc_einfo(int i) { return g_ent[i < 0 || i >= BOOT_MAX ? 0 : i].info; }
 bool hc_efull(int i) { return i >= 0 && i < BOOT_MAX && g_ent[i].full; }
 // T223 D4: every entry takes configs and the rescue start but a foreign firmware (.cfw/.ue2): a large .cor is full firmware too, and gets them through the start file.
-bool hc_ecfg_ok(int i) { return i >= 0 && i < g_cfg.n && !(g_ent[i].full && cfw_is_name(g_cfg.e[i].path)); }
+// T271: a foreign firmware has no configs, but it takes the patches that fit it: its Config overlay lists them.
+bool hc_ecfg_ok(int i) { return i >= 0 && i < g_cfg.n && (!(g_ent[i].full && cfw_is_name(g_cfg.e[i].path)) || hc_entry_patch_count(i) > 0); }
+
+// ---- the bitstream of an entry (T271 D7) ---------------------------------------------------------------------------------------------------------------
+// The SHA-256 of the whole .bit file the host picks for this FPGA, as tools/cor_pack.py pack-large and a .txp's `bits` take it. A large .cor's manifest says it
+// (bit_sha256); a .cfw / .ue2 has none, so it is hashed once, when the entry is added or checked, and kept in the entry's boot.cfg field `hash` (a firmware has no other
+// use for it: startcheck_migrate). It stands while the file is the one the entry stored (size and mtime, startcheck_firmware).
+static bool bitsha_firmware(const char *path, char *out)
+{
+    CorSource *s = g_plat.fs ? g_plat.fs->open(path) : 0;
+    if (!s) {
+        return false;
+    }
+    static CfwInfo cw;
+    bool ok = cfw_probe(*s, CFW_IDCODE_XC7A50T, cw) == CFW_OK && txp_sha_range(*s, cw.bit_off, cw.bit_len, out);
+    delete s;
+    return ok;
+}
+
+static bool bitsha_large(const char *path, char *out)
+{
+    CorSource *s = g_plat.fs ? g_plat.fs->open(path) : 0;
+    if (!s) {
+        return false;
+    }
+    static CorInfo lc;
+    bool ok = cor_probe(*s, lc) == COR_ERR_LARGE && lc.sha[COR_PART_FULL][0];
+    if (ok) {
+        memcpy(out, lc.sha[COR_PART_FULL], 65);
+    }
+    delete s;
+    return ok;
+}
+
+bool hc_bitsha_file(const char *path, char out[65])
+{
+    out[0] = 0;
+    return cfw_is_name(path) ? bitsha_firmware(path, out) : bitsha_large(path, out);
+}
+
+bool hc_bitsha_now(const char *path, char out[65])
+{
+    out[0] = 0;
+    if (cfw_is_name(path)) {
+        const int m = hc_in_menu(path);
+        FileStat st;
+        if (m >= 0 && strlen(g_cfg.e[m].hash) == 64 && g_plat.fs && startcheck_firmware(g_cfg.e[m], *g_plat.fs, st) == EC_OK) {
+            memcpy(out, g_cfg.e[m].hash, 65);
+            return true;
+        }
+    }
+    return hc_bitsha_file(path, out);
+}
+
+const char *hc_ebitsha(int i)
+{
+    if (i < 0 || i >= g_cfg.n || !g_ent[i].full || g_ent[i].st != ES_OK) {
+        return "";                                          // a file that changed since adding (or was not read yet) has no hash we can trust
+    }
+    const BootEntry &b = g_cfg.e[i];
+    if (cfw_is_name(b.path)) {
+        return strlen(b.hash) == 64 ? b.hash : "";
+    }
+    Ent &e = g_ent[i];
+    if (!e.bitsha[0] || strcmp(e.bitpath, b.path)) {
+        e.bitsha[0] = 0;
+        if (bitsha_large(b.path, e.bitsha)) {
+            snprintf(e.bitpath, sizeof(e.bitpath), "%s", b.path);
+        }
+    }
+    return e.bitsha;
+}
 void hc_entry_origin(int i, int origin) { if (i >= 0 && i < BOOT_MAX) g_ent[i].info.origin = origin; }
 
 bool hc_startable(int i) { return i >= 0 && i < g_cfg.n && (g_ent[i].st == ES_OK || g_ent[i].st == ES_CHANGED || g_ent[i].st == ES_UNKNOWN); }
@@ -852,10 +960,28 @@ int hc_lazy_next(int sel_hint)
 // waits; the whole file is read, so it takes as long as the hash does (seconds for a large package).
 static bool migrate_one(int i, HcLazy *out)
 {
-    if (g_cfg.e[i].mtime || g_mig_tried[i] || g_ent[i].st == ES_MISSING || g_ent[i].st == ES_UNKNOWN) {
+    // T271: a .cfw / .ue2 entry of before the patches has its size and mtime but not the bitstream's SHA-256: it is hashed once, here, while nothing else waits
+    const bool need_bit = cfw_is_name(g_cfg.e[i].path) && g_cfg.e[i].mtime && strlen(g_cfg.e[i].hash) != 64 && g_ent[i].st == ES_OK;
+    if ((g_cfg.e[i].mtime && !need_bit) || g_mig_tried[i] || g_ent[i].st == ES_MISSING || g_ent[i].st == ES_UNKNOWN) {
         return false;
     }
     g_mig_tried[i] = true;
+    if (need_bit) {
+        out->index = i;
+        out->unit = HCL_MIGRATE;
+        out->save = HCR_REFUSED;
+        char sha[65];
+        char b[200];
+        snprintf(b, sizeof(b), "[host] boot.cfg entry %s has no stored bitstream hash: read once", g_cfg.e[i].path);
+        say(b);
+        if (bitsha_firmware(g_cfg.e[i].path, sha)) {
+            snprintf(g_cfg.e[i].hash, sizeof(g_cfg.e[i].hash), "%s", sha);
+            out->save = hc_cfg_save();
+            g_edited = false;                           // the host's own rewrite, not an edit by the person
+            hc_lazy_mark(i);
+        }
+        return true;
+    }
     out->index = i;
     out->unit = HCL_MIGRATE;
     out->save = HCR_REFUSED;

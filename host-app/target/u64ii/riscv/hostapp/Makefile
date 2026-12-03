@@ -104,6 +104,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			trx_lv_port.cc \
 			json.cc \
 			cor.cc \
+			txp.cc \
 			cfw.cc \
 			cfwicon.cc \
 			fatwalk.cc \
@@ -191,6 +192,9 @@ SRCS_CC	 =  u64ii_init.cc \
 			host_core_nav.cc \
 			host_core_cm.cc \
 			host_core_cfgov.cc \
+			host_core_txp.cc \
+			host_core_txp_page.cc \
+			host_core_txp_io.cc \
 			host_core_rows.cc \
 			host_core_ui.cc \
 			host_core_model.cc \

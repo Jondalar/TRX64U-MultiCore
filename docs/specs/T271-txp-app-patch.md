@@ -1,6 +1,6 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** PROPOSED (2026-11-29); Jusii's review (#196) worked in 2026-12-02 (D7-D12, §4), sent back to him for review.
+**Status:** BUILDING (2026-12-03, branch `t271-txp`); decided 2026-11-29 / 2026-12-02 (D1-D19, #196 worked in); Jusii delivered a real `.txp` the same day. Alex 2026-12-03 (translated): "T271 is done from Jusii's side. Read the issue and then we build, please."
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
 **Number:** T271 (TODO.md table; T270 is the Amiga interlace spec, T272 and T273 are taken).
@@ -251,3 +251,21 @@ Decided with Alex, 2026-12-02 ("Ja"):
   header: those three values are the manifest's `app_load`, `app_size`, `app_entry` (D3); which bytes it holds: D13.
   The largest application is 4 MiB: the start stages it at 0x03000000 (`hostapp/coreboot.h:12-13` `STAGE_APP_MAX` 0x400000; the vendor
   start path asserts the same, `hostapp/legacy.cc:35`); prkl's ~1.3 MB fits.
+
+### Built 2026-12-03 (branch `t271-txp`; code read, not comments)
+
+- **File and tools (S1):** `tools/txp_pack.py` (pack, check; shares `cor_pack.py`'s record and bitstream code), `tools/test_txp_pack.py` (round trip, wrong magic, `app_sha256`, no `bits`, `app_size`, load / entry, format, ESP form, duplicate key; lint leg `txp_pack test`).
+  Jusii's real file (`.txp` SHA-256 `5b4f7b20...4369`) passes the Python checker and the C++ reader (`TXP_REAL=<file> tests/hostapp/run.sh`).
+- **Reader:** `hostapp/txp.cc` (`txp_probe`: header, two records, manifest; reads any valid JSON in any key order, a key twice is refused; `\u` escapes are not printable ASCII and are refused, the packer writes none;
+  `txp_verify_app`, `txp_fits`, `txp_esp_check`). The host's `cor_json_get` could not be used: the manifest's `base.version` comes before the patch's `version` in sorted order.
+- **The entry's bitstream (D7):** SHA-256 of the whole `.bit` `cfw_probe` picks (`hc_bitsha_file`, `host_core.cc`); the official 1.2.1 `.ue2` gives `d481e391...` (50T) and `aef8a9da...` (100T), as in #196 (checked on the vendor file here, not committed).
+  A `.cfw` / `.ue2` stores it in its boot.cfg entry's `hash` field when added (`hc_fo_add_full`) or, for an older entry, once in the quiet pass (`migrate_one`); it counts only while size and mtime are the stored ones (`hc_ebitsha`: a changed file has none until R).
+  A large `.cor` takes it from its manifest. Commodore 1.2.1 is in `known_fw.h` (`update_1.2.1.ue2`, `62fa562a...`).
+- **Registry and rows (S2, S5, S8):** `host_core_txp.cc`; `/SD/patches/*.txp`, a file that does not parse is not offered. A patch is an entry's default config named `@<file name>` (so at most 31 characters: registering refuses longer ones).
+  Rows of an entry: every patch that fits, and the entry's default patch when it no longer fits, greyed with its reason (this is how D5 / S5 and D12 "no other core shows it" are both kept). Foreign firmware gets no "Boot safe graphics mode" row (nothing is handed over to it).
+  Registering: `hc_fo_register_txp` (file browser P): checks the file and its application hash, copies (read back), says the cores that offer it or the firmware it needs; Replace asks Y/N (Y now also replaces in the copy question). Deleting a `.txp` in `/SD/patches` clears every entry's default that named it.
+- **Start (S3, S4, S7):** `hc_start_sequence`: a config `@file` calls `hc_patch_prepare` (file parses, application hash, entry's bitstream fits now: the stored hash while the file is unchanged, else the file is hashed), then `legacy_stage(..., patch)`: the application comes from the `.txp` (staged at 0x03000000 under the entry's address map), the flash's application slot is not touched, no start file is written for it.
+  Countdown and direct start use `hc_entry_start_config`: a default patch that is gone or does not fit starts plain (S5, S8).
+- **ESP32 (S6, D16):** `hc_patch_esp`, question page `host_core_txp_page.cc`, modal in `hostui.cc` (`confirm_patch_esp`, asked by RETURN, the Config row and the countdown alike, after the "replaces the host" question of a `.ue2`). The module's version is `wifi_detect` (`esp_module_version`). Remembered pairs (application SHA-256, module version) are in `/Flash/trx/txp.cfg` (`host_core_txp_io.cc`), not in `host.cfg`'s ConfigManager store: one small file the host owns, no Gideon config machinery.
+  A module version that could not be read is never remembered (nothing to compare), so it asks every time.
+- **Decisions taken while building, to confirm with Alex:** (1) a patch as the default never starts from the direct boot (no menu): the question needs the screen and the module read is not proven early; the menu comes up with its countdown. (2) A greyed row only for the entry's default (see above), not for every full firmware. (3) The REST / web `start with config` accepts `@file` for a fitting patch (`hc_cfgov_exists`), no new route.

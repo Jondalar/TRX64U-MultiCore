@@ -29,7 +29,9 @@ struct LegacyPlan {
 // direct (T135 D10, a direct start): nothing is verified (verify is ignored), and when the stamp beside the scratch file names this very bitstream and the
 // file has the recorded length, the bitstream is not read, not compared and not written: the only check is that the file is complete. Without a
 // matching stamp the bitstream is brought into the file as above and the stamp written after it.
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, bool direct = false);
+// patch (T271): the path of a registered .txp; its application is staged instead of the entry's own (the entry still brings the bitstream and the address map). Nothing is
+// written to the flash's application slot either way.
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, bool direct = false, const char *patch = 0);
 
 // The stamp text a bitstream gets (pure; tests/hostapp): "cor2|<core id>|<bitstream length>|<its SHA-256 from the manifest>" for a large .cor,
 // "cfw2|<file size>|<mtime>|<bitstream offset>|<length>" for a .cfw (no hashes in a .cfw). file_mtime is the directory entry's.

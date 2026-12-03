@@ -89,7 +89,8 @@ if [ -n "$HOST" ]; then
   gen hostsim "$TOOL/tools/menusim/hostsim.cc" \
     "$HOST_DEFS -O0 -g -DHOSTAPP_FLASH_LOCK=1 -DFW_TEST_SHA=$FW_SHA -I$BD/hostsim/conf -I$ROOT/tests/hostapp/render/stub $HOST_INCS -I$ROOT/tests/hostapp -MMD -MP" \
     "$H/hostui.cc $H/discover.cc $H/cfw.cc $H/cfwicon.cc $HOST_SRCS" "$OBJS"
-  exec "$BD/hostsim/hostsim" --tree "$BD/host-tree" ${args[@]+"${args[@]}"}
+  # MENUSIM_HOST_TREE=txp|nosd|cv|...: the sibling tree mktree.py makes (<root>_<name>): T271 shows its screens over the tree of the app patches
+  exec "$BD/hostsim/hostsim" --tree "$BD/host-tree${MENUSIM_HOST_TREE:+_$MENUSIM_HOST_TREE}" ${args[@]+"${args[@]}"}
 fi
 
 # The tree's own source list; a tree older than T236 (no srclist.sh) gets this tool's, with APPDIRS and NOT_HERE read from its bench.

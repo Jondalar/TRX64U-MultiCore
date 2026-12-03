@@ -27,7 +27,7 @@ static Opts o;
 
 static void usage(void)
 {
-    fprintf(stderr, "hostsim --tree TREE [--mode 1080p|1080p60|720p|720p60|576p|480p] [--scale N] [--keys K1,K2,... --shot out.png]\n"
+    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--scale N] [--keys K1,K2,... --shot out.png]\n"
                     "        (no PC mode: the host offers those only to a screen whose EDID names them, and this screen has none)\n");
     exit(2);
 }
@@ -124,12 +124,22 @@ int main(int argc, char **argv)
         else if (a == "--keys") { o.keys = val(); }
         else if (a == "--shot") { o.shot = val(); }
         else if (a == "--scale") { o.scale = atoi(val()); }
+        else if (a == "--esp") {                                          // T271: the version the ESP32 module reports: "1.14", or "none" (it does not answer)
+            const char *v = val();
+            unsigned ma = 0, mi = 0;
+            g_esp_ver_ok = sscanf(v, "%u.%u", &ma, &mi) == 2;
+            g_esp_ver_major = (uint16_t)ma;
+            g_esp_ver_minor = (uint16_t)mi;
+        }
         else { usage(); }
     }
     if (!o.tree) { usage(); }
     snprintf(g_root, sizeof(g_root), "%s", o.tree);
     if (!o.keys && !o.shot) { rig_tick = sim_wall_tick; }             // the window runs on the wall clock; headless keeps the bench's steps
     rig_on_frame = sim_on_frame;
+    if (o.shot) {                                                       // a page that waits for a key (T271: the question before a patch starts): the picture is of that page
+        g_bench_wait_hook = [] { shot(o.shot); exit(0); };
+    }
     const Mode *mode = 0;
     for (auto &m : modes) { if (o.mode && !strcasecmp(m.name, o.mode)) { mode = &m; } }
     if (!mode) { usage(); }
@@ -157,9 +167,22 @@ int main(int argc, char **argv)
                win_w, win_h);
     }
     if (o.keys || o.shot) {
-        for (const std::string &k : sim_split_keys(o.keys)) {
-            int code = sim_key_of(k.c_str());
-            if (code < 0) { fprintf(stderr, "hostsim: unknown key %s\n", k.c_str()); return 2; }
+        // "A,B,C|D,E": the keys after | are queued before C is given, for a page that waits for keys inside the key that opens it (T271: the questions before a start)
+        std::string keys = o.keys ? o.keys : "";
+        std::string later;
+        size_t bar = keys.find('|');
+        if (bar != std::string::npos) { later = keys.substr(bar + 1); keys = keys.substr(0, bar); }
+        std::vector<std::string> kk = sim_split_keys(keys.c_str());
+        for (size_t i = 0; i < kk.size(); i++) {
+            int code = sim_key_of(kk[i].c_str());
+            if (code < 0) { fprintf(stderr, "hostsim: unknown key %s\n", kk[i].c_str()); return 2; }
+            if (i + 1 == kk.size()) {
+                for (const std::string &q : sim_split_keys(later.c_str())) {
+                    int qc = sim_key_of(q.c_str());
+                    if (qc < 0) { fprintf(stderr, "hostsim: unknown key %s\n", q.c_str()); return 2; }
+                    kb_push(qc);
+                }
+            }
             give_key(code);
         }
         if (o.shot) { shot(o.shot); }

@@ -351,6 +351,8 @@ int main(int argc, char **argv)
         const FwKnown *kn = fw_known_lookup("487a7d2104d6d32f61f33ca36a16439d947cd1b0eab75d5b1e78248de51bb58d");
         CHECK(kn && !strcmp(kn->vendor, "Commodore") && !strcmp(kn->version, "1.1.0"));
         CHECK(fw_known_lookup("487a7d2104d6d32f61f33ca36a16439d947cd1b0eab75d5b1e78248de51bb58e") == 0);
+        const FwKnown *k121 = fw_known_lookup("62fa562adf832d5f59b87b1e01d36f5aec0e803ac9a7f48c0682c1875f3a3d98");      // T271: update_1.2.1.ue2, the firmware PRKL patches
+        CHECK(k121 && !strcmp(k121->vendor, "Commodore") && !strcmp(k121->name, "64 Ultimate") && !strcmp(k121->version, "1.2.1"));
         for (int i = 0; known_fw[i].sha256; i++) {                                       // every row is a lower-case SHA-256
             CHECK(strlen(known_fw[i].sha256) == 64 && strspn(known_fw[i].sha256, "0123456789abcdef") == 64);
         }

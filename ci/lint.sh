@@ -94,6 +94,7 @@ gcheck tree "toml_a_list fixtures (T264 S1: a Verilog and a VHDL decoder, a move
 gcheck tree "toml_a_gen fixtures (T264 S2: a decode without the block, a stale block, an unused constant; a Verilog and a VHDL decoder)" python3 -I tests/toml_a_gen/test_toml_a_gen.py
 gcheck tree "generated register constants current and used, every lane core (T264 S2: tools/toml_a_gen.py)" python3 -I tools/toml_a_gen.py check --all
 gcheck sdk "cor_pack test" python3 tools/test_cor_pack.py
+gcheck sdk "txp_pack test (T271 S1: the packer, the checker and its refusals)" python3 tools/test_txp_pack.py
 gcheck rtlchk "rtl_check test (T239.3 D30; T264 S3: an optional tool, its group runs only when tools/rtl_check.py or tests/rtl_check change; the c64_basic case needs a TRX64-Ultimate checkout, P1-7 runs it in that lint)" python3 -I tests/rtl_check/test_rtl_check.py
 gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u   # P2-6: coreapp/src too; the one literal is a hash initial word
 # T104.2: the pinned TRX64 bitstream is packed with the generic application, any other file is refused (the control must fail)

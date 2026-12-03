@@ -5,10 +5,15 @@
 #ifndef HOST_ESPREBOOT_H
 #define HOST_ESPREBOOT_H
 
+#include <stdint.h>
+
 #define ESP_CMD_IDENTIFY       0x02
 #define ESP_CMD_MACHINE_REBOOT 0x13
 
 // true = the request was sent (the board is about to lose its power); false = it was not, *why says why (static text)
 bool esp_power_cycle(const char **why);
+
+// T271 D2: the version the module reports (CMD_IDENTIFY), the one a .txp is compared with; false: it did not answer
+bool esp_module_version(uint16_t *major, uint16_t *minor);
 
 #endif
