@@ -1,6 +1,6 @@
 #!/bin/sh
 # Frame writer under a stalling DDR2 (tb_fbstall.sv): the A500's amiga_fb.v and the A1200's. PASS when no line is lost within the queue's depth and every real loss is counted.
-# The control is the A500 writer before the fix, frozen in ctl/amiga_fb_2halves.v, it must fail; its lines carry the prefix ctl|.
+# No negative control (CLAUDE.md: mutants only for flash and persistence operations).
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -13,9 +13,4 @@ for c in a500 a1200; do
     vvp -n $c.vvp | grep -v finish | tee $c.run
     grep -q 'PASS tb_fbstall errors=0' $c.run || { echo FAIL tb_fbstall $c; exit 1; }
 done
-cp "$here/ctl/amiga_fb_2halves.v" old500.v   # the A500 writer as it was before the fix (two line-buffer halves), frozen
-iverilog -g2012 -o old.vvp "$here/tb_fbstall.sv" old500.v > old.build 2>&1 || { head -20 old.build; echo FAIL build old; exit 1; }
-vvp -n old.vvp | grep -v finish | sed 's/^/ctl| /' > old.run
-if grep -q 'PASS tb_fbstall' old.run; then echo "FAIL control did not fail"; exit 1; fi
-cat old.run
 echo "PASS tb_fbstall errors=0"

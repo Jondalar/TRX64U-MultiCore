@@ -122,6 +122,8 @@ amiga_avscan: large:amiga
 amiga1200_avscan: large:amiga1200
 amiga_fbweave: large:amiga
 amiga1200_fbweave: large:amiga1200
+amiga_fbsel: large:amiga
+amiga_fbstall: large:amiga
 null_regs: core:null
 c64u_cw: none
 c64u_pktport: none
