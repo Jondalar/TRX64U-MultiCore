@@ -123,6 +123,12 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
         with open(os.path.join(stick, "games", "test.sfc"), "wb") as f:
             f.write(rom)
         return
+    if core == "ti99":
+        os.makedirs(os.path.join(stick, "cores", "ti99", "roms"))
+        for n, b in (("994a_rom_hb.u610", 4096), ("994a_rom_lb.u611", 4096), ("994a_grom0.u500", 6144), ("994a_grom1.u501", 6144), ("994a_grom2.u502", 6144)):     # blank images stand in: no ROM is in the repository
+            with open(os.path.join(stick, "cores", "ti99", "roms", n), "wb") as f:
+                f.write(bytes(b))
+        return
     if core == "neogeo":
         os.makedirs(os.path.join(stick, "cores", "neogeo", "roms"))
         for n, b in (("sp-s2.sp1", 0x20000), ("000-lo.lo", 0x10000), ("sfix.sfix", 0x20000)):     # blank images stand in: no ROM is in the repository

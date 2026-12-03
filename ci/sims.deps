@@ -86,6 +86,8 @@ vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
 hdmigeom: cores/vc20/sim cores/vc20/rtl host/vic_scaler.v host/pal_ram.v
+# T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
+ti99: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
