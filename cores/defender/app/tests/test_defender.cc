@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 #include <regex>
+#include <map>
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
@@ -21,6 +22,7 @@ static std::string slurp(const std::string &rel)
     return s.str();
 }
 
+static bool hasl(const std::string &t, const char *s) { return t.find(s) != std::string::npos; }
 static bool has(const std::string &t, const std::string &re) { return std::regex_search(t, std::regex(re)); }
 
 int main()
@@ -33,31 +35,34 @@ int main()
 
     // identity: the four bytes of the window, byte 0 first, are what the register block answers at 000-003 ("DEFN" = 0x4E464544)
     CHECK(!memcmp(d.id, "DEFN", 4));
-    CHECK(has(regs, "id := x\"4E464544\""));
+    CHECK(hasl(regs, "id := x\"4E464544\""));
     std::smatch m;
     CHECK(std::regex_search(toml, m, std::regex("\\nname\\s*=\\s*\"([^\"]*)\"")));
     CHECK_STR(d.cor_name, m[1].str().c_str());
     CHECK_STR(d.title, d.cor_name);
 
     // the register numbers are the ones the block decodes
+    // the decode names its offsets by the constants of its generated block (T264 S2, 16#NNN#): the test reads them and compares with the app's offsets
+    std::map<std::string, unsigned> r;
+    const std::regex cre("constant (R_[A-Z0-9_]+) : integer := 16#([0-9A-Fa-f]+)#;");
+    for (std::sregex_iterator it(regs.begin(), regs.end(), cre), e; it != e; ++it) r[(*it)[1].str()] = (unsigned)std::stoul((*it)[2].str(), 0, 16);
+    CHECK_EQ(r["R_DEF_MACHINE_CTRL"], (unsigned)DEF_CTRL); CHECK_EQ(r["R_DEF_MACHINE_CFG"], (unsigned)DEF_CFG); CHECK_EQ(r["R_DEF_MACHINE_WBADD"], (unsigned)DEF_WBADD);
+    CHECK_EQ(r["R_DEF_MACHINE_STATUS"], (unsigned)DEF_STATUS); CHECK_EQ(r["R_DEF_PADS_PAD1"], (unsigned)DEF_PAD1); CHECK_EQ(r["R_DEF_PADS_PAD2"], (unsigned)DEF_PAD2);
+    CHECK_EQ(r["R_DEF_VIDEO_FB_LATEST"], (unsigned)DEF_FB_LATEST); CHECK_EQ(r["R_DEF_VIDEO_FRAME_SEQ"], (unsigned)DEF_FRAME_SEQ);
+    CHECK_EQ(r["R_DEF_VIDEO_FB_BASE"], (unsigned)DEF_FB_BASE); CHECK_EQ(r["R_DEF_VIDEO_FB_STRIDE"], (unsigned)DEF_FB_STRIDE);
+    // and what each one does in the decode
+    CHECK(hasl(regs, "when R_DEF_MACHINE_CTRL => ctrl_r <= wdata")); CHECK(hasl(regs, "when R_DEF_MACHINE_CFG => cfg_r <= wdata")); CHECK(hasl(regs, "when R_DEF_MACHINE_WBADD => wba_r <= wdata"));
+    CHECK(hasl(regs, "when R_DEF_MACHINE_STATUS => q <= s_q")); CHECK(hasl(regs, "when R_DEF_PADS_PAD1 => pad1_r(7 downto 0) <= wdata")); CHECK(hasl(regs, "when R_DEF_PADS_PAD2 => pad2_r(7 downto 0) <= wdata"));
+    CHECK(hasl(regs, "when R_DEF_VIDEO_FB_LATEST => q <= l_q")); CHECK(hasl(regs, "when R_DEF_VIDEO_FRAME_SEQ => q <= n_q"));
+    CHECK(hasl(regs, "when R_DEF_VIDEO_FB_BASE => base_r(7 downto 0) <= wdata")); CHECK(hasl(regs, "when R_DEF_VIDEO_FB_STRIDE => stride_r(7 downto 0) <= wdata"));
     char re[160];
-    snprintf(re, sizeof(re), "when x\"%03X\" => ctrl_r <= wdata", DEF_CTRL); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => cfg_r <= wdata", DEF_CFG); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => wba_r <= wdata", DEF_WBADD); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => q <= s_q", DEF_STATUS); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => pad1_r\\(7 downto 0\\) <= wdata", DEF_PAD1); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => pad2_r\\(7 downto 0\\) <= wdata", DEF_PAD2); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => q <= l_q", DEF_FB_LATEST); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => q <= n_q", DEF_FRAME_SEQ); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => base_r\\(7 downto 0\\) <= wdata", DEF_FB_BASE); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "when x\"%03X\" => stride_r\\(7 downto 0\\) <= wdata", DEF_FB_STRIDE); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "base_r   : std_logic_vector\\(31 downto 0\\) := x\"%08X\"", DEF_FB_ADDR); CHECK(has(regs, re));
-    snprintf(re, sizeof(re), "stride_r : std_logic_vector\\(31 downto 0\\) := x\"%08X\"", DEF_FB_STRIDE_BYTES); CHECK(has(regs, re));
+    snprintf(re, sizeof(re), "base_r   : std_logic_vector(31 downto 0) := x\"%08X\"", DEF_FB_ADDR); CHECK(hasl(regs, re));
+    snprintf(re, sizeof(re), "stride_r : std_logic_vector(31 downto 0) := x\"%08X\"", DEF_FB_STRIDE_BYTES); CHECK(hasl(regs, re));
     CHECK_EQ(DEF_CTRL_HOLD, 1);
     CHECK_EQ(DEF_ST_HELD, 2);
 
     // the picture: 304 wide, 240 high, four buffers, scale 3 centred on 1920 x 1080
-    CHECK(has(pixw, "COLS     : integer := 304")); CHECK(has(pixw, "LINES    : integer := 240"));
+    CHECK(hasl(pixw, "COLS     : integer := 304")); CHECK(hasl(pixw, "LINES    : integer := 240"));
     CHECK_EQ((int)d.video.w, 304); CHECK_EQ((int)d.video.h, 240);
     CHECK_EQ((int)d.video.scale, 3); CHECK_EQ((int)d.video.nbuf, 4);
     CHECK_EQ(d.video.x0, (1920 - 304 * 3) / 2); CHECK_EQ(d.video.y0, (1080 - 240 * 3) / 2);

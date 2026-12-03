@@ -41,6 +41,7 @@ body:
         - c264 - Commodore 264 (C16, Plus/4)
         - c64scpu - C64 with SuperCPU
         - cpc - Amstrad CPC 464 / 664 / 6128
+        - defender - Defender (arcade)
         - neogeo - SNK Neo Geo
         - nes - Nintendo Entertainment System
         - pet - Commodore PET
