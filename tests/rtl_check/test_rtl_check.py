@@ -248,7 +248,7 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "7 block(s), 32 properties agree" in out, "vc20: 7 blocks, 32 properties of gateware.toml agree with the RTL of the partial (the core window, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
+must(rc == 0 and "8 block(s), 33 properties agree" in out, "vc20: 8 blocks, 33 properties of gateware.toml agree with the RTL of the partial (the core window with the POT block of T269, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/amiga1200/app/rtl_check_sources.tcl",
               "--top", "layer2_amiga",
@@ -328,7 +328,7 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_c128:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c128:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c128", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "VDC64", "--define", "ROM_CACHE", "--define", "RAM_DDR2", "--define", "SID2", "--define", "SOCK_AUDIO", "--define", "TAPE", "--define", "NO_NET", "--define", "NO_VIC_SCALER")
-must(rc == 0 and "17 block(s), 86 properties agree" in out, "c128: 17 blocks, 86 properties of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "20 block(s), 107 properties agree" in out, "c128: 20 blocks, 107 properties (T269 added the POT and SID blocks; before: 17 blocks, 86) of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c64scpu/app/rtl_check_sources.tcl", "--top", "layer2_c64scpu",
               "--bus", "layer2_c64scpu:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",

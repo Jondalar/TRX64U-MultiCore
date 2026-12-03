@@ -265,6 +265,11 @@ PARAS = {
         "folder of a cartridge's files (**Load a ROM set from a folder**, the set's name from `romsets.xml`). Backup RAM and memory card are saved to",
         "`cores/neogeo/saves/<game>.sav`. Nothing of the Neo Geo's system or games is shipped here.",
     ],
+    "ti99": [
+        "Needs five files from your own TI-99/4A in `cores/ti99/roms/`, with the names of MAME's `ti99_4a` set: the console ROM as `994a_rom_hb.u610` and `994a_rom_lb.u611`",
+        "(high and low bytes, 4,096 bytes each) and the three GROMs `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` (6,144 bytes each). A wrong size or a file that the",
+        "core does not take back unchanged is named in the menu. Where to get them: **we cannot point you to a download.** Dump them from your own machine.",
+    ],
     "diag": [
         "Needs no ROM file. The core has no machine: it measures the joystick and paddle ports from test files (`.toml`, in `cores/diag/tests/` on the stick or the card).",
         "The tests, panels and presets are not in `diag.cor`: they are in `SD.zip` of this pre-release (the folder `SD/cores/diag/` of the CI package). Unzip it at the root of the medium whose `cores/` folder holds `diag.cor` (the SD card or the stick): the entries are `cores/diag/...`, so `tests/`, `panels/` and `presets/` land in `cores/diag/` beside the core, where it looks for them.",
