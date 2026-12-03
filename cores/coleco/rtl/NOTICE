@@ -42,9 +42,8 @@ a17f8ec8ea93c2ced5a70a3b9793268792f879ac2505d3e25454c5cecd5a0b48  rtl/vdp18/vdp1
 b57454a1ce20d3e36b01b87e369becfc2ec856fbb320400fdfc93356b4bb091a  rtl/vdp18/vdp18_sprite.vhd
 27e22ff597ede56cfa3d62c7b56407dd0e173660779c2e4aef5f6813b10c6c9f  rtl/ym2149_audio.vhd
 
-Licence position and provenance (added 2026-12-01; details in /PROVENANCE.md at the repository root):
-- Our files and the files adapted from the host project's c264 core (coleco_regs.v, coleco_pixw.v, coleco_audio.v): GPL-3.0-or-later (see /LICENSE).
-  Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, commit 07729bd583780d64f209d94b502e1a6ef45e1f17) by Alex Damhuis, GPL-3.0-or-later.
+Licence position and provenance (added 2026-12-01; details in /PROVENANCE.md at the repository root and cores/coleco/PROVENANCE.md):
+- Our files and the files adapted from the c264 core of this repository (coleco_regs.v, coleco_pixw.v, coleco_audio.v): GPL-3.0-or-later (see /LICENSE).
 - The vendored files under src/ keep their BSD-style headers and are GPL-compatible; src/COPYING (GPL-2.0) is upstream's text for its MiSTer top level.
 - No ROM, BIOS or cartridge content is in this repository, the CI artefacts or a .cor (tools/check_no_roms.sh checks it).
 Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.

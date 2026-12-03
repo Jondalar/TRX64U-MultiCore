@@ -11,16 +11,12 @@ WHAT IS DONE AND TESTED IN THE WORKSPACE
     0 overruns, picture correct (blue border, stripes in the 256x192 area), SN76489 tone audible. PASS.
   * tools/check_layer2_pins.py cores/coleco/layer2_coleco.v layer2_coleco coleco_core -> PASS
   * tools/check_core_id.py -> COLV matches
-  * The descriptor coreapp/cores/coleco.cc compiles; test_desc (desc_check + golden menu_coleco.txt) -> 2811 checks, 0 failed.
+  * The application is cores/coleco/app (T281): desc.toml, gateware.toml (TOML A), sdk.toml, lib/coleco.cc; its units are cores/coleco/app/tests/units.sh.
 
-NOT DONE YET (in order)
-  1. Vivado OOC synth (utilisation vs. 13,600 LUT / 40 BRAM): expected ~23 BRAM36 (BIOS 2, RAM 8, VRAM 4, cart 64 KB 16 ... = ~30 with
-     pixw); if over budget set CART_AW to 15 (32 KB carts, no MegaCart) in layer2 (gen script) and CV_CART_MAX in coleco_regs.h.
-  2. build_core.sh + hardware test.
-  3. Goldens written by other units: UPDATE_GOLDEN=1 for ids.txt / keywalk.txt, then one normal full tests/coreapp/run.sh.
-  4. Registration items NOT scripted: PROVENANCE.md, CORES.md, docs/manual/12-roms.md, tools/release_notes_mc.py (ROM dict),
-     tools/core_logos/build.py (logo), host-app/software/hostapp/romreq_table.inc (regenerate with tests/coreapp/gen_romreq.cc),
-     tools/d24_ledger.txt (new files in coreapp/cores + cores.h growth: ask Alex, do not add yourself).
+STILL OPEN (T281 spec section 5)
+  1. Vivado: utilisation against the partial-core budget and routing are shown by the matrix's bitstream job (cores/coleco/synth_check.tcl runs the out-of-context synthesis alone); if over budget set CART_AW to 15
+     (32 KB carts, no MegaCart) in layer2 (gen script) and CV_CART_MAX in cores/coleco/app/lib/coleco_regs.h.
+  2. The board test of the 0.3 application (BIOS from the stick, cartridge, joystick, keypad, sound).
 
 UNVERIFIED ASSUMPTIONS (check on the first run)
   * Vivado accepts the VHDL as VHDL-2008 (read_vhdl -vhdl2008; GHDL --std=08 elaborates and synthesises it).
@@ -34,14 +30,3 @@ UNVERIFIED ASSUMPTIONS (check on the first run)
   * Picture crop X0=6 (sim shows 7 px left / 9 px right border: may want X0=5), audio scale/level by ear.
   * Use System Mode NTSC (the VDP is the NTSC part; other modes run at the right speed but the 60 Hz picture judders).
   * BIOS file names searched on the stick: coleco.rom, colecovision.rom, bios.col, colecobios.rom, boot.rom (8192 bytes).
-
-ON THE VM (this branch already has everything above applied: register_coleco.py has been run)
-  cd ~ && git clone -b coleco-core https://github.com/OldMan2525/coleco-trx64u.git && cd coleco-trx64u
-  python3 tools/check_core_id.py | grep COLV
-  python3 tools/check_layer2_pins.py cores/coleco/layer2_coleco.v layer2_coleco coleco_core | tail -1
-  # OOC synth check (~10 min):
-  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v ~/coleco-trx64u:/w -w /w/host vivado-env:2024.1 vivado -mode batch -nojournal -nolog -source /w/cores/coleco/synth_check.tcl 2>&1 | grep -E "ERROR|CRITICAL|=== |Finished Synth"
-  rm -rf ~/coleco-trx64u/coleco-synth-out
-  tmux new -s build ; time build_core.sh coleco
-  # optional bench (needs ghdl + iverilog): cd cores/coleco/sim && sh run_boot.sh
-  # register_coleco.py (idempotent) re-applies the registration to another checkout: cores/coleco/register_coleco.py

@@ -357,3 +357,24 @@ made.
 11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
+
+## 11.21 ColecoVision (and Sega SG-1000)
+
+11.21.1 The core `coleco` is a community port (OldMan2525) of the MiSTer ColecoVision core. It is experimental. It needs the console's BIOS as `coleco.rom` (8,192 bytes; also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) in `cores/coleco/roms/`. The core checks the size only. No BIOS and no game is shipped. Use `System Mode` NTSC: the video chip is the NTSC part, the other modes run at the right speed but the 60 Hz picture judders.
+
+11.21.2 Media: `.col`, `.rom` and `.bin` (`Run cartridge`: up to 64 KB, a 64 KB image is a MegaCart), `.sg` (`Run SG-1000 cartridge`: a Sega SG-1000 game, up to 48 KB). The core resets with the cartridge in. Home slot: `Cartridge`; `Eject cartridge` empties it and resets. With no cartridge the BIOS shows its title screen.
+
+11.21.3 The controllers are the hardware of the C64 and a USB gamepad (11.1.12). Joystick 2 is player 1 (the setting `Joystick ports` swaps them).
+
+| ColecoVision | Player 1 | Player 2 |
+|---|---|---|
+| Up, Down, Left, Right | Joystick 2 (or the pad) | Joystick 1 (or pad 2) |
+| Left button | Fire | Fire |
+| Right button | **Space** | **Right shift** |
+| Keypad 0 to 9 | The digit keys **0** to **9** | Only from USB pad 2 (`1` to `8`) |
+| Keypad `*` | The `*` key or **F1** | Only from USB pad 2 |
+| Keypad `#` | The pound key or **F3** | Only from USB pad 2 |
+
+11.21.4 The default pad map: the bottom button is the left button, the right button the right button, X is `1`, Y `2`, the left shoulder `3`, the right shoulder `4`, Start `*`, Back `#`. The keypad's `5` to `8` have no default; give them buttons with `Map buttons, pad N` (`9` and `0` stay on the keyboard).
+
+11.21.5 Settings (F5): `RAM` (`1 KB (ColecoVision)`, `8 KB`, `32 KB (Super Game Module)`; default `1 KB`, at next reset), `Title screen` (`Skip`, `Show`; default `Skip`, live), tab `Input`: `Joystick ports` (`Normal`, `Swapped`; live), `Pad map`, `Map buttons, pad 1`, `Map buttons, pad 2`. `Title screen` `Skip` makes the loader turn a cartridge's header `AA 55` (title screen) into `55 AA` (start at once); the file is not changed. If a game shows garbage or will not start, set `Show` and run it again. Home: `Reset`, `Reload ROMs, reset`.
