@@ -3,5 +3,5 @@
 // render.cc includes it three times: RENDER_PART 1 its headers, 2 the floors of its walks and the rows it adds to the shared walks, 3 its cases and the calls of main().
 #if RENDER_PART == 1
 #elif RENDER_PART == 2
-static const Floors FLOOR = { 15, 309, 0, 0, 0, 1, 11, 11, 21, 27, 135, 3, 18, 18, 1 };   // measured 2026-12-03 (T282)
+static const Floors FLOOR = { 15, 321, 0, 0, 0, 1, 12, 19, 18, 24, 120, 3, 21, 21, 1 };   // measured 2026-12-03 (T282, after the Video group and the Joystick ports row)
 #endif

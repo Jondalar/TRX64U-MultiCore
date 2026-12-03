@@ -45,12 +45,18 @@ Williams Defender (1980), ported from MiSTer-devel Arcade-Defender_MiSTer (041e6
 - **D2** The descriptor tables stay in the library `cores/defender/app/lib/defender.cc` like every moved core (code: `init`, `release`, `put_rom`, the register function); their data is `desc.toml` and `descgen` proves record and descriptor equal. Registers are named through the driver table (`drvtab.h`, `DEF_OFS(DRV_...)`), no literal offsets.
 - **D3** `gateware.toml` is hand-written from `def_regs.vhd` (the full-scan emitter takes over 30 minutes for 64 KiB) and proved by `rtl_check.py check`.
 - **D4** `experimental = true` stays (community core, first port; Rick's PR says so, only hardware-tested at 0.2.0).
-- **D5** `order = 30` stays, provisional (Q2).
+- **D5** `order = 24`, provisional (Q2; ColecoVision 22, TI-99/4A 23). Alex decides the place later. (Was 30 until 2026-12-03.)
 - **D6** Shape of the app: `sdk.toml` as the other DFX cores (`base_blocks` of the VIC-20), pad service library `pad` (as the NES), `render = true`.
+
+Decided 2026-12-03 by the coordinating session as architect (dated here, so Alex can overrule any line):
+- **D7 (Q4)** "Flip picture" gets `group = "video"`: the core has no F5 tab of its own (ux-review R3), F5 shows the tabs Video and Input. A generic row "Joystick ports" (Normal / Swapped, group input, `apply = "pad.port"`, as the SNES) is in; no code of the core, nothing in `coreapp/`. Note: the gateware ORs both C64 joystick ports and both pad words (`def_inputs`), so the row changes no behaviour of this machine; it is the same item in the same place as in every core (R4).
+- **D8 (Q3)** Rick's hardware-tested default stays (A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin).
+- **D9 (Q2)** `order = 24`, provisional.
+- **D10 (Q1)** The licence of the `.cor` (Dar's non-commercial terms in public packages) is with Alex. The feature branch is pushed (Rick's PR #210 already shows the files publicly; pre-releases publish only from `main` or a tag); nothing of Defender goes to `main` before Alex decides.
 
 ## §4 Out (decided with Alex beforehand)
 
-Nothing yet. Open with Alex: Q1 (licence of the `.cor`), Q2 (boot menu place), Q3 (control mapping), Q4 (menu rows beyond the generic ones).
+Nothing yet. Open with Alex: Q1 (licence of the `.cor`; nothing of Defender on `main` before his decision), Q2 (the final boot menu place; 24 is provisional). Q3 and Q4 are decided (D7, D8).
 
 ## §5 Build notes
 
@@ -69,5 +75,10 @@ Nothing yet. Open with Alex: Q1 (licence of the `.cor`), Q2 (boot menu place), Q
 - Lint legs run locally: core:defender, host, rtlchk clean; tree shows `slots: 1 of 82 opcode fetches differ` (not touched by this branch, not checked on integration) and sdk shows AttributeError lines (not analysed).
 - ux-specialist (Mac menu simulator pictures, no .cor yet): PASS. Findings: "Flip picture" alone on tab DEFENDER (suggest group "video", Q4); Home shows "304 x 240, scale 3" (generic); F7 Hotkeys badge shows CTRL; golden lists no Video/Audio tabs (generic).
 
+### Round 2 (2026-12-03)
+- D7-D10 built: Flip picture in group video, row Joystick ports (`pad.port`), `order = 24`. F5 now shows the tabs Video and Input (golden `menu_defender.txt`, ids, keywalk renewed). The defender copy of `test_desc.cc` accepts a first F5 tab that is a group tab when every setting of the core is grouped; render floors renewed (`render.h`).
+- Local runs: `CA_GROUP=defender tests/coreapp/run.sh` 14 programs PASS; render builds defender 13285, NES 13824, VC-20 16969, A500 19741, shared 11063 checks, 0 failed (the `render.cc` Hotkeys change did not move any of them); `ci/lint.sh` legs core:defender and host clean; tree (`slots: 1 of 82 opcode fetches`), sdk (no riscv toolchain on the Mac, `u2a_pack test`) and rtlchk (`vc20` + `rtl_check test`) are red identically on a clean `origin/integration` worktree; `tools/dev.sh riscv --branch core-defender` ok (defender.elf built); `tools/dev.sh test --branch core-defender` ok (coreapp 64 programs).
+- Not mine: `tools/core_logos/build.py` fails on `diag` on integration.
+
 ### Hand-over
-Done: S1, S3-S7 (units), S9 (simulator), S10; commits on `core-defender`. Next: (1) check the `slots` and sdk AttributeError lint lines against `origin/integration`; (2) `tools/dev.sh riscv --branch core-defender`, `tools/dev.sh test --branch core-defender`; (3) one review agent on the diff; (4) one push when `gh run list` is idle, watch the matrix incl. Vivado, fetch the .cor sha256; (5) ue2emu pictures of the .cor. Open with Alex: Q1 licence of the .cor, Q2 order (30 provisional), Q3 pad mapping (Rick's default kept), Q4 "Flip picture" tab / Joystick ports row. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.
+Done: S1, S3-S7 (units), S9 (simulator pictures; ue2emu after the .cor), S10; Q1-Q4 handled (D7-D10), local lint/riscv/test green. Next: review agent on `origin/integration...core-defender`, one push when `gh run list` is idle, watch the matrix incl. Vivado (`=== core defender: WNS`), check DAR-NOTICE in the delivered NOTICE, fetch the .cor + sha256, ue2emu pictures + ux-specialist. Open with Alex: Q1 licence of the .cor (nothing on main before), Q2 final order. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.

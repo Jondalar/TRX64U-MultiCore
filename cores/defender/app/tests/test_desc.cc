@@ -276,10 +276,14 @@ int main(int, char **argv)
             if (f5 < 0 || f8 < 0 || f1 < 0) continue;
             // S1: the tabs of F5, in this order; the first is named like the area (the core)
             const MenuArea &a5 = t.a[f5];
-            CHECK(a5.ntabs >= 1 && a5.tabs[0].id && !strcmp(a5.tabs[0].id, "settings") && !strcmp(a5.tabs[0].name, a5.name));
+            // T282 Q4: a core whose every setting is in a group (the Defender: Video, Input) has no tab of its own (ux-review R3): the group tabs follow from the first
+            bool own_tab = false;
+            for (int i = 0; i < d->nsettings; i++) own_tab |= !d->settings[i].group;
+            CHECK(a5.ntabs >= 1 && a5.tabs[0].id);
+            if (own_tab) CHECK(!strcmp(a5.tabs[0].id, "settings") && !strcmp(a5.tabs[0].name, a5.name));
             static const char *const want[] = { "Video", "Audio", "Input" };
             int w = 0;
-            for (int i = 1; i < a5.ntabs; i++) {
+            for (int i = own_tab ? 1 : 0; i < a5.ntabs; i++) {
                 if (a5.tabs[i].page) continue;
                 while (w < 3 && strcmp(a5.tabs[i].name, want[w])) w++;
                 CHECK(w < 3);                                                          // only Video, Audio, Input follow, in this order
@@ -359,8 +363,8 @@ int main(int, char **argv)
         }
     }
 
-    // the real core: four tasks (Reset, Reload ROM, the two pad maps), two settings, nothing to ask (the records that the shared app's cores have are tested in the shared unit)
-    CHECK(defender_desc.ntasks == 4 && !defender_desc.tasks[0].ask && defender_desc.nsettings == 2);
+    // the real core: four tasks (Reset, Reload ROM, the two pad maps), three settings, nothing to ask (the records that the shared app's cores have are tested in the shared unit)
+    CHECK(defender_desc.ntasks == 4 && !defender_desc.tasks[0].ask && defender_desc.nsettings == 3);
     // golden menu lists
     golden(&defender_desc, "defender");
 
