@@ -41,6 +41,18 @@ def installer_blobs(path):
     return bit, app
 
 
+def installer_recovery(path):
+    """The recovery slot image blob of a .cfw/.ue2 (T265 D14), b"" when the installer carries none."""
+    d = open(path, "rb").read()
+    off = 36 if d[:4] == P.PRE_FINGERPRINT else 0
+    _load, length, _start = struct.unpack_from("<III", d, off)
+    img = d[off + 12:off + 12 + length]
+    m_off, v, why = find_manifest(img)
+    if v is None:
+        raise ValueError("manifest: %s" % why)
+    return img[m_off + v["rec_off"]:m_off + v["rec_off"] + v["rec_len"]] if v["rec_len"] else b""
+
+
 def txu_parts(path):
     """(host bitstream, app) of a .txu."""
     blob = open(path, "rb").read()
@@ -98,6 +110,21 @@ def main():
         for w in why:
             print("  FAIL %s" % w)
         bad += bool(why)
+        if a.recovery:
+            # T265 D14: the installer writes the recovery program and the guard's record; the program is the one the host application (= hostrecovery.bin) carries
+            rec = installer_recovery(f)
+            hostapp = open(a.recovery, "rb").read()
+            if not rec:
+                print("  FAIL the installer carries no recovery program: it writes no guard record (issue #196)")
+                bad += 1
+            elif rec not in hostapp:
+                print("  FAIL the installer's recovery program is not the one the host application carries")
+                bad += 1
+            elif flip(rec) in hostapp:
+                print("  FAIL probe recovery with one byte flipped: the comparison passed it")
+                bad += 1
+            else:
+                print("  ctl| recovery program (%d bytes) is the one inside the host app; one byte flipped it is not: fails as it must" % len(rec))
         # probe: the comparison must fail on a wrong bitstream and on a wrong app
         wrong_bit = rejects[0][1] if rejects else flip(bit)
         for what, pb, pa in (("wrong bitstream (%s)" % (rejects[0][0] if rejects else "one byte flipped"), wrong_bit, app),

@@ -63,6 +63,7 @@ Parts:
 | S6 | P3 | An installed host without the guard's record (every board today) updates by `.txu` to this host: S1 holds, and the record is written. | board step | board session |
 | S7 | P4 | Host menu, then a DFX core (VC-20), PAL: the SCART RGB cable on Alex's Sony shows the picture in the right colours. | board step, photo | board session |
 | S8 | P1, P4 | The host routes with WNS >= 0 inside its budget; the large cores' bitstreams do not change (their own boot ROM copies, `cores/<core>/mono/host/bootrom_pkg.vhd`). | Vivado report of the host lane; key compare | matrix host lane |
+| S11 | P3 | The host installed from Commodore firmware (`.cfw`/`.ue2`) with direct start on, the menu never opened: 0x21F000 holds a valid record whose length and CRC-32 are those of the application at 0x220000, and 0x1E0000 holds the recovery image of the package. Negative controls: wrong CRC, record skipped, record before the application (each red). The host's first start accepts the record as current and writes only the copy. | `tests/updater/emu_t265_record.sh` (ue2emu, `--emu-test` installer) + `tests/hostapp` check against `fw_write_record` / `fw_write_recovery` | emulator; board step |
 | S9 | P5 | A push that changes `host/` builds the host gateware in the matrix host lane, and the whole package carries it; the old pipeline builds no host. | the run's step lines | matrix |
 
 ## §3 Decision
@@ -137,6 +138,20 @@ Parts:
   recovery program therefore reads USB mass storage and the SD card besides the flash drive; its size against the 256 KiB of D2
   is measured while building. The started application checks that it fits the host in flash (host key, host-app interface, as the
   `.txu` does) before it writes anything.
+- **D14 (Alex, 2026-12-03, translated: "So the .cfw/.ue2 file and then the .txu"; after asking "why does our updater not write it directly?"; "We simply do this with 0.3.0, then the gap is closed."):**
+  amends D4 and P3 ("no installer change"). Found by Jusii (issue #196): after an install from Commodore firmware with direct start the
+  host application starts before any menu frame, the guard's background job (`guard_start_background`) starts only after the first
+  frame, so a user who never opens the menu has no record and a flash patch (which refuses only on a valid record) would overwrite the
+  host. The installer (`vendor/gideon/.../update_trx.cc`) therefore writes, after the application and the bitstream, the recovery program
+  into its slot (0x1E0000) and the record {"TRXG", length, CRC-32, ~(magic ^ length ^ crc)} at 0x21F000, with the same bytes as
+  `fw_write_recovery` / `fw_write_record`. Order: application; the old record is erased as soon as the application is verified (before the bitstream: it names the old
+  application); bitstream; the recovery slot written and verified; the record last (a cut before the record leaves no record = boot as today; a stale record is never left beside a slot that
+  is being rewritten). The 1.3 MB copy stays the host's job at its first menu start (the installer mounts no flash drive); a record
+  without a copy is allowed: the boot ROM only starts the recovery when the record does not match, and the recovery keeps looking for a
+  copy or a `hostrecovery.bin` while none is found (`recovery.cc`), JTAG still works. The recovery image is a new blob of the package
+  (manifest fields `rec_*`, `tools/trx_pkg.py`); the installer refuses the 100T (FPGA type 2 only), so only the 50T addresses exist
+  there; a restore bundle and a package without a recovery blob (cores, tester package) write neither. A failed guard step is a warning
+  (the machine boots without a record), not a stop. Ships in release 0.3.0, not 0.3.1. The `.txu` is unchanged.
 - **D13 (Alex, 2026-11-27): the file a person puts on a stick or the SD card is `hostrecovery.bin`, not `hostrecovery.app`.** GitHub
   refuses `.app` as a release asset (HTTP 422 "name has a file extension that is not allowed", main run 45984624169, job Pre-release),
   so main has no pre-release. Alex (translated): "I do not care what the hostrecovery file is called ... .bit? .txr? pick something."
@@ -147,6 +162,7 @@ Parts:
 
 - Y/C and composite out of the host: T140, after Rick's NTSC values (T259 D3). Alex: "RGB video out rein schonmal".
 - The large cores: no guard, no change (D1).
+- A restore bundle (T137) writes no record or recovery (D14); the 100T has no installer.
 - Protecting against an updater that writes the bitstream slot too: that is a full install of the other firmware (D2).
 
 ## §5 Decisions taken while building
@@ -195,8 +211,7 @@ Designs (2026-11-26, read-only analyses with file:line): `docs/specs/T265/p1-p3-
   It never calls `init_flash_disk()` (that formats on a failed probe, `blockdev_flash.cc:177`). Order: flash copy, SD, USB; it keeps
   looking while nothing is found. A flash copy whose CRC differs from the record is accepted (a power cut between copy and record);
   the started application checks host key and interface itself.
-- **P3:** the host application writes the recovery program, the copy and the record itself (no third `.txu` part, no installer
-  change). `FW_BIT_SLOT` (`flashfw.h:16`), `txu_pack.py:33` and `trx_pkg.py:24` go from 0x220000 to 0x1E0000, or `clear_tail` erases
+- **P3:** the host application writes the recovery program, the copy and the record itself (no third `.txu` part; the installer's change is D14). `FW_BIT_SLOT` (`flashfw.h:16`), `txu_pack.py:33` and `trx_pkg.py:24` go from 0x220000 to 0x1E0000, or `clear_tail` erases
   the recovery on every host write. When a new copy cannot be written, the old copy is deleted before the record. Flash drive: about
   7.8 MB free in the worst case of the host's own files; the app checks the free space and says so.
 - **P4:** the DFX host has no 15 kHz picture: cores write RGB565 frames to DDR2 and put a black dummy raster on `pix_*`. New
@@ -342,3 +357,15 @@ Open questions: none (Q1 = D4, Q2 = D5, Q3 = D6, Q4 = D7).
 3624ec20); S8 WNS +0.126 ns (above); S9 and S10 by the matrix and the first green main pre-release (T239.5 D27). Open: S2-S5 (the guard
 and the recovery on the board), S6 (not decidable from 11-28: the host installed before may already have written the record), S7 (the
 host's RGB on the Sony with a DFX core; T259 P5 changes `av_rgb.v`, so S7 is taken with T259's board step).
+
+- **D14 built (2026-12-03, branch `t265-installer-record`; emulator only, not the board):** `tools/trx_pkg.py` (manifest 156 -> 172 bytes: `rec_off`, `rec_len`, `rec_chk`, `rec_crc`; `guard_record`,
+  `check_recovery_image`; `--recovery`), regenerated `trx_manifest.h`; `update_trx.cc` (`write_guard`, after the application and the bitstream and the existing final `verify_app`; three tries; a failure is a red
+  line, not a stop); `tools/make_update.sh --recovery`; `ci/lane.sh`, `ci/package.sh`, `ci/update.sh`, `ci/lib.sh` carry `recovery_slot.app` (the image `ci/trxapps.sh` already made) from the host lane to the installer;
+  `tools/trx_pkg_check.py`, `tools/check_bundle.py` (the blob equals the package's file and is contained in `hostapp.app`), `tools/check_release_flash.py` (the installer's blob is inside `hostrecovery.bin`), `tools/promote_package.py` (the promoted installers keep the blob), each with a
+  control. The restore bundle writes no manifest recovery blob and the installer skips the step for it. Proof, `tests/updater/emu_t265_record.sh` (ue2emu, Commodore 1.1.0 flash, `--emu-test` installer with a synthetic
+  host: bitstream with a stamp, an application naming `/Flash/boot.cfg`, a 172,052-byte recovery image): the flash holds the record `TRXG, 196,620, 1F251E70` at 0x21F000 and the image at 0x1E0000 with the rest erased;
+  `tests/hostapp/run_guard_installer.sh` runs the host's own `fw_write_recovery` / `fw_write_record` on a blank flash (equal byte for byte) and `guard_provision` on the installer's flash (rewrites neither,
+  0 erases, 0 programs, writes only the copy). Power cuts (installer built with `TRX_GUARD_CUT=1|2|3`): application and bitstream whole and no record at the start of the guard step and after the recovery write; with 3 (a re-install over an old record,
+  stopped before the bitstream) the old record is gone.
+  Controls (installers built with `TRX_GUARD_MUTANT`, an error outside `--emu-test`): wrong CRC red, no record red, record before the application red (cut 1 finds a record), the old record kept before the bitstream (mutant 4) red; the host-writer comparison red for the
+  wrong CRC. The installer image grows by the recovery blob (181,868 bytes in the last RISC-V build); the updater's own limit is the data area, the package limit 10 MB: the size of a real package is not measured here. Not covered: the board; the installer's own refusal of the 100T (unchanged: FPGA type 2 only).

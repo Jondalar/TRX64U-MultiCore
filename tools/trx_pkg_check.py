@@ -43,7 +43,7 @@ def code_of(path):
     return img[:m_off]
 
 
-def check_file(path, bit_in, app_in, code_ref=None):
+def check_file(path, bit_in, app_in, code_ref=None, rec_in=None):
     errs = []
     notes = []
     d = open(path, "rb").read()
@@ -90,17 +90,18 @@ def check_file(path, bit_in, app_in, code_ref=None):
     if v["flags"] & ~(P.FLAG_RESTORE | P.FLAG_RAWBIT):
         errs.append("manifest flags 0x%X: M1 packages write bitstream and app only" % v["flags"])
 
-    # blob places: explicit offsets from the manifest, [manifest][bitstream][app][config], nothing after
+    # blob places: explicit offsets from the manifest, [manifest][bitstream][app][config][recovery], nothing after
     for what, off, ln in (("bitstream", v["bit_off"], v["bit_len"]), ("app", v["app_off"], v["app_len"]),
-                          ("config", v["cfg_off"], v["cfg_len"])):
-        if ln == 0 and what == "config":
+                          ("config", v["cfg_off"], v["cfg_len"]), ("recovery", v["rec_off"], v["rec_len"])):
+        if ln == 0 and what in ("config", "recovery"):
             continue
         if off & 3 or off < P.MANIFEST_LEN or m_off + off + ln > len(img):
             errs.append("%s blob: offset %d length %d does not fit the image" % (what, off, ln))
             return errs, notes
-    want_bit, want_app, want_cfg, want_end = P.layout(v["bit_len"], v["app_len"], v["cfg_len"])
-    if (v["bit_off"], v["app_off"], v["cfg_off"], m_off + want_end) != (want_bit, want_app, want_cfg, len(img)):
-        errs.append("blob layout is not manifest, bitstream, app, config with the image ending behind them")
+    want_bit, want_app, want_cfg, want_rec, want_end = P.layout(v["bit_len"], v["app_len"], v["cfg_len"], v["rec_len"])
+    if (v["bit_off"], v["app_off"], v["cfg_off"], v["rec_off"], m_off + want_end) != (want_bit, want_app, want_cfg, want_rec, len(img)):
+        errs.append("blob layout is not manifest, bitstream, app, config, recovery with the image ending behind them")
+    rec = img[m_off + v["rec_off"]:m_off + v["rec_off"] + v["rec_len"]] if v["rec_len"] else b""
     bit = img[m_off + v["bit_off"]:m_off + v["bit_off"] + v["bit_len"]]
     app = img[m_off + v["app_off"]:m_off + v["app_off"] + v["app_len"]]
     cfg = img[m_off + v["cfg_off"]:m_off + v["cfg_off"] + v["cfg_len"]] if v["cfg_len"] else b""
@@ -112,6 +113,25 @@ def check_file(path, bit_in, app_in, code_ref=None):
         errs.append("config pages in a package that is not a restore bundle")
     notes.append("blobs: manifest @%d, bitstream %d bytes, app %d bytes, config %d bytes; fixed part %d bytes" %
                  (m_off, len(bit), len(app), len(cfg), m_off))
+    if rec:
+        # T265 D14: the installer writes this image into the recovery slot and the guard's record for the app blob behind the bitstream
+        if restore:
+            errs.append("recovery blob in a restore bundle")
+        try:
+            P.check_recovery_image(rec)
+        except ValueError as e:
+            errs.append("recovery blob: %s" % e)
+        if len(bit) > P.REC_ADDR:
+            errs.append("bitstream %d bytes runs into the recovery slot at 0x%X" % (len(bit), P.REC_ADDR))
+        if rec_in is not None and rec != rec_in:
+            errs.append("recovery blob differs from --recovery")
+        elif rec_in is not None:
+            notes.append("recovery byte-equal to the input")
+        if P.crc32(rec) != v["rec_crc"] or P.chk(rec) != v["rec_chk"]:
+            errs.append("recovery blob: CRC-32 or CHK differs from the manifest")
+        notes.append("recovery %d bytes; guard record would be %s" % (len(rec), P.guard_record(v["app_len"], v["app_crc"]).hex()))
+    elif rec_in is not None:
+        errs.append("--recovery given but the package carries no recovery blob")
     if code_ref is not None and img[:m_off] != code_ref:
         errs.append("the updater code in front of the manifest differs from the reference package's")
     elif code_ref is not None:
@@ -163,17 +183,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bitstream")
     ap.add_argument("--app")
+    ap.add_argument("--recovery", help="the recovery slot image the package must carry (T265 D14)")
     ap.add_argument("--code-of", help="package whose updater code (the bytes in front of the manifest) this one must repeat")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
     bit_in = open(a.bitstream, "rb").read() if a.bitstream else None
     app_in = open(a.app, "rb").read() if a.app else None
+    rec_in = open(a.recovery, "rb").read() if a.recovery else None
     code_ref = None
     if a.code_of:
         code_ref = code_of(a.code_of)
     bad = 0
     for f in a.files:
-        errs, notes = check_file(f, bit_in, app_in, code_ref)
+        errs, notes = check_file(f, bit_in, app_in, code_ref, rec_in)
         print("%s: %s" % (f, "FAIL" if errs else "PASS"))
         for n in notes:
             print("  ok   %s" % n)

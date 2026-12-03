@@ -85,7 +85,9 @@ host)
       o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
       link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$HANDOFF/sdk/archives.sha256" || die "the link of the host app from the SDK package"
       # T265 P2: the recovery program for debugging; the host app carries its slot image itself
-      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/" ;;
+      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/"
+      # T265 D14: the recovery slot image the host app carries; the installer writes the same bytes (package, ci/update.sh)
+      cp "$HANDOFF/trxapps/recovery_slot.app" "$o/" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 
@@ -296,7 +298,7 @@ package)
     package)
       t="$HANDOFF/trxapps"; rm -rf "$t"; mkdir -p "$t"
       sdkt="$(sdk_tarball)"; [ -n "$sdkt" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact sdk)"
-      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" \
+      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" "$HANDOFF/host/recovery_slot.app" \
                "$HANDOFF/shared-app/coreapp.bin" "$HANDOFF/shared-app/coreapp.elf"; do
         [ -s "$f" ] || die "no ${f#"$HANDOFF"/} (the artifacts sdk, host and shared-app of the SDK and host menu lanes)"
         cp "$f" "$t/"

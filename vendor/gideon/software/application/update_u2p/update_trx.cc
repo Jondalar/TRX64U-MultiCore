@@ -1,7 +1,8 @@
 /*
  * update_trx.cc: the TRX64 Ultimate tester updater (TRX64-Ultimate docs/specs/T49-update-packages.md).
  *
- * Writes the bitstream at 0x000000 and the application at 0x220000 of the W25Q128, nothing else:
+ * Writes the bitstream at 0x000000 and the application at 0x220000 of the W25Q128 and, when the package carries the recovery program (T265 D14, the MultiCore host),
+ * the recovery program at 0x1E0000 and the guard's record at 0x21F000; nothing else:
  * no ROM files, no html pages, no ESP32, no config reset, no protect_*, and the flash drive is
  * never mounted by this code. 50T only (FPGA type 2): the C64 Ultimate and the Ultimate 64 Elite II.
  * The config pages 0xFE8000-0xFFFFFF are written only when a restore bundle runs and the tester says yes.
@@ -174,6 +175,7 @@ static bool raw_bit;            // the bitstream blob is RAW_HDR + a raw flash i
 static const uint8_t *bit_blob(void) { return _trx_manifest_start + man->bit_off; }
 static const uint8_t *app_blob(void) { return _trx_manifest_start + man->app_off; }
 static const uint8_t *cfg_blob(void) { return _trx_manifest_start + man->cfg_off; }
+static const uint8_t *rec_blob(void) { return _trx_manifest_start + man->rec_off; }
 static uint32_t pad4(uint32_t n) { return (n + 3) & ~3u; }
 static const uint8_t *bit_flash_src(void) { return bit_blob() + (raw_bit ? RAW_HDR : 0); }
 static uint32_t bit_flash_len(void) { return man->bit_len - (raw_bit ? RAW_HDR : 0); }
@@ -257,8 +259,11 @@ static const char *check_manifest(void)
     if (man->cfg_len) {
         end += man->cfg_len;
     }
+    uint32_t rec_off = man->rec_len ? end : 0;           // T265 D14: the recovery program's slot image, written with the guard's record
+    end += pad4(man->rec_len);
     if (man->bit_len == 0 || man->bit_len > BITSTREAM_SLOT + (raw_bit ? RAW_HDR : 0) || (raw_bit && man->bit_len <= RAW_HDR) || man->app_len > APP_SLOT || man->bit_off != bit_off ||
-        man->app_off != app_off || man->cfg_off != cfg_off || (man->cfg_len && (!restoring || man->cfg_len != BACKUP_CFG_LEN)) ||
+        man->app_off != app_off || man->cfg_off != cfg_off || man->rec_off != rec_off ||
+        (man->rec_len && (restoring || man->rec_len > TRX_REC_SLOT || man->rec_len < 16 || (man->rec_len & 3) || man->bit_len > TRX_REC_ADDR)) || (man->cfg_len && (!restoring || man->cfg_len != BACKUP_CFG_LEN)) ||
         _trx_manifest_start + end > _trx_image_limit) {
         return "blob layout differs from manifest";
     }
@@ -291,6 +296,14 @@ static const char *check_package(void)
     console_print(screen, "Bitstream CRC/CHK: ");
     if (crc_update(0, bit, man->bit_len) != man->bit_crc || chk_update(0, bit, man->bit_len) != man->bit_chk) {
         return "bitstream sums wrong";
+    }
+    if (man->rec_len) {
+        console_print(screen, C_OK "OK\n" C_NORM "Recovery CRC/CHK: ");
+        const uint8_t *rec = rec_blob();
+        if (crc_update(0, rec, man->rec_len) != man->rec_crc || chk_update(0, rec, man->rec_len) != man->rec_chk ||
+            crc_update(0, rec, man->rec_len - 4) != get_le32(rec + man->rec_len - 4)) {      // the sums, then the image's own CRC-32 trailer (tools/rec_trailer.py)
+            return "recovery image sums wrong";
+        }
     }
     console_print(screen, C_OK "OK\n" C_NORM "Application CRC/CHK: ");
     if (crc_update(0, app, man->app_len) != man->app_crc || chk_update(0, app, man->app_len) != man->app_chk) {
@@ -455,6 +468,110 @@ static bool verify_app(Flash *fl)
         return false;
     }
     return verify_range(fl, APP_ADDR, man->app_len, man->app_crc, man->app_chk);
+}
+
+// ---- T265 D14: the recovery program and the guard's record ---------------------------------------------------
+
+// Negative controls of tests/updater/emu_t265_record.sh, built only into an --emu-test updater: 1 wrong CRC, 2 no record, 3 the record before the application, 4 the old record is not dropped before the bitstream.
+#ifndef TRX_GUARD_MUTANT
+#define TRX_GUARD_MUTANT 0
+#endif
+#if TRX_GUARD_MUTANT && !defined(TRX_EMU_TEST)
+#error "TRX_GUARD_MUTANT is for an --emu-test updater only"
+#endif
+// A power cut the emulator test can aim at: TRX_GUARD_CUT=1 stops at the start of the guard step, 2 right before the record is programmed (the recovery program is in and verified),
+// 3 right before the bitstream is written (the application is verified and the old record dropped).
+#ifndef TRX_GUARD_CUT
+#define TRX_GUARD_CUT 0
+#endif
+#if TRX_GUARD_CUT && !defined(TRX_EMU_TEST)
+#error "TRX_GUARD_CUT is for an --emu-test updater only"
+#endif
+static void guard_cut_point(int n)
+{
+    if (n == TRX_GUARD_CUT) {
+        console_print(screen, "[emulator] power cut at guard point %d\n", n);
+        for (;;) {
+            vTaskDelay(200);
+        }
+    }
+}
+
+// Erases every sector of [from, to) that is not blank already.
+static bool clear_range(Flash *fl, uint32_t from, uint32_t to)
+{
+    const uint32_t sector = (uint32_t)fl->get_sector_size(0);
+    for (uint32_t a = (from + sector - 1) / sector * sector; a < to; a += sector) {
+        fl->read_linear_addr((int)a, (int)sector, io_buf);
+        bool blank = true;
+        for (uint32_t i = 0; i < sector && blank; i++) {
+            blank = (io_buf[i] == 0xFF);
+        }
+        if (!blank && !erase_sector_of(fl, a)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The 16 bytes of the record (host-app/software/hostapp/flashfw.cc fw_write_record; tools/trx_pkg.py guard_record): the application as written at APP_ADDR,
+// its length (record + data padded to 4) and CRC-32 are the manifest's, verified in the flash by verify_app() before this runs.
+static void guard_record_make(uint8_t *out)
+{
+#if TRX_GUARD_MUTANT == 1
+    const uint32_t crc = man->app_crc ^ 1;                 // negative control: a record with the wrong CRC (check word kept consistent)
+#else
+    const uint32_t crc = man->app_crc;
+#endif
+    const uint32_t v[4] = { TRX_GUARD_MAGIC, man->app_len, crc, ~(TRX_GUARD_MAGIC ^ man->app_len ^ crc) };
+    for (int i = 0; i < 16; i++) {
+        out[i] = (uint8_t)(v[i / 4] >> (8 * (i % 4)));
+    }
+}
+
+static bool verify_record(Flash *fl)
+{
+    uint8_t want[16], got[16];
+    guard_record_make(want);
+    fl->read_linear_addr((int)TRX_RECORD_ADDR, 16, got);
+    return memcmp(want, got, 16) == 0;
+}
+
+static bool write_record(Flash *fl)
+{
+    uint8_t rec[16];
+    guard_record_make(rec);
+    return prog_page(fl, TRX_RECORD_ADDR, rec, sizeof(rec), 0) && verify_record(fl);
+}
+
+// After the application and the bitstream are in and verified. Order: the old record goes first (a record beside a slot that is being rewritten could send the boot ROM to
+// half a recovery program; no record = the boot ROM starts the application as before), then the recovery program (header sector last, as fw_write_recovery, the rest of the slot
+// erased), and the record last. A power cut anywhere in here leaves no record: the machine boots, the host writes both at its first menu start.
+static bool write_guard(Flash *fl)
+{
+    console_print(screen, "Writing the recovery program and the record..\n");
+    guard_cut_point(1);
+#if TRX_GUARD_MUTANT != 3
+    if (!erase_sector_of(fl, TRX_RECORD_ADDR)) {
+        return false;
+    }
+#endif
+    if (!write_range(fl, TRX_REC_ADDR, rec_blob(), man->rec_len, true, "recovery") || !clear_range(fl, TRX_REC_ADDR + man->rec_len, TRX_RECORD_ADDR)) {
+        return false;
+    }
+    if (!verify_range(fl, TRX_REC_ADDR, man->rec_len, man->rec_crc, man->rec_chk)) {
+        console_print(screen, C_BAD "Recovery program not verified.\n" C_NORM);
+        return false;
+    }
+    if (!verify_app(fl)) {                                  // the record names the application as it is in the flash now
+        return false;
+    }
+    guard_cut_point(2);
+#if TRX_GUARD_MUTANT == 2 || TRX_GUARD_MUTANT == 3
+    return true;                                            // 2: no record; 3: it was written before the application (guard_record_early)
+#else
+    return write_record(fl);
+#endif
 }
 
 // ---- the backup ---------------------------------------------------------------------------------
@@ -1379,6 +1496,9 @@ static uint32_t package_image_len(void)
 {
     uint32_t fixed = (uint32_t)(_trx_manifest_start - (uint8_t *)IMAGE_LOAD);
     uint32_t end = man->cfg_len ? man->cfg_off + man->cfg_len : man->app_off + pad4(man->app_len);
+    if (man->rec_len) {
+        end = man->rec_off + pad4(man->rec_len);
+    }
     return fixed + end;
 }
 
@@ -2191,6 +2311,11 @@ void do_update(void)
         }
 
         bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
+#if TRX_GUARD_MUTANT == 3
+        if (!restoring && man->rec_len && erase_sector_of(flash2, TRX_RECORD_ADDR)) {
+            write_record(flash2);                           // negative control: the record before the application
+        }
+#endif
         for (int attempt = 0; attempt < 3 && !(app_ok && bit_ok && cfg_ok); attempt++) {
             if (!app_ok) {
                 if (attempt) {
@@ -2205,11 +2330,18 @@ void do_update(void)
                     console_print(screen, C_BAD "Application not verified.\n" C_NORM);
                     continue;           // never start the bitstream behind a bad application
                 }
+#if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
+                if (!restoring && man->rec_len && !erase_sector_of(flash2, TRX_RECORD_ADDR)) {
+                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
+                    continue;
+                }
+#endif
             }
             if (!bit_ok) {
                 if (attempt) {
                     console_print(screen, "Rewriting the bitstream (try %d)\n", attempt + 1);
                 }
+                guard_cut_point(3);
                 bit_ok = write_range(flash2, BITSTREAM_ADDR, bit_flash_src(), bit_flash_len(), false, "bitstream");
                 if (bit_ok && raw_bit) {
                     bit_ok = clear_slot_tail(flash2, bit_flash_len());
@@ -2244,6 +2376,17 @@ void do_update(void)
         }
         if (!(app_ok && bit_ok && cfg_ok)) {
             stop_failed(!app_ok ? "application" : !bit_ok ? "bitstream" : "settings");
+        }
+        if (!restoring && man->rec_len) {
+            bool guard_ok = false;
+            for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
+                guard_ok = write_guard(flash2);
+            }
+            if (guard_ok) {
+                console_print(screen, C_OK "Recovery program and record written.\n" C_NORM);
+            } else {
+                console_print(screen, C_BAD "Recovery program and record not written: the host writes them at its first menu start.\n" C_NORM);
+            }
         }
         console_print(screen, C_OK "\n%s OK, installed %s%s\n" C_NORM, restoring ? "Restore" : "Update", pkg_id, restore_cfg ? " with settings" : "");
         if (setup_machine && cplan.ok) {
