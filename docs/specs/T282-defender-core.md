@@ -86,5 +86,7 @@ Nothing yet. Open with Alex: Q2 (the final boot menu place; 24 is provisional). 
 - Fixed: PROVENANCE TODO lines and two entries that are not in the core (`check_no_roms.sh`, `LICENSE`), `def_regs.vhd` header names `vc20_regs.vhd`, the hotkey comments (every hotkey is CTRL + key).
 - Left: DAR-NOTICE and its copy in `rtl/NOTICE` have no drift check (no new CI infrastructure); `CORES.md` is a pointer to the wiki, the Defender wiki entry is Alex's.
 
+- CI run 47071674792 (two attempts, a third) was cancelled by the red `Lint (rtlchk)` leg: our 4-line defender case in `tests/rtl_check/test_rtl_check.py` made the dispatcher start that group, whose vc20 case is stale on integration (expects 7 blocks / 32 properties, the tool reports 8 / 33; same locally on a clean `origin/integration`). The case is removed again (the lane's step 4 `rtl_check.py check` proves defender, S4); the vc20 expectation is not ours.
+
 ### Hand-over
 Done: S1, S3-S7 (units), S9 (simulator pictures; ue2emu after the .cor), S10; Q1-Q4 handled (D7-D10), local lint/riscv/test green. Next: review agent on `origin/integration...core-defender`, one push when `gh run list` is idle, watch the matrix incl. Vivado (`=== core defender: WNS`), check DAR-NOTICE in the delivered NOTICE, fetch the .cor + sha256, ue2emu pictures + ux-specialist. Open with Alex: Q2 final order. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.
