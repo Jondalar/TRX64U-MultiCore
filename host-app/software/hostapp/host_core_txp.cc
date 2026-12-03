@@ -32,6 +32,10 @@ void load(void)
     if (!g_cm || !hc_fs()) {
         return;
     }
+    FoStat fst;
+    if (!g_fo || !g_fo->stat(HC_TXP_DIR, &fst) || !fst.dir) {
+        return;                                                    // no card or no folder: nothing is registered, nothing is listed
+    }
     int n = g_cm->list(HC_TXP_DIR, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
     static TxpInfo ti;
     for (int i = 0; i < n && g_nreg < HC_TXP_MAX; i++) {

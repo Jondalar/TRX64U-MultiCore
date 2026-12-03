@@ -384,11 +384,11 @@ static void scenarios_fw(const char *out)
     hostui_test_key(KEY_UP);
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 1 && g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|u64_mk2_artix 2026/09/10 11:00:57||"));
+    CHECK(hostui_test_cfg_n() == 1 && g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|u64_mk2_artix 2026/09/10 11:00:57|") && strspn(strstr(g_last_save, "11:00:57|") + 9, "0123456789abcdef") == 64);      // T271 D7: the SHA-256 of the bitstream is stored in the entry
     char fwline[512] = "";
     { const char *h = strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|"); if (h) snprintf(fwline, sizeof(fwline), "%.*s", (int)strcspn(h, "\n"), h); }
     unsigned fsz = 0, fmt = 0, fhd = 9;
-    { const char *tail = strstr(fwline, "||"); CHECK(tail && sscanf(tail + 2, "%u|%u|%x", &fsz, &fmt, &fhd) == 3 && fsz > 0 && fmt != 0 && fhd == 0); }
+    { const char *tail = strstr(fwline, "11:00:57|"); tail = tail ? tail + 9 + 64 : 0; CHECK(tail && tail[0] == '|' && sscanf(tail + 1, "%u|%u|%x", &fsz, &fmt, &fhd) == 3 && fsz > 0 && fmt != 0 && fhd == 0); }
     hostui_test_view(0);
     CHECK(has("|full firmware|ready|auto|SEL"));
     snprintf(p, sizeof(p), "%s/menu_firmware.png", out); png(p, 2);
@@ -406,7 +406,7 @@ static void scenarios_fw(const char *out)
         // an older entry (no mtime) gets its size and mtime once; one that is not a usable firmware stays and says so
         g_saves = 0;
         hostui_test_init("countdown=5\ndefault=0\ncore=/Usb0/cores/gideon.cfw|G||0\ncore=/Usb0/cores/only100.cfw|only100.cfw||0\n");
-        CHECK(g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|G||") && !strstr(g_last_save, "gideon.cfw|G||0|0|"));
+        CHECK(g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|G|") && strspn(strstr(g_last_save, "gideon.cfw|G|") + 13, "0123456789abcdef") == 64 && !strstr(g_last_save, "gideon.cfw|G||0|0|"));
         CHECK(has("G|full firmware|ready|auto|SEL") && has("only100.cfw||unusable"));
     }
     hostui_test_init(fwline[0] ? (snprintf(R, sizeof(R), "countdown=5\ndefault=0\n%s\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n", fwline), R) : 0);
@@ -1433,7 +1433,7 @@ static void scenarios_t139(const char *out)
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_RETURN);
-    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN replaces the file    any other key cancels'"));
+    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN or Y replaces the file    any other key cancels'"));
     CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1));                 // nothing yet
     hostui_test_key('x');
     CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not replaced. Nothing was changed.'"));
@@ -3112,6 +3112,68 @@ extern const char *hostui_test_chip_text(void);
 // T184 S6, D3: the network page (F7) shows the WiFi read-only; the WiFi rows and keys are the WiFi page of the settings (F8). The panels for the access point list
 // and the password. The modal loops need a keyboard the bench does not have; their pictures are drawn by hostui_test_wifi_panel, the rows and the keys that start
 // no loop are driven.
+// T271 (S3, S4, S6; D2, D5, D12, D16): the start with a patch through the real screen over the tree of mktree.py (<root>_txp): the Config row of the entry starts the firmware with the patch's
+// application (legacy_stage gets the .txp's path), RETURN on the row starts it plain, and the ESP32 question comes when the module is older or not read: N goes back to the menu, Y starts
+// and the pair is written to /Flash/trx/txp.cfg, the next start asks nothing. The start itself is the bench's stub (the real one runs on the board).
+static void scenarios_t271(const char *out)
+{
+    char main_root[400], p[600];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    snprintf(g_root, sizeof(g_root), "%s_txp", main_root);
+    std::string cfg;
+    {
+        snprintf(p, sizeof(p), "%s/Flash/boot.cfg", g_root);
+        FILE *f = fopen(p, "r");
+        char b[512];
+        while (f && fgets(b, sizeof(b), f)) cfg += b;
+        if (f) fclose(f);
+    }
+    CHECK(cfg.find("@Prkl_1.2.1s2p19.txp") != std::string::npos);
+    g_legacy_ok = true;
+    g_txp_ack_set = false;
+    g_txp_ack.clear();
+    auto fresh = [&]() { hostui_test_init(cfg.c_str()); hostui_test_view(0); };
+    auto start_cfg = [&](bool plain, std::initializer_list<int> answers) -> int {          // RETURN on the Config row (or on the menu row), the answers queued; 1 = the firmware was started
+        fresh();
+        int j0 = g_jump_calls;
+        if (!plain) hostui_test_key(KEY_RIGHT);
+        kb_push(KEY_RETURN);                                                                // "Start full firmware?"
+        for (int a : answers) kb_push(a);
+        try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
+        return g_jump_calls == j0 + 1;
+    };
+    const std::string patch19 = std::string("/SD/patches/Prkl_1.2.1s2p19.txp");
+    g_esp_ver_ok = true; g_esp_ver_major = 1; g_esp_ver_minor = 14;
+    fresh();
+    CHECK(has("C64 Ultimate 1.2.1") && has("C64 Ultimate 1.3.0"));
+    hostui_test_key(KEY_RIGHT);                                                               // the entry opens on its default patch
+    CHECK(has("foot='UP/DOWN pick    RETURN start    LEFT back    D auto'"));
+    snprintf(p, sizeof(p), "%s/t271_config.png", out); png(p, 2);
+    hostui_test_key(KEY_LEFT);
+    // S4: the Config row starts the firmware with the patch; RETURN on the menu row starts it plain
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    CHECK(start_cfg(true, {}) && g_legacy_patch[0] == 0);
+    // S6: a module that is the same or newer: no question
+    g_esp_ver_minor = 30;
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    // an older module: the question; N goes back to the menu (nothing is staged, nothing remembered)
+    g_esp_ver_minor = 10;
+    int calls = g_legacy_calls;
+    CHECK(!start_cfg(false, { 'n' }) && g_legacy_calls == calls);
+    CHECK(!g_txp_ack_set);
+    // Y starts it and writes the pair
+    CHECK(start_cfg(false, { 'y' }) && patch19 == g_legacy_patch);
+    CHECK(g_txp_ack_set && !strncmp(g_txp_ack.c_str(), "ack|", 4) && g_txp_ack.find("|1.10") != std::string::npos);
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);                                // once per patch and module version: no question again
+    // a module that does not answer: it asks every time
+    g_esp_ver_ok = false;
+    calls = g_legacy_calls;
+    CHECK(!start_cfg(false, { 'n' }) && g_legacy_calls == calls);
+    g_esp_ver_ok = true; g_esp_ver_minor = 14;
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    g_legacy_ok = false;
+}
+
 static void scenarios_t184(const char *out)
 {
     char p[512];
@@ -4404,6 +4466,7 @@ int main(int argc, char **argv)
     scenarios_t137r(out);
     scenarios_t197(out);
     scenarios_t152(out);
+    scenarios_t271(out);
     scenarios_t184(out);
     picnote(out);
     rows_scenario(out);

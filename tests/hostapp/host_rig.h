@@ -248,8 +248,16 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
     return n;
 }
 static bool g_loadback;              // T139: boot.cfg reads back what the host saved last
+std::string g_txp_ack;                                 // T271: /Flash/trx/txp.cfg, the pairs the person answered yes to (kept in memory: the tree stays as mktree.py made it)
+bool g_txp_ack_set;
 int hostfs_load(const char *path, char *buf, int max)
 {
+    if (!strcmp(path, "/Flash/trx/txp.cfg")) {
+        if (!g_txp_ack_set) return -1;
+        int n = (int)g_txp_ack.size() < max ? (int)g_txp_ack.size() : max;
+        memcpy(buf, g_txp_ack.data(), n);
+        return n;
+    }
     if (!strcmp(path, MR_PATH)) {
         if (g_rows.empty()) return -1;
         int n = (int)g_rows.size() < max ? (int)g_rows.size() : max;
@@ -301,6 +309,11 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
         g_rep_text.assign((const char *)buf, len);
         g_rep_name = name;
         g_rep_saves++;
+        return true;
+    }
+    if (!strcmp(name, "txp.cfg")) {
+        g_txp_ack.assign((const char *)buf, len);
+        g_txp_ack_set = true;
         return true;
     }
     if (!strcmp(name, MR_FILE)) {

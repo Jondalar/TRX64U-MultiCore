@@ -756,7 +756,16 @@ const CorInfo &hc_einfo(int i) { return g_ent[i < 0 || i >= BOOT_MAX ? 0 : i].in
 bool hc_efull(int i) { return i >= 0 && i < BOOT_MAX && g_ent[i].full; }
 // T223 D4: every entry takes configs and the rescue start but a foreign firmware (.cfw/.ue2): a large .cor is full firmware too, and gets them through the start file.
 // T271: a foreign firmware has no configs, but it takes the patches that fit it: its Config overlay lists them.
-bool hc_ecfg_ok(int i) { return i >= 0 && i < g_cfg.n && (!(g_ent[i].full && cfw_is_name(g_cfg.e[i].path)) || hc_entry_patch_count(i) > 0); }
+bool hc_ecfg_ok(int i)
+{
+    if (i < 0 || i >= g_cfg.n) {
+        return false;
+    }
+    if (!(g_ent[i].full && cfw_is_name(g_cfg.e[i].path))) {
+        return true;
+    }
+    return g_ent[i].st != ES_UNKNOWN && hc_entry_patch_count(i) > 0;      // the first frame reads nothing: the registry is looked at once the entry is read
+}
 
 // ---- the bitstream of an entry (T271 D7) ---------------------------------------------------------------------------------------------------------------
 // The SHA-256 of the whole .bit file the host picks for this FPGA, as tools/cor_pack.py pack-large and a .txp's `bits` take it. A large .cor's manifest says it
