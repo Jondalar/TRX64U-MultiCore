@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T239.6 S1: every file of the host app has a place. Walks host/app/lib; each file is the [app] source, a source or header of exactly one library of
 host/app/sdk.toml (the TOML B of the host core), or listed in its [placement] table (`base`: a file the SDK's base compiles, in coreapp/src). A name
-that no file has, a file in two places and an unplaced file are findings. The temporary library `hostsdk` may hold only the web UI (webui, webnet: D2 and D3 disagree, Alex's to settle).
+that no file has, a file in two places and an unplaced file are findings. The web UI is the library `webui` (T239.6 D12); no library `hostsdk` exists any more.
 
     tools/check_host_placement.py [ROOT]      exit 0, or 1 with one line per finding"""
 import os
@@ -15,7 +15,6 @@ import libtab  # noqa: E402
 
 DIRS = ("host/app/lib",)
 EXT = (".cc", ".c", ".h", ".inc")
-HOSTSDK = {"webui.cc", "webui.h", "webnet.cc", "webnet.h"}      # the only files the temporary library hostsdk may hold
 
 
 def places(doc):
@@ -43,9 +42,7 @@ def check(root):
     found = []
     for lib in doc.get("library", []):
         if lib["name"] == "hostsdk":
-            for f in lib.get("sources", []) + lib.get("headers", []):
-                if f not in HOSTSDK:
-                    found.append("%s is in the temporary library hostsdk, which only the web UI may use (%s)" % (f, ", ".join(sorted(HOSTSDK))))
+            found.append("the temporary library hostsdk is gone (T239.6 D12): the web UI is the library webui")
     for name, paths in sorted(files.items()):
         if len(paths) > 1:
             found.append("%s is in two places of the tree: %s" % (name, ", ".join(paths)))

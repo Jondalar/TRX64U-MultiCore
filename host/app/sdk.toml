@@ -1,5 +1,5 @@
 # T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build, ci/trxapps.sh). The base is the SDK package's (the D3 rows of the SDK are in
-# coreapp/src since the moves of section 5). `hostsdk` is the temporary library of the web UI (webui.cc, webnet.cc: D2 "no sub-app" and D3 "sub-app" disagree, open for Alex, section 5).
+# coreapp/src since the moves of section 5). `webui` is the library of the web UI (D12: part of the host app, no sub-app).
 [app]
 name = "host"
 # D11.6: the host's own app: no descriptor and no record, and its own ultimate_main (hostapp.cc, hostui.cc) in place of the base's start (D11.1)
@@ -38,7 +38,7 @@ sources = ["host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flo
 headers = ["host_core_flow_fileops.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostreport.h", "hostreport_live.h", "hostzip_board.h"]
 
 [[library]]
-name = "hostsdk"
+name = "webui"
 sources = ["webnet.cc", "webui.cc"]
 headers = ["webnet.h", "webui.h"]
 
