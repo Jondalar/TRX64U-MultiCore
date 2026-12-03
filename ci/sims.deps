@@ -170,6 +170,7 @@ pet_avscan: cores/pet/sim cores/pet/mono/host cores/pet/mono/build_mono.tcl core
 amiga_avscan: cores/amiga/sim cores/amiga/mono/host cores/amiga/mono/build_mono.tcl cores/amiga/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
 amiga1200_avscan: cores/amiga1200/sim cores/amiga1200/mono/host cores/amiga1200/mono/build_mono.tcl cores/amiga1200/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
 amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
+amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
 amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh
