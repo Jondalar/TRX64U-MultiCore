@@ -79,5 +79,28 @@ int main()
             CHECK(g.st->find(HK_KEY_MOD) >= 0);
         }
     }
+    // ---- T280 D5: CTRL is a TI typing key, so the modifier is C= + CTRL: CTRL alone and C= alone do nothing, C= + CTRL + R is the reset
+    {
+        const HkSpec &sp = *ti99_desc.hotkeys;
+        CHECK_EQ(sp.def.mod_a, CBM);
+        CHECK_EQ(sp.def.mod_b, CTRL);
+        CHECK(sp.pc_keys);
+        Rig g(&ti99_desc, true, "/sd/cores/hkti.cfg");
+        uint8_t z[8] = {}; uint8_t zr = 0; hk_usb_matrix_filter(z, &zr);
+        auto down = [&](int k, bool on) { if (on) g.io.kb[k / 8] |= 1 << (k % 8); else g.io.kb[k / 8] &= ~(1 << (k % 8)); };
+        HkLoop lp;
+        uint32_t all = 0;
+        down(CTRL, true); down(KR, true);
+        first_fire(g, lp, 1u << HKA_RESET, 300, &all);
+        CHECK_EQ(all & (1u << HKA_RESET), 0u);                                   // CTRL + R types CTRL-R, no hotkey
+        down(KR, false); down(CTRL, false); first_fire(g, lp, 0, 100, &all);
+        down(CBM, true); down(KR, true);
+        first_fire(g, lp, 1u << HKA_RESET, 300, &all);
+        CHECK_EQ(all & (1u << HKA_RESET), 0u);                                   // C= + R alone neither
+        down(KR, false); first_fire(g, lp, 0, 100, &all);
+        down(CTRL, true); down(KR, true);
+        CHECK(first_fire(g, lp, 1u << HKA_RESET, 300, &all) >= 0);               // C= + CTRL + R
+        down(KR, false); down(CTRL, false); down(CBM, false);
+    }
     DONE("test_hotkeys");
 }

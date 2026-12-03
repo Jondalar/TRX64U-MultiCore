@@ -102,12 +102,12 @@ label = "Reload ROMs, reset"
 op = "machine.reload_roms"
 closes_menu = true
 
-# ---- hotkeys: the C64 family's map (hk_defaults.h hk_cbm), a placeholder until Alex decides the TI-99/4A's: CTRL + RESTORE menu, + R reset, + "+" / "-" volume, + J swap joystick ports, + P picture mode.
-# Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
+# ---- hotkeys (hk_defaults.h hk_typing): CTRL is a typing key on the TI, so the modifier is C= + CTRL, as for the other keyboard cores (T280 D5); then RESTORE menu, "+" / "-" volume,
+# R reset, J swap joystick ports, P picture mode. Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
 [hotkeys]
-mod = [58, 255]
+mod = [61, 58]
 actions = [64, 40, 43, 17, 34, 41, 255]
-own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]
+pc_keys = true
 
 # ---- the state block of the bug report (reads without side effects only; the probes are two-stage synchronised copies)
 

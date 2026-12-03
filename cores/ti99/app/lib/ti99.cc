@@ -136,7 +136,7 @@ const CoreDesc ti99_desc = {
     0, false, 0, 0, false,                     // rawkeys, own_volume, pad, live_ms, menu_first
     0, 0,                                      // media flush / pending
     0,                                         // mount slots
-    &hk_cbm,                                   // the default hotkey map (hk_defaults.h): placeholder, the C64 family's; a TI map comes with the keyboard work
+    &hk_typing,                                // the default hotkey map (hk_defaults.h): C= + CTRL, CTRL is a TI typing key (T280 D5)
     0, false, 0,                               // alt_video, no_tone, rom_key
     0,                                         // machine_info
 };
