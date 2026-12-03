@@ -1,0 +1,25 @@
+# TOML B of the TI-99/4A's app (T280, T239.3 D31): what its own app is linked from. The app is built from the SDK package alone (tools/sdk_core_app.sh, ci/trxapps.sh); nothing else is in its link:
+# the base's archives, the sources the base compiles for the core, the library named below and the blocks its TOML A names. The base's own tools read the same file: tools/app_build.py (the link),
+# tools/libtab.py (the library table), tools/cor_pack.py --sizes (the heap figures) and tools/core_toml.py (the switch desc_record).
+[app]
+name = "ti99"
+# D25: the packers put desc.toml into the .cor as record 6 and the app takes the core's data from it (coreapp/src/bundle.cc)
+desc_record = true
+# the symbol of the core's descriptor (the library ti99 below defines it); the core table of this app holds this core only
+desc = "ti99_desc"
+# a render build of its own (tests/coreapp/render/run.sh RENDER_CORE=ti99, step 9 of its lane)
+render = true
+# TOML A: the core's own (gateware.toml, checked against the RTL by tools/toml_a_list.py) and the blocks of the host's TOML A (gateware/host.toml: the TI-99/4A runs on the host bitstream)
+# that the shared drivers (hw.cc) name: the host's mode register (cart_regs), the five ICAP blocks of the loader (a partial core can return to the host) and audio_master (the master volume and tone).
+# No block of the cartridge page, the ring, the DMA window, cmd_if or the IEC bus is named: the core has no drive and no cartridge port.
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+
+# The core's own code: its descriptor and hooks (init, release, the five ROM operations, the memory map). Its files are in cores/ti99/app/lib, with its own copy of hk_defaults.h.
+[[library]]
+name = "ti99"
+sources = ["ti99.cc"]
+headers = ["hk_defaults.h", "ti99_regs.h"]
+# the tests of the library by the step of the matrix (units of tests/coreapp/run.sh, built as this app: ti99app): unit = 2, service = 8, ui = 9, api = 10
+tests = { unit = ["ti99"], service = ["ti99_descgen", "ti99_romreq"], ui = ["ti99_desc", "ti99_hotkeys", "ti99_keywalk"], api = ["ti99_memops", "ti99_uicover"] }

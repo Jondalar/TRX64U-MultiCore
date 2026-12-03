@@ -378,3 +378,13 @@ made.
 11.21.4 The default pad map: the bottom button is the left button, the right button the right button, X is `1`, Y `2`, the left shoulder `3`, the right shoulder `4`, Start `*`, Back `#`. The keypad's `5` to `8` have no default; give them buttons with `Map buttons, pad N` (`9` and `0` stay on the keyboard).
 
 11.21.5 Settings (F5): `RAM` (`1 KB (ColecoVision)`, `8 KB`, `32 KB (Super Game Module)`; default `1 KB`, at next reset), `Title screen` (`Skip`, `Show`; default `Skip`, at the next cartridge load), tab `Input`: `Joystick ports` (`Normal`, `Swapped`; live), `Pad map`, `Map buttons, pad 1`, `Map buttons, pad 2`. `Title screen` `Skip` makes the loader turn a cartridge's header `AA 55` (title screen) into `55 AA` (start at once); the file is not changed. If a game shows garbage or will not start, set `Show` and run it again. Home: `Reset`, `Reload ROMs, reset`.
+
+## 11.22 Texas Instruments TI-99/4A
+
+11.22.1 The core `ti99` is a port of zeldin's Mega99 (LGPL-3.0), first built by the community member OldMan2525 and kept in this repository since T280. It is experimental. It needs the console ROM and the three GROMs of your own machine in `cores/ti99/roms/`, with the names of MAME's `ti99_4a` set: `994a_rom_hb.u610` and `994a_rom_lb.u611` (console ROM, high and low bytes, 4,096 bytes each), `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` (6,144 bytes each); also `.bin` or no extension. All five are required (12.2.7). A file of a wrong size, or a file that the core does not take back unchanged, is named in the message.
+
+11.22.2 What has been run on a C64 Ultimate by its author: the title screen, TI BASIC, typing and running programs. Not tried: sound, the joysticks, the CPU speed setting, PAL and NTSC modes beyond one. Not in this core: cartridges (`.rpk`), disks, tape, the p-code card, the TIPI card and the speech synthesiser. There is no file type in the Library.
+
+11.22.3 Settings (F5): `32K RAM card` (`Off`, `On`; default `On`, at next reset), `CPU speed` (`Normal (3 MHz)`, `Fast`; default `Normal (3 MHz)`), `Joystick ports` (`Normal`, `Swapped`; Input tab). F1: `Reset`, `Reload ROMs, reset`. The picture is 280 x 240 pixels, shown at the Scale setting of the video rows.
+
+11.22.4 Keyboard, by what is printed on the C64 keys: `Shift`+`2` is `"`, `Shift`+`7` is `'`, `Shift`+`8` and `Shift`+`9` are `(` and `)`, `Shift`+`/` is `?`, `Shift`+`:` and `Shift`+`;` are `[` and `]`; `C=` is FCTN (`C=`+`P` is also `"`), `CTRL` is CTRL, the left arrow is QUIT (FCTN+`=`), `DEL` and `Shift`+`DEL` are DEL and INS, `HOME` is BEGIN, `RUN/STOP` is CLEAR, the cursor keys are FCTN+`S`, `D`, `E`, `X`. The hotkeys of 11.1.14 take `C=`+`CTRL` as the modifier, because `CTRL` is a typing key on the TI.

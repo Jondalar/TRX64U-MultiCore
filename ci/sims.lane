@@ -40,6 +40,7 @@ dma_bus: host
 vc20: core:vc20
 vc20_pixw: core:vc20
 hdmigeom: core:vc20
+ti99: core:ti99
 c264_glue: large:c264
 c264_pixw: large:c264
 c264_colors: large:c264

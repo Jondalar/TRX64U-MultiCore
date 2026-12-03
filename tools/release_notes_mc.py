@@ -96,6 +96,10 @@ CORES = [
          files="`next.img`: a whole SD card image (FAT, MBR) with the Next's system files on it (any size the machine reads; it is written back)",
          needed="the image; without it the machine's boot ROM shows its own error",
          sources="cores/zxnext/app/lib/zxnext.cc (mount_default, sd_card); cores/zxnext/app/lib/zxnext_regs.h"),
+    dict(id="ti99", match=("ti-99",), title="TI-99/4A", folder="ti99",
+         files="`994a_rom_hb.u610`, `994a_rom_lb.u611` 4,096 bytes each (console ROM, high and low bytes); `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` 6,144 bytes each (MAME `ti99_4a` names)",
+         needed="all five",
+         sources="cores/ti99/app/lib/ti99.cc (roms)"),
     dict(id="neogeo", match=("neo geo",), title="SNK Neo Geo (MVS / AES)", folder="neogeo",
          files="`sp-s2.sp1` (MVS) or `neo-epo.sp1` (AES) or `uni-bios.rom`, 131,072 bytes each; `000-lo.lo` 65,536 bytes (zoom table); `sfix.sfix` 131,072 bytes; `romsets.xml`",
          needed="one BIOS, the zoom table and the fix ROM; a game set for anything to run",
@@ -124,6 +128,7 @@ TREE = {
     "cpc": "os464.rom basic464.rom  os664.rom basic664.rom  os6128.rom basic6128.rom  amsdos.rom",
     "zxnext": "next.img (a whole SD card image)",
     "neogeo": "sp-s2.sp1 neo-epo.sp1 uni-bios.rom  000-lo.lo  sfix.sfix  romsets.xml",
+    "ti99": "994a_rom_hb.u610  994a_rom_lb.u611  994a_grom0.u500  994a_grom1.u501  994a_grom2.u502",
 }
 
 
@@ -269,6 +274,11 @@ PARAS = {
         "folder of a cartridge's files (**Load a ROM set from a folder**, the set's name from `romsets.xml`). Backup RAM and memory card are saved to",
         "`cores/neogeo/saves/<game>.sav`. Nothing of the Neo Geo's system or games is shipped here.",
     ],
+    "ti99": [
+        "Needs five files from your own TI-99/4A in `cores/ti99/roms/`, with the names of MAME's `ti99_4a` set: the console ROM as `994a_rom_hb.u610` and `994a_rom_lb.u611`",
+        "(high and low bytes, 4,096 bytes each) and the three GROMs `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` (6,144 bytes each). A wrong size or a file that the",
+        "core does not take back unchanged is named in the menu. Where to get them: **we cannot point you to a download.** Dump them from your own machine.",
+    ],
     "diag": [
         "Needs no ROM file. The core has no machine: it measures the joystick and paddle ports from test files (`.toml`, in `cores/diag/tests/` on the stick or the card).",
         "The tests, panels and presets are not in `diag.cor`: they are in `SD.zip` of this pre-release (the folder `SD/cores/diag/` of the CI package). Unzip it at the root of the medium whose `cores/` folder holds `diag.cor` (the SD card or the stick): the entries are `cores/diag/...`, so `tests/`, `panels/` and `presets/` land in `cores/diag/` beside the core, where it looks for them.",
@@ -303,6 +313,7 @@ MEDIA = {
     "nes": "`.nes` (Run).",
     "ddt_mandel": "none (no disk, no tape, no file).",
     "ddt_novic": "none (no disk, no tape, no file).",
+    "ti99": "none (no cartridge, no disk, no tape: not in this core yet).",
     "diag": "`.toml` test files from `cores/diag/tests/` (a test says what to plug in and press); results go to `cores/diag/results/`.",
     "apple2": "`.dsk` `.do` `.po` `.nib` (Mount D1: and cold start, Mount D1:, Mount D2:).",
     "coleco": "`.col` `.rom` `.bin` (Run cartridge), `.sg` (Run SG-1000 cartridge); the cartridge slot is on F1.",
@@ -329,6 +340,7 @@ KNOWN = {
     "zxnext": "**ZX Spectrum Next:** never on the board; the CPU runs from the DDR2 behind a cache and waits on a miss, so the speed of a program that does not fit the cache is below the real machine's. 128K, +3 and Pentagon timing run 1.5 to 2.7 % fast (frame lock); no Sega 6-button pad, no SD pass-through.",
     "snes": "**Super Nintendo (large core):** The ROM and RAM are in the DDR2 behind caches and the machine waits on a miss (about 1 % in the benches); no SA-1, Super FX, Cx4, SPC7110, S-DD1 or ST010/ST011 cartridges (a DSP-n game needs its firmware, section 5; Super Mario Kart with DSP-1 runs on the board); the keys for the buttons are a proposal.",
     "vc20": "**VIC-20:** the common application is never on the board for it; the board retest of the current version is still open.",
+    "ti99": "**TI-99/4A (experimental, community port):** title screen, TI BASIC and typing run on a C64 Ultimate (its author, 0.2.0); sound, joysticks, cartridges and disks are not tried.",
 }
 
 

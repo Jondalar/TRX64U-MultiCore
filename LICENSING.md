@@ -29,6 +29,7 @@ Origin, licence as the files state it and our changes, per block: [PROVENANCE.md
 | ColecoVision (MiSTer-devel ColecoVision_MiSTer: fpgacolecovision, T80, vdp18, SN76489, YM2149) | `cores/coleco/rtl/src` | BSD-style, as declared in each file (Arnim Laeuger: cv_*, vdp18; the T80 authors; Matthew Hagerty: SN76489, YM2149); glue written for this project: GPL-3.0-or-later | rtl/NOTICE |
 | Apple //e (NanoApple2) | `cores/apple2/rtl` | GPL-3.0 as declared by the repository; credit lines only in several files | see NOTICE |
 | VIC-20 (VIC20Nano) | `cores/vc20/rtl` | GPL-3.0 as a repository; three files carry "Replay hardware only" headers; T65 BSD-style | see NOTICE |
+| TI-99/4A (zeldin/Mega99) | `cores/ti99/rtl` | LGPL-3.0 (the files carry no header: the repository's licence, text in `rtl/src/LICENSE-Mega99.txt`); the console ROM and GROMs are never in the repository | see NOTICE |
 | Atari 800 XL (Atari800_MiSTer) | `cores/atari800/rtl` | upstream headers: non-commercial use, contact the author for other use; three LGPL files | see NOTICE |
 
 Distribution: the sources of every part go with a bitstream or app we publish, under the licence of that part. The host
