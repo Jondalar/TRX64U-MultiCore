@@ -308,7 +308,7 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_CORES:
         if (dir > 0 && !hc_cm_open(*g_env.cm)) {
-            hc_ui_note("Reading the cores was stopped with ESC. Cores and ROMs shows nothing.", HCT_MUTED);
+            hc_ui_note("Stopped with ESC - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
     case SK_REPORT:

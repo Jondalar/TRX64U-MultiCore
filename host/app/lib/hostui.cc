@@ -1947,7 +1947,7 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     static uint32_t drawn;
     if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
         char tx[96];
-        snprintf(tx, sizeof(tx), "%s: %d of %d - %s", what, done, total, file);
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
         hc_ui_note(tx, HCT_HOST);
         update_settings();
         trx_lv_handler();
