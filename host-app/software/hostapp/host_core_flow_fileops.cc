@@ -162,7 +162,9 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         fo_say(e, r, &plan);
         return;
     }
-    hc_cfgov_forget();                                    // T271: a file that came into or left /SD/patches changes what the Config menus offer
+    if (!strncmp(plan.src, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1) || !strncmp(plan.dst, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1)) {
+        hc_cfgov_forget();                                // T271: a file that came into or left /SD/patches changes what the Config menus offer (a plain copy changes nothing there)
+    }
     if (reg) {
         pk.reg = false;
         reg_report(e, plan.dst, "Registered");
@@ -393,7 +395,9 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     for (int k = 0; k < nref && k < BOOT_MAX; k++) {
         e.mark(e.ctx, idx[k]);                           // the menu shows them as missing, as for any file that is gone
     }
-    hc_cfgov_forget();                                   // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
+    if (!strncmp(path, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1)) {
+        hc_cfgov_forget();                               // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
+    }
     if (!row.is_dir && !strncmp(path, HC_TXP_DIR "/", strlen(HC_TXP_DIR) + 1) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
         char want[CONFIG_NAME_MAX + 1];
         snprintf(want, sizeof(want), "@%s", base_of(path));
