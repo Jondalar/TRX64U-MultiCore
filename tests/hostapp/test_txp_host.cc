@@ -458,6 +458,12 @@ int main(int argc, char **argv)
     hc_cfgov_badge_fw(1, bd, sizeof(bd)); CHECK(!strcmp(bd, "1 patch"));
     // a large .cor's "N configs" badge counts its configs only: its patches are in the overlay (RIGHT), not in the badge
     CHECK(hc_cfgov_count("/Usb0/fw/large121.cor") == hc_entry_patch_count(2) && hc_entry_patch_count(2) > 0 && hc_cfgov_nconfigs(2, "/Usb0/fw/large121.cor") == 0);
+    // a patch copied into /SD/patches by hand under a name the config rule refuses is not offered
+    vfs.put("/SD/patches/p\xc3\xa4tch.txp", vfs.files["/SD/patches/good.txp"]);
+    hc_cfgov_forget();
+    CHECK(hc_txp_find("p\xc3\xa4tch.txp") < 0 && hc_txp_find("good.txp") >= 0);
+    vfs.files.erase("/SD/patches/p\xc3\xa4tch.txp");
+    hc_cfgov_forget();
     // a patch default is told apart by its name: "@<file>.txp" is a patch, a plain config "@x" of a large .cor is a config; a config file of the patch's shape is no config
     CHECK(hc_txp_defcfg("@good.txp") && hc_txp_defcfg("@GOOD.TXP") && !hc_txp_defcfg("@x") && !hc_txp_defcfg("@.txp") && !hc_txp_defcfg("x.txp") && !hc_txp_defcfg("") && !hc_txp_defcfg(NULL));
     {

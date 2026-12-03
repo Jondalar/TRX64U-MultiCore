@@ -39,7 +39,12 @@ void load(void)
     int n = g_cm->list(HC_TXP_DIR, g_ents, (int)(sizeof(g_ents) / sizeof(g_ents[0])));
     static TxpInfo ti;
     for (int i = 0; i < n && g_nreg < HC_TXP_MAX; i++) {
+        char as[HC_TXP_FILE_MAX + 4];                              // the patch is an entry's default config "@<file>": a name the config rule refuses cannot be offered
         if (g_ents[i].dir || !is_txp(g_ents[i].name) || strlen(g_ents[i].name) > HC_TXP_FILE_MAX) {
+            continue;
+        }
+        snprintf(as, sizeof(as), "@%s", g_ents[i].name);
+        if (!config_name_ok(as)) {
             continue;
         }
         char path[96];

@@ -373,7 +373,7 @@ bool hc_cfgov_rename(const char *to)
         return false;
     }
     int k = g_ov.cur - 1;
-    const char *why = config_name_why(to);
+    const char *why = config_name_patch(to) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(to);
     if (why[0]) {
         setmsg(why, HCT_WARN);
         return false;
