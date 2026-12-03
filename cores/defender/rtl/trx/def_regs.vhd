@@ -1,5 +1,5 @@
 -- TRX Defender core: the register block the app sees at its core window (cw_*, cpu_clk). Derived from
--- cores/vc20/rtl/trx/def_regs.vhd (this project's code), same protocol.
+-- cores/vc20/rtl/trx/vc20_regs.vhd (this project's code), same protocol.
 --   000-003 ID        "DEFN"
 --   004 CAPS 0xC0     b6 page 6 (pixel layer), b7 RGB565 pixel layer: the host's, forwarded below
 --   005 CAPS2 0x02    b1 BUILD is there

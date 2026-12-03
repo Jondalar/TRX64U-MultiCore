@@ -240,6 +240,7 @@ PARAS = {
         "It is the image of the MiSTer Defender (Red Label) core: the program ROMs, the two colour decoder PROMs, the CMOS defaults and the sound ROM in the order of the MRA file.",
         "Where to get it: **there is no free legal source for the Defender ROMs.** Make it from your own copy of the MAME set and the MiSTer MRA file with `cores/defender/tools/make_defender_rom.py`",
         "in the source repository (`python3 make_defender_rom.py \"Defender (Red Label).mra\" defender.zip defender.rom`). We cannot point you to a download.",
+        "The machine is Dar's Defender core: educational use only, no redistribution of a synthesised file with ROMs. The terms and Alex's permission are in the file `NOTICE-defender` beside the `.cor`.",
     ],
     "apple2": [
         "Needs `apple2e.rom` (16,384 bytes; a file whose reset vector is not `$FA62` is refused) and",

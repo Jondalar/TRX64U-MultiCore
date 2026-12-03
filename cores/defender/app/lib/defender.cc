@@ -140,7 +140,7 @@ const CoreDesc defender_desc = {
     0, false, &pad_spec, 0, false,             // rawkeys, own_volume, pad, live_ms, menu_first
     0, 0,                                      // media_flush, media_pending
     0,                                         // mount_slots
-    &hk_console,                               // T181: the game takes letters and digits, not CTRL (hk_defaults.h)
+    &hk_console,                               // T181: the game takes letters and digits alone, so every hotkey is CTRL + key (hk_console, hk_defaults.h)
     0, false, 0,                               // alt_video, no_tone, rom_key
     0,                                         // machine_info
 };

@@ -97,7 +97,7 @@ regs = ["def_pads.pad1", "def_pads.pad2"]
 buttons = ["Fire", "Thrust", "Smart bomb", "Hyperspace", "Reverse", "Up", "Down", "Left", "Right", "Start 1", "Start 2", "Coin"]
 default = ["face_bottom", "r", "face_right", "face_top", "l", "up", "down", "left", "right", "start", "none", "select"]
 
-# ---- hotkeys (hk_defaults.h hk_console, the copy in cores/defender/app/lib): the game takes letters and digits, not CTRL. Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
+# ---- hotkeys (hk_defaults.h hk_console, the copy in cores/defender/app/lib): the game takes letters and digits alone, so every hotkey is CTRL + key (mod = 58). Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
 [hotkeys]
 mod = [58, 255]
 actions = [64, 40, 43, 17, 34, 41, 255]
