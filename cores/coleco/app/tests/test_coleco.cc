@@ -113,11 +113,6 @@ int main()
         CHECK_EQ(r.io.regs[CV_BANK], CV_BANK_BIOS);
         auto bios = image(CV_BIOS_BYTES, 3);
         CHECK(memcmp(r.io.bank[CV_BANK_BIOS].data(), bios.data(), CV_BIOS_BYTES) == 0);
-        uint32_t base = r.io.regs[CV_FB_BASE] | r.io.regs[CV_FB_BASE + 1] << 8 | r.io.regs[CV_FB_BASE + 2] << 16 | (uint32_t)r.io.regs[CV_FB_BASE + 3] << 24;
-        (void)base;                                                           // the reset value is the gateware's; the application writes the geometry only through the video layer
-        // the settings: RAM at the next reset, the joystick ports live
-        r.st->set(r.st->find("Joystick ports"), 1);
-        ops_set(&r.c, "pad.set_map", 0);
     }
     // ---- the BIOS: the wrong size is refused and nothing is written, the right one is read back
     {
@@ -162,7 +157,7 @@ int main()
         CHECK_EQ(r.io.regs[CV_CART_PAGES], 1); CHECK(!r.c.program_loaded);
         CHECK(ops_state(&r.c, "coleco.cartridge") == 0 || !ops_state(&r.c, "coleco.cartridge")[0]);
     }
-    // ---- a 64 KB image is a MegaCart: its header (AA 55) is in the last 16 KB, CART_PAGES = 3
+    // ---- an image of more than 48 KB is a MegaCart: its header (AA 55) is in the last 16 KB, CART_PAGES = 3
     {
         Rig r;
         std::vector<uint8_t> cart = image(65536, 2);

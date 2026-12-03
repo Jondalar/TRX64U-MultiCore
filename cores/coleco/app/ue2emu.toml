@@ -5,7 +5,7 @@ id = "COLV"                  # coleco_regs.v: the bytes "COLV", byte 0 first
 board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
 
 [regs]
-0x0A0 = 0x00                 # CTRL (coleco_regs.v, reset 0x00); the app's init sets b0 HOLD
+0x0A0 = 0x00                 # CTRL (coleco_regs.v, reset 0x00); the app does not use it, the host's reset holds the core
 0x0C6 = 0xD0                 # FB_BASE 0x01D00000 (coleco_regs.v, its reset value, little endian)
 0x0C7 = 0x01
 0x0CA = 0x10                 # FB_STRIDE 0x00100000 (coleco_regs.v)

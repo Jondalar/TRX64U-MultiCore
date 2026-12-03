@@ -1,5 +1,5 @@
 // The ColecoVision descriptor (T281: the tables are the same as desc.toml's, which the generic application builds the record from; the code is here). The BIOS (8 KB, from the stick, never in the repository) goes through the 16 KB ROM aperture
-// with BANK 0; a cartridge image (.col / .rom / .bin, up to 64 KB; an image of 64 KB is a MegaCart, its header is in the last 16 KB) or an SG-1000 image (.sg, up to 48 KB) goes
+// with BANK 0; a cartridge image (.col / .rom / .bin, up to 64 KB; an image of more than 48 KB is a MegaCart, its header is in the last 16 KB) or an SG-1000 image (.sg, up to 48 KB) goes
 // through BANK 4-7, padded with 0xFF, read back, then the machine is reset. Settings: RAM size (1 KB, 8 KB, 32 KB for the Super Game Module),
 // the joystick ports, the USB pads' map, and the BIOS title screen (skipped by default: the loader turns the cartridge's AA 55 header into 55 AA,
 // the test-cartridge header the BIOS starts at once; the image file is not changed). USB pads (pad.h): a 16-bit word per player in CV_PAD1/2. The register block is cores/coleco/rtl/trx/coleco_regs.v.
@@ -64,6 +64,7 @@ static int put_bank(CoreCtx *c, int bank, const uint8_t *data, uint32_t n, const
     c->io->wr(CV_BANK, (uint8_t)bank);
     if (c->io->rd(CV_BANK) != bank) {
         snprintf(msg, msglen, "ColecoVision: the core did not take BANK %d for the %s", bank, role);
+        c->io->wr(CV_BANK, 0);
         return 1;
     }
     c->io->rom_write(0, data, n);
@@ -134,7 +135,7 @@ static int cart_load(CoreCtx *c, const char *path, char *msg, int msglen)
         return 1;
     }
     uint32_t n = fs_size32(f->size());
-    uint32_t max = sg ? 49152u : CV_CART_MAX;
+    uint32_t max = sg ? CV_SG_MAX : CV_CART_MAX;
     if (n == 0 || n > max) {
         c->fs->close(f);
         snprintf(msg, msglen, "This core takes %s images of up to %u KB (this one is %u bytes).", sg ? "SG-1000" : "cartridge",
@@ -185,9 +186,7 @@ static int op_cart_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return cart_loa
 static int cart_eject(CoreCtx *c, char *msg, int msglen)
 {
     ColecoState *st = cv_state(c);
-    if (cart_put(c, 0, 0, msg, msglen)) {
-        return 1;
-    }
+    bool failed = cart_put(c, 0, 0, msg, msglen) != 0;   // a failure leaves the array part erased: the slot is empty either way
     c->io->wr(CV_CART_PAGES, 1);
     c->io->wr(CV_SG1000, 0);
     st->cart = false;
@@ -196,6 +195,9 @@ static int cart_eject(CoreCtx *c, char *msg, int msglen)
     st->cart_path[0] = 0;
     c->program_loaded = false;
     mount_notify(c, 0);
+    if (failed) {
+        return 1;
+    }
     return boot_cold_reset(c, msg, msglen);
 }
 static int op_cart_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return cart_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }

@@ -246,7 +246,7 @@ PARAS = {
     ],
     "coleco": [
         "Needs the console's BIOS as `coleco.rom` (8,192 bytes; `colecovision.rom`, `bios.col`, `colecobios.rom` and `boot.rom` are found too) in `cores/coleco/roms/`. The core checks the size only.",
-        "A cartridge is a `.col`, `.rom` or `.bin` file of up to 64 KB (a 64 KB image is a MegaCart), a Sega SG-1000 game a `.sg` file of up to 48 KB; start it from the F3 Library.",
+        "A cartridge is a `.col`, `.rom` or `.bin` file of up to 64 KB (an image of more than 48 KB is a MegaCart), a Sega SG-1000 game a `.sg` file of up to 48 KB; start it from the F3 Library.",
         "Where to get it: **we cannot point you to a download.** Dump the BIOS from your own console. No BIOS and no game is shipped here.",
     ],
     "zx": [
@@ -317,7 +317,7 @@ KNOWN = {
     "c64scpu": "**C64 with SuperCPU (large core, experimental):** *Run Disk* types `LOAD\"*\",8,1` and `RUN` through the keyboard matrix at READY (no board pass yet); *Load + run* of a `.prg` on the stick and *Mount & Run* of one inside a disk image place it into the 65816's own RAM and type RUN or SYS (Load + run: board pass 2026-11-15). *Metal Dust* scrolls without picture faults (board 2026-11-15). A large core replaces the whole FPGA: power off and on to come back.",
     "atari800": "**Atari 800 XL:** a mounted `.atr` boots. Some executables (the trainer demo) show a broken scroller and ignore input.",
     "apple2": "**Apple IIe:** swapping the disk in D1: while a game runs is not tested on the board yet.",
-    "coleco": "**ColecoVision (community port, experimental):** ran on the board with joystick and sound at host 0.2.0 (the first port); this version's application is new in 0.3 and has not been on the board yet. Use System Mode NTSC (the VDP is the NTSC part).",
+    "coleco": "**ColecoVision (community port, experimental):** ran on the board with joystick and sound at host 0.2.0 (the first port); the application of this version (SDK app) has not been on the board yet. Use System Mode NTSC (the VDP is the NTSC part).",
     "pet": "**Commodore PET (large core, experimental):** starts on the board and runs demos (2026-11-11); the models and the cassette are not checked yet. Needs your own PET ROMs. A large core replaces the whole FPGA: power off and on to come back.",
     "c264": "**Commodore 264:** runs on the board with sound (Plus/4). Cartridges are not tested. The 1541 disk drive is not there yet.",
     "nes": "**NES:** the picture does not fill as much of the screen as it could.",
