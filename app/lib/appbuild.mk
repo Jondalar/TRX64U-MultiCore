@@ -83,5 +83,5 @@ app.elf: $(OBJS) $(SDK)/base/linker.x io.ld
 app.bin: app.elf
 	@$(OBJCOPY) -O binary $< $@
 
--include $(OBJS:.o=.d)
+-include $(filter %.d,$(OBJS:.o=.d))
 .PHONY: all
