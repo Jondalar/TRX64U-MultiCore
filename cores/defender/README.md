@@ -6,7 +6,7 @@ MiSTer Arcade-Defender (`rtl/src`, changes and licence terms in `rtl/NOTICE`); t
 ## State
 - Simulated (GHDL, `sim/tb_def_core.vhd`): ROM download and read-back through the host's ROM aperture mapping, a 6809 test program
   from the reset vector, 60 Hz frames of 304 x 240 into a DDR2 model.
-- Played on the C64U by its author at host 0.2.0 (PR #210). Not yet built on this tree's host (0.3): utilisation, timing and the board are open (T282 S2, S11).
+- Played on the C64U by its author at host 0.2.0 (PR #210). Built on this tree's host (0.3) in the matrix run 47075832494: WNS +0.075 ns, WHS +0.044 ns, no failing endpoint. The board (T282 S11) is open.
 
 ## ROM
 `defender.rom`, 36,864 bytes, in `cores/defender/roms/` on the stick. Build it from your own MiSTer MRA and MAME set:
