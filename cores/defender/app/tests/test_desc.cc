@@ -364,7 +364,7 @@ int main(int, char **argv)
     }
 
     // the real core: four tasks (Reset, Reload ROM, the two pad maps), three settings, nothing to ask (the records that the shared app's cores have are tested in the shared unit)
-    CHECK(defender_desc.ntasks == 4 && !defender_desc.tasks[0].ask && defender_desc.nsettings == 3);
+    CHECK(defender_desc.ntasks == 4 && !defender_desc.tasks[0].ask && defender_desc.nsettings == 2);
     // golden menu lists
     golden(&defender_desc, "defender");
 

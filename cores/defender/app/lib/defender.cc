@@ -1,4 +1,4 @@
-// The Defender descriptor (Williams 1980, Dar's machine from MiSTer Arcade-Defender): one ROM image, three settings, four tasks, two USB pads; the hooks that drive the register
+// The Defender descriptor (Williams 1980, Dar's machine from MiSTer Arcade-Defender): one ROM image, two settings, four tasks, two USB pads; the hooks that drive the register
 // block of cores/defender/rtl/trx/def_regs.vhd. The data of the menu is cores/defender/app/desc.toml (test defender_descgen proves the record equal to the descriptor below).
 #include "hk_defaults.h"
 #include "pad.h"
@@ -61,10 +61,8 @@ static const RomSpec roms[] = {
 static const char *const flip_names[] = { "Off", "On" };
 static const RegBind flip_bind = { DEF_CFG, 0, 1, 0 };
 static const char *const padmap_names[] = { "Default", "Custom" };
-static const char *const joy_names[] = { "Normal", "Swapped" };
 static const Setting settings[] = {
     { "Flip picture", flip_names, 2, 0, WHEN_LIVE, 0, &flip_bind, 0, "video" },
-    { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "pad.port", 0, 0, "input" },   // T282 Q4: the two pads swap players (pad.cc), as the SNES
     { "Pad map",      padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
 };
 
@@ -119,7 +117,7 @@ const CoreDesc defender_desc = {
     "Defender Settings",
     1,
     roms, 1,
-    settings, 3,
+    settings, 2,
     tasks, 4,
     0, 0,                                      // filetypes
     0, 0,                                      // media

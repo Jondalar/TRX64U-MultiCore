@@ -72,8 +72,8 @@ int main()
     CHECK_EQ(d.video.reg_fb_base, DEF_FB_BASE); CHECK_EQ(d.video.reg_fb_stride, DEF_FB_STRIDE);
     CHECK_EQ(d.freeze.reg_status, DEF_STATUS); CHECK_EQ(d.freeze.mask, DEF_ST_HELD);
 
-    // what the menu has: one ROM, three settings, four tasks, no file type, no medium, no program to choose
-    CHECK_EQ(d.nroms, 1); CHECK_EQ(d.nsettings, 3); CHECK_EQ(d.ntasks, 4); CHECK_EQ(d.nfiletypes, 0); CHECK_EQ(d.nmedia, 0);
+    // what the menu has: one ROM, two settings, four tasks, no file type, no medium, no program to choose
+    CHECK_EQ(d.nroms, 1); CHECK_EQ(d.nsettings, 2); CHECK_EQ(d.ntasks, 4); CHECK_EQ(d.nfiletypes, 0); CHECK_EQ(d.nmedia, 0);
     CHECK_STR(d.roms[0].names[0], "defender.rom"); CHECK_EQ((int)d.roms[0].sizes[0], (int)DEF_ROM_BYTES); CHECK(d.roms[0].required);
     CHECK(!d.needs_program);
     CHECK(d.pad && d.pad->nbuttons == 12 && d.pad->reg[0] == DEF_PAD1 && d.pad->reg[1] == DEF_PAD2);

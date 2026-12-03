@@ -11,7 +11,6 @@ area F5 DEFENDER
   tab 1 Video
     setting Flip picture = Off | On (default Off, live)
   tab 2 Input
-    setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Pad map = Default | Custom (default Default, live)
     task Map buttons, pad 1
     task Map buttons, pad 2
