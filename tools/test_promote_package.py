@@ -92,7 +92,7 @@ class PromoteTest(unittest.TestCase):
         sha8 = SHA_A[:8]
         open(os.path.join(pkg, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(null, app, dv("0.3.0"), SHA_A[:15]))
         code = bytes(range(256)) * 4
-        img = code + P.build_blobs(null, app, "integration-" + sha8, sha8, "c" * 8)
+        img = code + P.build_blobs(null, app, "integration-" + sha8, sha8, "c" * 8, rec=open(os.path.join(pkg, "recovery_slot.app"), "rb").read())
         rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
         open(os.path.join(upd, "trx64host_update_%s_20261130.cfw" % sha8), "wb").write(P.PRE_FINGERPRINT + b"U64MK2".ljust(16, b"\0") + b"\0" * 16 + rec)
         open(os.path.join(upd, "trx64host_update_%s_20261130.ue2" % sha8), "wb").write(rec)
@@ -143,7 +143,7 @@ class PromoteTest(unittest.TestCase):
             d = open(os.path.join(outu, new), "rb").read()
             pre = d[:36] if d[:4] == P.PRE_FINGERPRINT else b""
             load, _l, start = struct.unpack_from("<III", d, len(pre))
-            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("null_full.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8)
+            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("null_full.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8, rec=op("recovery_slot.app"))
             res["upd." + ext] = pre + struct.pack("<III", load, len(img), start) + img
         return res
 

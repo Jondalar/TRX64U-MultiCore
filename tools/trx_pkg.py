@@ -57,9 +57,17 @@ FIELDS = [
     ("cfg_len",   140, 4,  "u32"),
     ("cfg_chk",   144, 4,  "u32"),
     ("cfg_crc",   148, 4,  "u32"),
-    ("crc",       152, 4,  "u32"),   # CRC-32 of bytes 0..151
+    ("rec_off",   152, 4,  "u32"),   # T265 D14: the recovery program's slot image (record, data, CRC-32 trailer); 0 and rec_len 0 when the package carries none
+    ("rec_len",   156, 4,  "u32"),
+    ("rec_chk",   160, 4,  "u32"),
+    ("rec_crc",   164, 4,  "u32"),
+    ("crc",       168, 4,  "u32"),   # CRC-32 of bytes 0..167
 ]
-MANIFEST_LEN = 156
+MANIFEST_LEN = 172
+REC_ADDR = 0x1E0000            # FW_RECOVERY_ADDR (flashfw.h): the recovery slot, 0x1E0000-0x21EFFF
+REC_SLOT = 0x3F000             # FW_RECOVERY_SLOT
+REC_RECORD_ADDR = 0x21F000     # FW_RECORD_ADDR: the guard's record, one sector behind the slot
+GUARD_MAGIC = 0x47585254       # "TRXG" (FW_GUARD_MAGIC)
 FLAG_HTML = 1
 FLAG_CONFIG_RESET = 2
 FLAG_RESTORE = 4               # a restore bundle: AXSS of the bitstream is not ours to match, config pages may follow
@@ -214,16 +222,35 @@ def _enc(v, size):
     return b + b"\0" * (size - len(b))
 
 
-def layout(bit_len, app_len, cfg_len):
-    """Offsets from the manifest start: manifest, bitstream, app, config, each 4-aligned."""
+def guard_record(app_len, app_crc):
+    """The 16 bytes at 0x21F000 (fw_write_record, bootrom.c): magic, the application's length (record + data padded to 4),
+    its CRC-32, check = ~(magic ^ length ^ crc); little endian."""
+    return struct.pack("<IIII", GUARD_MAGIC, app_len, app_crc, ~(GUARD_MAGIC ^ app_len ^ app_crc) & 0xFFFFFFFF)
+
+
+def check_recovery_image(rec):
+    """Raises ValueError unless rec is a slot image tools/rec_trailer.py made: record {dest, length, run}, the data padded to 4, a CRC-32 trailer
+    over both; it fits the slot (fw_write_recovery)."""
+    if len(rec) < 16 or len(rec) > REC_SLOT or len(rec) & 3:
+        raise ValueError("recovery image is %d bytes, the slot takes 16..0x%X in words" % (len(rec), REC_SLOT))
+    dest, length, run = struct.unpack_from("<III", rec, 0)
+    if length == 0 or len(rec) != 12 + ((length + 3) & ~3) + 4 or not (dest <= run < dest + length) or dest & 3:
+        raise ValueError("recovery image: the record does not fit its length")
+    if struct.unpack_from("<I", rec, len(rec) - 4)[0] != crc32(rec[:-4]):
+        raise ValueError("recovery image: CRC-32 trailer wrong")
+
+
+def layout(bit_len, app_len, cfg_len, rec_len=0):
+    """Offsets from the manifest start: manifest, bitstream, app, config, recovery, each 4-aligned."""
     bit_off = MANIFEST_LEN
     app_off = bit_off + ((bit_len + 3) & ~3)
     cfg_off = app_off + ((app_len + 3) & ~3) if cfg_len else 0
     end = (cfg_off + cfg_len) if cfg_len else app_off + ((app_len + 3) & ~3)
-    return bit_off, app_off, cfg_off, end
+    rec_off = end if rec_len else 0
+    return bit_off, app_off, cfg_off, rec_off, end + ((rec_len + 3) & ~3)
 
 
-def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0):
+def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0, rec=b""):
     """The blob region of a package: trx_manifest, bitstream, app, config pages.  Raises ValueError
     for an input the updater (or the boot ROM) would refuse.  A restore package (FLAG_RESTORE) takes a
     bitstream without our AXSS stamp (a stock one) and must carry the config pages or none."""
@@ -243,8 +270,14 @@ def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0):
     if cfg and (len(cfg) != CFG_LEN or not flags & FLAG_RESTORE):
         raise ValueError("config pages only in a restore package, and exactly 0x%X bytes" % CFG_LEN)
     dest, dlen, run = check_app_record(app)
+    if rec:
+        if flags & FLAG_RESTORE:
+            raise ValueError("a restore package carries no recovery image")
+        check_recovery_image(rec)
+        if len(bit) > REC_ADDR:
+            raise ValueError("bitstream is 0x%X bytes and would run into the recovery slot at 0x%X" % (len(bit), REC_ADDR))
     s, x = sum_xrot(app)
-    bit_off, app_off, cfg_off, end = layout(len(bit), len(app), len(cfg))
+    bit_off, app_off, cfg_off, rec_off, end = layout(len(bit), len(app), len(cfg), len(rec))
     v = {
         "magic": MAGIC, "length": MANIFEST_LEN, "flags": flags,
         "id": _enc(pkg_id, 32), "bit_commit": _enc(bit_commit, 16), "app_commit": _enc(app_commit, 16),
@@ -252,6 +285,7 @@ def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0):
         "app_off": app_off, "app_len": len(app), "app_dest": dest, "app_dlen": dlen, "app_run": run,
         "app_sum": s, "app_xrot": x, "app_chk": chk(app), "app_crc": crc32(app),
         "cfg_off": cfg_off, "cfg_len": len(cfg), "cfg_chk": chk(cfg) if cfg else 0, "cfg_crc": crc32(cfg) if cfg else 0,
+        "rec_off": rec_off, "rec_len": len(rec), "rec_chk": chk(rec) if rec else 0, "rec_crc": crc32(rec) if rec else 0,
         "crc": 0,
     }
     out = bytearray(end)
@@ -260,6 +294,8 @@ def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0):
     out[app_off:app_off + len(app)] = app
     if cfg:
         out[cfg_off:cfg_off + len(cfg)] = cfg
+    if rec:
+        out[rec_off:rec_off + len(rec)] = rec
     return bytes(out)
 
 
@@ -333,6 +369,10 @@ def c_header():
         "#define TRX_FLAG_RAWBIT    %d" % FLAG_RAWBIT,
         "#define TRX_CFG_ADDR       0x%06X" % CFG_ADDR,
         "#define TRX_CFG_LEN        0x%06X" % CFG_LEN,
+        "#define TRX_REC_ADDR       0x%06X" % REC_ADDR,
+        "#define TRX_REC_SLOT       0x%06X" % REC_SLOT,
+        "#define TRX_RECORD_ADDR    0x%06X" % REC_RECORD_ADDR,
+        "#define TRX_GUARD_MAGIC    0x%08X" % GUARD_MAGIC,
         "",
         "struct trx_manifest {",
     ]
@@ -360,6 +400,7 @@ def main():
     m.add_argument("--bit-commit", required=True)
     m.add_argument("--app-commit", required=True)
     m.add_argument("--flags", type=int, default=0)
+    m.add_argument("--recovery", help="the recovery program's slot image (recovery_slot.app): the installer writes it and the guard's record (T265 D14)")
     sub.add_parser("header")
     a = ap.parse_args()
     if a.cmd == "header":
@@ -368,7 +409,8 @@ def main():
     bit = open(a.bitstream, "rb").read()
     app = open(a.app, "rb").read()
     try:
-        man = build_blobs(bit, app, a.id, a.bit_commit, a.app_commit, flags=a.flags)
+        man = build_blobs(bit, app, a.id, a.bit_commit, a.app_commit, flags=a.flags,
+                          rec=open(a.recovery, "rb").read() if a.recovery else b"")
     except ValueError as e:
         print("trx_pkg: %s" % e, file=sys.stderr)
         return 1

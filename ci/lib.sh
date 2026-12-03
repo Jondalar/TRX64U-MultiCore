@@ -413,13 +413,13 @@ file_id() {
   if [ "$(ci_ref_type)" = tag ]; then "$CI_CODE/ci/version.sh" bundle; else git -C "$ROOT" rev-parse --short=8 HEAD; fi
 }
 
-# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir>: the MultiCore host update
+# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
 # file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host with the null core (T123). The application it installs
 # is our own boot app from stage trxapps, so the commit it records is the manifest's trxapps_commit.
 # Before this existed the file was built on a Mac in the u64-build-env image and a release could not be
 # made without it (Alex, 2026-10-15: build it with the pipeline).
 build_update_host() {
-  local manifest="$1" bit="$2" app="$3" out="$4"
+  local manifest="$1" bit="$2" app="$3" out="$4" rec="$5"
   if [ -f /opt/esp/esp-idf/export.sh ]; then
     set +u; . /opt/esp/esp-idf/export.sh >/dev/null; set -u
   fi
@@ -431,7 +431,7 @@ build_update_host() {
   bitc="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trx64_commit"][:8])' "$manifest")"
   appc="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print((m.get("trxapps_commit") or m["trx64_commit"])[:8])' "$manifest")"
   "$CI_CODE/tools/make_update.sh" --native --id "$id" --bit-commit "$bitc" --app-commit "$appc" \
-      --out "$out" "$bit" "$app"
+      --recovery "$rec" --out "$out" "$bit" "$app"
 }
 
 # T174 D2.8: the emulator the app suites run in (tests/hostapp/emu_host.sh). A Linux image whose entrypoint is `ue2emu`; the

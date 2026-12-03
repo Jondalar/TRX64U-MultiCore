@@ -87,7 +87,29 @@ class T(unittest.TestCase):
     def check(self, data, name="x.cfw", **kw):
         p = os.path.join(self.d.name, name)
         open(p, "wb").write(data)
-        return C.check_file(p, kw.get("bit"), kw.get("app"), kw.get("code"))
+        return C.check_file(p, kw.get("bit"), kw.get("app"), kw.get("code"), kw.get("rec"))
+
+    def test_recovery_blob_and_guard_record(self):
+        """T265 D14: the package carries the recovery slot image; the checker reads it back and names the record the installer writes."""
+        import zlib
+        bit, app = bit_file(0x12345678), app_file()
+        body = struct.pack("<III", 0x01800000, 1001, 0x01800000) + bytes(range(256)) * 4 + b"\0" * 4
+        body = body[:12 + 1004]
+        rec = body + struct.pack("<I", zlib.crc32(body) & 0xFFFFFFFF)
+        pkg = package(P.build_blobs(bit, app, "main-abcd1234", "b" * 15, "a" * 15, rec=rec))
+        errs, notes = self.check(pkg, bit=bit, app=app, rec=rec)
+        self.assertEqual(errs, [])
+        v = P.parse_manifest(pkg[36 + 12 + len(CODE):][:P.MANIFEST_LEN])
+        self.assertEqual(P.guard_record(v["app_len"], v["app_crc"])[:4], b"TRXG")
+        self.assertTrue(any("guard record would be" in n for n in notes))
+        # negative controls: a damaged blob, a trailer that does not match, another image than the input, none where one is demanded
+        bad = bytearray(pkg)
+        bad[-10] ^= 1
+        self.assertTrue(self.check(bytes(bad), bit=bit, app=app, rec=rec)[0])
+        with self.assertRaises(ValueError):
+            P.build_blobs(bit, app, "id", "b", "a", rec=rec[:-4] + b"\0\0\0\0")
+        self.assertTrue(self.check(pkg, bit=bit, app=app, rec=rec + b"\0\0\0\0")[0])
+        self.assertTrue(self.check(package(P.build_blobs(bit, app, "id", "b", "a")), bit=bit, app=app, rec=rec)[0])
 
     def test_normal_package(self):
         bit, app = bit_file(0x12345678), app_file()
@@ -129,7 +151,7 @@ class T(unittest.TestCase):
         self.assertTrue(any("restore bundle" in n for n in notes))
         v = P.parse_manifest(blobs[:P.MANIFEST_LEN])
         self.assertEqual((v["flags"], v["bit_axss"], v["cfg_len"], v["id"]), (P.FLAG_RESTORE, 0, P.CFG_LEN, "TRXBK003"))
-        end = P.layout(v["bit_len"], v["app_len"], v["cfg_len"])[3]
+        end = P.layout(v["bit_len"], v["app_len"], v["cfg_len"])[4]
         self.assertEqual(len(blobs), end)
         self.assertEqual(blobs[v["bit_off"]:v["bit_off"] + v["bit_len"]], bit)
         self.assertEqual(blobs[v["app_off"]:v["app_off"] + v["app_len"]], app)
