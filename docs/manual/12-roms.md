@@ -55,6 +55,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Atari 800 XL | `cores/atari800/roms/` | `ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 | Both |
 | NES | - | none | Nothing |
 | Apple IIe | `cores/apple2/roms/` | `apple2e.rom` 16,384; `apple2e-video.rom` 8,192; `diskii.rom` 256 | The first two; the third for any floppy |
+| Defender | `cores/defender/roms/` | `defender.rom` 36,864 (the MiSTer MRA image, made from your own MAME set) | The one file |
 | ZX Spectrum | `cores/zx/roms/` | `48.rom` 16,384; `128.rom` 32,768 | One of the two |
 | ZX Spectrum Next | `cores/zxnext/roms/` (else `roms/zxnext/` of a medium) | `next.img`: a whole SD card image (FAT, MBR). The image is used where it lies, it is not copied | The image |
 | SNK Neo Geo | `cores/neogeo/roms/` | `sp-s2.sp1` (or `sp-s1.sp1`) or `neo-epo.sp1` (or `neo-po.sp1`) or `uni-bios.rom` (131,072 each); `000-lo.lo` 65,536 (or 131,072); `sfix.sfix` 131,072; `romsets.xml` (the file list of the game sets); the games as `.neo` files or folders | A BIOS, the zoom table and the fix ROM |
@@ -81,8 +82,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 AltirraOS as `ATARIXL.ROM` and the 8 KB AltirraBASIC as `BASIC.ROM`. Check the sizes. The file names in the Altirra
 package are not ours.
 
-12.3.4 **Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next.** There is no legal download that we can point to. Dump the
-ROMs from your own machine (and your own Disk II card). For the ZX Spectrum Next, make the SD card image from your own
+12.3.4 **Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, Defender.** There is no legal download that we can point to. Dump the
+ROMs from your own machine (and your own Disk II card); for Defender, make `defender.rom` from your own MAME set with `cores/defender/tools/make_defender_rom.py`. For the ZX Spectrum Next, make the SD card image from your own
 system files.
 
 12.3.5 **How others source them.** The MiSTer project has core repositories at https://github.com/MiSTer-devel/ for

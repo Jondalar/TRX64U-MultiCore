@@ -1,0 +1,61 @@
+# T282 — The Defender arcade core lives in this repository, with its own SDK app and lane
+
+**Status:** PROPOSED (2026-12-03).
+**Repo:** TRX64U-MultiCore — `cores/defender` (gateware, app), `ci/`, `tests/`, docs.
+**Number:** T282 (TODO.md table).
+**Origin:** Alex, 2026-12-03 (translated): "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then implement. The code shall live FIRMLY with us, no longer at Rick's." Issue #207, PR #210 (OldMan2525 = Rick, branch `defender-core`).
+**Depends on:** T239.3 (the SDK, `desc.toml`), T239.5 (lanes), T273 (Input tab). Sister specs: T280 (TI-99/4A, #102), T281 (ColecoVision, #209).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+Williams Defender (1980), ported from MiSTer-devel Arcade-Defender_MiSTer (041e62c; Dar's machine, Kent's 6809 and PIA, glue by Rick), runs on a C64U at host 0.2.0
+(Rick's hardware test). PR #210 brings the gateware slice only (`cores/defender/**`, rows in `LICENSING.md`, `PROVENANCE.md`, `host/layers.txt`). The core application of 0.2.0
+(`app/lib/defender.cc`, `defender_regs.h`, a menu golden) is carried over unwired: there is no `sdk.toml`, `desc.toml`, `gateware.toml`, no tests, no lane, so no `.cor`. Parts:
+
+- **P1 Import:** Rick's commit enters this repository with its authorship, on the current `integration`.
+- **P2 Gateware:** builds and routes against the current host contract, in the matrix.
+- **P3 App:** own SDK app on the 0.3 layout (TOML A, TOML B, `desc.toml`), its lane, its tests from TOML.
+- **P4 ROM:** the arcade image comes from the user's stick through the generic ROM path; no ROM bytes anywhere.
+- **P5 Licence:** Dar's non-commercial terms and Alex's permission travel with the code and the package.
+- **P6 Wiring:** sims, logo, ROM table, manual, release notes, core list.
+- **P7 Board:** the game plays with joystick, the five Defender buttons and sound.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | `git log` of the branch holds Rick's commit with its author line, on top of `origin/integration` | `git log --format=%an` |
+| S2 | P2 | the gateware synthesises, routes and meets timing in the matrix (host + core against the cached result); the layer-2 checks pass | matrix run, Vivado report lines; `tools/check_layer2_pins.py`, `core_toml.py --check` |
+| S3 | P2 | its benches pass (`tb_def_core`, `tb_def_inputs`) | `ci/sims.txt` entry `defender`, `sh cores/defender/sim/run.sh` |
+| S4 | P3 | the app builds from the SDK in its own lane (`defender dfx` in `core_toml.py lanes`); TOML A agrees with the RTL | `rtl_check.py check` ("6 block(s), 20 properties agree"), `tools/dev.sh riscv`, matrix step 4-7 |
+| S5 | P3 | the descriptor is data: `desc.toml` compiles to the record and equals the compiled descriptor; its tests run from TOML B | `test descgen`, `test desc`, `test memops`, `test uicover`, `test keywalk`, `test hotkeys`, `test defender` PASS; matrix steps 8-10 |
+| S6 | P4 | the app takes `defender.rom` (36,864 bytes) from `cores/defender/roms/` through the generic ROM request; a wrong size is refused with a message; the image is read back | `test defender` (put_rom against a register model), `test romreq`, `ROMS.txt` |
+| S7 | P4, P5 | no ROM in the tree, the CI or the package | `tools/check_no_roms.sh`, `check_no_rom.py`, `check_package_layout.py` |
+| S8 | P5 | `DAR-NOTICE` and the permission row are in the package | package listing (decision Q1 open) |
+| S9 | P6 | menus in ue2emu look right: F5 tab "DEFENDER" and "Input", F8 | `tools/ui_emu.sh` pictures, ux-specialist PASS |
+| S10 | P6 | logo, sims entry, manual 11.x, release notes, `CORES.md` consistent | `check_todo.py`, `check_core_id.py`, `release_notes_mc.py`, `gen_roms_txt.py` |
+| S11 | P7 | on the board: joystick, the five Defender buttons, sound | by hand, Alex (the real ROM set cannot be in a bench) |
+
+## §3 Decisions (engineer's, until Alex says otherwise)
+
+- **D1** Rick's commit is cherry-picked, not squashed: his author line stays; ours are separate commits on top.
+- **D2** The descriptor tables stay in the library `cores/defender/app/lib/defender.cc` like every moved core (code: `init`, `release`, `put_rom`, the register function); their data is `desc.toml` and `descgen` proves record and descriptor equal. Registers are named through the driver table (`drvtab.h`, `DEF_OFS(DRV_...)`), no literal offsets.
+- **D3** `gateware.toml` is hand-written from `def_regs.vhd` (the full-scan emitter takes over 30 minutes for 64 KiB) and proved by `rtl_check.py check`.
+- **D4** `experimental = true` stays (community core, first port; Rick's PR says so, only hardware-tested at 0.2.0).
+- **D5** `order = 30` stays, provisional (Q2).
+- **D6** Shape of the app: `sdk.toml` as the other DFX cores (`base_blocks` of the VIC-20), pad service library `pad` (as the NES), `render = true`.
+
+## §4 Out (decided with Alex beforehand)
+
+Nothing yet. Open with Alex: Q1 (licence of the `.cor`), Q2 (boot menu place), Q3 (control mapping), Q4 (menu rows beyond the generic ones).
+
+## §5 Build notes
+
+### Review of Rick's code (2026-12-03)
+(filled in below)
+
+### Hand-over
+Done: import (cherry-pick of 12bad107), `app/gateware.toml` (rtl_check: 6 blocks, 20 properties agree). Next: sdk.toml, desc.toml, library port, tests, ue2emu.toml, logo, sims, docs. Paths: `cores/defender/app`, `.claude/worktrees/core-defender`.

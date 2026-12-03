@@ -21,6 +21,7 @@ PAIRS = (("cores/zx/trx/zx_regs.v", "cores/zx/app/lib/zx.cc"),
          ("cores/c64scpu/c64scpu_regs.v", "cores/c64scpu/app/lib/c64scpu.cc"),
          ("cores/neogeo/trx/neo_regs.v", "cores/neogeo/app/lib/neogeo.cc"),
          ("cores/ddt_novic/layer2_ddt_novic.v", "cores/ddt_novic/app/lib/ddt_novic.cc"),
+         ("cores/defender/rtl/trx/def_regs.vhd", "cores/defender/app/lib/defender.cc"),
          ("cores/diag/rtl/diag_regs.v", "cores/diag/app/lib/portdiag.cc"))
 
 
@@ -42,6 +43,8 @@ def gw_id(text):
     m = re.search(r"wire\s*\[31:0\]\s*id\s*=\s*(?:[^;]*?:\s*)?32'h([0-9A-Fa-f]{8})\s*;", text)       # a ternary on ID_TRX2, or the constant alone (neo_regs.v)
     if not m:                                           # the VHDL form (vc20_regs.vhd): if ID_TRX2 /= 0 then id := x"..."; else id := x"..."; end if;
         m = re.search(r'else\s+id\s*:=\s*x"([0-9A-Fa-f]{8})"\s*;', text)
+    if not m:                                           # a register block with one id (def_regs.vhd): id := x"4E464544";
+        m = re.search(r'\bid\s*:=\s*x"([0-9A-Fa-f]{8})"\s*;', text)
     if not m:                                           # the layer2 file of the DDT cores: the parameter of the register block, `.ID(32'h4D544444)`
         m = re.search(r"\.ID\(\s*32'h([0-9A-Fa-f]{8})\s*\)", text)
     if not m:                                           # c128_regs.v: the four bytes are written one by one, `12'h000: q <= "C";`

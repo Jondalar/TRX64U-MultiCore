@@ -1,13 +1,12 @@
 # Defender (experimental port)
 
-Williams Defender (1980) for TRX64U-MultiCore 0.2.0 (OldMan2525's fork), a layer-2 (DFX) core. The machine is Dar's from
-MiSTer Arcade-Defender (`rtl/src`, changes and licence terms in `rtl/NOTICE`); the glue is ours (`rtl/trx`). Private work in progress:
-not submitted upstream.
+Williams Defender (1980) for TRX64U-MultiCore, a layer-2 (DFX) core, ported by OldMan2525 (PR #210), in this repository since T282. The machine is Dar's from
+MiSTer Arcade-Defender (`rtl/src`, changes and licence terms in `rtl/NOTICE`); the glue is ours (`rtl/trx`).
 
 ## State
 - Simulated (GHDL, `sim/tb_def_core.vhd`): ROM download and read-back through the host's ROM aperture mapping, a 6809 test program
   from the reset vector, 60 Hz frames of 304 x 240 into a DDR2 model.
-- Not yet run in Vivado or on the C64U: utilisation (estimate ~22 of 40 BRAM tiles, 6-8k of 13.6k LUT), timing, sound, colours, keys.
+- Played on the C64U by its author at host 0.2.0 (PR #210). Not yet built on this tree's host (0.3): utilisation, timing and the board are open (T282 S2, S11).
 
 ## ROM
 `defender.rom`, 36,864 bytes, in `cores/defender/roms/` on the stick. Build it from your own MiSTer MRA and MAME set:
@@ -29,8 +28,7 @@ sent as repeated presses until the ship turns.
 | `rtl/trx` | `def_core` (top), `def_glue` (6 MHz enables, window, inputs, audio, idle raster), `def_regs`, `def_pixw` |
 | `layer2_defender.v` | generated from `cores/vc20/layer2_vc20.v` by `tools/gen_layer2_defender.py` |
 | `core_sources.tcl`, `synth_check.tcl` | Vivado recipe and the standalone OOC check |
-| `tools/register_defender.py` | the registration edits outside `cores/defender` (idempotent) |
-| `coreapp/cores/defender.cc`, `defender_regs.h` | the app descriptor (outside this folder) |
+| `app/` | the core's own SDK app (T282): `sdk.toml`, `gateware.toml` (TOML A), `desc.toml`, `lib/defender.cc`, `tests/` |
 
 ## Synthesis check (VM)
     cd ~/defender-trx64u

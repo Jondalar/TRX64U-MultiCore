@@ -261,3 +261,5 @@ c64scpu_tmds_rep: large:c64scpu
 c64scpu_scaler: large:c64scpu
 c64scpu_text_geom: large:c64scpu
 c64scpu_hdmi_out: large:c64scpu
+defender: core:defender
+defender_pins: core:defender

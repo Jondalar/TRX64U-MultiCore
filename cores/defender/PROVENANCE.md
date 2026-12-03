@@ -40,8 +40,8 @@ that release (the hashes may differ from the 0.2.0 versions).
 - `tools/check_no_roms.sh`: Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, commit 07729bd583780d64f209d94b502e1a6ef45e1f17) by Alex Damhuis, GPL-3.0-or-later. Unchanged (sha256 `5c970265707615cf519a32ae52cdd4b488d244e2e6e26f3dfb33fd90ffed2ef9`). Its content rules target Apple //e ROMs; the generic checks apply to any tree. TODO(user): decide whether to add Defender ROM hashes.
 - `LICENSE`: the GPL-3.0 text, identical to the host repository's `LICENSE` (sha256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`).
 
-Written for this project: `rtl/trx/def_core.vhd`, `def_glue.vhd`, `app/`-side `coreapp/cores/defender.cc` and `defender_regs.h`, `sim/`, `tools/make_defender_rom.py`,
-`patch_upstream.py`, `register_defender.py`, `core.toml`, `core_sources.tcl`, `synth_check.tcl`. TODO(user): confirm.
+Written for this project: `rtl/trx/def_core.vhd`, `def_glue.vhd`, `app/` (`lib/defender.cc`, `defender_regs.h`, `desc.toml`, `gateware.toml`, `sdk.toml`, `tests/`), `sim/`, `tools/make_defender_rom.py`,
+`patch_upstream.py`, `core.toml`, `core_sources.tcl`, `synth_check.tcl`. TODO(user): confirm.
 
 ## Licence
 

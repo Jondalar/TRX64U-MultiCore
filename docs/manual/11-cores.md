@@ -357,3 +357,13 @@ made.
 11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
+
+## 11.21 Defender (experimental, community core)
+
+Williams Defender (1980) as an arcade core: Dar's machine from the MiSTer Arcade-Defender core, ported by OldMan2525 (T282). The machine's files carry Dar's terms (educational and non-commercial use, no ROMs); see `cores/defender/DAR-NOTICE`.
+
+11.21.1 ROM in `cores/defender/roms/`: `defender.rom`, exactly 36,864 bytes (a file of another size is refused with its size). It is the image of the MiSTer MRA file of Defender (Red Label): the program ROMs, the two colour decoder PROMs, the CMOS defaults and the sound ROM. Make it from your own MAME set with `cores/defender/tools/make_defender_rom.py` (12.3.4). The core has no disk, no tape and no file type: the game starts from the ROM image.
+
+11.21.2 Settings (F5), live: `Flip picture` (`Off`, `On`; the machine's cocktail input). Tab `Input` (11.1.12a): `Pad map` (`Default`, `Custom`), `Map buttons, pad 1`, `Map buttons, pad 2`. F7: `Reset`, `Reload ROM, reset`.
+
+11.21.3 Controls. Keyboard: **SPACE** fire; **A** / **Z** up / down; joystick left / right thrust that way and reverse first when the ship faces the other way; **.** thrust, **,** reverse; **B** smart bomb, **H** hyperspace, **1** / **2** start, **5** or **F7** coin, **F1** advance, **F3** auto up, **F5** high-score reset. USB pads (two players): A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin, stick or D-pad to move; `Map buttons` changes them.

@@ -10,8 +10,8 @@ area F3 Library
 area F5 DEFENDER
   tab 1 DEFENDER
     setting Flip picture = Off | On (default Off, live)
-    setting Pad map = Default | Custom (default Default, live)
   tab 2 Input
+    setting Pad map = Default | Custom (default Default, live)
     task Map buttons, pad 1
     task Map buttons, pad 2
 area F8 System (shifted)

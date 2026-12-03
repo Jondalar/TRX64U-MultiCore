@@ -1,5 +1,5 @@
-// The Defender descriptor (Williams 1980, Dar's machine from MiSTer Arcade-Defender): one ROM image, one setting, two tasks; the hooks that drive the register
-// block of cores/defender/rtl/trx/def_regs.vhd.
+// The Defender descriptor (Williams 1980, Dar's machine from MiSTer Arcade-Defender): one ROM image, two settings, four tasks, two USB pads; the hooks that drive the register
+// block of cores/defender/rtl/trx/def_regs.vhd. The data of the menu is cores/defender/app/desc.toml (test defender_descgen proves the record equal to the descriptor below).
 #include "hk_defaults.h"
 #include "pad.h"
 #include "ctx.h"
@@ -63,7 +63,7 @@ static const RegBind flip_bind = { DEF_CFG, 0, 1, 0 };
 static const char *const padmap_names[] = { "Default", "Custom" };
 static const Setting settings[] = {
     { "Flip picture", flip_names, 2, 0, WHEN_LIVE, 0, &flip_bind },
-    { "Pad map",      padmap_names, 2, 0, WHEN_LIVE, "pad.set_map" },
+    { "Pad map",      padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
 };
 
 // ---- USB pads (pad.h): two players, a 16 bit word each (DEF_PAD1 / DEF_PAD2), bit n = names[n]. The stick or D-pad's left/right thrust that way, and
@@ -107,6 +107,7 @@ static void defender_register(OpRegistry &r)
     r.add_op("defender.put_rom", rom_arg, 1, op_put_rom);
 }
 
+extern const CoreDesc defender_desc;
 const CoreDesc defender_desc = {
     { 'D', 'E', 'F', 'N' },
     "Defender",

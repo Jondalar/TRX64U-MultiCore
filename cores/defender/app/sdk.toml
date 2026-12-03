@@ -1,0 +1,31 @@
+# TOML B of the Defender core's app (T282, the layout of cores/nes/app/sdk.toml): what its own app is linked from. The app is built from the SDK package alone (tools/sdk_core_app.sh, ci/trxapps.sh);
+# the base's archives, the sources the base compiles for the core, the libraries named below and the blocks its TOML A names are all that is in its link (tools/libtab.py mapcheck proves it).
+# The core has no 1541, no IEC bus and no media: no block of the drive window or of iec_status is named.
+[app]
+name = "defender"
+# the packers put desc.toml into the .cor as record 6 and the app takes the core's data from it (coreapp/src/bundle.cc)
+desc_record = true
+# the symbol of the core's descriptor (the library defender below defines it); the core table of this app holds this core only
+desc = "defender_desc"
+# a render build of its own (tests/coreapp/render/run.sh RENDER_CORE=defender): its cases of the render bench
+render = true
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+
+# The core's own code: its descriptor and hooks (init, release, the ROM image's put_rom with read-back). Its files are in cores/defender/app/lib; hk_defaults.h is a copy of the shared app's
+# (every core holds its own copy, T239 D17). The units are the Defender's cases of the shared tests (TEST_APP_DEFENDER), by the step of the matrix.
+[[library]]
+name = "defender"
+sources = ["defender.cc"]
+headers = ["defender_regs.h", "hk_defaults.h"]
+needs = ["pad"]
+tests = { unit = ["defender"], service = ["defender_descgen", "defender_romreq"], ui = ["defender_desc", "defender_hotkeys", "defender_keywalk"], api = ["defender_memops", "defender_uicover"] }
+
+[[library]]
+name = "pad"
+sources = ["pad.cc", "hidpad.cc", "pad_ops.cc", "padwiz.cc", "xinput.cc", "usb_xinput.cc", "pad_exports.cc", "pad_board.cc"]
+headers = ["pad.h", "hidpad.h", "xinput.h", "usb_xinput.h", "pad_api.h"]
+exports = [{ name = "pad", major = 1, table = "pad_table" }]
+init = "pad_lib_init"
+core = "pad_lib_core"
