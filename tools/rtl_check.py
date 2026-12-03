@@ -2706,6 +2706,8 @@ class Ev:
             if ty.hi is None:
                 return ("v", 1, 0)
             hi, lo = self.const_int(ctx, ty.hi), self.const_int(ctx, ty.lo)
+            if hi < lo:      # an ascending range [0:15] (Mega99 style): the width is the same, whole-vector use is the same value; part-selects of such a signal count from the left and are not modelled
+                hi, lo = lo, hi
             return ("v", hi - lo + 1, lo)
         if n == "array":
             return ("arr", self.tyinfo(ctx, ty.elem)[1])
@@ -3267,7 +3269,9 @@ class Ev:
             return V(a.v >> b.v if op == ">>" else a.v << b.v, a.x >> b.v if op == ">>" else a.x << b.v, a.w)
         if op in ("/", "%", "mod", "rem") and a.known() and b.known() and b.v:
             return V(a.v // b.v if op == "/" else a.v % b.v, 0, wmax(a, b))
-        if op in ("/", "%", "mod", "rem", ">>", "<<"):
+        if op == "<<<" and b.known():       # the arithmetic left shift is the logical one
+            return V(a.v << b.v, a.x << b.v, a.w)
+        if op in ("/", "%", "mod", "rem", ">>", "<<", "<<<", ">>>"):       # >>> needs the sign of its left side: the checker has none, the result is unknown
             return allx(wmax(a, b) or 32)
         raise Unsupported("the operator " + op)
 
