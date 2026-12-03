@@ -130,7 +130,7 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     {
       printf '#!/bin/bash\ncd "%s" || exit 1\nrc=0\nexport EMU_OUT="%s/.dev-out/emu"\n' "$abs" "$abs"
       # the VIC-20 has an app of its own since T239.3 (the shared app holds no core): its ELF is the core's symbols, the kit's vc20.cor carries its app (as the host-emu job does, EMU_OWN_APP)
-      printf 'for v in emu-img emu-img-sdk; do rm -rf "%s/.dev-out/$v"; mkdir -p "%s/.dev-out/$v"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/$v/"; done\n' "$abs" "$abs" "$abs" "$abs"
+      printf 'for v in emu-img emu-img-sdk; do rm -rf "%s/.dev-out/$v"; mkdir -p "%s/.dev-out/$v"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/trxapps/coreapps/vc20.app" "%s/.dev-out/$v/"; done\n' "$abs" "$abs" "$abs" "$abs" "$abs"
       printf 'cp "%s/.dev-out/trxapps/hostapp_emu.elf" "%s/.dev-out/emu-img/"\n' "$abs" "$abs"
       printf 'export EMU_OWN_APP=vc20\n'
       [ -z "$host_touched" ] || printf 'tests/hostapp/emu_host.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
