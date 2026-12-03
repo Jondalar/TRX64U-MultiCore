@@ -86,6 +86,8 @@ vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
 hdmigeom: cores/vc20/sim cores/vc20/rtl host/vic_scaler.v host/pal_ram.v
+# T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
+ti99: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
@@ -174,6 +176,9 @@ c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c6
 c64u_sock: cores/c64u host/i2s_out.v
 c64u_dp_arb: cores/c64u/sim cores/c64u/c64u_dp_arb.v
 c64u_pktport: cores/c64u/sim cores/c64u/pktport_core_c64u.v cores/c64u/udp_stream_c64u.v cores/c64u/udp_audio_c64u.v cores/c64u/stream_mux_c64u.v host/sim/pktport/tb_pktport.v host/pktport_host.v host/udp_stream.v host/udp_audio.v host/stream_mux.v
+# T281: the ColecoVision benches read cores/coleco (rtl, sim) and nothing of the host
+coleco_pad: cores/coleco/sim cores/coleco/rtl
+coleco_boot: cores/coleco/sim cores/coleco/rtl
 # T89: the Apple //e benches read cores/apple2 (rtl, sim, asm), the assembler wrapper and the contract version; nothing of the host
 @apple2 = cores/apple2 tools/64tass.sh contract/VERSION
 apple2_clk: @apple2

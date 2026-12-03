@@ -140,7 +140,9 @@ cores/cpc
 cores/c64scpu
 cores/c1541/sim
 cores/vc20/sim
+cores/ti99/sim
 cores/atari800/sim
 cores/atari800/roms
 cores/apple2/sim
 cores/defender/sim
+cores/coleco/sim

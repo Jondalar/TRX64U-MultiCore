@@ -65,6 +65,7 @@ int main()
             uint8_t regs[11]; hk_regs(m, regs);
             CHECK_EQ(regs[0], 0x80 | m.mod_a);
             for (int a = 0; a < HK_NACT; a++) {
+                if (a == HKA_SWAP) { CHECK_EQ(m.act[a], HK_NONE); continue; }   // T282 R10: the core has no setting to swap
                 if (a == HKA_CORE && !sp.core_op) { CHECK_EQ(m.act[a], HK_NONE); continue; }
                 CHECK(m.act[a] != HK_NONE);
                 CHECK(m.act[a] != m.mod_a && m.act[a] != m.mod_b);                 // the modifier passes

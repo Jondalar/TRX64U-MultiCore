@@ -35,9 +35,9 @@ def definitions() -> dict[str, str]:
     """Core id -> label of the contact sheet."""
     return {
         "amiga": "Amiga", "amiga1200": "Amiga 1200", "apple2": "Apple IIe", "atari800": "Atari 800 XL",
-        "c128": "Commodore 128", "c64scpu": "C64 SuperCPU", "c264": "Commodore 264", "c64u": "C64U", "cpc": "Amstrad CPC",
+        "c128": "Commodore 128", "c64scpu": "C64 SuperCPU", "c264": "Commodore 264", "c64u": "C64U", "coleco": "ColecoVision", "cpc": "Amstrad CPC",
         "ddt_mandel": "DDT Mandelbrot", "ddt_novic": "DDT No VIC", "defender": "Defender",
-        "neogeo": "Neo Geo", "nes": "NES", "pet": "Commodore PET", "snes": "SNES", "vc20": "VIC-20", "zx": "ZX Spectrum", "zxnext": "ZX Spectrum Next",
+        "neogeo": "Neo Geo", "nes": "NES", "pet": "Commodore PET", "snes": "SNES", "ti99": "TI-99/4A", "vc20": "VIC-20", "zx": "ZX Spectrum", "zxnext": "ZX Spectrum Next",
     }
 
 
@@ -214,10 +214,14 @@ def icon_master(identity: str) -> Image.Image:
         centred_text(draw, "DEF", 93, y_adjust=-2)
     elif identity == "cpc":
         centred_text(draw, "CPC", 83, y_adjust=-2)
+    elif identity == "coleco":
+        centred_text(draw, "CV", 123, y_adjust=-3)
     elif identity == "snes":
         centred_text(draw, "SNES", 70, y_adjust=-2)
     elif identity == "zx":
         centred_text(draw, "ZX", 123, y_adjust=-3)
+    elif identity == "ti99":
+        centred_text(draw, "TI", 150, y_adjust=-4)
     elif identity == "zxnext":
         centred_text(draw, "N", 198, y_adjust=-4)
     elif identity == "trx64":
@@ -295,8 +299,8 @@ def make_pixel_contact_sheet(items: dict[str, str]) -> None:
 
 
 def display_items(items: dict[str, str], extras: dict[str, str]) -> dict[str, str]:
-    order = ["trx64", "u64", "c64u", "c128", "c64scpu", "c264", "vc20", "pet", "amiga", "amiga1200",
-             "apple2", "atari800", "cpc", "neogeo", "ddt_mandel", "ddt_novic", "defender", "nes", "snes", "zx", "zxnext"]
+    order = ["trx64", "u64", "c64u", "c128", "c64scpu", "c264", "vc20", "pet", "ti99", "amiga", "amiga1200",
+             "apple2", "atari800", "coleco", "cpc", "neogeo", "ddt_mandel", "ddt_novic", "defender", "nes", "snes", "zx", "zxnext"]
     all_items = {**items, "u64": extras["u64"], "trx64": extras["trx64"]}
     if set(order) != set(all_items):
         raise RuntimeError(f"contact-sheet identities differ: {sorted(set(order) ^ set(all_items))}")

@@ -92,5 +92,5 @@ default = ["face_bottom", "r", "face_right", "face_top", "l", "up", "down", "lef
 # ---- hotkeys (hk_defaults.h hk_console, the copy in cores/defender/app/lib): the game takes letters and digits alone, so every hotkey is CTRL + key (mod = 58). Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
 [hotkeys]
 mod = [58, 255]
-actions = [64, 40, 43, 17, 34, 41, 255]
+actions = [64, 40, 43, 17, 255, 41, 255]
 pc_keys = true

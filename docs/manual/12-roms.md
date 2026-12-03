@@ -51,10 +51,12 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin` | All three; the drive ROM and JiffyDOS are optional |
 | Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the drive ROM is optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |
+| TI-99/4A | `cores/ti99/roms/` | `994a_rom_hb.u610`, `994a_rom_lb.u611` 4,096 each (console ROM, high and low bytes); `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` 6,144 each (MAME `ti99_4a` names) | All five |
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
 | Atari 800 XL | `cores/atari800/roms/` | `ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 | Both |
 | NES | - | none | Nothing |
 | Apple IIe | `cores/apple2/roms/` | `apple2e.rom` 16,384; `apple2e-video.rom` 8,192; `diskii.rom` 256 | The first two; the third for any floppy |
+| ColecoVision | `cores/coleco/roms/` | `coleco.rom` 8,192 (also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) | The BIOS |
 | Defender | `cores/defender/roms/` | `defender.rom` 36,864 (the MiSTer MRA image, made from your own MAME set) | The one file |
 | ZX Spectrum | `cores/zx/roms/` | `48.rom` 16,384; `128.rom` 32,768 | One of the two |
 | ZX Spectrum Next | `cores/zxnext/roms/` (else `roms/zxnext/` of a medium) | `next.img`: a whole SD card image (FAT, MBR). The image is used where it lies, it is not copied | The image |
@@ -82,8 +84,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 AltirraOS as `ATARIXL.ROM` and the 8 KB AltirraBASIC as `BASIC.ROM`. Check the sizes. The file names in the Altirra
 package are not ours.
 
-12.3.4 **Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, Defender.** There is no legal download that we can point to. Dump the
-ROMs from your own machine (and your own Disk II card); for Defender, make `defender.rom` from your own MAME set with `cores/defender/tools/make_defender_rom.py`. For the ZX Spectrum Next, make the SD card image from your own
+12.3.4 **Apple IIe, ColecoVision, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, Defender.** There is no legal download that we can point to. Dump the
+ROMs from your own machine (and your own Disk II card; the ColecoVision BIOS from your own console); for Defender, make `defender.rom` from your own MAME set with `cores/defender/tools/make_defender_rom.py`. For the ZX Spectrum Next, make the SD card image from your own
 system files.
 
 12.3.5 **How others source them.** The MiSTer project has core repositories at https://github.com/MiSTer-devel/ for
