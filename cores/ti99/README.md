@@ -22,7 +22,6 @@ reported in the core menu.
 - Sound (TMS9919 and speech), joysticks, the turbo and 32K RAM card settings.
 - Cartridges (`.rpk`), disks (the disk controller DSR), tape, the p-code card; the TIPI and speech parts are left out of the build.
 - PAL / NTSC timing in all four System Modes (the clock follows the System Mode, but only one mode was run on a screen).
-- A logo, and the TI-specific host hotkey map (the C64 one is used).
 
 ## How it is built
 `cores/ti99/rtl/src` is Mega99 trimmed to fit the 13,600 LUT / 40 BRAM partition (diff in `rtl/mega99-trims.patch`, files and sha256 in `rtl/NOTICE`).

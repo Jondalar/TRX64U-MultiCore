@@ -17,7 +17,7 @@ once(r"^.*?`timescale 1ns / 1ps\n",
 """// The TI-99/4A core as a layer-2 module of the TRX64 Ultimate DFX design: Mega99's mainboard (zeldin/Mega99, LGPL-3.0, trimmed; see rtl/NOTICE) behind the
 // same ports as layer2.v (the partition's edge is fixed, T79.1). Derived from layer2_vc20.v by cores/ti99/gen_layer2_ti99.py: the VIC-20, the 1541 and the IEC
 // bus are gone, what this module does not use sits at the idle value the host's decoupler holds. The picture goes into the frame buffer of the host's pixel
-// layer through the general DDR2 port e_* (ti99_pixw); pix_* is only the idle raster the host's scaler locks to. Built only with TRX_CORE=ti99.
+// layer through the general DDR2 port e_* (ti99_pixw); pix_* is only the idle raster the host's scaler locks to.
 `timescale 1ns / 1ps
 """)
 once(r"module layer2_vc20 #", "module layer2_ti99 #")

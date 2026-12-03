@@ -92,11 +92,11 @@ int main()
         uint32_t all = 0;
         down(CTRL, true); down(KR, true);
         first_fire(g, lp, 1u << HKA_RESET, 300, &all);
-        CHECK_EQ(all & (1u << HKA_RESET), 0u);                                   // CTRL + R types CTRL-R, no hotkey
+        CHECK_EQ(all, 0u);                                                       // CTRL + R types CTRL-R: no action fires
         down(KR, false); down(CTRL, false); first_fire(g, lp, 0, 100, &all);
         down(CBM, true); down(KR, true);
         first_fire(g, lp, 1u << HKA_RESET, 300, &all);
-        CHECK_EQ(all & (1u << HKA_RESET), 0u);                                   // C= + R alone neither
+        CHECK_EQ(all, 0u);                                                       // C= + R alone neither
         down(KR, false); first_fire(g, lp, 0, 100, &all);
         down(CTRL, true); down(KR, true);
         CHECK(first_fire(g, lp, 1u << HKA_RESET, 300, &all) >= 0);               // C= + CTRL + R
