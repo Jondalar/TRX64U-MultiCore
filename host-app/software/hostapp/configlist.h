@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
 
 #define CONFIG_NAME_MAX 32          // D11: a name of up to 32 characters (it travels in the hand-over page's config[48])
 #define CONFIGS_MAX 16              // D11: at most 16 configs per core
@@ -43,6 +44,13 @@ static inline const char *config_name_why(const char *name)
     return "";
 }
 static inline bool config_name_ok(const char *name) { return name && config_name_why(name)[0] == 0; }
+// T271: "@<file>.txp" names a patch (an entry's default that is a patch), never a config: configlist_add leaves such a file out, so the two cannot be mistaken for each other.
+// A config "@x" without the ".txp" is a config.
+static inline bool config_name_patch(const char *name)
+{
+    size_t l = name ? strlen(name) : 0;
+    return l > 5 && name[0] == '@' && !strcasecmp(name + l - 4, ".txp");
+}
 
 struct ConfigList {
     int n;                                           // the configs found, at most CONFIGS_MAX

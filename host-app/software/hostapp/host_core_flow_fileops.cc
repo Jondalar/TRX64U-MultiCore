@@ -8,6 +8,7 @@
 #include "host_core.h"
 #include "host_core_txp.h"
 #include "host_core_cfgov.h"
+#include "configlist.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -284,6 +285,12 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
         char t[120];
         snprintf(t, sizeof(t), "Cannot register: name over %d characters. Rename it.", HC_TXP_FILE_MAX);
         note(e, t, HCT_WARN);
+        return;
+    }
+    char as[HC_TXP_FILE_MAX + 4];                          // the patch is an entry's default config "@<file>": the name must pass the config name rule as such
+    snprintf(as, sizeof(as), "@%s", base_of(path));
+    if (!config_name_ok(as)) {
+        note(e, "Cannot register: plain ASCII, no special characters. Rename it.", HCT_WARN);
         return;
     }
     e.busy(e.ctx, "checking the patch (SHA-256)...");

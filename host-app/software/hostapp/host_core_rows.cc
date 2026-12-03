@@ -202,15 +202,17 @@ bool hc_row_entry(int i, bool menu_style, HcEntryRow *r)
     r->ctype = !ok ? 0 : !full ? 'P' : cfw_is_name(cfg.e[i].path) ? 0 : 'L';     // T223 D7 (T221 D16): L = a large .cor (flat bitstream), P = a partial (DFX) .cor; a .cfw names no type
     r->ok_state = ok;
     r->configs = hc_ecfg_ok(i) && st != ES_UNKNOWN ? hc_cfgov_count(cfg.e[i].path) : 0;      // one directory read per generation and core (S15); none before the entry has been read (T101 S10: the first frame lists no folder)
+    int nbadge = r->configs;                                                       // what the badge and the marker count
     if (cfw_is_name(cfg.e[i].path)) {
-        hc_cfgov_badge_fw(r->configs, r->cfgbadge, sizeof(r->cfgbadge));          // T271: a foreign firmware counts its patches
+        hc_cfgov_badge_fw(nbadge, r->cfgbadge, sizeof(r->cfgbadge));          // T271: a foreign firmware counts its patches
     } else {
-        hc_cfgov_badge(r->configs, r->cfgbadge, sizeof(r->cfgbadge));
+        nbadge = nbadge > 0 ? hc_cfgov_nconfigs(i, cfg.e[i].path) : 0;           // T271: a large .cor's "N configs" counts its configs; the patches are in the overlay only
+        hc_cfgov_badge(nbadge, r->cfgbadge, sizeof(r->cfgbadge));
     }
 #ifdef HC_CFG_MARKER_LONG
-    snprintf(r->cfgmark, sizeof(r->cfgmark), "%s", r->configs > 0 ? "config" : "");
+    snprintf(r->cfgmark, sizeof(r->cfgmark), "%s", nbadge > 0 ? "config" : "");
 #else
-    snprintf(r->cfgmark, sizeof(r->cfgmark), "%s", r->configs > 0 ? "C" : "");
+    snprintf(r->cfgmark, sizeof(r->cfgmark), "%s", nbadge > 0 ? "C" : "");
 #endif
     return true;
 }

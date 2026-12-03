@@ -38,6 +38,7 @@ void hc_cfgov_io(CmFs *cm, FoFs *fo);
 
 // The number of configs of a core (the badge, `configs: n` of the status). One directory read per generation and path (S15); hc_cfgov_forget() starts a new generation.
 int hc_cfgov_count(const char *cor_path);
+int hc_cfgov_nconfigs(int entry, const char *cor_path);            // T271: hc_cfgov_count without the patches the entry offers: what a large .cor's "N configs" badge shows
 void hc_cfgov_forget(void);
 // T229 Q3: the cached count (peek), a count out of the row cache is put back (seed). The first frame shows it; recount_step then lists the folders of one seeded
 // core (one unit, called by the main loop when it has nothing else to read) and says which boot.cfg entry it was and whether the count changed.

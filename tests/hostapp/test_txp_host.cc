@@ -12,6 +12,7 @@
 #include "host_core_flow_util.h"
 #include "host_core_flow_wifi.h"
 #include "hostfs.h"
+#include "configlist.h"
 #include "keyboard.h"
 #include <stdio.h>
 #include <string.h>
@@ -392,6 +393,13 @@ int main(int argc, char **argv)
     vfs.put("/Usb0/inbox/Prkl_1.2.1s2p19_with_a_name_that_is_far_too_long.txp", before);
     hc_fo_register_txp(g_fo, "/Usb0/inbox/Prkl_1.2.1s2p19_with_a_name_that_is_far_too_long.txp");
     CHECK(g_note.find("Cannot register: name over 31 characters") == 0 && hc_txp_n() == 4);
+    // a name that cannot be the default config "@<file>" (non-ASCII, or a character FAT config names refuse) is refused with a message, not registered
+    for (const char *bad : { "p\xc3\xa4tch.txp", "a*b.txp" }) {
+        std::string src = std::string("/Usb0/inbox/") + bad;
+        vfs.put(src, before);
+        hc_fo_register_txp(g_fo, src.c_str());
+        CHECK(g_note.find("Cannot register: plain ASCII") == 0 && !vfs.files.count(std::string("/SD/patches/") + bad) && hc_txp_n() == 4);
+    }
     // no SD card: it says so and registers nothing
     vfs.dirs.erase("/SD/patches");
     vfs.dirs.erase("/SD");
@@ -448,6 +456,15 @@ int main(int argc, char **argv)
     char bd[24];
     hc_cfgov_badge_fw(2, bd, sizeof(bd)); CHECK(!strcmp(bd, "2 patches"));
     hc_cfgov_badge_fw(1, bd, sizeof(bd)); CHECK(!strcmp(bd, "1 patch"));
+    // a large .cor's "N configs" badge counts its configs only: its patches are in the overlay (RIGHT), not in the badge
+    CHECK(hc_cfgov_count("/Usb0/fw/large121.cor") == hc_entry_patch_count(2) && hc_entry_patch_count(2) > 0 && hc_cfgov_nconfigs(2, "/Usb0/fw/large121.cor") == 0);
+    // a patch default is told apart by its name: "@<file>.txp" is a patch, a plain config "@x" of a large .cor is a config; a config file of the patch's shape is no config
+    CHECK(hc_txp_defcfg("@good.txp") && hc_txp_defcfg("@GOOD.TXP") && !hc_txp_defcfg("@x") && !hc_txp_defcfg("@.txp") && !hc_txp_defcfg("x.txp") && !hc_txp_defcfg("") && !hc_txp_defcfg(NULL));
+    {
+        ConfigList cl;
+        memset(&cl, 0, sizeof(cl));
+        CHECK(configlist_add(&cl, "@x.cfg", false, false) && !configlist_add(&cl, "@x.txp.cfg", false, false) && cl.n == 1 && !strcmp(cl.name[0], "@x"));
+    }
 
     // S4: the countdown boots the patch, RETURN on the row still starts the core plain. The start hands the patch's path to the staging and writes nothing for it
     extern std::vector<std::string> stub_calls;

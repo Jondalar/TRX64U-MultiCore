@@ -144,6 +144,12 @@ int hc_cfgov_count(const char *cor_path)
     return n;
 }
 
+int hc_cfgov_nconfigs(int entry, const char *cor_path)
+{
+    const int n = hc_cfgov_count(cor_path) - hc_entry_patch_count(entry);      // the count holds the patches the entry offers (the overlay lists them), the badge counts configs
+    return n < 0 ? 0 : n;
+}
+
 bool hc_cfgov_peek(const char *cor_path, int *n)
 {
     for (int i = 0; i < g_ncache; i++) {

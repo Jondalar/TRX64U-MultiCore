@@ -109,7 +109,7 @@ int hc_txp_find(const char *file)
 
 bool hc_txp_path(const char *file, char *out, int cap) { return snprintf(out, (size_t)cap, "%s/%s", HC_TXP_DIR, file) < cap; }
 bool hc_txp_name(const char *name) { return is_txp(name); }
-bool hc_txp_defcfg(const char *defcfg) { return defcfg && defcfg[0] == '@'; }
+bool hc_txp_defcfg(const char *defcfg) { return config_name_patch(defcfg); }
 const char *hc_txp_defcfg_file(const char *defcfg) { return hc_txp_defcfg(defcfg) ? defcfg + 1 : ""; }
 
 // ---- which entry offers which patch ----------------------------------------------------------------------------------------------------------------
