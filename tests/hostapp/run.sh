@@ -394,10 +394,10 @@ FFS="$ROOT/vendor/gideon/software/chan_fat/ff14/source"
 t_test_fatexpand() {
   if [ -f "$FFS/ff.c" ]; then
     mkdir -p "$T/ffc" "$T/stub"
-    # host-app's ffconf.h = the application's with f_expand on (stub RTOS headers: the original includes them)
+    # the base's ffconf.h (coreapp/ffconf: the application's with f_expand on, D11.7; stub RTOS headers: the original includes them)
     : > "$T/stub/FreeRTOS.h"; : > "$T/stub/semphr.h"
-    printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 1\n#error host-app ffconf.h does not enable f_expand\n#endif\n' > "$T/ffcheck.c"
-    cc -fsyntax-only -I"$H" -I"$HB" -I"$T/stub" "$T/ffcheck.c"
+    printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 1\n#error the base ffconf.h does not enable f_expand\n#endif\n' > "$T/ffcheck.c"
+    cc -fsyntax-only -I"$ROOT/coreapp/ffconf" -I"$T/stub" "$T/ffcheck.c"
     printf '#include "ffconf.h"\n#if FF_USE_EXPAND != 0\n#error the application ffconf.h is not the 0 this test expects\n#endif\n' > "$T/ffcheck0.c"
     cc -fsyntax-only -I"$ROOT/vendor/gideon/software/chan_fat/full" -I"$T/stub" "$T/ffcheck0.c"
     sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$T/ffc/ffconf.h"

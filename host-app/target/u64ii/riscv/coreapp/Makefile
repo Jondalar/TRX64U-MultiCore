@@ -202,11 +202,9 @@ SRCS_CC	 =  u64ii_init.cc \
 			mediasniff.cc \
 			mediaui.cc \
 			fileops.cc \
-			ftpstate_board.cc \
 			hostcfg.cc \
 			hostcfg_io.cc \
 			hostvideo.cc \
-			hostvideo_board.cc \
 			dma_uart.cc \
 			hw.cc \
 			ui.cc \
