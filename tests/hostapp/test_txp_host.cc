@@ -173,7 +173,7 @@ bool FileSource::read(uint32_t off, void *buf, uint32_t len)
     memcpy(buf, b->data() + off, len);
     return true;
 }
-void ui_size_text(char *out, int cap, unsigned long long n) { snprintf(out, (size_t)cap, "%llu B", n); }
+void ui_size_text(char *out, int cap, uint64_t n) { snprintf(out, (size_t)cap, "%llu B", (unsigned long long)n); }
 void cm_delete(FoFs &, const CmReport &, CmDelete *) { }
 
 // ---- the platform: boot.cfg in memory, the ESP32 and the pair file --------------------------------------------------------------------------------------

@@ -317,7 +317,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
         pk.rp_pending = true;
         pk.move = false;
         pk.reg = true;
-        char t[160];
+        char t[200];
         static TxpInfo old;                                // the patch that is registered under that file name (D14: "prkl 1.2.1s2p19 is already registered. Replace? Y/N")
         CorSource *os = hc_fs() ? hc_fs()->open(plan.dst) : 0;
         const TxpInfo &w = os && txp_probe(*os, old) == TXP_OK ? old : ti;
