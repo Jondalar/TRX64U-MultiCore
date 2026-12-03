@@ -1,0 +1,41 @@
+// The TI-99/4A core's register block as the application uses it: the block ti99_regs of cores/ti99/rtl/trx/ti99_regs.v (same common registers as the VIC-20 core's).
+#ifndef COREAPP_TI99_REGS_H
+#define COREAPP_TI99_REGS_H
+
+// The registers are named by the driver table of the app (drvtab.h, made from the TOML A: cores/ti99/app/gateware.toml and the blocks of the base that sdk.toml names); the offset the
+// core's register interface (RegBind, CoreIo rd/wr) takes is the address in the table minus the address of the block "ident", which sits at the start of the core's window.
+#include "drvtab.h"
+#define TI99_OFS(addr)  ((addr) - DRV_ident_ADDR)
+
+#define TI99_ID0        TI99_OFS(DRV_ident_id_ADDR)             // "TI99"
+#define TI99_CTRL       TI99_OFS(DRV_machine_ctrl_ADDR)         // b0 reset hold, b1 halt; the application writes none
+#define TI99_CFG        TI99_OFS(DRV_machine_cfg_ADDR)          // b0 turbo CPU, b1 swap joysticks, b2 32K RAM card (reset value 0x04), b3 disk controller, b4 1K scratchpad
+#define TI99_WBADD      TI99_OFS(DRV_machine_wbadd_ADDR)        // added to bits 15:8 of the wishbone address (GROM n = n * 0x20)
+#define TI99_WBHI       TI99_OFS(DRV_machine_wbhi_ADDR)         // upper byte of the 24-bit wishbone address behind the 64 KB ROM aperture
+#define TI99_STATUS     TI99_OFS(DRV_machine_status_ADDR)       // b0 the machine is in reset, b1 held (Freeze)
+#define TI99_ST_HELD    DRV_machine_status_held_MASK
+#define TI99_FB_LATEST  TI99_OFS(DRV_video_fb_latest_ADDR)      // b7 valid, b1:0 the buffer of the newest complete frame
+#define TI99_FRAME_SEQ  TI99_OFS(DRV_video_frame_seq_ADDR)
+#define TI99_FRAMES     TI99_OFS(DRV_machine_frames_ADDR)       // 16 bit, the pictures counted
+#define TI99_FB_OVERRUNS TI99_OFS(DRV_video_fb_overruns_ADDR)   // 16 bit, lines that could not be handed to the DDR2 side in time
+#define TI99_CPU_PC     TI99_OFS(DRV_probe_cpu_pc_ADDR)         // the diagnostic probes (16 bit each): CPU program counter, status register, workspace pointer, GROM and VDP address
+#define TI99_CPU_ST     TI99_OFS(DRV_probe_cpu_st_ADDR)
+#define TI99_CPU_WP     TI99_OFS(DRV_probe_cpu_wp_ADDR)
+#define TI99_GROM_ADDR  TI99_OFS(DRV_probe_grom_addr_ADDR)
+#define TI99_VDP_ADDR   TI99_OFS(DRV_probe_vdp_addr_ADDR)
+#define TI99_FB_BASE    TI99_OFS(DRV_video_fb_base_ADDR)        // 32 bit, DDR2 byte address of buffer 0
+#define TI99_FB_STRIDE  TI99_OFS(DRV_video_fb_stride_ADDR)      // 32 bit
+
+// the picture: four buffers of 280 x 240 RGB565 (ti99_pixw) at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
+#define TI99_FB_ADDR         DRV_video_fb_base_reset
+#define TI99_FB_STRIDE_BYTES DRV_video_fb_stride_reset
+
+// the ROM aperture is the window onto Mega99's wishbone map: TI99_WBHI selects the upper address byte, TI99_WBADD adds to bits 15:8, the offset is the lower bits
+#define TI99_HI_CONSOLE 0x01u          // console ROM: high bytes at +0x0000, low bytes at +0x1000 (4096 each)
+#define TI99_HI_GROM    0x10u          // GROM n: TI99_WBADD = n * 0x20, data at offset 0 (6144 bytes each)
+#define TI99_ROM_HB     0x0000u
+#define TI99_ROM_LB     0x1000u
+#define TI99_ROM_BYTES  4096u
+#define TI99_GROM_BYTES 6144u
+
+#endif

@@ -204,16 +204,23 @@ void Video::select_picture(int n)
         prim_ = d_;                                // the descriptor's own picture with the layout it has now
         prim_bx_ = bias_x_;
         prim_by_ = bias_y_;
+        prim_front_ = front_;
     }
     pic_ = n;
     if (n) {
         d_ = *alt_;
         bias_x_ = bias_y_ = 0;                     // the alternative's x0 / y0 are the centre of 1920 x 1080
+        vw_ = d_.w;                                // the alternative's own window (alt_height sets it again for one with h60)
+        vh_ = d_.h;
+        if (!d_.pxfmt) {
+            front_ = d_.fb_base;                   // an alternative that is a frame buffer is shown from its own buffer (write_set names one only for these)
+        }
         ow_ = d_.w * (uint32_t)(d_.scale ? d_.scale : 1);
         oh_ = d_.h * (uint32_t)(d_.scale ? d_.scale : 1);
         alt_height(sys_);
     } else {
         d_ = prim_;
+        front_ = prim_front_;                      // the primary's buffer again (its next flip moves it on as before)
         bias_x_ = prim_bx_;
         bias_y_ = prim_by_;
         ow_ = d_.w * (uint32_t)width_factor(d_, d_.scale ? d_.scale : 1);

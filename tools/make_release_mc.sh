@@ -6,6 +6,7 @@
 #       --bit-commit <sha> --app-commit <sha> --cor <file> [--cor <file> ...] [--out <dir>] [--name <base>]
 #       [--update <file.cfw> --update-ue2 <file.ue2>]   the update file the pipeline already built
 #       [--u2a <file.u2a> ...]                          applications every core reads from /cores/apps/ (T180 D9: unzip.u2a)
+#       [--notice <docs/NOTICE-<id>> ...]               the licence notice of a core, copied flat into the bundle as NOTICE-<id> (T282)
 #       [--sd <dir>]                                    the package's SD/ tree (files the core lanes deliver for the card, SD/cores/<id>/...): packed as SD.zip (entries cores/<id>/..., without the SD/ level)
 #       [--release]                                     the bundle of a release (T239.5 D21): every core whose TOML B says [app] release = false (tools/core_toml.py
 #                                                       pre-release-only) is left out - its .cor and its SD/cores/<id>/ folder; without it they stay
@@ -27,7 +28,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$ROOT/dist"
-SD="" RELEASE=0
+SD="" RELEASE=0 NOTICES=()
 ID="" BIT="" APP="" BITC="" APPC="" NAME="" UPD_CFW="" UPD_UE2="" TXU=""
 CORS=()
 U2AS=()
@@ -48,6 +49,7 @@ while [ $# -gt 0 ]; do
         --update-ue2) UPD_UE2="$2"; shift 2;;
         --txu) TXU="$2"; shift 2;;
         --sd) SD="$2"; shift 2;;
+        --notice) NOTICES+=("$2"); shift 2;;
         --release) RELEASE=1; shift;;
         -h|--help) usage;;
         *) echo "unknown option $1" >&2; usage;;
@@ -85,6 +87,13 @@ echo "    host key of $BIT: $HK"
 for c in "${CORS[@]}"; do
     python3 "$HERE/cor_pack.py" check --contract "$CV" --host-key "$HK" "$c" > "$D/.$(basename "$c").json"
     cp "$c" "$D/$(basename "$c")"
+done
+
+# T282: the licence notice of a core (docs/NOTICE-<id> of the package, from its lane) beside its .cor, flat; none for a core left out of a release bundle
+for n in ${NOTICES[@]+"${NOTICES[@]}"}; do
+    nid="${n##*/NOTICE-}"
+    if [ "$RELEASE" = 1 ] && printf '%s\n' "$NOREL" | grep -qx "$nid"; then continue; fi
+    cp "$n" "$D/NOTICE-$nid"
 done
 
 # T239.5 D21: the SD/ tree of the package as one SD.zip (a pre-release holds flat files only; the entries are cores/<id>/..., unzipped at the root of the medium whose cores/ folder holds the .cor it puts cores/<id>/ beside it), without the folder of a core left out above

@@ -21,6 +21,7 @@ number. The drop-in line stays in `TREX/TRX64-Ultimate`.
 
 | ID | M | Status | Task | Open | Details |
 |---|---|---|---|---|---|
+| T281 | 3 | 🔨 | ColecoVision core (#207, #209 from OldMan2525) lives here with its own SDK app: gateware, app, lane, pictures | PROPOSED 12-03 (#207, #209): gateware merged on core-coleco, app migration and pictures in work; board and order open | [T281](docs/specs/T281-colecovision-core.md) |
 | T256 | 2 | 🔨 | Overlay service of the base in the SDK: a library puts pixels over the machine's picture, also while it runs (T239.3 D23) | D1-D14 (Alex 11-23/24); D11 + fix round after T-3 built (SDK 0.4.5); T-3 by FW; D13 A: 2 new calls (0.4.6) | [T256](docs/specs/T256-overlay-service.md) |
 | T92 | 3 | 🔨 | Amstrad/Schneider CPC core from Amstrad_MiSTer in the host/core split (after T91, which builds the shared modules) | #17 fixed by T233 (board PASS 11-18); CPC back in pipeline and manual; old board steps closed 11-18 | [T92](docs/todo/T92.md) |
 | T97 | 3 | ✅ | Amiga 1200 runs AmigaVision from HDF: 68020, fast RAM, images above 4 GiB | Done (Alex 11-08); RAM line in Home > Status dropped | [T97](docs/todo/T97.md) |
@@ -160,6 +161,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T277 | 3 | 🔨 | Diag core: POT measurement - which PADDLE_CMP line is which port pin, with the SID's discharge rhythm (#146) | part 1 merged; board 12-01 (Elrondo): 1351 read in both ports with DIS low; part 2 = the 3 cores | [T277](docs/specs/T277-diag-pot-measure.md) |
 | T278 | 3 | 📝 | CI: Vivado builds on ephemeral Hetzner runners instead of the builder (spec by the TRX64U-FW session) | DECIDED 12-01 (Alex: Q1-Q9, D2-D9 taken over): large cores only, 1-4 CCX33, own project; not built | [T278](docs/specs/T278-ci-ephemeral-hetzner-runners.md) |
 | T279 | 3 | 📝 | Three gateware skills: Artix-7 + hardware, MultiCore for us (both here), building a core from outside (FW repo, wiki link) | PROPOSED 12-02, D1-D6; D6 built (dcp-host-<H>, tag pre-release); skills, blueprint: design | [T279](docs/specs/T279-gateware-skills.md) |
+| T282 | 3 | ✅ | Defender arcade core (PR #210, Rick): imported, own SDK app and lane, ROM from the stick | Done (Alex 12-03): board pass, "first-rate"; derived decoder PROMs work; order 24 kept | [T282](docs/specs/done/T282-defender-core.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | 🔨 | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Merged; tests in diag.cor (rec 8) board PASS 11-16; S4 board, S8 open; redraw UX -> T231 | [T175](docs/todo/T175.md) |
 | T176 | 3 | 📅 | Core menus on the screen at once from a saved picture (split out of T146 P5, issue #4) | Deferred (Alex 11-02): split out of T146 P5; not started | [T176](docs/todo/T176.md) |
@@ -203,6 +205,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 ## Done
 
 | ID | M | Status | Task | Open | Details |
+| T280 | 3 | ✅ | TI-99/4A core: PR #102 (Rick) imported with his authorship, migrated to its own 0.3 SDK app and lane (#207) | Done (Alex 12-03): title screen on the board; BASIC, keyboard, joystick, sound not checked (testers) | [T280](docs/specs/done/T280-ti99-core.md) |
 | T255 | 2 | ✅ | DDT's Mandelbrot as a large core: 20 engines, frame buffer, HDMI only, no menu (#123, replaces the partial core) | Done (Alex 11-23): both DDT cores run on the board; S7 not checked; WNS 0.038 ns, 120 DSP | [T255](docs/specs/done/T255-ddt-mandel-large.md) |
 | T169 | 3 | ✅ | User manual rebuilt for the host app: one chapter per menu, engineering-manual style, emulator screenshots | Done (Alex 11-14, closed after the §5 check); left: colour page app fix + picture, Run Update for TRXBK on a backup-started firmware | [T169](docs/todo/T169.md) |
 | T227 | 3 | ✅ | SCPU: smoothing of the VIC picture (horizontal blend), Smoothing row | Done: D3 sharp smoothing, board PASS 11-16 (Fill + Smooth) | [T227](docs/specs/done/T227-scpu-vic-smoothing.md) |

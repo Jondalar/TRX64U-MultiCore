@@ -119,7 +119,7 @@ Q2), the `x_text` calibration register (debug register 1; no consumer in `cores/
 
 **D7 (proposed) - P3 App: two pictures in one `Video`.** `Video` (coreapp/src/video.{h,cc}) gets an optional second descriptor, `CoreDesc::alt_video` (a trailing
 pointer field, null for every other core; the positional initialisers of the other descriptors are unaffected): `{400, 270, scale 4, ..., bpp = indexed 4 bit, h60 = 240}`.
-`Video::select_picture(0|1)` swaps `d_` (and `vw_ / vh_`), picks the height by the 50/60 Hz family of the last `set_mode(hdmi, sys)`, and redoes the layout with the
+`Video::select_picture(0|1)` swaps `d_` (and `vw_ / vh_`, and `front_` for an alternative that is a frame buffer: §5.3), picks the height by the 50/60 Hz family of the last `set_mode(hdmi, sys)`, and redoes the layout with the
 same `video_layout_scaled` and the same `scale_mode_ / smooth_` as for any picture, so Picture, the HDMI mode and Smoothing reach both pictures through the existing call sites
 (`picture.cc`: ~8 calls on `c->video`). `write_set` for the indexed picture writes `PX_CTRL` format 3, `PX_SIZE`, `PX_STRIDE` = 208, `PX_OSIZE`, `PX_POS` and no `PX_FRONT`;
 `init()` clears no buffer for it (`nbuf = 0` for the alternative), `poll()` does nothing while it is selected. `c128.cc` `follow_picture()`: `select_picture(mon80 ? 0 : 1)`, then
@@ -270,3 +270,11 @@ RISC-V / port / drive / cart_fill at full load); with the changed copy the new b
 - **Proof:** `test_c128pic.cc` "Board 2026-11-16": PAL machine on a 60 Hz row = 270 rows, Fill 1920 x 1080 at 0,0, Integer 1600 x 1080 at 160,0; NTSC machine on a 50 Hz row = 240 rows, 1600 x 960 at 160,60; a family change while shown follows at once. Same assertions compiled standalone on the Mac (video.cc + videomode.cc) pass.
 - **VDC Fill double picture: not reproduced in the application.** 640 x 480 / 640 x 400 under Fill give 1920 x 1080 at 0,0 (one layer, one buffer, `write_set` writes one set). The application writes nothing that makes a second picture; a cause would be in the gateware (woven buffer vs layer read at the non-integer 2.25 / 2.7 vertical step, `pix_layer.v` fractional recurrence) and needs a board look: Fill vs Integer on the same interlaced and non-interlaced 80 columns. Open, not decided.
 - Board 2026-11-16 (package main-6970d2f6): C128 in C64 mode at 1080p Fill, the picture no longer slides down and the bottom border is complete; VDC 80 columns Fill vs Integer looks right. Alex: "all 5 ok" (board test list 11-16, tests 2 and 3). PASS.
+
+### §5.3 2026-12-03: D7 for an alternative that is a frame buffer (pull request from the Atari ST core, OldMan2525)
+- **Problem:** the Atari ST core's Viking card (1280 x 1024 RGB565, format 1, one buffer, no h60) is a second picture of the other kind than the C128's capture. `select_picture(1)` kept
+  `front_` (the layer showed the ST's buffer) and swapped `vw_ / vh_` only through `alt_height`, i.e. only for an alternative with h60, so D7's "(and `vw_ / vh_`)" did not hold for it.
+- **Fix:** `select_picture(1)` sets `vw_ / vh_` from the alternative (alt_height sets them again for one with h60) and, for a frame buffer (pxfmt 0, the only one `write_set` names a buffer for), `front_ = fb_base`; `select_picture(0)`
+  brings the primary's `front_` back (`prim_front_`). The C128 (format 3, h60 240) is unchanged: `test_c128pic` 129 checks pass.
+- **Proof:** `tests/coreapp/test_altfb.cc`: 14 checks pass; without the fix 3 fail (front 0x01200000, 640 x 400 at 640,340: the board picture). Board: the Atari ST core with the fix
+  (its build a2a4013d), the whole 1280 x 1024 desktop centred, back to the ST picture with the card off.

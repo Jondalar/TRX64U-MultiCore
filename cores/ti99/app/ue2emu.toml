@@ -1,0 +1,18 @@
+# The TI-99/4A core of TRX64U-MultiCore as the core application sees it in ue2emu (the layout of cores/ddt_novic/app/ue2emu.toml). Registers from
+# cores/ti99/rtl/trx/ti99_regs.v (cores/ti99/app/gateware.toml).
+name = "ti99"
+id = "TI99"                  # ti99_regs.v: the four bytes of the identity register, byte 0 first
+board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
+
+[regs]
+0x0A0 = 0x00                 # CTRL (ti99_regs.v, reset 0x00): the machine runs from power-up; the app's init holds it
+0x0A1 = 0x04                 # CFG (reset 0x04: the 32K RAM card)
+0x0C6 = 0xD0                 # FB_BASE 0x01D00000 (its reset value)
+0x0C7 = 0x01
+0x0CA = 0x10                 # FB_STRIDE 0x00100000
+
+[handover]
+core = "TI-99/4A"                    # the manifest's name
+id = "ti99"                          # core.toml id
+path = "/Usb0/cores/ti99.cor"
+video = "1080p"

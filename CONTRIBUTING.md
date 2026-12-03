@@ -22,7 +22,7 @@ For these, issues, enhancement requests and pull requests are welcome.
 ## Experimental cores
 
 The other cores are experimental: Amiga (OCS/ECS), Amiga 1200, Apple IIe, Atari 800 XL, C128, C16/Plus4,
-C64 with SuperCPU, CPC, Neo Geo, NES, PET, SNES, VIC-20, ZX Spectrum and ZX Spectrum Next. They show how a core
+C64 with SuperCPU, ColecoVision, CPC, Neo Geo, NES, PET, SNES, VIC-20, ZX Spectrum and ZX Spectrum Next. They show how a core
 is built on the host and the generic core application. They are also an invitation to the community to make
 something of them.
 

@@ -1,0 +1,160 @@
+# The ColecoVision's data description (T239.3 D17, T281): what cores/coleco/app/lib/coleco.cc holds as tables and strings, as TOML. tools/descrec.py compiles it into the
+# description record (record 6 of the .cor, section layout in coreapp/src/descrec.h); the generic application builds the descriptor from it. What the record cannot hold is code, and
+# stays in the core's C++: init, release, the operations of register_ops (the BIOS and cartridge loads through the 16 KB aperture) and the three functions of the mount slot.
+# The gateware's facts are in the core's TOML A, gateware.toml (cores/coleco/rtl/trx/coleco_regs.v checked by tools/rtl_check.py): a register is written as the name of its property,
+# "block.property", a reset value as "block.property.state"; tools/descrec.py makes the numbers of them (api.md 6.14.20).
+toml_a = "gateware.toml"
+machine_info = "RAM"
+
+[core]
+id = "COLV"
+name = "ColecoVision"
+title = "ColecoVision"
+short_title = "COLECO"
+folder = "coleco"
+store = "ColecoVision Settings"
+min_contract = 1
+reset_ms = 20
+service_op = "pad.poll"                # the USB pads: the generic pad service writes the pad registers
+service_period_ms = 16
+run_op = "coleco.cart_load"
+caps = ["cartridge", "pad"]            # a cartridge and nothing a drive library could serve
+
+# 272 x 236 (the VDP's 256 x 192 with its border) shown 3 x 3 (816 x 708), centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
+[video]
+w = 272
+h = 236
+scale = 3
+x0 = 552
+y0 = 186
+fb_base = "coleco_video.fb_base.reset"
+fb_stride = "coleco_video.fb_stride.reset"
+nbuf = 4
+reg_latest = "coleco_video.fb_latest"
+reg_seq = "coleco_video.frame_seq"
+reg_fb_base = "coleco_video.fb_base"
+reg_fb_stride = "coleco_video.fb_stride"
+
+[freeze]
+reg_status = "coleco_machine.status"
+mask = 0x02
+timeout_ms = 200
+
+# ---- ROMs (never in the repository): the 8 KB BIOS, from the user's stick; put_op writes it through the 16 KB aperture (BANK 0)
+[[rom]]
+role = "BIOS"
+names = ["coleco.rom", "colecovision.rom", "bios.col", "colecobios.rom", "boot.rom"]
+sizes = [8192]
+required = true
+put_op = "coleco.put_bios"
+
+# ---- settings
+[[core_setting]]
+key = "RAM (at next reset)"
+label = "RAM"
+values = ["1 KB (ColecoVision)", "8 KB", "32 KB (Super Game Module)"]
+when = "reset"
+reg_bind = { reg = "coleco_machine.ram_mode", mask = 0x03 }
+
+[[core_setting]]
+key = "Joystick ports"
+group = "input"
+values = ["Normal", "Swapped"]
+reg_bind = { reg = "coleco_machine.joy_swap", mask = 0x01 }
+
+[[core_setting]]
+key = "Pad map"
+group = "input"
+values = ["Default", "Custom"]
+apply = "pad.set_map"
+
+# the BIOS shows a title screen for a cartridge whose header is AA 55; the loader turns the header into 55 AA (the BIOS starts the cartridge at once) unless this says Show (the image file is not changed)
+[[core_setting]]
+key = "Title screen"
+values = ["Skip", "Show"]
+apply = "coleco.set_title"
+
+# ---- tasks
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true
+
+[[task]]
+label = "Reload ROMs, reset"
+op = "machine.reload_roms"
+closes_menu = true
+
+[[task]]
+label = "Eject cartridge"
+op = "coleco.cart_eject"
+closes_menu = true
+
+[[task]]
+group = "input"
+label = "Map buttons, pad 1"
+op = "menu.pad_map_1"
+
+[[task]]
+group = "input"
+label = "Map buttons, pad 2"
+op = "menu.pad_map_2"
+
+# ---- media slot and file types: a .col / .rom / .bin cartridge up to 64 KB (MegaCart paging from 64 KB of pages), a .sg SG-1000 image up to 48 KB
+[[media]]
+name = "Cartridge"
+state = "coleco.cartridge"
+exts = ".col,.rom,.bin"            # the types whose file action is "Run cartridge"; an SG-1000 image (.sg) has its own label and is run from the Library
+mount = "Run cartridge"
+mounted_tasks = "Eject cartridge"
+
+[[filetype]]
+ext = ".col"
+  [[filetype.action]]
+  label = "Run cartridge"
+  op = "coleco.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".rom"
+  [[filetype.action]]
+  label = "Run cartridge"
+  op = "coleco.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".bin"
+  [[filetype.action]]
+  label = "Run cartridge"
+  op = "coleco.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".sg"
+  [[filetype.action]]
+  label = "Run SG-1000 cartridge"
+  op = "coleco.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+# ---- the USB pads: bit n of the 16 bit register of each player is buttons[n] (coleco_regs.v). The default map is by position (an Xbox pad: A left fire, B right fire, X 1, Y 2, LB 3, RB 4,
+# Start *, Back #); 5..8 have no default and can be given buttons with "Map buttons"; 9 and 0 stay on the C64 keyboard
+[pad]
+output = "registers"
+regs = ["coleco_pad.pad1", "coleco_pad.pad2"]
+buttons = ["Up", "Down", "Left", "Right", "Left fire", "Right fire", "*", "#", "1", "2", "3", "4", "5", "6", "7", "8"]
+default = ["up", "down", "left", "right", "face_bottom", "face_right", "start", "select", "face_left", "face_top", "l", "r", "none", "none", "none", "none"]
+
+# ---- hotkeys (hk_defaults.h hk_console, the copy in cores/coleco/app/lib): the console takes no key of the keyboard, so the C64's map does not collide with anything. Keys as hotkeys.h:
+# 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
+[hotkeys]
+mod = [58, 255]
+actions = [64, 40, 43, 17, 34, 41, 255]
+pc_keys = true
+
+# the slot of the core's own media engine; its three functions (spec, mount, eject) are code
+[mount]
+names = ["Cartridge"]
