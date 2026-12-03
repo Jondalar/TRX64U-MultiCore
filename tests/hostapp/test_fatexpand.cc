@@ -1,5 +1,5 @@
 // Host test of the scratch file's reservation (T115 D2, flash file): the REAL FatFS (vendor/gideon chan_fat ff.c, f_expand switched on as
-// host-app/software/hostapp/ffconf.h does) over a RAM disk, and the chain walker of the host app (fatwalk.cc) as the judge.
+// host/app/lib/ffconf.h does) over a RAM disk, and the chain walker of the host app (fatwalk.cc) as the judge.
 // Board, 2026-10-24: a 2.2 MB file written with plain f_write was not one run of clusters even on an almost empty flash drive.
 //   S1 a file written without a reservation over a drive with scattered free clusters is NOT one run (this is the defect)
 //   S2 the same drive, the same file, reserved with f_expand(fp, size, 1) first: ONE run, bytes read back identical

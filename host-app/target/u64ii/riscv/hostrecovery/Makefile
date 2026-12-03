@@ -78,7 +78,7 @@ VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v/chip_specific_extensions/RV3
 VPATH +=	$(PATH_SW)/portable/riscv
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
-VPATH +=	$(PATH_SW)/hostapp
+VPATH +=	$(PATH_SW)/../../host/app/lib
 VPATH +=	$(PATH_SW)/hostrecovery
 VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/io/c64
@@ -105,7 +105,7 @@ VPATH += $(BASETAB_DIR)
 PATH_INC =  $(addprefix -I, $(VPATH))
 OPTIONS  = -march=$(MARCH) -mabi=$(MABI) $(EFFORT) -ffunction-sections -fdata-sections -nostartfiles -mno-div
 OPTIONS += -gdwarf-2 -Os -DRISCV -DU64=2 -DUSB2513 -DOS -DCLOCK_FREQ=100000000 -Wno-write-strings -DFP_SUPPORT=1
-OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -I$(PATH_SW)/hostapp
+OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1
 OPTIONS += -DconfigTOTAL_HEAP_SIZE=0x100000
 COPTIONS = $(OPTIONS) -std=gnu99
 CPPOPT   = $(OPTIONS) -std=gnu++11 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fpermissive

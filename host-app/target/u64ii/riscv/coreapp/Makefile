@@ -201,6 +201,12 @@ SRCS_CC	 =  u64ii_init.cc \
 			fm_medium.cc \
 			mediasniff.cc \
 			mediaui.cc \
+			fileops.cc \
+			ftpstate_board.cc \
+			hostcfg.cc \
+			hostcfg_io.cc \
+			hostvideo.cc \
+			hostvideo_board.cc \
 			dma_uart.cc \
 			hw.cc \
 			ui.cc \
@@ -226,7 +232,6 @@ VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v/chip_specific_extensions/RV3
 VPATH +=	$(PATH_SW)/portable/riscv
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
-VPATH +=	$(PATH_SW)/hostapp
 VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/io/uart
 VPATH +=	$(PATH_SW)/../../coreapp/src
@@ -301,12 +306,12 @@ SRCS_NANO = nano_minimal.nan
 PATH_INC =  $(addprefix -I, $(VPATH))
 OPTIONS  = -march=$(MARCH) -mabi=$(MABI) $(EFFORT) -ffunction-sections -fdata-sections -nostartfiles -mno-div
 OPTIONS += -gdwarf-2 -Os -DRISCV -DU64=2 -DUSB2513 -DOS -DCLOCK_FREQ=100000000 -Wno-write-strings -DFP_SUPPORT=1
-# coreapp/ffconf first: FatFs finds its ffconf.h there (the original with FF_USE_FASTSEEK on, T104 5.16), before chan_fat/full and hostapp
+# coreapp/ffconf first: FatFs finds its ffconf.h there (the original with FF_USE_FASTSEEK on, T104 5.16), before chan_fat/full
 OPTIONS += -I$(PATH_SW)/../../coreapp/ffconf
 # T268 B3: input_api.h, route_input_menu.h and rest_mouse_queue.h of Gideon's REST API (vendor/gideon, taken unchanged) for restinput.cc; searched after every other
 # directory, so a header of the same name in host-app/software (json.h) is the one taken
 OPTIONS += -idirafter $(PATH_SW)/../../vendor/gideon/software/api
-OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -DTRX_COREAPP=1 -I$(PATH_SW)/hostapp
+OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -DTRX_COREAPP=1
 OPTIONS += -I$(PATH_SW)/lvgl -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 # T239.3 D15: heap_5 with one region defined at the first allocation (coreapp/src/heapcfg.c); its size is the heap word of the image, set per core by the packer
 OPTIONS += -include $(SIZES_DIR)/appsizes.h    # T239.3 P3-2: the [sizes] of the TOML B, see above
@@ -351,7 +356,7 @@ sdkbase: all
 	@rm -rf $(SDKBASE)/lib $(SDKBASE)/incdirs.txt $(SDKBASE)/archive.objs
 	@mkdir -p $(SDKBASE)/lib
 	@# the include path of the build, in order, as real paths: ffconf first, then the directories the sources are found in
-	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(PATH_SW)/hostapp $(VPATH); do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
+	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(VPATH); do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
 	@(cd $(PATH_SW)/../.. && pwd -P) > $(SDKBASE)/root.txt
 	@python3 $(PATH_SW)/../../tools/app_build.py split $(SDKBASE)/incdirs.txt $(SDKBASE) $(SDK_PATHS)
 	@# the code of the cores that ship with the shared app (coreapp/cores/) is no part of the archive: an app links it only when its TOML B names it ([app] base_sources, a library)

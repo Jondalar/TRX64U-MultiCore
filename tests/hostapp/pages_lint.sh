@@ -4,7 +4,7 @@
 # A panel is a variable assigned from box(trx_overlay(), ...). For each one: it is shown only inside a TrxPage scope, hidden only by
 # trx_page_hide(); a bare set_hidden(<panel>, ...), a flag change on it, or a panel the host never shows through TrxPage is a breach.
 set -euo pipefail
-SRC="${1:-$(cd "$(dirname "$0")/../.." && pwd)/host-app/software/hostapp/hostui.cc}"
+SRC="${1:-$(cd "$(dirname "$0")/../.." && pwd)/host/app/lib/hostui.cc}"
 bad=0
 fail() { echo "FAIL pages_lint: $*" >&2; bad=1; }
 roots="$(sed -n -E 's/^[[:space:]]*([a-z_]+) = box\(trx_overlay\(\),.*/\1/p' "$SRC")"

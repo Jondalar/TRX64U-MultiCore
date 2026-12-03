@@ -93,7 +93,7 @@ check "workflow rules (T239.1 D1)" bash -c 'python3 -I tools/check_workflows.py 
 gcheck tree "toml_a_list fixtures (T264 S1: a Verilog and a VHDL decoder, a moved offset, a removed and an extra register)" python3 -I tests/toml_a_list/test_toml_a_list.py
 gcheck tree "toml_a_gen fixtures (T264 S2: a decode without the block, a stale block, an unused constant; a Verilog and a VHDL decoder)" python3 -I tests/toml_a_gen/test_toml_a_gen.py
 gcheck tree "generated register constants current and used, every lane core (T264 S2: tools/toml_a_gen.py)" python3 -I tools/toml_a_gen.py check --all
-gcheck host "every file of the host app has one place (T239.6 S1: tools/check_host_placement.py, host/app/sdk.toml)" python3 -I tools/check_host_placement.py
+gcheck host "every file of the host app has one place, no shared source branches on TRX_HOSTAPP (T239.6 S1, S2: tools/check_host_placement.py, host/app/sdk.toml)" python3 -I tools/check_host_placement.py
 gcheck sdk "cor_pack test" python3 tools/test_cor_pack.py
 gcheck rtlchk "rtl_check test (T239.3 D30; T264 S3: an optional tool, its group runs only when tools/rtl_check.py or tests/rtl_check change; the c64_basic case needs a TRX64-Ultimate checkout, P1-7 runs it in that lint)" python3 -I tests/rtl_check/test_rtl_check.py
 gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u   # P2-6: coreapp/src too; the one literal is a hash initial word

@@ -28,7 +28,7 @@ coreapp/src/ctx.h
 coreapp/src/ui.h
 app/video
 app/lib
-host-app/software/hostapp/lv_conf.h
+coreapp/src/lv_conf.h
 host-app/software/lvgl_port
 vendor/gideon/software/lvgl
 tests/ctlcache.sh

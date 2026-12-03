@@ -32,7 +32,7 @@ t_romreq_zx() {
   local INC=("${INC_ZX[@]}") CORE_TESTS="$TESTS_ZX" APPLIB="$ZXLIB"
   build "$T/gen_romreq_zx" "$TESTS_ZX/gen_romreq.cc" $ZXD
   "$T/gen_romreq_zx" > "$T/romreq_zx.inc"
-  python3 -I - "$T/romreq_zx.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the ZX Spectrum's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_zx.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the ZX Spectrum's app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

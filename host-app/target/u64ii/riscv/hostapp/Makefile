@@ -213,6 +213,7 @@ VPATH +=	$(PATH_SW)/portable/riscv
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
 VPATH +=	$(PATH_SW)/hostapp
+VPATH +=	$(PATH_SW)/../../host/app/lib
 VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/../../coreapp/src
 VPATH +=	$(PATH_SW)/../../uicore

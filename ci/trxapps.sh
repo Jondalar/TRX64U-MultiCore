@@ -118,6 +118,15 @@ else
   for lib in lwip lvgl; do nice -n 15 make -j"$J" -C "$H/libs/riscv/$lib"; done
   # `gitinfo` first and alone: `all` has it beside the compile targets and in parallel the rule rewrites gitinfo.h while a source that
   # includes it is compiled (T93 5.15)
+  # T239.6: a source that moved or went (the D3 moves) leaves its dependency file behind in the persistent tree, and make then stops at "No rule to make target" for the source it names:
+  # a dependency file whose own source is gone is dropped with its object
+  for dd in "$H"/u64ii/riscv/*/output; do
+    for d in "$dd"/*.d; do
+      [ -e "$d" ] || continue
+      s="$(awk 'NR == 1 { for (i = 2; i <= NF; i++) if ($i != "\\") { print $i; exit } }' "$d")"
+      [ -z "$s" ] || [ -e "$dd/../$s" ] || [ -e "$s" ] || rm -f "$d" "${d%.d}.o"
+    done
+  done
   # T265 P2: the recovery program first - the host app links its slot image (recovery_slot.app)
   apps=""; part host && apps="hostrecovery hostapp"; part sdk && apps="$apps coreapp"
   for a in $apps; do
@@ -161,10 +170,10 @@ else
   # flash chip is accepted). Rebuilt from that one object and the link, then the tree is put back to the board build (touch + make again) so a later
   # incremental build and the images above stay what the board gets. Never packed, never flashed: it lives in this stage's hand-over as hostapp_emu.*.
   hdir="$H/u64ii/riscv/hostapp"
-  touch "$B/host-app/software/hostapp/flashfw.cc"
+  touch "$B/host/app/lib/flashfw.cc"
   nice -n 15 make -j"$J" -C "$hdir" HOSTAPP_EXTRA=-DHOSTAPP_EMU_FLASH
   cp "$hdir/result/hostapp.elf" "$out/hostapp_emu.elf"; cp "$hdir/result/hostapp.app" "$out/hostapp_emu.app"
-  touch "$B/host-app/software/hostapp/flashfw.cc"
+  touch "$B/host/app/lib/flashfw.cc"
   nice -n 15 make -j"$J" -C "$hdir"
   cmp -s "$hdir/result/hostapp.app" "$out/hostapp.app" || { echo "trxapps: the board build of the host app changed while the emulator build was made" >&2; exit 1; }
   fi
@@ -219,11 +228,11 @@ else
   # T239.6 D8: the host app linked from the SDK package beside the old build: hostsdk/host.app (+ .elf, .map). The matrix's host lane does the same from the SDK lane's package (ci/lane.sh host build)
   if [ -z "$only" ]; then
   mkdir -p "$out/hostsdk"
-  HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out $B/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk"
+  HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk"
   python3 -I "$B/tools/check_app_size.py" "$out/hostsdk/host.app"
   # the same with HOSTAPP_EMU_FLASH (only flashfw.cc reads it) for the emulator: hostsdk_emu/ is an images directory of tests/hostapp/emu_host.sh (hostapp_emu.elf, coreapp.elf, coreapp.app)
   mkdir -p "$out/hostsdk_emu"
-  APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out $B/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk_emu"
+  APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk_emu"
   mv "$out/hostsdk_emu/host.elf" "$out/hostsdk_emu/hostapp_emu.elf"; rm -f "$out/hostsdk_emu/host.app" "$out/hostsdk_emu/host.map"
   cp "$out/coreapp.elf" "$out/coreapp.app" "$out/hostsdk_emu/" 2>/dev/null || cp "$H/u64ii/riscv/coreapp/result/coreapp.elf" "$H/u64ii/riscv/coreapp/result/coreapp.app" "$out/hostsdk_emu/"
   fi

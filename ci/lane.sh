@@ -63,6 +63,9 @@ sdk)
     package)
       o="$HANDOFF/sdk"; rm -rf "$o"; mkdir -p "$o"
       cp "$HANDOFF"/trxapps/trx64-sdk-*.tar.gz "$HANDOFF"/trxapps/*.u2a "$HANDOFF/trxapps/coreapp.map" "$o/"
+      # T239.6 S2: the sha256 of the base archives of the package; every app lane links the archives it was given and compares them with this list (tools/sdk_core_app.sh, SDK_ARCHIVES_REF)
+      a="$(mktemp -d)"; tar -xzf "$o"/trx64-sdk-*.tar.gz -C "$a" --wildcards '*/lib/*.a'; (cd "$a"/trx64-sdk-*/lib && sha256sum ./*.a) > "$o/archives.sha256"; rm -rf "$a"
+      [ -s "$o/archives.sha256" ] || die "the package holds no base archive"
       (cd "$o" && sha256sum ./* > SHA256SUMS && cat SHA256SUMS)
       say "$(tar -xzOf "$o"/trx64-sdk-*.tar.gz --wildcards '*/VERSION' 2>/dev/null | head -3 | tr '\n' ' ')"
       s="$HANDOFF/shared-app"; rm -rf "$s"; mkdir -p "$s"
@@ -84,11 +87,11 @@ host)
       # T239.6 D8: the host app linked from the SDK package (the SDK lane's artifact) beside the old build; its image fits the slot. The old build stays the delivered one until S7 is green on this one
       t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
       mkdir -p "$o/sdk"
-      HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps $ROOT/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$o/sdk"
+      SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$o/sdk"
       python3 -I "$ROOT/tools/check_app_size.py" "$o/sdk/host.app"
       # and the emulator build of it (HOSTAPP_EMU_FLASH), which the host-emu job runs tests/hostapp/emu_host.sh on beside the old build's
       mkdir -p "$HANDOFF/host-sdk-emu"
-      APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps $ROOT/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$HANDOFF/host-sdk-emu"
+      APP_EXTRA=-DHOSTAPP_EMU_FLASH SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$HANDOFF/host-sdk-emu"
       cp "$HANDOFF/host-sdk-emu/host.elf" "$o/sdk/hostapp_emu.elf" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
@@ -137,7 +140,7 @@ core:?*)
     # 6: the app, linked from the SDK package alone (tools/sdk_core_app.sh; the link map against the TOML B is checked there)
     build)
       t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
-      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" "$id" "$out/app" ;;
+      SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" "$id" "$out/app" ;;
     # 7: complete and fits: the link map holds what the TOML B names and the base; the image, its heap and the stack reserve fit the application region and
     # the heap the libraries keep fits the heap (cor_pack heap: the check pack makes, on the app alone; the app is the bare image the .cor takes, so
     # check_app_size.py - the boot ROM's flash slot, a headered image - is not its check); a library the core shares with the shared app is that same library (S12)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """T115 D7: the built-in logos of the host app's .cfw rows as C arrays.
-   gen_cfw_icons.py            writes host-app/software/hostapp/cfw_icons.h
+   gen_cfw_icons.py            writes host/app/lib/cfw_icons.h
    gen_cfw_icons.py --check    the checked-in header must be what the sources give now (negative controls run first)
 Sources are the 2048-byte RGB565 files T114 makes; the header carries the same bytes, so a changed logo is one regenerate away."""
 import os, sys

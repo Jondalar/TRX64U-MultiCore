@@ -6,17 +6,18 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+hp() { if [ -e "$H/$1" ]; then echo "$H/$1"; else echo "$HB/$1"; fi; }   # a source of the host libraries (host/app/lib) or of the SDK base (coreapp/src)
 HS="$ROOT/host-app/software"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
-[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -o "$T/sha256.o" "$H/sha256.c"
+[ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 if [ ! -f "$HS/io/flash/flash.h" ]; then
   echo "SKIPPED test_guard: vendor/gideon/software is missing (tools/gideon_sources.sh)"
   exit 0
 fi
 mkdir -p "$T/guard"
-INC=(-I"$H" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
+INC=(-I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
 TST="$ROOT/tests/hostapp/test_guard.cc"
 srcs=("$H/guard.cc" "$H/flashfw.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function "${INC[@]}" -o "$T/test_guard" "$TST" "${srcs[@]}" "$T/sha256.o" 2>&1
@@ -45,12 +46,12 @@ print("PASS rec_trailer: record + data + CRC-32 trailer; 0x3EFF0 data bytes fill
 PY
 gd_mutant() {   # name, source file name (in $H), sed expression
   local name="$1" src="$2" expr="$3" bad="$T/guard/mut_$1.${2##*.}" list=()
-  sed -e "$expr" "$H/$src" > "$bad"
-  cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  sed -e "$expr" "$(hp "$src")" > "$bad"
+  cmp -s "$bad" "$(hp "$src")" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   if [ "${src##*.}" = h ]; then
     # a quoted include looks in the includer's own folder first: the mutated header goes with copies of everything that includes it
     local d="$T/guard/inc_$name"; mkdir -p "$d"
-    for f in guard.h guardimg.h txu.h cor.h fileops.h guard.cc flashfw.cc; do cp "$H/$f" "$d/$f"; done
+    for f in guard.h guardimg.h txu.h cor.h fileops.h guard.cc flashfw.cc; do cp "$(hp "$f")" "$d/$f"; done
     cp "$bad" "$d/$src"
     c++ -std=gnu++14 -w -I"$d" "${INC[@]}" -o "$T/guard/mut_$name" "$TST" "$d/guard.cc" "$d/flashfw.cc" "$T/sha256.o" 2>&1
   else

@@ -1,5 +1,5 @@
-# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build). The base is the SDK package's. `hostsdk` holds the D3 rows placed in the SDK
-# until their files are moved into the base (D3, the moves of section 5).
+# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build). The base is the SDK package's (the D3 rows of the SDK are in
+# coreapp/src since the moves of section 5). `hostsdk` is the temporary library of the web UI (webui.cc, webnet.cc: D2 "no sub-app" and D3 "sub-app" disagree, open for Alex, section 5).
 [app]
 name = "host"
 # D11.6: the host's own app: no descriptor and no record, and its own ultimate_main (hostapp.cc, hostui.cc) in place of the base's start (D11.1)
@@ -13,7 +13,7 @@ blobs = ["recovery_slot.app"]
 [[library]]
 name = "bootmenu"
 sources = ["cfwicon.cc", "coreboot.cc", "directboot.cc", "discover.cc", "host_core.cc", "host_core_cfgov.cc", "host_core_flow.cc", "host_core_model.cc", "host_core_nav.cc", "host_core_rows.cc", "host_core_ui.cc", "hostui.cc", "menukeys.cc", "menurows.cc", "menusnap.cc", "ovtext.cc", "srcverify.cc", "startcheck.cc", "startfile.cc"]
-headers = ["bootcfg.h", "cfw_icons.h", "cfwicon.h", "configlist.h", "cor.h", "coreboot.h", "directboot.h", "discover.h", "handover.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_ui.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h"]
+headers = ["cfw_icons.h", "cfwicon.h", "coreboot.h", "directboot.h", "discover.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_ui.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h"]
 
 [[library]]
 name = "esp32"
@@ -34,13 +34,13 @@ headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "f
 
 [[library]]
 name = "hostcore"
-sources = ["hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostlog_diag.cc"]
-headers = ["host_core_flow_util.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostmodel.h"]
+sources = ["host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "hostreport.cc", "hostreport_live.cc", "hostzip_board.cc"]
+headers = ["host_core_flow_fileops.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostreport.h", "hostreport_live.h", "hostzip_board.h"]
 
 [[library]]
 name = "hostsdk"
-sources = ["fileops.cc", "ftpstate_board.cc", "host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostcfg.cc", "hostcfg_io.cc", "hostfs.cc", "hostreport.cc", "hostreport_live.cc", "hostvideo.cc", "hostvideo_board.cc", "hostzip_board.cc", "webnet.cc", "webui.cc"]
-headers = ["bugreport.h", "fileops.h", "ftpstate.h", "host_core_flow_fileops.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "hostcfg.h", "hostfs.h", "hostreport.h", "hostreport_live.h", "hostvideo.h", "hostzip_board.h", "listwin.h", "lv_conf.h", "menu_pictos.h", "semver.h", "sha256.h", "webnet.h", "webui.h", "wifinet.h"]
+sources = ["webnet.cc", "webui.cc"]
+headers = ["webnet.h", "webui.h"]
 
 [[library]]
 name = "install"
@@ -50,10 +50,8 @@ headers = ["host_core_cm.h"]
 [[library]]
 name = "media"
 sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
-headers = ["fatwalk.h", "ffconf.h", "fmt.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h", "mediasniff.h", "mediaui.h"]
+headers = ["fatwalk.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
 
-# T239.6 S1 (tools/check_host_placement.py): the files of host-app/software/hostapp that no library holds. `base`: in the SDK's base already (the core app compiles them, D3), `retire`: only the old build
-# has them (D8, D11.5), deleted with it at the cut-over
+# T239.6 S1 (tools/check_host_placement.py): the files of host-app/software/hostapp and host/app/lib that no library holds. `retire`: only the old build has them (D8, D11.5), deleted with it at the cut-over
 [placement]
-base = ["bootcfg.cc", "bugreport.cc", "configlist.cc", "cor.cc", "handover.cc", "mediasniff.cc", "mediaui.cc", "sha256.c", "wifinet.cc"]
-retire = ["hostlibslot.cc", "hostlog.cc"]
+retire = ["ffconf.h", "hostlibslot.cc", "hostlog.cc"]

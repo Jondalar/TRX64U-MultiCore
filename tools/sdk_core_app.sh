@@ -18,8 +18,7 @@ nolink=""; [ "${4:-}" != "--no-link" ] || nolink=1
 tgz="$(cd "$(dirname "$tgz")" && pwd)/$(basename "$tgz")"
 RV="${RV_PREFIX:-riscv32-unknown-elf-}"
 app="$ROOT/cores/$core/app"
-# T239.6: the host is a core too (D1): its TOML B is host/app/sdk.toml (D4), it has no menu record (kind = "host"), its libraries are in host/app/lib and, until the files of D3 are moved there,
-# in host-app/software/hostapp; SDK_APP_SRC names more source directories (a blob such as the recovery slot image is built by the tree's own make)
+# T239.6: the host is a core too (D1): its TOML B is host/app/sdk.toml (D4), it has no menu record (kind = "host"), its libraries are in host/app/lib; SDK_APP_SRC names more source directories (a blob such as the recovery slot image is built by the tree's own make)
 host=""
 if [ "$core" = host ]; then host=1; app="$ROOT/host/app"; [ -f "$app/sdk.toml" ] || { echo "sdk_core_app: host/app has no sdk.toml" >&2; exit 1; }
 else [ -f "$app/sdk.toml" ] && [ -f "$app/desc.toml" ] || { echo "sdk_core_app: cores/$core/app has no sdk.toml and desc.toml" >&2; exit 1; }; fi
@@ -35,6 +34,13 @@ P="$(echo "$W"/trx64-sdk-*)"
 for f in tools/app_build.py tools/libtab.py tools/descrec.py mk/appbuild.mk mk/appflags.mk gateware/shared.toml gateware/host.toml base/SIZED.txt base/linker.x lib/libtrxbase.a; do
   [ -f "$P/$f" ] || fail "the package lacks $f"
 done
+# T239.6 S2: the archives this app links are the package's (one base for every app): their sha256 are written beside the app, and compared with the reference of the SDK lane when SDK_ARCHIVES_REF names it
+( cd "$P/lib" && sha256sum ./*.a ) > "$out/$core.archives" || fail "the sha256 of the package's archives"
+[ -s "$out/$core.archives" ] || fail "the package has no archive in lib/"
+if [ -n "${SDK_ARCHIVES_REF:-}" ]; then
+  [ -s "$SDK_ARCHIVES_REF" ] || fail "SDK_ARCHIVES_REF ($SDK_ARCHIVES_REF) is empty or missing"
+  cmp -s "$SDK_ARCHIVES_REF" "$out/$core.archives" || { diff "$SDK_ARCHIVES_REF" "$out/$core.archives" >&2 || true; fail "S2: the archives $core links are not the ones of the SDK lane"; }
+fi
 # the record of the core against the sizes of its TOML B; the TOML A names its registers by block.property (descrec resolves them), the maps are the package's
 args=(--sdk "$P" --toml-b "$app/sdk.toml" --out "$W/out" --src "$app/lib")
 if [ -z "$host" ]; then
@@ -67,5 +73,11 @@ cp "$W/out/app.map" "$out/$core.map"
 # T239.5 (the emulator step of a core lane): the ELF of the link, whose symbols ue2emu reads for the app (tests/coreapp/emu/core_round.sh)
 [ -s "$W/out/app.elf" ] || fail "app.elf missing"
 cp "$W/out/app.elf" "$out/$core.elf"
+if [ -n "$host" ]; then
+  # T239.6 (T221): the version fields. The package's gitinfo.c is the base's, whose own component is coreapp; the host app's is hostapp (host-app/version.toml), as the old build compiled it in. The field TRXVSTAMP of the
+  # image and of its ELF takes it here (ci/package.sh patches it again with the run's version, as it does the host gateware (TRXHSTAMP) and bundle (TRXBSTAMP) fields, which must be in the image too)
+  for m in TRXVSTAMP TRXHSTAMP TRXBSTAMP; do [ -n "$(python3 -I "$ROOT/tools/stamp_version.py" read "$out/$core.app" --marker "$m")" ] || fail "no $m field in the host image: ci/package.sh could not stamp it"; done
+  python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/$core.app" "$out/$core.elf" --marker TRXVSTAMP --version "$("$ROOT/ci/version.sh" hostapp)" >/dev/null || fail "the TRXVSTAMP field of the host image"
+fi
 blocks="$({ tr '\n' ' ' < "$W/out/blocks.txt"; } 2>/dev/null || true)"
 echo "sdk_core_app: ok: $core: $(wc -c < "$out/$core.app" | tr -d ' ') bytes from trx64-sdk-$(sed -n 's/^sdk //p' "$P/VERSION"), blocks: ${blocks:-the TOML A}, link map checked"
