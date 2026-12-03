@@ -11,8 +11,7 @@ RAM/misc:  gen_ram.vhd (Peter Wendrich, syntiac), dpram.vhd, CEGen.vhd (MiSTer)
 Terms (from the file headers; read them in the files): John Kent's CPU and PIA files are under the GNU GPL.
 Dar's machine files state educational use only, no redistribution of a synthesized file together with
 ROMs, and no redistribution of the ROMs in any form. This repository and the .cor carry no ROM: the
-user supplies defender.rom on the stick. The maintainers should confirm that Dar's terms are acceptable
-for the release package (the same question as other Dar/MiSTer arcade ports).
+user supplies defender.rom on the stick.
 
 Not vendored: the MiSTer top (Arcade-Defender.sv), its PLL, HPS I/O, MRA files, hiscore, the
 Mayday / Colony 7 / Jin variants' ROM tables (the machine file still decodes them; unused here).
@@ -59,6 +58,7 @@ Licence position and provenance (added 2026-12-01; per-file details in /PROVENAN
 - This core is for non-commercial use, under the terms of Dar (darfpga) quoted in /DAR-NOTICE.
 - No ROM is in this repository, the CI artefacts or a .cor (tools/check_no_roms.sh checks it).
 Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.
+We respect Dar's work: his files are used with their source commit (Arcade-Defender_MiSTer 041e62c) named and our changes listed, and his terms are reproduced word for word in DAR-NOTICE. Dar was asked by e-mail and has not answered. If Dar (or the rights holder) wants this core taken offline, please contact us (issue tracker of Jondalar/TRX64U-MultiCore) and we remove it as soon as possible.
 
 
 Terms of Dar for the machine files (a verbatim copy of cores/defender/DAR-NOTICE, so that the notice that travels with the .cor holds them; T282)

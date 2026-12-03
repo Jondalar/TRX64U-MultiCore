@@ -34,7 +34,7 @@ Williams Defender (1980), ported from MiSTer-devel Arcade-Defender_MiSTer (041e6
 | S5 | P3 | the descriptor is data: `desc.toml` compiles to the record and equals the compiled descriptor; its tests run from TOML B | `test descgen`, `test desc`, `test memops`, `test uicover`, `test keywalk`, `test hotkeys`, `test defender` PASS; matrix steps 8-10 |
 | S6 | P4 | the app takes `defender.rom` (36,864 bytes) from `cores/defender/roms/` through the generic ROM request; a wrong size is refused with a message; the image is read back | `test defender` (put_rom against a register model), `test romreq`, `ROMS.txt` |
 | S7 | P4, P5 | no ROM in the tree, the CI or the package | `tools/check_no_roms.sh`, `check_no_rom.py`, `check_package_layout.py` |
-| S8 | P5 | `DAR-NOTICE` and the permission row are in the package | package listing (decision Q1 open) |
+| S8 | P5 | `DAR-NOTICE` and the permission row are in the package | package listing (D10) |
 | S9 | P6 | menus in ue2emu look right: F5 tab "DEFENDER" and "Input", F8 | `tools/ui_emu.sh` pictures, ux-specialist PASS |
 | S10 | P6 | logo, sims entry, manual 11.x, release notes, `CORES.md` consistent | `check_todo.py`, `check_core_id.py`, `release_notes_mc.py`, `gen_roms_txt.py` |
 | S11 | P7 | on the board: joystick, the five Defender buttons, sound | by hand, Alex (the real ROM set cannot be in a bench) |
@@ -52,11 +52,11 @@ Decided 2026-12-03 by the coordinating session as architect (dated here, so Alex
 - **D7 (Q4)** "Flip picture" gets `group = "video"`: the core has no F5 tab of its own (ux-review R3), F5 shows the tabs Video and Input. A generic row "Joystick ports" (Normal / Swapped, group input, `apply = "pad.port"`, as the SNES) is in; no code of the core, nothing in `coreapp/`. Note: the gateware ORs both C64 joystick ports and both pad words (`def_inputs`), so the row changes no behaviour of this machine; it is the same item in the same place as in every core (R4).
 - **D8 (Q3)** Rick's hardware-tested default stays (A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin).
 - **D9 (Q2)** `order = 24`, provisional.
-- **D10 (Q1)** The licence of the `.cor` (Dar's non-commercial terms in public packages) is with Alex. The feature branch is pushed (Rick's PR #210 already shows the files publicly; pre-releases publish only from `main` or a tag); nothing of Defender goes to `main` before Alex decides.
+- **D10 (Q1)** Decided by Alex, 2026-12-03 (translated): "Ok, Dar does not answer e-mails asking. Into the provenance the same caveat as for the rest: 'we respect Dar's work, commit, changes, etc.' and 'if it should be taken offline, please get in touch, then we do that asap'." So the Defender `.cor` may go into our public packages. The caveat is in `PROVENANCE.md` (row of the Defender), `cores/defender/PROVENANCE.md` and the delivered `rtl/NOTICE`.
 
 ## §4 Out (decided with Alex beforehand)
 
-Nothing yet. Open with Alex: Q1 (licence of the `.cor`; nothing of Defender on `main` before his decision), Q2 (the final boot menu place; 24 is provisional). Q3 and Q4 are decided (D7, D8).
+Nothing yet. Open with Alex: Q2 (the final boot menu place; 24 is provisional). Q3 and Q4 are decided (D7, D8).
 
 ## §5 Build notes
 
@@ -65,7 +65,7 @@ Nothing yet. Open with Alex: Q1 (licence of the `.cor`; nothing of Defender on `
 - Not in the tree before: `register_defender.py`, `coreapp/cores/defender.cc` (PROVENANCE and README named them): stale lines fixed. PROVENANCE keeps three `TODO(user)` lines (commit of the copied host files, `check_no_roms.sh` hashes): Rick's to confirm.
 - README said "not yet run in Vivado or on the C64U", PR body says hardware-tested at 0.2.0: README corrected. Not built on the 0.3 host by anyone yet (S2 open until the matrix run).
 - `def_regs.vhd` had no generated constants block (T264 S2): converted by `toml_a_gen.py convert` (offsets unchanged).
-- Licence: `rtl/NOTICE` itself says "maintainers should confirm Dar's terms are acceptable for the release package" = Q1, open. The .cor holds a synthesised Dar machine without ROM; Dar: "Do not redistribute synthetized file with roms" (no ROM in it), "Educational use only". Carried: `ci/lane.sh` delivers only `rtl/NOTICE`, so DAR-NOTICE's text and the permission line are appended to `rtl/NOTICE`.
+- Licence: `rtl/NOTICE` itself says "maintainers should confirm Dar's terms are acceptable for the release package" = Q1, decided by D10 (that sentence is removed from the NOTICE). The .cor holds a synthesised Dar machine without ROM; Dar: "Do not redistribute synthetized file with roms" (no ROM in it), "Educational use only". Carried: `ci/lane.sh` delivers only `rtl/NOTICE`, so DAR-NOTICE's text and the permission line are appended to `rtl/NOTICE`.
 - Alex's permission covers only his own files; Kent GPL files keep their licences.
 - ROM: size check only (36,864), no content check; a wrong image plays garbage rather than being refused.
 - No "Joystick ports" setting (the NES has one); both C64 joystick ports feed the machine.
@@ -87,4 +87,4 @@ Nothing yet. Open with Alex: Q1 (licence of the `.cor`; nothing of Defender on `
 - Left: DAR-NOTICE and its copy in `rtl/NOTICE` have no drift check (no new CI infrastructure); `CORES.md` is a pointer to the wiki, the Defender wiki entry is Alex's.
 
 ### Hand-over
-Done: S1, S3-S7 (units), S9 (simulator pictures; ue2emu after the .cor), S10; Q1-Q4 handled (D7-D10), local lint/riscv/test green. Next: review agent on `origin/integration...core-defender`, one push when `gh run list` is idle, watch the matrix incl. Vivado (`=== core defender: WNS`), check DAR-NOTICE in the delivered NOTICE, fetch the .cor + sha256, ue2emu pictures + ux-specialist. Open with Alex: Q1 licence of the .cor (nothing on main before), Q2 final order. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.
+Done: S1, S3-S7 (units), S9 (simulator pictures; ue2emu after the .cor), S10; Q1-Q4 handled (D7-D10), local lint/riscv/test green. Next: review agent on `origin/integration...core-defender`, one push when `gh run list` is idle, watch the matrix incl. Vivado (`=== core defender: WNS`), check DAR-NOTICE in the delivered NOTICE, fetch the .cor + sha256, ue2emu pictures + ux-specialist. Open with Alex: Q2 final order. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.

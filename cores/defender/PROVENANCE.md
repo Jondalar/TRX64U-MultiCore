@@ -46,6 +46,8 @@ GPL-3.0-or-later for what we wrote and for the files adapted from the host proje
 (educational / non-commercial, no ROMs); mixing them with GPL-3 files is, strictly, a licence conflict that the host's author offers to resolve with a
 one-line permission for the files he wrote. He granted it; see "Permission from Alex Damhuis" below. Kent's CPU and PIA files are GPL.
 
+We respect Dar's work: his files are used with their source commit (Arcade-Defender_MiSTer 041e62c) named and our changes listed, and his terms are reproduced word for word in DAR-NOTICE. Dar was asked by e-mail and has not answered. If Dar (or the rights holder) wants this core taken offline, please contact us (issue tracker of Jondalar/TRX64U-MultiCore) and we remove it as soon as possible.
+
 ## Permission from Alex Damhuis (2026-12-01)
 
 Alex Damhuis, author of TRX64U-MultiCore, gave permission in writing (private channel, 2026-12-01) to use the
