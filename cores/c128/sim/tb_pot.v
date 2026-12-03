@@ -62,10 +62,12 @@ module tb_pot;
   always @(posedge clk) begin pc_s1 <= cmp_board; pc_s2 <= pc_s1; end
   pot_pins pot_pin_drv (.clk(clk), .dis(pot_dis), .pins(8'h31), .dis_o(dis_o), .dis_en(dis_en), .adj_o(adj_o), .adj_en(adj_en));
 
+  // T269 D3 / the USB mouse as a 1351: POT_MODE b0, the joystick swap (port2) and the two values, as the app and layer2_c128.v drive them
+  reg gen_mode = 1'b0, gen_p2 = 1'b0; reg [7:0] gen_x1 = 8'hFF, gen_y1 = 8'hFF;
   pot_port #(.VC20(0)) pot_port_0 (
     .clk(clk), .cyc(strobe), .dis_i(pot_dis),
     .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pc_s2), .btn(2'b00),
-    .mode(1'b0), .x1(8'd0), .y1(8'd0),
+    .mode(gen_mode), .port2(gen_p2), .x1(gen_x1), .y1(gen_y1),
     .charged({sid_pot_y, sid_pot_x}), .dis(), .potx(), .poty());
 
   integer fails = 0;
@@ -168,6 +170,41 @@ module tb_pot;
     cycles(412); rdboth(rx, ry);                               // 512 cycles after the change
     check("case4 X follows within 512 cycles", rx, 191);
     check("case4 Y follows within 512 cycles", ry, 64);
+    // ---- case 6: the USB mouse's generator on port 1 (POT_MODE b0, no swap): the SID loads exactly the values; the comparator behind it is ignored
+    cia1_ddra = 8'hC0; cia1_pa_out = 8'h40;
+    gen_x1 = 8'd100; gen_y1 = 8'd60; gen_mode = 1'b1;
+    setN(200, 30, 150, 90);                      // a real device in each port, not what the SID must read from port 1
+    cycles(1200); rdboth(rx, ry);
+    check("case6 gen port1 POT X (x1 100)", rx, 100);
+    check("case6 gen port1 POT Y (y1 60)", ry, 60);
+    for (ri = 1; ri <= 253; ri = ri + 126) begin
+      gen_x1 = ri; gen_y1 = 254 - ri;
+      cycles(1200); rdboth(rx, ry);
+      check("case6 gen range POT X", rx, ri);
+      check("case6 gen range POT Y", ry, 254 - ri);
+    end
+    gen_x1 = 8'd0; gen_y1 = 8'd255;
+    cycles(1200); rdboth(rx, ry);
+    check("case6 gen value 0 reads 0", rx, 0);
+    check("case6 gen value 255 reads 255", ry, 255);
+    gen_x1 = 8'd100; gen_y1 = 8'd60;
+    cia1_pa_out = 8'h80;                         // port 2 selected: the real device, not the mouse
+    cycles(1200); rdboth(rx, ry);
+    check("case6 gen is not on port 2, POT X (X2 N=150)", rx, 150);
+    check("case6 gen is not on port 2, POT Y (Y2 N=90)", ry, 90);
+    // ---- case 7: the same with the joystick swap: the generator is port 2's, port 1 reads its real device
+    gen_p2 = 1'b1;
+    cycles(1200); rdboth(rx, ry);
+    check("case7 swap gen port2 POT X (x1 100)", rx, 100);
+    check("case7 swap gen port2 POT Y (y1 60)", ry, 60);
+    cia1_pa_out = 8'h40;
+    cycles(1200); rdboth(rx, ry);
+    check("case7 swap port1 real device, POT X (X1 N=200)", rx, 200);
+    check("case7 swap port1 real device, POT Y (Y1 N=30)", ry, 30);
+    gen_mode = 1'b0; gen_p2 = 1'b0; setN(100, 60, 150, 90);
+    cycles(1200); rdboth(rx, ry);
+    check("case7 mode off: port 1 reads the comparators again, POT X", rx, 100);
+    check("case7 mode off: POT Y", ry, 60);
     // ---- case 5: the pins
     cycles(1200);
     $display("INFO case5 skew pot_dis -> dis_o: discharge %0d clk, count %0d clk (1 machine cycle = %0d clk)", sk_r, sk_f, CPC);

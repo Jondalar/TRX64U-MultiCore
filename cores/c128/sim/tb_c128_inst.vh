@@ -183,6 +183,7 @@
         .pot_cmp(pot_cmp),
         .pot_dis(pot_dis),
         .pot_mode(pot_mode),
+        .pot_port2(pot_port2),
         .pot_x1(pot_x1),
         .pot_y1(pot_y1),
         .vdc_rgbi(vdc_rgbi),

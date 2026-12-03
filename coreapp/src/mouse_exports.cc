@@ -3,7 +3,7 @@
 #include "mouse_api.h"
 #include "mousesink.h"
 
-static const MouseApi g_mouse = { sizeof(MouseApi), mouse_sink_configure, mouse_sink_reset, mouse_sink_pace, mouse_sink_set_sensitivity, mouse_sink_set_acceleration, mouse_sink_scaling };
+static const MouseApi g_mouse = { sizeof(MouseApi), mouse_sink_configure, mouse_sink_reset, mouse_sink_pace, mouse_sink_set_sensitivity, mouse_sink_set_acceleration, mouse_sink_scaling, mouse_sink_set_enabled };
 
 const void *mouse_table(void)
 {

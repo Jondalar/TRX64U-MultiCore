@@ -151,6 +151,14 @@ static int op_mouse_accel(CoreCtx *, const OpArgs &a, OpOut &)
     return OPE_OK;
 }
 
+static int op_mouse_mode(CoreCtx *, const OpArgs &a, OpOut &)
+{
+    if (const MouseApi *m = mouse_lib()) {
+        m->set_enabled(a.i(0));
+    }
+    return OPE_OK;
+}
+
 static int op_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     o.more = engines_poll(c);
@@ -167,6 +175,8 @@ static const ArgSpec led_args[] = { ARG_ENUM("value", led_values, 2) };
 static const ArgSpec mouse_sens_args[] = { ARG_INT("value", 1, 16) };
 static const char *const mouse_accel_values[] = { "Off", "Adaptive" };
 static const ArgSpec mouse_accel_args[] = { ARG_ENUM("value", mouse_accel_values, 2) };
+static const char *const mouse_mode_values[] = { "Off", "On" };
+static const ArgSpec mouse_mode_args[] = { ARG_ENUM("value", mouse_mode_values, 2) };
 static const ArgSpec put_args[] = { ARG_BLOB("data") };
 
 // T192.3 (the controller's "Return to host menu", menutree.cc FixedDef::pre_op): the media are written back first; one that cannot be written back keeps the core.
@@ -190,6 +200,7 @@ void engines_register(OpRegistry &r)
     r.add_op("led.load", led_args, 1, op_led_load);
     r.add_op("mouse.sens", mouse_sens_args, 1, op_mouse_sens);
     r.add_op("mouse.accel", mouse_accel_args, 1, op_mouse_accel);
+    r.add_op("mouse.mode", mouse_mode_args, 1, op_mouse_mode);
     r.add_op("media.poll", 0, 0, op_poll);
     r.add_op("media.flush_for_core", 0, 0, op_flush_for_core);
 }

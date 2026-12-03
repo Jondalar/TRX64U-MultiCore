@@ -30,7 +30,7 @@ name = "c128"
 sources = ["c128.cc"]
 headers = ["c128_keys.h", "c128_prg.h", "c128_regs.h", "hk_defaults.h", "drive_rom_pick.h", "rom_pick_util.h"]
 needs = ["cbm1541", "cbmprg", "cbmrun", "newfile", "mouse"]
-tests = { unit = ["c128"], service = ["c128_descgen", "c128_mounts", "c128_romreq", "c128_report"], ui = ["c128pic", "c128_desc", "c128_hotkeys", "c128_ledcores", "c128_joyswap", "c128_keywalk"], api = ["c128_uicover"] }
+tests = { unit = ["c128"], service = ["c128_descgen", "c128_mounts", "c128_romreq", "c128_report"], ui = ["c128pic", "c128_desc", "c128_hotkeys", "c128_ledcores", "c128_joyswap", "c128_usbmouse", "c128_keywalk"], api = ["c128_uicover"] }
 
 [[library]]
 name = "cbm1541"

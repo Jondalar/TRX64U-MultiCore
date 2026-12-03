@@ -13,7 +13,8 @@
 
 // pot_port: VC20 = 0, a SID core. The SID counts and loads its POT registers itself (sid_pot.sv); this module gives it the pot inputs.
 //   charged[0] (POT X) = btn[0] | sel1 & (mode ? generator X : cmp[1]) | sel2 & cmp[2], charged[1] (POT Y) the same with btn[1], cmp[0], cmp[3].
-//   The generator (POT_MODE b0, the USB mouse as a 1351 on port 1): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
+//   The generator (POT_MODE b0, the USB mouse as a 1351; port 1, or port 2 while `port2` = the joystick swap is set, as the mouse's buttons follow the
+//   swap too): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
 //   charged = g > value. sid_pot.sv takes the strobe two clocks after cyc (sid_api start, voice_cycle 1) and loads its 8-bit count P when
 //   charged: g is P + 1 then, so the SID loads exactly `value` (P = value is the first count with P + 1 > value); value 0xFF never charges
 //   and the SID's own count end loads 0xFF. POT_X1 / POT_Y1 come from another clock: they are taken during the discharge phase only, so a
@@ -32,6 +33,7 @@ module pot_port #(
     input  wire [3:0] cmp,          // the comparators Y1 X1 X2 Y2, synchronised to clk; 1 = the line is above the threshold
     input  wire [1:0] btn,          // {Y, X}: a source that pulls the line itself (a USB pad's second and third button), 1 = charged
     input  wire       mode,         // POT_MODE b0, other clock (quasi-static)
+    input  wire       port2,        // the generator is port 2's, not port 1's: the joystick swap (c128_joyswap.v), other clock (quasi-static)
     input  wire [7:0] x1,           // POT_X1, other clock
     input  wire [7:0] y1,           // POT_Y1, other clock
     output wire [1:0] charged,      // {Y, X} to the SID's pot inputs (VC20 = 0)
@@ -40,13 +42,15 @@ module pot_port #(
     output reg  [7:0] poty = 8'hFF
 );
 generate if (VC20 == 0) begin : sid
-    (* ASYNC_REG = "TRUE" *) reg [16:0] ov_s1 = 17'd0;
+    (* ASYNC_REG = "TRUE" *) reg [17:0] ov_s1 = 18'd0;
     (* ASYNC_REG = "TRUE" *) reg        mode_s = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg        port2_s = 1'b0;
     reg  [7:0] vx = 8'hFF, vy = 8'hFF;
     reg  [7:0] g = 8'd0;
     always @(posedge clk) begin
-        ov_s1  <= {mode, y1, x1};
-        mode_s <= ov_s1[16];
+        ov_s1   <= {port2, mode, y1, x1};
+        mode_s  <= ov_s1[16];
+        port2_s <= ov_s1[17];
         if (dis_i) begin
             vx <= ov_s1[7:0];
             vy <= ov_s1[15:8];
@@ -56,8 +60,10 @@ generate if (VC20 == 0) begin : sid
     end
     wire gx = g > vx;
     wire gy = g > vy;
-    assign charged[0] = btn[0] || (sel1 && (mode_s ? gx : cmp[1])) || (sel2 && cmp[2]);
-    assign charged[1] = btn[1] || (sel1 && (mode_s ? gy : cmp[0])) || (sel2 && cmp[3]);
+    wire gen1 = mode_s && !port2_s;
+    wire gen2 = mode_s && port2_s;
+    assign charged[0] = btn[0] || (sel1 && (gen1 ? gx : cmp[1])) || (sel2 && (gen2 ? gx : cmp[2]));
+    assign charged[1] = btn[1] || (sel1 && (gen1 ? gy : cmp[0])) || (sel2 && (gen2 ? gy : cmp[3]));
     assign dis = dis_i;
     always @(posedge clk) begin
         potx <= 8'hFF;

@@ -14,6 +14,7 @@ uint8_t vx_sent, vy_sent, mode_sent;          // what the core's POT_X1, POT_Y1 
 uint32_t last_ms;
 bool first = true;
 int g_sens = -1, g_acc = -1;                 // -1: not set
+bool g_on = true;                            // T269 mouse.mode: false = the USB mouse does nothing in this core
 
 struct Guard {
     Guard() { if (crit) crit->enter(); }
@@ -49,7 +50,7 @@ bool pot_pace(CoreCtx *c, const MouseSinkSpec *m)
         y = pot_y;
     }
     uint8_t vx = 0xFF, vy = 0xFF;
-    bool on = g_lines->lines(x, y, now, first, &vx, &vy);
+    bool on = g_lines->lines(x, y, now, first, &vx, &vy) && g_on;
     bool wrote = false;
     if (on && (first || mode_sent != 1 || vx != vx_sent || vy != vy_sent)) {
         c->io->wr(m->reg_dx, vx);
@@ -106,6 +107,15 @@ void mouse_sink_set_acceleration(int value)
     g_acc = value ? 1 : 0;
 }
 
+void mouse_sink_set_enabled(int on)
+{
+    g_on = on != 0;
+    if (!g_on && g_pots && pot_joy != 0x1F) {
+        pot_joy = 0x1F;
+        g_pots->buttons(pot_joy);                     // a button held while the mouse is switched off is released
+    }
+}
+
 bool mouse_sink_scaling(int cfg_key, int *value)
 {
     int v = cfg_key == 0x5D ? g_sens : (cfg_key == 0x5E ? g_acc : -1);
@@ -128,8 +138,8 @@ void mouse_sink_configure(const MouseSinkSpec *spec)
 
 void mouse_sink_motion(int dx, int dy, uint8_t buttons)
 {
-    if (!g_spec) {
-        return;                                       // the core has no mouse sink
+    if (!g_spec || !g_on) {
+        return;                                       // the core has no mouse sink, or the person switched the mouse off (mouse.mode)
     }
     if (g_spec->kind == MOUSE_POT1351) {
         // the driver's own rule (HidMouseInterpreter::applyRelativeMotion): X adds, Y subtracts; the position wraps

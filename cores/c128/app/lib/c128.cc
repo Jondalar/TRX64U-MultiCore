@@ -104,6 +104,7 @@ static const uint32_t autot_ms[] = { 500, 1000, 2000, 3000 };
 #define AUTOT_DEF 1
 
 static const char *const joy_names[]   = { "Normal", "Swapped" };
+static const char *const mouse_names[] = { "Off", "1351 (Joystick ports)" };    // T269 D8
 static const char *const dset_names[]  = { "Off", "External datasette" };
 // T140 D24: the System Mode, the four the C64 Ultimate offers (the System Mode setting of its menu): the VIC's line and frame, the machine's clock and the colour standard of the
 // analogue output (cores/c128/mono/c128_avout.v) follow it. Values in the order of t_video_mode.
@@ -113,12 +114,13 @@ static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" 
 // takes {b5 != b0, b0} as the mode: PAL 63 cycles 0, NTSC 65 cycles 1, PAL-60 65 cycles 2, NTSC-50 63 cycles 3.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[12 + CBM1541_NSETTINGS] = {
+static const Setting settings[13 + CBM1541_NSETTINGS] = {
     { KEY_D4080, d4080_names, 2, 0, WHEN_RESET, "c128.set_d4080", 0, 0, 0, 0, 0, "40/80 DISPLAY" },
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
     { KEY_AUTOT, autot_names, 4, AUTOT_DEF, WHEN_LIVE, "c128.set_auto_time", 0 },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c128.set_joy", 0, 0, "input" },
+    { "USB Mouse", mouse_names, 2, 1, WHEN_LIVE, "mouse.mode", 0, 0, "input", 0, 0, "USB mouse as" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, "c128.set_dset", 0 },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c128.set_sysmode", 0 },
     { KEY_ROMSET, romset_names, 2, 0, WHEN_RESET, "c128.set_romset", 0 },
@@ -1203,7 +1205,7 @@ static const ReportReg c128_report_regs[40] = {
 };
 
 // T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while the
-// SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7). The USB mouse is a 1351 on port 1 (port 2 while Joystick ports is Swapped; setting "USB Mouse", operation mouse.mode): the mouse library writes POT_X1 /
 // POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
 static const RegWrite c128_reset_writes[1] = { { C128_POT_PINS, 0x31 } };
 static const MouseSinkSpec c128_mouse = { C128_POT_X1, C128_POT_Y1, C128_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
@@ -1218,7 +1220,7 @@ const CoreDesc c128_desc = {
     "C128 Settings",
     1,
     roms, 9,
-    settings, 12 + CBM1541_NSETTINGS,
+    settings, 13 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 7,
     media, 1,

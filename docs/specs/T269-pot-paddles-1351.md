@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): BUILT 11-28 (branch t269): c128, c64scpu, vc20 POT + USB mouse as 1351, checks only; open: full build (P6), board S1-S7
+Open (one line, as in the TODO table): BUILT 11-28; 12-03: C128 row USB mouse as 1351 (port = Joystick ports) built, board open
 
 ---
 
@@ -68,6 +68,7 @@ The core app's mouse library takes every report (`coreapp/src/mouse_board.cc:38`
 - **P3** VC-20: POTX/POTY are constants.
 - **P4** A USB mouse as a 1351 in the SID cores: the position has no receiver.
 - **P5** What works today keeps working: nothing plugged reads 255; a USB pad's buttons B/X on the POT lines (`vendor/icepi/c64_keyboard.v:383-384`).
+- **P7** (Alex, 2026-12-03) The C128 has no row to choose the USB mouse as a 1351, and no way to put it on port 2.
 - **P6** Room and timing: the C128 is at Slice 8,122 of 8,150 (99.7 %, `T257` §"Last measured").
 
 ## §2 Scenarios — what proves it is solved
@@ -84,6 +85,11 @@ Board steps for Alex or the tester (Alex, 2026-11-28: no test benches for this).
 | S5 | P3 | VC-20, paddles in port 1: `10 PRINT PEEK(36872);PEEK(36873):GOTO 10` follows the paddles | board |
 | S6 | P4 | c128 (C64 mode) and c64scpu, a USB mouse and no 1351: the S1 loop changes within $00-$7F; GEOS (1351 driver) moves the pointer; left button selects | board (Alex's USB mouse) |
 | S7 | P5 | nothing in port 1: the S1 loop shows a steady value (255 if the empty line stays low, $00 if it rises at once: the level load of `sid_pot.sv:64`, open until measured); a USB pad's B button reads 0 in $D419 while held | board |
+| S9 | P7 | c128, F5 Input tab: the row "USB mouse as" (key `USB Mouse`: Off / 1351) is there once, default 1351, saved with the core's settings and read back after a restart | unit `c128_usbmouse`; ue2emu picture of the tab at 480p / 720p / 1080p; board |
+| S10 | P7 | a mouse report reaches POT_X1 / POT_Y1 and POT_MODE b0 and port 1's buttons while the row is on | unit `c128_usbmouse`; board: C128 BASIC `PRINT POT(1),POT(2)` changes while the mouse moves |
+| S11 | P7 | Off: POT_MODE 0, a held button released, the reports reach neither the pot lines nor the buttons; On brings them back | unit `c128_usbmouse`; board |
+| S12 | P7 | the generator serves port 2 while "Joystick ports" is Swapped: SID POT X / Y of port 2 (`POT(3)`, `POT(4)`) follow the mouse, port 1 reads its own comparators; mode off: both ports read the comparators; the value the SID loads is exactly the one written | bench `c128_pot` (cases 6, 7, the range 0..255, no mutant); board |
+| S13 | P7 | C64 mode, GEOS (csdb release 190963, D64) with its 1351 driver: the pointer follows the USB mouse in both axes, right direction, left button selects | board (Alex) |
 | S8 | P6 | the full build of T259 P6: `=== core c128: WNS` ≥ 0, the same for c64scpu and vc20, no `FAILED` | CI build log |
 
 ## §3 Decision
@@ -120,6 +126,16 @@ The design as proposed:
   from `POT_PINS`. Per core: the top's wiring, the register bytes, the TOML A rows (T264 check).
 - **D7 Built with T259 P6** in one full build (T259 D19).
 
+- **D8 The USB mouse is a row (Alex, 2026-12-03, translated):** "There is NO option under Input to say 'USB mouse as 1351' ... so I cannot use the USB mouse at all. That works
+  with Gideon's 3.15a and 1.2.1 ... it is C++ code in the app, look at what they do and how." and "Build me the C128 core again so that the USB mouse serves as a 1351,
+  selectable." (earlier, on the photo of the F5 Input tab: "That makes no sense ... I can neither say USB mouse = 1351, nor which port."). This replaces Q4's "a menu row only
+  if Alex asks": he asks. Built for the C128 first (the c64scpu and the VC-20 take it by their TOML later): the generic operation `mouse.mode` (mouse library, `MouseApi::set_enabled`),
+  the C128's core setting `USB Mouse` (Off / 1351), group input, default 1351, in `desc.toml` and `c128.cc`. The key is not Gideon's "Mouse Mode": that key belongs to the
+  application (`baseset.h`, `desc_check.cc` refuses it in a core).
+- **D9 The port is the one of "Joystick ports" (parity with Gideon, §5):** his firmware offers no port choice for the mouse; the Joystick Swapper moves the paddle lines (`C64_PADDLE_SWAP`)
+  and the joystick lines together. Here too: the mouse's buttons go to the host's joystick 1, which the swap (`c128_joyswap.v`) turns into the core's port 2, and the generator of
+  `cores/c128/pot_port.v` follows the same bit (`rg_joy` -> `pot_port2`): Normal = port 1, Swapped = port 2. No new register: POT_MODE stays one bit.
+
 ### Open questions for Alex
 
 1. ~~Q1~~ Taken: DIS low + ADJ high (T175 data); a `.cor` re-pack changes it without a Vivado run.
@@ -132,7 +148,10 @@ The design as proposed:
 
 - c264 and pet: the machines have no POT inputs; nothing is built.
 - `trx64u.cor` and `trx64g.cor`: not built in this repository.
-- USB mouse on port 2; overriding port 2.
+- ~~USB mouse on port 2~~ (2026-12-03, D9: the C128's mouse follows "Joystick ports"; the c64scpu and the VC-20 stay port 1). Overriding port 2 independent of the swap: not built (Gideon has none).
+- The mouse wheel as a pointer axis (Gideon's mode "Mouse", `usb_hid.cc:1604-1613`) and the modes Cursor / Mouse + Cursor / Mouse + Wheel: the mouse library hands the sink only dx, dy and the
+  buttons; our menus are keys only, so a mouse that is not a 1351 does nothing (Off). To decide with Alex.
+- A real paddle or 1351 in the physical port 2 with "Joystick ports" Swapped: the comparators are not exchanged (only the generator and the joystick lines follow the swap; Gideon's `C64_PADDLE_SWAP` is not read).
 - Scaling a paddle's range: the board's comparator threshold is not the SID's; values are shown as measured.
 - A real SID in a socket on the same lines (T37): who discharges then is not handled.
 - The diag core's paddle measurement (T175 S4) as a precondition: not needed, D2 makes the pins a register.
@@ -200,3 +219,20 @@ Not proven:
 - The `ifndef SID_REDIP` path (trx_sid): its `pot_dis` drives the generator as well; no core builds it.
 - 2026-12-02 (T277): the C128 reads its own copy `cores/c128/pot_port.v` (TRX64-Ultimate U29 D8, port 1's two lines crossed on the board,
   #146); the c64scpu still reads `cores/c64u/pot_port.v`, the VC-20 its `cores/vc20/pot_port.v`, both in the old order until their pass.
+
+### 2026-12-03 (D8, D9): Gideon's USB mouse, compared, and what was built for the C128
+
+Gideon's software (`vendor/gideon/software`, the code that runs in 3.15a / 1.2.1):
+- Settings, group "Joystick Settings" (`u64/u64_config.cc:3187-3200`): "Joystick Input" = CFG_JOYSWAP (Normal / Swapped / WASD ..., `:281`, `:392`), "Paddle Override" (`:460`, en/dis, default
+  Enabled) = `C64_PADDLE_EN` (`:1305`), "Mouse Mode" (`:396`: Cursor / Mouse / Mouse + Cursor / Mouse + Wheel, default Mouse; modes `io/usb/hid_decoder.h:333-336`), "Mouse Sensitivity" (1..16, 8, `:397`),
+  "Mouse Acceleration" (Off / Adaptive, `:398`), the wheel rows (`:399-400`), "Menu Mouse Navigation", and the two info rows "USB Mouse" / "USB Mouse HID Mode" (`:402-403`).
+- Port: always port 1. `usb_hid_set_mouse1_position` (`io/usb/usb_hid.cc:81`) multiplies the position by 2 (`MOUSE_POT_COUNTS_PER_STEP`, `:79`) and calls `JoystickOutput::setMousePosition`; the pacer
+  (`io/c64/joystick_output.cc`, `mouse_pot_pacer.h`) writes `C64_PADDLE_1_X/Y` (`:132-135`, regs 0x32/0x33) and `C64_MOUSE_EN_1` = a USB mouse is registered (`joystick_output.cc:136`; `usb_hid.cc:337`). The buttons
+  are the port-1 joystick output (`usb_hid.cc:1675-1681`, left = fire 0x10, right = 0x01, middle = 0x02). There is no setting for the mouse's port: "Joystick Input: Swapped" sets `C64_PADDLE_SWAP =
+  CFG_JOYSWAP & 1` (`u64_config.cc:1306`; the gateware that reads it is not in the tree) and swaps the joystick lines (`:1313`), so the mouse moves to port 2 with it.
+- Mode: Cursor sends the motion to the cursor keys only; every other mode feeds the pointer (`hid_decoder.h:431-448`); Mouse also steers the pointer with the wheel (`usb_hid.cc:1604-1613`), Mouse + Wheel
+  gives the wheel to the joystick output (`:1619`). Sensitivity and acceleration scale the report before any of this (`:1462`, `:1497`).
+Here before this change: motion, buttons, pacing (position x 2, `MousePotPacer`) and the on-while-plugged rule were as Gideon's (§5 above); what was missing was the row: the C128 declares no
+`mouse_driver` capability, so the application's "Mouse Mode" (`baseset.cc:24`) is not offered, and nothing else switched the mouse. Sensitivity and acceleration rows were already there (`base.mouse_sens`, `base.mouse_accel`).
+Built: D8 (row `USB Mouse`, `mouse.mode`: `engines.cc`, `mousesink.cc` `g_on`, `mouse_api.h` `set_enabled` appended; `sdk_api.py update`, `ops_amiga1200.txt` +1 line), D9 (`pot_port.v` input `port2`,
+the generator `gen1` / `gen2`; `layer2_c128.v:729` `.pot_port2(rg_joy)`, the port added through `c64_core_c128.v`, `c64_top_c128.v`, the generated `tb_c128_*.vh`).

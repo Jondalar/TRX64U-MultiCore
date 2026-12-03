@@ -85,7 +85,7 @@ names = ["Drive A"]
 reg = "pot.pot_pins"
 value = 0x31
 
-# the USB mouse as a 1351 on port 1 (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
+# the USB mouse as a 1351 on port 1, port 2 while "Joystick ports" is Swapped (the gateware takes the swap bit, pot_port.v; the setting "USB Mouse" switches it off) (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
 # USB mouse is plugged; the buttons go to joystick port 1 (left = fire, right = up). clamp and step are the counters' and unused; the lines are written at most every interval_ms
 [mouse]
 kind = "pot1351"
@@ -394,6 +394,16 @@ key = "Joystick ports"
 group = "input"
 values = ["Normal", "Swapped"]
 apply = "c128.set_joy"
+
+# T269 D8 (Alex, 2026-12-03): the USB mouse as a 1351, selectable. The port is the one of "Joystick ports" (as on Gideon's firmware, where the joystick swap moves the mouse's
+# buttons and its paddle override together): Normal = port 1, Swapped = port 2. The key is not "Mouse Mode": the application owns that key (baseset.h).
+[[core_setting]]
+key = "USB Mouse"
+label = "USB mouse as"
+group = "input"
+values = ["Off", "1351 (Joystick ports)"]
+default = 1
+apply = "mouse.mode"
 
 [[core_setting]]
 key = "Datasette port"

@@ -57,6 +57,7 @@ void mouse_sink_reset();
 // u64_get_usb_hid_config_value (baseset.cc, CFG_MOUSE_SENSITIVITY 0x5D / CFG_MOUSE_ACCELERATION 0x5E) and scales every report before the sink.
 void mouse_sink_set_sensitivity(int value);
 void mouse_sink_set_acceleration(int value);
+void mouse_sink_set_enabled(int on);                // T269: operation mouse.mode; not part of mouse_sink_reset (the person's setting, as the scaling)
 // The value for the driver's key (0x5D, 0x5E); false: nobody has set it (every other core answers from the application's settings, baseset.h) or another key.
 bool mouse_sink_scaling(int cfg_key, int *value);
 // A new process: no value set (tests).
