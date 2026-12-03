@@ -39,7 +39,7 @@ area F5 C128
     setting LED Load Indicator = On | Off (default On, live)
   tab 2 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
-    setting USB mouse as = Off | 1351 (Joystick ports) (default 1351 (Joystick ports), live)
+    setting USB mouse as = 1351 Port 1 | 1351 Port 2 | Off (default 1351 Port 1, live)
 area F8 System (shifted)
   tab 1 System
     heading Actions

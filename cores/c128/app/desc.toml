@@ -85,8 +85,8 @@ names = ["Drive A"]
 reg = "pot.pot_pins"
 value = 0x31
 
-# the USB mouse as a 1351 on port 1, port 2 while "Joystick ports" is Swapped (the gateware takes the swap bit, pot_port.v; the setting "USB Mouse" switches it off) (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
-# USB mouse is plugged; the buttons go to joystick port 1 (left = fire, right = up). clamp and step are the counters' and unused; the lines are written at most every interval_ms
+# the USB mouse as a 1351 on port 1 or port 2 (the setting "USB Mouse", POT_MODE b1; Off writes 0) (the mouse library, mousesink.cc): the board paces the position (MousePotPacer) and the library writes POT_X1 / POT_Y1, and POT_MODE b0 while a
+# USB mouse is plugged, with the buttons in b2 (left = fire) and b3 (right = up) for the core to drive that port with. clamp and step are the counters' and unused; the lines are written at most every interval_ms
 [mouse]
 kind = "pot1351"
 reg_dx = "pot.pot_x1"
@@ -395,14 +395,14 @@ group = "input"
 values = ["Normal", "Swapped"]
 apply = "c128.set_joy"
 
-# T269 D8 (Alex, 2026-12-03): the USB mouse as a 1351, selectable. The port is the one of "Joystick ports" (as on Gideon's firmware, where the joystick swap moves the mouse's
-# buttons and its paddle override together): Normal = port 1, Swapped = port 2. The key is not "Mouse Mode": the application owns that key (baseset.h).
+# T269 D8, D10 (Alex, 2026-12-03): the USB mouse as a 1351, selectable, with a port of its own (independent of "Joystick ports"): Port 1, Port 2 or Off. The gateware masks every joystick
+# source on that port and the mouse's buttons drive it (POT_MODE b2 / b3, the core's top). The key is not "Mouse Mode": the application owns that key (baseset.h).
 [[core_setting]]
 key = "USB Mouse"
 label = "USB mouse as"
 group = "input"
-values = ["Off", "1351 (Joystick ports)"]
-default = 1
+values = ["1351 Port 1", "1351 Port 2", "Off"]
+default = 0
 apply = "mouse.mode"
 
 [[core_setting]]

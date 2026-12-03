@@ -9,7 +9,8 @@
 //   MOUSE_POT1351   a 1351's position on the POT lines (C64): the library keeps the position and hands the buttons to the board's MousePots
 //                   (joystick port 1). A record that names the core's POT registers (T269 D4: reg_dx POT_X1, reg_dy POT_Y1, reg_btn POT_MODE)
 //                   gets them from the poll: mouse_sink_pace() asks the board's MousePotLines for the paced values and writes them, then
-//                   POT_MODE b0 while a USB mouse is plugged. A record that names none leaves the position to MousePots::position (the board's
+//                   POT_MODE while a USB mouse is plugged (b0 on, b1 port 2, b2 left button, b3 right button, T269 D10: the buttons go
+//                   to the core in that byte, not to the host's joystick 1). A record that names none leaves the position to MousePots::position (the board's
 //                   own pot lines).
 // A core without a mouse record gets none: the report is taken and dropped, the application's UI never sees a mouse (keys only).
 #ifndef COREAPP_MOUSESINK_H
@@ -57,7 +58,7 @@ void mouse_sink_reset();
 // u64_get_usb_hid_config_value (baseset.cc, CFG_MOUSE_SENSITIVITY 0x5D / CFG_MOUSE_ACCELERATION 0x5E) and scales every report before the sink.
 void mouse_sink_set_sensitivity(int value);
 void mouse_sink_set_acceleration(int value);
-void mouse_sink_set_enabled(int on);                // T269: operation mouse.mode; not part of mouse_sink_reset (the person's setting, as the scaling)
+void mouse_sink_set_enabled(int mode);              // T269 D10: operation mouse.mode: 0 the 1351 on port 1, 1 on port 2, 2 Off; not part of mouse_sink_reset (the person's setting, as the scaling)
 // The value for the driver's key (0x5D, 0x5E); false: nobody has set it (every other core answers from the application's settings, baseset.h) or another key.
 bool mouse_sink_scaling(int cfg_key, int *value);
 // A new process: no value set (tests).

@@ -47,7 +47,7 @@ typedef struct MouseApi {
     void (*set_sensitivity)(int value);                // operation mouse.sens: 1 .. 16, 8 = 1.0
     void (*set_acceleration)(int value);               // operation mouse.accel: 0 Off, 1 Adaptive
     bool (*scaling)(int cfg_key, int *value);          // the value for the USB driver's key (0x5D, 0x5E) when a core declared it; false: nobody has set it, or another key
-    void (*set_enabled)(int on);                       // operation mouse.mode (T269): 0 the USB mouse does nothing in this core (the 1351 backend: POT_MODE 0, the buttons released), 1 it is the core's mouse (the start state)
+    void (*set_enabled)(int mode);                     // operation mouse.mode (T269 D10): 0 the 1351 on port 1 (the start state), 1 on port 2, 2 Off: the USB mouse does nothing in this core (the 1351 backend: POT_MODE 0, the buttons released)
 } MouseApi;
 
 #endif

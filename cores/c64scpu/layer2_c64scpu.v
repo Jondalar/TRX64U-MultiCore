@@ -332,7 +332,7 @@ module layer2_c64scpu #(
     wire [49:0] sid_rs8;
     wire  [7:0] pin_ctrl;
     wire  [7:0] pot_pins, pot_x1, pot_y1;
-    wire        pot_mode;
+    wire  [3:0] pot_mode;
     wire        udp_we, stream_mute;
     wire  [7:0] udp_addr, udp_wdata, stream_ena;
     wire        uci_re, uci_we, pb_re, pb_we, rc_re, rc_we, uci_ack, pb_ack, rc_ack;

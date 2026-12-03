@@ -62,8 +62,13 @@ module tb_pot;
   always @(posedge clk) begin pc_s1 <= cmp_board; pc_s2 <= pc_s1; end
   pot_pins pot_pin_drv (.clk(clk), .dis(pot_dis), .pins(8'h31), .dis_o(dis_o), .dis_en(dis_en), .adj_o(adj_o), .adj_en(adj_en));
 
-  // T269 D3 / the USB mouse as a 1351: POT_MODE b0, the joystick swap (port2) and the two values, as the app and layer2_c128.v drive them
-  reg gen_mode = 1'b0, gen_p2 = 1'b0; reg [7:0] gen_x1 = 8'hFF, gen_y1 = 8'hFF;
+  // T269 D3, D10 / the USB mouse as a 1351: POT_MODE (b0 on, b1 port 2, b2 left, b3 right button) and the two values, as the app drives them; the top's wiring:
+  // pot_port .mode = POT_MODE b0, .port2 = b1, and mouse_mask between the joystick sources and c64_keyboard
+  reg gen_mode = 1'b0, gen_p2 = 1'b0, gen_l = 1'b0, gen_r = 1'b0; reg [7:0] gen_x1 = 8'hFF, gen_y1 = 8'hFF;
+  wire [3:0] pot_mode_w = {gen_r, gen_l, gen_p2, gen_mode};
+  reg  [9:0] mm_a = 10'd0, mm_b = 10'd0; reg [1:0] mm_emu = 2'b00;
+  wire [9:0] mm_ak, mm_bk; wire [1:0] mm_ek;
+  mouse_mask mouse_mask_0 (.clk(clk), .mode(pot_mode_w), .joy_a(mm_a), .joy_b(mm_b), .emu(mm_emu), .joy_a_k(mm_ak), .joy_b_k(mm_bk), .emu_k(mm_ek));
   pot_port #(.VC20(0)) pot_port_0 (
     .clk(clk), .cyc(strobe), .dis_i(pot_dis),
     .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pc_s2), .btn(2'b00),
@@ -192,19 +197,50 @@ module tb_pot;
     cycles(1200); rdboth(rx, ry);
     check("case6 gen is not on port 2, POT X (X2 N=150)", rx, 150);
     check("case6 gen is not on port 2, POT Y (Y2 N=90)", ry, 90);
-    // ---- case 7: the same with the joystick swap: the generator is port 2's, port 1 reads its real device
+    // ---- case 7: the same with POT_MODE b1: the generator is port 2's, port 1 reads its real device
     gen_p2 = 1'b1;
     cycles(1200); rdboth(rx, ry);
-    check("case7 swap gen port2 POT X (x1 100)", rx, 100);
-    check("case7 swap gen port2 POT Y (y1 60)", ry, 60);
+    check("case7 p2 gen port2 POT X (x1 100)", rx, 100);
+    check("case7 p2 gen port2 POT Y (y1 60)", ry, 60);
     cia1_pa_out = 8'h40;
     cycles(1200); rdboth(rx, ry);
-    check("case7 swap port1 real device, POT X (X1 N=200)", rx, 200);
-    check("case7 swap port1 real device, POT Y (Y1 N=30)", ry, 30);
+    check("case7 p2 port1 real device, POT X (X1 N=200)", rx, 200);
+    check("case7 p2 port1 real device, POT Y (Y1 N=30)", ry, 30);
     gen_mode = 1'b0; gen_p2 = 1'b0; setN(100, 60, 150, 90);
     cycles(1200); rdboth(rx, ry);
     check("case7 mode off: port 1 reads the comparators again, POT X", rx, 100);
     check("case7 mode off: POT Y", ry, 60);
+    // ---- case 8 (D10): the joystick masks of the mouse's port (mouse_mask): everything of the port's bits 0-6 is gone, bits 7-9 stay, the buttons drive fire / up, the keyboard
+    // emulation of that port is off; the other port is untouched; mode off: nothing is masked and no button reaches the port
+    mm_a = 10'h3FF; mm_b = 10'h2A5; mm_emu = 2'b11;
+    gen_mode = 1'b0; gen_p2 = 1'b0; gen_l = 1'b1; gen_r = 1'b1;
+    repeat (4) @(posedge clk);
+    check("case8 off: port 1 unchanged", mm_ak, 10'h3FF);
+    check("case8 off: port 2 unchanged", mm_bk, 10'h2A5);
+    check("case8 off: emulation unchanged", mm_ek, 3);
+    gen_mode = 1'b1; gen_l = 1'b0; gen_r = 1'b0;
+    repeat (4) @(posedge clk);
+    check("case8 port 1, no button: bits 0-6 clear, 7-9 stay", mm_ak, 10'h380);
+    check("case8 port 1: port 2 untouched", mm_bk, 10'h2A5);
+    check("case8 port 1: emulation of port 1 off, port 2 on", mm_ek, 2);
+    gen_l = 1'b1;
+    repeat (4) @(posedge clk);
+    check("case8 port 1 left = fire only", mm_ak, 10'h390);
+    gen_l = 1'b0; gen_r = 1'b1;
+    repeat (4) @(posedge clk);
+    check("case8 port 1 right = up only", mm_ak, 10'h381);
+    gen_l = 1'b1;
+    repeat (4) @(posedge clk);
+    check("case8 port 1 both buttons", mm_ak, 10'h391);
+    gen_p2 = 1'b1;
+    repeat (4) @(posedge clk);
+    check("case8 port 2: port 1 unchanged", mm_ak, 10'h3FF);
+    check("case8 port 2: bits 0-6 clear, buttons drive fire + up", mm_bk, 10'h291);
+    check("case8 port 2: emulation of port 2 off, port 1 on", mm_ek, 1);
+    mm_b = 10'h000; gen_l = 1'b0; gen_r = 1'b0;
+    repeat (4) @(posedge clk);
+    check("case8 port 2 idle pad, no button", mm_bk, 10'h000);
+    gen_mode = 1'b0; gen_p2 = 1'b0;
     // ---- case 5: the pins
     cycles(1200);
     $display("INFO case5 skew pot_dis -> dis_o: discharge %0d clk, count %0d clk (1 machine cycle = %0d clk)", sk_r, sk_f, CPC);

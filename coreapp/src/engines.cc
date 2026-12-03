@@ -175,8 +175,8 @@ static const ArgSpec led_args[] = { ARG_ENUM("value", led_values, 2) };
 static const ArgSpec mouse_sens_args[] = { ARG_INT("value", 1, 16) };
 static const char *const mouse_accel_values[] = { "Off", "Adaptive" };
 static const ArgSpec mouse_accel_args[] = { ARG_ENUM("value", mouse_accel_values, 2) };
-static const char *const mouse_mode_values[] = { "Off", "On" };
-static const ArgSpec mouse_mode_args[] = { ARG_ENUM("value", mouse_mode_values, 2) };
+static const char *const mouse_mode_values[] = { "Port 1", "Port 2", "Off" };
+static const ArgSpec mouse_mode_args[] = { ARG_ENUM("value", mouse_mode_values, 3) };
 static const ArgSpec put_args[] = { ARG_BLOB("data") };
 
 // T192.3 (the controller's "Return to host menu", menutree.cc FixedDef::pre_op): the media are written back first; one that cannot be written back keeps the core.

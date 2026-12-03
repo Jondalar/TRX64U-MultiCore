@@ -40,9 +40,10 @@
 //     079      POT_PINS   RW   T269 D2, reset 0 = both pins released: b0 PADDLE_DIS driven, b1 its level, b2 PADDLE_ADJ driven, b3 its level, in the
 //                              SID's discharge phase; b4-b7 the same in its count phase (cores/c64u/pot_port.v pot_pins). The app writes it at the
 //                              core's start from the core's TOML (reset_write; 0x0D = DIS low + ADJ high while discharging, T175)
-//     07A      POT_MODE   RW   T269 D3, reset 0: b0 port 1's POT lines come from the generator (POT_X1 / POT_Y1), not from the comparators:
-//                              a USB mouse as a 1351, on while one is plugged (the mouse library, mousesink.cc)
-//     07B-07C  POT_X1/Y1  RW   T269 D3: the values the SID loads for port 1's POT X / POT Y while POT_MODE b0 is set
+//     07A      POT_MODE   RW   T269 D3, D10, reset 0 (4 bits): b0 the mouse's port's POT lines come from the generator (POT_X1 / POT_Y1), not from the
+//                              comparators: a USB mouse as a 1351, on while one is plugged (the mouse library, mousesink.cc); b1 that port is port 2;
+//                              b2 left button (fire), b3 right button (up) on that port
+//     07B-07C  POT_X1/Y1  RW   T269 D3: the values the SID loads for the mouse port's POT X / POT Y while POT_MODE b0 is set
 //     088-094  SOCK_*     RW   T37, the SID sockets, at Gideon's C64_IO_BASE offsets + 0x80 (system/u64.h): 088/089 SID1/2_BASE
 //                              (A11..A4, reset 0x01 = unmapped), 08C/08D SID1/2_MASK (reset 0xFE), 091/092 SID1/2_EN (b0), 094
 //                              STEREO_ADDRSEL (0 off, 1-5: A5-A9 is the sockets' SID_ADDR). Quasi-static; the C64 side takes
@@ -132,7 +133,7 @@ module c64u_io (
     output reg   [7:0] pin_ctrl = 8'd0,
     // T269: the POT lines (079-07C), quasi-static in this clock: the pins per phase, port 1's generator and its two values
     output reg   [7:0] pot_pins = 8'd0,
-    output reg         pot_mode = 1'b0,
+    output reg   [3:0] pot_mode = 4'd0,
     output reg   [7:0] pot_x1 = 8'hFF,
     output reg   [7:0] pot_y1 = 8'hFF,
 
@@ -253,7 +254,7 @@ module c64u_io (
         if (w0 && off == 12'h019) lvl_en <= wdata[3:0];
         if (w0 && off == 12'h078) pin_ctrl <= wdata;
         if (w0 && off == 12'h079) pot_pins <= wdata;
-        if (w0 && off == 12'h07A) pot_mode <= wdata[0];
+        if (w0 && off == 12'h07A) pot_mode <= wdata[3:0];
         if (w0 && off == 12'h07B) pot_x1 <= wdata;
         if (w0 && off == 12'h07C) pot_y1 <= wdata;
         if (w0)
@@ -413,7 +414,7 @@ module c64u_io (
             12'h073: q <= core_caps[31:24];
             12'h078: q <= pin_ctrl;
             12'h079: q <= pot_pins;
-            12'h07A: q <= {7'd0, pot_mode};
+            12'h07A: q <= {4'd0, pot_mode};
             12'h07B: q <= pot_x1;
             12'h07C: q <= pot_y1;
             12'h088: q <= sock_base[7:0];

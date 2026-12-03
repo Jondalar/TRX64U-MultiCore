@@ -13,8 +13,7 @@
 
 // pot_port: VC20 = 0, a SID core. The SID counts and loads its POT registers itself (sid_pot.sv); this module gives it the pot inputs.
 //   charged[0] (POT X) = btn[0] | sel1 & (mode ? generator X : cmp[1]) | sel2 & cmp[2], charged[1] (POT Y) the same with btn[1], cmp[0], cmp[3].
-//   The generator (POT_MODE b0, the USB mouse as a 1351; port 1, or port 2 while `port2` = the joystick swap is set, as the mouse's buttons follow the
-//   swap too): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
+//   The generator (POT_MODE b0, the USB mouse as a 1351; port 1, or port 2 while `port2` = POT_MODE b1 is set, T269 D10): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
 //   charged = g > value. sid_pot.sv takes the strobe two clocks after cyc (sid_api start, voice_cycle 1) and loads its 8-bit count P when
 //   charged: g is P + 1 then, so the SID loads exactly `value` (P = value is the first count with P + 1 > value); value 0xFF never charges
 //   and the SID's own count end loads 0xFF. POT_X1 / POT_Y1 come from another clock: they are taken during the discharge phase only, so a
@@ -33,7 +32,7 @@ module pot_port #(
     input  wire [3:0] cmp,          // the comparators Y1 X1 X2 Y2, synchronised to clk; 1 = the line is above the threshold
     input  wire [1:0] btn,          // {Y, X}: a source that pulls the line itself (a USB pad's second and third button), 1 = charged
     input  wire       mode,         // POT_MODE b0, other clock (quasi-static)
-    input  wire       port2,        // the generator is port 2's, not port 1's: the joystick swap (c128_joyswap.v), other clock (quasi-static)
+    input  wire       port2,        // POT_MODE b1: the generator is port 2's, not port 1's, other clock (quasi-static)
     input  wire [7:0] x1,           // POT_X1, other clock
     input  wire [7:0] y1,           // POT_Y1, other clock
     output wire [1:0] charged,      // {Y, X} to the SID's pot inputs (VC20 = 0)
@@ -92,6 +91,35 @@ end else begin : vic
     assign charged = 2'b00;
     assign dis = c[8];
 end endgenerate
+endmodule
+
+// mouse_mask (T269 D10): the USB mouse's port, from POT_MODE (c64u_io.v: b0 on, b1 port 2, b2 left button, b3 right button; the app's clock, quasi-static, two flip-flops).
+// On that port every joystick source is masked before c64_keyboard: joy_a / joy_b come in with the pad and the physical port already OR-ed (bits 0-4 the lines, 5 and 6
+// the pad's pot buttons = the keyboard's POT B / X) and leave with bits 0-6 of the mouse's port cleared; the keyboard's joystick emulation for that port is switched off;
+// then the mouse's buttons drive it: left = fire (bit 4), right = up (bit 0). Bits 7-9 (the pad's keyboard control, select, start: its overlay and reset chords) stay.
+// The mouse wins where the joystick settings land on its port.
+module mouse_mask (
+    input  wire       clk,
+    input  wire [3:0] mode,         // POT_MODE, other clock
+    input  wire [9:0] joy_a,        // port 1 as the keyboard reads it
+    input  wire [9:0] joy_b,        // port 2
+    input  wire [1:0] emu,          // flags[10:9]: the keyboard's joystick emulation, b0 port 1, b1 port 2
+    output wire [9:0] joy_a_k,
+    output wire [9:0] joy_b_k,
+    output wire [1:0] emu_k
+);
+    (* ASYNC_REG = "TRUE" *) reg [3:0] m_s1 = 4'd0;
+    (* ASYNC_REG = "TRUE" *) reg [3:0] m_s2 = 4'd0;
+    always @(posedge clk) begin
+        m_s1 <= mode;
+        m_s2 <= m_s1;
+    end
+    wire       p1  = m_s2[0] && !m_s2[1];
+    wire       p2  = m_s2[0] &&  m_s2[1];
+    wire [9:0] btn = {5'b0, m_s2[2], 3'b000, m_s2[3]};
+    assign joy_a_k = (p1 ? (joy_a & 10'h380) | btn : joy_a);
+    assign joy_b_k = (p2 ? (joy_b & 10'h380) | btn : joy_b);
+    assign emu_k   = {emu[1] && !p2, emu[0] && !p1};
 endmodule
 
 // pot_pins: POT_PINS = b0 DIS driven, b1 DIS level, b2 ADJ driven, b3 ADJ level in the discharge phase; b4-b7 the same in the count phase.

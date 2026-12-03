@@ -334,7 +334,7 @@ module layer2_c128 #(
     wire [49:0] sid_rs8;
     wire  [7:0] pin_ctrl;
     wire  [7:0] pot_pins, pot_x1, pot_y1;
-    wire        pot_mode;
+    wire  [3:0] pot_mode;
     wire        udp_we, stream_mute;
     wire  [7:0] udp_addr, udp_wdata, stream_ena;
     wire        uci_re, uci_we, pb_re, pb_we, rc_re, rc_we, uci_ack, pb_ack, rc_ack;
@@ -726,7 +726,7 @@ module layer2_c128 #(
         .sock_base(sock_base), .sock_mask(sock_mask), .sock_en(sock_en), .sock_split(sock_split),
         .slot_sid1(sid_sock1_n), .slot_sid2(sid_sock2_n), .slot_sid_addr(sid_sock_addr),
         .tape_read(trd_s_1), .tape_sense_n(tsn_s_1), .tape_motor_n(tape_motor_n), .tape_write(tape_write),
-        .pot_cmp(pc_s2), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_port2(rg_joy), .pot_x1(pot_x1), .pot_y1(pot_y1),
+        .pot_cmp(pc_s2), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
         .x_keys(xk_layer), .x_capslk(rg_capslk), .x_d4080(rg_d4080), .x_boot64(rg_boot64),
         .vdc_rgbi(vdc_rgbi), .vdc_ce(vdc_ce), .vdc_hb(vdc_hb), .vdc_vb(vdc_vb), .vdc_il(vdc_il), .c128_fast(c128_fast), .c128_stat(c128_stat),
         .vd_clk(cpu_clk), .vd_addr(vd_addr_t), .vd_we(vd_we_t), .vd_wdata(vd_wdata_t), .vd_rdata(vd_rdata_k),

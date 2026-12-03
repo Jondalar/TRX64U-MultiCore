@@ -216,8 +216,8 @@ module c64_core_c64scpu #(
     // the POT lines (c64_top_c64scpu.v): comparator levels of the two ports, the SID's discharge phase
     input  wire [3:0] pot_cmp,
     output wire       pot_dis,
-    // T269: port 1's generator (c64u_io.v POT_MODE b0, POT_X1, POT_Y1; the app's clock, quasi-static)
-    input  wire       pot_mode,
+    // T269: the mouse port's generator (c64u_io.v POT_MODE b0-b3, POT_X1, POT_Y1; the app's clock, quasi-static)
+    input  wire [3:0] pot_mode,
     input  wire [7:0] pot_x1,
     input  wire [7:0] pot_y1,
     // the character ROM store (c64scpu_chr.v), written and read by the application (chr_wclk = cpu_clk)
