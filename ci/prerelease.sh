@@ -43,9 +43,10 @@ W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
 # made --release: without the cores that are for the pre-release only ([app] release = false: diag) and without their SD folder. Every other pre-release carries them.
 rel=(); [[ "$id" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && rel=(--release)
 sdarg=(); [ ! -d "$P/SD" ] || sdarg=(--sd "$P/SD")
+noticearg=(); for n in "$P"/docs/NOTICE-*; do [ -f "$n" ] && noticearg+=(--notice "$n"); done
 # --bit c64_basic.bit: the host key every .cor is checked against, and the bitstream INSTALL.md describes
 bash "$CI_CODE/tools/make_release_mc.sh" --id "$id" --bit "$P/c64_basic.bit" --app "$P/hostapp.app" --bit-commit "$bitc" --app-commit "$appc" \
-  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
+  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} ${noticearg[@]+"${noticearg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
 D="$W/trx64mc-$id"; ZIP="$W/trx64mc-$id.zip"
 [ -d "$D" ] && [ -s "$ZIP" ] || die "no bundle $D or no zip $ZIP"
 python3 "$CI_CODE/tools/check_release_flash.py" --txu "$txu" --recovery "$D/hostrecovery.bin" --reject "$P/c64_basic.bit" "$D"/trx64host_update_*.cfw "$D"/trx64host_update_*.ue2 \

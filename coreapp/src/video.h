@@ -158,6 +158,7 @@ private:
     const VideoDesc *alt_ = nullptr;               // T194: the second picture
     VideoDesc prim_ = VideoDesc();                 // the descriptor's own picture while the alternative is selected, with its bias
     int pic_ = 0, prim_bx_ = 0, prim_by_ = 0;
+    uint32_t prim_front_ = 0;                      // the buffer the primary shows, while an alternative is selected
     void alt_height(int sys);
     uint8_t *still_raw_ = nullptr, *still_slots_ = nullptr;   // T256: the capture's two slots of 64 KB, 16-byte aligned (raw: what malloc gave)
     int msys_ = -1;                                // the machine's System Mode (its VIC's 50 / 60 Hz family); -1 = not told, sys_ stands in

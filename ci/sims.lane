@@ -40,6 +40,7 @@ dma_bus: host
 vc20: core:vc20
 vc20_pixw: core:vc20
 hdmigeom: core:vc20
+ti99: core:ti99
 c264_glue: large:c264
 c264_pixw: large:c264
 c264_colors: large:c264
@@ -125,6 +126,8 @@ null_regs: core:null
 c64u_cw: none
 c64u_pktport: none
 c64u_sock: none
+coleco_pad: core:coleco
+coleco_boot: core:coleco
 apple2_clk: core:apple2
 apple2_video: core:apple2
 apple2_video_text: core:apple2
@@ -261,3 +264,5 @@ c64scpu_tmds_rep: large:c64scpu
 c64scpu_scaler: large:c64scpu
 c64scpu_text_geom: large:c64scpu
 c64scpu_hdmi_out: large:c64scpu
+defender: core:defender
+defender_pins: core:defender

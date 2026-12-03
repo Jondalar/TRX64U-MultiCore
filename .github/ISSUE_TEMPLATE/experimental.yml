@@ -40,11 +40,14 @@ body:
         - c128 - Commodore 128
         - c264 - Commodore 264 (C16, Plus/4)
         - c64scpu - C64 with SuperCPU
+        - coleco - ColecoVision
         - cpc - Amstrad CPC 464 / 664 / 6128
+        - defender - Defender (arcade)
         - neogeo - SNK Neo Geo
         - nes - Nintendo Entertainment System
         - pet - Commodore PET
         - snes - Super Nintendo
+        - ti99 - TI-99/4A
         - vc20 - VIC-20
         - zx - ZX Spectrum 48K / 128K
         - zxnext - ZX Spectrum Next

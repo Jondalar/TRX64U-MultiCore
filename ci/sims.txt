@@ -43,6 +43,7 @@
 1|vc20|900|sh cores/vc20/sim/run.sh
 1|vc20_pixw|1200|sh cores/vc20/sim/run_pixw.sh
 2|hdmigeom|1500|sh cores/vc20/sim/run_hdmigeom.sh
+1|ti99|300|sh cores/ti99/sim/run.sh
 1|c264_glue|600|sh cores/c264/sim/run_glue.sh
 1|c264_pixw|900|sh cores/c264/sim/run_pixw.sh
 1|c264_colors|300|sh cores/c264/sim/run_colors.sh
@@ -170,6 +171,10 @@
 # T103/T37 c64u_sock (iverilog, about 2 min): the SID sockets on the port's bus (select window, routed read, SID_ADDR) and their
 # audio from the codec's ADC (host/i2s_out.v as the codec model); its six mutation controls must end in FAIL.
 1|c64u_sock|600|sh cores/c64u/sim/run_sock.sh
+# T281 (ColecoVision core, cores/coleco): the pad words and the keypad through coleco_regs and coleco_ctrl (iverilog), and the boot of the console (GHDL netlist of cv_console + iverilog) on a test BIOS written here: the aperture loads
+# BIOS and cartridge bank, two frames reach the DDR2 model with a correct picture, the SN76489 tone is there
+1|coleco_pad|300|sh cores/coleco/sim/run_pad.sh
+2|coleco_boot|2400|sh cores/coleco/sim/run_boot.sh 1
 # T89 (Apple //e core, NanoApple2 as changed, cores/apple2): GHDL benches on a synthetic system ROM (our own 6502 programs, cores/apple2/sim/asm)
 # and a synthetic character ROM - no Apple ROM, no Apple code. Minutes each on the Mac; the real-ROM boot bench (run_boot.sh) is local, see ci/sims_excluded.txt.
 2|apple2_clk|900|sh cores/apple2/sim/run_clk.sh
@@ -391,3 +396,6 @@
 1|c64scpu_scaler|2400|JOBS=3 sh cores/c64scpu/sim/hdmi/run_scaler.sh
 1|c64scpu_text_geom|1800|JOBS=3 sh cores/c64scpu/sim/hdmi/run_text.sh
 2|c64scpu_hdmi_out|9000|sh cores/c64scpu/sim/hdmi/run_hdmi_out.sh
+# T282 (Defender, Dar's machine as changed, cores/defender): the bench of the app's path with a 6809 test program (no ROM), the pad inputs, the pin check
+1|defender|900|sh cores/defender/sim/run.sh
+1|defender_pins|120|sh cores/defender/sim/run_pins.sh
