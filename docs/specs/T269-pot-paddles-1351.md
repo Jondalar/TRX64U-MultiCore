@@ -136,6 +136,10 @@ The design as proposed:
   and the joystick lines together. Here too: the mouse's buttons go to the host's joystick 1, which the swap (`c128_joyswap.v`) turns into the core's port 2, and the generator of
   `cores/c128/pot_port.v` follows the same bit (`rg_joy` -> `pot_port2`): Normal = port 1, Swapped = port 2. No new register: POT_MODE stays one bit.
 
+- **D10 The mouse has a port setting of its own (Alex, 2026-12-03, UX, translated):** "Best would be in the settings too: Joystick ports: Normal/Swapped; USB mouse as: 1351 Port 1 / 1351 Port 2 / Off - you understand? And when it is a port, then the joystick must 'logically' not be read from it".
+  This replaces D9's "the mouse's port follows Joystick ports". The setting `USB mouse as` has the values `1351 Port 1`, `1351 Port 2`, `Off`, independent of `Joystick ports`; the same name, place and values in every core with the 1351 mouse (c128, c64scpu; the VC-20 has none, D5; R4).
+  The generator's port is chosen by the app (POT_MODE, a bit for port 2), no longer by the joystick swap bit. On the mouse's port every joystick source is masked (USB pad, keyboard joystick emulation, the physical port's digital and pot lines, the pad's pot buttons); only the mouse drives it (left = fire, right = up). The other port keeps the joystick as configured; mouse and joystick on the same port: the mouse wins. Status: decided, NOT built yet (open design points: how the mouse's buttons reach the core apart from the host's joystick 1, and where the keyboard joystick emulation is masked).
+
 ### Open questions for Alex
 
 1. ~~Q1~~ Taken: DIS low + ADJ high (T175 data); a `.cor` re-pack changes it without a Vivado run.
