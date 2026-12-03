@@ -445,6 +445,22 @@ int main(int argc, char **argv)
     char cfgn[CONFIG_NAME_MAX + 1];
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
     CHECK(!strcmp(cfgn, "@good.txp"));
+    // S4 on the board (2026-12-03): the countdown ended while the card was not there yet (the registry was read without the file) and the entry's lazy check had not run (state unknown):
+    // the start still takes the patch, from the files as they are now
+    {
+        const std::vector<uint8_t> held = vfs.files["/SD/patches/good.txp"];
+        vfs.remove("/SD/patches/good.txp");
+        hc_cfgov_forget();
+        CHECK(hc_txp_find("good.txp") < 0);                                       // the registry is read without the file and keeps that
+        vfs.put("/SD/patches/good.txp", held);
+        hc_lazy_reset();
+        CHECK(hc_est(0) == ES_UNKNOWN && hc_ebitsha(0)[0] == 0);
+        hc_entry_start_config(0, cfgn, sizeof(cfgn));
+        CHECK(!strcmp(cfgn, "@good.txp"));
+        hc_lazy_mark(0);
+        settle();
+        CHECK(hc_est(0) == ES_OK);
+    }
     CHECK(hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@good.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@fits130.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "good"));
     // F5 steps the default through none / the patches that fit, wrapping
     char nx[40];

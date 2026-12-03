@@ -355,7 +355,7 @@ static void scenarios(const char *out)
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(2);
-    CHECK(has("foot='UP/DOWN select    +/- move    D auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
     cor_host_key = 0;
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
 }
@@ -836,7 +836,7 @@ static void areas(void)
     area("F5 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
     for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
     area("F5 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
-    area("F5 edit: D (default)", hostui_test_key('d'), 3 * EROW);
+    area("F5 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
     area("F5 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
     // F3 browser, a folder of 19
     hostui_test_browse_at("/Usb0/scroll");
@@ -1501,7 +1501,7 @@ static void scenarios_t139(const char *out)
     const char *cfg3 = "countdown=5\ndefault=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
     hostui_test_key(KEY_F5);
-    CHECK(has("foot='UP/DOWN select    +/- move    D auto    C rename    DEL twice removes'"));
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
     g_saves = 0;
@@ -1873,7 +1873,7 @@ static void scenarios_t198(const char *out)
         char nt[200];
         CHECK(hc_row_entry(0, true, &sr) && sr.badge[0]);
         CHECK(note_px(nt, sizeof(nt)) > 0 && !strcmp(nt, sr.badge));                  // row 0 selected: its word, no note
-        CHECK(strstr(hostui_test_foot(), "D auto") != NULL && strstr(hostui_test_foot(), "default") == NULL);
+        CHECK(strstr(hostui_test_foot(), "A auto") != NULL && strstr(hostui_test_foot(), "default") == NULL);
         hostui_test_key(KEY_DOWN);
         CHECK(hc_row_entry(1, true, &sr) && note_px(nt, sizeof(nt)) > 0 && !strcmp(nt, sr.badge));   // follows the selection
         hostui_test_key(KEY_UP);
@@ -1896,7 +1896,7 @@ static void scenarios_t198(const char *out)
     hostui_test_key(KEY_RIGHT);
     CHECK(hc_cfgov_is_open() && hc_cfgov().l.n == 4 && hc_cfgov().cur == 2 && !strcmp(hc_cfgov_cur_name(), "Games"));
     CHECK(!strcmp(hc_cfgov().l.name[0], "Demo collection") && !strcmp(hc_cfgov().l.name[2], "old set") && hc_cfgov().l.legacy[2]);
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN select    RETURN start    LEFT back    D auto    R rename    DEL twice deletes") ||
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN select    RETURN start    LEFT back    A auto    R rename    DEL twice deletes") ||
           strstr(hostui_test_foot(), "RETURN start"));
     {   // board 11-11: the title is the whole entry name, not "Amiga 12"; a name too wide for the panel is cut with "..." before the suffix
         int w, room;
@@ -1938,15 +1938,15 @@ static void scenarios_t198(const char *out)
     g_started_cfg = "?";
     hostui_test_key(KEY_RETURN);
     CHECK(g_started_cfg.empty());
-    // S9: D marks the default (written to boot.cfg), D again clears it
+    // S9: A marks the default (written to boot.cfg), A again clears it
     hostui_test_key(KEY_RIGHT);
     hostui_test_key(KEY_UP);
     g_saves = 0;
-    hostui_test_key('d');
+    hostui_test_key('a');
     CHECK(g_saves == 1 && strstr(g_last_save, "|Demo collection\n") && !strcmp(hc_cfg().e[0].defcfg, "Demo collection"));
-    hostui_test_key('d');
+    hostui_test_key('a');
     CHECK(!hc_cfg().e[0].defcfg[0] && !strstr(g_last_save, "|Demo collection"));
-    hostui_test_key('d');                                                // set again, then the rename must carry it along
+    hostui_test_key('a');                                                // set again, then the rename must carry it along
     // S9: rename
     kb_push(KEY_CLEAR); kb_type("Demos"); kb_push(KEY_RETURN);
     hostui_test_key('r');
@@ -2194,9 +2194,9 @@ static void snap_save_scenario(const char *out)
     // a change of boot.cfg (the default moves to the second entry): saved again 2 s after, with another key
     uint32_t k0, c0, k1, c1;
     CHECK(ms_header_info(first_snap.data(), first_snap.size(), &k0, &c0));
-    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, D = this entry is the default
+    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, A = this entry is the auto entry
     hostui_test_key(KEY_DOWN);
-    hostui_test_key('d');
+    hostui_test_key('a');
     hostui_test_key(KEY_F1);
     CHECK(hostui_test_cfg_def() == 1);
     int before = g_snap_saves;
@@ -2215,7 +2215,7 @@ static void snap_save_scenario(const char *out)
     // keys held on: the quiet time keeps starting again
     hostui_test_key(KEY_F5);
     hostui_test_key(KEY_UP);
-    hostui_test_key('d');
+    hostui_test_key('a');
     hostui_test_key(KEY_F1);
     CHECK(hostui_test_cfg_def() == 0);
     int b2 = g_snap_saves;
@@ -3147,7 +3147,7 @@ static void scenarios_t271(const char *out)
     fresh();
     CHECK(has("C64 Ultimate 1.2.1") && has("C64 Ultimate 1.3.0"));
     hostui_test_key(KEY_RIGHT);                                                               // the entry opens on its default patch
-    CHECK(has("foot='UP/DOWN pick    RETURN start    LEFT back    D auto'"));
+    CHECK(has("foot='UP/DOWN pick    RETURN start    LEFT back    A auto'"));
     snprintf(p, sizeof(p), "%s/t271_config.png", out); png(p, 2);
     hostui_test_key(KEY_LEFT);
     // S4: the Config row starts the firmware with the patch; RETURN on the menu row starts it plain

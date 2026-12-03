@@ -385,6 +385,7 @@ static bool eth_ip_string(char *buf, int len)
     return false;
 }
 
+static bool status_media_changed;            // S4: a card or a medium came or went since the main loop last looked: the patch registry is read again
 static bool refresh_status(void)
 {
     uint32_t t0 = core_cycles();
@@ -410,10 +411,10 @@ static bool refresh_status(void)
     }
     bool changed = false;
     if (usb != c_usb) { printf("[host] status change: usb %d -> %d\n", c_usb, usb); changed = true; }
-    if (sd != c_sd) { printf("[host] status change: sd %d -> %d\n", c_sd, sd); changed = true; }
+    if (sd != c_sd) { printf("[host] status change: sd %d -> %d\n", c_sd, sd); changed = true; status_media_changed = true; }
     if (net != c_net) { printf("[host] status change: link %d -> %d\n", c_net, net); changed = true; }
     if (strcmp(ip, c_ip)) { printf("[host] status change: ip '%s' -> '%s'\n", c_ip, ip); changed = true; }
-    if (strcmp(media, c_media)) { printf("[host] status change: media '%s' -> '%s'\n", c_media, media); changed = true; }
+    if (strcmp(media, c_media)) { printf("[host] status change: media '%s' -> '%s'\n", c_media, media); changed = true; status_media_changed = true; }
     if (enet != c_enet || strcmp(eip, c_eip)) { changed = true; }
     WifiNetStatus w;
     wifi_net_status(&w);                                // T184: the driver's own state, no call to the module
@@ -5024,6 +5025,10 @@ void hostui_run(void)
                         browse_load();               // a medium came or went: the media level lists it
                         need_full = true;
                     }
+                }
+                if (status_media_changed) {
+                    status_media_changed = false;
+                    hc_cfgov_forget();               // S4: /SD/patches may not have been there when the registry was first read
                 }
                 uint32_t dt = core_cycles() - ts;
                 if (dt >= 20) {

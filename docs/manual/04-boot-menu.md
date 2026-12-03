@@ -285,13 +285,13 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 |---|---|
 | **UP**, **DOWN** | Pick a row |
 | **RETURN** | Start the core with the config (`Plain start`: without) |
-| **D** | Make the config the auto config of the entry. **D** again clears it. The countdown and direct boot use it. Not for a core that is not in the menu |
+| **A** | Make the config the auto config of the entry. **A** again clears it. The countdown and direct boot use it. Not for a core that is not in the menu |
 | **R** | Rename the config |
 | **DEL**, **DEL** | Delete the config file |
 | **LEFT**, **ESC** | Close the list |
 
 ![The list of configs of the VIC-20 entry: Plain start and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 
-*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows D, R and DEL.*
+*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows A, R and DEL.*
 
 4.11.3 The Edit menu shows the auto config (6.1.3) and sets it with **LEFT** and **RIGHT** (6.2).

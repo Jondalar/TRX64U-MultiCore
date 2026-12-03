@@ -20,7 +20,7 @@ def ue2(bits, load=0x03000000):
     for b in bits:
         img += b
         img += b"\0" * (-len(img) % 8)
-    app = bytes((i * 5) & 0xFF for i in range(0x10100))
+    app = bytes((i * 5) & 0xFF for i in range(int(os.environ.get("T271_FWAPP", 0x10100))))
     img += struct.pack("<III", 0x30000, len(app), 0x30000) + app
     return struct.pack("<III", load, len(img), load) + img
 

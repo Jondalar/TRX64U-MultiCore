@@ -45,7 +45,7 @@ The file cannot be added. Use the `.cor` files of the release that you installed
 
 ## 3.4 Set the default and the delay
 
-3.4.1 Press **F5**. Select the entry that should start by itself. Press **D** (6.2).
+3.4.1 Press **F5**. Select the entry that should start by itself. Press **A** (6.2).
 
 3.4.2 To start the default without the menu at power-on, keep direct boot `on` (8.2). To show the menu first and start the default after a
 countdown, set direct boot `off` and the autostart on (8.3).

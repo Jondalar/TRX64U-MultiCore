@@ -3,7 +3,7 @@
 # patches (tests/hostapp/mktxptest.py), and an SD card image (/SD/patches/ is made by the host). No vendor bytes.
 #   run 0: no SD card: P on a .txp says so.
 #   run 1: A on both firmwares, P on every patch (registered, offered by, replace?, no fit, damaged, name too long), F1, RIGHT (the Config menu with the patch rows),
-#          D on a patch (auto), RETURN on the patch that needs ESP32 1.30 (the firmware question, then the ESP32 question).
+#          A on a patch (auto), RETURN on the patch that needs ESP32 1.30 (the firmware question, then the ESP32 question).
 #   run 2: the first firmware's file is replaced by the other firmware: its auto patch is greyed ("changed: press R"), after R (the full check) "does not fit".
 #
 #   tests/hostapp/emu_t271_txp.sh <images dir with hostapp_emu.elf> <out dir> [SD image (scripts/make-sd-image.sh of u64-emulator, 64 MB)]
@@ -53,7 +53,7 @@ cp "$sd0" "$out/sd-$scr.img"
   printf 'key down\nwait 800\nkey p\nwait 6000\n'                                                  # g
   printf 'key down\nwait 800\nkey p\nwait 4000\npng %s-1g-long-name.png\n' "$P"                    # h
   printf 'key f1\nwait 2500\npng %s-1h-menu.png\nkey right\nwait 2500\npng %s-1i-config.png\n' "$P" "$P"
-  printf 'key down\nwait 800\nkey down\nwait 800\nkey d\nwait 1500\npng %s-1j-config-auto.png\n' "$P"
+  printf 'key down\nwait 800\nkey down\nwait 800\nkey a\nwait 1500\npng %s-1j-config-auto.png\n' "$P"
   printf 'key down\nwait 800\npng %s-1k-config-last.png\nkey return\nwait 4000\npng %s-1l-start-ask.png\nkey return\nwait 4000\npng %s-1m-esp-question.png\nkey n\nwait 3000\npng %s-1n-after-no.png\nquit\n' "$P" "$P" "$P" "$P"; } > "$w/f1.ctl"
 emu run1 "$w/f1.ctl" --sd "$out/sd-$scr.img"
 # run 2: the first firmware's file is now the other firmware

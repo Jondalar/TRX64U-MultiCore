@@ -30,7 +30,7 @@ static void legends()
 {
     CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture    any key stops the countdown");
     CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    D auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
+    CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
     CHECK_S(hc_foot(HCF_NET), "C colours    V picture");
     CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    V picture");
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
@@ -42,7 +42,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    P register patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    D auto");
+    CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    A auto");
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    ESC back");
@@ -116,7 +116,7 @@ static void resolve()
     CHECK(hc_resolve(HCX_BROWSE_ASK, KEY_RETURN) == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK_REG, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'N') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK, KEY_ESCAPE) == HCA_BROWSE_REPLACE_CANCEL);
     // the editor
     CHECK(hc_resolve(HCX_EDIT, '+') == HCA_ENTRY_MOVE_UP && hc_resolve(HCX_EDIT, '=') == HCA_ENTRY_MOVE_UP && hc_resolve(HCX_EDIT, '-') == HCA_ENTRY_MOVE_DOWN);
-    CHECK(hc_resolve(HCX_EDIT, KEY_BACK) == HCA_ENTRY_REMOVE && hc_resolve(HCX_EDIT, 'D') == HCA_ENTRY_DEFAULT && hc_resolve(HCX_EDIT, 'C') == HCA_ENTRY_RENAME);
+    CHECK(hc_resolve(HCX_EDIT, KEY_BACK) == HCA_ENTRY_REMOVE && hc_resolve(HCX_EDIT, 'A') == HCA_ENTRY_DEFAULT && hc_resolve(HCX_EDIT, 'C') == HCA_ENTRY_RENAME);
     // the settings: LEFT is -1, RIGHT / SPACE +1, RETURN +1 (its own intent for the legend)
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC && hc_resolve(HCX_SET, KEY_RIGHT) == HCA_SET_INC && hc_resolve(HCX_SET, KEY_SPACE) == HCA_SET_INC && hc_resolve(HCX_SET, KEY_RETURN) == HCA_SET_ACTIVATE);
     // the WiFi page and Cores and ROMs

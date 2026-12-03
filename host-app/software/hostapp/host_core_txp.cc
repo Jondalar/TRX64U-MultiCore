@@ -171,6 +171,21 @@ void hc_entry_start_config(int i, char *out, int cap)
             return;
         }
     }
+    // S4: the countdown can end before the entry's lazy check or the registry has been through (the card or the medium shows up late, a big firmware is still being read):
+    // the rows above then know nothing and the start would go plain. Decide from the files as they are now, as the start itself does (hc_patch_prepare).
+    const char *file = hc_txp_defcfg_file(def);
+    int r = hc_txp_find(file);
+    if (r < 0) {
+        hc_txp_forget();
+        r = hc_txp_find(file);
+    }
+    if (r < 0 || !hc_is_full(hc_cfg().e[i].path)) {
+        return;
+    }
+    char sha[65];
+    if (hc_bitsha_now(hc_cfg().e[i].path, sha) && txp_fits(g_reg[r].ti, sha)) {
+        snprintf(out, (size_t)cap, "%s", def);
+    }
 }
 
 // ---- the start --------------------------------------------------------------------------------------------------------------------------------------

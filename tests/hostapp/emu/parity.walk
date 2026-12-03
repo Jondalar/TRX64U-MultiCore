@@ -102,7 +102,7 @@ step menu-recheck
 step edit-menu
   key f5
 step edit-default
-  key d
+  key a
 step edit-rename-open
   key c
 step edit-rename-typed

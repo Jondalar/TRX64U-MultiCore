@@ -159,7 +159,7 @@ cfg_nav() {
     printf 'key right\nwait 1500\npng %s-browse-overlay.png\nkey left\nwait 800\n' "$P"
     printf 'key a\nwait 12000\nkey down\nwait 800\nkey a\nwait 12000\n'                 # the bundle check (SHA-256) takes its time, as on the board
     printf 'key f1\nwait 2000\npng %s-menu-badges.png\nkey right\nwait 1500\npng %s-overlay-3.png\n' "$P" "$P"
-    printf 'key down\nwait 400\nkey down\nwait 400\nkey d\nwait 1000\npng %s-overlay-3-default.png\nkey left\nwait 800\n' "$P"
+    printf 'key down\nwait 400\nkey down\nwait 400\nkey a\nwait 1000\npng %s-overlay-3-default.png\nkey left\nwait 800\n' "$P"
     printf 'key f5\nwait 1500\npng %s-edit-badges.png\nkey f1\nwait 1500\n' "$P"
     printf 'key down\nwait 800\nkey right\nwait 1500\npng %s-overlay-10-first.png\n' "$P"
     for ((i = 0; i < 11; i++)); do printf 'key down\nwait 300\n'; done
