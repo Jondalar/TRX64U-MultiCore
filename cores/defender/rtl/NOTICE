@@ -59,3 +59,49 @@ Licence position and provenance (added 2026-12-01; per-file details in /PROVENAN
 - This core is for non-commercial use, under the terms of Dar (darfpga) quoted in /DAR-NOTICE.
 - No ROM is in this repository, the CI artefacts or a .cor (tools/check_no_roms.sh checks it).
 Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.
+
+
+Terms of Dar for the machine files (a verbatim copy of cores/defender/DAR-NOTICE, so that the notice that travels with the .cor holds them; T282)
+======================================================================================================================================
+
+Terms of Dar (darfpga) for the Defender machine files
+=====================================================
+
+Dar's files in this repository (cores/defender/rtl/src/defender.vhd and cores/defender/rtl/src/williams_sound_board.vhd, taken from
+https://github.com/MiSTer-devel/Arcade-Defender_MiSTer, commit 041e62c7676682452005679470f7d46bd750ab16) carry these terms in their
+headers. The lines are quoted word for word, including the comment markers, as they stand in the files.
+
+From defender.vhd (lines 1-3 and 17-22 of the file):
+
+    ---------------------------------------------------------------------------------
+    -- Defender by Dar (darfpga@aol.fr)
+    -- http://darfpga.blogspot.fr
+    ---------------------------------------------------------------------------------
+    -- Educational use only
+    -- Do not redistribute synthetized file with roms
+    -- Do not redistribute roms whatever the form
+    -- Use at your own risk
+    ---------------------------------------------------------------------------------
+
+From williams_sound_board.vhd (lines 1-3 and 13-18 of the file):
+
+    ---------------------------------------------------------------------------------
+    -- Defender sound board by Dar (darfpga@aol.fr)
+    -- http://darfpga.blogspot.fr
+    ---------------------------------------------------------------------------------
+    -- Educational use only
+    -- Do not redistribute synthetized file with roms
+    -- Do not redistribute roms whatever the form
+    -- Use at your own risk
+    ---------------------------------------------------------------------------------
+
+How this repository meets them
+------------------------------
+- No ROM is in this repository, in any CI artefact or in a .cor: the user supplies defender.rom (tools/make_defender_rom.py builds it from
+  the user's own MRA and MAME set). tools/check_no_roms.sh and .gitignore keep ROM files out.
+- This core is for non-commercial use, under the terms of Dar (darfpga) quoted above.
+
+Other parts (read their own headers): John E. Kent's cpu09l_128a.vhd (GPL v3 or later), cpu68.vhd and pia6821.vhd ("adheres to the GNU public
+license"); Peter Wendrich's gen_ram.vhd and dpram.vhd (Copyright 2005-2008, syntiac); CEGen.vhd (MiSTer, no terms in the file).
+
+Permission: the author of the host repository's files in this core (the glue in rtl/trx, layer2_defender.v, the app) allows their use together with Dar's files under Dar's terms (cores/defender/PROVENANCE.md, 2026-12-01).

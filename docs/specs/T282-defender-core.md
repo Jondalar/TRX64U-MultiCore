@@ -55,7 +55,19 @@ Nothing yet. Open with Alex: Q1 (licence of the `.cor`), Q2 (boot menu place), Q
 ## §5 Build notes
 
 ### Review of Rick's code (2026-12-03)
-(filled in below)
+- Gateware: `core_toml.py --check`, `check_layer2_pins.py`, `check_no_roms.sh` pass; benches `tb_def_core` (3 frames in 50 ms, 148048 white px) and `tb_def_inputs` PASS in GHDL (container `a8-ghdl`) after the register decode moved to the generated constants. `sim/` had no `run.sh`: written (`cores/defender/sim/run.sh`, `run_pins.sh`), `tb_probe.vhd` (hierarchical names into the DUT) is not run.
+- Not in the tree before: `register_defender.py`, `coreapp/cores/defender.cc` (PROVENANCE and README named them): stale lines fixed. PROVENANCE keeps three `TODO(user)` lines (commit of the copied host files, `check_no_roms.sh` hashes): Rick's to confirm.
+- README said "not yet run in Vivado or on the C64U", PR body says hardware-tested at 0.2.0: README corrected. Not built on the 0.3 host by anyone yet (S2 open until the matrix run).
+- `def_regs.vhd` had no generated constants block (T264 S2): converted by `toml_a_gen.py convert` (offsets unchanged).
+- Licence: `rtl/NOTICE` itself says "maintainers should confirm Dar's terms are acceptable for the release package" = Q1, open. The .cor holds a synthesised Dar machine without ROM; Dar: "Do not redistribute synthetized file with roms" (no ROM in it), "Educational use only". Carried: `ci/lane.sh` delivers only `rtl/NOTICE`, so DAR-NOTICE's text and the permission line are appended to `rtl/NOTICE`.
+- Alex's permission covers only his own files; Kent GPL files keep their licences.
+- ROM: size check only (36,864), no content check; a wrong image plays garbage rather than being refused.
+- No "Joystick ports" setting (the NES has one); both C64 joystick ports feed the machine.
+
+### Build notes
+- 0.3 app: `sdk.toml`, `gateware.toml` (hand-written, 6 blocks, 20 properties agree), `desc.toml`, `lib/` (`defender.cc` keeps the descriptor like every moved core; `descgen` proves record = descriptor), tests in `app/tests` (`defender`, `_memops`, `_desc`, `_descgen`, `_hotkeys`, `_keywalk`, `_uicover`, `_romreq`: all PASS, 14 test programs), render build PASS (12387 checks; shared `render.cc` line "Hotkeys" now skips a heading of the same name), logo (text "DEF", `tools/core_logos/build.py`; its check already fails for `diag` on integration), host ROM table row, manual 11.21 / 12, release notes, issue form, sims entries.
+- Lint legs run locally: core:defender, host, rtlchk clean; tree shows `slots: 1 of 82 opcode fetches differ` (not touched by this branch, not checked on integration) and sdk shows AttributeError lines (not analysed).
+- ux-specialist (Mac menu simulator pictures, no .cor yet): PASS. Findings: "Flip picture" alone on tab DEFENDER (suggest group "video", Q4); Home shows "304 x 240, scale 3" (generic); F7 Hotkeys badge shows CTRL; golden lists no Video/Audio tabs (generic).
 
 ### Hand-over
-Done: import (cherry-pick of 12bad107), `app/gateware.toml` (rtl_check: 6 blocks, 20 properties agree). Next: sdk.toml, desc.toml, library port, tests, ue2emu.toml, logo, sims, docs. Paths: `cores/defender/app`, `.claude/worktrees/core-defender`.
+Done: S1, S3-S7 (units), S9 (simulator), S10; commits on `core-defender`. Next: (1) check the `slots` and sdk AttributeError lint lines against `origin/integration`; (2) `tools/dev.sh riscv --branch core-defender`, `tools/dev.sh test --branch core-defender`; (3) one review agent on the diff; (4) one push when `gh run list` is idle, watch the matrix incl. Vivado, fetch the .cor sha256; (5) ue2emu pictures of the .cor. Open with Alex: Q1 licence of the .cor, Q2 order (30 provisional), Q3 pad mapping (Rick's default kept), Q4 "Flip picture" tab / Joystick ports row. Paths: `cores/defender/`, `docs/specs/T282-defender-core.md`, worktree `.claude/worktrees/core-defender`.
