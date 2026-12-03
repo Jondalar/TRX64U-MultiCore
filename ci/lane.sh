@@ -80,7 +80,12 @@ host)
       o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
       cp "$HANDOFF/trxapps/hostapp.app" "$HANDOFF/trxapps/hostapp.elf" "$HANDOFF/trxapps/hostapp_emu.elf" "$o/"
       # T265 P2: the recovery program for debugging; the host app carries its slot image itself
-      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/" ;;
+      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/"
+      # T239.6 D8: the host app linked from the SDK package (the SDK lane's artifact) beside the old build; its image fits the slot. The old build stays the delivered one until S7 is green on this one
+      t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
+      mkdir -p "$o/sdk"
+      HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps $ROOT/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$o/sdk"
+      python3 -I "$ROOT/tools/check_app_size.py" "$o/sdk/host.app" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 

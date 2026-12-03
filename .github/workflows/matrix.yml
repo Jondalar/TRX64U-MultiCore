@@ -433,8 +433,8 @@ jobs:
       contents: read
       actions: write
     name: "Host menu: unit tests, build, deliver"
-    needs: [dispatch, lint, apptests]
-    if: ${{ !cancelled() && needs.dispatch.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.apptests.result == 'success' || needs.apptests.result == 'skipped') && needs.dispatch.outputs.host == 'true' }}
+    needs: [dispatch, lint, apptests, sdk]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.apptests.result == 'success' || needs.apptests.result == 'skipped') && needs.sdk.result == 'success' && needs.dispatch.outputs.host == 'true' }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
@@ -476,6 +476,10 @@ jobs:
           key: ccache-${{ github.sha }}
           restore-keys: |
             ccache-
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: sdk
+          path: ${{ env.CI_TEMP }}/handoff/sdk
       - name: 2 Unit tests (tests/hostapp)
         if: ${{ inputs.tests }}
         run: ci/lane.sh host unit

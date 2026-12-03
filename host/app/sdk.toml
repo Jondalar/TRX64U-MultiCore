@@ -1,8 +1,14 @@
-# T239.6 D4: TOML B of the host core. DRAFT (2026-12-03): no tool and no lane reads it yet. `hostsdk` holds the D3 rows placed in the SDK until the questions of the spec's section 5 are answered.
+# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build). The base is the SDK package's. `hostsdk` holds the D3 rows placed in the SDK
+# until their files are moved into the base (D3, the moves of section 5).
 [app]
 name = "host"
+# D11.6: the host's own app: no descriptor and no record, and its own ultimate_main (hostapp.cc, hostui.cc) in place of the base's start (D11.1)
+kind = "host"
+start = "own"
 toml_a = "../../coreapp/gateware/host.toml"
 sources = ["hostapp.cc"]
+# D11.7: the recovery program's slot image, which guard_board.cc writes to the flash (T265), is a binary object of the app
+blobs = ["recovery_slot.app"]
 
 [[library]]
 name = "bootmenu"
@@ -17,11 +23,11 @@ headers = ["espflash.h", "espinspect.h", "espreboot.h", "host_core_flow_esp.h"]
 [[library]]
 name = "flash"
 sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]
-headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "fwconvert.h", "fwknown.h", "fwrestore.h", "guard.h", "guardimg.h", "guardnote.h", "host_core_flow_convert.h", "host_core_flow_guard.h", "host_core_flow_restore.h", "known_fw.h", "legacy.h", "ourfw.h", "txu.h"]
+headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "fwconvert.h", "fwknown.h", "fwrestore.h", "guard.h", "guardimg.h", "guardnote.h", "host_core_flow_convert.h", "host_core_flow_guard.h", "host_core_flow_restore.h", "known_fw.h", "legacy.h", "ourfw.h", "romreq_table.inc", "txu.h"]
 
 [[library]]
 name = "hostcore"
-sources = ["hostapi_board.cc", "hostdecl.cc", "hostdomain.cc"]
+sources = ["hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostlog_diag.cc"]
 headers = ["host_core_flow_util.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostmodel.h"]
 
 [[library]]
@@ -38,3 +44,9 @@ headers = ["host_core_cm.h"]
 name = "media"
 sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
 headers = ["fatwalk.h", "ffconf.h", "fmt.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h", "mediasniff.h", "mediaui.h"]
+
+# T239.6 S1 (tools/check_host_placement.py): the files of host-app/software/hostapp that no library holds. `base`: in the SDK's base already (the core app compiles them, D3), `retire`: only the old build
+# has them (D8, D11.5), deleted with it at the cut-over
+[placement]
+base = ["bootcfg.cc", "bugreport.cc", "configlist.cc", "cor.cc", "handover.cc", "mediasniff.cc", "mediaui.cc", "sha256.c", "wifinet.cc"]
+retire = ["hostlibslot.cc", "hostlog.cc"]

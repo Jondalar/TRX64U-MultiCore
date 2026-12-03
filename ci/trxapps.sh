@@ -216,6 +216,12 @@ else
   # T239.5: the shared app's link map, for the core lanes' S12 check (the library a core's TOML B shares with the shared app is the same, and linked in both)
   cp "$H/u64ii/riscv/coreapp/output/coreapp.map" "$out/"
   fi
+  # T239.6 D8: the host app linked from the SDK package beside the old build: hostsdk/host.app (+ .elf, .map). The matrix's host lane does the same from the SDK lane's package (ci/lane.sh host build)
+  if [ -z "$only" ]; then
+  mkdir -p "$out/hostsdk"
+  HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out $B/host-app/software/hostapp" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk"
+  python3 -I "$B/tools/check_app_size.py" "$out/hostsdk/host.app"
+  fi
   if [ -z "$only" ]; then
   # T239.3 V-4 (S11): the app of each core of SDK_OWN_APPS, linked from the unpacked package alone against its TOML A and TOML B; the check of its link map is in the script. coreapps/<core>.app is the
   # linked image (cor_pack takes the .bin, as for the shared image above), <core>.map beside it.

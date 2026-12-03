@@ -49,7 +49,7 @@ TEST_KINDS = ("unit", "service", "ui", "api")   # T239.5 D4, D8: the steps 2, 8,
 SRC_DIRS = ("coreapp/src", "coreapp/cores", "app/loaders", "app/lib/cbm1541")
 GENERIC_DIRS = ("coreapp/src", "uicore", "app/lib/cbm1541", "app/loaders", "app/view", "app/edit", "app/video")   # every directory the build compiles generic code from; a source of TOML B or of the TRX64-Ultimate files is not generic
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-FILE = re.compile(r"^[A-Za-z0-9_]+\.(cc|c|h)$")
+FILE = re.compile(r"^[A-Za-z0-9_]+\.(cc|c|h|inc)$")
 
 
 class LibTabError(Exception):
@@ -63,7 +63,7 @@ def load(path):
     except (descrec.DescError, OSError) as e:
         raise LibTabError("%s: %s" % (path, e))
     for k in doc:
-        if k not in ("app", "library", "sizes"):             # [sizes]: the maxima of the app (tools/app_build.py checks them)
+        if k not in ("app", "library", "sizes", "placement"):   # [sizes]: the maxima of the app (tools/app_build.py checks them); [placement]: the host's files that no library holds (tools/check_host_placement.py, T239.6 S1)
             raise LibTabError("%s: unknown table '%s'" % (path, k))
     libs = doc.get("library", [])
     names, srcs = [], {}
@@ -418,6 +418,29 @@ def mapcheck(libs, ref_libs, map_text, root, base_sources=()):
     return found
 
 
+PRIVILEGED = ("flash", "esp32", "install")     # T239.6 D10: the host's libraries that write the flash, flash the ESP32 and load a core
+
+
+def privcheck(host_libs, map_text, host=False):
+    """S5 (T239.6 D10): the raw operations (the sources of the host's libraries flash, esp32 and install) are inputs of the host's link and of no other app's. Returns the findings."""
+    have = map_stems(map_text)
+    found = []
+    names = {l["name"] for l in host_libs}
+    for n in PRIVILEGED:
+        if n not in names:
+            found.append("the host's TOML B has no library %s" % n)
+    for lib in host_libs:
+        if lib["name"] not in PRIVILEGED:
+            continue
+        for f in lib["sources"]:
+            stem = os.path.splitext(f)[0]
+            if host and stem not in have:
+                found.append("%s.o (library %s) is no input of the host's link" % (stem, lib["name"]))
+            if not host and stem in have:
+                found.append("%s.o (library %s of the host: a raw flash, ESP32 or core-load operation) is in this app's link" % (stem, lib["name"]))
+    return found
+
+
 def samelib(libs_a, libs_b, name, maps=(), text=lambda p: open(p, errors="replace").read()):
     """S12: the library `name` is the same in two TOML B files (the same source and header files, the same entries) and, for each link map given, every one of its sources is an input
     of that link. Returns the findings."""
@@ -479,6 +502,12 @@ def main(argv):
             found = samelib(load(argv[1]), load(argv[2]), argv[3], argv[4:])
             for f in found:
                 print("libtab samelib: %s" % f)
+            return 1 if found else 0
+        if len(argv) in (3, 4) and argv[0] == "privcheck":      # privcheck HOST_TOML_B APP.map [--host]
+            with open(argv[2], errors="replace") as fh:
+                found = privcheck(load(argv[1]), fh.read(), host=argv[3:] == ["--host"])
+            for f in found:
+                print("libtab privcheck: %s" % f)
             return 1 if found else 0
         if len(argv) in (4, 5) and argv[0] == "mapcheck":
             libs = load(argv[1])

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T239.3 V-4 (D28 point 3, D31, S11, S12): link the app of one core of this repository from the SDK package alone.
 #
-#   tools/sdk_core_app.sh <trx64-sdk-x.y.z.tar.gz> <core id> <out dir> [--no-link]     RV_PREFIX (default riscv32-unknown-elf-) names the compiler
+#   tools/sdk_core_app.sh <trx64-sdk-x.y.z.tar.gz> <core id> <out dir> [--no-link]     (core id host: the host app, T239.6)     RV_PREFIX (default riscv32-unknown-elf-) names the compiler
 #
 # The package is unpacked into a fresh temporary directory outside the repository. The core's menu record (cores/<id>/app/desc.toml) is compiled against the [sizes] of its TOML B
 # (cores/<id>/app/sdk.toml), then tools/app_build.py of the package makes the driver table and the I/O fragment of the core's TOML A (with the base blocks its TOML B names), the library table
@@ -18,7 +18,11 @@ nolink=""; [ "${4:-}" != "--no-link" ] || nolink=1
 tgz="$(cd "$(dirname "$tgz")" && pwd)/$(basename "$tgz")"
 RV="${RV_PREFIX:-riscv32-unknown-elf-}"
 app="$ROOT/cores/$core/app"
-[ -f "$app/sdk.toml" ] && [ -f "$app/desc.toml" ] || { echo "sdk_core_app: cores/$core/app has no sdk.toml and desc.toml" >&2; exit 1; }
+# T239.6: the host is a core too (D1): its TOML B is host/app/sdk.toml (D4), it has no menu record (kind = "host"), its libraries are in host/app/lib and, until the files of D3 are moved there,
+# in host-app/software/hostapp; SDK_APP_SRC names more source directories (a blob such as the recovery slot image is built by the tree's own make)
+host=""
+if [ "$core" = host ]; then host=1; app="$ROOT/host/app"; [ -f "$app/sdk.toml" ] || { echo "sdk_core_app: host/app has no sdk.toml" >&2; exit 1; }
+else [ -f "$app/sdk.toml" ] && [ -f "$app/desc.toml" ] || { echo "sdk_core_app: cores/$core/app has no sdk.toml and desc.toml" >&2; exit 1; }; fi
 W="$(mktemp -d "${TMPDIR:-/tmp}/sdkcoreapp.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 fail() { echo "sdk_core_app: FAILED: $*" >&2; exit 1; }
@@ -32,9 +36,14 @@ for f in tools/app_build.py tools/libtab.py tools/descrec.py mk/appbuild.mk mk/a
   [ -f "$P/$f" ] || fail "the package lacks $f"
 done
 # the record of the core against the sizes of its TOML B; the TOML A names its registers by block.property (descrec resolves them), the maps are the package's
-python3 -I "$P/tools/descrec.py" compile "$app/desc.toml" "$W/desc.bin" --maps "$P/maps" --sizes "$app/sdk.toml" >/dev/null || fail "the description of $core does not compile from the package"
-cp "$W/desc.bin" "$out/$core.desc.bin"
-args=(--sdk "$P" --toml-b "$app/sdk.toml" --out "$W/out" --src "$app/lib" --record "$W/desc.bin")
+args=(--sdk "$P" --toml-b "$app/sdk.toml" --out "$W/out" --src "$app/lib")
+if [ -z "$host" ]; then
+  python3 -I "$P/tools/descrec.py" compile "$app/desc.toml" "$W/desc.bin" --maps "$P/maps" --sizes "$app/sdk.toml" >/dev/null || fail "the description of $core does not compile from the package"
+  cp "$W/desc.bin" "$out/$core.desc.bin"
+  args+=(--record "$W/desc.bin")
+else
+  for d in ${SDK_APP_SRC:-}; do args+=(--src "$d"); done
+fi
 python3 -I "$P/tools/app_build.py" build "${args[@]}" --dry-run || fail "app_build.py build --dry-run"
 [ -s "$W/out/drv/drvtab.h" ] && [ -s "$W/out/lib/libtab_table.cc" ] && [ -s "$W/out/io.ld" ] || fail "the generated files of the app are missing"
 if [ -n "$nolink" ]; then echo "sdk_core_app: $core: generated, not linked (--no-link)"; exit 0; fi
@@ -44,7 +53,16 @@ env -i PATH="$PATH" HOME="$W" LANG=C python3 -I "$P/tools/app_build.py" build "$
 # what the package gave and what the repository gave: the base came from the package alone (no dependency file names the repository's own base), only the core's sources are the repository's
 if grep -l -F -e "$ROOT/coreapp/" -e "$ROOT/app/" -e "$ROOT/uicore/" "$W"/out/obj/*.d 2>/dev/null; then fail "the build of $core read a source or header of the repository's base: it was not made from the package alone"; fi
 python3 -I "$P/tools/libtab.py" mapcheck "$app/sdk.toml" "$W/out/app.map" "$ROOT" || fail "the link map of $core holds more or less than its TOML B names"
-cp "$W/out/app.bin" "$out/$core.app"
+# T239.6 S5 (D10): the raw flash, ESP32 and core-load operations are the host's libraries: inputs of the host's link, of no other app's
+python3 -I "$P/tools/libtab.py" privcheck "$ROOT/host/app/sdk.toml" "$W/out/app.map" ${host:+--host} || fail "the privileged libraries of the host (flash, esp32, install) and the link map of $core"
+if [ -n "$host" ]; then
+  # the boot ROM starts the host from the flash slot in Gideon's format: the {dest, length, run} record of hex2bin over the ELF's Intel hex, as the tree's rules.mk makes it (hostapp.app)
+  hex2bin="${HEX2BIN:-$ROOT/host-app/tools/hex2bin}"
+  [ -x "$hex2bin" ] || fail "no hex2bin ($hex2bin; ci/trxapps.sh builds it): the host's .app record cannot be made"
+  "${RV}objcopy" -O ihex "$W/out/app.elf" "$W/out/app.shex" && "$hex2bin" -r "$W/out/app.shex" "$out/$core.app" || fail "the .app record of the host"
+else
+  cp "$W/out/app.bin" "$out/$core.app"
+fi
 cp "$W/out/app.map" "$out/$core.map"
 # T239.5 (the emulator step of a core lane): the ELF of the link, whose symbols ue2emu reads for the app (tests/coreapp/emu/core_round.sh)
 [ -s "$W/out/app.elf" ] || fail "app.elf missing"
