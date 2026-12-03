@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // TI-99/4A core: the TMS9918's picture into a frame buffer in the DDR2 for the host's pixel layer (pix_layer.v): RGB565, COLS x LINES pixels,
 // COLS*2 bytes a row, four buffers (the layer shows one, the app flips on the frame-done report, the core writes the next one in the ring).
 // Written for this project; the shape (line buffer in sys_clk, a line handed to the ui_clk side by a toggle, 128-bit words through the host's e_

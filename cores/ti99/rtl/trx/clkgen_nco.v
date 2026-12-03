@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // clkgen_nco.v - drop-in replacement for Mega99's gateware/clkgen.v for a clock that is NOT a multiple
 // of 10.738635 MHz or 3 MHz, plus ONE extra input: vmode (the host's System Mode, 2 bits).
 //

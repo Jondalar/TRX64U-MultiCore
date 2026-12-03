@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // TI-99/4A core: the host's C64 keyboard matrix (c64_keys[col*8+row], 1 = down) into Mega99's key_state[0:47] (TI matrix, index = column*8 + row,
 // the TIKEY_ numbers of Mega99's spsrc/common/tikeys.h) and the joysticks. Written for this project.
 // Mapping: by what is printed on the C64 keycap. Letters, digits, space, comma, period, RETURN (= ENTER) direct; SHIFT + letter = letter (the TI has no lower case).

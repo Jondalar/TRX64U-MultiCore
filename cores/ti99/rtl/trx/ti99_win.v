@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // TI-99/4A core: the app's DMA window (a toggle per byte, as for the C64 and VC-20 cores) as a wishbone master onto the
 // Mega99 mainboard's ROM/GROM/PEB slave (24-bit byte address). Written for this project.
 //

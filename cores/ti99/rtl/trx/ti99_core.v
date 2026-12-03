@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // TI-99/4A core: Mega99's mainboard (zeldin/Mega99, LGPL-3.0; TMS9900, TMS9901, TMS9918, TMS9919, GROMs, console ROM, 32K RAM card, see rtl/NOTICE) behind the
 // host's layer-2 socket. This entity is what cores/ti99/layer2_ti99.v wraps. Written for this project.
 //   ti99_win   the app's DMA window as a wishbone master (ROMs, GROMs, cartridge, DSRs)

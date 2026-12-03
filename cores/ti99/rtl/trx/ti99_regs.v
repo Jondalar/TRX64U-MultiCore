@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // TI-99/4A core: the register block the app sees at its core window (cw_*, cpu_clk). Same protocol and same common
 // registers as vc20_regs.vhd (ack one clock after re/we, read data registered, pixel layer page 6 forwarded). Written for this project.
 //   000-003 ID "TI99"   004 CAPS 0xC0   005 CAPS2 0x02   008-00B BUILD   010 IRQ_EN   014 IRQ_CAUSE (W1C)   020-027 DDR_CAL
