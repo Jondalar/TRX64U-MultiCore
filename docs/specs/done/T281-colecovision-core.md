@@ -1,6 +1,6 @@
 # T281 — The ColecoVision core lives in this repository with its own SDK app: a game runs with joystick, keypad and sound
 
-**Status:** PROPOSED (2026-12-03).
+**Status:** DONE (2026-12-03, merged on Alex's go after the board start).
 **Repo:** TRX64U-MultiCore: `cores/coleco` (gateware from PR #209, app in `cores/coleco/app`), tools, CI lists, docs.
 **Number:** T281.
 **Origin:** Alex, 2026-12-03, translated: "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then implement. The
@@ -9,7 +9,7 @@ repository coleco-trx64u v0.2.0, build 36dfab2a).
 **Depends on:** T239.3 / T239.5 (SDK app, lanes), T281 does not touch the SDK, the host or the contract.
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): PROPOSED 12-03 (#207, #209): gateware merged on core-coleco, app migration and pictures in work; board and order open
+Open (one line, as in the TODO table): Done (Alex 12-03): title screen on the board; game, joystick, keypad, sound not checked (testers)
 
 ---
 
@@ -88,3 +88,7 @@ Nothing is left out by decision yet. What the report names as open (order, label
 
 ### Hand-over (if this stops here)
 Done: import, app, tests, registrations, pictures, UX review. Next: review agent findings, one push of `core-coleco` when no run is queued, read the matrix run (Vivado for coleco: WNS, LUT/BRAM), fetch the .cor and its sha256. Paths: cores/coleco, tests/ui/features_cores/coleco_*.feature, ci/sims.*.
+
+### Board result, 2026-12-03 (Alex)
+- Alex, translated: "Coleco and TI99 ok. Merge." The core starts from the boot menu; with the BIOS `coleco.rom` (8,192 bytes, SHA1 45bedc4c...) the ColecoVision title screen ("TURN GAME OFF BEFORE INSERTING CARTRIDGE OR EXPANSION MODULE. (c) 1982 COLECO") shows with the right colours (Alex's photo). Pipeline run 47065788642 green.
+- NOT checked on the board: a cartridge game, joystick, keypad, sound (S8 partly). Left to the testers by Alex's merge decision (deliver fast); S8 stays open as a tester check.
