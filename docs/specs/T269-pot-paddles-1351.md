@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): BUILT 11-28; 12-03: row USB mouse as 1351 Port 1/2/Off (c128, c64scpu, D10) built; Y does not move on board, open
+Open (one line, as in the TODO table): BUILT 11-28; 12-03: D10 row built; Y bug = SID wrapper stale read, fixed in sim; board test open
 
 ---
 
