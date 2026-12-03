@@ -37,6 +37,17 @@ module tb_fbstall;
     wire [26:0] off = a_addr - W0;
     wire [26:0] bufw = off % BW;
     wire [1:0]  bufn = off / BW;
+    // every word of every row is checked as it is written: all pixels of the word are the value of the line the row belongs to (the stream is one colour a line)
+    reg wlace = 1'b0;
+    integer wrongw = 0;
+    wire [26:0] rowi = bufw / RW;
+`ifdef A1200
+    wire [127:0] expw = {4{col(rowi / 2, wlace & rowi[0])}};
+`else
+    wire [31:0] ev = col(rowi / 2, wlace & rowi[0]);
+    wire [127:0] expw = {8{ev[15:0]}};
+`endif
+    always @(posedge ui_clk) if (a_valid && a_ready && a_data !== expw) wrongw = wrongw + 1;
     always @(posedge ui_clk) if (a_valid && a_ready && (bufw % RW) == 0) begin
 `ifdef A1200
         pix0[bufn * 540 + bufw / RW] <= a_data[31:0];
@@ -120,6 +131,7 @@ module tb_fbstall;
         count(1, 1'b0, m, t2, w);
         $display("non-lace, stall of 2 lines, half a line later: rows missing %0d, written twice %0d, wrong %0d, overruns %0d", m, t2, w, overruns - ov0);
         if (m != 0 || t2 != 0 || w != 0 || overruns != ov0) begin errors = errors + 1; $display("FAIL non-lace stall of 2 lines, half a line later"); end
+        wlace = 1'b1;
         // 3. interlace: both fields, a stall of 2 lines in each
         wb_idx = 2'd2; ov0 = overruns; f0 = fds;
         fork field(1'b1, 1'b0); burst(60, 2); join
@@ -129,6 +141,7 @@ module tb_fbstall;
         count(2, 1'b1, m, t2, w);
         $display("lace, a stall of 2 lines in each field: rows missing %0d, written twice %0d, wrong %0d, overruns %0d, dones %0d", m, t2, w, overruns - ov0, fds - f0);
         if (m != 0 || t2 != 0 || w != 0 || overruns != ov0 || fds - f0 != 1) begin errors = errors + 1; $display("FAIL lace stall of 2 lines"); end
+        wlace = 1'b0;
         // 4. a stall of 6 lines: lines are lost; every loss is counted, nothing is written twice, the lines around it are right
         for (i = 0; i < 3 * 540; i = i + 1) begin wcnt[i] = 0; pix0[i] = 32'd0; end
         wb_idx = 2'd0; ov0 = overruns;
@@ -137,6 +150,7 @@ module tb_fbstall;
         count(0, 1'b0, m, t2, w);
         $display("non-lace, stall of 6 lines: rows missing %0d (= 2 x lines lost), overruns %0d, written twice %0d, wrong %0d", m, overruns - ov0, t2, w);
         if (m != 2 * (overruns - ov0) || (overruns - ov0) == 0 || t2 != 0 || w != 0) begin errors = errors + 1; $display("FAIL stall of 6 lines: lost lines are not exactly the counted ones"); end
+        if (wrongw != 0) begin errors = errors + 1; $display("FAIL %0d words written with a wrong pixel", wrongw); end
         if (errors == 0) $display("PASS tb_fbstall errors=0"); else $display("FAIL tb_fbstall errors=%0d", errors);
         $finish;
     end
