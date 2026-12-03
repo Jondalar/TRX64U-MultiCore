@@ -20,6 +20,13 @@ name = "esp32"
 sources = ["espflash.cc", "espflash_board.cc", "espinspect.cc", "espreboot.cc", "host_core_flow_esp.cc"]
 headers = ["espflash.h", "espinspect.h", "espreboot.h", "host_core_flow_esp.h"]
 
+# the base's own library (coreapp/libs/shared.toml, as the shared app names it): the host's file manager and its zip reach the cluster link map through it
+[[library]]
+name = "fastseek"
+sources = ["fastseek.cc", "fastseek_exports.cc"]
+headers = ["fastseek.h", "fastseek_api.h"]
+bind = "fastseek_bind"
+
 [[library]]
 name = "flash"
 sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]

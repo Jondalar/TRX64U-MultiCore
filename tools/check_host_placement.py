@@ -11,6 +11,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import descrec  # noqa: E402
+import libtab  # noqa: E402
 
 DIRS = ("host-app/software/hostapp", "host/app/lib")
 EXT = (".cc", ".c", ".h", ".inc")
@@ -47,7 +48,7 @@ def check(root):
     for name, where in sorted(pl.items()):
         if len(where) > 1:
             found.append("%s is placed %d times: %s" % (name, len(where), ", ".join(where)))
-        if name not in files and not os.path.isfile(os.path.join(root, "host-app/software/hostapp", name)):
+        if name not in files and not os.path.isfile(os.path.join(root, "host-app/software/hostapp", name)) and not libtab.find_file(root, name):      # a library of the base is named by its files in coreapp/src
             found.append("%s (%s) is no file of %s" % (name, where[0], " or ".join(DIRS)))
     return found
 
