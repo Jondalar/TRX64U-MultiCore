@@ -113,6 +113,8 @@ UX findings (minor, generic app, not TI-specific; Alex's decisions): the F8 ROMs
 
 Review of the branch (2026-12-03, one review agent, no blocker): fixed - licence wording of the Mega99 files (no header), manual 11.21.4 and README hotkey text, stale `TRX_CORE` comment, unused stub, the hotkey unit checks every action bit. Left, named: benches do not cover the console ROM path through `ti99_win`, the clkgen `hold` input, IRQ clear / FB_BASE of `tb_regs`; `artix7_hyperphy.v` is read by the `rtl/src/*.v` glob though unused; `ti99_win.v` header text is long; a Verilog range with parameter bounds is read as descending (D8). `tests/rtl_check/test_rtl_check.py` is red on integration at c64scpu (16/71 now) and at the vc20 emit case (5 blocks, 18 properties, identical 16): the pipeline's `rtlchk` lint runs the file because this branch changes it, and went red at c64scpu (three attempts), so both expectations are re-measured in this branch (c64scpu 16/71, vc20 emit 5/18, identical 16); the whole file then passes to its end locally (86 PASS lines). The branch touches neither RTL.
 
+The lane's render step (`RENDER_CORE=ti99`, step 9) went red in the first pipeline run with the floors copied from DDT (value changes 12, not 18) and with the shared hotkey-learn walk taking the section heading "Hotkeys" for the entry (this core's tab starts with it): floors measured, the walk takes the row that has a value (vc20, zx re-run green). `tests/coreapp/render/run.sh` with `RENDER_CORE=ti99`: 12057 checks, 0 failed.
+
 ### 5.3 Hand-over
 (none: finished in one pass; open: Vivado run and the board, below)
 

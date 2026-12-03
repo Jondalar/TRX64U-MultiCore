@@ -3,7 +3,7 @@
 // render.cc includes it three times: RENDER_PART 1 its headers, 2 the floors of its walks and the rows it adds to the shared walks, 3 its cases and the calls of main().
 #if RENDER_PART == 1
 #elif RENDER_PART == 2
-static const Floors FLOOR = { 12, 252, 0, 0, 0, 0, 5, 18, 15, 18, 90, 0, 0, 0, 0 };
+static const Floors FLOOR = { 15, 303, 0, 39, 39, 1, 12, 12, 21, 27, 135, 3, 21, 21, 2 };   // measured 2026-12-03 (T280)
 #elif RENDER_PART == 3
 // T168: the menu of the TI-99/4A (one task, no settings, no program): the Actions page shows Reset, the pictures go to the output directory
 static void ti99_menu(const char *out)
