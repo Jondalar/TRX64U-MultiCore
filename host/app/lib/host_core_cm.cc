@@ -161,14 +161,32 @@ void hc_cm_head(char *h, int cap, int *tone)
     }
 }
 
-void hc_cm_open(const HcCmEnv &e)
+namespace {
+// CmFs::progress of the scan the page opens with: the environment's hook (hostui.cc shows it and looks for ESC); the scan of the cleanup (after a delete) shows nothing.
+struct ProgressFs : CmFs {
+    CmFs &in;
+    const HcCmEnv &env;
+    ProgressFs(CmFs &i, const HcCmEnv &e) : in(i), env(e) { }
+    int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
+    bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
+    bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
+    bool progress(const char *what, int done, int total, const char *file) { return env.progress && env.progress(env.ctx, what, done, total, file); }
+};
+}  // namespace
+
+bool hc_cm_open(const HcCmEnv &e)
 {
-    cm_scan(*e.cm, *e.fo, &g_rep);
+    ProgressFs pfs(*e.cm, e);
+    if (!cm_scan(pfs, *e.fo, &g_rep)) {
+        hc_note_clear();
+        return false;
+    }
     hc_nav_rw().cm_mode = HCM_LIST;
     hc_nav_rw().cm_top = 0;
     g_msg[0] = 0;
     lines_build();
     hc_note_clear();
+    return true;
 }
 
 void hc_cm_close(void)
