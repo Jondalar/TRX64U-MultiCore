@@ -350,9 +350,9 @@ SDK_GENERATED = drvtab.c libtab_table.cc
 SDK_START     = crt0.o port_asm.o
 SDK_SRCS_ALL  = $(filter-out $(SDK_GENERATED) $(LIB_SRCS_CC) $(LIB_SRCS_C),$(SRCS_C) $(SRCS_CC))
 SDK_PATHS     = $(foreach f,$(SDK_SRCS_ALL),$(firstword $(wildcard $(addsuffix /$(f),$(VPATH)))))
-# T239.6 D11.2: headers of the base that no source of the base includes but the host core's libraries do (the list window, the pictograms, SemVer: D3 puts them in the SDK); they go into the package's base/inc with
+# T239.6 D11.2: the headers of the SDK rows of D3 (T239.6): the host core's libraries include them, and some are included by no source of the base (the list window, the pictograms, SemVer, the FTP state); they go into the package's base/inc with
 # the headers of the compiled sources. No promise to a core builder (the package README says so).
-SDK_EXTRA_HDRS = listwin.h menu_pictos.h semver.h
+SDK_EXTRA_HDRS = bootcfg.h bugreport.h configlist.h cor.h fileops.h fmt.h ftpstate.h handover.h hostcfg.h hostvideo.h listwin.h lv_conf.h mediasniff.h mediaui.h menu_pictos.h semver.h sha256.h wifinet.h
 sdkbase: all
 	@rm -rf $(SDKBASE)/lib $(SDKBASE)/incdirs.txt $(SDKBASE)/archive.objs
 	@mkdir -p $(SDKBASE)/lib
