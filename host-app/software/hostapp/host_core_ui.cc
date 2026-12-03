@@ -482,7 +482,7 @@ void hc_ui_cfgov_draw(bool fresh)
     if (g_env.wifi && g_env.wifi->draw_pick && hc_cfgov_is_open()) {
         HcWifiPick p;
         hc_cfgov_pick(&p);
-        p.keys = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));       // T271: a patch row has no rename, no delete
+        p.keys = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
 }

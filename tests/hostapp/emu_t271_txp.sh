@@ -3,8 +3,8 @@
 # patches (tests/hostapp/mktxptest.py), and an SD card image (/SD/patches/ is made by the host). No vendor bytes.
 #   run 0: no SD card: P on a .txp says so.
 #   run 1: A on both firmwares, P on every patch (registered, offered by, replace?, no fit, damaged, name too long), F1, RIGHT (the Config menu with the patch rows),
-#          D on a patch (auto), RETURN on the patch that needs ESP32 1.30 (the question).
-#   run 2: the first firmware's file is replaced by the other firmware: its auto patch no longer fits (the greyed row).
+#          D on a patch (auto), RETURN on the patch that needs ESP32 1.30 (the firmware question, then the ESP32 question).
+#   run 2: the first firmware's file is replaced by the other firmware: its auto patch is greyed ("firmware changed: press R"), after R (the full check) "does not fit".
 #
 #   tests/hostapp/emu_t271_txp.sh <images dir with hostapp_emu.elf> <out dir> [SD image (scripts/make-sd-image.sh of u64-emulator, 64 MB)]
 # EMU_SCREEN=480p60 | 720p60 | 1080p60 sets the monitor; the pictures are <out>/t271-<screen>-*.png.
@@ -54,13 +54,13 @@ cp "$sd0" "$out/sd-$scr.img"
   printf 'key down\nwait 800\nkey p\nwait 4000\npng %s-1g-long-name.png\n' "$P"                    # h
   printf 'key f1\nwait 2500\npng %s-1h-menu.png\nkey right\nwait 2500\npng %s-1i-config.png\n' "$P" "$P"
   printf 'key down\nwait 800\nkey down\nwait 800\nkey d\nwait 1500\npng %s-1j-config-auto.png\n' "$P"
-  printf 'key down\nwait 800\npng %s-1k-config-last.png\nkey return\nwait 4000\npng %s-1l-esp-question.png\nkey n\nwait 3000\npng %s-1m-after-no.png\nquit\n' "$P" "$P" "$P"; } > "$w/f1.ctl"
+  printf 'key down\nwait 800\npng %s-1k-config-last.png\nkey return\nwait 4000\npng %s-1l-start-ask.png\nkey return\nwait 4000\npng %s-1m-esp-question.png\nkey n\nwait 3000\npng %s-1n-after-no.png\nquit\n' "$P" "$P" "$P" "$P"; } > "$w/f1.ctl"
 emu run1 "$w/f1.ctl" --sd "$out/sd-$scr.img"
-# run 2: the first firmware's file is now the other firmware: its auto patch no longer fits
+# run 2: the first firmware's file is now the other firmware
 cp "$w/gen/fw130.ue2" "$c/a_fw121.ue2"; touch "$c/a_fw121.ue2"
-{ printf 'wait 15000\nkey space\nwait 800\nkey f1\nwait 2500\nkey right\nwait 2500\npng %s-2a-config-greyed.png\nkey down\nwait 800\nkey down\nwait 800\npng %s-2b-config-greyed-cursor.png\nkey return\nwait 3000\npng %s-2c-greyed-return.png\nquit\n' "$P" "$P" "$P"; } > "$w/f2.ctl"
+{ printf 'hold cbm\nwait 3000\nrelease cbm\nwait 15000\nkey f1\nwait 2500\nkey right\nwait 2500\npng %s-2a-config-changed.png\nkey left\nwait 1000\nkey r\nwait 25000\nkey right\nwait 2500\npng %s-2b-config-no-fit.png\nkey down\nwait 800\nkey return\nwait 3000\npng %s-2c-no-fit-return.png\nquit\n' "$P" "$P" "$P"; } > "$w/f2.ctl"
 emu run2 "$w/f2.ctl" --sd "$out/sd-$scr.img"
-bad=""; for n in 0a-browse-txp 0b-no-sd 1a-browse-txp 1b-registered 1c-replace-ask 1d-replaced 1e-no-fit 1f-damaged 1g-long-name 1h-menu 1i-config 1j-config-auto 1l-esp-question 2a-config-greyed; do
+bad=""; for n in 0a-browse-txp 0b-no-sd 1a-browse-txp 1b-registered 1c-replace-ask 1d-replaced 1e-no-fit 1f-damaged 1g-long-name 1h-menu 1i-config 1j-config-auto 1l-start-ask 1m-esp-question 2a-config-changed 2b-config-no-fit 2c-no-fit-return; do
     [ -s "$P-$n.png" ] || bad="$bad $n(missing)"; done
 [ -z "$bad" ] && echo "PASS T271 pictures ($scr): $P-*.png" || { echo "FAIL T271 pictures ($scr):$bad"; FAIL=1; }
 rm -rf "$w" "$out/flash-$scr.bin" "$out/sd-$scr.img"
