@@ -15,7 +15,7 @@
 // The host's ROM aperture hands the core block-relative addresses (CHAR 0x0000, KERNAL 0x2000, BASIC 0x4000); ti99_win undoes that, so an image is written through
 // the 8 KB BASIC block at offset 0 (the console ROM: high bytes at 0, low bytes at 0x1000). TI99_WBHI is the upper wishbone address byte, TI99_WBADD (n * 0x20)
 // picks the GROM slot. Every image is read back; a mismatch fails the load and the message says what came back.
-static int put_at(CoreCtx *c, const OpArgs &a, uint8_t hi, uint8_t wadd, uint32_t ofs, uint32_t size, const char *role, bool must_match, OpOut &o)
+static int put_at(CoreCtx *c, const OpArgs &a, uint8_t hi, uint8_t wadd, uint32_t ofs, uint32_t size, const char *role, OpOut &o)
 {
     static uint8_t back[TI99_GROM_BYTES];
     if (a.len(0) != size) {
@@ -31,18 +31,17 @@ static int put_at(CoreCtx *c, const OpArgs &a, uint8_t hi, uint8_t wadd, uint32_
         uint32_t first = 0, nd = 0;
         for (uint32_t i = 0; i < size; i++)
             if (back[i] != want[i]) { if (!nd) first = i; nd++; }
-        (void)must_match;
         snprintf(o.msg, o.msglen, "%s: read-back differs, %u of %u bytes, first at +%04X (got %02X want %02X), start %02X%02X%02X%02X",
                  role, (unsigned)nd, (unsigned)size, (unsigned)first, back[first], want[first], back[0], back[1], back[2], back[3]);
         return OPE_FAILED;
     }
     return OPE_OK;
 }
-static int op_put_hb(CoreCtx *c, const OpArgs &a, OpOut &o)    { return put_at(c, a, TI99_HI_CONSOLE, 0x00, TI99_ROM_HB, TI99_ROM_BYTES, "console ROM (high bytes)", true, o); }
-static int op_put_lb(CoreCtx *c, const OpArgs &a, OpOut &o)    { return put_at(c, a, TI99_HI_CONSOLE, 0x00, TI99_ROM_LB, TI99_ROM_BYTES, "console ROM (low bytes)", true, o); }
-static int op_put_grom0(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x00, 0x0000, TI99_GROM_BYTES, "GROM 0", true, o); }
-static int op_put_grom1(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x20, 0x0000, TI99_GROM_BYTES, "GROM 1", true, o); }
-static int op_put_grom2(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x40, 0x0000, TI99_GROM_BYTES, "GROM 2", true, o); }
+static int op_put_hb(CoreCtx *c, const OpArgs &a, OpOut &o)    { return put_at(c, a, TI99_HI_CONSOLE, 0x00, TI99_ROM_HB, TI99_ROM_BYTES, "console ROM (high bytes)", o); }
+static int op_put_lb(CoreCtx *c, const OpArgs &a, OpOut &o)    { return put_at(c, a, TI99_HI_CONSOLE, 0x00, TI99_ROM_LB, TI99_ROM_BYTES, "console ROM (low bytes)", o); }
+static int op_put_grom0(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x00, 0x0000, TI99_GROM_BYTES, "GROM 0", o); }
+static int op_put_grom1(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x20, 0x0000, TI99_GROM_BYTES, "GROM 1", o); }
+static int op_put_grom2(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c, a, TI99_HI_GROM, 0x40, 0x0000, TI99_GROM_BYTES, "GROM 2", o); }
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
 static const RomSpec roms[5] = {
@@ -83,7 +82,7 @@ static int ti99_release(CoreCtx *c, char *, int)
     return 0;
 }
 
-static const MemMap ti99_mem = { 0, 0, false, "The TI-99/4A core has no memory the application reaches (the ROM aperture is write-only: console ROM and GROMs from the stick)" };
+static const MemMap ti99_mem = { 0, 0, false, "The TI-99/4A core has no memory the application reaches (the aperture holds the console ROM and the GROMs from the stick, no RAM of the machine)" };
 
 static void ti99_register(OpRegistry &r)
 {

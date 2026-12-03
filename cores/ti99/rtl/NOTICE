@@ -1,6 +1,6 @@
 TI-99/4A core: the machine is zeldin/Mega99 (https://github.com/zeldin/Mega99), vendored from commit 82ce2157f62688eb0cd58332b52eba0eeed77538.
 Licence: LGPL-3.0 (LICENSE-Mega99.txt in rtl/src); the files carry their own headers, listed below as found (first licence line of each file).
-Not vendored: the board level files (tops, clock wizards, HyperRAM, MIG, QSPI, ICAP, the OpenRISC service processor and its MMIO, keyboard/PS2 front ends,
+Not vendored (artix7_hyperphy.v, the HyperRAM PHY, is in rtl/src but unused here; tms5200_crom.v reads tms5200_chirp_rom.hex, which is not in the tree: harmless while INCLUDE_VSP is 0): the board level files (tops, clock wizards, HyperRAM, MIG, QSPI, ICAP, the OpenRISC service processor and its MMIO, keyboard/PS2 front ends,
 TMDS/audio DACs) and clkgen.v, which rtl/trx/clkgen_nco.v replaces (a phase accumulator per clock enable that follows the host's System Mode, with a hold input).
 No ROM is part of this repository: the console ROM and the GROMs come from the person's stick (MAME ti99_4a set names).
 
