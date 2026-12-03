@@ -17,7 +17,7 @@ sys.path.insert(0, HERE)
 import core_toml  # noqa: E402
 import release_notes_mc as N  # noqa: E402
 
-TABLE = os.path.join(ROOT, "host-app", "software", "hostapp", "romreq_table.inc")
+TABLE = os.path.join(ROOT, "host", "app", "lib", "romreq_table.inc")
 MANUAL = os.path.join(ROOT, "docs", "manual", "12-roms.md")
 ROW = re.compile(r'^\s*\{\s*"((?:[^"\\]|\\.)*)",\s*"([^"]*)",\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",\s*\{\s*(\d+),\s*(\d+),\s*(\d+)\s*\},\s*(\d+),\s*(\d+)\s*\},\s*$')
 

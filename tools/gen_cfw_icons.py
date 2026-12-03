@@ -6,7 +6,7 @@ Sources are the 2048-byte RGB565 files T114 makes; the header carries the same b
 import os, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "host-app", "software", "hostapp", "cfw_icons.h")
+OUT = os.path.join(ROOT, "host", "app", "lib", "cfw_icons.h")
 SOURCES = [("GIDEON", "tools/core_logos/u64/icon.rgb565"),
            ("TRX64", "tools/core_logos/trx64/icon.rgb565"),
            ("GENERIC", "tools/core_logos/firmware/icon.rgb565")]

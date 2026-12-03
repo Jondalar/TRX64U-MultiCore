@@ -12,7 +12,7 @@ root=$here/../../..
 out=$here/build/co; mkdir -p "$out"
 co=$here/co
 lib=$root/cores/diag/app/lib
-INC="-DTEST_APP_DIAG=1 -I $lib -I $out/tab/drv -I $root/coreapp/src -I $root/coreapp/cores -I $root/app/loaders -I $root/app/video -I $root/app/lib/cbm1541 -I $root/host-app/software/hostapp -I $root/host-app/software/io/c64 -I $root/tests/coreapp"
+INC="-DTEST_APP_DIAG=1 -I $lib -I $out/tab/drv -I $root/coreapp/src -I $root/coreapp/cores -I $root/app/loaders -I $root/app/video -I $root/app/lib/cbm1541 -I $root/host-app/software/io/c64 -I $root/tests/coreapp"
 rtl=$root/cores/diag/rtl
 TESTS_ALL="pins paddle stick2 cd32"
 rm -rf "$out"/*

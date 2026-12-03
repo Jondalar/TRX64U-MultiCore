@@ -352,6 +352,9 @@ SDK_GENERATED = drvtab.c libtab_table.cc
 SDK_START     = crt0.o port_asm.o
 SDK_SRCS_ALL  = $(filter-out $(SDK_GENERATED) $(LIB_SRCS_CC) $(LIB_SRCS_C),$(SRCS_C) $(SRCS_CC))
 SDK_PATHS     = $(foreach f,$(SDK_SRCS_ALL),$(firstword $(wildcard $(addsuffix /$(f),$(VPATH)))))
+# T239.6 D11.2: headers of the base that no source of the base includes but the host core's libraries do (the list window, the pictograms, SemVer: D3 puts them in the SDK); they go into the package's base/inc with
+# the headers of the compiled sources. No promise to a core builder (the package README says so).
+SDK_EXTRA_HDRS = listwin.h menu_pictos.h semver.h
 sdkbase: all
 	@rm -rf $(SDKBASE)/lib $(SDKBASE)/incdirs.txt $(SDKBASE)/archive.objs
 	@mkdir -p $(SDKBASE)/lib
@@ -366,6 +369,7 @@ sdkbase: all
 	@$(AR) rcs $(SDKBASE)/lib/libtrxbase.a `cat $(SDKBASE)/archive.objs`
 	@for o in $(SDK_START); do cp $(OUTPUT)/$$o $(SDKBASE)/lib/; done
 	@cp $(LWIP_A) $(LVGL_A) $(SDKBASE)/lib/
+	@for h in $(SDK_EXTRA_HDRS); do p=; for d in $(VPATH); do [ -f "$$d/$$h" ] && { p="`cd $$d && pwd -P`/$$h"; break; }; done; [ -n "$$p" ] || { echo "sdkbase: no $$h in the include path" >&2; exit 1; }; echo $$p; done > $(SDKBASE)/extra.real
 	@# the shipped objects carry no debug sections: they name the checkout they were compiled in, and an app linked from the package must name none
 	@$(CROSS)strip --strip-debug $(SDKBASE)/lib/*.a $(SDKBASE)/lib/*.o
 	@cp $(LINK) $(SDKBASE)/linker.x

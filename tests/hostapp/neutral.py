@@ -35,8 +35,9 @@ if "--selftest" in sys.argv:
     print("neutral selftest: ok (planted word found, comment ignored)")
     sys.exit(0)
 
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "host-app", "software", "hostapp")
-hits = [h for f in OWN for h in scan(os.path.join(root, f))]
+base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+roots = [os.path.join(base, "host", "app", "lib"), os.path.join(base, "coreapp", "src")]   # T239.6: the host's libraries and the base it was moved into (D3)
+hits = [h for f in OWN for r in roots if os.path.isfile(os.path.join(r, f)) for h in scan(os.path.join(r, f))]
 for h in hits:
     print("NEUTRALITY:", h)
 print("neutral: %s" % ("ok" if not hits else "%d hit(s)" % len(hits)))

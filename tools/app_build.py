@@ -224,6 +224,10 @@ def cmd_pack_base(base_dir, out, shared_tomlb):
     unsized = os.path.join(base_dir, "unsized.real")
     for s in ([l.strip() for l in open(unsized) if l.strip()] if os.path.isfile(unsized) else []):
         hdrs |= headers_of(s, incdirs)
+    # the headers of the base that no source of it includes but the host core's libraries do (SDK_EXTRA_HDRS of the core app's Makefile)
+    extra = os.path.join(base_dir, "extra.real")
+    for h in ([l.strip() for l in open(extra) if l.strip()] if os.path.isfile(extra) else []):
+        hdrs |= {h} | headers_of(h, incdirs)
     for h in libhdr:
         hdrs |= {h} | headers_of(h, incdirs)
     for d in ("src", "inc", "lib"):

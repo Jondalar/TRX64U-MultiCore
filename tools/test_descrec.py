@@ -1458,7 +1458,7 @@ class TomlA(unittest.TestCase):
                 named = set(re.findall(r"\b(__(?:reg_|blk_)\w+|__iobase|__u2p_io_base)\b", f.read()))
             self.assertTrue(named, rel)
             self.assertFalse(named - have, "%s names %s, the fragment has no such symbol" % (rel, sorted(named - have)))
-        for mk in ("coreapp", "hostapp"):
+        for mk in ("coreapp", "hostrecovery"):
             with open(os.path.join(root, "host-app", "target", "u64ii", "riscv", mk, "Makefile")) as f:
                 text = f.read()
             self.assertNotIn("-DIOBASE", text)

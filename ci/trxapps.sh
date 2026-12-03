@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage `trxapps`: our own two RISC-V applications, built here instead of on the Mac (T94 P6).
-#   host-app/  -> hostapp.app / hostapp.elf   the boot menu that loads a core from a .cor (T101)
+#   host/app/  -> hostapp.app / hostapp.elf   the boot menu that loads a core from a .cor (T101), linked from the SDK package like a core app (T239.6: host/app/sdk.toml, tools/sdk_core_app.sh), with
+#                 hostapp_emu.elf (-DHOSTAPP_EMU_FLASH, for the emulator); host-app/target/u64ii/riscv/hostrecovery -> the recovery program and its slot image, which the host app carries (T265)
 #   coreapp/   -> coreapp.bin / coreapp.elf   the blueprint a core runs (T93), one image for every blueprint core,
 #                 and a copy per blueprint core under coreapps/<core>.app, the name pack_cores_mc.sh wants; a core with a TOML B of its own
 #                 (cores/<id>/app/sdk.toml, SDK_OWN_APPS) gets no copy but its app linked from the SDK package (tools/sdk_core_app.sh), under the same name
@@ -29,7 +30,7 @@
 #                                --compile-only: compile and link the two applications and stop (tools/dev.sh build): no images, no stage result
 #   TRX_BUILD_INPLACE=1          build in this very tree (tools/dev.sh: the tree is the synced working tree; no image cache, no slot, no sync)
 #   TRXAPPS_ONLY=sdk|host        T239.5 (D8, the build step of a lane of the matrix): sdk = the shared base, its libraries, the sub-apps (.u2a) and the SDK package (its
-#                                check is the lane's step 7); host = the host app and its emulator build. Unset: everything below (the old pipeline's stage images). The value is in the key.
+#                                check is the lane's step 7); host = the recovery program and its slot image (the host app is linked from the SDK package by the lane, ci/lane.sh host build). Unset: everything below (the old pipeline's stage images). The value is in the key.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -48,7 +49,7 @@ out="$(stage_dir trxapps)"
 # the shell would be served out of the cache and never reach the board.
 key=""; cache=""
 if [ -z "$inplace" ]; then
-  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/miniz cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
+  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app host/app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/miniz cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
   rm -f "$out/.keynames" "$out/.keyall"
   key="$key${only:+-$only}"
   cache="${CI_TRXAPPS_CACHE:-/cache/trxapps}/$key"
@@ -128,7 +129,7 @@ else
     done
   done
   # T265 P2: the recovery program first - the host app links its slot image (recovery_slot.app)
-  apps=""; part host && apps="hostrecovery hostapp"; part sdk && apps="$apps coreapp"
+  apps=""; part host && apps="hostrecovery"; part sdk && apps="$apps coreapp"
   for a in $apps; do
     make -C "$H/u64ii/riscv/$a" gitinfo
     nice -n 15 make -j"$J" -C "$H/u64ii/riscv/$a"
@@ -150,7 +151,7 @@ else
 
   if [ -n "$compile_only" ]; then
     echo "=== trxapps --compile-only: both applications compile and link ($((SECONDS - _t_b))s)"
-    size "$H/u64ii/riscv/hostapp/result/hostapp.elf" "$H/u64ii/riscv/hostrecovery/result/hostrecovery.elf" "$H/u64ii/riscv/coreapp/result/coreapp.elf" 2>/dev/null || ls -l "$H/u64ii/riscv/hostapp/result/" "$H/u64ii/riscv/coreapp/result/"
+    size "$H/u64ii/riscv/hostrecovery/result/hostrecovery.elf" "$H/u64ii/riscv/coreapp/result/coreapp.elf" 2>/dev/null || ls -l "$H/u64ii/riscv/hostrecovery/result/" "$H/u64ii/riscv/coreapp/result/"
     exit 0
   fi
 
@@ -165,17 +166,6 @@ else
   # (tools/rec_trailer.py in the program's makefile) refuses a bigger one already, this is the same number in the log
   python3 -I "$B/tools/check_app_size.py" "$H/u64ii/riscv/hostrecovery/result/hostrecovery.app" 0x3EFF0
   cp "$H/u64ii/riscv/hostrecovery/result/hostrecovery.app" "$H/u64ii/riscv/hostrecovery/result/hostrecovery.elf" "$H/u64ii/riscv/hostrecovery/result/recovery_slot.app" "$out/"
-  cp "$H/u64ii/riscv/hostapp/result/hostapp.app" "$H/u64ii/riscv/hostapp/result/hostapp.elf" "$out/"
-  # T174 D2.8: the host app for the emulator (tests/hostapp/emu_host.sh): the same sources with HOSTAPP_EMU_FLASH, which only flashfw.cc reads (the emulated
-  # flash chip is accepted). Rebuilt from that one object and the link, then the tree is put back to the board build (touch + make again) so a later
-  # incremental build and the images above stay what the board gets. Never packed, never flashed: it lives in this stage's hand-over as hostapp_emu.*.
-  hdir="$H/u64ii/riscv/hostapp"
-  touch "$B/host/app/lib/flashfw.cc"
-  nice -n 15 make -j"$J" -C "$hdir" HOSTAPP_EXTRA=-DHOSTAPP_EMU_FLASH
-  cp "$hdir/result/hostapp.elf" "$out/hostapp_emu.elf"; cp "$hdir/result/hostapp.app" "$out/hostapp_emu.app"
-  touch "$B/host/app/lib/flashfw.cc"
-  nice -n 15 make -j"$J" -C "$hdir"
-  cmp -s "$hdir/result/hostapp.app" "$out/hostapp.app" || { echo "trxapps: the board build of the host app changed while the emulator build was made" >&2; exit 1; }
   fi
   # The library build path (app/lib/lib.mk) with the compiler of this image. app/ is in the key above, so a change to it rebuilds the stage.
   # Built beside its sources (the outputs are gitignored) and cleaned again - which also keeps the tree equal to the checkout for the next sync.
@@ -225,16 +215,10 @@ else
   # T239.5: the shared app's link map, for the core lanes' S12 check (the library a core's TOML B shares with the shared app is the same, and linked in both)
   cp "$H/u64ii/riscv/coreapp/output/coreapp.map" "$out/"
   fi
-  # T239.6 D8: the host app linked from the SDK package beside the old build: hostsdk/host.app (+ .elf, .map). The matrix's host lane does the same from the SDK lane's package (ci/lane.sh host build)
+  # T239.6 D8: the host app is linked from the SDK package (the package above, the recovery program's slot image of this stage): hostapp.app, hostapp.elf, hostapp_emu.elf. The matrix's host lane does the same from the SDK lane's package (ci/lane.sh host build)
   if [ -z "$only" ]; then
-  mkdir -p "$out/hostsdk"
-  HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk"
-  python3 -I "$B/tools/check_app_size.py" "$out/hostsdk/host.app"
-  # the same with HOSTAPP_EMU_FLASH (only flashfw.cc reads it) for the emulator: hostsdk_emu/ is an images directory of tests/hostapp/emu_host.sh (hostapp_emu.elf, coreapp.elf, coreapp.app)
-  mkdir -p "$out/hostsdk_emu"
-  APP_EXTRA=-DHOSTAPP_EMU_FLASH HEX2BIN="$B/host-app/tools/hex2bin" SDK_APP_SRC="$out" RV_PREFIX=riscv32-unknown-elf- bash "$B/tools/sdk_core_app.sh" "$out"/trx64-sdk-*.tar.gz host "$out/hostsdk_emu"
-  mv "$out/hostsdk_emu/host.elf" "$out/hostsdk_emu/hostapp_emu.elf"; rm -f "$out/hostsdk_emu/host.app" "$out/hostsdk_emu/host.map"
-  cp "$out/coreapp.elf" "$out/coreapp.app" "$out/hostsdk_emu/" 2>/dev/null || cp "$H/u64ii/riscv/coreapp/result/coreapp.elf" "$H/u64ii/riscv/coreapp/result/coreapp.app" "$out/hostsdk_emu/"
+  link_host_app "$(ls "$out"/trx64-sdk-*.tar.gz | head -1)" "$out" "$out" "$B"
+  nm_trx64u "$out/hostapp.elf"
   fi
   if [ -z "$only" ]; then
   # T239.3 V-4 (S11): the app of each core of SDK_OWN_APPS, linked from the unpacked package alone against its TOML A and TOML B; the check of its link map is in the script. coreapps/<core>.app is the
@@ -268,7 +252,7 @@ printf '%s\n' "${key:-inplace}" > "$out/trxapps_key"
 ( cd "$ROOT" && git rev-parse HEAD 2>/dev/null || echo inplace ) > "$out/trxapps_commit"
 ls -l "$out"; [ ! -d "$out/coreapps" ] || ls -l "$out/coreapps"
 sums=()
-part host && sums+=("$out/hostapp.app")
+part host && sums+=("$out/recovery_slot.app"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
 part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a")
 sha256sum "${sums[@]}"; ! part sdk || [ ! -f "$out/coreapp.app" ] || sha256sum "$out/coreapp.app"   # an older cache entry has no .app
 : > "$out/DONE"

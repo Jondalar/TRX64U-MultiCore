@@ -1,4 +1,4 @@
-# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build). The base is the SDK package's (the D3 rows of the SDK are in
+# T239.6 D4: TOML B of the host core: what the host app is linked from (tools/sdk_core_app.sh host, ci/lane.sh host build, ci/trxapps.sh). The base is the SDK package's (the D3 rows of the SDK are in
 # coreapp/src since the moves of section 5). `hostsdk` is the temporary library of the web UI (webui.cc, webnet.cc: D2 "no sub-app" and D3 "sub-app" disagree, open for Alex, section 5).
 [app]
 name = "host"
@@ -52,6 +52,3 @@ name = "media"
 sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
 headers = ["fatwalk.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
 
-# T239.6 S1 (tools/check_host_placement.py): the files of host-app/software/hostapp and host/app/lib that no library holds. `retire`: only the old build has them (D8, D11.5), deleted with it at the cut-over
-[placement]
-retire = ["ffconf.h", "hostlibslot.cc", "hostlog.cc"]

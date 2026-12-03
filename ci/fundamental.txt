@@ -38,4 +38,4 @@ tests/parallel.sh
 tests/lvgl_objs.sh
 ci/lib.sh
 host-app/target/u64ii/riscv/coreapp/Makefile
-host-app/target/u64ii/riscv/hostapp/Makefile
+host/app/sdk.toml

@@ -121,7 +121,7 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   files="$( { [ -z "$mbase" ] || git diff --name-only "$mbase"; git ls-files -o --exclude-standard; } | sort -u)"
   core_touched="" host_touched=""
   printf '%s\n' "$files" | grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' && core_touched=1
-  printf '%s\n' "$files" | grep -qE '^(host-app/|app/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' && host_touched=1
+  printf '%s\n' "$files" | grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' && host_touched=1
   [ -n "$mbase" ] || { echo "=== dev.sh $mode: no merge-base with integration found: both apps count as touched" >&2; core_touched=1 host_touched=1; }
   # the emulator scripts run on the builder, outside the build container (the emulator is a container of its own: ci/ue2emu.sh)
   if [ -z "$host_touched" ]; then
@@ -130,12 +130,9 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     {
       printf '#!/bin/bash\ncd "%s" || exit 1\nrc=0\nexport EMU_OUT="%s/.dev-out/emu"\n' "$abs" "$abs"
       # the VIC-20 has an app of its own since T239.3 (the shared app holds no core): its ELF is the core's symbols, the kit's vc20.cor carries its app (as the host-emu job does, EMU_OWN_APP)
-      printf 'for v in emu-img emu-img-sdk; do rm -rf "%s/.dev-out/$v"; mkdir -p "%s/.dev-out/$v"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/trxapps/coreapps/vc20.app" "%s/.dev-out/$v/"; done\n' "$abs" "$abs" "$abs" "$abs" "$abs"
-      printf 'cp "%s/.dev-out/trxapps/hostapp_emu.elf" "%s/.dev-out/emu-img/"\n' "$abs" "$abs"
+      printf 'rm -rf "%s/.dev-out/emu-img"; mkdir -p "%s/.dev-out/emu-img"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/trxapps/coreapps/vc20.app" "%s/.dev-out/trxapps/hostapp_emu.elf" "%s/.dev-out/emu-img/"\n' "$abs" "$abs" "$abs" "$abs" "$abs" "$abs"
       printf 'export EMU_OWN_APP=vc20\n'
-      [ -z "$host_touched" ] || printf 'tests/hostapp/emu_host.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
-      # T239.6 D8: the same flows on the host app linked from the SDK package (ci/trxapps.sh: hostsdk_emu/hostapp_emu.elf)
-      [ -z "$host_touched" ] || printf '[ ! -f "%s/.dev-out/trxapps/hostsdk_emu/hostapp_emu.elf" ] || { cp "%s/.dev-out/trxapps/hostsdk_emu/hostapp_emu.elf" "%s/.dev-out/emu-img-sdk/" && tests/hostapp/emu_host.sh "%s/.dev-out/emu-img-sdk" "%s/.dev-out/emu/host-sdk" || { [ $? = 77 ] || rc=1; }; }\n' "$abs" "$abs" "$abs" "$abs" "$abs"
+      printf 'tests/hostapp/emu_host.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
       printf 'exit $rc\n'
     } | ssh "$host" "cat > $tree/.dev-emu.sh"
     echo "=== dev.sh $mode: emulator scripts on $host (ue2emu in the container image $(grep -o 'UE2EMU_IMAGE:-[^}]*' ci/lib.sh | head -1 | cut -d- -f2))"

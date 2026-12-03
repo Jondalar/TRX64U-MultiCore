@@ -77,22 +77,15 @@ sdk)
 host)
   case "$step" in
     unit) "$ROOT/ci/apptests.sh" --tier fast hostapp ;;
-    # 6: the host app and its emulator build (ci/trxapps.sh, its part host); 13: the job's artifact `host`
+    # 6: the recovery program (ci/trxapps.sh, its part host), then the host app linked from the SDK package (the SDK lane's artifact, which the job needs; T239.6 D8, tools/sdk_core_app.sh with host/app/sdk.toml)
+    # with the build for the emulator (hostapp_emu.elf, HOSTAPP_EMU_FLASH); the base archives it links are the SDK lane's (S2); 13: the job's artifact `host`
     build)
       TRXAPPS_ONLY=host "$ROOT/ci/trxapps.sh"
-      o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
-      cp "$HANDOFF/trxapps/hostapp.app" "$HANDOFF/trxapps/hostapp.elf" "$HANDOFF/trxapps/hostapp_emu.elf" "$o/"
-      # T265 P2: the recovery program for debugging; the host app carries its slot image itself
-      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/"
-      # T239.6 D8: the host app linked from the SDK package (the SDK lane's artifact) beside the old build; its image fits the slot. The old build stays the delivered one until S7 is green on this one
       t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
-      mkdir -p "$o/sdk"
-      SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$o/sdk"
-      python3 -I "$ROOT/tools/check_app_size.py" "$o/sdk/host.app"
-      # and the emulator build of it (HOSTAPP_EMU_FLASH), which the host-emu job runs tests/hostapp/emu_host.sh on beside the old build's
-      mkdir -p "$HANDOFF/host-sdk-emu"
-      APP_EXTRA=-DHOSTAPP_EMU_FLASH SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" HEX2BIN="$ROOT/host-app/tools/hex2bin" SDK_APP_SRC="$HANDOFF/trxapps" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" host "$HANDOFF/host-sdk-emu"
-      cp "$HANDOFF/host-sdk-emu/host.elf" "$o/sdk/hostapp_emu.elf" ;;
+      o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
+      link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$HANDOFF/sdk/archives.sha256" || die "the link of the host app from the SDK package"
+      # T265 P2: the recovery program for debugging; the host app carries its slot image itself
+      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 

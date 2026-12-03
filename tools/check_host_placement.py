@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""T239.6 S1: every file of the host app has a place. Walks host-app/software/hostapp and host/app/lib; each file is the [app] source, a source or header of exactly one library of
-host/app/sdk.toml (the TOML B of the host core), or listed in its [placement] table: `base` (a file the SDK's base compiles, in coreapp/src) or `retire` (the old build's alone, D8). A name
+"""T239.6 S1: every file of the host app has a place. Walks host/app/lib; each file is the [app] source, a source or header of exactly one library of
+host/app/sdk.toml (the TOML B of the host core), or listed in its [placement] table (`base`: a file the SDK's base compiles, in coreapp/src). A name
 that no file has, a file in two places and an unplaced file are findings. The temporary library `hostsdk` may hold only the web UI (webui, webnet: D2 and D3 disagree, Alex's to settle).
 
     tools/check_host_placement.py [ROOT]      exit 0, or 1 with one line per finding"""
@@ -13,7 +13,7 @@ sys.path.insert(0, HERE)
 import descrec  # noqa: E402
 import libtab  # noqa: E402
 
-DIRS = ("host-app/software/hostapp", "host/app/lib")
+DIRS = ("host/app/lib",)
 EXT = (".cc", ".c", ".h", ".inc")
 HOSTSDK = {"webui.cc", "webui.h", "webnet.cc", "webnet.h"}      # the only files the temporary library hostsdk may hold
 
@@ -26,7 +26,7 @@ def places(doc):
     for lib in doc.get("library", []):
         for f in lib.get("sources", []) + lib.get("headers", []):
             out.setdefault(f, []).append("library " + lib["name"])
-    for key in ("base", "retire"):
+    for key in ("base",):
         for f in doc.get("placement", {}).get(key, []):
             out.setdefault(f, []).append("placement " + key)
     return out
@@ -54,7 +54,7 @@ def check(root):
     for name, where in sorted(pl.items()):
         if len(where) > 1:
             found.append("%s is placed %d times: %s" % (name, len(where), ", ".join(where)))
-        if name not in files and not os.path.isfile(os.path.join(root, "host-app/software/hostapp", name)) and not libtab.find_file(root, name):      # a library of the base is named by its files in coreapp/src
+        if name not in files and not libtab.find_file(root, name):      # a library of the base is named by its files in coreapp/src
             found.append("%s (%s) is no file of %s" % (name, where[0], " or ".join(DIRS)))
     return found
 

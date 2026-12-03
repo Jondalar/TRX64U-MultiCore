@@ -335,6 +335,22 @@ publish_files() {
 # image_id <build|sim>: what the keys of the caches that hold the image's tools' output add (ci/image_id.sh).
 image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
 
+# T239.6 D8: the host app is linked from the SDK package (host/app/sdk.toml), no build of its own. link_host_app <package.tgz> <dir with recovery_slot.app> <out dir> <repo root> [archives reference]
+# writes <out dir>/hostapp.app (the boot ROM's record), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
+# accepted there, never packed, never flashed). The archives reference is the SDK lane's list of the base archives' sha256 (S2).
+link_host_app() {
+  local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
+  mkdir -p "$o"
+  # the record writer of the boot ROM's format (Gideon's tools/hex2bin.c, one C file): ci/trxapps.sh links it into host-app/tools of its build tree, a lane's checkout has none (the file is gitignored)
+  [ -x "$hex" ] || { hex="$(mktemp -d)/hex2bin"; cc -std=c99 -o "$hex" "$r/vendor/gideon/tools/hex2bin.c" || return 1; }
+  env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
+  mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
+  python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" || return 1
+  e="$(mktemp -d)"
+  env APP_EXTRA=-DHOSTAPP_EMU_FLASH ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
+  mv "$e/host.elf" "$o/hostapp_emu.elf"; rm -rf "$e"
+}
+
 # heavy_lock: the Vivado runs of one machine are limited by SLOTS (T100 D11). Slot 0 is /cache/heavy.lock, the lock the
 # TRX64-Ultimate repository takes as well (its semantics are unchanged: one holder); the further slots are this repository's own,
 # /cache/multicore/heavy.slot<n>. CI_HEAVY_SLOTS (default 2) is how many Vivado runs of this repository may run at a time, so with
