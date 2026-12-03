@@ -477,8 +477,9 @@ int hc_entry_migrate(int i, StartFs &fs, bool fw)
     if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs, fw)) {
         return HCR_REFUSED;
     }
-    if (fw && cfw_is_name(g_cfg.e[i].path) && strlen(g_cfg.e[i].hash) != 64) {
+    if (fw && cfw_is_name(g_cfg.e[i].path)) {
         char sha[65];
+        g_cfg.e[i].hash[0] = 0;                                    // the file is the one just checked: an old hash is not trusted for it
         if (bitsha_firmware(g_cfg.e[i].path, sha)) {                // T271: the bitstream's SHA-256 (hc_ebitsha); a file that cannot be read now gets it from the quiet pass
             snprintf(g_cfg.e[i].hash, sizeof(g_cfg.e[i].hash), "%s", sha);
         }
