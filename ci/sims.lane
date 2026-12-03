@@ -126,6 +126,8 @@ null_regs: core:null
 c64u_cw: none
 c64u_pktport: none
 c64u_sock: none
+coleco_pad: core:coleco
+coleco_boot: core:coleco
 apple2_clk: core:apple2
 apple2_video: core:apple2
 apple2_video_text: core:apple2

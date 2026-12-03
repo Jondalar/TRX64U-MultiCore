@@ -63,6 +63,7 @@
     { "SNK Neo Geo", "neogeo", "Universe BIOS", "uni-bios.rom", { 131072, 0, 0 }, 0, 4 },
     { "SNK Neo Geo", "neogeo", "Zoom table (LO ROM)", "000-lo.lo", { 65536, 131072, 0 }, 1, 0 },
     { "SNK Neo Geo", "neogeo", "Board fix ROM", "sfix.sfix", { 131072, 0, 0 }, 1, 0 },
+    { "ColecoVision", "coleco", "BIOS", "coleco.rom|colecovision.rom|bios.col|colecobios.rom|boot.rom", { 8192, 0, 0 }, 1, 0 },
     { "TI-99/4A", "ti99", "Console ROM (high bytes)", "994a_rom_hb.u610|994a_rom_hb.bin|994a_rom_hb", { 4096, 0, 0 }, 1, 0 },
     { "TI-99/4A", "ti99", "Console ROM (low bytes)", "994a_rom_lb.u611|994a_rom_lb.bin|994a_rom_lb", { 4096, 0, 0 }, 1, 0 },
     { "TI-99/4A", "ti99", "GROM 0 (system)", "994a_grom0.u500|994a_grom0.bin|994a_grom0", { 6144, 0, 0 }, 1, 0 },

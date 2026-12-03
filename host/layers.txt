@@ -144,3 +144,4 @@ cores/ti99/sim
 cores/atari800/sim
 cores/atari800/roms
 cores/apple2/sim
+cores/coleco/sim

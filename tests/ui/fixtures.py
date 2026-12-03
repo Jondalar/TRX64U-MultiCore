@@ -138,6 +138,18 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
     if core == "diag":                               # T260 D6: the diag core's tests, panels and presets are the folder cores/diag/sd of the repository, copied to the card as a tester does by FTP
         shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cores", "diag", "sd"), os.path.join(stick, "cores", "diag"))
         return
+    if core == "coleco":
+        # T281: the BIOS is a stand-in (8 KiB of a pattern, no ColecoVision code); UI_COLECO_NOROM=1 leaves it out (the missing-ROM picture). The games folder holds one synthetic 32 KiB cartridge image
+        # (the title screen header AA 55, then a pattern), a Sega SG-1000 image and a file the core takes too (.rom), nothing third-party
+        os.makedirs(os.path.join(stick, "cores", "coleco", "roms"))
+        if not os.environ.get("UI_COLECO_NOROM"):
+            with open(os.path.join(stick, "cores", "coleco", "roms", "coleco.rom"), "wb") as f:
+                f.write(bytes((i * 5 + 1) & 0xFF for i in range(8192)))
+        for n, size in (("test.col", 32768), ("sample.sg", 16384), ("Alpha_Blaster_Remix_(1984)(Demo_Software)_Cartridge.rom", 24576)):
+            with open(os.path.join(stick, "games", n), "wb") as f:
+                f.write(bytes([0xAA, 0x55]) + bytes((i * 3 + 7) & 0xFF for i in range(size - 2)))
+        _big(stick, "rom")
+        return
     if core == "nes":
         # a core with no drives and no ROM set: the core folder holds nothing, the games folder one cartridge image (iNES header, 16 KiB PRG, 8 KiB CHR of zeros)
         os.makedirs(os.path.join(stick, "cores", "nes"))

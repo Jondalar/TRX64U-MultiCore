@@ -171,6 +171,10 @@
 # T103/T37 c64u_sock (iverilog, about 2 min): the SID sockets on the port's bus (select window, routed read, SID_ADDR) and their
 # audio from the codec's ADC (host/i2s_out.v as the codec model); its six mutation controls must end in FAIL.
 1|c64u_sock|600|sh cores/c64u/sim/run_sock.sh
+# T281 (ColecoVision core, cores/coleco): the pad words and the keypad through coleco_regs and coleco_ctrl (iverilog), and the boot of the console (GHDL netlist of cv_console + iverilog) on a test BIOS written here: the aperture loads
+# BIOS and cartridge bank, two frames reach the DDR2 model with a correct picture, the SN76489 tone is there
+1|coleco_pad|300|sh cores/coleco/sim/run_pad.sh
+2|coleco_boot|2400|sh cores/coleco/sim/run_boot.sh 1
 # T89 (Apple //e core, NanoApple2 as changed, cores/apple2): GHDL benches on a synthetic system ROM (our own 6502 programs, cores/apple2/sim/asm)
 # and a synthetic character ROM - no Apple ROM, no Apple code. Minutes each on the Mac; the real-ROM boot bench (run_boot.sh) is local, see ci/sims_excluded.txt.
 2|apple2_clk|900|sh cores/apple2/sim/run_clk.sh
