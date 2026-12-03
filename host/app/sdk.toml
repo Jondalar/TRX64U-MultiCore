@@ -1,0 +1,40 @@
+# T239.6 D4: TOML B of the host core. DRAFT (2026-12-03): no tool and no lane reads it yet. `hostsdk` holds the D3 rows placed in the SDK until the questions of the spec's section 5 are answered.
+[app]
+name = "host"
+toml_a = "../../coreapp/gateware/host.toml"
+sources = ["hostapp.cc"]
+
+[[library]]
+name = "bootmenu"
+sources = ["cfwicon.cc", "coreboot.cc", "directboot.cc", "discover.cc", "host_core.cc", "host_core_cfgov.cc", "host_core_flow.cc", "host_core_model.cc", "host_core_nav.cc", "host_core_rows.cc", "host_core_ui.cc", "hostui.cc", "menukeys.cc", "menurows.cc", "menusnap.cc", "ovtext.cc", "srcverify.cc", "startcheck.cc", "startfile.cc"]
+headers = ["bootcfg.h", "cfw_icons.h", "cfwicon.h", "configlist.h", "cor.h", "coreboot.h", "directboot.h", "discover.h", "handover.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_ui.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h"]
+
+[[library]]
+name = "esp32"
+sources = ["espflash.cc", "espflash_board.cc", "espinspect.cc", "espreboot.cc", "host_core_flow_esp.cc"]
+headers = ["espflash.h", "espinspect.h", "espreboot.h", "host_core_flow_esp.h"]
+
+[[library]]
+name = "flash"
+sources = ["cfw.cc", "coremaint.cc", "flashfw.cc", "flashlock.cc", "flashlock_board.cc", "fwconfirm.cc", "fwconvert.cc", "fwknown.cc", "fwrestore.cc", "guard.cc", "guard_board.cc", "host_core_flow_convert.cc", "host_core_flow_guard.cc", "host_core_flow_restore.cc", "legacy.cc", "legacy_tramp.cc", "txu.cc"]
+headers = ["cfw.h", "coremaint.h", "flashfw.h", "flashlock.h", "fwconfirm.h", "fwconvert.h", "fwknown.h", "fwrestore.h", "guard.h", "guardimg.h", "guardnote.h", "host_core_flow_convert.h", "host_core_flow_guard.h", "host_core_flow_restore.h", "known_fw.h", "legacy.h", "ourfw.h", "txu.h"]
+
+[[library]]
+name = "hostcore"
+sources = ["hostapi_board.cc", "hostdecl.cc", "hostdomain.cc"]
+headers = ["host_core_flow_util.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostmodel.h"]
+
+[[library]]
+name = "hostsdk"
+sources = ["fileops.cc", "ftpstate_board.cc", "host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostcfg.cc", "hostcfg_io.cc", "hostfs.cc", "hostreport.cc", "hostreport_live.cc", "hostvideo.cc", "hostvideo_board.cc", "hostzip_board.cc", "webnet.cc", "webui.cc"]
+headers = ["bugreport.h", "fileops.h", "ftpstate.h", "host_core_flow_fileops.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "hostcfg.h", "hostfs.h", "hostreport.h", "hostreport_live.h", "hostvideo.h", "hostzip_board.h", "listwin.h", "lv_conf.h", "menu_pictos.h", "semver.h", "sha256.h", "webnet.h", "webui.h", "wifinet.h"]
+
+[[library]]
+name = "install"
+sources = ["host_core_cm.cc"]
+headers = ["host_core_cm.h"]
+
+[[library]]
+name = "media"
+sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
+headers = ["fatwalk.h", "ffconf.h", "fmt.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h", "mediasniff.h", "mediaui.h"]
