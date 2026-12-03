@@ -3800,6 +3800,8 @@ static void nolock_scenario(const char *out)
 // parent. The pictures (the mode's frame, the canvas at its place) go to the output directory.
 #define MCHECK(c) do { checks++; if (!(c)) { printf("FAIL MODES %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 extern void hostui_test_mode(int sys, int hdmi);
+extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern const char *hostui_test_set_text(int which);
 extern void hostui_test_panels_hide(void);
 extern void hostui_test_start_panel(void);
 extern void hostui_test_confirm_panel(bool show);
@@ -3886,6 +3888,23 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4); page("settings");
+        {   // S9 (R1, R2): Direct boot off with Autostart on is the page's longest list (12 rows); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+            hostui_test_key(KEY_RETURN);                                  // Direct boot off: its note is up
+            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
+            MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
+            MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
+            MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
+            for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
+            MCHECK(nrows == 12);
+            for (int i = 0; i < nrows; i++) {
+                int hx1, hy1, hx2, hy2;
+                MCHECK(hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hy1 > last_y2 && hy2 <= py2);       // the info text under the last row, inside the page
+                MCHECK(i == 0 || !hostui_test_set_text(-2)[0]);                                               // the note went with the first move of the selection
+                if (i + 1 < nrows) hostui_test_key(KEY_DOWN);
+            }
+            for (int i = 0; i < nrows; i++) hostui_test_key(KEY_UP);
+            hostui_test_key(KEY_RETURN);                                  // ... and Direct boot on again
+        }
         g_ws.busy = false; g_ws.last = 1; hostui_test_wifi_sync();       // the stub of an earlier case may still be busy (a stale "Forgetting ...")
         set_pick("WiFi"); hostui_test_key(KEY_RETURN); page("wifi");              // T184 D3: the WiFi page of the settings
         { WifiNetStatus keep = g_ws; g_ws.state = WN_DISABLED; g_ws.text = "Disabled"; hostui_test_wifi_sync();     // UX review: the refusal note at every mode

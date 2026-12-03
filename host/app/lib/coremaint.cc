@@ -364,6 +364,9 @@ static void old_roms_dir(CmFs &list, CmReport *rep, const char *dir)
     }
 }
 
+static int g_step, g_steps;                                // the steps of the phase "Reading cores" (the .cor files of every medium) and the one that is running
+static bool g_stopped;                                     // CmFs::progress asked to end the scan
+
 static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
 {
     (void)fs;
@@ -384,6 +387,10 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         if (rep->ncores >= CM_CORES) {
             rep->truncated = true;
             break;
+        }
+        if (list.progress("Reading cores", ++g_step, g_steps, e[i].name)) {
+            g_stopped = true;
+            return;
         }
         CmCore &c = rep->core[rep->ncores++];
         memset(&c, 0, sizeof(c));
@@ -465,28 +472,56 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
     }
 }
 
-void cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
+bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
 {
     memset(rep, 0, sizeof(*rep));
     ncand = 0;
+    g_step = g_steps = 0;
+    g_stopped = false;
     static CmEntry media[8];
     int nm = list.list("/", media, 8);
+    for (int i = 0; i < nm; i++) {                      // the steps of the first phase: one per .cor
+        if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
+            continue;
+        }
+        char cores[CM_PATH];
+        snprintf(cores, sizeof(cores), "/%s/cores", media[i].name);
+        int n = list.list(cores, le[0], 64);
+        for (int k = 0; k < n; k++) {
+            g_steps += !le[0][k].dir && ends_with(le[0][k].name, ".cor");
+        }
+    }
     for (int i = 0; i < nm; i++) {
         if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
             continue;
         }
         scan_medium(list, fs, rep, media[i].name);
+        if (g_stopped) {
+            return false;
+        }
         char roms[CM_PATH];
         snprintf(roms, sizeof(roms), "/%s/roms", media[i].name);
         old_roms_dir(list, rep, roms);
     }
     // duplicates: only files of one size can be equal, so only those are read
+    int to_hash = 0, hashed_n = 0;
+    for (int i = 0; i < ncand; i++) {
+        for (int k = 0; k < ncand; k++) {
+            if (k != i && cand[k].size == cand[i].size && cand[i].size > 0) {
+                to_hash += !cand[i].hashed;
+                break;
+            }
+        }
+    }
     for (int i = 0; i < ncand; i++) {
         bool same_size = false;
         for (int k = 0; k < ncand && !same_size; k++) {
             same_size = k != i && cand[k].size == cand[i].size && cand[i].size > 0;
         }
         if (same_size && !cand[i].hashed) {
+            if (list.progress("Comparing ROM files", ++hashed_n, to_hash, cand[i].name)) {
+                return false;
+            }
             cand[i].hashed = sha_of(fs, cand[i].path, cand[i].sha);
         }
     }
@@ -534,6 +569,7 @@ void cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
             rep->delete_bytes += rep->orph[i].size;
         }
     }
+    return true;
 }
 
 // ---- delete --------------------------------------------------------------------------------------------------------------------------

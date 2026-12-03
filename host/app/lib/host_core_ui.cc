@@ -307,8 +307,8 @@ void hc_ui_settings_change(int kind, int dir)
         }
         break;
     case SK_CORES:
-        if (dir > 0) {
-            hc_cm_open(*g_env.cm);
+        if (dir > 0 && !hc_cm_open(*g_env.cm)) {
+            hc_ui_note("Stopped with ESC - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
     case SK_REPORT:
@@ -353,6 +353,7 @@ void settings_key(int act, int rawk)
     }
     int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
     if (hc_nav_settings_act(act, n)) {
+        hc_note_clear();                    // S9: the note of the last change belongs to that row; it goes when the selection moves
     } else if (kinds[hc_nav().ssel] == SK_HDMI && act == HCA_SET_ACTIVATE) {
         hc_ui_pm_open();
     } else if (act == HCA_SET_DEC || act == HCA_SET_INC || act == HCA_SET_ACTIVATE) {
