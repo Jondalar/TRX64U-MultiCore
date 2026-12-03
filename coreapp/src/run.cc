@@ -717,7 +717,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     printf("[core] settings %s: %s\n", desc->store, ctx.cfg_path[0] ? ctx.cfg_path : "(no .cfg path, in memory only)");
     cs_step(1, "Setting the picture");
     video = new Video(desc->video, &px, ctx.io);
-    video->set_alt(desc->alt_video);                  // T194: the C128's second picture
+    video->set_alt(desc->alt_video);                  // T194: a core's second picture (the C128's capture, a frame buffer: §5.3)
     ctx.video = video;
     // ADR-0057: the application that runs owns the picture. The host handed us the mode it was using so
     // the first frames are visible on the same screen; now the person's choice (the Picture setting), else

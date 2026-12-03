@@ -250,6 +250,7 @@ PICSRC="desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.c
 run edid test_edid.cc edid.cc
 run sid_decide test_sid_decide.cc
 run picture test_picture.cc $PICSRC cbm_run.cc freeze.cc
+run altfb test_altfb.cc $BASEL      # an alternative picture that is a frame buffer: its buffer and window, and back (Video::select_picture)
 # T164 WP16 (G2, G14): the gateware is found by its magic and a requested mode is waited for by the status register
 run gwstatus test_gwstatus.cc videomode.cc edid.cc
 
