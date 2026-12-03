@@ -256,7 +256,7 @@ Decided with Alex, 2026-12-02 ("Ja"):
 
 - **File and tools (S1):** `tools/txp_pack.py` (pack, check; shares `cor_pack.py`'s record and bitstream code), `tools/test_txp_pack.py` (round trip, wrong magic, `app_sha256`, no `bits`, `app_size`, load / entry, format, ESP form, duplicate key; lint leg `txp_pack test`).
   Jusii's real file (`.txp` SHA-256 `5b4f7b20...4369`) passes the Python checker and the C++ reader (`TXP_REAL=<file> tests/hostapp/run.sh`).
-- **Reader:** `hostapp/txp.cc` (`txp_probe`: header, two records, manifest; reads any valid JSON in any key order, a key twice is refused; `\u` escapes are not printable ASCII and are refused, the packer writes none;
+- **Reader:** `host/app/lib/txp.cc` (`txp_probe`: header, two records, manifest; reads any valid JSON in any key order, a key twice is refused; `\u` escapes are not printable ASCII and are refused, the packer writes none;
   `txp_verify_app`, `txp_fits`, `txp_esp_check`). The host's `cor_json_get` could not be used: the manifest's `base.version` comes before the patch's `version` in sorted order.
 - **The entry's bitstream (D7):** SHA-256 of the whole `.bit` `cfw_probe` picks (`hc_bitsha_file`, `host_core.cc`); the official 1.2.1 `.ue2` gives `d481e391...` (50T) and `aef8a9da...` (100T), as in #196 (checked on the vendor file here, not committed).
   A `.cfw` / `.ue2` stores it in its boot.cfg entry's `hash` field when added (`hc_fo_add_full`) or, for an older entry, once in the quiet pass (`migrate_one`); it counts only while size and mtime are the stored ones (`hc_ebitsha`: a changed file has none until R).
