@@ -56,6 +56,8 @@ D7 Sims: `coleco_pad` (iverilog, tier 1) and `coleco_boot` (GHDL netlist + iveri
 D8 Logo: the text mark `CV` (as `NES`, `CPC`, `ZX`); the contact sheet is not regenerated (`tools/core_logos/build.py` stops on the `diag` core that has no definition, on integration too).
 D9 Menu texts are Rick's, with two conformances to what other cores have: the setting `Joystick ports` has the values `Normal` / `Swapped` and sits on the Input tab with `Pad map` and the two `Map buttons` tasks (T157 D1, T273); `RAM (at next reset)` and `Title screen` stay on the core's own tab. Q2.
 
+Decisions of 2026-12-03 (the coordinating session as architect): Q2 (Joystick ports Normal/Swapped, RAM and Title screen rows kept), Q3 (logo text mark "CV"), Q5 (`experimental = true`) and Q6 (.rom/.bin "Run cartridge", .sg from the Library) are accepted as built. Q4 is settled: the c264-derived files are this repository's own code and Alex agreed to their use (PROVENANCE records), no further licence question. Q1: `order = 22` stays provisional (TI-99/4A 23, Defender 24), Alex decides later.
+
 ## §4 Out
 
 Nothing is left out by decision yet. What the report names as open (order, labels, the board test) is open, not dropped. Not built, and said so: a bug-report register list (`[[report_reg]]`) for the core (the 0.2.0 descriptor had none), the SG-1000 in the Home slot's file list.
