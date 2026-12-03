@@ -50,19 +50,21 @@ RULES = (   # (name in the report, regex, exclusions, kind)
 )
 TRAILER = ("claude trailer", re.compile(rb"^(co-authored-by:\s*claude|claude-session:)", re.I | re.M), (), None)
 # Narrow, named exceptions of the whole-tree run: (reason, rule, paths). Each path is one file; nothing is allowed by folder or by pattern. A new
-# hit in any other file is red.
+# hit in any other file is red. A file moved by T239.6 (host-app/software/hostapp -> host/app/lib) keeps its old path here too: the commit
+# mode reads the paths of older commits, and a branch made before the move carries them (PR #229, 2026-12-03).
 _ADDR = "private address"
 _TEXT_ALLOW = (
     ("vendor default of the ESP32 network settings (192.168.2.x) and its documentation, mock-ups and golden pages of the settings screens", _ADDR, (
         "docs/lvgl_ui_project/screens/settings_network.xml", "docs/lvgl_ui_terminal/screens/settings_network.xml",
         "docs/mockups/T198-config-overlay.html", "docs/ultimate-app-hw-spec.md", "host/app/lib/host_core_flow_wifi.cc",
+        "host-app/software/hostapp/host_core_flow_wifi.cc",
         "host-app/software/io/network/network_esp32.cc", "host-app/software/io/network/network_interface.cc",
         "vendor/gideon/software/io/network/network_esp32.cc", "vendor/gideon/software/io/network/network_interface.cc",
         "vendor/gideon/software/api/route_streams.cc", "tests/hostapp/golden/hostwifi.txt",
         "tests/hostapp/render/golden/hostrows.txt", "coreapp/cores/trx64u/menu.toml",
         "tests/coreapp/golden/menu_c64.txt")),
     ("example addresses typed into the unit tests, the renderers and the specs of the network screens and the FTP client", _ADDR, (
-        "host/app/lib/hostui.cc", "tests/coreapp/render/render.cc", "tests/coreapp/test_ftp.cc", "tests/coreapp/test_hostwifi.cc",
+        "host/app/lib/hostui.cc", "host-app/software/hostapp/hostui.cc", "tests/coreapp/render/render.cc", "tests/coreapp/test_ftp.cc", "tests/coreapp/test_hostwifi.cc",
         "tests/coreapp/test_wifistate.cc", "tests/hostapp/render/render.cc", "tests/hostapp/test_hostwifi.cc", "tests/hostapp/test_nettransport.cc",
         "tests/hostapp/test_report.cc", "tests/hostapp/test_webnet.cc", "tests/hostapp/test_webui.cc", "docs/specs/done/T186-ftp-client-fixes.md")),
     ("QEMU/SLIRP guest and gateway addresses (10.0.2.x) of the emulator and the simulation", _ADDR, (
@@ -71,7 +73,8 @@ _TEXT_ALLOW = (
         "vendor/gideon/software/lwip/src/apps/mdns/mdns_domain.c", "vendor/gideon/software/lwip/src/core/ipv4/autoip.c",
         "vendor/gideon/software/lwip/src/include/lwip/prot/autoip.h")),
     ("a struct member or variable (in.local, x.local, r.box) that has the shape of a host name", "internal host", (
-        "coreapp/src/uiapp.cc", "host/app/lib/hostdomain.cc", "host/app/lib/hostui.cc", "tests/uicore/test_uicore.cc",
+        "coreapp/src/uiapp.cc", "host/app/lib/hostdomain.cc", "host/app/lib/hostui.cc",
+        "host-app/software/hostapp/hostdomain.cc", "host-app/software/hostapp/hostui.cc", "tests/uicore/test_uicore.cc",
         "uicore/uic_net.cc", "uicore/uic_svc.cc")),
     ("host names of an example URL in a unit test (nas.local; the core copies of test_corereport.cc, T239 D17) and of the lwIP sources (hostname.local, msg.ad.local)", "internal host", (
         "tests/coreapp/test_corereport.cc", "cores/amiga/app/tests/test_corereport.cc", "cores/apple2/app/tests/test_corereport.cc",
