@@ -104,7 +104,7 @@ op = "menu.pad_map_2"
 [[media]]
 name = "Cartridge"
 state = "coleco.cartridge"
-exts = ".col"
+exts = ".col,.rom,.bin"            # the types whose file action is "Run cartridge"; an SG-1000 image (.sg) has its own label and is run from the Library
 mount = "Run cartridge"
 mounted_tasks = "Eject cartridge"
 

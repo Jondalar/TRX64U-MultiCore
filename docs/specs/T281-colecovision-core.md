@@ -42,18 +42,37 @@ table. The old descriptor sits unwired in `cores/coleco/app/lib/`. The code is t
 | S7 | P7 | pictures of the menus (Home, F5 Input and Settings, Library, ROM missing, cartridge mounted) from ue2emu, PASS by the `ux-specialist` | `tests/ui` with a coleco profile | local |
 | S8 | P8 | a game runs with joystick, keypad and sound | by hand on the board (Alex), the .cor from the matrix | board |
 
-## §3 Decisions (taken as engineer, to be confirmed by Alex where marked)
+## §3 Decisions (taken as engineer; the ones marked Q are Alex's, §5 and the report list them)
 
-D1 Import: PR #209's commit is merged into branch `core-coleco`, so Rick's authorship (his repository's commit) stays in the history.
-D2 `order`: provisional 22 after the existing cores (Alex decides the boot menu position; Q1).
-D3 `experimental = true` stays (Rick's PR gives none the other way).
-D4 The app is built like `cores/apple2/app` (a DFX core with a ROM and a file-loaded cartridge, no drive): the descriptor's tables move into `desc.toml`,
-the code that stays (init, release, BIOS and cartridge operations, the three mount-slot functions) is `lib/coleco.cc`.
+D1 Import: PR #209's commit is merged into branch `core-coleco` (merge commit), so Rick's authorship stays in the history; nothing of his gateware is rewritten except what the lint stage needs (D6).
+D2 `order`: provisional 22 after the existing cores (the boot menu position is Alex's; Q1). `experimental = true` stays: Rick's PR gives no reason for the opposite, and nothing here has been on a board.
+D3 The app is built like `cores/apple2/app` (a DFX core, ROM from the stick, no drive): `desc.toml` takes the descriptor's tables, `lib/coleco.cc` keeps the code (init, release, the BIOS and cartridge operations through the 16 KB aperture, the mount slot) and the
+compiled-in twin of the tables (the record and the descriptor are compared field by field by `coleco_descgen`), `gateware.toml` is the TOML A (registers named `coleco_*`, checked against the RTL by `toml_a_list`), `sdk.toml` the TOML B with the library `coleco`
+and the shared library `pad`. No file in `coreapp/` or `uicore/` is touched (D24 stays green).
+D4 The register offsets in `coleco_regs.v` are the generated constants of `tools/toml_a_gen.py` (T264 S2 holds every lane core to it); the file is Rick's adaptation of `c264_regs.v`, the change is mechanical (65 literals).
+D5 The BIOS goes through the generic ROM path: `[[rom]]` in `desc.toml`, `put_op = "coleco.put_bios"`, its row in `host-app/software/hostapp/romreq_table.inc`. No content check (the 0.2.0 code checks the size only); the five file names are Rick's.
+D6 Lint: the issue form and CONTRIBUTING name the core; `tools/check_zxcpc_shared.py` skips `cores/coleco/rtl/src/T80/` as it skips the Neo Geo's and the C128's own T80 (the core carries the MiSTer ColecoVision's Z80, never built beside the ZX or CPC).
+D7 Sims: `coleco_pad` (iverilog, tier 1) and `coleco_boot` (GHDL netlist + iverilog, tier 2) are entries of `ci/sims.txt`, `sims.lane` (`core:coleco`) and `sims.deps`; the two scripts run from any directory and write under `cores/coleco/sim/build/`.
+D8 Logo: the text mark `CV` (as `NES`, `CPC`, `ZX`); the contact sheet is not regenerated (`tools/core_logos/build.py` stops on the `diag` core that has no definition, on integration too).
+D9 Menu texts are Rick's, with two conformances to what other cores have: the setting `Joystick ports` has the values `Normal` / `Swapped` and sits on the Input tab with `Pad map` and the two `Map buttons` tasks (T157 D1, T273); `RAM (at next reset)` and `Title screen` stay on the core's own tab. Q2.
 
 ## §4 Out
 
-Nothing deliberately out yet. Open points for Alex are in §5 and in the report.
+Nothing is left out by decision yet. What the report names as open (order, labels, the board test) is open, not dropped. Not built, and said so: a bug-report register list (`[[report_reg]]`) for the core (the 0.2.0 descriptor had none), the SG-1000 in the Home slot's file list.
 
 ## §5 Decisions taken while building / build notes
 
-(filled while building)
+### Review of PR #209 (Rick's gateware and descriptor)
+
+- Fixed in this branch: the provenance texts of `cores/coleco` named files that do not exist here (`register_coleco.py`, `coreapp/cores/coleco.cc`), a "copied from TRX64U-MultiCore by Alex Damhuis" self reference and two `TODO(user)` markers; `PORTING_NOTES.txt` had the VM recipe of
+  his fork; `core.toml` said DRAFT.
+- Fixed: the memory map had `ram_only = true`, which writes the C64 family's `C64_DMA_MEMONLY` register of the host on every memory access of a core that has no I/O under its RAM; it is `false` as the Apple IIe's.
+- Fixed: `cart_load` left the old cartridge in the slot's state when a bank write failed half way (the array then holds half of each image); it empties the slot now. A file that cannot be read leaves the old cartridge as it was (nothing was touched).
+- Fixed: the ROM table of the host had no row; the issue form, CONTRIBUTING, the sims lists and the T80 rule of the lint stage did not know the core; the registers were not in a TOML A.
+- Not changed, noted: the settings cross from `cpu_clk` to `sys_clk` through two flip-flops per bit (BANK, CART_PAGES, RAM mode); the app writes BANK and then the data through the DMA path, which takes many clocks, and it worked on the board at 0.2.0. `init` does not write `CTRL.reset_hold`: the host's
+  `mode_reset` holds the core. `layer2_coleco.v` is generated from `layer2_apple2.v` by `gen_layer2_coleco.py`; nothing checks that it still is. Vivado has not seen the core in this repository (Rick did not build it either): the VHDL is read with `-vhdl2008`.
+- Licence: the headers of the vendored files are as upstream's; `check_no_roms.sh` is green; the questions in `cores/coleco/PROVENANCE.md` that were `TODO(user)` (are the c264-derived files the 0.2.0 versions, is the self-written glue free of other text) are Alex's, they are in the report.
+
+### Build notes
+
+(filled at the end: units, lint legs, the matrix run)

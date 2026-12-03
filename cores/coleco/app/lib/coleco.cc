@@ -232,7 +232,7 @@ static const Task tasks[5] = {
 };
 
 static const MediaSlot media[] = {
-    { "Cartridge", "coleco.cartridge", 0, 0, 0, 0, ".col", "Run cartridge", 0, "Eject cartridge" },
+    { "Cartridge", "coleco.cartridge", 0, 0, 0, 0, ".col,.rom,.bin", "Run cartridge", 0, "Eject cartridge" },
 };
 
 static const MemRegion cv_mem_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "Z80 memory" } };
