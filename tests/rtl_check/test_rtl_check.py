@@ -228,6 +228,17 @@ for name, d, kind, what in (
     rc, out = mini9(name)
     must(ghost_only(rc, out, d) if kind == "g" else unknown(rc, out), "mini9 (top%s): %s" % (name, what), out)
 
+def mini10(name):
+    top = "top" + name
+    return run("check", "--design", os.path.join(HERE, "mini10"), "--toml-a", os.path.join(HERE, "mini10_%s.toml" % name), "--top", top,
+               "--bus", top + ":write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x10000000:0x100")
+
+
+rc, out = mini10("a")
+must(rc == 0 and "1 block(s), 1 property agree" in out, "mini10 (topa): an ascending range [0:7] used as a whole vector and a `>>>` do not stop the check (T280)", out)
+rc, out = mini10("b")
+must(rc == 1 and "Traceback" not in out and "agree with the RTL" not in out and "ascending range" in out, "mini10 (topb): a bit-select of a vector declared [0:7] is refused with a message that names the ascending range, not read as descending (T280)", out)
+
 ult_commit = "975aa59b"
 tomla = subprocess.run(["git", "-C", ult, "show", ult_commit + ":software/trx64u/gateware/c64_basic.toml"], capture_output=True, text=True) if os.path.isdir(dsg) else None
 if tomla is not None and tomla.returncode == 0:
