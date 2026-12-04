@@ -62,7 +62,7 @@ Rules: a new decision gets the next number, a changed decision gets a new record
 | [0052](0052-robot-framework-bdd-tests.md) | Robot Framework BDD tests; full migration is an exit criterion of M2 | 2026-10-09 | Accepted | – | T71.1, T71 |
 | [0053](0053-no-internal-io-devices-while-a-cart-is-active.md) | No internal IO devices in $DE00-$DFFF while a cartridge is active | 2026-10-09 | Accepted | – | T72, T73 |
 | [0054](0054-ring-apply-behind-a-build-switch.md) | Ring APPLY behind a build switch, the app's CPU walk as the path without it | 2026-10-12 | Accepted | – | T80, T79 |
-| [0055](0055-cores-load-through-icap-not-the-esp32.md) | Cores load through ICAP in the host, not through the ESP32 | 2026-10-12 | Accepted | supersedes the concept's guest loading, amends 0005 | T84, T26, T79 |
+| [0055](0055-cores-load-through-icap-not-the-esp32.md) | Cores load through ICAP in the host, not through the ESP32 | 2026-10-12 | Accepted for 0.3.x, superseded by 0065 | supersedes the concept's guest loading, amends 0005 | T84, T26, T79 |
 | [0056](0056-amiga-kickstart-per-chipset-no-disk.md) | Each Amiga core picks its own Kickstart by the image's version word, and no core comes up with a disk in the drive | 2026-10-16 | Accepted | answers T104 §5.7 | T104, T85, T102, T97 |
 | [0057](0057-every-application-owns-the-video-mode.md) | Every application owns the video mode, not only the host | 2026-10-16 | Accepted | extends T105 | T105, T107, T104 |
 | [0058](0058-full-bitstream-cores-by-iprog-from-a-flash-file.md) | Full-bitstream cores start by IPROG from a flash-drive file | 2026-10-21 | Accepted | amends 0055, T84 D7/Q3 | T115, T84 |
@@ -70,8 +70,9 @@ Rules: a new decision gets the next number, a changed decision gets a new record
 | [0060](0060-tmds-bit-repetition-instead-of-pixel-repetition.md) | Modes below 1080p repeat TMDS bits, not pixels | 2026-10-31 | Proposed | – | T164, T107 |
 | [0061](0061-one-video-out-for-the-host-and-the-large-cores.md) | One video-out source for the host and every large core | 2026-10-31 | Accepted | – | T164, T107 |
 | [0062](0062-the-screen-decides-which-modes-are-offered.md) | The screen decides which modes are offered; the host holds a default, each core its own | 2026-10-31 | Accepted | – | T164, T107, T163 |
-| [0063](0063-pb-l1-grows-cores-that-do-not-fit-become-large.md) | The host block grows with the video path; a core that no longer fits becomes a large core | 2026-10-31 | Accepted in principle, size Proposed | – | T164, T107 |
+| [0063](0063-pb-l1-grows-cores-that-do-not-fit-become-large.md) | The host block grows with the video path; a core that no longer fits becomes a large core | 2026-10-31 | Accepted in principle for 0.3.x, superseded by 0065 | – | T164, T107 |
 | [0064](0064-open-source-non-commercial.md) | The project goes public: open source, non-commercial | 2026-11-18 | Accepted |  | T120, T221 |
+| [0065](0065-large-cores-only-from-0-4.md) | From 0.4.x every core is a large core; the host has no partition | 2026-12-04 | Accepted | supersedes 0055 and 0063 for 0.4.x, amends 0058 | T284, #233 |
 
 ## Decisions that were left where they are
 

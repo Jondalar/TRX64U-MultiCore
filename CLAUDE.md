@@ -1,6 +1,7 @@
 # TRX64U MultiCore — rules for Claude sessions
 
 The multi-core line of TRX64 Ultimate: one host (layer 1), n swappable cores (layer 2) on the C64U / U64 Elite II
+(from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
 (same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
 TRX64-Ultimate repository and is not touched from here.
