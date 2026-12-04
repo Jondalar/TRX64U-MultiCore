@@ -78,3 +78,10 @@ Merged as branch `t283` (on `t275-cs`):
 - S2: no lint check reads `host/hdmi_enc/packet_picker.diff`; the record is consistent by construction (see P1 + P2).
 - TRX64-Ultimate (the TRX64U-FW session, 2026-12-04): fixed there as U30 on its branch `hdmi-iec-block` (706ffb9): the encoder trx64u builds
   (`designs/c64_basic/hdmi_enc/packet_picker.sv`) and its vendor copy, bench `hdmi_iec`; it reaches this package with a new trx64u pin.
+- Host pin (T94 D13): the change of the static (the host file, its `.diff`, the vendor file and `vendor/icepi/ORIGIN.md`) is Alex's: he
+  asked for this spec after the coordinator named the host among the copies ("Ja, mach die Spec", 2026-12-04); `contract/host_pin.txt`
+  renewed with `tools/host_pin.sh --update`.
+- Review (one agent over the whole diff t275-cs..t283): the wrap is correct in all 16 copies (`audio_sample_packet.sv:134-139`: frame
+  index at most 191, the B flag once per 192 frames); the bench tests the host file and adds no control (`check_controls.py` ok); the `.diff`
+  matches difflib byte for byte; lint host, core:amiga, core:c128, core:snes, core:zxnext rc 0; tree red only on the host pin (fixed here).
+  Left as is: the bench accepts two sampling-frequency codes (`tb_hdmi_enc.v:247`), it does not pin one rate.
