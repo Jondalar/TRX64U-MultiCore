@@ -37,7 +37,7 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 *Figure 11-4. F8 System of the Atari 800 XL core. `Return to host menu` is there when the core can give the FPGA back to the host (11.1.4).*
 
-11.1.4 **Return to the host.** `Return to host menu` exists where the board answers as a MultiCore host with its loader (`board.cc`: the ID byte `0x7A`); every core on the common application has it except TRX64 (`trx64u.cor`, `trx64uk.cor`, 11.2.4).
+11.1.4 **Return to the host.** `Return to host menu` exists where the board answers as a MultiCore host with its loader (`board.cc`: the ID byte `0x7A`); every core on the common application has it except TRX64 (`trx64u.cor`, 11.2.4).
 
 11.1.5 **The file sheet.** **RETURN** on a file opens its sheet: the actions of its file type (they are listed per core below), then the actions of every file, each with a letter that runs it: `View` (**T**), `Hex View` (**H**), `Copy to...` (**C**), `Move to...` (**V**), `Copy to clipboard` (**Y**), `Cut to clipboard` (**X**), `Rename` (**N**), `Delete` (**D**). The folder rows have their own sheet (**RIGHT** on a folder): `Open`, `Create folder here`, `Paste here`, `Mark all`, `Mark none`, `Set as home folder`. **CTRL** + **A** marks all, **CTRL** + **N** none, **CTRL** + **C** and **CTRL** + **V** copy and paste. In the Library the bare **+** and **-** page the list. With `Enter home on startup` (11.1.10) the Library opens on the home directory.
 
@@ -147,7 +147,7 @@ The USB gamepad service of 11.1.12 drives the joystick lines of TRX64: `USB cont
 
 ## 11.3 TRX64 with the VIC-II Kawari (`trx64uk.cor`)
 
-11.3.1 The design of 11.2 with the VIC-II Kawari. It is built and released in the [TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari) project, which documents it; this package takes its `.cor` unchanged. Switch the power off and on to return to the host (11.2.4).
+11.3.1 The design of 11.2 with the VIC-II Kawari. It is built and released in the [TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari) project, and its manual there is the reference: its menu, its settings, its ROMs and the way back to the host. This package takes its `.cor` unchanged.
 
 11.3.2 There is no separate C64U core with the feature set of the original firmware. That plan (T103) was dropped: for a C64 with the original firmware, start the original (a `.cfw` or a
 backup `.cor`, chapter 13).
