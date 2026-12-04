@@ -3,8 +3,8 @@
 // (two flip-flops), the strobe cyc = vic_phi2_n && !vic_stall. c64_top_c128.v is not instantiated (the whole C128); its two select assigns
 // are copied below (pot_sel1 / pot_sel2) and the wiring of pot_port_0 is the same port list. SWAPSEL (negative check) uses PA7 for port 1.
 // The board is modelled from the pins: a 1351 line is discharged while PADDLE_DIS is driven low, and after DIS leaves low its comparator
-// rises N machine cycles later (N = 0: an empty line, stays 0). Port 1's two lines are crossed on the board (PADDLE_CMP[0] = Y1, [1] = X1,
-// #146 BASIC POT(1..4), 2026-12-02): setN takes the device's X1 Y1 X2 Y2 and puts X1 on line 1, Y1 on line 0.
+// rises N machine cycles later (N = 0: an empty line, stays 0). The lines are not crossed on the board (PADDLE_CMP[3:0] = X1, Y1, X2, Y2; the
+// cross of T277 was a misreading, 2026-12-04): setN takes the device's X1 Y1 X2 Y2 and puts them on lines 0..3.
 `timescale 1ns/1ps
 module tb_pot;
   localparam CPC = 32;                 // clocks per machine cycle
@@ -110,7 +110,7 @@ module tb_pot;
     end
   endtask
   task setN(input integer a, input integer b, input integer c, input integer d);
-    begin N[0] = b; N[1] = a; N[2] = c; N[3] = d; end   // a = X1 on PADDLE_CMP[1], b = Y1 on PADDLE_CMP[0]
+    begin N[0] = a; N[1] = b; N[2] = c; N[3] = d; end   // a = X1 on PADDLE_CMP[0], b = Y1 on PADDLE_CMP[1]
   endtask
   task rdboth(output integer x, output integer y); begin sidread(5'h19); x = rd; sidread(5'h1A); y = rd; end endtask
   integer rx, ry, ri;
