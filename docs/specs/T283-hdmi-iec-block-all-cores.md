@@ -58,9 +58,9 @@ The reporter's Sony with the other cores is welcome but not a gate (Alex's scree
   once").** The bundle's host (run 47308793658, cancelled) did not route: `pb_l1` at 14,174 of 17,400 LUT (81.5 %), the same size as the
   host of 2026-12-01 (ff59198d, routed in 6 min, WNS +0.065 ns); the only change to the host's gateware since then is this spec's 10 lines.
   The router fought congestion from its first pass (12,923 overlapping nodes, then 8,818 / 5,777 / 9,048 in later passes; WNS -1.84 ns),
-  the placer found no window above level 5: density everywhere, not one hot spot. Fix: the host takes a tooth X36-45 of rows 50-99 (clock
-  region X1Y1, 500 slices, +2,000 LUT: `pb_l1` about 19,400, `pb_l2` about 11,600; `host/build.tcl` floorplan B); `pb_l2` keeps both block
-  RAM columns (apple2 needs 36.5 of 40 tiles) through an arm X46-49 and DSP column 0 (X11|12). c64ref (the reference core, 8,887 LUT, more
+  the placer found no window above level 5: density everywhere, not one hot spot. Fix: the host takes a tooth X34-43 of rows 50-99 (500
+  slices, +2,000 LUT: `pb_l1` 19,400, `pb_l2` 12,000; `host/build.tcl` floorplan B, in legal column edges with `SNAPPING_MODE` OFF, see
+  §5); `pb_l2` keeps both block RAM columns (apple2 needs 36.5 of 40 tiles) through an arm X44-49 and DSP column 0 (X11|12). c64ref (the reference core, 8,887 LUT, more
   than the largest real DFX core, atari800 7,157) loses its drive and GCR for stubs that keep every crossing pin driven or loaded with a
   register path (the lesson of 2026-11-26: unloaded pins made every DFX core miss timing). Built first as branch `host-room` (`integration`
   plus the host part of this spec, the floorplan and the stub; a feature branch builds only the host there); when it routes, its commits
@@ -108,3 +108,18 @@ First pushed as the feature branch `bundle-1204` (run 47308793658): a feature br
 integration run after the merge. Cancelled after 33 minutes (Alex: "then we abort the run"); the same commit runs as `integ-1204`, whose scope
 is full (`full_scope`: `integ-*`), so the one run builds the host and every core and the integration run takes them from the cache. The host
 and c128 Vivado jobs of the cancelled run were left to finish on the builder: their keys are the same content.
+
+Host room (D4, branch `host-room`, merged into `integ-1204` with identical host files):
+- Run 47331664287 (tooth X36-45, snapping ON) was cancelled by Alex after 40 minutes: `pb_l1` 73 %, but the router fell from ~13k to
+  ~20 overlapping nodes and jumped back to 2,607; `pb_l2` still reported 13,600 LUT. Checked in Vivado on that run's `opt.dcp`
+  (`DERIVED_RANGES`, `report_drc` HDPR): with snapping ON, `pb_l2` stayed X36-49 of rows 0-99, so the tooth was in both pblocks (400
+  slices overlapping, HDPR-141). A reconfigurable edge must start on a CLB `_L` tile and end on an `_R` tile (HDPR-26). Fix (fe4d6d6fa):
+  `pb_l2` = X0-15, X30-33 rows 0-99, X36-43 rows 0-49, X44-49 rows 0-99, snapping OFF for floorplan B; tooth X34-43 rows 50-99 to
+  `pb_l1`. Vivado: 0 HDPR violations, 0 overlap, `pb_l2` 3,000 slices, `pb_l1` 4,850.
+- a (892877a2b): the acked io buses (drv_io, gcr_io requests; drv_io, gcr_io, cw responses) are registered on the host side of the edge
+  (last green host: cpu_mmcm WNS +0.065 ns on `addr_i_reg -> l2/drva/.../io_resp_reg`, route 7.45 of 9.13 ns). Every master waits for
+  ack (`bus_converter.vhd`); 2 clocks more per drive/GCR access, the decoupler now also gates the request strobes.
+- b (837c30901, f0e29654e): pixel clock (WNS +0.088 ns, route-dominated): the overlay line compare one register earlier, per-consumer
+  copies of `f_hsm`/`f_fmt2` (DONT_TOUCH), a local reset copy for `hdmi_timing`. Bench `pixlayer` PASS.
+- Review (one agent over 3528ce1a4..f0e29654e): PASS, notes only. Lint host, core:c64ref, core:null, tree, rtlchk rc 0. Host build:
+  run 47347945525 (result pending).
