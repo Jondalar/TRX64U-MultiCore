@@ -4416,6 +4416,7 @@ static bool try_load_cfg(void)
 #define DIRECT_KEY_WINDOW_MS  500       // Q4: the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
+static bool direct_ask_pending;          // T271 D20: the default is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once (as the countdown does), so the question is asked
 #ifndef HOSTUI_RENDER_TEST             // the render bench has no hardware to decide with: it always shows the menu
 
 static DbDefault direct_default_state(void)
@@ -4518,7 +4519,7 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.direct = cfg.direct && !(cfg.def >= 0 && cfg.def < cfg.n && hc_txp_defcfg(cfg.e[cfg.def].defcfg));   // T271 D16: a patch as the default starts from the menu (the ESP32 question needs the screen); a direct start asks nothing
+    in.direct = cfg.direct;
     in.n = cfg.n;
     in.def = cfg.def;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
@@ -4546,6 +4547,13 @@ static void direct_phase(void)
         bool removable = strncasecmp(cfg.e[cfg.def].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, DIRECT_MEDIUM_WAIT_MS, DB_GRACE_MS);
+        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.def >= 0 && in.def < in.n && hc_txp_defcfg(cfg.e[in.def].defcfg)) {
+            // T271 D20: a patch default starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
+            // without a word: the menu comes up instead and starts the default a moment later, as the countdown does
+            char dc[CONFIG_NAME_MAX + 1];
+            hc_entry_start_config(in.def, dc, sizeof(dc));
+            in.ask = !hc_txp_defcfg(dc) || hc_entry_default_asks(in.def);
+        }
         in.key_cbm = menukeys_cbm();
         in.key_fire = menukeys_fire();
     }
@@ -4573,6 +4581,10 @@ static void direct_phase(void)
         }
         hc_countdown_give_up();
     } else {
+        if (why == DB_ASK) {
+            direct_ask_pending = true;                         // the loop starts the default once the menu is up
+            hc_countdown_give_up();
+        }
         if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT) {
             set_note(directboot_text(why), HCT_WARN);
         }
@@ -4981,6 +4993,19 @@ static const HcUiEnv &ui_env_ref(void)
 }
 
 
+// The auto core with its default config: the countdown and the direct boot's question both start it here (T198 D8; S5, S8; T271 D20)
+static void start_default(const char *origin)
+{
+    char dc[CONFIG_NAME_MAX + 1];
+    hc_entry_start_config(cfg.def, dc, sizeof(dc));            // S5, S8: a default patch that is gone or no longer fits starts plain
+    hc_start_config_set(dc);                                   // T198 D8: the entry starts with its default config
+    start_origin = origin;
+    start_any(cfg.e[cfg.def].path, cfg.e[cfg.def].name, &cfg.e[cfg.def], false);
+    start_origin = "menu (key or network request)";
+    hc_start_config_set("");
+    go(V_MENU);
+}
+
 void hostui_run(void)
 {
     startup();
@@ -5087,14 +5112,10 @@ void hostui_run(void)
             need_full = true;
         }
         if (cdev & HCC_EXPIRED) {
-            char dc[CONFIG_NAME_MAX + 1];
-            hc_entry_start_config(cfg.def, dc, sizeof(dc));        // S5, S8: a default patch that is gone or no longer fits starts plain
-            hc_start_config_set(dc);                              // T198 D8: the countdown starts the entry with its default config
-            start_origin = "countdown";
-            start_any(cfg.e[cfg.def].path, cfg.e[cfg.def].name, &cfg.e[cfg.def], false);
-            start_origin = "menu (key or network request)";
-            hc_start_config_set("");
-            go(V_MENU);
+            start_default("countdown");
+        } else if (direct_ask_pending && have_ui && nv.view == V_MENU) {
+            direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the default starts as RETURN on it would: Y starts, N stays here
+            start_default("direct boot (ESP32 question)");
         } else if (hc_cd_running() && nv.view == V_MENU && have_ui) {
             cd_update();
         }

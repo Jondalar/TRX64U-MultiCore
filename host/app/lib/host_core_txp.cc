@@ -239,6 +239,7 @@ namespace {
 struct Ack {
     char sha[65];
     uint16_t major, minor;
+    bool anyver;                                  // D21: the Y was given while the module's version could not be read ("ack|<sha>|*")
 };
 Ack g_ack[HC_TXP_MAX];
 int g_nack;
@@ -266,7 +267,12 @@ void ack_load(void)
         Ack &k = g_ack[g_nack];
         memcpy(k.sha, a + 1, 64);
         k.sha[64] = 0;
-        if (txp_ver_parse(b + 1, &k.major, &k.minor)) {
+        k.anyver = false;
+        if (!strcmp(b + 1, "*")) {                // D21; the older lines "ack|<sha>|<major>.<minor>" load as they did
+            k.major = k.minor = 0;
+            k.anyver = true;
+            g_nack++;
+        } else if (txp_ver_parse(b + 1, &k.major, &k.minor)) {
             g_nack++;
         }
     }
@@ -276,7 +282,30 @@ bool ack_has(const char *sha, uint16_t major, uint16_t minor)
 {
     ack_load();
     for (int i = 0; i < g_nack; i++) {
-        if (!strcmp(g_ack[i].sha, sha) && g_ack[i].major == major && g_ack[i].minor == minor) {
+        if (!strcmp(g_ack[i].sha, sha) && !g_ack[i].anyver && g_ack[i].major == major && g_ack[i].minor == minor) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// D21: any Y for this patch (a version or "*"); used when the module's version cannot be read at this moment
+bool ack_has_any(const char *sha)
+{
+    ack_load();
+    for (int i = 0; i < g_nack; i++) {
+        if (!strcmp(g_ack[i].sha, sha)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ack_has_unread(const char *sha)
+{
+    ack_load();
+    for (int i = 0; i < g_nack; i++) {
+        if (!strcmp(g_ack[i].sha, sha) && g_ack[i].anyver) {
             return true;
         }
     }
@@ -288,7 +317,11 @@ bool ack_save(void)
     static char buf[HC_TXP_MAX * 96 + 64];
     int n = 0;
     for (int i = 0; i < g_nack; i++) {
-        n += snprintf(buf + n, sizeof(buf) - (size_t)n, "ack|%s|%u.%u\n", g_ack[i].sha, (unsigned)g_ack[i].major, (unsigned)g_ack[i].minor);
+        if (g_ack[i].anyver) {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, "ack|%s|*\n", g_ack[i].sha);
+        } else {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, "ack|%s|%u.%u\n", g_ack[i].sha, (unsigned)g_ack[i].major, (unsigned)g_ack[i].minor);
+        }
     }
     return g_have_io && g_io.save && g_io.save(buf, n);
 }
@@ -321,7 +354,8 @@ void hc_patch_esp(const char *file, HcEspAsk *out)
     if (txp_esp_check(ti, out->known, a, b) == TXP_ESP_OK) {
         return;
     }
-    out->ask = !(out->known && ack_has(ti.app_sha, a, b));
+    // D16: a known version asks unless this pair was answered Y; D21: a version that cannot be read now asks only for a patch that never had a Y
+    out->ask = out->known ? !ack_has(ti.app_sha, a, b) : !ack_has_any(ti.app_sha);
 }
 
 int hc_patch_esp_answer(const char *file, bool yes)
@@ -332,10 +366,7 @@ int hc_patch_esp_answer(const char *file, bool yes)
     }
     HcEspAsk q;
     hc_patch_esp(file, &q);
-    if (!q.known) {
-        return HCR_OK;                                              // a version that could not be read has nothing to compare: it asks every time
-    }
-    if (ack_has(g_reg[r].ti.app_sha, q.major, q.minor)) {
+    if (q.known ? ack_has(g_reg[r].ti.app_sha, q.major, q.minor) : ack_has_unread(g_reg[r].ti.app_sha)) {
         return HCR_OK;                                              // known already: nothing to write
     }
     if (g_nack >= HC_TXP_MAX) {
@@ -344,8 +375,9 @@ int hc_patch_esp_answer(const char *file, bool yes)
     }
     Ack &k = g_ack[g_nack++];
     snprintf(k.sha, sizeof(k.sha), "%s", g_reg[r].ti.app_sha);
-    k.major = q.major;
-    k.minor = q.minor;
+    k.major = q.known ? q.major : 0;
+    k.minor = q.known ? q.minor : 0;
+    k.anyver = !q.known;                                            // D21: a Y while the version could not be read is remembered for the patch
     return ack_save() ? HCR_OK : HCR_SAVE_FAILED;
 }
 

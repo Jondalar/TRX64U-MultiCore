@@ -189,6 +189,24 @@ int main()
         CHECK(scr[0] == ' ' && scr[OVTEXT_BOX_COLS * OVTEXT_BOX_ROWS - 1] == ' ');
     }
 
+    // T271 D20: a patch as the default starts from the direct boot when no question is due; when it is due the menu comes up and starts it at once
+    {
+        DirectIn in = base();
+        in.ask = false;
+        CHECK(directboot_decide(in) == DB_START);                                  // patch default, pair remembered or module fits: the direct start
+        in.ask = true;
+        CHECK(directboot_decide(in) == DB_ASK && directboot_needs_file(in));       // question due: the menu; the file is still looked at first
+        CHECK(directboot_stops_countdown(DB_ASK) && directboot_text(DB_ASK)[0] && strstr(directboot_text(DB_ASK), "ESP32"));
+        in.dstate = DD_MISSING;
+        CHECK(directboot_decide(in) == DB_MISSING);                                // the file rules come first
+        in.dstate = DD_OK;
+        in.key_cbm = true;
+        CHECK(directboot_decide(in) == DB_KEY_CBM);                                // a held key still wins over the question
+        in.key_cbm = false;
+        in.direct = 0;
+        CHECK(directboot_decide(in) == DB_OFF);
+    }
+
     if (fails) {
         printf("%d failed\n", fails);
         return 1;
