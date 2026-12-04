@@ -10,6 +10,10 @@ Since 2026-11-20 this GitHub repository is the development home (T239.1). The pr
 notes, notes on internal infrastructure) is in a private side repository (T239.1 D5); the maintainer's checkout holds it as an
 overlay that git ignores.
 
+For outside contributions, start with [CONTRIBUTING.md](CONTRIBUTING.md) for scope, branches, review and validation.
+The direct documentation push, coordinator and builder instructions below describe the maintainer's own sessions.
+Contributor changes go through a topic branch and pull request.
+
 ## The tree (T94 D1, layout since 2026-10-13)
 `host/` = layer 1 with the floorplan, the boot ROM and the generic `core.tcl`; `cores/<name>/` = one core with
 `layer2_<name>.v`, its `core_sources.tcl` (it must set `l2_dcp`) and `core.toml` (id, version, contract, app, order,
