@@ -1,7 +1,7 @@
 # The reference core (T115, Alex 2026-10-25): a slim copy of cores/c64u that exists ONLY to route the host's static against
 # (host/layers.txt reference:). Never shipped - build_only keeps it out of every .cor list, release set, boot menu and app build.
-# Without REU, turbo, sampler, datasette, UDP streams and SID (T107 D9: silence on the audio words); VIC, CPU, CIAs, drive, cart slot and UCI stay.
-# Self-contained (its own copies of every layer-2 file and of Gideon's VHDL it needs, cores/c64ref/gideon/PROVENANCE.md).
+# Without REU, turbo, sampler, datasette, UDP streams and SID (T107 D9: silence on the audio words); VIC, CPU, CIAs, cart slot and UCI stay. No drive and no GCR codec (T283 D4: the host's pb_l1 took a tooth from pb_l2): register stubs hold their partition pins.
+# Self-contained (its own copies of every layer-2 file and of Gideon's VHDL it needs (the UCI's), cores/c64ref/gideon/PROVENANCE.md).
 id           = "c64ref"
 name         = "C64 Reference"
 version      = "1.0.0"
