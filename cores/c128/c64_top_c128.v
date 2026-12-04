@@ -183,10 +183,10 @@ module c64_top_c128 #(
 
   // POT (T103, c64u; T269): the four comparator levels of the joystick ports (X1, Y1, X2, Y2; 1 = the line is above the
   // threshold, idle 1, T175), the SID's discharge phase (pot_dis: layer 2 drives PADDLE_DIS / PADDLE_ADJ from it as POT_PINS says),
-  // and port 1's generator: POT_MODE b0 and the two values POT_X1 / POT_Y1 (c64u_io.v, the app's clock; a USB mouse as a 1351)
+  // and the mouse port's generator: POT_MODE b0 and the two values POT_X1 / POT_Y1 (c64u_io.v, the app's clock; a USB mouse as a 1351)
   input  wire [3:0] pot_cmp,
   output wire       pot_dis,
-  input  wire       pot_mode,
+  input  wire [3:0] pot_mode,
   input  wire [7:0] pot_x1,
   input  wire [7:0] pot_y1,
 
@@ -1042,6 +1042,12 @@ wire [7:0] hid_key_3;
 wire [7:0] hid_key_4;
 wire [7:0] hid_key_5;
 
+// T269 D10: the USB mouse's port is masked for every joystick source and driven by the mouse's buttons (pot_port.v mouse_mask)
+wire [9:0] joy_a_k, joy_b_k;
+wire [1:0] joy_emu_k;
+mouse_mask mouse_mask_0 (.clk(clk), .mode(pot_mode), .joy_a(joy_a | {5'b0, ext_joy1}), .joy_b(joy_b | {5'b0, ext_joy2}), .emu(flags[10:9]),
+  .joy_a_k(joy_a_k), .joy_b_k(joy_b_k), .emu_k(joy_emu_k));
+
 c64_keyboard #(
   .CLK_FREQUENCY(SYS_CLK_FREQUENCY)
 ) c64_keyboard_0 (
@@ -1063,11 +1069,11 @@ c64_keyboard #(
   .freeze_pulse         (kbd_freeze_pulse),
   .pot_x                (joy_pot_x),
   .pot_y                (joy_pot_y),
-  .joy_emulation        (flags[10:9]),
+  .joy_emulation        (joy_emu_k),
   .joy_invert           (flags[7]),
   .joy_button_space     (flags[8]),
-  .joy_a                (joy_a | {5'b0, ext_joy1}),
-  .joy_b                (joy_b | {5'b0, ext_joy2}),
+  .joy_a                (joy_a_k),
+  .joy_b                (joy_b_k),
   .hid_key_report       (hid_key_report),
   .hid_key_modifiers    (hid_key_modifiers),
   .hid_key_0            (hid_key_0),
@@ -1083,14 +1089,14 @@ c64_keyboard #(
 
 // The paddle port in use is the one CIA 1 port A selects (bit 6 = port 1, bit 7 = port 2, as the keyboard's
 // POT lines do); the comparator of a port is OR-ed with the joystick buttons that pull the line. T269 D3: while POT_MODE b0 is
-// set, port 1's two inputs come from the generator (POT_X1 / POT_Y1), timed on the SID's own strobe and discharge phase
-// (cores/c64u/pot_port.v).
+// set, the mouse port's two inputs (port 2 while POT_MODE b1 is set) come from the generator (POT_X1 / POT_Y1), timed on the SID's own strobe and discharge phase
+// (cores/c128/pot_port.v).
 wire pot_sel1 = cia1_pa_out[6] || !cia1_ddra[6];
 wire pot_sel2 = cia1_pa_out[7] || !cia1_ddra[7];
 pot_port #(.VC20(0)) pot_port_0 (
   .clk(clk), .cyc(vic_phi2_n && !vic_stall), .dis_i(pot_dis),
   .sel1(pot_sel1), .sel2(pot_sel2), .cmp(pot_cmp), .btn({joy_pot_y, joy_pot_x}),
-  .mode(pot_mode), .x1(pot_x1), .y1(pot_y1),
+  .mode(pot_mode[0]), .port2(pot_mode[1]), .x1(pot_x1), .y1(pot_y1),
   .charged({sid_pot_y, sid_pot_x}), .dis(), .potx(), .poty()
 );
 

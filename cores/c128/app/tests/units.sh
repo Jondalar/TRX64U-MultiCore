@@ -26,6 +26,8 @@ RARGS="$BUN/app" c128app run c128_report test_c128_report.cc corereport.cc iectr
 c128app run c128_hotkeys test_hotkeys.cc $C128D
 c128app run c128_ledcores test_ledcores.cc $C128D
 c128app run c128_joyswap test_joyswap.cc $C128D
+# T269 D8: the USB Mouse row (Off / 1351) and its effect on the POT registers and the buttons
+c128app run c128_usbmouse test_usbmouse.cc $C128D
 # T239.5 D13: every key of its menu against its golden (c128_keywalk: golden/keywalk_c128.txt, ids_c128.txt) and its declaration over the API (c128_uicover), TEST_APP_C128
 c128app run c128_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $C128D
 c128app run c128_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $C128D

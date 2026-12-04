@@ -211,6 +211,7 @@ c128_cold: large:c128
 c128_phase: large:c128
 c128_chr: large:c128
 c128_regs: large:c128
+c128_pot: large:c128
 neogeo_mover: large:neogeo
 neogeo_p68k: large:neogeo
 neogeo_video: large:neogeo

@@ -287,6 +287,7 @@ c128_cold: @c128
 c128_phase: @c128
 c128_chr: @c128
 c128_regs: cores/c128 :(exclude)cores/c128/mono
+c128_pot: cores/c128/sim vendor/icepi cores/c64u/c64_redip_sid_pot.v cores/c128/pot_port.v
 @neogeo = cores/neogeo :(exclude)cores/neogeo/mono :(exclude)cores/neogeo/core.toml
 neogeo_mover: @neogeo
 neogeo_p68k: @neogeo

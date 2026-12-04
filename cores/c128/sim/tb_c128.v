@@ -302,6 +302,30 @@ module tb_c128;
 `endif
     );
 
+    // T269: a real 1351 on the comparator lines (+CMPX1= +CMPY1= +CMPX2= +CMPY2=, machine cycles after the discharge ends; 0 = nothing on that line).
+    // pot_cmp = {Y2, X2, X1, Y1} as the board's PADDLE_CMP[3:0] (pot_port.v header); a line is above the threshold from N cycles after pot_dis falls.
+    integer cmpn0 = 0, cmpn1 = 0, cmpn2 = 0, cmpn3 = 0, cmp_cc = 0;
+    initial begin
+        if ($value$plusargs("CMPY1=%d", cmpn0)) ;
+        if ($value$plusargs("CMPX1=%d", cmpn1)) ;
+        if ($value$plusargs("CMPX2=%d", cmpn2)) ;
+        if ($value$plusargs("CMPY2=%d", cmpn3)) ;
+    end
+    always @(posedge clk_r) begin
+        if (dut.c64.vic_phi2_n && !dut.c64.vic_stall) begin
+            if (pot_dis) cmp_cc <= 0; else if (cmp_cc < 100000) cmp_cc <= cmp_cc + 1;
+        end
+        pot_cmp <= {cmpn3 != 0 && cmp_cc > cmpn3, cmpn2 != 0 && cmp_cc > cmpn2, cmpn1 != 0 && cmp_cc > cmpn1, cmpn0 != 0 && cmp_cc > cmpn0};
+    end
+
+    // +POTTRACE: every CPU read of $D419 / $D41A (the SID's POT registers): what the CPU saw, what the SID holds, the select lines
+    reg pot_trace = 1'b0;
+    initial if ($test$plusargs("POTTRACE")) pot_trace = 1'b1;
+    always @(posedge clk_r) if (pot_trace && dut.c64.vic_phi2_n && !dut.c64.vic_stall && !dut.c64.cpu_we && dut.c64.cpu_addr[15:8] == 8'hD4)
+        $display("POTRD %t addr %h din %h | sid1_pot %h %h sid_dout %h sid_cs %b | sel1 %b sel2 %b pa %h ddra %h cmp %b",
+                 $time, dut.c64.cpu_addr, dut.c64.cpu_din, dut.c64.c64_redip_sid_0.sid_api_0.sid1_pot.xy[0], dut.c64.c64_redip_sid_0.sid_api_0.sid1_pot.xy[1],
+                 dut.c64.sid_dout, dut.c64.c64_redip_sid_0.sid_api_0.sid_cs, dut.c64.pot_sel1, dut.c64.pot_sel2, dut.c64.cia1_pa_out, dut.c64.cia1_ddra, pot_cmp);
+
     // ---- what the bench looks at ------------------------------------------------------------------------------------------
     wire        cpu_end = dut.c64.vic_phi2_n && !dut.c64.vic_stall;
     wire [15:0] b_addr  = dut.c64.cpu_addr;
@@ -953,7 +977,7 @@ module tb_c128;
     endfunction
 
     reg [8*400-1:0] expect_s;
-    integer ms = 20, t0 = 0, nbad = 0, k, p;
+    integer ms = 20, t0 = 0, nbad = 0, k, p, pm_v;
     reg [63:0] keyv = 64'd0;
     reg [23:0] xkv = 24'd0;
     reg [16:0] ea;
@@ -973,6 +997,9 @@ module tb_c128;
         if (!$value$plusargs("PAUSE_NS=%d", pause_ns)) pause_ns = 0;
         if (!$value$plusargs("SNAPCYC=%d", snap_cyc)) snap_cyc = -1;
         if (!$value$plusargs("MS=%d", ms)) ms = 20;
+        if ($value$plusargs("POTMODE=%d", pm_v)) pot_mode = pm_v;
+        if ($value$plusargs("POTX=%d", pm_v)) pot_x1 = pm_v;
+        if ($value$plusargs("POTY=%d", pm_v)) pot_y1 = pm_v;
         if (!$value$plusargs("T0=%d", t0)) t0 = 0;
         if ($value$plusargs("KEYS=%h", keyv)) ;
         if ($value$plusargs("XK=%h", xkv)) ;

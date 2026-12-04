@@ -312,7 +312,7 @@ own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]          # the digit keys: CT
 names = ["Drive A"]
 
 # ---- T269 D5: the control port's POT lines (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
-# released while it counts (0x0D; T175: the only setting that pulled the pot lines low). Another value is a re-pack of the core's file, no Vivado run
+# released while it counts (0x0D, from T175; T277's board test read a 1351 with DIS driven high in the count instead, 0x31, tried on the C128 first). Another value is a re-pack of the core's file, no Vivado run
 [[reset_write]]
 reg = "pot.pot_pins"
 value = 0x0D
