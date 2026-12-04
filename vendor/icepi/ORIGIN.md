@@ -44,4 +44,4 @@ licences (Apache-2.0 usb_hid_host, MIT or Apache-2.0 hdmi/): ../../PROVENANCE.md
 back go to the fork as separate commits.
 
 The host does not read `hdmi/` directly any more (T164 WP4): it has its own fork in `host/hdmi_enc/` (`ce`, runtime frame, AVI aspect, ACR on pixel
-clocks, windows decided one pixel ahead, `MAX_PACKETS` 3), one `*.diff` against this directory per changed file; `hdmi/` stays untouched.
+clocks, windows decided one pixel ahead, `MAX_PACKETS` 3), one `*.diff` against this directory per changed file; `hdmi/` stays as upstream except one fix: `packet_picker.sv` wraps the IEC 60958 frame counter on the new value (T283, #189, Mikey351AU's patch).
