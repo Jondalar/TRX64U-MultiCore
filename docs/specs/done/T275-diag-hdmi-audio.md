@@ -1,6 +1,6 @@
 # T275 — The diag core tells why a screen plays no HDMI sound: it reads what the screen takes, shows what is sent, plays a test noise, and switches the stream's audio variants until the screen plays it
 
-**Status:** BUILDING (2026-12-01: built on the branch `t277-diag-pot`, in the diag build of T277 (T277 D6); board scenarios S1, S3, S4, S6 and real EDIDs for S2 open; PROPOSED 2026-11-30).
+**Status:** DONE (2026-12-04, Alex: "ist bewiesen. zu das ding und ab nach integration" - "it is proven. close the thing and off to integration"; board S1, S3 at 50 Hz, S4, S6 passed 2026-12-04; S2 by three real EDIDs on the board; BUILDING since 2026-12-01; PROPOSED 2026-11-30).
 **Repo:** TRX64U-MultiCore — the diag core (`cores/diag`: its gateware, with its own copy of the HDMI encoder, and its app).
 **Number:** T275 (TODO.md table).
 **Origin:** Alex, 2026-11-30, after issue #189 (translated): "Plan an audio diag part in the diag core per spec, please".
@@ -61,6 +61,10 @@ Agreed with Alex 2026-11-30 ("ja").
   (`host/hdmi_enc`) and every core's copy by a spec of its own, once the result is known; T275 changes only the diag core.
 - **Exception (Alex, 2026-12-02, see §5 "Board answer and the first fix").** The NES carries the 192-frame fix of #189 as the test
   core for the reporter (with the diag core); the host and the other 14 copies stay with that spec of their own.
+- **60 Hz on the board and in the bench (Alex, 2026-12-04: "geht nicht, der Punkt ist in keiner Auswahl", "Ich kann keine HZ einstellen im
+  DiagCore" - "it does not work, the item is in no selection", "I cannot set any Hz in the diag core").** The diag core offers only the 50 Hz
+  family; the app's report table names the 60 Hz rows (`diagtest.cc` `ha_mode_name`) but nothing selects them. S3 is proven at 1080p50 and
+  720p50; 720p60 and the other 60 Hz rows are run neither on the board nor in the bench (`HDMIAUDIO_MODES`: 720p50, 1080p50).
 
 ## §5 Build notes
 
@@ -193,14 +197,18 @@ Needs the build that carries this branch (the diag core `diag.cor` and `SD/cores
   8 of 8 variants heard. N 6144 / CTS 74434-74435 at 48 kHz, N 6272 / CTS 82705-82706 at 44.1 kHz, N 4096 / CTS 74434-74435 at 32 kHz,
   V5 CTS 74250 (the standard 74.25 MHz); the measured pixel clock is 74.435 MHz.
 - Alex, 2026-12-04 (translated): "That must be enough, because I simply have no more at home": two screens.
+- Close (Alex, 2026-12-04, translated: "it is proven. close the thing and off to integration"): S3 counts at 50 Hz (see §4). S2's real
+  EDIDs are proven on the board, not in the unit: the diag core decoded three real screens correctly (Elgato; Sony KDL-32EX700 with LPCM 16 /
+  20 / 24 bit and AC-3 6 channels; the reporter's Sony KDL-22S5700 from the #189 archive, the same decode). The unit keeps its two
+  constructed EDIDs; the real bytes are not added (their serial numbers would have to be blanked first).
 - So: S1 proven (two screens, the bytes written and decoded), S4 proven on the board (left, right, both), S6 proven (the run, the answers,
-  the report), S3 at 1080p50 and 720p50 (the scenario names 720p60; not run).
+  the report), S3 at 1080p50 and 720p50 (the scenario names 720p60; not selectable, see §4).
 
 ### Not done, and why
 
 - The comparison with Gideon's encoder (its gateware is not public; replaced by the standards check above and the software reading).
-- Real EDID bytes in the unit (none available; S1 will produce them).
-- Board: S3 at 720p60 (S1, S4 and S6 are proven, see the board pass above; S3 ran at 1080p50 and 720p50).
+- Real EDID bytes in the unit (proven on the board instead, see the close above).
+- 60 Hz anywhere (§4).
 - The home page shows no live N / CTS (six media rows only): the live numbers are in the test's dialog and the report.
 - No variant for the GCP, the AVI active format or a 47.98 kHz stream (not in D2; named in the deviations and in the original's software).
 - `diag_co` (the 40-minute co-check of the test runner on the probe engine) was not re-run after the runner got `edidaudio.cc` in its source list; its other benches `diag_pins`, `diag_pot`, `diag_probe`, `diag_avregs` pass (`diag_pins` and `diag_avregs` were red before this change, from T277 part 1: their checks still named the engine's `dg_en` and DCAPS 0x3F / 0x1F; renewed here).

@@ -3234,7 +3234,7 @@ static int run_pottest(DiagEnv *env, const PotTest &t, DiagOutcome *out)
 
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
-// T275: the screen's EDID and the HDMI audio test (docs/specs/T275-diag-hdmi-audio.md).
+// T275: the screen's EDID and the HDMI audio test (docs/specs/done/T275-diag-hdmi-audio.md).
 //   kind = "edid"       a file with only this line: saves results/edid_<time>.bin (the raw bytes the application read) and edid_<time>.txt (the same bytes as hex and the audio part decoded)
 //   kind = "hdmiaudio"  saves the EDID, then walks the variants of the diag core's own HDMI encoder with the test noise playing: [test] name, id, version, intro; [[variant]] name,
 //                       rate = "48" | "44.1" | "32", cts = "measured" | "fixed" | "nominal", ainfo = "on" | "off", noise = "off" | "left" | "right" | "both" (default both).
