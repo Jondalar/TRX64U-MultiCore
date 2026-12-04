@@ -98,7 +98,7 @@ Each row is ticked with the commit that does it.
 | G4 | `host/ultimate_sys.vhd` | the buses to layer 2 (drv_io, gcr_io, cw, dma, snoop) per Q3 | |
 | G5 | `contract/` (`layer2_ports.txt`, version, `host_pin.txt`) | the partition contract goes; the host pin (T94 D13) stays or goes with it | |
 | G6 | `cores/c64ref/`, `cores/null/` | reference core and null core go (`null` builds the host update file today) | |
-| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | vc20 done 2026-12-04 (D3): (D3): `cores/vc20/mono/` (core.toml, build_mono.tcl, build.sh, host/ copy of host/ with T283), `core.toml` and `core_sources.tcl` gone (the checker's list is `app/rtl_check_sources.tcl`), `layer2_vc20.v` stays (it is the core); open: the host menu lane's emulator test still uses vc20 (`HOST_EMU_CORE`), now a large lane |
+| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | vc20 done 2026-12-04 (D3): `cores/vc20/mono/` (core.toml, build_mono.tcl, build.sh, host/ copy of host/ with T283), `core.toml` and `core_sources.tcl` gone (the checker's list is `app/rtl_check_sources.tcl`), `layer2_vc20.v` stays (it is the core); open: the host menu lane's emulator test still uses vc20 (`HOST_EMU_CORE`), now a large lane |
 | G8 | `cores/common/`, `cores/c64u/`, `cores/c1541/` | check who still reads them once no DFX core does | |
 | G9 | `host/icap_test/`, host sims of the DFX edge (`host/sim/dma_bus` ...) | go | |
 
