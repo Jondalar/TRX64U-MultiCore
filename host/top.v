@@ -647,6 +647,32 @@ module top #(
     wire        drv_io_rd, drv_io_wr, drv_io_ack, drv_io_nc, gcr_io_rd, gcr_io_wr, gcr_io_ack, gcr_io_nc;
     wire [23:0] drv_io_addr, gcr_io_addr;
     wire  [7:0] drv_io_wdata, drv_io_rdata, gcr_io_wdata, gcr_io_rdata;
+    // T283 D4 (host timing must not depend on where the partition pins land; last green host, 2026-12-01:
+    // ult/i_cpu/i_dmem/addr_i_reg[14] -> l2/drva/i_drive/i_regs/io_resp_reg[data][0]/R, 8 levels, 7.45 of
+    // 9.13 ns route, WNS +0.065 ns on cpu_mmcm): ultimate_sys' region decode of the RISC-V address left
+    // the host combinationally into the core's registers. The request of the acked io buses (drv_io, gcr_io;
+    // the master, bus_converter.vhd io_access, waits for ack) is registered here, on the host side of the
+    // edge, and the response (data + ack + nc together) after the edge (below, next to the decoupler's
+    // gating): the access takes two clocks longer, the ack still ends it. cw_* had its request register
+    // since T79.1 and gets the response register here.
+    wire        drv_io_rd_u, drv_io_wr_u, gcr_io_rd_u, gcr_io_wr_u;
+    wire [23:0] drv_io_addr_u, gcr_io_addr_u;
+    wire  [7:0] drv_io_wdata_u, gcr_io_wdata_u;
+    reg         drv_io_rd_q = 1'b0, drv_io_wr_q = 1'b0, gcr_io_rd_q = 1'b0, gcr_io_wr_q = 1'b0;
+    reg  [23:0] drv_io_addr_q = 24'd0, gcr_io_addr_q = 24'd0;
+    reg   [7:0] drv_io_wdata_q = 8'd0, gcr_io_wdata_q = 8'd0;
+    always @(posedge cpu_clk) begin
+        // the strobes are held off while the core is decoupled (dc_cpu, the decoupler's level in cpu_clk):
+        // no access is started into a core that is being swapped; address and data are payload, not gated
+        drv_io_rd_q <= drv_io_rd_u & ~dc_cpu; drv_io_wr_q <= drv_io_wr_u & ~dc_cpu;
+        gcr_io_rd_q <= gcr_io_rd_u & ~dc_cpu; gcr_io_wr_q <= gcr_io_wr_u & ~dc_cpu;
+        drv_io_addr_q <= drv_io_addr_u; drv_io_wdata_q <= drv_io_wdata_u;
+        gcr_io_addr_q <= gcr_io_addr_u; gcr_io_wdata_q <= gcr_io_wdata_u;
+    end
+    assign drv_io_rd = drv_io_rd_q;   assign drv_io_wr = drv_io_wr_q;
+    assign gcr_io_rd = gcr_io_rd_q;   assign gcr_io_wr = gcr_io_wr_q;
+    assign drv_io_addr = drv_io_addr_q; assign drv_io_wdata = drv_io_wdata_q;
+    assign gcr_io_addr = gcr_io_addr_q; assign gcr_io_wdata = gcr_io_wdata_q;
     wire  [7:0] snp_tag, snp_rack_tag, snp_dack_tag;
     wire        snp_req, snp_rwn, snp_rack;
     wire [25:0] snp_addr;
@@ -726,9 +752,9 @@ module top #(
         .rv_tap(rv_tap),
         .tick_16MHz_o(drv_t16), .tick_4MHz_o(drv_t4), .tick_1kHz_o(drv_t1k),
         .c64_stop_o(drv_c64_stop), .c64_reset_n_o(drv_c64_rst_n),
-        .drv_io_read(drv_io_rd), .drv_io_write(drv_io_wr), .drv_io_addr(drv_io_addr), .drv_io_wdata(drv_io_wdata),
+        .drv_io_read(drv_io_rd_u), .drv_io_write(drv_io_wr_u), .drv_io_addr(drv_io_addr_u), .drv_io_wdata(drv_io_wdata_u),
         .drv_io_rdata(drv_io_rdata), .drv_io_ack(drv_io_ack), .drv_io_nc(drv_io_nc),
-        .gcr_io_read(gcr_io_rd), .gcr_io_write(gcr_io_wr), .gcr_io_addr(gcr_io_addr), .gcr_io_wdata(gcr_io_wdata),
+        .gcr_io_read(gcr_io_rd_u), .gcr_io_write(gcr_io_wr_u), .gcr_io_addr(gcr_io_addr_u), .gcr_io_wdata(gcr_io_wdata_u),
         .gcr_io_rdata(gcr_io_rdata), .gcr_io_ack(gcr_io_ack), .gcr_io_nc(gcr_io_nc),
         .icap_we(icap_we), .icap_data(icap_data), .app_decouple(app_decouple), .app_port_release(app_port_release),
         .snoop_tag(snp_tag), .snoop_request(snp_req), .snoop_rwn(snp_rwn), .snoop_addr(snp_addr),
@@ -1580,16 +1606,27 @@ module top #(
     assign e_en = dc_ui ? 1'b0 : l2_e_en;
     assign e_wdf_wren = dc_ui ? 1'b0 : l2_e_wdf_wren;
     assign cram_rdata = l2_cram_rdata;
-    assign cw_rdata = l2_cw_rdata;
-    assign cw_ack = dc_cpu ? 1'b0 : l2_cw_ack;
+    // T283 D4: the acked io buses answer through one register stage right after the l2 pins (data, ack and nc
+    // together, so data is valid with ack). While dc_cpu = 1 the ack is held 0 at the register's input and at its
+    // output: no ack of the swapped core, not even one clock late, reaches the master (ultimate_sys acks by its
+    // own timeout then). The data buses stay ungated as before: read only with their ack.
+    reg [7:0] cw_rdata_q = 8'd0, drv_io_rdata_q = 8'd0, gcr_io_rdata_q = 8'd0;
+    reg       cw_ack_q = 1'b0, drv_io_ack_q = 1'b0, drv_io_nc_q = 1'b0, gcr_io_ack_q = 1'b0, gcr_io_nc_q = 1'b0;
+    always @(posedge cpu_clk) begin
+        cw_rdata_q     <= l2_cw_rdata;     cw_ack_q     <= ~dc_cpu & l2_cw_ack;
+        drv_io_rdata_q <= l2_drv_io_rdata; drv_io_ack_q <= ~dc_cpu & l2_drv_io_ack; drv_io_nc_q <= ~dc_cpu & l2_drv_io_nc;
+        gcr_io_rdata_q <= l2_gcr_io_rdata; gcr_io_ack_q <= ~dc_cpu & l2_gcr_io_ack; gcr_io_nc_q <= ~dc_cpu & l2_gcr_io_nc;
+    end
+    assign cw_rdata = cw_rdata_q;
+    assign cw_ack = ~dc_cpu & cw_ack_q;
     assign cw_irq = dc_cpu ? 1'b0 : l2_cw_irq;
     assign dma_rdata_q = l2_dma_rdata_q;
-    assign drv_io_ack = dc_cpu ? 1'b0 : l2_drv_io_ack;
-    assign drv_io_nc = dc_cpu ? 1'b0 : l2_drv_io_nc;
-    assign drv_io_rdata = l2_drv_io_rdata;
-    assign gcr_io_ack = dc_cpu ? 1'b0 : l2_gcr_io_ack;
-    assign gcr_io_nc = dc_cpu ? 1'b0 : l2_gcr_io_nc;
-    assign gcr_io_rdata = l2_gcr_io_rdata;
+    assign drv_io_ack = ~dc_cpu & drv_io_ack_q;
+    assign drv_io_nc = ~dc_cpu & drv_io_nc_q;
+    assign drv_io_rdata = drv_io_rdata_q;
+    assign gcr_io_ack = ~dc_cpu & gcr_io_ack_q;
+    assign gcr_io_nc = ~dc_cpu & gcr_io_nc_q;
+    assign gcr_io_rdata = gcr_io_rdata_q;
     assign px_re = dc_cpu ? 1'b0 : l2_px_re;
     assign px_we = dc_cpu ? 1'b0 : l2_px_we;
     assign drive_leds_n = l2_drive_leds_n;
