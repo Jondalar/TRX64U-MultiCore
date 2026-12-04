@@ -128,7 +128,7 @@ puts "=== impl pass 1 (ExtraTimingOpt): WNS $wns ns"
 if {$wns < 0 && $stop eq "route"} {
   write_checkpoint -force $bdir/routed_pass1.dcp
   set best $wns; set best_dcp $bdir/routed_pass1.dcp
-  foreach dir {AltSpreadLogic_high} {
+  foreach dir {AltSpreadLogic_high ExtraNetDelay_high ExtraPostPlacementOpt} {   ;# as the PET's (T259 P7): more passes only when pass 1 misses
     open_checkpoint $bdir/opt.dcp
     set w [impl_pass $dir]
     puts "=== impl pass ($dir): WNS $w ns"

@@ -165,7 +165,7 @@ cfg_nav() {
     printf 'key down\nwait 800\nkey right\nwait 1500\npng %s-overlay-10-first.png\n' "$P"
     for ((i = 0; i < 11; i++)); do printf 'key down\nwait 300\n'; done
     printf 'png %s-overlay-10-last.png\nkey left\nwait 800\nkey up\nwait 800\n' "$P"
-    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait 30000\nquit\n'    # Bravo is the default and the cursor's start; DOWN = Charlie
+    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait %s\nquit\n' "$start_ms"    # Bravo is the default and the cursor's start; DOWN = Charlie; a large core starts by IPROG (start_ms, ue2emu_core.py facts)
 }
 run_cfg_flow() {
     local w="$out/work-cfg"
