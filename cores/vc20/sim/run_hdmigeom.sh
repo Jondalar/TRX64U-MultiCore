@@ -22,7 +22,7 @@ if [ ! -s vc20_pix.txt ]; then
   nice -n 15 ghdl -r $opts tb_vc20_pix --stop-time=${STOP:-130ms} --ieee-asserts=disable 2>&1 | grep -E "records|error" || true
 fi
 test -s vc20_pix.txt
-nice -n 15 iverilog -g2012 -o geom.vvp -s tb "$here/tb_hdmigeom.v" "$root/host/vic_scaler.v" "$root/host/pal_ram.v"
+nice -n 15 iverilog -g2012 -o geom.vvp -s tb "$here/tb_hdmigeom.v" "$root/cores/vc20/mono/host/vic_scaler.v" "$root/cores/vc20/mono/host/pal_ram.v"
 for s in a1200 vc20 slow; do
   nice -n 15 vvp -n geom.vvp +SRC=$s > run_$s.log &
   case $s in a1200) ;; *) wait ;; esac
