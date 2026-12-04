@@ -27,6 +27,10 @@
 <     assign SLOT_DATA        = slot_d_t ? 8'bzzzzzzzz : slot_d_o;
 ---
 >     // T260: SLOT_ADDR, SLOT_DATA and SLOT_RWn are the pads of diag_slot_pads (below, after port_off); the bank's engine can drive them
+457c466
+<     wire        c64_halted;                 // machine pause (c64_core.v), sys_clk
+---
+>     wire        c64_halted;                 // the diag core: 1 only while the core is decoupled (layer 2 ties its own to 0), sys_clk
 639c648
 <     assign ETH_LED_YELn = eth_age[27];
 ---
@@ -48,32 +52,44 @@
 <         pins_s1 <= ~{KBJOY_RESTORE, KBJOY_2_JOY, KBJOY_1_JOY};
 ---
 >         pins_s1 <= ~{KBJOY_RESTORE, kbj2_i, kbj1_i};
-1069a1085
+963,966c978,979
+<     // Silent while the app has the C64 stopped (its freeze menu) or the machine
+<     // is paused. The app's mixer gains for the UltiSIDs are applied in the SID's
+<     // mixer (T25.3), which also decays to 0 on
+<     // its own when the C64 clock stops; this cut stays for the app's C64_STOP.
+---
+>     // T275: in the diag core silent only while the core is decoupled (c64_halted). The app's stop (C64_STOP) does not mute it: there is
+>     // no machine to pause and the menu is always open, so the stop is always set and would silence the HDMI audio test's noise.
+1069a1083
 >     wire bling_led_h;                   // T260: bling_io's lamp line, before the bank's override
-1075c1091,1092
+1075c1089,1090
 <                   .bling_led(BLING_LED));
 ---
 >                   .bling_led(bling_led_h));
 >     assign BLING_LED = (dg_en[IX_BLING_LED] & ~core_decouple) ? dg_o[IX_BLING_LED] : bling_led_h;
-1083,1084c1100,1102
+1083,1084c1098,1100
 <     assign LED_DATA  = 1'b0;            // case LED strip: out (OPT-bling), idle level
 <     assign LED_CLOCK = 1'b0;
 ---
 >     // T260: the LED pads and the bank: released = the host's own function (here the idle level), driven by the engine unless the core is decoupled
 >     assign LED_DATA  = (dg_en[IX_LED_DATA] & ~core_decouple) ? dg_o[IX_LED_DATA] : 1'b0;            // case LED strip: out (OPT-bling), idle level
 >     assign LED_CLOCK = (dg_en[IX_LED_CLOCK] & ~core_decouple) ? dg_o[IX_LED_CLOCK] : 1'b0;
-1400a1419,1422
+1248c1264
+<         c64_mute <= c64_halted | app_s2[1];
+---
+>         c64_mute <= c64_halted;             // T275: no machine to pause; the menu is always open (the app's stop is set), so the stop does not mute the test noise
+1400a1417,1420
 >     // T275: the diag core's HDMI audio variants (layer 2 registers 0E0-0F5) and the encoder's snapshot
 >     wire [4:0]  aud_cfg;
 >     wire        aud_req_tgl, aud_clr_tgl, aud_ack_tgl;
 >     wire [143:0] aud_hold;
-1418a1441
+1418a1439
 >         .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
-1440c1463
+1440c1461
 <     assign LED_BOARDn = 1'b0;               // off: active high despite the name (green, on the FPGA module)
 ---
 >     assign LED_BOARDn = (dg_en[IX_LED_BOARDn] & ~core_decouple) ? dg_o[IX_LED_BOARDn] : 1'b0;     // off when released; the pin's LEVEL is what the bank sets (T260)
-1456,1458c1479,1481
+1456,1458c1477,1479
 <     assign LED_CASE1n = !led1n;
 <     assign LED_CASE2n = !led2n;
 <     assign LED_CASE3n = 1'b0;
@@ -81,7 +97,7 @@
 >     assign LED_CASE1n = (dg_en[IX_LED_CASE1n] & ~core_decouple) ? dg_o[IX_LED_CASE1n] : !led1n;
 >     assign LED_CASE2n = (dg_en[IX_LED_CASE2n] & ~core_decouple) ? dg_o[IX_LED_CASE2n] : !led2n;
 >     assign LED_CASE3n = (dg_en[IX_LED_CASE3n] & ~core_decouple) ? dg_o[IX_LED_CASE3n] : 1'b0;
-1528,1530c1551,1553
+1528,1530c1549,1551
 <     assign IEC_ATN_O = core_decouple ? 1'b0 : l2_IEC_ATN_O;
 <     assign IEC_CLOCK_O = core_decouple ? 1'b0 : l2_IEC_CLOCK_O;
 <     assign IEC_DATA_O = core_decouple ? 1'b0 : l2_IEC_DATA_O;
@@ -89,7 +105,7 @@
 >     assign IEC_ATN_O = core_decouple ? 1'b0 : dg_en[IX_IEC_ATN_O] ? dg_o[IX_IEC_ATN_O] : l2_IEC_ATN_O;
 >     assign IEC_CLOCK_O = core_decouple ? 1'b0 : dg_en[IX_IEC_CLOCK_O] ? dg_o[IX_IEC_CLOCK_O] : l2_IEC_CLOCK_O;
 >     assign IEC_DATA_O = core_decouple ? 1'b0 : dg_en[IX_IEC_DATA_O] ? dg_o[IX_IEC_DATA_O] : l2_IEC_DATA_O;
-1532,1542c1555,1565
+1532,1542c1553,1563
 <     portlock_clk plclk (.clk(sys_clk), .lock(port_lock), .decouple(core_decouple), .l2_phi2(l2_SLOT_PHI2), .l2_dotclk(l2_SLOT_DOTCLK),
 <                         .l2_rst_o(l2_slot_rst_o), .phi2(SLOT_PHI2), .dotclk(SLOT_DOTCLK), .rst_o(slot_rst_o), .gen_phi2(), .gen_dotclk());
 <     assign SLOT_ADDRDIR = port_off ? 1'b1 : l2_SLOT_ADDRDIR;
@@ -113,18 +129,18 @@
 >     assign SLOT_IO2n = port_off ? 1'b1 : dg_en[IX_SLOT_IO2n] ? dg_o[IX_SLOT_IO2n] : l2_SLOT_IO2n;
 >     assign SLOT_ROMHn = port_off ? 1'b1 : dg_en[IX_SLOT_ROMHn] ? dg_o[IX_SLOT_ROMHn] : l2_SLOT_ROMHn;
 >     assign SLOT_ROMLn = port_off ? 1'b1 : dg_en[IX_SLOT_ROMLn] ? dg_o[IX_SLOT_ROMLn] : l2_SLOT_ROMLn;
-1547a1571,1576
+1547a1569,1574
 >     // T260: the address, data and R/W pads, with the bank's drive (diag_slot_pads.v); under port_off they are the host's idle
 >     diag_slot_pads slot_pads (.SLOT_ADDR(SLOT_ADDR), .SLOT_DATA(SLOT_DATA), .SLOT_RWn(SLOT_RWn), .port_off(port_off),
 >         .l2_a(slot_a), .l2_ahi_t(slot_ahi_t), .l2_d_o(slot_d_o), .l2_d_t(slot_d_t), .l2_rw(slot_rw),
 >         .a_en(dg_en[IX_SLOT_ADDR0 +: 16]), .a_o(dg_o[IX_SLOT_ADDR0 +: 16]), .a_z(dg_z[IX_SLOT_ADDR0 +: 16]),
 >         .d_en(dg_en[IX_SLOT_DATA0 +: 8]), .d_o(dg_o[IX_SLOT_DATA0 +: 8]), .rw_en(dg_en[IX_SLOT_RWn]), .rw_o(dg_o[IX_SLOT_RWn]),
 >         .a_i(slot_a_i), .d_i(slot_d_i), .rw_i(slot_rw_i));
-1616c1645
+1616c1643
 <     IOBUF b_c2n_motor (.IO(C2N_MOTOR), .I(l2_c2n_motor_o), .T(core_decouple | ~l2_c2n_motor_en), .O(c2n_motor_i));
 ---
 >     IOBUF b_c2n_motor (.IO(C2N_MOTOR), .I(1'b0), .T(core_decouple | ~dg_en[IX_C2N_MOTOR]), .O(c2n_motor_i));   // T260: open drain, the bank pulls it low (D4)
-1621,1628c1650,1659
+1621,1628c1648,1657
 <     IOBUF b_c2n_sense (.IO(C2N_SENSE), .I(1'b0),          .T(core_decouple | ~l2_c2n_sense_o), .O(c2n_sense_i));   // open drain
 <     IOBUF b_c2n_read  (.IO(C2N_READ),  .I(l2_c2n_read_o),  .T(core_decouple | ~l2_c2n_read_en),  .O(c2n_read_i));
 <     IOBUF b_c2n_write (.IO(C2N_WRITE), .I(l2_c2n_write_o), .T(core_decouple | ~l2_c2n_write_en), .O(c2n_write_i));
@@ -144,20 +160,19 @@
 >     assign SLOT_SID1n    = core_decouple ? 1'b1 : dg_en[IX_SLOT_SID1n] ? dg_o[IX_SLOT_SID1n] : l2_sid_sock1_n;
 >     assign SLOT_SID2n    = core_decouple ? 1'b1 : dg_en[IX_SLOT_SID2n] ? dg_o[IX_SLOT_SID2n] : l2_sid_sock2_n;
 >     assign SLOT_SID_ADDR = core_decouple ? 1'b0 : dg_en[IX_SLOT_SID_ADDR] ? dg_o[IX_SLOT_SID_ADDR] : l2_sid_sock_addr;
-1629a1661,1662
+1629a1659,1660
 >     // T260: dg_in, the snapshot input of the bank: every pin's net (generated; after the pad instances above, which declare the levels it reads)
 >     `include "diag_dgin.vh"
-1641c1674
+1641c1672
 <         .SLOT_DATA(SLOT_DATA),
 ---
 >         .SLOT_DATA(slot_d_i),
-1667a1701
+1667a1699
 >         .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
-1689a1724,1725
+1689a1722,1723
 >         .dg_in(dg_in), .dg_en(dg_en), .dg_o(dg_o), .dg_z(dg_z), .dg_dc(dc_cpu),
 >         .av_ga(av_ga), .av_gb(av_gb), .av_gc(av_gc), .av_syn_n(av_syn_n), .av_fb(av_fb),
-1879a1916,1925
-> 
+1880a1915,1924
 >     // T201: the A/V port. Which ball is in which group: the boundary scan's three groups of eight (as cores/c128/mono/c128_avpins.v; the words are MSB first in the order listed).
 >     // Which word (Y, C, CVBS) goes to which group and in which bit order is layer 2's register setting (diag_avout.v). The DAC takes the words on CLK, the inverted sys_clk.
 >     assign {AVID_G[9], AVID_R[9], AVID_G[7], AVID_G[6], AVID_G[4], AVID_G[3], AVID_B[9], AVID_B[6]} = av_ga;
@@ -167,3 +182,4 @@
 >     assign AVID_FB    = av_fb;          // T259: a knob (reset: low)
 >     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
 >         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
+> 

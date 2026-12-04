@@ -209,6 +209,7 @@ module tb;
     // IEC 60958 channel status: a block starts at a sample with the B flag; 192 frames are collected for the left and the right channel
     reg [191:0] csl, csr;
     integer cs_pos = -1, cs_blocks = 0, cs_bad = 0;
+    integer b_gap = -1, b_seen = 0;      // T275 (#189): frames since the last B flag; a block is exactly 192 frames (the old wrap gave 196, B twice)
 
     task process_island(input integer x_lead, input integer npix, input integer x_trail);
         integer p, k, s, np;
@@ -282,7 +283,11 @@ module tb;
                         if (sb[s][49] || sb[s][53]) fail("audio sample: user bit", s, 0);
                         if ((^{sb[s][23:0], sb[s][48], sb[s][49], sb[s][50]}) != sb[s][51]) fail("audio sample: parity of the left subframe", s, 0);
                         if ((^{sb[s][47:24], sb[s][52], sb[s][53], sb[s][54]}) != sb[s][55]) fail("audio sample: parity of the right subframe", s, 0);
-                        if (h[20 + s]) cs_pos = 0;                 // B flag: the first frame of a channel status block
+                        if (h[20 + s]) begin                        // B flag: the first frame of a channel status block
+                            if (b_gap >= 0 && b_gap != 192) fail("B flag spacing (frames per channel status block)", b_gap, 192);
+                            b_gap = 0; b_seen = b_seen + 1; cs_pos = 0;
+                        end
+                        if (b_gap >= 0) b_gap = b_gap + 1;
                         if (cs_pos >= 0 && cs_pos < 192) begin
                             csl[cs_pos] = sb[s][50]; csr[cs_pos] = sb[s][54];
                             cs_pos = cs_pos + 1;
@@ -434,6 +439,7 @@ module tb;
         if (n_isl != VTOT) fail("data islands in the frame (one per line)", n_isl, VTOT);
         if (n_vid != HACT * VACT) fail("video pixels in the frame", n_vid, HACT * VACT);
         if (cs_blocks < 1) fail("no complete channel status block in the frame (192 frames)", cs_blocks, 1);
+        if (b_seen < 2) fail("fewer than two B flags: the block length was not checked", b_seen, 2);
         // ---- the register block's snapshot against what was decoded
         req = ~req;
         wait (ack == req);
