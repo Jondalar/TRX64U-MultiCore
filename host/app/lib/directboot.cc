@@ -22,7 +22,7 @@ DbReason directboot_decide(const DirectIn &in)
         return DB_NODEFAULT;
     }
     switch (in.dstate) {
-    case DD_OK: return DB_START;
+    case DD_OK: return in.ask ? DB_ASK : DB_START;
     case DD_MISSING: return DB_MISSING;
     case DD_CHANGED: return DB_CHANGED;
     default: return DB_REFUSED;
@@ -33,7 +33,8 @@ bool directboot_needs_file(const DirectIn &in)
 {
     DirectIn t = in;
     t.dstate = DD_OK;
-    return directboot_decide(t) == DB_START;
+    DbReason r = directboot_decide(t);
+    return r == DB_START || r == DB_ASK;
 }
 
 bool directboot_stops_countdown(DbReason r)
@@ -53,6 +54,7 @@ const char *directboot_text(DbReason r)
     case DB_MISSING: return "Auto core: file missing";
     case DB_CHANGED: return "Auto core: file changed (press R to check it)";
     case DB_REFUSED: return "Auto core: refused (see its badge)";
+    case DB_ASK: return "Auto core: ESP32 question due, the menu asks it and starts the core";
     default: return "";
     }
 }

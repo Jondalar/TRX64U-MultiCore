@@ -623,14 +623,13 @@ int main(int argc, char **argv)
     // Y: the pair (this application, this module version) is remembered and written; no question for it again
     CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1 && g_ackfile.find("ack|") == 0 && g_ackfile.find("|1.10\n") != std::string::npos);
     hc_patch_esp("good.txp", &q); CHECK(!q.ask && !hc_entry_default_asks(0));
-    // ... another patch asks, another module version asks, an unknown version asks
+    // ... another patch asks, another module version asks
     hc_patch_esp("good_p12.txp", &q); CHECK(q.ask);
     g_esp_minor = 11;
     hc_patch_esp("good.txp", &q); CHECK(q.ask);
     g_esp_minor = 10;
     g_esp_known = false;
-    hc_patch_esp("good.txp", &q); CHECK(q.ask);
-    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1);                // a version that could not be read has nothing to compare: not remembered
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask);                                               // D21: a version that cannot be read does not bring the question back for a patch with a Y
     g_esp_known = true;
     // the pair survives the next boot (it is read from the file)
     hc_txp_install(&txp_io);
@@ -643,6 +642,44 @@ int main(int argc, char **argv)
     hc_patch_esp("good.txp", &q); CHECK(!q.ask);
     // a patch that is gone asks nothing (the start refuses it with its reason)
     hc_patch_esp("nothere.txp", &q); CHECK(!q.ask);
+
+    // D21: a patch with a remembered Y boots when the module's version cannot be read now; a Y given then is remembered for the patch ("ack|<sha>|*")
+    g_esp_known = false;
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask && !q.known);                                    // remembered pair (1.10), version unread: no question
+    hc_patch_esp("good_p12.txp", &q); CHECK(!q.ask);                                            // so is the second patch (it has its pair)
+    g_ack_exists = false; g_ackfile.clear(); g_ack_saves = 0;
+    hc_txp_install(&txp_io);                                                                   // a fresh start with no txp.cfg at all
+    hc_patch_esp("good.txp", &q); CHECK(q.ask && !q.known);                                     // never answered: asks
+    CHECK(hc_patch_esp_answer("good.txp", false) == HCR_OK && g_ack_saves == 0);
+    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1 && g_ackfile.find("|*\n") != std::string::npos);
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask);                                                // the very next start (version unread again): no question
+    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1);                // not written twice
+    hc_patch_esp("good_p12.txp", &q); CHECK(q.ask);                                             // another patch still asks
+    hc_txp_install(&txp_io);                                                                   // the next boot reads the "*" line back
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask && !q.known);
+    g_esp_known = true; g_esp_minor = 14;
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask);                                                // the module fits: no question either way
+    g_esp_minor = 10;
+    hc_patch_esp("good.txp", &q); CHECK(q.ask && q.known);                                      // a known version not remembered and not ok asks (D16); "*" is not a version
+    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 2);
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask);
+    hc_txp_install(&txp_io);
+    g_esp_known = false;
+    hc_patch_esp("good.txp", &q); CHECK(!q.ask);                                                // both lines survive the reload
+    // old files: the plain "ack|<sha>|<major>.<minor>" line loads as it did (version known: exact pair; unread: any Y); lines that are none of them are skipped
+    {
+        std::string sha = g_ackfile.substr(4, 64);
+        g_ackfile = "ack|" + sha + "|1.10\nack|short|*\nack|" + sha + "|x.y\nnonsense\n";
+        g_ack_exists = true;
+        hc_txp_install(&txp_io);
+        g_esp_known = true; g_esp_minor = 10;
+        hc_patch_esp("good.txp", &q); CHECK(!q.ask);
+        g_esp_minor = 11;
+        hc_patch_esp("good.txp", &q); CHECK(q.ask);
+        g_esp_known = false;
+        hc_patch_esp("good.txp", &q); CHECK(!q.ask);
+        hc_patch_esp("good_p12.txp", &q); CHECK(q.ask);
+    }
 
     printf("test_txp_host: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;

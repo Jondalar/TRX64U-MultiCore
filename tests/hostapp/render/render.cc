@@ -3165,10 +3165,18 @@ static void scenarios_t271(const char *out)
     CHECK(start_cfg(false, { 'y' }) && patch19 == g_legacy_patch);
     CHECK(g_txp_ack_set && !strncmp(g_txp_ack.c_str(), "ack|", 4) && g_txp_ack.find("|1.10") != std::string::npos);
     CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);                                // once per patch and module version: no question again
-    // a module that does not answer: it asks every time
+    // D21: a module that does not answer: a patch with a remembered Y starts without a question
     g_esp_ver_ok = false;
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    // D21: a patch without any Y asks while the module does not answer; N remembers nothing, Y remembers the patch for an unread module
+    g_txp_ack_set = false;
+    g_txp_ack.clear();
     calls = g_legacy_calls;
     CHECK(!start_cfg(false, { 'n' }) && g_legacy_calls == calls);
+    CHECK(!g_txp_ack_set);
+    CHECK(start_cfg(false, { 'y' }) && patch19 == g_legacy_patch);
+    CHECK(g_txp_ack_set && g_txp_ack.find("|*") != std::string::npos);
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
     g_esp_ver_ok = true; g_esp_ver_minor = 14;
     snprintf(g_root, sizeof(g_root), "%s", main_root);
     g_legacy_ok = false;
