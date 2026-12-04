@@ -174,6 +174,9 @@ module tb;
     integer max_trail_end = 0;
     integer exp_word = -1;               // next expected left sample
     integer n_samples_seen = 0;
+    // IEC 60958 framing (added): frames since the last block start (B), finished blocks, channel status of the block being collected
+    integer iec_pos = -1, iec_blocks = 0, iec_bad = 0;
+    reg [191:0] iec_cs = 192'd0;
 
     task process_island(input integer x_lead, input integer npix, input integer x_trail);
         integer p, k, s, np;
@@ -235,6 +238,18 @@ module tb;
                         if (sb[s][47:24] != ~sb[s][23:0]) fail("audio right word", sb[s][47:24], 0);
                         if (exp_word >= 0 && w != exp_word) fail("audio sample lost or repeated", w, exp_word);
                         exp_word = (w + 1) & 32'hFFFFFF;
+                        if (h[20 + s]) begin                       // B: the first frame of a 192-frame channel status block
+                            if (iec_pos >= 0) begin
+                                iec_blocks = iec_blocks + 1;
+                                if (iec_pos != 192) begin iec_bad = iec_bad + 1; fail("IEC 60958 block length (frames between B flags)", iec_pos, 192); end
+                                else if (iec_cs[27:24] != 4'b0100 && iec_cs[27:24] != 4'b0010) fail("IEC 60958 channel status fs (bits 24-27)", iec_cs[27:24], 0);
+                            end
+                            iec_pos = 0;
+                        end
+                        if (iec_pos >= 0) begin
+                            if (iec_pos < 192) iec_cs[iec_pos] = sb[s][50];   // channel status bit of the left subframe
+                            iec_pos = iec_pos + 1;
+                        end
                         n_samples_seen = n_samples_seen + 1;
                     end
                 end
@@ -344,6 +359,7 @@ module tb;
         if (n_vid != HACT * VACT) fail("video pixels in the frame", n_vid, HACT * VACT);
         $display("  mode %0d: vic %0d aspect %0d gear %0d rate %0d  B %0d  island ends cx %0d (video preamble from %0d)  packets/frame acr %0d audio %0d avi %0d spd %0d ainfo %0d  CTS %0d..%0d",
                  MODE, R_VIC, ASPECT, GEAR, RATE, B, max_trail_end, B - 10, n_acr, n_asp, n_avi, n_spd, n_ainfo, acr_cts_min, acr_cts_max);
+        $display("  mode %0d: IEC 60958 blocks checked %0d, wrong length %0d", MODE, iec_blocks, iec_bad);
         if (errs == 0) $display("hdmi_enc mode %0d PASS", MODE);
         else $display("hdmi_enc mode %0d FAIL (%0d errors)", MODE, errs);
         $finish;

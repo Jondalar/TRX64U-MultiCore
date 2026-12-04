@@ -334,7 +334,7 @@ module layer2_c128 #(
     wire [49:0] sid_rs8;
     wire  [7:0] pin_ctrl;
     wire  [7:0] pot_pins, pot_x1, pot_y1;
-    wire        pot_mode;
+    wire  [3:0] pot_mode;
     wire        udp_we, stream_mute;
     wire  [7:0] udp_addr, udp_wdata, stream_ena;
     wire        uci_re, uci_we, pb_re, pb_we, rc_re, rc_we, uci_ack, pb_ack, rc_ack;
@@ -608,7 +608,7 @@ module layer2_c128 #(
 
     // ---- the POT lines (the joystick ports' comparators) -----------------------------------------------------------------------
     // PADDLE_CMP[i] = 1 while the line is above the threshold (idle 1, T175). T269: PADDLE_DIS and PADDLE_ADJ follow the SID's discharge
-    // phase as POT_PINS says (cores/c64u/pot_port.v pot_pins; reset 0 = released, the app writes the core's value at its start).
+    // phase as POT_PINS says (cores/c128/pot_port.v pot_pins; reset 0 = released, the app writes the core's value at its start).
     (* ASYNC_REG = "TRUE" *) reg [3:0] pc_s1 = 4'd0, pc_s2 = 4'd0;
     always @(posedge sys_clk) begin pc_s1 <= paddle_cmp_i; pc_s2 <= pc_s1; end
     wire pot_dis;

@@ -290,7 +290,7 @@ static void vc20_register(OpRegistry &r)
 static const char *const caps[] = { "iec", "drive_a" };
 
 // T269 D5: POT_PINS at every start (desc.toml [[reset_write]], gateware.toml block pot): PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
-// released while it counts (T175: the only setting that pulled the pot lines low)
+// released while it counts (0x0D, from T175; T277 read a 1351 with DIS driven high in the count instead, 0x31, tried on the C128 first)
 static const RegWrite vc20_reset_writes[1] = { { VC20_POT_PINS, 0x0D } };
 
 extern const CoreDesc vc20_desc;

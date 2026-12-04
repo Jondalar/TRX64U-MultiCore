@@ -21,6 +21,8 @@ RARGS="$BUN/app" c64scpuapp run c64scpu_descgen test_descgen.cc compiled_table.c
 c64scpuapp run c64scpu_hotkeys test_hotkeys.cc $C64SCPUD
 c64scpuapp run c64scpu_ledcores test_ledcores.cc $C64SCPUD
 c64scpuapp run c64scpu_joyswap test_joyswap.cc $C64SCPUD
+# T269 D10: the USB Mouse row (1351 Port 1 / Port 2 / Off) and its effect on the POT registers
+c64scpuapp run c64scpu_usbmouse test_usbmouse.cc $C64SCPUD
 # T239.5 D13: every key of its menu against its golden (c64scpu_keywalk: golden/keywalk_c64scpu.txt, ids_c64scpu.txt) and its declaration over the API (c64scpu_uicover), TEST_APP_C64SCPU
 c64scpuapp run c64scpu_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $C64SCPUD
 c64scpuapp run c64scpu_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $C64SCPUD

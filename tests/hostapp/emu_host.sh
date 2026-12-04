@@ -165,14 +165,14 @@ cfg_nav() {
     printf 'key down\nwait 800\nkey right\nwait 1500\npng %s-overlay-10-first.png\n' "$P"
     for ((i = 0; i < 11; i++)); do printf 'key down\nwait 300\n'; done
     printf 'png %s-overlay-10-last.png\nkey left\nwait 800\nkey up\nwait 800\n' "$P"
-    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait 30000\nquit\n'    # Bravo is the default and the cursor's start; DOWN = Charlie
+    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait %s\nquit\n' "$start_ms"    # Bravo is the default and the cursor's start; DOWN = Charlie; a large core starts by IPROG (start_ms, ue2emu_core.py facts)
 }
 run_cfg_flow() {
     local w="$out/work-cfg"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
     cor_under_test "$w/cors/vc20.cor" || return 1
     cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$w/cors/vc20.cor" "$w/stick/cores/vc20x.cor"
-    cp "$kprof/VIC-20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
+    cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
     local d n
     for d in vc20 vc20x; do
         mkdir -p "$w/stick/cores/$d/roms" "$w/stick/cores/$d/configs"
@@ -314,7 +314,7 @@ run_core_page() {
     local w="$out/work-cpage" n
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores/vc20/roms" "$w/stick/many"
     cor_under_test "$w/cors/vc20.cor" || return 1
-    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kprof/VIC-20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
+    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
     head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/basic.bin"; head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/kernal.bin"; head -c 4096 /dev/zero > "$w/stick/cores/vc20/roms/char.bin"
     for n in $(seq -w 1 80); do printf 'x\n' > "$w/stick/many/file$n.txt"; done
     core_page_nav > "$w/flow.ctl"

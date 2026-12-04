@@ -51,7 +51,24 @@
  begin
      if (reset)
      begin
-@@ -117,7 +119,7 @@
+@@ -106,9 +108,13 @@
+     end
+     else if (packet_pixel_counter == 5'd31 && packet_type == 3'd2) // Keep track of current IEC 60958 frame
+     begin
+-        frame_counter <= frame_counter + 8'd4;
+-        if (frame_counter >= 8'd192)
+-            frame_counter <= frame_counter - 8'd192;
++        // T275/#189: wrap on the NEW value (frame_counter + 4), as upstream hdl-util does with its blocking '='. The old test on the
++        // current value let the counter reach 192, which repeats frames 0..3: every IEC 60958 channel status block was 196 frames long
++        // and carried two B (block start) flags 4 frames apart.
++        if (frame_counter >= 8'd188)
++            frame_counter <= frame_counter - 8'd188;
++        else
++            frame_counter <= frame_counter + 8'd4;
+     end
+ end
+ 
+@@ -117,7 +123,7 @@
  auxiliary_video_information_info_frame #(
      .VIDEO_ID_CODE(7'(VIDEO_ID_CODE)),
      .IT_CONTENT(IT_CONTENT)
@@ -60,7 +77,7 @@
  
  source_product_description_info_frame #(.VENDOR_NAME(VENDOR_NAME), .PRODUCT_DESCRIPTION(PRODUCT_DESCRIPTION), .SOURCE_DEVICE_INFORMATION(SOURCE_DEVICE_INFORMATION)) source_product_description_info_frame(.header(headers[4]), .sub_0(subs[4][0]), .sub_1(subs[4][1]), .sub_2(subs[4][2]), .sub_3(subs[4][3]));
  
-@@ -128,7 +130,7 @@
+@@ -128,7 +134,7 @@
  logic auxiliary_video_information_info_frame_sent = 1'b0;
  logic source_product_description_info_frame_sent = 1'b0;
  logic last_clk_audio_counter_wrap = 1'b0;

@@ -35,8 +35,8 @@ flowchart TD
 
 **When must a core become large?** When it no longer routes in `pb_l2` (ADR-0063, accepted in principle by the project owner on 2026-10-31): the host block
 grew with the video path, `pb_l2` shrank (about 13 k LUT), and "a core that no longer routes in the smaller `pb_l2` becomes a large core". The CI shows
-which, one core at a time: it is a routing result, not a guess. On 2026-11-01 the NES, the A500, the CPC, the ZX Spectrum and the C16/Plus-4 moved; the VIC-20,
-the Atari 800 XL, the Apple IIe and the two DDT demos are still partial. The other large cores (Neo Geo, Port Diagnostics, the C128, the ZX Next, the SNES) never had a
+which, one core at a time: it is a routing result, not a guess. On 2026-11-01 the NES, the A500, the CPC, the ZX Spectrum and the C16/Plus-4 moved; the VIC-20 followed on 2026-12-04 (T284 G7: it no longer routed in the
+`pb_l2` of T283 D4, 12,000 LUT); the Atari 800 XL, the Apple IIe and the two DDT demos are still partial. The other large cores (Neo Geo, Port Diagnostics, the C128, the ZX Next, the SNES) never had a
 partial build; a large core has only a `mono/core.toml` (the Neo Geo and Port Diagnostics were large from the start).
 
 ## 2. The tree

@@ -290,6 +290,11 @@ module pix_layer #(
     wire       fmt2_new = c_ctrl[3:1] == 3'd2;
     // smoothing per axis: only where the source is not larger than the output; vertically also only where a line fits 128 words
     reg        f_hsm = 1'b0, f_vsm = 1'b0;
+    // T283 D4 (host 2026-12-01 pix_mmcm: f_hsm -> sa9 +0.402 ns, 1 level, route 5.51 ns; f_fmt2 -> ct5 +0.464 ns, route 5.3 ns):
+    // copies of the two frame flags, one per consumer group, loaded in the clock and from the source of f_hsm / f_fmt2 so every
+    // copy always holds the same value. DONT_TOUCH stops synthesis merging the equal copies back into one register.
+    (* DONT_TOUCH = "TRUE" *) reg [2:0] f_hsm_ch  = 3'b000;   // one per colour channel of g_sm.ch[*] (sa9, sb9)
+    (* DONT_TOUCH = "TRUE" *) reg [1:0] f_fmt2_c;               // [0]: ct5, [1]: bs5 (edge 5 to-888)
     reg [11:0] f_xs_pre;                // cx 9 clocks before the first pixel: the smoothing chain starts there with its prime pixel
     reg [11:0] f_qS = 12'd0, f_rS = 12'd0, f_qSv = 12'd0, f_rSv = 12'd0;   // 1024 * source / output on each axis: quotient, remainder
     wire [9:0]  f_wc = (c_w > 16'd960) ? 10'd960 : c_w[9:0];
@@ -339,8 +344,13 @@ module pix_layer #(
     reg        vsel = 1'b0;             // the line has a line below it to blend with
     reg [10:0] yl;                      // output lines still to come after this one
     wire        sl_new = init_row ? 1'b0 : ~slot_cur;               // the buffer half the line starting now is in
-    wire        v_init = cx_in == 12'd16 && cy_in != 11'd0 && f_en && cy_in == f_ys;
-    wire        v_adv  = cx_in == 12'd16 && cy_in != 11'd0 && !(f_en && cy_in == f_ys) && row_on && yl != 11'd0;
+    // T283 D4 (host 2026-12-01 pix_mmcm: ovl cy_reg[5] -> yl_reg[5] +0.088 ns, 5 levels, route 4.67 ns): the line compare cy_in == f_ys
+    // is registered. cy_in changes at cx 0 and f_ys at cx 8 of line 0; the compare is used at cx 16 (the line start of the
+    // per-line accumulator), 8 or more ce clocks after either, so ys_hit holds the same value there as the combinational compare.
+    reg         ys_hit = 1'b0;
+    always @(posedge clk) if (ce) ys_hit <= cy_in == f_ys;
+    wire        v_init = cx_in == 12'd16 && cy_in != 11'd0 && f_en && ys_hit;
+    wire        v_adv  = cx_in == 12'd16 && cy_in != 11'd0 && !(f_en && ys_hit) && row_on && yl != 11'd0;
     wire [9:0]  qv;                     // vertical weight of the line shown, 1024 * fraction (smoothing)
     wire        sm_ok_t = vtag[m[1:0]]  == {par, m};
     wire        sm_ok_b = m == f_hm1 || vtag[m1[1:0]] == {par, m1};
@@ -367,7 +377,9 @@ module pix_layer #(
             par    <= ~par;
             f_en   <= en_new;
             f_fmt2 <= fmt2_new;
+            f_fmt2_c <= {2{fmt2_new}};
             f_hsm  <= hsm_new;
+            f_hsm_ch <= {3{hsm_new}};
             f_vsm  <= vsm_new;
             f_w    <= f_wc;
             f_hm1  <= f_hc - 11'd1;
@@ -412,7 +424,7 @@ module pix_layer #(
         if (cx_in == 12'd16) begin
             if (cy_in == 11'd0)
                 row_on <= 1'b0;
-            else if (f_en && cy_in == f_ys) begin
+            else if (f_en && ys_hit) begin
                 row_on <= 1'b1; m <= 11'd0; vacc <= 15'sd0; first <= 1'b1; init_row <= 1'b1; yl <= f_oh - 11'd1;
             end else if (row_on) begin
                 if (yl == 11'd0)
@@ -616,8 +628,8 @@ module pix_layer #(
             for (gi = 2; gi <= 10; gi = gi + 1) qq[gi] <= qq[gi-1];
             for (gi = 4; gi <= 8; gi = gi + 1) kk[gi] <= kk[gi-1];
             // edge 5: to 888; the bottom line is the top one where there is no line below
-            ct5   <= to888(td, f_fmt2);
-            bs5   <= vsel ? to888(bsel, f_fmt2) : to888(td, f_fmt2);
+            ct5   <= to888(td, f_fmt2_c[0]);
+            bs5   <= vsel ? to888(bsel, f_fmt2_c[1]) : to888(td, f_fmt2_c[1]);
         end
         // ---- edges 6-8 per channel: vertical blend V = T + (B - T) * wv, kept with 6 fractional bits (weight (2 qv + 1) / 2048)
         // edge 9: A / B of the horizontal pair; edges 10-12: H = A + (B - A) * wh, rounded
@@ -645,8 +657,8 @@ module pix_layer #(
                 if (fl[8][3]) begin
                     va <= va_n; pb <= v8;
                 end
-                sa9 <= f_hsm ? va_n : v8;
-                sb9 <= (f_hsm && fl[8][0]) ? va_n : v8;
+                sa9 <= f_hsm_ch[gc] ? va_n : v8;
+                sb9 <= (f_hsm_ch[gc] && fl[8][0]) ? va_n : v8;
                 // edge 10
                 dv10 <= $signed({1'b0, sb9}) - $signed({1'b0, sa9});
                 sa10 <= sa9;

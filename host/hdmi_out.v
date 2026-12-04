@@ -116,6 +116,12 @@ module hdmi_out #(
     BUFG bg_pfb (.I(pfb), .O(pfb_bufg));            // feedback through a BUFG: in phase with usrclk
     BUFG bg_pix (.I(pix_mmcm), .O(pix_clk));
     rst_sync rs_pix (.clk(pix_clk), .arst(~pix_locked), .rst(pix_rst));
+    // T283 D4 (host 2026-12-01 pix_mmcm: rs_pix/rst_sync_reg[2] -> mtim/cx_reg[5]/R +0.440 ns, 0 levels, route 5.25 ns): the timing
+    // generator's reset comes through a register of its own, so the ~70 flops of mtim hang on a net that stays local. Both edges
+    // of pix_rst reach mtim one clock late; mtim captures the mode while rst is high (held for several clocks) and waits 8 clocks
+    // after the fall before it runs (hdmi_timing.v wait_n), so nothing in it depends on that clock.
+    (* DONT_TOUCH = "TRUE" *) reg pix_rst_t = 1'b1;
+    always @(posedge pix_clk) pix_rst_t <= pix_rst;
 
     // ---- the mode: request and status (cpu_clk), the synthesizer (clk50), the timing (pix_clk)
     wire [3:0]  vm_mode, mode_pix, m_mode;
@@ -141,7 +147,7 @@ module hdmi_out #(
     wire  [6:0] m_vic;
     wire [31:0] m_rate;
     hdmi_timing mtim (
-        .clk(pix_clk), .rst(pix_rst), .mode(mode_pix), .align(align), .valid(), .aligned(),
+        .clk(pix_clk), .rst(pix_rst_t), .mode(mode_pix), .align(align), .valid(), .aligned(),
         .ce(pce), .rgb(t_rgb), .de(t_de), .hs(t_hs), .vs(t_vs), .cx(t_cx), .cy(t_cy), .running(running),
         .hact(m_hact), .vact(m_vact), .xact0(m_xact0), .yact0(m_yact0), .gear(m_gear), .vic(m_vic), .rate(m_rate),
         .sx_e(), .fw_m1(), .sy_e(), .ey_e(), .ph_e(), .mode_q(m_mode)
