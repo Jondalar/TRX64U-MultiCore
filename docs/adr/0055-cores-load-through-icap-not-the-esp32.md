@@ -2,7 +2,7 @@
 
 Date: 2026-10-12
 
-Status: Accepted (supersedes the guest loading of [docs/boot-chain-concept.md](../boot-chain-concept.md) and T26; amends [0005](0005-golden-stub-boot.md))
+Status: Superseded for 0.4.x by [0065](0065-large-cores-only-from-0-4.md) (Alex, 2026-12-04, #233: no partial cores from 0.4.x); Accepted for 0.3.x (supersedes the guest loading of [docs/boot-chain-concept.md](../boot-chain-concept.md) and T26; amends [0005](0005-golden-stub-boot.md))
 
 ## Context
 

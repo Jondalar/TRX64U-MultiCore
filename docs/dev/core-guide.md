@@ -1,5 +1,9 @@
 # Building your own core
 
+**From 0.4.x only large cores** ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md), discussion #233, Alex 2026-12-04): the host drops
+the partition and refuses partial `.cor` files. Build a new core as a large core; the DFX sections below describe 0.3.x. The
+work list is T284.
+
 This guide is for a developer who adds a machine to the TRX64 MultiCore line: what a core is, which of the two kinds to build (a partial **DFX core**
 or a **large core**), what the host already does for it, what can be taken over, how it gives the machine back, and how it gets into the CI and a
 release. It is read off the code of `main` (2026-11-02). Where a comment and the code disagree, the code is followed and the difference is named at the end.

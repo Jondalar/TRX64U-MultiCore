@@ -2,7 +2,7 @@
 
 Date: 2026-10-31
 
-Status: Accepted in principle (Alex, 2026-10-31, T107 D11d: "one core or another may become a large core through it"); the size of the move is Proposed (T164 §3a Q1)
+Status: Superseded for 0.4.x by [0065](0065-large-cores-only-from-0-4.md) (no partition from 0.4.x); for 0.3.x: Accepted in principle (Alex, 2026-10-31, T107 D11d: "one core or another may become a large core through it"); the size of the move is Proposed (T164 §3a Q1)
 
 ## Context
 

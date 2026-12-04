@@ -38,6 +38,18 @@ series of experiments.
   RAMB36 and DSP of `pb_l1` (host) and `pb_l2` (core) there and in the last green run's utilisation report before planning.
   Routing against the fixed host was reliable up to about 80 % LUT of `pb_l2`; above that a result depends on the build.
 - Routing failures were always density inside a pblock, never the number of partition pins.
+- **Above about 80 % LUT a pblock routes by luck.** `pb_l1` (host) at 14,174 of 17,400 LUT (81.5 %) routed in 6 min on 2026-12-01;
+  the same design plus a 10-line change did not route on 2026-12-04 (overlapping nodes 12,923 -> 8,818 -> 5,777 -> 9,048 over four
+  passes, WNS -1.84 ns), while the placer reported no congested window above level 5: density everywhere, no hot spot. Any host change
+  can flip it. Room comes from the floorplan (T283 D4: a tooth X36-45 of rows 50-99 from `pb_l2`, which keeps its BRAM columns), never
+  from directive lotto. Watch `Number of Nodes with overlaps`: a pass that climbs back to thousands after falling to hundreds is not
+  converging; cancel instead of waiting for the 150-min host limit (`ci/lib.sh vivado_limited`, the conflict report only prints when
+  route_design itself gives up).
+- **c64ref, the reference core, must stay about as large as the real DFX cores** (largest atari800, 7,157 LUT in `pb_l2`): it was 8,887
+  with its drive and crowded the shared routing. Slim it only by stubs that keep every crossing pin on a register (T283 D4 drive stub),
+  never by cutting pins loose (2026-11-26: every DFX core then missed timing by 1.4-1.6 ns).
+- Device facts (prjxray tilegrid of xc7a50t): clock region X1 starts at slice X36; region rows are slice rows 0-49 / 50-99 / 100-149;
+  BRAM column 0 between X7|X8, column 1 X47|X48, column 2 X57|X58; DSP column 0 X11|X12, column 1 X53|X54.
 - Measure before guessing: per-module utilisation from `utilization_hier_synth.rpt`, compared with the last green run.
 - Gate control at the edge (request, enable, valid, ack, toggles, resets), not wide data buses whose consumers already
   qualify them.
@@ -133,6 +145,11 @@ fourth clock costs speed (T248). Then shorten the logic.
 ## 7. CI operations
 
 - Only the coordinator pushes, only when no run is in progress or waiting; check the previous run's result first.
+- **Plan scope decides what builds** (`ci/plan.py`): a feature branch builds only the host and the cores it names; `main`, `integration`,
+  `integ-*`, `release/*` and tags build everything that changed. A host change rebuilds every DFX core, so a bundle that changes the host is
+  pushed as `integ-<x>`; as a feature branch, the integration run after the merge would build the DFX cores a second time (2026-12-04).
+- **A file under `host/layers.txt` `shared:` is an input of every large core** (`vendor/icepi/hdmi`, `cores/common`, ...): changing it rebuilds
+  all 14 large cores. Keep vendored files upstream; a fix goes into the fork and its `.diff` (T283 D1).
 - `.github/workflows/pipeline.yml` ignores `**.md`, `docs/**` and `.claude/**`: a push that changes only those starts no run;
   dispatch `pipeline.yml` by hand when one is needed.
 - **An experimental core's failure makes the run red too** (T100 D9.6). After every run read the bitstream log of each changed
@@ -164,3 +181,12 @@ fourth clock costs speed (T248). Then shorten the logic.
 - QC every agent result against code and decisions before merging: agents claim tests they did not run, leave stale
   controls, and miss language-mode and tool differences between the Mac and CI.
 - 2026-10-31 (T140 D24): a boundary scan names pin groups by behaviour, not by function; a board result (the luma pin shows the composite word) beats the scan - keep pin-to-word maps in one small module with a swap parameter and a bench that reads the balls from the XDC. A bench that only checks burst phase never sees a V sign error: decode (U, V) against the burst like a TV does. Moving the VIC's RAM to DDR2 fails on phi1 (16 clocks) against a 15-27 clock fetch; only the CPU may wait.
+
+## 10. CPU cores: speed comes from microarchitecture, not frequency
+
+From Tony (Bansai), Lemon64 forum, passed on by Alex 2026-12-04, for AI-assisted work on 6510 RTL (accelerated C64 / SuperCPU-class cores):
+- Bank the C64's RAM/ROM block RAMs so a misaligned 32-bit read is possible in one access.
+- Keep the 6510's semantics exact: dummy reads and writes, I/O timing, the $0000/$0001 port, $FF00 (C128 MMU) and friends.
+- Prefetch the next 32 bits of instructions (critical for speedcode).
+- "A 64 MHz design can then go quite a bit faster than a C77 ... you don't need frequency; you need microarchitecture."
+
