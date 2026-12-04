@@ -60,4 +60,28 @@ The reporter's Sony with the other cores is welcome but not a gate (Alex's scree
 
 ## §5 Build notes
 
-(empty)
+P1 + P2 (host, agent A, branch `t283-host`, Mikey351AU's patch (#189)):
+- `host/hdmi_enc/packet_picker.sv` and `vendor/icepi/hdmi/packet_picker.sv`: the frame counter wraps on the new value (`>= 188` -> `-188`, else `+4`); the code is the same as `cores/nes/mono/host/hdmi_enc/packet_picker.sv` (only the comment above it differs).
+- `host/sim/hdmi_enc/tb_hdmi_enc.v`: B-flag spacing check (frames between two B flags must be 192, channel status fs bits 24-27 must be 4'b0100 or 4'b0010) plus a per-mode line.
+- `host/hdmi_enc/packet_picker.diff` regenerated with difflib (`unified_diff`, n=3, labels `vendor/icepi/hdmi/...` / `host/hdmi_enc/...`); the same call on the old files reproduces the old `.diff` byte for byte. No lint check reads this `.diff` (`ci/lint.sh` has none for `host/hdmi_enc`; `tools/check_ddt_tree.py` covers DDT only), so S2 has no lint line to quote.
+- `vendor/icepi/ORIGIN.md` said `hdmi/` stays untouched; now names this one fix.
+- S1: `HDMI_ENC_OUT=/tmp/hdmienc283 sh host/sim/hdmi_enc/run.sh` (a short output path is needed: macOS xargs `-I` refuses the long scratchpad path): `hdmi_enc PASS: 9 rows decoded, 4 controls failed as they must`; every row prints `IEC 60958 blocks checked 3..4, wrong length 0`.
+- Not run here: the old (unpatched) fork against the new check (no negative control of the new check).
+
+P3 (agent B, branch `t283-cores`, efa0c33d6, Mikey351AU's patch (#189)): the 12 remaining mono encoder copies (amiga, amiga1200, c128,
+c264, c64scpu, cpc, ddt_mandel, neogeo, pet, snes, zx, zxnext); the changed hunk is the same in all 12 (one checksum) and its wrap the same
+as `cores/nes`. No copy records to renew (each core's `mono/host/FROM` is prose; no lint compares the copies). `check_large_copies.py`: ok
+(14 cores).
+
+Merged as branch `t283` (on `t275-cs`):
+- S3: `git grep -l "frame_counter - 8'd192"` 0 files, `git grep -l "frame_counter - 8'd188"` 16 files (host, vendor, 14 mono).
+- S2: no lint check reads `host/hdmi_enc/packet_picker.diff`; the record is consistent by construction (see P1 + P2).
+- TRX64-Ultimate (the TRX64U-FW session, 2026-12-04): fixed there as U30 on its branch `hdmi-iec-block` (706ffb9): the encoder trx64u builds
+  (`designs/c64_basic/hdmi_enc/packet_picker.sv`) and its vendor copy, bench `hdmi_iec`; it reaches this package with a new trx64u pin.
+- Host pin (T94 D13): the change of the static (the host file, its `.diff`, the vendor file and `vendor/icepi/ORIGIN.md`) is Alex's: he
+  asked for this spec after the coordinator named the host among the copies ("Ja, mach die Spec", 2026-12-04); `contract/host_pin.txt`
+  renewed with `tools/host_pin.sh --update`.
+- Review (one agent over the whole diff t275-cs..t283): the wrap is correct in all 16 copies (`audio_sample_packet.sv:134-139`: frame
+  index at most 191, the B flag once per 192 frames); the bench tests the host file and adds no control (`check_controls.py` ok); the `.diff`
+  matches difflib byte for byte; lint host, core:amiga, core:c128, core:snes, core:zxnext rc 0; tree red only on the host pin (fixed here).
+  Left as is: the bench accepts two sampling-frequency codes (`tb_hdmi_enc.v:247`), it does not pin one rate.
