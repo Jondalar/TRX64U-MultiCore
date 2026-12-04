@@ -178,11 +178,24 @@ Needs the build that carries this branch (the diag core `diag.cor` and `SD/cores
 - Bench `diag_hdmiaudio` (`cores/diag/sim/tb_hdmiaudio.v`) now checks the B flag spacing: exactly 192 frames between two B flags, and at
   least two B flags seen (before, each B flag restarted the block, so 196-frame blocks passed).
 
+### Board pass (2026-12-04, Alex) and the reporter's answer
+
+- The reporter (#189, Mikey351AU, 2026-12-03 23:35 UTC): "I have just built the NES core with the audio patch, and I can confirm that the
+  Sony KDL-22S5700 now has sound." The 192-frame block (the B flag spacing) is the cause of #189.
+- Board, diag core `934c1905` (this branch), 1080p50, one screen (the EDID names it "Elgato": LPCM 2 channels, 32 / 44.1 / 48 kHz, 16 bit,
+  front left/right, TMDS limit 225 MHz). Report `results/hdmiaudio_20261204-080616.txt` and `edid_20261204-080616.bin` (256 bytes):
+  8 of 8 variants asked, the noise heard at 8 (V0 both, V0 left, V0 right, V1, V2 44.1 kHz, V3 32 kHz, V4 no audio InfoFrame, V5 the standard
+  clock's CTS). Live values: N 6144 / CTS 148869 (min 148869, max 148870) at 48 kHz, N 6272 / CTS 165410 at 44.1 kHz, N 4096 / CTS 148869 at
+  32 kHz, V5 CTS 148500; each is the pixel clock 148.869 MHz x N / (128 fs). Samples per second: 48003 from the SID side, 48000 / 44100 /
+  32000 sent.
+- So: S4 proven on the board (left, right, both), S6 proven (the run, the answers, the report), S1 on one screen (the bytes are written and
+  decoded; the second screen is open), S3 at 1080p50 (720p60 open).
+
 ### Not done, and why
 
 - The comparison with Gideon's encoder (its gateware is not public; replaced by the standards check above and the software reading).
 - Real EDID bytes in the unit (none available; S1 will produce them).
-- Board runs of S1, S3, S4, S6 (Alex / the tester).
+- Board: S1 on a second screen and S3 at 720p60 (S4 and S6 are proven, see the board pass above).
 - The home page shows no live N / CTS (six media rows only): the live numbers are in the test's dialog and the report.
 - No variant for the GCP, the AVI active format or a 47.98 kHz stream (not in D2; named in the deviations and in the original's software).
 - `diag_co` (the 40-minute co-check of the test runner on the probe engine) was not re-run after the runner got `edidaudio.cc` in its source list; its other benches `diag_pins`, `diag_pot`, `diag_probe`, `diag_avregs` pass (`diag_pins` and `diag_avregs` were red before this change, from T277 part 1: their checks still named the engine's `dg_en` and DCAPS 0x3F / 0x1F; renewed here).
