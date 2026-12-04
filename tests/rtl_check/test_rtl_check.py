@@ -15,7 +15,7 @@
   3e. the Apple IIe (T239.3 D61): cores/apple2/app/gateware.toml against the files of cores/apple2/core_sources.tcl, the request being the five cw_* ports of layer2_apple2.
   3e. the Neo Geo (T239.5 D15): cores/neogeo/app/gateware.toml against the files of cores/neogeo/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_neogeo.
   3f. the Amiga 500 (T239.5 D15): cores/amiga/app/gateware.toml against the files of cores/amiga/core_sources.tcl, the request being the five cw_* ports of layer2_amiga (the A500's own amiga_regs.v).
-  3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/core_sources.tcl, the request being the five ports of
+  3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/app/rtl_check_sources.tcl, the request being the five ports of
      the core window (cw_*) of the instance vc of layer2_vc20; it needs this repository only.
   2c. the miniature design tests/rtl_check/mini3 (V-1d): a handshake into a module with a register pipeline (c_addr, op_a), another master loading the same register, a Verilog
       generate-for with a named block, a function, and a module behind continuous assignments of the pipeline (m3dev), checked by default (D43), and with the two options of 0.4.5, which change nothing.
@@ -255,7 +255,7 @@ if tomla is not None and tomla.returncode == 0:
 else:
     print("SKIP: no TRX64-Ultimate checkout with commit %s at %s; its TOML A not checked" % (ult_commit, ult))
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
               "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
@@ -374,7 +374,7 @@ with tempfile.TemporaryDirectory() as td:
     got = toml_a_emit.header_offsets([hp], 0x10000)
     must(got == {0xA0: "X_CTRL", 0x124: "X_FLAGS", 0x100: "X_PAGE"}, "emit: the header reader names X_CTRL (0xA0) and X_FLAGS (a macro: 0x124) and leaves out the bit X_HOLD, the field X_FLAGS_SWAP and the value outside the window", str(got))
     out_toml = os.path.join(td, "vc20_core.toml")
-    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
                   "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
                   "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
@@ -401,7 +401,7 @@ with tempfile.TemporaryDirectory() as td:
     try:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
                                        "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                                        "--scan", "0:0x100", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--cache", os.path.join(td, "c.json")])
     finally:

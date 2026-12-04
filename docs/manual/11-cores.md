@@ -171,6 +171,8 @@ the stick mounts. After about 10 seconds the screen says what is missing.
 
 11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`).
 
+11.4.6 The VIC-20 is a large core since 2026-12-04 (T284 G7): its `.cor` carries a flat bitstream for the whole device, not a partial one for layer 2; its menu and files are as above.
+
 ## 11.5 Commodore 264 (C16, Plus/4)
 
 11.5.1 ROMs in `cores/c264/roms/`: `kernal.bin` and `basic.bin` (16,384 bytes each, PAL). The

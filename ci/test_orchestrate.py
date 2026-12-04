@@ -73,15 +73,15 @@ with tempfile.TemporaryDirectory() as td:
     # a feature branch: one cor leg per touched core, no package; T239.5 D13: a core with an app of its own (universe.own) has no cor leg (its .cor comes from
     # its matrix lane), and the work order's targets (order_targets) still name it
     def feat(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200"], host=False, aux=False, dfx=["vc20", "apple2"])
+        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200"], host=False, aux=False, dfx=["atari800", "apple2"])
         p["apps"] = {"host": False, "core": True}
-        p.setdefault("universe", {})["cor"] = ["vc20", "apple2"]
-        p["universe"]["own"] = ["vc20", "amiga1200"]
+        p.setdefault("universe", {})["cor"] = ["atari800", "apple2"]
+        p["universe"]["own"] = ["atari800", "amiga1200"]
     bp = mk("branch.json", feat)
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("branch: cor leg core:apple2 only", json.loads(kv["cor_targets"]) == ["core:apple2"] and "cor" in json.loads(kv["children"]), out)
-    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == ["core:apple2", "core:vc20", "large:amiga1200"], out)
+    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == ["core:apple2", "core:atari800", "large:amiga1200"], out)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("full: no order_targets (the package names every entry)", json.loads(kv["order_targets"]) == [], out)
@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory() as td:
     want("host app only: the dispatcher starts the vc20 lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["vc20"] and d["host"] == "true", dout)
     want("host app only: no host gateware job, no host target", d["host_bits"] == "false" and "host" not in d["lane_targets"] and "host" not in d["order_targets"], dout)
     rc, out, _ = run("outputs", ap, "--tier", "0", "--update", "no")
-    want("host app only: the work order names vc20's bitstream", rc == 0 and "core:vc20" in json.loads(kv_of(out)["order_targets"]), out)
+    want("host app only: the work order names vc20's bitstream", rc == 0 and "large:vc20" in json.loads(kv_of(out)["order_targets"]), out)
 
     want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "vc20", dout)
     # a push that starts a core lane other than the host lane's core (its own source) does not start the host menu lane
