@@ -68,6 +68,8 @@ Parts:
 - **D2 (coordinator).** 0.3.x (RC3 with T283) still ships with the partition; T283 D4's host work goes on for it. T284 is built
   on its own branch line after 0.3.x is out.
 
+- **D3 (Alex, 2026-12-04, G7).** "If it does not build, convert it into a large core please and hang it at the end of the pipeline" (translated). The VIC-20 `vc20` did not route in the 45-minute limit after T283 D4's smaller `pb_l2` (CI run 47354091983); it is converted first, flat like the PET (`cores/vc20/mono/`).
+
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
@@ -96,7 +98,7 @@ Each row is ticked with the commit that does it.
 | G4 | `host/ultimate_sys.vhd` | the buses to layer 2 (drv_io, gcr_io, cw, dma, snoop) per Q3 | |
 | G5 | `contract/` (`layer2_ports.txt`, version, `host_pin.txt`) | the partition contract goes; the host pin (T94 D13) stays or goes with it | |
 | G6 | `cores/c64ref/`, `cores/null/` | reference core and null core go (`null` builds the host update file today) | |
-| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | |
+| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | vc20 done 2026-12-04 (D3): `cores/vc20/mono/` (core.toml, build_mono.tcl, build.sh, host/ copy of host/ with T283), `core.toml` and `core_sources.tcl` gone (the checker's list is `app/rtl_check_sources.tcl`), `layer2_vc20.v` stays (it is the core); open: the host menu lane's emulator test still uses vc20 (`HOST_EMU_CORE`), now a large lane |
 | G8 | `cores/common/`, `cores/c64u/`, `cores/c1541/` | check who still reads them once no DFX core does | |
 | G9 | `host/icap_test/`, host sims of the DFX edge (`host/sim/dma_bus` ...) | go | |
 

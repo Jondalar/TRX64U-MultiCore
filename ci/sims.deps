@@ -85,7 +85,7 @@ dma_bus: host/sim/dma_bus host/sim/usb/unisim_sim.vhd @bt_vhdl @gideon
 vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
-hdmigeom: cores/vc20/sim cores/vc20/rtl host/vic_scaler.v host/pal_ram.v
+hdmigeom: cores/vc20/sim cores/vc20/rtl cores/vc20/mono/host/vic_scaler.v cores/vc20/mono/host/pal_ram.v
 # T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
 ti99: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
@@ -327,7 +327,7 @@ diag_pot: cores/diag/rtl/pot_meas.v cores/diag/rtl/diag_regs.v cores/diag/rtl/di
 diag_hdmiaudio: cores/diag/mono/host/hdmi_enc cores/diag/mono/host/aud_mon.v cores/diag/mono/host/hdmi_modes.vh cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_pinrom.v cores/diag/sim/tb_hdmiaudio.v cores/diag/sim/tb_audregs.v cores/diag/sim/hdmiaudio/run.sh vendor/icepi/hdmi/audio_info_frame.sv vendor/icepi/hdmi/source_product_description_info_frame.sv
 c1541leds_c128: cores/c1541 cores/c128/layer2_c128.v cores/c128/mono/top.v
 c1541leds_c264: cores/c1541 cores/c264/layer2_c264.v cores/c264/mono/host/top.v
-c1541leds_vc20: cores/c1541 cores/vc20/layer2_vc20.v host/top.v
+c1541leds_vc20: cores/c1541 cores/vc20/layer2_vc20.v cores/vc20/mono/host/top.v
 
 # T182: the C64SCPU boot bench reads cores/c64scpu (its sources and bench), the icepi and c64u files the core reads in place, and the program tools
 c64scpu_base: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_test.py tools/c128asm.py cores/nes/sim/ddr2c_model.v
