@@ -1,0 +1,9 @@
+# trx64uk.cor is TRX64-Ultimate with the VIC-II Kawari, built and released in Jondalar/TRX64-Ultimate-Kawari (T285 D1, D2): their CI builds, tests and delivers it, this
+# package takes it by its sha256 and changes no byte (ci/imports.py pack copies it from the builder's store, finish checks it again). Shell variables. Release form (T261 D5, D7):
+# the asset COR_FILE of their pre-release RELEASE in the builds repository both pipelines share (uk-<branch>-<sha8>); a later build is a new pin, reviewed.
+# No U2A: its trex_crt.u2a is byte for byte the one the trx64u pin lists, and ci/imports.py refuses a U2A that two pins list.
+ID=trx64uk
+RELEASE=uk-v0.2.1-137d86a0
+COR_FILE=trx64uk.cor
+COR_SHA256=3fd5158d085fdc4401a49b5d4b37c58acc88c88bea0ecdab319b8e4cc8261864
+COR_SIZE=3637259

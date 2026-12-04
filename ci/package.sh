@@ -9,9 +9,9 @@
 # out of the entries ci/collect.sh restored. What the plan names only decides what was built fresh. A red target of an earlier stage (host, a core, a large core)
 # leaves its file out; the others are packed (D9.6); the pipeline starts the package only when every job before it is green.
 #
-# trx64u.cor and trx64g.cor (T239.1 D43, replacing D16): the builder packs them from release/imports/*.pin (ci/imports.py) and publishes them as entries
+# trx64u.cor and trx64uk.cor (T239.1 D43, replacing D16): the builder packs them from release/imports/*.pin (ci/imports.py) and publishes them as entries
 # imp-<id>-<key>; collect hands them over as bit-imports. trx64u.cor is TRX64-Ultimate's file (T239.3 D21, P1-8): the package takes it by the sha256 of its pin
-# (release/imports/trx64u.pin) and changes no byte; trx64g.cor too since T239.3 D46 (release/imports/trx64g.pin).
+# (release/imports/trx64u.pin) and changes no byte; trx64uk.cor too since T285 (release/imports/trx64uk.pin).
 #
 # The 100T bitstream is not part of this: the builder's target ue2 makes it by hand (T239.1 D16).
 #
@@ -269,7 +269,7 @@ if [ -n "$lane_cor" ]; then
   done
 fi
 
-# T239.1 D43: trx64u.cor and trx64g.cor from the builder's entries (collect: bit-imports). Both pins have COR_SHA256 (T239.3 D21, D46): each file is checked
+# T239.1 D43: trx64u.cor and trx64uk.cor from the builder's entries (collect: bit-imports). Both pins have COR_SHA256 (T239.3 D21, T285): each file is checked
 # against its sha256 and taken unchanged (ci/imports.py finish).
 if [ -f "$HANDOFF/bit-imports/DONE" ]; then
   for c in "$HANDOFF/bit-imports"/*.cor; do
@@ -279,7 +279,7 @@ if [ -f "$HANDOFF/bit-imports/DONE" ]; then
       && python3 "$ROOT/tools/cor_pack.py" check "$out/$id.cor" > /dev/null \
       || { rm -f "$out/$id.cor"; mark_red package "cor-$id" "ci/imports.py could not finish $id.cor"; }
   done
-  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (the trx64u pin lists trex_crt.u2a; online is a library of trx64u.cor since base 4.0, T239.3 D58)
+  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (the trx64u pin lists trex_crt.u2a (the trx64uk release carries the same bytes, so its pin lists none, T285 D2); online is a library of trx64u.cor since base 4.0, T239.3 D58)
   if u2a_names="$(python3 -I "$ROOT/ci/imports.py" u2a)"; then
     [ -n "$u2a_names" ] || echo "no pin lists a U2A file: the package carries no .u2a of theirs"
     for a in $u2a_names; do
@@ -291,7 +291,7 @@ if [ -f "$HANDOFF/bit-imports/DONE" ]; then
     mark_red package u2a "ci/imports.py u2a failed"
   fi
 else
-  echo "no bit-imports handed over: no trx64u.cor, no trx64g.cor, no .u2a of their pins"
+  echo "no bit-imports handed over: no trx64u.cor, no trx64uk.cor, no .u2a of their pins"
 fi
 
 # T148 D8: ROMS.txt (what each core needs in its own folder, the legal sources; made from the descriptors' ROM table and the manual) is part of the

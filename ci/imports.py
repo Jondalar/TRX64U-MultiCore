@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""T239.1 D43, T239.3 P1-8: trx64u.cor and trx64g.cor (release/imports/*.pin) as entries imp-<id>-<key> of the bitstream cache, made and published by the builder.
+"""T239.1 D43, T239.3 P1-8: trx64u.cor and trx64uk.cor (release/imports/*.pin) as entries imp-<id>-<key> of the bitstream cache, made and published by the builder.
 
 GitHub's runners reach neither Gitea's package registry (TRX64-Ultimate's builds) nor the private files, so the builder makes the two .cor (its poll,
 pull/imports.py of trx64mc-builder, with the code and the pins of its trusted ref) and publishes each as the release bit-imp-<id>-<key> of the builds
 repository. ci/fetch_bits.py restores them like the bitstreams, ci/collect.sh hands them to the package (bit-imports).
 
 Two kinds of pin:
-  COR_SHA256 (trx64u and trx64g, T239.3 D21, D46): the file is TRX64-Ultimate's finished .cor. Nothing is packed: `pack` takes it from
+  COR_SHA256 (trx64u and trx64uk, T239.3 D21, T285): the file is TRX64-Ultimate's finished .cor. Nothing is packed: `pack` takes it from
         the store by its SHA-256 (the store is filled by hand, or fetched), `finish` checks it again, and the package holds it byte for byte. Two forms say where a store
         that lacks it fetches it from (T261 D5); COR_FILE, COR_SHA256 and COR_SIZE are the same in both:
         Gitea form    PACKAGE, VERSION: <TRX_FW_PKG_URL>/<PACKAGE>/<VERSION>/<COR_FILE> (T239.3 D45)

@@ -14,7 +14,7 @@ The package contains the host firmware and a set of cores. The host starts and s
 A core is a complete machine in the FPGA. The host loads the core from a `.cor` file on a USB stick or an SD
 card.
 
-The release contains these cores: C64 (`trx64u`, `trx64g`), VIC-20, Commodore PET, Commodore 16/Plus/4,
+The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
 ZX Spectrum Next, Amstrad CPC, two demo cores from DDT and a port diagnostics core.
 
@@ -29,7 +29,7 @@ The original firmware stays available. You start its `.cfw` file from the boot m
 ([manual chapter 13](docs/manual/13-full-firmwares-cfw.md)).
 
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
-This repository packs the bitstream into `trx64u.cor` and `trx64g.cor`. It also builds the core menu of `trx64u`.
+This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.
 
 > **NOTE.** The release contains no ROM, Kickstart or disk image. You must supply them
 > ([manual chapter 12](docs/manual/12-roms.md)).

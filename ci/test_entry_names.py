@@ -19,7 +19,7 @@ for line in open(os.path.join(ROOT, "host", "layers.txt")):
         REF = line.split()[1]
 K = lambda c: "%016x" % c
 NAMES = ["host-" + K(1), "aux-" + K(2), "core-%s-%s" % (REF, K(3)), "core-vc20-" + K(4), "core-zx_next-" + K(5), "mono-amiga1200-" + K(6)]
-IMPORTS = ["imp-trx64u-" + K(7), "imp-trx64g-" + K(8)]
+IMPORTS = ["imp-trx64u-" + K(7), "imp-trx64uk-" + K(8)]
 
 
 class EntryNamesTest(unittest.TestCase):

@@ -4,4 +4,4 @@
 #   strip  the manifest `version` loses its -dev+<sha8> (the .cor shows X.Y.Z); only that string changes, the partial, the application and every other record stay byte for byte
 # Not in the pins' hash (ci/imports.py key): changing a line here makes no import be built again.
 trx64u keep
-trx64g strip
+trx64uk keep

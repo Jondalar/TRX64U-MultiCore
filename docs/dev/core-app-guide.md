@@ -521,9 +521,9 @@ another, the code is right and the comment is the bug.
 
 ## 13. An SDK core: who owns what, and the checklist
 
-For `trx64u` and `trx64g` the contract `docs/contracts/trx64u-firmware-handover.md` (the same text in both repositories; a `diff` of the two copies is the
-check) splits the work: TRX64-Ultimate builds the bitstream, `trx64u`'s API TOML and UI TOML, the core's libraries and apps, both `.cor` files, tests them
-and delivers them as files of one version of its generic package; this repository owns the host, the base, the SDK and its schemas, and its package takes
+For `trx64u` the contract `docs/contracts/trx64u-firmware-handover.md` (the same text in both repositories; a `diff` of the two copies is the
+check) splits the work: TRX64-Ultimate builds the bitstream, `trx64u`'s API TOML and UI TOML, the core's libraries and apps, its `.cor` file, tests it
+and delivers it as a file of one version of its generic package; this repository owns the host, the base, the SDK and its schemas, and its package takes
 each `.cor` by SHA-256 and changes no byte (§1, §2, §9, §10). A change that moves the other side's ground is announced before it is pushed (§9).
 
 | Step | trx64u (TRX64-Ultimate) | Section |
@@ -538,7 +538,6 @@ each `.cor` by SHA-256 and changes no byte (§1, §2, §9, §10). A change that 
 | apps | `apps/trex_crt` (record 8); MultiCore's `online.u2a` (record 7, a library) | 21 |
 | test | `pack_cor.sh --emu`, `tools/emu_ops.py`, lint | 22 |
 | CI and delivery | `ci/cor.sh`, `.gitea/workflows/cor.yml`, the five pin fields | 23 |
-| a foreign application on the same bitstream | `software/trx64g/` | 24 |
 
 ## 14. Pin and fetch the SDK
 
@@ -727,7 +726,7 @@ list is measured on the running app: TRX64-Ultimate's `tools/emu_ops.py` runs th
 
 The `.cor` is one large core: records 1 (manifest), 3 (app), 4 (icon), 5 (bitstream), 6, 7, 8. A partial core (`cor_pack.py pack`) cannot be built from
 the package alone: the host's routing inputs are not in it (SDK: `README.md`). **The version string:** trx64u's CI stamps the package version
-`<branch>-<commit8>`; by hand the README asks for `<x.y.z>-dev+<commit8>`, the contract's §2 form that `trx64g.cor` carries (section 26).
+`<branch>-<commit8>`; by hand the README asks for `<x.y.z>-dev+<commit8>`, the contract's §2 form (section 26).
 
 ## 21. Apps, and the files a core installs
 
@@ -760,10 +759,10 @@ the package alone: the host's routing inputs are not in it (SDK: `README.md`). *
 
 - **TRX64-Ultimate's stage `cor`** (`ci/cor.sh`, `.gitea/workflows/cor.yml`, after `package`; a branch without `software/trx64u` ends green with
   "cor SKIPPED"): fetches `manifest.json`, `c64_basic.bit` and `ultimate.app` of the package version `<branch>-<commit8>` and checks both files against the
-  manifest; `fetch_sdk.sh --download`; `pack_cor.sh` without `--emu` (CI has no emu stage, so only `--ops` checks the record); `trx64g.cor` (section 24);
-  `SHA256SUMS` rewritten with both `.cor` lines; older `.cor` files of either core deleted from the version and from `<branch>-latest`; both published as
-  `trx64u_<commit8>.cor` and `trx64g_<commit8>.cor`.
-- **The pin** (contract §2; this repository's `release/imports/trx64u.pin` and `trx64g.pin`): per green build the owner names five fields, and this
+  manifest; `fetch_sdk.sh --download`; `pack_cor.sh` without `--emu` (CI has no emu stage, so only `--ops` checks the record);
+  `SHA256SUMS` rewritten with the `.cor` line; older `.cor` files deleted from the version and from `<branch>-latest`; published as
+  `trx64u_<commit8>.cor`. (Until T285 it packed `trx64g.cor` too; that file left this package.)
+- **The pin** (contract §2; this repository's `release/imports/trx64u.pin`; the Kawari core's pin is `release/imports/trx64uk.pin`, release form): per green build the owner names five fields, and this
   repository moves its pin:
 
   ```
@@ -779,27 +778,11 @@ the package alone: the host's routing inputs are not in it (SDK: `README.md`). *
 - **The package namespace** (contract §1): each side writes only its own generic package and its own `<branch>-latest`; the other side's state is read
   as `<branch>-<sha8>`.
 
-## 24. A foreign application on the same bitstream (trx64g)
+## 24. (gone) A foreign application on the same bitstream
 
-`trx64g.cor`, "TRX64 Ultimate (Gideon app)", is `c64_basic` with TRX64-Ultimate's Gideon-based firmware application instead of the base (D46).
-TRX64-Ultimate: `software/trx64g/` holds this repository's packer as it is (`pack_import_cor.sh`, `pack_large_cor.sh`, `core_toml.py`, `version.sh`,
-`pkg.env`, `trx64g.pin`, the icon), each file with a PROVENANCE header; only paths, the pinned SDK's `cor_pack.py` and the pin values differ.
-
-- **The `.app` header:** an `ultimate.app` is the image with a 12-byte record header in front: load address, length, entry, little endian
-  (`hex2bin.c` `write_record`, `hex2bin -r`). `pack_import_cor.sh` cuts it (`tail -c +13`) after the sha256 check; record 3 is the raw image at 0x30000.
-  `cor_pack.py pack-large` refuses an image that still starts with the header (load and entry 0x30000, length = the rest).
-- **The version:** TRX64-Ultimate's `ci/cor.sh` writes the pin of the run with `SEMVER=<manifest "version">` (x.y.z); `pack_import_cor.sh` checks
-  it against the manifest, and the copied `version.sh with` makes the version inside `x.y.z-dev+<commit8>` (`x.y.z` on a tag build). By hand, give
-  `SEMVER` in the dev form, or `version.sh` takes the commit of the checkout. `bit_commit` is the package's commit8, `app_commit` the application's.
-- **Records 1, 3, 4, 5 only:** no description, no libraries, no files. The application starts as it does from flash.
-- **Licence:** of the Commodore ROMs, a `.cor` may hold only what the rule allows; `ci/prerelease.sh` runs `tools/check_public_tree.py --allow-trx` on the
-  bundle (only `trx64u.cor` and `trx64g.cor` may carry the files `ci/private.txt` lists for them). `trx64g.cor` holds what `ultimate.app` links: the BASIC ROM
-  901226-01, `roms/chars.bin` and `software/u64/default_chars.bin` (glyphs of 901225-01), `module.bin` (TRX64-Ultimate: `software/trx64g/README.md`).
-- **Known gap:** the base waits for the `.cor`'s medium before it reads the settings (`mediumwait.h`); Gideon's application does not, and its one-time
-  question "import the settings from /Flash?" fails under the base. Started from the card, a settings page written during the start writes the whole
-  `.cfg` and closes the question before it is asked, so the flash settings are taken unasked. Started from a stick, it looks for its `.cfg` before the
-  stick is mounted, and the question goes to the C64 menu while the C64 is not frozen, so it is neither shown nor answered. Seen in ue2emu and followed
-  in the firmware's code; the fix is TRX64-Ultimate's.
+`trx64g.cor`, the bitstream with Gideon's Ultimate application, left the package on 2026-12-04 (T285 D1). Its packer, its pin and its ROM exception
+(`cor=` tags of `ci/private.txt`) are gone; `tools/check_no_trx64g.py` keeps the pin and the import code free of it. `tools/pack_import_cor.sh` stays as a
+tool for a BIT-form pin; no pin uses it.
 
 ## 25. Pitfalls the first outside core met
 
@@ -851,4 +834,4 @@ TRX64-Ultimate: `software/trx64g/` holds this repository's packer as it is (`pac
 - `SvcBoard` gives no board family; trx64u's `.cfw` run uses the constant `U64MK2` (asked for P2-6).
 - The list tool for `--ops` and the test rig (R9) are not in the SDK; the trx64u tests this repository dropped (D22) are to be rewritten by their owner.
 - Record 6 takes register numbers in `[freeze]` and `[[report_reg]]`, not names of the TOML A, and no tool checks them.
-- The version inside trx64u's `.cor` (`<branch>-<commit8>`) and the contract's §2 form that `trx64g.cor` carries.
+- The version inside trx64u's `.cor` (`<branch>-<commit8>`) and the contract's §2 form.

@@ -2,7 +2,7 @@
 """T239.1 D19, S5, S8: restore cache entries of $CI_BIT_CACHE from the bit-<entry> releases of the builds repository, so ci/collect.sh, ci/pack_one.sh and
 ci/bitstream*.sh read them as they read the builder's cache.
 
-  ci/fetch_bits.sh [host | core:<id> | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64g.cor, D43);
+  ci/fetch_bits.sh [host | core:<id> | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);
                                                host: the host, aux, the reference core and the flash filler (T265 P5); core:<id>: the host, the reference core and that core; large:<id>: its flat entry
   ci/fetch_bits.sh --names [core:<id> | large:<id>]   print the entry names only (the collect job keys GitHub's cache with them, D40)
     env  CI_BIT_CACHE   the directory the entries are restored into (default $RUNNER_TEMP/bit)
@@ -71,7 +71,7 @@ def entry_names():
         if r.returncode != 0:
             raise FetchError("ci/keys.sh failed: " + r.stderr.strip()[-300:])
         text = r.stdout
-        # T239.1 D43: trx64u.cor and trx64g.cor, packed by the builder from release/imports/*.pin (ci/imports.py); a target never selects them
+        # T239.1 D43: trx64u.cor and trx64uk.cor, packed by the builder from release/imports/*.pin (ci/imports.py); a target never selects them
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "imports.py"), "names"], capture_output=True, text=True)
         if r.returncode != 0:
             raise FetchError("ci/imports.py names failed: " + r.stderr.strip()[-300:])

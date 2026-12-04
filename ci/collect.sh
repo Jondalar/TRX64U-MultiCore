@@ -17,7 +17,7 @@ for lane in $(python3 "$ROOT/ci/plan.py" lanes); do
   n=$((n + 1))
 done
 echo "=== collect: $n lane(s) from the cache in $(lap)"
-# T239.1 D43: trx64u.cor and trx64g.cor, packed and published by the builder (ci/imports.py) and restored by ci/fetch_bits.sh with the bitstreams, go to
+# T239.1 D43: trx64u.cor and trx64uk.cor, packed and published by the builder (ci/imports.py) and restored by ci/fetch_bits.sh with the bitstreams, go to
 # the package as bit-imports. A cache that was not restored from the builds repository (the Gitea builder's own) holds none: no TRX64 .cor then, as before.
 imp="$HANDOFF/bit-imports"; rm -rf "$imp"
 cache="${CI_BIT_CACHE:-/cache/multicore/bit}"

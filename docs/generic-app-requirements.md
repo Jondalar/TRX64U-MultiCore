@@ -66,7 +66,7 @@ replaces 2026-10-13 (T93 D8): the menu is a whitelist from three sources.
 **R19** Third-party apps later: describe the API and ship an SDK; first a documented generic UI SDK/API/ABI, then a test-suite SDK.
 2026-10-26, 2026-10-29 — "Generic UI SDK API und ABI klar beschrieben, dann Test suite SDK"
 
-**R20** Scope: the generic app with service runs on every core of our line, incl. trx64u and c64scpu; Gideon's and Commodore's C64 cores and cores on their bitstream (c64u, trx64g, c64ref) are never touched.
+**R20** Scope: the generic app with service runs on every core of our line, incl. trx64u and c64scpu; Gideon's and Commodore's C64 cores and cores on their bitstream (c64u, c64ref, and trx64g.cor, which is no longer in the package) are never touched.
 2026-10-18, 2026-10-21, 2026-10-28, 2026-11-09, 2026-11-10 — "Nur trx64 U wird dieses Ui bekommen. Gideon und Commodore fassen wir nicht an"
 replaces 2026-10-15: TRX64 core keeps the Gideon-based app; 2026-10-22: "bis auf trx64 und c64u" switch to generic.
 

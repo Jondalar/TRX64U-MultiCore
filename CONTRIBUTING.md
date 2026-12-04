@@ -13,7 +13,7 @@ so an issue or a pull request lands where it can be finished. The overview of al
   implementations.
 - **Official firmwares.** Every official firmware (`.cfw`) has to start from the host. If one does not, that is a
   fault of the host.
-- **TRX64** (`trx64u.cor`, `trx64g.cor`). It is supported as a core here and standalone. Faults inside TRX64
+- **TRX64** (`trx64u.cor`, `trx64uk.cor`). It is supported as a core here and standalone. Faults inside TRX64
   belong in its own repository, [TRX64-Ultimate](https://github.com/Jondalar/TRX64-Ultimate); faults in how the
   host starts it belong here.
 

@@ -290,7 +290,7 @@ package)
       fi
       [ -s "$HANDOFF/entry-names.txt" ] || die "ci/fetch_bits.sh --names named no entry"
       say "$(wc -l < "$HANDOFF/entry-names.txt" | tr -d ' ') entries" ;;
-    # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64g.cor), from the
+    # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64uk.cor), from the
     # restored cache (ci/collect.sh)
     collect) "$ROOT/ci/child.sh" collect ;;
     # 11: the stage trxapps put together from the lanes (13 of each: the artifacts sdk, host, shared-app), then ci/package.sh with the core
