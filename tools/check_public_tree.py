@@ -178,9 +178,9 @@ def private_rows(src):
             if DROP_RE.match(p) or ROM_EXT.search(p) or p == MODPLAYER]
 
 
-# D22 / CLAUDE.md, fourth exception: which .cor may carry which file. The BASIC ROM and (T239.1 D44) the character ROM only trx64g.cor (Gideon's
-# application holds them), the MOD player image the same: trx64u.cor is TRX64-Ultimate's file, taken unchanged (T239.3 D21).
-COR_ALLOWED = (("basic.901226-01.bin", ("trx64g.cor",)), ("characters.901225-01.bin", ("trx64g.cor",)), ("module.bin", ("trx64g.cor",)))
+# D22 / CLAUDE.md, fourth exception: which .cor may carry which file (a cor= tag in ci/private.txt). Since T285 no .cor does: trx64g.cor, the only one, left the
+# package, and neither trx64u.cor nor trx64uk.cor holds a window of a private file (measured with --files). A future exception is a tuple here.
+COR_ALLOWED = ()
 
 
 def public_blobs(src, private):
@@ -420,7 +420,7 @@ def _selftest():
     sha = hashlib.sha256(rom).hexdigest()
     win = windows_of(rom)
     want("windows_of gives %d windows" % NWIN, len(win) == NWIN)
-    both, gonly = ("trx64g.cor", "trx64u.cor"), ("trx64g.cor",)
+    both, gonly = ("trx64uk.cor", "trx64u.cor"), ("trx64uk.cor",)
     files = {len(rom): [(sha, "roms/fake.bin", ())]}
     wins = {}
     for _, w in win:
@@ -475,16 +475,16 @@ def _selftest():
         with tarfile.open(tg, "w:gz") as tf:
             ti = tarfile.TarInfo("x/inner.cor"); ti.size = len(big); tf.addfile(ti, io.BytesIO(big))
         want("tar.gz member", check_files([tg], files, wins, False) != [])
-        for nm, okb, okg in (("trx64g.cor", True, True), ("trx64u.cor", True, False), ("other.cor", False, False)):
+        for nm, okb, okg in (("trx64uk.cor", True, True), ("trx64u.cor", True, False), ("other.cor", False, False)):
             fp = os.path.join(td, nm); open(fp, "wb").write(big)
             want("cor tag %s (both)" % nm, (check_files([fp], bothfiles, bothwins, True) == []) == okb)
-            want("cor tag %s (trx64g only)" % nm, (check_files([fp], gfiles, gwins, True) == []) == okg)
+            want("cor tag %s (trx64uk only)" % nm, (check_files([fp], gfiles, gwins, True) == []) == okg)
         fp = os.path.join(td, "trx64u.cor")
         want("the exception needs the flag", check_files([fp], bothfiles, bothwins, False) != [])
         want("the exception only for tagged entries", check_files([fp], files, wins, True) != [])
         open(fp, "wb").write(rom)
         want("whole file copy in trx64u.cor, tagged for both, allowed", check_files([fp], bothfiles, bothwins, True) == [])
-        want("whole file copy in trx64u.cor, tagged trx64g only, refused", check_files([fp], gfiles, gwins, True) != [])
+        want("whole file copy in trx64u.cor, tagged trx64uk only, refused", check_files([fp], gfiles, gwins, True) != [])
         want("whole file copy, not tagged, refused", check_files([fp], files, wins, True) != [])
     with tempfile.TemporaryDirectory() as td:        # a text file of the side repository: refused by its content, listed under a label without its name
         gt = lambda d, *a: subprocess.run(("git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.org") + a, capture_output=True, check=True)

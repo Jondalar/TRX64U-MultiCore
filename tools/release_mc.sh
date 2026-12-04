@@ -14,7 +14,7 @@
 # e.g. main-51e89821, or v0.2.1-<sha8> for the build of the tag v0.2.1. `latest` takes the newest main-<sha8> one (tools/builds.sh latest). The download needs
 # no token, but without one GitHub allows 60 API requests an hour (one per file); the tool hands the token of a gh login to it. The notes, bundle.toml
 # and the tag are read with gh api, which needs that login.
-# Since D42, D43 and D47 the pre-release is the tester bundle itself: every .cor (trx64u.cor and trx64g.cor included), the update files, the .u2a apps,
+# Since D42, D43 and D47 the pre-release is the tester bundle itself: every .cor (trx64u.cor and trx64uk.cor included), the update files, the .u2a apps,
 # INSTALL.md, ROMS.txt, SHA256SUMS and the zip of all. Nothing is packed, rebuilt or rewritten here; the release holds the bytes of the pre-release.
 #
 # What it does, in this order:

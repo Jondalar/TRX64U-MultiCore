@@ -213,7 +213,7 @@ def main():
             host_missing, bits_missing = job_missing(every, gone, ref, json.loads(os.environ.get("CORES") or "[]"), os.environ.get("HOST_BITS") == "true")
             f.write("host_missing=%s\n" % ("true" if host_missing else "false"))
             f.write("bits_missing=%s\n" % json.dumps(bits_missing, separators=(",", ":")))
-            # the job collect also fetches the imports (trx64u.cor, trx64g.cor: release/imports/*.pin, ci/imports.py), which the work order does not name;
+            # the job collect also fetches the imports (trx64u.cor, trx64uk.cor: release/imports/*.pin, ci/imports.py), which the work order does not name;
             # it waits for the builder when one of its entries or one import is not published
             f.write("collect_missing=%s\n" % ("true" if missing or (every and any(gone(n) for n in import_names())) else "false"))
     return 0

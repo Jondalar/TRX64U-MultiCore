@@ -8,7 +8,7 @@ Checks (no YAML library, the forms are written in the narrow shape GitHub docume
     (except the fields in OPTIONAL: "more" of both bug forms, and the photos, T238 D3), ids are unique, dropdowns have options;
   - config.yml switches blank issues off;
   - the bug form's area dropdown names exactly the supported areas (Alex 2026-11-14, CONTRIBUTING.md, discussion #66): host,
-    official firmware, generic core application, trx64u and trx64g;
+    official firmware, generic core application, trx64u and trx64uk;
   - the experimental core form (T238 D1, D4) exists and its core dropdown names exactly the shipped cores (core.toml read by
     tools/core_toml.py: in the pipeline, not build_only, not a flash filler) without the supported areas and without the cores
     in EXCLUDED (the Port Diagnostics core and the two DDT demos: Discussions only).
@@ -24,7 +24,7 @@ import core_toml  # noqa: E402
 DIR = os.path.join(ROOT, ".github", "ISSUE_TEMPLATE")
 EXP = "experimental.yml"
 OPTIONAL = {("bug.yml", "more"), ("bug.yml", "photos"), (EXP, "more"), (EXP, "photos")}
-SUPPORTED = {"host", "firmware", "coreapp", "trx64u", "trx64g"}
+SUPPORTED = {"host", "firmware", "coreapp", "trx64u", "trx64uk"}
 EXCLUDED = {"diag", "ddt_mandel", "ddt_novic"}     # T238 D4 (Alex 2026-11-19): no issue form, Discussions only
 
 
