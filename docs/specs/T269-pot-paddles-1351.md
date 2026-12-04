@@ -1,6 +1,6 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128, see §5): the other board steps are open; merged in the bundle `integ-1204` (T283 D3).
+**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128 and the c64scpu, the real 1351 did not (c128 axes swapped, c64scpu none), fixed, see §5): the other board steps are open; merged in the bundle `integ-1204` (T283 D3).
 **Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 12-04 board: USB mouse X+Y in BASIC and GEOS, SID sound (c128); 1351, paddles, c64scpu, VC-20 open
+Open (one line, as in the TODO table): 12-04: 1351 axes (c128), POT_PINS (c64scpu) fixed, board open; paddles, VC-20 open
 
 ---
 
@@ -224,6 +224,7 @@ Not proven:
 - The `ifndef SID_REDIP` path (trx_sid): its `pot_dis` drives the generator as well; no core builds it.
 - 2026-12-02 (T277): the C128 reads its own copy `cores/c128/pot_port.v` (TRX64-Ultimate U29 D8, port 1's two lines crossed on the board,
   #146); the c64scpu still reads `cores/c64u/pot_port.v`, the VC-20 its `cores/vc20/pot_port.v`, both in the old order until their pass.
+  Reversed on 2026-12-04: the cross was a misreading, see "2026-12-04: tester board pass of the USB mouse" below; the file is the order of `cores/c64u/pot_port.v` again.
 
 ### 2026-12-03 (D8, D9): Gideon's USB mouse, compared, and what was built for the C128
 
@@ -282,3 +283,27 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
   c128 and c64scpu (their keys move, both are built again), not by the host or the reference core.
 - Merged with T283 into the bundle branch `integ-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
 
+### 2026-12-04: tester board pass of the USB mouse; the real 1351 (c128 swapped axes, c64scpu none), fixed
+
+Board (tester Elrondo46, #146, translated from his English): `c128.cor` a43795083a94f89c and `c64scpu.cor` 6b24ba6456e0bd1d from integration run
+47389547209 (package 43c44afd).
+- "Okay in USB mouse C128 and SCPU is Okay, default speed is too high" (the default Mouse Sensitivity 8 is Gideon's, the F7 row exists: not changed).
+- "In 1351 X and Y are just inverted, X is Y and Y is X (this is nearly good) just invert it. The speed is also OK. (C128)"
+- "In SCPU mode 1351 is not here at all."
+- Scenarios: S6 passed on c64scpu (USB mouse, tester) and on c128 (tester as well); S1 and S3 on c128: axes swapped, fixed, board open; S2 and S3 on
+  c64scpu: no reading, fixed, board open.
+- Cause 1 (c128, axes swapped): the cross in `cores/c128/pot_port.v` (T277, U29 D8) was derived from board readings of 2026-12-02 taken while the SID
+  wrapper bug (§5 "the SID wrapper answers the CPU's read from the previous access") still made a read of $D41A return the POT X register. The uncrossed
+  order (PADDLE_CMP[0] = X1, [1] = Y1) is shown by: (a) 2026-12-01 the diag core read the 1351 in port 1 as X 79..186, Y 71..184 in that order; (b) 2026-12-02
+  GEOS 128 on the uncrossed core with the wrapper bug: "Only horizontal move of the mouse moves vertically", i.e. the X register (CMP[0]) shown in Y, so
+  horizontal motion is on CMP[0]; (c) 2026-12-04 with the wrapper fixed and the cross in: X and Y swapped.
+- Cause 2 (c64scpu, no reading): POT_PINS started at 0x0D; the C128 uses 0x31 (DIS driven low in the discharge, high in the count, ADJ released), the
+  setting the diag core read a 1351 with (T277 D7) and the C128 now reads the 1351 with. The c64scpu's comparator order (`cores/c64u/pot_port.v`) was already uncrossed.
+- Changed: `cores/c128/pot_port.v` (the lines of `cores/c64u/pot_port.v`: header comment, `cmp` port comment, `charged[0]`/`charged[1]`, the VC-20-mode detects;
+  comment states the new truth); `cores/c128/sim/tb_pot.v:6-7,113` (`setN` puts X1 Y1 X2 Y2 on lines 0..3); `cores/c64scpu/app/desc.toml:56-60`
+  and `cores/c64scpu/app/lib/c64scpu.cc:461-464` (POT_PINS 0x0D -> 0x31, comments as the C128's).
+- Run: `sh cores/c128/sim/run_pot.sh` (Verilator): `PASS tb_pot`, `PASS run_pot` (case 9 e.g. `PASS case9 port 1 mode, PA6: POT X: got 35 expected 35`).
+  `CA_GROUP=c64scpu CA_UNITS="c64scpu c64scpu_desc c64scpu_usbmouse" tests/coreapp/run.sh`: `test_c64scpu: 380 checks, 0 failed`, `test_desc: 147 checks, 0 failed`,
+  `test_usbmouse: 29 checks, 0 failed`. No unit or golden asserted 0x0D. Not run: RISC-V build, Vivado, other benches.
+- TRX64-Ultimate's U29 D8 crossed the same lines in its own `pot_port.v`; that repository is not changed from here (the coordinator tells its session).
+- Not proven: board (the c128 and c64scpu need a new .cor; the tester's 1351 decides).

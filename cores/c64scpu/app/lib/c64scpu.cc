@@ -458,10 +458,10 @@ static void c64scpu_register(OpRegistry &r)
 
 static const char *const caps[] = { "iec", "drive_a" };
 
-// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
-// the SID discharges, both released while it counts (0x0D, from T175; T277 read a 1351 with DIS driven high in the count instead, 0x31, tried on the C128 first). The USB mouse is a 1351 on port 1 or port 2 (setting "USB Mouse", operation mouse.mode, independent of Joystick ports): the mouse library writes POT_X1 /
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while
+// the SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7; 0x0D until 2026-12-04 read none, #146). The USB mouse is a 1351 on port 1 or port 2 (setting "USB Mouse", operation mouse.mode, independent of Joystick ports): the mouse library writes POT_X1 /
 // POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
-static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x0D } };
+static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x31 } };
 static const MouseSinkSpec c64scpu_mouse = { SCPU_POT_X1, SCPU_POT_Y1, SCPU_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
 
 extern const CoreDesc c64scpu_desc;
