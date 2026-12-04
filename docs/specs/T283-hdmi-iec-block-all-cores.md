@@ -67,3 +67,14 @@ P1 + P2 (host, agent A, branch `t283-host`, Mikey351AU's patch (#189)):
 - `vendor/icepi/ORIGIN.md` said `hdmi/` stays untouched; now names this one fix.
 - S1: `HDMI_ENC_OUT=/tmp/hdmienc283 sh host/sim/hdmi_enc/run.sh` (a short output path is needed: macOS xargs `-I` refuses the long scratchpad path): `hdmi_enc PASS: 9 rows decoded, 4 controls failed as they must`; every row prints `IEC 60958 blocks checked 3..4, wrong length 0`.
 - Not run here: the old (unpatched) fork against the new check (no negative control of the new check).
+
+P3 (agent B, branch `t283-cores`, efa0c33d6, Mikey351AU's patch (#189)): the 12 remaining mono encoder copies (amiga, amiga1200, c128,
+c264, c64scpu, cpc, ddt_mandel, neogeo, pet, snes, zx, zxnext); the changed hunk is the same in all 12 (one checksum) and its wrap the same
+as `cores/nes`. No copy records to renew (each core's `mono/host/FROM` is prose; no lint compares the copies). `check_large_copies.py`: ok
+(14 cores).
+
+Merged as branch `t283` (on `t275-cs`):
+- S3: `git grep -l "frame_counter - 8'd192"` 0 files, `git grep -l "frame_counter - 8'd188"` 16 files (host, vendor, 14 mono).
+- S2: no lint check reads `host/hdmi_enc/packet_picker.diff`; the record is consistent by construction (see P1 + P2).
+- TRX64-Ultimate (the TRX64U-FW session, 2026-12-04): fixed there as U30 on its branch `hdmi-iec-block` (706ffb9): the encoder trx64u builds
+  (`designs/c64_basic/hdmi_enc/packet_picker.sv`) and its vendor copy, bench `hdmi_iec`; it reaches this package with a new trx64u pin.
