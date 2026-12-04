@@ -1,7 +1,8 @@
 # T265 — The host boots only its own application, recovers it by itself when another firmware replaced it, and puts out RGB
 
-**Status:** ACCEPTED (2026-11-26), asked by Alex: "Todo 3: Das T265 und dabei auch das Hostmenu auf Matrix pipeline umstellen"
-(D2 and D3 as proposed; building).
+**Status:** DONE (2026-12-04, Alex, translated: "No, we are not doing that. Close the spec, please."): S1, S7-S11 proven; the board steps
+S2-S6 are not run (§4). Accepted 2026-11-26, asked by Alex: "Todo 3: Das T265 und dabei auch das Hostmenu auf Matrix pipeline umstellen"
+(D2 and D3 as proposed).
 **Repo:** TRX64U-MultiCore — the host's boot ROM (`host/bootrom/`), a recovery program (new, in the host's flash slot), the host
 app (`host-app/software/hostapp/`: the update writer, the descriptor, the recovery file), the host gateware (`host/`: the RGB
 encoder), the matrix pipeline (the host lane), `tools/txu_pack.py`.
@@ -164,6 +165,9 @@ Parts:
 - The large cores: no guard, no change (D1).
 - A restore bundle (T137) writes no record or recovery (D14); the 100T has no installer.
 - Protecting against an updater that writes the bitstream slot too: that is a full install of the other firmware (D2).
+- The board steps S2-S6 (the guard refusing another firmware's application, the recovery from the flash copy and from a stick, the update
+  paths and their power-cut controls on the board): Alex, 2026-12-04 (translated): "No, we are not doing that. Close the spec, please." Their
+  code is covered by the emulator proof of D14 only.
 
 ## §5 Decisions taken while building
 
@@ -370,3 +374,13 @@ host's RGB on the Sony with a DFX core; T259 P5 changes `av_rgb.v`, so S7 is tak
   Controls (installers built with `TRX_GUARD_MUTANT`, an error outside `--emu-test`): wrong CRC red, no record red, record before the application red (cut 1 finds a record), the old record kept before the bitstream (mutant 4) red; the host-writer comparison red for the
   wrong CRC. The installer image grows by the recovery blob (181,868 bytes in the last RISC-V build); the updater's own limit is the data area, the package limit 10 MB: the size of a real package is not measured here. Not covered: the board; the installer's own refusal of the 100T (unchanged: FPGA type 2 only).
 - **D14a (Alex, 2026-12-03): S11 has no board step.** A board that ran any host of this line already holds a record at 0x21F000, and the host writes it itself on its first start, so a read after a `.cfw`/`.ue2` install cannot tell the installer's record from the host's. A meaningful board step would need the sector erased and a read before the host starts, which direct start prevents. The emulator proof with its negative controls stands as the proof. Asked "the board step brings little, drop it and keep the emulator proof?", Alex: "Ja, genau."
+
+### 2026-12-04: closed (Alex)
+
+- **S7 was proven on 2026-11-29** and not carried over here: T259 §5 "Board 2026-11-29, main-d15ba01a" (Alex, the Sony through the SCART
+  RGB cable, photos): the host menu and the VC-20 and Atari 800 XL as DFX cores "all good" through the host's scan-out `host/av_rgb.v` (the host
+  menu's right edge a few pixels cut, a T259 finding). Alex, 2026-12-04 (translated): "S7 SCART RGB was done long ago with photos, all great -
+  why is that still there?!"
+- Proven: S1 (board 2026-11-28), S7 (above), S8 (WNS +0.126 ns), S9 and S10 (the matrix, the first green main pre-release), S11 (D14
+  emulator proof, D14a). Not run, by Alex's decision: S2-S6 (§4).
+

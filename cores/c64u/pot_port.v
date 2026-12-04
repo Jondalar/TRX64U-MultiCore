@@ -5,13 +5,13 @@
 //   pot_pins   in the clock of the POT_PINS register: PADDLE_DIS and PADDLE_ADJ, driven per phase as POT_PINS says
 //
 // The board (host/pins.xdc, T175): four comparator inputs PADDLE_CMP[3:0] = X1, Y1, X2, Y2 (idle 1, a line pulled to ground 0) and the two
-// outputs PADDLE_DIS and PADDLE_ADJ, shared by both ports. DIS low discharges the lines (T175); the diag core's measurement read a 1351 in both
-// ports with DIS low in the discharge and DIS driven high in the count, ADJ open, low or high (T277, board 2026-12-01). POT_PINS holds a level
-// and an enable for each pin and each phase, so a .cor re-pack (the core's TOML reset_write) changes them without a Vivado run.
+// outputs PADDLE_DIS and PADDLE_ADJ, shared by both ports. The only measured setting that pulled the pot lines low is DIS low + ADJ high
+// (T175, docs/todo/T175.md 2026-11-15), so POT_PINS holds a level and an enable for each pin and each phase, and a .cor re-pack (the core's
+// TOML reset_write) changes them without a Vivado run.
 
 // pot_port: VC20 = 0, a SID core. The SID counts and loads its POT registers itself (sid_pot.sv); this module gives it the pot inputs.
-//   charged[0] (POT X) = btn[0] | sel1 & (gen1 ? generator X : cmp[0]) | sel2 & (gen2 ? generator X : cmp[2]), charged[1] (POT Y) the same with btn[1], cmp[1], cmp[3].
-//   The generator (POT_MODE b0, the USB mouse as a 1351; port 1, or port 2 while `port2` = POT_MODE b1 is set, T269 D10): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
+//   charged[0] (POT X) = btn[0] | sel1 & (mode ? generator X : cmp[0]) | sel2 & cmp[2], charged[1] (POT Y) the same with btn[1], cmp[1], cmp[3].
+//   The generator (POT_MODE b0, the USB mouse as a 1351 on port 1): g = 0 while dis_i (the SID's discharge phase), then +1 at every cyc;
 //   charged = g > value. sid_pot.sv takes the strobe two clocks after cyc (sid_api start, voice_cycle 1) and loads its 8-bit count P when
 //   charged: g is P + 1 then, so the SID loads exactly `value` (P = value is the first count with P + 1 > value); value 0xFF never charges
 //   and the SID's own count end loads 0xFF. POT_X1 / POT_Y1 come from another clock: they are taken during the discharge phase only, so a
@@ -30,7 +30,6 @@ module pot_port #(
     input  wire [3:0] cmp,          // the comparators X1 Y1 X2 Y2, synchronised to clk; 1 = the line is above the threshold
     input  wire [1:0] btn,          // {Y, X}: a source that pulls the line itself (a USB pad's second and third button), 1 = charged
     input  wire       mode,         // POT_MODE b0, other clock (quasi-static)
-    input  wire       port2,        // POT_MODE b1: the generator is port 2's, not port 1's, other clock (quasi-static)
     input  wire [7:0] x1,           // POT_X1, other clock
     input  wire [7:0] y1,           // POT_Y1, other clock
     output wire [1:0] charged,      // {Y, X} to the SID's pot inputs (VC20 = 0)
@@ -39,15 +38,13 @@ module pot_port #(
     output reg  [7:0] poty = 8'hFF
 );
 generate if (VC20 == 0) begin : sid
-    (* ASYNC_REG = "TRUE" *) reg [17:0] ov_s1 = 18'd0;
+    (* ASYNC_REG = "TRUE" *) reg [16:0] ov_s1 = 17'd0;
     (* ASYNC_REG = "TRUE" *) reg        mode_s = 1'b0;
-    (* ASYNC_REG = "TRUE" *) reg        port2_s = 1'b0;
     reg  [7:0] vx = 8'hFF, vy = 8'hFF;
     reg  [7:0] g = 8'd0;
     always @(posedge clk) begin
-        ov_s1   <= {port2, mode, y1, x1};
-        mode_s  <= ov_s1[16];
-        port2_s <= ov_s1[17];
+        ov_s1  <= {mode, y1, x1};
+        mode_s <= ov_s1[16];
         if (dis_i) begin
             vx <= ov_s1[7:0];
             vy <= ov_s1[15:8];
@@ -57,10 +54,8 @@ generate if (VC20 == 0) begin : sid
     end
     wire gx = g > vx;
     wire gy = g > vy;
-    wire gen1 = mode_s && !port2_s;
-    wire gen2 = mode_s && port2_s;
-    assign charged[0] = btn[0] || (sel1 && (gen1 ? gx : cmp[0])) || (sel2 && (gen2 ? gx : cmp[2]));
-    assign charged[1] = btn[1] || (sel1 && (gen1 ? gy : cmp[1])) || (sel2 && (gen2 ? gy : cmp[3]));
+    assign charged[0] = btn[0] || (sel1 && (mode_s ? gx : cmp[0])) || (sel2 && cmp[2]);
+    assign charged[1] = btn[1] || (sel1 && (mode_s ? gy : cmp[1])) || (sel2 && cmp[3]);
     assign dis = dis_i;
     always @(posedge clk) begin
         potx <= 8'hFF;
@@ -89,35 +84,6 @@ end else begin : vic
     assign charged = 2'b00;
     assign dis = c[8];
 end endgenerate
-endmodule
-
-// mouse_mask (T269 D10): the USB mouse's port, from POT_MODE (c64u_io.v: b0 on, b1 port 2, b2 left button, b3 right button; the app's clock, quasi-static, two flip-flops).
-// On that port every joystick source is masked before c64_keyboard: joy_a / joy_b come in with the pad and the physical port already OR-ed (bits 0-4 the lines, 5 and 6
-// the pad's pot buttons = the keyboard's POT B / X) and leave with bits 0-6 of the mouse's port cleared; the keyboard's joystick emulation for that port is switched off;
-// then the mouse's buttons drive it: left = fire (bit 4), right = up (bit 0). Bits 7-9 (the pad's keyboard control, select, start: its overlay and reset chords) stay.
-// The mouse wins where the joystick settings land on its port.
-module mouse_mask (
-    input  wire       clk,
-    input  wire [3:0] mode,         // POT_MODE, other clock
-    input  wire [9:0] joy_a,        // port 1 as the keyboard reads it
-    input  wire [9:0] joy_b,        // port 2
-    input  wire [1:0] emu,          // flags[10:9]: the keyboard's joystick emulation, b0 port 1, b1 port 2
-    output wire [9:0] joy_a_k,
-    output wire [9:0] joy_b_k,
-    output wire [1:0] emu_k
-);
-    (* ASYNC_REG = "TRUE" *) reg [3:0] m_s1 = 4'd0;
-    (* ASYNC_REG = "TRUE" *) reg [3:0] m_s2 = 4'd0;
-    always @(posedge clk) begin
-        m_s1 <= mode;
-        m_s2 <= m_s1;
-    end
-    wire       p1  = m_s2[0] && !m_s2[1];
-    wire       p2  = m_s2[0] &&  m_s2[1];
-    wire [9:0] btn = {5'b0, m_s2[2], 3'b000, m_s2[3]};
-    assign joy_a_k = (p1 ? (joy_a & 10'h380) | btn : joy_a);
-    assign joy_b_k = (p2 ? (joy_b & 10'h380) | btn : joy_b);
-    assign emu_k   = {emu[1] && !p2, emu[0] && !p1};
 endmodule
 
 // pot_pins: POT_PINS = b0 DIS driven, b1 DIS level, b2 ADJ driven, b3 ADJ level in the discharge phase; b4-b7 the same in the count phase.

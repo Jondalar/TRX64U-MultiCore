@@ -23,8 +23,8 @@
 // Copyright (C) 2022 - 2023  Dag Lem <resid@nimrod.no>
 // ---------------------------------------------------------------------------
 
-// T269 D1: a copy of vendor/icepi/c64_redip_sid.v (host-pinned, contract/host_pin.txt, so not edited) with two changes: (1) the output pot_dis
-// carries sid_api's pot_discharge (sid_pot.sv: high for the 256 cycles of the POT counter's discharge phase), which the vendor wrapper drops; (2) `ph` below: the bus is followed at the clock of phi2_n as well (the SID's reads and writes).
+// T269 D1: a copy of vendor/icepi/c64_redip_sid.v (host-pinned, contract/host_pin.txt, so not edited) with one change: the output pot_dis
+// carries sid_api's pot_discharge (sid_pot.sv: high for the 256 cycles of the POT counter's discharge phase), which the vendor wrapper drops.
 // The C128 and the C64SCPU instantiate this module (module c64_redip_sid_pot); everything else is the vendor file's text.
 
 // (vendor) `default_nettype none
@@ -231,16 +231,11 @@ always @(posedge clk)
       mono_timer <= mono_timer - 17'd1;
   end
 
-// T269: the CPU takes its data, and sid_api latches its access (op_*), at the clock where phi2_n is 1 - the first clock with clk_phi low, where the
-// address registers below still hold the access before. The bus is the current access in that clock: follow it there (ph), as in the clock
-// before. Vendor text: clk_phi alone, so a read at that clock saw the previous access's address and returned the SID's bus value.
-wire ph = clk_phi || phi2_n;
+assign cen_latched = clk_phi ? cen : cen_r;
+assign we_latched  = clk_phi ? we  : we_r;
 
-assign cen_latched = ph ? cen : cen_r;
-assign we_latched  = ph ? we  : we_r;
-
-assign addr_latched = ph ? addr : addr_r;
-assign din_latched  = ph ? din  : din_r;
+assign addr_latched = clk_phi ? addr : addr_r;
+assign din_latched  = clk_phi ? din  : din_r;
 
 // mono control
 
@@ -249,7 +244,7 @@ assign sid_mono = !sid_dual || (mono_timer == 0 && sid_auto_mono);
 sid_api sid_api_0 (
   .clk(clk),
   .bus_res(reset),
-  .bus_phi2(ph),
+  .bus_phi2(clk_phi),
   .bus_phi2_n(phi2_n),
   .bus_addr(addr_latched[4:0]),
   .a5(addr_latched[5]),
