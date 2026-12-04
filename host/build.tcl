@@ -210,13 +210,19 @@ if {$t79_floor eq "B"} {
   # top-left strip X0-9 of rows 100-149 goes to the host: pb_l2 is one rectangle, X0-49 of rows 0-99, the host one connected L
   # (17,400 LUT); pb_l2 13,600 LUT, block RAM 40 tiles (RAMB36_X0Y20:Y29 move with the strip), DSP 40. Cores that no longer fit become large (Alex).
   # T283 D4 (Alex 2026-12-04, translated: "a bit more room for the host partial"; run 47308793658: pb_l1 at 14,174 of 17,400 LUT, 81.5 %,
-  # did not route, the same design routed on 2026-12-01 by luck): the host takes a tooth X36-45 of rows 50-99 (clock region X1Y1, the
-  # DDR2 bank's region; 500 slices, +2,000 LUT: pb_l1 about 19,400, pb_l2 about 11,600). The tooth hangs on the host's top band (no island,
-  # unlike run 1119). pb_l2 keeps both block RAM columns whole (X0 at 7|8, X1 at 47|48: apple2 needs 36.5 of 40 tiles) through an arm X46-49
-  # of rows 50-99, two slice columns on each side of BRAM column 1 (run 704); DSP column 0 (11|12) stays whole. Every column of pb_l2 still
-  # spans whole clock-region rows (RESET_AFTER_RECONFIG). The largest DFX core (atari800, 7,157 LUT) uses about 62 % of the smaller pb_l2;
+  # did not route, the same design routed on 2026-12-01 by luck): the host takes a tooth X34-43 of rows 50-99 (clock regions X0Y1 and X1Y1, the
+  # DDR2 bank's region; 500 slices, +2,000 LUT: pb_l1 19,400, pb_l2 12,000 LUT). The tooth hangs on the host's top band (no island,
+  # unlike run 1119). pb_l2 keeps both block RAM columns whole (X0 at 7|8, X1 at 47|48: apple2 needs 36.5 of 40 tiles) through an arm X44-49
+  # of rows 50-99, four slice columns left and two right of BRAM column 1 (run 704); DSP column 0 (11|12) stays whole. Every column of pb_l2 still
+  # spans whole clock-region rows (RESET_AFTER_RECONFIG). The largest DFX core (atari800, 7,157 LUT) uses about 60 % of the smaller pb_l2;
   # c64ref drops its drive and GCR for stubs (layer2_c64ref.v) so the reference stays as large as the real cores.
-  resize_pblock pb_l2 -add {SLICE_X0Y0:SLICE_X49Y49 SLICE_X0Y50:SLICE_X35Y99 SLICE_X46Y50:SLICE_X49Y99}
+  # Measured on the builder (opt.dcp of run 47308793658, DERIVED_RANGES and the HDPR DRCs): with SNAPPING_MODE ON Vivado widens pb_l2 in
+  # clock region column X1 back to X36-49 of rows 0-99, so the tooth stayed in both pblocks (400 slices overlapping pb_l1, HDPR-141), and run
+  # 47331664287 reported pb_l2 still at 13,600 LUT. A reconfigurable pblock edge must start on a CLB _L tile and end on an _R tile (HDPR-26):
+  # X30 (M_L) .. X33 (L_R), X36 (L_L) .. X43 (M_R), X44 (L_L) .. X49 (L_R); X28-29 and X34-35 sit at the clock-region seam and were always
+  # trimmed by the snapping. So pb_l2 is given in legal edges and SNAPPING_MODE is OFF for floorplan B (0 HDPR violations, 0 overlap):
+  # 3,000 slices (12,000 LUT); the tooth X34-43 of rows 50-99 is the host's (pb_l1 4,850 slices, 19,400 LUT).
+  resize_pblock pb_l2 -add {SLICE_X0Y0:SLICE_X15Y99 SLICE_X30Y0:SLICE_X33Y99 SLICE_X36Y0:SLICE_X43Y49 SLICE_X44Y0:SLICE_X49Y99}
   resize_pblock pb_l2 -add {RAMB36_X0Y0:RAMB36_X0Y19 RAMB36_X1Y0:RAMB36_X1Y19}
   resize_pblock pb_l2 -add {RAMB18_X0Y0:RAMB18_X0Y39 RAMB18_X1Y0:RAMB18_X1Y39}
   resize_pblock pb_l2 -add {DSP48_X0Y0:DSP48_X0Y39}
@@ -233,7 +239,8 @@ set l2_io [get_cells -quiet -hier -filter {PBLOCK == pb_l2 && IS_PRIMITIVE && (I
 puts "=== T79 trial A2: [llength $l2_io] I/O or clock primitives in layer-2 blocks, kept static"
 foreach c [lrange $l2_io 0 39] { puts "=== T79 static: $c ([get_property REF_NAME $c])" }
 if {[llength $l2_io]} { remove_cells_from_pblock pb_l2 $l2_io }
-set_property SNAPPING_MODE ON [get_pblocks pb_l2]
+# T283 D4: floorplan B gives pb_l2 in legal column edges (above) and must not be snapped, or the tooth returns to pb_l2.
+set_property SNAPPING_MODE [expr {$t79_floor eq "B" ? "OFF" : "ON"}] [get_pblocks pb_l2]
 # After a partial reload the core's flip-flops must start at their INIT values (7 series: only with
 # RESET_AFTER_RECONFIG, a GSR over the region; pb_l2 spans whole clock-region heights). Without it,
 # registers without a reset start at random: PoC 4, the DMA window's toggle pair (dma_win.v dreq_s,
@@ -262,7 +269,7 @@ puts "=== T79 trial A6: [llength $l1_all] top-level cells, [llength $l1_cells] t
 create_pblock pb_l1
 add_cells_to_pblock pb_l1 $l1_cells
 if {$t79_floor eq "B"} {
-  resize_pblock pb_l1 -add {SLICE_X50Y0:SLICE_X65Y99 SLICE_X0Y100:SLICE_X65Y149 SLICE_X36Y50:SLICE_X45Y99}   ;# T283 D4: the tooth
+  resize_pblock pb_l1 -add {SLICE_X50Y0:SLICE_X65Y99 SLICE_X0Y100:SLICE_X65Y149 SLICE_X34Y50:SLICE_X43Y99}   ;# T283 D4: the tooth
   resize_pblock pb_l1 -add {RAMB36_X2Y0:RAMB36_X2Y19 RAMB36_X1Y25:RAMB36_X1Y29 RAMB36_X0Y20:RAMB36_X0Y29 RAMB18_X2Y0:RAMB18_X2Y39 RAMB18_X1Y50:RAMB18_X1Y59 RAMB18_X0Y40:RAMB18_X0Y59}
   resize_pblock pb_l1 -add {DSP48_X1Y0:DSP48_X1Y59 DSP48_X0Y40:DSP48_X0Y59}
 } else {
