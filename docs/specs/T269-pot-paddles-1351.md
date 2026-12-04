@@ -269,8 +269,9 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
 80c0a947a), "USB mouse as" = 1351 Port 1. Alex (translated): "So the mouse works, in BASIC, in the Bios [read as GEOS, the step asked for] and sound via the SID".
 - Proven in the c128: both axes reach the CPU (the Y report of 2026-12-03 is gone) in BASIC and in GEOS with its 1351 driver: S6 and S13 for the c128.
   The SID still plays after the wrapper change (the open point "effect of the fix on the SID's audio" above, heard, not measured).
-- Still open on the board: S6 on c64scpu (its `.cor` is on the card, not reported) and its SID sound (the same wrapper,
-  `c64_top_c64scpu.v:757`, the same `phi2_n` wiring; no c64scpu bench or board step covers its SID writes, normal and turbo speed), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
+- c64scpu SID sound (the same wrapper, `c64_top_c64scpu.v:757`): board 2026-12-04, `c64scpu.cor` acb66491, Alex (translated): "I was still to
+  test the SID on the SCPU: all good!" (speed not named).
+- Still open on the board: S6 on c64scpu (the USB mouse there, not reported), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
   S9 (ue2emu pictures), S11, S12 (port 2), S14; S8 is the bundle's build.
 - Review of the bundle (one agent, 2026-12-04): PASS; the wrapper is used only by c128 and c64scpu (not c64u, c64ref, vc20 or the host).
 - Merged with T283 into the bundle branch `integ-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
