@@ -188,14 +188,19 @@ Needs the build that carries this branch (the diag core `diag.cor` and `SD/cores
   clock's CTS). Live values: N 6144 / CTS 148869 (min 148869, max 148870) at 48 kHz, N 6272 / CTS 165410 at 44.1 kHz, N 4096 / CTS 148869 at
   32 kHz, V5 CTS 148500; each is the pixel clock 148.869 MHz x N / (128 fs). Samples per second: 48003 from the SID side, 48000 / 44100 /
   32000 sent.
-- So: S4 proven on the board (left, right, both), S6 proven (the run, the answers, the report), S1 on one screen (the bytes are written and
-  decoded; the second screen is open), S3 at 1080p50 (720p60 open).
+- Second screen, the same day: Alex's Sony KDL-32EX700 (EDID "SONY TV": LPCM 2 channels 32 / 44.1 / 48 kHz 16 / 20 / 24 bit, AC-3 6
+  channels, physical address 4.0.0.0, 30-bit colour), 720p50 (VIC 19). Report `hdmiaudio_20261204-081314.txt`, `edid_20261204-081314.bin`:
+  8 of 8 variants heard. N 6144 / CTS 74434-74435 at 48 kHz, N 6272 / CTS 82705-82706 at 44.1 kHz, N 4096 / CTS 74434-74435 at 32 kHz,
+  V5 CTS 74250 (the standard 74.25 MHz); the measured pixel clock is 74.435 MHz.
+- Alex, 2026-12-04 (translated): "That must be enough, because I simply have no more at home": two screens.
+- So: S1 proven (two screens, the bytes written and decoded), S4 proven on the board (left, right, both), S6 proven (the run, the answers,
+  the report), S3 at 1080p50 and 720p50 (the scenario names 720p60; not run).
 
 ### Not done, and why
 
 - The comparison with Gideon's encoder (its gateware is not public; replaced by the standards check above and the software reading).
 - Real EDID bytes in the unit (none available; S1 will produce them).
-- Board: S1 on a second screen and S3 at 720p60 (S4 and S6 are proven, see the board pass above).
+- Board: S3 at 720p60 (S1, S4 and S6 are proven, see the board pass above; S3 ran at 1080p50 and 720p50).
 - The home page shows no live N / CTS (six media rows only): the live numbers are in the test's dialog and the report.
 - No variant for the GCP, the AVI active format or a 47.98 kHz stream (not in D2; named in the deviations and in the original's software).
 - `diag_co` (the 40-minute co-check of the test runner on the probe engine) was not re-run after the runner got `edidaudio.cc` in its source list; its other benches `diag_pins`, `diag_pot`, `diag_probe`, `diag_avregs` pass (`diag_pins` and `diag_avregs` were red before this change, from T277 part 1: their checks still named the engine's `dg_en` and DCAPS 0x3F / 0x1F; renewed here).
