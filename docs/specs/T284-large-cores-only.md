@@ -73,7 +73,7 @@ Parts:
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
-- **Q2** Community cores (coleco: OldMa; defender and ti99: Rick): do we port them, or their authors?
+- **Q2** Community cores (coleco, defender and ti99, all by Rick, GitHub OldMan2525): do we port them, or does he?
 - **Q3** What the host keeps of the hardware it serves today through the contract (IEC bus, 1541 drive, DMA window, cw window,
   snoop): only what the menu needs, or more?
 - **Q4** Flash writes per core start (P9): accepted as they are, or a cache that skips an unchanged scratch file?
