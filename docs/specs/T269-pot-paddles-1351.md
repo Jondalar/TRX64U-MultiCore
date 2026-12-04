@@ -1,6 +1,6 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128, see §5): the other board steps are open; merged in the bundle `bundle-1204` (T283 D3).
+**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128, see §5): the other board steps are open; merged in the bundle `integ-1204` (T283 D3).
 **Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
@@ -273,5 +273,5 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
   `c64_top_c64scpu.v:757`, the same `phi2_n` wiring; no c64scpu bench or board step covers its SID writes, normal and turbo speed), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
   S9 (ue2emu pictures), S11, S12 (port 2), S14; S8 is the bundle's build.
 - Review of the bundle (one agent, 2026-12-04): PASS; the wrapper is used only by c128 and c64scpu (not c64u, c64ref, vc20 or the host).
-- Merged with T283 into the bundle branch `bundle-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
+- Merged with T283 into the bundle branch `integ-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
 
