@@ -1,6 +1,6 @@
 # T283 — Every HDMI encoder sends 192-frame IEC 60958 blocks, so strict screens play the sound of every core
 
-**Status:** PROPOSED (2026-12-04, Alex).
+**Status:** BUILT (2026-12-04): branch `t283`, in the bundle `bundle-1204`; S1-S3 proven, S4 (board) after the one build.
 **Repo:** TRX64U-MultiCore — the host's encoder (`host/hdmi_enc`, its fork diff against `vendor/icepi/hdmi`), the vendored copy, and the
 encoder copy of every mono core (`cores/<core>/mono/host/hdmi_enc/packet_picker.sv`). TRX64-Ultimate's copy is not touched from here.
 **Number:** T283 (registry: `TODO.md`).
@@ -85,3 +85,8 @@ Merged as branch `t283` (on `t275-cs`):
   index at most 191, the B flag once per 192 frames); the bench tests the host file and adds no control (`check_controls.py` ok); the `.diff`
   matches difflib byte for byte; lint host, core:amiga, core:c128, core:snes, core:zxnext rc 0; tree red only on the host pin (fixed here).
   Left as is: the bench accepts two sampling-frequency codes (`tb_hdmi_enc.v:247`), it does not pin one rate.
+
+Bundle (D3): three of the four branches D3 names went to `integration` on their own after their board passes, merged by Alex: `t271-txp` (#229),
+`fix-amiga-fb` (#231), `t275-cs` (#230). The bundle branch `bundle-1204` is `integration` (c57098bca) plus `t269-mouse-fix` (board pass of the
+USB mouse 2026-12-04, T269 §5) plus `t283`; its one push builds the host and every core.
+

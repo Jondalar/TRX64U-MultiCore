@@ -1,6 +1,6 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** IN PROGRESS (2026-11-28): built on branch `t269`, checks only; the full build (S8) and the board steps (S1-S7) are open.
+**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128, see §5): the other board steps are open; merged in the bundle `bundle-1204` (T283 D3).
 **Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): BUILT 11-28; 12-03: D10 row built; Y bug = SID wrapper stale read, fixed in sim; board test open
+Open (one line, as in the TODO table): 12-04 board: USB mouse X+Y in BASIC and GEOS, SID sound (c128); 1351, paddles, c64scpu, VC-20 open
 
 ---
 
@@ -262,3 +262,14 @@ Bench: the whole C128 core (`c64_core_c128`: real 8502, CIA 1, MMU, arbiter, reD
 - **Fix.** `c64_redip_sid_pot.v`: `ph = clk_phi || phi2_n`; cen / we / addr / din are `ph ? bus : *_r` and `bus_phi2` of `sid_api` is `ph`. In the `phi2_n` clock the bus still is the current access (the arbiter changes it after that edge), so the SID sees the access the CPU takes its data from. Same module for c64scpu (instantiated by `c64_top_c64scpu.v`), so it is fixed there too; its `pot_port.v` comparator order is untouched.
 - **Green after the fix:** `potm1`, `potm2`, `potr1`, `potr2` PASS (all five CIA variants, both ports, X != Y, the other port reads 255 / 255); `op_valid` 1, `op_reg` $18, `op_data` $0F for `sta $D418`; `run_pot.sh` (cases 1-9, D10 masks and buttons) PASS; `run_machine.sh boot c64mode fast` PASS. The generator's D10 joystick mask is not touched by this change.
 - **Not checked:** the board (c128.cor of the pipeline run); the other machine programs of `run_machine.sh` (`z80back`, `iec`, `cache_*` ...) and the c64scpu's own benches were not run; the effect of the fix on the SID's audio (writes were taken from the previous access before) is not measured, only that the access latched by `sid_api` is now the CPU's own. A SID that is read at $D41B / $D41C (OSC3 / ENV3) was returning the same stale bus value before the fix.
+
+### 2026-12-04: board pass of the Y fix (c128)
+
+Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from run 47201245471 (`t269-mouse-fix` at 739f92aea, the SID wrapper fix
+80c0a947a), "USB mouse as" = 1351 Port 1. Alex (translated): "So the mouse works, in BASIC, in the Bios [read as GEOS, the step asked for] and sound via the SID".
+- Proven in the c128: both axes reach the CPU (the Y report of 2026-12-03 is gone) in BASIC and in GEOS with its 1351 driver: S6 and S13 for the c128.
+  The SID still plays after the wrapper change (the open point "effect of the fix on the SID's audio" above, heard, not measured).
+- Still open on the board: S6 on c64scpu (its `.cor` is on the card, not reported), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
+  S9 (ue2emu pictures), S11, S12 (port 2), S14; S8 is the bundle's build.
+- Merged with T283 into the bundle branch `bundle-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
+
