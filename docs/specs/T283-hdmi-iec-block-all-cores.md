@@ -1,0 +1,63 @@
+# T283 — Every HDMI encoder sends 192-frame IEC 60958 blocks, so strict screens play the sound of every core
+
+**Status:** PROPOSED (2026-12-04, Alex).
+**Repo:** TRX64U-MultiCore — the host's encoder (`host/hdmi_enc`, its fork diff against `vendor/icepi/hdmi`), the vendored copy, and the
+encoder copy of every mono core (`cores/<core>/mono/host/hdmi_enc/packet_picker.sv`). TRX64-Ultimate's copy is not touched from here.
+**Number:** T283 (registry: `TODO.md`).
+**Origin:** Alex, 2026-12-04 (translated), after T275 closed: "Yes, make the spec. My expectation: 1 orchestrator, n agents, 1 reviewer over
+everything. Then test the other 4 pink branches, merge everything integrated. At the end build everything once. So that we do not burn hours."
+**Depends on:** T275 (the cause and the fix, proven; NES and diag carry it, branch `t275-cs`). Nothing else.
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+Issue #189 (Mikey351AU): a Sony KDL-22S5700 plays no sound from the MultiCore cores. T275 found the cause (`docs/specs/done/T275-diag-hdmi-audio.md`
+§5): `packet_picker.sv` tests the old value for the wrap of the IEC 60958 frame counter (`frame_counter <= frame_counter + 4; if
+(frame_counter >= 192) frame_counter <= frame_counter - 192`, non-blocking), so the counter reaches 192 and every channel-status block is 196
+frames with two B (block start) flags 4 frames apart. A lenient screen ignores it; a strict one mutes. The reporter's patch wraps on the new
+value (`>= 188`: `- 188`, else `+ 4`); with it the reporter built the NES and his Sony plays sound (2026-12-03). Board pass of the diag core
+with the patch: 8 of 8 variants heard on two screens (2026-12-04).
+
+Today the patch is in two copies only (NES and diag, T275 §4 exception). The same code is in:
+
+- P1 **the host's encoder** `host/hdmi_enc/packet_picker.sv` (the host menu's sound, and every DFX core that uses the host's HDMI), its
+  fork record `host/hdmi_enc/packet_picker.diff` (against the vendored file), and the host bench `host/sim/hdmi_enc/tb_hdmi_enc.v`, which
+  does not check the block length;
+- P2 **the vendored file** `vendor/icepi/hdmi/packet_picker.sv` (the source the host fork is recorded against);
+- P3 **the encoder copies of the mono cores**: amiga, amiga1200, c128, c264, c64scpu, cpc, ddt_mandel, neogeo, pet, snes, zx, zxnext (12;
+  nes and diag already carry the fix on `t275-cs`).
+
+P4 cuts across: the cost. The host change rebuilds the host and therefore every core (hours on the builder). Alex wants it built once.
+
+## §2 Scenarios — what proves it is solved
+
+| # | Part | Behaviour | Proof |
+|---|---|---|---|
+| S1 | P1 | the host encoder's B flags are exactly 192 frames apart, at least two seen; all existing checks of the bench still pass | bench `hdmi_enc` (`host/sim/hdmi_enc/run.sh`) with the reporter's B-flag spacing check added to `tb_hdmi_enc.v`, run once |
+| S2 | P1, P2 | the fork record matches the files: `packet_picker.diff` is the diff of the vendored file against the host file, as the lint checks it | lint (the fork check of `host/hdmi_enc`) |
+| S3 | P3 | every mono copy has the same wrap as the proven NES copy, and no copy is left with the old one | one grep over the tree: zero hits of the old wrap, 16 hits of the new one (host, vendor, 14 mono); lint of each core (copy checks) |
+| S4 | P1, P3 | a core and the host menu still play sound on Alex's screen after the one build | board, Alex: the host menu sound or one DFX core, plus one mono core (e.g. NES, already proven) |
+
+The reporter's Sony with the other cores is welcome but not a gate (Alex's screens do not show the fault, T275 §5).
+
+## §3 Decision
+
+- **D1 (proposed, coordinator).** The reporter's patch as it is (wrap on the new value, `>= 188`), applied to the 12 remaining mono copies,
+  the host file and the vendored file; the fork diff renewed by its tool, never by hand. Credit: "Mikey351AU's patch (#189)" in the commit
+  message and here.
+- **D2 (Alex, 2026-12-04: "1 Orchestrator, n Agents, 1 Reviewer über alles").** The coordinator orchestrates; two agents in their own worktrees
+  build the parts (agent A: P1 + P2 + the bench; agent B: P3); one review agent reads the whole diff of both.
+- **D3 (Alex, 2026-12-04: "Am Ende einmal alles bauen").** T283 is not pushed on its own. It is merged with the four branches Alex tests
+  (`t269-mouse-fix`, `fix-amiga-fb`, `t271-txp`, `t275-cs`) into one bundle branch from `integration`; that one push builds the host and every
+  core once; the pull request of the bundle goes to `integration`, whose package run then takes the bitstreams from the cache.
+
+## §4 Out
+
+- TRX64-Ultimate's copy (`cores/icepi/hdmi/packet_picker.sv`): another repository; the TRX64U-FW session is told, it is not changed from here.
+- A 60 Hz board run (T275 §4: not selectable in the diag core; the host's 60 Hz modes run with the same code).
+
+## §5 Build notes
+
+(empty)
