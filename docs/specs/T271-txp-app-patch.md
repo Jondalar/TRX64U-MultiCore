@@ -225,6 +225,18 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
 
 - **D19 (Alex, 2026-12-02, translated: "Only the version number is enough, I think"; #196 second review, point 5).** No `esp_sha256`:
   the ESP32 set is several images and the host compares only the version (D2, D16). D2's optional image hash is dropped.
+- **D20 (Alex, 2026-12-04, translated, on open point (a) of §5: "Yes it should, and the question about the ESP mismatch shall
+  only come the first time; after that, when I have pressed "Y", it shall always boot with that combination!!!").** A patch as the
+  default starts from the direct boot like any other default when no question is due (the module's version fits, or the pair was
+  answered with Y). After one Y the pair (patch, module version) boots without a question from every start path: direct boot,
+  countdown, RETURN in the menu, the network. Only when a question is really due does the direct boot bring up the menu, and the menu
+  then asks it at once for the auto core (Y starts it, N stays in the menu). Found on the board 2026-12-04: `default=1` was
+  Commodore 1.2.1 with `@Prkl_1.2.1s2p19.txp`, `direct=1`, `countdown=0`; the start log said "Direct boot is off (countdown runs)"
+  for starts #496-#499 while no countdown ran, and `/Flash/trx/txp.cfg` did not exist (no Y was ever remembered).
+- **D21 (coordinator, 2026-12-04, from D20).** A module version the host cannot read at that moment (the direct boot comes before
+  the WiFi module answers; `hc_patch_esp_answer` remembers nothing for an unread version today) does not bring the question back:
+  a patch with a remembered Y boots when the version cannot be read, and a Y given while the version could not be read is
+  remembered for that patch too. Alex may reverse this.
 
 ### Mock pictures (2026-12-02, host menu simulator, mock data; branch `t271-mock`, not merged)
 
@@ -271,7 +283,7 @@ Decided with Alex, 2026-12-02 ("Ja"):
 - **Decisions taken while building, to confirm with Alex:** (1) a patch as the default never starts from the direct boot (no menu): the question needs the screen and the module read is not proven early; the menu comes up with its countdown. (2) A greyed row only for the entry's default (see above), not for every full firmware. (3) The REST / web `start with config` accepts `@file` for a fitting patch (`hc_cfgov_exists`), no new route.
 - **UX review (menu simulator pictures, 2026-12-03):** FAIL on first pass, fixed: notes cut at 480p (shorter texts: "Registered: prkl 1.3.2s1p01. Needs C64 Ultimate 1.3.2.", "Cannot register: no SD card. The patches are kept on it."), refusals read "Cannot register: ...", the ESP question's last line shortened. Open for Alex: the "Patch" badge on every usable patch row tells little (the reviewer proposes dropping it; the mock had it).
 - **Decisions of the coordinating session as architect, 2026-12-03:** (1) the greyed row only for the entry's own default patch (D5 and D12 both hold); (2) no "Boot safe graphics mode" row on a vendor firmware overlay; (3) the remembered ESP pairs live in `/Flash/trx/txp.cfg`, host-owned (D16 "its own settings"); (4) a patch file name has at most 31 characters, registering a longer one refuses with "Cannot register: name over 31 characters. Rename it." (test `test_txp_host`).
-  Still open for Alex: (a) a patch as the default never starts from the direct boot, the menu shows its countdown instead; (b) the "Patch" badge stays as in the mock pictures.
+  Still open for Alex: (a) decided 2026-12-04 as D20 (direct boot with a patch default; one Y per pair, then always); (b) the "Patch" badge stays as in the mock pictures.
 - **F3 Replace question (review 2026-12-03):** origin/integration took RETURN as yes and every other key, `y` included, as no (its test asserted `y` cancels; the foot reads "RETURN replaces it, any other key cancels"); the first build of T271 had made Y a yes for every copy. Reverted: plain F3 copy / move is as before; only the registering of a `.txp` asks "Replace? Y/N" and takes Y.
 - **UX review with emulator pictures (2026-12-03, 480p / 720p / 1080p):** FAIL on first pass, fixed: three texts cut at 480p ("changed: press R", the ESP32 question's last line "The host changes nothing on the module.", the long-name refusal), a greyed patch row's key bar offers no "D auto". Not changed: the key bar under the generic "Start full firmware?" question shows the overlay's keys (the question is not T271's); the "Patch" badge (Alex).
 - **Review findings left open for Alex (2026-12-03):** (1) fixed, see above; (2) the countdown starts a `.ue2` / `.cfw` plain when its stored bitstream hash is unknown or stale (`ES_UNKNOWN`, `ES_CHANGED`) although its default is a patch: press R on the entry; (3) `hc_entry_default_asks` is used by tests only; (4) after the ESP32 question's Y the module version is read a second time for the remembered pair; (5), (6) fixed, see above; (7) no bench covers the patch branch of `legacy_stage` (stubbed): the board step S3 is its proof; (8) the quiet pass hashes each older `.ue2` / `.cfw` entry once per boot until a hash is stored.
