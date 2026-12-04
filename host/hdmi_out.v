@@ -120,7 +120,7 @@ module hdmi_out #(
     // generator's reset comes through a register of its own, so the ~70 flops of mtim hang on a net that stays local. Both edges
     // of pix_rst reach mtim one clock late; mtim captures the mode while rst is high (held for several clocks) and waits 8 clocks
     // after the fall before it runs (hdmi_timing.v wait_n), so nothing in it depends on that clock.
-    (* KEEP = "TRUE" *) reg pix_rst_t = 1'b1;
+    (* DONT_TOUCH = "TRUE" *) reg pix_rst_t = 1'b1;
     always @(posedge pix_clk) pix_rst_t <= pix_rst;
 
     // ---- the mode: request and status (cpu_clk), the synthesizer (clk50), the timing (pix_clk)

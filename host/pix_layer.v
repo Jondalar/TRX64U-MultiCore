@@ -292,9 +292,9 @@ module pix_layer #(
     reg        f_hsm = 1'b0, f_vsm = 1'b0;
     // T283 D4 (host 2026-12-01 pix_mmcm: f_hsm -> sa9 +0.402 ns, 1 level, route 5.51 ns; f_fmt2 -> ct5 +0.464 ns, route 5.3 ns):
     // copies of the two frame flags, one per consumer group, loaded in the clock and from the source of f_hsm / f_fmt2 so every
-    // copy always holds the same value. KEEP stops the merge back into one register.
-    (* KEEP = "TRUE" *) reg [2:0] f_hsm_ch  = 3'b000;   // one per colour channel of g_sm.ch[*] (sa9, sb9)
-    (* KEEP = "TRUE" *) reg [1:0] f_fmt2_c;               // [0]: ct5, [1]: bs5 (edge 5 to-888)
+    // copy always holds the same value. DONT_TOUCH stops synthesis merging the equal copies back into one register.
+    (* DONT_TOUCH = "TRUE" *) reg [2:0] f_hsm_ch  = 3'b000;   // one per colour channel of g_sm.ch[*] (sa9, sb9)
+    (* DONT_TOUCH = "TRUE" *) reg [1:0] f_fmt2_c;               // [0]: ct5, [1]: bs5 (edge 5 to-888)
     reg [11:0] f_xs_pre;                // cx 9 clocks before the first pixel: the smoothing chain starts there with its prime pixel
     reg [11:0] f_qS = 12'd0, f_rS = 12'd0, f_qSv = 12'd0, f_rSv = 12'd0;   // 1024 * source / output on each axis: quotient, remainder
     wire [9:0]  f_wc = (c_w > 16'd960) ? 10'd960 : c_w[9:0];

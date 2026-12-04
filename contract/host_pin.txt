@@ -90,7 +90,7 @@ f82c46650204cecacd21110063c76fce49ca5790 host/hdmi_enc/packet_assembler.sv
 a6addd510b43aa1db870c770451bc43c3c6beed2 host/hdmi_enc/tmds_channel.sv
 ebd3cdad476c4ed66d6569aa7844b3d1a6a9ce03 host/hdmi_gtp.v
 3760b4e83636bf416f87f353895e893c024ab3b2 host/hdmi_modes.vh
-28e85f142ca0ca15a5d22471f1b9d8ff905b0cc8 host/hdmi_out.v
+0663a0555818bbc05005d3a0fe7912a2b6713533 host/hdmi_out.v
 f9e910643e18c66f083ff46bf52cef812f8c01b2 host/hdmi_timing.v
 5979777b68b0a150314f05d4e794d6a3c29fc3aa host/i2s_out.v
 66844b8abfd53434f25a0b72c30e4dbd08189c84 host/icap_test/Makefile
@@ -107,7 +107,7 @@ f11973768bbdee0fc071da23a18d35f5eb80f656 host/mem/ovl_font8.mem
 4f3808d245a691a4f41643714313b24f7eea0ce1 host/overlay.v
 c42899c664f5e0697503d567c5afdea021bcf9fd host/pal_ram.v
 c5c6c60edd7a004e594f2c5a06ea7d81bab1fff7 host/pins.xdc
-3a36eabee9e1f9765fc8ac424ff0ec190db79aa9 host/pix_layer.v
+344dccdded50abc5702ebb46d3fb9c4a876b60a2 host/pix_layer.v
 a6e18b33705f8b46bfa107b93174d71f782372e8 host/pktport_host.v
 c2292b47ff7bd87ef15acc8ecd953d716ee2c515 host/portlock_clk.v
 f4b118a6e3b83401f834bc399d346d733dda6ff9 host/pseudo_dpram_8x32_x7.vhd
@@ -119,7 +119,7 @@ a2e00c0eebb3f1ead5880554edd560692bb40c4e host/rvlite_wrapper_dc.vhd
 86fcf811727c6ad96bae6c0da541a982e5907278 host/stream_mux.v
 649cc874d88e64f8e2e0bbe93c7ee065401d6056 host/tmds.v
 94d45d79013a688e3ae6e791ac2ce181d6775efd host/tmds_rep.v
-538338da5807d653b96df035caf2221f4cc50c4a host/top.v
+954a09fd99460498fdae2dc0cf5a9028376067ae host/top.v
 0fafdec72a58ee11150e687f1e030da458631425 host/trx_gain.v
 6e523747af775bc14452518b0e396f57e016f668 host/trx_tone.v
 3ff720a3ddb63b9bc2a23e4538178373dc06dc92 host/uci_unit.vhd
