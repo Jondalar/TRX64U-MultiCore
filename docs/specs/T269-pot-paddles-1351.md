@@ -274,5 +274,9 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
 - Still open on the board: S6 on c64scpu (the USB mouse there, not reported), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
   S9 (ue2emu pictures), S11, S12 (port 2), S14; S8 is the bundle's build.
 - Review of the bundle (one agent, 2026-12-04): PASS; the wrapper is used only by c128 and c64scpu (not c64u, c64ref, vc20 or the host).
+- c64scpu did not synthesize in the bundle run 47354091983 (`[Synth 8-439] module 'mouse_mask' not found`, `c64_top_c64scpu.v:1000`): D10's
+  `mouse_mask` is defined only in `cores/c128/pot_port.v`, and the C64SCPU reads `cores/c64u/pot_port.v` (no port-2 input). Fix: the module
+  copied as `cores/c64scpu/mouse_mask_c64scpu.v`, read by `core_sources.tcl`; `cores/c64u` stays as it is (the reference core reads it, so
+  the host key would move). The c64scpu build that passed the SID test (acb66491) predates D10.
 - Merged with T283 into the bundle branch `integ-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
 
