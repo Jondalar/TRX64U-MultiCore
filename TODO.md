@@ -62,7 +62,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T125 | 3 | 📅 | BBC Micro core | Spec PROPOSED 2026-11-05: BeebFpga/MiSTer core, non-commercial licence; 10 questions open | [T125](docs/todo/T125.md) |
 | T165 | 3 | 📅 | Acorn Archimedes core | On the core list (Alex, 2026-10-31); source and licence not chosen, spec not written | [T165](docs/todo/T165.md) |
 | T173 | 3 | 📅 | Game Boy / Game Boy Color core | Spec PROPOSED (Alex 11-05): licence checked, DFX plausible (8-12.5k LUT est.); 10 questions open, nothing built | [T173](docs/todo/T173.md) |
-| T183 | 3 | 📅 | Game Boy Advance core (large core, if it fits the XC7A50T) | Spec PROPOSED (Alex 11-05): expected no-go (est. 18.5-20k LUT vs 17k usable); synth trial decides, nothing built | [T183](docs/todo/T183.md) |
+| T183 | 3 | 📅 | Game Boy Advance core (large core, if it fits the XC7A50T) | Spec PROPOSED: expected no-go (18.5-20k LUT vs 17k); 2nd source kewalker ~20.8k yosys; S2 trial decides, nothing built | [T183](docs/todo/T183.md) |
 | T184 | 3 | ✅ | WiFi in the host menu and the core apps: FTP over WiFi as over Ethernet (#45) | Done 11-15 (Alex: in builds for weeks) | [T184](docs/todo/T184.md) |
 | T185 | 3 | 🔨 | C128: start with the standard ROMs or JiffyDOS, chosen in the settings (#46) | D4 built; board 11-11 works, faster; J.3 closed 11-18; open: layout of kits other than Alex's | [T185](docs/specs/T185-c128-jiffydos.md) |
 | T257 | 3 | 🔨 | C128 VDC: the whole frame without interlace (not cut at 200 lines) and a register read-back for the application (#122) | Built, ported onto main (c128-port) with T170, T258; faults 1-7 fixed in benches, 8 open; needs pipeline, board | [T257](docs/specs/T257-c128-vdc-frame-readback.md) |
