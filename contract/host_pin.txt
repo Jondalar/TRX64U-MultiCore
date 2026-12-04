@@ -27,7 +27,7 @@ a38f52ba95e94abd5245b85615e8b62bc6697caa cores/c64ref/gideon/slot_bus_pkg.vhd
 c39ba9d2b0b6796c710df5e6bdb5b70c6914963e cores/c64ref/gideon/synchronizer_gzw.vhd
 33a93dbddcd35c53179c2217271c850334b3c948 cores/c64ref/gideon/uci_unit_c64ref.vhd
 605ccbf24e65d347eb72ee7544a8a5e4d523ab10 cores/c64ref/iec_bus_c64ref.v
-bff2c7416765c9f47740b0e5b27c7d26b0f3ae63 cores/c64ref/layer2_c64ref.v
+2645a1cb629fae7b547fbc8062d1eefbea058eb3 cores/c64ref/layer2_c64ref.v
 66741b7a0a48f04d2cf05c7ca038fc8e87e6fa1b cores/c64ref/sid_sock_audio_c64ref.v
 44662f3c0e97e4eaedb2eff4029f55cfd117e3bc cores/c64ref/slot_port_c64ref.v
 c0268743e6e5497db4da79ab2825f6ca969d83ee cores/common/av_guard.v
@@ -53,7 +53,7 @@ c96e09c963be3dcb603e8370da56f77c2bbe8a22 host/bootrom/crt0.S
 fd3523e28a5e2fdd50f4a75fd2479e2155876dd0 host/bootrom/linker.ld
 2d104fb722d37d4ff8d6144e9916ff5de1daf3d6 host/bootrom/mkpkg.py
 886c4cff075681ba3df1a55db1cf78de51772815 host/bootrom_pkg.vhd
-7ac8a38c58a7fd49cdea10f94a13cfe35a77bbdd host/build.tcl
+e32ff2facd16b1b787cff89c0e6b75e2c0a19fe7 host/build.tcl
 d5a65f04366891461e58d38243b2b84148215586 host/c64_text.v
 4cdb8cd1053c835810d890651c2f9a5676e2aa13 host/c64u.xdc
 e010adf4a7d960bc0fbe6d3166595b79bc580b32 host/c64u_keyboard.v

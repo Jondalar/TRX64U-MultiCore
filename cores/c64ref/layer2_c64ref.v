@@ -414,7 +414,8 @@ module layer2 #(
     // The drive's IEC lines are released (1): the C64 and the board port keep talking through iec_bus_c64ref.
     wire  [2:0] drva_leds_n;
     wire        drva_irq_s, drv_io_nc_s, gcr_io_nc_s;
-    wire        drva_clk_o = 1'b1, drva_data_o = 1'b1;
+    assign drva_clk_o = 1'b1;                     // declared with the serial bus above
+    assign drva_data_o = 1'b1;
     c64ref_drive_stub dstub (
         .clk(cpu_clk),
         .in_bits({drv_io_rd, drv_io_wr, drv_io_addr, drv_io_wdata, drv_t16, drv_t4, drv_t1k, drv_halt_s,

@@ -183,7 +183,8 @@ if {[llength $rdy_nets] == 1} {
 # clocks there ([Place 30-410], 14 of 12). Layer 2 needs 59.5 tiles on the slim stand, 4.5 more than
 # it has outside X1Y0, so the UDP streams, Ethernet and the scaler (7 tiles, about 1,130 LUT) move
 # to layer 1 for this trial (streams: Alex leans to layer 1; Ethernet and scaler: trial choice).
-# Trial B: layer 2 is one cell, l2 (the reference core's layer 2, layer2_c64ref.v), with the 1541 drive (drive_l2.vhd), scaler and overlay.
+# Trial B: layer 2 is one cell, l2 (the reference core's layer 2, layer2_c64ref.v), with the 1541 drive (drive_l2.vhd), scaler and overlay
+# (since T283 D4 the reference core's drive and GCR are register stubs).
 set l2_cells [get_cells l2]
 puts "=== T79 trial A7: [llength $l2_cells] layer-2 cells: $l2_cells"
 create_pblock pb_l2
