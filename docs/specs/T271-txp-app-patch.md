@@ -183,7 +183,7 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
 - `bits`: one entry per FPGA, the IDCODE the bitstream writes and the SHA-256 of the whole `.bit` file, header included (D7).
 - `app_*`: the application record's size and SHA-256, load and entry 0x30000 (196608, D3), the commit it was built from (D10);
   at most 4 MiB (§5).
-- `esp_version`: the ESP32 firmware the application needs; the same or newer starts, older or unknown asks once (D2, D16).
+- `esp_version`: the ESP32 firmware the application needs; the same or newer starts, older asks once per module version (D2, D16); unknown asks only while the patch has no Y at all (D21).
   `esp_tested`: the version it was tested with, shown only (D8). No image hash (D19).
 - `base`: the vendor firmware it is built on, shown when no core fits (D10, D12).
 - What the host checks (#196 second review, points 2-4, 6): it refuses a file whose `app_size` is not the app record's length, whose
