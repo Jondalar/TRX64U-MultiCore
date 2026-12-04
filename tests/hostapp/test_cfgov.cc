@@ -98,7 +98,7 @@ int main()
     CHECK(hc_resolve(HCX_MENU, KEY_RIGHT) == HCA_CONFIG_LIST && hc_resolve(HCX_MENU, KEY_RETURN) == HCA_ENTRY_START);       // RETURN stays the plain start
     CHECK(hc_resolve(HCX_CFG, KEY_RETURN) == HCA_CONFIG_START && hc_resolve(HCX_CFG, KEY_LEFT) == HCA_BACK && hc_resolve(HCX_CFG, KEY_ESCAPE) == HCA_BACK);
     CHECK(hc_resolve(HCX_CFG, KEY_UP) == HCA_CURSOR_UP && hc_resolve(HCX_CFG, KEY_DOWN) == HCA_CURSOR_DOWN);
-    CHECK(hc_resolve(HCX_CFG, 'd') == HCA_CONFIG_DEFAULT && hc_resolve(HCX_CFG, 'D') == HCA_CONFIG_DEFAULT && hc_resolve(HCX_CFG, 'r') == HCA_CONFIG_RENAME);
+    CHECK(hc_resolve(HCX_CFG, 'a') == HCA_CONFIG_DEFAULT && hc_resolve(HCX_CFG, 'A') == HCA_CONFIG_DEFAULT && hc_resolve(HCX_CFG, 'd') == HCA_NONE && hc_resolve(HCX_CFG, 'r') == HCA_CONFIG_RENAME);
     CHECK(hc_resolve(HCX_CFG, KEY_DELETE) == HCA_CONFIG_DELETE && hc_resolve(HCX_CFG, KEY_BACK) == HCA_CONFIG_DELETE);
     CHECK(hc_act_by_name("config.list") == HCA_CONFIG_LIST && hc_act_by_name("config.start") == HCA_CONFIG_START && hc_act_by_name("config.rename") == HCA_CONFIG_RENAME);
     CHECK(hc_act_by_name("config.delete") == HCA_CONFIG_DELETE && hc_act_by_name("config.default") == HCA_CONFIG_DEFAULT);
@@ -142,7 +142,7 @@ int main()
     for (int i = 0; i < 10; i++) hc_cfgov_move(+1);
     CHECK(o.cur == 6 && hc_cfgov_on_safe());                                         // the last row is the safe one (T224 D1), after the 5 configs
 
-    // S9: D sets, D again clears; on Plain start it clears; the boot.cfg line carries it
+    // S9: A sets, A again clears; on Plain start it clears; the boot.cfg line carries it
     hc_cfgov_move(-1); hc_cfgov_move(-1);                                            // old (Zed, then old)
     g_saves = 0;
     CHECK(hc_cfgov_default() && g_saves == 1 && !strcmp(hc_cfg().e[0].defcfg, "old") && g_saved.find("|old\n") != std::string::npos);

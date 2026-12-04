@@ -28,7 +28,7 @@ bool configlist_add(ConfigList *l, const char *file, bool is_dir, bool legacy)
     char name[CONFIG_NAME_MAX + 1];
     memcpy(name, file, (size_t)(fl - el));
     name[fl - el] = 0;
-    if (!config_name_ok(name)) {
+    if (!config_name_ok(name) || config_name_patch(name)) {
         return false;
     }
     int at = configlist_find(l, name);

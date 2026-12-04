@@ -113,6 +113,8 @@ open(t + "/v2.cor", "wb").write(rebuild(dict(m, records=2)))
 open(t + "/nodesc.cor", "wb").write(rebuild(m, drop=(6,)))
 PY
 cc -c -Wall -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
+# T271: the files of the app patch tests: real .txp from tools/txp_pack.py, vendor-style firmware images and a large .cor made from the bitstreams the patches name, and the damaged ones
+python3 -I "$ROOT/tests/hostapp/mktxptest.py" "$T/txp"
 t_test_cor() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_cor" "$ROOT/tests/hostapp/test_cor.cc" "$HB/cor.cc" "$T/sha256.o" 2>&1 | head -30
   "$T/test_cor" "$T/good.cor" "$T/c2.cor" "$T/app.bin" "$T/h2.cor" "$T/short.cor"
@@ -227,7 +229,7 @@ cc_block test_webui t_test_webui
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_hostcore() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_hostcore"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -237,7 +239,7 @@ cc_block test_hostcore t_test_hostcore
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_browser_n() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_browser_n" "$ROOT/tests/hostapp/test_browser_n.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_browser_n"
   return 0
 }
@@ -246,11 +248,53 @@ cc_block test_browser_n t_test_browser_n
 # T198 (S2, S3, S9, S12, S15): the config overlay's state over a fake file system. No negative control (T174 D5.4: not a flash operation).
 t_test_cfgov() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_cfgov" "$ROOT/tests/hostapp/test_cfgov.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_cfgov"
   return 0
 }
 cc_block test_cfgov t_test_cfgov
+
+# T271 S1, S5-S7: the .txp reader (txp.cc) against the files of mktxptest.py; the real file of an outside author is read too when TXP_REAL names one (never in the repository)
+t_test_txp() {
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -o "$T/test_txp" "$ROOT/tests/hostapp/test_txp.cc" "$H/txp.cc" "$HB/cor.cc" "$T/sha256.o" 2>&1
+  "$T/test_txp" "$T/txp" ${TXP_REAL:+"$TXP_REAL"}
+  return 0
+}
+cc_block test_txp t_test_txp
+
+# T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
+# file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
+TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_fileops.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
+t_test_txp_host() {
+  c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
+  "$T/test_txp_host" "$T/txp"
+  return 0
+}
+cc_block test_txp_host t_test_txp_host
+txp_control() { cc_no_controls && return 0;   # name, file to mutate (one of the sources above), sed expression
+  local name="$1" file="$2" expr="$3" key srcs=() s
+  for s in "${TXH_SRC[@]}"; do srcs+=("$s"); done
+  key="$(cc_key hostapp "txp $name $file $expr" -- "${TXH_FLAGS[@]}" -- "$ROOT/tests/hostapp/test_txp_host.cc" "${srcs[@]}")"
+  cc_cached "$name" "$key" && return 0
+  sed -e "$expr" "$H/$file" > "$T/txp_$name.cc"
+  cmp -s "$T/txp_$name.cc" "$H/$file" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  local args=()
+  for s in "${srcs[@]}"; do if [ "$s" = "$H/$file" ]; then args+=("$T/txp_$name.cc"); else args+=("$s"); fi; done
+  c++ "${TXH_FLAGS[@]}" -w -o "$T/test_txp_$name" "$ROOT/tests/hostapp/test_txp_host.cc" "${args[@]}" 2>&1
+  if cc_exec "$T/rl_txp_$name" "$T/test_txp_$name" "$T/txp" > "$T/txp_$name.log" 2>&1; then
+    echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
+  fi
+  grep -q 'FAIL' "$T/txp_$name.log" || { echo "CONTROL $name: no red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c 'FAIL' "$T/txp_$name.log") check(s) red)"
+  cc_store "$name" "$key" "$T/rl_txp_$name"
+}
+# D16: the answer yes is written to /Flash/trx/txp.cfg; an answer no remembers nothing
+txp_control txp_ack_not_saved host_core_txp.cc 's|return ack_save() ? HCR_OK : HCR_SAVE_FAILED;|return HCR_OK;|'
+txp_control txp_ack_on_no host_core_txp.cc 's|if (!yes \|\| r < 0) {|if (r < 0) {|'
+# D7: the bitstream's SHA-256 is stored with the entry when the firmware is added; D12: deleting the file takes it out of the default of every core
+txp_control txp_hash_not_stored host_core_flow_fileops.cc 's|return add_entry(e, name, path, sha, size, 0, "firmware", old_name);|return add_entry(e, name, path, "", size, 0, "firmware", old_name);|'
+txp_control txp_delete_keeps_default host_core_flow_fileops.cc 's|hc_entry_defcfg(k, "");|(void)k;|'
 
 # T192 D23: the gate. hostui.cc changes no state outside host_core, acts on no key itself and carries no hand-written legend; what is not cut is the ledger.
 t_check_host_cut() {
@@ -276,7 +320,7 @@ cc_block test_webnet t_test_webnet
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
   c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

@@ -13,6 +13,7 @@
 
 static const FwKnown known_fw[] = {
     { "487a7d2104d6d32f61f33ca36a16439d947cd1b0eab75d5b1e78248de51bb58d", "Commodore", "64 Ultimate", "1.1.0" },     // c64u_v1.1.0.ue2
+    { "62fa562adf832d5f59b87b1e01d36f5aec0e803ac9a7f48c0682c1875f3a3d98", "Commodore", "64 Ultimate", "1.2.1" },     // update_1.2.1.ue2 (T271: the firmware PRKL patches)
     { "09f77e951b1be2f091c01c1a20d4817736442c05eb72dfe303698f00351bf828", "Gideon", "Ultimate firmware", "3.14" },     // update_v3.14.ue2
     { "7db93be62acf6d9876d1e21543b5239953881bb63ac9507e3c4f094b51b03dfa", "Gideon", "Ultimate firmware", "3.14d" },    // update_v3.14d.ue2
     { "4a05af5876edffdf8a90ab4ce3c140a2daa26fb85160203e1086ac411fb0f345", "Gideon", "Ultimate firmware", "3.12a" },    // update_v3.12a-15.ue2

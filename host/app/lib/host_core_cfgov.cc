@@ -3,6 +3,7 @@
 #include "host_core_flow_wifi.h"
 #include "host_core_flow.h"
 #include "listwin.h"
+#include "cfw.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -66,10 +67,18 @@ void setmsg(const char *m, int tone)
     g_ov.msgtone = tone;
 }
 
+int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2); }          // Plain start, configs, patches, the safe row (not for a foreign firmware)
+
 void window(void)
 {
-    listwin_fix(g_ov.cur, g_ov.l.n + 2, HC_CFGOV_ROWS, &g_ov.top);       // T209 D3: the same 2-row margin as the other lists
+    listwin_fix(g_ov.cur, rows_total(), HC_CFGOV_ROWS, &g_ov.top);       // T209 D3: the same 2-row margin as the other lists
 }
+
+// "<name> <version>" of the patch (D14): two versions side by side stay apart
+void patch_label(const HcTxp &p, char *out, int cap) { snprintf(out, (size_t)cap, "%s %s", p.ti.name, p.ti.version); }
+
+// The boot.cfg entry a path belongs to (a patch row needs the entry's bitstream hash); -1 when the file is not in the boot menu.
+int entry_of(const char *path, int entry) { return entry >= 0 ? entry : hc_in_menu(path); }
 
 void file_of(int k, char *out, int cap)
 {
@@ -93,12 +102,17 @@ void hc_cfgov_io(CmFs *cm, FoFs *fo)
 {
     g_cm = cm;
     g_fo = fo;
+    hc_txp_io(cm, fo);
     g_ncache = 0;
     g_gen++;
     memset(&g_ov, 0, sizeof(g_ov));
 }
 
-void hc_cfgov_forget(void) { g_gen++; }
+void hc_cfgov_forget(void)
+{
+    g_gen++;
+    hc_txp_forget();
+}
 
 int hc_cfgov_count(const char *cor_path)
 {
@@ -110,6 +124,7 @@ int hc_cfgov_count(const char *cor_path)
     static ConfigList l;
     char dir[200];
     int n = read_list(cor_path, dir, sizeof(dir), &l) ? l.n : 0;
+    n += hc_entry_patch_count(hc_in_menu(cor_path));      // T271: the patches the entry offers count with its configs
     int at = -1;
     for (int i = 0; i < g_ncache; i++) {
         if (!strcmp(g_cache[i].path, cor_path)) {
@@ -127,6 +142,12 @@ int hc_cfgov_count(const char *cor_path)
     g_cache[at].gen = g_gen;
     g_cache[at].seeded = false;
     return n;
+}
+
+int hc_cfgov_nconfigs(int entry, const char *cor_path)
+{
+    const int n = hc_cfgov_count(cor_path) - hc_entry_patch_count(entry);      // the count holds the patches the entry offers (the overlay lists them), the badge counts configs
+    return n < 0 ? 0 : n;
 }
 
 bool hc_cfgov_peek(const char *cor_path, int *n)
@@ -175,7 +196,7 @@ bool hc_cfgov_recount_step(int *idx, bool *changed)
             static ConfigList l;
             char dir[200];
             const bool ok = read_list(g_cache[i].path, dir, sizeof(dir), &l);
-            const int n = ok ? l.n : 0;
+            const int n = (ok ? l.n : 0) + hc_entry_patch_count(k);
             g_cache[i].seeded = false;
             *idx = k;
             *changed = n != g_cache[i].n;
@@ -193,6 +214,17 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
     read_list(cor_path, o.dir, sizeof(o.dir), &o.l);         // T224 D1: a core with no config (or no folder) opens too, the last row is the rescue start
     o.open = true;
     o.entry = entry;
+    o.fw = cfw_is_name(cor_path);
+    {
+        HcPatchRow pr[HC_TXP_ROWS];                          // T271 D12: the registered patches this entry's bitstream fits
+        int np = hc_entry_patches(entry_of(cor_path, entry), pr, HC_TXP_ROWS);
+        for (int k = 0; k < np; k++) {
+            o.prow[o.np] = (uint8_t)pr[k].reg;
+            o.pgrey[o.np] = pr[k].grey;
+            snprintf(o.pwhy[o.np], sizeof(o.pwhy[0]), "%s", pr[k].why);
+            o.np++;
+        }
+    }
     o.browse = browse;
     snprintf(o.path, sizeof(o.path), "%s", cor_path);
     snprintf(o.title, sizeof(o.title), "%s", title);
@@ -203,7 +235,12 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
         snprintf(o.def, sizeof(o.def), "%s", hc_cfg().e[entry].defcfg);
     }
     int d = o.def[0] ? configlist_find(&o.l, o.def) : -1;
-    o.cur = d >= 0 ? d + 1 : 0;                         // D14: the cursor opens on the default config, else on "Plain start"
+    for (int k = 0; d < 0 && hc_txp_defcfg(o.def) && k < o.np; k++) {
+        if (!o.pgrey[k] && !strcasecmp(hc_txp(o.prow[k]).file, hc_txp_defcfg_file(o.def))) {
+            d = o.l.n + k;
+        }
+    }
+    o.cur = d >= 0 ? d + 1 : 0;                         // D14: the cursor opens on the default config (or patch), else on "Plain start"
     g_ov = o;
     window();
     return true;
@@ -226,7 +263,7 @@ void hc_cfgov_move(int dir)
     hc_cfgov_disarm();
     g_ov.msg[0] = 0;
     int c = g_ov.cur + dir;
-    if (c >= 0 && c <= g_ov.l.n + 1) {
+    if (c >= 0 && c <= rows_total() - 1) {
         g_ov.cur = c;
     }
     if (hc_cfgov_on_safe()) {
@@ -235,8 +272,20 @@ void hc_cfgov_move(int dir)
     window();
 }
 
-const char *hc_cfgov_cur_name(void) { return g_ov.cur > 0 && g_ov.cur <= g_ov.l.n ? g_ov.l.name[g_ov.cur - 1] : ""; }
-bool hc_cfgov_on_safe(void) { return g_ov.open && g_ov.cur == g_ov.l.n + 1; }
+void hc_cfgov_say(const char *msg, int tone) { setmsg(msg, tone); }
+bool hc_cfgov_on_patch(void) { return g_ov.open && g_ov.cur > g_ov.l.n && g_ov.cur <= g_ov.l.n + g_ov.np; }
+bool hc_cfgov_patch_grey(void) { return hc_cfgov_on_patch() && g_ov.pgrey[g_ov.cur - 1 - g_ov.l.n]; }
+
+const char *hc_cfgov_cur_name(void)
+{
+    static char pn[CONFIG_NAME_MAX + 1];
+    if (hc_cfgov_on_patch()) {
+        snprintf(pn, sizeof(pn), "@%s", hc_txp(g_ov.prow[g_ov.cur - 1 - g_ov.l.n]).file);
+        return pn;
+    }
+    return g_ov.cur > 0 && g_ov.cur <= g_ov.l.n ? g_ov.l.name[g_ov.cur - 1] : "";
+}
+bool hc_cfgov_on_safe(void) { return g_ov.open && !g_ov.fw && g_ov.cur == g_ov.l.n + g_ov.np + 1; }
 
 bool hc_cfgov_default(void)
 {
@@ -244,6 +293,12 @@ bool hc_cfgov_default(void)
     int e = g_ov.entry;
     if (e < 0) {
         setmsg("Add the core to the boot menu first (F3, A), then it can have an auto config.", HCT_WARN);
+        return false;
+    }
+    if (hc_cfgov_patch_grey()) {                         // S5: a patch that does not fit cannot be the default
+        char m[96];
+        snprintf(m, sizeof(m), "This patch cannot be the auto config: %s.", g_ov.pwhy[g_ov.cur - 1 - g_ov.l.n]);
+        setmsg(m, HCT_WARN);
         return false;
     }
     const char *nm = hc_cfgov_cur_name();
@@ -267,6 +322,10 @@ bool hc_cfgov_default(void)
 
 int hc_cfgov_delete(void)
 {
+    if (hc_cfgov_on_patch()) {                           // D12: a patch is removed by deleting its file in the File Browser (F3), nowhere else
+        setmsg("A patch goes by deleting its file in the File Browser (F3).", HCT_MUTED);
+        return 0;
+    }
     if (g_ov.cur == 0 || hc_cfgov_on_safe()) {
         setmsg(g_ov.cur == 0 ? "\"Plain start\" is not a config." : "\"Boot safe graphics mode\" is not a config.", HCT_MUTED);
         return 0;
@@ -310,11 +369,11 @@ int hc_cfgov_delete(void)
 bool hc_cfgov_rename(const char *to)
 {
     hc_cfgov_disarm();
-    if (g_ov.cur == 0 || hc_cfgov_on_safe()) {
+    if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_patch()) {
         return false;
     }
     int k = g_ov.cur - 1;
-    const char *why = config_name_why(to);
+    const char *why = config_name_patch(to) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(to);
     if (why[0]) {
         setmsg(why, HCT_WARN);
         return false;
@@ -359,6 +418,16 @@ bool hc_cfgov_exists(const char *cor_path, const char *name)
 {
     static ConfigList l;
     char d[200];
+    if (hc_txp_defcfg(name)) {                           // T271: "@<file>" is a patch the entry offers (it fits), not a config
+        HcPatchRow pr[HC_TXP_ROWS];
+        const int np = hc_entry_patches(hc_in_menu(cor_path), pr, HC_TXP_ROWS);
+        for (int k = 0; k < np; k++) {
+            if (!pr[k].grey && !strcasecmp(hc_txp(pr[k].reg).file, hc_txp_defcfg_file(name))) {
+                return true;
+            }
+        }
+        return false;
+    }
     return read_list(cor_path, d, sizeof(d), &l) && configlist_find(&l, name) >= 0;
 }
 
@@ -367,15 +436,47 @@ bool hc_cfgov_cycle(const char *cor_path, const char *cur, int dir, char *out, i
     static ConfigList l;
     char d[200];
     out[0] = 0;
-    if (!read_list(cor_path, d, sizeof(d), &l) || l.n == 0) {
+    read_list(cor_path, d, sizeof(d), &l);
+    HcPatchRow pr[HC_TXP_ROWS];
+    const int np = hc_entry_patches(hc_in_menu(cor_path), pr, HC_TXP_ROWS);
+    int usable[HC_TXP_ROWS], nu = 0;                                 // T271: the patches that fit step too; a greyed one cannot be the default
+    for (int k = 0; k < np; k++) {
+        if (!pr[k].grey) {
+            usable[nu++] = pr[k].reg;
+        }
+    }
+    if (l.n + nu == 0) {
         return false;
     }
-    int at = cur && cur[0] ? configlist_find(&l, cur) + 1 : 0;      // 0 = none; a default whose file is gone reads as none
-    at = (at + dir + l.n + 1) % (l.n + 1);
-    if (at > 0) {
+    int at = 0;                                                      // 0 = none; a default whose file is gone reads as none
+    if (cur && cur[0]) {
+        const int ci = configlist_find(&l, cur);
+        if (ci >= 0) {
+            at = ci + 1;
+        } else if (hc_txp_defcfg(cur)) {
+            for (int k = 0; k < nu; k++) {
+                if (!strcasecmp(hc_txp(usable[k]).file, hc_txp_defcfg_file(cur))) {
+                    at = l.n + k + 1;
+                }
+            }
+        }
+    }
+    at = (at + dir + l.n + nu + 1) % (l.n + nu + 1);
+    if (at > 0 && at <= l.n) {
         snprintf(out, (size_t)cap, "%s", l.name[at - 1]);
+    } else if (at > l.n) {
+        snprintf(out, (size_t)cap, "@%s", hc_txp(usable[at - l.n - 1]).file);
     }
     return true;
+}
+
+void hc_cfgov_badge_fw(int n, char *out, int cap)
+{
+    if (n <= 0) {
+        out[0] = 0;
+    } else {
+        snprintf(out, (size_t)cap, n == 1 ? "%d patch" : "%d patches", n);
+    }
 }
 
 void hc_cfgov_badge(int n, char *out, int cap)
@@ -392,7 +493,7 @@ void hc_cfgov_pick(HcWifiPick *p)
     memset(p, 0, sizeof(*p));
     p->cfgov = true;
     snprintf(p->title, sizeof(p->title), "%s - start with", g_ov.title);
-    int total = g_ov.l.n + 2;
+    int total = rows_total();
     const char *slash = strrchr(g_ov.path, '/');
     char who[64] = "";                                   // from the File Browser the sub text names the file that RETURN starts
     if (g_ov.browse) {
@@ -404,6 +505,12 @@ void hc_cfgov_pick(HcWifiPick *p)
     if (total > HC_CFGOV_ROWS) {
         snprintf(p->sub, sizeof(p->sub), "%s%d configs   %d-%d of %d", who, g_ov.l.n, g_ov.top + 1,
                  g_ov.top + HC_CFGOV_ROWS < total ? g_ov.top + HC_CFGOV_ROWS : total, total);
+    } else if (g_ov.np > 0) {                                                       // T271: "2 configs   2 patches" / "2 patches"
+        char cn[24] = "";
+        if (g_ov.l.n > 0) {
+            snprintf(cn, sizeof(cn), "%d %s   ", g_ov.l.n, g_ov.l.n == 1 ? "config" : "configs");
+        }
+        snprintf(p->sub, sizeof(p->sub), "%s%s%d %s", who, cn, g_ov.np, g_ov.np == 1 ? "patch" : "patches");
     } else if (g_ov.l.n == 0) {
         snprintf(p->sub, sizeof(p->sub), "%sNo configs yet", who);
     } else {
@@ -415,8 +522,18 @@ void hc_cfgov_pick(HcWifiPick *p)
         HcWifiItem &it = p->item[n];
         if (r == 0) {
             snprintf(it.a, sizeof(it.a), "Plain start");
-        } else if (r == g_ov.l.n + 1) {
+        } else if (r > g_ov.l.n + g_ov.np) {
             snprintf(it.a, sizeof(it.a), "Boot safe graphics mode");
+        } else if (r > g_ov.l.n) {                                                  // T271 D12, D14: a patch row, by its manifest's name and version
+            const int k = r - 1 - g_ov.l.n;
+            const HcTxp &t = hc_txp(g_ov.prow[k]);
+            patch_label(t, it.a, sizeof(it.a));
+            it.patch = g_ov.pgrey[k] ? 2 : 1;
+            snprintf(it.b, sizeof(it.b), "%s", g_ov.pgrey[k] ? g_ov.pwhy[k] : "Patch");      // the badge: "Patch", or why it is greyed
+            if (!g_ov.pgrey[k] && hc_txp_defcfg(g_ov.def) && !strcasecmp(hc_txp_defcfg_file(g_ov.def), t.file)) {
+                snprintf(it.c, sizeof(it.c), "auto");
+                it.ctone = HCT_HOST;
+            }
         } else {
             snprintf(it.a, sizeof(it.a), "%s", g_ov.l.name[r - 1]);
             if (g_ov.def[0] && !strcmp(g_ov.def, g_ov.l.name[r - 1])) {

@@ -117,7 +117,7 @@ int hc_ui_ctx(void)
     }
     switch (v.view) {
     case HCV_MENU: return HCX_MENU;
-    case HCV_BROWSE: return hc_fo_replace_pending() ? HCX_BROWSE_ASK : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
+    case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
     case HCV_SET: return v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
     case HCV_NET: return HCX_NET;
@@ -483,7 +483,7 @@ void hc_ui_cfgov_draw(bool fresh)
     if (g_env.wifi && g_env.wifi->draw_pick && hc_cfgov_is_open()) {
         HcWifiPick p;
         hc_cfgov_pick(&p);
-        p.keys = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() ? HCF_CFG_PLAIN : HCF_CFG);
+        p.keys = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
 }
@@ -523,7 +523,7 @@ void cfgov_open(int ctx, HcUiResult *res)
             *dot = 0;
         }
     }
-    if (cfw_is_name(path)) {                         // T223 D4: a large .cor takes configs through the start file; a foreign firmware has no hand-over
+    if (cfw_is_name(path) && !(entry >= 0 && hc_entry_patch_count(entry) > 0)) {      // T223 D4: a large .cor takes configs through the start file; a foreign firmware has no hand-over, and no overlay unless a patch fits it (T271)
         return;
     }
     if (hc_cfgov_open(path, title, entry, ctx != HCX_MENU)) {
@@ -556,7 +556,7 @@ bool cfgov_input(int act, HcUiResult *res)
         }
         break;
     case HCA_CONFIG_RENAME:
-        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe()) {
+        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_patch()) {
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
@@ -567,6 +567,13 @@ bool cfgov_input(int act, HcUiResult *res)
         snprintf(path, sizeof(path), "%s", o.path);
         snprintf(name, sizeof(name), "%s", hc_cfgov_cur_name());
         const bool safe = hc_cfgov_on_safe();
+        if (hc_cfgov_patch_grey()) {                  // S5: a patch that does not fit starts nothing; the row says why
+            hc_cfgov_say("This patch does not fit the firmware: it cannot be started.", HCT_WARN);
+            hc_ui_cfgov_draw(false);
+            res->redraw = true;
+            g_changed = true;
+            return true;
+        }
         char title[96];
         snprintf(title, sizeof(title), "%s", o.title);
         cfgov_close();
@@ -756,7 +763,8 @@ void hc_ui_input(int k, HcUiResult *res)
             }
         }
         break;
-    case HCX_BROWSE_ASK:                                  // T139: the question "replace the file that is there?"
+    case HCX_BROWSE_ASK:
+    case HCX_BROWSE_ASK_REG:                                  // T139: the question "replace the file that is there?"
         hc_fo_replace_drop();
         if (g_env.ask) {
             g_env.ask(g_env.ctx, "", 0, 0);
@@ -803,7 +811,12 @@ void hc_ui_input(int k, HcUiResult *res)
                 hc_ui_browse_add();
             }
         } else if (act == HCA_BROWSE_CONVERT) {
-            if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && cfw_is_name(path)) {     // T137: only a .cfw/.ue2
+            if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_txp_name(v.bl[v.bsel].name)) {     // T271 D12: P registers a .txp
+                hc_fo_register_txp(*g_env.fo, path);
+                hc_ui_changed();
+                res->redraw = true;
+                g_changed = true;
+            } else if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_bundle(path, sizeof(path)) && cfw_is_name(path)) {     // T137: only a .cfw/.ue2
                 g_env.flow(g_env.ctx, HUF_CONVERT, path, 0);
             }
         } else if (act == HCA_BROWSE_RESTORE) {

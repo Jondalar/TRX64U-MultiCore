@@ -427,8 +427,8 @@ int configs_cached(CoreCtx *c, const ConfigList **out)
 
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen)
 {
-    if (!config_name_ok(name)) {
-        snprintf(msg, msglen, "%s", config_name_why(name));
+    if (!config_name_ok(name) || config_name_patch(name)) {
+        snprintf(msg, msglen, "%s", config_name_ok(name) ? "A config name cannot be @<file>.txp (a patch)." : config_name_why(name));
         return 1;
     }
     char dir[300], path[330];

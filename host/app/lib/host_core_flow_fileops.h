@@ -11,6 +11,7 @@
 #include "cor.h"
 #include "cfw.h"
 #include "coremaint.h"
+#include "txp.h"
 
 // The screen's side of the file operations. Every function gets `ctx`; the notes go through base->note (tone = HcTone).
 struct HcFoEnv {
@@ -43,9 +44,13 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);    
 bool hc_fo_pick_move(void);                                                         // the pick copies or moves
 const char *hc_fo_pick_back(void);                                                  // the folder the browser comes back to
 int hc_fo_pick_bsel(void);                                                          // ... and the row
+bool hc_fo_replace_is_reg(void);                                                    // T271: ... and it is the registering of a .txp
 bool hc_fo_replace_pending(void);                                                   // the question "replace?" waits
 void hc_fo_replace_drop(void);                                                      // the question is answered or gone
 void hc_fo_replace_run(const HcFoEnv &e);                                           // the answer is yes
+
+// ---- register a .txp (T271) ----
+void hc_fo_register_txp(const HcFoEnv &e, const char *path);                        // P on a .txp: checks it, copies it to /SD/patches, says which cores offer it
 
 // ---- delete ----
 // 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.

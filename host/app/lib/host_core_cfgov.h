@@ -8,6 +8,7 @@
 #include "configlist.h"
 #include "coremaint.h"
 #include "fileops.h"
+#include "host_core_txp.h"
 
 #define HC_CFGOV_ROWS 8                                  // D11: rows visible in the overlay, the rest scrolls
 
@@ -20,7 +21,12 @@ struct HcCfgOv {
     char title[96];
     ConfigList l;
     char def[CONFIG_NAME_MAX + 1];                       // the default config of the entry ("" = none)
-    int cur;                                             // 0 = "Plain start", 1..l.n = config cur-1, l.n + 1 = "Boot safe graphics mode" (T224 D1)
+    bool fw;                                             // T271: a foreign firmware (.cfw/.ue2): no configs, and no safe-graphics row (nothing is handed over to it)
+    int np;                                              // T271 D12: the patch rows, after the configs: the registered .txp that fit the entry's bitstream, and the one that is its default but no longer fits
+    uint8_t prow[HC_TXP_ROWS];                           // the patch's index in the registry
+    bool pgrey[HC_TXP_ROWS];                             // D5: it no longer fits: greyed with its reason, neither starts nor is the default
+    char pwhy[HC_TXP_ROWS][64];
+    int cur;                                             // 0 = "Plain start", 1..l.n = config cur-1, then the np patches, then (not for a foreign firmware) "Boot safe graphics mode" (T224 D1)
     int top;                                             // first visible row
     int ask;                                             // 1: delete is armed (the second DEL deletes)
     char msg[96];
@@ -32,6 +38,7 @@ void hc_cfgov_io(CmFs *cm, FoFs *fo);
 
 // The number of configs of a core (the badge, `configs: n` of the status). One directory read per generation and path (S15); hc_cfgov_forget() starts a new generation.
 int hc_cfgov_count(const char *cor_path);
+int hc_cfgov_nconfigs(int entry, const char *cor_path);            // T271: hc_cfgov_count without the patches the entry offers: what a large .cor's "N configs" badge shows
 void hc_cfgov_forget(void);
 // T229 Q3: the cached count (peek), a count out of the row cache is put back (seed). The first frame shows it; recount_step then lists the folders of one seeded
 // core (one unit, called by the main loop when it has nothing else to read) and says which boot.cfg entry it was and whether the count changed.
@@ -46,7 +53,10 @@ const HcCfgOv &hc_cfgov(void);
 bool hc_cfgov_is_open(void);
 
 void hc_cfgov_move(int dir);                              // UP / DOWN; the window follows
-const char *hc_cfgov_cur_name(void);                     // "" on "Plain start" and on the safe row
+const char *hc_cfgov_cur_name(void);                     // "" on "Plain start" and on the safe row; "@<file>" on a patch row (the name a start and the default take, T271)
+bool hc_cfgov_on_patch(void);                            // T271: the cursor is on a patch row
+void hc_cfgov_say(const char *msg, int tone);            // the overlay's message line
+bool hc_cfgov_patch_grey(void);                          // ... and it does not fit the entry's firmware any more
 bool hc_cfgov_on_safe(void);                             // T224 D1: the cursor is on the last row, "Boot safe graphics mode"
 // D: the config under the cursor becomes the default of the entry (again: no default); on "Plain start": no default. HCR_*-like: true when changed.
 bool hc_cfgov_default(void);
@@ -65,6 +75,8 @@ void hc_cfgov_pick(HcWifiPick *p);
 bool hc_cfgov_exists(const char *cor_path, const char *name);   // T198 S13: the core has a config of that name (configs/ or the legacy media/)
 bool hc_cfgov_cycle(const char *cor_path, const char *cur, int dir, char *out, int cap);
 
+// The text of the badge on a core row: "" for none, else "3 configs" / "1 config"; a foreign firmware's count is patches only ("2 patches").
+void hc_cfgov_badge_fw(int n, char *out, int cap);
 // The text of the badge on a core row: "" for none, else "3 configs" / "1 config".
 void hc_cfgov_badge(int n, char *out, int cap);
 

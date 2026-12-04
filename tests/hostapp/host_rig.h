@@ -85,6 +85,7 @@ static uint16_t *fb = fbs[0];        // the buffer the layer would show (flush o
 static uint32_t rig_tick_steps(void) { static uint32_t t; return t += 50; }
 static uint32_t (*rig_tick)(void) = rig_tick_steps;
 static void (*rig_on_frame)(void) = nullptr;
+void (*g_bench_wait_hook)(void) = nullptr;
 extern "C" uint32_t now_zero_tick(void) { return rig_tick(); }
 uint32_t g_bench_ticks;               // see stub/task.h
 static uint32_t g_key_gap_ms;         // the time that passes before each key the bench hands over
@@ -247,8 +248,16 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
     return n;
 }
 static bool g_loadback;              // T139: boot.cfg reads back what the host saved last
+std::string g_txp_ack;                                 // T271: /Flash/trx/txp.cfg, the pairs the person answered yes to (kept in memory: the tree stays as mktree.py made it)
+bool g_txp_ack_set;
 int hostfs_load(const char *path, char *buf, int max)
 {
+    if (!strcmp(path, "/Flash/trx/txp.cfg")) {
+        if (!g_txp_ack_set) return -1;
+        int n = (int)g_txp_ack.size() < max ? (int)g_txp_ack.size() : max;
+        memcpy(buf, g_txp_ack.data(), n);
+        return n;
+    }
     if (!strcmp(path, MR_PATH)) {
         if (g_rows.empty()) return -1;
         int n = (int)g_rows.size() < max ? (int)g_rows.size() : max;
@@ -300,6 +309,11 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
         g_rep_text.assign((const char *)buf, len);
         g_rep_name = name;
         g_rep_saves++;
+        return true;
+    }
+    if (!strcmp(name, "txp.cfg")) {
+        g_txp_ack.assign((const char *)buf, len);
+        g_txp_ack_set = true;
         return true;
     }
     if (!strcmp(name, MR_FILE)) {
@@ -494,13 +508,15 @@ void core_jump(const CorInfo *) { exit(1); }
 static char g_legacy_path[256];
 static int g_legacy_calls;
 static bool g_legacy_verify;
+static char g_legacy_patch[256];                  // T271: the patch path the last firmware start brought ("" = none)
 // T152: with g_legacy_ok the stage succeeds and the jump is recorded - it returns to the bench by an exception (the real one never returns)
 static bool g_legacy_ok;
 struct JumpReached { };
 static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, bool)
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, bool, const char *patch)
 {
     snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
+    snprintf(g_legacy_patch, sizeof(g_legacy_patch), "%s", patch ? patch : "");
     g_legacy_calls++;
     g_legacy_verify = verify;
     if (g_legacy_ok) {
@@ -545,6 +561,15 @@ bool esp_power_cycle(const char **why)
         return false;
     }
     return true;
+}
+// T271 D2: the version the ESP32 module reports; a scenario sets what it answers
+static bool g_esp_ver_ok = true;
+static uint16_t g_esp_ver_major = 1, g_esp_ver_minor = 14;
+bool esp_module_version(uint16_t *major, uint16_t *minor)
+{
+    *major = g_esp_ver_major;
+    *minor = g_esp_ver_minor;
+    return g_esp_ver_ok;
 }
 void legacy_jump(const LegacyPlan *)
 {

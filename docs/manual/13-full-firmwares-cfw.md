@@ -64,7 +64,7 @@ pre-header that names it. The host takes both. MultiCore stays installed: you do
 | B. Package the file | **F3**, select the file, **P** (9.5). | A large `.cor` in `<medium>/cores/` with the badge `foreign`. It starts like a core, without the question of 13.2.4 |
 | C. Flash it, then install MultiCore again | Start the entry of the old firmware, run the updater of the new file there, then install MultiCore again (chapter 2) | The installer keeps the new firmware as a `.cor` with the badge `backup`, named after vendor and version, for example `commodore-120.cor` (2.4.4) |
 
-13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F5**, select it, **D** (6.2). With direct boot on (4.7) the
+13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F5**, select it, **A** (6.2). With direct boot on (4.7) the
 host menu does not show.
 
 13.6.4 Way C needs `Protect Flash from updates` off (8.5): with it on, the updater of the firmware cannot write the host area.

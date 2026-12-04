@@ -17,6 +17,7 @@ enum { NS_RADIO, NS_DHCP, NS_IP, NS_MASK, NS_GW, NS_DNS, NS_N };   // the rows o
 struct HcWifiItem {                                                // one row: SSID | authentication | signal; the choice list has the first only
     char a[40], b[56], c[16];
     uint8_t ctone;                                                 // HcTone of c
+    uint8_t patch;                                                 // T271: 1 = a patch row (badge "Patch" in b), 2 = greyed (b is the reason); 0 = a config
 };
 
 struct HcWifiPick {                                                // the pick list (access points, authentication)

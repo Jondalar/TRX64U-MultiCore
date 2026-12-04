@@ -26,3 +26,9 @@ bool esp_power_cycle(const char **why)
     }
     return true;
 }
+
+bool esp_module_version(uint16_t *major, uint16_t *minor)
+{
+    char name[34];
+    return wifi_detect(major, minor, name, sizeof(name)) == pdTRUE;
+}

@@ -19,7 +19,7 @@ page browse|File Browser|UP/DOWN select    RETURN open    F format as exFAT    V
   kv 3|Access||
   kv 4|Format|needs a medium|
   msg|RETURN opens it|muted
-page edit|Edit menu|UP/DOWN select    +/- move    D auto    C rename    DEL twice removes
+page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twice removes
   auto|Auto: TRX64 Ultimate (C64)
   menu|Menu: /Flash/boot.cfg
   pos|
