@@ -152,13 +152,13 @@ No code for a change that has no spec section to point at; a one-line fix points
   - The Atari XL OS and BASIC, so the benches can boot a real machine (Alex, 2026-10-14), and the disk images for benches (Alex,
     2026-10-29): both are in the private side repository (T239.1 D5), never here.
   - The SNES core embeds the 64-byte SPC700 boot ROM as MiSTer does (Alex, 2026-10-29, T142 Q3: "Ja machen wir").
-  - Gideon's application links the C64 BASIC ROM (SID player and monitor: `filetype_sid.cc:21`, `u64_memory_backend.cc:9`) and the MOD
-    player cartridge `module.bin` (`environment.mk:79`), as his firmware does, so `trx64g.cor` carries both (Alex, 2026-11-19: "That is
-    in Gideon's FW too, we still force the user to install a ROM!", translated). `trx64u.cor` is TRX64-Ultimate's file (T239.3 D21, P1-8): this package takes it
-    by the sha256 of its pin and changes no byte. The CI pre-release carries both as well (T239.1 D43, Alex, translated: "They may
-    go in! Rule changed. My decision."), and `trx64g.cor` the part of the C64 character ROM that Gideon's application holds (T239.1
-    D44, Alex: "Erlauben"), `trx64u.cor` the window of it that its Timewarp font holds (T261 D9, Alex 2026-11-25, translated: "The C64
-    ROMs are everywhere on the net, at Gideon and VICE etc. Just carry on with it"); the ROM check of a CI package lets no other ROM through.
+  - The TRX64 files `trx64u.cor` and `trx64uk.cor` are TRX64-Ultimate's: this package takes each by the sha256 of its pin and changes no byte
+    (T239.3 D21, P1-8; T285 D2). The CI pre-release carries them (T239.1 D43, Alex, translated: "They may go in! Rule changed. My decision.").
+    The earlier exceptions for `trx64g.cor` (Gideon's application with the BASIC ROM, the MOD player cartridge and the character ROM, T239.1 D44) ended
+    when it left the package (T285 D1, Alex 2026-12-04, translated: "trx64g is out from now on"): no `.cor` carries a ROM or `module.bin` now, no line of
+    `ci/private.txt` has a `cor=` tag, and the ROM check of a CI package lets no ROM through. Measured 2026-12-04 with `tools/check_public_tree.py
+    --allow-trx --files` on the pinned files: neither `trx64u.cor` (`fw-main-fde82e26`) nor `trx64uk.cor` holds a window of the character ROM or of any
+    other private file, so T261 D9's window needs no exception today; a build that does carry one needs Alex's decision first (T285 D3).
 - Name is "TRX64", never "TREX64".
 
 ## Generic app, no per-core code (T192 D24, T213 D4)
@@ -169,7 +169,7 @@ the spec ref and Alex's decision. Every agent brief that touches `coreapp/` or `
 
 ## Where things are
 - Who owns which block (host vs core vs Gideon's stock set, and what a vanilla core can be): `docs/layering-map.md`.
-- Contract with TRX64-Ultimate (who builds the trx64u/trx64g .cor, the hand-over page, where settings go):
+- Contract with TRX64-Ultimate (who builds the trx64u/trx64uk .cor, the hand-over page, where settings go):
   `docs/contracts/trx64u-firmware-handover.md`, the same text there; change only with both sides.
 - Decisions, how Alex works, pitfalls: `.claude/context.md` (private overlay) — a maintainer session reads it before asking him
   anything, and greps `docs/specs/` before asking a second time.

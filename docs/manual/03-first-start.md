@@ -81,6 +81,6 @@ of `trx64u` has the row `Analog video mode`. With every other core the analogue 
 3.7.1 In the menu of a core on the common application: **F8** System (on the C64 keyboard **SHIFT** + **F7**), `Return to host menu`. No power
 cycle is needed. The core first writes its media back; a medium that cannot be written back keeps the core. The entry is there only when the core application finds the ICAP loader of the host (the board has the loader for it). If it is not on the System page, use 3.7.2.
 
-3.7.2 A core without this entry (the TRX64 cores `trx64u` and `trx64g`): switch the power off and on (11.2.4). Hold **C=** to get the menu.
+3.7.2 A core without this entry (the TRX64 cores `trx64u` and `trx64uk`): switch the power off and on (11.2.4). Hold **C=** to get the menu.
 
 3.7.3 A full firmware (`.cfw`) replaces the host until the next power cycle (13.2).

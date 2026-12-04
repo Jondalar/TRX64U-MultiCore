@@ -6,7 +6,7 @@
 
 > **NOTE.** We do not point to download or archive sites for ROM images. Only the legal sources in 12.3 are named.
 
-12.1.2 The C64 cores (`trx64u.cor`, `trx64g.cor`) use the ROMs that are already in the board's flash (`/flash/roms`). Nothing to bring for them. `trx64u.cor` copies
+12.1.2 The C64 cores (`trx64u.cor`, `trx64uk.cor`) use the ROMs that are already in the board's flash (`/flash/roms`). Nothing to bring for them. `trx64u.cor` copies
 them from the flash into its own folder `cores/trx64u/roms/` at its first start (12.2.3); the flash itself is never written.
 
 ## 12.2 Where the files go
@@ -47,7 +47,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 
 | Core | Folder (beside `<name>.cor`) | Files | Needed |
 |---|---|---|---|
-| TRX64 (`trx64u.cor`, `trx64g.cor`) | the board's flash `/flash/roms` (`trx64u.cor`: copied into `cores/trx64u/roms/`) | Kernal 8,192, Basic 8,192, Char 4,096 bytes | Already on the board |
+| TRX64 (`trx64u.cor`, `trx64uk.cor`) | the board's flash `/flash/roms` (`trx64u.cor`: copied into `cores/trx64u/roms/`) | Kernal 8,192, Basic 8,192, Char 4,096 bytes | Already on the board |
 | VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin` | All three; the drive ROM and JiffyDOS are optional |
 | Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the drive ROM is optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |

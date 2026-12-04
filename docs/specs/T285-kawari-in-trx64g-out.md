@@ -1,6 +1,6 @@
 # T285 — The package carries TRX64 Kawari (`trx64uk.cor`) and no longer carries `trx64g.cor`
 
-**Status:** PROPOSED (2026-12-04, Alex).
+**Status:** BUILDING (2026-12-04, Alex; branch t285 built, S1/S4 wait for the CI package run, S5 for the board).
 **Repo:** TRX64U-MultiCore — the import pins (`release/imports/`), the import and package code (`ci/imports.py`, `ci/collect.sh`,
 `ci/package.sh`, `ci/promote.py`, the ROM check), their tests, the documentation and the wiki page Cores. The Kawari core itself is
 built and released in `Jondalar/TRX64-Ultimate-Kawari`; nothing of it is built here.
@@ -53,4 +53,22 @@ next release: "Then do that for Kawari. And trx64g is out from now on."
 
 ## §5 Build notes
 
-(filled in while building)
+- **Pin.** `release/imports/trx64uk.pin`, release form: `RELEASE=uk-v0.2.1-137d86a0`, `COR_FILE=trx64uk.cor`, `COR_SIZE=3637259`, `COR_SHA256=3fd5158d...1864`
+  (downloaded from `Jondalar/trx64mc-builds` and measured 2026-12-04: `shasum -a 256` and `wc -c` equal the pin; the release's `trex_crt.u2a` is 89,045 bytes with
+  SHA-256 `4992891b...3c76`, the one in the `trx64u` pin, so no U2A). `ci/imports.py names` lists `imp-trx64u-*` and `imp-trx64uk-*`, `ci/imports.py u2a` lists only
+  `trex_crt.u2a`. `release.txt`: `trx64uk keep`. `ci/imports.py`, `collect.sh`, `package.sh`, `fetch_bits.py`, `order.py`, `promote_package.py` are generic over the pins:
+  only their comments named trx64g.
+- **ROM check (D3, S4).** `python3 -I tools/check_public_tree.py --allow-trx --files trx64uk.cor` (and the same on the pinned `trx64u.cor`, `fw-main-fde82e26`): clean,
+  both without the flag too. Control: the same file with the first 1,000 bytes of the character ROM appended is refused (`holds roms/characters.901225-01.bin`). So
+  `trx64uk.cor` carries no window of any private file, and neither does the pinned `trx64u.cor`: no exception is added. The old exception was a `cor=trx64g.cor` tag
+  on `basic`, `characters` and `module.bin` in `ci/private.txt` (`COR_ALLOWED` of `tools/check_public_tree.py`); the code never listed `trx64u.cor`, so T261 D9's window
+  was not wired. `COR_ALLOWED` is empty now, the tags are out of `ci/private.txt`, and a `.cor` that carries any of the three is refused.
+- **trx64g out (S2, S3).** `release/imports/trx64g.pin` and the `trx64g strip` line deleted; the package, collect, fetch, order, imports, prerelease and release-notes
+  texts name trx64u and trx64uk; `tools/release_notes_mc.py` no longer writes the "exceptions are inside the TRX64 files" paragraph. `tools/test_promote_package.py`
+  and `ci/test_entry_names.py` use trx64uk as the second import (the fixture keeps a `strip` policy so the mechanism stays tested; the repository's policy test
+  expects `keep` for both). New: `tools/check_no_trx64g.py` (pin file, `release/imports/*` line, import/collect/package/promote/fetch/release-note code), wired into
+  `ci/lint.sh` after `check_no_old_core.py`, selftest plants a pin, a policy line and a package line.
+- **Kept on purpose.** The REST code of the core app (`coreapp/src/rest*.cc|h`, `restinput`, `httpreq`, `restsrv`) names trx64g as the reference behaviour of
+  Gideon's REST (T268); `start.cc` and `uiapp.cc` comments and `tests/coreapp/test_startfile.cc` describe a foreign start file a user's old `trx64g.cor` leaves (§4: cards
+  keep it); `tools/pack_import_cor.sh` and its test are the BIT-form packer (no pin uses it since T239.3 D46; a later cleanup is a decision with Alex). No behaviour
+  was removed, so no coreapp unit test was run.
