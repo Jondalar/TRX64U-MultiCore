@@ -80,25 +80,25 @@ We take an issue only if we can reproduce it end to end, exactly as you saw it. 
 
 ### Signal that work has started
 
-Before working on an issue, read its latest comments and linked PRs for an active claim on the same scope. If someone
-has started that work, coordinate with them on the issue before proceeding. Once you are starting, post a **Started**
-comment on the issue with the part you are taking. The GitHub account responsible for the contribution posts the comment,
-or authorizes its agent to do so. Add the branch or draft PR link when it is available. Self-assign as well if you have access.
+Check the issue’s **Assignees**, labels, recent comments, and open PRs before starting. If someone has claimed the same
+work, coordinate with them on the issue.
 
-> **Started.** I’m investigating the delay when opening USB folders in the File Browser. I’ll check it on a C64 Ultimate and link
-> the PR here when it’s ready.
-
-The issue comment is the shared start signal. Other contributors and agents can look there for the owner, scope, and
-latest status. From the CLI, use `gh issue view 123 --repo Jondalar/TRX64U-MultiCore --comments` with the issue number.
-If you are interested or waiting for scope agreement, say that and post **Started** when you begin. People who want notifications can [subscribe to the issue](https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications#subscription-options).
+- **Taking the whole issue?** Assign yourself when you start. That is enough to claim it. On the CLI, use
+  `gh issue edit 123 --repo Jondalar/TRX64U-MultiCore --add-assignee @me` with the issue number.
+- **Already assigned before starting?** Use the existing `status: in progress` label or link a draft PR with your work.
+  If the issue has `status: todo`, replace it with `status: in progress` when you start and can edit labels.
+- **Taking part of an issue, or unable to self-assign?** A linked draft PR or a short comment is enough. For example,
+  “Working on this” for the whole issue or “Working on the USB folder delay” for one part.
 
 Check the [core ownership list](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores) first when working on a core. The [SDK guide](docs/dev/sdk-guide.md) is the starting point for a separately maintained community core. Check the [core guide](docs/dev/core-guide.md) for the target release line, including the [large-core requirement from 0.4.x](docs/adr/0065-large-cores-only-from-0-4.md).
 
 ## Work in parallel
 
-- Use the issue to record the owner, scope, decisions, and any dependency. For larger work, agree on the shared interface and give each slice one owner, an agreed set of files or behavior, and a clear test. Link related branches or draft PRs and state the intended merge order when one depends on another.
-- A draft PR is useful when there is a diff to discuss, a specific question, or a test or handoff to coordinate. Keep its description current. Use the existing issue or PR thread for a blocker or a change of plan.
-- If you stop or get blocked, update the issue with the branch or PR, what works, and the next step. Say whether you are keeping or releasing the claim. Check in on the existing thread before taking over stalled work, then use that thread to propose or confirm the handoff. If there are competing claims, ask the maintainer to decide.
+- For larger work, agree on the shared interface and give each slice one owner, a boundary, and a clear test. Record
+  shared decisions in the issue or linked PR. Mention the dependency and merge order when one PR waits for another.
+- Use the issue or draft PR for changes in scope, blockers that affect someone else, and handoffs. If you stop, unassign
+  yourself or release your claim in one line. Link any work someone can pick up. Check in on the existing thread before
+  taking over stalled work. Ask the maintainer to decide if there are competing claims.
 
 ## Pull requests
 
