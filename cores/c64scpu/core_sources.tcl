@@ -54,7 +54,7 @@ set core_read {
     $kawari/comp_sync.v $kawari/bus_access.v $kawari/border.v $kawari/addressgen_spartan.v $c64scpu/vicii_c64scpu.v ]
   read_verilog -sv [list $c64scpu/c64_top_c64scpu.v $c64u/c64_turbo_c64u.v $c64scpu/c64_bus_arbiter_c64scpu.v]
   # T269: the reDIP wrapper that hands out the SID's discharge phase, and the POT lines (port select, port 1's generator)
-  read_verilog -sv [list ../cores/c64u/c64_redip_sid_pot.v ../cores/c64u/pot_port.v $c64scpu/mouse_mask_c64scpu.v]
+  read_verilog -sv [list ../cores/c64u/c64_redip_sid_pot.v ../cores/c64u/pot_port.v]
   read_verilog $c64scpu/c64_core_c64scpu.v $c64scpu/c64_mem_c64scpu.v $c64scpu/c64scpu_ramd.v $c64scpu/c64scpu_romc.v $c64scpu/c64scpu_chr.v $c64scpu/scpu_pport.v $c64scpu/cpu65816_c64scpu.v $c64scpu/scpu_mem.v $c64scpu/scpu_cache.v $c64scpu/scpu_cfgtab.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v
   read_xdc -mode out_of_context $c64scpu/c64_core_ooc.xdc
 }

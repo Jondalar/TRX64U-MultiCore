@@ -274,9 +274,11 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
 - Still open on the board: S6 on c64scpu (the USB mouse there, not reported), S1-S5 and S7 (a real 1351, paddles, the VC-20, an empty port),
   S9 (ue2emu pictures), S11, S12 (port 2), S14; S8 is the bundle's build.
 - Review of the bundle (one agent, 2026-12-04): PASS; the wrapper is used only by c128 and c64scpu (not c64u, c64ref, vc20 or the host).
-- c64scpu did not synthesize in the bundle run 47354091983 (`[Synth 8-439] module 'mouse_mask' not found`, `c64_top_c64scpu.v:1000`): D10's
-  `mouse_mask` is defined only in `cores/c128/pot_port.v`, and the C64SCPU reads `cores/c64u/pot_port.v` (no port-2 input). Fix: the module
-  copied as `cores/c64scpu/mouse_mask_c64scpu.v`, read by `core_sources.tcl`; `cores/c64u` stays as it is (the reference core reads it, so
-  the host key would move). The c64scpu build that passed the SID test (acb66491) predates D10.
+- c64scpu did not synthesize in the bundle run 47354091983 (`[Synth 8-439] module 'mouse_mask' not found`), and c128 was built there
+  with the old SID wrapper: the merge of `host-room` into `integ-1204` (5bd98a2df) took `cores/c64u` from `host-room` with the host's
+  files and so rolled back D10's and the SID fix's changes to `cores/c64u` (`pot_port.v`, `c64_redip_sid_pot.v`, `c64u_io.v`,
+  `c64u_cw.vh`). A first fix (a copy of `mouse_mask` for c64scpu, 2c5640ea5) only moved the error (`port2` missing, run 47375374735).
+  Fixed by restoring `cores/c64u` to the bundle's state before the merge (4338246a8) and dropping the copy; `cores/c64u` is read only by
+  c128 and c64scpu (their keys move, both are built again), not by the host or the reference core.
 - Merged with T283 into the bundle branch `integ-1204` (T283 D3, Alex 2026-12-04: "test the other pink branches, merge everything integrated, build everything once").
 
