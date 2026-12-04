@@ -37,7 +37,7 @@ P4 cuts across: the cost. The host change rebuilds the host and therefore every 
 |---|---|---|---|
 | S1 | P1 | the host encoder's B flags are exactly 192 frames apart, at least two seen; all existing checks of the bench still pass | bench `hdmi_enc` (`host/sim/hdmi_enc/run.sh`) with the reporter's B-flag spacing check added to `tb_hdmi_enc.v`, run once |
 | S2 | P1, P2 | the fork record matches the files: `packet_picker.diff` is the diff of the vendored file against the host file, as the lint checks it | lint (the fork check of `host/hdmi_enc`) |
-| S3 | P3 | every mono copy has the same wrap as the proven NES copy, and no copy is left with the old one | one grep over the tree: zero hits of the old wrap, 16 hits of the new one (host, vendor, 14 mono); lint of each core (copy checks) |
+| S3 | P3 | every mono copy has the same wrap as the proven NES copy, and no copy is left with the old one | one grep over the tree: the old wrap only in the vendored upstream file (D1 changed), 15 hits of the new one (host, 14 mono); lint of each core (copy checks) |
 | S4 | P1, P3 | a core and the host menu still play sound on Alex's screen after the one build | board, Alex: the host menu sound or one DFX core, plus one mono core (e.g. NES, already proven) |
 
 The reporter's Sony with the other cores is welcome but not a gate (Alex's screens do not show the fault, T275 §5).
@@ -46,12 +46,25 @@ The reporter's Sony with the other cores is welcome but not a gate (Alex's scree
 
 - **D1 (proposed, coordinator).** The reporter's patch as it is (wrap on the new value, `>= 188`), applied to the 12 remaining mono copies,
   the host file and the vendored file; the fork diff renewed by its tool, never by hand. Credit: "Mikey351AU's patch (#189)" in the commit
-  message and here.
+  message and here. **Changed 2026-12-04 (coordinator):** the vendored file stays upstream, the fix lives in the host fork and its `.diff`.
+  `vendor/icepi/hdmi` is a shared input of every large core (`host/layers.txt` `shared:`, `ci/plan.py`): a change there rebuilds all 14
+  large cores, nes and diag included, which already carry the fix.
 - **D2 (Alex, 2026-12-04: "1 Orchestrator, n Agents, 1 Reviewer über alles").** The coordinator orchestrates; two agents in their own worktrees
   build the parts (agent A: P1 + P2 + the bench; agent B: P3); one review agent reads the whole diff of both.
 - **D3 (Alex, 2026-12-04: "Am Ende einmal alles bauen").** T283 is not pushed on its own. It is merged with the four branches Alex tests
   (`t269-mouse-fix`, `fix-amiga-fb`, `t271-txp`, `t275-cs`) into one bundle branch from `integration`; that one push builds the host and every
   core once; the pull request of the bundle goes to `integration`, whose package run then takes the bitstreams from the cache.
+- **D4 (Alex, 2026-12-04, translated: "a bit more room for the host partial ... cancel the run, implement it and build ONLY the host
+  once").** The bundle's host (run 47308793658, cancelled) did not route: `pb_l1` at 14,174 of 17,400 LUT (81.5 %), the same size as the
+  host of 2026-12-01 (ff59198d, routed in 6 min, WNS +0.065 ns); the only change to the host's gateware since then is this spec's 10 lines.
+  The router fought congestion from its first pass (12,923 overlapping nodes, then 8,818 / 5,777 / 9,048 in later passes; WNS -1.84 ns),
+  the placer found no window above level 5: density everywhere, not one hot spot. Fix: the host takes a tooth X36-45 of rows 50-99 (clock
+  region X1Y1, 500 slices, +2,000 LUT: `pb_l1` about 19,400, `pb_l2` about 11,600; `host/build.tcl` floorplan B); `pb_l2` keeps both block
+  RAM columns (apple2 needs 36.5 of 40 tiles) through an arm X46-49 and DSP column 0 (X11|12). c64ref (the reference core, 8,887 LUT, more
+  than the largest real DFX core, atari800 7,157) loses its drive and GCR for stubs that keep every crossing pin driven or loaded with a
+  register path (the lesson of 2026-11-26: unloaded pins made every DFX core miss timing). Built first as branch `host-room` (`integration`
+  plus the host part of this spec, the floorplan and the stub; a feature branch builds only the host there); when it routes, its commits
+  go into `integ-1204` with the same host content, so the bundle's run takes the host from the cache.
 
 ## §4 Out
 
