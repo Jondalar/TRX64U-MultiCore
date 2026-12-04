@@ -71,8 +71,26 @@ We take an issue only if we can reproduce it end to end, exactly as you saw it. 
 ## Find and claim work
 
 1. Check [issues](https://github.com/Jondalar/TRX64U-MultiCore/issues), [pull requests](https://github.com/Jondalar/TRX64U-MultiCore/pulls), [Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions), and `TODO.md` for related work. Read the relevant spec or decision and check recent changes on `integration`. Check again before opening a PR.
-2. For a small fix or docs correction, go ahead once you have checked for overlap. If there is an issue, comment with the part you plan to take. Self-assign if you have access. A comment is enough for contributors without assignment access.
-3. For a new feature, a shared interface or cross-core change, or work that needs someone else's scarce build or board time, agree on scope and validation in an issue first. Ask the core owner about changes to their own core and the maintainer about shared changes. State the affected components and the behavior you will demonstrate. Link any existing spec. The project maintains the formal specs, so use the issue to propose scenarios when a decision or a new spec is needed.
+2. For a small fix or docs correction, go ahead once you have checked for overlap. If there is no issue and the change is
+   small enough to go straight to a PR, the PR is where others can see the work.
+3. For a new feature, a shared interface or cross-core change, or work that needs someone else's scarce build or board time,
+   agree on scope and validation in an issue first. Ask the core owner about changes to their own core and the maintainer
+   about shared changes. State the affected components and the behavior you will demonstrate. Link any existing spec.
+   The project maintains the formal specs, so use the issue to propose scenarios when a decision or a new spec is needed.
+
+### Signal that work has started
+
+Before working on an issue, read its latest comments and linked PRs for an active claim on the same scope. If someone
+has started that work, coordinate with them on the issue before proceeding. Once you are starting, post a **Started**
+comment on the issue with the part you are taking. The GitHub account responsible for the contribution posts the comment,
+or authorizes its agent to do so. Add the branch or draft PR link when it is available. Self-assign as well if you have access.
+
+> **Started.** I’m investigating the delay when opening USB folders in the File Browser. I’ll check it on a C64 Ultimate and link
+> the PR here when it’s ready.
+
+The issue comment is the shared start signal. Other contributors and agents can look there for the owner, scope, and
+latest status. From the CLI, use `gh issue view 123 --repo Jondalar/TRX64U-MultiCore --comments` with the issue number.
+If you are interested or waiting for scope agreement, say that and post **Started** when you begin. People who want notifications can [subscribe to the issue](https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications#subscription-options).
 
 Check the [core ownership list](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores) first when working on a core. The [SDK guide](docs/dev/sdk-guide.md) is the starting point for a separately maintained community core. Check the [core guide](docs/dev/core-guide.md) for the target release line, including the [large-core requirement from 0.4.x](docs/adr/0065-large-cores-only-from-0-4.md).
 
@@ -80,7 +98,7 @@ Check the [core ownership list](https://github.com/Jondalar/TRX64U-MultiCore/wik
 
 - Use the issue to record the owner, scope, decisions, and any dependency. For larger work, agree on the shared interface and give each slice one owner, an agreed set of files or behavior, and a clear test. Link related branches or draft PRs and state the intended merge order when one depends on another.
 - A draft PR is useful when there is a diff to discuss, a specific question, or a test or handoff to coordinate. Keep its description current. Use the existing issue or PR thread for a blocker or a change of plan.
-- If you stop or get blocked, leave the branch or PR, what works, and the next step in the issue. Check in on the existing thread before taking over stalled work, then use that thread to propose or confirm the handoff. If there are competing claims, ask the maintainer to decide.
+- If you stop or get blocked, update the issue with the branch or PR, what works, and the next step. Say whether you are keeping or releasing the claim. Check in on the existing thread before taking over stalled work, then use that thread to propose or confirm the handoff. If there are competing claims, ask the maintainer to decide.
 
 ## Pull requests
 
