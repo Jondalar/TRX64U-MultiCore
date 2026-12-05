@@ -77,3 +77,6 @@ next release: "Then do that for Kawari. And trx64g is out from now on."
   Gideon's REST (T268); `start.cc` and `uiapp.cc` comments and `tests/coreapp/test_startfile.cc` describe a foreign start file a user's old `trx64g.cor` leaves (§4: cards
   keep it); `tools/pack_import_cor.sh` and its test are the BIT-form packer (no pin uses it since T239.3 D46; a later cleanup is a decision with Alex). No behaviour
   was removed, so no coreapp unit test was run.
+- 2026-12-05 (D4): the pin moves to `uk-v0.2.2-edfc8548` (Kawari tag v0.2.2 on `edfc8548`, the content of `uk-main-c14cec99` plus docs):
+  `trx64uk.cor` 3,632,538 bytes, SHA-256 `d7b534e94cae82ef11e6a4886c90c6477ca935d08f2f8b88c6f95a7ca09fda7e`, equal to the line in that
+  pre-release's `SHA256SUMS`; its `trex_crt.u2a` is still `4992891b…3c76`, the trx64u pin's, so no U2A line. `python3 ci/test_imports.py`: OK (7 tests).
