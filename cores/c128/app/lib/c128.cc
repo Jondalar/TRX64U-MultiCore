@@ -143,6 +143,7 @@ static const Setting settings[14 + CBM1541_NSETTINGS] = {
 static void follow_picture(CoreCtx *c, int mon80)
 {
     c128_state(c)->mon_seen = mon80;
+    c128_state(c)->rows_hold = 0;                    // a hold of the 80-column layout starts again when the VDC is shown again
     analog_layer(mon80 != 0);                       // T259 D25: one analogue out, the picture HDMI shows: the VDC through the pixel layer, the VIC as its raster
     if (!c->video) {
         return;

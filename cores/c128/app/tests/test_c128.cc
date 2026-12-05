@@ -1325,6 +1325,17 @@ int main()
                         CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), "1541");
                         CHECK(q->io.dm.rom() == j41);
                     }
+                    // a .d64 in the drive is one-sided: the ROM set's switch to JiffyDOS still takes drive A to the 1541 (review 12-06: sides() is the drive's capacity)
+                    setrom(*q, 0, &q2);
+                    CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), "1571");
+                    q->fs.put("/usb0/one.d64", Bytes(174848, 0));
+                    OpIn md[3] = { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/one.d64"), in_str("mode", "rw") };
+                    OpResult qm;
+                    CHECK_EQ(ops_call(&q->c, "drive.mount", md, 3, &qm), OPE_OK);
+                    setrom(*q, 1, &q2);
+                    CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), "1541");
+                    CHECK(q->io.dm.rom() == j41);
+                    CHECK(strstr(q2.msg, "Eject the .d71") == 0);
                     delete (CbmDrive *)q->c.drive; q->c.drive = 0;
                     delete q;
                 }

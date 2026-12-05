@@ -283,7 +283,7 @@ int CbmDrive::set_prefer_1541(bool on, char *msg, int msglen)
     if (target == type_ || !rom_have_[target]) {
         return 0;
     }
-    if (target == DT_1541 && state_ != DS_NONE && state_ != DS_D81 && sides() == 2) {
+    if (target == DT_1541 && state_ != DS_NONE && state_ != DS_D81 && (two_file_ || side1_mem_)) {   // the disk in holds side 1 (a .d71/.g71, or side-1 writes kept in the drive)
         prefer1541_ = was;
         snprintf(msg, msglen, "Eject the .d71 or .g71 first: the 1541 has one side.");
         return 1;
@@ -390,7 +390,7 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
     rom_have_[type] = true;
     // T170 D8: the 1571 is the default when its ROM is there: it takes over from the 1541 (and from no type) but never from a 1581; with the 1541 preferred
     // (set_prefer_1541: the JiffyDOS ROM set) the 1541 takes over from the 1571 instead, and the 1571 does not take over, unless a two-sided disk is in the drive
-    bool two_in = state_ != DS_NONE && state_ != DS_D81 && sides() == 2;
+    bool two_in = state_ != DS_NONE && state_ != DS_D81 && (two_file_ || side1_mem_);   // sides() is the drive's capacity (2 on every 1571 gateware), not the disk's
     bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541) || (type == DT_1571 && type_ != DT_1581 && !prefer1541_)
                || (type == DT_1541 && prefer1541_ && type_ == DT_1571 && !two_in);
     if (!active) {
