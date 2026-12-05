@@ -1,6 +1,6 @@
 # T269 — POT X/Y work in the C= cores: a 1351 mouse and paddles on the real port, a USB mouse as a 1351
 
-**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128 and the c64scpu, the real 1351 did not (c128 axes swapped, c64scpu none), fixed, see §5): the other board steps are open; merged in the bundle `integ-1204` (T283 D3).
+**Status:** IN PROGRESS (2026-11-28; 2026-12-04: the USB mouse passed on the board in the c128 and the c64scpu, the real 1351 did not, fixed; 2026-12-05: the real 1351 passed in both, see §5): the other board steps are open; merged in the bundle `integ-1204` (T283 D3).
 **Repo:** TRX64U-MultiCore — gateware of the C128, C64SCPU and VC-20 cores plus one shared module in `cores/c64u/` (the VC-20 keeps a copy); the
 mouse library of the generic core app (`coreapp/src/mousesink.cc`); no host, no contract change.
 **Number:** T269 (registry: the table in `TODO.md`; T268 is taken on branch `fw/u24-ultimate-rest`).
@@ -10,7 +10,7 @@ C1. T259 D19 (Alex, 2026-11-28): its gateware goes into the same full build as T
 **Depends on:** T259 P6 (one full build), T104.1 5.6 (the mouse library), T103 (the paddle ports of the contract).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 12-04: 1351 axes (c128), POT_PINS (c64scpu) fixed, board open; paddles, VC-20 open
+Open (one line, as in the TODO table): 12-05: real 1351 + USB mouse pass c128, c64scpu (tester); open: paddles, VC-20, S1/S2 PEEK loop
 
 ---
 
@@ -287,7 +287,8 @@ Board (Alex, 2026-12-04): `c128.cor` 9f2ae851 and `c64scpu.cor` acb66491 from ru
 
 Board (tester Elrondo46, #146, translated from his English): `c128.cor` a43795083a94f89c and `c64scpu.cor` 6b24ba6456e0bd1d from integration run
 47389547209 (package 43c44afd).
-- "Okay in USB mouse C128 and SCPU is Okay, default speed is too high" (the default Mouse Sensitivity 8 is Gideon's, the F7 row exists: not changed).
+- "Okay in USB mouse C128 and SCPU is Okay, default speed is too high" (the default Mouse Sensitivity 8 is Gideon's; the row "Mouse sensitivity"
+  1-16 is in F5, input group, added by the application to every core with a `[mouse]` section, `coreapp/src/baseset.cc:23-28` and `base_ui.inc`: not changed).
 - "In 1351 X and Y are just inverted, X is Y and Y is X (this is nearly good) just invert it. The speed is also OK. (C128)"
 - "In SCPU mode 1351 is not here at all."
 - Scenarios: S6 passed on c64scpu (USB mouse, tester) and on c128 (tester as well); S1 and S3 on c128: axes swapped, fixed, board open; S2 and S3 on
@@ -307,3 +308,13 @@ Board (tester Elrondo46, #146, translated from his English): `c128.cor` a4379508
   `test_usbmouse: 29 checks, 0 failed`. No unit or golden asserted 0x0D. Not run: RISC-V build, Vivado, other benches.
 - TRX64-Ultimate's U29 D8 crossed the same lines in its own `pot_port.v`; that repository is not changed from here (the coordinator tells its session).
 - Not proven: board (the c128 and c64scpu need a new .cor; the tester's 1351 decides).
+
+### 2026-12-05: tester board pass of the real 1351 after the fix: passed in the c128 and the c64scpu
+
+Board (tester Elrondo46, #146): `c128.cor` 586e5cc520c395b3 and `c64scpu.cor` 1343d99504e59658 from integration run 47446101351 (package 3da24215,
+PR #242). Asked: the real 1351 with "USB mouse as" = Off, in port 1 and port 2, in both cores, does the pointer follow in both axes.
+- "All test passed correctly for the 2 cores with 1351 pure and USB (Thanks for old Hardware)".
+- "NOTE: The sensitivity of USB mouse is too high, 1 is the ideal (USB MODE ONLY)". He found the row; it is the same row, scale and configuration key
+  (0x5D, the host's USB driver) as the Amiga cores' own "Mouse sensitivity" (`coreapp/src/mousesink.cc:134`, `baseset.cc:215`). The default stays 8 (Gideon's).
+- Scenarios: S3 passed on c128 and c64scpu (port 1 and port 2, the tester's 1351 program); S1 and S2 (the PEEK loop itself) not reported in this pass,
+  the pointer following in both axes needs the POT values to change; S6 passed again (USB).
