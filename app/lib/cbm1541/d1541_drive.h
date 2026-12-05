@@ -74,6 +74,8 @@ public:
     bool suggest_name(const char *stem, const char *ext, char *out, int outlen);
     const char *image_stem(char *out, int outlen) const;       // the disk's name without its extension, "disk" when empty
     int set_rom_file(const char *path, char *msg, int msglen);
+    int set_prefer_1541(bool on, char *msg, int msglen);        // T170 D8: drive A stays the 1541 although 1571.rom is there (the JiffyDOS ROM set)
+    const char *type_name() const;                              // "1541", "1571", "1581" or "none": what drive A runs
     int reset(char *msg, int msglen);                         // the drive's own reset: address, power cycle
     int set_power(bool on, char *msg, int msglen);
     void set_bus_id(int id);                                  // 8 .. 11
@@ -115,7 +117,7 @@ public:
 private:
     CoreIo *io_;
     CoreFs *fs_;
-    bool attached_, multi_, has1571_;
+    bool attached_, multi_, has1571_, prefer1541_;
     int type_;
     bool powered_, want_power_;
     int bus_id_;
@@ -153,6 +155,8 @@ private:
     bool failed_any() const { return failed_tr_[0] || failed_tr_[1]; }
     bool discard_armed_;            // the person was told once and asked again
     bool wrote_;                    // the head wrote something since the mount
+    bool two_file_;                 // the mounted file has both sides (.d71, .g71)
+    bool side1_mem_;                // side 1 was written on a disk whose file has one side: it lives in the drive only (unsaved until saved as .d71 / .g71)
     int write_skip_;
     char notice_[200];
     bool notice_pending_;

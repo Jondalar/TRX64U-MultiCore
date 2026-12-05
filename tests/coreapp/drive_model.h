@@ -20,7 +20,7 @@
 struct DriveModel {
     bool present = true;
     bool multi = false;                    // mm_drive: the drive type register takes a 2 (the 1581)
-bool has1571 = false;                  // T170 D8: the C128's mm_drive keeps bit 0 of the drive type register (the c64u copy keeps it 0)
+    bool has1571 = false;                  // T170 D8: the C128's mm_drive keeps bit 0 of the drive type register (the c64u copy keeps it 0)
     uint8_t reg[16];
     uint8_t type_latched = 0;
     bool dirty[128];

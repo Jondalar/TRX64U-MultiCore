@@ -1456,7 +1456,39 @@ int main()
         r.fs.put("/usb0/p.d64", d64);
         CHECK_EQ(r.mount("/usb0/p.d64"), OPE_OK);
         CHECK(track_decodes_to(r.io.dm.read_track(2 * 4), 5, d64));
-        CHECK(r.io.dm.track_phys((int)elem71(40)) == r.io.dm.track_phys(1));      // side 1: the empty track
+        // T170 D8 (side 1 of a one-sided image): side 1 has its own blank tracks (no longer all the one empty track), whole tracks 1 .. 40 of the side, half tracks on the empty one
+        CHECK(r.io.dm.track_phys((int)elem71(40)) != r.io.dm.track_phys(1));
+        CHECK(r.io.dm.track_phys((int)elem71(40)) != r.io.dm.track_phys((int)elem71(45)));
+        CHECK(r.io.dm.track_phys(128 + 1) == r.io.dm.track_phys(1));
+        {
+            // two different side-1 tracks are written: both stay in the drive's memory, the disk is unsaved, the file of one side is not written
+            Bytes d7 = d5;
+            size_t a40 = (size_t)(d71_sectors_before(39) + 3) * 256, a45 = (size_t)(d71_sectors_before(44) + 1) * 256;
+            for (int i = 0; i < 256; i++) { d7[a40 + (size_t)i] = (uint8_t)(0x31 ^ i); d7[a45 + (size_t)i] = (uint8_t)(0xC9 + 5 * i); }
+            Bytes w40 = gcr_track71(d7, 40), w45 = gcr_track71(d7, 45);
+            Bytes file_before = r.fs.files["/usb0/p.d64"];
+            r.io.dm.head_write((int)elem71(40), 0, w40.data(), (uint32_t)w40.size());
+            r.io.dm.head_write((int)elem71(45), 0, w45.data(), (uint32_t)w45.size());
+            r.poll();
+            CHECK(r.io.dm.read_track((int)elem71(40)) == w40);
+            CHECK(r.io.dm.read_track((int)elem71(45)) == w45);
+            CHECK(d->unsaved());
+            CHECK(!r.io.dm.dirty[64 + 4] && !r.io.dm.dirty[64 + 9]);
+            CHECK(r.fs.files["/usb0/p.d64"] == file_before);
+            r.poll();                                                        // settling again does not forget them
+            CHECK(d->unsaved());
+            // save as .d64: told that side 1 is not in it
+            CHECK_EQ(r.op("drive.save", { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/s1.d64"), in_str("format", "d64") }, &res), OPE_OK);
+            CHECK(strstr(res.msg, "side 1 is not in it") != 0);
+            CHECK(r.fs.files["/usb0/s1.d64"].size() < (size_t)D71_NO_ERRORS);
+            // save as .d71: both tracks of side 1 are in it
+            CHECK_EQ(r.op("drive.save", { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/s1.d71"), in_str("format", "d71") }, &res), OPE_OK);
+            const Bytes &f71 = r.fs.files["/usb0/s1.d71"];
+            CHECK_EQ(f71.size(), (size_t)D71_NO_ERRORS);
+            CHECK(!memcmp(f71.data() + a40, d7.data() + a40, 256));
+            CHECK(!memcmp(f71.data() + a45, d7.data() + a45, 256));
+            CHECK(!d->unsaved());
+        }
         // a .d64 named file of a .d71's size is not read as one
         r.fs.put("/usb0/big.d64", d71);
         CHECK_EQ(r.mount("/usb0/big.d64", "rw", &res), OPE_FAILED);

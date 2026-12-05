@@ -101,6 +101,19 @@ void GcrImage::add_blank_tracks(uint8_t *gcr)
             }
         }
     }
+    // T170 D8: a drive of two sides gives side 1 its own blank tracks as well (also for a .d64 / .g64): else every side-1 track would share the one empty track and a write to
+    // one of them would overwrite the others. They live in the same track memory (GCR_MAXSIZE2 holds both sides whole); one that does not fit stays on the empty track.
+    for (int i = 0; two_ && i < GCR_USED_TRACKS; i += 2) {
+        int region = d64_region(i / 2);
+        int length = track_lengths[region];
+        GcrTrack &t1 = tracks[GCR_TRACKS + i];
+        if (!t1.track_address && gcr + length <= address_limit) {
+            t1.track_address = gcr;
+            t1.track_length = length;
+            t1.speed_zone = region_speed_codes[region];
+            gcr += length;
+        }
+    }
     memset(blank_start, 0, (size_t)(gcr - blank_start));
     if ((uint32_t)(gcr - mem_) > used_) {
         used_ = (uint32_t)(gcr - mem_);

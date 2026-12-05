@@ -30,9 +30,9 @@ static const char *base_of(const char *path)
 }
 
 CbmDrive::CbmDrive(CoreIo *io, CoreFs *fs)
-    : io_(io), fs_(fs), attached_(false), multi_(false), has1571_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
+    : io_(io), fs_(fs), attached_(false), multi_(false), has1571_(false), prefer1541_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
       swap_ms_(100), mem_(0), phys_(0), dummy_off_(0), wd_off_(0), gcr_(0), bin_(0), wd_(0), file_(0), state_(DS_NONE), mode_(MM_RW),
-      protect_(false), unsaved_(false), discard_armed_(false), wrote_(false), write_skip_(0), notice_pending_(false), wd_err_told_(false),
+      protect_(false), unsaved_(false), discard_armed_(false), wrote_(false), two_file_(false), side1_mem_(false), write_skip_(0), notice_pending_(false), wd_err_told_(false),
       wb_err_told_(false)
 {
     failed_tr_[0] = failed_tr_[1] = 0;
@@ -248,6 +248,10 @@ int CbmDrive::set_drive_type(int t, char *msg, int msglen)
         snprintf(msg, msglen, "The drive of this machine is a 1541 only.");
         return 1;
     }
+    if (t == DT_1571 && prefer1541_) {
+        snprintf(msg, msglen, "Drive A is the 1541 while the ROM set is JiffyDOS: a .d71 or .g71 needs the 1571 (ROM set Standard).");
+        return 1;
+    }
     if (type_ == t) {
         return 0;
     }
@@ -264,6 +268,32 @@ int CbmDrive::set_drive_type(int t, char *msg, int msglen)
         drive_reset_regs(1);
     }
     return 0;
+}
+
+// T170 D8, decision 2 (JiffyDOS wins): `on` keeps drive A the 1541 even when 1571.rom is there (the JiffyDOS ROM set); off gives the 1571 back when its ROM is there.
+// A 1581 stays what it is. 1: the drive cannot change now (a two-sided disk is in the 1571), msg says why; the setting is not taken.
+int CbmDrive::set_prefer_1541(bool on, char *msg, int msglen)
+{
+    bool was = prefer1541_;
+    prefer1541_ = on;
+    if (!attached_ || type_ == DT_1581 || type_ == DT_UNSET) {
+        return 0;
+    }
+    int target = (!on && has1571_ && rom_have_[DT_1571]) ? DT_1571 : DT_1541;
+    if (target == type_ || !rom_have_[target]) {
+        return 0;
+    }
+    if (target == DT_1541 && state_ != DS_NONE && state_ != DS_D81 && sides() == 2) {
+        prefer1541_ = was;
+        snprintf(msg, msglen, "Eject the .d71 or .g71 first: the 1541 has one side.");
+        return 1;
+    }
+    return set_drive_type(target, msg, msglen);
+}
+
+const char *CbmDrive::type_name() const
+{
+    return type_ >= 0 && type_ < 3 ? type_names[type_] : "none";
 }
 
 int CbmDrive::set_power(bool on, char *msg, int msglen)
@@ -358,8 +388,11 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
         memcpy(rom_[type] + 16384, data, 16384);
     }
     rom_have_[type] = true;
-    // T170 D8: the 1571 is the default when its ROM is there: it takes over from the 1541 (and from no type) but not from a 1581 that has its disk in
-    bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541) || (type == DT_1571 && type_ != DT_1581);
+    // T170 D8: the 1571 is the default when its ROM is there: it takes over from the 1541 (and from no type) but never from a 1581; with the 1541 preferred
+    // (set_prefer_1541: the JiffyDOS ROM set) the 1541 takes over from the 1571 instead, and the 1571 does not take over, unless a two-sided disk is in the drive
+    bool two_in = state_ != DS_NONE && state_ != DS_D81 && sides() == 2;
+    bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541) || (type == DT_1571 && type_ != DT_1581 && !prefer1541_)
+               || (type == DT_1541 && prefer1541_ && type_ == DT_1571 && !two_in);
     if (!active) {
         return 0;
     }
@@ -408,6 +441,7 @@ void CbmDrive::forget()
     path_[0] = 0;
     unsaved_ = false;
     wrote_ = false;
+    side1_mem_ = false;
     write_skip_ = 0;
     failed_tr_[0] = failed_tr_[1] = 0;
     protect_ = false;
@@ -518,12 +552,12 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
     int fmt = !strcasecmp(ext, ".d64") ? DF_D64 : !strcasecmp(ext, ".g64") ? DF_G64 : !strcasecmp(ext, ".d81") ? DF_D81
             : (has1571_ && !strcasecmp(ext, ".d71")) ? DF_D71 : (has1571_ && !strcasecmp(ext, ".g71")) ? DF_G71 : -1;
     if (fmt < 0) {
-        snprintf(msg, msglen, "%s is no disk image (.d64, .g64 or .d81).", base_of(path));
+        snprintf(msg, msglen, has1571_ ? "%s is no disk image (.d64, .g64, .d71, .g71 or .d81)." : "%s is no disk image (.d64, .g64 or .d81).", base_of(path));
         return 1;
     }
     bool two = fmt == DF_D71 || fmt == DF_G71;
     // a .d64 or .g64 runs in the 1571 when the drive can be one and has its ROM (the burst: T170 D8), else in the 1541
-    int need = fmt == DF_D81 ? DT_1581 : (two || (has1571_ && rom_have_[DT_1571])) ? DT_1571 : DT_1541;
+    int need = fmt == DF_D81 ? DT_1581 : (two || (has1571_ && rom_have_[DT_1571] && !prefer1541_)) ? DT_1571 : DT_1541;
     if (need == DT_1581 && !multi_) {
         snprintf(msg, msglen, "A .d81 needs a 1581: the drive gateware of this machine is a 1541 only.");
         return 1;
@@ -569,6 +603,7 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
     nf_copy(last_dir_, sizeof(last_dir_), path, dl > 1 ? dl - 1 : dl);
     mode_ = mode;
     protect_ = protect;
+    two_file_ = two;
     discard_armed_ = false;
     if (mode == MM_UNLINKED) {
         fs_->close(f);
@@ -587,6 +622,11 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
 // (T180 D4) and the next flush writes it again from the drive's memory. A disk with no file behind it (unlinked) has nothing to write and nothing to remember.
 bool CbmDrive::store_track(int side, int tr)
 {
+    if (side == 1 && !two_file_ && (state_ == DS_D64 || state_ == DS_G64)) {
+        side1_mem_ = true;                                // the file has no side 1: the track stays in the drive, the save as .d71 / .g71 keeps it
+        unsaved_ = true;
+        return true;
+    }
     bool ok = true;
     bool any = false;
     for (int h = 0; h < 2; h++) {
@@ -664,7 +704,7 @@ bool CbmDrive::settle()
                 }
             }
         }
-        if (!failed_any()) {
+        if (!failed_any() && !side1_mem_) {
             unsaved_ = false;                                 // the disk is in its file again; the next failure tells again
             wb_err_told_ = false;
         }
@@ -794,6 +834,7 @@ int CbmDrive::save(const char *path, int format, char *msg, int msglen)
         rc = 1;
     } else {
         unsaved_ = false;                                     // the change is in the new file; it is not owed to the old one any more (failed_tr_)
+        side1_mem_ = false;
         failed_tr_[0] = failed_tr_[1] = 0;
         discard_armed_ = false;
         if (errors) {
