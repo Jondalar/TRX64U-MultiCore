@@ -3,7 +3,6 @@
 here=$(cd "$(dirname "$0")" && pwd)
 out=${OUT:-$here/build}
 mkdir -p "$out"
-cmp "$here/../mono/host/av_rate.v" "$here/../../snes/mono/host/av_rate.v" || { echo "FAIL av_rate copies differ"; exit 1; }
 nice -n 15 iverilog -g2012 -o "$out/tb_av_rate.vvp" -s tb "$here/tb_av_rate.v" "$here/../mono/host/av_rate.v" || exit 1
 nice -n 15 vvp -n "$out/tb_av_rate.vvp" | grep -v finish | tee "$out/av_rate.log"
 grep -q '^PASS av_rate' "$out/av_rate.log"

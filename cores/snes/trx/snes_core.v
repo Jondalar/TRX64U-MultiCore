@@ -81,9 +81,8 @@ module snes_core #(
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
     input  wire        c_rd_valid,
-    // T259 D30, D34: the machine's 60 Hz rate for the flat build's A/V port scan-out (cpu_clk): the region register's rate until a frame has been measured
-    // (the machine can sit in reset with no cartridge), then fewer than 288 lines from one vertical sync to the next
-    output wire        av_v60
+    // T259 D30: the machine's 60 Hz setting for the flat build's A/V port scan-out (cpu_clk, changes at most once a frame): fewer than 288 lines from one vertical sync to the next
+    output reg         av_v60 = 1'b0
 );
     // ---------------------------------------------------------------- the app's requests (sys_clk) into the machine clock
     wire [7:0]  ctrl, sys_cfg, rom_type;
@@ -290,16 +289,15 @@ module snes_core #(
 
     // the A/V port's standard (T259 D30, D8): the PPU's HSYNC and VSYNC (PPU.vhd: high = active; 262 / 263 lines per field at 60 Hz, 312 / 313 at 50 Hz),
     // sampled as the frame writer takes its dots; the lines between two vertical syncs, fewer than 288 = 60 Hz = NTSC. The picture itself reaches the A/V port
-    // through the frame buffer (hdmi_out's av_rgb), not through this raster. Until the first measured frame av_rate holds the region register's rate (D34).
+    // through the frame buffer (hdmi_out's av_rgb), not through this raster.
     reg         ax_hs = 1'b0, ax_vs = 1'b0, hs_d = 1'b0, vs_d = 1'b0;
     reg  [9:0]  av_lines = 10'd0;
     always @(posedge cpu_clk) begin
         if (ev_edge && (high_res || !dotclk)) begin ax_hs <= hsync; ax_vs <= vsync; end
         hs_d <= ax_hs; vs_d <= ax_vs;
-        if (ax_vs && !vs_d) begin av_lines <= 10'd0; end
+        if (ax_vs && !vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
         else if (ax_hs && !hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
     end
-    av_rate rate (.clk(cpu_clk), .cfg60(~sys_cfg[0]), .vs_edge(ax_vs && !vs_d), .meas60(av_lines < 10'd288), .v60(av_v60));
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops
     reg [1:0] dph = 2'd0;
