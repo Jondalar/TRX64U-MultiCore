@@ -34,7 +34,9 @@ module vdc_top #(
 	output reg     active_h,
 	output reg     active_v,
 	output   [3:0] rgbi,
-	output   [1:0] ilace,       // T113 D11: {R8[1:0] == 3, field being drawn}
+	output   [1:0] ilace,       // T113 D11: {R8[1:0] == 3, field being drawn}; T257 fault 10: the field as the sync sees it (1 = vsync half a line after hsync)
+	output         sync_h,      // T257 fault 9: hsync / vsync as they are in the chip (high = sync), whatever R24 says about the polarity of the outputs
+	output         sync_v,
 
 	// T257: read-back without side effects (the MEGA65 core's vdc_top.sv dbg_addr / dbg_ram / dbg_reg, Stefan Eilers and Jeff Flitton, GPL v3)
 	input          dbg_clk,     // the read-back's clock: ungated, of the same MMCM output as clk, so the read-back works while clk is stopped (§5 fault 3)
@@ -139,9 +141,19 @@ wire	      hsync_pos;
 wire        busy;
 wire  		hVisible, vVisible, hdispen;
 wire        vfield;
-// the row parity of the field in a woven picture: 0 = the field whose character lines are 0, 2, 4 ... (the first field of the picture), 1 = lines 1, 3, 5 ...
-// (measured with the bench of c128_pixw: while `cfield` is 1 the VDC draws the even lines)
-assign ilace = {&reg_im, ~vfield};
+// the row parity of the field in a woven picture, as a monitor sees it (T257 fault 10): 0 = this field's vsync began on an hsync edge, 1 = it began half a
+// line after one (the lower field of the interlace). The VDC puts the even character lines in the field whose vsync is on an hsync edge or in the other one,
+// depending on the half-line parity of the frame (vdc_signals_v.sv `cfield`: R4 $33 / R5 7 draws them in cfield 1, Rogue's R4 $20 / R5 0 in cfield 0), so the
+// counter field `vfield` says nothing about the rows of the woven picture; the sync does, as it does on the monitor and in VICE.
+reg   vs_d = 1'b0, hs_d = 1'b0, vmid = 1'b0;
+always @(posedge clk) begin
+	vs_d <= vsync_pos; hs_d <= hsync_pos;
+	if (vsync_pos && !vs_d) vmid <= !(hsync_pos && !hs_d);
+end
+assign ilace = {&reg_im, vmid};
+// T257 fault 9: the syncs without the polarity bits, for the frame writer's window (c128_x.v)
+assign sync_h = hsync_pos;
+assign sync_v = vsync_pos;
 
 assign      vsync = vsync_pos ^ (~version & reg_vspol);
 assign      hsync = hsync_pos ^ (~version & reg_hspol);
