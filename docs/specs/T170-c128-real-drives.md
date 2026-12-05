@@ -79,8 +79,8 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   somewhere and it was only a few lines." / "Ah yes. Then let's try it by building.") Built: the 1571 bundle of Gideon's `mm_drive_cpu` back (decode,
   VIA1 port A, fast serial, side, 2 MHz) in a copy of the drive files of the C128's own (the c64u core keeps its files and its build key), the GCR floppy's
   side input, drive A's SRQ and fast-serial data into `iec_bus_c128.v` (D4 had none), the drive type 1571, a 1571 ROM row (the user's file, never in the
-  repo) and .d71 mounting in the C128's application. Default: 1571 when its ROM is in the core folder, else 1541 (the coordinator's choice; the row
-  changes it). If the core does not route or misses timing at 99.6 % slices, that is reported to Alex before anything is cut.
+  repo) and .d71 mounting in the C128's application. Default: 1571 when its ROM is in the core folder, else 1541; a .d81 switches drive A to the
+  1581 (the coordinator's choice, 2026-12-05: no drive-type row, the type follows the ROM and the mounted image). If the core does not route or misses timing at 99.6 % slices, that is reported to Alex before anything is cut.
 - **D2** (Alex, 2026-10-31): "I have no drives in hardware. The testers have to test that, and we may need dumps/logs." (translated)
   Proof on the board comes from the testers (T122, T166 checklists). The core therefore records what happened on the bus: a trace of
   ATN / CLK / DATA / SRQ edges with timestamps and the FSDIR state, written by the core app into the bug report file (T162), so a
