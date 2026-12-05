@@ -132,7 +132,9 @@ module tb_fbstall;
         $display("non-lace, stall of 2 lines, half a line later: rows missing %0d, written twice %0d, wrong %0d, overruns %0d", m, t2, w, overruns - ov0);
         if (m != 0 || t2 != 0 || w != 0 || overruns != ov0) begin errors = errors + 1; $display("FAIL non-lace stall of 2 lines, half a line later"); end
         wlace = 1'b1;
-        // 3. interlace: both fields, a stall of 2 lines in each
+        // 3. interlace: both fields, a stall of 2 lines in each. T270: one priming pair into buffer 0 first (the signatures of both parities are written; the pair below carries
+        // the same colours, so no block moves in it, no row is corrected and every row is written once; the priming pair's own corrections are not counted)
+        wb_idx = 2'd0; field(1'b1, 1'b0); settle; field(1'b1, 1'b1); settle; wrongw = 0;
         wb_idx = 2'd2; ov0 = overruns; f0 = fds;
         fork field(1'b1, 1'b0); burst(60, 2); join
         settle;
