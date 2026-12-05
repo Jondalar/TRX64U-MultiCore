@@ -1,6 +1,7 @@
 # T270 — An interlaced Amiga screen stands still on HDMI: the frame writer weaves the two fields into one buffer (both Amiga cores)
 
-**Status:** PROPOSED (2026-11-28).
+**Status:** IN PROGRESS. D1 (weave per field pair) was built under T259 D30 (2026-12-01), always on, without the row of D3/D4. The
+motion-adaptive weave (D6-D10) was decided on 2026-12-05 and is in build.
 **Repo:** TRX64U-MultiCore — the frame writer and the register block of both Amiga cores (`cores/amiga/rtl/trx/`, `cores/amiga1200/rtl/`),
 their `gateware.toml`, `desc.toml` and C descriptor tables. No host change, no `coreapp/` change.
 **Number:** T270 (TODO.md table; T268 is taken on another branch).
@@ -10,7 +11,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): PROPOSED 11-28 (#172), spec only: amiga_fb weaves a field pair into one buffer, F5 Video row; Q1-Q4 open
+Open (one line, as in the TODO table): Weave built (T259 D30); D6-D10 motion-adaptive weave (moving pointer doubled, 12-05) in build, both cores
 
 ---
 
@@ -61,6 +62,13 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S7 | P4 | `frame_done_o` toggles once per field in a woven screen too (S3's bench); Workbench interlaced with Frame follow On keeps picture and sound | `run_lace.sh`; board | sims, board |
 | S8 | P5 | The row is on F5 Video of both cores, stored, applied at once (no reset); desc.toml and the C table agree | `test_descgen` of both apps; ue2emu picture, ux-review | units, ue2emu |
 | S9 | P6 | Both cores route, WNS >= 0 | CI `large:amiga`, `large:amiga1200` report lines | CI |
+| S10 | P2 (D6) | A still woven screen (two synthetic fields, every line its own colour, one-pixel lines in one field only), the same pair three times: from the second pair on, the buffer holds exactly the weave of D1 (no row rewritten, no extra write) | `tb_fbweave` extended, both copies | sims |
+| S11 | P2 (D6) | A block of 16 x 8 pixels at a new x in every field (a moving pointer): after the pair, the rows of the first field show no pixel of the block at the first field's place; the block stands at the second field's place on both row parities (rows of the first field = mean of the two second-field lines around them); the rows away from it are the weave, unchanged | `tb_fbweave` extended, both copies | sims |
+| S12 | P2 (D6) | The block stops: from the pair after it stopped, the buffer is the plain weave again (block at full height, nothing interpolated) | `tb_fbweave` extended | sims |
+| S13 | P3 (D6) | lace 0: the (address, data) stream of `amiga_fb` is the same as before the change on the same stimulus (doubled rows, no extra write) | `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies | sims |
+| S14 | P6 (D6) | DDR2 load: A1200 `fbload` in an interlaced stream, LOAD 3 and A/V on, every block moving (worst case: each second field writes its row and the first field's row in full): lost lines 0, HDMI underruns 0, A/V late 0 | `cores/amiga1200/sim/fbload/run.sh` with a lace option | sims, by hand (12 min) |
+| S15 | P2 (D6) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
+| S16 | P3, P6 (D6) | A non-interlaced screen (Spaceballs on the A1200, a game on the A500) as before; both cores route, WNS >= 0, block RAM and LUT from the report | video, Alex; CI report lines | board, CI |
 
 No mutation tests (T174 D5.4).
 
@@ -86,6 +94,44 @@ No mutation tests (T174 D5.4).
   `desc.toml`, like the PET's video rows (`cores/pet/app/desc.toml:186-197`), and the same entry in the C tables (`amiga.cc:341`,
   `amiga1200.cc:350`), which `test_descgen` compares field by field. Proposed: `Flicker fixer`, Off / On, default On.
 - **D5** Off is today's path, byte for byte (S5).
+
+Built: D1 and D2 under T259 D30 (2026-12-01; benches `amiga_fbweave`, `amiga1200_fbweave`), always on, without D3 and D4: no register
+byte, no row. Q1 is answered by that build, Q2-Q4 fell away with it.
+
+**Motion-adaptive weave (Alex, 2026-12-05, after his board video of the A1200 Workbench in PAL HighRes Laced showed the moving pointer
+twice, see §5; of the three ways offered (leave it, a row with bob as Off, motion-adaptive): "Also wenn wir 3 hinbekämen super !",
+translated: "Well, if we managed 3, great!").** The pair buffer of D1 stays (25 new frames a second, the buffer pick, the app and the
+pixel layer unchanged). Only the rows of the pair's first field (A) are corrected where the picture moves, while the second field (B)
+is written; B's rows are always B's own lines. No DDR2 read path, no extra full-line stream.
+
+- **D6 Motion per block from a signature of the field before last of the same parity.** On the sys_clk side, while a field line is
+  assembled, `amiga_fb` folds each block of 16 hires pixels into a 16-bit signature (a CRC over the pixel values as written to the
+  buffer). A block RAM holds one signature per (parity, line, block): 2 x 270 x 45 x 16 bit = 388,800 bit, about 11-12 RAMB36 per core.
+  At the block's end the old signature of the same parity, line and block is read and the new one written (one read and one write
+  port, read-before-write at the same address, so that Vivado infers block RAM: fpga-gateware skill §3). Different = the block
+  changed since the field before last of this parity (`chg`). Written only in an interlaced field (`lace`).
+- **D7 The first field's changes are kept for the second.** While A is written, its `chg` bits go into a second small RAM
+  (270 x 45 bit), read back while B is written.
+- **D8 The correction while B is written.** Let B's line k lie on row 2k + pB. The A row between B's lines k - 1 and k is
+  2k + pB - 1 (none for k = 0 when pB = 0). Its block j moves when `chgA(that A line, j)`, `chgB(k - 1, j)` or `chgB(k, j)` is set,
+  widened by one block to each side. With line k of B handed to the ui side goes a 45-bit mask of the moving blocks. The ui side
+  writes, before B's own row, the words of the A row inside the moving blocks: each channel the mean of B's lines k - 1 and k (a
+  line memory of the previous B line in the ui domain, 180 x 128 bit on the A1200, 90 x 128 on the A500); for k = 0 B's line k alone.
+  Words outside the moving blocks are not written: they keep A's pixels (the weave). The A row below B's last line (a long A field
+  has one line more) is left as A wrote it.
+- **D9 Start and change.** After `lace` turns on, after a window move or a crop change, the stored signatures are stale: the first
+  pair then shows moving blocks where nothing moves (one frame of bob in places), the next pair is right. No clearing pass.
+  Fields that D1 writes as today (lace 0, a field1 equal to the one before, a field without a pair) write no correction; lace 0
+  does not touch the signature RAM.
+- **D10 Both cores** (A500 `cores/amiga/rtl/trx/amiga_fb.v`, RGB565, 90 words a row; A1200 its own copy, 32 bit, 180 words a row;
+  the fork diff `amiga_fb.diff` follows, `tools/check_wrapper_fork.sh`). No register, no row, no app change (as D1 today).
+
+  Cost (estimate, no Vivado run): block RAM 12-13 tiles per core (A1200 52.5 of 75 used today, A500 51 of 75); LUT 600-900 per
+  core (the CRC, the compare, the mask, the means of 12 or 6 channels a word, the second pass); DDR2 writes in a woven screen at most
+  the doubled rows of a screen without interlace (A: one row a line; B: its row plus the moving words of the A row), so S14 is the
+  worst case of today's non-interlaced load, without the A/V and HDMI reads changing.
+  The A/V scan-out averages rows 2k and 2k + 1 of the buffer (T259 D30): with D8 a moving block there is B's picture only, so the
+  doubled pointer leaves the A/V port too.
 
 Weighed:
 - **Bob** (today): no combing, half the lines, the flicker of P1. Stays as Off.
@@ -116,11 +162,18 @@ Open questions (Alex, one at a time):
 
 ## §4 Out (to decide with Alex)
 
-- **Motion-adaptive deinterlacing** (per pixel, the field before last of the same parity decides weave or bob). It needs a DDR2 read
-  path in `amiga_fb` (it only writes today, through `amiga_eport` client A), a second stream as large as the writes on the DDR2 that
-  also holds the Amiga's chip and fast RAM, two or three more line buffers, a compare per pixel, and the flip per field that D1
-  avoids; there is no reference in our tree. On a still screen (Workbench, paint programs, slide shows) it shows what weave shows.
+- **Motion-adaptive at 50 frames a second** (a full frame per field, the other field's rows read back from the DDR2): it needs a DDR2
+  read path in `amiga_fb`, a full-line read per line on the DDR2 that also holds the chip and fast RAM, and more buffers than the
+  pick of `amiga_regs` keeps. D6-D10 (2026-12-05) keep the pair buffer and its 25 frames a second instead.
 - **The analogue A/V port** carries the machine's raster as it is, interlace included (T259 D8 as amended, P6). This spec is HDMI only.
 - **Other cores with interlaced pictures** (SNES 512 x 448i and others): no generic row; Amiga cores only.
 
 ## §5 Decisions taken while building
+
+### 2026-12-05: the moving pointer twice in a woven screen (board, A1200)
+- Board (Alex, HDMI capture `2026-12-05 21-43-38.mp4`, 1080p50, `amiga1200_d35.cor` = integration with T259 D35, Workbench 3.1 PAL
+  HighRes Laced): "schau genau auf die 1. 60 Sekunden und den Mouse Zeiger" (translated: "look closely at the first 60 seconds and the
+  mouse pointer"). Measured in the capture (blue pointer pixels per frame, frames 0-2999): a still pointer is one pointer, 30 x 30
+  pixels, the same count every frame (frames 1250-1290, 2100-2140); a moving one is two combed copies side by side, 100, 88, 70 and
+  35 pixels apart while it slows down (frames 84-95), each copy on every second row: each field's pointer at its own place, woven into
+  one frame (D1). No field lost or swapped (the distances fall steadily, still text is sharp). Not a T259 D35 effect.
