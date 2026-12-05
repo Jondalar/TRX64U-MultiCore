@@ -1,3 +1,6 @@
+// T259 D35: the ui_clk side of this file streams: it reads the line buffer in a pipeline into a FIFO of 4 words and a word leaves on every clock the
+// e_ port arbiter grants it (a_ready = "taken in this clock", see amiga_eport.v in this directory); the line is acknowledged when its last word is taken.
+// This is the A1200's own copy of cores/amiga/rtl/trx/amiga_fb.v (the difference: amiga_fb.diff).
 // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (this copy: 32 bit per pixel, T136; 720 x 540 source
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
@@ -10,7 +13,7 @@
 // buffer (the first field of a pair takes wb_idx and toggles frame_start_tgl, the second keeps the buffer and, with its lines written, toggles
 // frame_done_tgl), so the layer shows the 2 x 270 rows steady. The rows of the field not yet written hold the previous frame's.
 // Pixels are packed little endian (this copy: see T136 below for the packing). A line is assembled in a
-// line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port.
+// line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port (streamed, T259 D35).
 // The application owns the choice of the buffer to write and the flip (amiga_regs); wb_idx is the buffer of
 // the frame that starts next.
 // T97 5.10 (this file is the A1200's own copy, cores/amiga1200/rtl/amiga_fb.diff): the crop window is not fixed. Where it starts (skip_x hires
@@ -54,10 +57,10 @@ module amiga_fb #(
     // ui_clk: writes to the e_ port (via amiga_eport client A)
     input  wire        ui_clk,
     input  wire        ui_rst,
-    output reg         a_valid = 1'b0,
-    output reg  [26:0] a_addr = 27'd0,
-    output reg  [127:0] a_data = 128'd0,
-    input  wire        a_ready
+    output wire        a_valid,
+    output wire [26:0] a_addr,
+    output wire [127:0] a_data,
+    input  wire        a_ready                       // the command is taken in THIS clock (amiga_eport.v: a_valid & e_rdy)
 );
     // ------------------------------------------------------------------ sys_clk side
     reg hb_d = 1'b1, vb_d = 1'b1;
@@ -185,6 +188,7 @@ module amiga_fb #(
     reg [2:0]  us = 3'd0;
     reg [7:0]  ug = 8'd0;
     reg        rep = 1'b0;
+    reg        iss_done = 1'b0;                       // every word of the line's rows is read out of lb
     reg        u_dbl = 1'b1;                          // the line goes to two rows (not interlaced)
     reg [9:0]  u_row = 10'd0;
     reg [1:0]  u_wb = 2'd0;
@@ -193,41 +197,56 @@ module amiga_fb #(
     reg        fin = 1'b0;
     wire       ln_edge = ln_s[2] != ln_s[1];
     reg [7:0]  u_last = 8'd179;
-    reg [26:0] row_base = 27'd0;
-    localparam U_IDLE = 3'd0, U_RD = 3'd1, U_W1 = 3'd2, U_W2 = 3'd3, U_PUT = 3'd4, U_NEXT = 3'd5;
+    localparam U_IDLE = 3'd0, U_RUN = 3'd1;
     wire [9:0]  cur_row = u_row + {9'd0, rep};
     wire [26:0] buf_w = FB_BASE_W + (u_wb == 2'd0 ? 27'd0 : (u_wb == 2'd1 ? BUF_STRIDE_W :
                         (u_wb == 2'd2 ? {BUF_STRIDE_W[25:0], 1'b0} : {BUF_STRIDE_W[25:0], 1'b0} + BUF_STRIDE_W)));
     // 1,440 16-bit words per row (720 pixels of 4 bytes): 1024 + 256 + 128 + 32
     wire [26:0] row_w = ({17'd0, cur_row} << 10) + ({17'd0, cur_row} << 8) + ({17'd0, cur_row} << 7) + ({17'd0, cur_row} << 5);
+    // T259 D35: the words stream out. A block RAM read pipeline (rd_a -> lb_q, two clocks, p1 / p2) feeds a 4-entry queue whose head
+    // is a_valid / a_addr / a_data; a_ready = taken in THIS clock (amiga_eport.v passes the arbiter's e_rdy), so a word can go every clock
+    // the arbiter grants the e_ port. The line is acknowledged when every word of its rows is taken (the same meaning as before).
+    reg         p1 = 1'b0, p2 = 1'b0;
+    reg [26:0]  p1_a = 27'd0, p2_a = 27'd0;
+    reg [127:0] f_d [0:3];
+    reg [26:0]  f_a [0:3];
+    reg [1:0]   f_wp = 2'd0, f_rp = 2'd0;
+    reg [2:0]   f_n = 3'd0;
+    assign a_valid = f_n != 3'd0;
+    assign a_addr  = f_a[f_rp];
+    assign a_data  = f_d[f_rp];
+    wire        pop  = a_valid & a_ready;
+    wire        push = p2;
+    wire        room = (f_n + {2'd0, p1} + {2'd0, p2}) < 3'd4;
 
     always @(posedge ui_clk) begin
         ln_s <= {ln_s[1:0], ln_tgl};
         lb_q <= lb[rd_a];
         fin <= 1'b0;
         pend <= pend + {2'd0, ln_edge} - {2'd0, fin};
+        p1 <= 1'b0; p2 <= p1; p2_a <= p1_a;
+        if (push) begin f_d[f_wp] <= lb_q; f_a[f_wp] <= p2_a; f_wp <= f_wp + 2'd1; end
+        if (pop) f_rp <= f_rp + 2'd1;
+        f_n <= f_n + {2'd0, push} - {2'd0, pop};
         if (ui_rst) begin
-            us <= U_IDLE; a_valid <= 1'b0;
+            us <= U_IDLE; f_n <= 3'd0; f_wp <= 2'd0; f_rp <= 2'd0; p1 <= 1'b0; p2 <= 1'b0;
         end else case (us)
         U_IDLE: if (pend != 3'd0 && !fin) begin
             u_row <= q_row[rp]; u_wb <= q_wb[rp]; u_slot <= rp; u_dbl <= q_dbl[rp]; rep <= 1'b0; ug <= 8'd0;
-            u_last <= q_last[rp];
-            us <= U_RD;
+            u_last <= q_last[rp]; iss_done <= 1'b0;
+            us <= U_RUN;
         end
-        U_RD: begin rd_a <= {u_slot, ug}; us <= U_W1; end
-        U_W1: us <= U_W2;
-        U_W2: begin                                   // lb_q holds the word
-            if (cur_row < 10'd540) begin
-                a_data <= lb_q; a_addr <= buf_w + row_w + {16'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
-            end else us <= U_NEXT;
-        end
-        U_PUT: if (a_ready) begin a_valid <= 1'b0; us <= U_NEXT; end
-        U_NEXT: begin
-            if (ug == u_last) begin
-                ug <= 8'd0;
-                if (!rep && u_dbl) begin rep <= 1'b1; us <= U_RD; end
-                else begin ack_r <= ~ack_r; rp <= rp + 2'd1; fin <= 1'b1; us <= U_IDLE; end
-            end else begin ug <= ug + 8'd1; us <= U_RD; end
+        U_RUN: begin
+            if (!iss_done && room) begin
+                if (cur_row < 10'd540) begin rd_a <= {u_slot, ug}; p1 <= 1'b1; p1_a <= buf_w + row_w + {16'd0, ug, 3'd0}; end
+                if (ug == u_last) begin
+                    ug <= 8'd0;
+                    if (!rep && u_dbl) rep <= 1'b1; else iss_done <= 1'b1;
+                end else ug <= ug + 8'd1;
+            end
+            if (iss_done && f_n == 3'd0 && !p1 && !p2) begin
+                ack_r <= ~ack_r; rp <= rp + 2'd1; fin <= 1'b1; us <= U_IDLE;
+            end
         end
         default: us <= U_IDLE;
         endcase

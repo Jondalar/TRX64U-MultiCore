@@ -8,7 +8,7 @@ root=$(cd "$here/../../../.." && pwd)
 H=$root/cores/amiga1200/mono/host
 T=$root/designs/ddr2_test/sim
 FB=${FB:-$root/cores/amiga1200/rtl/amiga_fb.v}
-EPORT=${EPORT:-$root/cores/amiga/rtl/trx/amiga_eport.v}
+EPORT=${EPORT:-$root/cores/amiga1200/rtl/amiga_eport.v}
 L=${1:-2}; A=${2:-1}; N=${3:-313}; F=${4:-0}
 out=$here/build/l${L}_av${A}_${N}${TAG:+_$TAG}
 mkdir -p "$out"

@@ -1329,5 +1329,11 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   | LOAD 3, A/V on, streaming experiment (`exp/`) | 0 | 1 | 1,962 / 3,825 |
 
   Every run: HDMI underruns 0, A/V late lines 0, 97,200 words a frame checked, 0 bad, DRAM model timing errors 0.
+- Built (D35): `cores/amiga1200/rtl/amiga_fb.v` (ui side: line buffer read pipeline into a 4-word FIFO, a word leaves per granted clock, line acknowledged when its
+  last word is taken) and the new `amiga_eport.v` (client A straight through, client B as before), both with their `.diff` (`tools/check_wrapper_fork.sh` ok);
+  `core_sources.tcl` and `app/rtl_check_sources.tcl` read the A1200's own eport; `run_sdc.sh a1200` and `run_l2.sh` use it too; `exp/` deleted. Product files,
+  `run.sh 3 1 285 1`: lost 0, queue max 1 of 3, writer 1,962 / 3,825 ui clk a line, HDMI underruns 0, A/V late 0 of 270, words 97,200 bad 0, DRAM errors 0, PASS;
+  `run.sh 2 1 285 1`: lost 0, writer 1,592 / 2,658, underruns 0, late 0, bad 0, PASS. `run_fbstall.sh`, `run_fbsel.sh` (49 of 49 each), `run_sdc.sh all`: PASS.
+  Vivado A1200 (routed, timing) and the board run are the coordinator's.
 - Not checked: the real chip and CPU load of Spaceballs (LOAD 2 and 3 are synthetic), TG68K fast-RAM writes, RISC-V DDR2 traffic, interlaced
   screens, the A500; the dark sliver at x 1644-1646 of frame 213 (whole-line losses cannot make it; content or the encoder's edge, open).

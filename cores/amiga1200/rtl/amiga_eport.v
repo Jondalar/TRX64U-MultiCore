@@ -1,6 +1,11 @@
-// EXPERIMENT (burst): amiga_eport with client A (the frame writer) passed through: while A is selected its valid is e_en and its
-// head word is the command; a_ready = valid & e_rdy is "taken in this clock", so the writer can put one write per clock the arbiter
-// grants. Client B (sector service) unchanged: one command at a time, taken only while A has nothing to send.
+// T85: the general DDR2 port e_* (ui_clk) of the Amiga 1200 core, shared by the frame writer (client A, writes only) and the sector service
+// (client B, reads and writes). Written for this project.
+// T259 D35: this is the A1200's own copy of cores/amiga/rtl/trx/amiga_eport.v (the A500 keeps that one). Client A passes straight through: while it
+// is selected its valid is e_en and its word is the command, a_ready = a_valid & e_rdy ("taken in this clock"), so the frame writer sends one write
+// per clock the arbiter grants (amiga_fb.v streams). Client B keeps its one-at-a-time handshake and is served only while A has nothing to send; a
+// B command in flight (P_ISSUE / P_READ) is never interrupted by A.
+// e_* is a MIG-style command port: a command is taken in the clock where e_en and e_rdy are both high; a write carries its data with the command;
+// reads come back in order with e_rd_valid, the data on the shared read bus.
 `timescale 1ns / 1ps
 module amiga_eport (
     input  wire         ui_clk,
