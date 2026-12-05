@@ -19,7 +19,7 @@ extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
 extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
 extern int stub_stage_cb_abort;
-extern int stub_av_applied, stub_avcol_applied;
+extern int stub_av_applied, stub_avcol_applied, stub_av_core_calls;
 struct StubJump { };
 
 static int g_fail = 0, g_pass = 0;
@@ -362,6 +362,7 @@ static void start_sequence()
     SeqRun r = run_seq(false, true, false, HC_START_MENU);
     CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|before_jump core|core_jump");
     CHECK(r.jumped && r.staged && !hc_start_running());
+    CHECK(stub_av_core_calls == 1);                                   // T259 D41: the A/V standard goes back to the core's raster before the jump
     // ... a direct start: the held keys are the check, the swap reports nothing, no pause
     r = run_seq(false, true, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|core_stage skip trusted|progress 0 50|progress 0 0|lap bundle ready|lap start|core_swap nocb|lap core loaded|before_jump core|core_jump");

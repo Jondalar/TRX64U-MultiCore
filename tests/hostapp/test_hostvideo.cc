@@ -440,6 +440,9 @@ int main()
     q7();
     picsave();
     // T265 P4: the A/V port goes out as mode 1 (RGB) / 0 (off) with std 0 (the core's raster)
+    world();
+    gw_on();                                                   // no picture up: std 0
+    g_av_writes = 0;
     hv_av_apply(1, 0);
     CHECK(g_av_writes == 1 && g_av_mode == 1 && g_av_std == 0 && g_av_col == 0);
     hv_av_apply(0, 0);
@@ -452,6 +455,23 @@ int main()
     CHECK(g_av_writes == 5 && g_av_mode == 1 && g_av_col == 2);
     hv_av_apply(1, 3);
     CHECK(g_av_writes == 6 && g_av_col == 0);
+    // T259 D41: the host menu's A/V standard is the System Mode's rate once a picture is up; hv_av_core puts std 0 back
+    {
+        int s, h;
+        world(); gw_on(); tv60();
+        hv_av_apply(1, 0);
+        CHECK(g_av_std == 0);                                       // before the first picture: as before
+        power_on(&s, &h);
+        CHECK(s == VID_SYS_NTSC60 && g_av_std == 2 && g_av_mode == 1);    // a 60 Hz host: the raster is 60 Hz (Rick's 1702: it was 50 Hz, black and white)
+        hv_av_apply(2, 1);
+        CHECK(g_av_std == 2 && g_av_mode == 2 && g_av_col == 1);          // a later setting keeps the standard
+        hv_av_core();
+        CHECK(g_av_std == 0 && g_av_mode == 2 && g_av_col == 1);          // a core is started: follow its raster
+        world(); gw_on(); tv50();
+        power_on(&s, &h);
+        CHECK(s == VID_SYS_PAL50 && g_av_std == 1);                       // a 50 Hz host: 50 Hz
+        CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_av_std == 1);
+    }
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

@@ -10,6 +10,9 @@ static uint8_t edid_buf[256];
 static int edid_len;
 
 static void ensure(void);
+static void av_write(void);
+static int av_mode = 1, av_col = 0;                        // the last A/V port setting (the register's power-on value: RGB, Auto)
+static bool av_core;                                       // a core is being started: std 0
 const HvState *hv_state(void) { return &st; }
 bool hv_gateware(void) { ensure(); return st.gw; }
 
@@ -17,6 +20,7 @@ void hv_init(const HostVideoIo *i)
 {
     io = i;
     memset(&st, 0, sizeof(st));
+    av_core = false;
     st.hdmi = -1;
     st.def_hdmi = -1;
     st.def_sys = VID_SYS_PAL50;
@@ -32,12 +36,39 @@ static void ensure(void)
     }
 }
 
+// T259 D41: the A/V port's standard (0x4F0A b3:2). The host menu is no machine: its raster source is the null core's fixed 312 lines (cores/null/layer2_null.v), so std 0 ("the
+// core's raster as measured", host/av_rgb.v py_max) always read 50 Hz there. While the host menu is up the standard is the System Mode's rate; a core that is started gets 0 again.
+
+static int av_std(void)
+{
+    if (av_core || st.hdmi < 0) {
+        return 0;                                          // no picture of the host's own up yet: the register's old behaviour
+    }
+    return (st.sys == VID_SYS_NTSC60 || st.sys == VID_SYS_PAL60) ? 2 : 1;
+}
+
+static void av_write(void)
+{
+    if (io && io->gw_av_write && st.gw) {
+        io->gw_av_write(av_mode, av_std(), av_col);
+    }
+}
+
 void hv_av_apply(int mode, int col)
 {
     ensure();
+    av_mode = mode < 0 ? 0 : mode > 2 ? 1 : mode;           // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
+    av_col = col == 1 || col == 2 ? col : 0;
     if (io && io->gw_av_write) {
-        io->gw_av_write(mode < 0 ? 0 : mode > 2 ? 1 : mode, 0, col == 1 || col == 2 ? col : 0);          // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
+        io->gw_av_write(av_mode, av_std(), av_col);
     }
+}
+
+void hv_av_core(void)
+{
+    ensure();
+    av_core = true;
+    av_write();
 }
 
 static uint32_t digest(const uint8_t *b, int n)
@@ -128,6 +159,7 @@ static bool apply(int sys, int hdmi)
     video_current = video_pack(sys, hdmi);
     st.sys = sys;
     st.hdmi = hdmi;
+    av_write();                                            // T259 D41: the host menu's raster follows the System Mode's rate
     return true;
 }
 

@@ -645,6 +645,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         if (!hc_lock_flash(&why)) {
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
         }
+        hv_av_core();                                           // T259 D41: the A/V port follows the started core's raster again (std 0)
         h.before_jump(h.ctx, true);
         if (!cfw_is_name(e.path) && !patch) {   // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
             char text[STARTFILE_MAX];
@@ -694,6 +695,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return CORE_LOADED_NOT_STARTED;
         }
     }
+    hv_av_core();                                               // T259 D41
     h.before_jump(h.ctx, false);
     core_jump(&ci);
 }
