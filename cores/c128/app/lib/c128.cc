@@ -851,6 +851,17 @@ static int keep_drive(CoreCtx *c, DriveRomPick &p, const DriveRomKind &k, const 
 }
 static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1541, kind1541, a.p(0), a.len(0), o); }
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
+// T170 D8: the 1571 has no JiffyDOS choice: the ROM goes straight to the drive library
+static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    OpIn in = in_blob("data", a.p(0), a.len(0));
+    OpResult r;
+    if (ops_call(c, "drive.put_rom1571", &in, 1, &r)) {
+        snprintf(o.msg, o.msglen, "%s", r.msg[0] ? r.msg : "the drive did not take the ROM");
+        return OPE_FAILED;
+    }
+    return OPE_OK;
+}
 // The 1541 ROM of a file picked in the browser goes the same way as the one of the start (the library's own operation would bypass the choice).
 static int op_set_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
@@ -890,10 +901,11 @@ static int op_set_romset(CoreCtx *c, const OpArgs &a, OpOut &o)
 static const ArgSpec romset_arg[] = { ARG_INT("value", 0, 1) };
 
 // The system image is the boot0.rom file, or VICE's six files (T258): the parts at their offsets in the image, found by VICE's names.
-static const RomSpec roms[9] = {
+static const RomSpec roms[10] = {
     { "C128 system ROM image", { "boot0.rom", "c128.rom", "c128-system.rom", "c128_system.rom", 0 }, { C128_ROM_BYTES, 0 }, true, 0, "c128.put_rom" },
     { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
     { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
+    { "1571 drive", { "1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-03.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1571", 0 },
     { "C64 BASIC", { "basic64-901226-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x00000 },
     { "C64 KERNAL", { "kernal64-901227-03.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x02000 },
     { "C128 editor and KERNAL", { "kernal-318020-05.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x04000 },
@@ -1091,7 +1103,18 @@ static const FileAction prg_actions[] = {
 };
 // T206: the disk actions are the library's (cbm1541_desc.h): the same names and order as in every core with a drive. T217 P4: the files inside the images get
 // Mount & Run (run_op) and Real Run (type_op).
-static const FileType filetypes[7] = {
+// T170 D8: the 1571 (this gateware): .d71 and .g71 are the two sided disks, mounted and browsed as the .d64 and .g64 are; their create and save tasks, and the media list with them
+static const OpBind c1571_bind_new_d71[]  = { B_TEXT("path"), B_STR("format", "d71"), B_STR("name", "") };
+static const OpBind c1571_bind_new_g71[]  = { B_TEXT("path"), B_STR("format", "g71"), B_STR("name", "") };
+static const OpBind c1571_bind_save_d71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "d71") };
+static const OpBind c1571_bind_save_g71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "g71") };
+#define C128_1571_NTASKS 4
+#define C128_1571_TASKS \
+    { "Create blank D71", "drive.create", c1571_bind_new_d71,  3, false, "Name of the new D71", "drive.suggest.d71", true }, \
+    { "Create blank G71", "drive.create", c1571_bind_new_g71,  3, false, "Name of the new G71", "drive.suggest.g71", true }, \
+    { "Save Disk as D71", "drive.save",   c1571_bind_save_d71, 3, false, "Save as D71, name",   "drive.suggest.save_d71" }, \
+    { "Save Disk as G71", "drive.save",   c1571_bind_save_g71, 3, false, "Save as G71, name",   "drive.suggest.save_g71" }
+static const FileType filetypes[9] = {
     { ".rom", rom_actions, 6, 0, 0, 0 },
     { ".bin", bin_actions, 4, 0, 0, 0 },
     { ".prg", prg_actions, 2, 0, 0, 0 },
@@ -1099,17 +1122,22 @@ static const FileType filetypes[7] = {
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     { ".d81", c1581_disk_actions, 4, ".prg", c1541_inner_actions, 2 },
+    { ".d71", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
+    { ".g71", c1541_g64_actions, 4, 0, 0, 0 },
 };
 
-static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS] = {
+static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     CBM1541_TASKS,
     CBM1581_TASKS,
+    C128_1571_TASKS,
 };
 
 static const MediaSlot media[] = {
-    CBM1541_1581_MEDIA,
+    { "Drive A:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64,.d81,.d71,.g71", "Mount Disk",
+      "Create blank D64,Create blank G64,Create blank D81,Create blank D71,Create blank G71",
+      "Save Disk as D64,Save Disk as G64,Save Disk as D71,Save Disk as G71,Reset Drive" },
 };
 
 static void c128_register(OpRegistry &r)
@@ -1119,6 +1147,7 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.load_rom", path_arg, 1, op_load_rom);
     r.add_op("c128.put_drive_rom", rom_arg, 1, op_put_drive1541);
     r.add_op("c128.put_drive_rom1581", rom_arg, 1, op_put_drive1581);
+    r.add_op("c128.put_drive_rom1571", rom_arg, 1, op_put_drive1571);
     r.add_op("c128.use_jiffy_c128", kit_arg, 1, op_use_jf_c128);
     r.add_op("c128.use_jiffy_c64", kit_arg, 1, op_use_jf_c64);
     r.add_op("c128.use_jiffy_1541", kit_arg, 1, op_use_jf_1541);
@@ -1221,10 +1250,10 @@ const CoreDesc c128_desc = {
     "c128",
     "C128 Settings",
     1,
-    roms, 9,
+    roms, 10,
     settings, 14 + CBM1541_NSETTINGS,
-    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
-    filetypes, 7,
+    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
+    filetypes, 9,
     media, 1,
     // the VDC's picture: 640 x 480 is the largest (interlace woven, T113 D11, or a frame of more than 200 lines, T257), shown 2 x 2 (1280 x 960) centred on 1920 x 1080;
     // a frame of 200 lines without interlace shows 400 rows (c128_rows, 1280 x 800 as before); the buffers are the core's reset values of FB_BASE / FB_STRIDE

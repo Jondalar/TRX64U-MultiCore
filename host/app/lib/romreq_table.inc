@@ -45,6 +45,7 @@
     { "Commodore 128", "c128", "C128 system ROM image", "boot0.rom|c128.rom|c128-system.rom|c128_system.rom", { 73728, 0, 0 }, 1, 0 },
     { "Commodore 128", "c128", "1541 drive", "1541.rom|1541.bin|1541-ii.bin|1541-ii.rom|1541ii.rom|1541c.rom|dos1541.rom|dos1541-325302-01+901229-05.bin", { 16384, 32768, 0 }, 2, 0 },
     { "Commodore 128", "c128", "1581 drive", "1581.rom|1581.bin|dos1581.rom", { 32768, 0, 0 }, 0, 0 },
+    { "Commodore 128", "c128", "1571 drive", "1571.rom|1571.bin|dos1571.rom|dos1571|dos1571-318047-02.bin|dos1571-310654-03.bin", { 32768, 0, 0 }, 0, 0 },
     { "Commodore 128", "c128", "C64 BASIC", "basic64-901226-01.bin", { 8192, 0, 0 }, 24, 0 },
     { "Commodore 128", "c128", "C64 KERNAL", "kernal64-901227-03.bin", { 8192, 0, 0 }, 24, 0 },
     { "Commodore 128", "c128", "C128 editor and KERNAL", "kernal-318020-05.bin", { 16384, 0, 0 }, 24, 0 },
