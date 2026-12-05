@@ -411,7 +411,7 @@ static void pm_fill(PictureModes *pm)
     memset(pm, 0, sizeof(*pm));
     int n = hv_list(hs->mask, hs->def_sys, g_pm_list);
     pm->n = 1 + n;
-    pm->no_edid = !hs->have_edid || hs->mask == EDID_LIST_NONE;       // no EDID, a corrupt one, or one that names none of our rows: the television rows are listed
+    pm->no_edid = !hs->have_edid;       // T259 F3: no EDID or one that does not parse (as picture.cc); a valid EDID that names only the six television rows is not "no EDID"
     int choice = hs->pending ? hs->pend_def : hs->def_hdmi;
     for (int i = 0; i < n; i++) {
         if (g_pm_list[i] == choice) {

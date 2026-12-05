@@ -36,7 +36,7 @@ static void ensure(void)
     }
 }
 
-// T259 D41: the A/V port's standard (0x4F0A b3:2). The host menu is no machine: its raster source is the null core's fixed 312 lines (cores/null/layer2_null.v), so std 0 ("the
+// T259 D33: the A/V port's standard (0x4F0A b3:2). The host menu is no machine: its raster source is the null core's fixed 312 lines (cores/null/layer2_null.v), so std 0 ("the
 // core's raster as measured", host/av_rgb.v py_max) always read 50 Hz there. While the host menu is up the standard is the System Mode's rate; a core that is started gets 0 again.
 
 static int av_std(void)
@@ -87,10 +87,11 @@ static bool read_screen(void)
     bool ok = io->read_edid && io->read_edid(edid_buf, sizeof(edid_buf), &len) && len >= 128;
     edid_len = ok ? len : 0;
     uint32_t sig = ok ? digest(edid_buf, len) : 0xFFFFFFFFu;     // "nobody answered" is a state of its own
-    st.have_edid = ok;
     st.mask = video_modes_offered(edid_buf, edid_len);
     EdidInfo info;
-    st.native = ok && edid_parse(edid_buf, edid_len, &info) ? (uint16_t)(info.native & st.mask) : 0;     // T187 D5: the rows the screen flags as native
+    bool parsed = ok && edid_parse(edid_buf, edid_len, &info);
+    st.have_edid = parsed;                                // T259 F3: what the core app decides by (picture.cc: len > 0 && edid_parse); a valid EDID naming only the six television rows is an EDID, though its mask is EDID_LIST_NONE
+    st.native = parsed ? (uint16_t)(info.native & st.mask) : 0;     // T187 D5: the rows the screen flags as native
     bool changed = !st.sig_valid || sig != st.sig;
     st.sig = sig;
     st.sig_valid = true;
@@ -159,7 +160,7 @@ static bool apply(int sys, int hdmi)
     video_current = video_pack(sys, hdmi);
     st.sys = sys;
     st.hdmi = hdmi;
-    av_write();                                            // T259 D41: the host menu's raster follows the System Mode's rate
+    av_write();                                            // T259 D33: the host menu's raster follows the System Mode's rate
     return true;
 }
 

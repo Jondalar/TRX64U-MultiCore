@@ -455,7 +455,22 @@ int main()
     CHECK(g_av_writes == 5 && g_av_mode == 1 && g_av_col == 2);
     hv_av_apply(1, 3);
     CHECK(g_av_writes == 6 && g_av_col == 0);
-    // T259 D41: the host menu's A/V standard is the System Mode's rate once a picture is up; hv_av_core puts std 0 back
+    // T259 F3: the host Picture page's "no EDID" is !have_edid (host_core_ui.cc pm_fill), as the core app decides by the parse
+    {
+        int s, h;
+        static const uint8_t six[] = { 31, 19, 17, 16, 4, 2 };       // the six television rows and nothing else
+        world(); tv(six, 6);
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(hv_state()->mask == EDID_LIST_NONE && hv_state()->have_edid);     // a valid EDID with the mask of "none": still an EDID
+        world();
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(!hv_state()->have_edid);                                          // nobody answers
+        world(); tv60();
+        g_edid[0] = 0x55;                                                       // corrupt: no header
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(!hv_state()->have_edid);
+    }
+    // T259 D33: the host menu's A/V standard is the System Mode's rate once a picture is up; hv_av_core puts std 0 back
     {
         int s, h;
         world(); gw_on(); tv60();
