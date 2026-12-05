@@ -7,6 +7,7 @@
 #include "cbm_rig.h"
 #include "drive_model.h"
 #include "cbm1541.h"
+#include "d1541_drive.h"
 #include "regset.h"
 #include "sha256.h"
 #include "c128_keys.h"
@@ -242,6 +243,45 @@ int main()
             CHECK_EQ(r.px.last(PX_SIZE), (480u << 16) | 640u);
             CHECK_EQ(r.px.last(PX_POS), (60u << 16) | 320u);
             CHECK_EQ(r.px.last(PX_CTRL), Video::ctrl_value(2, true));
+            // T257: a picture shaking across the window's reference (200 lines, 201, 200 ...) switches once up and does not flap; back to 400 only after 1 s of frames of 200 lines or less
+            int n0 = r.px.count(PX_SIZE);
+            for (int i = 0; i < 20; i++) {
+                r.io.e[0x60] = (i & 1) ? 0x86 : 0x82;
+                r.io.delay_ms(16);
+                CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            }
+            CHECK_EQ(r.px.count(PX_SIZE), n0);                                // 480 stayed, no switch
+            r.io.e[0x60] = 0x82;
+            for (int i = 0; i < 50; i++) {                                    // 800 ms of small frames
+                r.io.delay_ms(16);
+                CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            }
+            CHECK_EQ(r.px.count(PX_SIZE), n0);
+            CHECK_EQ(r.px.last(PX_SIZE), (480u << 16) | 640u);
+            r.io.e[0x60] = 0x86;                                              // a big frame resets the hold
+            r.io.delay_ms(16);
+            CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            r.io.e[0x60] = 0x82;
+            for (int i = 0; i < 50; i++) {
+                r.io.delay_ms(16);
+                CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            }
+            CHECK_EQ(r.px.last(PX_SIZE), (480u << 16) | 640u);                // 800 ms since the reset: still 480
+            for (int i = 0; i < 20; i++) {
+                r.io.delay_ms(16);
+                CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            }
+            CHECK_EQ(r.px.last(PX_SIZE), (400u << 16) | 640u);                // held for over 1 s: one switch down
+            int n1 = r.px.count(PX_SIZE);
+            CHECK(n1 > n0);
+            for (int i = 0; i < 5; i++) {
+                r.io.delay_ms(16);
+                CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            }
+            CHECK_EQ(r.px.count(PX_SIZE), n1);
+            r.io.e[0x60] = 0x86;                                              // and up again at once
+            CHECK_EQ(ops_call(&r.c, "c128.service", 0, 0, &res), OPE_OK);
+            CHECK_EQ(r.px.last(PX_SIZE), (480u << 16) | 640u);
         }
         r.io.e[0x60] = 0x82; r.io.e[0x61] = 5;
         CHECK(r.vid->poll());
@@ -1251,6 +1291,44 @@ int main()
             CHECK(r->io.dm.rom() == s41);
             delete (CbmDrive *)r->c.drive; r->c.drive = 0;
             delete r;
+            // T170 D8 decision 2 (JiffyDOS wins): 1571.rom is there; ROM set JiffyDOS = drive A is the 1541 with its JiffyDOS ROM, Standard = the 1571
+            {
+                Bytes s71 = pattern(9, 32768);
+                for (int start_jiffy = 0; start_jiffy < 2; start_jiffy++) {
+                    Rig *q = rig(true, true);
+                    q->io.dm.has1571 = true;
+                    q->fs.put("/usb0/roms/c128/1571.rom", s71);
+                    if (start_jiffy) q->set("ROM set", 1);
+                    CHECK(q->boot());
+                    CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), start_jiffy ? "1541" : "1571");
+                    CHECK(q->io.dm.rom() == (start_jiffy ? j41 : s71));
+                    OpResult q2;
+                    setrom(*q, start_jiffy ? 0 : 1, &q2);                    // the other way
+                    CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), start_jiffy ? "1571" : "1541");
+                    CHECK(q->io.dm.rom() == (start_jiffy ? s71 : j41));
+                    setrom(*q, start_jiffy ? 1 : 0, &q2);                    // and back
+                    CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), start_jiffy ? "1541" : "1571");
+                    CHECK(q->io.dm.rom() == (start_jiffy ? j41 : s71));
+                    // "Set as 1541 ROM" with JiffyDOS set takes effect (the 1541 stays, the answer says what runs); under Standard the 1571 keeps the drive and the answer says so
+                    Bytes n41 = pattern(21, 32768);
+                    q->fs.put("/usb0/n41.rom", n41);
+                    OpIn sp[1] = { in_str("path", "/usb0/n41.rom") };
+                    OpResult q3;
+                    CHECK_EQ(ops_call(&q->c, "c128.set_drive_rom", sp, 1, &q3), OPE_OK);
+                    if (start_jiffy) {
+                        CHECK(strstr(q3.msg, "runs the 1541 (JiffyDOS ROM)") != 0);
+                        CHECK(q->io.dm.rom() == j41);
+                    } else {
+                        CHECK(strstr(q3.msg, "runs the 1571") != 0);
+                        CHECK(q->io.dm.rom() == s71);
+                        setrom(*q, 1, &q2);                                  // the browser's file is the stock 1541 ROM now: JiffyDOS still wins
+                        CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), "1541");
+                        CHECK(q->io.dm.rom() == j41);
+                    }
+                    delete (CbmDrive *)q->c.drive; q->c.drive = 0;
+                    delete q;
+                }
+            }
             // the window the drive library shows: a 16 KiB ROM lies in both halves of its 32 KiB (d1541_drive.cc put_rom)
             auto win = [](Bytes b) { if (b.size() == 16384) b.insert(b.end(), b.begin(), b.end()); return b; };
             // T258 D6 S11: the 8,192-byte JiffyDOS file is the upper half: the stock ROM's first 8 KiB, then the file (a 16 KiB and a 32 KiB stock ROM alike)

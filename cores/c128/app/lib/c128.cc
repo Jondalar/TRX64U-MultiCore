@@ -14,6 +14,7 @@
 #include "c128_keys.h"
 #include "c128_prg.h"
 #include "cbm1541.h"
+#include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "cbm_run.h"
 #include "cores.h"
@@ -53,6 +54,9 @@ struct C128State {
     uint32_t n_fr, n_fr_vdc, n_mark_vic, n_mark_vdc;    // frames taken, frames with VDC writes, VIC marks (registers/colour RAM), VDC marks
     uint32_t n_hs, n_hchg, n_hdrop, n_hnonew, n_hinv;   // hash samples taken, changes, dropped (ring overtook), skipped (no new frame), skipped (no capture valid)
     uint32_t dbg_t, dbg_h, dbg_m, dbg_w, dbg_fmin, dbg_fmax;     // the console line of the counters (debug_line)
+    uint16_t rows_cur;                                  // the height the layer was last set to (c128_rows): 0 none yet, 400 or 480
+    uint8_t rows_hold;                                  // 1: frames of 200 lines or less have been seen since rows_ms while the layer is 480
+    uint32_t rows_ms;                                   // now_ms of the first such frame
     uint8_t romset;                                     // the setting: 0 Standard, 1 JiffyDOS
     uint8_t have_img;                                   // `std` holds an image
     uint8_t chr_ok;                                     // the VIC's character store holds the character ROMs of `std`
@@ -833,13 +837,45 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
 
 // ---- the drive ROMs (D2): the stock and the JiffyDOS ROM of each type are kept, drive A holds the one the ROM set chooses ------------
 // The JiffyDOS ROMs come from the selected files (load_kits), which say what is missing; the drive's own line is a refusal of the bytes only.
+// T170 D8 decision 2: drive A stays the 1541 although 1571.rom is there (`on`: the JiffyDOS ROM set); the library moves the drive and refuses what cannot move (a .d71 inside)
+static int prefer_1541(CoreCtx *c, bool on, char *msg, int msglen)
+{
+    CbmDrive *d = cbm1541_drive(c, msg, msglen);
+    return d ? d->set_prefer_1541(on, msg, msglen) : 1;
+}
+static const char *drive_type_name(CoreCtx *c)
+{
+    char m[96];
+    CbmDrive *d = cbm1541_drive(c, m, sizeof(m));
+    return d ? d->type_name() : "none";
+}
+static void say_drive(CoreCtx *c, char *msg, int msglen)
+{
+    C128State *s = c128_state(c);
+    const char *t = drive_type_name(c);
+    char m[OP_MSG_MAX];
+    if (!strcmp(t, "1541")) {
+        snprintf(m, sizeof(m), "drive A runs the 1541 (%s ROM)", s->d1541.applied == DR_JIFFY ? "JiffyDOS" : s->d1541.applied == DR_STOCK ? "stock" : "no");
+    } else {
+        snprintf(m, sizeof(m), "drive A runs the %s", t);
+    }
+    printf("[c128] %s\n", m);
+    if (msg && msglen) {
+        snprintf(msg, msglen, "%s", m);
+    }
+}
 static void apply_drives(CoreCtx *c, char *msg, int msglen)
 {
     C128State *s = c128_state(c);
-    char m1[OP_MSG_MAX], m2[OP_MSG_MAX];
-    m1[0] = m2[0] = 0;
+    char m1[OP_MSG_MAX], m2[OP_MSG_MAX], m3[OP_MSG_MAX];
+    m1[0] = m2[0] = m3[0] = 0;
+    // T170 D8, decision 2: the JiffyDOS ROM set with a JiffyDOS 1541 ROM makes drive A the 1541 (it wins over 1571.rom); Standard gives the 1571 back when its ROM is there
+    if (prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m3, sizeof(m3))) {
+        printf("[c128] drive A: %s\n", m3);
+    }
     drive_pick_apply(c, s->d1541, kind1541, s->romset == 1, m1, sizeof(m1));
     drive_pick_apply(c, s->d1581, kind1581, s->romset == 1, m2, sizeof(m2));
+    say_drive(c, 0, 0);
     if (msg && msglen) {
         snprintf(msg, msglen, "%s%s%s", m1, m1[0] && m2[0] ? "; " : "", m2);
     }
@@ -849,7 +885,21 @@ static int keep_drive(CoreCtx *c, DriveRomPick &p, const DriveRomKind &k, const 
 {
     return drive_pick_keep(c, p, k, d, n, false, c128_state(c)->romset == 1, o);
 }
-static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1541, kind1541, a.p(0), a.len(0), o); }
+// A 1541 ROM put by hand: the pin follows the JiffyDOS ROM set, and the answer says what drive A runs (the 1571 keeps the drive under Standard when its ROM is there).
+static int drive_put_done(CoreCtx *c, int rc, OpOut &o)
+{
+    if (rc == OPE_OK) {
+        say_drive(c, o.msg, o.msglen);
+    }
+    return rc;
+}
+static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    C128State *s = c128_state(c);
+    char m[OP_MSG_MAX];
+    prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m, sizeof(m));
+    return drive_put_done(c, keep_drive(c, s->d1541, kind1541, a.p(0), a.len(0), o), o);
+}
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
 // T170 D8: the 1571 has no JiffyDOS choice: the ROM goes straight to the drive library
 static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -866,7 +916,9 @@ static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o)
 static int op_set_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     C128State *s = c128_state(c);
-    return drive_pick_keep_file(c, s->d1541, kind1541, a.s(0), s->romset == 1, o);
+    char m[OP_MSG_MAX];
+    prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m, sizeof(m));
+    return drive_put_done(c, drive_pick_keep_file(c, s->d1541, kind1541, a.s(0), s->romset == 1, o), o);
 }
 
 // The ROM set (WHEN_RESET): written in the hold. With JiffyDOS the selected files are read; the window gets the image the choice and the files make (only
@@ -1053,12 +1105,34 @@ static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 
 // T113 D11, T257: the VDC's buffers are 640 x 480, 480 rows when FB_LATEST b2 is set (the newest complete picture has all 480 rows: a woven pair, or a frame of more than 200 lines that is not
 // interlaced), else 400 rows (200 lines doubled).
-// The layer follows the newest picture; the height is the layer's geometry, so the layout (Picture, HDMI mode) is made for it.
+// The layer follows the newest picture; the height is the layer's geometry, so the layout (Picture, HDMI mode) is made for it. Every change of the height centres the layer anew (layer off and on),
+// so a picture that shakes across the window's reference (one frame of 200 lines, the next of 201) must not change it each frame: up to 480 at once, back to 400 only after C128_ROWS_HOLD_MS of
+// frames of 200 lines or less.
+#define C128_ROWS_HOLD_MS 1000u
 static void c128_rows(CoreCtx *c)
 {
     uint8_t l = c->io->rd(C128_FB_LATEST);
-    if (l & 0x80) {
-        c->video->set_rows((l & 4) ? 480u : 400u);
+    if (!(l & 0x80)) {
+        return;
+    }
+    C128State *s = c128_state(c);
+    uint32_t want;
+    if (l & 4) {
+        s->rows_hold = 0;
+        want = 480u;
+    } else if (s->rows_cur != 480) {
+        want = 400u;
+    } else {
+        uint32_t now = c->io->now_ms();
+        if (!s->rows_hold) {
+            s->rows_hold = 1;
+            s->rows_ms = now;
+        }
+        want = (now - s->rows_ms >= C128_ROWS_HOLD_MS) ? 400u : 480u;
+    }
+    if (want != s->rows_cur) {
+        s->rows_cur = (uint16_t)want;
+        c->video->set_rows(want);
     }
 }
 
