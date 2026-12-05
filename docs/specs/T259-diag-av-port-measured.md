@@ -1337,3 +1337,6 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   Vivado A1200 (routed, timing) and the board run are the coordinator's.
 - Not checked: the real chip and CPU load of Spaceballs (LOAD 2 and 3 are synthetic), TG68K fast-RAM writes, RISC-V DDR2 traffic, interlaced
   screens, the A500; the dark sliver at x 1644-1646 of frame 213 (whole-line losses cannot make it; content or the encoder's edge, open).
+- Vivado, branch run 47547451241 (`535cf93e`): `amiga1200_mono.timing.rpt: WNS 0.218 ns, TNS 0.000 ns, WHS 0.051 ns` / `All user specified
+  timing constraints are met.`; `amiga1200_mono.utilization.rpt: | Slice LUTs | 26364 | 0 | 0 | 32600 | 80.87 |`. The `.cor` of that run
+  (`0.4.0-dev+535cf93e`, sha256 `ca656e71...`) is on the board as `/SD/cores/amiga1200_d35.cor` for the board check; PR #250.
