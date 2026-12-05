@@ -1340,3 +1340,6 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
 - Vivado, branch run 47547451241 (`535cf93e`): `amiga1200_mono.timing.rpt: WNS 0.218 ns, TNS 0.000 ns, WHS 0.051 ns` / `All user specified
   timing constraints are met.`; `amiga1200_mono.utilization.rpt: | Slice LUTs | 26364 | 0 | 0 | 32600 | 80.87 |`. The `.cor` of that run
   (`0.4.0-dev+535cf93e`, sha256 `ca656e71...`) is on the board as `/SD/cores/amiga1200_d35.cor` for the board check; PR #250.
+- Board, 2026-12-05 evening (Alex, HDMI, `/SD/cores/amiga1200_d35.cor` with the Kickstarts and settings of `amiga1200/`, Analog RGB):
+  Spaceballs runs through without a lost line ("So wie ich es sehe ist es gut, ich sehe keine Fehler ... die Demo läuft super durch";
+  translated: "As far as I can see it is good, I see no errors ... the demo runs through fine"). Still not checked: interlaced screens, the A500.
