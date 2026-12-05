@@ -313,6 +313,7 @@ ddt_novic_pix: cores/ddt_novic cores/ddt_mandel/trx cores/ddt_mandel/sim host/me
 ddt_novic_pins: cores/ddt_novic/layer2_ddt_novic.v cores/ddt_mandel/sim/run_pins.sh tools/check_layer2_pins.py host/top.v
 avrgb: host/sim/avrgb host/av_rgb.v cores/common/av_port.v host/pix_layer.v host/ddr2_port.v host/sim/mig_ui_model.v
 avrgb_rq: host/sim/avrgb host/av_rgb.v cores/common/av_port.v
+avrgb_rate: host/sim/avrgb cores/nes/mono/host/av_rate.v cores/snes/mono/host/av_rate.v
 avport: ci/sim_iv.sh host/sim/avport/tb_av_port.v cores/common/av_port.v
 avguard: ci/sim_iv.sh host/sim/avport/tb_av_guard.v cores/common/av_guard.v cores/common/av_port.v
 hdmi_out: host/sim/hdmi_out host/sim/mig_ui_model.v host/hdmi_out.v host/av_rgb.v cores/common/av_port.v host/hdmi_timing.v host/mode_req.v host/cdce_mode.v host/tmds_rep.v host/vic_scaler.v host/pal_ram.v host/overlay.v host/pix_layer.v host/c64_text.v host/dfx_decouple.v host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi

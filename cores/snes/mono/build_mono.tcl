@@ -73,7 +73,7 @@ read_verilog [list $hd/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/h
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
 read_vhdl -library work $gvhdl
 # T259 D30: the A/V port's DAC block (the scan-out av_rgb.v is in hdmi_out.v's list above)
-read_verilog [list $common/av_port.v $common/av_rate.v]
+read_verilog [list $common/av_port.v $hd/av_rate.v]
 
 # layer 2: the machine as tools/snes_gen.py makes it (gen/snes.v), our glue (trx/); layer2_snes.v becomes the module "layer2" that top.v instantiates (top.v passes no parameters; REU_BASE keeps its default)
 set fh [open $snes/layer2_snes.v]; set txt [read $fh]; close $fh

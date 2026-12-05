@@ -334,6 +334,8 @@
 # T265 P4: host/av_rgb.v (RGB out of the host) with the real pix_layer second requester, mig_arb and the MIG model: raster per standard, csync, FB, 11/16 levels, two-line average, 1:1 and crop, 4:3 squeeze, flip, std follows the core, off; the HDMI side reads the same buffer
 2|avrgb|7200|sh host/sim/avrgb/run.sh
 2|avrgb_rq|1800|sh host/sim/avrgb/run_rq.sh
+# T259 D34: av_rate.v (the A/V standard before the first measured frame; the NES and SNES copies must be equal)
+1|avrgb_rate|300|sh host/sim/avrgb/run_rate.sh
 # T259 P5: the A/V port's foundation block (cores/common/av_port.v) in the four System Modes: levels (sync 0, blank 77, white 252 / RGB 175), burst position, length and level, the subcarrier measured over a frame, PAL alternation, hue decoded against the burst, RGB, off
 1|avport|900|ci/sim_iv.sh avport/tb_av_port.v -y cores/common
 # T259 P5: the timing guard (cores/common/av_guard.v) in front of av_port: 15 kHz PAL / NTSC rasters pass, 31 kHz, 100 Hz fields and a stopped raster go black, a 31 kHz band passes the 31 kHz raster

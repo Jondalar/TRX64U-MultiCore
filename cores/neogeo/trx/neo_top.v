@@ -216,14 +216,14 @@ module neo_top (
     // the machine's rate for the A/V port (T259 D30): the lines the LSPC's HSYNC (videosync.v: low = active) gives between two vertical syncs (neo_core's vsync,
     // high = active); fewer than 288 is the 60 Hz frame (264 lines, 59.19 Hz), the PAL setting's 312 lines is 50 Hz. The picture itself goes to the A/V port
     // through the frame buffer (neo_pixw), not from here.
-    reg        hs_q = 1'b1, vs_q = 1'b0;
+    reg        hs_q = 1'b1, vs_q = 1'b0, v60_r = 1'b0;
     reg [9:0]  ln_cnt = 10'd0;
     always @(posedge clk48) begin
         hs_q <= hsync; vs_q <= vsync;
-        if (vsync && !vs_q) begin ln_cnt <= 10'd0; end
+        if (vsync && !vs_q) begin v60_r <= ln_cnt < 10'd288; ln_cnt <= 10'd0; end
         else if (!hsync && hs_q && ln_cnt != 10'h3FF) ln_cnt <= ln_cnt + 10'd1;
     end
-    av_rate rate (.clk(clk48), .cfg60(~system[1]), .vs_edge(vsync && !vs_q), .meas60(ln_cnt < 10'd288), .v60(av_v60));   // T259 D34: the Video mode setting's rate until a frame has been measured
+    assign av_v60 = v60_r;
     neo_pixw pixw (
         .sys_clk(clk48), .sys_rst(rs48[1]), .dotst(ce_pix), .rgb565({pix_r[7:3], pix_g[7:2], pix_b[7:3]}), .hblank(hblank), .vblank(vblank),
         .quiet(pw_quiet), .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over_w), .seen_cols(seen_cols[9:0]), .seen_lines(seen_lines[9:0]),

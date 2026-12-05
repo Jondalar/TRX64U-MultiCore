@@ -90,7 +90,7 @@ if {[info exists ::env(TRX_STUB)]} {
 read_verilog $host_v
 read_vhdl -library work $gvhdl
 # T259 D30: the A/V port's DAC block (the scan-out av_rgb.v is in hdmi_out.v's list above)
-read_verilog [list $common/av_port.v $common/av_rate.v]
+read_verilog [list $common/av_port.v]
 
 # layer 2: the Neo Geo machine (cores/neogeo/sources.tcl: the vendored chip models and the fixed copies, T80 as VHDL, fx68k's microcode tables copied to the working directory),
 # our glue (trx/), layer2_neogeo.v becomes the module "layer2" that top.v instantiates (top.v passes no parameters; REU_BASE keeps its default)

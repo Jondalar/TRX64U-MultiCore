@@ -1,4 +1,4 @@
-// T259 D34: cores/common/av_rate.v - the standard before the first measured frame is the configured rate; one frame after a change of the
+// T259 D34: cores/nes/mono/host/av_rate.v - the standard before the first measured frame is the configured rate; one frame after a change of the
 // register only arms, the second sync hands over to the measurement; a change of the register takes the configured rate back.
 `timescale 1ns/1ps
 module tb;
