@@ -1209,6 +1209,53 @@ int main()
         CHECK(r.fs.has("/usb0/games/aaaaaaaaaaaaaaaaaaaaaaaa.d64"));        // 24 characters
     }
 
+    // ---- T170 D8: the 1571, on a gateware that has it (the C128's: the drive type register keeps bit 0) and on one that does not ----
+    {
+        Rig r(true);
+        r.io.dm.has1571 = true;
+        r.roms();
+        CHECK(r.boot());
+        CbmDrive *d = (CbmDrive *)r.c.drive;
+        CHECK(d->multi_mode());
+        CHECK(d->can_1571());
+        CHECK_EQ(d->type(), (int)DT_1541);
+        Bytes rom71 = pattern(9, 32768);
+        CHECK_EQ(r.op("drive.put_rom1571", { in_blob("data", rom71.data(), (uint32_t)rom71.size()) }), OPE_OK);
+        CHECK(d->has_rom(DT_1571));
+        CHECK_EQ(d->type(), (int)DT_1571);                                 // the default once its ROM is there
+        CHECK_EQ(r.io.dm.type_latched & 3, 1);
+        CHECK(r.io.dm.rom() == rom71);
+        // a .d64 runs in the 1571
+        r.fs.put("/usb0/a.d64", make_d64("PLAIN,01"));
+        CHECK_EQ(r.mount("/usb0/a.d64"), OPE_OK);
+        CHECK_EQ(d->type(), (int)DT_1571);
+        CHECK_EQ(r.io.dm.type_latched & 3, 1);
+        // the 1541 ROM arriving later does not take the drive back
+        Bytes rom41 = pattern(5, 16384);
+        CHECK_EQ(r.op("drive.put_rom", { in_blob("data", rom41.data(), (uint32_t)rom41.size()) }), OPE_OK);
+        CHECK_EQ(d->type(), (int)DT_1571);
+        CHECK(r.io.dm.rom() == rom71);
+    }
+    {
+        Rig r(true);                                                       // the c64u's gateware: bit 0 of the type register stays 0
+        r.roms();
+        CHECK(r.boot());
+        CbmDrive *d = (CbmDrive *)r.c.drive;
+        CHECK(d->multi_mode());
+        CHECK(!d->can_1571());
+        Bytes rom71 = pattern(9, 32768);
+        CHECK_EQ(r.op("drive.put_rom1571", { in_blob("data", rom71.data(), (uint32_t)rom71.size()) }), OPE_OK);
+        CHECK(!d->has_rom(DT_1571));                                       // kept nowhere
+        CHECK_EQ(d->type(), (int)DT_1541);
+    }
+    {
+        Rig r(false);                                                      // a 1541 only gateware
+        r.roms();
+        CHECK(r.boot());
+        CbmDrive *d = (CbmDrive *)r.c.drive;
+        CHECK(!d->multi_mode() && !d->can_1571());
+    }
+
 #ifdef DRV_HAS_drive_wd      // the 1581 tests need the block drive_wd in the driver table (run.sh: cbm1541_wd); the table of the VIC-20's app has none
     // ---- the 1581, on a gateware that can be one ----
     {

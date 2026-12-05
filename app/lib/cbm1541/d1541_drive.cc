@@ -30,7 +30,7 @@ static const char *base_of(const char *path)
 }
 
 CbmDrive::CbmDrive(CoreIo *io, CoreFs *fs)
-    : io_(io), fs_(fs), attached_(false), multi_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
+    : io_(io), fs_(fs), attached_(false), multi_(false), has1571_(false), type_(DT_UNSET), powered_(false), want_power_(true), bus_id_(8), extra_ram_(false),
       swap_ms_(100), mem_(0), phys_(0), dummy_off_(0), wd_off_(0), gcr_(0), bin_(0), wd_(0), file_(0), state_(DS_NONE), mode_(MM_RW),
       protect_(false), unsaved_(false), failed_tr_(0), discard_armed_(false), wrote_(false), write_skip_(0), notice_pending_(false), wd_err_told_(false),
       wb_err_told_(false)
@@ -91,6 +91,8 @@ bool CbmDrive::attach(char *msg, int msglen)
     w(DR_DRIVETYPE, 2);
     multi_ = (r(DR_DRIVETYPE) & 3) == 2;
     if (multi_) {
+        w(DR_DRIVETYPE, 1);                                   // T170 D8: a 1 that reads back as a 1 is a gateware with the 1571 (the C128's); the c64u's keeps bit 0 at 0
+        has1571_ = (r(DR_DRIVETYPE) & 3) == 1;
         w(DR_DRIVETYPE, 0);
     }
     uint32_t dummy_off = (GCR_MAXSIZE + 3u) & ~3u;
@@ -238,7 +240,7 @@ void CbmDrive::insert_disk_regs(bool protect)
 // ---- power, ROM, type -------------------------------------------------------------------------------------------------------------
 int CbmDrive::set_drive_type(int t, char *msg, int msglen)
 {
-    if (!multi_ && t != DT_1541) {
+    if ((!multi_ && t != DT_1541) || (t == DT_1571 && !has1571_)) {
         snprintf(msg, msglen, "The drive of this machine is a 1541 only.");
         return 1;
     }
@@ -335,7 +337,7 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
     if (!attach(msg, msglen)) {
         return 1;
     }
-    if (type < 0 || type > DT_1581 || type == DT_1571) {
+    if (type < 0 || type > DT_1581) {
         snprintf(msg, msglen, "No such drive type.");
         return 1;
     }
@@ -343,8 +345,8 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
         snprintf(msg, msglen, "A drive ROM is 16 or 32 KB, this one is %u bytes.", (unsigned)n);
         return 1;
     }
-    if (type == DT_1581 && !multi_) {
-        rom_have_[type] = false;                              // kept nowhere: a 1541 only drive never runs it
+    if ((type == DT_1581 && !multi_) || (type == DT_1571 && !has1571_)) {
+        rom_have_[type] = false;                              // kept nowhere: a drive without that type never runs it
         return 0;
     }
     memcpy(rom_[type], data, n);
@@ -352,7 +354,8 @@ int CbmDrive::put_rom(int type, const uint8_t *data, uint32_t n, char *msg, int 
         memcpy(rom_[type] + 16384, data, 16384);
     }
     rom_have_[type] = true;
-    bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541);
+    // T170 D8: the 1571 is the default when its ROM is there: it takes over from the 1541 (and from no type) but not from a 1581 that has its disk in
+    bool active = type_ == type || (type_ == DT_UNSET && type == DT_1541) || (type == DT_1571 && type_ != DT_1581);
     if (!active) {
         return 0;
     }
@@ -511,7 +514,8 @@ int CbmDrive::mount(const char *path, int mode, char *msg, int msglen)
         snprintf(msg, msglen, "%s is no disk image (.d64, .g64 or .d81).", base_of(path));
         return 1;
     }
-    int need = fmt == DF_D81 ? DT_1581 : DT_1541;
+    // a .d64 or .g64 runs in the 1571 when the drive can be one and has its ROM (the burst: T170 D8), else in the 1541
+    int need = fmt == DF_D81 ? DT_1581 : (has1571_ && rom_have_[DT_1571]) ? DT_1571 : DT_1541;
     if (need == DT_1581 && !multi_) {
         snprintf(msg, msglen, "A .d81 needs a 1581: the drive gateware of this machine is a 1541 only.");
         return 1;

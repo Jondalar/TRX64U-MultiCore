@@ -234,16 +234,11 @@ static int op_set_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
     return d->set_rom_file(a.s(1), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 
-static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
+// the drive ROM of a type (T170 D8: the 1571's too; a drive without that type keeps nothing of it)
+template <int TYPE> static int op_put_rom_t(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     DRIVE_OR_FAIL(c, o, d);
-    return d->put_rom(DT_1541, a.p(0), a.len(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
-}
-
-static int op_put_rom1581(CoreCtx *c, const OpArgs &a, OpOut &o)
-{
-    DRIVE_OR_FAIL(c, o, d);
-    return d->put_rom(DT_1581, a.p(0), a.len(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+    return d->put_rom(TYPE, a.p(0), a.len(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 
 // The settings. A value that cannot be applied (no ROM yet: the drive stays off) is told, not an error of the setting.
@@ -449,8 +444,9 @@ void cbm1541_register(OpRegistry &r)
     r.add_op("drive.set_rom", rom_file_args, 2, op_set_rom);
     r.add_op("drive.mount_run", run_args, 2, op_mount_run);
     r.add_op("drive.mount_run_file", run_file_args, 3, op_mount_run_file);
-    r.add_op("drive.put_rom", blob_arg, 1, op_put_rom);
-    r.add_op("drive.put_rom1581", blob_arg, 1, op_put_rom1581);
+    r.add_op("drive.put_rom", blob_arg, 1, op_put_rom_t<DT_1541>);
+    r.add_op("drive.put_rom1581", blob_arg, 1, op_put_rom_t<DT_1581>);
+    r.add_op("drive.put_rom1571", blob_arg, 1, op_put_rom_t<DT_1571>);
     r.add_op("drive.set_power", bool_arg, 1, op_set_power);
     r.add_op("drive.set_bus_id", id_arg, 1, op_set_bus_id);
     r.add_op("drive.set_ram", bool_arg, 1, op_set_ram);

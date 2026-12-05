@@ -156,3 +156,12 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     the same delay loop at 1,293 us (1 MHz) and 650 us with PA5 (2 MHz: ratio 1.99), a byte sent from the CIA's serial register as eight CNT rising edges on `fast_clk_o` with 0xA5 on `data_o` (MSB first), and a byte
     received (0x5A on `data_i`, eight edges on `fast_clk_i`) in the CIA's serial register: PASS tb_drive1571.
   - Not run: a LOAD with a real 1571 ROM (the private side repository holds no 1571 ROM: its `roms/` has the 1541-II and the C128/PET/Atari parts); the load times are the board's (Alex). No Vivado run.
+- **D8, application, 2026-12-05 (same branch), first part: the 1571 as a drive type, single sided.**
+  - `app/lib/cbm1541/d1541_drive.{h,cc}`: `attach` probes the drive type register with a 1 (`can_1571()`: reads back 1 only on the C128's gateware; the c64u copy keeps bit 0 at 0, so every other core
+    probes false and behaves as before); `put_rom(DT_1571)` is taken when the gateware can be a 1571 (kept nowhere otherwise); the 1571 takes over from the 1541 as soon as its ROM is there (the default of D8),
+    not from a 1581 that has its disk in; a .d64 or .g64 mounts into the 1571 when the drive has one (single sided: the 1571 reads it in its 1541 mode), a .d81 switches to the 1581 and the next .d64 back.
+    `coreapp/cores/cbm1541.cc`: the operation `drive.put_rom1571`. C128: `desc.toml` and `c128.cc` the `[[rom]]` row "1571 drive" (`1571.rom`, `1571.bin`, `dos1571.rom`, `dos1571`, `dos1571-318047-02.bin`,
+    `dos1571-310654-03.bin`; 32 KiB; not shared), the operation `c128.put_drive_rom1571` (no JiffyDOS choice); `host/app/lib/romreq_table.inc` the row for the host's maintenance page.
+  - Units: `test_cbm1541` (VIC-20 group; the 1571 block: a model with `has1571` takes the ROM, becomes a 1571, a .d64 mount keeps it, a later 1541 ROM does not take it back; the c64u-like model and a 1541-only model
+    keep 1541), `drive_model.h` (`has1571`). `CA_GROUP=c128`: 13 units PASS; `CA_GROUP=vc20`: PASS (cbm1541, cbm1541_wd among them); `CA_GROUP=c64scpu`: PASS.
+

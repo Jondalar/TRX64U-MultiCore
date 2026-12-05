@@ -320,6 +320,13 @@ names = ["1581.rom", "1581.bin", "dos1581.rom"]
 sizes = [32768]
 put_op = "c128.put_drive_rom1581"
 
+# T170 D8: the user's 1571 ROM (32 KiB), never in the repository; with it in the core folder the drive is a 1571 (fast serial, about five times the 1541's load speed)
+[[rom]]
+role = "1571 drive"
+names = ["1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-03.bin"]
+sizes = [32768]
+put_op = "c128.put_drive_rom1571"
+
 # T258: VICE's six files are the parts of the system image (spec 1): found by VICE's names, the image is made from them at their offsets when no image file is found
 [[rom]]
 role = "C64 BASIC"

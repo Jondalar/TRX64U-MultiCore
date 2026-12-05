@@ -27,7 +27,7 @@ extern "C" {
 #endif
 
 // The values of the drive library's own enums (d1541_drive.h DT_*, MM_*, DF_*), under names that cannot clash with them.
-enum { CBM1541_TYPE_1541 = 0, CBM1541_TYPE_1571 = 1, CBM1541_TYPE_1581 = 2, CBM1541_TYPE_UNSET = 3 };   // the library offers no 1571 today (T103 Q3)
+enum { CBM1541_TYPE_1541 = 0, CBM1541_TYPE_1571 = 1, CBM1541_TYPE_1581 = 2, CBM1541_TYPE_UNSET = 3 };   // the 1571 only where the gateware has it (T170 D8: the C128's drive A)
 enum { CBM1541_MODE_RW = 0, CBM1541_MODE_RO = 1, CBM1541_MODE_UNLINKED = 2 };                           // how the image file is held
 enum { CBM1541_FORMAT_D64 = 0, CBM1541_FORMAT_G64 = 1, CBM1541_FORMAT_D81 = 2 };
 

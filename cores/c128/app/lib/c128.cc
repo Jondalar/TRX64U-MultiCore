@@ -851,6 +851,17 @@ static int keep_drive(CoreCtx *c, DriveRomPick &p, const DriveRomKind &k, const 
 }
 static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1541, kind1541, a.p(0), a.len(0), o); }
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
+// T170 D8: the 1571 has no JiffyDOS choice: the ROM goes straight to the drive library
+static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    OpIn in = in_blob("data", a.p(0), a.len(0));
+    OpResult r;
+    if (ops_call(c, "drive.put_rom1571", &in, 1, &r)) {
+        snprintf(o.msg, o.msglen, "%s", r.msg[0] ? r.msg : "the drive did not take the ROM");
+        return OPE_FAILED;
+    }
+    return OPE_OK;
+}
 // The 1541 ROM of a file picked in the browser goes the same way as the one of the start (the library's own operation would bypass the choice).
 static int op_set_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
@@ -890,10 +901,11 @@ static int op_set_romset(CoreCtx *c, const OpArgs &a, OpOut &o)
 static const ArgSpec romset_arg[] = { ARG_INT("value", 0, 1) };
 
 // The system image is the boot0.rom file, or VICE's six files (T258): the parts at their offsets in the image, found by VICE's names.
-static const RomSpec roms[9] = {
+static const RomSpec roms[10] = {
     { "C128 system ROM image", { "boot0.rom", "c128.rom", "c128-system.rom", "c128_system.rom", 0 }, { C128_ROM_BYTES, 0 }, true, 0, "c128.put_rom" },
     { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
     { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
+    { "1571 drive", { "1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-03.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1571", 0 },
     { "C64 BASIC", { "basic64-901226-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x00000 },
     { "C64 KERNAL", { "kernal64-901227-03.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x02000 },
     { "C128 editor and KERNAL", { "kernal-318020-05.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x04000 },
@@ -1119,6 +1131,7 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.load_rom", path_arg, 1, op_load_rom);
     r.add_op("c128.put_drive_rom", rom_arg, 1, op_put_drive1541);
     r.add_op("c128.put_drive_rom1581", rom_arg, 1, op_put_drive1581);
+    r.add_op("c128.put_drive_rom1571", rom_arg, 1, op_put_drive1571);
     r.add_op("c128.use_jiffy_c128", kit_arg, 1, op_use_jf_c128);
     r.add_op("c128.use_jiffy_c64", kit_arg, 1, op_use_jf_c64);
     r.add_op("c128.use_jiffy_1541", kit_arg, 1, op_use_jf_1541);
@@ -1221,7 +1234,7 @@ const CoreDesc c128_desc = {
     "c128",
     "C128 Settings",
     1,
-    roms, 9,
+    roms, 10,
     settings, 14 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 7,

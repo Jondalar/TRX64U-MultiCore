@@ -54,6 +54,7 @@ public:
     bool attach(char *msg, int msglen);
     bool attached() const { return attached_; }
     bool multi_mode() const { return multi_; }               // the gateware can be a 1581 (CAPAB_MM_DRIVE: the drive type register takes a 2)
+    bool can_1571() const { return has1571_; }               // T170 D8: the gateware can be a 1571 (the drive type register takes a 1 and reads it back; the c64u copy keeps bit 0 at 0)
 
     // ---- the operations; each returns 0, or 1 and a sentence in msg ----
     int mount(const char *path, int mode, char *msg, int msglen);
@@ -113,7 +114,7 @@ public:
 private:
     CoreIo *io_;
     CoreFs *fs_;
-    bool attached_, multi_;
+    bool attached_, multi_, has1571_;
     int type_;
     bool powered_, want_power_;
     int bus_id_;
