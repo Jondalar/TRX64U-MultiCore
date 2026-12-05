@@ -209,3 +209,8 @@ Open questions (Alex, one at a time):
 - **S14 (A1200 `fbload`, `run.sh 3 1 440 1 1`, new LACE option: interlaced stream, blue channel = field counter so every block changes, field1 toggles per frame; the first field, then 118 lines of the second).**
   `RESULT load 3 av 1 lines 440: lost 0, queue max 1 of 3, writer line avg 1298 max 3766 ui clk (64 us = 4800), wait/word 4.51 | HDMI underruns 0 | A/V late 0 of 444 | words 91080 (correction 21240) bad 0 | DRAM errors 0`,
   `PASS tb_fbload`. The check of the written words knows the mean rows. The longest writer line is 3766 of 4800 ui clocks (a second field's line: its row plus the first field's row in full).
+- Vivado, branch run 47578977827 (`0f44d881`), both cores routed, timing met: A500 `amiga_mono.timing.rpt` WNS 0.155 ns, TNS 0.000 ns, WHS 0.05 ns,
+  `| Slice LUTs | 26123 | ... | 80.13 |`, `| Block RAM Tile | 68.5 | ... | 91.33 |` (before: 25,170 LUT, 51 tiles); A1200 WNS 0.262 ns, TNS 0.000 ns, WHS 0.05 ns,
+  `| Slice LUTs | 26856 | ... | 82.38 |`, `| Block RAM Tile | 71.5 | ... | 95.33 |` (before: 26,364 LUT, 52.5 tiles). Block RAM +17.5 and +19 tiles, more than the
+  estimate of 12-13 (and yosys' 15). The `.cor` files of that run are on the board as `/SD/cores/amiga_madi.cor` and `/SD/cores/amiga1200_madi.cor`, each with
+  the Kickstarts and the settings of its core's folder copied into its own folder, for S15/S16.
