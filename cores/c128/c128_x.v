@@ -91,13 +91,13 @@ module c128_x (
     // combinational so that the first dot of a window is the dot the picture starts on (the dot `act_h` / `act_v` rise on).
     localparam [9:0] WIN_DH = 10'd280;     // w_hx value of the dot that opens the window = the first dot of the standard picture (R0 $7F; hx 0 is the cycle after the one that saw the hsync)
     localparam [9:0] WIN_DV = 10'd64;      // w_vc value (hsync edges after the vsync, the one on the vsync's own edge counted as 1) the window's first line begins after
-    reg        w_hs = 1'b0, w_vs = 1'b0, w_ah = 1'b0;
+    reg        w_hs = 1'b0, w_vs = 1'b0, w_ah = 1'b0, w_av = 1'b0;
     reg  [9:0] w_hx = 10'h3FF, w_wc = 10'd0, w_vc = 10'h3FF;
     reg        w_hw = 1'b0, w_hd = 1'b0, w_vo = 1'b0, w_vd = 1'b0, w_sn = 1'b0;
     wire       w_hsr = sy_h & ~w_hs, w_vsr = sy_v & ~w_vs, w_ahr = act_h & ~w_ah;
     wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH)));
     always @(posedge clk) if (vdc_ce) begin
-        w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h;
+        w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h; w_av <= act_v;
         // horizontal: hx = dots since the hsync; the window of one line opens once (w_hd) and is 640 dots wide
         if (w_hsr) begin w_hx <= 10'd0; w_hw <= 1'b0; w_hd <= 1'b0; end
         else begin
@@ -117,12 +117,13 @@ module c128_x (
         else begin
             if (w_hsr && w_vc != 10'h3FF) w_vc <= w_vc + 10'd1;
             if (w_hsr && !w_vo && !w_vd && w_vc == WIN_DV - 10'd1) w_vo <= 1'b1;
-            if (act_v && !w_vd) w_vo <= 1'b1;
+            if (act_v && (!w_vd || !w_av)) w_vo <= 1'b1;           // a picture that starts always opens the frame (a vsync inside the previous one has not cleared w_vd)
+            if (act_v && !w_av) w_vd <= 1'b0;
             if (w_sn && !act_v) begin w_vo <= 1'b0; w_vd <= 1'b1; end
         end
     end
     assign vdc_hb = ~(w_hw | w_hstart);
-    assign vdc_vb = ~((w_vo | (act_v & ~w_vd)) & ~(w_sn & ~act_v));
+    assign vdc_vb = ~((w_vo | (act_v & (~w_vd | ~w_av))) & ~(w_sn & ~act_v));
     assign vd_rdata = 8'd0;
 `elsif VDC_SPLIT
     vdc_cpu #(.RAM_BITS(`VCPU_BITS)) vdc (
