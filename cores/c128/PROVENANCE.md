@@ -55,7 +55,12 @@ Not taken: `vdc_peek.vhd` (the MEGA65's HyperRAM/REST window), their `vdcram.v` 
 - `mono/c128_avout.v` (T140, T259 P5): ours. The words come from `cores/common/av_port.v` and `av_guard.v` (T259 P5, ours, written from the standards);
   the T140 encoder `mono/c128_yc.v` (derived from `vendor/mister/yc_out.sv`, GPL-2.0-or-later) and `mono/c128_avpins.v` are gone with it.
 - `mono/top.v` (T140 D1, T164 WP18): copy of the host copy's `top.v` (`mono/host/top.v`, the A500's set) with the A/V port added and `c64_type` 1 (`mono/top.v.diff`). The Ethernet cut of T140 Q2b is the host's `NO_NET` / `g_net`; the C128 fork of `ultimate_sys.vhd` is gone.
-- `iec_bus_c128.v` (T170): copy of `cores/c64u/iec_bus_c64u.v` (ours) with the SRQ line and the trace taps. `c128_iecfs.v` (above), `c128_iectrace.v` (T170 D2, the bus trace): ours.
+- `iec_bus_c128.v` (T170): copy of `cores/c64u/iec_bus_c64u.v` (ours) with the SRQ line and the trace taps; T170 D8: drive A pulls and hears SRQ too (the burst clock of a 1571). `c128_iecfs.v` (above), `c128_iectrace.v` (T170 D2, the bus trace): ours.
+- `drive/mm_drive_cpu.vhd`, `drive/drive_registers.vhd`, `drive/mm_drive.vhd` (T170 D8, 2026-12-05): copies of the files of the same names in `cores/c64u/gideon/` (Gideon's 1541ultimate, `fpga/1541/vhdl_source/`,
+  headers kept) with the 1571 put back: the three files are byte for byte the state before commit `18e44da6e` (T103 Q3), made by applying that commit's diff in reverse (the 1571 bundle `m(1)` of
+  `mm_drive_cpu` - decode, VIA 1 port A, fast serial, side, 2 MHz - the drive type register's bit 0, the GCR floppy's side input in `mm_drive`). The c64u core and every other core keep
+  `cores/c64u/gideon/` and their build keys. `drive/c128_drive_l2.vhd`: ours, a copy of the entity `c64u_drive_l2` of `cores/c64u/gideon/c64u_l2.vhd` with the ports `iec_srq_i` / `iec_srq_o`
+  (`fast_clk_i` / `fast_clk_o` of `mm_drive`); `layer2_c128.v` instantiates it, `core_sources.tcl` and `mono/build_mono.tcl` read these four files in place of the c64u ones.
 - `mono/` (the flat build `build_mono.tcl`, `iec_srq_pins.xdc` (T170, the SRQ input's ball), `stubs/`, `reports/`), `sim/` (benches), `core.toml`, `core_sources.tcl`, `c64_core_ooc.xdc`.
 - Unmodified files are read in place from `vendor/icepi`, `cores/c64u`; nothing there is edited.
 - Variant switches: `TAPE`, `SOCK_AUDIO`, `Z80`, `SID2`, `VDC64`, `ROM_P2`, `RAM_P2`, `ROM_CACHE`, `MONO`, `VDC_WHOLE`; negative-control defines `C128_MUT_ONEBANK`,

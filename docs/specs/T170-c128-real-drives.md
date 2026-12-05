@@ -145,3 +145,14 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   before), units `iectrace`, `corereport`, `amiga_corereport`, `apple2_corereport`, `c128` (and the rest of the C128 group): PASS; `tools/toml_a_gen.py check c128`,
   `tools/toml_a_list.py check c128`, `contract_ports.py --check` (c128: 247 ports, 2 extra), `core_toml.py --check`, `test_cfw_core.py`: green.
 - **Open:** the machine bench `c128_machine iec c64mode boot` (builder), the Vivado run, the testers' board steps S1-S3 with a real 1541 and 1571 (D2), the checklist lines in T122 / T166.
+- **D8, gateware, 2026-12-05 (branch `t170-c128-1571`, agent; no Vivado run, no board).**
+  - `cores/c128/drive/`: `mm_drive_cpu.vhd`, `drive_registers.vhd`, `mm_drive.vhd` are copies of the `cores/c64u/gideon/` files with Gideon's 1571 back (the reverse of commit `18e44da6e`: the three files
+    are byte for byte the state before it, checked with `cmp`); `c128_drive_l2.vhd` is the entity `c64u_drive_l2` with the ports `iec_srq_i` / `iec_srq_o` (mm_drive's `fast_clk_i` / `fast_clk_o`).
+    `core_sources.tcl` and `mono/build_mono.tcl` read them in place of the c64u files; `layer2_c128.v` instantiates `c128_drive_l2` (four small hunks); `app/gateware.toml` and
+    `app/rtl_check_sources.tcl` name it. `cores/c64u/` is untouched (git diff), so its build key and every other core's stay.
+  - `iec_bus_c128.v`: drive A pulls SRQ (the CIA's CNT) and hears it, open collector like the other lines; the port gets the drive's SRQ pull too; a real drive's SRQ on the port reaches drive A.
+  - Proof: `sh cores/c128/sim/run_iec.sh` (tb_iec, the drive SRQ checks added) PASS; `sh cores/c128/sim/run_drive1571.sh` (new bench `c128_drive1571`, ghdl on the builder, image trx64-sim-env:5, run once): `c128_drive_l2`
+    elaborates; the drive type register takes 1 and reads 1 (and 2 / 0 as before); a test program on the drive's 6502 (`mk_rom1571.py`: 70 bytes, not a ROM) shows side 1 / side 0 following VIA 1 port A bit 2,
+    the same delay loop at 1,293 us (1 MHz) and 650 us with PA5 (2 MHz: ratio 1.99), a byte sent from the CIA's serial register as eight CNT rising edges on `fast_clk_o` with 0xA5 on `data_o` (MSB first), and a byte
+    received (0x5A on `data_i`, eight edges on `fast_clk_i`) in the CIA's serial register: PASS tb_drive1571.
+  - Not run: a LOAD with a real 1571 ROM (the private side repository holds no 1571 ROM: its `roms/` has the 1541-II and the C128/PET/Atari parts); the load times are the board's (Alex). No Vivado run.
