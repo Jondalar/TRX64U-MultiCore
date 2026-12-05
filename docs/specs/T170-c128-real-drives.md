@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): Built (SRQ, bus trace), on main via c128-port with T257, T258; open: c128_machine bench, Vivado, testers' drives (D2)
+Open (one line, as in the TODO table): Real drives built; D8 emulated 1571 (#251, 12-05) in build; open: Vivado, board, testers' drives (D2)
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -55,6 +55,13 @@ Scenario: S4 the bus trace is in the bug report
   # unit: test_iectrace (the page found by "IECT", the events in order, saturated time, a wrapped ring, the counters from one snapshot); test_corereport (the section only with
   # the capability "iec_trace" and the page; a ring depth outside 2^1 .. 2^10 is "invalid"). Gateware: bench c128_iec (the page: events and their times, a burst the ring leaves out and the counters do not, the wrap, snapshot, clear). board (tester): the file of S1 / S2 on the SD card
 
+Scenario: S6 the emulated drive A as a 1571 loads with fast serial (D8)
+  Given the 1571 ROM in the core folder and drive A set to 1571, a disk with a long file (about 200 blocks)
+  When  the file is loaded in C128 mode, then again with drive A set to 1541
+  Then  the 1571 load works and takes clearly less time than the 1541 load (VICE x128: 1541 433 B/s, 1571 burst about 2.4 KB/s);
+        a .d71 mounts and both sides read; C64 mode and the 1541 and 1581 settings load as before
+  Proof: bench of the drive's 1571 decode, side and burst lines where it runs; board (Alex) for the load times
+
 Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   Given the C128 in C64 mode (GO64) with a real 1541, and another core with a real port started afterwards
   Then  C64 mode loads as before (FSDIR in C64 mode never routes the bus to CIA 1); the other core's report has no trace section
@@ -65,6 +72,15 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
 
 - **D1** (Alex, 2026-10-31): "NO 1571 on the C128 as an emulation." (translated) Only real drives on the port get fast serial; the
   emulated drive A stays a 1541.
+- **D8 An emulated 1571 after all (revises D1).** #251 (2026-12-05, reporter 0x444454: the emulated drive "abnormally slow, definitely not 1571 speed",
+  1571 wanted as the default). Measured: our drive is a real 1541's speed by its code, a real 1571's burst is about 5.5 times faster (VICE x128); the
+  1571 cost 20 LUT for both drive instances when it was removed (T103 §5, 2026-10-17, runs 881 -> 882). Alex, 2026-12-05: "Was kostet sie ? Irgendwo
+  hatten wir das und es waren nur ein paar Zeilen." / "Ah Jo. Dann aber probieren wir es via bauen." (translated: "What does it cost? We had that
+  somewhere and it was only a few lines." / "Ah yes. Then let's try it by building.") Built: the 1571 bundle of Gideon's `mm_drive_cpu` back (decode,
+  VIA1 port A, fast serial, side, 2 MHz) in a copy of the drive files of the C128's own (the c64u core keeps its files and its build key), the GCR floppy's
+  side input, drive A's SRQ and fast-serial data into `iec_bus_c128.v` (D4 had none), the drive type 1571, a 1571 ROM row (the user's file, never in the
+  repo) and .d71 mounting in the C128's application. Default: 1571 when its ROM is in the core folder, else 1541 (the coordinator's choice; the row
+  changes it). If the core does not route or misses timing at 99.6 % slices, that is reported to Alex before anything is cut.
 - **D2** (Alex, 2026-10-31): "I have no drives in hardware. The testers have to test that, and we may need dumps/logs." (translated)
   Proof on the board comes from the testers (T122, T166 checklists). The core therefore records what happened on the bus: a trace of
   ATN / CLK / DATA / SRQ edges with timestamps and the FSDIR state, written by the core app into the bug report file (T162), so a
@@ -91,7 +107,7 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 
 ## §4 Out
 
-- An emulated 1571 (D1).
+- An emulated 1571 (D1): revised by D8 (2026-12-05).
 - A clear of the trace by the application (the register exists for benches and JTAG; the report only reads).
 - The trace of drive A's internal bus (it is inside the core; the trace is of the lines at the core's edge, including drive A's pulls, as the C128 hears them).
 - CIA 2's SP / CNT (user port: not on the board).
