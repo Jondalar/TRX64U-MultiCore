@@ -25,5 +25,8 @@ module av_rate (
             end
         end
     end
-    assign v60 = seen ? m : cs[1];
+    // registered: the output is a flop of clk, not the mux of the three state bits, so it crosses into another clock domain as a plain level
+    reg v60r = 1'b0;
+    always @(posedge clk) v60r <= seen ? m : cs[1];
+    assign v60 = v60r;
 endmodule
