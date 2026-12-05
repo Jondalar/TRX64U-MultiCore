@@ -227,7 +227,8 @@ module tb_fbload #(
     reg [7:0] wexp;
     reg [26:0] wo; reg [9:0] wrow; reg [7:0] wcol, wline;
     reg [8:0] fdv = 9'd26;
-    always @(posedge sys_clk) if (fs_tgl != fs_d) fdv <= dv;
+    reg vb_q = 1'b0;                               // T270: a second field starts no buffer (no fs_tgl), so every field start (vblank falling) takes the line too
+    always @(posedge sys_clk) begin vb_q <= vblank; if ((fs_tgl != fs_d) || (vb_q && !vblank)) fdv <= dv; end
     always @(posedge ui_clk) if (e_en && e_rdy && e_cmd == 3'b000) begin
         wo = (e_addr - 27'h2000000) % 27'h100000; wrow = wo / 1440; wcol = (wo % 1440) / 8; wline = wrow / 2 + 10 + fdv;
         wr_words = wr_words + 1;

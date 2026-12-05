@@ -11,7 +11,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D6-D10 RTL built, both cores; sims S10-S13 pass, S14 running; Vivado, board S15/S16 open
+Open (one line, as in the TODO table): D6-D10 built, both cores; sims S10-S14 pass; Vivado and board S15/S16 open
 
 ---
 
@@ -202,3 +202,6 @@ Open questions (Alex, one at a time):
 - **Block RAM and LUT (yosys `synth_xilinx -flatten`, `amiga_fb` alone; no Vivado run).** New RAMs, all inferred as block RAM: `sg_ram` 12 RAMB36 (16 bit x 2048 per tile, 24300 deep),
   `ca_ram` 1, `pl` 2: 15 RAMB36 per core, not the 12-13 of the estimate (the signature RAM cannot be 11: 2048 words a tile). `amiga_fb` before / after: A500 2 -> 17 RAMB36E1,
   LUT 163 -> 774, FF 389 -> 710, RAM32M 3 -> 13; A1200 4 -> 19 RAMB36E1, LUT 264 -> 946, FF 295 -> 643, RAM32M 32 -> 42. 
+- **S14 (A1200 `fbload`, `run.sh 3 1 440 1 1`, new LACE option: interlaced stream, blue channel = field counter so every block changes, field1 toggles per frame; the first field, then 118 lines of the second).**
+  `RESULT load 3 av 1 lines 440: lost 0, queue max 1 of 3, writer line avg 1298 max 3766 ui clk (64 us = 4800), wait/word 4.51 | HDMI underruns 0 | A/V late 0 of 444 | words 91080 (correction 21240) bad 0 | DRAM errors 0`,
+  `PASS tb_fbload`. The check of the written words knows the mean rows. The longest writer line is 3766 of 4800 ui clocks (a second field's line: its row plus the first field's row in full).
