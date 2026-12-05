@@ -46,6 +46,11 @@ next release: "Then do that for Kawari. And trx64g is out from now on."
   allows exactly that window for it, as for `trx64u.cor` (Alex, 2026-11-25 on T261 D9, translated: "The C64 ROMs are everywhere on the net
   ... Just carry on with it"). Alex may reverse this.
 
+- **D4 (Alex, 2026-12-05).** 0.3.0 RC3 takes a clean Kawari release v0.2.2 instead of v0.2.1 (answer to the coordinator's question
+  which Kawari build goes into RC3, translated: "1, clean version 0.2.2"). v0.2.2 is the content of `uk-main-c14cec99`: TRX64-Ultimate U29 D9
+  (port 1's POT comparators no longer crossed, the 1351 axes, T269) and U29 D10 (Mouse Sensitivity default 1, T269 D11). The pin moves to its
+  tag build `uk-v0.2.2-<sha8>` once the Kawari session reports it; RC3 waits for that pin.
+
 ## §4 Out
 
 - Rebuilding or changing the Kawari core or TRX64-Ultimate from here.
