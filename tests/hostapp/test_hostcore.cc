@@ -360,20 +360,20 @@ static void start_sequence()
     g_nested = false;
     // the menu, a core: stage, the check, swap, the last steps, the pause, the last key check, jump
     SeqRun r = run_seq(false, true, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|before_jump core|core_jump");
+    CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|av_core|before_jump core|core_jump");
     CHECK(r.jumped && r.staged && !hc_start_running());
     CHECK(stub_av_core_calls == 1);                                   // T259 D33: the A/V standard goes back to the core's raster before the jump
     // ... a direct start: the held keys are the check, the swap reports nothing, no pause
     r = run_seq(false, true, false, HC_START_DIRECT);
-    CHECK_S(r.calls, "lap start|core_stage skip trusted|progress 0 50|progress 0 0|lap bundle ready|lap start|core_swap nocb|lap core loaded|before_jump core|core_jump");
+    CHECK_S(r.calls, "lap start|core_stage skip trusted|progress 0 50|progress 0 0|lap bundle ready|lap start|core_swap nocb|lap core loaded|av_core|before_jump core|core_jump");
     CHECK(r.jumped);
     // a firmware (a .cfw, a large .cor): the menu: stage, the last steps, the key check, the lock, jump; the direct start: stage, the check, the lock, jump
     r = run_seq(true, false, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|lock_flash|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|lock_flash|av_core|before_jump full|legacy_jump");
     r = run_seq(true, false, true, HC_START_MENU);
     CHECK(has(r.calls, "legacy_stage verify|") && !has(r.calls, "legacy_stage verify direct"));      // a firmware started once is checked
     r = run_seq(true, false, false, HC_START_DIRECT);
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|av_core|before_jump full|legacy_jump");
 
     // D13: the lock for a firmware, never for a partial core (menu and direct)
     for (int mode = 0; mode < 2; mode++) {

@@ -13,6 +13,7 @@ static void ensure(void);
 static void av_write(void);
 static int av_mode = 1, av_col = 0;                        // the last A/V port setting (the register's power-on value: RGB, Auto)
 static bool av_core;                                       // a core is being started: std 0
+static bool av_set;                                        // hv_av_apply has run: only then does the host write the A/V register (a stored Off / S-Video is not overwritten by the defaults)
 const HvState *hv_state(void) { return &st; }
 bool hv_gateware(void) { ensure(); return st.gw; }
 
@@ -21,6 +22,9 @@ void hv_init(const HostVideoIo *i)
     io = i;
     memset(&st, 0, sizeof(st));
     av_core = false;
+    av_set = false;
+    av_mode = 1;
+    av_col = 0;
     st.hdmi = -1;
     st.def_hdmi = -1;
     st.def_sys = VID_SYS_PAL50;
@@ -41,7 +45,7 @@ static void ensure(void)
 
 static int av_std(void)
 {
-    if (av_core || st.hdmi < 0) {
+    if (av_core || !st.gw || st.hdmi < 0) {
         return 0;                                          // no picture of the host's own up yet: the register's old behaviour
     }
     return (st.sys == VID_SYS_NTSC60 || st.sys == VID_SYS_PAL60) ? 2 : 1;
@@ -49,7 +53,7 @@ static int av_std(void)
 
 static void av_write(void)
 {
-    if (io && io->gw_av_write && st.gw) {
+    if (io && io->gw_av_write && st.gw && av_set) {
         io->gw_av_write(av_mode, av_std(), av_col);
     }
 }
@@ -59,6 +63,7 @@ void hv_av_apply(int mode, int col)
     ensure();
     av_mode = mode < 0 ? 0 : mode > 2 ? 1 : mode;           // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
     av_col = col == 1 || col == 2 ? col : 0;
+    av_set = true;
     if (io && io->gw_av_write) {
         io->gw_av_write(av_mode, av_std(), av_col);
     }
@@ -90,7 +95,7 @@ static bool read_screen(void)
     st.mask = video_modes_offered(edid_buf, edid_len);
     EdidInfo info;
     bool parsed = ok && edid_parse(edid_buf, edid_len, &info);
-    st.have_edid = parsed;                                // T259 F3: what the core app decides by (picture.cc: len > 0 && edid_parse); a valid EDID naming only the six television rows is an EDID, though its mask is EDID_LIST_NONE
+    st.have_edid = parsed;                                // T259 D33 (F3): what the core app decides by (picture.cc: len > 0 && edid_parse); a valid EDID naming only the six television rows is an EDID, though its mask is EDID_LIST_NONE
     st.native = parsed ? (uint16_t)(info.native & st.mask) : 0;     // T187 D5: the rows the screen flags as native
     bool changed = !st.sig_valid || sig != st.sig;
     st.sig = sig;
