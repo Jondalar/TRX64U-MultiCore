@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Built, ported onto main (c128-port) with T170, T258; faults 1-7 fixed in benches, 8 open; needs pipeline, board
+Open (one line, as in the TODO table): #122 retest 12-05: fault 10 (interlace parity) found, fault 9 h+v to build; sinus jitter, 8 open (Q4)
 
 ---
 
@@ -280,6 +280,34 @@ Negative controls: none (no flash, no persistence).
   - **D11 in the app.** `dset_names` "Off" is in `cores/c128/app/lib/c128.cc` and in the `Datasette port` row of `desc.toml`; `cores/c128/app/tests/golden/menu_c128.txt` follows.
   - **Proof (Mac, once):** `CA_GROUP=c128 tests/coreapp/run.sh`: `test c128: PASS`, `c128pic`, `c128_desc`, `c128_descgen`, `c128_hotkeys`, `c128_ledcores`, `c128_joyswap`, `c128_keywalk`,
     `c128_uicover`, `c128_mounts`, `c128_romreq`, `c128_report`: PASS; `corereport` (shared) and `amiga_corereport`: PASS.
+
+### 2026-12-05: the reporter's retest of 0.3.0 (#122)
+The reporter (0x444454, #122, 2026-12-05) after 0.3.0: `mandelbr8-c128` PAL and NTSC OK; two failures. A third tester's "fixed" of 2026-11-30 did not cover them:
+Alex, 2026-12-05 (translated): "just because Elrondo says 'it is good', it is subjectively good, but from another perspective not yet". Investigation (agent, read and
+benches only, no RTL change):
+- **Fault 10 (Rogue-C128, F1 three times = interlaced "pseudo-VGA" text: the bottom text line wrong, "odd/even fields swapped").** The game's table (file MSGDATA,
+  registers at `$E624`, values at `$E631`, written by the loop at `$E4EB`): R0 $7E, R1 $50, R2 $66, R3 $89, R4 $20, R5 0, R7 $1D, R8 3, R9 $0F, R22 $78, R23 $0F,
+  R36 0, R6 $19 (interlaced text, 25 rows of 16-line characters). Cause: `vdc/vdc_top.sv:144` `ilace = {&reg_im, ~vfield}` takes the counter field `cfield` = 1 as the
+  field of the even character lines (the comment at :142-143 says "measured", which held for one geometry only). Which field draws the even lines depends on the
+  half-line parity of the frame (`vdc_signals_v.sv:59-75`, the toggle :117-122): with Busted Boulders' geometry (R4 $33, R5 7, R9 9) it is `cfield` = 1, with Rogue's
+  `cfield` = 0, so `c128_pixw.v:169,235` write Rogue's even lines to the odd rows. The VDC's own sync is right in both: the even-line field has its vsync on an hsync
+  edge, the odd one half a line later (1008 of 2032 clocks); a monitor and VICE (`vdc.c`) put the even lines on top. Bench (scratchpad `tb_il_text.sv`: `c128_x` ->
+  `c128_rgbi` -> `c128_pixw` -> DDR2 model, a synthetic 16-line font, every woven row checked): Rogue's table `0 rows exact, 400 rows show the other line of their
+  pair`; Busted Boulders' text geometry `480 rows exact`. Fix to build: the writer's field flag follows the sync as a monitor does (1 = this field's vsync began away
+  from an hsync edge), about 3 flip-flops; with it on the builder: Rogue `400 rows exact`, Busted Boulders `480 rows exact`, `PASS run_pixw`, `PASS run_vdcil`.
+- **Fault 9, vertical too (rfovdc2 plasma and rotozoom at the top left instead of centred).** Same cause as fault 9: the capture window starts at the first displayed
+  dot and line (`c128_x.v:84-85`, `vdc_signals_h.sv:45,99`, `vdc_signals_v.sv:216-221`, `c128_pixw.v:139-150`, X0 = Y0 = 0 at `layer2_c128.v:763`); R2 and R7 (the
+  sync positions) are ignored. The demo's own register tables (unpacked with an 8502 + MMU model) show each part centring itself on the monitor through R2/R7 against
+  its standard screen at `$51CC` (R0 $7F, R2 $66, R4 $26, R7 $20): plasma `$3224` (R1 $38, R2 $5A, R6 $30, R7 $3D, R9 3) 448 x 192, +96 dots +12 lines; `$92E0`
+  (likely the rotozoom) 256 x 256, +192 dots -20 lines; `$5209` 416 x 128, +112 +40; the plasma's sub-parts change R6/R7 together (`$3C4E`, `$3D1E`, `$3DCD`). Fix to
+  build (fault 9's, extended): the window counts from the VDC's hsync and vsync (a fixed dot after hsync, a fixed line after vsync: the distances of the KERNAL's
+  standard 80-column screen, PAL and NTSC), so the standard screen stays where it is and R1/R2, R6/R7 move a picture as on a monitor; the window size stays D1's.
+- **Not settled: the jitter of the vertical sinus shake (the reporter's pictures = the CREST + ornament part, `$D159`, fault 5's part) and fault 8.** Measured on the
+  pictures: the per-row horizontal shift drifts about -1 px a row in the swinging region, 0 in the still lower part. Ranked candidates: (1) Q4, the VDC's line is
+  2048 sys clocks = 64.96 us against the chip's 64.0 us (the demo measures 64.0000 cycles a line on the core, 63.056 on real hardware), so a loop that writes R25/R27
+  once per line runs against another line grid; at R0 $7F a frame is 20.27 ms (49.34 Hz against the 50 Hz output: a repeated frame about every 1.5 s, which also fits
+  fault 8); (2) the `$C1xx` part moves the picture through R9 and R4/R7 by a CIA timer (`$FC80`, `$C286-$C2B0`), which the capture ignores until fault 9 is built.
+  Needs fault 5's register-log bench again (its data is gone) to separate them.
 
 ## Questions only Alex can answer (one at a time)
 
