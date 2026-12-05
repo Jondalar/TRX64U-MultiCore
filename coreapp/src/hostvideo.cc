@@ -10,6 +10,10 @@ static uint8_t edid_buf[256];
 static int edid_len;
 
 static void ensure(void);
+static void av_write(void);
+static int av_mode = 1, av_col = 0;                        // the last A/V port setting (the register's power-on value: RGB, Auto)
+static bool av_core;                                       // a core is being started: std 0
+static bool av_set;                                        // hv_av_apply has run: only then does the host write the A/V register (a stored Off / S-Video is not overwritten by the defaults)
 const HvState *hv_state(void) { return &st; }
 bool hv_gateware(void) { ensure(); return st.gw; }
 
@@ -17,6 +21,10 @@ void hv_init(const HostVideoIo *i)
 {
     io = i;
     memset(&st, 0, sizeof(st));
+    av_core = false;
+    av_set = false;
+    av_mode = 1;
+    av_col = 0;
     st.hdmi = -1;
     st.def_hdmi = -1;
     st.def_sys = VID_SYS_PAL50;
@@ -32,12 +40,40 @@ static void ensure(void)
     }
 }
 
+// T259 D33: the A/V port's standard (0x4F0A b3:2). The host menu is no machine: its raster source is the null core's fixed 312 lines (cores/null/layer2_null.v), so std 0 ("the
+// core's raster as measured", host/av_rgb.v py_max) always read 50 Hz there. While the host menu is up the standard is the System Mode's rate; a core that is started gets 0 again.
+
+static int av_std(void)
+{
+    if (av_core || !st.gw || st.hdmi < 0) {
+        return 0;                                          // no picture of the host's own up yet: the register's old behaviour
+    }
+    return (st.sys == VID_SYS_NTSC60 || st.sys == VID_SYS_PAL60) ? 2 : 1;
+}
+
+static void av_write(void)
+{
+    if (io && io->gw_av_write && st.gw && av_set) {
+        io->gw_av_write(av_mode, av_std(), av_col);
+    }
+}
+
 void hv_av_apply(int mode, int col)
 {
     ensure();
+    av_mode = mode < 0 ? 0 : mode > 2 ? 1 : mode;           // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
+    av_col = col == 1 || col == 2 ? col : 0;
+    av_set = true;
     if (io && io->gw_av_write) {
-        io->gw_av_write(mode < 0 ? 0 : mode > 2 ? 1 : mode, 0, col == 1 || col == 2 ? col : 0);          // 0 off, 1 RGB, 2 S-Video; anything else is RGB, the power-on value
+        io->gw_av_write(av_mode, av_std(), av_col);
     }
+}
+
+void hv_av_core(void)
+{
+    ensure();
+    av_core = true;
+    av_write();
 }
 
 static uint32_t digest(const uint8_t *b, int n)
@@ -56,10 +92,11 @@ static bool read_screen(void)
     bool ok = io->read_edid && io->read_edid(edid_buf, sizeof(edid_buf), &len) && len >= 128;
     edid_len = ok ? len : 0;
     uint32_t sig = ok ? digest(edid_buf, len) : 0xFFFFFFFFu;     // "nobody answered" is a state of its own
-    st.have_edid = ok;
     st.mask = video_modes_offered(edid_buf, edid_len);
     EdidInfo info;
-    st.native = ok && edid_parse(edid_buf, edid_len, &info) ? (uint16_t)(info.native & st.mask) : 0;     // T187 D5: the rows the screen flags as native
+    bool parsed = ok && edid_parse(edid_buf, edid_len, &info);
+    st.have_edid = parsed;                                // T259 D33 (F3): what the core app decides by (picture.cc: len > 0 && edid_parse); a valid EDID naming only the six television rows is an EDID, though its mask is EDID_LIST_NONE
+    st.native = parsed ? (uint16_t)(info.native & st.mask) : 0;     // T187 D5: the rows the screen flags as native
     bool changed = !st.sig_valid || sig != st.sig;
     st.sig = sig;
     st.sig_valid = true;
@@ -128,6 +165,7 @@ static bool apply(int sys, int hdmi)
     video_current = video_pack(sys, hdmi);
     st.sys = sys;
     st.hdmi = hdmi;
+    av_write();                                            // T259 D33: the host menu's raster follows the System Mode's rate
     return true;
 }
 

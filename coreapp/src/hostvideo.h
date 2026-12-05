@@ -106,7 +106,7 @@ struct HvState {
     bool     gw;             // the host answers the mode request
     uint16_t mask;           // the rows the screen offers now
     uint16_t native;         // T187 D5: the rows of mask its short video descriptors flag as native
-    bool     have_edid;      // an EDID that read and parsed (false: nobody answered, the Q9 list)
+    bool     have_edid;      // an EDID that read and parsed (false: nobody answered, or the EDID does not parse; the Q9 list)
     uint32_t sig;            // a digest of the EDID bytes last looked at; 0 with none
     bool     sig_valid;
     int      sys, hdmi;      // what is up (the effective family, the resolution); hdmi -1 before the first start
@@ -122,7 +122,8 @@ struct HvState {
 };
 
 const HostVideoIo *hostvideo_board_io(void);                // the board's hooks (hostvideo_board.cc); a bench brings its own
-void hv_av_apply(int mode, int col);                       // T265 P4, T259 P5, D32: the A/V port: mode 0 off, 1 RGB, 2 S-Video; std from the core; col 0 Auto, 1 NTSC, 2 PAL
+void hv_av_apply(int mode, int col);                       // T265 P4, T259 P5, D32: the A/V port: mode 0 off, 1 RGB, 2 S-Video; col 0 Auto, 1 NTSC, 2 PAL; std (D33): the System Mode's rate once a picture is up, 0 after hv_av_core
+void hv_av_core(void);                                     // T259 D33: a core is about to start: std 0 (follow the core's raster) from here on
 void hv_init(const HostVideoIo *io);                       // probes the host once
 const HvState *hv_state(void);
 bool hv_gateware(void);

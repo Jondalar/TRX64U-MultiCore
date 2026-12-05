@@ -439,7 +439,10 @@ int main()
     s12();
     q7();
     picsave();
-    // T265 P4: the A/V port goes out as mode 1 (RGB) / 0 (off) with std 0 (the core's raster)
+    // T265 P4: the A/V port goes out as mode 1 (RGB) / 0 (off) with std 0 because no picture is up yet
+    world();
+    gw_on();                                                   // no picture up: std 0
+    g_av_writes = 0;
     hv_av_apply(1, 0);
     CHECK(g_av_writes == 1 && g_av_mode == 1 && g_av_std == 0 && g_av_col == 0);
     hv_av_apply(0, 0);
@@ -452,6 +455,58 @@ int main()
     CHECK(g_av_writes == 5 && g_av_mode == 1 && g_av_col == 2);
     hv_av_apply(1, 3);
     CHECK(g_av_writes == 6 && g_av_col == 0);
+    // T259 F3: the host Picture page's "no EDID" is !have_edid (host_core_ui.cc pm_fill), as the core app decides by the parse
+    {
+        int s, h;
+        static const uint8_t six[] = { 31, 19, 17, 16, 4, 2 };       // the six television rows and nothing else
+        world(); tv(six, 6);
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(hv_state()->mask == EDID_LIST_NONE && hv_state()->have_edid);     // a valid EDID with the mask of "none": still an EDID
+        world();
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(!hv_state()->have_edid);                                          // nobody answers
+        world(); tv60();
+        g_edid[0] = 0x55;                                                       // corrupt: no header
+        hv_load_default(-1, -1); hv_start(true, &s, &h);
+        CHECK(!hv_state()->have_edid);
+    }
+    // T259 D33: apply() before hv_av_apply writes no A/V register (a stored Off / S-Video is not overwritten by the defaults at boot); hv_av_apply after a picture is up writes the rate
+    {
+        int s, h;
+        world(); gw_on(); tv60();
+        g_av_writes = 0;
+        power_on(&s, &h);
+        CHECK(g_av_writes == 0);
+        hv_av_apply(2, 1);
+        CHECK(g_av_writes == 1 && g_av_mode == 2 && g_av_col == 1 && g_av_std == 2);
+        world(); tv50();                                           // no gateware: never a nonzero std
+        g_av_writes = 0;
+        hv_init(&io);
+        hv_av_apply(1, 0);
+        CHECK(g_av_std == 0);
+    }
+    // T259 D33: the host menu's A/V standard is the System Mode's rate once a picture is up; hv_av_core puts std 0 back
+    {
+        int s, h;
+        world(); g_gw = true; tv60();
+        video_current = 0; g_wr = g_pr = 0; g_t += 100000;
+        hv_init(&io);                                               // the boot order: hv_init, the stored A/V setting (hc_cfg_try_load), then the picture
+        hv_av_apply(1, 0);
+        CHECK(g_av_std == 0);                                       // before the first picture: as before
+        hv_start(true, &s, &h);
+        CHECK(s == VID_SYS_NTSC60 && g_av_std == 2 && g_av_mode == 1);    // a 60 Hz host: the raster is 60 Hz (Rick's 1702: it was 50 Hz, black and white)
+        hv_av_apply(2, 1);
+        CHECK(g_av_std == 2 && g_av_mode == 2 && g_av_col == 1);          // a later setting keeps the standard
+        hv_av_core();
+        CHECK(g_av_std == 0 && g_av_mode == 2 && g_av_col == 1);          // a core is started: follow its raster
+        world(); g_gw = true; tv50();
+        video_current = 0; g_wr = g_pr = 0; g_t += 100000;
+        hv_init(&io);
+        hv_av_apply(1, 0);
+        hv_start(true, &s, &h);
+        CHECK(s == VID_SYS_PAL50 && g_av_std == 1);                       // a 50 Hz host: 50 Hz
+        CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_av_std == 1);
+    }
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
