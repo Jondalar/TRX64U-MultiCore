@@ -1303,6 +1303,13 @@ int main()
                 // T258 D10: the row's foot note (Setting::note_state) says what the half needs and where it goes; it fits the foot (under 100 characters)
                 const char *fn = ops_state(&h->c, "c128.jf1541_note");
                 CHECK(fn && !strcmp(fn, "The half needs the stock 1541 ROM too: put it in roms/c128 (USB stick or SD card)") && strlen(fn) < 100);
+                // T252: a core that runs from its .cor reads ROMs only from the roms folder beside it, so both texts name that folder, not roms/c128 on a stick
+                snprintf(h->c.cor_path, sizeof(h->c.cor_path), "/sd/cores/Commodore_128.cor");
+                setrom(*h, 1, &ho);
+                CHECK(!strcmp(ho.msg, "JiffyDOS 1541 ROM needs the stock ROM too. Put it in /sd/cores/Commodore_128/roms."));
+                fn = ops_state(&h->c, "c128.jf1541_note");
+                CHECK(fn && !strcmp(fn, "The half needs the stock 1541 ROM too: put it in /sd/cores/Commodore_128/roms") && strlen(fn) < 100);
+                h->c.cor_path[0] = 0;
                 // the stock ROM arrives later (put again): the composition follows
                 Bytes sk = pattern(13, 16384);
                 OpIn in = in_blob("data", sk.data(), sk.size());
