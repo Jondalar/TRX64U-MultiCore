@@ -378,6 +378,21 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   C64SCPU keep their own A/V path and their System Mode (NTSC-50 already gives NTSC colour there). Built on `t259-d30` before its
   first push, so the pipeline builds once.
 - **D33 (coordinator, 2026-12-05; Alex may reverse; after Rick's pass of the host menu on a 1702, package `43c44afd`): the host menu's A/V raster follows the host's System Mode; a started core gets std 0 again.** The host app writes 0x4F0A b3:2 = 1 (50 Hz) for the System Modes PAL-50 and NTSC-50 and 2 (60 Hz) for NTSC-60 and PAL-60 as soon as a host picture is up (`hostvideo.cc av_std`, rewritten after every applied mode); before the first picture and from `hv_av_core()` (called in `host_core.cc` before `before_jump` of every core start, gateware and legacy path) it writes 0, as before. App only, no gateware. Cause and proof: §5 "2026-12-05".
+- **D35 (coordinator, 2026-12-05; Alex: "Der Amiga ist quasi das Aushängeschild neben dem C64. Also das sollte so perfekt wie es geht
+  sein alles. Bau alleine." - "the Amiga is the flagship beside the C64, so it should be as perfect as it can be; build it alone"): the
+  A1200 frame writer streams its words.** Board 2026-12-05 (Spaceballs, HDMI 1080p50, package 43c44afd): 4-line stripes of a frame
+  three frames older (§5 "2026-12-05: A1200 lines lost under load"). Cause: the ui side of `amiga_fb.v` hands one 128-bit word at a time
+  to `amiga_eport.v` and waits for it (U_RD..U_NEXT, P_IDLE/P_ISSUE/P_GAP: at least 7 ui_clk a word), 360 words a line (two rows) = at
+  least 2,520 of the 4,800 ui_clk of a 64 us line; since D30 the A/V fetch reads two 180-word source lines a line (RGB on at power-on,
+  T265 D9) and `v_urgent` goes ahead of the e_ port; under heavy chip-RAM load the writer's mean passes 4,800 clk a line, the four-slot
+  queue (§5 "Board 2026-12-03", fix B) fills and `amiga_fb.v` drops the line (`overruns`). Decision: (1) the ui side of the A1200's
+  `amiga_fb.v` reads its line buffer in a pipeline into a FIFO of 4 words, a word leaves on every clock the arbiter grants e_, the line
+  is acknowledged when its last word is taken; (2) the A1200 gets its own copy of `amiga_eport.v` (`cores/amiga1200/rtl/`, with its
+  .diff): client A (the frame writer) passes straight through (`e_en = a_valid`, `a_ready = a_valid & e_rdy`), client B (the sector
+  service) keeps its handshake and runs when A has nothing to send. Only the A1200 rebuilds; `cores/common/`, `host/` and the A500 stay
+  (the A500 has the same writer with half the words: not measured). Proof: bench `cores/amiga1200/sim/fbload` `run.sh 3 1 285 1`
+  (LOAD 3, A/V on, one frame): today 7 lines lost (FAIL), with the fix 0 lost and 0 bad words (PASS); Vivado A1200 routed with timing
+  met; board: Spaceballs 2:36-2:42 with A/V at its default shows no stripe, `overruns` 0.
 
 
 ### Open questions for Alex
@@ -1294,3 +1309,25 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
 - **Proof** (iverilog, once, `nice -n 15`; the board is not checked): `sh cores/nes/sim/run_rate.sh` (new bench `avrgb_rate` of `av_rate`, owned by large:nes): `ok reset, Console NTSC: 60`, `ok reset, Console PAL: 50`, `ok first sync (partial frame) arms only: 60`, `ok second sync measured 312 lines: 50`, `ok register changed to PAL: configured 50 until a frame is measured`, `PASS av_rate`. The per-core A/V benches `run_avscan.sh` (`PASS nes_avscan`; std 2 / 60 Hz and std 1 / 50 Hz cases PASS) check the scan-out at the two standards and that no machine-raster path is back; they do not contain `top.v`'s counter, so the pre-vsync value is proven in `av_rate`'s bench and by reading the instances. App: `nes_pictfollow` `s13_console` (op to System Mode for NTSC, PAL, Dendy; the stored value through `regset_apply(all)`), `nes` group (25 tests + 2 controls), `pet` group (8 units), `snes` group (11 units + 13 controls).
 - **Needs a Vivado run:** nes only (gateware changed; it reads its own `mono/host/av_rate.v` in `build_mono.tcl`; NES routed green). SNES: none (gateware part withdrawn), Neo Geo and every other core: none.
 - **Not checked:** any board (Rick's 1702 and HDMI); SNES Video standard = Auto with no cartridge loaded does NOT call `picture_set_system` (coordinator decision: a PAL user would otherwise be re-synced to NTSC 60 and again at the PAL cartridge's load); under Auto the System Mode is set when a program loads, from the cartridge's region (a PAL cartridge switches the HDMI to 50 Hz then), and an explicit NTSC / PAL calls it at once; unit checks in `test_snes.cc` (Auto + nothing loaded: no request; Auto + PAL / NTSC cartridge: PAL 50 / NTSC 60; explicit PAL / NTSC at once). Known, pre-existing: after a machine reset with no change of the rate register the measurement of the frame before the reset still stands for one frame (one wrong frame; `av_rate` re-arms only on a register change); the first-frame handover timing in a real build.
+
+### 2026-12-05: A1200 lines lost under load (D35)
+- Board (Alex, HDMI capture `2026-12-05 15-00-12.mp4`, 1080p50, Spaceballs at 2:36-2:42): single grid lines black or half black at a
+  new height each time. Measured in the capture: the defect rows (776-779 of frame 213, 840-843 of frame 181) match the same rows three
+  to four frames earlier best (mean difference 8-10 against 13-50 for any other frame or row): a lost line, not an HDMI underrun
+  (`pix_layer.v` would show the picture below across the whole width).
+- Regression of D30 (`0d0233853`, `75474bd55`): the 2026-12-03 queue (`c09322d4c`, `cf42f73c5`) is intact; it covers stalls of about
+  two line times, not a lasting deficit.
+- Bench `cores/amiga1200/sim/fbload/tb_fbload.sv` (`run.sh LOAD AV LINES FAIL_ON_LOSS`; the real `cal_seq` + `ddr2_lean` + DRAM model,
+  `mig_arb`, `amiga_mem`/`amiga_ce`, `amiga_eport`/`amiga_fb`, `pix_layer` 1080p50 Fit 720 x 540, `av_rgb` RGB; LOAD = synthetic chip-bus
+  load per 7 MHz cycle, 2 = 25 % blitter writes plus reads, 3 = 45 % writes; one Amiga frame, about 12 min; in `ci/sims_excluded.txt`):
+
+  | Run | Lost lines | Queue max (of 3) | Writer clk/line mean / max |
+  |---|---|---|---|
+  | LOAD 2, A/V on | 0 | 2 | 4,142 / 5,859 |
+  | LOAD 3, A/V on | 7 | 3 | 5,448 / 7,849 |
+  | LOAD 3, A/V off | 0 | 1 | 3,417 / 4,162 |
+  | LOAD 3, A/V on, streaming experiment (`exp/`) | 0 | 1 | 1,962 / 3,825 |
+
+  Every run: HDMI underruns 0, A/V late lines 0, 97,200 words a frame checked, 0 bad, DRAM model timing errors 0.
+- Not checked: the real chip and CPU load of Spaceballs (LOAD 2 and 3 are synthetic), TG68K fast-RAM writes, RISC-V DDR2 traffic, interlaced
+  screens, the A500; the dark sliver at x 1644-1646 of frame 213 (whole-line losses cannot make it; content or the encoder's edge, open).
