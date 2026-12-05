@@ -27,7 +27,7 @@ T259 D30 (2026-12-01): the A/V port shows the frame buffer at all times, as core
 
 T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
 
-T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists as byte copies in cores/nes/mono/host and cores/snes/mono/host only (a shared file would move every large core's key). The two copies must stay equal; the bench host/sim/avrgb/run_rate.sh reads the NES one.
+T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists as byte copies in cores/nes/mono/host and cores/snes/mono/host only (a shared file would move every large core's key). The two copies must stay equal; the bench cores/nes/sim/run_rate.sh reads the NES one.
 
 Files:
 app_i2c.v

@@ -20,7 +20,7 @@ T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col
 
 T275 (2026-12-02, #189): hdmi_enc/packet_picker.sv wraps the IEC 60958 frame counter on the new value (192-frame channel status blocks); host/ not yet.
 
-T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists as byte copies in cores/nes/mono/host and cores/snes/mono/host only (a shared file would move every large core's key). The two copies must stay equal; the bench host/sim/avrgb/run_rate.sh reads the NES one.
+T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists as byte copies in cores/nes/mono/host and cores/snes/mono/host only (a shared file would move every large core's key). The two copies must stay equal; the bench cores/nes/sim/run_rate.sh reads the NES one.
 
 Files:
 app_i2c.v
