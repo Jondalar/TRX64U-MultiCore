@@ -21,6 +21,7 @@ Commodore 128 F5/settings 14 set:Disk swap delay
 Commodore 128 F5/settings 15 set:LED Load Indicator
 Commodore 128 F5/input 0 set:Joystick ports
 Commodore 128 F5/input 1 set:USB Mouse
+Commodore 128 F5/input 2 set:Mouse Sensitivity
 Commodore 128 F8/expert 0 fixed:13:Actions
 Commodore 128 F8/expert 1 fixed:6:Restart core
 Commodore 128 F8/expert 2 fixed:7:Return to host menu

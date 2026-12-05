@@ -57,6 +57,22 @@ int main()
     }
     CHECK(d.mouse && d.mouse->kind == MOUSE_POT1351 && d.mouse->reg_btn == C128_POT_MODE);
 
+    // T269 D11 (Alex via the #146 tester, 2026-12-05): the core's own "Mouse Sensitivity" (operation mouse.sens), default 1; applying the default writes sensitivity 1 to config key 0x5D
+    int sf = 0, sat = -1;
+    for (int i = 0; i < d.nsettings; i++) {
+        if (!strcmp(d.settings[i].key, "Mouse Sensitivity")) { sf++; sat = i; }
+    }
+    CHECK_EQ(sf, 1);
+    if (sat >= 0) {
+        const Setting &s = d.settings[sat];
+        CHECK_EQ(s.nvalues, 16);
+        CHECK_EQ(s.base, 1);
+        CHECK_EQ(s.def, 0);
+        CHECK_STR(s.values[s.def], "1");
+        CHECK_STR(s.group, "input");
+        CHECK_STR(s.apply, "mouse.sens");
+    }
+
     FakeIo io; FakeFs fs; CoreCtx c; memset(&c, 0, sizeof(c));
     c.desc = &d; c.io = &io; c.fs = &fs;
     Pots pots; Lines lines;
@@ -112,5 +128,12 @@ int main()
     io.delay_ms(5);
     mouse_sink_pace(&c);
     CHECK_EQ(last_write(io, C128_POT_MODE), 1);                            // back on, no button held
+    if (sat >= 0) {                                                        // the default through the operation (what regset_apply_setting does: value + base)
+        mouse_sink_set_sensitivity(8);
+        CHECK_EQ(ops_set(&c, d.settings[sat].apply, d.settings[sat].def + d.settings[sat].base), 0);
+        int v = -1;
+        CHECK(mouse_sink_scaling(0x5D, &v));
+        CHECK_EQ(v, 1);
+    }
     DONE("test_usbmouse");
 }

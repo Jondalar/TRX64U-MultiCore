@@ -152,6 +152,16 @@ values = ["1351 Port 1", "1351 Port 2", "Off"]
 default = 0
 apply = "mouse.mode"
 
+# T269 D11 (Alex via the #146 tester, 2026-12-05): the core's own "Mouse Sensitivity" (the Amiga's row, operation mouse.sens, the value is the sensitivity itself: base 1), default 1 (the base row's default is 8)
+[[core_setting]]
+key = "Mouse Sensitivity"
+label = "Mouse sensitivity"
+group = "input"
+values = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]
+default = 0
+base = 1
+apply = "mouse.sens"
+
 [[core_setting]]
 key = "System Mode"
 values = ["PAL", "NTSC", "PAL-60", "NTSC-50"]

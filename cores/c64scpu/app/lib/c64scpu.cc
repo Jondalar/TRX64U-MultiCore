@@ -58,16 +58,18 @@ static const char *const speed_names[] = { "20 MHz", "1 MHz" };
 static const char *const jiffy_names[] = { "Off", "On" };
 static const char *const joy_names[]   = { "Normal", "Swapped" };
 static const char *const mouse_names[] = { "1351 Port 1", "1351 Port 2", "Off" };    // T269 D10: the order of the operation mouse.mode
+static const char *const mouse_sens_names[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };    // T269 D11: the operation mouse.sens, the value is the sensitivity (base 1)
 #define KEY_SYSMODE "System Mode"
 static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" };
 // C64_VIDEOFORMAT per mode, as in the C128 descriptor: the host's mode controller (host/mode_ctl.v) is the same file.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[5 + CBM1541_NSETTINGS] = {
+static const Setting settings[6 + CBM1541_NSETTINGS] = {
     { KEY_SPEED, speed_names, 2, 0, WHEN_LIVE, "c64scpu.set_speed", 0 },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_LIVE, "c64scpu.set_jiffy", 0 },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c64scpu.set_joy", 0, 0, "input" },
     { "USB Mouse", mouse_names, 3, 0, WHEN_LIVE, "mouse.mode", 0, 0, "input", 0, 0, "USB mouse as" },
+    { "Mouse Sensitivity", mouse_sens_names, 16, 0, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c64scpu.set_sysmode", 0 },
     CBM1541_SETTINGS,
 };
@@ -474,7 +476,7 @@ const CoreDesc c64scpu_desc = {
     "C64SCPU Settings",
     1,
     roms, 8,
-    settings, 5 + CBM1541_NSETTINGS,
+    settings, 6 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 6,
     media, 1,

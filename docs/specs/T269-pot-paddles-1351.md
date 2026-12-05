@@ -140,6 +140,8 @@ The design as proposed:
 - **D10 The mouse has a port setting of its own (Alex, 2026-12-03, UX, translated):** "Best would be in the settings too: Joystick ports: Normal/Swapped; USB mouse as: 1351 Port 1 / 1351 Port 2 / Off - you understand? And when it is a port, then the joystick must 'logically' not be read from it".
   This replaces D9's "the mouse's port follows Joystick ports". The setting `USB mouse as` has the values `1351 Port 1`, `1351 Port 2`, `Off`, independent of `Joystick ports`; the same name, place and values in every core with the 1351 mouse (c128, c64scpu; the VC-20 has none, D5; R4).
   The generator's port is chosen by the app (POT_MODE, a bit for port 2), no longer by the joystick swap bit. On the mouse's port every joystick source is masked (USB pad, keyboard joystick emulation, the physical port's digital and pot lines, the pad's pot buttons); only the mouse drives it (left = fire, right = up). The other port keeps the joystick as configured; mouse and joystick on the same port: the mouse wins. Built 2026-12-03 (architect's answers): the setting `USB Mouse` / "USB mouse as" = `1351 Port 1` | `1351 Port 2` | `Off` (the order of the operation `mouse.mode` 0 / 1 / 2, default Port 1) in c128 and c64scpu; the mouse library writes the buttons into the byte it already owns, `reg_btn` = POT_MODE (b0 on, b1 port 2, b2 left button = fire, b3 right button = up; 4 bits in `c64u_io.v`, no new SDK field for them; `coreapp/api_lock.toml` changes only by D8's `MouseApi.set_enabled` and `op mouse.mode`, the unreleased 4.1 headers), and no longer into the host's joystick 1 (`MousePots::buttons` stays for a sink that names no register); the generator's port is POT_MODE b1 (`pot_port` input `port2`, c64scpu's `cores/c64u/pot_port.v` has it now too); the masks are the module `mouse_mask` (in the two `pot_port.v`) between the joystick sources and `c64_keyboard` in `c64_top_c128.v` / `c64_top_c64scpu.v`: bits 0-6 of the mouse's port (lines, the pad's pot buttons) cleared, the keyboard's joystick emulation of that port off, then the buttons OR-ed; bits 7-9 (the pad's overlay / reset chords) stay; `vendor/icepi/c64_keyboard.v` is untouched. `c64_keyboard`'s own `joy_invert` (flags[7]) is not read by these cores. The stored value of the old two-value row (Off / 1351) reads as another entry now (before any release).
+- **D11 The default of "Mouse Sensitivity" is 1 in the c128 and c64scpu (Alex via the #146 tester, 2026-12-05):** asked which default he wants for the USB mouse speed, the tester answered "1" (earlier: "The sensitivity of USB mouse is too high, 1 is the ideal (USB MODE ONLY)"). Both cores declare the row themselves, as the Amiga cores do (§5, 2026-12-05).
+
 
 ### Open questions for Alex
 
@@ -318,3 +320,14 @@ PR #242). Asked: the real 1351 with "USB mouse as" = Off, in port 1 and port 2, 
   (0x5D, the host's USB driver) as the Amiga cores' own "Mouse sensitivity" (`coreapp/src/mousesink.cc:134`, `baseset.cc:215`). The default stays 8 (Gideon's).
 - Scenarios: S3 passed on c128 and c64scpu (port 1 and port 2, the tester's 1351 program); S1 and S2 (the PEEK loop itself) not reported in this pass,
   the pointer following in both axes needs the POT values to change; S6 passed again (USB).
+
+### 2026-12-05: Mouse sensitivity default 1 in c128 and c64scpu (D11)
+
+Alex via the #146 tester, 2026-12-05: the default of "Mouse sensitivity" in `c128` and `c64scpu` is 1 (the base row's is 8, range 1-16, config key 0x5D).
+- How: each core declares its own row like the Amiga's (`cores/amiga/app/desc.toml:124-131`): `cores/c128/app/desc.toml` and `cores/c64scpu/app/desc.toml`, right after "USB mouse as"
+  (key "Mouse Sensitivity", group "input", values "1".."16", `default = 0`, `base = 1`, `apply = "mouse.sens"`), and the same `Setting` in `c128.cc` / `c64scpu.cc` (`settings[]`, which descgen
+  compares with the TOML). The operation `mouse.sens` is generic (`coreapp/src/engines.cc:201`, the mouse library's `set_sensitivity`, the same library `mouse.mode` uses); `desc_check.cc:341` accepts the own row,
+  `baseset.cc` `wanted()` does not add the base row (declared key). The base "Mouse Acceleration" row is still added by the application. No change in `coreapp/` or `uicore/`.
+- Proof: `CA_GROUP=c128` and `CA_GROUP=c64scpu` `tests/coreapp/run.sh`: `test_usbmouse: 39 checks, 0 failed` each (row once, 16 values, base 1, default "1", group input, apply mouse.sens; `ops_set` of the default
+  leaves `mouse_sink_scaling(0x5D)` = 1), `descgen` and `test_desc` 0 failed with the menu, id and keywalk goldens regenerated for the new row.
+- Not proven: board (needs new .cor; the tester's USB mouse decides).
