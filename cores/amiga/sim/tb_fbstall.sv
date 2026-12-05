@@ -39,7 +39,7 @@ module tb_fbstall;
     wire [1:0]  bufn = off / BW;
     // every word of every row is checked as it is written: all pixels of the word are the value of the line the row belongs to (the stream is one colour a line)
     reg wlace = 1'b0;
-    integer wrongw = 0;
+    integer wrongw = 0, wrongw0 = 0;
     wire [26:0] rowi = bufw / RW;
 `ifdef A1200
     wire [127:0] expw = {4{col(rowi / 2, wlace & rowi[0])}};
@@ -134,7 +134,7 @@ module tb_fbstall;
         wlace = 1'b1;
         // 3. interlace: both fields, a stall of 2 lines in each. T270: one priming pair into buffer 0 first (the signatures of both parities are written; the pair below carries
         // the same colours, so no block moves in it, no row is corrected and every row is written once; the priming pair's own corrections are not counted)
-        wb_idx = 2'd0; field(1'b1, 1'b0); settle; field(1'b1, 1'b1); settle; wrongw = 0;
+        wrongw0 = wrongw; wb_idx = 2'd0; field(1'b1, 1'b0); settle; field(1'b1, 1'b1); settle; wrongw = wrongw0;
         wb_idx = 2'd2; ov0 = overruns; f0 = fds;
         fork field(1'b1, 1'b0); burst(60, 2); join
         settle;

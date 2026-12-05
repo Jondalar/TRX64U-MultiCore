@@ -6,9 +6,9 @@
 > // This is the A1200's own copy of cores/amiga/rtl/trx/amiga_fb.v (the difference: amiga_fb.diff).
 > // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (this copy: 32 bit per pixel, T136; 720 x 540 source
 4c7
-< // Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
+< // Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
 ---
-> // Input: the raw 15 kHz stream of Denise (this copy: 24 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
+> // Input: the raw 15 kHz stream of Denise (this copy: 24 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
 7,12c10,14
 < // pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines. Without interlace every
 < // line is written to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced
@@ -157,13 +157,15 @@
 ---
 >                     ly <= ly_new; cap <= win_new; cap_ly <= ly_new;
 >                     sg_ok <= f_lace & win_new & ((ly_new - {2'd0, skip_y}) < 10'd270);
-181,185c202,207
+180,185c201,207
+<             end else if (hblank && tail) begin        // the line ended inside a word: finish it with the last pixel repeated
 <                 acc <= {acc[127:112], acc[127:16]};
 <                 pk <= pk + 3'd1;
 <                 if (pk == 3'd7) begin
 <                     lb[{wp, grp}] <= {acc[127:112], acc[127:16]};
 <                     tail <= 1'b0;
 ---
+>             end else if (hblank && tail) begin        // the line ended inside a word: finish it with black
 >                 acc <= {32'h0000, acc[127:32]};
 >                 pk <= pk + 2'd1;
 >                 if (pk == 2'd3) begin

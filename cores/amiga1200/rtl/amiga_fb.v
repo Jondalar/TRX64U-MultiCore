@@ -4,8 +4,8 @@
 // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (this copy: 32 bit per pixel, T136; 720 x 540 source
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
-// Input: the raw 15 kHz stream of Denise (this copy: 24 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
-// register of this module moves only on ce28 like the chipset. A hires pixel is two ticks; a lores pixel
+// Input: the raw 15 kHz stream of Denise (this copy: 24 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
+// pixel path of this module moves only on ce28 like the chipset; the signature pipeline (s1_v..sg_v3, hd, chg_cur, ca_a, q_mask) moves on every sys_clk, on purpose: it finishes during a pause. A hires pixel is two ticks; a lores pixel
 // is the same colour for two hires pixels, so the 720 columns are hires pixels. The window starts SKIP_X hires
 // pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines; every line is written
 // to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced screen (lace) the two fields are woven
@@ -198,7 +198,7 @@ module amiga_fb #(
                     sg_ok <= f_lace & win_new & ((ly_new - {2'd0, skip_y}) < 10'd270);
                     if (win_new) sg_lb <= sg_lb + 15'd45;
                 end
-            end else if (hblank && tail) begin        // the line ended inside a word: finish it with the last pixel repeated
+            end else if (hblank && tail) begin        // the line ended inside a word: finish it with black
                 acc <= {32'h0000, acc[127:32]};
                 pk <= pk + 2'd1;
                 if (pk == 2'd3) begin

@@ -1,8 +1,8 @@
 // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (RGB565, 720 x 540 source
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
-// Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
-// register of this module moves only on ce28 like the chipset. A hires pixel is two ticks; a lores pixel
+// Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
+// pixel path of this module moves only on ce28 like the chipset; the signature pipeline (s1_v..sg_v3, hd, chg_cur, ca_a, q_mask) moves on every sys_clk, on purpose: it finishes during a pause. A hires pixel is two ticks; a lores pixel
 // is the same colour for two hires pixels, so the 720 columns are hires pixels. The window starts SKIP_X hires
 // pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines. Without interlace every
 // line is written to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced

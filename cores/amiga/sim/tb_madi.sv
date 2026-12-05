@@ -6,7 +6,7 @@
 //   the A row below B's last line is A's.
 // and explicit: S10 three identical pairs - from the second on the buffer is the plain weave and every row is written exactly once (no correction write); S11 the block at a new x in
 // every field - no block pixel at A's place in A's rows, the block at B's place on both parities; S12 the block stands still - from the second pair after the last move the buffer
-// is the plain weave again, the block at full height. Run twice: the pairs start with the even field, then (after a field without interlace) with the odd one.
+// is the plain weave again, the block at full height. Run twice (and with -DSHORT: the line ends 3 pixels inside the window): the pairs start with the even field, then (after a field without interlace) with the odd one.
 `timescale 1ns / 1ps
 module tb_madi;
     reg clk = 1'b0;
@@ -18,7 +18,12 @@ module tb_madi;
     localparam NPX = 720, NL = 270, SX = 36, SY = 10, PPW = 8, RSTR = 720, UPP = 1, Y0 = 40;
     localparam [26:0] W0 = 27'd0, BW = 27'h80000;
 `endif
-    localparam ACT = 2 * (SX + NPX) + 8, HB = 40, NBLK = NPX / 16, WPR = NPX / PPW;
+`ifdef SHORT
+    localparam TR = 3, ACT = 2 * (SX + NPX - TR) + 2;   // the board's Minimig line: it ends TR pixels inside the window (the tail pads them)
+`else
+    localparam TR = 0, ACT = 2 * (SX + NPX) + 8;
+`endif
+    localparam HB = 40, NBLK = NPX / 16, WPR = NPX / PPW;
     reg hblank = 1'b1, vblank = 1'b1, lace = 1'b0, field1 = 1'b0;
     reg [3:0] r4 = 4'd0, g4 = 4'd0, b4 = 4'd0;
     reg [1:0] wb_idx = 2'd0;
@@ -62,7 +67,13 @@ module tb_madi;
 `endif
         end
     endfunction
-    function [31:0] pxs(input integer gf, input integer y, input integer p); pxs = pk(px12(gf, y, p)); endfunction
+    function [31:0] pxs(input integer gf, input integer y, input integer p);   // the tail: black for the A1200, the last pixel repeated for the A500 (the model of the code)
+`ifdef A1200
+        pxs = (p >= NPX - TR) ? 32'd0 : pk(px12(gf, y, p));
+`else
+        pxs = pk(px12(gf, y, (p >= NPX - TR) ? NPX - TR - 1 : p));
+`endif
+    endfunction
     function [31:0] mean2(input [31:0] a, input [31:0] b);
 `ifdef A1200
         reg [8:0] rr, gg, bb;
