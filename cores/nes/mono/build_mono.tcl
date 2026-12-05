@@ -71,7 +71,7 @@ read_verilog [list $hd/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/h
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
 read_vhdl -library work $gvhdl
 # the A/V port's DAC block (av_rgb.v instantiates it, PORT 1)
-read_verilog [list $common/av_port.v]
+read_verilog [list $common/av_port.v $common/av_rate.v]
 
 # layer 2: the machine as tools/nes_gen.py makes it (gen/: SystemVerilog, and the 6502 as Verilog), our glue (trx/); layer2_nes.v becomes the module "layer2" that top.v
 # instantiates (top.v passes no parameters; REU_BASE keeps its default). The package of constants first: ppu.sv imports it.

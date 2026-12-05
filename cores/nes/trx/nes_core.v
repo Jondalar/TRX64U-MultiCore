@@ -102,7 +102,9 @@ module nes_core #(
     // the machine's own line and vertical sync, high = active, held from one dot to the next (cpu_clk side, no clock crossing here): top.v counts the
     // lines of a frame from them for the standard of the A/V port (the scan-out of the frame buffer, hdmi_out.v)
     output wire        av_hs,
-    output wire        av_vs
+    output wire        av_vs,
+    // T259 D34: the Console type register's rate (1 = NTSC, 60 Hz; PAL and Dendy are 50 Hz), the A/V standard until the PPU has shown a frame (it sits in reset with no cartridge)
+    output wire        av_cfg60
 );
     // ---------------------------------------------------------------- the app's requests (sys_clk) into the machine clock
     wire [7:0]  ctrl;
@@ -268,6 +270,7 @@ module nes_core #(
     always @(posedge cpu_clk) if (px_q) begin ax_hs <= nes_hsync; ax_vs <= nes_vsync; end
     assign av_hs = ax_hs;
     assign av_vs = ax_vs;
+    assign av_cfg60 = (sys_cfg == 2'd0);
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops
     reg [1:0] dph = 2'd0;
