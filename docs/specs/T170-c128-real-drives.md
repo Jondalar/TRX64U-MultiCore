@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): Real drives built; D8 emulated 1571 (#251, 12-05) in build; open: Vivado, board, testers' drives (D2)
+Open (one line, as in the TODO table): Real drives built; D8 emulated 1571 built (both sides, .d71/.g71); open: Vivado, board, testers' drives (D2)
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -164,4 +164,20 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     `dos1571-310654-03.bin`; 32 KiB; not shared), the operation `c128.put_drive_rom1571` (no JiffyDOS choice); `host/app/lib/romreq_table.inc` the row for the host's maintenance page.
   - Units: `test_cbm1541` (VIC-20 group; the 1571 block: a model with `has1571` takes the ROM, becomes a 1571, a .d64 mount keeps it, a later 1541 ROM does not take it back; the c64u-like model and a 1541-only model
     keep 1541), `drive_model.h` (`has1571`). `CA_GROUP=c128`: 13 units PASS; `CA_GROUP=vc20`: PASS (cbm1541, cbm1541_wd among them); `CA_GROUP=c64scpu`: PASS.
+- **D8, application, 2026-12-05 (same branch), second part: both sides, .d71 and .g71.**
+  - `d1541_gcr.{h,cc}`: `GcrImage(mem, phys, two_sided)` holds `tracks[168]` (side `i / 84`, half track `i % 84`; the parameter RAM element is `gcr_elem(i)` = side * 128 + half track) in `GCR_MAXSIZE2` bytes (`GCR_MAXTRACKLEN` x 160 + the
+    168 entry tables); `load` takes `GCR-1571` only when two sided (a drive of one side says "single sided 1541" as before), `build_g64(..., g71)` writes the 168 entry header, `to_bin(bin, d71)` decodes both sides.
+    `BinImage` knows 70 tracks (`D71_BUF_SIZE` 351,062, the buffer grows once a .d71 is asked for, `ensure`): `d64_geom.h` has `d71_sectors`, `d71_region`, `d71_sectors_before` (side 1 = tracks 36 .. 70 with the zones of 1 .. 35);
+    `from_bin` numbers side 1 headers 36 .. 70; `logical_of(i)` says which track of the file a GcrImage track is (a .d71 has no side 0 track 36 on); `format71` / `d71_blank`: BAM 18/0 (byte 3 = $80, free counts of 36 .. 70 at $DD), bitmaps 53/0, track 53 marked used.
+  - `d1541_drive.{h,cc}`: the track memory is `GCR_MAXSIZE2` where the gateware can be a 1571 (the other cores allocate what they did); `set_params` writes elements 0 .. 83 and 128 .. 211; the dirty flags of side 1 are `DR_DIRTY + 64 + track` (`DR_DIRTY_SIDE`):
+    `insert_disk_regs` clears and `write_back_tracks` reads both sides; "the head is still writing this track" compares the side register as well (`DR_SIDE`); `failed_tr_[2]` (a bit per track and side), `store_track(side, tr)`, `settle`; `mount` takes `.d71` / `.g71`
+    only where `can_1571()` (need = 1571, "No ROM for the 1571" without it; a .d64 file of a .d71's size is refused with a sentence; a drive of one side keeps its old refusals, `.d71` is "no disk image" there); `save` and `create` take d71 / g71 (a .d64 / .g64 saved from a two sided disk says side 1 is not in it); a .d64 or .g64
+    in the 1571 leaves side 1 on the empty track.
+  - `d1541_fs.{h,cc}`: `DiskReader(f, d81, d71)` reads 70 tracks, `disk_split` takes `.d71` (the directory stays 18/1; a file may lie on side 1). `coreapp/cores/cbm1541.cc`: the enums of save and create take d71 / g71 (the index is the `DiskFormat`), the states `drive.suggest.d71`, `g71`, `save_d71`, `save_g71`.
+    C128 (`desc.toml` and `c128.cc`, `c128_descgen` PASS): file types `.d71` (the .d64's actions, browse and Mount & Run) and `.g71`, tasks Create blank D71 / G71 and Save Disk as D71 / G71, the media list with five types. The pieces are in the C128's application
+    (`check_d24` clean, the library's descriptor header unchanged).
+  - Units (Mac, once, `nice -n 15`): `test_cbm1541` (the .d71 block: blank BAM, both sides' tracks 1, 5, 18, 35, 36, 40, 53, 70 in the parameter RAM and decoding to the image, a write on side 1 and on side 0 reach the right track of the file, busy
+    on the other side does not hold a track while busy on the same side does, a write beyond track 35 on side 0 is told, save as .d71 / .g71 / .d64, the .g71 loads again with both sides and is refused by a drive of one side, mount of a .g71 and a write on side 1 back into it, create .d71 / .g71, a .d71 with error bytes, the wrong sizes; the c64u-like model keeps refusing .d71, .g71 and a .d71-sized .d64),
+    `d1541_fs` (a .d71 whose second file lies on side 1: directory, size, bytes, the folder of the browser, `disk_split`), `c128_desc` (the T206 walk sees five image types), goldens `menu_c128.txt` and `keywalk_c128.txt` regenerated for the new rows. Result lines (`tests/coreapp/run.sh`, once): `CA_GROUP=c128` 19 test programs passed; `vc20` 17 test programs passed, 12 controls failed as they must (the two controls on `failed_tr_` and the busy test follow the side now, `cores/vc20/app/tests/units.sh`); `c64scpu` 18 passed; `shared` 65 passed, 64 controls; `cross` 7 passed, 8 controls; `c128_romreq` (the generated `romreq_table.inc` compare) PASS; `check_d24.py`, `check_todo.py` clean.
+  - Not checked: the board (heap for 1.26 MB of track memory in the C128's app, the load times of S6, real 1571 disks), Vivado, a 1571 ROM in any test (the model is not the drive's CPU).
 

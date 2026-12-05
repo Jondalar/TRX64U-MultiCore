@@ -30,6 +30,7 @@
 #define DR_DISKCHANGE  12
 #define DR_DRIVETYPE   13
 #define DR_DIRTY       0x0800        // read: b7 any track written, b0 this track; write b7: clear "any", else clear this track
+#define DR_DIRTY_SIDE  64            // the flags of side 1 are 64 on (T170 D8: the 1571's second side)
 
 #define DR_STAT_MOTOR     0x01
 #define DR_STAT_WRITING   0x02
@@ -42,7 +43,7 @@
 
 enum DriveType { DT_1541 = 0, DT_1571 = 1, DT_1581 = 2, DT_UNSET = 3 };
 enum MountMode { MM_RW = 0, MM_RO = 1, MM_UNLINKED = 2 };
-enum DiskFormat { DF_D64 = 0, DF_G64 = 1, DF_D81 = 2 };
+enum DiskFormat { DF_D64 = 0, DF_G64 = 1, DF_D81 = 2, DF_D71 = 3, DF_G71 = 4 };   // D71 / G71: both sides, the 1571 of the C128 (T170 D8)
 enum DiskState { DS_NONE = 0, DS_D64, DS_G64, DS_D81, DS_CLOSED };
 
 class CbmDrive {
@@ -148,7 +149,8 @@ private:
     void changed() { if (change_) change_(change_user_); }
     char new_dir_[200];            // the folder the menu is on when a new image is asked for (T122 D2); empty: the folder of the last disk
     bool unsaved_;                  // the disk in the drive holds a change that no file has
-    uint64_t failed_tr_;            // bit n: track n was written in the drive and the file did not take it (D64, G64); flush and eject write it again
+    uint64_t failed_tr_[2];         // [side] bit n: track n was written in the drive and the file did not take it (D64, G64, D71, G71); flush and eject write it again
+    bool failed_any() const { return failed_tr_[0] || failed_tr_[1]; }
     bool discard_armed_;            // the person was told once and asked again
     bool wrote_;                    // the head wrote something since the mount
     int write_skip_;
@@ -177,11 +179,12 @@ private:
     int discard_gate(const char *what, char *msg, int msglen);
     void wait_for_writeback();
     bool settle();
-    bool store_track(int tr);
+    bool store_track(int side, int tr);
+    int sides() const { return gcr_ ? gcr_->sides() : 1; }
     void close_file();
     void write_back_tracks();
     void forget();
-    int mount_gcr(CoreFile *f, bool is_g64, bool protect, char *msg, int msglen);
+    int mount_gcr(CoreFile *f, bool is_g64, bool two, bool protect, char *msg, int msglen);
     int mount_d81(CoreFile *f, bool protect, char *msg, int msglen);
     const char *new_pref() const;
 };

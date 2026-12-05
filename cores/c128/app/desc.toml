@@ -546,16 +546,46 @@ ask = "Name of the new D81"
 ask_state = "drive.suggest.d81"
 pick_dir = true
 
+[[task]]
+label = "Create blank D71"
+op = "drive.create"
+bind = [ { arg = "path", text = true }, { arg = "format", str = "d71" }, { arg = "name", str = "" } ]
+ask = "Name of the new D71"
+ask_state = "drive.suggest.d71"
+pick_dir = true
+
+[[task]]
+label = "Create blank G71"
+op = "drive.create"
+bind = [ { arg = "path", text = true }, { arg = "format", str = "g71" }, { arg = "name", str = "" } ]
+ask = "Name of the new G71"
+ask_state = "drive.suggest.g71"
+pick_dir = true
+
+[[task]]
+label = "Save Disk as D71"
+op = "drive.save"
+bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", text = true }, { arg = "format", str = "d71" } ]
+ask = "Save as D71, name"
+ask_state = "drive.suggest.save_d71"
+
+[[task]]
+label = "Save Disk as G71"
+op = "drive.save"
+bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", text = true }, { arg = "format", str = "g71" } ]
+ask = "Save as G71, name"
+ask_state = "drive.suggest.save_g71"
+
 # ---- media slots
 [[media]]
 name = "Drive A:"
 state = "drive.drive_a.image"
 eject_op = "drive.eject"
 eject_bind = [ { arg = "slot", str = "iec:drive_a" } ]
-exts = ".d64,.g64,.d81"
+exts = ".d64,.g64,.d81,.d71,.g71"
 mount = "Mount Disk"
-empty_tasks = "Create blank D64,Create blank G64,Create blank D81"
-mounted_tasks = "Save Disk as D64,Save Disk as G64,Reset Drive"
+empty_tasks = "Create blank D64,Create blank G64,Create blank D81,Create blank D71,Create blank G71"
+mounted_tasks = "Save Disk as D64,Save Disk as G64,Save Disk as D71,Save Disk as G71,Reset Drive"
 
 # ---- file types
 # T185 D4: the JiffyDOS kit files are chosen here or in the settings; the file is checked when chosen and refused with the reason
@@ -725,3 +755,66 @@ inner_ext = ".prg"
   op = "drive.mount_run_file"
   bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "load" } ]
   closes_menu = true
+
+# T170 D8: the 1571 (the C128's gateware): .d71 and .g71 are the two sided disks, mounted and browsed as the .d64 and .g64 are
+[[filetype]]
+ext = ".d71"
+inner_ext = ".prg"
+  [[filetype.action]]
+  label = "Mount Disk"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "rw" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Read Only"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "ro" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Unlinked"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "unlinked" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Run Disk"
+  op = "drive.mount_run"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Browse Disk"
+  op = "menu.browse"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.inner]]
+  label = "Mount & Run"
+  op = "drive.mount_run_file"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "dma" } ]
+  closes_menu = true
+  [[filetype.inner]]
+  label = "Real Run"
+  op = "drive.mount_run_file"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "load" } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".g71"
+  [[filetype.action]]
+  label = "Mount Disk"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "rw" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Read Only"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "ro" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Unlinked"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "unlinked" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Run Disk"
+  op = "drive.mount_run"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true } ]
+  closes_menu = true
+

@@ -1103,7 +1103,18 @@ static const FileAction prg_actions[] = {
 };
 // T206: the disk actions are the library's (cbm1541_desc.h): the same names and order as in every core with a drive. T217 P4: the files inside the images get
 // Mount & Run (run_op) and Real Run (type_op).
-static const FileType filetypes[7] = {
+// T170 D8: the 1571 (this gateware): .d71 and .g71 are the two sided disks, mounted and browsed as the .d64 and .g64 are; their create and save tasks, and the media list with them
+static const OpBind c1571_bind_new_d71[]  = { B_TEXT("path"), B_STR("format", "d71"), B_STR("name", "") };
+static const OpBind c1571_bind_new_g71[]  = { B_TEXT("path"), B_STR("format", "g71"), B_STR("name", "") };
+static const OpBind c1571_bind_save_d71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "d71") };
+static const OpBind c1571_bind_save_g71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "g71") };
+#define C128_1571_NTASKS 4
+#define C128_1571_TASKS \
+    { "Create blank D71", "drive.create", c1571_bind_new_d71,  3, false, "Name of the new D71", "drive.suggest.d71", true }, \
+    { "Create blank G71", "drive.create", c1571_bind_new_g71,  3, false, "Name of the new G71", "drive.suggest.g71", true }, \
+    { "Save Disk as D71", "drive.save",   c1571_bind_save_d71, 3, false, "Save as D71, name",   "drive.suggest.save_d71" }, \
+    { "Save Disk as G71", "drive.save",   c1571_bind_save_g71, 3, false, "Save as G71, name",   "drive.suggest.save_g71" }
+static const FileType filetypes[9] = {
     { ".rom", rom_actions, 6, 0, 0, 0 },
     { ".bin", bin_actions, 4, 0, 0, 0 },
     { ".prg", prg_actions, 2, 0, 0, 0 },
@@ -1111,17 +1122,22 @@ static const FileType filetypes[7] = {
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     { ".d81", c1581_disk_actions, 4, ".prg", c1541_inner_actions, 2 },
+    { ".d71", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
+    { ".g71", c1541_g64_actions, 4, 0, 0, 0 },
 };
 
-static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS] = {
+static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     CBM1541_TASKS,
     CBM1581_TASKS,
+    C128_1571_TASKS,
 };
 
 static const MediaSlot media[] = {
-    CBM1541_1581_MEDIA,
+    { "Drive A:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64,.d81,.d71,.g71", "Mount Disk",
+      "Create blank D64,Create blank G64,Create blank D81,Create blank D71,Create blank G71",
+      "Save Disk as D64,Save Disk as G64,Save Disk as D71,Save Disk as G71,Reset Drive" },
 };
 
 static void c128_register(OpRegistry &r)
@@ -1236,8 +1252,8 @@ const CoreDesc c128_desc = {
     1,
     roms, 10,
     settings, 14 + CBM1541_NSETTINGS,
-    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
-    filetypes, 7,
+    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
+    filetypes, 9,
     media, 1,
     // the VDC's picture: 640 x 480 is the largest (interlace woven, T113 D11, or a frame of more than 200 lines, T257), shown 2 x 2 (1280 x 960) centred on 1920 x 1080;
     // a frame of 200 lines without interlace shows 400 rows (c128_rows, 1280 x 800 as before); the buffers are the core's reset values of FB_BASE / FB_STRIDE
