@@ -57,15 +57,19 @@ static void write_sw(CoreCtx *c)
 static const char *const speed_names[] = { "20 MHz", "1 MHz" };
 static const char *const jiffy_names[] = { "Off", "On" };
 static const char *const joy_names[]   = { "Normal", "Swapped" };
+static const char *const mouse_names[] = { "1351 Port 1", "1351 Port 2", "Off" };    // T269 D10: the order of the operation mouse.mode
+static const char *const mouse_sens_names[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };    // T269 D11: the operation mouse.sens, the value is the sensitivity (base 1)
 #define KEY_SYSMODE "System Mode"
 static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" };
 // C64_VIDEOFORMAT per mode, as in the C128 descriptor: the host's mode controller (host/mode_ctl.v) is the same file.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[4 + CBM1541_NSETTINGS] = {
+static const Setting settings[6 + CBM1541_NSETTINGS] = {
     { KEY_SPEED, speed_names, 2, 0, WHEN_LIVE, "c64scpu.set_speed", 0 },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_LIVE, "c64scpu.set_jiffy", 0 },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c64scpu.set_joy", 0, 0, "input" },
+    { "USB Mouse", mouse_names, 3, 0, WHEN_LIVE, "mouse.mode", 0, 0, "input", 0, 0, "USB mouse as" },
+    { "Mouse Sensitivity", mouse_sens_names, 16, 0, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c64scpu.set_sysmode", 0 },
     CBM1541_SETTINGS,
 };
@@ -456,10 +460,10 @@ static void c64scpu_register(OpRegistry &r)
 
 static const char *const caps[] = { "iec", "drive_a" };
 
-// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while
-// the SID discharges, both released while it counts (T175: the only setting that pulled the pot lines low). The USB mouse is a 1351 on port 1: the mouse library writes POT_X1 /
+// T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while
+// the SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7; 0x0D until 2026-12-04 read none, #146). The USB mouse is a 1351 on port 1 or port 2 (setting "USB Mouse", operation mouse.mode, independent of Joystick ports): the mouse library writes POT_X1 /
 // POT_Y1 and POT_MODE (mousesink.cc); clamp and step are the counters' and unused, the lines are written at most every millisecond.
-static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x0D } };
+static const RegWrite c64scpu_reset_writes[1] = { { SCPU_POT_PINS, 0x31 } };
 static const MouseSinkSpec c64scpu_mouse = { SCPU_POT_X1, SCPU_POT_Y1, SCPU_POT_MODE, 0, 0, 1, MOUSE_POT1351 };
 
 extern const CoreDesc c64scpu_desc;
@@ -472,7 +476,7 @@ const CoreDesc c64scpu_desc = {
     "C64SCPU Settings",
     1,
     roms, 8,
-    settings, 4 + CBM1541_NSETTINGS,
+    settings, 6 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 6,
     media, 1,

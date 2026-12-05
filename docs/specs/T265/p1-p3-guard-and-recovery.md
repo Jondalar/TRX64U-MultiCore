@@ -1,7 +1,7 @@
 # T265 P1-P3 design: guard, recovery program, writers
 
 Research only, nothing changed. Code read in `.claude/worktrees/t239.3-pkgdiag` (head 87d3f85cd = origin/t239.3; the files
-below are identical on origin/integration). Spec: `docs/specs/T265-host-update-app-guard.md` (origin/integration).
+below are identical on origin/integration). Spec: `docs/specs/done/T265-host-update-app-guard.md` (origin/integration).
 "Measured" = read from a file or a dump; "estimate" = derived, to be measured while building.
 
 ## 0. Verdicts

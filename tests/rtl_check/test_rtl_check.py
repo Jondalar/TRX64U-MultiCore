@@ -15,7 +15,7 @@
   3e. the Apple IIe (T239.3 D61): cores/apple2/app/gateware.toml against the files of cores/apple2/core_sources.tcl, the request being the five cw_* ports of layer2_apple2.
   3e. the Neo Geo (T239.5 D15): cores/neogeo/app/gateware.toml against the files of cores/neogeo/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_neogeo.
   3f. the Amiga 500 (T239.5 D15): cores/amiga/app/gateware.toml against the files of cores/amiga/core_sources.tcl, the request being the five cw_* ports of layer2_amiga (the A500's own amiga_regs.v).
-  3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/core_sources.tcl, the request being the five ports of
+  3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/app/rtl_check_sources.tcl, the request being the five ports of
      the core window (cw_*) of the instance vc of layer2_vc20; it needs this repository only.
   2c. the miniature design tests/rtl_check/mini3 (V-1d): a handshake into a module with a register pipeline (c_addr, op_a), another master loading the same register, a Verilog
       generate-for with a named block, a function, and a module behind continuous assignments of the pipeline (m3dev), checked by default (D43), and with the two options of 0.4.5, which change nothing.
@@ -228,6 +228,17 @@ for name, d, kind, what in (
     rc, out = mini9(name)
     must(ghost_only(rc, out, d) if kind == "g" else unknown(rc, out), "mini9 (top%s): %s" % (name, what), out)
 
+def mini10(name):
+    top = "top" + name
+    return run("check", "--design", os.path.join(HERE, "mini10"), "--toml-a", os.path.join(HERE, "mini10_%s.toml" % name), "--top", top,
+               "--bus", top + ":write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x10000000:0x100")
+
+
+rc, out = mini10("a")
+must(rc == 0 and "1 block(s), 1 property agree" in out, "mini10 (topa): an ascending range [0:7] used as a whole vector and a `>>>` do not stop the check (T280)", out)
+rc, out = mini10("b")
+must(rc == 1 and "Traceback" not in out and "agree with the RTL" not in out and "ascending range" in out, "mini10 (topb): a bit-select of a vector declared [0:7] is refused with a message that names the ascending range, not read as descending (T280)", out)
+
 ult_commit = "975aa59b"
 tomla = subprocess.run(["git", "-C", ult, "show", ult_commit + ":software/trx64u/gateware/c64_basic.toml"], capture_output=True, text=True) if os.path.isdir(dsg) else None
 if tomla is not None and tomla.returncode == 0:
@@ -244,11 +255,11 @@ if tomla is not None and tomla.returncode == 0:
 else:
     print("SKIP: no TRX64-Ultimate checkout with commit %s at %s; its TOML A not checked" % (ult_commit, ult))
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
               "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "7 block(s), 32 properties agree" in out, "vc20: 7 blocks, 32 properties of gateware.toml agree with the RTL of the partial (the core window, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
+must(rc == 0 and "8 block(s), 33 properties agree" in out, "vc20: 8 blocks, 33 properties of gateware.toml agree with the RTL of the partial (the core window with the POT block of T269, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/amiga1200/app/rtl_check_sources.tcl",
               "--top", "layer2_amiga",
@@ -304,6 +315,11 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--toml-a", os.path.join(ROOT, "cores", "ddt_novic", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 1 and all(f in out for f in ['block geom, property lines (dir r): byte +0x1 (0x101A0036) has no read']) and "1 finding(s)" in out, "ddt_novic: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: geom.lines is 16 bit since T264, its high byte answers the constant 0 for 200 lines. Before T264: 6 blocks, 19 properties of gateware.toml agree with the RTL of the core window (ddt_regs.v's ident, irq, ddr_cal, geometry, machine and video registers; page 6, the host's pixel layer, is not described)", out)
 
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/ti99/core_sources.tcl", "--top", "layer2_ti99",
+              "--bus", "layer2_ti99:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
+              "--toml-a", os.path.join(ROOT, "cores", "ti99", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
+must(rc == 0 and "6 block(s), 24 properties agree" in out, "ti99: 6 blocks, 24 properties of gateware.toml agree with the RTL of the core window (ti99_regs.v's ident, irq, ddr_cal, machine, probe and video registers; Mega99's ascending ranges [0:n] and the arithmetic shift >>> are read; page 6 is the hand-over to the host's pixel layer)", out)
+
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zx/app/rtl_check_sources.tcl", "--top", "layer2_zx",
               "--bus", "layer2_zx:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--toml-a", os.path.join(ROOT, "cores", "zx", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
@@ -323,13 +339,13 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_c128:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c128:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c128", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "VDC64", "--define", "ROM_CACHE", "--define", "RAM_DDR2", "--define", "SID2", "--define", "SOCK_AUDIO", "--define", "TAPE", "--define", "NO_NET", "--define", "NO_VIC_SCALER")
-must(rc == 0 and "17 block(s), 86 properties agree" in out, "c128: 17 blocks, 86 properties of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "20 block(s), 107 properties agree" in out, "c128: 20 blocks, 107 properties (T269 added the POT and SID blocks; before: 17 blocks, 86) of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c64scpu/app/rtl_check_sources.tcl", "--top", "layer2_c64scpu",
               "--bus", "layer2_c64scpu:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c64scpu:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c64scpu", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "SOCK_AUDIO")
-must(rc == 0 and "15 block(s), 67 properties agree" in out, "c64scpu: 15 blocks, 67 properties of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "16 block(s), 71 properties agree" in out, "c64scpu: 16 blocks, 71 properties of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl",
               "--top", "layer2_diag",
@@ -358,14 +374,14 @@ with tempfile.TemporaryDirectory() as td:
     got = toml_a_emit.header_offsets([hp], 0x10000)
     must(got == {0xA0: "X_CTRL", 0x124: "X_FLAGS", 0x100: "X_PAGE"}, "emit: the header reader names X_CTRL (0xA0) and X_FLAGS (a macro: 0x124) and leaves out the bit X_HOLD, the field X_FLAGS_SWAP and the value outside the window", str(got))
     out_toml = os.path.join(td, "vc20_core.toml")
-    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
                   "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
                   "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
     text = open(out_toml).read() if os.path.exists(out_toml) else ""
-    must(rc == 0 and "emit: " in out and "5 block(s), 17 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
+    must(rc == 0 and "emit: " in out and "5 block(s), 18 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
          "emit: the VIC-20's core window (bytes 0..0x1FF) is written from the decode as 5 blocks, 17 properties with the standard block (id, caps, caps2, build), and `check` agrees with the same RTL", out)
-    must("identical (address, width, count, dir): 15" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
+    must("identical (address, width, count, dir): 16" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
          "emit --compare: 15 of the hand-written properties of cores/vc20/app/gateware.toml in that range are the same register (address, width, dir); the RTL has no byte the hand-written file leaves out", out)
 
 # D55 review 1a/4a: a stray `endif / `else is Unsupported (not an IndexError); a rejected emit leaves no file
@@ -385,7 +401,7 @@ with tempfile.TemporaryDirectory() as td:
     try:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/core_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
                                        "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                                        "--scan", "0:0x100", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--cache", os.path.join(td, "c.json")])
     finally:

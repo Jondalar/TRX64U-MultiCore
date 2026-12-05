@@ -14,7 +14,7 @@ The package contains the host firmware and a set of cores. The host starts and s
 A core is a complete machine in the FPGA. The host loads the core from a `.cor` file on a USB stick or an SD
 card.
 
-The release contains these cores: C64 (`trx64u`, `trx64g`), VIC-20, Commodore PET, Commodore 16/Plus/4,
+The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
 ZX Spectrum Next, Amstrad CPC, two demo cores from DDT and a port diagnostics core.
 
@@ -29,17 +29,18 @@ The original firmware stays available. You start its `.cfw` file from the boot m
 ([manual chapter 13](docs/manual/13-full-firmwares-cfw.md)).
 
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
-This repository packs the bitstream into `trx64u.cor` and `trx64g.cor`. It also builds the core menu of `trx64u`.
+This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.
 
 > **NOTE.** The release contains no ROM, Kickstart or disk image. You must supply them
 > ([manual chapter 12](docs/manual/12-roms.md)).
 
 ## 2. Applicability
 
-> **IMPORTANT.** The firmware is known to work **only on the C64 Ultimate (C64U)**. Every other board is not tested.
+> **IMPORTANT.** This project tests the firmware **only on the C64 Ultimate (C64U)**. Other boards are not tested by this project.
 
 - **C64 Ultimate (C64U):** tested. It has the XC7A50T FPGA.
-- **Ultimate 64 Elite II:** not tested. It has the same mainboard and the same FPGA as the C64U.
+- **Ultimate 64 Elite II:** not tested by this project. The MERIDIAN project uses the host 0.2.1 and its own core on an Elite II
+  every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The Elite II has the same mainboard and the same FPGA as the C64U.
 - **C64C Ultimate:** not tested. It can contain the newer XC7A100T FPGA. The firmware does not work with the XC7A100T.
 - **C77 (XC7A100T) and the other Ultimate boards (Cyclone based):** not supported.
 

@@ -201,6 +201,10 @@ SRCS_CC	 =  u64ii_init.cc \
 			fm_medium.cc \
 			mediasniff.cc \
 			mediaui.cc \
+			fileops.cc \
+			hostcfg.cc \
+			hostcfg_io.cc \
+			hostvideo.cc \
 			dma_uart.cc \
 			hw.cc \
 			ui.cc \
@@ -226,7 +230,6 @@ VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v/chip_specific_extensions/RV3
 VPATH +=	$(PATH_SW)/portable/riscv
 VPATH +=	$(PATH_SW)/u64ii
 VPATH +=	$(PATH_SW)/u64
-VPATH +=	$(PATH_SW)/hostapp
 VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/io/uart
 VPATH +=	$(PATH_SW)/../../coreapp/src
@@ -301,12 +304,12 @@ SRCS_NANO = nano_minimal.nan
 PATH_INC =  $(addprefix -I, $(VPATH))
 OPTIONS  = -march=$(MARCH) -mabi=$(MABI) $(EFFORT) -ffunction-sections -fdata-sections -nostartfiles -mno-div
 OPTIONS += -gdwarf-2 -Os -DRISCV -DU64=2 -DUSB2513 -DOS -DCLOCK_FREQ=100000000 -Wno-write-strings -DFP_SUPPORT=1
-# coreapp/ffconf first: FatFs finds its ffconf.h there (the original with FF_USE_FASTSEEK on, T104 5.16), before chan_fat/full and hostapp
+# coreapp/ffconf first: FatFs finds its ffconf.h there (the original with FF_USE_FASTSEEK on, T104 5.16), before chan_fat/full
 OPTIONS += -I$(PATH_SW)/../../coreapp/ffconf
 # T268 B3: input_api.h, route_input_menu.h and rest_mouse_queue.h of Gideon's REST API (vendor/gideon, taken unchanged) for restinput.cc; searched after every other
 # directory, so a header of the same name in host-app/software (json.h) is the one taken
 OPTIONS += -idirafter $(PATH_SW)/../../vendor/gideon/software/api
-OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -DTRX_COREAPP=1 -I$(PATH_SW)/hostapp
+OPTIONS += -DFLASH_EXTRA_PROTECTION=1 -DTRX_HOSTAPP=1 -DTRX_COREAPP=1
 OPTIONS += -I$(PATH_SW)/lvgl -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 # T239.3 D15: heap_5 with one region defined at the first allocation (coreapp/src/heapcfg.c); its size is the heap word of the image, set per core by the packer
 OPTIONS += -include $(SIZES_DIR)/appsizes.h    # T239.3 P3-2: the [sizes] of the TOML B, see above
@@ -347,11 +350,14 @@ SDK_GENERATED = drvtab.c libtab_table.cc
 SDK_START     = crt0.o port_asm.o
 SDK_SRCS_ALL  = $(filter-out $(SDK_GENERATED) $(LIB_SRCS_CC) $(LIB_SRCS_C),$(SRCS_C) $(SRCS_CC))
 SDK_PATHS     = $(foreach f,$(SDK_SRCS_ALL),$(firstword $(wildcard $(addsuffix /$(f),$(VPATH)))))
+# T239.6 D11.2: the headers of the SDK rows of D3 (T239.6): the host core's libraries include them, and some are included by no source of the base (the list window, the pictograms, SemVer, the FTP state); they go into the package's base/inc with
+# the headers of the compiled sources. No promise to a core builder (the package README says so).
+SDK_EXTRA_HDRS = bootcfg.h bugreport.h configlist.h cor.h fileops.h fmt.h ftpstate.h handover.h hostcfg.h hostvideo.h listwin.h lv_conf.h mediasniff.h mediaui.h menu_pictos.h semver.h sha256.h wifinet.h
 sdkbase: all
 	@rm -rf $(SDKBASE)/lib $(SDKBASE)/incdirs.txt $(SDKBASE)/archive.objs
 	@mkdir -p $(SDKBASE)/lib
 	@# the include path of the build, in order, as real paths: ffconf first, then the directories the sources are found in
-	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(PATH_SW)/hostapp $(VPATH); do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
+	@for d in $(PATH_SW)/../../coreapp/ffconf $(PATH_SW)/lvgl $(VPATH); do [ -d "$$d" ] && (cd "$$d" && pwd -P); done | awk '!s[$$0]++' > $(SDKBASE)/incdirs.txt
 	@(cd $(PATH_SW)/../.. && pwd -P) > $(SDKBASE)/root.txt
 	@python3 $(PATH_SW)/../../tools/app_build.py split $(SDKBASE)/incdirs.txt $(SDKBASE) $(SDK_PATHS)
 	@# the code of the cores that ship with the shared app (coreapp/cores/) is no part of the archive: an app links it only when its TOML B names it ([app] base_sources, a library)
@@ -361,6 +367,7 @@ sdkbase: all
 	@$(AR) rcs $(SDKBASE)/lib/libtrxbase.a `cat $(SDKBASE)/archive.objs`
 	@for o in $(SDK_START); do cp $(OUTPUT)/$$o $(SDKBASE)/lib/; done
 	@cp $(LWIP_A) $(LVGL_A) $(SDKBASE)/lib/
+	@for h in $(SDK_EXTRA_HDRS); do p=; for d in $(VPATH); do [ -f "$$d/$$h" ] && { p="`cd $$d && pwd -P`/$$h"; break; }; done; [ -n "$$p" ] || { echo "sdkbase: no $$h in the include path" >&2; exit 1; }; echo $$p; done > $(SDKBASE)/extra.real
 	@# the shipped objects carry no debug sections: they name the checkout they were compiled in, and an app linked from the package must name none
 	@$(CROSS)strip --strip-debug $(SDKBASE)/lib/*.a $(SDKBASE)/lib/*.o
 	@cp $(LINK) $(SDKBASE)/linker.x

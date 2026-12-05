@@ -84,8 +84,8 @@ read_verilog [list $c16/src/ted.v $c16/src/colors_to_rgb.v \
   $c16/trx/c264_nco.v $c16/trx/c264_keys.v $c16/trx/c264_audio.v $c16/trx/c264_mem.v $c16/trx/c264_win.v \
   $c16/trx/c264_regs.v $c16/trx/c264_pixw.v $c16/trx/c264_cpu.v $c16/trx/c264_core.v $bdir/layer2_mono.v ../cores/c1541/drive_leds_map.v]
 
-# T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/c264_avout.v), the foundation block and the timing guard
-read_verilog [list ../cores/c264/mono/c264_avout.v $common/av_port.v $common/av_guard.v]
+# T259 D30: the A/V port - the scan-out of the frame buffer (mono/host/av_rgb.v, read with the host files above, in hdmi_out.v) and the foundation block it drives
+read_verilog [list $common/av_port.v]
 
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
@@ -103,6 +103,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

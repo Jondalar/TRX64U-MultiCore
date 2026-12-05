@@ -1,9 +1,8 @@
 // The c64ref core (T115): the reference core the host's static is routed with (host/layers.txt reference:). A slim copy of cores/c64u
 // (Gideon's stock C64U feature set) that exists ONLY to route the host against: it is never shipped (core.toml build_only: no .cor,
 // no release set, no boot menu entry, no app). Same 247 ports as every layer 2 (contract v2); the module is called `layer2`
-// because host/top.v instantiates that name. The C64 with its expansion port, cartridge model and the 8-SID reDIP; one drive
-// (Gideon's mm_drive: 1541 or 1581), the GCR codec, the UCI, POT and capability words in the cw_*
-// window (c64ref_cw.vh). Built OFF (core_sources.tcl: NO_REU, NO_TURBO): REU and turbo. NOT in it at all: the sampler, the
+// because host/top.v instantiates that name. The C64 with its expansion port, cartridge model and the 8-SID reDIP; the UCI, POT and capability words in the cw_*
+// window (c64ref_cw.vh). The drive and the GCR codec are register stubs since T283 D4 (c64ref_drive_stub below). Built OFF (core_sources.tcl: NO_REU, NO_TURBO): REU and turbo. NOT in it at all: the sampler, the
 // datasette (C2N player and recorder) and the UDP video and audio streams - their ports sit at the idle value of the
 // contract (zero, the null core's), tied by c64ref_tie_ff.
 // Self-contained: every module that is also in the deleted trx64 core, cores/common or host/ is a copy here with the suffix _c64ref.
@@ -407,34 +406,29 @@ module layer2 #(
         .port_atn_o(IEC_ATN_O), .port_clk_o(IEC_CLOCK_O), .port_data_o(IEC_DATA_O)
     );
 
-    // ---- the drive (Gideon's mm_drive: a 1541 or a 1581 as the app selects) at 0x10020000 -----------------------------------
-    // One drive (Alex, 2026-10-17, translated: "Let drive B go .. 1541 and 1581 work, just as one drive each"): no drive B,
-    // no CAPAB_DRIVE_1541_2, so the app creates no second drive; the drive talks to the drv_* port directly, as in trx64.
+    // ---- the drive and the GCR codec: stubs (T283 D4, Alex 2026-12-04) --------------------------------------------------------
+    // The host's pblock pb_l1 gives up a tooth to this partition, so pb_l2 shrinks; this core holds the partition pins in place and
+    // has no use for Gideon's mm_drive (a 1541/1581, ~2,360 LUT) or the GCR codec (~80 LUT) any more. Both are gone. Every port they
+    // drove or loaded still has a register on cpu_clk (the clock the drive and the codec ran in), so the pins keep timing paths
+    // (the rule of 2026-11-26: pins without a load were placed without timing pressure and every DFX core missed by 1.4-1.6 ns).
+    // The drive's IEC lines are released (1): the C64 and the board port keep talking through iec_bus_c64ref.
     wire  [2:0] drva_leds_n;
-    wire        drv_halt = drv_halt_s[1];
-    c64ref_drive_l2 #(
-        .g_cpu_tag(8'h01), .g_floppy_tag(8'h02), .g_disk_tag(8'h03), .g_audio_tag(8'h04),
-        .g_audio_base(28'h0EC0000), .g_ram_base(28'h0EE0000)
-    ) drva (
-        .clock(cpu_clk), .reset(cpu_rst), .tick_16MHz(drv_t16), .tick_4MHz(drv_t4), .tick_1kHz(drv_t1k),
-        .io_read(drv_io_rd), .io_write(drv_io_wr), .io_addr(drv_io_addr), .io_wdata(drv_io_wdata),
-        .io_rdata(drv_io_rdata), .io_ack(drv_io_ack), .io_nc(k_drv_io_nc), .io_irq(drva_irq),
-        .dp_req_tgl(drv_tgl), .dp_addr(drv_addr), .dp_we(drv_we), .dp_wdata(drv_wdata), .dp_be(drv_be),
-        .dp_done_tgl(drv_done_tgl), .dp_rdata(drv_done_rdata),
-        .snoop_tag(snp_tag), .snoop_request(snp_req), .snoop_rwn(snp_rwn), .snoop_addr(snp_addr),
-        .snoop_be(snp_be), .snoop_wdata(snp_wdata), .snoop_rdata(snp_rdata), .snoop_rack(snp_rack),
-        .snoop_rack_tag(snp_rack_tag), .snoop_dack_tag(snp_dack_tag),
-        .drive_stop(drv_c64_stop), .halt(drv_halt), .c64_reset_n(drv_c64_rst_n), .iec_reset_n(iec_rst_n_cpu),
-        .iec_atn_i(drv_atn_i), .iec_clk_i(drv_clk_i), .iec_data_i(drv_data_i),
-        .iec_clk_o(drva_clk_o), .iec_data_o(drva_data_o), .leds_n(drva_leds_n)
+    wire        drva_irq_s, drv_io_nc_s, gcr_io_nc_s;
+    assign drva_clk_o = 1'b1;                     // declared with the serial bus above
+    assign drva_data_o = 1'b1;
+    c64ref_drive_stub dstub (
+        .clk(cpu_clk),
+        .in_bits({drv_io_rd, drv_io_wr, drv_io_addr, drv_io_wdata, drv_t16, drv_t4, drv_t1k, drv_halt_s,
+                  drv_c64_stop, drv_c64_rst_n, iec_rst_n_cpu, drv_done_tgl, drv_done_rdata,
+                  snp_tag, snp_req, snp_rwn, snp_addr, snp_be, snp_wdata, snp_rdata, snp_rack, snp_rack_tag, snp_dack_tag,
+                  gcr_io_rd, gcr_io_wr, gcr_io_addr, gcr_io_wdata}),
+        .out_bits({drv_tgl, drv_addr, drv_we, drv_wdata, drv_be, drv_io_rdata, drv_io_ack, drv_io_nc_s,
+                   gcr_io_rdata, gcr_io_ack, gcr_io_nc_s, drva_leds_n, drva_irq_s})
     );
+    assign k_drv_io_nc = drv_io_nc_s;
+    assign k_gcr_io_nc = gcr_io_nc_s;
+    assign drva_irq    = drva_irq_s;
     assign drive_leds_n = drva_leds_n;
-    // the GCR codec the app's disk image code uses (0x10060500)
-    c64ref_gcr_l2 gcr (
-        .clock(cpu_clk), .reset(cpu_rst),
-        .gcr_io_read(gcr_io_rd), .gcr_io_write(gcr_io_wr), .gcr_io_addr(gcr_io_addr), .gcr_io_wdata(gcr_io_wdata),
-        .gcr_io_rdata(gcr_io_rdata), .gcr_io_ack(gcr_io_ack), .gcr_io_nc(k_gcr_io_nc)
-    );
 
     // ---- the UCI (Gideon's command interface in the C64's clock, 8 KB window in the cw page A/B) -------------------------
     wire [15:0] bus_addr_w, io_ev_addr;
@@ -540,5 +534,38 @@ module c64ref_tie_ff #(parameter W = 1, parameter [W-1:0] INIT = 0) (input wire 
     genvar k;
     generate for (k = 0; k < W; k = k + 1) begin : b
         (* DONT_TOUCH = "TRUE" *) FDRE #(.INIT(INIT[k])) tie_i (.C(clk), .CE(1'b1), .R(1'b0), .D(INIT[k]), .Q(o[k]));
+    end endgenerate
+endmodule
+
+// The stand-in for the drive and the GCR codec of this core (T283 D4). Every input pin of the two blocks lands in its own DONT_TOUCH
+// flop (a register-to-pin path in cpu_clk for the pin), a LUT6 XOR fold of up to six of those flops feeds the next flop stage and
+// every output pin of the two blocks is driven by one of those, so inputs and outputs both keep a real cell and a timing path.
+// No function: the reference core is never shipped.
+module c64ref_drive_stub #(parameter NI = 326, parameter NO = 88) (
+    input  wire clk,
+    input  wire [NI-1:0] in_bits,
+    output wire [NO-1:0] out_bits
+);
+    localparam NF = (NI + 5) / 6;
+    wire [NI-1:0] cap;
+    wire [NF-1:0] fold, fold_q;
+    genvar k, j;
+    generate for (k = 0; k < NI; k = k + 1) begin : c
+        (* DONT_TOUCH = "TRUE" *) FDRE #(.INIT(1'b0)) cap_i (.C(clk), .CE(1'b1), .R(1'b0), .D(in_bits[k]), .Q(cap[k]));
+    end endgenerate
+    generate for (j = 0; j < NF; j = j + 1) begin : f
+        wire [5:0] t;
+        for (k = 0; k < 6; k = k + 1) begin : t_k
+            if (j*6 + k < NI) begin : in_range
+                assign t[k] = cap[j*6 + k];
+            end else begin : pad
+                assign t[k] = 1'b0;
+            end
+        end
+        assign fold[j] = ^t;
+        (* DONT_TOUCH = "TRUE" *) FDRE #(.INIT(1'b0)) fold_i (.C(clk), .CE(1'b1), .R(1'b0), .D(fold[j]), .Q(fold_q[j]));
+    end endgenerate
+    generate for (k = 0; k < NO; k = k + 1) begin : o
+        assign out_bits[k] = fold_q[k % NF];
     end endgenerate
 endmodule

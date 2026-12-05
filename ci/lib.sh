@@ -303,6 +303,25 @@ ooc_key() {
 # against and its own synthesis; the implementation knobs are part of it.
 core_key() { printf '%s %s impl=%s/%s\n' "$1" "$2" "${T79_PLACE:-}" "${T79_ROUTE:-}" | sha256sum | cut -c1-16; }
 
+# T276 P2: a run computes the entry names once, in the dispatcher (ci/order.py writes entry-names.txt, the jobs download it and set CI_ENTRY_NAMES to it). A job
+# that has the file reads its keys from it and runs no ci/keys.sh; without CI_ENTRY_NAMES (dev.sh, the builder, a Mac) the callers compute the keys as before.
+# named_keys_on: 0 when CI_ENTRY_NAMES is set.
+named_keys_on() { [ -n "${CI_ENTRY_NAMES:-}" ]; }
+# named_key host|aux|core <id>|mono <id>: the 16 digit key of that entry in the names file. The file is set but the entry is not in it (or twice): red, never a silent compute.
+named_key() {
+  local kind="${1:?named_key host|aux|core <id>|mono <id>}" id="${2:-}" pre hits
+  named_keys_on || { echo "named_key: CI_ENTRY_NAMES is not set" >&2; return 2; }
+  [ -s "$CI_ENTRY_NAMES" ] || { echo "named_key: $CI_ENTRY_NAMES is missing or empty" >&2; return 1; }
+  case "$kind" in
+    host|aux) pre="$kind-" ;;
+    core|mono) [ -n "$id" ] || { echo "named_key: $kind needs an id" >&2; return 2; }; pre="$kind-$id-" ;;
+    *) echo "named_key: unknown kind $kind" >&2; return 2 ;;
+  esac
+  hits="$(grep -E "^${pre}[0-9a-f]{16}$" "$CI_ENTRY_NAMES" || true)"
+  [ -n "$hits" ] && [ "$(printf '%s\n' "$hits" | wc -l | tr -d ' ')" = 1 ] || { echo "named_key: $CI_ENTRY_NAMES has no single entry ${pre}<key>" >&2; return 1; }
+  printf '%s\n' "${hits#"$pre"}"
+}
+
 # manifest_get <manifest.json> <field>: one top-level string field.
 manifest_get() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
 
@@ -315,6 +334,22 @@ publish_files() {
 
 # image_id <build|sim>: what the keys of the caches that hold the image's tools' output add (ci/image_id.sh).
 image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
+
+# T239.6 D8: the host app is linked from the SDK package (host/app/sdk.toml), no build of its own. link_host_app <package.tgz> <dir with recovery_slot.app> <out dir> <repo root> [archives reference]
+# writes <out dir>/hostapp.app (the boot ROM's record), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
+# accepted there, never packed, never flashed). The archives reference is the SDK lane's list of the base archives' sha256 (S2).
+link_host_app() {
+  local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
+  mkdir -p "$o"
+  # the record writer of the boot ROM's format (Gideon's tools/hex2bin.c, one C file): ci/trxapps.sh links it into host-app/tools of its build tree, a lane's checkout has none (the file is gitignored)
+  [ -x "$hex" ] || { hex="$(mktemp -d)/hex2bin"; cc -std=c99 -o "$hex" "$r/vendor/gideon/tools/hex2bin.c" || return 1; }
+  env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
+  mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
+  python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" || return 1
+  e="$(mktemp -d)"
+  env APP_EXTRA=-DHOSTAPP_EMU_FLASH ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
+  mv "$e/host.elf" "$o/hostapp_emu.elf"; rm -rf "$e"
+}
 
 # heavy_lock: the Vivado runs of one machine are limited by SLOTS (T100 D11). Slot 0 is /cache/heavy.lock, the lock the
 # TRX64-Ultimate repository takes as well (its semantics are unchanged: one holder); the further slots are this repository's own,
@@ -394,13 +429,13 @@ file_id() {
   if [ "$(ci_ref_type)" = tag ]; then "$CI_CODE/ci/version.sh" bundle; else git -C "$ROOT" rev-parse --short=8 HEAD; fi
 }
 
-# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir>: the MultiCore host update
+# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
 # file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host with the null core (T123). The application it installs
 # is our own boot app from stage trxapps, so the commit it records is the manifest's trxapps_commit.
 # Before this existed the file was built on a Mac in the u64-build-env image and a release could not be
 # made without it (Alex, 2026-10-15: build it with the pipeline).
 build_update_host() {
-  local manifest="$1" bit="$2" app="$3" out="$4"
+  local manifest="$1" bit="$2" app="$3" out="$4" rec="$5"
   if [ -f /opt/esp/esp-idf/export.sh ]; then
     set +u; . /opt/esp/esp-idf/export.sh >/dev/null; set -u
   fi
@@ -412,7 +447,7 @@ build_update_host() {
   bitc="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trx64_commit"][:8])' "$manifest")"
   appc="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print((m.get("trxapps_commit") or m["trx64_commit"])[:8])' "$manifest")"
   "$CI_CODE/tools/make_update.sh" --native --id "$id" --bit-commit "$bitc" --app-commit "$appc" \
-      --out "$out" "$bit" "$app"
+      --recovery "$rec" --out "$out" "$bit" "$app"
 }
 
 # T174 D2.8: the emulator the app suites run in (tests/hostapp/emu_host.sh). A Linux image whose entrypoint is `ue2emu`; the

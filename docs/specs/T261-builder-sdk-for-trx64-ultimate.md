@@ -106,7 +106,8 @@ Scenario: S6 trx64u.cor from their pre-release
   Narrowed the same day (Alex in the TRX64-Ultimate session, relayed by it, translated: "Softboot is a pure function of the
   Gideon-based app; it need not come with a .cor release for MultiCore, because MultiCore makes it obsolete."): `softboot.u2a` is in
   neither their pre-release nor our package. Their `fw-*` pre-release carries `trx64u.cor`, `trex_crt.u2a`, `online.u2a`, `manifest.json`,
-  `SHA256SUMS`. `trx64g.cor` (Alex there: "A", relayed): stays a Gitea build of the gideon-app line, on demand, not in `fw-*`; our
+  `SHA256SUMS` (since base 4.0 no `online.u2a`: online is a library linked into `trx64u.cor`, T239.3 D58; their `fw-*` carries `trx64u.cor`
+  and `trex_crt.u2a`). `trx64g.cor` (Alex there: "A", relayed): stays a Gitea build of the gideon-app line, on demand, not in `fw-*`; our
   `trx64g.pin` keeps the Gitea package form, and a new build comes as a new Gitea package with its version and SHA-256.
 - **D8 (Alex, 2026-11-25, translated: "Then make the emulator image please, now, directly, else that never gets to the finish"):** the
   emulator image (`ci/emu/Dockerfile`) builds `ue2emu` with the `net` feature, so `--net user` works: TRX64-Ultimate's emulator check
@@ -214,3 +215,14 @@ Scenario: S6 trx64u.cor from their pre-release
 - **Not run:** `ci/package.sh` and `ci/collect.sh` themselves (`bash -n` only; no pipeline run yet).
 - **Tests:** `ci/test_imports.py` `test_u2a_of_the_release` (fake release: fetch, wrong SHA-256 refused and not kept, entry = `.cor` + both `.u2a`, list change re-keys, malformed lists and Gitea form refused, no `U2A` = `.cor` only). `python3 -W ignore ci/test_imports.py`: `Ran 7 tests ... OK`.
 - **Review fixes:** `U2A` refuses `unzip.u2a`, `miniz.u2a`, `testlib.u2a`, a name listed by two pins (in `pins()`), and a size that is not ASCII digits (all `ImportError_`); `ci/package.sh` is red when an imported `.u2a` would replace a file already in the package, and prints the "no pin lists" line only when `ci/imports.py u2a` succeeded.
+
+### 2026-12-02: the trx64u pin for 0.3.0 (`fw-main-fde82e26`)
+
+- TRX64-Ultimate's session handed over `fw-main-fde82e26` (main `fde82e26`, their PR #14; main run 46783470758 green; bitstream
+  `fw-bit-c64u-3db636b51bf15e4f`, `c64_basic.bit` 561854e7...07561, WNS +0.050 ns, with the D27 60 Hz sync of 6 vsync lines; SDK
+  `sdk-0.6.2-64bc8486`). The pin goes back to the release form (it was the Gitea form `u18-base4-17da41f3` since PR #154).
+- Checked here from the release: `trx64u.cor` sha256 ef991e60...b8ed5f, 3,920,812 bytes; `trex_crt.u2a` 4992891b...4c353c76, 89,045 bytes; both
+  equal `SHA256SUMS` and `manifest.json`. `ci/imports.py pack` from an empty store fetched both from the release and `finish` gave
+  `as pinned`; `tools/cor_pack.py check` rc 0 (id `trx64u`, version `main-fde82e26`, `bit_commit` `fde82e26`, `app_commit` `64bc8486`, format 2).
+- `U2A` lists only `trex_crt.u2a`: `online.u2a` is not in the release on purpose (their session, 2026-12-02: online is a library of
+  `trx64u.cor` since base 4.0, T239.3 D58). The handover contract's `U2A` example no longer names it.

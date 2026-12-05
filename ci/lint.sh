@@ -76,6 +76,8 @@ gcheck core "layer-2 contract" python3 tools/contract_ports.py --check
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
+check "no trx64g (T285: pin, policy, import and package code)" python3 tools/check_no_trx64g.py
+check "no trx64g: selftest" python3 tools/check_no_trx64g.py --selftest
 gcheck tree "TODO rows and specs (Open lines, DONE specs in docs/specs/done/)" python3 -I tools/check_todo.py
 # T107 D7 / T164 WP1: the HDMI mode tables (A1200 and host editions) against every limit, the committed .vh files, and one negative control per rule
 check "hdmi modes (A1200 + host)" bash -c 'python3 tools/hdmi_modes.py check && python3 tools/hdmi_modes.py selftest >/dev/null'
@@ -93,9 +95,11 @@ check "workflow rules (T239.1 D1)" bash -c 'python3 -I tools/check_workflows.py 
 gcheck tree "toml_a_list fixtures (T264 S1: a Verilog and a VHDL decoder, a moved offset, a removed and an extra register)" python3 -I tests/toml_a_list/test_toml_a_list.py
 gcheck tree "toml_a_gen fixtures (T264 S2: a decode without the block, a stale block, an unused constant; a Verilog and a VHDL decoder)" python3 -I tests/toml_a_gen/test_toml_a_gen.py
 gcheck tree "generated register constants current and used, every lane core (T264 S2: tools/toml_a_gen.py)" python3 -I tools/toml_a_gen.py check --all
+gcheck host "every file of the host app has one place, no shared source branches on TRX_HOSTAPP (T239.6 S1, S2: tools/check_host_placement.py, host/app/sdk.toml)" python3 -I tools/check_host_placement.py
 gcheck sdk "cor_pack test" python3 tools/test_cor_pack.py
+gcheck sdk "txp_pack test (T271 S1: the packer, the checker and its refusals)" python3 tools/test_txp_pack.py
 gcheck rtlchk "rtl_check test (T239.3 D30; T264 S3: an optional tool, its group runs only when tools/rtl_check.py or tests/rtl_check change; the c64_basic case needs a TRX64-Ultimate checkout, P1-7 runs it in that lint)" python3 -I tests/rtl_check/test_rtl_check.py
-gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u   # P2-6: coreapp/src too; the one literal is a hash initial word
+gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u --allow sha256.c:0x106aa070   # P2-6: coreapp/src too; the literals are a hash initial word and a SHA-256 round constant
 # T104.2: the pinned TRX64 bitstream is packed with the generic application, any other file is refused (the control must fail)
 check "import .cor pack test" bash -c 'tools/test_pack_import_cor.sh && ! tools/test_pack_import_cor.sh --control >/dev/null 2>&1'
 gcheck sdk "descrec test" python3 tools/test_descrec.py
@@ -208,6 +212,10 @@ check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
+check "routed host checkpoint for a release (T279 D6)" python3 -W ignore ci/test_host_dcp.py
+check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
+check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
+check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py
 check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_release.py
 check "SDK release publication (T261 D4)" python3 -W ignore ci/test_publish_sdk.py
 check "select.sh" bash -c '
@@ -225,7 +233,8 @@ check "select.sh" bash -c '
   EXPECT=yes t update GITHUB_REF_NAME=integration &&
   EXPECT=no  t update GITHUB_REF_NAME=feature SELECT_MSG=x CI_BRANCH=feature &&
   EXPECT=yes t update GITHUB_REF_NAME=12/merge CI_BRANCH=main &&
-  EXPECT=2   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push &&
+  EXPECT=0   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push SELECT_MSG=x &&
+  EXPECT=2   t sims-tier GITHUB_REF_NAME=integration GITHUB_EVENT_NAME=push "SELECT_MSG=x [sims]" &&
   EXPECT=yes t update GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag &&
   EXPECT=no  t update GITHUB_REF_NAME=t40 SELECT_MSG=x &&
   EXPECT=yes t update GITHUB_REF_NAME=t40 UPDATE_FORCE=true &&
@@ -237,7 +246,7 @@ check "select.sh" bash -c '
   EXPECT=2   t sims-tier GITHUB_REF_NAME=t40 GITHUB_EVENT_NAME=push "SELECT_MSG=x [sims]" &&
   EXPECT=0   t sims-tier GITHUB_REF_NAME=main GITHUB_EVENT_NAME=push SELECT_MSG=x &&
   EXPECT=2   t sims-tier GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch SIMS_INPUT=true SELECT_MSG=x &&
-  EXPECT=2   t sims-tier GITHUB_REF_NAME=integ-m1 GITHUB_EVENT_NAME=push'
+  EXPECT=0   t sims-tier GITHUB_REF_NAME=integ-m1 GITHUB_EVENT_NAME=push SELECT_MSG=x'
 # T221 S1/S2: every deliverable has its own x.y.z in its own file, the build strings are made from them (ci/version.sh)
 gcheck tree "versions (T221 S2, base API lock T239.3 S5)" python3 tools/check_versions.py
 gcheck sdk "base API lock test (T239.3 S5)" python3 tools/test_sdk_api.py

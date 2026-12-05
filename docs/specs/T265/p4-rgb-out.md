@@ -180,7 +180,7 @@ and add no LUTs.
 - `contract/version.toml`: MINOR
 - `coreapp/gateware/host.toml`: the new block
 - host app: `hostvideo.h`, `hostvideo_board.cc`, `bootcfg.h/.cc`, `host_core_rows.h/.cc`, `hostui.cc`; tests in `tests/hostapp`
-- Docs: `docs/specs/T265-host-update-app-guard.md` §5, the stale T140 §4 line
+- Docs: `docs/specs/done/T265-host-update-app-guard.md` §5, the stale T140 §4 line
 
 ## Open questions
 

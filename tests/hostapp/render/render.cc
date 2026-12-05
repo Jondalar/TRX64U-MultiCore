@@ -355,7 +355,7 @@ static void scenarios(const char *out)
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(2);
-    CHECK(has("foot='UP/DOWN select    +/- move    D auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
     cor_host_key = 0;
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
 }
@@ -384,11 +384,11 @@ static void scenarios_fw(const char *out)
     hostui_test_key(KEY_UP);
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 1 && g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|u64_mk2_artix 2026/09/10 11:00:57||"));
+    CHECK(hostui_test_cfg_n() == 1 && g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|u64_mk2_artix 2026/09/10 11:00:57|") && strspn(strstr(g_last_save, "11:00:57|") + 9, "0123456789abcdef") == 64);      // T271 D7: the SHA-256 of the bitstream is stored in the entry
     char fwline[512] = "";
     { const char *h = strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|"); if (h) snprintf(fwline, sizeof(fwline), "%.*s", (int)strcspn(h, "\n"), h); }
     unsigned fsz = 0, fmt = 0, fhd = 9;
-    { const char *tail = strstr(fwline, "||"); CHECK(tail && sscanf(tail + 2, "%u|%u|%x", &fsz, &fmt, &fhd) == 3 && fsz > 0 && fmt != 0 && fhd == 0); }
+    { const char *tail = strstr(fwline, "11:00:57|"); tail = tail ? tail + 9 + 64 : 0; CHECK(tail && tail[0] == '|' && sscanf(tail + 1, "%u|%u|%x", &fsz, &fmt, &fhd) == 3 && fsz > 0 && fmt != 0 && fhd == 0); }
     hostui_test_view(0);
     CHECK(has("|full firmware|ready|auto|SEL"));
     snprintf(p, sizeof(p), "%s/menu_firmware.png", out); png(p, 2);
@@ -406,7 +406,7 @@ static void scenarios_fw(const char *out)
         // an older entry (no mtime) gets its size and mtime once; one that is not a usable firmware stays and says so
         g_saves = 0;
         hostui_test_init("countdown=5\ndefault=0\ncore=/Usb0/cores/gideon.cfw|G||0\ncore=/Usb0/cores/only100.cfw|only100.cfw||0\n");
-        CHECK(g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|G||") && !strstr(g_last_save, "gideon.cfw|G||0|0|"));
+        CHECK(g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|G|") && strspn(strstr(g_last_save, "gideon.cfw|G|") + 13, "0123456789abcdef") == 64 && !strstr(g_last_save, "gideon.cfw|G||0|0|"));
         CHECK(has("G|full firmware|ready|auto|SEL") && has("only100.cfw||unusable"));
     }
     hostui_test_init(fwline[0] ? (snprintf(R, sizeof(R), "countdown=5\ndefault=0\n%s\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n", fwline), R) : 0);
@@ -836,7 +836,7 @@ static void areas(void)
     area("F5 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
     for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
     area("F5 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
-    area("F5 edit: D (default)", hostui_test_key('d'), 3 * EROW);
+    area("F5 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
     area("F5 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
     // F3 browser, a folder of 19
     hostui_test_browse_at("/Usb0/scroll");
@@ -1212,7 +1212,7 @@ static void api_asked_findings(void)
     // 2b. the Cores and ROMs page is open: entry.remove and wifi.forget are busy, the page stays
     hostui_test_init(CFG3);
     hostui_test_key(KEY_F8);
-    for (int i = 0; i < 7; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265)
+    for (int i = 0; i < 8; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265) and A/V colour (T259 D32)
     hostui_test_key(KEY_RETURN);
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -1501,7 +1501,7 @@ static void scenarios_t139(const char *out)
     const char *cfg3 = "countdown=5\ndefault=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
     hostui_test_key(KEY_F5);
-    CHECK(has("foot='UP/DOWN select    +/- move    D auto    C rename    DEL twice removes'"));
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
     g_saves = 0;
@@ -1553,7 +1553,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Direct boot=on|Picture=from the screen: 576p / 480p|Analogue out=RGB|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Direct boot=on|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));                       // direct on: no autostart rows
     g_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // direct boot off
@@ -1612,7 +1612,7 @@ static void scenarios_t139(const char *out)
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Bug report=write to SD/USB|"));
     CHECK(g_rep_saves == 0);
-    for (int i = 0; i < 8; i++) hostui_test_key(KEY_DOWN);               // direct on: Direct boot, Picture, Analogue out, Protect Flash, WiFi, FTP service, Inspect, Cores and ROMs, Bug report
+    for (int i = 0; i < 9; i++) hostui_test_key(KEY_DOWN);               // direct on: Direct boot, Picture, Analogue out, A/V colour, Protect Flash, WiFi, FTP service, Inspect, Cores and ROMs, Bug report
     hostui_test_key(KEY_RETURN);
     CHECK(g_rep_saves == 1 && g_rep_name == "20261030-140510.txt");
     CHECK(g_rep_text.find("== Versions ==") != std::string::npos && g_rep_text.find("Host app: ") != std::string::npos);
@@ -1754,9 +1754,9 @@ static void scenarios_t148(const char *out)
     putp("/Usb0/cores/nes.cor", 100, 12);
     hostui_test_init("countdown=5\ndefault=0\ncore=/SD/cores/apple2.cor|Apple||0\n");
     hostui_test_key(KEY_F8);
-    for (int i = 0; i < 7; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265)
+    for (int i = 0; i < 8; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265) and A/V colour (T259 D32)
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=7|"));
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=8|"));
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -1873,7 +1873,7 @@ static void scenarios_t198(const char *out)
         char nt[200];
         CHECK(hc_row_entry(0, true, &sr) && sr.badge[0]);
         CHECK(note_px(nt, sizeof(nt)) > 0 && !strcmp(nt, sr.badge));                  // row 0 selected: its word, no note
-        CHECK(strstr(hostui_test_foot(), "D auto") != NULL && strstr(hostui_test_foot(), "default") == NULL);
+        CHECK(strstr(hostui_test_foot(), "A auto") != NULL && strstr(hostui_test_foot(), "default") == NULL);
         hostui_test_key(KEY_DOWN);
         CHECK(hc_row_entry(1, true, &sr) && note_px(nt, sizeof(nt)) > 0 && !strcmp(nt, sr.badge));   // follows the selection
         hostui_test_key(KEY_UP);
@@ -1896,7 +1896,7 @@ static void scenarios_t198(const char *out)
     hostui_test_key(KEY_RIGHT);
     CHECK(hc_cfgov_is_open() && hc_cfgov().l.n == 4 && hc_cfgov().cur == 2 && !strcmp(hc_cfgov_cur_name(), "Games"));
     CHECK(!strcmp(hc_cfgov().l.name[0], "Demo collection") && !strcmp(hc_cfgov().l.name[2], "old set") && hc_cfgov().l.legacy[2]);
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN select    RETURN start    LEFT back    D auto    R rename    DEL twice deletes") ||
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN select    RETURN start    LEFT back    A auto    R rename    DEL twice deletes") ||
           strstr(hostui_test_foot(), "RETURN start"));
     {   // board 11-11: the title is the whole entry name, not "Amiga 12"; a name too wide for the panel is cut with "..." before the suffix
         int w, room;
@@ -1938,15 +1938,15 @@ static void scenarios_t198(const char *out)
     g_started_cfg = "?";
     hostui_test_key(KEY_RETURN);
     CHECK(g_started_cfg.empty());
-    // S9: D marks the default (written to boot.cfg), D again clears it
+    // S9: A marks the default (written to boot.cfg), A again clears it
     hostui_test_key(KEY_RIGHT);
     hostui_test_key(KEY_UP);
     g_saves = 0;
-    hostui_test_key('d');
+    hostui_test_key('a');
     CHECK(g_saves == 1 && strstr(g_last_save, "|Demo collection\n") && !strcmp(hc_cfg().e[0].defcfg, "Demo collection"));
-    hostui_test_key('d');
+    hostui_test_key('a');
     CHECK(!hc_cfg().e[0].defcfg[0] && !strstr(g_last_save, "|Demo collection"));
-    hostui_test_key('d');                                                // set again, then the rename must carry it along
+    hostui_test_key('a');                                                // set again, then the rename must carry it along
     // S9: rename
     kb_push(KEY_CLEAR); kb_type("Demos"); kb_push(KEY_RETURN);
     hostui_test_key('r');
@@ -2194,9 +2194,9 @@ static void snap_save_scenario(const char *out)
     // a change of boot.cfg (the default moves to the second entry): saved again 2 s after, with another key
     uint32_t k0, c0, k1, c1;
     CHECK(ms_header_info(first_snap.data(), first_snap.size(), &k0, &c0));
-    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, D = this entry is the default
+    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, A = this entry is the auto entry
     hostui_test_key(KEY_DOWN);
-    hostui_test_key('d');
+    hostui_test_key('a');
     hostui_test_key(KEY_F1);
     CHECK(hostui_test_cfg_def() == 1);
     int before = g_snap_saves;
@@ -2215,7 +2215,7 @@ static void snap_save_scenario(const char *out)
     // keys held on: the quiet time keeps starting again
     hostui_test_key(KEY_F5);
     hostui_test_key(KEY_UP);
-    hostui_test_key('d');
+    hostui_test_key('a');
     hostui_test_key(KEY_F1);
     CHECK(hostui_test_cfg_def() == 0);
     int b2 = g_snap_saves;
@@ -2819,7 +2819,7 @@ static const int *g_fw_keys;               // the keys the bench presses at the 
 static const char *g_fw_png3, *g_fw_png4, *g_fw_png5, *g_fw_png6, *g_fw_png_end, *g_fw_out;
 static bool g_fw_shot5;
 static int g_fw_pages;                      // result or refusal pages that waited for a key
-static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YR[] = { 'y', KEY_RETURN, 0 };
+static const int K_NONE[] = { 0 }, K_X[] = { 'x', 0 }, K_YX[] = { 'y', 'x', 0 }, K_YY[] = { 'y', 'y', 0 }, K_YYYX[] = { 'y', 'y', 'y', 'x', 0 };
 static void fw_shot(const char *name)
 {
     if (!name || !g_fw_out) return;
@@ -2899,6 +2899,8 @@ static void fw_hook(int phase, uint64_t done, uint64_t total)
         fw_geom_check();
         fw_shot(phase == -3 ? g_fw_png3 : g_fw_png4);
         if (g_fw_keys && *g_fw_keys) kb_push(*g_fw_keys++);
+        // #176: the last question has no time-out and is drawn once, so every key left is for it (an ignored one draws nothing new)
+        while (phase == -4 && g_fw_keys && *g_fw_keys) kb_push(*g_fw_keys++);
     } else if (phase == -6) {                                                     // the check page: one picture, drawn when the read is done (a tick in between is not drawn)
         if (g_fw_png6 && total && done >= total) { fw_geom_check(); fw_shot(g_fw_png6); g_fw_png6 = 0; }
     } else if (phase == -5 && done == 100 + EFS_APP && total >= 40 && g_esp_png5) { fw_shot(g_esp_png5); g_esp_png5 = 0;
@@ -2975,20 +2977,21 @@ static void scenarios_t137r(const char *out)
     hostui_test_key('r');
     hostui_test_fm_page(pg, sizeof(pg));
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0 && !hostui_test_fmt_active() && has("note='restore cancelled, nothing was written'"));
-    // ... Y, then a key that is not RETURN: no
+    // ... Y, then a key that is not Y (1.1 s later, after the held-key second): no
+    g_key_gap_ms = 1100;
     g_fw_keys = K_YX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0 && !hostui_test_fmt_active());
-    // ... Y, then RETURN at once (the key repeat of a held Y): not an answer
-    g_key_gap_ms = 100;
-    g_fw_keys = K_YR;
+    // ... Y, then a held Y (repeats at 0.6 s and 1.2 s): never an answer; the X at 1.8 s cancels (#176: no time-out ends it)
+    g_key_gap_ms = 600;
+    g_fw_keys = K_YYYX;
     hostui_test_key('r');
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_fw_writes() == 0 && kbn == 0);
-    // ... Y and, a second later, RETURN: it is written
+    // ... Y and, a second later, Y: it is written
     g_key_gap_ms = 1100;
     g_fw_png5 = 0; g_fw_shot5 = true;
     g_fw_png_end = "restore_done";
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('r');
     hostui_test_fm_page(pg, sizeof(pg));
     printf("t137r page: %s\n", pg);
@@ -3007,7 +3010,7 @@ static void scenarios_t137r(const char *out)
     memset(&fl->mem[0], 0xFF, fl->mem.size());
     fl->erases = fl->programs = 0;
     g_key_gap_ms = 1100;
-    g_fw_shot5 = false; g_fw_png5 = "restore_progress"; g_fw_png_end = "restore_done2"; g_fw_keys = K_YR;
+    g_fw_shot5 = false; g_fw_png5 = "restore_progress"; g_fw_png_end = "restore_done2"; g_fw_keys = K_YY;
     hostui_test_key('r');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3018,7 +3021,7 @@ static void scenarios_t137r(const char *out)
             memset(&fl->mem[0], 0xFF, fl->mem.size());
             fl->erases = fl->programs = 0;
             g_rs_press_at = press_at; g_esp_ok = esp_ok; g_esp_calls = 0; g_rs_pages = 0; g_rs_page[0] = 0;
-            g_key_gap_ms = 1100; g_fw_shot5 = true; g_fw_png_end = png_end; g_fw_keys = K_YR;
+            g_key_gap_ms = 1100; g_fw_shot5 = true; g_fw_png_end = png_end; g_fw_keys = K_YY;
             hostui_test_key('r');
             g_key_gap_ms = 0;
             hostui_test_fm_page(pg, sizeof(pg));
@@ -3109,6 +3112,76 @@ extern const char *hostui_test_chip_text(void);
 // T184 S6, D3: the network page (F7) shows the WiFi read-only; the WiFi rows and keys are the WiFi page of the settings (F8). The panels for the access point list
 // and the password. The modal loops need a keyboard the bench does not have; their pictures are drawn by hostui_test_wifi_panel, the rows and the keys that start
 // no loop are driven.
+// T271 (S3, S4, S6; D2, D5, D12, D16): the start with a patch through the real screen over the tree of mktree.py (<root>_txp): the Config row of the entry starts the firmware with the patch's
+// application (legacy_stage gets the .txp's path), RETURN on the row starts it plain, and the ESP32 question comes when the module is older or not read: N goes back to the menu, Y starts
+// and the pair is written to /Flash/trx/txp.cfg, the next start asks nothing. The start itself is the bench's stub (the real one runs on the board).
+static void scenarios_t271(const char *out)
+{
+    char main_root[400], p[600];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    snprintf(g_root, sizeof(g_root), "%s_txp", main_root);
+    std::string cfg;
+    {
+        snprintf(p, sizeof(p), "%s/Flash/boot.cfg", g_root);
+        FILE *f = fopen(p, "r");
+        char b[512];
+        while (f && fgets(b, sizeof(b), f)) cfg += b;
+        if (f) fclose(f);
+    }
+    CHECK(cfg.find("@Prkl_1.2.1s2p19.txp") != std::string::npos);
+    g_legacy_ok = true;
+    g_txp_ack_set = false;
+    g_txp_ack.clear();
+    auto fresh = [&]() { hostui_test_init(cfg.c_str()); hostui_test_view(0); };
+    auto start_cfg = [&](bool plain, std::initializer_list<int> answers) -> int {          // RETURN on the Config row (or on the menu row), the answers queued; 1 = the firmware was started
+        fresh();
+        int j0 = g_jump_calls;
+        if (!plain) hostui_test_key(KEY_RIGHT);
+        kb_push(KEY_RETURN);                                                                // "Start full firmware?"
+        for (int a : answers) kb_push(a);
+        try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
+        return g_jump_calls == j0 + 1;
+    };
+    const std::string patch19 = std::string("/SD/patches/Prkl_1.2.1s2p19.txp");
+    g_esp_ver_ok = true; g_esp_ver_major = 1; g_esp_ver_minor = 14;
+    fresh();
+    CHECK(has("C64 Ultimate 1.2.1") && has("C64 Ultimate 1.3.0"));
+    hostui_test_key(KEY_RIGHT);                                                               // the entry opens on its default patch
+    CHECK(has("foot='UP/DOWN pick    RETURN start    LEFT back    A auto'"));
+    snprintf(p, sizeof(p), "%s/t271_config.png", out); png(p, 2);
+    hostui_test_key(KEY_LEFT);
+    // S4: the Config row starts the firmware with the patch; RETURN on the menu row starts it plain
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    CHECK(start_cfg(true, {}) && g_legacy_patch[0] == 0);
+    // S6: a module that is the same or newer: no question
+    g_esp_ver_minor = 30;
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    // an older module: the question; N goes back to the menu (nothing is staged, nothing remembered)
+    g_esp_ver_minor = 10;
+    int calls = g_legacy_calls;
+    CHECK(!start_cfg(false, { 'n' }) && g_legacy_calls == calls);
+    CHECK(!g_txp_ack_set);
+    // Y starts it and writes the pair
+    CHECK(start_cfg(false, { 'y' }) && patch19 == g_legacy_patch);
+    CHECK(g_txp_ack_set && !strncmp(g_txp_ack.c_str(), "ack|", 4) && g_txp_ack.find("|1.10") != std::string::npos);
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);                                // once per patch and module version: no question again
+    // D21: a module that does not answer: a patch with a remembered Y starts without a question
+    g_esp_ver_ok = false;
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    // D21: a patch without any Y asks while the module does not answer; N remembers nothing, Y remembers the patch for an unread module
+    g_txp_ack_set = false;
+    g_txp_ack.clear();
+    calls = g_legacy_calls;
+    CHECK(!start_cfg(false, { 'n' }) && g_legacy_calls == calls);
+    CHECK(!g_txp_ack_set);
+    CHECK(start_cfg(false, { 'y' }) && patch19 == g_legacy_patch);
+    CHECK(g_txp_ack_set && g_txp_ack.find("|*") != std::string::npos);
+    CHECK(start_cfg(false, {}) && patch19 == g_legacy_patch);
+    g_esp_ver_ok = true; g_esp_ver_minor = 14;
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    g_legacy_ok = false;
+}
+
 static void scenarios_t184(const char *out)
 {
     char p[512];
@@ -3473,12 +3546,13 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(pg, "title=Update the host app?|") && strstr(pg, "This replaces the host app in the flash.") && strstr(pg, "Only the app changes: no core is affected.") &&
           !strstr(pg, "partial core"));
     CHECK(fl->erases == 0 && fl->programs == 0 && hostui_test_up_writes() == 0 && has("note='update cancelled, nothing was written'"));
-    // Y, then a key that is not RETURN: no; Y and RETURN at once: not an answer
+    // Y, then a key that is not Y (1.1 s later): no; Y and Y at once: not an answer
+    g_key_gap_ms = 1100;
     g_fw_keys = K_YX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
-    g_key_gap_ms = 100;
-    g_fw_keys = K_YR;
+    g_key_gap_ms = 600;                         // a held Y's repeats at 0.6 s and 1.2 s are no answer, the X at 1.8 s cancels (#176)
+    g_fw_keys = K_YYYX;
     hostui_test_key('u');
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 0 && kbn == 0);
     // ---- T192.2-S4 at the screen: the flow is a job the loop steps. Started, it returns at once (nothing else of the UI runs: fmt_active); it asks and waits; stepped
@@ -3503,13 +3577,13 @@ static void scenarios_t152(const char *out)
         CHECK(!hostui_test_job_active() && !hostui_test_fmt_active() && fl->erases == 0 && hostui_test_up_writes() == 0);
         CHECK(has("note='update cancelled, nothing was written'"));
         hostui_test_job_async(false);
-        g_fw_keys = K_YR;
+        g_fw_keys = K_YY;
     }
     // ---- S1: the app only: the app region is written, the bitstream slot is not touched (read back equal)
     std::vector<uint8_t> before_bit(fl->mem.begin(), fl->mem.begin() + 0x220000);
     g_key_gap_ms = 1100;
     g_fw_png_end = "t152_done_app";
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3548,7 +3622,7 @@ static void scenarios_t152(const char *out)
     // the write: progress shot in the bitstream phase, the bench presses ESC there (no key stops it), the result names the cores
     fw_pick("/Usb0/upd", "newkey.txu");
     g_key_gap_ms = 1100;
-    g_fw_shot5 = false; g_fw_png5 = "t152_progress_host"; g_fw_png_end = "t152_done_host"; g_fw_keys = K_YR;
+    g_fw_shot5 = false; g_fw_png5 = "t152_progress_host"; g_fw_png_end = "t152_done_host"; g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3571,7 +3645,7 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(pg, "title=Update the host app?|") && strstr(pg, "Not written again, the flash holds it already: the host.") && fl->erases == 0);
     g_key_gap_ms = 1100;
     g_fw_shot5 = true;
-    g_fw_keys = K_YR;
+    g_fw_keys = K_YY;
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
@@ -3590,7 +3664,7 @@ static void scenarios_t152(const char *out)
             g_key_gap_ms = 1100;
             g_fw_shot5 = true;
             g_fw_png_end = png_end;
-            g_fw_keys = K_YR;
+            g_fw_keys = K_YY;
             hostui_test_key('u');
             g_key_gap_ms = 0;
             hostui_test_fm_page(pg, sizeof(pg));
@@ -3785,7 +3859,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Direct boot=on|Picture=from the screen: 576p / 480p|Analogue out=RGB|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Direct boot=on|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -3796,6 +3870,8 @@ static void nolock_scenario(const char *out)
 // parent. The pictures (the mode's frame, the canvas at its place) go to the output directory.
 #define MCHECK(c) do { checks++; if (!(c)) { printf("FAIL MODES %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 extern void hostui_test_mode(int sys, int hdmi);
+extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern const char *hostui_test_set_text(int which);
 extern void hostui_test_panels_hide(void);
 extern void hostui_test_start_panel(void);
 extern void hostui_test_confirm_panel(bool show);
@@ -3882,6 +3958,23 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4); page("settings");
+        {   // S9 (R1, R2): Direct boot off with Autostart on is the page's longest list (12 rows); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+            hostui_test_key(KEY_RETURN);                                  // Direct boot off: its note is up
+            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
+            MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
+            MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
+            MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
+            for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
+            MCHECK(nrows == 12);
+            for (int i = 0; i < nrows; i++) {
+                int hx1, hy1, hx2, hy2;
+                MCHECK(hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hy1 > last_y2 && hy2 <= py2);       // the info text under the last row, inside the page
+                MCHECK(i == 0 || !hostui_test_set_text(-2)[0]);                                               // the note went with the first move of the selection
+                if (i + 1 < nrows) hostui_test_key(KEY_DOWN);
+            }
+            for (int i = 0; i < nrows; i++) hostui_test_key(KEY_UP);
+            hostui_test_key(KEY_RETURN);                                  // ... and Direct boot on again
+        }
         g_ws.busy = false; g_ws.last = 1; hostui_test_wifi_sync();       // the stub of an earlier case may still be busy (a stale "Forgetting ...")
         set_pick("WiFi"); hostui_test_key(KEY_RETURN); page("wifi");              // T184 D3: the WiFi page of the settings
         { WifiNetStatus keep = g_ws; g_ws.state = WN_DISABLED; g_ws.text = "Disabled"; hostui_test_wifi_sync();     // UX review: the refusal note at every mode
@@ -4400,6 +4493,7 @@ int main(int argc, char **argv)
     scenarios_t137r(out);
     scenarios_t197(out);
     scenarios_t152(out);
+    scenarios_t271(out);
     scenarios_t184(out);
     picnote(out);
     rows_scenario(out);

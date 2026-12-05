@@ -56,7 +56,7 @@ int main()
     CHECK_EQ((int)d.live_ms, 250);
     CHECK_EQ(d.nsettings, 0);                      // the A/V rows are a panel (T260 P5), no settings page
     CHECK_EQ(d.nroms, 0);
-    CHECK_EQ(d.nmedia, 4);
+    CHECK_EQ(d.nmedia, 6);
     CHECK_STR(d.media[0].state, "pd.port1");
     CHECK_STR(d.filetypes[0].ext, ".toml");
     CHECK_STR(d.filetypes[0].actions[0].op, "pd.run");
@@ -96,6 +96,12 @@ int main()
     CHECK_STR(reg.state(&c, "pd.port1", &rev), "U1  D1  L0  R1  F1");
     CHECK_STR(reg.state(&c, "pd.port2", &rev), "U0  D0  L0  R0  F0");
     CHECK_STR(reg.state(&c, "pd.cmp", &rev), "1  1  0  0");
+    CHECK_STR(reg.state(&c, "pd.pot1", &rev), "off (panel POT: Enable)");               // T277: the POT block's rows; off until the panel enables it
+    io.wr(PD_POT_CTRL, PD_POT_EN | PD_POT_DISHI | (2 << PD_POT_ADJ_SH));
+    CHECK_STR(reg.state(&c, "pd.pot1", &rev), "X1(c0) 40   Y1(c1) 200");               // the engine model's fixed counts: 40, 200, 0, none
+    CHECK_STR(reg.state(&c, "pd.pot2", &rev), "X2(c2) 0   Y2(c3) --");
+    CHECK_STR(reg.state(&c, "pd.cmp", &rev), "1  1  0  0  POT DIS hi ADJ high PAL end 0010");
+    io.wr(PD_POT_CTRL, 0);
     io.forced_low = 0;
     io.cmp_now = 0;
     CHECK_STR(reg.state(&c, "pd.port2", &rev), "U1  D1  L1  R1  F1");

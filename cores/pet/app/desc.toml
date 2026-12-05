@@ -188,7 +188,7 @@ key = "Picture rate"
 label = "Refresh rate"
 group = "video"
 values = ["60 Hz", "50 Hz"]
-reg_bind = { reg = "machine.hz", mask = 1 }
+apply = "pet.set_hz"
 
 [[core_setting]]
 key = "Phosphor"

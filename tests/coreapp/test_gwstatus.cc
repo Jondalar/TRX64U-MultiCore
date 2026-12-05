@@ -282,5 +282,33 @@ int main()
         CHECK(M.av == 2);
     }
 
+    // ---- T259 D32: the A/V colour system, 0x4F0A b6:5: found by the status bit GW_F_AVCOL (with GW_F_AV: the C128's and the C64SCPU's mode_req have neither), written with the mode and the menu bit kept, Auto by default
+    {
+        GwStatus s = GwStatus();
+        s.present = true; s.version = 2; s.flags = GW_F_AV;
+        CHECK(!video_gw_has_av_colour(s));                                          // the register without the colour setting (the C128, the C64SCPU)
+        s.flags = GW_F_AV | GW_F_AVCOL; CHECK(video_gw_has_av_colour(s));
+        s.flags = GW_F_AVCOL; CHECK(!video_gw_has_av_colour(s));                    // the colour bit alone is no A/V register
+        s.flags = GW_F_AV | GW_F_AVCOL; s.present = false; CHECK(!video_gw_has_av_colour(s));
+        fresh(); M.version = 2;
+        CHECK(video_gw_set_av_io(&io, VID_AV_RGB));
+        CHECK(M.av == 1);                                                           // Auto: b6:5 = 0
+        CHECK(video_gw_set_av_colour_io(&io, VID_AVCOL_NTSC));
+        CHECK(M.av == (1 | (1 << GW_AV_COL_SHIFT)));
+        CHECK(video_gw_set_av_colour_io(&io, VID_AVCOL_PAL));
+        CHECK(M.av == (1 | (2 << GW_AV_COL_SHIFT)));
+        CHECK(video_gw_set_av_io(&io, VID_AV_SVIDEO));
+        CHECK(M.av == (2 | (2 << GW_AV_COL_SHIFT)));                                // a mode write keeps the colour system
+        video_gw_set_av_menu_io(&io, true);
+        CHECK(M.av == (GW_AV_MENU | 2 | (2 << GW_AV_COL_SHIFT)));                  // so does the menu bit, and the colour write keeps the menu bit
+        CHECK(video_gw_set_av_colour_io(&io, VID_AVCOL_NTSC));
+        CHECK(M.av == (GW_AV_MENU | 2 | (1 << GW_AV_COL_SHIFT)));
+        int w = M.av_writes;
+        CHECK(!video_gw_set_av_colour_io(&io, 3) && !video_gw_set_av_colour_io(&io, -1) && M.av_writes == w);   // not a colour system: nothing written
+        video_gw_set_av_menu_io(&io, false);
+        CHECK(video_gw_set_av_colour_io(&io, VID_AVCOL_AUTO));
+        CHECK(M.av == 2);                                                           // Auto again: b6:5 = 0, the mode kept
+    }
+
     DONE("gwstatus");
 }

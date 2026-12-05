@@ -212,6 +212,7 @@ module amiga_regs #(
     // ---- frame buffers
     reg [1:0] shown = 2'd0, committed = 2'd0, latest = 2'd0, writing = 2'd0;
     reg       latest_valid = 1'b0;
+    reg       wr_open = 1'b0;                  // the writer has a frame open (start event seen, done event not yet) in buffer `writing`
     reg [7:0] seq = 8'd0;
     reg [23:0] pxb_stg = 24'd0;
     // the buffer for the frame that starts next, from the state of this moment (latest = the frame that just ended):
@@ -258,12 +259,13 @@ module amiga_regs #(
         cause <= cause | {ev_flip, ev_vsync, 3'b000, mb_ev, (dne_d & ~de_s[1]), fd_ev};
         // frame buffers
         if (fs_ev) writing <= wb_n;
-        if (fd_ev) begin latest <= writing; latest_valid <= 1'b1; seq <= seq + 8'd1; end
+        if (fs_ev) begin wr_open <= 1'b1; if (wb_n == latest) latest_valid <= 1'b0; end   // the writer takes the newest buffer when shown and committed are the other two: it is no frame to show now
+        if (fd_ev) begin latest <= writing; latest_valid <= 1'b1; seq <= seq + 8'd1; wr_open <= 1'b0; end
         if (ev_flip) shown <= committed;
         if (px_we && off == 12'h088) pxb_stg[7:0] <= wdata;
         if (px_we && off == 12'h089) pxb_stg[15:8] <= wdata;
         if (px_we && off == 12'h08A) pxb_stg[23:16] <= wdata;
-        if (px_back_commit && px_rel[31:FB_SHIFT + 2] == 0 && px_val >= FB_BYTE0) committed <= px_rel[FB_SHIFT +: 2];
+        if (px_back_commit && px_rel[31:FB_SHIFT + 2] == 0 && px_val >= FB_BYTE0 && !(wr_open && px_rel[FB_SHIFT +: 2] == writing)) committed <= px_rel[FB_SHIFT +: 2];   // never commit the buffer the writer has open (T259 D30 fix)
 
         if (we && p0) begin
             case (off)

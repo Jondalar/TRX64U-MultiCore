@@ -9,18 +9,23 @@ T189 (2026-11-15): trx_tone.v added (copied from host/); trx_gain.v (25-bit inpu
 T253 (2026-11-21): top.v (and the core's own mono/top.v where there is one): after i2c_done the P7 keyboard scan drives and reads the 1.8 V bus
 only; the HDMI and the 3.3 V bus are released (T253 D1). host/top.v has the same change (Alex approved the host change, T253 D3; the pin, T94 D13). app_i2c.v: its comment says so.
 
-T259 P6 (2026-11-28): the A/V port from the core's own raster. mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held,
-reset 0x01 = RGB, read back at 0x4F0A), status 0x4F06 bit 6 set (A/V port present), reads version 2; hdmi_out.v: av_mode out of mode_req, as
-cores/c128/mono/host/hdmi_out.v; top.v: the AVID_* ports (balls: ../avid_pins.xdc), av_guard and av_port (cores/common) on sys_clk, fed from layer 2's
-av_* ports (mono/core.toml layer2_extra), AVID_CLK forwarded from sys_clk. Not taken from host/: av_rgb.v (the host's scan-out of the frame buffer).
+T259 D30 (2026-12-01): the A/V port is the scan-out of the frame buffer at all times, the machine's raster path is gone. av_rgb.v: a copy of host/av_rgb.v, unchanged
+(PORT 1: av_port inside, format 2, parameter AW, 6 / 3 broad vsync lines, the nominal line and the centred window). pix_layer.v: host/pix_layer.v (a_wa 9 bit {pair, word},
+no 128 word limit). hdmi_out.v: the host's, with av_rgb on pix_layer's requester (mode = mode_req's 0x4F0A b1:0, standard = the machine's rate av_v60) and the words av_r / av_g / av_b /
+av_syn_n / av_fb out, as cores/pet/mono/host/hdmi_out.v wires it. mode_req.v: the 0x4F0A register as host/mode_req.v has it (b1:0 mode, b3:2 held, reset 0x01 = RGB), status 0x4F06
+bit 6 set (A/V port present), reads version 2; b4 is not kept. top.v: the AVID_* ports (balls: ../avid_pins.xdc) driven by hdmi_out, AVID_CLK forwarded from sys_clk, av_v60 counted
+from layer 2's raw PPU syncs (mono/core.toml layer2_extra).
 
-T259 P7 (2026-11-29, D21): the menu on the analogue picture. pix_layer.v: host/pix_layer.v as it is (the only difference to the older copy was the A/V requester, the av_*
-exports and the a_* request port, 77 lines). av_rgb.v added: a copy of host/av_rgb.v, unchanged (its PORT 0: no av_port inside, the port's inputs on x_*; the nominal line and the centred window of T259 P7 are the host's since 2026-11-29). hdmi_out.v: av_rgb #(.PORT(0)) on pix_layer's requester as the host's hdmi_out.v wires it, av_menu out, av_rmode / av_rstd / vmode_sys in, avx_* out.
-mode_req.v: 0x4F0A b4 = av_menu. top.v (mono/host/top.v) switches the one av_port between the machine's raster and the scan-out.
+T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
+T275 (2026-12-02, #189): hdmi_enc/packet_picker.sv wraps the IEC 60958 frame counter on the new value (192-frame channel status blocks); host/ not yet.
+
+T259 D34 (2026-12-05): av_rate.v added. Not a host/ file: it exists in cores/nes/mono/host only (a shared file would move every large core's key); the bench cores/nes/sim/run_rate.sh reads the NES one.
 
 Files:
 app_i2c.v
 app_input.v
+av_rate.v
 av_rgb.v
 bling_io.v
 bling_keyboard.v

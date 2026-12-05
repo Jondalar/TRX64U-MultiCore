@@ -1,0 +1,327 @@
+// The .txp app patch, read side. See txp.h.
+#include "txp.h"
+#include "sha256.h"
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+#define CHUNK (32 * 1024)
+
+const char *txp_result_str(txp_result_t r)
+{
+    switch (r) {
+    case TXP_OK: return "ok";
+    case TXP_ERR_IO: return "cannot read the patch file";
+    case TXP_ERR_MAGIC: return "not an app patch (.txp)";
+    case TXP_ERR_LENGTH: return "the patch file is cut short or its length fields are wrong";
+    case TXP_ERR_RECORDS: return "the patch file does not hold exactly its manifest and its application";
+    case TXP_ERR_MANIFEST: return "the patch's manifest is damaged or lacks a field";
+    case TXP_ERR_FORMAT: return "a patch format this host does not know";
+    case TXP_ERR_NO_BITS: return "the patch names no bitstream";
+    case TXP_ERR_LOAD: return "the patch's application is not linked for 0x30000";
+    case TXP_ERR_SIZE: return "the patch's application size does not match its record";
+    case TXP_ERR_ESP: return "the patch's ESP32 version is not <major>.<minor>";
+    case TXP_ERR_HASH: return "SHA-256 mismatch: the patch file is damaged";
+    }
+    return "?";
+}
+
+static uint32_t le32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+// ---- the manifest: a JSON object read into flat "path = value" pairs ("base.version", "bits[1].sha256"). Any valid JSON, keys in any order; a key twice is refused. -----
+namespace {
+struct Pair {
+    char path[24];
+    char val[TXP_TEXT + 2];     // a string value is kept up to 65 characters (one over the limit, so a text of 64 is seen as too long), a number as its digits
+    bool str;
+};
+const int MAXP = 40;
+
+struct Jp {
+    const char *p, *end;
+    Pair pr[MAXP];
+    int n;
+    bool bad;
+};
+
+void ws(Jp &j) { while (j.p < j.end && (*j.p == ' ' || *j.p == '\t' || *j.p == '\n' || *j.p == '\r')) j.p++; }
+
+bool jstr(Jp &j, char *out, int cap)
+{
+    if (j.p >= j.end || *j.p != '"') return false;
+    j.p++;
+    int n = 0;
+    while (j.p < j.end && *j.p != '"') {
+        unsigned char c = (unsigned char)*j.p++;
+        if (c < 0x20) return false;
+        if (c == '\\') {
+            if (j.p >= j.end) return false;
+            c = (unsigned char)*j.p++;
+            if (c == 'u') {
+                for (int k = 0; k < 4; k++) {
+                    if (j.p >= j.end || !((*j.p >= '0' && *j.p <= '9') || (*j.p >= 'a' && *j.p <= 'f') || (*j.p >= 'A' && *j.p <= 'F'))) return false;
+                    j.p++;
+                }
+                c = 1;                                          // a \u escape: not printable ASCII for the text check (the packer writes none)
+            } else if (c == 'n' || c == 't' || c == 'r' || c == 'b' || c == 'f') {
+                c = '\n';                                       // a control character: the text check refuses it
+            } else if (c != '"' && c != '\\' && c != '/') {
+                return false;
+            }
+        }
+        if (n + 1 < cap) out[n] = (char)c;
+        n++;
+    }
+    if (j.p >= j.end) return false;
+    j.p++;
+    out[n < cap - 1 ? n : cap - 1] = 0;
+    return true;
+}
+
+bool jval(Jp &j, const char *path, int depth);
+
+bool add(Jp &j, const char *path, const char *val, bool str)
+{
+    if (j.n >= MAXP || strlen(path) >= sizeof(j.pr[0].path)) return false;
+    for (int i = 0; i < j.n; i++) if (!strcmp(j.pr[i].path, path)) return false;      // a key twice
+    Pair &q = j.pr[j.n++];
+    snprintf(q.path, sizeof(q.path), "%s", path);
+    snprintf(q.val, sizeof(q.val), "%s", val);
+    q.str = str;
+    return true;
+}
+
+bool jobj(Jp &j, const char *path, int depth)
+{
+    j.p++;                                                       // {
+    ws(j);
+    if (j.p < j.end && *j.p == '}') { j.p++; return true; }
+    for (;;) {
+        ws(j);
+        char key[20];
+        char tmp[TXP_TEXT + 2];
+        if (!jstr(j, tmp, sizeof(tmp)) || strlen(tmp) >= sizeof(key)) return false;
+        strcpy(key, tmp);
+        ws(j);
+        if (j.p >= j.end || *j.p++ != ':') return false;
+        char sub[24];
+        if (snprintf(sub, sizeof(sub), "%s%s%s", path, path[0] ? "." : "", key) >= (int)sizeof(sub)) return false;
+        if (!jval(j, sub, depth + 1)) return false;
+        ws(j);
+        if (j.p < j.end && *j.p == ',') { j.p++; continue; }
+        if (j.p < j.end && *j.p == '}') { j.p++; return true; }
+        return false;
+    }
+}
+
+bool jarr(Jp &j, const char *path, int depth)
+{
+    j.p++;                                                       // [
+    ws(j);
+    if (j.p < j.end && *j.p == ']') { j.p++; return true; }
+    for (int i = 0;; i++) {
+        char sub[24];
+        if (snprintf(sub, sizeof(sub), "%s[%d]", path, i) >= (int)sizeof(sub)) return false;
+        if (!jval(j, sub, depth + 1)) return false;
+        ws(j);
+        if (j.p < j.end && *j.p == ',') { j.p++; continue; }
+        if (j.p < j.end && *j.p == ']') { j.p++; return true; }
+        return false;
+    }
+}
+
+bool jval(Jp &j, const char *path, int depth)
+{
+    if (depth > 4) return false;
+    ws(j);
+    if (j.p >= j.end) return false;
+    char c = *j.p;
+    if (c == '{') return jobj(j, path, depth);
+    if (c == '[') return jarr(j, path, depth);
+    if (c == '"') {
+        char v[TXP_TEXT + 2];
+        return jstr(j, v, sizeof(v)) && add(j, path, v, true);
+    }
+    char v[24];
+    int n = 0;
+    while (j.p < j.end && *j.p != ',' && *j.p != '}' && *j.p != ']' && *j.p != ' ' && *j.p != '\n' && *j.p != '\r' && *j.p != '\t') {
+        if (n + 1 >= (int)sizeof(v)) return false;
+        v[n++] = *j.p++;
+    }
+    v[n] = 0;
+    if (!n) return false;
+    if (!strcmp(v, "true") || !strcmp(v, "false") || !strcmp(v, "null")) return add(j, path, v, false);
+    for (int i = 0; i < n; i++) {                                // a number: kept as its digits; one that is not plain decimal is refused
+        if (!((v[i] >= '0' && v[i] <= '9') || (i == 0 && v[i] == '-'))) {
+            if (!(v[i] == '.' || v[i] == 'e' || v[i] == 'E' || v[i] == '+' || v[i] == '-')) return false;
+        }
+    }
+    return add(j, path, v, false);
+}
+
+const Pair *find(const Jp &j, const char *path)
+{
+    for (int i = 0; i < j.n; i++) if (!strcmp(j.pr[i].path, path)) return &j.pr[i];
+    return 0;
+}
+
+bool text_ok(const char *s)
+{
+    size_t l = strlen(s);
+    if (l < 1 || l >= TXP_TEXT) return false;
+    for (size_t i = 0; i < l; i++) if ((unsigned char)s[i] < 32 || (unsigned char)s[i] > 126) return false;
+    return true;
+}
+
+bool get_text(const Jp &j, const char *path, char *out, bool opt)
+{
+    const Pair *q = find(j, path);
+    out[0] = 0;
+    if (!q) return opt;
+    if (!q->str || !text_ok(q->val)) return false;
+    strcpy(out, q->val);
+    return true;
+}
+
+bool get_hex(const Jp &j, const char *path, int digits, char *out)
+{
+    const Pair *q = find(j, path);
+    if (!q || !q->str || (int)strlen(q->val) != digits) return false;
+    for (int i = 0; i < digits; i++) {
+        char c = q->val[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    memcpy(out, q->val, (size_t)digits + 1);
+    return true;
+}
+
+bool get_u32(const Jp &j, const char *path, uint32_t *v)
+{
+    const Pair *q = find(j, path);
+    if (!q || q->str || !q->val[0]) return false;
+    uint64_t x = 0;
+    for (const char *s = q->val; *s; s++) {
+        if (*s < '0' || *s > '9') return false;
+        x = x * 10 + (uint64_t)(*s - '0');
+        if (x > 0xFFFFFFFFull) return false;
+    }
+    *v = (uint32_t)x;
+    return true;
+}
+}  // namespace
+
+txp_result_t txp_probe(CorSource &src, TxpInfo &ti)
+{
+    memset(&ti, 0, sizeof(ti));
+    const uint32_t fsz = src.size();
+    ti.file_size = fsz;
+    uint8_t h[20];
+    if (fsz < 12) return TXP_ERR_MAGIC;
+    if (!src.read(0, h, 12)) return TXP_ERR_IO;
+    if (memcmp(h, "TRXTXP01", 8)) return TXP_ERR_MAGIC;
+    if (le32(h + 8) != fsz - 12 || fsz < 12 + 8 + 8) return TXP_ERR_LENGTH;
+    if (!src.read(12, h, 8)) return TXP_ERR_IO;
+    const uint32_t t1 = le32(h), mlen = le32(h + 4);
+    if (t1 != 1) return TXP_ERR_RECORDS;
+    if (mlen == 0 || mlen > TXP_MANIFEST_MAX || (uint64_t)12 + 8 + mlen + 8 > fsz) return TXP_ERR_LENGTH;
+    static char mf[TXP_MANIFEST_MAX + 1];
+    if (!src.read(20, mf, mlen)) return TXP_ERR_IO;
+    mf[mlen] = 0;
+    if (!src.read(20 + mlen, h, 8)) return TXP_ERR_IO;
+    const uint32_t t2 = le32(h), alen = le32(h + 4);
+    if (t2 != 3) return TXP_ERR_RECORDS;
+    if ((uint64_t)20 + mlen + 8 + alen != fsz) return TXP_ERR_LENGTH;               // nothing before, between or behind the two records
+    static Jp j;
+    memset(&j, 0, sizeof(j));
+    j.p = mf;
+    j.end = mf + mlen;
+    ws(j);
+    if (j.p >= j.end || *j.p != '{' || !jobj(j, "", 0)) return TXP_ERR_MANIFEST;
+    ws(j);
+    if (j.p != j.end) return TXP_ERR_MANIFEST;
+    uint32_t fmt = 0;
+    if (!get_u32(j, "format", &fmt)) return TXP_ERR_MANIFEST;
+    if (fmt != TXP_FORMAT) return TXP_ERR_FORMAT;
+    if (!get_text(j, "name", ti.name, false) || !get_text(j, "version", ti.version, false) || !get_text(j, "author", ti.author, true) ||
+        !get_text(j, "base.product", ti.base_product, false) || !get_text(j, "base.version", ti.base_version, false) ||
+        !get_text(j, "esp_version", ti.esp_version, false) || !get_text(j, "esp_tested", ti.esp_tested, true) || !get_text(j, "app_commit", ti.app_commit, true)) {
+        return TXP_ERR_MANIFEST;
+    }
+    uint16_t a, b;
+    if (!txp_ver_parse(ti.esp_version, &a, &b)) return TXP_ERR_ESP;
+    for (int i = 0; i < TXP_BITS_MAX + 1; i++) {
+        char pi[24], ps[24];
+        snprintf(pi, sizeof(pi), "bits[%d].idcode", i);
+        snprintf(ps, sizeof(ps), "bits[%d].sha256", i);
+        if (!find(j, pi) && !find(j, ps)) break;
+        char id[9];
+        if (i >= TXP_BITS_MAX || !get_hex(j, pi, 8, id) || !get_hex(j, ps, 64, ti.bits[i].sha)) return TXP_ERR_MANIFEST;
+        ti.bits[i].idcode = (uint32_t)strtoul(id, 0, 16);
+        ti.nbits = i + 1;
+    }
+    if (ti.nbits == 0) return TXP_ERR_NO_BITS;
+    uint32_t load = 0, entry = 0, size = 0;
+    if (!get_u32(j, "app_load", &load) || !get_u32(j, "app_entry", &entry) || !get_u32(j, "app_size", &size) || !get_hex(j, "app_sha256", 64, ti.app_sha)) {
+        return TXP_ERR_MANIFEST;
+    }
+    if (load != TXP_APP_ADDR || entry != TXP_APP_ADDR) return TXP_ERR_LOAD;
+    if (size != alen || alen == 0 || alen > TXP_APP_MAX) return TXP_ERR_SIZE;
+    ti.app_off = 20 + mlen + 8;
+    ti.app_size = alen;
+    return TXP_OK;
+}
+
+bool txp_sha_range(CorSource &src, uint32_t off, uint32_t len, char out[65], txp_progress_t progress, void *ctx)
+{
+    static uint8_t buf[CHUNK];
+    sha256_t c;
+    sha256_init(&c);
+    for (uint32_t done = 0; done < len;) {
+        uint32_t n = len - done > CHUNK ? CHUNK : len - done;
+        if (!src.read(off + done, buf, n)) return false;
+        sha256_update(&c, buf, n);
+        done += n;
+        if (progress && progress(done, len, ctx)) return false;
+    }
+    uint8_t d[32];
+    sha256_final(&c, d);
+    sha256_hex(d, out);
+    return true;
+}
+
+txp_result_t txp_verify_app(CorSource &src, const TxpInfo &ti, txp_progress_t progress, void *ctx)
+{
+    char hx[65];
+    if (!txp_sha_range(src, ti.app_off, ti.app_size, hx, progress, ctx)) return TXP_ERR_IO;
+    return strcmp(hx, ti.app_sha) ? TXP_ERR_HASH : TXP_OK;
+}
+
+bool txp_fits(const TxpInfo &ti, const char *bit_sha)
+{
+    if (!bit_sha || strlen(bit_sha) != 64) return false;
+    for (int i = 0; i < ti.nbits; i++) if (!strcmp(ti.bits[i].sha, bit_sha)) return true;
+    return false;
+}
+
+bool txp_ver_parse(const char *s, uint16_t *major, uint16_t *minor)
+{
+    if (!s) return false;
+    if (*s == 'V' || *s == 'v') s++;
+    unsigned long a = 0, b = 0;
+    int da = 0, db = 0;
+    for (; *s >= '0' && *s <= '9'; s++, da++) { a = a * 10 + (unsigned long)(*s - '0'); if (a > 65535) return false; }
+    if (!da || *s++ != '.') return false;
+    for (; *s >= '0' && *s <= '9'; s++, db++) { b = b * 10 + (unsigned long)(*s - '0'); if (b > 65535) return false; }
+    if (!db || *s) return false;
+    *major = (uint16_t)a;
+    *minor = (uint16_t)b;
+    return true;
+}
+
+TxpEsp txp_esp_check(const TxpInfo &ti, bool known, uint16_t major, uint16_t minor)
+{
+    if (!known) return TXP_ESP_UNKNOWN;
+    uint16_t a = 0, b = 0;
+    if (!txp_ver_parse(ti.esp_version, &a, &b)) return TXP_ESP_UNKNOWN;
+    return major > a || (major == a && minor >= b) ? TXP_ESP_OK : TXP_ESP_OLDER;
+}

@@ -11,6 +11,11 @@
 // Selection of the picture: on a 1080p row (hm_locked) the VIC path (gear 1) is in the chain, on every other row hdmi_timing's own (black)
 // picture goes into the overlay: the scaler's three clocks of delay would shift the pixels against `pce` of a repeated row.
 //
+// The A/V port (T265 P4, T259 P5, D30): av_rgb.v scans the pixel layer's shown buffer out at 15 kHz in sys_clk (own raster, a second requester in
+// pix_layer's fetcher) as RGB or S-Video and composite (cores/common/av_port.v), at all times, game and menu; the register is mode_req's 0x4F0A. The
+// words go to the AVID pins in top.v. This copy (the Commodore 264 large core): the analogue picture is this scan-out of the 384 x 288 frame buffer
+// the core writes (c264_pixw.v), not the TED's raster; the standard is the TED raster's rate measured in layer 2 (av_v60, D8), not 0x4F0A b3:2.
+//
 // c64_type (static): the core is a C64-type one, held to the System Mode's family and to the VIC-locked rows (mode_req, cdce_mode `lock`). The
 // DFX host ties it to 0 (no DFX core ships on the VIC path, T164 Q4); a large C64-type core's top sets 1.
 module hdmi_out #(
@@ -86,15 +91,11 @@ module hdmi_out #(
     input  wire [47:0] snd_hold,
     input  wire        snd_tgl,
 
-    // T259 P6: the A/V port's mode (mode_req 0x4F0A b1:0, cpu_clk) for the core's own analogue output (layer 2, mono/c264_avout.v)
-    output wire [1:0]  av_mode,
-    // T259 P7 (D21): the menu on the analogue picture. av_menu = mode_req's 0x4F0A b4 (cpu_clk, written by the app: the pixel layer is shown). av_rmode
-    // and av_rstd (top.v, cpu_clk side, quasi-static) are the scan-out's mode and standard; its words (sys_clk) leave on avx_* for the core's one av_port.
-    output wire        av_menu,
-    input  wire [1:0]  av_rmode, av_rstd,
-    input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (the scan-out's line follows the clock, av_rgb.v)
-    output wire        avx_hs, avx_cs, avx_de, avx_v60,
-    output wire [23:0] avx_rgb,
+    // the A/V port (T265 P4): the words are registers in sys_clk (IOB flops), AVID_CLK is top's ODDR on the inverted sys_clk
+    output wire [7:0]  av_r, av_g, av_b,
+    output wire        av_syn_n, av_fb,
+    input  wire        av_v60,           // T259 D30 (D8): the TED raster's 60 Hz rate (layer 2, any clock, quasi static): the scan-out's standard
+    input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (top.v vmode_sys), whose clock sys_clk is: the line length and the A/V port's subcarrier
 
     // status
     output wire        gt_ready,
@@ -121,14 +122,16 @@ module hdmi_out #(
 
     // ---- the mode: request and status (cpu_clk), the synthesizer (clk50), the timing (pix_clk)
     wire [3:0]  vm_mode, mode_pix, m_mode;
+    wire [1:0]  av_mode;
     wire        vm_rst, running;
     wire [7:0]  mr_rdata;
     wire        mr_rhit;
+    wire [1:0]  av_col;                     // T259 D32: the A/V colour system (0x4F0A b6:5)
     mode_req mreq (
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .c64_type(c64_type), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
         .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode),
-        .av_mode(av_mode), .av_std(), .av_menu(av_menu)
+        .av_mode(av_mode), .av_col(av_col), .av_std()
     );
     cdce_mode i2c (.clk(clk50), .rst(cdce_rst | vm_rst), .scl_low(scl_low), .sda_low(sda_low), .done(i2c_done),
                    .mode(vm_mode), .lock(c64_type));
@@ -205,7 +208,8 @@ module hdmi_out #(
     wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
     wire [26:4]  a_rq_addr;
     wire [15:0]  a_rq_stride;
-    wire [7:0]   a_rq_n, a_wa;
+    wire [7:0]   a_rq_n;
+    wire [8:0]   a_wa;
     wire [127:0] a_wd;
     wire [23:0] p_rgb;
     wire        p_de, p_hs, p_vs;
@@ -227,18 +231,15 @@ module hdmi_out #(
         .rgb(p_rgb), .de(p_de), .hs(p_hs), .vs(p_vs), .cx(p_cx), .cy(p_cy)
     );
 
-    // ---- T259 P7 (D21): the A/V port's scan-out of the same shown buffer at 15 kHz (PORT 0: av_port is top.v's, fed from avx_* while the menu is shown)
-    wire [7:0] avr_r, avr_g, avr_b;
-    wire       avr_syn_n, avr_fb;
-    av_rgb #(.PORT(0)) avr (
-        .cpu_clk(cpu_clk), .r_mode(av_rmode), .r_std(av_rstd),
+    // ---- the A/V port: the same shown buffer at 15 kHz, game and menu alike (the overlay's start line and the freeze text are not on it, T265 D11)
+    av_rgb avr (
+        .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_v60 ? 2'd2 : 2'd1), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
         .pix_y(pix_y), .vmode(vmode_sys),
         .a_rq_tgl(a_rq_tgl), .a_rq_addr(a_rq_addr), .a_rq_stride(a_rq_stride), .a_rq_n(a_rq_n), .a_rq_two(a_rq_two), .a_rq_pair(a_rq_pair),
         .a_done_tgl(a_done_tgl), .ui_clk(ui_clk), .a_we_a(a_we_a), .a_we_b(a_we_b), .a_wa(a_wa), .a_wd(a_wd),
-        .clk(sys_clk), .r_o(avr_r), .g_o(avr_g), .b_o(avr_b), .syn_n(avr_syn_n), .fb(avr_fb),
-        .x_hs(avx_hs), .x_cs(avx_cs), .x_de(avx_de), .x_v60(avx_v60), .x_rgb(avx_rgb)
+        .clk(sys_clk), .r_o(av_r), .g_o(av_g), .b_o(av_b), .syn_n(av_syn_n), .fb(av_fb)
     );
 
     // ---- the freeze menu's C64 text on top: the still the app drew on the pixel layer stays below it

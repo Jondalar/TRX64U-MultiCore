@@ -7,7 +7,7 @@ table, §2 the version, §7 the start file, §8 what the bitstream offers an app
 made the same text again. §7 and §8 amended 2026-11-24 by both sides on Alex's go (MultiCore T239.3 D37: the way back
 from a large core).
 §1, §2, §5 and §10 amended 2026-11-24 by both sides on Alex's decision (MultiCore T239.3 D21, D44 and D46, step P1-8:
-TRX64-Ultimate builds, tests and delivers `trx64u.cor` and `trx64g.cor`, MultiCore's package takes them by their SHA-256).
+TRX64-Ultimate builds, tests and delivers `trx64u.cor`, MultiCore's package takes it by its SHA-256; `trx64g.cor` left the package, T285).
 §10 rewritten 2026-11-24 by both sides on Alex's go ("Yes, you may!", translated): T230's target split (the features of
 `trx64u` as generic modules of MultiCore) is replaced by the split of MultiCore T239.3 D21 and D44.
 §1 and §2 amended 2026-11-25 (T261 D5, agreed with TRX64-Ultimate session 2026-11-25): `trx64u.cor` is the asset `trx64u.cor` of
@@ -21,7 +21,7 @@ Changing it needs both sides and Alex. The same text, byte for byte, is in `TREX
 | Area | TRX64-Ultimate | TRX64U-MultiCore |
 |---|---|---|
 | Bitstream (`c64_basic.bit`, the monolith) | builds it; what it offers an application is §8 | reads it from the package, never builds it |
-| Gideon's application (`ultimate.app`, the core `trx64g`) | builds it, its settings (§4), its behaviour; packs it with the bitstream into `trx64g.cor` (T239.3 D46) | takes `trx64g.cor` by its SHA-256 into the package, changes no byte |
+| Gideon's application (`ultimate.app`, the core `trx64g`) | builds it, its settings (§4), its behaviour; no `trx64g.cor` goes into MultiCore's package since 2026-12-04 (T285) | takes no `trx64g.cor` into the package |
 | The firmware's version | `APPL_VERSION_NUMBER` (`software/application/versions.h` of the application), set by hand per release; the releases | shows it in the boot menu (§2) |
 | Package `trx64-ultimate` (§1, §2) | its CI alone publishes it, with `manifest.json` `"version"` | reads `<branch>-<sha8>` |
 | Package `trx64u-multicore` | never writes it | its CI alone publishes it |
@@ -43,7 +43,7 @@ Changing it needs both sides and Alex. The same text, byte for byte, is in `TREX
   (packages built before that commit have no such field). A package between two releases repeats the last
   release's number: the field names the release line, not this package; the release is the Gitea release
   `trx64-<branch>-<sha8>` of that package version.
-- TRX64U-MultiCore packs the `.cor` files of the other cores. `trx64u.cor` and `trx64g.cor` it does not pack: TRX64-Ultimate builds, tests and delivers both (T239.3 D21, D46) as files of one version of its generic package `trx64-ultimate`, and MultiCore's package takes each by its SHA-256.
+- TRX64U-MultiCore packs the `.cor` files of the other cores. `trx64u.cor` it does not pack: TRX64-Ultimate builds, tests and delivers it (T239.3 D21) as a file of one version of its generic package `trx64-ultimate`, and MultiCore's package takes it by its SHA-256. `trx64g.cor` is not taken any more (T285, Alex 2026-12-04).
 - Neither side pushes into the other's CI. ADR-0058 of TRX64-Ultimate stands: MultiCore loads TRX64 Ultimate's
   firmware, it does not build it.
 - **The package namespace is split** (Alex, 2026-10-31). `trx64-ultimate` is written by TRX64-Ultimate's CI
@@ -74,11 +74,11 @@ Changing it needs both sides and Alex. The same text, byte for byte, is in `TREX
     (agreed with TRX64-Ultimate session 2026-11-25, T261 D5): the release form `RELEASE=fw-<branch>-<sha8>` with `COR_FILE=trx64u.cor` (the asset of that
     pre-release of the builds repository), or the Gitea form `PACKAGE`, `VERSION` with `COR_FILE=trx64u_<sha8>.cor`, accepted until their first `fw-*`
     pre-release exists. `RELEASE` wins when both are set.
-    (T261 D7) A release-form pin (any core) takes one more field, `U2A="trex_crt.u2a:<sha256>:<size> online.u2a:<sha256>:<size>"`: applications that are assets of the same
+    (T261 D7) A release-form pin (any core) takes one more field, `U2A="trex_crt.u2a:<sha256>:<size>"`: applications that are assets of the same
     pre-release (names `^[a-z0-9_]+\.u2a$`, size 1 to 64 MiB in ASCII digits). MultiCore fetches each, checks size and SHA-256, and puts it into its package unchanged beside the `.cor`.
+    There is no `online.u2a` since base 4.0: online is a library linked into `trx64u.cor` (T239.3 D58).
     Refused: a Gitea-form pin with `U2A`, a name twice (in one pin or across pins), and the names MultiCore's own build makes (`unzip.u2a`, `miniz.u2a`, `testlib.u2a`).
-  - `trx64g` — NAME "TRX64 Ultimate (Gideon app)", file `trx64g.cor`: TRX64-Ultimate's bitstream with its own
-    application, packed by TRX64-Ultimate (T239.3 D46). The pin names the finished file as for `trx64u`.
+  - `trx64g` — NAME "TRX64 Ultimate (Gideon app)", file `trx64g.cor`: no pin since T285 (2026-12-04); MultiCore's package does not carry it.
 
 ## 3. The hand-over block
 
@@ -242,7 +242,7 @@ code; the generic coreapp's use of each is MultiCore T104.2.
 
 - **TRX64-Ultimate owns** the bitstream, `trx64u`'s TOML A and TOML B, its menu and the code of its features (the
   Timewarp ring, the monitor, the U64 registers, UCI). It builds them with MultiCore's SDK as `trx64u`'s app and
-  libraries. MultiCore's package takes `trx64u.cor` and `trx64g.cor` unchanged, by their SHA-256 (T239.3 P1-8, D46).
+  libraries. MultiCore's package takes `trx64u.cor` unchanged, by its SHA-256 (T239.3 P1-8); `trx64g.cor` is out of it (T285).
 - **MultiCore owns** the host, the base (the service, the API, the generic modules) and the SDK, each versioned
   (base API x.y, SDK x.y.z).
 - A feature change on TRX64-Ultimate's side is TRX64-Ultimate's own change, made against the SDK version it pins.

@@ -10,7 +10,7 @@ u2p_io_base = 0x10100000
 id = "DIAG"
 block = "ident"
 
-# 000-00F: the ID "DIAG" (byte 0 first), the caps bytes, DCAPS (b0 the joystick pins are open-drain outputs, b1 PADDLE_DIS / PADDLE_ADJ are driven by the engine, b2 the A/V test encoder, b3 the pin bank v2: ROM and DRIVE by index, b4 capture), the build word, TICKS_US_X256 (00C-00F, engine clocks per microsecond x 256)
+# 000-00F: the ID "DIAG" (byte 0 first), the caps bytes, DCAPS (b0 the joystick pins are open-drain outputs, b1 PADDLE_DIS / PADDLE_ADJ are driven by the engine, b2 the A/V test encoder, b3 the pin bank v2: ROM and DRIVE by index, b4 capture, b5 the POT measurement block), the build word, TICKS_US_X256 (00C-00F, engine clocks per microsecond x 256)
 [[block]]
 name = "ident"
 module = "diag_regs"
@@ -56,6 +56,14 @@ size = 0x10
     [[block.property.field]]
     name = "capture"
     shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "pot"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "aud"
+    shift = 6
     bits = 1
   [[block.property]]
   name = "build"
@@ -362,6 +370,80 @@ size = 0x02
     shift = 0
     bits = 1
 
+# 090-097: the POT measurement block (T277, cores/diag/rtl/pot_meas.v): PADDLE_DIS in the SID's 512-cycle rhythm (256 discharge, 256 count), per PADDLE_CMP line the count of the first crossing
+[[block]]
+name = "pot"
+module = "diag_regs"
+owner = "core"
+address = 0x101A0090
+size = 0x08
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "en"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "dis_lvl"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "adj"
+    shift = 2
+    bits = 2
+    [[block.property.field]]
+    name = "ntsc"
+    shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "dis_rel"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "pol"
+    shift = 6
+    bits = 1
+  [[block.property]]
+  name = "periods"
+  offset = 0x01
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "found"
+  offset = 0x02
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "cross"
+    shift = 0
+    bits = 4
+    [[block.property.field]]
+    name = "disend"
+    shift = 4
+    bits = 4
+  [[block.property]]
+  name = "live"
+  offset = 0x03
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "cmp"
+    shift = 0
+    bits = 4
+    [[block.property.field]]
+    name = "phase"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "cnt"
+  offset = 0x04
+  width = 8
+  count = 4
+  dir = "r"
+
 # 0A0 PIN_IDX: the pin whose table entry the ROM window shows
 [[block]]
 name = "pinsel"
@@ -496,3 +578,116 @@ size = 0x10
   width = 8
   count = 16
   dir = "r"
+
+# 0E0-0F5: the HDMI audio variants and what the diag core's encoder sends (T275, hdmi_enc of cores/diag/mono/host, aud_mon.v). cfg picks the stream's parts (all 0 = the stream of every other core), noise plays
+# white noise on the left / right / both channels (the core's audio: layer2_diag nz, trx_tone, then the master volume trx_gain and the mute, so the volume (F5) applies), snap asks the encoder side for a snapshot of its measurements (busy reads 1 until it is taken), clr
+# restarts the CTS minimum and maximum; the rest is the snapshot (little endian bytes).
+[[block]]
+name = "aud"
+module = "diag_regs"
+owner = "core"
+address = 0x101A00E0
+size = 0x16
+  [[block.property]]
+  name = "cfg"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "rate"
+    shift = 0
+    bits = 2
+    [[block.property.field]]
+    name = "cts_fix"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "ainfo_off"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "cts_nom"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "noise"
+  offset = 0x01
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "snap"
+  offset = 0x02
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "busy"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "clr"
+  offset = 0x03
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "cts_now"
+  offset = 0x04
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "cts_min"
+  offset = 0x07
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "cts_max"
+  offset = 0x0A
+  width = 8
+  count = 3
+  dir = "r"
+  [[block.property]]
+  name = "n"
+  offset = 0x0D
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "src_rate"
+  offset = 0x0F
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "enc_rate"
+  offset = 0x11
+  width = 8
+  count = 2
+  dir = "r"
+  [[block.property]]
+  name = "mode"
+  offset = 0x13
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "vic"
+  offset = 0x14
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "flags"
+  offset = 0x15
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "hdmi"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "acr_seen"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "rates_ok"
+    shift = 2
+    bits = 1

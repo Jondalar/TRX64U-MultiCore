@@ -6,18 +6,18 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
 T="$T/flashlock"; mkdir -p "$T"
 TST="$ROOT/tests/hostapp/test_flashlock.cc"
-c++ -std=gnu++14 -Wall -I"$H" -o "$T/test_flashlock" "$TST" "$H/flashlock.cc" 2>&1
+c++ -std=gnu++14 -Wall -I"$H" -I"$HB" -o "$T/test_flashlock" "$TST" "$H/flashlock.cc" 2>&1
 "$T/test_flashlock"
 fl_mutant() {   # name, sed expression on flashlock.cc
   local name="$1" expr="$2" bad="$T/mut_$1.cc"
   sed -e "$expr" "$H/flashlock.cc" > "$bad"
   cmp -s "$bad" "$H/flashlock.cc" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  c++ -std=gnu++14 -w -I"$H" -o "$T/mut_$name" "$TST" "$bad" 2>&1
+  c++ -std=gnu++14 -w -I"$H" -I"$HB" -o "$T/mut_$name" "$TST" "$bad" 2>&1
   if "$T/mut_$name" > "$T/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
   grep -q '^FAIL' "$T/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$T/mut_$name.log") check(s) red)"

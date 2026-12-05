@@ -190,7 +190,8 @@ protected (...); nothing was started`.
 | 7 | The auto file is missing | Menu, no countdown |
 | 8 | The auto file changed | Menu, no countdown |
 | 9 | The auto entry is refused (contract, host, no bundle) | Menu, no countdown |
-| 10 | None of the above | The auto entry starts at once |
+| 10 | The auto config is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu, no countdown; the auto entry starts at once with the question |
+| 11 | None of the above | The auto entry starts at once, with its patch if its auto config is one |
 
 4.7.2 The menu shows a note for the rules 6 to 9:
 
@@ -213,6 +214,8 @@ does not start the graphics of the menu. An auto file on SD or USB that is not t
 
 4.7.5 A direct start does not check the file again (SHA-256 and flash compare). It uses the check made when the entry was
 added.
+
+4.7.6 A patch as the auto config starts from the direct boot like any other auto config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question from the direct boot, the countdown, **RETURN** and the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
 
 ## 4.8 Menu picture
 
@@ -285,13 +288,13 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 |---|---|
 | **UP**, **DOWN** | Pick a row |
 | **RETURN** | Start the core with the config (`Plain start`: without) |
-| **D** | Make the config the auto config of the entry. **D** again clears it. The countdown and direct boot use it. Not for a core that is not in the menu |
+| **A** | Make the config the auto config of the entry. **A** again clears it. The countdown and direct boot use it. Not for a core that is not in the menu |
 | **R** | Rename the config |
 | **DEL**, **DEL** | Delete the config file |
 | **LEFT**, **ESC** | Close the list |
 
 ![The list of configs of the VIC-20 entry: Plain start and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 
-*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows D, R and DEL.*
+*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows A, R and DEL.*
 
 4.11.3 The Edit menu shows the auto config (6.1.3) and sets it with **LEFT** and **RIGHT** (6.2).

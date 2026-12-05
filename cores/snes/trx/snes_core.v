@@ -81,13 +81,8 @@ module snes_core #(
     output wire        c_wdf_wren,
     input  wire [127:0] c_rd_data,
     input  wire        c_rd_valid,
-    // T259 P6: the machine's own raster for the A/V port in the flat build's top.v (sys_clk, high = active): line sync, vertical sync, composite
-    // sync, window, colour
-    output wire        av_hs,
-    output wire        av_vs,
-    output wire        av_cs,
-    output wire        av_de,
-    output wire [23:0] av_rgb
+    // T259 D30: the machine's 60 Hz setting for the flat build's A/V port scan-out (cpu_clk, changes at most once a frame): fewer than 288 lines from one vertical sync to the next
+    output reg         av_v60 = 1'b0
 );
     // ---------------------------------------------------------------- the app's requests (sys_clk) into the machine clock
     wire [7:0]  ctrl, sys_cfg, rom_type;
@@ -292,21 +287,17 @@ module snes_core #(
         .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren)
     );
 
-    // the A/V port's raster (T259 P6): the PPU's own picture before the frame writer, as it makes it - the samples the frame writer takes (both halves
-    // of a high-resolution dot, the main pixel of a low-resolution one), with the PPU's HSYNC and VSYNC (PPU.vhd: high = active, 23 dots and 3 lines; in
-    // an interlaced field VSYNC starts half a line later, VSYNC_I_HSTART) and its window HDE and VDE. 262 / 263 lines at 60 Hz, 312 / 313 at 50 Hz (the
-    // machine's PAL setting), 224 or 239 lines of picture, interlace as the PPU runs it. The composite sync is HSYNC or VSYNC. Into sys_clk through
-    // trx/av_retime.v (T259 D24): a ring of 2048 samples in distributed RAM (the block RAM is full; 5 bits a colour, the PPU's own depth),
-    // replayed at the machine's mean line, so a cache miss that holds the machine no longer makes a line longer.
-    reg  [23:0] ax_rgb = 24'd0;
-    reg         ax_hs = 1'b0, ax_vs = 1'b0, ax_de = 1'b0;
-    always @(posedge cpu_clk)
-        if (ev_edge && (high_res || !dotclk)) begin
-            ax_rgb <= {rgb_out[7:0], rgb_out[15:8], rgb_out[23:16]};
-            ax_hs <= hsync; ax_vs <= vsync; ax_de <= hde & vde;
-        end
-    av_retime #(.AW(11), .CW(5), .TARGET(1024), .RAM("distributed"), .MODE(2)) avx (.wclk(cpu_clk), .we(ev_p), .hs(ax_hs), .vs(ax_vs), .cs(ax_hs | ax_vs), .de(ax_de), .rgb(ax_rgb),
-                 .rclk(sys_clk), .hs_o(av_hs), .vs_o(av_vs), .cs_o(av_cs), .de_o(av_de), .rgb_o(av_rgb));
+    // the A/V port's standard (T259 D30, D8): the PPU's HSYNC and VSYNC (PPU.vhd: high = active; 262 / 263 lines per field at 60 Hz, 312 / 313 at 50 Hz),
+    // sampled as the frame writer takes its dots; the lines between two vertical syncs, fewer than 288 = 60 Hz = NTSC. The picture itself reaches the A/V port
+    // through the frame buffer (hdmi_out's av_rgb), not through this raster.
+    reg         ax_hs = 1'b0, ax_vs = 1'b0, hs_d = 1'b0, vs_d = 1'b0;
+    reg  [9:0]  av_lines = 10'd0;
+    always @(posedge cpu_clk) begin
+        if (ev_edge && (high_res || !dotclk)) begin ax_hs <= hsync; ax_vs <= vsync; end
+        hs_d <= ax_hs; vs_d <= ax_vs;
+        if (ax_vs && !vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
+        else if (ax_hs && !hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
+    end
 
     // the raster the host's scaler locks to: 504 dots of 4 clocks, 312 lines, colour 0; not tied to the machine, never stops
     reg [1:0] dph = 2'd0;

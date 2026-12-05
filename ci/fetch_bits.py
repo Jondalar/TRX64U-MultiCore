@@ -2,18 +2,18 @@
 """T239.1 D19, S5, S8: restore cache entries of $CI_BIT_CACHE from the bit-<entry> releases of the builds repository, so ci/collect.sh, ci/pack_one.sh and
 ci/bitstream*.sh read them as they read the builder's cache.
 
-  ci/fetch_bits.sh [host | core:<id> | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64g.cor, D43);
+  ci/fetch_bits.sh [host | core:<id> | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);
                                                host: the host, aux, the reference core and the flash filler (T265 P5); core:<id>: the host, the reference core and that core; large:<id>: its flat entry
   ci/fetch_bits.sh --names [core:<id> | large:<id>]   print the entry names only (the collect job keys GitHub's cache with them, D40)
     env  CI_BIT_CACHE   the directory the entries are restored into (default $RUNNER_TEMP/bit)
          CI_HANDOFF     gets bit-releases.json: per entry the release tag and id and the SHA-256 of SHA256SUMS and of every asset (ci/package.sh puts it into manifest.json)
          MC_BUILDS_REPO default from ci/pkg.env; BUILDS_API default https://api.github.com; GH_TOKEN optional (rate limit only; the assets are public)
-         FETCH_KEYS     a file with the entry names, instead of ci/keys.sh (tests; the collect job passes the list it printed with --names)
+         FETCH_KEYS     a file with the entry names, instead of ci/keys.sh (tests; every job after the dispatcher passes ci/order.py's entry-names.txt, T276 P2)
 
 Per entry, nothing is trusted before it has passed these checks: the release is published (not a draft); it has SHA256SUMS; every asset has the SHA-256 that GitHub lists
 for it (`digest`) and the one SHA256SUMS lists, and SHA256SUMS lists no asset that is missing; reports.tar.gz holds plain files with plain names only; manifest.json (when
-the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (the host's static_routed.dcp is never published, the host
-checkpoint stays in the builder's cache); host.bit, when present, has the SHA-256 the manifest names as host_sha; every core entry names the host_sha of the host entry fetched with
+the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (bit-host-<H> leaves the host's static_routed.dcp out: it is the
+release dcp-host-<H> of its own, T279 D6, which a run never fetches; ci/host_dcp.py takes it for a release); host.bit, when present, has the SHA-256 the manifest names as host_sha; every core entry names the host_sha of the host entry fetched with
 it. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
 
 D40: the collect job restores $CI_BIT_CACHE from GitHub's cache. An entry found there is used again when it has DONE, its record in .releases/<entry>.json
@@ -71,7 +71,7 @@ def entry_names():
         if r.returncode != 0:
             raise FetchError("ci/keys.sh failed: " + r.stderr.strip()[-300:])
         text = r.stdout
-        # T239.1 D43: trx64u.cor and trx64g.cor, packed by the builder from release/imports/*.pin (ci/imports.py); a target never selects them
+        # T239.1 D43: trx64u.cor and trx64uk.cor, packed by the builder from release/imports/*.pin (ci/imports.py); a target never selects them
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "imports.py"), "names"], capture_output=True, text=True)
         if r.returncode != 0:
             raise FetchError("ci/imports.py names failed: " + r.stderr.strip()[-300:])

@@ -36,7 +36,7 @@ import trx_pkg_check as K      # noqa: E402
 import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
 
-INPUTS = ("c64_basic.bit", "null_full.bit", "hostapp.app")
+INPUTS = ("c64_basic.bit", "null_full.bit", "hostapp.app", "recovery_slot.app")
 
 
 def bit_header(bit):
@@ -91,7 +91,10 @@ def check(dirs):
             err("%s differs from manifest.json (sha256/size)" % n)
     if errs:
         return errs
-    bit, base, app = data["null_full.bit"], data["c64_basic.bit"], data["hostapp.app"]
+    bit, base, app, rec = data["null_full.bit"], data["c64_basic.bit"], data["hostapp.app"], data["recovery_slot.app"]
+    # T265 D14: the recovery program the installer writes is the one the host application carries and writes itself (guard_provision compares them byte for byte)
+    if rec not in app:
+        err("recovery_slot.app is not the image hostapp.app carries: the installer and the host would disagree about the recovery slot")
 
     # the host: one design, one part, one key
     dn, dp = bit_header(bit)
@@ -165,7 +168,7 @@ def check(dirs):
         for f in fs:
             if release and os.path.basename(f) != "trx64host_update_%s.%s" % (fid, ext):
                 err("%s: a release names it trx64host_update_%s.%s" % (os.path.basename(f), fid, ext))
-            e, _notes = K.check_file(f, bit, app)
+            e, _notes = K.check_file(f, bit, app, None, rec)
             for x in e:
                 err("%s: %s" % (os.path.basename(f), x))
             if not e:
@@ -191,8 +194,11 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     app, _ = S.stamp(app, ver)
     app, _ = S.stamp(app, ver, b"TRXHSTAMP:")
     app, _ = S.stamp(app, ver, b"TRXBSTAMP:")
+    body = struct.pack("<III", 0x01800000, 4000, 0x01800000) + bytes((i * 3) & 0xFF for i in range(4000))
+    recovery = body + struct.pack("<I", P.crc32(body))
+    app = app[:30000] + recovery + app[30000 + len(recovery):]        # the host application carries its recovery image as a blob
     os.makedirs(root, exist_ok=True)
-    files = {"null_full.bit": bit, "c64_basic.bit": base, "hostapp.app": app}
+    files = {"null_full.bit": bit, "c64_basic.bit": base, "hostapp.app": app, "recovery_slot.app": recovery}
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
@@ -203,7 +209,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     stem = "trx64host_update_%s" % (ver if release else sha8)
     open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15]))
     code = bytes(range(256)) * 4
-    blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15])
+    blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15], rec=recovery)
     img = code + blobs
     rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
     if not release:
@@ -269,7 +275,7 @@ def selftest():
             u = glob.glob(os.path.join(d, "*.ue2"))[0]
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             bit = TC.full_bit(frames=3300)
-            img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x")
+            img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x", rec=open(os.path.join(d, "recovery_slot.app"), "rb").read())
             rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
             open(n, "wb").write(P.PRE_FINGERPRINT + b"U64MK2".ljust(16, b"\0") + b"\0" * 16 + rec)
             open(u, "wb").write(rec)
@@ -287,6 +293,23 @@ def selftest():
             open(n, "wb").write(X.pack(TC.full_bit(frames=3300), app, "t172-" + sha8, "0123456789abcde"))
 
         mutant("cfw_wrong_bitstream", cfw_other_bitstream, "differs from --bitstream")
+        def cfw_no_recovery(d):   # an installer that writes no recovery program and no record: the gap of issue #196
+            n = glob.glob(os.path.join(d, "*.cfw"))[0]
+            u = glob.glob(os.path.join(d, "*.ue2"))[0]
+            bit = open(os.path.join(d, "null_full.bit"), "rb").read()
+            app = open(os.path.join(d, "hostapp.app"), "rb").read()
+            img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x")
+            rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
+            open(n, "wb").write(P.PRE_FINGERPRINT + b"U64MK2".ljust(16, b"\0") + b"\0" * 16 + rec)
+            open(u, "wb").write(rec)
+
+        mutant("cfw_no_recovery", cfw_no_recovery, "carries no recovery blob")
+        def recovery_other(d):
+            rw(d, "recovery_slot.app", lambda b: b[:-5] + b"\x01\x02\x03\x04\x05")
+            b = open(os.path.join(d, "recovery_slot.app"), "rb").read()
+            update_manifest(d, lambda m: m["files"].update({"recovery_slot.app": {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}}))
+
+        mutant("recovery_not_in_app", recovery_other, "is not the image hostapp.app carries")
         mutant("txu_wrong_app", txu_other_app, ".txu: app part is not hostapp.app")
         mutant("txu_wrong_bitstream", txu_other_bit, ".txu: host part is not null_full.bit")
         def old_version(d):   # the cache hit of 2026-11-01: an app image stamped by an earlier commit, listed in the manifest as it is

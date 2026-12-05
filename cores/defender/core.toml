@@ -1,0 +1,12 @@
+# The Defender core: Williams Defender (1980), Dar's machine from MiSTer Arcade-Defender (cores/defender/rtl/src, changed: a clock
+# enable on every process, see rtl/NOTICE), our glue in rtl/trx (6 MHz enables of sys_clk, the app's window into the ROM/CMOS
+# download port, the 304 x 240 picture into a frame buffer for the pixel layer, C64 keys and joysticks into the PIAs).
+id           = "defender"
+name         = "Defender"
+version      = "0.1.0"
+contract     = 2
+app          = "blueprint"     # the generic core application; the core's own app is linked from cores/defender/app/sdk.toml (cores/defender/app/lib/defender.cc, T282)
+order        = 24              # provisional (T282 Q2): after TI-99/4A (23) until Alex names the place
+experimental = true            # community core, first port
+sources      = ["cores/defender", ":(exclude)cores/defender/sim"]
+roms         = ["defender.rom"]   # names only: never in the repository, the CI or a .cor; from the stick (36864 bytes, the MiSTer MRA layout)

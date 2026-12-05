@@ -63,6 +63,9 @@ sdk)
     package)
       o="$HANDOFF/sdk"; rm -rf "$o"; mkdir -p "$o"
       cp "$HANDOFF"/trxapps/trx64-sdk-*.tar.gz "$HANDOFF"/trxapps/*.u2a "$HANDOFF/trxapps/coreapp.map" "$o/"
+      # T239.6 S2: the sha256 of the base archives of the package; every app lane links the archives it was given and compares them with this list (tools/sdk_core_app.sh, SDK_ARCHIVES_REF)
+      a="$(mktemp -d)"; tar -xzf "$o"/trx64-sdk-*.tar.gz -C "$a" --wildcards '*/lib/*.a'; (cd "$a"/trx64-sdk-*/lib && sha256sum ./*.a) > "$o/archives.sha256"; rm -rf "$a"
+      [ -s "$o/archives.sha256" ] || die "the package holds no base archive"
       (cd "$o" && sha256sum ./* > SHA256SUMS && cat SHA256SUMS)
       say "$(tar -xzOf "$o"/trx64-sdk-*.tar.gz --wildcards '*/VERSION' 2>/dev/null | head -3 | tr '\n' ' ')"
       s="$HANDOFF/shared-app"; rm -rf "$s"; mkdir -p "$s"
@@ -74,13 +77,17 @@ sdk)
 host)
   case "$step" in
     unit) "$ROOT/ci/apptests.sh" --tier fast hostapp ;;
-    # 6: the host app and its emulator build (ci/trxapps.sh, its part host); 13: the job's artifact `host`
+    # 6: the recovery program (ci/trxapps.sh, its part host), then the host app linked from the SDK package (the SDK lane's artifact, which the job needs; T239.6 D8, tools/sdk_core_app.sh with host/app/sdk.toml)
+    # with the build for the emulator (hostapp_emu.elf, HOSTAPP_EMU_FLASH); the base archives it links are the SDK lane's (S2); 13: the job's artifact `host`
     build)
       TRXAPPS_ONLY=host "$ROOT/ci/trxapps.sh"
+      t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
       o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
-      cp "$HANDOFF/trxapps/hostapp.app" "$HANDOFF/trxapps/hostapp.elf" "$HANDOFF/trxapps/hostapp_emu.elf" "$o/"
+      link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$HANDOFF/sdk/archives.sha256" || die "the link of the host app from the SDK package"
       # T265 P2: the recovery program for debugging; the host app carries its slot image itself
-      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/" ;;
+      cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/"
+      # T265 D14: the recovery slot image the host app carries; the installer writes the same bytes (package, ci/update.sh)
+      cp "$HANDOFF/trxapps/recovery_slot.app" "$o/" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 
@@ -128,7 +135,7 @@ core:?*)
     # 6: the app, linked from the SDK package alone (tools/sdk_core_app.sh; the link map against the TOML B is checked there)
     build)
       t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact)"
-      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" "$id" "$out/app" ;;
+      SDK_ARCHIVES_REF="$HANDOFF/sdk/archives.sha256" RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_core_app.sh" "$t" "$id" "$out/app" ;;
     # 7: complete and fits: the link map holds what the TOML B names and the base; the image, its heap and the stack reserve fit the application region and
     # the heap the libraries keep fits the heap (cor_pack heap: the check pack makes, on the app alone; the app is the bare image the .cor takes, so
     # check_app_size.py - the boot ROM's flash slot, a headered image - is not its check); a library the core shares with the shared app is that same library (S12)
@@ -275,10 +282,15 @@ package)
     # 11: the entry names this package fetches (ci/fetch_bits.sh --names: every lane's and the imports'), into $HANDOFF/entry-names.txt (the job keys GitHub's cache
     # with them and hands them to ci/fetch_bits.sh, T239.1 D40)
     names)
-      "$ROOT/ci/fetch_bits.sh" --names > "$HANDOFF/entry-names.txt"
+      # T276 P2: the dispatcher wrote the names once (ci/order.py ENTRY_NAMES_OUT) and the job downloaded them to CI_ENTRY_NAMES; only a run without that file computes them
+      if [ -n "${CI_ENTRY_NAMES:-}" ]; then
+        [ "$CI_ENTRY_NAMES" = "$HANDOFF/entry-names.txt" ] || cp "$CI_ENTRY_NAMES" "$HANDOFF/entry-names.txt"
+      else
+        "$ROOT/ci/fetch_bits.sh" --names > "$HANDOFF/entry-names.txt"
+      fi
       [ -s "$HANDOFF/entry-names.txt" ] || die "ci/fetch_bits.sh --names named no entry"
       say "$(wc -l < "$HANDOFF/entry-names.txt" | tr -d ' ') entries" ;;
-    # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64g.cor), from the
+    # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64uk.cor), from the
     # restored cache (ci/collect.sh)
     collect) "$ROOT/ci/child.sh" collect ;;
     # 11: the stage trxapps put together from the lanes (13 of each: the artifacts sdk, host, shared-app), then ci/package.sh with the core
@@ -286,7 +298,7 @@ package)
     package)
       t="$HANDOFF/trxapps"; rm -rf "$t"; mkdir -p "$t"
       sdkt="$(sdk_tarball)"; [ -n "$sdkt" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact sdk)"
-      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" \
+      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" "$HANDOFF/host/recovery_slot.app" \
                "$HANDOFF/shared-app/coreapp.bin" "$HANDOFF/shared-app/coreapp.elf"; do
         [ -s "$f" ] || die "no ${f#"$HANDOFF"/} (the artifacts sdk, host and shared-app of the SDK and host menu lanes)"
         cp "$f" "$t/"

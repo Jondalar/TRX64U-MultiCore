@@ -9,9 +9,9 @@
 # out of the entries ci/collect.sh restored. What the plan names only decides what was built fresh. A red target of an earlier stage (host, a core, a large core)
 # leaves its file out; the others are packed (D9.6); the pipeline starts the package only when every job before it is green.
 #
-# trx64u.cor and trx64g.cor (T239.1 D43, replacing D16): the builder packs them from release/imports/*.pin (ci/imports.py) and publishes them as entries
+# trx64u.cor and trx64uk.cor (T239.1 D43, replacing D16): the builder packs them from release/imports/*.pin (ci/imports.py) and publishes them as entries
 # imp-<id>-<key>; collect hands them over as bit-imports. trx64u.cor is TRX64-Ultimate's file (T239.3 D21, P1-8): the package takes it by the sha256 of its pin
-# (release/imports/trx64u.pin) and changes no byte; trx64g.cor too since T239.3 D46 (release/imports/trx64g.pin).
+# (release/imports/trx64u.pin) and changes no byte; trx64uk.cor too since T285 (release/imports/trx64uk.pin).
 #
 # The 100T bitstream is not part of this: the builder's target ue2 makes it by hand (T239.1 D16).
 #
@@ -99,6 +99,8 @@ cp "$c64u/wns.txt" "$out/wns.c64u.txt"
 # which is how trx64mc-main-51e89821 ended up carrying an application nobody had built from its commit.
 trxapps="$(need_stage trxapps)"
 cp "$trxapps/hostapp.app" "$trxapps/hostapp.elf" "$trxapps/coreapp.bin" "$trxapps/coreapp.elf" "$out/"   # T221: the ELF is stamped beside the image (release_promote.py rewrites both)
+# T265 D14: the recovery program's slot image, as the host app links it; ci/update.sh puts it into the installer (.cfw/.ue2), tools/check_bundle.py compares it with the copy inside hostapp.app
+[ -s "$trxapps/recovery_slot.app" ] && cp "$trxapps/recovery_slot.app" "$out/" || mark_red package recovery "stage trxapps made no recovery_slot.app"
 # T180 D9: Unzip, the one application every core reads from <root>/cores/apps/; the release bundle takes it from here (tools/release_mc.sh)
 [ -s "$trxapps/unzip.u2a" ] && cp "$trxapps/unzip.u2a" "$out/" || mark_red package unzip "stage trxapps made no unzip.u2a"
 # T261 D6/D7: trex_crt.u2a and online.u2a are TRX64-Ultimate's: they come with the bit-imports below (the pin's U2A field), not from this stage; softboot.u2a is not shipped.
@@ -259,9 +261,15 @@ if [ -n "$lane_cor" ]; then
     mkdir -p "$out/SD"; cp -R "$d/." "$out/SD/"
     echo "=== SD/ of ${d%/SD}: $(find "$d" -type f | wc -l | tr -d ' ') files"
   done
+  # T282: the licence notice of a core (cores/<id>/rtl/NOTICE, delivered by its lane as docs/NOTICE-<id>) travels with its .cor: docs/NOTICE-<id> in the package
+  for n in "$lane_cor"/deliver-*/docs/NOTICE-*; do
+    [ -f "$n" ] || continue
+    mkdir -p "$out/docs"; cp "$n" "$out/docs/"
+    echo "=== docs/$(basename "$n") from its matrix lane"
+  done
 fi
 
-# T239.1 D43: trx64u.cor and trx64g.cor from the builder's entries (collect: bit-imports). Both pins have COR_SHA256 (T239.3 D21, D46): each file is checked
+# T239.1 D43: trx64u.cor and trx64uk.cor from the builder's entries (collect: bit-imports). Both pins have COR_SHA256 (T239.3 D21, T285): each file is checked
 # against its sha256 and taken unchanged (ci/imports.py finish).
 if [ -f "$HANDOFF/bit-imports/DONE" ]; then
   for c in "$HANDOFF/bit-imports"/*.cor; do
@@ -271,9 +279,9 @@ if [ -f "$HANDOFF/bit-imports/DONE" ]; then
       && python3 "$ROOT/tools/cor_pack.py" check "$out/$id.cor" > /dev/null \
       || { rm -f "$out/$id.cor"; mark_red package "cor-$id" "ci/imports.py could not finish $id.cor"; }
   done
-  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (today's pin: the package carries no trex_crt.u2a, no online.u2a)
+  # T261 D7: the .u2a files the pins list (U2A), unchanged from the release of their .cor; a pin without U2A lists none (the trx64u pin lists trex_crt.u2a (the trx64uk release carries the same bytes, so its pin lists none, T285 D2); online is a library of trx64u.cor since base 4.0, T239.3 D58)
   if u2a_names="$(python3 -I "$ROOT/ci/imports.py" u2a)"; then
-    [ -n "$u2a_names" ] || echo "no pin lists a U2A file: the package carries no trex_crt.u2a and no online.u2a"
+    [ -n "$u2a_names" ] || echo "no pin lists a U2A file: the package carries no .u2a of theirs"
     for a in $u2a_names; do
       if [ -e "$out/$a" ]; then mark_red package "$a" "the package already holds $a: an imported .u2a does not replace it"
       elif [ -s "$HANDOFF/bit-imports/$a" ]; then cp "$HANDOFF/bit-imports/$a" "$out/"
@@ -283,7 +291,7 @@ if [ -f "$HANDOFF/bit-imports/DONE" ]; then
     mark_red package u2a "ci/imports.py u2a failed"
   fi
 else
-  echo "no bit-imports handed over: no trx64u.cor, no trx64g.cor, no .u2a of their pins"
+  echo "no bit-imports handed over: no trx64u.cor, no trx64uk.cor, no .u2a of their pins"
 fi
 
 # T148 D8: ROMS.txt (what each core needs in its own folder, the legal sources; made from the descriptors' ROM table and the manual) is part of the

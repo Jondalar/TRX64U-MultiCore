@@ -11,7 +11,7 @@ map="$root/cores/c1541/drive_leds_map.v"
 w="$root/cores/$core/layer2_$core.v"
 case "$core" in
   c128) top="$root/cores/c128/mono/top.v" ;;
-  c264) top="$root/cores/c264/mono/host/top.v" ;;
+  c264|vc20) top="$root/cores/$core/mono/host/top.v" ;;
   *)    top="$root/host/top.v" ;;
 esac
 tb() { # name map.v

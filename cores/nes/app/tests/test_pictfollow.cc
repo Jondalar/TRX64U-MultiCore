@@ -10,6 +10,8 @@
 #include "test_core.h"
 #include "cores.h"
 #include "boot.h"
+#include "ops_glue.h"
+#include "nes_regs.h"
 #include "regset.h"
 #include "picture.h"
 #include "menuctl.h"
@@ -320,8 +322,34 @@ static void s12_precedence()
     }
 }
 
+// ---- T259 D34: the Console type is the machine's rate, the System Mode follows it (as the C128's and the SuperCPU's), also from the stored value at a start -------
+static int last_sys() { return g_gw.empty() ? -1 : g_gw.back().first; }
+static void s13_console()
+{
+    tv_six();                                                                            // the screen names 50 and 60 Hz modes
+    Rig r(&nes_desc);
+    picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+    g_gw.clear();
+    CHECK_EQ(ops_set(&r.c, "nes.set_system", 0), 0);                                     // NTSC
+    CHECK_EQ(last_sys(), (int)VID_SYS_NTSC60);
+    CHECK_EQ(r.io.regs[NES_SYSTEM], 0);
+    CHECK_EQ(ops_set(&r.c, "nes.set_system", 1), 0);                                     // PAL
+    CHECK_EQ(last_sys(), (int)VID_SYS_PAL50);
+    CHECK_EQ(ops_set(&r.c, "nes.set_system", 0), 0);
+    CHECK_EQ(ops_set(&r.c, "nes.set_system", 2), 0);                                     // Dendy: 312 lines, 50 Hz
+    CHECK_EQ(last_sys(), (int)VID_SYS_PAL50);
+    CHECK_EQ(r.io.regs[NES_SYSTEM], 2);
+    // the stored value at a start: every setting apply (all = true) runs the op
+    r.st->set(0, 0);                                                                     // "Console type" is the first setting: NTSC
+    ops_set(&r.c, "nes.set_system", 2);
+    g_gw.clear();
+    regset_apply(&r.c, true);
+    CHECK_EQ(last_sys(), (int)VID_SYS_NTSC60);
+}
+
 int main()
 {
+    s13_console();
     s10_lists();
     s12_precedence();
     DONE("pictfollow");

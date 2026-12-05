@@ -52,7 +52,7 @@ static int log_linear(char *out, int max)
 static char g_text[28000];
 
 // ---- the bug report (T162): the text from the context (corereport.cc), the log's tail from the ring above -------------------------------------------
-static int log_tail(char *out, int max)
+int diag_log_tail(char *out, int max)                    // also the host's bug report (hostlog_diag.cc, T239.6 D11): the host app has this ring and no ring of its own
 {
     uint32_t have = g_wrapped ? LOG_N : g_head;
     uint32_t take = have < (uint32_t)max ? have : (uint32_t)max;
@@ -77,7 +77,7 @@ int diag_report_rest(CoreCtx *c, char *body, int cap, char *stamp, int stamplen)
     g_rep_busy = true;
     bool valid = rtc_time_valid();
     uint32_t ft = valid ? get_fattime() : 0;
-    int tn = log_tail(g_tail, sizeof(g_tail));
+    int tn = diag_log_tail(g_tail, sizeof(g_tail));
     int n = core_report_build(c, ft, valid, g_tail, tn, body, cap);
     char st[BR_STAMP_LEN];
     br_stamp(st, ft, valid);
@@ -188,7 +188,7 @@ static int op_bug_report(CoreCtx *c, const OpArgs &, OpOut &o)
     g_rep_busy = true;
     bool valid = rtc_time_valid();
     uint32_t ft = valid ? get_fattime() : 0;
-    int tn = log_tail(g_tail, sizeof(g_tail));
+    int tn = diag_log_tail(g_tail, sizeof(g_tail));
     int n = core_report_build(c, ft, valid, g_tail, tn, g_rep, sizeof(g_rep));
     char name[40], why[80];
     bool ok = core_report_save(c, g_rep, n, ft, valid, name, sizeof(name), why, sizeof(why));

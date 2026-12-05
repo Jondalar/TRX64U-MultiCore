@@ -45,7 +45,7 @@ eval "$facts"
 mkdir -p "$out"; out="$(cd "$out" && pwd -P)"; img="$(cd "$img" && pwd -P)"
 # T221: the images of a dev build carry no version (no git in the build container); the package stamps them (ci/package.sh), so the flows run on stamped copies, the pictures show real strings
 mkdir -p "$out/img"; cp "$img/hostapp_emu.elf" "$out/img/"
-if [ -n "$own" ]; then cp "$img/$own.elf" "$out/img/"; else cp "$img/coreapp.elf" "$img/coreapp.app" "$out/img/"; fi
+if [ -n "$own" ]; then cp "$img/$own.elf" "$out/img/"; [ ! -f "$img/$own.app" ] || cp "$img/$own.app" "$out/img/"; else cp "$img/coreapp.elf" "$img/coreapp.app" "$out/img/"; fi
 for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
     python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/img/hostapp_emu.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" >/dev/null || skip "cannot stamp ${fld% *} into hostapp_emu.elf"
 done
@@ -53,7 +53,8 @@ done
 img="$out/img"
 # the core file under test and the ELF the emulator reads its symbols from (EMU_OWN_APP above)
 cor_under_test() {   # cor_under_test OUT.cor
-    if [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
+    if [ -n "$own" ] && [ -f "$img/$own.app" ]; then python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/$core.cor" --app "$img/$own.app" -o "$1" > /dev/null   # the core's app of this tree in the kit's .cor (tools/dev.sh emu: a cached kit .cor holds an older base)
+    elif [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
 }
 elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name the profile reads
     if [ -n "$own" ]; then cp "$img/$own.elf" "$1/coreapp.elf"; else cp "$img/coreapp.elf" "$1/"; fi
@@ -159,19 +160,19 @@ cfg_nav() {
     printf 'key right\nwait 1500\npng %s-browse-overlay.png\nkey left\nwait 800\n' "$P"
     printf 'key a\nwait 12000\nkey down\nwait 800\nkey a\nwait 12000\n'                 # the bundle check (SHA-256) takes its time, as on the board
     printf 'key f1\nwait 2000\npng %s-menu-badges.png\nkey right\nwait 1500\npng %s-overlay-3.png\n' "$P" "$P"
-    printf 'key down\nwait 400\nkey down\nwait 400\nkey d\nwait 1000\npng %s-overlay-3-default.png\nkey left\nwait 800\n' "$P"
+    printf 'key down\nwait 400\nkey down\nwait 400\nkey a\nwait 1000\npng %s-overlay-3-default.png\nkey left\nwait 800\n' "$P"
     printf 'key f5\nwait 1500\npng %s-edit-badges.png\nkey f1\nwait 1500\n' "$P"
     printf 'key down\nwait 800\nkey right\nwait 1500\npng %s-overlay-10-first.png\n' "$P"
     for ((i = 0; i < 11; i++)); do printf 'key down\nwait 300\n'; done
     printf 'png %s-overlay-10-last.png\nkey left\nwait 800\nkey up\nwait 800\n' "$P"
-    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait 30000\nquit\n'    # Bravo is the default and the cursor's start; DOWN = Charlie
+    printf 'key right\nwait 1500\nkey down\nwait 400\nkey return\nwait %s\nquit\n' "$start_ms"    # Bravo is the default and the cursor's start; DOWN = Charlie; a large core starts by IPROG (start_ms, ue2emu_core.py facts)
 }
 run_cfg_flow() {
     local w="$out/work-cfg"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
     cor_under_test "$w/cors/vc20.cor" || return 1
     cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$w/cors/vc20.cor" "$w/stick/cores/vc20x.cor"
-    cp "$kprof/VIC-20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
+    cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
     local d n
     for d in vc20 vc20x; do
         mkdir -p "$w/stick/cores/$d/roms" "$w/stick/cores/$d/configs"
@@ -313,7 +314,7 @@ run_core_page() {
     local w="$out/work-cpage" n
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores/vc20/roms" "$w/stick/many"
     cor_under_test "$w/cors/vc20.cor" || return 1
-    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kprof/VIC-20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
+    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
     head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/basic.bin"; head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/kernal.bin"; head -c 4096 /dev/zero > "$w/stick/cores/vc20/roms/char.bin"
     for n in $(seq -w 1 80); do printf 'x\n' > "$w/stick/many/file$n.txt"; done
     core_page_nav > "$w/flow.ctl"

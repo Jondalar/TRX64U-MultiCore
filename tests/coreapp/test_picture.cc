@@ -396,12 +396,62 @@ static void edid_six_rows()
     CHECK(strstr(b, "The screen did not name its modes") != 0);
 }
 
+// T259 D32: the A/V colour row follows Analog where the gateware has the setting (env.av_col, the status flag: no core name), is the application's own key and operation, and its
+// apply writes Auto 0 / NTSC 1 / PAL 2; without the flag there is no row and no write.
+static int g_avcol_w = -1, g_avcol_n = 0;
+bool video_set_av_colour_gateware(int col) { g_avcol_w = col; g_avcol_n++; return true; }
+static void av_colour()
+{
+    PictureEnv env;
+    memset(&env, 0, sizeof(env));
+    env.mask = (uint16_t)(1u << 2);
+    env.sys = VID_SYS_PAL50;
+    env.gateware = true;
+    env.av = true;
+    {   // the register without the setting (the C128, the C64SCPU): Analog, no A/V colour, no write
+        Rig r(&testcore::desc, 0, "/usb0/cores/av0.cfg", &env);
+        CHECK(!r.why && analog_index(&r.ext) >= 0 && avcol_index(&r.ext) < 0);
+        g_avcol_n = 0;
+        avcol_apply(&r.c, 1);
+        CHECK_EQ(g_avcol_n, 0);
+    }
+    env.av_col = true;
+    Rig r(&testcore::desc, 0, "/usb0/cores/av1.cfg", &env);
+    CHECK(!r.why);
+    int ai = analog_index(&r.ext), ci = avcol_index(&r.ext);
+    CHECK(ai >= 0 && ci == ai + 1);
+    CHECK_STR(r.ext.settings[ci].key, "A/V colour");
+    CHECK_EQ(r.ext.settings[ci].nvalues, 3);
+    CHECK_STR(r.ext.settings[ci].values[0], "Auto");
+    CHECK_STR(r.ext.settings[ci].values[1], "NTSC");
+    CHECK_STR(r.ext.settings[ci].values[2], "PAL");
+    CHECK_EQ(r.ext.settings[ci].def, 0);
+    CHECK_EQ(r.st->value(ci), 0);                                          // Auto by default
+    g_avcol_n = 0;
+    avcol_apply(&r.c, 1); CHECK(g_avcol_w == 1 && g_avcol_n == 1);
+    avcol_apply(&r.c, 2); CHECK(g_avcol_w == 2 && g_avcol_n == 2);
+    avcol_apply(&r.c, 0); CHECK(g_avcol_w == 0 && g_avcol_n == 3);
+    // the key and the operation are the application's: a core that declares either is refused
+    static Setting mine[1] = { { "A/V colour", testcore::av, 2, 0, WHEN_LIVE, "test.set_a" } };
+    CoreDesc d = testcore::desc, ext;
+    Setting items[SETTINGS_MAX + 4];
+    d.settings = mine; d.nsettings = 1;
+    const char *why = desc_check(&d);
+    CHECK(why && strstr(why, "A/V colour"));
+    CHECK(picture_extend(&d, &ext, items, &env) != 0);
+    static Setting op[1] = { { "Colour", testcore::av, 2, 0, WHEN_LIVE, "avcolour.apply" } };
+    d.settings = op;
+    why = desc_check(&d);
+    CHECK(why && strstr(why, "avcolour.apply"));
+}
+
 int main()
 {
     layout_table();
     fixed_frame();
     extension();
     modes_page();
+    av_colour();
     picmodes_shared();
     edid_six_rows();
     DONE("test_picture");

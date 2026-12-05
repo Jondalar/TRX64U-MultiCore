@@ -116,6 +116,12 @@ module hdmi_out #(
     BUFG bg_pfb (.I(pfb), .O(pfb_bufg));            // feedback through a BUFG: in phase with usrclk
     BUFG bg_pix (.I(pix_mmcm), .O(pix_clk));
     rst_sync rs_pix (.clk(pix_clk), .arst(~pix_locked), .rst(pix_rst));
+    // T283 D4 (host 2026-12-01 pix_mmcm: rs_pix/rst_sync_reg[2] -> mtim/cx_reg[5]/R +0.440 ns, 0 levels, route 5.25 ns): the timing
+    // generator's reset comes through a register of its own, so the ~70 flops of mtim hang on a net that stays local. Both edges
+    // of pix_rst reach mtim one clock late; mtim captures the mode while rst is high (held for several clocks) and waits 8 clocks
+    // after the fall before it runs (hdmi_timing.v wait_n), so nothing in it depends on that clock.
+    (* DONT_TOUCH = "TRUE" *) reg pix_rst_t = 1'b1;
+    always @(posedge pix_clk) pix_rst_t <= pix_rst;
 
     // ---- the mode: request and status (cpu_clk), the synthesizer (clk50), the timing (pix_clk)
     wire [3:0]  vm_mode, mode_pix, m_mode;
@@ -123,11 +129,12 @@ module hdmi_out #(
     wire [7:0]  mr_rdata;
     wire        mr_rhit;
     wire [1:0]  av_mode, av_std;
+    wire [1:0]  av_col;                     // T259 D32: the A/V colour system (0x4F0A b6:5)
     mode_req mreq (
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .c64_type(c64_type), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
         .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode),
-        .av_mode(av_mode), .av_std(av_std)
+        .av_mode(av_mode), .av_col(av_col), .av_std(av_std)
     );
     cdce_mode i2c (.clk(clk50), .rst(cdce_rst | vm_rst), .scl_low(scl_low), .sda_low(sda_low), .done(i2c_done),
                    .mode(vm_mode), .lock(c64_type));
@@ -140,7 +147,7 @@ module hdmi_out #(
     wire  [6:0] m_vic;
     wire [31:0] m_rate;
     hdmi_timing mtim (
-        .clk(pix_clk), .rst(pix_rst), .mode(mode_pix), .align(align), .valid(), .aligned(),
+        .clk(pix_clk), .rst(pix_rst_t), .mode(mode_pix), .align(align), .valid(), .aligned(),
         .ce(pce), .rgb(t_rgb), .de(t_de), .hs(t_hs), .vs(t_vs), .cx(t_cx), .cy(t_cy), .running(running),
         .hact(m_hact), .vact(m_vact), .xact0(m_xact0), .yact0(m_yact0), .gear(m_gear), .vic(m_vic), .rate(m_rate),
         .sx_e(), .fw_m1(), .sy_e(), .ey_e(), .ph_e(), .mode_q(m_mode)
@@ -208,7 +215,8 @@ module hdmi_out #(
     wire         a_rq_tgl, a_rq_two, a_rq_pair, a_done_tgl, a_we_a, a_we_b;
     wire [26:4]  a_rq_addr;
     wire [15:0]  a_rq_stride;
-    wire [7:0]   a_rq_n, a_wa;
+    wire [7:0]   a_rq_n;
+    wire [8:0]   a_wa;
     wire [127:0] a_wd;
     pix_layer #(.SMOOTH(SMOOTH)) pxl (
         .clk_sys(cpu_clk), .we(px_we), .re(px_re), .addr(px_addr), .wdata(px_wdata),
@@ -228,7 +236,7 @@ module hdmi_out #(
 
     // ---- the A/V port: the same shown buffer at 15 kHz (the overlay's start line and the freeze text are not on it, T265 D11)
     av_rgb avr (
-        .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std),
+        .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
         .pix_y(pix_y), .vmode(vmode_sys),

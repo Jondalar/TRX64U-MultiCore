@@ -1,0 +1,172 @@
+# The TI-99/4A's data description (T280, T239.3 D17): what cores/ti99/app/lib/ti99.cc held as tables and strings in PR #102, as TOML. tools/descrec.py compiles it into the description
+# record (record 6 of the .cor, section layout in coreapp/src/descrec.h); the generic application builds the descriptor from it. What the record cannot hold is code, and stays in the
+# core's C++: init, release and the five ROM operations (put through the aperture and read back).
+# The gateware's facts are in the core's TOML A, gateware.toml: a register is written as the name of its property, "block.property", a reset value as "block.property.state".
+toml_a = "gateware.toml"
+
+[core]
+id = "TI99"
+name = "TI-99/4A"
+title = "TI-99/4A"
+short_title = "TI-99/4A"
+folder = "ti99"
+store = "TI-99/4A Settings"
+min_contract = 1
+reset_ms = 20
+
+# 280 x 240 shown 3 x 3 (840 x 720, the generic application allows 1..3; the Scale setting of the video service fits or fills the screen from there), centred on 1920 x 1080;
+# the buffers are the core's reset values of FB_BASE / FB_STRIDE
+[video]
+w = 280
+h = 240
+scale = 3
+x0 = 540
+y0 = 180
+fb_base = "video.fb_base.reset"
+fb_stride = "video.fb_stride.reset"
+nbuf = 4
+reg_latest = "video.fb_latest"
+reg_seq = "video.frame_seq"
+reg_fb_base = "video.fb_base"
+reg_fb_stride = "video.fb_stride"
+
+[freeze]
+reg_status = "machine.status"
+mask = 0x02
+timeout_ms = 200
+
+# ---- ROMs: the console ROM (two files, high and low bytes) and GROM 0..2, as MAME's ti99_4a set names them
+[[rom]]
+role = "Console ROM (high bytes)"
+names = ["994a_rom_hb.u610", "994a_rom_hb.bin", "994a_rom_hb"]
+sizes = [4096]
+required = true
+put_op = "ti99.put_hb"
+
+[[rom]]
+role = "Console ROM (low bytes)"
+names = ["994a_rom_lb.u611", "994a_rom_lb.bin", "994a_rom_lb"]
+sizes = [4096]
+required = true
+put_op = "ti99.put_lb"
+
+[[rom]]
+role = "GROM 0 (system)"
+names = ["994a_grom0.u500", "994a_grom0.bin", "994a_grom0"]
+sizes = [6144]
+required = true
+put_op = "ti99.put_grom0"
+
+[[rom]]
+role = "GROM 1 (BASIC)"
+names = ["994a_grom1.u501", "994a_grom1.bin", "994a_grom1"]
+sizes = [6144]
+required = true
+put_op = "ti99.put_grom1"
+
+[[rom]]
+role = "GROM 2 (BASIC)"
+names = ["994a_grom2.u502", "994a_grom2.bin", "994a_grom2"]
+sizes = [6144]
+required = true
+put_op = "ti99.put_grom2"
+
+# ---- settings: the bits of machine.cfg
+[[core_setting]]
+key = "32K RAM card"
+values = ["Off", "On"]
+default = 1
+when = "reset"
+reg_bind = { reg = "machine.cfg", shift = 2, mask = 1 }
+
+[[core_setting]]
+key = "CPU speed"
+values = ["Normal (3 MHz)", "Fast"]
+reg_bind = { reg = "machine.cfg", shift = 0, mask = 1 }
+
+# T273: the joystick row of every core, in the Input tab, with the same wording
+[[core_setting]]
+key = "Joystick ports"
+group = "input"
+values = ["Normal", "Swapped"]
+reg_bind = { reg = "machine.cfg", shift = 1, mask = 1 }
+
+# ---- tasks
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true
+
+[[task]]
+label = "Reload ROMs, reset"
+op = "machine.reload_roms"
+closes_menu = true
+
+# ---- hotkeys (hk_defaults.h hk_typing): CTRL is a typing key on the TI, so the modifier is C= + CTRL, as for the other keyboard cores (T280 D5); then RESTORE menu, "+" / "-" volume,
+# R reset, J swap joystick ports, P picture mode. Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
+[hotkeys]
+mod = [61, 58]
+actions = [64, 40, 43, 17, 34, 41, 255]
+pc_keys = true
+
+# ---- the state block of the bug report (reads without side effects only; the probes are two-stage synchronised copies)
+
+[[report_reg]]
+name = "CTRL (b0 reset, b1 halt)"
+reg = "machine.ctrl"
+bytes = 1
+
+[[report_reg]]
+name = "CFG"
+reg = "machine.cfg"
+bytes = 1
+
+[[report_reg]]
+name = "STATUS (b0 in reset, b1 held)"
+reg = "machine.status"
+bytes = 1
+
+[[report_reg]]
+name = "FRAMES"
+reg = "machine.frames"
+bytes = 2
+
+[[report_reg]]
+name = "FB_LATEST"
+reg = "video.fb_latest"
+bytes = 1
+
+[[report_reg]]
+name = "FRAME_SEQ"
+reg = "video.frame_seq"
+bytes = 1
+
+[[report_reg]]
+name = "FB_OVERRUNS"
+reg = "video.fb_overruns"
+bytes = 2
+
+[[report_reg]]
+name = "CPU PC"
+reg = "probe.cpu_pc"
+bytes = 2
+
+[[report_reg]]
+name = "CPU ST"
+reg = "probe.cpu_st"
+bytes = 2
+
+[[report_reg]]
+name = "CPU WP"
+reg = "probe.cpu_wp"
+bytes = 2
+
+[[report_reg]]
+name = "GROM address"
+reg = "probe.grom_addr"
+bytes = 2
+
+[[report_reg]]
+name = "VDP address"
+reg = "probe.vdp_addr"
+bytes = 2

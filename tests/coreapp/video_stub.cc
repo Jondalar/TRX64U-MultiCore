@@ -24,6 +24,10 @@ bool video_set_follow_gateware(int) __attribute__((weak));
 bool video_set_follow_gateware(int) { return true; }
 bool video_gateware_av(void) __attribute__((weak));
 bool video_gateware_av(void) { return false; }                // T259 P5: no A/V port register in the stub gateware
+bool video_gateware_av_colour(void) __attribute__((weak));
+bool video_gateware_av_colour(void) { return false; }          // T259 D32: no A/V colour setting in the stub gateware
+bool video_set_av_colour_gateware(int) __attribute__((weak));
+bool video_set_av_colour_gateware(int) { return true; }
 bool video_set_av_gateware(int) __attribute__((weak));
 bool video_set_av_gateware(int) { return true; }
 void video_set_av_menu(bool) __attribute__((weak));

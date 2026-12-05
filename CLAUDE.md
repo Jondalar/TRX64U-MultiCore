@@ -1,6 +1,7 @@
 # TRX64U MultiCore — rules for Claude sessions
 
 The multi-core line of TRX64 Ultimate: one host (layer 1), n swappable cores (layer 2) on the C64U / U64 Elite II
+(from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
 (same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
 TRX64-Ultimate repository and is not touched from here.
@@ -8,6 +9,10 @@ TRX64-Ultimate repository and is not touched from here.
 Since 2026-11-20 this GitHub repository is the development home (T239.1). The private material (ROM images, bench media, session
 notes, notes on internal infrastructure) is in a private side repository (T239.1 D5); the maintainer's checkout holds it as an
 overlay that git ignores.
+
+For outside contributions, start with [CONTRIBUTING.md](CONTRIBUTING.md) for scope, branches, review and validation.
+The direct documentation push, coordinator and builder instructions below describe the maintainer's own sessions.
+Contributor changes go through a topic branch and pull request.
 
 ## The tree (T94 D1, layout since 2026-10-13)
 `host/` = layer 1 with the floorplan, the boot ROM and the generic `core.tcl`; `cores/<name>/` = one core with
@@ -59,7 +64,8 @@ No code for a change that has no spec section to point at; a one-line fix points
   and releases the environment `bitstreams`, where the jobs that need them wait without a runner (D21). Environment `vivado` (job approve) is Alex's click for a
   commit the builder does not trust by itself (D14); environment `builds` (jobs prerelease, sdk-release) is the publish. Only a push to `main` or a `v*` tag publishes a pre-release
   `<branch>-<sha8>` in the builds repository (the release bundle, T239.1 D1, D42). A push to `main` or a `v*` tag runs no test job (T239.1 D51: lint, keys,
-  apptests, sims, emulator tests are left out; integration has tested that content): it builds, packs and publishes. A pull request from a fork runs the matrix as a
+  apptests, sims, emulator tests are left out; integration has tested that content): it takes over a package where it can - a push to `main` the integration package of
+  the same tree, a tag the main package of the same commit, the version stamped (job `promote`, `ci/promote.py`, T276) - and builds, packs and publishes where it cannot (it says why). A pull request from a fork runs the matrix as a
   push does (a pull request from a branch of this repository is the push's run). Pushes queue; none is cancelled. The first red job cancels the rest of its run
   (T239.5 D25); the summary page still gets its three tables (D23: what changed, where the run goes, what was done). A core the plan does not touch gets no
   job, a package run included: the package takes its .cor from the base's last package (D24, `ci/base_cor.py`). A push that changes only `**.md`, `docs/**` or
@@ -76,8 +82,9 @@ No code for a change that has no spec section to point at; a one-line fix points
   translated): the pipeline runs `ci/lint.sh`; a red lint is fixed with the next push. `tools/prepush.sh` stays for use by hand.
 - **Sims only on demand** (Alex, 2026-11-08, translated: "the sims come out of the CI ... build the app, build the bitstream, tie the
   package; sims only on demand"; "after W1 we introduce an integration branch, a sim can run there"): a push to `main` or a feature
-  branch starts no sim child (`ci/select.sh sims-tier` = 0); sims run on every push to `integration` and `integ-*` branches, on
-  releases/tags, with the pipeline dispatch input `sims`, or with "[sims]" in the head commit.
+  branch starts no sim child (`ci/select.sh sims-tier` = 0). Since 2026-12-02 neither does a push to `integration` or `integ-*` (T239.5 D30,
+  Alex: "Ja bitte .. ich ertrage es nicht mehr sonst", after a host change held integration for over 3 hours in its sims): sims run on a
+  `release/*` branch, with the pipeline dispatch input `sims`, or with "[sims]" in the head commit.
 - **Benches are not in the push pipeline** (Alex, 2026-10-30: "yes, please", after days spent waiting on runs). All tier-2 benches run
   nightly on `main` (`.github/workflows/nightly.yml`) and on demand. **No benches before a merge** (Alex, 2026-11-15, translated: "we once had only sims and benches at night, didn't we?" -
   yes): build, Vivado through the pipeline, board test; agents run no `tools/benches.sh` unless Alex asks for one.
@@ -145,13 +152,13 @@ No code for a change that has no spec section to point at; a one-line fix points
   - The Atari XL OS and BASIC, so the benches can boot a real machine (Alex, 2026-10-14), and the disk images for benches (Alex,
     2026-10-29): both are in the private side repository (T239.1 D5), never here.
   - The SNES core embeds the 64-byte SPC700 boot ROM as MiSTer does (Alex, 2026-10-29, T142 Q3: "Ja machen wir").
-  - Gideon's application links the C64 BASIC ROM (SID player and monitor: `filetype_sid.cc:21`, `u64_memory_backend.cc:9`) and the MOD
-    player cartridge `module.bin` (`environment.mk:79`), as his firmware does, so `trx64g.cor` carries both (Alex, 2026-11-19: "That is
-    in Gideon's FW too, we still force the user to install a ROM!", translated). `trx64u.cor` is TRX64-Ultimate's file (T239.3 D21, P1-8): this package takes it
-    by the sha256 of its pin and changes no byte. The CI pre-release carries both as well (T239.1 D43, Alex, translated: "They may
-    go in! Rule changed. My decision."), and `trx64g.cor` the part of the C64 character ROM that Gideon's application holds (T239.1
-    D44, Alex: "Erlauben"), `trx64u.cor` the window of it that its Timewarp font holds (T261 D9, Alex 2026-11-25, translated: "The C64
-    ROMs are everywhere on the net, at Gideon and VICE etc. Just carry on with it"); the ROM check of a CI package lets no other ROM through.
+  - The TRX64 files `trx64u.cor` and `trx64uk.cor` are TRX64-Ultimate's: this package takes each by the sha256 of its pin and changes no byte
+    (T239.3 D21, P1-8; T285 D2). The CI pre-release carries them (T239.1 D43, Alex, translated: "They may go in! Rule changed. My decision.").
+    The earlier exceptions for `trx64g.cor` (Gideon's application with the BASIC ROM, the MOD player cartridge and the character ROM, T239.1 D44) ended
+    when it left the package (T285 D1, Alex 2026-12-04, translated: "trx64g is out from now on"): no `.cor` carries a ROM or `module.bin` now, no line of
+    `ci/private.txt` has a `cor=` tag, and the ROM check of a CI package lets no ROM through. Measured 2026-12-04 with `tools/check_public_tree.py
+    --allow-trx --files` on the pinned files: neither `trx64u.cor` (`fw-main-fde82e26`) nor `trx64uk.cor` holds a window of the character ROM or of any
+    other private file, so T261 D9's window needs no exception today; a build that does carry one needs Alex's decision first (T285 D3).
 - Name is "TRX64", never "TREX64".
 
 ## Generic app, no per-core code (T192 D24, T213 D4)
@@ -162,7 +169,7 @@ the spec ref and Alex's decision. Every agent brief that touches `coreapp/` or `
 
 ## Where things are
 - Who owns which block (host vs core vs Gideon's stock set, and what a vanilla core can be): `docs/layering-map.md`.
-- Contract with TRX64-Ultimate (who builds the trx64u/trx64g .cor, the hand-over page, where settings go):
+- Contract with TRX64-Ultimate (who builds the trx64u/trx64uk .cor, the hand-over page, where settings go):
   `docs/contracts/trx64u-firmware-handover.md`, the same text there; change only with both sides.
 - Decisions, how Alex works, pitfalls: `.claude/context.md` (private overlay) — a maintainer session reads it before asking him
   anything, and greps `docs/specs/` before asking a second time.

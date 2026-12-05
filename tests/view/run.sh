@@ -12,7 +12,7 @@ B="$(mktemp -d)"; T="$B"; CXX="${CXX:-c++}"
 source "$ROOT/tests/ctlcache.sh"
 CC_SUITE=view
 trap 'cc_summary; rm -rf "$B"' EXIT
-CONF="$ROOT/host-app/software/hostapp/lv_conf.h"
+CONF="$ROOT/coreapp/src/lv_conf.h"
 CC_KEYEXTRA="lvgl=$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$CONF")"   # LVGL's objects live outside the tree
 t_render() {
   local OBJS; OBJS="$("$ROOT/tests/lvgl_objs.sh" "$L" "$CONF")"

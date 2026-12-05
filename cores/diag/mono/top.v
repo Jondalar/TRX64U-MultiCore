@@ -463,7 +463,7 @@ module top #(
     wire  [4:0] app_joy1, app_joy2;
     wire        app_reset, app_restore, app_freeze;
     wire        core_reset_req;             // the C64's chips in reset (T39)
-    wire        c64_halted;                 // machine pause (c64_core.v), sys_clk
+    wire        c64_halted;                 // the diag core: 1 only while the core is decoupled (layer 2 ties its own to 0), sys_clk
     wire        speaker_en;
     wire  [3:0] speaker_vol;            // U2PIO_SPEAKER_EN volume, unused (the mixer sets it)
     wire  [7:0] mix_l, mix_r, mix_spk;
@@ -975,10 +975,8 @@ module top #(
     // ---- the C64 ---------------------------------------------------------------
     wire        audio_sample_en;            // mclk, once per I2S frame (48 kHz)
     wire signed [23:0] audio_l, audio_r;    // mclk
-    // Silent while the app has the C64 stopped (its freeze menu) or the machine
-    // is paused. The app's mixer gains for the UltiSIDs are applied in the SID's
-    // mixer (T25.3), which also decays to 0 on
-    // its own when the C64 clock stops; this cut stays for the app's C64_STOP.
+    // T275: in the diag core silent only while the core is decoupled (c64_halted). The app's stop (C64_STOP) does not mute it: there is
+    // no machine to pause and the menu is always open, so the stop is always set and would silence the HDMI audio test's noise.
     reg         c64_mute = 1'b0;            // sys_clk, set below
     (* ASYNC_REG = "TRUE" *) reg [1:0] pause_mclk = 2'b00;
     always @(posedge mclk) pause_mclk <= {pause_mclk[0], c64_mute};
@@ -1263,7 +1261,7 @@ module top #(
     always @(posedge sys_clk) begin
         app_s1 <= {app_ultimax, 3'b000, app_c64_pause, app_c64_reset};
         app_s2 <= app_s1;
-        c64_mute <= c64_halted | app_s2[1];
+        c64_mute <= c64_halted;             // T275: no machine to pause; the menu is always open (the app's stop is set), so the stop does not mute the test noise
         cart_type_s1 <= app_cart_type;
         cart_type_s2 <= cart_type_s1;
         reu_s1 <= {app_reu_size, app_reu_en};
@@ -1416,6 +1414,10 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
+    // T275: the diag core's HDMI audio variants (layer 2 registers 0E0-0F5) and the encoder's snapshot
+    wire [4:0]  aud_cfg;
+    wire        aud_req_tgl, aud_clr_tgl, aud_ack_tgl;
+    wire [143:0] aud_hold;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1434,6 +1436,7 @@ module top #(
         .pix_color(pix_color), .pix_x(pix_x), .pix_y(pix_y), .v60(v60), .scanlines(scanlines),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
+        .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
         .gt_ready(gt_ready), .video_locked_s(video_locked_s), .hdmi_meas(hdmi_meas_s)
     );
 
@@ -1693,6 +1696,7 @@ module top #(
         .audio_l(l2_audio_l),
         .audio_r(l2_audio_r),
         .audio_sample_en(audio_sample_en),
+        .aud_cfg(aud_cfg), .aud_req_tgl(aud_req_tgl), .aud_clr_tgl(aud_clr_tgl), .aud_ack_tgl(aud_ack_tgl), .aud_hold(aud_hold),
         .adc_sdo(AUDIO_SDO),
         .adc_bclk(i2s_bclk),
         .adc_lrck(i2s_lrck),

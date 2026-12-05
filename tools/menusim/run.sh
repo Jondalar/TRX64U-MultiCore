@@ -84,12 +84,13 @@ if [ -n "$HOST" ]; then
   python3 "$ROOT/tests/hostapp/render/mktree.py" "$BD/host-tree" > /dev/null
   FW_SHA="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$BD/host-tree_cv/Usb0/fw/vendor.ue2")"
   mkdir -p "$BD/hostsim/conf"
-  cmp -s "$H/lv_conf.h" "$BD/hostsim/conf/lv_conf.h" || cp "$H/lv_conf.h" "$BD/hostsim/conf/lv_conf.h"
-  OBJS="$(nice -n 15 "$LVSH" "$L" "$H/lv_conf.h")"
+  cmp -s "$HB/lv_conf.h" "$BD/hostsim/conf/lv_conf.h" || cp "$HB/lv_conf.h" "$BD/hostsim/conf/lv_conf.h"
+  OBJS="$(nice -n 15 "$LVSH" "$L" "$HB/lv_conf.h")"
   gen hostsim "$TOOL/tools/menusim/hostsim.cc" \
     "$HOST_DEFS -O0 -g -DHOSTAPP_FLASH_LOCK=1 -DFW_TEST_SHA=$FW_SHA -I$BD/hostsim/conf -I$ROOT/tests/hostapp/render/stub $HOST_INCS -I$ROOT/tests/hostapp -MMD -MP" \
     "$H/hostui.cc $H/discover.cc $H/cfw.cc $H/cfwicon.cc $HOST_SRCS" "$OBJS"
-  exec "$BD/hostsim/hostsim" --tree "$BD/host-tree" ${args[@]+"${args[@]}"}
+  # MENUSIM_HOST_TREE=txp|nosd|cv|...: the sibling tree mktree.py makes (<root>_<name>): T271 shows its screens over the tree of the app patches
+  exec "$BD/hostsim/hostsim" --tree "$BD/host-tree${MENUSIM_HOST_TREE:+_$MENUSIM_HOST_TREE}" ${args[@]+"${args[@]}"}
 fi
 
 # The tree's own source list; a tree older than T236 (no srclist.sh) gets this tool's, with APPDIRS and NOT_HERE read from its bench.
@@ -104,11 +105,11 @@ else
 fi
 coreapp_srcs
 L="${ULTIMATE_SW:-$ROOT/vendor/gideon/software}/lvgl"
-OBJS="$(nice -n 15 "$LVSH" "$L" "$HA/lv_conf.h")"
+OBJS="$(nice -n 15 "$LVSH" "$L" "$SRC/lv_conf.h")"
 mkdir -p "$BD/menusim/conf"
 # T239.3 D31: the driver table the drive library and the SID library name their registers through (the same call as tests/coreapp/run.sh)
 python3 "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$BD/drv" --maps "$ROOT/app/sdkpkg/maps" > /dev/null
-cmp -s "$HA/lv_conf.h" "$BD/menusim/conf/lv_conf.h" || cp "$HA/lv_conf.h" "$BD/menusim/conf/lv_conf.h"
+cmp -s "$SRC/lv_conf.h" "$BD/menusim/conf/lv_conf.h" || cp "$SRC/lv_conf.h" "$BD/menusim/conf/lv_conf.h"
 # T239.3 V-4b (D32): a core with an app of its own (cores/<id>/app/sdk.toml, [app] desc) is not in the shared image's core table. Its descriptor is the library's (the symbol its TOML B
 # names, compiled by coreapp_srcs against the driver table of its TOML A) and its menu is its record, cores/<id>/app/desc.toml: own_cores.h gives menusim the descriptors, and the
 # record is the menu TOML of a run that names one of them and gives no --toml.

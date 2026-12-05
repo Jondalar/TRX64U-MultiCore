@@ -62,10 +62,10 @@ trx_ip gt_hdmi xilinx.com:ip:gtwizard [list \
 
 # host (the file list of host/build.tcl as in cores/amiga1200/mono/build_mono.tcl)
 read_verilog -sv $hd/hdmi_gtp.v
-# T164 G4: the encoder is mono/host/hdmi_enc (six forked files); the three unforked ones come from the vendor tree
-read_verilog -sv [list {*}[glob $hd/hdmi_enc/*.sv] $hd/hdmi_enc/hdmi.v $core/hdmi/audio_sample_packet.sv $core/hdmi/audio_info_frame.sv \
+# T164 G4: the encoder is mono/host/hdmi_enc (six forked files, T275: plus audio_sample_packet.sv and cts_fix_calc.sv); the two unforked ones come from the vendor tree
+read_verilog -sv [list {*}[glob $hd/hdmi_enc/*.sv] $hd/hdmi_enc/hdmi.v $core/hdmi/audio_info_frame.sv \
   $core/hdmi/source_product_description_info_frame.sv]
-read_verilog [list $dm/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/hdmi_timing.v $hd/mode_req.v $hd/cdce_mode.v $hd/tmds_rep.v $hd/mode_ctl.v $hd/c64u_keyboard.v $hd/bling_keyboard.v $hd/jtag_dbg.v $hd/ddr2_port.v $hd/ddr2_ctrl.v $hd/ddr2_lean.v $hd/cal_seq.v $hd/i2s_out.v $hd/trx_gain.v $hd/trx_tone.v $hd/portlock_clk.v $hd/esp_ctl.v $hd/ui_buttons.v \
+read_verilog [list $dm/top.v $hd/vic_scaler.v $hd/pal_ram.v $hd/hdmi_out.v $hd/aud_mon.v $hd/hdmi_timing.v $hd/mode_req.v $hd/cdce_mode.v $hd/tmds_rep.v $hd/mode_ctl.v $hd/c64u_keyboard.v $hd/bling_keyboard.v $hd/jtag_dbg.v $hd/ddr2_port.v $hd/ddr2_ctrl.v $hd/ddr2_lean.v $hd/cal_seq.v $hd/i2s_out.v $hd/trx_gain.v $hd/trx_tone.v $hd/portlock_clk.v $hd/esp_ctl.v $hd/ui_buttons.v \
   $hd/con_ring.v $hd/pktport_host.v $hd/app_i2c.v $hd/overlay.v $hd/usb_phy.v $common/iec_bus.v \
   $hd/cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v $hd/pix_layer.v $hd/c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v $hd/app_input.v $hd/rv_dbg.v $hd/bling_io.v $hd/case_leds.v $hd/reu_ddr_map.v $hd/dfx_decouple.v]
@@ -76,7 +76,7 @@ set fh [open $dm/layer2_diag.v]; set txt [read $fh]; close $fh
 set n [regsub {module layer2_diag } $txt {module layer2 } txt]
 if {$n != 1} { error "layer2_diag.v: 'module layer2_diag ' not found exactly once" }
 set fh [open $bdir/layer2_mono.v w]; puts -nonewline $fh $txt; close $fh
-read_verilog [list $rt/probe.v $rt/diag_regs.v $rt/diag_pads.v $rt/diag_cap.v $rt/diag_pinrom.v $bdir/layer2_mono.v]   ;# T260: engine v2, capture, pin-table ROM (generated); the includes diag_pintab.vh / diag_dgin.vh are found through -include_dirs
+read_verilog [list $rt/probe.v $rt/diag_regs.v $rt/diag_pads.v $rt/diag_cap.v $rt/diag_pinrom.v $rt/pot_meas.v $bdir/layer2_mono.v]   ;# T260: engine v2, capture, pin-table ROM (generated); the includes diag_pintab.vh / diag_dgin.vh are found through -include_dirs
 read_verilog -sv [list $rt/diag_avout.v $rt/diag_yc.v]     ;# T201: the A/V test picture (copy of the C128 encoder)
 
 read_xdc $hd/ddr2_pins.xdc
@@ -95,6 +95,7 @@ if {$stop eq "synth"} { return }
 
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

@@ -75,7 +75,7 @@ No mutation tests (T174 D5.4).
 
   The app, the buffer pick of `amiga_regs` and the pixel layer stay as they are; they see one complete frame per pair. The parity
   stays today's `+ (lace && field1)`; S1 checks it.
-- **D2 Frame follow keeps one event per field.** `amiga_fb` gets a second toggle `field_done_tgl` (every field end, as
+- **D2 Frame follow keeps one event per field.** `amiga_fb` gets a second toggle `field_tgl` (named `field_done_tgl` before T259 D30) (every field end, as
   `frame_done_tgl` is today); `frame_done_o` (`amiga_core.v:314`, A1200 `:327`) takes it. In a woven screen FRAMES and `frame_seq`
   count pairs: the KPI line of `amiga.poll` shows half; the A1200 crop move (`fbwin.cc:158-165`, three `frame_seq` steps) takes up to
   120 ms instead of 60 ms (its 1 s limit unchanged).

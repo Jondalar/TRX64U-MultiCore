@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """T115 D7: the built-in logos of the host app's .cfw rows as C arrays.
-   gen_cfw_icons.py            writes host-app/software/hostapp/cfw_icons.h
+   gen_cfw_icons.py            writes host/app/lib/cfw_icons.h
    gen_cfw_icons.py --check    the checked-in header must be what the sources give now (negative controls run first)
 Sources are the 2048-byte RGB565 files T114 makes; the header carries the same bytes, so a changed logo is one regenerate away."""
 import os, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "host-app", "software", "hostapp", "cfw_icons.h")
+OUT = os.path.join(ROOT, "host", "app", "lib", "cfw_icons.h")
 SOURCES = [("GIDEON", "tools/core_logos/u64/icon.rgb565"),
            ("TRX64", "tools/core_logos/trx64/icon.rgb565"),
            ("GENERIC", "tools/core_logos/firmware/icon.rgb565")]

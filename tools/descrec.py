@@ -2013,7 +2013,7 @@ def _sec_windows(rows, st):
 #
 #   [io]                            the base addresses of the I/O space, each a 32 bit number (IO_KEYS)
 #   [identity]                      the standard block (D30 condition 2): id = the four characters of the ID, block = the name of the block that holds the identity
-#                                   registers (a block of the base declares the readable properties "id" and "build"; a block of the core is not checked: T239.3 D39, the host's TOML A names core_trx_io); build = the bitstream's build word, optional in the source: cor_pack
+#                                   registers (a block of the base declares the readable properties "id" and "build"; a block of the core is not checked: T239.3 D39, the host's TOML A names ident); build = the bitstream's build word, optional in the source: cor_pack
 #                                   writes the AXSS word of the bitstream into the record (stamp_build, P1-4), and the service compares id and build with the block at start
 #   [[block]]                       a capability: map (optional: the name of a module map, see below), name (a-z 0-9 _, 1 .. 31, once), module (the gateware module and so the driver library, the same characters), owner
 #                                   ("base" or "core"), address, size (bytes, 1 .. 0x100000; the blocks do not overlap, so a block of the core covers no byte of a block of the base). A module whose registers serve several drivers is several blocks, one per register range (D34).
@@ -2256,7 +2256,7 @@ def _sec_ident(ident, names, blocks, st):
         for pn in IDENT_PROPS:
             if not any(p["name"] == pn and "r" in p["dir"] for p in blk.get("property", [])):
                 raise DescError("identity: the block %s has no readable property %r" % (bname, pn))
-    # T239.3 D39: the host's TOML A names core_trx_io, a block of layer 2 (owner core), as its identity: its registers are the running core's contract and are read from that core's record, not here
+    # T239.3 D39: the host's TOML A names ident, a block of layer 2 (owner core), as its identity: its registers are the running core's contract and are read from that core's record, not here
     build = _u32(ident, "build", "identity") if "build" in ident else 0
     return struct.pack("<4I", st.add(cid), 1 if "build" in ident else 0, build, st.add(bname))
 
@@ -3453,16 +3453,16 @@ def _bind_problem(ops, what, label, op, binds, file_ok, ask_ok, text_ok):
     return None
 
 
-APP_KEYS = ("picture", "analog", "scale", "smoothing", "frame follow")   # the application's own rows (coreapp/src/desc.h PICTURE_KEY, ANALOG_KEY, SCALE_KEY, SMOOTH_KEY, FOLLOW_KEY)
-APP_OPS = ("picture.apply", "analog.apply", "scale.apply", "smooth.apply", "follow.apply")  # and their operations (picture.h); desc_check.cc refuses the same
+APP_KEYS = ("picture", "analog", "a/v colour", "scale", "smoothing", "frame follow")   # the application's own rows (coreapp/src/desc.h PICTURE_KEY, ANALOG_KEY, SCALE_KEY, SMOOTH_KEY, FOLLOW_KEY)
+APP_OPS = ("picture.apply", "analog.apply", "avcolour.apply", "scale.apply", "smooth.apply", "follow.apply")  # and their operations (picture.h); desc_check.cc refuses the same
 
 
 def _app_owned(what, key, apply):
     """T228 step 2: refuse at pack time what desc_check refuses (a core setting that takes the key or the operation of Picture, Scale, Smoothing or Frame follow)."""
     if key.lower() in APP_KEYS:
-        raise DescError("%s: the keys Picture, Analog, Scale, Smoothing and Frame follow belong to the application" % what)
+        raise DescError("%s: the keys Picture, Analog, A/V colour, Scale, Smoothing and Frame follow belong to the application" % what)
     if apply in APP_OPS:
-        raise DescError("%s: the operations picture.apply, analog.apply, scale.apply, smooth.apply and follow.apply belong to the application's own Picture, Analog, Scale, Smoothing and Frame follow rows" % what)
+        raise DescError("%s: the operations picture.apply, analog.apply, avcolour.apply, scale.apply, smooth.apply and follow.apply belong to the application's own Picture, Analog, A/V colour, Scale, Smoothing and Frame follow rows" % what)
 
 
 def _setting_problem(ops, what, key, apply, nvalues, base):

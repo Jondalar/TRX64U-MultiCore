@@ -2,6 +2,7 @@
 #include "diagtest.h"
 #include "portdiag_regs.h"
 #include "portdiag.h"
+#include "edidaudio.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2959,6 +2960,675 @@ static int run_xpadtest(DiagEnv *env, const XpadTest &t, DiagOutcome *out)
     return 0;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// T277 D5: the POT test. A file with kind = "pot" walks the settings of the POT measurement block (rtl/pot_meas.v, registers pot.*) one by one: each [[setting]] gives the DIS level of the
+// discharge phase and the ADJ mode; the person moves the 1351 / paddles in the ports while the dialog shows the four counts live (and the lowest and highest each line reached); YES records the setting
+// (current, lowest and highest count per line, which lines crossed, the comparator levels at the end of the discharge), NO skips it, ESC stops. The block is switched off at the end. The result goes to
+// results/<id>_<stamp>.toml and .txt. No probe engine is involved: the block drives DIS / ADJ itself.
+#define POT_SET_MAX 8
+struct PotSet {
+    uint8_t dis_hi, adj;               // adj: 0 open, 1 low, 2 high
+    bool rel, pol;
+};
+struct PotTest {
+    char name[DT_STR], id[DT_NAME], intro[240];
+    int version;
+    bool ntsc;
+    int nset;
+    PotSet set[POT_SET_MAX];
+};
+static PotTest g_pot;
+
+static int pot_parse(const char *text, uint32_t len, PotTest *t, DtErr *err)
+{
+    memset(t, 0, sizeof(*t));
+    int sect = 0;
+    int line = 0;
+    const char *p = text, *end = text + len;
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        int ll = nl ? (int)(nl - p) : (int)(end - p);
+        static char buf[320];
+        line++;
+        if (ll >= (int)sizeof(buf)) {
+            return fail(err, line, "a line is longer than %d characters", (int)sizeof(buf) - 1);
+        }
+        memcpy(buf, p, (size_t)ll);
+        buf[ll] = 0;
+        p = nl ? nl + 1 : end;
+        const char *q = skip_ws(buf);
+        if (!*q || *q == '#' || *q == '\r') {
+            continue;
+        }
+        if (*q == '[') {
+            if (!strncmp(q, "[test]", 6)) {
+                sect = 1;
+            } else if (!strncmp(q, "[[setting]]", 11)) {
+                if (t->nset >= POT_SET_MAX) {
+                    return fail(err, line, "at most %d settings", POT_SET_MAX);
+                }
+                t->set[t->nset].adj = 0;
+                t->nset++;
+                sect = 2;
+            } else {
+                return fail(err, line, "a pot test has the sections [test] and [[setting]]");
+            }
+            continue;
+        }
+        static Kv kv;
+        if (parse_kv(q, &kv, err, line)) {
+            return -1;
+        }
+        if (!sect) {
+            if (strcmp(kv.key, "kind")) {
+                return fail(err, line, "unknown key %s", kv.key);
+            }
+        } else if (sect == 1) {
+            if (!strcmp(kv.key, "name") && kv.type == V_STR) {
+                cpy(t->name, sizeof(t->name), kv.s);
+            } else if (!strcmp(kv.key, "id") && kv.type == V_STR) {
+                if (!kv.s[0] || strlen(kv.s) >= DT_NAME) {
+                    return fail(err, line, "id must be 1 .. %d characters", DT_NAME - 1);
+                }
+                cpy(t->id, sizeof(t->id), kv.s);
+            } else if (!strcmp(kv.key, "version") && kv.type == V_INT) {
+                t->version = (int)kv.i;
+            } else if (!strcmp(kv.key, "intro") && kv.type == V_STR) {
+                cpy(t->intro, sizeof(t->intro), kv.s);
+            } else if (!strcmp(kv.key, "cycle") && kv.type == V_STR) {
+                if (!strcmp(kv.s, "PAL")) {
+                    t->ntsc = false;
+                } else if (!strcmp(kv.s, "NTSC")) {
+                    t->ntsc = true;
+                } else {
+                    return fail(err, line, "cycle is \"PAL\" or \"NTSC\"");
+                }
+            } else {
+                return fail(err, line, "unknown key or wrong type: %s", kv.key);
+            }
+        } else {
+            PotSet &s = t->set[t->nset - 1];
+            if (!strcmp(kv.key, "dis") && kv.type == V_STR && (!strcmp(kv.s, "low") || !strcmp(kv.s, "high"))) {
+                s.dis_hi = !strcmp(kv.s, "high");
+            } else if (!strcmp(kv.key, "adj") && kv.type == V_STR && (!strcmp(kv.s, "open") || !strcmp(kv.s, "low") || !strcmp(kv.s, "high"))) {
+                s.adj = !strcmp(kv.s, "open") ? 0 : !strcmp(kv.s, "low") ? 1 : 2;
+            } else if (!strcmp(kv.key, "dis_released") && kv.type == V_BOOL) {
+                s.rel = kv.i != 0;
+            } else if (!strcmp(kv.key, "crossing_low") && kv.type == V_BOOL) {
+                s.pol = kv.i != 0;
+            } else {
+                return fail(err, line, "a [[setting]] has dis = \"low\" | \"high\", adj = \"open\" | \"low\" | \"high\", dis_released, crossing_low: %s", kv.key);
+            }
+        }
+    }
+    if (!t->id[0]) {
+        return fail(err, 0, "[test] id is missing");
+    }
+    if (!t->nset) {
+        return fail(err, 0, "a pot test needs at least one [[setting]]");
+    }
+    return 0;
+}
+
+struct PotRec {
+    bool taken, seen;                  // seen: a period completed since the setting was written (the 8 bit period counter wraps in 133 ms, so it is only looked at until the first one)
+    uint8_t found, disend;             // found b3:0: a crossing was seen on the line in the last period
+    uint8_t cur[4], lo[4], hi[4];
+};
+
+static const char *const POT_ADJ[3] = { "open", "low", "high" };
+
+// The counts as the dialog shows them: the assumed names X1 Y1 X2 Y2 for CMP0..3 and the raw index; "--" no crossing.
+static void pot_lines(char *out, int cap, const uint8_t cur[4], const uint8_t lo[4], const uint8_t hi[4], uint8_t found, uint8_t disend)
+{
+    int o = 0;
+    for (int i = 0; i < 4; i++) {
+        const char nm[4] = { 'X', 'Y', 'X', 'Y' };
+        if (found & (1 << i)) {
+            o += snprintf(out + o, (size_t)(cap - o), "%c%d (c%d)  %3u   [%u..%u]\n", nm[i], i / 2 + 1, i, (unsigned)cur[i], (unsigned)lo[i], (unsigned)hi[i]);
+        } else {
+            o += snprintf(out + o, (size_t)(cap - o), "%c%d (c%d)   --   no crossing\n", nm[i], i / 2 + 1, i);
+        }
+        if (o >= cap) {
+            return;
+        }
+    }
+    snprintf(out + o, (size_t)(cap - o), "CMP level at the end of the discharge: c0 %d c1 %d c2 %d c3 %d", disend & 1, (disend >> 1) & 1, (disend >> 2) & 1, (disend >> 3) & 1);
+}
+
+static int run_pottest(DiagEnv *env, const PotTest &t, DiagOutcome *out)
+{
+    CoreIo *io = env->io;
+    if (!(io->rd(PD_CAPS) & PD_CAP_POT)) {
+        snprintf(out->msg, sizeof(out->msg), "%s: this bitstream has no POT measurement block", t.id);
+        return -1;
+    }
+    char title[96];
+    snprintf(title, sizeof(title), "%s", t.name[0] ? t.name : t.id);
+    char stamp[16];
+    make_stamp(env, stamp);
+    static PotRec rec[POT_SET_MAX];
+    memset(rec, 0, sizeof(rec));
+    char *txt = g_text, *scr = g_text + 1200;             // the file is parsed: its buffer is free (no new static RAM)
+    const int TXT_N = 1200, SCR_N = 1700;
+    bool aborted = false;
+    if (t.intro[0]) {
+        int a = env->ui->prompt(title, t.intro, 1, 1, 0);
+        if (a == DUI_ABORT) {
+            aborted = true;
+        }
+    }
+    struct Live {
+        DiagEnv *env;
+        char *txt, *scr;
+        const PotTest *t;
+        int k;
+        PotRec *r;
+        uint32_t t0;
+    } lv;
+    for (int k = 0; k < t.nset && !aborted; k++) {
+        const PotSet &st = t.set[k];
+        uint8_t ctl = (uint8_t)(PD_POT_EN | (st.dis_hi ? PD_POT_DISHI : 0) | (st.adj << PD_POT_ADJ_SH) | (t.ntsc ? PD_POT_NTSC : 0) | (st.rel ? PD_POT_DISREL : 0) | (st.pol ? PD_POT_POL : 0));
+        io->wr(PD_POT_CTRL, 0);                            // restart: the block clears its counts and its period counter
+        io->wr(PD_POT_CTRL, ctl);
+        PotRec &r = rec[k];
+        for (int i = 0; i < 4; i++) {
+            r.lo[i] = 255;
+            r.hi[i] = 0;
+        }
+        lv = { env, txt, scr, &t, k, &r, env->now_ms() };
+        auto fill = [](void *p) {                          // the dialog's text, rewritten in place once a second (the menu task calls it)
+            Live *l = (Live *)p;
+            CoreIo *io = l->env->io;
+            PotRec &r = *l->r;
+            if (r.seen || io->rd(PD_POT_PERIODS) != 0) {  // a period has completed: the counts are the block's
+                r.seen = true;
+                // the block publishes a period's flags and counts at once, but they are read byte by byte: a period count that moved
+                // during the reads means a mix of two periods, so they are read again (at most three times)
+                for (int t = 0; t < 3; t++) {
+                    unsigned p0 = io->rd(PD_POT_PERIODS) & 0xFF;
+                    uint8_t f = (uint8_t)io->rd(PD_POT_FOUND);
+                    for (int i = 0; i < 4; i++) {
+                        r.cur[i] = (uint8_t)io->rd(PD_POT_CNT + (uint16_t)i);
+                    }
+                    r.found = (uint8_t)(f & 0x0F);
+                    r.disend = (uint8_t)((f >> 4) & 0x0F);
+                    if ((io->rd(PD_POT_PERIODS) & 0xFF) == p0) {
+                        break;
+                    }
+                }
+                for (int i = 0; i < 4; i++) {
+                    if (r.found & (1 << i)) {
+                        if (r.cur[i] < r.lo[i]) {
+                            r.lo[i] = r.cur[i];
+                        }
+                        if (r.cur[i] > r.hi[i]) {
+                            r.hi[i] = r.cur[i];
+                        }
+                    }
+                }
+            }
+            const PotSet &s = l->t->set[l->k];
+            pot_lines(l->txt, TXT_N, r.cur, r.lo, r.hi, r.found, r.disend);
+            snprintf(l->scr, SCR_N, "Setting %d of %d: DIS %s in the discharge, ADJ %s%s\nYES: record, next   NO: skip   ESC: stop\n%s", l->k + 1, l->t->nset, s.dis_hi ? "high" : "low", POT_ADJ[s.adj],
+                     s.rel ? ", DIS released in the count" : "", l->txt);
+        };
+        env->delay_ms(30);
+        fill(&lv);
+        int a = env->ui->question_live(title, scr, fill, &lv);
+        if (a == DUI_ABORT) {
+            aborted = true;
+        } else if (a == DUI_CONTINUE) {
+            fill(&lv);
+            r.taken = true;
+        }
+    }
+    io->wr(PD_POT_CTRL, 0);                                // every pin back to the engine's bank
+    char *o_t = g_toml, *o_x = g_txt;
+    Out o = { o_t, 2400, 0, false, 0, 0 };
+    Out x = { o_x, 2400, 0, false, 0, 0 };
+    o.put("# TRX64U Port Diagnostics POT measurement result (T277). count = cycles from the end of the discharge to the first crossing; a line with crossing = false never crossed (no count).\n[meta]\ntest = ");
+    o.str(t.id);
+    o.put("\nversion = %d\ncore = ", t.version);
+    o.str(env->core_version ? env->core_version : "");
+    o.put("\ndate = ");
+    o.str(stamp);
+    o.put("\ncycle = \"%s\"\nstatus = \"%s\"\n", t.ntsc ? "NTSC" : "PAL", aborted ? "aborted" : "done");
+    x.put("POT measurement %s (%s)\nDate %s, %s cycle, %s\nNames X1 Y1 X2 Y2 for c0..c3 are the assumption under test.\n", t.name, t.id, stamp, t.ntsc ? "NTSC" : "PAL", aborted ? "stopped by the tester" : "done");
+    int ntaken = 0;
+    for (int k = 0; k < t.nset; k++) {
+        const PotSet &st = t.set[k];
+        const PotRec &r = rec[k];
+        o.put("\n[[setting]]\ndis = \"%s\"\nadj = \"%s\"\nrecorded = %s\n", st.dis_hi ? "high" : "low", POT_ADJ[st.adj], r.taken ? "true" : "false");
+        x.put("\nSetting %d: DIS %s, ADJ %s: %s\n", k + 1, st.dis_hi ? "high" : "low", POT_ADJ[st.adj], r.taken ? "recorded" : "not recorded");
+        if (!r.taken) {
+            continue;
+        }
+        ntaken++;
+        for (int i = 0; i < 4; i++) {
+            bool c = (r.found >> i) & 1;
+            o.put("c%d_crossing = %s\n", i, c ? "true" : "false");
+            if (c) {
+                o.put("c%d_count = %u\nc%d_min = %u\nc%d_max = %u\n", i, (unsigned)r.cur[i], i, (unsigned)r.lo[i], i, (unsigned)r.hi[i]);
+            }
+        }
+        o.put("end_of_discharge = %u\n", (unsigned)r.disend);
+        pot_lines(txt, TXT_N, r.cur, r.lo, r.hi, r.found, r.disend);
+        x.put("%s\n", txt);
+    }
+    char why[160] = "";
+    if (o.over || x.over || !write_pair(env, t.id, stamp, o_t, o.n, o_x, x.n, out, why, sizeof(why))) {
+        snprintf(out->msg, sizeof(out->msg), "%s", why[0] ? why : "the result does not fit the buffers");
+        return -1;
+    }
+    out->ntests++;
+    if (aborted || !ntaken) {
+        out->nerror++;
+    } else {
+        out->npass++;                                      // no verdict: the counts are the result
+    }
+    snprintf(scr, SCR_N, "%s: %s, %d of %d settings recorded\n\nReport: results/%s_%s.txt", t.name, aborted ? "stopped" : "done", ntaken, t.nset, t.id, stamp);
+    env->ui->show("Port Diagnostics", scr);
+    return 0;
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// T275: the screen's EDID and the HDMI audio test (docs/specs/done/T275-diag-hdmi-audio.md).
+//   kind = "edid"       a file with only this line: saves results/edid_<time>.bin (the raw bytes the application read) and edid_<time>.txt (the same bytes as hex and the audio part decoded)
+//   kind = "hdmiaudio"  saves the EDID, then walks the variants of the diag core's own HDMI encoder with the test noise playing: [test] name, id, version, intro; [[variant]] name,
+//                       rate = "48" | "44.1" | "32", cts = "measured" | "fixed" | "nominal", ainfo = "on" | "off", noise = "off" | "left" | "right" | "both" (default both).
+//                       Per variant the dialog shows what the encoder sends (the snapshot of aud_mon.v); YES = the noise is heard, NO = it is not, ESC stops. Results go to
+//                       results/<id>_<time>.toml and .txt. The block's variants are all off at the end.
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+static uint8_t g_edid[256];
+
+// The EDID the application reads; the length (0 when none). A short read of one block is kept as it is.
+static int edid_fetch(DiagEnv *env, uint8_t *buf, int cap)
+{
+    int len = 0;
+    if (!env->read_edid || !env->read_edid(buf, cap, &len) || len <= 0) {
+        return 0;
+    }
+    return len > cap ? cap : len;
+}
+
+// The text of the EDID file: the bytes as hex (16 a line) and the audio part decoded. Returns the length, -1 when it does not fit.
+static int edid_text(const uint8_t *e, int len, const char *stamp, char *out, int cap)
+{
+    Out x = { out, cap, 0, false, 0, 0 };
+    x.put("TRX64U Port Diagnostics: the screen's EDID (T275)\nDate %s, %d bytes\n\n", stamp, len);
+    if (len <= 0) {
+        x.put("The screen answered no EDID (a TV on a converter, or no screen).\n");
+        return x.over ? -1 : x.n;
+    }
+    char *dec = g_text + 12000;                              // the test file is parsed: its buffer is free
+    edid_audio_text(e, len, dec, 1200);
+    x.put("%s\n", dec);
+    for (int i = 0; i < len; i += 16) {
+        x.put("%03X:", i);
+        for (int k = i; k < i + 16 && k < len; k++) {
+            x.put(" %02X", e[k]);
+        }
+        x.put("\n");
+    }
+    return x.over ? -1 : x.n;
+}
+
+// results/edid_<stamp>.bin and .txt; *len is the number of bytes read (0: none, then only the text is written). False with the reason in why.
+static bool edid_save(DiagEnv *env, const char *stamp, int *len, DiagOutcome *out, char *why, int whylen)
+{
+    *len = edid_fetch(env, g_edid, (int)sizeof(g_edid));
+    char *txt = g_txt;
+    int nt = edid_text(g_edid, *len, stamp, txt, 4000);
+    if (nt < 0) {
+        snprintf(why, whylen, "the EDID text does not fit");
+        return false;
+    }
+    char dir[DT_PATH + 16];
+    join(dir, sizeof(dir), env->folder, "results");
+    env->fs->mkdir(env->folder);
+    env->fs->mkdir(dir);
+    char a[DT_PATH + 64], b[DT_PATH + 64];
+    snprintf(a, sizeof(a), "%s/edid_%s.bin", dir, stamp);
+    snprintf(b, sizeof(b), "%s/edid_%s.txt", dir, stamp);
+    if (*len > 0 && !env->fs->save(a, (const char *)g_edid, (uint32_t)*len)) {
+        snprintf(why, whylen, "cannot write %s (read-only or full card?)", a);
+        return false;
+    }
+    if (!env->fs->save(b, txt, (uint32_t)nt)) {
+        if (*len > 0) {
+            env->fs->remove(a);
+        }
+        snprintf(why, whylen, "cannot write %s (read-only or full card?)", b);
+        return false;
+    }
+    snprintf(out->last_toml, sizeof(out->last_toml), "%s", *len > 0 ? a : "");
+    snprintf(out->last_txt, sizeof(out->last_txt), "%s", b);
+    return true;
+}
+
+static int run_edidfile(DiagEnv *env, DiagOutcome *out)
+{
+    char stamp[16], why[160] = "";
+    make_stamp(env, stamp);
+    int len = 0;
+    if (!edid_save(env, stamp, &len, out, why, sizeof(why))) {
+        snprintf(out->msg, sizeof(out->msg), "%s", why);
+        return -1;
+    }
+    out->ntests++;
+    char scr[400];
+    if (len > 0) {
+        out->npass++;
+        snprintf(scr, sizeof(scr), "EDID of the screen saved: %d bytes\n\nresults/edid_%s.bin (raw) and edid_%s.txt (decoded)", len, stamp, stamp);
+    } else {
+        out->nerror++;
+        snprintf(scr, sizeof(scr), "The screen answered no EDID (a TV on a converter, or no screen).\n\nresults/edid_%s.txt says so", stamp);
+    }
+    env->ui->show("Port Diagnostics", scr);
+    return 0;
+}
+
+#define HA_MAX 12
+struct HaVar {
+    char name[48];
+    uint8_t cfg, noise;
+};
+struct HaTest {
+    char name[DT_STR], id[DT_NAME], intro[240];
+    int version;
+    int nvar;
+    HaVar var[HA_MAX];
+};
+static HaTest g_ha;
+
+static int ha_parse(const char *text, uint32_t len, HaTest *t, DtErr *err)
+{
+    memset(t, 0, sizeof(*t));
+    int sect = 0;
+    int line = 0;
+    const char *p = text, *end = text + len;
+    while (p < end) {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        int ll = nl ? (int)(nl - p) : (int)(end - p);
+        static char buf[320];
+        line++;
+        if (ll >= (int)sizeof(buf)) {
+            return fail(err, line, "a line is longer than %d characters", (int)sizeof(buf) - 1);
+        }
+        memcpy(buf, p, (size_t)ll);
+        buf[ll] = 0;
+        p = nl ? nl + 1 : end;
+        const char *q = skip_ws(buf);
+        if (!*q || *q == '#' || *q == '\r') {
+            continue;
+        }
+        if (*q == '[') {
+            if (!strncmp(q, "[test]", 6)) {
+                sect = 1;
+            } else if (!strncmp(q, "[[variant]]", 11)) {
+                if (t->nvar >= HA_MAX) {
+                    return fail(err, line, "at most %d variants", HA_MAX);
+                }
+                memset(&t->var[t->nvar], 0, sizeof(HaVar));
+                t->var[t->nvar].noise = 3;
+                t->nvar++;
+                sect = 2;
+            } else {
+                return fail(err, line, "an hdmiaudio test has the sections [test] and [[variant]]");
+            }
+            continue;
+        }
+        static Kv kv;
+        if (parse_kv(q, &kv, err, line)) {
+            return -1;
+        }
+        if (!sect) {
+            if (strcmp(kv.key, "kind")) {
+                return fail(err, line, "unknown key %s", kv.key);
+            }
+        } else if (sect == 1) {
+            if (!strcmp(kv.key, "name") && kv.type == V_STR) {
+                cpy(t->name, sizeof(t->name), kv.s);
+            } else if (!strcmp(kv.key, "id") && kv.type == V_STR) {
+                if (!kv.s[0] || strlen(kv.s) >= DT_NAME) {
+                    return fail(err, line, "id must be 1 .. %d characters", DT_NAME - 1);
+                }
+                cpy(t->id, sizeof(t->id), kv.s);
+            } else if (!strcmp(kv.key, "version") && kv.type == V_INT) {
+                t->version = (int)kv.i;
+            } else if (!strcmp(kv.key, "intro") && kv.type == V_STR) {
+                cpy(t->intro, sizeof(t->intro), kv.s);
+            } else {
+                return fail(err, line, "unknown key or wrong type: %s", kv.key);
+            }
+        } else {
+            HaVar &v = t->var[t->nvar - 1];
+            if (!strcmp(kv.key, "name") && kv.type == V_STR) {
+                cpy(v.name, sizeof(v.name), kv.s);
+            } else if (!strcmp(kv.key, "rate") && kv.type == V_STR && (!strcmp(kv.s, "48") || !strcmp(kv.s, "44.1") || !strcmp(kv.s, "32"))) {
+                v.cfg = (uint8_t)((v.cfg & ~3) | (!strcmp(kv.s, "44.1") ? 1 : !strcmp(kv.s, "32") ? 2 : 0));
+            } else if (!strcmp(kv.key, "cts") && kv.type == V_STR && (!strcmp(kv.s, "measured") || !strcmp(kv.s, "fixed") || !strcmp(kv.s, "nominal"))) {
+                v.cfg = (uint8_t)((v.cfg & ~(PD_AUD_CTSFIX | PD_AUD_CTSNOM)) | (!strcmp(kv.s, "fixed") ? PD_AUD_CTSFIX : !strcmp(kv.s, "nominal") ? PD_AUD_CTSNOM : 0));
+            } else if (!strcmp(kv.key, "ainfo") && kv.type == V_STR && (!strcmp(kv.s, "on") || !strcmp(kv.s, "off"))) {
+                v.cfg = (uint8_t)((v.cfg & ~PD_AUD_AINFOFF) | (!strcmp(kv.s, "off") ? PD_AUD_AINFOFF : 0));
+            } else if (!strcmp(kv.key, "noise") && kv.type == V_STR && (!strcmp(kv.s, "off") || !strcmp(kv.s, "left") || !strcmp(kv.s, "right") || !strcmp(kv.s, "both"))) {
+                v.noise = (uint8_t)(!strcmp(kv.s, "off") ? 0 : !strcmp(kv.s, "left") ? 1 : !strcmp(kv.s, "right") ? 2 : 3);
+            } else {
+                return fail(err, line, "a [[variant]] has name, rate = \"48\" | \"44.1\" | \"32\", cts = \"measured\" | \"fixed\" | \"nominal\", ainfo = \"on\" | \"off\", noise = \"off\" | \"left\" | \"right\" | \"both\": %s", kv.key);
+            }
+        }
+    }
+    if (!t->id[0]) {
+        return fail(err, 0, "[test] id is missing");
+    }
+    if (!t->nvar) {
+        return fail(err, 0, "an hdmiaudio test needs at least one [[variant]]");
+    }
+    return 0;
+}
+
+struct HaSnap {
+    uint32_t cts_now, cts_min, cts_max, n, src, enc;
+    uint8_t mode, vic, flags;
+    bool ok;                                                // the snapshot came
+};
+
+static uint32_t ha_rd(CoreIo *io, uint16_t reg, int bytes)
+{
+    uint32_t v = 0;
+    for (int i = 0; i < bytes; i++) {
+        v |= (uint32_t)(io->rd(reg + (uint16_t)i) & 0xFF) << (8 * i);
+    }
+    return v;
+}
+
+// The encoder's snapshot: a request, then the bytes once the request is answered (the encoder side holds the values until the next request).
+static void ha_snap(DiagEnv *env, HaSnap *s)
+{
+    CoreIo *io = env->io;
+    io->wr(PD_AUD_SNAP, 1);
+    s->ok = false;
+    for (int i = 0; i < 50; i++) {
+        if (!(io->rd(PD_AUD_SNAP) & 1)) {
+            s->ok = true;
+            break;
+        }
+        env->delay_ms(1);
+    }
+    s->cts_now = ha_rd(io, PD_AUD_CTS_NOW, 3);
+    s->cts_min = ha_rd(io, PD_AUD_CTS_MIN, 3);
+    s->cts_max = ha_rd(io, PD_AUD_CTS_MAX, 3);
+    s->n = ha_rd(io, PD_AUD_N, 2);
+    s->src = ha_rd(io, PD_AUD_SRC_RATE, 2);
+    s->enc = ha_rd(io, PD_AUD_ENC_RATE, 2);
+    s->mode = (uint8_t)io->rd(PD_AUD_MODE);
+    s->vic = (uint8_t)io->rd(PD_AUD_VIC);
+    s->flags = (uint8_t)io->rd(PD_AUD_FLAGS);
+}
+
+static const char *ha_mode_name(int m)
+{
+    switch (m) {
+    case 0: return "576p / 480p, 50 Hz family";
+    case 1: return "1280 x 720, 50 Hz";
+    case 2: return "1920 x 1080, 50 Hz";
+    case 6: return "640 x 480, 60 Hz";
+    case 7: return "1280 x 720, 60 Hz";
+    case 8: return "1920 x 1080, 60 Hz";
+    case 9: return "800 x 600, 60 Hz";
+    case 10: return "1024 x 768, 60 Hz";
+    case 11: return "1280 x 1024, 60 Hz";
+    default: return "not a known row";
+    }
+}
+
+static const char *const HA_NOISE[4] = { "off", "left", "right", "both" };
+static const char *const HA_RATE[3] = { "48", "44.1", "32" };
+
+// The variant as words: "48 kHz, CTS measured, audio InfoFrame on, noise both".
+static void ha_words(const HaVar &v, char *out, int cap)
+{
+    snprintf(out, (size_t)cap, "%s kHz, CTS %s, audio InfoFrame %s, noise %s", HA_RATE[(v.cfg & 3) > 2 ? 0 : (v.cfg & 3)], (v.cfg & PD_AUD_CTSNOM) ? "of the standard clock" : (v.cfg & PD_AUD_CTSFIX) ? "from the mode's clock" : "measured",
+             (v.cfg & PD_AUD_AINFOFF) ? "off" : "on", HA_NOISE[v.noise & 3]);
+}
+
+static void ha_snap_text(const HaSnap &s, char *out, int cap)
+{
+    if (!s.ok || !(s.flags & PD_AUD_FL_ACR)) {
+        snprintf(out, (size_t)cap, "Encoder: no audio clock regeneration packet seen yet (is a picture up?)");
+        return;
+    }
+    snprintf(out, (size_t)cap, "Mode %s (row %u, VIC %u), %s\nN %u  CTS %u (smallest %u, largest %u)\nSamples per second: from the SID side %u, sent %u%s", ha_mode_name(s.mode), (unsigned)s.mode, (unsigned)s.vic,
+             (s.flags & PD_AUD_FL_HDMI) ? "HDMI" : "no audio island", (unsigned)s.n, (unsigned)s.cts_now, (unsigned)s.cts_min, (unsigned)s.cts_max, (unsigned)s.src, (unsigned)s.enc, (s.flags & PD_AUD_FL_RATES) ? "" : " (not counted yet)");
+}
+
+struct HaRec {
+    bool asked;                        // a YES or a NO came
+    bool heard;
+    HaSnap snap;
+};
+
+static int run_hdmiaudio(DiagEnv *env, const HaTest &t, DiagOutcome *out)
+{
+    CoreIo *io = env->io;
+    if (!(io->rd(PD_CAPS) & PD_CAP_AUD)) {
+        snprintf(out->msg, sizeof(out->msg), "%s: this bitstream has no HDMI audio variants", t.id);
+        return -1;
+    }
+    char title[96];
+    snprintf(title, sizeof(title), "%s", t.name[0] ? t.name : t.id);
+    char stamp[16], why[160] = "";
+    make_stamp(env, stamp);
+    int edid_len = 0;
+    if (!edid_save(env, stamp, &edid_len, out, why, sizeof(why))) {       // the EDID first: it is part of the answer, and it is saved even when the walk is stopped at once
+        snprintf(out->msg, sizeof(out->msg), "%s", why);
+        return -1;
+    }
+    char *edec = g_text + 12000;
+    edid_audio_text(g_edid, edid_len, edec, 1200);
+    char edid_bin[DT_PATH + 64];
+    snprintf(edid_bin, sizeof(edid_bin), "%s", out->last_toml);
+    static HaRec rec[HA_MAX];
+    memset(rec, 0, sizeof(rec));
+    char *scr = g_text, *txt = g_text + 1800;
+    const int SCR_N = 1800, TXT_N = 600;
+    bool aborted = false;
+    if (t.intro[0]) {
+        char intro[320];
+        snprintf(intro, sizeof(intro), "%s", t.intro);
+        if (env->ui->prompt(title, intro, 1, 1, 0) == DUI_ABORT) {
+            aborted = true;
+        }
+    }
+    struct Live {
+        DiagEnv *env;
+        char *scr, *txt;
+        const HaTest *t;
+        int k;
+        HaRec *r;
+    } lv;
+    for (int k = 0; k < t.nvar && !aborted; k++) {
+        const HaVar &v = t.var[k];
+        io->wr(PD_AUD_CFG, v.cfg);
+        io->wr(PD_AUD_NOISE, v.noise);
+        io->wr(PD_AUD_CLR, 1);
+        lv = { env, scr, txt, &t, k, &rec[k] };
+        auto fill = [](void *p) {
+            Live *l = (Live *)p;
+            HaSnap s;
+            ha_snap(l->env, &s);
+            l->r->snap = s;
+            char w[160];
+            ha_words(l->t->var[l->k], w, sizeof(w));
+            ha_snap_text(s, l->txt, TXT_N);
+            snprintf(l->scr, SCR_N, "Variant %d of %d: %s\n%s\n\nDo you hear the noise%s?  YES: yes   NO: no   ESC: stop\n\n%s", l->k + 1, l->t->nvar, l->t->var[l->k].name, w,
+                     l->t->var[l->k].noise == 1 ? " on the left" : l->t->var[l->k].noise == 2 ? " on the right" : "", l->txt);
+        };
+        env->delay_ms(1500);                                // the screen takes the new stream up
+        fill(&lv);
+        int a = env->ui->question_live(title, scr, fill, &lv);
+        if (a == DUI_ABORT) {
+            aborted = true;
+        } else if (a == DUI_CONTINUE || a == DUI_SKIP) {
+            ha_snap(env, &rec[k].snap);
+            rec[k].asked = true;
+            rec[k].heard = a == DUI_CONTINUE;
+        }
+    }
+    io->wr(PD_AUD_NOISE, 0);                                // every part of the stream back to what every core sends
+    io->wr(PD_AUD_CFG, 0);
+    char *o_t = g_toml, *o_x = g_txt;
+    Out o = { o_t, 6000, 0, false, 0, 0 };
+    Out x = { o_x, 6000, 0, false, 0, 0 };
+    o.put("# TRX64U Port Diagnostics HDMI audio result (T275). heard = the person heard the noise at the variant; the values are what the encoder sent (the snapshot of the variant's last look).\n[meta]\ntest = ");
+    o.str(t.id);
+    o.put("\nversion = %d\ncore = ", t.version);
+    o.str(env->core_version ? env->core_version : "");
+    o.put("\ndate = ");
+    o.str(stamp);
+    o.put("\nstatus = \"%s\"\nedid_bytes = %d\n", aborted ? "aborted" : "done", edid_len);
+    x.put("HDMI audio test %s (%s)\nDate %s, %s\n\nThe screen's EDID (%d bytes, results/edid_%s.bin):\n%s\n", t.name, t.id, stamp, aborted ? "stopped by the tester" : "done", edid_len, stamp, edec);
+    int nasked = 0, nheard = 0;
+    for (int k = 0; k < t.nvar; k++) {
+        const HaVar &v = t.var[k];
+        const HaRec &r = rec[k];
+        char w[160];
+        ha_words(v, w, sizeof(w));
+        o.put("\n[[variant]]\nname = ");
+        o.str(v.name);
+        o.put("\nrate = \"%s\"\ncts = \"%s\"\nainfo = \"%s\"\nnoise = \"%s\"\nasked = %s\n", HA_RATE[(v.cfg & 3) > 2 ? 0 : (v.cfg & 3)], (v.cfg & PD_AUD_CTSNOM) ? "nominal" : (v.cfg & PD_AUD_CTSFIX) ? "fixed" : "measured",
+              (v.cfg & PD_AUD_AINFOFF) ? "off" : "on", HA_NOISE[v.noise & 3], r.asked ? "true" : "false");
+        x.put("\n%s: %s\n", v.name, w);
+        if (!r.asked) {
+            x.put("  not asked\n");
+            continue;
+        }
+        nasked++;
+        nheard += r.heard ? 1 : 0;
+        o.put("heard = %s\nmode_row = %u\nvic = %u\nn = %u\ncts = %u\ncts_min = %u\ncts_max = %u\nsamples_source = %u\nsamples_sent = %u\n", r.heard ? "true" : "false", (unsigned)r.snap.mode, (unsigned)r.snap.vic, (unsigned)r.snap.n,
+              (unsigned)r.snap.cts_now, (unsigned)r.snap.cts_min, (unsigned)r.snap.cts_max, (unsigned)r.snap.src, (unsigned)r.snap.enc);
+        ha_snap_text(r.snap, txt, TXT_N);
+        x.put("  Noise heard: %s\n  %s\n", r.heard ? "YES" : "NO", txt);
+    }
+    x.put("\n%d of %d variants asked, the noise heard at %d.\n", nasked, t.nvar, nheard);
+    if (o.over || x.over || !write_pair(env, t.id, stamp, o_t, o.n, o_x, x.n, out, why, sizeof(why))) {
+        snprintf(out->msg, sizeof(out->msg), "%s", why[0] ? why : "the result does not fit the buffers");
+        return -1;
+    }
+    (void)edid_bin;
+    out->ntests++;
+    if (aborted || !nasked) {
+        out->nerror++;
+    } else {
+        out->npass++;                                       // no verdict: the answers are the result
+    }
+    snprintf(scr, SCR_N, "%s: %s, %d of %d variants asked, the noise heard at %d\n\nReport: results/%s_%s.txt\nEDID: results/edid_%s.bin", t.name, aborted ? "stopped" : "done", nasked, t.nvar, nheard, t.id, stamp, stamp);
+    env->ui->show("Port Diagnostics", scr);
+    return 0;
+}
+
 static int load_parse(DiagEnv *env, const char *path, DiagOutcome *out)
 {
     int n = env->fs->load(path, g_text, DT_FILE_MAX);
@@ -3001,6 +3671,35 @@ int diag_run_file(DiagEnv *env, const char *path, DiagOutcome *out)
                 return -1;
             }
             return run_avtest(env, g_av, out);
+        }
+        if (n >= 0 && is_kind(g_text, (uint32_t)n, "edid")) {            // T275 S1
+            return run_edidfile(env, out);
+        }
+        if (n >= 0 && is_kind(g_text, (uint32_t)n, "hdmiaudio")) {       // T275 S6
+            DtErr e;
+            if (ha_parse(g_text, (uint32_t)n, &g_ha, &e)) {
+                const char *fn = strrchr(path, '/');
+                if (e.line) {
+                    snprintf(out->msg, sizeof(out->msg), "%s line %d: %s", fn ? fn + 1 : path, e.line, e.msg);
+                } else {
+                    snprintf(out->msg, sizeof(out->msg), "%s: %s", fn ? fn + 1 : path, e.msg);
+                }
+                return -1;
+            }
+            return run_hdmiaudio(env, g_ha, out);
+        }
+        if (n >= 0 && is_kind(g_text, (uint32_t)n, "pot")) {             // T277 D5
+            DtErr e;
+            if (pot_parse(g_text, (uint32_t)n, &g_pot, &e)) {
+                const char *fn = strrchr(path, '/');
+                if (e.line) {
+                    snprintf(out->msg, sizeof(out->msg), "%s line %d: %s", fn ? fn + 1 : path, e.line, e.msg);
+                } else {
+                    snprintf(out->msg, sizeof(out->msg), "%s: %s", fn ? fn + 1 : path, e.msg);
+                }
+                return -1;
+            }
+            return run_pottest(env, g_pot, out);
         }
         if (n >= 0 && is_kind(g_text, (uint32_t)n, "xpad")) {            // T196 S7
             DtErr e;

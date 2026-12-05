@@ -224,3 +224,47 @@ for i in (1, 2):
                                                    app=bytes((j * 3) & 0xFF for j in range(3000)), icon=icon))
 put_t("Usb0/upd/notes.txt", b"not an update\n")
 put_t("Usb0/upd/gideon.cfw", cfw([G50, G100]))
+
+# T271: an eighth tree (<root>_txp) for the app patches (.txp): two vendor firmwares as boot menu entries (the bitstreams of a .ue2 as the vendors ship them: one per FPGA),
+# three patches registered in /SD/patches (made by tools/txp_pack.py from the very bitstreams of the firmwares), four files in the File Browser's inbox, and
+# (<root>_nosd) the same without a card.
+import hashlib
+import txp_pack as TP
+txp_root = root + "_txp"
+nosd_root = root + "_nosd"
+
+def put_x(base, path, data):
+    p = os.path.join(base, path)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "wb").write(data)
+
+G50b = bit_file("u64_mk2_artix;UserID=0XFFFFFFFF;Version=2024.1", "7a50tfgg484", "2026/11/20", "09:30:12", 0x0362C093, False)
+G100b = bit_file("u64_mk2_artix;UserID=0XFFFFFFFF;Version=2024.1", "7a100tfgg484", "2026/11/20", "09:31:44", 0x03631093, False)
+papp = bytes((i * 13 + 7) & 0xFF for i in range(0x14000))
+def patch(name, ver, base_ver, bits, esp="1.14"):
+    return TP.pack(name, ver, "jusii", "C64 Ultimate", base_ver, bits, papp, esp, "1.14")
+
+put_x(txp_root, "Usb0/fw/c64u-1.2.1.ue2", ue2([G50, G100]))
+put_x(txp_root, "Usb0/fw/c64u-1.3.0.ue2", ue2([G50b, G100b]))
+put_x(txp_root, "Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1", icon=icon))
+put_x(txp_root, "SD/patches/Prkl_1.2.1s2p12.txp", patch("prkl", "1.2.1s2p12", "1.2.1", [G50, G100]))
+put_x(txp_root, "SD/patches/Prkl_1.2.1s2p19.txp", patch("prkl", "1.2.1s2p19", "1.2.1", [G50, G100]))
+put_x(txp_root, "SD/patches/Prkl_1.3.0s1p01.txp", patch("prkl", "1.3.0s1p01", "1.3.0", [G50b, G100b]))
+put_x(txp_root, "Usb0/inbox/Prkl_1.2.1s2p20.txp", patch("prkl", "1.2.1s2p20", "1.2.1", [G50, G100]))
+put_x(txp_root, "Usb0/inbox/Prkl_1.3.2s1p01.txp", patch("prkl", "1.3.2s1p01", "1.3.2", [bit_file("u64_mk2_artix;UserID=0XFFFFFFFF;Version=2024.1", "7a50tfgg484", "2026/12/01", "10:00:00", 0x0362C093, False)]))
+put_x(txp_root, "Usb0/inbox/Prkl_needs_new_esp.txp", patch("prkl", "1.2.1s2p21", "1.2.1", [G50, G100], esp="1.30"))
+bad_txp = bytearray(patch("prkl", "1.2.1s2p22", "1.2.1", [G50, G100]))
+bad_txp[-100] ^= 0xFF                                          # a byte inside the application: its SHA-256 no longer matches
+put_x(txp_root, "Usb0/inbox/Prkl_damaged.txp", bytes(bad_txp))
+
+def fwentry(base, rel, name, bitfile, defcfg=""):
+    data = open(os.path.join(base, rel), "rb").read()
+    st = os.stat(os.path.join(base, rel))
+    return "core=/%s|%s|%s|%d|%d|00000000%s\n" % (rel, name, hashlib.sha256(bitfile).hexdigest(), len(data), int(st.st_mtime), "|" + defcfg if defcfg else "")
+
+put_x(txp_root, "Flash/boot.cfg", ("countdown=5\ndefault=1\n" + "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n" +
+      fwentry(txp_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50, "@Prkl_1.2.1s2p19.txp") +
+      fwentry(txp_root, "Usb0/fw/c64u-1.3.0.ue2", "C64 Ultimate 1.3.0", G50b, "@Prkl_1.2.1s2p12.txp")).encode())
+put_x(nosd_root, "Usb0/inbox/Prkl_1.2.1s2p20.txp", patch("prkl", "1.2.1s2p20", "1.2.1", [G50, G100]))
+put_x(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", ue2([G50, G100]))
+put_x(nosd_root, "Flash/boot.cfg", ("countdown=0\ndefault=-1\n" + fwentry(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50)).encode())

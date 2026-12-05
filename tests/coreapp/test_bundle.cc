@@ -516,15 +516,15 @@ int main(int argc, char **argv)
         fs.put_text("/usb0/cores/instfiles/tests/stick2.toml", slurp_text("tests/coreapp/instfiles/old/stick2.v1.toml") + "# mine\n");
         fs.put_text("/usb0/cores/instfiles/tests/pins.toml", "# mine\n");
         fs.put_text("/usb0/cores/instfiles/tests/mytest.toml", "# mine too\n");
-        CHECK_EQ(core_files_install(&c), 3);                      // 5 files: cd32 replaced + paddle and joystick missing written; stick2 and pins edited, kept
+        CHECK_EQ(core_files_install(&c), 3);                      // 5 files: cd32 replaced + pot and joystick missing written; stick2 and pins edited, kept
         CHECK_STR(fs.text("/usb0/cores/instfiles/tests/cd32.toml").c_str(), slurp_text("tests/coreapp/instfiles/sd/tests/cd32.toml").c_str());
         CHECK_STR(fs.text("/usb0/cores/instfiles/tests/pins.toml").c_str(), "# mine\n");
         CHECK(fs.text("/usb0/cores/instfiles/tests/stick2.toml").find("# mine") != std::string::npos);
         CHECK_STR(fs.text("/usb0/cores/instfiles/tests/mytest.toml").c_str(), "# mine too\n");
-        CHECK_STR(fs.text("/usb0/cores/instfiles/tests/paddle.toml").c_str(), slurp_text("tests/coreapp/instfiles/sd/tests/paddle.toml").c_str());
+        CHECK_STR(fs.text("/usb0/cores/instfiles/tests/pot.toml").c_str(), slurp_text("tests/coreapp/instfiles/sd/tests/pot.toml").c_str());
         CHECK_EQ(core_files_install(&c), 0);                      // the second start writes nothing
         // a card that cannot be written says so
-        fs.remove("/usb0/cores/instfiles/tests/paddle.toml");
+        fs.remove("/usb0/cores/instfiles/tests/pot.toml");
         fs.read_only = true;
         CHECK_EQ(core_files_install(&c), -1);
         fs.read_only = false;
@@ -552,9 +552,9 @@ int main(int argc, char **argv)
             bad[xb.ci.off[COR_PART_FILES] + xb.ci.size[COR_PART_FILES] - 8] ^= 1;
             free_extras(&xb);
             fs.put("/usb0/cores/bad.cor", bad);
-            fs.remove("/usb0/cores/bad/tests/paddle.toml");
+            fs.remove("/usb0/cores/bad/tests/pot.toml");
             CHECK_EQ(core_files_install(&cb), -1);
-            CHECK(!fs.has("/usb0/cores/bad/tests/paddle.toml"));
+            CHECK(!fs.has("/usb0/cores/bad/tests/pot.toml"));
         }
     }
 

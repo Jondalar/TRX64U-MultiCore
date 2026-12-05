@@ -253,7 +253,7 @@ class Pack(unittest.TestCase):
 
 class Limits(unittest.TestCase):
     def test_constants_are_the_host_apps(self):
-        h = open(os.path.join(ROOT, "host-app/software/hostapp/cfw.h")).read()
+        h = open(os.path.join(ROOT, "host/app/lib/cfw.h")).read()
         for name in ("CFW_APP_ADDR", "CFW_APP_MAX", "CFW_BIT_MAX", "CFW_SCAN_MAX", "CFW_IDCODE_XC7A50T", "CFW_IDCODE_MASK"):
             m = re.search(r"#define\s+%s\s+(0x[0-9A-Fa-f]+)u?" % name, h)
             self.assertIsNotNone(m, name)

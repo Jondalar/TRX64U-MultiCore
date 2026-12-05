@@ -1163,7 +1163,7 @@ size = 0x14
         doc = D.toml_loads(text)
         self.assertEqual(rows, [(b["name"], b["address"], b["size"]) for b in doc["block"] if b["owner"] == "base"])
         self.assertIn(("cart_regs", 0x10040000, 0x100), rows)
-        self.assertNotIn("core_trx_io", [r[0] for r in rows])                  # a block of the core is not in the table
+        self.assertNotIn("ident", [r[0] for r in rows])                  # a block of the core is not in the table
         tab = D.basetab_text(rows, "host.toml", D.io_bases_of(text, path)).splitlines()
         self.assertEqual(len(tab) - 2, len(rows))
         self.assertIn("BASE_IO(0x10000000u, 0x10100000u)", tab)
@@ -1174,13 +1174,13 @@ size = 0x14
         self.assertEqual(D.HOST_TOML_A and os.path.realpath(D.HOST_TOML_A), os.path.realpath(path))
 
     def test_the_host_toml_a_names_a_block_of_layer_2_as_its_identity(self):
-        # T239.3 D39: host.toml has the [identity] block core_trx_io (owner core, no properties); both readers take it, a base-owned identity block still needs id and build
+        # T239.3 D39, T239.6 D11.6: host.toml has the [identity] block ident (owner core, the page of trx_io, the registers of shared.toml's ident); both readers take it, a base-owned identity block still needs id and build
         path = os.path.join(self.ROOT, "coreapp", "gateware", "host.toml")
         maps = D.load_maps([os.path.join(self.ROOT, "app", "sdkpkg", "maps")])
         r = D.parse_desc(D.compile_checked(open(path).read(), maps=maps))
-        self.assertEqual(r["identity"]["block"], "core_trx_io")
-        self.assertEqual({b["name"]: b["owner"] for b in r["block"]}["core_trx_io"], "core")
-        text = open(path).read().replace('block = "core_trx_io"', 'block = "cart_regs"')
+        self.assertEqual(r["identity"]["block"], "ident")
+        self.assertEqual({b["name"]: b["owner"] for b in r["block"]}["ident"], "core")
+        text = open(path).read().replace('block = "ident"', 'block = "cart_regs"')
         with self.assertRaisesRegex(D.DescError, "no readable property"):
             D.compile_checked(text, maps=maps)
 
@@ -1458,7 +1458,7 @@ class TomlA(unittest.TestCase):
                 named = set(re.findall(r"\b(__(?:reg_|blk_)\w+|__iobase|__u2p_io_base)\b", f.read()))
             self.assertTrue(named, rel)
             self.assertFalse(named - have, "%s names %s, the fragment has no such symbol" % (rel, sorted(named - have)))
-        for mk in ("coreapp", "hostapp"):
+        for mk in ("coreapp", "hostrecovery"):
             with open(os.path.join(root, "host-app", "target", "u64ii", "riscv", mk, "Makefile")) as f:
                 text = f.read()
             self.assertNotIn("-DIOBASE", text)
@@ -1847,7 +1847,7 @@ class ExampleCore(unittest.TestCase):
     def test_the_base_blocks_come_from_one_source_the_toml_a_of_the_host(self):
         # T239.3 V-3c (D30 point 4): coreapp/gateware/host.toml (checked against the RTL of host/ by tools/rtl_check.py) is the one source of the base blocks. The copies are
         # shared.toml (the TOML A of the shared app) and, through it, example.toml: every register a copy names is a register of host.toml at the same address, width and direction,
-        # or lies in a window of host.toml that the host hands to layer 2 (the identity block at 0x101A0000 is in the window of core_trx_io); the bases agree.
+        # or lies in a window of host.toml that the host hands to layer 2 (the identity block at 0x101A0000 is in the window of ident); the bases agree.
         gw = os.path.join(self.ROOT, "coreapp", "gateware")
         host, hregs, hwin = self._registers(os.path.join(gw, "host.toml"))
         shared, sregs, _ = self._registers(os.path.join(gw, "shared.toml"))
@@ -1858,8 +1858,8 @@ class ExampleCore(unittest.TestCase):
         # block by block: a shared.toml block of the same name has the address and size of host.toml's; the owner differs only where named here
         hblocks = {b["name"]: b for b in host["block"]}
         by_name = {b["name"]: b for b in shared["block"]}
-        owner_core_in_host = ["drive_a", "dma"]                                       # host.toml: owner core (layer 2 has the drive); shared.toml: base (the shared app drives them); gcr_coder is core in both (D48, D49)
-        absent_in_host = ["cmd_if", "ident", "icap", "resid8", "c64cart", "drive_wd"]      # drive_wd: inside host.toml's drive_a extent; cmd_if: no decode; ident, c64cart: host.toml's core_trx_io window; icap: four blocks icap_* of host.toml (the loader) and the block partition of both; resid8: a core block of the shared app, not in host.toml
+        owner_core_in_host = ["drive_a", "dma", "ident"]                                       # host.toml: owner core (layer 2 has the drive); shared.toml: base (the shared app drives them); gcr_coder is core in both (D48, D49)
+        absent_in_host = ["cmd_if", "icap", "resid8", "c64cart", "drive_wd"]      # drive_wd: inside host.toml's drive_a extent; cmd_if: no decode; c64cart: host.toml's ident window; icap: four blocks icap_* of host.toml (the loader) and the block partition of both; resid8: a core block of the shared app, not in host.toml
         self.assertEqual(sorted(n for n in by_name if n not in hblocks), sorted(absent_in_host))
         for n, b in by_name.items():
             if n in absent_in_host:
@@ -1869,6 +1869,9 @@ class ExampleCore(unittest.TestCase):
                 self.assertLessEqual(b["size"], hblocks[n]["size"])
                 self.assertEqual(by_name["drive_wd"]["address"], b["address"] + b["size"])
                 self.assertLessEqual(by_name["drive_wd"]["address"] + by_name["drive_wd"]["size"], hblocks[n]["address"] + hblocks[n]["size"])
+            elif n == "ident":      # host.toml: the whole page of trx_io (layer 2's), the registers at the offsets of shared.toml's
+                self.assertEqual(b["address"], hblocks[n]["address"])
+                self.assertEqual([(p["name"], p["offset"], p["width"], p["dir"]) for p in b["property"]], [(p["name"], p["offset"], p["width"], p["dir"]) for p in hblocks[n]["property"]])
             else:
                 self.assertEqual((b["address"], b["size"]), (hblocks[n]["address"], hblocks[n]["size"]), n)
             self.assertEqual(b["owner"] != hblocks[n]["owner"], n in owner_core_in_host, n)

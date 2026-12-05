@@ -85,7 +85,9 @@ dma_bus: host/sim/dma_bus host/sim/usb/unisim_sim.vhd @bt_vhdl @gideon
 vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
-hdmigeom: cores/vc20/sim cores/vc20/rtl host/vic_scaler.v host/pal_ram.v
+hdmigeom: cores/vc20/sim cores/vc20/rtl cores/vc20/mono/host/vic_scaler.v cores/vc20/mono/host/pal_ram.v
+# T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
+ti99: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
@@ -156,13 +158,29 @@ atari_disk_slow: @a8disk
 nes: cores/nes
 nes_maps: cores/nes
 nes_l2: cores/nes
-av_retime: cores/nes cores/snes/trx/av_retime.v cores/neogeo/trx/av_retime.v cores/zxnext/trx/av_retime.v cores/amiga/rtl/trx/av_retime.v cores/amiga1200/rtl/av_retime.v
 nes_padswap: cores/nes
+snes_avscan: cores/snes/sim cores/snes/mono/host cores/snes/mono/build_mono.tcl cores/snes/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+nes_avscan: cores/nes/sim cores/nes/mono/host cores/nes/mono/build_mono.tcl cores/nes/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+zx_avscan: cores/zx/sim cores/zx/mono/host cores/zx/mono/build_mono.tcl cores/zx/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+zxnext_avscan: cores/zxnext/sim cores/zxnext/mono/host cores/zxnext/mono/build_mono.tcl cores/zxnext/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+cpc_avscan: cores/cpc/sim cores/cpc/mono/host cores/cpc/mono/build_mono.tcl cores/cpc/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+c264_avscan: cores/c264/sim cores/c264/mono/host cores/c264/mono/build_mono.tcl cores/c264/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+neogeo_avscan: cores/neogeo/sim cores/neogeo/mono/host cores/neogeo/mono/build_mono.tcl cores/neogeo/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+pet_avscan: cores/pet/sim cores/pet/mono/host cores/pet/mono/build_mono.tcl cores/pet/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+amiga_avscan: cores/amiga/sim cores/amiga/mono/host cores/amiga/mono/build_mono.tcl cores/amiga/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+amiga1200_avscan: cores/amiga1200/sim cores/amiga1200/mono/host cores/amiga1200/mono/build_mono.tcl cores/amiga1200/mono/core.toml host/sim/avrgb/run_rq.sh host/sim/avrgb/tb_avrgb_rq.v cores/common/av_port.v
+amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
+amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
+amiga_fbstall: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
+amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh
 c64u_sock: cores/c64u host/i2s_out.v
 c64u_dp_arb: cores/c64u/sim cores/c64u/c64u_dp_arb.v
 c64u_pktport: cores/c64u/sim cores/c64u/pktport_core_c64u.v cores/c64u/udp_stream_c64u.v cores/c64u/udp_audio_c64u.v cores/c64u/stream_mux_c64u.v host/sim/pktport/tb_pktport.v host/pktport_host.v host/udp_stream.v host/udp_audio.v host/stream_mux.v
+# T281: the ColecoVision benches read cores/coleco (rtl, sim) and nothing of the host
+coleco_pad: cores/coleco/sim cores/coleco/rtl
+coleco_boot: cores/coleco/sim cores/coleco/rtl
 # T89: the Apple //e benches read cores/apple2 (rtl, sim, asm), the assembler wrapper and the contract version; nothing of the host
 @apple2 = cores/apple2 tools/64tass.sh contract/VERSION
 apple2_clk: @apple2
@@ -269,6 +287,7 @@ c128_cold: @c128
 c128_phase: @c128
 c128_chr: @c128
 c128_regs: cores/c128 :(exclude)cores/c128/mono
+c128_pot: cores/c128/sim vendor/icepi cores/c64u/c64_redip_sid_pot.v cores/c128/pot_port.v
 @neogeo = cores/neogeo :(exclude)cores/neogeo/mono :(exclude)cores/neogeo/core.toml
 neogeo_mover: @neogeo
 neogeo_p68k: @neogeo
@@ -281,6 +300,7 @@ neogeo_pad: @reads
 neogeo_pixw: @neogeo
 c128_variant: cores/c128/mono/core.toml cores/c128/mono/build.sh cores/c128/mono/build_mono.tcl cores/c128/mono/top.v cores/c128/sim/run_variant.sh
 c128_avout: cores/c128/mono/c128_avout.v cores/common/av_port.v cores/common/av_guard.v cores/c128/sim/run_avout.sh cores/c128/sim/tb_c128_avout.sv cores/c128/mono/host/pal_ram.v
+c64scpu_avout: cores/c64scpu/mono/c64scpu_avout.v cores/common/av_port.v cores/common/av_guard.v cores/c64scpu/sim/run_avout.sh cores/c128/sim/tb_c128_avout.sv cores/c64scpu/mono/host/pal_ram.v
 c128_nonet: cores/c128/sim/nonet cores/c128/mono/core.toml cores/c128/mono/host/ultimate_sys.vhd cores/c128/mono/top.v cores/c128/mono/host/gideon_vhdl.tcl :(glob)cores/c128/mono/host/*.vhd @gideon cores/common/drive_l2.vhd cores/common/drive_mem.vhd cores/common/drive_unit.vhd host/sim/usb/unisim_sim.vhd host/sim/usb/tl_string_util_pkg.vhd
 amiga1200_motorled: cores/amiga1200/sim/motorled cores/amiga1200/rtl/minimig.v cores/amiga/layer2_amiga.v cores/amiga1200/mono/build_mono.tcl
 amiga1200_bling: cores/amiga1200/sim/bling cores/amiga1200/mono/host/bling_io.v cores/amiga1200/mono/host/top.v
@@ -292,19 +312,23 @@ atari_led: @reads
 ddt_novic_pix: cores/ddt_novic cores/ddt_mandel/trx cores/ddt_mandel/sim host/mem/ovl_font8.mem
 ddt_novic_pins: cores/ddt_novic/layer2_ddt_novic.v cores/ddt_mandel/sim/run_pins.sh tools/check_layer2_pins.py host/top.v
 avrgb: host/sim/avrgb host/av_rgb.v cores/common/av_port.v host/pix_layer.v host/ddr2_port.v host/sim/mig_ui_model.v
+avrgb_rq: host/sim/avrgb host/av_rgb.v cores/common/av_port.v
+avrgb_rate: cores/nes/sim cores/nes/mono/host
 avport: ci/sim_iv.sh host/sim/avport/tb_av_port.v cores/common/av_port.v
 avguard: ci/sim_iv.sh host/sim/avport/tb_av_guard.v cores/common/av_guard.v cores/common/av_port.v
 hdmi_out: host/sim/hdmi_out host/sim/mig_ui_model.v host/hdmi_out.v host/av_rgb.v cores/common/av_port.v host/hdmi_timing.v host/mode_req.v host/cdce_mode.v host/tmds_rep.v host/vic_scaler.v host/pal_ram.v host/overlay.v host/pix_layer.v host/c64_text.v host/dfx_decouple.v host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi
 vicscale: host/sim/vicscale host/hdmi_timing.v host/vic_scaler.v host/pal_ram.v host/hdmi_modes.vh
 diag_probe: cores/diag/rtl/probe.v cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_cap.v cores/diag/rtl/diag_pinrom.v cores/diag/rtl/diag_pintab.vh cores/diag/rtl/pins.toml tools/diag_pins_gen.py cores/diag/sim/tb_probe.v cores/diag/sim/probe/run.sh
 diag_pins: cores/diag/rtl/diag_pads.v cores/diag/sim/tb_pads.v cores/diag/sim/unisim_stub.v cores/diag/sim/pins/run.sh cores/diag/mono/top.v cores/diag/mono/layer2_diag.v cores/diag/mono/host/pins.xdc cores/diag/rtl/diag_pintab.vh cores/diag/rtl/diag_pinrom.v cores/diag/rtl/pins.toml cores/diag/mono/diag_dgin.vh tools/diag_pins_gen.py
-diag_co: cores/diag/rtl cores/diag/sim/tb_co.v cores/diag/sim/co cores/diag/sd/tests cores/diag/app/lib cores/diag/app/gateware.toml cores/diag/app/tests/diag_co.cc cores/diag/app/tests/diag_engine.h tests/coreapp/fakes.h coreapp/src app/loaders app/video app/lib/cbm1541 host-app/software/hostapp host-app/software/io/c64
+diag_co: cores/diag/rtl cores/diag/sim/tb_co.v cores/diag/sim/co cores/diag/sd/tests cores/diag/app/lib cores/diag/app/gateware.toml cores/diag/app/tests/diag_co.cc cores/diag/app/tests/diag_engine.h tests/coreapp/fakes.h coreapp/src app/loaders app/video app/lib/cbm1541 host-app/software/io/c64
 diag_avenc: cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/av/c128_yc_ref.v cores/diag/sim/tb_avenc.v cores/diag/sim/avenc/run.sh
 diag_avregs: cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/tb_avregs.v cores/diag/sim/avregs/run.sh cores/diag/rtl/diag_pinrom.v
 diag_avmap: cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_avout.v cores/diag/rtl/diag_yc.v cores/diag/sim/tb_avmap.v cores/diag/sim/avmap/run.sh cores/diag/rtl/diag_pinrom.v
+diag_pot: cores/diag/rtl/pot_meas.v cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_pinrom.v cores/diag/rtl/diag_pintab.vh cores/diag/sim/tb_pot.v cores/diag/sim/pot/run.sh
+diag_hdmiaudio: cores/diag/mono/host/hdmi_enc cores/diag/mono/host/aud_mon.v cores/diag/mono/host/hdmi_modes.vh cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_pinrom.v cores/diag/sim/tb_hdmiaudio.v cores/diag/sim/tb_audregs.v cores/diag/sim/hdmiaudio/run.sh vendor/icepi/hdmi/audio_info_frame.sv vendor/icepi/hdmi/source_product_description_info_frame.sv
 c1541leds_c128: cores/c1541 cores/c128/layer2_c128.v cores/c128/mono/top.v
 c1541leds_c264: cores/c1541 cores/c264/layer2_c264.v cores/c264/mono/host/top.v
-c1541leds_vc20: cores/c1541 cores/vc20/layer2_vc20.v host/top.v
+c1541leds_vc20: cores/c1541 cores/vc20/layer2_vc20.v cores/vc20/mono/host/top.v
 
 # T182: the C64SCPU boot bench reads cores/c64scpu (its sources and bench), the icepi and c64u files the core reads in place, and the program tools
 c64scpu_base: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_test.py tools/c128asm.py cores/nes/sim/ddr2c_model.v
@@ -330,3 +354,5 @@ c64scpu_tmds_rep: cores/c64scpu/sim/hdmi/run_one.sh cores/c64scpu/sim/hdmi/tb_tm
 c64scpu_scaler: cores/c64scpu/sim/hdmi/run_scaler.sh cores/c64scpu/sim/hdmi/tb_scaler.v cores/c64scpu/mono/host/vic_scaler.v cores/c64scpu/mono/host/pal_ram.v cores/c64scpu/mono/host/hdmi_timing.v cores/c64scpu/mono/host/scpu_hdmi_modes.vh
 c64scpu_text_geom: cores/c64scpu/sim/hdmi/run_text.sh cores/c64scpu/sim/hdmi/tb_text_geom.v cores/c64scpu/mono/host/c64_text.v cores/c64scpu/mono/host/pal_ram.v cores/c64scpu/mono/host/hdmi_timing.v cores/c64scpu/mono/host/scpu_hdmi_modes.vh
 c64scpu_hdmi_out: cores/c64scpu/sim/hdmi/run_hdmi_out.sh cores/c64scpu/sim/hdmi/tb_hdmi_out.v cores/c64scpu/sim/hdmi/models.v cores/c64scpu/sim/hdmi/mig_ui_model.v cores/c64scpu/mono/host/hdmi_out.v cores/c64scpu/mono/host/hdmi_timing.v cores/c64scpu/mono/host/mode_req.v cores/c64scpu/mono/host/cdce_mode.v cores/c64scpu/mono/host/tmds_rep.v cores/c64scpu/mono/host/vic_scaler.v cores/c64scpu/mono/host/pal_ram.v cores/c64scpu/mono/host/overlay.v cores/c64scpu/mono/host/pix_layer.v cores/c64scpu/mono/host/c64_text.v cores/c64scpu/mono/host/dfx_decouple.v cores/c64scpu/mono/host/scpu_hdmi_modes.vh cores/c64scpu/mono/host/hdmi_enc vendor/icepi/hdmi cores/c64scpu/mono/host/mem
+defender: cores/defender/sim cores/defender/rtl cores/defender/layer2_defender.v
+defender_pins: cores/defender/layer2_defender.v cores/defender/sim/run_pins.sh tools/check_layer2_pins.py host/top.v

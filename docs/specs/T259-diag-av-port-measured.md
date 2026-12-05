@@ -155,6 +155,10 @@ Scenario: S6 fits
 | S11 | P7 | app test: the menu bit (0x4F0A b4) is set while the menu is shown and cleared when the layer goes back to the core, with the mode kept | `tests/` |
 | S12 | D24 | bench: a machine that stalls (NES-like without catch-up: light, heavy, a two-field pause; Amiga-like with catch-up and lost ticks; the small distributed ring of the SNES and Neo Geo): every output line has the replay's length, the samples come out complete and in order, blank lines only before the stream's vsync, the replay starts again after a pause | `ci/sims.txt` (`cores/nes/sim/run_retime.sh`) |
 | S13 | D24 | board: the NES, SNES, Neo Geo and ZX Next scrolling without sideways lines, the A500 and A1200 game picture steady (no black, no flashing), RGB and composite, the Sony and the 1702 | board |
+| S15 | D30 | bench per core: the core's `av_rgb.v` copy with the core's real buffer values (address, size, stride, format, as its app writes them) and its frame rate: every request inside the shown buffer, every output line nominal, 3 / 6 broad lines, the standard by the rate; the old retimer path gone or unused |
+| S16 | D30 | build: every changed core routes (the pipeline's bitstream job), LUT/FF/BRAM per core against its last green run; the Neo Geo fits or D26 stands, with the report line |
+| S17 | D30 | board (Rick, the 1702; Alex, the Sony): SNES, NES, A500, A1200, CPC, C264, ZX, ZX Next, PET, Neo Geo (if built) show the game picture steady in S-Video and composite; the menu over it and back |
+| S18 | D32 | bench: `av_rgb.v` with the setting Auto / NTSC / PAL at 50 Hz and 60 Hz: av_port's colour system as set (Auto = the old rule), nothing else of the signal changes; app unit: the row writes the bits, per core, Auto by default; board (Rick, the 1702): CPC, C264, A1200 in colour with NTSC |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -325,6 +329,56 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
 - **D26 (Alex, 2026-11-30, after the 4096 ring did not fit, translated: "Ok, then the NeoGeo core gets a note that NO A/V is
   possible, and that's it").** The Neo Geo has no A/V output: a note in the manual (11.16.5) and on the wiki's Cores page; S13 for
   the Neo Geo is closed by this decision, not by a board pass. The gateware stays as built (the 2048 ring).
+- **D27 (Alex, 2026-12-01, to PR #205, translated: "Yes, of course. Rick is in California, he knows and sees what works and is right" -
+  "If it does not work 100 % in the C128, then all cores and the host have it too" - "But first the focus on the two and the C128").**
+  D8 is amended: the System Mode NTSC-50 goes out on the A/V port with the NTSC colour subcarrier (an NTSC-only set such as the 1702
+  shows PAL colour in black and white); PAL stays PAL. First the C128 (#205, and #204: 6 serrated vsync lines at 60 Hz), both from
+  Rick's board results; the other cores and the host follow once the C128 is confirmed.
+- **D28 (Alex, 2026-12-01: "Ja gerne", to: the host's three open points go into 0.3.1 together with the `.txp` of T271).** The host part
+  of T259 is built for 0.3.1, right after 0.3.0: (1) the host menu's right edge on the TV (`host/av_rgb.v`, window dots 91-491 of 504,
+  board 11-29), (2) the Apple IIe's distorted picture with the host File Browser's foot showing through (the host scan-out), (3) D27 in
+  the host (NTSC-50 with NTSC colour, 6 serrated vsync lines at 60 Hz) once Rick confirms the C128. Host changes: the host pin with
+  Alex's OK, a new host bitstream; every core's copy of `av_rgb.v` follows.
+- **D29 (Alex, 2026-12-01, translated: "A/V out is 0.3.0 ... so we fix 0.3.0 first"; supersedes D28's release).** The A/V fixes go
+  into 0.3.0 final, not 0.3.1: D27 in every place that makes its own sync (the C64SCPU's `c64scpu_avout.v`, the host's `av_rgb.v` and
+  every core's copy of it, the NTSC-50 colour where a core offers that System Mode), the host menu's right edge and the Apple IIe's
+  picture (D28 points 1 and 2), and `cores/common/av_port.v`'s comments on D8. The `.txp` of T271 stays in 0.3.1 (T271 D6).
+- **D30 (Alex, 2026-12-01, after Rick's first look at all 18 cores on a 1702 - CPC, C264, A1200 black and white, the SNES moving
+  sideways, the A1200 "aberrations" - translated: "Good, then I decide that we do it that way. Rebuild!").** The game picture of every
+  large core other than the C128 and the C64SCPU goes to the A/V port through the frame buffer, not through the machine's raster: the
+  core's copy of `av_rgb.v` scans out the buffer the HDMI path shows (the core's pixel writer `*_pixw.v` / `amiga_fb.v`), at all times,
+  game and menu, with its own raster (the host's: 312 / 263 lines, the nominal line per System Mode clock, 3 / 6 broad lines, the window
+  of D22, the colour system of D8 and D27). The cores: amiga, amiga1200, c264, cpc, nes, snes, neogeo, pet (already so), zx, zxnext.
+  Supersedes for them the D8 amendment of 2026-11-27 (the analogue output carries the machine's own raster), D21's "the native raster
+  stays the game's picture" and D24's retimer (it goes where the scan-out replaces it). Accepted with the decision: one frame of delay;
+  where the machine's rate is not exactly 50 / 60 Hz a frame is shown twice or dropped now and then (SNES 60.1 Hz about every 10 s, PAL
+  Amiga 49.92 Hz about every 13 s); the Amiga's interlace goes out as one field (two lines averaged, as the host menu's tall source);
+  31 kHz modes reach the TV as 15 kHz. The output standard is 50 Hz or 60 Hz by the machine's rate (std 0, as the host does for a
+  frame-buffer core). The Neo Geo: D26 stands unless the scan-out fits where the 4096 ring did not (the retimer's room comes free); the
+  build says which. The C128 and the C64SCPU keep their VIC raster (D27, board-proven on the 1702).
+  Amended the same day (Alex, translated: "agents per core, including your review" and "when one is at the Amiga:
+  https://github.com/Jondalar/TRX64U-MultiCore/discussions/172"): one agent per core, each result reviewed before it is merged; the Amiga
+  agents take discussion #172 with them (Workbench 640x512 and 320x512 interlace flicker on HDMI, Stocko1): the frame buffer holds both
+  fields woven into one frame, so HDMI shows the 512 lines steady and the A/V scan-out averages two of those lines into one.
+- **D31 (Alex, 2026-12-01, after the D29 run went red on timing in the Amiga and the host - the same HDMI paths the PET missed in P7 -
+  translated: "Yes, before we iterate around for hours - do it cleanly once?!").** The 150 MHz HDMI paths that start at the mode's static
+  values are fixed once for every build, not per core when one goes red: (1) one procedure in `tools/vivado_lib.tcl` gives the static
+  mode registers of `hout/mtim` two clocks (they change only while `rst` is high; the generator starts 9 clocks after it falls), with a
+  guard that stops the build if fewer than 20 registers match; `host/build.tcl` and every large core's `build_mono.tcl` call it (the
+  PET's own copy of P7 and the Amigas' of D29 go); (2) a path that does not start at those registers (the host run of 4c1e03ba: the
+  overlay's `y0` / `vy` compare into `line_on` / `started`) gets a register stage in the file and every copy, proven unchanged by its bench.
+- **D32 (Alex, 2026-12-01, translated: "God, yes! Please. At least try to output a proper picture in every core." - after the
+  coordinator had promised with D30 that the frame buffer frees the colour system from the rate, and then built D30 with D8's colour
+  rule unchanged, so the CPC, C264 and A1200 stayed black and white on an NTSC set).** The A/V colour system is a setting of its own,
+  independent of the rate, for every picture that comes out of `av_rgb.v`: the host (its menu and the DFX cores apple2, atari800,
+  vc20), the PET and the D30 large cores. Values: Auto (D8 and D27 as before: PAL at 50 Hz, NTSC at 60 Hz and for the System Mode
+  NTSC-50), NTSC (every raster in NTSC colour: a 50 Hz raster goes out as NTSC-50, the signal Rick's 1702 showed in colour and steady,
+  D27 board), PAL (every raster in PAL colour). The rate stays the machine's (D8); only the colour system is chosen. Default Auto. A row
+  of the core app's A/V settings (generic, the core's TOML; no per-core C, T192 D24) and of the host's, stored per core. The C128 and the
+  C64SCPU keep their own A/V path and their System Mode (NTSC-50 already gives NTSC colour there). Built on `t259-d30` before its
+  first push, so the pipeline builds once.
+- **D33 (coordinator, 2026-12-05; Alex may reverse; after Rick's pass of the host menu on a 1702, package `43c44afd`): the host menu's A/V raster follows the host's System Mode; a started core gets std 0 again.** The host app writes 0x4F0A b3:2 = 1 (50 Hz) for the System Modes PAL-50 and NTSC-50 and 2 (60 Hz) for NTSC-60 and PAL-60 as soon as a host picture is up (`hostvideo.cc av_std`, rewritten after every applied mode); before the first picture and from `hv_av_core()` (called in `host_core.cc` before `before_jump` of every core start, gateware and legacy path) it writes 0, as before. App only, no gateware. Cause and proof: §5 "2026-12-05".
+
 
 ### Open questions for Alex
 
@@ -845,3 +899,398 @@ run again on integration: about 3.5 h on the GitHub runner (zxnext_mem_a 4155 s,
 cancelled at 09:56 with 5 of 13 PASS, nothing cached). Alex, asked whether #191 and #188 wait for them (translated): "proceed that way" - merge
 without waiting; the benches finish on integration (run 46401299922) and their result is recorded here afterwards. Not checked before the
 package: 8 of the 13 ZX Next benches on this tree; the ZX Next itself ran on the board in S13.
+
+### D27 board, 2026-12-01 (Rick, a Commodore 1702, PR #205 + #204, `c128.cor` `0b888569`, built from `24baaff3`)
+Rick (#205, 11:24 UTC): "Tested and NTSC-60, NTSC50, PAL60 look great! PAL-50 in black and white, as expected on my NTSC 1702." Eleven
+photos in the PR; the last two compare Commodore's 1.2.1 firmware with the C128 core in GO64 mode. So on an NTSC-only set: NTSC-50 now in
+colour (was black and white), NTSC and PAL-60 stand still with 6 serrated vsync lines (#204), PAL unchanged (an NTSC set cannot decode it).
+This confirms D27 for the C128; the host and the other cores follow (D28 for the host, 0.3.1).
+
+### D29 build (2026-12-01, on t259-d27, from integration `533aec72f`)
+
+| Item | Change | Evidence |
+|---|---|---|
+| C64SCPU | `cores/c64scpu/mono/c64scpu_avout.v`: `VL` (3 / 6 serrated vsync lines) and `ntsc` (NTSC subcarrier for NTSC, PAL-60 and NTSC-50; the scan-out path `x_v60 \|\| vmode == 3`), the C128's two changes (#204, #205) with this core's header | `sh cores/c64scpu/sim/run_avout.sh` (new, the C128's `tb_c128_avout.sv` with this core's module name; `ci/sims.txt` `c64scpu_avout`): against the unchanged file `FAIL tb_c64scpu_avout: 3040 checks failed` (`M1`, `M2`: `6 serrated lines per frame (got 3)`; `M3`: burst frequency and `NTSC burst does not move`); with the change `M0 PAL ... 0 failed`, `M1 NTSC ... 0 failed`, `M2 NTSC ... 0 failed`, `M3 NTSC ... 0 failed`, `PASS run_avout` |
+| Host scan-out | `host/av_rgb.v`: `VL` and `vs_l = ly < VL` (3 broad lines at 50 Hz, 6 at 60 Hz); av_port's `.v60` is `s60 \|\| vmode == 3` (PORT 1: the host, the PET, so the DFX cores' picture too); PORT 0 keeps `x_v60` = the raster's rate (a core that offers NTSC-50 adds it in its own top, as the C128 and the C64SCPU do) | `host/sim/avrgb`: new checks (the run of broad lines per frame, `av_port`'s `pal` per phase, the window's place in microseconds per System Mode clock); see the run lines below |
+| Copies | `cores/{amiga,amiga1200,c128,c264,c64scpu,cpc,nes,snes,zx,zxnext}/mono/host/av_rgb.v` = `host/av_rgb.v` unchanged; the PET's and the Neo Geo's merged (their `ram_style = "distributed"` lines kept); every `FROM` says so | `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; yosys `read_verilog -sv`, `hierarchy`, `proc`, `check -assert` clean for the host file (PORT 1 and 0), the PET's and the Neo Geo's |
+| `av_port.v` | the header and the `v60` port comment say D27: the input is the colour system | comments only; the host pin moves (it lists the file) |
+| Host pin | `tools/host_pin.sh --update`: `host/av_rgb.v` and `cores/common/av_port.v` moved (2 of 334 files) | `tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)` |
+
+Item 3 (the host menu's right edge): the board of 11-29 (`main-d15ba01a`, window dots 91-491 of 504) is the build before D22; D22 (`54b4106f0`) already made the window 1440 sys_clk centred 36.1 us after the sync's edge, and `host/av_rgb.v` has had it since. The bench now checks the window's place in time for the four System Mode clocks and both standards: 13.2 - 58.9 us (PAL clock), the end at least 1.5 us before the line's end and below the 60.5 us the Sony shows; no further change of the window. Board: a build with D22 (the host bitstream) on the Sony is still to be looked at.
+
+Item 5 (every other core's A/V path; no change in their code): only the C128 and the C64SCPU offer the System Mode setting (`cores/{c128,c64scpu}/app/desc.toml`, the callers of `video_format` are their `set_sysmode` and the diag core's A/V panel), so only they can run NTSC-50 (vmode 3); for every other large core `vmode` stays 0 and the colour system is the raster's rate.
+
+| Core | Offers NTSC-50 | `v60` of its `av_port` (raster) | Change |
+|---|---|---|---|
+| C128, C64SCPU | yes | `ntsc` (vmode 1, 2, 3); scan-out path `x_v60 \|\| vmode == 3` | done (C128 #205, C64SCPU above) |
+| C264 (`c264_avout.v:39`) | no | `v60 <= ln < 288` (lines of a field) | none |
+| CPC (`cpc_avout.v`), ZX (`zx_avout.v`), ZX Next (`zxnext_avout.v`) | no | `v60 <= ln < 288` | none |
+| Amiga, Amiga 1200, NES, SNES, Neo Geo (`mono/host/top.v`, `av_v60 <= av_lines < 10'd288`) | no | the raster's line count | none |
+| PET (`av_rgb` PORT 1 inside) | no | `s60` of the scan-out | none (the copy takes D29 with the file) |
+| Host, DFX cores | not offered by the host app; the rule is in the file | `s60 \|\| vmode == 3` | done |
+
+LUT / FF effect, from the code (not from a build): the host and every copy gain a 9-bit constant select (`VL`) and a 2-input OR into `av_port`'s `v60` (`pal` is a register that already existed): a few LUT, no FF, no BRAM, no DSP. The C64SCPU copies the C128's three-line change (`VL`, `ntsc`, the OR): the same. `av_port.v` is comments only.
+
+Bench `sh host/sim/avrgb/run.sh` (iverilog, about 55 min on the Mac, niced) on the changed file: `PASS avrgb: 12 frames, 3448 hsyncs, 136 broad pulses, every sample of 12 phases (50/60 Hz in all four System Modes, 3 / 6 broad lines, the colour system, ...)`, `window geometry: centred 36.1 us after the sync, in 11.5 - 60.5 us, 1.5 us before the line's end, in all four System Modes and both standards`, every phase `0 errors`. The same bench against the unchanged `host/av_rgb.v` (`+only=9`, `+only=12`): `FAIL 3 broad vsync lines, want 6` (60 Hz, vmode 3) and `FAIL phase 12: av_port pal = 1, want 0 (60 Hz 0, vmode 3)` (NTSC-50 at 50 Hz went out as PAL).
+
+Item 4 (the Apple IIe through the host scan-out, D28 point 2): the S bend is the line length of 11-29 (a 60 Hz raster on the PAL clock, 3.7 % long: the Apple's own raster, `a2_core.vhd:550-572`, is 65 x 8 dots x 4 clocks x 263 lines, so `py_max` = 262 and `s60` = 1); D22's `HT4` table (`host/av_rgb.v:95-96`, 2004 sys_clk at 60 Hz on the PAL clock) is the fix and is in the tree; no board look since. The File Browser's foot below the picture is NOT explained by reading, no fix made. What was read and ruled out: a 560 x 384 source goes out as 192 rows (`two_n`, `f_rows`, `f_top`, `host/av_rgb.v:127-139`) and every window line outside them is black (`row_on`, `de` low), the buffer is fetched with the layer's own `c_h`, `c_stride`, `c_show` latched together at line 3 (`:144`), and `Video::write_set` (`coreapp/src/video.cc:10-35`) gives the layer 560 x 384 stride 1120. Candidates, none proven:
+1. `c_show` follows PX_FRONT and PX_BACK at once (`host/av_rgb.v:78-79`), the HDMI path flips at its next frame start (`host/pix_layer.v:390-400`); a layer set the scan-out does not take as the HDMI does, in the frames after a core start or a menu close, would show the buffer the app has named but the HDMI has not yet taken.
+2. Buffer 3 of the ring is not blanked: `Video::init` skips a buffer that ends beyond the app's window (`coreapp/src/video.cc:284`; the Apple's buffer 3 starts at 0x02000000), so it holds what the DDR2 held before (the host menu's pictures are in the same DDR2) until the core has written four frames; a stale 960 x 540 menu picture read with stride 1120 would not look like an intact foot, so this is the weaker one.
+3. `s60`, `ACT`, `VA0`, `FIT` and the line lengths follow `py_max` live, not per frame (`host/av_rgb.v:90`, `:90`, `:103`), so a standard change mid-frame (the host app's `r_std`, a core start) gives one odd frame; not a persistent foot.
+What would decide it: a board photo with the Apple IIe running for some minutes (is the foot there in the steady state?) and a `c_show` / `c_h` / `c_stride` readout; or a bench with the app's real sequence (`PX_CTRL` off, `PX_FRONT`, `PX_SIZE`, `PX_STRIDE`, `PX_CTRL` on, then `PX_BACK` per frame) in `host/sim/avrgb` against `pix_layer.v`'s flip.
+
+Item 4, request bench (2026-12-01): `sh host/sim/avrgb/run_rq.sh` (`tb_avrgb_rq.v`, the real `host/av_rgb.v` and `av_port.v`, a fake fetcher that answers every request; about 2.5 min a case, `ci/sims.txt` `avrgb_rq`). Sequence as `Video::write_set` (`coreapp/src/video.cc:10-35`) and `Video::poll` (`:340`) make it, `desc.toml` values: the host menu (960 x 540, stride 1920) first, then `PX_CTRL` off, `PX_KEY`, `PX_FRONT` = buffer 0, `PX_SIZE` 560 x 384, `PX_STRIDE` 1120, three more commits, `PX_CTRL` on, then `PX_BACK` through the ring `0x01D00000 + n x 0x100000` (n = 1, 2, 3, 0 ...) at a phase drifting across the frame. Every request must lie in [shown buffer, + 384 x 1120), its row width within the stride, the shown buffer one of the four, 192 requests a frame. Result: `PASS std 1 vmode 0: 1920 requests, 10 frames, 0 errors`, `std 2 vmode 0` (2304 requests, 12 frames), `std 0 vmode 0`, `std 2 vmode 1`, `std 0 vmode 3` (std 0 = the Apple's 263 x 2080 raster after the menu's 312 x 2016): 0 errors. So `av_rgb.v`'s vertical path does not read past the source's last row for the Apple (560 x 384 is `two_n` with 192 rows, not the fit case: `hs_n` 192 <= `FIT`; the last request reads lines 382 / 383) and the first candidate of the list above, a read beyond `c_h`, is NOT the cause; no change to `host/av_rgb.v`. Not run: the fit path's own range (the menu at 60 Hz, 540 -> 224 rows, steps 2 / 3) is not checked by this bench (it checks the Apple config only). Candidate 1 (`c_show` at once) by reading: `a2_pix.vhd:281-286` names a buffer in `latest` only after its last line is acknowledged, and `Video::poll` writes `PX_BACK` from `latest`, so the A/V path shows a finished buffer; the foot is still unexplained. What is left: candidate 2 (buffer 3 at `0x02000000` not blanked by `Video::init`, `video.cc:284`) and the board readout of `c_show` / `c_h` / `c_stride`.
+
+### D29 build: the Amiga's timing (2026-12-01)
+Pipeline run 46668041090 (4c1e03ba, builder run 3387): `large:amiga` red on timing, `Post Routing Timing Summary | WNS=-0.289 | TNS=-13.561`,
+every pass -0.289 ns; the worst path `hout/mtim/yact0_reg[4]` -> `hout/hdmi_enc/true_hdmi_output.packet_picker_inst/audio_sample_word_packet_reg[2][0][1]/CE`
+(pix_mmcm 6.667 ns, 8 levels, 4 CARRY4, route 60 %) - the HDMI encoder, untouched by D29 (the scan-out's copy moved the placement), the same
+path the PET missed in P7. The fix is the PET's: the static mode registers of `hout/mtim` get two clocks (`set_multicycle_path -setup 2 /
+-hold 1`, a guard if fewer than 20 match) in `cores/amiga/mono/build_mono.tcl` and `cores/amiga1200/mono/build_mono.tcl`. The Amiga copy of
+`hdmi_timing.v` (FOLLOW = 1, T188 D3) assigns these registers only from `m`, which changes only while `rst` is high, as the host's.
+
+### D31 build (2026-12-01)
+
+**1. `trx_mtim_static` (`tools/vivado_lib.tcl`).** One procedure replaces the PET's and the Amigas' inline blocks. It takes every sequential
+cell `<prefix>/(m|row|vic|gear|hact|vact|hpol|vpol|rate|hfp|hs0|hs1|xact0|htot_m1|vfp_r|vs0|vs1|yact0|vtot_m1|sy_e|ey_e|sx_e|fw_m1)_reg*`
+(`prefix` = `hout/mtim`), prints the count, stops the build if fewer than 20 match, and sets `-setup 2` / `-hold 1` from them. Count to
+expect: one cell per bit, about 330 before Vivado trims (m 4, row 105, rate 32, the porches, origins and totals 11-13 each, sx_e / fw_m1 13);
+not measured, no Vivado run here: the first run prints it (`=== T259 D31: N static mode registers of hout/mtim get two clocks`).
+
+Proof that the names are static, read in every copy of `hdmi_timing.v` (host and the copies of c264, cpc, diag, nes, pet, snes, zx, zxnext,
+ddt_mandel are byte-identical to `host/hdmi_timing.v` in the lines that assign them; amiga and amiga1200 add `vs0m1` / `vs1m1` and the follow
+logic; c128 and neogeo take `vtot_m1` (neogeo also `htot_m1`, `ey_e`) from `yact0` / `xact0`; c64scpu declares `htot_m1` / `vtot_m1` as
+outputs): `m` is assigned only in `if (rst) m <= mode;`; `row <= hm_row(m)`; `vic gear hact vact hpol vpol` and the porch / origin / total
+registers from `row` (or, in c128 and neogeo, from `yact0` / `xact0`, which come from `row`); `rate` from `m`; `sx_e`, `fw_m1` from
+`xact0`, `gear`, `htot_m1`. The longest chain is m -> row -> xact0 -> htot_m1 / sx_e (neogeo): four registers, so they settle at most
+4 clocks after `m` changed, i.e. after rst fell, and `running` is set in the ninth clock (`wait_n == 8`). No name had to be taken out.
+`vfp_r` is declared and never assigned in the host copy (no cell, no match). Not in the list because they move while the generator runs:
+`ce`, `cx`, `cy`, `hc`, `vc`, `ph`, `de`, `hs`, `vs`, `running`, `aligned`, the Amigas' follow registers (`fe`, `age`, `pad`, `skip`, `cs`, ...); the
+Amigas' `vs0m1`, `vs1m1`, `s_a`, `s_set` are derived from the same row and would qualify but are not matched (no failing path known).
+
+Callers (right after `opt_design -control_set_merge`, `vivado_lib.tcl` is sourced at the top of each): `host/build.tcl`, and the
+`mono/build_mono.tcl` of amiga, amiga1200, c128, c264, c64scpu, cpc, diag, neogeo, nes, pet, snes, zx, zxnext (13). The PET's and the Amigas'
+inline blocks are gone. Not called: `cores/ddt_mandel` - its generator is `hd/mtim` (not `hout/mtim`), `MODE` is the constant 2 which equals
+the register's initial value, so Vivado may fold the registers away and the guard of 20 could stop a build that has no such path; no run of
+it went red on this.
+
+**2. The host's own path (run 46668041090, host stage, -0.189 / -0.201 ns).** `host/overlay.v`: `started` / `line_on` at `cx_in == 32`
+compared `cy_in >= yact0 && cy_in - yact0 == y0` in one clock. Now three registers (`vy_r`, `ge_r`, `hit_r`, `host/overlay.v:163-172`, all
+under `ce`) compute it from `cy_in`, `yact0` and `y0`, which are stable for the whole line (`cy_in` changes at `cx_in == 0`; `y0` settles a few
+pixels after the frame start, `yact0` is static), and `started` / `line_on` read `hit_r` (`:190-192`). The same pixel: the value `hit_r` holds
+at `cx_in == 32` is the combinational value of the old compare. `c64_text.v`'s `line_on` (`act && line_ok && want`) is a three-register AND: no
+change. The 13 copies carry the same lines (only the font paths differ); `tools/check_large_copies.py`: `large-core copies: ok (14 cores)`;
+`tools/host_pin.sh --update` / `--check`: `host pin: the host is unchanged (334 files)`.
+
+Bench: `sh host/sim/ovl_geom/run.sh 0 2 7` (`ci/sims.txt` `ovl_geom`; its `tb_ovl_geom.v` takes the overlay's first and last line and the text's from
+the mode row, `chk(miny[0] == e_y0 ...)`, so `line_on` / `started` decide it). Before: `OVL_GEOM mode 0 PASS` (overlay y 18..557), `mode 2 PASS` (y 0..1079), `mode 7 PASS` (y 90..629). After: the same three PASS lines with the same pixel counts and edges (388800 / 2073600 / 518400 overlay pixels), `OVL_GEOM ALL PASS`. A shifted box fails it: `hit_r`
+compared with `y0 + 1` (mutant, mode 2): `FAIL overlay top edge: 1, expected 0`, `FAIL overlay pixels: 2071680, expected 2073600`, `OVL_GEOM mode 2 FAIL`. Modes 1, 6, 8-11 not run.
+
+### Board 2026-12-01, all 18 cores on a Commodore 1702 (Rick, first look; quoted)
+Rick: "Quick observations, CPC is B&W, stable. 264 is B&W, stable. SNES is beautiful color, but the picture shifts left and right in a bizarre
+way. Amiga1200 is B&W and has some aberrations that are hard to describe. But they all need more observation and the others will have to get
+in line." Testing all 18 cores took about 45-60 minutes; the rest follows "today or tomorrow".
+
+- **CPC, C264, A1200 in black and white: expected, not a fault.** The three run a 50 Hz raster only and offer no System Mode (their
+  `desc.toml` has no NTSC choice); their colour system is the raster's rate (`v60 <= ln < 288` in `cpc_avout.v` / `c264_avout.v`,
+  `av_v60 <= av_lines < 288` in `cores/amiga1200/mono/host/top.v`), so they send PAL, and a 1702 decodes NTSC only (the C128's PAL-50 shows
+  the same, D27 board). Colour on such a set would need an NTSC subcarrier on the 50 Hz raster per core (as the C128's NTSC-50): a new option,
+  not a 0.3.0 fix; not decided.
+- **SNES: colour right (60 Hz = NTSC), the picture moves left and right: a fault, cause open.** The core passes the machine's own sync
+  (`cores/snes/mono/host/top.v:1443-1463`: `l2_av_hs/vs/cs` into `av_port`, `av_guard` LINE_MIN 14000). Needed: a short video (a photo
+  does not show movement) and S-Video or composite.
+- **A1200 "aberrations": a fault, not described yet.** Needed: a video or photos.
+- The other cores: open, Rick's next round.
+
+Peer state of 2026-12-01 (D27 on the other two C64 lines): Kawari (`designs/c64_kawari/av_out.v`) already sends NTSC colour for NTSC-50 and
+makes the full RS-170 vertical block (3 lines equalising, 3 broad, 3 equalising); it changes nothing without a board result. TRX64-Ultimate
+(`designs/c64_basic/av_out.v`, the same block) already sends NTSC colour for NTSC-50 and has made the broad part 6 lines at 60 Hz
+(3 + 6 + 3, commit `f286b9e` on `u24-c64re`, PR #12 there, bench green, no board). Rick was asked (PR #205) to try `trx64u.cor` of
+v0.3.0-rc2 (still 3 + 3 + 3) and `trx64uk.cor` v0.1.0 at NTSC, PAL-60 and NTSC-50: if 3 + 3 + 3 stands on the 1702, the 6 broad lines are not
+needed where the equalising pulses are there.
+
+### D30 build (plan) (2026-12-01, on t259-d30; the common part is built, the per-core work is planned)
+
+**Common part, built on t259-d30 (the coordinator's, not the per-core agents')**
+
+| Item | Change | Why (the code that needs it) |
+|---|---|---|
+| `host/av_rgb.v` | format 2 (32 bit `{x, R, G, B}`, 4 pixels a word) next to format 1: `f_fmt2` (frame latch), `f_n` = ceil(w / 4) or ceil(w / 8), word `pidx[9:2]` or `pidx[9:3]`, lane `pidx[1:0]` or `pidx[2:0]`, the pixel `da[23:0]` as `pix_layer.v`'s `to888` takes it | the A1200's buffer is `bpp = 4` (`cores/amiga1200/app/desc.toml:37`, `Video::fmt()` = 2); before, `f_en` needed format 1 and the port stayed black |
+| `host/av_rgb.v` | parameter `AW` (default 8 here; 7 since the evening's fix below, with `FMT2`): the line RAM pair holds 2^AW words a line (RAM `[0:(2 << AW) - 1]`, index `{a_wa[8], word[AW-1:0]}`); `n_fits` keeps a line of more than 2^AW words off the screen; a word past the pair is dropped | a 720 pixel line in format 2 is 180 words; `pix_layer.v` wrote 128 words a line at most. Block RAM is width bound (128 bit = 2 RAMB36 a RAM), so depth 512 costs no tile; the PET (`AW 7`, 80 words) and the Neo Geo (`AW 6`, 40 words) keep distributed RAM and shrink it instead (instances in their `hdmi_out.v`) |
+| `host/pix_layer.v`, `host/hdmi_out.v` | `a_wa` is 9 bit `{q_pair, wa[7:0]}`, the `!wa[7]` gate of `a_we_a` / `a_we_b` is gone (`wa` is the 8 bit word counter of the line in flight, `a_rq_n` 8 bit) | the fetcher dropped every word from 128 on |
+| Copies | `cores/*/mono/host/{av_rgb,pix_layer,hdmi_out}.v` of the 12 large cores (amiga, amiga1200, c128, c264, c64scpu, cpc, neogeo, nes, pet, snes, zx, zxnext); `av_rgb.v` = `host/av_rgb.v` but the PET's and the Neo Geo's `ram_style = "distributed"` lines; `FROM` of each says so | `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `tools/host_pin.sh --update` then `--check` |
+| Bench | `host/sim/avrgb/tb_avrgb_rq.v` + `run_rq.sh` take a core's copy and values (`AVRGB=`, `PORT=`, `AW=`, `ARGS="+w +h +stride +fmt +front +bstride +nbuf +mhz"`, `CASES="std:vmode ..."`, `OUT=`, `CORE=`), check every request (inside the shown buffer, `n` words = the row, one request per row shown), `f_rows`, the line length by standard and System Mode, the lines of a frame (312 / 263), the broad vsync lines (3 / 6), the window (1440 sys_clk), and with `CORE=` that the core names no `av_retime` / `av_xclk` / `av_guard` / `*_avout` | S15 |
+| Core app | no change: the gateware ignores b4 of 0x4F0A after the per-core change (`mode_req.v` keeps `av_reg[3:0]` as the PET's does), `video_set_av_menu` (`app/video/videomode.cc:281`) stays for the C128 and the C64SCPU, which still use it; the standard bits b3:2 stay 0 (`video_gw_set_av_io`); the layer's registers are the app's own, written for HDMI (`Video::write_set`), which is what the scan-out follows | D24 (T192 / T213): nothing per core in `coreapp/` |
+
+
+
+**The recipe, from the PET (the model)**: `cores/pet/mono/host/hdmi_out.v` (`av_rgb #(.AW(7)) avr` PORT 1: `.r_mode(av_mode)`, `.r_std(av_v60 ? 2'd2 : 2'd1)`, outputs `av_r/g/b/syn_n/fb` to ports of `hdmi_out`), `top.v` (`av_v60` from layer 2, `.av_v60(av_v60)` into `hdmi_out`, the `AVID_*` ports driven by `hout`, `AVID_CLK` ODDR), `mode_req.v` (`av_reg [3:0]`, no `av_menu`), `mono/core.toml` `layer2_extra`. A large core takes the same steps in its own copies:
+
+1. `mono/host/hdmi_out.v`: ports `av_menu`, `av_rmode`, `av_rstd`, `avx_*` out; `av_v60` in and `av_r, av_g, av_b, av_syn_n, av_fb` out; `av_rgb` with PORT 1 (default) and `.r_mode(av_mode)`, `.r_std(av_v60 ? 2'd2 : 2'd1)` (a fixed standard by the machine's rate: the scan-out's own `py_max` measure is not used, `pix_y` of a large core is not a 15 kHz line count). Copy the PET's lines 233-242 and its port list; keep the core's own other lines (the SNES-style copies have the two registered sums at `e_fwm1` / `e_ey`).
+2. `mono/host/mode_req.v`: `av_reg [3:0]`, `av_menu` out, the b4 text out (the PET's copy is the pattern); the register comment says what this copy does.
+3. `mono/host/top.v`: delete `av_menu_c`, `avx_*`, `av_md1/av_md2`, `av_mn1/av_sel`, `av_ok`, `av_guard`, `av_port`, the `l2_av_*` mux and the `AVID_*` words from `av_port`; connect `hout`'s `av_r/g/b/syn_n/fb` to `AVID_R/G/B/SYNCn/FB`; `av_v60` stays a `reg` or `wire` that feeds `hout`; the `AVID_CLK` ODDR stays. Fix the comment of the block (D8 amendment / D21 / D24 words).
+4. Layer 2 (`layer2_<core>.v`, the core's `trx/*_core.v`): the machine-raster outputs go; what stays is the rate: `av_v60` (the machine's raster has fewer than 288 lines from one vertical sync to the next, as `top.v` / `*_avout.v` measure it today). The five cores with the measure in `top.v` (SNES, NES, Neo Geo, A500, A1200) keep `av_hs` / `av_vs` as the machine's raw line and frame syncs (the retimer's input, not its output) and their counter in `top.v`; the four with the measure in `*_avout.v` (ZX, ZX Next, CPC, C264) move its ten lines into `layer2_<core>.v` and keep the port `av_v60`.
+5. `mono/core.toml` `layer2_extra` = what layer 2 now has beyond the contract (`["av_v60"]` as the PET's, or `["av_hs", "av_vs"]`), `mono/build_mono.tcl` reads `$common/av_port.v` and no `av_guard.v`, no `av_retime.v`, no `*_avout.v`; the core's `core_sources.tcl` / `app/rtl_check_sources.tcl` the same; delete the files (`trx/av_retime.v`, `mono/*_avout.v`).
+6. `mono/host/FROM`: one paragraph, what was edited. Comments of every file touched: no D8-amendment / D21 / D24 wording left (the code is the evidence).
+7. Bench: `AVRGB=cores/<core>/mono/host/av_rgb.v CORE=<core> ... sh host/sim/avrgb/run_rq.sh` with the core's values below, through `heavy.sh`; the core's own unit benches that touch the files it changed. No `tools/dev.sh`, no Vivado, no `tools/benches.sh`; `tools/check_large_copies.py`, `tools/check_d24.py`, `python3 tools/check_todo.py`; commit on `t259-d30-<core>` branched from `t259-d30`, own paths only.
+
+**Vertical rule** (the same for all, `host/av_rgb.v`): a source taller than 1.25 x the window (360 rows at 50 Hz, 300 at 60 Hz) goes out as two lines averaged; then, above 272 / 224 rows, fitted by 2 or 3 lines a row; a source up to the window is 1:1 and centred; above it, cropped. Rows shown (`f_rows`, the bench prints it): SNES 224 / 224; NES 224 / 224; Neo Geo 224 / 224; A500, A1200, CPC 270 / 224; ZX 280 / 240 (60 Hz: 20 rows cropped top and bottom); ZX Next 256 / 224; C264 288 / 240 (60 Hz: 24 cropped each side). Frame rates of the machines (mHz, for `+mhz`; from the standard timings, to be confirmed by each agent against the core's `frame_seq` period in its own sim where it has one): SNES / NES 60099 and 50007; Neo Geo 59185; ZX 50080 (48K); ZX Next 50000 (60000 locked to 60); CPC 50080; C264 50125 PAL, 59923 NTSC; A500 / A1200 49920 PAL, 59940 NTSC.
+
+| Core | Game buffer: writer (file:line), registers, format | What changes | Files that go | LUT / RAM estimate | Blocker |
+|---|---|---|---|---|---|
+| SNES | `cores/snes/trx/snes_pixw.v` (writes both fields into one buffer: interlace is already woven there); `cores/snes/app/desc.toml:24-31`: 512 x 448, stride 1024 B, 4 buffers from `0x01900000`, 0x80000 apart; RGB565 (format 1) | steps 1-7. `av_v60` stays `top.v:1445-1456`'s counter on `l2_av_hs/vs`; those two become the PPU's raw syncs (`ax_hs` / `ax_vs`, `snes_core.v:299-309`) | `trx/av_retime.v`, the retimer instance and `av_cs/av_de/av_rgb` ports (`snes_core.v:86-90,299-309`, `layer2_snes.v:259-277`), top.v:1434-1467 block | the ring (about 1000 LUT, distributed, 75 tiles used) and the guard go; the scan-out is already in the build (D21), unchanged in size | none; the copy's line RAMs stay block as built in D21 (the 75 tiles include them); the ring was LUT RAM, so the freed LUT is the number the build shows |
+| NES | `cores/nes/trx/nes_pixw.v`; desc `:25-37`: 256 x 224, stride 512 B, 4 buffers from `0x01D00000` (`nes_regs.v:108`), 0x100000 apart; format 1 | steps 1-7; `av_v60` as SNES (`nes_core.v:272-284`) | `trx/av_retime.v`, `sim/tb_av_retime.v` and `sim/run_retime.sh` stay until the coordinator's last step | ring 8192 x 6 bit in block RAM: 6 tiles free | none |
+| A500 | `cores/amiga/rtl/trx/amiga_fb.v` (T85): 720 x 540, stride 1440 B, 3 buffers from `0x01D00000`, 0x100000 apart, format 1 (`desc.toml:28-41`); today every line goes to two rows, in an interlaced screen each field alone, the odd field one row lower ("bob", `amiga_fb.v` header) = the flicker of #172 | steps 1-7 plus the weave (below) | `rtl/trx/av_retime.v`, `amiga_core.v:89-93,326-332` ports and instance | ring 16384 x 4 bit: 8 tiles free | none |
+| A1200 | `cores/amiga1200/rtl/amiga_fb.v` (its own copy, T136): 720 x 540, stride 2880 B, 3 buffers from `0x04000000`, 0x200000 apart, format 2 (`desc.toml:24-37`, `bpp = 4`); 180 words a row | steps 1-7 plus the weave; needs the common part (format 2, `AW 8`) - done | `rtl/av_retime.v` (and its names in `core_sources.tcl:28,30`), `rtl/amiga_core.v:89-93,339-345` | ring 16384 x 6 bit: 11 tiles free | none |
+| Neo Geo | `cores/neogeo/trx/neo_pixw.v`; desc `:27-39`: 320 x 224, stride 640 B, 4 buffers from `0x01200000`, 0x40000 apart; format 1 | steps 1-7 (`neo_top.v:223-228`: `ax_hs = ~hsync`, retimer on `clk48`); instance `.AW(6)` already set | `trx/av_retime.v`, retimer instance | the ring 2048 x 5 bit (1351 LUT, 832 as RAM, measured 2026-11-30) and the guard go; the line RAMs shrink from 2 x 256 to 2 x 128 entries (AW 6 in this copy, 40 words are used: about 512 LUT as RAM less). Estimate: about 1800 LUT fewer than the last green build (27019 of 32600), so the scan-out fits where the 4096 ring did not | D26 lifts if the build is green and the 75 of 75 tiles hold; the pipeline's build decides, the estimate is from the code and the 2026-11-30 numbers, not a build |
+| ZX Next | `cores/zxnext/trx/zxn_pixw.v`; desc `:24-36`: 640 x 512 (every line twice), stride 1280 B, 4 buffers from `0x01D00000` (`zxn_regs.v:136`); format 1 | steps 1-7; layer 2 keeps `av_v60`, takes the rate measure out of `mono/zxnext_avout.v` | `mono/zxnext_avout.v`, `trx/av_retime.v`, `layer2_zxnext.v:262-268,284,304-309` | ring 8192 x 3 bit: 7 tiles free; the avout's own flops | none |
+| ZX | `cores/zx/trx/zx_pixw.v`; desc `:22-34`: 344 x 280, stride 688 B, 4 buffers from `0x01D00000` (`zx_regs.v:136`); format 1 | steps 1-7; the machine has no retimer: `zx_avout.v` goes | `mono/zx_avout.v`, `layer2_zx.v:260-267,283-306` | the avout's flops, mux and guard | none |
+| CPC | `cores/cpc/trx/cpc_pixw.v`; desc `:23-35`: 720 x 540 (every line twice), stride 1440 B, 3 buffers from `0x01D00000` (`cpc_regs.v:137`); format 1 | steps 1-7 | `mono/cpc_avout.v`, `layer2_cpc.v:262-268,281-305` | as ZX | none |
+| C264 | `cores/c264/rtl/trx/c264_pixw.v`; desc `:29-41`: 384 x 288, stride 768 B, 4 buffers from `0x01D00000` (`c264_regs.v:94`); format 1 | steps 1-7 | `mono/c264_avout.v`, `layer2_c264.v:261-267,315-345`, the read in `core_sources.tcl:17` | as ZX | none |
+| PET | `cores/pet/rtl/trx/pet_pixw.v`; 640 x 400, 1280 B, 4 buffers; format 1 | the model; only its `hdmi_out.v` instance takes `.AW(7)` (done in the common part) | - | line RAMs unchanged: 2 x 256 entries (distributed, `AW 7` = the old size) | none |
+
+Per-core bench lines (all `CASES="2:1 1:0 0:0"` or the core's own two rates, `CORE=<id>`; the host menu phase runs first at 960 x 540, then the game's set):
+- SNES `AVRGB=cores/snes/mono/host/av_rgb.v ARGS="+w=512 +h=448 +stride=1024 +fmt=1 +front=01900000 +bstride=80000 +nbuf=4 +mhz=60099"` (and `+mhz=50007` with `CASES="1:0"`).
+- NES `+w=256 +h=224 +stride=512 +fmt=1 +front=01D00000 +bstride=100000 +nbuf=4 +mhz=60099 / 50007`.
+- A500 `+w=720 +h=540 +stride=1440 +fmt=1 +front=01D00000 +bstride=100000 +nbuf=3 +mhz=49920 / 59940`.
+- A1200 `+w=720 +h=540 +stride=2880 +fmt=2 +front=04000000 +bstride=200000 +nbuf=3 +mhz=49920 / 59940` (expected `n` = 180 words).
+- Neo Geo `AW=6 +w=320 +h=224 +stride=640 +fmt=1 +front=01200000 +bstride=40000 +nbuf=4 +mhz=59185`.
+- ZX Next `+w=640 +h=512 +stride=1280 +fmt=1 +front=01D00000 +bstride=100000 +nbuf=4 +mhz=50000 / 60000`; ZX `+w=344 +h=280 +stride=688 ... +mhz=50080`; CPC `+w=720 +h=540 +stride=1440 ... +nbuf=3 +mhz=50080`; C264 `+w=384 +h=288 +stride=768 ... +nbuf=4 +mhz=50125 / 59923`.
+- A core whose `PX_SIZE` the app narrows with `set_view` / `set_rows` (`Video::set_view`) shows that part: the bench value is the descriptor's.
+
+**The Amiga weave (discussion #172; A500 `cores/amiga/rtl/trx/amiga_fb.v`, A1200 `cores/amiga1200/rtl/amiga_fb.v`, plus the regs)**: today `ln_row = {cap_ly - SKIP_Y, 1'b0} + ((lace && field1) ? 1 : 0)` and the ui side writes the row and, with `rep`, the row below it (`U_NEXT`: `ug == 89` / `179`, `rep`), so one field alone fills all 540 rows, the odd field one row lower: HDMI shows the two fields in turn, the bob that flickers on a 640 x 512 Workbench. Change, in both copies (the A1200's copy has `cols_w` and the window registers; the weave is the same): (1) in an interlaced screen (`lace`), a line writes only its own row `2 y + field1` (no `rep` pass); a screen without interlace keeps the doubled line; (2) the buffer is chosen once for the pair of fields: `fwb <= wb_idx` at the first field's start only, the second field keeps `fwb`; `frame_start_tgl` toggles at the first field only and `frame_done_tgl` after the line writes of the field that completes the pair (`amiga_regs.v:170-177,240`: `fs_ev` sets `writing`, `fd_ev` makes it `latest` and raises `seq`; one toggle pair per woven frame keeps `wb_idx`'s pick (`pick(shown, committed, latest)`, `:214`) and the app's flip (`Video::poll`) as they are); (3) the pair starts at whichever field comes first after `lace` turns on or the buffer was handed over, so a second field never opens a buffer by itself with the first field's rows missing for more than one frame; when `lace` turns off the next frame is a doubled one; (4) the rows of the field not yet written hold the previous woven frame's rows or black (the app clears the buffers when it moves the window, A1200 `amiga_fb.v` header T97): one frame, as the decision accepts. HDMI then shows the 512 rows woven and steady (the pixel layer does not change); the A/V scan-out averages row 2k and 2k + 1 (`f_two`, `two_n` since 540 > 1.25 x 288), which for a screen without interlace is the same line twice and for interlace the two fields' blend. Benches: the existing `cores/amiga/sim/run_fbwin.sh` / `tb_l2.sv` (A500) and the A1200's equivalents extended by an interlaced stream with `lace` and `field1` toggling: both fields land in one buffer (rows 2y and 2y + 1 of the same `wb_idx`), one start and one done toggle per pair, the doubled path unchanged without `lace`; then `run_rq.sh` as above.
+
+**Not in the per-core steps (the coordinator, after the last core is merged into t259-d30)**: the retimer's bench `cores/nes/sim/{run_retime.sh,tb_av_retime.v}` and its lines `ci/sims.txt:150-151`, `ci/sims.lane:112`, `ci/sims.deps:159` (the bench compares six copies of `av_retime.v`; it fails as soon as one agent deletes its copy, so it goes at the end); `docs/manual` 11.16.5 and the wiki's Cores page (the Neo Geo note, if the build is green); S16 (the pipeline's bitstreams, LUT / FF / BRAM per core against the last green run) and S17 (the board).
+
+**Blockers**: none found for any core; every large core's game picture is in a frame buffer `av_rgb` can read (format 1; the A1200 format 2, made readable by the common part). Open, by the build and the board and not by reading: the Neo Geo's fit (above), the menu being on the pixel layer for every core while it is shown (`ui_show` writes the menu canvas to the layer for the cores that have no `ov_on()`; the NES showed it on the Sony on 2026-11-29, the others by S17), the frame the Amiga's pair of fields needs before the picture is whole (accepted in D30).
+
+**Results of the common part (2026-12-01, iverilog through `heavy.sh`, `run_rq.sh`)**: host copy, the Apple IIe's set, cases 1:0, 2:1, 0:0: `PASS` x3 (1920 / 2206 / 2304 requests, 0 errors; the line length, 312 / 263 lines, 3 / 6 broad lines and the 1440 sys_clk window checked in the same runs). A1200 copy, format 2 (`+w=720 +h=540 +stride=2880 +fmt=2 +front=04000000 +bstride=200000 +nbuf=3 +mhz=49920`), cases 1:0 and 2:0: `PASS` (2182 / 2237 requests, `f_rows` 270 at 50 Hz and 224 at 60 Hz, 0 errors; `n` = 180 words checked on every request). Neo Geo copy with `AW=6` (320 x 224, `+mhz=59185`), case 1:0: `PASS` (1568 requests, `f_rows` 224). yosys `read_verilog -sv`, `proc`, `check -assert` on `host/av_rgb.v`: clean for PORT 1 / AW 8, PORT 0 / AW 8, PORT 1 / AW 6, PORT 0 / AW 7. Not run here: the other cores' own values (their agents), `tools/dev.sh`, Vivado. The full bench `sh host/sim/avrgb/run.sh` (real `pix_layer.v` and the MIG model, about 55 min) runs on the changed fetcher in the background; its line is added when it ends.
+
+
+### D30 build (2026-12-01, integrated on t259-d30)
+
+One agent per core built on `t259-d30-<core>` from the common part above, a second agent reviewed each result; the Neo Geo was built by the
+integrator (the workflow skipped it). Merged one at a time into `t259-d30` with `--no-ff`, then `t259-d27` (D29 timing, D31). The recipe is the PET's
+(steps 1-7 above); the per-core differences from the plan are in the paragraphs. Nothing was built in Vivado and nothing ran on a board: every LUT / FF /
+RAMB number below is an estimate from the code (S16 is the pipeline's bitstream job, S17 the board).
+
+- **SNES** (`cf3ad6f0b`). `hdmi_out.v` `av_rgb avr` PORT 1, `.r_mode(av_mode)`, `.r_std(av_v60 ? 2 : 1)`; `mode_req.v` is the PET's (0x4F0A 4 bit, the app's b4 write is
+  ignored); `top.v`: `av_menu_c`, `avx_*`, `av_md*`, `av_mn1` / `av_sel`, `av_guard`, `av_port` and the mux are gone, the words go to `AVID_*`. Different from the plan:
+  `av_v60` is counted inside `trx/snes_core.v` (cpu_clk, lines of the PPU's HSYNC between two VSYNCs, < 288 = 60 Hz) and leaves layer 2 as the one extra port
+  (`layer2_extra = ["av_v60"]`), so no raw sync crosses into sys_clk; `trx/av_retime.v` deleted. Buffer 512 x 448, stride 1024, 4 from `0x01900000`, f_rows 224 / 224.
+  Estimate: about -1000 LUT (the distributed 2048 x 15 bit ring and its FSM, guard, mux), BRAM unchanged (75 of 75).
+- **NES** (`46f5d6c6a`). As the SNES, but `av_v60` is still counted in `top.v` from layer 2's raw `av_hs` / `av_vs` (`trx/nes_core.v` exports only these, sampled on `px_q`), now
+  behind a 2-flop sync per signal (the raw syncs are cpu_clk signals; the retimer used to carry them into sys_clk). `trx/av_retime.v` deleted. Buffer 256 x 224, stride 512,
+  4 from `0x01D00000`. Estimate: 6 RAMB tiles (the 8192 x 6 bit ring) and 150-300 LUT / FF fewer.
+- **A500** (`a05449524`, `536bbf19d`, `7b1765a9a`). As the recipe; `av_v60` counted in `top.v` from the raw `av_hs` / `av_vs` (`layer2_amiga.v` and `amiga_core.v` keep only these two,
+  `av_cs` / `av_de` / `av_rgb` and the retimer instance are gone), then two `ASYNC_REG` flops into cpu_clk where `av_rgb` reads the standard (review finding). `rtl/trx/av_retime.v`
+  deleted. Weave of discussion #172 in `rtl/trx/amiga_fb.v`: in `lace` a line writes only its own row 2y + field1, the first field of a pair takes `wb_idx` and toggles
+  `frame_start_tgl`, `frame_done_tgl` toggles after the second field (one toggle pair per woven frame, `amiga_regs.v` unchanged); a screen without interlace keeps the doubled line;
+  `lace` turning off inside a pair completes it as a doubled frame. New output `field_tgl` (every field, 50 / 60 Hz also in lace) drives `frame_done_o`, so the HDMI timing's frame
+  follow keeps the field rate (review finding: `frame_done_tgl` is half of it in lace). Buffer 720 x 540, stride 1440, 3 from `0x01D00000`, f_rows 270 / 224.
+  Estimate: the 16384 x 4 bit ring (8 tiles) and 400-600 LUT / 300-400 FF fewer; the weave adds about 6 FF.
+- **A1200** (`75474bd55`, `e515f2a67`, `ca22d39ff`, then the integration commit). Own `rtl/amiga_fb.v` copy (format 2, 180 words a row, crop window registers) with the same weave and
+  the same `field_tgl`; `rtl/av_retime.v` deleted; `top.v` counts `av_v60` from `av_hs` / `av_vs` and takes it two flops into cpu_clk as the A500. **Shared file:** both Amigas build from the one
+  `cores/amiga/layer2_amiga.v`; the A500's change removed its `av_cs` / `av_de` / `av_rgb` outputs, the A1200's agent had meanwhile kept three constant-0 ports in its own `amiga_core.v` for the
+  old shared file (review finding, high). At the merge those three ports and their `assign`s went, `layer2_extra` of the A1200 is `["av_hs", "av_vs"]` as the A500's, the A1200's weave output
+  `field_done_tgl` was renamed `field_tgl` (its testbench too). The A1200's fork diffs `rtl/amiga_core.diff` and `rtl/amiga_fb.diff` are regenerated against the merged shared files
+  (`amiga_regs.diff` was recorded by the A1200 agent: it was red before this work); `sh cores/amiga1200/tools/check_wrapper_fork.sh`: all 11 forks ok. Buffer 720 x 540 format 2, stride 2880,
+  3 from `0x04000000` (0x200000 apart), request `n` = 180 words. Estimate: about -500 LUT, -350 FF, 11 RAMB tiles (the 16384 x 6 bit ring).
+- **ZX Next** (`73a8bd261`). The rate measure moved from `mono/zxnext_avout.v` into `layer2_zxnext.v` (hs / vs falling edges at the dot strobe, cpu_clk, 2-FF sync out as the one extra port `av_v60`);
+  `mono/zxnext_avout.v` and `trx/av_retime.v` deleted, `zxn_core`'s unused `av_rgb9` / `av_bk_n` ports dropped (the plan's table said the measure stays in the avout: it moved). Buffer 640 x 512,
+  stride 1280, 4 from `0x01D00000`, f_rows 256 / 224. Estimate: 7 RAMB tiles, about -300 LUT / -250 FF, +30 LUT for the measure.
+- **ZX** (`b3d2be38e`). Same: the measure moved from `mono/zx_avout.v` (deleted) into `layer2_zx.v` (`av_v60`; 288-line threshold); `zx_core` keeps `av_hs` / `av_vs` for it. Buffer 344 x 280, stride 688,
+  4 from `0x01D00000`, f_rows 280 / 240. Estimate: about -100 LUT / -80 FF.
+- **CPC** (`770e735b3`). Same: `layer2_cpc.v` measures the Gate Array's lines between two vertical sync edges; `mono/cpc_avout.v` deleted. Buffer 720 x 540, stride 1440, 3 from `0x01D00000`, f_rows 270 / 224.
+  50 Hz goes out as PAL, so the 1702 shows black and white (D8, expected). Estimate: about -70 LUT / -80 FF.
+- **C264** (`4e7ee2a7a`). Same: `layer2_c264.v` measures the TED's rate; `mono/c264_avout.v` deleted. Buffer 384 x 288, stride 768, 4 from `0x01D00000`, f_rows 288 / 240 (60 Hz: 24 rows cropped top and bottom, as the PET).
+  Estimate: about -100 LUT / -90 FF.
+- **Neo Geo** (built at the integration; the workflow had skipped it). The SNES's `hdmi_out.v` and `mode_req.v` taken over (a three-way merge of the SNES's change onto the Neo Geo's files; `av_rgb #(.AW(6)) avr`, PORT 1, the copy's line RAMs
+  stay distributed). `trx/neo_top.v`: the retimer instance and the `av_cs` / `av_de` / `av_rgb` / `av_hs` / `av_vs` outputs are gone; `av_v60` is counted in clk48 (lines of the LSPC's HSYNC between two vertical syncs, < 288 = 60 Hz;
+  the PAL setting's 312 lines is 50 Hz) and leaves layer 2 as the one extra port; `top.v` takes it two flops into cpu_clk, `av_guard`, `av_port`, the menu flops and the mux are gone; `trx/av_retime.v` deleted;
+  `core.toml` `layer2_extra = ["av_v60"]`, `build_mono.tcl` reads `$common/av_port.v` only. The overlay stays stubbed (`TRX_STUB=overlay`). Buffer 320 x 224, stride 640, 4 from `0x01200000` (0x40000 apart), f_rows 224 / 224.
+  **Fit, by the estimate and not by a build:** the retimer ring (2048 x 5 bit, 1351 LUT of which 832 as RAM, measured 2026-11-30), the guard and the source mux go, the two line RAMs shrink from 2 x 256 to 2 x 128 entries
+  (AW 6, 40 words used): about 1800 LUT fewer than the last green build (27019 of 32600, 83 %), so about 25200 (77 %); RAMB36 unchanged at 75 of 75 (the line RAMs are distributed, the ring was distributed). The 4096 ring that
+  did not fit (88 % LUT, WNS -1.8 ns in the router) is gone and nothing block-sized is added. **D26 stands until the pipeline's bitstream job for `large:neogeo` is green; it lifts then (S16).**
+
+**Integration (2026-12-01).** Merge order snes, nes, zx, zxnext, cpc, c264, amiga, amiga1200 (all without git conflicts), then `t259-d27` (conflicts in `TODO.md` and this spec only, both resolved: the D29 timing and D31 sections kept in front of the Board 2026-12-01 section and the D30 plan),
+then the A1200 reconciliation and the Neo Geo. Shared edits: `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane`: the retimer bench `av_retime` (`cores/nes/sim/run_retime.sh`, `tb_av_retime.v`) is removed (no `av_retime.v` is left in any core);
+registered per core `<core>_avscan` (`cores/<core>/sim/run_avscan.sh` = `host/sim/avrgb/run_rq.sh` with the core's copy and desc.toml values; seven written at the integration, the NES's and the C264's by their agents) and the weave benches
+`amiga_fbweave` (A500, `tb_fbweave.sv`) and `amiga1200_fbweave` (`sim/fbweave`). `cores/common/av_guard.v` stays: the C128 and the C64SCPU (`c128_avout`, `c64scpu_avout`, `avguard`) read it; `cores/common/av_port.v` is read by every `av_rgb`.
+Host files: none changed by this integration beyond what D30's common part and D31 already pinned (`bash tools/host_pin.sh --check`: the host is unchanged, 334 files).
+
+Review findings and what became of them: A1200 (high: the shared `layer2_amiga.v`) and A500 (medium: fork diffs, A1200 coupling) - resolved by the integration above; A500 low (interlace frame-follow rate, `av_v60` synchroniser) - fixed by the agent;
+SNES / ZX Next / NES / CPC / C264 / ZX lows (`vmode_sys` unused in layer 2, stale P6 / P7 paragraphs in the `FROM` files, the standard starting as PAL until the first vsync, 60 Hz crop of 24 / 20 rows) - none needs a change; the older P6 / P7 paragraphs of the `FROM` files stay as history, the D30 paragraph is the last in each.
+Known and accepted by D30: an NTSC machine in a 31 kHz mode goes out as PAL (the count is lines per vertical sync); the first frame of an Amiga interlace pair holds the previous rows of the field not yet written.
+Not run: the full-core benches that boot the machines (`amiga_l2`, `amiga1200_l2`, `tb_cpc`, the ZX Next Verilator sets: none touches the removed ports by grep, the lane runs them), `host/sim/avrgb/run.sh` (the real fetcher, about 55 min; its line is still missing), Vivado, the board.
+
+**Bench lines after the merge** (iverilog through `heavy.sh`, on `t259-d30`, `run_rq.sh` through each core's `run_avscan.sh`):
+
+- **snes** (`sh cores/snes/sim/run_avscan.sh`):
+  `PASS std 2 vmode 1: 1811 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1892 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 512 h 448 fmt 1, f_rows 224, s60 0)` `PASS snes_avscan`
+- **nes** (`sh cores/nes/sim/run_avscan.sh`):
+  `PASS std 2 vmode 1: 1811 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1892 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 256 h 224 fmt 1, f_rows 224, s60 0)` `PASS nes_avscan`
+- **zx** (`sh cores/zx/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2260 requests, 9 frames, 0 errors (w 344 h 280 fmt 1, f_rows 280, s60 0)`
+  `PASS std 2 vmode 1: 2279 requests, 10 frames, 0 errors (w 344 h 280 fmt 1, f_rows 240, s60 1)` `PASS zx_avscan`
+- **zxnext** (`sh cores/zxnext/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2059 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 256, s60 0)`
+  `PASS std 2 vmode 1: 1814 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 224, s60 1)`
+  `PASS std 2 vmode 0: 1904 requests, 9 frames, 0 errors (w 640 h 512 fmt 1, f_rows 224, s60 1)` `PASS zxnext_avscan`
+- **cpc** (`sh cores/cpc/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2175 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 270, s60 0)`
+  `PASS std 2 vmode 1: 2127 requests, 10 frames, 0 errors (w 720 h 540 fmt 1, f_rows 224, s60 1)` `PASS cpc_avscan`
+- **c264** (`sh cores/c264/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2326 requests, 9 frames, 0 errors (w 384 h 288 fmt 1, f_rows 288, s60 0)`
+  `PASS std 2 vmode 1: 1952 requests, 9 frames, 0 errors (w 384 h 288 fmt 1, f_rows 240, s60 1)` `PASS c264_avscan`
+- **amiga** (`sh cores/amiga/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2182 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 270, s60 0)`
+  `PASS std 2 vmode 1: 1816 requests, 9 frames, 0 errors (w 720 h 540 fmt 1, f_rows 224, s60 1)` `PASS amiga_avscan`
+- **amiga1200** (`sh cores/amiga1200/sim/run_avscan.sh`):
+  `PASS std 1 vmode 0: 2182 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 270, s60 0)`
+  `PASS std 2 vmode 0: 1906 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 224, s60 1)`
+  `PASS std 2 vmode 1: 1816 requests, 9 frames, 0 errors (w 720 h 540 fmt 2, f_rows 224, s60 1)` `PASS amiga1200_avscan`
+- **neogeo** (`sh cores/neogeo/sim/run_avscan.sh`, `AW=6`, +mhz 59185 / 50000):
+  `PASS std 2 vmode 1: 1839 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 0 vmode 0: 1920 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 1)`
+  `PASS std 1 vmode 0: 1792 requests, 9 frames, 0 errors (w 320 h 224 fmt 1, f_rows 224, s60 0)` `PASS neogeo_avscan`
+- Weave: `sh cores/amiga/sim/run_fbweave.sh`: `PASS tb_fbweave errors=0`; `sh cores/amiga1200/sim/fbweave/run.sh`: `PASS tb_fbweave: 10 frames (5 doubled / woven complete, 3 first fields without done), field toggles 10, errors=0`, `PASS amiga1200_fbweave`; the merged A1200 full core (real `layer2_amiga.v` + the A1200 `amiga_core.v`): `sh cores/amiga/sim/run_fbwin.sh`: `PASS amiga_fbwin` (two `PASS tb_l2 errors=0`).
+- Each `run_rq` also ran its `CORE=` check (no `av_retime` / `av_xclk` / `av_guard` / `*_avout` in `mono/host/top.v`, `build_mono.tcl`, `core.toml`, no `mono/*_avout.v`). The PET (`AW 7`) had no bench of its own although its `mono/host` files changed (final review): `cores/pet/sim/run_avscan.sh` (640 x 400 RGB565,
+  1280 bytes a row, 4 buffers from 0x01D00000 step 0x100000) is registered as `pet_avscan`: `PASS std 1 vmode 0 col 0: 1600 requests, 9 frames, 0 errors (w 640 h 400 fmt 1, f_rows 200, s60 0, pal 1 on 2540 lines)`,
+  `PASS std 0 vmode 0 col 0: 1691 requests, 9 frames, 0 errors (... s60 1, pal 0 on 2228 lines)`, `PASS pet_avscan`.
+- Limit left as it is (final review): `av_rgb.v` counts the words of a line in 8 bits (`n_new`); a format-2 source wider than 1020 pixels would wrap
+  and read as fitting. The widest format-2 source is the A1200's 720 pixels.
+- `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `bash tools/host_pin.sh --check`: `host pin: the host is unchanged (334 files)`; `sh cores/amiga1200/tools/check_wrapper_fork.sh`: 11 x ok; `python3 ci/test_orchestrate.py`: ok; `python3 tools/check_sims_reads.py`: rc 0; `python3 tools/contract_ports.py --check`: every core matches (247 ports; the D30 cores 1 extra, the A500 and the NES 2; the A1200 is not in the checker); `tools/check_d24.py`: only its ledger exceptions; `python3 tools/check_todo.py`: ok.
+
+### D32 build (2026-12-01, on t259-d30)
+
+The A/V colour system is a setting of its own, independent of the rate (D32). Register `0x4F0A` b6:5 (0 Auto, 1 NTSC, 2 PAL, 3 as 0); b4 stays the C128's / C64SCPU's menu bit and is dropped by every other copy. Status `0x4F06` bit 5 = "the colour setting is present" (set by `host/mode_req.v` and the ten copies below; the C128's and the C64SCPU's `mode_req.v` keep it 0 and ignore b6:5): the apps decide by that flag, no core name.
+
+- **Gateware.** `host/av_rgb.v`: input `r_col` (:38), crosses with `r_std` / `r_mode` as `mo1 <= {r_col, r_std, r_mode}` (:71), `col = mo2[5:4]` (:95), `av_port .v60(col == 1 || (col != 2 && (s60 || vmode == 3)))` (:243): Auto is the old expression, NTSC 1, PAL 0; sync, raster and window do not read it. PORT 0 (`x_v60`) does not apply it: only the C128 and the C64SCPU use PORT 0, their `hdmi_out.v` ties `r_col` to 0. `host/mode_req.v`: `av_reg` 7 bit (`{wdata[6:5], 0, wdata[3:0]}`), output `av_col` (:39, :53), status bit 5, read of 0x4F0A `{0, av_reg}`; `host/hdmi_out.v`: `av_col` to `mreq` and `avr` (:126, :131, :233). Renewed in the same way: `cores/{amiga,amiga1200,c264,cpc,neogeo,nes,pet,snes,zx,zxnext}/mono/host/{av_rgb,mode_req,hdmi_out}.v`; `cores/{c128,c64scpu}/mono/host/{av_rgb,hdmi_out}.v` (r_col 0); each `FROM` has a paragraph. `cores/common/av_port.v`: only the two comments on `v60` (they said the System Mode names the colour system). The DFX cores apple2 / atari800 / vc20 take it from the host's files. `python3 tools/check_large_copies.py`: `large-core copies: ok (14 cores)`; `bash tools/host_pin.sh --update`, then `--check`: `host pin: the host is unchanged (334 files)` (host change approved by Alex, D28-D32).
+- **Bench S18.** `host/sim/avrgb/tb_avrgb_rq.v`: plusarg `+col=0|1|2` drives `r_col`; at every line start (after the game's set is on) `g_port.port.pal` must be NTSC for col 1, PAL for col 2 and for col 0 the old rule (`s60 || vmode == 3`); fewer than 100 checked lines is a fail. `run_rq.sh` takes `CASES="std:vmode[:col]"`, the default list has the five old cases and five colour cases. `tb_avrgb.v` and `tb_modepath.v` follow the ports (modepath: bit 5 of the status, the 7 bit register, a write of 0x46 / 0x36 reads back as written, b4 dropped). Lines, iverilog through `heavy.sh`, Apple IIe set (560 x 384):
+  - **Against the unchanged file** (`git show HEAD:host/av_rgb.v` with an unused `r_col` port added, so the bench compiles): `PASS std 1 vmode 0 col 0 ... pal 1`, `PASS std 2 vmode 1 col 0`, `FAIL colour system: av_port pal 1, expected 0 (col 1, s60 0, vm 0)` ... `FAIL std 1 vmode 0 col 1: ... 3078 errors`, `PASS std 1 vmode 0 col 2`, `PASS std 2 vmode 1 col 1`, `FAIL colour system: av_port pal 0, expected 1 (col 2, s60 1, vm 1)` ... `FAIL std 2 vmode 1 col 2: ... 3024 errors`, `FAIL run_rq`.
+  - **After:** `PASS std 1 vmode 0 col 0: 1920 requests, 10 frames, 0 errors (... s60 0, pal 1 on 3078 lines)`, `col 1 ... pal 0`, `col 2 ... pal 1`; `PASS std 2 vmode 1 col 0: 2206 requests, 12 frames ... s60 1, pal 0 on 3024 lines`, `col 1 ... pal 0`, `col 2 ... pal 1`; `PASS std 0 vmode 3 col 0 ... pal 0` (NTSC-50, Auto = NTSC), `col 2 ... pal 1`; `PASS run_rq`. (`pal` is av_port's flag: 1 = PAL.) The host bench `host/sim/modepath/run.sh`: `PASS modepath (fb and C64-type paths, i2c bytes of 9 + 2 rows, status register)`.
+  - **Nothing else moved:** `sh cores/snes/sim/run_avscan.sh`: `PASS std 2 vmode 1 col 0: 1811 requests, 9 frames, 0 errors`, `std 0 vmode 0: 1892`, `std 1 vmode 0: 1792`, `PASS snes_avscan` (the D30 numbers); `sh cores/amiga1200/sim/run_avscan.sh`: `2182`, `1906`, `1816` requests, `PASS amiga1200_avscan` (the D30 numbers).
+- **Core app** (generic, no per-core C, `check_d24.py` clean). `app/video/videomode.{h,cc}`: `GW_F_AVCOL` (0x20), `video_gw_has_av_colour`, `video_gw_set_av_colour_io` (keeps mode, menu bit and layer bit; 3 and -1 refused), `video_gateware_av_colour`, `video_set_av_colour_gateware`; `av_byte()` carries `col << 5`. `coreapp/src/picture.{h,cc}`: `PictureEnv::av_col` (from the status flag), the row after Analog (`AVCOL_KEY` "A/V colour" in `desc.h`, op `avcolour.apply`, values Auto / NTSC / PAL, default Auto, from `coreapp/base_ui.toml`; `base_ui.inc`, `base_rows.inc` regenerated), `avcol_apply`, written in `picture_start` with Analog; key and op refused for a core (`desc_check.cc`, `tools/descrec.py`); golden `cores/amiga1200/app/tests/golden/ops_amiga1200.txt` and `app/sdkpkg/api.md` follow. Stored per core like Analog (the settings store). No row where the flag is 0 (C128, C64SCPU).
+- **Host app.** `bootcfg`: `vid_avcol`, the fourth field of `video=` (written only when not Auto, then the A/V field too); `hostvideo`: `gw_av_write(mode, std, col)`, `hv_av_apply(mode, col)`, the board writes b6:5 only when status bit 5 is set; `host_core*`: `hc_avcol_set`, kind `SK_AVCOL` (row "A/V colour" after "Analogue out", key RIGHT / LEFT, web `field_set` auto / ntsc / pal), `hostdecl.cc` fields and item; `tests/hostapp/render/golden/hostrows.txt` and the manual (8.1.8, 11.1.8) follow. The row is always shown (the host's gateware is the pinned host).
+- **Units** (once, unit and happy path): `CA_GROUP=shared CA_UNITS="gwstatus picture descrec descsec desctoml" tests/coreapp/run.sh`: `test_picture: 306 checks, 0 failed` and `gwstatus: 127 checks, 0 failed` were the counts of the first run, which already held the new cases `av_colour` / D32 block (rc 0). Host app: `test_bootcfg: all ok`, `test_hostcore: 901 passed, 0 failed`, `hostvideo: 88 checks, 0 failed`. Render benches run once: `coreapp render (shared): 11063 checks, 0 failed` (new case `avcol_menu`: row after Analog, Auto / NTSC / PAL, writes 0 / 1 / 2, written at the start); host `tests/hostapp/render/run.sh` rc 0 after the expected settings strings, the key counts and `sel=8` of its Cores and ROMs cases followed the new row (`golden/hostrows.txt` has the line).
+- **Not done / open.** Vivado and the pipeline (S16), the board proof on the 1702 (S18 board step: CPC, C264, A1200 in colour with NTSC), the ux-review pictures of the two new rows. Nothing was built for RISC-V.
+
+### D30 build: the host did not route, and why (2026-12-01, evening)
+
+- Runs of t259-d30: 46733746883 (`33ba2868`) and 46740988270 (`37e7c8ad`) were both ended by a red `Lint (tree)` (T239.5 D25): first the T234
+  check (the A1200's `mode_req.v` had drifted from the A500's in its header comment; the two must be byte-identical), then D9-7 of
+  `ci/test_plan.sh` (the `*_avscan` benches of the large cores declared `host/sim/avrgb`, a live `host/` path). The builder did not stop the
+  host job of the first run when GitHub cancelled it; it was stopped by hand after an hour (Alex: "der Host muss IMMER bauen").
+- The host of `33ba2868` did not route: post-place WNS -0.087 (the green D29 + D31 host of `0f727ae4`, run 46693529071: +0.121), then in
+  rip-up the overlaps climbed back from 952 to 18909 at WNS -1.785. pb_l1 Slice LUTs 14247 (81.88 %) against 14169 (81.43 %) green
+  (`utilization_pb_l1_opt.rpt`), the host top +78 LUT; per module (`utilization_hier_synth.rpt`): `hout/avr` 705 -> 759, of it `av_port`
+  318 -> 383, `mreq` and `ovl` unchanged.
+- Cause: D30's common part made `host/av_rgb.v` carry the A1200's format-2 path (the 32-bit lane muxes `da` / `db` and `wa8` / `wb8` in
+  front of `av_port`) and made the line RAMs `2 << AW` deep with AW 8 by default (twice the old depth). Only the A1200 needs either: every
+  game's format-1 line is at most 720 pixels = 90 words, the host menu's 960 pixels = 120 words (A500, CPC 720; ZX Next, PET 640; SNES 512; ZX 344 = 43 words; C264 384; NES 256; Neo Geo
+  320; the host's Apple IIe 560 = 70 words), so the old 128 words (AW 7) hold them all; the A1200 is format 2, 720 pixels = 180 words.
+- Fix: `av_rgb.v` parameter `FMT2` (default 0: `fmt2_c` is constant 0 and the format-2 muxes fold away) and `AW` default 7 (the line RAMs of
+  before D30, `a_wok` = the old `!wa[7]` gate); only `cores/amiga1200/mono/host/hdmi_out.v` instantiates `#(.AW(8), .FMT2(1))`; the A500 drops
+  its `.AW(8)`. The bench (`tb_avrgb_rq.v`, `run_rq.sh`) takes `FMT2` and the same default AW 7; the A1200 bench runs `AW=8 FMT2=1`.
+  `cores/zx/mono/host/FROM` said 344 px = 172 words; it is 43.
+- Evidence before the push (yosys `synth_xilinx -flatten`, av_rgb with av_port): green `0f727ae4` LUT 1074 FF 847; failing `33ba2868` LUT 1326
+  FF 856; fixed with the host's defaults LUT 1065 FF 853 (the 6 FF are D32's two colour bits through `mo1` / `mo2`); the A1200's
+  configuration LUT 1347. `pix_layer.v` LUT 2542 -> 2523 (the 9-bit `a_wa` costs nothing), `mode_req` 45 -> 45 LUT in Vivado.
+- The D9-7 rule allows `host/sim/avrgb/run_rq.sh` beside `host/sim/hdmi_timing` and `host/sim/modepath` (a host bench script run on a core's
+  own copy); the avscan benches declare only `run_rq.sh` and `tb_avrgb_rq.v` of that directory.
+- Review of the fix (core by core from the code: desc.toml [video] w, `coreapp/src/video.cc:43`, `video.h:135` bpp 4 = format 2 only on the
+  A1200): every core fits AW 7 except the Neo Geo's AW 6 (64 words): the host menu, 960 x 540 = 120 words, was refused by `n_fits` and the A/V
+  port black while the menu was up (since D30 `0d0233853`). The Neo Geo takes AW 7 (its line RAMs are distributed, about 600 LUT more than AW 6,
+  still under its last green build); `tb_avrgb_rq.v` now fails when the menu phase gets no request, so a core whose AW cannot hold the menu
+  is red in its own avscan bench.
+- Before the push, on the final tree (2026-12-01 night): every lint leg of the run locally (`bash ci/lint.sh tree`, `host`, `core:<id>` for the
+  20 lanes: rc 0 each), `bash ci/test_plan.sh` (`plan test ok`), `tools/dev.sh test` (`apptests ok (tier fast)`) and `tools/dev.sh riscv` (ok);
+  the benches through `heavy.sh`: `run_rq.sh` (host, 10 cases) `PASS run_rq`; `amiga`, `amiga1200` (AW 8, FMT2 1), `c264`, `cpc`, `neogeo`
+  (AW 7), `nes`, `pet`, `snes`, `zx`, `zxnext` `_avscan` all `PASS`, each with the menu phase requested; `PASS tb_fbweave errors=0`;
+  `PASS modepath`. The control: the Neo Geo copy at AW 6 gives `FAIL the host menu (960 x 540) is not shown: no request (f_en 0, AW 6)`.
+- Alex the same evening: "KEINE nightlies bis auf weiteres" (`nightly.yml` disabled on GitHub, re-enabled only on his word).
+
+### Run 46762584127 (`ff59198d`, 2026-12-01 night): green, S16
+
+- The whole run is green (22:43 to 00:55 UTC): 21 lint legs, apptests, the SDK and host-menu lanes, the 18 core lanes, the cor of
+  `ddt_mandel`, 19 bitstream jobs. A watcher line "RED 00:48" was a 502 of GitHub's API, not a job.
+- Host: routed, `Post Routing Timing Summary | WNS=0.065 | TNS=0.000 | WHS=0.050`; `=== T79 pb_l1 | Slice LUTs ... 14174 ... 17400 | 81.46`
+  (green `0f727ae4`: 14169, 81.43 %; failing `33ba2868`: 14247, 81.88 %). The HDPR-72 DRC after the route is the grey-box partial's known
+  error (fpga-gateware skill §5); the job is green.
+- D31, printed by `trx_mtim_static`: `=== T259 D31: 164 static mode registers of hout/mtim` for the host, C128, C264, CPC, diag, Neo Geo,
+  NES, PET, SNES, ZX, ZX Next; 175 for the A500 and the A1200 (`vs0m1` / `vs1m1`); 116 for the C64SCPU (it declares `htot_m1` /
+  `vtot_m1` differently); `ddt_mandel` calls no `trx_mtim_static` (`cores/ddt_mandel/mono/build_mono.tcl:71`, constant MODE 2).
+- S16, every large core of this run (`utilization.rpt`, Slice LUTs / Slice Registers / Block RAM Tile, post-route WNS in ns), against the newest
+  earlier build in the builder's work directories that routed with WNS >= 0:
+
+  | core | now | before (run, commit) |
+  |---|---|---|
+  | amiga | 25148 / 28348 / 51, +0.006 | 25196 / 28354 / 51, +0.115 (46733746883, `33ba2868`) |
+  | amiga1200 | 26199 / 27520 / 51, +0.048 | 26199 / 27520 / 51, +0.048 (46740988270, `37e7c8ad`) |
+  | c128 | 26101 / 26607 / 73, +0.065 | 26145 / 26630 / 73, +0.071 (46726094495, `adee3d63`) |
+  | c264 | 17348 / 20227 / 68.5, +0.282 | 17644 / 20256 / 68.5, +0.222 (46693529071, `0f727ae4`) |
+  | c64scpu | 24312 / 24574 / 70, +0.097 | 24320 / 24558 / 70, +0.027 (46668041090, `4c1e03ba`) |
+  | cpc | 19794 / 22308 / 72, +0.133 | 19900 / 22415 / 72, +0.061 (46668041090) |
+  | diag | 15937 / 18889 / 23.5, +0.119 | 15974 / 18900 / 23.5, +0.094 (46705130428, `f8314da4`) |
+  | neogeo | 25679 / 25303 / 75, +0.081 | 27081 / 25754 / 75, +0.015 (46668041090) |
+  | nes | 20500 / 20958 / 33.5, +0.110 | none left in the work directories |
+  | pet | 26058 / 24803 / 73, +0.042 | 26051 / 24793 / 73, +0.136 (46668041090) |
+  | snes | 24528 / 22931 / 75, +0.261 | 25861 / 23384 / 75, +0.134 (46668041090) |
+  | zx | 16692 / 20227 / 67.5, +0.153 | none left in the work directories |
+  | zxnext | 23165 / 24244 / 55.5, +0.322 | 23541 / 24690 / 62, +0.099 (46668041090) |
+
+  The small cores (apple2, atari800, ddt_novic, vc20, null) route against the host with WNS +0.075. The A500's +0.006 is the smallest
+  margin of the run; it meets timing.
+- The Neo Geo routes with AW 7 (S16 met for it). D26 (no A/V on the Neo Geo) stays until S17 shows its picture on a board; lifting the note
+  is Alex's decision.
+- Open: S17 and the D32 board part of S18 (Rick, the 1702; Alex, the Sony), the Apple IIe A/V foot.
+
+### Board 2026-12-03: lines of an older frame in the Amiga picture (frame-buffer hand-over; on branch fix-amiga-fb)
+- Alex (translated): "Amiga regression through the buffer in my opinion ... these are lots of 'lines' ... unacceptable. You only see it on a moving picture. Buffer not big enough?"; "even moving the mouse on the Workbench makes the line losses" (PAL laced; the laced weave itself looks right); in 0.2.1 the picture was stable.
+- Measured in the HDMI capture (State of the Art, 1080p50): the stale lines are 4 px thick = one doubled source line, so the picture is on the non-lace path, not the weave (a woven row is 2 px); they span the whole width and show only where the dancer differs from the older frame; the same buffer shown twice in a row differs by a few lines between the two captures (a buffer that changes while it is on screen).
+- Read from the code (not the weave, not the buffer count): amiga_fb.v's non-lace path is unchanged by D30; `pick()` in amiga_regs.v (identical in v0.2.1, the diff of the file since v0.2.1 is only the generated register names) falls back to the newest complete buffer when shown, committed and latest are three different buffers (the application's commit lags the host's flip). The writer then rewrites `latest`, and the application commits `latest` one poll later: the host shows a buffer the writer has open.
+- Bench `cores/amiga/sim/tb_fbsel.sv` (`run_fbsel.sh`, ci/sims.txt `amiga_fbsel`): the real amiga_regs (A500 and A1200), a writer model, the host's flip at a phase of the frame, the application's poll (seq, latest, PX_BACK) at a period; 49 configurations. Before the fix: shown buffer open for writing in 2 configurations (5097 and 16485 clocks), a commit of the open buffer in 20 of 49 (v0.2.1's file gives the identical numbers: the defect is latent there; what the 0.3.x work changed is the phase between the host's flip, the writer and the application's poll). After: 49 of 49 clean on both Amiga copies. The 'before' numbers were measured by hand on the old file; the bench carries no negative control (CLAUDE.md: mutants only for flash and persistence; the first push went red on `tools/check_controls.py`).
+- Fix (amiga_regs.v of both Amigas): `wr_open` from the start event to the done event; a PX_BACK commit of `writing` while `wr_open` is refused; `latest_valid` drops while the writer works in the newest buffer, so the application's poll does not offer it.
+- B, the writer (coordinator decision 2026-12-03: both are fixed in one push, no board read first). `amiga_fb.v` kept two line-buffer halves and edge-detected the hand-over toggle only while the ui side was idle: a line handed over while it was still writing the previous one was missed AND acknowledged, the row kept the older buffer's content, `overruns` counted a fraction of the losses. Since D30 the A/V scan-out is a permanent DDR2 requester in the pix_layer fetcher, next to the Amiga's c_ port, the drive and `v_urgent` in front of the writer (mig_arb, host/ddr2_port.v), so a stall of the writer is what the 0.3.x change made more likely.
+- Bench `cores/amiga/sim/tb_fbstall.sv` (`run_fbstall.sh`, `amiga_fbstall`): the real amiga_fb of the A500 and of the A1200 (-DA1200), real window geometry, ui_clk 3 ns against sys_clk 10 ns, a_ready held low in bursts. Before (the A500 writer of the commit before the fix, measured by hand, not kept as a control): a stall of two line times loses lines, 2 to 4 rows missing in the non-lace and the laced case, `overruns` counts 1 or 2 and in the six-line stall 3 where 6 lines (12 rows) are missing: the loss is partly silent. After: a stall of two line times (two phases, non-lace) and of two line times in each laced field loses nothing (rows missing 0, written twice 0, wrong 0, overruns 0, one done per frame); a stall of six lines loses 4 lines = 8 rows and `overruns` is 4: every loss counted, no row written twice, no wrong row. Both Amiga copies. Both benches are owned by the amiga lane (ci/sims.lane).
+- Fix B (amiga_fb.v of both Amigas): a queue of four line slots (A500 2 RAMB36 instead of 1; A1200 twice its line buffer); the ui side counts every toggle of the hand-over in any state (`pend`) and writes the slots in order; the acknowledgement is one toggle per written line and the writer counts them (`sent`, `done_c`); three lines may wait, a fourth is lost and counted. `quiet` and the frame done event wait for `sent == done_c`. The depth rides out a stall of about two line times (about 128 us); a longer one is a real loss and is counted.
+- NOT proven which of A and B is the board's cause (Alex's lines, mouse move on the laced Workbench); both are fixed, the board test decides. Not checked: the other D30 cores (only the Amigas share pick() and this writer), the board, Vivado timing and area of the larger line RAM.
+- Board 2026-12-04 (Alex), A1200 `amiga1200.cor` 536095fe (4b8fed81), HDMI: "Bild Perfect in der Demo! Workbench ist auch ok mMn. Also done.
+  Ab nach Integration" ("picture perfect in the demo; the Workbench is fine too, I think; so done, off to integration"): State of the Art and
+  the laced Workbench with a moving pointer show no stale lines. Which of A and B was the cause stays open (both are in the build).
+
+### 2026-12-05: tester pass of the host menu on the 1702 (F1, F2)
+Rick (Commodore 1702, package `43c44afd`, host System = NTSC 60 Hz): F1 the host menu on S-Video / composite with A/V colour Auto is black and white and flickers like 50 Hz (colour NTSC gives colour, PAL gives B&W); F2 at HDMI 720p and 1080p the menu loses its top status line and bottom key line, at 576p / 480p it fits.
+- **Cause of F1 (code).** `coreapp/src/hostvideo.cc` (before) wrote `gw_av_write(mode, 0, col)`: std 0 = "the core's raster as measured". `host/av_rgb.v:91-99` measures `py_max` from `pix_y` and takes `s60 = py_max < 288` (line 99). In the host `pix_y` is the null core's `cores/null/layer2_null.v:286-298`: 504 dots x 312 lines, fixed, whatever the System Mode (`top.v:1450` hands it to `hdmi_out`). So `py_max` = 311, `s60` = 0: 312 lines / 50 Hz, and Auto colour = PAL (`av_rgb.v:246`) on a 60 Hz host. The register keeps its value (`mode_req.v:49-53`), only `hostvideo` wrote it, always with std 0. Every core app writes the register through `video_gw_set_av_io` (`app/video/videomode.cc`: `av_byte()` has no std bits, so std 0) from `picture.cc:783/787`; a core whose descriptor has no Analog item writes nothing, so the host's std must be reset by the host itself.
+- **F2 (read, not measured).** The A/V source is the pixel layer's buffer (`pix_layer.v:174`, `hdmi_out.v:240`): the canvas of `trx_canvas_for` = 960 x 540 at 720p and 1080p (factor 1 / 2 on HDMI, the buffer is 540 lines in both), 720 x 540 at 576p, 640 x 480 at 480p. With `s60` = 0 (F1) `av_rgb.v:144-154` shows 540 lines as 270 rows 1:1 in the 288-line window (9 black lines each side) at every HDMI row; 480 lines as 240 rows. With the fix at 60 Hz `s60` = 1, ACT = 240, FIT = 224: 540 lines (two into one = 270) are fitted into 224 rows (D23), 8 lines margin each side, so the whole canvas is on the picture; 480p: 240 -> 224 likewise. So at 60 Hz F2 follows from F1 (the 1702 was fed a 312-line raster at 60 Hz; D23's fit was never active in the host). At 50 Hz (host PAL-50) the raster is unchanged by the fix: 270 rows in 288, as D17 measured on the Sony (nothing cut); the code gives the same vertical geometry at 720p / 1080p / 576p (the three canvases are all 540 lines), so it does not explain why Rick sees 576p fit and 720p not at 50 Hz. NOT resolved: a 1702 at 50 Hz may overscan more than the Sony; if the board shows 270 rows cut there, the proposed gateware change is FIT = 240 instead of 272 at 50 Hz (`av_rgb.v:144`, every core's copy: rebuilds every core), not built.
+- **Fix (app only).** `coreapp/src/hostvideo.cc`: `av_std()` = rate of `st.sys` once `st.hdmi >= 0`, else 0; `av_write()` after every applied mode (`apply()`), `hv_av_apply` keeps mode/colour and writes the current std; `hv_av_core()` (new, `hostvideo.h`) sets std 0 and is called in `host/app/lib/host_core.cc` right before both `before_jump` calls (gateware swap and legacy), after the last abort point. Return to the host: the host app starts again, `hv_init` clears the flag.
+- **Proof.** `tests/hostapp/run_hostvideo.sh`: `hostvideo: 94 checks, 0 failed` (new: no picture -> std 0; 60 Hz screen -> NTSC-60 -> std 2, a later `hv_av_apply(2,1)` keeps std 2; `hv_av_core` -> std 0 with mode and colour kept; 50 Hz screen -> std 1 and a user change to 720p keeps 1). `test_hostcore` (the start sequence, stubbed): `917 passed, 0 failed`, with `hv_av_core` called once per core start. Bench `host/sim/avrgb/run_rq.sh` (host copy, host menu phase 960 x 540, unchanged gateware, `CASES="0:1 2:1 1:0 2:1:0"`, the bench's pix_y is the host's 312-line raster): `menu: std 0 vmode 1: f_rows 270 f_two 1, s60 0` (F1: NTSC clock, std 0 -> 50 Hz raster, 270 rows) against `menu: std 2 vmode 1: f_rows 224 f_two 1, s60 1` (the fix's std 2: 60 Hz, D23 fit, all 540 lines in 224 rows) and `menu: std 1 vmode 0: f_rows 270, s60 0, pal 1`; `PASS std 0 vmode 1`, `PASS std 2 vmode 1`, `PASS std 1 vmode 0`, `PASS run_rq`. (The bench writes r_std itself; it shows what each std does to the menu, the C++ tests show which std the app writes.)
+- Not checked: the board (Rick's 1702: colour at Auto on a 60 Hz host, the menu at 720p / 1080p / 576p / 480p at 60 Hz and 50 Hz), no ue2emu picture (the A/V raster is not in the emulator), no RISC-V build.
+- **F3 (Rick, same pass; part of D33's pass): the host Picture page says "The screen did not name its modes" with a working HDMI monitor, the NES core app on the same monitor lists 3 modes.** Cause: `host/app/lib/host_core_ui.cc:414` set `pm->no_edid = !hs->have_edid || hs->mask == EDID_LIST_NONE`; `EDID_LIST_NONE` (0x01C7, `app/video/edid.h:14`) is also the mask of a valid EDID that names exactly the six television rows, so it read as "no EDID". The core app decides by the parse (`coreapp/src/picture.cc:200-201`, `no_edid = !(len > 0 && edid_parse)`). Fix (app only): `read_screen()` in `hostvideo.cc` sets `have_edid` from the parse result (read, 128 bytes or more, parses), and `pm_fill` uses `!have_edid` only. The only other reader of `have_edid` is a log line; no other host-side reader of `mask == EDID_LIST_NONE`. Test: `run_hostvideo.sh` -> `hostvideo: 97 checks, 0 failed`, new checks: an EDID naming only the six TV rows (mask == EDID_LIST_NONE) -> `have_edid` true (no_edid false); no EDID -> false; corrupt EDID (no header) -> false. Not checked: the board / the Picture page text itself (pm_fill is not covered by a unit; it is one expression on `have_edid`).
+
+### 2026-12-05: Rick's NES pass (F4, F5) and the sweep of the D30 cores
+Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Clawde-IG11-analog-NTSC-CoCom `reports/pass-log.md`).
+- **F4.** NES, Console type NTSC: the Picture page says "The rate follows the System Mode: PAL 50 Hz" and lists 50.1 Hz modes only. Cause (read in the code): `op_system` of `cores/nes/app/lib/nes.cc` only wrote `NES_SYSTEM`; the C128 (`c128.cc` `op_set_sysmode`) and the SuperCPU (`c64scpu.cc`) also call `picture_set_system`. So the HDMI kept the host's System Mode (PAL 50) while the PPU ran 60.1 Hz.
+- **F5.** NES after core load, before a cartridge: the A/V menu is black and white on the NTSC set. Cause: `cores/nes/mono/host/top.v` took `av_v60` only from a measured PPU vertical sync (reset 0 = 50 Hz); with no cartridge the PPU sits in reset, no sync ever comes, so the scan-out was the 312-line raster and, with A/V colour Auto, PAL colour.
+- **D34 (coordinator, 2026-12-05; Alex may reverse).** (The host std fix on `t259-host-std` may take D33; this one takes D34 so the two cannot collide.) (1) A core's system / region / rate setting calls `picture_set_system` where it writes the machine's rate; the op is run by every settings apply of a start, a reset and a loaded config, so the stored value sets the System Mode at core load too. (2) The A/V standard of a core whose machine can sit in reset is the machine's configured rate until the machine has shown one full frame since that register last changed; then the measurement stays in charge as before (`av_rate.v` (its output is one flop of its clock), in `cores/nes/mono/host` only, not in the shared common folder (a file there moves the key of every large core); NES only, the SNES gateware part is withdrawn, see below: the first sync after a change only arms, because the line counter began inside that frame; the second hands over).
+- **Change.** NES: `op_system` sets NTSC 60, PAL 50, Dendy 50 (Dendy is 312 lines, `ppu.sv` `pal_or_dendy`); gateware `av_cfg60` (Console type = NTSC) leaves layer 2 as `layer2_extra`, `top.v` feeds `av_rate`. SNES: `write_system` (the region, from the cartridge header under Auto) sets the System Mode (app only). The SNES gateware part (`snes_core.v` feeding `av_rate` with the region bit, a copy of `av_rate.v` in `cores/snes/mono/host`) is WITHDRAWN: its Vivado run missed timing (WNS -0.790 ns, builder run 7151, last green snes +0.234 ns; the worst paths, `ult/i_cpu` dcache tag from the gprf RAM and `l2/snes/pad/sh2_reg` -> `p65c816`, are outside the change, placement variance in a dense design). The SNES A/V before a cartridge stays as before: measured, 50 Hz until the first vsync; `snes_core.v` and `snes/mono/build_mono.tcl` are byte-identical to integration, so the snes bitstream key is the cached one. Neo Geo: left, nothing changed (Alex, 2026-12-04, translated: "Ignore the NeoGeo ... I do not want to waste time fixing this now"; D26 stands). PET: "Picture rate" is now an op (`pet.set_hz`: register and System Mode); the gateware takes the register directly, no measure.
+- **Sweep table** (a: the setting calls `picture_set_system` where the machine's rate changes; b: the A/V rate is the configured rate until the first measured vsync while the machine's video can be held in reset):
+
+| Core | Rate setting | (a) before | (b) before | After this branch |
+|---|---|---|---|---|
+| nes | Console type NTSC / PAL / Dendy | no | no (0 = 50 Hz) | (a) fixed, (b) fixed |
+| snes | Video standard Auto / NTSC / PAL | no | no (0 = 50 Hz, no cartridge = PPU in reset) | (a) fixed (app); (b) left: the gateware part was withdrawn (timing, see D34 Change) |
+| neogeo | Video mode NTSC / PAL | no | no (0 = 50 Hz, no BIOS / cartridge) | left, per Alex 2026-12-04 (D26 stands); (a) would need an op or a descriptor field for the System Mode (the setting is a bit of the shared `neo_machine.system` byte), (b) `av_rate` in `neo_top.v` |
+| pet | Picture rate 60 / 50 Hz | no | n/a (`av_v60 = ~hz50` is the register itself) | (a) fixed |
+| amiga, amiga1200 | none (Chipset, Chip RAM, RTC; the NTSC bit of `chipset_config` is not set by the app) | n/a | measured, 0 = 50 Hz = the machine's PAL | not the same cause; left |
+| c264, cpc, zx | none (Model only; PAL machines) | n/a | measured, 0 = 50 Hz = the machine's rate | not the same cause; left |
+| zxnext | "Frame lock to 50 Hz" (the Next's own LOCK register; its software picks 50 / 60 Hz) | unclear | measured, 0 = 50 Hz | NOT fixed: whether the register is the rate or only a lock needs a decision; listed |
+
+- **Proof** (iverilog, once, `nice -n 15`; the board is not checked): `sh cores/nes/sim/run_rate.sh` (new bench `avrgb_rate` of `av_rate`, owned by large:nes): `ok reset, Console NTSC: 60`, `ok reset, Console PAL: 50`, `ok first sync (partial frame) arms only: 60`, `ok second sync measured 312 lines: 50`, `ok register changed to PAL: configured 50 until a frame is measured`, `PASS av_rate`. The per-core A/V benches `run_avscan.sh` (`PASS nes_avscan`; std 2 / 60 Hz and std 1 / 50 Hz cases PASS) check the scan-out at the two standards and that no machine-raster path is back; they do not contain `top.v`'s counter, so the pre-vsync value is proven in `av_rate`'s bench and by reading the instances. App: `nes_pictfollow` `s13_console` (op to System Mode for NTSC, PAL, Dendy; the stored value through `regset_apply(all)`), `nes` group (25 tests + 2 controls), `pet` group (8 units), `snes` group (11 units + 13 controls).
+- **Needs a Vivado run:** nes only (gateware changed; it reads its own `mono/host/av_rate.v` in `build_mono.tcl`; NES routed green). SNES: none (gateware part withdrawn), Neo Geo and every other core: none.
+- **Not checked:** any board (Rick's 1702 and HDMI); SNES Video standard = Auto with no cartridge loaded does NOT call `picture_set_system` (coordinator decision: a PAL user would otherwise be re-synced to NTSC 60 and again at the PAL cartridge's load); under Auto the System Mode is set when a program loads, from the cartridge's region (a PAL cartridge switches the HDMI to 50 Hz then), and an explicit NTSC / PAL calls it at once; unit checks in `test_snes.cc` (Auto + nothing loaded: no request; Auto + PAL / NTSC cartridge: PAL 50 / NTSC 60; explicit PAL / NTSC at once). Known, pre-existing: after a machine reset with no change of the rate register the measurement of the frame before the reset still stands for one frame (one wrong frame; `av_rate` re-arms only on a register change); the first-frame handover timing in a real build.

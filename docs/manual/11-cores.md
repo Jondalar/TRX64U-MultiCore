@@ -4,8 +4,7 @@
 
 11.1.1 This chapter lists each core that is built into a release set: the machine, the ROMs it needs, the media it takes, the rows of its menu, and its state. Every core is experimental; the state of each core is in its section below and in the [core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66).
 
-11.1.2 **Open the menu.** `trx64g.cor` shows the Ultimate menu: press the Menu button on the board, pick a
-file, press **ENTER**. All other cores, `trx64u.cor` included, use the common core menu. Open it with the Menu button on the board, with
+11.1.2 **Open the menu.** All cores, `trx64u.cor` included, use the common core menu. Open it with the Menu button on the board, with
 **F10** (not in a core that takes the whole keyboard, the Amiga cores and the C128), **Scroll Lock** or the **Menu** key of a USB keyboard, or with the menu hotkey (11.1.14). Close it with **RUN/STOP**, **F10**, **Scroll Lock**,
 the **Menu** key or the menu hotkey. **Esc** (the left arrow on the C64 keyboard) goes back one step: out of a folder, to the first tab, to Home; on Home it closes the menu. The machine stands
 still while the menu is open (the top bar says `FROZEN`).
@@ -38,7 +37,7 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 *Figure 11-4. F8 System of the Atari 800 XL core. `Return to host menu` is there when the core can give the FPGA back to the host (11.1.4).*
 
-11.1.4 **Return to the host.** `Return to host menu` exists where the board answers as a MultiCore host with its loader (`board.cc`: the ID byte `0x7A`); every core on the common application has it except TRX64 (`trx64u.cor`, `trx64g.cor`, 11.2.4).
+11.1.4 **Return to the host.** `Return to host menu` exists where the board answers as a MultiCore host with its loader (`board.cc`: the ID byte `0x7A`); every core on the common application has it except TRX64 (`trx64u.cor`, 11.2.4).
 
 11.1.5 **The file sheet.** **RETURN** on a file opens its sheet: the actions of its file type (they are listed per core below), then the actions of every file, each with a letter that runs it: `View` (**T**), `Hex View` (**H**), `Copy to...` (**C**), `Move to...` (**V**), `Copy to clipboard` (**Y**), `Cut to clipboard` (**X**), `Rename` (**N**), `Delete` (**D**). The folder rows have their own sheet (**RIGHT** on a folder): `Open`, `Create folder here`, `Paste here`, `Mark all`, `Mark none`, `Set as home folder`. **CTRL** + **A** marks all, **CTRL** + **N** none, **CTRL** + **C** and **CTRL** + **V** copy and paste. In the Library the bare **+** and **-** page the list. With `Enter home on startup` (11.1.10) the Library opens on the home directory.
 
@@ -49,7 +48,7 @@ core looks again twice a second, so you can plug the stick in late. A file of th
 its size. Every core has its own folder beside its `.cor`, named like it (for `/SD/cores/apple2.cor`: `/SD/cores/apple2/roms/`); a file that lies in an
 old place (`/SD/roms/<id>/`, `cores/roms/`) is copied there once (12.2.3). The ROM folders are in chapter 12.
 
-11.1.8 **Picture.** The core menu is drawn at the size of the mode, like the host menu (4.10). Every core offers the settings `Picture` and, where the host gateware has the A/V port register, `Analog` (T259 D12). `Picture` is the HDMI mode: `Default from Host` (the mode the host is set to; when the host is set to "From the screen", the screen's best), `Default from EDID` (the mode the screen prefers, its native one) or a resolution the screen names. The choice has no refresh rate: 50 or 60 Hz is the machine's, its System Mode (PAL, NTSC), and the page says so. `Analog` is the A/V port: `from Host` (the host's row `Analogue out`, 8.1.7; the default), `Off`, `RGB` or `S-Video` (luma on the G pin, chroma on the B pin, composite on the R pin at the same time). Where the host gateware scales the core's picture, `Scale` (`Integer`, `Fit`, `Fill`) and `Smoothing` (`Off`, `On`) follow. They are in the `Video` tab of **F5**. **RETURN** on `Picture` opens the Picture page: the two defaults, each naming the mode it takes now (`Default from Host (1280 x 720)`), then the resolutions the screen names (`576p / 480p`, `1280 x 720`, `1920 x 1080`, the PC modes), each with its refresh rate; the rate shown is the one the machine runs. A screen that gives no EDID lists the standard television modes. A change of the picture is
+11.1.8 **Picture.** The core menu is drawn at the size of the mode, like the host menu (4.10). Every core offers the settings `Picture` and, where the host gateware has the A/V port register, `Analog` (T259 D12). `Picture` is the HDMI mode: `Default from Host` (the mode the host is set to; when the host is set to "From the screen", the screen's best), `Default from EDID` (the mode the screen prefers, its native one) or a resolution the screen names. The choice has no refresh rate: 50 or 60 Hz is the machine's, its System Mode (PAL, NTSC), and the page says so. `Analog` is the A/V port: `from Host` (the host's row `Analogue out`, 8.1.7; the default), `Off`, `RGB` or `S-Video` (luma on the G pin, chroma on the B pin, composite on the R pin at the same time). Where the A/V picture comes out of the host's frame-buffer scan-out, `A/V colour` (`Auto`, `NTSC`, `PAL`; T259 D32) follows it: the colour system of that picture, independent of the rate; `Auto` is PAL at 50 Hz and NTSC at 60 Hz. Where the host gateware scales the core's picture, `Scale` (`Integer`, `Fit`, `Fill`) and `Smoothing` (`Off`, `On`) follow. They are in the `Video` tab of **F5**. **RETURN** on `Picture` opens the Picture page: the two defaults, each naming the mode it takes now (`Default from Host (1280 x 720)`), then the resolutions the screen names (`576p / 480p`, `1280 x 720`, `1920 x 1080`, the PC modes), each with its refresh rate; the rate shown is the one the machine runs. A screen that gives no EDID lists the standard television modes. A change of the picture is
 asked for 8 s: `Keep this picture?`. Any key keeps it. Without a key the core goes back to the last mode (8.4.8).
 
 11.1.9 **Floppy LED.** Case LED 1 of the board can follow the drive of the machine, like a floppy LED: it lights while the drive runs and flickers with the access. The row `LED Load Indicator` (`On`, `Off`; default `On`) is in the menu of the Amiga 500, the Amiga 1200, the Atari 800 XL, the Apple IIe, the CPC, the VIC-20, the C264, the C128 and the C64 with SuperCPU (not in the NES, SNES, Neo Geo, ZX Spectrum, PET, ZX Spectrum Next and the demo cores). Whether the LED follows the drive has been checked on the board for the Amiga 1200 only.
@@ -94,7 +93,7 @@ In the open menu **SHIFT** + **+** makes the sound louder, **SHIFT** + **-** qui
 
 ## 11.2 TRX64 (C64)
 
-11.2.1 The C64 reference core, the gateware of TRX64 Ultimate. It comes as two `.cor` files with the same gateware: `trx64u.cor` runs our common application (the menu of 11.1.3), `trx64g.cor` runs Gideon's Ultimate application (11.3). `trx64u.cor` has the five areas of 11.1.3 and no others; what the common menu does not have as an area is a row:
+11.2.1 The C64 reference core, the gateware of TRX64 Ultimate. `trx64u.cor` runs our common application (the menu of 11.1.3); `trx64uk.cor` is the same design with the VIC-II Kawari (11.3). `trx64g.cor`, the same gateware with Gideon's Ultimate application, is not in the packages of 0.3.x and later (T285); an existing copy on your card is not removed. `trx64u.cor` has the five areas of 11.1.3 and no others; what the common menu does not have as an area is a row:
 
 - **F1** Home (Figure 11-7): `Reset`, `Reload ROMs, reset`, `Timewarp...` and `Monitor...` (they open the Timewarp overlay and the monitor), the slots `Drive A:` and `Cartridge port`, `Program`, `Save as config...`, `Load config...`. The hotkeys **CTRL** + **T** (Timewarp) and **CTRL** + **O** (Monitor) open the same two screens; both are rows on the page `Hotkeys` of **F7** and can be learned anew there (11.1.14).
 - **F3** Library: the tabs `Browse`, `Search` and, when the core's `.cor` carries the online search sub-app (`online.u2a`), `Online` (Assembly64 and CommoServe).
@@ -141,20 +140,16 @@ The USB gamepad service of 11.1.12 drives the joystick lines of TRX64: `USB cont
 *Figure 11-15. F8 System of `trx64u.cor`.*
 
 11.2.2 ROMs. The core needs BASIC (`basic-901226-01.bin` or `basic.bin`, 8,192 bytes), KERNAL (`kernal-901227-03.bin` or `kernal.bin`, 8,192) and the character ROM (`chargen-901225-01.bin` or `chars.bin`, 4,096); at its first start the core copies them from the board's flash (`/flash/roms`) into its own folder (12.1.2). The 1541 ROM is optional. In the C64 settings the items `Kernal ROM`, `Basic ROM` and `Char ROM` (tab 1 of **F5**) name another file: the default is empty and reads `Built-in` (the files above); a name is read from `/flash/roms` (or a full path with a leading `/`) and must be exactly 8,192, 8,192 and 4,096 bytes, else the setting is refused with a message. A `.bin` in the Library has `Set as Kernal ROM`, `Set as BASIC ROM`, `Set as Char ROM`, a `.64c` has `Set as Kernal ROM`.
-`trx64g.cor` (the Ultimate application) uses the flash as the original firmware does: a Kernal that is missing or not exactly 8,192 bytes is replaced by the built-in one; so is a missing Char ROM; Basic has no built-in copy.
 
-11.2.3 Media of `trx64u.cor` (the file types of the Library): `.d64` and `.g64` (drive A; a `.prg` inside a `.d64`), `.prg` and `.p00` (`Run PRG`, `Load PRG and start from`, `DMA (load, do not run)`), `.crt` (`Run Cartridge`), `.reu` (`Load into REU`, `Preload on Startup`), `.t64` (`Enter`), `.rom` (`Set as 1541 ROM`), `.cfg` (`Load Settings`), `.vpl` (`Apply Palette`, `Set as Default`), `.c64re` (`Load Timewarp state`), `.u2a` (`Run app`), `.cfw` (`Run Update`). `trx64g.cor` takes what the Ultimate application takes (`.d64` `.d71` `.d81` `.dnp` `.g64`, `.prg`, `.crt`, `.tap`, `.t64`, `.reu`, `.sid`).
+11.2.3 Media of `trx64u.cor` (the file types of the Library): `.d64` and `.g64` (drive A; a `.prg` inside a `.d64`), `.prg` and `.p00` (`Run PRG`, `Load PRG and start from`, `DMA (load, do not run)`), `.crt` (`Run Cartridge`), `.reu` (`Load into REU`, `Preload on Startup`), `.t64` (`Enter`), `.rom` (`Set as 1541 ROM`), `.cfg` (`Load Settings`), `.vpl` (`Apply Palette`, `Set as Default`), `.c64re` (`Load Timewarp state`), `.u2a` (`Run app`), `.cfw` (`Run Update`).
 
 11.2.4 Back to the host: switch the power off and on (`trx64u.cor` has no `Return to host menu`: its bitstream is the monolith of TRX64 Ultimate, which does not answer as the host's loader, 11.1.4). **F8** System > `Actions` has `Power cycle` and `Power off`.
 
-## 11.3 TRX64 with the Ultimate application (`trx64g.cor`)
+## 11.3 TRX64 with the VIC-II Kawari (`trx64uk.cor`)
 
-11.3.1 The same gateware as 11.2 with Gideon's Ultimate application and its menu (the Menu button, a file, **ENTER**). It writes
-its settings to `cores/trx64g/trx64g.cfg` when the host hands over the path of its `.cor` (11.1.10). Without the hand-over it uses the flash configuration pages, as the original firmware does.
+11.3.1 The design of 11.2 with the VIC-II Kawari. It is built and released in the [TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari) project, and its manual there is the reference: its menu, its settings, its ROMs and the way back to the host. This package takes its `.cor` unchanged.
 
-11.3.2 ROMs, media and the way back to the host are the same as for `trx64u.cor` (11.2.2 to 11.2.4). Switch the power off and on to return to the host.
-
-11.3.3 There is no separate C64U core with the feature set of the original firmware. That plan (T103) was dropped: for a C64 with the original firmware, start the original (a `.cfw` or a
+11.3.2 There is no separate C64U core with the feature set of the original firmware. That plan (T103) was dropped: for a C64 with the original firmware, start the original (a `.cfw` or a
 backup `.cor`, chapter 13).
 
 ## 11.4 VIC-20
@@ -170,6 +165,8 @@ the stick mounts. After about 10 seconds the screen says what is missing.
 11.4.4 Settings (F5): `Memory Expansion` (`Unexpanded`, `+3K`, `+8K`, `+16K`, `+24K`, `+3K +24K`, `+3K +24K +8K at $A000`; default `Unexpanded`, at next reset), `Block 5 ($A000), when expanded` (`RAM`, `ROM (read only)`; default `RAM`, at next reset), `JiffyDOS` (`Off`, `On`; default `Off`, at next reset), `Datasette port` (11.1.15) and the drive rows (11.1.16). F7: `Reset`, `Reload ROMs, reset`, and the drive tasks.
 
 11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`).
+
+11.4.6 The VIC-20 is a large core since 2026-12-04 (T284 G7): its `.cor` carries a flat bitstream for the whole device, not a partial one for layer 2; its menu and files are as above.
 
 ## 11.5 Commodore 264 (C16, Plus/4)
 
@@ -357,3 +354,44 @@ made.
 11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
+
+## 11.21 ColecoVision (and Sega SG-1000)
+
+11.21.1 The core `coleco` is a community port (OldMan2525) of the MiSTer ColecoVision core. It is experimental. It needs the console's BIOS as `coleco.rom` (8,192 bytes; also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) in `cores/coleco/roms/`. The core checks the size only. No BIOS and no game is shipped. Use `System Mode` NTSC: the video chip is the NTSC part, the other modes run at the right speed but the 60 Hz picture judders.
+
+11.21.2 Media: `.col`, `.rom` and `.bin` (`Run cartridge`: up to 64 KB, an image of more than 48 KB is a MegaCart), `.sg` (`Run SG-1000 cartridge`: a Sega SG-1000 game, up to 48 KB). The core resets with the cartridge in. Home slot: `Cartridge`; `Eject cartridge` empties it and resets. With no cartridge the BIOS shows its title screen.
+
+11.21.3 The controllers are the hardware of the C64 and a USB gamepad (11.1.12). Joystick 2 is player 1 (the setting `Joystick ports` swaps them).
+
+| ColecoVision | Player 1 | Player 2 |
+|---|---|---|
+| Up, Down, Left, Right | Joystick 2 (or the pad) | Joystick 1 (or pad 2) |
+| Left button | Fire | Fire |
+| Right button | **Space** | **Right shift** |
+| Keypad 0 to 9 | The digit keys **0** to **9** | Only from USB pad 2 (`1` to `8`) |
+| Keypad `*` | The `*` key or **F1** | Only from USB pad 2 |
+| Keypad `#` | The pound key or **F3** | Only from USB pad 2 |
+
+11.21.4 The default pad map: the bottom button is the left button, the right button the right button, X is `1`, Y `2`, the left shoulder `3`, the right shoulder `4`, Start `*`, Back `#`. The keypad's `5` to `8` have no default; give them buttons with `Map buttons, pad N` (`9` and `0` stay on the keyboard).
+
+11.21.5 Settings (F5): `RAM` (`1 KB (ColecoVision)`, `8 KB`, `32 KB (Super Game Module)`; default `1 KB`, at next reset), `Title screen` (`Skip`, `Show`; default `Skip`, at the next cartridge load), tab `Input`: `Joystick ports` (`Normal`, `Swapped`; live), `Pad map`, `Map buttons, pad 1`, `Map buttons, pad 2`. `Title screen` `Skip` makes the loader turn a cartridge's header `AA 55` (title screen) into `55 AA` (start at once); the file is not changed. If a game shows garbage or will not start, set `Show` and run it again. Home: `Reset`, `Reload ROMs, reset`.
+
+## 11.22 Texas Instruments TI-99/4A
+
+11.22.1 The core `ti99` is a port of zeldin's Mega99 (LGPL-3.0), first built by the community member OldMan2525 and kept in this repository since T280. It is experimental. It needs the console ROM and the three GROMs of your own machine in `cores/ti99/roms/`, with the names of MAME's `ti99_4a` set: `994a_rom_hb.u610` and `994a_rom_lb.u611` (console ROM, high and low bytes, 4,096 bytes each), `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` (6,144 bytes each); also `.bin` or no extension. All five are required (12.2.7). A file of a wrong size, or a file that the core does not take back unchanged, is named in the message.
+
+11.22.2 What has been run on a C64 Ultimate by its author: the title screen, TI BASIC, typing and running programs. Not tried: sound, the joysticks, the CPU speed setting, PAL and NTSC modes beyond one. Not in this core: cartridges (`.rpk`), disks, tape, the p-code card, the TIPI card and the speech synthesiser. There is no file type in the Library.
+
+11.22.3 Settings (F5): `32K RAM card` (`Off`, `On`; default `On`, at next reset), `CPU speed` (`Normal (3 MHz)`, `Fast`; default `Normal (3 MHz)`), `Joystick ports` (`Normal`, `Swapped`; Input tab). F1: `Reset`, `Reload ROMs, reset`. The picture is 280 x 240 pixels, shown at the Scale setting of the video rows.
+
+11.22.4 Keyboard, by what is printed on the C64 keys: `Shift`+`2` is `"`, `Shift`+`7` is `'`, `Shift`+`8` and `Shift`+`9` are `(` and `)`, `Shift`+`/` is `?`, `Shift`+`:` and `Shift`+`;` are `[` and `]`; `C=` is FCTN (`C=`+`P` is also `"`), `CTRL` is CTRL, the left arrow is QUIT (FCTN+`=`), `DEL` and `Shift`+`DEL` are DEL and INS, `HOME` is BEGIN, `RUN/STOP` is CLEAR, the cursor keys are FCTN+`S`, `D`, `E`, `X`. The hotkeys of 11.1.14 take `C=`+`CTRL` as the modifier, because `CTRL` is a typing key on the TI.
+
+## 11.23 Defender (experimental, community core)
+
+Williams Defender (1980) as an arcade core: Dar's machine from the MiSTer Arcade-Defender core, ported by OldMan2525 (T282). The machine's files carry Dar's terms (educational and non-commercial use, no ROMs); see `cores/defender/DAR-NOTICE`.
+
+11.23.1 ROM in `cores/defender/roms/`: `defender.rom`, exactly 36,864 bytes (a file of another size is refused with its size). It is the image of the MiSTer MRA file of Defender (Red Label): the program ROMs, the two colour decoder PROMs, the CMOS defaults and the sound ROM. Make it from your own MAME set with `cores/defender/tools/make_defender_rom.py` (12.3.4). The core has no disk, no tape and no file type: the game starts from the ROM image.
+
+11.23.2 Settings (F5), live: tab `Video`: `Flip picture` (`Off`, `On`; the machine's cocktail input). Tab `Input` (11.1.12a): `Pad map` (`Default`, `Custom`), `Map buttons, pad 1`, `Map buttons, pad 2`. F1 (Home): `Reset`, `Reload ROM, reset`.
+
+11.23.3 Controls. Keyboard: **SPACE** fire; **A** / **Z** up / down; joystick left / right thrust that way and reverse first when the ship faces the other way; **.** thrust, **,** reverse; **B** smart bomb, **H** hyperspace, **1** / **2** start, **5** or **F7** coin, **F1** advance, **F3** auto up, **F5** high-score reset. USB pads (two players): A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin, stick or D-pad to move; `Map buttons` changes them.

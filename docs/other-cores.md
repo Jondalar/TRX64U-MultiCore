@@ -32,6 +32,10 @@ Source: TODO.md section 6 (candidates picked 2026-10-01); moved here 2026-10-03.
   open boot ROMs from SameBoy (no Nintendo ROM needed). Spec: docs/specs/T173-gameboy-core.md.
 - Game Boy Advance (T183), 2026-11-05 (Alex: "GameBoy (color / advance)"): candidate MiSTer-devel/GBA_MiSTer (GPL v2, VHDL without headers); a large core at best, expected not to fit the 50T
   (spec T183: 18,500-20,000 LUT estimated against 17,034 usable); BIOS: the embedded one has no stated origin, MIT replacement Cult-of-GBA/BIOS. Spec: docs/specs/T183-gba-core.md.
+  Second candidate, a note to keep in mind (Alex, 2026-12-04): `kewalker/gba-core` ("GBA by BitBird", https://github.com/kewalker/gba-core),
+  an openFPGA core for the Analogue Pocket (Cyclone V, Quartus 18.1), SystemVerilog, version 0.4.0, started 2026-11-05; project-authored files
+  GPL-3.0-only, the Analogue APF and Intel/Altera files keep their own terms (`LICENSE-SCOPE.md`); no BIOS included (the user supplies one);
+  names MiSTer GBA and its Pocket ports as references. Read 2026-12-04 (T183, second-candidate section): machine about 20,800 yosys-LUT (not Vivado), licence lineage open, user BIOS required.
 - SNES, Neo Geo and Atari ST (T130), 2026-10-28: the cores that would need the host's pixel layer with 32-bit pixels
   (T136 D1). Alex (translated): "Apart from the Amiga AGA core (and that one is large) I cannot think of a built core. It
   gets interesting again with SNES and (CAREFUL, on the list to check!) Neo Geo. And maybe Atari ST." Then (translated): "Though

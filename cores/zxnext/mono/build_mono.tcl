@@ -85,9 +85,8 @@ if {$n != 1} { error "layer2_zxnext.v: 'module layer2_zxnext ' not found exactly
 set fh [open $bdir/layer2_mono.v w]; puts -nonewline $fh $txt; close $fh
 read_verilog [concat [list $zxn/gen/zxnext.v $zx/trx/zx_keys.v $zx/shared/zxcpc_keyeng.v] [lsort [glob $zxn/trx/*.v]] [list $bdir/layer2_mono.v]]
 
-# T259 P6: the A/V port out of the core's own raster (layer 2 instantiates mono/zxnext_avout.v), the crossing into sys_clk, the foundation block
-# and the timing guard
-read_verilog [list ../cores/zxnext/mono/zxnext_avout.v $common/av_port.v $common/av_guard.v]
+# T259 D30: the foundation block of the A/V port (hdmi_out.v's av_rgb.v instantiates av_port); no machine-raster path
+read_verilog [list $common/av_port.v]
 
 read_xdc $hd/ddr2_pins.xdc
 read_xdc $hd/pins.xdc
@@ -108,6 +107,7 @@ if {$stop eq "synth"} { return }
 source $zxn/core_timing.tcl
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

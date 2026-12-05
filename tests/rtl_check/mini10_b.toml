@@ -1,0 +1,18 @@
+# A fixture TOML A for tests/rtl_check/mini10 (T280, module mb): r at +0x0 is written and read.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[[block]]
+name = "b"
+module = "mb"
+owner = "base"
+address = 0x10000020
+size = 0x8
+
+  [[block.property]]
+  name = "r"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+

@@ -206,6 +206,33 @@ int main()
         CHECK(startrec_cfg(3, 1, 1, 5));
         CHECK(!startrec_cfg(3, 1, 1, 5));
     }
+    // T271 D20: countdown 0 and direct off: the menu waits, the decision line must not say a countdown runs; a question due names itself
+    {
+        fresh();
+        startrec_init(clk);
+        g_ms = 0;
+        startrec_window_open(500);
+        startrec_cfg(3, 1, 0, 0);
+        DirectIn in;
+        memset(&in, 0, sizeof(in));
+        in.cfg_loaded = true; in.direct = 0; in.n = 3; in.def = 1; in.dstate = DD_OK;
+        startrec_window_close();
+        startrec_decide(in, directboot_decide(in));
+        CHECK(store());
+        CHECK(has(file(), "decision: Direct boot is off (countdown is 0: the menu waits)") && !has(file(), "countdown runs"));
+        fresh();
+        startrec_init(clk);
+        g_ms = 0;
+        startrec_window_open(500);
+        startrec_cfg(3, 1, 1, 0);
+        in.direct = 1; in.ask = true;
+        startrec_window_close();
+        DbReason w = directboot_decide(in);
+        CHECK(w == DB_ASK);
+        startrec_decide(in, w);
+        CHECK(store());
+        CHECK(has(file(), "decision: Auto core: ESP32 question due, the menu asks it and starts the core (countdown stopped)"));
+    }
     printf("test_startfile: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

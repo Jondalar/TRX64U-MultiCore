@@ -89,8 +89,8 @@ if {[info exists ::env(TRX_STUB)]} {
 }
 read_verilog $host_v
 read_vhdl -library work $gvhdl
-# T259 P6: the A/V port in mono/host/top.v: the foundation block and the timing guard, av_retime (the machine's raster into sys_clk at a steady line, T259 D24) is trx/av_retime.v, read with trx/
-read_verilog [list $common/av_port.v $common/av_guard.v]
+# T259 D30: the A/V port's DAC block (the scan-out av_rgb.v is in hdmi_out.v's list above)
+read_verilog [list $common/av_port.v]
 
 # layer 2: the Neo Geo machine (cores/neogeo/sources.tcl: the vendored chip models and the fixed copies, T80 as VHDL, fx68k's microcode tables copied to the working directory),
 # our glue (trx/), layer2_neogeo.v becomes the module "layer2" that top.v instantiates (top.v passes no parameters; REU_BASE keeps its default)
@@ -121,6 +121,7 @@ if {$stop eq "synth"} { return }
 source $neo/core_timing.tcl
 opt_design
 opt_design -control_set_merge
+trx_mtim_static   ;# T259 D31: tools/vivado_lib.tcl
 write_checkpoint -force $bdir/opt.dcp
 report_utilization -file $bdir/utilization_opt.rpt
 

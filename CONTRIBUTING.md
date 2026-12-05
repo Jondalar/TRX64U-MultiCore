@@ -13,7 +13,7 @@ so an issue or a pull request lands where it can be finished. The overview of al
   implementations.
 - **Official firmwares.** Every official firmware (`.cfw`) has to start from the host. If one does not, that is a
   fault of the host.
-- **TRX64** (`trx64u.cor`, `trx64g.cor`). It is supported as a core here and standalone. Faults inside TRX64
+- **TRX64** (`trx64u.cor`, `trx64uk.cor`). It is supported as a core here and standalone. Faults inside TRX64
   belong in its own repository, [TRX64-Ultimate](https://github.com/Jondalar/TRX64-Ultimate); faults in how the
   host starts it belong here.
 
@@ -22,7 +22,7 @@ For these, issues, enhancement requests and pull requests are welcome.
 ## Experimental cores
 
 The other cores are experimental: Amiga (OCS/ECS), Amiga 1200, Apple IIe, Atari 800 XL, C128, C16/Plus4,
-C64 with SuperCPU, CPC, Neo Geo, NES, PET, SNES, VIC-20, ZX Spectrum and ZX Spectrum Next. They show how a core
+C64 with SuperCPU, ColecoVision, CPC, Neo Geo, NES, PET, SNES, VIC-20, ZX Spectrum and ZX Spectrum Next. They show how a core
 is built on the host and the generic core application. They are also an invitation to the community to make
 something of them.
 
@@ -68,16 +68,74 @@ We take an issue only if we can reproduce it end to end, exactly as you saw it. 
 - **No official firmware package**, and no part of one.
 - **No backup files** the installer wrote (`TRXBK*`). They contain your settings, including the network password.
 
+## Find and claim work
+
+1. Check [issues](https://github.com/Jondalar/TRX64U-MultiCore/issues), [pull requests](https://github.com/Jondalar/TRX64U-MultiCore/pulls), [Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions), and `TODO.md` for related work. Read the relevant spec or decision and check recent changes on `integration`. Check again before opening a PR.
+2. For a small fix or docs correction, go ahead once you have checked for overlap. If there is no issue and the change is
+   small enough to go straight to a PR, the PR is where others can see the work.
+3. For a new feature, a shared interface or cross-core change, or work that needs someone else's scarce build or board time,
+   agree on scope and validation in an issue first. Ask the core owner about changes to their own core and the maintainer
+   about shared changes. State the affected components and the behavior you will demonstrate. Link any existing spec.
+   The project maintains the formal specs, so use the issue to propose scenarios when a decision or a new spec is needed.
+
+### Signal that work has started
+
+Check the issue’s **Assignees**, labels, recent comments, and open PRs before starting. If someone has claimed the same
+work, coordinate with them on the issue.
+
+- **Taking the whole issue?** Assign yourself when you start. That is enough to claim it. On the CLI, use
+  `gh issue edit 123 --repo Jondalar/TRX64U-MultiCore --add-assignee @me` with the issue number.
+- **Already assigned before starting?** Use the existing `status: in progress` label or link a draft PR with your work.
+  If the issue has `status: todo`, replace it with `status: in progress` when you start and can edit labels.
+- **Taking part of an issue, or unable to self-assign?** A linked draft PR or a short comment is enough. For example,
+  “Working on this” for the whole issue or “Working on the USB folder delay” for one part.
+
+Check the [core ownership list](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores) first when working on a core. The [SDK guide](docs/dev/sdk-guide.md) is the starting point for a separately maintained community core. Check the [core guide](docs/dev/core-guide.md) for the target release line, including the [large-core requirement from 0.4.x](docs/adr/0065-large-cores-only-from-0-4.md).
+
+## Work in parallel
+
+- For larger work, agree on the shared interface and give each slice one owner, a boundary, and a clear test. Record
+  shared decisions in the issue or linked PR. Mention the dependency and merge order when one PR waits for another.
+- Use the issue or draft PR for changes in scope, blockers that affect someone else, and handoffs. If you stop, unassign
+  yourself or release your claim in one line. Link any work someone can pick up. Check in on the existing thread before
+  taking over stalled work. Ask the maintainer to decide if there are competing claims.
+
 ## Pull requests
 
-A pull request goes into the branch `integration`. The CI of this repository runs on it, the maintainer merges it,
-and the next release carries it. A refusal says so, with the reason.
+Branch from upstream `integration` and open the PR against `Jondalar/TRX64U-MultiCore:integration`. If you have write access, use a topic branch in this repository. Otherwise, use a topic branch in your fork.
 
-- Keep one change per pull request, and say what it fixes and how you checked it on the board.
-- For a core: changes inside `cores/<core>/` and its core application (`coreapp/cores/<core>*`) are the easiest
-  to take. A change to the host (`host/`, `host-app/`) or to files every core reads (`cores/common/`, `contract/`)
-  needs a reason and is checked against all cores.
-- Third-party code keeps its licence ([LICENSING.md](LICENSING.md), [PROVENANCE.md](PROVENANCE.md)). Say where
-  code came from and under which licence.
-- We write the specification for a change ourselves; describe the behaviour you want in the pull request.
+For example, in a fresh clone of your fork:
+
+```sh
+git remote add upstream https://github.com/Jondalar/TRX64U-MultiCore.git
+git fetch upstream integration
+git switch -c fix/boot-menu-label upstream/integration
+```
+
+With a clone of this repository, use `origin` in place of `upstream` and skip adding the remote. After committing the change,
+push with `git push -u origin fix/boot-menu-label` and select upstream `integration` as the PR base.
+
+- Keep one change per PR. Link the issue or discussion, describe the intended outcome, and give the evidence. A reference such as `Refs #123` makes the connection visible. GitHub's closing keywords in PR descriptions apply when the PR targets the default branch, `main`.
+- For a core, keep changes local to the core and its app where possible. For changes to the host or shared paths such as `cores/common/` and `contract/`, account for all affected cores and explain what was checked.
+- Third-party code keeps its licence ([LICENSING.md](LICENSING.md), [PROVENANCE.md](PROVENANCE.md)). Say where code came from and under which licence.
 - **No game compatibility lists**, and no reports that a single title runs: not in the manual, not in the wiki (2026-11-30).
+
+### Independent review
+
+Before pushing code, have a separate agent session or a peer review the diff against its target. Give the reviewer the base and head, the issue or spec, and the test evidence. Ask them to challenge the expected behavior with a plausible failure case, inspect affected callers or cores, and check that the tests exercise the changed path. Address actionable findings or explain why they do not apply before pushing. On subsequent pushes, focus the review on what changed and any earlier conclusions those changes affect. Small documentation edits only need a read-through and the relevant docs checks.
+
+The contributor owns the change and the evidence, including work done by agents. In the PR, record the reviewed commit, who or what reviewed it, the most important case checked, and how material findings were handled. If the reviewer finds no issues, name the case they checked. A few lines are enough.
+
+### Validation and release
+
+Run the checks that cover your change and report the command or procedure, the build tested, the outcome, and any gap. For a reproducible bug, show a focused regression check failing for the expected reason on the base and passing on the fix. Use the cheapest check that exercises the behavior. If you cannot run it, say what remains to be proven.
+
+| Change | Where to start |
+| --- | --- |
+| Documentation | Read the rendered text, check links and examples, and run `git diff --check`. The Public tree check also runs on docs-only PRs. |
+| Host or core app | Start with the relevant native tests, for example [host app tests](tests/hostapp/run.sh) or [core app tests](tests/coreapp/run.sh). Use the [menu simulator](docs/specs/T236-menu-simulator.md) for quick UI feedback and the [UX review](.claude/skills/ux-review/SKILL.md) for changed screens. |
+| Gateware, hardware, or a shared contract | Agree on the affected cores or boards and the required simulation, build, and board evidence. Where you need a tester, provide the build or run link, exact steps, and expected result. |
+
+Open the Pipeline summary for your commit to see the selected checks and any pending work. The pipeline chooses work by what changed. When it needs a missing Vivado bitstream, the maintainer approves the build for contributors. If a check is blocked on that approval or hardware, make the specific request in the PR and include the evidence you already have.
+
+The maintainer merges into `integration` and gives a reason if a PR is declined. Changes reach users when the maintainer promotes the tested work to `main` and publishes a release. Use the release notes or the artifact version to check where a fix is available.

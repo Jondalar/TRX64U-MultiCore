@@ -26,6 +26,8 @@ RARGS="$BUN/app" c128app run c128_report test_c128_report.cc corereport.cc iectr
 c128app run c128_hotkeys test_hotkeys.cc $C128D
 c128app run c128_ledcores test_ledcores.cc $C128D
 c128app run c128_joyswap test_joyswap.cc $C128D
+# T269 D8: the USB Mouse row (Off / 1351) and its effect on the POT registers and the buttons
+c128app run c128_usbmouse test_usbmouse.cc $C128D
 # T239.5 D13: every key of its menu against its golden (c128_keywalk: golden/keywalk_c128.txt, ids_c128.txt) and its declaration over the API (c128_uicover), TEST_APP_C128
 c128app run c128_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $C128D
 c128app run c128_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $C128D
@@ -35,7 +37,7 @@ t_romreq_c128() {
   local INC=("${INC_C128[@]}") CORE_TESTS="$TESTS_C128" APPLIB="$C128LIB"
   build "$T/gen_romreq_c128" "$TESTS_C128/gen_romreq.cc" $C128D
   "$T/gen_romreq_c128" > "$T/romreq_c128.inc"
-  python3 -I - "$T/romreq_c128.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C128's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_c128.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C128's app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

@@ -474,6 +474,109 @@ ml:     dex
     return img, "0300:a5,0301:77,0302:3c,0303:05,0304:01"
 
 
+def prog_potm(port2):
+    """T269: the USB mouse as a 1351 through the whole machine. C64 mode; CIA 1 as the BASIC test and GEOS set it ($DC02 / $DC00 pairs below),
+    then $D419 / $D41A read after a wait of several SID POT periods. Results in RAM block 0 from $0300, two bytes (POTX, POTY) per variant:
+    0: DDRA $FF PRA $5F (PA6)  1: $FF $9F (PA7)  2: DDRA $C0 PRA $40 (GEOS-like PA6)  3: $C0 $80 (PA7)  4: DDRA $00 (both selected)
+    The bench drives POT_MODE / POT_X1 / POT_Y1 with +POTMODE / +POTX / +POTY (run_machine.sh potm1 = port 1 x 35 y 90, potm2 = port 2 x 101 y 12)."""
+    img = blank()
+    z80_stub(img)
+    rt = a6502("""
+        org $0380
+        lda #$71
+        sta $D505
+        jmp $E000
+""", 0)
+    rt_len = max(rt) - 0x0380 + 1
+    rt_bytes = bytes(rt[a] for a in range(0x0380, 0x0380 + rt_len))
+    code = a6502("""
+        org $E000
+reset:  sei
+        cld
+        ldx #$FF
+        txs
+        ldx #0
+cp:     lda rtimg,x
+        sta $0380,x
+        inx
+        cpx #RTLEN
+        bne cp
+        jmp $0380
+rtimg:  db 0
+""".replace("RTLEN", str(rt_len)), 0)
+    start = max(code)
+    for i, b in enumerate(rt_bytes):
+        code[start + i] = b
+    put(img, ROM4, 0xC000, code)
+    vectors(img, ROM4, 0xC000, 0xE000)
+    c64 = a6502("""
+        org $E000
+c64:    sei
+        cld
+        ldx #$FF
+        txs
+        lda #$0F
+        sta $D418
+        lda #$7F
+        sta $DC0D
+        lda $DC0D
+        lda #$FF
+        sta $DC02
+        lda #$5F
+        sta $DC00
+        jsr wait
+        lda $D419
+        sta $0300
+        lda $D41A
+        sta $0301
+        lda #$9F
+        sta $DC00
+        jsr wait
+        lda $D419
+        sta $0302
+        lda $D41A
+        sta $0303
+        lda #$C0
+        sta $DC02
+        lda #$40
+        sta $DC00
+        jsr wait
+        lda $D419
+        sta $0304
+        lda $D41A
+        sta $0305
+        lda #$80
+        sta $DC00
+        jsr wait
+        lda $D419
+        sta $0306
+        lda $D41A
+        sta $0307
+        lda #$00
+        sta $DC02
+        jsr wait
+        lda $D419
+        sta $0308
+        lda $D41A
+        sta $0309
+done:   jmp done
+wait:   ldy #4
+w1:     ldx #0
+w2:     dex
+        bne w2
+        dey
+        bne w1
+        rts
+""", 0)
+    for a, b in c64.items():
+        img[ROM1 + 0x2000 + (a - 0xE000)] = b
+    if not port2:      # port 1, x 35, y 90: PA6 selects port 1
+        v = [35, 90, 255, 255, 35, 90, 255, 255, 35, 90]
+    else:              # port 2, x 101, y 12
+        v = [255, 255, 101, 12, 255, 255, 101, 12, 101, 12]
+    return img, ",".join("%04x:%02x" % (0x300 + i, b) for i, b in enumerate(v))
+
+
 def prog_pause():
     """S12: a program that counts in RAM ($0300/$0301) and copies CIA 1's timer A ($0302/$0303) and the raster register ($0304) while it
     runs; the bench compares a run with a hold in the middle with one without (cycle for cycle)."""
@@ -1216,7 +1319,7 @@ lp:     ldy #$00
     return img, "0301:a5"
 
 
-PROGS = {"vicrom0": lambda: prog_vicrom(0), "vicrom1": lambda: prog_vicrom(1), "vicblk0": lambda: prog_vicblk(0), "vicblk1": lambda: prog_vicblk(1), "vicmmu": lambda: prog_vicblk(0, True), "vicstress": prog_vicstress, "chrshow": prog_chrshow, "z80ba": prog_z80ba, "z80vdc": prog_z80vdc, "romwalk": prog_romwalk, "coldprog": prog_coldprog, "z80back": prog_z80back, "z80noback": prog_z80noback, "iec": prog_iec, "pause": prog_pause, "boot": prog_boot, "nocpubit": prog_nocpubit, "mmu": prog_mmu, "xkeys": prog_xkeys, "fast": prog_fast, "fast0": prog_fast0, "c64mode": prog_c64mode}
+PROGS = {"vicrom0": lambda: prog_vicrom(0), "vicrom1": lambda: prog_vicrom(1), "vicblk0": lambda: prog_vicblk(0), "vicblk1": lambda: prog_vicblk(1), "vicmmu": lambda: prog_vicblk(0, True), "vicstress": prog_vicstress, "chrshow": prog_chrshow, "z80ba": prog_z80ba, "z80vdc": prog_z80vdc, "romwalk": prog_romwalk, "coldprog": prog_coldprog, "z80back": prog_z80back, "z80noback": prog_z80noback, "iec": prog_iec, "pause": prog_pause, "boot": prog_boot, "nocpubit": prog_nocpubit, "mmu": prog_mmu, "xkeys": prog_xkeys, "fast": prog_fast, "fast0": prog_fast0, "c64mode": prog_c64mode, "potm1": lambda: prog_potm(False), "potm2": lambda: prog_potm(True), "potr1": lambda: prog_potm(False), "potr2": lambda: prog_potm(True)}
 
 
 def write_mem(img, path):

@@ -119,7 +119,7 @@ size = 0x1
   dir = "rw"
 
 # 079-07C, T269: the POT lines (c64u_io.v). 079 POT_PINS: PADDLE_DIS and PADDLE_ADJ per phase of the SID's POT counter, bits 0-3 in the discharge phase, bits 4-7 in the count
-# phase, each as driven, level (reset 0: both released; the app writes the core's value at its start, desc.toml reset_write). 07A POT_MODE b0: port 1's POT lines come from POT_X1 / POT_Y1
+# phase, each as driven, level (reset 0: both released; the app writes the core's value at its start, desc.toml reset_write). 07A POT_MODE b0: the mouse port's POT lines come from POT_X1 / POT_Y1, b1 that port is port 2, b2 left and b3 right button (fire, up on that port)
 # (07B / 07C), not from the comparators: the USB mouse as a 1351 (the mouse library writes all three, desc.toml [mouse])
 [[block]]
 name = "pot"
@@ -160,6 +160,18 @@ size = 0x4
     [[block.property.field]]
     name = "override"
     shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "port2"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "left"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "right"
+    shift = 3
     bits = 1
   [[block.property]]
   name = "pot_x1"

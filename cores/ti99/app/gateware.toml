@@ -1,0 +1,235 @@
+# TOML A of the ti99 core (T280, T239.3 D55): the gateware's registers as capabilities. The first form was written by tools/rtl_check.py emit from the RTL (6 blocks, 22 registers,
+# 9 without a name); today every one of the 24 properties is named; the names and blocks are from cores/ti99/rtl/trx/ti99_regs.v. tools/rtl_check.py check proves every property against the RTL (the core window: the five cw_* ports
+# of layer2_ti99.v; the host decodes 0x101A0000-0x101AFFFF to them, so the app's register offset is the address minus 0x101A0000).
+# Not described: page 6 (0x101A6000-0x101A6FFF) is forwarded by ti99_regs to the host's pixel layer (px_we, px_re, px_rdata); the core's own code does not use it and the host's TOML A
+# owns that layer. Everything else in the window reads 0.
+# desc.toml names a register of this file as "block.property" (tools/descrec.py, api.md 6.14.20), so the number stands once.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "TI99"
+block = "ident"
+
+# 000-00B: the ID "TI99" (byte 0 first), the caps bytes and the build word (the host's USR_ACCESS)
+[[block]]
+name = "ident"
+module = "ti99_regs"
+owner = "base"
+address = 0x101a0000
+size = 0xc
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears): b7 page flip done, b6 video frame start, b5 frame done (ev_frame)
+[[block]]
+name = "irq"
+module = "ti99_regs"
+owner = "base"
+address = 0x101a0010
+size = 0x5
+  [[block.property]]
+  name = "irq_en"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "irq_cause"
+  offset = 0x4
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "frame"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "vsync"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "flip"
+    shift = 7
+    bits = 1
+
+# 020-027: the host's DDR2 calibration
+[[block]]
+name = "ddr_cal"
+module = "ti99_regs"
+owner = "base"
+address = 0x101a0020
+size = 0x8
+  [[block.property]]
+  name = "ddr_cal0"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ddr_cal1"
+  offset = 0x4
+  width = 32
+  dir = "r"
+
+# 0A0-0A9: the machine. ctrl b0 holds the core in reset, b1 halts it (Freeze); cfg is the machine's switches (reset value 0x04: the 32K RAM card); wbadd and wbhi are the ROM aperture's wishbone address (ti99_win: wbhi the upper byte, wbadd added to bits 15:8, a GROM n is n * 0x20); status b0 in reset, b1 held; frames counts the pictures
+[[block]]
+name = "machine"
+module = "ti99_regs"
+owner = "core"
+address = 0x101a00a0
+size = 0xa
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "halt"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "cfg"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "turbo"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "swap_joysticks"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "ram32k"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "disk_controller"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "scratchpad_1k"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "wbadd"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "wbhi"
+  offset = 0x3
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "status"
+  offset = 0x4
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "in_reset"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "held"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "frames"
+  offset = 0x8
+  width = 16
+  dir = "r"
+
+# 0B0-0B9: diagnostic probes (the CPU's program counter, status register and workspace pointer, the GROM and VDP addresses), read only, two-stage synchronised
+[[block]]
+name = "probe"
+module = "ti99_regs"
+owner = "core"
+address = 0x101a00b0
+size = 0xa
+  [[block.property]]
+  name = "cpu_pc"
+  offset = 0x0
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cpu_st"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cpu_wp"
+  offset = 0x4
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "grom_addr"
+  offset = 0x6
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "vdp_addr"
+  offset = 0x8
+  width = 16
+  dir = "r"
+
+# 0C0-0CB: the picture's frame buffers. fb_base and fb_stride have the reset values of base_r and stride_r in ti99_regs.v: the host's REU block, four buffers one megabyte apart
+[[block]]
+name = "video"
+module = "ti99_regs"
+owner = "core"
+address = 0x101a00c0
+size = 0xc
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01d00000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000

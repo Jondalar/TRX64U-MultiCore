@@ -78,7 +78,7 @@ static void diag_pages(const char *out, int cw, int ch, const char *tag)
     r.m->row(0, l, 100, rt, 100, &a);
     {                                                            // the picture shows the tests folder: the example files are listed by name, the folder is the tests one
         bool seen[5] = { false, false, false, false, false };
-        static const char *want[5] = { "cd32.toml", "joystick.toml", "paddle.toml", "pins.toml", "stick2.toml" };
+        static const char *want[5] = { "cd32.toml", "joystick.toml", "pot.toml", "pins.toml", "stick2.toml" };
         for (int i = 0; i < r.m->rows(); i++) {
             char l2[100], rt2[100], sub2[100];
             bool a2;

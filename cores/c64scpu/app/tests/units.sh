@@ -21,6 +21,8 @@ RARGS="$BUN/app" c64scpuapp run c64scpu_descgen test_descgen.cc compiled_table.c
 c64scpuapp run c64scpu_hotkeys test_hotkeys.cc $C64SCPUD
 c64scpuapp run c64scpu_ledcores test_ledcores.cc $C64SCPUD
 c64scpuapp run c64scpu_joyswap test_joyswap.cc $C64SCPUD
+# T269 D10: the USB Mouse row (1351 Port 1 / Port 2 / Off) and its effect on the POT registers
+c64scpuapp run c64scpu_usbmouse test_usbmouse.cc $C64SCPUD
 # T239.5 D13: every key of its menu against its golden (c64scpu_keywalk: golden/keywalk_c64scpu.txt, ids_c64scpu.txt) and its declaration over the API (c64scpu_uicover), TEST_APP_C64SCPU
 c64scpuapp run c64scpu_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $C64SCPUD
 c64scpuapp run c64scpu_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $C64SCPUD
@@ -29,7 +31,7 @@ t_romreq_c64scpu() {
   local INC=("${INC_C64SCPU[@]}") CORE_TESTS="$TESTS_C64SCPU" APPLIB="$C64SCPULIB"
   build "$T/gen_romreq_c64scpu" "$TESTS_C64SCPU/gen_romreq.cc" $C64SCPUD
   "$T/gen_romreq_c64scpu" > "$T/romreq_c64scpu.inc"
-  python3 -I - "$T/romreq_c64scpu.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C64SCPU's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_c64scpu.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the C64SCPU's app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

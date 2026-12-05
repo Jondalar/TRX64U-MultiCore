@@ -15,6 +15,7 @@ op	romset.put	data:blob:0:0:0:
 op	led.load	value:enum:0:1:0:On|Off
 op	mouse.sens	value:int:1:16:0:
 op	mouse.accel	value:enum:0:1:0:Off|Adaptive
+op	mouse.mode	value:enum:0:2:0:Port 1|Port 2|Off
 op	media.poll
 op	media.flush_for_core
 op	media.persist_apply	value:int:0:1:0:
@@ -22,6 +23,7 @@ op	config.save	name:string:0:0:32:
 op	config.load	name:string:0:0:32:
 op	picture.apply	value:int:0:10:0:
 op	analog.apply	value:int:0:3:0:
+op	avcolour.apply	value:int:0:2:0:
 op	scale.apply	value:int:0:2:0:
 op	smooth.apply	value:int:0:1:0:
 op	follow.apply	value:int:0:1:0:

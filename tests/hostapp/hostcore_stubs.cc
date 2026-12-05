@@ -37,12 +37,18 @@ void ftp_state_set(bool on) { stub_ftp = on; }
 
 // hostvideo.h
 #include "hostvideo.h"
+#include <string>
+#include <vector>
 int stub_hv_init_calls, stub_hv_start_calls, stub_hv_tick_calls;
 HvState stub_hv_state_data;
 const HvState *hv_state(void) { return &stub_hv_state_data; }
 void hv_init(const HostVideoIo *) { stub_hv_init_calls++; }
 int stub_av_applied = -1;
-void hv_av_apply(int on) { stub_av_applied = on; }
+int stub_avcol_applied = -1;
+void hv_av_apply(int on, int col) { stub_av_applied = on; stub_avcol_applied = col; }
+int stub_av_core_calls;
+extern std::vector<std::string> stub_calls;
+void hv_av_core(void) { stub_av_core_calls++; stub_calls.push_back("av_core"); }
 void hv_start(bool, int *sys, int *hdmi) { stub_hv_start_calls++; *sys = 0; *hdmi = 1; }
 HvEvent hv_tick(void) { stub_hv_tick_calls++; return HV_NONE; }
 
@@ -95,9 +101,11 @@ void core_jump(const CorInfo *)
     throw StubJump();
 }
 
-bool legacy_stage(const char *, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct)
+std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)
+bool legacy_stage(const char *, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
 {
-    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (direct ? " direct" : ""));
+    stub_patch_seen = patch ? patch : "";
+    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (direct ? " direct" : "") + (patch ? " patch" : ""));
     memset(p, 0, sizeof(*p));
     if (cb && cb(STEP_VERIFY, 50, 0, ctx) && stub_stage_cb_abort) {
         *why = CORE_ABORTED;

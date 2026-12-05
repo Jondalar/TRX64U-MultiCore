@@ -25,8 +25,9 @@
 // V = s x 27), 5.6 us after 0H, 10 cycles; NTSC at 180 degrees (U = -38), 5.3 us after 0H (19 cycles), 9 cycles. Not while the composite sync
 // is low (no burst in a broad pulse).
 // Subcarrier: a 26-bit phase accumulator, increment = fsc / f_clk x 2^26 for the clock of the System Mode (vmode) and the standard: 0.47 Hz a
-// step, each constant is the rounded one, within 0.25 Hz of the standard's 4.43361875 / 3.579545 MHz (against the MMCM's exact clocks, tools/mmcm_drp_gen.v: at most 0.22 Hz). PAL or NTSC is the raster's rate (D8: the analogue PAL is
-// always 50 Hz, NTSC always 60): v60 = NTSC, so the System Modes PAL-60 and NTSC-50 go out as NTSC and PAL.
+// step, each constant is the rounded one, within 0.25 Hz of the standard's 4.43361875 / 3.579545 MHz (against the MMCM's exact clocks, tools/mmcm_drp_gen.v: at most 0.22 Hz). PAL or NTSC is the colour system the caller names
+// (D8 as amended by D27 and D32): v60 = NTSC, else PAL. av_rgb sets it by its colour setting: Auto = a 60 Hz raster or the System Mode NTSC-50, NTSC always, PAL never (an NTSC-only set such as the 1702 shows PAL colour as black and white);
+// the raster's rate and the line and frame counts are the caller's own and do not depend on it.
 //
 // DSP: 1 puts the seven multiplications (the matrix's three, U, V, the two carrier products) into DSP48s; 0 builds them in LUTs (a constant
 // factor becomes shift-add). Same numbers either way (T259 §5 has the cost of both).
@@ -37,7 +38,7 @@ module av_port #(
     input  wire        clk,
     input  wire [1:0]  mode,         // clk domain (the caller crosses its register in): 0 off, 1 RGB, 2 S-Video + composite, 3 off
     input  wire [1:0]  vmode,        // clk domain: the System Mode whose clock clk is (0 PAL 31.527778, 1 NTSC 32.725694, 2 PAL-60 32.765152, 3 NTSC-50 31.584821 MHz)
-    input  wire        v60,          // the raster is a 60 Hz one: NTSC; else PAL
+    input  wire        v60,          // the colour system is NTSC (the subcarrier and burst of SMPTE 170M), whatever the System Mode or the rate (av_rgb's colour setting, D32); else PAL
     input  wire        hs, cs, de,   // t0
     input  wire [23:0] rgb,          // t0: R, G, B
     output wire [7:0]  av_r, av_g, av_b,

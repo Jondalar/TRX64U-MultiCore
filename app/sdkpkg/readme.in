@@ -18,7 +18,7 @@ It also names the SHA-256 of the public headers (`api_headers_sha256`, see "The 
 | `sdk/` | The C sources that `app.mk` links into an application. `lib.mk` links `sdk/libc.c` when `LIB_LIBC = 1`. |
 | `test/` | `drv_fake.h`, the register fake of a native test (`api.md` 6.17.7): built with `-DDRV_PTR_HEADER='"drv_fake.h"'`, every register access of the generated driver table lands in one array the test defines. |
 | `tools/` | `u2a_pack.py` (image to `.u2a`), `descrec.py` (menu TOML to menu record), `cor_pack.py` (`.cor` bundle), `rtl_check.py` (TOML A against the RTL of your design, and the lint for literal I/O addresses in C/C++), `app_build.py` (the app of a core: its sizes, tables, link) and `libtab.py` (the library table of a TOML B). |
-| `lib/`, `base/` | The base of the core application as archives and sources, and the shared libraries as sources. See "The app of a core". There is no app image. |
+| `lib/`, `base/` | The base of the core application as archives and sources, and the shared libraries as sources. See "The app of a core". There is no app image. `base/inc/` holds the headers the base's sources include, among them the ones the host app's libraries are compiled against (T239.6 D11.2); they are no promise to a core builder: the API of a core is `include/`, and a header of `base/inc/` may change with any base. |
 | `libs/`, `gateware/` | `shared.toml` of each: the TOML B (the catalog of the shared libraries) and the TOML A of the shared app, the references a core's own start from. |
 | `menusim/`, `bin/menusim` | The menu simulator and the tree it builds from. See "The menu simulator". |
 | `licenses/` | The licence texts of the third-party code the base links. `NOTICE` names it. |

@@ -1,7 +1,7 @@
 // T148 D7: writes the table of the ROM files each core needs, the one the host application's maintenance page reads (it cannot link the
 // core application's descriptors). tests/coreapp/run.sh builds this against coreapp/src/table.cc and compares the output with the checked-in
-// host-app/software/hostapp/romreq_table.inc: a changed RomSpec without a regenerated table is a red run.
-//   gen_romreq > host-app/software/hostapp/romreq_table.inc
+// host/app/lib/romreq_table.inc: a changed RomSpec without a regenerated table is a red run.
+//   gen_romreq > host/app/lib/romreq_table.inc
 #include <stdio.h>
 #include <string.h>
 // the Amiga 1200's app is its own build (run.sh a12app): its table is its core only

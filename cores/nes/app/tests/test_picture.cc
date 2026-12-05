@@ -143,10 +143,11 @@ static void nes_startup()
     int sys = -1, hdmi = -1;
     CHECK(video_unpack(video_current, &sys, &hdmi) && sys == VID_SYS_PAL50 && hdmi == VID_HDMI_720P);
 
-    // the boot sequence applies every setting once more: same mode, nothing is set again, nothing moves
+    // the boot sequence applies every setting once more: the Console type (NTSC, the default) sets the System Mode to NTSC 60 Hz (T259 D34, the host said PAL 50),
+    // the HDMI resolution is the same, the layer does not move
     size_t w0 = r.px.w.size();
     boot_apply_settings(&r.c, true);
-    CHECK_EQ(g_applied.size(), 1u);
+    CHECK(g_applied.size() == 2 && g_applied[1] == std::make_pair((int)VID_SYS_NTSC60, (int)VID_HDMI_720P));
     CHECK_EQ(r.px.w.size(), w0);
 
     // a stored choice wins over Default from Host and survives a restart: 1080p chosen, the host is in 1080p, nothing to set, x0 stays 576

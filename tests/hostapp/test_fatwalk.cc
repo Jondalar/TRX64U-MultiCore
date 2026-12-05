@@ -1,4 +1,4 @@
-// Host test of the FAT12/16 chain walker (T115 S3): host-app/software/hostapp/fatwalk.cc over fake volumes. The main
+// Host test of the FAT12/16 chain walker (T115 S3): host/app/lib/fatwalk.cc over fake volumes. The main
 // volume has the geometry measured on the C64U's flash drive on 2026-10-21 (4096-byte sectors, one per cluster, 1 reserved,
 // 1 FAT of 2 sectors, 512 root entries) and the PoC's file: 0x218 clusters from cluster 12 = flash 0x411000.
 #include "fatwalk.h"

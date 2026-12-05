@@ -8,8 +8,9 @@
 
 ## 1.2 Applicability
 
-1.2.1 The firmware is known to work only on the **C64 Ultimate** (C64U). The C64U has the XC7A50T FPGA. The
-**Ultimate 64 Elite II** has the same mainboard and the same FPGA. It is not tested. The **C64C Ultimate** is not tested. It
+1.2.1 This project tests the firmware only on the **C64 Ultimate** (C64U). The C64U has the XC7A50T FPGA. The
+**Ultimate 64 Elite II** has the same mainboard and the same FPGA. It is not tested by this project. The MERIDIAN project uses
+the host 0.2.1 and its own core on an Elite II every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The **C64C Ultimate** is not tested. It
 can contain the newer XC7A100T FPGA. The firmware does not work with the XC7A100T (1.2.2).
 
 1.2.2 The updater reads the FPGA type. It refuses every type other than XC7A50T. It shows "No bitstream for this
@@ -56,5 +57,5 @@ flash (W25Q128). Nothing written."
 
 1.5.1 Every core is experimental. Each core, the host and the core application carry their own version (SemVer); all of
 them are still at 0.y.z, so anything may still change. The boot menu shows the version of each core. The state of each core and its evidence are in the
-[core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in chapter 11. The code of the C64 bitstream (`trx64u`, `trx64g`)
+[core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in chapter 11. The code of the C64 bitstream (`trx64u`, `trx64uk`)
 is in the TRX64 Ultimate project; this project packs it into `.cor` files and builds the core menu of `trx64u`. This manual follows `main` as of 2026-11-13.

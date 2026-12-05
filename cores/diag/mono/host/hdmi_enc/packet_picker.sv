@@ -6,7 +6,6 @@ module packet_picker
     parameter int VIDEO_ID_CODE = 4,
     parameter bit IT_CONTENT = 1'b0,
     parameter int AUDIO_BIT_WIDTH = 0,
-    parameter int AUDIO_RATE = 0,
     parameter bit [8*8-1:0] VENDOR_NAME = 0,
     parameter bit [8*16-1:0] PRODUCT_DESCRIPTION = 0,
     parameter bit [7:0] SOURCE_DEVICE_INFORMATION = 0
@@ -23,6 +22,13 @@ module packet_picker
     input logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word_0,
     input logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word_1,
     input logic audio_sample_en,
+    input logic [1:0] fs_sel,           // T275 D2 (the diag core's copy): 0 48 kHz, 1 44.1 kHz, 2 32 kHz
+    input logic cts_fix_en,             // V1: the ACR's CTS is cts_fix
+    input logic [19:0] cts_fix,
+    input logic ainfo_off,              // V4: no audio InfoFrame
+    output logic acr_sent,              // one ce: an ACR packet is chosen; acr_n / acr_cts are what it carries
+    output logic [19:0] acr_n,
+    output logic [19:0] acr_cts,
     output logic [23:0] header,
     output logic [55:0] sub_0,
     output logic [55:0] sub_1,
@@ -52,17 +58,10 @@ assign subs[0][3] = 56'd0;
 
 // Audio Clock Regeneration Packet
 logic clk_audio_counter_wrap;
-audio_clock_regeneration_packet #(.AUDIO_RATE(AUDIO_RATE)) audio_clock_regeneration_packet (.clk_pixel(clk_pixel), .ce(ce), .reset(reset), .audio_sample_en(audio_sample_en), .clk_audio_counter_wrap(clk_audio_counter_wrap), .header(headers[1]), .sub_0(subs[1][0]), .sub_1(subs[1][1]), .sub_2(subs[1][2]), .sub_3(subs[1][3]));
+audio_clock_regeneration_packet audio_clock_regeneration_packet (.clk_pixel(clk_pixel), .ce(ce), .reset(reset), .audio_sample_en(audio_sample_en), .fs_sel(fs_sel), .cts_fix_en(cts_fix_en), .cts_fix(cts_fix), .n_sent(acr_n), .cts_sent(acr_cts), .clk_audio_counter_wrap(clk_audio_counter_wrap), .header(headers[1]), .sub_0(subs[1][0]), .sub_1(subs[1][1]), .sub_2(subs[1][2]), .sub_3(subs[1][3]));
 
 // Audio Sample packet
-localparam bit [3:0] SAMPLING_FREQUENCY = AUDIO_RATE == 32000 ? 4'b0011
-    : AUDIO_RATE == 44100 ? 4'b0000
-    : AUDIO_RATE == 88200 ? 4'b1000
-    : AUDIO_RATE == 176400 ? 4'b1100
-    : AUDIO_RATE == 48000 ? 4'b0010
-    : AUDIO_RATE == 96000 ? 4'b1010
-    : AUDIO_RATE == 192000 ? 4'b1110
-    : 4'bXXXX;
+wire [3:0] sampling_frequency = fs_sel == 2'd1 ? 4'b0000 : fs_sel == 2'd2 ? 4'b0011 : 4'b0010;   // IEC 60958-3 channel status bits 24..27: 44.1 kHz, 32 kHz, 48 kHz
 localparam int AUDIO_BIT_WIDTH_COMPARATOR = AUDIO_BIT_WIDTH < 20 ? 20 : AUDIO_BIT_WIDTH == 20 ? 25 : AUDIO_BIT_WIDTH < 24 ? 24 : AUDIO_BIT_WIDTH == 24 ? 29 : -1;
 localparam bit [2:0] WORD_LENGTH = 3'(AUDIO_BIT_WIDTH_COMPARATOR - AUDIO_BIT_WIDTH);
 localparam bit WORD_LENGTH_LIMIT = AUDIO_BIT_WIDTH <= 20 ? 1'b0 : 1'b1;
@@ -108,13 +107,17 @@ begin
     end
     else if (packet_pixel_counter == 5'd31 && packet_type == 3'd2) // Keep track of current IEC 60958 frame
     begin
-        frame_counter <= frame_counter + 8'd4;
-        if (frame_counter >= 8'd192)
-            frame_counter <= frame_counter - 8'd192;
+        // T275 (#189, Mikey351AU's patch): wrap on the new value (frame_counter + 4). The old test on the current value let the counter
+        // reach 192, which repeats frames 0..3: every IEC 60958 channel status block was 196 frames long and carried two B (block start)
+        // flags 4 frames apart.
+        if (frame_counter >= 8'd188)
+            frame_counter <= frame_counter - 8'd188;
+        else
+            frame_counter <= frame_counter + 8'd4;
     end
 end
 
-audio_sample_packet #(.SAMPLING_FREQUENCY(SAMPLING_FREQUENCY), .WORD_LENGTH({{WORD_LENGTH[0], WORD_LENGTH[1], WORD_LENGTH[2]}, WORD_LENGTH_LIMIT})) audio_sample_packet (.frame_counter(frame_counter), .valid_bit_0(2'b00), .valid_bit_1(2'b00), .valid_bit_2(2'b00), .valid_bit_3(2'b00), .user_data_bit_0(2'b00), .user_data_bit_1(2'b00), .user_data_bit_2(2'b00), .user_data_bit_3(2'b00), .audio_sample_word_0_0(audio_sample_word_packet[0][0]), .audio_sample_word_1_0(audio_sample_word_packet[1][0]), .audio_sample_word_2_0(audio_sample_word_packet[2][0]), .audio_sample_word_3_0(audio_sample_word_packet[3][0]), .audio_sample_word_0_1(audio_sample_word_packet[0][1]), .audio_sample_word_1_1(audio_sample_word_packet[1][1]), .audio_sample_word_2_1(audio_sample_word_packet[2][1]), .audio_sample_word_3_1(audio_sample_word_packet[3][1]), .audio_sample_word_present(audio_sample_word_present_packet), .header(headers[2]), .sub_0(subs[2][0]), .sub_1(subs[2][1]), .sub_2(subs[2][2]), .sub_3(subs[2][3]));
+audio_sample_packet #(.WORD_LENGTH({{WORD_LENGTH[0], WORD_LENGTH[1], WORD_LENGTH[2]}, WORD_LENGTH_LIMIT})) audio_sample_packet (.sampling_frequency(sampling_frequency), .frame_counter(frame_counter), .valid_bit_0(2'b00), .valid_bit_1(2'b00), .valid_bit_2(2'b00), .valid_bit_3(2'b00), .user_data_bit_0(2'b00), .user_data_bit_1(2'b00), .user_data_bit_2(2'b00), .user_data_bit_3(2'b00), .audio_sample_word_0_0(audio_sample_word_packet[0][0]), .audio_sample_word_1_0(audio_sample_word_packet[1][0]), .audio_sample_word_2_0(audio_sample_word_packet[2][0]), .audio_sample_word_3_0(audio_sample_word_packet[3][0]), .audio_sample_word_0_1(audio_sample_word_packet[0][1]), .audio_sample_word_1_1(audio_sample_word_packet[1][1]), .audio_sample_word_2_1(audio_sample_word_packet[2][1]), .audio_sample_word_3_1(audio_sample_word_packet[3][1]), .audio_sample_word_present(audio_sample_word_present_packet), .header(headers[2]), .sub_0(subs[2][0]), .sub_1(subs[2][1]), .sub_2(subs[2][2]), .sub_3(subs[2][3]));
 
 auxiliary_video_information_info_frame #(
     .VIDEO_ID_CODE(7'(VIDEO_ID_CODE)),
@@ -134,6 +137,7 @@ always_ff @(posedge clk_pixel) if (ce)
 begin
     if (sample_buffer_used)
         sample_buffer_used <= 1'b0;
+    acr_sent <= 1'b0;
 
     if (reset || video_field_end)
     begin
@@ -147,6 +151,7 @@ begin
         if (last_clk_audio_counter_wrap ^ clk_audio_counter_wrap)
         begin
             packet_type <= 3'd1;
+            acr_sent <= 1'b1;
             last_clk_audio_counter_wrap <= clk_audio_counter_wrap;
         end
         else if (sample_buffer_ready)
@@ -165,7 +170,7 @@ begin
             audio_sample_word_present_packet <= 4'b1111;
             sample_buffer_used <= 1'b1;
         end
-        else if (!audio_info_frame_sent)
+        else if (!audio_info_frame_sent && !ainfo_off)
         begin
             packet_type <= 3'd5;
             audio_info_frame_sent <= 1'b1;

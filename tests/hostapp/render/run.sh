@@ -5,7 +5,8 @@ set -euo pipefail
 R="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$R/../../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"   # T239.3 V-3b: CPATH holds hostio.h (IOBASE, U2P_IO_BASE) and basetab.h, generated from the TOML A of the host
-H="$ROOT/host-app/software/hostapp"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+hp() { if [ -e "$H/$1" ]; then echo "$H/$1"; else echo "$HB/$1"; fi; }   # a source of the host libraries (host/app/lib) or of the SDK base (coreapp/src)
 ULT="${ULTIMATE_SW:-$ROOT/vendor/gideon/software}"   # ULTIMATE_SW points at another copy
 L="$ULT/lvgl"
 OUT="${1:-/tmp/hostapp-render}"; mkdir -p "$OUT"
@@ -16,9 +17,9 @@ B="$(mktemp -d)"; T="$B"; CXX="${CXX:-c++}"
 source "$ROOT/tests/ctlcache.sh"
 CC_SUITE=hostapp_render
 trap 'cc_summary; rm -rf "$B"' EXIT
-LK="$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$H/lv_conf.h")"
-cp "$H/lv_conf.h" "$B/"   # what lvgl_objs.sh puts beside the objects, made at once so that every unit sees it whether or not an earlier one built
-need_objs() { [ -n "${OBJS:-}" ] || OBJS="$("$ROOT/tests/lvgl_objs.sh" "$L" "$H/lv_conf.h")"; }
+LK="$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$HB/lv_conf.h")"
+cp "$HB/lv_conf.h" "$B/"   # what lvgl_objs.sh puts beside the objects, made at once so that every unit sees it whether or not an earlier one built
+need_objs() { [ -n "${OBJS:-}" ] || OBJS="$("$ROOT/tests/lvgl_objs.sh" "$L" "$HB/lv_conf.h")"; }
 CORE="$ULT"
 source "$ROOT/tests/hostapp/srclist.sh"   # T236 D12: the sources, defines and include path, shared with tools/menusim
 # build OUT HOSTUI DISCOVER CFW [CFWICON]: the bench around the given sources
@@ -144,8 +145,8 @@ t137_ctl() { cc_no_controls && return 0;   # name, sed expression on hostui.cc
 hc_ctl() { cc_no_controls && return 0;
   local name="$1" expr="$2" file="${3:-host_core.cc}"
   mkdir -p "$B/out_$name"
-  sed -e "$expr" "$H/$file" > "$B/hc_${name}_$file"
-  cmp -s "$B/hc_${name}_$file" "$H/$file" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  sed -e "$expr" "$(hp "$file")" > "$B/hc_${name}_$file"
+  cmp -s "$B/hc_${name}_$file" "$(hp "$file")" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   case "$file" in host_core.cc) export HC_SRC="$B/hc_${name}_$file" ;; host_core_flow.cc) export HCF_SRC="$B/hc_${name}_$file" ;; host_core_flow_restore.cc) export HCR_SRC="$B/hc_${name}_$file" ;; host_core_ui.cc) export HCU_SRC="$B/hc_${name}_$file" ;; host_core_rows.cc) export HCW_SRC="$B/hc_${name}_$file" ;; *) echo "CONTROL $name: unknown file $file" >&2; exit 1 ;; esac
   build "$B/render_$name" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc"
   control "$name"

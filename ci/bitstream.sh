@@ -56,7 +56,7 @@ layered=0
 if [ "$board" = c64u ] && [ -z "$corelane" ] && [ -f "$ROOT/host/layers.txt" ]; then
   layered=1
   designs=("$ROOT"/designs/ddr2_test/build.tcl "$ROOT"/designs/hdmi_test/build.tcl)
-  key="$(aux_key "$part")"
+  if named_keys_on && [ -n "${CI_COLLECT_ONLY:-}" ]; then key="$(named_key aux)"; else key="$(aux_key "$part")"; fi      # T276 P2: collect reads the names of the dispatcher
   cache="${CI_BIT_CACHE:-/cache/multicore/bit}/aux-$key"
   echo "aux key $key (ddr2_test, hdmi_test; c64_basic is layered)"
 elif [ -z "$lane" ]; then

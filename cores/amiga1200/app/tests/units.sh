@@ -26,7 +26,7 @@ t_romreq_a12() {
   local INC=("${INC_A1200[@]}") CORE_TESTS="$TESTS_A1200" APPLIB="$A1200LIB"
   build "$T/gen_romreq_a12" "$TESTS_A1200/gen_romreq.cc" $A12D
   "$T/gen_romreq_a12" > "$T/romreq_a12.inc"
-  python3 -I - "$T/romreq_a12.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the Amiga 1200's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
+  python3 -I - "$T/romreq_a12.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the Amiga 1200's app are not (in this order) in host/app/lib/romreq_table.inc" >&2; exit 1; }
 import sys
 own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
 host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))

@@ -37,7 +37,7 @@ body:
         - firmware - an official firmware (.cfw) does not start from the host
         - coreapp - generic core application (menus, media, settings, saves)
         - trx64u - C64 with the TRX64 application (start from the host)
-        - trx64g - C64 with the Ultimate application (start from the host)
+        - trx64uk - C64 with the VIC-II Kawari (start from the host)
     validations:
       required: true
   - type: textarea

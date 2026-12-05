@@ -32,7 +32,7 @@
 | Apple IIe: a disk image does not mount | `diskii.rom` is missing | Put `diskii.rom` in `cores/apple2/roms/` and reload the ROMs |
 | ZX Spectrum Next: `Error initializing SD card!` | No `next.img` yet | Put the image in `cores/zxnext/roms/` or mount one (11.12). The core looks again every second and starts over when the image is there |
 | Header: `no network` | No link or no address | Check the cable. The F7 page shows the link state (7.1) |
-| After a direct start the core is not the one you want | The auto entry | Change it on **F5** with **D** (6.2) |
+| After a direct start the core is not the one you want | The auto entry | Change it on **F5** with **A** (6.2) |
 | Cannot get back to the host: F8 System has no `Return to host menu` | The core cannot give the FPGA back to the host (the TRX64 core) | Switch the power off and on. Hold **C=** (3.7.2) |
 | The menu of a core is cut at the right | The screen mode is narrower than 960 px and the core is an older build | Use the `.cor` of the current release: it has the compact layout (4.10) |
 | After a change of the picture the screen goes back by itself | The host and the cores ask 8 s: any key keeps the mode. **LEFT** and **ESC** go back at once | Press a key (not **LEFT** or **ESC**) within 8 s (8.4.8) |

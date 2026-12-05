@@ -3,7 +3,7 @@
 .github/workflows/matrix.yml and decides the lanes and their steps (D8): the core lanes are the cores that moved to the SDK (a TOML B of their own,
 tools/core_toml.py lanes: a partial core, or a large core with its flat bitstream, T213.3 P5). A lane that runs and whose inputs did not change is served
 from its content-keyed caches (the images stage key, the app test units, the bitstream releases); the sims run on demand only (ci/select.sh sims-tier > 0:
-integration, integ-*, a tag, "[sims]" or the dispatch input), one leg per bench owner the plan names (host, core:<id>, large:<id>).
+a release/* branch, "[sims]" or the dispatch input; not integration since T239.5 D30), one leg per bench owner the plan names (host, core:<id>, large:<id>).
 
 T239.5 D22: this is the only pipeline. The matrix owns the work order and the vivado click (T265 P5); the host gateware is its own job (host-bits: key, fetch,
 report) whenever the whole package is made or the plan changes host/ or the aux designs.
@@ -15,7 +15,9 @@ bitstreams in the work order), the SDK lane when the shared app changed, a core 
 runs (ci/orchestrate.py HOST_EMU_CORE) runs. The cores that have no lane of their own get their .cor from a cor leg on such a branch (cor_legs, ci/orchestrate.py order_cors).
 Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no lane, no lint leg, no package.
 
-  ci/dispatch.py <plan.json> --tier N [--update yes|no]
+  ci/dispatch.py <plan.json> --tier N [--update yes|no] [--promote yes|no]
+      --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane, no lint, no test, no bitstream, no package, no update;
+      the job promote of the matrix stamps the package it takes over, and the pre-release job publishes it
       prints `key=value` lines for $GITHUB_OUTPUT: cores, lint_groups, lane_targets (host, core:<id> or large:<id>: the bitstream targets of this run's lanes), cor_legs (the
       targets of the cor jobs), order_targets (the work order's targets: ci/orchestrate.py order_cors), sim_owners (JSON lists), sims_tier, host_emu_core (the core the host
       menu lane's emulator test runs), and sdk, host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
@@ -53,7 +55,7 @@ def sim_owners(plan, tier):
 ON, OFF = "\U0001F7E2", "\u26AA"      # T239.5 D23: green = changed / runs, white = unchanged / not in this run
 
 
-def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests):
+def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False):
     """T239.5 D23: tables 1 (what changed) and 2 (where this run goes) of the run's summary; the summary job adds table 3 (the result)."""
     mark = lambda b: ON if b else OFF
     apps = plan.get("apps") or {}
@@ -61,7 +63,7 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
     started = {c for c, _ in run}
     out = ["## This run (T239.5 D23)", "",
            "Branch %s, base %s, %s changed code files%s." % (plan.get("branch"), ((plan.get("base") or {}).get("commit") or "none")[:8],
-                                                            plan.get("changed"), ", documentation only" if docs else ""), "",
+                                                            plan.get("changed"), ", documentation only" if plan.get("docs_only") else ""), "",
            "### 1 What changed", "", "| | part | |", "|---|---|---|",
            "| %s | host gateware | |" % mark(plan.get("host")),
            "| %s | aux designs (ddr2_test, hdmi_test) | |" % mark(plan.get("aux")),
@@ -101,6 +103,8 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
     sims = [o for o in owners if o != "host"]
     if sims:
         out.append("| benches of %s | | %s | | | | |" % (" ".join(sims), t(True)))
+    if promote:
+        out += ["", "Nothing is built on this run: the package of another run is taken over and stamped (T276, the job promote)."]
     if not tests:
         out += ["", "No tests on this run (a push to main or a v* tag, T239.1 D51)."]
     return "\n".join(out)
@@ -111,11 +115,12 @@ def touched(plan, lanes):
     whether the SDK and the host menu lane run (the host app changed, or the lane of the core that lane runs with starts)."""
     run = O.matrix_lanes(plan, lanes)
     apps = plan.get("apps") or {}
-    return run, bool(run or apps.get("core")), bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
+    host = bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
+    return run, bool(run or apps.get("core") or host), host        # T239.6: the host lane links its SDK build from the SDK lane's package
 
 
 def main(argv):
-    o = {"--tier": None, "--update": "no"}
+    o = {"--tier": None, "--update": "no", "--promote": "no"}
     rest = list(argv[1:])
     while rest:
         k = rest.pop(0)
@@ -124,7 +129,7 @@ def main(argv):
         else:
             o["--tier"] = None
             break
-    if not argv or o["--tier"] is None or o["--update"] not in ("yes", "no"):
+    if not argv or o["--tier"] is None or o["--update"] not in ("yes", "no") or o["--promote"] not in ("yes", "no"):
         print(__doc__, file=sys.stderr)
         return 2
     plan_path, tier, update = argv[0], int(o["--tier"]), o["--update"] == "yes"
@@ -133,7 +138,8 @@ def main(argv):
         print("dispatch: %s is no plan.json of version 1" % plan_path, file=sys.stderr)
         return 1
     lanes = moved_cores()
-    docs = bool(plan.get("docs_only"))
+    promote = o["--promote"] == "yes"
+    docs = bool(plan.get("docs_only")) or promote          # T276: a run that takes a package over starts nothing, as a documentation-only one
     package = not docs and (plan.get("scope", "full") == "full" or update)
     # the cor jobs: the .cor of a core without a lane of its own, on a branch that makes no package (the package packs every core)
     cor_legs = [] if docs or package else O.order_cors(plan, matrix=False)
@@ -164,6 +170,7 @@ def main(argv):
         print("%s=%s" % (k, json.dumps(v, separators=(",", ":"))))
     print("sims_tier=%d" % tier)
     print("host_emu_core=%s" % O.HOST_EMU_CORE)
+    print("promote=%s" % ("true" if promote else "false"))
     for k, v in (("sdk", sdk), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
                  ("apptests", not docs and O.wants_apptests(plan))):
         print("%s=%s" % (k, "true" if v else "false"))
@@ -171,7 +178,7 @@ def main(argv):
     if summary:
         with open(summary, "a") as fh:
             fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs,
-                              os.environ.get("CI_TESTS", "true") != "false") + "\n")
+                              os.environ.get("CI_TESTS", "true") != "false", promote) + "\n")
     return 0
 
 

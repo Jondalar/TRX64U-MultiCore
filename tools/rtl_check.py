@@ -1586,6 +1586,7 @@ class VlogParser(P):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.gv, self.scope, self.labels, self.funcs, self.blk = {}, {}, set(), {}, None
+        self.asc = set()   # the names declared with an ascending range [0:n] in this module
 
     def parse_file(self):
         mods = {}
@@ -1608,11 +1609,28 @@ class VlogParser(P):
         self.eat("]")
         return hi, lo
 
+    @staticmethod
+    def ascending(r):
+        """A range [0:n] / [a:b] with a < b (Mega99 style): the left bound is the most significant bit. Decided on literals only (a bound that needs a parameter is read as descending)."""
+        if not r:
+            return False
+        hi, lo = r
+        if hi[0] == "n" and hi[1].known() and lo[0] == "n" and lo[1].known():
+            return hi[1].v < lo[1].v
+        return False
+
+    def note_asc(self, names, r, array=False):
+        if self.ascending(r) and not array:
+            self.asc.update(names)
+        else:
+            self.asc.difference_update(names)
+
     def module(self):
         self.eat("module")
         name = self.eat()[1]
         m = Mod(name, "vlog", self.fname)
         self.gv, self.scope, self.labels, self.funcs, self.blk = {}, {}, set(), {}, None
+        self.asc = set()   # the names declared with an ascending range [0:n] in this module
         if self.txt() == "#":
             self.eat()
             self.eat("(")
@@ -1642,6 +1660,7 @@ class VlogParser(P):
             r = self.rng()
             ty = Ty("v", *(r if r else (None, None)))
             names = [self.eat()[1]]
+            self.note_asc(names, r)
             init = None
             if self.acc("="):
                 init = self.expr()
@@ -1651,6 +1670,7 @@ class VlogParser(P):
             while self.txt() == "," and self.txt(1) not in ("input", "output", "inout", ")"):
                 self.eat()
                 n2 = self.eat()[1]
+                self.note_asc([n2], r)
                 m.ports[n2] = ("in" if d == "input" else "out", ty)
                 m.decls[n2] = Decl(n2, kind if kind != "wire" or d == "input" else "wire", ty, None)
             self.acc(",")
@@ -1673,6 +1693,7 @@ class VlogParser(P):
             while True:
                 n = self.local_name(self.eat()[1])
                 aty = ty
+                self.note_asc([n], r, array=self.txt() == "[")
                 if self.txt() == "[":
                     self.eat()
                     a = self.expr()
@@ -2179,6 +2200,8 @@ class VlogParser(P):
                     return ("paren", subst(body, dict(zip(params, args))))
                 return ("call", ("id", s), args)
             while self.txt() == "[":
+                if e[0] == "id" and e[1] in self.asc:
+                    raise self.err("a bit- or part-select of %s, which is declared with an ascending range [a:b], a < b: its index counts from the left and is not modelled" % e[1])
                 self.eat()
                 a = self.expr()
                 if self.txt() == ":":
@@ -2706,6 +2729,8 @@ class Ev:
             if ty.hi is None:
                 return ("v", 1, 0)
             hi, lo = self.const_int(ctx, ty.hi), self.const_int(ctx, ty.lo)
+            if hi < lo:      # an ascending range [0:15] (Mega99 style): the width is the same, whole-vector use is the same value; part-selects of such a signal count from the left and are not modelled
+                hi, lo = lo, hi
             return ("v", hi - lo + 1, lo)
         if n == "array":
             return ("arr", self.tyinfo(ctx, ty.elem)[1])
@@ -3267,7 +3292,9 @@ class Ev:
             return V(a.v >> b.v if op == ">>" else a.v << b.v, a.x >> b.v if op == ">>" else a.x << b.v, a.w)
         if op in ("/", "%", "mod", "rem") and a.known() and b.known() and b.v:
             return V(a.v // b.v if op == "/" else a.v % b.v, 0, wmax(a, b))
-        if op in ("/", "%", "mod", "rem", ">>", "<<"):
+        if op == "<<<" and b.known():       # the arithmetic left shift is the logical one
+            return V(a.v << b.v, a.x << b.v, a.w)
+        if op in ("/", "%", "mod", "rem", ">>", "<<", "<<<", ">>>"):       # >>> needs the sign of its left side: the checker has none, the result is unknown
             return allx(wmax(a, b) or 32)
         raise Unsupported("the operator " + op)
 
