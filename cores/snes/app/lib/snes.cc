@@ -15,6 +15,7 @@
 #include "cores.h"
 #include "engines.h"
 #include "pad.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -64,6 +65,7 @@ static void write_system(CoreCtx *c)
     SnesState *st = snes_state(c);
     bool pal = st->video == 2 || (st->video == 0 && c->program_loaded && st->hdr_pal);
     c->io->wr(SNES_SYSTEM, (uint8_t)((pal ? SNES_SYS_PAL : 0) | (st->blend_off ? SNES_SYS_NOBLEND : 0)));
+    picture_set_system(c, pal ? VID_SYS_PAL50 : VID_SYS_NTSC60);                  // the machine's rate is the System Mode, as the C128's and the SuperCPU's (T259 D34)
 }
 static int op_video(CoreCtx *c, const OpArgs &a, OpOut &) { snes_state(c)->video = (uint8_t)a.i(0); write_system(c); return OPE_OK; }
 static int op_blend(CoreCtx *c, const OpArgs &a, OpOut &) { snes_state(c)->blend_off = (uint8_t)a.i(0); write_system(c); return OPE_OK; }
