@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9 (h+v) and 10 built in benches, need Vivado and the board; PAL KERNAL R4/R7 (Q7); sinus jitter, 8 (Q4)
+Open (one line, as in the TODO table): faults 9 (h+v) and 10 built in benches, need Vivado and the board; sinus jitter, 8 (Q4)
 
 ---
 
@@ -352,8 +352,7 @@ benches only, no RTL change):
   Final runs of the committed tree (builder, one container each): `PASS run_pixw` (`bitmap: 6 woven pictures checked, field 0 mismatches 0, field 1 mismatches 0`, plasma `192 lines of 448 dots`), `PASS run_vdcil` (`0 of 480 rows are not the expected line` in every picture), `PASS run_iltext`, `PASS run_vdcpos`, `PASS run_vdc`, `PASS run_vkpeek` (`33 checks ok`); `run_vdcsw` skips (its demo data is not in the repository). The first run of `run_pixw` found `interlace B` (R7 = R6: the vsync is inside the picture) with 2 woven pictures instead of 6: a frame that has ended once blocked the next one until the next vsync; a picture that starts now always opens the frame (`w_av`).
   The plasma bench needs R5 = 4: the spec's +12 lines holds for it (R5 0 gives +8; R5 is not in the register list above).
 - **#252 texts** (`e557392c2`). `drive_rom_pick.h` (the JiffyDOS reply) and `rom_pick_util.h` (the row's foot note) named `roms/<folder>` on a stick; with `cor_path` set (`rom_put_where`, `rom_own_dir`) they name the core's own roms folder (`/sd/cores/Commodore_128/roms`), else the old text. `CA_GROUP=c128 tests/coreapp/run.sh`: 12 c128 units `PASS` (`test c128` S12 checks both texts with and without a `cor_path`), `19 test programs passed`. The C64 SCPU core's copy of `drive_rom_pick.h` has the old text still (not in this change).
-- **Not proven / open.** (1) The KERNAL's PAL values for R4 and R7 are not in the repository: with R4 $27 / R7 $20 (the MiSTer VDC's comment) the PAL screen is 72 lines from the vsync, 8 lines (16 rows)
-  below the standard of the register lists (Q7). (2) A picture that starts before the standard place cannot be moved further up or left (it is not cut either). (3) No Vivado, no board: the added
+- **Not proven / open.** (1) Answered (Q7, 2026-12-05): the PAL KERNAL writes R4 $26 and R7 $20 (read in the board's system ROM), so the PAL screen sits at the window's placement (64 lines from the vsync); nothing open there. (2) A picture that starts before the standard place cannot be moved further up or left (it is not cut either). (3) No Vivado, no board: the added
   logic at 99.6 % Slice, the 640-dot window against a real monitor's centring. (4) A VDC without an hsync (R2 above R0 + 1) or vsync gives no window: the picture stays the older one.
 
 ## Questions only Alex can answer (one at a time)

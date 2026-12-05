@@ -56,8 +56,8 @@ Scenario: S4 the bus trace is in the bug report
   # the capability "iec_trace" and the page; a ring depth outside 2^1 .. 2^10 is "invalid"). Gateware: bench c128_iec (the page: events and their times, a burst the ring leaves out and the counters do not, the wrap, snapshot, clear). board (tester): the file of S1 / S2 on the SD card
 
 Scenario: S6 the emulated drive A as a 1571 loads with fast serial (D8)
-  Given the 1571 ROM in the core folder and drive A set to 1571, a disk with a long file (about 200 blocks)
-  When  the file is loaded in C128 mode, then again with drive A set to 1541
+  Given the 1571 ROM in the core folder, a disk with a long file (about 200 blocks)
+  When  the file is loaded in C128 mode, then again as the 1541 (no 1571 ROM in the folder, or the ROM set JiffyDOS)
   Then  the 1571 load works and takes clearly less time than the 1541 load (VICE x128: 1541 433 B/s, 1571 burst about 2.4 KB/s);
         a .d71 mounts and both sides read; C64 mode and the 1541 and 1581 settings load as before
   Proof: bench of the drive's 1571 decode, side and burst lines where it runs; board (Alex) for the load times
@@ -81,6 +81,7 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   side input, drive A's SRQ and fast-serial data into `iec_bus_c128.v` (D4 had none), the drive type 1571, a 1571 ROM row (the user's file, never in the
   repo) and .d71 mounting in the C128's application. Default: 1571 when its ROM is in the core folder, else 1541; a .d81 switches drive A to the
   1581 (the coordinator's choice, 2026-12-05: no drive-type row, the type follows the ROM and the mounted image). If the core does not route or misses timing at 99.6 % slices, that is reported to Alex before anything is cut.
+  **Decision 2 (coordinator, 2026-12-06): JiffyDOS wins over 1571.rom.** With the ROM set JiffyDOS (T185) and a JiffyDOS 1541 ROM selected, drive A is the 1541 with the JiffyDOS ROM, whatever 1571.rom is in the folder; with Standard it is the 1571 when its ROM is there, else the 1541; switching the ROM set moves drive A both ways at once. "Set as 1541 ROM" and the JiffyDOS pick take effect through that rule, and the console line (`[c128] drive A runs the ...`) and the answer say what runs. While the 1541 is pinned a .d71 / .g71 is refused with that reason.
 - **D2** (Alex, 2026-10-31): "I have no drives in hardware. The testers have to test that, and we may need dumps/logs." (translated)
   Proof on the board comes from the testers (T122, T166 checklists). The core therefore records what happened on the bus: a trace of
   ATN / CLK / DATA / SRQ edges with timestamps and the FSDIR state, written by the core app into the bug report file (T162), so a
@@ -91,7 +92,7 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 - **D3 Wiring.** The equations of the MEGA65 C128 core (`fpga64_sid_iec.vhd:1189-1202`, PROVENANCE.md) in `cores/c128/c128_iecfs.v`: FSDIR ($D505 bit 3, the MMU's `fsdiro`, now an output of
   `c128_map` and the arbiter) = 1: CIA 1's CNT drives SRQ, its SP pulls DATA; FSDIR = 0 in C128 mode: the bus's SRQ is CIA 1's CNT, the bus's DATA its SP; FLAG of CIA 1 also sees SRQ. `c64_top_c128.v`
   ties them (`cia1_*`); CIA 2 stays as it was (user port). Polarity of the core's bus (1 = released) is kept.
-- **D4 The line on the port.** `cores/c128/iec_bus_c128.v` is a copy of `iec_bus_c64u.v` with SRQ (in and out); drive A has no SRQ. `IEC_SRQ_O = 1` pulls low like the other `_O`; `IEC_SRQ_I = 1` while low.
+- **D4 The line on the port (revised by D8: drive A pulls and hears SRQ).** `cores/c128/iec_bus_c128.v` is a copy of `iec_bus_c64u.v` with SRQ (in and out); drive A has no SRQ. `IEC_SRQ_O = 1` pulls low like the other `_O`; `IEC_SRQ_I = 1` while low.
   The ball K14 is constrained in `cores/c128/mono/iec_srq_pins.xdc` (the host's `pins.xdc` is not touched). `layer2_c128.v` gets the two ports beyond the contract's 247: the flat build has no partition, so
   the core's descriptor says so (`layer2_extra` in `cores/c128/mono/core.toml`, a field of `tools/core_toml.py`), and `tools/contract_ports.py` checks that the 247 are unchanged and the extra ones are exactly those named. Alex, 2026-11-23, asked whether this is right or the contract itself should
   grow (a new version, every .cor rebuilt, tie-offs in the partial cores), chose "layer2_extra ok": the field holds for large cores only;
@@ -181,3 +182,9 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     `d1541_fs` (a .d71 whose second file lies on side 1: directory, size, bytes, the folder of the browser, `disk_split`), `c128_desc` (the T206 walk sees five image types), goldens `menu_c128.txt` and `keywalk_c128.txt` regenerated for the new rows. Result lines (`tests/coreapp/run.sh`, once): `CA_GROUP=c128` 19 test programs passed; `vc20` 17 test programs passed, 12 controls failed as they must (the two controls on `failed_tr_` and the busy test follow the side now, `cores/vc20/app/tests/units.sh`); `c64scpu` 18 passed; `shared` 65 passed, 64 controls; `cross` 7 passed, 8 controls; `c128_romreq` (the generated `romreq_table.inc` compare) PASS; `check_d24.py`, `check_todo.py` clean.
   - Not checked: the board (heap for 1.26 MB of track memory in the C128's app, the load times of S6, real 1571 disks), Vivado, a 1571 ROM in any test (the model is not the drive's CPU).
 
+
+- **2026-12-06, branch `c128-1205` (review fixes, agent; no Vivado, no board).**
+  - JiffyDOS vs 1571 (D8 decision 2): `CbmDrive::set_prefer_1541`, `type_name`; `put_rom` makes the 1541 active over the 1571 while it is pinned and the 1571 does not take over; `mount` takes the 1541 for a .d64 / .g64 then. The C128's `apply_drives`, "Set as 1541 ROM" and the ROM put pin the 1541 when the ROM set is JiffyDOS and a JiffyDOS 1541 ROM is there (a .d71 in the drive blocks the switch to the 1541: "Eject the .d71 or .g71 first").
+  - Side 1 of a one-sided image in the 1571: `add_blank_tracks` gives side 1 its own blank whole tracks (40, as side 0) whenever the image has room for both sides; a write there is kept in memory, the disk is unsaved (`side1_mem_`), a save as .d64 / .g64 says "side 1 is not in it", a save as .d71 / .g71 keeps both tracks. Memory: the track memory is one allocation of `GCR_MAXSIZE2` = 1,271,852 bytes (+ the empty track 7,692, + the 1581's buffer) where the gateware can be a 1571, made in `attach` before and after this change; the blank tracks of one side are 283,254 bytes (17 x 7,692 + 7 x 7,142 + 6 x 6,666 + 10 x 6,250), so side 1's blanks lie inside that buffer (a track that does not fit stays on the empty one) and the C128's heap (0x7A0000 = 7,995,392 bytes) takes no more than before.
+  - The 1581 now also reaches SRQ (its CIA's CNT, `mm_drive_cpu.vhd:558`), so a 1581 in C128 mode can use burst; no bench covers it (board step).
+  - Units (Mac, once): `test_c128` (JiffyDOS set -> 1541 JiffyDOS, Standard -> 1571, back and forth, "Set as 1541 ROM" both ways, `dm.has1571`), `test_cbm1541` (the side-1 block above).

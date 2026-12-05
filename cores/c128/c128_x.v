@@ -83,8 +83,8 @@ module c128_x (
     assign vk_ans = {vk_tgl, vk_d};
     // T257 fault 9: the capture window of the frame writer is placed by the VDC's syncs, as a monitor places a picture: it opens a fixed number of dots after the
     // hsync's first dot (WIN_DH) and a fixed number of lines after the vsync (WIN_DV), COLS = 640 dots wide, so R1/R2 (width, hsync position) and R4-R7 (height, vsync
-    // position) move a picture inside the window. The two distances are those of the standard screen (R0 $7F, R2 $66, R4 $26, R7 $20: 281 dots, 64 lines), which
-    // therefore stays where it was. A picture that starts EARLIER than the window (R0 $7E: 273 dots, NTSC's R4 $20 / R7 $1D: 40 lines, interlace Busted Boulders 19
+    // position) move a picture inside the window. The two distances are those of the standard screen (R0 $7F, R2 $66, R4 $26, R7 $20: 280 dots, 64 lines), which
+    // therefore stays where it was. A picture that starts EARLIER than the window (R0 $7E: 272 dots, NTSC's R4 $20 / R7 $1D: 40 lines, interlace Busted Boulders 19
     // lines, hss 0) opens the window where the picture starts, as before: the window never cuts the left column or the top line of a picture that sat at 0, 0 until
     // now. The frame ends where the picture ends (act_v falls), as before; only `vdc_hb` / `vdc_vb` change, `vdc_ce` and the pixels are the VDC's.
     // Distances and counts are in `vdc_ce` dots and in hsync edges. `vdc_ce` is the strobe of a new dot, the registers below move on it, the two outputs are
