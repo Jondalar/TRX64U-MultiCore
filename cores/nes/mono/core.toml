@@ -14,7 +14,7 @@ experimental = true            # routed as a DFX core (T95 5.17), application bu
 mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_NET NO_C64VIDEO"]   # host features as the DFX build's (jtag on, UCI and UDP streams off); T164: no Ethernet, no VIC path, no C64 text
 # the machine's line and vertical sync leave layer 2 for the rate measure in mono/host/top.v (the A/V port's standard); the flat build has no partition,
 # the contract's 247 ports stay as they are (T170's field)
-layer2_extra = ["av_hs", "av_vs"]
+layer2_extra = ["av_hs", "av_vs", "av_cfg60"]
 sources      = ["cores/nes", ":(exclude)cores/nes/sim", ":(exclude)cores/nes/rtl"]
                                # rtl/ is the pristine upstream copy; what is built is gen/ (tracked), which tools/nes_gen.py makes
                                # from it and ci/lint.sh checks against it. So a bench edit and the copy itself stay out of the key.

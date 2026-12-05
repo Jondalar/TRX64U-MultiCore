@@ -1402,8 +1402,8 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the freeze text, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: no DFX core ships on the VIC path (T164 Q4), so the request is not held to the System Mode's family.
     wire        gt_ready, video_locked_s;
-    wire        l2_av_hs, l2_av_vs;
-    reg         av_v60 = 1'b0;              // the machine's rate (sys_clk domain, quasi static): the standard of the A/V port's scan-out
+    wire        l2_av_hs, l2_av_vs, l2_av_cfg60;
+    wire        av_v60;                     // the machine's rate (sys_clk domain, quasi static): the standard of the A/V port's scan-out
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
@@ -1428,7 +1428,7 @@ module top #(
 
     // ---- the A/V port (the THS8136 DAC: RGB, or S-Video and composite at once): hdmi_out's av_rgb scans the frame buffer out at all times (T259 D30), the
     // words are its I/O flops. The mode is mode_req's 0x4F0A b1:0. PAL or NTSC is the machine's rate: fewer than 288 lines from one vertical sync to
-    // the next = 60 Hz (the PPU's raw syncs from layer 2, taken into sys_clk through two flops); the subcarrier comes from sys_clk, the System Mode's
+    // the next = 60 Hz (the PPU's raw syncs from layer 2, taken into sys_clk through two flops; before the first frame the Console type's rate stands, av_rate); the subcarrier comes from sys_clk, the System Mode's
     // clock (vmode_sys). The DAC takes the words on its CLK, the inverted sys_clk, half a clock later.
     (* ASYNC_REG = "TRUE" *) reg [1:0] av_hs_s = 2'd0, av_vs_s = 2'd0;
     reg         av_hs_d = 1'b0, av_vs_d = 1'b0;
@@ -1436,9 +1436,11 @@ module top #(
     always @(posedge sys_clk) begin
         av_hs_s <= {av_hs_s[0], l2_av_hs}; av_vs_s <= {av_vs_s[0], l2_av_vs};
         av_hs_d <= av_hs_s[1]; av_vs_d <= av_vs_s[1];
-        if (av_vs_s[1] && !av_vs_d) begin av_v60 <= av_lines < 10'd288; av_lines <= 10'd0; end
+        if (av_vs_s[1] && !av_vs_d) begin av_lines <= 10'd0; end
         else if (av_hs_s[1] && !av_hs_d && av_lines != 10'h3FF) av_lines <= av_lines + 10'd1;
     end
+    // T259 D34: until the PPU has shown a frame (it sits in reset with no cartridge) the standard is the Console type's rate, then the measured one
+    av_rate rate (.clk(sys_clk), .cfg60(l2_av_cfg60), .vs_edge(av_vs_s[1] && !av_vs_d), .meas60(av_lines < 10'd288), .v60(av_v60));
     ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) fwd_avid (.Q(AVID_CLK), .C(sys_clk), .CE(1'b1),
         .D1(1'b0), .D2(1'b1), .R(1'b0), .S(1'b0));
 
@@ -1899,7 +1901,7 @@ module top #(
         .win_port_use(l2_win_port_use),
         .win_port_wdata(win_port_wdata),
         .win_port_we(win_port_we),
-        .av_hs(l2_av_hs), .av_vs(l2_av_vs)   // layer2_extra (mono/core.toml)
+        .av_hs(l2_av_hs), .av_vs(l2_av_vs), .av_cfg60(l2_av_cfg60)   // layer2_extra (mono/core.toml)
     );
 
 endmodule

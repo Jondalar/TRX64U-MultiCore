@@ -13,6 +13,11 @@
 extern const CoreDesc snes_desc;          // cores.h lists the shared app's cores; the SNES is its own app (cores/snes/app/lib)
 #include "snes_rom.h"
 #include "ops_glue.h"
+#include "videomode.h"
+#include "picture.h"
+
+static std::vector<std::pair<int, int>> g_applied;           // the System Mode requests of picture_set_system (the firmware path)
+void video_apply(int sys, int hdmi) { g_applied.push_back({ sys, hdmi }); }
 
 struct SnesRig {
     FakeIo io;
@@ -387,6 +392,30 @@ int main()
         r.st->set(1, 1);                                                    // "512 wide"
         CHECK_EQ(run(r, "/sd/games/us.sfc"), OPE_OK);
         CHECK(r.io.regs[SNES_SYSTEM] & SNES_SYS_NOBLEND);
+    }
+    // --- T259 D34: the region is the System Mode, but under Auto only once a cartridge says it (no re-sync to NTSC 60 for a PAL user with nothing loaded)
+    {
+        FakeFs fs;
+        fs.put("/sd/games/eu.sfc", image(0x80000, 0x00, 0x09, 0x00, 0x02));
+        fs.put("/sd/games/us.sfc", image(0x80000, 0x00, 0x09, 0x00, 0x01));
+        SnesRig r(&fs);
+        Video vid(snes_desc.video, 0, &r.io);
+        r.c.video = &vid;
+        g_applied.clear();
+        CHECK_EQ(ops_set(&r.c, "snes.set_video", 0), 0);       // Auto, nothing loaded: the System Mode stays
+        CHECK(g_applied.empty());
+        CHECK_EQ(run(r, "/sd/games/eu.sfc"), OPE_OK);                           // Auto, PAL cartridge: PAL 50
+        CHECK(!g_applied.empty() && g_applied.back().first == VID_SYS_PAL50);
+        CHECK_EQ(run(r, "/sd/games/us.sfc"), OPE_OK);                           // Auto, NTSC cartridge: NTSC 60
+        CHECK(!g_applied.empty() && g_applied.back().first == VID_SYS_NTSC60);
+        SnesRig q(&fs);
+        Video vq(snes_desc.video, 0, &q.io);
+        q.c.video = &vq;
+        g_applied.clear();                                                      // the System Mode is global: it is NTSC 60 from the cartridge above
+        CHECK_EQ(ops_set(&q.c, "snes.set_video", 2), 0);                        // explicit PAL: at once, nothing loaded
+        CHECK(!g_applied.empty() && g_applied.back().first == VID_SYS_PAL50);
+        CHECK_EQ(ops_set(&q.c, "snes.set_video", 1), 0);                        // explicit NTSC: at once
+        CHECK(g_applied.size() == 2 && g_applied.back().first == VID_SYS_NTSC60);
     }
     // --- the S-RTC cartridge (ExHiROM 5 MiB) and the OBC-1 (LoROM): the mapper byte the chip decoding needs, and the clock in the registers
     {

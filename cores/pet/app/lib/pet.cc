@@ -13,6 +13,7 @@
 #include "tape_deck.h"
 #include "pad.h"
 #include "padkeys.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -65,7 +66,15 @@ PADKEY_BIND(b_pk_fire, PET_PADKEY0 + 4);
 static const char *const padmap_names[] = { "Default", "Custom" };
 static const RegBind b_cpu   = { PET_CPU_X, 0, 7, 0 };
 static const RegBind b_diag  = { PET_DIAG, 0, 1, 0 };
-static const RegBind b_hz    = { PET_HZ, 0, 1, 0 };
+// The picture rate is the machine's rate: the register and the System Mode (60 Hz NTSC family, 50 Hz PAL), as the C128's and the SuperCPU's (T259 D34).
+static int op_set_hz(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0) ? 1 : 0;
+    c->io->wr(PET_HZ, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_PAL50 : VID_SYS_NTSC60);
+    return OPE_OK;
+}
+static const ArgSpec hz_arg[] = { ARG_INT("value", 0, 1) };
 static const RegBind b_phos  = { PET_PHOSPHOR, 0, 3, 0 };
 static const RegBind b_ram   = { PET_RAMSZ, 0, 3, 0 };
 static const char *const drive_names[] = { "Off", "4040 (D64)", "8250 (D80, D82)" };
@@ -83,7 +92,7 @@ static const Setting settings[17] = {
     { "Model (at next reset)", model_names, 7, 2, WHEN_RESET, 0, &b_model, 0, 0, 0, 0, "Model" },
     { "CPU speed",             cpu_names,   8, 0, WHEN_LIVE,  0, &b_cpu,   0, 0, 0, 0, 0 },
     { "Diag (at next reset)",  diag_names,  2, 0, WHEN_RESET, 0, &b_diag,  0, 0, 0, 0, "Diag jumper" },
-    { "Picture rate",          hz_names,    2, 0, WHEN_LIVE,  0, &b_hz,    0, "video", 0, 0, "Refresh rate" },
+    { "Picture rate",          hz_names,    2, 0, WHEN_LIVE,  "pet.set_hz", 0, 0, "video", 0, 0, "Refresh rate" },
     { "Phosphor",              phos_names,  3, 0, WHEN_LIVE,  0, &b_phos,  0, "video", 0, 0, 0 },
     { "RAM (at next reset)",   ram_names,   3, 2, WHEN_RESET, 0, &b_ram,   0, 0, 0, "pet.ramrow", "RAM" },   // listed for the 2001, 3032 and 4032 only: the CRTC models always have 32 KiB, the SuperPET has its own row
     { "Drive 8 (at next reset)", drive_names, 3, 0, WHEN_RESET, 0, &b_drive, 0, 0, 0, 0, "Drive" },   // the dual unit of ieee_drive: drives 0 and 1
@@ -750,6 +759,7 @@ static void pet_register(OpRegistry &r)
 {
     r.contributor("pet");
     MEM_OPS(r, pet_mem, 0x7FFF);
+    r.add_op("pet.set_hz", hz_arg, 1, op_set_hz);
     r.add_op("pet.put_basic", rom_arg, 1, op_put_basic);
     r.add_op("pet.put_editor", rom_arg, 1, op_put_editor);
     r.add_op("pet.put_kernal", rom_arg, 1, op_put_kernal);

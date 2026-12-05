@@ -10,6 +10,7 @@
 #include "ines.h"
 #include "cores.h"
 #include "pad.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -29,7 +30,16 @@ static NesState *nes_state(CoreCtx *c)
 }
 
 static const char *const sys_names[] = { "NTSC", "PAL", "Dendy" };
-static int op_system(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(NES_SYSTEM, (uint8_t)a.i(0)); return OPE_OK; }
+// The Console type is the machine's rate: the System Mode follows it as the C128's and the SuperCPU's do (picture_set_system), NTSC 60 Hz, PAL and Dendy 50 Hz
+// (both have 312 lines). The op runs with every setting apply of a start, a reset and a loaded config, so the stored value sets the System Mode at core load too.
+static const uint8_t sys_mode[3] = { VID_SYS_NTSC60, VID_SYS_PAL50, VID_SYS_PAL50 };
+static int op_system(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0);
+    c->io->wr(NES_SYSTEM, (uint8_t)v);
+    picture_set_system(c, sys_mode[v < 0 || v > 2 ? 0 : v]);
+    return OPE_OK;
+}
 static const ArgSpec system_arg[] = { ARG_INT("value", 0, 2) };
 static const char *const joy_names[] = { "Normal", "Swapped" };
 static int op_joy(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(NES_JOY, (uint8_t)a.i(0)); return OPE_OK; }
