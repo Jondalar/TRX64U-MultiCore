@@ -179,6 +179,7 @@ zxnext_freeze: large:zxnext
 zxnext_audio: large:zxnext
 zxnext_boardid: large:zxnext
 zxnext_pins: large:zxnext
+zxnext_keyhold: large:zxnext
 
 # T142 (the Super Nintendo, a large core): every snes_* bench proves its flat build
 snes_boot: large:snes
