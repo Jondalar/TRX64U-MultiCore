@@ -53,6 +53,7 @@ module c128_x (
 `ifdef VDC_WHOLE
     wire act_h, act_v, sy_h, sy_v;
     wire [4:0] hps;
+    wire [3:0] hmode;
     wire [7:0] vk_ram_q, vk_reg_q;
     (* ASYNC_REG = "TRUE" *) reg [2:0] vk_s = 3'b000;
     reg [15:0] vk_a = 16'd0;
@@ -65,7 +66,7 @@ module c128_x (
         .version(1'b0), .ram64k(V64), .initRam(1'b1), .debug(1'b0),
         .clk(clk), .enableBus(bus_en), .reset(rst), .ctl_reset(warm), .init(1'b0),
         .cs(vdc_cs), .rs(vdc_rs), .we(vdc_we), .db_in(vdc_din), .db_out(vdc_dout),
-        .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .hps(hps), .rgbi(vdc_rgbi), .ilace(vdc_il),
+        .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .hps(hps), .hmode(hmode), .rgbi(vdc_rgbi), .ilace(vdc_il),
         .dbg_clk(vk_clk), .dbg_addr(vk_a), .dbg_ram(vk_ram_q), .dbg_reg(vk_reg_q));
     // The request crosses with the toggle (three flip-flops, the address is stable by then), the engine latches the address, waits for the block RAM and the
     // register mux (one clock after the address) and answers with the byte and a toggle; nothing here touches the CPU's side of the VDC. All of it runs on
@@ -105,7 +106,7 @@ module c128_x (
     // at its own start, so a picture is never cut at its left column; before a whole frame has been seen (w_rv = 0) the rule is the old one (a line's own rise, or WIN_DH).
     // At a frame's end (the falling act_v; an interlaced picture ends once per FIELD, so a "frame" below is a field there):
     //   base: w_bm is taken at once (t_xr), so a geometry change (text to bitmap, R0/R2) moves the anchor in the next frame.
-    //   ps:   w_pm <= w_pr (the lowest ps is the held one or lower): w_pr <= w_pm at once. Else w_pr keeps its value and only after W_HOLD_N frames in a row above it does it rise, to the lowest w_pm
+    //   ps:   w_pm <= w_pr (the lowest ps is the held one or lower), or R25[7:4] (text/bitmap, attributes, semigraphics, double width; hmode) differs from the last frame's: w_pr <= w_pm at once, the mode change is a geometry change. Else w_pr keeps its value and only after W_HOLD_N frames in a row above it does it rise, to the lowest w_pm
     //         of those frames (w_ph). A split screen under a scroller, a scroller that passes h = 0 and a sine that does not reach its minimum in every frame keep the anchor on the h = 0 start, so every
     //         line sits at its absolute R25[3:0] offset against the sync, as on the chip. A static screen that raises its R25[3:0] sits up to 7 dots right for W_HOLD_N frames, then moves back.
 `ifndef W_HOLD_N
@@ -115,6 +116,7 @@ module c128_x (
     reg        w_rv = 1'b0;
     reg  [9:0] w_xr = 10'd0, w_bm = 10'd280, w_pm = 10'd15, w_pr = 10'd0, w_ph = 10'd0;
     reg  [7:0] w_hc = 8'd0;
+    reg  [3:0] w_hm = 4'd0;
     reg  [9:0] t_pr, t_xr;
     wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH) & (~w_rv | (w_hx < w_xr))) | (w_rv & (w_hx == w_xr)));
     always @(posedge clk) if (vdc_ce) begin
@@ -127,7 +129,8 @@ module c128_x (
         end
         if (!act_v && w_av) begin
             w_rv <= 1'b1;
-            if (!w_rv || w_pm <= w_pr) begin t_pr = w_pm; w_hc <= 8'd0; end
+            w_hm <= hmode;
+            if (!w_rv || w_pm <= w_pr || hmode != w_hm) begin t_pr = w_pm; w_hc <= 8'd0; end
             else begin
                 if (w_hc == 8'd0 || w_pm < w_ph) w_ph <= w_pm;
                 if (w_hc + 8'd1 >= W_HOLD_N) begin t_pr = (w_hc == 8'd0 || w_pm < w_ph) ? w_pm : w_ph; w_hc <= 8'd0; end

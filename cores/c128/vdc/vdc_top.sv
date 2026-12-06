@@ -37,6 +37,7 @@ module vdc_top #(
 	output   [1:0] ilace,       // T113 D11: {R8[1:0] == 3, field being drawn}; T257 fault 10: the field as the sync sees it (1 = vsync half a line after hsync)
 	output         sync_h,      // T257 fault 9: hsync / vsync as they are in the chip (high = sync), whatever R24 says about the polarity of the outputs
 	output         sync_v,
+	output   [3:0] hmode,       // T257 fault 5: R25[7:4] (text/bitmap, attributes, semigraphics, double width) as written, read by c128_x.v to tell a mode change from a scroll value
 	output   [4:0] hps,         // T257 fault 5: the start offset ps of the line being drawn (R25[3:0] of the line, double-width rule); a line's first dot is (geometry) + ps
 
 	// T257: read-back without side effects (the MEGA65 core's vdc_top.sv dbg_addr / dbg_ram / dbg_reg, Stefan Eilers and Jeff Flitton, GPL v3)
@@ -224,6 +225,8 @@ vdc_signals signals (
 	.hsync(hsync_pos),
 	.hps(hps)
 );
+
+assign hmode = {reg_text, reg_atr, reg_semi, reg_dbl};
 
 vdc_ramiface #(
 	.RAM_ADDR_BITS(RAM_ADDR_BITS),

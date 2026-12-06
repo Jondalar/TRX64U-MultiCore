@@ -17,6 +17,8 @@
 //   +hss=11  uniform scroller: every line h = 7 - frame: in each reported frame every line is at x = h, no frame-to-frame jump beyond the scroller's own step (the 0 -> 7 wrap is the chip's).
 //   +hss=13  geometry change: R0 $7D (the picture starts 16 dots earlier), R25[3:0] = 7 all along, and from the 3rd frame on R0 $7F: the geometry part of the anchor follows in the next frame, so in
 //            the reported frames (arming after 4 frames, report 2 is 7 or more frames after the change, fewer than W_HOLD_N) every line is at x = 0 (h - 7), not 16 as an anchor held by the change would leave it.
+//   +hss=14  mode change: R25 $40 (attributes on, h = 0), from the 3rd frame on R25 $07 (attributes off, h = 7; R26's foreground is white, so the picture is the same one-dot font): R25[7:4] differs, the held
+//            ps resets, the anchor follows in the next frame: in the reported frames (7 or more frames after the change, fewer than W_HOLD_N) every line is at x = 0 (h - 7), not 7 as a held ps would leave it.
 //   +hss=12  R25[3:0] = 0, then 5 from the 4th frame on: the anchor (0) is held W_HOLD_N frames, then rises to 5: in the reported frames, well after that, every line is at x = 0 (convergence).
 // Result: `PASS tb_c128_techtech` / `FAILED`.
 `timescale 1ns / 1ps
@@ -167,10 +169,11 @@ module tb_c128_techtech;
                 11: wv = (7 - fcnt) & 7;
                 12: wv = wf < 3 ? 0 : 5;
                 13: wv = 7;
+                14: wv = wf < 3 ? 0 : 7;
                 default: wv = hss;
             endcase
             if (hss == 13 && wf == 2 && !r0done) begin wr_reg(8'd0, 8'd127); r0done = 1'b1; end
-            wr_reg(8'd25, 8'h40 | wv);
+            wr_reg(8'd25, ((hss == 14 && wf >= 3) ? 8'h00 : 8'h40) | wv);
             last_w = wv;
             hc = hc + 1;
         end
@@ -178,7 +181,7 @@ module tb_c128_techtech;
     initial begin
         if (!$value$plusargs("hss=%d", hss)) hss = 7;
         if (hss == 12) anc = 5;
-        if (hss == 13) anc = 7;
+        if (hss == 13 || hss == 14) anc = 7;
         repeat (16) @(posedge clk);
         rst <= 1'b0;
         repeat (70000) @(posedge clk);
@@ -192,7 +195,7 @@ module tb_c128_techtech;
         fill(16'h0000, 8'h40, 4096);
         fill(16'h1000, 8'h0F, 4096);                         // attributes: white
         writing = 1'b1;                                      // from here R25 is written once per line
-        repeat (hss >= 10 && hss != 13 ? 30 : 4) begin
+        repeat (hss >= 10 && hss != 13 && hss != 14 ? 30 : 4) begin
             n = 0; while (!(vb === 1'b1) && n < 4000000) begin @(posedge clk); n = n + 1; end
             n = 0; while (!(vb === 1'b0) && n < 4000000) begin @(posedge clk); n = n + 1; end
         end
