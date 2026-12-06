@@ -462,7 +462,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   not reach the A/V standard. The fix sits in `cores/atari800` (gateware or its app). If it needs a change on the host side, the host is
   not changed: the Atari becomes a large core (Alex, 2026-12-06, translated: "if a host change is needed there -> convert it into a large
   core"; T284, large cores only from 0.4.x). The same holds for D39, and for the ColecoVision, Defender and TI-99/4A, which show the same
-  fault (Alex, 2026-12-06, translated: "Yes. The host already does not build well as it is.").
+  fault (Alex, 2026-12-06, translated: "Yes. The host already does not build well as it is."). The cause turned out to be in the cores (§5 "D38/D39 build"):
+  their raster counts 312 lines at every standard (the host's `av_rgb.v` takes 60 Hz for a raster under 288 lines); no host change and no
+  large core is needed, each core's raster is fixed in the core.
 - **D39 (coordinator, 2026-12-06): the Atari's NTSC picture lies inside the 60 Hz window.** Board 2026-12-06: the top of the picture
   (the STARLANCE logo line) is cut on the 1702; on HDMI with integer scale the picture starts at the top edge. A bench of the Atari at
   NTSC shows where the picture lies in its frame buffer and which lines the 60 Hz window takes; the picture is placed so the window shows
@@ -1547,6 +1549,7 @@ filled with all ones before the machine starts (`NTSC = 1`), so a row nobody wri
 (The earlier numbers above, rows written 252 and 0 of 96768 differ, are from the build before the black rows.)
 
 **Open.** Board (Rick, the 1702: Starlance at NTSC, A/V colour Auto in colour, the logo line whole; HDMI integer scale centred, no stale rows).
-Coleco, TI-99/4A, Defender (and VC-20) keep the 312 line raster: their D38 fix is the same one-line raster change in their glue (or the
-large-core path: `mono/host/hdmi_out.v` `.r_std(av_v60 ? 2'd2 : 2'd1)`, `mono/host/top.v` `av_v60` from layer 2, `mono/host/mode_req.v`, `mono/core.toml` layer2 extra port, as `cores/zx/mono`).
+Coleco, TI-99/4A, Defender (and VC-20) keep the 312 line raster: the cause is in the cores, not in the host, so D38's large-core rule
+does not apply (coordinator, 2026-12-06): each gets the Atari's fix in its own glue (the raster of its standard, the picture in rows 24 .. 263
+at 60 Hz, the rows without a machine line black), on `t259-p60-cores`.
 The real XL OS runs (`run.sh os`) take about an hour in GHDL and show a flat picture in 30 frames: not used.
