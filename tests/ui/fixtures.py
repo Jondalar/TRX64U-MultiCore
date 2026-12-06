@@ -71,7 +71,7 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
     """The USB stick of the test machine of a core (the cores of emu.CORES): games/ with the media the core's features use, its core folder."""
     shutil.rmtree(stick, ignore_errors=True)
     os.makedirs(os.path.join(stick, "games"))
-    if core in ("amiga1200", "vc20", "c128", "atari800", "pet", "c64scpu", "cpc"):
+    if core in ("amiga1200", "amiga", "vc20", "c128", "atari800", "pet", "c64scpu", "cpc"):
         # the core folder (a blank Kickstart image stands in: no ROM is in the repository), two floppies and a program
         os.makedirs(os.path.join(stick, "cores", core, "roms"))
         with open(os.path.join(stick, "cores", core, "roms", "kick31.rom"), "wb") as f:

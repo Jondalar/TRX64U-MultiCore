@@ -90,9 +90,9 @@ module tb_fbload #(
         .c_rd_data(app_rd_data), .c_rd_valid(c_valid),
         .st_reads(), .st_miss(), .st_writes(), .st_pf(), .st_pf_used(), .st_cycles(), .st_age_max(), .st_stall_info());
 
-    wire a_valid, a_ready; wire [26:0] a_addr; wire [127:0] a_data;
+    wire a_valid, a_ready; wire [26:0] a_addr; wire [127:0] a_data; wire [15:0] a_mask;
     amiga_eport eport (.ui_clk(ui_clk), .ui_rst(dd_rst),
-        .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready),
+        .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready),
         .b_valid(1'b0), .b_we(1'b0), .b_addr(27'd0), .b_data(128'd0), .b_ready(), .b_rdata(),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren), .e_rd_valid(e_valid), .rd_data(app_rd_data));
@@ -115,7 +115,7 @@ module tb_fbload #(
         .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
-        .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
+        /*T270 D12, D13*/ .weave(1'b1), .mfix(1'b1), .a_mask(a_mask), .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
     // the application's buffer rotation (amiga_regs pick: the next of three)
     reg fs_d = 1'b0;
     always @(posedge sys_clk) begin fs_d <= fs_tgl; if (fs_tgl != fs_d) wb_idx <= (wb_idx == 2'd2) ? 2'd0 : wb_idx + 2'd1; end
