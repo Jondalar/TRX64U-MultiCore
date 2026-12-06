@@ -1478,6 +1478,10 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   `PASS tb_madi errors=0` (a1200 and a500, long and short line), `run_fbwin.sh` PASS, `run_sdc.sh a500` PASS (`tb_sdc errors=0`, both HDF modes: client B behind the new e_ port). `run_fbeq.sh` needs git history; not run.
   yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". The bench is in `ci/sims_excluded.txt` beside the A1200's `fbload` (about 12 min a run; by hand).
 - **Open:** Vivado A500 (routed, timing), the board part of S23 (an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes; the A1200 report #248 was the A1200), the interlaced worst case under load.
+- Run 47634630319 (2026-12-06, `758fd42d`, PR #256): green. `build_mono_amiga`: `All user specified timing constraints are met.`, WNS 0.058 ns,
+  WHS 0.052 ns, `| Slice LUTs | 26201 | ... | 80.37 |`, `| Block RAM Tile | 68.5 | ... | 91.33 |` (T270's run: WNS +0.155, 26,123 LUT); the
+  A1200 rebuilt with its fork files: WNS 0.262 ns, 26,856 LUT, as before. Board file `/SD/cores/amiga_d40.cor` (`0.3.0-dev+758fd42d`) with
+  the Kickstarts and settings of `amiga_madi/`.
 - Review (2026-12-06, one agent): no blocking finding. It ran `sh cores/amiga/sim/run_fbeq.sh`: `PASS tb_fbeq errors=0` for both copies
   (194,400 and 310,200 writes): the new writer emits the same (address, data) stream in the same order as the pre-T270 writer for a
   non-interlaced picture. Not benched, argued by reading: client B (`amiga_sdc`, the SD service) behind a streaming client A on the
