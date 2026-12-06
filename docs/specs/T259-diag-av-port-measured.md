@@ -1414,6 +1414,9 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   low bits of NextReg 0x10. The Multiface NMI is `hotkey_m1`, the F9 bit (bit 8) of `i_SPKEY_FUNCTION`; `zxnext.nmi_m1` wrote only `ZXN_BUTTONS`, so the menu action never raised
   the NMI. Now it presses both (`ZXN_FKEY_F9` = 8), 60 ms, through `zxn_keyhold`; unit: the F9 bit down, up after >= 60 ms, the button bits back at 0. **Open:** board (the
   Multiface menu appears).
+- **Board, 2026-12-06 (Alex, `/SD/cores/zxnext_1206.cor`, HDMI):** "ZXNext geht mMn ... ich würde da jetzt erstmal nix mehr machen sonst"
+  (translated: "the ZX Next works in my view ... I would not do anything more there for now"). S19/S20's board part on HDMI as Alex saw
+  it; the 1702 part is Rick's. The RESTORE finding below stays recorded, not built.
 - **Run 47624368958 (2026-12-06, `3b7494b32`, PR #255): green.** `build_mono_zxnext`: `All user specified timing constraints are met.`, WNS 0.191 ns,
   WHS 0.051 ns; `| Slice LUTs | 23211 | 0 | 0 | 32600 | 71.20 |`, `| Block RAM Tile | 55.5 | 0 | 0 | 75 | 74.00 |`.
 - **RESTORE (found in the review, not built):** the C64 RESTORE key goes only to `i_SPKEY_BUTTONS(1)`, which the Next shows in NextReg 0x10 and nothing else
