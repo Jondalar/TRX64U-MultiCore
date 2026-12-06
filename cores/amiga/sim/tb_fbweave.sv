@@ -16,7 +16,7 @@ module tb_fbweave;
     wire [26:0] a_addr;
     wire [127:0] a_data;
     amiga_fb #(.FB_BASE_W(27'd0), .BUF_STRIDE_W(27'h80000)) dut (
-        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
         .enable(1'b1), .quiet(), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(),
         .ui_clk(clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
 
@@ -87,8 +87,7 @@ module tb_fbweave;
     integer s0, d0, w0, f0;
     initial begin
         repeat (100) @(posedge clk);
-        // 0. T270: one priming pair into buffer 0 (the signatures of both parities are written; every pair below carries the same colours, so no block moves in it, no row
-        // is corrected and every row is written once)
+        // 0. T270: one pair into buffer 0 first (D11: spr is tied low, no block holds a sprite pixel, so no row of any pair below is corrected and every row is written once)
         wb_idx = 2'd0;
         field(1'b1, 1'b0); field(1'b1, 1'b1); settle;
         // 1. no interlace: doubled lines, one start and one done a frame, buffer 0

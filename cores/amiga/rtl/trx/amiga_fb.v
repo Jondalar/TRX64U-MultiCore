@@ -4,7 +4,7 @@
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
 // Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
-// pixel path of this module moves only on ce28 like the chipset; the signature pipeline (s1_v..sg_v3, hd, chg_cur, ca_a, q_mask) moves on every sys_clk, on purpose: it finishes during a pause. A hires pixel is two ticks; a lores pixel
+// pixel path of this module moves only on ce28 like the chipset; the hand-off pipeline (hd, ca_a, q_mask) moves on every sys_clk, on purpose: it finishes during a pause. A hires pixel is two ticks; a lores pixel
 // is the same colour for two hires pixels, so the 720 columns are hires pixels. The window starts SKIP_X hires
 // pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines. Without interlace every
 // line is written to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced
@@ -12,12 +12,11 @@
 // one buffer (T259 D30, discussion 172): the buffer is taken and frame_start_tgl toggles at the first field of the
 // pair, frame_done_tgl after the second field, so HDMI shows the 512 rows steady. The rows of a field that
 // has not come yet hold what the buffer held before.
-// T270 D6-D8 (motion-adaptive weave): where the picture moves, the first field's rows are corrected while the second field is written. sys_clk side: every block of 16 hires
-// pixels of an interlaced field line is folded into a 16-bit CRC over the pixels as written; the signature is compared with the one of the field before last of the same
-// parity (block RAM sg_ram, read first, one write port) and a difference sets the block's bit in chg_cur. The bits of a first field's line are kept in ca_ram; when a second
-// field's line is handed over, its 45-bit mask (the blocks of the first field's row above it that changed in that row's line or in the second field's two lines around it,
-// each widened by one block) goes through the line queue. ui_clk side: before the line's own row the words of that first-field row inside the mask are written, each
-// channel the mean of this line and the line before (pl, the last line's words; for the first line this line alone). A hand-off waits six clocks for the signatures (hd).
+// T270 D6-D8, D11 (motion-adaptive weave, motion = the sprite): where Denise shows a sprite pixel (input spr, beside r/g/b, after the sprite / playfield priority), the first field's rows are
+// corrected while the second field is written; everywhere else the buffer is the plain weave. sys_clk side: a pixel of an interlaced field line with spr set marks its block of 16 hires pixels in
+// chg_cur (45 bit); the bits of a first field's line are kept in ca_ram. When a second field's line is handed over, its 45-bit mask (the blocks of the first field's row above it that hold a sprite
+// pixel in that row's line or in the second field's two lines around it) goes through the line queue. ui_clk side: before the line's own row the words of that first-field row inside the mask are
+// written, each channel the mean of this line and the line before (pl, the last line's words; for the first line this line alone). A hand-off waits six clocks (hd) for the first field's row bits.
 // Pixels are packed little endian, 8 pixels to a 128-bit word, 90 words to a row. A line is assembled in a
 // line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port (streamed, T259 D35 / D40).
 // The application owns the choice of the buffer to write and the flip (amiga_regs); wb_idx is the buffer of
@@ -37,6 +36,7 @@ module amiga_fb #(
     input  wire [3:0]  r,
     input  wire [3:0]  g,
     input  wire [3:0]  b,
+    input  wire        spr,                          // T270 D11: Denise shows a sprite pixel here (aligned with r / g / b)
     input  wire        hblank,
     input  wire        vblank,
     input  wire        lace,
@@ -81,34 +81,19 @@ module amiga_fb #(
     wire [2:0] inflight = sent - done_c;
     reg [127:0] lb [0:511];
     reg        ln_tgl = 1'b0;
-    // T270 D6-D8: the signatures and the mask of the moving blocks
-    reg [15:0] crc = 16'hFFFF;
-    reg        s1_v = 1'b0, s1_first = 1'b0, s1_last = 1'b0;      // a pixel waits to be folded into the block's CRC
-    reg [15:0] s1_px = 16'd0;
-    reg [5:0]  s1_blk = 6'd0;
-    reg        pc_v = 1'b0;                           // the line ended inside a block: close it
-    reg [5:0]  pc_blk = 6'd0;
-    reg        iss_v = 1'b0;                          // a block is complete: its signature goes to the RAM
-    reg [15:0] iss_sig = 16'd0;
-    reg [5:0]  iss_b = 6'd0;
-    reg        sg_ok = 1'b0;                          // this line is an interlaced window line with a signature row (line 0 .. 269)
-    reg [14:0] sg_lb = 15'd0;                         // sg_ram address of block 0 of this line: parity x 12150 + 45 x line
-    reg        sg_v2 = 1'b0, sg_v3 = 1'b0;
-    reg [14:0] sg_a = 15'd0;
-    reg [15:0] sg_s2 = 16'd0, sg_s3 = 16'd0, sg_old = 16'd0;
-    reg [5:0]  sg_b2 = 6'd0, sg_b3 = 6'd0;
-    reg [44:0] chg_cur = 45'd0, chg_prev = 45'd0;     // blocks that changed in this line / in the line before
-    reg [5:0]  hd = 6'd0;                             // hand-off delay: the signatures of the line are in chg_cur at hd[4]
+    // T270 D6-D8, D11: the sprite blocks and the mask of the moving blocks
+    reg        sp_ok = 1'b0;                          // this line is an interlaced window line with a block row (line 0 .. 269)
+    reg [44:0] chg_cur = 45'd0, chg_prev = 45'd0;     // blocks that hold a sprite pixel in this line / in the line before
+    reg [5:0]  hd = 6'd0;                             // hand-off delay: the first field's row bits are read and the mask is formed
     reg [8:0]  ca_a = 9'd0;
     reg [44:0] ca_q = 45'd0;
-    reg [15:0] sg_ram [0:24299];
     reg [44:0] ca_ram [0:511];
     reg [44:0] q_mask [0:3];                          // the moving blocks of the first field's row above the line (a second field's line)
     reg        q_corr [0:3];                          // the line has a correction pass
     reg        q_first [0:3];                         // the first line of the field: no line before it
     reg [9:0]  q_crow [0:3];                          // the row of the correction pass
     integer    ii;
-    initial begin for (ii = 0; ii < 24300; ii = ii + 1) sg_ram[ii] = 16'd0; for (ii = 0; ii < 512; ii = ii + 1) ca_ram[ii] = 45'd0; end
+    initial begin for (ii = 0; ii < 512; ii = ii + 1) ca_ram[ii] = 45'd0; end
     reg [9:0]  q_row [0:3];                           // the meta of the four slots, written before ln_tgl toggles
     reg        q_dbl [0:3];                           // the line goes to row and row + 1 (no interlace)
     reg [1:0]  q_wb [0:3];
@@ -124,27 +109,12 @@ module amiga_fb #(
     wire [9:0]  ly_new = (ly + 10'd1);
     wire        win_new = in_frame & ~vblank & (ly_new >= SKIP_Y) & (ly_new < SKIP_Y + LINES);
     wire        in_col = (xcnt >= SKIP_X) && (xcnt < SKIP_X + COLS);
-    wire [15:0] crc_n = crc_px(s1_first ? 16'hFFFF : crc, s1_px);
-    wire [3:0]  pos4 = {grp[0], pk};                  // pixel of the block
     wire [9:0]  k_w = cap_ly - SKIP_Y[9:0];           // the window line of the line being handed over
     wire        k0 = (k_w == 10'd0);
     wire        a_none = ~f_f1 & k0;                  // no first-field row above the first line of an even second field
     wire [44:0] m_any = (a_none ? 45'd0 : ca_q) | (k0 ? 45'd0 : chg_prev) | chg_cur;
-    wire [44:0] m_wide = m_any | {m_any[43:0], 1'b0} | {1'b0, m_any[44:1]};
-    function [15:0] crc_px(input [15:0] c, input [15:0] d);
-        integer i; reg [15:0] x;
-        begin
-            x = c;
-            for (i = 15; i >= 0; i = i - 1) x = {x[14:0], 1'b0} ^ ((x[15] ^ d[i]) ? 16'h1021 : 16'h0000);
-            crc_px = x;
-        end
-    endfunction
-
-    always @(posedge sys_clk) begin                   // the signature RAM: one write port, the old value is read first
-        if (sg_v2) sg_ram[sg_a] <= sg_s2;
-        sg_old <= sg_ram[sg_a];
-    end
-    always @(posedge sys_clk) begin                   // the first field's changed blocks, line by line
+    wire [44:0] m_wide = m_any;                       // D11: the blocks with a sprite pixel, no widening (S17: no remnant of the sprite at A's place without it)
+    always @(posedge sys_clk) begin                   // the first field's sprite blocks, line by line
         if (hd[4] && f_lace && !second && k_w < 10'd270) ca_ram[k_w[8:0]] <= chg_cur;
         ca_q <= ca_ram[ca_a];
     end
@@ -153,14 +123,12 @@ module amiga_fb #(
         ack_s <= {ack_s[0], ack_tgl};
         ack_d <= ack_s[1];
         if (ack_s[1] != ack_d) done_c <= done_c + 3'd1;     // the ui side toggles once for every line it has written
-        s1_v <= 1'b0; pc_v <= 1'b0; iss_v <= 1'b0; sg_v2 <= 1'b0; sg_v3 <= 1'b0;
         hd <= {hd[4:0], 1'b0};
         if (ce28) begin
             hb_d <= hblank; vb_d <= vblank;
             if (vb_d && !vblank) begin                // frame start
                 in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
                 f_lace <= lace; f_f1 <= field1;
-                sg_lb <= (field1 ? 15'd12150 : 15'd0) - 15'd45;
                 if (!pair_open || !enable) begin      // the second field of a pair goes into the buffer of the first
                     fwb <= wb_idx; pair_open <= 1'b0;
                     frame_start_tgl <= ~frame_start_tgl;
@@ -176,8 +144,7 @@ module amiga_fb #(
                 chg_cur <= 45'd0;
                 if (!vblank && !(vb_d && !vblank)) begin
                     ly <= ly_new; cap <= win_new; cap_ly <= ly_new; l_lace <= lace; l_f1 <= field1;
-                    sg_ok <= f_lace & win_new & ((ly_new - SKIP_Y) < 270);
-                    if (win_new) sg_lb <= sg_lb + 15'd45;
+                    sp_ok <= f_lace & win_new & ((ly_new - SKIP_Y) < 270);
                 end
             end else if (hblank && tail) begin        // the line ended inside a word: finish it with the last pixel repeated
                 acc <= {acc[127:112], acc[127:16]};
@@ -196,28 +163,16 @@ module amiga_fb #(
                         lb[{wp, grp}] <= {rgb565, acc[127:16]};
                         grp <= grp + 7'd1;
                     end
-                    if (sg_ok && grp < 7'd90) begin   // T270 D6: the pixel goes into the CRC of its block of 16
-                        s1_v <= 1'b1; s1_px <= rgb565; s1_first <= (pos4 == 4'd0); s1_last <= (pos4 == 4'd15); s1_blk <= grp[6:1];
-                    end
+                    if (sp_ok && spr && grp < 7'd90) chg_cur[grp[6:1]] <= 1'b1;   // T270 D11: a sprite pixel marks its block of 16
                 end
             end
             if (le && cap) begin
                 cap <= 1'b0;
                 if (pk != 3'd0) tail <= 1'b1;         // the window is wider than the line (the Minimig's line holds 753 hires pixels after its blanking, the window needs 756): never leave a word unwritten
-                if (sg_ok && pos4 != 4'd0 && grp < 7'd90) begin pc_v <= 1'b1; pc_blk <= grp[6:1]; end   // the line ends inside a block: close it with the pixels it has
             end
-            if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) hd[0] <= 1'b1;   // line complete: hand it to the ui side after the signatures are in
+            if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) hd[0] <= 1'b1;   // line complete: hand it to the ui side after the first field's row bits are in
         end
-        // T270 D6: fold the pixels into the CRC, close a block, compare its signature with the one of the field before last of this parity
-        if (s1_v) begin
-            crc <= crc_n;
-            if (s1_last) begin iss_v <= 1'b1; iss_sig <= crc_n; iss_b <= s1_blk; end
-        end
-        if (pc_v) begin iss_v <= 1'b1; iss_sig <= crc; iss_b <= pc_blk; end
-        if (iss_v) begin sg_v2 <= 1'b1; sg_a <= sg_lb + {9'd0, iss_b}; sg_s2 <= iss_sig; sg_b2 <= iss_b; end
-        if (sg_v2) begin sg_v3 <= 1'b1; sg_s3 <= sg_s2; sg_b3 <= sg_b2; end
-        if (sg_v3 && (sg_old != sg_s3)) chg_cur[sg_b3] <= 1'b1;
-        // hand-off pipeline: hd[0] the first-field row's changed blocks are read, hd[4] the mask is formed, hd[5] the line goes to the queue
+        // hand-off pipeline: hd[0] the first-field row's sprite blocks are read, hd[4] the mask is formed, hd[5] the line goes to the queue
         if (hd[0]) ca_a <= f_f1 ? k_w[8:0] : (k_w[8:0] - 9'd1);
         if (hd[4]) begin
             q_mask[wp] <= m_wide; q_corr[wp] <= second & f_lace & ~a_none; q_first[wp] <= k0;

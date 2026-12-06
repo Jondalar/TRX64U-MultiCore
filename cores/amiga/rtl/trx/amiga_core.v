@@ -184,7 +184,7 @@ module amiga_core #(
     // ---------------------------------------------------------------- the chipset
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
-    wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
+    wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;
     wire fastram_sel; wire [23:1] fastram_addr; wire fastram_lds, fastram_uds, fastram_wr; wire [15:0] fastram_din;
@@ -215,7 +215,7 @@ module amiga_core #(
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
         .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
-        .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .hires_o(hires_o),
+        .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
         .memory_config(mem_b), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
         .audio_left(au_l), .audio_right(au_r),
@@ -251,7 +251,7 @@ module amiga_core #(
         .e_wdf_wren(e_wdf_wren), .e_rd_valid(e_rd_valid), .rd_data(c_rd_data));
 
     amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
-        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb),
+        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
         .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));

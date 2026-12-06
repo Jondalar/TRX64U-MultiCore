@@ -187,7 +187,7 @@ module amiga_core #(
     // ---------------------------------------------------------------- the chipset
     wire ce28, clk7_en, clk7n_en; wire [1:0] phase;
     wire cpu_nrst, pwr_led, fdd_led, hdd_led, motor_led, motor_hd;
-    wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
+    wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
     wire [14:0] au_l, au_r;
     wire [15:0] ram_data; wire [23:1] ram_address; wire n_bhe, n_ble, n_we, n_oe, refresh;
     wire fastram_sel; wire [25:1] fastram_addr;   // T138: [25] = the Zorro III board (ramaddr[28] of the CPU wrapper)
@@ -225,7 +225,7 @@ module amiga_core #(
         .clk7_en(clk7_en), .clk7n_en(clk7n_en), .clk7_phase(phase), .cpu_nrst_out(cpu_nrst),
         .pwr_led(pwr_led), .fdd_led(fdd_led), .hdd_led(hdd_led), .motor_led(motor_led), .motor_hd(motor_hd),
         .hs(hs), .vs(vs), .cs(cs), .r(vr), .g(vg), .b(vb),
-        .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .hires_o(hires_o),
+        .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
         .floppy_config(flp_b[3:0]), .video_config(4'b0000), .turbo_config(3'b000), .ide_config(ide_b[5:0]),
         .audio_left(au_l), .audio_right(au_r),
@@ -263,7 +263,7 @@ module amiga_core #(
     // T136 D3: 32 bits per pixel, 3 x 720 x 540 x 4 bytes do not fit the window's 3 MB at +0xD00000: the buffers are at DDR2
     // 0x4000000, 2 MB apart (outside the window, which ends at 0x1FFFFFF; a power of two, amiga_regs takes the buffer from the address bits)
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
-        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb),
+        .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
         .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .skip_x(win_b[8:0]), .skip_y(win_b[16:9]), .cols_w(win_b[23:17]), .lines(win_b[32:24]),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),

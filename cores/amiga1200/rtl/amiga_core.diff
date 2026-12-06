@@ -26,9 +26,9 @@
 ---
 >             h0_b <= r_hdf0; h1_b <= r_hdf1; win_b <= r_fbwin;
 187c190
-<     wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
+<     wire hs, vs, cs; wire [3:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
 ---
->     wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o; wire [1:0] hires_o;
+>     wire hs, vs, cs; wire [7:0] vr, vg, vb; wire hbl_o, vbl_o, lace_o, field1_o, spr_w; wire [1:0] hires_o;
 190c193,194
 <     wire fastram_sel; wire [23:1] fastram_addr; wire fastram_lds, fastram_uds, fastram_wr; wire [15:0] fastram_din;
 ---
@@ -42,10 +42,10 @@
 >     // same DDR2 bytes, so the OS saw them twice, as slow and as fast RAM. The slow bits are cleared for the chipset as well then.
 >     wire [7:0] mem_nm = {mem_b[7:4], mem_b[3:2] & {2{~&fast_b[1:0]}}, mem_b[1:0]};
 218,219c228,229
-<         .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .hires_o(hires_o),
+<         .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
 <         .memory_config(mem_b), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
 ---
->         .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .hires_o(hires_o),
+>         .diw_o(diw), .hblank_o(hbl_o), .vblank_o(vbl_o), .lace_o(lace_o), .field1_o(field1_o), .spr_o(spr_w), .hires_o(hires_o),
 >         .memory_config(mem_nm), .fastram_config(fast_b[2:0]), .cpu_config(cpu_b[1:0]), .chipset_config(chs_b[5:0]),
 237c247
 <         .p2_sel(fastram_sel), .p2_wr(fastram_wr), .p2_addr(fastram_addr[22:1]), .p2_be(~{fastram_uds, fastram_lds}),

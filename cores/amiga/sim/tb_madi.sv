@@ -1,12 +1,15 @@
-// T270 S10, S11, S12 (D6-D8, motion-adaptive weave): the real amiga_fb (A500; -DA1200 the A1200's copy, a window of 240 x 60) on a synthetic interlaced Denise stream whose
-// pixels are known per (field, line, pixel): a background that names field and line (every line its own colour, one-pixel lines in one field only) and, in chosen fields, a block
-// of 16 x 8 white pixels. The DDR2 side is a full pixel store; after every pair of fields the buffer is compared pixel by pixel with a model written from the spec:
-//   own rows of the second field B = B's line k; a row of the first field A (A line y) between B's lines k - 1 and k: where block j or a neighbour moves (the line's block j of A,
-//   of B's line k - 1 or of B's line k differs from the same parity's field before) the mean of B's lines k - 1 and k per channel (B's line 0 alone for k = 0), else A's own pixel;
-//   the A row below B's last line is A's.
-// and explicit: S10 three identical pairs - from the second on the buffer is the plain weave and every row is written exactly once (no correction write); S11 the block at a new x in
-// every field - no block pixel at A's place in A's rows, the block at B's place on both parities; S12 the block stands still - from the second pair after the last move the buffer
-// is the plain weave again, the block at full height. Run twice (and with -DSHORT: the line ends 3 pixels inside the window): the pairs start with the even field, then (after a field without interlace) with the odd one.
+// T270 S10-S12, S17 (D6-D8, D11: motion-adaptive weave, motion = the sprite): the real amiga_fb (A500; -DA1200 the A1200's copy, a window of 240 x 60) on a synthetic interlaced Denise stream whose
+// pixels are known per (field, line, pixel): a background that names field and line (every line its own colour, one-pixel lines in one field only), a sprite (16 x 8 white pixels, the input spr set on
+// exactly its pixels), one-pixel text (yellow pixels, 4 lines, in one field only) and a drag outline (cyan, a 48 x 24 frame, a new place in every field), the last two with spr clear. The DDR2 side is a
+// full pixel store; after every pair of fields the buffer is compared pixel by pixel with a model written from the spec:
+//   own rows of the second field B = B's line k; a row of the first field A (A line y) between B's lines k - 1 and k: where block j (16 pixels, no widening) holds a sprite pixel in A's line y, in B's line k - 1
+//   or in B's line k the mean of B's lines k - 1 and k per channel (B's line 0 alone for k = 0), else A's own pixel; the A row below B's last line is A's.
+// and explicit: S10 three identical pairs - the buffer is the plain weave and every row is written exactly once (no correction word); S11 the sprite at a new x in every field - no sprite pixel at A's place in
+// A's rows, the sprite at B's place on both parities; S12 the sprite stands still - its blocks stay interpolated (the sprite is shown), nothing else; then gone - the plain weave; S17 text in one field only and
+// the outline moving between the fields: no correction word, the text and the outline untouched; the sprite moving 16 pixels a field (at an x that is not a multiple of 16, text and outline in the picture too):
+// the model, no sprite pixel at A's place, the sprite at B's place; the sprite stops and goes. Run twice (and with -DSHORT: the line ends 3 pixels inside the window): the pairs start with the even field, then
+// (after a field without interlace) with the odd one. The input spr stands in for Denise's spr_o: it is set on the same ticks as the sprite's pixels, as spr_o is
+// (registered on ce28 beside the colour RAM read, denise.v); no bench sends a sprite through Denise into amiga_fb - the board (S18) is that proof.
 `timescale 1ns / 1ps
 module tb_madi;
     reg clk = 1'b0;
@@ -26,6 +29,7 @@ module tb_madi;
     localparam HB = 40, NBLK = NPX / 16, WPR = NPX / PPW;
     reg hblank = 1'b1, vblank = 1'b1, lace = 1'b0, field1 = 1'b0;
     reg [3:0] r4 = 4'd0, g4 = 4'd0, b4 = 4'd0;
+    reg spr = 1'b0;
     reg [1:0] wb_idx = 2'd0;
     wire fstart, fdone, ftgl, a_valid, quiet;
     wire [26:0] a_addr; wire [127:0] a_data; wire [15:0] overruns;
@@ -34,25 +38,32 @@ module tb_madi;
     wire a_ready = a_valid & (lfsr[1:0] != 2'd0);
 `ifdef A1200
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dut (.skip_x(9'(SX)), .skip_y(8'(SY)), .cols_w(7'(NPX / 8)), .lines(9'(NL)),
-        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r({r4, r4}), .g({g4, g4}), .b({b4, b4}), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r({r4, r4}), .g({g4, g4}), .b({b4, b4}), .spr(spr), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
 `else
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dut (
-        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r(r4), .g(g4), .b(b4), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(clk), .sys_rst(1'b0), .ce28(1'b1), .r(r4), .g(g4), .b(b4), .spr(spr), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
 `endif
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(overruns),
         .ui_clk(clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
 
     // ---------------------------------------------------------------- the stimulus: the pixel of (field gf, window line y, window pixel p)
     integer par [0:127];          // field1 of the field
-    integer bxs [0:127];          // x of the block in the field (pixels, a multiple of 16), -1 none
-    integer prv [0:127];          // the field before last of the same parity (its signature is compared), -1 none (the RAM starts empty)
-    integer last0 = -1, last1 = -1;
+    integer bxs [0:127];          // x of the sprite in the field (pixels), -1 none
+    integer txs [0:127];          // one-pixel text in the field
+    integer ols [0:127];          // x of the drag outline in the field (pixels), -1 none
+    localparam TY = 10, OY = Y0 + 12;  // text lines TY .. TY + 3, outline lines OY .. OY + 23 (below the sprite's lines Y0 .. Y0 + 7)
+    function sp(input integer gf, input integer y, input integer p);   // Denise shows a sprite pixel
+        sp = (bxs[gf] >= 0 && p >= bxs[gf] && p < bxs[gf] + 16 && y >= Y0 && y < Y0 + 8);
+    endfunction
     function [11:0] px12(input integer gf, input integer y, input integer p);
         reg [3:0] cr, cg, cb; reg [8:0] yy; reg f;
         begin
             yy = y; f = par[gf];
             cr = yy[3:0]; cg = {f, yy[6:4]}; cb = {2'b10, yy[8:7]};
-            if (bxs[gf] >= 0 && p >= bxs[gf] && p < bxs[gf] + 16 && y >= Y0 && y < Y0 + 8) begin cr = 4'hF; cg = 4'hF; cb = 4'hF; end
+            if (txs[gf] != 0 && y >= TY && y < TY + 4 && p >= 100 && p < 140 && p % 3 == 0) begin cr = 4'hF; cg = 4'hF; cb = 4'h0; end
+            if (ols[gf] >= 0 && p >= ols[gf] && p < ols[gf] + 48 && y >= OY && y < OY + 24 &&
+                (p == ols[gf] || p == ols[gf] + 47 || y == OY || y == OY + 23)) begin cr = 4'h0; cg = 4'hF; cb = 4'hF; end
+            if (sp(gf, y, p)) begin cr = 4'hF; cg = 4'hF; cb = 4'hF; end
             px12 = {cr, cg, cb};
         end
     endfunction
@@ -107,6 +118,7 @@ module tb_madi;
                     x = (t >= 2) ? ((t - 2) >> 1) : 0; p = x - SX;
                     if (y >= 0 && y < NL && p >= 0 && p < NPX) c = px12(gf, y, p); else c = {4'd0, 4'd9, 4'd5};
                     r4 = c[11:8]; g4 = c[7:4]; b4 = c[3:0];
+                    spr = (y >= 0 && y < NL && p >= 0 && p < NPX) ? sp(gf, y, p) : 1'b0;
                     @(posedge clk); #1;
                 end
                 hblank = 1'b1;
@@ -138,12 +150,11 @@ module tb_madi;
     end
 
     // ---------------------------------------------------------------- the model
-    function chgf(input integer gf, input integer y, input integer b);
-        integer p; reg d;
+    function spf(input integer gf, input integer y, input integer b);     // block b of the line holds a sprite pixel
+        integer p;
         begin
-            d = (prv[gf] < 0);
-            for (p = 16 * b; p < 16 * b + 16; p = p + 1) if (!d && pxs(gf, y, p) !== pxs(prv[gf], y, p)) d = 1'b1;
-            chgf = d;
+            spf = 1'b0;
+            for (p = 16 * b; p < 16 * b + 16; p = p + 1) if (sp(gf, y, p)) spf = 1'b1;
         end
     endfunction
     integer errors = 0;
@@ -162,7 +173,7 @@ module tb_madi;
                     nrow = nrow + 1;
                     y = rr / 2; k = (rr + 1 - pb) / 2;       // for a row of the first field: its A line and the B line below it
                     if (rr % 2 != pb && !plain && k < NL) begin
-                        for (b = 0; b < NBLK; b = b + 1) mk[b] = chgf(ga, y, b) | chgf(gb, k, b) | (k > 0 ? chgf(gb, k - 1, b) : 1'b0);
+                        for (b = 0; b < NBLK; b = b + 1) mk[b] = spf(ga, y, b) | spf(gb, k, b) | (k > 0 ? spf(gb, k - 1, b) : 1'b0);
                     end
                     for (p = 0; p < NPX; p = p + 1) begin
                         if (rr % 2 == pb) e = pxs(gb, rr / 2, p);
@@ -170,7 +181,7 @@ module tb_madi;
                             e = pxs(ga, y, p);
                             if (!plain && k < NL) begin
                                 b = p / 16;
-                                if ((b > 0 && mk[b - 1]) || mk[b] || (b < NBLK - 1 && mk[b + 1]))
+                                if (mk[b])
                                     e = (k == 0) ? pxs(gb, 0, p) : mean2(pxs(gb, k - 1, p), pxs(gb, k, p));
                             end
                         end
@@ -186,73 +197,119 @@ module tb_madi;
             end else $display("ok   %0s: %0d rows x %0d pixels equal the model%s%s", what, nrow, NPX, plain != 0 ? ", a plain weave" : "", once != 0 ? ", every row written once" : "");
         end
     endtask
-    // the explicit S11 / S12 views of a pair
+    // the explicit S11 / S17 view of a pair: the sprite at B's place only
     task check_blocks(input integer bn, input integer ga, input integer gb, input [8*40-1:0] what);
-        integer k, pb, ya, xa, xb, bad; reg [31:0] w;
+        integer k, pb, xb, bad, p; reg [31:0] w;
         begin
-            pb = par[gb]; bad = 0; xa = bxs[ga] + 8; xb = bxs[gb] + 8; w = pk(12'hFFF);
+            pb = par[gb]; bad = 0; xb = bxs[gb] + 8; w = pk(12'hFFF);
             for (k = 0; k < NL; k = k + 1) begin
-                // B's own rows: the block stands at B's place in B's lines Y0 .. Y0 + 7 and nowhere in the others
+                // B's own rows: the sprite stands at B's place in B's lines Y0 .. Y0 + 7 and nowhere in the others
                 if ((pm[(bn * 540 + 2 * k + pb) * 720 + xb] === w) != (k >= Y0 && k < Y0 + 8)) bad = bad + 1;
-                // the first field's rows: no block pixel at A's place anywhere
-                if (pm[(bn * 540 + 2 * k + (1 - pb)) * 720 + xa] === w) bad = bad + 1;
-                // the first field's row between two block lines of B (B lines k - 1 and k both in the block): the block, on this parity too
+                // the first field's rows: no sprite pixel at A's place anywhere (every pixel of A's extent that B's extent does not cover)
+                for (p = bxs[ga]; p < bxs[ga] + 16; p = p + 1)
+                    if ((p < bxs[gb] || p >= bxs[gb] + 16) && pm[(bn * 540 + 2 * k + (1 - pb)) * 720 + p] === w) bad = bad + 1;
+                // the first field's row between two sprite lines of B (B lines k - 1 and k both in the sprite): the sprite, on this parity too
                 if (k > Y0 && k < Y0 + 8 && pm[(bn * 540 + 2 * k + pb - 1) * 720 + xb] !== w) bad = bad + 1;
             end
-            if (bad != 0) begin errors = errors + 1; $display("FAIL %0s: the block is not at B's place only (%0d pixels)", what, bad); end
-            else $display("ok   %0s: no block pixel at A's place (x %0d), the block at B's place (x %0d) on both parities", what, xa, xb);
+            if (bad != 0) begin errors = errors + 1; $display("FAIL %0s: the sprite is not at B's place only (%0d pixels)", what, bad); end
+            else $display("ok   %0s: no sprite pixel at A's place (x %0d .. %0d), the sprite at B's place (x %0d) on both parities", what, bxs[ga], bxs[ga] + 15, xb);
+        end
+    endtask
+    // text and outline stand untouched at their own rows (the A rows too: no correction, so the A field's text is in A's rows)
+    task check_marks(input integer bn, input integer ga, input integer gb, input [8*40-1:0] what);
+        integer k, pb, bad, p, f, g; reg [31:0] w;
+        begin
+            pb = par[gb]; bad = 0;
+            for (f = 0; f < 2; f = f + 1) begin
+                g = f ? gb : ga;
+                for (k = 0; k < NL; k = k + 1) for (p = 0; p < NPX; p = p + 1)
+                    if ((txs[g] != 0 && k >= TY && k < TY + 4) || (ols[g] >= 0 && k >= OY && k < OY + 24 && p >= ols[g] && p < ols[g] + 48)) begin
+                        w = pxs(g, k, p);
+                        if (pm[(bn * 540 + 2 * k + (f ? pb : 1 - pb)) * 720 + p] !== w) bad = bad + 1;
+                    end
+            end
+            if (bad != 0) begin errors = errors + 1; $display("FAIL %0s: text / outline pixels changed (%0d)", what, bad); end
+            else $display("ok   %0s: the text and the outline of both fields stand in their own rows", what);
         end
     endtask
 
     integer gf = 0, pair = 0, wtot0, np;
-    // one pair: the first field parity pa, the second the other; bxa / bxb the block positions
+    integer tx_a = 0, tx_b = 0, ol_a = -1, ol_b = -1;     // text / outline of the next pair (reset by do_pair)
+    // one pair: the first field parity pa, the second the other; bxa / bxb the sprite positions
     task do_pair(input integer pa, input integer bxa, input integer bxb, output integer ga, output integer gb);
         begin
             wb_idx = pair % 3; wtot0 = wtot;
             for (i = 0; i < 540; i = i + 1) wrow[wb_idx * 540 + i] = 0;
-            ga = gf; par[ga] = pa; bxs[ga] = bxa; prv[ga] = pa ? last1 : last0; if (pa) last1 = ga; else last0 = ga; gf = gf + 1;
+            ga = gf; par[ga] = pa; bxs[ga] = bxa; txs[ga] = tx_a; ols[ga] = ol_a; gf = gf + 1;
             field(1'b1, pa[0], ga); settle;
-            gb = gf; par[gb] = 1 - pa; bxs[gb] = bxb; prv[gb] = (1 - pa) ? last1 : last0; if (1 - pa) last1 = gb; else last0 = gb; gf = gf + 1;
+            gb = gf; par[gb] = 1 - pa; bxs[gb] = bxb; txs[gb] = tx_b; ols[gb] = ol_b; gf = gf + 1;
             field(1'b1, 1 - pa, gb); settle;
-            pair = pair + 1;
+            pair = pair + 1; tx_a = 0; tx_b = 0; ol_a = -1; ol_b = -1;
+        end
+    endtask
+    task no_corr(input [8*40-1:0] what);       // no correction word: every row once, nothing more
+        begin
+            if (wtot - wtot0 != 2 * NL * WPR) begin errors = errors + 1; $display("FAIL %0s: %0d words written, want %0d (no correction word)", what, wtot - wtot0, 2 * NL * WPR); end
+        end
+    endtask
+    task some_corr(input [8*40-1:0] what);
+        begin
+            if (wtot - wtot0 <= 2 * NL * WPR) begin errors = errors + 1; $display("FAIL %0s: no correction word was written", what); end
         end
     endtask
     integer ga, gb, ps, n, xx;
-    integer wb0, wr_chk;
     initial begin
-        for (i = 0; i < 128; i = i + 1) begin par[i] = 0; bxs[i] = -1; prv[i] = -1; end
+        for (i = 0; i < 128; i = i + 1) begin par[i] = 0; bxs[i] = -1; txs[i] = 0; ols[i] = -1; end
         repeat (100) @(posedge clk);
         for (ps = 0; ps < 2; ps = ps + 1) begin      // ps = 0: the pairs start with the even field (second field odd, rows 2 k + 1); ps = 1: they start with the odd one
             if (ps == 1) begin                            // one field without interlace: the next interlaced field opens a pair whatever its parity
-                par[gf] = 0; bxs[gf] = -1; prv[gf] = -1; wb_idx = pair % 3; field(1'b0, 1'b0, gf); gf = gf + 1; settle; pair = pair + 1;
+                par[gf] = 0; bxs[gf] = -1; txs[gf] = 0; ols[gf] = -1; wb_idx = pair % 3; field(1'b0, 1'b0, gf); gf = gf + 1; settle; pair = pair + 1;
             end
-            // S10: the same pair three times
+            // S10: the same pair three times, no sprite: the plain weave from the first pair on
             for (n = 0; n < 3; n = n + 1) begin
                 do_pair(ps, -1, -1, ga, gb);
                 $display("run %0d S10 pair %0d: %0d words written", ps, n + 1, wtot - wtot0);
-                if (n == 0 && ps == 0) check_pair(wb_idx, ga, gb, 0, 0, "S10 first pair (signatures empty)");
-                else begin
-                    check_pair(wb_idx, ga, gb, 1, 1, "S10 still pair, plain weave");
-                    if (wtot - wtot0 != 2 * NL * WPR) begin errors = errors + 1; $display("FAIL S10: %0d words written, want %0d (no correction write)", wtot - wtot0, 2 * NL * WPR); end
-                end
+                check_pair(wb_idx, ga, gb, 1, 1, "S10 still pair, plain weave");
+                no_corr("S10");
             end
-            // S11: the block at a new x in every field (16 x 8, in 3 blocks steps), three pairs
+            // S11: the sprite at a new x in every field (16 x 8, 3 blocks a step), three pairs
             for (n = 0; n < 3; n = n + 1) begin
                 do_pair(ps, 16 * ((1 + 6 * n) % (NBLK - 1) + 1) , 16 * ((1 + 6 * n + 3) % (NBLK - 1) + 1), ga, gb);
-                check_pair(wb_idx, ga, gb, 0, 0, "S11 moving block, model");
-                check_blocks(wb_idx, ga, gb, "S11 moving block");
-                if (wtot - wtot0 <= 2 * NL * WPR) begin errors = errors + 1; $display("FAIL S11: no correction word was written"); end
+                check_pair(wb_idx, ga, gb, 0, 0, "S11 moving sprite, model");
+                check_blocks(wb_idx, ga, gb, "S11 moving sprite");
+                some_corr("S11");
             end
-            // S12: the block stops at its last place: the pair after the stop is partly corrected, the next one is the plain weave again with the block at full height
+            // S12: the sprite stands still: it is shown, so its blocks stay interpolated (the model), the rest is the plain weave; then it is gone: the plain weave
             xx = bxs[gb];
-            do_pair(ps, xx, xx, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S12 block just stopped, model");
-            do_pair(ps, xx, xx, ga, gb);
-            check_pair(wb_idx, ga, gb, 1, 1, "S12 block stopped, plain weave");
-            if (pm[(wb_idx * 540 + 2 * Y0 + 3) * 720 + xx + 5] !== pk(12'hFFF) || pm[(wb_idx * 540 + 2 * Y0 + 4) * 720 + xx + 5] !== pk(12'hFFF)) begin errors = errors + 1; $display("FAIL S12: the block is not at full height"); end
-            if (wtot - wtot0 != 2 * NL * WPR) begin errors = errors + 1; $display("FAIL S12: %0d words written, want %0d", wtot - wtot0, 2 * NL * WPR); end
-            // the block goes away: one pair of corrections, then a still background again
-            do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S12 block gone, model");
-            do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 1, 1, "S12 background again, plain weave");
+            do_pair(ps, xx, xx, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S12 sprite stopped, model");
+            check_blocks(wb_idx, ga, gb, "S12 sprite stopped");
+            do_pair(ps, xx, xx, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S12 sprite still there, model");
+            some_corr("S12 stopped");
+            do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S12 sprite gone, model");
+            check_pair(wb_idx, ga, gb, 1, 1, "S12 sprite gone, plain weave");
+            no_corr("S12 gone");
+            // S17 a: one-pixel text in one field only (the first, then the second): nothing is corrected
+            tx_a = 1; do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 1, 1, "S17 text in the first field only, plain"); check_marks(wb_idx, ga, gb, "S17 text A"); no_corr("S17 text A");
+            tx_b = 1; do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 1, 1, "S17 text in the second field only, plain"); check_marks(wb_idx, ga, gb, "S17 text B"); no_corr("S17 text B");
+            // S17 b: a drag outline at a new place in every field (no sprite): the plain weave, the outline is not corrected
+            for (n = 0; n < 3; n = n + 1) begin
+                ol_a = 16 * ((5 * n) % (NBLK - 3)); ol_b = 16 * ((5 * n + 7) % (NBLK - 3)); tx_a = 1; tx_b = 1;
+                do_pair(ps, -1, -1, ga, gb);
+                check_pair(wb_idx, ga, gb, 1, 1, "S17 moving outline, plain"); check_marks(wb_idx, ga, gb, "S17 outline"); no_corr("S17 outline");
+            end
+            // S17 c: the sprite 16 pixels a field at an x that is no multiple of 16, the outline and the text in the picture too: the model, no remnant at A's place
+            for (n = 0; n < 3; n = n + 1) begin
+                ol_a = 16 * ((5 * n + 2) % (NBLK - 3)); ol_b = 16 * ((5 * n + 9) % (NBLK - 3)); tx_a = 1; tx_b = 1;
+                do_pair(ps, 16 * (2 + 2 * n) + 5, 16 * (3 + 2 * n) + 5, ga, gb);
+                check_pair(wb_idx, ga, gb, 0, 0, "S17 sprite + outline + text, model");
+                check_blocks(wb_idx, ga, gb, "S17 sprite 16 px a field");
+                check_marks(wb_idx, ga, gb, "S17 marks with a sprite");
+                some_corr("S17 sprite");
+            end
+            // S17 d: the sprite stops (the same place in both fields), then goes
+            xx = bxs[gb];
+            ol_a = 32; ol_b = 64; do_pair(ps, xx, xx, ga, gb); check_pair(wb_idx, ga, gb, 0, 0, "S17 sprite stopped, model"); check_blocks(wb_idx, ga, gb, "S17 sprite stopped");
+            do_pair(ps, -1, -1, ga, gb); check_pair(wb_idx, ga, gb, 1, 1, "S17 sprite gone, plain"); no_corr("S17 gone");
         end
         if (overruns != 16'd0) begin errors = errors + 1; $display("FAIL overruns %0d", overruns); end
         if (errors == 0) $display("PASS tb_madi errors=0");

@@ -18,7 +18,7 @@ module tb_fbload #(
     parameter integer AV = 1,
     parameter integer LINES = 313,                 // Amiga lines to run (313 = one PAL frame)
     parameter integer FAIL_ON_LOSS = 0,
-    parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), every pixel changes from field to field (every block moving: the worst case of D8)
+    parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), spr held high: every block holds a sprite pixel (every block moving: the worst case of D8, D11)
     parameter integer WR_DLY = 700, parameter integer RD_DLY = 900
 );
     reg sys_clk = 0, clk200 = 0, pix_clk = 0, cpu_clk = 0;
@@ -105,13 +105,13 @@ module tb_fbload #(
     end
     wire hblank = dh < 11'd310, vblank = dv < 9'd26;
     reg  f1 = 1'b0;                                // T270: field1 of the field (toggles when the line count wraps, stable at the vblank end)
-    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream, so every block differs from the field before last
+    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream (the motion is spr, held high, D11)
     always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) begin f1 <= ~f1; fcnt <= fcnt + 8'd1; end
     wire [7:0] pr = dv[7:0], pg = dh[10:3], pb = (LACE != 0) ? fcnt : 8'h55;
     reg  [1:0] wb_idx = 2'd0;
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb), .spr(LACE != 0),   // D11: every pixel of an interlaced stream is a sprite pixel, every block moves (the worst case)
         .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
