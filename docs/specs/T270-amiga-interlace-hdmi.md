@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D12, D13 built, benches and units pass; Vivado S16/S19, ux-review, board S18 open
+Open (one line, as in the TODO table): D12, D13 built, benches, units, review, ux-review pass; Vivado S16/S19, board S18 open
 
 ---
 
@@ -309,7 +309,8 @@ Open questions (Alex, one at a time):
   (Off is the non-interlaced path: a buffer and a frame done per field, every line doubled); `f_fix` (b1 at the field start) gates `sp_ok` and `q_corr`: with b1 = 0 no sprite bit is kept and no correction word
   exists. The row: `[[core_setting]] key = "Interlace"`, `group = "video"`, values Off / Weave / Weave + motion fix, default 2, `reg_bind` mask 3 with `bytes = [0x00, 0x01, 0x03]` (as `Chipset`'s `bytes`),
   the same entry in `amiga.cc` and `amiga1200.cc` (`b_lace`, `lace_bytes`; 15 of the 15 slots of `g_settings`), `AM_LACE_CFG` in both register headers. No new C logic (T192 D24: a table entry; `tools/check_d24.py` rc 0).
-  UX: the Amiga has no row in the `video` group so far, so F5 gets a Video tab (between the core's tab and Input) with this one row: that is a new tab, not only a value list; the ux-review is open.
+  UX: the core's own menu (`menu_amiga*.txt`) gets a Video tab with this one row; on the screen it joins the SDK's Video tab, which already holds Picture, Scale and Smoothing (`coreapp/base_ui.toml`):
+  Interlace is its first row of four (ux-review below).
 - **Before / after (bench `tb_madi`, the new per-pixel model and the new checks S20, S21 on the file of `0eaf92f93` .. `f92acae47` (block rule) and on this tree).**
   Before (block rule, `-DOLD`): A1200 long line `70 ok, 20 FAIL`, `FAIL tb_madi errors=20`; A1200 short line the same 70 / 20; every pair with a pointer fails the model (144 pixels differ) and S20 reports
   `the text beside the pointer is damaged (8 of 16 pixels)`. A500: runs of the old file stopped on request (not complete). After: A1200 long line `102 ok`, no FAIL, `PASS tb_madi errors=0`
@@ -334,4 +335,10 @@ Open questions (Alex, one at a time):
   6. `g_settings[1][15]` (`amiga.cc:300`, `amiga1200.cc:309`): the array is the only limit. The record fills `s[0..9]`, LED Load, the two mouse rows and the two pad rows by `s[ns++]` with no bound check and no `static_assert`: the 16th setting writes past the array
      into the next static (`g_labels`). Only `volume.cc:37` checks (`nsettings + 1 > SETTINGS_MAX`, 340) and `coreapp/src/settings.h` sizes its tables by 340. So the next setting needs the array size raised (15 -> 16) in the same change; nothing detects a forgotten one.
   7. `CA_GROUP` (`tests/coreapp/run.sh`, `ci/lane.sh`, `ci/apptests.sh`): the group of a core's units; `tests/coreapp/cores.txt` lists no core since T239.3 D61 (every core's own app: `cores/<id>/app/sdk.toml` `tests = {...}` names the units, the lane sets `CA_GROUP=<id>`). The change needs no entry: no new unit, the existing groups `amiga` / `amiga1200` ran above.
-- **Open (after this proof).** Vivado (S16, S19), board S18, the ux-review of the new F5 Video tab.
+- **ux-review (2026-12-06, ux-specialist, ue2emu, A1200 and A500 at 480p / 720p / 1080p, pictures in the coordinator's scratchpad):** PASS. Interlace is the first of four rows of the Video tab,
+  no cut or overlap, "Weave + motion fix" fits at 480p. Its proposal (one foot line per value, or plainer names) is Alex's question; the generic app has no per-value text today.
+  The features `tests/ui/features_a1200/t270_interlace.feature`, `tests/ui/features_cores/t270_interlace_a500.feature`; the A500 joined `tests/ui/emu.py` CORES and the stick fixture.
+- **Review before push (2026-12-06, agent):** no blocking finding (yosys `check -assert` clean on both `amiga_fb.v`, the three `.diff` files reproduce the A1200 files, mask polarity
+  checked end to end into `app_wdf_mask`, dropped words keep the line/frame accounting). Fixed: the settings rows after `s[9]` go through `add()`, which traps when `g_settings` (15 rows, now full)
+  would overflow; `amiga` 43 and `amiga1200` 26 test programs pass after it. To watch in the Vivado report: `sa` without `ram_style` (yosys infers block RAM), the paths from `k0` / `a_none` into `mk` and `q_corr`.
+- **Open.** Vivado (S16, S19), board S18.
