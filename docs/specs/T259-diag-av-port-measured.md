@@ -1479,6 +1479,8 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   `PASS tb_madi errors=0` (a1200 and a500, long and short line), `run_fbwin.sh` PASS, `run_sdc.sh a500` PASS (`tb_sdc errors=0`, both HDF modes: client B behind the new e_ port). `run_fbeq.sh` needs git history; not run.
   yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". The bench is in `ci/sims_excluded.txt` beside the A1200's `fbload` (about 12 min a run; by hand).
 - **Open:** Vivado A500 (routed, timing), the board part of S23 (an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes; the A1200 report #248 was the A1200), the interlaced worst case under load.
+- Board, 2026-12-06 (Alex, `/SD/cores/amiga_d40.cor`, HDMI): Turrican 2 runs with a clean picture ("A500 ist ok, hab keine Demo aber Turrican 2,
+  Bild ist super"; translated: "the A500 is OK, I have no demo but Turrican 2, the picture is great"). S23's demo with full-screen motion not run.
 - Run 47634630319 (2026-12-06, `758fd42d`, PR #256): green. `build_mono_amiga`: `All user specified timing constraints are met.`, WNS 0.058 ns,
   WHS 0.052 ns, `| Slice LUTs | 26201 | ... | 80.37 |`, `| Block RAM Tile | 68.5 | ... | 91.33 |` (T270's run: WNS +0.155, 26,123 LUT); the
   A1200 rebuilt with its fork files: WNS 0.262 ns, 26,856 LUT, as before. Board file `/SD/cores/amiga_d40.cor` (`0.3.0-dev+758fd42d`) with
