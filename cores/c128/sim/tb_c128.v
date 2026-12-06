@@ -81,6 +81,17 @@ module tb_c128;
         if (p_srq != iec_srq_i) n_srq = n_srq + 1;
         if (p_clk != iec_clk_i) n_clk = n_clk + 1;
     end
+    integer hi, hb1, hb2, hb3, hp1, hp2, hp3, cb1 = 0, cb2 = 0, cb3 = 0, cp1 = 0, cp2 = 0, cp3 = 0, dcy_w = 0;
+    reg [7:0] ctr_last [0:15];
+    integer ctr_i;
+    initial for (ctr_i = 0; ctr_i < 16; ctr_i = ctr_i + 1) ctr_last[ctr_i] = 8'hxx;
+    always @(posedge clk_r) if (trc_on && dut.c64.vic_phi2_n && !dut.c64.vic_stall && dut.c64.cpu_addr[15:4] == 12'hDC0) begin
+        if (dut.c64.cpu_we) $display("ctr|%0t|W|%04h|%02h", $time, dut.c64.cpu_addr, dut.c64.cpu_dout);
+        else if (ctr_last[dut.c64.cpu_addr[3:0]] !== dut.c64.cpu_din) begin ctr_last[dut.c64.cpu_addr[3:0]] = dut.c64.cpu_din; $display("ctr|%0t|R|%04h|%02h", $time, dut.c64.cpu_addr, dut.c64.cpu_din); end
+    end
+    integer cpg [0:255];
+    initial for (hi = 0; hi < 256; hi = hi + 1) cpg[hi] = 0;
+    always @(posedge clk_r) if (dut.c64.vic_phi2_n && !dut.c64.vic_stall) cpg[dut.c64.cpu_addr[15:8]] = cpg[dut.c64.cpu_addr[15:8]] + 1;
     function [7:0] mon_ram(input [15:0] a);
         mon_ram = a[0] ? dut.mem.ram_hi[{1'b0, a[15:1]}] : dut.mem.ram_lo[{1'b0, a[15:1]}];
     endfunction
@@ -91,6 +102,22 @@ module tb_c128;
             mon_t = mon_t + mon_ms;
             $display("mon|%0d ms|C4/C3 %02h%02h|AF/AE %02h%02h|ST %02h|atn %0d|srq %0d|clk %0d", mon_t, mon_ram(16'h00C4), mon_ram(16'h00C3), mon_ram(16'h00AF), mon_ram(16'h00AE), mon_ram(16'h0090), n_atn, n_srq, n_clk);
             n_atn = 0; n_srq = 0; n_clk = 0;
+            // the three busiest 256-byte pages of the drive CPU and of the C128's 8502 in this window, the bus levels now, the drive's cycle count
+            hb1 = 0; hb2 = 0; hb3 = 0; hp1 = 0; hp2 = 0; hp3 = 0; cb1 = 0; cb2 = 0; cb3 = 0; cp1 = 0; cp2 = 0; cp3 = 0;
+            dcy_w = 0;
+            for (hi = 0; hi < 256; hi = hi + 1) begin
+                dcy_w = dcy_w + dpg[hi];
+                if (cpg[hi] > cb1) begin cb3 = cb2; cp3 = cp2; cb2 = cb1; cp2 = cp1; cb1 = cpg[hi]; cp1 = hi; end
+                else if (cpg[hi] > cb2) begin cb3 = cb2; cp3 = cp2; cb2 = cpg[hi]; cp2 = hi; end
+                else if (cpg[hi] > cb3) begin cb3 = cpg[hi]; cp3 = hi; end
+                if (dpg[hi] > hb1) begin hb3 = hb2; hp3 = hp2; hb2 = hb1; hp2 = hp1; hb1 = dpg[hi]; hp1 = hi; end
+                else if (dpg[hi] > hb2) begin hb3 = hb2; hp3 = hp2; hb2 = dpg[hi]; hp2 = hi; end
+                else if (dpg[hi] > hb3) begin hb3 = dpg[hi]; hp3 = hi; end
+            end
+            $display("mon|%0d ms|drive pages %02h:%0d %02h:%0d %02h:%0d|dcy %0d|bus atn%0d clk%0d data%0d srq%0d|cpu pages %02h:%0d %02h:%0d %02h:%0d", mon_t, hp1, hb1, hp2, hb2, hp3, hb3, dcy_w, iec_atn_i, iec_clk_i, iec_data_i, iec_srq_i,
+                     cp1, cb1, cp2, cb2, cp3, cb3);
+            dah_top(mon_t);
+            for (hi = 0; hi < 256; hi = hi + 1) begin dpg[hi] = 0; cpg[hi] = 0; end
         end
     end
 `elsif SIM_DRIVE

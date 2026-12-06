@@ -108,9 +108,73 @@
     integer dcy = 0, dms = 0;
     reg     dtrace = 1'b0, dcyc = 1'b0;
     initial begin dtrace = $test$plusargs("DRVTRACE"); dcyc = $test$plusargs("DRVCYC"); end
+    integer dpg [0:255];                                       // drive CPU cycles per 256-byte page of its address space since the last "mon|" line (tb_c128.v), for the stall hunt
+    integer dpg_i;
+    initial for (dpg_i = 0; dpg_i < 256; dpg_i = dpg_i + 1) dpg[dpg_i] = 0;
+    always @(posedge dclk) if (d_dbg_v) dpg[d_dbg[15:8]] = dpg[d_dbg[15:8]] + 1;
     always @(posedge dclk) if (d_dbg_v) begin
         dcy = dcy + 1;
         if (dtrace && !d_dbg[24] && (d_dbg[15:0] >= 16'h1800 && d_dbg[15:0] < 16'h1810 || d_dbg[15:0] >= 16'h1C00 && d_dbg[15:0] < 16'h1C10 || d_dbg[15:0] >= 16'h4000 && d_dbg[15:0] < 16'h4010))
             $display("drvw|%0t|%04h <- %02h", $time, d_dbg[15:0], d_dbg[23:16]);
     end
     always #1000000.0 begin dms = dms + 1; if (dtrace || dcyc) $display("drvc|%0d ms|%0d cycles", dms, dcy); dcy = 0; end
+    // +TRC_FROM=<ms> +TRC_TO=<ms>: a trace of the window - "dtr|" the drive CPU's accesses to the VIAs ($1800, $1C00) and the CIA ($4000), reads only when the value at that address changed ("R"), writes
+    // always ("W"), and "bus|" every change of the four bus lines (atn clk data srq as the bench sees them, 1 = released). The machine bench adds the C128's own accesses to CIA 1 ($DC00-$DC0F).
+    integer trc_from = -1, trc_to = -1;
+    initial begin if ($value$plusargs("TRC_FROM=%d", trc_from)) ; if ($value$plusargs("TRC_TO=%d", trc_to)) ; end
+    reg trc_on = 1'b0;
+    always @(posedge dclk) trc_on <= (trc_from >= 0) && ($realtime >= trc_from * 1000000.0) && ($realtime < trc_to * 1000000.0);
+    reg [7:0] trc_last [0:63];
+    integer trc_i;
+    initial for (trc_i = 0; trc_i < 64; trc_i = trc_i + 1) trc_last[trc_i] = 8'hxx;
+    wire [5:0] trc_k = (d_dbg[15:4] == 12'h180) ? {2'd0, d_dbg[3:0]} : (d_dbg[15:4] == 12'h1C0) ? {2'd1, d_dbg[3:0]} : {2'd2, d_dbg[3:0]};
+    wire trc_hit = (d_dbg[15:4] == 12'h180) || (d_dbg[15:4] == 12'h400) || (d_dbg[15:4] == 12'h1C0 && d_dbg[3:0] >= 4'h2);
+    always @(posedge dclk) if (d_dbg_v && trc_on && trc_hit) begin
+        if (!d_dbg[24]) $display("dtr|%0t|W|%04h|%02h", $time, d_dbg[15:0], d_dbg[23:16]);
+        else if (trc_last[trc_k] !== d_dbg[23:16]) begin trc_last[trc_k] = d_dbg[23:16]; $display("dtr|%0t|R|%04h|%02h", $time, d_dbg[15:0], d_dbg[23:16]); end
+    end
+    reg [3:0] trc_bus = 4'hF;
+    always @(posedge dclk) if (trc_on && trc_bus !== {iec_atn_i, iec_clk_i, iec_data_i, iec_srq_i}) begin
+        trc_bus <= {iec_atn_i, iec_clk_i, iec_data_i, iec_srq_i};
+        $display("bus|%0t|atn%0d clk%0d data%0d srq%0d", $time, iec_atn_i, iec_clk_i, iec_data_i, iec_srq_i);
+    end
+    // the eight busiest addresses of the drive CPU since the last call ("dtop|"), then cleared (called by tb_c128.v with each "mon|" line)
+    integer dah [0:65535];
+    integer dah_i, dah_k, dah_best, dah_a;
+    reg [8*80-1:0] dah_s;
+    initial for (dah_i = 0; dah_i < 65536; dah_i = dah_i + 1) dah[dah_i] = 0;
+    always @(posedge dclk) if (d_dbg_v) dah[d_dbg[15:0]] = dah[d_dbg[15:0]] + 1;
+    task dah_top(input integer ms);
+        begin
+            $write("dtop|%0d ms|", ms);
+            for (dah_k = 0; dah_k < 10; dah_k = dah_k + 1) begin
+                dah_best = 0; dah_a = 0;
+                for (dah_i = 0; dah_i < 65536; dah_i = dah_i + 1) if (dah[dah_i] > dah_best) begin dah_best = dah[dah_i]; dah_a = dah_i; end
+                if (dah_best > 0) begin $write("%04h:%0d ", dah_a, dah_best); dah[dah_a] = 0; end
+            end
+            $write("\n");
+            for (dah_i = 0; dah_i < 65536; dah_i = dah_i + 1) dah[dah_i] = 0;
+        end
+    endtask
+    // +DUMPDRV=<ms>: at that time the drive's RAM ($0000-$07FF, as the DDR2 model holds it; the 1571 has 2 KB) as "drvram|<addr>|16 bytes" lines, and from then on "irqv|" counts of the CPU's
+    // fetches of the IRQ vector ($FFFE) per ms. +IRQV: the count per ms always.
+    integer dump_ms = -1, dump_i, irqv_n = 0, irqv_ms = 0;
+    reg irqv_on = 1'b0;
+    initial begin if ($value$plusargs("DUMPDRV=%d", dump_ms)) ; irqv_on = $test$plusargs("IRQV"); end
+    initial if (dump_ms >= 0) begin
+        #(dump_ms * 1000000.0);
+        for (dump_i = 0; dump_i < 2048; dump_i = dump_i + 16)
+            $display("drvram|%04h|%02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h %02h", dump_i,
+                dmem[24'hEE0000 + dump_i +  0], dmem[24'hEE0000 + dump_i +  1], dmem[24'hEE0000 + dump_i +  2], dmem[24'hEE0000 + dump_i +  3],
+                dmem[24'hEE0000 + dump_i +  4], dmem[24'hEE0000 + dump_i +  5], dmem[24'hEE0000 + dump_i +  6], dmem[24'hEE0000 + dump_i +  7],
+                dmem[24'hEE0000 + dump_i +  8], dmem[24'hEE0000 + dump_i +  9], dmem[24'hEE0000 + dump_i + 10], dmem[24'hEE0000 + dump_i + 11],
+                dmem[24'hEE0000 + dump_i + 12], dmem[24'hEE0000 + dump_i + 13], dmem[24'hEE0000 + dump_i + 14], dmem[24'hEE0000 + dump_i + 15]);
+    end
+    always @(posedge dclk) if (d_dbg_v && d_dbg[24] && d_dbg[15:0] == 16'hFFFE) irqv_n = irqv_n + 1;
+    always #1000000.0 begin irqv_ms = irqv_ms + 1; if (irqv_on && irqv_ms >= trc_from && irqv_ms < trc_to) $display("irqv|%0d ms|%0d IRQ vector fetches|irqn %0d", irqv_ms, irqv_n, d_dbg[25]); irqv_n = 0; end
+    // +CYC_FROM=<us> +CYC_TO=<us>: every cycle of the drive CPU in the window ("cyc|time|addr|R/W|data|irqn|sync|so_n"), for reading what the ROM does
+    integer cyc_from = -1, cyc_to = -1;
+    initial begin if ($value$plusargs("CYC_FROM=%d", cyc_from)) ; if ($value$plusargs("CYC_TO=%d", cyc_to)) ; end
+    reg cyc_on = 1'b0;
+    always @(posedge dclk) cyc_on <= (cyc_from >= 0) && ($realtime >= cyc_from * 1000.0) && ($realtime < cyc_to * 1000.0);
+    always @(posedge dclk) if (d_dbg_v && cyc_on) $display("cyc|%0t|%04h|%s|%02h|irq%0d|sync%0d|so%0d", $time, d_dbg[15:0], d_dbg[24] ? "R" : "W", d_dbg[23:16], d_dbg[25], d_dbg[27], d_dbg[26]);
