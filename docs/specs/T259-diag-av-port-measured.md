@@ -159,6 +159,10 @@ Scenario: S6 fits
 | S16 | D30 | build: every changed core routes (the pipeline's bitstream job), LUT/FF/BRAM per core against its last green run; the Neo Geo fits or D26 stands, with the report line |
 | S17 | D30 | board (Rick, the 1702; Alex, the Sony): SNES, NES, A500, A1200, CPC, C264, ZX, ZX Next, PET, Neo Geo (if built) show the game picture steady in S-Video and composite; the menu over it and back |
 | S18 | D32 | bench: `av_rgb.v` with the setting Auto / NTSC / PAL at 50 Hz and 60 Hz: av_port's colour system as set (Auto = the old rule), nothing else of the signal changes; app unit: the row writes the bits, per core, Auto by default; board (Rick, the 1702): CPC, C264, A1200 in colour with NTSC |
+| S19 | D36 | bench (ZX Next): the F3 bit of the key register set for 60 ms while the machine is held (Freeze), then the hold released: `hotkey_5060` fires once and the rate bit toggles; the same press without the hold toggles once too; board: the menu's "F3: 50 / 60 Hz" switches 50 to 60 Hz and back (Rick: Auto colour on the 1702; Alex: the Picture page rate) |
+| S20 | D37 | app unit (ZX Next): the machine's rate bit changes, the System Mode follows (60 Hz family / 50 Hz family) and the Picture page names it; board: `REG 5,95` gives the 60 Hz family on HDMI and about 60 Hz on the Picture page, `REG 5,91` the 50 Hz family |
+| S21 | D38 | bench or app unit (where the cause is): the Atari at Video standard NTSC reports 60 Hz to the A/V standard, at PAL 50 Hz; board (Rick, the 1702): Starlance at NTSC, A/V colour Auto gives colour |
+| S22 | D39 | bench (Atari): the NTSC frame in the frame buffer, its first and last picture line inside the lines the 60 Hz A/V window takes, and centred for HDMI; board: the STARLANCE logo line whole on the 1702, the picture centred on HDMI with integer scale |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -423,6 +427,31 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   check we do directly in the trx64 core; that saves the emulator runs." So the change goes to Alex on the board, not through ue2emu.
   480p (640 x 480, 240 lines a field) is unchanged: not seen on a TV, the NTSC overscan not measured. Seen as well, not decided: Alex's
   HDMI monitor overscans 576p (left, right and bottom cut); both hosts send the AVI InfoFrame with SCAN_INFO 00 (no data).
+- **D36 (coordinator, 2026-12-06; Alex: "Machen" - "do it"): a press of the ZX Next's special keys reaches the machine although the
+  menu holds it.** Board 2026-12-06 (Rick, v0.3.0-rc3, the 1702): from `REG 5,91` the menu action "F3: 50 / 60 Hz" says "done" and the
+  rate stays 50 Hz, with `REG 6` = 172 (bit 5, the F3 hotkey enable, set) and Frame lock Off; only `REG 5,95` gives 60 Hz. Cause in the
+  code: `hotkeys_0` / `hotkeys_1` take `i_SPKEY_FUNCTION` only on `i_CLK_28_cep` (`cores/zxnext/gen/zxnext.v`, from `zxnext.vhd:6331`);
+  `r28` stops while the machine is held (`zxn_core.v`, the clock generator's `.hold(hold_q | stall | sd_hold)`); the op holds the key
+  bit for 60 ms (`zxnext.cc` `op_fkey`) while the open menu's Freeze holds the machine, so the edge is never seen. The same path carries
+  F8 (CPU speed). Decision: the core keeps a press until the machine has sampled it (a held bit per key, released once the machine has
+  run enough 28 MHz enables with the register bit low); the Multiface button gets the same where it is sampled the same way. The C64
+  keyboard's F3 is an ordinary key of the Next's keymap (the Next's F-keys come only from the app's register, `zxn_regs.v` `fk_r`):
+  unchanged.
+- **D37 (coordinator, 2026-12-06; Alex may reverse): the ZX Next's System Mode follows the rate the machine runs.** Board 2026-12-06:
+  with `REG 5,95` the A/V port runs at 60 Hz (it follows the machine, `hdmi_out.v` `av_v60`) while Settings > Video lists every mode at
+  50.1 Hz, "The rate follows the System Mode: PAL 50 Hz". The Next is a frame-buffer core: HDMI runs the System Mode's family. As D34 (1)
+  for a setting, the core app sets the System Mode (`picture_set_system`) from the machine's own rate when the Next changes it (a
+  NextReg 0x05 write, F3), so HDMI, the Picture page and the A/V port name the same rate. Where "Frame lock to 50 Hz" cannot hold a
+  60 Hz machine, the build says so in §5.
+- **D38 (coordinator, 2026-12-06): the Atari 800 XL's A/V colour Auto follows its Video standard.** Board 2026-12-06 (Rick, Starlance,
+  Video standard NTSC): Auto stays black and white, NTSC gives the right colour; the Apple IIe gets NTSC on Auto. The Atari's 60 Hz does
+  not reach the A/V standard. The fix sits in `cores/atari800` (gateware or its app); a change of the host's A/V scan-out moves the host
+  under every partial core and needs the coordinator's go first.
+- **D39 (coordinator, 2026-12-06): the Atari's NTSC picture lies inside the 60 Hz window.** Board 2026-12-06: the top of the picture
+  (the STARLANCE logo line) is cut on the 1702; on HDMI with integer scale the picture starts at the top edge. A bench of the Atari at
+  NTSC shows where the picture lies in its frame buffer and which lines the 60 Hz window takes; the picture is placed so the window shows
+  it whole and HDMI centres it. D38 and D39 may share a cause (the height of the NTSC frame in the buffer; the host's `av_rgb.v` takes
+  60 Hz for a raster under 288 lines).
 
 ## §4 Out
 
@@ -1343,3 +1372,15 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
 - Board, 2026-12-05 evening (Alex, HDMI, `/SD/cores/amiga1200_d35.cor` with the Kickstarts and settings of `amiga1200/`, Analog RGB):
   Spaceballs runs through without a lost line ("So wie ich es sehe ist es gut, ich sehe keine Fehler ... die Demo läuft super durch";
   translated: "As far as I can see it is good, I see no errors ... the demo runs through fine"). Still not checked: interlaced screens, the A500.
+
+### 2026-12-06: Rick's S17/S18 pass on v0.3.0-rc3 (the 1702, S-Video)
+
+- Host 0.3.0 via the rc3 `.txu`, all 22 cores replaced, checksums checked by Rick. Host menu at System = NTSC 60 Hz: Auto gives colour,
+  every Picture mode 59.8 Hz, the status and key lines on the tube at 1080p, 720p and 576p/480p, "Your screen offers 3 modes" (EDID read);
+  the three findings of 12-05 are gone (#243).
+- S17 pass: SNES, NES, A500, A1200, CPC, C264, ZX Spectrum, PET (Auto picks NTSC at 60 Hz), C128 40/80 columns, SuperCPU, Apple IIe (Auto
+  colour at 59.8 Hz; the bent picture and the File Browser foot fixed). Auto black and white at 50 Hz and NTSC in colour where expected.
+- ZX Next: 50 Hz fine; 60 Hz only through `REG 5,95` (Auto colour then); F3 by menu and by keyboard no change (D36, D37).
+- Atari 800 XL at NTSC: Auto black and white (D38), the top of the picture cut (D39).
+- SuperCPU: Metal Dust crashed once on the return from the menu under NTSC. Not a finding: the title is PAL only and timing critical
+  (Alex, 2026-12-06).
