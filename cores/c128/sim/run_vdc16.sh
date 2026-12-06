@@ -1,11 +1,12 @@
 #!/bin/sh
 # T257 D12 "the VDC runs at 16.000 MHz": a VDC frame is 316,992 dots at 16 MHz (R0 = 126: a line 63.5 us), measured over whole frames in sys clocks in all four System Modes
 # (PAL, NTSC, PAL-60, NTSC-50), and in double width. See tb_c128_vdc16.sv. Final line PASS or FAIL. Run in the sim container (trx64-sim-env: verilator), from anywhere:
-#   sh cores/c128/sim/run_vdc16.sh [build dir]      (OLD=1: against the tree before D12 in $OLD_TREE, the measurement before)
+#   sh cores/c128/sim/run_vdc16.sh [build dir]      (OLD_TREE=<checkout before D12>: the measurement before, built into <build dir>-old)
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 x=${OLD_TREE:-$root}/cores/c128
 out=${1:-$here/build/vdc16}
+[ -n "$OLD_TREE" ] && out="$out-old"        # the old tree never reuses the new binary
 mkdir -p "$out"
 fail=0
 files="$x/c128_x.v $x/vdc/vdc_top.sv $x/vdc/vdc_signals.sv $x/vdc/vdc_signals_h.sv $x/vdc/vdc_signals_v.sv $x/vdc/vdc_ramiface.sv $x/vdc/vdc_video.sv $x/vdc/vdcram.v"

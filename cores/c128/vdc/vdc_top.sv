@@ -66,7 +66,8 @@ end
 // host/mode_ctl.v (PAL M 56.75 D 3 O 30, NTSC 47.125 / 3 / 24, PAL-60 43.25 / 3 / 22, NTSC-50 35.375 / 2 / 28), reduced:
 //   0 PAL 576 / 1135   1 NTSC 4608 / 9425   2 PAL-60 2112 / 4325   3 NTSC-50 3584 / 7075
 // (before: every second clock, 15.764 MHz at PAL). Double width keeps half the dot rate (every second dot of the accumulator). A change of System Mode restarts the
-// accumulator (the machine is halted then).
+// accumulator; vmode is the machine's registered System Mode, which changes on the first ce clock after the clock gate reopens on the new clock, in step
+// with the VIC's restart (c64_core_c128.v `vm`).
 reg [1:0]  vm_q = 2'd0;
 reg [13:0] facc = 14'd0;
 reg        ftog = 1'b0;
