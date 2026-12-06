@@ -449,7 +449,8 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   Video standard NTSC): Auto stays black and white, NTSC gives the right colour; the Apple IIe gets NTSC on Auto. The Atari's 60 Hz does
   not reach the A/V standard. The fix sits in `cores/atari800` (gateware or its app). If it needs a change on the host side, the host is
   not changed: the Atari becomes a large core (Alex, 2026-12-06, translated: "if a host change is needed there -> convert it into a large
-  core"; T284, large cores only from 0.4.x). The same holds for D39.
+  core"; T284, large cores only from 0.4.x). The same holds for D39, and for the ColecoVision, Defender and TI-99/4A, which show the same
+  fault (Alex, 2026-12-06, translated: "Yes. The host already does not build well as it is.").
 - **D39 (coordinator, 2026-12-06): the Atari's NTSC picture lies inside the 60 Hz window.** Board 2026-12-06: the top of the picture
   (the STARLANCE logo line) is cut on the 1702; on HDMI with integer scale the picture starts at the top edge. A bench of the Atari at
   NTSC shows where the picture lies in its frame buffer and which lines the 60 Hz window takes; the picture is placed so the window shows
