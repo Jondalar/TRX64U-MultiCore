@@ -16,8 +16,8 @@ if [ ! -x "$out/main/Vtb_c128_techtech" ] || [ -n "$REBUILD" ]; then
     -DVDC_WHOLE -DVDC64 -DW_HOLD_N=12 --top-module tb_c128_techtech -I"$here" -Mdir "$out/main" "$here/tb_c128_techtech.sv" $files > "$out/main.build.log" 2>&1 \
     || { tail -30 "$out/main.build.log"; echo "FAIL build"; exit 1; }
 fi
-for h in 7 0 3 8 9 10 11 12; do
-  case $h in 8) what="sweep, one value per line";; 9) what="sweep, every frame at another phase";; 10) what="split screen: static rows R25 \$47, scroller h per frame";; 11) what="uniform scroller, h per frame";; 12) what="R25[3:0] 0, then 5: the held anchor rises";; *) what="constant R25[3:0] = $h";; esac
+for h in 7 0 3 8 9 10 11 12 13; do
+  case $h in 8) what="sweep, one value per line";; 9) what="sweep, every frame at another phase";; 10) what="split screen: static rows R25 \$47, scroller h per frame";; 11) what="uniform scroller, h per frame";; 12) what="R25[3:0] 0, then 5: the held anchor rises";; 13) what="geometry change R0 \$7D to \$7F: the anchor follows at once";; *) what="constant R25[3:0] = $h";; esac
   echo "== T257 fault 5 tech-tech, $what"
   ( cd "$out" && nice -n 15 main/Vtb_c128_techtech +hss=$h ) > "$out/hss$h.log" 2>&1 || { tail -5 "$out/hss$h.log"; echo "FAIL run hss $h"; exit 1; }
   grep -v "^- " "$out/hss$h.log"

@@ -553,6 +553,7 @@ module tb_c128_pixw;
         bmmode = 1'b1;
         dumpcur = dumpf3;
         program_il_bitmap;
+        repeat (45000000) @(posedge clk);                   // the text pictures had R25[3:0] = 0, the bitmap has 7: c128_x holds the lower ps for W_HOLD_N = 50 fields (T257 fault 5), about 38M clocks; nothing is compared before it is over
         exp_rows = 480; il_stale_bad = 0;
         ph = 2; il_n = 0; il_cmp = 0; il_prev = -1; il_cmp_bad = 0; il_buf_bad = 0; il_fld_bad = 0; il_seq_bad = 0;
         n = 0;

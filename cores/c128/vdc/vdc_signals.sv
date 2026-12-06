@@ -56,6 +56,7 @@ module vdc_signals (
 	output reg [1:0] blink,          // blink state. blink[0]=1/16, blink[1]=1/30
 
 	output reg       hsync,          // horizontal sync
+	output     [4:0] hps,            // T257 fault 5: the line's start offset ps of vdc_signals_h
 	output reg       vsync           // vertical sync
 );
 
@@ -88,7 +89,8 @@ vdc_signals_h signals_h (
 	.hVisible(hVisible),
 	.hdispen(hdispen),
 
-	.hsync(hsync)
+	.hsync(hsync),
+	.hps(hps)
 );
 
 wire [7:0] hp = (reg_hp ? reg_hp-8'd1 : reg_ht);

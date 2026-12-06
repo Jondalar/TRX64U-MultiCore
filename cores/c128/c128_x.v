@@ -52,6 +52,7 @@ module c128_x (
 `endif
 `ifdef VDC_WHOLE
     wire act_h, act_v, sy_h, sy_v;
+    wire [4:0] hps;
     wire [7:0] vk_ram_q, vk_reg_q;
     (* ASYNC_REG = "TRUE" *) reg [2:0] vk_s = 3'b000;
     reg [15:0] vk_a = 16'd0;
@@ -64,7 +65,7 @@ module c128_x (
         .version(1'b0), .ram64k(V64), .initRam(1'b1), .debug(1'b0),
         .clk(clk), .enableBus(bus_en), .reset(rst), .ctl_reset(warm), .init(1'b0),
         .cs(vdc_cs), .rs(vdc_rs), .we(vdc_we), .db_in(vdc_din), .db_out(vdc_dout),
-        .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .rgbi(vdc_rgbi), .ilace(vdc_il),
+        .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .hps(hps), .rgbi(vdc_rgbi), .ilace(vdc_il),
         .dbg_clk(vk_clk), .dbg_addr(vk_a), .dbg_ram(vk_ram_q), .dbg_reg(vk_reg_q));
     // The request crosses with the toggle (three flip-flops, the address is stable by then), the engine latches the address, waits for the block RAM and the
     // register mux (one clock after the address) and answers with the byte and a toggle; nothing here touches the CPU's side of the VDC. All of it runs on
@@ -96,39 +97,44 @@ module c128_x (
     reg  [9:0] w_hx = 10'h3FF, w_wc = 10'd0, w_vc = 10'h3FF;
     reg        w_hw = 1'b0, w_hd = 1'b0, w_vo = 1'b0, w_vd = 1'b0, w_sn = 1'b0;
     wire       w_hsr = sy_h & ~w_hs, w_vsr = sy_v & ~w_vs, w_ahr = act_h & ~w_ah;
-    // T257 fault 5 (reopened): the window's left edge is decided once per FRAME, from the frames before. w_xm is the earliest dot (hx) any line of the running frame started its picture on
-    // (the rise of act_h when that is before WIN_DH, else WIN_DH). R25[3:0] written once per line (the CREST part's tech-tech) moves a line's picture against the sync
-    // (vdc_signals_h.sv: the picture starts on the dot ps = R25[3:0], earlier for a smaller value); with the window on the rise of every line that offset was cancelled in the frame.
-    // Now every line of a frame opens its window at the same dot w_xr, so a line sits at its own offset from w_xr: a line that starts later has the VDC's dots in front of it, the window
-    // stays 640 dots, so within one geometry a line moved right loses up to 7 dots at its right. A line that starts before w_xr (a mode change, the frame after it) opens at its own start,
-    // so a picture is never cut at its left column; before a whole frame has been seen (w_rv = 0) the rule is the old one (the window opens on each line's own rise or on WIN_DH).
-    // w_xr at a frame's end (the falling act_v; an interlaced picture ends once per FIELD, so a "frame" below is a field there):
-    //   w_xm <= w_xr (the frame's earliest start is the anchor or lower): w_xr <= w_xm at once. A sweep that reaches R25[3:0] = 0 in some line, a split screen under a scroller, a uniform scroller
-    //             that passes 0: the anchor sits on the start of an h = 0 line and every line is at its absolute R25[3:0] offset against the sync, as on the chip.
-    //   w_xm >  w_xr (the frame never got as early as the anchor): w_xr keeps its value; only after W_HOLD_N frames in a row with w_xm > w_xr it rises, to the lowest w_xm of those frames
-    //             (w_xh). A screen that raises R25[3:0] sits up to 7 dots right for those frames, then moves back; a static screen converges to its own start in W_HOLD_N frames.
-    //   The held anchor is what keeps a frame whose minimum changes from frame to frame from shaking the picture (a scroller's h counting down, a sine that does not reach its minimum every frame).
+    // T257 fault 5 (reopened): the window's left edge is decided once per FRAME, from the frames before, as w_xr = min(WIN_DH, base + held ps). A line's first dot is hx = base + ps: `ps` is the
+    // start offset the VDC gives the line from R25[3:0] (vdc_signals_h.sv, output hps: earlier for a smaller value, so a tech-tech moves a line against the sync; with the window on the rise of every
+    // line that offset was cancelled in the frame), `base` is what the geometry makes of it (R0/R2/R22, text or bitmap, double width), the same for every line of one geometry whatever its R25.
+    // Per frame w_bm = the lowest (hx - ps) of the frame's lines (WIN_DH if none is lower) and w_pm = the lowest ps of its lines. A line that starts later than the anchor has the VDC's dots
+    // in front of it and the window stays 640 dots, so within one geometry a line moved right loses up to 7 dots at its right. A line that starts before w_xr (a mode change, the frame after it) opens
+    // at its own start, so a picture is never cut at its left column; before a whole frame has been seen (w_rv = 0) the rule is the old one (a line's own rise, or WIN_DH).
+    // At a frame's end (the falling act_v; an interlaced picture ends once per FIELD, so a "frame" below is a field there):
+    //   base: w_bm is taken at once (t_xr), so a geometry change (text to bitmap, R0/R2) moves the anchor in the next frame.
+    //   ps:   w_pm <= w_pr (the lowest ps is the held one or lower): w_pr <= w_pm at once. Else w_pr keeps its value and only after W_HOLD_N frames in a row above it does it rise, to the lowest w_pm
+    //         of those frames (w_ph). A split screen under a scroller, a scroller that passes h = 0 and a sine that does not reach its minimum in every frame keep the anchor on the h = 0 start, so every
+    //         line sits at its absolute R25[3:0] offset against the sync, as on the chip. A static screen that raises its R25[3:0] sits up to 7 dots right for W_HOLD_N frames, then moves back.
 `ifndef W_HOLD_N
 `define W_HOLD_N 50
 `endif
-    localparam [7:0] W_HOLD_N = `W_HOLD_N;     // frames (fields in interlace) w_xm has to stay above w_xr before w_xr rises: one second at PAL
+    localparam [7:0] W_HOLD_N = `W_HOLD_N;     // frames (fields in interlace) w_pm has to stay above w_pr before w_pr rises: one second at PAL
     reg        w_rv = 1'b0;
-    reg  [9:0] w_xr = 10'd0, w_xm = 10'd280, w_xh = 10'd280;
+    reg  [9:0] w_xr = 10'd0, w_bm = 10'd280, w_pm = 10'd15, w_pr = 10'd0, w_ph = 10'd0;
     reg  [7:0] w_hc = 8'd0;
+    reg  [9:0] t_pr, t_xr;
     wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH) & (~w_rv | (w_hx < w_xr))) | (w_rv & (w_hx == w_xr)));
     always @(posedge clk) if (vdc_ce) begin
         w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h; w_av <= act_v;
         // horizontal: hx = dots since the hsync; the window of one line opens once (w_hd) and is 640 dots wide
-        if (act_v && !w_av) w_xm <= WIN_DH;
-        else if (act_v && w_ahr && w_hx < w_xm) w_xm <= w_hx;
+        if (act_v && !w_av) begin w_bm <= WIN_DH; w_pm <= 10'd15; end
+        else if (act_v && w_ahr) begin
+            if (w_hx - {5'd0, hps} < w_bm) w_bm <= w_hx - {5'd0, hps};
+            if ({5'd0, hps} < w_pm) w_pm <= {5'd0, hps};
+        end
         if (!act_v && w_av) begin
             w_rv <= 1'b1;
-            if (!w_rv || w_xm <= w_xr) begin w_xr <= w_xm; w_hc <= 8'd0; end
+            if (!w_rv || w_pm <= w_pr) begin t_pr = w_pm; w_hc <= 8'd0; end
             else begin
-                w_xh <= (w_hc == 8'd0 || w_xm < w_xh) ? w_xm : w_xh;
-                if (w_hc + 8'd1 >= W_HOLD_N) begin w_xr <= (w_hc == 8'd0 || w_xm < w_xh) ? w_xm : w_xh; w_hc <= 8'd0; end
-                else w_hc <= w_hc + 8'd1;
+                if (w_hc == 8'd0 || w_pm < w_ph) w_ph <= w_pm;
+                if (w_hc + 8'd1 >= W_HOLD_N) begin t_pr = (w_hc == 8'd0 || w_pm < w_ph) ? w_pm : w_ph; w_hc <= 8'd0; end
+                else begin t_pr = w_pr; w_hc <= w_hc + 8'd1; end
             end
+            w_pr <= t_pr;
+            t_xr = w_bm + t_pr; w_xr <= (t_xr > WIN_DH) ? WIN_DH : t_xr;
         end
         if (w_hsr) begin w_hx <= 10'd0; w_hw <= 1'b0; w_hd <= 1'b0; end
         else begin

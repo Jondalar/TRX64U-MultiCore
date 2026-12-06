@@ -15,6 +15,8 @@
 //   +hss=10  split screen: the first 80 picture lines R25 = $47 (static), the rest h = 7 - frame (7..0 and round, one value per frame): in each reported frame the static lines are at x = 7
 //            and the scroller's lines at x = h (the anchor is the h = 0 frame, held for the frames with h > 0).
 //   +hss=11  uniform scroller: every line h = 7 - frame: in each reported frame every line is at x = h, no frame-to-frame jump beyond the scroller's own step (the 0 -> 7 wrap is the chip's).
+//   +hss=13  geometry change: R0 $7D (the picture starts 16 dots earlier), R25[3:0] = 7 all along, and from the 3rd frame on R0 $7F: the geometry part of the anchor follows in the next frame, so in
+//            the reported frames (arming after 4 frames, report 2 is 7 or more frames after the change, fewer than W_HOLD_N) every line is at x = 0 (h - 7), not 16 as an anchor held by the change would leave it.
 //   +hss=12  R25[3:0] = 0, then 5 from the 4th frame on: the anchor (0) is held W_HOLD_N frames, then rises to 5: in the reported frames, well after that, every line is at x = 0 (convergence).
 // Result: `PASS tb_c128_techtech` / `FAILED`.
 `timescale 1ns / 1ps
@@ -128,7 +130,10 @@ module tb_c128_techtech;
                 tx = -1;
                 for (tc = 0; tc < 16 && tx < 0; tc = tc + 1) if (pixel_of(b, 2 * ty, tc) == 16'hFFFF) tx = tc;
                 if (hsh[(fr % 4) * 240 + ty] == 7) tstat = tstat + 1;
-                if (tx != hsh[(fr % 4) * 240 + ty] - anc) tbad = tbad + 1;
+                if (tx != hsh[(fr % 4) * 240 + ty] - anc) begin
+                    if (tbad == 0) $display("     line %0d: first white dot at %0d, expected %0d - %0d", ty, tx, hsh[(fr % 4) * 240 + ty], anc);
+                    tbad = tbad + 1;
+                end
             end
         end
     endtask
@@ -146,6 +151,7 @@ module tb_c128_techtech;
     integer first_x [0:199];
     reg writing = 1'b0;
     integer fcnt = 0, wf = 0, vl = 0, wv;
+    reg r0done = 1'b0;
     always @(posedge dut.sy_v) begin fcnt = fcnt + 1; vl = 0; if (writing) wf = wf + 1; end
     always @(posedge dut.sy_h) vl = vl + 1;
     // once per line: after every rise of the VDC's hsync, R25[3:0]; vl = hsyncs since the vsync, the picture starts at about 64
@@ -160,8 +166,10 @@ module tb_c128_techtech;
                 10: wv = vl < 144 ? 7 : ((7 - fcnt) & 7);
                 11: wv = (7 - fcnt) & 7;
                 12: wv = wf < 3 ? 0 : 5;
+                13: wv = 7;
                 default: wv = hss;
             endcase
+            if (hss == 13 && wf == 2 && !r0done) begin wr_reg(8'd0, 8'd127); r0done = 1'b1; end
             wr_reg(8'd25, 8'h40 | wv);
             last_w = wv;
             hc = hc + 1;
@@ -170,10 +178,11 @@ module tb_c128_techtech;
     initial begin
         if (!$value$plusargs("hss=%d", hss)) hss = 7;
         if (hss == 12) anc = 5;
+        if (hss == 13) anc = 7;
         repeat (16) @(posedge clk);
         rst <= 1'b0;
         repeat (70000) @(posedge clk);
-        wr_reg(0, 127); wr_reg(1, 80); wr_reg(2, 102); wr_reg(3, 8'h49); wr_reg(4, 8'h26); wr_reg(5, 0); wr_reg(6, 25); wr_reg(7, 8'h20);
+        wr_reg(0, hss == 13 ? 125 : 127); wr_reg(1, 80); wr_reg(2, 102); wr_reg(3, 8'h49); wr_reg(4, 8'h26); wr_reg(5, 0); wr_reg(6, 25); wr_reg(7, 8'h20);
         wr_reg(8, 0); wr_reg(9, 7); wr_reg(10, 8'h20); wr_reg(11, 7); wr_reg(12, 0); wr_reg(13, 0); wr_reg(14, 0); wr_reg(15, 0);
         wr_reg(20, 8'h10); wr_reg(21, 0); wr_reg(22, 8'h78); wr_reg(23, 7); wr_reg(24, 8'h00); wr_reg(25, 8'h47); wr_reg(26, 8'hF4);
         wr_reg(27, 0); wr_reg(28, 8'h30); wr_reg(29, 7); wr_reg(34, 125); wr_reg(35, 100); wr_reg(36, 5);
@@ -183,7 +192,7 @@ module tb_c128_techtech;
         fill(16'h0000, 8'h40, 4096);
         fill(16'h1000, 8'h0F, 4096);                         // attributes: white
         writing = 1'b1;                                      // from here R25 is written once per line
-        repeat (hss >= 10 ? 30 : 4) begin
+        repeat (hss >= 10 && hss != 13 ? 30 : 4) begin
             n = 0; while (!(vb === 1'b1) && n < 4000000) begin @(posedge clk); n = n + 1; end
             n = 0; while (!(vb === 1'b0) && n < 4000000) begin @(posedge clk); n = n + 1; end
         end

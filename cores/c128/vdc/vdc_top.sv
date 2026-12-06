@@ -37,6 +37,7 @@ module vdc_top #(
 	output   [1:0] ilace,       // T113 D11: {R8[1:0] == 3, field being drawn}; T257 fault 10: the field as the sync sees it (1 = vsync half a line after hsync)
 	output         sync_h,      // T257 fault 9: hsync / vsync as they are in the chip (high = sync), whatever R24 says about the polarity of the outputs
 	output         sync_v,
+	output   [4:0] hps,         // T257 fault 5: the start offset ps of the line being drawn (R25[3:0] of the line, double-width rule); a line's first dot is (geometry) + ps
 
 	// T257: read-back without side effects (the MEGA65 core's vdc_top.sv dbg_addr / dbg_ram / dbg_reg, Stefan Eilers and Jeff Flitton, GPL v3)
 	input          dbg_clk,     // the read-back's clock: ungated, of the same MMCM output as clk, so the read-back works while clk is stopped (§5 fault 3)
@@ -220,7 +221,8 @@ vdc_signals signals (
 	.blink(blink),
 
 	.vsync(vsync_pos),
-	.hsync(hsync_pos)
+	.hsync(hsync_pos),
+	.hps(hps)
 );
 
 vdc_ramiface #(
