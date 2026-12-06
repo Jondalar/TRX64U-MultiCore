@@ -98,14 +98,13 @@ module tb_fbload #(
     end
     wire hblank = dh < 11'd310, vblank = dv < 9'd26;
     reg  f1 = 1'b0;                                // T270: field1 of the field (toggles when the line count wraps, stable at the vblank end)
-    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream, so every block differs from the field before last
-    always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) begin f1 <= ~f1; fcnt <= fcnt + 8'd1; end
+    always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) f1 <= ~f1;
     wire [3:0] pr = dv[3:0], pg = dv[7:4], pb = {3'b000, dv[8]};      // the Denise line number, dv 0..312, in the 12 bit colour
     reg  [1:0] wb_idx = 2'd0;
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     amiga_fb #(.FB_BASE_W(27'h0E80000), .BUF_STRIDE_W(27'h80000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb),
-        .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
+        .hblank(hblank), .vblank(vblank), .spr(1'b0), .lace(1'b0), .field1(1'b0), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
     // the application's buffer rotation (amiga_regs pick: the next of three)

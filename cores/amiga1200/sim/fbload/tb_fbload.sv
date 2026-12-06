@@ -18,7 +18,7 @@ module tb_fbload #(
     parameter integer AV = 1,
     parameter integer LINES = 313,                 // Amiga lines to run (313 = one PAL frame)
     parameter integer FAIL_ON_LOSS = 0,
-    parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), every pixel changes from field to field (every block moving: the worst case of D8)
+    parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), spr held high: every block holds a sprite pixel (every block moving: the worst case of D8, D11)
     parameter integer WR_DLY = 700, parameter integer RD_DLY = 900
 );
     reg sys_clk = 0, clk200 = 0, pix_clk = 0, cpu_clk = 0;
@@ -105,7 +105,7 @@ module tb_fbload #(
     end
     wire hblank = dh < 11'd310, vblank = dv < 9'd26;
     reg  f1 = 1'b0;                                // T270: field1 of the field (toggles when the line count wraps, stable at the vblank end)
-    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream, so every block differs from the field before last
+    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream (the motion is spr, held high, D11)
     always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) begin f1 <= ~f1; fcnt <= fcnt + 8'd1; end
     wire [7:0] pr = dv[7:0], pg = dh[10:3], pb = (LACE != 0) ? fcnt : 8'h55;
     reg  [1:0] wb_idx = 2'd0;

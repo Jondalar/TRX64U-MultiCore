@@ -8,7 +8,8 @@
 // A's rows, the sprite at B's place on both parities; S12 the sprite stands still - its blocks stay interpolated (the sprite is shown), nothing else; then gone - the plain weave; S17 text in one field only and
 // the outline moving between the fields: no correction word, the text and the outline untouched; the sprite moving 16 pixels a field (at an x that is not a multiple of 16, text and outline in the picture too):
 // the model, no sprite pixel at A's place, the sprite at B's place; the sprite stops and goes. Run twice (and with -DSHORT: the line ends 3 pixels inside the window): the pairs start with the even field, then
-// (after a field without interlace) with the odd one.
+// (after a field without interlace) with the odd one. The input spr stands in for Denise's spr_o: it is set on the same ticks as the sprite's pixels, as spr_o is
+// (registered on ce28 beside the colour RAM read, denise.v); no bench sends a sprite through Denise into amiga_fb - the board (S18) is that proof.
 `timescale 1ns / 1ps
 module tb_madi;
     reg clk = 1'b0;
@@ -198,9 +199,9 @@ module tb_madi;
     endtask
     // the explicit S11 / S17 view of a pair: the sprite at B's place only
     task check_blocks(input integer bn, input integer ga, input integer gb, input [8*40-1:0] what);
-        integer k, pb, ya, xa, xb, bad, p; reg [31:0] w;
+        integer k, pb, xb, bad, p; reg [31:0] w;
         begin
-            pb = par[gb]; bad = 0; xa = bxs[ga] + 8; xb = bxs[gb] + 8; w = pk(12'hFFF);
+            pb = par[gb]; bad = 0; xb = bxs[gb] + 8; w = pk(12'hFFF);
             for (k = 0; k < NL; k = k + 1) begin
                 // B's own rows: the sprite stands at B's place in B's lines Y0 .. Y0 + 7 and nowhere in the others
                 if ((pm[(bn * 540 + 2 * k + pb) * 720 + xb] === w) != (k >= Y0 && k < Y0 + 8)) bad = bad + 1;

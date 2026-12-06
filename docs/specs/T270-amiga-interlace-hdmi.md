@@ -12,11 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-<<<<<<< HEAD
 Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims S10-S14, S17 pass; Vivado S16/S19, board S18 open
-=======
-Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims S10-S14, S17 pass; Vivado S16/S19 and board S18 open
->>>>>>> adc15735a (T270 D11: motion is the sprite; Denise's sprite flag replaces the signature RAM in both Amiga cores)
 
 ---
 
@@ -53,6 +49,7 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 - **P4** Frame follow counts one core event per field and must keep doing so.
 - **P5** The setting: F5 Video, both cores, generic TOML (T192 D24).
 - **P6** Area, timing and DDR2 traffic of both cores.
+- **P7** Text smears where the playfield changes between the fields (board 2026-12-06: a dragged window; D11).
 
 ## §2 Scenarios
 
@@ -69,7 +66,7 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S9 | P6 | Both cores route, WNS >= 0 | CI `large:amiga`, `large:amiga1200` report lines | CI |
 | S10 | P2 (D6) | A still woven screen (two synthetic fields, every line its own colour, one-pixel lines in one field only), the same pair three times: from the second pair on, the buffer holds exactly the weave of D1 (no row rewritten, no extra write) | `tb_fbweave` extended, both copies | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
 | S11 | P2 (D6) | A block of 16 x 8 pixels at a new x in every field (a moving pointer): after the pair, the rows of the first field show no pixel of the block at the first field's place; the block stands at the second field's place on both row parities (rows of the first field = mean of the two second-field lines around them); the rows away from it are the weave, unchanged | `tb_fbweave` extended, both copies | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
-| S12 | P2 (D6) | The block stops: from the pair after it stopped, the buffer is the plain weave again (block at full height, nothing interpolated) | `tb_fbweave` extended | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
+| S12 | P2 (D6, D11) | The sprite stops: its blocks stay interpolated (the sprite shown at B's place), nothing else; once it is gone, the plain weave (D11 replaced "the plain weave from the pair after the stop") | `tb_madi` | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
 | S13 | P3 (D6) | lace 0: the (address, data) stream of `amiga_fb` is the same as before the change on the same stimulus (doubled rows, no extra write) | `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies | `run_fbeq.sh` (by hand, needs the git history), `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies |
 | S14 | P6 (D6) | DDR2 load: A1200 `fbload` in an interlaced stream, LOAD 3 and A/V on, every block moving (worst case: each second field writes its row and the first field's row in full): lost lines 0, HDMI underruns 0, A/V late 0 | `cores/amiga1200/sim/fbload/run.sh` with a lace option | sims, by hand (12 min) |
 | S15 | P2 (D6, replaced by S18) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
