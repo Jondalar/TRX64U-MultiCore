@@ -66,6 +66,25 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   Given the C128 in C64 mode (GO64) with a real 1541, and another core with a real port started afterwards
   Then  C64 mode loads as before (FSDIR in C64 mode never routes the bus to CIA 1); the other core's report has no trace section
   # bench c128_iec (C64 mode: CNT and SP in stay high), bench c128_iec_cia, c128_machine "c64mode"; unit test_corereport (a core whose page does not answer "IECT")
+Scenario: S6 the Home screen names the drive the emulation runs (D9)
+  Given the C128 with drive 8 emulated as a 1541, a 1571 or a 1581 (by the ROM set and the mounted image, D8)
+  Then  F1 Home's drive row shows that type; it changes when a mount or the ROM set changes it
+  Proof: emulator pictures (ux-review, 480p / 720p / 1080p) and a unit test of the row's value
+
+Scenario: S7 JiffyDOS on the 1571 (D10)
+  Given the ROM set JiffyDOS and `jiffydos_1571.bin` (32 KiB) in the core's ROM folder
+  Then  drive 8 is the 1571 with that ROM; without the file the 1541 with the JiffyDOS 1541 ROM as before (D8)
+  Proof: unit (the type and the ROM picked); board (Alex): a JiffyDOS load in C128 mode
+
+Scenario: S8 a .d71 reads (F1)
+  Given Ultima IV Gold (.d71, Alex's SD) mounted on the emulated 1571, C128 mode
+  Then  LOAD"$",8 lists the directory, and the game loads
+  Proof: bench of the drive with that image (the image stays out of the repository); board (Alex)
+
+Scenario: S9 the 1571 loads at 1571 speed (F2, #251)
+  Given rfovdc2.d64 and Rogue-C128 on the emulated 1571 in C128 mode, ROM set Standard
+  Then  the load runs in burst mode at about the speed of VICE x128's 1571 (about 2.4 KB/s, S4), not at 1541 speed or below
+  Proof: bench measuring bytes per second of a burst load; board (Alex): Rogue and rfovdc2 load times
 ```
 
 ## §3 Decision
@@ -105,6 +124,17 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 - **D6 The application.** Generic, no core data (T192 D24): `coreapp/src/iectrace.{h,cc}` is called by `corereport.cc` when the descriptor has the capability "iec_trace" (declared only by a core whose gateware has the page; the C128 does, in its existing `caps[]` line) **and** the page answers the ID "IECT" at
   0xF000; it prints the newest 96 events (about 4 KB of the 28 KB report). `tools/check_d24.py` is green; `coreapp/cores/c128.cc` only gains the name in `caps[]`. Another core can offer the same page.
 - **D7 Time base.** The ticks are the core's `sys_clk`; the page reports it (`TICK_HZ`: 31,527,778 PAL, 32,727,273 NTSC from the System Mode - the nominal values, the NTSC value is the VIC's clock from `vicii_c128.v`, not measured).
+
+- **D9 (Alex, 2026-12-06, translated: "how do I see which drive the emulation is running? That would be an info for the F1 Home
+  screen").** F1 Home's drive row names the type the drive runs (1541 / 1571 / 1581) as a short badge (ux-review R5); generic, read
+  from the drive module (T192 D24).
+- **D10 (Alex, 2026-12-06, translated: "don't we have JiffyDOS for the 1570/71? Look into the ROM folder on my desktop").** There is
+  one (JiffyDOS 1571, the 310654 replacement, 32 KiB). The ROM set JiffyDOS runs drive 8 as the 1571 with `jiffydos_1571.bin` when the
+  core's ROM folder has it; without it D8's rule stays (the 1541 with the JiffyDOS 1541 ROM). Revises D8's "JiffyDOS pins the 1541".
+  The ROM goes onto the board by hand, never into a repository.
+- **F1 (board 2026-12-06, Alex, `c128_1205.cor`):** Ultima IV Gold (.d71) does not even list its directory on the emulated 1571.
+- **F2 (board 2026-12-06, Alex; #251, 0x444454: "abnormally slow ... definitely not 1571 speed"):** Rogue-C128 loads for more than
+  five minutes with the ROM set Standard (the 1571). Expected: burst speed (S4, S9).
 
 ## §4 Out
 
