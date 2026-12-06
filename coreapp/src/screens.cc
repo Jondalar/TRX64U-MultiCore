@@ -86,11 +86,11 @@ static uint32_t hi(uint32_t h, int v) { return (h ^ (uint32_t)v) * 16777619u; }
 
 static TrxTone tone_of(const Item &it) { return it.tone >= 0 ? (TrxTone)it.tone : trx_tone_of_word(it.chip); }
 
-// The meta word at the right of a status row. A media row's is what is in the slot, then its badge (T170 D9: the type of the drive the emulation runs), as "name  1571".
+// The meta word at the right of a status row. A media row's is what is in the slot, then its badge (T170 D9: the type of the drive the emulation runs), as "name  |  1571" (as Home, ui.cc home_row).
 static const char *row_meta(const Item &it, char *buf, int n)
 {
     if (it.kind == MenuCtl::IK_MEDIA && it.badge[0]) {
-        snprintf(buf, n, "%s  %s", it.value, it.badge);
+        snprintf(buf, n, "%s  |  %s", it.value, it.badge);
         return buf;
     }
     const char *m = it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0));
