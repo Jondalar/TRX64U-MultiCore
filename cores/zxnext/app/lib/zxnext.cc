@@ -246,8 +246,8 @@ static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
     return boot_cold_reset(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 
-// A press of one of the Next's special keys (F3 50/60 Hz, F8 CPU speed) or of its Multiface button: the register is held for 60 ms. The machine takes a press only while it runs (zxn_keyhold makes the gateware keep one until it has), so the 60 ms need not
-// fall outside a Freeze.
+// A press of one of the Next's special keys (F3 50/60 Hz, F8 CPU speed): the register is held for 60 ms. The machine takes a press only
+// while it runs (zxn_keyhold keeps one until it has), so the 60 ms need not fall outside a Freeze.
 static int op_fkey(CoreCtx *c, const OpArgs &a, OpOut &)
 {
     int n = a.i(0);

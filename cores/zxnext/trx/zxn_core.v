@@ -44,7 +44,7 @@ module zxn_core #(
     input  wire [4:0]  c64_joy1,
     input  wire [4:0]  c64_joy2,
     input  wire [63:0] c64_keys,
-    input  wire        c64_restore,                 // the DivMMC "drive" button: NextZXOS' NMI menu
+    input  wire        c64_restore,                 // the drive button bit of NextReg 0x10 (the DivMMC NMI comes from F10, which RESTORE does not reach: T259 §5)
 
     output wire [3:0]  pix_color,
     output wire [9:0]  pix_x,

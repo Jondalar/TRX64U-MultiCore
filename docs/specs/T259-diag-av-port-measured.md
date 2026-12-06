@@ -1396,6 +1396,13 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   low bits of NextReg 0x10. The Multiface NMI is `hotkey_m1`, the F9 bit (bit 8) of `i_SPKEY_FUNCTION`; `zxnext.nmi_m1` wrote only `ZXN_BUTTONS`, so the menu action never raised
   the NMI. Now it presses both (`ZXN_FKEY_F9` = 8), 60 ms, through `zxn_keyhold`; unit: the F9 bit down, up after >= 60 ms, the button bits back at 0. **Open:** board (the
   Multiface menu appears).
+- **RESTORE (found in the review, not built):** the C64 RESTORE key goes only to `i_SPKEY_BUTTONS(1)`, which the Next shows in NextReg 0x10 and nothing else
+  reads; the DivMMC NMI (NextZXOS' NMI menu) comes from F10 (`hotkey_drive`, `zxnext.vhd:2091`). So RESTORE has never opened that menu. To feed it into F10 it needs a
+  synchroniser (`c64_restore` is on `sys_clk`, the machine on `cpu_clk`) and a debounce (each bounce would be a press); left for its own change. The comments that said
+  RESTORE was the drive NMI are corrected.
+- **Review (2026-12-06), answered, not changed:** a press queued under Freeze still fires after a core reset (the hold logic has no reset; NextZXOS sets NextReg 0x05 from
+  its own settings at boot, so a stray F3 toggle is overwritten); a System Mode change that fails is not retried until the machine's rate changes again (`picture_set_system`
+  keeps the previous mode, as for D34; a retry every poll would restart the HDMI mode every 2 ms); the mode change runs inside the poll (an SD request waits for it), only on a change.
 - **D36 built:** `cores/zxnext/trx/zxn_keyhold.v`, between the key register (`fkeys`) and `i_SPKEY_FUNCTION` in `zxn_core.v`. Per key the rising edge of the register bit is one press
   (counted up to three while it waits); a press becomes a pulse of two `r28` enables high, then two low, so the machine's edge detect sees exactly one edge and the line is low again
   before the next. While the machine is held no `r28` comes, the press waits and the pulse runs after the release. The app's 60 ms are unchanged. Our wrapper only; `rtl/zxnext.vhd`

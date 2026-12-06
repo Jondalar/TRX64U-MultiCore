@@ -28,7 +28,7 @@
 #define ZXN_STAGE_BASE   ZXN_OFS(DRV_zxn_mem_stage_base_ADDR)             // 32 bit DDR2 byte address of the SD staging sector (default 0x01200000)
 #define ZXN_RTC          ZXN_OFS(DRV_zxn_rtc_rtc_ADDR)                    // 7 bytes BCD: seconds, minutes, hours (24 h), weekday 1-7, day, month, year 00-99
 #define ZXN_FKEYS        ZXN_OFS(DRV_zxn_keys_fkeys_ADDR)                 // 16 bit: the Next's special keys F1-F10 (bit n = F(n+1))
-#define ZXN_BUTTONS      ZXN_OFS(DRV_zxn_keys_buttons_ADDR)               // b0 the Multiface NMI button
+#define ZXN_BUTTONS      ZXN_OFS(DRV_zxn_keys_buttons_ADDR)               // b0 the M1 button bit: NextReg 0x10 only; the Multiface NMI is the F9 line (ZXN_FKEY_F9)
 #define ZXN_SD_MOUNT     ZXN_OFS(DRV_zxn_sd_sd_mount_ADDR)                // b0 a card is present; the size in sectors at +4
 #define ZXN_MBOX_STATUS  ZXN_OFS(DRV_zxn_mbox_mbox_status_ADDR)           // b0 pending, b1 write, b7:4 request tag (DONE carries it back in b7:4)
 #define ZXN_MBOX_LBA     ZXN_OFS(DRV_zxn_mbox_mbox_lba_ADDR)
