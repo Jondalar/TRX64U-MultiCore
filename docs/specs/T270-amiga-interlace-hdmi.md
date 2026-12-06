@@ -69,6 +69,9 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S14 | P6 (D6) | DDR2 load: A1200 `fbload` in an interlaced stream, LOAD 3 and A/V on, every block moving (worst case: each second field writes its row and the first field's row in full): lost lines 0, HDMI underruns 0, A/V late 0 | `cores/amiga1200/sim/fbload/run.sh` with a lace option | sims, by hand (12 min) |
 | S15 | P2 (D6) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
 | S16 | P3, P6 (D6) | A non-interlaced screen (Spaceballs on the A1200, a game on the A500) as before; both cores route, WNS >= 0, block RAM and LUT from the report | video, Alex; CI report lines | board, CI |
+| S17 | P7 (D11) | bench, both cores: a still woven screen with one-pixel text in one field only, a playfield change between the fields (a drag outline) and a sprite moving 16 pixels a field: outside the blocks that hold a sprite pixel in A or B the buffer is the plain weave of D1 (no row interpolated, the text untouched); the A rows show no sprite pixel at A's place, the sprite stands at B's place; a sprite that stops: its blocks still interpolated, nothing else | `tb_madi` extended | bench |
+| S18 | P7 (D11) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, the text sharp while the outline moves (a 20 ms comb of the outline accepted); still: sharp | video, Alex | board |
+| S19 | P7 (D11) | Vivado: both cores route, WNS >= 0, the block RAM of D6's signature RAM given back (report lines) | CI | CI |
 
 No mutation tests (T174 D5.4).
 
@@ -159,6 +162,16 @@ Open questions (Alex, one at a time):
 - Q2 Row name and values: `Flicker fixer`, Off / On?
 - Q3 Default On?
 - Q4 In T259 P6's full build of the large cores (one build), or a build of its own?
+
+- **D11 (Alex, 2026-12-06, "Dann B" - "then B"): motion is the sprite, nothing else.** Board 2026-12-06 (Alex's video, A1200
+  `amiga1200_madi.cor`, Workbench PAL HighRes Laced): one pointer, but while a window is dragged the text of the title bar and the icons
+  smears; still, it is sharp ("Das verschmieren. Das sieht doch kacke aus so. Nach dem loslassen oder stop der Bewegung ists gut").
+  Cause: D6 marks every 16-pixel block whose signature changed, D8 widens it by one block to each side and writes the mean there, so a
+  drag outline smears 48-pixel strips of one-pixel text. Decision: a block moves when Denise shows a sprite pixel in it in field A or
+  field B (the Intuition pointer is sprite 0); there D8's correction runs as before (widening only if the bench shows a pointer remnant
+  without it); every other block is the plain weave of D1, playfield changes included (a moving outline or window combs for its 20 ms,
+  as before D6, accepted). D6's signature RAM goes (about 11-12 RAMB36 a core given back); D7's per-line block bits stay, filled from
+  the sprite flag. Both cores (D10).
 
 ## §4 Out (to decide with Alex)
 
