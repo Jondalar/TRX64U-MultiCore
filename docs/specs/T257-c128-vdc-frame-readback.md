@@ -363,6 +363,9 @@ benches only, no RTL change):
   `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). Fix: the column is reduced by repeated subtraction into a register (`f1_col`, a few clocks
   after a register write; the registers change between frames). Benches with it (builder, trx64-sim-env:4): `PASS run_iltext` (480 and 400 rows exact),
   `PASS run_vdcpos` (cfg 1-4), `PASS run_pixw`, `PASS run_vdcil`.
+- **Vivado, branch run 47588290283 (2026-12-06), with `f1_col`: timing met.** `All user specified timing constraints are met.`, WNS `0.109`, WHS `0.016`;
+  `| Slice LUTs | 26231 | ... | 80.46 |`, `| Slice | 8072 | ... | 99.04 |`, `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). The run itself went red
+  in the host tests (`test_coremaint.cc:247 rows->n == 9`: the C128's ROM rows now include the 1571), fixed in the next commit.
 
 ## Questions only Alex can answer (one at a time)
 
