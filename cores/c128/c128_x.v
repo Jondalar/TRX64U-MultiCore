@@ -85,7 +85,7 @@ module c128_x (
     // hsync's first dot (WIN_DH) and a fixed number of lines after the vsync (WIN_DV), COLS = 640 dots wide, so R1/R2 (width, hsync position) and R4-R7 (height, vsync
     // position) move a picture inside the window. The two distances are those of the standard screen (R0 $7F, R2 $66, R4 $26, R7 $20: 280 dots, 64 lines), which
     // therefore stays where it was. A picture that starts EARLIER than the window (R0 $7E: 272 dots, NTSC's R4 $20 / R7 $1D: 40 lines, interlace Busted Boulders 19
-    // lines, hss 0) opens the window where the picture starts, as before: the window never cuts the left column or the top line of a picture that sat at 0, 0 until
+    // lines, hss 0) opens the window where the picture starts (horizontally: where the FIRST line of the frame starts, w_xr below): the window never cuts the left column or the top line of a picture that sat at 0, 0 until
     // now. The frame ends where the picture ends (act_v falls), as before; only `vdc_hb` / `vdc_vb` change, `vdc_ce` and the pixels are the VDC's.
     // Distances and counts are in `vdc_ce` dots and in hsync edges. `vdc_ce` is the strobe of a new dot, the registers below move on it, the two outputs are
     // combinational so that the first dot of a window is the dot the picture starts on (the dot `act_h` / `act_v` rise on).
@@ -95,10 +95,19 @@ module c128_x (
     reg  [9:0] w_hx = 10'h3FF, w_wc = 10'd0, w_vc = 10'h3FF;
     reg        w_hw = 1'b0, w_hd = 1'b0, w_vo = 1'b0, w_vd = 1'b0, w_sn = 1'b0;
     wire       w_hsr = sy_h & ~w_hs, w_vsr = sy_v & ~w_vs, w_ahr = act_h & ~w_ah;
-    wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH)));
+    // T257 fault 5 (reopened): the window's left edge is decided ONCE PER FRAME, not per line: the first line of the frame opens it as before (at WIN_DH or at the rise of act_h when
+    // that comes earlier) and w_xr keeps the hx value of that dot; every later line of the frame opens at w_xr, wherever its own picture starts. R25[3:0] written once per line
+    // (the CREST part's tech-tech) moves a line's picture against the sync (vdc_signals_h.sv: the picture starts on the dot ps = R25[3:0], earlier for a smaller value); with the
+    // window on the rise of every line that offset was cancelled in the frame. Now the line's picture sits in the window as far from its left edge as R25 puts it against the first line's:
+    // a line that starts earlier than w_xr is cut at the left, one that starts later has the dots before it in front (the VDC's output there), and the window stays 640 dots.
+    // A screen with one R25[3:0] (every static screen) has every line at w_xr: the window is where it was. w_rv is cleared outside the picture (a frame starts with act_v).
+    reg        w_rv = 1'b0;
+    reg  [9:0] w_xr = 10'd0;
+    wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH) & ~w_rv) | (w_rv & (w_hx == w_xr)));
     always @(posedge clk) if (vdc_ce) begin
         w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h; w_av <= act_v;
         // horizontal: hx = dots since the hsync; the window of one line opens once (w_hd) and is 640 dots wide
+        if (!act_v) w_rv <= 1'b0; else if (w_hstart && !w_rv) begin w_rv <= 1'b1; w_xr <= w_hx; end
         if (w_hsr) begin w_hx <= 10'd0; w_hw <= 1'b0; w_hd <= 1'b0; end
         else begin
             if (w_hx != 10'h3FF) w_hx <= w_hx + 10'd1;

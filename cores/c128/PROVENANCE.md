@@ -68,6 +68,6 @@ Not taken: `vdc_peek.vhd` (the MEGA65's HyperRAM/REST window), their `vdcram.v` 
 - Variant switches: `TAPE`, `SOCK_AUDIO`, `Z80`, `SID2`, `VDC64`, `ROM_P2`, `RAM_P2`, `ROM_CACHE`, `MONO`, `VDC_WHOLE`; negative-control defines `C128_MUT_ONEBANK`,
   `C128_MUT_FASTC64`, `KEYS_MUT_NOCBM`, `ROMC_MUT_*`.
 - VDC benches (S8, S9, T257 S4-S6): `sim/run_vkpeek.sh` (the read-back), `sim/run_vdc.sh` + `sim/vdc_model.py` (independent model from the 8563 programmer's reference), `sim/run_pixw.sh`,
-  `sim/run_vdcsw.sh` (T257 fault 5; needs the demo's data, never in the repository) and `sim/run_ruler.sh` (T257 fault 4; needs the real ROMs, local only).
+  `sim/run_techtech.sh` (T257 fault 5 reopened, the dot oracle of R25[3:0] per line), `sim/run_vdcsw.sh` (T257 fault 5; needs the demo's data, never in the repository) and `sim/run_ruler.sh` (T257 fault 4; needs the real ROMs, local only).
 
 No ROM byte is in this tree.
