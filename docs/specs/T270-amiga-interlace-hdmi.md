@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D12, D13: benches, units, reviews, Vivado pass (WNS +0.293 / +0.130); board S18 open
+Open (one line, as in the TODO table): D12, D13 built, Vivado pass; board S18/S21 pass (Alex 12-06), cores covered + S16 to confirm
 
 ---
 
@@ -345,4 +345,7 @@ Open questions (Alex, one at a time):
   `| Slice LUTs | 25635 | ... | 78.63 |`; A1200 `amiga1200_mono.timing.rpt: WNS 0.130 ns, TNS 0.000 ns, WHS 0.052 ns`, `| Slice LUTs | 26757 | ... | 82.08 |` (D11: 82.10 %).
   Board files (the run's `deliver-*` artifacts, over the D11 test cores, their folders keep the Kickstarts): `/SD/cores/amiga_madi.cor` (sha256 `a6cdb9f0bfff6c61...`),
   `/SD/cores/amiga1200_madi.cor` (sha256 `d77706a4fe9788a4...`).
-- **Open.** Board S18 (Alex: pointer fast, window dragged, text beside it sharp) and the three values of the Interlace row.
+- **Board S18 / S21, 2026-12-06 evening (Alex, `amiga_madi.cor` / `amiga1200_madi.cor` of run 47672608650).** Alex (translated): "Off makes no sense at all ..
+  those are not half pictures, you can hardly read the text. Weave = OK. Weave + motion = almost perfect. Let's leave it like that." Decision
+  (Alex, same message): the row keeps its three values and names (Off / Weave / Weave + motion fix) and the default Weave + motion fix.
+- **Open.** Which cores the board pass covers (S18 asks for both, A500 and A1200); S16 (a non-interlaced game as before) on the board.
