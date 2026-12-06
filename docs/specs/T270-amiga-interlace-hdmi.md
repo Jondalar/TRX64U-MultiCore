@@ -11,7 +11,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D6-D10 built, both cores; sims S10-S14 pass; Vivado and board S15/S16 open
+Open (one line, as in the TODO table): D6-D10 merged #253; board 12-06: text smeared while dragging; D11 (sprite = motion) building
 
 ---
 
