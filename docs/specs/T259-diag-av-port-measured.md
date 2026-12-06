@@ -1385,6 +1385,10 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   colour at 59.8 Hz; the bent picture and the File Browser foot fixed). Auto black and white at 50 Hz and NTSC in colour where expected.
 - ZX Next: 50 Hz fine; 60 Hz only through `REG 5,95` (Auto colour then); F3 by menu and by keyboard no change (D36, D37).
 - Atari 800 XL at NTSC: Auto black and white (D38), the top of the picture cut (D39).
+- ColecoVision, Defender, TI-99/4A (System Mode NTSC 60 Hz, Settings > Video 59.8 Hz on all three): Auto black and white, NTSC in colour,
+  and with NTSC the tube's raster is 50 Hz (tall picture, top and bottom cut; Defender's `CREDITS` line and TI BASIC's input line half cut).
+  The same as the Atari: the partial cores under the host hand the A/V port a 50 Hz raster at 60 Hz; the Apple IIe does not (D38 covers them).
+- S-Video round complete; composite next (Analog = S-Video, composite on R, D12). ZX Next test core of PR #255 posted to Rick 2026-12-06.
 - SuperCPU: Metal Dust crashed once on the return from the menu under NTSC. Not a finding: the title is PAL only and timing critical
   (Alex, 2026-12-06).
 
