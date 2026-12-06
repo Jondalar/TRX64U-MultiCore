@@ -10,8 +10,8 @@ area F1 Home
 area F3 Library
   tab 1 Browse
     browser Browse
-      filetype .rom: Load as system ROM image (72 KiB) | Set as 1541 ROM | Use as JiffyDOS C128 ROM | Use as JiffyDOS C64 ROM | Use as JiffyDOS 1541 ROM | Use as JiffyDOS 1581 ROM | Use as JiffyDOS 1571 ROM
-      filetype .bin: Use as JiffyDOS C128 ROM | Use as JiffyDOS C64 ROM | Use as JiffyDOS 1541 ROM | Use as JiffyDOS 1581 ROM | Use as JiffyDOS 1571 ROM
+      filetype .rom: Load as system ROM image (72 KiB) | Set as 1541 ROM | Use as JiffyDOS C128 ROM | Use as JiffyDOS C64 ROM | Use as JiffyDOS 1541 ROM | Use as JiffyDOS 1571 ROM | Use as JiffyDOS 1581 ROM
+      filetype .bin: Use as JiffyDOS C128 ROM | Use as JiffyDOS C64 ROM | Use as JiffyDOS 1541 ROM | Use as JiffyDOS 1571 ROM | Use as JiffyDOS 1581 ROM
       filetype .prg: Load | Load + run
       filetype .p00: Load | Load + run
       filetype .d64: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk | Browse Disk

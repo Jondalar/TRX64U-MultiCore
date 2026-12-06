@@ -1455,9 +1455,70 @@ int main()
                     CHECK(q->io.dm.rom() == (start_jiffy ? s71 : j71));
                     setrom(*q, 1, &q2);
                     CHECK(q->io.dm.rom() == j71);
+                    {   // T170 F4 S2: a refused file leaves the previous row value and the drive as they are
+                        const Bytes keep = q->io.dm.rom();
+                        CHECK_EQ(use("c128.use_jiffy_1571", "/usb0/kit/short.bin", &u), OPE_FAILED);
+                        CHECK_STR(q->st->text(q->st->find("JiffyDOS 1571 ROM")), "/usb0/kit/j71.bin");
+                        CHECK(q->io.dm.rom() == keep);
+                    }
                     CHECK_EQ(use("c128.use_jiffy_1571", "", &u), OPE_OK);                                    // cleared: the JiffyDOS 1541 ROM comes back (the 1541, pinned)
                     setrom(*q, 1, &q2);
                     CHECK_STR(ops_state(&q->c, "hw.drive_a"), "1541");
+                    delete (CbmDrive *)q->c.drive; q->c.drive = 0;
+                    delete q;
+                }
+            }
+            // T170 F4 B1/S1: the row survives a restart (a new rig on the stored .cfg), and clearing it gives a jiffydos_1571.bin of the roms folder back
+            {
+                Bytes s41 = pattern(5, 32768), s71 = pattern(9, 32768), j71 = pattern(11, 32768), jf = pattern(17, 32768);
+                for (int variant = 0; variant < 3; variant++) {                    // 0: JiffyDOS, 1: Standard with 1571.rom, 2: Standard without 1571.rom
+                    Rig *q = new Rig();
+                    q->io.dm.multi = true; q->io.dm.has1571 = true;
+                    q->image();
+                    if (variant != 2) q->fs.put("/usb0/roms/c128/1571.rom", s71);
+                    q->fs.put("/usb0/roms/c128/1541.rom", s41);
+                    q->fs.put("/usb0/kit/j71.bin", j71);
+                    if (variant == 0) q->set("ROM set", 1);
+                    CHECK(q->boot());
+                    OpIn in = in_str("path", "/usb0/kit/j71.bin");
+                    OpResult u;
+                    CHECK_EQ(ops_call(&q->c, "c128.use_jiffy_1571", &in, 1, &u), OPE_OK);
+                    Rig *n = new Rig();
+                    n->io.dm.multi = true; n->io.dm.has1571 = true;
+                    n->fs.files = q->fs.files; n->fs.names = q->fs.names;
+                    n->st->load();
+                    CHECK_STR(n->st->text(n->st->find("JiffyDOS 1571 ROM")), "/usb0/kit/j71.bin");
+                    if (variant == 0) n->set("ROM set", 1);
+                    CHECK(n->boot());
+                    CHECK_STR(ops_state(&n->c, "hw.drive_a"), variant == 2 ? "1541" : "1571");
+                    if (variant != 2) CHECK(n->io.dm.rom() == (variant == 0 ? j71 : s71));
+                    delete (CbmDrive *)n->c.drive; n->c.drive = 0;
+                    delete n;
+                    delete (CbmDrive *)q->c.drive; q->c.drive = 0;
+                    delete q;
+                }
+                {   // S1 and the nit: the folder's file comes back when the row is cleared, and a later folder put replaces the row's ROM
+                    Rig *q = new Rig();
+                    q->io.dm.multi = true; q->io.dm.has1571 = true;
+                    q->image();
+                    q->fs.put("/usb0/roms/c128/1571.rom", s71);
+                    q->fs.put("/usb0/roms/c128/jiffydos_1571.bin", jf);
+                    q->fs.put("/usb0/kit/j71.bin", j71);
+                    q->set("ROM set", 1);
+                    CHECK(q->boot());
+                    CHECK(q->io.dm.rom() == jf);
+                    OpResult u;
+                    OpIn in = in_str("path", "/usb0/kit/j71.bin");
+                    CHECK_EQ(ops_call(&q->c, "c128.use_jiffy_1571", &in, 1, &u), OPE_OK);
+                    CHECK(q->io.dm.rom() == j71);
+                    OpIn none = in_str("path", "");
+                    CHECK_EQ(ops_call(&q->c, "c128.use_jiffy_1571", &none, 1, &u), OPE_OK);
+                    CHECK(q->io.dm.rom() == jf);
+                    CHECK_EQ(ops_call(&q->c, "c128.use_jiffy_1571", &in, 1, &u), OPE_OK);
+                    OpIn pj = in_blob("data", jf.data(), (uint32_t)jf.size());
+                    CHECK_EQ(ops_call(&q->c, "c128.put_drive_rom_jiffy1571", &pj, 1, &u), OPE_OK);
+                    CHECK_EQ(ops_call(&q->c, "c128.use_jiffy_1571", &none, 1, &u), OPE_OK);        // the row no longer owns the ROM: nothing to take away
+                    CHECK(q->io.dm.rom() == jf);
                     delete (CbmDrive *)q->c.drive; q->c.drive = 0;
                     delete q;
                 }

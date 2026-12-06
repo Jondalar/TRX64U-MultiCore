@@ -67,6 +67,8 @@ struct C128State {
     uint8_t std[C128_ROM_BYTES];
     uint8_t jf[2 * IMG_PART];
     uint8_t jf1571_kit;                                 // T170 F4: the JiffyDOS 1571 ROM in d1571 came from the settings row (not from the roms folder)
+    uint32_t n_folder1571;                              // T170 F4: the jiffydos_1571.bin of the roms folder (0: none), kept apart so that clearing the row gives it back
+    uint8_t folder1571[DRIVE_ROM_MAX];
     DriveRomPick d1541, d1581, d1571;                   // d1571: T170 D10 (stock = 1571.rom, jiffy = jiffydos_1571.bin of the core's roms folder)
 };
 static const DriveRomKind kind1541 = { "drive.put_rom", "c128", "1541", false, true, true };
@@ -611,7 +613,9 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 enum { KIT_C128 = 0, KIT_C64, KIT_1541, KIT_1581, KIT_1571, KIT_N };
 #define KIT_MAX (2 * IMG_PART)
 static const char *const kit_key[KIT_N] = { KEY_JF_C128, KEY_JF_C64, KEY_JF_1541, KEY_JF_1581, KEY_JF_1571 };
-static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, OpOut &o);    // below, with the drive ROMs
+static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, bool row, OpOut &o);    // below, with the drive ROMs
+static void apply_drives(CoreCtx *c, char *msg, int msglen);
+static void drop_1571_row(C128State *s);
 
 static bool jf_basic_at4(const uint8_t *d)
 {
@@ -717,7 +721,9 @@ static const char *base_name(const char *p)
 }
 
 // The selection (the setting's operation, from the browser's file action and from the settings row's file selector): the file is checked when it is chosen
-// and refused with the reason; kept, its path is in the .cfg and the machine takes the file at its next start with ROM set JiffyDOS. "" clears it.
+// and refused with the reason; kept, its path is in the .cfg. The C128, C64, 1541 and 1581 files are taken at the next start with ROM set JiffyDOS; the 1571 file
+// is put into the drive at once (the ROM set still chooses which ROM runs; under Standard a JiffyDOS-only 1571 pins the 1541). A refused file changes nothing.
+// "" clears it (the 1571 then has the jiffydos_1571.bin of the roms folder again, if there is one).
 static int use_kit(CoreCtx *c, const OpArgs &a, int which, OpOut &o)
 {
     const char *path = a.s(0);
@@ -726,38 +732,43 @@ static int use_kit(CoreCtx *c, const OpArgs &a, int which, OpOut &o)
         snprintf(o.msg, o.msglen, "The settings are not loaded yet");
         return OPE_FAILED;
     }
+    static uint8_t buf[KIT_MAX];
+    uint32_t n = 0;
     if (path[0]) {
-        static uint8_t buf[KIT_MAX];
-        uint32_t n;
         char why[200];
         if (kit_read(c, which, path, buf, &n, why, sizeof(why))) {
             snprintf(o.msg, o.msglen, "%s: %s: %s", kit_key[which], base_name(path), why);
             return OPE_FAILED;
         }
     }
+    char prev[FS_PATH_MAX];
+    snprintf(prev, sizeof(prev), "%s", c->settings->text(idx));
     bool ok = c->settings->set_text(idx, path);
     if (strcmp(c->settings->text(idx), path) != 0) {
-        c->settings->set_text(idx, "");
+        c->settings->set_text(idx, prev);
         snprintf(o.msg, o.msglen, "%s: the path is too long to keep", kit_key[which]);
         return OPE_FAILED;
     }
-    if (which == KIT_1571 && path[0]) {                 // T170 F4: kept at once as the drive's JiffyDOS ROM, as the put of the roms folder does (the pin follows)
-        static uint8_t jbuf[KIT_MAX];
-        uint32_t jn = 0;
-        char why[200] = "";
-        if (kit_read(c, which, path, jbuf, &jn, why, sizeof(why)) || put_1571_bytes(c, jbuf, jn, true, o) != OPE_OK) {
-            c128_state(c)->jf1571_kit = 0;
-            snprintf(o.msg, o.msglen, "%s: %s: %s", kit_key[which], base_name(path), why[0] ? why : "the drive did not take the ROM");
-            return OPE_FAILED;
-        }
-        c128_state(c)->jf1571_kit = 1;
-    } else if (which == KIT_1571 && c128_state(c)->jf1571_kit) {      // cleared: the ROM the row gave goes (a jiffydos_1571.bin of the roms folder stays)
+    if (which == KIT_1571) {
         C128State *cs = c128_state(c);
-        cs->jf1571_kit = 0;
-        cs->d1571.n_jiffy = 0;
-        cs->d1571.applied = DR_NONE;
+        if (path[0]) {
+            if (put_1571_bytes(c, buf, n, true, true, o) != OPE_OK) {
+                c->settings->set_text(idx, prev);
+                char m[OP_MSG_MAX];
+                snprintf(m, sizeof(m), "%s: %s: %s", kit_key[which], base_name(path), o.msg[0] ? o.msg : "the drive did not take the ROM");
+                snprintf(o.msg, o.msglen, "%s", m);
+                return OPE_FAILED;
+            }
+            cs->jf1571_kit = 1;
+        } else {
+            drop_1571_row(cs);
+            char m[OP_MSG_MAX];
+            apply_drives(c, m, sizeof(m));
+        }
     }
-    if (path[0]) {
+    if (which == KIT_1571 && path[0]) {
+        snprintf(o.msg, o.msglen, "%s: %s selected, drive A runs it while the ROM set is JiffyDOS", kit_key[which], base_name(path));
+    } else if (path[0]) {
         rom_pick_msg(o.msg, o.msglen, kit_key[which], base_name(path), which == KIT_1541 ? rom_half_note(c, KEY_JF_1541, kind1541.what, c128_state(c)->d1541.n_stock, true) : "");
     } else {
         snprintf(o.msg, o.msglen, "%s: no file selected", kit_key[which]);
@@ -786,6 +797,48 @@ static void say(char *msg, int msglen, const char *a, const char *b, const char 
     }
 }
 
+// T170 F4: the settings row "JiffyDOS 1571 ROM" no longer gives the drive's JiffyDOS ROM: the jiffydos_1571.bin of the roms folder is back, if there is one.
+static void drop_1571_row(C128State *s)
+{
+    if (!s->jf1571_kit) {
+        return;
+    }
+    s->jf1571_kit = 0;
+    DriveRomPick &p = s->d1571;
+    memcpy(p.jiffy_rom, s->folder1571, s->n_folder1571);
+    p.n_jiffy = s->n_folder1571;
+    p.applied = DR_NONE;
+}
+// The row's file into the 1571's JiffyDOS ROM at a start (it is kept at once when the row is set, but a restart begins with the roms folder's file again). Read at
+// every ROM set, also Standard (there it pins the 1541 when the 1571 has no stock ROM, as before the restart). msg = 0: say nothing.
+static void load_1571_row(CoreCtx *c, char *msg, int msglen)
+{
+    C128State *s = c128_state(c);
+    static uint8_t buf[KIT_MAX];
+    char why[200];
+    uint32_t n = 0;
+    int idx = c->settings ? c->settings->find(KEY_JF_1571) : -1;
+    const char *path = idx >= 0 ? c->settings->text(idx) : "";
+    if (!path[0]) {
+        drop_1571_row(s);
+        return;
+    }
+    if (kit_read(c, KIT_1571, path, buf, &n, why, sizeof(why))) {
+        if (msg) {
+            say(msg, msglen, KEY_JF_1571, ": ", why);
+        }
+        drop_1571_row(s);
+        return;
+    }
+    DriveRomPick &p = s->d1571;
+    if (!s->jf1571_kit || p.n_jiffy != n || memcmp(p.jiffy_rom, buf, n) != 0) {
+        memcpy(p.jiffy_rom, buf, n);
+        p.n_jiffy = n;
+        p.applied = DR_NONE;
+    }
+    s->jf1571_kit = 1;
+}
+
 // The start with ROM set JiffyDOS: the selected files are read (the files are checked again, they may be gone or changed) into the kit's regions and the
 // drives' JiffyDOS ROMs. Nothing selected: one line. What is missing or refused is in `msg`; the C128 part is the one that is needed, without it the whole
 // image stays standard.
@@ -810,6 +863,9 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
             continue;
         }
         nsel++;
+        if (k == KIT_1571) {
+            continue;                                   // load_1571_row below (it runs under Standard too)
+        }
         if (kit_read(c, k, path[k], buf, &n[k], why, sizeof(why))) {
             say(msg, msglen, kit_key[k], ": ", why);
             continue;
@@ -828,8 +884,6 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
             changed |= keep_bytes(s->jf + off, buf, n[k]);
             c64ok = true;
             c64off = off;
-        } else if (k == KIT_1571) {
-            continue;                                   // kept by the row's operation, as the put of the roms folder is (use_kit)
         } else {
             DriveRomPick &p = k == KIT_1541 ? s->d1541 : s->d1581;
             if (p.n_jiffy != n[k] || memcmp(p.jiffy_rom, buf, n[k]) != 0) {
@@ -846,6 +900,7 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
             p.applied = DR_NONE;
         }
     }
+    load_1571_row(c, msg, msglen);
     if (c128ok != s->jf_c128 || c64ok != s->jf_c64 || (c64ok && c64off != s->jf_c64_off)) {
         changed = true;
     }
@@ -937,7 +992,7 @@ static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
 // T170 D8, D10: the 1571 ROMs are kept like the 1541's (stock 1571.rom and JiffyDOS jiffydos_1571.bin); the ROM set chooses, and the JiffyDOS 1571 ROM unpins the 1541
-static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, OpOut &o)
+static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, bool row, OpOut &o)
 {
     C128State *s = c128_state(c);
     if (!drive_pick_size_ok(kind1571, n)) {
@@ -948,6 +1003,13 @@ static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiff
     DriveRomPick &p = s->d1571;                         // the pin first: the pick's put then lands on the drive that will run it
     memcpy(is_jiffy ? p.jiffy_rom : p.stock, d, n);
     (is_jiffy ? p.n_jiffy : p.n_stock) = n;
+    if (is_jiffy) {
+        s->jf1571_kit = row ? 1 : 0;                    // the pick holds the row's ROM, or (a put of the roms folder) the folder's
+        if (!row) {
+            memcpy(s->folder1571, d, n);
+            s->n_folder1571 = n;
+        }
+    }
     p.applied = DR_NONE;
     prefer_1541(c, want_1541(s), m, sizeof(m));
     int rc = drive_pick_keep(c, p, kind1571, d, n, is_jiffy, s->romset == 1, o);
@@ -958,7 +1020,7 @@ static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiff
 }
 static int put_1571(CoreCtx *c, const OpArgs &a, OpOut &o, bool is_jiffy)
 {
-    return put_1571_bytes(c, a.p(0), a.len(0), is_jiffy, o);
+    return put_1571_bytes(c, a.p(0), a.len(0), is_jiffy, false, o);
 }
 static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_1571(c, a, o, false); }
 static int op_put_drive_jiffy1571(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_1571(c, a, o, true); }
@@ -982,6 +1044,8 @@ static int op_set_romset(CoreCtx *c, const OpArgs &a, OpOut &o)
     all[0] = 0;
     if (s->romset == 1) {
         load_kits(c, all, sizeof(all));
+    } else {
+        load_1571_row(c, 0, 0);
     }
     if (place(c, o.msg, o.msglen)) {
         return OPE_FAILED;
@@ -1215,8 +1279,8 @@ static const OpBind file_bind[] = { B_FILE("path") };
     { "Use as JiffyDOS C128 ROM", "c128.use_jiffy_c128", file_bind, 1, false, 0, 0 }, \
     { "Use as JiffyDOS C64 ROM",  "c128.use_jiffy_c64",  file_bind, 1, false, 0, 0 }, \
     { "Use as JiffyDOS 1541 ROM", "c128.use_jiffy_1541", file_bind, 1, false, 0, 0 }, \
-    { "Use as JiffyDOS 1581 ROM", "c128.use_jiffy_1581", file_bind, 1, false, 0, 0 }, \
-    { "Use as JiffyDOS 1571 ROM", "c128.use_jiffy_1571", file_bind, 1, false, 0, 0 }
+    { "Use as JiffyDOS 1571 ROM", "c128.use_jiffy_1571", file_bind, 1, false, 0, 0 }, \
+    { "Use as JiffyDOS 1581 ROM", "c128.use_jiffy_1581", file_bind, 1, false, 0, 0 }
 static const FileAction rom_actions[] = {
     { "Load as system ROM image (72 KiB)", "c128.load_rom", file_bind, 1, true, 0, 0 },
     { "Set as 1541 ROM", "c128.set_drive_rom", file_bind, 1, false, 0, 0 },

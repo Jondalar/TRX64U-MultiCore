@@ -626,12 +626,12 @@ ext = ".rom"
   op = "c128.use_jiffy_1541"
   bind = [ { arg = "path", file = true } ]
   [[filetype.action]]
-  label = "Use as JiffyDOS 1581 ROM"
-  op = "c128.use_jiffy_1581"
-  bind = [ { arg = "path", file = true } ]
-  [[filetype.action]]
   label = "Use as JiffyDOS 1571 ROM"
   op = "c128.use_jiffy_1571"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
+  label = "Use as JiffyDOS 1581 ROM"
+  op = "c128.use_jiffy_1581"
   bind = [ { arg = "path", file = true } ]
 
 [[filetype]]
@@ -649,12 +649,12 @@ ext = ".bin"
   op = "c128.use_jiffy_1541"
   bind = [ { arg = "path", file = true } ]
   [[filetype.action]]
-  label = "Use as JiffyDOS 1581 ROM"
-  op = "c128.use_jiffy_1581"
-  bind = [ { arg = "path", file = true } ]
-  [[filetype.action]]
   label = "Use as JiffyDOS 1571 ROM"
   op = "c128.use_jiffy_1571"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
+  label = "Use as JiffyDOS 1581 ROM"
+  op = "c128.use_jiffy_1581"
   bind = [ { arg = "path", file = true } ]
 
 [[filetype]]
