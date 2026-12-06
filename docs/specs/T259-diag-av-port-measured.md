@@ -395,7 +395,7 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   is acknowledged when its last word is taken; (2) the A1200 gets its own copy of `amiga_eport.v` (`cores/amiga1200/rtl/`, with its
   .diff): client A (the frame writer) passes straight through (`e_en = a_valid`, `a_ready = a_valid & e_rdy`), client B (the sector
   service) keeps its handshake and runs when A has nothing to send. Only the A1200 rebuilds; `cores/common/`, `host/` and the A500 stay
-  (the A500 has the same writer with half the words: not measured). Proof: bench `cores/amiga1200/sim/fbload` `run.sh 3 1 285 1`
+  (the A500 has the same writer with half the words: not measured; ported by D40, 2026-12-06). Proof: bench `cores/amiga1200/sim/fbload` `run.sh 3 1 285 1`
   (LOAD 3, A/V on, one frame): today 7 lines lost (FAIL), with the fix 0 lost and 0 bad words (PASS); Vivado A1200 routed with timing
   met; board: Spaceballs 2:36-2:42 with A/V at its default shows no stripe, `overruns` 0.
 
@@ -1478,3 +1478,9 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   `PASS tb_madi errors=0` (a1200 and a500, long and short line), `run_fbwin.sh` PASS, `run_sdc.sh a500` PASS (`tb_sdc errors=0`, both HDF modes: client B behind the new e_ port). `run_fbeq.sh` needs git history; not run.
   yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". The bench is in `ci/sims_excluded.txt` beside the A1200's `fbload` (about 12 min a run; by hand).
 - **Open:** Vivado A500 (routed, timing), the board part of S23 (an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes; the A1200 report #248 was the A1200), the interlaced worst case under load.
+- Review (2026-12-06, one agent): no blocking finding. It ran `sh cores/amiga/sim/run_fbeq.sh`: `PASS tb_fbeq errors=0` for both copies
+  (194,400 and 310,200 writes): the new writer emits the same (address, data) stream in the same order as the pre-T270 writer for a
+  non-interlaced picture. Not benched, argued by reading: client B (`amiga_sdc`, the SD service) behind a streaming client A on the
+  e_ port gets the clocks where `a_valid` is 0 (the FIFO empties between bursts, 90 words a 64 us line); a B command in P_ISSUE / P_READ
+  stalls A for tens of clocks at most, which the three-line queue absorbs. `cores/amiga1200/rtl/amiga_eport.v` is byte-identical to the
+  A500's now (empty `amiga_eport.diff`); the fork is kept so the A1200's sources do not move.
