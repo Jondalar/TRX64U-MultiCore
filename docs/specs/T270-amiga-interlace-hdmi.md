@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D12, D13 built, benches, units, review, ux-review pass; Vivado S16/S19, board S18 open
+Open (one line, as in the TODO table): D12, D13: benches, units, reviews, Vivado pass (WNS +0.293 / +0.130); board S18 open
 
 ---
 
@@ -341,4 +341,8 @@ Open questions (Alex, one at a time):
 - **Review before push (2026-12-06, agent):** no blocking finding (yosys `check -assert` clean on both `amiga_fb.v`, the three `.diff` files reproduce the A1200 files, mask polarity
   checked end to end into `app_wdf_mask`, dropped words keep the line/frame accounting). Fixed: the settings rows after `s[9]` go through `add()`, which traps when `g_settings` (15 rows, now full)
   would overflow; `amiga` 43 and `amiga1200` 26 test programs pass after it. To watch in the Vivado report: `sa` without `ram_style` (yosys infers block RAM), the paths from `k0` / `a_none` into `mk` and `q_corr`.
-- **Open.** Vivado (S16, S19), board S18.
+- **Vivado (branch run 47672608650, `11995c60`, 2026-12-06):** both cores route, timing met. A500 `amiga_mono.timing.rpt: WNS 0.293 ns, TNS 0.000 ns, WHS 0.052 ns`,
+  `| Slice LUTs | 25635 | ... | 78.63 |`; A1200 `amiga1200_mono.timing.rpt: WNS 0.130 ns, TNS 0.000 ns, WHS 0.052 ns`, `| Slice LUTs | 26757 | ... | 82.08 |` (D11: 82.10 %).
+  Board files (the run's `deliver-*` artifacts, over the D11 test cores, their folders keep the Kickstarts): `/SD/cores/amiga_madi.cor` (sha256 `a6cdb9f0bfff6c61...`),
+  `/SD/cores/amiga1200_madi.cor` (sha256 `d77706a4fe9788a4...`).
+- **Open.** Board S18 (Alex: pointer fast, window dragged, text beside it sharp) and the three values of the Interlace row.
