@@ -2124,7 +2124,7 @@ c128_act act (
 );
 
 c128_x x (
-  .clk(clk), .rst(rst), .warm(cpu_reset_i), .bus_en(x_bus_en),
+  .clk(clk), .vmode(vmode), .rst(rst), .warm(cpu_reset_i), .bus_en(x_bus_en),
   .vdc_cs(!vdc_cen), .vdc_we(vdc_we_a), .vdc_rs(vdc_rs), .vdc_din(vdc_din), .vdc_dout(vdc_dout),
   .vicie_cs(!vicie_cen), .vicie_we(vicie_we_a), .vicie_a0(vicie_a0), .vicie_din(vicie_din), .vicie_dout(vicie_dout),
   .k_sel(k_sel), .fast(c128_fast),
