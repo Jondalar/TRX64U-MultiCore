@@ -252,6 +252,7 @@
 2|zxnext_boardid|2400|sh cores/zxnext/sim/run.sh boardid boardid0 boardid2
 # T116 S2: the same for layer2_zxnext.v
 1|zxnext_pins|120|sh cores/zxnext/sim/run_pins.sh
+1|zxnext_keyhold|120|sh cores/zxnext/sim/run_keyhold.sh
 
 # T142 (Super Nintendo core, SNES_MiSTer's VHDL at bdcd33c5 as Verilog in cores/snes/gen, glue in cores/snes/trx): Verilator benches of cores/snes/sim. Programs of our own
 # (tools/snes_asm.py) and a boot ROM stub of our own for the S-SMP, no ROM, no game. `mem` runs the core twice: behind the caches (snes_mem.v) and behind a

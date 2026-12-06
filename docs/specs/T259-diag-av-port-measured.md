@@ -1384,3 +1384,34 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
 - Atari 800 XL at NTSC: Auto black and white (D38), the top of the picture cut (D39).
 - SuperCPU: Metal Dust crashed once on the return from the menu under NTSC. Not a finding: the title is PAL only and timing critical
   (Alex, 2026-12-06).
+
+### D36/D37 build (2026-12-06, on t259-zxn-1206)
+
+- **Cause of D36 checked in the code, as found.** `hotkeys_0 <= i_SPKEY_FUNCTION` and `hotkeys_1 <= hotkeys_0` are registers on `i_CLK_28_cep` (`gen/zxnext.v` n7421/n7422); the
+  toggles are `hotkeys_0[n] & ~hotkeys_1[n]` (n6125 F3 / `hotkey_5060`, n6148 F8 / `hotkey_cpu_speed`, n6152 F9 / `hotkey_m1`); `zxn_core.v` gives `r28` to that port and `r28`
+  stops with `.hold(hold_q | stall | sd_hold)`. A press that begins and ends inside a Freeze is never sampled. F8 takes the same path.
+- **Multiface (found, not changed):** `i_SPKEY_BUTTONS` (`{c64_restore, mf_btn}`) is not edge-sampled: the machine only returns it as the raw low bits of NextReg 0x10 (`n5586`).
+  The Multiface NMI is `hotkey_m1`, the F9 bit (bit 8) of `i_SPKEY_FUNCTION`; the app's `zxnext.nmi_m1` writes `ZXN_BUTTONS` (`mf_btn`), so it does not reach `hotkey_m1`.
+  The menu action "NMI: Multiface (M1 button)" therefore very likely does not raise an NMI. The fix is one line (the op writing bit 8 of the key register); open for Alex's decision
+  and a board look, not built.
+- **D36 built:** `cores/zxnext/trx/zxn_keyhold.v`, between the key register (`fkeys`) and `i_SPKEY_FUNCTION` in `zxn_core.v`. Per key the rising edge of the register bit is one press
+  (counted up to three while it waits); a press becomes a pulse of two `r28` enables high, then two low, so the machine's edge detect sees exactly one edge and the line is low again
+  before the next. While the machine is held no `r28` comes, the press waits and the pulse runs after the release. The app's 60 ms are unchanged. Our wrapper only; `rtl/zxnext.vhd`
+  and `gen/zxnext.v` untouched.
+- **S19 bench** `cores/zxnext/sim/tb_keyhold.v` (`sh cores/zxnext/sim/run_keyhold.sh`, iverilog; in `ci/sims.txt` tier 1): the machine's hotkey sampling modelled, `r28` one in four clocks
+  and gated off under hold. Builder, `trx64-sim-env:4`: `PASS keyhold: F3 toggles 5, F8 toggles 1, rate=1`. Cases: A press while running, 1 toggle; B press entirely inside the hold,
+  0 toggles during it and 1 after the release, none after that; C two presses under hold, 2 toggles; D a press that spans the release, 1 toggle; E F8 toggles its own bit once and
+  F3 stays. yosys `read_verilog -sv; hierarchy; proc`: no warning. The full machine under Verilator was not run with it. **Open:** board (the menu's "F3: 50 / 60 Hz" switches 50 to
+  60 Hz and back).
+- **D37 built:** the register MACHINE (0x0A5) already reports the machine's rate in b3 (`v5060`, the machine's `o_VIDEO_50_60`, set by NextReg 0x05 bit 2 and toggled by F3), so
+  no gateware change; `gateware.toml` names the field `hz60` (`ZXN_M_60HZ`). The app's service op (`zxnext.service`, the periodic hook the core's descriptor names, the same that
+  writes the clock) reads it and calls `picture_set_system` with NTSC 60 Hz or PAL 50 Hz at its first look and at every change of the bit; as D34 (1), a later choice in Settings >
+  Video stays until the machine changes its rate. The first look also sets the System Mode at core load from the machine's 50 Hz start, so a stored NTSC System Mode is PAL 50 Hz
+  after the start of a Next until the software sets 60 Hz (decided by D37: the machine's rate is the truth).
+- **S20 unit** (`cores/zxnext/app/tests/test_zxnext.cc`, group zxnext): the register bit 50 Hz at the first look gives PAL 50 Hz, the bit set gives NTSC 60 Hz and the Picture page
+  foot names "NTSC 60 Hz", the bit cleared gives PAL 50 Hz, a Settings > Video choice stays when the bit does not change. `test_zxnext: 127 checks, 0 failed`. **Open:** board
+  (`REG 5,95` gives the 60 Hz family on HDMI and about 60 Hz on the Picture page, `REG 5,91` the 50 Hz family).
+- **Frame lock to 50 Hz** (`zxnext.set_lock`, LOCK 0x0A2 b0 = `lock_off`, setting value On = 0): in `zxn_core.v` the 28 MHz step is `lock_off ? 1202590843 : v5060 ? 1202590843 : (timing
+  steps run 0.09 % to 2.7 % fast)`. 1202590843 / 2^32 x 100 MHz is 28.000 MHz, the nominal clock. At 60 Hz the lock does nothing: the machine runs on the nominal clock whether it is On
+  or Off, so its frame rate is the Next's own 60 Hz (not measured here), not trimmed to the host's. The lock trims the 50 Hz timings only. The setting's name says "to 50 Hz"; no 60 Hz
+  trim exists and none was invented.

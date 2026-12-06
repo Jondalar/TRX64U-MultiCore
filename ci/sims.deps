@@ -250,6 +250,7 @@ zxnext_freeze: @zxnrtl :(glob)cores/zxnext/sim/prog/freeze.*
 zxnext_audio: @zxnrtl :(glob)cores/zxnext/sim/prog/audio.*
 zxnext_boardid: @zxnrtl :(glob)cores/zxnext/sim/prog/boardid.*
 zxnext_pins: cores/zxnext/layer2_zxnext.v cores/zxnext/sim/run_pins.sh tools/check_layer2_pins.py cores/zxnext/mono/host/top.v
+zxnext_keyhold: cores/zxnext/trx/zxn_keyhold.v cores/zxnext/sim/tb_keyhold.v cores/zxnext/sim/run_keyhold.sh
 
 # T142: the SNES benches build snes_core under Verilator from cores/snes/gen (SNES_MiSTer's VHDL as Verilog, made by tools/snes_gen.py from rtl/), trx/ (our parts), with
 # tb_snes.v, the DDR2 model and the reference memory of cores/snes/sim; every bench assembles the programs its modes name with tools/snes_asm.py.

@@ -18,6 +18,7 @@
 #define ZXN_STATUS       ZXN_OFS(DRV_zxn_machine_status_ADDR)             // b0 in reset, b1 held (Freeze), b2 an SD image is mounted, b3 the card model is busy
 #define ZXN_ST_HELD      DRV_zxn_machine_status_held_MASK
 #define ZXN_MACHINE      ZXN_OFS(DRV_zxn_machine_machine_ADDR)            // b2:0 machine timing (000 48K, 010 128K, 011 +3, 100 Pentagon), b3 60 Hz, b5:4 CPU speed
+#define ZXN_M_60HZ       DRV_zxn_machine_machine_hz60_MASK
 #define ZXN_FRAMES       ZXN_OFS(DRV_zxn_machine_frames_ADDR)             // 16 bit
 #define ZXN_FB_LATEST    ZXN_OFS(DRV_zxn_video_fb_latest_ADDR)
 #define ZXN_FRAME_SEQ    ZXN_OFS(DRV_zxn_video_frame_seq_ADDR)
