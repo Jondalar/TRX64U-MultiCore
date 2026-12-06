@@ -5,6 +5,8 @@
 `timescale 1ns / 1ps
 module c128_x (
     input  wire        clk, rst, warm, bus_en,
+    input  wire  [1:0] vmode,                    // T257 D12: System Mode (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50): the VDC's 16 MHz dot enable is a fraction of this clock
+
     input  wire        vdc_cs, vdc_we, vdc_rs,
     input  wire  [7:0] vdc_din,
     output wire  [7:0] vdc_dout,
@@ -64,7 +66,7 @@ module c128_x (
 `endif
     vdc_top #(.RAM_ADDR_BITS(VBITS)) vdc (
         .version(1'b0), .ram64k(V64), .initRam(1'b1), .debug(1'b0),
-        .clk(clk), .enableBus(bus_en), .reset(rst), .ctl_reset(warm), .init(1'b0),
+        .clk(clk), .vmode(vmode), .enableBus(bus_en), .reset(rst), .ctl_reset(warm), .init(1'b0),
         .cs(vdc_cs), .rs(vdc_rs), .we(vdc_we), .db_in(vdc_din), .db_out(vdc_dout),
         .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .hps(hps), .hmode(hmode), .rgbi(vdc_rgbi), .ilace(vdc_il),
         .dbg_clk(vk_clk), .dbg_addr(vk_a), .dbg_ram(vk_ram_q), .dbg_reg(vk_reg_q));

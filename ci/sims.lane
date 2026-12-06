@@ -203,6 +203,7 @@ c128_pixw: large:c128
 c128_vdcil: large:c128
 c128_iltext: large:c128
 c128_vdcpos: large:c128
+c128_vdc16: large:c128
 c128_techtech: large:c128
 c128_vkpeek: large:c128
 c128_romc: large:c128

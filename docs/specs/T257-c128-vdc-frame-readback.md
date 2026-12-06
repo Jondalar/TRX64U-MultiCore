@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 (VDC at 16 MHz) to build
+Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 built, Vivado green (WNS +0.389), board open
 
 ---
 
@@ -82,6 +82,36 @@ Scenario: S10 the credits are complete
   Given the tree
   When  tools/check_c128_tree.py runs
   Then  it is ok and PROVENANCE.md names every block taken from eilers/c128Mega65
+
+Scenario: S13 a VDC line is as long as the chip's, in every System Mode (D12)
+  Given the VDC at R0 = 126 (127 characters of 8 dots) and a frame of 312 lines (R4 $26, R5 0, R9 7), System Mode PAL (31.527778 MHz), NTSC (32.725694), PAL-60 (32.765152), NTSC-50 (31.584821)
+  When  the clocks between two vsync edges and the dots (`vdc_ce`) in them are counted over a whole frame
+  Then  the dots are 312 x 127 x 8 = 316,992 and the clocks are 316,992 x f_sys / 16 MHz (a line 63.5 us) within one sys clock
+
+Scenario: S14 double width still halves the dot rate (D12)
+  Given the same frame with R25 bit 4 = 1
+  When  the dots and clocks of a whole frame are counted
+  Then  the dots are half of S13's and the clocks are the same within one sys clock (a dot is two 16 MHz periods)
+
+Scenario: S15 every VDC bench that passed still passes (D12)
+  Given the VDC at the new enable
+  When  run_vdc, run_vkpeek, run_regs are run
+  Then  every check passes; a bench that counts clocks per character has the expected value derived from 16 MHz (the line says which)
+
+Scenario: S16 the HDMI capture is as before (D12)
+  Given the frame writer behind the new enable
+  When  run_pixw, run_vdcpos, run_iltext, run_vdcil, run_techtech run
+  Then  640 dots a line, whole frames, the same buffer contents (checksums of run_vdcpos as before)
+
+Scenario: S17 the core builds (D12)
+  Given the core with the new enable
+  When  the pipeline builds large:c128
+  Then  route complete, WNS >= 0
+
+Scenario: S18 the demo's line is the chip's (D12)
+  Given Risen from Oblivion on the board
+  When  its start screen measures the cycles of a line, and the CREST tech-tech part runs
+  Then  the start screen says about 63.056 cycles a line (it said 64.0000) and the tech-tech does not lean
 ```
 
 ```gherkin
@@ -110,6 +140,12 @@ Scenario: S12 the picture sits where the VDC's syncs put it (fault 9, horizontal
 | S11 | fault 10 | woven rows exact | `cores/c128/sim/tb_c128_iltext.sv` via `run_iltext.sh` (cfg 0 Busted Boulders, cfg 1 Rogue) | `ci/sims.txt` tier 1 `c128_iltext` |
 | S12 | fault 9 | picture place | `cores/c128/sim/tb_c128_vdcpos.sv` via `run_vdcpos.sh` (cfg 0 NTSC, 1 PAL, 2 centred 40 columns, 3 plasma; 4 information) and `run_pixw.sh` / `run_vdcil.sh` unchanged | `c128_vdcpos`, `c128_pixw`, `c128_vdcil` |
 | S10 | P6 | credits | `python3 tools/check_c128_tree.py` (bench `c128_scan`) | lint / `c128_scan` |
+| S13 | D12 | line 63.5 us over a whole frame, four System Modes | `cores/c128/sim/tb_c128_vdc16.sv` via `run_vdc16.sh` (vmode 0-3) | `ci/sims.txt` tier 1 `c128_vdc16` |
+| S14 | D12 | double width at half rate | the same bench (R25 bit 4) | `c128_vdc16` |
+| S15 | D12 | existing VDC benches | `run_vdc.sh`, `run_vkpeek.sh`, `run_regs.sh` unchanged in code (values below in §5) | `c128_vdc`, `c128_vkpeek`, `c128_regs` |
+| S16 | D12 | capture as before | `run_pixw.sh`, `run_vdcpos.sh`, `run_iltext.sh`, `run_vdcil.sh`, `run_techtech.sh` | `c128_pixw`, `c128_vdcpos`, `c128_iltext`, `c128_vdcil`, `c128_techtech` |
+| S17 | D12 | routes, WNS >= 0 | the pipeline's `large:c128` job (the coordinator) | CI `bitstream` |
+| S18 | D12 | RFO start screen about 63.056 cycles a line; CREST tech-tech does not lean | board step, Alex (`c128.cor` of the branch + the demo) | board session |
 
 Negative controls: none (no flash, no persistence).
 
@@ -411,6 +447,45 @@ benches only, no RTL change):
 - **Vivado, branch run 47588290283 (2026-12-06), with `f1_col`: timing met.** `All user specified timing constraints are met.`, WNS `0.109`, WHS `0.016`;
   `| Slice LUTs | 26231 | ... | 80.46 |`, `| Slice | 8072 | ... | 99.04 |`, `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). The run itself went red
   in the host tests (`test_coremaint.cc:247 rows->n == 9`: the C128's ROM rows now include the 1571), fixed in the next commit.
+
+### 2026-12-06 (late): D12 built, the VDC's dot enable is 16.000 MHz (branch `t257-vdc16`; benches only, no Vivado, no board)
+- **Before the code: who consumes the VDC enable.** Read in `vdc/*.sv`, `c128_x.v`, `c64_top_c128.v`, `layer2_c128.v`, `c128_pixw.v`. The enable is `vdc_top.sv` `enable` (a register, one clock wide); `pixel_ce` is it delayed by one clock together with `rgbi`, `active_h/v`.
+
+  | Signal | Consumer | What it needs | What D12 gives |
+  |---|---|---|---|
+  | `enable` | `vdc_signals_h/v.sv`, `vdc_signals.sv`, `vdc_video.sv`, `vdc_top.sv` `hss_l`: every counter and state (`pixel`, `col`, `row`, syncs, blink, cursor, `newCol`/`endCol`, `bitmap`) moves only `if (enable)` | nothing about spacing: one step per strobe; the registered state holds between strobes | a dot every 1.97 clocks on average (PAL), spacing 1 or 2; nothing counts clocks between strobes |
+  | `enable` with `newCol` / `endCol` | `vdc_ramiface.sv`: a RAM read is issued at the strobe that ends the first dot of a column (`ram_rd`, `ram_addr` registers), the byte is taken at the strobe that ends the last dot (`ram_do`) | the block RAM answers two clocks after the address register changes: the two strobes must be at least 2 clocks apart = `cth` (R22[7:4]) strobes, so `cth >= 2` (3-dot cells and wider) is safe at spacing 1; `cth` 0/1 would read a stale byte in about 3 % of the columns (before: always 2 clocks apart, safe) | no real program has a cell narrower than 5 dots; the limit is noted here, not coded |
+  | `enableBus`, `cs`, `we` | `vdc_top.sv`, `vdc_ramiface.sv` CPU side: register write, R31 read/write, R30 fill/copy start, busy (`cpuAction`), status bit 7 | the CPU's 1 MHz bus strobe, not the dot enable; the block fill/copy does one RAM access per column (strobe `endCol`/`newCol`) | busy per byte is a column = 8 dots = 15.8 clocks instead of 16.0 x 2: the 80-byte copy is 2,663 clocks (was 2,694) |
+  | `ram_rd`, `ram_we`, `reg_*` writes | all on `clk`, one clock wide, not tied to the enable | none | unchanged |
+  | `f1_acc` / `f1_col` (vsync column), `vs_d`, `hs_d`, `vmid` (field flag) | `vdc_signals.sv`, `vdc_top.sv`, on `clk` | edge detectors on syncs that last many dots | unchanged |
+  | cursor (`vdc_signals_v.sv`, `if (lineStart)` outside the enable) | `cursorSet`/`cursorReset` are taken on the enable clock (the last clock of the `lineStart` window) and applied on every clock of the window; a reset left from a `cs == ce` line is applied on the next line's first clock, which with a 1-clock window is the same clock, before any new set | none: the same result | unchanged (window 1 or 2 clocks instead of 2); the one-line cursor (R10 = R11) is not benched at spacing 1 (review 2026-12-06) |
+  | `reg_dbl` | `enable <= ... & (~reg_dbl | ftog)`; `pixel`/`ps` rules in `vdc_signals_h.sv` | half the dot rate in double width (the old `clkdiv[1]` gate: every fourth clock) | every second strobe of the accumulator: spacing 3 or 4 (PAL), 4 or 5 (NTSC); the double-width rules are untouched |
+  | `pixel_ce` = `vdc_ce` | `c128_x.v` window (`always @(posedge clk) if (vdc_ce)`), `layer2_c128.v:764` `dotst = vdc_ce && c64_ce && rg_vdc_en` into `c128_pixw.v` (everything on `dotst`), `c128_rgbi.v` (combinational) | one `rgbi` per strobe, the strobe aligned with the new `rgbi` | one dot per strobe whatever the spacing; the ui_clk side of `c128_pixw` works per line (a line 63.5 us, was 64.5 us: still 160 words in far less) |
+  | `vmode` | new: `c128_x` port from `c64_top_c128.v` `vmode` (the registered `vm` of `c64_core_c128.v`, the System Mode in use) | the dot rate needs the clock: 16 MHz / f_sys | per mode below |
+
+- **The accumulator** (`vdc_top.sv`, replaces `clkdiv`): `facc` 14 bit, `fsum = facc + N`, `ffire = fsum >= D`, `facc <= ffire ? fsum - D : fsum`, `enable <= ffire & (~reg_dbl | ftog)` with `ftog` toggling on every fire. An exact rational: over any P fires the clocks are P x D / N within one clock (a strobe is a fire, so the difference between two strobes' clocks is floor or ceil of the exact one). The constants are 16 MHz / f_sys, f_sys = 50 MHz x M / (D0 x O0) from `host/mode_ctl.v`'s DRP table, not assumed:
+
+  | System Mode | f_sys (mode_ctl.v: D / M / O0) | N / D | clocks per dot | spacing | jitter |
+  |---|---|---|---|---|---|
+  | 0 PAL | 31,527,778 Hz (3 / 56.75 / 30) | 576 / 1135 | 1.9705 | 1 or 2 | 1 in 34 intervals is 1 clock, the rest 2 |
+  | 1 NTSC | 32,725,694 Hz (3 / 47.125 / 24) | 4608 / 9425 | 2.0455 | 2 or 3 | 1 in 22 is 3 |
+  | 2 PAL-60 | 32,765,152 Hz (3 / 43.25 / 22) | 2112 / 4325 | 2.0478 | 2 or 3 | 1 in 21 is 3 |
+  | 3 NTSC-50 | 31,584,821 Hz (2 / 35.375 / 28) | 3584 / 7075 | 1.9741 | 1 or 2 | 1 in 39 is 1 |
+
+  A mode change restarts the accumulator (`vm_q != vmode`); the machine is halted then (`mode_ctl.v` steps 1-6). The accumulator is not tied to the bus strobe: as before the dot grid and the CPU's 1 MHz strobe have no fixed phase.
+- **Why a strobe less than two clocks apart is unavoidable and harmless.** 16 MHz is above sys_clk / 2 at PAL (15.76) and NTSC-50 (15.79): a strobe every second clock can never reach it, so at those two modes some strobes are one clock apart; every consumer above steps on a strobe and keeps its state between them, the only two-clock dependence is the RAM read of `vdc_ramiface.sv` (cells of `cth >= 2` are safe). The jitter is at most one clock (31.7 ns, half a dot) against an ideal 16 MHz grid, and the CPU's accesses are 1 us apart. The pixel stream is per strobe, so the picture is the same dot for dot (the checksums of `run_vdcpos` are unchanged).
+- **Cost (estimate, not synthesised):** `facc` 14 FF, `ftog`, `vm_q` 2, `enable` (was there): 17 FF new, minus `clkdiv` 2; the 15-bit add, the 15-bit compare and the 14-bit subtract with constants selected by `vmode`: about 45 LUT (3-4 CARRY4); no BRAM, no DSP. Timing: one adder, one comparator and one subtractor in a chain of about 4 carry blocks from `facc` back to `facc`, constants from a 4-way selection of a 2-bit input, at 31.5-32.8 MHz: no critical path expected.
+- **Benches (Mac, verilator, `nice -n 15`, one at a time; no Vivado, no board).** New `sim/tb_c128_vdc16.sv` + `run_vdc16.sh` (`ci/sims.txt|deps|lane` `c128_vdc16`, tier 1, lane `large:c128`): R0 = 126, R4 $26, R5 0, R9 7 = 312 lines; the dot strobes, hsync edges and sys clocks between two vsync edges over three whole frames, per System Mode and in double width; `OLD_TREE=<dir with the tree before D12> sh run_vdc16.sh` builds the same bench against the old RTL (`-DOLD_RTL`: no `vmode` port).
+  - **Before (old RTL, PAL, one frame; the other modes are the same RTL, the bench's N/D is the mode's):** `312 lines, 316992 dots, 633984 sys clocks (exact 624628.333)`, `a line (frame 3): 2032 sys clocks = 64.450 us`, spacing of the strobes `2..2`, `FAILED tb_c128_vdc16 vmode 0 dbl 0 (3)`. A line of R0 = 126 at 16.000 MHz is 63.5 us: the old line was 1.5 % long (64.450 / 63.5 = 1.015), 2032 clocks where the chip's is 2002.
+  - **After (all eight runs `PASS`):** PAL `312 lines, 316992 dots, 624628 sys clocks (exact 624628.333), difference 192 / 576 clock`, `a line: 2002 sys clocks = 63.499 us`, spacing `1..2`; NTSC `a line: 2078 sys clocks = 63.499 us`, spacing `2..3`; PAL-60 `649143 sys clocks (exact 649143.181), a line 2080 sys clocks = 63.500 us`, `2..3`; NTSC-50 `625758 / 625759 sys clocks (exact 625758.482), a line 2005 sys clocks = 63.499 us`, `1..2`. The difference is below one clock (the line's last column) in every frame of every mode: `PASS run_vdc16` (S13).
+  - **Double width (S14):** the geometry gives `312 lines, 277368 dots` (889 strobes a line: 7 per character, the existing double-width rule, which also holds before D12); the clocks are dots x 2 x f_sys / 16 MHz within one clock in all four modes (PAL `1093100` against `1093099.583`; spacing `3..4`; NTSC `4..5`). The line is 111.1 us: whether that equals the chip's double-width line was not measured (existing rule, not changed here).
+  - **Existing benches (S15, S16), the code of every bench unchanged except `.vmode(2'd0)` on the `c128_x` instance (PAL):** `PASS run_vdc` (12 tests; 53, 2 x 9, 101, 304 checks), `PASS run_vkpeek` (33 checks), `PASS run_regs`, `PASS run_pixw` (`bitmap: 6 woven pictures checked, field 0 mismatches 0, field 1 mismatches 0`, `narrow plasma 56 x 24: 192 lines of 448 dots`, every `no late line (overruns == 0)`), `PASS run_vdcpos` (cfg 0-4: checksums `be33f5c5`, `be33f5c5`, `f59e29c5`, `deea45c5`, `9436b9c5`, **the same as before D12: the buffer is byte for byte what it was**), `PASS run_iltext` (480 and 400 rows exact), `PASS run_vdcil` (`0 of 480 rows are not the expected line` in every picture), `PASS run_techtech` (hss 7, 0, 3, 8-14). `run_vdcsw` SKIPs without the demo's data; `run_vdcreset` needs the real ROMs: neither run.
+  - **Expected values that changed: none had to.** `vdc_model.py` bounds the busy time of a block as `cnt x 8 .. cnt x 128 + 4000` clocks, wide enough for both rates; no bench counts an exact clocks-per-character. What moved is the measurement of fault 8 (`run_vdc` tests 11, 12, builder: before 2,694..2,818 clocks an 80-byte copy, 7,871..7,995 with the display on; Mac, after): `2663` (177 of 300 blocks), `2694`, `2725`, `2756`; display on `7747..7995` = 84.5 CPU cycles an 80 bytes (was 85.5-89.5; the 31-clock steps are the bench's status poll).
+  - Lint: `verilator --lint-only -Wall -DVDC_WHOLE -DVDC64 c128_x.v vdc/*.sv`: no IMPLICIT, no WIDTH on the new lines (PROCASSINIT as for the existing initialised registers). Yosys cannot read `vdc_top.sv` (as noted at fault 5).
+- **Files:** `vdc/vdc_top.sv` (accumulator, input `vmode`), `c128_x.v` (port `vmode`), `c64_top_c128.v` (`.vmode(vmode)`), the eight benches' `c128_x` instances (`.vmode(2'd0)`), `sim/tb_c128_vdc16.sv`, `sim/run_vdc16.sh`, `ci/sims.txt|deps|lane`, `cores/c128/PROVENANCE.md` (the VDC edit), this spec, `TODO.md`.
+- **Review before push (2026-12-06, agent):** no blocking finding. Checked: the four N/D exact against `host/mode_ctl.v`, `facc` never overflows; every VDC state element steps only on the enable, so back-to-back strobes are safe except the VRAM read (`cth >= 2`, as above); `rgbi` and `pixel_ce` are registered on the same edge, so `c128_pixw` takes a valid dot at spacing 1; `vmode` is the registered `vm` and changes in step with the VIC restart; no new path into the enable net. `run_vdc16` (8 runs) and `run_vdcpos` PASS, checksums unchanged. Fixed: `run_vdc16.sh` builds an `OLD_TREE` into its own directory and its header names the variable it reads; the `vmode` comment of `vdc_top.sv` and the cursor row of the table above say what the code does. Open (not D12): a double-width line here is 1.75 x the normal one (a cell is `cth` strobes, `vdc_signals_h.sv:60-80`); the chip is believed to give 2 x; not changed.
+- **Vivado (S17, branch run 47702693147, `29758f12e`, 2026-12-06):** green. `c128_mono.timing.rpt: WNS 0.389 ns, TNS 0.000 ns, WHS 0.019 ns`; `c128_mono.utilization.rpt: | Slice LUTs | 26594 | 0 | 0 | 32600 | 81.58 |` (run 47667250099 of fault 5: 26299, 80.67 %; the difference includes what integration took in since). S17 PASS; the board (S18) is open.
+- **Open / next:** (1) Vivado (S17: the coordinator, pipeline `large:c128`; the last run was 80.67 % LUT, WNS +0.076; the change adds about 45 LUT and 17 FF on a 99 % Slice core, routing by luck above 80 %); (2) the board (S18, Alex: RFO's start screen about 63.056 cycles a line, the CREST tech-tech part does not lean); (3) every host or core that instantiates `c128_x` besides `c64_top_c128.v` needs `.vmode` (the benches done; `tools/mk_tb_ports.py` output `tb_c128_inst*.vh` is for the whole core's `c64_core_c128`, whose ports did not change); (4) cells of fewer than 3 dots (R22[7:4] < 2) are outside what the RAM read allows at one-clock spacing (table above).
 
 ## Questions only Alex can answer (one at a time)
 

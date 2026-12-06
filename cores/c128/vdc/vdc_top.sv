@@ -15,6 +15,7 @@ module vdc_top #(
 	input          debug,     // 1=enable debug video output
 
 	input          clk,
+	input    [1:0] vmode,     // T257 D12: System Mode (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50), selects the 16 MHz divider of the dot enable
 	input          enableBus,
 	input          reset,
 	input          ctl_reset,
@@ -47,7 +48,7 @@ module vdc_top #(
 	output reg [7:0] dbg_reg    // the register selected by dbg_addr[5:0], one dbg_clk after dbg_addr is stable
 );
 
-reg enable;
+reg enable = 1'b0;
 // These enables describe the registered RGBI pixel, including double width
 // modes. Export display bounds instead of guessing them from sync timings.
 always @(posedge clk) begin
@@ -60,11 +61,35 @@ always @(posedge clk) begin
 		active_v <= vVisible;
 	end
 end
+// T257 D12: the dot enable is 16.000 MHz, the chip's dot clock, by an exact rational accumulator on the machine clock: a dot every f_sys / 16 MHz clocks, i.e.
+// every 1 or 2 clocks at PAL (31.5278 MHz: 1.9705), 2 or 3 at NTSC (2.0454). Per System Mode, N / D = 16 MHz / f_sys with f_sys = 50 MHz x M / (3 x O0) from
+// host/mode_ctl.v (PAL M 56.75 D 3 O 30, NTSC 47.125 / 3 / 24, PAL-60 43.25 / 3 / 22, NTSC-50 35.375 / 2 / 28), reduced:
+//   0 PAL 576 / 1135   1 NTSC 4608 / 9425   2 PAL-60 2112 / 4325   3 NTSC-50 3584 / 7075
+// (before: every second clock, 15.764 MHz at PAL). Double width keeps half the dot rate (every second dot of the accumulator). A change of System Mode restarts the
+// accumulator; vmode is the machine's registered System Mode, which changes on the first ce clock after the clock gate reopens on the new clock, in step
+// with the VIC's restart (c64_core_c128.v `vm`).
+reg [1:0]  vm_q = 2'd0;
+reg [13:0] facc = 14'd0;
+reg        ftog = 1'b0;
+reg [13:0] fn, fd;
+always @* case (vmode)
+	2'd1:    begin fn = 14'd4608; fd = 14'd9425; end
+	2'd2:    begin fn = 14'd2112; fd = 14'd4325; end
+	2'd3:    begin fn = 14'd3584; fd = 14'd7075; end
+	default: begin fn = 14'd576;  fd = 14'd1135; end
+endcase
+wire [14:0] fsum  = {1'b0, facc} + {1'b0, fn};
+wire        ffire = fsum >= {1'b0, fd};
 always @(posedge clk) begin
-	reg [1:0] clkdiv = 0;
-
-	clkdiv <= clkdiv + 1'd1;
-	enable <= ~(reg_dbl & clkdiv[1]) & clkdiv[0];
+	vm_q <= vmode;
+	if (vm_q != vmode) begin
+		facc <= 14'd0; ftog <= 1'b0; enable <= 1'b0;
+	end
+	else begin
+		facc   <= ffire ? 14'(fsum - {1'b0, fd}) : 14'(fsum);
+		if (ffire) ftog <= ~ftog;
+		enable <= ffire & (~reg_dbl | ftog);
+	end
 end
 
 // Register file
