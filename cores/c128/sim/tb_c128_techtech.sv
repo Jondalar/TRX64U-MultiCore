@@ -2,11 +2,14 @@
 // of the host's e_ port, a synthetic font only: character $40 has ONE white dot, bit 7 of every font line, the screen is filled with it, so a row of the picture is a white dot every 8
 // dots on the dark green background (R26). The standard PAL screen (R0 $7F R1 80 R2 $66 R4 $26 R7 $20, R27 0), text mode with attributes. A bus process writes R25 = $40 | h after
 // every hsync of the VDC (the way the demo writes it once per line); the captured rows (rows 2y of the 400, source line y in rows 2y, 2y+1) are read back from the DDR2 model.
-// The window's left edge is the first line's (decided once per frame), so a line with the scroll h has its first white dot at x = (h - h0) mod 8, h0 = the scroll of the frame's
-// first line: a picture that starts earlier than the window is cut at the left, one that starts later has dots in front of it, as on a monitor.
+// The window's left edge is the earliest start of any line of the frame before (decided once per frame), so a line with the scroll h is placed at its own offset from the hss = 0 start:
+// its first white dot is at x = h, whatever the frame's first line has (VICE and the chip place every line against the sync, a fixed reference).
 //   +hss=K   R25[3:0] = K for the whole frame, K = 0..7: every row's first white dot is at x = 0 (the character grid on the window's left edge for every R25 value, T113 D1; the
-//            screen is where it was captured before: the checksum of K = 7 is the one of the older tree), and the rows are identical.
-//   +hss=8   the sweep: h = 0, 1, ... 7, 0 ... one value per line: line 0's first white dot is at x = 0, and it goes up by exactly one dot per line (mod 8), all 8 phases occur.
+//            screen is where it was captured before: the checksum is the one of the older tree), and the rows are identical.
+//   +hss=8   the sweep: h = 0, 1, ... 7, 0 ... one value per line: in the last frame the first white dot goes up by one dot per line (mod 8), all 8 phases, and every line's first
+//            white dot is at x = its own R25[3:0] (the value the VDC drew the line with, read from the bench's shadow of the VDC's hss_l).
+//   +hss=9   the sweep again, but every frame starts at another phase (the writer adds 3 per frame): in each of the reported frames 5..8 every line's first white dot is at x = its own
+//            R25[3:0] (the same x for the same h in every frame: the picture does not jump sideways from frame to frame).
 // Result: `PASS tb_c128_techtech` / `FAILED`.
 `timescale 1ns / 1ps
 module tb_c128_techtech;
@@ -64,16 +67,18 @@ module tb_c128_techtech;
     localparam integer FS = 640 * 240;
     reg [3:0] sh [0:4*FS-1];
     integer scnt [0:3];
+    reg [3:0] hsh [0:4*240-1];
     always @(posedge clk) if (ce && wr_en) begin
         if (av && !av_prev) begin vf = vf + 1; sln = -1; scnt[vf % 4] = 0; end
         if (av) begin
-            if (ah && !ah_prev) begin sln = sln + 1; sxx = 0; scnt[vf % 4] = sln + 1; end
+            if (ah && !ah_prev) begin sln = sln + 1; sxx = 0; scnt[vf % 4] = sln + 1; if (sln < 240) hsh[(vf % 4) * 240 + sln] = dut.vdc.hss_l; end
             if (ah && sln >= 0 && sln < 240 && sxx < 640) sh[(vf % 4) * FS + sln * 640 + sxx] = rgbi;
             if (ah) sxx = sxx + 1;
         end
         av_prev <= av; ah_prev <= ah;
     end
 
+    integer hss = 7;
     integer nrep = 0, fails = 0;
     reg armed = 1'b0;
     integer want_rep = 8;
@@ -82,6 +87,12 @@ module tb_c128_techtech;
     always @(frame_tgl) if (armed) begin
         nrep = nrep + 1;
         if (nrep == want_rep) begin got_fr = vf; got_latest = latest; end
+        if (hss == 9 && nrep >= 5 && nrep <= 8) begin
+            repeat (3000) @(posedge clk);             // the DDR2 model has taken the last line by then; the next report is a frame away
+            truth(latest[1:0], vf, 1);
+            $display("     frame report %0d (buffer %0d, VDC frame %0d): line 0 has R25[3:0] = %0d, %0d of 200 lines are not at x = their R25[3:0]", nrep, latest[1:0], vf, hsh[(vf % 4) * 240], tbad);
+            if (tbad != 0) fails = fails + 1;
+        end
     end
 
     task automatic set_ua(input [15:0] a); begin wr_reg(8'd18, a[15:8]); wr_reg(8'd19, a[7:0]); end endtask
@@ -139,6 +150,19 @@ module tb_c128_techtech;
         end
     endtask
 
+    // every source line's first white dot against the R25[3:0] the VDC drew the line with (shadow hsh of frame fr): the dot is at x = R25[3:0]
+    integer tbad, ty, tx, tc;
+    task automatic truth(input integer b, input integer fr, input integer dummy);
+        begin
+            tbad = 0;
+            for (ty = 0; ty < 200; ty = ty + 1) begin
+                tx = -1;
+                for (tc = 0; tc < 16 && tx < 0; tc = tc + 1) if (pixel_of(b, 2 * ty, tc) == 16'hFFFF) tx = tc;
+                if (tx != hsh[(fr % 4) * 240 + ty]) tbad = tbad + 1;
+            end
+        end
+    endtask
+
     task automatic check(input ok, input [8*120-1:0] what);
         begin
             if (ok) $display("ok   %0s", what);
@@ -146,18 +170,20 @@ module tb_c128_techtech;
         end
     endtask
 
-    integer hss, n, hc, wn, x0, nbad, nphase, ln_ok, y;
+    integer n, hc, wn, x0, nbad, nphase, ln_ok, y;
     reg [7:0] seen;
     reg [2:0] hr_prev, hr;
     integer first_x [0:199];
     reg writing = 1'b0;
+    integer fcnt = 0;
+    always @(posedge dut.sy_v) fcnt = fcnt + 1;
     // once per line: after every rise of the VDC's hsync, R25[3:0]
     initial begin
         hc = 0;
         wait (writing);
         forever begin
             @(posedge dut.sy_h);
-            wr_reg(8'd25, 8'h40 | ((hss == 8 ? hc : hss) & 7));
+            wr_reg(8'd25, 8'h40 | ((hss == 8 ? hc : hss == 9 ? hc + 3 * fcnt : hss) & 7));
             hc = hc + 1;
         end
     end
@@ -195,7 +221,9 @@ module tb_c128_techtech;
             for (c = 0; c < 16 && x0 < 0; c = c + 1) if (pixel_of(got_latest[1:0], 2 * y, c) == 16'hFFFF) x0 = c;
             first_x[y] = x0;
         end
-        if (hss < 8) begin
+        if (hss == 9) begin
+            check(nrep >= 8, "four frames were checked above");
+        end else if (hss < 8) begin
             for (y = 0; y < 200; y = y + 1) if (first_x[y] != 0) begin
                 if (nbad == 0) $display("     line %0d: first white dot at %0d, expected 0", y, first_x[y]);
                 nbad = nbad + 1;
@@ -213,7 +241,8 @@ module tb_c128_techtech;
                     end
                 end
             end
-            if (first_x[0] != 0) begin nbad = nbad + 1; $display("     line 0: first white dot at %0d, expected 0", first_x[0]); end
+            truth(got_latest[1:0], got_fr, 0);
+            if (tbad != 0) begin nbad = nbad + 1; $display("     %0d of 200 lines are not at x = their R25[3:0]", tbad); end
             nphase = seen[0] + seen[1] + seen[2] + seen[3] + seen[4] + seen[5] + seen[6] + seen[7];
             $display("     sweep: %0d bad steps of 198, %0d of 8 phases seen, lines 0..9 first dots: %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d", nbad, nphase,
                 first_x[0], first_x[1], first_x[2], first_x[3], first_x[4], first_x[5], first_x[6], first_x[7], first_x[8], first_x[9]);
