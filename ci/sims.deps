@@ -173,6 +173,7 @@ amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
 amiga_fbstall: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
+amiga_madi: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh
 c64u_sock: cores/c64u host/i2s_out.v

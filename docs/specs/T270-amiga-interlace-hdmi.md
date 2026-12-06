@@ -1,7 +1,7 @@
 # T270 — An interlaced Amiga screen stands still on HDMI: the frame writer weaves the two fields into one buffer (both Amiga cores)
 
 **Status:** IN PROGRESS. D1 (weave per field pair) was built under T259 D30 (2026-12-01), always on, without the row of D3/D4. The
-motion-adaptive weave (D6-D10) was decided on 2026-12-05 and is in build.
+motion-adaptive weave (D6-D10) was decided on 2026-12-05 and is built in both cores (branch `t270-madi`, §5); Vivado and the board (S15, S16) are open.
 **Repo:** TRX64U-MultiCore — the frame writer and the register block of both Amiga cores (`cores/amiga/rtl/trx/`, `cores/amiga1200/rtl/`),
 their `gateware.toml`, `desc.toml` and C descriptor tables. No host change, no `coreapp/` change.
 **Number:** T270 (TODO.md table; T268 is taken on another branch).
@@ -11,7 +11,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Weave built (T259 D30); D6-D10 motion-adaptive weave (moving pointer doubled, 12-05) in build, both cores
+Open (one line, as in the TODO table): D6-D10 built, both cores; sims S10-S14 pass; Vivado and board S15/S16 open
 
 ---
 
@@ -62,10 +62,10 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S7 | P4 | `frame_done_o` toggles once per field in a woven screen too (S3's bench); Workbench interlaced with Frame follow On keeps picture and sound | `run_lace.sh`; board | sims, board |
 | S8 | P5 | The row is on F5 Video of both cores, stored, applied at once (no reset); desc.toml and the C table agree | `test_descgen` of both apps; ue2emu picture, ux-review | units, ue2emu |
 | S9 | P6 | Both cores route, WNS >= 0 | CI `large:amiga`, `large:amiga1200` report lines | CI |
-| S10 | P2 (D6) | A still woven screen (two synthetic fields, every line its own colour, one-pixel lines in one field only), the same pair three times: from the second pair on, the buffer holds exactly the weave of D1 (no row rewritten, no extra write) | `tb_fbweave` extended, both copies | sims |
-| S11 | P2 (D6) | A block of 16 x 8 pixels at a new x in every field (a moving pointer): after the pair, the rows of the first field show no pixel of the block at the first field's place; the block stands at the second field's place on both row parities (rows of the first field = mean of the two second-field lines around them); the rows away from it are the weave, unchanged | `tb_fbweave` extended, both copies | sims |
-| S12 | P2 (D6) | The block stops: from the pair after it stopped, the buffer is the plain weave again (block at full height, nothing interpolated) | `tb_fbweave` extended | sims |
-| S13 | P3 (D6) | lace 0: the (address, data) stream of `amiga_fb` is the same as before the change on the same stimulus (doubled rows, no extra write) | `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies | sims |
+| S10 | P2 (D6) | A still woven screen (two synthetic fields, every line its own colour, one-pixel lines in one field only), the same pair three times: from the second pair on, the buffer holds exactly the weave of D1 (no row rewritten, no extra write) | `tb_fbweave` extended, both copies | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
+| S11 | P2 (D6) | A block of 16 x 8 pixels at a new x in every field (a moving pointer): after the pair, the rows of the first field show no pixel of the block at the first field's place; the block stands at the second field's place on both row parities (rows of the first field = mean of the two second-field lines around them); the rows away from it are the weave, unchanged | `tb_fbweave` extended, both copies | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
+| S12 | P2 (D6) | The block stops: from the pair after it stopped, the buffer is the plain weave again (block at full height, nothing interpolated) | `tb_fbweave` extended | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
+| S13 | P3 (D6) | lace 0: the (address, data) stream of `amiga_fb` is the same as before the change on the same stimulus (doubled rows, no extra write) | `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies | `run_fbeq.sh` (by hand, needs the git history), `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies |
 | S14 | P6 (D6) | DDR2 load: A1200 `fbload` in an interlaced stream, LOAD 3 and A/V on, every block moving (worst case: each second field writes its row and the first field's row in full): lost lines 0, HDMI underruns 0, A/V late 0 | `cores/amiga1200/sim/fbload/run.sh` with a lace option | sims, by hand (12 min) |
 | S15 | P2 (D6) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
 | S16 | P3, P6 (D6) | A non-interlaced screen (Spaceballs on the A1200, a game on the A500) as before; both cores route, WNS >= 0, block RAM and LUT from the report | video, Alex; CI report lines | board, CI |
@@ -177,3 +177,40 @@ Open questions (Alex, one at a time):
   pixels, the same count every frame (frames 1250-1290, 2100-2140); a moving one is two combed copies side by side, 100, 88, 70 and
   35 pixels apart while it slows down (frames 84-95), each copy on every second row: each field's pointer at its own place, woven into
   one frame (D1). No field lost or swapped (the distances fall steadily, still text is sharp). Not a T259 D35 effect.
+
+### 2026-12-05: D6-D10 built (branch `t270-madi`, both copies of `amiga_fb`)
+- **Built.** sys_clk side: every pixel of an interlaced window line (`sg_ok`: `lace`, window line 0..269) is folded into a CRC-16 (CCITT, over the 24 bit RGB of the
+  A1200, the RGB565 of the A500) per block of 16 hires pixels (block = `grp[7:2]` / `grp[6:1]`, so the A1200 crop window counts from its first pixel); a block's signature
+  goes to `sg_ram` (24300 x 16, address parity x 12150 + 45 x line + block, one write port, the old value read first in the same clock), the compare sets the block's bit
+  in `chg_cur` (45 bit); a line that ends inside a block closes it with the pixels it has. A first field's `chg_cur` goes to `ca_ram` (512 x 45) at the line's hand-off.
+  The hand-off of a line waits six sys_clk (`hd`) for the last signature, then: mask = (ca_ram of the A line above | `chg_prev` | `chg_cur`) widened one block each side
+  goes to `q_mask`, with `q_corr` (second field, not the first line of an even second field), `q_first` (line 0), `q_crow` (the A row, own row - 1) through the line queue.
+  `quiet` and the frame-done check also wait for `hd` (a handed-over line is not "done" before it is in the queue). `lace` 0 never sets `sg_ok`: no RAM access.
+- ui_clk side: a line with `q_corr` runs a correction pass first: words of the A row whose block bit is set (a 45 bit shift register, one shift per 4 words in the A1200, per
+  2 words in the A500) are written with the mean per channel (A1200: every byte lane of the 4 x {0,R,G,B} words; A500: R5 G6 B5 of 8 pixels) of the line's word and the word of the
+  line before (`pl`, written by every own-row pass: 256 x 128 in the A1200, 128 x 128 in the A500; for line 0 the line's word alone); then the own-row pass as before, which
+  also fills `pl`. The row register `crow` replaces the combinational `cur_row` (one adder less in the address path of both copies).
+- The A500's pair logic (pair_open set at the done of the first field) is kept; `second` is new there: `lace & field1 != first_f1` of an open pair, so a field that D1
+  weaves into the pair without being the opposite parity gets no correction.
+- **Measured (iverilog, all on this branch).** S10-S12: `run_madi.sh`, `tb_madi.sv`, both copies, two runs each (pairs starting with the even, then with the odd field), the buffer after
+  every pair compared with a model written from §3 D8 (rows of the A1200 window all, rows of the A500 around the block and every 13th): A1200 `PASS tb_madi errors=0` (24 s);
+  A500 `PASS tb_madi errors=0` (203 s). S10: first pair 72900 words (A500; 48600 + the correction of an empty signature RAM), pairs 2 and 3 exactly 48600 words, every row once.
+  S13: `run_fbeq.sh` (the file of commit 3cf10b2d7 beside the new one, one random stimulus, random DDR2 ready): A500 194400 writes and A1200 310200 writes equal (address, data, order),
+  start/done/field/frames/overruns equal. `run_fbweave.sh` (A500, a priming pair added), `amiga1200_fbweave` (expected corrected rows added), `run_fbstall.sh` (a priming pair
+  added), `run_fbsel.sh` 49 + 49 of 49, `run_fbwin.sh` PASS. The A1200 `fbweave` and the A500 `tb_fbweave` / `tb_fbstall` had to be changed for D8: every pair after the first with the same colours is
+  still, the first pair of an empty signature RAM is corrected throughout (D9).
+- **Known, left as is (review finding 5).** The A500's correction uses `f_lace` / `f_f1` taken at the field start, `q_row` / `q_dbl` use `l_lace` / `l_f1` taken at the line start: a lace switch in
+  the middle of a field gives one field of extra correction writes, the transient of D9; no fix.
+- **Short line (review finding 2).** `tb_madi` also runs with `-DSHORT`: the line ends 3 pixels inside the window (the Minimig case: `tail` padding, black on the A1200, the last pixel repeated
+  on the A500, block 44 closed by `pc_v`, the hand-off from the tail); `run_madi.sh` runs both copies with both line lengths: 4 x `PASS tb_madi errors=0` (a1200 and a500, long and short line).
+- **Block RAM and LUT (yosys `synth_xilinx -flatten`, `amiga_fb` alone; no Vivado run).** New RAMs, all inferred as block RAM: `sg_ram` 12 RAMB36 (16 bit x 2048 per tile, 24300 deep),
+  `ca_ram` 1, `pl` 2: 15 RAMB36 per core, not the 12-13 of the estimate (the signature RAM cannot be 11: 2048 words a tile). `amiga_fb` before / after: A500 2 -> 17 RAMB36E1,
+  LUT 163 -> 774, FF 389 -> 710, RAM32M 3 -> 13; A1200 4 -> 19 RAMB36E1, LUT 264 -> 946, FF 295 -> 643, RAM32M 32 -> 42. 
+- **S14 (A1200 `fbload`, `run.sh 3 1 440 1 1`, new LACE option: interlaced stream, blue channel = field counter so every block changes, field1 toggles per frame; the first field, then 118 lines of the second).**
+  `RESULT load 3 av 1 lines 440: lost 0, queue max 1 of 3, writer line avg 1298 max 3766 ui clk (64 us = 4800), wait/word 4.51 | HDMI underruns 0 | A/V late 0 of 444 | words 91080 (correction 21240) bad 0 | DRAM errors 0`,
+  `PASS tb_fbload`. The check of the written words knows the mean rows. The longest writer line is 3766 of 4800 ui clocks (a second field's line: its row plus the first field's row in full).
+- Vivado, branch run 47578977827 (`0f44d881`), both cores routed, timing met: A500 `amiga_mono.timing.rpt` WNS 0.155 ns, TNS 0.000 ns, WHS 0.05 ns,
+  `| Slice LUTs | 26123 | ... | 80.13 |`, `| Block RAM Tile | 68.5 | ... | 91.33 |` (before: 25,170 LUT, 51 tiles); A1200 WNS 0.262 ns, TNS 0.000 ns, WHS 0.05 ns,
+  `| Slice LUTs | 26856 | ... | 82.38 |`, `| Block RAM Tile | 71.5 | ... | 95.33 |` (before: 26,364 LUT, 52.5 tiles). Block RAM +17.5 and +19 tiles, more than the
+  estimate of 12-13 (and yosys' 15). The `.cor` files of that run are on the board as `/SD/cores/amiga_madi.cor` and `/SD/cores/amiga1200_madi.cor`, each with
+  the Kickstarts and the settings of its core's folder copied into its own folder, for S15/S16.

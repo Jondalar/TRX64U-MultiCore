@@ -164,6 +164,8 @@
 1|amiga_fbsel|300|sh cores/amiga/sim/run_fbsel.sh
 1|amiga_fbstall|600|sh cores/amiga/sim/run_fbstall.sh
 1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
+# T270 D6-D8 S10-S12: motion-adaptive weave against a model, both copies (about 4 minutes)
+1|amiga_madi|1200|sh cores/amiga/sim/run_madi.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
 1|null_regs|300|sh cores/null/sim/run.sh
 # T103 c64u (iverilog, seconds): the core's cw_* window (c64u_io + c64u_sys, the cartridge descriptor included); its mutation controls must end in FAIL.

@@ -87,6 +87,10 @@ module tb_fbweave;
     integer s0, d0, w0, f0;
     initial begin
         repeat (100) @(posedge clk);
+        // 0. T270: one priming pair into buffer 0 (the signatures of both parities are written; every pair below carries the same colours, so no block moves in it, no row
+        // is corrected and every row is written once)
+        wb_idx = 2'd0;
+        field(1'b1, 1'b0); field(1'b1, 1'b1); settle;
         // 1. no interlace: doubled lines, one start and one done a frame, buffer 0
         wb_idx = 2'd0; s0 = starts; d0 = dones;
         field(1'b0, 1'b0); settle;

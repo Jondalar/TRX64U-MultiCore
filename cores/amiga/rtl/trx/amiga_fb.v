@@ -1,8 +1,8 @@
 // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (RGB565, 720 x 540 source
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
-// Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); every
-// register of this module moves only on ce28 like the chipset. A hires pixel is two ticks; a lores pixel
+// Input: the raw 15 kHz stream of Denise (12 bit RGB per 28 MHz tick, hblank, vblank, lace, field1); the
+// pixel path of this module moves only on ce28 like the chipset; the signature pipeline (s1_v..sg_v3, hd, chg_cur, ca_a, q_mask) moves on every sys_clk, on purpose: it finishes during a pause. A hires pixel is two ticks; a lores pixel
 // is the same colour for two hires pixels, so the 720 columns are hires pixels. The window starts SKIP_X hires
 // pixels after hblank ends and SKIP_Y lines after vblank ends and is 720 x 270 lines. Without interlace every
 // line is written to two rows (the layer scales both axes alike, so the lines are doubled here). In an interlaced
@@ -10,6 +10,12 @@
 // one buffer (T259 D30, discussion 172): the buffer is taken and frame_start_tgl toggles at the first field of the
 // pair, frame_done_tgl after the second field, so HDMI shows the 512 rows steady. The rows of a field that
 // has not come yet hold what the buffer held before.
+// T270 D6-D8 (motion-adaptive weave): where the picture moves, the first field's rows are corrected while the second field is written. sys_clk side: every block of 16 hires
+// pixels of an interlaced field line is folded into a 16-bit CRC over the pixels as written; the signature is compared with the one of the field before last of the same
+// parity (block RAM sg_ram, read first, one write port) and a difference sets the block's bit in chg_cur. The bits of a first field's line are kept in ca_ram; when a second
+// field's line is handed over, its 45-bit mask (the blocks of the first field's row above it that changed in that row's line or in the second field's two lines around it,
+// each widened by one block) goes through the line queue. ui_clk side: before the line's own row the words of that first-field row inside the mask are written, each
+// channel the mean of this line and the line before (pl, the last line's words; for the first line this line alone). A hand-off waits six clocks for the signatures (hd).
 // Pixels are packed little endian, 8 pixels to a 128-bit word, 90 words to a row. A line is assembled in a
 // line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port.
 // The application owns the choice of the buffer to write and the flip (amiga_regs); wb_idx is the buffer of
@@ -60,6 +66,9 @@ module amiga_fb #(
     reg [9:0]  cap_ly = 10'd0;
     reg [1:0]  fwb = 2'd0;                            // buffer of this frame (of the pair of fields in an interlaced screen)
     reg        pair_open = 1'b0;                      // the first field of an interlaced pair is in fwb, the second is to come
+    reg        f_lace = 1'b0, f_f1 = 1'b0;            // lace and field1 as this field started
+    reg        first_f1 = 1'b0;                       // field1 of the field that took fwb
+    reg        second = 1'b0;                         // this field is the opposite field of an open pair (lace): its lines correct the first field's rows
     reg        l_lace = 1'b0, l_f1 = 1'b0;            // lace and field1 as the last line of the field began
     reg [127:0] acc = 128'd0;
     reg [2:0]  pk = 3'd0;
@@ -70,6 +79,34 @@ module amiga_fb #(
     wire [2:0] inflight = sent - done_c;
     reg [127:0] lb [0:511];
     reg        ln_tgl = 1'b0;
+    // T270 D6-D8: the signatures and the mask of the moving blocks
+    reg [15:0] crc = 16'hFFFF;
+    reg        s1_v = 1'b0, s1_first = 1'b0, s1_last = 1'b0;      // a pixel waits to be folded into the block's CRC
+    reg [15:0] s1_px = 16'd0;
+    reg [5:0]  s1_blk = 6'd0;
+    reg        pc_v = 1'b0;                           // the line ended inside a block: close it
+    reg [5:0]  pc_blk = 6'd0;
+    reg        iss_v = 1'b0;                          // a block is complete: its signature goes to the RAM
+    reg [15:0] iss_sig = 16'd0;
+    reg [5:0]  iss_b = 6'd0;
+    reg        sg_ok = 1'b0;                          // this line is an interlaced window line with a signature row (line 0 .. 269)
+    reg [14:0] sg_lb = 15'd0;                         // sg_ram address of block 0 of this line: parity x 12150 + 45 x line
+    reg        sg_v2 = 1'b0, sg_v3 = 1'b0;
+    reg [14:0] sg_a = 15'd0;
+    reg [15:0] sg_s2 = 16'd0, sg_s3 = 16'd0, sg_old = 16'd0;
+    reg [5:0]  sg_b2 = 6'd0, sg_b3 = 6'd0;
+    reg [44:0] chg_cur = 45'd0, chg_prev = 45'd0;     // blocks that changed in this line / in the line before
+    reg [5:0]  hd = 6'd0;                             // hand-off delay: the signatures of the line are in chg_cur at hd[4]
+    reg [8:0]  ca_a = 9'd0;
+    reg [44:0] ca_q = 45'd0;
+    reg [15:0] sg_ram [0:24299];
+    reg [44:0] ca_ram [0:511];
+    reg [44:0] q_mask [0:3];                          // the moving blocks of the first field's row above the line (a second field's line)
+    reg        q_corr [0:3];                          // the line has a correction pass
+    reg        q_first [0:3];                         // the first line of the field: no line before it
+    reg [9:0]  q_crow [0:3];                          // the row of the correction pass
+    integer    ii;
+    initial begin for (ii = 0; ii < 24300; ii = ii + 1) sg_ram[ii] = 16'd0; for (ii = 0; ii < 512; ii = ii + 1) ca_ram[ii] = 45'd0; end
     reg [9:0]  q_row [0:3];                           // the meta of the four slots, written before ln_tgl toggles
     reg        q_dbl [0:3];                           // the line goes to row and row + 1 (no interlace)
     reg [1:0]  q_wb [0:3];
@@ -77,7 +114,7 @@ module amiga_fb #(
     (* ASYNC_REG = "TRUE" *) reg [1:0] ack_s = 2'b00;
     reg        waiting_last = 1'b0;
 
-    assign quiet = (sent == done_c);                  // every line handed over is written (acknowledged)
+    assign quiet = (sent == done_c) && (hd == 6'd0);  // every line handed over is written (acknowledged)
 
     wire [15:0] rgb565 = {r, r[3], g, g[3:2], b, b[3]};
     wire        ls = hb_d & ~hblank;                  // line start (this tick ends the blanking)
@@ -85,19 +122,48 @@ module amiga_fb #(
     wire [9:0]  ly_new = (ly + 10'd1);
     wire        win_new = in_frame & ~vblank & (ly_new >= SKIP_Y) & (ly_new < SKIP_Y + LINES);
     wire        in_col = (xcnt >= SKIP_X) && (xcnt < SKIP_X + COLS);
+    wire [15:0] crc_n = crc_px(s1_first ? 16'hFFFF : crc, s1_px);
+    wire [3:0]  pos4 = {grp[0], pk};                  // pixel of the block
+    wire [9:0]  k_w = cap_ly - SKIP_Y[9:0];           // the window line of the line being handed over
+    wire        k0 = (k_w == 10'd0);
+    wire        a_none = ~f_f1 & k0;                  // no first-field row above the first line of an even second field
+    wire [44:0] m_any = (a_none ? 45'd0 : ca_q) | (k0 ? 45'd0 : chg_prev) | chg_cur;
+    wire [44:0] m_wide = m_any | {m_any[43:0], 1'b0} | {1'b0, m_any[44:1]};
+    function [15:0] crc_px(input [15:0] c, input [15:0] d);
+        integer i; reg [15:0] x;
+        begin
+            x = c;
+            for (i = 15; i >= 0; i = i - 1) x = {x[14:0], 1'b0} ^ ((x[15] ^ d[i]) ? 16'h1021 : 16'h0000);
+            crc_px = x;
+        end
+    endfunction
+
+    always @(posedge sys_clk) begin                   // the signature RAM: one write port, the old value is read first
+        if (sg_v2) sg_ram[sg_a] <= sg_s2;
+        sg_old <= sg_ram[sg_a];
+    end
+    always @(posedge sys_clk) begin                   // the first field's changed blocks, line by line
+        if (hd[4] && f_lace && !second && k_w < 10'd270) ca_ram[k_w[8:0]] <= chg_cur;
+        ca_q <= ca_ram[ca_a];
+    end
 
     always @(posedge sys_clk) begin
         ack_s <= {ack_s[0], ack_tgl};
         ack_d <= ack_s[1];
         if (ack_s[1] != ack_d) done_c <= done_c + 3'd1;     // the ui side toggles once for every line it has written
+        s1_v <= 1'b0; pc_v <= 1'b0; iss_v <= 1'b0; sg_v2 <= 1'b0; sg_v3 <= 1'b0;
+        hd <= {hd[4:0], 1'b0};
         if (ce28) begin
             hb_d <= hblank; vb_d <= vblank;
             if (vb_d && !vblank) begin                // frame start
                 in_frame <= enable; ly <= 10'h3FF; cap <= 1'b0; tail <= 1'b0;
+                f_lace <= lace; f_f1 <= field1;
+                sg_lb <= (field1 ? 15'd12150 : 15'd0) - 15'd45;
                 if (!pair_open || !enable) begin      // the second field of a pair goes into the buffer of the first
                     fwb <= wb_idx; pair_open <= 1'b0;
                     frame_start_tgl <= ~frame_start_tgl;
-                end
+                    second <= 1'b0; first_f1 <= field1;
+                end else second <= lace & (field1 != first_f1);
                 waiting_last <= 1'b0;
             end else if (!vb_d && vblank) begin       // frame end: the last line may still be on its way
                 if (in_frame) waiting_last <= 1'b1;
@@ -105,8 +171,11 @@ module amiga_fb #(
             end
             if (ls) begin
                 xcnt <= 12'd0; phase <= 1'b0; pk <= 3'd0; grp <= 7'd0;
+                chg_cur <= 45'd0;
                 if (!vblank && !(vb_d && !vblank)) begin
                     ly <= ly_new; cap <= win_new; cap_ly <= ly_new; l_lace <= lace; l_f1 <= field1;
+                    sg_ok <= f_lace & win_new & ((ly_new - SKIP_Y) < 270);
+                    if (win_new) sg_lb <= sg_lb + 15'd45;
                 end
             end else if (hblank && tail) begin        // the line ended inside a word: finish it with the last pixel repeated
                 acc <= {acc[127:112], acc[127:16]};
@@ -125,24 +194,45 @@ module amiga_fb #(
                         lb[{wp, grp}] <= {rgb565, acc[127:16]};
                         grp <= grp + 7'd1;
                     end
+                    if (sg_ok && grp < 7'd90) begin   // T270 D6: the pixel goes into the CRC of its block of 16
+                        s1_v <= 1'b1; s1_px <= rgb565; s1_first <= (pos4 == 4'd0); s1_last <= (pos4 == 4'd15); s1_blk <= grp[6:1];
+                    end
                 end
             end
             if (le && cap) begin
                 cap <= 1'b0;
-                if (pk != 3'd0) tail <= 1'b1;         // the window is wider than the line (the Minimig's line holds 753 hires
-            end                                       // pixels after its blanking, the window needs 756): never leave a word unwritten
-            if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) begin   // line complete: hand it to the ui side
-                if (inflight == 3'd3) overruns <= overruns + 16'd1;     // three lines wait for the DDR2: this one is lost (the slot is written again by the next line)
-                else begin
-                    q_row[wp] <= {cap_ly - SKIP_Y[9:0], 1'b0} + ((l_lace && l_f1) ? 10'd1 : 10'd0);
-                    q_dbl[wp] <= ~l_lace;
-                    q_wb[wp] <= fwb;
-                    ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
-                end
+                if (pk != 3'd0) tail <= 1'b1;         // the window is wider than the line (the Minimig's line holds 753 hires pixels after its blanking, the window needs 756): never leave a word unwritten
+                if (sg_ok && pos4 != 4'd0 && grp < 7'd90) begin pc_v <= 1'b1; pc_blk <= grp[6:1]; end   // the line ends inside a block: close it with the pixels it has
+            end
+            if ((le && cap && pk == 3'd0) || (tail && hblank && pk == 3'd7)) hd[0] <= 1'b1;   // line complete: hand it to the ui side after the signatures are in
+        end
+        // T270 D6: fold the pixels into the CRC, close a block, compare its signature with the one of the field before last of this parity
+        if (s1_v) begin
+            crc <= crc_n;
+            if (s1_last) begin iss_v <= 1'b1; iss_sig <= crc_n; iss_b <= s1_blk; end
+        end
+        if (pc_v) begin iss_v <= 1'b1; iss_sig <= crc; iss_b <= pc_blk; end
+        if (iss_v) begin sg_v2 <= 1'b1; sg_a <= sg_lb + {9'd0, iss_b}; sg_s2 <= iss_sig; sg_b2 <= iss_b; end
+        if (sg_v2) begin sg_v3 <= 1'b1; sg_s3 <= sg_s2; sg_b3 <= sg_b2; end
+        if (sg_v3 && (sg_old != sg_s3)) chg_cur[sg_b3] <= 1'b1;
+        // hand-off pipeline: hd[0] the first-field row's changed blocks are read, hd[4] the mask is formed, hd[5] the line goes to the queue
+        if (hd[0]) ca_a <= f_f1 ? k_w[8:0] : (k_w[8:0] - 9'd1);
+        if (hd[4]) begin
+            q_mask[wp] <= m_wide; q_corr[wp] <= second & f_lace & ~a_none; q_first[wp] <= k0;
+            chg_prev <= chg_cur;
+        end
+        if (hd[5]) begin
+            if (inflight == 3'd3) overruns <= overruns + 16'd1;     // three lines wait for the DDR2: this one is lost (the slot is written again by the next line)
+            else begin
+                q_row[wp] <= {k_w[8:0], 1'b0} + ((l_lace && l_f1) ? 10'd1 : 10'd0);
+                q_crow[wp] <= {k_w[8:0], 1'b0} + (f_f1 ? 10'd0 : 10'h3FF);
+                q_dbl[wp] <= ~l_lace;
+                q_wb[wp] <= fwb;
+                ln_tgl <= ~ln_tgl; sent <= sent + 3'd1; wp <= wp + 2'd1;
             end
         end
         // frame done: all lines written (acknowledged by the ui side)
-        if (waiting_last && sent == done_c) begin
+        if (waiting_last && sent == done_c && hd == 6'd0) begin
             waiting_last <= 1'b0;
             field_tgl <= ~field_tgl;
             if (l_lace && !pair_open) pair_open <= 1'b1;      // the first field of a pair: the buffer is not complete yet
@@ -160,24 +250,44 @@ module amiga_fb #(
     reg        ack_r = 1'b0;
     assign ack_tgl = ack_r;
     reg [127:0] lb_q = 128'd0;
+    reg [127:0] pl_q = 128'd0;
+    reg [127:0] pl [0:127];                           // T270 D8: the words of the last line written (the line before a second field's line)
     reg [8:0]  rd_a = 9'd0;
+    reg [6:0]  rd_g = 7'd0;
     reg [2:0]  us = 3'd0;
     reg [6:0]  ug = 7'd0;
     reg        rep = 1'b0;
     reg        u_dbl = 1'b0;
+    reg        pre = 1'b0;                            // the correction pass: the words of the first field's row above inside the mask
+    reg        u_first = 1'b0;                        // the first line of the field: the correction is this line alone
+    reg [44:0] u_mask = 45'd0;                        // the moving blocks, shifted down by one every two words
     reg [9:0]  u_row = 10'd0;
+    reg [9:0]  crow = 10'd0;                          // the row being written
     reg [1:0]  u_wb = 2'd0;
     reg [1:0]  u_slot = 2'd0, rp = 2'd0;               // slot being written / next slot to write
     reg [2:0]  pend = 3'd0;                           // lines handed over and not yet written (every toggle of ln_tgl is counted, in any state)
     reg        fin = 1'b0;
     wire       ln_edge = ln_s[2] != ln_s[1];
-    reg [26:0] row_base = 27'd0;
     localparam U_IDLE = 3'd0, U_RD = 3'd1, U_W1 = 3'd2, U_W2 = 3'd3, U_PUT = 3'd4, U_NEXT = 3'd5;
-    wire [9:0]  cur_row = u_row + {9'd0, rep};
     wire [26:0] buf_w = FB_BASE_W + (u_wb == 2'd0 ? 27'd0 : (u_wb == 2'd1 ? BUF_STRIDE_W :
                         (u_wb == 2'd2 ? {BUF_STRIDE_W[25:0], 1'b0} : {BUF_STRIDE_W[25:0], 1'b0} + BUF_STRIDE_W)));
     // 720 words per row: 512 + 128 + 64 + 16
-    wire [26:0] row_w = ({17'd0, cur_row} << 9) + ({17'd0, cur_row} << 7) + ({17'd0, cur_row} << 6) + ({17'd0, cur_row} << 4);
+    wire [26:0] row_w = ({17'd0, crow} << 9) + ({17'd0, crow} << 7) + ({17'd0, crow} << 6) + ({17'd0, crow} << 4);
+    // the mean of two words, every pixel R5 G6 B5 channel
+    wire [127:0] mean_w;
+    genvar gi;
+    generate for (gi = 0; gi < 8; gi = gi + 1) begin : mn
+        wire [15:0] x = lb_q[16*gi +: 16], y = pl_q[16*gi +: 16];
+        wire [5:0]  rr = ({1'b0, x[15:11]} + {1'b0, y[15:11]});
+        wire [6:0]  gg = ({1'b0, x[10:5]} + {1'b0, y[10:5]});
+        wire [5:0]  bb = ({1'b0, x[4:0]} + {1'b0, y[4:0]});
+        assign mean_w[16*gi +: 16] = {rr[5:1], gg[6:1], bb[5:1]};
+    end endgenerate
+
+    always @(posedge ui_clk) begin                    // the previous line's words: written by a line's own pass, read by the next line's correction pass
+        if (us == U_W2 && !pre) pl[ug] <= lb_q;
+        pl_q <= pl[rd_g];
+    end
 
     always @(posedge ui_clk) begin
         ln_s <= {ln_s[1:0], ln_tgl};
@@ -189,20 +299,25 @@ module amiga_fb #(
         end else case (us)
         U_IDLE: if (pend != 3'd0 && !fin) begin
             u_row <= q_row[rp]; u_wb <= q_wb[rp]; u_slot <= rp; u_dbl <= q_dbl[rp]; rep <= 1'b0; ug <= 7'd0;
+            pre <= q_corr[rp]; u_first <= q_first[rp]; u_mask <= q_mask[rp];
+            crow <= q_corr[rp] ? q_crow[rp] : q_row[rp];
             us <= U_RD;
         end
-        U_RD: begin rd_a <= {u_slot, ug}; us <= U_W1; end
+        U_RD: if (pre && !u_mask[0]) us <= U_NEXT;    // a correction word outside the moving blocks is not written
+              else begin rd_a <= {u_slot, ug}; rd_g <= ug; us <= U_W1; end
         U_W1: us <= U_W2;
         U_W2: begin                                   // lb_q holds the word
-            if (cur_row < 10'd540) begin
-                a_data <= lb_q; a_addr <= buf_w + row_w + {17'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
+            if (crow < 10'd540) begin
+                a_data <= (pre && !u_first) ? mean_w : lb_q; a_addr <= buf_w + row_w + {17'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
             end else us <= U_NEXT;
         end
         U_PUT: if (a_ready) begin a_valid <= 1'b0; us <= U_NEXT; end
         U_NEXT: begin
+            if (pre && ug[0]) u_mask <= {1'b0, u_mask[44:1]};
             if (ug == 7'd89) begin
                 ug <= 7'd0;
-                if (u_dbl && !rep) begin rep <= 1'b1; us <= U_RD; end
+                if (pre) begin pre <= 1'b0; crow <= u_row; us <= U_RD; end
+                else if (u_dbl && !rep) begin rep <= 1'b1; crow <= crow + 10'd1; us <= U_RD; end
                 else begin ack_r <= ~ack_r; rp <= rp + 2'd1; fin <= 1'b1; us <= U_IDLE; end
             end else begin ug <= ug + 7'd1; us <= U_RD; end
         end

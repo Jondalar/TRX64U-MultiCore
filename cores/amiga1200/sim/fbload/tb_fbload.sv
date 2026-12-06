@@ -18,6 +18,7 @@ module tb_fbload #(
     parameter integer AV = 1,
     parameter integer LINES = 313,                 // Amiga lines to run (313 = one PAL frame)
     parameter integer FAIL_ON_LOSS = 0,
+    parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), every pixel changes from field to field (every block moving: the worst case of D8)
     parameter integer WR_DLY = 700, parameter integer RD_DLY = 900
 );
     reg sys_clk = 0, clk200 = 0, pix_clk = 0, cpu_clk = 0;
@@ -103,12 +104,15 @@ module tb_fbload #(
         else dh <= dh + 11'd1;
     end
     wire hblank = dh < 11'd310, vblank = dv < 9'd26;
-    wire [7:0] pr = dv[7:0], pg = dh[10:3], pb = 8'h55;
+    reg  f1 = 1'b0;                                // T270: field1 of the field (toggles when the line count wraps, stable at the vblank end)
+    reg  [7:0] fcnt = 8'd0;                        // field counter: the blue channel of a lace stream, so every block differs from the field before last
+    always @(posedge sys_clk) if (ce28 && dh == 11'd1815 && dv == 9'd312) begin f1 <= ~f1; fcnt <= fcnt + 8'd1; end
+    wire [7:0] pr = dv[7:0], pg = dh[10:3], pb = (LACE != 0) ? fcnt : 8'h55;
     reg  [1:0] wb_idx = 2'd0;
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb),
-        .hblank(hblank), .vblank(vblank), .lace(1'b0), .field1(1'b0), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
+        .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
         .ui_clk(ui_clk), .ui_rst(dd_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
@@ -219,14 +223,20 @@ module tb_fbload #(
     // every word the writer hands the arbiter: its red channel is the Denise line it came from (rows 2 k and 2 k + 1 hold window line k, the
     // Denise line skip_y = 10 after the frame's first line fdv), so a word in the wrong row or with another line's data is counted (the last word
     // of a row, window pixels 716-719 = hires 752-755, is the black padding: this raster's line holds 752 pixels after hblank; not checked)
-    integer bad_words = 0, wr_words = 0;
+    integer bad_words = 0, wr_words = 0, c_words = 0;
+    reg [7:0] wexp;
     reg [26:0] wo; reg [9:0] wrow; reg [7:0] wcol, wline;
     reg [8:0] fdv = 9'd26;
-    always @(posedge sys_clk) if (fs_tgl != fs_d) fdv <= dv;
+    reg vb_q = 1'b0;                               // T270: a second field starts no buffer (no fs_tgl), so every field start (vblank falling) takes the line too
+    always @(posedge sys_clk) begin vb_q <= vblank; if ((fs_tgl != fs_d) || (vb_q && !vblank)) fdv <= dv; end
     always @(posedge ui_clk) if (e_en && e_rdy && e_cmd == 3'b000) begin
         wo = (e_addr - 27'h2000000) % 27'h100000; wrow = wo / 1440; wcol = (wo % 1440) / 8; wline = wrow / 2 + 10 + fdv;
         wr_words = wr_words + 1;
-        if (wcol < 8'd179 && (e_wdf_data[23:16] !== wline || e_wdf_data[55:48] !== wline || e_wdf_data[87:80] !== wline || e_wdf_data[119:112] !== wline)) begin
+        if (LACE != 0 && wrow[0] != f1) c_words = c_words + 1;     // a correction word (the first field's row, T270 D8)
+        // lace: a row of the field's own parity holds its line; the other parity is a correction row: the mean of the field's lines k - 1 and k (k from the row below), line 0 alone
+        // red of the field's line k is k + 10 + fdv = W; the mean of W - 1 and W is W - 1. Odd field (rows 2 k + 1): the row above is 2 k, wline = W, so W - 1 (line 0: W); even field (rows 2 k): the row above is 2 k - 1, wline = W - 1
+        wexp = (LACE != 0 && wrow[0] != f1 && f1 && wrow != 10'd0) ? wline - 8'd1 : wline;
+        if (wcol < 8'd179 && (e_wdf_data[23:16] !== wexp || e_wdf_data[55:48] !== wexp || e_wdf_data[87:80] !== wexp || e_wdf_data[119:112] !== wexp)) begin
             bad_words = bad_words + 1;
             if (bad_words < 5) $display("%0t ns: BAD word addr %h (row %0d col %0d) data %h", $time / 1000, e_addr, wrow, wcol, e_wdf_data);
         end
@@ -287,9 +297,9 @@ module tb_fbload #(
         @(posedge sys_clk); avr.ly <= 9'd0; avr.hc <= 12'd0; dv <= 9'd28; dh <= 11'd0;
         @(posedge sys_clk); run_amiga <= 1'b1;
         wait (amiga_lines >= LINES);
-        $display("RESULT load %0d av %0d lines %0d: lost %0d, queue max %0d of 3, writer line avg %0d max %0d ui clk (64 us = 4800), wait/word %0d.%02d | HDMI underruns %0d | A/V late %0d of %0d | DDR2 rd %0d wr %0d turn %0d ref %0d (%0d ui clk) | cmds c %0d e %0d v %0d still %0d urgent %0d | words %0d bad %0d | DRAM errors %0d",
+        $display("RESULT load %0d av %0d lines %0d: lost %0d, queue max %0d of 3, writer line avg %0d max %0d ui clk (64 us = 4800), wait/word %0d.%02d | HDMI underruns %0d | A/V late %0d of %0d | DDR2 rd %0d wr %0d turn %0d ref %0d (%0d ui clk) | cmds c %0d e %0d v %0d still %0d urgent %0d | words %0d (correction %0d) bad %0d | DRAM errors %0d",
             LOAD, AV, amiga_lines, fb_over, infl_max, ln_n ? ln_sum / ln_n : 0, ln_max, words ? put_wait / words : 0, words ? (put_wait * 100 / words) % 100 : 0,
-            under, av_late, av_lines, d_rd, d_wr, d_turn, d_ref, ncyc, k_c, k_e, k_v, k_vw, urg, wr_words, bad_words, board.dram.errors);
+            under, av_late, av_lines, d_rd, d_wr, d_turn, d_ref, ncyc, k_c, k_e, k_v, k_vw, urg, wr_words, c_words, bad_words, board.dram.errors);
         if (bad_words != 0 || (FAIL_ON_LOSS != 0 && (fb_over != 16'd0 || under != 0))) $display("FAIL tb_fbload lost %0d underruns %0d", fb_over, under);
         else $display("PASS tb_fbload");
         $finish;
