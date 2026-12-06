@@ -1,7 +1,8 @@
 # T270 — An interlaced Amiga screen stands still on HDMI: the frame writer weaves the two fields into one buffer (both Amiga cores)
 
 **Status:** IN PROGRESS. D1 (weave per field pair) was built under T259 D30 (2026-12-01), always on, without the row of D3/D4. The
-motion-adaptive weave (D6-D10) was decided on 2026-12-05 and is built in both cores (branch `t270-madi`, §5); Vivado and the board (S15, S16) are open.
+motion-adaptive weave (D6-D10) was decided on 2026-12-05 and built in both cores (branch `t270-madi`, §5); D11 (2026-12-06) replaced its motion test by the sprite flag of Denise and removed the signature RAM
+(branch `t270-sprite`, §5); Vivado (S16, S19) and the board (S15 is replaced by S18) are open.
 **Repo:** TRX64U-MultiCore — the frame writer and the register block of both Amiga cores (`cores/amiga/rtl/trx/`, `cores/amiga1200/rtl/`),
 their `gateware.toml`, `desc.toml` and C descriptor tables. No host change, no `coreapp/` change.
 **Number:** T270 (TODO.md table; T268 is taken on another branch).
@@ -11,7 +12,11 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D6-D10 merged #253; board 12-06: text smeared while dragging; D11 (sprite = motion) building
+<<<<<<< HEAD
+Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims S10-S14, S17 pass; Vivado S16/S19, board S18 open
+=======
+Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims S10-S14, S17 pass; Vivado S16/S19 and board S18 open
+>>>>>>> adc15735a (T270 D11: motion is the sprite; Denise's sprite flag replaces the signature RAM in both Amiga cores)
 
 ---
 
@@ -67,7 +72,7 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S12 | P2 (D6) | The block stops: from the pair after it stopped, the buffer is the plain weave again (block at full height, nothing interpolated) | `tb_fbweave` extended | `cores/amiga/sim/run_madi.sh` (`tb_madi`, both copies, both line lengths) |
 | S13 | P3 (D6) | lace 0: the (address, data) stream of `amiga_fb` is the same as before the change on the same stimulus (doubled rows, no extra write) | `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies | `run_fbeq.sh` (by hand, needs the git history), `run_fbweave.sh`, `run_fbwin.sh`, `run_fbsel.sh`, `run_fbstall.sh`, both copies |
 | S14 | P6 (D6) | DDR2 load: A1200 `fbload` in an interlaced stream, LOAD 3 and A/V on, every block moving (worst case: each second field writes its row and the first field's row in full): lost lines 0, HDMI underruns 0, A/V late 0 | `cores/amiga1200/sim/fbload/run.sh` with a lace option | sims, by hand (12 min) |
-| S15 | P2 (D6) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
+| S15 | P2 (D6, replaced by S18) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, no combing; the pointer stopped and a still window: text sharp, no flicker (as with D1) | video, Alex | board |
 | S16 | P3, P6 (D6) | A non-interlaced screen (Spaceballs on the A1200, a game on the A500) as before; both cores route, WNS >= 0, block RAM and LUT from the report | video, Alex; CI report lines | board, CI |
 | S17 | P7 (D11) | bench, both cores: a still woven screen with one-pixel text in one field only, a playfield change between the fields (a drag outline) and a sprite moving 16 pixels a field: outside the blocks that hold a sprite pixel in A or B the buffer is the plain weave of D1 (no row interpolated, the text untouched); the A rows show no sprite pixel at A's place, the sprite stands at B's place; a sprite that stops: its blocks still interpolated, nothing else | `tb_madi` extended | bench |
 | S18 | P7 (D11) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, the text sharp while the outline moves (a 20 ms comb of the outline accepted); still: sharp | video, Alex | board |
@@ -107,7 +112,7 @@ translated: "Well, if we managed 3, great!").** The pair buffer of D1 stays (25 
 pixel layer unchanged). Only the rows of the pair's first field (A) are corrected where the picture moves, while the second field (B)
 is written; B's rows are always B's own lines. No DDR2 read path, no extra full-line stream.
 
-- **D6 Motion per block from a signature of the field before last of the same parity.** On the sys_clk side, while a field line is
+- **D6 Motion per block from a signature of the field before last of the same parity (superseded by D11, 2026-12-06: the signature RAM is gone, a block moves when it holds a sprite pixel).** On the sys_clk side, while a field line is
   assembled, `amiga_fb` folds each block of 16 hires pixels into a 16-bit signature (a CRC over the pixel values as written to the
   buffer). A block RAM holds one signature per (parity, line, block): 2 x 270 x 45 x 16 bit = 388,800 bit, about 11-12 RAMB36 per core.
   At the block's end the old signature of the same parity, line and block is read and the new one written (one read and one write
@@ -117,12 +122,12 @@ is written; B's rows are always B's own lines. No DDR2 read path, no extra full-
   (270 x 45 bit), read back while B is written.
 - **D8 The correction while B is written.** Let B's line k lie on row 2k + pB. The A row between B's lines k - 1 and k is
   2k + pB - 1 (none for k = 0 when pB = 0). Its block j moves when `chgA(that A line, j)`, `chgB(k - 1, j)` or `chgB(k, j)` is set,
-  widened by one block to each side. With line k of B handed to the ui side goes a 45-bit mask of the moving blocks. The ui side
+  widened by one block to each side (D11: no widening, see §5). With line k of B handed to the ui side goes a 45-bit mask of the moving blocks. The ui side
   writes, before B's own row, the words of the A row inside the moving blocks: each channel the mean of B's lines k - 1 and k (a
   line memory of the previous B line in the ui domain, 180 x 128 bit on the A1200, 90 x 128 on the A500); for k = 0 B's line k alone.
   Words outside the moving blocks are not written: they keep A's pixels (the weave). The A row below B's last line (a long A field
   has one line more) is left as A wrote it.
-- **D9 Start and change.** After `lace` turns on, after a window move or a crop change, the stored signatures are stale: the first
+- **D9 Start and change (superseded by D11: there are no stored signatures, so no stale first pair).** After `lace` turns on, after a window move or a crop change, the stored signatures are stale: the first
   pair then shows moving blocks where nothing moves (one frame of bob in places), the next pair is right. No clearing pass.
   Fields that D1 writes as today (lace 0, a field1 equal to the one before, a field without a pair) write no correction; lace 0
   does not touch the signature RAM.
@@ -227,3 +232,37 @@ Open questions (Alex, one at a time):
   `| Slice LUTs | 26856 | ... | 82.38 |`, `| Block RAM Tile | 71.5 | ... | 95.33 |` (before: 26,364 LUT, 52.5 tiles). Block RAM +17.5 and +19 tiles, more than the
   estimate of 12-13 (and yosys' 15). The `.cor` files of that run are on the board as `/SD/cores/amiga_madi.cor` and `/SD/cores/amiga1200_madi.cor`, each with
   the Kickstarts and the settings of its core's folder copied into its own folder, for S15/S16.
+
+### 2026-12-06: D11 built (sprite = motion; branch `t270-sprite`, both cores)
+- **Denise.** `cores/amiga/rtl/src/minimig-aga/denise.v` (shared by both cores; the A1200 reads the same file): new output `spr_o` = `spr_vis_del & ~t_blank`, where `spr_vis_del` is `sprsel & (brdsprt | window_ena)` registered
+  on `ce28` beside `sprsel_del` (the select that `clut_data` takes: a sprite pixel that wins the sprite / playfield priority and is not cut off by the border). `sprsel_del` is the delay the HAM mux already uses against `clut_rgb`, so
+  `spr_o` stands on the same tick as `red / green / blue`. Port path: `denise.v` -> `minimig.v` (`.spr_o`) -> `nanomig.v` (`spr_o`) -> `amiga_core.v` (`spr_w`) -> `amiga_fb.spr`. The A1200 copies of `minimig.v`, `nanomig.v`,
+  `amiga_core.v` and `amiga_fb.v` carry the same lines; `minimig.diff`, `nanomig.diff`, `amiga_core.diff`, `amiga_fb.diff` are made again and `tools/check_wrapper_fork.sh` is green (12 of 12 `ok`). The changes are marked `TRX T270 D11` in the files
+  (`cores/amiga/rtl/NOTICE`: "changes of ours are marked TRX"); no PROVENANCE file exists in these directories.
+- **`amiga_fb` (both copies).** New input `spr`. A pixel of an interlaced window line (`sp_ok`: `lace`, window line 0..269) with `spr` set at the tick the pixel is stored sets its block's bit (16 hires pixels) in `chg_cur`.
+  Gone: the CRC, `s1_*`, `pc_*`, `iss_*`, `sg_*`, `sg_ram` (24300 x 16), its init loop, the six-stage signature pipeline, the closing of a block at the line end. Kept: `ca_ram` (D7), `chg_prev`, the hand-off delay `hd`
+  (it still waits for the read of the first field's row bits), the mask, the line queue, the ui side (D8's correction pass, `pl`, the mean). `m_wide` is `m_any`: no widening. `lace` 0 never sets `sp_ok`; the non-interlaced
+  path is the file of before.
+- **Widening: dropped.** The A row is rewritten block by block for exactly the blocks in which A's own line, B's line k - 1 or B's line k holds a sprite pixel, so every sprite pixel of A that stands in the row lies in a rewritten
+  block. `tb_madi` S11 and S17 c (a sprite 16 pixels a field at x = 16 n + 5, so that it covers two blocks, with outline and text in the picture) check every pixel of A's sprite extent that B's extent does not cover, on every
+  row of the sprite: no white pixel, and the whole buffer against the model without widening (0 errors in all four runs below). No remnant, so the widening stays out (Alex: "only if the bench shows a pointer remnant without it").
+- **Benches (builder, `trx64-sim-env:4`, one container at a time; files copied to `/var/tmp/t270sprite`).** Old = the line before D11 in this section (branch `t270-madi`), new = this branch.
+  - S10-S12, S17: `run_madi.sh`, `tb_madi.sv` rewritten: spr is driven on exactly the pixels of a 16 x 8 sprite; text (yellow, 4 lines, one field only) and a drag outline (cyan, 48 x 24, a new place every field) have spr low.
+    The model: A row between B lines k - 1 and k = the mean of those two lines in the blocks with a sprite pixel in A's line, B's line k - 1 or B's line k (B's line 0 alone for k = 0), else A's pixel. Old: 4 x `PASS tb_madi errors=0` (24 s
+    A1200, 203 s A500 per the old line above). New: 4 x `PASS tb_madi errors=0` (a1200 long, a1200 short, a500 long, a500 short), each 72 `ok` lines and no `FAIL`:
+    S10 `still pair, plain weave: ... every row written once` (A1200 7200 words a pair = 2 x 60 x 60, the model equal, no correction word; the first pair is plain now, the empty signature RAM of D9 is gone);
+    S11 3 pairs `moving sprite, model` + `no sprite pixel at A's place (x 32 .. 47), the sprite at B's place (x 88) on both parities` and more correction words than a plain weave;
+    S12 `sprite stopped, model` (its blocks stay interpolated, nothing else), `sprite gone, plain weave: every row written once`;
+    S17 a `text in the first field only, plain` and `in the second field only`, S17 b 3 pairs `moving outline, plain`, all with `no correction word` and the text / outline pixels of both fields in their own rows;
+    S17 c 3 pairs `sprite + outline + text, model` + `no sprite pixel at A's place (x 37 .. 52), the sprite at B's place (x 61)`; S17 d `sprite stopped, model`, `sprite gone, plain`. Both parities of the first field (the run after one field without interlace), both line lengths.
+  - S13: `run_fbeq.sh` (the base file of 3cf10b2d7 beside the new one; run on the builder with the two old files copied, the git call replaced): `PASS tb_fbeq: 194400 writes equal` (A500) and `310200 writes equal` (A1200), start 4 done 4 field 4
+    frames 4 overruns 0: the same numbers as before D11. `run_fbweave.sh` (A500) `PASS tb_fbweave errors=0` (spr tied low; no correction word, each row once); `amiga1200_fbweave` `PASS` (spr tied high: every pixel is a sprite pixel, so every
+    block moves and the old corrected-row expectations stand unchanged); `run_fbstall.sh` 2 x `PASS tb_fbstall errors=0` (spr tied low); `run_fbsel.sh` 49 + 49 of 49, `PASS tb_fbsel errors=0`; `run_fbwin.sh` `PASS amiga_fbwin`
+    (the A1200 core through `tb_l2`, with the new port chain).
+  - S14: A1200 `fbload`, `run.sh 3 1 440 1 1` with `.spr(LACE != 0)` (every pixel of the interlaced stream is a sprite pixel, every block moves, the same worst case as before): `RESULT load 3 av 1 lines 440: lost 0, queue max 1 of 3,
+    writer line avg 1298 max 3766 ui clk (64 us = 4800), wait/word 4.51 | HDMI underruns 0 | A/V late 0 of 444 | ... | words 91080 (correction 21240) bad 0 | DRAM errors 0`, `PASS tb_fbload`: equal to the line of D6-D10.
+  - `tools/check_wrapper_fork.sh`: 12 `ok`, no FAIL. `run_sdc.sh a500` not run: `amiga_eport.v` and the sd port are not touched.
+- **Block RAM and LUT (yosys `synth_xilinx -flatten -top amiga_fb`, `amiga_fb` alone, the file of HEAD beside the new one, same command; no Vivado run).** A500 RAMB36E1 17 -> 5 (-12), LUT (LUT2..6) 792 -> 640, FF 633 -> 489;
+  A1200 RAMB36E1 19 -> 7 (-12), LUT 946 -> 738, FF 643 -> 487; RAM32M unchanged (40 and 42). The first Vivado run of D6-D10 took +17.5 / +19 tiles (68.5 / 71.5 in total): about 12 of them come back, an estimate until S19 reports them.
+  Denise adds one register and an AND.
+- **Open.** S16 / S19 (Vivado: route, WNS >= 0, the block RAM report lines, both cores) and S18 (board, Alex: pointer fast, window dragged, text sharp, outline combs for its 20 ms). The A500 core (fx68k, `run_l2.sh` with `NOPIC=1 FRAMES=3`) compiles with the new port chain and runs: `PASS tb_l2 errors=0`.

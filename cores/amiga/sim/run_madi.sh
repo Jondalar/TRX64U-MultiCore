@@ -1,6 +1,6 @@
 #!/bin/sh
-# T270 S10-S12 (D6-D8, motion-adaptive weave): tb_madi.sv drives the real amiga_fb of the A500 and of the A1200 with an interlaced stream of known pixels (a still background, then a
-# block of 16 x 8 pixels at a new x in every field, then standing still, then gone) and compares the buffer after every pair of fields with a model written from the spec.
+# T270 S10-S12, S17 (D6-D8, D11: motion-adaptive weave, motion = the sprite): tb_madi.sv drives the real amiga_fb of the A500 and of the A1200 with an interlaced stream of known pixels (a still background; a sprite
+# (the input spr) of 16 x 8 pixels at a new x in every field, standing still, gone; one-pixel text in one field only; a moving drag outline) and compares the buffer after every pair of fields with a model written from the spec.
 # Each copy runs twice: lines longer than the window, and lines that end 3 pixels inside it (-DSHORT, the board's Minimig case).
 # PASS when both copies print PASS tb_madi errors=0. No negative control (CLAUDE.md: mutants only for flash and persistence operations).
 set -e

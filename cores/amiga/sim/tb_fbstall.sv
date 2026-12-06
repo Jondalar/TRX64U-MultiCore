@@ -21,11 +21,11 @@ module tb_fbstall;
     localparam RW = 1440, BW = 27'h100000, W0 = 27'h2000000;     // 16-bit words a row, a buffer; buffer 0
     wire [7:0] r8 = {r, r}, g8 = {g, g}, b8 = {b, b};
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dut (.skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
-        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r8), .g(g8), .b(b8), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r8), .g(g8), .b(b8), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
 `else
     localparam RW = 720, BW = 27'h80000, W0 = 27'd0;
     amiga_fb #(.FB_BASE_W(W0), .BUF_STRIDE_W(BW)) dut (
-        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .spr(1'b0), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
 `endif
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fstart), .frame_done_tgl(fdone), .field_tgl(ftgl), .frames(), .overruns(overruns),
         .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
@@ -132,8 +132,8 @@ module tb_fbstall;
         $display("non-lace, stall of 2 lines, half a line later: rows missing %0d, written twice %0d, wrong %0d, overruns %0d", m, t2, w, overruns - ov0);
         if (m != 0 || t2 != 0 || w != 0 || overruns != ov0) begin errors = errors + 1; $display("FAIL non-lace stall of 2 lines, half a line later"); end
         wlace = 1'b1;
-        // 3. interlace: both fields, a stall of 2 lines in each. T270: one priming pair into buffer 0 first (the signatures of both parities are written; the pair below carries
-        // the same colours, so no block moves in it, no row is corrected and every row is written once; the priming pair's own corrections are not counted)
+        // 3. interlace: both fields, a stall of 2 lines in each. T270 D11: one pair into buffer 0 first (spr is tied low: no block holds a sprite pixel,
+        // so no row is corrected and every row is written once)
         wrongw0 = wrongw; wb_idx = 2'd0; field(1'b1, 1'b0); settle; field(1'b1, 1'b1); settle; wrongw = wrongw0;
         wb_idx = 2'd2; ov0 = overruns; f0 = fds;
         fork field(1'b1, 1'b0); burst(60, 2); join

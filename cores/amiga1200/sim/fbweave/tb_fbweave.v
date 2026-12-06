@@ -16,7 +16,7 @@ module tb;
     wire [26:0] a_addr; wire [127:0] a_data;
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) dut (
         .skip_x(9'd2), .skip_y(8'd2), .cols_w(7'd2), .lines(9'd6),
-        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
+        .sys_clk(sys_clk), .sys_rst(1'b0), .ce28(1'b1), .r(r), .g(g), .b(b), .spr(1'b1), .hblank(hblank), .vblank(vblank), .lace(lace), .field1(field1),
         .enable(1'b1), .quiet(quiet), .wb_idx(wb_idx), .frame_start_tgl(fs), .frame_done_tgl(fd), .field_tgl(fld), .frames(frames), .overruns(overruns),
         .ui_clk(ui_clk), .ui_rst(1'b0), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(1'b1));
     reg [127:0] mem [0:3*16*16-1];
@@ -63,7 +63,7 @@ module tb;
             end
         end
     endtask
-    // T270 D8: a second field B (parity pb, frame id fb) corrects the rows of the first field A above its lines inside the moving blocks. Here every frame id is new, so every
+    // T270 D8: a second field B (parity pb, frame id fb) corrects the rows of the first field A above its lines inside the moving blocks. Here spr is held high (every pixel is a sprite pixel, T270 D11), so every
     // block moves: the A row of B line k (k >= 1; k = 0 only when pb = 1) is the mean of B lines k - 1 and k (the mean of 2 + k - 1 and 2 + k is k + 1), B line 0 alone; the A row
     // below B's last line (pb = 0, row 11) is left as A wrote it (frame fa, g = 1)
     task chkc(input integer bf, input integer pb, input [7:0] fa, input [7:0] fb);

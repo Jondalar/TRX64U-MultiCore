@@ -111,7 +111,7 @@ module tb_fbload #(
     reg  [1:0] wb_idx = 2'd0;
     wire fs_tgl, fd_tgl, fld_tgl; wire [15:0] fb_frames, fb_over;
     amiga_fb #(.FB_BASE_W(27'h2000000), .BUF_STRIDE_W(27'h100000)) fb (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .ce28(ce28), .r(pr), .g(pg), .b(pb), .spr(LACE != 0),   // D11: every pixel of an interlaced stream is a sprite pixel, every block moves (the worst case)
         .hblank(hblank), .vblank(vblank), .lace(LACE != 0), .field1(f1 & (LACE != 0)), .enable(1'b1), .quiet(), .wb_idx(wb_idx),
         .skip_x(9'd36), .skip_y(8'd10), .cols_w(7'd90), .lines(9'd270),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
