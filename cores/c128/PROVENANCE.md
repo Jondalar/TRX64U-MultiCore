@@ -15,6 +15,7 @@ files carry their header, no ROM-like file is present.
   `vdc_top.sv` (T257 fault 5): R25[3:0] is taken once per line into `hss_l` (at the end of the last column), and the picture logic reads `hss_l`; the R25 read-back stays `reg_hss`.
   `vdc_signals_v.sv`: the `field` output and the interlaced-bitmap rule at the frame wrap (T113 D11; T257 fault 2: no line is fetched before row 1, so the
   second field carries on right after the first).
+  `vdc_signals.sv` (T257, 2026-12-06): `vSyncStartF1`'s column `(hp + (reg_ht>>1) - 1) % reg_ht` is reduced by repeated subtraction into the register `f1_col` (the combinational divider failed timing once the vsync was used).
 - `c128_mmu8722.vhd`: `rtl/mmu8722.vhd` (same author/terms). Edits: `crBank` expression parenthesised (width mismatch), port `do` renamed `dout`
   (`do` is a Verilog keyword), the `case page(15 downto 14)` ends in `when others` (GHDL), the negative-control define `C128_MUT_ONEBANK` in `c128_map.v`.
 - `z80/cpu_z80.vhd`: `rtl/cpu_z80.vhd` (Erik Scheffers). Edits: `work.T80pa` instantiated as an entity, port `do` renamed `dout`, the reset inverted in a

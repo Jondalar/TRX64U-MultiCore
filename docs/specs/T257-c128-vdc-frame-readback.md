@@ -356,6 +356,14 @@ benches only, no RTL change):
 - **Not proven / open.** (1) Answered (Q7, 2026-12-05): the PAL KERNAL writes R4 $26 and R7 $20 (read in the board's system ROM), so the PAL screen sits at the window's placement (64 lines from the vsync); nothing open there. (2) A picture that starts before the standard place cannot be moved further up or left (it is not cut either). (3) No Vivado, no board: the added
   logic at 99.6 % Slice, the 640-dot window against a real monitor's centring. (4) A VDC without an hsync (R2 above R0 + 1) or vsync gives no window: the picture stays the older one.
 
+- **Vivado, branch run 47583033047 (`36e485c2`, 2026-12-06): routed, timing missed.** `WNS=-35.591 | TNS=-213.133` (6 endpoints, `sys_mmcm`), worst path
+  `l2/c64/c64/x/vdc/reg_hp_reg[4]` -> `signals/signals_v/vsCount_reg[0]/CE`, `Logic Levels: 125 (CARRY4=86 LUT3=30 LUT4=2 LUT6=7)`: `vdc_signals.sv:101`
+  `vSyncStartF1 = endCol && col==(hp + (reg_ht>>1) - 1) % reg_ht`, a combinational divider by a register. Before faults 9/10 nothing used the VDC's vsync, so
+  Vivado removed it; the window and the field flag now use it. Utilization of that run: `| Slice LUTs | 26781 | ... | 82.15 |`, `| Slice | 8072 | ... | 99.04 |`,
+  `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). Fix: the column is reduced by repeated subtraction into a register (`f1_col`, a few clocks
+  after a register write; the registers change between frames). Benches with it (builder, trx64-sim-env:4): `PASS run_iltext` (480 and 400 rows exact),
+  `PASS run_vdcpos` (cfg 1-4), `PASS run_pixw`, `PASS run_vdcil`.
+
 ## Questions only Alex can answer (one at a time)
 
 - **Q1** answered by Alex on 2026-11-23: D6 (the register list from the TOML).
