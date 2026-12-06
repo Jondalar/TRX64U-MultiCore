@@ -1527,9 +1527,26 @@ output `tap_avblank` (ANTIC's vblank, for the bench).
   PAL the same lines with rows 0 .. 287, `0 of 110592 differ`, picture rows 24 .. 263 (unchanged).
 - The window rows 24 .. 263 are taken from `av_rgb.v` by reading (`ACT`, `crop`, `f_src0`), not by running `av_rgb.v` with the Atari's values.
 
-**Open.** Board (Rick, the 1702: Starlance at NTSC, A/V colour Auto in colour, the logo line whole; HDMI integer scale centred). At NTSC buffer rows 0 .. 11
-and 264 .. 287 get no machine line: they keep what the DDR2 held (HDMI shows 12 + 24 rows of it above/below the picture; the A/V window does not read them).
-The NTSC `nb` run was started before the last edit of `a8_pixw.vhd` (a guard that computes `row_n` only while a row is captured, needed by PAL where
-`ly < Y0`); the PAL run has it. Coleco, TI-99/4A, Defender (and VC-20) keep the 312 line raster: their D38 fix is the same one-line raster change in their glue (or the
+**Black rows (Alex 12-06: the stale rows are a defect).** At NTSC buffer rows 0 .. 11 and 264 .. 287 have no machine line. `a8_pixw.vhd` now writes them
+black at every frame start at NTSC (36 rows x 48 words = 14 % more e_ port traffic than the 252 machine rows, none at PAL): `ntsc` raises `pad_tgl` at the
+frame start (`fs`) with the buffer `pad_wb`; the ui_clk side writes zero rows between two machine rows (a machine row has priority at every row boundary).
+That interleave exposed an edge detect that could miss a row handed over while a black row was written (first run: 287 rows written, 1 row of 252 differed);
+the ui side now takes a row when `ln_s(2) /= ack_r` (a level). `quiet` (the machine's `held`) waits for the black rows too. Bench: the four buffers are
+filled with all ones before the machine starts (`NTSC = 1`), so a row nobody writes shows.
+
+**Final bench runs** (builder, `trx64-sim-env:4`, `STOP=260ms`, the final `a8_pixw.vhd`, `a8_core.vhd`, `tb_a8_machine.vhd`):
+- NTSC `run.sh boot -gNTSC=1`: `ok   the NTSC frame has 262 lines: 262`; `ok   a complete frame is announced: latest 131 seq 9`;
+  `ok   the frame buffer equals the bench's own capture of the machine's pixels (rows 12 .. 263): 0 of 96768 differ`;
+  `ok   rows 0 .. 11 and 264 .. 287 of the announced buffer are black: 0 pixels are not (D39)`;
+  `ok   every row 0 .. 287 of the buffer is written (machine lines 12 .. 263, the rest black): 0 .. 287, 288 rows`;
+  `ok   ANTIC's picture is rows 24 .. 263, inside the 60 Hz A/V window 24 .. 263 (S22)`; `ok   the picture is centred in the buffer: 24 rows above, 24 below (of 288; S22)`;
+  `ok   av_rgb takes 60 Hz from pix_y (py_max 261 < 288) exactly at NTSC (S21)`; `T259 machine: ANTIC's picture (vblank low) is lines 12 .. 251 ... rows 24 .. 263`.
+- PAL `run.sh boot`: `ok   a PAL frame is 632,320 sys_clk: 632320`; `ok   the frame has 312 lines: 312`; `ok   a complete frame is announced: latest 131 seq 8`;
+  `ok   the frame buffer equals ... (rows 0 .. 287): 0 of 110592 differ`; `ok   every row 0 .. 287 of the buffer is written ... 0 .. 287, 288 rows`; the S22 lines
+  `rows 24 .. 263` / `24 rows above, 24 below`; `ok   av_rgb takes 60 Hz from pix_y (py_max 311 < 288) exactly at NTSC (S21)` (py_max 311, s60 0). PAL unchanged.
+(The earlier numbers above, rows written 252 and 0 of 96768 differ, are from the build before the black rows.)
+
+**Open.** Board (Rick, the 1702: Starlance at NTSC, A/V colour Auto in colour, the logo line whole; HDMI integer scale centred, no stale rows).
+Coleco, TI-99/4A, Defender (and VC-20) keep the 312 line raster: their D38 fix is the same one-line raster change in their glue (or the
 large-core path: `mono/host/hdmi_out.v` `.r_std(av_v60 ? 2'd2 : 2'd1)`, `mono/host/top.v` `av_v60` from layer 2, `mono/host/mode_req.v`, `mono/core.toml` layer2 extra port, as `cores/zx/mono`).
 The real XL OS runs (`run.sh os`) take about an hour in GHDL and show a flat picture in 30 frames: not used.

@@ -468,6 +468,16 @@ begin
     sys_rst <= '0'; ui_rst <= '0';
     wsys(10);
     -- the app holds the machine in reset while it loads the ROMs, sets the configuration and the cartridge
+    -- T259 D39: the frame buffers hold something else than black before the machine starts, so that rows nobody writes would show
+    if NTSC = 1 then
+      for kb in 0 to 3 loop
+        for y in 0 to LINES - 1 loop
+          for w in 0 to COLS / 8 - 1 loop
+            ddr.wr128(16#D00000# + kb * 16#100000# + y * COLS * 2 + w * 16, (others => '1'), (others => '0'));
+          end loop;
+        end loop;
+      end loop;
+    end if;
     cw_write(16#0A0#, x"01");
     cw_write(16#0A1#, std_logic_vector(to_unsigned(RAMSEL, 8)));
     cw_write(16#0A3#, std_logic_vector(to_unsigned(CART_MODE, 8)));
@@ -600,7 +610,21 @@ begin
       end if;
     end loop;
     pic_first := pic_l0 - Y0; pic_last := pic_l1 - Y0;
-    ck(wr_first = RF and wr_last = RL and wr_n = RL - RF + 1, "the frame buffer rows written are " & integer'image(RF) & " .. " & integer'image(RL) & ": " & integer'image(wr_first) & " .. " & integer'image(wr_last) & ", " & integer'image(wr_n) & " rows");
+    if NTSC = 1 then
+      -- rows without a machine line (0 .. RF - 1 and RL + 1 .. 287) of the announced buffer are black (they were all ones before the run)
+      errs := 0;
+      for y in 0 to LINES - 1 loop
+        if y < RF or y > RL then
+          for xx in 0 to COLS - 1 loop
+            bytes_lo := ddr.rd8(16#D00000# + k * 16#100000# + y * COLS * 2 + xx * 2);
+            bytes_hi := ddr.rd8(16#D00000# + k * 16#100000# + y * COLS * 2 + xx * 2 + 1);
+            if (bytes_hi & bytes_lo) /= x"0000" then errs := errs + 1; end if;
+          end loop;
+        end if;
+      end loop;
+      ck(errs = 0, "rows 0 .. " & integer'image(RF - 1) & " and " & integer'image(RL + 1) & " .. 287 of the announced buffer are black: " & integer'image(errs) & " pixels are not (D39)");
+    end if;
+    ck(wr_first = 0 and wr_last = 287 and wr_n = 288, "every row 0 .. 287 of the buffer is written (machine lines " & integer'image(RF) & " .. " & integer'image(RL) & ", the rest black): " & integer'image(wr_first) & " .. " & integer'image(wr_last) & ", " & integer'image(wr_n) & " rows");
     ck(pic_first >= 24 and pic_last <= 263, "ANTIC's picture is rows " & integer'image(pic_first) & " .. " & integer'image(pic_last) & ", inside the 60 Hz A/V window 24 .. 263 (S22)");
     ck(pic_first - 24 = 263 - pic_last, "the picture is centred in the buffer: " & integer'image(pic_first) & " rows above, " & integer'image(287 - pic_last) & " below (of 288; S22)");
     ck((NTSC = 1) = (py_max < 288), "av_rgb takes 60 Hz from pix_y (py_max " & integer'image(py_max) & " < 288) exactly at NTSC (S21)");

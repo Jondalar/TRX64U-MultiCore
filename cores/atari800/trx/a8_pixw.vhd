@@ -23,7 +23,8 @@ entity a8_pixw is
     -- window starts at line NY0 (negative: rows 0 .. -NY0 - 1 get no machine line) and ends with row NROWS - 1, so the 240 picture lines are
     -- rows 24 .. 263 of the 288 row buffer: its middle, and the rows the host's 60 Hz A/V window takes (crop (288 - 240) / 2 = 24)
     NY0   : integer := -12;
-    NROWS : integer := 264);
+    NROWS : integer := 264;
+    NPAD  : integer := 36);        -- NTSC rows without a machine line, written black at every frame start: 0 .. -NY0 - 1 and NROWS .. LINES - 1
   port (
     sys_clk   : in  std_logic;
     sys_rst   : in  std_logic;
@@ -78,6 +79,10 @@ architecture rtl of a8_pixw is
   signal ack_tgl        : std_logic := '0';
   signal ack_s          : std_logic_vector(1 downto 0) := "00";
   attribute ASYNC_REG of ack_s : signal is "TRUE";
+  signal pad_tgl        : std_logic := '0';                 -- sys_clk: a frame started at NTSC, the rows without a machine line of buffer pad_wb are due
+  signal pad_wb         : unsigned(1 downto 0) := (others => '0');
+  signal pdn_s          : std_logic_vector(1 downto 0) := "00";
+  attribute ASYNC_REG of pdn_s : signal is "TRUE";
   signal frame_tgl_i    : std_logic := '0';
   signal latest_i       : std_logic_vector(7 downto 0) := (others => '0');
   signal seq_i          : unsigned(7 downto 0) := (others => '0');
@@ -88,6 +93,11 @@ architecture rtl of a8_pixw is
   signal ln_s           : std_logic_vector(2 downto 0) := "000";
   attribute ASYNC_REG of ln_s : signal is "TRUE";
   signal ack_r          : std_logic := '0';
+  signal pad_s          : std_logic_vector(2 downto 0) := "000";
+  attribute ASYNC_REG of pad_s : signal is "TRUE";
+  signal pad_act, u_pad, pdn_r : std_logic := '0';
+  signal pad_i          : integer range 0 to 63 := 0;
+  signal pad_b          : unsigned(1 downto 0) := (others => '0');
   signal lb_q           : std_logic_vector(127 downto 0) := (others => '0');
   signal rd_a           : unsigned(6 downto 0) := (others => '0');
   signal ug             : unsigned(5 downto 0) := (others => '0');
@@ -100,7 +110,7 @@ architecture rtl of a8_pixw is
   signal e_en_i         : std_logic := '0';
   signal e_cmd_i        : std_logic_vector(2 downto 0) := "000";
 begin
-  quiet     <= '1' when ack_s(1) = ln_tgl else '0';
+  quiet     <= '1' when ack_s(1) = ln_tgl and pdn_s(1) = pad_tgl else '0';
   frame_tgl <= frame_tgl_i;
   latest    <= latest_i;
   seq       <= std_logic_vector(seq_i);
@@ -119,6 +129,7 @@ begin
   begin
     if rising_edge(sys_clk) then
       ack_s <= ack_s(0) & ack_tgl;
+      pdn_s <= pdn_s(0) & pdn_r;
       if dotst = '1' then
         hb := hblank = '1'; vb := vblank = '1';
         ls := hb_d = '1' and not hb;
@@ -157,6 +168,7 @@ begin
 
         hb_d <= hblank; vb_d <= vblank;
         if fs then fwb <= fcnt; fcnt <= fcnt + 1; waiting_last <= '0'; end if;
+        if fs and ntsc = '1' then pad_wb <= fcnt; pad_tgl <= not pad_tgl; end if;
         if pix_cap then
           word := px_in & acc(127 downto 16);
           acc <= word;
@@ -191,6 +203,7 @@ begin
   begin
     if rising_edge(ui_clk) then
       ln_s <= ln_s(1 downto 0) & ln_tgl;
+      pad_s <= pad_s(1 downto 0) & pad_tgl;
       lb_q <= lb(to_integer(rd_a));
       b_a <= fb_base;   b_b <= b_a;   if b_a = b_b then b_q <= b_b; end if;
       s_a <= fb_stride; s_b <= s_a;   if s_a = s_b then s_q <= s_b; end if;
@@ -198,12 +211,17 @@ begin
       stride_w := unsigned(s_q(27 downto 1));
       row_w := resize(u_row * to_unsigned(COLS, 10), 27);                              -- row * COLS (16-bit units)
       if ui_rst = '1' then
-        us <= U_IDLE; e_en_i <= '0';
+        us <= U_IDLE; e_en_i <= '0'; pad_act <= '0'; u_pad <= '0';
       else
         case us is
           when U_IDLE =>
-            if ln_s(2) /= ln_s(1) then
-              u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= (others => '0'); us <= U_BASE;
+            if ln_s(2) /= ack_r then                         -- a row asked and not yet answered: a level, so a row that came while a black row was written is not missed
+              u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= (others => '0'); u_pad <= '0'; us <= U_BASE;
+            elsif pad_act = '1' then                         -- a black row of the NTSC buffer (a line of the machine goes first, between two rows)
+              if pad_i < -NY0 then u_row <= to_unsigned(pad_i, 10); else u_row <= to_unsigned(pad_i - (-NY0) + NROWS, 10); end if;
+              u_wb <= pad_b; ug <= (others => '0'); u_pad <= '1'; us <= U_BASE;
+            elsif pad_s(2) /= pdn_r then                     -- asked and not yet answered (a level, not an edge: never missed)
+              pad_act <= '1'; pad_i <= 0; pad_b <= pad_wb;
             end if;
           when U_BASE =>                                   -- buffer base in 16-bit units
             case u_wb is
@@ -217,7 +235,7 @@ begin
             rd_a <= u_half & ug; us <= U_W1;
           when U_W1 => us <= U_W2;
           when U_W2 =>                                     -- lb_q holds the word
-            e_wdf_data <= lb_q;
+            if u_pad = '1' then e_wdf_data <= (others => '0'); else e_wdf_data <= lb_q; end if;
             e_addr <= std_logic_vector(buf_w + row_w + shift_left(resize(ug, 27), 3));
             e_cmd_i <= "000";
             e_en_i <= '1';
@@ -226,7 +244,12 @@ begin
             if e_rdy = '1' then e_en_i <= '0'; us <= U_NEXT; end if;
           when U_NEXT =>
             if to_integer(ug) = WORDS - 1 then
-              ack_r <= ln_s(2); us <= U_IDLE;
+              if u_pad = '1' then
+                if pad_i = NPAD - 1 then pad_act <= '0'; pdn_r <= pad_s(2); else pad_i <= pad_i + 1; end if;
+              else
+                ack_r <= ln_s(2);
+              end if;
+              us <= U_IDLE;
             else
               ug <= ug + 1; us <= U_RD;
             end if;
