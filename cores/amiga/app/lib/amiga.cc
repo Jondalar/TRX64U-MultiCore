@@ -57,6 +57,8 @@ static const char *const slow_names[]   = { "None", "512K", "1M", "1.5M" };
 static const char *const floppy_names[] = { "1", "2", "3", "4" };
 static const char *const no_yes[]       = { "No", "Yes" };
 static const char *const joy_names[]   = { "Normal", "Swapped" };
+static const char *const lace_names[]  = { "Off", "Weave", "Weave + motion fix" };   // T270 D12
+static const uint8_t lace_bytes[]       = { 0x00, 0x01, 0x03 };                     // value -> LACE_CFG (b0 weave, b1 motion fix)
 static const char *const led_names[]   = { "On", "Off" };
 static const char *const rtc_names[]   = { "Off", "On" };
 static const char *const pad2_names[]  = { "Off", "On" };
@@ -73,6 +75,7 @@ static const RegBind b_chipset = { AM_CHIPSET_CFG, 0, 0xFF, chipset_bytes };
 static const RegBind b_nfl     = { AM_FLOPPY_CFG, 2, 3, 0 };      // drives - 1 [3:2] and write protect [1] share FLOPPY_CFG
 static const RegBind b_fwp     = { AM_FLOPPY_CFG, 1, 1, 0 };
 static const RegBind b_rtc    = { AM_RTC_EN, 0, 1, 0 };          // T191: a register of its own, no commit toggle
+static const RegBind b_lace    = { AM_LACE_CFG, 0, 3, lace_bytes };  // T270 D12: a register of its own, no commit toggle
 static const RegBind b_joy     = { AM_JOY_CFG, 0, 1, 0 };         // T157: a register of its own, no commit toggle; the byte is the swap bit
 // (VOLUME_KEY: the menu's SHIFT+ / SHIFT- step this one setting, menuctl.cc)
 
@@ -339,7 +342,8 @@ static CoreDesc make(int v)
     s[6] = Setting{ "Floppy write protect (next reset)", no_yes, 2, 0, WHEN_RESET, 0, &b_fwp, 0, 0, 0, 0, "Floppy write protect" };
     s[7] = Setting{ "Real-time clock (at next reset)", rtc_names, 2, 0, WHEN_RESET, 0, &b_rtc, 0, 0, 0, 0, "Real-time clock" };   // T191
     s[8] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
-    int ns = 9;
+    s[9] = Setting{ "Interlace", lace_names, 3, 2, WHEN_LIVE, 0, &b_lace, 0, "video" };   // T270 D4, D12
+    int ns = 10;
     if (a.led_load) {                            // T159: applied by the base operation led.load (engines.cc); the selector write is ledload.cc
         s[ns++] = Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 };
     }

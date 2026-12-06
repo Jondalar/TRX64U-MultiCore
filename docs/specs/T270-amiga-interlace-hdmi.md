@@ -2,7 +2,7 @@
 
 **Status:** IN PROGRESS. D1 (weave per field pair) was built under T259 D30 (2026-12-01), always on, without the row of D3/D4. The
 motion-adaptive weave (D6-D10) was decided on 2026-12-05 and built in both cores (branch `t270-madi`, §5); D11 (2026-12-06) replaced its motion test by the sprite flag of Denise and removed the signature RAM
-(branch `t270-sprite`, §5); Vivado (S16, S19) and the board (S15 is replaced by S18) are open.
+(branch `t270-sprite`, §5); D12 and D13 (2026-12-06: the correction per pixel with the DDR2 data mask, the register `lace_cfg` and the three-value row, which D3 and D4 had left unbuilt) are coded in both cores; Vivado (S16, S19) and the board (S15 is replaced by S18) are open.
 **Repo:** TRX64U-MultiCore — the frame writer and the register block of both Amiga cores (`cores/amiga/rtl/trx/`, `cores/amiga1200/rtl/`),
 their `gateware.toml`, `desc.toml` and C descriptor tables. No host change, no `coreapp/` change.
 **Number:** T270 (TODO.md table; T268 is taken on another branch).
@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims and Vivado pass (WNS +0.080 / +0.218); board S18 open
+Open (one line, as in the TODO table): D12, D13 coded (per-pixel fix, 3-value row); A500 bench, regressions, Vivado, board S18 open
 
 ---
 
@@ -74,6 +74,8 @@ screen in every second HDMI frame: 25 Hz flicker over the whole desktop.
 | S17 | P7 (D11) | bench, both cores: a still woven screen with one-pixel text in one field only, a playfield change between the fields (a drag outline) and a sprite moving 16 pixels a field: outside the blocks that hold a sprite pixel in A or B the buffer is the plain weave of D1 (no row interpolated, the text untouched); the A rows show no sprite pixel at A's place, the sprite stands at B's place; a sprite that stops: its blocks still interpolated, nothing else | `tb_madi` extended | bench |
 | S18 | P7 (D11) | Board, both cores: Workbench PAL HighRes Laced, the pointer moved fast and a window dragged: one pointer, the text sharp while the outline moves (a 20 ms comb of the outline accepted); still: sharp | video, Alex | board |
 | S19 | P7 (D11) | Vivado: both cores route, WNS >= 0, the block RAM of D6's signature RAM given back (report lines) | CI | CI |
+| S20 | P7 (D13) | Bench, both cores: one-pixel text in the pointer's 16-pixel block, beside it and not under it, in both fields, the pointer moving 16 pixels a field: the text stands untouched in its own rows and in the A rows, the whole buffer equals the per-pixel model (a pixel is the mean only where a sprite is shown in A's line or in B's line k - 1 or k), the pointer whole at B's place and gone at A's | `tb_madi` (cases S17 c and S20: `text beside the pointer`) | `cores/amiga/sim/run_madi.sh` |
+| S21 | P5 (D12) | The setting has three values: Off (`lace_cfg` b0 = 0: every interlaced field alone, each line to two rows of its own buffer, a frame done per field), Weave (b0 = 1, b1 = 0: the plain weave of D1, no correction word with a moving pointer), Weave + motion fix (b0 = b1 = 1, default: D13). The F5 Video row `Interlace` is in both `desc.toml` and the C tables, `bytes = [0x00, 0x01, 0x03]` | `tb_madi` (cases `S21 Weave`, `S21 Off`, `S21 Weave back on`); `test_descgen`, `test_desc` and the menu goldens of both apps | bench, units |
 
 No mutation tests (T174 D5.4).
 
@@ -285,3 +287,33 @@ Open questions (Alex, one at a time):
   of B's lines, so one-pixel text in the same block loses its A lines (the pointer is 16 pixels wide and touches two or three blocks). The
   smear is now confined to the pointer's blocks, but text beside the pointer is still destroyed.
 - **Open.** S16 / S19 (Vivado: route, WNS >= 0, the block RAM report lines, both cores) and S18 (board, Alex: pointer fast, window dragged, text sharp, outline combs for its 20 ms). The A500 core (fx68k, `run_l2.sh` with `NOPIC=1 FRAMES=3`) compiles with the new port chain and runs: `PASS tb_l2 errors=0`.
+
+### 2026-12-06: D12, D13 built (per-pixel correction with the DDR2 data mask, `lace_cfg`; branch `t270-sprite`, both cores)
+- **Design (both copies of `amiga_fb`; the A500's is `cores/amiga/rtl/trx/amiga_fb.v`, the A1200's `cores/amiga1200/rtl/amiga_fb.v`, the same text apart from the pixel size and `amiga_fb.diff`).**
+  sys_clk: the sprite bit of every pixel of an interlaced window line (`sp_ok`: `lace` woven, `lace_cfg` b1, line 0 .. 269) goes into `msh` (8 bit shift register); the eighth pixel of a byte (the 8 pixels
+  of a `cols_w` unit: one A500 word, two A1200 words) completes a mask byte. A mask byte takes three clocks (`mb1`, `mb2`): it is written to `sa` (the first field's lines, 90 bytes a line x 270,
+  one write and one read port), read-modify-written into `bp` (this field's line before, 128 bytes: the old byte is read in the clock the new one is written), and the union of this line's byte,
+  `bp`'s byte (not for line 0) and `sa`'s byte of the first field's row above (not for line 0 of an even second field) is written to `mk` (four slots of 128 bytes beside the line buffer: the
+  mask of the pixels to correct, one slot per line queue slot). The addresses are counters (`wa`, `ra`, `mi`) loaded four clocks after the line starts from `kb` = 90 x the window line (two adders, pipelined); the
+  first byte is 16 ticks away at the least. The padding of a short line carries no sprite bit (A1200: black; A500: it repeats the last pixel and so its bit). `ca_ram`, `chg_cur`, `chg_prev`,
+  `q_mask` and `u_mask` (D7's block bits) are gone.
+  ui_clk: the correction pass reads every word of the first field's row with the mask byte of `mk` (same two-clock pipeline as the line buffer: `mk_a` -> `mk_q`); `p1_c` / `p2_c` mark the word; a word whose mask
+  nibble (A1200) or byte (A500) is zero is dropped at the push into the FIFO (no DDR2 write), any other goes out with `a_mask` = 1 for every byte of a pixel that is not in the mask (A1200 4 bytes a pixel,
+  A500 2). The own-row words carry mask 0.
+- **Byte enable, not keep-A (the choice).** The e_ port has the data mask: `amiga_eport.v` had `e_wdf_mask = 16'h0000` hard wired, `layer2_amiga.v` / `host/top.v` / `ddr2_port.v` carry `e_wdf_mask` to
+  `app_wdf_mask` (MIG: 1 = byte not written; `host/ddr2_lean.v` and `host/sim/mig_ui_model.v` read it so). Client A now passes `a_mask` (client B 0): 16 more bits through `amiga_fb`, `amiga_eport`, `amiga_core`.
+  Keeping A's line instead would need A's pixels at the second field: 270 lines x 720 pixels x 2 or 4 bytes (0.4 or 0.8 MB, no block RAM for it) or a DDR2 read path (§4 keeps that out). The mask costs a RAM of
+  194,400 bits (`sa`) and 4 x 128 bytes (`mk`) and no DDR2 read.
+- **D12.** `am_video.lace_cfg` (A500) / `video.lace_cfg` (A1200) at 0x0B2, b0 `weave`, b1 `mfix`, reset 3 (default Weave + motion fix), written at once (no commit); `gateware.toml` of both cores,
+  `amiga_regs.v` (the read mux word of `fb_overruns` carries it in byte 2), two flip-flops into sys_clk in `amiga_core.v` (`lace_s`). In `amiga_fb`: `lace_e = lace & weave` replaces `lace` wherever the pair is decided
+  (Off is the non-interlaced path: a buffer and a frame done per field, every line doubled); `f_fix` (b1 at the field start) gates `sp_ok` and `q_corr`: with b1 = 0 no sprite bit is kept and no correction word
+  exists. The row: `[[core_setting]] key = "Interlace"`, `group = "video"`, values Off / Weave / Weave + motion fix, default 2, `reg_bind` mask 3 with `bytes = [0x00, 0x01, 0x03]` (as `Chipset`'s `bytes`),
+  the same entry in `amiga.cc` and `amiga1200.cc` (`b_lace`, `lace_bytes`; 15 of the 15 slots of `g_settings`), `AM_LACE_CFG` in both register headers. No new C logic (T192 D24: a table entry; `tools/check_d24.py` rc 0).
+  UX: the Amiga has no row in the `video` group so far, so F5 gets a Video tab (between the core's tab and Input) with this one row: that is a new tab, not only a value list; the ux-review is open.
+- **Before / after (bench `tb_madi`, the new per-pixel model and the new checks S20, S21 on the file of `0eaf92f93` .. `f92acae47` (block rule) and on this tree).**
+  Before (block rule, `-DOLD`): A1200 long line `70 ok, 20 FAIL`, `FAIL tb_madi errors=20`; A1200 short line the same 70 / 20; every pair with a pointer fails the model (144 pixels differ) and S20 reports
+  `the text beside the pointer is damaged (8 of 16 pixels)`. A500: runs of the old file stopped on request (not complete). After: A1200 long line `102 ok`, no FAIL, `PASS tb_madi errors=0`
+  (73 s on the Mac). Open: the other three runs of the new file and the A500 old numbers (the Mac runs were stopped for noise).
+- **Not run yet (the Mac sims were paused).** `run_madi.sh` A1200 short and both A500 lines, `run_fbweave.sh`, A1200 `fbweave`, `run_fbstall.sh`, `run_fbsel.sh`, `run_fbwin.sh`, `run_fbeq.sh`, A1200 / A500 `fbload`,
+  `run_sdc.sh` (the eport has a port more), yosys `synth_xilinx` of `amiga_fb`, the core unit groups (`amiga`, `amiga1200`: the goldens `menu_amiga.txt`, `menu_amiga1200.txt`, `ids_amiga.txt` are edited by hand
+  for the Video tab), Vivado (S16, S19) and the board (S18).

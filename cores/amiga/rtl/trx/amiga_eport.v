@@ -13,6 +13,7 @@ module amiga_eport (
     input  wire         a_valid,
     input  wire [26:0]  a_addr,
     input  wire [127:0] a_data,
+    input  wire [15:0]  a_mask,
     output wire         a_ready,
     input  wire         b_valid,
     input  wire         b_we,
@@ -41,7 +42,7 @@ module amiga_eport (
     assign e_addr     = sel_a ? a_addr : bq_addr;
     assign e_cmd      = sel_a ? 3'b000 : bq_cmd;
     assign e_wdf_data = sel_a ? a_data : bq_data;
-    assign e_wdf_mask = 16'h0000;
+    assign e_wdf_mask = sel_a ? a_mask : 16'h0000;       // T270 D13: client A's data mask (1 = byte not written)
     assign e_wdf_wren = e_en & (e_cmd == 3'b000);
     assign a_ready    = sel_a & a_valid & e_rdy;
     always @(posedge ui_clk) begin

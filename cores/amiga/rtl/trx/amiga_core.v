@@ -92,7 +92,7 @@ module amiga_core #(
     parameter [26:0] BASE = 27'h0800000;           // DDR2 byte 0x1000000 (16-bit word address)
 
     // ---------------------------------------------------------------- registers (cpu_clk) and their sync
-    wire [7:0] r_ctrl, r_mem, r_fast, r_cpu, r_chipset, r_floppy, r_ide, r_joy;
+    wire [7:0] r_ctrl, r_mem, r_fast, r_cpu, r_chipset, r_floppy, r_ide, r_joy, r_lace;
     wire r_rtc_en; wire [8:0] r_rtc_ld; wire rtc_loaded_c;
     wire [3:0] r_adf_present, r_adf_tgl; wire [1:0] r_hdf_present, r_hdf_tgl;
     wire [31:0] r_hdf0, r_hdf1;
@@ -112,7 +112,7 @@ module amiga_core #(
         .irq(cw_irq), .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip),
         .ctrl(r_ctrl), .mem_cfg(r_mem), .fast_cfg(r_fast), .cpu_cfg(r_cpu), .chipset_cfg(r_chipset),
-        .floppy_cfg(r_floppy), .ide_cfg(r_ide), .joy_cfg(r_joy), .rtc_en(r_rtc_en), .rtc_ld(r_rtc_ld), .rtc_loaded(rtc_loaded_c), .adf_present(r_adf_present), .adf_mount_tgl(r_adf_tgl),
+        .floppy_cfg(r_floppy), .ide_cfg(r_ide), .joy_cfg(r_joy), .lace_cfg(r_lace), .rtc_en(r_rtc_en), .rtc_ld(r_rtc_ld), .rtc_loaded(rtc_loaded_c), .adf_present(r_adf_present), .adf_mount_tgl(r_adf_tgl),
         .hdf_present(r_hdf_present), .hdf_mount_tgl(r_hdf_tgl), .hdf_size0(r_hdf0), .hdf_size1(r_hdf1),
         .mouse_dx(r_mdx), .mouse_dy(r_mdy), .mouse_btn(r_mbtn), .mouse_tgl(r_mtgl), .rk_data(r_rkd), .rk_tgl(r_rkt), .rk_room(rk_room), .pad_word(r_padw), .pad_mode(r_padm), .mb_done_tgl(r_mbdone),
         .dlog_ovf_clr_tgl(r_ovfclr),
@@ -171,6 +171,9 @@ module amiga_core #(
     // T157: the joystick swap bit of the register block (cpu_clk, quasi static), two flip-flops into sys_clk
     (* ASYNC_REG = "TRUE" *) reg [1:0] joy_swap_s = 2'b00;
     always @(posedge sys_clk) joy_swap_s <= {joy_swap_s[0], r_joy[0]};
+    // T270 D12: the interlace setting (cpu_clk, quasi static): b0 weave, b1 motion fix, two flip-flops into sys_clk
+    (* ASYNC_REG = "TRUE" *) reg [3:0] lace_s = 4'b0011;
+    always @(posedge sys_clk) lace_s <= {lace_s[1:0], r_lace[1:0]};
     // T191: the clock's setting and time load (cpu_clk values, quasi static: the data bits are written before the toggle) into sys_clk, its loaded flag back
     (* ASYNC_REG = "TRUE" *) reg [10:0] rtc_s1 = 11'd0, rtc_s2 = 11'd0;
     always @(posedge sys_clk) begin rtc_s1 <= {r_rtc_en, r_rtc_ld, 1'b0}; rtc_s2 <= rtc_s1; end
@@ -242,19 +245,19 @@ module amiga_core #(
         .st_reads(s_reads), .st_miss(s_miss), .st_writes(s_writes), .st_pf(s_pf), .st_pf_used(), .st_cycles(), .st_age_max(s_age), .st_stall_info(s_info));
 
     // ---------------------------------------------------------------- the general port: picture and sectors
-    wire a_valid, a_ready, b_valid, b_we, b_ready; wire [26:0] a_addr, b_addr; wire [127:0] a_data, b_data, b_rdata;
+    wire a_valid, a_ready, b_valid, b_we, b_ready; wire [26:0] a_addr, b_addr; wire [127:0] a_data, b_data, b_rdata; wire [15:0] a_mask;
     amiga_eport eport (
         .ui_clk(ui_clk), .ui_rst(ui_rst),
-        .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready),
+        .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready),
         .b_valid(b_valid), .b_we(b_we), .b_addr(b_addr), .b_data(b_data), .b_ready(b_ready), .b_rdata(b_rdata),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren), .e_rd_valid(e_rd_valid), .rd_data(c_rd_data));
 
     amiga_fb #(.FB_BASE_W(BASE + 27'h0E80000 - 27'h0800000 + 27'h0000000), .BUF_STRIDE_W(27'h80000)) fb (
         .sys_clk(sys_clk), .sys_rst(sys_rst | hold), .ce28(ce28), .r(vr), .g(vg), .b(vb), .spr(spr_w),
-        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
+        .hblank(hbl_o), .vblank(vbl_o), .lace(lace_o), .field1(field1_o), .weave(lace_s[2]), .mfix(lace_s[3]), .enable(~video_off), .quiet(q_fb), .wb_idx(wb_b),
         .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .field_tgl(fld_tgl), .frames(fb_frames), .overruns(fb_over),
-        .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_ready(a_ready));
+        .ui_clk(ui_clk), .ui_rst(ui_rst), .a_valid(a_valid), .a_addr(a_addr), .a_data(a_data), .a_mask(a_mask), .a_ready(a_ready));
 
     // dirty log of floppy sector writes to the application
     wire dirty_wr; wire [9:0] dirty_val; wire dl_full;
