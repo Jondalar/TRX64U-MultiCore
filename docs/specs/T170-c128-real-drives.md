@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8 merged #254; board 12-06 open: D9 drive type, D10 JiffyDOS 1571, F1 .d71 directory, F2 slow load
+Open (one line, as in the TODO table): D8 merged #254; D9-D11 built (Home chip, JiffyDOS 1571); F1 .d71 directory, F2 slow load, board open
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -68,8 +68,8 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   # bench c128_iec (C64 mode: CNT and SP in stay high), bench c128_iec_cia, c128_machine "c64mode"; unit test_corereport (a core whose page does not answer "IECT")
 Scenario: S6 the Home screen names the drive the emulation runs (D9)
   Given the C128 with drive 8 emulated as a 1541, a 1571 or a 1581 (by the ROM set and the mounted image, D8)
-  Then  F1 Home's drive row shows that type; it changes when a mount or the ROM set changes it
-  Proof: emulator pictures (ux-review, 480p / 720p / 1080p) and a unit test of the row's value
+  Then  F1 Home shows that type as a chip beside the machine's chip ("C128  1571"); it changes when a mount or the ROM set changes it
+  Proof: emulator pictures (ux-review, 480p / 720p / 1080p) and a unit test of the chip's value (`MenuCtl::hw_tags`)
 
 Scenario: S7 JiffyDOS on the 1571 (D10)
   Given the ROM set JiffyDOS and `jiffydos_1571.bin` (32 KiB) in the core's ROM folder
@@ -126,12 +126,18 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 - **D7 Time base.** The ticks are the core's `sys_clk`; the page reports it (`TICK_HZ`: 31,527,778 PAL, 32,727,273 NTSC from the System Mode - the nominal values, the NTSC value is the VIC's clock from `vicii_c128.v`, not measured).
 
 - **D9 (Alex, 2026-12-06, translated: "how do I see which drive the emulation is running? That would be an info for the F1 Home
-  screen").** F1 Home's drive row names the type the drive runs (1541 / 1571 / 1581) as a short badge (ux-review R5); generic, read
-  from the drive module (T192 D24).
+  screen").** F1 Home names the type the drive runs (1541 / 1571 / 1581); generic, read from the drive module (T192 D24). Where, Alex
+  2026-12-06 on the first build's picture (the type behind the file name in the Drive A row; translated): "I would simply write beside the
+  machine which other hardware it is" - a chip beside the machine's chip in the session panel, the drive row is the file name alone again.
 - **D10 (Alex, 2026-12-06, translated: "don't we have JiffyDOS for the 1570/71? Look into the ROM folder on my desktop").** There is
   one (JiffyDOS 1571, the 310654 replacement, 32 KiB). The ROM set JiffyDOS runs drive 8 as the 1571 with `jiffydos_1571.bin` when the
   core's ROM folder has it; without it D8's rule stays (the 1541 with the JiffyDOS 1541 ROM). Revises D8's "JiffyDOS pins the 1541".
   The ROM goes onto the board by hand, never into a repository.
+- **D11 (Alex, 2026-12-06, translated: "Which decision? That belongs in the SDK anyway, it makes sense for other machines too").** The chip of
+  D9 is an SDK contract, not a C128 feature: every state named `hw.*` that has a value is shown as a chip beside the machine's chip on F1 Home,
+  in registration order (`MenuCtl::hw_tags`); a library names the hardware it emulates there (the drive library: `hw.drive_a` = "1541" /
+  "1571" / "1581"; later e.g. an REU or an accelerator). SDK `api.md` 6.3, `docs/dev/core-app-guide.md` §3. The drive library's one line in
+  `coreapp/cores/cbm1541.cc` is a D24 ledger exception on this decision.
 - **F1 (board 2026-12-06, Alex, `c128_1205.cor`):** Ultima IV Gold (.d71) does not even list its directory on the emulated 1571.
 - **F2 (board 2026-12-06, Alex; #251, 0x444454: "abnormally slow ... definitely not 1571 speed"):** Rogue-C128 loads for more than
   five minutes with the ROM set Standard (the 1571). Expected: burst speed (S4, S9).
@@ -218,3 +224,18 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   - Side 1 of a one-sided image in the 1571: `add_blank_tracks` gives side 1 its own blank whole tracks (40, as side 0) whenever the image has room for both sides; a write there is kept in memory, the disk is unsaved (`side1_mem_`), a save as .d64 / .g64 says "side 1 is not in it", a save as .d71 / .g71 keeps both tracks. Memory: the track memory is one allocation of `GCR_MAXSIZE2` = 1,271,852 bytes (+ the empty track 7,692, + the 1581's buffer) where the gateware can be a 1571, made in `attach` before and after this change; the blank tracks of one side are 283,254 bytes (17 x 7,692 + 7 x 7,142 + 6 x 6,666 + 10 x 6,250), so side 1's blanks lie inside that buffer (a track that does not fit stays on the empty one) and the C128's heap (0x7A0000 = 7,995,392 bytes) takes no more than before.
   - The 1581 now also reaches SRQ (its CIA's CNT, `mm_drive_cpu.vhd:558`), so a 1581 in C128 mode can use burst; no bench covers it (board step).
   - Units (Mac, once): `test_c128` (JiffyDOS set -> 1541 JiffyDOS, Standard -> 1571, back and forth, "Set as 1541 ROM" both ways, `dm.has1571`), `test_cbm1541` (the side-1 block above).
+
+- **D9/D10 (2026-12-06, on `t170-home-jiffy`, agent; no Vivado, no board).**
+  - D9, D11: the state `hw.drive_a` (`coreapp/cores/cbm1541.cc`, `CbmDrive::type_name()`: "1541", "1571", "1581"; none while no ROM made the drive one). `MenuCtl::hw_tags` (`menuctl.cc`) lists the values of all states `hw.*` in registration order (generic, no core named); `ui_home` (`ui.cc`) draws one chip per value beside the machine's chip, and the Home head's signature includes them so a change redraws. First build: the tag behind the file name in the Drive A row (`alpha.d64  |  1541`); moved beside the machine at Alex's word (D9), made an SDK contract (D11).
+  - D10: `[[rom]]` "JiffyDOS 1571 drive" (`jiffydos_1571.bin` and three more names, optional, 32768 bytes; `desc.toml`, `c128.cc` `roms[11]`, `host/app/lib/romreq_table.inc`), operation `c128.put_drive_rom_jiffy1571`. The C128 keeps both 1571 ROMs in `DriveRomPick d1571` (stock `1571.rom`, JiffyDOS) like the 1541's; `want_1541`: the ROM set JiffyDOS pins the 1541 only with a JiffyDOS 1541 ROM and no JiffyDOS 1571 ROM. Revises D8's "JiffyDOS pins the 1541".
+  - Units (Mac, once): `CA_GROUP=c128` 19 programs PASS (`test_c128`: S7 loop with and without the file, Standard and JiffyDOS, .d64 / .d71 / .d81 mounted under each, the put by hand; S6: the state and the Home chip 1541 / 1571 / 1581); `CA_GROUP=shared` 65 programs PASS, `cross` 7 programs PASS, host suite (`tests/hostapp/run.sh`, ROM rows 11) rc 0 PASS (agent, once). After the review (coordinator, Mac): `test_c128: 7530 checks, 0 failed`.
+  - UX look (2026-12-06, emulator, `tests/ui/features_cores/t170_c128_drive_chip.feature`, 480p/720p/1080p, pictures saved by the feature as `t170-c128-home-{empty,mounted,long-name}` per mode, copied to the session as `t170-c128-chip-{480p,720p,1080p}-{empty,mounted,long-name}.png`): chip `1541` beside `C128` on one line, no overlap, Drive A row name only, 480p long name cut in the middle. ux-specialist: PASS; finding fixed: `home_signature` now hashes the hw chips (a drive type change redraws the chip). Open for Alex: chip colour (cyan now, the reviewer proposes the machine chip's violet); only the 1541 was shot.
+  - Alex, 2026-12-06, on the 480p picture with a disk in (cyan `1541` chip beside `C128`): "Oh das ist gut ... !" (translated: "oh, that is
+    good"). The chip stays as shown, cyan; the reviewer's violet proposal is not taken.
+  - Review (2026-12-06, one agent) and fixes (coordinator): (1) ROM set Standard with only the JiffyDOS 1571 file (no `1571.rom`) left the JiffyDOS
+    ROM running in the 1571; `want_1541` (`c128.cc`) now pins the 1541 under Standard when the 1571 has a JiffyDOS ROM and no stock one (D8), a new
+    unit case checks both ROM sets in both start orders (the 1571 with the JiffyDOS ROM, the 1541 with the stock ROM). (2) The put-by-hand step now
+    checks the result (a .d64 in, the put, then the 1571 with that ROM). (3) `apply_drives` returns the 1571's refusal too. (4) Stale comments in
+    `c128.cc`, `drive_rom_pick.h`, `desc.toml` corrected. The ledger line is in (D11). The SDK `readme.in` gets its "What is new" line with the next
+    SDK release, not here; `api.md` 6.3.2 names the limits (11 characters, 4 chips).
+  - Open: board S7 (a JiffyDOS load in C128 mode with the real ROM), a 1571 chip picture needs the board or a 1571 in the emulator. The chip on other cores: the VIC-20, C64 SuperCPU and C264 apps link the same drive library, so their Home shows the drive's chip too (D11 means it); their unit groups after the review (Mac, coordinator): `CA_GROUP=vc20` 17, `c64scpu` 18, `c264` 17 programs PASS; no picture of them yet.

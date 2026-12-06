@@ -92,6 +92,7 @@ public:
     // title, description (may be ""), value (may be ""), and whether the row can be activated. The three are the
     // prototype's setting_row: title, description, control (T104 5.8).
     void row(int i, char *left, int ln, char *right, int rn, bool *active, char *sub = 0, int sn = 0);
+    int hw_tags(char (*out)[12], int max) const;                    // T170 D9, D11: the hardware beside the machine on Home: the values of the states `hw.*` (a drive's type, "1571"); the count
     // T187 D1: row i of the flat list is a heading (a quiet divider): never selected, never the last line of the window. T187 rule 5: the first row of a tab's
     // window is kept per tab, so coming back to a tab (from a page it opened, or from another area) shows the rows where they were.
     bool heading(int i);

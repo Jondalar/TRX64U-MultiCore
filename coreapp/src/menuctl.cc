@@ -4602,6 +4602,24 @@ static int tone_of(const char *name)
 }
 
 
+// T170 D9, D11 (SDK): every state named `hw.*` that has a value is a piece of hardware the machine runs beside the core ("1571"), in registration order.
+int MenuCtl::hw_tags(char (*out)[12], int max) const
+{
+    const OpRegistry *r = ops_of(c_);
+    int k = 0;
+    for (int i = 0; i < r->nstates() && k < max; i++) {
+        const StateDef *d = r->state_at(i);
+        if (strncmp(d->name, "hw.", 3)) {
+            continue;
+        }
+        const char *w = ops_state(c_, d->name);
+        if (w && *w) {
+            snprintf(out[k++], sizeof(out[0]), "%s", w);
+        }
+    }
+    return k;
+}
+
 void MenuCtl::item(int i, Item *it)
 {
     memset(it, 0, sizeof(*it));
