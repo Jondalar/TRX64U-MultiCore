@@ -3,8 +3,8 @@
 // the ones of D15's TOML: Reset Drive, the file actions on .d64 and .g64, the four settings, the Remove Disk of the media slot, the drive
 // ROM. Include it once per descriptor, inside the file that defines the tables.
 //
-// A core whose gateware has the 1581 (the C64U's mm_drive) adds CBM1581_FILETYPE and CBM1581_ROM as well; none of the cores on the generic
-// application has it today (T103: the 1571 is out, the 1581 is in cores/c64u only).
+// A core whose gateware has the 1581 (the C64U's mm_drive) adds CBM1581_FILETYPE and CBM1581_ROM as well. The 1571 (T170 D8) is the C128's gateware
+// only: its .d71 / .g71 pieces are in cores/c128/app/lib/c128.cc.
 #ifndef COREAPP_CBM1541_DESC_H
 #define COREAPP_CBM1541_DESC_H
 

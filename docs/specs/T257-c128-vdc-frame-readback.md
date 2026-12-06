@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): #122 retest 12-05: fault 10 (interlace parity) found, fault 9 h+v to build; sinus jitter, 8 open (Q4)
+Open (one line, as in the TODO table): faults 9 (h+v) and 10 built in benches, need Vivado and the board; sinus jitter, 8 (Q4)
 
 ---
 
@@ -84,6 +84,18 @@ Scenario: S10 the credits are complete
   Then  it is ok and PROVENANCE.md names every block taken from eilers/c128Mega65
 ```
 
+```gherkin
+Scenario: S11 interlaced text puts every line on the row a monitor shows (fault 10)
+  Given the VDC in R8 = 3 with Busted Boulders' text geometry (R4 $33, R5 7, R9 9) and with Rogue-C128's register table (R4 $20, R5 0, R9 $0F), a synthetic font
+  When  the frame writer reports four woven pictures
+  Then  every row of the buffer is line R % L of text row R / L (480 rows, 400 rows), none shows the other line of its pair
+
+Scenario: S12 the picture sits where the VDC's syncs put it (fault 9, horizontal and vertical)
+  Given the standard 80-column screens (NTSC R0 $7E R4 $20 R7 $1D, PAL R0 $7F R4 $26 R7 $20), a 40-character screen (R1 $28) with R2 $52, and rfovdc2's plasma registers (R1 $38, R2 $5A, R4 $4D, R5 4, R6 $30, R7 $3D, R9 3)
+  When  the frame writer reports its pictures
+  Then  the standard screens are the VDC's own picture at 0, 0 (every one of the 400 rows, b2 = 0), the 40-character picture is 160 dots from each side of the 640-dot window, the plasma's 448 x 192 picture is 96 dots and 12 lines (24 rows) from the standard screen's place, b2 = 1
+```
+
 | # | Solves | Scenario | Test (bench / board step) | Where it runs |
 |---|---|---|---|---|
 | S1 | P1 P2 | 240 lines whole, b2 = 1 | `cores/c128/sim/tb_c128_pixw.sv` phase 1b (`run_tall(30, ...)`) via `run_pixw.sh` | `ci/sims.txt` tier 1 `c128_pixw` |
@@ -95,6 +107,8 @@ Scenario: S10 the credits are complete
 | S7 | P4 | the register view of a running program | board step, F8 -> Bug report or `GET /v1/report`; the list from the TOML (D6) | board session |
 | S8 | P5 | the flat build | report lines of the pipeline's `large:c128` job (`=== ... synth`, `WNS mono c128`, `utilization_hier.rpt`) | CI `bitstream` |
 | S9 | P1 | #122's two programs | by hand on the board, photos, with S7; the programs are the reporter's, not in the repository | board session |
+| S11 | fault 10 | woven rows exact | `cores/c128/sim/tb_c128_iltext.sv` via `run_iltext.sh` (cfg 0 Busted Boulders, cfg 1 Rogue) | `ci/sims.txt` tier 1 `c128_iltext` |
+| S12 | fault 9 | picture place | `cores/c128/sim/tb_c128_vdcpos.sv` via `run_vdcpos.sh` (cfg 0 NTSC, 1 PAL, 2 centred 40 columns, 3 plasma; 4 information) and `run_pixw.sh` / `run_vdcil.sh` unchanged | `c128_vdcpos`, `c128_pixw`, `c128_vdcil` |
 | S10 | P6 | credits | `python3 tools/check_c128_tree.py` (bench `c128_scan`) | lint / `c128_scan` |
 
 Negative controls: none (no flash, no persistence).
@@ -309,6 +323,50 @@ benches only, no RTL change):
   fault 8); (2) the `$C1xx` part moves the picture through R9 and R4/R7 by a CIA timer (`$FC80`, `$C286-$C2B0`), which the capture ignores until fault 9 is built.
   Needs fault 5's register-log bench again (its data is gone) to separate them.
 
+### 2026-12-05: fault 10 and fault 9 (horizontal and vertical) built (branch `t257-c128-vdc-fix`; benches only, no Vivado, no board)
+- **Fault 10.** `vdc/vdc_top.sv`: `ilace[0]` is `vmid` = this field's vsync began half a line after an hsync edge (3 flip-flops), as in the investigation's patch; the old comment
+  ("measured ... while `cfield` is 1 the VDC draws the even lines") held for one geometry only and is replaced. Bench `run_iltext.sh` (`tb_c128_iltext.sv`, synthetic font): `buffer 1 ...
+  480 of 480 rows exact` (Busted Boulders), `buffer 0 ... 400 of 400 rows exact` (Rogue), `PASS run_iltext`. The same bench on `integration`'s `vdc_top.sv` (reference to `vmid` cut out):
+  Busted Boulders 480 of 480, Rogue `0 of 400 rows exact, 400 rows show the other line of their pair`.
+- **Fault 9, how.** `c128_x.v` (ours; the VDC files only gain the two outputs `sync_h`, `sync_v`) turns `vdc_hb` / `vdc_vb`, which the frame writer takes as its window, from the VDC's
+  `!act_h` / `!act_v` into a window placed by the syncs; `c128_pixw.v` is unchanged (comments only).
+  - Horizontal: `w_hx` counts dots (`vdc_ce`) from the hsync; the window of a line opens at `w_hx == WIN_DH` (280 = the first dot of the standard picture of R0 $7F, measured in the bench:
+    hsync to first active dot) and is 640 dots wide, once a line. **A picture that starts earlier than WIN_DH opens it where the picture starts** (`act_h` rises with `w_hx < WIN_DH`):
+    the NTSC / KERNAL screens (R0 $7E: 272), R25[3:0] = 0 (7 dots earlier, T113 D1) and every picture that sat at 0, 0 so far stay there; only a picture that starts LATER (R2 below the
+    standard, a larger R0) moves right inside the window. Without that rule the R0 $7E screens would lose 8 dots on the left.
+  - Vertical: `w_vc` counts hsync edges after the vsync (a vsync half a line after its hsync, the lower field, counts one less, so both fields of an interlaced picture start on the same
+    count); the window opens at count `WIN_DV` (64 = PAL standard R4 $26 / R7 $20: measured 63 hsync edges from vsync to the first active line) or where the picture starts (`act_v` rises
+    earlier: NTSC R4 $20 / R7 $1D is at 40, Busted Boulders at 19, Rogue at 40), closes where the picture ends as before, opens once per vsync period (`w_vd`), and a vsync inside the
+    picture does not end the frame and a picture that starts always opens one (bench `run_pixw` interlace B has R7 = R6). A frame with no picture opens at WIN_DV and closes at the next vsync (a blank frame is reported).
+  - Cost (estimate): 42 flip-flops (`w_hx`, `w_wc`, `w_vc` 10 bit each, 9 flags, `vmid` with its two edge registers 3) and about 60 LUT, no RAM.
+  - **Why the clamp.** The distances of the standard screens are NOT equal: measured hsync to first dot 272 (R0 $7E) and 280 (R0 $7F), vsync to first line 40 (NTSC), 64 (R4 $26 / R7 $20), 72
+    (R4 $27 / R7 $20), Busted Boulders 19, Rogue 40. One fixed distance cannot leave all of them where they were; with the window at the largest of the standard distances and
+    never later than the picture itself, every one of them stays and only a later picture moves.
+- **fault 7's padding.** Stays in the code, is no longer reached by a narrow picture: the window is always 640 dots, the dots right of a narrow picture are the VDC's own background (R26) there, the same
+  colour fault 7 took. It is reached only by a line the next hsync cuts short (R0 below about 115).
+- **Benches** (builder, `trx64-sim-env:4`). `run_vdcpos.sh` (`tb_c128_vdcpos.sv`, solid-cell font, the bounding box of the white picture in the buffer): cfg 0 NTSC
+  `every one of the 400 rows is the line of the VDC's own picture`, `box: dots 0..639, rows 0..399`, `checksum be33f5c5`; cfg 1 PAL the same box, `checksum be33f5c5`; the same bench on `integration`'s
+  RTL gives `be33f5c5` for both: **the buffer is byte for byte what it was**. cfg 2 (R1 $28, R2 $52): `box: dots 160..479 (width 320), rows 0..399` (before: 0..319, FAIL). cfg 3 (plasma):
+  `box: dots 96..543 (width 448), rows 24..407`, b2 = 1 (before: 0..447, rows 0..383, FAIL). cfg 4 (information, R0 $7E): `dots 152..471`, 8 dots left of centre by the rule above. `PASS run_vdcpos`.
+  `run_pixw.sh`: `tb_c128_pixw.sv` takes its shadow from the VDC's `act_h` / `act_v` now (the window is not the picture any more; its phase 1c checked the picture's width through the window).
+  Final runs of the committed tree (builder, one container each): `PASS run_pixw` (`bitmap: 6 woven pictures checked, field 0 mismatches 0, field 1 mismatches 0`, plasma `192 lines of 448 dots`), `PASS run_vdcil` (`0 of 480 rows are not the expected line` in every picture), `PASS run_iltext`, `PASS run_vdcpos`, `PASS run_vdc`, `PASS run_vkpeek` (`33 checks ok`); `run_vdcsw` skips (its demo data is not in the repository). The first run of `run_pixw` found `interlace B` (R7 = R6: the vsync is inside the picture) with 2 woven pictures instead of 6: a frame that has ended once blocked the next one until the next vsync; a picture that starts now always opens the frame (`w_av`).
+  The plasma bench needs R5 = 4: the spec's +12 lines holds for it (R5 0 gives +8; R5 is not in the register list above).
+- **#252 texts** (`e557392c2`). `drive_rom_pick.h` (the JiffyDOS reply) and `rom_pick_util.h` (the row's foot note) named `roms/<folder>` on a stick; with `cor_path` set (`rom_put_where`, `rom_own_dir`) they name the core's own roms folder (`/sd/cores/Commodore_128/roms`), else the old text. `CA_GROUP=c128 tests/coreapp/run.sh`: 12 c128 units `PASS` (`test c128` S12 checks both texts with and without a `cor_path`), `19 test programs passed`. The C64 SCPU core's copy of `drive_rom_pick.h` has the old text still (not in this change).
+- **Layout jump (review, 2026-12-06, application only).** A picture shaking across the window's reference (200 lines, then 201) changed `FB_LATEST` b2 each frame and so the layer's height (400 / 480), which centres the layer anew each time (layer off and on, about 80 px). `c128_rows` (`cores/c128/app/lib/c128.cc`) now goes to 480 at once and back to 400 only after 1,000 ms of frames of 200 lines or less (a frame of more lines restarts the hold). Unit: `test_c128` (a 20-frame sequence across the reference: no change; 800 ms of small frames: no change; a big frame restarts the hold; after 1 s one switch down; no flapping; up again at once). Not changed: the window's reference and clamp rule in `c128_x.v` (a question to Alex).
+- **Not proven / open.** (1) Answered (Q7, 2026-12-05): the PAL KERNAL writes R4 $26 and R7 $20 (read in the board's system ROM), so the PAL screen sits at the window's placement (64 lines from the vsync); nothing open there. (2) A picture that starts before the standard place cannot be moved further up or left (it is not cut either). (3) No Vivado, no board: the added
+  logic at 99.6 % Slice, the 640-dot window against a real monitor's centring. (4) A VDC without an hsync (R2 above R0 + 1) or vsync gives no window: the picture stays the older one.
+
+- **Vivado, branch run 47583033047 (`36e485c2`, 2026-12-06): routed, timing missed.** `WNS=-35.591 | TNS=-213.133` (6 endpoints, `sys_mmcm`), worst path
+  `l2/c64/c64/x/vdc/reg_hp_reg[4]` -> `signals/signals_v/vsCount_reg[0]/CE`, `Logic Levels: 125 (CARRY4=86 LUT3=30 LUT4=2 LUT6=7)`: `vdc_signals.sv:101`
+  `vSyncStartF1 = endCol && col==(hp + (reg_ht>>1) - 1) % reg_ht`, a combinational divider by a register. Before faults 9/10 nothing used the VDC's vsync, so
+  Vivado removed it; the window and the field flag now use it. Utilization of that run: `| Slice LUTs | 26781 | ... | 82.15 |`, `| Slice | 8072 | ... | 99.04 |`,
+  `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). Fix: the column is reduced by repeated subtraction into a register (`f1_col`, a few clocks
+  after a register write; the registers change between frames). Benches with it (builder, trx64-sim-env:4): `PASS run_iltext` (480 and 400 rows exact),
+  `PASS run_vdcpos` (cfg 1-4), `PASS run_pixw`, `PASS run_vdcil`.
+- **Vivado, branch run 47588290283 (2026-12-06), with `f1_col`: timing met.** `All user specified timing constraints are met.`, WNS `0.109`, WHS `0.016`;
+  `| Slice LUTs | 26231 | ... | 80.46 |`, `| Slice | 8072 | ... | 99.04 |`, `| Block RAM Tile | 73 | ... | 97.33 |` (T170 D8's 1571 included). The run itself went red
+  in the host tests (`test_coremaint.cc:247 rows->n == 9`: the C128's ROM rows now include the 1571), fixed in the next commit.
+
 ## Questions only Alex can answer (one at a time)
 
 - **Q1** answered by Alex on 2026-11-23: D6 (the register list from the TOML).
@@ -317,3 +375,4 @@ benches only, no RTL change):
 - **Q4** The VDC runs at 15.764 MHz (sys_clk / 2), the chip at 16.000 MHz: lines 1.5 % long, frames 49.7 Hz instead of 50.5 Hz (the demo's start screen says 64.0000 cycles a line instead of 63.0559). Leave it, or give the VDC its own 16.000 MHz enable (a fractional divider of sys_clk; every VDC bench that counts clocks per character moves)?
 - **Q5** `version` of the VDC is fixed 0 (`c128_x.v:64`): status bits read 8563 R9 (the demo prints "VDC version 1 (8563)"; VICE x128 3.10 reports 8568). Which C128 do we emulate: flat C128 (8563) as now, or C128D/DCR (8568, R37 sync polarity)? The demo only prints the value.
 - **Q6** Fault 5: board and VICE show the same kind of picture; what exactly did you see at 2:50 that was wrong (colours, a part of the picture, the motion)?
+- **Q7** Answered by reading (coordinator, 2026-12-05): the C128 system ROM on the board (`cores/c128/roms/c128.rom`, 73,728 bytes, read only, not copied into the repository) holds the PAL patch list `04 26 07 20 FF` (file offset 0x6336): the PAL KERNAL writes R4 $26 and R7 $20, the values the window (64 lines after the vsync) is placed for. The standard PAL screen stays where it is.

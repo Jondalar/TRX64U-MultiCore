@@ -14,6 +14,7 @@
 #include "c128_keys.h"
 #include "c128_prg.h"
 #include "cbm1541.h"
+#include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "cbm_run.h"
 #include "cores.h"
@@ -53,6 +54,9 @@ struct C128State {
     uint32_t n_fr, n_fr_vdc, n_mark_vic, n_mark_vdc;    // frames taken, frames with VDC writes, VIC marks (registers/colour RAM), VDC marks
     uint32_t n_hs, n_hchg, n_hdrop, n_hnonew, n_hinv;   // hash samples taken, changes, dropped (ring overtook), skipped (no new frame), skipped (no capture valid)
     uint32_t dbg_t, dbg_h, dbg_m, dbg_w, dbg_fmin, dbg_fmax;     // the console line of the counters (debug_line)
+    uint16_t rows_cur;                                  // the height the layer was last set to (c128_rows): 0 none yet, 400 or 480
+    uint8_t rows_hold;                                  // 1: frames of 200 lines or less have been seen since rows_ms while the layer is 480
+    uint32_t rows_ms;                                   // now_ms of the first such frame
     uint8_t romset;                                     // the setting: 0 Standard, 1 JiffyDOS
     uint8_t have_img;                                   // `std` holds an image
     uint8_t chr_ok;                                     // the VIC's character store holds the character ROMs of `std`
@@ -139,6 +143,7 @@ static const Setting settings[14 + CBM1541_NSETTINGS] = {
 static void follow_picture(CoreCtx *c, int mon80)
 {
     c128_state(c)->mon_seen = mon80;
+    c128_state(c)->rows_hold = 0;                    // a hold of the 80-column layout starts again when the VDC is shown again
     analog_layer(mon80 != 0);                       // T259 D25: one analogue out, the picture HDMI shows: the VDC through the pixel layer, the VIC as its raster
     if (!c->video) {
         return;
@@ -833,13 +838,45 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
 
 // ---- the drive ROMs (D2): the stock and the JiffyDOS ROM of each type are kept, drive A holds the one the ROM set chooses ------------
 // The JiffyDOS ROMs come from the selected files (load_kits), which say what is missing; the drive's own line is a refusal of the bytes only.
+// T170 D8 decision 2: drive A stays the 1541 although 1571.rom is there (`on`: the JiffyDOS ROM set); the library moves the drive and refuses what cannot move (a .d71 inside)
+static int prefer_1541(CoreCtx *c, bool on, char *msg, int msglen)
+{
+    CbmDrive *d = cbm1541_drive(c, msg, msglen);
+    return d ? d->set_prefer_1541(on, msg, msglen) : 1;
+}
+static const char *drive_type_name(CoreCtx *c)
+{
+    char m[96];
+    CbmDrive *d = cbm1541_drive(c, m, sizeof(m));
+    return d ? d->type_name() : "none";
+}
+static void say_drive(CoreCtx *c, char *msg, int msglen)
+{
+    C128State *s = c128_state(c);
+    const char *t = drive_type_name(c);
+    char m[OP_MSG_MAX];
+    if (!strcmp(t, "1541")) {
+        snprintf(m, sizeof(m), "drive A runs the 1541 (%s ROM)", s->d1541.applied == DR_JIFFY ? "JiffyDOS" : s->d1541.applied == DR_STOCK ? "stock" : "no");
+    } else {
+        snprintf(m, sizeof(m), "drive A runs the %s", t);
+    }
+    printf("[c128] %s\n", m);
+    if (msg && msglen) {
+        snprintf(msg, msglen, "%s", m);
+    }
+}
 static void apply_drives(CoreCtx *c, char *msg, int msglen)
 {
     C128State *s = c128_state(c);
-    char m1[OP_MSG_MAX], m2[OP_MSG_MAX];
-    m1[0] = m2[0] = 0;
+    char m1[OP_MSG_MAX], m2[OP_MSG_MAX], m3[OP_MSG_MAX];
+    m1[0] = m2[0] = m3[0] = 0;
+    // T170 D8, decision 2: the JiffyDOS ROM set with a JiffyDOS 1541 ROM makes drive A the 1541 (it wins over 1571.rom); Standard gives the 1571 back when its ROM is there
+    if (prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m3, sizeof(m3))) {
+        printf("[c128] drive A: %s\n", m3);
+    }
     drive_pick_apply(c, s->d1541, kind1541, s->romset == 1, m1, sizeof(m1));
     drive_pick_apply(c, s->d1581, kind1581, s->romset == 1, m2, sizeof(m2));
+    say_drive(c, 0, 0);
     if (msg && msglen) {
         snprintf(msg, msglen, "%s%s%s", m1, m1[0] && m2[0] ? "; " : "", m2);
     }
@@ -849,13 +886,40 @@ static int keep_drive(CoreCtx *c, DriveRomPick &p, const DriveRomKind &k, const 
 {
     return drive_pick_keep(c, p, k, d, n, false, c128_state(c)->romset == 1, o);
 }
-static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1541, kind1541, a.p(0), a.len(0), o); }
+// A 1541 ROM put by hand: the pin follows the JiffyDOS ROM set, and the answer says what drive A runs (the 1571 keeps the drive under Standard when its ROM is there).
+static int drive_put_done(CoreCtx *c, int rc, OpOut &o)
+{
+    if (rc == OPE_OK) {
+        say_drive(c, o.msg, o.msglen);
+    }
+    return rc;
+}
+static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    C128State *s = c128_state(c);
+    char m[OP_MSG_MAX];
+    prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m, sizeof(m));
+    return drive_put_done(c, keep_drive(c, s->d1541, kind1541, a.p(0), a.len(0), o), o);
+}
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
+// T170 D8: the 1571 has no JiffyDOS choice: the ROM goes straight to the drive library
+static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    OpIn in = in_blob("data", a.p(0), a.len(0));
+    OpResult r;
+    if (ops_call(c, "drive.put_rom1571", &in, 1, &r)) {
+        snprintf(o.msg, o.msglen, "%s", r.msg[0] ? r.msg : "the drive did not take the ROM");
+        return OPE_FAILED;
+    }
+    return OPE_OK;
+}
 // The 1541 ROM of a file picked in the browser goes the same way as the one of the start (the library's own operation would bypass the choice).
 static int op_set_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     C128State *s = c128_state(c);
-    return drive_pick_keep_file(c, s->d1541, kind1541, a.s(0), s->romset == 1, o);
+    char m[OP_MSG_MAX];
+    prefer_1541(c, s->romset == 1 && s->d1541.n_jiffy, m, sizeof(m));
+    return drive_put_done(c, drive_pick_keep_file(c, s->d1541, kind1541, a.s(0), s->romset == 1, o), o);
 }
 
 // The ROM set (WHEN_RESET): written in the hold. With JiffyDOS the selected files are read; the window gets the image the choice and the files make (only
@@ -890,10 +954,11 @@ static int op_set_romset(CoreCtx *c, const OpArgs &a, OpOut &o)
 static const ArgSpec romset_arg[] = { ARG_INT("value", 0, 1) };
 
 // The system image is the boot0.rom file, or VICE's six files (T258): the parts at their offsets in the image, found by VICE's names.
-static const RomSpec roms[9] = {
+static const RomSpec roms[10] = {
     { "C128 system ROM image", { "boot0.rom", "c128.rom", "c128-system.rom", "c128_system.rom", 0 }, { C128_ROM_BYTES, 0 }, true, 0, "c128.put_rom" },
     { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
     { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
+    { "1571 drive", { "1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-03.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1571", 0 },
     { "C64 BASIC", { "basic64-901226-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x00000 },
     { "C64 KERNAL", { "kernal64-901227-03.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x02000 },
     { "C128 editor and KERNAL", { "kernal-318020-05.bin", 0 }, { 16384, 0 }, false, 0, 0, 0, false, 1, 0x04000 },
@@ -1041,12 +1106,34 @@ static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 
 // T113 D11, T257: the VDC's buffers are 640 x 480, 480 rows when FB_LATEST b2 is set (the newest complete picture has all 480 rows: a woven pair, or a frame of more than 200 lines that is not
 // interlaced), else 400 rows (200 lines doubled).
-// The layer follows the newest picture; the height is the layer's geometry, so the layout (Picture, HDMI mode) is made for it.
+// The layer follows the newest picture; the height is the layer's geometry, so the layout (Picture, HDMI mode) is made for it. Every change of the height centres the layer anew (layer off and on),
+// so a picture that shakes across the window's reference (one frame of 200 lines, the next of 201) must not change it each frame: up to 480 at once, back to 400 only after C128_ROWS_HOLD_MS of
+// frames of 200 lines or less.
+#define C128_ROWS_HOLD_MS 1000u
 static void c128_rows(CoreCtx *c)
 {
     uint8_t l = c->io->rd(C128_FB_LATEST);
-    if (l & 0x80) {
-        c->video->set_rows((l & 4) ? 480u : 400u);
+    if (!(l & 0x80)) {
+        return;
+    }
+    C128State *s = c128_state(c);
+    uint32_t want;
+    if (l & 4) {
+        s->rows_hold = 0;
+        want = 480u;
+    } else if (s->rows_cur != 480) {
+        want = 400u;
+    } else {
+        uint32_t now = c->io->now_ms();
+        if (!s->rows_hold) {
+            s->rows_hold = 1;
+            s->rows_ms = now;
+        }
+        want = (now - s->rows_ms >= C128_ROWS_HOLD_MS) ? 400u : 480u;
+    }
+    if (want != s->rows_cur) {
+        s->rows_cur = (uint16_t)want;
+        c->video->set_rows(want);
     }
 }
 
@@ -1091,7 +1178,18 @@ static const FileAction prg_actions[] = {
 };
 // T206: the disk actions are the library's (cbm1541_desc.h): the same names and order as in every core with a drive. T217 P4: the files inside the images get
 // Mount & Run (run_op) and Real Run (type_op).
-static const FileType filetypes[7] = {
+// T170 D8: the 1571 (this gateware): .d71 and .g71 are the two sided disks, mounted and browsed as the .d64 and .g64 are; their create and save tasks, and the media list with them
+static const OpBind c1571_bind_new_d71[]  = { B_TEXT("path"), B_STR("format", "d71"), B_STR("name", "") };
+static const OpBind c1571_bind_new_g71[]  = { B_TEXT("path"), B_STR("format", "g71"), B_STR("name", "") };
+static const OpBind c1571_bind_save_d71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "d71") };
+static const OpBind c1571_bind_save_g71[] = { B_STR("slot", "iec:drive_a"), B_TEXT("path"), B_STR("format", "g71") };
+#define C128_1571_NTASKS 4
+#define C128_1571_TASKS \
+    { "Create blank D71", "drive.create", c1571_bind_new_d71,  3, false, "Name of the new D71", "drive.suggest.d71", true }, \
+    { "Create blank G71", "drive.create", c1571_bind_new_g71,  3, false, "Name of the new G71", "drive.suggest.g71", true }, \
+    { "Save Disk as D71", "drive.save",   c1571_bind_save_d71, 3, false, "Save as D71, name",   "drive.suggest.save_d71" }, \
+    { "Save Disk as G71", "drive.save",   c1571_bind_save_g71, 3, false, "Save as G71, name",   "drive.suggest.save_g71" }
+static const FileType filetypes[9] = {
     { ".rom", rom_actions, 6, 0, 0, 0 },
     { ".bin", bin_actions, 4, 0, 0, 0 },
     { ".prg", prg_actions, 2, 0, 0, 0 },
@@ -1099,17 +1197,22 @@ static const FileType filetypes[7] = {
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     { ".d81", c1581_disk_actions, 4, ".prg", c1541_inner_actions, 2 },
+    { ".d71", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
+    { ".g71", c1541_g64_actions, 4, 0, 0, 0 },
 };
 
-static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS] = {
+static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     CBM1541_TASKS,
     CBM1581_TASKS,
+    C128_1571_TASKS,
 };
 
 static const MediaSlot media[] = {
-    CBM1541_1581_MEDIA,
+    { "Drive A:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64,.d81,.d71,.g71", "Mount Disk",
+      "Create blank D64,Create blank G64,Create blank D81,Create blank D71,Create blank G71",
+      "Save Disk as D64,Save Disk as G64,Save Disk as D71,Save Disk as G71,Reset Drive" },
 };
 
 static void c128_register(OpRegistry &r)
@@ -1119,6 +1222,7 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.load_rom", path_arg, 1, op_load_rom);
     r.add_op("c128.put_drive_rom", rom_arg, 1, op_put_drive1541);
     r.add_op("c128.put_drive_rom1581", rom_arg, 1, op_put_drive1581);
+    r.add_op("c128.put_drive_rom1571", rom_arg, 1, op_put_drive1571);
     r.add_op("c128.use_jiffy_c128", kit_arg, 1, op_use_jf_c128);
     r.add_op("c128.use_jiffy_c64", kit_arg, 1, op_use_jf_c64);
     r.add_op("c128.use_jiffy_1541", kit_arg, 1, op_use_jf_1541);
@@ -1221,10 +1325,10 @@ const CoreDesc c128_desc = {
     "c128",
     "C128 Settings",
     1,
-    roms, 9,
+    roms, 10,
     settings, 14 + CBM1541_NSETTINGS,
-    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
-    filetypes, 7,
+    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
+    filetypes, 9,
     media, 1,
     // the VDC's picture: 640 x 480 is the largest (interlace woven, T113 D11, or a frame of more than 200 lines, T257), shown 2 x 2 (1280 x 960) centred on 1920 x 1080;
     // a frame of 200 lines without interlace shows 400 rows (c128_rows, 1280 x 800 as before); the buffers are the core's reset values of FB_BASE / FB_STRIDE

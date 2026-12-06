@@ -51,7 +51,7 @@ module c128_x (
  `define VCPU_BITS 14
 `endif
 `ifdef VDC_WHOLE
-    wire act_h, act_v;
+    wire act_h, act_v, sy_h, sy_v;
     wire [7:0] vk_ram_q, vk_reg_q;
     (* ASYNC_REG = "TRUE" *) reg [2:0] vk_s = 3'b000;
     reg [15:0] vk_a = 16'd0;
@@ -64,7 +64,7 @@ module c128_x (
         .version(1'b0), .ram64k(V64), .initRam(1'b1), .debug(1'b0),
         .clk(clk), .enableBus(bus_en), .reset(rst), .ctl_reset(warm), .init(1'b0),
         .cs(vdc_cs), .rs(vdc_rs), .we(vdc_we), .db_in(vdc_din), .db_out(vdc_dout),
-        .lp_n(1'b1), .vsync(), .hsync(), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .rgbi(vdc_rgbi), .ilace(vdc_il),
+        .lp_n(1'b1), .vsync(), .hsync(), .sync_h(sy_h), .sync_v(sy_v), .pixel_ce(vdc_ce), .active_h(act_h), .active_v(act_v), .rgbi(vdc_rgbi), .ilace(vdc_il),
         .dbg_clk(vk_clk), .dbg_addr(vk_a), .dbg_ram(vk_ram_q), .dbg_reg(vk_reg_q));
     // The request crosses with the toggle (three flip-flops, the address is stable by then), the engine latches the address, waits for the block RAM and the
     // register mux (one clock after the address) and answers with the byte and a toggle; nothing here touches the CPU's side of the VDC. All of it runs on
@@ -81,8 +81,49 @@ module c128_x (
         endcase
     end
     assign vk_ans = {vk_tgl, vk_d};
-    assign vdc_hb = !act_h;
-    assign vdc_vb = !act_v;
+    // T257 fault 9: the capture window of the frame writer is placed by the VDC's syncs, as a monitor places a picture: it opens a fixed number of dots after the
+    // hsync's first dot (WIN_DH) and a fixed number of lines after the vsync (WIN_DV), COLS = 640 dots wide, so R1/R2 (width, hsync position) and R4-R7 (height, vsync
+    // position) move a picture inside the window. The two distances are those of the standard screen (R0 $7F, R2 $66, R4 $26, R7 $20: 280 dots, 64 lines), which
+    // therefore stays where it was. A picture that starts EARLIER than the window (R0 $7E: 272 dots, NTSC's R4 $20 / R7 $1D: 40 lines, interlace Busted Boulders 19
+    // lines, hss 0) opens the window where the picture starts, as before: the window never cuts the left column or the top line of a picture that sat at 0, 0 until
+    // now. The frame ends where the picture ends (act_v falls), as before; only `vdc_hb` / `vdc_vb` change, `vdc_ce` and the pixels are the VDC's.
+    // Distances and counts are in `vdc_ce` dots and in hsync edges. `vdc_ce` is the strobe of a new dot, the registers below move on it, the two outputs are
+    // combinational so that the first dot of a window is the dot the picture starts on (the dot `act_h` / `act_v` rise on).
+    localparam [9:0] WIN_DH = 10'd280;     // w_hx value of the dot that opens the window = the first dot of the standard picture (R0 $7F; hx 0 is the cycle after the one that saw the hsync)
+    localparam [9:0] WIN_DV = 10'd64;      // w_vc value (hsync edges after the vsync, the one on the vsync's own edge counted as 1) the window's first line begins after
+    reg        w_hs = 1'b0, w_vs = 1'b0, w_ah = 1'b0, w_av = 1'b0;
+    reg  [9:0] w_hx = 10'h3FF, w_wc = 10'd0, w_vc = 10'h3FF;
+    reg        w_hw = 1'b0, w_hd = 1'b0, w_vo = 1'b0, w_vd = 1'b0, w_sn = 1'b0;
+    wire       w_hsr = sy_h & ~w_hs, w_vsr = sy_v & ~w_vs, w_ahr = act_h & ~w_ah;
+    wire       w_hstart = ~w_hw & ~w_hd & ((w_hx == WIN_DH) | (w_ahr & (w_hx < WIN_DH)));
+    always @(posedge clk) if (vdc_ce) begin
+        w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h; w_av <= act_v;
+        // horizontal: hx = dots since the hsync; the window of one line opens once (w_hd) and is 640 dots wide
+        if (w_hsr) begin w_hx <= 10'd0; w_hw <= 1'b0; w_hd <= 1'b0; end
+        else begin
+            if (w_hx != 10'h3FF) w_hx <= w_hx + 10'd1;
+            if (w_hstart) begin w_hw <= 1'b1; w_wc <= 10'd1; end
+            else if (w_hw) begin
+                w_wc <= w_wc + 10'd1;
+                if (w_wc == 10'd639) begin w_hw <= 1'b0; w_hd <= 1'b1; end
+            end
+        end
+        // vertical: vc = hsync edges since the vsync (a vsync half a line after its hsync, the lower field, counts one less: both fields' pictures start on the same count)
+        if (act_v) w_sn <= 1'b1;
+        if (w_vsr) begin
+            w_vc <= w_hsr ? 10'd1 : 10'd0;
+            if (!act_v) begin w_vo <= 1'b0; w_vd <= 1'b0; w_sn <= 1'b0; end      // a vsync inside the picture (R7 not past R6) does not end the frame: it ends where the picture ends
+        end
+        else begin
+            if (w_hsr && w_vc != 10'h3FF) w_vc <= w_vc + 10'd1;
+            if (w_hsr && !w_vo && !w_vd && w_vc == WIN_DV - 10'd1) w_vo <= 1'b1;
+            if (act_v && (!w_vd || !w_av)) w_vo <= 1'b1;           // a picture that starts always opens the frame (a vsync inside the previous one has not cleared w_vd)
+            if (act_v && !w_av) w_vd <= 1'b0;
+            if (w_sn && !act_v) begin w_vo <= 1'b0; w_vd <= 1'b1; end
+        end
+    end
+    assign vdc_hb = ~(w_hw | w_hstart);
+    assign vdc_vb = ~((w_vo | (act_v & (~w_vd | ~w_av))) & ~(w_sn & ~act_v));
     assign vd_rdata = 8'd0;
 `elsif VDC_SPLIT
     vdc_cpu #(.RAM_BITS(`VCPU_BITS)) vdc (
