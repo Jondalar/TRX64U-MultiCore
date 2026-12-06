@@ -23,8 +23,7 @@ entity a8_pixw is
     -- window starts at line NY0 (negative: rows 0 .. -NY0 - 1 get no machine line) and ends with row NROWS - 1, so the 240 picture lines are
     -- rows 24 .. 263 of the 288 row buffer: its middle, and the rows the host's 60 Hz A/V window takes (crop (288 - 240) / 2 = 24)
     NY0   : integer := -12;
-    NROWS : integer := 264;
-    NPAD  : integer := 36);        -- NTSC rows without a machine line, written black at every frame start: 0 .. -NY0 - 1 and NROWS .. LINES - 1
+    NROWS : integer := 264);
   port (
     sys_clk   : in  std_logic;
     sys_rst   : in  std_logic;
@@ -54,6 +53,7 @@ entity a8_pixw is
 end entity;
 
 architecture rtl of a8_pixw is
+  constant NPAD : integer := -NY0 + (LINES - NROWS);   -- NTSC rows without a machine line, written black at every frame start: 0 .. -NY0 - 1 and NROWS .. LINES - 1
   constant WORDS : integer := COLS / 8;
   attribute ASYNC_REG : string;
   -- sys_clk side
@@ -187,7 +187,7 @@ begin
         end if;
       end if;
       -- frame done: the last line is written (acknowledged by the ui side)
-      if waiting_last = '1' and ack_s(1) = ln_tgl then
+      if waiting_last = '1' and ack_s(1) = ln_tgl and pdn_s(1) = pad_tgl then   -- every row written, the black rows too
         waiting_last <= '0';
         frame_tgl_i <= not frame_tgl_i;
         latest_i <= '1' & "00000" & std_logic_vector(fwb);

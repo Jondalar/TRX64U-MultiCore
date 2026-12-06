@@ -398,7 +398,7 @@ begin
       if dph = 3 then
         if dx = 503 then
           dx <= (others => '0');
-          if (pal_l = '1' and dy = 311) or (pal_l = '0' and dy = 261) then dy <= (others => '0'); else dy <= dy + 1; end if;
+          if (pal_l = '1' and dy = 311) or (pal_l = '0' and dy >= 261) then dy <= (others => '0');   -- >= : a standard change with dy above 261 wraps at once else dy <= dy + 1; end if;
         else
           dx <= dx + 1;
         end if;
