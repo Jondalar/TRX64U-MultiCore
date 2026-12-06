@@ -8,15 +8,16 @@ x=$root/cores/c128
 out=${1:-$here/build/techtech}
 mkdir -p "$out"
 fail=0
-files="$x/c128_x.v $x/c128_rgbi.v $x/c128_pixw.v $x/vdc/vdc_top.sv $x/vdc/vdc_signals.sv $x/vdc/vdc_signals_h.sv $x/vdc/vdc_signals_v.sv $x/vdc/vdc_ramiface.sv $x/vdc/vdc_video.sv $x/vdc/vdcram.v"
+cx=${C128X:-$x/c128_x.v}      # C128X: another c128_x.v (the tree before a change), to measure it against the same bench
+files="$cx $x/c128_rgbi.v $x/c128_pixw.v $x/vdc/vdc_top.sv $x/vdc/vdc_signals.sv $x/vdc/vdc_signals_h.sv $x/vdc/vdc_signals_v.sv $x/vdc/vdc_ramiface.sv $x/vdc/vdc_video.sv $x/vdc/vdcram.v"
 if [ ! -x "$out/main/Vtb_c128_techtech" ] || [ -n "$REBUILD" ]; then
   # -UVERILATOR: kept, as in the other C128 runners
   nice -n 15 verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD -UVERILATOR --x-assign 0 --x-initial 0 -j 2 \
-    -DVDC_WHOLE -DVDC64 --top-module tb_c128_techtech -I"$here" -Mdir "$out/main" "$here/tb_c128_techtech.sv" $files > "$out/main.build.log" 2>&1 \
+    -DVDC_WHOLE -DVDC64 -DW_HOLD_N=12 --top-module tb_c128_techtech -I"$here" -Mdir "$out/main" "$here/tb_c128_techtech.sv" $files > "$out/main.build.log" 2>&1 \
     || { tail -30 "$out/main.build.log"; echo "FAIL build"; exit 1; }
 fi
-for h in 7 0 3 8 9; do
-  case $h in 8) what="sweep, one value per line";; 9) what="sweep, every frame at another phase";; *) what="constant R25[3:0] = $h";; esac
+for h in 7 0 3 8 9 10 11 12; do
+  case $h in 8) what="sweep, one value per line";; 9) what="sweep, every frame at another phase";; 10) what="split screen: static rows R25 \$47, scroller h per frame";; 11) what="uniform scroller, h per frame";; 12) what="R25[3:0] 0, then 5: the held anchor rises";; *) what="constant R25[3:0] = $h";; esac
   echo "== T257 fault 5 tech-tech, $what"
   ( cd "$out" && nice -n 15 main/Vtb_c128_techtech +hss=$h ) > "$out/hss$h.log" 2>&1 || { tail -5 "$out/hss$h.log"; echo "FAIL run hss $h"; exit 1; }
   grep -v "^- " "$out/hss$h.log"

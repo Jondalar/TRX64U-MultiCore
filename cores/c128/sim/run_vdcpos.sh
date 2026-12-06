@@ -10,10 +10,11 @@ out=${1:-$here/build/vdcpos}
 mkdir -p "$out"
 fail=0
 files="$x/c128_x.v $x/c128_rgbi.v $x/c128_pixw.v $x/vdc/vdc_top.sv $x/vdc/vdc_signals.sv $x/vdc/vdc_signals_h.sv $x/vdc/vdc_signals_v.sv $x/vdc/vdc_ramiface.sv $x/vdc/vdc_video.sv $x/vdc/vdcram.v"
+# -DW_HOLD_N=1: the window anchor of c128_x.v rises at once (no 50-frame hold; T257 fault 5 review): this bench changes the VDC's geometry between its configurations and compares each against its first frames.
 if [ ! -x "$out/main/Vtb_c128_vdcpos" ] || [ -n "$REBUILD" ]; then
   # -UVERILATOR: kept, as in the other C128 runners
   nice -n 15 verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-TIMESCALEMOD -UVERILATOR --x-assign 0 --x-initial 0 -j 2 \
-    -DVDC_WHOLE -DVDC64 --top-module tb_c128_vdcpos -I"$here" -Mdir "$out/main" "$here/tb_c128_vdcpos.sv" $files > "$out/main.build.log" 2>&1 \
+    -DVDC_WHOLE -DVDC64 -DW_HOLD_N=1 --top-module tb_c128_vdcpos -I"$here" -Mdir "$out/main" "$here/tb_c128_vdcpos.sv" $files > "$out/main.build.log" 2>&1 \
     || { tail -30 "$out/main.build.log"; echo "FAIL build"; exit 1; }
 fi
 for cfg in 0 1 2 3 4; do

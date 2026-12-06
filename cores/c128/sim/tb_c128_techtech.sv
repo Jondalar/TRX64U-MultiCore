@@ -2,14 +2,20 @@
 // of the host's e_ port, a synthetic font only: character $40 has ONE white dot, bit 7 of every font line, the screen is filled with it, so a row of the picture is a white dot every 8
 // dots on the dark green background (R26). The standard PAL screen (R0 $7F R1 80 R2 $66 R4 $26 R7 $20, R27 0), text mode with attributes. A bus process writes R25 = $40 | h after
 // every hsync of the VDC (the way the demo writes it once per line); the captured rows (rows 2y of the 400, source line y in rows 2y, 2y+1) are read back from the DDR2 model.
-// The window's left edge is the earliest start of any line of the frame before (decided once per frame), so a line with the scroll h is placed at its own offset from the hss = 0 start:
-// its first white dot is at x = h, whatever the frame's first line has (VICE and the chip place every line against the sync, a fixed reference).
+// The window's left edge w_xr is the earliest line start of the frames before: it follows a lower minimum at once and rises only after W_HOLD_N frames in a row with a higher one. The bench
+// builds with -DW_HOLD_N=12 (the RTL default is 50, one second at PAL: too many frames for a sim), more than the 8 frames a 7..0 scroller needs to come round. A line with the scroll h is
+// placed at x = h - (the anchor's h), the anchor being the lowest h the frames showed (0 in every case below but +hss=12): VICE and the chip place every line against the sync, a fixed
+// reference. The expected h of a line is what the bench's writer process WROTE (shadow last_w, read when the line's picture starts), not a signal of the VDC.
 //   +hss=K   R25[3:0] = K for the whole frame, K = 0..7: every row's first white dot is at x = 0 (the character grid on the window's left edge for every R25 value, T113 D1; the
-//            screen is where it was captured before: the checksum is the one of the older tree), and the rows are identical.
+//            screen is where it was captured before: the checksum is the one of the older tree, 4f65adc5, asserted), and the rows are identical.
 //   +hss=8   the sweep: h = 0, 1, ... 7, 0 ... one value per line: in the last frame the first white dot goes up by one dot per line (mod 8), all 8 phases, and every line's first
-//            white dot is at x = its own R25[3:0] (the value the VDC drew the line with, read from the bench's shadow of the VDC's hss_l).
+//            white dot is at x = its own R25[3:0].
 //   +hss=9   the sweep again, but every frame starts at another phase (the writer adds 3 per frame): in each of the reported frames 5..8 every line's first white dot is at x = its own
 //            R25[3:0] (the same x for the same h in every frame: the picture does not jump sideways from frame to frame).
+//   +hss=10  split screen: the first 80 picture lines R25 = $47 (static), the rest h = 7 - frame (7..0 and round, one value per frame): in each reported frame the static lines are at x = 7
+//            and the scroller's lines at x = h (the anchor is the h = 0 frame, held for the frames with h > 0).
+//   +hss=11  uniform scroller: every line h = 7 - frame: in each reported frame every line is at x = h, no frame-to-frame jump beyond the scroller's own step (the 0 -> 7 wrap is the chip's).
+//   +hss=12  R25[3:0] = 0, then 5 from the 4th frame on: the anchor (0) is held W_HOLD_N frames, then rises to 5: in the reported frames, well after that, every line is at x = 0 (convergence).
 // Result: `PASS tb_c128_techtech` / `FAILED`.
 `timescale 1ns / 1ps
 module tb_c128_techtech;
@@ -54,31 +60,19 @@ module tb_c128_techtech;
         if (e_en && e_rdy && e_addr[26:3] < NW) ddr[e_addr[26:3]] = e_wdf_data;
     end
 
-    // ---- the bench's palette (its own copy of the two entries it needs) and the shadow of the VDC's OWN picture (its active stream, not the writer's window)
-    function [15:0] pal(input [3:0] c);
-        case (c)
-            4'h0: pal = 16'h0000; 4'h4: pal = 16'h0540; 4'hF: pal = 16'hFFFF;
-            default: pal = 16'h1234;
-        endcase
-    endfunction
+    // ---- the shadow of what the writer process below wrote: last_w = the R25[3:0] of the last write, hsh[frame % 4][line] = last_w when that line's picture started
     wire ah = dut.act_h, av = dut.act_v;
     reg av_prev = 1'b0, ah_prev = 1'b0;
-    integer vf = 0, sln = 0, sxx = 0;
-    localparam integer FS = 640 * 240;
-    reg [3:0] sh [0:4*FS-1];
-    integer scnt [0:3];
-    reg [3:0] hsh [0:4*240-1];
+    integer vf = 0, sln = 0;
+    integer last_w = 7;
+    integer hsh [0:4*240-1];
     always @(posedge clk) if (ce && wr_en) begin
-        if (av && !av_prev) begin vf = vf + 1; sln = -1; scnt[vf % 4] = 0; end
-        if (av) begin
-            if (ah && !ah_prev) begin sln = sln + 1; sxx = 0; scnt[vf % 4] = sln + 1; if (sln < 240) hsh[(vf % 4) * 240 + sln] = dut.vdc.hss_l; end
-            if (ah && sln >= 0 && sln < 240 && sxx < 640) sh[(vf % 4) * FS + sln * 640 + sxx] = rgbi;
-            if (ah) sxx = sxx + 1;
-        end
+        if (av && !av_prev) begin vf = vf + 1; sln = -1; end
+        if (av && ah && !ah_prev) begin sln = sln + 1; if (sln < 240) hsh[(vf % 4) * 240 + sln] = last_w; end
         av_prev <= av; ah_prev <= ah;
     end
 
-    integer hss = 7;
+    integer hss = 7, anc = 0;
     integer nrep = 0, fails = 0;
     reg armed = 1'b0;
     integer want_rep = 8;
@@ -87,10 +81,10 @@ module tb_c128_techtech;
     always @(frame_tgl) if (armed) begin
         nrep = nrep + 1;
         if (nrep == want_rep) begin got_fr = vf; got_latest = latest; end
-        if (hss == 9 && nrep >= 5 && nrep <= 8) begin
+        if ((hss == 9 && nrep >= 5 && nrep <= 8) || (hss >= 10 && nrep >= 2 && nrep <= 9)) begin
             repeat (3000) @(posedge clk);             // the DDR2 model has taken the last line by then; the next report is a frame away
             truth(latest[1:0], vf, 1);
-            $display("     frame report %0d (buffer %0d, VDC frame %0d): line 0 has R25[3:0] = %0d, %0d of 200 lines are not at x = their R25[3:0]", nrep, latest[1:0], vf, hsh[(vf % 4) * 240], tbad);
+            $display("     frame report %0d (buffer %0d, VDC frame %0d): line 0 has R25[3:0] = %0d, %0d of 200 lines are not at x = their R25[3:0] - %0d (%0d lines at h 7)", nrep, latest[1:0], vf, hsh[(vf % 4) * 240], tbad, anc, tstat);
             if (tbad != 0) fails = fails + 1;
         end
     end
@@ -110,55 +104,31 @@ module tb_c128_techtech;
         begin w = ddr[b * BW + rr * 80 + x / 8]; pixel_of = w >> ((x % 8) * 16); end
     endfunction
 
-    // the bounding box of the white pixels of buffer b, and a checksum over rows 0..479
-    integer bx0, bx1, by0, by1, bwhite;
+    // a checksum over rows 0..479 of buffer b
     reg [31:0] csum;
     integer r, c;
     reg [15:0] pv;
     task automatic box(input integer b);
         begin
-            bx0 = 9999; bx1 = -1; by0 = 9999; by1 = -1; bwhite = 0; csum = 32'h811C9DC5;
+            csum = 32'h811C9DC5;
             for (r = 0; r < 480; r = r + 1)
                 for (c = 0; c < 640; c = c + 1) begin
                     pv = pixel_of(b, r, c);
                     csum = (csum ^ {16'd0, pv}) * 32'h01000193;
-                    if (pv == 16'hFFFF) begin
-                        bwhite = bwhite + 1;
-                        if (c < bx0) bx0 = c; if (c > bx1) bx1 = c;
-                        if (r < by0) by0 = r; if (r > by1) by1 = r;
-                    end
                 end
         end
     endtask
 
-    // the buffer against the VDC's own picture of frame fr: source line y in rows 2y, 2y+1 for the lines both have, the dots after the picture and the rows after it only checked as non-white
-    integer bad, first_r, first_c, ln;
-    reg [15:0] exp, got;
-    task automatic cmp_own(input integer b, input integer fr);
-        begin
-            bad = 0; first_r = -1; first_c = -1;
-            ln = scnt[fr % 4]; if (ln > 200) ln = 200;
-            for (r = 0; r < 2 * ln; r = r + 1)
-                for (c = 0; c < 640; c = c + 1) begin
-                    exp = pal(sh[(fr % 4) * FS + (r / 2) * 640 + c]);
-                    got = pixel_of(b, r, c);
-                    if (got !== exp) begin
-                        if (bad == 0) begin first_r = r; first_c = c; $display("     row %0d col %0d: %h, expected %h (frame %0d buffer %0d)", r, c, got, exp, fr, b); end
-                        bad = bad + 1;
-                    end
-                end
-        end
-    endtask
-
-    // every source line's first white dot against the R25[3:0] the VDC drew the line with (shadow hsh of frame fr): the dot is at x = R25[3:0]
-    integer tbad, ty, tx, tc;
+    // every source line's first white dot against the R25[3:0] the writer wrote for the line (shadow hsh of frame fr): the dot is at x = R25[3:0] - anc
+    integer tbad, tstat, ty, tx, tc;
     task automatic truth(input integer b, input integer fr, input integer dummy);
         begin
-            tbad = 0;
+            tbad = 0; tstat = 0;
             for (ty = 0; ty < 200; ty = ty + 1) begin
                 tx = -1;
                 for (tc = 0; tc < 16 && tx < 0; tc = tc + 1) if (pixel_of(b, 2 * ty, tc) == 16'hFFFF) tx = tc;
-                if (tx != hsh[(fr % 4) * 240 + ty]) tbad = tbad + 1;
+                if (hsh[(fr % 4) * 240 + ty] == 7) tstat = tstat + 1;
+                if (tx != hsh[(fr % 4) * 240 + ty] - anc) tbad = tbad + 1;
             end
         end
     endtask
@@ -175,20 +145,31 @@ module tb_c128_techtech;
     reg [2:0] hr_prev, hr;
     integer first_x [0:199];
     reg writing = 1'b0;
-    integer fcnt = 0;
-    always @(posedge dut.sy_v) fcnt = fcnt + 1;
-    // once per line: after every rise of the VDC's hsync, R25[3:0]
+    integer fcnt = 0, wf = 0, vl = 0, wv;
+    always @(posedge dut.sy_v) begin fcnt = fcnt + 1; vl = 0; if (writing) wf = wf + 1; end
+    always @(posedge dut.sy_h) vl = vl + 1;
+    // once per line: after every rise of the VDC's hsync, R25[3:0]; vl = hsyncs since the vsync, the picture starts at about 64
     initial begin
         hc = 0;
         wait (writing);
         forever begin
             @(posedge dut.sy_h);
-            wr_reg(8'd25, 8'h40 | ((hss == 8 ? hc : hss == 9 ? hc + 3 * fcnt : hss) & 7));
+            case (hss)
+                8:  wv = hc & 7;
+                9:  wv = (hc + 3 * fcnt) & 7;
+                10: wv = vl < 144 ? 7 : ((7 - fcnt) & 7);
+                11: wv = (7 - fcnt) & 7;
+                12: wv = wf < 3 ? 0 : 5;
+                default: wv = hss;
+            endcase
+            wr_reg(8'd25, 8'h40 | wv);
+            last_w = wv;
             hc = hc + 1;
         end
     end
     initial begin
         if (!$value$plusargs("hss=%d", hss)) hss = 7;
+        if (hss == 12) anc = 5;
         repeat (16) @(posedge clk);
         rst <= 1'b0;
         repeat (70000) @(posedge clk);
@@ -202,7 +183,7 @@ module tb_c128_techtech;
         fill(16'h0000, 8'h40, 4096);
         fill(16'h1000, 8'h0F, 4096);                         // attributes: white
         writing = 1'b1;                                      // from here R25 is written once per line
-        repeat (4) begin
+        repeat (hss >= 10 ? 30 : 4) begin
             n = 0; while (!(vb === 1'b1) && n < 4000000) begin @(posedge clk); n = n + 1; end
             n = 0; while (!(vb === 1'b0) && n < 4000000) begin @(posedge clk); n = n + 1; end
         end
@@ -221,7 +202,7 @@ module tb_c128_techtech;
             for (c = 0; c < 16 && x0 < 0; c = c + 1) if (pixel_of(got_latest[1:0], 2 * y, c) == 16'hFFFF) x0 = c;
             first_x[y] = x0;
         end
-        if (hss == 9) begin
+        if (hss >= 9) begin
             check(nrep >= 8, "four frames were checked above");
         end else if (hss < 8) begin
             for (y = 0; y < 200; y = y + 1) if (first_x[y] != 0) begin
@@ -229,6 +210,7 @@ module tb_c128_techtech;
                 nbad = nbad + 1;
             end
             check(nbad == 0, "every line's first white dot is at x = 0 (the character grid on the window's left edge)");
+            check(csum == 32'h4f65adc5, "the checksum is the one of the older tree");
         end else begin
             for (y = 1; y < 199; y = y + 1) begin
                 if (first_x[y] < 0 || first_x[y-1] < 0) nbad = nbad + 1;
