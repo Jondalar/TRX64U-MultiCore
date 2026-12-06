@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans (per-row drift, Q4 asked 12-06); 8 (Q4)
+Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 (VDC at 16 MHz) to build
 
 ---
 
@@ -144,6 +144,8 @@ Negative controls: none (no flash, no persistence).
 **D10 — The C128 makes room; T257 and T170 stay whole (P5; Q3; Alex, 2026-11-23).** The first build of this branch (pipeline run 45154622293, builder run 3445, eeaf7663) missed timing: WNS -0.224 ns, the better of two placements (ExtraTimingOpt -0.224, AltSpreadLogic_high -0.276), on a host path this change does not touch (`hout/mtim/yact0_reg` to the HDMI audio packet registers, `pix_mmcm` 150 MHz, 9 logic levels, route 56 %). The last green C128 build (mono-c128-39f2e9ea, 572ea62e, 2026-11-21) had +0.231 ns at nearly the same density: 26,679 LUT, Slice 8,103 of 8,150 (99.42 %). This build: 26,865 LUT (+186), 27,037 FF (+125), Slice 8,098 (99.36 %), 72 of 75 BRAM tiles; `l2` +189 LUT, of it `c64` +119 and `regs` +59 (the read-back of D4-D6), the 240 lines of D1-D2 nearly nothing. T170 adds about 380 LUT, 480 FF and 1 RAMB36 on top. Asked what gives way, Alex chose "Make room": the coordinator lists the big blocks of the C128 build that could be left out, Alex picks, and T257 and T170 are built whole. Lost: the debug parts out (the VDC read-back and the IEC trace later), and more placement runs with T257 whole.
 
 **D11 — The cartridge emulation and the tape streamer leave the C128 build (P5; D10; Alex, 2026-11-23).** Asked what leaves the build (about 570 LUT are needed for T257 and T170, better 800 for a margin), from the REU (999 LUT, 195 FF), the cartridge models (755 LUT, 160 FF), the analog output (373 LUT, 170 FF, 8 RAMB18) and the datasette (309 LUT, 215 FF, 1 RAMB36), he chose "Cartridge models, Datasette". Built as: the emulated cartridge goes whole (`cart_slot_c64u` with its `c64_cartridge` model, 972 LUT, and its DDR2 fill `cart_fill_c64u`, 211 LUT), so .crt files no longer run on the C128; a real cartridge in the port (`slot_port_c64u`) stays. The .tap streamer `c64u_c2n_l2` goes (309 LUT, 215 FF, 1 RAMB36), so .tap files no longer play or record; the external datasette on the C2N port (T214) stays. Both by a define of the C128's own files; the C128's menu no longer offers what is gone. Lost: the REU and the analog output out instead.
+
+**D12 — The VDC runs at 16.000 MHz, as the chip does (Q4; Alex, 2026-12-06, translated: "Yes please!").** Asked whether the VDC keeps its dot clock of sys_clk / 2 (15.764 MHz at PAL: lines 1.5 % longer than the chip's, the picture of the CREST tech-tech leaning by about -1 px a row, the demo measuring 64.0000 cycles a line instead of 63.056) or gets its own 16.000 MHz enable, Alex chose the 16.000 MHz enable: a fractional divider of sys_clk (no new clock domain), in both System Modes. The VDC benches that count clocks per character take new expected values; the change goes through Vivado like any gateware change.
 
 ## §4 Out
 
@@ -415,7 +417,7 @@ benches only, no RTL change):
 - **Q1** answered by Alex on 2026-11-23: D6 (the register list from the TOML).
 - **Q2** A frame of more than 240 lines without interlace (e.g. 256 lines, or dots beyond 640 in a line): cut as now, or is more wanted? (The brief says 240; the buffer holds 480 rows.)
 - **Q3** Decided: D10.
-- **Q4** The VDC runs at 15.764 MHz (sys_clk / 2), the chip at 16.000 MHz: lines 1.5 % long, frames 49.7 Hz instead of 50.5 Hz (the demo's start screen says 64.0000 cycles a line instead of 63.0559). Leave it, or give the VDC its own 16.000 MHz enable (a fractional divider of sys_clk; every VDC bench that counts clocks per character moves)?
+- **Q4** (answered 2026-12-06: D12, 16.000 MHz) The VDC runs at 15.764 MHz (sys_clk / 2), the chip at 16.000 MHz: lines 1.5 % long, frames 49.7 Hz instead of 50.5 Hz (the demo's start screen says 64.0000 cycles a line instead of 63.0559). Leave it, or give the VDC its own 16.000 MHz enable (a fractional divider of sys_clk; every VDC bench that counts clocks per character moves)?
 - **Q5** `version` of the VDC is fixed 0 (`c128_x.v:64`): status bits read 8563 R9 (the demo prints "VDC version 1 (8563)"; VICE x128 3.10 reports 8568). Which C128 do we emulate: flat C128 (8563) as now, or C128D/DCR (8568, R37 sync polarity)? The demo only prints the value.
 - **Q6** Fault 5: board and VICE show the same kind of picture; what exactly did you see at 2:50 that was wrong (colours, a part of the picture, the motion)?
 - **Q7** Answered by reading (coordinator, 2026-12-05): the C128 system ROM on the board (`cores/c128/roms/c128.rom`, 73,728 bytes, read only, not copied into the repository) holds the PAL patch list `04 26 07 20 FF` (file offset 0x6336): the PAL KERNAL writes R4 $26 and R7 $20, the values the window (64 lines after the vsync) is placed for. The standard PAL screen stays where it is.
