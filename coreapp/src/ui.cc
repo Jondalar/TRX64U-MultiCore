@@ -487,6 +487,10 @@ static uint32_t home_signature(MenuCtl &m)
     h = sig_str(h, l);
     m.machine_line(l, sizeof(l));
     h = sig_str(h, l);
+    char hw[4][12];
+    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
+        h = sig_str(h, hw[i]);
+    }
     int n = m.rows();
     h = (h ^ (uint32_t)n) * 16777619u;
     for (int i = 0; i < n; i++) {
