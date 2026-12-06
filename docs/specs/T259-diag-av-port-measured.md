@@ -1443,3 +1443,38 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   steps run 0.09 % to 2.7 % fast)`. 1202590843 / 2^32 x 100 MHz is 28.000 MHz, the nominal clock. At 60 Hz the lock does nothing: the machine runs on the nominal clock whether it is On
   or Off, so its frame rate is the Next's own 60 Hz (not measured here), not trimmed to the host's. The lock trims the 50 Hz timings only. The setting's name says "to 50 Hz"; no 60 Hz
   trim exists and none was invented.
+
+### D40 build (2026-12-06, on t259-a500-d40)
+
+- **Same cause, checked in the code.** `cores/amiga/rtl/trx/amiga_fb.v` (before this change) took one word at a time on the ui side: states U_RD, U_W1, U_W2 (block RAM read, two clocks), U_PUT (`a_valid` high until
+  `a_ready`), U_NEXT, so at least six ui_clk a word; `a_valid` / `a_addr` / `a_data` were registers. The e_ port (`cores/amiga/rtl/trx/amiga_eport.v`) took a write in P_IDLE, issued it in P_ISSUE until `e_rdy`,
+  raised `a_ready` for one clock and spent P_GAP before the next: at least four clocks between two words even with `e_rdy` always high. A line of 90 words, written to two rows, is 180 words.
+- **Built.** (1) `amiga_fb.v` ui side = the A1200's (D35): block RAM read pipeline (`rd_a` -> `lb_q`) into a FIFO of 4 words, `a_valid` = FIFO not empty, a word leaves on every clock `a_ready`
+  is high, the line is acknowledged when its last word is taken; the correction pass of T270 D8 (`pre`, `u_mask`, `pl`) is carried over as in the A1200's file (mask shifts every two words, 90 words a row, mean of RGB565
+  channels as before). (2) `amiga_eport.v`: the A1200's text (client A straight through, `a_ready = a_valid & e_rdy`, client B only while A has nothing to send). The A500 and the A1200 now have the same
+  `amiga_eport.v` (`cores/amiga1200/rtl/amiga_eport.diff` is empty; the header comments of both say so). `amiga_fb.diff` holds only the real differences: 32-bit pixels (T136) and the crop window registers (T97), the A1200's
+  `q_last` and `grp` / `ug` widths. The arbiter handshake was read, not assumed: the A500's `e_` port is the same `mig_arb` e_ port as the A1200's (the same `e_rdy` / `e_en` MIG-style command port), so no further change.
+  `tools/check_wrapper_fork.sh`: all 12 pairs ok.
+- **Files:** `cores/amiga/rtl/trx/amiga_fb.v`, `amiga_eport.v`, `cores/amiga1200/rtl/amiga_fb.diff`, `amiga_eport.v` (header only), `amiga_eport.diff`; bench `cores/amiga/sim/fbload/{run.sh,tb_fbload.sv}`;
+  `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane` (`amiga_fbload`, tier 2, `large:amiga`). The A500 rebuilds (its own .cor); nothing else (`cores/common`, `host/`, A1200 logic).
+- **S23 bench** `cores/amiga/sim/fbload/run.sh LOAD AV LINES FAIL_ON_LOSS` (port of the A1200's `tb_fbload.sv`: real `cal_seq` + `ddr2_lean` + DRAM model, `mig_arb`, `amiga_mem` + `amiga_ce`, `amiga_eport` + `amiga_fb` of the A500,
+  `pix_layer` format 1 (RGB565 720 x 540 -> 1440 x 1080, 1080p50, smoothing off), `av_rgb` + `av_port` RGB; the pixel colour encodes the Denise line, so every word is checked for row and line; not interlaced).
+  LOAD 0..3 as the A1200's; LOAD 4 (72 % writes, 25 % bitplane reads: the chip bus full) is the A500 bench's own, for the margin. One Amiga frame, 285 lines, A/V on, FAIL_ON_LOSS 1, builder, `trx64-sim-env:4`
+  (old = the writer and e_ port of da257b32d, same bench):
+
+  | Run | Lost lines | Queue max (of 3) | Writer clk/line mean / max | HDMI underruns | A/V late | Words bad | DRAM errors |
+  |---|---|---|---|---|---|---|---|
+  | LOAD 2, old | 0 | 1 | 1,538 / 2,428 | 0 | 0 of 270 | 0 of 48,600 | 0 |
+  | LOAD 2, new | 0 | 1 | 622 / 917 | 0 | 0 of 270 | 0 of 48,600 | 0 |
+  | LOAD 3, old | 0 | 1 | 1,680 / 2,661 | 0 | 0 of 270 | 0 of 48,600 | 0 |
+  | LOAD 3, new | 0 | 1 | 712 / 1,260 | 0 | 0 of 270 | 0 of 48,600 | 0 |
+  | LOAD 4, old | 0 | 1 | 2,675 / 3,770 | 0 | 0 of 255 | 0 of 48,600 | 0 |
+  | LOAD 4, new | 0 | 1 | 1,283 / 1,996 | 0 | 0 of 255 | 0 of 48,600 | 0 |
+
+  All six `PASS tb_fbload`. **The old A500 writer did not lose a line in this bench, not even at LOAD 4** (worst line 3,770 of 4,800 ui_clk): with RGB565 the writer has half the words of the A1200's and the A/V fetch reads half
+  as many; so the board's "weird lines" of the A1200 (D35) are not reproduced for the A500 here, and D40 is a margin (writer time per line about 0.4x of before at LOAD 3: 712 / 1,260 against 1,680 / 2,661), not a
+  proven repair of a lost-line fault. Where the A500 would lose lines (a heavier load than LOAD 4, TG68K fast RAM writes, interlaced worst case, RISC-V DDR2 traffic) is not measured.
+- **Other benches (builder, same files):** `run_fbweave.sh` PASS (`tb_fbweave errors=0`), `run_fbsel.sh` 49 of 49 for A500 and A1200, `run_fbstall.sh` `PASS tb_fbstall errors=0` (A500 and A1200), `run_madi.sh`
+  `PASS tb_madi errors=0` (a1200 and a500, long and short line), `run_fbwin.sh` PASS, `run_sdc.sh a500` PASS (`tb_sdc errors=0`, both HDF modes: client B behind the new e_ port). `run_fbeq.sh` needs git history; not run.
+  yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". `amiga_fbload` is in `ci/sims.txt` at tier 2 (about 12 min a run, as the A1200's `fbload` which stays in `ci/sims_excluded.txt`).
+- **Open:** Vivado A500 (routed, timing), the board part of S23 (an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes; the A1200 report #248 was the A1200), the interlaced worst case under load.

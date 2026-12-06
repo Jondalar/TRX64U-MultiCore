@@ -1,6 +1,6 @@
-// T85: the general DDR2 port e_* (ui_clk) of the Amiga 1200 core, shared by the frame writer (client A, writes only) and the sector service
+// T85: the general DDR2 port e_* (ui_clk) of the Amiga core, shared by the frame writer (client A, writes only) and the sector service
 // (client B, reads and writes). Written for this project.
-// T259 D35: this is the A1200's own copy of cores/amiga/rtl/trx/amiga_eport.v (the A500 keeps that one). Client A passes straight through: while it
+// T259 D35 / D40: client A passes straight through: while it
 // is selected its valid is e_en and its word is the command, a_ready = a_valid & e_rdy ("taken in this clock"), so the frame writer sends one write
 // per clock the arbiter grants (amiga_fb.v streams). Client B keeps its one-at-a-time handshake and is served only while A has nothing to send; a
 // B command in flight (P_ISSUE / P_READ) is never interrupted by A.

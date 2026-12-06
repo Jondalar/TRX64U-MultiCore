@@ -163,6 +163,8 @@
 1|amiga_fbweave|600|sh cores/amiga/sim/run_fbweave.sh
 1|amiga_fbsel|300|sh cores/amiga/sim/run_fbsel.sh
 1|amiga_fbstall|600|sh cores/amiga/sim/run_fbstall.sh
+# T259 D40 S23: the A500 frame writer under the board's DDR2 load (e_ port granted as the arbiter does with the A/V scan-out reading), one Amiga frame, about 12 min
+2|amiga_fbload|2400|sh cores/amiga/sim/fbload/run.sh 3 1 285 1
 1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
 # T270 D6-D8 S10-S12: motion-adaptive weave against a model, both copies (about 4 minutes)
 1|amiga_madi|1200|sh cores/amiga/sim/run_madi.sh

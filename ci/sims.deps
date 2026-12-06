@@ -172,6 +172,7 @@ amiga1200_avscan: cores/amiga1200/sim cores/amiga1200/mono/host cores/amiga1200/
 amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
 amiga_fbstall: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
+amiga_fbload: cores/amiga/sim/fbload cores/amiga/rtl/trx/amiga_fb.v cores/amiga/rtl/trx/amiga_eport.v cores/amiga/rtl/trx/amiga_mem.v cores/amiga/rtl/trx/amiga_ce.v cores/amiga/rtl/trx/trx_afifo.v cores/amiga/mono/host cores/common/av_port.v designs/ddr2_test/sim
 amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
 amiga_madi: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null

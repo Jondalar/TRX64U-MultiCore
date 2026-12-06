@@ -1,3 +1,5 @@
+// T259 D35 / D40: the ui_clk side of this file streams: it reads the line buffer in a pipeline into a FIFO of 4 words and a word leaves on every clock the
+// e_ port arbiter grants it (a_ready = "taken in this clock", see amiga_eport.v); the line is acknowledged when its last word is taken.
 // T85: the Amiga picture into a frame buffer in the DDR2 for the host's pixel layer (RGB565, 720 x 540 source
 // pixels, scaled 2x by the layer to 1440 x 1080). Written for this project.
 //
@@ -17,7 +19,7 @@
 // each widened by one block) goes through the line queue. ui_clk side: before the line's own row the words of that first-field row inside the mask are written, each
 // channel the mean of this line and the line before (pl, the last line's words; for the first line this line alone). A hand-off waits six clocks for the signatures (hd).
 // Pixels are packed little endian, 8 pixels to a 128-bit word, 90 words to a row. A line is assembled in a
-// line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port.
+// line queue (four slots, at most three lines handed over and not yet written; a fourth is lost and counted in overruns) in sys_clk and written to the DDR2 in ui_clk through the e_ port (streamed, T259 D35 / D40).
 // The application owns the choice of the buffer to write and the flip (amiga_regs); wb_idx is the buffer of
 // the frame that starts next.
 `timescale 1ns / 1ps
@@ -50,10 +52,10 @@ module amiga_fb #(
     // ui_clk: writes to the e_ port (via amiga_eport client A)
     input  wire        ui_clk,
     input  wire        ui_rst,
-    output reg         a_valid = 1'b0,
-    output reg  [26:0] a_addr = 27'd0,
-    output reg  [127:0] a_data = 128'd0,
-    input  wire        a_ready
+    output wire        a_valid,
+    output wire [26:0] a_addr,
+    output wire [127:0] a_data,
+    input  wire        a_ready                       // the command is taken in THIS clock (amiga_eport.v: a_valid & e_rdy)
 );
     // ------------------------------------------------------------------ sys_clk side
     reg hb_d = 1'b1, vb_d = 1'b1;
@@ -257,7 +259,8 @@ module amiga_fb #(
     reg [2:0]  us = 3'd0;
     reg [6:0]  ug = 7'd0;
     reg        rep = 1'b0;
-    reg        u_dbl = 1'b0;
+    reg        iss_done = 1'b0;                       // every word of the line's rows is read out of lb
+    reg        u_dbl = 1'b0;                          // the line goes to two rows (not interlaced)
     reg        pre = 1'b0;                            // the correction pass: the words of the first field's row above inside the mask
     reg        u_first = 1'b0;                        // the first line of the field: the correction is this line alone
     reg [44:0] u_mask = 45'd0;                        // the moving blocks, shifted down by one every two words
@@ -268,11 +271,29 @@ module amiga_fb #(
     reg [2:0]  pend = 3'd0;                           // lines handed over and not yet written (every toggle of ln_tgl is counted, in any state)
     reg        fin = 1'b0;
     wire       ln_edge = ln_s[2] != ln_s[1];
-    localparam U_IDLE = 3'd0, U_RD = 3'd1, U_W1 = 3'd2, U_W2 = 3'd3, U_PUT = 3'd4, U_NEXT = 3'd5;
+    localparam U_IDLE = 3'd0, U_RUN = 3'd1;
     wire [26:0] buf_w = FB_BASE_W + (u_wb == 2'd0 ? 27'd0 : (u_wb == 2'd1 ? BUF_STRIDE_W :
                         (u_wb == 2'd2 ? {BUF_STRIDE_W[25:0], 1'b0} : {BUF_STRIDE_W[25:0], 1'b0} + BUF_STRIDE_W)));
     // 720 words per row: 512 + 128 + 64 + 16
     wire [26:0] row_w = ({17'd0, crow} << 9) + ({17'd0, crow} << 7) + ({17'd0, crow} << 6) + ({17'd0, crow} << 4);
+    // T259 D35: the words stream out. A block RAM read pipeline (rd_a -> lb_q, two clocks, p1 / p2) feeds a 4-entry queue whose head
+    // is a_valid / a_addr / a_data; a_ready = taken in THIS clock (amiga_eport.v passes the arbiter's e_rdy), so a word can go every clock
+    // the arbiter grants the e_ port. The line is acknowledged when every word of its rows is taken (the same meaning as before).
+    reg         p1 = 1'b0, p2 = 1'b0;
+    reg         p1_m = 1'b0, p2_m = 1'b0;             // the word is the mean of lb_q and pl_q (a correction word, not the first line)
+    reg         p1_w = 1'b0, p2_w = 1'b0;             // the word is a line's own word: it goes to pl
+    reg [6:0]   p1_g = 7'd0, p2_g = 7'd0;
+    reg [26:0]  p1_a = 27'd0, p2_a = 27'd0;
+    reg [127:0] f_d [0:3];
+    reg [26:0]  f_a [0:3];
+    reg [1:0]   f_wp = 2'd0, f_rp = 2'd0;
+    reg [2:0]   f_n = 3'd0;
+    assign a_valid = f_n != 3'd0;
+    assign a_addr  = f_a[f_rp];
+    assign a_data  = f_d[f_rp];
+    wire        pop  = a_valid & a_ready;
+    wire        push = p2;
+    wire        room = (f_n + {2'd0, p1} + {2'd0, p2}) < 3'd4;
     // the mean of two words, every pixel R5 G6 B5 channel
     wire [127:0] mean_w;
     genvar gi;
@@ -285,7 +306,7 @@ module amiga_fb #(
     end endgenerate
 
     always @(posedge ui_clk) begin                    // the previous line's words: written by a line's own pass, read by the next line's correction pass
-        if (us == U_W2 && !pre) pl[ug] <= lb_q;
+        if (push && p2_w) pl[p2_g] <= lb_q;
         pl_q <= pl[rd_g];
     end
 
@@ -294,32 +315,45 @@ module amiga_fb #(
         lb_q <= lb[rd_a];
         fin <= 1'b0;
         pend <= pend + {2'd0, ln_edge} - {2'd0, fin};
+        p1 <= 1'b0; p2 <= p1; p2_a <= p1_a; p2_m <= p1_m; p2_w <= p1_w; p2_g <= p1_g;
+        if (push) begin f_d[f_wp] <= p2_m ? mean_w : lb_q; f_a[f_wp] <= p2_a; f_wp <= f_wp + 2'd1; end
+        if (pop) f_rp <= f_rp + 2'd1;
+        f_n <= f_n + {2'd0, push} - {2'd0, pop};
         if (ui_rst) begin
-            us <= U_IDLE; a_valid <= 1'b0;
+            us <= U_IDLE; f_n <= 3'd0; f_wp <= 2'd0; f_rp <= 2'd0; p1 <= 1'b0; p2 <= 1'b0;
         end else case (us)
         U_IDLE: if (pend != 3'd0 && !fin) begin
-            u_row <= q_row[rp]; u_wb <= q_wb[rp]; u_slot <= rp; u_dbl <= q_dbl[rp]; rep <= 1'b0; ug <= 7'd0;
+            u_row <= q_row[rp]; u_wb <= q_wb[rp]; u_slot <= rp; u_dbl <= q_dbl[rp]; rep <= 1'b0; ug <= 7'd0; iss_done <= 1'b0;
             pre <= q_corr[rp]; u_first <= q_first[rp]; u_mask <= q_mask[rp];
             crow <= q_corr[rp] ? q_crow[rp] : q_row[rp];
-            us <= U_RD;
+            us <= U_RUN;
         end
-        U_RD: if (pre && !u_mask[0]) us <= U_NEXT;    // a correction word outside the moving blocks is not written
-              else begin rd_a <= {u_slot, ug}; rd_g <= ug; us <= U_W1; end
-        U_W1: us <= U_W2;
-        U_W2: begin                                   // lb_q holds the word
-            if (crow < 10'd540) begin
-                a_data <= (pre && !u_first) ? mean_w : lb_q; a_addr <= buf_w + row_w + {17'd0, ug, 3'd0}; a_valid <= 1'b1; us <= U_PUT;
-            end else us <= U_NEXT;
-        end
-        U_PUT: if (a_ready) begin a_valid <= 1'b0; us <= U_NEXT; end
-        U_NEXT: begin
-            if (pre && ug[0]) u_mask <= {1'b0, u_mask[44:1]};
-            if (ug == 7'd89) begin
-                ug <= 7'd0;
-                if (pre) begin pre <= 1'b0; crow <= u_row; us <= U_RD; end
-                else if (u_dbl && !rep) begin rep <= 1'b1; crow <= crow + 10'd1; us <= U_RD; end
-                else begin ack_r <= ~ack_r; rp <= rp + 2'd1; fin <= 1'b1; us <= U_IDLE; end
-            end else begin ug <= ug + 7'd1; us <= U_RD; end
+        U_RUN: begin
+            if (pre) begin                            // the first field's row above: only the words inside the moving blocks
+                if (!u_mask[0] || room) begin
+                    if (u_mask[0] && crow < 10'd540) begin
+                        rd_a <= {u_slot, ug}; rd_g <= ug; p1 <= 1'b1; p1_a <= buf_w + row_w + {17'd0, ug, 3'd0};
+                        p1_m <= ~u_first; p1_w <= 1'b0; p1_g <= ug;
+                    end
+                    if (ug[0]) u_mask <= {1'b0, u_mask[44:1]};
+                    if (ug == 7'd89) begin ug <= 7'd0; pre <= 1'b0; crow <= u_row; end
+                    else ug <= ug + 7'd1;
+                end
+            end else begin
+                if (!iss_done && room) begin
+                    if (crow < 10'd540) begin
+                        rd_a <= {u_slot, ug}; p1 <= 1'b1; p1_a <= buf_w + row_w + {17'd0, ug, 3'd0};
+                        p1_m <= 1'b0; p1_w <= 1'b1; p1_g <= ug;
+                    end
+                    if (ug == 7'd89) begin
+                        ug <= 7'd0;
+                        if (!rep && u_dbl) begin rep <= 1'b1; crow <= crow + 10'd1; end else iss_done <= 1'b1;
+                    end else ug <= ug + 7'd1;
+                end
+                if (iss_done && f_n == 3'd0 && !p1 && !p2) begin
+                    ack_r <= ~ack_r; rp <= rp + 2'd1; fin <= 1'b1; us <= U_IDLE;
+                end
+            end
         end
         default: us <= U_IDLE;
         endcase
