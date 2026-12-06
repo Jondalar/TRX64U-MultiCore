@@ -435,8 +435,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   lines under that load (D35). D35 (#250) is on `integration`, not in rc3 (main a7c61fc07). The A500's writer
   (`cores/amiga/rtl/trx/amiga_fb.v`, the file the A1200's `amiga_fb.v` is forked from, `amiga_fb.diff`) has the same ui side and was never
   measured under load.
-- **D41 (Alex, 2026-12-06, translated: "analog is on by default for now"):** the A/V output stays on by default (RGB, T265 D9; the core's
-  setting "from Host"). A person with only an analogue set could not reach a menu to switch it on. Off is the workaround for an HDMI user
+- **D41 (Alex, 2026-12-06, translated: "analog is on by default for now" - "or rather, the host default counts"):** every core's Analog
+  row stays "from Host" by default (value 0, `coreapp/src/base_rows.inc` `g_base_values_1`; `picture.cc` `analog_apply` reads the host's
+  value then), and the host's own default decides: RGB on (T265 D9). A person with only an analogue set could not reach a menu to switch it on. Off is the workaround for an HDMI user
   until a build has D35 / D40.
 - **D36 (coordinator, 2026-12-06; Alex: "Machen" - "do it"): a press of the ZX Next's special keys reaches the machine although the
   menu holds it.** Board 2026-12-06 (Rick, v0.3.0-rc3, the 1702): from `REG 5,91` the menu action "F3: 50 / 60 Hz" says "done" and the
