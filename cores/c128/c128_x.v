@@ -114,7 +114,7 @@ module c128_x (
 `endif
     localparam [7:0] W_HOLD_N = `W_HOLD_N;     // frames (fields in interlace) w_pm has to stay above w_pr before w_pr rises: one second at PAL
     reg        w_rv = 1'b0;
-    reg  [9:0] w_xr = 10'd0, w_bm = 10'd280, w_pm = 10'd15, w_pr = 10'd0, w_ph = 10'd0;
+    reg  [9:0] w_xr = 10'd0, w_bm = 10'd280, w_pm = 10'd31, w_pr = 10'd0, w_ph = 10'd0;
     reg  [7:0] w_hc = 8'd0;
     reg  [3:0] w_hm = 4'd0;
     reg  [9:0] t_pr, t_xr;
@@ -122,7 +122,7 @@ module c128_x (
     always @(posedge clk) if (vdc_ce) begin
         w_hs <= sy_h; w_vs <= sy_v; w_ah <= act_h; w_av <= act_v;
         // horizontal: hx = dots since the hsync; the window of one line opens once (w_hd) and is 640 dots wide
-        if (act_v && !w_av) begin w_bm <= WIN_DH; w_pm <= 10'd15; end
+        if (act_v && !w_av) begin w_bm <= WIN_DH; w_pm <= 10'd31; end
         else if (act_v && w_ahr) begin
             if (w_hx - {5'd0, hps} < w_bm) w_bm <= w_hx - {5'd0, hps};
             if ({5'd0, hps} < w_pm) w_pm <= {5'd0, hps};
