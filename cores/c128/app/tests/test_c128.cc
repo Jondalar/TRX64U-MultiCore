@@ -1341,7 +1341,7 @@ int main()
                 }
             }
             // T170 D10 S7: JiffyDOS on the 1571. ROM set JiffyDOS with jiffydos_1571.bin in the roms folder: drive A is the 1571 with that ROM; without the file the 1541 with the
-            // JiffyDOS 1541 ROM (D8). Standard: the 1571 with 1571.rom either way. A .d71 and a .d64 are mounted under each. The chip's value (D9, S6) is the state `drive.drive_a.type`.
+            // JiffyDOS 1541 ROM (D8). Standard: the 1571 with 1571.rom either way. A .d71 and a .d64 are mounted under each. The chip's value (D9, S6) is the state `hw.drive_a` (the SDK's hardware chip, D11).
             {
                 Bytes s71 = pattern(9, 32768), j71 = pattern(11, 32768);
                 for (int with_file = 0; with_file < 2; with_file++) {
@@ -1355,7 +1355,7 @@ int main()
                         CHECK(q->boot());
                         const bool is71 = !start_jiffy || with_file;
                         CHECK_STR(((CbmDrive *)q->c.drive)->type_name(), is71 ? "1571" : "1541");
-                        CHECK_STR(ops_state(&q->c, "drive.drive_a.type"), is71 ? "1571" : "1541");
+                        CHECK_STR(ops_state(&q->c, "hw.drive_a"), is71 ? "1571" : "1541");
                         CHECK(q->io.dm.rom() == (!start_jiffy ? s71 : with_file ? j71 : j41));
                         OpResult q2;
                         setrom(*q, start_jiffy ? 0 : 1, &q2);                // the other ROM set
@@ -1369,20 +1369,20 @@ int main()
                         OpIn m64[3] = { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/a.d64"), in_str("mode", "rw") };
                         OpResult q4;
                         CHECK_EQ(ops_call(&q->c, "drive.mount", m64, 3, &q4), OPE_OK);
-                        CHECK_STR(ops_state(&q->c, "drive.drive_a.type"), is71 ? "1571" : "1541");
+                        CHECK_STR(ops_state(&q->c, "hw.drive_a"), is71 ? "1571" : "1541");
                         OpIn m71[3] = { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/a.d71"), in_str("mode", "rw") };
                         OpResult q5;
                         if (is71) {
                             CHECK_EQ(ops_call(&q->c, "drive.mount", m71, 3, &q5), OPE_OK);
-                            CHECK_STR(ops_state(&q->c, "drive.drive_a.type"), "1571");
+                            CHECK_STR(ops_state(&q->c, "hw.drive_a"), "1571");
                         } else {
                             CHECK(ops_call(&q->c, "drive.mount", m71, 3, &q5) != OPE_OK);
-                            CHECK_STR(ops_state(&q->c, "drive.drive_a.type"), "1541");
+                            CHECK_STR(ops_state(&q->c, "hw.drive_a"), "1541");
                         }
                         OpIn m81[3] = { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/a.d81"), in_str("mode", "rw") };
                         OpResult q6;
                         CHECK_EQ(ops_call(&q->c, "drive.mount", m81, 3, &q6), OPE_OK);
-                        CHECK_STR(ops_state(&q->c, "drive.drive_a.type"), "1581");
+                        CHECK_STR(ops_state(&q->c, "hw.drive_a"), "1581");
                         // the JiffyDOS 1571 file put by hand (the maintenance page's put operation) unpins the 1541 at once
                         if (!with_file && start_jiffy) {
                             OpIn pj = in_blob("data", j71.data(), (uint32_t)j71.size());

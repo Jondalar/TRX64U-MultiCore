@@ -456,7 +456,7 @@ void cbm1541_register(OpRegistry &r)
     r.add_state("drive.drive_a.path", state_path);
     r.add_state("drive.drive_a.image", state_image);
     r.add_state("drive.drive_a.mode", state_mode);
-    r.add_state("drive.drive_a.type", [](CoreCtx *c) -> const char * { const char *t = c->drive ? ((CbmDrive *)c->drive)->type_name() : 0; return t && strcmp(t, "none") ? t : 0; });   // T170 D9: "1541", "1571", "1581"; none until a ROM made the drive one
+    r.add_state("hw.drive_a", [](CoreCtx *c) -> const char * { const char *t = c->drive ? ((CbmDrive *)c->drive)->type_name() : 0; return t && strcmp(t, "none") ? t : 0; });   // T170 D11: the SDK's hardware chip on Home, "1541" / "1571" / "1581"; none until a ROM made the drive one
     r.add_state("drive.suggest.d64", state_suggest<DF_D64, false>);
     r.add_state("drive.suggest.g64", state_suggest<DF_G64, false>);
     r.add_state("drive.suggest.d81", state_suggest<DF_D81, false>);

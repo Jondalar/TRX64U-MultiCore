@@ -398,25 +398,6 @@ static const char *slot_text(CoreCtx *c, const MediaSlot &m)
     return w && *w ? w : 0;
 }
 
-// T170 D9: the type of a drive slot, "1571", shown beside the machine on Home: the state named like the slot's image state with "image" replaced by "type" ("drive.drive_a.image" -> "drive.drive_a.type"),
-// when a library registers it. Empty: a slot that is no drive, or a library that does not say.
-static void slot_badge(CoreCtx *c, const MediaSlot &m, char *out, int n)
-{
-    out[0] = 0;
-    const char *st = m.state;
-    size_t l = st ? strlen(st) : 0;
-    if (!menu_slot_is_drive(m) || l < 6 || strcmp(st + l - 5, "image") || l >= 78) {
-        return;
-    }
-    char name[80];
-    memcpy(name, st, l - 5);
-    strcpy(name + l - 5, "type");
-    const char *w = ops_of(c)->find_state(name) ? ops_state(c, name) : 0;
-    if (w && *w) {
-        snprintf(out, n, "%s", w);
-    }
-}
-
 // The dominant line of the Home panel: the program the machine is running, or what it is waiting for.
 void MenuCtl::session_line(char *out, int n) const
 {
@@ -4621,13 +4602,19 @@ static int tone_of(const char *name)
 }
 
 
+// T170 D9, D11 (SDK): every state named `hw.*` that has a value is a piece of hardware the machine runs beside the core ("1571"), in registration order.
 int MenuCtl::hw_tags(char (*out)[12], int max) const
 {
+    const OpRegistry *r = ops_of(c_);
     int k = 0;
-    for (int i = 0; i < c_->desc->nmedia && k < max; i++) {
-        slot_badge(c_, c_->desc->media[i], out[k], sizeof(out[k]));
-        if (out[k][0]) {
-            k++;
+    for (int i = 0; i < r->nstates() && k < max; i++) {
+        const StateDef *d = r->state_at(i);
+        if (strncmp(d->name, "hw.", 3)) {
+            continue;
+        }
+        const char *w = ops_state(c_, d->name);
+        if (w && *w) {
+            snprintf(out[k++], sizeof(out[0]), "%s", w);
         }
     }
     return k;

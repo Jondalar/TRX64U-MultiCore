@@ -133,6 +133,11 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   one (JiffyDOS 1571, the 310654 replacement, 32 KiB). The ROM set JiffyDOS runs drive 8 as the 1571 with `jiffydos_1571.bin` when the
   core's ROM folder has it; without it D8's rule stays (the 1541 with the JiffyDOS 1541 ROM). Revises D8's "JiffyDOS pins the 1541".
   The ROM goes onto the board by hand, never into a repository.
+- **D11 (Alex, 2026-12-06, translated: "Which decision? That belongs in the SDK anyway, it makes sense for other machines too").** The chip of
+  D9 is an SDK contract, not a C128 feature: every state named `hw.*` that has a value is shown as a chip beside the machine's chip on F1 Home,
+  in registration order (`MenuCtl::hw_tags`); a library names the hardware it emulates there (the drive library: `hw.drive_a` = "1541" /
+  "1571" / "1581"; later e.g. an REU or an accelerator). SDK `api.md` 6.3, `docs/dev/core-app-guide.md` §3. The drive library's one line in
+  `coreapp/cores/cbm1541.cc` is a D24 ledger exception on this decision.
 - **F1 (board 2026-12-06, Alex, `c128_1205.cor`):** Ultima IV Gold (.d71) does not even list its directory on the emulated 1571.
 - **F2 (board 2026-12-06, Alex; #251, 0x444454: "abnormally slow ... definitely not 1571 speed"):** Rogue-C128 loads for more than
   five minutes with the ROM set Standard (the 1571). Expected: burst speed (S4, S9).
@@ -221,7 +226,7 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   - Units (Mac, once): `test_c128` (JiffyDOS set -> 1541 JiffyDOS, Standard -> 1571, back and forth, "Set as 1541 ROM" both ways, `dm.has1571`), `test_cbm1541` (the side-1 block above).
 
 - **D9/D10 (2026-12-06, on `t170-home-jiffy`, agent; no Vivado, no board).**
-  - D9: the state `drive.drive_a.type` (`coreapp/cores/cbm1541.cc`, `CbmDrive::type_name()`: "1541", "1571", "1581"; none while no ROM made the drive one). `MenuCtl::hw_tags` (`menuctl.cc`) asks, for every drive slot whose state ends in `image`, the state with `type` in its place (generic, no core named); `ui_home` (`ui.cc`) draws one chip per tag beside the machine's chip, and the Home head's signature includes them so a change redraws. First build: the tag behind the file name in the Drive A row (`alpha.d64  |  1541`); moved beside the machine at Alex's word (D9).
+  - D9, D11: the state `hw.drive_a` (`coreapp/cores/cbm1541.cc`, `CbmDrive::type_name()`: "1541", "1571", "1581"; none while no ROM made the drive one). `MenuCtl::hw_tags` (`menuctl.cc`) lists the values of all states `hw.*` in registration order (generic, no core named); `ui_home` (`ui.cc`) draws one chip per value beside the machine's chip, and the Home head's signature includes them so a change redraws. First build: the tag behind the file name in the Drive A row (`alpha.d64  |  1541`); moved beside the machine at Alex's word (D9), made an SDK contract (D11).
   - D10: `[[rom]]` "JiffyDOS 1571 drive" (`jiffydos_1571.bin` and three more names, optional, 32768 bytes; `desc.toml`, `c128.cc` `roms[11]`, `host/app/lib/romreq_table.inc`), operation `c128.put_drive_rom_jiffy1571`. The C128 keeps both 1571 ROMs in `DriveRomPick d1571` (stock `1571.rom`, JiffyDOS) like the 1541's; `want_1541`: the ROM set JiffyDOS pins the 1541 only with a JiffyDOS 1541 ROM and no JiffyDOS 1571 ROM. Revises D8's "JiffyDOS pins the 1541".
   - Units (Mac, once): `CA_GROUP=c128` 19 programs PASS (`test_c128`: S7 loop with and without the file, Standard and JiffyDOS, .d64 / .d71 / .d81 mounted under each, the put by hand; S6: the state and the Home chip 1541 / 1571 / 1581); `shared`, `cross` and the host suite (`tests/hostapp`, rows 11) see the run lines in the commit message of the agent's report.
   - Open: board S7 (a JiffyDOS load in C128 mode with the real ROM), a 1571 chip picture needs the board or a 1571 in the emulator. Not handled: ROM set Standard with only the JiffyDOS 1571 file (no `1571.rom`) leaves the JiffyDOS ROM in the 1571. `tools/d24_ledger.txt` needs an exception line `cbm1541.cc +1` (the state registration), Alex's decision.
