@@ -226,3 +226,13 @@ Scenario: S6 trx64u.cor from their pre-release
   `as pinned`; `tools/cor_pack.py check` rc 0 (id `trx64u`, version `main-fde82e26`, `bit_commit` `fde82e26`, `app_commit` `64bc8486`, format 2).
 - `U2A` lists only `trex_crt.u2a`: `online.u2a` is not in the release on purpose (their session, 2026-12-02: online is a library of
   `trx64u.cor` since base 4.0, T239.3 D58). The handover contract's `U2A` example no longer names it.
+
+### 2026-12-06: the trx64u pin takes `fw-main-c82cc631`
+
+- TRX64-Ultimate's session handed over `fw-main-c82cc631` (main `c82cc631`, their PR #22: U29 D9 port 1 not crossed, D10 USB mouse
+  sensitivity default 1, U30 HDMI IEC block of 192 frames; main run 47535675356 green; bitstream `fw-bit-c64u-99e88288ab52aed9`, `c64_basic.bit`
+  fa2f7d9c...72575ed, WNS +0.033 ns; SDK `sdk-0.6.2-64bc8486` unchanged). It replaces `fw-main-fde82e26` of 0.3.0.
+- Checked here from the release: `trx64u.cor` sha256 a4be55c1...ea5957, 3,836,811 bytes; `trex_crt.u2a` 4992891b...4c353c76, 89,045 bytes
+  (unchanged); both equal `SHA256SUMS` and `manifest.json`. `tools/cor_pack.py check` rc 0 (id `trx64u`, `bit_commit` `c82cc631`, `app_commit`
+  `64bc8486`, format 2). `tools/check_public_tree.py --allow-trx --files trx64u.cor`: clean (no window of a private file, T285 D3).
+- Board steps open (theirs): a real 1351 in port 1 (a tester), the USB mouse at sensitivity 1 and the HDMI sound on Alex's screens.
