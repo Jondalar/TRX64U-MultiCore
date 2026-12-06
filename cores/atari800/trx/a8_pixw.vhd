@@ -6,7 +6,7 @@
 --
 -- Everything on the sys_clk side moves only on `dotst`, one strobe per pixel of the machine (the machine's tick that carries
 -- the highres colour clock), so the pause (no ticks) stops it too. A pixel is one hires pixel; the window is COLS pixels wide
--- from the X0'th pixel after hblank ends (hblank does not gate it: see below) and LINES lines from the Y0'th line after vblank ends. Pixels are packed little endian,
+-- from the X0'th pixel after hblank ends (hblank does not gate it: see below) and LINES lines from the Y0'th line after vblank ends (at NTSC from line NY0, NROWS rows: see the generics). Pixels are packed little endian,
 -- 8 to a 128-bit word (COLS/8 words a row). A completed line goes to the ui_clk side by a toggle; that side reads the word from
 -- the line buffer and writes it through the host's e_ port (MIG command, data with the command, one command at a time).
 library ieee;
@@ -18,11 +18,17 @@ entity a8_pixw is
     X0    : integer := 2;
     Y0    : integer := 18;
     COLS  : integer := 384;
-    LINES : integer := 288);
+    LINES : integer := 288;
+    -- T259 D39: at NTSC (262 lines; ANTIC's picture is the lines 12 .. 251 after the vsync's end, measured: sim/machine run.sh boot -gNTSC=1) the
+    -- window starts at line NY0 (negative: rows 0 .. -NY0 - 1 get no machine line) and ends with row NROWS - 1, so the 240 picture lines are
+    -- rows 24 .. 263 of the 288 row buffer: its middle, and the rows the host's 60 Hz A/V window takes (crop (288 - 240) / 2 = 24)
+    NY0   : integer := -12;
+    NROWS : integer := 264);
   port (
     sys_clk   : in  std_logic;
     sys_rst   : in  std_logic;
     dotst     : in  std_logic;
+    ntsc      : in  std_logic;                         -- the machine's video standard (sys_clk, static): 1 = NTSC window NY0 .. rows NROWS
     rgb565    : in  std_logic_vector(15 downto 0);
     hblank    : in  std_logic;
     vblank    : in  std_logic;
@@ -103,6 +109,7 @@ begin
   -- ------------------------------------------------------------------ sys_clk side
   process (sys_clk)
     variable ls, fs, fe, in_n, cap_n, last_word, pix_cap : boolean;
+    variable y0_i, rows_i, ly_i : integer;
     variable x_n, ly_n, row_n : unsigned(9 downto 0);
     variable pk_n  : unsigned(2 downto 0);
     variable grp_n : unsigned(5 downto 0);
@@ -118,6 +125,7 @@ begin
         fs := vb_d = '1' and not vb;
         fe := vb_d = '0' and vb;
         in_n := (in_frame = '1' or fs) and not fe;
+        if ntsc = '1' then y0_i := NY0; rows_i := NROWS; else y0_i := Y0; rows_i := LINES; end if;
         x_n := x; ly_n := ly; cap_n := cap = '1'; pk_n := pk; grp_n := grp; row_n := cap_row;
         last_word := false; pix_cap := false;
         if fs then ly_n := (others => '1'); cap_n := false; end if;
@@ -126,8 +134,9 @@ begin
           x_n := (others => '0'); pk_n := (others => '0'); grp_n := (others => '0');
           if in_n and not vb then
             ly_n := ly_n + 1;
-            cap_n := (to_integer(ly_n) >= Y0) and (to_integer(ly_n) < Y0 + LINES);
-            row_n := ly_n - to_unsigned(Y0, 10);
+            ly_i := to_integer(ly_n);
+            cap_n := (ly_i >= y0_i) and (ly_i < y0_i + rows_i);
+            if cap_n then row_n := to_unsigned(ly_i - y0_i, 10); end if;
           else
             cap_n := false;
           end if;
@@ -162,7 +171,7 @@ begin
           ln_row <= row_n; ln_wb <= fwb; ln_half <= half;
           half <= not half;
           cap <= '0';
-          if to_integer(row_n) = LINES - 1 then waiting_last <= '1'; end if;
+          if to_integer(row_n) = rows_i - 1 then waiting_last <= '1'; end if;
         end if;
       end if;
       -- frame done: the last line is written (acknowledged by the ui side)

@@ -1494,3 +1494,42 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   e_ port gets the clocks where `a_valid` is 0 (the FIFO empties between bursts, 90 words a 64 us line); a B command in P_ISSUE / P_READ
   stalls A for tens of clocks at most, which the three-line queue absorbs. `cores/amiga1200/rtl/amiga_eport.v` is byte-identical to the
   A500's now (empty `amiga_eport.diff`); the fork is kept so the A1200's sources do not move.
+### D38/D39 build (2026-12-06, on t259-a8-1206)
+
+**Cause of D38 (A/V colour Auto black and white at NTSC).** `host/av_rgb.v:92-99` takes the standard of std 0 (Auto) from the highest line number
+of the core's `pix_y` (`py_max`; `s60` = `py_max < 288`). `cores/atari800/trx/a8_core.vhd` (the raster process "the raster the host's scaler locks
+to") counted `dy` to 311 whatever the machine's standard, so `py_max` was 311 and `s60` 0: the 60 Hz of the machine never reached the A/V
+scan-out (Settings > Video shows the app's own rate, 59.8 Hz, which is why it looked right). The Apple IIe differs: `cores/apple2/rtl/trx/a2_core.vhd:558`
+counts `dyy` to 262 (263 lines, 65 x 8 dots), so `py_max` is 262 and `s60` is 1. The same fixed 312 line raster is in the other partial cores of
+Rick's 12-06 findings: `cores/coleco/rtl/trx/coleco_core.v:208-215`, `cores/ti99/rtl/trx/ti99_core.v:184-194`, `cores/defender/rtl/trx/def_glue.vhd:80-95`
+(and `cores/vc20/rtl/trx/vc20_glue.vhd:95-109`, PAL/NTSC machine, not reported). Coleco, TI-99/4A and Defender are 60 Hz machines on a 312 line raster:
+the same fix applies there (raster of 262/263 lines), made in those cores (not in this change). The host side is not touched.
+
+**Cause of D39 (top of the picture cut, picture high on HDMI).** `cores/atari800/trx/a8_pixw.vhd` took the window from line `Y0 = 18` after the
+vsync's end for both standards, 288 rows. Measured (below): ANTIC's picture is lines 42 .. 281 at PAL (rows 24 .. 263, 24 rows of border above and
+below, the middle of the 288 row buffer) but lines 12 .. 251 at NTSC: with `Y0 = 18` rows -6 .. 233, so the first 6 picture lines were never written,
+rows 240 .. 287 were never written, and row 287 never came, so the frame was never announced (`latest 0 seq 0`). The host's 60 Hz window
+(`host/av_rgb.v:140-153`, `ACT` 240, buffer 288 rows: `crop`, `f_src0` = (288 - 240) / 2) takes rows 24 .. 263: it cut the top of the picture and
+showed 24 rows of stale buffer below it. D38 and D39 have different causes (the raster line count in `a8_core.vhd`, the window start in `a8_pixw.vhd`).
+
+**Change (inside `cores/atari800`).** `a8_core.vhd`: `dy` wraps at 311 (PAL, `pal_l = 1`) or 261 (NTSC); `a8_pixw` gets the port `ntsc` and the generics
+`NY0 = -12`, `NROWS = 264`: at NTSC line NY0 is row 0 and the last row is 263 (the frame is complete with it), so the 240 picture lines are rows
+24 .. 263 of the 288 row buffer = what the 60 Hz window takes, and the middle of the buffer for HDMI. PAL unchanged (`Y0 = 18`, rows 0 .. 287). New
+output `tap_avblank` (ANTIC's vblank, for the bench).
+
+**Bench** `sh cores/atari800/sim/machine/run.sh boot` (PAL) and `... boot -gNTSC=1` (NTSC, the app's Video standard NTSC = machine flags PAL off), builder
+(`trx64-sim-env:4`, GHDL), `STOP=260ms`. Before the change (NTSC): `T259 machine: ANTIC's picture (vblank low) is lines 12 .. 251 after the vsync's end = 240 lines; a8_pixw Y0 18 ... rows -6 .. 233`,
+`T259 buffer: rows written 240 (first 0, last 239 of 0 .. 287)`, `FAIL a complete frame is announced: latest 0 seq 0`, `T259 av_rgb: py_max 311 -> std 0 takes false`
+(PAL: `py_max 311`, picture rows 24 .. 263). After:
+- S21: NTSC `ok   av_rgb takes 60 Hz from pix_y (py_max 261 < 288) exactly at NTSC (S21)`; PAL `... (py_max 311 < 288) exactly at NTSC (S21)` (py_max 311, s60 0).
+- S22: NTSC `ok   ANTIC's picture is rows 24 .. 263, inside the 60 Hz A/V window 24 .. 263 (S22)`, `ok   the picture is centred in the buffer: 24 rows above, 24 below (of 288; S22)`,
+  `ok   a complete frame is announced: latest 131 seq 9`, `ok   the frame buffer rows written are 12 .. 263`, `ok   the frame buffer equals the bench's own capture ... (rows 12 .. 263): 0 of 96768 differ`;
+  PAL the same lines with rows 0 .. 287, `0 of 110592 differ`, picture rows 24 .. 263 (unchanged).
+- The window rows 24 .. 263 are taken from `av_rgb.v` by reading (`ACT`, `crop`, `f_src0`), not by running `av_rgb.v` with the Atari's values.
+
+**Open.** Board (Rick, the 1702: Starlance at NTSC, A/V colour Auto in colour, the logo line whole; HDMI integer scale centred). At NTSC buffer rows 0 .. 11
+and 264 .. 287 get no machine line: they keep what the DDR2 held (HDMI shows 12 + 24 rows of it above/below the picture; the A/V window does not read them).
+The NTSC `nb` run was started before the last edit of `a8_pixw.vhd` (a guard that computes `row_n` only while a row is captured, needed by PAL where
+`ly < Y0`); the PAL run has it. Coleco, TI-99/4A, Defender (and VC-20) keep the 312 line raster: their D38 fix is the same one-line raster change in their glue (or the
+large-core path: `mono/host/hdmi_out.v` `.r_std(av_v60 ? 2'd2 : 2'd1)`, `mono/host/top.v` `av_v60` from layer 2, `mono/host/mode_req.v`, `mono/core.toml` layer2 extra port, as `cores/zx/mono`).
+The real XL OS runs (`run.sh os`) take about an hour in GHDL and show a flat picture in 30 frames: not used.
