@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D12, D13 built, Vivado pass; board S18/S21 pass (Alex 12-06), cores covered + S16 to confirm
+Open (one line, as in the TODO table): D12, D13 built, Vivado pass; A1200 board S18/S21 pass (Alex 12-06), A500 board deferred (Alex); S16 open
 
 ---
 
@@ -348,4 +348,6 @@ Open questions (Alex, one at a time):
 - **Board S18 / S21, 2026-12-06 evening (Alex, `amiga_madi.cor` / `amiga1200_madi.cor` of run 47672608650).** Alex (translated): "Off makes no sense at all ..
   those are not half pictures, you can hardly read the text. Weave = OK. Weave + motion = almost perfect. Let's leave it like that." Decision
   (Alex, same message): the row keeps its three values and names (Off / Weave / Weave + motion fix) and the default Weave + motion fix.
-- **Open.** Which cores the board pass covers (S18 asks for both, A500 and A1200); S16 (a non-interlaced game as before) on the board.
+- **The pass covers the A1200 only; the A500's board steps wait (Alex, 2026-12-06, translated: "A1200, let's leave the A500 for some other time,
+  I have no Workbench for it").** S18 and S21 on the A500 are deferred by that decision, not proven; its benches (S17, S20, S21) and Vivado (S19) are green.
+- **Open.** S16 (a non-interlaced game as before) on the A1200 board; the A500's board steps (deferred, above).
