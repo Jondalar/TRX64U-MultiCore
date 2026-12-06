@@ -66,6 +66,7 @@ struct C128State {
     uint32_t gen, put_gen;
     uint8_t std[C128_ROM_BYTES];
     uint8_t jf[2 * IMG_PART];
+    uint8_t jf1571_kit;                                 // T170 F4: the JiffyDOS 1571 ROM in d1571 came from the settings row (not from the roms folder)
     DriveRomPick d1541, d1581, d1571;                   // d1571: T170 D10 (stock = 1571.rom, jiffy = jiffydos_1571.bin of the core's roms folder)
 };
 static const DriveRomKind kind1541 = { "drive.put_rom", "c128", "1541", false, true, true };
@@ -98,6 +99,7 @@ static const char *const romset_names[] = { "Standard", "JiffyDOS" };
 #define KEY_JF_C64  "JiffyDOS C64 ROM"
 #define KEY_JF_1541 "JiffyDOS 1541 ROM"
 #define KEY_JF_1581 "JiffyDOS 1581 ROM"
+#define KEY_JF_1571 "JiffyDOS 1571 ROM"
 static const char *const kit_none[] = { "" };
 static const char *const d4080_names[] = { "40 columns", "80 columns" };
 // T194 D12: the picture shown at the start and after a Reset: 0 = 40 columns (VIC-IIe), 1 = 80 columns (VDC) = the value of MON_SEL b0. A .cfg of an older version
@@ -120,7 +122,7 @@ static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" 
 // takes {b5 != b0, b0} as the mode: PAL 63 cycles 0, NTSC 65 cycles 1, PAL-60 65 cycles 2, NTSC-50 63 cycles 3.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[14 + CBM1541_NSETTINGS] = {
+static const Setting settings[15 + CBM1541_NSETTINGS] = {
     { KEY_D4080, d4080_names, 2, 0, WHEN_RESET, "c128.set_d4080", 0, 0, 0, 0, 0, "40/80 DISPLAY" },
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
@@ -134,6 +136,7 @@ static const Setting settings[14 + CBM1541_NSETTINGS] = {
     { KEY_JF_C128, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_c128", 0, 0, 0, 3 },
     { KEY_JF_C64,  kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_c64",  0, 0, 0, 3 },
     { KEY_JF_1541, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1541", 0, 0, 0, 3, 0, 0, 0, "c128.jf1541_note" },
+    { KEY_JF_1571, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1571", 0, 0, 0, 3 },
     { KEY_JF_1581, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1581", 0, 0, 0, 3 },
     CBM1541_SETTINGS,
 };
@@ -601,12 +604,14 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 //   C64   8192 (the C64 KERNAL alone, reset vector $FCE2 -> image +0x2000) or 16384 (BASIC + KERNAL, "CBMBASIC" at offset 4 -> image +0x0000)
 //   1541  16384 or 32768 (the sizes the drive takes), or 8192 (the upper half of the ROM, the chip 901229: drive_pick_apply puts it over the stock ROM's lower 8 KiB)
 //   1581  32768
+//   1571  32768 (T170 F4: the same file as jiffydos_1571.bin of the roms folder; kept at once as the drive's JiffyDOS ROM)
 // Each part ends in the 6502 vectors; the reset vector (last four bytes: offset size-4) points into the KERNAL at $E000 or above. What tells the C64 part
 // from the C128 part is, in the 16 KiB form, the C64 BASIC at its start (the text "CBMBASIC" at offset 4; the C128's part has none); the 8 KiB KERNAL has no
 // BASIC, so it has to carry the C64 KERNAL's own cold start $FCE2 (the C128 KERNAL's is $FF3D).
-enum { KIT_C128 = 0, KIT_C64, KIT_1541, KIT_1581, KIT_N };
+enum { KIT_C128 = 0, KIT_C64, KIT_1541, KIT_1581, KIT_1571, KIT_N };
 #define KIT_MAX (2 * IMG_PART)
-static const char *const kit_key[KIT_N] = { KEY_JF_C128, KEY_JF_C64, KEY_JF_1541, KEY_JF_1581 };
+static const char *const kit_key[KIT_N] = { KEY_JF_C128, KEY_JF_C64, KEY_JF_1541, KEY_JF_1581, KEY_JF_1571 };
+static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, OpOut &o);    // below, with the drive ROMs
 
 static bool jf_basic_at4(const uint8_t *d)
 {
@@ -657,7 +662,7 @@ static bool kit_size_ok(int which, uint64_t n)
 // One status line each (UX review 2026-11-07): which file sizes are which kit part is in the T185 spec, not on the screen.
 static void kit_size_why(int which, uint64_t n, char *why, int wl)
 {
-    static const char *const want[KIT_N] = { "16384 or 32768", "8192 or 16384", "8192, 16384 or 32768", "32768" };
+    static const char *const want[KIT_N] = { "16384 or 32768", "8192 or 16384", "8192, 16384 or 32768", "32768", "32768" };
     snprintf(why, wl, "%u bytes, needs %s", (unsigned)fs_size32(n), want[which]);
 }
 
@@ -736,6 +741,22 @@ static int use_kit(CoreCtx *c, const OpArgs &a, int which, OpOut &o)
         snprintf(o.msg, o.msglen, "%s: the path is too long to keep", kit_key[which]);
         return OPE_FAILED;
     }
+    if (which == KIT_1571 && path[0]) {                 // T170 F4: kept at once as the drive's JiffyDOS ROM, as the put of the roms folder does (the pin follows)
+        static uint8_t jbuf[KIT_MAX];
+        uint32_t jn = 0;
+        char why[200] = "";
+        if (kit_read(c, which, path, jbuf, &jn, why, sizeof(why)) || put_1571_bytes(c, jbuf, jn, true, o) != OPE_OK) {
+            c128_state(c)->jf1571_kit = 0;
+            snprintf(o.msg, o.msglen, "%s: %s: %s", kit_key[which], base_name(path), why[0] ? why : "the drive did not take the ROM");
+            return OPE_FAILED;
+        }
+        c128_state(c)->jf1571_kit = 1;
+    } else if (which == KIT_1571 && c128_state(c)->jf1571_kit) {      // cleared: the ROM the row gave goes (a jiffydos_1571.bin of the roms folder stays)
+        C128State *cs = c128_state(c);
+        cs->jf1571_kit = 0;
+        cs->d1571.n_jiffy = 0;
+        cs->d1571.applied = DR_NONE;
+    }
     if (path[0]) {
         rom_pick_msg(o.msg, o.msglen, kit_key[which], base_name(path), which == KIT_1541 ? rom_half_note(c, KEY_JF_1541, kind1541.what, c128_state(c)->d1541.n_stock, true) : "");
     } else {
@@ -747,6 +768,7 @@ static int op_use_jf_c128(CoreCtx *c, const OpArgs &a, OpOut &o) { return use_ki
 static int op_use_jf_c64(CoreCtx *c, const OpArgs &a, OpOut &o) { return use_kit(c, a, KIT_C64, o); }
 static int op_use_jf_1541(CoreCtx *c, const OpArgs &a, OpOut &o) { return use_kit(c, a, KIT_1541, o); }
 static int op_use_jf_1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return use_kit(c, a, KIT_1581, o); }
+static int op_use_jf_1571(CoreCtx *c, const OpArgs &a, OpOut &o) { return use_kit(c, a, KIT_1571, o); }
 static const ArgSpec kit_arg[] = { ARG_STRING("path", FS_PATH_MAX - 1) };
 
 static bool keep_bytes(uint8_t *dst, const uint8_t *src, uint32_t n)
@@ -806,6 +828,8 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
             changed |= keep_bytes(s->jf + off, buf, n[k]);
             c64ok = true;
             c64off = off;
+        } else if (k == KIT_1571) {
+            continue;                                   // kept by the row's operation, as the put of the roms folder is (use_kit)
         } else {
             DriveRomPick &p = k == KIT_1541 ? s->d1541 : s->d1581;
             if (p.n_jiffy != n[k] || memcmp(p.jiffy_rom, buf, n[k]) != 0) {
@@ -815,7 +839,7 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
             }
         }
     }
-    for (int k = KIT_1541; k < KIT_N; k++) {
+    for (int k = KIT_1541; k < KIT_1571; k++) {
         DriveRomPick &p = k == KIT_1541 ? s->d1541 : s->d1581;
         if (!have[k] && p.n_jiffy) {
             p.n_jiffy = 0;
@@ -913,24 +937,28 @@ static int op_put_drive1541(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static int op_put_drive1581(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive(c, c128_state(c)->d1581, kind1581, a.p(0), a.len(0), o); }
 // T170 D8, D10: the 1571 ROMs are kept like the 1541's (stock 1571.rom and JiffyDOS jiffydos_1571.bin); the ROM set chooses, and the JiffyDOS 1571 ROM unpins the 1541
-static int put_1571(CoreCtx *c, const OpArgs &a, OpOut &o, bool is_jiffy)
+static int put_1571_bytes(CoreCtx *c, const uint8_t *d, uint32_t n, bool is_jiffy, OpOut &o)
 {
     C128State *s = c128_state(c);
-    if (!drive_pick_size_ok(kind1571, a.len(0))) {
-        snprintf(o.msg, o.msglen, "%s1571 drive ROM: %u bytes, 32768 expected", is_jiffy ? "JiffyDOS " : "", (unsigned)a.len(0));
+    if (!drive_pick_size_ok(kind1571, n)) {
+        snprintf(o.msg, o.msglen, "%s1571 drive ROM: %u bytes, 32768 expected", is_jiffy ? "JiffyDOS " : "", (unsigned)n);
         return OPE_FAILED;
     }
     char m[OP_MSG_MAX];
     DriveRomPick &p = s->d1571;                         // the pin first: the pick's put then lands on the drive that will run it
-    memcpy(is_jiffy ? p.jiffy_rom : p.stock, a.p(0), a.len(0));
-    (is_jiffy ? p.n_jiffy : p.n_stock) = a.len(0);
+    memcpy(is_jiffy ? p.jiffy_rom : p.stock, d, n);
+    (is_jiffy ? p.n_jiffy : p.n_stock) = n;
     p.applied = DR_NONE;
     prefer_1541(c, want_1541(s), m, sizeof(m));
-    int rc = drive_pick_keep(c, p, kind1571, a.p(0), a.len(0), is_jiffy, s->romset == 1, o);
+    int rc = drive_pick_keep(c, p, kind1571, d, n, is_jiffy, s->romset == 1, o);
     if (rc == OPE_OK) {
         say_drive(c, o.msg, o.msglen);
     }
     return rc;
+}
+static int put_1571(CoreCtx *c, const OpArgs &a, OpOut &o, bool is_jiffy)
+{
+    return put_1571_bytes(c, a.p(0), a.len(0), is_jiffy, o);
 }
 static int op_put_drive1571(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_1571(c, a, o, false); }
 static int op_put_drive_jiffy1571(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_1571(c, a, o, true); }
@@ -1187,7 +1215,8 @@ static const OpBind file_bind[] = { B_FILE("path") };
     { "Use as JiffyDOS C128 ROM", "c128.use_jiffy_c128", file_bind, 1, false, 0, 0 }, \
     { "Use as JiffyDOS C64 ROM",  "c128.use_jiffy_c64",  file_bind, 1, false, 0, 0 }, \
     { "Use as JiffyDOS 1541 ROM", "c128.use_jiffy_1541", file_bind, 1, false, 0, 0 }, \
-    { "Use as JiffyDOS 1581 ROM", "c128.use_jiffy_1581", file_bind, 1, false, 0, 0 }
+    { "Use as JiffyDOS 1581 ROM", "c128.use_jiffy_1581", file_bind, 1, false, 0, 0 }, \
+    { "Use as JiffyDOS 1571 ROM", "c128.use_jiffy_1571", file_bind, 1, false, 0, 0 }
 static const FileAction rom_actions[] = {
     { "Load as system ROM image (72 KiB)", "c128.load_rom", file_bind, 1, true, 0, 0 },
     { "Set as 1541 ROM", "c128.set_drive_rom", file_bind, 1, false, 0, 0 },
@@ -1212,8 +1241,8 @@ static const OpBind c1571_bind_save_g71[] = { B_STR("slot", "iec:drive_a"), B_TE
     { "Save Disk as D71", "drive.save",   c1571_bind_save_d71, 3, false, "Save as D71, name",   "drive.suggest.save_d71" }, \
     { "Save Disk as G71", "drive.save",   c1571_bind_save_g71, 3, false, "Save as G71, name",   "drive.suggest.save_g71" }
 static const FileType filetypes[9] = {
-    { ".rom", rom_actions, 6, 0, 0, 0 },
-    { ".bin", bin_actions, 4, 0, 0, 0 },
+    { ".rom", rom_actions, 7, 0, 0, 0 },
+    { ".bin", bin_actions, 5, 0, 0, 0 },
     { ".prg", prg_actions, 2, 0, 0, 0 },
     { ".p00", prg_actions, 2, 0, 0, 0 },
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
@@ -1250,6 +1279,7 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.use_jiffy_c64", kit_arg, 1, op_use_jf_c64);
     r.add_op("c128.use_jiffy_1541", kit_arg, 1, op_use_jf_1541);
     r.add_op("c128.use_jiffy_1581", kit_arg, 1, op_use_jf_1581);
+    r.add_op("c128.use_jiffy_1571", kit_arg, 1, op_use_jf_1571);
     r.add_op("c128.set_drive_rom", path_arg, 1, op_set_drive_rom);
     r.add_op("c128.set_romset", romset_arg, 1, op_set_romset);
     r.add_op("c128.set_monitor", mon_arg, 1, op_set_monitor);
@@ -1349,7 +1379,7 @@ const CoreDesc c128_desc = {
     "C128 Settings",
     1,
     roms, 11,
-    settings, 14 + CBM1541_NSETTINGS,
+    settings, 15 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
     filetypes, 9,
     media, 1,
