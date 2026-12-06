@@ -1456,7 +1456,7 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   `q_last` and `grp` / `ug` widths. The arbiter handshake was read, not assumed: the A500's `e_` port is the same `mig_arb` e_ port as the A1200's (the same `e_rdy` / `e_en` MIG-style command port), so no further change.
   `tools/check_wrapper_fork.sh`: all 12 pairs ok.
 - **Files:** `cores/amiga/rtl/trx/amiga_fb.v`, `amiga_eport.v`, `cores/amiga1200/rtl/amiga_fb.diff`, `amiga_eport.v` (header only), `amiga_eport.diff`; bench `cores/amiga/sim/fbload/{run.sh,tb_fbload.sv}`;
-  `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane` (`amiga_fbload`, tier 2, `large:amiga`). The A500 rebuilds (its own .cor); nothing else (`cores/common`, `host/`, A1200 logic).
+  `ci/sims_excluded.txt` (run by hand, about 12 min a frame, as the A1200's `fbload`; coordinator 2026-12-06). The A500 rebuilds (its own .cor); nothing else (`cores/common`, `host/`, A1200 logic).
 - **S23 bench** `cores/amiga/sim/fbload/run.sh LOAD AV LINES FAIL_ON_LOSS` (port of the A1200's `tb_fbload.sv`: real `cal_seq` + `ddr2_lean` + DRAM model, `mig_arb`, `amiga_mem` + `amiga_ce`, `amiga_eport` + `amiga_fb` of the A500,
   `pix_layer` format 1 (RGB565 720 x 540 -> 1440 x 1080, 1080p50, smoothing off), `av_rgb` + `av_port` RGB; the pixel colour encodes the Denise line, so every word is checked for row and line; not interlaced).
   LOAD 0..3 as the A1200's; LOAD 4 (72 % writes, 25 % bitplane reads: the chip bus full) is the A500 bench's own, for the margin. One Amiga frame, 285 lines, A/V on, FAIL_ON_LOSS 1, builder, `trx64-sim-env:4`
@@ -1476,5 +1476,5 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
   proven repair of a lost-line fault. Where the A500 would lose lines (a heavier load than LOAD 4, TG68K fast RAM writes, interlaced worst case, RISC-V DDR2 traffic) is not measured.
 - **Other benches (builder, same files):** `run_fbweave.sh` PASS (`tb_fbweave errors=0`), `run_fbsel.sh` 49 of 49 for A500 and A1200, `run_fbstall.sh` `PASS tb_fbstall errors=0` (A500 and A1200), `run_madi.sh`
   `PASS tb_madi errors=0` (a1200 and a500, long and short line), `run_fbwin.sh` PASS, `run_sdc.sh a500` PASS (`tb_sdc errors=0`, both HDF modes: client B behind the new e_ port). `run_fbeq.sh` needs git history; not run.
-  yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". `amiga_fbload` is in `ci/sims.txt` at tier 2 (about 12 min a run, as the A1200's `fbload` which stays in `ci/sims_excluded.txt`).
+  yosys `read_verilog -sv; hierarchy; proc` on both writers and both e_ ports: no "implicit". The bench is in `ci/sims_excluded.txt` beside the A1200's `fbload` (about 12 min a run; by hand).
 - **Open:** Vivado A500 (routed, timing), the board part of S23 (an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes; the A1200 report #248 was the A1200), the interlaced worst case under load.

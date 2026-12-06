@@ -125,7 +125,6 @@ amiga_fbweave: large:amiga
 amiga1200_fbweave: large:amiga1200
 amiga_fbsel: large:amiga
 amiga_fbstall: large:amiga
-amiga_fbload: large:amiga
 amiga_madi: large:amiga
 null_regs: core:null
 c64u_cw: none
