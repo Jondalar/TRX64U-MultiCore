@@ -467,6 +467,12 @@ apply = "c128.use_jiffy_1541"
 note_state = "c128.jf1541_note"      # T258 D10: the foot note says what the 8 KiB half needs (the stock 1541 ROM), in place of the path
 
 [[core_setting]]
+key = "JiffyDOS 1571 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_1571"
+
+[[core_setting]]
 key = "JiffyDOS 1581 ROM"
 file = true
 when = "reset"
@@ -620,6 +626,10 @@ ext = ".rom"
   op = "c128.use_jiffy_1541"
   bind = [ { arg = "path", file = true } ]
   [[filetype.action]]
+  label = "Use as JiffyDOS 1571 ROM"
+  op = "c128.use_jiffy_1571"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
   label = "Use as JiffyDOS 1581 ROM"
   op = "c128.use_jiffy_1581"
   bind = [ { arg = "path", file = true } ]
@@ -637,6 +647,10 @@ ext = ".bin"
   [[filetype.action]]
   label = "Use as JiffyDOS 1541 ROM"
   op = "c128.use_jiffy_1541"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
+  label = "Use as JiffyDOS 1571 ROM"
+  op = "c128.use_jiffy_1571"
   bind = [ { arg = "path", file = true } ]
   [[filetype.action]]
   label = "Use as JiffyDOS 1581 ROM"

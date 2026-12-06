@@ -445,8 +445,32 @@ static void av_colour()
     CHECK(why && strstr(why, "avcolour.apply"));
 }
 
+// T170 F3: picture_set_system with the family the mode in force has already (the hand-over's family stood in the Picture list): the list follows the System Mode, nothing is asked,
+// the stored Picture keeps its value
+static void set_system_same_family()
+{
+    PictureEnv env = { EDID_ROW_MASK, 0, false, VID_SYS_NTSC60, false, false, false, false, false, false };
+    Rig r(&testcore::desc, 0, "/usb0/cores/x.cfg", &env);
+    CHECK(!r.why);
+    int pi = picture_index(&r.ext);
+    CHECK(pi >= 0);
+    r.st->set(pi, 4);
+    video_current = video_pack(VID_SYS_PAL50, VID_HDMI_1080P);
+    PictureModes pm;
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&r.c, &pm);
+    CHECK(pm.sys60);                                           // the hand-over's family
+    picture_set_system(&r.c, VID_SYS_PAL50);
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&r.c, &pm);
+    CHECK(!pm.sys60);                                          // the list follows the System Mode although the mode in force was PAL 50 already
+    CHECK(!picture_confirm_pending());
+    CHECK_EQ(r.st->value(pi), 4);
+}
+
 int main()
 {
+    set_system_same_family();
     layout_table();
     fixed_frame();
     extension();

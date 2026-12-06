@@ -576,6 +576,10 @@ void picture_set_system(CoreCtx *c, int sys)
     g_sysmode = sys;
     sys = vic_family(sys);
     c->video->set_machine_sys(sys);                // the capture's family is the machine's, before the early return below
+    if (sys != g_msys) {
+        g_list_dirty = true;                       // the list is built again for the family: the menu says so at its next service
+    }
+    set_machine_sys(c, sys);                       // T170 F3: so is the Picture list's, ALSO when the mode in force is this family already (the hand-over's family stood in g_msys, and the stored Picture then asked to change it at every start and reset)
     int hdmi = current_hdmi(c);
     if (hdmi < 0) {
         hdmi = VID_HDMI_1080P;
@@ -591,7 +595,6 @@ void picture_set_system(CoreCtx *c, int sys)
         return;
     }
     video_current = video_pack(sys, hdmi);
-    set_machine_sys(c, sys);
     g_list_dirty = true;
     c->video->set_mode(hdmi, sys);
 }
