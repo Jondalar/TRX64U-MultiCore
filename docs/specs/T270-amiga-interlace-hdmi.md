@@ -268,4 +268,9 @@ Open questions (Alex, one at a time):
   RAM line open). Board files (2026-12-06): `/SD/cores/amiga_madi.cor` (A500, sha256 `cb6468d8dcc2ac3e...`) and `/SD/cores/amiga1200_madi.cor`
   (A1200, `fa407ca9cc182a0b...`), each over the earlier test core of that name, so they keep the Kickstarts and settings of `amiga_madi/` and
   `amiga1200_madi/`.
+- **Board S18, 2026-12-06 (Alex, `/SD/cores/amiga1200_madi.cor` of run 47648462461, two photos, Workbench PAL HighRes Laced): not fixed.**
+  While the pointer moves over the icon labels, the letters beside it ("Data") turn into black blocks; with the pointer still, the labels are
+  sharp. Reading: the correction works on whole 16-pixel blocks; every block the pointer touches in field A or B gets its A rows from the mean
+  of B's lines, so one-pixel text in the same block loses its A lines (the pointer is 16 pixels wide and touches two or three blocks). The
+  smear is now confined to the pointer's blocks, but text beside the pointer is still destroyed.
 - **Open.** S16 / S19 (Vivado: route, WNS >= 0, the block RAM report lines, both cores) and S18 (board, Alex: pointer fast, window dragged, text sharp, outline combs for its 20 ms). The A500 core (fx68k, `run_l2.sh` with `NOPIC=1 FRAMES=3`) compiles with the new port chain and runs: `PASS tb_l2 errors=0`.
