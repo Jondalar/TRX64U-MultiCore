@@ -12,7 +12,7 @@ stable image on Amiga interlace screens?" Alex, 2026-11-28 (translated): "Read #
 **Depends on:** T85 (`amiga_fb`), T136 (A1200 32-bit buffer), T97 5.10 (A1200 crop window), T188 / T234 (Frame follow).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims S10-S14, S17 pass; Vivado S16/S19, board S18 open
+Open (one line, as in the TODO table): D11 built (sprite = motion), both cores; sims and Vivado pass (WNS +0.080 / +0.218); board S18 open
 
 ---
 
@@ -262,4 +262,10 @@ Open questions (Alex, one at a time):
 - **Block RAM and LUT (yosys `synth_xilinx -flatten -top amiga_fb`, `amiga_fb` alone, the file of HEAD beside the new one, same command; no Vivado run).** A500 RAMB36E1 17 -> 5 (-12), LUT (LUT2..6) 792 -> 640, FF 633 -> 489;
   A1200 RAMB36E1 19 -> 7 (-12), LUT 946 -> 738, FF 643 -> 487; RAM32M unchanged (40 and 42). The first Vivado run of D6-D10 took +17.5 / +19 tiles (68.5 / 71.5 in total): about 12 of them come back, an estimate until S19 reports them.
   Denise adds one register and an AND.
+- **Run 47648462461 (2026-12-06, `3d35d621b`): green.** `build_mono_amiga`: `All user specified timing constraints are met.`, WNS 0.080 ns,
+  WHS 0.052 ns, `| Slice LUTs | 25673 | ... | 78.75 |` (D40's run: WNS 0.058 ns, 26,201 LUT: -528). `build_mono_amiga1200`: met, WNS 0.218 ns,
+  WHS 0.052 ns, `| Slice LUTs | 26765 | ... | 82.10 |` (before: WNS 0.262 ns, 26,856 LUT: -91). The block RAM count is not in the job log (S19's
+  RAM line open). Board files (2026-12-06): `/SD/cores/amiga_madi.cor` (A500, sha256 `cb6468d8dcc2ac3e...`) and `/SD/cores/amiga1200_madi.cor`
+  (A1200, `fa407ca9cc182a0b...`), each over the earlier test core of that name, so they keep the Kickstarts and settings of `amiga_madi/` and
+  `amiga1200_madi/`.
 - **Open.** S16 / S19 (Vivado: route, WNS >= 0, the block RAM report lines, both cores) and S18 (board, Alex: pointer fast, window dragged, text sharp, outline combs for its 20 ms). The A500 core (fx68k, `run_l2.sh` with `NOPIC=1 FRAMES=3`) compiles with the new port chain and runs: `PASS tb_l2 errors=0`.
