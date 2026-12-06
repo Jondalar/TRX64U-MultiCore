@@ -163,6 +163,7 @@ Scenario: S6 fits
 | S20 | D37 | app unit (ZX Next): the machine's rate bit changes, the System Mode follows (60 Hz family / 50 Hz family) and the Picture page names it; board: `REG 5,95` gives the 60 Hz family on HDMI and about 60 Hz on the Picture page, `REG 5,91` the 50 Hz family |
 | S21 | D38 | bench or app unit (where the cause is): the Atari at Video standard NTSC reports 60 Hz to the A/V standard, at PAL 50 Hz; board (Rick, the 1702): Starlance at NTSC, A/V colour Auto gives colour |
 | S22 | D39 | bench (Atari): the NTSC frame in the frame buffer, its first and last picture line inside the lines the 60 Hz A/V window takes, and centred for HDMI; board: the STARLANCE logo line whole on the 1702, the picture centred on HDMI with integer scale |
+| S23 | D40 | bench: the A500 frame writer under the same load as the A1200's `fbload` bench (the e_ port granted at the rate the arbiter gives it with the A/V scan-out reading): no line lost; board: an A500 demo with fast full-screen motion on HDMI with Analog RGB on, no stripes |
 | S14 | D25 | the C128 in 80 columns: the Sony shows the VDC (the pixel layer scanned out), in 40 columns the VIC's raster; the menu over either and back; app test: the layer bit (0x4F0A b4) with the menu bit | board, app test |
 | S6 | All | Vivado report | CI |
 
@@ -427,6 +428,16 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   check we do directly in the trx64 core; that saves the emulator runs." So the change goes to Alex on the board, not through ue2emu.
   480p (640 x 480, 240 lines a field) is unchanged: not seen on a TV, the NTSC overscan not measured. Seen as well, not decided: Alex's
   HDMI monitor overscans 576p (left, right and bottom cut); both hosts send the AVI InfoFrame with SCAN_INFO 00 (no data).
+- **D40 (Alex, 2026-12-06, translated: "Yes, the fix has to go into the A500 too"): the A500 frame writer streams its words, as D35 did
+  for the A1200.** Report (discussion #248, JM-Internet, 2026-12-05, rc3): on the A1200 core with HDMI, "weird lines"; with Analog Off all
+  normal. Reading: with Analog on (RGB or S-Video) the A/V scan-out fetches its window from the frame buffer in the DDR2 every line
+  (`mono/host/av_rgb.v`: `on` = mode 1 or 2 gates `f_en` and the line requests), a second reader beside HDMI; rc3's A1200 writer lost
+  lines under that load (D35). D35 (#250) is on `integration`, not in rc3 (main a7c61fc07). The A500's writer
+  (`cores/amiga/rtl/trx/amiga_fb.v`, the file the A1200's `amiga_fb.v` is forked from, `amiga_fb.diff`) has the same ui side and was never
+  measured under load.
+- **D41 (Alex, 2026-12-06, translated: "analog is on by default for now"):** the A/V output stays on by default (RGB, T265 D9; the core's
+  setting "from Host"). A person with only an analogue set could not reach a menu to switch it on. Off is the workaround for an HDMI user
+  until a build has D35 / D40.
 - **D36 (coordinator, 2026-12-06; Alex: "Machen" - "do it"): a press of the ZX Next's special keys reaches the machine although the
   menu holds it.** Board 2026-12-06 (Rick, v0.3.0-rc3, the 1702): from `REG 5,91` the menu action "F3: 50 / 60 Hz" says "done" and the
   rate stays 50 Hz, with `REG 6` = 172 (bit 5, the F3 hotkey enable, set) and Frame lock Off; only `REG 5,95` gives 60 Hz. Cause in the
