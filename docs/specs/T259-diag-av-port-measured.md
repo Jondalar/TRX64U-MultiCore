@@ -434,7 +434,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   `r28` stops while the machine is held (`zxn_core.v`, the clock generator's `.hold(hold_q | stall | sd_hold)`); the op holds the key
   bit for 60 ms (`zxnext.cc` `op_fkey`) while the open menu's Freeze holds the machine, so the edge is never seen. The same path carries
   F8 (CPU speed). Decision: the core keeps a press until the machine has sampled it (a held bit per key, released once the machine has
-  run enough 28 MHz enables with the register bit low); the Multiface button gets the same where it is sampled the same way. The C64
+  run enough 28 MHz enables with the register bit low). The menu's Multiface action ("NMI: Multiface (M1 button)") wrote only the button
+  bits, which the Next returns in NextReg 0x10 and never edge-samples; its NMI comes from the F9 line (`hotkey_m1`, `zxnext.vhd:6348`,
+  `nmi_assert_mf` at 2090): the action presses the F9 line too, through the same hold. The C64
   keyboard's F3 is an ordinary key of the Next's keymap (the Next's F-keys come only from the app's register, `zxn_regs.v` `fk_r`):
   unchanged.
 - **D37 (coordinator, 2026-12-06; Alex may reverse): the ZX Next's System Mode follows the rate the machine runs.** Board 2026-12-06:
@@ -1390,10 +1392,10 @@ Source: Rick's pass log (1702 TV + HDMI monitor, package 43c44afd, OldMan2525/Cl
 - **Cause of D36 checked in the code, as found.** `hotkeys_0 <= i_SPKEY_FUNCTION` and `hotkeys_1 <= hotkeys_0` are registers on `i_CLK_28_cep` (`gen/zxnext.v` n7421/n7422); the
   toggles are `hotkeys_0[n] & ~hotkeys_1[n]` (n6125 F3 / `hotkey_5060`, n6148 F8 / `hotkey_cpu_speed`, n6152 F9 / `hotkey_m1`); `zxn_core.v` gives `r28` to that port and `r28`
   stops with `.hold(hold_q | stall | sd_hold)`. A press that begins and ends inside a Freeze is never sampled. F8 takes the same path.
-- **Multiface (found, not changed):** `i_SPKEY_BUTTONS` (`{c64_restore, mf_btn}`) is not edge-sampled: the machine only returns it as the raw low bits of NextReg 0x10 (`n5586`).
-  The Multiface NMI is `hotkey_m1`, the F9 bit (bit 8) of `i_SPKEY_FUNCTION`; the app's `zxnext.nmi_m1` writes `ZXN_BUTTONS` (`mf_btn`), so it does not reach `hotkey_m1`.
-  The menu action "NMI: Multiface (M1 button)" therefore very likely does not raise an NMI. The fix is one line (the op writing bit 8 of the key register); open for Alex's decision
-  and a board look, not built.
+- **Multiface (found by the D36 agent, built by the coordinator):** `i_SPKEY_BUTTONS` (`{c64_restore, mf_btn}`) is not edge-sampled: the machine only returns it as the raw
+  low bits of NextReg 0x10. The Multiface NMI is `hotkey_m1`, the F9 bit (bit 8) of `i_SPKEY_FUNCTION`; `zxnext.nmi_m1` wrote only `ZXN_BUTTONS`, so the menu action never raised
+  the NMI. Now it presses both (`ZXN_FKEY_F9` = 8), 60 ms, through `zxn_keyhold`; unit: the F9 bit down, up after >= 60 ms, the button bits back at 0. **Open:** board (the
+  Multiface menu appears).
 - **D36 built:** `cores/zxnext/trx/zxn_keyhold.v`, between the key register (`fkeys`) and `i_SPKEY_FUNCTION` in `zxn_core.v`. Per key the rising edge of the register bit is one press
   (counted up to three while it waits); a press becomes a pulse of two `r28` enables high, then two low, so the machine's edge detect sees exactly one edge and the line is low again
   before the next. While the machine is held no `r28` comes, the press waits and the pulse runs after the release. The app's 60 ms are unchanged. Our wrapper only; `rtl/zxnext.vhd`

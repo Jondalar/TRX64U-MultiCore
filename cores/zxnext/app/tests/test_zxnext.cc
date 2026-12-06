@@ -355,7 +355,16 @@ int main()
         }
         CHECK(down >= 0 && up > down);
         CHECK(r.io.log[up].t - r.io.log[down].t >= 60);
+        // T259 D36: the M1 button presses the F9 line too (the Next's NMI comes from hotkey_m1), for 60 ms, and lets go of both
+        size_t m1 = r.io.log.size();
         call(r, "zxnext.nmi_m1");
+        int f9_down = -1, f9_up = -1;
+        for (size_t i = m1; i < r.io.log.size(); i++) {
+            if (r.io.log[i].reg == ZXN_FKEYS + (ZXN_FKEY_F9 >> 3) && r.io.log[i].v == (1 << (ZXN_FKEY_F9 & 7))) f9_down = (int)i;
+            if (r.io.log[i].reg == ZXN_FKEYS + (ZXN_FKEY_F9 >> 3) && r.io.log[i].v == 0) f9_up = (int)i;
+        }
+        CHECK(f9_down >= 0 && f9_up > f9_down);
+        CHECK(r.io.log[f9_up].t - r.io.log[f9_down].t >= 60);
         CHECK_EQ(r.io.regs[ZXN_BUTTONS], 0);
     }
     // --- T259 D37 (S20): the System Mode is the rate the machine runs: the first look of the service sets it, a change of the machine's 50 / 60 Hz bit (NextReg 0x05 by

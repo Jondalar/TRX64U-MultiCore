@@ -40,6 +40,7 @@
 
 #define ZXN_FKEY_F3      2              // 50 / 60 Hz
 #define ZXN_FKEY_F8      7              // CPU speed
+#define ZXN_FKEY_F9      8              // the M1 (Multiface) button: the Next raises its NMI from this line (hotkey_m1), not from the button bits
 
 // the DDR2 window (offsets from 0x01000000): the machine's 2 MB at +0 (the core's RAM_BASE reset value), the SD staging sector, the frame buffers
 // (four buffers 1 MiB apart, 640 x 512 RGB565)

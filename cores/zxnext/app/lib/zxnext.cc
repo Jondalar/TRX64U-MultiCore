@@ -256,10 +256,14 @@ static int op_fkey(CoreCtx *c, const OpArgs &a, OpOut &)
     c->io->wr(ZXN_FKEYS + (n >> 3), 0);
     return OPE_OK;
 }
+// The M1 button (T259 D36): the Next raises the Multiface NMI from its F9 line (zxnext.vhd hotkey_m1); the button bits only show in NextReg 0x10.
+// So the press goes to both, held for 60 ms like a special key (zxn_keyhold keeps it through a Freeze).
 static int op_nmi_m1(CoreCtx *c, const OpArgs &, OpOut &)
 {
     c->io->wr(ZXN_BUTTONS, 1);
+    c->io->wr(ZXN_FKEYS + (ZXN_FKEY_F9 >> 3), (uint8_t)(1 << (ZXN_FKEY_F9 & 7)));
     c->io->delay_ms(60);
+    c->io->wr(ZXN_FKEYS + (ZXN_FKEY_F9 >> 3), 0);
     c->io->wr(ZXN_BUTTONS, 0);
     return OPE_OK;
 }
