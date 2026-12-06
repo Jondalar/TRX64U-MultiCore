@@ -1581,3 +1581,7 @@ whether the tube's overscan still shows `CREDITS` / the input line whole is a bo
 makes the machine's frame exactly the 312-line raster of `vc20_video` (71/252 of `sys_clk`). `py_max` 311 is therefore the machine's real standard, Auto gives 50 Hz / PAL colour, and `mono/host/av_rgb.v` is identical to the host's
 (no `av_v60` path, no own standard choice). Not changed, not benched: its buffer is 224 x 283 and at 50 Hz (ACT 288) is shown whole. An NTSC VIC-20 would need the machine's `i_pal`, its clock and a 262-line raster together (a new feature, not this fix).
 **Open.** Board (Rick, the 1702): Auto in colour for ColecoVision, Defender, TI-99; `CREDITS` and the TI BASIC input line whole at 60 Hz (the 240-row picture fills the window; the tube's overscan decides).
+- Review (2026-12-06, one agent): the counters feed only `pix_x` / `pix_y` in all three cores (no machine timing, no row or frame logic);
+  the new `cores/ti99/sim/run_core.sh` is registered as `ti99_core` (tier 1, `core:ti99`). Measured on the builder with the final code:
+  `run_core.sh` 67 s, `ok   av_rgb takes 60 Hz from pix_y (py_max 261 < 288; S21)`, `PASS ti99_core: 0 errors`; `run_boot.sh 1` (Coleco, three
+  frames) 117 s, the same S21 line, `PASS: 0 errors`.
