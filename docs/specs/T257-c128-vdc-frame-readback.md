@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 built (VDC 16 MHz), Vivado + board open
+Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 built, Vivado green (WNS +0.389), board open
 
 ---
 
@@ -484,6 +484,7 @@ benches only, no RTL change):
   - Lint: `verilator --lint-only -Wall -DVDC_WHOLE -DVDC64 c128_x.v vdc/*.sv`: no IMPLICIT, no WIDTH on the new lines (PROCASSINIT as for the existing initialised registers). Yosys cannot read `vdc_top.sv` (as noted at fault 5).
 - **Files:** `vdc/vdc_top.sv` (accumulator, input `vmode`), `c128_x.v` (port `vmode`), `c64_top_c128.v` (`.vmode(vmode)`), the eight benches' `c128_x` instances (`.vmode(2'd0)`), `sim/tb_c128_vdc16.sv`, `sim/run_vdc16.sh`, `ci/sims.txt|deps|lane`, `cores/c128/PROVENANCE.md` (the VDC edit), this spec, `TODO.md`.
 - **Review before push (2026-12-06, agent):** no blocking finding. Checked: the four N/D exact against `host/mode_ctl.v`, `facc` never overflows; every VDC state element steps only on the enable, so back-to-back strobes are safe except the VRAM read (`cth >= 2`, as above); `rgbi` and `pixel_ce` are registered on the same edge, so `c128_pixw` takes a valid dot at spacing 1; `vmode` is the registered `vm` and changes in step with the VIC restart; no new path into the enable net. `run_vdc16` (8 runs) and `run_vdcpos` PASS, checksums unchanged. Fixed: `run_vdc16.sh` builds an `OLD_TREE` into its own directory and its header names the variable it reads; the `vmode` comment of `vdc_top.sv` and the cursor row of the table above say what the code does. Open (not D12): a double-width line here is 1.75 x the normal one (a cell is `cth` strobes, `vdc_signals_h.sv:60-80`); the chip is believed to give 2 x; not changed.
+- **Vivado (S17, branch run 47702693147, `29758f12e`, 2026-12-06):** green. `c128_mono.timing.rpt: WNS 0.389 ns, TNS 0.000 ns, WHS 0.019 ns`; `c128_mono.utilization.rpt: | Slice LUTs | 26594 | 0 | 0 | 32600 | 81.58 |` (run 47667250099 of fault 5: 26299, 80.67 %; the difference includes what integration took in since). S17 PASS; the board (S18) is open.
 - **Open / next:** (1) Vivado (S17: the coordinator, pipeline `large:c128`; the last run was 80.67 % LUT, WNS +0.076; the change adds about 45 LUT and 17 FF on a 99 % Slice core, routing by luck above 80 %); (2) the board (S18, Alex: RFO's start screen about 63.056 cycles a line, the CREST tech-tech part does not lean); (3) every host or core that instantiates `c128_x` besides `c64_top_c128.v` needs `.vmode` (the benches done; `tools/mk_tb_ports.py` output `tb_c128_inst*.vh` is for the whole core's `c64_core_c128`, whose ports did not change); (4) cells of fewer than 3 dots (R22[7:4] < 2) are outside what the RAM read allows at one-clock spacing (table above).
 
 ## Questions only Alex can answer (one at a time)
