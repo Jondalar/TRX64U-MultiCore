@@ -398,7 +398,7 @@ static const char *slot_text(CoreCtx *c, const MediaSlot &m)
     return w && *w ? w : 0;
 }
 
-// T170 D9: the short tag of a drive slot, "1571": the state named like the slot's image state with "image" replaced by "type" ("drive.drive_a.image" -> "drive.drive_a.type"),
+// T170 D9: the type of a drive slot, "1571", shown beside the machine on Home: the state named like the slot's image state with "image" replaced by "type" ("drive.drive_a.image" -> "drive.drive_a.type"),
 // when a library registers it. Empty: a slot that is no drive, or a library that does not say.
 static void slot_badge(CoreCtx *c, const MediaSlot &m, char *out, int n)
 {
@@ -4621,17 +4621,16 @@ static int tone_of(const char *name)
 }
 
 
-bool MenuCtl::row_badge(int i, char *out, int n) const
+int MenuCtl::hw_tags(char (*out)[12], int max) const
 {
-    out[0] = 0;
-    if (is_browser() || cur().count == 0 || i < 0 || i >= cur().count) {
-        return false;
+    int k = 0;
+    for (int i = 0; i < c_->desc->nmedia && k < max; i++) {
+        slot_badge(c_, c_->desc->media[i], out[k], sizeof(out[k]));
+        if (out[k][0]) {
+            k++;
+        }
     }
-    const MenuEntry &e = tree_.e[cur().first + i];
-    if (e.kind == EK_MEDIA) {
-        slot_badge(c_, c_->desc->media[e.index], out, n);
-    }
-    return out[0] != 0;
+    return k;
 }
 
 void MenuCtl::item(int i, Item *it)
@@ -4656,7 +4655,6 @@ void MenuCtl::item(int i, Item *it)
         snprintf(it->value, sizeof(it->value), "%s", w ? w : (c_->desc->media[e.index].eject_op ? "No image" : "Nothing loaded"));        // T209 S2: the mounted file is the row's value
         snprintf(it->chip, sizeof(it->chip), "%s", !w ? "empty" : (c_->desc->media[e.index].eject_op ? "mounted" : "loaded"));            // the word only colours the row's dot (tone_of)
         it->enabled = active;
-        slot_badge(c_, c_->desc->media[e.index], it->badge, sizeof(it->badge));
         break;
     }
     case EK_SETTING: {

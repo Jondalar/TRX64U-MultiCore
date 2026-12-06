@@ -1,5 +1,5 @@
 # core: c128
-Feature: F1 Home names the drive the emulation runs (T170 D9): the Drive A row with its type badge, empty, with a disk in and with the longest real file name (emulator pictures for the UX look, nothing asserted on pixels)
+Feature: F1 Home names the drive the emulation runs (T170 D9): the type as a chip beside the machine, empty, with a disk in and with the longest real file name (emulator pictures for the UX look, nothing asserted on pixels)
 
   Scenario: Home with the empty drive
     Given the menu is open

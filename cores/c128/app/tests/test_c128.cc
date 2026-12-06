@@ -1341,7 +1341,7 @@ int main()
                 }
             }
             // T170 D10 S7: JiffyDOS on the 1571. ROM set JiffyDOS with jiffydos_1571.bin in the roms folder: drive A is the 1571 with that ROM; without the file the 1541 with the
-            // JiffyDOS 1541 ROM (D8). Standard: the 1571 with 1571.rom either way. A .d71 and a .d64 are mounted under each. The badge's value (D9, S6) is the state `drive.drive_a.type`.
+            // JiffyDOS 1541 ROM (D8). Standard: the 1571 with 1571.rom either way. A .d71 and a .d64 are mounted under each. The chip's value (D9, S6) is the state `drive.drive_a.type`.
             {
                 Bytes s71 = pattern(9, 32768), j71 = pattern(11, 32768);
                 for (int with_file = 0; with_file < 2; with_file++) {
@@ -1397,7 +1397,7 @@ int main()
                     }
                 }
             }
-            // T170 D9 S6: F1 Home's Drive A row carries the type as its badge (MenuCtl::Item::badge): the 1571 where the gateware and its ROM are, the 1581 with a .d81 in, the 1541 otherwise
+            // T170 D9 S6: F1 Home shows the type as a chip beside the machine (MenuCtl::hw_tags): the 1571 where the gateware and its ROM are, the 1581 with a .d81 in, the 1541 otherwise
             {
                 struct Host : MenuHost {
                     void info(int, char *out, int) { out[0] = 0; }
@@ -1412,18 +1412,11 @@ int main()
                     MenuCtl m(&q->c, &host);
                     m.open();
                     m.key(KEY_F1);
-                    auto badge = [&]() {
-                        for (int i = 0; i < m.rows(); i++) {
-                            MenuCtl::Item it;
-                            m.item(i, &it);
-                            if (!strcmp(it.title, "Drive A:")) {
-                                char hb[16];                                      // Home draws the row from row() and row_badge(): the same tag as the Item's
-                                CHECK_EQ(m.row_badge(i, hb, sizeof(hb)), it.badge[0] != 0);
-                                CHECK_STR(hb, it.badge);
-                                return std::string(it.badge);
-                            }
-                        }
-                        return std::string("(no Drive A: row)");
+                    auto badge = [&]() {                                   // T170 D9: Home's chip beside the machine (the drive's type)
+                        char hw[4][12];
+                        int k = m.hw_tags(hw, 4);
+                        CHECK(k <= 1);
+                        return std::string(k ? hw[0] : "");
                     };
                     CHECK_STR(badge().c_str(), has71 ? "1571" : "1541");
                     OpIn m81[3] = { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/a.d81"), in_str("mode", "rw") };

@@ -68,7 +68,7 @@ Scenario: S5 a C128 in C64 mode and the other cores are not disturbed
   # bench c128_iec (C64 mode: CNT and SP in stay high), bench c128_iec_cia, c128_machine "c64mode"; unit test_corereport (a core whose page does not answer "IECT")
 Scenario: S6 the Home screen names the drive the emulation runs (D9)
   Given the C128 with drive 8 emulated as a 1541, a 1571 or a 1581 (by the ROM set and the mounted image, D8)
-  Then  F1 Home's drive row shows that type; it changes when a mount or the ROM set changes it
+  Then  F1 Home shows that type as a chip beside the machine's chip ("C128  1571"); it changes when a mount or the ROM set changes it
   Proof: emulator pictures (ux-review, 480p / 720p / 1080p) and a unit test of the row's value
 
 Scenario: S7 JiffyDOS on the 1571 (D10)
@@ -126,8 +126,9 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 - **D7 Time base.** The ticks are the core's `sys_clk`; the page reports it (`TICK_HZ`: 31,527,778 PAL, 32,727,273 NTSC from the System Mode - the nominal values, the NTSC value is the VIC's clock from `vicii_c128.v`, not measured).
 
 - **D9 (Alex, 2026-12-06, translated: "how do I see which drive the emulation is running? That would be an info for the F1 Home
-  screen").** F1 Home's drive row names the type the drive runs (1541 / 1571 / 1581) as a short badge (ux-review R5); generic, read
-  from the drive module (T192 D24).
+  screen").** F1 Home names the type the drive runs (1541 / 1571 / 1581); generic, read from the drive module (T192 D24). Where, Alex
+  2026-12-06 on the first build's picture (the type behind the file name in the Drive A row; translated): "I would simply write beside the
+  machine which other hardware it is" - a chip beside the machine's chip in the session panel, the drive row is the file name alone again.
 - **D10 (Alex, 2026-12-06, translated: "don't we have JiffyDOS for the 1570/71? Look into the ROM folder on my desktop").** There is
   one (JiffyDOS 1571, the 310654 replacement, 32 KiB). The ROM set JiffyDOS runs drive 8 as the 1571 with `jiffydos_1571.bin` when the
   core's ROM folder has it; without it D8's rule stays (the 1541 with the JiffyDOS 1541 ROM). Revises D8's "JiffyDOS pins the 1541".
@@ -220,7 +221,7 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   - Units (Mac, once): `test_c128` (JiffyDOS set -> 1541 JiffyDOS, Standard -> 1571, back and forth, "Set as 1541 ROM" both ways, `dm.has1571`), `test_cbm1541` (the side-1 block above).
 
 - **D9/D10 (2026-12-06, on `t170-home-jiffy`, agent; no Vivado, no board).**
-  - D9: the state `drive.drive_a.type` (`coreapp/cores/cbm1541.cc`, `CbmDrive::type_name()`: "1541", "1571", "1581"; none while no ROM made the drive one). `MenuCtl::row_badge` (`menuctl.cc`; a drive slot whose state ends in `image` asks the state with `type`) and `MenuCtl::Item::badge`; Home draws it in `home_row` (`coreapp/src/ui.cc`) as `value  |  1541` behind the drive row's value (the same Home row, no new element); the other lists take it through `row_meta` (`screens.cc`). Generic: no core name in generic code; every core with the cbm1541 library gets the badge. UX review (ux-specialist): the first form with two spaces FAILED (R5/R11: "Empty - RETURN to mount  1541" reads as one sentence); the separator ` | ` is the fix. Pictures: `tests/ui/features_cores/t170_c128_drive_badge.feature`, 480p / 720p / 1080p, in the session scratchpad `ux-d9/` (`t170-c128-home-empty`, `-mounted`, `-long-name`). The emulator has no 1571 gateware: only the 1541 badge is drawn there; 1571 and 1581 are the unit's. Fixtures: `tests/ui/fixtures.py` gives the C128 stick a blank `1541.rom` and a 61 character .d64.
+  - D9: the state `drive.drive_a.type` (`coreapp/cores/cbm1541.cc`, `CbmDrive::type_name()`: "1541", "1571", "1581"; none while no ROM made the drive one). `MenuCtl::hw_tags` (`menuctl.cc`) asks, for every drive slot whose state ends in `image`, the state with `type` in its place (generic, no core named); `ui_home` (`ui.cc`) draws one chip per tag beside the machine's chip, and the Home head's signature includes them so a change redraws. First build: the tag behind the file name in the Drive A row (`alpha.d64  |  1541`); moved beside the machine at Alex's word (D9).
   - D10: `[[rom]]` "JiffyDOS 1571 drive" (`jiffydos_1571.bin` and three more names, optional, 32768 bytes; `desc.toml`, `c128.cc` `roms[11]`, `host/app/lib/romreq_table.inc`), operation `c128.put_drive_rom_jiffy1571`. The C128 keeps both 1571 ROMs in `DriveRomPick d1571` (stock `1571.rom`, JiffyDOS) like the 1541's; `want_1541`: the ROM set JiffyDOS pins the 1541 only with a JiffyDOS 1541 ROM and no JiffyDOS 1571 ROM. Revises D8's "JiffyDOS pins the 1541".
-  - Units (Mac, once): `CA_GROUP=c128` 19 programs PASS (`test_c128`: S7 loop with and without the file, Standard and JiffyDOS, .d64 / .d71 / .d81 mounted under each, the put by hand; S6: the state and the Home badge 1541 / 1571 / 1581); `shared`, `cross` and the host suite (`tests/hostapp`, rows 11) see the run lines in the commit message of the agent's report.
-  - Open: board S7 (a JiffyDOS load in C128 mode with the real ROM), a 1571 badge picture needs the board or a 1571 in the emulator. Not handled: ROM set Standard with only the JiffyDOS 1571 file (no `1571.rom`) leaves the JiffyDOS ROM in the 1571. `tools/d24_ledger.txt` needs an exception line `cbm1541.cc +1` (the state registration), Alex's decision.
+  - Units (Mac, once): `CA_GROUP=c128` 19 programs PASS (`test_c128`: S7 loop with and without the file, Standard and JiffyDOS, .d64 / .d71 / .d81 mounted under each, the put by hand; S6: the state and the Home chip 1541 / 1571 / 1581); `shared`, `cross` and the host suite (`tests/hostapp`, rows 11) see the run lines in the commit message of the agent's report.
+  - Open: board S7 (a JiffyDOS load in C128 mode with the real ROM), a 1571 chip picture needs the board or a 1571 in the emulator. Not handled: ROM set Standard with only the JiffyDOS 1571 file (no `1571.rom`) leaves the JiffyDOS ROM in the 1571. `tools/d24_ledger.txt` needs an exception line `cbm1541.cc +1` (the state registration), Alex's decision.

@@ -445,17 +445,6 @@ static uint32_t list_signature(MenuCtl &m)
 }
 
 // Home's frame: the title, the session, video and machine lines - everything but the rows.
-// A row of Home as the list gives it, and a drive's row with its badge behind the value ("alpha.d64  |  1571", T170 D9): the one place the badge joins the text.
-static void home_row(MenuCtl &m, int i, char *l, int ln, char *r, int rn, bool *active)
-{
-    m.row(i, l, ln, r, rn, active, 0, 0);
-    char b[16];
-    if (m.row_badge(i, b, sizeof(b))) {
-        size_t n = strlen(r);
-        snprintf(r + n, (size_t)rn - n, "%s%s", n ? "  |  " : "", b);
-    }
-}
-
 static uint32_t home_head_sig(MenuCtl &m)
 {
     uint32_t h = 2166136261u;
@@ -467,13 +456,18 @@ static uint32_t home_head_sig(MenuCtl &m)
     m.video_line(l, sizeof(l));
     h = sig_str(h, l);
     m.machine_line(l, sizeof(l));
-    return sig_str(h, l);
+    h = sig_str(h, l);
+    char hw[4][12];
+    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
+        h = sig_str(h, hw[i]);
+    }
+    return h;
 }
 static uint32_t home_row_sig(MenuCtl &m, int i)
 {
     char l[120], r[120];
     bool active;
-    home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
+    m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
     uint32_t h = sig_str(2166136261u, l);
     h = sig_str(h, r);
     return (h ^ (uint32_t)active) * 16777619u;
@@ -496,7 +490,7 @@ static uint32_t home_signature(MenuCtl &m)
     int n = m.rows();
     h = (h ^ (uint32_t)n) * 16777619u;
     for (int i = 0; i < n; i++) {
-        home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
+        m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
         h = sig_str(h, l);
         h = sig_str(h, r);
     }
@@ -904,7 +898,7 @@ void ui_menu_render(MenuCtl &m)
             }
             char l[120], r[120];
             bool active;
-            home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
+            m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
             TrxRow row;
             memset(&row, 0, sizeof(row));
             row.label = l;
@@ -1119,7 +1113,11 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
     // T205: the media slots and configs stand below these lines now; the compact canvas (480p) takes them closer so the last row stays above the button
     const bool cp = trx_compact();
     const int cy = iy + (cp ? t.space_sm : t.space_md), d_what = cp ? 32 : 36, d_mode = cp ? 26 : 30, d_rows = cp ? 24 : 28;
-    trx_chip(left, t.space_lg, cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
+    int chx = t.space_lg + trx_chip(left, t.space_lg, cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
+    char hw[4][12];                                  // T170 D9 (Alex 2026-12-06: "write beside the machine which other hardware it is"): the type each emulated drive runs
+    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
+        chx += t.space_sm + trx_chip(left, chx + t.space_sm, cy, hw[i], t.ok);
+    }
     char what[120];
     m.session_line(what, sizeof(what));
     char wfit[120], mfit[120];                       // T209: one line each, cut in the middle to the panel (a label of automatic height wraps over the line below)
@@ -1149,7 +1147,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
         }
     }
     for (int i = 0; i < n; i++) {
-        home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
+        m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
         TrxRow row;
         memset(&row, 0, sizeof(row));
         row.label = l;
