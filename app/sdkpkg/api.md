@@ -1672,7 +1672,7 @@ Since base 3.0.
 
 6.3.2 A state named `hw.<name>` is a piece of hardware the machine emulates beside the core (a drive's type "1571", an expansion). The core app
 shows the value of every `hw.*` state that has one as a chip beside the machine's name on F1 Home, in registration order, and redraws when a value
-changes. A null or empty value shows nothing. Keep the value short (at most 11 characters, one word). A naming rule of the core app, no new
+changes. A null or empty value shows nothing. Keep the value short (at most 11 characters, one word); Home shows at most 4 chips, the first four in registration order. A naming rule of the core app, no new
 symbol: base 4.1 (T170 D11).
 
 ### 6.4 `LibEventDecl`

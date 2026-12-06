@@ -839,16 +839,17 @@ static void load_kits(CoreCtx *c, char *msg, int msglen)
 
 // ---- the drive ROMs (D2): the stock and the JiffyDOS ROM of each type are kept, drive A holds the one the ROM set chooses ------------
 // The JiffyDOS ROMs come from the selected files (load_kits), which say what is missing; the drive's own line is a refusal of the bytes only.
-// T170 D8 decision 2: drive A stays the 1541 although 1571.rom is there (`on`: the JiffyDOS ROM set); the library moves the drive and refuses what cannot move (a .d71 inside)
+// T170 D8 decision 2: drive A stays the 1541 although 1571.rom is there (`on`: want_1541 below); the library moves the drive and refuses what cannot move (a .d71 inside)
 static int prefer_1541(CoreCtx *c, bool on, char *msg, int msglen)
 {
     CbmDrive *d = cbm1541_drive(c, msg, msglen);
     return d ? d->set_prefer_1541(on, msg, msglen) : 1;
 }
-// T170 D10: the JiffyDOS ROM set pins the 1541 only when it has a JiffyDOS 1541 ROM and no JiffyDOS 1571 ROM (that one makes drive A the 1571)
+// T170 D10: the JiffyDOS ROM set pins the 1541 only when it has a JiffyDOS 1541 ROM and no JiffyDOS 1571 ROM (that one makes drive A the 1571).
+// Standard pins the 1541 when the 1571 has no stock ROM but a JiffyDOS one (D8: Standard without 1571.rom is the 1541; the JiffyDOS 1571 ROM must not run under Standard).
 static bool want_1541(const C128State *s)
 {
-    return s->romset == 1 && s->d1541.n_jiffy && !s->d1571.n_jiffy;
+    return s->romset == 1 ? (s->d1541.n_jiffy && !s->d1571.n_jiffy) : (s->d1571.n_jiffy && !s->d1571.n_stock);
 }
 static const char *drive_type_name(CoreCtx *c)
 {
@@ -876,18 +877,18 @@ static void say_drive(CoreCtx *c, char *msg, int msglen)
 static void apply_drives(CoreCtx *c, char *msg, int msglen)
 {
     C128State *s = c128_state(c);
-    char m1[OP_MSG_MAX], m2[OP_MSG_MAX], m3[OP_MSG_MAX];
-    m1[0] = m2[0] = m3[0] = 0;
-    // T170 D8, decision 2: the JiffyDOS ROM set with a JiffyDOS 1541 ROM makes drive A the 1541 (it wins over 1571.rom); Standard gives the 1571 back when its ROM is there
-    if (prefer_1541(c, want_1541(s), m3, sizeof(m3))) {
-        printf("[c128] drive A: %s\n", m3);
+    char m1[OP_MSG_MAX], m2[OP_MSG_MAX], m3[OP_MSG_MAX], m4[OP_MSG_MAX];
+    m1[0] = m2[0] = m3[0] = m4[0] = 0;
+    // T170 D8 decision 2, D10: want_1541 decides whether drive A is the 1541 or the 1571 (the library moves the drive and refuses what cannot move)
+    if (prefer_1541(c, want_1541(s), m4, sizeof(m4))) {
+        printf("[c128] drive A: %s\n", m4);
     }
     drive_pick_apply(c, s->d1541, kind1541, s->romset == 1, m1, sizeof(m1));
     drive_pick_apply(c, s->d1581, kind1581, s->romset == 1, m2, sizeof(m2));
     drive_pick_apply(c, s->d1571, kind1571, s->romset == 1, m3, sizeof(m3));    // T170 D10: JiffyDOS 1571 under the ROM set JiffyDOS when its file is there, else the stock 1571
     say_drive(c, 0, 0);
     if (msg && msglen) {
-        snprintf(msg, msglen, "%s%s%s", m1, m1[0] && m2[0] ? "; " : "", m2);
+        snprintf(msg, msglen, "%s%s%s%s%s", m1, m1[0] && m2[0] ? "; " : "", m2, (m1[0] || m2[0]) && m3[0] ? "; " : "", m3);
     }
 }
 
