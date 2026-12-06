@@ -86,6 +86,17 @@ static uint32_t hi(uint32_t h, int v) { return (h ^ (uint32_t)v) * 16777619u; }
 
 static TrxTone tone_of(const Item &it) { return it.tone >= 0 ? (TrxTone)it.tone : trx_tone_of_word(it.chip); }
 
+// The meta word at the right of a status row. A media row's is what is in the slot, then its badge (T170 D9: the type of the drive the emulation runs), as "name  1571".
+static const char *row_meta(const Item &it, char *buf, int n)
+{
+    if (it.kind == MenuCtl::IK_MEDIA && it.badge[0]) {
+        snprintf(buf, n, "%s  %s", it.value, it.badge);
+        return buf;
+    }
+    const char *m = it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0));
+    return m ? m : "";
+}
+
 static bool in_slot(const Item &it, const char *slot)
 {
     if (it.hidden) {
@@ -409,7 +420,9 @@ static int rows_of(lv_obj_t *card, int x, int y, int w, const char *slot, int se
                 TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == sel, it.dim, it.reset, TT_MUTED };
                 o = trx_setting_row(card, x, y, w, r, &y);
             } else {
-                TrxStatusRow r = { it.title, it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0)), tone_of(it), focus && i == sel, it.dim };
+                char mb[160];
+                const char *meta = row_meta(it, mb, sizeof(mb));
+                TrxStatusRow r = { it.title, meta[0] ? meta : 0, tone_of(it), focus && i == sel, it.dim };
                 o = trx_status_row(card, x, y, w, r, &y);
             }
             g_obj[i] = focus ? o : 0;
@@ -448,15 +461,11 @@ static bool retext_item(const Item &it)
     return !it.hidden && it.kind != MenuCtl::IK_HEADING && (in_slot(it, "main") || in_slot(it, "media") || in_slot(it, "machine"));
 }
 
-static const char *row_meta(const Item &it)
-{
-    const char *m = it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0));
-    return m ? m : "";
-}
 
 static bool row_has_meta(const Item &it)
 {
-    return it.kind == MenuCtl::IK_SETTING ? (!it.toggle && it.value[0]) : row_meta(it)[0] != 0;
+    char mb[160];
+    return it.kind == MenuCtl::IK_SETTING ? (!it.toggle && it.value[0]) : row_meta(it, mb, sizeof(mb))[0] != 0;
 }
 
 static uint32_t text_sig(void)
@@ -471,6 +480,7 @@ static uint32_t text_sig(void)
         h = hs(h, it.sub);
         h = hs(h, it.chip);
         h = hs(h, it.value);
+        h = hs(h, it.badge);
         h = hi(h, (it.tone + 1) | it.dim << 8 | it.on << 9);
     }
     return h;
@@ -492,7 +502,8 @@ static bool retext_rows(void)
             TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, TT_MUTED };
             ok = trx_setting_row_retext(o, r, w);
         } else {
-            const char *meta = row_meta(it);
+            char mb[160];
+            const char *meta = row_meta(it, mb, sizeof(mb));
             TrxStatusRow r = { it.title, meta[0] ? meta : 0, tone_of(it), focus && i == g_sel, it.dim };
             ok = trx_status_row_retext(o, r, w);
         }
@@ -774,7 +785,8 @@ static bool scroll_rows(int n, int avail)
             TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, TT_MUTED };
             ok = trx_setting_row_retext(o, r, w);
         } else {
-            const char *meta = row_meta(it);
+            char mb[160];
+            const char *meta = row_meta(it, mb, sizeof(mb));
             TrxStatusRow r = { it.title, meta[0] ? meta : 0, tone_of(it), focus && i == g_sel, it.dim };
             ok = trx_status_row_retext(o, r, w);
         }

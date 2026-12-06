@@ -445,6 +445,17 @@ static uint32_t list_signature(MenuCtl &m)
 }
 
 // Home's frame: the title, the session, video and machine lines - everything but the rows.
+// A row of Home as the list gives it, and a drive's row with its badge behind the value ("alpha.d64  |  1571", T170 D9): the one place the badge joins the text.
+static void home_row(MenuCtl &m, int i, char *l, int ln, char *r, int rn, bool *active)
+{
+    m.row(i, l, ln, r, rn, active, 0, 0);
+    char b[16];
+    if (m.row_badge(i, b, sizeof(b))) {
+        size_t n = strlen(r);
+        snprintf(r + n, (size_t)rn - n, "%s%s", n ? "  |  " : "", b);
+    }
+}
+
 static uint32_t home_head_sig(MenuCtl &m)
 {
     uint32_t h = 2166136261u;
@@ -462,7 +473,7 @@ static uint32_t home_row_sig(MenuCtl &m, int i)
 {
     char l[120], r[120];
     bool active;
-    m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+    home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
     uint32_t h = sig_str(2166136261u, l);
     h = sig_str(h, r);
     return (h ^ (uint32_t)active) * 16777619u;
@@ -485,7 +496,7 @@ static uint32_t home_signature(MenuCtl &m)
     int n = m.rows();
     h = (h ^ (uint32_t)n) * 16777619u;
     for (int i = 0; i < n; i++) {
-        m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+        home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
         h = sig_str(h, l);
         h = sig_str(h, r);
     }
@@ -893,7 +904,7 @@ void ui_menu_render(MenuCtl &m)
             }
             char l[120], r[120];
             bool active;
-            m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+            home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
             TrxRow row;
             memset(&row, 0, sizeof(row));
             row.label = l;
@@ -1138,7 +1149,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
         }
     }
     for (int i = 0; i < n; i++) {
-        m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+        home_row(m, i, l, sizeof(l), r, sizeof(r), &active);
         TrxRow row;
         memset(&row, 0, sizeof(row));
         row.label = l;

@@ -92,6 +92,7 @@ public:
     // title, description (may be ""), value (may be ""), and whether the row can be activated. The three are the
     // prototype's setting_row: title, description, control (T104 5.8).
     void row(int i, char *left, int ln, char *right, int rn, bool *active, char *sub = 0, int sn = 0);
+    bool row_badge(int i, char *out, int n) const;                  // T170 D9: the short tag of a drive row on Home (the type the emulation runs); false: none
     // T187 D1: row i of the flat list is a heading (a quiet divider): never selected, never the last line of the window. T187 rule 5: the first row of a tab's
     // window is kept per tab, so coming back to a tab (from a page it opened, or from another area) shows the rows where they were.
     bool heading(int i);
@@ -150,7 +151,8 @@ public:
     struct Item {
         char slot[20];                   // the anchor's group: where the layout puts it ("head", "side", ...); "" = the tab's main list
         char group[28];                  // a setting's group (a heading over the first row of each group when a tab lists several), "" none
-        char title[80], sub[120], chip[40], value[64];   // sub (T209): the foot line while this row is selected - why it is greyed, what RETURN does; never a second line of the row
+        char title[80], sub[120], chip[40], value[64], badge[12];   // sub (T209): the foot line while this row is selected - why it is greyed, what RETURN does; never a second line of the row
+        // badge: a media row's short tag after its value (the type of the drive, D9)
         int kind;
         int tone;                        // 0 muted, 1 cyan, 2 violet, 3 amber, 4 coral, 5 disabled; -1: by the chip's word
         bool primary, link;

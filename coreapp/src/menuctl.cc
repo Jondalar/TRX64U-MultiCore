@@ -398,6 +398,25 @@ static const char *slot_text(CoreCtx *c, const MediaSlot &m)
     return w && *w ? w : 0;
 }
 
+// T170 D9: the short tag of a drive slot, "1571": the state named like the slot's image state with "image" replaced by "type" ("drive.drive_a.image" -> "drive.drive_a.type"),
+// when a library registers it. Empty: a slot that is no drive, or a library that does not say.
+static void slot_badge(CoreCtx *c, const MediaSlot &m, char *out, int n)
+{
+    out[0] = 0;
+    const char *st = m.state;
+    size_t l = st ? strlen(st) : 0;
+    if (!menu_slot_is_drive(m) || l < 6 || strcmp(st + l - 5, "image") || l >= 78) {
+        return;
+    }
+    char name[80];
+    memcpy(name, st, l - 5);
+    strcpy(name + l - 5, "type");
+    const char *w = ops_of(c)->find_state(name) ? ops_state(c, name) : 0;
+    if (w && *w) {
+        snprintf(out, n, "%s", w);
+    }
+}
+
 // The dominant line of the Home panel: the program the machine is running, or what it is waiting for.
 void MenuCtl::session_line(char *out, int n) const
 {
@@ -4602,6 +4621,19 @@ static int tone_of(const char *name)
 }
 
 
+bool MenuCtl::row_badge(int i, char *out, int n) const
+{
+    out[0] = 0;
+    if (is_browser() || cur().count == 0 || i < 0 || i >= cur().count) {
+        return false;
+    }
+    const MenuEntry &e = tree_.e[cur().first + i];
+    if (e.kind == EK_MEDIA) {
+        slot_badge(c_, c_->desc->media[e.index], out, n);
+    }
+    return out[0] != 0;
+}
+
 void MenuCtl::item(int i, Item *it)
 {
     memset(it, 0, sizeof(*it));
@@ -4624,6 +4656,7 @@ void MenuCtl::item(int i, Item *it)
         snprintf(it->value, sizeof(it->value), "%s", w ? w : (c_->desc->media[e.index].eject_op ? "No image" : "Nothing loaded"));        // T209 S2: the mounted file is the row's value
         snprintf(it->chip, sizeof(it->chip), "%s", !w ? "empty" : (c_->desc->media[e.index].eject_op ? "mounted" : "loaded"));            // the word only colours the row's dot (tone_of)
         it->enabled = active;
+        slot_badge(c_, c_->desc->media[e.index], it->badge, sizeof(it->badge));
         break;
     }
     case EK_SETTING: {

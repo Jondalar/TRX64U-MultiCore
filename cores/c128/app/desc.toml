@@ -327,6 +327,13 @@ names = ["1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bi
 sizes = [32768]
 put_op = "c128.put_drive_rom1571"
 
+# T170 D10: the user's JiffyDOS 1571 ROM (32 KiB), never in the repository; with it in the core folder and the ROM set JiffyDOS, drive 8 is the 1571 with this ROM
+[[rom]]
+role = "JiffyDOS 1571 drive"
+names = ["jiffydos_1571.bin", "jiffydos_1571.rom", "jiffydos-1571.bin", "jiffydos1571.bin"]
+sizes = [32768]
+put_op = "c128.put_drive_rom_jiffy1571"
+
 # T258: VICE's six files are the parts of the system image (spec 1): found by VICE's names, the image is made from them at their offsets when no image file is found
 [[rom]]
 role = "C64 BASIC"
