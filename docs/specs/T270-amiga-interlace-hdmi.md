@@ -175,6 +175,17 @@ Open questions (Alex, one at a time):
   as before D6, accepted). D6's signature RAM goes (about 11-12 RAMB36 a core given back); D7's per-line block bits stay, filled from
   the sprite flag. Both cores (D10).
 
+- **D12 (Alex, 2026-12-06; translated: "I tend to make it optimal between now and after D1. By a parameter.", then "Ok" to the three values).**
+  The setting "Interlace" (F5 Video, D4's row) gets three values: **Off** (each field alone, as before T270: flickers as on the tube),
+  **Weave** (D1 alone: a still screen perfect, a moving one combs), **Weave + motion fix** (D1 with D13's correction; the default).
+  `am_video.lace_cfg` b0 = weave (D3), b1 = motion fix; generic TOML, no new C (T192 D24).
+- **D13 (coordinator, 2026-12-06, after S18 failed): the correction is per pixel, not per 16-pixel block.** Board S18 (§5): text beside the
+  moving pointer turned into blocks, because a whole block was interpolated. Now an A row's pixel is replaced by the mean of B's lines k - 1 and k
+  only where a sprite is shown in that pixel in A's line (the place the pointer left; its background is unknown in A anyway) or in B's line
+  k - 1 or k (the place the pointer is; it must be whole). Every other pixel keeps A's value, so text beside the pointer stays sharp. Needs a
+  per-pixel sprite mask of field A (one bit per pixel of the window, read back while B is written) and B's previous line's mask in the ui domain.
+- **RTG** is T286 (Alex, 2026-12-06: after 0.3.0), not part of T270.
+
 ## §4 Out (to decide with Alex)
 
 - **Motion-adaptive at 50 frames a second** (a full frame per field, the other field's rows read back from the DDR2): it needs a DDR2
