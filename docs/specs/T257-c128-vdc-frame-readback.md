@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10, 5 (tech-tech per line): benches + Vivado green, board open; sinus jitter, 8 (Q4)
+Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans (per-row drift, Q4 asked 12-06); 8 (Q4)
 
 ---
 
@@ -296,6 +296,11 @@ Negative controls: none (no flash, no persistence).
   - **LUT estimate (hold, base / ps split):** five 10-bit registers (`w_xr`, `w_bm`, `w_pm`, `w_pr`, `w_ph`), one 8-bit counter, one flag, a 10-bit subtract and add, four 10-bit comparators and a few gates in `c128_x.v`: about 90 LUTs / 58 FFs (an estimate, not synthesised), no BRAM, no DSP; the `hps` output is a wire.
   - **Review before push (2026-12-06, agent):** no blocking finding. Fixed: `w_pm` starts and restarts each frame at 31 (the largest `hps`), not 15, so a frame whose lines all have ps = 16 (R25[3:0] = 15, double width) anchors right. Rerun after the fix: `PASS run_techtech` (hss 7, 0, 3, 8-14), `PASS run_pixw`, `PASS run_vdcpos` (cfg 0-4).
   - **Vivado (run 47667250099, 2026-12-06, branch `t257-techtech`):** green. `c128_mono.timing.rpt: WNS 0.076 ns, TNS 0.000 ns, WHS 0.012 ns`; `c128_mono.utilization.rpt: | Slice LUTs | 26299 | ... | 32600 | 80.67 |`. Board open.
+  - **Board (2026-12-06 evening, Alex, integration `c128.cor` of run 47672158137, video `20261206_202327.MOV`, 5.5 s, 480 x 360, filmed at an angle):**
+    Alex (translated): "The demo runs, but the tech-tech is not right yet. Better, but not right." Seen in the frames: the lines of the blue/white CREST part
+    move one by one (the steps of a whole character are gone: the fix of fault 5 holds), but the whole picture leans, every row a little further than the one
+    above it: the per-row drift of about -1 px a row noted under "Not settled" (candidate 1, Q4: the VDC's line is 1.5 % longer than the chip's, so a loop
+    timed for the chip's line grid writes against another one). The video is too coarse for a line-by-line comparison with VICE. Q4 put to Alex.
   - **Board file (2026-12-06):** `/SD/cores/c128.cor` from integration run 47672158137 (#261 and #262, artifact `deliver-c128`, sha256 `d7f257f347846355...`); `/SD/cores/c128/roms/` got `1571.rom` (md5 `dae964d6...`, it was missing there) and `jiffydos_1571.bin` (the 310654 replacement).
   - **Open:** the board (`c128_1205.cor` + the demo, the CREST part: the ornament's diagonals dot by dot as VICE); `run_vdcsw.sh` needs the demo's data and was not run (SKIPs without `VDCSW_DATA`); Verilator `--lint-only -Wall` finds no IMPLICIT or WIDTH warning in `c128_x.v` (plain yosys cannot read `vdc_top.sv`: "Invalid nesting of always blocks" at :64, older than this change).
 - **Fault 7 (Risen from Oblivion VDC V2: the start screen stays from 32 s to 85 s, then the logo is in the upper third of grey and the lower two thirds are still the start screen's text): cause found and fixed in the bench, board not yet seen (2026-11-24, branch `c128-f7`).** Two causes, both in the frame writer `cores/c128/c128_pixw.v`, found by reading the demo's register tables from the unpacked images (`rfo/dumps`) and the writer's code; the demo itself was not run in the bench, its geometry was.
