@@ -49,10 +49,10 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
   do you see the picture?" (wording to be checked by the UX review). No automatic switch to PAL-60, no warning elsewhere.
 - **D3 (Alex, 2026-12-07).** 0.4.0: the onboarding wizard lets the user set the behaviour.
 
-### Open
-
-- **Q1.** On the VIC path the question's timeout ("the previous mode comes back") cannot leave 50 Hz: the gateware runs the System Mode's family
-  on every request. A screen that shows black stays black. What the timeout does there is open (Alex).
+- **D4 (coordinator, 2026-12-07, from Alex's "a hint ... is enough then").** On the VIC path the question's timeout ("the previous mode comes back")
+  cannot leave 50 Hz: the gateware runs the System Mode's family on every request, so a screen that shows black stays black. For 0.3.0 the
+  timeout stays as it is; a screen that shows nothing at 50 Hz needs System Mode PAL-60 or NTSC, said in the release notes' known issues and in
+  #248. The 0.4.0 wizard (D3) covers the rest.
 
 ## §4 Out
 
