@@ -166,15 +166,13 @@ void picmodes_confirm_hint(int left_s, const char *now, const char *prev, int hi
 {
     char h[96];
     picmodes_hint_text(hint_hz, h, sizeof(h));
-    if (!h[0]) {
-        snprintf(out, n, "%s\nIn %d s %s comes back.\n\n%s", now, left_s, prev, picmodes_confirm_keys());
-        return;
-    }
+    char back[128];
     if (keeps_family) {      // T288 D6: on the VIC path the timeout cannot leave the System Mode's family (D4): only the resolution comes back
-        snprintf(out, n, "%s\n%s\nIn %d s the previous resolution comes back.\n\n%s", now, h, left_s, picmodes_confirm_keys());
-        return;
+        snprintf(back, sizeof(back), "In %d s the previous resolution comes back.", left_s);
+    } else {
+        snprintf(back, sizeof(back), "In %d s %s comes back.", left_s, prev);
     }
-    snprintf(out, n, "%s\n%s\nIn %d s %s comes back.\n\n%s", now, h, left_s, prev, picmodes_confirm_keys());
+    snprintf(out, n, "%s\n%s%s%s\n\n%s", now, h, h[0] ? "\n" : "", back, picmodes_confirm_keys());
 }
 
 void picmodes_confirm(int left_s, const char *now, const char *prev, char *out, int n)
