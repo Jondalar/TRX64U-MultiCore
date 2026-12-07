@@ -41,6 +41,8 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
 | S5 | P2 | The same for 60 Hz on an EDID with 50 Hz rows only | unit test | `tests/coreapp` |
 | S6 | P2 | Core start from the host (59.8 Hz) into a PAL core on a 60-only EDID: the question comes with the hint | emulator (`--handover`, the EDID of #248); board step on Alex's Samsung (60 Hz only in its EDID) | ue2emu, board |
 | S7 | P3 | trx64uk built with the SDK release shows S1 and S4 | board step after the FW/Kawari build | board |
+| S8 | P2 | Core start in a mode of the other family than the host's, EDID without that family: the question comes once per screen with the hint; after a key keeps it, the next start on the same screen does not ask; an EDID that names the family: no question at start | unit test of the start path; board step (Alex, C128, Samsung) | `tests/coreapp`, board |
+| S9 | P2 | A change the person makes (menu, REST, web) asks as before (Q7), with the hint when it applies | unit test | `tests/coreapp` |
 
 ## §3 Decision
 
@@ -53,6 +55,13 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
   cannot leave 50 Hz: the gateware runs the System Mode's family on every request, so a screen that shows black stays black. For 0.3.0 the
   timeout stays as it is; a screen that shows nothing at 50 Hz needs System Mode PAL-60 or NTSC, said in the release notes' known issues and in
   #248. The 0.4.0 wizard (D3) covers the rest.
+
+- **D5 (coordinator, 2026-12-07, from Alex's board report the same morning).** "Keep this picture?" still came on the C128 with the T170 F3 fix in
+  (app `0.3.0-dev+5f1d4417`). Cause: Alex's Samsung Smart M90SF names only 60 Hz rows in its EDID (bug report of the core app, 07:34), so the host
+  menu runs at the 59.8 Hz fallback row; the PAL core then moves to 50 Hz at every start (`picture_apply`, `changed`) and Q7 asks. F3 only fixed the
+  start where the family already matched. Decision, from Alex's "comes at every reset and restart ... wrong too" (2026-12-06) and D2: at a core
+  start the question comes only when the EDID names no row of the family that now runs and this screen (EDID checksum) has not confirmed that
+  family before; a kept picture stores the confirmation in the core's settings. A change the person makes keeps asking (Q7). Scenarios S8, S9.
 
 ## §4 Out
 
