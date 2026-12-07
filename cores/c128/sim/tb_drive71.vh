@@ -86,7 +86,7 @@
             repeat (30) @(posedge dclk);
         end
     endtask
-    integer rp_fd, rp_n, rp_us, rp_cnt = 0, rp_ins;
+    integer rp_fd, rp_n, rp_us, rp_cnt = 0, rp_ins, rp_fd2, rp_n2;
     reg [15:0] rp_off;
     reg [7:0]  rp_val;
     initial begin
@@ -99,6 +99,16 @@
                 if (!$value$plusargs("DRV71_INS_AT=%d", rp_ins)) rp_ins = 6000000;
                 $display("drv| booted drive, the disk goes in at %0d us", rp_ins);
                 #((rp_ins * 1000.0) - $realtime);
+            end else if (rp_n == 2 && rp_off == 16'hFFFE) begin               // a wait of the application (DRV_SWAP: the swap delay, the insert's 150 ms), rp_val in ms
+                #(rp_val * 1000000.0);
+            end else if (rp_n == 2 && rp_off == 16'hFFFD) begin               // DRV_SWAP: the new disk's tracks are in the DDR2 (mem/drv_mem2.hex, the bytes that differ)
+                rp_fd2 = $fopen("mem/drv_mem2.hex", "r");
+                while (rp_fd2 != 0 && !$feof(rp_fd2)) begin
+                    rp_n2 = $fscanf(rp_fd2, "%h %h\n", dm_a, dm_b);
+                    if (rp_n2 == 2) dmem[dm_a] = dm_b;
+                end
+                $fclose(rp_fd2);
+                $display("drv| swap: the new tracks are in the DDR2 at %0t", $time);
             end else if (rp_n == 2) begin drv_regw(rp_off, rp_val); rp_cnt = rp_cnt + 1; end
         end
         $fclose(rp_fd);

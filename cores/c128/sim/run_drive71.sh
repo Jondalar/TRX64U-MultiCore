@@ -27,7 +27,7 @@ if [ ! -x "$build/obj/tb_c128" ]; then
 fi
 run="$build/run_${C128_RUN:-$$}"   # C128_RUN names the run directory (two containers can have the same pid); rm -rf "$run"; mkdir -p "$run"; cp -a "$build/run/." "$run/"
 python3 "$root/tools/c128_rom_image.py" "$C128_ROMDIR" "$run/mem/c128_rom.mem" --mem > /dev/null || exit 1
-cp "$mem/drv_mem.hex" "$mem/drv_regs.txt" "$run/mem/"
+cp "$mem/drv_mem.hex" "$mem/drv_regs.txt" "$run/mem/"; [ -f "$mem/drv_mem2.hex" ] && cp "$mem/drv_mem2.hex" "$run/mem/"
 set -f; IFS='
 '; python3 "$here/mk_drvscript.py" "$run/mem/prgscript.txt" $steps; set +f; unset IFS
 (cd "$run" && "$build/obj/tb_c128" +MS="$ms" +PRG_AT="$at" +SCREEN $extra) > "$run/log" 2>&1

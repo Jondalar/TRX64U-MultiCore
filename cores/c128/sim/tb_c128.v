@@ -89,6 +89,28 @@ module tb_c128;
         if (dut.c64.cpu_we) $display("ctr|%0t|W|%04h|%02h", $time, dut.c64.cpu_addr, dut.c64.cpu_dout);
         else if (ctr_last[dut.c64.cpu_addr[3:0]] !== dut.c64.cpu_din) begin ctr_last[dut.c64.cpu_addr[3:0]] = dut.c64.cpu_din; $display("ctr|%0t|R|%04h|%02h", $time, dut.c64.cpu_addr, dut.c64.cpu_din); end
     end
+    // the C128's ten busiest bus addresses in the window ("ctop|", like the drive's "dtop|"): where the KERNAL waits
+    integer cah [0:65535];
+    integer cah_i, cah_k, cah_best, cah_a;
+    initial for (cah_i = 0; cah_i < 65536; cah_i = cah_i + 1) cah[cah_i] = 0;
+    always @(posedge clk_r) if (dut.c64.vic_phi2_n && !dut.c64.vic_stall) cah[dut.c64.cpu_addr] = cah[dut.c64.cpu_addr] + 1;
+    task cah_top(input integer ms);
+        begin
+            $write("ctop|%0d ms|", ms);
+            for (cah_k = 0; cah_k < 10; cah_k = cah_k + 1) begin
+                cah_best = 0; cah_a = 0;
+                for (cah_i = 0; cah_i < 65536; cah_i = cah_i + 1) if (cah[cah_i] > cah_best) begin cah_best = cah[cah_i]; cah_a = cah_i; end
+                if (cah_best > 0) begin $write("%04h:%0d ", cah_a, cah_best); cah[cah_a] = 0; end
+            end
+            $write("\n");
+            for (cah_i = 0; cah_i < 65536; cah_i = cah_i + 1) cah[cah_i] = 0;
+        end
+    endtask
+    // +CCYC_FROM=<us> +CCYC_TO=<us>: every bus cycle of the C128's 8502 in the window ("ccy|time|addr|R/W|data"), the counterpart of the drive's +CYC_FROM
+    integer ccy_from = -1, ccy_to = -1;
+    initial begin if ($value$plusargs("CCYC_FROM=%d", ccy_from)) ; if ($value$plusargs("CCYC_TO=%d", ccy_to)) ; end
+    always @(posedge clk_r) if (ccy_from >= 0 && $realtime >= ccy_from * 1000.0 && $realtime < ccy_to * 1000.0 && dut.c64.vic_phi2_n && !dut.c64.vic_stall)
+        $display("ccy|%0t|%04h|%s|%02h", $time, dut.c64.cpu_addr, dut.c64.cpu_we ? "W" : "R", dut.c64.cpu_we ? dut.c64.cpu_dout : dut.c64.cpu_din);
     integer cpg [0:255];
     initial for (hi = 0; hi < 256; hi = hi + 1) cpg[hi] = 0;
     always @(posedge clk_r) if (dut.c64.vic_phi2_n && !dut.c64.vic_stall) cpg[dut.c64.cpu_addr[15:8]] = cpg[dut.c64.cpu_addr[15:8]] + 1;
@@ -117,6 +139,7 @@ module tb_c128;
             $display("mon|%0d ms|drive pages %02h:%0d %02h:%0d %02h:%0d|dcy %0d|bus atn%0d clk%0d data%0d srq%0d|cpu pages %02h:%0d %02h:%0d %02h:%0d", mon_t, hp1, hb1, hp2, hb2, hp3, hb3, dcy_w, iec_atn_i, iec_clk_i, iec_data_i, iec_srq_i,
                      cp1, cb1, cp2, cb2, cp3, cb3);
             dah_top(mon_t);
+            cah_top(mon_t);
             for (hi = 0; hi < 256; hi = hi + 1) begin dpg[hi] = 0; cpg[hi] = 0; end
         end
     end
