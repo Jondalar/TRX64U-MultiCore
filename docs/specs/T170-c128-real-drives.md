@@ -288,3 +288,8 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   copied by FTP and read back equal. `/SD/cores/c128/roms/` holds `1571.rom` and no `jiffydos_1571.bin`: ROM set Standard runs the 1571 with the
   stock ROM, ROM set JiffyDOS the 1541. Board steps open: RFO autoboot and typed `RUN"RISEN*"` on the 1571 (F2), Rogue, a `.d71` directory after
   a `.d64` (F1), JiffyDOS `@$` of a `.d71` (needs `jiffydos_1571.bin` back in the folder or picked in the F5 row).
+- **Board (Alex, 2026-12-07, `c128.cor` of run 47725711834, ROM set Standard, Home chips `C128` `1571`):** `u4gold.d71` in drive A,
+  `LOAD"$",8` -> `SEARCHING FOR $` / `LOADING` / `READY.`, `LIST` shows the whole directory (`0 "ULTIMA IV GOLD" MV 2A`, ten files, `441 BLOCKS
+  FREE.`), as the image holds. The `.d71` directory on the 1571 with the stock ROM passes (the board's `?FILE NOT FOUND` of 12-06 does not
+  come); whether a `.d64` was in the drive before is not known from the photo. Open: RFO autoboot / `RUN"RISEN*"` (F2), Rogue, JiffyDOS `@$`
+  of a `.d71` (`jiffydos_1571.bin` back in `/SD/cores/c128/roms/` since 2026-12-07, md5 `41c6cc52...`).
