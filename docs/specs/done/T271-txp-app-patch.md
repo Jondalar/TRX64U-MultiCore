@@ -1,6 +1,7 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** BUILT, merged (D1-D19 on 2026-12-03; D20, D21 with #240 on 2026-12-04); board S3 pass 2026-12-03, S4 and S6 pass 2026-12-07; open: Alex confirms the build-time choices (2), (3) and the "Patch" badge (§5).
+**Status:** DONE (2026-12-07). Merged (D1-D19 on 2026-12-03; D20, D21 with #240 on 2026-12-04); board S3 pass 2026-12-03, S4 and S6 pass
+2026-12-07; the build-time choices confirmed by Alex (D22).
 Earlier: BUILDING (2026-12-03, branch `t271-txp`); decided 2026-11-29 / 2026-12-02 (D1-D19, #196 worked in); Jusii delivered a real `.txp` the same day. Alex 2026-12-03 (translated): "T271 is done from Jusii's side. Read the issue and then we build, please."
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
@@ -239,9 +240,13 @@ The record numbers are the `.cor`'s (1 manifest, 3 app), so the host's reader se
   a patch with a remembered Y boots when the version cannot be read, and a Y given while the version could not be read is
   remembered for that patch too. Alex may reverse this.
 
+- **D22 (Alex, 2026-12-07, "passt !", translated: "fine!").** The build-time choices of §5 stand: (2) a patch that does not fit is greyed only
+  where it is the entry's default, otherwise not listed; (3) REST and web start a patch through the existing `start with config` with
+  `@<file>`, no route of its own; (b) the "Patch" badge stays as in the mock pictures.
+
 ### Mock pictures (2026-12-02, host menu simulator, mock data; branch `t271-mock`, not merged)
 
-`docs/specs/T271-mocks/`: the file browser on a `.txp` (P registers it), the three register messages (registered with the cores it
+`docs/specs/done/T271-mocks/`: the file browser on a `.txp` (P registers it), the three register messages (registered with the cores it
 fits; no core fits yet, names `base`; no SD card), the Config menu of a fitting core with two patch rows (badge "Patch", one "auto"),
 the same patches greyed at a core whose firmware does not fit, the ESP32 question (D2, D8, D16). The Config menu opens with RIGHT on
 the boot menu row, as for configs today.
@@ -312,3 +317,4 @@ Decided with Alex, 2026-12-02 ("Ja"):
   Found while writing it, the code is right and this spec is silent: `--esp-tested` defaults to `--esp-version`; `esp_version` takes a `V`/`v`
   prefix; the host reads at most 4 `bits` entries and 40 manifest values; `author` is optional for the host, required by the packer;
   `esp_tested` is shown only in the ESP32 question.
+- **DONE (2026-12-07):** every scenario has its proof (S1, S2, S5, S7, S8 app tests; S3, S4, S6 board), the open choices are D22.
