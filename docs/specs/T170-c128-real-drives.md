@@ -293,3 +293,10 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   FREE.`), as the image holds. The `.d71` directory on the 1571 with the stock ROM passes (the board's `?FILE NOT FOUND` of 12-06 does not
   come); whether a `.d64` was in the drive before is not known from the photo. Open: RFO autoboot / `RUN"RISEN*"` (F2), Rogue, JiffyDOS `@$`
   of a `.d71` (`jiffydos_1571.bin` back in `/SD/cores/c128/roms/` since 2026-12-07, md5 `41c6cc52...`).
+- **Board (Alex, 2026-12-07, same `c128.cor`, `u4gold.d71` in the 1571):**
+  - ROM set JiffyDOS (`jiffydos_1571.bin` in the folder, drive A the 1571 with the JiffyDOS ROM): `LOAD"ULTIMA IV",8,1` loads. S7 (a JiffyDOS load in
+    C128 mode with the real ROM) passes.
+  - ROM set Standard (stock `1571.rom`): the directory loads and lists, then `LOAD "ULTIMA IV",8,1` (122 blocks) shows `SEARCHING FOR ULTIMA IV` /
+    `LOADING` and never returns; RUN/STOP does not break it (the KERNAL's fast-serial wait loop checks no STOP key), the drive LED stays on. So
+    F2 is not closed by the CIA fix: a long burst load on the stock ROM still stops. The core report taken afterwards was the host app's (the board
+    had left the core), so no bus ring of the hang yet.
