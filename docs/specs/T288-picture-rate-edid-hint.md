@@ -103,3 +103,16 @@ Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `t
   hint (it named the previous mode with its rate when no hint was shown), unit case added; the longest question text is about 190 characters
   (fits `UicQuestion::text[200]`). Known: a valid EDID that names no row of the list makes `fill_values()` treat the screen as one without an EDID,
   so such a screen gets the question at every start as before D5 (no hint, nothing stored); nobody is left with a black screen.
+- **UX review (ux-specialist, ue2emu with the C64U_emu session's new `c64_type` profile key and `--edid`, the #248 EDID, images of run
+  47772777002; pictures in the coordinator's session scratchpad `t288ux/`).** The VIC path is c64scpu (the C128 is a frame-buffer core,
+  `[video] w=640`). Seen: the core-start question at 1080p with the D6 hint and "In 5 s the previous resolution comes back.", inside the panel, no
+  overlap with the foot (S4, S6 in the emulator); after RETURN `Seen EDID=FFE2142F/50` in `c64scpu.cfg` and the next start asks nothing (S8, from
+  the log); the Picture list at 480p/720p/1080p frames: every row 50.1 Hz, no 59.8, no native on a 60-only EDID, now on the running row (S1, S2);
+  NTSC: 59.8 Hz with native on 1080p; the C128 off the VIC path: 59.8 Hz and the fallback line as before (S3).
+  - Not a T288 fault: picking 576p or 720p on c64scpu was refused in the emulator, and at 480p/720p the start's request "did not come up". ue2emu
+    models `host/hdmi_modes.vh`, where only the 1080p rows are locked; c64scpu's own `cores/c64scpu/mono/host/scpu_hdmi_modes.vh` locks all seven
+    rows (T222, board pass 2026-11-15). So S9 (a person's change with the hint) has its unit test only; its picture is a board step.
+  - 576p/720p/1080p all show 50.1 Hz: true, every row is locked to the VIC frame (50.12 Hz).
+  - Kept as is (coordinator): the foot's "LEFT/ESC BACK NOW" on the VIC path; ESC brings back the previous resolution, as the countdown line says.
+  - Pre-existing, not T288: the list's foot note wraps "Hz." to a line of its own at 720p/1080p, and "Your screen offers 3 modes" counts the
+    EDID's rows, not the list's. Left for a later polish.
