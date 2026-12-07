@@ -1,6 +1,6 @@
 # T288 — The Picture page shows the rate the gateware really runs, and the picture question says when the screen's EDID does not report it
 
-**Status:** PROPOSED (2026-12-07, Alex).
+**Status:** BUILT, unit-proven (2026-12-07); open: emulator picture (S4), board steps S6-S8.
 **Repo:** TRX64U-MultiCore — the generic core app's Picture page and picture question (`coreapp/src/picture.cc`, `coreapp/src/picmodes.cc`,
 `coreapp/src/ui.cc`, `coreapp/src/uiapp.cc`), shipped to the SDK apps (trx64u, trx64uk) with the next SDK release. No gateware.
 **Number:** T288 (registry: the table in `TODO.md`).
@@ -70,4 +70,26 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
 
 ## §5 Built
 
-Nothing.
+Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `test_picture: 386 checks, 0 failed`, `test picture: PASS`.
+
+- **P1 (S1-S3).** `PictureModes::vic` (`coreapp/src/picmodes.h`), set from `g_vic_scale` in `picture_modes` (`picture.cc`, `out->vic`). `picmodes_set_row` (`picmodes.cc`) takes the row
+  `picmodes_vic_row(hdmi, msys)` (the machine's family; a PC mode has only a 60 Hz row) for rate and `native`, and never sets `fallback` on the VIC path, so the fallback line
+  is not shown there. Off the VIC path the code is unchanged. Tests: `vic_page_50_on_60only` (S1: every row incl. both defaults 49.0-51.0 Hz, none 59.8; S2: no native flag
+  on a 60-only screen, native only on the flagged 50 Hz row of a 50 Hz screen, 60 Hz side flags 1080p60), `off_vic_page_unchanged` (S3: 59.8, native 1080p, fallback line).
+  Note: with this EDID all three 50 Hz rows show 50.1 Hz (`picmodes_row_dhz` of rows 0-2 is the same raster, as in the spec's "1080p = 50.1 Hz").
+- **P2 (S4, S5).** `hint_hz_for` / `g_cf.hint_hz` in `picture.cc`: 50 or 60 when `g_mask` has no row of the family the new mode runs (`new_sys`), 0 with no EDID. Text:
+  `picmodes_hint_text` / `picmodes_confirm_hint` (`picmodes.cc`), line under the mode that came up. Shown by `ui_picture_question(..., hint_hz)` (`ui.cc`, `run.cc:1159`)
+  and by `question()` in `uiapp.cc:994` (fixed when the question opens, so constant while it is up). `UicQuestion::text` grew 120 to 200 (`uicore/uic.h`).
+  Tests: `question_hint` (S4 Dynex PAL: hint; 50 Hz EDID: none; no EDID: none; S5 NTSC on a 50-only EDID: hint 60; NTSC on Dynex: none).
+- **D5 (S8, S9).** Start and a person's change are told apart by the call path: the stored settings of a start go through `boot_apply_settings` (`boot.cc:115`, from
+  `boot_finish`, restart, reset, media set), which now brackets `regset_apply` with `picture_auto(true/false)`; the menu, REST and the web call `regset_apply_setting`
+  (`settings_ops.cc`) directly and never set the flag. `picture_start` itself clears `g_cf` (no question), so the start's question came from `boot_apply_settings` -> `op_picture`
+  -> `picture_apply`. In `picture_apply` a `changed` under `g_auto` asks only when `hint_hz_for` is non-zero and `picture_screen_confirmed` is false; the mode is applied either way.
+  A key that keeps a question with a hint stores the screen (`picture_confirm_key` -> `seen_store`). New settings key `Seen EDID` (an "extra" like the pad maps, no menu row,
+  `Settings::extra_key`, `EXTRA_MAX` 4 to 6): value `"xxxxxxxx/50 xxxxxxxx/60 ..."`, FNV-1a of the EDID bytes (`picture_edid_id`, `PictureEnv::edid_id`, also refreshed
+  at hot-plug) plus the family, oldest dropped when full. Tests: `start_and_person` (S8 first start asks with hint 50, key stores, second start silent and the mode applied,
+  another core's settings ask again, a 50 Hz-naming EDID: no question; S9 person's change still asks with the hint).
+- **S6 finding.** There is no question at a core start from `picture_start` (it clears `g_cf`); the question at start came through `boot_apply_settings` (D5), now gated as above.
+  On Dynex-like EDIDs the first start per core and screen still asks (with the hint), then never again.
+- **Open.** S4 emulator picture (ux-review), S6/S7/S8 on the board (Alex's Samsung M90SF, trx64uk and C128 with the SDK build). With no EDID at all a start asks nothing
+  (`hint_hz_for` is 0); a person's change asks as before. Not run: the settings and render units (the render bench calls `ui_picture_question` with the old 3 arguments, default 0).

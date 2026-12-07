@@ -1156,7 +1156,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
                 }
                 char now_t[48], prev_t[48];
                 picture_confirm_names(now_t, sizeof(now_t), prev_t, sizeof(prev_t));
-                ui_picture_question(left, now_t, prev_t);
+                ui_picture_question(left, now_t, prev_t, picture_confirm_hint_hz());
                 ui_poll();
                 confirm_shown = left;
             }

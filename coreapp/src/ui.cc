@@ -1639,10 +1639,10 @@ void ui_message(const char *title, const char *text, bool bad)
     g_msg_panel = panel;
 }
 
-void ui_picture_question(int left_s, const char *now, const char *prev)
+void ui_picture_question(int left_s, const char *now, const char *prev, int hint_hz)
 {
-    char txt[200];
-    picmodes_confirm(left_s, now, prev, txt, sizeof(txt));
+    char txt[300];
+    picmodes_confirm_hint(left_s, now, prev, hint_hz, txt, sizeof(txt));
     if (pq_up && have_ui && g_msg_label) {                 // T187 F1: the countdown of every second changes the text in place; clean and rebuild showed an empty pane for a frame (the capture of the NES caught it)
         snprintf(msg_text_s, sizeof(msg_text_s), "%s", txt);
         printf("[coreapp] Keep this picture?: %s\n", txt);
