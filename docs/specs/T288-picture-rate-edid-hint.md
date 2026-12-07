@@ -1,6 +1,6 @@
 # T288 — The Picture page shows the rate the gateware really runs, and the picture question says when the screen's EDID does not report it
 
-**Status:** BUILT, units PASS (2026-12-07, review fixes in); open: emulator picture (S4), board steps S6-S8.
+**Status:** BUILT, units PASS (2026-12-07, review fixes in); board 2026-12-07 S1, S4, S6, S8, S9 pass; open: S7 (trx64uk with the SDK release).
 **Repo:** TRX64U-MultiCore — the generic core app's Picture page and picture question (`coreapp/src/picture.cc`, `coreapp/src/picmodes.cc`,
 `coreapp/src/ui.cc`, `coreapp/src/uiapp.cc`), shipped to the SDK apps (trx64u, trx64uk) with the next SDK release. No gateware.
 **Number:** T288 (registry: the table in `TODO.md`).
@@ -116,3 +116,9 @@ Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `t
   - Kept as is (coordinator): the foot's "LEFT/ESC BACK NOW" on the VIC path; ESC brings back the previous resolution, as the countdown line says.
   - Pre-existing, not T288: the list's foot note wraps "Hz." to a line of its own at 720p/1080p, and "Your screen offers 3 modes" counts the
     EDID's rows, not the list's. Left for a later polish.
+- **Board (Alex, 2026-12-07 evening, integration `744b9e1d`, run 47792228635; his Samsung M90SF, 60 Hz rows only in its EDID):**
+  - S6, S8 (C128): the first start asks once with the hint, the second start and a reset ask nothing: pass.
+  - S1 (c64scpu, System Mode PAL): every resolution row shows about 50 Hz, none 59.8 or 60: pass.
+  - S9, and with it S4's picture (c64scpu): a resolution change asks with the hint and "In N s the previous resolution comes back."; RETURN
+    keeps it, the countdown brings the previous one back: pass. Alex (translated): "Works great - the Samsung monitor shows 1920x1080 / 50p".
+  - Open: S7 (trx64uk shows S1 and S4 once the SDK release is in its build).

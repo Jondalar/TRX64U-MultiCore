@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8-D11 merged; F3, F4 fixed; F2 fixed in sim (CIA repeat read): Vivado, board open; F1 .d71 dir open
+Open (one line, as in the TODO table): D8-D11 merged; F2, F3, F4 board pass 12-07; F1 open: a .d71 after a .d64 lists only after a reset
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -300,3 +300,15 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     `LOADING` and never returns; RUN/STOP does not break it (the KERNAL's fast-serial wait loop checks no STOP key), the drive LED stays on. So
     F2 is not closed by the CIA fix: a long burst load on the stock ROM still stops. The core report taken afterwards was the host app's (the board
     had left the core), so no bus ring of the hang yet.
+- **Board (Alex, 2026-12-07 evening, integration `744b9e1d`, run 47792228635, `c128.cor` sha256 `3db3f30d...`; Board Test page):**
+  - D9: F1 Home shows the chip `1571`: pass. F4: ROM set JiffyDOS, the row "JiffyDOS 1571 ROM" keeps `jiffydos_1571.bin` over a restart of the
+    core, Home `1571`, Ultima IV loads: pass.
+  - F2 / S9: rfovdc2 loads from the 1571 with ROM set Standard (stock ROM), by autoboot and by `RUN"RISEN*"`; Rogue-C128 loads from the 1571:
+    pass. The burst loads that stalled on 12-06 complete, so F2 is closed by the CIA fix (#271).
+  - The Ultima IV hang of the morning (ROM set Standard, C128 mode) is not a drive fault. Alex (translated): "in C64 mode it loads!!! so it was
+    the C128 mode". `ULTIMA IV` is a C64 program: its load address in `u4gold.d71` is `$0801` (read from the image, 122 blocks, so it ends
+    near `$8000`). `LOAD"ULTIMA IV",8,1` in C128 mode writes it over the C128 KERNAL's work area at `$0A00-$0AFF` (the fast-serial state among
+    it) while the KERNAL is still loading. Reading, not tried on a real C128. Why the JiffyDOS load of the morning got through the same
+    overwrite is not read.
+  - **F1, not passed:** Alex (translated): "After the 1541, loading `$` from the 1571 does not work ... it then needs a reset + reload ROMs ...
+    that smells of drive motor and setup. That should happen by itself through the media change." Which ROM set and which steps, open.

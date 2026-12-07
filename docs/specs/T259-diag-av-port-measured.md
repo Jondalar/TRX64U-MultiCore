@@ -1585,3 +1585,9 @@ makes the machine's frame exactly the 312-line raster of `vc20_video` (71/252 of
   the new `cores/ti99/sim/run_core.sh` is registered as `ti99_core` (tier 1, `core:ti99`). Measured on the builder with the final code:
   `run_core.sh` 67 s, `ok   av_rgb takes 60 Hz from pix_y (py_max 261 < 288; S21)`, `PASS ti99_core: 0 errors`; `run_boot.sh 1` (Coleco, three
   frames) 117 s, the same S21 line, `PASS: 0 errors`.
+
+### 2026-12-07: Alex's board pass on HDMI (integration `744b9e1d`, run 47792228635)
+- D35: A1200 with Analogue out = RGB, a busy demo for a minute: no stripes or "weird lines" on HDMI: pass.
+- D40: the A500 the same: pass.
+- D39: Atari 800 XL at Video standard NTSC: the picture is centred, the STARLANCE logo on top not cut: pass.
+- Open: D38 (Auto in colour at 60 Hz for Atari, ColecoVision, Defender, TI-99) on Rick's 1702.

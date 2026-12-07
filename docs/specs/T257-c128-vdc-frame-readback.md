@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10 board open; D12 board pass 12-07 (tech-tech straight, fault 5 too); RFO cycles/line not reported
+Open (one line, as in the TODO table): faults 5, 9, 10 and D12 board pass 12-07; RFO cycles/line not reported; Q5, Q6 open
 
 ---
 
@@ -500,3 +500,6 @@ benches only, no RTL change):
 - **Board (S18, Alex, 2026-12-07):** with `c128.cor` of run 47725711834 (`5f1d4417`, #271 on top of integration with #270 D12), "tech tech
   geht!" (translated: "the tech-tech works!"): the CREST tech-tech no longer leans. S18's tech-tech half passes, and with it fault 5 ("per line now,
   picture still leans"). The RFO start screen's cycles-per-line reading (about 63.056) was not reported.
+- **Board (Alex, 2026-12-07 evening, integration `744b9e1d`, run 47792228635, `c128.cor` sha256 `3db3f30d...`):** fault 9: rfovdc2's
+  plasma and rotozoom stand in the middle of the screen: pass. Fault 10: Rogue-C128 in the interlaced mode (F1 three times), every text line
+  whole, the bottom one too: pass. The RFO start screen's cycles-per-line reading was again not written down.
