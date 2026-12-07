@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8-D11 merged; F2, F3, F4 board pass 12-07; F1 open: a .d71 after a .d64 lists only after a reset
+Open (one line, as in the TODO table): D8-D11 merged; F2, F3, F4 board pass 12-07; F1 (.d71 after a .d64) known issue of 0.3.0, #278 for 0.3.1
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -138,6 +138,9 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
   in registration order (`MenuCtl::hw_tags`); a library names the hardware it emulates there (the drive library: `hw.drive_a` = "1541" /
   "1571" / "1581"; later e.g. an REU or an accelerator). SDK `api.md` 6.3, `docs/dev/core-app-guide.md` §3. The drive library's one line in
   `coreapp/cores/cbm1541.cc` is a D24 ledger exception on this decision.
+- **D12 (Alex, 2026-12-07, translated: "So known issue, and open an issue as a bug for 0.3.1").** F1's last symptom (a `.d71` after a
+  `.d64` lists its directory only after a reset and a reload of the ROMs, board 12-07) ships in 0.3.0 as a known issue (release notes:
+  reset after changing a `.d64` for a `.d71`). The fix is planned for 0.3.1: issue #278 (labels bug, core, 0.3.1).
 - **F1 (board 2026-12-06, Alex, `c128_1205.cor`):** Ultima IV Gold (.d71) does not even list its directory on the emulated 1571.
 - **F2 (board 2026-12-06, Alex; #251, 0x444454: "abnormally slow ... definitely not 1571 speed"):** Rogue-C128 loads for more than
   five minutes with the ROM set Standard (the 1571). Expected: burst speed (S4, S9).
