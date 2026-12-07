@@ -1,6 +1,6 @@
 # T288 — The Picture page shows the rate the gateware really runs, and the picture question says when the screen's EDID does not report it
 
-**Status:** BUILT, unit-proven (2026-12-07); open: emulator picture (S4), board steps S6-S8.
+**Status:** BUILT, units PASS (2026-12-07, review fixes in); open: emulator picture (S4), board steps S6-S8.
 **Repo:** TRX64U-MultiCore — the generic core app's Picture page and picture question (`coreapp/src/picture.cc`, `coreapp/src/picmodes.cc`,
 `coreapp/src/ui.cc`, `coreapp/src/uiapp.cc`), shipped to the SDK apps (trx64u, trx64uk) with the next SDK release. No gateware.
 **Number:** T288 (registry: the table in `TODO.md`).
@@ -70,7 +70,7 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
 
 ## §5 Built
 
-Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `test_picture: 386 checks, 0 failed`, `test picture: PASS`.
+Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `test_picture: 389 checks, 0 failed`, `test picture: PASS` (after the review fixes of 12-07; also run and PASS: scale, ops, corefolder, media_mounts_engines, start, startfile, baseset, contrib, rest, c128, c128pic, uicore 159 checks, webnet 132 checks).
 
 - **P1 (S1-S3).** `PictureModes::vic` (`coreapp/src/picmodes.h`), set from `g_vic_scale` in `picture_modes` (`picture.cc`, `out->vic`). `picmodes_set_row` (`picmodes.cc`) takes the row
   `picmodes_vic_row(hdmi, msys)` (the machine's family; a PC mode has only a 60 Hz row) for rate and `native`, and never sets `fallback` on the VIC path, so the fallback line
@@ -79,7 +79,7 @@ Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `t
   Note: with this EDID all three 50 Hz rows show 50.1 Hz (`picmodes_row_dhz` of rows 0-2 is the same raster, as in the spec's "1080p = 50.1 Hz").
 - **P2 (S4, S5).** `hint_hz_for` / `g_cf.hint_hz` in `picture.cc`: 50 or 60 when `g_mask` has no row of the family the new mode runs (`new_sys`), 0 with no EDID. Text:
   `picmodes_hint_text` / `picmodes_confirm_hint` (`picmodes.cc`), line under the mode that came up. Shown by `ui_picture_question(..., hint_hz)` (`ui.cc`, `run.cc:1159`)
-  and by `question()` in `uiapp.cc:994` (fixed when the question opens, so constant while it is up). `UicQuestion::text` grew 120 to 200 (`uicore/uic.h`).
+  and by `question()` in `uiapp.cc:994` (fixed when the question opens, so constant while it is up). `UicQuestion::text` grew 120 to 200 (`uicore/uic.h`); the longest question text with the hint is 175 characters (two 20-character mode names, the 60 Hz hint, 8 s), measured by composing `picmodes_confirm_hint`'s format with the longest names.
   Tests: `question_hint` (S4 Dynex PAL: hint; 50 Hz EDID: none; no EDID: none; S5 NTSC on a 50-only EDID: hint 60; NTSC on Dynex: none).
 - **D5 (S8, S9).** Start and a person's change are told apart by the call path: the stored settings of a start go through `boot_apply_settings` (`boot.cc:115`, from
   `boot_finish`, restart, reset, media set), which now brackets `regset_apply` with `picture_auto(true/false)`; the menu, REST and the web call `regset_apply_setting`
@@ -91,5 +91,6 @@ Branch `t288-picture-rate`. Unit `picture` (`tests/coreapp/test_picture.cc`): `t
   another core's settings ask again, a 50 Hz-naming EDID: no question; S9 person's change still asks with the hint).
 - **S6 finding.** There is no question at a core start from `picture_start` (it clears `g_cf`); the question at start came through `boot_apply_settings` (D5), now gated as above.
   On Dynex-like EDIDs the first start per core and screen still asks (with the hint), then never again.
-- **Open.** S4 emulator picture (ux-review), S6/S7/S8 on the board (Alex's Samsung M90SF, trx64uk and C128 with the SDK build). With no EDID at all a start asks nothing
-  (`hint_hz_for` is 0); a person's change asks as before. Not run: the settings and render units (the render bench calls `ui_picture_question` with the old 3 arguments, default 0).
+- **Open.** S4 emulator picture (ux-review), S6/S7/S8 on the board (Alex's Samsung M90SF, trx64uk and C128 with the SDK build). Review fixes 12-07: `PictureEnv::edid_id` moved to the end of the struct; with no EDID (`g_no_edid` or `g_edid_id == 0`) a start that changes the picture asks as before (D5: "No EDID: as today"), no hint, nothing stored;
+  `seen_store` skips a core with no settings path (no notice). Known and harmless: a full extra list (`EXTRA_MAX`) or Auto Save Config Off/Ask can drop the stored confirmation silently, the start then asks again.
+  Not run: the render bench (calls `ui_picture_question` with the old 3 arguments, default 0). The other units: see the status line.

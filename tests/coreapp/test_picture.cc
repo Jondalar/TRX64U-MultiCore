@@ -487,6 +487,7 @@ static PictureEnv vic_env_50only(int sys)
 {
     PictureEnv env;
     memset(&env, 0, sizeof(env));
+    env.edid_id = 0x5050u;                                      // a valid EDID was read (its fingerprint is not 0)
     env.mask = (uint16_t)((1u << 0) | (1u << 1) | (1u << 2));
     env.native = (uint16_t)(1u << 1);
     env.gateware = true; env.vic_scale = true; env.sys = sys;
@@ -680,6 +681,20 @@ static void start_and_person()
         video_current = video_pack(VID_SYS_NTSC60, VID_HDMI_1080P);
         boot_apply_settings(&r3.c, true);
         CHECK(!picture_confirm_pending());
+    }
+    {   // D5: no EDID from the screen: the start asks as before, without the hint, and a key stores nothing
+        PictureEnv e3;
+        memset(&e3, 0, sizeof(e3));
+        e3.mask = EDID_LIST_NONE; e3.no_edid = true; e3.gateware = true; e3.vic_scale = true; e3.sys = VID_SYS_PAL50;
+        Rig r4(&d, 0, "/usb0/cores/z.cfg", &e3);
+        r4.st->set(picture_index(&r4.ext), 3);
+        video_current = video_pack(VID_SYS_NTSC60, VID_HDMI_1080P);
+        boot_apply_settings(&r4.c, true);
+        CHECK(picture_confirm_pending());
+        CHECK_EQ(picture_confirm_hint_hz(), 0);
+        picture_confirm_key();
+        char v4[80];
+        CHECK(!r4.st->extra_get("Seen EDID", v4, sizeof(v4)));
     }
 }
 

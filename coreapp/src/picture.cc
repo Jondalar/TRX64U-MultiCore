@@ -454,7 +454,7 @@ bool picture_screen_confirmed(Settings *st, int hz)
 static void seen_store(Settings *st, int hz)
 {
     char v[80], t[16], nv[80];
-    if (!st || !g_edid_id || picture_screen_confirmed(st, hz)) {
+    if (!st || !st->has_path() || !g_edid_id || picture_screen_confirmed(st, hz)) {     // no settings file: nothing to keep, and extra_set would raise a notice
         return;
     }
     if (!st->extra_get(SEEN_KEY, v, sizeof(v))) {
@@ -628,10 +628,12 @@ void picture_apply(CoreCtx *c, int value)
     }
     c->video->set_machine_sys(g_msys);
     c->video->set_mode(p.hdmi, p.sys);
-    if (changed && g_auto) {                       // T288 D5: the settings of a start are no person's change: ask only when the EDID names no row of the family now running and this screen did not keep it before
-        int hz = hint_hz_for(p.sys);
-        if (!hz || picture_screen_confirmed(c->settings, hz)) {
-            changed = false;
+    if (changed && g_auto) {                       // T288 D5: the settings of a start are no person's change: a screen with no EDID asks as before; a screen with an EDID asks only when it names no row of the family now running and did not keep it before
+        if (!g_no_edid && g_edid_id) {             // no EDID from the screen: it asks as before (no hint, nothing stored)
+            int hz = hint_hz_for(p.sys);
+            if (!hz || picture_screen_confirmed(c->settings, hz)) {
+                changed = false;
+            }
         }
     }
     if (changed) {                                 // Q7 (every change - menu, REST, web - asks; run.cc shows the question with the menu closed too): any key keeps it, else the previous mode and the previous item come back
