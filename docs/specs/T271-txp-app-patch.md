@@ -1,6 +1,6 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** BUILT, merged (D1-D19 on 2026-12-03; D20, D21 with #240 on 2026-12-04); board S3 pass 2026-12-03; open: board S4 (countdown, after its fix) and S6.
+**Status:** BUILT, merged (D1-D19 on 2026-12-03; D20, D21 with #240 on 2026-12-04); board S3 pass 2026-12-03, S4 and S6 pass 2026-12-07; open: Alex confirms the build-time choices (2), (3) and the "Patch" badge (§5).
 Earlier: BUILDING (2026-12-03, branch `t271-txp`); decided 2026-11-29 / 2026-12-02 (D1-D19, #196 worked in); Jusii delivered a real `.txp` the same day. Alex 2026-12-03 (translated): "T271 is done from Jusii's side. Read the issue and then we build, please."
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
@@ -304,3 +304,11 @@ Decided with Alex, 2026-12-02 ("Ja"):
   Fix: `hc_entry_start_config` decides from the files as they are now when the rows know nothing (registry read again, `hc_is_full`, `hc_bitsha_now`, `txp_fits`: the same checks as `hc_patch_prepare`); the main loop forgets the patch registry when the card or the media list changed (`status_media_changed`, `hostui.cc`). S5/S8 keep their answers (a default that does not fit or is gone starts plain: `test_txp_host`).
   Proof: unit `test_txp_host` (registry read without the card, entry unknown: the countdown's config is `@good.txp`; red before the fix: 3 failed, green after); emulator `tests/hostapp/emu_t271_auto.sh` (countdown starts "with the patch", RETURN on the row starts plain). Not reproduced in the emulator: the emulated card is there from the first frame and a small entry is checked before the countdown ends, so the emulator scenario passed before the fix as well; the late card and the slow check of a real firmware are what the unit builds. Board step to repeat: S4.
   **Key change (Alex, 2026-12-03, translated: "D auto should become A auto"):** the key that sets the auto entry / auto config is A (F5 editor, Config overlay; T209 D22), `host_core.cc`; manual 3.4.1, 4.11, 6.2, 13.6.3, 15; render bench and emulator scripts follow.
+- **Board (Alex, 2026-12-07):** "S4 works, S6 works too" (translated). S4 (the countdown boots the patch default) and S6 (the ESP32
+  question) pass on the board. All scenarios have their proof. Open before DONE: Alex confirms the build-time choices (2) and (3) above
+  and (b) the "Patch" badge.
+- **Wiki (2026-12-07, Alex: a page "how to build a patch .txp"):** the page "How to build a patch (.txp)" for outside authors, written from
+  `tools/txp_pack.py` and `host/app/lib/txp*.cc`, `host_core_txp*.cc` (the packer run on the test data of `tests/hostapp/mktxptest.py`).
+  Found while writing it, the code is right and this spec is silent: `--esp-tested` defaults to `--esp-version`; `esp_version` takes a `V`/`v`
+  prefix; the host reads at most 4 `bits` entries and 40 manifest values; `author` is optional for the host, required by the packer;
+  `esp_tested` is shown only in the ESP32 question.
