@@ -573,9 +573,11 @@ static void question_hint()
 {
     char b[300];
     picmodes_confirm_hint(8, "1280 x 720, 50.0 Hz", "1920 x 1080, 50.0 Hz", 50, b, sizeof(b));
-    CHECK_STR(b, "1280 x 720, 50.0 Hz\nYour screen's EDID does not report 50 Hz - do you see the picture?\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
+    CHECK_STR(b, "1280 x 720, 50.0 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
+    picmodes_confirm_hint(8, "1280 x 720, 50.1 Hz", "1920 x 1080, 59.8 Hz", 50, b, sizeof(b), true);       // T288 D6: the VIC path keeps the family
+    CHECK_STR(b, "1280 x 720, 50.1 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s the previous resolution comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_hint_text(60, b, sizeof(b));
-    CHECK_STR(b, "Your screen's EDID does not report 60 Hz - do you see the picture?");
+    CHECK_STR(b, "Your screen does not list 60 Hz - it may still work. Do you see the picture?");
     picmodes_hint_text(0, b, sizeof(b));
     CHECK_STR(b, "");
 
@@ -590,7 +592,7 @@ static void question_hint()
         char nw[48], pv[48];
         picture_confirm_names(nw, sizeof(nw), pv, sizeof(pv));
         picmodes_confirm_hint(8, nw, pv, picture_confirm_hint_hz(), b, sizeof(b));
-        CHECK(strstr(b, "Your screen's EDID does not report 50 Hz - do you see the picture?"));
+        CHECK(strstr(b, "Your screen does not list 50 Hz - it may still work. Do you see the picture?"));
         CHECK(strstr(b, "1280 x 720, 50."));
         picture_confirm_key();
         CHECK(!picture_confirm_pending() && picture_confirm_hint_hz() == 0);

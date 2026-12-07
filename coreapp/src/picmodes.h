@@ -47,8 +47,9 @@ void picmodes_info(const PictureModes *pm, char *out, int n);
 // The confirm question's body: the mode that came up, the seconds, the mode that comes back, the keys.
 void picmodes_confirm(int left_s, const char *now, const char *prev, char *out, int n);
 // T288 D2: the same with the hint line under the mode that came up; `hint_hz` 50 or 60 names the family the screen's EDID does not report, 0: no hint (the text of picmodes_confirm).
-void picmodes_confirm_hint(int left_s, const char *now, const char *prev, int hint_hz, char *out, int n);
-// The hint line alone ("Your screen's EDID does not report 50 Hz - do you see the picture?"), empty for hint_hz 0.
+// `keeps_family` (T288 D6): the VIC path, where the timeout brings back the previous resolution but not its rate: the text says so.
+void picmodes_confirm_hint(int left_s, const char *now, const char *prev, int hint_hz, char *out, int n, bool keeps_family = false);
+// The hint line alone ("Your screen does not list 50 Hz - it may still work. Do you see the picture?", T288 D6), empty for hint_hz 0.
 void picmodes_hint_text(int hint_hz, char *out, int n);
 // The keys line of the question (the key bar under the question shows the same, not the page's keys).
 const char *picmodes_confirm_keys(void);

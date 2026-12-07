@@ -48,7 +48,7 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
 
 - **D1 (Alex, 2026-12-07).** For 0.3.0 the page shows the rate that runs (50 Hz), not 59 or 60 Hz.
 - **D2 (Alex, 2026-12-07).** The hint goes into the existing question whether the picture is seen: "Your screen's EDID does not report 50 Hz -
-  do you see the picture?" (wording to be checked by the UX review). No automatic switch to PAL-60, no warning elsewhere.
+  do you see the picture?" (wording replaced by D6). No automatic switch to PAL-60, no warning elsewhere.
 - **D3 (Alex, 2026-12-07).** 0.4.0: the onboarding wizard lets the user set the behaviour.
 
 - **D4 (coordinator, 2026-12-07, from Alex's "a hint ... is enough then").** On the VIC path the question's timeout ("the previous mode comes back")
@@ -62,6 +62,11 @@ sees something is enough then ... For 0.4.0 an onboarding wizard is planned, the
   start where the family already matched. Decision, from Alex's "comes at every reset and restart ... wrong too" (2026-12-06) and D2: at a core
   start the question comes only when the EDID names no row of the family that now runs and this screen (EDID checksum) has not confirmed that
   family before; a kept picture stores the confirmation in the core's settings. A change the person makes keeps asking (Q7). Scenarios S8, S9.
+
+- **D6 (Alex, 2026-12-07: "Jo dann B").** The hint reads "Your screen does not list 50 Hz - it may still work. Do you see the picture?" (60 Hz
+  likewise), the UX review's wording (it found "EDID" a term a person does not know). Coordinator, from the UX review's truthfulness finding: on the
+  VIC path the timeout line says "In N s the previous resolution comes back." instead of naming the previous mode with its rate, which cannot come
+  back there (D4); the REST/uic question says the same (`picture_confirm_keeps_family`).
 
 ## §4 Out
 

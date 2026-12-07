@@ -159,15 +159,19 @@ void picmodes_hint_text(int hint_hz, char *out, int n)
         }
         return;
     }
-    snprintf(out, n, "Your screen's EDID does not report %d Hz - do you see the picture?", hint_hz);
+    snprintf(out, n, "Your screen does not list %d Hz - it may still work. Do you see the picture?", hint_hz);   // T288 D6 (Alex): option B
 }
 
-void picmodes_confirm_hint(int left_s, const char *now, const char *prev, int hint_hz, char *out, int n)
+void picmodes_confirm_hint(int left_s, const char *now, const char *prev, int hint_hz, char *out, int n, bool keeps_family)
 {
     char h[96];
     picmodes_hint_text(hint_hz, h, sizeof(h));
     if (!h[0]) {
         snprintf(out, n, "%s\nIn %d s %s comes back.\n\n%s", now, left_s, prev, picmodes_confirm_keys());
+        return;
+    }
+    if (keeps_family) {      // T288 D6: on the VIC path the timeout cannot leave the System Mode's family (D4): only the resolution comes back
+        snprintf(out, n, "%s\n%s\nIn %d s the previous resolution comes back.\n\n%s", now, h, left_s, picmodes_confirm_keys());
         return;
     }
     snprintf(out, n, "%s\n%s\nIn %d s %s comes back.\n\n%s", now, h, left_s, prev, picmodes_confirm_keys());

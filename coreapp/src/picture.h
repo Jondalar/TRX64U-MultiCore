@@ -102,6 +102,7 @@ uint32_t picture_edid_id(const uint8_t *edid, int len);
 void picture_auto(bool on);
 bool picture_screen_confirmed(Settings *st, int hz);
 int picture_confirm_hint_hz(void);                                  // T288 D2: 50 or 60 when the question up asks about a family the screen's EDID does not report, else 0
+bool picture_confirm_keeps_family(void);                            // T288 D6: true on the VIC path: the timeout brings back the resolution, not the rate
 void picture_confirm_names(char *now, int nn, char *prev, int pn);   // T187 D5: "1280 x 720, 50.0 Hz" (the mode that came up) and the mode that comes back
 const char *picture_take_result(void);   // T187 D4: the chip text once the question ended (kept / back to ...), null when there is none; read once
 void picture_confirm_revert();  // the previous mode comes back now (the answer "no" of the service)

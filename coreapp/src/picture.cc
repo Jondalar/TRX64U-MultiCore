@@ -471,6 +471,11 @@ static void seen_store(Settings *st, int hz)
 
 void picture_auto(bool on) { g_auto = on; }
 
+bool picture_confirm_keeps_family()   // T288 D6: the VIC path runs the System Mode's family whatever the timeout asks for
+{
+    return g_vic_scale;
+}
+
 int picture_confirm_hint_hz(void)
 {
     return g_cf.active ? g_cf.hint_hz : 0;
