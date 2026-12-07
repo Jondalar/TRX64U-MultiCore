@@ -1590,4 +1590,6 @@ makes the machine's frame exactly the 312-line raster of `vc20_video` (71/252 of
 - D35: A1200 with Analogue out = RGB, a busy demo for a minute: no stripes or "weird lines" on HDMI: pass.
 - D40: the A500 the same: pass.
 - D39: Atari 800 XL at Video standard NTSC: the picture is centred, the STARLANCE logo on top not cut: pass.
+- Rick (2026-12-07, chat, Alex asked whether A/V out is good enough to go out): "Yes! There's no good reason to not release it, that I
+  can think of." His go for 0.3.0 on the analogue side; D38 itself was not named.
 - Open: D38 (Auto in colour at 60 Hz for Atari, ColecoVision, Defender, TI-99) on Rick's 1702.
