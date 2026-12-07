@@ -82,3 +82,8 @@ next release: "Then do that for Kawari. And trx64g is out from now on."
   pre-release's `SHA256SUMS`; its `trex_crt.u2a` is still `4992891b…3c76`, the trx64u pin's, so no U2A line. `python3 ci/test_imports.py`: OK (7 tests).
 
 - **DONE (2026-12-07, spec sweep).** Alex: "Räum mal die Specs auf .. furchtbar, das ist doch im leben nicht alles offen" (translated: "tidy up the specs .. terrible, surely not all of that is open"). The feature is in 0.3.0-rc3 and in use (Alex 11-15 and 11-18: shipped = done). Open when closed: Merged #239; S1, S2 proven 12-04; D4 pin Kawari v0.2.2 (12-05); open: board S5.
+- 2026-12-07: the pin moves to `uk-v0.3.0-18f787fa` (Kawari release v0.3.0 on `18f787f`, bitstream `c64uk-778beda1d4d81465`): `trx64uk.cor`
+  3,668,602 bytes, SHA-256 `3bf4162e2d86bd209967269635a37cc30937a881bf82e4740bc24e625fd56a49`, the same in the Kawari release and in the builds
+  repository's pre-release (read 2026-12-07); its `trex_crt.u2a` is byte for byte the one of the trx64u pin, so the pin still lists no U2A.
+  New since v0.2.2 (Kawari session): the board buttons (left and middle = menu, right = reset; issue #265, T195 as their K6) and CI keys;
+  not tried on a board yet. Alex 2026-12-07: 0.3.0 waits for this tag and trx64u's.
