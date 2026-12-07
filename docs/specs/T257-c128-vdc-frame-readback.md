@@ -8,7 +8,7 @@ Gateware and benches built on `t257-c128-vdc` the same day; the register list fo
 **Depends on:** T113 (the C128 core, D11 interlace), T194 (the 40-column picture), T192 D24 (no new per-core application code).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): faults 9, 10 board open; 5 board: per line now, picture still leans; D12 built, Vivado green (WNS +0.389), board open
+Open (one line, as in the TODO table): faults 9, 10 board open; D12 board pass 12-07 (tech-tech straight, fault 5 too); RFO cycles/line not reported
 
 ---
 
@@ -497,3 +497,6 @@ benches only, no RTL change):
 - **Q5** `version` of the VDC is fixed 0 (`c128_x.v:64`): status bits read 8563 R9 (the demo prints "VDC version 1 (8563)"; VICE x128 3.10 reports 8568). Which C128 do we emulate: flat C128 (8563) as now, or C128D/DCR (8568, R37 sync polarity)? The demo only prints the value.
 - **Q6** Fault 5: board and VICE show the same kind of picture; what exactly did you see at 2:50 that was wrong (colours, a part of the picture, the motion)?
 - **Q7** Answered by reading (coordinator, 2026-12-05): the C128 system ROM on the board (`cores/c128/roms/c128.rom`, 73,728 bytes, read only, not copied into the repository) holds the PAL patch list `04 26 07 20 FF` (file offset 0x6336): the PAL KERNAL writes R4 $26 and R7 $20, the values the window (64 lines after the vsync) is placed for. The standard PAL screen stays where it is.
+- **Board (S18, Alex, 2026-12-07):** with `c128.cor` of run 47725711834 (`5f1d4417`, #271 on top of integration with #270 D12), "tech tech
+  geht!" (translated: "the tech-tech works!"): the CREST tech-tech no longer leans. S18's tech-tech half passes, and with it fault 5 ("per line now,
+  picture still leans"). The RFO start screen's cycles-per-line reading (about 63.056) was not reported.
