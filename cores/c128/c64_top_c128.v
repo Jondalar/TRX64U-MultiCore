@@ -739,7 +739,8 @@ assign sb_cpu_rdy = cpu_rdy;
 assign sb_cpu_bus = !reu_dma_active && !ext_dma_cyc;
 
 // a read of a CPU held by RDY (pause, cartridge wait) does not happen on the
-// bus for ext_io; one held by BA does (the arbiter maps no I/O for it)
+// bus for ext_io; one held by BA does in the cycles of AEC high (the arbiter maps
+// no I/O once AEC is low). The CIAs see no held read at all (T170 F2, cpu_rep).
 wire io_ext_sel, io_dbg_sel;
 assign ext_dbg_we = io_dbg_sel && ext_io_we && cpu_rdy && !reu_dma_active && !ext_dma_cyc;
 assign ext_io_sel = io_ext_sel && (cpu_rdy || ext_io_we || reu_dma_active || ext_dma_cyc);
@@ -896,11 +897,12 @@ always @(posedge clk) begin
   else if (vic_phi2_n && !vic_stall && pk_ok) pk_g <= 1'b0;
 end
 wire pk_c2 = addr_a[8];
-// T170 F2: a read the CPU repeats because RDY is low (the VIC's BA window, three cycles of AEC high before it lets go of the bus) must not reach a CIA: the first of the repeats
-// clears the ICR, the read that completes after the stall sees no flag. The KERNAL's fast serial polls `LDA $DC0D / AND #$08` for the SDR flag; one byte in about 800 lost it
-// (the load stops: the C128 waits for a flag that is gone, the drive for the next CLK edge). A write goes through as it was.
-wire cpu_rep  = !cpu_rdy && !z80_act && !cia1_we_a;      // the Z80's own accesses (z80_act holds the 8502 in RDY too) are not repeats
-wire cpu_rep2 = !cpu_rdy && !z80_act && !cia2_we_a;
+// T170 F2: a read the CPU repeats because RDY is low does not reach a CIA. In the VIC's BA window the repeats in the three cycles of AEC high cleared the ICR, and the
+// read that completes after the stall saw no flag. The KERNAL's fast serial polls `LDA $DC0D / AND #$08` for the SDR flag; in the bench the load stopped after 262 to
+// 1,063 bytes (the C128 waits for a flag that is gone, the drive for the next CLK edge). This deliberately differs from the real bus, where those repeats are on the bus
+// with AEC high; why the real machine does not lose the flag is not measured. A write goes through as it was; a DMA read (the app's window, the REU) is not a repeat.
+wire cpu_rep  = !cpu_rdy && !z80_act && !ext_dma_cyc && !reu_dma_active && !cia1_we_a;   // the Z80's own accesses (z80_act holds the 8502 in RDY too) are not repeats
+wire cpu_rep2 = !cpu_rdy && !z80_act && !ext_dma_cyc && !reu_dma_active && !cia2_we_a;
 assign cia1_cen  = pk_g ? pk_c2 : (cia1_cen_a | cpu_rep);
 assign cia2_cen  = pk_g ? !pk_c2 : (cia2_cen_a | cpu_rep2);
 assign cia1_we   = pk_g ? we_a : cia1_we_a;
