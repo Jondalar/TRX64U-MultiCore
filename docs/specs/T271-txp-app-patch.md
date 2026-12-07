@@ -1,6 +1,7 @@
 # T271 — A `.txp` app patch (a vendor firmware's application without its bitstream) starts from the boot menu as an option of the core whose bitstream it names
 
-**Status:** BUILDING (2026-12-03, branch `t271-txp`); decided 2026-11-29 / 2026-12-02 (D1-D19, #196 worked in); Jusii delivered a real `.txp` the same day. Alex 2026-12-03 (translated): "T271 is done from Jusii's side. Read the issue and then we build, please."
+**Status:** BUILT, merged (D1-D19 on 2026-12-03; D20, D21 with #240 on 2026-12-04); board S3 pass 2026-12-03; open: board S4 (countdown, after its fix) and S6.
+Earlier: BUILDING (2026-12-03, branch `t271-txp`); decided 2026-11-29 / 2026-12-02 (D1-D19, #196 worked in); Jusii delivered a real `.txp` the same day. Alex 2026-12-03 (translated): "T271 is done from Jusii's side. Read the issue and then we build, please."
 **Repo:** TRX64U-MultiCore — the host app (boot menu, file browser, the start path of a full firmware), the file format (a spec page for
 outside authors), tools (a packer and a checker).
 **Number:** T271 (TODO.md table; T270 is the Amiga interlace spec, T272 and T273 are taken).
