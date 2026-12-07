@@ -1,0 +1,25 @@
+Atari 2600 F1/home 0 task:Game reset
+Atari 2600 F1/home 1 task:Game select
+Atari 2600 F1/home 2 task:Reset
+Atari 2600 F1/home 3 media:a2600.cartridge.image
+Atari 2600 F1/home 4 fixed:10:Save as config...
+Atari 2600 F1/home 5 fixed:11:Load config...
+Atari 2600 F5/settings 0 set:Color
+Atari 2600 F5/settings 1 set:Left difficulty
+Atari 2600 F5/settings 2 set:Right difficulty
+Atari 2600 F5/settings 3 set:Controllers
+Atari 2600 F5/input 0 set:Joystick ports
+Atari 2600 F8/expert 0 fixed:13:Actions
+Atari 2600 F8/expert 1 fixed:6:Restart core
+Atari 2600 F8/expert 2 fixed:7:Return to host menu
+Atari 2600 F8/expert 3 fixed:13:Network
+Atari 2600 F8/expert 4 fixed:9:WiFi
+Atari 2600 F8/expert 5 fixed:13:Support
+Atari 2600 F8/expert 6 fixed:8:Bug report
+Atari 2600 F8/expert 7 fixed:17:Keys and help
+Atari 2600 F8/expert 8 fixed:13:Reset
+Atari 2600 F8/expert 9 fixed:5:Reset to host defaults
+Atari 2600 F8/expert 10 fixed:13:Status
+Atari 2600 F8/expert 11 info:Build
+Atari 2600 F8/expert 12 info:ROMs
+Atari 2600 F8/expert 13 info:Libraries

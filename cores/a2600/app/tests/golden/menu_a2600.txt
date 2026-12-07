@@ -1,0 +1,40 @@
+core 2600 Atari 2600
+area F1 Home
+  tab 1 Home
+    task Game reset (closes the menu)
+    task Game select (closes the menu)
+    task Reset (closes the menu)
+    media Cartridge
+    fixed Save as config...
+    fixed Load config...
+  tab 0 Drive (a page)
+area F3 Library
+  tab 1 Browse
+    browser Browse
+      filetype .a26: Run
+      filetype .bin: Run
+      filetype .zip: Run
+area F5 2600
+  tab 1 2600
+    setting Color = Color | Black and white (default Color, live)
+    setting Left difficulty = A | B (default A, live)
+    setting Right difficulty = A | B (default A, live)
+    setting Controllers = Joystick | Paddles (default Joystick, live)
+  tab 2 Input
+    setting Joystick ports = Normal | Swapped (default Normal, live)
+area F8 System (shifted)
+  tab 1 System
+    heading Actions
+    fixed Restart core
+    fixed Return to host menu
+    heading Network
+    fixed WiFi
+    heading Support
+    fixed Bug report
+    fixed Keys and help
+    heading Reset
+    fixed Reset to host defaults
+    heading Status
+    info Build
+    info ROMs
+    info Libraries

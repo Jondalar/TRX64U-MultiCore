@@ -55,6 +55,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
 | Atari 800 XL | `cores/atari800/roms/` | `ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 | Both |
 | NES | - | none | Nothing |
+| Atari 2600 | - | none | Nothing |
 | Apple IIe | `cores/apple2/roms/` | `apple2e.rom` 16,384; `apple2e-video.rom` 8,192; `diskii.rom` 256 | The first two; the third for any floppy |
 | ColecoVision | `cores/coleco/roms/` | `coleco.rom` 8,192 (also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) | The BIOS |
 | Defender | `cores/defender/roms/` | `defender.rom` 36,864 (the MiSTer MRA image, made from your own MAME set) | The one file |

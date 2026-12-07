@@ -1,0 +1,13 @@
+# Atari 2600 full bitstream. The machine is the same layer2_a2600 the partial recipe builds.
+# core_sources.tcl stays, so a published host checkpoint can route the partition again.
+# This file is the only descriptor (LARGE core, no DFX lane): cores/a2600/mono/build_mono.tcl.
+id           = "a2600"
+name         = "Atari 2600"
+version      = "0.0.1"
+contract     = 2
+app          = "blueprint"     # the generic core application; the 2600's record is a2600_desc: its own app cores/a2600/app (T239.5)
+order        = 22
+delivery     = "cfw"
+experimental = true
+mono_env     = ["TRX_FEATURES=jtag"]
+sources      = ["cores/a2600", ":(exclude)cores/a2600/sim"]

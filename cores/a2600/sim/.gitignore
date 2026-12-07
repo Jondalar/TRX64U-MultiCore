@@ -1,0 +1,6 @@
+build/
+xsimlib/
+*.log
+*.jou
+rom.hex
+ports.vh

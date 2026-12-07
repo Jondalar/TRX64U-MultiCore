@@ -1,0 +1,26 @@
+# TOML B of the Atari 2600's app: what its own app is linked from. The app is built from the SDK
+# package alone (tools/sdk_core_app.sh, ci/trxapps.sh). The base's own tools read the same file:
+# tools/app_build.py (the link), tools/libtab.py (the library table), tools/cor_pack.py --sizes
+# and tools/core_toml.py (the switch desc_record).
+[app]
+name = "a2600"
+# D25: the packers put desc.toml into the .cor as record 6 and the app takes the core's data from it
+desc_record = true
+# the symbol of the core's descriptor (the library a2600 below defines it); the core table of this app holds this core only
+desc = "a2600_desc"
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+# host mode register, the five ICAP blocks of the loader, partition and audio_master. No 1541, IEC,
+# cartridge page, ring, DMA window or cmd_if: board.cc runs none of those probes in this app.
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+
+# The core's own code: descriptor and hooks (init, release, register_ops, the mount slot) and zip
+# reading for .zip cartridges. Inflate is the SDK miniz tinfl compiled as a source of this library
+# (T239.3 D60: no TOML B lists a library named miniz). Files are in cores/a2600/app/lib.
+[[library]]
+name = "a2600"
+sources = ["a2600.cc", "a2600_zip.cc", "a2600_tinfl.c"]
+headers = ["a2600_regs.h", "a2600_zip.h", "hk_defaults.h"]
+# T239.5 D4: the tests of the library, by the step of the matrix (units of tests/coreapp/run.sh,
+# built as this app: a2600app). unit = 2, service = 8, ui = 9, api = 10.
+tests = { unit = ["a2600"], service = ["a2600_descgen"], ui = ["a2600_desc", "a2600_hotkeys", "a2600_joyswap", "a2600_keywalk"], api = ["a2600_memops", "a2600_uicover"] }

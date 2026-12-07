@@ -1,0 +1,14 @@
+# The Atari 2600 core of TRX64U-MultiCore as the core application sees it in ue2emu.
+# Registers from cores/a2600/app/gateware.toml.
+name = "a2600"
+id = "2600"                  # layer2_a2600 / a2600_regs.v ID 32'h30303632
+board = "multicore"          # the ICAP loader answers 0x7A: the multicore profile, "Return to host menu"
+
+[regs]
+0x0A0 = 0x01                 # CTRL: b0 HOLD, the machine in reset after power-up
+
+[handover]
+core = "Atari 2600"          # the manifest's name
+id = "a2600"                 # core.toml id
+path = "/Usb0/cores/a2600.cor"
+video = "1080p"

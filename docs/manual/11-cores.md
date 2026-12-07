@@ -395,3 +395,13 @@ Williams Defender (1980) as an arcade core: Dar's machine from the MiSTer Arcade
 11.23.2 Settings (F5), live: tab `Video`: `Flip picture` (`Off`, `On`; the machine's cocktail input). Tab `Input` (11.1.12a): `Pad map` (`Default`, `Custom`), `Map buttons, pad 1`, `Map buttons, pad 2`. F1 (Home): `Reset`, `Reload ROM, reset`.
 
 11.23.3 Controls. Keyboard: **SPACE** fire; **A** / **Z** up / down; joystick left / right thrust that way and reverse first when the ship faces the other way; **.** thrust, **,** reverse; **B** smart bomb, **H** hyperspace, **1** / **2** start, **5** or **F7** coin, **F1** advance, **F3** auto up, **F5** high-score reset. USB pads (two players): A fire, RB thrust, B smart bomb, Y hyperspace, LB reverse, Start = start 1, Back = coin, stick or D-pad to move; `Map buttons` changes them.
+
+## 11.24 Atari 2600 (experimental, community core)
+
+11.24.1 The core `a2600` is a port of MiSTle-Dev A2600Nano. It is experimental. It is a large core: starting it IPROGs the FPGA, and `Return to host menu` IPROGs the host back. There is no console BIOS. No cartridge image is shipped.
+
+11.24.2 Media: `.a26`, `.bin` and `.zip` (`Run`). A zip with one cartridge member loads it; several members open a list. Home slot: `Cartridge`. The machine stays held until a cartridge is loaded.
+
+11.24.3 The controllers are the 9-pin ports of the C64 and a USB gamepad (11.1.12). Tab `Input`: `Joystick ports` (`Normal`, `Swapped`). Setting `Controllers` (`Joystick`, `Paddles`; default `Joystick`): `Paddles` is the analog pot path of the 9-pin ports and is not a proven board path. Keyboard while the menu is closed: **W** **A** **S** **D** and **Space** as up, left, down, right and fire on port 1. Console switches on the number keys with no modifier: **1** colour / black-and-white, **3** left difficulty, **5** right difficulty, **7** game select, **9** game reset. Home `Reset` is a cold restart of the core; `Game reset` and `Game select` are the console switches.
+
+11.24.4 The TIA colour lookup is NTSC. A PAL cartridge still draws its own longer frame (~50 Hz) and can play; its hues are the NTSC table. Region, the Video Touch Pad and the driving controller are not in this core.

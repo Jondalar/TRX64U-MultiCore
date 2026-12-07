@@ -1,0 +1,265 @@
+# TOML A of the Atari 2600 core: the gateware's registers as capabilities. tools/rtl_check.py check
+# proves every property against the RTL (the core window: the five cw_* ports of layer2_a2600.v; the
+# host decodes 0x101A0000-0x101AFFFF to them, so the app's register offset is the address minus
+# 0x101A0000). The numbers are cores/a2600/trx/a2600_regs.v. Page 6 (0x101A6000-0x101A6FFF) is
+# forwarded to the host's pixel layer and stays outside this file. desc.toml names a register of
+# this file as "block.property"; tools/descrec.py makes the numbers of them.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "2600"
+block = "ident"
+
+# 000-00B: the ID "2600" (byte 0 first, 32'h30303632), the caps bytes (0xC0: page 6 and RGB565,
+# caps2 0x02: BUILD is there), the layer-2 contract, and the build word (USR_ACCESS)
+[[block]]
+name = "ident"
+module = "a2600_regs"
+owner = "base"
+address = 0x101A0000
+size = 0x0C
+  [[block.property]]
+  name = "id"
+  offset = 0x00
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x04
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x05
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "contract"
+  offset = 0x06
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x08
+  width = 32
+  dir = "r"
+
+# 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears): b7 page flip, b6 frame start
+[[block]]
+name = "irq"
+module = "a2600_regs"
+owner = "base"
+address = 0x101A0010
+size = 0x05
+  [[block.property]]
+  name = "irq_en"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "irq_cause"
+  offset = 0x04
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "vsync"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "flip"
+    shift = 7
+    bits = 1
+
+# 030-035: picture geometry. PIX_W 160, BUF_LINES 342, FRAME_LINES the rows stored in the newest frame
+[[block]]
+name = "geom"
+module = "a2600_regs"
+owner = "base"
+address = 0x101A0030
+size = 0x06
+  [[block.property]]
+  name = "pix_w"
+  offset = 0x00
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "buf_lines"
+  offset = 0x02
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "frame_lines"
+  offset = 0x04
+  width = 16
+  dir = "r"
+
+# 0A0 CTRL b0 hold; 0A4 STATUS b0 held (the hold bit read back)
+[[block]]
+name = "machine"
+module = "a2600_regs"
+owner = "core"
+address = 0x101A00A0
+size = 0x05
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "status"
+  offset = 0x04
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "held"
+    shift = 0
+    bits = 1
+
+# 0B0-0B6: 32 KiB cart RAM window. addr is 15 bits, data writes one byte and adds 1 while held, size is 17 bits
+[[block]]
+name = "cart"
+module = "a2600_regs"
+owner = "core"
+address = 0x101A00B0
+size = 0x07
+  [[block.property]]
+  name = "addr"
+  offset = 0x00
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "data"
+  offset = 0x02
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "size"
+  offset = 0x04
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "size_hi"
+  offset = 0x06
+  width = 8
+  dir = "rw"
+
+# 0C0-0CB: the picture's frame buffers. fb_base and fb_stride reset to the host's REU block, four buffers 1 MB apart
+[[block]]
+name = "video"
+module = "a2600_regs"
+owner = "core"
+address = 0x101A00C0
+size = 0x0C
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x00
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x01
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x02
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x04
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01D00000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x08
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000
+
+# 0D0-0D7: console switches and the four pot position bytes
+[[block]]
+name = "console"
+module = "a2600_regs"
+owner = "core"
+address = 0x101A00D0
+size = 0x08
+  [[block.property]]
+  name = "toggles"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "color"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "diff_l"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "diff_r"
+    shift = 2
+    bits = 1
+  [[block.property]]
+  name = "pulse"
+  offset = 0x01
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "select"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "joy_swap"
+  offset = 0x02
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "swap"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "paddle"
+  offset = 0x03
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "mode"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "pot0"
+  offset = 0x04
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "pot1"
+  offset = 0x05
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "pot2"
+  offset = 0x06
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "pot3"
+  offset = 0x07
+  width = 8
+  dir = "r"

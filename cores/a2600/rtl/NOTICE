@@ -1,0 +1,19 @@
+Vendored from A2600Nano commit fbc50ec46b75e86e79df7e8846025a616446abd5
+(https://github.com/MiSTle-Dev/A2600Nano), checked by rtl/SHA256SUMS.
+The repository is GPL-3.0. Files under rtl/ are unmodified.
+
+Included because A6507 instantiates it: rtl/t65/. T65's own header is a
+permissive grant (retain the copyright notice), not the GPL text. The
+bitstream has to satisfy that grant and GPL-3.0.
+
+detect2600.sv has no file-level grant. It is part of the GPL-3.0 tree.
+A CRC helper at the bottom carries the Easics notice (use without
+restriction if the notice stays). video_stabilize.sv is read by
+core_sources.tcl and measures the frame the writer stores. dac.vhd is
+read by the recipe and not instantiated.
+
+No Gowin primitive is in the vendored machine. Cart RAM is inferred in
+trx/a2600_machine.vhd. HDMI, SD, OSD, DualShock and the Tang tops are
+not copied. No cartridge image is copied.
+
+trx/ is written for this port and is GPL-3.0-or-later.
