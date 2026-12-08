@@ -193,8 +193,23 @@ static const Want want[] = {
     { "CURSOR DOWN", 0x51, 0, 2, 4 }, { "CURSOR LEFT", 0x50, 0, 2, 5 }, { "CURSOR RIGHT", 0x4F, 0, 2, 6 }, { "NO SCROLL", 0x48, 0, 2, 7 },
 };
 
+// T289: VICE's file name of a ROM is in the row of its role
+static bool vice_name(const CoreDesc &d, const char *role, const char *name)
+{
+    for (int i = 0; i < d.nroms; i++)
+        if (!strcmp(d.roms[i].role, role))
+            for (int k = 0; k < ROM_NAMES_MAX && d.roms[i].names[k]; k++)
+                if (!strcmp(d.roms[i].names[k], name)) return true;
+    return false;
+}
+
 int main()
 {
+    CHECK(vice_name(c128_desc, "1541 drive", "dos1541ii-251968-03.bin"));
+    CHECK(vice_name(c128_desc, "1581 drive", "dos1581-318045-02.bin"));
+    CHECK(vice_name(c128_desc, "1571 drive", "dos1571-310654-05.bin"));
+    CHECK(vice_name(c128_desc, "1571 drive", "1571.310654-05.bin"));
+
     OpResult res;
 
     // ---- the start: the image goes to the window at 0x00C00000 and nowhere else, the cache is flushed after the last byte, the machine is

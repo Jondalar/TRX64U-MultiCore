@@ -39,9 +39,8 @@ Parts:
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-08):** every Commodore core accepts VICE's file name for each ROM it loads, always. The names VICE 3.10 ships
-  (`share/vice/<machine>/`) are the reference. Other names already in a list stay.
+  (`share/vice/<machine>/`) are the reference. Other names already in a list stay. VICE's names come in addition, never instead: no name leaves a list (Alex, 2026-12-08, translated: "we take VICE's names too, not VICE exclusively, please").
 - **D2:** the C128's 1571 row takes `dos1571-310654-05.bin` (VICE) and `1571.310654-05.bin` (DDT's file, #251).
-  `dos1571-318047-02.bin` leaves the list: 318047 is the part number of the 1571CR ROM of the C128DCR, no `-02` of it exists.
 - **D3:** VICE's 1541-II ROM `dos1541ii-251968-03.bin` joins every 1541 row, VICE's `dos1581-318045-02.bin` every 1581 row,
   VICE's `scpu64` the SuperCPU row.
 
@@ -55,3 +54,6 @@ Parts:
 ## §5 Build
 
 - 2026-12-08: spec, rule in `CLAUDE.md`.
+- 2026-12-08: names added beside the existing ones (none removed): `dos1541ii-251968-03.bin` in every 1541 row (`coreapp/cores/cbm1541_desc.h`, desc.toml of c128, c264, c64scpu, vc20, `RomSpec` tables of c128, c64scpu, vc20, the TRX64U fixed row in `tests/coreapp/gen_romreq.cc` and its 16 copies, `tests/hostapp/golden/roms_record.toml`, `host/app/lib/romreq_table.inc`); `dos1581-318045-02.bin` in the 1581 rows of c128 and c64scpu (desc.toml, `RomSpec`, host table, `cbm1541_desc.h`); c128 1571 row: `dos1571-310654-05.bin`, `1571.310654-05.bin`; c64scpu SuperCPU row: `scpu64`; PET Editor row: `edit-4-80-b-50Hz.901474-04.bin` (the 50 Hz file the model loads, `pet_models.h`).
+- 2026-12-08: `char names[200]` of the `gen_romreq.cc` copies raised to 320 (the PET Editor row outgrew it). One `vice_name` assertion per new name in `test_c128.cc`, `test_c64scpu.cc`, `test_cbm1541.cc` (vc20), `test_c264.cc`.
+- Left out: VIC-20 `kernal.901486-02.bin` (early NTSC KERNAL), C128 international kernals (`kernalde` etc. and `kernal-325172-01`, `kernal-318034-01`), Plus/4 `kernal-318004-01.bin`/`kernal-318005-05.bin` (NTSC/old), PET `edit-4-80-b-50Hz.901474-04_.bin`, `edit-4-40-b-50Hz.ts.bin`, `edit-4-b-noCRTC.901474-02.bin`, `hre-*`.

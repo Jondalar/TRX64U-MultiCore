@@ -1069,9 +1069,9 @@ static const ArgSpec romset_arg[] = { ARG_INT("value", 0, 1) };
 // The system image is the boot0.rom file, or VICE's six files (T258): the parts at their offsets in the image, found by VICE's names.
 static const RomSpec roms[11] = {
     { "C128 system ROM image", { "boot0.rom", "c128.rom", "c128-system.rom", "c128_system.rom", 0 }, { C128_ROM_BYTES, 0 }, true, 0, "c128.put_rom" },
-    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
-    { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
-    { "1571 drive", { "1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-03.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1571", 0 },
+    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", "dos1541ii-251968-03.bin", 0 }, { 16384, 32768, 0 }, false, 0, "c128.put_drive_rom", 0, true },
+    { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", "dos1581-318045-02.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1581", 0 },
+    { "1571 drive", { "1571.rom", "1571.bin", "dos1571.rom", "dos1571", "dos1571-318047-02.bin", "dos1571-310654-05.bin", "1571.310654-05.bin", "dos1571-310654-03.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom1571", 0 },
     { "JiffyDOS 1571 drive", { "jiffydos_1571.bin", "jiffydos_1571.rom", "jiffydos-1571.bin", "jiffydos1571.bin", 0 }, { 32768, 0 }, false, 0, "c128.put_drive_rom_jiffy1571", 0 },
     { "C64 BASIC", { "basic64-901226-01.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x00000 },
     { "C64 KERNAL", { "kernal64-901227-03.bin", 0 }, { 8192, 0 }, false, 0, 0, 0, false, 1, 0x02000 },

@@ -100,9 +100,9 @@ static const FileAction c1581_disk_actions[] = {
 // The drive's ROM is optional: the machine runs without a drive. 16 or 32 KB, the names of the VICE and Gideon sets. It is a shared device ROM
 // (RomSpec::shared): the core's folder first, then <root>/roms where the C64 side keeps it.
 #define CBM1541_ROM \
-    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", 0 }, \
+    { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", "dos1541ii-251968-03.bin", 0 }, \
       { 16384, 32768, 0 }, false, 0, "drive.put_rom", 0, true }
 #define CBM1581_ROM \
-    { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", 0 }, { 32768, 0 }, false, 0, "drive.put_rom1581", 0 }
+    { "1581 drive", { "1581.rom", "1581.bin", "dos1581.rom", "dos1581-318045-02.bin", 0 }, { 32768, 0 }, false, 0, "drive.put_rom1581", 0 }
 
 #endif

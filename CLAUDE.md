@@ -170,7 +170,8 @@ the spec ref and Alex's decision. Every agent brief that touches `coreapp/` or `
 ## ROM names (T289)
 Every Commodore core accepts VICE's file name for each ROM it loads, always (Alex, 2026-12-08, translated: "we support VICE's ROM
 names, please. Always. Because that is what the C= fans have and know."). A new or changed ROM row takes the name VICE ships
-(`share/vice/<machine>/`, `DRIVES/`) beside its other names.
+(`share/vice/<machine>/`, `DRIVES/`) beside its other names: VICE's names come in addition, never instead (Alex, 2026-12-08,
+translated: "we take VICE's names too, not VICE exclusively").
 
 ## Where things are
 - Who owns which block (host vs core vs Gideon's stock set, and what a vanilla core can be): `docs/layering-map.md`.
