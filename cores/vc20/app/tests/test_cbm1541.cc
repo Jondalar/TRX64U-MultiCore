@@ -267,8 +267,20 @@ static uint16_t crc_ccitt_bits(const uint8_t *p, int n)
     return crc;
 }
 
+// T289: VICE's file name of a ROM is in the row of its role
+static bool vice_name(const CoreDesc &d, const char *role, const char *name)
+{
+    for (int i = 0; i < d.nroms; i++)
+        if (!strcmp(d.roms[i].role, role))
+            for (int k = 0; k < ROM_NAMES_MAX && d.roms[i].names[k]; k++)
+                if (!strcmp(d.roms[i].names[k], name)) return true;
+    return false;
+}
+
 int main()
 {
+    CHECK(vice_name(vc20_desc, "1541 drive", "dos1541ii-251968-03.bin"));
+
     OpResult res;
     const Bytes d64 = make_d64("PLAIN,01");
     const Bytes g64 = make_g64(d64);
