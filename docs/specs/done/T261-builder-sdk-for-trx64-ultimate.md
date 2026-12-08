@@ -238,3 +238,13 @@ Scenario: S6 trx64u.cor from their pre-release
 - Board steps open (theirs): a real 1351 in port 1 (a tester), the USB mouse at sensitivity 1 and the HDMI sound on Alex's screens.
 
 - **DONE (2026-12-07, spec sweep).** Alex: "Räum mal die Specs auf .. furchtbar, das ist doch im leben nicht alles offen" (translated: "tidy up the specs .. terrible, surely not all of that is open"). The feature is in 0.3.0-rc3 and in use (Alex 11-15 and 11-18: shipped = done). Open when closed: Builder fw row live, SDK releases, emu net image proven (D8); trx64u pin fw-main-c82cc631 (12-06); D9 char ROM ok.
+
+### 2026-12-08: the trx64u pin takes `fw-v0.4.0-20e62b36`
+
+- TRX64-Ultimate's session handed over their release v0.4.0 (tag on `20e62b36`, pre-release `fw-v0.4.0-20e62b36`; bitstream
+  `fw-bit-c64u-cbf337714ab13849`, `c64_basic.bit` f43cbc87...172d8f; SDK `sdk-0.6.2-64bc8486` unchanged). New since `fw-main-c82cc631`: the
+  board buttons (T195, as in Kawari) and USB Controller Mode Joystick/Protopad (their U26); both tested in their simulation and emulator, board
+  test open (Alex). Alex 2026-12-07: 0.3.0 waits for this tag and Kawari's (T285).
+- Checked here from the release: `trx64u.cor` sha256 3b3faa45...f98936, 3,929,609 bytes; `trex_crt.u2a` 4992891b...4c353c76, 89,045 bytes
+  (unchanged); both equal `SHA256SUMS` and `manifest.json` (version 0.4.0). `tools/cor_pack.py check` rc 0 (name `TRX64U`, version 0.4.0).
+  `tools/check_public_tree.py --files trx64u.cor`, with and without `--allow-trx`: clean (no window of a private file, T285 D3).
