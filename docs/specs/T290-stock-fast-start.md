@@ -202,3 +202,10 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
   nothing catches a bad application file.
 - **Tests.** Not run: the RISC-V build, `legacy.cc` / `hostui.cc` / `host_core.cc` compile on the board image (no native compile of `legacy.cc` is possible: FreeRTOS and the vendor headers),
   Vivado, the sims.
+
+### 5.9 Coordinator QC (2026-12-10)
+- **Converted stock `.cor` files were left out.** The build patched and armed only `.cfw` files (`!ci.from_cor`, `cfw_is_name`), but the boards' boot menus start
+  Commodore 1.2.1 as a `.cor` (`commodore-121.cor`, the installer's backup; `update_1.2.1.cor`, converted). Now `cfw_vendor()` (`cfw.cc`) decides: every `.cfw`, and a
+  large `.cor` whose manifest origin is foreign or backup (`CfwInfo.cor_origin`, set by `probe_large_cor`). Our own large cores keep their bytes and get no record.
+- **The SHA check of a patched copy.** When the copy in RAM is already patched, the manifest's SHA-256 cannot match it: the stage now reads the file again (checked)
+  instead of hashing the patched bytes and logging a false "differed from its SHA-256".

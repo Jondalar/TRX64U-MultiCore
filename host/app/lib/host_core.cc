@@ -647,7 +647,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         // T290: a stock firmware (.cfw) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285). A direct start
         // (boot.cfg) leaves a persistent record for the next power-on and goes on as always; a menu start arms a one-shot record and has the ESP32 cycle the
         // power (nothing returns when that works). Whatever else starts leaves no record behind. Before the flash lock: the record and the application file are flash writes.
-        if (cfw_is_name(e.path)) {
+        if (cfw_vendor(plan.info)) {
             const char *fw = "";
             if (direct) {
                 if (!legacy_fast_arm(plan, FSR_PERSISTENT, &fw, h.progress, h.ctx)) {

@@ -284,10 +284,10 @@ static const char *sv_why(sv_result_t r, bool cor, bool app)
 // T290 D3: the copy of a stock firmware's bitstream in the flash drive gets dual SPI and the faster configuration clock, and its CRC made right
 // (bitpatch.h); the bytes in RAM are patched in place, so the compare, the write, the stamp's CRC and the fast-start record all see the patched
 // file. The vendor file is not touched, and what is checked against the manifest's SHA-256 is the unpatched read (patching comes after it).
-// Only a bitstream of a .cfw (a stock firmware): the large .cor of our own cores keeps its bytes.
+// Only a vendor firmware (cfw_vendor: a .cfw, or a .cor converted from or backed up as one): our own large cores keep their bytes.
 static uint8_t *patched(const CfwInfo &ci, uint8_t *bit)
 {
-    if (!ci.from_cor) {
+    if (cfw_vendor(ci)) {
         bp_result_t r = bitpatch_fast(bit, ci.bit_len);
         if (r != BP_ALREADY) {
             printf("[host] legacy: bitstream header for the faster configuration: %s\n", bitpatch_result_str(r));
@@ -480,7 +480,9 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             // hash) by reading it twice.
             if (!bit_checked) {
                 bool reread = false;
-                if (ci.from_cor) {
+                if (bit_patched) {
+                    reread = true;                           // T290: the patched copy cannot match the manifest; read it again, checked
+                } else if (ci.from_cor) {
                     sha256_t hb;
                     uint8_t d[32];
                     char hx[65];
@@ -647,7 +649,7 @@ void legacy_jump(const LegacyPlan *p)
 bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx)
 {
     *why = "";
-    if (p.stage_len == 0 || p.stage_len > FSR_APP_MAX || p.flash_addr == 0 || p.info.from_cor) {
+    if (p.stage_len == 0 || p.stage_len > FSR_APP_MAX || p.flash_addr == 0 || !cfw_vendor(p.info)) {
         *why = "nothing a fast start can use is staged";
         return false;
     }

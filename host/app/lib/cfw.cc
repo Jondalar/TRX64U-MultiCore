@@ -328,6 +328,7 @@ static cfw_result_t probe_large_cor(CorSource &src, uint32_t running_idcode, Cfw
     memset(&ci, 0, sizeof(ci));
     ci.file_size = c.file_size;
     ci.from_cor = true;
+    ci.cor_origin = c.origin;
     ci.idcode = id;
     ci.map = ax ? CFW_MAP_IDENTITY : CFW_MAP_GIDEON_BL4;
     ci.bit_off = c.off[COR_PART_FULL];
@@ -536,4 +537,9 @@ void cfw_handover_page(const CfwInfo &ci, const char *path, uint8_t *page, const
         }
     }
     cfw_stage_copy(ci.map, page, 0, plain, CFW_HANDOVER_BYTES);
+}
+
+bool cfw_vendor(const CfwInfo &ci)
+{
+    return !ci.from_cor || ci.cor_origin != COR_ORIGIN_TRX;
 }
