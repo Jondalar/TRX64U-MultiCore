@@ -1857,6 +1857,7 @@ void MenuCtl::begin_pick_list(const char *title, const char *src, const char *op
 {
     pick_ = true;
     pick_dyn_ = true;
+    pl_close_ = false;
     pick_modes_ = pick_sets_ = false;
     pick_task_ = 0;
     pick_set_ = -1;
@@ -2058,6 +2059,7 @@ MenuCtl::Result MenuCtl::pick_list_take()
     OpIn in[2] = { in_int("phase", phase), in_str("answer", value) };
     rc = m_call(c_, op, in, 2, &r);
     if (rc) {
+        pl_close_ = false;
         set_status(r.msg[0] ? r.msg : "failed", true);
         return R_REDRAW;
     }
@@ -2065,9 +2067,14 @@ MenuCtl::Result MenuCtl::pick_list_take()
         return R_REDRAW;
     }
     if (take_screen()) {                                            // T262 D5 finding 15: the operation an ask_list answer calls
+        pl_close_ = false;
         return R_REDRAW;
     }
     set_status(r.msg[0] ? r.msg : "done", false);
+    if (pl_close_) {
+        pl_close_ = false;
+        return R_CLOSE;
+    }
     return R_REDRAW;
 }
 
@@ -2389,6 +2396,7 @@ bool MenuCtl::pick_key(int k, Result *out)
             }
             pick_ = pick_dyn_ = false;
             picklist_free(&pl_);
+            pl_close_ = false;
             set_status("Cancelled", false);
             *out = R_REDRAW;
             return true;
@@ -2396,6 +2404,7 @@ bool MenuCtl::pick_key(int k, Result *out)
         case KEY_BREAK: case KEY_F10: case KEY_SCRLOCK: case KEY_MENU:
             pick_ = pick_dyn_ = false;
             picklist_free(&pl_);
+            pl_close_ = false;
             return false;
         default:
             *out = R_NONE;
@@ -3143,6 +3152,11 @@ MenuCtl::Result MenuCtl::run_action_inner(const FileAction &a, const char *file,
     int rc = m_run_bound(c_, a.op, a.bind, a.nbind, file, &r, ask);
     if (rc) {
         set_status(r.msg[0] ? r.msg : "failed", true);
+        return R_REDRAW;
+    }
+    if (take_prompt()) {                                          // a zip of several cartridges asks which one; the menu stays up until the choice loads
+        chooser_ = false;
+        pl_close_ = menu_action_closes(c_, a);
         return R_REDRAW;
     }
     if (a.show && r.ndata > 0) {                                          // T228 R21: the text the operation returned (SID "Show Info")
