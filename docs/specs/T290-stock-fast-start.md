@@ -121,4 +121,84 @@ Proof: board.
 
 ## §5 Building
 
-(filled in while building)
+Built on `exp-285-bling-delay` 2026-12-10, one commit per step. Nothing is run on the board; the unit tests below ran on the Mac.
+
+### 5.1 Facts read from the code and the files (no comment quoted)
+- **Header walk.** The stock 1.2.1 and Gideon recovery `.bit` files and our own compressed `c64_basic.bit` were walked with a script that follows the packets
+  (type 1 / type 2, register, word count). CRC rule proven on all of them: CRC-32C (reflected 0x82F63B78) over every register write after `CMD RCRC`, each write as its
+  32 data bits then its 5 register bits, LSB first; the register is reset by `CMD RCRC` and after each check word. Both check words of each file reproduce.
+  Stock 1.2.1 header: `BSPI=0x0000000B` before `RCRC`, `COR0=0x02223FE5` after it (inside the CRC).
+- **OSCFSEL** is COR0 bits 22:17. Measured on real bitstreams: 0x00 = CONFIGRATE 3, 0x11 = 16, 0x21 = 33 (the 33 value is in Gideon's recovery build and our T15 run 291
+  bitstream). The host's `pins.xdc` said 16 (its old comment said 33): the host and the stock 1.2.1 both configured at 16 MHz x1. 12.8 Mbit / 16 MHz = 0.80 s, which with
+  about 0.27 s of start-up work is the measured 1.07 s.
+- **BSPI** 0x0000013B = opcode 0x3B, bus width bits 9:8 = 1 (x2). This value is from the register layout (opcode in 7:0, width in 9:8; x1 = 0x0B, so the pattern is
+  confirmed on one end); the build's own header will show the value Vivado writes for SPIx2: check it (`python3 -I` header walk) before the board test.
+- **Readers of the host header.** The boot ROM `flash_axss`, `cfw.cc scan_config`, `flashfw.cc axss_walk`, `tools/trx_pkg.py`, `cor_pack.py host_key_from_bit` walk the
+  packets by header and count; none reads the BSPI value. The host bitstream's BSPI word change breaks none of them.
+- **Flash map** (`flashfw.h`, `w25q_flash.cc`, `docs/c64u-flash-layout.md`): 0x000000-0x1DFFFF host bitstream slot (blank behind the image, enforced by `fw_write`),
+  0x1E0000-0x21EFFF recovery slot, 0x21F000-0x21FFFF the guard record's sector, 0x220000-0x3FFFFF application slot, 0x400000-0xFE7FFF flash drive (FAT12), 0xFE8000-0xFFFFFF
+  config pages (24 sectors, written by the stock firmware's config store: spoken for).
+- **The flash gate** (`host/flash_gate.vhd`, instance with `g_low_limit => 0`, `g_wren_pass => true`) lets WREN, page program and status reads through at every
+  address: the boot ROM can program the used word of a one-shot.
+
+### 5.2 D2 host bitstream (item 1)
+`host/pins.xdc`: `CONFIG_MODE SPIx2`, `BITSTREAM.CONFIG.SPI_BUSWIDTH 2`, `CONFIGRATE 33`. Why 33 and not more: the justification is in the XDC comment (master CCLK
+tolerance, flash clock-to-output, half-period budget; only 33 fits the paper budget with the assumed tolerance, the tolerance figure itself is to be read in DS181).
+Host configuration time: 12.8 Mbit / (2 x 33 MHz) = 0.19 s of data against 0.80 s. `tools/host_pin.sh --update` run.
+
+### 5.3 D4 BLING_LED silent (item 2)
+`host/top.v`: `BLING_LED` follows `bl_led_gated = bl_app_en & bl_led_frame`. `bl_app_en` is set by a write of 0xB1 to IO window byte 0x9FF of the bling board
+(`U2P_IO_BASE + 0x09FF`), any other value clears it, power-on 0. The JTAG register 0x100070 stays: [1:0] 0 = as the application enables (silent until then), 1 = frames
+whatever the application says, 2 = high, 3 = bit 4. The 0x100071 recorder clear stays. The application (`blingled.cc`) enables it once the menu loop runs and before it
+starts one of our own cores. A direct start of a stock firmware never reaches either, so the host stays silent through its whole direct path as well.
+
+### 5.4 D3 patched flash copy (item 3)
+`host/app/lib/bitpatch.cc`: dual SPI and OSCFSEL 0x21 patched in the RAM copy of a `.cfw` bitstream, CRC check words recomputed. Order in `legacy_stage`: read, SHA-256 check
+against the manifest (a `.cor` only, and a `.cor` is not patched), then patch, then compare / write / stamp CRC all on the patched bytes. The patch refuses (leaves the bytes) when
+the stream's own check words do not reproduce, when it has no sync, BSPI, COR0 or no check word after COR0, or is cut. The stamp prefix of a `.cfw` is now `cfw3|`, so an
+old unpatched copy is written again. Real-data proof (by hand, results not stored in the repository): the stock 1.2.1 `.bit` and Gideon's recovery `.bit` patched with the
+test binary's `--real` mode, then walked with the independent script: both check words right, 7 bytes and 2 bytes changed. Our own older compressed `c64_basic.bit` has no BSPI write
+and is refused as designed.
+The staged application is written as `/Flash/legacy/fullcore.app` (one run of clusters, `f_expand`, compared and written only when it differs): the staged image under the
+address map, 128-byte padded, which the boot ROM copies to 0x30000 as it is.
+
+### 5.5 D1/D5 record place and format (item 4)
+Place: **0x21F800-0x21FFFF, the second half of the guard record's sector** (`FSR_ADDR`, `faststart_rec.h`). Evidence, from code: the guard record is the 16 bytes at 0x21F000
+(`fw_write_record`, `record_read` in `bootrom.c`, `guard.cc`, `hostrecovery`); the readers read the first page only (`fw_read_record` reads page 0, the boot ROM reads 16 bytes,
+the recovery program one page); nothing else in `host/`, `tools/`, `ci/` or `tests/` addresses 0x21F100-0x21FFFF. The sector today holds the 16-byte guard record and
+the rest erased (0xFF), owned by the guard writer by convention only (its test asserts bytes 16 and 4095 are 0xFF after `fw_write_record` on a blank flash: still true).
+**This is a decision, not a proof of "unused"**: the guard writer erases the whole sector and so deletes the record (the host application writes it again at the next start),
+and the record writer erases the sector and writes the guard's first half back (power cut in that window: the guard record is missing, the boot ROM then starts the
+application without the CRC check, as it does with no record; tested by `test_faststart_flash`). The alternatives and why not: the last sector of the bitstream slot
+(0x1DF000: needs `FW_BIT_SLOT` and ten tests and tools to move, and the slot's blank check), the config sectors (the stock firmware's config store allocates pages
+there), the application slot tail (an application update erases it), the flash drive (a file system).
+Format and rules: `faststart_rec.h` (64-byte header, CRC-32 over header bytes 0-55 and the hand-over bytes, a `used` word outside the CRC, hand-over bytes at +64).
+`fw_write_faststart` programs a blank place without an erase, does nothing when the record is equal, erases once otherwise; the first page (magic, CRC) is the last thing written.
+The host writes a persistent record at the end of a direct start of a `.cfw` (before the flash lock), a one-shot at a menu start, and removes the record at every host start that reaches
+the menu and at every start that is not a `.cfw`. A large `.cor` (an own core, with its start file) never gets a record.
+
+### 5.6 D1 boot ROM (item 5)
+`host/bootrom/bootrom.c`: after the flash bitstream's stamp matches the running build (as the flash boot), no JTAG request, `fast_start()`: read the 64-byte header, check magic, version,
+kind, used word, the ranges (the same rules as `faststart_check`), the CRC (streaming the hand-over bytes into the DDR2 page while it runs, the rest of the 4 KiB zeroed), look at the keys,
+copy the application from the flash into DDR2 (`SPI_FLASH_DATA_32` loop), look at the keys again, program the used word of a one-shot, set the "tried" marker and the boot magic, write
+the clock synthesizer bytes (same register sequence as `legacy_clocks`) and wait 20 ms, then IPROG to the bitstream copy through the ICAP loader registers. The I2C master is the
+host's `app_i2c.v` (a command waits while the synthesizers are being programmed by `cdce_i2c.v`), so the boot ROM needs no wait of its own for them.
+Fall back: a fast start whose bitstream copy does not configure falls back to this host (golden at 0); the boot ROM finds its marker at 0xFF40/0xFF44, clears it and the boot magic
+(otherwise the magic would send the CPU into the firmware's application) and starts normally. A marker that survives a power cycle by DRAM remanence costs one normal start.
+Size: text+data 4148 -> 5552 bytes, bss 1056; 8192 BRAM minus the 1 KiB stack the linker asserts: 560 bytes of margin left.
+
+### 5.7 D5/D6 power cycle (item 6)
+A menu start of a `.cfw` calls `legacy_fast_oneshot`: arm, `esp_power_cycle` (CMD_IDENTIFY then MACHINE_REBOOT, as the menu's own Power Cycle), no return. If the request cannot go out the one-shot is
+cleared and the start goes on as before. REST: `POST /v1/powercycle` (same transport and token as the other `/v1` commands) answers 202 and runs `esp_power_cycle` in the UI task.
+
+### 5.8 Not as the spec says, or open
+- **C= at power-on.** The C64U keyboard board reports its keys over BLING_KEYB, and it only sends its announce (so, presumably, its key reports) about 1.5-2 s after power-on, after the boot ROM has
+  decided. Fire on port 1 and an external C64 keyboard are read at once; C= on the C64U keyboard may not be seen by the fast start (S3 for C= is not guaranteed). The boot ROM looks twice,
+  the second time as late as it can. Not measured.
+- **Flash protection.** The F8 "Protect Flash from updates" setting (default off) is not applied by a fast start: the boot ROM does not write the status registers.
+- **Time.** Estimate of power-on to stock configured, in the report of the build session. The biggest term is the application copy at 25 MHz SCK (`g_init_rate => 1` in `ultimate_sys.vhd`):
+  50 MHz (`g_init_rate => 0`) would halve it; it is a gateware change of the flash port for every access and is not made here.
+- **Stale files.** The record does not hash the files: a medium edited by another firmware (FTP) can leave the record pointing at changed data; the FPGA's own CRC catches a bad bitstream (fall back),
+  nothing catches a bad application file.
+- **Tests.** Not run: the RISC-V build, `legacy.cc` / `hostui.cc` / `host_core.cc` compile on the board image (no native compile of `legacy.cc` is possible: FreeRTOS and the vendor headers),
+  Vivado, the sims.
