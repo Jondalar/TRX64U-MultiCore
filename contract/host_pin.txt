@@ -45,7 +45,7 @@ a0f286560cdb313a32232aa18a167215ad9864d1 cores/common/trx_sys.v
 233932782e4c4607ea3746782b1a8dfd010cca7c host/app_i2c.v
 8a15b7b3a882c00363a135c1f94bcc3ee348abee host/app_input.v
 c870e65e82bd1112581fd2f1d0ccb863d9aba55e host/av_rgb.v
-1833da536de95d5b4150aeee49ca805984eb7a45 host/bling_io.v
+a9c6227d75bc92b19436f1223bfbb6180456eaee host/bling_io.v
 9f20c2013e4947b13306a14767c12354c84508f2 host/bling_keyboard.v
 cb11b90ff7ee7192605ac0a1e927e707827ca724 host/bootrom/Makefile
 65df1fefcf10cbbd397f917350f537585a24520c host/bootrom/bootrom.c
@@ -119,7 +119,7 @@ a2e00c0eebb3f1ead5880554edd560692bb40c4e host/rvlite_wrapper_dc.vhd
 86fcf811727c6ad96bae6c0da541a982e5907278 host/stream_mux.v
 649cc874d88e64f8e2e0bbe93c7ee065401d6056 host/tmds.v
 94d45d79013a688e3ae6e791ac2ce181d6775efd host/tmds_rep.v
-954a09fd99460498fdae2dc0cf5a9028376067ae host/top.v
+31db5b93b3bfcd2562ed80833d30ec3b46b7fb81 host/top.v
 0fafdec72a58ee11150e687f1e030da458631425 host/trx_gain.v
 6e523747af775bc14452518b0e396f57e016f668 host/trx_tone.v
 3ff720a3ddb63b9bc2a23e4538178373dc06dc92 host/uci_unit.vhd

@@ -19,9 +19,6 @@
 //                else hd_act = blue/off flicker, else drive_act = red/off flicker (the red goes off); ~9 Hz, 50 %, from one free-running
 //                phase; each activity is held for one full flicker period so a short access still shows. Levels 0x80 (the old 0x24 was
 //                hardly visible on the board).
-// #285 MEASUREMENT VARIANT 2 (never merged): BLING_LED stays low for good, the host sends no WS2812 frame at all, so the
-// first frame after power-on comes from the next bitstream (a Commodore firmware started by direct boot). The frame logic
-// below is kept but never runs.
 // WS2812: 800 kHz, 0 = 0.35 us high, 1 = 0.8 us high, then 310 us low.
 module bling_io #(
     parameter integer CLK_HZ = 100000000,
@@ -97,7 +94,6 @@ module bling_io #(
     localparam [23:0]  YELLOW = 24'h808000;
     localparam [23:0]  RED   = 24'h008000;
     localparam [23:0]  BLUE  = 24'h000080;
-    wire       started = 1'b0;                              // #285 variant 2: BLING_LED is never driven (held low for good)
     reg [14:0] t = 15'd0;                   // clocks in the bit, or in the reset gap
     reg [10:0] n = 11'd0;                   // bit of the frame
     reg        gap = 1'b1;
@@ -120,9 +116,7 @@ module bling_io #(
     wire [4:0] j    = n[4:0] - N_DARK[4:0]; // bit of the last LED (N_DARK mod 32 = 16)
     wire       dbit = n >= N_DARK && col[5'd23 - j];
     always @(posedge clk) begin
-        if (!started) begin
-            bling_led <= 1'b0;
-        end else if (gap) begin
+        if (gap) begin
             bling_led <= 1'b0;
             t <= t + 15'd1;
             if (t == T_RES) begin gap <= 1'b0; t <= 15'd0; end

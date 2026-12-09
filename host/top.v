@@ -1076,6 +1076,8 @@ module top #(
     reg         dbg_is_reg, dbg_is_ddr, dbg_is_con, dbg_is_edge, dbg_is_trx, dbg_is_ram, dbg_rvalid_fast;
     wire        dbg_trx_sel = dbg_addr[23:12] == 12'h101;
 
+    wire        bl_led_frame;                // #285: bling_io's WS2812 output, gated onto BLING_LED below
+    reg  [4:0]  bl_test = 5'd0;              // #285: BLING_LED source (JTAG 0x100070), 0 = low from configuration on
     // BLING_KEYB edge recorder, for working out its protocol: every change of
     // the line is stored as {new level, sys_clk count bits 30:0}, 1024 of them,
     // read at 0x300000 + n; register 11 counts the changes so far.
@@ -1092,6 +1094,7 @@ module top #(
             bk_count <= bk_count + 32'd1;
         end
         bk_rdata <= bk_mem[dbg_addr[9:0]];
+        if (dbg_we && dbg_addr == 24'h100071) begin bk_count <= 32'd0; bk_time <= 31'd0; end   // #285: clear the recorder
     end
     wire        bl_rx_tgl, bl_locked, bl_lock_off;
     (* ASYNC_REG = "TRUE" *) reg [1:0] bl_lock_off_s = 2'b00;
@@ -1104,7 +1107,13 @@ module top #(
                   .rdata(bl_rdata), .irq(bl_irq),
                   .rx_tgl(bl_rx_tgl), .rx_byte(bl_last), .locked(bl_locked), .lock_off(bl_lock_off),
                   .drive_act(cled_s2[2]), .hd_act(!drive_leds_n[1]), .lamp_en(caseled_set && caseled_sel[3:0] == 4'd4),
-                  .bling_led(BLING_LED));
+                  .bling_led(bl_led_frame));
+    // #285 MEASUREMENT HOST (never merged): what drives BLING_LED, set over JTAG 0x100070 (sys_clk):
+    // [1:0] 0 = low, no WS2812 frame (the default from configuration on), 1 = bling_io's frames, 2 = high, 3 = the level of bit 4.
+    // 0x100071 (any write) clears the BLING_KEYB edge recorder (count and time base), for a second record in one power cycle.
+    assign BLING_LED = bl_test[1:0] == 2'd1 ? bl_led_frame :
+                       bl_test[1:0] == 2'd2 ? 1'b1 :
+                       bl_test[1:0] == 2'd3 ? bl_test[4] : 1'b0;
     // T152 S8: the ESP32's GPIO0 (BOOT) and EN (DIS); z until the app arms esp_ctl at 0x10060910
     esp_ctl esp (.clk(cpu_clk), .rst(cpu_rst), .we(esp_we), .re(esp_re), .addr(esp_addr), .wdata(esp_wdata), .rdata(esp_rdata),
                  .boot_i(wifi_boot_u), .enable_i(wifi_enable_u), .boot_o(esp_boot_o), .dis_o(esp_dis_o), .oe(esp_oe));
@@ -1153,6 +1162,7 @@ module top #(
         if (dbg_we && dbg_addr == 24'h10000A) i2c_ovr <= dbg_wdata;
         if (dbg_we && dbg_addr == 24'h100007) mdio_ovr <= dbg_wdata;
         if (dbg_we && dbg_addr == 24'h100010) usb_ctl <= dbg_wdata[1:0];
+        if (dbg_we && dbg_addr == 24'h100070) bl_test <= dbg_wdata[4:0];             // #285: BLING_LED source
         // DDR2 accesses from the debug port, queued for the DDR2 arbiter
         if ((dbg_re || dbg_we) && dbg_ddr_sel) begin
             jtag_ddr_pending <= 1'b1;
