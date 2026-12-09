@@ -385,6 +385,11 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
         *status = 202;
         return true;
     }
+    if (!strcmp(path, "/v1/powercycle")) {                       // T290 D6: the ESP32 power cycle, as the stock firmware's menu item (the board starts again from the power-on)
+        cmd->kind = WEB_POWERCYCLE;
+        *status = 202;
+        return true;
+    }
     if (!strcmp(path, "/v1/countdown")) {
         int sec = field_int(body, "seconds", -1);
         if (sec < 0 || sec > 60) {

@@ -45,7 +45,7 @@ struct WebSnapshot {
     char q_id[12], q_text[120];
 };
 
-enum WebCmdKind { WEB_NONE = 0, WEB_VIDEO, WEB_BOOT, WEB_REMOVE, WEB_COUNTDOWN, WEB_DEFAULT };
+enum WebCmdKind { WEB_NONE = 0, WEB_VIDEO, WEB_BOOT, WEB_REMOVE, WEB_COUNTDOWN, WEB_DEFAULT, WEB_POWERCYCLE };
 
 // GET routes (T162 S2). 0: not a GET route of ours.
 enum WebGet { WEBGET_NONE = 0, WEBGET_STATUS, WEBGET_REPORT };

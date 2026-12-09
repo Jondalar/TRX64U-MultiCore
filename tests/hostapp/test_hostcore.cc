@@ -18,6 +18,8 @@ extern int stub_pic_calls, stub_pic_last, stub_keep_calls, stub_protect, stub_ft
 extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
 extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
+extern bool stub_fast_arm_ok, stub_fast_cycle;
+extern int stub_fast_clear_calls, stub_bling_calls;
 extern int stub_stage_cb_abort;
 extern int stub_av_applied, stub_avcol_applied, stub_av_core_calls;
 struct StubJump { };
@@ -328,7 +330,7 @@ static std::string join(const std::vector<std::string> &v)
     }
     return o;
 }
-static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_at = 0, bool key_abort = false)
+static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_at = 0, bool key_abort = false, const char *path = "/SD/a.cor")
 {
     static BootEntry be;
     g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
@@ -336,7 +338,7 @@ static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_
     g_pn = 0;
     g_abort_at = abort_at;
     g_key_abort = key_abort;
-    HcStartEntry e = { "/SD/a.cor", full, trusted ? &be : 0, verify };
+    HcStartEntry e = { path, full, trusted ? &be : 0, verify };
     HcStartOutcome oc;
     SeqRun r;
     r.jumped = false;
@@ -362,6 +364,7 @@ static void start_sequence()
     SeqRun r = run_seq(false, true, false, HC_START_MENU);
     CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|av_core|before_jump core|core_jump");
     CHECK(r.jumped && r.staged && !hc_start_running());
+    CHECK(stub_bling_calls == 1);                                      // T290 D4: the keyboard LED chain is on before a core starts
     CHECK(stub_av_core_calls == 1);                                   // T259 D33: the A/V standard goes back to the core's raster before the jump
     // ... a direct start: the held keys are the check, the swap reports nothing, no pause
     r = run_seq(false, true, false, HC_START_DIRECT);
@@ -374,6 +377,30 @@ static void start_sequence()
     CHECK(has(r.calls, "legacy_stage verify|") && !has(r.calls, "legacy_stage verify direct"));      // a firmware started once is checked
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|av_core|before_jump full|legacy_jump");
+
+    // T290: a stock firmware (.cfw): the direct start arms a persistent record before the lock and goes on as always; the menu start arms a one-shot and asks for the
+    // power cycle (nothing after it when it goes out), and starts from here when it cannot; a large .cor and a partial core leave no record
+    stub_fast_arm_ok = true;
+    stub_fast_cycle = false;
+    stub_fast_clear_calls = 0;
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK(stub_fast_clear_calls == 0);
+    stub_fast_arm_ok = false;                                         // not armed: a stale record is removed, the start goes on
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK(stub_fast_clear_calls == 1);
+    stub_fast_arm_ok = true;
+    stub_fast_cycle = true;
+    r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
+    stub_fast_cycle = false;                                          // the power cycle cannot go out: the old start
+    r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
+    stub_fast_clear_calls = 0;
+    r = run_seq(true, false, false, HC_START_DIRECT);                  // a large .cor: no record
+    CHECK(!has(r.calls, "fast_") && stub_fast_clear_calls == 1);
 
     // D13: the lock for a firmware, never for a partial core (menu and direct)
     for (int mode = 0; mode < 2; mode++) {

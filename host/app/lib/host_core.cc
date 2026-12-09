@@ -551,6 +551,8 @@ void hc_ftp_set(bool on) { ftp_state_set(on); }
 
 // ---- the start sequence ----------------------------------------------------------------------------------------------------------------------
 #include "legacy.h"
+#include "faststart_rec.h"
+#include "blingled.h"
 
 namespace {
 bool g_start_busy;
@@ -642,6 +644,30 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
+        // T290: a stock firmware (.cfw) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285). A direct start
+        // (boot.cfg) leaves a persistent record for the next power-on and goes on as always; a menu start arms a one-shot record and has the ESP32 cycle the
+        // power (nothing returns when that works). Whatever else starts leaves no record behind. Before the flash lock: the record and the application file are flash writes.
+        if (cfw_is_name(e.path)) {
+            const char *fw = "";
+            if (direct) {
+                if (!legacy_fast_arm(plan, FSR_PERSISTENT, &fw, h.progress, h.ctx)) {
+                    legacy_fast_clear();
+                    if (g_plat.log) {
+                        char ln[200];
+                        snprintf(ln, sizeof(ln), "[host] fast start not armed: %s", fw);
+                        g_plat.log(ln);
+                    }
+                }
+            } else if (!legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+                if (g_plat.log) {
+                    char ln[200];
+                    snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);
+                    g_plat.log(ln);
+                }
+            }
+        } else {
+            legacy_fast_clear();
+        }
         if (!hc_lock_flash(&why)) {
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
         }
@@ -696,6 +722,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         }
     }
     hv_av_core();                                               // T259 D33
+    bling_led_enable();                                         // T290 D4: a core brings its own keyboard lighting; the chain is on before it starts, as it was before the host kept it dark
     h.before_jump(h.ctx, false);
     core_jump(&ci);
 }

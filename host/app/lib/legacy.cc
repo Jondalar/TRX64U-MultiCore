@@ -6,6 +6,10 @@
 #include "sha256.h"
 #include "srcverify.h"
 #include "txp.h"
+#include "bitpatch.h"
+#include "faststart.h"
+#include "flashfw.h"
+#include "espreboot.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "itu.h"
@@ -30,6 +34,7 @@ extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &
 
 #define LEGACY_PATH      LEGACY_DIR "/" LEGACY_FILE
 #define LEGACY_STAMP_PATH LEGACY_DIR "/" LEGACY_STAMP
+#define LEGACY_APP_PATH  LEGACY_DIR "/" LEGACY_APP_FILE
 #define LEGACY_CHUNK     32768u
 #define TRAMP_SEQ_OFFSET 0x200u         // the ICAP bytes wait in DDR2 this far behind the trampoline code
 
@@ -63,12 +68,12 @@ static int report(core_progress_t cb, void *ctx, int step, int pct)
 enum Scratch { SC_OK, SC_MISSING, SC_FRAGMENTED, SC_CHAIN, SC_DIFFERS, SC_ERROR };
 
 // Is the scratch file in the flash drive the bitstream, in one run of clusters? Sets *faddr when it is.
-static Scratch check_scratch(FlashVol &fv, const FatGeo &geo, const uint8_t *bit, uint32_t len, uint32_t *faddr, const char **why,
-                             core_progress_t cb, void *ctx)
+static Scratch check_file(FlashVol &fv, const FatGeo &geo, const char *name, const uint8_t *bit, uint32_t len, uint32_t *faddr, const char **why,
+                          core_progress_t cb, void *ctx)
 {
     FileManager *fm = FileManager :: getFileManager();
     File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, LEGACY_FILE, FA_READ, &f) != FR_OK || !f) {
+    if (fm->fopen(LEGACY_DIR, name, FA_READ, &f) != FR_OK || !f) {
         return SC_MISSING;
     }
     uint32_t size = f->get_size32(), first = f->get_inode();
@@ -103,19 +108,27 @@ static Scratch check_scratch(FlashVol &fv, const FatGeo &geo, const uint8_t *bit
     return SC_OK;
 }
 
+static Scratch check_scratch(FlashVol &fv, const FatGeo &geo, const uint8_t *bit, uint32_t len, uint32_t *faddr, const char **why,
+                             core_progress_t cb, void *ctx)
+{
+    return check_file(fv, geo, LEGACY_FILE, bit, len, faddr, why, cb, ctx);
+}
+
 // Replaces the scratch file with the bitstream: deleted first (its clusters are free again), then ONE run of clusters is reserved for it
 // (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
 // then it is written over the reserved clusters.
 static void stamp_remove(void);
-static bool write_scratch(const FatGeo &geo, const uint8_t *bit, uint32_t len, const char **why, core_progress_t cb, void *ctx)
+static bool write_file(const FatGeo &geo, const char *name, const char *path, bool drop_stamp, const uint8_t *bit, uint32_t len, const char **why, core_progress_t cb, void *ctx)
 {
     static char no_run[192];
     FileManager *fm = FileManager :: getFileManager();
     fm->create_dir(LEGACY_DIR);                                  // exists: not an error
-    stamp_remove();                                              // T135 D10: a half-written file must not keep a stamp that names it complete
-    fm->delete_file(LEGACY_PATH);
+    if (drop_stamp) {
+        stamp_remove();                                          // T135 D10: a half-written file must not keep a stamp that names it complete
+    }
+    fm->delete_file(path);
     File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, LEGACY_FILE, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+    if (fm->fopen(LEGACY_DIR, name, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
         *why = "cannot create the file in the flash drive";
         return false;
     }
@@ -123,7 +136,7 @@ static bool write_scratch(const FatGeo &geo, const uint8_t *bit, uint32_t len, c
     FRESULT er = f_expand(static_cast<FileFAT *>(f)->getFIL(), len, 1);
     if (er != FR_OK) {
         fm->fclose(f);
-        fm->delete_file(LEGACY_PATH);
+        fm->delete_file(path);
         if (er == FR_DENIED) {
             fat_no_run_text(no_run, sizeof(no_run), &geo, len);
         } else {
@@ -142,11 +155,17 @@ static bool write_scratch(const FatGeo &geo, const uint8_t *bit, uint32_t len, c
     }
     fm->fclose(f);
     if (!ok) {
-        fm->delete_file(LEGACY_PATH);
+        fm->delete_file(path);
         *why = "cannot write the flash file (flash drive full?)";
         return false;
     }
     return true;
+}
+
+
+static bool write_scratch(const FatGeo &geo, const uint8_t *bit, uint32_t len, const char **why, core_progress_t cb, void *ctx)
+{
+    return write_file(geo, LEGACY_FILE, LEGACY_PATH, true, bit, len, why, cb, ctx);
 }
 
 int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max)
@@ -155,7 +174,7 @@ int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max
     if (ci.from_cor) {
         n = snprintf(out, max, "cor2|%s|%u|%s\n", ci.id, (unsigned)ci.bit_len, ci.bit_sha);
     } else {
-        n = snprintf(out, max, "cfw2|%u|%u|%u|%u\n", (unsigned)ci.file_size, (unsigned)file_mtime, (unsigned)ci.bit_off, (unsigned)ci.bit_len);
+        n = snprintf(out, max, "cfw3|%u|%u|%u|%u\n", (unsigned)ci.file_size, (unsigned)file_mtime, (unsigned)ci.bit_off, (unsigned)ci.bit_len);
     }
     return (n < 0 || n >= max) ? -1 : n;
 }
@@ -260,6 +279,21 @@ static const char *sv_why(sv_result_t r, bool cor, bool app)
                    : "bitstream: SHA-256 mismatch on every read: the package is damaged or the medium is unreliable";
     }
     return "bitstream: two reads of the file differ every time: the medium is unreliable";
+}
+
+// T290 D3: the copy of a stock firmware's bitstream in the flash drive gets dual SPI and the faster configuration clock, and its CRC made right
+// (bitpatch.h); the bytes in RAM are patched in place, so the compare, the write, the stamp's CRC and the fast-start record all see the patched
+// file. The vendor file is not touched, and what is checked against the manifest's SHA-256 is the unpatched read (patching comes after it).
+// Only a bitstream of a .cfw (a stock firmware): the large .cor of our own cores keeps its bytes.
+static uint8_t *patched(const CfwInfo &ci, uint8_t *bit)
+{
+    if (!ci.from_cor) {
+        bp_result_t r = bitpatch_fast(bit, ci.bit_len);
+        if (r != BP_ALREADY) {
+            printf("[host] legacy: bitstream header for the faster configuration: %s\n", bitpatch_result_str(r));
+        }
+    }
+    return bit;
 }
 
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
@@ -374,6 +408,14 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     // against the manifest here; otherwise it is checked before it is written (below), so the trusted fast path stays a plain read.
     uint8_t *bit = (uint8_t *)STAGE_PART_ADDR;
     bool bit_checked = false;
+    bool bit_patched = false;                                    // T290 D3: the copy in RAM has its header patched (a fresh read of the file un-patches it)
+    auto prep_bit = [&]() -> const uint8_t * {
+        if (!bit_patched) {
+            patched(ci, bit);
+            bit_patched = true;
+        }
+        return bit;
+    };
     if (!scratch_ready) {
         StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), hash ? ci.bit_sha : NULL, false, stage_sink, &sc_bit, 3, 1, "bitstream", path };
@@ -428,7 +470,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         return false;
     }
     if (!scratch_ready) {
-        Scratch sc = check_scratch(fv, geo, bit, ci.bit_len, &faddr, why, cb, ctx);
+        Scratch sc = check_scratch(fv, geo, prep_bit(), ci.bit_len, &faddr, why, cb, ctx);
         if (sc == SC_ERROR) {
             return false;
         }
@@ -461,10 +503,11 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
                         *why = sv_why(sr, ci.from_cor, false);
                         return false;                            // nothing was written
                     }
+                    bit_patched = false;
                 }
                 bit_checked = true;
                 if (reread) {
-                    sc = check_scratch(fv, geo, bit, ci.bit_len, &faddr, why, cb, ctx);   // the corrected copy may be what the flash holds
+                    sc = check_scratch(fv, geo, prep_bit(), ci.bit_len, &faddr, why, cb, ctx);   // the corrected copy may be what the flash holds
                     if (sc == SC_ERROR) {
                         return false;
                     }
@@ -477,7 +520,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
                 return false;
             }
             printf("[host] legacy: flash file written in %u ms\n", (unsigned)((core_cycles() - t1) / CORE_CYC_PER_MS));
-            sc = check_scratch(fv, geo, bit, ci.bit_len, &faddr, why, cb, ctx);
+            sc = check_scratch(fv, geo, prep_bit(), ci.bit_len, &faddr, why, cb, ctx);
             if (sc != SC_OK) {
                 FileManager :: getFileManager()->delete_file(LEGACY_PATH);       // a file that cannot be started from is not left behind
                 if (sc == SC_FRAGMENTED || sc == SC_CHAIN) {
@@ -526,18 +569,30 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
 // the character grid in about 6 of 7 starts, with the boot ROM's bytes already in place in every start (board, 2026-10-25). The
 // application reaches the synthesizers only with CDCE open (app_i2c.v, +8 b1; any scan_enable write clears it): set here, after
 // the lock, as the last I2C use before the hand-over.
+static const uint8_t init_ntsc[8] = { 0x57, 0x00, 0x03, 0x03, 0x02, 0xD0, 0x22, 0x08 };
+static const uint8_t init_hdmi_60[8] = { 0x57, 0x00, 0x01, 0x01, 0x55, 0xF7, 0x82, 0x89 };
+
+// The two writes of legacy_clocks as data: the I2C channel register value and the 8 bytes of each (T290: the fast-start record carries them to the boot ROM).
+static void legacy_clock_plan(uint8_t chan[2], uint8_t bytes[2][8])
+{
+    bool rev15 = (U2PIO_BOARDREV >> 3) == 0x15;
+    chan[0] = (uint8_t)(rev15 ? I2C_CHANNEL_HDMI : I2C_CHANNEL_1V8);
+    chan[1] = (uint8_t)(rev15 ? I2C_CHANNEL_1V8 : I2C_CHANNEL_HDMI);
+    memcpy(bytes[0], init_ntsc, 8);
+    memcpy(bytes[1], init_hdmi_60, 8);
+}
+
 static void legacy_clocks(void)
 {
-    static const uint8_t init_ntsc[8] = { 0x57, 0x00, 0x03, 0x03, 0x02, 0xD0, 0x22, 0x08 };
-    static const uint8_t init_hdmi_60[8] = { 0x57, 0x00, 0x01, 0x01, 0x55, 0xF7, 0x82, 0x89 };
     volatile uint8_t *scan_reg = (volatile uint8_t *)(U64II_HW_I2C_BASE + 8);   // b0 scan_enable, b1 CDCE open
-    bool rev15 = (U2PIO_BOARDREV >> 3) == 0x15;
+    uint8_t chan[2], bytes[2][8];
+    legacy_clock_plan(chan, bytes);
     i2c->i2c_lock("legacy_clocks");   // the scanner is off (T242 D6, legacy_jump): the lock and the unlock write nothing to +8
     *scan_reg = 0x02;                 // CDCE open, scan_enable 0; it stays so up to the IPROG
-    i2c->set_channel(rev15 ? I2C_CHANNEL_HDMI : I2C_CHANNEL_1V8);
-    int e1 = i2c->i2c_write_block(0xC8, 0x14, init_ntsc, 8);
-    i2c->set_channel(rev15 ? I2C_CHANNEL_1V8 : I2C_CHANNEL_HDMI);
-    int e2 = i2c->i2c_write_block(0xC8, 0x14, init_hdmi_60, 8);
+    i2c->set_channel(chan[0]);
+    int e1 = i2c->i2c_write_block(0xC8, 0x14, bytes[0], 8);
+    i2c->set_channel(chan[1]);
+    int e2 = i2c->i2c_write_block(0xC8, 0x14, bytes[1], 8);
     i2c->i2c_unlock();
     printf("[host] legacy: clock synthesizers on the boot ROM's PLL bytes (%d, %d)\n", e1, e2);
     vTaskDelay(pdMS_TO_TICKS(20));
@@ -582,5 +637,127 @@ void legacy_jump(const LegacyPlan *p)
     ((void (*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))TRAMPOLINE_ADDR)(CFW_APP_ADDR, STAGE_APP_ADDR, p->stage_len,
                                                                                   TRAMPOLINE_ADDR + TRAMP_SEQ_OFFSET, sizeof(seq));
     for (;;) {
+    }
+}
+
+// ---- T290: the fast start -----------------------------------------------------------------------------------------------------------------
+// The staged application (STAGE_APP_ADDR, p.stage_len bytes: padded and permuted under the address map, so the boot ROM copies it to 0x30000 as it is) as a
+// second file beside the bitstream copy, one run of clusters; and the record (faststart_rec.h) that tells the boot ROM where both lie. Called after legacy_stage
+// and before the flash is locked. A file that is already there and equal is not written.
+bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx)
+{
+    *why = "";
+    if (p.stage_len == 0 || p.stage_len > FSR_APP_MAX || p.flash_addr == 0 || p.info.from_cor) {
+        *why = "nothing a fast start can use is staged";
+        return false;
+    }
+    Flash *fl = get_flash();
+    t_flash_address fa;
+    if (!fl) {
+        *why = "no flash";
+        return false;
+    }
+    memset(&fa, 0, sizeof(fa));
+    fl->get_image_addresses(FLASH_ID_FLASHDRIVE, &fa);
+    if (fa.id != FLASH_ID_FLASHDRIVE) {
+        *why = "no flash drive";
+        return false;
+    }
+    FlashVol fv = { fl, (uint32_t)fa.start };
+    FatGeo geo;
+    fat_result_t fr = fat_geometry(flash_rd, &fv, &geo);
+    if (fr != FAT_OK) {
+        *why = fat_result_str(fr);
+        return false;
+    }
+    guard_wait_idle();
+    const uint8_t *img = (const uint8_t *)STAGE_APP_ADDR;
+    uint32_t aaddr = 0;
+    uint32_t t0 = core_cycles();
+    Scratch sc = check_file(fv, geo, LEGACY_APP_FILE, img, p.stage_len, &aaddr, why, cb, ctx);
+    if (sc == SC_ERROR) {
+        return false;
+    }
+    if (sc != SC_OK) {
+        if (!write_file(geo, LEGACY_APP_FILE, LEGACY_APP_PATH, false, img, p.stage_len, why, cb, ctx)) {
+            return false;
+        }
+        sc = check_file(fv, geo, LEGACY_APP_FILE, img, p.stage_len, &aaddr, why, cb, ctx);
+        if (sc != SC_OK) {
+            FileManager :: getFileManager()->delete_file(LEGACY_APP_PATH);        // a file the boot ROM cannot copy from is not left behind
+            *why = sc == SC_FRAGMENTED || sc == SC_CHAIN ? "flash drive fragmented: the application file does not lie in one run of clusters"
+                                                           : "the application file differs from the staged application after writing";
+            return false;
+        }
+        printf("[host] fast start: application file written and checked in %u ms\n", (unsigned)((core_cycles() - t0) / CORE_CYC_PER_MS));
+    }
+    // the hand-over page as legacy_stage left it in DDR2: its non-zero prefix goes into the record (the rest of the 4 KiB is zero by definition)
+    const uint8_t *page = (const uint8_t *)HANDOVER_ADDR;
+    uint32_t hl = CFW_HANDOVER_BYTES;
+    while (hl && page[hl - 1] == 0) {
+        hl--;
+    }
+    hl = (hl + 127) & ~127u;
+    if (hl > FSR_HAND_MAX) {
+        *why = "the hand-over page is larger than the record holds";
+        return false;
+    }
+    static FastStart f;
+    memset(&f, 0, sizeof(f));
+    f.kind = (uint8_t)kind;
+    f.clocks = true;
+    f.bit_addr = p.flash_addr;
+    f.bit_len = p.info.bit_len;
+    f.app_addr = aaddr;
+    f.app_len = p.stage_len;
+    f.app_dest = CFW_APP_ADDR;
+    f.hand_len = hl;
+    memcpy(f.hand, page, hl);
+    legacy_clock_plan(f.clk_chan, f.clk);
+    static uint8_t rec[FSR_MAX];
+    uint32_t n = faststart_encode(f, rec, sizeof(rec));
+    if (!n) {
+        *why = "the fast-start record breaks a range rule";
+        return false;
+    }
+    FwWriteResult res;
+    if (!fw_write_faststart(fl, rec, n, &res)) {
+        *why = res.why;
+        return false;
+    }
+    printf("[host] fast start: %s record written (bitstream 0x%x, application 0x%x + 0x%x, hand-over %u bytes, %u erase)\n", kind == FSR_PERSISTENT ? "persistent" : "one-shot",
+           (unsigned)f.bit_addr, (unsigned)f.app_addr, (unsigned)f.app_len, (unsigned)hl, (unsigned)res.erases);
+    return true;
+}
+
+void legacy_fast_clear(void)
+{
+    Flash *fl = get_flash();
+    if (!fl) {
+        return;
+    }
+    guard_wait_idle();                                           // the flash has one big writer at a time (the recovery copy is written in the background after an update)
+    FwWriteResult res;
+    if (!fw_clear_faststart(fl, &res)) {
+        printf("[host] fast start: the record could not be cleared: %s\n", res.why);
+    } else if (res.erases) {
+        printf("[host] fast start: record cleared\n");
+    }
+}
+
+// A menu start: the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
+// (T290 P5). Returns only when it did not happen (the record is cleared again): the caller goes on with legacy_jump.
+bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx)
+{
+    if (!legacy_fast_arm(p, FSR_ONESHOT, why, cb, ctx)) {
+        return false;
+    }
+    if (!esp_power_cycle(why)) {
+        legacy_fast_clear();
+        return false;
+    }
+    printf("[host] fast start: power cycle requested\n");
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(100));                          // the power goes within moments
     }
 }

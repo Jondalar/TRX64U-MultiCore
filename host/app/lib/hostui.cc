@@ -37,6 +37,7 @@
 #include "cfw.h"
 #include "cfwicon.h"
 #include "legacy.h"
+#include "blingled.h"
 #include "fwconvert.h"
 #include "fwknown.h"
 #include "fwrestore.h"
@@ -4285,6 +4286,11 @@ static void web_pump(void)
             hc_ui_web_arg(c.a);
             web_apply("web.countdown", -1, 0);
             break;
+        case WEB_POWERCYCLE: {
+            const char *pw = "";
+            web_result(esp_power_cycle(&pw) ? "power cycle requested" : pw);
+            break;
+        }
         case WEB_NONE:
             break;
         }
@@ -4327,6 +4333,7 @@ static uint32_t inv_pixels(void)
 
 
 static bool need_sel;
+static bool bling_on;                     // T290 D4: the keyboard LED chain was enabled (once, with the menu up)
 static int sel_old, bsel_old;
 
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
@@ -4592,6 +4599,8 @@ static void direct_phase(void)
             hc_countdown_give_up();
         }
     }
+    // T290: the menu is coming up, so boot.cfg may change before the next power-on: a persistent fast-start record (written by a direct start that jumped) does not outlive this
+    legacy_fast_clear();
     if (text) {
         ovtext_off();
     }
@@ -5134,6 +5143,10 @@ void hostui_run(void)
         }
         uint32_t tb2 = now_ms();
         web_pump();                          // T106 D2: the one place the web task's commands are applied
+        if (!bling_on && have_ui) {
+            bling_on = true;
+            bling_led_enable();              // T290 D4: the keyboard LED chain stays dark until the menu is up (it would take the keyboard board's one announce from a stock firmware)
+        }
         picture_tick();                      // T164: the hot-plug follow and the question's timer
         if (!nk && (need_full || need_sel)) {
             apply_updates();

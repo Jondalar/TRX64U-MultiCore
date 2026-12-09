@@ -18,7 +18,7 @@ int main()
     const char *old_cor = "cor|amiga|1234|abcd\n";
     CHECK(strncmp(t, old_cor, strlen(old_cor)) != 0);
     ci.from_cor = false; ci.file_size = 10; ci.bit_off = 20; ci.bit_len = 30;
-    CHECK(legacy_stamp_text(ci, 7, t, sizeof(t)) > 0 && !strcmp(t, "cfw2|10|7|20|30\n"));
+    CHECK(legacy_stamp_text(ci, 7, t, sizeof(t)) > 0 && !strcmp(t, "cfw3|10|7|20|30\n"));
     const char *old_cfw = "cfw|10|7|20|30\n";
     CHECK(strncmp(t, old_cfw, strlen(old_cfw)) != 0);
     printf("%d checks, %d failed\n", checks, fails);
