@@ -77,6 +77,7 @@ menu is idle. During a format, a copy, a package, a restore or an update, the ho
 | `/v1/ui/...`, `/v1/ui/ws` | | token | The UI service (state, intents, WebSocket). A token is granted once by `POST /v1/ui/grant` and kept in `Flash:/trx/ui.token` |
 | `/v1/default` | POST | `index` | Make the entry the default entry |
 | `/v1/countdown` | POST | `seconds` 0 to 60 | Set the countdown. 0 switches autostart off |
+| `/v1/powercycle` | POST | none | Ask the ESP32 control module for a power cycle of the board, as the Power Cycle item of the stock firmware's menu does. The board loses its power and starts again |
 
 7.4.2 Answers of a POST:
 
