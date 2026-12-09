@@ -647,6 +647,22 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         // T290: a stock firmware (.cfw) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285). A direct start
         // (boot.cfg) leaves a persistent record for the next power-on and goes on as always; a menu start arms a one-shot record and has the ESP32 cycle the
         // power (nothing returns when that works). Whatever else starts leaves no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
+        bool start_file_done = false;
+        auto write_start_file = [&]() {
+            if (start_file_done || cfw_is_name(e.path) || patch) {
+                return;
+            }
+            start_file_done = true;
+            char text[STARTFILE_MAX];
+            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe);
+            bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
+            char ln[200];
+            snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d: %s", e.path, cfgname, safe ? 1 : 0, ok ? "written" : "not written");
+            if (g_plat.log) {
+                g_plat.log(ln);
+            }
+        };
         if (cfw_vendor(plan.info)) {
             const char *fw = "";
             if (direct) {
@@ -658,7 +674,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                         g_plat.log(ln);
                     }
                 }
-            } else if (!legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+            } else if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
                 if (g_plat.log) {
                     char ln[200];
                     snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);
@@ -673,16 +689,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         }
         hv_av_core();                                           // T259 D33: the A/V port follows the started core's raster again (std 0)
         h.before_jump(h.ctx, true);
-        if (!cfw_is_name(e.path) && !patch) {   // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
-            char text[STARTFILE_MAX];
-            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe);
-            bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
-            char ln[200];
-            snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d: %s", e.path, cfgname, safe ? 1 : 0, ok ? "written" : "not written");
-            if (g_plat.log) {
-                g_plat.log(ln);
-            }
-        }
+        write_start_file();                     // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
         legacy_jump(&plan);
     }
     core_set_start_safe(safe);

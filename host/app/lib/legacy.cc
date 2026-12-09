@@ -118,10 +118,21 @@ static Scratch check_scratch(FlashVol &fv, const FatGeo &geo, const uint8_t *bit
 // (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
 // then it is written over the reserved clusters.
 static void stamp_remove(void);
+// T290 review S1: the fast-start record points at the bitstream copy and the application file; it is cleared before the first flash write of a stage
+// (a power cut in between must not leave a record over changed files). Cleared once per stage, only when something is about to be written.
+static bool g_fast_dropped;
+static void fast_drop(void)
+{
+    if (!g_fast_dropped) {
+        g_fast_dropped = true;
+        legacy_fast_clear();
+    }
+}
 static bool write_file(const FatGeo &geo, const char *name, const char *path, bool drop_stamp, const uint8_t *bit, uint32_t len, const char **why, core_progress_t cb, void *ctx)
 {
     static char no_run[192];
     FileManager *fm = FileManager :: getFileManager();
+    fast_drop();
     fm->create_dir(LEGACY_DIR);                                  // exists: not an error
     if (drop_stamp) {
         stamp_remove();                                          // T135 D10: a half-written file must not keep a stamp that names it complete
@@ -172,7 +183,8 @@ int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max
 {
     int n;
     if (ci.from_cor) {
-        n = snprintf(out, max, "cor2|%s|%u|%s\n", ci.id, (unsigned)ci.bit_len, ci.bit_sha);
+        // T290: a vendor firmware's copy is patched (cor3); an unpatched cor2 copy of one is written again, an own core's cor2 stays
+        n = snprintf(out, max, "%s|%s|%u|%s\n", cfw_vendor(ci) ? "cor3" : "cor2", ci.id, (unsigned)ci.bit_len, ci.bit_sha);
     } else {
         n = snprintf(out, max, "cfw3|%u|%u|%u|%u\n", (unsigned)ci.file_size, (unsigned)file_mtime, (unsigned)ci.bit_off, (unsigned)ci.bit_len);
     }
@@ -224,6 +236,7 @@ static bool stamp_matches(const char *want, uint32_t *crc)
 
 static void stamp_remove(void)
 {
+    fast_drop();
     FileManager :: getFileManager()->delete_file(LEGACY_STAMP_PATH);
 }
 
@@ -299,6 +312,7 @@ static uint8_t *patched(const CfwInfo &ci, uint8_t *bit)
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
 {
     guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
+    g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
     uint32_t t0 = core_cycles();
     if (!core_icap_present()) {
@@ -412,7 +426,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     auto prep_bit = [&]() -> const uint8_t * {
         if (!bit_patched) {
             patched(ci, bit);
-            bit_patched = true;
+            bit_patched = cfw_vendor(ci);                        // only a patch that ran un-does itself on a fresh read
         }
         return bit;
     };
@@ -558,7 +572,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     if (timed) {
         get_current_time(wd, now[0], now[1], now[2], now[3], now[4], now[5]);
     }
-    cfw_handover_page(ci, path, (uint8_t *)page, timed ? now : 0);
+    cfw_handover_page(ci, path, (uint8_t *)page, timed && !cfw_vendor(ci) ? now : 0);   // T290 N2: no time in a vendor firmware's page: a record with the time would differ at every start
     memcpy((void *)HANDOVER_ADDR, page, CFW_HANDOVER_BYTES);
     printf("[host] legacy: flash file at 0x%x, %u ms in all\n", (unsigned)faddr, (unsigned)((core_cycles() - t0) / CORE_CYC_PER_MS));
     return true;
@@ -759,7 +773,11 @@ bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t 
         return false;
     }
     printf("[host] fast start: power cycle requested\n");
-    for (;;) {
+    for (int i = 0; i < 50; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));                          // the power goes within moments
     }
+    printf("[host] fast start: the power did not go within 5 s, starting from here\n");   // T290 S5: no endless wait on a dead ESP32
+    legacy_fast_clear();
+    *why = "the power cycle did not happen";
+    return false;
 }

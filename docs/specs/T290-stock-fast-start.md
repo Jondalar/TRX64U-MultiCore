@@ -143,7 +143,7 @@ Built on `exp-285-bling-delay` 2026-12-10, one commit per step. Nothing is run o
 
 ### 5.2 D2 host bitstream (item 1)
 `host/pins.xdc`: `CONFIG_MODE SPIx2`, `BITSTREAM.CONFIG.SPI_BUSWIDTH 2`, `CONFIGRATE 33`. Why 33 and not more: the justification is in the XDC comment (master CCLK
-tolerance, flash clock-to-output, half-period budget; only 33 fits the paper budget with the assumed tolerance, the tolerance figure itself is to be read in DS181).
+tolerance, flash clock-to-output, half-period budget; only 33 fits the paper budget with the assumed tolerance, the tolerance is +-50 % per DS181, stated so in the XDC; x2 at 33 MHz has the same per-line rate as a x1 33 MHz build, which Gideon's recovery build is).
 Host configuration time: 12.8 Mbit / (2 x 33 MHz) = 0.19 s of data against 0.80 s. `tools/host_pin.sh --update` run.
 
 ### 5.3 D4 BLING_LED silent (item 2)
@@ -185,7 +185,7 @@ the clock synthesizer bytes (same register sequence as `legacy_clocks`) and wait
 host's `app_i2c.v` (a command waits while the synthesizers are being programmed by `cdce_i2c.v`), so the boot ROM needs no wait of its own for them.
 Fall back: a fast start whose bitstream copy does not configure falls back to this host (golden at 0); the boot ROM finds its marker at 0xFF40/0xFF44, clears it and the boot magic
 (otherwise the magic would send the CPU into the firmware's application) and starts normally. A marker that survives a power cycle by DRAM remanence costs one normal start.
-Size: text+data 4148 -> 5552 bytes, bss 1056; 8192 BRAM minus the 1 KiB stack the linker asserts: 560 bytes of margin left.
+Size: text+data 4148 -> 5552 bytes, bss 1056; 8192 BRAM minus the 1 KiB stack the linker asserts: 560 bytes of margin left (after the review fixes 5.10: text+data 5932, bss 1060, 176 bytes of margin, linker assert passed).
 
 ### 5.7 D5/D6 power cycle (item 6)
 A menu start of a `.cfw` calls `legacy_fast_oneshot`: arm, `esp_power_cycle` (CMD_IDENTIFY then MACHINE_REBOOT, as the menu's own Power Cycle), no return. If the request cannot go out the one-shot is
@@ -209,3 +209,18 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
   large `.cor` whose manifest origin is foreign or backup (`CfwInfo.cor_origin`, set by `probe_large_cor`). Our own large cores keep their bytes and get no record.
 - **The SHA check of a patched copy.** When the copy in RAM is already patched, the manifest's SHA-256 cannot match it: the stage now reads the file again (checked)
   instead of hashing the patched bytes and logging a false "differed from its SHA-256".
+- **Remove before merge:** the `bl_test` mux and the edge recorder in `host/top.v` (measurement code, needed for the board test); keep `bl_led_gated`.
+
+### 5.10 Review fixes
+- **B1** `bootrom.c`: file-scope `fs_failed` is set when the marker is seen at the top of `main()`; `fast_start()` is skipped then, so a failed fast start cannot loop with a persistent record.
+- **S1** `legacy.cc`: `fast_drop()` clears the record (`legacy_fast_clear`) once per stage before the first flash write (`write_file`, `stamp_remove`, `stamp_write`), so the record never outlives the files it names; nothing is erased when nothing is written. `bootrom.c`: the boot ROM reads the first 1 KiB of the bitstream copy and takes the normal start unless the sync word 0xAA995566 is in it (any byte offset). Not unit-tested (`legacy.cc` needs the board image).
+- **S2** `bootrom.c` `flash_mark_used`: reads the used word back; not 0 (write-protected flash) = normal start, no IPROG.
+- **S3** `bootrom.c`: bounded waits (I2C busy about 20 ms each, flash status poll 100 ms); a timeout is the normal start. The clock bytes are now written before the marker and the boot magic are set, so a timeout there leaves nothing behind.
+- **S4** `legacy.cc` `legacy_stamp_text`: a vendor `.cor` stamps `cor3|`, an own `.cor` keeps `cor2|`; `test_stamp.cc` checks both and `run.sh` links the units the extracted function now needs.
+- **S5** `legacy_fast_oneshot`: waits 5 s for the power cut, then clears the record and returns false (the old jump path runs).
+- **S6** `host_core.cc`: the start file is written before the one-shot (once; the later call is skipped).
+- **S7** `bootrom.c` `keys_held`: `ITU_BUTTON_REG & ITU_BUTTON2` (the register the normal path reads for "Lock") counts as held.
+- **N1** `prep_bit`: `bit_patched` is set only for a vendor firmware.
+- **N2** `legacy_stage`: no RTC time in the hand-over page of a vendor firmware.
+- **N3** left as is (see 5.8 "Remove before merge").
+- **N4** `host/pins.xdc`: comment states +-50 % (DS181) and the per-line argument; CONFIGRATE unchanged.

@@ -379,10 +379,10 @@ t_test_srcverify() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_srcverify t_test_srcverify
-# the stamp text of the flash file carries a version (cor2/cfw3): a stamp of the old format never matches (board 2026-10-28)
+# the stamp text of the flash file carries a version (cor2/cor3/cfw3): a stamp of the old format never matches (board 2026-10-28)
 t_test_stamp() {
   awk '/^int legacy_stamp_text/,/^}/' "$H/legacy.cc" > "$T/stamp_fn.inc"
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_stamp"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

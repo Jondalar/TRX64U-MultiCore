@@ -149,10 +149,11 @@ set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 # Configuration from the SPI flash: dual output read (opcode 0x3B, BSPI 0x0000013B in the header) at CCLK 33 MHz (OSCFSEL 0x21 in COR0), T290 D2.
 # Before T290 this was x1 at CONFIGRATE 16 (the stock firmware's setting: measured COR0 0x02223FE5 = OSCFSEL 0x11). Why these values:
 #  - Only D0 (P22) and D1 (R22) of the flash are constrained (c64u.xdc), so x4 does not exist; dual output read uses the same two lines.
-#  - The W25Q128JV reads 0x3B up to 133 MHz at 3.0-3.6 V. The limit is the 7-series master CCLK: its oscillator is only good to a tolerance
-#    (UG470/DS181; assumed here +-25 %, check against the datasheet before going higher) and the flash's clock-to-output (6 ns) plus the FPGA's data
-#    setup must fit in half a CCLK period with that tolerance: 33 MHz nominal is at most ~41 MHz = 12 ns per half period; 50 MHz would be 62 MHz =
-#    8 ns, which does not fit on paper. Gideon's own XDC asks for 33 MHz as well.
+#  - The W25Q128JV reads 0x3B up to 133 MHz at 3.0-3.6 V. The limit is the 7-series master CCLK: its oscillator is only good to a tolerance of
+#    +-50 % (DS181), and the flash's clock-to-output (6 ns) plus the FPGA's data setup must fit in half a CCLK period with that tolerance: 33 MHz
+#    nominal is at most 49.5 MHz = 10.1 ns per half period; 50 MHz would be 75 MHz = 6.7 ns, which does not fit on paper.
+#  - Each line toggles at the CCLK rate, so x2 at 33 MHz has the same per-line rate as a x1 build at 33 MHz: Gideon's recovery build configures
+#    with OSCFSEL 0x21 (33 MHz) as well (measured, spec T290 5.1), so the lines are not driven faster than a build that is known to work.
 #  - 12.8 Mbit of host bitstream over two lines at 33 MHz: 0.19 s, against 0.80 s before (x1 at 16 MHz).
 # The host's identity goes into the bitstream's AXSS register; the
 # boot ROM starts the flash app only when the bitstream in flash carries the

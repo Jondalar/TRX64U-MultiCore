@@ -2,6 +2,7 @@
 // Stamps written before the SHA-checked copy (commit ea00f22d2) are version 1 ("cor|", "cfw|"); the version in the prefix makes them
 // never equal to what a start wants, so the next start copies again.
 #include "cfw.h"
+#include "cor.h"
 #include <stdio.h>
 #include <string.h>
 int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max);
@@ -13,7 +14,13 @@ int main()
     CfwInfo ci; memset(&ci, 0, sizeof(ci));
     char t[256];
     ci.from_cor = true; snprintf(ci.id, sizeof(ci.id), "amiga"); ci.bit_len = 1234; snprintf(ci.bit_sha, sizeof(ci.bit_sha), "abcd");
+    ci.cor_origin = COR_ORIGIN_TRX;                          // an own core keeps cor2: its bytes are not patched
     CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor2|amiga|1234|abcd\n"));
+    ci.cor_origin = COR_ORIGIN_FOREIGN;                      // T290 S4: a vendor firmware's copy is patched, so its stamp differs from the unpatched copy's
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor3|amiga|1234|abcd\n"));
+    ci.cor_origin = COR_ORIGIN_BACKUP;
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor3|amiga|1234|abcd\n"));
+    ci.cor_origin = COR_ORIGIN_TRX;
     // the stamp file of the old version, byte for byte as it was written, is not what a start wants (stamp_matches compares the text)
     const char *old_cor = "cor|amiga|1234|abcd\n";
     CHECK(strncmp(t, old_cor, strlen(old_cor)) != 0);
