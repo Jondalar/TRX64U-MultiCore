@@ -19,7 +19,7 @@ extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
 extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
 extern bool stub_fast_arm_ok, stub_fast_cycle;
-extern int stub_fast_clear_calls, stub_bling_calls;
+extern int stub_fast_clear_calls, stub_bling_calls, stub_cor_origin;
 extern int stub_stage_cb_abort;
 extern int stub_av_applied, stub_avcol_applied, stub_av_core_calls;
 struct StubJump { };
@@ -401,6 +401,11 @@ static void start_sequence()
     stub_fast_clear_calls = 0;
     r = run_seq(true, false, false, HC_START_DIRECT);                  // a large .cor: no record
     CHECK(!has(r.calls, "fast_") && stub_fast_clear_calls == 1);
+    // a .cor converted from or backed up as a stock firmware (commodore-121.cor) arms like a .cfw (T290 review of 65cb23d6c)
+    stub_cor_origin = 2;                                              // COR_ORIGIN_BACKUP
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
+    stub_cor_origin = 0;
 
     // D13: the lock for a firmware, never for a partial core (menu and direct)
     for (int mode = 0; mode < 2; mode++) {

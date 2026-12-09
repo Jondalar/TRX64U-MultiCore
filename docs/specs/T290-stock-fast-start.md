@@ -224,3 +224,4 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
 - **N2** `legacy_stage`: no RTC time in the hand-over page of a vendor firmware.
 - **N3** left as is (see 5.8 "Remove before merge").
 - **N4** `host/pins.xdc`: comment states +-50 % (DS181) and the per-line argument; CONFIGRATE unchanged.
+- **test_hostcore** (coordinator): the stubbed `legacy_stage` now fills `plan.info` as `cfw_probe` does (`from_cor` for a non-`.cfw` path, `cor_origin` from `stub_cor_origin`), so a large own `.cor` leaves no record again; new case: a `.cor` with origin backup arms a persistent record like a `.cfw`. 927 passed, 0 failed.

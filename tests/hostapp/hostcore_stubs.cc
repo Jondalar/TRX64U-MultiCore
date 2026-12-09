@@ -102,11 +102,14 @@ void core_jump(const CorInfo *)
 }
 
 std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)
-bool legacy_stage(const char *, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
+int stub_cor_origin = 0;                             // T290: the manifest origin legacy_stage reports for a .cor (COR_ORIGIN_*)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
 {
     stub_patch_seen = patch ? patch : "";
     stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (direct ? " direct" : "") + (patch ? " patch" : ""));
     memset(p, 0, sizeof(*p));
+    p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
+    p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
     if (cb && cb(STEP_VERIFY, 50, 0, ctx) && stub_stage_cb_abort) {
         *why = CORE_ABORTED;
         return false;
