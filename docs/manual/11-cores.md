@@ -359,7 +359,7 @@ made.
 
 11.21.1 The core `coleco` is a community port (OldMan2525) of the MiSTer ColecoVision core. It is experimental. It needs the console's BIOS as `coleco.rom` (8,192 bytes; also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) in `cores/coleco/roms/`. The core checks the size only. No BIOS and no game is shipped. Use `System Mode` NTSC: the video chip is the NTSC part, the other modes run at the right speed but the 60 Hz picture judders.
 
-11.21.2 Media: `.col`, `.rom` and `.bin` (`Run cartridge`: up to 64 KB, an image of more than 48 KB is a MegaCart), `.sg` (`Run SG-1000 cartridge`: a Sega SG-1000 game, up to 48 KB). The core resets with the cartridge in. Home slot: `Cartridge`; `Eject cartridge` empties it and resets. With no cartridge the BIOS shows its title screen.
+11.21.2 Media: `.col`, `.rom` and `.bin` (`Run cartridge`: up to 64 KB, an image of more than 48 KB is a MegaCart), `.sg` (`Run SG-1000 cartridge`: a Sega SG-1000 game, up to 48 KB). A `.zip` (`Run cartridge`) holds one or more of those images. One image loads at once. Several images open a list and the chosen one loads. The stored mount names that zip and that member; a stored zip that names no member is left unmounted. Stored and deflated members both load. The core resets with the cartridge in. Home slot: `Cartridge`; `Eject cartridge` empties it and resets. With no cartridge the BIOS shows its title screen.
 
 11.21.3 The controllers are the hardware of the C64 and a USB gamepad (11.1.12). Joystick 2 is player 1 (the setting `Joystick ports` swaps them).
 
