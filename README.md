@@ -75,7 +75,9 @@ Download the release from [Releases](https://github.com/Jondalar/TRX64U-MultiCor
   ([manual 14.2](docs/manual/14-recovery-and-way-back.md)).
 - If the screen shows no picture, press **V**, **DOWN**, **RETURN**. The host then sets the next video mode
   ([manual 3.6](docs/manual/03-first-start.md)).
-- If the board does not start, you need a USB-Blaster cable ([manual 14.5](docs/manual/14-recovery-and-way-back.md)).
+- If the host application in the flash is damaged, the board repairs itself at power-on from `hostrecovery.bin` (in the release) on
+  a USB stick or the SD card, or from its copy on the board ([manual 14.5](docs/manual/14-recovery-and-way-back.md)).
+- If the board does not start at all, you need a USB-Blaster cable ([manual 14.6](docs/manual/14-recovery-and-way-back.md)).
 - The updater of the original firmware replaces the host. To get the host back, run the installer of this release
   again ([manual 14.4](docs/manual/14-recovery-and-way-back.md)).
 - By default, FTP and the web page ask for no password. Use the board only in a network that you trust.

@@ -16,7 +16,7 @@ restore write these two areas. They do not write the boot menu, the cores or the
 9.1.3 The update and the restore run in the host. They work with `Protect Flash from updates` `on` (8.5).
 
 > **WARNING** The update and the restore erase and write the flash of the board. Keep the power on until the result page shows.
-> A power failure during the write can leave the board without a working firmware. The way back then is the cable (14.5).
+> A power failure during the write can leave the board without a working firmware. The way back then is the cable (14.6).
 
 ## 9.2 Rules of the update and the restore
 
@@ -54,7 +54,7 @@ has <chip>.`
 
 > **WARNING** If the write or the read-back fails after the first erase, the result page shows `The flash may not boot` and
 > `Do not switch the power off.` Press **RETURN** to write the file again from the copy in memory. **ESC** or **LEFT** leaves the page. The board
-> then needs a JTAG cable (14.5).
+> then needs a JTAG cable (14.6).
 
 9.2.7 While a page is up, it stands alone on the dark content area (the File Browser and its note are not visible), is as high as its lines and
 stands in the middle. The footer shows the keys of that page and nothing else. Every page has at most eight lines. A refusal has an amber frame; red is for the

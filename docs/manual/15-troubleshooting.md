@@ -39,7 +39,8 @@
 | ZX Spectrum Next: `wrong board revision` | The `Board issue` is higher than the `TBBLUE.FW` on the image takes | Set `Board issue` to `Auto` (the default: the core reads `TBBLUE.FW`) or to a lower issue (11.12.3a) |
 | The case LED does not flicker with the floppy | The row `LED Load Indicator` is `Off`, or the core has no such row (it has one in the Amiga, Apple IIe, Atari 800 XL, CPC and the cores with a 1541) | Set the row to `On` (the default). See 11.1.9 |
 | Start refused: `the flash could not be protected (...); nothing was started` | The write protection of the flash did not take | Read 8.5.5 |
-| Board does not start after a power cycle | The flash is damaged | Use the cable (14.5) |
+| The screen stays dark after a power cycle; the host does not come | The host application in the flash is damaged or was replaced | Put `hostrecovery.bin` in the root of a stick or the SD card and wait about a minute (14.5) |
+| Board does not start after a power cycle | The flash is damaged | Use the cable (14.6) |
 
 ## 15.3 The network
 
