@@ -318,7 +318,7 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
   |---|---|---|
   | no record, wrong magic, a persistent record, a used one-shot (0) | nothing | no failure: the normal decision; a persistent record is cleared |
   | one-shot with another version or a torn used word (not 0, not all ones) | nothing | unused one-shot: menu with the note, record cleared |
-  | ranges, CRC, C= or fire (both looks), no sync word in the copy | DDR2 only (hand-over page, application) | unused one-shot: menu with the note, record cleared |
+  | ranges, CRC, C= or fire (both looks), no sync word in the copy | at most DDR2 (the hand-over page from the CRC on, the application after the sync word) | unused one-shot: menu with the note, record cleared |
   | an I2C timeout while writing the clock bytes | the synthesizers (in part) | unused one-shot: menu with the note, record cleared |
   | the used word does not program (status poll 100 ms, read-back not 0) | failed form of the marker | marker (and an unused one-shot when the word stayed armed): menu |
   | IPROG, the copy does not configure, the FPGA falls back to the host | full marker, magic | `main()` turns it into the failed form: menu |
@@ -333,6 +333,11 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
 - **Boot ROM image:** `tools/build_bootrom.sh`'s `make` in the pipeline's build image (`ghcr.io/jondalar/trx64u-build@sha256:706a976b…`) on the builder; the same image
   rebuilt the packages of `fabbbfa87` byte for byte first. text+data 5,920 bytes, bss 1,060 (`__bss_end` 0x80001B44); the linker's limit is 0x80001C00 (8 KiB less the 1 KiB
   stack): 188 bytes left (176 before). Both packages (`host/bootrom_pkg.vhd`, the bench's `bootrom_noguard_pkg.vhd`) regenerated, `tools/host_pin.sh --update` run.
+- **Checked** (2026-12-10, after a comment edit of `fast_start`, folded into the package commit so `tools/check_bootrom_fresh.sh` stays green): the packages rebuilt from the
+  final `bootrom.c` in the same image are byte for byte the committed ones (sha256 `cc2f29f7…`, `b4ca3f85…`). `ci/lint.sh` tree, sdk, host and core:c64ref in the sim image:
+  green. yosys `read_verilog -sv -noautowire host/top.v`: no implicit net, the same warnings as `fabbbfa87`. `tests/hostapp/run_faststart.sh`: `47 checks, 0 failed`,
+  `2398 checks, 0 failed`. The bench `flash_boot` (tier 2, GHDL) has no fast-start case; not run. Gap: `check_bootrom_fresh.sh` watches `host/bootrom`, not
+  `host/app/lib/faststart_rec.h`, which `bootrom.c` includes.
 - **Expected cost** (estimate from the removed logic: two counters of 31 and 32 bits, the recorder's read path in the JTAG read mux, register 11, the 5-bit source register
   and its mux): host about -80 to -130 LUT, about -70 FF, one RAMB36 less. The baseline is run 48440268629: `host.utilization_pb_l1_opt.rpt: | Slice LUTs* | ... | 14047 |
   ... | 19400 | 72.41 |`, `RAMB36/FIFO*` 21 in `pb_l1`, `host.utilization.rpt` 20,110 LUT and 46 RAMB36. The same lines of the next run's host job prove it.
