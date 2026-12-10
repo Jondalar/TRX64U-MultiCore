@@ -333,7 +333,7 @@ static std::string job_run(const char *path, const std::vector<int> &keys, bool 
         in.key = keys[i];
         done = j->step(in);
     }
-    last = std::string(j->page.title) + "|" + j->page.line[0] + "|" + j->page.line[1] + "|" + j->page.line[2] + "|" + j->page.line[3] + "|" + j->page.hint;
+    last = std::string(j->page.title) + "|" + j->page.line[0] + "|" + j->page.line[1] + "|" + j->page.line[2] + "|" + j->page.line[3] + "|" + j->page.line[7] + "|" + j->page.msg + "|" + j->page.hint;
     if (pages) pages->push_back(last);
     *ok = done && j->ok;
     delete j;
@@ -343,16 +343,20 @@ static std::vector<int> patch_keys(int down)
 {
     std::vector<int> k;
     for (int i = 0; i < down; i++) k.push_back(KEY_DOWN);
-    k.push_back(KEY_RETURN);                                                               // the core
-    k.push_back(KEY_RETURN); k.push_back(KEY_RETURN);                                      // name, version (prefilled)
+    k.push_back(KEY_RETURN);                                                               // the core; the form opens on the first field to fill: author
+    k.push_back(KEY_RETURN);                                                               // edit author
     for (const char *c = "jusii"; *c; c++) k.push_back(*c);
-    k.push_back(KEY_RETURN);                                                               // author
+    k.push_back(KEY_RETURN);                                                               // taken; the form moves to base product
+    k.push_back(KEY_RETURN);                                                               // edit base product (the test's firmware names none)
     for (const char *c = "Cmd"; *c; c++) k.push_back(*c);
-    k.push_back(KEY_RETURN);                                                               // base product (the test's firmware names none)
+    k.push_back(KEY_RETURN);
+    k.push_back(KEY_RETURN);                                                               // edit base version
     for (const char *c = "1.2.1"; *c; c++) k.push_back(*c);
-    k.push_back(KEY_RETURN);                                                               // base version
+    k.push_back(KEY_RETURN);
+    k.push_back(KEY_RETURN);                                                               // edit ESP32 version
     for (const char *c = "1.14"; *c; c++) k.push_back(*c);
-    k.push_back(KEY_RETURN);                                                               // ESP32 version
+    k.push_back(KEY_RETURN);                                                               // the form is on "Write patch"
+    k.push_back(KEY_RETURN);                                                               // writes
     return k;
 }
 
@@ -776,6 +780,23 @@ int main(int argc, char **argv)
         ky.push_back('x');
         pg = job_run(src, ky, &jok);
         CHECK(jok && vfs.files[pdst] == old && !vfs.files.count(pdst + ".part") && !vfs.files.count(pdst + ".old"));
+        // T292 D5: the form. Fields are valid -> Write is on; an empty required field -> RETURN on Write does nothing; ESC in the editor keeps the old value; ESC on the form cancels
+        {
+            std::vector<std::string> fp;
+            vfs.files.erase(pdst);
+            std::vector<int> kf = { KEY_DOWN, KEY_RETURN, KEY_RETURN };                          // core 1; author: edit, empty -> refused (stays in the editor)
+            for (const char *c = "x"; *c; c++) kf.push_back(*c);
+            kf.push_back(KEY_ESCAPE);                                                            // ESC in the editor: author is empty again
+            kf.push_back(KEY_DOWN); kf.push_back(KEY_DOWN); kf.push_back(KEY_DOWN); kf.push_back(KEY_DOWN);
+            kf.push_back(KEY_DOWN);                                                              // on Write patch
+            kf.push_back(KEY_RETURN);                                                            // off: a field is empty
+            job_run(src, kf, &jok, &fp);
+            CHECK(!jok && !vfs.files.count(pdst) && fp.back().find("Patch fields") == 0 && fp.back().find("Write patch  (not yet)") != std::string::npos && fp.back().find("author: 1 to 63 plain") != std::string::npos);
+            CHECK(fp.back().find("author: (empty)") != std::string::npos);
+            kf.push_back(KEY_ESCAPE);                                                            // ESC on the form
+            job_run(src, kf, &jok, &fp);
+            CHECK(!jok && !vfs.files.count(pdst));
+        }
         // a read-back that fails after the write: a new file is removed again and the page says so; a patch that was there is replaced and the page says that
         vfs.files.erase(pdst);
         hc_txp_forget();

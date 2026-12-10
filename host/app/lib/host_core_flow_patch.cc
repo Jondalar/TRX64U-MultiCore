@@ -1,6 +1,7 @@
 // P on a .ue2/.cfw that holds an application and no bitstream (T292 P2, #292): the file is a patch for a vendor bitstream, so it becomes a .txp (T271) instead of a .cor.
 // The person picks the firmware of the boot menu the patch changes; the .txp takes that firmware's bitstream (IDCODE and SHA-256). Name and version are prefilled from the file
-// name, the base product and version from the picked firmware, the other fields are asked; every field is shown with what it is prefilled with and can be changed. The .txp is written
+// name, the base product and version from the picked firmware, the other fields are asked; one form page shows the six fields with what they are prefilled with, RETURN on a row
+// edits that field, the last row writes the patch (T292 D5). The .txp is written
 // into HC_TXP_DIR, so the host offers it for the core at once (host_core_txp.h).
 #include "host_core_flow_convert.h"
 #include "host_core_flow_util.h"
@@ -37,7 +38,7 @@ const Field FIELDS[PT_FIELDS] = {
 
 class PatchJob : public HcDstJob {
 public:
-    PatchJob(const HcFlowEnv &e, const char *p) : HcDstJob(e), existed(false), srcp(0), nent(0), sel(0), top(0), fld(0), len(0), k(0)
+    PatchJob(const HcFlowEnv &e, const char *p) : HcDstJob(e), existed(false), srcp(0), nent(0), sel(0), top(0), fld(0), len(0), row(0), k(0)
     {
         snprintf(path, sizeof(path), "%s", p);
         memset(&ti, 0, sizeof(ti));
@@ -52,6 +53,8 @@ protected:
 private:
     void pick_page();
     void text_page();
+    void form_page();
+    int first_bad() const;
     bool field_ok(int f) const;
     void refuse(const char *l0, const char *l1);
     void row_text(int i, char *out, int n) const;
@@ -63,7 +66,8 @@ private:
     TxpInfo ti, back;
     int ent[16], nent, sel, top;
     char val[PT_FIELDS][PT_MAX + 4];
-    int fld, len;
+    int fld, len, row;
+    char bak[PT_MAX + 4];
     char msg[96];
     HcPage pg;
     int k;
@@ -178,23 +182,66 @@ void PatchJob::pick_page()
 void PatchJob::text_page()
 {
     char t[72];
-    snprintf(t, sizeof(t), "Patch field %d of %d: %s", fld + 1, PT_FIELDS, FIELDS[fld].what);
+    snprintf(t, sizeof(t), "Patch field: %s", FIELDS[fld].what);
     hp_page(&pg, HCT_HOST, t);
     snprintf(l1, sizeof(l1), "For %s", hc_cfg().e[ent[sel]].name);
     hp_line(&pg, 0, HCT_MUTED, l1);
     hp_line(&pg, 1, HCT_INK, FIELDS[fld].help);
-    for (int i = 0; i < PT_FIELDS && i < 5; i++) {
-        if (i != fld && val[i][0]) {
-            char s[124];
-            snprintf(s, sizeof(s), "%s: %s", FIELDS[i].what, val[i]);
-            hp_line(&pg, 2 + i - (i > fld ? 1 : 0), HCT_MUTED, s);
-        }
-    }
     pg.input = true;
     snprintf(pg.typed, sizeof(pg.typed), "%s_", val[fld]);
     snprintf(pg.msg, sizeof(pg.msg), "%s", msg);
     pg.mcol = HCT_WARN;
-    snprintf(pg.hint, sizeof(pg.hint), "RETURN takes it    BACKSPACE deletes    ESC cancels, nothing is written");
+    snprintf(pg.hint, sizeof(pg.hint), "RETURN takes it    BACKSPACE deletes    ESC keeps the old value");
+    pg.hint_foot = true;
+    draw(env, pg);
+}
+
+// The first field that is not valid, or -1
+int PatchJob::first_bad() const
+{
+    for (int f = 0; f < PT_FIELDS; f++) {
+        if (!field_ok(f)) {
+            return f;
+        }
+    }
+    return -1;
+}
+
+// The form (T292 D5): "For <core>", the six fields with their values (row 0-5), "Write patch" (row 6; off while a field is not valid, the message says which)
+void PatchJob::form_page()
+{
+    hp_page(&pg, HCT_HOST, "Patch fields");
+    snprintf(l1, sizeof(l1), "For %s", hc_cfg().e[ent[sel]].name);
+    hp_line(&pg, 0, HCT_MUTED, l1);
+    const int bad = first_bad();
+    for (int i = 0; i <= PT_FIELDS; i++) {
+        char t[124];
+        const bool on = i == row;
+        if (i == PT_FIELDS) {
+            snprintf(t, sizeof(t), "%s Write patch%s", on ? ">" : " ", bad < 0 ? "" : "  (not yet)");
+            hp_line(&pg, 1 + i, bad < 0 ? (on ? HCT_OK : HCT_INK) : HCT_MUTED, t);
+            continue;
+        }
+        char v[PT_WIDTH + 2];
+        const int room = PT_WIDTH - 4 - (int)strlen(FIELDS[i].what);        // "> " + "what" + ": "
+        snprintf(v, sizeof(v), "%s", val[i]);
+        if ((int)strlen(v) > room) {
+            v[room - 3 > 0 ? room - 3 : 0] = 0;
+            strncat(v, "...", sizeof(v) - strlen(v) - 1);
+        }
+        snprintf(t, sizeof(t), "%s %s: %s", on ? ">" : " ", FIELDS[i].what, v[0] ? v : "(empty)");
+        hp_line(&pg, 1 + i, on ? HCT_INK : (field_ok(i) ? HCT_MUTED : HCT_WARN), t);
+    }
+    if (row == PT_FIELDS && bad >= 0) {
+        snprintf(msg, sizeof(msg), "%s: %s", FIELDS[bad].what, bad == 5 ? "type it as 1.14 or V1.14." : "1 to 63 plain characters needed.");
+    } else if (row < PT_FIELDS) {
+        snprintf(msg, sizeof(msg), "%s", FIELDS[row].help);
+    } else {
+        msg[0] = 0;
+    }
+    snprintf(pg.msg, sizeof(pg.msg), "%s", msg);
+    pg.mcol = row == PT_FIELDS && bad >= 0 ? HCT_WARN : HCT_MUTED;
+    snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN edits or writes    ESC cancels, nothing is written");
     pg.hint_foot = true;
     draw(env, pg);
 }
@@ -266,34 +313,60 @@ bool PatchJob::run()
         snprintf(val[3], sizeof(val[3]), "%s", prod);
         snprintf(val[4], sizeof(val[4]), "%s", ver);
     }
-    for (fld = 0; fld < PT_FIELDS;) {                             // the fields, each prefilled
-        msg[0] = 0;
-        len = (int)strlen(val[fld]);
-        for (;;) {
-            text_page();
-            HJ_WAIT_KEY(k);
-            if (k == KEY_ESCAPE || k == KEY_BREAK) {
-                if (env.note) {
-                    env.note(env.ctx, "Cancelled. No patch was written.", HCT_MUTED);
-                }
-                return finish(false);
+    row = first_bad();                                            // the form: on the first field to fill, else on "Write patch"
+    if (row < 0) {
+        row = PT_FIELDS;
+    }
+    for (;;) {
+        form_page();
+        HJ_WAIT_KEY(k);
+        if (k == KEY_ESCAPE || k == KEY_BREAK) {
+            if (env.note) {
+                env.note(env.ctx, "Cancelled. No patch was written.", HCT_MUTED);
             }
-            if (k == KEY_RETURN) {
-                if (field_ok(fld)) {
+            return finish(false);
+        }
+        if (k == KEY_UP && row > 0) {
+            row--;
+        } else if (k == KEY_DOWN && row < PT_FIELDS) {
+            row++;
+        } else if (k == KEY_RETURN && row == PT_FIELDS) {
+            if (first_bad() < 0) {
+                break;
+            }
+        } else if (k == KEY_RETURN) {
+            fld = row;                                                // the line editor for this one field; ESC gives the old value back
+            snprintf(bak, sizeof(bak), "%s", val[fld]);
+            msg[0] = 0;
+            len = (int)strlen(val[fld]);
+            for (;;) {
+                text_page();
+                HJ_WAIT_KEY(k);
+                if (k == KEY_ESCAPE || k == KEY_BREAK) {
+                    snprintf(val[fld], sizeof(val[fld]), "%s", bak);
                     break;
                 }
-                snprintf(msg, sizeof(msg), fld == 5 ? "Type the version as 1.14 or V1.14." : "Type 1 to 63 plain characters.");
-                continue;
-            }
-            msg[0] = 0;
-            if ((k == KEY_BACK || k == KEY_DELETE) && len > 0) {
-                val[fld][--len] = 0;
-            } else if (k >= 0x20 && k < 0x7F && len < PT_MAX) {
-                val[fld][len++] = (char)k;
-                val[fld][len] = 0;
+                if (k == KEY_RETURN) {
+                    if (field_ok(fld)) {
+                        if (row < PT_FIELDS - 1) {
+                            row++;                                    // on to the next field
+                        } else {
+                            row = first_bad() < 0 ? PT_FIELDS : first_bad();
+                        }
+                        break;
+                    }
+                    snprintf(msg, sizeof(msg), fld == 5 ? "Type the version as 1.14 or V1.14." : "Type 1 to 63 plain characters.");
+                    continue;
+                }
+                msg[0] = 0;
+                if ((k == KEY_BACK || k == KEY_DELETE) && len > 0) {
+                    val[fld][--len] = 0;
+                } else if (k >= 0x20 && k < 0x7F && len < PT_MAX) {
+                    val[fld][len++] = (char)k;
+                    val[fld][len] = 0;
+                }
             }
         }
-        fld++;
     }
     snprintf(ti.name, sizeof(ti.name), "%s", val[0]);
     snprintf(ti.version, sizeof(ti.version), "%s", val[1]);

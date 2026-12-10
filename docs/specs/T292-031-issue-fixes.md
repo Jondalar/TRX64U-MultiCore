@@ -60,6 +60,8 @@ Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 D
 - **D4 (Alex, 2026-12-10): a `.ue2`/`.cfw` in `cores/` is a firmware source, not an orphan (P3).** Asked: (A) `.ue2` and `.cfw` in `cores/` count as a firmware
   source and are not offered for deletion; (B) leave it. Alex (translated): "A. Whoever wants to delete can do it over FTP." Built in `coremaint.cc` (the `.ue2` joins the
   `.cor`/`.cfw` skip and the `.cfg`/`.icon` match); test: `test_coremaint`; manual 8.7.3.
+- **D5 (Alex, 2026-12-10): the six patch fields are one form page (P2).** Asked: "The six patch fields are one page each. A) one form page with all six fields:
+  UP/DOWN selects a field, RETURN edits it, a button 'Write patch' writes the file; B) leave it." Alex: "A ok." Built in `host_core_flow_patch.cc`; manual 9.5.7.
 
 ## §4 Out
 
@@ -207,3 +209,10 @@ library's mount foot "Mount Disk: <file>" does not name the drive (a question fo
 6. **Hint twice**: `HcPage.hint_foot` keeps the pick and field pages' keys in the footer only. The panel line shows the application size with `ui_size_text`.
 7. **Manual**: 9.5.6-9.5.8 (P on an application-only file), 5 (panel text).
 Not decided here: whether the six patch fields become one form (question for Alex). Pictures that need a new image: all `p2b-*` (pick, fields, result, config) and `p3-*` `cm-*`, `foot-apponly` at 480p/720p/1080p.
+
+**D5 (P2 form), built 2026-12-10, branch t292-host.** `PatchJob` keeps its steps (core pick, fields, replace question, write, result); the six field pages became one form
+page `Patch fields` (rows `> name: value`, the last row `Write patch`; `HcPage` has 8 lines: "For <core>", six fields, the button; keys in the foot only via `hint_foot`).
+The form opens on the first invalid field, else on the button. RETURN on a field opens the one-field line editor (the old page, other fields no longer listed there) and returns
+to the form; ESC in the editor restores the value. `Write patch` is off ("(not yet)", message names the first bad field) while `field_ok` fails for any field, the same checks
+as before. Values longer than the row are cut with "..." to 50 characters (the 640x480 width); ESC on the form cancels as before. Test: `test_txp_host` (`patch_keys` drives
+core, three field edits, write; added: empty author keeps Write off, ESC in the editor, ESC on the form).
