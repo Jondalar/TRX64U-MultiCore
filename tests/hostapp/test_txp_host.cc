@@ -8,6 +8,7 @@
 #include "host_core_cfgov.h"
 #include "host_core_txp.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_convert.h"
 #include "host_core_flow.h"
 #include "host_core_flow_util.h"
 #include "host_core_flow_wifi.h"
@@ -247,9 +248,40 @@ void hp_line(HcPage *pg, int i, int tone, const char *text)
     snprintf(pg->line[i], sizeof(pg->line[i]), "%s", text);
     pg->lcol[i] = (uint8_t)tone;
 }
+// the stepping of a job and the page helpers, as host_core_flow.cc has them: the patch job (host_core_flow_patch.cc) runs here with a key list and a screen that only remembers its last page
+static HcJob *g_cur_job;
+HcJob *hc_job_current(void) { return g_cur_job; }
+void HcJob::note_page(const HcPage &p) { page = p; pages++; }
+int HcJob::poll_key()
+{
+    if (!in_used_ && in_.key >= 0) { in_used_ = true; return in_.key; }
+    return env.getch(env.ctx);
+}
+int HcJob::poll_key_nowait()
+{
+    if (!in_used_ && in_.key >= 0) { in_used_ = true; return in_.key; }
+    return env.getch_nowait(env.ctx);
+}
+bool HcJob::step(const HcJobIn &in)
+{
+    if (state == HCJ_DONE) return true;
+    in_ = in;
+    if (pc == 0) in_.key = -1;
+    in_used_ = false;
+    HcJob *prev = g_cur_job;
+    g_cur_job = this;
+    bool d = run();
+    g_cur_job = prev;
+    return d;
+}
 namespace hcf {
 void flog(const HcFlowEnv &, const char *, ...) { }
 const char *base_of(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
+void hook(const HcFlowEnv &, int, uint64_t, uint64_t) { }
+void draw(const HcFlowEnv &e, const HcPage &pg, bool) { if (HcJob *j = hc_job_current()) j->note_page(pg); }
+void idle(const HcFlowEnv &) { }
+void sleep_ms(const HcFlowEnv &, int) { }
+bool abort_key(const HcFlowEnv &) { return false; }
 }
 
 static std::string str(const char *s) { return s ? s : ""; }
@@ -262,6 +294,48 @@ static void settle(void)
             hc_lazy_icon_done(u.index);                          // the screen loads the picture, then says so
         }
     }
+}
+
+// The patch job (P on an application-only firmware file) driven with a list of keys, one per step; returns the pages it drew (the last one on top)
+static CorSource *job_open(void *, const char *path) { return vfs.open(path); }
+static std::string job_run(const char *path, const std::vector<int> &keys, bool *ok, std::vector<std::string> *pages = 0)
+{
+    HcFlowEnv e;
+    memset(&e, 0, sizeof(e));
+    e.note = f_note;
+    e.open = job_open;
+    e.getch = e.getch_nowait = [](void *) { return -1; };
+    HcJob *j = hc_patch_job(e, path);
+    HcJobIn in;
+    in.key = -1;
+    bool done = j->step(in);
+    std::string last = j->page.title;
+    for (size_t i = 0; i < keys.size() && !done; i++) {
+        if (pages) pages->push_back(std::string(j->page.title) + "|" + j->page.line[0] + "|" + j->page.line[1] + "|" + j->page.line[3] + "|" + j->page.hint);
+        in.key = keys[i];
+        done = j->step(in);
+    }
+    last = std::string(j->page.title) + "|" + j->page.line[0] + "|" + j->page.line[1] + "|" + j->page.line[2] + "|" + j->page.line[3] + "|" + j->page.hint;
+    if (pages) pages->push_back(last);
+    *ok = done && j->ok;
+    delete j;
+    return last;
+}
+static std::vector<int> patch_keys(int down)
+{
+    std::vector<int> k;
+    for (int i = 0; i < down; i++) k.push_back(KEY_DOWN);
+    k.push_back(KEY_RETURN);                                                               // the core
+    k.push_back(KEY_RETURN); k.push_back(KEY_RETURN);                                      // name, version (prefilled)
+    for (const char *c = "jusii"; *c; c++) k.push_back(*c);
+    k.push_back(KEY_RETURN);                                                               // author
+    for (const char *c = "Cmd"; *c; c++) k.push_back(*c);
+    k.push_back(KEY_RETURN);                                                               // base product (the test's firmware names none)
+    for (const char *c = "1.2.1"; *c; c++) k.push_back(*c);
+    k.push_back(KEY_RETURN);                                                               // base version
+    for (const char *c = "1.14"; *c; c++) k.push_back(*c);
+    k.push_back(KEY_RETURN);                                                               // ESP32 version
+    return k;
 }
 
 static void put_real(const char *vpath, const char *real) { CHECK(vfs.put_file(vpath, dir + "/" + real)); }
@@ -478,6 +552,26 @@ int main(int argc, char **argv)
         snprintf(mk.version, sizeof(mk.version), "1.2.1s2p31");
         auto old = vfs.files[dst];
         CHECK(txp_write(vfs, *bs, ci.app_data, ci.app_len, mk, dst.c_str()) == TXW_OK && vfs.files[dst] != old && !vfs.files.count(dst + ".part"));
+        // the source reads differently the second time (the hash of the manifest is taken in the first read, the copy is the second): the new file is not made, the old one stays
+        struct Flip : CorSource {
+            CorSource &in;
+            uint32_t at;
+            int seen = 0;
+            Flip(CorSource &s, uint32_t a) : in(s), at(a) { }
+            uint32_t size() override { return in.size(); }
+            bool read(uint32_t off, void *buf, uint32_t len) override
+            {
+                bool r = in.read(off, buf, len);
+                if (r && off <= at && at < off + len && ++seen == 2) ((uint8_t *)buf)[at - off] ^= 1;
+                return r;
+            }
+        };
+        const std::vector<uint8_t> kept = vfs.files[dst];
+        CorSource *cs = vfs.open("/Usb0/inbox/prkl-1.2.1s2p30.ue2");
+        Flip fl(*cs, ci.app_data + 1000);
+        snprintf(mk.version, sizeof(mk.version), "1.2.1s2p32");
+        CHECK(txp_write(vfs, fl, ci.app_data, ci.app_len, mk, dst.c_str()) == TXW_ERR_VERIFY && vfs.files[dst] == kept && !vfs.files.count(dst + ".part") && !vfs.files.count(dst + ".old"));
+        delete cs;
         delete bs;
         vfs.files.erase(dst);                                                                  // leave the registry as the later checks expect it
         hc_txp_forget();
@@ -524,6 +618,8 @@ int main(int argc, char **argv)
         vfs.put("/SD/patches/good.txp", held);
         hc_lazy_reset();
         CHECK(hc_est(0) == ES_UNKNOWN && hc_ebitsha(0)[0] == 0);
+        int ncl[16];
+        CHECK(hc_patch_cores(ncl, 16) == 2 && ncl[0] == 0 && ncl[1] == 1);          // P2: the page decides from the files, not from the lazy check: the firmware is in the menu before it was looked at
         hc_entry_start_config(0, cfgn, sizeof(cfgn));
         CHECK(!strcmp(cfgn, "@good.txp"));
         hc_lazy_mark(0);
@@ -604,6 +700,43 @@ int main(int argc, char **argv)
     hc_cfgov_close();
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
     CHECK(cfgn[0] == 0);                                                                       // the countdown starts the core plain
+    // T292 P2 as the person does it: the patch job over the files of the test. Entry 1 (checked): the written patch is counted at once in the badge and the "configs" count of that core;
+    // entry 0 (changed, no stored bitstream hash): the success page says R is needed first
+    {
+        const char *src = "/Usb0/inbox/prkl-1.2.1s2p30.ue2";
+        const std::string pdst = "/SD/patches/prkl-1.2.1s2p30.txp";
+        bool jok = false;
+        const int before = hc_cfgov_count("/Usb0/fw/fw130.ue2");                                 // cached now: the count of that core's patches
+        CHECK(hc_est(1) == ES_OK && hc_est(0) == ES_CHANGED);
+        std::vector<int> k1 = patch_keys(1);
+        k1.push_back('x');                                                                       // any key leaves the result page
+        std::string pg = job_run(src, k1, &jok);
+        CHECK(jok && vfs.files.count(pdst) && pg.find("Patch written") == 0);
+        CHECK(pg.find("registered in /SD/patches") != std::string::npos && pg.find("press R") == std::string::npos);
+        CHECK(hc_cfgov_count("/Usb0/fw/fw130.ue2") == before + 1);                               // finding: the cache was stale after the write
+        // the same file again: the question names Y too; Y replaces, any other key leaves the file as it is
+        std::vector<int> ky = patch_keys(1);
+        ky.push_back('x');
+        auto old = vfs.files[pdst];
+        vfs.files[pdst].push_back(0);                                                            // (the old file differs from what the job writes)
+        std::string held = std::string(reinterpret_cast<const char *>(vfs.files[pdst].data()), vfs.files[pdst].size());
+        std::vector<std::string> pgs;
+        job_run(src, ky, &jok, &pgs);
+        CHECK(!jok && pgs.size() > 1 && pgs.back().find("Replace") == 0 && pgs.back().find("RETURN or Y replaces it") != std::string::npos);
+        CHECK(std::string(reinterpret_cast<const char *>(vfs.files[pdst].data()), vfs.files[pdst].size()) == held);
+        ky.back() = 'Y';
+        ky.push_back('x');
+        pg = job_run(src, ky, &jok);
+        CHECK(jok && vfs.files[pdst] == old && !vfs.files.count(pdst + ".part") && !vfs.files.count(pdst + ".old"));
+        vfs.files.erase(pdst);
+        hc_txp_forget();
+        std::vector<int> k0 = patch_keys(0);
+        k0.push_back('x');
+        pg = job_run(src, k0, &jok);                                                             // entry 0: changed
+        CHECK(jok && pg.find("Patch written") == 0 && pg.find("press R") != std::string::npos);
+        vfs.files.erase(pdst);
+        hc_cfgov_forget();
+    }
     hc_fo_recheck(g_fo, 0);                                                                    // R: the entry stores the new firmware's bitstream hash
     settle();
     CHECK(hc_est(0) == ES_OK && bits[2] == hc_ebitsha(0) && hc_entry_patch_count(0) == 2);   // the patch of the other firmware, and the old default, greyed

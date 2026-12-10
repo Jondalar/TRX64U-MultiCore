@@ -154,16 +154,18 @@ static bool bit_header(CorSource &src, uint32_t pos, BitHdr &h)
 
 // The first valid .bit header at or after `from`, below `limit`. The magic is also found inside the updater's code, so a
 // hit counts only when the fields behind it make a header.
+static uint8_t g_blk[4096];                                              // the scan buffer of find_first_bit and cfw_probe_app_only (never in use together)
+
 static cfw_result_t find_first_bit(CorSource &src, uint32_t from, uint32_t limit, uint32_t *pos)
 {
-    static uint8_t blk[4096];
+    uint8_t *const blk = g_blk;
     BitHdr h;
     uint32_t off = from;
     for (;;) {
         if (limit <= off) {
             break;
         }
-        uint32_t n = limit - off > sizeof(blk) ? (uint32_t)sizeof(blk) : limit - off;
+        uint32_t n = limit - off > sizeof(g_blk) ? (uint32_t)sizeof(g_blk) : limit - off;
         if (n < sizeof(BIT_MAGIC)) {
             break;
         }
@@ -504,9 +506,9 @@ cfw_result_t cfw_probe_app_only(CorSource &src, CfwInfo &ci)
     if (r != CFW_ERR_NO_BIT) {
         return r;
     }
-    static uint8_t blk[4096];
-    for (uint32_t off = (from + 3) & ~3u; (uint64_t)off + 12 <= size;) {
-        uint32_t n = size - off > sizeof(blk) ? (uint32_t)sizeof(blk) : size - off;
+    uint8_t *const blk = g_blk;
+    for (uint32_t off = (from + 3) & ~3u; (uint64_t)off + 12 <= limit;) {
+        uint32_t n = limit - off > sizeof(g_blk) ? (uint32_t)sizeof(g_blk) : limit - off;
         if (!src.read(off, blk, n)) {
             return CFW_ERR_IO;
         }
@@ -527,7 +529,7 @@ cfw_result_t cfw_probe_app_only(CorSource &src, CfwInfo &ci)
                 return CFW_OK;
             }
         }
-        if (off + n >= size) {
+        if (off + n >= limit) {
             break;
         }
         off += (n - 8) & ~3u;                                             // a record cut by the block's end is whole in the next one

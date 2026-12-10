@@ -192,18 +192,33 @@ void hc_entry_start_config(int i, char *out, int cap)
 int hc_patch_cores(int *entries, int max)
 {
     int n = 0;
+    CorInfo *pi = new CorInfo;
     for (int i = 0; i < hc_cfg().n && n < max; i++) {
-        if (!hc_efull(i) || !(hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED)) {
+        const EState st = hc_est(i);
+        if (!(st == ES_OK || st == ES_CHANGED || st == ES_UNKNOWN)) {
             continue;
         }
-        if (cfw_is_name(hc_cfg().e[i].path) || hc_einfo(i).origin == COR_ORIGIN_FOREIGN || hc_einfo(i).origin == COR_ORIGIN_BACKUP) {
+        const char *path = hc_cfg().e[i].path;                      // from the files, not from the lazy check: after a reset the entries are unknown until they are looked at
+        if (cfw_is_name(path)) {
+            entries[n++] = i;
+            continue;
+        }
+        const size_t l = strlen(path);
+        if (l < 4 || strcasecmp(path + l - 4, ".cor") || !hc_fs()) {
+            continue;
+        }
+        CorSource *s = hc_fs()->open(path);
+        const bool ok = s && cor_probe(*s, *pi) == COR_ERR_LARGE && (pi->origin == COR_ORIGIN_FOREIGN || pi->origin == COR_ORIGIN_BACKUP);
+        delete s;
+        if (ok) {
             entries[n++] = i;
         }
     }
+    delete pi;
     return n;
 }
 
-bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why)
+static bool patch_base(CfwInfo &ci, int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why)
 {
     static char w[96];
     *why = w;
@@ -214,7 +229,6 @@ bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *versio
     }
     const char *path = hc_cfg().e[entry].path;
     CorSource *s = hc_fs()->open(path);
-    static CfwInfo ci;
     if (!s || cfw_probe(*s, CFW_IDCODE_XC7A50T, ci) != CFW_OK) {
         delete s;
         snprintf(w, sizeof(w), "the firmware %s cannot be read", hc_cfg().e[entry].name);
@@ -240,6 +254,14 @@ bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *versio
         product[pl - vl - 1] = 0;                                    // "Commodore 1.2.1" names its version twice
     }
     return true;
+}
+
+bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why)
+{
+    CfwInfo *ci = new CfwInfo;                                       // on the heap: no static for the 300 bytes
+    const bool r = patch_base(*ci, entry, bit, product, pcap, version, vcap, why);
+    delete ci;
+    return r;
 }
 
 void hc_patch_file_name(const char *source_path, char *out, int cap)

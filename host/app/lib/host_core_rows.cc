@@ -291,6 +291,8 @@ bool hc_browse_sel_file(char *path, int n)
     return true;
 }
 
+static bool sel_apponly(const char *path);
+
 // T111 Q1: the File Browser lists every file; only the types the boot menu takes (.cor, .cfw, a large .cor) can be added or started.
 bool hc_browse_sel_bundle(char *path, int n)
 {
@@ -413,7 +415,7 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_MEDIA);
     }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
-        return cfw_is_name(path) ? hc_foot(HCF_BR_CFW) : (hc_is_backup_cor(path) ? hc_foot(HCF_BR_BACKUP) : hc_foot(hc_cfgov_count(path) > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN));
+        return cfw_is_name(path) ? hc_foot(sel_apponly(path) ? HCF_BR_PATCH : HCF_BR_CFW) : (hc_is_backup_cor(path) ? hc_foot(HCF_BR_BACKUP) : hc_foot(hc_cfgov_count(path) > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN));
     }
     if (v.bsel >= 0 && v.bsel < v.bn && v.bl[v.bsel].dir) {
         return strcmp(v.bl[v.bsel].name, "..") ? hc_foot(HCF_BR_DIR) : hc_foot(HCF_BR_PLAIN);
@@ -511,10 +513,17 @@ static void probe_cor(const char *path)
     }
     CorSource *s = open_src(path);
     g_bcw_res = CFW_ERR_IO;
+    g_bcw_apponly = false;
     g_bci_res = s ? cor_probe(*s, g_bci) : COR_ERR_IO;
     delete s;
     g_bci_for = hc_nav().bsel;
     g_bci_gen = hc_nav().gen;
+}
+
+static bool sel_apponly(const char *path)
+{
+    probe_full(path);
+    return g_bcw_apponly;
 }
 
 void hc_browse_probe(HcBrowseProbe *p)

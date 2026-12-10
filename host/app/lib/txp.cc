@@ -1,4 +1,4 @@
-// The .txp app patch, read side. See txp.h.
+// The .txp app patch: the reader and the writer. See txp.h.
 #include "txp.h"
 #include "sha256.h"
 #include "fileops.h"
@@ -8,6 +8,7 @@
 
 #define CHUNK (32 * 1024)
 
+static char g_mf[TXP_MANIFEST_MAX + 1];   // the manifest of the reader and of the writer (never in use at the same time)
 static uint8_t g_chunk[CHUNK];       // the one transfer buffer of the reader's hash and the writer's copy (never in use at the same time)
 
 const char *txp_result_str(txp_result_t r)
@@ -227,7 +228,7 @@ txp_result_t txp_probe(CorSource &src, TxpInfo &ti)
     const uint32_t t1 = le32(h), mlen = le32(h + 4);
     if (t1 != 1) return TXP_ERR_RECORDS;
     if (mlen == 0 || mlen > TXP_MANIFEST_MAX || (uint64_t)12 + 8 + mlen + 8 > fsz) return TXP_ERR_LENGTH;
-    static char mf[TXP_MANIFEST_MAX + 1];
+    char *const mf = g_mf;
     if (!src.read(20, mf, mlen)) return TXP_ERR_IO;
     mf[mlen] = 0;
     if (!src.read(20 + mlen, h, 8)) return TXP_ERR_IO;
@@ -400,8 +401,8 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
     if (!txp_sha_range(src, app_off, app_len, hx, progress ? stop_cb : 0, &sp)) {
         return sp.stopped ? TXW_ERR_CANCEL : TXW_ERR_READ;
     }
-    static char mf[TXP_MANIFEST_MAX];
-    Json j = { mf, (int)sizeof(mf), 0, false };
+    char *const mf = g_mf;
+    Json j = { mf, TXP_MANIFEST_MAX, 0, false };
     j.ch('{');
     if (ti.app_commit[0]) { j.kv("app_commit", ti.app_commit); j.ch(','); }
     j.kn("app_entry", TXP_APP_ADDR); j.ch(',');
@@ -453,6 +454,8 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
     o.le(3);
     o.le(app_len);
     txp_write_t res = TXW_OK;
+    sha256_t as;                                                        // the application as it is copied: it must be the one the manifest names
+    sha256_init(&as);
     for (uint32_t done = 0; done < app_len && o.ok;) {
         uint32_t n = app_len - done > CHUNK ? CHUNK : app_len - done;
         if (!src.read(app_off + done, g_chunk, n)) {
@@ -460,6 +463,7 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
             break;
         }
         o.put(g_chunk, n);
+        sha256_update(&as, g_chunk, n);
         done += n;
         if (progress && progress(done, app_len, ctx)) {
             res = TXW_ERR_CANCEL;
@@ -469,6 +473,15 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
     bool closed = fs.close(o.h);
     if (res == TXW_OK && (!o.ok || !closed)) {
         res = TXW_ERR_WRITE;
+    }
+    if (res == TXW_OK) {
+        uint8_t ah[32];
+        char ax[65];
+        sha256_final(&as, ah);
+        sha256_hex(ah, ax);
+        if (strcmp(ax, hx)) {                                           // the source read differently the second time: the file would not match its manifest
+            res = TXW_ERR_VERIFY;
+        }
     }
     uint8_t want[32];
     sha256_final(&o.sha, want);
@@ -496,13 +509,23 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
         return res;
     }
     FoStat st;
-    if (fs.stat(dst, &st) && !fs.remove(dst)) {                         // the new file is complete and checked: only now the old one goes
-        fs.remove(tmp);
-        return TXW_ERR_WRITE;
+    char old[FO_PATH_MAX];
+    const bool had = fs.stat(dst, &st);
+    if (had) {                                                          // the new file is complete and checked: the old one steps aside, and comes back if the new one cannot take its place
+        if (snprintf(old, sizeof(old), "%s.old", dst) >= (int)sizeof(old) || (fs.stat(old, &st) && !fs.remove(old)) || !fs.rename(dst, old)) {
+            fs.remove(tmp);
+            return TXW_ERR_WRITE;
+        }
     }
     if (!fs.rename(tmp, dst)) {
         fs.remove(tmp);
+        if (had) {
+            fs.rename(old, dst);
+        }
         return TXW_ERR_WRITE;
+    }
+    if (had) {
+        fs.remove(old);
     }
     return TXW_OK;
 }

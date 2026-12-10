@@ -88,7 +88,8 @@ cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci);
 
 // T292 P2 (#292): a .cfw/.ue2 with no bitstream at all (cfw_probe says CFW_ERR_NO_BIT) holds an application only: a patch for a vendor bitstream. Finds its application
 // record {0x30000, length, 0x30000} (4-byte aligned, behind the updater of a .ue2 or the pre-header of a .cfw) and fills ci.app_off, app_data, app_len, app_load, app_entry and
-// file_size. CFW_OK, or CFW_ERR_FORMAT (not a firmware image), CFW_ERR_HAS_BIT (it does carry a bitstream: a full firmware), CFW_ERR_NO_APP, CFW_ERR_IO.
+// file_size. CFW_OK, or CFW_ERR_FORMAT (not a firmware image), CFW_ERR_HAS_BIT (it does carry a bitstream: a full firmware), CFW_ERR_NO_APP, CFW_ERR_IO, CFW_ERR_RANGE (the record names more than CFW_APP_MAX) or CFW_ERR_TRUNCATED (the
+// application reaches past the end of the file). Only the first CFW_SCAN_MAX bytes are searched, for the bitstream and for the record alike (the browse cursor runs this).
 cfw_result_t cfw_probe_app_only(CorSource &src, CfwInfo &ci);
 
 // The IDCODE the configuration packets of the bitstream (`len` bytes at `off`) write; false when there is none (T152: the .txu check).

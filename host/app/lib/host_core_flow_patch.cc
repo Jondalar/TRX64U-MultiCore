@@ -5,6 +5,7 @@
 #include "host_core_flow_convert.h"
 #include "host_core_flow_util.h"
 #include "host_core_txp.h"
+#include "host_core_cfgov.h"
 #include "cfw.h"
 #include "txp.h"
 #include "mediaui.h"
@@ -261,10 +262,10 @@ bool PatchJob::run()
             snprintf(l0, sizeof(l0), "%s is registered already.", fname);
             hp_line(&pg, 0, HCT_WARN, l0);
             hp_line(&pg, 1, HCT_INK, "The new file is written first and checked; the old one is replaced only then.");
-            snprintf(pg.hint, sizeof(pg.hint), "RETURN replaces it    any other key cancels");
+            snprintf(pg.hint, sizeof(pg.hint), "RETURN or Y replaces it    any other key cancels");
             draw(env, pg);
             HJ_WAIT_KEY(k);
-            if (k != KEY_RETURN) {
+            if (k != KEY_RETURN && k != 'y' && k != 'Y') {
                 if (env.note) {
                     env.note(env.ctx, "Not replaced. Nothing was changed.", HCT_MUTED);
                 }
@@ -297,13 +298,13 @@ bool PatchJob::run()
         snprintf(l0, sizeof(l0), "%s", wr != TXW_OK ? txp_write_str(wr) : txp_result_str(pr));
         hp_page(&pg, HCT_WARN, wr == TXW_ERR_CANCEL ? "Patch cancelled" : "Writing the patch failed");
         hp_line(&pg, 0, HCT_WARN, l0);
-        hp_line(&pg, 1, HCT_INK, "No half-written file was left behind. The firmware file is untouched.");
+        hp_line(&pg, 1, HCT_INK, "No half-written file was left behind. The firmware file is untouched, and so is a patch that was there.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
         draw(env, pg);
         HJ_WAIT_KEY(k);
         return finish(false);
     }
-    hc_txp_forget();                                              // the registry reads /SD/patches again: the patch is offered for the core at once
+    hc_cfgov_forget();                                            // the registry reads /SD/patches again and the configs are counted again: the patch is offered for the core at once
     hp_page(&pg, HCT_OK, "Patch written");
     snprintf(l0, sizeof(l0), "%s, written and checked.", fname);
     hp_line(&pg, 0, HCT_OK, l0);
@@ -311,7 +312,11 @@ bool PatchJob::run()
     hp_line(&pg, 1, HCT_INK, l0);
     snprintf(l0, sizeof(l0), "For %s (%s %s).", hc_cfg().e[ent[sel]].name, ti.base_product, ti.base_version);
     hp_line(&pg, 2, HCT_INK, l0);
-    hp_line(&pg, 3, HCT_MUTED, "It is registered in /SD/patches: the Config menu of that core offers it.");
+    if (hc_est(ent[sel]) == ES_CHANGED) {                         // a changed file has no bitstream hash the patch can be matched against until R checks the entry
+        hp_line(&pg, 3, HCT_WARN, "That core is marked changed: press R on it in the boot menu, then its Config menu offers the patch.");
+    } else {
+        hp_line(&pg, 3, HCT_MUTED, "It is registered in /SD/patches: the Config menu of that core offers it.");
+    }
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
     draw(env, pg);
     HJ_WAIT_KEY(k);
@@ -332,8 +337,9 @@ bool hc_patch_file(const HcFlowEnv &env, const char *path)
     if (!s) {
         return false;
     }
-    static CfwInfo ci;
-    bool r = cfw_probe(*s, CFW_IDCODE_XC7A50T, ci) == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, ci) == CFW_OK;
+    CfwInfo *ci = new CfwInfo;                                    // on the heap: no static and no stack for the 300 bytes
+    bool r = cfw_probe(*s, CFW_IDCODE_XC7A50T, *ci) == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, *ci) == CFW_OK;
+    delete ci;
     delete s;
     return r;
 }
