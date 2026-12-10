@@ -1030,7 +1030,7 @@ module top #(
     //     only the CPU (as before T12 B), whatever GATE_CTRL says (the app's
     //     stop is a machine pause only with GATE_CTRL b0, trx_sys.v);
     //     read bit 8 = the machine is paused;
-    //   10 I2C by hand (tools/i2cx.py), 11 BLING_KEYB changes recorded;
+    //   10 I2C by hand (tools/i2cx.py), 11 {0};
     //   12 Ethernet frames received {CRC ok, all}, 13 sent {video frames,
     //   MAC frames}, 14 {app DMA bytes, PHY carrier edges}, 15 {0};
     //   0x10 USB: read ULPI_CLOCK in kHz, write bit 0 inverts ULPI_RESET, bit 1
@@ -1062,7 +1062,7 @@ module top #(
     //   0 from 0x100 (and ID at 0), 1, 5); 0x101400 JTAG_PAGE; the rest of
     //   0x101000-0x1FFFFF reads 0
     // 0x200000-0x200FFF: RISC-V console ring (4 bytes per read, see con_ring.v)
-    // 0x300000-0x3003FF: BLING_KEYB edge recorder (above)
+    // 0x300000-0x3FFFFF: reads 0
     // 0x400000-0x7FFFFF: DDR2, 32-bit words, window + word address bits 21:0
     // 0x800000-0xFFFFFF: DDR2, 16-bit words, window + address bits 22:0
     wire [23:0] dbg_addr;
@@ -1073,11 +1073,10 @@ module top #(
     (* ASYNC_REG = "TRUE" *) reg [31:0] dc_data_s1, dc_data_s2;   // T133: cpu_clk -> sys_clk
     wire [255:0] rv_hold;                   // rv_dbg.v, below
     (* ASYNC_REG = "TRUE" *) reg [255:0] rv_hold_s1, rv_hold_s2;   // still between snapshots
-    reg         dbg_is_reg, dbg_is_ddr, dbg_is_con, dbg_is_edge, dbg_is_trx, dbg_is_ram, dbg_rvalid_fast;
+    reg         dbg_is_reg, dbg_is_ddr, dbg_is_con, dbg_is_trx, dbg_is_ram, dbg_rvalid_fast;
     wire        dbg_trx_sel = dbg_addr[23:12] == 12'h101;
 
     wire        bl_led_frame;                // bling_io's WS2812 output, gated onto BLING_LED below
-    reg  [4:0]  bl_test = 5'd0;              // BLING_LED source for the bench (JTAG 0x100070), 0 = as the application enables it
     // T290 D4: the host's keyboard LED chain stays dark from its configuration until its application enables it (a write of 0xB1 to the last byte of the bling
     // board's window, IO 0x1010 09FF; any other value takes it away). The keyboard board announces itself once per power-on to the first light it sees; a host that
     // sent frames from the start took that announce from the stock firmware started after it (#285). cpu_clk, like bling_io.
@@ -1087,24 +1086,9 @@ module top #(
         if (bl_we && bl_addr == 12'h9FF) bl_app_en <= (bl_wdata == 8'hB1);
         bl_led_gated <= bl_app_en & bl_led_frame;
     end
-    // BLING_KEYB edge recorder, for working out its protocol: every change of
-    // the line is stored as {new level, sys_clk count bits 30:0}, 1024 of them,
-    // read at 0x300000 + n; register 11 counts the changes so far.
-    (* ASYNC_REG = "TRUE" *) reg [2:0] bk_s = 3'b111;
-    reg  [30:0] bk_time = 31'd0;
-    reg  [31:0] bk_count = 32'd0;
-    reg  [31:0] bk_mem [0:1023];
-    reg  [31:0] bk_rdata;
-    always @(posedge sys_clk) begin
-        bk_s    <= {bk_s[1:0], BLING_KEYB};
-        bk_time <= bk_time + 31'd1;
-        if (bk_s[2] != bk_s[1]) begin
-            if (bk_count < 32'd1024) bk_mem[bk_count[9:0]] <= {bk_s[1], bk_time};
-            bk_count <= bk_count + 32'd1;
-        end
-        bk_rdata <= bk_mem[dbg_addr[9:0]];
-        if (dbg_we && dbg_addr == 24'h100071) begin bk_count <= 32'd0; bk_time <= 31'd0; end   // clear the recorder
-    end
+    // BLING_KEYB into sys_clk for bling_keyboard
+    (* ASYNC_REG = "TRUE" *) reg [1:0] bk_s = 2'b11;
+    always @(posedge sys_clk) bk_s <= {bk_s[0], BLING_KEYB};
     wire        bl_rx_tgl, bl_locked, bl_lock_off;
     (* ASYNC_REG = "TRUE" *) reg [1:0] bl_lock_off_s = 2'b00;
     always @(posedge sys_clk) bl_lock_off_s <= {bl_lock_off_s[0], bl_lock_off};
@@ -1117,12 +1101,7 @@ module top #(
                   .rx_tgl(bl_rx_tgl), .rx_byte(bl_last), .locked(bl_locked), .lock_off(bl_lock_off),
                   .drive_act(cled_s2[2]), .hd_act(!drive_leds_n[1]), .lamp_en(caseled_set && caseled_sel[3:0] == 4'd4),
                   .bling_led(bl_led_frame));
-    // BLING_LED: [1:0] of the JTAG register 0x100070 (sys_clk): 0 = bling_io's frames once the application has enabled them, low before (the default from
-    // configuration on); 1 = bling_io's frames whatever the application says; 2 = high; 3 = the level of bit 4. 0x100071 (any write) clears the BLING_KEYB
-    // edge recorder (count and time base), for a second record in one power cycle.
-    assign BLING_LED = bl_test[1:0] == 2'd0 ? bl_led_gated :
-                       bl_test[1:0] == 2'd1 ? bl_led_frame :
-                       bl_test[1:0] == 2'd2 ? 1'b1 : bl_test[4];
+    assign BLING_LED = bl_led_gated;
     // T152 S8: the ESP32's GPIO0 (BOOT) and EN (DIS); z until the app arms esp_ctl at 0x10060910
     esp_ctl esp (.clk(cpu_clk), .rst(cpu_rst), .we(esp_we), .re(esp_re), .addr(esp_addr), .wdata(esp_wdata), .rdata(esp_rdata),
                  .boot_i(wifi_boot_u), .enable_i(wifi_enable_u), .boot_o(esp_boot_o), .dis_o(esp_dis_o), .oe(esp_oe));
@@ -1163,7 +1142,6 @@ module top #(
             dbg_is_trx <= dbg_trx_sel;
             dbg_is_ram <= dbg_addr[23:16] == 8'h00;
             dbg_is_con <= dbg_addr[23:20] == 4'h2;
-            dbg_is_edge <= dbg_addr[23:20] == 4'h3;
             dbg_is_ddr <= dbg_ddr_sel;
         end
         if (dbg_we && dbg_addr == 24'h100008) ddr_window <= dbg_wdata[2:0];
@@ -1171,7 +1149,6 @@ module top #(
         if (dbg_we && dbg_addr == 24'h10000A) i2c_ovr <= dbg_wdata;
         if (dbg_we && dbg_addr == 24'h100007) mdio_ovr <= dbg_wdata;
         if (dbg_we && dbg_addr == 24'h100010) usb_ctl <= dbg_wdata[1:0];
-        if (dbg_we && dbg_addr == 24'h100070) bl_test <= dbg_wdata[4:0];             // BLING_LED source (bench)
         // DDR2 accesses from the debug port, queued for the DDR2 arbiter
         if ((dbg_re || dbg_we) && dbg_ddr_sel) begin
             jtag_ddr_pending <= 1'b1;
@@ -1194,7 +1171,6 @@ module top #(
             4'd7: dbg_reg <= {mdio_ovr[31], 28'd0, mdio_in, mdio_ovr[1:0]};  // MDIO by hand
             4'd9: dbg_reg <= {23'd0, c64_halted, 3'd0, machine_ctl};
             4'd10: dbg_reg <= {i2c_ovr[31], 17'd0, ai2c_own, ai2c_scan, i2c_lv_s[11:0]};
-            4'd11: dbg_reg <= bk_count;
             4'd12: dbg_reg <= {cnt_rx_ok, cnt_rx};         // Ethernet frames received: CRC ok, all
             4'd13: dbg_reg <= {16'd0, cnt_tx};             // sent: MAC frames and the core's packet frames (the stream frame count is the core's)
             4'd14: dbg_reg <= {16'd0, cnt_crs};            // PHY carrier edges
@@ -1258,7 +1234,7 @@ module top #(
     jtag_dbg dbg (
         .clk(sys_clk), .addr(dbg_addr), .wdata(dbg_wdata), .re(dbg_re), .we(dbg_we),
         .rdata(dbg_is_ddr ? jtag_ddr_rdata : dbg_is_reg ? dbg_reg :
-               dbg_is_con ? con_rdata : dbg_is_edge ? bk_rdata : dbg_is_trx ? trx_j_rdata :
+               dbg_is_con ? con_rdata : dbg_is_trx ? trx_j_rdata :
                dbg_is_ram ? {24'd0, ram_rdata} : 32'd0),
         .rvalid(dbg_rvalid_fast || (dbg_is_ddr && jtag_ddr_done) || (dbg_is_trx && trx_j_rvalid))
     );

@@ -168,8 +168,8 @@ Host configuration time: 12.8 Mbit / (2 x 33 MHz) = 0.19 s of data against 0.80 
 
 ### 5.3 D4 BLING_LED silent (item 2)
 `host/top.v`: `BLING_LED` follows `bl_led_gated = bl_app_en & bl_led_frame`. `bl_app_en` is set by a write of 0xB1 to IO window byte 0x9FF of the bling board
-(`U2P_IO_BASE + 0x09FF`), any other value clears it, power-on 0. The JTAG register 0x100070 stays: [1:0] 0 = as the application enables (silent until then), 1 = frames
-whatever the application says, 2 = high, 3 = bit 4. The 0x100071 recorder clear stays. The application (`blingled.cc`) enables it once the menu loop runs and before it
+(`U2P_IO_BASE + 0x09FF`), any other value clears it, power-on 0. For the board test the JTAG register 0x100070 chose the source ([1:0] 0 = as the application enables,
+1 = frames whatever the application says, 2 = high, 3 = bit 4) and 0x100071 cleared the edge recorder; both went in 5.13. The application (`blingled.cc`) enables it once the menu loop runs and before it
 starts one of our own cores. A direct start of a stock firmware never reaches either, so the host stays silent through its whole direct path as well.
 
 ### 5.4 D3 patched flash copy (item 3)
@@ -229,7 +229,7 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
   large `.cor` whose manifest origin is foreign or backup (`CfwInfo.cor_origin`, set by `probe_large_cor`). Our own large cores keep their bytes and get no record.
 - **The SHA check of a patched copy.** When the copy in RAM is already patched, the manifest's SHA-256 cannot match it: the stage now reads the file again (checked)
   instead of hashing the patched bytes and logging a false "differed from its SHA-256".
-- **Remove before merge:** the `bl_test` mux and the edge recorder in `host/top.v` (measurement code, needed for the board test); keep `bl_led_gated`.
+- **Remove before merge:** the `bl_test` mux and the edge recorder in `host/top.v` (measurement code, needed for the board test); keep `bl_led_gated`. Done in 5.13.
 
 ### 5.10 Review fixes
 - **B1** `bootrom.c`: file-scope `fs_failed` is set when the marker is seen at the top of `main()`; `fast_start()` is skipped then, so a failed fast start cannot loop with a persistent record.
@@ -300,9 +300,39 @@ Built (host application only; no gateware, `host/bootrom/` unchanged):
 
 Not built yet:
 - D8's setting (Auto / Last / Menu replacing Direct boot and Autostart from menu with its delay): `boot.cfg` `direct=` and the menu countdown stay as they are.
-- The boot ROM still accepts a persistent record (to go with the next gateware run); a persistent record left by an older host is cleared at the next visit of `direct_phase`.
+- ~~The boot ROM still accepts a persistent record~~: built in 5.13 (a persistent record is refused; one left by an older host is cleared at the next visit of `direct_phase`).
 - The measurement code (`startrec`, the key-sample counters) stays.
-- **Loop not covered (review B1):** the boot ROM marks a one-shot used before it writes the clocks (`bootrom.c` `flash_mark_used`, then `fast_clocks`); an I2C failure there leaves a used
-  record and no marker, so the host cannot see it and a direct boot would arm and cycle again. Fix with the next gateware run: write the clocks first (or set the marker on that failure).
-  Not seen on the board (every fast start so far wrote the clocks).
+- ~~**Loop not covered (review B1)**~~: fixed in 5.13 (the clocks first, the failed form of the marker before the used word). It was: the boot ROM marked a one-shot used before it
+  wrote the clocks, so an I2C failure left a used record and no marker; the host could not see it and a direct boot would arm and cycle again. Not seen on the board.
 - A start of `hostui.cc` that skips `direct_phase` (the recovery start) leaves the marker word; a later reload without a power-off reads as a failed fast start once.
+
+### 5.13 Gateware run (D9 boot ROM, measurement code out)
+Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot ROM only; the host application changes only in comments.
+- **D9 in the boot ROM** (`bootrom.c` `fast_start`): the record is taken only when its kind is `FSR_ONESHOT` and its used word is 0xFFFFFFFF. A persistent record is a doubt
+  like any other: the normal start, and `direct_phase` clears it. The other checks (magic, version, ranges, CRC, keys, sync word) are unchanged.
+- **Loop closed (5.12, review B1).** New order after the second key look: the clock bytes (when the record has them), the failed form of the marker (`FS_MARK1` = ~"FTST",
+  `FS_MARK0` = 0, the form `main()` leaves after a fall-back and `legacy_fast_failed` reads), the used word, then the full marker (`FS_MARK0` = "FTST"), the boot magic, IPROG.
+  In the binary (`objdump -d`) the stores to 0xFF44 and 0xFF40 come before the first byte to the flash (WREN 0x06). What the host application sees after each exit:
+
+  | Exit of `fast_start` | Written so far | The host (`direct_phase`) |
+  |---|---|---|
+  | no record, wrong magic, a persistent record, a used one-shot (0) | nothing | no failure: the normal decision; a persistent record is cleared |
+  | one-shot with another version or a torn used word (not 0, not all ones) | nothing | unused one-shot: menu with the note, record cleared |
+  | ranges, CRC, C= or fire (both looks), no sync word in the copy | DDR2 only (hand-over page, application) | unused one-shot: menu with the note, record cleared |
+  | an I2C timeout while writing the clock bytes | the synthesizers (in part) | unused one-shot: menu with the note, record cleared |
+  | the used word does not program (status poll 100 ms, read-back not 0) | failed form of the marker | marker (and an unused one-shot when the word stayed armed): menu |
+  | IPROG, the copy does not configure, the FPGA falls back to the host | full marker, magic | `main()` turns it into the failed form: menu |
+
+  A write-protected flash keeps the one-shot armed and `legacy_fast_clear` cannot remove it: every power-on then ends in the menu with the note, never in a second power cycle.
+  Not changed: an I2C timeout leaves the synthesizers with part of the stock bytes for the host's own start (as before, 5.10 S3).
+- **Measurement code out** (`host/top.v`): the `BLING_LED` source mux and its JTAG register 0x100070 (`bl_test`); the `BLING_KEYB` edge recorder (`bk_mem` 1K x 32, one RAMB36 in
+  the synthesis log of `bit-host-4536a893eaae755a`; read at 0x300000-0x3003FF, its count at register 11 = 0x10000B, its clear at 0x100071) with `bk_time`, `bk_count`,
+  `bk_rdata` and `dbg_is_edge`. `BLING_LED` = `bl_led_gated` (D4 kept); the two-stage `BLING_KEYB` synchronizer of `bling_keyboard` stays (`bk_s[1]` as before). 0x100070,
+  0x100071, 0x10000B and 0x300000 read 0 and take no write now. Users found (`git grep` over the tree, the private overlay): `tools/bling_uart.py` reads 0x300000 and register
+  11; it stays for the large cores, whose copies of the host top (`cores/<id>/mono`) still have the recorder, and its docstring says so. Nothing else addresses them.
+- **Boot ROM image:** `tools/build_bootrom.sh`'s `make` in the pipeline's build image (`ghcr.io/jondalar/trx64u-build@sha256:706a976b…`) on the builder; the same image
+  rebuilt the packages of `fabbbfa87` byte for byte first. text+data 5,920 bytes, bss 1,060 (`__bss_end` 0x80001B44); the linker's limit is 0x80001C00 (8 KiB less the 1 KiB
+  stack): 188 bytes left (176 before). Both packages (`host/bootrom_pkg.vhd`, the bench's `bootrom_noguard_pkg.vhd`) regenerated, `tools/host_pin.sh --update` run.
+- **Expected cost** (estimate from the removed logic: two counters of 31 and 32 bits, the recorder's read path in the JTAG read mux, register 11, the 5-bit source register
+  and its mux): host about -80 to -130 LUT, about -70 FF, one RAMB36 less. The baseline is run 48440268629: `host.utilization_pb_l1_opt.rpt: | Slice LUTs* | ... | 14047 |
+  ... | 19400 | 72.41 |`, `RAMB36/FIFO*` 21 in `pb_l1`, `host.utilization.rpt` 20,110 LUT and 46 RAMB36. The same lines of the next run's host job prove it.

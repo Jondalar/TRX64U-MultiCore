@@ -30,7 +30,7 @@
 #define FSR_SECTOR      0x0021F000u     /* the sector it lies in */
 #define FSR_MAGIC       0x46585254u     /* "TRXF" in flash order */
 #define FSR_VERSION     1u
-#define FSR_PERSISTENT  1u              /* every power-on starts the firmware; the boot ROM still takes it, the host writes none since D9 */
+#define FSR_PERSISTENT  1u              /* D9: refused by the boot ROM (normal start), written by no host, cleared by direct_phase (hostui.cc) */
 #define FSR_ONESHOT     2u              /* the next power-on only, then it is used (every start of a stock firmware, D9) */
 #define FSR_F_CLOCKS    1u              /* the clock bytes are valid */
 #define FSR_HDR         64u

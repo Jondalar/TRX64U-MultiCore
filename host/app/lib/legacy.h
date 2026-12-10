@@ -47,7 +47,8 @@ bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progr
 void legacy_fast_clear(void);
 
 // T290 D9: true when a fast start failed at this boot: an unused one-shot record is still in the flash (the boot ROM refused it), or the boot ROM's DDR2 marker says the
-// bitstream copy did not come up and the FPGA fell back to this host. The marker is cleared by the call; the record is not (the caller clears it with legacy_fast_clear).
+// bitstream copy did not come up and the FPGA fell back to this host, or the boot ROM stopped after it began to mark the one-shot used. The marker is cleared by the
+// call; the record is not (the caller clears it with legacy_fast_clear).
 bool legacy_fast_failed(void);
 // A start of a stock firmware (menu or direct, D7/D9): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);

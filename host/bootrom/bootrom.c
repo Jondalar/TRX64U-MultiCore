@@ -21,10 +21,11 @@
  *     record the application starts as before; with one, a length or CRC that
  *     differs starts the recovery program from its slot instead. A request
  *     over JTAG skips the guard.
- *   - The fast start (T290): when the flash holds a fast-start record (faststart_rec.h) the boot ROM starts a stock firmware from the power-on instead
- *     of the host application: it copies the staged application from the flash drive to DDR2, writes the hand-over page and the clock synthesizer
- *     bytes and issues IPROG to the bitstream copy. Any doubt (no or damaged record, a used one-shot, C= or fire held, a JTAG request, a bitstream in
- *     flash that is not this one) is the normal start below. The only flash write of this ROM is the used word of a one-shot record (programmed, no erase).
+ *   - The fast start (T290): when the flash holds an unused one-shot fast-start record (faststart_rec.h) the boot ROM starts a stock firmware from the
+ *     power-on instead of the host application: it copies the staged application from the flash drive to DDR2, writes the hand-over page and the clock
+ *     synthesizer bytes, marks the record used and issues IPROG to the bitstream copy. Any doubt (no or damaged record, a persistent record (D9), a used
+ *     one-shot, C= or fire held, a JTAG request, a bitstream in flash that is not this one) is the normal start below. The only flash write of this ROM is
+ *     the used word of a one-shot record (programmed, no erase).
  *   - Requests over JTAG at 0xFFF4/0xFFF0/0xFFEC (T15 §5): check the flash
  *     image, boot a flash-format image staged in DDR2, boot from flash without
  *     the stamp check. Results at 0xFFC0.
@@ -653,21 +654,22 @@ static void fast_iprog(uint32_t faddr)
         ;
 }
 
-/* Returns only when the normal start has to follow. */
+/* Returns only when the normal start has to follow. What the host application then sees (legacy.cc legacy_fast_failed): up to the clocks the one-shot is
+   still unused (faststart_oneshot_pending); before the used word is programmed the failed form of the marker goes to DDR2 (FS_MARK0 = 0, FS_MARK1 =
+   ~FS_MARK_VALUE, the form main() leaves after a fall-back). So every return once the header names an unused one-shot shows the host a failed fast
+   start: the menu, no second power cycle. */
 static void fast_start(void)
 {
-    uint32_t h[16], hl, app, alen, dest, bit, kind, i;
+    uint32_t h[16], hl, app, alen, dest, bit, i;
     volatile uint32_t *d;
 
     src_flash = 1;
     flash_read_at(FSR_ADDR);
     for (i = 0; i < 16; i++)
         h[i] = SPI_FLASH_DATA_32;
-    kind = (h[1] >> 8) & 0xFF;
     bit = h[2]; app = h[4]; alen = h[5]; dest = h[6]; hl = h[7];
-    if (h[0] != FSR_MAGIC || (h[1] & 0xFF) != FSR_VERSION || (kind != FSR_PERSISTENT && kind != FSR_ONESHOT) ||
-        (kind == FSR_ONESHOT && h[14] != 0xFFFFFFFF))
-        goto out;
+    if (h[0] != FSR_MAGIC || (h[1] & 0xFF) != FSR_VERSION || ((h[1] >> 8) & 0xFF) != FSR_ONESHOT || h[14] != 0xFFFFFFFF)
+        goto out;                               /* D9: a one-shot only; a persistent record is a doubt like any other */
     if (hl > FSR_HAND_MAX || (hl & 127) || alen == 0 || alen > FSR_APP_MAX || (alen & 127) || (dest & 3) || dest < FSR_APP_DEST_MIN ||
         dest > FSR_DDR_APP_END - alen || app < FSR_FLASH_MIN || app > FSR_FLASH_END || alen > FSR_FLASH_END - app || (app & 3) ||
         bit < FSR_FLASH_MIN || bit >= FSR_FLASH_END || (bit & 3))
@@ -705,12 +707,13 @@ static void fast_start(void)
     SPI_FLASH_CTRL = 0;
     if (keys_held())                            /* the last look: the keyboard board may have reported by now */
         goto out;
-    if (kind == FSR_ONESHOT && !flash_mark_used())
-        goto out;
     if ((h[1] & (FSR_F_CLOCKS << 16)) && !fast_clocks(h))
+        goto out;                               /* the one-shot is still unused */
+    FS_MARK1 = ~(uint32_t)FS_MARK_VALUE;        /* the failed form first: the used word may change from here on */
+    FS_MARK0 = 0;
+    if (!flash_mark_used())
         goto out;
-    FS_MARK0 = FS_MARK_VALUE;
-    FS_MARK1 = ~(uint32_t)FS_MARK_VALUE;
+    FS_MARK0 = FS_MARK_VALUE;                   /* tried: main() finds it after a fall-back to this bitstream */
     BOOT_MAGIC_LOCATION = BOOT_MAGIC_VALUE;
     BOOT_MAGIC_JUMPADDR = dest;
     (void)DDR32(dest + alen - 4);               /* the stores are done in DDR2 before the FPGA is touched */
@@ -754,7 +757,8 @@ int main(void)
     test_access(0x10000, 0x12345678);
 
     /* T290: a fast start that came back (the bitstream copy did not configure: the FPGA fell back to this one) left its marker and the boot magic
-       in DDR2; the magic would send us into a firmware that has no hardware under it. Once only: the normal start follows. */
+       in DDR2; the magic would send us into a firmware that has no hardware under it. Once only: the normal start follows. FS_MARK1 stays: with
+       FS_MARK0 = 0 it is the failed form the host application reads (legacy_fast_failed). */
     if (FS_MARK0 == FS_MARK_VALUE && FS_MARK1 == ~(uint32_t)FS_MARK_VALUE) {
         fs_failed = 1;
         FS_MARK0 = 0;

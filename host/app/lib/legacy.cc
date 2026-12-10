@@ -761,8 +761,9 @@ void legacy_fast_clear(void)
     }
 }
 
-// The boot ROM's marker of a fast start (host/bootrom/bootrom.c FS_MARK0 / FS_MARK1, DDR2 0xFF40 / 0xFF44): after a fast start that fell back to this host it holds
-// FS_MARK0 = 0 and FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47.
+// The boot ROM's marker of a fast start (host/bootrom/bootrom.c FS_MARK0 / FS_MARK1, DDR2 0xFF40 / 0xFF44): after a fast start that fell back to this host, or one the
+// boot ROM gave up once it had begun to mark the one-shot used, it holds FS_MARK0 = 0 and FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the
+// guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47.
 #define FSR_MARK_VALUE 0x54535446u
 bool legacy_fast_failed(void)
 {
