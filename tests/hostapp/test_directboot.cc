@@ -100,6 +100,13 @@ int main()
     CHECK(directboot_decide(in) == DB_RETURN && directboot_stops_countdown(DB_RETURN));
     in.marker = false;
     CHECK(directboot_decide(in) == DB_START);
+    // T290 D9: a failed fast start (an unused one-shot is still there, or the marker says the bitstream did not come up): the menu with a note, no start, no countdown
+    in.fast_failed = true;
+    CHECK(directboot_decide(in) == DB_FASTFAIL && directboot_stops_countdown(DB_FASTFAIL) && !directboot_needs_file(in) && !strcmp(directboot_text(DB_FASTFAIL), "Fast start failed - menu"));
+    in.cfg_loaded = false;
+    CHECK(directboot_decide(in) == DB_FASTFAIL);
+    in = base();
+    CHECK(directboot_decide(in) == DB_START);
     // S6: direct=0 -> today's menu with its countdown
     in = base(); in.direct = 0;
     CHECK(directboot_decide(in) == DB_OFF && !directboot_stops_countdown(DB_OFF));

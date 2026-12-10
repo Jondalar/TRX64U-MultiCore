@@ -21,6 +21,7 @@ struct DirectIn {
     bool key_cbm;         // C= held (D2)
     bool key_fire;        // fire on joystick port 1 held (D2)
     DbDefault dstate;     // only read when everything before it says "start"
+    bool fast_failed;     // T290 D9: a fast start of a stock core failed at this power-on (legacy_fast_failed): the menu, no second try
     bool ask;             // T271 D20: the default is a patch and its ESP32 question is due (read only together with dstate DD_OK)
 };
 
@@ -35,10 +36,11 @@ enum DbReason {
     DB_MISSING,
     DB_CHANGED,
     DB_REFUSED,
-    DB_ASK                // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
+    DB_ASK,               // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
+    DB_FASTFAIL           // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
 };
 
-// Order of the rules: no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> direct=0 -> no default -> the default's file. The first that applies wins.
+// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> direct=0 -> no default -> the default's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
 // The menu stays without a countdown for these (a person asked for it, or the default cannot start); DB_OFF and DB_NOCFG keep today's countdown.

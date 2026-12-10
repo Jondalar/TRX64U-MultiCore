@@ -55,10 +55,15 @@ struct CfwInfo {
     uint32_t app_len, app_load, app_entry;
     uint32_t file_size;
     bool from_cor;          // a large .cor (T115 section 7): name and part are the manifest's, the SHA-256 values below are set
+    int cor_origin;         // a large .cor: the manifest's origin (cor.h COR_ORIGIN_*); 0 for a .cfw
     char bit_sha[65], app_sha[65];
     char self_name[48];     // T254: the name the firmware gives itself ("Commodore 1.2.1"), set by cfw_read_self; "" when not read or not said
     char self_ver[24];      // T254: its version ("1.2.1"), same source; `name` stays the .bit header's (the icon kind reads it)
 };
+
+// T290: a firmware this project did not build as a core, so it needs the keyboard board's announce itself: every .cfw, and a large .cor whose
+// manifest says origin foreign or backup (a converted or backed-up stock firmware). Our own large cores set the board bit in their gateware.
+bool cfw_vendor(const CfwInfo &ci);
 
 // True for a file name ending in .cfw (any case).
 bool cfw_is_name(const char *name);

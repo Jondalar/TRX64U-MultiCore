@@ -379,10 +379,10 @@ t_test_srcverify() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_srcverify t_test_srcverify
-# the stamp text of the flash file carries a version (cor2/cfw2): a stamp of the old format never matches (board 2026-10-28)
+# the stamp text of the flash file carries a version (cor2/cor3/cfw3): a stamp of the old format never matches (board 2026-10-28)
 t_test_stamp() {
   awk '/^int legacy_stamp_text/,/^}/' "$H/legacy.cc" > "$T/stamp_fn.inc"
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_stamp"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -598,6 +598,10 @@ cc_block txu t_txu
 # T265 S3-S6: the guard's application side: provisioning, the write order application -> copy -> record, the repair, over a flash and a RAM disk that lose their power at every operation (run_guard.sh)
 t_guard() { bash "$ROOT/tests/hostapp/run_guard.sh" "$T"; }
 cc_block guard t_guard
+
+# T290: the fast-start record (encode, parse, the boot ROM's range rules), the header patch of a stock bitstream (dual SPI, faster clock, CRC made right) and the record's place in the flash over power cuts (run_faststart.sh)
+t_faststart() { bash "$ROOT/tests/hostapp/run_faststart.sh" "$T"; }
+cc_block faststart t_faststart
 
 # T192.2-S3/S4: the MultiCore update as a job: the record of every case (pages, notes, flash counts) of the blocking call and of the stepped job equals the golden
 # capture of the flow before it was cut into steps; a job that asks writes nothing until it is answered (run_hostjobs.sh)

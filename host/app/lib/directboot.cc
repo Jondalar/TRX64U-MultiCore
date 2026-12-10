@@ -2,6 +2,9 @@
 
 DbReason directboot_decide(const DirectIn &in)
 {
+    if (in.fast_failed) {
+        return DB_FASTFAIL;
+    }
     if (!in.cfg_loaded) {
         // issue #69: a held key is a request for the menu even when boot.cfg could not be read in time; else the countdown starts once it is read
         return in.key_cbm ? DB_KEY_CBM : in.key_fire ? DB_KEY_FIRE : DB_NOCFG;
@@ -55,6 +58,7 @@ const char *directboot_text(DbReason r)
     case DB_CHANGED: return "Auto core: file changed (press R to check it)";
     case DB_REFUSED: return "Auto core: refused (see its badge)";
     case DB_ASK: return "Auto core: ESP32 question due, the menu asks it and starts the core";
+    case DB_FASTFAIL: return "Fast start failed - menu";
     default: return "";
     }
 }

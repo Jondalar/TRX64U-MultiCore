@@ -102,11 +102,14 @@ void core_jump(const CorInfo *)
 }
 
 std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)
-bool legacy_stage(const char *, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
+int stub_cor_origin = 0;                             // T290: the manifest origin legacy_stage reports for a .cor (COR_ORIGIN_*)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
 {
     stub_patch_seen = patch ? patch : "";
     stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (direct ? " direct" : "") + (patch ? " patch" : ""));
     memset(p, 0, sizeof(*p));
+    p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
+    p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
     if (cb && cb(STEP_VERIFY, 50, 0, ctx) && stub_stage_cb_abort) {
         *why = CORE_ABORTED;
         return false;
@@ -116,6 +119,31 @@ bool legacy_stage(const char *, LegacyPlan *p, const char **why, core_progress_t
         return false;
     }
     return true;
+}
+
+int stub_bling_calls = 0;                              // T290 D4: a core start switches the keyboard LED chain on
+void bling_led_enable(void) { stub_bling_calls++; }
+
+// T290: the fast start. The arm and the one-shot are recorded; the one-shot does not return on the board when the power cycle goes out (here: stub_fast_cycle throws StubJump).
+// The clear is counted, not recorded, so the sequences of the starts that never had a record stay as they were.
+bool stub_fast_arm_ok = true, stub_fast_cycle = false;
+int stub_fast_clear_calls = 0;
+bool legacy_fast_arm(const LegacyPlan &, int kind, const char **why, core_progress_t, void *)
+{
+    stub_calls.push_back(kind == 1 ? "fast_arm persistent" : "fast_arm oneshot");
+    *why = stub_fast_arm_ok ? "" : "stub: not armed";
+    return stub_fast_arm_ok;
+}
+void legacy_fast_clear(void) { stub_fast_clear_calls++; }
+bool legacy_fast_failed(void) { return false; }
+bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *)
+{
+    stub_calls.push_back("fast_oneshot");
+    if (stub_fast_cycle) {
+        throw StubJump();
+    }
+    *why = "stub: no power cycle";
+    return false;
 }
 
 void legacy_jump(const LegacyPlan *)

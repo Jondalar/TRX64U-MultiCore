@@ -161,6 +161,7 @@ int main(int argc, char **argv)
     CHECK(web_parse("/v1/default", "index=1", &c, &s, &status) && c.kind == WEB_DEFAULT);
     CHECK(web_parse("/v1/countdown", "seconds=0", &c, &s, &status) && c.kind == WEB_COUNTDOWN && c.a == 0);
     CHECK(!web_parse("/v1/countdown", "seconds=61", &c, &s, &status) && status == 400);
+    CHECK(web_parse("/v1/powercycle", "", &c, &s, &status) && status == 202 && c.kind == WEB_POWERCYCLE);      // T290 D6
     CHECK(!web_parse("/v1/menu/add", "path=%2FUsb1%2Fcores%2Fnes.cor", &c, &s, &status) && status == 404);   // adding is done on the board (F3)
     CHECK(!web_parse("/v1/nothing", "x=1", &c, &s, &status) && status == 404);
     CHECK(!web_parse("/", "", &c, &s, &status) && status == 404);
@@ -187,7 +188,7 @@ int main(int argc, char **argv)
             if (names_a_format(rt[i])) printf("route %s names a format\n", rt[i].c_str());
         }
         CHECK(rt.size() >= 6 && !bad);                                         // /v1/status, /v1/, video, boot, menu/remove, default, countdown
-        CHECK(WEB_NONE == 0 && WEB_VIDEO == 1 && WEB_BOOT == 2 && WEB_REMOVE == 3 && WEB_COUNTDOWN == 4 && WEB_DEFAULT == 5);   // no sixth command
+        CHECK(WEB_NONE == 0 && WEB_VIDEO == 1 && WEB_BOOT == 2 && WEB_REMOVE == 3 && WEB_COUNTDOWN == 4 && WEB_DEFAULT == 5 && WEB_POWERCYCLE == 6);   // no seventh command (T290 D6: the power cycle is the sixth)
         // whatever is asked on the route table's behalf, the answer is one of those commands or no command at all
         const char *uris[] = { "/v1/format", "/v1/media", "/v1/media/format", "/v1/fmt", "/v1/format?medium=Usb0", "/v1/disk/erase", "/format",
                                "/v1/boot/../format", "/v1/exfat", "/v1/mkfs", "/v1/video/format", "/v1/media?name=Usb0&confirm=1" };

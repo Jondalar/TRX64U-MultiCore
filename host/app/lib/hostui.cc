@@ -37,6 +37,7 @@
 #include "cfw.h"
 #include "cfwicon.h"
 #include "legacy.h"
+#include "blingled.h"
 #include "fwconvert.h"
 #include "fwknown.h"
 #include "fwrestore.h"
@@ -4285,6 +4286,11 @@ static void web_pump(void)
             hc_ui_web_arg(c.a);
             web_apply("web.countdown", -1, 0);
             break;
+        case WEB_POWERCYCLE: {
+            const char *pw = "";
+            web_result(esp_power_cycle(&pw) ? "power cycle requested" : pw);
+            break;
+        }
         case WEB_NONE:
             break;
         }
@@ -4327,6 +4333,7 @@ static uint32_t inv_pixels(void)
 
 
 static bool need_sel;
+static bool bling_on;                     // T290 D4/D9: the keyboard LED chain was enabled (once: by the direct phase, else with the menu up)
 static int sel_old, bsel_old;
 
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
@@ -4413,7 +4420,8 @@ static bool try_load_cfg(void)
 // through the same code as the countdown's, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
 // scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
-#define DIRECT_KEY_WINDOW_MS  500       // Q4: the keys are taken for this long from the start of the decision
+#define DIRECT_KEY_WINDOW_MS  1500      // T290 D9: a core is about to start: the keys are taken for this long once the start line is up
+#define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes, maybe with its countdown): the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
 static bool direct_ask_pending;          // T271 D20: the default is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once (as the countdown does), so the question is asked
@@ -4512,8 +4520,16 @@ static void direct_phase(void)
     DirectIn in;
     memset(&in, 0, sizeof(in));
     startrec_init(now_ms);
-    startrec_window_open(DIRECT_KEY_WINDOW_MS);
+    startrec_window_open(DIRECT_MENU_KEYS_MS);
     STARTLOG("direct boot: decision begins");
+    // T290 D9: the C64U keyboard board sends its keys on the serial line of its one announce, probably only once it sees LED data: the chain goes on before the key window.
+    // A stock core starts through the power cycle afterwards, so the announce taken here costs it nothing; the menu's own enable later is the same write.
+    bling_led_enable();
+    bling_on = true;
+    in.fast_failed = legacy_fast_failed();
+    if (in.fast_failed) {
+        STARTLOG("direct boot: a fast start failed at this boot, no second try");
+    }
     while (!try_load_cfg() && now_ms() - t_begin < DIRECT_CFG_WAIT_MS) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -4529,13 +4545,18 @@ static void direct_phase(void)
     in.dstate = DD_OK;
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
     bool text = directboot_decide(in) == DB_START;
+    uint32_t t_text = now_ms();
     if (text) {
         hc_picture_start(true, 0, 0);
         direct_video_done = true;
         uint32_t ms = ovtext_start_line(cfg.e[cfg.def].name);
         STARTLOG("direct boot: text line up (%u ms to write it)", (unsigned)ms);
+        t_text = now_ms();
+        startrec_window_open(DIRECT_KEY_WINDOW_MS);
     }
-    while (now_ms() - t_begin < DIRECT_KEY_WINDOW_MS && !menukeys_cbm() && !menukeys_fire()) {
+    // T290 D9: with a core to start, the key window runs for DIRECT_KEY_WINDOW_MS from the moment the start line is up; otherwise (the menu comes, its countdown
+    // may run) for DIRECT_MENU_KEYS_MS from the start of the decision, as before (a C= that comes late over the keyboard board's line still stops the countdown)
+    while ((text ? now_ms() - t_text < DIRECT_KEY_WINDOW_MS : now_ms() - t_begin < DIRECT_MENU_KEYS_MS) && !menukeys_cbm() && !menukeys_fire()) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
@@ -4585,13 +4606,15 @@ static void direct_phase(void)
             direct_ask_pending = true;                         // the loop starts the default once the menu is up
             hc_countdown_give_up();
         }
-        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT) {
+        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT || why == DB_FASTFAIL) {
             set_note(directboot_text(why), HCT_WARN);
         }
         if (directboot_stops_countdown(why)) {
             hc_countdown_give_up();
         }
     }
+    // T290: the menu is coming up: no fast-start record outlives this (a one-shot the boot ROM refused, or a persistent record an older host wrote; D9: this host writes none)
+    legacy_fast_clear();
     if (text) {
         ovtext_off();
     }
@@ -5134,6 +5157,10 @@ void hostui_run(void)
         }
         uint32_t tb2 = now_ms();
         web_pump();                          // T106 D2: the one place the web task's commands are applied
+        if (!bling_on && have_ui) {
+            bling_on = true;
+            bling_led_enable();              // T290 D4: the keyboard LED chain stays dark until the menu is up, unless the direct phase enabled it (D9; it would take the keyboard board's one announce from a stock firmware)
+        }
         picture_tick();                      // T164: the hot-plug follow and the question's timer
         if (!nk && (need_full || need_sel)) {
             apply_updates();

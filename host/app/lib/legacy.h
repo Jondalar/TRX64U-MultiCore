@@ -11,6 +11,7 @@
 
 #define LEGACY_DIR   "/Flash/legacy"
 #define LEGACY_FILE  "fullcore.bit"
+#define LEGACY_APP_FILE "fullcore.app"      // T290: the staged application beside the bitstream copy, one run of clusters (the boot ROM copies it from the flash)
 #define LEGACY_STAMP "fullcore.stm"        // T135 D10: what the scratch file holds (a line of text), written last, after the bitstream
 
 struct LegacyPlan {
@@ -34,8 +35,23 @@ struct LegacyPlan {
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, bool direct = false, const char *patch = 0);
 
 // The stamp text a bitstream gets (pure; tests/hostapp): "cor2|<core id>|<bitstream length>|<its SHA-256 from the manifest>" for a large .cor,
-// "cfw2|<file size>|<mtime>|<bitstream offset>|<length>" for a .cfw (no hashes in a .cfw). file_mtime is the directory entry's.
+// "cfw3|<file size>|<mtime>|<bitstream offset>|<length>" for a .cfw (no hashes in a .cfw). file_mtime is the directory entry's.
 int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max);
+
+// T290 (docs/specs/T290-stock-fast-start.md): a firmware started from the power-on instead of from this running host, by the boot ROM.
+// legacy_fast_arm writes the staged application as the second file beside the bitstream copy (not written again when equal) and the fast-start record
+// (kind FSR_ONESHOT: the next power-on only; D9: the host arms no FSR_PERSISTENT any more). Only for a stock firmware (cfw_vendor): false for our own large .cor.
+// Call it after legacy_stage, before the flash is locked. false: *why says why; the start can go on as before (legacy_jump).
+bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx);
+// Removes the record (nothing is erased when there is none).
+void legacy_fast_clear(void);
+
+// T290 D9: true when a fast start failed at this boot: an unused one-shot record is still in the flash (the boot ROM refused it), or the boot ROM's DDR2 marker says the
+// bitstream copy did not come up and the FPGA fell back to this host, or the boot ROM stopped after it began to mark the one-shot used. The marker is cleared by the
+// call; the record is not (the caller clears it with legacy_fast_clear).
+bool legacy_fast_failed(void);
+// A start of a stock firmware (menu or direct, D7/D9): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
+bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 
 // Hands over: interrupts and network off, boot magic, trampoline, copy of the application to 0x30000, IPROG. Does not return.
 void legacy_jump(const LegacyPlan *p) __attribute__((noreturn));

@@ -551,6 +551,8 @@ void hc_ftp_set(bool on) { ftp_state_set(on); }
 
 // ---- the start sequence ----------------------------------------------------------------------------------------------------------------------
 #include "legacy.h"
+#include "faststart_rec.h"
+#include "blingled.h"
 
 namespace {
 bool g_start_busy;
@@ -642,12 +644,17 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        if (!hc_lock_flash(&why)) {
-            return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
-        }
-        hv_av_core();                                           // T259 D33: the A/V port follows the started core's raster again (std 0)
-        h.before_jump(h.ctx, true);
-        if (!cfw_is_name(e.path) && !patch) {   // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
+        // T290 D5/D7/D9: a stock firmware (.cfw, or a .cor made from one) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285).
+        // Menu start and direct start alike write the start file, arm a one-shot record and have the ESP32 cycle the power (nothing returns when that works); when the record
+        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Whatever else starts leaves
+        // no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
+        bool start_file_done = false;
+        auto write_start_file = [&]() {
+            if (start_file_done || cfw_is_name(e.path) || patch) {
+                return;
+            }
+            start_file_done = true;
             char text[STARTFILE_MAX];
             int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe);
             bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
@@ -656,7 +663,25 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             if (g_plat.log) {
                 g_plat.log(ln);
             }
+        };
+        if (cfw_vendor(plan.info)) {
+            const char *fw = "";
+            if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+                if (g_plat.log) {
+                    char ln[200];
+                    snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);
+                    g_plat.log(ln);
+                }
+            }
+        } else {
+            legacy_fast_clear();
         }
+        if (!hc_lock_flash(&why)) {
+            return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
+        }
+        hv_av_core();                                           // T259 D33: the A/V port follows the started core's raster again (std 0)
+        h.before_jump(h.ctx, true);
+        write_start_file();                     // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
         legacy_jump(&plan);
     }
     core_set_start_safe(safe);
@@ -696,6 +721,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         }
     }
     hv_av_core();                                               // T259 D33
+    bling_led_enable();                                         // T290 D4: a core brings its own keyboard lighting; the chain is on before it starts, as it was before the host kept it dark
     h.before_jump(h.ctx, false);
     core_jump(&ci);
 }
