@@ -47,6 +47,7 @@ To be written with Alex before the skills are built.
   outside core builders is a repository `trx64-core-blueprint`: a test-picture core as a large core with everything it needs, the SDK, a local
   build and a pipeline blueprint. Reason (Alex, pointing at zdooder's question in discussion #195, 2026-12-01, whether partial cores can be built
   against the release without the host checkpoint): "I think others will find it hard."
+  Alex named the repository `TRX64-Core-Example` on 2026-12-10; its spec is [T279.1](T279.1-core-example-repo.md).
 - **D6 (Alex, 2026-12-02, translated: "yes, we put the .dcp into the release please. Gideon is no problem, and Xilinx we publish anyway and have it
   in the provenance already; if they have a problem with the open-source project they will say so"):** the host's routed checkpoint
   (`static_routed.dcp` of the host's cache entry, the host with the core partition empty) is published with the release, from 0.3.0 once the RC
