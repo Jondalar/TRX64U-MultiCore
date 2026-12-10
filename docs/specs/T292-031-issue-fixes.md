@@ -142,3 +142,8 @@ slot and its shown name (`media_label`, a trailing ':' dropped) not already in t
 `test_cbm1541.cc`, block "T292 D3"): bus 8 "Mount Disk to Drive 8: t.d64", the Read Only variant, bus 9 "... Drive 9: ...", "Run Disk" unchanged, a slot "D1:" with "Mount D1:"
 unchanged: "cbm1541: 1579 checks, 0 failed", "test cbm1541: PASS". Groups c128 (19 programs) and atari800 (40 programs) PASS. Manual 11.1.16 names the status.
 
+**D3 review (2026-12-10).** The pre-push review found odd texts where a slot's name is a plain word: "Insert tape to Tape", "Run to Cartridge",
+"Mount S7 unit 1 to S7.1" (CPC, PET, ZX, NES, SNES, Neo Geo, Coleco, Apple II). Fixed: the drive is named only when the slot's name follows a setting
+(`{...}`, D1), which today are the Commodore drives; every other core's status stays as before. Unit `cbm1541` gained the tape and cartridge cases:
+"cbm1541: 1581 checks, 0 failed", "test cbm1541: PASS".
+

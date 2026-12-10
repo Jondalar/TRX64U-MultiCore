@@ -2237,6 +2237,12 @@ int main()
         CoreCtx ac = r.c; ac.desc = &d;
         media_action_label(&ac, "Mount D1:", lb, sizeof(lb));
         CHECK_STR(lb, "Mount D1:");
+        at.name = "Tape"; at.mount = "Insert tape";                         // a name that follows no setting: the label stays ("Insert tape", "Run")
+        media_action_label(&ac, "Insert tape and play", lb, sizeof(lb));
+        CHECK_STR(lb, "Insert tape and play");
+        at.name = "Cartridge"; at.mount = "Run";
+        media_action_label(&ac, "Run", lb, sizeof(lb));
+        CHECK_STR(lb, "Run");
     }
 
     DONE("cbm1541");

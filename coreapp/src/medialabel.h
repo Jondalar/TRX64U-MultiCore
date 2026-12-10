@@ -34,7 +34,7 @@ static inline void media_label(const CoreCtx *c, const MediaSlot &m, char *out, 
 }
 
 // T292 D3: the status after a file action names the slot it fills. The slot is the one whose `mount` or `replace` label is the action's label, or the
-// action's label up to a space ("Mount Disk" for "Mount Disk Read Only"); exactly one slot, else none. Writes "<label> to <shown name>" (a trailing ':' of the
+// action's label up to a space ("Mount Disk" for "Mount Disk Read Only"); exactly one slot, and its name follows a setting (D1), else none. Writes "<label> to <shown name>" (a trailing ':' of the
 // name dropped); a label that already holds the shown name ("Mount D1:", "Mount DF0") or no such slot leaves "<label>" as it is.
 static inline void media_action_label(const CoreCtx *c, const char *label, char *out, size_t n)
 {
@@ -59,8 +59,8 @@ static inline void media_action_label(const CoreCtx *c, const char *label, char 
             nhit++;
         }
     }
-    if (nhit != 1) {
-        return;
+    if (nhit != 1 || !hit->name || !strchr(hit->name, '{')) {
+        return;                                          // only a name that follows a setting ("Drive {Drive Bus ID}"): "Insert tape", "Run" stay as they are
     }
     char nm[80];
     media_label(c, *hit, nm, sizeof(nm));
