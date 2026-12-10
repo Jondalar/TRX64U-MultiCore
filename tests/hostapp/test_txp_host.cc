@@ -1,4 +1,4 @@
-// T271 (S2, S4, S5, S6, S7, S8; D5, D7, D12, D14, D16): the app patches in the host core, over a fake file system whose files are the real ones of tests/hostapp/mktxptest.py
+// T271 (S2, S4, S5, S6, S7, S8; D5, D7, D12, D14, D16) and T292 P2 (S3, S4: the .txp made from an application-only firmware file): the app patches in the host core, over a fake file system whose files are the real ones of tests/hostapp/mktxptest.py
 // (patches from tools/txp_pack.py, a vendor-style .ue2 and a large .cor made from the bitstreams the patches name). The functions are the board's: the entry's bitstream hash
 // (hc_bitsha_file, stored when the entry is added), the registering and the delete of the file browser (host_core_flow_fileops.cc over fileops.cc), the Config overlay
 // (host_core_cfgov.cc), the default and the start (host_core.cc, hc_start_sequence with the stubs of legacy_stage), the ESP32 question and its remembered pair
@@ -12,6 +12,8 @@
 #include "host_core_flow_util.h"
 #include "host_core_flow_wifi.h"
 #include "hostfs.h"
+#include "cfw.h"
+#include "txp.h"
 #include "configlist.h"
 #include "keyboard.h"
 #include <stdio.h>
@@ -314,6 +316,7 @@ int main(int argc, char **argv)
     put_real("/Usb0/fw/fw121.ue2", "fw121.ue2");
     put_real("/Usb0/fw/fw130.ue2", "fw130.ue2");
     put_real("/Usb0/fw/large121.cor", "large121.cor");
+    put_real("/Usb0/inbox/prkl-1.2.1s2p30.ue2", "prkl-1.2.1s2p30.ue2");
     for (const char *n : { "good.txp", "good_p12.txp", "fits130.txp", "nofit.txp", "bad_app_sha.txp", "bad_magic.txp", "esp130.txp", "esp09.txp" }) {
         put_real((std::string("/Usb0/inbox/") + n).c_str(), n);
     }
@@ -414,6 +417,72 @@ int main(int argc, char **argv)
     vfs.files = saved;
     hc_cfgov_forget();
     CHECK(hc_txp_n() == 4);
+
+    // T292 P2 (#292) S3, S4: P on a firmware file. With a bitstream it stays a full firmware (the .cor path); an application only is a patch: the person picks the core of the
+    // menu, the .txp takes that core's bitstream, and the host then offers the written file for that core and no other
+    {
+        static CfwInfo ci;
+        CorSource *fs = vfs.open("/Usb0/fw/fw121.ue2");
+        CHECK(fs && cfw_probe(*fs, CFW_IDCODE_XC7A50T, ci) == CFW_OK && cfw_probe_app_only(*fs, ci) == CFW_ERR_HAS_BIT);          // S3: a bitstream: not a patch
+        delete fs;
+        CorSource *as = vfs.open("/Usb0/inbox/prkl-1.2.1s2p30.ue2");
+        CHECK(as && cfw_probe(*as, CFW_IDCODE_XC7A50T, ci) == CFW_ERR_NO_BIT && cfw_probe_app_only(*as, ci) == CFW_OK);          // S4: no bitstream, an application record
+        CHECK(ci.app_load == 0x30000 && ci.app_entry == 0x30000 && ci.app_len > 0x10000 && ci.app_data == ci.app_off + 12);
+        int cores[16];
+        int nc = hc_patch_cores(cores, 16);
+        CHECK(nc == 2 && cores[0] == 0 && cores[1] == 1);                                                                      // the two .ue2 entries; the large core is ours, not a vendor's
+        TxpBit tb;
+        char prod[TXP_TEXT], ver[TXP_TEXT];
+        const char *why = "";
+        CHECK(hc_patch_base(cores[0], &tb, prod, sizeof(prod), ver, sizeof(ver), &why) && bits[0] == tb.sha && tb.idcode == 0x0362C093u);
+        char nm[TXP_TEXT], vr[TXP_TEXT], fn[48];
+        hc_patch_name_version("/Usb0/inbox/prkl-1.2.1s2p30.ue2", nm, sizeof(nm), vr, sizeof(vr));
+        hc_patch_file_name("/Usb0/inbox/prkl-1.2.1s2p30.ue2", fn, sizeof(fn));
+        CHECK(!strcmp(nm, "prkl") && !strcmp(vr, "1.2.1s2p30") && !strcmp(fn, "prkl-1.2.1s2p30.txp"));
+        TxpInfo mk;
+        memset(&mk, 0, sizeof(mk));
+        snprintf(mk.name, sizeof(mk.name), "%s", nm);
+        snprintf(mk.version, sizeof(mk.version), "%s", vr);
+        snprintf(mk.base_product, sizeof(mk.base_product), "C64 Ultimate");
+        snprintf(mk.base_version, sizeof(mk.base_version), "1.2.1");
+        snprintf(mk.esp_version, sizeof(mk.esp_version), "1.14");
+        mk.nbits = 1;
+        mk.bits[0] = tb;
+        const std::string dst = std::string("/SD/patches/") + fn;
+        CHECK(txp_write(vfs, *as, ci.app_data, ci.app_len, mk, dst.c_str()) == TXW_ERR_FIELD && !vfs.files.count(dst) && !vfs.files.count(dst + ".part"));   // no author: nothing written
+        snprintf(mk.author, sizeof(mk.author), "jusii");
+        CHECK(txp_write(vfs, *as, ci.app_data, ci.app_len, mk, dst.c_str()) == TXW_OK && vfs.files.count(dst) && !vfs.files.count(dst + ".part"));
+        // read back as the host reads every patch: header, manifest, the application's hash, the bitstream it names, and the application is the file's own
+        static TxpInfo back;
+        CorSource *ws = vfs.open(dst.c_str());
+        CHECK(ws && txp_probe(*ws, back) == TXP_OK && txp_verify_app(*ws, back) == TXP_OK);
+        CHECK(!strcmp(back.name, "prkl") && !strcmp(back.version, "1.2.1s2p30") && !strcmp(back.author, "jusii") && !strcmp(back.base_product, "C64 Ultimate") &&
+              !strcmp(back.base_version, "1.2.1") && !strcmp(back.esp_version, "1.14") && !strcmp(back.esp_tested, "1.14"));
+        CHECK(back.nbits == 1 && back.bits[0].idcode == 0x0362C093u && !strcmp(back.bits[0].sha, bits[0].c_str()) && back.app_size == ci.app_len);
+        std::vector<uint8_t> a1(ci.app_len), a2(ci.app_len);
+        CHECK(ws && ws->read(back.app_off, a2.data(), ci.app_len) && as->read(ci.app_data, a1.data(), ci.app_len) && a1 == a2);
+        delete ws;
+        delete as;
+        // the host offers it for the core it was made for (the T271 path): entry 0 (that bitstream) and the large core that has it, not entry 1 (its own patch count stays 1)
+        hc_txp_forget();
+        int before_n = hc_txp_n();
+        int r = hc_txp_find(fn);
+        CHECK(r >= 0 && txp_fits(hc_txp(r).ti, hc_ebitsha(0)) && txp_fits(hc_txp(r).ti, hc_ebitsha(2)) && !txp_fits(hc_txp(r).ti, hc_ebitsha(1)));
+        CHECK(hc_entry_patch_count(0) == 3 && hc_entry_patch_count(1) == 1 && hc_entry_patch_count(2) == 3 && before_n == 5);
+        HcPatchRow rows[HC_TXP_ROWS];
+        int nrows = hc_entry_patches(0, rows, HC_TXP_ROWS), seen = 0;
+        for (int i = 0; i < nrows; i++) seen += !rows[i].grey && !strcmp(hc_txp(rows[i].reg).file, fn);
+        CHECK(seen == 1);
+        // an existing file of that name is replaced only by a complete, checked one
+        CorSource *bs = vfs.open("/Usb0/inbox/prkl-1.2.1s2p30.ue2");
+        snprintf(mk.version, sizeof(mk.version), "1.2.1s2p31");
+        auto old = vfs.files[dst];
+        CHECK(txp_write(vfs, *bs, ci.app_data, ci.app_len, mk, dst.c_str()) == TXW_OK && vfs.files[dst] != old && !vfs.files.count(dst + ".part"));
+        delete bs;
+        vfs.files.erase(dst);                                                                  // leave the registry as the later checks expect it
+        hc_txp_forget();
+        CHECK(hc_txp_n() == 4);
+    }
 
     // D5, D12, D14: the Config overlay of the core lists its patches by name and version, with the badge "Patch"; no safe-graphics row for a foreign firmware; no delete on a patch row
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", entry_of("/Usb0/fw/fw121.ue2")));

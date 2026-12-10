@@ -66,8 +66,8 @@ Nothing decided yet.
 
 ### P3 (#288) cause and fix
 - **Cause (read from the code, not reproduced on a board).** `scan_medium` read `<medium>/cores` with `list.list(cores, e, 64)`
-  (`coremaint.cc:373`, and the same 64 in `cm_scan`'s step count, `:418`) and `HostCm::list` capped it again at 64
-  (`hostfs.cc:250`, `static HostDirEntry tmp[64]`). A core is a `.cor`, a folder and often a `.cfg`/icon, so 22 cores are well over 64
+  (`coremaint.cc:376`, and the same 64 in `cm_scan`'s step count, `:489`) and `HostCm::list` capped it again at 64
+  (`hostfs.cc:251`, `static HostDirEntry tmp[64]`). A core is a `.cor`, a folder and often a `.cfg`/icon, so 22 cores are well over 64
   entries; entries after the cut were never seen. The folder-of-a-core test (`has_cor`, `c.folder`) and the `.cfg` test run against that
   list, so a core whose `.cor` lay behind the cut had its folder and `.cfg` judged "belongs to no core" and offered for deletion. `CM_CORES`
   24 (`coremaint.h:14`) cut the core list the same way (22 cores fit, 24+ did not), the ROM and saves listings were cut at 64 too. The
@@ -82,3 +82,34 @@ Nothing decided yet.
   20,480 B heap block during a 256-entry listing replaces it. Net static about +27.7 KB.
 - **Proof.** `tests/hostapp/test_coremaint.cc`, S5 block: 30 cores with folder, `.cfg` and icon (150 entries): 30 cores read, only the junk
   file after them is offered; a cores folder of 256+ files: `incomplete`, `ndelete` 0. Run by hand: `test_coremaint: 0 failed`.
+  Picture: the page over a card with 30 cores (`host-tree_cm30`, 90 entries) lists them; over a cores folder of 300 files (`host-tree_cmbig`) the page's first line says
+  "A folder was too large to read to its end: nothing is offered for deletion." and the foot has no DEL (pictures `p3-cm30.png`, `p3-cmbig.png`, menusim host mode, 1080p).
+  The bench's `BenchCm::list` (`tests/hostapp/host_rig.h`) had the same static 64 and is the board's now.
+
+### P2 (#292) P on a firmware file with no bitstream
+- **The test for "no bitstream".** `cfw_probe` answers `CFW_ERR_NO_BIT` when `find_first_bit` finds no valid .bit header; `cfw_probe_app_only` (`cfw.cc`) then looks for the application record
+  `{0x30000, length, 0x30000}` (4-byte aligned, `length` plausible and inside the file) behind the pre-header of a .cfw or from the start of a .ue2 and fills `CfwInfo`. A file that has a
+  bitstream answers `CFW_ERR_HAS_BIT`. The record is not required to end at the file's end (a vendor .ue2 may carry an ESP32 image set behind the application). The layout of a real
+  application-only file is not known here; the fixture (`mktxptest.py`, `mktree.py`) is a vendor-style .ue2 with the bitstreams left out. **Needs Alex's eye: a real file of that kind.**
+- **Dispatch.** `hc_convert_job` (`host_core_flow_convert.cc`) hands a file with an application and no bitstream to `hc_patch_job` (`host_core_flow_patch.cc`), every other .ue2/.cfw to the
+  convert job as before; both derive from `HcDstJob`, so `hc_convert_dst` and the screen's "written" note serve both. The panel of such a file says "An application only, no bitstream" (the
+  foot keeps "P package").
+- **The pick.** `hc_patch_cores` (`host_core_txp.cc`): the boot menu entries that are full firmware, read ok or changed, and are a .cfw/.ue2 or a large .cor whose origin is foreign or
+  backup (generic, no core names). None: the page says "Add the firmware this patch is for", nothing is written. `hc_patch_base` takes the entry's IDCODE (`cfw_probe`), the SHA-256 of
+  its bitstream (`hc_bitsha_now`, the stored one while the file is unchanged) and the product/version the firmware names itself (`cfw_read_self`).
+- **The fields.** Asked one page each, prefilled: name and version from the file name (`hc_patch_name_version`: "prkl-1.2.1s2p30.ue2" gives "prkl" / "1.2.1s2p30"), base product and
+  version from the picked firmware, author and ESP32 version empty (the page does not accept an empty field or an ESP32 version that is not `1.14`/`V1.14`). `esp_tested` is written equal to
+  `esp_version`. The ESP32 image set inside the file is not read for a prefill: `esp_inspect` is in the esp32 library, the flow is in the flash library, and a call across the two
+  is not something to try without the RISC-V link.
+- **The file.** `txp_write` (`txp.cc`) builds the manifest as `tools/txp_pack.py` does (compact JSON, sorted keys), writes `<file>.part`, reads it back (SHA-256 of what was handed over
+  against the file on the medium) and replaces the target only then. It goes to `/SD/patches/<stem>.txp` (`hc_patch_file_name`: plain ASCII, at most 31 characters with ".txp"), i.e.
+  it is registered at once; no SD card or an existing file of that name (asks, RETURN replaces) are handled as in `hc_fo_register_txp`. After the write the flow reads the file as the host
+  does (`txp_probe`, `txp_verify_app`, `txp_fits` for the chosen bitstream) and calls `hc_txp_forget`, so the registry offers it for that core's Config menu without another step.
+- **RAM.** `txp.cc`'s two transfer buffers (reader and writer) share one static 32 KiB buffer (`g_chunk`): no byte added. The patch job and its page (`HcPage` about 1.4 KiB, the
+  fields about 0.4 KiB) live on the heap while the job runs.
+- **Proof.** `test_txp_host` (172 checks, 0 failed): `cfw_probe_app_only` on a firmware with and without a bitstream (S3, S4), the pick, `hc_patch_base` (SHA-256 and IDCODE of the chosen
+  entry), name/version/file name from the file name, `txp_write` refusing an empty author and leaving nothing, a written file read back with `txp_probe`/`txp_verify_app`, its bits equal to the
+  chosen entry's, the application's bytes equal to the file's, and `hc_entry_patch_count` going from 2 to 3 for that core only; the replace case. Pictures (menusim host mode, tree `txp`):
+  `d2-author.png`, `e1-esp.png`, `e2-result.png`, `c.png` (the pick), `b.png` (the panel); S3: `s3-cor.png` (P on a file with a bitstream writes `c64u-1.2.1.cor` as before).
+  The written file passes `tools/txp_pack.py check`.
+- **Open for the board:** the full flow on the real host with a real application-only file; the flow's pages themselves are not in a unit test (they run in the menusim).
