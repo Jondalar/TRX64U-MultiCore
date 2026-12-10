@@ -120,6 +120,10 @@ Proof: board.
   that finds no record arms the persistent record and triggers the ESP32 power cycle as the menu start does (no old-way start of a stock
   core any more); the power-ons after it are started by the boot ROM from the persistent record, without the host application. The
   persistent record stays (Alex 2026-12-10, translated: "I did not strike the fast boot"). Our own cores are not touched.
+- **D8** (Alex 2026-12-10, translated: "We extend the spec: boot behaviour (auto/last/menu). Auto: fast boot of the 'A' core. Last: the
+  last booted core. Menu: start the boot menu.") The host gets one boot-behaviour setting with three values: **Auto** fast-boots the
+  default core, **Last** the core started last, **Menu** brings up the boot menu. Details (which cores, what replaces Direct boot and
+  the autostart countdown) are being designed with Alex.
 
 ## §4 Deliberately out
 
