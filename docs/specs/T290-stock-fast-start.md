@@ -200,11 +200,13 @@ reaches the menu and at every start that is not a stock firmware. A large `.cor`
 ### 5.6 D1 boot ROM (item 5)
 `host/bootrom/bootrom.c`: after the flash bitstream's stamp matches the running build (as the flash boot), no JTAG request, `fast_start()`: read the 64-byte header, check magic, version,
 kind, used word, the ranges (the same rules as `faststart_check`), the CRC (streaming the hand-over bytes into the DDR2 page while it runs, the rest of the 4 KiB zeroed), look at the keys,
-copy the application from the flash into DDR2 (`SPI_FLASH_DATA_32` loop), look at the keys again, program the used word of a one-shot, set the "tried" marker and the boot magic, write
-the clock synthesizer bytes (same register sequence as `legacy_clocks`) and wait 20 ms, then IPROG to the bitstream copy through the ICAP loader registers. The I2C master is the
+copy the application from the flash into DDR2 (`SPI_FLASH_DATA_32` loop), look at the keys again, ~~program the used word of a one-shot, set the "tried" marker and the boot magic, write
+the clock synthesizer bytes (same register sequence as `legacy_clocks`) and wait 20 ms~~ (order superseded by 5.13: the failed form of the marker, the used word, the clock synthesizer
+bytes (same register sequence as `legacy_clocks`, then 20 ms), the full marker and the boot magic), then IPROG to the bitstream copy through the ICAP loader registers. The I2C master is the
 host's `app_i2c.v` (a command waits while the synthesizers are being programmed by `cdce_i2c.v`), so the boot ROM needs no wait of its own for them.
 Fall back: a fast start whose bitstream copy does not configure falls back to this host (golden at 0); the boot ROM finds its marker at 0xFF40/0xFF44, clears it and the boot magic
-(otherwise the magic would send the CPU into the firmware's application) and starts normally. A marker that survives a power cycle by DRAM remanence costs one normal start.
+(otherwise the magic would send the CPU into the firmware's application) and starts normally. ~~A marker that survives a power cycle by DRAM remanence costs one normal start.~~
+Superseded by 5.13 (D9): such a marker is read as a failed fast start like any other, the host brings up the menu with the note "Fast start failed - menu".
 Size: text+data 4148 -> 5552 bytes, bss 1056; 8192 BRAM minus the 1 KiB stack the linker asserts: 560 bytes of margin left (after the review fixes 5.10: text+data 5932, bss 1060, 176 bytes of margin, linker assert passed).
 
 ### 5.7 D5/D6 power cycle (item 6)
@@ -235,7 +237,7 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
 - **B1** `bootrom.c`: file-scope `fs_failed` is set when the marker is seen at the top of `main()`; `fast_start()` is skipped then, so a failed fast start cannot loop with a persistent record.
 - **S1** `legacy.cc`: `fast_drop()` clears the record (`legacy_fast_clear`) once per stage before the first flash write (`write_file`, `stamp_remove`, `stamp_write`), so the record never outlives the files it names; nothing is erased when nothing is written. `bootrom.c`: the boot ROM reads the first 1 KiB of the bitstream copy and takes the normal start unless the sync word 0xAA995566 is in it (any byte offset). Not unit-tested (`legacy.cc` needs the board image).
 - **S2** `bootrom.c` `flash_mark_used`: reads the used word back; not 0 (write-protected flash) = normal start, no IPROG.
-- **S3** `bootrom.c`: bounded waits (I2C busy about 20 ms each, flash status poll 100 ms); a timeout is the normal start. The clock bytes are now written before the marker and the boot magic are set, so a timeout there leaves nothing behind.
+- **S3** `bootrom.c`: bounded waits (I2C busy about 20 ms each, flash status poll 100 ms); a timeout is the normal start. ~~The clock bytes are now written before the marker and the boot magic are set, so a timeout there leaves nothing behind.~~ Order superseded by 5.13 (the clock bytes after the failed marker and the used word).
 - **S4** `legacy.cc` `legacy_stamp_text`: a vendor `.cor` stamps `cor3|`, an own `.cor` keeps `cor2|`; `test_stamp.cc` checks both and `run.sh` links the units the extracted function now needs.
 - **S5** `legacy_fast_oneshot`: waits 5 s for the power cut, then clears the record and returns false (the old jump path runs).
 - **S6** `host_core.cc`: the start file is written before the one-shot (once; the later call is skipped).
@@ -302,42 +304,49 @@ Not built yet:
 - D8's setting (Auto / Last / Menu replacing Direct boot and Autostart from menu with its delay): `boot.cfg` `direct=` and the menu countdown stay as they are.
 - ~~The boot ROM still accepts a persistent record~~: built in 5.13 (a persistent record is refused; one left by an older host is cleared at the next visit of `direct_phase`).
 - The measurement code (`startrec`, the key-sample counters) stays.
-- ~~**Loop not covered (review B1)**~~: fixed in 5.13 (the clocks first, the failed form of the marker before the used word). It was: the boot ROM marked a one-shot used before it
+- ~~**Loop not covered (review B1)**~~: fixed in 5.13 (the failed form of the marker first, then the used word, then the clocks). It was: the boot ROM marked a one-shot used before it
   wrote the clocks, so an I2C failure left a used record and no marker; the host could not see it and a direct boot would arm and cycle again. Not seen on the board.
 - A start of `hostui.cc` that skips `direct_phase` (the recovery start) leaves the marker word; a later reload without a power-off reads as a failed fast start once.
 
 ### 5.13 Gateware run (D9 boot ROM, measurement code out)
-Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot ROM only; the host application changes only in comments.
+Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot ROM only; the host application changes only in comments and one console line (review fixes below).
 - **D9 in the boot ROM** (`bootrom.c` `fast_start`): the record is taken only when its kind is `FSR_ONESHOT` and its used word is 0xFFFFFFFF. A persistent record is a doubt
   like any other: the normal start, and `direct_phase` clears it. The other checks (magic, version, ranges, CRC, keys, sync word) are unchanged.
-- **Loop closed (5.12, review B1).** New order after the second key look: the clock bytes (when the record has them), the failed form of the marker (`FS_MARK1` = ~"FTST",
-  `FS_MARK0` = 0, the form `main()` leaves after a fall-back and `legacy_fast_failed` reads), the used word, then the full marker (`FS_MARK0` = "FTST"), the boot magic, IPROG.
-  In the binary (`objdump -d`) the stores to 0xFF44 and 0xFF40 come before the first byte to the flash (WREN 0x06). What the host application sees after each exit:
+- **Loop closed (5.12, review B1).** New order after the second key look (review of 2026-12-10: a used word that did not program left the stock clock bytes in both
+  synthesizers, so the host came up on wrong clocks): the failed form of the marker (`FS_MARK1` = ~"FTST", `FS_MARK0` = 0, the form `main()` leaves after a fall-back and
+  `legacy_fast_failed` reads), the used word, the clock bytes (when the record has them), then the full marker (`FS_MARK0` = "FTST"), the boot magic, IPROG. Every exit
+  before the failed marker leaves an unused one-shot, every exit after it leaves the failed marker. In the binary (`objdump -d`, `main` with `fast_start` inlined) the
+  stores to 0xFF44 and 0xFF40 (0x80000DB4, 0x80000DB8) come before the first byte to the flash (WREN 0x06 at 0x80000DD0), and the first I2C write of the clock bytes
+  (0x80001080, CDCE open) comes after the used word's read-back (0x80000EA0). What the host application sees after each exit:
 
   | Exit of `fast_start` | Written so far | The host (`direct_phase`) |
   |---|---|---|
   | no record, wrong magic, a persistent record, a used one-shot (0) | nothing | no failure: the normal decision; a persistent record is cleared |
   | one-shot with another version or a torn used word (not 0, not all ones) | nothing | unused one-shot: menu with the note, record cleared |
   | ranges, CRC, C= or fire (both looks), no sync word in the copy | at most DDR2 (the hand-over page from the CRC on, the application after the sync word) | unused one-shot: menu with the note, record cleared |
-  | an I2C timeout while writing the clock bytes | the synthesizers (in part) | unused one-shot: menu with the note, record cleared |
-  | the used word does not program (status poll 100 ms, read-back not 0) | failed form of the marker | marker (and an unused one-shot when the word stayed armed): menu |
-  | IPROG, the copy does not configure, the FPGA falls back to the host | full marker, magic | `main()` turns it into the failed form: menu |
+  | the used word does not program (status poll 100 ms, read-back not 0) | DDR2, the failed form of the marker, the used word maybe in part | marker (and an unused one-shot when the word is not 0): menu with the note, record cleared; synthesizers untouched |
+  | an I2C timeout while writing the clock bytes | DDR2, the failed form of the marker, the used word programmed (0), the synthesizers in part | marker: menu with the note, record cleared; the synthesizers keep part of the stock bytes |
+  | IPROG, the copy does not configure, the FPGA falls back to the host | all of the above, the full marker, the boot magic | `main()` turns the marker into the failed form: menu with the note, record cleared |
 
   A write-protected flash keeps the one-shot armed and `legacy_fast_clear` cannot remove it: every power-on then ends in the menu with the note, never in a second power cycle.
-  Not changed: an I2C timeout leaves the synthesizers with part of the stock bytes for the host's own start (as before, 5.10 S3).
+  Not changed: an I2C timeout leaves the synthesizers with part of the stock bytes for the host's own start (as before, 5.10 S3); a used word that does not program no longer does.
 - **Measurement code out** (`host/top.v`): the `BLING_LED` source mux and its JTAG register 0x100070 (`bl_test`); the `BLING_KEYB` edge recorder (`bk_mem` 1K x 32, one RAMB36 in
   the synthesis log of `bit-host-4536a893eaae755a`; read at 0x300000-0x3003FF, its count at register 11 = 0x10000B, its clear at 0x100071) with `bk_time`, `bk_count`,
   `bk_rdata` and `dbg_is_edge`. `BLING_LED` = `bl_led_gated` (D4 kept); the two-stage `BLING_KEYB` synchronizer of `bling_keyboard` stays (`bk_s[1]` as before). 0x100070,
   0x100071, 0x10000B and 0x300000 read 0 and take no write now. Users found (`git grep` over the tree, the private overlay): `tools/bling_uart.py` reads 0x300000 and register
   11; it stays for the large cores, whose copies of the host top (`cores/<id>/mono`) still have the recorder, and its docstring says so. Nothing else addresses them.
 - **Boot ROM image:** `tools/build_bootrom.sh`'s `make` in the pipeline's build image (`ghcr.io/jondalar/trx64u-build@sha256:706a976b…`) on the builder; the same image
-  rebuilt the packages of `fabbbfa87` byte for byte first. text+data 5,920 bytes, bss 1,060 (`__bss_end` 0x80001B44); the linker's limit is 0x80001C00 (8 KiB less the 1 KiB
-  stack): 188 bytes left (176 before). Both packages (`host/bootrom_pkg.vhd`, the bench's `bootrom_noguard_pkg.vhd`) regenerated, `tools/host_pin.sh --update` run.
-- **Checked** (2026-12-10, after a comment edit of `fast_start`, folded into the package commit so `tools/check_bootrom_fresh.sh` stays green): the packages rebuilt from the
-  final `bootrom.c` in the same image are byte for byte the committed ones (sha256 `cc2f29f7…`, `b4ca3f85…`). `ci/lint.sh` tree, sdk, host and core:c64ref in the sim image:
-  green. yosys `read_verilog -sv -noautowire host/top.v`: no implicit net, the same warnings as `fabbbfa87`. `tests/hostapp/run_faststart.sh`: `47 checks, 0 failed`,
-  `2398 checks, 0 failed`. The bench `flash_boot` (tier 2, GHDL) has no fast-start case; not run. Gap: `check_bootrom_fresh.sh` watches `host/bootrom`, not
-  `host/app/lib/faststart_rec.h`, which `bootrom.c` includes.
+  rebuilt the packages of `ce7847ae9` byte for byte first. text+data 5,932 bytes, bss 1,060 (`__bss_end` 0x80001B50); the linker's limit is 0x80001C00 (8 KiB less the 1 KiB
+  stack): 176 bytes left (188 with the order before the review of 2026-12-10). Both packages (`host/bootrom_pkg.vhd`, the bench's `bootrom_noguard_pkg.vhd`) regenerated
+  (sha256 `58bba7ff…`, `8f11e77c…`), `tools/host_pin.sh --update` run. `host/bootrom/Makefile` now names `../app/lib/faststart_rec.h` as a prerequisite of both objects.
+- **Checked** (2026-12-10, review fixes): `ci/lint.sh` tree, sdk, host and core:c64ref in the sim image, yosys `read_verilog -sv -noautowire host/top.v` with and without
+  `NO_JTAG_DBG`, `tools/check_bootrom_fresh.sh` on a full-history clone, `tools/host_pin.sh --check`, `tests/hostapp/run_faststart.sh`: results in the commit of these fixes.
+  The bench `flash_boot` (tier 2, GHDL) has no fast-start case; not run. Gap (CI scripts not changed): `check_bootrom_fresh.sh` watches `host/bootrom`, not
+  `host/app/lib/faststart_rec.h`, which `bootrom.c` includes; a change of that header alone is not caught by the check, only by the Makefile's rebuild.
+- **Review fixes (2026-12-10)** besides the order above: `faststart_rec.h` no longer says the host re-creates the record at every start (no code does: the guard writer's
+  erase removes it, the next start of a stock firmware writes a new one-shot); the register-map comment of `host/top.v` says what the code answers (register groups 0-6 of
+  bits 7:4, register 13 {0, frames the MAC sent}, 14 {0, PHY carrier edges}, the console ring at 0x200000-0x2FFFFF), comment only; `legacy_fast_failed` prints "the record
+  could not be read" when there is no flash or `fw_read_faststart` fails (the record then counts as no unused one-shot, as before; no other change).
 - **Expected cost** (estimate from the removed logic: two counters of 31 and 32 bits, the recorder's read path in the JTAG read mux, register 11, the 5-bit source register
   and its mux): host about -80 to -130 LUT, about -70 FF, one RAMB36 less. The baseline is run 48440268629: `host.utilization_pb_l1_opt.rpt: | Slice LUTs* | ... | 14047 |
   ... | 19400 | 72.41 |`, `RAMB36/FIFO*` 21 in `pb_l1`, `host.utilization.rpt` 20,110 LUT and 46 RAMB36. The same lines of the next run's host job prove it.

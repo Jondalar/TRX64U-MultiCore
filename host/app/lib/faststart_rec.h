@@ -5,8 +5,8 @@
 
    Place: the second half of the guard record's sector (FW_RECORD_ADDR 0x21F000, flashfw.h). The guard's record is the 16 bytes at
    the sector's start; the boot ROM, hostrecovery and fw_read_record read nothing behind the first page. The guard writer
-   (fw_write_record) erases the whole sector, so the host application re-creates this record after it (it does so at every start);
-   fw_write_faststart erases the sector too and writes the guard record back.
+   (fw_write_record) erases the whole sector and with it this record; nothing writes it back: the next start of a stock firmware
+   writes a new one-shot (legacy_fast_oneshot). fw_write_faststart erases the sector too and writes the guard record back.
 
    Layout, little endian, 64 bytes of header then the hand-over bytes:
      +0   magic FSR_MAGIC

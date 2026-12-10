@@ -654,10 +654,11 @@ static void fast_iprog(uint32_t faddr)
         ;
 }
 
-/* Returns only when the normal start has to follow. What the host application then sees (legacy.cc legacy_fast_failed): up to the clocks the one-shot is
-   still unused (faststart_oneshot_pending); before the used word is programmed the failed form of the marker goes to DDR2 (FS_MARK0 = 0, FS_MARK1 =
-   ~FS_MARK_VALUE, the form main() leaves after a fall-back). So every return once the header names an unused one-shot shows the host a failed fast
-   start: the menu, no second power cycle. */
+/* Returns only when the normal start has to follow. What the host application then sees (legacy.cc legacy_fast_failed): up to the second key look the
+   one-shot is still unused (faststart_oneshot_pending) and nothing outside DDR2 is written. Then, in this order: the failed form of the marker (FS_MARK0 = 0,
+   FS_MARK1 = ~FS_MARK_VALUE, the form main() leaves after a fall-back), the used word, the clock bytes, the full marker, the boot magic, IPROG. So a used
+   word that does not program leaves the synthesizers as they were, and every return once the header names an unused one-shot shows the host a failed
+   fast start: the menu, no second power cycle. */
 static void fast_start(void)
 {
     uint32_t h[16], hl, app, alen, dest, bit, i;
@@ -707,12 +708,12 @@ static void fast_start(void)
     SPI_FLASH_CTRL = 0;
     if (keys_held())                            /* the last look: the keyboard board may have reported by now */
         goto out;
-    if ((h[1] & (FSR_F_CLOCKS << 16)) && !fast_clocks(h))
-        goto out;                               /* the one-shot is still unused */
     FS_MARK1 = ~(uint32_t)FS_MARK_VALUE;        /* the failed form first: the used word may change from here on */
     FS_MARK0 = 0;
     if (!flash_mark_used())
-        goto out;
+        goto out;                               /* the synthesizers are untouched */
+    if ((h[1] & (FSR_F_CLOCKS << 16)) && !fast_clocks(h))
+        goto out;                               /* used word and failed marker: the menu; the synthesizers may hold part of the stock bytes */
     FS_MARK0 = FS_MARK_VALUE;                   /* tried: main() finds it after a fall-back to this bitstream */
     BOOT_MAGIC_LOCATION = BOOT_MAGIC_VALUE;
     BOOT_MAGIC_JUMPADDR = dest;

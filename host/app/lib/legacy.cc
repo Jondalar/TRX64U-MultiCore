@@ -762,8 +762,9 @@ void legacy_fast_clear(void)
 }
 
 // The boot ROM's marker of a fast start (host/bootrom/bootrom.c FS_MARK0 / FS_MARK1, DDR2 0xFF40 / 0xFF44): after a fast start that fell back to this host, or one the
-// boot ROM gave up once it had begun to mark the one-shot used, it holds FS_MARK0 = 0 and FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the
-// guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47.
+// boot ROM gave up after it had written that form ahead of the used word (the used word did not program, or the clock bytes timed out), it holds FS_MARK0 = 0 and
+// FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47. A record that cannot be read
+// counts as no unused one-shot; the console says so.
 #define FSR_MARK_VALUE 0x54535446u
 bool legacy_fast_failed(void)
 {
@@ -777,6 +778,8 @@ bool legacy_fast_failed(void)
     static uint8_t rec[FSR_MAX];
     if (fl && fw_read_faststart(fl, rec, sizeof(rec))) {
         rec_failed = faststart_oneshot_pending(rec, sizeof(rec));
+    } else {
+        printf("[host] fast start: the record could not be read (%s)\n", fl ? "flash read failed" : "no flash");
     }
     printf("[host] fast start: record unused %d, marker %d\n", rec_failed, bit_failed);
     return bit_failed || rec_failed;

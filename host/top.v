@@ -1031,8 +1031,8 @@ module top #(
     //     stop is a machine pause only with GATE_CTRL b0, trx_sys.v);
     //     read bit 8 = the machine is paused;
     //   10 I2C by hand (tools/i2cx.py), 11 {0};
-    //   12 Ethernet frames received {CRC ok, all}, 13 sent {video frames,
-    //   MAC frames}, 14 {app DMA bytes, PHY carrier edges}, 15 {0};
+    //   12 Ethernet frames received {CRC ok, all}, 13 {0, frames the MAC
+    //   sent}, 14 {0, PHY carrier edges}, 15 {0};
     //   0x10 USB: read ULPI_CLOCK in kHz, write bit 0 inverts ULPI_RESET, bit 1
     //   lets the app's ULPI reset reach the PHY; 0x11 {DIR edges, ULPI_RESET,
     //   HUB_RESETn, those two bits} (usb_phy.v);
@@ -1055,13 +1055,16 @@ module top #(
     //   per frame (sys_clk counts between two line-0 starts); 0x34 HDMI
     //   {gt_ready, pix_locked, scaler locked, 0, output frames in the last
     //   second (12), pixel clocks per frame / 256 (16)};
-    //   (registers answer only at 0x100000-0x1000FF, groups 0-3 of bits 7:4;
+    //   0x40-0x47 RISC-V tap (rv_dbg.v, below), 0x50-0x52 DDR2 calibration,
+    //   0x60/0x61 data cache (T133);
+    //   (registers answer only at 0x100000-0x10006F, groups 0-6 of bits 7:4;
     //   the rest of 0x100000-0x100FFF reads 0)
     // 0x101000-0x1013FF: our IO block's page JTAG_PAGE (trx_sys.v, 32-bit
     //   words at byte offset 4 x bits 9:0; only its pages in the C64 clock:
     //   0 from 0x100 (and ID at 0), 1, 5); 0x101400 JTAG_PAGE; the rest of
     //   0x101000-0x1FFFFF reads 0
-    // 0x200000-0x200FFF: RISC-V console ring (4 bytes per read, see con_ring.v)
+    // 0x200000-0x2FFFFF: RISC-V console ring, 4 KiB repeated (4 bytes per read,
+    //   address bits 11:2, see con_ring.v)
     // 0x300000-0x3FFFFF: reads 0
     // 0x400000-0x7FFFFF: DDR2, 32-bit words, window + word address bits 21:0
     // 0x800000-0xFFFFFF: DDR2, 16-bit words, window + address bits 22:0
