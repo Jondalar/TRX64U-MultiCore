@@ -269,6 +269,7 @@ SAMPLE of G18 (`CIA_PWR_EN` output enable = a design is configured) and R16 (`BL
   at power-on, the picture.
 
 - **S2 by Alex (2026-12-10 morning):** "starting from the boot menu - perfect!" (translated).
+- **S3, fire on port 1 (Alex, 2026-12-10 morning):** with a persistent record in flash (old direct boot), fire held at power-on gave the host menu ("Port 1 works", translated); the menu removed the record. C= at the boot ROM was not tried (D9 moves the key check into the host application).
 
 Found on the board:
 - **The marker outlives the stock.** After a fast start the marker stays in DDR2 while the stock runs. A reload without a power-on (JPROGRAM, a reconfiguration
