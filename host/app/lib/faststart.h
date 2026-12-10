@@ -21,13 +21,15 @@ enum FsResult { FS_OK = 0, FS_SHORT, FS_MAGIC, FS_VERSION, FS_CRC, FS_USED, FS_R
 
 const char *faststart_result_str(FsResult r);
 
-// The range rules the boot ROM applies as well (kind, addresses, lengths); FS_OK or FS_RANGE.
+// The range rules the boot ROM applies as well (addresses, lengths) and the kind; FS_OK or FS_RANGE. Both kinds pass here; the boot ROM takes a one-shot
+// only (T290 D9, bootrom.c fast_start).
 FsResult faststart_check(const FastStart &f);
 
 // Writes the record to out (cap at least FSR_HDR + f.hand_len); returns its length, 0 when f breaks a range rule or cap is too small. The used word is erased (0xFFFFFFFF).
 uint32_t faststart_encode(const FastStart &f, uint8_t *out, uint32_t cap);
 
-// Reads n bytes (at least the header) as the boot ROM does: magic, version, CRC, ranges; a one-shot whose used word is not 0xFFFFFFFF is FS_USED.
+// Reads n bytes (at least the header) as the boot ROM does: magic, version, CRC, ranges; a one-shot whose used word is not 0xFFFFFFFF is FS_USED. A
+// persistent record parses FS_OK here; the boot ROM refuses it (D9).
 // *used is set (true) when the used word says so, whatever the result.
 FsResult faststart_parse(const uint8_t *in, uint32_t n, FastStart *out, bool *used = 0);
 
