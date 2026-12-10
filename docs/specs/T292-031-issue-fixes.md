@@ -64,4 +64,21 @@ Nothing decided yet.
 
 ## §5 Decisions taken while building
 
-(empty)
+### P3 (#288) cause and fix
+- **Cause (read from the code, not reproduced on a board).** `scan_medium` read `<medium>/cores` with `list.list(cores, e, 64)`
+  (`coremaint.cc:373`, and the same 64 in `cm_scan`'s step count, `:418`) and `HostCm::list` capped it again at 64
+  (`hostfs.cc:250`, `static HostDirEntry tmp[64]`). A core is a `.cor`, a folder and often a `.cfg`/icon, so 22 cores are well over 64
+  entries; entries after the cut were never seen. The folder-of-a-core test (`has_cor`, `c.folder`) and the `.cfg` test run against that
+  list, so a core whose `.cor` lay behind the cut had its folder and `.cfg` judged "belongs to no core" and offered for deletion. `CM_CORES`
+  24 (`coremaint.h:14`) cut the core list the same way (22 cores fit, 24+ did not), the ROM and saves listings were cut at 64 too. The
+  only sign was `rep->truncated`, which the page printed as a line but which did not stop the deletion offer.
+- **Fix.** The cores folder is read into `CM_DIR` 256 entries, `CM_CORES` is 64, every other folder `CM_SUB` 64. Every listing goes through
+  `lst()`: a buffer that comes back full sets `incomplete`, so does a core list over `CM_CORES`. An incomplete scan marks no entry
+  deletable (`ndelete` 0) and the page says "A folder was too large to read to its end: nothing is offered for deletion." `HostCm::list`
+  allocates its temporary buffer for the caller's `max` (heap, freed at once) instead of a static 64. The page's line buffer is 320 lines
+  (64 cores, 80 orphans, dups), a line that does not fit sets `truncated` (it was dropped silently).
+- **RAM.** Static: `le0`/`le2` 23,040 against `le[3][64]` 13,824 = +9,216 B; `CmReport` 27,080 -> 37,160 = +10,080 B (`g_rep` in
+  `host_core_cm.cc`); page lines 200 -> 320 x 113 B = +13,560 B; the static `tmp[64]` of `HostCm::list` (5,120 B) is gone, a transient
+  20,480 B heap block during a 256-entry listing replaces it. Net static about +27.7 KB.
+- **Proof.** `tests/hostapp/test_coremaint.cc`, S5 block: 30 cores with folder, `.cfg` and icon (150 entries): 30 cores read, only the junk
+  file after them is offered; a cores folder of 256+ files: `incomplete`, `ndelete` 0. Run by hand: `test_coremaint: 0 failed`.

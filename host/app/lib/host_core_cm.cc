@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CM_LINES 200
+#define CM_LINES 320     // 64 cores, the orphans (CM_ORPHANS), the duplicates and the notes
 
 namespace {
 
@@ -24,6 +24,7 @@ uint8_t g_msg_tone;
 void cm_add(int tone, const char *fmt, const char *a = "", const char *b = "", const char *c = "")
 {
     if (g_nlines >= CM_LINES) {
+        g_rep.truncated = true;
         return;
     }
     snprintf(g_lines[g_nlines].t, HC_CM_LINE, fmt, a, b, c);
@@ -99,6 +100,9 @@ void lines_build(void)
                 cm_add(HCT_MUTED, "%s", t);
             }
         }
+    }
+    if (g_rep.incomplete) {
+        cm_add(HCT_BAD, "A folder was too large to read to its end: nothing is offered for deletion.");
     }
     if (g_rep.truncated) {
         cm_add(HCT_WARN, "More than this page holds: the lists are cut.");

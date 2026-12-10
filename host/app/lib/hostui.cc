@@ -1929,8 +1929,6 @@ enum { CMM_OFF = HCM_OFF, CMM_LIST = HCM_LIST, CMM_ASK1 = HCM_ASK1, CMM_ASK2 = H
 #define CM_ROWS_MAX 24
 #define CM_ROWS (cm_rows_n)                    // layout_counts(): what the canvas height holds (22 on 960x540)
 static int cm_rows_n = 1;                      // set by layout_counts() before any view is built
-#define CM_LINE 112
-#define CM_LINES 200
 static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note;
 
 static uint32_t tone_col(int t);
