@@ -64,4 +64,47 @@ Nothing decided yet.
 
 ## §5 Decisions taken while building
 
-(empty)
+**P1 (#272), built 2026-12-10, branch t292-coreapp.** `coreapp/src/medialabel.h` (`media_label`, header only): a slot name with `{Setting key}` takes that setting's
+current value text; no braces, an unclosed brace, an unknown key or a text setting leave the text as written (no crash). Used where the name is shown: the Home/media
+row (`MenuCtl::row`), the drive page title, the eject toast, the mount status line, the mount hint, and the bug report's media lines (`corereport.cc`). The internal
+slot name ("Drive A": `[mount] names`, `mount_notify_name`, state and REST keys) is untouched. The compiled descriptor of a slot (`CBM1541_MEDIA`, `cbm1541_desc.h`;
+used by c264, c64scpu, vc20) and `c128.cc` carry the same name as the four `desc.toml` files: `Drive {Drive Bus ID}:` (the colon stays, as before). Not checked at
+compile time: a `{key}` that no setting has is shown as written (a typo shows). Golden files moved: `menu_{c128,c264,c64scpu,vc20}.txt` (the row prints the template),
+`keywalk_{c128,c264,c64scpu}.txt` (hashes of the walked rows; `ids_*.txt` unchanged). Also moved: the `.feature` files `t212_vc20`, `t212_c128`, `t170_c128_drive_chip`
+(`move to "Drive 8:"`), the manual 11.1.16/11.4.3 row name.
+
+**P4 (#259), built 2026-12-10.** The build reads `cores/atari800/gen/a8core/cart_logic.vhd` (`core_sources.tcl` globs `gen/`, "never the pristine rtl/ copy"); its
+`cart_mode_*` constants equal those of `rtl/`. Mode source lines below are `gen/a8core/cart_logic.vhd`; CAR numbers, names and sizes from atari800's `DOC/cart.txt` and
+`src/cartridge_info.h` (master, fetched 2026-12-10).
+
+| CAR type | Name | KB | Mode | Gateware line |
+|---|---|---|---|---|
+| 75 | Atarimax 1 MB Flash (new) | 1024 | 0x10 atarimax8n | 88, bank switch 622 |
+| 5 | DB 32 KB | 32 | 0x70 db_32 | 165, 580 |
+| 15 | OSS one chip 16 KB (M091) | 16 | 0x04 oss_16k (its bank bits `a0 & !a3` are the M091 table) | 73, 604 |
+| 18 | Bounty Bob Strikes Back 40 KB | 40 | 0x73 bounty_bob | 168, 828 |
+| 53 | Low bank 8 KB (RD4 only, $8000) | 8 | 0x14 right_8k (RD4, no RD5, same electrical mapping) | 92, 736 |
+| 61 | MegaMax 2 MB | 2048 | 0x22 megamax16 | 109, 631 |
+| 68 | Atrax 128 KB (interleaved) | 128 | 0x42 atrax_int_128 | 152, 707 |
+| 69 / 70 | aDawliah 32 / 64 KB | 32 / 64 | 0x48 / 0x49 dawli | 158-159, 566 |
+| 76 | 16 KB Williams | 16 | 0x0F williams_16 | 86, 639 |
+| 80 / 160 | JRC64 linear / interleaved | 64 | 0x4A / 0x4B | 160-161 |
+| 83 | SIC+ 1024 KB | 1024 | 0x27 sic_1024 | 114 |
+| 84 / 85 | Corina 1M+8K EEPROM / 512K+512K SRAM+8K EEPROM | 1032 / 520 | 0x72 / 0x71 corina_1024 / corina_512 | 166-167, 453 |
+| 86-93 | XE Multicart 8 to 1024 KB | 8 .. 1024 | 0x68 .. 0x6F xemulti | 141-148 |
+| 104-111 | J(atari)Cart 8 to 1024 KB | 8 .. 1024 | 0x18 .. 0x1F jatari | 97-104 |
+| 112 | DCart 512 KB | 512 | 0x11 dcart | 89 |
+
+Refused as before ("CAR type N is not one this core has"), no gateware mode: 4, 6, 7, 16, 19, 20, 71-74, 159 (5200 cartridges); 62, 65, 66 (The!Cart); 77 (MIO), 78
+(Telelink II), 79 (Pronto), 81 (MDDOS), 82 (COS32); 94-102 (Ram-Cart); 103 (SiDiCar). Gateware modes with no CAR type of atari800: `sdx_side2` 0x4C, `sdx_u1mb` 0x4D.
+Not in the table although in the gateware: the commented `oss_034M` (0x07).
+Open point, not changed: type 3 (OSS 034M, obsolete bank order) is mapped to 0x04 (the M091 register scheme, the same as type 15), which is not the 034M scheme of
+`cart.txt`; a name correspondence from before, to be checked on the board with a 034M image. The Corina rows load the file with its EEPROM bytes (1032 / 520 KB);
+whether the core backs the Corina 512 SRAM and the EEPROM writes is not proven here. The added rows are a name and size correspondence read from the code; only type 75
+is a requested board scenario (S6).
+
+**Scenario rows.** S1: unit `cbm1541` (vc20 app, `CA_GROUP=vc20 CA_UNITS=cbm1541`, "cbm1541: 1556 checks, 0 failed", "test cbm1541: PASS"): Home row "Drive 8:", then
+Drive Bus ID 9 gives "Drive 9:"; menusim pictures `scratchpad/t292app/vc20-home-bus8.png`, `vc20-home-bus9.png`, `c128-home-bus8.png`. The C128 with bus 9 was not
+pictured (the key path to the row differs); the unit `c128_keywalk`/`c128` pass. S2: same unit (plain names "Drive A", "D1", unknown key, open brace, cut buffer, no core)
+and picture `atari800-home.png` (D1: .. D4:, Cartridge as before). S7: `a8_media` "test_atari_media: 143 checks, 0 failed" (Great Axe header, every added row, every refused
+type). S6: needs coordinator: board.
