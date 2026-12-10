@@ -17,6 +17,7 @@ The machine's screen cannot be read over REST; the directory the machine loaded 
 fast serial (SRQ) edges each load made. Exit status 0 on PASS.
 """
 import argparse
+import shutil
 import glob
 import json
 import os
@@ -208,6 +209,7 @@ def main():
                 break
         print("host menu:", "back" if hello(a.host) == "host" else "not answering")
     print("PASS" if ok else "FAIL")
+    shutil.rmtree(tmp, ignore_errors=True)          # the tokens fetched by FTP do not stay on disk
     return 0 if ok else 1
 
 

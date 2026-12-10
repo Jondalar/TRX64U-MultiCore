@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8-D11 merged; F2, F3, F4 board pass 12-07; F1 (.d71 after a .d64) known issue of 0.3.0, #278 for 0.3.1
+Open (one line, as in the TODO table): D8-D11 merged; F2-F4 board pass 12-07; F1 (#278) fix built (D13: C128, VC-20, C264, SCPU), board run open
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -91,6 +91,14 @@ Scenario: S10 a .d71 lists after a .d64 and a reset from the menu (F1, #278)
   When  the machine is reset from the menu (the Reset task, or REST machine:reboot, which asks there) and LOAD"$",8 is typed
   Then  drive A was reset with the machine, as the real C128's reset line resets the drives, and the .d71's directory lists
   Proof: unit test_c128 (block "T170 F1"); board: tests/c128_f1_board.py (PASS lines per step)
+```
+
+```gherkin
+Scenario: S11 the same drive reset on the VC-20, C264 and C64 SuperCPU (D13)
+  Given drive A on, "reset with the machine" on, a disk mounted, the menu holding the machine
+  When  the machine is reset from the menu
+  Then  drive A gets its own reset pulse while the machine is held, and no ROM is written again; with "reset with the machine" off, no pulse
+  Proof: unit test_cbm1541 (VC-20), test_c264, test_c64scpu (block "T170 F1" in each); board once per core is not required (same call as S10)
 ```
 
 ## §3 Decision
