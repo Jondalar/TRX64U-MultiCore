@@ -598,7 +598,6 @@ void hc_ui_input(int k, HcUiResult *res)
 {
     memset(res, 0, sizeof(*res));
     g_changed = false;
-    hc_countdown_stop();
     const HcNav &v = hc_nav();
     const int ctx = hc_ui_ctx();
     int act;

@@ -45,7 +45,7 @@ struct HcPatchRow {
 int hc_entry_patches(int i, HcPatchRow *rows, int max);
 int hc_entry_patch_count(int i);                    // the same count, cheap (the badge, RIGHT on the row)
 // The start config an entry's default gives (T198 D8 and S5, S8): the default config as it is, or "" when the default is a patch that is not registered any more or
-// does not fit the entry's firmware now (the countdown and the direct boot start plain).
+// does not fit the entry's firmware now (Auto and RETURN start with it).
 void hc_entry_start_config(int i, char *out, int cap);
 // T290 D8: `def` (a config name, "" = none, "@<file>" a patch) as entry i can start with it now: the name when it is a plain config or a patch that fits, else "".
 void hc_entry_config_resolve(int i, const char *def, char *out, int cap);
@@ -82,7 +82,7 @@ struct HcEspAsk {
 void hc_patch_esp(const char *file, HcEspAsk *out);
 // The answer: yes remembers the pair and writes it (HCR_OK / HCR_SAVE_FAILED of host_core.h as 0 / 2; 1 is for a refusal); no remembers nothing.
 int hc_patch_esp_answer(const char *file, bool yes);
-// The page of the question (T271 D2, D8): the screen draws it, Y boots and N goes back; hostui.cc runs the key loop, so the countdown and RETURN ask the same.
+// The page of the question (T271 D2, D8): the screen draws it, Y boots and N goes back; hostui.cc runs the key loop, so the direct boot and RETURN ask the same.
 struct HcPage;
 void hc_patch_esp_page(HcPage *pg, const HcEspAsk &q);
 // An entry's default config is a patch: whether the question is due before the start (the direct boot goes through the menu then). False for any other default.

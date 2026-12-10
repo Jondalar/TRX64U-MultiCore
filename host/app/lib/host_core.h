@@ -170,7 +170,7 @@ void hc_av_set(int mode);                                // T265 P4, T259 P5: th
 
 
 // ---- the start sequence (T192.2 P3, D13) ---------------------------------------------------------------------------------------------------------
-// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the countdown, the old web page) and for the direct boot. The order is what the screen's
+// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the screen's
 // start and the direct start did, kept:
 //   core      stage -> the check after the stage -> swap (the ICAP) -> [menu: the last steps, a pause, the last key check] -> jump
 //   firmware  stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
@@ -242,19 +242,5 @@ bool hc_row_export(int i, MrRec *r);
 bool hc_row_import(int i, const MrRec &r);
 bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out);   // one unit, or (last, when quiet) one migration; false when there is nothing to do
 void hc_lazy_icon_done(int i);
-
-
-// ---- the menu's idle state (T290 D8: no countdown starts a core from the menu any more) -----------------------------------------------------------------
-// hc_countdown_tick gives the state up on the first pass (HCC_GAVE_UP); a key (or any other input) keeps it so. HCC_BEGAN and HCC_EXPIRED are never returned: the
-// run state exists only for the render bench (hc_cd_set), which still draws the old line. The loop calls hc_countdown_tick; what the screen does with the result is its own.
-#define HC_BOOT_WAIT_MS 30000                            // how long the direct start waits for a missing core's medium (issue #14)
-enum { HCC_BEGAN = 1, HCC_GAVE_UP = 2, HCC_EXPIRED = 4 };
-int hc_countdown_tick(uint32_t now);                     // HCC_* bits; HCC_EXPIRED: the default is to be started now (the countdown is spent)
-void hc_countdown_stop(void);                            // any input: says so when it ran or could still run
-void hc_countdown_give_up(void);                         // dead without a word (the direct boot has tried, or said why not)
-bool hc_cd_running(void);
-bool hc_cd_dead(void);                                   // stopped by a key or given up
-int hc_cd_left_ms(uint32_t now);                         // while it runs: what is left (may be 0 or less)
-void hc_cd_set(bool run, bool dead, uint32_t end_ms);    // the bench's way to a state
 
 #endif

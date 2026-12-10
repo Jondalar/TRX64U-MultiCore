@@ -235,27 +235,6 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
 }
 
-void hc_countdown_texts(HcCountdownTexts *t)
-{
-    const BootCfg &cfg = hc_cfg();
-    // T290 D8: nothing starts from the menu by itself, so no countdown runs and the line is hidden; only the render bench puts a countdown into the run state (hc_cd_set) to draw it.
-    t->visible = hc_cd_running();
-    if (!hc_cd_running()) {
-        snprintf(t->text, sizeof(t->text), "%s", "No countdown");
-    } else {
-        int left = (int)(hc_cd_left_ms(hc_now_ms()) + 999) / 1000;
-        if (left < 0) {
-            left = 0;
-        }
-        snprintf(t->text, sizeof(t->text), "Starting %s in %d s", cfg.e[cfg.def].name, left);
-    }
-    t->pct = 0;
-    if (hc_cd_running()) {
-        int32_t left = hc_cd_left_ms(hc_now_ms());
-        t->pct = left <= 0 ? 0 : (int)((int64_t)left * 100 / 5000);          // the bench's countdown runs 5 s (hostui_test_countdown)
-    }
-}
-
 void hc_edit_texts(int first, HcEditTexts *t)
 {
     const BootCfg &cfg = hc_cfg();
@@ -1100,9 +1079,6 @@ int dump_menu(char *out, int cap)
     hc_menu_texts(hc_nav().mfirst, cfg.n, &t);
     o.add("page menu|%s|%s\n", hc_page_title("menu"), hc_foot(HCF_MENU));
     o.add("  sub|%s\n  hint|%s|%s\n  pos|%s\n", t.sub, t.hint, t.hint_on ? "shown" : "hidden", t.pos);
-    HcCountdownTexts cd;
-    hc_countdown_texts(&cd);
-    o.add("  countdown|%s|%s|%d\n", cd.text, cd.visible ? "shown" : "hidden", cd.pct);
     for (int i = 0; i < cfg.n; i++) {
         HcEntryRow r;
         if (hc_row_entry(i, true, &r)) {

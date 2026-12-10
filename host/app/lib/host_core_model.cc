@@ -400,12 +400,6 @@ public:
             snprintf(out, n, "%s", nv.note);
             return true;
         }
-        if (!strcmp(what, "countdown")) {
-            if (!hc_cd_running()) return false;
-            int left = hc_cd_left_ms(hc_now_ms()) / 1000;
-            snprintf(out, n, "%d", left < 0 ? 0 : left);
-            return true;
-        }
         if (!strcmp(what, "chips")) {
             snprintf(out, n, "%s%s%s", hc_chip_net_text(), c_media[0] ? " | " : "", c_media);
             return true;
@@ -453,7 +447,6 @@ public:
     // wf_forget_try_arm; the *_run functions); this part only gets the screen to the right place and keeps the token.
     int arm(int act, int row, const char *ident, uint32_t *token, char *why, int n) override
     {
-        hc_countdown_stop();                                   // an API ask is activity like a local key: the auto-boot countdown would boot away and drop the arm
         if (hv_state()->pending) {
             snprintf(why, n, "a picture change waits for a key");
             return HARM_BUSY;

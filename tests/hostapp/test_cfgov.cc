@@ -60,7 +60,7 @@ int main()
     hc_init(&plat);
     Fake fk;
     hc_cfgov_io(&fk, &fk);
-    hc_cfg_reset("countdown=0\ndefault=0\ncore=/SD/cores/amiga.cor|Amiga||0|0|00000000|Games\ncore=/SD/cores/vic.cor|VIC||0|0|00000000\n");
+    hc_cfg_reset("default=0\ncore=/SD/cores/amiga.cor|Amiga||0|0|00000000|Games\ncore=/SD/cores/vic.cor|VIC||0|0|00000000\n");
     CHECK(!strcmp(hc_cfg().e[0].defcfg, "Games") && !hc_cfg().e[1].defcfg[0]);       // D8: the seventh field of boot.cfg
 
     // S2: both folders, sorted, configs/ wins over media/; the badge text

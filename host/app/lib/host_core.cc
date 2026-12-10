@@ -1159,34 +1159,3 @@ void hc_lazy_icon_done(int i)
         g_pend[i] = 0;
     }
 }
-
-// ---- the countdown ---------------------------------------------------------------------------------------------------------------------------
-namespace {
-bool g_cd_run, g_cd_dead;
-uint32_t g_cd_end;
-}  // namespace
-
-int hc_countdown_tick(uint32_t t)
-{
-    (void)t;
-    if (!g_cd_dead && !g_cd_run) {
-        g_cd_dead = true;                               // T290 D8: nothing starts from the menu by itself; the menu is at rest from the first pass
-        return HCC_GAVE_UP;
-    }
-    return 0;
-}
-
-void hc_countdown_stop(void)
-{
-    if (g_cd_run || !g_cd_dead) {
-        say("[host] countdown stopped");
-    }
-    g_cd_run = false;
-    g_cd_dead = true;
-}
-
-void hc_countdown_give_up(void) { g_cd_dead = true; }
-bool hc_cd_running(void) { return g_cd_run; }
-bool hc_cd_dead(void) { return g_cd_dead; }
-int hc_cd_left_ms(uint32_t now) { return (int32_t)(g_cd_end - now); }
-void hc_cd_set(bool run, bool dead, uint32_t end_ms) { g_cd_run = run; g_cd_dead = dead; g_cd_end = end_ms; }

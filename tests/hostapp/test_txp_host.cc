@@ -309,7 +309,7 @@ int main(int argc, char **argv)
     hc_init(&plat);
     hc_txp_install(&txp_io);
     hc_cfgov_io(&vfs, &vfs);
-    hc_cfg_reset("countdown=5\ndefault=0\n");
+    hc_cfg_reset("default=0\n");
     vfs.dirs = { "/Flash", "/Usb0", "/Usb0/fw", "/Usb0/inbox", "/SD", "/SD/patches" };
     put_real("/Usb0/fw/fw121.ue2", "fw121.ue2");
     put_real("/Usb0/fw/fw130.ue2", "fw130.ue2");

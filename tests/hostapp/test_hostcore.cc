@@ -490,7 +490,7 @@ static void start_sequence()
         e.config = "";
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
         CHECK(stub_start_config.empty());
-        hc_start_config_set("Games");                      // D8: the countdown / the overlay arm it, the start takes it once
+        hc_start_config_set("Games");                      // D8: the overlay arms it, the start takes it once
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
         CHECK(stub_start_config == "Games");
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
@@ -538,22 +538,6 @@ static void entries()
     hc_entry_origin(0, 3);
     CHECK(hc_einfo(0).origin == 3);
     CHECK(!hc_is_full("/SD/a.cor") && hc_is_full("/SD/x.cfw"));              // a .cfw is full by its name; a .cor that cannot be opened is not
-}
-
-// ---- the menu's idle state (T290 D8): no countdown ever begins; any input keeps it quiet --------------------------------------------------------------------
-static void countdown()
-{
-    static NoFs fs;
-    static std::vector<std::string> lines;
-    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, [](const char *l) { lines.push_back(l); }, 0 };
-    hc_init(&plat);
-    hc_cfg_reset(FIXTURE);
-    hc_cd_set(false, false, 0);
-    CHECK(hc_countdown_tick(1000) == HCC_GAVE_UP && !hc_cd_running() && hc_cd_dead());      // the first pass: nothing starts from the menu by itself
-    CHECK(hc_countdown_tick(1001) == 0 && !hc_cd_running());
-    size_t n = lines.size();
-    hc_countdown_stop();
-    CHECK(lines.size() == n && hc_cd_dead());                                                // nothing ran, nothing to stop: no line
 }
 
 // ---- T290 D8: what a power-on starts (S8-S12) and the record of the core started last (S10, S19) ---------------------------------------------------------------
@@ -619,7 +603,6 @@ int main()
     commands();
     start_sequence();
     entries();
-    countdown();
     boot_behaviour();
     printf("test_hostcore: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

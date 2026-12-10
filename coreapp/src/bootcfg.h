@@ -18,8 +18,8 @@
 //   Taken when the entry was added, after the one full check (T101 S10, T115 section 7). A start compares the directory
 //   entry (size, mtime: FAT date<<16 | time) and the package header (startcheck.h) with these and reads no more of the file;
 //   an entry without mtime (older boot.cfg) gets the full check once at the next start.
-//   core=...|<header digest hex>|<default config>   T198 D8: the seventh field is the entry's default config (a name in <core folder>/configs/); the countdown and the
-//   boot start the entry with it, and (T290 D8) RETURN on its row. Written only when there is one; an older host reads the line without it.
+//   core=...|<header digest hex>|<default config>   T198 D8: the seventh field is the entry's default config (a name in <core folder>/configs/); Auto
+//   starts the entry with it, and (T290 D8) RETURN on its row. Written only when there is one; an older host reads the line without it.
 #ifndef HOST_BOOTCFG_H
 #define HOST_BOOTCFG_H
 

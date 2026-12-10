@@ -65,7 +65,7 @@ struct HcEntryRow {
 bool hc_row_entry(int i, bool menu_style, HcEntryRow *r);
 void hc_entry_ver(int i, char *out, size_t n);          // the displayed version of entry i (T209 D16), empty for none
 
-// The menu page: the line under the title, the hint while there are no entries, the position, the countdown line and its bar.
+// The menu page: the line under the title, the hint while there are no entries, the position.
 #define HC_NO_CORES_HINT "No cores yet. Press F3, open a folder on SD or USB\nand press A on a .cor bundle or a .cfw firmware."
 struct HcMenuTexts {
     char sub[96];
@@ -74,13 +74,7 @@ struct HcMenuTexts {
     char pos[24];
 };
 void hc_menu_texts(int first, int total, HcMenuTexts *t);
-struct HcCountdownTexts {
-    bool visible;                                 // direct boot on: the line says nothing useful and is hidden
-    char text[96];
-    int pct;
-};
-void hc_countdown_texts(HcCountdownTexts *t);
-// The editor page's info box (T209 D19: two lines) and the position. Countdown and direct boot are F8 settings, not here.
+// The editor page's info box (T209 D19: two lines) and the position. The boot behaviour is an F8 setting, not here.
 struct HcEditTexts {
     char autol[200];                              // "Auto: <auto core> (<its auto config>)"; "Auto: (none)" with no auto core; no parenthesis without a config
     char menu[40];                                // "Menu: /Flash/boot.cfg"

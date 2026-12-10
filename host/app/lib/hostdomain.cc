@@ -601,9 +601,6 @@ public:
         }
         w.kb("bad", g_flow_bad);
         w.close('}');
-        if (g_m->text("countdown", tmp, sizeof(tmp))) {
-            w.ks("countdown", tmp);
-        }
         w.kb("picture_pending", g_m->picture_pending());
         // a header: what the chips say
         w.kopen("header", '{');

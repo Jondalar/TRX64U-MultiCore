@@ -154,7 +154,7 @@ C.IDCODE_XC7A50T = 0x0362C093
 putl("Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1"))
 
 # T101 S10: the boot.cfg the start-up bench loads: 13 entries of an older boot.cfg (no stored check)
-put("Flash/boot.cfg", ("countdown=5\ndefault=0\n" + "".join("core=%s|%s||0\n" % (p, n) for p, n in [
+put("Flash/boot.cfg", ("default=0\n" + "".join("core=%s|%s||0\n" % (p, n) for p, n in [
     ("/Usb0/cores/vc20.cor", "VC-20 (PAL)"), ("/SD/cores/trx64.cor", "TRX64 Ultimate (C64)"), ("/Flash/cores/tiny.cor", "Tiny"),
     ("/Usb0/cores/c2.cor", "Future"), ("/Usb0/cores/gone.cor", "Gone")] + [("/Usb0/many/m%d.cor" % i, "Core number %d" % i) for i in range(1, 9)])).encode())
 
@@ -262,9 +262,9 @@ def fwentry(base, rel, name, bitfile, defcfg=""):
     st = os.stat(os.path.join(base, rel))
     return "core=/%s|%s|%s|%d|%d|00000000%s\n" % (rel, name, hashlib.sha256(bitfile).hexdigest(), len(data), int(st.st_mtime), "|" + defcfg if defcfg else "")
 
-put_x(txp_root, "Flash/boot.cfg", ("countdown=5\ndefault=1\n" + "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n" +
+put_x(txp_root, "Flash/boot.cfg", ("default=1\n" + "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n" +
       fwentry(txp_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50, "@Prkl_1.2.1s2p19.txp") +
       fwentry(txp_root, "Usb0/fw/c64u-1.3.0.ue2", "C64 Ultimate 1.3.0", G50b, "@Prkl_1.2.1s2p12.txp")).encode())
 put_x(nosd_root, "Usb0/inbox/Prkl_1.2.1s2p20.txp", patch("prkl", "1.2.1s2p20", "1.2.1", [G50, G100]))
 put_x(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", ue2([G50, G100]))
-put_x(nosd_root, "Flash/boot.cfg", ("countdown=0\ndefault=-1\n" + fwentry(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50)).encode())
+put_x(nosd_root, "Flash/boot.cfg", ("default=-1\n" + fwentry(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50)).encode())

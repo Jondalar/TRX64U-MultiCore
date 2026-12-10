@@ -82,12 +82,12 @@ int main()
     // S8: boot=auto, a good default, nothing held, no marker -> start
     DirectIn in = base();
     CHECK(directboot_decide(in) == DB_START);
-    // S2 / S3: C= or fire -> the menu, countdown stopped, the default not started
+    // S2 / S3: C= or fire -> the menu, the default not started
     in = base(); in.key_cbm = true;
     CHECK(directboot_decide(in) == DB_KEY_CBM);
     in = base(); in.key_fire = true;
     CHECK(directboot_decide(in) == DB_KEY_FIRE);
-    // S4: the default is missing / changed / refused -> the menu with the reason, no countdown
+    // S4: the default is missing / changed / refused -> the menu with the reason
     in = base(); in.dstate = DD_MISSING;
     CHECK(directboot_decide(in) == DB_MISSING);
     in = base(); in.dstate = DD_CHANGED;
@@ -99,7 +99,7 @@ int main()
     CHECK(directboot_decide(in) == DB_RETURN);
     in.marker = false;
     CHECK(directboot_decide(in) == DB_START);
-    // T290 D9: a failed fast start (an unused one-shot is still there, or the marker says the bitstream did not come up): the menu with a note, no start, no countdown
+    // T290 D9: a failed fast start (an unused one-shot is still there, or the marker says the bitstream did not come up): the menu with a note, no start
     in.fast_failed = true;
     CHECK(directboot_decide(in) == DB_FASTFAIL && !directboot_needs_file(in) && !strcmp(directboot_text(DB_FASTFAIL), "Fast start failed - menu"));
     in.cfg_loaded = false;
@@ -115,7 +115,7 @@ int main()
     // no boot.cfg: today's menu, which keeps trying to read it
     in = base(); in.cfg_loaded = false;
     CHECK(directboot_decide(in) == DB_NOCFG);
-    // issue #69: C= or fire held while boot.cfg is not readable (yet): the menu, countdown stopped
+    // issue #69: C= or fire held while boot.cfg is not readable (yet): the menu
     in = base(); in.cfg_loaded = false; in.key_fire = true;
     CHECK(directboot_decide(in) == DB_KEY_FIRE);
     in = base(); in.cfg_loaded = false; in.key_cbm = true;
