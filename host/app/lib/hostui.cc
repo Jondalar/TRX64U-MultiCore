@@ -167,7 +167,7 @@ enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET =
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
 #define ICON_PX 1024            // the bundle's icon: 32 x 32 RGB565, little endian
-#define BOOT_WAIT_MS HC_BOOT_WAIT_MS      // how long a missing core's medium is waited for at power-on (issue #14)
+#define BOOT_WAIT_MS 30000                // how long a missing core's medium is waited for at power-on (issue #14)
 
 // boot.cfg and the settings in it are the core's (host_core.h): the screen reads them here, read only, and changes them through hc_* only.
 #define cfg (hc_cfg())
