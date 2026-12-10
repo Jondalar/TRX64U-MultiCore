@@ -353,4 +353,16 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
   could not be read" when there is no flash or `fw_read_faststart` fails (the record then counts as no unused one-shot, as before; no other change).
 - **Expected cost** (estimate from the removed logic: two counters of 31 and 32 bits, the recorder's read path in the JTAG read mux, register 11, the 5-bit source register
   and its mux): host about -80 to -130 LUT, about -70 FF, one RAMB36 less. The baseline is run 48440268629: `host.utilization_pb_l1_opt.rpt: | Slice LUTs* | ... | 14047 |
-  ... | 19400 | 72.41 |`, `RAMB36/FIFO*` 21 in `pb_l1`, `host.utilization.rpt` 20,110 LUT and 46 RAMB36. The same lines of the next run's host job prove it.
+  ... | 19400 | 72.41 |`, `RAMB36/FIFO*` 21 in `pb_l1`, `host.utilization.rpt` 20,110 LUT and 46 RAMB36. Measured in run 48517123826 (`7bda6b905`, host
+  entry `host-ff29cc7413d32634`): `host.utilization_pb_l1_opt.rpt: | Slice LUTs* | 11220 | 2778 | ... | 13998 | ... | 19400 | 72.15 |`, `RAMB36/FIFO*` 20
+  in `pb_l1`; `host.utilization.rpt: | Slice LUTs | 20047 | ... | 32600 | 61.49 |`, `RAMB36/FIFO* | 45`. So -49 LUT in `pb_l1`, -63 in all, one RAMB36 less:
+  below the estimate (the recorder's read path was smaller than assumed).
+
+### 5.14 Board (2026-12-10, D9 on the board)
+
+- Flashed with `flash_t290.sh` (bitstream at 0, application at 0x220000, guard sector 0x21F000 erased, the recovery slot part of the block
+  0x210000 unchanged), rc 0: the full host bitstream `core-null-d3a289501794d5c1/null_full.bit` and `hostapp.app` of run 48517123826
+  (`7bda6b905`). The record half of the guard sector was blank before (`ffff…` at 0x21F800).
+- Alex tested it on the board: "Klappt" (it works), then "Ab nach integration damit" (off to integration with it). He named no scenario;
+  S1, S3 (a key held while "Starting" shows, after this build) and S6 stay open until a run of each is recorded. D8 (Auto/Last/Menu) is
+  not built.
