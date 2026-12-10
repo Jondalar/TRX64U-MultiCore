@@ -26,7 +26,7 @@ contract (`contract`), the key of the host bitstream (`host <key>`) and the vers
 
 ![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
 
-*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: direct boot starts it at power-on. The header chips (here from the emulator, which has no version stamp and no host key: `app` shows no text, `host` is absent) are explained in 3.2.3.*
+*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator, which has no version stamp and no host key: `app` shows no text, `host` is absent) are explained in 3.2.3.*
 
 ## 3.3 Add a core
 
@@ -47,8 +47,7 @@ The file cannot be added. Use the `.cor` files of the release that you installed
 
 3.4.1 Press **F5**. Select the entry that should start by itself. Press **A** (6.2).
 
-3.4.2 To start the default without the menu at power-on, keep direct boot `on` (8.2). To show the menu first and start the default after a
-countdown, set direct boot `off` and the autostart on (8.3).
+3.4.2 To start the default at power-on, keep the boot behaviour `Auto` (8.2). To start the core you started last, set `Last`. To get the menu at every power-on, set `Menu`. Nothing starts from the menu by itself.
 
 ## 3.5 Start a core
 

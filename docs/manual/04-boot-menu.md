@@ -17,9 +17,9 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 
 4.1.3 The key **V** works in every view. It opens the Picture page (8.4, 4.4.3).
 
-4.1.4 The host application starts without the menu when direct boot is on and an auto core is set (8.2, 4.7). The menu
-shows when direct boot is off, when you hold **C=** or the fire button of joystick port 1 during the start, when a core
-asks for it, or when the auto core cannot start.
+4.1.4 The host application starts a core without the menu when the boot behaviour is `Auto` and an auto core is set, or `Last` and a last core is recorded (8.2, 4.7). The menu
+shows when the boot behaviour is `Menu`, when you hold **C=** or the fire button of joystick port 1 during the start, when a core
+asks for it, or when the core to start cannot start.
 
 4.1.5 The header shows six chips. Left to right:
 
@@ -34,12 +34,12 @@ asks for it, or when the auto core cannot start.
 
 ## 4.2 Page layout
 
-4.2.1 The page shows as many entries as fit (7 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core. The auto entry starts when the countdown ends.` The title bar shows the position (`1-5 of 12`) when the list is longer than
+4.2.1 The page shows as many entries as fit (7 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core.` The title bar shows the position (`1-5 of 12`) when the list is longer than
 the window.
 
 ![The boot menu with three entries: the first is the auto entry, the second starts, the third is for another host contract](img/host-boot-menu.png)
 
-*Figure 4-1. F1 Boot menu with three entries. The countdown runs (`Starting ... in 5 s`).*
+*Figure 4-1. F1 Boot menu with three entries. No countdown line: nothing starts from the menu by itself (4.6).*
 
 4.2.2 Each entry is one line. From the left:
 
@@ -48,14 +48,14 @@ the window.
 | Picture | The 32 x 32 logo of the core. Without a logo: the core's short name (`short` in its `core.toml`, at most 4 characters), else the first four letters and digits of the name, or `FW` for a full firmware |
 | Name | The name stored in `boot.cfg` (6.3). A name that does not fit is cut in the middle with `...` |
 | `1 config`, `<n> configs` | The core has configs (the **RIGHT** key opens them, 4.11) |
-| `auto` | The entry that starts at the end of the countdown and in direct boot. Only that row shows it |
+| `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
 | Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. The pictogram stands directly beside it |
 
 4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. The path of an entry shows in
 the Edit menu (6.1), not here.
 
-4.2.3 The note line shows the result of the last action. The countdown line and its bar are below it (4.6).
+4.2.3 The note line shows the result of the last action.
 
 4.2.4 With no entries, the page shows `No cores yet. Press F3, open a folder on SD or USB and press A on a .cor bundle or a .cfw firmware.` (Figure 4-2).
 
@@ -99,13 +99,12 @@ release. Remove the old entry (6.2).
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Select an entry |
-| **RETURN** | Start the selected entry (4.5) |
+| **RETURN** | Start the selected entry (4.5); with its auto config when it has one (4.11) |
 | **R** | Check the selected entry again (4.4.2) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
 | **V** | Open the Picture page (4.4.3) |
 | **F3**, **F5**, **F7**, **F8** | Other view |
-| Any key | Stops the countdown (4.6) |
 
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.
@@ -153,51 +152,38 @@ read the file (missing, changed, damaged), the text adds `Press R on the entry i
 updates` is on (8.5). If the protection does not take, the start is refused and the text reads `the flash could not be
 protected (...); nothing was started`.
 
-## 4.6 Countdown
+## 4.6 Nothing starts by itself from the menu
 
-4.6.1 The countdown starts the auto entry after the delay set in the Settings (8.3). It runs only when:
+4.6.1 The menu never starts a core on a timer. Earlier versions had an autostart countdown; the setting, its delay and the countdown line are gone. A core starts from the menu only when you press **RETURN** (or the web page or the service starts it). The boot behaviour (4.7) decides what the power-on does before the menu is built.
 
-- direct boot is off, or `boot.cfg` could not be read at the start (4.7),
-- autostart is on (the delay is not 0),
-- an auto entry is set and its file can be started.
+4.6.2 A start from the web page has no question. A `.cfw` or `.ue2` entry starts without `Start full firmware?`.
 
-4.6.2 The countdown line shows:
+## 4.7 Boot behaviour at power-on
 
-| Text | Meaning |
-|---|---|
-| `Starting <name> in <n> s` | The countdown runs. The bar shows the time left |
-| `Waiting for the auto core's medium` | The auto file is not there yet. The host waits up to 30 s after the start of the application |
-| `No countdown` | The countdown has not begun and none is set or no auto entry exists |
-| `Countdown stopped` | You pressed a key, or the delay is 0, or no auto entry is set, or the auto entry cannot start, or the host waited 30 s |
-
-4.6.3 Any key in any view stops the countdown. The countdown line and its bar show only while direct boot is off (8.2).
-
-4.6.4 A countdown start has no question. A `.cfw` or `.ue2` auto entry starts without `Start full firmware?`.
-
-## 4.7 Direct boot
-
-4.7.1 With direct boot on (default), the host decides before it builds the menu. It reads `boot.cfg` (it waits up to
-1.5 s for the flash disk), then checks in this order. The first rule that applies wins:
+4.7.1 The Settings page (8.2) holds the boot behaviour `Auto`, `Last` or `Menu`. `Auto` starts the auto core, `Last` the core that was started last, `Menu` brings up the menu. At every power-on the host application runs first. It reads `boot.cfg` (it waits up to
+1.5 s for the flash disk), shows `Starting <name>` for 1.5 s while it reads the keys **C=** and fire, then decides in this order. The first rule that applies wins:
 
 | Order | Condition | Result |
 |---|---|---|
-| 1 | `boot.cfg` cannot be read | Menu with countdown. With **C=** or fire held: menu, no countdown |
-| 2 | A core asked for the menu (`Return to host menu`) | Menu, no countdown |
-| 3 | **C=** held | Menu, no countdown |
-| 4 | Fire on joystick port 1 held | Menu, no countdown |
-| 5 | Direct boot is off | Menu with countdown |
-| 6 | No auto entry | Menu, no countdown |
-| 7 | The auto file is missing | Menu, no countdown |
-| 8 | The auto file changed | Menu, no countdown |
-| 9 | The auto entry is refused (contract, host, no bundle) | Menu, no countdown |
-| 10 | The auto config is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu, no countdown; the auto entry starts at once with the question |
-| 11 | None of the above | The auto entry starts at once, with its patch if its auto config is one |
+| 1 | `boot.cfg` cannot be read | Menu |
+| 2 | A core asked for the menu (`Return to host menu`) | Menu |
+| 3 | **C=** held | Menu |
+| 4 | Fire on joystick port 1 held | Menu |
+| 5 | The boot behaviour is `Menu` | Menu |
+| 6 | `Auto`: no auto entry. `Last`: no core recorded, or the recorded core is not in the menu any more | Menu with a note |
+| 7 | The file of the core to start is missing | Menu with a note |
+| 8 | The file changed | Menu with a note |
+| 9 | The entry is refused (contract, host, no bundle) | Menu with a note |
+| 10 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
+| 11 | None of the above | The core starts at once, with its patch if its config is one |
+
+`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle in both (T290); the other cores start without it.
 
 4.7.2 The menu shows a note for the rules 6 to 9:
 
 | Rule | Note |
 |---|---|
-| 6 | `No auto core is set` |
+| 6 | `No auto core is set` (`Auto`), `Last core: none yet or no longer in the menu` (`Last`) |
 | 7 | `Auto core: file missing` |
 | 8 | `Auto core: file changed (press R to check it)` |
 | 9 | `Auto core: refused (see its badge)` |
@@ -205,7 +191,7 @@ protected (...); nothing was started`.
 The rules 1 to 5 show no note, except the keys of rules 3 and 4 during the staging. If **C=** or fire stops a start during the staging, the note reads `Menu: C= was held` or
 `Menu: fire on port 1 was held`. If a direct start fails, the note reads `Direct start failed: <reason>`.
 
-4.7.3 The keys are read for 500 ms from the start of the decision. Hold **C=** or the fire button from power-on. The keys
+4.7.3 The keys are read for 1.5 s from the moment the `Starting` line is up (0.5 s when no core is to start). Hold **C=** or the fire button from power-on. The keys
 are read again during the staging up to the jump. A key then stops the start before anything is loaded.
 
 4.7.4 While the host decides, the screen shows the line `Starting <name> - hold C= for the menu` (two lines when the name is long). While the host waits for the medium of the auto file the line reads `Waiting for <medium> - hold C= for the menu`. A direct start
@@ -215,7 +201,7 @@ does not start the graphics of the menu. An auto file on SD or USB that is not t
 4.7.5 A direct start does not check the file again (SHA-256 and flash compare). It uses the check made when the entry was
 added.
 
-4.7.6 A patch as the auto config starts from the direct boot like any other auto config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question from the direct boot, the countdown, **RETURN** and the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
+4.7.6 A patch as the auto config starts at power-on like any other config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question at power-on, from **RETURN** and from the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
 
 ## 4.8 Menu picture
 
@@ -225,11 +211,10 @@ saved picture at once, while the menu is built. Keys pressed meanwhile are kept 
 4.8.2 The host saves the picture when all of these are true for 2 s without change:
 
 - the Boot menu is open,
-- no countdown runs and the countdown is stopped,
 - the note line is empty and no entry is being checked,
 - the first entry is at the top and the auto (or the first) entry is selected.
 
-4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg`, the picture mode and
+4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` (without its `last=` line), the picture mode and
 the build of the host application. Otherwise the host ignores the file. A picture of more than 1 MiB is not saved.
 The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved, and the first picture at the start is the splash.
 
@@ -272,7 +257,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 ![The boot menu at 640 x 480 (480p)](img/host-compact-480-menu.png)
 
-*Figure 4-6. F1 Boot menu at 480p. The footer wraps at the key `any key stops the countdown`.*
+*Figure 4-6. F1 Boot menu at 480p. The footer wraps at the key `+/- page`.*
 
 ![The Settings page at 576p: the compact layout with the short value of the Picture row](img/host-compact-576-settings.png)
 
@@ -282,19 +267,21 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 4.11.1 A core can have configs: files `<core folder>/configs/<name>.cfg` (the old media sets `<core folder>/media/<name>.mnt` count too). A name has 1 to 32 characters and no `/ \ : * ? " < > |`, no leading dot and no trailing blank. A core has up to 16 configs. A row that has configs shows `1 config` or `<n> configs`.
 
-4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor` in the File Browser, to open the list `<name> - start with`. The first row is `Plain start`; the cursor opens on the auto config of the entry, else on `Plain start`. Without configs nothing happens.
+4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none.
 
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Pick a row |
-| **RETURN** | Start the core with the config (`Plain start`: without) |
-| **A** | Make the config the auto config of the entry. **A** again clears it. The countdown and direct boot use it. Not for a core that is not in the menu |
+| **RETURN** | Start the core with the config (`No config`: without, whatever the auto config is) |
+| **A** | Make the config the auto config of the entry. **A** again clears it. `Auto`, `Last` and **RETURN** on the row use it. Not for a core that is not in the menu |
 | **R** | Rename the config |
 | **DEL**, **DEL** | Delete the config file |
 | **LEFT**, **ESC** | Close the list |
 
-![The list of configs of the VIC-20 entry: Plain start and three configs, the footer with the keys of a config](img/host-config-overlay.png)
+![The list of configs of the VIC-20 entry: No config and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 
 *Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows A, R and DEL.*
 
 4.11.3 The Edit menu shows the auto config (6.1.3) and sets it with **LEFT** and **RIGHT** (6.2).
+
+4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).

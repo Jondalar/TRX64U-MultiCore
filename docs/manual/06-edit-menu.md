@@ -5,7 +5,7 @@
 6.1.1 The Edit menu changes the order, the auto entry and the names of the boot menu entries, and removes entries. The
 host writes every change to `Flash:/boot.cfg` at once.
 
-6.1.2 The page does not change the countdown or direct boot. These are on the Settings page (8.2, 8.3).
+6.1.2 The page does not change the boot behaviour. It is on the Settings page (8.2).
 
 6.1.3 The page shows an info box of two lines and the list of the entries (4 at 960 x 540). The footer reads `UP/DOWN select    +/- move    A auto    C rename    DEL twice removes`, with `LEFT/RIGHT config of this core` for a core with configs. The title bar shows the position (`1-5 of 12`) when the
 list is longer than the window. Each entry shows its name, under it its path, and at the right the `N configs` and `auto`

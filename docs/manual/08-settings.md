@@ -2,7 +2,7 @@
 
 ## 8.1 General
 
-8.1.1 The Settings page sets direct boot, the autostart, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
+8.1.1 The Settings page sets the boot behaviour, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
 .cfw/.ue2 for ESP32` and `Cores and ROMs`, and writes the bug report.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
@@ -18,17 +18,15 @@ The host applies every change at once. The note shows the result in the place of
 | **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
 | **V** | Open the Picture page (4.4.3) |
 
-![The Settings page with direct boot on: eight rows, the help text of the selected row at the bottom](img/host-settings.png)
+![The Settings page: ten rows, the help text of the selected row at the bottom](img/host-settings.png)
 
-*Figure 8-1. F8 Settings with direct boot on. The row `Protect Flash from updates` exists only in a build with the flash lock.*
+*Figure 8-1. F8 Settings (the figure still shows the rows of an earlier version). The row `Protect Flash from updates` exists only in a build with the flash lock.*
 
 8.1.5 Rows:
 
 | Row | Values | Default | Effect |
 |---|---|---|---|
-| `Direct boot` | `on`, `off` | `on` | 8.2 |
-| `Autostart from menu` | `on`, `off` | `on` | 8.3. Shown only with direct boot `off` |
-| `Autostart delay` | `1 s` to `60 s` | `5 s` | 8.3. Shown only with direct boot `off` and autostart `on` |
+| `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
@@ -39,39 +37,27 @@ The host applies every change at once. The note shows the result in the place of
 | `Cores and ROMs` | `open` | none | 8.7 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
-8.1.6 The host stores the settings of 8.2 and 8.3 in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
-menu is shown with two lines averaged into one, squeezed to 4:3. The line `Starting <name>` of a direct start is shown on HDMI only. The host switches it on at power-on. `S-Video` puts luma on the G pin, chroma on the B pin and composite on the R pin at the same time (T259 P5); a core's `Analog` setting `from Host` takes the value of this row.
+menu is shown with two lines averaged into one, squeezed to 4:3. The line `Starting <name>` of a start at power-on is shown on HDMI only. The host switches it on at power-on. `S-Video` puts luma on the G pin, chroma on the B pin and composite on the R pin at the same time (T259 P5); a core's `Analog` setting `from Host` takes the value of this row.
 
 8.1.8 `A/V colour` (T259 D32) is the colour system of the A/V port, independent of the rate, for the host menu and for every picture that comes out of the frame-buffer scan-out. `Auto` is PAL at a 50 Hz raster and NTSC at 60 Hz and for the System Mode NTSC-50; `NTSC` and `PAL` force it (a 50 Hz raster in NTSC colour is NTSC-50; an NTSC-only TV such as a Commodore 1702 shows PAL in black and white). The rate is the machine's and does not change.
 
-![The Settings page with direct boot off: the two autostart rows show](img/host-settings-autostart.png)
+## 8.2 Boot behaviour
 
-*Figure 8-2. F8 Settings with direct boot off. The rows for the autostart show.*
+8.2.1 The row `Boot behaviour` says what the board does at power-on. In every case the host application runs first, shows `Starting <name>` for 1.5 s and reads **C=** and the fire button of joystick port 1; with one of them held the menu comes up. The rules of the decision are in 4.7.
 
-## 8.2 Direct boot
+8.2.2 `Auto` starts the auto core (the row with the tag `auto`, 6.2) with its auto config, if it has one. `Last` starts the core that was started last, with the config it was started with. `Menu` brings up the boot menu and nothing starts until you choose. There is no autostart from the menu and no delay any more.
 
-8.2.1 With direct boot `on`, the host starts the default core at power-on without the menu. Hold **C=** or the fire button of
-joystick port 1 during the start to get the menu. The rules of the decision are in 4.7.
+8.2.3 The host records the core that is started (from the menu, from a config list, by the service or at power-on) in `boot.cfg`, and writes the file only when the record differs from the one stored. If that core is no longer in the menu, `Last` shows the menu with the note `Last core: none yet or no longer in the menu`.
 
-8.2.2 With direct boot `off`, the menu comes up first. The autostart (8.3) decides whether the menu starts the default core.
+8.2.4 The note reads `Boot behaviour Auto: the auto core starts at power-on`, `Boot behaviour Last: the core started last starts at power-on` or `Boot behaviour Menu: the boot menu comes up at power-on`.
 
-8.2.3 The note reads `Direct boot on: the auto core starts at power-on` or `Direct boot off: the menu comes up first`.
+8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu.
 
-8.2.4 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is.
-
-## 8.3 Autostart from menu and delay
-
-8.3.1 The autostart starts the default entry when the countdown ends (4.6). The rows exist only while direct boot is `off`.
-
-8.3.2 `Autostart from menu`: `on` runs the countdown, `off` waits for a key. The note reads `Autostart on` or `Autostart off: the menu waits for a key`.
-
-8.3.3 `Autostart delay`: **LEFT** and **RIGHT** change the delay by 1 s. The range is 1 s to 60 s. The default is 5 s. To
-switch the countdown off, set `Autostart from menu` to `off`.
-
-8.3.4 The host keeps the last delay when the autostart is `off`. It uses it when the autostart is `on` again.
+8.2.6 The REST service has one field for the setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 
 ## 8.4 Picture
 
@@ -242,9 +228,10 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | Line | Meaning | Default |
 |---|---|---|
 | `# TRX64 boot menu` | Comment. The host writes it | |
-| `countdown=<n>` | Seconds before the menu starts the default. 0 is autostart `off`. Range 0 to 60 | 5 |
-| `autostart_s=<n>` | The delay that the countdown takes when the autostart is switched on again. Range 1 to 60 | 5 |
-| `direct=<0\|1>` | Direct boot. A line that is missing means 1 | 1 |
+| `boot=<auto\|last\|menu>` | The boot behaviour (8.2). A file without the line reads from `direct=` (1 is `auto`, 0 is `menu`; no `direct=` line is `auto`) | `auto` |
+| `last=<path>\|<config>` | The core started last and its config (empty = none), written by the host when it differs. The path must be an entry of the menu | none |
+| `countdown=0` | Written as 0 for a host of an earlier version, never read. The old `countdown=` and `autostart_s=` values are ignored | |
+| `direct=<0\|1>` | Written for a host of an earlier version (1 for `auto` and `last`, 0 for `menu`); read only when there is no `boot=` line | |
 | `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
