@@ -57,7 +57,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_COUNTDOWN, "web.countdown") \
+    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close")
 
 enum HcAct {
@@ -121,6 +121,8 @@ struct HcPlatform {
     void (*log)(const char *line);                       // the console line ("[host] ..."), one per call, no newline; null: none
     uint32_t (*now_ms)(void);
     bool (*start_file)(const char *cor_path, const char *text, int n);   // T223 D4: writes the hand-over file of a large core's start (startfile_path of cor_path); null: none
+    int (*state_load)(char *buf, int cap);               // T290 D8: Flash:/trx/boot.state (the boot behaviour and the core started last, written only by the host): its length, -1 when there is none; null: none
+    bool (*state_save)(const char *text, int n);         // written only when its text differs from the last one read or written
 };
 void hc_init(const HcPlatform *p);
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)
@@ -140,6 +142,7 @@ bool hc_cfg_readback_ok(int i);                          // boot.cfg as the boar
 int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; the default follows
 int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
+void hc_last_follow(const char *from, const char *to);  // T290 D8: the config recorded for the core started last follows a rename (to = the new name) or a delete (""); written only when it was `from`
 void hc_start_safe_set(bool on);                            // T224 D2: the next hc_start_sequence hands over "safe graphics mode" (one-shot)
 const char *hc_start_config(void);                      // T271: the config the next hc_start_sequence will hand over ("@<file>" = a patch)
 void hc_start_config_set(const char *name);             // T198: the config the next hc_start_sequence hands over (one-shot, "" = plain)
@@ -148,8 +151,8 @@ int hc_entry_rename(int i, const char *name);            // HCR_REFUSED: the nam
 int hc_entry_add(const char *name, const char *path, const char *hash, unsigned size, unsigned mtime, unsigned hdr,
                  const char *old_name = nullptr);    // HCR_REFUSED: full, or a bad name. T254 D7: the entry of `path`, if it is named `old_name`, takes `name`
 int hc_entry_migrate(int i, StartFs &fs, bool fw);       // the full check of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
-int hc_direct_toggle(void);                              // direct boot on/off
-int hc_autostart(bool on, int secs);                     // autostart on/off; secs 1..60 (0: keep), clamped by bootcfg_autostart
+int hc_boot_set(int boot);                               // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU, written to boot.cfg (HCR_REFUSED for another value)
+int hc_boot_cycle(int dir);                              // the next (+1) or the previous (-1) behaviour
 
 // ---- the settings that live in modules ----------------------------------------------------------------------------------------------------------
 // The picture (hostvideo.cc), the flash lock (flashlock.cc) and the FTP switch (ftpstate.h): their state is the modules'; the screen changes it here only.
@@ -170,7 +173,7 @@ void hc_av_set(int mode);                                // T265 P4, T259 P5: th
 
 
 // ---- the start sequence (T192.2 P3, D13) ---------------------------------------------------------------------------------------------------------
-// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the countdown, the old web page) and for the direct boot. The order is what the screen's
+// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the screen's
 // start and the direct start did, kept:
 //   core      stage -> the check after the stage -> swap (the ICAP) -> [menu: the last steps, a pause, the last key check] -> jump
 //   firmware  stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
@@ -242,20 +245,5 @@ bool hc_row_export(int i, MrRec *r);
 bool hc_row_import(int i, const MrRec &r);
 bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out);   // one unit, or (last, when quiet) one migration; false when there is nothing to do
 void hc_lazy_icon_done(int i);
-
-
-// ---- the menu's auto-start countdown (boot.cfg countdown=) -------------------------------------------------------------------------------------------
-// It begins once the default entry can be started, a key (or any other input) stops it for good, and it is given up when the countdown is 0, there is no default,
-// or the default's medium did not come in BOOT_WAIT_MS. The loop calls hc_countdown_tick; what the screen does with the result is its own.
-#define HC_BOOT_WAIT_MS 30000                            // how long a missing default may be waited for before the countdown gives up
-enum { HCC_BEGAN = 1, HCC_GAVE_UP = 2, HCC_EXPIRED = 4 };
-void hc_countdown_boot(uint32_t now);                    // the menu's start-up began (the wait for a missing default counts from here)
-int hc_countdown_tick(uint32_t now);                     // HCC_* bits; HCC_EXPIRED: the default is to be started now (the countdown is spent)
-void hc_countdown_stop(void);                            // any input: says so when it ran or could still run
-void hc_countdown_give_up(void);                         // dead without a word (the direct boot has tried, or said why not)
-bool hc_cd_running(void);
-bool hc_cd_dead(void);                                   // stopped by a key or given up
-int hc_cd_left_ms(uint32_t now);                         // while it runs: what is left (may be 0 or less)
-void hc_cd_set(bool run, bool dead, uint32_t end_ms);    // the bench's way to a state
 
 #endif

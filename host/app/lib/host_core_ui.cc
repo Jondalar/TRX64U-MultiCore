@@ -12,6 +12,7 @@
 #include "cor.h"
 #include "keyboard.h"
 #include "host_core_cfgov.h"
+#include "host_core_txp.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -20,7 +21,7 @@ namespace {
 HcUiEnv g_env;
 bool g_changed;
 const int WEB_ARG_NONE = -0x7fffffff;
-int g_web_arg = WEB_ARG_NONE;          // set by the web page just before its video / countdown intent; used once
+int g_web_arg = WEB_ARG_NONE;          // set by the web page just before its video intent; used once
 
 bool env_busy(void) { return g_env.busy && g_env.busy(g_env.ctx); }
 
@@ -131,7 +132,7 @@ unsigned hc_ui_fingerprint(void)
 {
     const HcNav &v = hc_nav();
     return (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
-           (unsigned)cfg().countdown * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
+           (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
            (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)hc_ui_pm().sel * 73;
 }
@@ -263,19 +264,12 @@ void hc_ui_entry_remove_run(int s)
 void hc_ui_settings_change(int kind, int dir)
 {
     switch (kind) {
-    case SK_DIRECT:
-        hc_ui_cfg_after(hc_direct_toggle());
-        hc_ui_note(cfg().direct ? "Direct boot on: the auto core starts at power-on" : "Direct boot off: the menu comes up first", HCT_HOST);
+    case SK_BOOT:
+        hc_ui_cfg_after(hc_boot_cycle(dir));                                 // Auto, Last, Menu: RETURN / RIGHT forward, LEFT back
+        hc_ui_note(cfg().boot == BOOT_AUTO ? "Auto: the auto core starts at power-on"
+                 : cfg().boot == BOOT_LAST ? "Last: the core started last starts at power-on"
+                                           : "Menu: the boot menu comes up at power-on", HCT_HOST);
         break;
-    case SK_AUTO:
-        hc_ui_cfg_after(hc_autostart(cfg().countdown == 0, 0));
-        hc_ui_note(cfg().countdown ? "Autostart on" : "Autostart off: the menu waits for a key", HCT_HOST);
-        break;
-    case SK_SECS: {
-        int v = cfg().autostart_s + dir;
-        hc_ui_cfg_after(hc_autostart(true, v < 1 ? 1 : v));
-        break;
-    }
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV:
@@ -604,7 +598,6 @@ void hc_ui_input(int k, HcUiResult *res)
 {
     memset(res, 0, sizeof(*res));
     g_changed = false;
-    hc_countdown_stop();
     const HcNav &v = hc_nav();
     const int ctx = hc_ui_ctx();
     int act;
@@ -678,8 +671,12 @@ void hc_ui_input(int k, HcUiResult *res)
                 g_env.web_result(g_env.ctx, cfw_is_name(cfg().e[v.sel].path) ? "start requested; foreign firmware asks first (answer on the screen or by the service)" : "starting");
             }
             g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
+            char dc[CONFIG_NAME_MAX + 1];
             if (g_web_cfg_name[0] && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
                 hc_start_config_set(g_web_cfg_name);     // armed for this entry's start only; start_any is synchronous (the question included)
+            } else {
+                hc_entry_start_config(v.sel, dc, sizeof(dc));
+                hc_start_config_set(dc);                 // T290 D8: no config named: the entry starts with its auto config, as RETURN on its row does
             }
             g_web_cfg_name[0] = 0;
             g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);      // D18/D19a: the same question as RETURN, a service question; nothing starts before yes
@@ -716,19 +713,6 @@ void hc_ui_input(int k, HcUiResult *res)
         res->redraw = true;
         return;
     }
-    case HCA_WEB_COUNTDOWN: {
-        if (g_web_arg == WEB_ARG_NONE) {
-            return;
-        }
-        int secs = g_web_arg;
-        g_web_arg = WEB_ARG_NONE;
-        hc_ui_cfg_after(hc_autostart(secs > 0, secs));
-        if (g_env.web_result) {
-            g_env.web_result(g_env.ctx, "countdown changed");
-        }
-        res->redraw = true;
-        return;
-    }
     // The way back from a black screen: V opens the Picture page from any view (hc_ui_picture_step); RETURN or SPACE on a mode applies it and asks "Keep this picture?" (T105, T187 D5).
     case HCA_PICTURE_STEP:
         hc_arm_take_wifi();                 // this key returns before the WiFi page's keys: it ends the F arm like any other key (the arm's token ends in HcKeyArm)
@@ -752,7 +736,11 @@ void hc_ui_input(int k, HcUiResult *res)
         else if (act == HCA_ENTRY_START) {
             if (v.sel < 0 || v.sel >= cfg().n) {
             } else if (hc_startable(v.sel)) {
+                char dc[CONFIG_NAME_MAX + 1];
+                hc_entry_start_config(v.sel, dc, sizeof(dc));
+                hc_start_config_set(dc);                       // T290 D8 (replaces T198 D1/D8): RETURN on a row starts the entry with its auto config; RIGHT's list has "No config"
                 g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);
+                hc_start_config_set("");                       // a start that came back (refused, answered no) leaves nothing armed
             } else {
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }

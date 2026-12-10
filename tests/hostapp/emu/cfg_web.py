@@ -127,7 +127,7 @@ def main():
         e.ctl('wait 6000'); e.key('space', 800)
         # the browser: F3, USB0, cores, vc20.cor (the list: .., vc20/, vc20.cor), A adds it (the bundle check takes its time)
         e.key('f3', 1500); e.key('down'); e.key('down'); e.key('return', 2000); e.key('down'); e.key('return', 2000)
-        e.key('down'); e.key('down'); e.key('a', 15000); e.key('f1', 1500); e.key('up', 500)   # any key stops the countdown (5 s of real time at 1 MIPS)
+        e.key('down'); e.key('down'); e.key('a', 15000); e.key('f1', 1500); e.key('up', 500)   # leave the browser for the menu
         st, b = e.rest('GET', '/v1/status')
         ent = [x for x in (json.loads(b).get('menu') or [])] if st == 200 else []
         if st == 200 and ent and ent[0].get('configs') == 3:

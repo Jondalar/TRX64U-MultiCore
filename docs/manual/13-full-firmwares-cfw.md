@@ -19,7 +19,7 @@ shows `unusable`, and the File Browser says why (5.4.5). The entry can be the de
 13.2.4 Select the entry in the boot menu. Press **RETURN**. The host asks `Start full firmware?` and says `<name> replaces the host. The way
 back is to switch the power off and on.` **RETURN** starts. Any other key cancels (4.5.2).
 
-13.2.5 A start from the countdown or from direct boot asks nothing (4.6.4, 4.7).
+13.2.5 A start at power-on (`Auto` or `Last`) asks nothing (4.7).
 
 13.2.6 The host checks the file. It keeps the bitstream as one file, `/Flash/legacy/fullcore.bit`, with a stamp `fullcore.stm` that names the firmware it holds. An entry that was checked when it was added and has not changed is used as it is when the stamp names it.
 Any other file is read, checked, copied into `fullcore.bit` and compared. Before the handover the host checks on every start that `fullcore.bit` is one complete run of flash clusters (4.5.3).
@@ -64,7 +64,7 @@ pre-header that names it. The host takes both. MultiCore stays installed: you do
 | B. Package the file | **F3**, select the file, **P** (9.5). | A large `.cor` in `<medium>/cores/` with the badge `foreign`. It starts like a core, without the question of 13.2.4 |
 | C. Flash it, then install MultiCore again | Start the entry of the old firmware, run the updater of the new file there, then install MultiCore again (chapter 2) | The installer keeps the new firmware as a `.cor` with the badge `backup`, named after vendor and version, for example `commodore-120.cor` (2.4.4) |
 
-13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F5**, select it, **A** (6.2). With direct boot on (4.7) the
+13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F5**, select it, **A** (6.2). With the boot behaviour `Auto` (4.7) the
 host menu does not show.
 
 13.6.4 Way C needs `Protect Flash from updates` off (8.5): with it on, the updater of the firmware cannot write the host area.

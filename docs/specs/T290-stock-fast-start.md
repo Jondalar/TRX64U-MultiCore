@@ -98,6 +98,92 @@ Scenario: S7 our own cores are unaffected
 ```
 Proof: board.
 
+### D8 scenarios (boot behaviour Auto / Last / Menu, issue #294)
+
+```gherkin
+Scenario: S8 Auto starts the default entry with its auto config
+  Given boot behaviour Auto and a default entry with the auto config "x"
+  When  the board is powered on (D9: "Starting" 1.5 s, no key held)
+  Then  the entry starts with config "x"
+```
+Proof: host unit test (start choice, `test_directboot`; config choice, `test_hostcore`), board.
+
+```gherkin
+Scenario: S9 Auto without an auto config starts plain
+  Given boot behaviour Auto and a default entry with no auto config
+  Then  it starts with no config; with no default entry the menu comes up with the note "No auto core is set"
+```
+Proof: host unit test.
+
+```gherkin
+Scenario: S10 Last starts the core started last, with its config
+  Given boot behaviour Last, and the host recorded entry E with config "y" when E was started (menu, RETURN, RIGHT overlay, network)
+  When  the board is powered on
+  Then  E starts with config "y" (also when E has another auto config; also "no config" when that was chosen)
+  And   Flash:/trx/boot.state is written at a start only when the record differs from what it holds; boot.cfg is not touched
+```
+Proof: host unit tests (`test_bootcfg` record round trip, `test_hostcore` record at a start and no write for an equal one), board.
+
+```gherkin
+Scenario: S11 Last or Auto starts a stock core through the one-shot record and the power cycle
+  Given boot behaviour Auto or Last and the core to start is a stock core
+  Then  the start is D7's (one-shot record, ESP32 power cycle), as S1
+```
+Proof: S1's board proof (the start sequence is the one the direct phase already ran); unit test of the choice.
+
+```gherkin
+Scenario: S12 Last with a core that is gone starts the menu
+  Given boot behaviour Last and the recorded core is not an entry of the menu any more (or none was recorded yet)
+  Then  the menu comes up with the note "Last core: none yet or no longer in the menu"; nothing starts
+```
+Proof: host unit test, menu simulator picture.
+
+```gherkin
+Scenario: S13 Menu brings up the boot menu
+  Given boot behaviour Menu
+  When  the board is powered on
+  Then  D9 runs first ("Starting" only when a core starts: here the menu comes up at once), no countdown line, nothing starts by itself however long the menu waits
+```
+Proof: host unit test (`test_directboot`), menu simulator picture (no countdown line).
+
+```gherkin
+Scenario: S14 RETURN on a row with an auto config starts with it
+  Given the boot menu, the row of an entry whose auto config is "x"
+  When  RETURN is pressed on the row (or the network starts the entry)
+  Then  the entry starts with config "x"; an entry without an auto config starts plain
+```
+Proof: host unit test (`test_hostcore`, the config an entry start takes), emulator.
+
+```gherkin
+Scenario: S15 RIGHT's overlay has "No config" for a plain start
+  Given the configs overlay of an entry
+  Then  its first row is "No config" (before: "Plain start"); RETURN on it starts the entry with no config, whatever its auto config is
+```
+Proof: host unit test (`test_cfgov`, `test_txp_host`), menu simulator picture.
+
+```gherkin
+Scenario: S16 an old boot.cfg is read
+  Given a boot.cfg with direct=1 (and countdown, autostart_s), or direct=0, and no boot.state
+  Then  it reads as Auto (direct=1) or Menu (direct=0); countdown and autostart_s are ignored; no boot.cfg at all or one with no direct= line reads as Auto (the old default)
+```
+Proof: host unit test (`test_bootcfg`).
+
+```gherkin
+Scenario: S17 a downgraded host still reads the file
+  Given the new host wrote boot.cfg and boot.state
+  Then  boot.cfg holds direct=1 for Auto and Last and direct=0 for Menu, and countdown=0; no autostart_s, boot= or last= line; boot.state holds boot= and the last= line (when one is recorded)
+  And   a core application that rewrites boot.cfg (also one built before this change, which drops what it does not know) leaves boot.state, so Last and its record survive
+```
+Proof: host unit test (`test_bootcfg`).
+
+```gherkin
+Scenario: S18 F8 shows one row "Boot behaviour" and REST has one field
+  Given the host settings page (F8)
+  Then  one row "Boot behaviour" with the value Auto, Last or Menu replaces Direct boot, Autostart from menu and Autostart delay; RETURN or RIGHT cycles forward, LEFT back
+  And   REST: `set.boot` cycles the value, `settings.boot` sets it by name (auto, last, menu) and reads it back; `set.direct`, `set.auto`, `set.secs_*`, `settings.direct/auto/secs` and the web page's countdown are gone; the bug report line is "Boot behaviour"
+```
+Proof: host unit tests (`test_hostapi`, `test_hostcore`, `test_report`), menu simulator pictures of the three values.
+
 ## §3 The decision
 
 - **D1** (Alex 2026-12-10, point 2) The **boot ROM** does the fast start: it reads a fast-start record from a fixed flash place,
@@ -137,6 +223,9 @@ Proof: board.
   for 1.5 s and checks the keys (C=, fire on port 1), then brings up the menu (Menu, or a key held) or starts the core (Auto, Last).
   A stock core starts through the one-shot record and the ESP32 power cycle (D5, D7); our own cores start as today, without a power
   cycle (D7: "this concerns only Commodore cores"). **The persistent record goes**: the boot ROM starts a core only from a one-shot.
+- **D10** (Alex 2026-12-10, answer "A" to: "RETURN on a core starts it with its auto config, but the row only shows the 'C' box, not which config. A) the
+  status line under the list names it for the selected entry, e.g. 'RETURN starts with: Charlie'; B) leave it, RIGHT shows the configs") The status line of the
+  boot menu names the config RETURN starts the selected entry with. No auto config: the line stays as it was.
 
 ## §4 Deliberately out
 
@@ -374,3 +463,94 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
   1.2.1's picture after the fast start looked normal - HDMI steady, border in place: "Ich finde ja", I think so). His photo of the same
   session shows the host menu of the flashed build: "app 0.3.0-dev+7bda6b90", "host 0.3.0-dev+7bda6b90 / FF29CC74" (the host entry
   `host-ff29cc7413d32634` of run 48517123826). D8 (Auto/Last/Menu) is not built; S1 ran with today's direct boot.
+
+### 5.15 D8 built (boot behaviour Auto / Last / Menu, issue #294)
+
+Branch `t290-d8-boot-behaviour`. Host application and the SDK's `bootcfg` only (no gateware, no boot ROM).
+- **boot.cfg** (`coreapp/src/bootcfg.cc`): `boot=auto|last|menu` and `last=<path>|<config>` are new; `direct=` (1 for auto and last, 0 for menu) and `countdown=0` are still written for a host that reads the file after a downgrade; `autostart_s` is gone. A file with no `boot=` line reads from `direct=` (1 auto, 0 menu); one with neither line reads Auto (the old default of a missing `direct=`, not "otherwise menu"); `countdown=` and `autostart_s=` are ignored. `bootcfg_set_last` records only the path of an entry of the menu and says whether the record changed; `bootcfg_last_index` finds the entry (-1 = none or gone).
+- **Start choice** (`directboot.cc`, `host_core_txp.cc` `hc_boot_target`): `DirectIn` carries `boot` and `target` (Auto: the default entry, Last: the recorded entry). Menu = `DB_OFF`; Last with no core = new `DB_NOLAST` ("Last core: none yet or no longer in the menu"). The config comes from `hc_boot_target`: Auto the entry's auto config, Last the recorded one (`No config` stays none even when the entry has an auto config); a patch that is gone or no longer fits is dropped as before (`hc_entry_config_resolve`). `directboot_stops_countdown` is gone. `startrec_cfg` and the start log name the behaviour ("boot Auto").
+- **Last record** (`host_core.cc` `hc_start_sequence`): `hc_last_record` runs after the staging has succeeded and before the one-shot or the jump (a start that fails in the staging records nothing), and writes boot.cfg only when `bootcfg_set_last` says the record changed. The menu picture's key (`snap_text`) is made without the `last=` line, so a start does not invalidate it.
+- **RETURN and the network** (`host_core_ui.cc`): RETURN on a row and `web.start` without a named config start the entry with `hc_entry_start_config` (its auto config); the RIGHT list's first row is "No config" (was "Plain start") and starts plain.
+- **F8 / REST / report**: one row `Boot behaviour` (`SK_BOOT`, values Auto / Last / Menu, RETURN/RIGHT forward, LEFT back); the kinds `SK_DIRECT`, `SK_AUTO`, `SK_SECS` and the items `settings.direct/auto/secs`, `set.direct/auto/secs_*` are replaced by `settings.boot` / `set.boot` (a `set` takes `auto`, `last`, `menu`); the report line is `Boot behaviour`; the web status JSON has `"boot"` instead of `"countdown"`; `/v1/countdown`, `WEB_COUNTDOWN`, `web.countdown` and the page's countdown form are removed.
+- **Countdown**: nothing starts from the menu; the countdown code is removed (5.16).
+- **Installer** (`update_trx.cc`): writes `boot=auto`, `countdown=0`, `direct=1`.
+- **Manual**: chapters 00, 02, 03, 04 (4.6 and 4.7 rewritten, 4.11), 06, 07, 08 (8.2 new, 8.3 gone, 8.9), 10, 13, 15, 16. The pictures `img/host-settings.png` and `img/host-settings-autostart.png` still show the old rows (figure 8-2 is removed from the text, not the file): to be shot again in the emulator.
+
+Scenario evidence (Mac side, `nice -n 15`, one run each; `tests/hostapp/run.sh` not run as a whole):
+
+| Scenario | Evidence |
+|---|---|
+| S8, S9 | `test_directboot` "directboot: ok" (decision), `test_hostcore` "933 passed, 0 failed" (`hc_boot_target`: auto config, plain, none) |
+| S10 | `test_bootcfg` "all ok" (record, round trip), `test_hostcore` (record written once, not again, not for a non-entry, not after a failed staging; "No config" beats the auto config) |
+| S11 | the start sequence is the one S1 ran on the board (a `.cfw` or vendor `.cor` goes through `legacy_fast_oneshot` for the menu and the power-on start alike, 5.12); needs coordinator: emulator or board for Last on a stock core |
+| S12 | `test_directboot` (`DB_NOLAST`), `test_bootcfg` (record of a removed core: -1), `test_hostcore`; the note picture needs the emulator (the note is set in `direct_phase`, which the menu simulator does not run) |
+| S13 | `test_directboot` (boot=menu), render bench "D8 ...: label 0 bar 0" for every behaviour; picture `/private/tmp/claude-501/-Users-alex-Development-TRX64U-MultiCore/0ca06245-af10-4231-a6a6-09d268feb49b/scratchpad/t290d8/bootmenu.png` (no countdown line) |
+| S14 | `test_hostcore` (`hc_entry_start_config` gives the auto config), render bench (`g_started_cfg == "Games"` for RETURN, "Demo collection" for the list's pick, patch for a patch default); RETURN through the real key path: needs coordinator: emulator |
+| S15 | `test_txp_host`, `test_cfgov` (row 0 "No config"), render bench (RETURN on it starts plain); picture `.../t290d8/overlay.png` |
+| S16 | `test_bootcfg` (direct=1 auto, direct=0 menu, no line auto, boot= wins in either order, countdown/autostart_s ignored); render bench (old file opens as Menu / Auto) |
+| S17 | `test_bootcfg` (the three behaviours: boot=, direct=, `countdown=0`, no `autostart_s`; `last=` round trip), `test_libguard` (the core application's rewrite keeps `boot=` and `last=`) |
+| S18 | `test_hostapi` (2054 checks: `settings.boot` set / refuse / activate; the old fields are gone), `test_hostcore` (cycle both ways, save at once), `test_report` ("Boot behaviour: Last"), `test_webui`, `test_webnet`; render bench "2686 checks, 0 failed" (F8 row and saves); pictures `.../t290d8/f8_auto.png`, `f8_last.png`, `f8_menu.png` |
+
+Not run: the RISC-V build, `tests/hostapp/emu_*` (`emu_t135_direct.sh` S6 and S7 are rewritten for the new behaviour but not run; `emu_t271_auto.sh` still describes a countdown start and RETURN-plain and needs a rework; the steps `settings-direct-toggled` and `settings-direct-back` of `emu/parity.walk` press the old row), the sims.
+
+### 5.16 D8: the countdown removed, emulator scripts, pictures
+
+Branch `t290-d8-boot-behaviour`. D8 has no timer-triggered start from the menu, so the code the first agent left for the render bench is gone.
+- **Removed (host/app/lib)**: `hc_countdown_tick`, `hc_countdown_stop`, `hc_countdown_give_up`, `hc_cd_running`, `hc_cd_dead`, `hc_cd_left_ms`, `hc_cd_set`, the `HCC_*` bits and their state (`host_core.cc/.h`); `HcCountdownTexts` / `hc_countdown_texts` and the `countdown|...` line of the menu dump (`host_core_rows.*`, golden `hostrows.txt`); the text `countdown` of the model and of the UI state JSON (`host_core_model.cc`, `hostdomain.cc`, `hostmodel.h`); `hostui.cc`: the countdown box, label and bar, `cd_update`, `menu_rows_sync` (the menu always has its full row count, `mrows_cd` is gone), the countdown term in the menu picture's settle signature and eligibility, the loop's tick, `countdown_top` of the geometry dump and the bench hooks `hostui_test_cd_tick/cd_vis/countdown/cd_state/cd_running`. The ask over the API and every key no longer call a stop. Net 111 insertions, 346 deletions in 23 files.
+- **Kept**: `coreapp/src/bootcfg.*` reads no `countdown=` and writes `countdown=0` as 5.15 says (nothing in it served the countdown); the restart countdowns of the update and restore pages are another thing and stay.
+- **Tests**: `test_hostcore` (the three idle-state checks are gone: 930 passed, 0 failed), `test_menusnap` (all passed), `test_cfgov` (55 checks, 0 failed), render bench (2678 checks, 0 failed; the D8 block now asserts that the menu page has no `countdown` line in every behaviour, and the settle test no longer has a countdown state). Old `countdown=` lines stay only in the tests that read an older boot.cfg on purpose (`test_bootcfg`, `test_report`, `test_libguard`, the core application's render bench, `render.cc` S16).
+- **Emulator scripts (not run, no emulator here)**:
+  - `emu_t271_auto.sh`: reworked to four runs. Run 2 (nothing pressed): Auto starts the firmware with its auto config. Run 3 (C= held for the menu, RETURN on the row): starts with the auto config too. Run 4 (C= held, RIGHT, first row "No config", RETURN): plain. Three PASS lines. Risk to look at: the start of a fake firmware by Auto goes through the fast-start path; if the emulator ends it differently from the old countdown start, the run 2 end condition needs the halt text of that path.
+  - `emu/parity.walk`: the steps `settings-direct-toggled/-back` are `settings-boot-last`, `settings-boot-menu`, `settings-boot-auto` (twelve UP clamp on the first row, then RETURN three times); header comment fixed. The walk compares against an old host ELF (229b60be8): its settings rows and report differ from now on by design (Direct boot vs Boot behaviour), so the old side must be an ELF built from the integration tip.
+  - `emu_t135_direct.sh` S6/S7: read against the code, no change needed (decision text, `boot=menu` / `direct=0` read back, row order Boot behaviour first). `emu/uihost.py`: the `/v1/countdown` form must now answer 404. `emu/cfg_web.py`, `emu/parity_walk.py`, `emu_host.sh`: comments only.
+  - The coordinator runs: `emu_t271_auto.sh`, `emu_t135_direct.sh` (S6, S7), `emu/uihost.py`, `emu/parity_walk.py` with a tip ELF as `--old`.
+- **Manual pictures** (the coordinator shoots them in the emulator; none drawn by hand): `img/host-settings.png` (row "Direct boot on", help text of the old row; the caption in 08 and 10 says "ten rows"), `img/host-compact-576-settings.png` (same). Every boot menu picture still shows the old subtitle "Pick a core. The auto entry starts when the countdown ends." and the footer "any key stops the countdown": `img/host-boot-menu.png`, `img/first-start-boot-menu.png`, `img/host-menu-empty.png`, `img/host-compact-480-menu.png`, `img/host-compact-800-menu.png`. `img/host-edit-menu.png` shows "Countdown and direct boot: F8." in its subtitle (now "Boot behaviour: F8."). `img/host-settings-autostart.png` is removed: nothing referenced it.
+
+### 5.17 D8: review fixes (boot.state, notes, walk, manual)
+
+Branch `t290-d8-boot-behaviour`. Findings of the review, all in the branch; nothing pushed.
+- **boot.state** (design fix): a core application built before this change rewrites boot.cfg through its own `BootCfg` (`libguard.cc` `LibGuard::write`) and drops `boot=` and `last=`; the pinned trx64u/trx64uk `.cor` applications are such applications, so Last would have fallen back to Auto. `boot=` and `last=` moved out of boot.cfg into `/Flash/trx/boot.state` (the folder of `host.cfg`, `txp.cfg`, `ui.token`), written only by the host, only when its text differs from what was last read or written, through `hostfs_save` (it reads the file back; the host's file code has no atomic rename). Format, text, two lines: `boot=auto|last|menu`, and `last=<path>|<config>` once a core was started. boot.cfg keeps `direct=` (1 Auto and Last, 0 Menu) and `countdown=0`, and `bootcfg_parse` reads no `boot=` or `last=` any more. With no boot.state (first start after the update, downgrade and upgrade) `direct=` decides and boot.state is written at the next change; a boot.state that contradicts `direct=` (menu against not menu: an older host changed the row) loses, its `last=` is kept (`bootstate_apply`). A start now writes boot.state only (`hc_last_record`); a change of the behaviour writes boot.cfg (`direct=`) and boot.state. `HcPlatform` has two optional hooks `state_load` and `state_save`. The installer writes `direct=1` and no `boot=`. Bug report and picture key: the report's settings text carries the two boot.state lines; the picture key covers boot.cfg and `boot=` (not `last=`).
+- **Notes**: `DB_NOCFG` shows "boot.cfg could not be read - menu" (`directboot_has_note`, no late start); under Last the notes of the file rules read "Last core: ..." (`directboot_text(r, boot)`).
+- **Recorded config**: a rename or delete of a config is followed by the config Last starts with (`hc_last_follow`, called from `follow_default`); "Boot safe graphics mode" records the core with its auto config.
+- **Scripts**: `emu_t271_auto.sh` leftover of the old three runs deleted; `emu_t135_direct.sh` patches `direct=` (no `boot=` line any more) and reads back `direct=0`; `parity.walk` `settings-ftp-toggled` takes five `key down` (the emulator ELF is the board build, `HOSTAPP_FLASH_LOCK` 0: rows Boot behaviour, Picture, Analogue out, A/V colour, WiFi, FTP; the Protect row exists in the render bench and the menu simulator only).
+- **Manual**: 4.6.2 and 7.3.5 (a power-on start asks nothing, a web start asks as RETURN does), 4.7.2 (note of rule 1, "Last core:"), 4.8.3, 8.1.6, 8.2.3, 8.9 (new 8.9.6), 2.4.6, 10 (report); README step 6 and 7.
+- **Tests** (Mac, `nice -n 15`, one run each): `test_bootcfg` "all ok" (state round trip, a state against `direct=`, a core application's rewrite), `test_directboot` "directboot: ok" (NOCFG text and note, Last wording), `test_hostcore` "943 passed, 0 failed" (boot.state written only on change, a failed state save, an old core application's rewrite, no state, safe start, follow), `test_cfgov` "57 checks, 0 failed", `test_libguard` "146 checks, 0 failed", `test_startfile` "147 checks, 0 failed", render bench "2678 checks, 0 failed". Not run: all emulator scripts, the RISC-V build.
+- **Not done (Alex, 2026-12-10):** the cleaner fix - the core application's crash counter `lib_attempt` (T104.1 5.5) in a file of its own, so
+  that no core application rewrites `/Flash/boot.cfg` - was proposed; Alex (translated): "Let us leave it for now." `boot.state` covers the
+  boot behaviour and Last against such rewrites meanwhile.
+
+### 5.18 D8: emulator runs and manual pictures (2026-12-10)
+
+Image: the `host` and `emu-host` artifacts of pipeline run 48568054999 (`hostapp_emu.elf`, version `0.3.0-dev+dc0a3fb6`); core application `coreapp.bin` of the `shared-app` artifact; `vc20.cor`, `amiga.cor`, `amiga1200.cor` of the `deliver-*` artifacts. Kit made with `ci/emu_kit.sh` (fresh `flash.bin`). Emulator: `~/Development/u64-emulator/target/release/ue2emu` (checkout of 2026-12-07). Old side of the walk: the `host` artifact of integration's newest green pipeline run 48528344237.
+- **Emulator build vs scripts (found, fixed in this commit set):** this ue2emu puts `/flash` at 0x400000 (`--board c64u` is a type-2 FPGA, `c64roms.rs locate_flash_disk`); `emu_t135_direct.sh`, `emu_host.sh`, `emu_t254_fwname.sh` read the FAT at 0x580000, so `prep` could never find `boot.cfg` ("FAIL prep: boot.cfg is not direct=1", also with the integration image). `tests/updater/fatread.py` has `flash_volume()` (tries 0x400000, then 0x580000; the one with a root directory entry wins) and the three scripts use it; `emu_t135_direct.sh` starts from the kit's `flash.bin` when `--kit` has one (the old `run/flash.bin` is the old layout). `parity_walk.py` asked for `kit/profiles/VIC-20.toml` (a DFX name) and skipped with 77; it copies every `kit/profiles/*.toml` now.
+- `emu_t271_auto.sh` (four runs): `PASS T271 S4: Auto starts the firmware with its auto config`, `PASS T271 S4: RETURN starts the firmware with its auto config`, `PASS T271 S4: RIGHT, No config starts the firmware plain`; no `FAIL` and no emulator exit error in any run (3 lines for 4 runs: run 1 only prepares).
+- `emu_t135_direct.sh --kit <dir> --old-elf <integration tip>`: S1, S2, S3, S4 (three), S5, **S6** (`boot behaviour Menu (direct=0, no boot.state) ... nothing starts by itself`) and **S7** (both lines: `boot.cfg ... direct=0 and holds no boot= line`, `then power-on: as S6`) PASS; one FAIL, `S3 control: the elf before Q9 ...`: the control needs an ELF from before T135 Q9, the integration tip is after it (it does not start the default from the held fire), so that line is red by the choice of `--old-elf`, not by this branch. `emu_t135_direct: 1 FAIL`.
+- FTP row of the settings walk: the walk's five DOWN from `Boot behaviour` end on `WiFi` (items[5]; RETURN opens the WiFi page: `70_settings-ftp-toggled` showed `.screen = "settings/wifi"`); `settings.ftp` is items[6]. `parity.walk` has six DOWN now; rerun: `.focus = "settings.ftp"`, `.screen = "settings"` in `70_` and `71_`.
+- `emu/parity_walk.py` (old = integration tip, new = this image, walk `parity.walk`): `parity_walk: FAILED` - 80 of 80 steps with a text difference, 2 layout-unchanged steps with differing pixels. Not a pass. The differences, counted per step after the op indices are normalised: `web.countdown` op gone (80), `settings.direct`/`settings.auto`/`settings.secs` and their ops replaced by `settings.boot` / `set.boot` (kind choice instead of toggle, value Auto/Last/Menu), the Settings help texts, and the settings rows shifting under the walk's fixed DOWN counts; seven steps differ by the header chip (`LAN <the emulator's address>` against `no network`), a timing difference of the emulated network, not of D8. The walk has no list of declared D8 changes (as it has for T192's actions), so it cannot go green against a host that has the old rows; a walk of the new image against a later new image is the usable comparison. Left as it is.
+- `emu/uihost.py` (new image): `FAIL` x4: `the add ran as a job and finished: []`, `wait for the entry added again`, `wait for the entry added once more`, `the start ran the same sequence as the key script (icap partial found)`; 83 PASS, among them `the countdown form is gone with the setting (T290 D8)` (404). The same four fail with the integration image (it has 9 FAIL: those four and the five that are D8 itself: `settings items with ids`, `set settings.boot last/auto: gone`, a refused value, the countdown form). Causes seen in the script, not in the branch: the wait predicate wants a `check` job with phase `done` in the state, which this host does not list after the add; the start check wants the log line `icap: the partial of`, a DFX start, and `vc20.cor` is a large core. Not changed.
+- **Last survives a restart, and `/Flash/trx`** (ad-hoc run on the kit flash, no test-only setup): add the VIC-20 (A), C= held for the menu, F8 RETURN once (Auto -> Last), F1, RETURN twice (start): flash read back, `/trx` holds `HOST.CFG` and `boot.state` = `boot=last` + `last=/USB0/cores/vc20.cor|`. A second boot of that flash, nothing pressed: `direct boot: decision START (cfg 1, boot Last ...)`, then `direct boot: jump`. The folder `/trx` already exists at that point because `host.cfg` is written first on a blank flash; the host creates it (`save_file(true, ...)`), the kit flash held only `roms`.
+- **Pictures** (`docs/manual/img/`, copies in `scratchpad/t290d8_pics/`), from the real host application in ue2emu with keys only (F3, DOWN, RETURN, A, R, F5, DEL, F8; C= held for the menu), blank kit flash, a stick with `cores/vc20.cor`, `amiga1200.cor`, `amiga.cor`: the 960 x 540 ones are the 1920 x 1080 `png` scaled by 1/2 (T121's way), the compact ones are the emulator's own size with `--screen 480p60`, `576p50`, `800x600`. `host-settings`, `host-boot-menu` (second row selected), `first-start-boot-menu`, `host-menu-empty` (one entry added, then removed in the Edit menu, so that `boot.cfg` exists: on a blank flash the note `boot.cfg could not be read - menu` shows), `host-edit-menu`, `host-compact-480-menu`, `host-compact-800-menu`, `host-compact-576-settings` (720 x 576 frame with the 720 x 540 canvas). They show: sub line `Pick a core.`, no countdown, row `Boot behaviour` first, ten rows, the `L` core-type square, `Boot behaviour: F8.` in the Edit menu subtitle.
+- **Manual text changed:** 03 figure 3-1 caption (header chips of the emulator), 04 figure 4-1 caption and alt text (no third entry for another contract; no countdown), 4.2.2 `Version` row (the `L`/`P` square), figures 4-4, 4-6, 4-7 captions, 08 figure 8-1 caption, 10 figure 10-1 caption (the picture is the page before the report). Not changed, seen: the header of the new pictures has no `contract` chip while 3.2.3 and 4.1.5 list one.
+
+### 5.19 D8: UX review (2026-12-10)
+
+- ux-specialist, images of run 48568054999 in ue2emu (480p/720p/1080p, keys only): **PASS** with findings. Fixed here: the change notes of
+  "Boot behaviour" now read like the row help, "<Value>: ..." (`host_core_ui.cc`; manual 8.2.4); "Last core: none yet ..." is muted, not amber,
+  since it is the normal state right after choosing Last (`hostui.cc`); the config overlay's sub text shows only the row range "1-8 of 14"
+  (it said "12 configs   1-8 of 14", the range counting No config and the safe start, R5; `host_core_cfgov.cc`). The reviewer fixed the
+  manual's header chips (no `contract` chip, up to five) and `C` for the config marker. Left as they were: the foot names RETURN and R with an
+  empty menu (older than D8); the status line does not name the auto config that RETURN uses (a question for Alex).
+- After the fixes: `tests/hostapp/run.sh` rc 0; render bench rc 0, every block 0 failed.
+
+### 5.20 D10: the status line names the auto config (2026-12-10)
+
+- `hc_entry_auto_text()` (`host_core_rows.cc`) asks `hc_entry_start_config()`, the call the RETURN path itself makes (`host_core_ui.cc`, `HCA_ENTRY_START`): the entry's `defcfg` as the start resolves it, so a `.txp` patch default shows (as `patch <name> <version>`) only when the start would take it. A row that is not startable, or whose start resolves to nothing, gets no suffix.
+- The boot menu (`hostui.cc`, `menu_status`) draws it in a second label `m_note2` behind the state word's label: `<state word> - RETURN starts with: <config>`; the state word keeps its state colour, the suffix is muted. A note replaces both (as it replaced the word). The name is cut by hand at 28 characters with "...", and the label itself dots at the column end. The editor's status line is unchanged (RETURN does not start there).
+- The REST/UI snapshot has no status line (rows carry `badge`, not the line), so no field was added.
+- At 480p (640x480, compact) the line is the state word ("ready", 5 characters) plus " - RETURN starts with: " (23) plus at most 28 for the name: 56 characters at the longest (about 410 px in Montserrat 14), in a column of at most 484 px (canvas 640, navigation at least 132, margins 12 each); a longer text is cut by the label's dots.
+- Tests: `tests/hostapp/render/render.cc` (T198 block): with the auto config set on row 0 the second label reads exactly ` - RETURN starts with: <defcfg>` and the first label stays the badge; row 1 without one reads empty. Picture `t290_status_auto_480.png`.
+- D10 review (2026-12-10): the status line asked `hc_entry_start_config()` on every cursor move; for a patch default the rows do not know
+  (an entry not yet checked, a registry not yet read) its fallback re-reads the registry and hashes the whole file. Now the line asks
+  `hc_entry_start_config_known()` (the known patch rows only, no file read, no hash; such a patch is named nothing, the start still resolves it
+  fully); the 28-character cut no longer splits a UTF-8 character. `tests/hostapp/run.sh` rc 0, render bench rc 0, 3290 checks, 0 failed.
+

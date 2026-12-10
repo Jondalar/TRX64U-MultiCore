@@ -58,7 +58,7 @@ public:
     virtual int field_set(const char *key, const char *value, char *why, int n) = 0;
     // The same as the key the row takes: dir -1 LEFT, +1 RIGHT or RETURN. Runs settings_change for the settings page, the WiFi page's own handler for its rows.
     virtual int field_step(const char *key, int dir, char *why, int n) = 0;
-    // Named texts: "path" (browser), "title", "crumb", "footer", "note" (the line at the bottom), "detail" (the right panel of the browser), "countdown".
+    // Named texts: "path" (browser), "title", "crumb", "footer", "note" (the line at the bottom), "detail" (the right panel of the browser).
     virtual bool text(const char *what, char *out, int n) = 0;
     // The browser opens a folder (an absolute path of the host's file system view). 0 taken.
     virtual int browse_goto(const char *path, char *why, int n) = 0;

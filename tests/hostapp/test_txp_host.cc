@@ -407,7 +407,7 @@ int main(int argc, char **argv)
     hc_init(&plat);
     hc_txp_install(&txp_io);
     hc_cfgov_io(&vfs, &vfs);
-    hc_cfg_reset("countdown=5\ndefault=0\n");
+    hc_cfg_reset("default=0\n");
     vfs.dirs = { "/Flash", "/Usb0", "/Usb0/fw", "/Usb0/inbox", "/SD", "/SD/patches" };
     put_real("/Usb0/fw/fw121.ue2", "fw121.ue2");
     put_real("/Usb0/fw/fw130.ue2", "fw130.ue2");
@@ -634,7 +634,7 @@ int main(int argc, char **argv)
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", entry_of("/Usb0/fw/fw121.ue2")));
     HcWifiPick pk;
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 3 && !strcmp(pk.item[0].a, "Plain start") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
+    CHECK(pk.n == 3 && !strcmp(pk.item[0].a, "No config") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
     CHECK(pk.item[1].patch == 1 && !strcmp(pk.item[1].b, "Patch") && pk.item[2].patch == 1 && !strcmp(pk.sub, "2 patches") && !pk.item[1].c[0] && !pk.item[2].c[0]);
     CHECK(!hc_cfgov_on_safe() && hc_cfgov().fw);
     hc_cfgov_move(+1);
@@ -660,7 +660,7 @@ int main(int argc, char **argv)
     char cfgn[CONFIG_NAME_MAX + 1];
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
     CHECK(!strcmp(cfgn, "@good.txp"));
-    // S4 on the board (2026-12-03): the countdown ended while the card was not there yet (the registry was read without the file) and the entry's lazy check had not run (state unknown):
+    // S4 on the board (2026-12-03): the power-on start came while the card was not there yet (the registry was read without the file) and the entry's lazy check had not run (state unknown):
     // the start still takes the patch, from the files as they are now
     {
         const std::vector<uint8_t> held = vfs.files["/SD/patches/good.txp"];
@@ -705,7 +705,7 @@ int main(int argc, char **argv)
         CHECK(configlist_add(&cl, "@x.cfg", false, false) && !configlist_add(&cl, "@x.txp.cfg", false, false) && cl.n == 1 && !strcmp(cl.name[0], "@x"));
     }
 
-    // S4: the countdown boots the patch, RETURN on the row still starts the core plain. The start hands the patch's path to the staging and writes nothing for it
+    // S4: the power-on start takes the patch, and so does RETURN on the row (T290 D8). The start hands the patch's path to the staging and writes nothing for it
     extern std::vector<std::string> stub_calls;
     extern std::string stub_patch_seen;
     struct StubJump { };
@@ -727,7 +727,7 @@ int main(int argc, char **argv)
         for (auto &c : stub_calls) { staged |= c.find("legacy_stage") == 0; jumped |= c == "legacy_jump"; }
         CHECK(staged && jumped);
     }
-    CHECK(start("/Usb0/fw/fw121.ue2", true, "") == "JUMP" && stub_patch_seen.empty());           // RETURN on the row: plain
+    CHECK(start("/Usb0/fw/fw121.ue2", true, "") == "JUMP" && stub_patch_seen.empty());           // "No config" in RIGHT's list: plain
     g_startfile_calls = 0;
     CHECK(start("/Usb0/fw/large121.cor", true, "@good.txp") == "JUMP" && stub_patch_seen == "/SD/patches/good.txp" && g_startfile_calls == 0);   // a large core: the patch is no config, no start file
     CHECK(start("/Usb0/fw/large121.cor", true, "") == "JUMP" && g_startfile_calls == 1);
@@ -751,7 +751,7 @@ int main(int argc, char **argv)
     CHECK(pk.n == 2 && pk.item[1].patch == 2 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[1].b, "changed: press R"));       // only the default is kept, greyed
     hc_cfgov_close();
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
-    CHECK(cfgn[0] == 0);                                                                       // the countdown starts the core plain
+    CHECK(cfgn[0] == 0);                                                                       // the power-on start goes plain
     // T292 P2 as the person does it: the patch job over the files of the test. Entry 1 (checked): the written patch is counted at once in the badge and the "configs" count of that core;
     // entry 0 (changed, no stored bitstream hash): the success page says R is needed first
     {
