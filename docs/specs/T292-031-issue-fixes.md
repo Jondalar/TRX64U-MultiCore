@@ -75,41 +75,52 @@ Nothing decided yet.
 - **Fix.** The cores folder is read into `CM_DIR` 256 entries, `CM_CORES` is 64, every other folder `CM_SUB` 64. Every listing goes through
   `lst()`: a buffer that comes back full sets `incomplete`, so does a core list over `CM_CORES`. An incomplete scan marks no entry
   deletable (`ndelete` 0) and the page says "A folder was too large to read to its end: nothing is offered for deletion." `HostCm::list`
-  allocates its temporary buffer for the caller's `max` (heap, freed at once) instead of a static 64. The page's line buffer is 320 lines
-  (64 cores, 80 orphans, dups), a line that does not fit sets `truncated` (it was dropped silently).
-- **RAM.** Static: `le0`/`le2` 23,040 against `le[3][64]` 13,824 = +9,216 B; `CmReport` 27,080 -> 37,160 = +10,080 B (`g_rep` in
-  `host_core_cm.cc`); page lines 200 -> 320 x 113 B = +13,560 B; the static `tmp[64]` of `HostCm::list` (5,120 B) is gone, a transient
-  20,480 B heap block during a 256-entry listing replaces it. Net static about +27.7 KB.
+  allocates its temporary buffer for the caller's `max` (heap, freed at once) instead of a static 64. A folder that is there and cannot be listed
+  (`n < 0`: read error or no memory, `orphan_folder`, `folder_has_cor`) is not an empty folder: it sets `incomplete` too. On DEL the page says "The scan was
+  incomplete: nothing is offered for deletion." instead of "Nothing belongs to no core". The page's line buffer stays 200 lines (the page has at most 198: 64 cores, 80 orphans,
+  16 duplicates, the notes); a line that does not fit sets `truncated` (it was dropped silently).
+- **RAM (static, measured with `sizeof`; `CmEntry` and `HostDirEntry` are 72 B).** `le0` 256 + `le2` 64 + `lroms` 64 entries against `le[3][64]` + `lroms[64]`: 23,040 against 13,824 = +9,216 B;
+  `CmReport` 27,080 -> 37,160 = +10,080 B (`g_rep` in `host_core_cm.cc`, 64 cores of 252 B); page lines unchanged at 200; the static `tmp[64]` of `HostCm::list` (64 x 72 = 4,608 B) is gone, a
+  transient heap block of 18,432 B (256 x 72) during the 256-entry listing replaces it. **P3 adds 14,688 B of static RAM** (9,216 + 10,080 - 4,608) and 18,432 B of heap while the cores folder is read.
 - **Proof.** `tests/hostapp/test_coremaint.cc`, S5 block: 30 cores with folder, `.cfg` and icon (150 entries): 30 cores read, only the junk
-  file after them is offered; a cores folder of 256+ files: `incomplete`, `ndelete` 0. Run by hand: `test_coremaint: 0 failed`.
+  file after them is offered; a cores folder of 300 files, and 70 cores (over `CM_CORES`): `incomplete`, `ndelete` 0; a folder that exists and cannot be listed (`Ram::fail_list`, for
+  `folder_has_cor` and for `orphan_folder`): `incomplete`, `ndelete` 0, and the same tree read whole offers the junk (control). Run by hand: `test_coremaint: 0 failed`; with the two
+  `g_cut = true` of the unlistable folders taken out the two unlistable-folder checks go red.
   Picture: the page over a card with 30 cores (`host-tree_cm30`, 90 entries) lists them; over a cores folder of 300 files (`host-tree_cmbig`) the page's first line says
-  "A folder was too large to read to its end: nothing is offered for deletion." and the foot has no DEL (pictures `p3-cm30.png`, `p3-cmbig.png`, menusim host mode, 1080p).
+  "A folder was too large to read to its end: nothing is offered for deletion." and the foot has no DEL (pictures `cores_cm30.png`, `cores_cmbig.png`, menusim host mode, 1080p).
   The bench's `BenchCm::list` (`tests/hostapp/host_rig.h`) had the same static 64 and is the board's now.
 
 ### P2 (#292) P on a firmware file with no bitstream
 - **The test for "no bitstream".** `cfw_probe` answers `CFW_ERR_NO_BIT` when `find_first_bit` finds no valid .bit header; `cfw_probe_app_only` (`cfw.cc`) then looks for the application record
   `{0x30000, length, 0x30000}` (4-byte aligned, `length` plausible and inside the file) behind the pre-header of a .cfw or from the start of a .ue2 and fills `CfwInfo`. A file that has a
-  bitstream answers `CFW_ERR_HAS_BIT`. The record is not required to end at the file's end (a vendor .ue2 may carry an ESP32 image set behind the application). The layout of a real
-  application-only file is not known here; the fixture (`mktxptest.py`, `mktree.py`) is a vendor-style .ue2 with the bitstreams left out. **Needs Alex's eye: a real file of that kind.**
+  bitstream answers `CFW_ERR_HAS_BIT`. The record is not required to end at the file's end (a vendor .ue2 may carry an ESP32 image set behind the application). The fixture
+  (`mktxptest.py`, `mktree.py`) is a vendor-style .ue2 with the bitstreams left out. **Real files** (the coordinator ran `cfw_probe` and `cfw_probe_app_only` on four patch files of two
+  third-party patches, a "SoftPatch" and a "FlashPatch" each): `cfw_probe` NO_BIT, `cfw_probe_app_only` OK, application at 0x30000, 1,284,368 and 1,017,340 bytes; the Soft and the
+  Flash file of one patch carry the same application SHA-256 (the reviewer's finding). The full firmware `update_1.2.1.ue2`/`.cfw`: `cfw_probe` OK, `cfw_probe_app_only` HAS_BIT. The scan
+  for the bitstream and for the record is bounded by `CFW_SCAN_MAX` (the browse cursor runs it).
 - **Dispatch.** `hc_convert_job` (`host_core_flow_convert.cc`) hands a file with an application and no bitstream to `hc_patch_job` (`host_core_flow_patch.cc`), every other .ue2/.cfw to the
-  convert job as before; both derive from `HcDstJob`, so `hc_convert_dst` and the screen's "written" note serve both. The panel of such a file says "An application only, no bitstream" (the
-  foot keeps "P package").
-- **The pick.** `hc_patch_cores` (`host_core_txp.cc`): the boot menu entries that are full firmware, read ok or changed, and are a .cfw/.ue2 or a large .cor whose origin is foreign or
-  backup (generic, no core names). None: the page says "Add the firmware this patch is for", nothing is written. `hc_patch_base` takes the entry's IDCODE (`cfw_probe`), the SHA-256 of
+  convert job as before; both derive from `HcDstJob`, so `hc_convert_dst` and the screen's "written" note serve both. The panel of such a file says "An application only, no bitstream" and its foot is its own, `HCF_BR_PATCH` ("P make patch  C copy  M move  twice deletes  up a folder": A, S and R refuse
+  on such a file, so the full-firmware foot is not shown).
+- **The pick.** `hc_patch_cores` (`host_core_txp.cc`): the boot menu entries whose state is ok, changed or not yet checked, decided from the files (as `hc_entry_start_config` does, so
+  a lazy reset does not make the page say there is no firmware): a .cfw/.ue2, or a large .cor (`cor_probe`) whose origin is foreign or backup (generic, no core names). None: the page says "Add the firmware this patch is for", nothing is written. `hc_patch_base` takes the entry's IDCODE (`cfw_probe`), the SHA-256 of
   its bitstream (`hc_bitsha_now`, the stored one while the file is unchanged) and the product/version the firmware names itself (`cfw_read_self`).
 - **The fields.** Asked one page each, prefilled: name and version from the file name (`hc_patch_name_version`: "prkl-1.2.1s2p30.ue2" gives "prkl" / "1.2.1s2p30"), base product and
   version from the picked firmware, author and ESP32 version empty (the page does not accept an empty field or an ESP32 version that is not `1.14`/`V1.14`). `esp_tested` is written equal to
   `esp_version`. The ESP32 image set inside the file is not read for a prefill: `esp_inspect` is in the esp32 library, the flow is in the flash library, and a call across the two
   is not something to try without the RISC-V link.
-- **The file.** `txp_write` (`txp.cc`) builds the manifest as `tools/txp_pack.py` does (compact JSON, sorted keys), writes `<file>.part`, reads it back (SHA-256 of what was handed over
-  against the file on the medium) and replaces the target only then. It goes to `/SD/patches/<stem>.txp` (`hc_patch_file_name`: plain ASCII, at most 31 characters with ".txp"), i.e.
-  it is registered at once; no SD card or an existing file of that name (asks, RETURN replaces) are handled as in `hc_fo_register_txp`. After the write the flow reads the file as the host
-  does (`txp_probe`, `txp_verify_app`, `txp_fits` for the chosen bitstream) and calls `hc_txp_forget`, so the registry offers it for that core's Config menu without another step.
-- **RAM.** `txp.cc`'s two transfer buffers (reader and writer) share one static 32 KiB buffer (`g_chunk`): no byte added. The patch job and its page (`HcPage` about 1.4 KiB, the
-  fields about 0.4 KiB) live on the heap while the job runs.
-- **Proof.** `test_txp_host` (172 checks, 0 failed): `cfw_probe_app_only` on a firmware with and without a bitstream (S3, S4), the pick, `hc_patch_base` (SHA-256 and IDCODE of the chosen
+- **The file.** `txp_write` (`txp.cc`) builds the manifest as `tools/txp_pack.py` does (compact JSON, sorted keys), writes `<file>.part` while it hashes the application as it is copied, compares that hash with the one in the manifest
+  (the manifest's hash is taken in a first read; a source that reads differently the second time gives `TXW_ERR_VERIFY` and nothing changes), reads the file back (SHA-256 of what was handed over
+  against the file on the medium) and replaces the target only then: the old file steps aside to `<file>.old`, the new one is renamed into place, and the old one comes back if that fails. It goes to `/SD/patches/<stem>.txp` (`hc_patch_file_name`: plain ASCII, at most 31 characters with ".txp"), i.e.
+  it is registered at once; no SD card or an existing file of that name (asks, RETURN replaces) are handled as in `hc_fo_register_txp`. The replace question takes RETURN or Y (T271 D14). After the write the flow reads the file as the host
+  does (`txp_probe`, `txp_verify_app`, `txp_fits` for the chosen bitstream) and calls `hc_cfgov_forget` (registry and the configs counts: the row marker, the "configs" key of the foot and a large
+  .cor's badge), so the registry offers it for that core's Config menu without another step. For a core whose entry is still marked changed (no stored bitstream hash) the page says to press R first.
+- **RAM (static).** `txp.cc`'s two transfer buffers (reader and writer) share one 32 KiB buffer (`g_chunk`) and the two manifest buffers one `g_mf` (4,097 B, the reader's old size); `cfw.cc`'s two 4 KiB scan
+  blocks share one `g_blk` (the old `find_first_bit` one); the probes of `hc_patch_cores`, `hc_patch_base` and `hc_patch_file` are on the heap while they run (a `CfwInfo` is 340 B). **P2 adds
+  about 177 B of static RAM**: `w[96]` of `hc_patch_base`, the `WriteUi` of the write page (80 B), the panel's flag. The patch job and its page (`HcPage` about 1.4 KiB, the fields about 0.4 KiB) live on the heap while the job runs.
+- **Proof.** `test_txp_host` (182 checks, 0 failed; the patch job is driven with a key list: pick, the six fields, the replace question with Y and with another key, the result page, the configs
+  count of the core going up by one after the write, the "press R" line for a changed entry; a source that reads differently the second time leaves the old file; `hc_patch_cores` while the entries are not yet checked): `cfw_probe_app_only` on a firmware with and without a bitstream (S3, S4), the pick, `hc_patch_base` (SHA-256 and IDCODE of the chosen
   entry), name/version/file name from the file name, `txp_write` refusing an empty author and leaving nothing, a written file read back with `txp_probe`/`txp_verify_app`, its bits equal to the
   chosen entry's, the application's bytes equal to the file's, and `hc_entry_patch_count` going from 2 to 3 for that core only; the replace case. Pictures (menusim host mode, tree `txp`):
-  `d2-author.png`, `e1-esp.png`, `e2-result.png`, `c.png` (the pick), `b.png` (the panel); S3: `s3-cor.png` (P on a file with a bitstream writes `c64u-1.2.1.cor` as before).
+  `patch_pick.png`, `patch_author.png`, `patch_done.png`, `foot_apponly.png` (the panel and its foot), `foot_fullfw.png` (a full firmware keeps its foot); S3: `s3-cor.png` (P on a file with a bitstream writes `c64u-1.2.1.cor` as before).
   The written file passes `tools/txp_pack.py check`.
-- **Open for the board:** the full flow on the real host with a real application-only file; the flow's pages themselves are not in a unit test (they run in the menusim).
+- **Open for the board:** the full flow on the real host with a real application-only file (the unit drives the job over the test's fixture, the pictures come from the menusim).
