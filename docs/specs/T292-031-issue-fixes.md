@@ -98,13 +98,25 @@ compile time: a `{key}` that no setting has is shown as written (a typo shows). 
 Refused as before ("CAR type N is not one this core has"), no gateware mode: 4, 6, 7, 16, 19, 20, 71-74, 159 (5200 cartridges); 62, 65, 66 (The!Cart); 77 (MIO), 78
 (Telelink II), 79 (Pronto), 81 (MDDOS), 82 (COS32); 94-102 (Ram-Cart); 103 (SiDiCar). Gateware modes with no CAR type of atari800: `sdx_side2` 0x4C, `sdx_u1mb` 0x4D.
 Not in the table although in the gateware: the commented `oss_034M` (0x07).
-Open point, not changed: type 3 (OSS 034M, obsolete bank order) is mapped to 0x04 (the M091 register scheme, the same as type 15), which is not the 034M scheme of
-`cart.txt`; a name correspondence from before, to be checked on the board with a 034M image. The Corina rows load the file with its EEPROM bytes (1032 / 520 KB);
-whether the core backs the Corina 512 SRAM and the EEPROM writes is not proven here. The added rows are a name and size correspondence read from the code; only type 75
-is a requested board scenario (S6).
+Open point, not changed: whether the core backs the Corina 512 SRAM and the EEPROM writes is not proven here. The added rows are a name and size correspondence read from
+the code; only type 75 is a requested board scenario (S6). The load of types 3, 45 and 85 and the type 3 mode are in the review fixes below.
+
+**Review fixes (2026-12-10).** MiSTer's loader (`Main_MiSTer`, `support/atari8bit/atari800.cpp`, master): `cart_def` line 146 `{ 3, "OSS 2 Chip 034M", TC_MODE_OSS_043M, 16 }` and 182
+`{ 45, ..., TC_MODE_OSS_043M, 16 }`; `atari800_open_cartridge_file` lines 657-689 loads types 3 and 45 as six 4 KB banks: file offsets 0, 8K, 4K, 12K for type 3 (0, 4K, 8K,
+12K in file order for 45), then bank 4 = file 0 AND bank 2, bank 5 = (8K for type 3, 4K for 45) AND bank 2; lines 701-706 for type 85: the 8 KB behind the 512 KB are copied to
++1 MB and 512 KB to 1 MB is zeroed.
+1. CAR 85: `a8_insert_cart` (`cores/atari800/app/lib/atari_media.cc:163-175`) reads the EEPROM from file offset 512K into +1M (`CART_CORINA_EEPROM_TO`, `atari_cart.h`) and zeroes
+   512K to 1M; the gateware reads it at 1M (`cart_logic.vhd:457-463`). Test: `test_atari_media.cc:136-167` (sampled 512 KB, the EEPROM at 1M, zero above 512K).
+2. CAR 3: mode 0x04 became 0x06 (`atari_cart.cc:9`), the banks are made by `cart_oss_banks` (`atari_cart.cc:73-87`), called from `a8_insert_cart` (`atari_media.cc:141-152`);
+   type 45 (mode 0x06 already) takes the same path, which MiSTer does too (before, its banks 4 and 5 were never written). Test: same block, both types, all six banks.
+3. `docs/manual/11-cores.md:98`: trx64u's Home reads `Drive A:` again (its descriptor is in TRX64-Ultimate).
+4. `coreapp/src/menuctl.cc:770`: the comment example is now "Drive 8:".
+5. `MenuCtl::drive_title()` / `fill_drive_title()` (`menuctl.cc:766-781`, `menuctl.h`): the open drive page's title is worked out from the slot name at every paint
+   (`title()`, `tab_name()`). Test: `test_cbm1541.cc:2167-2178` (the title reads "Drive 8", then "Drive 9" after the bus ID changes with the page open).
+6. Test: a text setting inside the braces stays as written (`test_cbm1541.cc:2155-2166`, "Drive {Slot Tag}:").
+Units: `a8_media` "test_atari_media: 154 checks, 0 failed" PASS; `cbm1541` "cbm1541: 1560 checks, 0 failed" PASS; the c128 group PASS.
 
 **Scenario rows.** S1: unit `cbm1541` (vc20 app, `CA_GROUP=vc20 CA_UNITS=cbm1541`, "cbm1541: 1556 checks, 0 failed", "test cbm1541: PASS"): Home row "Drive 8:", then
-Drive Bus ID 9 gives "Drive 9:"; menusim pictures `scratchpad/t292app/vc20-home-bus8.png`, `vc20-home-bus9.png`, `c128-home-bus8.png`. The C128 with bus 9 was not
-pictured (the key path to the row differs); the unit `c128_keywalk`/`c128` pass. S2: same unit (plain names "Drive A", "D1", unknown key, open brace, cut buffer, no core)
-and picture `atari800-home.png` (D1: .. D4:, Cartridge as before). S7: `a8_media` "test_atari_media: 143 checks, 0 failed" (Great Axe header, every added row, every refused
+Drive Bus ID 9 gives "Drive 9:"; the pictures made while building were temporary, the UX review comes from the coordinator's emulator run. The unit `c128_keywalk`/`c128` pass. S2: same unit (plain names "Drive A", "D1", unknown key, open brace, cut buffer, no core)
+(the Atari rows D1: .. D4: are plain names). S7: `a8_media` "test_atari_media: 143 checks, 0 failed" (Great Axe header, every added row, every refused
 type). S6: needs coordinator: board.
