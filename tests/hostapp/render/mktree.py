@@ -247,6 +247,7 @@ def patch(name, ver, base_ver, bits, esp="1.14"):
 put_x(txp_root, "Usb0/fw/c64u-1.2.1.ue2", ue2([G50, G100]))
 put_x(txp_root, "Usb0/fw/c64u-1.3.0.ue2", ue2([G50b, G100b]))
 put_x(txp_root, "Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1", icon=icon))
+put_x(txp_root, "Usb0/appfw/prkl-1.2.1s2p30.ue2", ue2([]))     # T292 P2: a vendor-style file with an application and no bitstream: P makes a patch of it
 put_x(txp_root, "SD/patches/Prkl_1.2.1s2p12.txp", patch("prkl", "1.2.1s2p12", "1.2.1", [G50, G100]))
 put_x(txp_root, "SD/patches/Prkl_1.2.1s2p19.txp", patch("prkl", "1.2.1s2p19", "1.2.1", [G50, G100]))
 put_x(txp_root, "SD/patches/Prkl_1.3.0s1p01.txp", patch("prkl", "1.3.0s1p01", "1.3.0", [G50b, G100b]))
@@ -268,3 +269,15 @@ put_x(txp_root, "Flash/boot.cfg", ("default=1\n" + "core=/Usb0/cores/vc20.cor|VC
 put_x(nosd_root, "Usb0/inbox/Prkl_1.2.1s2p20.txp", patch("prkl", "1.2.1s2p20", "1.2.1", [G50, G100]))
 put_x(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", ue2([G50, G100]))
 put_x(nosd_root, "Flash/boot.cfg", ("default=-1\n" + fwentry(nosd_root, "Usb0/fw/c64u-1.2.1.ue2", "C64 Ultimate 1.2.1", G50)).encode())
+
+# T292 P3 (#288): the Cores and ROMs page over a card with 30 cores (a folder and a .cfg each: 90 entries, past the old 64 of the listing), and over a card whose cores folder is
+# bigger than the page reads (300 files): the page says so and offers nothing for deletion.
+for tag, ncore, nfile in (("_cm30", 30, 0), ("_cmbig", 8, 300)):
+    for i in range(ncore):
+        put_x(root + tag, "SD/cores/core%02d.cor" % i, core("Core %02d" % i, "1.0"))
+        put_x(root + tag, "SD/cores/core%02d.cfg" % i, b"x\n")
+        put_x(root + tag, "SD/cores/core%02d/core%02d.cfg" % (i, i), b"x\n")
+    put_x(root + tag, "SD/cores/zz-notes.txt", b"belongs to no core\n")
+    for i in range(nfile):
+        put_x(root + tag, "SD/cores/x%03d.txt" % i, b"x\n")
+    put_x(root + tag, "Flash/boot.cfg", b"default=-1\n")

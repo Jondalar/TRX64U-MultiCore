@@ -45,6 +45,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    P register patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_PATCH), "UP/DOWN select    P make patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");      // T292 P2: an application only
     CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    A auto");
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");

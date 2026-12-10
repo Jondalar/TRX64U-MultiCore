@@ -410,13 +410,15 @@ FoFs *hostfs_fo(void) { static RealFo fo; return &fo; }
 struct BenchCm : CmFs {
     int list(const char *dir, CmEntry *out, int max)
     {
-        static HostDirEntry tmp[64];
-        int n = hostfs_list(dir, tmp, max < 64 ? max : 64, false);
+        HostDirEntry *tmp = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));      // as the board's HostCm::list (T292 P3): the caller's length
+        if (!tmp) return -1;
+        int n = hostfs_list(dir, tmp, max, false);
         for (int i = 0; i < n; i++) {
             snprintf(out[i].name, sizeof(out[i].name), "%s", tmp[i].name);
             out[i].dir = tmp[i].dir;
             out[i].size = tmp[i].size64;
         }
+        free(tmp);
         return n;
     }
     bool core_name(const char *path, char *name, int n)

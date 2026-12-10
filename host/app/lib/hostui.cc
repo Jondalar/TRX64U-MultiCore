@@ -1456,7 +1456,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -1897,9 +1897,9 @@ enum { CMM_OFF = HCM_OFF, CMM_LIST = HCM_LIST, CMM_ASK1 = HCM_ASK1, CMM_ASK2 = H
 #define CM_ROWS_MAX 24
 #define CM_ROWS (cm_rows_n)                    // layout_counts(): what the canvas height holds (22 on 960x540)
 static int cm_rows_n = 1;                      // set by layout_counts() before any view is built
-#define CM_LINE 112
-#define CM_LINES 200
-static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note;
+static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note, *cm_pos;
+static lv_obj_t *cm_cell[CM_ROWS_MAX][3];       // the cells 1-3 of a tabbed line (host_core_cm.h); cell 0 is cm_row
+#define CM_COL_X(k) (((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)   // where cell k starts, in the room of the page
 
 static uint32_t tone_col(int t);
 static const HcFlowEnv &flow_env_ref(void);
@@ -1944,12 +1944,18 @@ static void build_cm(lv_obj_t *p)
         cm_root = box(p, 0, 0, SW - NAV_W, CH, C_BG, 0);
         set_hidden(cm_root, true);
         txt(cm_root, CX0, COMPACT ? 8 : 14, page_title("settings/cores"), F_TITLE, C_INK);
+        cm_pos = txt(cm_root, CX0 + CW - 160, COMPACT ? 18 : 24, "", F_SMALL, C_MUTED, 160);       // "1-16 of 70", right-aligned beside the title
+        line1(cm_pos);
+        lv_obj_set_style_text_align(cm_pos, LV_TEXT_ALIGN_RIGHT, 0);
         cm_head = fit1(txt(cm_root, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
     }
     for (int i0 = 0; i0 < CM_ROWS; i0 += 4) {
         BSTEP {
             for (int i = i0; i < CM_ROWS && i < i0 + 4; i++) {
                 cm_row[i] = fit1(txt(cm_root, CX0, (COMPACT ? 60 : 70) + i * 20, "", F_SMALL, C_INK, CW), CW);
+                for (int k = 0; k < 3; k++) {
+                    cm_cell[i][k] = fit1(txt(cm_root, CX0 + CM_COL_X(k + 1), (COMPACT ? 60 : 70) + i * 20, "", F_SMALL, C_INK, CW - CM_COL_X(k + 1)), CW - CM_COL_X(k + 1));
+                }
             }
         }
     }
@@ -1974,9 +1980,20 @@ static void cm_update(void)
     for (int i = 0; i < CM_ROWS; i++) {
         int t = HCT_INK;
         const char *l = hc_cm_line(nv.cm_top + i, &t);
-        set_txt(cm_row[i], l);
+        char cell[HC_CM_LINE];
+        const bool tabbed = strchr(l, '\t') != 0;
+        set_txt(cm_row[i], tabbed ? hc_cm_cell(l, 0, cell, sizeof(cell)) : l);
         set_col(cm_row[i], nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
+        for (int k = 0; k < 3; k++) {                   // the other cells, each at its own column (a proportional font does not line up with spaces)
+            char c2[HC_CM_LINE];
+            const char *c = tabbed ? hc_cm_cell(l, k + 1, c2, sizeof(c2)) : 0;
+            set_txt(cm_cell[i][k], c ? c : "");
+            set_col(cm_cell[i][k], nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
+        }
     }
+    char pos[24];
+    hc_cm_pos(pos, sizeof(pos), nv.cm_top, CM_ROWS);
+    set_txt(cm_pos, pos);
     int mt;
     const char *m = hc_cm_msg(&mt);
     set_txt(cm_note, nv.cm_mode == CMM_LIST ? m : "");
@@ -3040,8 +3057,9 @@ static void areas_forget(void)
     memset(s_name, 0, sizeof(s_name));
     memset(s_val, 0, sizeof(s_val));
     s_help = s_note = 0;
-    cm_head = cm_note = 0;
+    cm_head = cm_note = cm_pos = 0;
     memset(cm_row, 0, sizeof(cm_row));
+    memset(cm_cell, 0, sizeof(cm_cell));
     pm_info = pm_note = 0;
     memset(pm_name, 0, sizeof(pm_name));
     memset(pm_hz, 0, sizeof(pm_hz));
@@ -3456,6 +3474,7 @@ struct FmPage {
     int bar;                         // -1 = hidden
     char hint[124];                  // the page's keys: the footer says them while the page is up
     char pct[16];                    // "37 %", right-aligned on the last line (the one progress number, beside what is being done)
+    bool hint_foot;                  // the keys are in the footer only
 };
 
 static FmPage fm_last;               // what the panel shows now (the bench reads it)
@@ -3536,8 +3555,8 @@ static void fm_apply(const FmPage &pg)
     if (pg.msg[0] || pg.bar >= 0) {
         y += 34;
     }
-    set_hidden(fm_key, !pg.hint[0]);                    // T152 D10: a page's keys end the box, one blank line apart (the footer says them too)
-    if (pg.hint[0]) {
+    set_hidden(fm_key, !pg.hint[0] || pg.hint_foot);    // T152 D10: a page's keys end the box, one blank line apart (the footer says them too); hint_foot: the footer only
+    if (pg.hint[0] && !pg.hint_foot) {
         y += FM_P;
         fm_place(fm_key, 20, y);
         set_txt(fm_key, pg.hint);
@@ -3718,6 +3737,7 @@ static void page_to_fm(const HcPage &p, FmPage *pg)
     pg->bar = p.bar;
     snprintf(pg->hint, sizeof(pg->hint), "%s", p.hint);
     snprintf(pg->pct, sizeof(pg->pct), "%s", p.pct);
+    pg->hint_foot = p.hint_foot;
 }
 static void fe_draw(void *, const HcPage &p, bool force)
 {
@@ -5657,7 +5677,10 @@ int hostui_test_cm(char *out, int max)
 {
     int n = snprintf(out, max, "mode=%d top=%d nlines=%d|", nv.cm_mode, nv.cm_top, hc_cm_lines());
     for (int i = 0; i < hc_cm_lines() && n < max; i++) {
-        n += snprintf(out + n, max - n, "%s|", hc_cm_line(i, 0));
+        {
+            char fl[HC_CM_LINE + 8];
+            n += snprintf(out + n, max - n, "%s|", hc_cm_flat(i, 0, fl, sizeof(fl)));
+        }
     }
     return n;
 }

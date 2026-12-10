@@ -205,6 +205,124 @@ void hc_entry_config_resolve(int i, const char *def, char *out, int cap)
     }
 }
 
+// ---- the base of a new patch (T292 P2) ----------------------------------------------------------------------------------------------------------------
+int hc_patch_cores(int *entries, int max)
+{
+    int n = 0;
+    CorInfo *pi = new CorInfo;
+    for (int i = 0; i < hc_cfg().n && n < max; i++) {
+        const EState st = hc_est(i);
+        if (!(st == ES_OK || st == ES_CHANGED || st == ES_UNKNOWN)) {
+            continue;
+        }
+        const char *path = hc_cfg().e[i].path;                      // from the files, not from the lazy check: after a reset the entries are unknown until they are looked at
+        if (cfw_is_name(path)) {
+            entries[n++] = i;
+            continue;
+        }
+        const size_t l = strlen(path);
+        if (l < 4 || strcasecmp(path + l - 4, ".cor") || !hc_fs()) {
+            continue;
+        }
+        CorSource *s = hc_fs()->open(path);
+        const bool ok = s && cor_probe(*s, *pi) == COR_ERR_LARGE && (pi->origin == COR_ORIGIN_FOREIGN || pi->origin == COR_ORIGIN_BACKUP);
+        delete s;
+        if (ok) {
+            entries[n++] = i;
+        }
+    }
+    delete pi;
+    return n;
+}
+
+static bool patch_base(CfwInfo &ci, int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why)
+{
+    static char w[96];
+    *why = w;
+    product[0] = version[0] = 0;
+    if (entry < 0 || entry >= hc_cfg().n || !hc_fs()) {
+        snprintf(w, sizeof(w), "that entry is not in the boot menu any more");
+        return false;
+    }
+    const char *path = hc_cfg().e[entry].path;
+    CorSource *s = hc_fs()->open(path);
+    if (!s || cfw_probe(*s, CFW_IDCODE_XC7A50T, ci) != CFW_OK) {
+        delete s;
+        snprintf(w, sizeof(w), "the firmware %s cannot be read", hc_cfg().e[entry].name);
+        return false;
+    }
+    if (cfw_is_name(path) || !ci.from_cor) {
+        cfw_read_self(*s, ci);
+    }
+    delete s;
+    char sha[65];
+    if (!hc_bitsha_now(path, sha)) {
+        snprintf(w, sizeof(w), "the bitstream of %s could not be read", hc_cfg().e[entry].name);
+        return false;
+    }
+    memset(bit, 0, sizeof(*bit));
+    bit->idcode = ci.idcode;
+    memcpy(bit->sha, sha, 65);
+    const char *nm = ci.self_name[0] ? ci.self_name : (ci.from_cor ? ci.name : "");
+    snprintf(product, (size_t)pcap, "%s", nm);
+    snprintf(version, (size_t)vcap, "%s", ci.self_ver);
+    const size_t vl = strlen(version), pl = strlen(product);
+    if (vl && pl > vl + 1 && !strcmp(product + pl - vl, version) && product[pl - vl - 1] == ' ') {
+        product[pl - vl - 1] = 0;                                    // "Commodore 1.2.1" names its version twice
+    }
+    return true;
+}
+
+bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why)
+{
+    CfwInfo *ci = new CfwInfo;                                       // on the heap: no static for the 300 bytes
+    const bool r = patch_base(*ci, entry, bit, product, pcap, version, vcap, why);
+    delete ci;
+    return r;
+}
+
+void hc_patch_file_name(const char *source_path, char *out, int cap)
+{
+    const char *b = strrchr(source_path, '/');
+    b = b ? b + 1 : source_path;
+    int n = 0;
+    const int max = HC_TXP_FILE_MAX - 4;
+    const char *end = strrchr(b, '.');
+    if (!end || end == b) {
+        end = b + strlen(b);
+    }
+    for (const char *p = b; p < end && n < max && n + 1 < cap - 4; p++) {
+        const char c = *p;
+        const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || (c == '.' && n > 0);
+        out[n++] = ok ? c : '_';
+    }
+    if (n == 0) {
+        out[n++] = 'p';
+    }
+    snprintf(out + n, (size_t)(cap - n), ".txp");
+}
+
+void hc_patch_name_version(const char *source_path, char *name, int ncap, char *version, int vcap)
+{
+    const char *b = strrchr(source_path, '/');
+    b = b ? b + 1 : source_path;
+    char stem[96];
+    snprintf(stem, sizeof(stem), "%s", b);
+    char *dot = strrchr(stem, '.');
+    if (dot) {
+        *dot = 0;
+    }
+    name[0] = version[0] = 0;
+    for (char *p = stem; *p; p++) {
+        if ((*p == '-' || *p == '_') && p[1] >= '0' && p[1] <= '9') {
+            *p = 0;
+            snprintf(version, (size_t)vcap, "%s", p + 1);
+            break;
+        }
+    }
+    snprintf(name, (size_t)ncap, "%s", stem);
+}
+
 void hc_entry_start_config(int i, char *out, int cap)
 {
     hc_entry_config_resolve(i, i >= 0 && i < hc_cfg().n ? hc_cfg().e[i].defcfg : "", out, cap);

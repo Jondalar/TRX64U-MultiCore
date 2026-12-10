@@ -248,13 +248,17 @@ class HostCm : public CmFs {
 public:
     int list(const char *dir, CmEntry *out, int max)
     {
-        static HostDirEntry tmp[64];
-        int n = hostfs_list(dir, tmp, max < 64 ? max : 64, false);
+        HostDirEntry *tmp = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));   // a transient buffer: the listing is as long as the caller's
+        if (!tmp) {
+            return -1;
+        }
+        int n = hostfs_list(dir, tmp, max, false);
         for (int i = 0; i < n; i++) {
             snprintf(out[i].name, sizeof(out[i].name), "%s", tmp[i].name);
             out[i].dir = tmp[i].dir;
             out[i].size = tmp[i].size64;
         }
+        free(tmp);
         return n;
     }
     bool core_name(const char *cor_path, char *name, int n)

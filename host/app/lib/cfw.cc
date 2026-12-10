@@ -21,6 +21,7 @@ const char *cfw_result_str(cfw_result_t r)
     case CFW_ERR_IO: return "cannot read the firmware file";
     case CFW_ERR_FORMAT: return "not a firmware image (.cfw / .ue2)";
     case CFW_ERR_TRUNCATED: return "the firmware image is truncated";
+    case CFW_ERR_HAS_BIT: return "the firmware image carries a bitstream";
     case CFW_ERR_NO_BIT: return "no bitstream in the firmware image";
     case CFW_ERR_NO_50T: return "no bitstream for this FPGA in the firmware image";
     case CFW_ERR_NO_APP: return "no application after the bitstreams in the firmware image";
@@ -153,16 +154,18 @@ static bool bit_header(CorSource &src, uint32_t pos, BitHdr &h)
 
 // The first valid .bit header at or after `from`, below `limit`. The magic is also found inside the updater's code, so a
 // hit counts only when the fields behind it make a header.
+static uint8_t g_blk[4096];                                              // the scan buffer of find_first_bit and cfw_probe_app_only (never in use together)
+
 static cfw_result_t find_first_bit(CorSource &src, uint32_t from, uint32_t limit, uint32_t *pos)
 {
-    static uint8_t blk[4096];
+    uint8_t *const blk = g_blk;
     BitHdr h;
     uint32_t off = from;
     for (;;) {
         if (limit <= off) {
             break;
         }
-        uint32_t n = limit - off > sizeof(blk) ? (uint32_t)sizeof(blk) : limit - off;
+        uint32_t n = limit - off > sizeof(g_blk) ? (uint32_t)sizeof(g_blk) : limit - off;
         if (n < sizeof(BIT_MAGIC)) {
             break;
         }
@@ -475,6 +478,63 @@ cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
     snprintf(ci.name, sizeof(ci.name), "%s %s %s", d20, v10, v8);
     strncpy(ci.part, best.f[1], sizeof(ci.part) - 1);
     return CFW_OK;
+}
+
+cfw_result_t cfw_probe_app_only(CorSource &src, CfwInfo &ci)
+{
+    memset(&ci, 0, sizeof(ci));
+    const uint32_t size = src.size();
+    ci.file_size = size;
+    uint8_t pre[sizeof(PRE_HEADER)];
+    if (size < 0x1000 || !src.read(0, pre, sizeof(pre))) {
+        return size < 0x1000 ? CFW_ERR_FORMAT : CFW_ERR_IO;
+    }
+    uint32_t from = sizeof(PRE_HEADER);
+    if (memcmp(pre, PRE_HEADER, sizeof(PRE_HEADER))) {                    // a .ue2: it starts with a record that loads the updater (or, in a bench, the application)
+        uint8_t r0[12];
+        if (!src.read(0, r0, 12) || !app_plausible(r0) || le32(r0) != le32(r0 + 8) || (le32(r0) != CFW_APP_ADDR && le32(r0) != CFW_UPDATER_ADDR)) {
+            return CFW_ERR_FORMAT;
+        }
+        from = 0;
+    }
+    uint32_t pos = 0;
+    const uint32_t limit = size < CFW_SCAN_MAX ? size : CFW_SCAN_MAX;
+    cfw_result_t r = find_first_bit(src, from, limit, &pos);
+    if (r == CFW_OK) {
+        return CFW_ERR_HAS_BIT;
+    }
+    if (r != CFW_ERR_NO_BIT) {
+        return r;
+    }
+    uint8_t *const blk = g_blk;
+    for (uint32_t off = (from + 3) & ~3u; (uint64_t)off + 12 <= limit;) {
+        uint32_t n = limit - off > sizeof(g_blk) ? (uint32_t)sizeof(g_blk) : limit - off;
+        if (!src.read(off, blk, n)) {
+            return CFW_ERR_IO;
+        }
+        for (uint32_t i = 0; i + 12 <= n; i += 4) {
+            if (le32(blk + i) == CFW_APP_ADDR && le32(blk + i + 8) == CFW_APP_ADDR && app_plausible(blk + i)) {
+                const uint32_t len = le32(blk + i + 4);
+                if (len > CFW_APP_MAX) {
+                    return CFW_ERR_RANGE;
+                }
+                if ((uint64_t)off + i + 12 + len > size) {
+                    return CFW_ERR_TRUNCATED;
+                }
+                ci.app_off = off + i;
+                ci.app_data = off + i + 12;
+                ci.app_len = len;
+                ci.app_load = CFW_APP_ADDR;
+                ci.app_entry = CFW_APP_ADDR;
+                return CFW_OK;
+            }
+        }
+        if (off + n >= limit) {
+            break;
+        }
+        off += (n - 8) & ~3u;                                             // a record cut by the block's end is whole in the next one
+    }
+    return CFW_ERR_NO_APP;
 }
 
 // ---- the DDR2 address map (D3). Measured on the board 2026-10-21 (T115 section 3.3): the full firmware's controller

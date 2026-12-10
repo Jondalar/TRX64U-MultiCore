@@ -58,12 +58,12 @@ page settings/wifi|WiFi|UP/DOWN select    LEFT/RIGHT or RETURN change    S AP li
   wifi.dns|Static DNS|8.8.8.8|muted|dim 
   note||warn
 page settings/cores|Cores and ROMs|UP/DOWN scroll    ESC back
-  head|Every core keeps its settings, ROM files and saves in a folder of its own beside its .cor.|muted
+  head|Each core keeps its ROMs and saves in a folder beside its .cor.|muted
   line 0|Cores (folder beside the .cor, its ROM files, its saves)|host
-  line 1|SD    trx64.cor              no folder yet (made at the first start)|muted
-  line 2|Usb0  badicon.cor            no folder yet (made at the first start)|muted
-  line 3|Usb0  c2.cor                 no folder yet (made at the first start)|muted
-  line 4|Usb0  vc20.cor               no folder yet (made at the first start)|muted
+  line 1|SD trx64.cor  no folder yet|muted
+  line 2|Usb0 badicon.cor  no folder yet|muted
+  line 3|Usb0 c2.cor  no folder yet|muted
+  line 4|Usb0 vc20.cor  no folder yet|muted
   line 5|Belong to no core: nothing|host
   msg||muted
 page colors|Colour test|

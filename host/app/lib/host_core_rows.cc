@@ -299,6 +299,8 @@ bool hc_browse_sel_file(char *path, int n)
     return true;
 }
 
+static bool sel_apponly(const char *path);
+
 // T111 Q1: the File Browser lists every file; only the types the boot menu takes (.cor, .cfw, a large .cor) can be added or started.
 bool hc_browse_sel_bundle(char *path, int n)
 {
@@ -409,7 +411,7 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_MEDIA);
     }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
-        return cfw_is_name(path) ? hc_foot(HCF_BR_CFW) : (hc_is_backup_cor(path) ? hc_foot(HCF_BR_BACKUP) : hc_foot(hc_cfgov_count(path) > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN));
+        return cfw_is_name(path) ? hc_foot(sel_apponly(path) ? HCF_BR_PATCH : HCF_BR_CFW) : (hc_is_backup_cor(path) ? hc_foot(HCF_BR_BACKUP) : hc_foot(hc_cfgov_count(path) > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN));
     }
     if (v.bsel >= 0 && v.bsel < v.bn && v.bl[v.bsel].dir) {
         return strcmp(v.bl[v.bsel].name, "..") ? hc_foot(HCF_BR_DIR) : hc_foot(HCF_BR_PLAIN);
@@ -444,6 +446,7 @@ uint32_t g_bci_gen;
 int g_bci_res;
 CfwInfo g_bcw;
 int g_bcw_res;
+bool g_bcw_apponly;                                              // the .cfw/.ue2 holds an application and no bitstream (T292 P2)
 int g_bcw_origin;
 char g_bcw_mver[24];                                  // T254: a large .cor's manifest version, "" for a .cfw/.ue2
 MediaInfo g_mi;
@@ -479,6 +482,7 @@ static void probe_full(const char *path)
     CorSource *s = open_src(path);
     g_bci_res = COR_ERR_IO;                                            // this row is no .cor: the .cor reading of the last row does not stay valid for it
     g_bcw_res = s ? cfw_probe(*s, CFW_IDCODE_XC7A50T, g_bcw) : CFW_ERR_IO;
+    g_bcw_apponly = g_bcw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, g_bcw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
     g_bcw_origin = COR_ORIGIN_TRX;
     g_bcw_mver[0] = 0;
     if (s && g_bcw_res == CFW_OK && g_bcw.from_cor) {                 // T137 D1: who made this .cor
@@ -505,10 +509,17 @@ static void probe_cor(const char *path)
     }
     CorSource *s = open_src(path);
     g_bcw_res = CFW_ERR_IO;
+    g_bcw_apponly = false;
     g_bci_res = s ? cor_probe(*s, g_bci) : COR_ERR_IO;
     delete s;
     g_bci_for = hc_nav().bsel;
     g_bci_gen = hc_nav().gen;
+}
+
+static bool sel_apponly(const char *path)
+{
+    probe_full(path);
+    return g_bcw_apponly;
 }
 
 void hc_browse_probe(HcBrowseProbe *p)
@@ -634,6 +645,19 @@ static void panel_full(HcPanel *p, const char *path)
 {
     char t[96];
     probe_full(path);
+    if (g_bcw_apponly) {
+        for (int i = 0; i < 7; i++) {
+            p->kv_vis[i] = false;
+        }
+        p->msg_vis = false;
+        p->err_vis = true;
+        cell(&p->title, "An application only, no bitstream", HCT_INK);
+        char az[24];
+        ui_size_text(az, sizeof(az), g_bcw.app_len);
+        snprintf(t, sizeof(t), "A patch for a vendor firmware\n(%s application)\nP writes a .txp for a core of the menu", az);
+        cell(&p->err, t, HCT_OK);
+        return;
+    }
     bool usable = g_bcw_res == CFW_OK;
     for (int i = 0; i < 7; i++) {
         p->kv_vis[i] = usable;
@@ -1230,7 +1254,8 @@ int dump_cores(char *out, int cap)
     o.add("  head|%s|%s\n", h, tone_name(ht));
     for (int i = 0; i < hc_cm_lines(); i++) {
         int tone;
-        const char *l = hc_cm_line(i, &tone);
+        char fl[HC_CM_LINE + 8];
+        const char *l = hc_cm_flat(i, &tone, fl, sizeof(fl));
         o.add("  line %d|%s|%s\n", i, l, tone_name(tone));
     }
     int mt;
