@@ -98,6 +98,91 @@ Scenario: S7 our own cores are unaffected
 ```
 Proof: board.
 
+### D8 scenarios (boot behaviour Auto / Last / Menu, issue #294)
+
+```gherkin
+Scenario: S8 Auto starts the default entry with its auto config
+  Given boot behaviour Auto and a default entry with the auto config "x"
+  When  the board is powered on (D9: "Starting" 1.5 s, no key held)
+  Then  the entry starts with config "x"
+```
+Proof: host unit test (start choice, `test_directboot`; config choice, `test_hostcore`), board.
+
+```gherkin
+Scenario: S9 Auto without an auto config starts plain
+  Given boot behaviour Auto and a default entry with no auto config
+  Then  it starts with no config; with no default entry the menu comes up with the note "No auto core is set"
+```
+Proof: host unit test.
+
+```gherkin
+Scenario: S10 Last starts the core started last, with its config
+  Given boot behaviour Last, and the host recorded entry E with config "y" when E was started (menu, RETURN, RIGHT overlay, network)
+  When  the board is powered on
+  Then  E starts with config "y" (also when E has another auto config; also "no config" when that was chosen)
+  And   boot.cfg is written at a start only when the record differs from what it holds
+```
+Proof: host unit tests (`test_bootcfg` record round trip, `test_hostcore` record at a start and no write for an equal one), board.
+
+```gherkin
+Scenario: S11 Last or Auto starts a stock core through the one-shot record and the power cycle
+  Given boot behaviour Auto or Last and the core to start is a stock core
+  Then  the start is D7's (one-shot record, ESP32 power cycle), as S1
+```
+Proof: S1's board proof (the start sequence is the one the direct phase already ran); unit test of the choice.
+
+```gherkin
+Scenario: S12 Last with a core that is gone starts the menu
+  Given boot behaviour Last and the recorded core is not an entry of the menu any more (or none was recorded yet)
+  Then  the menu comes up with the note "Last core: none yet or no longer in the menu"; nothing starts
+```
+Proof: host unit test, menu simulator picture.
+
+```gherkin
+Scenario: S13 Menu brings up the boot menu
+  Given boot behaviour Menu
+  When  the board is powered on
+  Then  D9 runs first ("Starting" only when a core starts: here the menu comes up at once), no countdown line, nothing starts by itself however long the menu waits
+```
+Proof: host unit test (`test_directboot`), menu simulator picture (no countdown line).
+
+```gherkin
+Scenario: S14 RETURN on a row with an auto config starts with it
+  Given the boot menu, the row of an entry whose auto config is "x"
+  When  RETURN is pressed on the row (or the network starts the entry)
+  Then  the entry starts with config "x"; an entry without an auto config starts plain
+```
+Proof: host unit test (`test_hostcore`, the config an entry start takes), emulator.
+
+```gherkin
+Scenario: S15 RIGHT's overlay has "No config" for a plain start
+  Given the configs overlay of an entry
+  Then  its first row is "No config" (before: "Plain start"); RETURN on it starts the entry with no config, whatever its auto config is
+```
+Proof: host unit test (`test_cfgov`, `test_txp_host`), menu simulator picture.
+
+```gherkin
+Scenario: S16 an old boot.cfg is read
+  Given a boot.cfg with direct=1 (and countdown, autostart_s), or direct=0, and no boot= line
+  Then  it reads as Auto (direct=1) or Menu (direct=0); countdown and autostart_s are ignored; no boot.cfg at all or one with no direct= line reads as Auto (the old default)
+```
+Proof: host unit test (`test_bootcfg`).
+
+```gherkin
+Scenario: S17 a downgraded host still reads the file
+  Given the new host wrote boot.cfg
+  Then  it holds boot=, the last= line (when one is recorded), direct=1 for Auto and Last and direct=0 for Menu, and countdown=0; no autostart_s line
+```
+Proof: host unit test (`test_bootcfg`).
+
+```gherkin
+Scenario: S18 F8 shows one row "Boot behaviour" and REST has one field
+  Given the host settings page (F8)
+  Then  one row "Boot behaviour" with the value Auto, Last or Menu replaces Direct boot, Autostart from menu and Autostart delay; RETURN or RIGHT cycles forward, LEFT back
+  And   REST: `set.boot` cycles the value, `settings.boot` sets it by name (auto, last, menu) and reads it back; `set.direct`, `set.auto`, `set.secs_*`, `settings.direct/auto/secs` and the web page's countdown are gone; the bug report line is "Boot behaviour"
+```
+Proof: host unit tests (`test_hostapi`, `test_hostcore`, `test_report`), menu simulator pictures of the three values.
+
 ## §3 The decision
 
 - **D1** (Alex 2026-12-10, point 2) The **boot ROM** does the fast start: it reads a fast-start record from a fixed flash place,
