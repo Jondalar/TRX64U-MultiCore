@@ -147,6 +147,11 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
 - **D12 (Alex, 2026-12-07, translated: "So known issue, and open an issue as a bug for 0.3.1").** F1's last symptom (a `.d71` after a
   `.d64` lists its directory only after a reset and a reload of the ROMs, board 12-07) ships in 0.3.0 as a known issue (release notes:
   reset after changing a `.d64` for a `.d71`). The fix is planned for 0.3.1: issue #278 (labels bug, core, 0.3.1).
+- **D13 (Alex, 2026-12-10): the drive reset of F1's fix goes into every Commodore core with a drive, one line in each core's own app.**
+  F1's cause (§5, 2026-12-10): a reset from the menu does not reach a drive left in a program's own code, because the drive is frozen
+  while the menu holds the machine. VC-20, C264 and C64 SuperCPU have the same hold and freeze. Asked: (A) one call of
+  `CbmDrive::machine_reset()` in each core's own app (`cores/<id>/app/lib`), as in the C128; (B) one generic `drive.*` operation called
+  by the menu's reset, which grows `coreapp/cores/cbm1541.cc` and needs a D24 ledger line. Alex: "A ja".
 - **F1 (board 2026-12-06, Alex, `c128_1205.cor`):** Ultima IV Gold (.d71) does not even list its directory on the emulated 1571.
 - **F2 (board 2026-12-06, Alex; #251, 0x444454: "abnormally slow ... definitely not 1571 speed"):** Rogue-C128 loads for more than
   five minutes with the ROM set Standard (the 1571). Expected: burst speed (S4, S9).
