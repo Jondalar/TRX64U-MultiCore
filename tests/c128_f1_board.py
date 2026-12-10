@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T170 F1 (#278) board test: a reset from the C128 core's menu resets drive A, so the .d71 mounted after a .d64 lists its directory.
 
-    tests/c128_f1_board.py [--host 192.0.2.189] [--core 192.0.2.44] [--dir /SD/C128/t170f1] [--running] [--stay]
+    tests/c128_f1_board.py [--host 192.0.2.189] [--core 192.0.2.44] [--dir /SD/C128/t170f1] [--running] [--stay] [--cor /SD/cores/c128.cor]
 
 --host is the host menu's address (LAN), --core the C128 core application's (it has WiFi only); the defaults are placeholders.
 
@@ -134,6 +134,7 @@ def main():
     ap.add_argument("--dir", default="/SD/C128/t170f1")
     ap.add_argument("--running", action="store_true")
     ap.add_argument("--stay", action="store_true")
+    ap.add_argument("--cor", default="/SD/cores/c128.cor")   # a test build elsewhere: its core folder (ui.token) is beside it
     a = ap.parse_args()
     tmp = tempfile.mkdtemp(prefix="c128f1_")
     ok = True
@@ -153,8 +154,8 @@ def main():
             print("FAIL the host menu does not answer on %s" % a.host)
             return 1
         host = Board(a.host, open(tok).read().strip())
-        host.intent({"do": "open", "target": "browse:/SD/cores"})
-        host.intent({"do": "select", "item": "fs:c128.cor"})
+        host.intent({"do": "open", "target": "browse:" + os.path.dirname(a.cor)})
+        host.intent({"do": "select", "item": "fs:" + os.path.basename(a.cor)})
         host.intent({"do": "key", "key": "s"})
         for _ in range(30):
             time.sleep(3)
@@ -162,12 +163,14 @@ def main():
                 break
         time.sleep(8)                                           # the C128's boot attempt
     tok = os.path.join(tmp, "core.token")
-    if hello(a.core) != "core" or not ftp_get(a.core, "/SD/cores/c128/ui.token", tok):
+    if hello(a.core) != "core" or not ftp_get(a.core, a.cor[:-4] + "/ui.token", tok):
         print("FAIL the C128 core does not answer on %s" % a.core)
         return 1
     core = Board(a.core, open(tok).read().strip())
     close_menu(core)
-    print("drive A:", json.loads(core.req("GET", "/v1/state/hw.drive_a")[1]).get("value"))
+    drv = json.loads(core.req("GET", "/v1/state/hw.drive_a")[1]).get("value")
+    print("drive A:", drv)
+    check("drive A is the 1571 (its ROM in the core folder's roms/)", drv == "1571")
 
     core.req("PUT", "/v1/drives/a:mount?image=%s/t170a.d64&mode=readwrite" % a.dir)
     n, now = load_dir(core)
@@ -195,14 +198,17 @@ def main():
     print("\n".join("     | " + l for l in listing.splitlines() if l.strip() and not l.startswith(";")))
     check("the loaded directory is the .d71's", "t170 d71" in listing and "hello71" in listing)
     if not a.stay:
-        core.intent({"do": "open", "target": "F8"})
-        items = [i.get("id", "") for i in core.ui().get("items", [])]
-        ret = [i for i in items if "return_to_host" in i]
-        if ret:
-            core.intent({"do": "select", "item": ret[0]})
-            r = core.intent({"do": "activate", "item": ret[0]})
-            if r.get("q"):
-                core.intent({"do": "answer", "q": r["q"], "choice": "yes"})
+        try:                                    # the core app leaves while it answers: a timeout here is the way back, not a failure
+            core.intent({"do": "open", "target": "F8"})
+            items = [i.get("id", "") for i in core.ui().get("items", [])]
+            ret = [i for i in items if "return_to_host" in i]
+            if ret:
+                core.intent({"do": "select", "item": ret[0]})
+                r = core.intent({"do": "activate", "item": ret[0]})
+                if r.get("q"):
+                    core.intent({"do": "answer", "q": r["q"], "choice": "yes"})
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
         for _ in range(20):
             time.sleep(3)
             if hello(a.host) == "host":

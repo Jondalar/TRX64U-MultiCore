@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8-D11 merged; F2-F4 board pass 12-07; F1 (#278) fix built (D13: C128, VC-20, C264, SCPU), board run open
+Open (one line, as in the TODO table): D8-D11 merged; F2-F4 board pass 12-07; F1 (#278) fixed (D13: C128, VC-20, C264, SCPU), board S10 pass 12-10
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
@@ -392,3 +392,15 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     `CA_GROUP=c64scpu CA_UNITS=c64scpu`: `test_c64scpu: 393 checks, 0 failed`.
   - Each block: a mounted `.d64`, the menu's stop (`stop(true)`), `boot_cold_reset`: a reset-register write with bit 0 set while the machine is held and stopped,
     the register back at 6, no ROM written to the drive again; with `set_reset_with_c64(false)` no pulse. Not run: the RISC-V builds, the board.
+- **F1 (#278), 2026-12-10, board run of S10 (coordinator, by script).** `c128.cor` of pipeline run 48552294948 (branch `t170-f1-d71`, artifact
+  `deliver-c128`) put on the board as `/SD/test/c128_f1.cor`, beside the person's `/SD/cores/c128.cor`, which stays untouched. Its core folder
+  `/SD/test/c128_f1/` had no `1571.rom` at first: drive A came up as a 1541, the C128 fell back to slow serial and the script's edge count
+  failed (`FAIL d64 directory (80 SRQ edges ...)`) - a setup error, not the fix. With `1571.rom` copied there from `/SD/cores/c128/roms/`:
+  `tests/c128_f1_board.py --cor /SD/test/c128_f1.cor` (started from the host):
+  `PASS drive A is the 1571`, `PASS d64 directory (1648 SRQ edges, bus ACDS,)`,
+  `PASS setup: drive A runs a program's code, LOAD"$",8 hangs (16 SRQ edges, bus .C.S,)`,
+  `PASS .d71 directory after a reset from the menu (1648 SRQ edges, bus ACDS,)`, `PASS the loaded directory is the .d71's`
+  (`0 "t170 d71" bb 2a` / `1 "hello71" prg` / `1327 blocks free.`), `host menu: back`, `PASS`. The unfixed core gave 0 SRQ edges at that step.
+  The script got `--cor` (a test build elsewhere, its token beside it), a check that drive A is the 1571, and takes the core app's leave during
+  the return to the host as the way back, not as an error. S10 proven; S11 (VC-20, C264, SuperCPU) rests on the unit tests, as decided.
+
