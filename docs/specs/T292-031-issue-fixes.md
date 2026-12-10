@@ -9,7 +9,7 @@ through them"). D1, D2 decided; P3 and P4 need no decision.
 **Depends on:** T180 D2, D5 (the drive slot "Drive A"); T271 (the `.txp`); T148 (the core folder); T192 D24 (no per-core code).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 D2 decided; nothing built
+Open (one line, as in the TODO table): P1 P4 merged 12-10 (#296), S6 board pass; P2 P3 built (t292-host), D3 built (t292-coreapp), CI queued
 
 ---
 
