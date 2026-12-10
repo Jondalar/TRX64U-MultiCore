@@ -238,3 +238,9 @@ RISC-V printf ignores (the whole name would have been drawn on the board): cut b
 a core folder like one with a `.cor` or `.cfw` (D4); manual 8.x quotes the shortened second delete question. `tests/hostapp/run.sh` rc 0,
 `test_coremaint: 0 failed`.
 
+**UX review again (2026-12-10), PASS.** Image of run 48650519181 (`776444a1`), ue2emu at 480p, 720p, 1080p: the app-only foot "P make patch", the pick list
+with versions, the D5 form (opens on the first invalid field, "(not yet)" with the reason, RETURN refused there, editor round trip), "Patch written", the
+written `.txp` extracted from the SD image passes `tools/txp_pack.py check` (lower-case hex), the Config overlay offers it ("c_prkl 1.2.1s2p30 [Patch]",
+"1 patch"); P on a full file packs a .cor as before; Cores and ROMs with 36 cores ("1-17 of 40" ... "27-40 of 40", DEL offered) and 70 cores ("64 of 71 cores
+read - delete is off", no DEL), the `.ue2` in cores/ never offered (D4). Low findings left for later: the result pages repeat "any key returns" in the panel;
+at 480p a "missing kernal.bin, char.bin" cell and the app-only panel title are cut with an ellipsis.
