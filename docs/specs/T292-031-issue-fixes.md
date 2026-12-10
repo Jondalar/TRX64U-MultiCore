@@ -125,3 +125,9 @@ type). S6: needs coordinator: board.
 `host_key ff29cc74` = the board's host) written over `/SD/cores/atari800.cor` (sha256 `85f3b2b3cf486760...`, read back and compared);
 `greataxe-v1.13-atarimax.car` (CAR type 75, 1,048,592 bytes) in `/SD/Atari800/`. Alex (translated): "ok, Great Axe looks good." S6 passes.
 
+**UX review of P1 (2026-12-10, ux-specialist, images of run 48578452716 in ue2emu, 480p/720p/1080p): PASS.** VC-20 Home "Drive 8:", F5 Drive Bus ID 9
+gives "Drive 9:" at once and 8 again "Drive 8:"; a 61-character `.d64` at bus 9 is cut in the middle at 480p with the label intact; the drive title
+"Drive 9"; the eject toast "Drive 9: ejected"; C128 and C264 at bus 9 "Drive 9:"; S2: CPC "A:"/"B:" and Atari "D1:".."D4:" unchanged. Not rendered:
+the SuperCPU (the installed ue2emu refuses `[round]` in `cores/c64scpu/app/ue2emu.toml`, an emulator version gap). Found, older than this change: the
+library's mount foot "Mount Disk: <file>" does not name the drive (a question for Alex).
+
