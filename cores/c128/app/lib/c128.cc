@@ -1328,7 +1328,7 @@ static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS] 
 };
 
 static const MediaSlot media[] = {
-    { "Drive A:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64,.d81,.d71,.g71", "Mount Disk",
+    { "Drive {Drive Bus ID}:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64,.d81,.d71,.g71", "Mount Disk",
       "Create blank D64,Create blank G64,Create blank D81,Create blank D71,Create blank G71",
       "Save Disk as D64,Save Disk as G64,Save Disk as D71,Save Disk as G71,Reset Drive" },
 };
