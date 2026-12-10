@@ -280,3 +280,23 @@ Found on the board:
   power as the menu start does; the persistent record stays).
 - **T284.** The large cores' copies of the host top (`cores/*/mono/host/top.v`) have no gate. A large core built from `host/top.v` keeps `BLING_LED` silent until its
   application writes 0xB1 to `U2P_IO_BASE + 0x9FF`; no core application does that today.
+
+### 5.12 D9 step 1 (host application)
+Built (host application only; no gateware, `host/bootrom/` unchanged):
+- `host_core.cc` `hc_start_sequence`: a stock core (`cfw_vendor`) started by the direct boot goes the menu's way: start file, `legacy_fast_oneshot` (one-shot record + ESP32 power cycle), and
+  only when that returns the old jump. The host writes no persistent record any more (`legacy_fast_arm` is called with `FSR_ONESHOT` only). Own cores start as before.
+- `hostui.cc` `direct_phase`: the key window is 1.5 s (`DIRECT_KEY_WINDOW_MS`); `bling_led_enable()` is called before it (the flag `bling_on` is set, the menu's later enable is skipped).
+- Loop guard (`legacy_fast_failed`, `directboot.cc` rule `DB_FASTFAIL`, note "Fast start failed - menu", the only new text): at the start of `direct_phase` the host looks for a failed fast
+  start of this boot, (a) an unused one-shot record is still in the flash (`faststart_oneshot_pending`: magic, kind, used word 0xFFFFFFFF; the CRC and ranges are not checked, a record the boot ROM
+  refused is still there), or (b) the boot ROM's DDR2 marker `FS_MARK0 == 0 && FS_MARK1 == ~0x54535446` (the bitstream did not come up, the FPGA fell back to the host); the marker is cleared
+  by the read. Then no start: the menu with the note, no countdown, a STARTLOG line, and the record is cleared by `legacy_fast_clear` at the end of `direct_phase` as before. A menu start is a
+  person's action and has no guard.
+- DDR2 0xFF40-0xFF47: read from the code, grep over `host`, `tools`, `ci`, `cores/common`, `coreapp` finds only `bootrom.c` (and its generated image) using them, no address computed from a base; the application's blocks in that area are the guard blocks at
+  0xFF60-0xFFFF (`guard.h`). A reload of the FPGA without a power-off (JPROGRAM, a flash dump) is read as a failed fast start once (5.11): one menu start, then clean.
+- Units: `test_directboot` (rule and text), `test_faststart` (`faststart_oneshot_pending`), `test_hostcore` (direct start of a `.cfw` and of a `.cor` with origin backup: one-shot + power cycle, no persistent arm).
+
+Not built yet:
+- D8's setting (Auto / Last / Menu replacing Direct boot and Autostart from menu with its delay): `boot.cfg` `direct=` and the menu countdown stay as they are.
+- The boot ROM still accepts a persistent record (to go with the next gateware run); a persistent record left by an older host is cleared at the next visit of `direct_phase`.
+- The measurement code (`startrec`, the key-sample counters) stays.
+- The key window also runs with direct boot off (1.5 s before the menu); no text changed.

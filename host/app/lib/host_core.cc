@@ -644,9 +644,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290: a stock firmware (.cfw) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285). A direct start
-        // (boot.cfg) leaves a persistent record for the next power-on and goes on as always; a menu start arms a one-shot record and has the ESP32 cycle the
-        // power (nothing returns when that works). Whatever else starts leaves no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 D5/D7/D9: a stock firmware (.cfw, or a .cor made from one) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285).
+        // Menu start and direct start alike write the start file, arm a one-shot record and have the ESP32 cycle the power (nothing returns when that works); when the record
+        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Whatever else starts leaves
+        // no record behind. Before the flash lock: the record and the application file are flash writes.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
         bool start_file_done = false;
         auto write_start_file = [&]() {
@@ -665,16 +666,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         };
         if (cfw_vendor(plan.info)) {
             const char *fw = "";
-            if (direct) {
-                if (!legacy_fast_arm(plan, FSR_PERSISTENT, &fw, h.progress, h.ctx)) {
-                    legacy_fast_clear();
-                    if (g_plat.log) {
-                        char ln[200];
-                        snprintf(ln, sizeof(ln), "[host] fast start not armed: %s", fw);
-                        g_plat.log(ln);
-                    }
-                }
-            } else if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+            if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
                 if (g_plat.log) {
                     char ln[200];
                     snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);

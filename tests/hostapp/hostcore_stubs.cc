@@ -135,6 +135,7 @@ bool legacy_fast_arm(const LegacyPlan &, int kind, const char **why, core_progre
     return stub_fast_arm_ok;
 }
 void legacy_fast_clear(void) { stub_fast_clear_calls++; }
+bool legacy_fast_failed(void) { return false; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *)
 {
     stub_calls.push_back("fast_oneshot");

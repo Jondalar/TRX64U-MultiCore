@@ -45,6 +45,10 @@ int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max
 bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx);
 // Removes the record (nothing is erased when there is none).
 void legacy_fast_clear(void);
+
+// T290 D9: true when a fast start failed at this boot: an unused one-shot record is still in the flash (the boot ROM refused it), or the boot ROM's DDR2 marker says the
+// bitstream copy did not come up and the FPGA fell back to this host. The marker is cleared by the call; the record is not (the caller clears it with legacy_fast_clear).
+bool legacy_fast_failed(void);
 // A menu start: arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 

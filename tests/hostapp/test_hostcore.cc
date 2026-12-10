@@ -378,24 +378,22 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|av_core|before_jump full|legacy_jump");
 
-    // T290: a stock firmware (.cfw): the direct start arms a persistent record before the lock and goes on as always; the menu start arms a one-shot and asks for the
-    // power cycle (nothing after it when it goes out), and starts from here when it cannot; a large .cor and a partial core leave no record
+    // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
+    // here when it cannot; the host writes no persistent record; a large .cor and a partial core leave no record
     stub_fast_arm_ok = true;
-    stub_fast_cycle = false;
+    stub_fast_cycle = true;
     stub_fast_clear_calls = 0;
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
-    CHECK(stub_fast_clear_calls == 0);
-    stub_fast_arm_ok = false;                                         // not armed: a stale record is removed, the start goes on
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump") && !has(r.calls, "persistent"));
+    stub_fast_cycle = false;                                          // the power cycle cannot go out: the old start
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
-    CHECK(stub_fast_clear_calls == 1);
-    stub_fast_arm_ok = true;
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_cycle = true;
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot");
     CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
-    stub_fast_cycle = false;                                          // the power cycle cannot go out: the old start
+    stub_fast_cycle = false;
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_clear_calls = 0;
@@ -403,8 +401,11 @@ static void start_sequence()
     CHECK(!has(r.calls, "fast_") && stub_fast_clear_calls == 1);
     // a .cor converted from or backed up as a stock firmware (commodore-121.cor) arms like a .cfw (T290 review of 65cb23d6c)
     stub_cor_origin = 2;                                              // COR_ORIGIN_BACKUP
+    stub_fast_cycle = true;
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_arm persistent|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "persistent"));
+    stub_fast_cycle = false;
     stub_cor_origin = 0;
 
     // D13: the lock for a firmware, never for a partial core (menu and direct)

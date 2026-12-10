@@ -223,6 +223,18 @@ static void t_record(void)
     CHECK(faststart_parse(rec, n, &g, &used) == FS_OK && !used);
     memset(rec + FSR_OFF_USED, 0, 4);
     CHECK(faststart_parse(rec, n, &g, &used) == FS_USED && used);
+    // T290 D9 guard: an unused one-shot is still there (the boot ROM refused it) - also with a bad CRC; a used one, a persistent one and no record are not
+    n = faststart_encode(o, rec, sizeof(rec));
+    CHECK(faststart_oneshot_pending(rec, n));
+    rec[16] ^= 1;
+    CHECK(faststart_oneshot_pending(rec, n));
+    rec[16] ^= 1;
+    memset(rec + FSR_OFF_USED, 0, 4);
+    CHECK(!faststart_oneshot_pending(rec, n));
+    n = faststart_encode(f, rec, sizeof(rec));
+    CHECK(!faststart_oneshot_pending(rec, n));
+    memset(rec, 0xFF, sizeof(rec));
+    CHECK(!faststart_oneshot_pending(rec, sizeof(rec)) && !faststart_oneshot_pending(rec, 10));
     // a persistent record ignores the used word (the boot ROM never programs it)
     n = faststart_encode(f, rec, sizeof(rec));
     memset(rec + FSR_OFF_USED, 0, 4);

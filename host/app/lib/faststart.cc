@@ -90,6 +90,11 @@ uint32_t faststart_encode(const FastStart &f, uint8_t *out, uint32_t cap)
     return FSR_HDR + f.hand_len;
 }
 
+bool faststart_oneshot_pending(const uint8_t *in, uint32_t n)
+{
+    return n >= FSR_HDR && le32(in) == FSR_MAGIC && in[5] == FSR_ONESHOT && le32(in + FSR_OFF_USED) == 0xFFFFFFFFu;
+}
+
 FsResult faststart_parse(const uint8_t *in, uint32_t n, FastStart *out, bool *used)
 {
     if (used) {

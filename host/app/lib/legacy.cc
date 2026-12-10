@@ -761,6 +761,26 @@ void legacy_fast_clear(void)
     }
 }
 
+// The boot ROM's marker of a fast start (host/bootrom/bootrom.c FS_MARK0 / FS_MARK1, DDR2 0xFF40 / 0xFF44): after a fast start that fell back to this host it holds
+// FS_MARK0 = 0 and FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47.
+#define FSR_MARK_VALUE 0x54535446u
+bool legacy_fast_failed(void)
+{
+    volatile uint32_t *m = (volatile uint32_t *)0x0000FF40u;
+    bool bit_failed = m[0] == 0 && m[1] == ~FSR_MARK_VALUE;
+    if (bit_failed) {
+        m[1] = 0;
+    }
+    bool rec_failed = false;
+    Flash *fl = get_flash();
+    static uint8_t rec[FSR_MAX];
+    if (fl && fw_read_faststart(fl, rec, sizeof(rec))) {
+        rec_failed = faststart_oneshot_pending(rec, sizeof(rec));
+    }
+    printf("[host] fast start: record unused %d, marker %d\n", rec_failed, bit_failed);
+    return bit_failed || rec_failed;
+}
+
 // A menu start: the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
 // (T290 P5). Returns only when it did not happen (the record is cleared again): the caller goes on with legacy_jump.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx)
