@@ -33,4 +33,45 @@ static inline void media_label(const CoreCtx *c, const MediaSlot &m, char *out, 
     out[o] = 0;
 }
 
+// T292 D3: the status after a file action names the slot it fills. The slot is the one whose `mount` or `replace` label is the action's label, or the
+// action's label up to a space ("Mount Disk" for "Mount Disk Read Only"); exactly one slot, else none. Writes "<label> to <shown name>" (a trailing ':' of the
+// name dropped); a label that already holds the shown name ("Mount D1:", "Mount DF0") or no such slot leaves "<label>" as it is.
+static inline void media_action_label(const CoreCtx *c, const char *label, char *out, size_t n)
+{
+    snprintf(out, n, "%s", label ? label : "");
+    if (!c || !c->desc || !label) {
+        return;
+    }
+    const MediaSlot *hit = 0;
+    int nhit = 0;
+    for (int i = 0; i < c->desc->nmedia; i++) {
+        const MediaSlot &m = c->desc->media[i];
+        bool is = false;
+        for (int k = 0; k < 2; k++) {
+            const char *t = k ? m.replace : m.mount;
+            size_t tl = t ? strlen(t) : 0;
+            if (tl && !strncmp(label, t, tl) && (label[tl] == 0 || label[tl] == ' ')) {
+                is = true;
+            }
+        }
+        if (is) {
+            hit = &m;
+            nhit++;
+        }
+    }
+    if (nhit != 1) {
+        return;
+    }
+    char nm[80];
+    media_label(c, *hit, nm, sizeof(nm));
+    size_t l = strlen(nm);
+    if (l && nm[l - 1] == ':') {
+        nm[--l] = 0;
+    }
+    if (!l || strstr(label, nm)) {
+        return;
+    }
+    snprintf(out, n, "%s to %s", label, nm);
+}
+
 #endif

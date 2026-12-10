@@ -3196,8 +3196,9 @@ MenuCtl::Result MenuCtl::run_action_inner(const FileAction &a, const char *file,
             fm_.last_dir[sl - src] = 0;
         }
     }
-    char s[200];
-    snprintf(s, sizeof(s), "%s: %s", a.label, slash ? slash + 1 : file);
+    char s[200], lb[120];
+    media_action_label(c_, a.label, lb, sizeof(lb));                      // T292 D3: "Mount Disk to Drive 9"
+    snprintf(s, sizeof(s), "%s: %s", lb, slash ? slash + 1 : file);
     set_status(s, false);
     chooser_ = false;
     return menu_action_closes(c_, a) ? R_CLOSE : R_REDRAW;
