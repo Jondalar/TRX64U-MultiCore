@@ -365,5 +365,7 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
   (`7bda6b905`). The record half of the guard sector was blank before (`ffff…` at 0x21F800).
 - Alex tested it on the board: "Klappt" (it works), then "Ab nach integration damit" (off to integration with it). Asked later which
   scenarios, Alex (translated): "I did S1 already, S3 too." **S1 pass** (auto boot of 1.2.1 with the keyboard lit, Alex's run on this
-  build) and **S3 pass** (key held while "Starting" shows: the menu), both board 2026-12-10 by Alex. S6 open. D8 (Auto/Last/Menu) is
-  not built; S1 ran with today's direct boot, the D8 setting is not part of it.
+  build) and **S3 pass** (key held while "Starting" shows: the menu), both board 2026-12-10 by Alex. **S6 pass** (Alex, asked whether
+  1.2.1's picture after the fast start looked normal - HDMI steady, border in place: "Ich finde ja", I think so). His photo of the same
+  session shows the host menu of the flashed build: "app 0.3.0-dev+7bda6b90", "host 0.3.0-dev+7bda6b90 / FF29CC74" (the host entry
+  `host-ff29cc7413d32634` of run 48517123826). D8 (Auto/Last/Menu) is not built; S1 ran with today's direct boot.
