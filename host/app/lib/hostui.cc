@@ -4420,7 +4420,7 @@ static bool try_load_cfg(void)
 // through the same code as the countdown's, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
 // scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
-#define DIRECT_KEY_WINDOW_MS  1500      // Q4: the keys are taken for this long from the start of the decision
+#define DIRECT_KEY_WINDOW_MS  1500      // Q4, T290 D9: the keys are taken for this long once the start line is up
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
 static bool direct_ask_pending;          // T271 D20: the default is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once (as the countdown does), so the question is asked
@@ -4544,13 +4544,16 @@ static void direct_phase(void)
     in.dstate = DD_OK;
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
     bool text = directboot_decide(in) == DB_START;
+    uint32_t t_text = now_ms();
     if (text) {
         hc_picture_start(true, 0, 0);
         direct_video_done = true;
         uint32_t ms = ovtext_start_line(cfg.e[cfg.def].name);
         STARTLOG("direct boot: text line up (%u ms to write it)", (unsigned)ms);
+        t_text = now_ms();
     }
-    while (now_ms() - t_begin < DIRECT_KEY_WINDOW_MS && !menukeys_cbm() && !menukeys_fire()) {
+    // T290 D9: the key window runs from the moment the start line is up, for DIRECT_KEY_WINDOW_MS; with nothing to start (the menu comes anyway) there is no window
+    while (text && now_ms() - t_text < DIRECT_KEY_WINDOW_MS && !menukeys_cbm() && !menukeys_fire()) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
