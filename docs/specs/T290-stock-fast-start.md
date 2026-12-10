@@ -363,6 +363,7 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
 - Flashed with `flash_t290.sh` (bitstream at 0, application at 0x220000, guard sector 0x21F000 erased, the recovery slot part of the block
   0x210000 unchanged), rc 0: the full host bitstream `core-null-d3a289501794d5c1/null_full.bit` and `hostapp.app` of run 48517123826
   (`7bda6b905`). The record half of the guard sector was blank before (`ffff…` at 0x21F800).
-- Alex tested it on the board: "Klappt" (it works), then "Ab nach integration damit" (off to integration with it). He named no scenario;
-  S1, S3 (a key held while "Starting" shows, after this build) and S6 stay open until a run of each is recorded. D8 (Auto/Last/Menu) is
-  not built.
+- Alex tested it on the board: "Klappt" (it works), then "Ab nach integration damit" (off to integration with it). Asked later which
+  scenarios, Alex (translated): "I did S1 already, S3 too." **S1 pass** (auto boot of 1.2.1 with the keyboard lit, Alex's run on this
+  build) and **S3 pass** (key held while "Starting" shows: the menu), both board 2026-12-10 by Alex. S6 open. D8 (Auto/Last/Menu) is
+  not built; S1 ran with today's direct boot, the D8 setting is not part of it.
