@@ -127,6 +127,9 @@ Proof: board.
   its delay (Alex 2026-12-10, translated: "Autostart from menu can go then! There are only these 3 options").
   Tracked as issue #294 (Alex, 2026-12-10, milestone label 0.3.1): the F8 row "Boot Behaviour" with the three choices; Auto boots the
   core and the config set to Auto; Last needs a flag that records the last core; no timer-triggered boot from the menu.
+  Alex, the same day (translated): "Also .. when a core has a config and it is marked 'auto', it is always started with the auto config,
+  please." A core entry with a default ("auto") config starts with that config every time: Auto, Last and RETURN on its row in the boot
+  menu. This replaces T198 D1/D8's "RETURN on the row stays a plain start"; RIGHT (the configs overlay) still picks another config.
 - **D9** (Alex 2026-12-10, translated: "Now that we know we have to start the bitstream through the ESP32 power cycle, booting should
   be: read the boot.cfg settings, then the keyboard check and show 'starting' for 1.5 s, then start the core with fastboot or the
   menu." - "And slower is ok, today it is 8-11 seconds depending on the medium. For an auto boot to 1.2.1 ... so without the direct
