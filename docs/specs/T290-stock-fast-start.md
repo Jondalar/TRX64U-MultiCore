@@ -40,12 +40,12 @@ host's `BLING_KEYB` edge recorder; JPROGRAM at a set time after power-on):
 ## §2 Scenarios — what proves it is solved
 
 ```gherkin
-Scenario: S1 direct start of a stock core detects the keyboard
-  Given boot.cfg direct=1 with a stock .cor (Commodore 1.2.1) as the default, its flash copy written
+Scenario: S1 auto boot of a stock core detects the keyboard
+  Given boot behaviour Auto (or Last) with a stock .cor (Commodore 1.2.1) as the core to start
   When  the board is powered on (switch or ESP32 power cycle)
-  Then  with no record yet, the host arms the persistent record and triggers the ESP32 power cycle (D7); with the record, the boot ROM starts the stock firmware
+  Then  the host shows "Starting" for 1.5 s, arms the one-shot record and triggers the ESP32 power cycle (D9)
   And   the stock firmware runs, the LED Lighting category lists the keyboard (not "LED Strip (if installed)"), the rainbow runs
-  And   its gateware is configured at most 1.5 s after the power-on that starts it (boundary-scan log)
+  And   its gateware is configured at most 1.5 s after the power cycle's power-on (boundary-scan log)
 ```
 Proof: board; REST read of the stock firmware's LED category after an ESP32 power cycle, the bscan timing log, Alex's eye once.
 
@@ -61,8 +61,8 @@ Proof: board, REST.
 ```gherkin
 Scenario: S3 the menu stays reachable
   Given S1's configuration
-  When  C= or fire on port 1 is held at power-on
-  Then  the host menu comes up; no fast start
+  When  C= or fire on port 1 is held while "Starting" shows
+  Then  the host menu comes up; no power cycle, no fast start
 ```
 Proof: board (Alex holds the key once).
 
@@ -120,11 +120,18 @@ Proof: board.
   that finds no record arms the persistent record and triggers the ESP32 power cycle as the menu start does (no old-way start of a stock
   core any more); the power-ons after it are started by the boot ROM from the persistent record, without the host application. The
   persistent record stays (Alex 2026-12-10, translated: "I did not strike the fast boot"). Our own cores are not touched.
+  The persistent part is superseded by D9.
 - **D8** (Alex 2026-12-10, translated: "We extend the spec: boot behaviour (auto/last/menu). Auto: fast boot of the 'A' core. Last: the
   last booted core. Menu: start the boot menu.") The host gets one boot-behaviour setting with three values: **Auto** fast-boots the
   default core, **Last** the core started last, **Menu** brings up the boot menu. They replace Direct boot, Autostart from menu and
-  its delay (Alex 2026-12-10, translated: "Autostart from menu can go then! There are only these 3 options"). Which cores the fast
-  boot covers is being designed with Alex.
+  its delay (Alex 2026-12-10, translated: "Autostart from menu can go then! There are only these 3 options").
+- **D9** (Alex 2026-12-10, translated: "Now that we know we have to start the bitstream through the ESP32 power cycle, booting should
+  be: read the boot.cfg settings, then the keyboard check and show 'starting' for 1.5 s, then start the core with fastboot or the
+  menu." - "And slower is ok, today it is 8-11 seconds depending on the medium. For an auto boot to 1.2.1 ... so without the direct
+  boot hack with the speed.") **Boot order:** every power-on runs the host application first: it reads `boot.cfg`, shows "Starting"
+  for 1.5 s and checks the keys (C=, fire on port 1), then brings up the menu (Menu, or a key held) or starts the core (Auto, Last).
+  A stock core starts through the one-shot record and the ESP32 power cycle (D5, D7); our own cores start as today, without a power
+  cycle (D7: "this concerns only Commodore cores"). **The persistent record goes**: the boot ROM starts a core only from a one-shot.
 
 ## §4 Deliberately out
 
