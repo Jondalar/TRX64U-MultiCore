@@ -120,7 +120,7 @@ Scenario: S10 Last starts the core started last, with its config
   Given boot behaviour Last, and the host recorded entry E with config "y" when E was started (menu, RETURN, RIGHT overlay, network)
   When  the board is powered on
   Then  E starts with config "y" (also when E has another auto config; also "no config" when that was chosen)
-  And   boot.cfg is written at a start only when the record differs from what it holds
+  And   Flash:/trx/boot.state is written at a start only when the record differs from what it holds; boot.cfg is not touched
 ```
 Proof: host unit tests (`test_bootcfg` record round trip, `test_hostcore` record at a start and no write for an equal one), board.
 
@@ -163,15 +163,16 @@ Proof: host unit test (`test_cfgov`, `test_txp_host`), menu simulator picture.
 
 ```gherkin
 Scenario: S16 an old boot.cfg is read
-  Given a boot.cfg with direct=1 (and countdown, autostart_s), or direct=0, and no boot= line
+  Given a boot.cfg with direct=1 (and countdown, autostart_s), or direct=0, and no boot.state
   Then  it reads as Auto (direct=1) or Menu (direct=0); countdown and autostart_s are ignored; no boot.cfg at all or one with no direct= line reads as Auto (the old default)
 ```
 Proof: host unit test (`test_bootcfg`).
 
 ```gherkin
 Scenario: S17 a downgraded host still reads the file
-  Given the new host wrote boot.cfg
-  Then  it holds boot=, the last= line (when one is recorded), direct=1 for Auto and Last and direct=0 for Menu, and countdown=0; no autostart_s line
+  Given the new host wrote boot.cfg and boot.state
+  Then  boot.cfg holds direct=1 for Auto and Last and direct=0 for Menu, and countdown=0; no autostart_s, boot= or last= line; boot.state holds boot= and the last= line (when one is recorded)
+  And   a core application that rewrites boot.cfg (also one built before this change, which drops what it does not know) leaves boot.state, so Last and its record survive
 ```
 Proof: host unit test (`test_bootcfg`).
 
@@ -501,3 +502,13 @@ Branch `t290-d8-boot-behaviour`. D8 has no timer-triggered start from the menu, 
   - `emu_t135_direct.sh` S6/S7: read against the code, no change needed (decision text, `boot=menu` / `direct=0` read back, row order Boot behaviour first). `emu/uihost.py`: the `/v1/countdown` form must now answer 404. `emu/cfg_web.py`, `emu/parity_walk.py`, `emu_host.sh`: comments only.
   - The coordinator runs: `emu_t271_auto.sh`, `emu_t135_direct.sh` (S6, S7), `emu/uihost.py`, `emu/parity_walk.py` with a tip ELF as `--old`.
 - **Manual pictures** (the coordinator shoots them in the emulator; none drawn by hand): `img/host-settings.png` (row "Direct boot on", help text of the old row; the caption in 08 and 10 says "ten rows"), `img/host-compact-576-settings.png` (same). Every boot menu picture still shows the old subtitle "Pick a core. The auto entry starts when the countdown ends." and the footer "any key stops the countdown": `img/host-boot-menu.png`, `img/first-start-boot-menu.png`, `img/host-menu-empty.png`, `img/host-compact-480-menu.png`, `img/host-compact-800-menu.png`. `img/host-edit-menu.png` shows "Countdown and direct boot: F8." in its subtitle (now "Boot behaviour: F8."). `img/host-settings-autostart.png` is removed: nothing referenced it.
+
+### 5.17 D8: review fixes (boot.state, notes, walk, manual)
+
+Branch `t290-d8-boot-behaviour`. Findings of the review, all in the branch; nothing pushed.
+- **boot.state** (design fix): a core application built before this change rewrites boot.cfg through its own `BootCfg` (`libguard.cc` `LibGuard::write`) and drops `boot=` and `last=`; the pinned trx64u/trx64uk `.cor` applications are such applications, so Last would have fallen back to Auto. `boot=` and `last=` moved out of boot.cfg into `/Flash/trx/boot.state` (the folder of `host.cfg`, `txp.cfg`, `ui.token`), written only by the host, only when its text differs from what was last read or written, through `hostfs_save` (it reads the file back; the host's file code has no atomic rename). Format, text, two lines: `boot=auto|last|menu`, and `last=<path>|<config>` once a core was started. boot.cfg keeps `direct=` (1 Auto and Last, 0 Menu) and `countdown=0`, and `bootcfg_parse` reads no `boot=` or `last=` any more. With no boot.state (first start after the update, downgrade and upgrade) `direct=` decides and boot.state is written at the next change; a boot.state that contradicts `direct=` (menu against not menu: an older host changed the row) loses, its `last=` is kept (`bootstate_apply`). A start now writes boot.state only (`hc_last_record`); a change of the behaviour writes boot.cfg (`direct=`) and boot.state. `HcPlatform` has two optional hooks `state_load` and `state_save`. The installer writes `direct=1` and no `boot=`. Bug report and picture key: the report's settings text carries the two boot.state lines; the picture key covers boot.cfg and `boot=` (not `last=`).
+- **Notes**: `DB_NOCFG` shows "boot.cfg could not be read - menu" (`directboot_has_note`, no late start); under Last the notes of the file rules read "Last core: ..." (`directboot_text(r, boot)`).
+- **Recorded config**: a rename or delete of a config is followed by the config Last starts with (`hc_last_follow`, called from `follow_default`); "Boot safe graphics mode" records the core with its auto config.
+- **Scripts**: `emu_t271_auto.sh` leftover of the old three runs deleted; `emu_t135_direct.sh` patches `direct=` (no `boot=` line any more) and reads back `direct=0`; `parity.walk` `settings-ftp-toggled` takes five `key down` (the emulator ELF is the board build, `HOSTAPP_FLASH_LOCK` 0: rows Boot behaviour, Picture, Analogue out, A/V colour, WiFi, FTP; the Protect row exists in the render bench and the menu simulator only).
+- **Manual**: 4.6.2 and 7.3.5 (a power-on start asks nothing, a web start asks as RETURN does), 4.7.2 (note of rule 1, "Last core:"), 4.8.3, 8.1.6, 8.2.3, 8.9 (new 8.9.6), 2.4.6, 10 (report); README step 6 and 7.
+- **Tests** (Mac, `nice -n 15`, one run each): `test_bootcfg` "all ok" (state round trip, a state against `direct=`, a core application's rewrite), `test_directboot` "directboot: ok" (NOCFG text and note, Last wording), `test_hostcore` "943 passed, 0 failed" (boot.state written only on change, a failed state save, an old core application's rewrite, no state, safe start, follow), `test_cfgov` "57 checks, 0 failed", `test_libguard` "146 checks, 0 failed", `test_startfile` "147 checks, 0 failed", render bench "2678 checks, 0 failed". Not run: all emulator scripts, the RISC-V build.

@@ -37,7 +37,7 @@ The host applies every change at once. The note shows the result in the place of
 | `Cores and ROMs` | `open` | none | 8.7 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
-8.1.6 The host stores the boot behaviour (8.2) in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
@@ -51,7 +51,7 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.2 `Auto` starts the auto core (the row with the tag `auto`, 6.2) with its auto config, if it has one. `Last` starts the core that was started last, with the config it was started with. `Menu` brings up the boot menu and nothing starts until you choose. There is no autostart from the menu and no delay any more.
 
-8.2.3 The host records the core that is started (from the menu, from a config list, by the service or at power-on) in `boot.cfg`, and writes the file only when the record differs from the one stored. If that core is no longer in the menu, `Last` shows the menu with the note `Last core: none yet or no longer in the menu`.
+8.2.3 The host records the core that is started (from the menu, from a config list, by the service or at power-on) in `Flash:/trx/boot.state` (8.9.6), and writes the file only when the record differs from the one stored. If that core is no longer in the menu, `Last` shows the menu with the note `Last core: none yet or no longer in the menu`.
 
 8.2.4 The note reads `Boot behaviour Auto: the auto core starts at power-on`, `Boot behaviour Last: the core started last starts at power-on` or `Boot behaviour Menu: the boot menu comes up at power-on`.
 
@@ -228,16 +228,23 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | Line | Meaning | Default |
 |---|---|---|
 | `# TRX64 boot menu` | Comment. The host writes it | |
-| `boot=<auto\|last\|menu>` | The boot behaviour (8.2). A file without the line reads from `direct=` (1 is `auto`, 0 is `menu`; no `direct=` line is `auto`) | `auto` |
-| `last=<path>\|<config>` | The core started last and its config (empty = none), written by the host when it differs. The path must be an entry of the menu | none |
 | `countdown=0` | Written as 0 for a host of an earlier version, never read. The old `countdown=` and `autostart_s=` values are ignored | |
-| `direct=<0\|1>` | Written for a host of an earlier version (1 for `auto` and `last`, 0 for `menu`); read only when there is no `boot=` line | |
+| `direct=<0\|1>` | The boot behaviour as far as boot.cfg tells it: 1 for `auto` and `last`, 0 for `menu`. No `direct=` line is `auto`. The host writes the line for a core application and a host of an earlier version, and reads it when there is no `boot.state` (8.9.6) | `1` |
 | `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
 | `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 6.1.3); it is read only when it is a valid config name (4.11.1) | |
 
 8.9.3 The menu holds up to 32 `core=` lines. A name holds up to 47 characters and no `|`.
+
+8.9.6 `Flash:/trx/boot.state` holds the two values that a core application must not lose: a core application rewrites `boot.cfg` from what it knows, and a core application of an earlier version drops every line it does not know. Only the host writes `boot.state`, and only when its text changes. Lines:
+
+| Line | Meaning |
+|---|---|
+| `boot=<auto\|last\|menu>` | The boot behaviour (8.2) |
+| `last=<path>\|<config>` | The core started last and its config (empty = none). The path must be an entry of the menu. The line is missing until a core was started |
+
+Without `boot.state` (the first start after an update, or after a downgrade and an upgrade) the host takes the behaviour from `direct=` in `boot.cfg` (1 is `Auto`, 0 is `Menu`) and writes `boot.state` at the next change. If `boot.state` says `Menu` and `direct=` is 1, or the other way round (a host of an earlier version changed the row), `direct=` wins and `last=` is kept.
 
 8.9.4 The host reads the file once at the start. You can edit it over FTP (7.2) when the host application does not run.
 

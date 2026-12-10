@@ -137,7 +137,7 @@ void startrec_decide(const DirectIn &in, DbReason why)
     }
     put("input: cfg %d, boot %s, cores %d, target %d, marker %d, C= %d, fire %d, target file %d\n", in.cfg_loaded, bootcfg_boot_name(in.boot), in.n, in.target,
         in.marker, in.key_cbm, in.key_fire, (int)in.dstate);
-    put("t=%6u ms decision: %s%s\n", (unsigned)t, why == DB_START ? "START the core" : directboot_text(why),
+    put("t=%6u ms decision: %s%s\n", (unsigned)t, why == DB_START ? "START the core" : directboot_text(why, in.boot),
         why == DB_START ? "" : " (the menu waits)");
     if (why == DB_START) {
         g_reserve = 0;

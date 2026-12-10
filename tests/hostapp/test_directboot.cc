@@ -115,6 +115,11 @@ int main()
     // no boot.cfg: today's menu, which keeps trying to read it
     in = base(); in.cfg_loaded = false;
     CHECK(directboot_decide(in) == DB_NOCFG);
+    CHECK(!strcmp(directboot_text(DB_NOCFG), "boot.cfg could not be read - menu"));
+    for (int r = DB_START; r <= DB_FASTFAIL; r++) {                              // the menu shows a note for exactly the reasons the person did not cause
+        bool note = r == DB_NOCFG || r == DB_NODEFAULT || r == DB_NOLAST || r == DB_MISSING || r == DB_CHANGED || r == DB_REFUSED || r == DB_FASTFAIL;
+        CHECK(directboot_has_note((DbReason)r) == note);
+    }
     // issue #69: C= or fire held while boot.cfg is not readable (yet): the menu
     in = base(); in.cfg_loaded = false; in.key_fire = true;
     CHECK(directboot_decide(in) == DB_KEY_FIRE);
@@ -162,6 +167,11 @@ int main()
         l.target = -1;
         CHECK(directboot_decide(l) == DB_NOLAST && !directboot_needs_file(l) && strstr(directboot_text(DB_NOLAST), "Last core"));
         CHECK(directboot_decide(base()) == DB_START);
+        // the notes of the file rules name the behaviour in force: under Last "Last core", under Auto "Auto core"
+        static const DbReason file_rules[] = { DB_MISSING, DB_CHANGED, DB_REFUSED, DB_ASK };
+        for (DbReason r : file_rules) {
+            CHECK(!strncmp(directboot_text(r, BOOT_LAST), "Last core: ", 11) && !strncmp(directboot_text(r, BOOT_AUTO), "Auto core: ", 11) && !strncmp(directboot_text(r), "Auto core: ", 11));
+        }
         DirectIn a = base();
         a.target = -1;
         CHECK(directboot_decide(a) == DB_NODEFAULT);                                  // Auto without a default keeps its own note

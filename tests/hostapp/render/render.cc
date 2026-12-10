@@ -349,7 +349,7 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);                                              // 6 rows: F is row 5, off the 5-row window
     CHECK(has("F|0.1|changed"));
-    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: direct boot on; T224 D1: RIGHT configs on every non-full row
+    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(2);
@@ -793,12 +793,18 @@ static void areas(void)
     hostui_test_init(eight);
     area("F1 menu: UP on the first row", hostui_test_key(KEY_UP), 0);
     {   // T290 D8: nothing starts from the menu by itself: in every boot behaviour (and with the old countdown= line) the menu page has no countdown line
-        for (const char *line : { "boot=auto\n", "boot=last\n", "boot=menu\ndirect=0\n", "direct=0\ncountdown=5\n" }) {
-            std::string cfgt = std::string(line) + eight;
+        for (const char *line : { "direct=1\n", "direct=1\n+boot=last\n", "direct=0\n+boot=menu\n", "direct=0\ncountdown=5\n" }) {
+            std::string cfgt = line;
+            const char *plus = strchr(line, '+');                              // "<boot.cfg lines>+<boot.state text>"
+            g_state_set = plus != 0;
+            g_state_txt = plus ? plus + 1 : "";
+            if (plus) cfgt.resize(plus - line);
+            cfgt += eight;
             hostui_test_init(cfgt.c_str());
             printf("D8 %s: countdown line %d\n", line, has("countdown") ? 1 : 0);
             CHECK(!has("countdown"));
         }
+        g_state_set = false;
         hostui_test_init(eight);
     }
     { std::string off = std::string("direct=0\n") + eight; hostui_test_init(off.c_str()); }
@@ -1518,6 +1524,7 @@ static void scenarios_t139(const char *out)
     // ---- S5: the settings page
     CHECK(!strcmp(hostui_test_nav_name(4), "Settings"));
     fresh_video(VID_SYS_PAL50, -1);
+    g_state_set = false;
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
     hostui_test_key(KEY_F8);
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
@@ -1525,21 +1532,21 @@ static void scenarios_t139(const char *out)
     hostui_test_settings(se, sizeof(se));
     CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
-    g_saves = 0;
+    g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
-    CHECK(g_saves == 1 && strstr(g_last_save, "boot=last\n") && strstr(g_last_save, "direct=1\n") && strstr(g_last_save, "countdown=0\n"));
+    CHECK(g_saves == 1 && g_state_saves == 1 && g_state_txt == "boot=last\n" && !strstr(g_last_save, "boot=") && strstr(g_last_save, "direct=1\n") && strstr(g_last_save, "countdown=0\n"));
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Boot behaviour=Last|") && !strstr(se, "Autostart"));
     hostui_test_key(KEY_RIGHT);                                          // Last -> Menu
-    CHECK(strstr(g_last_save, "boot=menu\n") && strstr(g_last_save, "direct=0\n") && !strstr(g_last_save, "autostart_s"));
+    CHECK(g_state_txt == "boot=menu\n" && strstr(g_last_save, "direct=0\n") && !strstr(g_last_save, "autostart_s"));
     hostui_test_key(KEY_RETURN);                                         // Menu -> Auto
-    CHECK(strstr(g_last_save, "boot=auto\n"));
+    CHECK(g_state_txt == "boot=auto\n");
     hostui_test_key(KEY_LEFT);                                           // Auto -> Menu, back
-    CHECK(strstr(g_last_save, "boot=menu\n"));
+    CHECK(g_state_txt == "boot=menu\n");
     hostui_test_key(KEY_LEFT);
-    CHECK(strstr(g_last_save, "boot=last\n"));
+    CHECK(g_state_txt == "boot=last\n");
     hostui_test_key(KEY_LEFT);
-    CHECK(strstr(g_last_save, "boot=auto\n"));
+    CHECK(g_state_txt == "boot=auto\n");
     // the picture rows
     fresh_video(VID_SYS_PAL50, -1);
     g_vid_sys = g_vid_hdmi = -1;

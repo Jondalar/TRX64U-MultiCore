@@ -327,6 +327,38 @@ HcPlatform g_plat;
 int g_pic_sys = VID_SYS_PAL50;                  // what the picture is set to now (the screen's mirror of hostvideo's state)
 int g_pic_hdmi = -1;                            // -1: the screen was asked and nobody chose
 char g_text[BOOT_MAX * 260 + 128];
+char g_state[BOOTSTATE_MAX];                  // T290 D8: boot.state as last read or written ("" = none known to be on the flash)
+
+// T290 D8: the behaviour and the last record come from boot.state when it agrees with boot.cfg's direct=, otherwise direct= decides (bootstate_apply).
+void state_read()
+{
+    g_state[0] = 0;
+    char t[BOOTSTATE_MAX];
+    int n = g_plat.state_load ? g_plat.state_load(t, (int)sizeof(t) - 1) : -1;
+    if (n >= 0) {
+        t[n] = 0;
+        bootstate_apply(&g_cfg, t);
+        snprintf(g_state, sizeof(g_state), "%s", t);
+    }
+}
+
+// boot.state is written only when its text differs from what is on the flash: a change of the entries or of the picture touches boot.cfg alone.
+bool state_write()
+{
+    char t[BOOTSTATE_MAX];
+    int n = bootstate_format(&g_cfg, t, sizeof(t), true);
+    if (n < 0 || !g_plat.state_save) {
+        return n >= 0;
+    }
+    if (!strcmp(t, g_state)) {
+        return true;
+    }
+    if (!g_plat.state_save(t, n)) {
+        return false;
+    }
+    snprintf(g_state, sizeof(g_state), "%s", t);
+    return true;
+}
 
 void changed()
 {
@@ -353,6 +385,7 @@ void hc_cfg_clear(void)
     bootcfg_init(&g_cfg);
     g_loaded = false;
     g_edited = false;
+    g_state[0] = 0;
 }
 
 void hc_cfg_reset(const char *text)
@@ -361,6 +394,7 @@ void hc_cfg_reset(const char *text)
     if (text) {
         bootcfg_parse(&g_cfg, text);
     }
+    state_read();
     g_loaded = true;
 }
 
@@ -372,7 +406,7 @@ int hc_cfg_save(void)
     if (n < 0 || !g_plat.cfg_save || !g_plat.cfg_save(g_text, n)) {
         return HCR_SAVE_FAILED;
     }
-    return HCR_OK;
+    return state_write() ? HCR_OK : HCR_SAVE_FAILED;
 }
 
 bool hc_cfg_readback_ok(int i)
@@ -399,6 +433,7 @@ bool hc_cfg_try_load(int *save)
     }
     g_text[n] = 0;
     bootcfg_parse(&g_cfg, g_text);
+    state_read();
     g_loaded = true;
     changed();
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);       // T265 P4: the stored A/V port setting goes to the host (its power-on value is RGB, Auto)
@@ -432,6 +467,14 @@ int hc_entry_defcfg(int i, const char *name)
         return HCR_REFUSED;
     }
     return hc_cfg_save();
+}
+
+void hc_last_follow(const char *from, const char *to)
+{
+    if (g_cfg.last_path[0] && g_cfg.last_cfg[0] && !strcmp(g_cfg.last_cfg, from) && strlen(to) <= CONFIG_NAME_MAX) {
+        snprintf(g_cfg.last_cfg, sizeof(g_cfg.last_cfg), "%s", to);
+        state_write();
+    }
 }
 
 static char g_start_cfg[CONFIG_NAME_MAX + 1];
@@ -505,12 +548,11 @@ int hc_boot_cycle(int dir)
     return hc_boot_set((g_cfg.boot + (dir < 0 ? BOOT_BEHAVIOURS - 1 : 1)) % BOOT_BEHAVIOURS);
 }
 
-// T290 D8: written only when the record differs from what boot.cfg holds (flash wear); a path that is no entry of the menu is not recorded.
+// T290 D8: written only when the record differs from what boot.state holds (flash wear); a path that is no entry of the menu is not recorded.
 static void hc_last_record(const char *path, const char *cfgname)
 {
     if (bootcfg_set_last(&g_cfg, path, cfgname)) {
-        hc_cfg_save();
-        g_edited = false;
+        state_write();                                                  // boot.state only: boot.cfg does not hold the record
     }
 }
 
@@ -601,6 +643,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     snprintf(reccfg, sizeof(reccfg), "%s", cfgname);            // T290 D8: what boot behaviour Last starts with ("@<file>" for a patch: cfgname is cleared below)
     const bool safe = g_start_safe;                             // T224 D2: the same, for "Boot safe graphics mode"
     g_start_safe = false;
+    if (safe) {                                                 // T290 D8: safe mode is a one-off: Last records the core with its auto config, as a start by Auto does
+        int ei = hc_in_menu(e.path);
+        snprintf(reccfg, sizeof(reccfg), "%s", ei >= 0 ? g_cfg.e[ei].defcfg : "");
+    }
     StartGuard guard;
     if (!guard.own) {
         return HC_START_BUSY;
@@ -986,14 +1032,14 @@ void hc_lazy_mark(int i)
     }
 }
 
-// T223 D2: only the rows on screen are read; the default and the selected row always are (the power-on start and the selected row wait for them).
+// T223 D2: only the rows on screen are read; the default and the selected row are read first.
 static int g_win_first = 0, g_win_n = BOOT_MAX;
 void hc_lazy_window(int first, int n) { g_win_first = first; g_win_n = n; }
 
 int hc_lazy_next(int sel_hint)
 {
     if (g_cfg.def >= 0 && g_cfg.def < g_cfg.n && g_pend[g_cfg.def]) {
-        return g_cfg.def;                              // the default first: the power-on start waits for nothing else
+        return g_cfg.def;                              // the default first: nothing else is looked at before it
     }
     if (sel_hint >= 0 && sel_hint < g_cfg.n && g_pend[sel_hint]) {
         return sel_hint;

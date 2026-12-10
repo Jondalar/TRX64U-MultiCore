@@ -1,12 +1,10 @@
 // The boot menu file Flash:/boot.cfg (T84): the boot behaviour, default entry and the cores the user added.
 //
-//   boot=auto              T290 D8: what a power-on does (the host app, "Starting" 1.5 s, then): auto starts the default entry, last the core
-//                          started last (last=), menu brings up the boot menu. Nothing starts from the menu by itself. A file without the line
-//                          reads from direct= (1 = auto, otherwise menu); a file with neither reads auto.
-//   last=<path>|<config>   T290 D8: the core started last and the config it started with ("" = none); written by the host when it differs.
-//   direct=1               kept for a host from before T290 D8 that reads the file after a downgrade: 1 for auto and last, 0 for menu. Read only
-//                          when there is no boot= line.
-//   countdown=0            kept for the same reason; always written as 0, never read.
+//   direct=1               T290 D8: 1 for the boot behaviours Auto and Last, 0 for Menu. This is all boot.cfg says about the behaviour: the file is rewritten by core
+//                          applications through their own BootCfg (libguard.cc), and one built before T290 D8 drops lines it does not know. boot= and last= live in
+//                          Flash:/trx/boot.state (bootstate_*), a file only the host writes. Without boot.state (the first start after the update, or after a
+//                          downgrade and an upgrade), or when it contradicts direct= (a host from before changed the row), direct= decides: 1 = Auto, 0 = Menu.
+//   countdown=0            kept for an older host and an old core application; always written as 0, never read.
 //   default=0              index of the default entry, -1 = none
 //   video=<system>,<hdmi>,<av>  the picture: system 0 PAL / 1 NTSC, hdmi 0 576p/480p, 1 720p, 2 1080p,
 //                          3 800x600, 4 1024x768, 5 1280x1024. Missing or -1 = ask the screen (T105). av (T265 P4, D9; T259 P5): the A/V port,
@@ -98,7 +96,15 @@ static inline int bootcfg_text_av(const char *text)
     return bootcfg_av_field(c2 && (!nl || c2 < nl) ? c2 : 0);
 }
 int  bootcfg_format(const BootCfg *c, char *out, int max);   // length, -1 if it does not fit
-int  bootcfg_format_ex(const BootCfg *c, char *out, int max, bool with_last);   // with_last false: without the `last=` line (the menu picture's key does not change when a core starts)
+// T290 D8: Flash:/trx/boot.state, written only by the host, only when its text changes: `boot=auto|last|menu` and `last=<path>|<config>` (the line only when a core was recorded).
+//   with_last false: without the `last=` line (the menu picture's key does not change when a core starts).
+#define BOOTSTATE_DIR  "/Flash/trx"
+#define BOOTSTATE_FILE "boot.state"
+#define BOOTSTATE_PATH BOOTSTATE_DIR "/" BOOTSTATE_FILE
+#define BOOTSTATE_MAX  256
+int  bootstate_format(const BootCfg *c, char *out, int max, bool with_last);
+// Applies the text of boot.state to a BootCfg parsed from boot.cfg: the behaviour when it agrees with direct= (menu against not menu), the last record whenever it parses.
+void bootstate_apply(BootCfg *c, const char *text);
 bool bootcfg_add(BootCfg *c, const char *name, const char *path, const char *hash, unsigned size = 0, unsigned mtime = 0, unsigned hdr = 0);
 void bootcfg_remove(BootCfg *c, int i);
 // T139: a new display name for entry i; order, default and everything else of the entry stay. False (nothing changed) for a bad index, an

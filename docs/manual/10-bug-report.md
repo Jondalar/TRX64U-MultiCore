@@ -50,7 +50,7 @@ report reads `clock not set`. The host never replaces an older report.
 | Header | `TRX64 bug report (host app)`, the date |
 | Versions | Host application and build date, host key of the bitstream, board, core (`none running`) |
 | Network and storage | Network state and address, SD card, USB, the media text |
-| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, `Library attempt under way`, then the stored settings (the text of `boot.cfg`) |
+| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, `Library attempt under way`, then the stored settings (the text of `boot.cfg`, then the two lines of `boot.state`: `boot=` and `last=`) |
 | Boot menu | One line per entry: index, `(auto)`, name, path and state; then size and SHA-256 as stored when the entry was added |
 | Start log | The text of `startlog.txt` on the SD card (the last starts and what the host saw), or `(no startlog.txt on the SD card)` |
 | Log | The last lines that the host application printed: up to 200 lines or 16 KB, whichever is smaller |

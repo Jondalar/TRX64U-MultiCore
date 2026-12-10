@@ -95,6 +95,11 @@ void follow_default(const char *from, const char *to)
             hc_entry_defcfg(i, to);
         }
     }
+    int li = bootcfg_last_index(&c);                     // T290 D8: Last starts the core with the config it was recorded with: that one follows too
+    char d[200];
+    if (li >= 0 && config_core_dir(c.e[li].path, d, sizeof(d)) && !strcmp(d, g_ov.dir)) {
+        hc_last_follow(from, to);
+    }
 }
 }
 

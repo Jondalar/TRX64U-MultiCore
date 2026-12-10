@@ -70,7 +70,7 @@ HcJob *hc_rename_job(const HcFlowEnv &flow, const HcRenameEnv &re, int entry);
 
 // The argument of the old web page's picture command (web.video): set just before the intent is queued.
 void hc_ui_web_arg(int a);
-void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = plain)
+void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = the entry's auto config)
 bool hc_ui_remote_ask(void);                      // true while a remote client's command (web.start) runs: the question it raises times out (D19a)
 
 // What one input leaves for the screen to do.

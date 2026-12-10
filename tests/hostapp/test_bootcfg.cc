@@ -113,7 +113,7 @@ int main()
         CHECK(w.lib_attempt == 99);
     }
 
-    // T290 D8 S16: a boot.cfg from before boot= reads from direct=; countdown= and autostart_s= are ignored
+    // T290 D8 S16: boot.cfg tells the behaviour by direct= alone; countdown= and autostart_s= are ignored, and boot= / last= lines in it are not read (they live in boot.state)
     {
         BootCfg o;
         bootcfg_parse(&o, "# TRX64 boot menu\ncountdown=7\nautostart_s=9\ndirect=1\ndefault=1\nvideo=1,2\n"
@@ -123,34 +123,48 @@ int main()
         CHECK(o.boot == BOOT_MENU);
         bootcfg_parse(&o, "countdown=0\ndirect=1\n");
         CHECK(o.boot == BOOT_AUTO);
-        bootcfg_parse(&o, "direct=0\nboot=last\n");                                     // boot= wins over direct=, in either order
-        CHECK(o.boot == BOOT_LAST);
-        bootcfg_parse(&o, "boot=menu\ndirect=1\n");
-        CHECK(o.boot == BOOT_MENU);
-        bootcfg_parse(&o, "boot=bogus\ndirect=0\n");                                    // an unknown value is no boot= line
-        CHECK(o.boot == BOOT_MENU);
+        bootcfg_parse(&o, "direct=0\nboot=last\nlast=/SD/b.cor|x\n");                  // boot.cfg is not where boot= and last= live
+        CHECK(o.boot == BOOT_MENU && !o.last_path[0]);
     }
-    // T290 D8 S17: what is written for a host from before boot=: direct=1 for Auto and Last, direct=0 for Menu, countdown=0, no autostart_s
+    // T290 D8 S17: boot.cfg holds direct=1 for Auto and Last, direct=0 for Menu, countdown=0, no autostart_s, and neither boot= nor last=; boot.state holds those
     {
         BootCfg o, r;
         bootcfg_init(&o);
         char t1[4096], t2[4096];
         for (int b = 0; b < BOOT_BEHAVIOURS; b++) {
             CHECK(bootcfg_set_boot(&o, b) && bootcfg_format(&o, t1, sizeof(t1)) > 0);
-            CHECK(strstr(t1, "countdown=0\n") && !strstr(t1, "autostart_s") && strstr(t1, b == BOOT_MENU ? "direct=0\n" : "direct=1\n"));
-            CHECK(strstr(t1, b == BOOT_AUTO ? "boot=auto\n" : b == BOOT_LAST ? "boot=last\n" : "boot=menu\n"));
+            CHECK(strstr(t1, "countdown=0\n") && !strstr(t1, "autostart_s") && !strstr(t1, "boot=") && !strstr(t1, "last=") && strstr(t1, b == BOOT_MENU ? "direct=0\n" : "direct=1\n"));
+            CHECK(bootstate_format(&o, t2, sizeof(t2), true) > 0 && !strcmp(t2, b == BOOT_AUTO ? "boot=auto\n" : b == BOOT_LAST ? "boot=last\n" : "boot=menu\n"));
             bootcfg_parse(&r, t1);
-            CHECK(r.boot == b);
+            CHECK(r.boot == (b == BOOT_MENU ? BOOT_MENU : BOOT_AUTO));              // without boot.state: Last reads as Auto (direct= knows no more)
+            bootstate_apply(&r, t2);
+            CHECK(r.boot == b);                                                         // with it: the behaviour as written
         }
         CHECK(!bootcfg_set_boot(&o, 3) && !bootcfg_set_boot(&o, -1) && o.boot == BOOT_MENU);
         CHECK(!strcmp(bootcfg_boot_name(BOOT_AUTO), "Auto") && !strcmp(bootcfg_boot_name(BOOT_LAST), "Last") && !strcmp(bootcfg_boot_name(BOOT_MENU), "Menu"));
-        // parse -> format -> parse is identical, a last= record included
-        bootcfg_parse(&o, "boot=last\ndefault=1\nvideo=1,2\ncore=/SD/a.cor|Alpha|aa|10|99|0000abcd\ncore=/SD/b.cor|Beta|bb|20|98|00001234\nlast=/SD/b.cor|nice\n");
+        // boot.cfg -> boot.state -> back: Last and its record survive, and a rewrite of boot.cfg alone (a core application's) leaves them
+        bootcfg_parse(&o, "direct=1\ndefault=1\nvideo=1,2\ncore=/SD/a.cor|Alpha|aa|10|99|0000abcd\ncore=/SD/b.cor|Beta|bb|20|98|00001234\n");
+        bootstate_apply(&o, "boot=last\nlast=/SD/b.cor|nice\n");
         CHECK(o.boot == BOOT_LAST && !strcmp(o.last_path, "/SD/b.cor") && !strcmp(o.last_cfg, "nice") && bootcfg_last_index(&o) == 1);
-        CHECK(bootcfg_format(&o, t1, sizeof(t1)) > 0 && strstr(t1, "last=/SD/b.cor|nice\n"));
-        bootcfg_parse(&r, t1);
-        CHECK(bootcfg_format(&r, t2, sizeof(t2)) > 0 && !strcmp(t1, t2) && bootcfg_last_index(&r) == 1);
-        CHECK(bootcfg_format_ex(&r, t2, sizeof(t2), false) > 0 && !strstr(t2, "last="));
+        char st[BOOTSTATE_MAX];
+        CHECK(bootstate_format(&o, st, sizeof(st), true) > 0 && !strcmp(st, "boot=last\nlast=/SD/b.cor|nice\n"));
+        CHECK(bootstate_format(&o, t2, sizeof(t2), false) > 0 && !strstr(t2, "last="));
+        CHECK(bootcfg_format(&o, t1, sizeof(t1)) > 0);
+        bootcfg_parse(&r, t1);                                                          // the core application's round trip
+        CHECK(bootcfg_format(&r, t2, sizeof(t2)) > 0 && !strcmp(t1, t2));
+        bootstate_apply(&r, st);
+        CHECK(r.boot == BOOT_LAST && bootcfg_last_index(&r) == 1 && !strcmp(r.last_cfg, "nice"));
+        // boot.state against direct=: a state that contradicts it (a host from before changed the row) loses; the record is kept
+        bootcfg_parse(&r, "direct=0\ncore=/SD/b.cor|Beta|bb\n");
+        bootstate_apply(&r, "boot=last\nlast=/SD/b.cor|\n");
+        CHECK(r.boot == BOOT_MENU && bootcfg_last_index(&r) == 0);
+        bootcfg_parse(&r, "direct=1\n");
+        bootstate_apply(&r, "boot=menu\n");
+        CHECK(r.boot == BOOT_AUTO);
+        bootstate_apply(&r, "boot=bogus\nlast=nobar\nlast=/a|a/b\n");        // nonsense changes nothing but a refused config name
+        CHECK(r.boot == BOOT_AUTO && !r.last_cfg[0]);
+        bootstate_apply(&r, "");
+        CHECK(r.boot == BOOT_AUTO);
     }
     // T290 D8 S10, S12: the record of the core started last: only an entry's path, written only when it differs, a name that is not an entry is gone
     {
@@ -159,19 +173,21 @@ int main()
         CHECK(bootcfg_last_index(&o) == -1);                                             // nothing recorded: no core
         CHECK(bootcfg_add(&o, "A", "/SD/a.cor", "aa") && bootcfg_add(&o, "B", "/SD/b.cor", "bb"));
         char t1[1024];
-        CHECK(bootcfg_format(&o, t1, sizeof(t1)) > 0 && !strstr(t1, "last="));          // no record: no line
+        CHECK(bootstate_format(&o, t1, sizeof(t1), true) > 0 && !strstr(t1, "last="));  // no record: no line
         CHECK(bootcfg_set_last(&o, "/SD/b.cor", "x") && bootcfg_last_index(&o) == 1 && !strcmp(o.last_cfg, "x"));
         CHECK(!bootcfg_set_last(&o, "/SD/b.cor", "x"));                                  // the same record: nothing to write
         CHECK(bootcfg_set_last(&o, "/SD/b.cor", ""));                                    // the same core with no config is another record
-        CHECK(bootcfg_format(&o, t1, sizeof(t1)) > 0 && strstr(t1, "last=/SD/b.cor|\n"));
+        CHECK(bootstate_format(&o, t1, sizeof(t1), true) > 0 && strstr(t1, "last=/SD/b.cor|\n"));
         BootCfg r;
-        bootcfg_parse(&r, t1);
+        bootcfg_parse(&r, "core=/SD/a.cor|A|aa\ncore=/SD/b.cor|B|bb\n");
+        bootstate_apply(&r, t1);
         CHECK(bootcfg_last_index(&r) == 1 && !r.last_cfg[0]);                            // "no config" survives the file
         CHECK(!bootcfg_set_last(&o, "/SD/zzz.cor", "") && !bootcfg_set_last(&o, "", "") && !bootcfg_set_last(&o, "/a|b", "") && bootcfg_last_index(&o) == 1);   // not an entry, empty, '|'
         CHECK(bootcfg_set_last(&o, "/SD/a.cor", "@p.txp") && !strcmp(o.last_cfg, "@p.txp"));   // a patch is recorded as its name
         bootcfg_remove(&o, 0);                                                           // the recorded core leaves the menu: Last has no core
         CHECK(bootcfg_last_index(&o) == -1);
-        bootcfg_parse(&r, "last=/SD/c.cor|x\n");                                          // a record with no entries: no core
+        bootcfg_parse(&r, "");
+        bootstate_apply(&r, "last=/SD/c.cor|x\n");                                       // a record with no entries: no core
         CHECK(bootcfg_last_index(&r) == -1);
     }
     // T139: rename keeps order, default and every other field of the entry; refusals change nothing

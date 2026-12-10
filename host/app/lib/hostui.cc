@@ -869,6 +869,8 @@ static void cfg_after(int r) { hc_ui_cfg_after(r); }
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
 static int core_cfg_load(char *buf, int cap) { return hostfs_load(BOOTCFG_PATH, buf, cap); }
 static bool core_cfg_save(const char *text, int n) { return hostfs_save(BOOTCFG_DIR, BOOTCFG_FILE, text, n); }
+static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
+static bool core_state_save(const char *text, int n) { return hostfs_save(BOOTSTATE_DIR, BOOTSTATE_FILE, text, n); }
 static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); }       // the entries changed: an arm on one of them does not hold
 static void core_log(const char *line) { printf("%s\n", line); }
 static uint32_t core_now(void) { return now_ms(); }
@@ -882,7 +884,7 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
     *slash = 0;
     return hostfs_save(path, slash + 1, text, n);
 }
-static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file };
+static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -4125,6 +4127,12 @@ static void fill_snapshot(WebSnapshot *wp)
             }
             i = e + 1;
         }
+        char st[BOOTSTATE_MAX];                  // T290 D8: boot.state's lines too (behaviour, core started last), so a report shows what the host decides by
+        int sn = bootstate_format(&cfg, st, sizeof(st), true);
+        if (sn > 0 && o + sn < (int)sizeof(w.cfgtext)) {
+            memcpy(w.cfgtext + o, st, sn);
+            o += sn;
+        }
         w.cfgtext[o] = 0;
     }
     snprintf(w.host_key, sizeof(w.host_key), "%08x", (unsigned)cor_host_key);
@@ -4512,7 +4520,7 @@ static void direct_phase(void)
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
     slog_flush();                                                // on the SD card before the core is loaded
-    STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why),
+    STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
              in.cfg_loaded, bootcfg_boot_name(in.boot), in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
     if (why == DB_START) {
         printf("[host] direct boot: %s\n", cfg.e[direct_target].name);
@@ -4535,8 +4543,8 @@ static void direct_phase(void)
         if (why == DB_ASK) {
             direct_ask_pending = true;                         // the loop starts the core once the menu is up
         }
-        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT || why == DB_NOLAST || why == DB_FASTFAIL) {
-            set_note(directboot_text(why), HCT_WARN);
+        if (directboot_has_note(why)) {
+            set_note(directboot_text(why, cfg.boot), HCT_WARN);
         }
     }
     // T290: the menu is coming up: no fast-start record outlives this (a one-shot the boot ROM refused, or a persistent record an older host wrote; D9: this host writes none)
@@ -4558,7 +4566,15 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max) { return bootcfg_format_ex(&cfg, out, max, false); }
+static int snap_text(char *out, int max)      // boot.cfg and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
+{
+    int n = bootcfg_format(&cfg, out, max);
+    if (n < 0) {
+        return -1;
+    }
+    int m = bootstate_format(&cfg, out + n, max - n, false);
+    return m < 0 ? -1 : n + m;
+}
 
 static uint32_t snap_key_now(void)
 {

@@ -33,7 +33,7 @@ const HAction ACTIONS[] = {
     KEYS("web.default", "Make auto (web page)", -1, "entry", HAF_ROW, 0, -1, "the T106 page's default"),
     KEYS("web.video", "Picture (web page)", -1, 0, 0, 0, -1, "the T106 page's picture: the argument is the mode"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
-    KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row is the plain start)"),
+    KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
     KEYS("config.rename", "Rename the config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field"),
     KEYS("config.delete", "Delete the config", -1, 0, HAF_DESTRUCTIVE | HAF_FLOW, "Delete this config?", -1, "while the config list is open: the screen arms with DEL and deletes with the second DEL"),
     KEYS("config.default", "Make the auto config", -1, 0, 0, 0, -1, "while the config list is open: marks the config under the cursor as the entry's auto config, again clears it"),

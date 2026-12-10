@@ -41,20 +41,26 @@ bool directboot_needs_file(const DirectIn &in)
     return r == DB_START || r == DB_ASK;
 }
 
-const char *directboot_text(DbReason r)
+bool directboot_has_note(DbReason r)
 {
+    return r == DB_NOCFG || r == DB_NODEFAULT || r == DB_NOLAST || r == DB_MISSING || r == DB_CHANGED || r == DB_REFUSED || r == DB_FASTFAIL;
+}
+
+const char *directboot_text(DbReason r, int boot)
+{
+    bool last = boot == BOOT_LAST;
     switch (r) {
     case DB_RETURN: return "Menu requested by the core";
     case DB_KEY_CBM: return "Menu: C= was held";
     case DB_KEY_FIRE: return "Menu: fire on port 1 was held";
     case DB_OFF: return "Boot behaviour: Menu";
-    case DB_NOCFG: return "boot.cfg could not be read";
+    case DB_NOCFG: return "boot.cfg could not be read - menu";
     case DB_NODEFAULT: return "No auto core is set";
     case DB_NOLAST: return "Last core: none yet or no longer in the menu";
-    case DB_MISSING: return "Auto core: file missing";
-    case DB_CHANGED: return "Auto core: file changed (press R to check it)";
-    case DB_REFUSED: return "Auto core: refused (see its badge)";
-    case DB_ASK: return "Auto core: ESP32 question due, the menu asks it and starts the core";
+    case DB_MISSING: return last ? "Last core: file missing" : "Auto core: file missing";
+    case DB_CHANGED: return last ? "Last core: file changed (press R to check it)" : "Auto core: file changed (press R to check it)";
+    case DB_REFUSED: return last ? "Last core: refused (see its badge)" : "Auto core: refused (see its badge)";
+    case DB_ASK: return last ? "Last core: ESP32 question due, the menu asks it and starts the core" : "Auto core: ESP32 question due, the menu asks it and starts the core";
     case DB_FASTFAIL: return "Fast start failed - menu";
     default: return "";
     }

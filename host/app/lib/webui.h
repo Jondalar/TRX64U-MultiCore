@@ -53,7 +53,7 @@ enum WebGet { WEBGET_NONE = 0, WEBGET_STATUS, WEBGET_REPORT };
 struct WebCmd {
     WebCmdKind kind;
     int a, b;                               // video: unused, hdmi (-1 = from the screen); boot/remove/default: index
-    char config[33];                           // T198 S13: boot: the config to start the entry with ("" = plain)
+    char config[33];                           // T198 S13: boot: the config to start the entry with ("" = the entry's auto config, none: plain)
 };
 
 // The UI task's side.

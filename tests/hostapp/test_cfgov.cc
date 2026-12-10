@@ -53,10 +53,13 @@ static int g_saves;
 static int p_load(char *, int) { return -1; }
 static bool p_save(const char *t, int n) { g_saved.assign(t, n); g_saves++; return true; }
 static void p_changed(void) { }
+static std::string g_state = "boot=last\nlast=/SD/cores/amiga.cor|old\n";       // boot.state: the core started last, with the config "old"
+static int p_sload(char *b, int cap) { int n = (int)g_state.size() < cap ? (int)g_state.size() : cap; memcpy(b, g_state.data(), n); return n; }
+static bool p_ssave(const char *t, int n) { g_state.assign(t, n); return true; }
 
 int main()
 {
-    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0 };
+    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     Fake fk;
     hc_cfgov_io(&fk, &fk);
@@ -159,6 +162,7 @@ int main()
     CHECK(!hc_cfgov_rename("a/b") && !hc_cfgov_rename(""));
     CHECK(hc_cfgov_rename("Retro mix") && fk.files.count("/SD/cores/amiga/media/Retro mix.mnt") && !fk.files.count("/SD/cores/amiga/media/old.mnt"));
     CHECK(!strcmp(hc_cfg().e[0].defcfg, "Retro mix") && !strcmp(hc_cfgov_cur_name(), "Retro mix"));
+    CHECK(!strcmp(hc_cfg().last_cfg, "Retro mix") && g_state == "boot=last\nlast=/SD/cores/amiga.cor|Retro mix\n");   // T290 D8: the config Last starts with follows the rename too
 
     // S9: delete asks twice; another key between disarms; the default clears with the file
     CHECK(hc_cfgov_delete() == 1 && hc_cfgov().ask == 1 && fk.files.count("/SD/cores/amiga/media/Retro mix.mnt"));
@@ -167,6 +171,7 @@ int main()
     hc_cfgov_move(+1);
     CHECK(hc_cfgov_delete() == 1 && hc_cfgov_delete() == 2);
     CHECK(!fk.files.count("/SD/cores/amiga/media/Retro mix.mnt") && hc_cfgov().l.n == 4 && !hc_cfg().e[0].defcfg[0]);
+    CHECK(!hc_cfg().last_cfg[0] && g_state == "boot=last\nlast=/SD/cores/amiga.cor|\n");                      // ... and a delete clears it
     for (int i = 0; i < 9; i++) hc_cfgov_move(-1);
     CHECK(hc_cfgov_delete() == 0 && hc_cfgov().l.n == 4);                            // No config is not a config
 

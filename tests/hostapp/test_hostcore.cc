@@ -154,9 +154,28 @@ static bool p_save(const char *text, int n)
     return true;
 }
 static void p_changed() { g_changed++; }
+static std::string g_state_disk;           // what the board's Flash:/trx/boot.state holds
+static bool g_state_present, g_state_save_ok = true;
+static int g_state_saves;
+static int p_sload(char *buf, int cap)
+{
+    if (!g_state_present) return -1;
+    int n = (int)g_state_disk.size() < cap ? (int)g_state_disk.size() : cap;
+    memcpy(buf, g_state_disk.data(), n);
+    return n;
+}
+static bool p_ssave(const char *text, int n)
+{
+    g_state_saves++;
+    if (!g_state_save_ok) return false;
+    g_state_disk.assign(text, n);
+    g_state_present = true;
+    return true;
+}
+static void state_reset() { g_state_disk.clear(); g_state_present = false; g_state_save_ok = true; g_state_saves = 0; }
 
 static const char *FIXTURE =
-    "boot=menu\ncountdown=0\ndirect=0\ndefault=1\n"
+    "countdown=0\ndirect=0\ndefault=1\n"
     "core=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
 
 static std::string fmt(const BootCfg &c)
@@ -168,10 +187,10 @@ static std::string fmt(const BootCfg &c)
 
 static void commands()
 {
-    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0 };
+    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     BootCfg ref;
-    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); state_reset(); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
 
     // the start state: empty, not loaded, not edited; a reset loads
     hc_cfg_clear();
@@ -236,7 +255,39 @@ static void commands()
     CHECK(hc_boot_cycle(+1) == HCR_OK && hc_cfg().boot == BOOT_AUTO);                 // Auto, Last, Menu, round
     CHECK(hc_boot_cycle(-1) == HCR_OK && hc_cfg().boot == BOOT_MENU);
     CHECK(hc_boot_cycle(-1) == HCR_OK && hc_cfg().boot == BOOT_LAST);
-    CHECK(g_disk.find("boot=last\n") != std::string::npos && g_disk.find("direct=1\n") != std::string::npos);
+    CHECK(g_state_disk == "boot=last\n" && g_disk.find("direct=1\n") != std::string::npos && g_disk.find("boot=") == std::string::npos);
+    // boot.state is written only when its text changes (flash wear): a change of the entries or of the picture writes boot.cfg alone
+    int ss = g_state_saves;
+    CHECK(hc_entry_default(1) == HCR_OK && g_state_saves == ss);
+    CHECK(hc_boot_set(BOOT_MENU) == HCR_OK && g_state_saves == ss + 1 && g_state_disk == "boot=menu\n" && g_disk.find("direct=0\n") != std::string::npos);
+    // a save of boot.state that fails is a failed save (the change stays in memory)
+    g_state_save_ok = false;
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_SAVE_FAILED && hc_cfg().boot == BOOT_LAST);
+    g_state_save_ok = true;
+    // S19 (older core application): a core application built before T290 D8 rewrites boot.cfg through its own BootCfg and drops what it does not know; boot.state is not its file
+    fresh();
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && hc_cfg().n == 3);
+    {
+        BootCfg app;                                                          // the core application's round trip
+        bootcfg_parse(&app, g_disk.c_str());
+        char t[BOOT_MAX * 260 + 128];
+        int tn = bootcfg_format(&app, t, sizeof(t));
+        CHECK(tn > 0);
+        g_disk.assign(t, tn);
+        g_disk += "lib_attempt=0\n";
+    }
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_LAST && hc_cfg().n == 3);
+    // no boot.state (the first start after the update, a downgrade and an upgrade): direct= decides, boot.state is written at the next change
+    state_reset();
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_AUTO && g_state_saves == 0);
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && g_state_disk == "boot=last\n");
+    // boot.state against direct=: an older host changed the row to Menu in boot.cfg (direct=0): the file wins over the state
+    g_state_disk = "boot=last\nlast=/SD/a.cor|\n"; g_state_present = true;
+    g_disk = "direct=0\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\n";
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_MENU && !strcmp(hc_cfg().last_path, "/SD/a.cor"));
     // a save that fails: the change stays in memory, the result says so (the screen shows its note)
     fresh();
     g_disk_save_ok = false;
@@ -540,15 +591,15 @@ static void entries()
     CHECK(!hc_is_full("/SD/a.cor") && hc_is_full("/SD/x.cfw"));              // a .cfw is full by its name; a .cor that cannot be opened is not
 }
 
-// ---- T290 D8: what a power-on starts (S8-S12) and the record of the core started last (S10, S19) ---------------------------------------------------------------
+// ---- T290 D8: what a power-on starts (S8-S12) and the record of the core started last (S10, S12) ---------------------------------------------------------------
 static void boot_behaviour()
 {
     static NoFs fs;
-    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0 };
+    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     char cfgn[CONFIG_NAME_MAX + 1];
-    static const char *TXT = "boot=auto\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2|nice\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
-    auto fresh = [&](const char *t) { hc_cfg_reset(t); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    static const char *TXT = "direct=1\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2|nice\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
+    auto fresh = [&](const char *t) { state_reset(); hc_cfg_reset(t); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
     // S8, S9: Auto starts the default entry with its auto config; an entry with none starts plain; no default, no core
     fresh(TXT);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !strcmp(cfgn, "nice"));
@@ -561,30 +612,41 @@ static void boot_behaviour()
     // S10: the start records the entry and the config it started with (also "no config": it beats the entry's auto config), written once
     fresh(TXT);
     CHECK(hc_boot_set(BOOT_LAST) == HCR_OK);
-    g_saves = 0;
+    g_saves = 0; g_state_saves = 0;
     HcStartEntry e = { "/SD/c.cor", false, 0, false, "Games" };
     stub_stage_ok = stub_swap_ok = stub_lock_ok = true;
     g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
     HcStartOutcome oc;
     g_abort_at = 0; g_pn = 0; g_key_abort = false; g_nested = false;
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-    CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 1);
-    CHECK(g_disk.find("last=/SD/c.cor|Games\n") != std::string::npos);
+    CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 0 && g_state_saves == 1);
+    CHECK(g_state_disk == "boot=last\nlast=/SD/c.cor|Games\n" && g_disk.find("last=") == std::string::npos);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 2 && !strcmp(cfgn, "Games"));
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-    CHECK(g_saves == 1);                                                      // the same core with the same config again: nothing written
+    CHECK(g_state_saves == 1);                                                // the same core with the same config again: nothing written
     e.path = "/SD/b.cor"; e.config = "";
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-    CHECK(g_saves == 2 && hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !cfgn[0]);   // Beta has the auto config "nice": a plain start was chosen, Last starts plain
+    CHECK(g_state_saves == 2 && hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !cfgn[0]);   // Beta has the auto config "nice": a plain start was chosen, Last starts plain
     e.path = "/SD/zzz.cor";
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-    CHECK(g_saves == 2 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));         // a core that is no entry of the menu is not recorded
-    // a start that stops before the jump (key held, S9) records nothing: the staging is the first thing that can fail
+    CHECK(g_state_saves == 2 && g_saves == 0 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));         // a core that is no entry of the menu is not recorded
+    // a start that stops before the jump (key held, S10) records nothing: the staging is the first thing that can fail
     e.path = "/SD/a.cor";
     stub_stage_ok = false;
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
     stub_stage_ok = true;
-    CHECK(g_saves == 2 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));
+    CHECK(g_state_saves == 2 && g_saves == 0 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));
+    // "Boot safe graphics mode" is a one-off: Last records the core with its auto config, not "no config"; a rename or a delete of that config is followed
+    e.path = "/SD/b.cor"; e.config = "";
+    hc_start_safe_set(true);
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(g_state_saves == 3 && !strcmp(hc_cfg().last_path, "/SD/b.cor") && !strcmp(hc_cfg().last_cfg, "nice") && g_saves == 0);
+    hc_last_follow("other", "x");
+    CHECK(g_state_saves == 3 && !strcmp(hc_cfg().last_cfg, "nice"));
+    hc_last_follow("nice", "nicer");
+    CHECK(g_state_saves == 4 && !strcmp(hc_cfg().last_cfg, "nicer") && g_state_disk == "boot=last\nlast=/SD/b.cor|nicer\n");
+    hc_last_follow("nicer", "");
+    CHECK(g_state_saves == 5 && !hc_cfg().last_cfg[0]);
     // S12: the recorded core leaves the menu: Last has no core and the record stays harmless
     CHECK(hc_entry_remove(1) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
     // S14: the config an entry starts with when RETURN is pressed on its row is its auto config

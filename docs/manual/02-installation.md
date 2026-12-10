@@ -107,7 +107,7 @@ the `.cor` is the vendor and the version of the old firmware without dots (for e
 updater cannot read the version, the name is `backup<date>.cor` (`backup20261113.cor`; `backup.cor` with no date) and the entry shows `Backup <date>`. `nnn` counts up from 000, so a new backup never replaces an older one. After each file the updater reads it back and compares it.
 
 2.4.6 The updater writes `Flash:/boot.cfg` (the boot menu, 8.9). The old `boot.cfg` of an earlier install is kept as `boot.cfg.bak`. The new
-file holds: boot behaviour `auto` (8.2), the backup `.cor` as the default (entry 1), and one entry for every copied core, up to 32 entries. If more cores were copied, it shows `n core(s) not added: the menu holds 32.` If it cannot
+file holds: `direct=1` (the boot behaviour `Auto`, 8.2; the installer writes no `boot.state`), the backup `.cor` as the default (entry 1), and one entry for every copied core, up to 32 entries. If more cores were copied, it shows `n core(s) not added: the menu holds 32.` If it cannot
 write `boot.cfg`, it asks `Flash:/boot.cfg cannot be written. The cores stay on the medium. Go on anyway?`
 
 2.4.7 If the backup cannot be written, the updater shows `The backup could not be written. Nothing is written to the flash.` and returns to

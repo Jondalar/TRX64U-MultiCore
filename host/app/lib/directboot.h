@@ -5,6 +5,7 @@
 #define HOST_DIRECTBOOT_H
 
 #include <stdint.h>
+#include "bootcfg.h"
 
 enum DbDefault {          // what the cheap look at the default entry found (hostui.cc probe_state)
     DD_OK,                // the file is there and is what boot.cfg stored (or boot.cfg stored no check: an installer-written entry)
@@ -45,8 +46,11 @@ enum DbReason {
 // Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
-// One line for the menu's note and the console; "" for DB_START.
-const char *directboot_text(DbReason r);
+// One line for the menu's note and the console; "" for DB_START. boot (BOOT_AUTO, BOOT_LAST) words the notes of the file rules for the behaviour in force.
+const char *directboot_text(DbReason r, int boot = BOOT_AUTO);
+
+// True when a menu that comes up for this reason shows directboot_text as its note (the others are the person's own doing: a held key, boot behaviour Menu, a core's return; DB_ASK has its question).
+bool directboot_has_note(DbReason r);
 
 // True when the default's file has to be looked at at all: every rule before the file rule says "start".
 bool directboot_needs_file(const DirectIn &in);

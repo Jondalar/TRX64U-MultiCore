@@ -355,7 +355,7 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
         cmd->a = i;
         cmd->config[0] = 0;
         char cfgname[96];
-        if (field(body, "config", cfgname, sizeof(cfgname)) && cfgname[0]) {                 // T198 S13: the same start as the overlay's RETURN on a config; absent = plain
+        if (field(body, "config", cfgname, sizeof(cfgname)) && cfgname[0]) {                 // T198 S13: the same start as the overlay's RETURN on a config; absent = the entry's auto config, as RETURN on its row
             const char *why = config_name_why(cfgname);                       // a name that is not a config name is refused, never cut to 32 characters
             if (why[0]) {
                 snprintf(g_parse_why, sizeof(g_parse_why), "%s", why);

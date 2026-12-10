@@ -95,7 +95,7 @@ int main()
         CHECK(!has(f, "started by"));
         printf("--- example block ---\n%s---\n", f.c_str());
     }
-    // S2: no key, direct boot on -> START, started by direct start
+    // S2: no key, boot behaviour Auto -> START, started by direct start
     {
         fresh();
         CHECK(run_start({ 0xFFFFFFFF, 0xFFFFFFFF, 0, 1 }) == DB_START);
