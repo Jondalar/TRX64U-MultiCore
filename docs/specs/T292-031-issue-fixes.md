@@ -64,6 +64,73 @@ Nothing decided yet.
 
 ## §5 Decisions taken while building
 
+**P1 (#272), built 2026-12-10, branch t292-coreapp.** `coreapp/src/medialabel.h` (`media_label`, header only): a slot name with `{Setting key}` takes that setting's
+current value text; no braces, an unclosed brace, an unknown key or a text setting leave the text as written (no crash). Used where the name is shown: the Home/media
+row (`MenuCtl::row`), the drive page title, the eject toast, the mount status line, the mount hint, and the bug report's media lines (`corereport.cc`). The internal
+slot name ("Drive A": `[mount] names`, `mount_notify_name`, state and REST keys) is untouched. The compiled descriptor of a slot (`CBM1541_MEDIA`, `cbm1541_desc.h`;
+used by c264, c64scpu, vc20) and `c128.cc` carry the same name as the four `desc.toml` files: `Drive {Drive Bus ID}:` (the colon stays, as before). Not checked at
+compile time: a `{key}` that no setting has is shown as written (a typo shows). Golden files moved: `menu_{c128,c264,c64scpu,vc20}.txt` (the row prints the template),
+`keywalk_{c128,c264,c64scpu}.txt` (hashes of the walked rows; `ids_*.txt` unchanged). Also moved: the `.feature` files `t212_vc20`, `t212_c128`, `t170_c128_drive_chip`
+(`move to "Drive 8:"`), the manual 11.1.16/11.4.3 row name.
+
+**P4 (#259), built 2026-12-10.** The build reads `cores/atari800/gen/a8core/cart_logic.vhd` (`core_sources.tcl` globs `gen/`, "never the pristine rtl/ copy"); its
+`cart_mode_*` constants equal those of `rtl/`. Mode source lines below are `gen/a8core/cart_logic.vhd`; CAR numbers, names and sizes from atari800's `DOC/cart.txt` and
+`src/cartridge_info.h` (master, fetched 2026-12-10).
+
+| CAR type | Name | KB | Mode | Gateware line |
+|---|---|---|---|---|
+| 75 | Atarimax 1 MB Flash (new) | 1024 | 0x10 atarimax8n | 88, bank switch 622 |
+| 5 | DB 32 KB | 32 | 0x70 db_32 | 165, 580 |
+| 15 | OSS one chip 16 KB (M091) | 16 | 0x04 oss_16k (its bank bits `a0 & !a3` are the M091 table) | 73, 604 |
+| 18 | Bounty Bob Strikes Back 40 KB | 40 | 0x73 bounty_bob | 168, 828 |
+| 53 | Low bank 8 KB (RD4 only, $8000) | 8 | 0x14 right_8k (RD4, no RD5, same electrical mapping) | 92, 736 |
+| 61 | MegaMax 2 MB | 2048 | 0x22 megamax16 | 109, 631 |
+| 68 | Atrax 128 KB (interleaved) | 128 | 0x42 atrax_int_128 | 152, 707 |
+| 69 / 70 | aDawliah 32 / 64 KB | 32 / 64 | 0x48 / 0x49 dawli | 158-159, 566 |
+| 76 | 16 KB Williams | 16 | 0x0F williams_16 | 86, 639 |
+| 80 / 160 | JRC64 linear / interleaved | 64 | 0x4A / 0x4B | 160-161 |
+| 83 | SIC+ 1024 KB | 1024 | 0x27 sic_1024 | 114 |
+| 84 / 85 | Corina 1M+8K EEPROM / 512K+512K SRAM+8K EEPROM | 1032 / 520 | 0x72 / 0x71 corina_1024 / corina_512 | 166-167, 453 |
+| 86-93 | XE Multicart 8 to 1024 KB | 8 .. 1024 | 0x68 .. 0x6F xemulti | 141-148 |
+| 104-111 | J(atari)Cart 8 to 1024 KB | 8 .. 1024 | 0x18 .. 0x1F jatari | 97-104 |
+| 112 | DCart 512 KB | 512 | 0x11 dcart | 89 |
+
+Refused as before ("CAR type N is not one this core has"), no gateware mode: 4, 6, 7, 16, 19, 20, 71-74, 159 (5200 cartridges); 62, 65, 66 (The!Cart); 77 (MIO), 78
+(Telelink II), 79 (Pronto), 81 (MDDOS), 82 (COS32); 94-102 (Ram-Cart); 103 (SiDiCar). Gateware modes with no CAR type of atari800: `sdx_side2` 0x4C, `sdx_u1mb` 0x4D.
+Not in the table although in the gateware: the commented `oss_034M` (0x07).
+Open point, not changed: whether the core backs the Corina 512 SRAM and the EEPROM writes is not proven here. The added rows are a name and size correspondence read from
+the code; only type 75 is a requested board scenario (S6). The load of types 3, 45 and 85 and the type 3 mode are in the review fixes below.
+
+**Review fixes (2026-12-10).** MiSTer's loader (`Main_MiSTer`, `support/atari8bit/atari800.cpp`, master): `cart_def` line 146 `{ 3, "OSS 2 Chip 034M", TC_MODE_OSS_043M, 16 }` and 182
+`{ 45, ..., TC_MODE_OSS_043M, 16 }`; `atari800_open_cartridge_file` lines 657-689 loads types 3 and 45 as six 4 KB banks: file offsets 0, 8K, 4K, 12K for type 3 (0, 4K, 8K,
+12K in file order for 45), then bank 4 = file 0 AND bank 2, bank 5 = (8K for type 3, 4K for 45) AND bank 2; lines 701-706 for type 85: the 8 KB behind the 512 KB are copied to
++1 MB and 512 KB to 1 MB is zeroed.
+1. CAR 85: `a8_insert_cart` (`cores/atari800/app/lib/atari_media.cc:163-175`) reads the EEPROM from file offset 512K into +1M (`CART_CORINA_EEPROM_TO`, `atari_cart.h`) and zeroes
+   512K to 1M; the gateware reads it at 1M (`cart_logic.vhd:457-463`). Test: `test_atari_media.cc:136-167` (sampled 512 KB, the EEPROM at 1M, zero above 512K).
+2. CAR 3: mode 0x04 became 0x06 (`atari_cart.cc:9`), the banks are made by `cart_oss_banks` (`atari_cart.cc:73-87`), called from `a8_insert_cart` (`atari_media.cc:141-152`);
+   type 45 (mode 0x06 already) takes the same path, which MiSTer does too (before, its banks 4 and 5 were never written). Test: same block, both types, all six banks.
+3. `docs/manual/11-cores.md:98`: trx64u's Home reads `Drive A:` again (its descriptor is in TRX64-Ultimate).
+4. `coreapp/src/menuctl.cc:770`: the comment example is now "Drive 8:".
+5. `MenuCtl::drive_title()` / `fill_drive_title()` (`menuctl.cc:766-781`, `menuctl.h`): the open drive page's title is worked out from the slot name at every paint
+   (`title()`, `tab_name()`). Test: `test_cbm1541.cc:2167-2178` (the title reads "Drive 8", then "Drive 9" after the bus ID changes with the page open).
+6. Test: a text setting inside the braces stays as written (`test_cbm1541.cc:2155-2166`, "Drive {Slot Tag}:").
+Units: `a8_media` "test_atari_media: 154 checks, 0 failed" PASS; `cbm1541` "cbm1541: 1560 checks, 0 failed" PASS; the c128 group PASS.
+
+**Scenario rows.** S1: unit `cbm1541` (vc20 app, `CA_GROUP=vc20 CA_UNITS=cbm1541`, "cbm1541: 1556 checks, 0 failed", "test cbm1541: PASS"): Home row "Drive 8:", then
+Drive Bus ID 9 gives "Drive 9:"; the pictures made while building were temporary, the UX review comes from the coordinator's emulator run. The unit `c128_keywalk`/`c128` pass. S2: same unit (plain names "Drive A", "D1", unknown key, open brace, cut buffer, no core)
+(the Atari rows D1: .. D4: are plain names). S7: `a8_media` "test_atari_media: 143 checks, 0 failed" (Great Axe header, every added row, every refused
+type). S6: needs coordinator: board.
+
+**S6 on the board (2026-12-10, Alex).** `atari800.cor` of pipeline run 48578452716 (branch `t292-coreapp`, artifact `deliver-atari800`,
+`host_key ff29cc74` = the board's host) written over `/SD/cores/atari800.cor` (sha256 `85f3b2b3cf486760...`, read back and compared);
+`greataxe-v1.13-atarimax.car` (CAR type 75, 1,048,592 bytes) in `/SD/Atari800/`. Alex (translated): "ok, Great Axe looks good." S6 passes.
+
+**UX review of P1 (2026-12-10, ux-specialist, images of run 48578452716 in ue2emu, 480p/720p/1080p): PASS.** VC-20 Home "Drive 8:", F5 Drive Bus ID 9
+gives "Drive 9:" at once and 8 again "Drive 8:"; a 61-character `.d64` at bus 9 is cut in the middle at 480p with the label intact; the drive title
+"Drive 9"; the eject toast "Drive 9: ejected"; C128 and C264 at bus 9 "Drive 9:"; S2: CPC "A:"/"B:" and Atari "D1:".."D4:" unchanged. Not rendered:
+the SuperCPU (the installed ue2emu refuses `[round]` in `cores/c64scpu/app/ue2emu.toml`, an emulator version gap). Found, older than this change: the
+library's mount foot "Mount Disk: <file>" does not name the drive (a question for Alex).
+
 ### P3 (#288) cause and fix
 - **Cause (read from the code, not reproduced on a board).** `scan_medium` read `<medium>/cores` with `list.list(cores, e, 64)`
   (`coremaint.cc:376`, and the same 64 in `cm_scan`'s step count, `:489`) and `HostCm::list` capped it again at 64

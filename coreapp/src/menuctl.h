@@ -175,7 +175,7 @@ public:
     bool layout_param(const char *key, char *out, int n) const;
     const char *area_name() const { return tree_.a[area_].name; }
     const char *core_title() const;                                // the core's short title
-    const char *tab_name() const { return cur().name; }
+    const char *tab_name() const { return drive_title(); }
     // T154, T192.3: the menu has just opened and the machine is held: the flows a module owns get their turn (menuflows.h). A question one of them puts up (the changed
     // cartridge: RETURN saves, <- drops the change) is the first thing on screen; a note it has is the status line.
     void held_open();
@@ -394,7 +394,9 @@ private:
     bool folder_sheet_;
     int drive_slot_ = -1;                                          // T212 D5: the media slot whose list (the "drive" page) is open
     int mount_slot_ = -1;                                          // ... whose Library mount is under way: the Library lists its types, RETURN on a file mounts it there
-    char drive_title_[24] = "";
+    mutable char drive_title_[24] = "";
+    void fill_drive_title() const;
+    const char *drive_title() const;                               // the open drive page's title from the slot's name now; else the tab's name
     Result open_drive(int slot);
     Result drive_row(const MenuEntry &e);
     void end_mount();
