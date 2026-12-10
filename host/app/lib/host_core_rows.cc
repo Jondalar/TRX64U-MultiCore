@@ -656,7 +656,9 @@ static void panel_full(HcPanel *p, const char *path)
         p->msg_vis = false;
         p->err_vis = true;
         cell(&p->title, "An application only, no bitstream", HCT_INK);
-        snprintf(t, sizeof(t), "A patch for a vendor firmware\n(%u B application)\nP writes a .txp for a core of the menu", (unsigned)g_bcw.app_len);
+        char az[24];
+        ui_size_text(az, sizeof(az), g_bcw.app_len);
+        snprintf(t, sizeof(t), "A patch for a vendor firmware\n(%s application)\nP writes a .txp for a core of the menu", az);
         cell(&p->err, t, HCT_OK);
         return;
     }
@@ -1277,7 +1279,8 @@ int dump_cores(char *out, int cap)
     o.add("  head|%s|%s\n", h, tone_name(ht));
     for (int i = 0; i < hc_cm_lines(); i++) {
         int tone;
-        const char *l = hc_cm_line(i, &tone);
+        char fl[HC_CM_LINE + 8];
+        const char *l = hc_cm_flat(i, &tone, fl, sizeof(fl));
         o.add("  line %d|%s|%s\n", i, l, tone_name(tone));
     }
     int mt;

@@ -1760,9 +1760,9 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
-    CHECK(strstr(cm, "SD    apple2.cor") && strstr(cm, "ROMs 1/2, missing apple2e-video.rom   saves 1|"));
-    CHECK(strstr(cm, "SD    atari800.cor           ROMs 2/2   saves 0|"));
-    CHECK(strstr(cm, "Usb0  nes.cor") && strstr(cm, "no folder yet"));
+    CHECK(strstr(cm, "SD apple2.cor  ROMs 1/2  saves 1  missing apple2e-video.rom|"));
+    CHECK(strstr(cm, "SD atari800.cor  ROMs 2/2  saves 0|"));
+    CHECK(strstr(cm, "Usb0 nes.cor  no folder yet|"));
     CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/atari800/atarixl.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));

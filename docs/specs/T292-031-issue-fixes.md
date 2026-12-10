@@ -57,6 +57,9 @@ Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 D
   cores, the person picks the one the patch changes, the `.txp` takes that core's bitstream (IDCODE and SHA-256), name and version
   prefilled from the file name; (B) the `.txp` lists every installed Commodore bitstream. Alex: "A passt" (A fits). Earlier (Alex in
   #292, 2026-12-10): "if file includes bitstream -> .cor; no bitstream -> .txp"; missing fields are asked.
+- **D4 (Alex, 2026-12-10): a `.ue2`/`.cfw` in `cores/` is a firmware source, not an orphan (P3).** Asked: (A) `.ue2` and `.cfw` in `cores/` count as a firmware
+  source and are not offered for deletion; (B) leave it. Alex (translated): "A. Whoever wants to delete can do it over FTP." Built in `coremaint.cc` (the `.ue2` joins the
+  `.cor`/`.cfw` skip and the `.cfg`/`.icon` match); test: `test_coremaint`; manual 8.7.3.
 
 ## §4 Out
 
@@ -191,3 +194,16 @@ library's mount foot "Mount Disk: <file>" does not name the drive (a question fo
   `patch_pick.png`, `patch_author.png`, `patch_done.png`, `foot_apponly.png` (the panel and its foot), `foot_fullfw.png` (a full firmware keeps its foot); S3: `s3-cor.png` (P on a file with a bitstream writes `c64u-1.2.1.cor` as before).
   The written file passes `tools/txp_pack.py check`.
 - **Open for the board:** the full flow on the real host with a real application-only file (the unit drives the job over the test's fixture, the pictures come from the menusim).
+
+### UX review of P2 and P3 (2026-12-10, ux-specialist, pipeline image of run 48605456577): FAIL, fixed
+1. **BLOCKER, uppercase hex.** The board's printf writes `%x` in capitals; the .txp manifest held `"idcode":"0362C093"`, which `txp_pack.py check` and the host's `get_hex` refuse.
+   Fix: `txp.cc` writes the idcode from its own lower-case table (`hex_lower`); `get_hex` accepts A-F and hands on lower case (the hashes are compared as text). Tests: `test_txp_host` (the written
+   manifest has no capital hex digit; a manifest in capitals reads back, `txp_fits` holds). Other `%x` writes found: `legacy.cc:252` stamp `crc %08x` (read back with `strtoul(..,16)`, either case: ok),
+   `hostui.cc:4191` host key text for the report (display only), `host_core_flow_fileops.cc:434`, `host_core_rows.cc`, `coreboot.cc`, `legacy.cc` console lines (display). `fwconvert.cc` already has `hex_lower`. No other file written for a lower-case reader.
+2. **False "No half-written file" text.** After a failed read-back the new file stays. Now (`host_core_flow_patch.cc`) a new file is removed again; a patch that was there is replaced and cannot be taken back, and the page says so. Test: read-back failure, both cases.
+3. **480p clipping.** Pick and field pages: lines of at most 50 characters, long texts wrapped (`put_wrapped`). Cores and ROMs: columns (`\t`-divided cells drawn at 38/52/66 % of the width, `hostui.cc`), shorter head and question texts, file names cut at 17 with "...".
+4. **Pick rows** show the version and, when another row has the same name, the file name. The failure page shows the whole reason, wrapped.
+5. **Cores and ROMs**: position "1-16 of 70" (entries only) right of the title (`hc_cm_pos`); `coremaint.cc` counts `.cor` files past `CM_CORES` (`cores_found`), the page says "64 of 70 cores read - delete is off".
+6. **Hint twice**: `HcPage.hint_foot` keeps the pick and field pages' keys in the footer only. The panel line shows the application size with `ui_size_text`.
+7. **Manual**: 9.5.6-9.5.8 (P on an application-only file), 5 (panel text).
+Not decided here: whether the six patch fields become one form (question for Alex). Pictures that need a new image: all `p2b-*` (pick, fields, result, config) and `p3-*` `cm-*`, `foot-apponly` at 480p/720p/1080p.

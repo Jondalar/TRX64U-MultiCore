@@ -97,6 +97,7 @@ struct CmDup {
 
 struct CmReport {
     int ncores, norph, ndups;
+    int cores_found;          // the .cor files the folders hold (ncores of them are read: CM_CORES at most)
     CmCore core[CM_CORES];
     CmOrphan orph[CM_ORPHANS];
     CmDup dup[CM_DUPS];

@@ -17,7 +17,8 @@ using namespace hcf;
 
 namespace {
 
-#define PT_PICK_ROWS 6
+#define PT_PICK_ROWS 5
+#define PT_WIDTH 50                                         // characters a line holds on a 640x480 screen
 #define PT_FIELDS 6
 #define PT_MAX 50                                           // what a text page shows (HcPage::typed holds 52)
 
@@ -26,17 +27,17 @@ struct Field {
     const char *help;
 };
 const Field FIELDS[PT_FIELDS] = {
-    { "name", "The patch's name, as the Config menu shows it." },
+    { "name", "The name the Config menu shows." },
     { "version", "The patch's own version." },
     { "author", "Who made it." },
-    { "base product", "The vendor firmware it is built on (\"Commodore\", \"Gideon\")." },
-    { "base version", "That firmware's version (\"1.2.1\")." },
-    { "ESP32 version", "The ESP32 firmware the patch needs, \"1.14\" or \"V1.14\"." },
+    { "base product", "The vendor firmware: \"Commodore\" or \"Gideon\"." },
+    { "base version", "That firmware's version, like \"1.2.1\"." },
+    { "ESP32 version", "The ESP32 firmware it needs: 1.14 or V1.14." },
 };
 
 class PatchJob : public HcDstJob {
 public:
-    PatchJob(const HcFlowEnv &e, const char *p) : HcDstJob(e), srcp(0), nent(0), sel(0), top(0), fld(0), len(0), k(0)
+    PatchJob(const HcFlowEnv &e, const char *p) : HcDstJob(e), existed(false), srcp(0), nent(0), sel(0), top(0), fld(0), len(0), k(0)
     {
         snprintf(path, sizeof(path), "%s", p);
         memset(&ti, 0, sizeof(ti));
@@ -53,6 +54,8 @@ private:
     void text_page();
     bool field_ok(int f) const;
     void refuse(const char *l0, const char *l1);
+    void row_text(int i, char *out, int n) const;
+    bool existed;
 
     char path[200], file[56], title[72], fname[48], l0[124], l1[124];
     CorSource *srcp;
@@ -68,6 +71,33 @@ private:
     txp_write_t wr;
     txp_result_t pr;
 };
+
+// `text` on lines from `line` on, broken at spaces so that no line is longer than PT_WIDTH (a screen cuts a longer one with "..."); returns the next free line
+int put_wrapped(HcPage *pg, int line, int tone, const char *text)
+{
+    const char *s = text;
+    while (*s && line < HC_PAGE_LINES) {
+        int n = (int)strlen(s);
+        if (n > PT_WIDTH) {
+            n = PT_WIDTH;
+            while (n > 0 && s[n] != ' ') {
+                n--;
+            }
+            if (n == 0) {
+                n = PT_WIDTH;
+            }
+        }
+        char t[PT_WIDTH + 2];
+        memcpy(t, s, n);
+        t[n] = 0;
+        hp_line(pg, line++, tone, t);
+        s += n;
+        while (*s == ' ') {
+            s++;
+        }
+    }
+    return line;
+}
 
 struct WriteUi {
     const HcFlowEnv *env;
@@ -109,19 +139,39 @@ void PatchJob::refuse(const char *a, const char *b)
     draw(env, p);
 }
 
+// A row of the pick page: the boot-menu name and the version it shows; the file name too when another row has the same name (two entries must not read the same)
+void PatchJob::row_text(int i, char *out, int n) const
+{
+    const BootEntry &e = hc_cfg().e[ent[i]];
+    const EState st = hc_est(ent[i]);
+    const char *v = st == ES_OK || st == ES_CHANGED ? hc_einfo(ent[i]).version : "";    // what the menu row shows, without its "x.y.z" trimming
+    const char *ver = (v[0] == 'v' || v[0] == 'V') ? v + 1 : v;
+    bool twice = false;
+    for (int k = 0; k < nent; k++) {
+        twice = twice || (k != i && !strcmp(hc_cfg().e[ent[k]].name, e.name));
+    }
+    snprintf(out, n, "%s  %s", e.name, ver);
+    if (twice) {
+        size_t l = strlen(out);
+        snprintf(out + l, n - l, "  (%s)", base_of(e.path));
+    }
+}
+
 void PatchJob::pick_page()
 {
     hp_page(&pg, HCT_HOST, "Which core does this patch change?");
-    snprintf(l0, sizeof(l0), "%s holds an application only, no bitstream.", file);
-    hp_line(&pg, 0, HCT_INK, l0);
+    hp_line(&pg, 0, HCT_INK, file);
     for (int i = 0; i < PT_PICK_ROWS && top + i < nent; i++) {
-        char t[124];
-        snprintf(t, sizeof(t), "%s %s", top + i == sel ? ">" : " ", hc_cfg().e[ent[top + i]].name);
+        char t[124], r[100];
+        row_text(top + i, r, sizeof(r));
+        snprintf(t, sizeof(t), "%s %s", top + i == sel ? ">" : " ", r);
         hp_line(&pg, 1 + i, top + i == sel ? HCT_INK : HCT_MUTED, t);
     }
-    snprintf(l1, sizeof(l1), "The patch takes the bitstream of the core you pick (%d of %d).", sel + 1, nent);
+    hp_line(&pg, 6, HCT_MUTED, "An application only, no bitstream.");
+    snprintf(l1, sizeof(l1), "Core %d of %d. The patch takes its bitstream.", sel + 1, nent);
     hp_line(&pg, 7, HCT_MUTED, l1);
     snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN takes it    ESC cancels, nothing is written");
+    pg.hint_foot = true;
     draw(env, pg);
 }
 
@@ -136,7 +186,7 @@ void PatchJob::text_page()
     for (int i = 0; i < PT_FIELDS && i < 5; i++) {
         if (i != fld && val[i][0]) {
             char s[124];
-            snprintf(s, sizeof(s), "%-13s %s", FIELDS[i].what, val[i]);
+            snprintf(s, sizeof(s), "%s: %s", FIELDS[i].what, val[i]);
             hp_line(&pg, 2 + i - (i > fld ? 1 : 0), HCT_MUTED, s);
         }
     }
@@ -145,6 +195,7 @@ void PatchJob::text_page()
     snprintf(pg.msg, sizeof(pg.msg), "%s", msg);
     pg.mcol = HCT_WARN;
     snprintf(pg.hint, sizeof(pg.hint), "RETURN takes it    BACKSPACE deletes    ESC cancels, nothing is written");
+    pg.hint_foot = true;
     draw(env, pg);
 }
 
@@ -258,10 +309,11 @@ bool PatchJob::run()
         }
         if (hostfs_fo()->stat(dst, &st)) {                        // a patch of that file name is registered: ask
             state = HCJ_ASKING;
+            existed = true;
             hp_page(&pg, HCT_WARN, "Replace the patch that is there?");
             snprintf(l0, sizeof(l0), "%s is registered already.", fname);
             hp_line(&pg, 0, HCT_WARN, l0);
-            hp_line(&pg, 1, HCT_INK, "The new file is written first and checked; the old one is replaced only then.");
+            put_wrapped(&pg, 1, HCT_INK, "The new file is written and checked first; the old one is replaced only then.");
             snprintf(pg.hint, sizeof(pg.hint), "RETURN or Y replaces it    any other key cancels");
             draw(env, pg);
             HJ_WAIT_KEY(k);
@@ -295,12 +347,30 @@ bool PatchJob::run()
         delete rs;
     }
     if (wr != TXW_OK || pr != TXP_OK) {
-        snprintf(l0, sizeof(l0), "%s", wr != TXW_OK ? txp_write_str(wr) : txp_result_str(pr));
+        {                                                         // locals end before the wait: a job's step returns and comes back
+        const bool wrote = wr == TXW_OK;                          // the file is on the card but does not read back as the host reads a patch
+        if (wrote && !existed) {
+            hostfs_fo()->remove(dst);                             // a new file that cannot be used: gone again (one that replaced an older patch cannot be taken back: txp_write checked it, and the old one is gone)
+        }
+        hc_cfgov_forget();
+        char why_s[124];
+        snprintf(why_s, sizeof(why_s), "%s", wr != TXW_OK ? txp_write_str(wr) : txp_result_str(pr));
+        if (why_s[0] >= 'a' && why_s[0] <= 'z') {                 // the reasons are written in lower case, the page writes a sentence
+            why_s[0] = (char)(why_s[0] - 32);
+        }
+        strncat(why_s, ".", sizeof(why_s) - strlen(why_s) - 1);
         hp_page(&pg, HCT_WARN, wr == TXW_ERR_CANCEL ? "Patch cancelled" : "Writing the patch failed");
-        hp_line(&pg, 0, HCT_WARN, l0);
-        hp_line(&pg, 1, HCT_INK, "No half-written file was left behind. The firmware file is untouched, and so is a patch that was there.");
+        int n = put_wrapped(&pg, 0, HCT_WARN, why_s);
+        if (!wrote) {
+            put_wrapped(&pg, n, HCT_INK, "Nothing was written. The firmware file and a patch that was there are untouched.");
+        } else if (!existed) {
+            put_wrapped(&pg, n, HCT_INK, "The new file was removed again. The firmware file is untouched.");
+        } else {
+            put_wrapped(&pg, n, HCT_INK, "The patch that was there is replaced by this file. Delete it in /SD/patches and press P again.");
+        }
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
         draw(env, pg);
+        }
         HJ_WAIT_KEY(k);
         return finish(false);
     }
@@ -313,9 +383,9 @@ bool PatchJob::run()
     snprintf(l0, sizeof(l0), "For %s (%s %s).", hc_cfg().e[ent[sel]].name, ti.base_product, ti.base_version);
     hp_line(&pg, 2, HCT_INK, l0);
     if (hc_est(ent[sel]) == ES_CHANGED) {                         // a changed file has no bitstream hash the patch can be matched against until R checks the entry
-        hp_line(&pg, 3, HCT_WARN, "That core is marked changed: press R on it in the boot menu, then its Config menu offers the patch.");
+        put_wrapped(&pg, 3, HCT_WARN, "That core is marked changed: press R on it in the boot menu, then its Config menu offers the patch.");
     } else {
-        hp_line(&pg, 3, HCT_MUTED, "It is registered in /SD/patches: the Config menu of that core offers it.");
+        put_wrapped(&pg, 3, HCT_MUTED, "It is registered in /SD/patches: the Config menu of that core offers it.");
     }
     snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
     draw(env, pg);

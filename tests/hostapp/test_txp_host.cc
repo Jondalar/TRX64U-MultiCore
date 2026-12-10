@@ -297,7 +297,25 @@ static void settle(void)
 }
 
 // The patch job (P on an application-only firmware file) driven with a list of keys, one per step; returns the pages it drew (the last one on top)
-static CorSource *job_open(void *, const char *path) { return vfs.open(path); }
+// the file on the card as the job reads it back: with g_job_bad_readback its first byte reads wrong (a card that does not return what it was given)
+static bool g_job_bad_readback = false;
+struct BadRead : CorSource {
+    CorSource *in;
+    explicit BadRead(CorSource *s) : in(s) { }
+    ~BadRead() { delete in; }
+    uint32_t size() override { return in->size(); }
+    bool read(uint32_t off, void *buf, uint32_t len) override
+    {
+        bool r = in->read(off, buf, len);
+        if (r && off == 0 && len) ((uint8_t *)buf)[0] ^= 0xFF;
+        return r;
+    }
+};
+static CorSource *job_open(void *, const char *path)
+{
+    CorSource *s = vfs.open(path);
+    return s && g_job_bad_readback && !strncmp(path, "/SD/patches/", 12) ? new BadRead(s) : s;
+}
 static std::string job_run(const char *path, const std::vector<int> &keys, bool *ok, std::vector<std::string> *pages = 0)
 {
     HcFlowEnv e;
@@ -536,6 +554,36 @@ int main(int argc, char **argv)
         std::vector<uint8_t> a1(ci.app_len), a2(ci.app_len);
         CHECK(ws && ws->read(back.app_off, a2.data(), ci.app_len) && as->read(ci.app_data, a1.data(), ci.app_len) && a1 == a2);
         delete ws;
+        // the writer's hex is lower case in every digit (the board's printf writes %x in capitals; txp_pack.py check refuses them): the manifest of the file holds no capital A-F digit in a hex value
+        {
+            const std::vector<uint8_t> &fb = vfs.files[dst];
+            std::string txt(fb.begin(), fb.end());
+            const size_t ip = txt.find("\"idcode\":\"");
+            CHECK(ip != std::string::npos && txt.compare(ip + 10, 8, "0362c093") == 0);
+            size_t mend = txt.find("\"esp_tested\"");
+            bool caps = false;
+            for (size_t k = 0, q = 0; k < mend && (q = txt.find(":\"", k)) != std::string::npos && q < mend; k = q + 2) {
+                size_t e = txt.find('"', q + 2);
+                if (e != std::string::npos && (e - q - 2 == 8 || e - q - 2 == 64)) {
+                    for (size_t c = q + 2; c < e; c++) caps = caps || (txt[c] >= 'A' && txt[c] <= 'F');
+                }
+            }
+            CHECK(!caps);
+            // and the reader takes a manifest another tool wrote in capitals, keeping the digits it hands on in lower case
+            std::vector<uint8_t> up = fb;
+            for (size_t k = 0, q = 0; k < mend && (q = txt.find(":\"", k)) != std::string::npos && q < mend; k = q + 2) {
+                size_t e = txt.find('"', q + 2);
+                if (e != std::string::npos && (e - q - 2 == 8 || e - q - 2 == 64)) {
+                    for (size_t c = q + 2; c < e; c++) if (up[c] >= 'a' && up[c] <= 'f') up[c] = (uint8_t)(up[c] - 32);
+                }
+            }
+            vfs.files["/SD/patches/upper.txp"] = up;
+            CorSource *us = vfs.open("/SD/patches/upper.txp");
+            static TxpInfo ub;
+            CHECK(us && txp_probe(*us, ub) == TXP_OK && ub.nbits == 1 && ub.bits[0].idcode == 0x0362C093u && !strcmp(ub.bits[0].sha, bits[0].c_str()) && txp_fits(ub, bits[0].c_str()));
+            delete us;
+            vfs.files.erase("/SD/patches/upper.txp");
+        }
         delete as;
         // the host offers it for the core it was made for (the T271 path): entry 0 (that bitstream) and the large core that has it, not entry 1 (its own patch count stays 1)
         hc_txp_forget();
@@ -728,6 +776,25 @@ int main(int argc, char **argv)
         ky.push_back('x');
         pg = job_run(src, ky, &jok);
         CHECK(jok && vfs.files[pdst] == old && !vfs.files.count(pdst + ".part") && !vfs.files.count(pdst + ".old"));
+        // a read-back that fails after the write: a new file is removed again and the page says so; a patch that was there is replaced and the page says that
+        vfs.files.erase(pdst);
+        hc_txp_forget();
+        g_job_bad_readback = true;
+        std::vector<int> kb = patch_keys(1);
+        kb.push_back('x');
+        pg = job_run(src, kb, &jok);
+        CHECK(!jok && !vfs.files.count(pdst) && !vfs.files.count(pdst + ".part") && pg.find("Writing the patch failed") == 0);
+        CHECK(pg.find("The new file was removed again") != std::string::npos && pg.find("No half-written") == std::string::npos && pg.find("Not an app patch (.txp).") != std::string::npos);
+        g_job_bad_readback = false;
+        job_run(src, k1, &jok);                                                                  // the good one first, then the failing read-back over it
+        CHECK(jok && vfs.files.count(pdst));
+        g_job_bad_readback = true;
+        std::vector<int> kyes = patch_keys(1);
+        kyes.push_back('Y');                                                                     // replace the patch that is there
+        kyes.push_back('x');
+        pg = job_run(src, kyes, &jok);
+        CHECK(!jok && vfs.files.count(pdst) && pg.find("Writing the patch failed") == 0 && pg.find("replaced by this file") != std::string::npos);
+        g_job_bad_readback = false;
         vfs.files.erase(pdst);
         hc_txp_forget();
         std::vector<int> k0 = patch_keys(0);

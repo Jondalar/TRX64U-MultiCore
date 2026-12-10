@@ -101,7 +101,8 @@ public:
         if (!strcmp(src, "cmline")) {
             if (i < 0 || i >= hc_cm_lines()) return false;
             snprintf(r->ident, sizeof(r->ident), "%d", i);
-            snprintf(r->title, sizeof(r->title), "%s", hc_cm_line(i, 0));
+            char fl[HC_CM_LINE + 8];
+            snprintf(r->title, sizeof(r->title), "%s", hc_cm_flat(i, 0, fl, sizeof(fl)));
             return true;
         }
         return false;

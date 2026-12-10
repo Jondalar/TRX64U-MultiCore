@@ -193,10 +193,18 @@ bool get_hex(const Jp &j, const char *path, int digits, char *out)
     if (!q || !q->str || (int)strlen(q->val) != digits) return false;
     for (int i = 0; i < digits; i++) {
         char c = q->val[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;   // a file another tool wrote may use capitals
+        out[i] = (c >= 'A' && c <= 'F') ? (char)(c + 32) : c;                                               // kept in lower case: the hashes are compared as text
     }
-    memcpy(out, q->val, (size_t)digits + 1);
+    out[digits] = 0;
     return true;
+}
+
+void hex_lower(char *out, uint32_t v)
+{
+    static const char dig[] = "0123456789abcdef";
+    for (int i = 0; i < 8; i++) out[i] = dig[(v >> (28 - 4 * i)) & 15];
+    out[8] = 0;
 }
 
 bool get_u32(const Jp &j, const char *path, uint32_t *v)
@@ -414,7 +422,7 @@ txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_l
     j.str("bits"); j.ch(':'); j.ch('[');
     for (int i = 0; i < ti.nbits; i++) {
         char id[12];
-        snprintf(id, sizeof(id), "%08x", (unsigned)ti.bits[i].idcode);
+        hex_lower(id, (uint32_t)ti.bits[i].idcode);                     // the board's printf writes %x in capitals; tools/txp_pack.py wants lower case
         if (i) j.ch(',');
         j.ch('{'); j.kv("idcode", id); j.ch(','); j.kv("sha256", ti.bits[i].sha); j.ch('}');
     }
