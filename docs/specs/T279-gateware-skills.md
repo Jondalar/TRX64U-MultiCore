@@ -35,6 +35,7 @@ To be written with Alex before the skills are built.
   its architecture and further development, for us; (3) "outside": building or improving a core, understanding DFX and the large core.
 - **D2 (Alex, 2026-12-02, translated: "1+2 here into the repo. 3 must go to FW into the repo but be linked in the wiki here"):** skills 1 and 2
   live in this repository; skill 3 lives in the TRX64-Ultimate repository and the wiki of this repository links to it.
+  Changed 2026-12-10 by T279.1 D12: skill 3 lives in `TRX64U-MC-CoreExample`, with a copy of skill 1.
 - **D3 (Alex, 2026-12-02, translated: "FW / Kawari is our blueprint at the moment"):** the blueprint for skill 3 is TRX64-Ultimate and its
   Kawari core (`TRX64-Ultimate-Kawari`, `trx64uk.cor`, a core built outside this repository for MultiCore).
 
