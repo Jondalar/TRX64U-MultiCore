@@ -2,7 +2,7 @@
 # `layout` = the screen is listed as layout-unchanged (0 differing pixels required, epic D19b); every other step: the texts must be equal, pixels are reported.
 # The stick: cores/vc20.cor, cores/vc20/ (roms), docs/{both.txu (host + app), not_txu.cfw, notes.md, readme.txt}, games/game{1,2,3}.prg.
 # The flash image has no boot.cfg at the start: the boot menu is empty, so there is nothing to start and the host shows the menu (nothing starts from the menu by
-# itself since T290 D8). The F8 row "Boot behaviour" is the first row of the page: twelve `key up` clamp the cursor on it, RETURN steps Auto, Last, Menu, Auto. Navigation facts the lines rely on (read from the dumps): a folder opens with the cursor on "..",
+# itself since T290 D8). The F8 row "Boot behaviour" is the first row of the page: twelve `key up` clamp the cursor on it, RETURN steps Auto, Last, Menu, Auto; the rows of the emulator build (no flash lock, so no Protect row) are Boot behaviour, Picture, Analogue out, A/V colour, WiFi, FTP: five `key down` reach FTP. Navigation facts the lines rely on (read from the dumps): a folder opens with the cursor on "..",
 # LEFT goes up with the cursor on the first row, the media level is SD, Flash, USB0; ESC is the C64 key `runstop`.
 # Nothing here writes outside what the app itself keeps (boot.cfg, host.cfg in the flash copy); no copy, move or delete is carried out (they are armed or picked
 # and cancelled: a copy job has a progress number that is not a state of the screen), no flash lock, no format, no bug report (a file named by the time).
@@ -185,6 +185,7 @@ step settings-boot-menu
 step settings-boot-auto
   key return
 step settings-ftp-toggled
+  key down
   key down
   key down
   key down
