@@ -339,8 +339,12 @@ Alex 2026-12-10 (translated): "Just do a gateware run." Host gateware and boot R
   rebuilt the packages of `ce7847ae9` byte for byte first. text+data 5,932 bytes, bss 1,060 (`__bss_end` 0x80001B50); the linker's limit is 0x80001C00 (8 KiB less the 1 KiB
   stack): 176 bytes left (188 with the order before the review of 2026-12-10). Both packages (`host/bootrom_pkg.vhd`, the bench's `bootrom_noguard_pkg.vhd`) regenerated
   (sha256 `58bba7ff…`, `8f11e77c…`), `tools/host_pin.sh --update` run. `host/bootrom/Makefile` now names `../app/lib/faststart_rec.h` as a prerequisite of both objects.
-- **Checked** (2026-12-10, review fixes): `ci/lint.sh` tree, sdk, host and core:c64ref in the sim image, yosys `read_verilog -sv -noautowire host/top.v` with and without
-  `NO_JTAG_DBG`, `tools/check_bootrom_fresh.sh` on a full-history clone, `tools/host_pin.sh --check`, `tests/hostapp/run_faststart.sh`: results in the commit of these fixes.
+- **Checked** (2026-12-10, review fixes, on a full-history clone of `38791b99d` on the builder): `ci/lint.sh` in the sim image, every leg rc 0: tree `=== lint done in 6m05s`
+  (its one `FAIL slots` line is the selftest's late fetch, followed by `ok   cpc slot model`), sdk `=== lint done in 0m18s`, host `ok   boot ROM package not older than its
+  source (T265 P5)`, core:c64ref `ok   layer-2 contract`. yosys `read_verilog -sv -noautowire host/top.v`, with and without `-DNO_JTAG_DBG`: rc 0, no implicit net, the 10
+  warnings of before (tri-state, MMCM parameters). `tools/check_bootrom_fresh.sh`: rc 0 (source and both packages last changed in `38791b99d`). `tools/host_pin.sh --check`:
+  `host pin: the host is unchanged (293 files)`. `tests/hostapp/run_faststart.sh`: `47 checks, 0 failed`, `2398 checks, 0 failed`. Not compiled: `legacy.cc` (no Mac-side
+  unit builds it; the RISC-V build is the coordinator's).
   The bench `flash_boot` (tier 2, GHDL) has no fast-start case; not run. Gap (CI scripts not changed): `check_bootrom_fresh.sh` watches `host/bootrom`, not
   `host/app/lib/faststart_rec.h`, which `bootrom.c` includes; a change of that header alone is not caught by the check, only by the Makefile's rebuild.
 - **Review fixes (2026-12-10)** besides the order above: `faststart_rec.h` no longer says the host re-creates the record at every start (no code does: the guard writer's
