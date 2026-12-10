@@ -74,7 +74,7 @@ const HAction *hd_action(const HostDecl &d, const char *name);
 const HPage *hd_page(const HostDecl &d, const char *id);
 const HPage *hd_page_of_view(const HostDecl &d, int view);
 
-// The id of an item: "<prefix>.<id>" where prefix is the page id with '/' as '.' ("settings.direct", "settings.wifi.dhcp").
+// The id of an item: "<prefix>.<id>" where prefix is the page id with '/' as '.' ("settings.boot", "settings.wifi.dhcp").
 void hd_item_id(const HItem &it, char *out, int cap);
 // The page the model is on now: a view, or the settings' subpage.
 const HPage &hd_current_page(const HostDecl &d, HostModel &m);

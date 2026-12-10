@@ -167,7 +167,7 @@ enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET =
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
 #define ICON_PX 1024            // the bundle's icon: 32 x 32 RGB565, little endian
-#define BOOT_WAIT_MS HC_BOOT_WAIT_MS      // how long a missing default may be waited for before the countdown gives up
+#define BOOT_WAIT_MS 30000                // how long a missing core's medium is waited for at power-on (issue #14)
 
 // boot.cfg and the settings in it are the core's (host_core.h): the screen reads them here, read only, and changes them through hc_* only.
 #define cfg (hc_cfg())
@@ -184,9 +184,9 @@ static bool icon_c_ok[BOOT_MAX];
 static int icons_gen;                     // bumped when icon buffers are rewritten, so a row redraws its image
 #define MROWS_MAX 12
 #define MENU_ROW0 (COMPACT ? 66 : 76)
-#define MROWS (mrows_n)                         // rows that fit above the note and the countdown (T101 D4): from the height below it, 9 on the full canvas (8 while the countdown line shows)
+#define MROWS (mrows_n)                         // rows that fit above the status line (T101 D4): from the height below it, 9 on the full canvas
 static int mrows_n = 5, erows_n = 5;          // T209: the editor's panel above its list takes room: its list is shorter than the menu's
-static int mrows_full = 5, mrows_cd = 5;      // menu rows built = the count without the countdown line; mrows_cd = the count while the line shows
+static int mrows_full = 5;                    // menu rows built
 #define EROWS (erows_n)
 static bool need_full = true;             // the render flag
 // T192 D21: the arm of a destructive row action that takes its key twice (DEL DEL in the editor and the browser, F F on the WiFi page) is the core's (host_core_nav.h:
@@ -194,9 +194,6 @@ static bool need_full = true;             // the render flag
 static void arm_drop(int how) { hc_arm_drop(how); }
 static bool have_ui;
 static bool snap_shown;       // T146: the saved menu picture is on the layer (no splash; LVGL's one buffer is the second)
-
-// countdown
-static int cd_last_pct = -1;
 
 // browser
 static int rk_mode = -1;         // which labels the right panel's key column shows: 0 the manifest's, 1 the medium's
@@ -293,7 +290,7 @@ static lv_obj_t *line1(lv_obj_t *l)
     return l;
 }
 
-// T101 areas: a one-line label that changes while the view stays (a name, a path, a note, the countdown) is as wide as its
+// T101 areas: a one-line label that changes while the view stays (a name, a path, a note) is as wide as its
 // text, at most `maxw`: LVGL redraws the label's whole box when its text changes, and a box of the column's width costs
 // 2.2 ms per 1,000 px on the board whatever the text. The widest width is kept in the label's user data; set_txt() uses it.
 static lv_obj_t *fit1(lv_obj_t *l, int maxw)
@@ -872,6 +869,8 @@ static void cfg_after(int r) { hc_ui_cfg_after(r); }
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
 static int core_cfg_load(char *buf, int cap) { return hostfs_load(BOOTCFG_PATH, buf, cap); }
 static bool core_cfg_save(const char *text, int n) { return hostfs_save(BOOTCFG_DIR, BOOTCFG_FILE, text, n); }
+static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
+static bool core_state_save(const char *text, int n) { return hostfs_save(BOOTSTATE_DIR, BOOTSTATE_FILE, text, n); }
 static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); }       // the entries changed: an arm on one of them does not hold
 static void core_log(const char *line) { printf("%s\n", line); }
 static uint32_t core_now(void) { return now_ms(); }
@@ -885,7 +884,7 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
     *slash = 0;
     return hostfs_save(path, slash + 1, text, n);
 }
-static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file };
+static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -949,7 +948,7 @@ static lv_obj_t *chips_box, *nav_box[NAV_N], *nav_acc[NAV_N], *foot_label;
 static char chips_sig[64];
 static int nav_shown = -1;                      // the navigation entry that is drawn as the current one
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
-static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_cdbox;
+static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_note2;
 static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
 static int b_lw;
 static lv_obj_t *b_left, *b_path, *b_pos, *b_empty, *b_note, *b_right, *b_sub;
@@ -1433,31 +1432,6 @@ static void update_chips(void)
     }
 }
 
-// ---- countdown ---------------------------------------------------------------------------------------------------------
-static lv_obj_t *cd_label_obj, *cd_bar_obj;
-static void cd_update(void)
-{
-    if (!cd_label_obj) {
-        return;
-    }
-    HcCountdownTexts t;
-    hc_countdown_texts(&t);
-    if (!t.visible) {
-        lv_obj_add_flag(cd_label_obj, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(cd_bar_obj, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(m_cdbox, LV_OBJ_FLAG_HIDDEN);     // the opaque box sits over the status line (CH - 26) while direct boot moves it down
-        return;
-    }
-    lv_obj_clear_flag(m_cdbox, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(cd_label_obj, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(cd_bar_obj, LV_OBJ_FLAG_HIDDEN);
-    set_txt(cd_label_obj, t.text);
-    if (t.pct != cd_last_pct) {
-        lv_bar_set_value(cd_bar_obj, t.pct, LV_ANIM_OFF);
-        cd_last_pct = t.pct;
-    }
-}
-
 // ---- views: build once ------------------------------------------------------------------------------------------------
 // The legends of the screens are generated from the key map (host_core.cc, hc_foot): no key is named here. The F keys stand in the navigation on the left
 // (Alex 2026-10-21). One line, never wrapped (foot_label is DOTS); hostui_test_foot_overflow() measures each against the footer.
@@ -1528,19 +1502,9 @@ static void build_menu(void)
     for (int i = 0; i < mrows_full; i++) {
         build_mrow(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, LROW_H);
     }
-    m_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // menu_rows_sync moves it up while the countdown line shows
-    m_cdbox = box(p, CX0, CH - 34, CW, 30, C_BG, 0);
-    cd_label_obj = fit1(txt(m_cdbox, 0, 0, "", F_SMALL, C_MUTED, CW), CW);
-    cd_bar_obj = lv_bar_create(m_cdbox);
-    lv_obj_set_pos(cd_bar_obj, 0, 22);
-    lv_obj_set_size(cd_bar_obj, CW, 6);
-    lv_bar_set_range(cd_bar_obj, 0, 100);
-    lv_obj_set_style_bg_opa(cd_bar_obj, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_opa(cd_bar_obj, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(cd_bar_obj, lv_color_hex(C_PANEL2), 0);
-    lv_obj_set_style_bg_color(cd_bar_obj, lv_color_hex(C_HOST), LV_PART_INDICATOR);
-    lv_obj_set_style_radius(cd_bar_obj, 0, 0);
-    lv_obj_set_style_radius(cd_bar_obj, 0, LV_PART_INDICATOR);
+    m_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+    m_note2 = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
+    lv_obj_set_width(m_note2, 1);                                           // as wide as its text (set_txt): empty, it invalidates nothing when it moves
 }
 
 // T209 D10/D14: the status line (the note slot) of the boot menu and of the editor shows the selected row's state word while there is no note
@@ -1555,27 +1519,33 @@ static void state_status(lv_obj_t *slot)
     set_txt(slot, v.badge);
     set_col(slot, pic_col(v.pic));
 }
-static void menu_status(void) { state_status(m_note); }
-
-// The countdown line (a second line under the status line) is there unless direct boot is on: with it the list holds one row less and the status line
-// moves up by its height; without it the status line sits on the pane's bottom edge above the key bar.
-static void menu_rows_sync(void)
+static void menu_status(void)
 {
-    HcCountdownTexts t;
-    hc_countdown_texts(&t);
-    int want = t.visible ? mrows_cd : mrows_full;
-    if (m_note) {
-        lv_obj_set_y(m_note, t.visible ? CH - 56 : CH - 26);
+    state_status(m_note);
+    if (!m_note2) {
+        return;
     }
-    if (want != mrows_n) {
-        mrows_n = want;
-        hc_nav_geometry(mrows_n, hc_nav_browse_rows(), hc_nav_cores_rows(), hc_nav_edit_rows());
+    char a[96], t[112] = "";
+    HcEntryRow v;
+    if (!nv.note[0] && hc_row_entry(nv.sel, true, &v)) {
+        hc_entry_auto_text(nv.sel, a, sizeof(a));
+        if (a[0]) {
+            snprintf(t, sizeof(t), " - %s", a);
+        }
     }
+    lv_point_t sz;
+    lv_text_get_size(&sz, lv_label_get_text(m_note), lv_obj_get_style_text_font(m_note, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int x = sz.x + 4;                                     // where the state word's label ends (set_txt makes it as wide as its text + 4)
+    if (lv_obj_get_x(m_note2) != CX0 + x) {
+        lv_obj_set_pos(m_note2, CX0 + x, CH - 26);
+    }
+    lv_obj_set_user_data(m_note2, (void *)(intptr_t)(CW - x));
+    set_txt(m_note2, t);
+    set_col(m_note2, C_MUTED);
 }
 
 static void update_menu(void)
 {
-    menu_rows_sync();
     int total = cfg.n;
     hc_nav_menu_first(total);
     HcMenuTexts t;
@@ -1599,7 +1569,6 @@ static void update_menu(void)
     if (!hc_cfgov_is_open()) {
         set_foot(foot_label, hc_menu_foot());              // T198 D9: "RIGHT configs" only while the selected row has configs
     }
-    cd_update();
 }
 
 static void build_edit(void)
@@ -1607,11 +1576,11 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         txt(p, CX0, COMPACT ? 8 : 14, page_title("edit"), F_TITLE, C_INK);
-        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Countdown and direct boot: F8.", "Order, auto entry and names (boot.cfg). Countdown: F8.");
+        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Boot behaviour: F8.", "Order, auto entry and names (boot.cfg). Boot behaviour: F8.");
         e_pos = txt(p, CX0 + CW - 200, COMPACT ? 14 : 22, "", F_SMALL, C_MUTED, 200);
         lv_obj_set_style_text_align(e_pos, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_t *pn = box(p, CX0, COMPACT ? 64 : 74, CW, ED_PN_H, C_PANEL, 1);
-        // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; countdown and direct boot are F8 settings
+        // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         e_def = fit1(txt(pn, 12, 8, "", F_SMALL, C_INK, CW - 24), CW - 24);
         e_menu = fit1(txt(pn, 12, 30, "", F_SMALL, C_INK, CW - 24), CW - 24);
     }
@@ -1914,8 +1883,7 @@ static void update_net(void)
 }
 
 // ---- T139 D4: the settings page (F8) ---------------------------------------------------------------------------------------
-// Direct boot, autostart from the menu (and its seconds) and the picture, in one place. Every change is written to boot.cfg at once.
-// The autostart rows only exist while direct boot is off: with it on, the menu does not come up by itself, so there is nothing to count down.
+// The boot behaviour (Auto, Last, Menu; T290 D8) and the picture, in one place. Every change is written to boot.cfg at once.
 #define SET_SLOTS HC_SET_SLOTS
 static lv_obj_t *s_box[SET_SLOTS], *s_name[SET_SLOTS], *s_val[SET_SLOTS], *s_help, *s_note;
 static int s_help_top, s_pitch, s_help_y = -1;             // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
@@ -2239,9 +2207,7 @@ static void layout_counts(void)
     // T209 D8: the editor holds what fits between its panel and its note, at the pitch of the boot menu's old row.
     // T209 D6: the boot menu keeps its full-size logo (LROW_H high, LROW_P pitch); both canvases hold what fits between the list's top and its detail line - the row count gives, not the logo.
     int m = (CH - 26 - 6 - MENU_ROW0 + 2) / LROW_P;      // down to the status line at CH - 26
-    int mc = (CH - 56 - 6 - MENU_ROW0 + 2) / LROW_P;      // down to the status line at CH - 56, above the countdown line
     mrows_full = m < 1 ? 1 : (m > MROWS_MAX ? MROWS_MAX : m);
-    mrows_cd = mc < 1 ? 1 : (mc > mrows_full ? mrows_full : mc);
     mrows_n = mrows_full;
     int e = (CH - 26 - ((COMPACT ? 64 : 74) + ED_PN_H + 12) + 4) / EROW_P;
     erows_n = e < 1 ? 1 : (e > MROWS_MAX ? MROWS_MAX : e);
@@ -2284,7 +2250,6 @@ static void canvas_apply(const TrxCanvas &c)
     chips_sig[0] = 0;
     rk_mode = -1;
     nav_shown = -1;
-    cd_last_pct = -1;
     overlay_state_forget();
     build_ui();
     if (!lazy_build) {
@@ -2401,7 +2366,7 @@ static bool picture_set(int hdmi, const char *how)
     return true;
 }
 
-// The loop's side of the picture: Q7's countdown and the hot-plug follow (D11b).
+// The loop's side of the picture: Q7's settle timer and the hot-plug follow (D11b).
 // A picture event (the loop's tick, or a key: HV_REVERTED): the mirror follows, the question's box goes, the note says what came up.
 static void picture_event(HvEvent e)
 {
@@ -3436,7 +3401,7 @@ static bool confirm_full(const char *title)
 }
 
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
-// The record is kept in RAM during the start and written once, when the decision is made; a later event (a countdown, a key or the network
+// The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
 // starting a core) adds its line and writes the block again. No SD card or a read-only one: nothing is written, the next call tries again.
 static void slog_flush(void)
 {
@@ -3454,14 +3419,14 @@ static void slog_started(void)
 static bool confirm_patch_esp(const char *file);   // T271: defined with the other pages (fm_draw and the key loop are below)
 
 // A start from the menu: a .cfw goes the full-firmware way, a .cor the core way. ask: the person pressed RETURN or S
-// (a countdown has no one to ask; a network request asks the same question, which is a service question).
+// (a direct boot has no one to ask; a network request asks the same question, which is a service question).
 static void start_any(const char *path, const char *title, const BootEntry *trusted, bool ask)
 {
     slog_started();
     if (is_full(path)) {
         // Alex 2026-10-28: "We don't need this requester before the start of a large core." Only foreign firmware (.cfw / .ue2) asks.
         if (!ask || !cfw_is_name(path) || confirm_full(title)) {
-            // T271 D2, D16: a start with a patch asks "Boot anyway?" when the module is older or not read (the countdown too: it waits here for the key)
+            // T271 D2, D16: a start with a patch asks "Boot anyway?" when the module is older or not read (the direct boot too: it waits here for the key)
             const char *pc = hc_start_config();
             if (hc_txp_defcfg(pc) && !confirm_patch_esp(hc_txp_defcfg_file(pc))) {
                 STARTLOG("patch: not started, the ESP32 question was answered no");
@@ -3477,7 +3442,7 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
 
 // ---- the format (T111) ------------------------------------------------------------------------------------------------------------------
 // Reached from the media level of the File Browser with F. One modal loop in the UI task (like a core start): while it runs nothing else of
-// the UI runs, so no countdown ends and no key starts a core; a command from the network is answered "busy" and dropped, never kept for later.
+// the UI runs, so no key starts a core; a command from the network is answered "busy" and dropped, never kept for later.
 // There is no route for it in webui.cc and no state of it in the snapshot (D9, S3).
 struct FmPage {
     char title[72];
@@ -3922,7 +3887,7 @@ static void re_write_failed(void *, const char *why) { snprintf(last_fw_why, siz
 static const HcRestoreEnv restore_env = { &flow_env, re_file_stat, fe_refused, re_write_failed, 0 };
 
 // ---- the format (T111): the pages and the order are host_core_flow_format.cc's; this is the screen's side ---------------------------------
-// One modal loop in the UI task (like a core start): while it runs nothing else of the UI runs, so no countdown ends and no key starts a core; a command from the
+// One modal loop in the UI task (like a core start): while it runs nothing else of the UI runs, so no key starts a core; a command from the
 // network is answered "busy" and dropped (fe_idle -> fm_service), never kept for later. There is no route for it in webui.cc and no state of it in the snapshot (D9, S3).
 static int ff_boot_rows(void *, const char *name) { return hc_boot_rows_on(name); }
 static void ff_begin(void *)
@@ -3973,7 +3938,7 @@ static void guard_poll_note(void)
 #endif
 // ---- the flows as jobs the loop steps (host_core_job.h) ---------------------------------------------------------------------------------------------------
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
-// goes round. While a job runs nothing else of the UI runs (no countdown, no key starts a core: fmt_active), as when the flows were one modal call each; what the person
+// goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
 enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR };
 static struct {
@@ -4168,8 +4133,7 @@ static void fill_snapshot(WebSnapshot *wp)
     snprintf(w.host_ver, sizeof(w.host_ver), "%s", APP_HOST_VERSION_STRING);
     snprintf(w.app_date, sizeof(w.app_date), "%s", APP_BUILD_DATE);
     snprintf(w.board, sizeof(w.board), "%s", hostreport_board());
-    w.direct = cfg.direct;
-    w.autostart_s = cfg.autostart_s;
+    w.boot = cfg.boot;
     w.lib_attempt = cfg.lib_attempt;
     {
         // T162: the settings as the store writes them, minus the core= lines (the report lists those with their size and hash)
@@ -4188,6 +4152,12 @@ static void fill_snapshot(WebSnapshot *wp)
             }
             i = e + 1;
         }
+        char st[BOOTSTATE_MAX];                  // T290 D8: boot.state's lines too (behaviour, core started last), so a report shows what the host decides by
+        int sn = bootstate_format(&cfg, st, sizeof(st), true);
+        if (sn > 0 && o + sn < (int)sizeof(w.cfgtext)) {
+            memcpy(w.cfgtext + o, st, sn);
+            o += sn;
+        }
         w.cfgtext[o] = 0;
     }
     snprintf(w.host_key, sizeof(w.host_key), "%08x", (unsigned)cor_host_key);
@@ -4200,7 +4170,6 @@ static void fill_snapshot(WebSnapshot *wp)
     w.vid_hdmi = hc_picture_hdmi();
     w.vid_mask = hv_state()->mask;
     w.vid_def = hv_state()->def_hdmi;
-    w.countdown = cfg.countdown;
     w.def = cfg.def;
     w.n = cfg.n < BOOT_MAX ? cfg.n : BOOT_MAX;
     for (int i = 0; i < w.n; i++) {
@@ -4281,10 +4250,6 @@ static void web_pump(void)
             break;
         case WEB_DEFAULT:
             web_apply("web.default", c.a, 0);
-            break;
-        case WEB_COUNTDOWN:
-            hc_ui_web_arg(c.a);
-            web_apply("web.countdown", -1, 0);
             break;
         case WEB_POWERCYCLE: {
             const char *pw = "";
@@ -4408,8 +4373,8 @@ static bool try_load_cfg(void)
     if (sr != HCR_REFUSED) {
         cfg_after(sr);
     }
-    STARTLOG("[host] %s: %d cores, default %d, countdown %d", BOOTCFG_PATH, cfg.n, cfg.def, cfg.countdown);
-    if (startrec_cfg(cfg.n, cfg.def, cfg.direct, cfg.countdown)) {
+    STARTLOG("[host] %s: %d cores, default %d, boot %s", BOOTCFG_PATH, cfg.n, cfg.def, bootcfg_boot_name(cfg.boot));
+    if (startrec_cfg(cfg.n, cfg.def, cfg.boot)) {
         slog_flush();                                    // a read after the decision (the menu's retry) is a line of its own
     }
     return true;
@@ -4417,22 +4382,24 @@ static bool try_load_cfg(void)
 
 // ---- T135: the direct start --------------------------------------------------------------------------------------------------
 // Before any LVGL work: boot.cfg, the return marker, the menu keys and a cheap look at the default decide (directboot.h). A start goes
-// through the same code as the countdown's, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
+// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
 // scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
 #define DIRECT_KEY_WINDOW_MS  1500      // T290 D9: a core is about to start: the keys are taken for this long once the start line is up
-#define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes, maybe with its countdown): the keys are taken for this long from the start of the decision
+#define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes): the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
-static bool direct_ask_pending;          // T271 D20: the default is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once (as the countdown does), so the question is asked
+static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
+static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
+static char direct_cfg[CONFIG_NAME_MAX + 1];
 #ifndef HOSTUI_RENDER_TEST             // the render bench has no hardware to decide with: it always shows the menu
 
 static DbDefault direct_default_state(void)
 {
-    probe_state(cfg.def);
-    switch (hc_est(cfg.def)) {
+    probe_state(direct_target);
+    switch (hc_est(direct_target)) {
     case ES_OK: return DD_OK;
-    case ES_CHANGED: return cfg.e[cfg.def].mtime ? DD_CHANGED : DD_OK;     // an entry without a stored check (an installer wrote it) starts as it is
+    case ES_CHANGED: return cfg.e[direct_target].mtime ? DD_CHANGED : DD_OK;     // an entry without a stored check (an installer wrote it) starts as it is
     case ES_MISSING: return DD_MISSING;
     default: return DD_REFUSED;
     }
@@ -4449,7 +4416,7 @@ static void direct_env_waiting(void *ctx, bool on)
         return;
     }
     if (on) {
-        const char *p = cfg.e[cfg.def].path;
+        const char *p = cfg.e[direct_target].path;
         char medium[24] = "";
         if (*p == '/') {
             p++;
@@ -4461,12 +4428,12 @@ static void direct_env_waiting(void *ctx, bool on)
         snprintf(line, sizeof(line), "Waiting for %s - hold C= for the menu", medium);
         ovtext_line(line);
     } else {
-        ovtext_start_line(cfg.e[cfg.def].name);
+        ovtext_start_line(cfg.e[direct_target].name);
     }
 }
 static bool direct_env_root(void *)
 {
-    const char *p = cfg.e[cfg.def].path;
+    const char *p = cfg.e[direct_target].path;
     if (*p == '/') {
         p++;
     }
@@ -4506,10 +4473,8 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 
 static const char *direct_run(void)
 {
-    const BootEntry &e = cfg.e[cfg.def];
-    char dc[CONFIG_NAME_MAX + 1];
-    hc_entry_start_config(cfg.def, dc, sizeof(dc));
-    const HcStartEntry entry = { e.path, hc_efull(cfg.def), hc_efull(cfg.def) ? NULL : &e, false, dc };
+    const BootEntry &e = cfg.e[direct_target];
+    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, false, direct_cfg };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }
@@ -4535,9 +4500,10 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.direct = cfg.direct;
+    in.boot = cfg.boot;
     in.n = cfg.n;
-    in.def = cfg.def;
+    direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
+    in.target = direct_target;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
     menukeys_sample();
     in.key_cbm = menukeys_cbm();
@@ -4549,13 +4515,13 @@ static void direct_phase(void)
     if (text) {
         hc_picture_start(true, 0, 0);
         direct_video_done = true;
-        uint32_t ms = ovtext_start_line(cfg.e[cfg.def].name);
+        uint32_t ms = ovtext_start_line(cfg.e[direct_target].name);
         STARTLOG("direct boot: text line up (%u ms to write it)", (unsigned)ms);
         t_text = now_ms();
         startrec_window_open(DIRECT_KEY_WINDOW_MS);
     }
-    // T290 D9: with a core to start, the key window runs for DIRECT_KEY_WINDOW_MS from the moment the start line is up; otherwise (the menu comes, its countdown
-    // may run) for DIRECT_MENU_KEYS_MS from the start of the decision, as before (a C= that comes late over the keyboard board's line still stops the countdown)
+    // T290 D9: with a core to start, the key window runs for DIRECT_KEY_WINDOW_MS from the moment the start line is up; otherwise (the menu comes)
+    // for DIRECT_MENU_KEYS_MS from the start of the decision, as before (a C= that comes late over the keyboard board's line still brings the menu)
     while ((text ? now_ms() - t_text < DIRECT_KEY_WINDOW_MS : now_ms() - t_begin < DIRECT_MENU_KEYS_MS) && !menukeys_cbm() && !menukeys_fire()) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(10));
@@ -4565,15 +4531,13 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     if (directboot_needs_file(in)) {
-        bool removable = strncasecmp(cfg.e[cfg.def].path, "/Flash", 6) != 0;
+        bool removable = strncasecmp(cfg.e[direct_target].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, DIRECT_MEDIUM_WAIT_MS, DB_GRACE_MS);
-        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.def >= 0 && in.def < in.n && hc_txp_defcfg(cfg.e[in.def].defcfg)) {
-            // T271 D20: a patch default starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
-            // without a word: the menu comes up instead and starts the default a moment later, as the countdown does
-            char dc[CONFIG_NAME_MAX + 1];
-            hc_entry_start_config(in.def, dc, sizeof(dc));
-            in.ask = !hc_txp_defcfg(dc) || hc_entry_default_asks(in.def);
+        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n && hc_txp_defcfg(hc_boot_wanted_config())) {
+            // T271 D20: a patch starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
+            // without a word: the menu comes up instead and starts the core a moment later
+            in.ask = !hc_txp_defcfg(direct_cfg) || hc_config_asks(direct_cfg);
         }
         in.key_cbm = menukeys_cbm();
         in.key_fire = menukeys_fire();
@@ -4581,10 +4545,10 @@ static void direct_phase(void)
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
     slog_flush();                                                // on the SD card before the core is loaded
-    STARTLOG("direct boot: decision %s (cfg %d, direct %d, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why),
-             in.cfg_loaded, in.direct, in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
+    STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
+             in.cfg_loaded, bootcfg_boot_name(in.boot), in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
     if (why == DB_START) {
-        printf("[host] direct boot: %s\n", cfg.e[cfg.def].name);
+        printf("[host] direct boot: %s\n", cfg.e[direct_target].name);
         const char *fail = direct_run();
         if (fail == CORE_ABORTED || !strcmp(fail, CORE_ABORTED)) {    // Q4b: a key during the staging, the start is cancelled
             DbReason k = menukeys_cbm() ? DB_KEY_CBM : DB_KEY_FIRE;
@@ -4600,17 +4564,12 @@ static void direct_phase(void)
             snprintf(nb, sizeof(nb), "Direct start failed: %s", fail);
             set_note(nb, HCT_BAD);
         }
-        hc_countdown_give_up();
     } else {
         if (why == DB_ASK) {
-            direct_ask_pending = true;                         // the loop starts the default once the menu is up
-            hc_countdown_give_up();
+            direct_ask_pending = true;                         // the loop starts the core once the menu is up
         }
-        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT || why == DB_FASTFAIL) {
-            set_note(directboot_text(why), HCT_WARN);
-        }
-        if (directboot_stops_countdown(why)) {
-            hc_countdown_give_up();
+        if (directboot_has_note(why)) {
+            set_note(directboot_text(why, cfg.boot), why == DB_NOLAST ? HCT_MUTED : HCT_WARN);   // no Last core yet is the normal state after choosing Last
         }
     }
     // T290: the menu is coming up: no fast-start record outlives this (a one-shot the boot ROM refused, or a persistent record an older host wrote; D9: this host writes none)
@@ -4632,7 +4591,15 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max) { return bootcfg_format(&cfg, out, max); }
+static int snap_text(char *out, int max)      // boot.cfg and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
+{
+    int n = bootcfg_format(&cfg, out, max);
+    if (n < 0) {
+        return -1;
+    }
+    int m = bootstate_format(&cfg, out + n, max - n, false);
+    return m < 0 ? -1 : n + m;
+}
 
 static uint32_t snap_key_now(void)
 {
@@ -4759,7 +4726,7 @@ static bool snap_step(int nkeys)
 }
 
 // The loop calls this every pass: every 250 ms the state of the screen is boiled down to a signature; when it has not changed for
-// MS_QUIET_MS (and is a state a picture may show: the menu, no countdown, no note, nothing left to draw) the picture is saved.
+// MS_QUIET_MS (and is a state a picture may show: the menu, no note, nothing left to draw) the picture is saved.
 static void snap_tick(uint32_t t, int nkeys)
 {
     static uint32_t last;
@@ -4781,14 +4748,14 @@ static void snap_tick(uint32_t t, int nkeys)
     last = t;
     static char text[BOOT_MAX * 260 + 128];
     uint32_t sig = ms_crc32(0, text, snap_text(text, sizeof(text)) > 0 ? strlen(text) : 0);
-    int32_t st[8] = { hv_state()->def_sys, hv_state()->def_hdmi, nv.sel, nv.mfirst, (int32_t)nv.view, hc_cd_running(), nv.note[0], hc_cd_dead() };
+    int32_t st[6] = { hv_state()->def_sys, hv_state()->def_hdmi, nv.sel, nv.mfirst, (int32_t)nv.view, nv.note[0] };
     sig = ms_crc32(sig, st, sizeof(st));
     int32_t es[BOOT_MAX];
     for (int i = 0; i < BOOT_MAX; i++) {
         es[i] = hc_est(i);
     }
     sig = ms_crc32(sig, es, sizeof(es));
-    bool ok = nv.view == V_MENU && !hc_cd_running() && hc_cd_dead() && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 && nv.mfirst == 0 &&
+    bool ok = nv.view == V_MENU && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 && nv.mfirst == 0 &&
               nv.sel == (cfg.def >= 0 ? cfg.def : 0) && hc_cfg_loaded();
     if (ms_settle(&snap_st, t, sig, ok, MS_QUIET_MS)) {
         if (!snap_begin()) {
@@ -4879,7 +4846,6 @@ static void startup(void)
     }
     mt_mark("screen mode");
     menu_place();                                    // T164 boot720: also when the direct phase put the mode up; the layer was opened with the 1080p placement
-    hc_countdown_boot(now_ms());
     hs_step(2, "Building the menu");   // the last label: what follows only builds objects, drawn once by draw()
     if (have_ui) {
         mt_mark("menu place");
@@ -4916,7 +4882,7 @@ static void startup(void)
 #ifndef HOSTUI_RENDER_TEST
     guard_board_install();
     if (guard_recovery_start()) {
-        sj_start(SJ_REPAIR, "");                     // T265: the application in the flash was replaced; the repair is the first job, before any menu key or countdown
+        sj_start(SJ_REPAIR, "");                     // T265: the application in the flash was replaced; the repair is the first job, before any menu key
     } else {
         guard_start_background();                    // T265: started from the flash: the recovery program, the copy and the record are brought up to date in the background
     }
@@ -5016,14 +4982,16 @@ static const HcUiEnv &ui_env_ref(void)
 }
 
 
-// The auto core with its default config: the countdown and the direct boot's question both start it here (T198 D8; S5, S8; T271 D20)
-static void start_default(const char *origin)
+// The core a power-on starts (the default with its auto config, or the one started last with its config), when its ESP32 question is due (T198 D8; S5, S8; T271 D20; T290 D8)
+static void start_boot_target(const char *origin)
 {
-    char dc[CONFIG_NAME_MAX + 1];
-    hc_entry_start_config(cfg.def, dc, sizeof(dc));            // S5, S8: a default patch that is gone or no longer fits starts plain
-    hc_start_config_set(dc);                                   // T198 D8: the entry starts with its default config
+    direct_target = hc_boot_target(direct_cfg, sizeof(direct_cfg));     // S5, S8: again, the card may have come up since; a patch that is gone or no longer fits is dropped (the start goes plain)
+    if (direct_target < 0) {
+        return;
+    }
+    hc_start_config_set(direct_cfg);
     start_origin = origin;
-    start_any(cfg.e[cfg.def].path, cfg.e[cfg.def].name, &cfg.e[cfg.def], false);
+    start_any(cfg.e[direct_target].path, cfg.e[direct_target].name, &cfg.e[direct_target], false);
     start_origin = "menu (key or network request)";
     hc_start_config_set("");
     go(V_MENU);
@@ -5130,17 +5098,9 @@ void hostui_run(void)
                 need_full = true;
             }
         }
-        int cdev = hc_countdown_tick(t);         // the countdown begins once the default can be started; it is given up or spent
-        if ((cdev & HCC_GAVE_UP) && nv.view == V_MENU) {
-            need_full = true;
-        }
-        if (cdev & HCC_EXPIRED) {
-            start_default("countdown");
-        } else if (direct_ask_pending && have_ui && nv.view == V_MENU) {
-            direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the default starts as RETURN on it would: Y starts, N stays here
-            start_default("direct boot (ESP32 question)");
-        } else if (hc_cd_running() && nv.view == V_MENU && have_ui) {
-            cd_update();
+        if (direct_ask_pending && have_ui && nv.view == V_MENU) {
+            direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
+            start_boot_target("direct boot (ESP32 question)");
         }
         snap_tick(t, nk);
         rows_tick(t, nk);                    // T229 D6: the file of the rows, when they have settled
@@ -5257,10 +5217,9 @@ void hostui_test_startup(void (*probe)(int step))
     startup();
     hs_probe = 0;
 }
-// T146: the settle timer as the loop calls it (cd_run: the countdown runs), the key the picture would carry now, the key queue.
-void hostui_test_snap_tick(uint32_t t, int nkeys, bool countdown)
+// T146: the settle timer as the loop calls it, the key the picture would carry now, the key queue.
+void hostui_test_snap_tick(uint32_t t, int nkeys)
 {
-    hc_cd_set(countdown, !countdown, 0);
     snap_tick(t, nkeys);
     rows_tick(t, nkeys);
 }
@@ -5349,7 +5308,6 @@ void hostui_test_init_lazy(const char *cfgtext)
     hc_cfg_reset(cfgtext);
     lazy_reset();
     refresh_status();
-    hc_cd_set(false, true, 0);
     arm_drop(HARM_END_GONE);
     hc_nav_test_init();
     hc_fo_replace_drop();
@@ -5411,6 +5369,15 @@ bool hostui_test_tile(int i, char *text, int tn, int *lx1, int *lx2, int *tx1, i
     lv_obj_get_coords(mrow[r].ic, &b);
     *lx1 = a.x1; *lx2 = a.x2; *tx1 = b.x1; *tx2 = b.x2;
     snprintf(text, tn, "%s", lv_label_get_text(mrow[r].icl));
+    return true;
+}
+bool hostui_test_note2(char *text, int tn)
+{
+    text[0] = 0;
+    if (nv.view != V_MENU || !m_note2) {
+        return false;
+    }
+    snprintf(text, tn, "%s", lv_label_get_text(m_note2));
     return true;
 }
 bool hostui_test_note_rect(int *x1, int *y1, int *x2, int *y2, char *text, int tn)
@@ -5541,39 +5508,6 @@ void hostui_test_board_key(int k)
     tp_on = false;
 }
 
-// T101 areas: the timers of the main loop as the bench drives them, each returns the invalidated pixels.
-// A countdown second (the label and the bar), and a change of the header chips (a medium or the network came or went).
-uint32_t hostui_test_cd_tick(void)
-{
-    if (!hc_cd_running()) {
-        hc_cd_set(true, false, now_ms() + 5000);
-    } else {
-        uint32_t now = now_ms();
-        hc_cd_set(true, false, now + (uint32_t)hc_cd_left_ms(now) - 1000);
-    }
-    cd_update();
-    uint32_t px = inv_pixels();
-    lv_refr_now(NULL);
-    return px;
-}
-
-// T135 D12: whether the countdown label and its bar are shown (hidden flag of the object or any parent), and the label's text.
-void hostui_test_cd_vis(int *label, int *bar, char *text, int tn)
-{
-    int v[2] = { 1, 1 };
-    lv_obj_t *o[2] = { cd_label_obj, cd_bar_obj };
-    for (int i = 0; i < 2; i++) {
-        for (lv_obj_t *p = o[i]; p; p = lv_obj_get_parent(p)) {
-            if (lv_obj_has_flag(p, LV_OBJ_FLAG_HIDDEN)) {
-                v[i] = 0;
-            }
-        }
-    }
-    *label = v[0];
-    *bar = v[1];
-    snprintf(text, tn, "%s", lv_label_get_text(cd_label_obj));
-}
-
 // T184: the status refresh as the board runs it (interfaces from the stub), the header chip's state and address.
 bool hostui_test_status_refresh(char *ip, int n)
 {
@@ -5619,13 +5553,6 @@ void hostui_test_web(int kind, int a, int b, const char *path)
         }
     }
     apply_updates();
-    lv_refr_now(NULL);
-}
-
-void hostui_test_countdown(void)
-{
-    hc_cd_set(true, false, now_ms() + 5000);
-    refresh_current();
     lv_refr_now(NULL);
 }
 
@@ -5682,8 +5609,7 @@ int hostui_test_dump(char *out, int max)
         }
     }
     int note_y = lv_obj_get_y(nv.view == V_EDIT ? e_note : m_note);
-    n += snprintf(out + n, max - n, "geometry rows_bottom=%d note_top=%d countdown_top=%d\n", bottom, note_y,
-                  lv_obj_has_flag(m_cdbox, LV_OBJ_FLAG_HIDDEN) ? -1 : lv_obj_get_y(m_cdbox));
+    n += snprintf(out + n, max - n, "geometry rows_bottom=%d note_top=%d\n", bottom, note_y);
     return n;
 }
 
@@ -5770,7 +5696,6 @@ int hostui_test_settings(char *out, int max)
     return n;
 }
 bool hostui_test_pick(void) { return nv.br_mode == BM_PICK; }
-int hostui_test_cd_state(void) { return (hc_cd_running() ? 1 : 0) | (hc_cd_dead() ? 2 : 0); }      // bit 0 the countdown runs, bit 1 it is dead
 // The rename field for a screenshot: `name` with the cursor at `cur` (the bench cannot look into the modal loop); show=false closes it.
 void hostui_test_rename_panel(bool show, const char *name, int cur, const char *msg)
 {
@@ -5878,7 +5803,7 @@ int hostui_test_brows(void) { return BROWS; }
 bool hostui_test_startable(int i) { return startable(i); }
 int hostui_test_cfg_n(void) { return cfg.n; }
 
-// T111: what the format page shows (the bench reads the words), how many formats were started, the countdown, the browser's footer.
+// T111: what the format page shows (the bench reads the words), how many formats were started, the browser's footer.
 // T167 5.9: three states of the format panel for the bench to measure what LVGL has to redraw: 0 = page A, 1 = page B (new title, colours, bar), 2 = a tick of B
 // (texts and the bar's value), 3 = closed.
 int hostui_test_fm_demo(int which, int *)
@@ -5966,7 +5891,6 @@ int hostui_test_fmt_runs(void) { return hc_format_runs(); }
 int hostui_test_cv_runs(void) { return hc_convert_runs(); }
 const char *hostui_test_cv_why(void) { return hc_convert_why(); }
 const char *hostui_test_fmt_why(void) { return hc_format_why(); }
-bool hostui_test_cd_running(void) { return hc_cd_running(); }
 bool hostui_test_fmt_active(void) { return fmt_active; }
 void hostui_test_fm_keep(bool on) { fm_keep = on; if (!on) { fm_close(); } }
 const char *hostui_test_nav_name(int i) { return nav_title(i); }
@@ -6064,9 +5988,8 @@ int hostui_test_cfg_def(void) { return cfg.def; }
 // Screenshots: the state of the mock (three entries), one view.
 void hostui_test(int v, int sel_, int browse_sel, bool start)
 {
-    hostui_test_init("countdown=5\ndefault=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\n"
+    hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\n"
                      "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\ncore=/Usb0/old/trx64-0.9.cor|TRX64 Ultimate (old host)||0\n");
-    hc_cd_set(true, false, now_ms() + 5000);
     hc_nav_test_view(v, sel_, browse_sel);
     hc_browse_set_path(v == 1 ? "/Usb0/cores" : "/");
     if (v == 1) {

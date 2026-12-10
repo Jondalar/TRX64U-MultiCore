@@ -61,7 +61,7 @@ elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name 
 }
 FAIL=0
 
-# nav: past the countdown, F3, USB0, into cores (the list is .., <core>/, <core>.cor), the .cor, S = start; back: the hotkey's modifier with RESTORE (or the menu button), F8 System (first focus Restart core), one down to Return to host menu (T187 D8)
+# nav: the start picture, F3, USB0, into cores (the list is .., <core>/, <core>.cor), the .cor, S = start; back: the hotkey's modifier with RESTORE (or the menu button), F8 System (first focus Restart core), one down to Return to host menu (T187 D8)
 nav() { printf 'wait 15000\npng %s/host-start.png\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n' "$out"
         printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 500\nkey s\nwait %s\n' "$start_ms"; }
 back() { if [ -n "$hold" ]; then printf 'hold %s\nwait 300\nrestore\nwait 300\nrelease %s\n' "$hold" "$hold"; else printf 'rocker up\n'; fi   # rocker: the menu button (run.cc)
@@ -258,7 +258,8 @@ run_m32_flow() {
 import sys
 sys.path.insert(0, sys.argv[2])
 from fatread import Fat
-f = Fat(open(sys.argv[1], "rb").read()[0x580000:])
+from fatread import flash_volume
+_, f = flash_volume(open(sys.argv[1], "rb").read())
 e = f.find("boot.cfg")
 sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
 PY

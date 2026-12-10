@@ -57,10 +57,11 @@ Download the release from [Releases](https://github.com/Jondalar/TRX64U-MultiCor
 3. Open the file browser of the firmware. Select the installer. Select **Run Update**.
 4. The installer asks two questions about the warranty. Answer **Yes** to both.
 5. The installer saves the flash to the stick. Then it writes the new firmware and switches the board off.
-6. Switch the board on. The original firmware starts: direct boot is on, and the default entry is the backup of the
-   original firmware.
+6. Switch the board on. The original firmware starts: the boot behaviour is `Auto`, and the default entry is the backup of
+   the original firmware.
 7. To open the boot menu, hold **C=** while you switch the board on. To show the boot menu at every start, set
-   `Direct boot` to `off` in F8 Settings ([manual 8.2](docs/manual/08-settings.md)).
+   `Boot behaviour` to `Menu` in F8 Settings ([manual 8.2](docs/manual/08-settings.md)). `Last` starts the core that was
+   started last.
 
 > **NOTE.** [Manual chapter 2](docs/manual/02-installation.md) shows each step with its screens. Updates come as a
 > `.txu` file ([manual chapter 9](docs/manual/09-update-restore-package.md)).
