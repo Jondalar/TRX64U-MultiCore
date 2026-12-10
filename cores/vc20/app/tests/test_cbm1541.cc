@@ -2152,6 +2152,34 @@ int main()
         CHECK_STR(small, "Driv");                                            // cut to the buffer, terminated
         media_label(0, ms2, out, sizeof(out));
         CHECK_STR(out, "Drive {Drive Bus ID}:");                             // no core, no settings: as written
+        {   // a text setting inside the braces stays as written
+            static const char *const tv[] = { "T" };
+            static Setting txt[1];
+            memset(txt, 0, sizeof(txt));
+            txt[0].key = "Slot Tag"; txt[0].values = tv; txt[0].nvalues = 1; txt[0].kind = 1; txt[0].base = 8;
+            Settings ts(txt, 1, r.c.desc->store, r.c.fs, "", 0);
+            CoreCtx tc = r.c;
+            tc.settings = &ts;
+            MediaSlot mt = {}; mt.name = "Drive {Slot Tag}:";
+            media_label(&tc, mt, out, sizeof(out));
+            CHECK_STR(out, "Drive {Slot Tag}:");
+        }
+        // the drive page's title follows the bus ID while the page is open
+        r.st->set(bus, 0);
+        m->key(KEY_F1);
+        for (int i = 0; i < m->rows(); i++) {
+            char l[80], rt[80], sb[80]; bool act;
+            m->row(i, l, sizeof(l), rt, sizeof(rt), &act, sb, sizeof(sb));
+            if (!strcmp(l, "Drive 8:")) {
+                while (m->selected() > i) m->key(KEY_UP);
+                while (m->selected() < i) m->key(KEY_DOWN);
+                break;
+            }
+        }
+        m->key(KEY_RETURN);
+        CHECK_STR(m->tab_name(), "Drive 8");
+        CHECK(r.st->set(bus, 1));
+        CHECK_STR(m->tab_name(), "Drive 9");
     }
 
     DONE("cbm1541");

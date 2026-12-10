@@ -763,6 +763,24 @@ void MenuCtl::reopen_restore()
     scroll_rev_++;
 }
 
+// The drive page's title is the slot's own name, worked out at every paint: the name may follow a setting (the bus ID, T292 P1) that changes while the page is open.
+void MenuCtl::fill_drive_title() const
+{
+    media_label(c_, c_->desc->media[drive_slot_], drive_title_, sizeof(drive_title_));
+    for (size_t k = strlen(drive_title_); k > 0 && drive_title_[k - 1] == ':'; k--) {      // without the colon a descriptor keeps in the name ("Drive 8:")
+        drive_title_[k - 1] = 0;
+    }
+}
+
+const char *MenuCtl::drive_title() const
+{
+    if (drive_slot_ < 0 || !cur().id || strcmp(cur().id, "drive")) {
+        return cur().name;
+    }
+    fill_drive_title();
+    return drive_title_;
+}
+
 const char *MenuCtl::title() const
 {
     if (pick_) {
@@ -783,7 +801,7 @@ const char *MenuCtl::title() const
         const char *t = ops_state(c_, w->title);
         return t ? t : "";
     }
-    return is_browser() ? fm_.path : cur().name;
+    return is_browser() ? fm_.path : drive_title();
 }
 
 
@@ -3699,10 +3717,7 @@ MenuCtl::Result MenuCtl::open_drive(int slot)
     }
     tb.count = n;
     drive_slot_ = slot;
-    media_label(c_, m, drive_title_, sizeof(drive_title_));
-    for (size_t k = strlen(drive_title_); k > 0 && drive_title_[k - 1] == ':'; k--) {      // the slot's own name, without the colon some descriptors keep in it ("Drive A:")
-        drive_title_[k - 1] = 0;
-    }
+    fill_drive_title();
     tb.name = drive_title_;
     sel_[area_][pg] = 0;
     first_[area_][pg] = 0;
