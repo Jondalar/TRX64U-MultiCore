@@ -1086,6 +1086,9 @@ static int c128_init(CoreCtx *c, char *, int)
 {
     cbm_run_clear(&c128_state(c)->run);                 // a reset ends a typed start that was still waiting for READY
     c->io->mode_reset(true);
+    if (c->drive) {
+        ((CbmDrive *)c->drive)->machine_reset();        // T170 F1 (#278): drive A resets with the machine, also when the menu holds both (a reset from the menu)
+    }
     return 0;
 }
 
