@@ -1,7 +1,7 @@
 # T292 — The small 0.3.1 issues are fixed: drive names follow the bus ID, P packages patches, the cores check reads every core, Atari CAR type 75 runs
 
 **Status:** PROPOSED (2026-12-10, asked by Alex: "read the issues tagged 0.3.1, go through everything, what is missing so you can work
-through them"). D1 decided; the other parts are asked one at a time.
+through them"). D1, D2 decided; P3 and P4 need no decision.
 **Repo:** TRX64U-MultiCore: the generic core app (P1), the host app (P2, P3), the atari800 core's app (P4).
 **Number:** T292 (registry: the table in `TODO.md`).
 **Origin:** issues #272 (P1), #292 (P2), #288 (P3), #259 (P4), all labelled 0.3.1. The other 0.3.1 issues have their own specs:
@@ -9,7 +9,7 @@ through them"). D1 decided; the other parts are asked one at a time.
 **Depends on:** T180 D2, D5 (the drive slot "Drive A"); T271 (the `.txp`); T148 (the core folder); T192 D24 (no per-core code).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 decided (#272); #292 #288 #259 not built
+Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 D2 decided; nothing built
 
 ---
 
@@ -53,6 +53,10 @@ Open (one line, as in the TODO table): PROPOSED 12-10 (Alex, 0.3.1 issues): D1 d
   per-core code (T192 D24): a slot's `name` in `desc.toml` may name a setting, `name = "Drive {Drive Bus ID}"`; the core app puts in the
   setting's current value and redraws when it changes. Earlier (Alex in #272, 2026-12-07): a number instead of a letter for the
   Commodore cores, the core app's TOML holds the name and its rule; the other cores keep what fits them.
+- **D2 (Alex, 2026-12-10): a patch's bitstream is the core the person picks (P2).** Asked: (A) P lists the installed Commodore/Gideon
+  cores, the person picks the one the patch changes, the `.txp` takes that core's bitstream (IDCODE and SHA-256), name and version
+  prefilled from the file name; (B) the `.txp` lists every installed Commodore bitstream. Alex: "A passt" (A fits). Earlier (Alex in
+  #292, 2026-12-10): "if file includes bitstream -> .cor; no bitstream -> .txp"; missing fields are asked.
 
 ## §4 Out
 
