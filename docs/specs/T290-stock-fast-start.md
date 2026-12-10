@@ -122,8 +122,9 @@ Proof: board.
   persistent record stays (Alex 2026-12-10, translated: "I did not strike the fast boot"). Our own cores are not touched.
 - **D8** (Alex 2026-12-10, translated: "We extend the spec: boot behaviour (auto/last/menu). Auto: fast boot of the 'A' core. Last: the
   last booted core. Menu: start the boot menu.") The host gets one boot-behaviour setting with three values: **Auto** fast-boots the
-  default core, **Last** the core started last, **Menu** brings up the boot menu. Details (which cores, what replaces Direct boot and
-  the autostart countdown) are being designed with Alex.
+  default core, **Last** the core started last, **Menu** brings up the boot menu. They replace Direct boot, Autostart from menu and
+  its delay (Alex 2026-12-10, translated: "Autostart from menu can go then! There are only these 3 options"). Which cores the fast
+  boot covers is being designed with Alex.
 
 ## §4 Deliberately out
 
@@ -259,6 +260,8 @@ SAMPLE of G18 (`CIA_PWR_EN` output enable = a design is configured) and R16 (`BL
   388C3B62"), as after every host change.
 - **S1, S3, S6: open.** They need a person at the board: a power-on while the stock runs (the host can only cycle the power while its menu is up), fire or C= held
   at power-on, the picture.
+
+- **S2 by Alex (2026-12-10 morning):** "starting from the boot menu - perfect!" (translated).
 
 Found on the board:
 - **The marker outlives the stock.** After a fast start the marker stays in DDR2 while the stock runs. A reload without a power-on (JPROGRAM, a reconfiguration
