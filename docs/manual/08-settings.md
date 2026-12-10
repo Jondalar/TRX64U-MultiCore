@@ -216,7 +216,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 8.7.6 To delete the files that belong to no core:
 
 1. Press **DEL**. The page lists the entries that go, and asks `Delete these <n> entries? Press Y. RETURN or any other key is No.`
-2. Press **Y**. The page asks `Really delete <n> entries? This cannot be undone. Press Y once more; any other key is No.`
+2. Press **Y**. The page asks `Really delete <n> entries? No undo. Y again; other key is No.`
 3. Press **Y**.
 
 ![The first question of the delete: the entries that go are listed, Y continues](img/host-cores-delete.png)

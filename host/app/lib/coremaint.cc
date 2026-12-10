@@ -348,7 +348,7 @@ static bool folder_has_cor(CmFs &list, const char *path)
         g_cut = true;                                    // not read: it may hold a .cor
     }
     for (int i = 0; i < n; i++) {
-        if (!le2[i].dir && (ends_with(le2[i].name, ".cor") || ends_with(le2[i].name, ".cfw"))) {
+        if (!le2[i].dir && (ends_with(le2[i].name, ".cor") || ends_with(le2[i].name, ".cfw") || ends_with(le2[i].name, ".ue2"))) {
             return true;
         }
     }

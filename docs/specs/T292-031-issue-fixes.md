@@ -216,3 +216,9 @@ The form opens on the first invalid field, else on the button. RETURN on a field
 to the form; ESC in the editor restores the value. `Write patch` is off ("(not yet)", message names the first bad field) while `field_ok` fails for any field, the same checks
 as before. Values longer than the row are cut with "..." to 50 characters (the 640x480 width); ESC on the form cancels as before. Test: `test_txp_host` (`patch_keys` drives
 core, three field edits, write; added: empty author keeps Write off, ESC in the editor, ESC on the form).
+
+**Pre-push review of the UX fixes, D4 and D5 (2026-12-10).** Fixed: the Cores and ROMs file column cut a long name with `%.14s`, which the
+RISC-V printf ignores (the whole name would have been drawn on the board): cut by hand now; a subfolder of `cores/` that holds a `.ue2` counts as
+a core folder like one with a `.cor` or `.cfw` (D4); manual 8.x quotes the shortened second delete question. `tests/hostapp/run.sh` rc 0,
+`test_coremaint: 0 failed`.
+

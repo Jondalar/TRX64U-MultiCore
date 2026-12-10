@@ -45,8 +45,9 @@ void cm_entry(int tone, const char *t)
 // The file name as a column holds it: at most 17 characters, a longer one cut with "..." (a column is the same width on every row).
 void cm_file(char *out, int cap, const char *file)
 {
-    if (strlen(file) > 17) {
-        snprintf(out, cap, "%.14s...", file);
+    if (strlen(file) > 17 && cap > 17) {
+        memcpy(out, file, 14);                           // by hand: the RISC-V image's printf ignores a precision
+        memcpy(out + 14, "...", 4);
     } else {
         snprintf(out, cap, "%s", file);
     }
