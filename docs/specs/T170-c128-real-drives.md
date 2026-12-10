@@ -1,7 +1,7 @@
 # T170 — The C128 core works with real drives on the board's serial (IEC) port, 1541 and 1571 with fast serial
 
 **Status:** IN PROGRESS (2026-11-23). Built 2026-11-23 (agent, branch `t170-c128-iec`, since merged into `c128-integ` with T257 and T258; ported onto `main` on 2026-11-28, branch `c128-port`, §5 "Port onto main"): the fast serial wiring, the SRQ line on the real port, the bus trace and its place in the bug report. Open: the builder benches, the Vivado run, the testers' board steps (D2).
-Open (one line, as in the TODO table): D8-D11 merged; F2-F4 board pass 12-07; F1 (#278) fixed (D13: C128, VC-20, C264, SCPU), board S10 pass 12-10
+Open (one line, as in the TODO table): D8-D11 merged; F2-F4 board pass 12-07; F1 (#278, D13) merged 12-10 (#298), board S10 pass
 **Repo:** TRX64U-MultiCore — `cores/c128/` (large core), the generic core application (`coreapp/src/`), `tools/` (contract check).
 **Number:** T170 (TODO table).
 **Origin:** Alex, 2026-10-31, at the Sony TV: "we should support the analogue ports for the floppies (serial port)" (translated); the room for it
