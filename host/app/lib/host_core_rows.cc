@@ -448,6 +448,7 @@ uint32_t g_bci_gen;
 int g_bci_res;
 CfwInfo g_bcw;
 int g_bcw_res;
+bool g_bcw_apponly;                                              // the .cfw/.ue2 holds an application and no bitstream (T292 P2)
 int g_bcw_origin;
 char g_bcw_mver[24];                                  // T254: a large .cor's manifest version, "" for a .cfw/.ue2
 MediaInfo g_mi;
@@ -483,6 +484,7 @@ static void probe_full(const char *path)
     CorSource *s = open_src(path);
     g_bci_res = COR_ERR_IO;                                            // this row is no .cor: the .cor reading of the last row does not stay valid for it
     g_bcw_res = s ? cfw_probe(*s, CFW_IDCODE_XC7A50T, g_bcw) : CFW_ERR_IO;
+    g_bcw_apponly = g_bcw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, g_bcw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
     g_bcw_origin = COR_ORIGIN_TRX;
     g_bcw_mver[0] = 0;
     if (s && g_bcw_res == CFW_OK && g_bcw.from_cor) {                 // T137 D1: who made this .cor
@@ -638,6 +640,17 @@ static void panel_full(HcPanel *p, const char *path)
 {
     char t[96];
     probe_full(path);
+    if (g_bcw_apponly) {
+        for (int i = 0; i < 7; i++) {
+            p->kv_vis[i] = false;
+        }
+        p->msg_vis = false;
+        p->err_vis = true;
+        cell(&p->title, "An application only, no bitstream", HCT_INK);
+        snprintf(t, sizeof(t), "A patch for a vendor firmware\n(%u B application)\nP writes a .txp for a core of the menu", (unsigned)g_bcw.app_len);
+        cell(&p->err, t, HCT_OK);
+        return;
+    }
     bool usable = g_bcw_res == CFW_OK;
     for (int i = 0; i < 7; i++) {
         p->kv_vis[i] = usable;

@@ -48,6 +48,18 @@ int hc_entry_patch_count(int i);                    // the same count, cheap (th
 // does not fit the entry's firmware now (the countdown and the direct boot start plain).
 void hc_entry_start_config(int i, char *out, int cap);
 
+// ---- the base of a new patch (T292 P2) ------------------------------------------------------------------------------------------------------------
+// P on a .ue2/.cfw that holds an application only writes a .txp; the patch names the bitstream of the core the person picks. The firmware entries of the boot menu a patch can be
+// made for (hc_efull: a .cfw/.ue2, or a large .cor that is a converted or backed-up vendor firmware), at most max entry indexes, returns the count.
+int hc_patch_cores(int *entries, int max);
+// What entry `entry` gives the patch: the IDCODE and SHA-256 of its bitstream (bit), and the product and version the firmware names itself ("Commodore", "1.2.1"; "" when it says none).
+// False when the entry cannot be read or its bitstream cannot be hashed (*why says what).
+bool hc_patch_base(int entry, TxpBit *bit, char *product, int pcap, char *version, int vcap, const char **why);
+// The file name a patch made from `source_path` is registered under in HC_TXP_DIR: its stem, plain ASCII, at most HC_TXP_FILE_MAX characters with ".txp".
+void hc_patch_file_name(const char *source_path, char *out, int cap);
+// The name and version a file name gives ("prkl-1.2.1s2p19.ue2" -> "prkl", "1.2.1s2p19"; no digit after a '-' or '_': the whole stem is the name, the version is empty).
+void hc_patch_name_version(const char *source_path, char *name, int ncap, char *version, int vcap);
+
 // ---- the start --------------------------------------------------------------------------------------------------------------------------------
 // What a start with the patch `file` on entry `path` needs, checked from the files as they are now: the patch file parses, the entry is a full firmware and its
 // bitstream is one the patch names (the stored hash while the file is unchanged since adding, else the file is hashed). *why says what is wrong (the start refuses).

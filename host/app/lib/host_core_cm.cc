@@ -48,6 +48,9 @@ void lines_build(void)
         }
         return;
     }
+    if (g_rep.incomplete) {
+        cm_add(HCT_BAD, "A folder was too large to read to its end: nothing is offered for deletion.");
+    }
     cm_add(HCT_HOST, "Cores (%s)", g_rep.ncores ? "folder beside the .cor, its ROM files, its saves" : "none found in cores/ of any medium");
     for (int i = 0; i < g_rep.ncores; i++) {
         const CmCore &c = g_rep.core[i];
@@ -100,9 +103,6 @@ void lines_build(void)
                 cm_add(HCT_MUTED, "%s", t);
             }
         }
-    }
-    if (g_rep.incomplete) {
-        cm_add(HCT_BAD, "A folder was too large to read to its end: nothing is offered for deletion.");
     }
     if (g_rep.truncated) {
         cm_add(HCT_WARN, "More than this page holds: the lists are cut.");

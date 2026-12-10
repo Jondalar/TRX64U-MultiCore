@@ -1,11 +1,14 @@
 // The .txp app patch, read side. See txp.h.
 #include "txp.h"
 #include "sha256.h"
+#include "fileops.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 
 #define CHUNK (32 * 1024)
+
+static uint8_t g_chunk[CHUNK];       // the one transfer buffer of the reader's hash and the writer's copy (never in use at the same time)
 
 const char *txp_result_str(txp_result_t r)
 {
@@ -273,7 +276,7 @@ txp_result_t txp_probe(CorSource &src, TxpInfo &ti)
 
 bool txp_sha_range(CorSource &src, uint32_t off, uint32_t len, char out[65], txp_progress_t progress, void *ctx)
 {
-    static uint8_t buf[CHUNK];
+    uint8_t *buf = g_chunk;
     sha256_t c;
     sha256_init(&c);
     for (uint32_t done = 0; done < len;) {
@@ -324,4 +327,196 @@ TxpEsp txp_esp_check(const TxpInfo &ti, bool known, uint16_t major, uint16_t min
     uint16_t a = 0, b = 0;
     if (!txp_ver_parse(ti.esp_version, &a, &b)) return TXP_ESP_UNKNOWN;
     return major > a || (major == a && minor >= b) ? TXP_ESP_OK : TXP_ESP_OLDER;
+}
+
+// ---- the writer (T292 P2): a .txp made from the application of a firmware file that carries no bitstream ----------------------------------------------------------
+namespace {
+struct Out {
+    FoFs *fs;
+    void *h;
+    sha256_t sha;
+    bool ok;
+    void put(const void *p, uint32_t n)
+    {
+        if (ok && n) {
+            ok = fs->write(h, p, n);
+            sha256_update(&sha, p, n);
+        }
+    }
+    void le(uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; put(b, 4); }
+};
+
+// The manifest as tools/txp_pack.py writes it: compact JSON, keys sorted. Strings are 1..63 printable ASCII, only '"' and '\\' need an escape.
+struct Json {
+    char *p;
+    int cap, n;
+    bool bad;
+    void raw(const char *s) { for (; *s; s++) ch(*s); }
+    void ch(char c)
+    {
+        if (n + 1 >= cap) { bad = true; return; }
+        p[n++] = c;
+    }
+    void str(const char *s)
+    {
+        ch('"');
+        for (; *s; s++) {
+            if (*s == '"' || *s == '\\') ch('\\');
+            ch(*s);
+        }
+        ch('"');
+    }
+    void kv(const char *k, const char *v) { str(k); ch(':'); str(v); }
+    void kn(const char *k, uint32_t v) { char t[12]; snprintf(t, sizeof(t), "%u", (unsigned)v); str(k); ch(':'); raw(t); }
+};
+struct Stop {
+    txp_progress_t cb;
+    void *ctx;
+    bool stopped;
+};
+int stop_cb(uint32_t done, uint32_t total, void *p)
+{
+    Stop *s = (Stop *)p;
+    s->stopped = s->cb(done, total, s->ctx) != 0;
+    return s->stopped;
+}
+}  // namespace
+
+bool txp_text_ok(const char *s)
+{
+    return s && text_ok(s);
+}
+
+txp_write_t txp_write(FoFs &fs, CorSource &src, uint32_t app_off, uint32_t app_len, const TxpInfo &ti, const char *dst, txp_progress_t progress, void *ctx)
+{
+    uint16_t a, b;
+    if (!text_ok(ti.name) || !text_ok(ti.version) || !text_ok(ti.author) || !text_ok(ti.base_product) || !text_ok(ti.base_version) || !text_ok(ti.esp_version) ||
+        !txp_ver_parse(ti.esp_version, &a, &b) || (ti.esp_tested[0] && !text_ok(ti.esp_tested)) || (ti.app_commit[0] && !text_ok(ti.app_commit)) ||
+        ti.nbits < 1 || ti.nbits > TXP_BITS_MAX || app_len == 0 || app_len > TXP_APP_MAX) {
+        return TXW_ERR_FIELD;
+    }
+    char hx[65];
+    Stop sp = { progress, ctx, false };
+    if (!txp_sha_range(src, app_off, app_len, hx, progress ? stop_cb : 0, &sp)) {
+        return sp.stopped ? TXW_ERR_CANCEL : TXW_ERR_READ;
+    }
+    static char mf[TXP_MANIFEST_MAX];
+    Json j = { mf, (int)sizeof(mf), 0, false };
+    j.ch('{');
+    if (ti.app_commit[0]) { j.kv("app_commit", ti.app_commit); j.ch(','); }
+    j.kn("app_entry", TXP_APP_ADDR); j.ch(',');
+    j.kn("app_load", TXP_APP_ADDR); j.ch(',');
+    j.kv("app_sha256", hx); j.ch(',');
+    j.kn("app_size", app_len); j.ch(',');
+    j.kv("author", ti.author); j.ch(',');
+    j.str("base"); j.ch(':'); j.ch('{'); j.kv("product", ti.base_product); j.ch(','); j.kv("version", ti.base_version); j.ch('}'); j.ch(',');
+    j.str("bits"); j.ch(':'); j.ch('[');
+    for (int i = 0; i < ti.nbits; i++) {
+        char id[12];
+        snprintf(id, sizeof(id), "%08x", (unsigned)ti.bits[i].idcode);
+        if (i) j.ch(',');
+        j.ch('{'); j.kv("idcode", id); j.ch(','); j.kv("sha256", ti.bits[i].sha); j.ch('}');
+    }
+    j.ch(']'); j.ch(',');
+    j.kv("esp_tested", ti.esp_tested[0] ? ti.esp_tested : ti.esp_version); j.ch(',');
+    j.kv("esp_version", ti.esp_version); j.ch(',');
+    j.kn("format", TXP_FORMAT); j.ch(',');
+    j.kv("name", ti.name); j.ch(',');
+    j.kv("version", ti.version);
+    j.ch('}');
+    if (j.bad) {
+        return TXW_ERR_FIELD;
+    }
+    const uint32_t mlen = (uint32_t)j.n;
+    uint64_t need = 12 + 8 + (uint64_t)mlen + 8 + app_len;
+    uint64_t freeb = 0;
+    if (fs.free_bytes(dst, &freeb) && freeb < need) {
+        return TXW_ERR_ROOM;
+    }
+    char tmp[FO_PATH_MAX];
+    if (snprintf(tmp, sizeof(tmp), "%s.part", dst) >= (int)sizeof(tmp)) {
+        return TXW_ERR_FIELD;
+    }
+    Out o;
+    o.fs = &fs;
+    o.h = fs.open_write(tmp);
+    if (!o.h) {
+        return TXW_ERR_WRITE;
+    }
+    o.ok = true;
+    sha256_init(&o.sha);
+    o.put("TRXTXP01", 8);
+    o.le((uint32_t)(need - 12));
+    o.le(1);
+    o.le(mlen);
+    o.put(mf, mlen);
+    o.le(3);
+    o.le(app_len);
+    txp_write_t res = TXW_OK;
+    for (uint32_t done = 0; done < app_len && o.ok;) {
+        uint32_t n = app_len - done > CHUNK ? CHUNK : app_len - done;
+        if (!src.read(app_off + done, g_chunk, n)) {
+            res = TXW_ERR_READ;
+            break;
+        }
+        o.put(g_chunk, n);
+        done += n;
+        if (progress && progress(done, app_len, ctx)) {
+            res = TXW_ERR_CANCEL;
+            break;
+        }
+    }
+    bool closed = fs.close(o.h);
+    if (res == TXW_OK && (!o.ok || !closed)) {
+        res = TXW_ERR_WRITE;
+    }
+    uint8_t want[32];
+    sha256_final(&o.sha, want);
+    if (res == TXW_OK) {                                                // read back: the file on the medium hashes as the bytes that were handed to it
+        void *r = fs.open_read(tmp);
+        sha256_t c;
+        sha256_init(&c);
+        uint64_t total = 0;
+        int k = -1;
+        if (r) {
+            while ((k = fs.read(r, g_chunk, CHUNK)) > 0) {
+                sha256_update(&c, g_chunk, (uint32_t)k);
+                total += (uint32_t)k;
+            }
+            fs.close(r);
+        }
+        uint8_t got[32];
+        sha256_final(&c, got);
+        if (!r || k < 0 || total != need || memcmp(got, want, 32)) {
+            res = TXW_ERR_VERIFY;
+        }
+    }
+    if (res != TXW_OK) {
+        fs.remove(tmp);
+        return res;
+    }
+    FoStat st;
+    if (fs.stat(dst, &st) && !fs.remove(dst)) {                         // the new file is complete and checked: only now the old one goes
+        fs.remove(tmp);
+        return TXW_ERR_WRITE;
+    }
+    if (!fs.rename(tmp, dst)) {
+        fs.remove(tmp);
+        return TXW_ERR_WRITE;
+    }
+    return TXW_OK;
+}
+
+const char *txp_write_str(txp_write_t r)
+{
+    switch (r) {
+    case TXW_OK: return "ok";
+    case TXW_ERR_FIELD: return "a field of the patch is empty, too long or not plain ASCII";
+    case TXW_ERR_READ: return "the application could not be read from the firmware file";
+    case TXW_ERR_WRITE: return "the patch could not be written";
+    case TXW_ERR_ROOM: return "there is no room for the patch on the card";
+    case TXW_ERR_VERIFY: return "what was written does not read back as written";
+    case TXW_ERR_CANCEL: return "cancelled";
+    }
+    return "?";
 }
