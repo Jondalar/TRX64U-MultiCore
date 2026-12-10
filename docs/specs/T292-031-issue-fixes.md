@@ -9,7 +9,7 @@ through them". D1, D2 decided; P3 and P4 need no decision.
 **Depends on:** T180 D2, D5 (the drive slot "Drive A"); T271 (the `.txp`); T148 (the core folder); T192 D24 (no per-core code).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): P1 P4 merged 12-10 (#296), S6 board pass; P2 P3 built (t292-host), D3 built (t292-coreapp), CI queued
+Open (one line, as in the TODO table): P1 P4 merged 12-10 (#296), S6 board pass; P2 P3 built (t292-host), D3 in PR #299
 
 ---
 
@@ -57,6 +57,10 @@ Open (one line, as in the TODO table): P1 P4 merged 12-10 (#296), S6 board pass;
   cores, the person picks the one the patch changes, the `.txp` takes that core's bitstream (IDCODE and SHA-256), name and version
   prefilled from the file name; (B) the `.txp` lists every installed Commodore bitstream. Alex: "A passt" (A fits). Earlier (Alex in
   #292, 2026-12-10): "if file includes bitstream -> .cor; no bitstream -> .txp"; missing fields are asked.
+
+- **D3 (Alex, 2026-12-10): the Library's status after a mount names the drive (P1).** Asked: "In the Library, the status after mounting says only
+  'Mount Disk: <file>' and not which drive gets it. A) name the target: 'Mount to Drive 9: <file>', the name following the bus ID as on Home; B) leave
+  it". Alex answered "A".
 
 ## §4 Out
 
@@ -129,5 +133,17 @@ type). S6: needs coordinator: board.
 gives "Drive 9:" at once and 8 again "Drive 8:"; a 61-character `.d64` at bus 9 is cut in the middle at 480p with the label intact; the drive title
 "Drive 9"; the eject toast "Drive 9: ejected"; C128 and C264 at bus 9 "Drive 9:"; S2: CPC "A:"/"B:" and Atari "D1:".."D4:" unchanged. Not rendered:
 the SuperCPU (the installed ue2emu refuses `[round]` in `cores/c64scpu/app/ue2emu.toml`, an emulator version gap). Found, older than this change: the
-library's mount foot "Mount Disk: <file>" does not name the drive (a question for Alex).
+library's mount foot "Mount Disk: <file>" did not name the drive (asked, built as D3 below).
+
+**D3, built 2026-12-10.** `media_action_label()` (`coreapp/src/medialabel.h`) works out the label for the status that `MenuCtl::run_action_inner` sets after a file action:
+the slot is the one whose `mount` or `replace` equals the action's label or is its prefix up to a space ("Mount Disk" for "Mount Disk Read Only"); with exactly one such
+slot and its shown name (`media_label`, a trailing ':' dropped) not already in the label, the status reads "<label> to <shown name>: <file>". Otherwise as before: Atari
+"Mount D1:", CPC "Mount A:", Amiga "Mount DF0" already hold the name; an action no slot takes ("Run Disk") is unchanged. No per-core code. Test `cbm1541` (vc20 app,
+`test_cbm1541.cc`, block "T292 D3"): bus 8 "Mount Disk to Drive 8: t.d64", the Read Only variant, bus 9 "... Drive 9: ...", "Run Disk" unchanged, a slot "D1:" with "Mount D1:"
+unchanged: "cbm1541: 1579 checks, 0 failed", "test cbm1541: PASS". Groups c128 (19 programs) and atari800 (40 programs) PASS. Manual 11.1.16 names the status.
+
+**D3 review (2026-12-10).** The pre-push review found odd texts where a slot's name is a plain word: "Insert tape to Tape", "Run to Cartridge",
+"Mount S7 unit 1 to S7.1" (CPC, PET, ZX, NES, SNES, Neo Geo, Coleco, Apple II). Fixed: the drive is named only when the slot's name follows a setting
+(`{...}`, D1), which today are the Commodore drives; every other core's status stays as before. Unit `cbm1541` gained the tape and cartridge cases:
+"cbm1541: 1581 checks, 0 failed", "test cbm1541: PASS".
 

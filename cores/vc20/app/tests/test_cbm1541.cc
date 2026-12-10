@@ -2214,5 +2214,68 @@ int main()
         CHECK_STR(m->tab_name(), "Drive 9");
     }
 
+    // T292 D3: the Library's status after a mount names the drive the action fills, with the bus ID as Home shows it
+    {
+        Rig r;
+        r.roms();
+        CHECK(r.boot());
+        Disk dk(false);
+        dk.add("HELLO", 0x82, basic_prg(0x1001));
+        r.fs.put("/usb0/games/t.d64", dk.img);
+        MenuCtl *m = 0;
+        const int bus = r.st->find("Drive Bus ID");
+        auto left = [&](int i) { char l[80], rt[80], sb[80]; bool act; m->row(i, l, sizeof(l), rt, sizeof(rt), &act, sb, sizeof(sb)); return std::string(l); };
+        auto mount_via_library = [&](const char *action, const char *expect) {
+            m = r.ctl();                                                     // a new menu: the Library starts on the media level
+            m->open();
+            m->key(KEY_F3);
+            auto go_to = [&](const char *name) {
+                for (int i = 0; i < m->rows(); i++) {
+                    if (left(i) == name) {
+                        while (m->selected() > i) m->key(KEY_UP);
+                        while (m->selected() < i) m->key(KEY_DOWN);
+                        return true;
+                    }
+                }
+                printf("FAIL no row %s\n", name);
+                g_fails++;
+                return false;
+            };
+            if (strcmp(m->title(), "/usb0/games")) {                         // the menu reopens where it was left
+                CHECK(go_to("usb0/")); m->key(KEY_RETURN);
+                CHECK(go_to("games/")); m->key(KEY_RETURN);
+            }
+            CHECK(go_to("t.d64")); m->key(KEY_RETURN);
+            CHECK(go_to(action)); m->key(KEY_RETURN);
+            for (int i = 0; i < 20 && m->action_pending(); i++) m->tick();
+            if (strcmp(m->status(), expect)) { printf("FAIL status \"%s\" expected \"%s\"\n", m->status(), expect); g_fails++; }
+            CHECK(!m->status_bad());
+            r.io.stop(false);
+            CHECK_EQ(r.op("drive.eject", { in_str("slot", "iec:drive_a") }), OPE_OK);
+        };
+        mount_via_library("Mount Disk", "Mount Disk to Drive 8: t.d64");
+        mount_via_library("Mount Disk Read Only", "Mount Disk Read Only to Drive 8: t.d64");
+        CHECK(r.st->set(bus, 1));
+        mount_via_library("Mount Disk", "Mount Disk to Drive 9: t.d64");
+        char lb[80];
+        media_action_label(&r.c, "Run Disk", lb, sizeof(lb));
+        CHECK_STR(lb, "Run Disk");                                           // no slot takes this action
+        media_action_label(&r.c, "Mount Disk", lb, sizeof(lb));
+        CHECK_STR(lb, "Mount Disk to Drive 9");
+        CoreDesc d = *r.c.desc;                                              // a label that already names the slot ("Mount D1:" of the Atari) stays
+        static MediaSlot at = {};
+        at.name = "D1:"; at.mount = "Mount D1:";
+        d.media = &at; d.nmedia = 1;
+        CoreCtx ac = r.c; ac.desc = &d;
+        media_action_label(&ac, "Mount D1:", lb, sizeof(lb));
+        CHECK_STR(lb, "Mount D1:");
+        at.name = "Tape"; at.mount = "Insert tape";                         // a name that follows no setting: the label stays ("Insert tape", "Run")
+        media_action_label(&ac, "Insert tape and play", lb, sizeof(lb));
+        CHECK_STR(lb, "Insert tape and play");
+        at.name = "Cartridge"; at.mount = "Run";
+        media_action_label(&ac, "Run", lb, sizeof(lb));
+        CHECK_STR(lb, "Run");
+    }
+
     DONE("cbm1541");
 }
