@@ -19,7 +19,7 @@
 | Updater: `Update FAILED:` and `Do NOT switch off.` | A part did not verify after three tries | Do not switch off. Report the screen (15.4) |
 | Updater: `Cancelled. Nothing written.` or `Cancelled. Nothing written to the flash.` | **No** to one of the two warranty questions, or **No** to a question of the setup (2.4.3) | Nothing changed. Run the update again when you want it (2.4) |
 | Updater: `No backup, no update. Nothing written.` | No medium had room for the backup and **No** was the answer to the retry question | Insert a medium with room. Run the update again (2.4.8) |
-| Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (6.2). Plug in the medium. Press **R** (4.4.2) |
+| Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 (under `Last` the notes begin `Last core:`) of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (6.2). Plug in the medium. Press **R** (4.4.2) |
 | Boot menu lists no core | The cores are not in `boot.cfg` | Add them with **A** in the File Browser (3.3) |
 | Badge `missing` | The medium or file is gone | Plug the medium in. Press **R** |
 | Badge `changed` | The file is not the one that was added | Press **R** to check it. Or remove the entry (6.4) and add it again |

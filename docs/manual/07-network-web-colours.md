@@ -58,9 +58,9 @@ start.
 7.3.4 After a command the page shows `accepted - the menu applies it in a moment`. The host applies the command when the
 menu is idle. During a format, a copy, a package, a restore or an update, the host answers `busy` and drops the command.
 
-7.3.5 A start from the web page has no question. It starts the entry with its auto config when no config is named. A `.cfw` or `.ue2` entry starts without `Start full firmware?`.
+7.3.5 A start from the web page asks as RETURN does: a `.cfw` or `.ue2` entry asks `Start full firmware?` on the screen, and nothing starts before the answer is yes (without an answer the start is `no` after 60 seconds). It starts the entry with its auto config when no config is named. A start at power-on asks nothing (4.6.2).
 
-> **WARNING** A start of a full firmware from the web page replaces the host at once. The way back is a power cycle.
+> **WARNING** A start of a full firmware from the web page replaces the host as soon as the question is answered with yes. The way back is a power cycle.
 
 ## 7.4 JSON routes
 

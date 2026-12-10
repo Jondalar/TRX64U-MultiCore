@@ -156,7 +156,7 @@ protected (...); nothing was started`.
 
 4.6.1 The menu never starts a core on a timer. Earlier versions had an autostart countdown; the setting, its delay and the countdown line are gone. A core starts from the menu only when you press **RETURN** (or the web page or the service starts it). The boot behaviour (4.7) decides what the power-on does before the menu is built.
 
-4.6.2 A start from the web page has no question. A `.cfw` or `.ue2` entry starts without `Start full firmware?`.
+4.6.2 A start at power-on asks nothing (the question of a patch, 4.7.6, excepted). A start from the web page asks as RETURN does: a `.cfw` or `.ue2` entry asks `Start full firmware?` on the screen, and an answer by the service is `no` after 60 seconds.
 
 ## 4.7 Boot behaviour at power-on
 
@@ -165,7 +165,7 @@ protected (...); nothing was started`.
 
 | Order | Condition | Result |
 |---|---|---|
-| 1 | `boot.cfg` cannot be read | Menu |
+| 1 | `boot.cfg` cannot be read | Menu with the note `boot.cfg could not be read - menu` (a held key shows no note) |
 | 2 | A core asked for the menu (`Return to host menu`) | Menu |
 | 3 | **C=** held | Menu |
 | 4 | Fire on joystick port 1 held | Menu |
@@ -179,16 +179,17 @@ protected (...); nothing was started`.
 
 `Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle in both (T290); the other cores start without it.
 
-4.7.2 The menu shows a note for the rules 6 to 9:
+4.7.2 The menu shows a note for the rules 1 and 6 to 9. Under `Last` the notes of the rules 7 to 9 begin with `Last core:` instead of `Auto core:`:
 
 | Rule | Note |
 |---|---|
+| 1 | `boot.cfg could not be read - menu` |
 | 6 | `No auto core is set` (`Auto`), `Last core: none yet or no longer in the menu` (`Last`) |
 | 7 | `Auto core: file missing` |
 | 8 | `Auto core: file changed (press R to check it)` |
 | 9 | `Auto core: refused (see its badge)` |
 
-The rules 1 to 5 show no note, except the keys of rules 3 and 4 during the staging. If **C=** or fire stops a start during the staging, the note reads `Menu: C= was held` or
+The rules 2 to 5 show no note, except the keys of rules 3 and 4 during the staging. If **C=** or fire stops a start during the staging, the note reads `Menu: C= was held` or
 `Menu: fire on port 1 was held`. If a direct start fails, the note reads `Direct start failed: <reason>`.
 
 4.7.3 The keys are read for 1.5 s from the moment the `Starting` line is up (0.5 s when no core is to start). Hold **C=** or the fire button from power-on. The keys
@@ -214,7 +215,7 @@ saved picture at once, while the menu is built. Keys pressed meanwhile are kept 
 - the note line is empty and no entry is being checked,
 - the first entry is at the top and the auto (or the first) entry is selected.
 
-4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` (without its `last=` line), the picture mode and
+4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` and the boot behaviour of `boot.state` (not its `last=` line), the picture mode and
 the build of the host application. Otherwise the host ignores the file. A picture of more than 1 MiB is not saved.
 The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved, and the first picture at the start is the splash.
 
