@@ -133,6 +133,38 @@ int main()
     CHECK_EQ(a8_remove_cart(&c, msg, sizeof(msg)), 0);
     CHECK_EQ(io.regs[A8_CART1], 0);
     CHECK(a8_state(&c)->cart_name[0] == 0);
+    // T292 review: CAR 3 (OSS 034M) and 45 (043M) are six banks in the core, CAR 85 (Corina + EEPROM) moves its 8 KB EEPROM to 1 MB with 512 KB to 1 MB zero
+    {
+        c.notice_pending = false;
+        auto d = [](const std::vector<uint8_t> &v, int quarter, int i) { return v[16 + quarter * 4096 + i]; };
+        for (uint32_t t : { 3u, 45u }) {
+            fs.put("/usb0/o.car", car(t, 16));
+            auto v = car(t, 16);
+            CHECK_EQ(a8_insert_cart(&c, "/usb0/o.car", 0, msg, sizeof(msg)), 0);
+            CHECK_EQ(io.regs[A8_CART1], 0x06);
+            static const int src[6] = { 0, 2, 1, 3, 0, 2 }, src43[6] = { 0, 1, 2, 3, 0, 1 };
+            bool ok = true;
+            for (int b = 0; b < 6; b++) {
+                int q = (t == 3 ? src : src43)[b];
+                for (int i = 0; i < 4096; i++) {
+                    uint8_t want = d(v, q, i);
+                    if (b >= 4) want &= d(v, t == 3 ? 1 : 2, i);
+                    ok &= io.ddr[A8_W_CART + b * 4096 + i] == want;
+                }
+            }
+            CHECK(ok);
+            CHECK(!c.notice_pending);                                 // the checksum over the file still matches
+        }
+        auto v = car(85, 520);
+        fs.put("/usb0/c.car", v);
+        CHECK_EQ(a8_insert_cart(&c, "/usb0/c.car", 0, msg, sizeof(msg)), 0);
+        CHECK_EQ(io.regs[A8_CART1], 0x71);
+        bool ok = true;
+        for (uint32_t i = 0; i < 0x80000; i += 4099) ok &= io.ddr[A8_W_CART + i] == v[16 + i];
+        for (uint32_t i = 0; i < 8192; i++) ok &= io.ddr[A8_W_CART + 0x100000 + i] == v[16 + 0x80000 + i];
+        for (uint32_t i = 0x80000; i < 0x100000; i += 4093) ok &= io.ddr[A8_W_CART + i] == 0;
+        CHECK(ok);
+    }
 
     // --- mount, eject, and the service answering from that state
     std::vector<uint8_t> atr(16, 0);

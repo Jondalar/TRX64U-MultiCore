@@ -6,7 +6,7 @@ namespace {
 struct Type { uint8_t car; uint16_t kb; uint8_t mode; };
 // car = CAR type (atari800 cartridge_info.h), kb = the data size the file must hold in KB (the Corina types include their 8 KB EEPROM), mode = the cart_logic.vhd constant
 const Type types[] = {
-    {   1,    8, 0x01 }, {   2,   16, 0x21 }, {   3,   16, 0x04 }, {   5,   32, 0x70 }, {   8,   64, 0x0D }, {   9,   64, 0x0B },
+    {   1,    8, 0x01 }, {   2,   16, 0x21 }, {   3,   16, 0x06 }, {   5,   32, 0x70 }, {   8,   64, 0x0D }, {   9,   64, 0x0B },
     {  10,   64, 0x0A }, {  11,   64, 0x08 }, {  12,   32, 0x30 }, {  13,   64, 0x31 }, {  14,  128, 0x32 }, {  15,   16, 0x04 },
     {  17,  128, 0x0C }, {  18,   40, 0x73 }, {  21,    8, 0x14 }, {  22,   32, 0x0E }, {  23,  256, 0x33 }, {  24,  512, 0x34 },
     {  25, 1024, 0x35 }, {  26,   16, 0x28 }, {  27,   32, 0x29 }, {  28,   64, 0x2A }, {  29,  128, 0x2B }, {  30,  256, 0x2C },
@@ -68,4 +68,20 @@ CartInfo cart_probe(const uint8_t *h, uint32_t file_size)
     }
     c.ok = true;
     return c;
+}
+
+// The OSS 16 KB cartridges (CAR 3 = 034M, 45 = 043M) sit in the core as six 4 KB banks: the four of the file in the order of the scheme, then two
+// banks AND-ed with bank 2 (the order MiSTer's loader writes). 034M reads the file as 0, 8K, 4K, 12K and 8K for the sixth; 043M reads it as it comes.
+void cart_oss_banks(int car_type, const uint8_t *in, uint8_t *out)
+{
+    static const uint8_t pick034[6] = { 0, 2, 1, 3, 0, 2 };
+    static const uint8_t pick043[6] = { 0, 1, 2, 3, 0, 1 };
+    const uint8_t *pick = car_type == 3 ? pick034 : pick043;
+    for (int b = 0; b < 6; b++) {
+        memcpy(out + b * 4096, in + pick[b] * 4096, 4096);
+    }
+    for (int i = 0; i < 4096; i++) {
+        out[4 * 4096 + i] &= out[2 * 4096 + i];
+        out[5 * 4096 + i] &= out[2 * 4096 + i];
+    }
 }
