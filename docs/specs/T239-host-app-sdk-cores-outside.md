@@ -1,6 +1,6 @@
 # T239 — This repository delivers host, app and SDK; cores are built outside it and found through a registry
 
-**Status:** EPIC, IN PROGRESS (state 2026-11-27, checked against the commits; §5). D1-D16 decided. A (T239.1) DONE 2026-11-22; B: T239.3 on main 2026-11-27 with open scenarios, T239.5 (the matrix pipeline) in progress, T239.6 decided, not built; D (T239.2) and C (T239.4) decided, not built, not scheduled. Proposed 2026-11-19 (Alex).
+**Status:** EPIC, IN PROGRESS (state 2026-11-27, checked against the commits; §5). D1-D16 decided. A (T239.1) DONE 2026-11-22; B: T239.3 on main 2026-11-27 with open scenarios, T239.5 (the matrix pipeline) in progress, T239.6 decided, not built; D (T239.2) and C (T239.4) decided, not built, not scheduled. State 2026-12-10: C (T239.4) design decided (D1-D18), children T239.4.1-T239.4.5 PROPOSED, nothing built. Proposed 2026-11-19 (Alex).
 **Repo:** TRX64U-MultiCore (host, app, SDK); TREX/TRX64-Ultimate (the TRX64 core); the registry (place open).
 **Number:** T239.
 **Origin:** Alex, 2026-11-19 (translated): "We already have as a 'big' todo: the abstraction of the app (framework, services,
@@ -12,7 +12,7 @@ repo already) and the other cores I do not know yet. Plus a registry for cores a
 **Depends on:** T192 and T213 (app layers, D24), T221 (SemVer per deliverable), T238 (support model), T100 D8 (releases on GitHub).
 **Milestone:** after release 0.2.0.
 
-Open (one line, as in the TODO table): A done 11-22; B done 12-10 (.3 .5 .6); D (.2), C (.4) decided, parked
+Open (one line, as in the TODO table): A done 11-22; B done 12-10 (.3 .5 .6); D (.2) parked; C (.4) designed 12-10, children .4.1-.4.5 proposed
 
 ---
 
