@@ -85,6 +85,12 @@ Scenario: S9 the 1571 loads at 1571 speed (F2, #251)
   Given rfovdc2.d64 and Rogue-C128 on the emulated 1571 in C128 mode, ROM set Standard
   Then  the load runs in burst mode at about the speed of VICE x128's 1571 (about 2.4 KB/s, S4), not at 1541 speed or below
   Proof: bench measuring bytes per second of a burst load; board (Alex): Rogue and rfovdc2 load times
+
+Scenario: S10 a .d71 lists after a .d64 and a reset from the menu (F1, #278)
+  Given the emulated 1571 with a .d64, a program has left drive A in its own code (a loader), then a .d71 is mounted
+  When  the machine is reset from the menu (the Reset task, or REST machine:reboot, which asks there) and LOAD"$",8 is typed
+  Then  drive A was reset with the machine, as the real C128's reset line resets the drives, and the .d71's directory lists
+  Proof: unit test_c128 (block "T170 F1"); board: tests/c128_f1_board.py (PASS lines per step)
 ```
 
 ## §3 Decision
@@ -315,3 +321,47 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     overwrite is not read.
   - **F1, not passed:** Alex (translated): "After the 1541, loading `$` from the 1571 does not work ... it then needs a reset + reload ROMs ...
     that smells of drive motor and setup. That should happen by itself through the media change." Which ROM set and which steps, open.
+- **F1 (#278), 2026-12-10, branch `t170-f1-d71` (agent; board by script, no Vivado, no RISC-V build).**
+  - Board: `c128.cor` of 2026-12-08 (core application `0.3.0-dev+40707218`), `/SD/cores/c128/roms/` with `1571.rom` and `jiffydos_1571.bin`. Test disks made
+    with VICE `c1541` in `/SD/C128/t170f1/`: `t170a.d64` (`"T170 D64",AA`, one PRG `HELLO64`) and `t170b.d71` (`"T170 D71",BB`, one PRG `HELLO71`). Driven over
+    REST: the core started from the host's file browser (S on `/SD/cores/c128.cor`), `PUT /v1/drives/a:mount`, keys by `POST /v1/machine:input`. The 80-column
+    screen cannot be read over REST; the evidence is the bug report's serial trace (SRQ edges: 16 per fast serial byte; `Now: bus ...`) and the directory the
+    machine loaded, saved back with `SAVE"DIRCOPY",8`, read by FTP and listed with `petcat`.
+  - Step 1, ROM set Standard (the 1571, stock ROM): `.d64` in, `LOAD"$",8`: 1648 SRQ edges. `.d71` in, `LOAD"$",8`: 1648 edges, then `SAVE"DIRCOPY",8`; the
+    saved listing: `0 "T170 D71        " BB 2A` / `1  "HELLO71"  PRG` / `1327 BLOCKS FREE.` (both sides). The plain change from a `.d64` to a `.d71` passes.
+  - Step 2, ROM set JiffyDOS (the 1571 with the JiffyDOS ROM): the same, saved listing `0 "T170 D71" BB 2A` / `HELLO71` / `DIRCOPY` / `1326 BLOCKS FREE.`: passes.
+    The ROM set was put back to Standard; `c128.cfg` is byte for byte the file before the session.
+  - Step 3, drive A in a program's own code (as a game's loader leaves it): `OPEN15,8,15,"M-W"+CHR$(0)+CHR$(5)+CHR$(4)+CHR$(120)+CHR$(76)+CHR$(1)+CHR$(5)`,
+    `PRINT#15,"M-E"+CHR$(0)+CHR$(5)` (SEI, JMP $0501 at $0500). `LOAD"$",8` hangs at `SEARCHING FOR $`: `Now: bus .C.S` (ATN and DATA low), no more edges.
+    - Reset from the menu (`machine.cold_reset` over REST asks; the question opens the menu, answered yes, menu closed): the C128 restarts and its boot attempt
+      hangs the same way (`Now: bus .C.S`); the typed `LOAD"$",8` makes no edge. Drive A was not reset.
+    - `machine.reload_roms`: drive A gets its ROM again and is reset (`CbmDrive::put_rom` -> `set_power` -> `drive_reset_regs(1)`), READY, `LOAD"$",8`: 2672 edges.
+    - Reset with the menu closed (`c128.type_script`, the reset of Run Disk, with `LOAD"$",8` typed at READY) after the same hang: the directory loads. Drive A was reset.
+    - So #278 is a drive left in a program's own code (12-07 evening: RFO, Rogue, and Ultima IV in C64 mode, whose loader talks to the drive as a 1541, ran before
+      the `.d71`) and a reset from the menu that does not reach drive A; the media change is not the cause. "Reset + reload ROMs" works because the reload resets it.
+  - Cause (read): the drive takes the machine's reset only on its own CPU clock: `cores/c64u/gideon/c1541_timing.vhd:74-78` shifts `use_c64_reset and not
+    c64_reset_n` into `c64_reset_sh` only `if cpu_clock_en_i = '1'`, and `:90` resets the drive after three such clocks. That clock stands still while the menu
+    holds the machine: `coreapp/src/freeze.cc:17` (`Freeze::enter` -> `stop(true)`, `coreapp/src/hw.cc:221` C64_STOP) -> `c64_stop_o` -> `drv_c64_stop`
+    (`cores/c128/mono/top.v:728`) -> `cores/c128/drive/mm_drive.vhd:182-183` (`drive_stop_i <= drive_stop and stop_on_freeze`, the 16 MHz tick gated), with
+    `stop_on_freeze` = bit 2 of the drive's reset register (`cores/c128/drive/drive_registers.vhd:75`), which the app sets ("Freeze drive in menu", default on,
+    `app/lib/cbm1541/d1541_drive.h:135` `reset_byte`). The menu's Reset task runs its operation before the menu closes (`coreapp/src/menuctl.cc:2052`, R_CLOSE after
+    the call), so `boot_cold_reset` holds and releases the machine (`coreapp/src/boot.cc:273`, the C128's hold `c128_init` -> `mode_reset`) entirely while the drive
+    stands still. The hotkey reset and Run Disk run with the menu closed and reset the drive through the gateware.
+  - Fix (application): `CbmDrive::machine_reset()` (`app/lib/cbm1541/d1541_drive.cc`): when the drive is attached, on and resets with the machine
+    (`set_reset_with_c64`, default on), a pulse of its own reset (`drive_reset_regs(1)`: bit 0 of the reset register, synchronous to the system clock, so it works
+    while the drive stands still), then the register back to `reset_byte()`. The C128's hold calls it (`cores/c128/app/lib/c128.cc` `c128_init`, after
+    `mode_reset(true)`), so every reset, reload and restart of the machine resets drive A as the C128's reset line does. With the menu closed the drive now gets
+    the pulse and the gateware's reset, both while the machine is held: no difference to the machine.
+  - Test: `test_c128.cc`, block "T170 F1": the 1571 with a `.d64`, the menu's stop (C64_STOP), `boot_cold_reset`: a write of the drive's reset register with
+    bit 0 set while the machine is held and stopped, the register back at 6, no ROM written again (a reload would reset the drive too); then the `.d71` mounts
+    (`hw.drive_a` 1571, image `t.d71`); with `set_reset_with_c64(false)` no pulse. The rig records each reset register write with `in_reset` and `stopped`.
+    `CA_GROUP=c128 CA_UNITS=c128` (Mac, once): `test_c128: 7663 checks, 0 failed`. `tools/check_d24.py` green, `tools/check_todo.py` ok.
+  - Board script: `tests/c128_f1_board.py` (S10): makes the two disks, starts the C128 from the host (or `--running`), steps 1 and 3 with a reset from the menu,
+    saves the loaded directory and lists it, returns to the host menu. Run on the unfixed core (`--running --stay`): `PASS d64 directory (1648 SRQ edges)`,
+    `PASS setup: drive A runs a program's code, LOAD"$",8 hangs (16 SRQ edges, bus .C.S)`, `FAIL .d71 directory after a reset from the menu (0 SRQ edges, bus .C.S)`.
+  - Open: the RISC-V build of the C128 app and the board run of `tests/c128_f1_board.py` with it (expected: every line PASS). The VIC-20, C264 and C64 SuperCPU
+    holds (`vc20_init`, `c264_init`, `c64scpu_init`) are the same `mode_reset(true)` and their drives stand still in the menu the same way (read, not run:
+    `drive_stop` = `drv_c64_stop` in `layer2_vc20.v:294` and `layer2_c264.v:281`; the C64 SuperCPU builds `cores/c64u/gideon/mm_drive.vhd`, whose line 182 is
+    the same gate); not changed here (#278 is the C128's). Either one line each in their holds,
+    or one generic call in `boot.cc` after the hold through a new `drive.*` operation, which grows `coreapp/cores/cbm1541.cc` beyond its D24 ledger value and needs
+    an exception line: a decision for Alex.

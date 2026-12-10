@@ -77,6 +77,10 @@ public:
     int set_prefer_1541(bool on, char *msg, int msglen);        // T170 D8: drive A stays the 1541 although 1571.rom is there (the JiffyDOS ROM set)
     const char *type_name() const;                              // "1541", "1571", "1581" or "none": what drive A runs
     int reset(char *msg, int msglen);                         // the drive's own reset: address, power cycle
+    // T170 F1 (#278): the machine's reset line, called in the machine's hold. The drive resets with it when it is on and resets with the machine (set_reset_with_c64).
+    // The gateware takes the machine's reset only on the drive's own clock, which stands still while the menu holds the machine (set_freeze): a reset made there
+    // would not reach the drive without this.
+    void machine_reset();
     int set_power(bool on, char *msg, int msglen);
     void set_bus_id(int id);                                  // 8 .. 11
     void set_extra_ram(bool on);
