@@ -255,8 +255,8 @@ try:
     sk.close()
     # ---- the board's own key and the API give the same screen; the T106 forms still work -------------------------------------------------------------
     ctl('key f7'); ctl('wait 600'); s = state(); check(s['screen'] == 'net', 'the key script reaches the network page too'); png('13-network-rest-row')
-    st, b = rest('POST', '/v1/countdown', b'seconds=7', token=False); print('  T106 form /v1/countdown:', st)
-    check(st in (200, 202, 400, 404, 409), 'the old POST form is still routed')
+    st, b = rest('POST', '/v1/countdown', b'seconds=7', token=False); print('  form /v1/countdown:', st)
+    check(st == 404, 'the countdown form is gone with the setting (T290 D8)')
     # ---- start the DFX core by intent: the partial is found, as with the key script -----------------------------------------------------------------------------
     st, a = intent(do='open', target='browse:/USB0/cores'); s = wait_for(lambda s: s.get('screen') == 'browse' and s.get('path', '').lower().endswith('cores'), 'cores again')
     fid = ids_by_title(s).get('vc20.cor'); st, a = intent(do='op', item='browse.add', target=fid)

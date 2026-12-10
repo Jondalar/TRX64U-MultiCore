@@ -27,8 +27,8 @@ def load_rc():
 
 
 # ---- what is dropped from the REST state, and why ---------------------------------------------------------------------------------------------------------
-# NOTHING is dropped: two runs of one build give identical dumps (control (c); the revision counter, countdown, clock and uptime are not in this state, the
-# boot menu is empty at the start so no countdown runs, the network is the emulator's fixed 10.0.2.15). A drop would be listed here as key path -> reason
+# NOTHING is dropped: two runs of one build give identical dumps (control (c); the revision counter, clock and uptime are not in this state, the
+# boot menu is empty at the start so nothing is started, the network is the emulator's fixed 10.0.2.15). A drop would be listed here as key path -> reason
 # and control (c) fails when a listed drop never differs between two runs (a drop must be needed, and must never hide a footer, a label or a row).
 VOLATILE = {
 }
