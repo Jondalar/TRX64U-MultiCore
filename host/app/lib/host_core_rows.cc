@@ -238,14 +238,10 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
 void hc_countdown_texts(HcCountdownTexts *t)
 {
     const BootCfg &cfg = hc_cfg();
-    // T290 D8: nothing starts from the menu by itself, so the line is never shown; only the render bench (TRX_CD_ALWAYS) still draws it through hc_cd_set.
-#ifndef TRX_CD_ALWAYS
-    t->visible = false;
-#else
-    t->visible = true;
-#endif
+    // T290 D8: nothing starts from the menu by itself, so no countdown runs and the line is hidden; only the render bench puts a countdown into the run state (hc_cd_set) to draw it.
+    t->visible = hc_cd_running();
     if (!hc_cd_running()) {
-        snprintf(t->text, sizeof(t->text), "%s", hc_cd_dead() ? "Countdown stopped" : "No countdown");
+        snprintf(t->text, sizeof(t->text), "%s", "No countdown");
     } else {
         int left = (int)(hc_cd_left_ms(hc_now_ms()) + 999) / 1000;
         if (left < 0) {

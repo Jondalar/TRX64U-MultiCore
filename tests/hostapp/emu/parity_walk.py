@@ -39,7 +39,7 @@ VOLATILE_TEXT = [
 
 # Declared actions the new build adds on purpose (T192.2 open item 7: the old web page's commands as intents of the service). They are taken out of the
 # new build's action list, nothing else of it: the old build has none of them, and any other difference in the list stays a FAIL.
-NEW_OPS = {'web.start', 'web.default', 'web.video', 'web.countdown'}
+NEW_OPS = {'web.start', 'web.default', 'web.video'}
 
 
 def drop_volatile(o, path=''):

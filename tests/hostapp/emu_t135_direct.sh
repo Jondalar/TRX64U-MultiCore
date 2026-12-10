@@ -49,7 +49,7 @@ e = f.find("boot.cfg")
 sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
 PY
 }
-setdirect() { python3 -I - "$1" "$2" "$ROOT/tests/updater" <<'PY'     # boot.cfg direct=<v> in place (same length, the file's own cluster)
+setdirect() { python3 -I - "$1" "$2" "$ROOT/tests/updater" <<'PY'     # boot.cfg boot=auto (1) or boot=menu (0) in place (T290 D8: same length, the file's own cluster)
 import sys
 sys.path.insert(0, sys.argv[3])
 from fatread import Fat
@@ -57,8 +57,8 @@ raw = bytearray(open(sys.argv[1], "rb").read())
 f = Fat(bytes(raw[0x580000:]))
 e = f.find("boot.cfg")
 o = 0x580000 + (f.datastart + (e["cl"] - 2) * f.spc) * f.bps
-i = raw.index(b"direct=", o) + 7
-raw[i] = ord(sys.argv[2])
+i = raw.index(b"boot=", o) + 5
+raw[i:i + 4] = b"auto" if sys.argv[2] == "1" else b"menu"
 open(sys.argv[1], "wb").write(raw)
 PY
 }
@@ -126,19 +126,19 @@ s5() {
     bash -c "grep -aq 'icap: IPROG WBSTAR 0: the host bitstream, .* the menu marker set' s5.log && grep -aq 'decision Menu requested by the core (.*marker 1' s5.log && [ \$(grep -ac 'direct boot: jump' s5.log) = 1 ] && [ \$(grep -ac 'direct boot: decision START' s5.log) = 1 ] && grep -aq 'marker 0, C= 0, fire 0' s1.log"
 }
 s6() {
-  cp $P p6.bin; setdirect p6.bin 0; cfg p6.bin | grep -q '^direct=0' || { fail "S6 setup: direct=0 not patched"; return; }
+  cp $P p6.bin; setdirect p6.bin 0; cfg p6.bin | grep -q '^boot=menu' || { fail "S6 setup: boot=menu not patched"; return; }
   printf 'wait 40000\nquit\n' > s6.ctl; emu s6 "$NEW" p6.bin stick
-  check "S6 direct=0: decision \"Direct boot is off\", menu built, countdown ends in the start " \
-    bash -c "grep -aq 'decision Direct boot is off' s6.log && grep -aq 'phase Building the menu' s6.log && ! grep -aq 'direct boot: jump' s6.log && grep -aq 'step 4: Jump' s6.log"
+  check "S6 boot=menu: decision \"Boot behaviour: Menu\", menu built, nothing starts by itself (T290 D8: no countdown)" \
+    bash -c "grep -aq 'decision Boot behaviour: Menu' s6.log && grep -aq 'phase Building the menu' s6.log && ! grep -aq 'direct boot: jump' s6.log && ! grep -aq 'step 4: Jump' s6.log"
 }
 s7() {
-  printf 'hold cbm\nwait 3000\nrelease cbm\nwait 15000\nkey f8\nwait 1500\nkey return\nwait 2000\nquit\n' > s7.ctl; emu s7 "$NEW" $P stick
+  printf 'hold cbm\nwait 3000\nrelease cbm\nwait 15000\nkey f8\nwait 1500\nkey return\nwait 1500\nkey return\nwait 2000\nquit\n' > s7.ctl; emu s7 "$NEW" $P stick
   cfg s7-flash.bin > s7.cfg
-  check "S7 F8 \"Direct boot\" row toggles: boot.cfg read back from the flash image says direct=0 (was direct=1)" \
-    bash -c "grep -q '^direct=0' s7.cfg && grep -q '^direct=1' prep.cfg"
+  check "S7 F8 \"Boot behaviour\" row, RETURN twice (Auto, Last, Menu): boot.cfg read back from the flash image says boot=menu and direct=0 (was boot=auto)" \
+    bash -c "grep -q '^boot=menu' s7.cfg && grep -q '^direct=0' s7.cfg && grep -q '^boot=auto' prep.cfg"
   printf 'wait 40000\nquit\n' > s7b.ctl; emu s7b "$NEW" s7-flash.bin stick
-  check "S7 then power-on: as S6 (Direct boot is off, menu, the countdown starts the core)" \
-    bash -c "grep -aq 'decision Direct boot is off' s7b.log && ! grep -aq 'direct boot: jump' s7b.log && grep -aq 'step 4: Jump' s7b.log"
+  check "S7 then power-on: as S6 (Boot behaviour Menu, the menu, nothing starts)" \
+    bash -c "grep -aq 'decision Boot behaviour: Menu' s7b.log && ! grep -aq 'direct boot: jump' s7b.log && ! grep -aq 'step 4: Jump' s7b.log"
 }
 s1; s2; s3; s3old; s4; s5; s6; s7
 echo "emu_t135_direct: $fails FAIL"

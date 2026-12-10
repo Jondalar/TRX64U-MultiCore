@@ -133,7 +133,7 @@ try:
     # ---- navigate by intent (the same screen as the key script) ----------------------------------------------------------------------------------
     st, a = intent(do='open', target='settings'); check(a.get('r') == 'taken', 'open settings taken')
     s = wait_for(lambda s: s.get('screen') == 'settings', 'the settings screen'); png('02-settings-by-intent')
-    ids = [it['id'] for it in s['items']]; check(len(ids) == len(set(ids)) and 'settings.direct' in ids and 'settings.ftp' in ids, 'settings items with ids: %s' % ids)
+    ids = [it['id'] for it in s['items']]; check(len(ids) == len(set(ids)) and 'settings.boot' in ids and 'settings.ftp' in ids, 'settings items with ids: %s' % ids)
     before = {it['id']: it for it in s['items']}
     ctl('key f1'); ctl('wait 600'); ctl('key f8'); ctl('wait 600'); png('02b-settings-by-keyscript')
     s2 = state(); check(s2['screen'] == 'settings' and [i['id'] for i in s2['items']] == ids, 'the key script gives the same screen and the same ids')
@@ -143,8 +143,9 @@ try:
     s = wait_for(lambda s: {i['id']: i for i in s['items']}['settings.ftp'].get('on') != ftp0, 'FTP to change'); png('03-settings-ftp-changed')
     st, a = intent(do='activate', item='settings.ftp'); s = wait_for(lambda s: {i['id']: i for i in s['items']}['settings.ftp'].get('on') == ftp0, 'FTP activate toggles back')
     check(True, 'activate toggles FTP back')
-    st, a = intent(do='set', item='settings.auto', value='on'); print('  auto:', a)
-    st, a = intent(do='set', item='settings.direct', value='bogus'); check(a.get('r') == 'refused', 'a value the model does not take is refused with its word (%s)' % a.get('why'))
+    st, a = intent(do='set', item='settings.boot', value='last'); check(a.get('r') == 'taken', 'set settings.boot last: %s' % a.get('r'))
+    st, a = intent(do='set', item='settings.boot', value='auto'); check(a.get('r') == 'taken', 'set settings.boot auto: %s' % a.get('r'))
+    st, a = intent(do='set', item='settings.boot', value='bogus'); check(a.get('r') == 'refused', 'a value the model does not take is refused with its word (%s)' % a.get('why'))
     # ---- the file browser, rows with ids --------------------------------------------------------------------------------------------------------------
     st, a = intent(do='open', target='browse:/'); check(a.get('r') == 'taken', 'open browse:/ taken')
     s = wait_for(lambda s: s.get('screen') == 'browse' and s.get('path') == '/', 'the media level'); png('04-browse-media')
