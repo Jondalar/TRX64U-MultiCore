@@ -120,3 +120,8 @@ Units: `a8_media` "test_atari_media: 154 checks, 0 failed" PASS; `cbm1541` "cbm1
 Drive Bus ID 9 gives "Drive 9:"; the pictures made while building were temporary, the UX review comes from the coordinator's emulator run. The unit `c128_keywalk`/`c128` pass. S2: same unit (plain names "Drive A", "D1", unknown key, open brace, cut buffer, no core)
 (the Atari rows D1: .. D4: are plain names). S7: `a8_media` "test_atari_media: 143 checks, 0 failed" (Great Axe header, every added row, every refused
 type). S6: needs coordinator: board.
+
+**S6 on the board (2026-12-10, Alex).** `atari800.cor` of pipeline run 48578452716 (branch `t292-coreapp`, artifact `deliver-atari800`,
+`host_key ff29cc74` = the board's host) written over `/SD/cores/atari800.cor` (sha256 `85f3b2b3cf486760...`, read back and compared);
+`greataxe-v1.13-atarimax.car` (CAR type 75, 1,048,592 bytes) in `/SD/Atari800/`. Alex (translated): "ok, Great Axe looks good." S6 passes.
+
