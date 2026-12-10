@@ -135,7 +135,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
 
     [[media]]                      # a slot of a media tab: what is in it (state), and how it is ejected
     group = "drives"
-    name = "Drive A:"
+    name = "Drive {Drive Bus ID}:"      # {Setting key}: the shown name takes that setting's current value (T292 D1); a name without braces is shown as written
     state = "drive.drive_a.image"
     eject_op = "drive.eject"
     eject_bind = [ { arg = "slot", str = "iec:drive_a" } ]

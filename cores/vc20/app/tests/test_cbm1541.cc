@@ -14,6 +14,7 @@
 #include "d1541_fs.h"
 #include "disk_build.h"
 #include "menuctl.h"
+#include "medialabel.h"
 #include "keyboard.h"
 #include "partial.h"
 #include "vc20_regs.h"
@@ -1168,7 +1169,7 @@ int main()
         // ---- the name prompt of Create and Save ----
         r.io.stop(false);
         // T212 D5: Create and Save are rows of the drive's list on Home: Create with the drive empty, Save with a disk in it
-        auto drive_list = [&]() { m->key(KEY_F1); CHECK(pick("Drive A:")); m->key(KEY_RETURN); };
+        auto drive_list = [&]() { m->key(KEY_F1); CHECK(pick("Drive 8:")); m->key(KEY_RETURN); };
         auto drive_empty = [&]() { CHECK_EQ(r.op("drive.eject", { in_str("slot", "iec:drive_a") }), OPE_OK); };
         auto drive_full = [&]() { CHECK_EQ(r.op("drive.mount", { in_str("slot", "iec:drive_a"), in_str("path", "/usb0/games/t.d64"), in_str("mode", "rw") }), OPE_OK); };
         drive_empty();
@@ -2113,6 +2114,72 @@ int main()
         CHECK_STR(ops_state(&r.c, "drive.drive_a.path"), full255.c_str());  // ... and so is the path the Library's [A] mark is compared with
         CbmDrive *dr = (CbmDrive *)r.c.drive;
         CHECK(dr && dr->image_path() && full255 == dr->image_path());       // the path the mount was made from (the stored mounts' spec)
+    }
+
+    // T292 S1/S2 (#272, D1): the drive's row on Home is named after the setting "Drive Bus ID"; a name without a setting in it, an unknown key and an open brace stay as written
+    {
+        Rig r;
+        MenuCtl *m = r.ctl();
+        m->open();
+        m->key(KEY_F1);
+        auto home_has = [&](const char *name) {
+            for (int i = 0; i < m->rows(); i++) {
+                char l[80], rt[80], sb[80]; bool act;
+                m->row(i, l, sizeof(l), rt, sizeof(rt), &act, sb, sizeof(sb));
+                if (!strcmp(l, name)) return true;
+            }
+            return false;
+        };
+        const int bus = r.st->find("Drive Bus ID");
+        CHECK(bus >= 0);
+        CHECK(home_has("Drive 8:"));                                         // S1: the default ID
+        CHECK(!home_has("Drive 9:"));
+        CHECK(r.st->set(bus, 1));
+        CHECK(home_has("Drive 9:"));                                         // S1: the change shows at once
+        CHECK(!home_has("Drive 8:"));
+        char out[40];
+        auto label = [&](const char *name) { MediaSlot ms = {}; ms.name = name; media_label(&r.c, ms, out, sizeof(out)); return std::string(out); };
+        CHECK_STR(label("Drive {Drive Bus ID}:").c_str(), "Drive 9:");
+        CHECK_STR(label("Drive A").c_str(), "Drive A");                      // S2: no braces
+        CHECK_STR(label("D1").c_str(), "D1");
+        CHECK_STR(label("Drive {No Such Setting}").c_str(), "Drive {No Such Setting}");
+        CHECK_STR(label("Drive {Drive Bus ID").c_str(), "Drive {Drive Bus ID");
+        CHECK_STR(label("{Drive Bus ID}{Drive Bus ID}").c_str(), "99");
+        CHECK_STR(label("").c_str(), "");
+        char small[5];
+        MediaSlot ms2 = {}; ms2.name = "Drive {Drive Bus ID}:";
+        media_label(&r.c, ms2, small, sizeof(small));
+        CHECK_STR(small, "Driv");                                            // cut to the buffer, terminated
+        media_label(0, ms2, out, sizeof(out));
+        CHECK_STR(out, "Drive {Drive Bus ID}:");                             // no core, no settings: as written
+        {   // a text setting inside the braces stays as written
+            static const char *const tv[] = { "T" };
+            static Setting txt[1];
+            memset(txt, 0, sizeof(txt));
+            txt[0].key = "Slot Tag"; txt[0].values = tv; txt[0].nvalues = 1; txt[0].kind = 1; txt[0].base = 8;
+            Settings ts(txt, 1, r.c.desc->store, r.c.fs, "", 0);
+            CoreCtx tc = r.c;
+            tc.settings = &ts;
+            MediaSlot mt = {}; mt.name = "Drive {Slot Tag}:";
+            media_label(&tc, mt, out, sizeof(out));
+            CHECK_STR(out, "Drive {Slot Tag}:");
+        }
+        // the drive page's title follows the bus ID while the page is open
+        r.st->set(bus, 0);
+        m->key(KEY_F1);
+        for (int i = 0; i < m->rows(); i++) {
+            char l[80], rt[80], sb[80]; bool act;
+            m->row(i, l, sizeof(l), rt, sizeof(rt), &act, sb, sizeof(sb));
+            if (!strcmp(l, "Drive 8:")) {
+                while (m->selected() > i) m->key(KEY_UP);
+                while (m->selected() < i) m->key(KEY_DOWN);
+                break;
+            }
+        }
+        m->key(KEY_RETURN);
+        CHECK_STR(m->tab_name(), "Drive 8");
+        CHECK(r.st->set(bus, 1));
+        CHECK_STR(m->tab_name(), "Drive 9");
     }
 
     DONE("cbm1541");
