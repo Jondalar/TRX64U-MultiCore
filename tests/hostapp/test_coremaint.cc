@@ -170,6 +170,8 @@ static Ram *world()
     r->put("/SD/cores/gone/roms/y.rom", 2048, 19);
     r->put("/SD/cores/junk.txt", 77, 20);
     r->put("/SD/cores/old.cfg", 12, 21);
+    r->put("/SD/cores/fw121.ue2", 3000, 21);                        // T292 D4: firmware files of P stay
+    r->put("/SD/cores/FW130.CFW", 3000, 21);
     // the old places
     r->put("/SD/cores/roms/apple2e-video.rom", 8192, 22);           // no copy anywhere else
     r->put("/SD/roms/atari800/atarixl.rom", 16384, 8);              // the same bytes as the core folder's: a copy exists
@@ -315,6 +317,7 @@ int main(int argc, char **argv)
     // ---- orphans
     CHECK(orph_of(*rep, "/SD/cores/junk.txt") && orph_of(*rep, "/SD/cores/junk.txt")->deletable);
     CHECK(orph_of(*rep, "/SD/cores/old.cfg") && orph_of(*rep, "/SD/cores/old.cfg")->deletable);
+    CHECK(!orph_of(*rep, "/SD/cores/fw121.ue2") && !orph_of(*rep, "/SD/cores/FW130.CFW") && !core_of(*rep, "fw121.ue2"));   // T292 D4: a .ue2 or .cfw is no orphan and is never offered for deletion
     CHECK(!orph_of(*rep, "/SD/cores/atari800.cfg"));                                         // the .cfg of a present core
     CHECK(!orph_of(*rep, "/SD/cores/apps") && !orph_of(*rep, "/SD/cores/apps/unzip.u2a") && !orph_of(*rep, "/SD/cores/apps/notes.txt"));   // #43
     CHECK(!orph_of(*rep, "/SD/cores/amiga") && !orph_of(*rep, "/SD/cores/amiga/amiga.cfg"));  // a folder with its own .cor

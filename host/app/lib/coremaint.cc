@@ -397,10 +397,11 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         if (e[i].dir || !ends_with(e[i].name, ".cor")) {
             continue;
         }
-        if (rep->ncores >= CM_CORES) {
+        rep->cores_found++;
+        if (rep->ncores >= CM_CORES) {                  // counted on, so that the page can say how many there are
             rep->truncated = true;
             g_cut = true;
-            break;
+            continue;
         }
         if (list.progress("Reading cores", ++g_step, g_steps, e[i].name)) {
             g_stopped = true;
@@ -470,13 +471,13 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
             }
             continue;
         }
-        if (ends_with(e[i].name, ".cor") || ends_with(e[i].name, ".cfw")) {
+        if (ends_with(e[i].name, ".cor") || ends_with(e[i].name, ".cfw") || ends_with(e[i].name, ".ue2")) {   // a firmware file is a source for P (T292 D4): never offered for deletion
             continue;
         }
         bool belongs = false;
         if (dot && (!strcasecmp(dot, ".cfg") || !strcasecmp(dot, ".icon"))) {
             for (int k = 0; k < n && !belongs; k++) {
-                belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
+                belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
                           !strncasecmp(e[k].name, e[i].name, strlen(e[i].name) - strlen(dot));
             }
         }
