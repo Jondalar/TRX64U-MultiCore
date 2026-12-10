@@ -235,6 +235,39 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
 }
 
+// T290 D10: the status line of the boot menu names what RETURN starts the selected entry with: the config hc_entry_start_config() gives (the one the start
+// arms), a patch by its name and version. "" for a plain start. Cut by hand: the RISC-V image's printf ignores a precision.
+void hc_entry_auto_text(int i, char *out, size_t n)
+{
+    out[0] = 0;
+    char dc[CONFIG_NAME_MAX + 1];
+    if (i < 0 || i >= hc_cfg().n || !hc_startable(i)) {
+        return;
+    }
+    hc_entry_start_config_known(i, dc, (int)sizeof(dc));                 // per cursor move: no file read, no hash (the start resolves fully)
+    if (!dc[0]) {
+        return;
+    }
+    char nm[48];
+    const int pr = hc_txp_defcfg(dc) ? hc_txp_find(hc_txp_defcfg_file(dc)) : -1;
+    if (hc_txp_defcfg(dc)) {
+        if (pr < 0) {
+            return;
+        }
+        snprintf(nm, sizeof(nm), "patch %s %s", hc_txp(pr).ti.name, hc_txp(pr).ti.version);
+    } else {
+        snprintf(nm, sizeof(nm), "%s", dc);
+    }
+    if (strlen(nm) > 28) {
+        int k = 25;
+        while (k > 0 && ((unsigned char)nm[k] & 0xC0) == 0x80) {        // not inside a UTF-8 character
+            k--;
+        }
+        strcpy(nm + k, "...");
+    }
+    snprintf(out, n, "RETURN starts with: %s", nm);
+}
+
 void hc_edit_texts(int first, HcEditTexts *t)
 {
     const BootCfg &cfg = hc_cfg();

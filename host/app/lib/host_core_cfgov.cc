@@ -508,7 +508,7 @@ void hc_cfgov_pick(HcWifiPick *p)
         memcpy(who + k, " - ", 4);
     }
     if (total > HC_CFGOV_ROWS) {
-        snprintf(p->sub, sizeof(p->sub), "%s%d configs   %d-%d of %d", who, g_ov.l.n, g_ov.top + 1,
+        snprintf(p->sub, sizeof(p->sub), "%s%d-%d of %d", who, g_ov.top + 1,               // rows, "No config" and the safe start included (R5)
                  g_ov.top + HC_CFGOV_ROWS < total ? g_ov.top + HC_CFGOV_ROWS : total, total);
     } else if (g_ov.np > 0) {                                                       // T271: "2 configs   2 patches" / "2 patches"
         char cn[24] = "";

@@ -21,13 +21,12 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 shows when the boot behaviour is `Menu`, when you hold **C=** or the fire button of joystick port 1 during the start, when a core
 asks for it, or when the core to start cannot start.
 
-4.1.5 The header shows six chips. Left to right:
+4.1.5 The header shows up to five chips (a narrow canvas, 480p, leaves the `app` chip out). Left to right:
 
 | Chip | Meaning |
 |---|---|
 | `app <version>` | Version of the host application: `0.2.0+<commit>` for a build of `main` (SemVer from the file `VERSION`), `<branch>@<commit>` for a test build, `0.2.0` for a release (T172) |
-| `host <8 digits>` | Host key of the running host bitstream. Not shown when the bitstream has none |
-| `contract <n>` | Host contract. A `.cor` for another contract does not start (4.3.4) |
+| `host <version>` | Version of the running host bitstream (a release: `0.3.0`). A test build adds the host key: `host <version> / <8 digits>`. The host contract is the major number of this version (a `.cor` for another contract does not start, 4.3.4); there is no separate `contract` chip |
 | `SD` | Green when an SD card is present |
 | `USB` | Green when a USB medium is present |
 | `LAN <address>`, `WiFi <address>` or `no network` | The address of the cable (first) or of the WiFi. Green with an address |
@@ -37,9 +36,9 @@ asks for it, or when the core to start cannot start.
 4.2.1 The page shows as many entries as fit (7 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core.` The title bar shows the position (`1-5 of 12`) when the list is longer than
 the window.
 
-![The boot menu with three entries: the first is the auto entry, the second starts, the third is for another host contract](img/host-boot-menu.png)
+![The boot menu with three entries: the first is the auto entry, the second is selected](img/host-boot-menu.png)
 
-*Figure 4-1. F1 Boot menu with three entries. No countdown line: nothing starts from the menu by itself (4.6).*
+*Figure 4-1. F1 Boot menu with three large cores. The first is the auto entry, the second is selected (RETURN starts it). The sub line is `Pick a core.` and there is no countdown line: nothing starts from the menu by itself (4.6).*
 
 4.2.2 Each entry is one line. From the left:
 
@@ -47,12 +46,13 @@ the window.
 |---|---|
 | Picture | The 32 x 32 logo of the core. Without a logo: the core's short name (`short` in its `core.toml`, at most 4 characters), else the first four letters and digits of the name, or `FW` for a full firmware |
 | Name | The name stored in `boot.cfg` (6.3). A name that does not fit is cut in the middle with `...` |
-| `1 config`, `<n> configs` | The core has configs (the **RIGHT** key opens them, 4.11) |
+| `C` | The core has configs (the **RIGHT** key opens them, 4.11). The count shows in the config list, not in the row |
 | `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
-| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. The pictogram stands directly beside it |
+| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. Right of it a small purple square names the type of the core: `L` for a large core, `P` for a partial one. The pictogram stands directly beside it |
 
-4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. The path of an entry shows in
+4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. When the selected entry has an auto config (a config marked auto, or a patch that fits), the line goes on
+with ` - RETURN starts with: <config>`; an entry without one shows the word alone. The path of an entry shows in
 the Edit menu (6.1), not here.
 
 4.2.3 The note line shows the result of the last action.
@@ -250,7 +250,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 ![The boot menu at 800 x 600](img/host-compact-800-menu.png)
 
-*Figure 4-4. F1 Boot menu at 800 x 600 with three entries. The footer has two lines.*
+*Figure 4-4. F1 Boot menu at 800 x 600 with three entries. The footer key list fits one line here; where it does not, it wraps to two.*
 
 ![The File Browser at 800 x 600](img/host-compact-800-browser.png)
 
@@ -258,15 +258,15 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 ![The boot menu at 640 x 480 (480p)](img/host-compact-480-menu.png)
 
-*Figure 4-6. F1 Boot menu at 480p. The footer wraps at the key `+/- page`.*
+*Figure 4-6. F1 Boot menu at 480p. The `app` chip is left out of the header, and a long name ends in dots in the middle (`Amiga 120...A, 68020)`).*
 
 ![The Settings page at 576p: the compact layout with the short value of the Picture row](img/host-compact-576-settings.png)
 
-*Figure 4-7. F8 Settings at 576p. An older picture: it shows the 720 x 576 canvas of before T259 D17; the canvas is 720 x 540 now. The value of `Picture` is the short form `screen: 576p / 480p`. A name or a value that does not fit ends in dots.*
+*Figure 4-7. F8 Settings at 576p. The canvas is 720 x 540; the 576 lines of the picture have a black band above and below. The value of `Picture` is the short form `screen: 576p / 480p`. A name or a value that does not fit ends in dots.*
 
 ## 4.11 Configs of a core
 
-4.11.1 A core can have configs: files `<core folder>/configs/<name>.cfg` (the old media sets `<core folder>/media/<name>.mnt` count too). A name has 1 to 32 characters and no `/ \ : * ? " < > |`, no leading dot and no trailing blank. A core has up to 16 configs. A row that has configs shows `1 config` or `<n> configs`.
+4.11.1 A core can have configs: files `<core folder>/configs/<name>.cfg` (the old media sets `<core folder>/media/<name>.mnt` count too). A name has 1 to 32 characters and no `/ \ : * ? " < > |`, no leading dot and no trailing blank. A core has up to 16 configs. A row that has configs shows the marker `C`.
 
 4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none.
 

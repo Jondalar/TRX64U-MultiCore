@@ -63,6 +63,7 @@ struct HcEntryRow {
     char cfgbadge[16];                            // "3 configs", "" for none
 };
 bool hc_row_entry(int i, bool menu_style, HcEntryRow *r);
+void hc_entry_auto_text(int i, char *out, size_t n);    // T290 D10: "RETURN starts with: <config>" for the auto config of entry i, "" for a plain start
 void hc_entry_ver(int i, char *out, size_t n);          // the displayed version of entry i (T209 D16), empty for none
 
 // The menu page: the line under the title, the hint while there are no entries, the position.

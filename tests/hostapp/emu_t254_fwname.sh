@@ -75,7 +75,8 @@ python3 -I - "$out/flash.bin" "$ROOT/tests/updater" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[2])
 from fatread import Fat
-f = Fat(open(sys.argv[1], "rb").read()[0x580000:])
+from fatread import flash_volume
+_, f = flash_volume(open(sys.argv[1], "rb").read())
 e = f.find("boot.cfg")
 sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
 PY

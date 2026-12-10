@@ -1798,6 +1798,7 @@ static void scenarios_t148(const char *out)
 extern const char *hostui_test_oc_title(int *w, int *room);
 void hc_ui_cfgov_draw(bool fresh);
 static int note_px(char *text, int tn);
+extern bool hostui_test_note2(char *text, int tn);
 extern bool hostui_test_tile(int i, char *text, int tn, int *lx1, int *lx2, int *tx1, int *tx2);
 static void scenarios_t198(const char *out)
 {
@@ -2037,6 +2038,20 @@ static void scenarios_t198(const char *out)
     hostui_test_key(KEY_RIGHT);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_1080.png", out); png(p, 2);
+    {   // T290 D10: the boot menu's status line names the auto config that RETURN starts the selected entry with; none, no suffix
+        char n2[200], want[200], st[200];
+        hostui_test_key(KEY_F1);
+        for (int i = 0; i < 4; i++) hostui_test_key(KEY_UP);
+        CHECK(hc_cfg().e[0].defcfg[0] != 0);
+        snprintf(want, sizeof(want), " - RETURN starts with: %s", hc_cfg().e[0].defcfg);
+        CHECK(hostui_test_note2(n2, sizeof(n2)) && !strcmp(n2, want));
+        CHECK(note_px(st, sizeof(st)) > 0 && st[0] && !strstr(st, "RETURN"));       // the state word keeps its own label
+        snprintf(p, sizeof(p), "%s/t290_status_auto_480.png", out); png(p, 1);
+        hostui_test_key(KEY_DOWN);
+        CHECK(!hc_cfg().e[1].defcfg[0] && hostui_test_note2(n2, sizeof(n2)) && !n2[0]);
+        hostui_test_key(KEY_UP);
+        hostui_test_key(KEY_F5);
+    }
     // S15: the listing is read once per generation, not per key
     snprintf(g_root, sizeof(g_root), "%s", main_root);
     printf("T198 scenarios done\n");

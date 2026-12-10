@@ -20,7 +20,7 @@ The host applies every change at once. The note shows the result in the place of
 
 ![The Settings page: ten rows, the help text of the selected row at the bottom](img/host-settings.png)
 
-*Figure 8-1. F8 Settings (the figure still shows the rows of an earlier version). The row `Protect Flash from updates` exists only in a build with the flash lock.*
+*Figure 8-1. F8 Settings with the first row, `Boot behaviour`, selected. The help text of the row stands under the list. The row `Protect Flash from updates` exists only in a build with the flash lock.*
 
 8.1.5 Rows:
 
@@ -53,7 +53,7 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.3 The host records the core that is started (from the menu, from a config list, by the service or at power-on) in `Flash:/trx/boot.state` (8.9.6), and writes the file only when the record differs from the one stored. If that core is no longer in the menu, `Last` shows the menu with the note `Last core: none yet or no longer in the menu`.
 
-8.2.4 The note reads `Boot behaviour Auto: the auto core starts at power-on`, `Boot behaviour Last: the core started last starts at power-on` or `Boot behaviour Menu: the boot menu comes up at power-on`.
+8.2.4 The note reads `Auto: the auto core starts at power-on`, `Last: the core started last starts at power-on` or `Menu: the boot menu comes up at power-on`.
 
 8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu.
 

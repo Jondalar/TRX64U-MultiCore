@@ -266,9 +266,9 @@ void hc_ui_settings_change(int kind, int dir)
     switch (kind) {
     case SK_BOOT:
         hc_ui_cfg_after(hc_boot_cycle(dir));                                 // Auto, Last, Menu: RETURN / RIGHT forward, LEFT back
-        hc_ui_note(cfg().boot == BOOT_AUTO ? "Boot behaviour Auto: the auto core starts at power-on"
-                 : cfg().boot == BOOT_LAST ? "Boot behaviour Last: the core started last starts at power-on"
-                                           : "Boot behaviour Menu: the boot menu comes up at power-on", HCT_HOST);
+        hc_ui_note(cfg().boot == BOOT_AUTO ? "Auto: the auto core starts at power-on"
+                 : cfg().boot == BOOT_LAST ? "Last: the core started last starts at power-on"
+                                           : "Menu: the boot menu comes up at power-on", HCT_HOST);
         break;
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;

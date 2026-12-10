@@ -47,6 +47,7 @@ int hc_entry_patch_count(int i);                    // the same count, cheap (th
 // The start config an entry's default gives (T198 D8 and S5, S8): the default config as it is, or "" when the default is a patch that is not registered any more or
 // does not fit the entry's firmware now (Auto and RETURN start with it).
 void hc_entry_start_config(int i, char *out, int cap);
+void hc_entry_start_config_known(int i, char *out, int cap);   // T290 D10: the same from the known patch rows only (no file read, no hash)
 // T290 D8: `def` (a config name, "" = none, "@<file>" a patch) as entry i can start with it now: the name when it is a plain config or a patch that fits, else "".
 void hc_entry_config_resolve(int i, const char *def, char *out, int cap);
 // T290 D8: what a power-on starts. BOOT_AUTO: the default entry with its auto config; BOOT_LAST: the entry recorded last with the config it started with;

@@ -16,9 +16,9 @@
 3. Press **RETURN**. The help text of the row shows what the report holds.
 4. Read the note line: `Bug report written: <folder>/<file>`. The row shows the file name.
 
-![The Settings page; the row Bug report shows the name of the report file](img/host-settings.png)
+![The Settings page with the row Bug report, before the report is written](img/host-settings.png)
 
-*Figure 10-1. F8 Settings after the report. The row `Bug report` shows the file name. Without a clock the name starts with `nodate`.*
+*Figure 10-1. F8 Settings before the report: the row `Bug report` reads `write to SD/USB`. After the report it shows the file name; without a clock the name starts with `nodate`.*
 
 10.2.2 If the report cannot be written, the note reads `Bug report not written: <reason>`:
 

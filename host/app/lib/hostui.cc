@@ -948,7 +948,7 @@ static lv_obj_t *chips_box, *nav_box[NAV_N], *nav_acc[NAV_N], *foot_label;
 static char chips_sig[64];
 static int nav_shown = -1;                      // the navigation entry that is drawn as the current one
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
-static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note;
+static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_note2;
 static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
 static int b_lw;
 static lv_obj_t *b_left, *b_path, *b_pos, *b_empty, *b_note, *b_right, *b_sub;
@@ -1503,6 +1503,8 @@ static void build_menu(void)
         build_mrow(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, LROW_H);
     }
     m_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+    m_note2 = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
+    lv_obj_set_width(m_note2, 1);                                           // as wide as its text (set_txt): empty, it invalidates nothing when it moves
 }
 
 // T209 D10/D14: the status line (the note slot) of the boot menu and of the editor shows the selected row's state word while there is no note
@@ -1517,7 +1519,30 @@ static void state_status(lv_obj_t *slot)
     set_txt(slot, v.badge);
     set_col(slot, pic_col(v.pic));
 }
-static void menu_status(void) { state_status(m_note); }
+static void menu_status(void)
+{
+    state_status(m_note);
+    if (!m_note2) {
+        return;
+    }
+    char a[96], t[112] = "";
+    HcEntryRow v;
+    if (!nv.note[0] && hc_row_entry(nv.sel, true, &v)) {
+        hc_entry_auto_text(nv.sel, a, sizeof(a));
+        if (a[0]) {
+            snprintf(t, sizeof(t), " - %s", a);
+        }
+    }
+    lv_point_t sz;
+    lv_text_get_size(&sz, lv_label_get_text(m_note), lv_obj_get_style_text_font(m_note, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int x = sz.x + 4;                                     // where the state word's label ends (set_txt makes it as wide as its text + 4)
+    if (lv_obj_get_x(m_note2) != CX0 + x) {
+        lv_obj_set_pos(m_note2, CX0 + x, CH - 26);
+    }
+    lv_obj_set_user_data(m_note2, (void *)(intptr_t)(CW - x));
+    set_txt(m_note2, t);
+    set_col(m_note2, C_MUTED);
+}
 
 static void update_menu(void)
 {
@@ -4544,7 +4569,7 @@ static void direct_phase(void)
             direct_ask_pending = true;                         // the loop starts the core once the menu is up
         }
         if (directboot_has_note(why)) {
-            set_note(directboot_text(why, cfg.boot), HCT_WARN);
+            set_note(directboot_text(why, cfg.boot), why == DB_NOLAST ? HCT_MUTED : HCT_WARN);   // no Last core yet is the normal state after choosing Last
         }
     }
     // T290: the menu is coming up: no fast-start record outlives this (a one-shot the boot ROM refused, or a persistent record an older host wrote; D9: this host writes none)
@@ -5344,6 +5369,15 @@ bool hostui_test_tile(int i, char *text, int tn, int *lx1, int *lx2, int *tx1, i
     lv_obj_get_coords(mrow[r].ic, &b);
     *lx1 = a.x1; *lx2 = a.x2; *tx1 = b.x1; *tx2 = b.x2;
     snprintf(text, tn, "%s", lv_label_get_text(mrow[r].icl));
+    return true;
+}
+bool hostui_test_note2(char *text, int tn)
+{
+    text[0] = 0;
+    if (nv.view != V_MENU || !m_note2) {
+        return false;
+    }
+    snprintf(text, tn, "%s", lv_label_get_text(m_note2));
     return true;
 }
 bool hostui_test_note_rect(int *x1, int *y1, int *x2, int *y2, char *text, int tn)

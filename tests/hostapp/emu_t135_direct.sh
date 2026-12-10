@@ -4,10 +4,10 @@
 #
 #   tests/hostapp/emu_t135_direct.sh --kit <dir> [--old-elf <hostapp_emu.elf of a build before T135 Q9 (joystick keys in the host menu)>] [--keep]
 #
-# --kit holds hostapp_emu.elf (a build of this tree with HOSTAPP_EXTRA=-DHOSTAPP_EMU_FLASH), coreapp.elf + coreapp.app (same build) and vc20.cor (and amiga1200.cor, which only fills the stick).
+# --kit holds hostapp_emu.elf (a build of this tree with HOSTAPP_EXTRA=-DHOSTAPP_EMU_FLASH), coreapp.elf + coreapp.app (same build) and vc20.cor (and amiga1200.cor, which only fills the stick), and flash.bin of ci/emu_kit.sh (the run's starting flash).
 # --old-elf is the red case of S3 (Keyboard_C64 turned the held fire button of port 1 into a repeated RETURN in the menu: the default started anyway); it must FAIL there.
 # Prints one PASS or FAIL line per scenario; the exit code is the number of FAILs. Every assertion reads the console log the host wrote, or boot.cfg read back from the flash image
-# (FAT at 0x580000, tests/updater/fatread.py), never a picture.
+# (the /flash volume, tests/updater/fatread.py flash_volume), never a picture.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 U="${UE2EMU_DIR:-$ROOT/../u64-emulator}"
@@ -24,6 +24,8 @@ done
 for f in hostapp_emu.elf coreapp.elf coreapp.app vc20.cor; do [[ -f "$kit/$f" ]] || { echo "emu_t135_direct: need --kit with $f" >&2; exit 2; }; done
 [[ -x "$BIN" ]] || { echo "emu_t135_direct: no emulator at $BIN" >&2; exit 2; }
 NEW="$kit/hostapp_emu.elf"
+# the flash every run starts from: the kit's flash.bin when it holds one (ci/emu_kit.sh), else the emulator's run/flash.bin (a flash of an older layout)
+FLASH0="$U/run/flash.bin"; [[ -f "$kit/flash.bin" ]] && FLASH0="$kit/flash.bin"
 W="$(mktemp -d "${TMPDIR:-/tmp}/emu_t135.XXXXXX")"
 [[ $keep = 1 ]] && echo "work directory: $W" || trap 'rm -rf "$W"' EXIT
 cd "$W" || exit 2
@@ -44,7 +46,8 @@ cfg() { python3 -I - "$1" "$ROOT/tests/updater" <<'PY'     # boot.cfg of a flash
 import sys
 sys.path.insert(0, sys.argv[2])
 from fatread import Fat
-f = Fat(open(sys.argv[1], "rb").read()[0x580000:])
+from fatread import flash_volume
+_, f = flash_volume(open(sys.argv[1], "rb").read())
 e = f.find("boot.cfg")
 sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
 PY
@@ -54,9 +57,10 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from fatread import Fat
 raw = bytearray(open(sys.argv[1], "rb").read())
-f = Fat(bytes(raw[0x580000:]))
+from fatread import flash_volume
+base, f = flash_volume(bytes(raw))
 e = f.find("boot.cfg")
-o = 0x580000 + (f.datastart + (e["cl"] - 2) * f.spc) * f.bps
+o = base + (f.datastart + (e["cl"] - 2) * f.spc) * f.bps
 i = raw.index(b"direct=", o) + 7
 raw[i:i + 1] = b"1" if sys.argv[2] == "1" else b"0"
 open(sys.argv[1], "wb").write(raw)
@@ -76,7 +80,7 @@ check() {   # check NAME  cond...   (a command; PASS when it succeeds)
 # --- prep: the browser sets the VIC-20 as default (boot.cfg is written by the host itself), direct=1
 printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\n' > prep.ctl
 printf 'key down\nkey down\nkey down\nkey down\nwait 500\nkey a\nwait 8000\nkey down\nwait 500\nkey a\nwait 8000\nquit\n' >> prep.ctl
-emu prep "$NEW" "$U/run/flash.bin" stick
+emu prep "$NEW" "$FLASH0" stick
 cfg prep-flash.bin > prep.cfg
 if grep -q '^direct=1' prep.cfg && grep -q '^default=0' prep.cfg && grep -q '^core=/USB0/cores/vc20.cor|VIC-20|' prep.cfg; then echo "prep ok: $(grep '^core=' prep.cfg | cut -c1-60)"; else echo "FAIL prep: boot.cfg is not direct=1 with the VIC-20 as default"; cat prep.cfg; exit 1; fi
 P=prep-flash.bin

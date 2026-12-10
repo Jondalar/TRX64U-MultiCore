@@ -11,7 +11,7 @@ pixel by pixel with tools/render_compare.py (reported; 0 differing pixels is req
                dump must be red, (c) S12: the same build twice gives identical pngs and dumps (no drop is listed; a listed one must differ between the two runs)
 Exit: 0 all equal, 1 a text difference / a layout-unchanged pixel difference / a failed control, 77 = no emulator, kit or ELF (skipped out loud).
 Needs a local ue2emu binary and the kit of tools/ue2emu_kit.sh (default ~/scratch/ue2emu-kit: roms/, flash.bin, cors/vc20.cor)."""
-import json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import glob, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request, urllib.error
 
 SPEED = os.environ.get('PARITY_SPEED', 'realtime')   # realtime: the wall time between two script lines is small against the waits; at max the machine runs on between steps and a timer (a note, 8 s picture confirm) fires between them
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,7 +88,8 @@ class Emu:
         os.makedirs(os.path.join(work, 'cors'))
         os.makedirs(os.path.join(work, 'profiles'))
         shutil.copy(os.path.join(kit, 'cors', 'vc20.cor'), os.path.join(work, 'cors', 'vc20.cor'))
-        shutil.copy(os.path.join(kit, 'profiles', 'VIC-20.toml'), os.path.join(work, 'profiles', 'VIC-20.toml'))
+        for t in glob.glob(os.path.join(kit, 'profiles', '*.toml')):   # the kit names a profile as ue2emu looks it up (ci/emu_kit.sh): vc20.toml for a large core, VIC-20.toml for a DFX one
+            shutil.copy(t, os.path.join(work, 'profiles', os.path.basename(t)))
         shutil.copy(os.path.join(kit, 'flash.bin'), os.path.join(work, 'flash.bin'))
         self.ctlport, self.http = free_port(), free_port()
         self.log = open(os.path.join(work, 'emu.log'), 'w')
@@ -426,9 +427,9 @@ def main():
     if a.selftest:
         return selftest()
     need = [a.emu, os.path.join(a.kit, 'roms'), os.path.join(a.kit, 'flash.bin'), os.path.join(a.kit, 'cors', 'vc20.cor'),
-            os.path.join(a.kit, 'profiles', 'VIC-20.toml'), a.walk] + [x for x in (a.old, a.new) if x]
+            a.walk] + [x for x in (a.old, a.new) if x]
     if not a.old or not a.new or not a.out or any(not os.path.exists(x) for x in need):
-        print('parity_walk SKIPPED out loud: need --old, --new, --out, a local ue2emu (%s), the kit (%s: roms/, flash.bin, cors/vc20.cor, profiles/VIC-20.toml) '
+        print('parity_walk SKIPPED out loud: need --old, --new, --out, a local ue2emu (%s), the kit (%s: roms/, flash.bin, cors/vc20.cor, profiles/*.toml) '
               'and the walk (%s)' % (a.emu, a.kit, a.walk))
         return 77
     out = os.path.abspath(a.out)
