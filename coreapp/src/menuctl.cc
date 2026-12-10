@@ -1,4 +1,5 @@
 #include "menuctl.h"
+#include "medialabel.h"
 #include "listgrow.h"
 #include "keyboard.h"
 #include "ops_glue.h"
@@ -1132,7 +1133,11 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         return;
     }
     const MenuEntry &e = tree_.e[cur().first + i];
-    snprintf(left, ln, "%s", e.label);
+    if (e.kind == EK_MEDIA) {
+        media_label(c_, c_->desc->media[e.index], left, (size_t)ln);
+    } else {
+        snprintf(left, ln, "%s", e.label);
+    }
     switch (e.kind) {
     case EK_TASK:
         if (e.dialog) {                                  // T216 D11: a dialog task in a settings tab shows ">" like Hotkeys
@@ -3694,7 +3699,7 @@ MenuCtl::Result MenuCtl::open_drive(int slot)
     }
     tb.count = n;
     drive_slot_ = slot;
-    snprintf(drive_title_, sizeof(drive_title_), "%s", m.name);
+    media_label(c_, m, drive_title_, sizeof(drive_title_));
     for (size_t k = strlen(drive_title_); k > 0 && drive_title_[k - 1] == ':'; k--) {      // the slot's own name, without the colon some descriptors keep in it ("Drive A:")
         drive_title_[k - 1] = 0;
     }
@@ -3712,8 +3717,9 @@ MenuCtl::Result MenuCtl::drive_row(const MenuEntry &e)
         if (m.eject_op && ops_state(c_, m.state)) {
             OpResult r;
             int rc = m_run_bound(c_, m.eject_op, m.eject_bind, m.neject_bind, 0, &r);
-            char s[120];
-            snprintf(s, sizeof(s), rc ? "%s: cannot eject. %s" : "%s ejected", m.name, r.msg);
+            char s[120], nm[40];
+            media_label(c_, m, nm, sizeof(nm));
+            snprintf(s, sizeof(s), rc ? "%s: cannot eject. %s" : "%s ejected", nm, r.msg);
             set_status(s, rc != 0);
             if (!rc) {
                 toast(s);
@@ -3732,10 +3738,11 @@ MenuCtl::Result MenuCtl::drive_row(const MenuEntry &e)
                 mount_slot_ = e.index;
                 fm_.ext_filter = m.exts;
                 go(a, b);
-                char s[120];
+                char s[120], nm[40];
+                media_label(c_, m, nm, sizeof(nm));
                 const bool filled = ops_state(c_, m.state) != 0;
                 const FileAction *act = desc_slot_action(c_->desc, m, m.replace && filled ? m.replace : m.mount);      // the action RETURN will run (see activate)
-                snprintf(s, sizeof(s), "Choose a file for %s - RETURN %s%s", m.name, m.replace && filled ? "swaps the medium" : "mounts it",
+                snprintf(s, sizeof(s), "Choose a file for %s - RETURN %s%s", nm, m.replace && filled ? "swaps the medium" : "mounts it",
                          act && desc_action_boots(*act) ? " and resets" : "");
                 set_status(s, false);
                 return R_REDRAW;
@@ -4076,7 +4083,9 @@ void MenuCtl::footer_legend_keys(char *out, int n)
                 snprintf(out, n, "RETURN  OPEN   RIGHT  OPEN   SPACE  MARK   <- UP   / SEEK");
             }
         } else if (mount_slot_ >= 0 && fm_.sel < fm_.nlist) {
-            snprintf(out, n, "RETURN  MOUNT IN %s   <- UP   / SEEK   F1  HOME", c_->desc->media[mount_slot_].name);
+            char nm[40];
+            media_label(c_, c_->desc->media[mount_slot_], nm, sizeof(nm));
+            snprintf(out, n, "RETURN  MOUNT IN %s   <- UP   / SEEK   F1  HOME", nm);
             for (char *p = out; *p; p++) {
                 if (*p >= 'a' && *p <= 'z') {
                     *p = (char)(*p - 32);
