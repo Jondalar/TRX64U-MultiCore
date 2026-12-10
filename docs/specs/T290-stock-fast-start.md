@@ -125,6 +125,8 @@ Proof: board.
   last booted core. Menu: start the boot menu.") The host gets one boot-behaviour setting with three values: **Auto** fast-boots the
   default core, **Last** the core started last, **Menu** brings up the boot menu. They replace Direct boot, Autostart from menu and
   its delay (Alex 2026-12-10, translated: "Autostart from menu can go then! There are only these 3 options").
+  Tracked as issue #294 (Alex, 2026-12-10, milestone label 0.3.1): the F8 row "Boot Behaviour" with the three choices; Auto boots the
+  core and the config set to Auto; Last needs a flag that records the last core; no timer-triggered boot from the menu.
 - **D9** (Alex 2026-12-10, translated: "Now that we know we have to start the bitstream through the ESP32 power cycle, booting should
   be: read the boot.cfg settings, then the keyboard check and show 'starting' for 1.5 s, then start the core with fastboot or the
   menu." - "And slower is ok, today it is 8-11 seconds depending on the medium. For an auto boot to 1.2.1 ... so without the direct
