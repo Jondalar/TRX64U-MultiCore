@@ -781,7 +781,7 @@ bool legacy_fast_failed(void)
     return bit_failed || rec_failed;
 }
 
-// A menu start: the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
+// A start of a stock firmware (menu or direct, D7/D9): the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
 // (T290 P5). Returns only when it did not happen (the record is cleared again): the caller goes on with legacy_jump.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx)
 {

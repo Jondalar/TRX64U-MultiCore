@@ -40,7 +40,7 @@ int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max
 
 // T290 (docs/specs/T290-stock-fast-start.md): a firmware started from the power-on instead of from this running host, by the boot ROM.
 // legacy_fast_arm writes the staged application as the second file beside the bitstream copy (not written again when equal) and the fast-start record
-// (kind FSR_PERSISTENT: every power-on, a direct start; FSR_ONESHOT: the next one only, a menu start). Only for a stock firmware (a .cfw): false for a large .cor.
+// (kind FSR_ONESHOT: the next power-on only; D9: the host arms no FSR_PERSISTENT any more). Only for a stock firmware (cfw_vendor): false for our own large .cor.
 // Call it after legacy_stage, before the flash is locked. false: *why says why; the start can go on as before (legacy_jump).
 bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx);
 // Removes the record (nothing is erased when there is none).
@@ -49,7 +49,7 @@ void legacy_fast_clear(void);
 // T290 D9: true when a fast start failed at this boot: an unused one-shot record is still in the flash (the boot ROM refused it), or the boot ROM's DDR2 marker says the
 // bitstream copy did not come up and the FPGA fell back to this host. The marker is cleared by the call; the record is not (the caller clears it with legacy_fast_clear).
 bool legacy_fast_failed(void);
-// A menu start: arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
+// A start of a stock firmware (menu or direct, D7/D9): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 
 // Hands over: interrupts and network off, boot magic, trampoline, copy of the application to 0x30000, IPROG. Does not return.

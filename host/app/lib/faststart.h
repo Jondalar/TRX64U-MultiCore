@@ -31,7 +31,7 @@ uint32_t faststart_encode(const FastStart &f, uint8_t *out, uint32_t cap);
 // *used is set (true) when the used word says so, whatever the result.
 FsResult faststart_parse(const uint8_t *in, uint32_t n, FastStart *out, bool *used = 0);
 
-// True when the bytes hold a one-shot record the boot ROM has not marked used (magic, kind, used word; not the CRC or the ranges: a record the boot ROM refused for them is still there).
+// True when the bytes hold a one-shot record the boot ROM has not marked used (magic, kind, used word not 0; not the CRC or the ranges: a record the boot ROM refused for them is still there).
 bool faststart_oneshot_pending(const uint8_t *in, uint32_t n);
 
 // zlib CRC-32 as the record uses it (start with 0)

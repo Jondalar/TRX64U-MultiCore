@@ -194,8 +194,8 @@ application without the CRC check, as it does with no record; tested by `test_fa
 there), the application slot tail (an application update erases it), the flash drive (a file system).
 Format and rules: `faststart_rec.h` (64-byte header, CRC-32 over header bytes 0-55 and the hand-over bytes, a `used` word outside the CRC, hand-over bytes at +64).
 `fw_write_faststart` programs a blank place without an erase, does nothing when the record is equal, erases once otherwise; the first page (magic, CRC) is the last thing written.
-The host writes a persistent record at the end of a direct start of a `.cfw` (before the flash lock), a one-shot at a menu start, and removes the record at every host start that reaches
-the menu and at every start that is not a `.cfw`. A large `.cor` (an own core, with its start file) never gets a record.
+The host writes a one-shot at every start of a stock firmware, menu or direct (D9; before that a direct start wrote a persistent record), and removes the record at every host start that
+reaches the menu and at every start that is not a stock firmware. A large `.cor` (an own core, with its start file) never gets a record.
 
 ### 5.6 D1 boot ROM (item 5)
 `host/bootrom/bootrom.c`: after the flash bitstream's stamp matches the running build (as the flash boot), no JTAG request, `fast_start()`: read the 64-byte header, check magic, version,
@@ -286,9 +286,11 @@ Found on the board:
 Built (host application only; no gateware, `host/bootrom/` unchanged):
 - `host_core.cc` `hc_start_sequence`: a stock core (`cfw_vendor`) started by the direct boot goes the menu's way: start file, `legacy_fast_oneshot` (one-shot record + ESP32 power cycle), and
   only when that returns the old jump. The host writes no persistent record any more (`legacy_fast_arm` is called with `FSR_ONESHOT` only). Own cores start as before.
-- `hostui.cc` `direct_phase`: the key window is 1.5 s (`DIRECT_KEY_WINDOW_MS`); `bling_led_enable()` is called before it (the flag `bling_on` is set, the menu's later enable is skipped).
+- `hostui.cc` `direct_phase`: with a core to start the key window is 1.5 s from the moment the start line is up (`DIRECT_KEY_WINDOW_MS`, the start file's window line follows it);
+  with nothing to start it stays 0.5 s from the start of the decision (`DIRECT_MENU_KEYS_MS`, as before: a late C= still stops the countdown). `bling_led_enable()` is called before it
+  (the flag `bling_on` is set, the menu's later enable is skipped).
 - Loop guard (`legacy_fast_failed`, `directboot.cc` rule `DB_FASTFAIL`, note "Fast start failed - menu", the only new text): at the start of `direct_phase` the host looks for a failed fast
-  start of this boot, (a) an unused one-shot record is still in the flash (`faststart_oneshot_pending`: magic, kind, used word 0xFFFFFFFF; the CRC and ranges are not checked, a record the boot ROM
+  start of this boot, (a) an unused one-shot record is still in the flash (`faststart_oneshot_pending`: magic, kind, used word not 0 as the boot ROM reads it; the CRC and ranges are not checked, a record the boot ROM
   refused is still there), or (b) the boot ROM's DDR2 marker `FS_MARK0 == 0 && FS_MARK1 == ~0x54535446` (the bitstream did not come up, the FPGA fell back to the host); the marker is cleared
   by the read. Then no start: the menu with the note, no countdown, a STARTLOG line, and the record is cleared by `legacy_fast_clear` at the end of `direct_phase` as before. A menu start is a
   person's action and has no guard.
@@ -300,4 +302,7 @@ Not built yet:
 - D8's setting (Auto / Last / Menu replacing Direct boot and Autostart from menu with its delay): `boot.cfg` `direct=` and the menu countdown stay as they are.
 - The boot ROM still accepts a persistent record (to go with the next gateware run); a persistent record left by an older host is cleared at the next visit of `direct_phase`.
 - The measurement code (`startrec`, the key-sample counters) stays.
-- The key window also runs with direct boot off (1.5 s before the menu); no text changed.
+- **Loop not covered (review B1):** the boot ROM marks a one-shot used before it writes the clocks (`bootrom.c` `flash_mark_used`, then `fast_clocks`); an I2C failure there leaves a used
+  record and no marker, so the host cannot see it and a direct boot would arm and cycle again. Fix with the next gateware run: write the clocks first (or set the marker on that failure).
+  Not seen on the board (every fast start so far wrote the clocks).
+- A start of `hostui.cc` that skips `direct_phase` (the recovery start) leaves the marker word; a later reload without a power-off reads as a failed fast start once.
