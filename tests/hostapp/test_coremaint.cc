@@ -22,6 +22,7 @@ struct Ram : FoFs, CmFs {
     std::map<std::string, Bytes> records;               // .cor path -> record 6 (T239.3 P1-6)
     struct H { std::string path; size_t pos; };
     std::vector<std::string> prog;                       // S10: the steps the scan reported ("what:done/total:file")
+    std::set<std::string> fail_list;                     // folders that exist but cannot be listed (read error, no memory)
     int stop_at = 0;                                     // > 0: progress() says stop at this step of "Reading cores"
     bool progress(const char *what, int done, int total, const char *file)
     {
@@ -80,7 +81,7 @@ struct Ram : FoFs, CmFs {
             for (auto &t : top) if (n < max) { memset(&out[n], 0, sizeof(CmEntry)); strncpy(out[n].name, t.c_str(), 55); out[n].dir = true; n++; }
             return n;
         }
-        if (!dirs.count(d)) return -1;
+        if (!dirs.count(d) || fail_list.count(d)) return -1;
         std::string pre = d + "/";
         std::map<std::string, CmEntry> found;
         for (auto &kv : files) {
@@ -434,6 +435,66 @@ int main(int argc, char **argv)
         delete rows;
     } else {
         printf("SKIP the record part: no record files given\n");
+    }
+    {   // T292 P3 (#288, S5): 30 cores, each a .cor + a folder (with a .cfg inside) + a .cfg + an icon: 120 entries in cores/ and one junk file - every core is read, only the junk file is offered
+        Ram *r = new Ram;
+        for (int i = 0; i < 30; i++) {
+            char p[80];
+            snprintf(p, sizeof(p), "/SD/cores/core%02d.cor", i); r->put(p, 100, i); r->names[p] = "Core";
+            snprintf(p, sizeof(p), "/SD/cores/core%02d.cfg", i); r->put(p, 10, i);
+            snprintf(p, sizeof(p), "/SD/cores/core%02d.icon", i); r->put(p, 10, i);
+            snprintf(p, sizeof(p), "/SD/cores/core%02d/x.cfg", i); r->put(p, 10, i);
+        }
+        r->put("/SD/cores/zz-junk.txt", 10, 1);
+        CmReport *rr = new CmReport;
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->ncores == 30 && !rr->incomplete && !rr->truncated && rr->ndelete == 1);
+        bool junk = false;
+        for (int i = 0; i < rr->norph; i++) junk = junk || (rr->orph[i].deletable && strstr(rr->orph[i].path, "zz-junk.txt"));
+        CHECK(junk);
+        delete rr;
+        delete r;
+    }
+    {   // S5: 300 files in cores/: the folder is not read to its end, so nothing is offered for deletion
+        Ram *r = new Ram;
+        for (int i = 0; i < 8; i++) { char p[80]; snprintf(p, sizeof(p), "/SD/cores/core%02d.cor", i); r->put(p, 100, i); r->names[p] = "Core"; }
+        for (int i = 0; i < 300; i++) { char p[80]; snprintf(p, sizeof(p), "/SD/cores/x%03d.txt", i); r->put(p, 10, i); }
+        CmReport *rr = new CmReport;
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->incomplete && rr->ndelete == 0);
+        delete rr;
+        delete r;
+    }
+    {   // S5: 70 cores, more than the report holds
+        Ram *r = new Ram;
+        for (int i = 0; i < 70; i++) { char p[80]; snprintf(p, sizeof(p), "/SD/cores/c%02d.cor", i); r->put(p, 100, i); r->names[p] = "Core"; snprintf(p, sizeof(p), "/SD/cores/c%02d/a.cfg", i); r->put(p, 10, i); }
+        CmReport *rr = new CmReport;
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->incomplete && rr->truncated && rr->ndelete == 0);
+        delete rr;
+        delete r;
+    }
+    {   // a folder that is there and cannot be listed is not an empty one: not a folder of no core, and what was found beside it is not offered either
+        Ram *r = new Ram;
+        r->put("/SD/cores/a.cor", 100, 1); r->names["/SD/cores/a.cor"] = "Core";
+        r->put("/SD/cores/junk.txt", 10, 2);
+        r->put("/SD/cores/mystery/b.cor", 100, 3);
+        r->put("/SD/cores/mystery/roms/k.bin", 10, 3);
+        r->fail_list.insert("/SD/cores/mystery");                                   // folder_has_cor cannot read it
+        CmReport *rr = new CmReport;
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->incomplete && rr->ndelete == 0);
+        r->fail_list.clear();
+        r->put("/SD/cores/other/c.txt", 10, 4);
+        r->fail_list.insert("/SD/cores/other");                                     // orphan_folder cannot read it
+        r->files.erase("/SD/cores/mystery/b.cor");
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->incomplete && rr->ndelete == 0);
+        r->fail_list.clear();
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(!rr->incomplete && rr->ndelete > 0);                                  // control: the same tree read whole offers the junk
+        delete rr;
+        delete r;
     }
     printf("test_coremaint: %d failed\n", fails);
     return fails ? 1 : 0;

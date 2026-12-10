@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CM_LINES 320     // 64 cores, the orphans (CM_ORPHANS), the duplicates and the notes
+#define CM_LINES 200     // the page holds at most 198 lines: 64 cores, the orphans (CM_ORPHANS), the duplicates and the notes
 
 namespace {
 
@@ -238,7 +238,7 @@ static void key_inner(const HcCmEnv &e, int act)
             lines_build();
         } else if (act == HCA_CORES_DELETE) {
             g_msg_tone = HCT_MUTED;
-            snprintf(g_msg, sizeof(g_msg), "Nothing belongs to no core: nothing to delete.");
+            snprintf(g_msg, sizeof(g_msg), g_rep.incomplete ? "The scan was incomplete: nothing is offered for deletion." : "Nothing belongs to no core: nothing to delete.");
         }
         return;
     }

@@ -314,7 +314,8 @@ static bool orphan_folder(CmFs &list, CmReport *rep, const char *path, int depth
     static CmEntry sub[3][CM_SUB];
     CmEntry *mine = sub[depth];
     int n = lst(list, path, le2, CM_SUB);
-    if (n < 0) {
+    if (n < 0) {                                         // a folder that is there and cannot be listed (read error, no memory): not an empty one
+        g_cut = true;
         n = 0;
     }
     memcpy(mine, le2, sizeof(CmEntry) * (size_t)n);
@@ -343,6 +344,9 @@ static bool orphan_folder(CmFs &list, CmReport *rep, const char *path, int depth
 static bool folder_has_cor(CmFs &list, const char *path)
 {
     int n = lst(list, path, le2, CM_SUB);
+    if (n < 0) {
+        g_cut = true;                                    // not read: it may hold a .cor
+    }
     for (int i = 0; i < n; i++) {
         if (!le2[i].dir && (ends_with(le2[i].name, ".cor") || ends_with(le2[i].name, ".cfw"))) {
             return true;
