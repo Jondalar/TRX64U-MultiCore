@@ -370,3 +370,17 @@ The design below was chosen while building (agent, 2026-11-23); Alex's decisions
     the same gate); not changed here (#278 is the C128's). Either one line each in their holds,
     or one generic call in `boot.cc` after the hold through a new `drive.*` operation, which grows `coreapp/cores/cbm1541.cc` beyond its D24 ledger value and needs
     an exception line: a decision for Alex.
+- **F1 (#278), 2026-12-10, D13 "A": the call in the other three Commodore cores (agent, branch `t170-f1-d71`; no Vivado, no RISC-V build, no board).**
+  Each core's hold was read first: `*_init` is `cbm_run_clear` + `c->io->mode_reset(true)`, exactly the C128's `c128_init` shape (no drive pulse of its own, no
+  other hold); each wires `.drive_stop(drv_c64_stop)` into its drive (`layer2_vc20.v:294`, `layer2_c264.v:281`, `layer2_c64scpu.v:495`); the gate is `drive_stop and stop_on_freeze`
+  in `vendor/gideon/fpga/1541/vhdl_source/c1541_drive.vhd:168` (VC-20, C264: `drive_l2` -> `drive_unit`) and `cores/c64u/gideon/mm_drive.vhd:182` (SuperCPU), and `stop_on_freeze` is bit 2 of the reset register the same `CbmDrive::reset_byte()` writes. So the
+  freeze is the C128's; nothing differed. The call is the C128's, `if (c->drive) ((CbmDrive *)c->drive)->machine_reset();` right after `mode_reset(true)`
+  (it also needed `#include "d1541_drive.h"` in each file); no change in `coreapp/` or `uicore/`.
+  - VC-20: `cores/vc20/app/lib/vc20.cc:180` (`vc20_init`); test: block "T170 F1" at the end of `cores/vc20/app/tests/test_cbm1541.cc` (the VC-20's drive unit;
+    `DrvIo` records each write of the drive's reset register with `in_reset` and `stopped`). `CA_GROUP=vc20 CA_UNITS=cbm1541` (Mac, once): `cbm1541: 1550 checks, 0 failed`.
+  - C264: `cores/c264/app/lib/c264.cc:113` (`c264_init`); test: block "T170 F1" at the end of `cores/c264/app/tests/test_c264.cc` (`C264Io` gets a drive model;
+    the rig's file system is a `DiskFs` for the block). `CA_GROUP=c264 CA_UNITS=c264`: `test_c264: 194 checks, 0 failed`.
+  - C64 SuperCPU: `cores/c64scpu/app/lib/c64scpu.cc:302` (`c64scpu_init`); test: block "T170 F1" at the end of `cores/c64scpu/app/tests/test_c64scpu.cc`.
+    `CA_GROUP=c64scpu CA_UNITS=c64scpu`: `test_c64scpu: 393 checks, 0 failed`.
+  - Each block: a mounted `.d64`, the menu's stop (`stop(true)`), `boot_cold_reset`: a reset-register write with bit 0 set while the machine is held and stopped,
+    the register back at 6, no ROM written to the drive again; with `set_reset_with_c64(false)` no pulse. Not run: the RISC-V builds, the board.
