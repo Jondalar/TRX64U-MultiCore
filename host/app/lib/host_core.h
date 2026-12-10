@@ -57,7 +57,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_COUNTDOWN, "web.countdown") \
+    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close")
 
 enum HcAct {
@@ -148,8 +148,8 @@ int hc_entry_rename(int i, const char *name);            // HCR_REFUSED: the nam
 int hc_entry_add(const char *name, const char *path, const char *hash, unsigned size, unsigned mtime, unsigned hdr,
                  const char *old_name = nullptr);    // HCR_REFUSED: full, or a bad name. T254 D7: the entry of `path`, if it is named `old_name`, takes `name`
 int hc_entry_migrate(int i, StartFs &fs, bool fw);       // the full check of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
-int hc_direct_toggle(void);                              // direct boot on/off
-int hc_autostart(bool on, int secs);                     // autostart on/off; secs 1..60 (0: keep), clamped by bootcfg_autostart
+int hc_boot_set(int boot);                               // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU, written to boot.cfg (HCR_REFUSED for another value)
+int hc_boot_cycle(int dir);                              // the next (+1) or the previous (-1) behaviour
 
 // ---- the settings that live in modules ----------------------------------------------------------------------------------------------------------
 // The picture (hostvideo.cc), the flash lock (flashlock.cc) and the FTP switch (ftpstate.h): their state is the modules'; the screen changes it here only.
@@ -244,12 +244,11 @@ bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out);   // one unit, or (las
 void hc_lazy_icon_done(int i);
 
 
-// ---- the menu's auto-start countdown (boot.cfg countdown=) -------------------------------------------------------------------------------------------
-// It begins once the default entry can be started, a key (or any other input) stops it for good, and it is given up when the countdown is 0, there is no default,
-// or the default's medium did not come in BOOT_WAIT_MS. The loop calls hc_countdown_tick; what the screen does with the result is its own.
-#define HC_BOOT_WAIT_MS 30000                            // how long a missing default may be waited for before the countdown gives up
+// ---- the menu's idle state (T290 D8: no countdown starts a core from the menu any more) -----------------------------------------------------------------
+// hc_countdown_tick gives the state up on the first pass (HCC_GAVE_UP); a key (or any other input) keeps it so. HCC_BEGAN and HCC_EXPIRED are never returned: the
+// run state exists only for the render bench (hc_cd_set), which still draws the old line. The loop calls hc_countdown_tick; what the screen does with the result is its own.
+#define HC_BOOT_WAIT_MS 30000                            // how long the direct start waits for a missing core's medium (issue #14)
 enum { HCC_BEGAN = 1, HCC_GAVE_UP = 2, HCC_EXPIRED = 4 };
-void hc_countdown_boot(uint32_t now);                    // the menu's start-up began (the wait for a missing default counts from here)
 int hc_countdown_tick(uint32_t now);                     // HCC_* bits; HCC_EXPIRED: the default is to be started now (the countdown is spent)
 void hc_countdown_stop(void);                            // any input: says so when it ran or could still run
 void hc_countdown_give_up(void);                         // dead without a word (the direct boot has tried, or said why not)

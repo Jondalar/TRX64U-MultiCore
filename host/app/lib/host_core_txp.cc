@@ -152,13 +152,12 @@ int hc_entry_patches(int i, HcPatchRow *rows, int max)
 
 int hc_entry_patch_count(int i) { return hc_entry_patches(i, 0, HC_TXP_ROWS); }
 
-void hc_entry_start_config(int i, char *out, int cap)
+void hc_entry_config_resolve(int i, const char *def, char *out, int cap)
 {
     out[0] = 0;
-    if (i < 0 || i >= hc_cfg().n) {
+    if (i < 0 || i >= hc_cfg().n || !def) {
         return;
     }
-    const char *def = hc_cfg().e[i].defcfg;
     if (!hc_txp_defcfg(def)) {
         snprintf(out, (size_t)cap, "%s", def);
         return;
@@ -171,7 +170,7 @@ void hc_entry_start_config(int i, char *out, int cap)
             return;
         }
     }
-    // S4: the countdown can end before the entry's lazy check or the registry has been through (the card or the medium shows up late, a big firmware is still being read):
+    // S4: the power-on start can come before the entry's lazy check or the registry has been through (the card or the medium shows up late, a big firmware is still being read):
     // the rows above then know nothing and the start would go plain. Decide from the files as they are now, as the start itself does (hc_patch_prepare).
     const char *file = hc_txp_defcfg_file(def);
     int r = hc_txp_find(file);
@@ -186,6 +185,39 @@ void hc_entry_start_config(int i, char *out, int cap)
     if (hc_bitsha_now(hc_cfg().e[i].path, sha) && txp_fits(g_reg[r].ti, sha)) {
         snprintf(out, (size_t)cap, "%s", def);
     }
+}
+
+void hc_entry_start_config(int i, char *out, int cap)
+{
+    hc_entry_config_resolve(i, i >= 0 && i < hc_cfg().n ? hc_cfg().e[i].defcfg : "", out, cap);
+}
+
+int hc_boot_target(char *cfgout, int cap)
+{
+    const BootCfg &c = hc_cfg();
+    cfgout[0] = 0;
+    if (c.boot == BOOT_MENU) {
+        return -1;
+    }
+    if (c.boot == BOOT_LAST) {
+        int i = bootcfg_last_index(&c);
+        hc_entry_config_resolve(i, c.last_cfg, cfgout, cap);        // the config it started with, as recorded ("" = none: no auto config either)
+        return i;
+    }
+    if (c.def >= 0 && c.def < c.n) {
+        hc_entry_start_config(c.def, cfgout, cap);
+        return c.def;
+    }
+    return -1;
+}
+
+const char *hc_boot_wanted_config(void)
+{
+    const BootCfg &c = hc_cfg();
+    if (c.boot == BOOT_LAST) {
+        return c.last_cfg;
+    }
+    return c.def >= 0 && c.def < c.n ? c.e[c.def].defcfg : "";
 }
 
 // ---- the start --------------------------------------------------------------------------------------------------------------------------------------
@@ -385,6 +417,11 @@ bool hc_entry_default_asks(int i)
 {
     char cfg[CONFIG_NAME_MAX + 1];
     hc_entry_start_config(i, cfg, sizeof(cfg));
+    return hc_config_asks(cfg);
+}
+
+bool hc_config_asks(const char *cfg)
+{
     if (!hc_txp_defcfg(cfg)) {
         return false;
     }

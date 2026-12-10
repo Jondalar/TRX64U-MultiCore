@@ -6,9 +6,7 @@
 void bootcfg_init(BootCfg *c)
 {
     memset(c, 0, sizeof(*c));
-    c->countdown = BOOT_COUNTDOWN_DEFAULT;
-    c->autostart_s = BOOT_COUNTDOWN_DEFAULT;
-    c->direct = 1;
+    c->boot = BOOT_AUTO;
     c->vid_sys = -1;
     c->vid_hdmi = -1;
     c->vid_av = 1;
@@ -28,7 +26,8 @@ static void copy(char *dst, int dl, const char *src, int n)
 void bootcfg_parse(BootCfg *c, const char *text)
 {
     bootcfg_init(c);
-    bool have_as = false;
+    bool have_boot = false;
+    int direct = 1;                                  // the old default of a file with no direct= line
     const char *p = text;
     while (*p) {
         const char *e = strchr(p, '\n');
@@ -38,15 +37,30 @@ void bootcfg_parse(BootCfg *c, const char *text)
             l--;
         }
         if (l > 0 && p[0] != '#') {
-            if (!strncmp(p, "countdown=", 10)) {
-                int v = atoi(p + 10);
-                c->countdown = (v < 0) ? 0 : (v > 60 ? 60 : v);
-            } else if (!strncmp(p, "autostart_s=", 12)) {
-                int v = atoi(p + 12);
-                c->autostart_s = (v < 1) ? 1 : (v > BOOT_AUTOSTART_MAX ? BOOT_AUTOSTART_MAX : v);
-                have_as = true;
+            if (!strncmp(p, "boot=", 5)) {
+                if (!strncmp(p + 5, "auto", 4)) {
+                    c->boot = BOOT_AUTO;
+                    have_boot = true;
+                } else if (!strncmp(p + 5, "last", 4)) {
+                    c->boot = BOOT_LAST;
+                    have_boot = true;
+                } else if (!strncmp(p + 5, "menu", 4)) {
+                    c->boot = BOOT_MENU;
+                    have_boot = true;
+                }
+            } else if (!strncmp(p, "last=", 5)) {
+                const char *a = p + 5, *end = p + l;
+                const char *bar = (const char *)memchr(a, '|', end - a);
+                if (bar) {
+                    copy(c->last_path, sizeof(c->last_path), a, bar - a);
+                    char nm[CONFIG_NAME_MAX + 2];
+                    copy(nm, sizeof(nm), bar + 1, end - bar - 1);
+                    if (!nm[0] || config_name_ok(nm)) {
+                        strcpy(c->last_cfg, nm);
+                    }
+                }
             } else if (!strncmp(p, "direct=", 7)) {
-                c->direct = atoi(p + 7) != 0;
+                direct = atoi(p + 7) != 0;
             } else if (!strncmp(p, "video=", 6)) {
                 const char *v = p + 6;
                 int sys = atoi(v);
@@ -98,14 +112,12 @@ void bootcfg_parse(BootCfg *c, const char *text)
     if (c->def >= c->n) {
         c->def = -1;
     }
-    if (c->countdown > 0) {
-        c->autostart_s = c->countdown;               // the running value wins over a stale kept one
-    } else if (!have_as) {
-        c->autostart_s = BOOT_COUNTDOWN_DEFAULT;     // an older file: autostart was off, the seconds were not kept
+    if (!have_boot) {
+        c->boot = direct ? BOOT_AUTO : BOOT_MENU;    // T290 D8: a file from before boot=; countdown= and autostart_s= are not read any more
     }
 }
 
-int bootcfg_format(const BootCfg *c, char *out, int max)
+int bootcfg_format_ex(const BootCfg *c, char *out, int max, bool with_last)
 {
     // T265 D9: the A/V field is written only when it is not RGB (`,0` off, `,2` S-Video, T259 P5); RGB on is the default, so a file without it stays byte for byte the old one
     // T259 D32: the colour system is the field after it, written only when it is not Auto (and then the A/V field is written too, RGB as `,1`)
@@ -117,8 +129,11 @@ int bootcfg_format(const BootCfg *c, char *out, int max)
             snprintf(av + 2, sizeof(av) - 2, ",%d", col);
         }
     }
-    int n = snprintf(out, max, "# TRX64 boot menu\ncountdown=%d\nautostart_s=%d\ndirect=%d\ndefault=%d\nvideo=%d,%d%s\n",
-                     c->countdown, c->autostart_s, c->direct ? 1 : 0, c->def, c->vid_sys, c->vid_hdmi, av);
+    int n = snprintf(out, max, "# TRX64 boot menu\nboot=%s\ncountdown=0\ndirect=%d\ndefault=%d\nvideo=%d,%d%s\n",
+                     c->boot == BOOT_LAST ? "last" : c->boot == BOOT_MENU ? "menu" : "auto", c->boot == BOOT_MENU ? 0 : 1, c->def, c->vid_sys, c->vid_hdmi, av);
+    if (with_last && c->last_path[0] && n >= 0 && n < max) {
+        n += snprintf(out + n, max - n, "last=%s|%s\n", c->last_path, c->last_cfg);
+    }
     if (c->lib_attempt > 0 && n >= 0 && n < max) {
         n += snprintf(out + n, max - n, "lib_attempt=%d\n", c->lib_attempt);
     }
@@ -134,6 +149,8 @@ int bootcfg_format(const BootCfg *c, char *out, int max)
     }
     return (n < 0 || n >= max) ? -1 : n;
 }
+
+int bootcfg_format(const BootCfg *c, char *out, int max) { return bootcfg_format_ex(c, out, max, true); }
 
 bool bootcfg_add(BootCfg *c, const char *name, const char *path, const char *hash, unsigned size, unsigned mtime, unsigned hdr)
 {
@@ -226,10 +243,51 @@ bool bootcfg_rename(BootCfg *c, int i, const char *name)
     return true;
 }
 
-void bootcfg_autostart(BootCfg *c, bool on, int secs)
+bool bootcfg_set_boot(BootCfg *c, int boot)
 {
-    if (secs > 0) {
-        c->autostart_s = secs > BOOT_AUTOSTART_MAX ? BOOT_AUTOSTART_MAX : secs;
+    if (boot < 0 || boot >= BOOT_BEHAVIOURS) {
+        return false;
     }
-    c->countdown = on ? c->autostart_s : 0;
+    c->boot = boot;
+    return true;
+}
+
+bool bootcfg_set_last(BootCfg *c, const char *path, const char *cfgname)
+{
+    if (!path || !path[0] || strchr(path, '|') || strchr(path, '\n') || strlen(path) >= sizeof(c->last_path)) {
+        return false;
+    }
+    if (!cfgname) {
+        cfgname = "";
+    }
+    if (strlen(cfgname) > CONFIG_NAME_MAX || strchr(cfgname, '|') || strchr(cfgname, '\n')) {
+        return false;
+    }
+    bool is_entry = false;
+    for (int i = 0; i < c->n; i++) {
+        if (!strcmp(c->e[i].path, path)) {
+            is_entry = true;
+            break;
+        }
+    }
+    if (!is_entry || (!strcmp(c->last_path, path) && !strcmp(c->last_cfg, cfgname))) {
+        return false;
+    }
+    strcpy(c->last_path, path);
+    strncpy(c->last_cfg, cfgname, sizeof(c->last_cfg) - 1);
+    c->last_cfg[sizeof(c->last_cfg) - 1] = 0;
+    return true;
+}
+
+int bootcfg_last_index(const BootCfg *c)
+{
+    if (!c->last_path[0]) {
+        return -1;
+    }
+    for (int i = 0; i < c->n; i++) {
+        if (!strcmp(c->e[i].path, c->last_path)) {
+            return i;
+        }
+    }
+    return -1;
 }

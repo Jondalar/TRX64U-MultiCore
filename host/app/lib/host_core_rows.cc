@@ -229,7 +229,7 @@ void hc_pos_text(char *b, int n, int first, int total, int rows)
 
 void hc_menu_texts(int first, int total, HcMenuTexts *t)
 {
-    snprintf(t->sub, sizeof(t->sub), hc_cfg().direct ? "Pick a core." : "Pick a core. The auto entry starts when the countdown ends.");
+    snprintf(t->sub, sizeof(t->sub), "Pick a core.");
     t->hint_on = total == 0;
     snprintf(t->hint, sizeof(t->hint), "%s", HC_NO_CORES_HINT);
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
@@ -238,14 +238,14 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
 void hc_countdown_texts(HcCountdownTexts *t)
 {
     const BootCfg &cfg = hc_cfg();
-    // T135 D12: with direct boot on the line says nothing useful; it comes back when direct boot goes off.
+    // T290 D8: nothing starts from the menu by itself, so the line is never shown; only the render bench (TRX_CD_ALWAYS) still draws it through hc_cd_set.
 #ifndef TRX_CD_ALWAYS
-    t->visible = !cfg.direct;
+    t->visible = false;
 #else
     t->visible = true;
 #endif
     if (!hc_cd_running()) {
-        snprintf(t->text, sizeof(t->text), "%s", hc_cd_dead() ? "Countdown stopped" : (cfg.countdown && cfg.def >= 0 ? "Waiting for the auto core's medium" : "No countdown"));
+        snprintf(t->text, sizeof(t->text), "%s", hc_cd_dead() ? "Countdown stopped" : "No countdown");
     } else {
         int left = (int)(hc_cd_left_ms(hc_now_ms()) + 999) / 1000;
         if (left < 0) {
@@ -254,9 +254,9 @@ void hc_countdown_texts(HcCountdownTexts *t)
         snprintf(t->text, sizeof(t->text), "Starting %s in %d s", cfg.e[cfg.def].name, left);
     }
     t->pct = 0;
-    if (hc_cd_running() && cfg.countdown) {
+    if (hc_cd_running()) {
         int32_t left = hc_cd_left_ms(hc_now_ms());
-        t->pct = left <= 0 ? 0 : (int)((int64_t)left * 100 / (cfg.countdown * 1000));
+        t->pct = left <= 0 ? 0 : (int)((int64_t)left * 100 / 5000);          // the bench's countdown runs 5 s (hostui_test_countdown)
     }
 }
 
@@ -373,18 +373,6 @@ const char *hc_menu_foot(void)
     const HcNav &v = hc_nav();
     const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_ecfg_ok(v.sel);      // T224 D1, T223 D4: RIGHT opens the overlay on every row but a foreign firmware (the rescue row)
     const char *base = hc_foot(has ? HCF_MENU : HCF_MENU_PLAIN);
-    static char nocd[320];
-    if (hc_cfg().direct) {                                   // direct boot: no countdown runs, so the footer does not talk about one
-        snprintf(nocd, sizeof(nocd), "%s", base);
-        char *cut = strstr(nocd, "any key stops the countdown");
-        if (cut) {
-            while (cut > nocd && cut[-1] == ' ') {
-                cut--;
-            }
-            *cut = 0;
-        }
-        base = nocd;
-    }
     if (hc_cfg().n <= hc_nav_menu_rows()) {
         return base;
     }
@@ -889,21 +877,14 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 const char *hc_set_name(int kind)
 {
-    static const char *const id[] = { "direct", "auto", "secs", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol" };
-    return kind >= 0 && kind < 12 ? hc_item_title("settings", id[kind]) : "";
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol" };
+    return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", id[kind]) : "";
 }
 
 int hc_set_kinds(int *k)
 {
-    const BootCfg &cfg = hc_cfg();
     int n = 0;
-    k[n++] = SK_DIRECT;
-    if (!cfg.direct) {
-        k[n++] = SK_AUTO;
-        if (cfg.countdown > 0) {
-            k[n++] = SK_SECS;
-        }
-    }
+    k[n++] = SK_BOOT;
     k[n++] = SK_HDMI;
     k[n++] = SK_AV;
     k[n++] = SK_AVCOL;
@@ -927,21 +908,12 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     help = "";
     v[0] = 0;
     switch (kind) {
-    case SK_DIRECT:
-        name = hc_set_name(SK_DIRECT);
-        snprintf(v, sizeof(v), "%s", cfg.direct ? "on" : "off");
-        help = cfg.direct ? "The auto core starts at power-on without the menu. C= or fire on port 1 at power-on shows the menu."
-                          : "Menu first; the autostart below decides about the auto core.";
-        break;
-    case SK_AUTO:
-        name = hc_set_name(SK_AUTO);
-        snprintf(v, sizeof(v), "%s", cfg.countdown > 0 ? "on" : "off");
-        help = "On: the menu starts the auto core by itself after the delay. Any key stops the countdown.";
-        break;
-    case SK_SECS:
-        name = hc_set_name(SK_SECS);
-        snprintf(v, sizeof(v), "%d s", cfg.countdown);
-        help = "1 to 60 seconds. LEFT/RIGHT change it by one.";
+    case SK_BOOT:
+        name = hc_set_name(SK_BOOT);
+        snprintf(v, sizeof(v), "%s", bootcfg_boot_name(cfg.boot));
+        help = cfg.boot == BOOT_AUTO ? "Auto: the auto core starts at power-on, with its auto config. C= or fire on port 1 at power-on shows the menu."
+             : cfg.boot == BOOT_LAST ? "Last: the core that was started last starts at power-on, with the config it had. C= or fire on port 1 at power-on shows the menu."
+                                     : "Menu: the boot menu comes up at power-on. Nothing starts until you choose.";
         break;
     case SK_HDMI: {
         name = hc_set_name(SK_HDMI);
@@ -1011,8 +983,6 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
 bool hc_set_toggle_state(int kind)
 {
     switch (kind) {
-    case SK_DIRECT: return hc_cfg().direct;
-    case SK_AUTO: return hc_cfg().countdown > 0;
     case SK_PROTECT: return flashprot_enabled();
     case SK_FTP: return ftp_state_now().on;
     }
@@ -1021,14 +991,14 @@ bool hc_set_toggle_state(int kind)
 
 const char *hc_set_key_name(int kind)
 {
-    static const char *const n[] = { "settings.direct", "settings.auto", "settings.secs", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
+    static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol" };
-    return kind >= 0 && kind < 12 ? n[kind] : "";
+    return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
 int hc_set_kind_of(const char *key)
 {
-    for (int k = 0; k < 12; k++) {
+    for (int k = 0; k < SK_COUNT; k++) {
         if (!strcmp(key, hc_set_key_name(k))) {
             return k;
         }

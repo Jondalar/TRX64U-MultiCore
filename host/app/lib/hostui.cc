@@ -167,7 +167,7 @@ enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET =
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
 #define ICON_PX 1024            // the bundle's icon: 32 x 32 RGB565, little endian
-#define BOOT_WAIT_MS HC_BOOT_WAIT_MS      // how long a missing default may be waited for before the countdown gives up
+#define BOOT_WAIT_MS HC_BOOT_WAIT_MS      // how long a missing core's medium is waited for at power-on (issue #14)
 
 // boot.cfg and the settings in it are the core's (host_core.h): the screen reads them here, read only, and changes them through hc_* only.
 #define cfg (hc_cfg())
@@ -1557,8 +1557,8 @@ static void state_status(lv_obj_t *slot)
 }
 static void menu_status(void) { state_status(m_note); }
 
-// The countdown line (a second line under the status line) is there unless direct boot is on: with it the list holds one row less and the status line
-// moves up by its height; without it the status line sits on the pane's bottom edge above the key bar.
+// The countdown line (a second line under the status line) is never shown since T290 D8 (hc_countdown_texts: only the render bench draws it): the status line sits on the pane's
+// bottom edge above the key bar; with the line shown the list holds one row less and the status line moves up by its height.
 static void menu_rows_sync(void)
 {
     HcCountdownTexts t;
@@ -1607,11 +1607,11 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         txt(p, CX0, COMPACT ? 8 : 14, page_title("edit"), F_TITLE, C_INK);
-        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Countdown and direct boot: F8.", "Order, auto entry and names (boot.cfg). Countdown: F8.");
+        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Boot behaviour: F8.", "Order, auto entry and names (boot.cfg). Boot behaviour: F8.");
         e_pos = txt(p, CX0 + CW - 200, COMPACT ? 14 : 22, "", F_SMALL, C_MUTED, 200);
         lv_obj_set_style_text_align(e_pos, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_t *pn = box(p, CX0, COMPACT ? 64 : 74, CW, ED_PN_H, C_PANEL, 1);
-        // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; countdown and direct boot are F8 settings
+        // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         e_def = fit1(txt(pn, 12, 8, "", F_SMALL, C_INK, CW - 24), CW - 24);
         e_menu = fit1(txt(pn, 12, 30, "", F_SMALL, C_INK, CW - 24), CW - 24);
     }
@@ -1914,8 +1914,7 @@ static void update_net(void)
 }
 
 // ---- T139 D4: the settings page (F8) ---------------------------------------------------------------------------------------
-// Direct boot, autostart from the menu (and its seconds) and the picture, in one place. Every change is written to boot.cfg at once.
-// The autostart rows only exist while direct boot is off: with it on, the menu does not come up by itself, so there is nothing to count down.
+// The boot behaviour (Auto, Last, Menu; T290 D8) and the picture, in one place. Every change is written to boot.cfg at once.
 #define SET_SLOTS HC_SET_SLOTS
 static lv_obj_t *s_box[SET_SLOTS], *s_name[SET_SLOTS], *s_val[SET_SLOTS], *s_help, *s_note;
 static int s_help_top, s_pitch, s_help_y = -1;             // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
@@ -4168,8 +4167,7 @@ static void fill_snapshot(WebSnapshot *wp)
     snprintf(w.host_ver, sizeof(w.host_ver), "%s", APP_HOST_VERSION_STRING);
     snprintf(w.app_date, sizeof(w.app_date), "%s", APP_BUILD_DATE);
     snprintf(w.board, sizeof(w.board), "%s", hostreport_board());
-    w.direct = cfg.direct;
-    w.autostart_s = cfg.autostart_s;
+    w.boot = cfg.boot;
     w.lib_attempt = cfg.lib_attempt;
     {
         // T162: the settings as the store writes them, minus the core= lines (the report lists those with their size and hash)
@@ -4200,7 +4198,6 @@ static void fill_snapshot(WebSnapshot *wp)
     w.vid_hdmi = hc_picture_hdmi();
     w.vid_mask = hv_state()->mask;
     w.vid_def = hv_state()->def_hdmi;
-    w.countdown = cfg.countdown;
     w.def = cfg.def;
     w.n = cfg.n < BOOT_MAX ? cfg.n : BOOT_MAX;
     for (int i = 0; i < w.n; i++) {
@@ -4281,10 +4278,6 @@ static void web_pump(void)
             break;
         case WEB_DEFAULT:
             web_apply("web.default", c.a, 0);
-            break;
-        case WEB_COUNTDOWN:
-            hc_ui_web_arg(c.a);
-            web_apply("web.countdown", -1, 0);
             break;
         case WEB_POWERCYCLE: {
             const char *pw = "";
@@ -4408,8 +4401,8 @@ static bool try_load_cfg(void)
     if (sr != HCR_REFUSED) {
         cfg_after(sr);
     }
-    STARTLOG("[host] %s: %d cores, default %d, countdown %d", BOOTCFG_PATH, cfg.n, cfg.def, cfg.countdown);
-    if (startrec_cfg(cfg.n, cfg.def, cfg.direct, cfg.countdown)) {
+    STARTLOG("[host] %s: %d cores, default %d, boot %s", BOOTCFG_PATH, cfg.n, cfg.def, bootcfg_boot_name(cfg.boot));
+    if (startrec_cfg(cfg.n, cfg.def, cfg.boot)) {
         slog_flush();                                    // a read after the decision (the menu's retry) is a line of its own
     }
     return true;
@@ -4424,15 +4417,17 @@ static bool try_load_cfg(void)
 #define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes, maybe with its countdown): the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
-static bool direct_ask_pending;          // T271 D20: the default is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once (as the countdown does), so the question is asked
+static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
+static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
+static char direct_cfg[CONFIG_NAME_MAX + 1];
 #ifndef HOSTUI_RENDER_TEST             // the render bench has no hardware to decide with: it always shows the menu
 
 static DbDefault direct_default_state(void)
 {
-    probe_state(cfg.def);
-    switch (hc_est(cfg.def)) {
+    probe_state(direct_target);
+    switch (hc_est(direct_target)) {
     case ES_OK: return DD_OK;
-    case ES_CHANGED: return cfg.e[cfg.def].mtime ? DD_CHANGED : DD_OK;     // an entry without a stored check (an installer wrote it) starts as it is
+    case ES_CHANGED: return cfg.e[direct_target].mtime ? DD_CHANGED : DD_OK;     // an entry without a stored check (an installer wrote it) starts as it is
     case ES_MISSING: return DD_MISSING;
     default: return DD_REFUSED;
     }
@@ -4449,7 +4444,7 @@ static void direct_env_waiting(void *ctx, bool on)
         return;
     }
     if (on) {
-        const char *p = cfg.e[cfg.def].path;
+        const char *p = cfg.e[direct_target].path;
         char medium[24] = "";
         if (*p == '/') {
             p++;
@@ -4461,12 +4456,12 @@ static void direct_env_waiting(void *ctx, bool on)
         snprintf(line, sizeof(line), "Waiting for %s - hold C= for the menu", medium);
         ovtext_line(line);
     } else {
-        ovtext_start_line(cfg.e[cfg.def].name);
+        ovtext_start_line(cfg.e[direct_target].name);
     }
 }
 static bool direct_env_root(void *)
 {
-    const char *p = cfg.e[cfg.def].path;
+    const char *p = cfg.e[direct_target].path;
     if (*p == '/') {
         p++;
     }
@@ -4506,10 +4501,8 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 
 static const char *direct_run(void)
 {
-    const BootEntry &e = cfg.e[cfg.def];
-    char dc[CONFIG_NAME_MAX + 1];
-    hc_entry_start_config(cfg.def, dc, sizeof(dc));
-    const HcStartEntry entry = { e.path, hc_efull(cfg.def), hc_efull(cfg.def) ? NULL : &e, false, dc };
+    const BootEntry &e = cfg.e[direct_target];
+    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, false, direct_cfg };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }
@@ -4535,9 +4528,10 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.direct = cfg.direct;
+    in.boot = cfg.boot;
     in.n = cfg.n;
-    in.def = cfg.def;
+    direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
+    in.target = direct_target;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
     menukeys_sample();
     in.key_cbm = menukeys_cbm();
@@ -4549,7 +4543,7 @@ static void direct_phase(void)
     if (text) {
         hc_picture_start(true, 0, 0);
         direct_video_done = true;
-        uint32_t ms = ovtext_start_line(cfg.e[cfg.def].name);
+        uint32_t ms = ovtext_start_line(cfg.e[direct_target].name);
         STARTLOG("direct boot: text line up (%u ms to write it)", (unsigned)ms);
         t_text = now_ms();
         startrec_window_open(DIRECT_KEY_WINDOW_MS);
@@ -4565,15 +4559,13 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     if (directboot_needs_file(in)) {
-        bool removable = strncasecmp(cfg.e[cfg.def].path, "/Flash", 6) != 0;
+        bool removable = strncasecmp(cfg.e[direct_target].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, DIRECT_MEDIUM_WAIT_MS, DB_GRACE_MS);
-        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.def >= 0 && in.def < in.n && hc_txp_defcfg(cfg.e[in.def].defcfg)) {
-            // T271 D20: a patch default starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
-            // without a word: the menu comes up instead and starts the default a moment later, as the countdown does
-            char dc[CONFIG_NAME_MAX + 1];
-            hc_entry_start_config(in.def, dc, sizeof(dc));
-            in.ask = !hc_txp_defcfg(dc) || hc_entry_default_asks(in.def);
+        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n && hc_txp_defcfg(hc_boot_wanted_config())) {
+            // T271 D20: a patch starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
+            // without a word: the menu comes up instead and starts the core a moment later
+            in.ask = !hc_txp_defcfg(direct_cfg) || hc_config_asks(direct_cfg);
         }
         in.key_cbm = menukeys_cbm();
         in.key_fire = menukeys_fire();
@@ -4581,10 +4573,10 @@ static void direct_phase(void)
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
     slog_flush();                                                // on the SD card before the core is loaded
-    STARTLOG("direct boot: decision %s (cfg %d, direct %d, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why),
-             in.cfg_loaded, in.direct, in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
+    STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why),
+             in.cfg_loaded, bootcfg_boot_name(in.boot), in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
     if (why == DB_START) {
-        printf("[host] direct boot: %s\n", cfg.e[cfg.def].name);
+        printf("[host] direct boot: %s\n", cfg.e[direct_target].name);
         const char *fail = direct_run();
         if (fail == CORE_ABORTED || !strcmp(fail, CORE_ABORTED)) {    // Q4b: a key during the staging, the start is cancelled
             DbReason k = menukeys_cbm() ? DB_KEY_CBM : DB_KEY_FIRE;
@@ -4600,17 +4592,12 @@ static void direct_phase(void)
             snprintf(nb, sizeof(nb), "Direct start failed: %s", fail);
             set_note(nb, HCT_BAD);
         }
-        hc_countdown_give_up();
     } else {
         if (why == DB_ASK) {
-            direct_ask_pending = true;                         // the loop starts the default once the menu is up
-            hc_countdown_give_up();
+            direct_ask_pending = true;                         // the loop starts the core once the menu is up
         }
-        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT || why == DB_FASTFAIL) {
+        if (why == DB_MISSING || why == DB_CHANGED || why == DB_REFUSED || why == DB_NODEFAULT || why == DB_NOLAST || why == DB_FASTFAIL) {
             set_note(directboot_text(why), HCT_WARN);
-        }
-        if (directboot_stops_countdown(why)) {
-            hc_countdown_give_up();
         }
     }
     // T290: the menu is coming up: no fast-start record outlives this (a one-shot the boot ROM refused, or a persistent record an older host wrote; D9: this host writes none)
@@ -4632,7 +4619,7 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max) { return bootcfg_format(&cfg, out, max); }
+static int snap_text(char *out, int max) { return bootcfg_format_ex(&cfg, out, max, false); }
 
 static uint32_t snap_key_now(void)
 {
@@ -4879,7 +4866,6 @@ static void startup(void)
     }
     mt_mark("screen mode");
     menu_place();                                    // T164 boot720: also when the direct phase put the mode up; the layer was opened with the 1080p placement
-    hc_countdown_boot(now_ms());
     hs_step(2, "Building the menu");   // the last label: what follows only builds objects, drawn once by draw()
     if (have_ui) {
         mt_mark("menu place");
@@ -5016,14 +5002,16 @@ static const HcUiEnv &ui_env_ref(void)
 }
 
 
-// The auto core with its default config: the countdown and the direct boot's question both start it here (T198 D8; S5, S8; T271 D20)
-static void start_default(const char *origin)
+// The core a power-on starts (the default with its auto config, or the one started last with its config), when its ESP32 question is due (T198 D8; S5, S8; T271 D20; T290 D8)
+static void start_boot_target(const char *origin)
 {
-    char dc[CONFIG_NAME_MAX + 1];
-    hc_entry_start_config(cfg.def, dc, sizeof(dc));            // S5, S8: a default patch that is gone or no longer fits starts plain
-    hc_start_config_set(dc);                                   // T198 D8: the entry starts with its default config
+    direct_target = hc_boot_target(direct_cfg, sizeof(direct_cfg));     // S5, S8: again, the card may have come up since; a patch that is gone or no longer fits is dropped (the start goes plain)
+    if (direct_target < 0) {
+        return;
+    }
+    hc_start_config_set(direct_cfg);
     start_origin = origin;
-    start_any(cfg.e[cfg.def].path, cfg.e[cfg.def].name, &cfg.e[cfg.def], false);
+    start_any(cfg.e[direct_target].path, cfg.e[direct_target].name, &cfg.e[direct_target], false);
     start_origin = "menu (key or network request)";
     hc_start_config_set("");
     go(V_MENU);
@@ -5130,15 +5118,13 @@ void hostui_run(void)
                 need_full = true;
             }
         }
-        int cdev = hc_countdown_tick(t);         // the countdown begins once the default can be started; it is given up or spent
+        int cdev = hc_countdown_tick(t);         // T290 D8: nothing starts from the menu by itself; the idle state is given up on the first pass
         if ((cdev & HCC_GAVE_UP) && nv.view == V_MENU) {
             need_full = true;
         }
-        if (cdev & HCC_EXPIRED) {
-            start_default("countdown");
-        } else if (direct_ask_pending && have_ui && nv.view == V_MENU) {
-            direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the default starts as RETURN on it would: Y starts, N stays here
-            start_default("direct boot (ESP32 question)");
+        if (direct_ask_pending && have_ui && nv.view == V_MENU) {
+            direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
+            start_boot_target("direct boot (ESP32 question)");
         } else if (hc_cd_running() && nv.view == V_MENU && have_ui) {
             cd_update();
         }

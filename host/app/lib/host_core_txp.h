@@ -47,6 +47,12 @@ int hc_entry_patch_count(int i);                    // the same count, cheap (th
 // The start config an entry's default gives (T198 D8 and S5, S8): the default config as it is, or "" when the default is a patch that is not registered any more or
 // does not fit the entry's firmware now (the countdown and the direct boot start plain).
 void hc_entry_start_config(int i, char *out, int cap);
+// T290 D8: `def` (a config name, "" = none, "@<file>" a patch) as entry i can start with it now: the name when it is a plain config or a patch that fits, else "".
+void hc_entry_config_resolve(int i, const char *def, char *out, int cap);
+// T290 D8: what a power-on starts. BOOT_AUTO: the default entry with its auto config; BOOT_LAST: the entry recorded last with the config it started with;
+// BOOT_MENU: nothing. The entry index, -1 for none (Last: nothing recorded or no entry of that path), cfgout the config to start with.
+int hc_boot_target(char *cfgout, int cap);
+const char *hc_boot_wanted_config(void);                // the config hc_boot_target starts with before it is checked against the files ("@<file>" a patch)
 
 // ---- the start --------------------------------------------------------------------------------------------------------------------------------
 // What a start with the patch `file` on entry `path` needs, checked from the files as they are now: the patch file parses, the entry is a full firmware and its
@@ -81,5 +87,6 @@ struct HcPage;
 void hc_patch_esp_page(HcPage *pg, const HcEspAsk &q);
 // An entry's default config is a patch: whether the question is due before the start (the direct boot goes through the menu then). False for any other default.
 bool hc_entry_default_asks(int i);
+bool hc_config_asks(const char *cfg);                  // T290 D8: the same for a resolved config name (the entry Last starts)
 
 #endif

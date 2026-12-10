@@ -42,8 +42,8 @@ static const HcKey KEYMAP[] = {
     // every context
     K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_EDIT), K(HCX_GLOBAL, KEY_F7, NAV_NET), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
-    // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video / countdown: the argument is hc_ui_web_arg)
-    K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO), K(HCX_GLOBAL, HC_KEY_NONE - 3, WEB_COUNTDOWN),
+    // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video: the argument is hc_ui_web_arg)
+    K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // F1
@@ -199,8 +199,8 @@ struct Foot {
 #define SEL S2("%/% select", CURSOR_UP, CURSOR_DOWN)
 #define PIC S1("% picture", PICTURE_STEP)
 
-static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), PIC, SX("any key stops the countdown") };
-static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), PIC, SX("any key stops the countdown") };
+static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
@@ -245,7 +245,7 @@ static const Seg F_PM[] = { SEL, S1("% use this mode", PM_APPLY), S1("% back", B
 static const Seg F_CFG[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT), S1("% rename", CONFIG_RENAME), S1("% twice deletes", CONFIG_DELETE) };
 
 static const Seg F_CFG_PATCH[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK), S1("% auto", CONFIG_DEFAULT) };   // T271 D12: a patch row has no rename and no delete
-static const Seg F_CFG_PLAIN[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK) };   // "Plain start": nothing to default, rename or delete
+static const Seg F_CFG_PLAIN[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("% start", CONFIG_START), S1("% back", BACK) };   // "No config": nothing to default, rename or delete
 
 #define FT(ctx, arr) { ctx, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0])) }
 static const Foot FOOTS[HCF_N] = {
@@ -492,10 +492,26 @@ int hc_entry_migrate(int i, StartFs &fs, bool fw)
     return r;
 }
 
-int hc_direct_toggle(void)
+int hc_boot_set(int boot)
 {
-    g_cfg.direct = !g_cfg.direct;
+    if (!bootcfg_set_boot(&g_cfg, boot)) {
+        return HCR_REFUSED;
+    }
     return hc_cfg_save();
+}
+
+int hc_boot_cycle(int dir)
+{
+    return hc_boot_set((g_cfg.boot + (dir < 0 ? BOOT_BEHAVIOURS - 1 : 1)) % BOOT_BEHAVIOURS);
+}
+
+// T290 D8: written only when the record differs from what boot.cfg holds (flash wear); a path that is no entry of the menu is not recorded.
+static void hc_last_record(const char *path, const char *cfgname)
+{
+    if (bootcfg_set_last(&g_cfg, path, cfgname)) {
+        hc_cfg_save();
+        g_edited = false;
+    }
 }
 
 void hc_av_set(int mode)
@@ -510,12 +526,6 @@ void hc_avcol_set(int col)
     g_cfg.vid_avcol = col == 1 || col == 2 ? col : 0;
     hc_cfg_save();
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);
-}
-
-int hc_autostart(bool on, int secs)
-{
-    bootcfg_autostart(&g_cfg, on, secs);
-    return hc_cfg_save();
 }
 
 // ---- the settings that live in modules -------------------------------------------------------------------------------------------------------
@@ -587,6 +597,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     char cfgname[CONFIG_NAME_MAX + 1];
     snprintf(cfgname, sizeof(cfgname), "%s", e.config && e.config[0] ? e.config : g_start_cfg);
     g_start_cfg[0] = 0;                                         // one-shot: a start that fails leaves nothing behind for the next one
+    char reccfg[CONFIG_NAME_MAX + 1];
+    snprintf(reccfg, sizeof(reccfg), "%s", cfgname);            // T290 D8: what boot behaviour Last starts with ("@<file>" for a patch: cfgname is cleared below)
     const bool safe = g_start_safe;                             // T224 D2: the same, for "Boot safe graphics mode"
     g_start_safe = false;
     StartGuard guard;
@@ -664,6 +676,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 g_plat.log(ln);
             }
         };
+        hc_last_record(e.path, reccfg);
         if (cfw_vendor(plan.info)) {
             const char *fw = "";
             if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
@@ -720,6 +733,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return CORE_LOADED_NOT_STARTED;
         }
     }
+    hc_last_record(e.path, reccfg);
     hv_av_core();                                               // T259 D33
     bling_led_enable();                                         // T290 D4: a core brings its own keyboard lighting; the chain is on before it starts, as it was before the host kept it dark
     h.before_jump(h.ctx, false);
@@ -972,14 +986,14 @@ void hc_lazy_mark(int i)
     }
 }
 
-// T223 D2: only the rows on screen are read; the default and the selected row always are (the countdown and the start wait for them).
+// T223 D2: only the rows on screen are read; the default and the selected row always are (the power-on start and the selected row wait for them).
 static int g_win_first = 0, g_win_n = BOOT_MAX;
 void hc_lazy_window(int first, int n) { g_win_first = first; g_win_n = n; }
 
 int hc_lazy_next(int sel_hint)
 {
     if (g_cfg.def >= 0 && g_cfg.def < g_cfg.n && g_pend[g_cfg.def]) {
-        return g_cfg.def;                              // the default first: the countdown waits for nothing else
+        return g_cfg.def;                              // the default first: the power-on start waits for nothing else
     }
     if (sel_hint >= 0 && sel_hint < g_cfg.n && g_pend[sel_hint]) {
         return sel_hint;
@@ -1149,32 +1163,17 @@ void hc_lazy_icon_done(int i)
 // ---- the countdown ---------------------------------------------------------------------------------------------------------------------------
 namespace {
 bool g_cd_run, g_cd_dead;
-uint32_t g_cd_end, g_boot_ms;
+uint32_t g_cd_end;
 }  // namespace
-
-void hc_countdown_boot(uint32_t now) { g_boot_ms = now; }
 
 int hc_countdown_tick(uint32_t t)
 {
-    int r = 0;
-    if (!g_cd_dead && !g_cd_run && g_cfg.countdown > 0 && hc_startable(g_cfg.def)) {
-        g_cd_run = true;                                // the countdown begins once the default can be started
-        g_cd_end = t + g_cfg.countdown * 1000;
-        r |= HCC_BEGAN;
-        char b[120];
-        snprintf(b, sizeof(b), "[host] countdown %d s for %s", g_cfg.countdown, g_cfg.e[g_cfg.def].name);
-        say(b);
+    (void)t;
+    if (!g_cd_dead && !g_cd_run) {
+        g_cd_dead = true;                               // T290 D8: nothing starts from the menu by itself; the menu is at rest from the first pass
+        return HCC_GAVE_UP;
     }
-    if (!g_cd_dead && !g_cd_run && (g_cfg.countdown == 0 || g_cfg.def < 0 || t - g_boot_ms > HC_BOOT_WAIT_MS)) {
-        g_cd_dead = true;
-        r |= HCC_GAVE_UP;
-    }
-    if (g_cd_run && (int32_t)(g_cd_end - t) <= 0) {
-        g_cd_run = false;
-        g_cd_dead = true;
-        r |= HCC_EXPIRED;
-    }
-    return r;
+    return 0;
 }
 
 void hc_countdown_stop(void)

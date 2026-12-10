@@ -99,7 +99,7 @@ int main()
         // ---- the file is the host's boot menu file: what it holds survives both writes
         {
             FlashFs fs;
-            const char *menu = "# TRX64 boot menu\ncountdown=7\nautostart_s=7\ndirect=1\ndefault=1\nvideo=1,4\ncore=/usb1/a.cor|Alpha|aa|1234|1700000000|0badf00d\ncore=/usb1/b.cor|Beta|bb|0|0|00000000\n";
+            const char *menu = "# TRX64 boot menu\nboot=last\ncountdown=0\ndirect=1\ndefault=1\nvideo=1,4\nlast=/usb1/b.cor|Games\ncore=/usb1/a.cor|Alpha|aa|1234|1700000000|0badf00d\ncore=/usb1/b.cor|Beta|bb|0|0|00000000\n";
             fs.put_text(path, menu);
             LibGuard g(&fs, path);
             LibGuardPlan p;
@@ -107,7 +107,7 @@ int main()
             g.arm(&p);
             CHECK(has_attempt(fs, path));
             std::string armed = fs.text(path);
-            CHECK(armed.find("countdown=7") != std::string::npos && armed.find("default=1") != std::string::npos && armed.find("video=1,4") != std::string::npos);
+            CHECK(armed.find("boot=last") != std::string::npos && armed.find("last=/usb1/b.cor|Games") != std::string::npos && armed.find("direct=1") != std::string::npos && armed.find("default=1") != std::string::npos && armed.find("video=1,4") != std::string::npos);
             CHECK(armed.find("core=/usb1/a.cor|Alpha|aa|1234|1700000000|0badf00d") != std::string::npos && armed.find("core=/usb1/b.cor|Beta|bb|0|0|00000000") != std::string::npos);   // T101 S10: size, mtime and header digest ride along
             CHECK(g.finished());
             CHECK(fs.text(path) == menu);                        // byte for byte the file the host wrote

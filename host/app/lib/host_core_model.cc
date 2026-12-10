@@ -294,7 +294,18 @@ public:
             touched();
             return 0;
         }
-        if (kind == SK_DIRECT || kind == SK_AUTO || kind == SK_PROTECT || kind == SK_FTP) {
+        if (kind == SK_BOOT) {                            // T290 D8: Auto, Last or Menu by name
+            int m = !strcasecmp(value, "auto") || !strcmp(value, "0") ? BOOT_AUTO : !strcasecmp(value, "last") || !strcmp(value, "1") ? BOOT_LAST
+                  : !strcasecmp(value, "menu") || !strcmp(value, "2") ? BOOT_MENU : -1;
+            if (m < 0) {
+                snprintf(why, n, "auto, last or menu");
+                return 1;
+            }
+            hc_ui_cfg_after(hc_boot_set(m));
+            touched();
+            return 0;
+        }
+        if (kind == SK_PROTECT || kind == SK_FTP) {
             bool want;
             if (!parse_bool(value, &want)) {
                 snprintf(why, n, "on or off");
@@ -304,27 +315,9 @@ public:
                 snprintf(why, n, "this build has no flash lock");
                 return 1;
             }
-            if (kind == SK_AUTO && cfg.direct) {
-                snprintf(why, n, "autostart needs direct boot off");
-                return 1;
-            }
             if (hc_set_toggle_state(kind) != want) {
                 return field_step(key, 1, why, n);
             }
-            return 0;
-        }
-        if (kind == SK_SECS) {
-            int v = atoi(value);
-            if (cfg.direct || cfg.countdown <= 0) {
-                snprintf(why, n, "the delay exists while autostart is on");
-                return 1;
-            }
-            if (v < 1 || v > 60) {
-                snprintf(why, n, "1 to 60 seconds");
-                return 1;
-            }
-            hc_ui_cfg_after(hc_autostart(true, v));
-            touched();
             return 0;
         }
         if (kind == SK_HDMI) {

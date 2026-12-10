@@ -67,7 +67,7 @@ void setmsg(const char *m, int tone)
     g_ov.msgtone = tone;
 }
 
-int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2); }          // Plain start, configs, patches, the safe row (not for a foreign firmware)
+int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2); }          // No config, configs, patches, the safe row (not for a foreign firmware)
 
 void window(void)
 {
@@ -240,7 +240,7 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
             d = o.l.n + k;
         }
     }
-    o.cur = d >= 0 ? d + 1 : 0;                         // D14: the cursor opens on the default config (or patch), else on "Plain start"
+    o.cur = d >= 0 ? d + 1 : 0;                         // D14: the cursor opens on the default config (or patch), else on "No config"
     g_ov = o;
     window();
     return true;
@@ -313,9 +313,9 @@ bool hc_cfgov_default(void)
     if (r == HCR_SAVE_FAILED) {
         setmsg("Could not write boot.cfg.", HCT_BAD);
     } else if (!to[0]) {
-        setmsg(nm[0] ? "No auto config any more." : "No auto config: the countdown starts plain.", HCT_OK);
+        setmsg(nm[0] ? "No auto config any more." : "No auto config: the core starts without one.", HCT_OK);
     } else {
-        setmsg("Auto config set. The countdown and direct boot use it.", HCT_OK);
+        setmsg("Auto config set. Auto, Last and RETURN on the row use it.", HCT_OK);
     }
     return true;
 }
@@ -327,7 +327,7 @@ int hc_cfgov_delete(void)
         return 0;
     }
     if (g_ov.cur == 0 || hc_cfgov_on_safe()) {
-        setmsg(g_ov.cur == 0 ? "\"Plain start\" is not a config." : "\"Boot safe graphics mode\" is not a config.", HCT_MUTED);
+        setmsg(g_ov.cur == 0 ? "\"No config\" is not a config." : "\"Boot safe graphics mode\" is not a config.", HCT_MUTED);
         return 0;
     }
     if (!g_ov.ask) {
@@ -521,7 +521,7 @@ void hc_cfgov_pick(HcWifiPick *p)
     for (int r = g_ov.top; r < total && n < HC_CFGOV_ROWS; r++, n++) {
         HcWifiItem &it = p->item[n];
         if (r == 0) {
-            snprintf(it.a, sizeof(it.a), "Plain start");
+            snprintf(it.a, sizeof(it.a), "No config");
         } else if (r > g_ov.l.n + g_ov.np) {
             snprintf(it.a, sizeof(it.a), "Boot safe graphics mode");
         } else if (r > g_ov.l.n) {                                                  // T271 D12, D14: a patch row, by its manifest's name and version

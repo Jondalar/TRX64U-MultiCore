@@ -1,4 +1,5 @@
 #include "directboot.h"
+#include "bootcfg.h"
 
 DbReason directboot_decide(const DirectIn &in)
 {
@@ -18,11 +19,11 @@ DbReason directboot_decide(const DirectIn &in)
     if (in.key_fire) {
         return DB_KEY_FIRE;
     }
-    if (!in.direct) {
+    if (in.boot == BOOT_MENU) {
         return DB_OFF;
     }
-    if (in.n <= 0 || in.def < 0 || in.def >= in.n) {
-        return DB_NODEFAULT;
+    if (in.n <= 0 || in.target < 0 || in.target >= in.n) {
+        return in.boot == BOOT_LAST ? DB_NOLAST : DB_NODEFAULT;
     }
     switch (in.dstate) {
     case DD_OK: return in.ask ? DB_ASK : DB_START;
@@ -40,20 +41,16 @@ bool directboot_needs_file(const DirectIn &in)
     return r == DB_START || r == DB_ASK;
 }
 
-bool directboot_stops_countdown(DbReason r)
-{
-    return r != DB_START && r != DB_OFF && r != DB_NOCFG;
-}
-
 const char *directboot_text(DbReason r)
 {
     switch (r) {
     case DB_RETURN: return "Menu requested by the core";
     case DB_KEY_CBM: return "Menu: C= was held";
     case DB_KEY_FIRE: return "Menu: fire on port 1 was held";
-    case DB_OFF: return "Direct boot is off";
+    case DB_OFF: return "Boot behaviour: Menu";
     case DB_NOCFG: return "boot.cfg could not be read";
     case DB_NODEFAULT: return "No auto core is set";
+    case DB_NOLAST: return "Last core: none yet or no longer in the menu";
     case DB_MISSING: return "Auto core: file missing";
     case DB_CHANGED: return "Auto core: file changed (press R to check it)";
     case DB_REFUSED: return "Auto core: refused (see its badge)";

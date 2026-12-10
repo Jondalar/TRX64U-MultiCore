@@ -1,4 +1,4 @@
-// T135 D1: the one decision the host application takes before it builds anything: start the default core now, or show the menu and say why.
+// T135 D1, T290 D8: the one decision the host application takes before it builds anything: start the core (the default, or the one started last) now, or show the menu and say why.
 // Pure code (no hardware): the inputs are read by hostui.cc (boot.cfg, the return marker, the menu keys, a cheap look at the default's file)
 // and tests/hostapp/test_directboot.cc runs the table.
 #ifndef HOST_DIRECTBOOT_H
@@ -15,12 +15,13 @@ enum DbDefault {          // what the cheap look at the default entry found (hos
 
 struct DirectIn {
     bool cfg_loaded;      // boot.cfg was read
-    int direct;           // boot.cfg direct=
-    int n, def;           // entries, index of the default (-1 = none)
+    int boot;             // T290 D8: boot.cfg boot= (BOOT_AUTO, BOOT_LAST, BOOT_MENU)
+    int n;                // entries
+    int target;           // T290 D8: the entry to start: the default for Auto, the one recorded last for Last (-1 = none)
     bool marker;          // a core asked for the menu (D3)
     bool key_cbm;         // C= held (D2)
     bool key_fire;        // fire on joystick port 1 held (D2)
-    DbDefault dstate;     // only read when everything before it says "start"
+    DbDefault dstate;     // the target's file; only read when everything before it says "start"
     bool fast_failed;     // T290 D9: a fast start of a stock core failed at this power-on (legacy_fast_failed): the menu, no second try
     bool ask;             // T271 D20: the default is a patch and its ESP32 question is due (read only together with dstate DD_OK)
 };
@@ -30,9 +31,10 @@ enum DbReason {
     DB_RETURN,            // a core asked for the menu
     DB_KEY_CBM,
     DB_KEY_FIRE,
-    DB_OFF,               // direct=0: today's menu with its countdown
-    DB_NOCFG,             // no boot.cfg could be read: today's menu (which keeps trying to read it)
-    DB_NODEFAULT,         // no entry is the default
+    DB_OFF,               // boot=menu: the menu
+    DB_NOCFG,             // no boot.cfg could be read: the menu (which keeps trying to read it)
+    DB_NODEFAULT,         // Auto: no entry is the default
+    DB_NOLAST,            // T290 D8, Last: no core was recorded, or the recorded one is no entry of the menu any more
     DB_MISSING,
     DB_CHANGED,
     DB_REFUSED,
@@ -40,11 +42,8 @@ enum DbReason {
     DB_FASTFAIL           // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
 };
 
-// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> direct=0 -> no default -> the default's file. The first that applies wins.
+// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
-
-// The menu stays without a countdown for these (a person asked for it, or the default cannot start); DB_OFF and DB_NOCFG keep today's countdown.
-bool directboot_stops_countdown(DbReason r);
 
 // One line for the menu's note and the console; "" for DB_START.
 const char *directboot_text(DbReason r);
