@@ -200,8 +200,8 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
   50 MHz (`g_init_rate => 0`) would halve it; it is a gateware change of the flash port for every access and is not made here.
 - **Stale files.** The record does not hash the files: a medium edited by another firmware (FTP) can leave the record pointing at changed data; the FPGA's own CRC catches a bad bitstream (fall back),
   nothing catches a bad application file.
-- **Tests.** Not run: the RISC-V build, `legacy.cc` / `hostui.cc` / `host_core.cc` compile on the board image (no native compile of `legacy.cc` is possible: FreeRTOS and the vendor headers),
-  Vivado, the sims.
+- **Tests.** Run 2026-12-10: the RISC-V build and the test units (927 passed, 0 failed), pipeline run 48440268629 green (lint, apptests, Vivado of the host and of
+  every core). Not run: the sims.
 
 ### 5.9 Coordinator QC (2026-12-10)
 - **Converted stock `.cor` files were left out.** The build patched and armed only `.cfw` files (`!ci.from_cor`, `cfw_is_name`), but the boards' boot menus start
@@ -225,3 +225,36 @@ cleared and the start goes on as before. REST: `POST /v1/powercycle` (same trans
 - **N3** left as is (see 5.8 "Remove before merge").
 - **N4** `host/pins.xdc`: comment states +-50 % (DS181) and the per-line argument; CONFIGRATE unchanged.
 - **test_hostcore** (coordinator): the stubbed `legacy_stage` now fills `plan.info` as `cfw_probe` does (`from_cor` for a non-`.cfw` path, `cor_origin` from `stub_cor_origin`), so a large own `.cor` leaves no record again; new case: a `.cor` with origin backup arms a persistent record like a `.cfw`. 927 passed, 0 failed.
+
+### 5.11 Board test (2026-12-10 night)
+Run 48440268629: `null_full.bit` at 0, `hostapp.app` (`0.3.0-dev+3984cdff`) at 0x220000, guard sector 0x21F000 erased; host 4536A893. Timing: boundary-scan
+SAMPLE of G18 (`CIA_PWR_EN` output enable = a design is configured) and R16 (`BLING_LED`), from the ESP32 power cycle (`POST /v1/powercycle`) or a JPROGRAM.
+"R16 changes" = level changes of `BLING_LED` in the follow window; 0 = the stock application waits for the keyboard board (P1).
+
+- **Header** of the host bitstream as Vivado wrote it: BSPI 0x0000013B, COR0 0x02423FE5 (OSCFSEL 0x21). `bitpatch.cc` writes the same values into the stock copy.
+- **S4, the boot part: PASS.** Host configured 0.199-0.201 s after power-on (the old host: about 0.8 s); the menu comes up, REST answers. Not run: an update
+  (.txu, .ue2) from this host.
+- **S2: PASS, 2 runs.** Menu start of Commodore 1.2.1 (`commodore-121.cor`, origin backup): stage, one-shot record, ESP32 power cycle. Host 0.199 s, IPROG
+  0.891 s, stock configured 1.154 s after power-on (both runs); R16 62 and 72 changes in 15 s. The record after the start: kind 2, used word 0 (programmed by
+  the boot ROM). The next power-on: host only (0.199 s), the menu.
+- **Negative control:** direct start with no record (direct=1, first power-on): the old start, stock configured 11.757 s after power-on, R16 0 changes.
+- **Persistent record:** written by the direct start (kind 1, used word FFFFFFFF). JPROGRAM: host 0.198 s, IPROG 0.890 s, stock 1.156 s after the JPROGRAM.
+  Without a power-on the keyboard board cannot be detected (P1).
+- **S5: PASS.** The persistent record with one CRC bit flipped (0x21F83C): the boot ROM console shows no "Fast start", the host boots from flash ("Running") and
+  does the direct start. The boot ROM sends only 0x03, 0x06, 0x02, 0x05 and 0xFF to the flash (`bootrom.c`, every `SPI_FLASH_DATA =` line): no erase.
+- **S7: PASS.** `trx64u.cor` (large core, its own copy of the host top, no gate): R16 891 changes in 10 s. atari800 (DFX, packed for host 4536A893 with
+  `tools/dev.sh cor`): R16 952 changes in 10 s, the gate stays open under the core application. The DFX `.cor` files on the card are refused ("routed against host
+  388C3B62"), as after every host change.
+- **S1, S3, S6: open.** They need a person at the board: a power-on while the stock runs (the host can only cycle the power while its menu is up), fire or C= held
+  at power-on, the picture.
+
+Found on the board:
+- **The marker outlives the stock.** After a fast start the marker stays in DDR2 while the stock runs. A reload without a power-on (JPROGRAM, a reconfiguration
+  by the stock) is taken as a failed fast start: console "Fast start failed", the normal start once (with direct=1: the old start). Seen 4 times. The keyboard board
+  cannot be detected after such a reload anyway (P1). `openFPGALoader --dump-flash` reloads the FPGA at its end, so a dump is followed by a fast start.
+- **`/v1/info` is no proof.** The stock answers "C64 Ultimate" with and without the keyboard board detected.
+- **The first power-on of a direct start.** The direct start writes the persistent record and then jumps the old way (late, no keyboard); only the next power-on is
+  fast. The menu clears the record, so after every visit to the menu the first power-on is again without the keyboard. A possible change: the direct start arms the
+  record and cycles the power as the menu start does. Alex's decision.
+- **T284.** The large cores' copies of the host top (`cores/*/mono/host/top.v`) have no gate. A large core built from `host/top.v` keeps `BLING_LED` silent until its
+  application writes 0xB1 to `U2P_IO_BASE + 0x9FF`; no core application does that today.
