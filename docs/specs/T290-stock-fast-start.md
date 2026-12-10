@@ -43,8 +43,9 @@ host's `BLING_KEYB` edge recorder; JPROGRAM at a set time after power-on):
 Scenario: S1 direct start of a stock core detects the keyboard
   Given boot.cfg direct=1 with a stock .cor (Commodore 1.2.1) as the default, its flash copy written
   When  the board is powered on (switch or ESP32 power cycle)
-  Then  the stock firmware runs, the LED Lighting category lists the keyboard (not "LED Strip (if installed)"), the rainbow runs
-  And   its gateware is configured at most 1.5 s after power-on (boundary-scan log)
+  Then  the host arms a one-shot fast start and triggers the ESP32 power cycle (D7, as S2)
+  And   the stock firmware runs, the LED Lighting category lists the keyboard (not "LED Strip (if installed)"), the rainbow runs
+  And   its gateware is configured at most 1.5 s after the power cycle's power-on (boundary-scan log)
 ```
 Proof: board; REST read of the stock firmware's LED category after an ESP32 power cycle, the bscan timing log, Alex's eye once.
 
@@ -112,6 +113,12 @@ Proof: board.
   firmware's "Power Cycle"); the boot ROM marks a one-shot record used by programming a byte (no erase).
 - **D6** (Alex 2026-12-10: "Ja, darfst du selbst auslösen klaro") The session may trigger the ESP32 power cycle itself for the
   T290 board tests.
+- **D7** (Alex 2026-12-10, translated: "When I boot, switch the board on or select a core, the loading of the core must recognize that it
+  now needs the ESP32 power cycle ... start once more and then jump directly through the boot loader into this bitstream. And this
+  concerns only Commodore cores. And it does not matter at all whether I have them on autoboot or not.") **One path:** every start of a
+  stock core (`cfw_vendor`: a `.cfw`, or a `.cor` made from one), menu or direct, writes the one-shot record and triggers the ESP32
+  power cycle. The persistent record goes. Our own cores are not touched. Cost: a direct start to a stock core takes one power cycle
+  more per power-on (not measured).
 
 ## §4 Deliberately out
 
@@ -254,7 +261,7 @@ Found on the board:
   cannot be detected after such a reload anyway (P1). `openFPGALoader --dump-flash` reloads the FPGA at its end, so a dump is followed by a fast start.
 - **`/v1/info` is no proof.** The stock answers "C64 Ultimate" with and without the keyboard board detected.
 - **The first power-on of a direct start.** The direct start writes the persistent record and then jumps the old way (late, no keyboard); only the next power-on is
-  fast. The menu clears the record, so after every visit to the menu the first power-on is again without the keyboard. A possible change: the direct start arms the
-  record and cycles the power as the menu start does. Alex's decision.
+  fast. The menu clears the record, so after every visit to the menu the first power-on is again without the keyboard. Decided: D7 (one path, the direct start
+  cycles the power as the menu start does; the persistent record goes).
 - **T284.** The large cores' copies of the host top (`cores/*/mono/host/top.v`) have no gate. A large core built from `host/top.v` keeps `BLING_LED` silent until its
   application writes 0xB1 to `U2P_IO_BASE + 0x9FF`; no core application does that today.
