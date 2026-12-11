@@ -9,7 +9,7 @@
 // Standard CRC-32 (reflected 0xEDB88320): c is the running value (0 at the start).
 uint32_t lh_crc32(uint32_t c, const uint8_t *p, uint32_t n);
 
-// The identity text a staged core gets (what the stamp's first line(s) say): "cor4|<core id>|<bitstream length>|<its SHA-256>\n" for a large .cor (vendor firmware's
+// The identity text a staged core gets (what the stamp's first line(s) say): "cor4|<core id>|<bitstream length>|<its SHA-256>|<application SHA-256>\n" for a large .cor (vendor firmware's
 // patched copy; "cor4o" for our own), "cfw4|<file size>|<mtime>|<bitstream offset>|<length>\n" for a .cfw. patch_sha (a .txp's application SHA-256, 64 hex digits)
 // adds the line "patch|<sha>\n": the application in the flash is the patch's. Returns the length or -1.
 int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max, const char *patch_sha = 0);

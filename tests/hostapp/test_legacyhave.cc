@@ -66,7 +66,7 @@ static uint32_t crc_of(int which, uint32_t len)
     return lh_crc32(0, v.data(), len);
 }
 
-static const char *IDENT = "cor4o|amiga|10000|abcd\n";
+static const char *IDENT = "cor4o|amiga|10000|abcd|a1\n";
 
 static FatGeo geo_of(Drive &d) { FatGeo g; CHECK(fat_geometry(rd, &d, &g) == FAT_OK); return g; }
 
@@ -187,8 +187,9 @@ int main()
         d = full(); d.stamp.replace(0, 5, "cor3|");
         CHECK(decide(d) == LH_STAMP_OTHER);
         d = full();
-        CHECK(decide(d, "cor4o|amiga|10001|abcd\n") == LH_STAMP_OTHER);
-        CHECK(decide(d, "cor4o|amiga|10000|abcd\npatch|ff\n") == LH_STAMP_OTHER);
+        CHECK(decide(d, "cor4o|amiga|10001|abcd|a1\n") == LH_STAMP_OTHER);
+        CHECK(decide(d, "cor4o|amiga|10000|abcd|a1\npatch|ff\n") == LH_STAMP_OTHER);
+        CHECK(decide(d, "cor4o|amiga|10000|abcd|a2\n") == LH_STAMP_OTHER);       // B1: the same bitstream, another application (a promote): not in flash
         CHECK(decide(d, IDENT, APP_LEN + 128) == LH_STAMP_OTHER);
     }
     // S5: a file that is not one run of clusters

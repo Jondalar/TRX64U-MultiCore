@@ -26,8 +26,9 @@ int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max
 {
     int n;
     if (ci.from_cor) {
-        // T290: a vendor firmware's copy is patched (cor4); an own core's copy is not (cor4o). T297: both stamps carry the application's CRC too, so every older stamp reads as "not in flash" once.
-        n = snprintf(out, max, "%s|%s|%u|%s\n", cfw_vendor(ci) ? "cor4" : "cor4o", ci.id, (unsigned)ci.bit_len, ci.bit_sha);
+        // T290: a vendor firmware's copy is patched (cor4); an own core's copy is not (cor4o).
+        // The application's SHA-256 is part of the identity: a .cor with a new application and the same bitstream (every promote, every core-app-only change) is another core.
+        n = snprintf(out, max, "%s|%s|%u|%s|%s\n", cfw_vendor(ci) ? "cor4" : "cor4o", ci.id, (unsigned)ci.bit_len, ci.bit_sha, ci.app_sha);
     } else {
         n = snprintf(out, max, "cfw4|%u|%u|%u|%u\n", (unsigned)ci.file_size, (unsigned)file_mtime, (unsigned)ci.bit_off, (unsigned)ci.bit_len);
     }

@@ -15,15 +15,21 @@ int main(int argc, char **argv)
 {
     CfwInfo ci; memset(&ci, 0, sizeof(ci));
     char t[256];
-    ci.from_cor = true; snprintf(ci.id, sizeof(ci.id), "amiga"); ci.bit_len = 1234; snprintf(ci.bit_sha, sizeof(ci.bit_sha), "abcd");
+    ci.from_cor = true; snprintf(ci.id, sizeof(ci.id), "amiga"); ci.bit_len = 1234; snprintf(ci.bit_sha, sizeof(ci.bit_sha), "abcd"); snprintf(ci.app_sha, sizeof(ci.app_sha), "a1");
     ci.cor_origin = COR_ORIGIN_TRX;                          // an own core: its bytes are not patched
-    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4o|amiga|1234|abcd\n"));
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4o|amiga|1234|abcd|a1\n"));
     ci.cor_origin = COR_ORIGIN_FOREIGN;                      // T290 S4: a vendor firmware's copy is patched, so its stamp differs from the unpatched copy's
-    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4|amiga|1234|abcd\n"));
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4|amiga|1234|abcd|a1\n"));
+    {   // B1: the same bitstream with another application (a promote restamps the application) is another identity
+        char t2[256];
+        snprintf(ci.app_sha, sizeof(ci.app_sha), "a2");
+        CHECK(legacy_stamp_text(ci, 0, t2, sizeof(t2)) > 0 && strcmp(t, t2) != 0 && !strcmp(t2, "cor4|amiga|1234|abcd|a2\n"));
+        snprintf(ci.app_sha, sizeof(ci.app_sha), "a1");
+    }
     ci.cor_origin = COR_ORIGIN_BACKUP;
-    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4|amiga|1234|abcd\n"));
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t)) > 0 && !strcmp(t, "cor4|amiga|1234|abcd|a1\n"));
     // a patch's application is part of what the flash holds
-    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t), "ff00") > 0 && !strcmp(t, "cor4|amiga|1234|abcd\npatch|ff00\n"));
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t), "ff00") > 0 && !strcmp(t, "cor4|amiga|1234|abcd|a1\npatch|ff00\n"));
     CHECK(legacy_stamp_text(ci, 0, t, 10) == -1);
     ci.cor_origin = COR_ORIGIN_TRX;
     // the stamp files of the older versions, byte for byte as they were written, are not what a start wants
@@ -38,16 +44,16 @@ int main(int argc, char **argv)
 
     // the stamp file: identity, the bitstream CRC, the application's CRC and length
     char s[400];
-    const char *id = "cor4o|amiga|1234|abcd\n";
+    const char *id = "cor4o|amiga|1234|abcd|a1\n";
     int n = lh_stamp_build(id, 0x1A2B3C4D, 0xDEADBEEF, 1298176, s, sizeof(s));
-    CHECK(n > 0 && !strcmp(s, "cor4o|amiga|1234|abcd\ncrc 1a2b3c4d\napp crc deadbeef len 1298176\n"));
+    CHECK(n > 0 && !strcmp(s, "cor4o|amiga|1234|abcd|a1\ncrc 1a2b3c4d\napp crc deadbeef len 1298176\n"));
     uint32_t bc = 0, ac = 0, al = 0;
     CHECK(lh_stamp_parse(s, (uint32_t)n, id, &bc, &ac, &al) && bc == 0x1A2B3C4D && ac == 0xDEADBEEF && al == 1298176);
-    CHECK(!lh_stamp_parse(s, (uint32_t)n, "cor4o|amiga|1235|abcd\n", &bc, &ac, &al));             // another core
+    CHECK(!lh_stamp_parse(s, (uint32_t)n, "cor4o|amiga|1235|abcd|a1\n", &bc, &ac, &al));             // another core
     CHECK(!lh_stamp_parse(s, (uint32_t)n - 1, id, &bc, &ac, &al));                                  // cut short
     std::string longer = std::string(s) + "x";
     CHECK(!lh_stamp_parse(longer.c_str(), (uint32_t)longer.size(), id, &bc, &ac, &al));            // something after the application line
-    const char *old3 = "cor4o|amiga|1234|abcd\ncrc 1a2b3c4d\n";                                       // a stamp without the application line (the T135 shape)
+    const char *old3 = "cor4o|amiga|1234|abcd|a1\ncrc 1a2b3c4d\n";                                       // a stamp without the application line (the T135 shape)
     CHECK(!lh_stamp_parse(old3, (uint32_t)strlen(old3), id, &bc, &ac, &al));
     std::string bad = s;
     bad[bad.find("deadbeef")] = 'g';
