@@ -76,4 +76,16 @@ Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up ho
 
 ## §5 Built, measured, found
 
-Nothing built yet.
+Built (2026-12-11), Status IN PROGRESS until the board/SDK package carries it:
+- `coreapp/src/boot.cc` `program_sync` / `program_sync_flag` (D2-D5), declared in `boot.h`; `CoreCtx::after_op` (`ctx.h`, not a public header) is set by
+  `boot_start` and called by `OpRegistry::run` after every operation (null context or null pointer: nothing; `test_ops` passes a null context);
+  `config_load` calls the flag variant right after its mounts, before any operation can see the change.
+- Differs from the first idea: the start (`boot_start`) and the config load use the flag-only variant, because both release the machine themselves; the
+  full variant (release on empty -> filled) is the after-operation one. One more detail the code forced: the settings the config load applies run
+  operations, so the flag has to be set before them or the first of those operations would start the machine ahead of the config's reset (found by S4).
+- Unit `needs_program_hooks` (`tests/coreapp/test_needs_program_hooks.cc`, 79 checks, S1-S8 PASS). The menu's "cannot be closed" is
+  `MenuCtl::closable()` = `!(needs_program && !program_loaded)`; the unit asserts that expression on the flag, it does not build a `MenuCtl`.
+- Runs (2026-12-11): every core's lane units as CI runs them: no RED. `tests/coreapp/run.sh` whole: 301 tests PASS, then stops red at control
+  `pad_cfgkeys` of the SNES units ("the sed expression changed nothing - the control is vacuous", `cores/snes/app/tests/units.sh`; the pattern it breaks is not
+  in `coreapp/src/settings.cc` any more; neither file is touched here, so this is not this change's). `check_d24`, `check_menuctl_gate`, `tools/sdk_api.py check` ok.
+- `app/sdkpkg/api.md` 9.7.14 documents the rule. `tools/sdk_api.py check` unchanged (no public header touched).

@@ -53,6 +53,12 @@ int boot_warm_reset(CoreCtx *c, char *msg, int msglen);   // the descriptor's wa
 // core that was held to load a program (the NES): the shared tail of the file hook. 0 or a reason.
 int boot_finish(CoreCtx *c, char *msg, int msglen);
 
+// T298: a hooks core that needs a program (CoreDesc::hooks_lib, needs_program) has program_loaded = what its program slot holds. Called after the stored mounts, after a
+// config's mounts and after every operation (OpRegistry::run). A program arriving releases the machine (boot_finish); the slot emptied while it runs holds it. Any other core: nothing.
+void program_sync(CoreCtx *c);
+// The same for the flag only, where the caller releases the machine itself (the start after the stored mounts, the config's reset).
+void program_sync_flag(CoreCtx *c);
+
 // One pass of D5's put loop: loads each found file and gives it to the spec's put operation. 0 or a reason.
 int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen);
 
