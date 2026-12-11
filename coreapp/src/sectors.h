@@ -1,7 +1,7 @@
 // The sector-server media kind (T104 5.1, 5.2 `media_slot: sectors`): the core has a hard disk it does not hold in memory. It posts one
 // request at a time into a mailbox (unit, read or write, LBA) and the base answers with 512 bytes through a staging sector in the DDR2
 // window. Nothing of the file is parsed or loaded: an HDF of any size is served by offset, so offsets and sizes are 64 bit (an exFAT
-// image can be larger than 4 GiB, T104.1 D16). The Amiga's HD0/HD1 are two of these.
+// image can be larger than 4 GiB, T104.1 D16). The Amiga's HD0, HD1 and HD2 are three of these.
 //
 // The size is announced to the core in a register that holds sectors when the core's FEATURES bit says so and bytes otherwise: the
 // encoding is read from the core at mount, never written in the record (the Amiga core of run 35 counts bytes, the later ones sectors).
