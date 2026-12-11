@@ -25,7 +25,7 @@ enum MenuStage {
     KS_PICK,            // the folder / file picker: its raw handler (not in the table)
     KS_ENTRY,           // the text field and the address prompt: their raw handler (not in the table)
     KS_PAGING,          // T296: bare + and - page every list (the F3 browser, a page whose list is longer than its window); the core's own key table (KS_CORE) before it, or a stage above it, takes them for another meaning
-    KS_VOLUME,          // the volume keys, from every page of the idle menu
+    KS_VOLUME,          // the volume keys, from every page of the idle menu: KEY_VOL_UP / KEY_VOL_DOWN, what menu_volume_key makes of the key and the SHIFT (T296 D2)
     KS_MAIN,            // the grammar of the menu: areas, tabs, cursor, RETURN, back
     KS_COUNT
 };
@@ -69,6 +69,10 @@ enum MenuIntentId {
 
 enum { VS_UP = 0, VS_DOWN, VS_PAGE_UP, VS_PAGE_DOWN, VS_HOME, VS_END };
 
+// T296 D2: the logical keys of the volume rows. A key is a volume key by the physical key and SHIFT, not by its character (menukeytab.cc menu_volume_key).
+#define KEY_VOL_UP 0x140
+#define KEY_VOL_DOWN 0x141
+
 // KeyRow::flags
 enum {
     KF_ARG = 1,         // MI_OP: the operation takes `value` = arg
@@ -110,6 +114,8 @@ int menu_intent_by_name(const char *name);
 bool menu_stage_swallows(int stage);                  // a live stage in which no row took the key ends the walk: nothing happens
 // The key of the first row with this intent and argument (an area by its number, a tab by its digit), -1 when none: a remote intent by name needs it.
 int menu_keymap_key_of(int intent, int arg);
+// T296 D2: the logical volume key a key is (KEY_VOL_UP / KEY_VOL_DOWN) given the USB keyboard's SHIFT for it, else -1.
+int menu_volume_key(int k, bool shift);
 
 // One translated key: what a producer sends. `stage`/`row` say where the table walk stands; a row that declines continues from the next one.
 struct MenuIntent {

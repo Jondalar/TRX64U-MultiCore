@@ -193,8 +193,40 @@ void rawkeys_reset()
     h_known = false;
 }
 
+// T296 D2: the USB keyboard's modifier byte and the SHIFT of the latest key press, kept whether or not the core takes raw keys (the menu reads them: SHIFT with + / - is the volume).
+static volatile uint8_t g_usb_mods;
+static volatile uint32_t g_press_seq;
+static volatile bool g_press_shift;
+static uint8_t g_prev_usages[6];
+
+uint8_t rawkeys_usb_mods()
+{
+    return g_usb_mods;
+}
+
+uint32_t rawkeys_usb_press(bool *shift)
+{
+    *shift = g_press_shift;
+    return g_press_seq;
+}
+
 void rawkeys_usb_report(const uint8_t report_in[8])
 {
+    g_usb_mods = report_in[0];
+    bool fresh = false;
+    for (int i = 0; i < 6; i++) {
+        const uint8_t u = report_in[2 + i];
+        bool was = false;
+        for (int j = 0; j < 6; j++) {
+            was = was || g_prev_usages[j] == u;
+        }
+        fresh = fresh || (u > 3 && !was);                // 1-3 are the keyboard's error codes (rollover)
+    }
+    memcpy(g_prev_usages, report_in + 2, 6);
+    if (fresh) {
+        g_press_shift = (report_in[0] & 0x22) != 0;
+        g_press_seq = g_press_seq + 1;
+    }
     if (!g_spec) {
         return;
     }

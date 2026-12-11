@@ -369,6 +369,12 @@ private:
     mutable char foot_[240] = "";
     char detail_[120] = "";
     bool paged_ = false;
+    // T296 D2: SHIFT with a + / - key is the volume. The C64 keyboard's SHIFT arrives in the character ('{' '}', keyboard_c64.cc); the USB keyboard's does not (US map: SHIFT+= is '+', the keypad's
+    // + and - are the same with or without SHIFT), so key() reads the USB modifier (rawkeys_usb_mods) and the SHIFT of the latest press (rawkeys_usb_press: a tap shorter than the menu task's poll counts).
+    bool shift_ = false;                                            // SHIFT counts for the key being resolved (set by key(), false again after it)
+    uint32_t press_seq_ = 0, press_ms_ = 0;
+    bool press_shift_ = false;
+    void sample_shift();
     void footer_legend_keys(char *out, int n);
     uint32_t toast_until_ = 0, toast_rev_ = 0;
     bool status_bad_;

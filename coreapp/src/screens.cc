@@ -1854,7 +1854,7 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         if (scroll_back) {
             g_lib_first = m.scroll_first();
         }
-        m.set_page_rows(lib_rows(false));                         // T180 D7: a page of the F3 browser is the rows this window shows
+        m.set_page_rows(lib_rows(sheet));                         // T180 D7, T296: a page of the F3 browser (or of the sheet over it) is the rows its window shows
         paged = (sheet ? m.chooser_count() : m.rows()) > lib_rows(sheet);
         g_lib_first = trx_window(sheet ? m.chooser_count() : m.rows(), sel, g_lib_first, lib_rows(sheet)).first;
         m.note_scroll(g_lib_first);

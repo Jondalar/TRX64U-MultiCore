@@ -26,13 +26,15 @@ int main()
     CHECK(pgdn && pgdn->intent == MI_PAGE && pgdn->arg == 1 && pgup && pgup->intent == MI_PAGE && pgup->arg == -1);
     // the order of the stages is the override: the core's own table, then the paging, then the volume, then the grammar
     CHECK(KS_CORE < KS_PAGING && KS_PAGING < KS_VOLUME && KS_VOLUME < KS_MAIN && KS_APP < KS_PAGING && KS_PICK < KS_PAGING && KS_ENTRY < KS_PAGING);
-    // the volume keys of the C64 keyboard and the SHIFT ones of the USB keyboard stay volume keys in the paging stage's neighbour
+    // the volume rows are logical keys (T296 D2: MenuCtl::volume_code turns the key and the SHIFT into them); no character is a row of the volume stage
     c = 0;
-    CHECK(row_of(KS_VOLUME, '{', &c) != 0);
+    CHECK(row_of(KS_VOLUME, KEY_VOL_UP, &c) != 0);
+    c = 0;
+    CHECK(row_of(KS_VOLUME, KEY_VOL_DOWN, &c) != 0);
+    c = 0;
+    CHECK(row_of(KS_VOLUME, '{', &c) == 0 && row_of(KS_VOLUME, '+', &c) == 0 && row_of(KS_VOLUME, '_', &c) == 0);
     c = 0;
     CHECK(row_of(KS_PAGING, '{', &c) == 0);
-    c = 0;
-    CHECK(row_of(KS_VOLUME, '_', &c) != 0);
     // the old browser-only intent is gone: the browser's + and - are the default
     CHECK(menu_intent_by_name("page_browser") < 0);
     CHECK(menu_intent_by_name("page") > 0);

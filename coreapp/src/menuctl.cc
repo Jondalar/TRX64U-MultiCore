@@ -12,6 +12,7 @@
 #include "picture.h"
 #include "romfind.h"
 #include "listwin.h"
+#include "rawkeys.h"
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,7 @@ MenuCtl::MenuCtl(CoreCtx *c, MenuHost *h) : c_(c), h_(h), fm_(c, FileMgr::Port{ 
     entry_set_ = -1;
     le_init(&entry_le_, "", 40, 0);
     page_rows_ = 10;
+    { bool ps; press_seq_ = rawkeys_usb_press(&ps); }               // a press before this menu is not its press
     folder_sheet_ = false;
     search_edit_ = false;
     confirm_task_ = 0;
@@ -1387,7 +1389,8 @@ void MenuCtl::move(int d)
 }
 
 // T180 D7, T296: a page. In the F3 browser (its list, not a sheet or a text) it is listwin_page over the rows the list shows (listwin.h, the one list code of the host and
-// the core application: the window moves by exactly the rows it shows, the selection keeps its row inside the margin); elsewhere the ten rows PageUp/PageDown always moved.
+// the core application: the window moves by exactly the rows it shows, the selection keeps its row inside the margin); the sheet of a file's actions and a tab's rows the same over their own windows;
+// a text field (no window of rows) moves ten.
 void MenuCtl::page(int dir)
 {
     if (!is_browser() && !chooser_ && !entry_ && !pick_ && !busy_ && !wizard()) {        // a page of the open tab: listwin_page over the window the screen laid out (page_rows_, first_hint)
@@ -1398,8 +1401,17 @@ void MenuCtl::page(int dir)
         }
         return;
     }
+    if (chooser_ && !entry_ && !pick_ && !busy_) {                  // the sheet of a file's actions (T296): the rows its window shows, as the list under it
+        int s = chooser_sel_, f = scroll_;
+        if (listwin_page(&s, &f, chooser_n_, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+            chooser_sel_ = s;
+            scroll_ = f;
+            scroll_rev_++;
+        }
+        return;
+    }
     if (!(is_browser() && !chooser_ && !entry_ && !pick_ && !busy_)) {
-        move(dir * 10);                                             // the sheet of a file's actions, a text field: a short list, ten rows as always
+        move(dir * 10);                                             // a text field and what else has no window of rows
         return;
     }
     const int n = rows();
@@ -4943,7 +4955,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_BUSY: return busy_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
     case KS_ENTRY: return entry_;
-    case KS_PAGING: return !app_mode_ && (is_browser() ? !chooser_ && !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only
+    case KS_PAGING: return !app_mode_ && (is_browser() && !chooser_ ? !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only
     case KS_VOLUME: return !app_mode_;
     default: return true;
     }
@@ -4985,13 +4997,17 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
     int n;
     const KeyRow *rows = menu_keymap(&n);
     for (int s = stage; s < KS_COUNT; s++) {
-        if (!stage_on(s)) {
+        if (!stage_on(s) || (s == KS_PAGING && shift_ && listwin_key(k))) {      // T296 D2: SHIFT with + or - is not a page
             continue;
         }
         int cur = s == stage ? from : 0;
         const KeyRow *r;
         int idx;
-        if (s == KS_CORE) {
+        if (s == KS_VOLUME) {
+            const int vk = menu_volume_key(k, shift_);
+            r = vk >= 0 ? menu_keymap_next(s, vk, &cur, when_holds, c_) : 0;
+            idx = r ? (int)(r - rows) : -1;
+        } else if (s == KS_CORE) {
             int ci = core_row_next(k, cur > n ? cur - n : 0);
             r = ci >= 0 ? &c_->merge->key_at(ci).row : 0;
             idx = n + ci;
@@ -5089,7 +5105,24 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
 
 MenuCtl::Result MenuCtl::key(int k)
 {
-    return apply(resolve(k));
+    sample_shift();
+    Result r = apply(resolve(k));
+    shift_ = false;
+    return r;
+}
+
+// SHIFT of the USB keyboard for this key: held now, or held at the press that is not older than the repeat window (a short tap is gone from the report before the menu task reads the key).
+void MenuCtl::sample_shift()
+{
+    bool ps;
+    const uint32_t seq = rawkeys_usb_press(&ps);
+    const uint32_t now = c_->io ? c_->io->now_ms() : 0;
+    if (seq != press_seq_) {
+        press_seq_ = seq;
+        press_shift_ = ps;
+        press_ms_ = now;
+    }
+    shift_ = (rawkeys_usb_mods() & 0x22) != 0 || (press_shift_ && now - press_ms_ < 400);
 }
 
 // An intent by its name in the table ("return", "back", "area" 5, "tab" 2, "move" -1): the key the table gives it, resolved where the screen stands now - so "return" while a question is

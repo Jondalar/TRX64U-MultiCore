@@ -73,16 +73,15 @@ static const KeyRow g_rows[] = {
     ROW(KS_PICK, ANY, MI_RAW, 0, 0, 0, 0),
     ROW(KS_ENTRY, ANY, MI_RAW, 0, 0, 0, 0),
 
-    // T296: the bare + and - page every list (the same intent as Page Down / Page Up; listwin.h `listwin_key` for the raw pick handlers); the volume there is SHIFT only
+    // T296: the bare + and - page every list (the same intent as Page Down / Page Up; listwin.h `listwin_key` for the raw pick handlers). With SHIFT the stage does not hold them (menuctl.cc stage_on) and
+    // the keys go on to the volume rows. Where no list pages, the bare keys fall through to the volume as well (T160).
     ROW(KS_PAGING, K('+'), MI_PAGE, 1, 0, 0, 0),
     ROW(KS_PAGING, K('-'), MI_PAGE, -1, 0, 0, 0),
 
-    // the volume keys: the C64 keyboard delivers SHIFT+ as '{' and SHIFT- as '}'; a USB keyboard SHIFT+= (and the keypad's +) as '+', SHIFT+- as '_', the bare - as '-'
-    ROW(KS_VOLUME, K('{'), MI_OP, 1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
-    ROW(KS_VOLUME, K('+'), MI_OP, 1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
-    ROW(KS_VOLUME, K('}'), MI_OP, -1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
-    ROW(KS_VOLUME, K('_'), MI_OP, -1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
-    ROW(KS_VOLUME, K('-'), MI_OP, -1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
+    // the volume keys are logical (T296 D2, menu_volume_key): SHIFT with the key of + or - (C64 keyboard: the matrix key and SHIFT, which the keyboard driver delivers as '{' '}'; USB keyboard: the
+    // modifier of the report with the usage of the + / - key, the main row's or the keypad's), and the bare + / - on a page whose list does not page
+    ROW(KS_VOLUME, K(KEY_VOL_UP), MI_OP, 1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
+    ROW(KS_VOLUME, K(KEY_VOL_DOWN), MI_OP, -1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
 
     // the grammar of the menu: a function key picks an area, a number key picks a tab, cursor keys and RETURN are a complete alternative for every route
     F8KEYS(KS_MAIN, MI_AREA),
@@ -176,6 +175,22 @@ int menu_intent_by_name(const char *name)
         }
     }
     return -1;
+}
+
+// The logical volume key (KEY_VOL_UP / KEY_VOL_DOWN) a key is, -1 when it is none (T296 D2: by the physical key and SHIFT, not by the character). `shift` is the USB keyboard's SHIFT for this key.
+// C64 keyboard: SHIFT+ and SHIFT- are '{' and '}' (keyboard_c64.cc), no USB SHIFT held. USB keyboard (one US usage map, keyboard_usb.cc): SHIFT with the + / - key of the main row ('_' for SHIFT+-,
+// '+' for SHIFT+=) or of the keypad ('+' and '-', the same with and without SHIFT: only the report's modifier tells). The bare '+' and '-' reach the volume only where no list pages (KS_PAGING is before
+// KS_VOLUME). The same characters from the other keyboard's SHIFT ('{' '}' with the USB SHIFT: the keys [ and ]; '_' without it: the C64's SHIFT+POUND) are no volume keys.
+int menu_volume_key(int k, bool shift)
+{
+    switch (k) {
+    case '+': return KEY_VOL_UP;
+    case '-': return KEY_VOL_DOWN;
+    case '{': return shift ? -1 : KEY_VOL_UP;
+    case '}': return shift ? -1 : KEY_VOL_DOWN;
+    case '_': return shift ? KEY_VOL_DOWN : -1;
+    default: return -1;
+    }
 }
 
 int menu_keymap_key_of(int intent, int arg)

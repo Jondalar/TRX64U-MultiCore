@@ -1,6 +1,6 @@
 # T296 — + and - page every list of the menu by default; a view may give the keys another meaning
 
-**Status:** BUILT on branch t296-list-paging (2026-12-11), open questions in §4; not merged.
+**Status:** BUILT on branch t296-list-paging (2026-12-11) except S5's proof, open questions in §4; not merged.
 **Repo:** TRX64U-MultiCore — the shared list code of the SDK (host menu and core app), the host's Cores and ROMs page.
 **Number:** T296 (registry: the table in `TODO.md`).
 **Issue:** [#311](https://github.com/Jondalar/TRX64U-MultiCore/issues/311) (0.3.2 backlog item, Alex 2026-12-11).
@@ -54,7 +54,16 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 - **D1 (Alex, 2026-12-11): built for 0.3.2.** Asked: "In the board test, + and - did not page in Cores and ROMs. Does that go into
   0.3.2?" Alex (translated): "Yes."
 
-- **D2 (Alex, 2026-12-11): SHIFT +/- is the volume.** Asked: bare + and - page on core-app pages with a long list, so a USB keyboard has no volume-up there - keep it, or give volume its own keys everywhere? Alex (translated): "Then let us make SHIFT +/- the volume." NOT BUILT YET: by key and modifier, not by character; see the hand-over / §5 "next".
+- **D2 (Alex, 2026-12-11): SHIFT +/- is the volume.** Asked: bare + and - page on core-app pages with a long list, so a USB keyboard has no volume-up there - keep it, or give volume its own keys everywhere? Alex (translated): "Then let us make SHIFT +/- the volume." **BUILT** (2026-12-11), by key and modifier, not by character:
+  the core application reads the USB keyboard's modifier byte and the SHIFT of the latest key press from the report hook that already exists (`usb_hid_set_keyboard_sink` -> `rawkeys_usb_report`, now recorded for every core: `rawkeys_usb_mods`, `rawkeys_usb_press`);
+  `MenuCtl::key` turns that into `shift_` for the key being resolved (a tap shorter than the menu task's poll counts for 400 ms, the first key after it only); `menu_volume_key` (`menukeytab.cc`) makes the logical `KEY_VOL_UP / DOWN` of the
+  volume rows from the character and the SHIFT; `KS_PAGING` is skipped for `+` / `-` while SHIFT counts. Physical keys (the USB driver has ONE map, the US usages: `keymap_normal` / `keymap_shifted` in `keyboard_usb.cc`, no layout setting):
+  | keyboard | page down / up (where a list pages) | volume up / down |
+  |---|---|---|
+  | C64 | `+` / `-` (matrix keys, no SHIFT) | SHIFT+`+` / SHIFT+`-` (arrive as `{` `}`) |
+  | USB, any layout | keypad `+` / keypad `-`; the key at the US `-` position (German: the key labelled sharp s) bare = page up; Page Down / Page Up | SHIFT + keypad `+` / `-`; SHIFT + the US `=` key (usage 0x2E, German: the key labelled acute accent) = volume up; SHIFT + the US `-` key (usage 0x2D, German: sharp s) = volume down |
+  | USB, German keyboard: the key labelled `+` | it is the US `]` position: char `]`, SHIFT `}`; it is no page key and no volume key (the old rule took `}` from it as volume down; the SHIFT of the USB report now rules that out) | - |
+  On a page where no list pages the bare `+` / `-` stay the volume (T160); on a USB keyboard the bare main-row `=` is `=`, so the German `+`-labelled key can never be a page key.
 - **D2a (proposal, built): the default lives in the SDK list code, once per key table.** `coreapp/src/listwin.h` is the list code of both applications: `listwin_page` /
   `listwin_fix` move, `listwin_key` (+ `LISTWIN_KEY_DOWN/UP`) names the default keys. Host: the key map has a pseudo context `HCX_LIST` (rows `+` `-` Page Down Page Up,
   intents `LIST_PAGE_DOWN/UP`, API names `list.page_down/up`); `hc_resolve` asks the context's own entries first and `HCX_LIST` second for every context `hc_ctx_is_list`
@@ -69,9 +78,8 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 ## §4 Deliberately out
 
 Not decided with Alex yet - proposals, none of them built:
-- **Q1 (answered, D2, not built yet): volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are the C64 keyboard's SHIFT+ / SHIFT- (`{` `}`) and
-  the USB keyboard's SHIFT+- (`_`) - the USB keyboard has no volume-up key left there (SHIFT+= and the keypad `+` are the same character as `+`). The Library already works so
-  (T180 D7). Out of the proposal: a new volume key.
+- **Q1 (answered, D2, built): volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are SHIFT with the + / - key (table in D2). Was open: SHIFT+= and the keypad `+` are the same
+  character as `+`; solved by the modifier of the USB report, not by the character. Open point (facts only): the USB driver has no keyboard layout, so a German keyboard's keys sit at the US positions (the `+`-labelled key is `]`); the table in D2 says which labelled keys do what.
 - **Decided (coordinator, technical): the text viewer, memory grid and application screens** (C6) keep their own keys; they are text, not rows of a list.
 - **Decided (coordinator): page by the rows the window shows everywhere; built 2026-12-11 (ui.cc, screens.cc call set_page_rows/note_first; pick_page and MenuCtl::page use them). Was: the core application's generic pages page by ten rows** (`move(10)`, as Page Up / Down always did), the pickers by ten rows, the Library by the rows it shows; a window-exact
   page for the generic pages needs the screen to tell the controller its window (units of variable height).
@@ -89,4 +97,4 @@ Built 2026-12-11 on branch `t296-list-paging` (not pushed). Files: `coreapp/src/
   called only by the library layout of `screens.cc`; the flat list of `ui.cc` leaves `page_rows_` at 10 and `scroll_` unused. Same code before this change.
 
 - Second round (2026-12-11): `menu.page_down/up` and `browse.page_down/up` stay as aliases of `list.*` (`hc_act_by_name`, `hostdecl.cc`; `test_hostapi` 2062 passed, `check_api_doc` ok - the SDK doc check does not cover host actions). Window-exact paging built (see Decided above); unit added to `cores/atari800/app/tests/test_f3.cc` (run `CA_GROUP=atari800 CA_UNITS=a8_f3 tests/coreapp/run.sh`: result not seen when the session stopped). Picture `a800wpp.png`: Library after two `+`, window 25-43 follows.
-- NEXT (not done): D2 volume by SHIFT (read the USB keyboard map / `modifier_locations` first, US vs German layout facts, unit, simulator check, foot legend); S5 fixtures with more than one page of configs and WiFi access points; confirm the a8_f3 unit result.
+- Third round (2026-12-11): the a8_f3 block rewritten (the F8 tab has 14 rows, window 4: the model `listwin_page` decides), D2 built (units: `test_f3.cc` D7 block, `nes_volume`, `listpage`), the sheet of a file's actions pages by its window (`+` `-` Page Up / Down; `screens.cc` tells the sheet's rows; unit at the end of `test_f3.cc`). The foot legend names no volume key (and did not before): nothing to change there. NEXT: S5 fixtures.
