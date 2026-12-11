@@ -28,6 +28,11 @@ like to 'split' the wizard").
   where it goes; a short explanation of the boot menu and the configs) and part 2 later with the registry (the ROM download setting
   "ask each time" / "always yes" of T239.4 D11, sources, cores from the registry). Alex (translated): "The cut fits, in my opinion."
 
+- **D2 (Alex, 2026-12-11): the picture step reads the screen's modes and offers PAL-60 to the cores.** The wizard is a host
+  overlay, so it is always visible (the host menu picks its own mode from the screen, manual 8.1); the 50 Hz problem is the cores'
+  `System Mode` (default `PAL`, e.g. C128 and SuperCPU, manual 11.14.2, 11.20.2). Asked: when the screen names no 50 Hz mode, the
+  wizard says so and offers to set `System Mode` to `PAL-60` in every core that has it; or no picture step. Alex (translated): "Yes."
+
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
