@@ -104,12 +104,15 @@ release. Remove the old entry (6.2).
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
 | **V** | Open the Picture page (4.4.3) |
+| **C=** + **SPACE** | Open the search (4.4.4) |
 | **F3**, **F5**, **F7**, **F8** | Other view |
 
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.
 
 4.4.3 **V** opens the Picture page (`Settings > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **ESC** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **ESC** closes the page.
+
+4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **ESC**, **RUN/STOP**, the left arrow or **C=** + **SPACE** again close the search; while it is open every key belongs to it, and it does not open in a text field, a question or the Picture page.
 
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
