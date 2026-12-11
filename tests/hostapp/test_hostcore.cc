@@ -528,7 +528,9 @@ static void start_sequence()
     // cannot cycle the power reads it for the hand-over from here (D5); a DFX start (S8) never arms
     {
         static std::vector<std::string> lines;
-        static const HcPlatform plat = { p_load, p_save, p_changed, 0, [](const char *l) { lines.push_back(l); }, 0 };
+        static std::vector<std::string> rec;                               // T297 M2: what reaches startlog.txt (through the platform's record hook)
+        static const HcPlatform plat = { p_load, p_save, p_changed, 0, [](const char *l) { lines.push_back(l); }, 0, 0, 0, 0,
+                                         [](const char *l) { rec.push_back(l); }, []() { stub_calls.push_back("record_flush"); } };
         hc_init(&plat);
         extern bool stub_in_flash, stub_restage_ok;
         auto line_with = [&](const char *needle) {
@@ -543,12 +545,13 @@ static void start_sequence()
         stub_fast_cycle = true;
         lines.clear();
         r = run_seq(true, false, false, HC_START_DIRECT);                  // S2 + S3: in the flash, an own large core: arm, power cycle, nothing else
-        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot");
         CHECK(r.jumped && !has(r.calls, "restage") && !has(r.calls, "lock_flash"));
         CHECK_S(line_with("staging:"), "[host] staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
+        CHECK(rec.size() == 1 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");   // M2: the same line, no prefix, in the start log
         stub_fast_cycle = false;                                           // the power cycle does not go out: the application is staged, then the start from here
         r = run_seq(true, false, false, HC_START_DIRECT);
-        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|restage|lock_flash|av_core|before_jump full|legacy_jump");
+        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot|record_flush|restage|lock_flash|av_core|before_jump full|legacy_jump");
         stub_restage_ok = false;                                           // ... and cannot read it: the start stops with the reason, nothing is handed over
         r = run_seq(true, false, false, HC_START_DIRECT);
         CHECK(!r.jumped && r.why == "stub: cannot read the application" && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
@@ -556,9 +559,11 @@ static void start_sequence()
         stub_in_flash = false;                                             // S1: copied; the application is in RAM already, no second read
         stub_fast_cycle = false;
         lines.clear();
+        rec.clear();
         r = run_seq(true, false, false, HC_START_MENU);
         CHECK(!has(r.calls, "restage") && has(r.calls, "fast_oneshot"));
         CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (SD read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
+        CHECK(!rec.empty() && rec[0].compare(0, 8, "staging:") == 0 && has(r.calls, "record_flush"));
         // S8: a core that loads through the ICAP arms nothing, writes nothing to the flash drive, power cycles nothing
         stub_fast_cycle = true;
         lines.clear();
