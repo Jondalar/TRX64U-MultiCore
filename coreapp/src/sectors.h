@@ -11,7 +11,7 @@
 
 #include "ctx.h"
 
-#define SEC_UNITS_MAX 2
+#define SEC_UNITS_MAX 3
 #define SEC_BYTES 512
 
 struct SectorMediaSpec {
@@ -20,7 +20,7 @@ struct SectorMediaSpec {
     uint16_t mount_reg, mount_step;       // unit u: mount_reg + u * mount_step (b0 present); the size register is 4 bytes above it
     uint16_t feat_reg;                    // FEATURES
     uint8_t feat_sectors;                 // its bit: the size register is in sectors
-    uint16_t mbox_status;                 // b0 pending, b1 write, b2 unit
+    uint16_t mbox_status;                 // b0 pending, b1 write, b2 unit (b3:2 when the core has more than 2 units: T295, three Amiga hard disks; with up to 2 units b3 is the core's, a tag perhaps)
     uint16_t mbox_lba;                    // 4 bytes, little endian
     uint16_t mbox_done;                   // any write answers the request
     uint32_t stage_off;                   // the staging sector: DDR2 window offset

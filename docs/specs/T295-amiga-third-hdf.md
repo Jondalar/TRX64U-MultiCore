@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** IN PROGRESS (2026-12-11), asked by Alex for 0.3.2; built on branch `t295-amiga-hd2`, board steps open.
+**Status:** BUILT, board steps S8-S11 open (2026-12-11), asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's
@@ -98,4 +98,17 @@ steps again (registers `0x198`, slot 7 = `sdc_rd[7]`, a third bit of the drive).
 
 ## §5 Building
 
-(see the history below)
+**2026-12-11, built on `t295-amiga-hd2` (nothing pushed).**
+
+- Gateware: `amiga_sdc.v` (slot 6, `mb_req_drv` 2 bits), `amiga_regs.v` (HD2 at `0x190` / `0x194`, `MBOX_STATUS` b3:2), `amiga_core.v`, `nanomig.v`
+  (engine: `ide_ch`, `ide_idx`, per-channel presence and config, `DRIVES = 3`, the `[0]` geometry bug), both cores; the A1200's copies and their
+  `.diff` files follow (`check_wrapper_fork.sh` ok, `toml_a_list.py` and `toml_a_gen.py` PASS for both cores).
+- Benches: `run_sdc.sh all` PASS (HD2 mount in bytes and sectors, slot 6, mailbox drive 2 read and write, HD1 after HD2; four variants);
+  `run_l2.sh` with `IDE=1 IDE2=1 MODE=ide2` PASS on the A500 build (fx68k) and the A1200 build (TG68K): the 68000 program reads one sector through
+  `$DA1000` (channel 1) and the engine's `IDE2 RD 1/0/3 -> 34` line shows HD2's own geometry (48/2/16), HD0 stays `RD 0/0/6 -> 5` with 64/4/32;
+  both runs are in `run_l2check.sh`. `run_fbsel.sh` PASS (the register block). No bench covers the slave (HD1): none existed.
+- App: HD2 row, `Eject HD2`, `Mount folder as HD2`, `Mount HD2` (`.hdf`), `nunits = 3`, `DR_MEDIA 7` (the description record held 6 media rows; the
+  Amiga now has 7: a generic limit, `coreapp/src/descrec.h`, `tools/descrec.py`), `SEC_UNITS_MAX 3`, unit from status b3:2 when `nunits > 2`
+  (`coreapp/src/sectors.cc`). Units run once: group `amiga` complete (49 units incl. controls), group `amiga1200` complete (19 units), `tools/test_descrec.py` 130 OK, `check_d24.py` rc 0, `ci/lint.sh core:amiga` and `core:amiga1200` no FAIL, menusim F1 pictures
+  of both cores (HD2 row fits, the page is full to the F3 button).
+- Goldens regenerated with `UPDATE_GOLDEN=1` and read: only the HD2 row, the `.hdf` action, the shifted config rows.
