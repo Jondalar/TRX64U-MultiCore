@@ -46,10 +46,86 @@ Parts:
 - **P5 One place in the flash drive.** `/Flash/legacy` holds one core (on the board now: `fullcore.bit` 1,735,605 bytes,
   `fullcore.app` 1,298,176 bytes), so nearly every change of core writes about 3 MB.
 
-## §2 Scenarios — to be written with the design
+## §2 Scenarios
 
-Each part gets a board step with a timed video or a start-log line; the flash operations (P1 trust, P2 copy) get a negative
-control (a damaged `fullcore.bit` is found by its CRC and copied again).
+Names in backticks are host unit tests to be added (host app, Mac, `tests/hostapp/`); "board" is a step on Alex's board with a timed video and the
+start-log line of the step. Flash operations (S1, S2, S5) get the one negative control Alex allows for flash and persistence (S5).
+
+```gherkin
+Scenario: S1 (D1 1a, P2) the core is not in the flash: one SD read, the copy shown as such
+  Given a large core (a .cor) whose bitstream or application is not in the flash drive (another core is there, or none)
+  When  it is started from the menu or by the direct boot
+  Then  the bitstream is read from the SD card once and checked against the manifest SHA-256 BEFORE the header patch (no second read of it)
+  And   the application is read once and checked against its SHA-256
+  And   the panel shows "Copying core to flash..." with its own bar while the bitstream and then the application are written (the application under
+        its own label, not under the bitstream's)
+  And   the stamp (bitstream CRC, application CRC and length) is the last write; then S3
+```
+Proof: host unit `test_legacystamp` (stamp text with the application CRC; order: SHA check, then patch, then CRC) and `test_hostcore` (hc_start_sequence reads
+each SD part once: a fake source counts its reads); board: timed video of a core change, start-log lines "core copied to flash: bit N ms, app N ms".
+
+```gherkin
+Scenario: S2 (D1 1b, P1) the core is in the flash already: no SD read of the core, no flash write
+  Given the stamp in the flash names this core and both files in the flash read back with the CRCs it records
+  When  the core is started (menu RETURN or direct boot)
+  Then  neither the bitstream nor the application is read from the SD card (only the file's header and manifest, as cfw_probe does), no flash file is written,
+        the record is armed at once and the power cycle follows
+  And   the panel shows no copy bar
+```
+Proof: `test_legacyhave` (decision from a fake flash image: stamp + two CRCs -> "in flash"; a fake SD source that fails the test on any read of the core's data),
+`test_hostcore` (one-shot armed with no write call); board: timed video, start-log line "core in flash: checked in N ms (bit N, app N), staged in N ms".
+
+```gherkin
+Scenario: S3 (D1 2, P3) our own large core starts by the one-shot record and the power cycle
+  Given a large core of ours (cfw_vendor false) after S1 or S2
+  When  the start reaches the end of the staging
+  Then  the one-shot record is armed (its hand-over page: path, name, id; the start file is written before as today) and the ESP32 power cycles the board;
+        the boot ROM starts the bitstream copy and the application from the flash drive with no host application in between
+  And   a record or file that is not usable ends in the host menu with a note (S5), never a dead board
+```
+Proof: `test_hostcore` (the arm branch is taken for an own large core, the DFX path is not); board: timed video of trx64u (or the first large core in the list) from RETURN to
+BASIC, the core's picture and keyboard lighting right, the LED page of the core application.
+
+```gherkin
+Scenario: S4 (D1 2) a vendor firmware (Commodore 1.2.1, a .cfw) keeps working, in both branches
+  Given Commodore 1.2.1 as a .cor and as a .cfw, in the flash (1b) and not in it (1a)
+  Then  both reach the keyboard-detected start of T290 and the time is that of S2 / S1; the header patch is on the copy as before
+```
+Proof: board, the two videos of Alex's today (IMG_0622: after another core; IMG_0623: after itself) repeated: the first 1a, the second 1b. Target stated by Alex: the
+direct boot "8 seconds at most" before the power cycle; the measured values go in §5.
+
+```gherkin
+Scenario: S5 a damaged flash copy is found by its CRC and copied again (negative control)
+  Given the stamp is there and one byte of fullcore.bit (or fullcore.app) in the flash differs, or the application file is missing or shorter
+  When  the core is started
+  Then  the decision is "not in flash": the files are copied again under S1, the stamp is replaced, the core starts; nothing damaged is ever armed
+  And   a record whose files do not pass the boot ROM's own checks starts the host normally (T290 S5, unchanged)
+```
+Proof: `test_legacyhave` with a fake flash image, one flipped byte in each file in turn, the missing file, the stamp without the application line (old stamp), the old
+version prefix; board: one start with a flipped byte written by the host's own test hook is NOT required (negative control by unit only, Alex's flash rule).
+
+```gherkin
+Scenario: S6 (P4) the start panel is drawn at most twice a second
+  Given any start that stages (menu, full firmware or core) 
+  Then  the panel's draws, forced ones included, are at least 500 ms apart, except the first picture and the failure text
+  And   a step change inside the 500 ms shows at the next draw (no step is lost: the last one is always drawn before the jump)
+```
+Proof: `test_hostui_start` (a fake clock and a draw counter in the bench around `start_screen_update`: 100 progress calls in 1 s give at most 3 draws);
+board: start-log line "panel draws N in M ms".
+
+```gherkin
+Scenario: S7 the start log names the staging time and what was done
+  Given S1 or S2
+  Then  the start log has one line per start: "staging: core in flash | copied (bit N ms, app N ms) | N ms in all", also for the direct boot
+```
+Proof: `test_hostcore` (the line is logged through g_plat.log with the outcome of the stage); board: the line in the start log of every S1-S4 video.
+
+```gherkin
+Scenario: S8 the DFX cores are untouched
+  Given a core that loads through the ICAP (the six of D2)
+  Then  its start has no record, no power cycle and no copy to the flash drive
+```
+Proof: `test_hostcore` (e.full false -> core_stage path, no arm call); board: one DFX core starts as in 0.3.1.
 
 ## §3 Decision
 
@@ -63,15 +139,108 @@ control (a damaged `fullcore.bit` is found by its CRC and copied again).
   cores keep loading through the ICAP until each is a large core (T284 P2): #317 atari800, #318 apple2, #319 ddt_novic,
   #320 coleco, #321 ti99, #322 defender.
 
+Design (step 1 of 2, 2026-12-11; read from the code as it stands, no product code yet):
+
+- **D3 Where "in the flash already" is decided.** A new function in `legacy.cc` (`legacy_flash_have`) runs first in `legacy_stage`, before any read of the
+  core's data from the SD card. Inputs: `CfwInfo` from `cfw_probe` (header and manifest only), the stamp file `fullcore.stm` in the flash drive, the two files
+  `fullcore.bit` and `fullcore.app` in the flash drive. It answers "in flash" only when (a) the stamp's identity text equals what `legacy_stamp_text` builds from the
+  manifest (`.cor`: id, length, bitstream SHA-256; `.cfw`: size, mtime, offsets; a patch adds its application SHA-256), (b) each file has the recorded length and lies
+  in one run of clusters (`fat_contiguous`), (c) each file, read back from the flash, has the CRC-32 the stamp records. The stamp grows by one line: the staged
+  application's length and CRC-32 (`app crc XXXXXXXX len N`); the version prefix changes (`cor4`/`cfw4`), so every stamp written so far reads as "not in flash" once
+  and the next start copies (as T115 D11 did). Today the application has no stamp and no CRC: it is compared against the staged image in RAM
+  (`check_file` in `legacy_fast_arm`), which is why the SD read of 1.3 MB happens on every start. `direct` (trusted entry, `!e.verify`) stays the condition to trust
+  a stamp: a file started once from the browser (`verify`) is read and hashed as today.
+- **D4 One SD read, SHA-256 before the patch.** In 1a every part is read once from the SD card with its manifest SHA-256 as the check (`SvJob.expect_sha`), the patch
+  (`bitpatch_fast`, vendor firmware only) comes after, the CRC for the stamp is taken from the patched RAM copy. The second read (`reread`, taken today whenever
+  `bit_patched`, and whenever a trusted entry had no hash) goes: a trusted entry that needs a copy reads its `.cor` with the hash, because the copy is decided
+  before the read (D3), not after it. A `.cfw` has no hash; its read stays the two reads inside one `sv_read` (`twice`), which is the only check it can have.
+- **D5 The application is not read in 1b.** `legacy_stage` today always stages the application into DDR2 (`STAGE_APP_ADDR`) for `legacy_jump`; the fast start
+  copies it from the flash file anyway. 1b stages nothing and builds the hand-over page from `CfwInfo` alone; `LegacyPlan` gets `app_in_ram` (false) and the flash
+  address of the application file (from `fat_contiguous`). If the record cannot be armed or the power cycle does not go out, the fall-back (`legacy_jump`) stages
+  the application then (the slow path, as today, with the note in the log). 1a reads and stages the application once, writes it, and the CRC goes in the stamp.
+- **D6 Own label for the application write.** The step enum stays (five rows, the bar is STEPS equal shares, T164). `progress()` already carries a `msg`
+  argument that nothing uses; `write_file` passes it ("Copying core to flash: bitstream" / "...: application") with `STEP_DECOUPLE`, and `hostui.cc` `progress`
+  sets the row's label from it (`st_name[step]`), so the application write no longer reads "Bitstream into the flash drive". In 1a row 1 reads "Copying core to flash...";
+  in 1b it is skipped (shows done at once). No new step number: `hostapi_flow_progress`, the REST flow and the tests keep their shape.
+- **D7 Panel at most twice a second.** `UPDATE_MS` 100 becomes 500 for the start panel and applies to forced draws too (`start_screen_update(force)`: a step change
+  forces a draw today, and `st_settle` forces one); the first picture, the failure text and the last draw before the hand-over stay immediate. The direct boot's
+  `dr_progress` already draws nothing. An LVGL pass is measured at up to 2-9 s on this board (startlog.txt), so the draw rate is a cost, not only a look.
+- **D8 Our own large cores: the host application only, no boot ROM, no host bitstream.** Read: `fast_start()` in `bootrom.c` takes everything from the record (bitstream
+  address, application address and length, destination, hand-over bytes, clock bytes) and checks only ranges, the CRC of the record and the sync word; nothing in it
+  knows "vendor". The one gate is in the host application: `legacy_fast_arm` refuses `!cfw_vendor(p.info)`, and `hc_start_sequence` calls `legacy_fast_oneshot` only when
+  `cfw_vendor`. Both go; every `e.full` start (`.cfw`, `.ue2`, vendor `.cor`, our own large `.cor`) arms the one-shot and power cycles. Files touched by the build:
+  `host/app/lib/legacy.cc`, `legacy.h`, `host_core.cc` (the branch above, the stage log line), `hostui.cc` (D6, D7), `faststart.cc` only if the record's hand-over
+  limit needs it (it does not: `struct Handover` is about 500 bytes, `FSR_HAND_MAX` is 1024), tests, specs. **Not touched: `host/bootrom/bootrom.c`, `faststart_rec.h`
+  (format and version stay), `host/top.v`, any bitstream.** So no host bitstream build and no boot ROM change; the record format of T290 carries it. If the board
+  step shows a need in the boot ROM (e.g. the flash protection, below), that is a host bitstream build and is said before it is made.
+- **D9 What an own core loses on the way, found by reading.** (1) *Wall clock:* the host's clock is software (`rtc_dummy.cc`, set by SNTP; the large core's application
+  "has no SNTP"), the hand-over page carries it (`handover_set_time`, T191). After the power cycle no host application and no SNTP has run, so the page can only carry the
+  time of the arming (a few seconds to ten old) or none; with the time in it the record differs at every start (one sector erase, `fw_write_faststart` writes
+  equal records not at all). The stock firmware's page carries none today (T290 N2). (2) *Flash protection:* `hc_lock_flash` runs before `legacy_jump`; the boot ROM does
+  not write the status registers (T290 5.8), so "Protect Flash from updates" does not reach a core started this way. (3) `hv_av_core()` and `before_jump` run in the
+  host before the jump; what of them lives outside the FPGA is to be seen on the board in S3. All three are open questions, not decided here (Q3, Q4).
+- **D10 The record and the start file.** The start file (`write_start_file`, config and safe choice of a converted/own `.cor`) is written before the arming as for a
+  vendor `.cor` today (T290 review S6); the hand-over page in the record is `cfw_handover_page` as `legacy_stage` leaves it.
+
 Open, one at a time:
-- **Q1** How many cores the flash drive keeps (P5): measured first (the largest free run of clusters, not the sum).
+- **Q1** How many cores the flash drive keeps (P5): measured in §5.2 (numbers, not decided). Alex decides.
 - **Q2** In which release. Answered (Alex, 2026-12-11, translated, asked whether T297 goes into 0.3.2): "I did say YES, please, ICAP for
   now": 0.3.2.
+- **Q3** The time in the own core's record (D9 (1)): armed time (a few seconds stale, one sector erase per start) or none (the core has no clock after a power cycle).
+- **Q4** The flash protection for a core started by the boot ROM (D9 (2)): accept the gap as for stock firmware, or a boot ROM change (a host bitstream build).
 
 ## §4 Deliberately out
 
 - The DFX cores (D2): no flash copy, no power cycle; they move to large cores under their issues.
+- A `.cfw` keeps its two reads (no hash exists to check it against); a core that is in the flash is not read at all (D3).
+- More than one core pair in the flash drive (P5, Q1): not built until Alex has decided Q1 with the numbers of 5.2.
 
 ## §5 Built, measured, found
 
-Nothing built yet.
+Nothing built yet (step 1 of 2 is design and measurement; no test run, no product code).
+
+### 5.1 Read from the code (2026-12-11, no comment quoted as evidence)
+- The decision to trust the stamp is `direct && stamp_matches` (`legacy_stage`); `hc_start_sequence` passes `!e.verify` as `direct`, so a menu entry (hashed when added) is trusted;
+  the video's 13 s after "1.2.1 itself" are therefore not a stamp miss but what runs behind it: the bitstream file read back against the stamp CRC, then the application
+  read from the SD card in full and SHA-256 checked (`ci.from_cor`, "checked on every start") and staged, then `legacy_fast_arm` compares the application file in the flash
+  with that staged image (`check_file`). The application has no stamp and no CRC; that is the gap D3 closes.
+- P2's second SD read: `bit_patched` forces `reread = true` (the copy in RAM is patched, the manifest SHA cannot match it), taken only after `check_scratch` found a difference.
+- P2's label: `write_file` reports `STEP_DECOUPLE` for both files; `step_name_full[1]` is "Bitstream into the flash drive".
+- `bootrom.c fast_start()` checks magic, version, kind == one-shot, unused word, the ranges, the CRC of header and hand-over bytes, the sync word of the bitstream copy;
+  it copies the application to the record's destination, writes the clock bytes, jumps by IPROG. No vendor test anywhere in it.
+- `legacy_fast_arm` and `hc_start_sequence` are the two places that say "vendor only" (`cfw_vendor`).
+- Time: `rtc_dummy.cc` keeps the time as the last value set (SNTP, menu or hand-over) plus FreeRTOS ticks; the TRX64 bitstream has no seconds counter.
+
+### 5.2 Q1 measured: the flash drive (read-only FTP listing of the board, 2026-12-11 22:5x; nothing written)
+Geometry (code and `docs/c64u-flash-layout.md`): the flash drive is 0x400000-0xFE7FFF = 12,484,608 bytes = 3048 sectors of 4 KiB; FAT12 with 3041 data clusters of 4096
+bytes (7 sectors of boot sector, FAT and root) = 12,455,936 bytes of data area. Config pages 0xFE8000-0xFFFFFF lie behind it and are spoken for (not drive).
+
+On the drive now (`curl -s ftp://<board>/Flash/...`, sizes in bytes, clusters rounded up):
+
+| path | bytes | clusters |
+|---|---|---|
+| legacy/fullcore.bit (the core in it now: gba) | 1,742,929 | 426 |
+| legacy/fullcore.app | 1,298,176 | 317 |
+| trx/hostrecovery.app (the host's recovery copy, T265) | 1,671,504 | 408 |
+| html/ (api.html, index.html, openapi.yaml) | 223,540 | 57 |
+| roms/ (9 files) | 249,856 | 61 |
+| apps/trex_crt.u2a | 139,982 | 35 |
+| menu.snap, menu.rows, boot.cfg(.bak), apps.json, trx/ and trx64u/ small files, fullcore.stm | 155,835 | 47 |
+
+The listing sums (script over the listed sizes, each file rounded up to whole clusters): 1352 clusters in use of 3041, before the directories themselves (about 9 more).
+**Sum not in use: about 1680 clusters = 6.9 MB. That is a sum, not a number that can be used**: the drive is FAT12 on FatFS, a core's file needs ONE run of
+clusters (`f_expand`), and a listing cannot show where the free clusters lie. The largest free run is not measurable by FTP; it is not known today. The only runs known
+to have been found are the two the current pair took: 426 and 317 clusters in one run each.
+
+What fits, as an upper bound if the 1680 free clusters were two or three runs of the right size: one pair (bitstream + application) of the cores seen is 743 clusters (gba, on the
+board) or 741 (Commodore 1.2.1: bitstream 1,735,605 -> 424, application 1,298,176 -> 317); a pair of ours is the same order (compressed bitstream about 1.7 MB, application 1.3 MB).
+Counting the pair in the drive as replaceable, the drive holds at most 2432 clusters for pairs (3041 minus the 609 clusters of the other files) = **3 pairs by count, 2 if the
+free space is split in two, 1 if the largest run is below 743 clusters**; hostrecovery.app (408 clusters) is not replaceable (T265). A start that has to copy a pair with no
+run large enough for the 426-cluster bitstream today fails with "no free run" (`fat_no_run_text`). Q1 is Alex's. To get the real number the build logs the largest free run
+(a read-only FAT walk) at every staging (S7's line); that makes the next board video the measurement.
+
+### 5.3 Timeline against the plan (from §1, to be measured again)
+Stock firmware after another core, today 75 s (13 SD read + 3 compare + 12 SD read again + 19 + 3 bitstream write/check + 11 + 2 application write/check + ~7 power cycle);
+after itself 22 s (13 + 2 + ~7). The design removes in 1a the 12 s second read; in 1b the 13 s SD read and the staging, leaving (flash read of both files for the CRCs: the
+measured compare of 1.7 MB took 3 s and of 1.3 MB about 2 s) + the power cycle: about 5 s + 7 s, not yet measured as one number. The measured values replace this paragraph
+after the board step.
