@@ -248,4 +248,4 @@ at 480p a "missing kernal.bin, char.bin" cell and the app-only panel title are c
   Drive Bus ID 9, the mount says `Mount Disk to Drive 9:`; S4: P on `Mech_SoftPatch_1.2.1.ue2` (a third-party application-only file) wrote the
   `.txp`, the config list of Commodore 1.2.1 offered it and it started; S5: Cores and ROMs read every core of the card. Found there, not part of
   T292 (Alex, translated): "+/- do not page here .. that should be the SDK's default and the view can rewrite it (see Edit F5 in the boot menu)";
-  open for a later spec.
+  now T296 (0.3.2).

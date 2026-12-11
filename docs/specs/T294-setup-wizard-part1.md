@@ -3,6 +3,7 @@
 **Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design not written yet.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
 **Number:** T294 (registry: the table in `TODO.md`).
+**Issue:** [#308](https://github.com/Jondalar/TRX64U-MultiCore/issues/308) (0.3.2 backlog item, Alex 2026-12-11).
 **Origin:** #104 (Alex, 2026-11-19, from a question of DDT on lemon64): a wizard on the first boot after install, and from the menu - folder
 structure, where the folders are, where ROMs go, which ROMs are missing, how the boot menu and configurations work. 0.3.0's known issues
 promised an onboarding for a screen that stays black at 50 Hz (#248). On 2026-12-11 Alex wanted the wizard split (translated: "I would

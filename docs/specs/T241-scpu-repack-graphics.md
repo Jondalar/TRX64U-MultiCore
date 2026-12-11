@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): 11-21 board: Boom plays, CMD colours OK, no dropouts (T253); open for 0.4.0: #135 (scpu5 d, bigr)
+Open (one line, as in the TODO table): 0.3.2 (D5, Alex 12-11): find the cause of #135 (scpu5 d, scpu6 bigr); fixes decided after
 
 ---
 
@@ -84,6 +84,11 @@ Open (one line, as in the TODO table): 11-21 board: Boom plays, CMD colours OK, 
   gateware and application are the T241 core's, `f5916393`; only benches differ, compared 2026-11-21) and takes: S2 (PR #120), T249 (no
   datasette), T250 (Ethernet, memory over REST), the taken-branch rule (§5, 2026-11-21) and the 20 MHz memory path (T241.1 scpu6: the CPU
   fixes and the RAM fix). T248 stays out.
+
+- **D5 (Alex, 2026-12-11): #135 goes into 0.3.2 as an analysis.** Asked whether #135 (scpu5 d: raster interrupt one cycle early;
+  scpu6 bigr: first sweep 676 PHI2 cycles slower, cache misses) goes into 0.3.2 although its issue says 0.4.0. Alex (translated): "well,
+  finding out what it is would be nice." 0.3.2 carries the cause of both differences, read from the code and confirmed in a bench (D1);
+  whether and when the fixes follow is decided with Alex once the causes are known.
 
 ## §4 Out of scope
 

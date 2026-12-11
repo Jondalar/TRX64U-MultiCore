@@ -3,6 +3,7 @@
 **Status:** PROPOSED (2026-12-11), decided by Alex the same day; not built (after the 0.3.1 release).
 **Repo:** TRX64U-MultiCore — CI: the dispatcher (`ci/dispatch.py`) and the matrix (`.github/workflows/matrix.yml`).
 **Number:** T293 (registry: the table in `TODO.md`).
+**Issue:** [#310](https://github.com/Jondalar/TRX64U-MultiCore/issues/310) (0.3.2 backlog item, Alex 2026-12-11).
 **Origin:** Alex, 2026-12-11, while the branch `release-0.3.1` (PR #305: only `bundle.toml`, `host-app/version.toml`, `coreapp/version.toml`,
 `contract/version.toml` from 0.3.0 to 0.3.1) ran the SDK lane, the host menu lane, a core lane and the emulator tests (translated): "why we
 then run all SDK unit tests and so on again ... I have given up understanding that". Asked whether such a commit needs tests at all, he
