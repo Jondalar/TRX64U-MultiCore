@@ -49,7 +49,8 @@ public:
     Result key(int k);                                             // the shim of the key table: resolve(k), then apply
     // T192.3 S6, D23: every producer enters as an intent. resolve: key -> intent through the table (nothing runs); apply: the intent runs (a row that declines hands the key on);
     // apply_named: a remote intent by name ("area" 5, "tab" 2, "move" -1, "back", "return" ...).
-    MenuIntent resolve(int k) const;
+    MenuIntent resolve(int k, bool shift = false) const;
+    MenuIntent resolve_local(int k);                                // the board's own keyboard: samples the USB SHIFT for this key (T296 D2), then resolve
     Result apply(const MenuIntent &in);                            // apply_run, and a close remembers the place (leave)
     MenuIntent named(const char *name, int arg) const;
     Result apply_named(const char *name, int arg, bool *known);
@@ -99,6 +100,9 @@ public:
     bool title_row(int i);                       // only a heading proper (not an information line): the one a window never ends on
     int first_hint() const;
     void note_first(int first);
+    // T296: the first row a page asked for (+ / -): the screen starts its window there once per page_rev() (a window drawn from the selection alone would keep the old first).
+    int page_first() const { return page_first_; }
+    uint32_t page_rev() const { return page_rev_; }
     static const int NAME_LONG_MAX = 255;                          // a FAT long name: what Rename and New folder take
     static const int ENTRY_VIS = 56;                               // the characters of an entry the row shows; more scroll (the tail stays)
     const char *status() const { return status_; }
@@ -258,9 +262,14 @@ private:
     } reopen_;
     int scroll_ = 0;
     uint32_t scroll_rev_ = 0;
+    int win_first_ = 0;                                            // the first row of the window the screen drew last (any list)
+    int page_first_ = 0;
+    uint32_t page_rev_ = 0;
+    void want_first(int f) { page_first_ = f; page_rev_++; }
+    void pick_page_(int n, int dir);
     void set_status(const char *s, bool bad);
     bool stage_on(int stage) const;                                // the stage of the key table is live now
-    bool resolve_from(int k, int stage, int from, MenuIntent *out) const;
+    bool resolve_from(int k, int stage, int from, MenuIntent *out, bool shift) const;
     int core_row_next(int k, int from) const;                      // the next row of the core's key table (descrec.h section 18) for the shown tab and this key, -1 when none
     const KeyRow *row_at(int idx) const;                           // a row of the key table by its number in an intent: menukeytab.cc's, then the core's
     Result run_intent(const MenuIntent &in, bool *took);
@@ -369,6 +378,11 @@ private:
     mutable char foot_[240] = "";
     char detail_[120] = "";
     bool paged_ = false;
+    // T296 D2: SHIFT with a + / - key is the volume. The C64 keyboard's SHIFT arrives in the character ('{' '}', keyboard_c64.cc); the USB keyboard's does not (US map: SHIFT+= is '+', the keypad's
+    // + and - are the same with or without SHIFT), so key() reads the USB modifier (rawkeys_usb_mods) and the SHIFT of the latest press (rawkeys_usb_press: a tap shorter than the menu task's poll counts).
+    uint32_t press_seq_ = 0, press_ms_ = 0;
+    bool press_shift_ = false;
+    bool sample_shift();
     void footer_legend_keys(char *out, int n);
     uint32_t toast_until_ = 0, toast_rev_ = 0;
     bool status_bad_;
@@ -383,7 +397,7 @@ private:
     int chooser_ft_;
     char chooser_file_[FS_PATH_MAX];
     int chooser_sel_;
-    int page_rows_;                                                // the rows the F3 list shows, told by the screen (set_page_rows); 10 until it has
+    int page_rows_;                                                // the rows the open list shows (a window), told by the screen when it lays the list out (set_page_rows): what a page is; 10 until it has
     bool search_edit_;
     uint32_t last_relist_ = 0, last_live_ = 0, last_show_ = 0;                     // the pump: when the folder was last read again, when a live register was last shown
     // a copy of the file type's actions plus the ones every file has (view, copy, move, rename, delete, favourite)

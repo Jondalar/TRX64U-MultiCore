@@ -74,8 +74,8 @@ static void table()
     int n;
     const HcKey *k = hc_keymap(&n);
     std::set<std::pair<int, int> > seen;
-    int last_any[HCX_N + 1];
-    for (int i = 0; i <= HCX_N; i++) {
+    int last_any[HCX_LIST + 1];            // the pseudo contexts HCX_GLOBAL (= HCX_N) and HCX_LIST are indexes too
+    for (int i = 0; i <= HCX_LIST; i++) {
         last_any[i] = -1;
     }
     for (int i = 0; i < n; i++) {

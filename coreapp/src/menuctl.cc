@@ -11,6 +11,8 @@
 #include "picmodes.h"
 #include "picture.h"
 #include "romfind.h"
+#include "listwin.h"
+#include "rawkeys.h"
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +65,7 @@ MenuCtl::MenuCtl(CoreCtx *c, MenuHost *h) : c_(c), h_(h), fm_(c, FileMgr::Port{ 
     entry_set_ = -1;
     le_init(&entry_le_, "", 40, 0);
     page_rows_ = 10;
+    { bool ps; press_seq_ = rawkeys_usb_press(&ps); }               // a press before this menu is not its press
     folder_sheet_ = false;
     search_edit_ = false;
     confirm_task_ = 0;
@@ -460,6 +463,7 @@ void MenuCtl::go(int area, int tab)
     if (moved) {                                                     // a message of the tab before is not about this one; a switch that has a message of its own sets it after go()
         status_[0] = 0;
         status_bad_ = false;
+        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (the Home page draws no list and never does)
     }
     chooser_ = false;
     entry_ = false;
@@ -542,6 +546,7 @@ int MenuCtl::first_hint() const
 
 void MenuCtl::note_first(int first)
 {
+    win_first_ = first;
     if (!is_browser() && !pick_ && !busy_page() && !wizard() && !entry_) {
         first_[area_][tab_] = first;
     }
@@ -1385,44 +1390,51 @@ void MenuCtl::move(int d)
     }
 }
 
-// T180 D7: a page. In the F3 browser (its list, not a sheet or a text) it is the rows the list shows; elsewhere the ten rows PageUp/PageDown always moved.
-// The Library's list pages as the host's (ux-review R9, T209 D3/D7, host-app listwin.h `listwin_page`): the window moves by exactly the rows it shows, clamped
-// to the list, and the selection keeps its row in the window inside the margin of 2 (not at the ends); already at an end the selection goes to the last / first row.
+// T180 D7, T296: a page. In the F3 browser (its list, not a sheet or a text) it is listwin_page over the rows the list shows (listwin.h, the one list code of the host and
+// the core application: the window moves by exactly the rows it shows, the selection keeps its row inside the margin); the sheet of a file's actions and a tab's rows the same over their own windows;
+// a text field (no window of rows) moves ten.
 void MenuCtl::page(int dir)
 {
+    if (!is_browser() && !chooser_ && !entry_ && !pick_ && !busy_ && !wizard()) {        // a page of the open tab: listwin_page over the window the screen laid out (page_rows_, win_first_)
+        const int n = rows();
+        int s = sel_[area_][tab_], f = win_first_;
+        const int s0 = s;
+        listwin_fix(s, n, page_rows_ > 0 ? page_rows_ : 1, &f);   // the window the screen draws holds the selection (a key after the last draw)
+        if (n > 0 && listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+            if (s != s0) {
+                move(s - s0);
+            }
+            want_first(f);
+        }
+        return;
+    }
+    if (chooser_ && !entry_ && !pick_ && !busy_) {                  // the sheet of a file's actions (T296): the rows its window shows, as the list under it
+        int s = chooser_sel_, f = scroll_;
+        listwin_fix(s, chooser_n_, page_rows_ > 0 ? page_rows_ : 1, &f);
+        if (listwin_page(&s, &f, chooser_n_, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+            chooser_sel_ = s;
+            scroll_ = f;
+            scroll_rev_++;
+        }
+        return;
+    }
     if (!(is_browser() && !chooser_ && !entry_ && !pick_ && !busy_)) {
-        int k = is_browser() && !chooser_ ? page_rows_ : 10;
-        move(dir * (k > 0 ? k : 1));
+        move(dir * 10);                                             // a text field and what else has no window of rows
         return;
     }
-    int n = rows(), rws = page_rows_ > 0 ? page_rows_ : 1;
-    if (n <= 0) {
+    const int n = rows();
+    int s = fm_.sel, f = scroll_;
+    listwin_fix(s, n, page_rows_ > 0 ? page_rows_ : 1, &f);
+    if (!listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
         return;
     }
-    int m = (rws - 1) / 2 < 2 ? (rws - 1) / 2 : 2;
-    int maxf = n > rws ? n - rws : 0;
-    int f = scroll_ > maxf ? maxf : (scroll_ < 0 ? 0 : scroll_);
-    int f2 = f + dir * rws;
-    f2 = f2 > maxf ? maxf : (f2 < 0 ? 0 : f2);
-    int off = fm_.sel - f;
-    off = off < 0 ? 0 : (off > rws - 1 ? rws - 1 : off);
-    if (f2 > 0 && off < m) {
-        off = m;
+    if (s >= fm_.nlist && fm_.nlist > 0) {                          // the information line of a cut list takes no focus (R10)
+        s = fm_.nlist - 1;
     }
-    if (f2 < maxf && off > rws - 1 - m) {
-        off = rws - 1 - m;
-    }
-    int s2 = f2 + off;
-    if (f2 == f) {
-        s2 = dir > 0 ? n - 1 : 0;
-    }
-    s2 = s2 >= n ? n - 1 : (s2 < 0 ? 0 : s2);
-    if (s2 >= fm_.nlist && fm_.nlist > 0) {                         // the information line of a cut list takes no focus (R10)
-        s2 = fm_.nlist - 1;
-    }
-    fm_.sel = s2;
-    scroll_ = f2;                                                    // the screen starts its window there (as after a reopen)
+    fm_.sel = s;
+    scroll_ = f;                                                    // the screen starts its window there (as after a reopen)
     scroll_rev_++;
+    want_first(f);
 }
 
 // The Library header (ux-review R5, the words of the host's browser): "773-784 of 784" - the entries only, ".." and the "more not shown" line not counted - once the list
@@ -2253,6 +2265,16 @@ void MenuCtl::begin_pick_modes()
     set_status(s, false);
 }
 
+// T296: a page of a picker's list: the window moves by the rows it shows (page_rows_, from its first win_first_), the selection keeps its row; the screen takes the first.
+void MenuCtl::pick_page_(int n, int dir)
+{
+    int f = win_first_;
+    listwin_fix(pick_sel_, n, page_rows_ > 0 ? page_rows_ : 1, &f);   // the window holds the selection even when no draw followed the last key (END, then PAGE UP)
+    if (listwin_page(&pick_sel_, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+        want_first(f);
+    }
+}
+
 bool MenuCtl::pick_key(int k, Result *out)
 {
     if (pick_modes_) {
@@ -2389,8 +2411,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < cnt - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < cnt ? pick_sel_ + 10 : cnt - 1; *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(cnt, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(cnt, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = cnt - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2438,8 +2460,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < pick_n_ - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < pick_n_ ? pick_sel_ + 10 : pick_n_ - 1; *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(pick_n_, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(pick_n_, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = pick_n_ - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2471,8 +2493,8 @@ bool MenuCtl::pick_key(int k, Result *out)
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
-    case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-    case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < n ? pick_sel_ + 10 : n - 1; *out = R_REDRAW; return true;
+    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(n, -1); *out = R_REDRAW; return true;
+    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(n, 1); *out = R_REDRAW; return true;
     case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
     case KEY_END: pick_sel_ = n - 1; *out = R_REDRAW; return true;
     case KEY_LEFT: {
@@ -3962,11 +3984,11 @@ MenuCtl::Result MenuCtl::hotkey(int k)
     return R_NONE;
 }
 
-// T209 D4: the same words in the host and the core application: "+/- PAGE" names the keys of a list that is longer than its window. Not in a text entry or a job.
+// T209 D4: the same words in the host and the core application: "+/- PAGE" names the keys of a list that is longer than its window. Not in a text entry or a job, and only where the paging stage holds the keys (T296: not in an application's screen).
 void MenuCtl::footer_legend(char *out, int n)
 {
     footer_legend_keys(out, n);
-    if (paged_ && !entry_ && !busy_ && !wizard() && !fm_.view && !(app_mode_ && layout_is("terminal"))) {
+    if (paged_ && !entry_ && !busy_ && !wizard() && !fm_.view && stage_on(KS_PAGING)) {
         int p = (int)strlen(out);
         snprintf(out + p, n - p, "  +/- PAGE");
     }
@@ -4946,7 +4968,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_BUSY: return busy_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
     case KS_ENTRY: return entry_;
-    case KS_PAGING: return !app_mode_ && is_browser() && !chooser_ && !fm_.seek_on;
+    case KS_PAGING: return !app_mode_ && (is_browser() && !chooser_ ? !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only
     case KS_VOLUME: return !app_mode_;
     default: return true;
     }
@@ -4983,18 +5005,22 @@ const KeyRow *MenuCtl::row_at(int idx) const
 
 // The first row, in the first live stage from `stage`, that holds this key (row `from` onwards in that stage). A live stage that swallows and holds no row for the key is an
 // intent of its own (MI_SWALLOW with no row). The rows of KS_CORE are numbered after those of menukeytab.cc.
-bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
+bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out, bool shift) const
 {
     int n;
     const KeyRow *rows = menu_keymap(&n);
     for (int s = stage; s < KS_COUNT; s++) {
-        if (!stage_on(s)) {
+        if (!stage_on(s) || (s == KS_PAGING && shift && listwin_key(k))) {      // T296 D2: SHIFT with + or - is not a page
             continue;
         }
         int cur = s == stage ? from : 0;
         const KeyRow *r;
         int idx;
-        if (s == KS_CORE) {
+        if (s == KS_VOLUME) {
+            const int vk = menu_volume_key(k, shift);
+            r = vk >= 0 ? menu_keymap_next(s, vk, &cur, when_holds, c_) : 0;
+            idx = r ? (int)(r - rows) : -1;
+        } else if (s == KS_CORE) {
             int ci = core_row_next(k, cur > n ? cur - n : 0);
             r = ci >= 0 ? &c_->merge->key_at(ci).row : 0;
             idx = n + ci;
@@ -5008,6 +5034,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
             out->key = k;
             out->stage = (int8_t)s;
             out->row = (int16_t)idx;
+            out->shift = shift;
             return true;
         }
         if (menu_stage_swallows(s)) {
@@ -5016,6 +5043,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
             out->key = k;
             out->stage = (int8_t)s;
             out->row = -1;
+            out->shift = shift;
             return true;
         }
     }
@@ -5023,7 +5051,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
 }
 
 // Key -> intent, nothing executed: what a producer sends. A key nobody holds is MI_NONE.
-MenuIntent MenuCtl::resolve(int k) const
+MenuIntent MenuCtl::resolve(int k, bool shift) const
 {
     MenuIntent in;
     in.id = MI_NONE;
@@ -5031,7 +5059,8 @@ MenuIntent MenuCtl::resolve(int k) const
     in.key = k;
     in.stage = KS_COUNT;
     in.row = -1;
-    resolve_from(k, 0, 0, &in);
+    in.shift = shift;
+    resolve_from(k, 0, 0, &in, shift);
     return in;
 }
 
@@ -5070,7 +5099,7 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
         }
         MenuIntent next;
         if (cur.id == MI_DECLINE) {                                  // the stage does not hold this key (the monitor's closing keys, the sheet's tab digits): the next stage has it
-            if (!resolve_from(cur.key, cur.stage + 1, 0, &next)) {
+            if (!resolve_from(cur.key, cur.stage + 1, 0, &next, cur.shift)) {
                 return R_NONE;
             }
             cur = next;
@@ -5082,7 +5111,7 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
             ran_ = cur.id;
             return r;
         }
-        if (cur.row < 0 || !resolve_from(cur.key, cur.stage, cur.row + 1, &next)) {   // an intent that declined: the next row of its stage, then the stages after it
+        if (cur.row < 0 || !resolve_from(cur.key, cur.stage, cur.row + 1, &next, cur.shift)) {   // an intent that declined: the next row of its stage, then the stages after it
             return R_NONE;
         }
         cur = next;
@@ -5092,7 +5121,30 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
 
 MenuCtl::Result MenuCtl::key(int k)
 {
-    return apply(resolve(k));
+    return apply(resolve_local(k));
+}
+
+// The board's own keyboard (key() and the application's key path, uiapp_local_key): the SHIFT is sampled here, where the key is read, and travels in the intent.
+MenuIntent MenuCtl::resolve_local(int k)
+{
+    const bool shift = sample_shift();
+    return resolve(k, shift);
+}
+
+// SHIFT of the USB keyboard for this key: held now, or held at the press that is not older than the repeat window (a short tap is gone from the report before the menu task reads the key).
+bool MenuCtl::sample_shift()
+{
+    bool ps;
+    const uint32_t seq = rawkeys_usb_press(&ps);
+    const uint32_t now = c_->io ? c_->io->now_ms() : 0;
+    if (seq != press_seq_) {
+        press_seq_ = seq;
+        press_shift_ = ps;
+        press_ms_ = now;
+    }
+    const bool shift = (rawkeys_usb_mods() & 0x22) != 0 || (press_shift_ && now - press_ms_ < 400);
+    press_shift_ = false;                                           // the latch serves the first key after the press only
+    return shift;
 }
 
 // An intent by its name in the table ("return", "back", "area" 5, "tab" 2, "move" -1): the key the table gives it, resolved where the screen stands now - so "return" while a question is
@@ -5113,6 +5165,7 @@ MenuIntent MenuCtl::named(const char *name, int arg) const
         none.key = 0;
         none.stage = KS_COUNT;
         none.row = -1;
+        none.shift = false;
         return none;
     }
     return resolve(k);
@@ -5175,7 +5228,7 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_NONE;
     case MI_AS: {                                            // another key, from the next stage on
         MenuIntent next;
-        if (!resolve_from(in.arg, in.stage + 1, 0, &next)) {
+        if (!resolve_from(in.arg, in.stage + 1, 0, &next, in.shift)) {
             return R_NONE;
         }
         return apply(next);
@@ -5352,9 +5405,6 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
     }
     case MI_SEARCH_OPEN:
         begin_search_edit();                                         // the idle Search tab: RETURN asks for a name, with a source or without (T262 D4; the form is '/')
-        return R_REDRAW;
-    case MI_PAGE_BROWSER:
-        page(in.arg);
         return R_REDRAW;
     case MI_OP:
         return row ? run_row_op(*row, k, took) : R_NONE;

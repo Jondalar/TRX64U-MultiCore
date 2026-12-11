@@ -1,6 +1,6 @@
 # T293 — A commit that changes only version files runs no tests
 
-**Status:** BUILT (2026-12-11), not yet proven on a branch run (S2, S3 need the pipeline); decided by Alex the same day.
+**Status:** DONE (2026-12-11): every scenario proven, S2 and S3 by the version-only branch run 48794600056; merged with #313.
 **Repo:** TRX64U-MultiCore — CI: the dispatcher (`ci/dispatch.py`) and the matrix (`.github/workflows/matrix.yml`).
 **Number:** T293 (registry: the table in `TODO.md`).
 **Issue:** [#310](https://github.com/Jondalar/TRX64U-MultiCore/issues/310) (0.3.2 backlog item, Alex 2026-12-11).
@@ -68,4 +68,9 @@ Parts: P1 the dispatcher recognises a push whose changed files are all version f
   beside, docs only (not), plus one source line (not), core.toml sources line (not), version key inside a table (not), new core.toml (not), no change (not));
   `python3 -I ci/test_orchestrate.py` -> `test_orchestrate: ok` incl. ten `T293` lines (the six below plus: a non-green base is named and not claimed tested, a green base is, a push to main claims no lint/build, a host-app branch starts no lane only for host-emu) (run_tests false/no apptests/no sims, lanes+package+lint stay, ordinary
   plan true, docs-only unchanged, summary names rule and files, lint cell lit and test cell not); `orchestrate.py check` ok; matrix.yml parses.
-- S2 (job list of a branch run) and S3 (summary page of that run): open until a version-only push runs on GitHub.
+- S2 proven (2026-12-11, push run 48794600056 of `b699d682d`, the version bump to 0.3.2 alone on `t293-version-only-dispatch`): apptests,
+  sims and the emulator jobs skipped; in the SDK lane step 2 (unit tests) and both steps 7 skipped, step 6 (build) and the deploys ran; in the host
+  menu lane step 2 (unit tests) skipped, step 6 (build) ran; lint (tree, host, sdk) ran.
+- S3 proven (same run, summary page, table 2): "No tests on this run (T293): this push changes only version files (bundle.toml,
+  host-app/version.toml, coreapp/version.toml, contract/version.toml; a core.toml only in its version line) and documentation. The version is
+  compiled into the applications, so they are built and packed. Lint still runs. Base: last green run 48792242516 ...".
