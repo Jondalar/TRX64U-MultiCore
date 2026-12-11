@@ -29,16 +29,50 @@ Parts:
 - **P3** The SDK example / a hooks core with `needs_program` passes the emulator round (`tests/coreapp/emu/core_round.sh`, kind
   "program") without a workaround.
 
-## §2 Scenarios — to be written with the build
+## §2 Scenarios
+
+Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up hooks core: `hooks_lib` set, a `[[media]]` and a `[mount]` slot
+"Cartridge", `needs_program`; the slot's three calls are the fixture's, as a library's are), run by `tests/coreapp/run.sh` as `needs_program_hooks`.
+
+| # | Scenario | Proof |
+|---|---|---|
+| S1 | Start with an empty program slot: the start waits (`BOOT_WAITING_PROGRAM`), `program_loaded` false, the machine is not released, the menu is not closable, its status is the `needs_program` text | unit, boot_start + `MenuCtl::closable()` + status |
+| S2 | A program is mounted through an operation of the library (the file action's op: slot filled, `mount_notify`): after the operation `program_loaded` is true, the machine is released exactly once, the menu is closable | unit |
+| S3 | "Persist medium mounts" with a stored program: the start mounts it and releases the machine once (BOOT_RUNNING); the slot is read after the restore, before the check | unit, restart on the same files |
+| S4 | A config that names a program starts the core running (one reset); a config that leaves the slot empty says "no program: the core waits for one" and does not reset | unit, config load |
+| S5 | Eject while running: `program_loaded` false, the machine held again (as the NES's eject holds it), the menu is not closable; mounting a program again releases it | unit |
+| S6 | NES and every core that sets `program_loaded` itself (no hooks library): the base does not touch the flag - a non-hooks descriptor with a filled slot and `program_loaded` false stays false | unit + the existing NES units (`media_mounts_engines`, `cores/nes` lane) |
+| S7 | A hooks core without `needs_program`: nothing changes (no slot call from the sync) | unit |
+| S8 | A hooks core with `needs_program` and several `[mount]` slots, none of them named by a `[[media]]` that takes the program type: no program slot is found, the core is held as before and the console says why | unit |
+| S9 | The emulator round (`core_round.sh`, kind "program") of a hooks core with `needs_program`: the start waits and the menu opens (existing round, not changed). Loading a program in the round does not exist in the harness and is not built | existing round, see §4 |
 
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11).** Built for 0.3.2: "Yes, do it."
+- **D2 The flag follows the slot, for hooks cores only.** `CoreCtx::program_loaded` stays the one flag all six places read. For a core whose descriptor
+  names a hooks library (`CoreDesc::hooks_lib`) and `needs_program`, the base sets it from the program slot: `program_loaded = slot_spec(slot) != 0`.
+  A core with compiled-in code (NES, SNES, the desc path) keeps setting it itself and is never overridden. No header of the SDK and no hook changes (checked:
+  `tools/sdk_api.py check`).
+- **D3 The program slot** is the `[mount]` slot whose name is that of the `[[media]]` entry whose `exts` list holds `program_ext` (names compare as
+  `mount_notify` does: no colon, case ignored); a core with exactly one `[mount]` slot and no such `[[media]]` takes slot 0. With more slots and no
+  match there is no program slot (S8): held as before, one console line.
+- **D4 When it is refreshed** (`program_sync`, `boot.cc`): in `boot_start` after `mounts_restore` and before the wait check (S3); in the config load before
+  `waits` is computed (S4); after every operation (`OpRegistry::run`, under the core lock, which is where a file action's mount, an eject and the
+  `writeback.poll` pass of `mount_notify` all come in; S2, S5). A refresh that changes nothing costs one `slot_spec` call, only for a hooks core with
+  `needs_program`.
+- **D5 The transitions.** empty -> filled, outside `media_restoring`: `boot_finish` (settings, reset wait, release): the same tail `nes_run` ends with;
+  where `boot_start` or the config load is itself running, they release. filled -> empty while the machine is released: the base calls `desc->init` (the hold,
+  as `nes_init` in the NES's eject) and `started` stays true, as in the NES today; the menu cannot close and says the `needs_program` text until the next mount.
+  The slot's own `slot_eject` may hold too: the hold is idempotent.
+- **D6** Reentrancy: the settings that `boot_finish` writes run operations; the sync is guarded and does not start a second time inside itself.
 
 ## §4 Deliberately out
 
 - A progress bar (`job`) for a file action such as loading a 16 MiB ROM (GameBoy audit A39): not planned; a wish of the GameBoy
   session, to be decided separately.
+- A step "load a program" in `core_round.sh`: the harness has no such step and the task forbids new CI infrastructure; S9 stays the existing wait round.
+- A program slot named explicitly in the TOML (a new record key would be a contract change): D3's rule decides; the GameBoy cores have one slot.
+
 
 ## §5 Built, measured, found
 
