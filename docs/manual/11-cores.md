@@ -53,6 +53,8 @@ asked for 8 s: `Keep this picture?`. Any key keeps it. Without a key the core go
 
 11.1.9 **Floppy LED.** Case LED 1 of the board can follow the drive of the machine, like a floppy LED: it lights while the drive runs and flickers with the access. The row `LED Load Indicator` (`On`, `Off`; default `On`) is in the menu of the Amiga 500, the Amiga 1200, the Atari 800 XL, the Apple IIe, the CPC, the VIC-20, the C264, the C128 and the C64 with SuperCPU (not in the NES, SNES, Neo Geo, ZX Spectrum, PET, ZX Spectrum Next and the demo cores). Whether the LED follows the drive has been checked on the board for the Amiga 1200 only.
 
+11.1.9a **Two-colour power LED.** The board has three LED pins, LED 1, LED 2, and LED 3. The Gideon's Ultimate/TRX64 wiring standard is LED 1 for the drive activity indicator and LED 2 for the default power indicator. When using the Commodore 64 Ultimate core, a suggested `LED Lighting` configuration is `Output 1` as `Drive A Act` (or other drive activity choice) and `Output 2` as `On`.
+
 11.1.10 **The settings.** The first tab of **F5** holds the settings of the machine (listed per core below). The settings are kept in `<name>.cfg` in the core's own folder (`cores/<name>/<name>.cfg`). A ring beside a name says that the value is used from the next reset; a row without a ring acts at once. Every core has the same generic rows on **F7** (App), so that the page `Settings` reads:
 
 | Heading | Row | Values (default) |
