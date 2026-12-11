@@ -90,7 +90,7 @@ VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml",
 
 
 def without_version_line(text):
-    """a core.toml with its `version` line (top level key) taken out"""
+    """a TOML file without its top-level `version` line"""
     out, top = [], True
     for l in text.splitlines():
         top = top and not l.lstrip().startswith("[")
@@ -100,17 +100,18 @@ def without_version_line(text):
 
 
 def is_version_only(base, head, all_changed):
-    """T293 D2: the push changes version files and nothing but them (documentation may come along: it is no input of any build or test). A core.toml
-    counts as a version file when it differs only in its `version` line. Every other changed path makes the push an ordinary one."""
+    """T293 D2 (decided by the coordinator 2026-12-11, Alex informed): the push changes version files and nothing but them. A version file is one of the four
+    VERSION_FILES, a cores/<id>/core.toml or a large core's cores/<id>/mono/core.toml, and counts only when it differs in its top-level `version` line alone
+    (coreapp/version.toml also holds base_api: a change there is no version bump). Documentation rides along: it is an input of the package (the ROMS.txt
+    from the manual, the manual chapters of a core delivery, LICENSE and api.md of the SDK), so the lanes rebuild and pack it, but no test reads it
+    (is_noncode). Every other changed path, a new or removed version file, or no change at all makes the push ordinary."""
     if not all_changed:
         return False
     seen = False
     for p in sorted(all_changed):
-        if p in VERSION_FILES:
-            seen = True
-        elif re.fullmatch(r"cores/[^/]+/core\.toml", p):
-            a, b = (without_version_line(git("show", "%s:%s" % (r, p), check=False)) for r in (base, head))
-            if not a or a != b:      # a core.toml missing on one side is a new or a removed core
+        if p in VERSION_FILES or re.fullmatch(r"cores/[^/]+/(mono/)?core\.toml", p):
+            both = [subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (r, p)], capture_output=True, text=True) for r in (base, head)]
+            if any(x.returncode for x in both) or without_version_line(both[0].stdout) != without_version_line(both[1].stdout):    # or missing on one side: new or removed
                 return False
             seen = True
         elif not is_noncode(p):
@@ -325,7 +326,7 @@ def make(base, head, source, files_out=None, branch=None):
     docs_only = False
     version_only = False
     if not everything:
-        all_changed = set(p for p in git("diff", "--name-only", "-z", base, head).split("\0") if p)
+        all_changed = set(p for p in git("diff", "--name-only", "--no-renames", "-z", base, head).split("\0") if p)
         changed = set(p for p in all_changed if not is_noncode(p))
         docs_only = bool(all_changed) and not changed
         version_only = is_version_only(base, head, all_changed)

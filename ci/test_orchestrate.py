@@ -199,6 +199,20 @@ with tempfile.TemporaryDirectory() as td:
     want("T293 summary names the rule and the files", "No tests on this run (T293)" in sm and "host-app/version.toml" in sm and "bundle.toml" in sm, sm[-400:])
     want("T293 summary: lint cell lit, test cell not", "| tree checks, key tests | \U0001F7E2 | \u26AA |" in sm, sm[-900:])
 
+    def summ(path, **env):
+        f = os.path.join(td, "s%d.md" % len(os.listdir(td)))
+        subprocess.run([sys.executable, os.path.join(HERE, "dispatch.py"), path, "--tier", "0"], capture_output=True, text=True, cwd=ROOT,
+                       env={**{k: v for k, v in os.environ.items() if k != "CI_BASE_COR"}, "GITHUB_STEP_SUMMARY": f, **env})
+        return open(f).read()
+    want("T293 summary: a base that is no green run is named, no claim of tested code", "not a green run of this branch" in summ(vp) and "that run tested" not in summ(vp))
+    vg = mk("version_green.json", lambda p: p.update(version_only=True, docs_only=False, scope="full", all=False, tests=False, base={"commit": "a" * 40, "source": "last green run 7 of integration"}))
+    want("T293 summary: a green base is named as tested", "that run tested" in summ(vg))
+    mn = summ(vp, CI_TESTS="false")
+    want("T293 summary on a push to main: no 'Lint still runs' / 'built and packed' claim", "Lint still runs" not in mn and "built and packed" not in mn and "T239.1 D51" in mn, mn[-300:])
+    vb = mk("version_branch.json", lambda p: p.update(version_only=True, docs_only=False, scope="branch", all=False, tests=False, apps={"host": True, "core": False, "ultimate": False}, dfx=[], large=[], host=False, aux=False))
+    rc, d, dout = dispatch(vb)
+    want("T293 branch, host app changed: no lane only for the host menu's emulator test", rc == 0 and O.HOST_EMU_CORE not in d["cores"] and d["host"] == "true", dout)
+
     # T239.5 D22: a feature branch of a core without a lane of its own: a cor leg, the shared image of the SDK lane, no package
     rc, d, dout = dispatch(bp)
     want("branch: the cor leg of core:apple2, the SDK lane for its image, no package", rc == 0 and d["cor_legs"] == ["core:apple2"] and d["sdk"] == "true"

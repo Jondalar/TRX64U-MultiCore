@@ -59,6 +59,8 @@ ON, OFF = "\U0001F7E2", "\u26AA"      # T239.5 D23: green = changed / runs, whit
 def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False, vonly=False):
     """T239.5 D23: tables 1 (what changed) and 2 (where this run goes) of the run's summary; the summary job adds table 3 (the result)."""
     mark = lambda b: ON if b else OFF
+    lint_on = tests                      # T293: lint stays on a version-only push; the tests do not
+    tests = tests and not vonly
     apps = plan.get("apps") or {}
     named = set(plan.get("dfx", [])) | set(plan.get("large", []))
     started = {c for c, _ in run}
@@ -90,7 +92,7 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
     out += ["", "### 2 Where this run goes", "",
             "| lane | lint | tests | build | bitstream | emulator | package |", "|---|---|---|---|---|---|---|"]
     t = lambda b: mark(b and tests)
-    lint = lambda b: mark(b and (tests or (vonly and os.environ.get("CI_TESTS", "true") != "false")))     # T293: lint runs on a version-only push, the tests do not
+    lint = lambda b: mark(b and lint_on)     # T293: lint runs on a version-only push, the tests do not
     out.append("| tree checks, key tests | %s | %s | | | | |" % (lint(not docs), t(not docs)))
     out.append("| SDK | %s | %s | %s | | %s | %s |" % (lint(sdk), t(sdk), mark(sdk), t(sdk), mark(sdk)))
     out.append("| host menu | %s | %s | %s | | %s | %s |" % (lint(host), t(host), mark(host), t(host), mark(host)))
@@ -107,9 +109,17 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
         out.append("| benches of %s | | %s | | | | |" % (" ".join(sims), t(True)))
     if promote:
         out += ["", "Nothing is built on this run: the package of another run is taken over and stamped (T276, the job promote)."]
-    if vonly:
-        out += ["", "No tests on this run (T293): this push changes only version files (%s; a core.toml only in its version line). The version is compiled into the "
-                "applications, so they are built and packed; the code is the code the base tested. Lint still runs." % ", ".join(VERSION_FILES)]
+    src = (plan.get("base") or {}).get("source") or ""
+    if vonly and promote:
+        pass
+    elif vonly and not lint_on:
+        out += ["", "T293: this push changes only version files; no test runs here anyway (a push to main or a v* tag, T239.1 D51)."]
+    elif vonly:
+        tested = src.startswith("last green run")
+        out += ["", "No tests on this run (T293): this push changes only version files (%s; a core.toml only in its version line) and documentation. The version is "
+                "compiled into the applications, so they are built and packed. Lint still runs. Base: %s%s" % (
+                    ", ".join(VERSION_FILES), src or "none",
+                    "; the code is the code that run tested." if tested else "; not a green run of this branch, so this code may not have been tested by this pipeline.")]
     elif not tests:
         out += ["", "No tests on this run (a push to main or a v* tag, T239.1 D51)."]
     return "\n".join(out)
@@ -185,7 +195,7 @@ def main(argv):
     if summary:
         with open(summary, "a") as fh:
             fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs,
-                              os.environ.get("CI_TESTS", "true") != "false" and not vonly, promote, vonly) + "\n")
+                              os.environ.get("CI_TESTS", "true") != "false", promote, vonly) + "\n")
     return 0
 
 
