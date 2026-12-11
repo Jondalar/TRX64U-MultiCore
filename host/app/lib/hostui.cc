@@ -3,6 +3,7 @@
 #include "hostdecl.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
+#include "find.h"
 #include "host_core_flow.h"
 #include "host_core_flow_restore.h"
 #include "host_core_flow_format.h"
@@ -4324,6 +4325,20 @@ static int sel_old, bsel_old;
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
 {
+    {                                                         // T192.4: the search overlay stands on LVGL's top layer over the page, drawn from the core's state when it changed
+        static uint32_t shown_rev = 0xFFFFFFFFu;
+        if (have_ui && hc_find_open()) {
+            if (shown_rev != hc_find_rev()) {
+                TrxFindView fv;
+                find_fill(&hc_find_state(), &fv);
+                trx_find_show(fv);
+                shown_rev = hc_find_rev();
+            }
+        } else if (have_ui && trx_find_up()) {
+            trx_find_hide();
+            shown_rev = 0xFFFFFFFFu;
+        }
+    }
     if (need_full) {
         g_redraws++;
         refresh_current();

@@ -40,7 +40,7 @@ struct FindState {
     uint16_t *hit;                          // indexes into e, in the order shown
     int nhit;
     int sel, first;
-    int here_a, here_b;                     // the page the chord was pressed on: its entries come first among equals
+    int here_a, here_b;                     // the page the chord was pressed on: its entries come first among equals (here_b < 0: a alone names the page)
     FindRecent *rec;                        // the app's list of recents (FIND_RECENT long) and how many it holds
     int *nrec;
 };
@@ -189,7 +189,7 @@ static inline void find_run(FindState *s)
             }
             for (int bucket = 0; bucket < 8; bucket++) {
                 for (int i = 0; i < s->n; i++) {
-                    const bool here = s->e[i].a == s->here_a && s->e[i].b == s->here_b;
+                    const bool here = s->e[i].a == s->here_a && (s->here_b < 0 || s->e[i].b == s->here_b);
                     if (rk[i] >= 0 && rk[i] * 2 + (here ? 0 : 1) == bucket) {
                         s->hit[s->nhit++] = (uint16_t)i;
                     }

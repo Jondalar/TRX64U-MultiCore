@@ -55,6 +55,11 @@ static const HcKey KEYMAP[] = {
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
     K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    // T192.4: C= SPACE opens the search overlay from the pages that are lists or the network page; not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
+    // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
+    K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
+    K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_NET, KEY_CBM_SPACE, FIND_OPEN),
+    K(HCX_FIND, HC_KEY_ANY, FIND_KEY),
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
@@ -136,7 +141,7 @@ bool hc_ctx_is_list(int ctx)
 
 int hc_resolve(int ctx, int key)
 {
-    if (ctx != HCX_PICTURE) {
+    if (ctx != HCX_PICTURE && ctx != HCX_FIND) {
         int a = find_in(HCX_GLOBAL, key);
         if (a != HCA_NONE) {
             return a;

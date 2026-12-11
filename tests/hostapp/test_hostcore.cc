@@ -658,8 +658,34 @@ static void boot_behaviour()
     CHECK(!cfgn[0]);
 }
 
+// T192.4: the search overlay's keys. C= SPACE opens it in the list pages and the network page only (no letter does), and while it is open every key of the board is its own: the global keys are not consulted.
+static void find_keys()
+{
+    static const int open_in[] = { HCX_MENU, HCX_BROWSE, HCX_EDIT, HCX_SET, HCX_WIFI, HCX_CORES, HCX_NET };
+    for (unsigned i = 0; i < sizeof(open_in) / sizeof(open_in[0]); i++) {
+        CHECK(hc_resolve(open_in[i], KEY_CBM_SPACE) == HCA_FIND_OPEN);
+    }
+    for (int c = 0; c < HCX_N; c++) {
+        bool ok = false;
+        for (unsigned i = 0; i < sizeof(open_in) / sizeof(open_in[0]); i++) {
+            ok = ok || open_in[i] == c;
+        }
+        CHECK(ok || hc_resolve(c, KEY_CBM_SPACE) != HCA_FIND_OPEN);      // the picture question, the config overlay, the replace and delete questions, the pick modes, the colour test: not taken
+        CHECK(c == HCX_FIND || hc_resolve(c, KEY_SPACE) != HCA_FIND_OPEN);   // SPACE alone is no chord
+        for (int ch = 'a'; ch <= 'z' && c != HCX_FIND; ch++) {
+            CHECK(hc_resolve(c, ch) != HCA_FIND_OPEN && hc_resolve(c, ch) != HCA_FIND_KEY);   // no letter opens it
+        }
+    }
+    static const int keys[] = { KEY_F1, KEY_F3, KEY_F5, KEY_F7, KEY_F8, 'v', 'V', KEY_RETURN, KEY_ESCAPE, KEY_BREAK, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_BACK, KEY_DELETE, ' ', 'a', '+', '-', KEY_PAGEUP, KEY_PAGEDOWN, KEY_CBM_SPACE };
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        CHECK(hc_resolve(HCX_FIND, keys[i]) == HCA_FIND_KEY);
+    }
+    CHECK(strcmp(hc_act_name(HCA_FIND_OPEN), "find.open") == 0 && hc_act_by_name("find.key") == HCA_FIND_KEY);
+}
+
 int main()
 {
+    find_keys();
     legends();
     table();
     resolve();
