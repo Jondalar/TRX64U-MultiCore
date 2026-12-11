@@ -16,7 +16,7 @@
 < assign fastram_addr = ram_addr[23:1];
 ---
 > assign fastram_addr = {ram_addr[28], ram_addr[24:1]};
-1365,1367c1366,1368
+1389,1391c1390,1392
 < wire [3:0] r_in = (hbl||vbl)?4'h0:red[7:4];
 < wire [3:0] g_in = (hbl||vbl)?4'h0:green[7:4];
 < wire [3:0] b_in = (hbl||vbl)?4'h0:blue[7:4];   
@@ -24,5 +24,5 @@
 > wire [7:0] r_in = (hbl||vbl)?8'h0:red;
 > wire [7:0] g_in = (hbl||vbl)?8'h0:green;
 > wire [7:0] b_in = (hbl||vbl)?8'h0:blue;   
-1534a1536
+1558a1560
 > 	.diw_o        (diw_o            ),

@@ -587,13 +587,14 @@ wire [31:0] sdc_sector_fdc;  // from inside minimig/floppy
 // https://wiki.osdev.org/ATA_PIO_Mode
 
 // state of individual drives   
-reg [1:0] ide_drv_state [2];
+reg [1:0] ide_drv_state [3];   // 0 = HD0 (channel 0 master), 1 = HD1 (channel 0 slave), 2 = HD2 (channel 1 master); the SD slot is 4 + index
 localparam IDE_DRV_STATE_NONE    = 2'd0;  // no drive detected yet
 localparam IDE_DRV_STATE_MNT     = 2'd1;  // drive mounted, but not analyzed
 localparam IDE_DRV_STATE_PARSE   = 2'd2;  // parsing rdb block
 localparam IDE_DRV_STATE_PRESENT = 2'd3;  // drive is usable
 
-wire [1:0] ide_present = { ide_drv_state[1] == IDE_DRV_STATE_PRESENT,
+wire [2:0] ide_present = { ide_drv_state[2] == IDE_DRV_STATE_PRESENT,
+			   ide_drv_state[1] == IDE_DRV_STATE_PRESENT,
 			   ide_drv_state[0] == IDE_DRV_STATE_PRESENT };
    
 // main state machine
@@ -641,19 +642,23 @@ reg	   ide_io_done;
 reg	   ide_io_fast;
 reg [7:0]  ide_features;   
 reg	   ide_drv;
+// T295: the channel (Gayle's ide0 / ide1) of the command in progress: it is ide_address[4] for the whole transaction
+reg	   ide_ch;
+// the drive of the command: its index in the arrays below and in the SD slot (4 + ide_idx)
+wire [1:0] ide_idx = ide_ch ? 2'd2 : { 1'b0, ide_drv };
 
 reg [7:0]  ide_sdc_cnt;
-reg [1:0]  ide_sdc_rd;
-reg [1:0]  ide_sdc_wr;
+reg [2:0]  ide_sdc_rd;
+reg [2:0]  ide_sdc_wr;
 reg [31:0] ide_sdc_sector;   
    
-reg [1:0] ide_reported;   
+reg [2:0] ide_reported;   
    
 assign sdc_sector = (ide_sdc_rd||ide_sdc_wr)?ide_sdc_sector:sdc_sector_fdc;      
-assign sdc_rd[7:4] = { 2'b00, ide_sdc_rd }; 
-assign sdc_wr[7:4] = { 2'b00, ide_sdc_wr }; 
+assign sdc_rd[7:4] = { 1'b0, ide_sdc_rd }; 
+assign sdc_wr[7:4] = { 1'b0, ide_sdc_wr }; 
    
-localparam DRIVES = 2;
+localparam DRIVES = 3;
    
 // default drive parameters. Should be taken from RDB sector 0   
 reg [15:0] cylinders[DRIVES];
@@ -698,36 +703,36 @@ always @(posedge clk_sys) if (ce28) begin
       // check if amiga wants to read a sector
       if(!sdc_busy && !ide_sdc_rd && ide_exec == IDE_EXEC_READ_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
-         ide_sdc_sector <= (ide_cylinder * heads[ide_drv] + ide_head) * sectors[ide_drv] +
+         ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                      ide_sector - 1;
 
          // TODO: check why this message comes twice, the test for !ide_sdc_rd
          // should prevent that
-         $display("IDE%0d RD %0d/%0d/%0d -> %0d", ide_drv,
+         $display("IDE%0d RD %0d/%0d/%0d -> %0d", ide_idx,
                   ide_cylinder, ide_head, ide_sector,
-                  (ide_cylinder * heads[0] + ide_head) * sectors[0] +
+                  (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                   ide_sector - 1);
 
-         ide_sdc_rd[ide_drv] <= 1'b1;
+         ide_sdc_rd[ide_idx] <= 1'b1;
       end
 
       // check if amiga wants to write
       if (!sdc_busy && !ide_sdc_wr && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
-         ide_sdc_sector <= (ide_cylinder * heads[ide_drv] + ide_head) * sectors[ide_drv] +
+         ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                      ide_sector - 1;
 
-         $display("IDE%0d WR %0d/%0d/%0d -> %0d", ide_drv,
+         $display("IDE%0d WR %0d/%0d/%0d -> %0d", ide_idx,
                   ide_cylinder, ide_head, ide_sector,
-                  (ide_cylinder * heads[0] + ide_head) * sectors[0] +
+                  (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                   ide_sector - 1);
 
-         ide_sdc_wr[ide_drv] <= 1'b1;
+         ide_sdc_wr[ide_idx] <= 1'b1;
       end
 
       // sd card has accepted read request
       if ( ide_sdc_rd && sdc_busy ) begin
-         ide_sdc_rd <= 2'b00;
+         ide_sdc_rd <= 3'b000;
 
          // parse rdb unless the amiga has requested this sector
          if( ide_exec != IDE_EXEC_READ_SECTOR )
@@ -736,7 +741,7 @@ always @(posedge clk_sys) if (ce28) begin
 
       // sd card has accepted write request
       if ( ide_sdc_wr && sdc_busy ) begin
-         ide_sdc_wr <= 2'b00;
+         ide_sdc_wr <= 3'b000;
 
       // ...
       end
@@ -786,7 +791,7 @@ end
 // 000 - write to mgmt address 5
 // 100 - new command
 // 101 - data send/recv
-wire [5:0] ide_request;
+wire [5:0] ide_request;   // [2:0] channel 0, [5:3] channel 1
 
 // IDE management signals   
 wire [15:0] ide_writedata;   
@@ -803,11 +808,12 @@ always @(posedge clk_sys, posedge reset) begin
       ide_io_fast <= 1'b0;
       ide_features <= 8'h00;
 
-      ide_reported   <= 2'b00;      
+      ide_reported   <= 3'b000;      
       ide_spb        <= 8'd16;      
       ide_error      <= 8'h00;      
       ide_status     <= 8'h00;      
       ide_drv        <= 1'b0;      
+      ide_ch         <= 1'b0;
       ide_cylinder   <= 16'd0;
       ide_sector     <= 8'd1;
       ide_sector_cnt <= 8'd0;
@@ -815,23 +821,37 @@ always @(posedge clk_sys, posedge reset) begin
    end else if (ce28) begin // if (reset)
       
       if(!ide_busy) begin      
-	   // check if the presence of drives has changed ...
-	   if(ide_reported != ide_present) begin
+	   // check if the presence of drives has changed ... (T295: channel 0 first, then channel 1; the engine is
+	   // busy until the registers of the channel are written, so that the second pass does not cut the first)
+	   if(ide_reported[1:0] != ide_present[1:0]) begin
 
 	      // ... and send updated config byte if so
+	      ide_ch <= 1'b0;
+	      ide_busy <= 1'b1;
 	      ide_exec <= IDE_EXEC_SET_CONFIG;
 	      ide_exec_cnt <= 9'd0;
 
-	      // at least one drive?
-	      if(ide_present) ide_status <= 8'b0100_0000;  // drive ready
+	      // at least one drive on this channel?
+	      if(|ide_present[1:0]) ide_status <= 8'b0100_0000;  // drive ready
 	      else	      ide_status <= 8'b0000_0000;  // no drive ready ...
 	      
-	      ide_reported <= ide_present;	      
+	      ide_reported[1:0] <= ide_present[1:0];
+	   end else if(ide_reported[2] != ide_present[2]) begin
+	      ide_ch <= 1'b1;
+	      ide_busy <= 1'b1;
+	      ide_exec <= IDE_EXEC_SET_CONFIG;
+	      ide_exec_cnt <= 9'd0;
+
+	      if(ide_present[2]) ide_status <= 8'b0100_0000;
+	      else	      ide_status <= 8'b0000_0000;
+
+	      ide_reported[2] <= ide_present[2];
 	   end
 	   
-	   // check if a command request has been received for ide0
-	   // ide1 is currently not supported (and so is ide0 slave)
-	   if(ide_request[2:0] == 3'b100) begin
+	   // check if a command request has been received (T295: on channel 0 or 1; channel 0 first. A request of
+	   // the other channel stays posted until the engine is idle). The slave of channel 1 is not supported.
+	   else if(ide_request[2:0] == 3'b100 || ide_request[5:3] == 3'b100) begin
+	      ide_ch <= (ide_request[2:0] != 3'b100);
 	      // new command received
 	      ide_status <= 8'h00;    // clear status
 	      ide_error <= 8'h00;     // clear error
@@ -844,7 +864,8 @@ always @(posedge clk_sys, posedge reset) begin
 
 	   // request to continue a multi sector transfer that
 	   // exceeds the max io size
-	   if(ide_request[2:0] == 3'b101) begin
+	   else if(ide_request[2:0] == 3'b101 || ide_request[5:3] == 3'b101) begin
+	      ide_ch <= (ide_request[2:0] != 3'b101);
 	      // check if it's a read or write in progress
 
 	      if ( ide_cmd == 8'hc4 ) begin
@@ -897,11 +918,11 @@ always @(posedge clk_sys, posedge reset) begin
 	      // advance to next sector
 	      // ide_sector goes from 1 to sectors,
 	      // ide_head goes from 0 to heads-1
-	      if ( ide_sector < sectors[0] )
+	      if ( ide_sector < sectors[ide_idx] )
 		ide_sector <= ide_sector + 8'd1;
 	      else begin
 		 ide_sector <= 8'd1;
-		 if( ide_head < heads[0]-1 )
+		 if( ide_head < heads[ide_idx]-1 )
 		   ide_head <= ide_head + 8'd1;
 		 else begin
 		    ide_head <= 8'd0;
@@ -966,11 +987,11 @@ always @(posedge clk_sys, posedge reset) begin
 	      // advance to next sector
 	      // ide_sector goes from 1 to sectors,
 	      // ide_head goes from 0 to heads-1
-		   if ( ide_sector < sectors[ide_drv] )
+		   if ( ide_sector < sectors[ide_idx] )
 		ide_sector <= ide_sector + 8'd1;
 	      else begin
 		 ide_sector <= 8'd1;
-			  if( ide_head < heads[ide_drv]-1 )
+			  if( ide_head < heads[ide_idx]-1 )
 		   ide_head <= ide_head + 8'd1;
 		 else begin
 		    ide_head <= 8'd0;
@@ -1046,8 +1067,9 @@ always @(posedge clk_sys, posedge reset) begin
 
 	   // check if the requested drive is actually present
 	   // TODO: try ide_present[ide_readdata[4]]
-	   else if((!ide_readdata[4] && ide_present[0]) ||
-		   ( ide_readdata[4] && ide_present[1]) /* -> ide_drv */) begin
+	   else if(ide_ch ? (!ide_readdata[4] && ide_present[2]) :
+		   ((!ide_readdata[4] && ide_present[0]) ||
+		    ( ide_readdata[4] && ide_present[1])) /* -> ide_idx */) begin
 	      ide_status <= 8'b0100_0000;  // drive ready
 
 	      // done receiving registers, determine how to
@@ -1179,12 +1201,12 @@ end
 // IDE identify device reply
 wire [15:0] ide_identify_data =
 	    (ide_exec_cnt[8:1] ==  8'd0)?16'h0040:  //word 0 -> bit 6 = fixed drive
-	    (ide_exec_cnt[8:1] ==  8'd1)?cylinders[ide_drv]: //word 1
+	    (ide_exec_cnt[8:1] ==  8'd1)?cylinders[ide_idx]: //word 1
 	    //word 2 reserved
-	    (ide_exec_cnt[8:1] ==  8'd3)?heads[ide_drv]:  //word 3
+	    (ide_exec_cnt[8:1] ==  8'd3)?heads[ide_idx]:  //word 3
 	    //word 4 obsolete
 	    //word 5 obsolete
-	    (ide_exec_cnt[8:1] ==  8'd6)?sectors[ide_drv]:   //word 6
+	    (ide_exec_cnt[8:1] ==  8'd6)?sectors[ide_idx]:   //word 6
 	    //word 7 vendor specific
 	    //word 8 vendor specific
 	    //word 9 vendor specific
@@ -1210,11 +1232,11 @@ wire [15:0] ide_identify_data =
 	    (ide_exec_cnt[8:1] == 8'd51)?16'h0200:	//word 51 pio timing
 	    (ide_exec_cnt[8:1] == 8'd52)?16'h0200:	//word 52 pio timing
 	    (ide_exec_cnt[8:1] == 8'd53)?16'h0007:	//word 53 valid fields
-	    (ide_exec_cnt[8:1] == 8'd54)?cylinders[ide_drv]:     //word 54
-	    (ide_exec_cnt[8:1] == 8'd55)?heads[ide_drv]:	        //word 55
-	    (ide_exec_cnt[8:1] == 8'd56)?sectors[ide_drv]:       //word 56
-	    (ide_exec_cnt[8:1] == 8'd57)?total_sectors[ide_drv][15:0]://word 57
-	    (ide_exec_cnt[8:1] == 8'd58)?total_sectors[ide_drv][31:16]://word 58
+	    (ide_exec_cnt[8:1] == 8'd54)?cylinders[ide_idx]:     //word 54
+	    (ide_exec_cnt[8:1] == 8'd55)?heads[ide_idx]:	        //word 55
+	    (ide_exec_cnt[8:1] == 8'd56)?sectors[ide_idx]:       //word 56
+	    (ide_exec_cnt[8:1] == 8'd57)?total_sectors[ide_idx][15:0]://word 57
+	    (ide_exec_cnt[8:1] == 8'd58)?total_sectors[ide_idx][31:16]://word 58
 	    (ide_exec_cnt[8:1] == 8'd59)?16'h110:	//word 59 multiple sectors
 	    //word 60 LBA-28
 	    //word 61 LBA-28
@@ -1244,7 +1266,7 @@ wire [15:0] ide_identify_data =
 	    //word 103 LBA-48
 	    16'h0000;
       
-wire [4:0] ide_address = { 1'b0,                                // only support ide0
+wire [4:0] ide_address = { ide_ch,                              // T295: the channel of the command (ide0 / ide1)
 	   (ide_exec == IDE_EXEC_SET_CONFIG)?4'd6:              // config is management register 6
 	   (ide_exec == IDE_EXEC_SET_REGS)?ide_exec_cnt[4:1]:   // write registers via mgmt registers 0 .. 5
 	   (ide_exec == IDE_EXEC_GET_REGS)?ide_exec_cnt[4:1]:   // read -"-
@@ -1275,7 +1297,9 @@ always @(posedge clk_sys) if (ce28)
 wire [15:0] ide_payload_data = { sdc_byte_in_data, sdc_even_byte };  
 
 // configure the presence of the drives
-wire [15:0] ide_config_data = { 8'h00, 
+// (channel 1: its master is HD2, the slave place stays empty)
+wire [15:0] ide_config_data = ide_ch ? { 8'h00, 4'h0, (ide_drv_state[2] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0 } :
+			      { 8'h00, 
 				(ide_drv_state[1] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0, 
 				(ide_drv_state[0] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0 };   
 	    
@@ -1303,7 +1327,7 @@ wire ide_read = !ide_exec_cnt[0] &&
 // signal to toggle between ide and fdc
 reg ide_active = 0;
 always @(posedge clk_sys) if (ce28) begin
-   if( |{sdc_rd[5:4],sdc_wr[5:4]} ) ide_active <= 1'b1;
+   if( |{sdc_rd[6:4],sdc_wr[6:4]} ) ide_active <= 1'b1;
    if( |{sdc_rd[3:0],sdc_wr[3:0]} ) ide_active <= 1'b0;
 end   
    

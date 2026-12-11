@@ -19,6 +19,7 @@ module tb_l2;
     parameter DSKCHG = 0;              // MODE=dskchg test ROM (T85): trackdisk's poll of DF0 while the bench inserts, ejects and swaps the disk like the application's MOUNT register
     parameter MOTORCHK = 0;            // amiga_core's drv_led (the case LED 1 source, T159) is low after reset and goes high when the ROM's motor-on + select of DF0 (DISK) runs
     parameter IDE = 0;
+    parameter IDE2 = 0;                 // T295: HD2 (channel 1 master) is mounted as well; MODE=ide2 reads a sector from it
     parameter KEY = 0;
     parameter AUDIO = 0;
     parameter SLOW = 0;
@@ -203,11 +204,15 @@ module tb_l2;
             if (!core.mb_we && hdf_fd != 0) begin
                 hdf_read(lba); hdf_reads = hdf_reads + 1;
             end else if (!core.mb_we) begin
-                for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_byte(lba, q));
+                for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_byte(core.mb_drv == 2 ? lba + 1000 : lba, q));
                 if (lba == 0) begin
                     win_poke8(24'hC80000, "R"); win_poke8(24'hC80001, "D"); win_poke8(24'hC80002, "S"); win_poke8(24'hC80003, "K");
                     for (q = 64; q < 76; q = q + 1) win_poke8(24'hC80000 + q, 0);
-                    win_poke8(24'hC80000 + 67, 8'd64); win_poke8(24'hC80000 + 71, 8'd32); win_poke8(24'hC80000 + 75, 8'd4);
+                    if (core.mb_drv == 2) begin   // HD2's own geometry: 48 cylinders, 2 heads, 16 sectors
+                        win_poke8(24'hC80000 + 67, 8'd48); win_poke8(24'hC80000 + 71, 8'd16); win_poke8(24'hC80000 + 75, 8'd2);
+                    end else begin
+                        win_poke8(24'hC80000 + 67, 8'd64); win_poke8(24'hC80000 + 71, 8'd32); win_poke8(24'hC80000 + 75, 8'd4);
+                    end
                 end
                 hdf_reads = hdf_reads + 1;
             end
@@ -379,6 +384,7 @@ module tb_l2;
             if (hdf_fd != 0) begin cw_write(17'h184, 8'hE0); cw_write(17'h185, 8'h6A); cw_write(17'h186, 8'h32); cw_write(17'h187, 8'h01); end   // 20073312 sectors (AmigaVision.hdf)
             else begin cw_write(17'h184, 8'h00); cw_write(17'h185, 8'h00); cw_write(17'h186, 8'h40); cw_write(17'h187, 8'h00); end   // 4 MB
             cw_write(17'h180, 8'h01);
+            if (IDE2) begin cw_write(17'h194, 8'h00); cw_write(17'h195, 8'h00); cw_write(17'h196, 8'h40); cw_write(17'h197, 8'h00); cw_write(17'h190, 8'h01); end   // HD2: 4 MB
         end
         if (BOOT) begin
             cw_write(17'h0A5, 8'h04); if (hdf_fd == 0) cw_write(17'h100, 8'h01);
@@ -590,6 +596,14 @@ module tb_l2;
                 if (win_peek16(24'h000200 + 2 * jj) !== {hdf_byte(5, 2 * jj), hdf_byte(5, 2 * jj + 1)}) bad3 = bad3 + 1;
             $display("IDE: %0d mailbox reads, first words %04x %04x", hdf_reads, win_peek16(24'h200), win_peek16(24'h202));
             check(bad3 == 0, "the four words read from the IDE data port are LBA 5's first bytes");
+            if (IDE2) begin
+                check(win_peek16(24'h00010A) === 16'hD15E, "the ROM read a sector from HD2 through channel 1 (PIO, DRQ seen)");
+                bad3 = 0;
+                for (jj = 0; jj < 4; jj = jj + 1)
+                    if (win_peek16(24'h000210 + 2 * jj) !== {hdf_byte(1034, 2 * jj), hdf_byte(1034, 2 * jj + 1)}) bad3 = bad3 + 1;
+                $display("IDE2: first words %04x %04x", win_peek16(24'h210), win_peek16(24'h212));
+                check(bad3 == 0, "the four words read from channel 1's data port are HD2's LBA 34 (its own geometry), not HD0's 130");
+            end
         end
         // keyboard: A key (col 1 row 2 = index 10) down and up
         keys[10] = 1'b1;

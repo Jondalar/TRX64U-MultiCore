@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design not written yet.
+**Status:** IN PROGRESS (2026-12-11), asked by Alex for 0.3.2; built on branch `t295-amiga-hd2`, board steps open.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's
@@ -13,27 +13,89 @@ otherwise a gateware extension. A normal SCSI can do more than 2."
 
 ## §1 The problem
 
-Read from the code on 2026-12-11 (to be completed):
+Read from the code on 2026-12-11 (no comment taken as evidence).
 
-- The bus is Gayle's IDE, not SCSI: two channels (`ide0`, `ide1` in `cores/amiga/rtl/src/minimig-aga/gayle.v`), each with master and
-  slave (`present[1:0]` in `ide.v`). Gayle can take four drives.
-- The TRX glue wires two: `amiga_regs.v` has `hdf_present[1:0]`, `hdf_size0`, `hdf_size1` (mount registers at `R_AM_HDF_MOUNT` and
-  `+8`); `amiga_sdc.v` has six slots (four ADF, two HDF); `gateware.toml` block `am_hdf` has `count = 2`; the app lists HD0 and HD1.
-- So a third disk is a gateware extension of the glue (a third mount and size register, a seventh slot, its IDE place), the app row
-  HD2, in both cores (`amiga`, `amiga1200`): two Vivado builds.
+**What the glue wires.** Gayle (`cores/amiga/rtl/src/minimig-aga/gayle.v`) has two `ide` instances (`ide0`, `ide1`), each with
+`present[1:0]` = master and slave (`ide.v`): four places. `port_num = addr[12]` picks the channel on the bus (byte address bit 12:
+channel 0 at `$DA0000`, channel 1 at `$DA1000`); the management side (`ide_address[4]`, `ide_req[5:3]`, `ide_readdata`) is the
+channel's too. NanoMig's own IDE engine (`cores/amiga/rtl/src/nanomig.v`, section IDE) drives that management side, and it
+serves **channel 0 only**: `ide_address = {1'b0, ...}`, requests are looked at as `ide_request[2:0]`, `ide_present` is two bits,
+`ide_config_data` configures channel 0 (master nibble `ide_drv_state[0]`, slave nibble `[1]`), `DRIVES = 2`. `ide_request[5:3]`
+(channel 1) is never read, `ide1` never gets a management write, so its `present` stays 0.
 
-## §2 Scenarios — what proves it is solved
+**So HD0 and HD1 are channel 0, master and slave** (`ide_drv = ide_readdata[4]`, presence check `ide_present[ide_drv]`, drive
+state index = `ide_drv`), not two channels. (T97's note "channel 1 is HD1" is wrong; the code is the evidence.) The two places
+left are the slave and master of channel 1; HD2 takes **channel 1, master**.
 
-(to write)
+**The path from a mount to a sector.** The application writes `hdf_size` and `hdf_mount` (`amiga_regs.v` `R_AM_HDF_MOUNT` +0 and
++8, size +4 and +12); `amiga_sdc.v` announces drive slot 4 + d (`sdc_img_mounted[4+d]`, `sdc_img_size`); NanoMig reads sector 0 of the
+image through the mailbox, parses the RDB (`RDSK`, cylinders, heads, sectors) and sets the drive state to PRESENT; a change of
+`ide_present` makes the engine write `ide_config_data` into the management register 6 of the channel (`ide.v` `present`); the
+Amiga's `scsi.device` then sees the drive, commands arrive as `request == 3'b100` and the engine reads the task file, runs
+READ/WRITE through `sdc_rd[4+d]`/`sdc_wr[4+d]` (the slot index = the drive's state index), `amiga_sdc` turns that into a mailbox
+request (`mb_req_drv` = 1 bit = slot - 4), the application serves 512 bytes through the staging sector at `0xC80000`.
+`ide_cfg` 0x21 (`reset_writes` in `amiga.cc`) only has `ide_config[0]` = `ide_ena` (Gayle on) and `[5]` = no fast IDE; it
+does not select drives.
+
+**What a third drive needs, by file:**
+
+| file | HD0/HD1 today | HD2 |
+|---|---|---|
+| `amiga_regs.v` (A500; A1200 own copy) | `hdf_present[1:0]`, `hdf_mount_tgl[1:0]`, `hdf_size0/1`; MOUNT `0x180`/`0x188`, SIZE `0x184`/`0x18C`; `MBOX_STATUS` b2 = drive | `[2:0]`, `hdf_size2`; MOUNT `0x190`, SIZE `0x194..0x197`; the drive is 2 bits: b3 = b1 of the drive |
+| `amiga_core.v` (both) | sync of the mount registers into `sys_clk` (`hdfp_b`, `hdft_b`, `h0_b`, `h1_b`) | `[2:0]`, `h2_b`; `mb_drv` 2 bits |
+| `amiga_sdc.v` (shared by both: the A1200 copy is byte-identical) | six slots, `mnt_pend` 6 bits, `sdc_rd[5:0]`, `mb_req_drv` 1 bit | seven slots (HDF slot 6), `mnt_pend` 7 bits, `sdc_rd[6:0]`, `mb_req_drv` 2 bits |
+| `nanomig.v` (A500 `rtl/src`; A1200 own copy with a recorded diff) | engine of channel 0 | the engine learns channel 1: `ide_ch`, requests `[5:3]`, per channel presence/config, drive index `ide_idx` (HD0 = 0, HD1 = 1, HD2 = 2), `DRIVES = 3`, `ide_sdc_rd/wr` 3 bits (`sdc_rd[6]`) |
+| `gateware.toml` (both) | `am_hdf` / `hdf`: `count = 2`, size `0x10` | `count = 3`, size `0x18` |
+| `coreapp/src/sectors.{h,cc}`, `descrec.cc`, `tools/descrec.py` | `SEC_UNITS_MAX 2`, unit = `(status >> 2) & 1` | `SEC_UNITS_MAX 3`; the unit is bits 3:2 of the status when the core has more than 2 units (every other core has `nunits <= 2` and keeps b2 only, its b3 may be a tag) |
+| `amiga.cc` / `amiga1200.cc`, `desc.toml` (both) | rows, tasks and actions of HD0, HD1 | the same for HD2; `nunits = 3`; `.hdf` file type gets a third action |
+
+**Two things the reading found that bear on the design.**
+1. The engine uses `heads[0]` and `sectors[0]` (HD0's geometry) to step to the next sector of a multi-sector read (`IDE_EXEC_SEND_PAYLOAD`)
+   whatever the drive; the other paths use `[ide_drv]`. With a third drive of its own geometry this is wrong for every drive but HD0; the change
+   indexes all of them by the engine's drive index.
+2. `ide1` is already instantiated (and `trx_tdp16` x 2 = 4 RAMB36 with it). Its management side was never written, so synthesis can remove
+   it; with HD2 it stays: +4 RAMB36 and about 300 LUT per core (yosys figure of T97 5.11: `ide` = 343 LUT, 4 RAMB36E1), which the pipeline's
+   utilisation report has to confirm.
+
+**What the code cannot say.** Whether the Kickstart's `scsi.device` probes channel 1 (`$DA1000`): that is the ROM's code, not in this
+repository. The stock Gayle driver of Kickstart 3.1 knows one channel with master and slave. A board step (S6/S7) shows it.
+
+## §2 Scenarios, what proves each one
+
+| # | Scenario | Proof |
+|---|---|---|
+| S1 | TOML A matches the RTL: `am_hdf` / `hdf` three units, size 0x18 (A500 and A1200) | `python3 tools/toml_a_list.py check amiga`, `check amiga1200`; `tools/toml_a_gen.py check` (the generated constants); lint `ci/lint.sh core:amiga`, `core:amiga1200` |
+| S2 | The sector service announces HD2 (slot 6, with its size in bytes and in sectors) and serves its mailbox requests (read and write, drive field 2) | `cores/amiga/sim/run_sdc.sh` (`tb_sdc.sv` extended with HD2, both size units, A500 and A1200 copy) |
+| S3 | The A1200's copies are the shared files plus their recorded diffs | `sh cores/amiga1200/tools/check_wrapper_fork.sh` |
+| S4 | Both RTLs parse and elaborate | yosys/verilator over the changed files (`verilator --lint-only` of `amiga_sdc`, `amiga_regs`; yosys `read_verilog -sv` `hierarchy` of `nanomig.v`) |
+| S5 | The engine serves channel 1: a bench of `nanomig.v`'s IDE side (a task file written to `ide1`, `request` 100, `sdc_rd[6]`, identify data with HD2's geometry, config word of channel 1) | a bench if one can be built from `tb_ideal.sv`/`gayle`; else named board step |
+| S6 | The app lists HD2 beside HD0 and HD1: row, `Eject HD2`, `Mount folder as HD2`, `Mount HD2` for an `.hdf` | unit tests `amiga_desc`, `amiga_media_mounts`, `amiga_sectors`, `amiga_media_writeback`, `amiga_uiapp` of both cores (the ones that name HD0/HD1), `sectors` unit of `coreapp` (3 units, unit from bits 3:2) |
+| S7 | The F1 drive rows with HD2 | `tools/menusim/run.sh` if it covers the core; else the ue2emu pictures of the existing tests |
+| S8 | Board A500: an `.hdf` mounted as HD2, Workbench shows a third volume; HD0 and HD1 still work | **board step, coordinator** |
+| S9 | Board A1200: the same | **board step, coordinator** |
+| S10 | Board: a folder mounted as HD2; a file copied by FTP into the folder is visible on the Amiga (after the folder's fold-back) | **board step, coordinator** |
+| S11 | Board: a copy from HD0 to HD2 (two channels in use at once through the one engine) finishes and compares equal | **board step, coordinator** |
 
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11): built for 0.3.2.** Asked: "Does #289 go into 0.3.2?" (after the reading above). Alex (translated): "Yes please."
+- **D2 (proposal, built): the place is channel 1, master.** The only free places are channel 1's; HD2 is `ide_drv_state[2]`, slot 6, engine
+  drive index 2.
+- **D3 (proposal, built): registers keep the stride 8.** HD2: MOUNT `0x190`, SIZE `0x194`. `MBOX_STATUS` gets the drive in b3:b2 (b2 stays the
+  low bit: HD0/HD1 read as before).
+- **D4 (proposal, built): one engine, channel by `ide_ch`.** The engine stays a single state machine (no second copy of its registers):
+  a command or continuation request of channel 0 or 1 sets `ide_ch`, which drives `ide_address[4]` for the whole transaction; presence/config
+  is written per channel, one channel after the other, with `ide_busy` held. Limit: the two channels do not run a command each at the same
+  time (the engine's task-file copy is single): a request of the other channel waits until the engine is idle; a multi-sector transfer that is
+  between two blocks on one channel while the other channel's command is taken is not protected (S11).
+- **D5 (proposal, built): the unit field of the mailbox status is bits 3:2 when `nunits > 2`, b2 only otherwise.** `done_tag_mask` cores keep
+  their b3 as it is.
 
 ## §4 Deliberately out
 
-(to decide with Alex)
+Nothing is out by decision so far. Not built here, left as a consequence for Alex to decide: a fourth place (channel 1 slave) would take the same
+steps again (registers `0x198`, slot 7 = `sdc_rd[7]`, a third bit of the drive).
 
 ## §5 Building
 
-(empty)
+(see the history below)

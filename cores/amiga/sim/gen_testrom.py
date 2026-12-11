@@ -217,7 +217,7 @@ if MODE == 'disk':
     w(0x0800); w(1)                    # btst #1,d0   (DSKBLK)
     w(0x67F4)                          # beq.s pl
     move_w_abs(0xD15C, 0x106)
-if MODE == 'ide':
+if MODE in ('ide', 'ide2'):
     # wait ~90 ms (the RDB is parsed through the mailbox meanwhile), then READ SECTORS cyl 0 head 0 sector 6 (= LBA 5) by PIO
     w(0x303C); w(0xFFFF)               # move.w #$FFFF,d0
     w(0x51C8); w(0xFFFE)               # dbra d0,*
@@ -234,6 +234,22 @@ if MODE == 'ide':
     for _ in range(4):
         w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
     move_w_abs(0xD15D, 0x108)
+if MODE == 'ide2':
+    # T295: the same through Gayle's second channel ($DA1000, HD2 = channel 1 master): cylinder 1, head 0, sector 3 (HD2's geometry in the bench's RDB is
+    # 48 cylinders, 2 heads, 16 sectors: LBA (1 * 2 + 0) * 16 + 2 = 34; with HD0's geometry it would be 130), four words to $210, flag $D15E at $10A
+    move_b_abs(0xA0, 0xDA1018)         # drive 0 of the channel, head 0
+    move_b_abs(0x01, 0xDA1010)         # cylinder low
+    move_b_abs(0x00, 0xDA1014)         # cylinder high
+    move_b_abs(0x03, 0xDA100C)         # sector 3
+    move_b_abs(0x01, 0xDA1008)         # sector count 1
+    move_b_abs(0x20, 0xDA101C)         # READ SECTORS
+    w(0x1039); l(0xDA101C)             # move.b status,d0
+    w(0x0800); w(3)                    # btst #3,d0   (DRQ)
+    w(0x67F4)                          # beq.s back to the move.b
+    w(0x207C); l(0x210)                # movea.l #$210,a0
+    for _ in range(4):
+        w(0x30F9); l(0xDA1000)         # move.w $DA1000,(a0)+
+    move_w_abs(0xD15E, 0x10A)
 # bitplane at $2000: 40 bytes x 256 lines of stripes
 w(0x207C); l(0x2000)                   # movea.l #$2000,a0
 w(0x303C); w(256 * 20 - 1)             # move.w #n,d0
