@@ -316,6 +316,7 @@ static bool g_homelist;
 static uint32_t g_rowh[UI_ROWS_MAX];               // per kept row: what it shows (text, selection, dim), to retext only the ones that moved
 static uint32_t g_shape;                           // the pane's structure: title, status, row count, window size, row kinds
 static uint32_t g_cheap;                           // selection moves served without rebuilding the pane
+static uint32_t g_page_seen;                              // T296: the page (+ / -) the window has taken the first of
 static int g_first, g_last_area = -1, g_last_tab = -1;   // the list window, read by list_signature()
 
 // T262 D4: the page of a `list` node keeps its row objects: a key writes the rows and the side panel in place instead of building the page again (a build of it was ~365,000 px,
@@ -377,11 +378,19 @@ static TrxWindow list_window(MenuCtl &m, int *room_out)
     }
     *room_out = room;
     int first = (g_last_area != m.area() || g_last_tab != m.tab()) ? m.first_hint() : g_first;     // T187 rule 5: a tab comes back with the window it had
+    if (m.page_rev() != g_page_seen) {                              // T296: a page asked for its first row
+        g_page_seen = m.page_rev();
+        g_first = first = m.page_first();
+    }
     TrxWindow w = trx_window_h(m.rows(), m.selected(), first, room, list_row_h, &m);
     while (w.count > 1 && m.title_row(w.first + w.count - 1)) {         // T187 rule 3: a heading is never the last line of a window (an information line is a row: it ends one)
         w.count--;
     }
     m.note_first(w.first);
+    m.set_page_rows(w.count);                                        // T296: a page is the rows this window shows (the Library's flat list too: its window starts where it was left)
+    if (m.browsing()) {
+        m.note_scroll(w.first);
+    }
     return w;
 }
 
@@ -651,8 +660,13 @@ static TrxWindow listv_window(MenuCtl &m)
     const TrxTheme &t = trx_theme();
     int rows = (listv_card_h(m) - 2 * t.space_sm) / trx_status_row_h();
     int first = (g_last_area != m.area() || g_last_tab != m.tab()) ? m.first_hint() : g_first;
+    if (m.page_rev() != g_page_seen) {
+        g_page_seen = m.page_rev();
+        g_first = first = m.page_first();
+    }
     TrxWindow w = trx_window(m.rows(), m.selected(), first, rows < 1 ? 1 : rows);
     m.note_first(w.first);
+    m.set_page_rows(w.count);                                        // T296: a page is the rows the window shows
     return w;
 }
 
@@ -857,7 +871,9 @@ void ui_menu_render(MenuCtl &m)
     const TrxTheme &t = trx_theme();
     build_route(m);
 
-    if (!screens_wanted(m) && !m.is_home()) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
+    if (m.is_home()) {
+        m.note_paged(false);                                        // T296: Home has no list: the bare + and - are the volume there and its foot names no paging
+    } else if (!screens_wanted(m)) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
         int room0;
         TrxWindow w0 = m.list_view() ? listv_window(m) : list_window(m, &room0);
         m.note_paged(w0.count < m.rows());

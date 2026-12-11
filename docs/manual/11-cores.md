@@ -83,7 +83,14 @@ A high-resolution mouse (1000 DPI and more) that moves the pointer too far wants
 11.1.13 **Configs.** `Save as config...` (F1 Home) asks for a name and writes `<core folder>/configs/<name>.cfg`: a full copy of the settings and one line for each mounted medium. `Load config...` lists them (the row shows how many are saved) and applies one. A set of media made before the configs (`<core folder>/media/<name>.mnt`) is listed as a config. The host's boot menu lists the configs of a core too.
 
 11.1.14 **Hotkeys and volume.** The row `Hotkeys` on **F7** (App; its value names the modifier) opens the page `Hotkeys`: a `Modifier` (`Off` and seven key pairs: `CTRL`, `C=`, `C= + CTRL`, `C= + L SHIFT`, `C= + RUN/STOP`, `CTRL + L SHIFT`, `CTRL + RUN/STOP`) and six keys, each of which runs its action while the machine runs, with the modifier held: `Menu open / close`, `Volume up`, `Volume down`, `Reset`, `Swap joystick ports`, `Picture mode`. A core can name one more key (the C128: `Picture 40 / 80`, **CTRL** + **D**). **RETURN** on a row learns the key you press. The defaults are the modifier **CTRL** and **RESTORE** (menu), **+**, **-**, **R**, **J**, **P** in TRX64, the VIC-20, the C264, the C128, the SuperCPU, the PET, the NES, the SNES and the Neo Geo; in the Apple IIe, the Atari, the ZX Spectrum, the ZX Spectrum Next and the CPC the modifier is `C= + CTRL`; in the Amiga cores `C= + RUN/STOP`. On a USB keyboard the C64 keys read **WIN** / **CMD** (C=), **ESC** (RUN/STOP) and **F12** (RESTORE).
-In the open menu **SHIFT** + **+** makes the sound louder, **SHIFT** + **-** quieter; the host applies the gain and shows the value for a moment. In the Library the bare **+** and **-** page the list, so there the volume is on **SHIFT** only.
+In the open menu the volume is on **SHIFT** with the **+** or **-** key; the host applies the gain and shows the value for a moment. The bare **+** and **-** page every list that is longer than its window (the Library, a page of rows, the pickers, the sheet of a file's actions, the folder and file picker); **Page Down** and **Page Up** do the same. On a page where no list pages (Home, a short page) the bare **+** and **-** are the volume too. By keyboard:
+
+| Keyboard | Page down / up | Volume up / down |
+|---|---|---|
+| C64 | **+** / **-** | **SHIFT** + **+** / **SHIFT** + **-** |
+| USB | keypad **+** / keypad **-**, the key at the US **-** position (German: the key labelled sharp s) for up, **Page Down** / **Page Up** | **SHIFT** + keypad **+** / **-**, **SHIFT** + the US **=** key (German: the key labelled acute accent), **SHIFT** + the US **-** key (German: sharp s) |
+
+The USB driver has one key map (the US layout): the key labelled **+** on a German keyboard sits at the US **]** position and is neither a page key nor a volume key. **SHIFT** with **[** or **]** is not the volume. A view that needs **+** and **-** for itself (an application screen, a core's own key table) takes them before the paging.
 
 ![The Hotkeys page of the Amiga 1200: Modifier, Menu open / close, Volume up, Volume down, Reset, Swap joystick ports, Picture mode](img/core-hotkeys-a1200.png)
 

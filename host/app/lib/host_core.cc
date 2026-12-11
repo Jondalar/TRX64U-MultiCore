@@ -1,6 +1,7 @@
 // The host application's headless core: the key map, the intents' names and the generated legends (host_core.h).
 #include "host_core.h"
 #include "keyboard.h"
+#include "listwin.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
@@ -29,6 +30,12 @@ int hc_act_by_name(const char *name)
             return i;
         }
     }
+    if (!strcmp(name, "menu.page_down") || !strcmp(name, "browse.page_down")) {         // T296: the names the per-view page actions were published under
+        return HCA_LIST_PAGE_DOWN;
+    }
+    if (!strcmp(name, "menu.page_up") || !strcmp(name, "browse.page_up")) {
+        return HCA_LIST_PAGE_UP;
+    }
     return HCA_NONE;
 }
 
@@ -46,23 +53,25 @@ static const HcKey KEYMAP[] = {
     K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
+    // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
+    K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
-    K(HCX_MENU, KEY_RIGHT, CONFIG_LIST), K(HCX_MENU, '+', MENU_PAGE_DOWN), K(HCX_MENU, '-', MENU_PAGE_UP), K(HCX_MENU, KEY_PAGEDOWN, MENU_PAGE_DOWN), K(HCX_MENU, KEY_PAGEUP, MENU_PAGE_UP),
+    K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
     // the config overlay (T198): UP/DOWN pick, RETURN start, LEFT/ESC close, A auto, R rename, DEL delete (twice)
     K(HCX_CFG, KEY_UP, CURSOR_UP), K(HCX_CFG, KEY_DOWN, CURSOR_DOWN), K(HCX_CFG, KEY_RETURN, CONFIG_START), K(HCX_CFG, KEY_LEFT, BACK), K(HCX_CFG, KEY_ESCAPE, BACK),
     K(HCX_CFG, KEY_BREAK, BACK), LET(HCX_CFG, 'a', CONFIG_DEFAULT), LET(HCX_CFG, 'r', CONFIG_RENAME), K(HCX_CFG, KEY_DELETE, CONFIG_DELETE), K(HCX_CFG, KEY_BACK, CONFIG_DELETE),
     // F3
-    K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE, '-', BROWSE_PAGE_UP), K(HCX_BROWSE, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE, KEY_RETURN, BROWSE_OPEN), K(HCX_BROWSE, KEY_DELETE, BROWSE_DELETE), K(HCX_BROWSE, KEY_BACK, BROWSE_DELETE),
     LET(HCX_BROWSE, 'c', BROWSE_COPY), LET(HCX_BROWSE, 'm', BROWSE_MOVE), LET(HCX_BROWSE, 'a', BROWSE_ADD), LET(HCX_BROWSE, 'p', BROWSE_CONVERT),
     LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'z', BROWSE_UNZIP), LET(HCX_BROWSE, 's', BROWSE_START),
     // F3, the target pick of a copy or move
-    K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE_PICK, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE_PICK, '-', BROWSE_PAGE_UP), K(HCX_BROWSE_PICK, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE_PICK, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
     K(HCX_BROWSE_PICK, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_PICK, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, the pick of a .cfw/.ue2 to look into
-    K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE_INSPECT, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE_INSPECT, '-', BROWSE_PAGE_UP), K(HCX_BROWSE_INSPECT, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE_INSPECT, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_INSPECT, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_INSPECT, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_INSPECT, KEY_RETURN, BROWSE_OPEN),
     K(HCX_BROWSE_INSPECT, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_INSPECT, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, "replace the file that is there?": RETURN says yes, every other key no
@@ -115,6 +124,16 @@ static int find_in(int ctx, int key)
     return HCA_NONE;
 }
 
+// The contexts that show a list. The Cores and ROMs questions, the replace questions and the colour test are not lists; the list's own page keys are the default's, not a row per context.
+bool hc_ctx_is_list(int ctx)
+{
+    switch (ctx) {
+    case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
+        return true;
+    }
+    return false;
+}
+
 int hc_resolve(int ctx, int key)
 {
     if (ctx != HCX_PICTURE) {
@@ -123,13 +142,14 @@ int hc_resolve(int ctx, int key)
             return a;
         }
     }
-    return find_in(ctx, key);
+    int a = find_in(ctx, key);
+    return a == HCA_NONE && hc_ctx_is_list(ctx) ? find_in(HCX_LIST, key) : a;
 }
 
 bool hc_act_in_ctx(int ctx, int act)
 {
     for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL)) {
+        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
             return true;
         }
     }
@@ -150,6 +170,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "ESC"); return;
     case KEY_DELETE: case KEY_BACK: snprintf(out, cap, "DEL"); return;
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
+    case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
+    case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
@@ -168,10 +190,10 @@ static void name_of(int key, char *out, int cap)
 void hc_key_name(int ctx, int act, char *out, int cap)
 {
     out[0] = 0;
-    for (int pass = 0; pass < 2 && !out[0]; pass++) {
-        int want = pass == 0 ? ctx : HCX_GLOBAL;
+    for (int pass = 0; pass < (hc_ctx_is_list(ctx) ? 3 : 2) && !out[0]; pass++) {
+        int want = pass == 0 ? ctx : pass == 1 ? HCX_GLOBAL : HCX_LIST;          // T296: the default list keys name the list's page intents in the legends
         for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-            if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY) {
+            if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY && (want != HCX_LIST || find_in(ctx, KEYMAP[i].key) == HCA_NONE)) {      // a default key the view takes for itself does not name the default
                 name_of(KEYMAP[i].key, out, cap);
                 break;
             }
@@ -297,6 +319,15 @@ const char *hc_foot(int foot)
         foot_done[foot] = true;
     }
     return foot_buf[foot];
+}
+
+const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
+{
+    char dn[16], up[16];
+    hc_key_name(ctx, HCA_LIST_PAGE_DOWN, dn, sizeof(dn));
+    hc_key_name(ctx, HCA_LIST_PAGE_UP, up, sizeof(up));
+    snprintf(buf, cap, "%s    %s/%s page", base, dn, up);
+    return buf;
 }
 
 const char *hc_foot_of_view(int view)

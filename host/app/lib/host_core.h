@@ -34,7 +34,8 @@ enum HcCtx {
     HCX_COLORS,            // the colour test
     HCX_CFG,               // T198: the config overlay over F1 or F3
     HCX_N,
-    HCX_GLOBAL = HCX_N     // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE)
+    HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE)
+    HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
 };
 
 // ---- the intents -------------------------------------------------------------------------------------------------------------------------
@@ -44,10 +45,10 @@ enum HcCtx {
     X(NONE, "") \
     X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
-    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(MENU_PAGE_DOWN, "menu.page_down") X(MENU_PAGE_UP, "menu.page_up") X(BACK, "back") \
+    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
-    X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") X(BROWSE_PAGE_DOWN, "browse.page_down") X(BROWSE_PAGE_UP, "browse.page_up") \
+    X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
     X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
@@ -87,6 +88,8 @@ struct HcKey {
 const HcKey *hc_keymap(int *n);
 // The intent a key takes in a context: the global entries first (not in HCX_PICTURE), then the context's own, the first match wins; HCA_NONE when there is none.
 int hc_resolve(int ctx, int key);
+// T296: a context whose screen shows a list (a page of rows, a window of rows, the Cores and ROMs lines): + / - and Page Down / Page Up page it unless the context's own entry takes the key.
+bool hc_ctx_is_list(int ctx);
 // Is `act` bound to some key in `ctx` (or globally)? An intent that no key reaches there does nothing there.
 bool hc_act_in_ctx(int ctx, int act);
 // The intent "back" is whatever the escape key does on the page: HCA_NONE when it does nothing there.
@@ -104,6 +107,8 @@ enum HcFoot {
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
+// T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
+const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
 // The footer of a view of the navigation (V_MENU .. V_SET as 0..4).
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.
