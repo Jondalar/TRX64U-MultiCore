@@ -33,6 +33,10 @@ like to 'split' the wizard").
   `System Mode` (default `PAL`, e.g. C128 and SuperCPU, manual 11.14.2, 11.20.2). Asked: when the screen names no 50 Hz mode, the
   wizard says so and offers to set `System Mode` to `PAL-60` in every core that has it; or no picture step. Alex (translated): "Yes."
 
+- **D3 (Alex, 2026-12-11): the flow is data, a TOML file.** Alex (translated): "I would like it best 'scriptable' by a config item
+  (wizardFlow.toml or so)." The host runs the steps a TOML file lists; the steps and their options are written there, not in code.
+  Flow, step types and options are discussed after the scope round, with a picture.
+
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
