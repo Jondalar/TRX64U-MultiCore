@@ -21,12 +21,11 @@ port 1) from the power-on until the menu shows (4.7.3).
 | **F7** | Network | 7 |
 | **F8** (**SHIFT** + **F7**) | Settings | 8 |
 
-3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick (`USB`) and an SD card (`SD`) are present, the host
-contract (`contract`), the key of the host bitstream (`host <key>`) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
+3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick (`USB`) and an SD card (`SD`) are present, the version of the host bitstream (`host <version>`, a test build adds its key) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
 
 ![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
 
-*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: direct boot starts it at power-on. The header chips (here from the emulator, which has no version stamp and no host key: `app` shows no text, `host` is absent) are explained in 3.2.3.*
+*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
 
 ## 3.3 Add a core
 
@@ -43,12 +42,11 @@ entries.
 3.3.3 The host refuses a bundle that is built for another host contract or routed against another host. The note line says why (5.4.5).
 The file cannot be added. Use the `.cor` files of the release that you installed.
 
-## 3.4 Set the default and the delay
+## 3.4 Set the default and the boot behaviour
 
 3.4.1 Press **F5**. Select the entry that should start by itself. Press **A** (6.2).
 
-3.4.2 To start the default without the menu at power-on, keep direct boot `on` (8.2). To show the menu first and start the default after a
-countdown, set direct boot `off` and the autostart on (8.3).
+3.4.2 To start the default at power-on, keep the boot behaviour `Auto` (8.2). To start the core you started last, set `Last`. To get the menu at every power-on, set `Menu`. Nothing starts from the menu by itself.
 
 ## 3.5 Start a core
 

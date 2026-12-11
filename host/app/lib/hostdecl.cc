@@ -32,9 +32,8 @@ const HAction ACTIONS[] = {
     KEYS("web.start", "Start (web page)", -1, "entry", HAF_ROW | HAF_FLOW, 0, -1, "the T106 page's start: as Start, with no question"),
     KEYS("web.default", "Make auto (web page)", -1, "entry", HAF_ROW, 0, -1, "the T106 page's default"),
     KEYS("web.video", "Picture (web page)", -1, 0, 0, 0, -1, "the T106 page's picture: the argument is the mode"),
-    KEYS("web.countdown", "Countdown (web page)", -1, 0, 0, 0, -1, "the T106 page's countdown: the argument is the seconds, 0 is off"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
-    KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row is the plain start)"),
+    KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
     KEYS("config.rename", "Rename the config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field"),
     KEYS("config.delete", "Delete the config", -1, 0, HAF_DESTRUCTIVE | HAF_FLOW, "Delete this config?", -1, "while the config list is open: the screen arms with DEL and deletes with the second DEL"),
     KEYS("config.default", "Make the auto config", -1, 0, 0, 0, -1, "while the config list is open: marks the config under the cursor as the entry's auto config, again clears it"),
@@ -66,10 +65,7 @@ const HAction ACTIONS[] = {
     KEYS("browse.pick_cancel", "Cancel the pick", HVW_BROWSE, 0, 0, 0, -1, "copy / move target pick, firmware inspection pick"),
     ACT("browse.pick_here", "Use this folder", HA_FIELD, HVW_BROWSE, 0, "pick.here", 1, HAF_FLOW, 0, HMODE_PICK, "the folder the browser shows is the target of the copy or move"),
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
-    FIELD("set.direct", "Direct boot", HVW_SET, "settings.direct", 1, 0, "toggles"),
-    FIELD("set.auto", "Autostart from the menu", HVW_SET, "settings.auto", 1, 0, "toggles; only with direct boot off"),
-    FIELD("set.secs_up", "Autostart delay +1 s", HVW_SET, "settings.secs", 1, 0, "autostart on"),
-    FIELD("set.secs_down", "Autostart delay -1 s", HVW_SET, "settings.secs", -1, 0, "autostart on"),
+    FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.hdmi_prev", "Picture: previous mode", HVW_SET, "settings.hdmi", -1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.av", "Analogue out: next", HVW_SET, "settings.av", 1, 0, "Off, RGB, S-Video; the A/V port"),
@@ -98,9 +94,7 @@ const HAction ACTIONS[] = {
 
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------
 const HItem ITEMS[] = {
-    { "settings", "direct", HI_TOGGLE, "Direct boot", "settings.direct", "set.direct", 0 },
-    { "settings", "auto", HI_TOGGLE, "Autostart from menu", "settings.auto", "set.auto", 0 },
-    { "settings", "secs", HI_VALUE, "Autostart delay", "settings.secs", "set.secs_up", 0 },
+    { "settings", "boot", HI_CHOICE, "Boot behaviour", "settings.boot", "set.boot", 0 },
     { "settings", "hdmi", HI_CHOICE, "Picture", "settings.hdmi", "set.hdmi_next", 0 },
     { "settings", "av", HI_CHOICE, "Analogue out", "settings.av", "set.av", 0 },
     { "settings", "avcol", HI_CHOICE, "A/V colour", "settings.avcol", "set.avcol", 0 },

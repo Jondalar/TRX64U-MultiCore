@@ -11,7 +11,9 @@
 #include "fileops.h"
 
 #define CM_PATH 120
-#define CM_CORES 24
+#define CM_CORES 64
+#define CM_DIR 256            // entries read of a medium's cores/ folder (a core is a .cor, a folder, often a .cfg and an icon)
+#define CM_SUB 64             // entries read of any folder below it
 #define CM_ORPHANS 80
 #define CM_DUPS 16
 #define CM_FILES 160          // ROM files looked at for duplicates
@@ -95,12 +97,14 @@ struct CmDup {
 
 struct CmReport {
     int ncores, norph, ndups;
+    int cores_found;          // the .cor files the folders hold (ncores of them are read: CM_CORES at most)
     CmCore core[CM_CORES];
     CmOrphan orph[CM_ORPHANS];
     CmDup dup[CM_DUPS];
     int ndelete;              // deletable entries
     uint64_t delete_bytes;
     bool truncated;           // a list was longer than the report holds
+    bool incomplete;          // a folder or the core list was not read to its end: nothing is offered for deletion
 };
 
 // Reads every medium's cores/ folder (not /Flash: Gideon's firmware keeps its ROMs there). Fills *rep. False when CmFs::progress ended it (*rep is then partial: not to be shown).

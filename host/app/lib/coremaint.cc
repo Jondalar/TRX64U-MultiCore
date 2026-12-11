@@ -241,8 +241,20 @@ struct Cand {                    // a ROM file looked at for duplicates
 };
 static Cand cand[CM_FILES];
 static int ncand;
-static CmEntry le[3][64];        // listings: [0] the cores folder, [1] a folder in it, [2] one below
-static CmEntry lroms[64];
+static CmEntry le0[CM_DIR];      // the listing of a medium's cores folder
+static CmEntry le2[CM_SUB];      // a folder below it
+static CmEntry lroms[CM_SUB];
+static bool g_cut;               // a listing filled its buffer: the folder may hold more than was read
+
+// Every listing of the scan goes through here: a full buffer means the rest of the folder was not read.
+static int lst(CmFs &list, const char *dir, CmEntry *out, int max)
+{
+    int n = list.list(dir, out, max);
+    if (n >= max) {
+        g_cut = true;
+    }
+    return n;
+}
 
 static bool sha_of(FoFs &fs, const char *path, uint8_t out[32])
 {
@@ -299,13 +311,14 @@ static CmOrphan *add_orphan(CmReport *rep, const char *path, int kind, bool dir,
 // that holds such a file stays too. Returns true when something in it is kept.
 static bool orphan_folder(CmFs &list, CmReport *rep, const char *path, int depth, bool in_saves)
 {
-    static CmEntry sub[3][64];
+    static CmEntry sub[3][CM_SUB];
     CmEntry *mine = sub[depth];
-    int n = list.list(path, le[2], 64);
-    if (n < 0) {
+    int n = lst(list, path, le2, CM_SUB);
+    if (n < 0) {                                         // a folder that is there and cannot be listed (read error, no memory): not an empty one
+        g_cut = true;
         n = 0;
     }
-    memcpy(mine, le[2], sizeof(CmEntry) * (size_t)n);
+    memcpy(mine, le2, sizeof(CmEntry) * (size_t)n);
     CmOrphan *me = add_orphan(rep, path, CMK_FOLDER, true, 0, !in_saves, in_saves ? "saves are kept" : "folder of no core");
     bool kept = false;
     for (int i = 0; i < n; i++) {
@@ -330,9 +343,12 @@ static bool orphan_folder(CmFs &list, CmReport *rep, const char *path, int depth
 // A folder of cores/ that holds a .cor of its own (the one-folder-per-core layout of T112) is a core's folder, not an orphan.
 static bool folder_has_cor(CmFs &list, const char *path)
 {
-    int n = list.list(path, le[2], 64);
+    int n = lst(list, path, le2, CM_SUB);
+    if (n < 0) {
+        g_cut = true;                                    // not read: it may hold a .cor
+    }
     for (int i = 0; i < n; i++) {
-        if (!le[2][i].dir && (ends_with(le[2][i].name, ".cor") || ends_with(le[2][i].name, ".cfw"))) {
+        if (!le2[i].dir && (ends_with(le2[i].name, ".cor") || ends_with(le2[i].name, ".cfw") || ends_with(le2[i].name, ".ue2"))) {
             return true;
         }
     }
@@ -342,20 +358,20 @@ static bool folder_has_cor(CmFs &list, const char *path)
 static void old_roms_dir(CmFs &list, CmReport *rep, const char *dir)
 {
     CmEntry *e = lroms;
-    int n = list.list(dir, e, 64);
+    int n = lst(list, dir, e, CM_SUB);
     for (int i = 0; i < n; i++) {
         if (!e[i].dir) {
             add_cand(rep, dir, e[i], true);
         }
     }
-    static CmEntry sub[64];
+    static CmEntry sub[CM_SUB];
     for (int i = 0; i < n; i++) {
         if (!e[i].dir) {
             continue;
         }
         char p[CM_PATH];
         snprintf(p, sizeof(p), "%s/%s", dir, e[i].name);
-        int m = list.list(p, sub, 64);
+        int m = lst(list, p, sub, CM_SUB);
         for (int k = 0; k < m; k++) {
             if (!sub[k].dir) {
                 add_cand(rep, p, sub[k], true);
@@ -372,21 +388,20 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
     (void)fs;
     char cores[CM_PATH];
     snprintf(cores, sizeof(cores), "/%s/cores", medium);
-    CmEntry *e = le[0];
-    int n = list.list(cores, e, 64);
+    CmEntry *e = le0;
+    int n = lst(list, cores, e, CM_DIR);
     if (n < 0) {
         return;
-    }
-    if (n == 64) {
-        rep->truncated = true;
     }
     for (int i = 0; i < n; i++) {                       // the cores first: the folders and the other files are judged against them
         if (e[i].dir || !ends_with(e[i].name, ".cor")) {
             continue;
         }
-        if (rep->ncores >= CM_CORES) {
+        rep->cores_found++;
+        if (rep->ncores >= CM_CORES) {                  // counted on, so that the page can say how many there are
             rep->truncated = true;
-            break;
+            g_cut = true;
+            continue;
         }
         if (list.progress("Reading cores", ++g_step, g_steps, e[i].name)) {
             g_stopped = true;
@@ -411,7 +426,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         }
         char dir[CM_PATH];
         snprintf(dir, sizeof(dir), "%s/%s/roms", cores, base);
-        int m = list.list(dir, lroms, 64);
+        int m = lst(list, dir, lroms, CM_SUB);
         if (m < 0) {
             m = 0;
         }
@@ -427,7 +442,7 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
             }
         }
         snprintf(dir, sizeof(dir), "%s/%s/saves", cores, base);
-        m = list.list(dir, lroms, 64);
+        m = lst(list, dir, lroms, CM_SUB);
         for (int k = 0; k < m; k++) {
             c.saves += !lroms[k].dir;
         }
@@ -456,13 +471,13 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
             }
             continue;
         }
-        if (ends_with(e[i].name, ".cor") || ends_with(e[i].name, ".cfw")) {
+        if (ends_with(e[i].name, ".cor") || ends_with(e[i].name, ".cfw") || ends_with(e[i].name, ".ue2")) {   // a firmware file is a source for P (T292 D4): never offered for deletion
             continue;
         }
         bool belongs = false;
         if (dot && (!strcasecmp(dot, ".cfg") || !strcasecmp(dot, ".icon"))) {
             for (int k = 0; k < n && !belongs; k++) {
-                belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
+                belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
                           !strncasecmp(e[k].name, e[i].name, strlen(e[i].name) - strlen(dot));
             }
         }
@@ -478,6 +493,7 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
     ncand = 0;
     g_step = g_steps = 0;
     g_stopped = false;
+    g_cut = false;
     static CmEntry media[8];
     int nm = list.list("/", media, 8);
     for (int i = 0; i < nm; i++) {                      // the steps of the first phase: one per .cor
@@ -486,9 +502,9 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         }
         char cores[CM_PATH];
         snprintf(cores, sizeof(cores), "/%s/cores", media[i].name);
-        int n = list.list(cores, le[0], 64);
+        int n = list.list(cores, le0, CM_DIR);
         for (int k = 0; k < n; k++) {
-            g_steps += !le[0][k].dir && ends_with(le[0][k].name, ".cor");
+            g_steps += !le0[k].dir && ends_with(le0[k].name, ".cor");
         }
     }
     for (int i = 0; i < nm; i++) {
@@ -563,7 +579,11 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
                        copy_in_core ? "a copy is in a core folder" : "old place, no copy in a core folder");
         }
     }
+    rep->incomplete = g_cut;
     for (int i = 0; i < rep->norph; i++) {
+        if (rep->incomplete) {                           // a folder was not read to its end: what looks like it belongs to no core may belong to one
+            rep->orph[i].deletable = false;
+        }
         if (rep->orph[i].deletable) {
             rep->ndelete++;
             rep->delete_bytes += rep->orph[i].size;

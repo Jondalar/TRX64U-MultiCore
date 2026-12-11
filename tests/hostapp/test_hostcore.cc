@@ -4,6 +4,7 @@
 //  - the table: no (context, key) twice, HC_KEY_ANY last in its context, every intent has a name and the names round-trip, every intent is bound somewhere.
 //  - resolve: the keys of each context take the intent the old on_key took (a sample per context, the corner cases of the old code).
 #include "host_core.h"
+#include "host_core_txp.h"
 #include "keyboard.h"
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +19,8 @@ extern int stub_pic_calls, stub_pic_last, stub_keep_calls, stub_protect, stub_ft
 extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
 extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
+extern bool stub_fast_arm_ok, stub_fast_cycle;
+extern int stub_fast_clear_calls, stub_bling_calls, stub_cor_origin;
 extern int stub_stage_cb_abort;
 extern int stub_av_applied, stub_avcol_applied, stub_av_core_calls;
 struct StubJump { };
@@ -28,7 +31,7 @@ static int g_fail = 0, g_pass = 0;
 
 static void legends()
 {
-    CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture    any key stops the countdown");
+    CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture");
     CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
     CHECK_S(hc_foot(HCF_NET), "C colours    V picture");
@@ -42,6 +45,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    P register patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_PATCH), "UP/DOWN select    P make patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");      // T292 P2: an application only
     CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    A auto");
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
@@ -151,9 +155,28 @@ static bool p_save(const char *text, int n)
     return true;
 }
 static void p_changed() { g_changed++; }
+static std::string g_state_disk;           // what the board's Flash:/trx/boot.state holds
+static bool g_state_present, g_state_save_ok = true;
+static int g_state_saves;
+static int p_sload(char *buf, int cap)
+{
+    if (!g_state_present) return -1;
+    int n = (int)g_state_disk.size() < cap ? (int)g_state_disk.size() : cap;
+    memcpy(buf, g_state_disk.data(), n);
+    return n;
+}
+static bool p_ssave(const char *text, int n)
+{
+    g_state_saves++;
+    if (!g_state_save_ok) return false;
+    g_state_disk.assign(text, n);
+    g_state_present = true;
+    return true;
+}
+static void state_reset() { g_state_disk.clear(); g_state_present = false; g_state_save_ok = true; g_state_saves = 0; }
 
 static const char *FIXTURE =
-    "countdown=5\nautostart_s=5\ndirect=0\ndefault=1\n"
+    "countdown=0\ndirect=0\ndefault=1\n"
     "core=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
 
 static std::string fmt(const BootCfg &c)
@@ -165,10 +188,10 @@ static std::string fmt(const BootCfg &c)
 
 static void commands()
 {
-    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0 };
+    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     BootCfg ref;
-    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); state_reset(); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
 
     // the start state: empty, not loaded, not edited; a reset loads
     hc_cfg_clear();
@@ -222,15 +245,50 @@ static void commands()
     fresh();
     bootcfg_add(&ref, "Gideon 3.15", "/SD/n.cor", "", 5, 6, 0);
     CHECK(hc_entry_add("Gideon 3.15", "/SD/n.cor", "", 5, 6, 0, "Alpha") == HCR_OK && fmt(hc_cfg()) == fmt(ref) && !strcmp(hc_cfg().e[0].name, "Alpha"));
-    // direct boot and autostart
+    // T290 D8 S18: the boot behaviour is one setting: set by value, cycled forward and back; every change is written at once; a value out of range changes nothing
     fresh();
-    ref.direct = !ref.direct;
-    CHECK(hc_direct_toggle() == HCR_OK && fmt(hc_cfg()) == fmt(ref) && hc_cfg().direct == 1);
+    CHECK(hc_cfg().boot == BOOT_MENU);
+    ref.boot = BOOT_AUTO;
+    CHECK(hc_boot_set(BOOT_AUTO) == HCR_OK && fmt(hc_cfg()) == fmt(ref) && g_disk == fmt(ref) && g_saves == 1 && hc_cfg().boot == BOOT_AUTO);
+    CHECK(hc_boot_set(7) == HCR_REFUSED && hc_boot_set(-1) == HCR_REFUSED && hc_cfg().boot == BOOT_AUTO && g_saves == 1);
+    CHECK(hc_boot_cycle(+1) == HCR_OK && hc_cfg().boot == BOOT_LAST);
+    CHECK(hc_boot_cycle(+1) == HCR_OK && hc_cfg().boot == BOOT_MENU);
+    CHECK(hc_boot_cycle(+1) == HCR_OK && hc_cfg().boot == BOOT_AUTO);                 // Auto, Last, Menu, round
+    CHECK(hc_boot_cycle(-1) == HCR_OK && hc_cfg().boot == BOOT_MENU);
+    CHECK(hc_boot_cycle(-1) == HCR_OK && hc_cfg().boot == BOOT_LAST);
+    CHECK(g_state_disk == "boot=last\n" && g_disk.find("direct=1\n") != std::string::npos && g_disk.find("boot=") == std::string::npos);
+    // boot.state is written only when its text changes (flash wear): a change of the entries or of the picture writes boot.cfg alone
+    int ss = g_state_saves;
+    CHECK(hc_entry_default(1) == HCR_OK && g_state_saves == ss);
+    CHECK(hc_boot_set(BOOT_MENU) == HCR_OK && g_state_saves == ss + 1 && g_state_disk == "boot=menu\n" && g_disk.find("direct=0\n") != std::string::npos);
+    // a save of boot.state that fails is a failed save (the change stays in memory)
+    g_state_save_ok = false;
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_SAVE_FAILED && hc_cfg().boot == BOOT_LAST);
+    g_state_save_ok = true;
+    // S19 (older core application): a core application built before T290 D8 rewrites boot.cfg through its own BootCfg and drops what it does not know; boot.state is not its file
     fresh();
-    bootcfg_autostart(&ref, false, 0);
-    CHECK(hc_autostart(false, 0) == HCR_OK && fmt(hc_cfg()) == fmt(ref) && hc_cfg().countdown == 0);
-    bootcfg_autostart(&ref, true, 99);                                        // clamped by the module
-    CHECK(hc_autostart(true, 99) == HCR_OK && fmt(hc_cfg()) == fmt(ref) && hc_cfg().countdown == BOOT_AUTOSTART_MAX);
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && hc_cfg().n == 3);
+    {
+        BootCfg app;                                                          // the core application's round trip
+        bootcfg_parse(&app, g_disk.c_str());
+        char t[BOOT_MAX * 260 + 128];
+        int tn = bootcfg_format(&app, t, sizeof(t));
+        CHECK(tn > 0);
+        g_disk.assign(t, tn);
+        g_disk += "lib_attempt=0\n";
+    }
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_LAST && hc_cfg().n == 3);
+    // no boot.state (the first start after the update, a downgrade and an upgrade): direct= decides, boot.state is written at the next change
+    state_reset();
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_AUTO && g_state_saves == 0);
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && g_state_disk == "boot=last\n");
+    // boot.state against direct=: an older host changed the row to Menu in boot.cfg (direct=0): the file wins over the state
+    g_state_disk = "boot=last\nlast=/SD/a.cor|\n"; g_state_present = true;
+    g_disk = "direct=0\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\n";
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_MENU && !strcmp(hc_cfg().last_path, "/SD/a.cor"));
     // a save that fails: the change stays in memory, the result says so (the screen shows its note)
     fresh();
     g_disk_save_ok = false;
@@ -328,7 +386,7 @@ static std::string join(const std::vector<std::string> &v)
     }
     return o;
 }
-static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_at = 0, bool key_abort = false)
+static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_at = 0, bool key_abort = false, const char *path = "/SD/a.cor")
 {
     static BootEntry be;
     g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
@@ -336,7 +394,7 @@ static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_
     g_pn = 0;
     g_abort_at = abort_at;
     g_key_abort = key_abort;
-    HcStartEntry e = { "/SD/a.cor", full, trusted ? &be : 0, verify };
+    HcStartEntry e = { path, full, trusted ? &be : 0, verify };
     HcStartOutcome oc;
     SeqRun r;
     r.jumped = false;
@@ -362,6 +420,7 @@ static void start_sequence()
     SeqRun r = run_seq(false, true, false, HC_START_MENU);
     CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|av_core|before_jump core|core_jump");
     CHECK(r.jumped && r.staged && !hc_start_running());
+    CHECK(stub_bling_calls == 1);                                      // T290 D4: the keyboard LED chain is on before a core starts
     CHECK(stub_av_core_calls == 1);                                   // T259 D33: the A/V standard goes back to the core's raster before the jump
     // ... a direct start: the held keys are the check, the swap reports nothing, no pause
     r = run_seq(false, true, false, HC_START_DIRECT);
@@ -374,6 +433,36 @@ static void start_sequence()
     CHECK(has(r.calls, "legacy_stage verify|") && !has(r.calls, "legacy_stage verify direct"));      // a firmware started once is checked
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|av_core|before_jump full|legacy_jump");
+
+    // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
+    // here when it cannot; the host writes no persistent record; a large .cor and a partial core leave no record
+    stub_fast_arm_ok = true;
+    stub_fast_cycle = true;
+    stub_fast_clear_calls = 0;
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump") && !has(r.calls, "persistent"));
+    stub_fast_cycle = false;                                          // the power cycle cannot go out: the old start
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
+    stub_fast_cycle = true;
+    r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
+    stub_fast_cycle = false;
+    r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
+    stub_fast_clear_calls = 0;
+    r = run_seq(true, false, false, HC_START_DIRECT);                  // a large .cor: no record
+    CHECK(!has(r.calls, "fast_") && stub_fast_clear_calls == 1);
+    // a .cor converted from or backed up as a stock firmware (commodore-121.cor) arms like a .cfw (T290 review of 65cb23d6c)
+    stub_cor_origin = 2;                                              // COR_ORIGIN_BACKUP
+    stub_fast_cycle = true;
+    r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "persistent"));
+    stub_fast_cycle = false;
+    stub_cor_origin = 0;
 
     // D13: the lock for a firmware, never for a partial core (menu and direct)
     for (int mode = 0; mode < 2; mode++) {
@@ -453,7 +542,7 @@ static void start_sequence()
         e.config = "";
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
         CHECK(stub_start_config.empty());
-        hc_start_config_set("Games");                      // D8: the countdown / the overlay arm it, the start takes it once
+        hc_start_config_set("Games");                      // D8: the overlay arms it, the start takes it once
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
         CHECK(stub_start_config == "Games");
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
@@ -503,49 +592,70 @@ static void entries()
     CHECK(!hc_is_full("/SD/a.cor") && hc_is_full("/SD/x.cfw"));              // a .cfw is full by its name; a .cor that cannot be opened is not
 }
 
-// ---- the countdown (T192.2-S13): it runs only when the default can be started; any input stops it; no input, it ends in the start ------------------------------
-static void countdown()
+// ---- T290 D8: what a power-on starts (S8-S12) and the record of the core started last (S10, S12) ---------------------------------------------------------------
+static void boot_behaviour()
 {
     static NoFs fs;
-    static std::vector<std::string> lines;
-    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, [](const char *l) { lines.push_back(l); }, 0 };
+    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
-    hc_cfg_reset(FIXTURE);                                                    // countdown 5, default 1
-    hc_lazy_reset();                                                          // the entries are not read yet: they start
-    hc_countdown_boot(1000);
-    hc_cd_set(false, false, 0);
-    CHECK(hc_countdown_tick(1000) == HCC_BEGAN && hc_cd_running() && !hc_cd_dead() && hc_cd_left_ms(1000) == 5000);
-    CHECK(!lines.empty() && lines.back() == "[host] countdown 5 s for Beta");
-    CHECK(hc_countdown_tick(5999) == 0 && hc_cd_running());                   // key at second 4: nothing yet
-    CHECK(hc_countdown_tick(6000) == HCC_EXPIRED && !hc_cd_running() && hc_cd_dead());      // no key: the countdown ends in the start
-    CHECK(hc_countdown_tick(9000) == 0);                                      // and it does not begin again
-    // any input stops it for good and says so once
-    hc_cd_set(false, false, 0);
-    hc_countdown_tick(1000);
-    size_t n = lines.size();
-    hc_countdown_stop();
-    CHECK(!hc_cd_running() && hc_cd_dead() && lines.size() == n + 1 && lines.back() == "[host] countdown stopped");
-    CHECK(hc_countdown_tick(7000) == 0 && !hc_cd_running());                  // after the stop it never starts
-    hc_countdown_stop();
-    CHECK(lines.size() == n + 1);                                             // nothing to stop: no second line
-    // the default's file is not there: it cannot be started, the countdown waits for the medium and gives up after BOOT_WAIT_MS
-    HcLazy z;
-    hc_lazy_reset();
-    while (hc_lazy_step(false, 0, &z)) {
-    }
-    CHECK(hc_est(1) == ES_MISSING && !hc_startable(1));
-    hc_cd_set(false, false, 0);
-    hc_countdown_boot(1000);
-    CHECK(hc_countdown_tick(1000 + HC_BOOT_WAIT_MS) == 0 && !hc_cd_running() && !hc_cd_dead());
-    CHECK(hc_countdown_tick(1001 + HC_BOOT_WAIT_MS) == HCC_GAVE_UP && hc_cd_dead());
-    // countdown 0 or no default: given up at once
-    hc_cfg_reset(FIXTURE);
-    hc_autostart(false, 0);
-    hc_cd_set(false, false, 0);
-    hc_countdown_boot(0);
-    CHECK(hc_countdown_tick(1) == HCC_GAVE_UP);
-    hc_countdown_give_up();
-    CHECK(hc_cd_dead());
+    char cfgn[CONFIG_NAME_MAX + 1];
+    static const char *TXT = "direct=1\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2|nice\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
+    auto fresh = [&](const char *t) { state_reset(); hc_cfg_reset(t); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    // S8, S9: Auto starts the default entry with its auto config; an entry with none starts plain; no default, no core
+    fresh(TXT);
+    CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !strcmp(cfgn, "nice"));
+    CHECK(!strcmp(hc_boot_wanted_config(), "nice"));
+    CHECK(hc_entry_default(0) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == 0 && !cfgn[0]);
+    // S13: Menu starts nothing
+    CHECK(hc_boot_set(BOOT_MENU) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1 && !cfgn[0]);
+    // S12: Last with nothing recorded has no core; Auto's default does not stand in for it
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
+    // S10: the start records the entry and the config it started with (also "no config": it beats the entry's auto config), written once
+    fresh(TXT);
+    CHECK(hc_boot_set(BOOT_LAST) == HCR_OK);
+    g_saves = 0; g_state_saves = 0;
+    HcStartEntry e = { "/SD/c.cor", false, 0, false, "Games" };
+    stub_stage_ok = stub_swap_ok = stub_lock_ok = true;
+    g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
+    HcStartOutcome oc;
+    g_abort_at = 0; g_pn = 0; g_key_abort = false; g_nested = false;
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 0 && g_state_saves == 1);
+    CHECK(g_state_disk == "boot=last\nlast=/SD/c.cor|Games\n" && g_disk.find("last=") == std::string::npos);
+    CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 2 && !strcmp(cfgn, "Games"));
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(g_state_saves == 1);                                                // the same core with the same config again: nothing written
+    e.path = "/SD/b.cor"; e.config = "";
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(g_state_saves == 2 && hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !cfgn[0]);   // Beta has the auto config "nice": a plain start was chosen, Last starts plain
+    e.path = "/SD/zzz.cor";
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(g_state_saves == 2 && g_saves == 0 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));         // a core that is no entry of the menu is not recorded
+    // a start that stops before the jump (key held, S10) records nothing: the staging is the first thing that can fail
+    e.path = "/SD/a.cor";
+    stub_stage_ok = false;
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    stub_stage_ok = true;
+    CHECK(g_state_saves == 2 && g_saves == 0 && !strcmp(hc_cfg().last_path, "/SD/b.cor"));
+    // "Boot safe graphics mode" is a one-off: Last records the core with its auto config, not "no config"; a rename or a delete of that config is followed
+    e.path = "/SD/b.cor"; e.config = "";
+    hc_start_safe_set(true);
+    try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+    CHECK(g_state_saves == 3 && !strcmp(hc_cfg().last_path, "/SD/b.cor") && !strcmp(hc_cfg().last_cfg, "nice") && g_saves == 0);
+    hc_last_follow("other", "x");
+    CHECK(g_state_saves == 3 && !strcmp(hc_cfg().last_cfg, "nice"));
+    hc_last_follow("nice", "nicer");
+    CHECK(g_state_saves == 4 && !strcmp(hc_cfg().last_cfg, "nicer") && g_state_disk == "boot=last\nlast=/SD/b.cor|nicer\n");
+    hc_last_follow("nicer", "");
+    CHECK(g_state_saves == 5 && !hc_cfg().last_cfg[0]);
+    // S12: the recorded core leaves the menu: Last has no core and the record stays harmless
+    CHECK(hc_entry_remove(1) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
+    // S14: the config an entry starts with when RETURN is pressed on its row is its auto config
+    fresh(TXT);
+    hc_entry_start_config(1, cfgn, sizeof(cfgn));
+    CHECK(!strcmp(cfgn, "nice"));
+    hc_entry_start_config(0, cfgn, sizeof(cfgn));
+    CHECK(!cfgn[0]);
 }
 
 int main()
@@ -556,7 +666,7 @@ int main()
     commands();
     start_sequence();
     entries();
-    countdown();
+    boot_behaviour();
     printf("test_hostcore: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
