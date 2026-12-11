@@ -8,7 +8,7 @@
 Alex, 2026-12-11, two videos of the board (translated): starting Commodore 1.2.1 after another core "totally unacceptable",
 after 1.2.1 itself still slow; "Before, this was much faster ... in the direct boot it takes 8 seconds at most".
 **Depends on:** T290 (the one-shot record and the ESP32 power cycle), T115 (the flash copy of a full bitstream).
-**Release:** not decided.
+**Release:** 0.3.2 (Alex, 2026-12-11, Q2).
 
 ---
 
@@ -65,7 +65,8 @@ control (a damaged `fullcore.bit` is found by its CRC and copied again).
 
 Open, one at a time:
 - **Q1** How many cores the flash drive keeps (P5): measured first (the largest free run of clusters, not the sum).
-- **Q2** In which release.
+- **Q2** In which release. Answered (Alex, 2026-12-11, translated, asked whether T297 goes into 0.3.2): "I did say YES, please, ICAP for
+  now": 0.3.2.
 
 ## §4 Deliberately out
 
