@@ -101,6 +101,18 @@ open(t + "/desc.bin", "wb").write(desc)
 open(t + "/libs.bin", "wb").write(C.pack_libs([(n, b) for n, _, b in libs]))
 open(t + "/libsonly.cor", "wb").write(C.pack(libs=lib1, **kw))
 open(t + "/recl.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200", "0.3.0", TC.full_bit(frames=500), app, desc=desc, libs=lib1))
+# T239.4.4 P2: the hooks records 9 (pre) and 10 (post), a layer-2 and a large .cor, and the two texts as the packer wrote them
+pre = b'[[step]]\nop = "mkdir"\npath = "data"\n'
+post = b'[[step]]\nop = "rm"\npath = "tmp"\n'
+open(t + "/pre.bin", "wb").write(pre)
+open(t + "/post.bin", "wb").write(post)
+open(t + "/hooks.cor", "wb").write(C.pack(desc=desc, libs=libs, pre=pre, post=post, **kw))
+open(t + "/hooksl.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200", "0.3.0", TC.full_bit(frames=500), app, desc=desc, libs=lib1, pre=pre, post=post))
+mh, rh = C.parse(open(t + "/hooks.cor", "rb").read())                       # L1: records 9 and 10 without "records": 1 in the manifest
+bodyh = C.rec(1, json.dumps({k: v for k, v in mh.items() if k != "records"}, sort_keys=True, separators=(",", ":")).encode())
+for k in (2, 3, 6, 7, 9, 10):
+    bodyh += C.rec(k, rh[k])
+open(t + "/hooks_norecords.cor", "wb").write(C.MAGIC + struct.pack("<I", len(bodyh)) + bodyh)
 m, r = C.parse(open(t + "/rec.cor", "rb").read())
 def rebuild(mm, drop=()):
     body = C.rec(1, json.dumps(mm, sort_keys=True, separators=(",", ":")).encode())

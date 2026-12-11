@@ -66,7 +66,7 @@ class Fat:
 
 
 def flash_volume(raw):
-    """(offset, Fat) of the /flash volume of a 16 MiB flash image: the emulator puts it at 0x400000 on a 50T (type-2 FPGA, what --board c64u makes) and at 0x580000
+    """(offset, Fat) of the /flash volume of a 16 MiB flash image: the emulator puts it at 0x400000 on a 50T (type-2 FPGA, what --caps 24E40226 makes) and at 0x580000
     on a 100T (ue2emu c64roms.rs locate_flash_disk). The volume that holds boot.cfg wins, else the first with entries (the other offset can hold what an
     older image left, so a parseable directory alone does not decide)."""
     found = []

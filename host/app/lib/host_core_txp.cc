@@ -246,7 +246,7 @@ static bool patch_base(CfwInfo &ci, int entry, TxpBit *bit, char *product, int p
     }
     const char *path = hc_cfg().e[entry].path;
     CorSource *s = hc_fs()->open(path);
-    if (!s || cfw_probe(*s, CFW_IDCODE_XC7A50T, ci) != CFW_OK) {
+    if (!s || cfw_probe(*s, cfw_host_idcode(), ci) != CFW_OK) {
         delete s;
         snprintf(w, sizeof(w), "the firmware %s cannot be read", hc_cfg().e[entry].name);
         return false;
