@@ -217,7 +217,7 @@ if MODE == 'disk':
     w(0x0800); w(1)                    # btst #1,d0   (DSKBLK)
     w(0x67F4)                          # beq.s pl
     move_w_abs(0xD15C, 0x106)
-if MODE in ('ide', 'ide2'):
+if MODE in ('ide', 'ide2', 'ide3'):
     # wait ~90 ms (the RDB is parsed through the mailbox meanwhile), then READ SECTORS cyl 0 head 0 sector 6 (= LBA 5) by PIO
     w(0x303C); w(0xFFFF)               # move.w #$FFFF,d0
     w(0x51C8); w(0xFFFE)               # dbra d0,*
@@ -234,7 +234,7 @@ if MODE in ('ide', 'ide2'):
     for _ in range(4):
         w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
     move_w_abs(0xD15D, 0x108)
-if MODE == 'ide2':
+if MODE in ('ide2', 'ide3'):
     # T295: the same through Gayle's second channel ($DA1000, HD2 = channel 1 master): cylinder 1, head 0, sector 3 (HD2's geometry in the bench's RDB is
     # 48 cylinders, 2 heads, 16 sectors: LBA (1 * 2 + 0) * 16 + 2 = 34; with HD0's geometry it would be 130), four words to $210, flag $D15E at $10A
     move_b_abs(0xA0, 0xDA1018)         # drive 0 of the channel, head 0
@@ -250,6 +250,49 @@ if MODE == 'ide2':
     for _ in range(4):
         w(0x30F9); l(0xDA1000)         # move.w $DA1000,(a0)+
     move_w_abs(0xD15E, 0x10A)
+if MODE == 'ide3':
+    # T295 review: HD0, HD1 and HD2 mounted in one burst. ide_cmd = the task file and the command of a channel; the rest polls DRQ, reads or writes the data port
+    def ide_cmd(ch, drv, head, cyl, sec, cnt, cmd):
+        b = 0xDA0000 + 0x1000 * ch
+        move_b_abs(0xA0 | (drv << 4) | head, b + 0x18)
+        move_b_abs(cyl & 0xFF, b + 0x10)
+        move_b_abs(cyl >> 8, b + 0x14)
+        move_b_abs(sec, b + 0x0C)
+        move_b_abs(cnt, b + 0x08)
+        move_b_abs(cmd, b + 0x1C)
+    def wait_drq(ch):
+        w(0x1039); l(0xDA001C + 0x1000 * ch)   # move.b status,d0
+        w(0x0800); w(3)                        # btst #3,d0
+        w(0x67F4)                              # beq.s back to the move.b
+    def read_words(ch, buf, n):
+        w(0x207C); l(buf)                      # movea.l #buf,a0
+        w(0x303C); w(n - 1)                    # move.w #n-1,d0
+        lp = len(code)
+        w(0x30F9); l(0xDA0000 + 0x1000 * ch)   # move.w port,(a0)+
+        w(0x51C8); w((lp - len(code)) & 0xFFFF)
+    def write_words(ch, base):
+        w(0x323C); w(base)                     # move.w #base,d1
+        w(0x303C); w(255)
+        lp = len(code)
+        w(0x33C1); l(0xDA0000 + 0x1000 * ch)   # move.w d1,port
+        w(0x5241)                              # addq.w #1,d1
+        w(0x51C8); w((lp - len(code)) & 0xFFFF)
+    def delay():
+        w(0x303C); w(0x3FFF); w(0x51C8); w(0xFFFE)
+    # HD1 (channel 0, drive 1): cylinder 1, head 1, sector 2, one sector, four words to $220, flag $D15F at $10C
+    ide_cmd(0, 1, 1, 1, 2, 1, 0x20); wait_drq(0); read_words(0, 0x220, 4); move_w_abs(0xD15F, 0x10C)
+    # IDENTIFY on channel 1: 256 words to $40000, flag $D160 at $10E
+    ide_cmd(1, 0, 0, 0, 1, 1, 0xEC); wait_drq(1); read_words(1, 0x40000, 256); move_w_abs(0xD160, 0x10E)
+    # READ MULTIPLE (c4), 20 sectors from cylinder 0, head 0, sector 15 of HD2 (16 sectors per track, 2 heads): the engine's block of 16, then 4 more
+    ide_cmd(1, 0, 0, 0, 15, 20, 0xC4); wait_drq(1); read_words(1, 0x50000, 4096); wait_drq(1); read_words(1, 0x52000, 1024)
+    move_w_abs(0xD161, 0x110)
+    # write one sector on channel 1: cylinder 0, head 1, sector 2 (HD2 LBA 17), words $A500 + k
+    ide_cmd(1, 0, 1, 0, 2, 1, 0x30); wait_drq(1); write_words(1, 0xA500); delay(); move_w_abs(0xD162, 0x112)
+    # both channels: write one sector on channel 0 (HD0 LBA 4, words $C300 + k); after its DRQ, before the data, a read is posted on channel 1 (HD2 LBA 34, four words to $60000)
+    ide_cmd(0, 0, 0, 0, 5, 1, 0x30); wait_drq(0)
+    ide_cmd(1, 0, 0, 1, 3, 1, 0x20)
+    write_words(0, 0xC300); delay()
+    wait_drq(1); read_words(1, 0x60000, 4); move_w_abs(0xD163, 0x114)
 # bitplane at $2000: 40 bytes x 256 lines of stripes
 w(0x207C); l(0x2000)                   # movea.l #$2000,a0
 w(0x303C); w(256 * 20 - 1)             # move.w #n,d0

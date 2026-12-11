@@ -28,6 +28,10 @@ grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i.log || { echo "FAIL amiga_l2 ide"; 
 FRAMES=14 IDE=1 IDE2=1 MODE=ide2 OUT_SUFFIX=i2 sh "$here/run_l2.sh" > /tmp/amiga_l2i2.log 2>&1 || { tail -30 /tmp/amiga_l2i2.log; echo FAIL build ide2; exit 1; }
 grep -E "IDE|four words|FAIL|PASS|HD2" /tmp/amiga_l2i2.log
 grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i2.log || { echo "FAIL amiga_l2 ide2"; exit 1; }
+# T295 review: HD0, HD1 and HD2 announced in one burst; IDENTIFY, a multi-sector read across a track and a write on channel 1; a write on channel 0 with a command posted on channel 1 meanwhile; the eject of HD2
+FRAMES=40 IDE=1 IDE2=2 MODE=ide3 OUT_SUFFIX=i3 sh "$here/run_l2.sh" > /tmp/amiga_l2i3.log 2>&1 || { tail -30 /tmp/amiga_l2i3.log; echo FAIL build ide3; exit 1; }
+grep -E "IDE|IDENTIFY|c4|MB write|Gayle|four words|FAIL|PASS|HD[012]|ok  : .*(channel|write|eject|sectors)" /tmp/amiga_l2i3.log
+grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i3.log || { echo "FAIL amiga_l2 ide3"; exit 1; }
 KEY=1 MODE=key sh "$here/run_l2.sh" > /tmp/amiga_l2k.log 2>&1 || { tail -30 /tmp/amiga_l2k.log; echo FAIL build key; exit 1; }
 grep -E "CIA|FAIL|PASS" /tmp/amiga_l2k.log
 grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2k.log || { echo "FAIL amiga_l2 key"; exit 1; }
@@ -54,6 +58,9 @@ grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i12.log || { echo "FAIL amiga_l2 ide 
 env $A12 FRAMES=14 IDE=1 IDE2=1 MODE=ide2 OUT_SUFFIX=a12i2 sh "$here/run_l2.sh" > /tmp/amiga_l2i212.log 2>&1 || { tail -30 /tmp/amiga_l2i212.log; echo FAIL build ide2 a1200; exit 1; }
 grep -E "IDE|four words|FAIL|PASS|HD2" /tmp/amiga_l2i212.log
 grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i212.log || { echo "FAIL amiga_l2 ide2 a1200"; exit 1; }
+env $A12 FRAMES=40 IDE=1 IDE2=2 MODE=ide3 OUT_SUFFIX=a12i3 sh "$here/run_l2.sh" > /tmp/amiga_l2i312.log 2>&1 || { tail -30 /tmp/amiga_l2i312.log; echo FAIL build ide3 a1200; exit 1; }
+grep -E "IDE|IDENTIFY|c4|MB write|Gayle|four words|FAIL|PASS|HD[012]|ok  : .*(channel|write|eject|sectors)" /tmp/amiga_l2i312.log
+grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i312.log || { echo "FAIL amiga_l2 ide3 a1200"; exit 1; }
 fi
 if a500; then
 # T85 disk change: the ROM polls DF0 like trackdisk (select, read /CHNG, step when low, read again) while the bench mounts, ejects, mounts and

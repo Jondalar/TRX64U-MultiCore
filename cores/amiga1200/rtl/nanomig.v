@@ -5,8 +5,6 @@
 //   copper and other dma runs on hpos[0] == 1
 //   cpu runs in hpos[0] == 0
 // -> run cpu on unused hpos[0] == 1 for turbo
-// TODO:
-// - check IDE head adressing heads[0] vs heads[drive]
 module nanomig ( input wire ce28,
    input	 clk_sys,
    input	 reset,
@@ -654,6 +652,13 @@ reg [2:0]  ide_sdc_wr;
 reg [31:0] ide_sdc_sector;   
    
 reg [2:0] ide_reported;   
+
+// T295 B1: a probe read of sector 0 (the RDB) of drive ide_probe_drv has been issued and not yet been taken by the sector service
+reg	   ide_probe;
+reg [1:0]  ide_probe_drv;
+// T295 B2: a command has been answered with DRQ and waits for the Amiga's data or the next request of its channel (ide_ch):
+// the engine's task file belongs to that channel until the transaction ends
+reg	   ide_open;
    
 assign sdc_sector = (ide_sdc_rd||ide_sdc_wr)?ide_sdc_sector:sdc_sector_fdc;      
 assign sdc_rd[7:4] = { 1'b0, ide_sdc_rd }; 
@@ -671,12 +676,15 @@ reg [15:0] heads[DRIVES];
 // divided by 512
 reg [31:0] total_sectors[DRIVES];
 
-// TODO:
-// - make sure we know which drive we are currently initializing
-// - use seperate state for both disks
+wire ide_parsing = (ide_drv_state[0] == IDE_DRV_STATE_PARSE) ||
+		   (ide_drv_state[1] == IDE_DRV_STATE_PARSE) ||
+		   (ide_drv_state[2] == IDE_DRV_STATE_PARSE);
+
 always @(posedge clk_sys) if (ce28) begin
    integer drv;
+   reg	   found;   // blocking: one probe per clock
 
+   found = 1'b0;
    for(drv = 0; drv < DRIVES; drv = drv+1) begin
       if (sdc_img_mounted[4+drv]) begin
          if( !sdc_img_size ) begin
@@ -693,22 +701,26 @@ always @(posedge clk_sys) if (ce28) begin
          end
       end
 
-      // check if drive is in state IDE_DRV_STATE_MNT and no sd read is in progress
-      if(!ide_sdc_rd && !sdc_busy) begin
-         if(ide_drv_state[drv] == IDE_DRV_STATE_MNT) begin
-            ide_sdc_sector <= 32'd0;
-            ide_sdc_rd[drv] <= 1'b1;
-         end
+      // check if drive is in state IDE_DRV_STATE_MNT and nothing else is under way: at most one probe per clock (the sector
+      // service answers the lowest slot first, so a second probe in the same clock would be given the first drive's sector 0),
+      // none while the engine reads or writes for the Amiga or while a sector 0 is being parsed
+      if(!found && !ide_sdc_rd && !ide_sdc_wr && !ide_probe && !sdc_busy && !ide_parsing &&
+         ide_exec != IDE_EXEC_READ_SECTOR && ide_exec != IDE_EXEC_WRITE_SECTOR &&
+         ide_drv_state[drv] == IDE_DRV_STATE_MNT) begin
+         found = 1'b1;
+         ide_sdc_sector <= 32'd0;
+         ide_sdc_rd[drv] <= 1'b1;
+         ide_probe <= 1'b1;
+         ide_probe_drv <= drv[1:0];
       end
 
       // check if amiga wants to read a sector
-      if(!sdc_busy && !ide_sdc_rd && ide_exec == IDE_EXEC_READ_SECTOR ) begin
+      if(!sdc_busy && !ide_sdc_rd && !ide_probe && ide_exec == IDE_EXEC_READ_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
          ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                      ide_sector - 1;
 
-         // TODO: check why this message comes twice, the test for !ide_sdc_rd
-         // should prevent that
+         // (the message comes once per drive of the loop: the issue does not depend on drv)
          $display("IDE%0d RD %0d/%0d/%0d -> %0d", ide_idx,
                   ide_cylinder, ide_head, ide_sector,
                   (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
@@ -718,7 +730,7 @@ always @(posedge clk_sys) if (ce28) begin
       end
 
       // check if amiga wants to write
-      if (!sdc_busy && !ide_sdc_wr && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
+      if (!sdc_busy && !ide_sdc_wr && !ide_sdc_rd && !ide_probe && ide_exec == IDE_EXEC_WRITE_SECTOR ) begin
          // this really only works with HW multipliers in the FPGA
          ide_sdc_sector <= (ide_cylinder * heads[ide_idx] + ide_head) * sectors[ide_idx] +
                      ide_sector - 1;
@@ -735,9 +747,11 @@ always @(posedge clk_sys) if (ce28) begin
       if ( ide_sdc_rd && sdc_busy ) begin
          ide_sdc_rd <= 3'b000;
 
-         // parse rdb unless the amiga has requested this sector
-         if( ide_exec != IDE_EXEC_READ_SECTOR )
-            if( ide_sdc_rd[drv]) ide_drv_state[drv] <= IDE_DRV_STATE_PARSE;
+         // the accepted read is a probe: parse its sector 0, unless the image has been ejected meanwhile
+         if( ide_probe ) begin
+            ide_probe <= 1'b0;
+            if( ide_probe_drv == drv && ide_drv_state[drv] == IDE_DRV_STATE_MNT ) ide_drv_state[drv] <= IDE_DRV_STATE_PARSE;
+         end
       end
 
       // sd card has accepted write request
@@ -784,6 +798,7 @@ always @(posedge clk_sys) if (ce28) begin
       for(drv = 0; drv < DRIVES; drv = drv+1) begin
           ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
       end
+      ide_probe <= 1'b0;
    end
 end
 
@@ -793,6 +808,17 @@ end
 // 100 - new command
 // 101 - data send/recv
 wire [5:0] ide_request;   // [2:0] channel 0, [5:3] channel 1
+
+// T295 B2/M1: a command (100) or a continuation (101) is posted on a channel; while a transaction is open (ide_open) only
+// its channel is served, the other channel's request stays posted
+wire ide_rq0 = ide_request[2] && !ide_request[1];
+wire ide_rq1 = ide_request[5] && !ide_request[4];
+wire ide_ok0 = !(ide_open &&  ide_ch);
+wire ide_ok1 = !(ide_open && !ide_ch);
+wire ide_go0 = ide_rq0 && ide_ok0;
+wire ide_go1 = ide_rq1 && ide_ok1;
+wire ok0_cfg = ide_ok0 && !ide_rq0 && ide_reported[1:0] != ide_present[1:0];
+wire ok1_cfg = ide_ok1 && !ide_rq1 && ide_reported[2]   != ide_present[2];
 
 // IDE management signals   
 wire [15:0] ide_writedata;   
@@ -810,6 +836,7 @@ always @(posedge clk_sys, posedge reset) begin
       ide_features <= 8'h00;
 
       ide_reported   <= 3'b000;      
+      ide_open       <= 1'b0;
       ide_spb        <= 8'd16;      
       ide_error      <= 8'h00;      
       ide_status     <= 8'h00;      
@@ -821,10 +848,56 @@ always @(posedge clk_sys, posedge reset) begin
       ide_io_size    <= 8'd1;
    end else if (ce28) begin // if (reset)
       
-      if(!ide_busy) begin      
-	   // check if the presence of drives has changed ... (T295: channel 0 first, then channel 1; the engine is
-	   // busy until the registers of the channel are written, so that the second pass does not cut the first)
-	   if(ide_reported[1:0] != ide_present[1:0]) begin
+      if(!ide_busy) begin
+	   // a reset (110) of the open channel ends the transaction
+	   if(ide_open && (ide_ch ? ide_request[5:3] : ide_request[2:0]) == 3'b110) ide_open <= 1'b0;
+
+	   // T295: a posted command or continuation (channel 0 first) is taken before a presence pass: the pass writes register 5 of
+	   // its channel, which clears the channel's request. The slave of channel 1 is not supported.
+	   if(ide_go0 || ide_go1) begin
+	      ide_ch <= !ide_go0;
+
+	      if(ide_go0 ? ide_request[0] : ide_request[3]) begin
+		 // 101: continue a multi sector transfer that exceeds the max io size, or the data of a write has arrived
+		 // check if it's a read or write in progress
+
+		 if ( ide_cmd == 8'hc4 ) begin
+		    // read multiple command: jump right to next read
+		    ide_exec <= IDE_EXEC_READ_SECTOR;
+		    ide_exec_cnt <= 9'd0;
+
+		    ide_busy <= 1'b1;
+
+		    // check how many sectors can be sent in this
+		    // transfer
+		    if ( ide_sector_cnt < ide_spb ) begin
+		       ide_sdc_cnt <= ide_sector_cnt;
+		       ide_io_size <= ide_sector_cnt;
+		    end else begin
+		       ide_sdc_cnt <= ide_spb;
+		       ide_io_size <= ide_spb;
+		    end
+		 end else begin // if ( ide_cmd == 8'hc4 )
+		    // write (single and multiple), read data written by amiga
+		    ide_exec <= IDE_EXEC_WRITE_SECTOR;
+		    ide_busy <= 1'b1;
+		 end
+	      end else begin
+		 // 100: new command received
+		 ide_status <= 8'h00;    // clear status
+		 ide_error <= 8'h00;     // clear error
+
+		 // read registers once a command has been received
+		 ide_busy <= 1'b1;
+		 ide_exec <= IDE_EXEC_GET_REGS;
+		 ide_exec_cnt <= 9'd0;
+	      end
+	   end
+
+	   // check if the presence of drives has changed ... (channel 0 first, then channel 1; the engine is busy until the
+	   // registers of the channel are written, so that the second pass does not cut the first; only for a channel that
+	   // has no command posted, and not while the other channel's transaction is open)
+	   else if(ok0_cfg) begin
 
 	      // ... and send updated config byte if so
 	      ide_ch <= 1'b0;
@@ -835,9 +908,9 @@ always @(posedge clk_sys, posedge reset) begin
 	      // at least one drive on this channel?
 	      if(|ide_present[1:0]) ide_status <= 8'b0100_0000;  // drive ready
 	      else	      ide_status <= 8'b0000_0000;  // no drive ready ...
-	      
+
 	      ide_reported[1:0] <= ide_present[1:0];
-	   end else if(ide_reported[2] != ide_present[2]) begin
+	   end else if(ok1_cfg) begin
 	      ide_ch <= 1'b1;
 	      ide_busy <= 1'b1;
 	      ide_exec <= IDE_EXEC_SET_CONFIG;
@@ -847,50 +920,6 @@ always @(posedge clk_sys, posedge reset) begin
 	      else	      ide_status <= 8'b0000_0000;
 
 	      ide_reported[2] <= ide_present[2];
-	   end
-	   
-	   // check if a command request has been received (T295: on channel 0 or 1; channel 0 first. A request of
-	   // the other channel stays posted until the engine is idle). The slave of channel 1 is not supported.
-	   else if(ide_request[2:0] == 3'b100 || ide_request[5:3] == 3'b100) begin
-	      ide_ch <= (ide_request[2:0] != 3'b100);
-	      // new command received
-	      ide_status <= 8'h00;    // clear status
-	      ide_error <= 8'h00;     // clear error
-
-	      // read registers once a command has been received
-	      ide_busy <= 1'b1;	      
-	      ide_exec <= IDE_EXEC_GET_REGS;
-	      ide_exec_cnt <= 9'd0;	      
-	   end
-
-	   // request to continue a multi sector transfer that
-	   // exceeds the max io size
-	   else if(ide_request[2:0] == 3'b101 || ide_request[5:3] == 3'b101) begin
-	      ide_ch <= (ide_request[2:0] != 3'b101);
-	      // check if it's a read or write in progress
-
-	      if ( ide_cmd == 8'hc4 ) begin
-		 // read multiple command: jump right to next read
-		 ide_exec <= IDE_EXEC_READ_SECTOR;
-		 ide_exec_cnt <= 9'd0;
-
-		 ide_busy <= 1'b1;	      
-
-		 // check how many sectors can be sent in this
-		 // transfer
-		 if ( ide_sector_cnt < ide_spb ) begin
-		    ide_sdc_cnt <= ide_sector_cnt;
-		    ide_io_size <= ide_sector_cnt;
-		 end else begin
-                    ide_sdc_cnt <= ide_spb;
-		    ide_io_size <= ide_spb;
-		 end
-	      end else begin // if ( ide_cmd == 8'hc4 )
-		 // write (single and multiple), read data written by amiga
-		 ide_exec <= IDE_EXEC_WRITE_SECTOR;
-		 ide_busy <= 1'b1;	      
-	      end
-	      
 	   end
       end // if (!ide_busy)
       
@@ -964,8 +993,8 @@ always @(posedge clk_sys, posedge reset) begin
 	end
 	
 	IDE_EXEC_READ_SECTOR: begin
-	   // sd card has accepted request
-	   if ( ide_sdc_rd && sdc_busy ) begin
+	   // sd card has accepted request (not a probe's)
+	   if ( ide_sdc_rd && sdc_busy && !ide_probe ) begin
 	      ide_exec <= IDE_EXEC_SEND_PAYLOAD;
 	   end
 	end
@@ -1187,7 +1216,8 @@ always @(posedge clk_sys, posedge reset) begin
 	   if ( ide_exec_cnt != { 8'd5, 1'b1 } )
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
 	   else begin
-	      // done sending registers
+	      // done sending registers; DRQ without 'last' = the Amiga's data or a next block is still to come: the task file stays ours
+	      ide_open <= ide_status[3] && !ide_status[1];
 	      ide_busy <= 1'b0;
 	      ide_exec <= IDE_EXEC_IDLE;
 	      ide_exec_cnt <= 9'd0;
@@ -1297,12 +1327,13 @@ always @(posedge clk_sys) if (ce28)
 // wire [15:0] ide_payload_data = ide_drv?{ sdc_byte_in_data, sdc_even_byte }:16'h0000;  
 wire [15:0] ide_payload_data = { sdc_byte_in_data, sdc_even_byte };  
 
-// configure the presence of the drives
+// configure the presence of the drives: a nibble is f for a drive that is there and 8 for one that is not (bit 3 = "write
+// this drive's bits", bits 1:0 = hob_ena, present: an ejected drive is taken out of Gayle too)
 // (channel 1: its master is HD2, the slave place stays empty)
-wire [15:0] ide_config_data = ide_ch ? { 8'h00, 4'h0, (ide_drv_state[2] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0 } :
+wire [15:0] ide_config_data = ide_ch ? { 8'h00, 4'h0, (ide_drv_state[2] == IDE_DRV_STATE_PRESENT)?4'hf:4'h8 } :
 			      { 8'h00, 
-				(ide_drv_state[1] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0, 
-				(ide_drv_state[0] == IDE_DRV_STATE_PRESENT)?4'hf:4'h0 };   
+				(ide_drv_state[1] == IDE_DRV_STATE_PRESENT)?4'hf:4'h8, 
+				(ide_drv_state[0] == IDE_DRV_STATE_PRESENT)?4'hf:4'h8 };   
 	    
 // multiplex data to be written to the ide management interface   
 assign ide_writedata =

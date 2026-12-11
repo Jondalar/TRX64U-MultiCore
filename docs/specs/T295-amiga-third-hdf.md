@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** BUILT, board steps S8-S11 open (2026-12-11), asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
+**Status:** BUILT, review findings fixed (2026-12-11), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's
@@ -87,13 +87,27 @@ repository. The stock Gayle driver of Kickstart 3.1 knows one channel with maste
   drive index 2.
 - **D3 (proposal, built): registers keep the stride 8.** HD2: MOUNT `0x190`, SIZE `0x194`. `MBOX_STATUS` gets the drive in b3:b2 (b2 stays the
   low bit: HD0/HD1 read as before).
-- **D4 (proposal, built): one engine, channel by `ide_ch`.** The engine stays a single state machine (no second copy of its registers):
+- **D4 (proposal, built; corrected by D7): one engine, channel by `ide_ch`.** The engine stays a single state machine (no second copy of its registers):
   a command or continuation request of channel 0 or 1 sets `ide_ch`, which drives `ide_address[4]` for the whole transaction; presence/config
-  is written per channel, one channel after the other, with `ide_busy` held. Limit: the two channels do not run a command each at the same
-  time (the engine's task-file copy is single): a request of the other channel waits until the engine is idle; a multi-sector transfer that is
-  between two blocks on one channel while the other channel's command is taken is not protected (S11).
+  is written per channel, one channel after the other, with `ide_busy` held. Limit: the engine's task file is single, so the two channels do not
+  run a transaction each at the same time; D7 makes the other channel wait (S11).
 - **D5 (proposal, built): the unit field of the mailbox status is bits 3:2 when `nunits > 2`, b2 only otherwise.** `done_tag_mask` cores keep
   their b3 as it is.
+
+- **D7 (technical, coordinator 2026-12-11, after the review of the first build): the task file is locked to the channel whose transaction is open.**
+  The engine goes idle after answering a command with DRQ (a write waits for the Amiga's data, a multi-block read for the Amiga to empty the buffer);
+  a command of the other channel taken then would overwrite `ide_cmd`, the CHS registers and `ide_drv`, and the `101` of the first channel
+  would write at the wrong place. `ide_open` is set at the end of SET_REGS when `ide_status[3] && !ide_status[1]` (DRQ, not the last block) and cleared by
+  the next SET_REGS without that, or by a reset (110) of the open channel; while it is set, requests and presence passes are taken only for `ide_ch`.
+  A request that is posted (100, 101) is taken before a presence pass, and a pass starts only for a channel with no request posted (the write of
+  register 5 clears the channel's request). Consequence: if the Amiga abandons a write or a multi-block read after DRQ without a reset or a new
+  command on that channel, the other channel waits (the same as a real single-ported controller; not seen with `scsi.device`).
+- **D8 (technical, coordinator 2026-12-11): at most one probe read of sector 0 per clock.** HD0, HD1 and HD2 announced in one burst (persisted mounts,
+  Reload core, Load config) must not leave MNT in the same clock: `amiga_sdc` serves the lowest slot first, so the second drive would parse the
+  first one's sector 0. The probe is issued for one drive at a time, only when no read or write of the engine and no parse is under way
+  (`ide_probe`/`ide_probe_drv` say which drive a probe in flight belongs to; the engine's own reads and writes wait for it).
+- **D9 (technical, coordinator 2026-12-11): an ejected drive leaves Gayle.** The config nibble of an absent drive is 8 (write bits, present 0), not 0
+  (which Gayle ignores): after an eject Gayle's `present` of that place is cleared, for HD0, HD1 and HD2.
 
 ## §4 Deliberately out
 
@@ -110,9 +124,20 @@ steps again (registers `0x198`, slot 7 = `sdc_rd[7]`, a third bit of the drive).
 - Benches: `run_sdc.sh all` PASS (HD2 mount in bytes and sectors, slot 6, mailbox drive 2 read and write, HD1 after HD2; four variants);
   `run_l2.sh` with `IDE=1 IDE2=1 MODE=ide2` PASS on the A500 build (fx68k) and the A1200 build (TG68K): the 68000 program reads one sector through
   `$DA1000` (channel 1) and the engine's `IDE2 RD 1/0/3 -> 34` line shows HD2's own geometry (48/2/16), HD0 stays `RD 0/0/6 -> 5` with 64/4/32;
-  both runs are in `run_l2check.sh`. `run_fbsel.sh` PASS (the register block). No bench covers the slave (HD1): none existed.
+  both runs are in `run_l2check.sh`. `run_fbsel.sh` PASS (the register block). The slave (HD1) is covered by `ide3` below.
 - App: HD2 row, `Eject HD2`, `Mount folder as HD2`, `Mount HD2` (`.hdf`), `nunits = 3`, `DR_MEDIA 7` (the description record held 6 media rows; the
   Amiga now has 7: a generic limit, `coreapp/src/descrec.h`, `tools/descrec.py`), `SEC_UNITS_MAX 3`, unit from status b3:2 when `nunits > 2`
   (`coreapp/src/sectors.cc`). Units run once: group `amiga` complete (49 units incl. controls), group `amiga1200` complete (19 units), `tools/test_descrec.py` 130 OK, `check_d24.py` rc 0, `ci/lint.sh core:amiga` and `core:amiga1200` no FAIL, menusim F1 pictures
   of both cores (HD2 row fits, the page is full to the F3 button).
 - Goldens regenerated with `UPDATE_GOLDEN=1` and read: only the HD2 row, the `.hdf` action, the shifted config rows.
+
+**2026-12-11, review round (B1, B2, M1, M2 and the low findings).** `nanomig.v` (both cores, `.diff` of the A1200 regenerated, `check_wrapper_fork.sh` ok):
+D8 probe (`ide_probe`, `ide_probe_drv`, `found`, `ide_parsing`), D7 lock (`ide_open`, `ide_go0/1`, requests before passes), D9 config nibble 8.
+Estimate of the additions: about 30 LUT and 5 FF per core (the probe pick, the lock, the request select); no RAM.
+Benches: new `MODE=ide3` (`IDE=1 IDE2=2`, in `run_l2check.sh` for both cores, A500 and A1200 build): HD0, HD1 (40/3/24) and HD2 (48/2/16) announced
+in one burst (each prints its own `IDE<n> CHS`; HD1 read at LBA 97, HD2 at LBA 34), IDENTIFY on channel 1, a `c4` read of 20 sectors on HD2 (16 + 4, crosses
+the head and the cylinder, LBA 14..33 compared sector by sector), a write on channel 1 (HD2 LBA 17), a write on channel 0 (HD0 LBA 4) with a read posted on
+channel 1 between its DRQ and its data (both served, at the right place), and the eject of HD2 (Gayle `ide1.present` 01 -> 00, `ide0.present` stays).
+Known limit: the slave of channel 1 and a presence pass racing a posted command of the same channel have no bench of their own (M1 is read from the code).
+`tests/rtl_check`: the tool reports 49 (A500) and 55 (A1200) properties; the TOML A's property list did not change with HD2 (count and size only), the old
+numbers 48/54 were a stale count.

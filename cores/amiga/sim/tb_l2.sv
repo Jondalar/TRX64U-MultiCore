@@ -19,7 +19,7 @@ module tb_l2;
     parameter DSKCHG = 0;              // MODE=dskchg test ROM (T85): trackdisk's poll of DF0 while the bench inserts, ejects and swaps the disk like the application's MOUNT register
     parameter MOTORCHK = 0;            // amiga_core's drv_led (the case LED 1 source, T159) is low after reset and goes high when the ROM's motor-on + select of DF0 (DISK) runs
     parameter IDE = 0;
-    parameter IDE2 = 0;                 // T295: HD2 (channel 1 master) is mounted as well; MODE=ide2 reads a sector from it
+    parameter IDE2 = 0;                 // T295: HD2 (channel 1 master) is mounted as well, MODE=ide2 reads a sector from it; 2 = HD1 (channel 0 slave) too, announced in the same burst (MODE=ide3: IDENTIFY, a multi-sector read across a track, a write, both channels at once)
     parameter KEY = 0;
     parameter AUDIO = 0;
     parameter SLOW = 0;
@@ -203,13 +203,26 @@ module tb_l2;
             lba = core.mb_lba;
             if (!core.mb_we && hdf_fd != 0) begin
                 hdf_read(lba); hdf_reads = hdf_reads + 1;
+            end else if (core.mb_we) begin
+                // a write: the drive, the sector and whether the 256 words are the test ROM's pattern of that drive (HD2 $A500+k, HD0 $C300+k)
+                begin : wcap
+                    integer k2, okw;
+                    okw = 1;
+                    for (k2 = 0; k2 < 256; k2 = k2 + 1)
+                        if (win_peek16(24'hC80000 + 2 * k2) !== ((core.mb_drv == 2 ? 16'hA500 : 16'hC300) + k2)) okw = 0;
+                    if (wr_n < 4) begin wr_drv[wr_n] = core.mb_drv; wr_lba[wr_n] = lba; wr_ok[wr_n] = okw; end
+                    wr_n = wr_n + 1;
+                    $display("MB write: drive %0d lba %0d pattern %0d", core.mb_drv, lba, okw);
+                end
             end else if (!core.mb_we) begin
-                for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_byte(core.mb_drv == 2 ? lba + 1000 : lba, q));
+                for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_byte(core.mb_drv == 2 ? lba + 1000 : core.mb_drv == 1 ? lba + 500 : lba, q));
                 if (lba == 0) begin
                     win_poke8(24'hC80000, "R"); win_poke8(24'hC80001, "D"); win_poke8(24'hC80002, "S"); win_poke8(24'hC80003, "K");
                     for (q = 64; q < 76; q = q + 1) win_poke8(24'hC80000 + q, 0);
                     if (core.mb_drv == 2) begin   // HD2's own geometry: 48 cylinders, 2 heads, 16 sectors
                         win_poke8(24'hC80000 + 67, 8'd48); win_poke8(24'hC80000 + 71, 8'd16); win_poke8(24'hC80000 + 75, 8'd2);
+                    end else if (core.mb_drv == 1) begin   // HD1: 40 cylinders, 3 heads, 24 sectors
+                        win_poke8(24'hC80000 + 67, 8'd40); win_poke8(24'hC80000 + 71, 8'd24); win_poke8(24'hC80000 + 75, 8'd3);
                     end else begin
                         win_poke8(24'hC80000 + 67, 8'd64); win_poke8(24'hC80000 + 71, 8'd32); win_poke8(24'hC80000 + 75, 8'd4);
                     end
@@ -220,6 +233,7 @@ module tb_l2;
         end
     end
     integer hdf_reads = 0;
+    integer wr_n = 0, wr_drv [0:3], wr_lba [0:3], wr_ok [0:3];
     task win_poke8(input [23:0] off, input [7:0] v);
         begin ddr.mem[(WIN + off) >> 4][8*(off & 15) +: 8] = v; end
     endtask
@@ -384,6 +398,7 @@ module tb_l2;
             if (hdf_fd != 0) begin cw_write(17'h184, 8'hE0); cw_write(17'h185, 8'h6A); cw_write(17'h186, 8'h32); cw_write(17'h187, 8'h01); end   // 20073312 sectors (AmigaVision.hdf)
             else begin cw_write(17'h184, 8'h00); cw_write(17'h185, 8'h00); cw_write(17'h186, 8'h40); cw_write(17'h187, 8'h00); end   // 4 MB
             cw_write(17'h180, 8'h01);
+            if (IDE2 == 2) begin cw_write(17'h18C, 8'h00); cw_write(17'h18D, 8'h00); cw_write(17'h18E, 8'h40); cw_write(17'h18F, 8'h00); cw_write(17'h188, 8'h01); end   // HD1: 4 MB, announced in the same burst as HD0 and HD2
             if (IDE2) begin cw_write(17'h194, 8'h00); cw_write(17'h195, 8'h00); cw_write(17'h196, 8'h40); cw_write(17'h197, 8'h00); cw_write(17'h190, 8'h01); end   // HD2: 4 MB
         end
         if (BOOT) begin
@@ -603,6 +618,52 @@ module tb_l2;
                     if (win_peek16(24'h000210 + 2 * jj) !== {hdf_byte(1034, 2 * jj), hdf_byte(1034, 2 * jj + 1)}) bad3 = bad3 + 1;
                 $display("IDE2: first words %04x %04x", win_peek16(24'h210), win_peek16(24'h212));
                 check(bad3 == 0, "the four words read from channel 1's data port are HD2's LBA 34 (its own geometry), not HD0's 130");
+            end
+            if (IDE2 == 2) begin : ide3_check
+                integer k3, bad4, sec_i, lba_i;
+                // B1: HD0, HD1, HD2 announced in one burst: each parses its own sector 0 (HD1 = 40/3/24 asked at cylinder 1, head 1, sector 2: LBA 97)
+                check(win_peek16(24'h00010C) === 16'hD15F, "HD1: the ROM read a sector from drive 1 of channel 0");
+                bad3 = 0;
+                for (k3 = 0; k3 < 4; k3 = k3 + 1)
+                    if (win_peek16(24'h000220 + 2 * k3) !== {hdf_byte(97 + 500, 2 * k3), hdf_byte(97 + 500, 2 * k3 + 1)}) bad3 = bad3 + 1;
+                check(bad3 == 0, "HD1 and HD2 announced with HD0 in one burst: HD1 has its own geometry (LBA 97), HD2 its own (LBA 34 above)");
+                // IDENTIFY on channel 1: cylinders, heads, sectors, total sectors of HD2
+                check(win_peek16(24'h00010E) === 16'hD160, "IDENTIFY on channel 1: DRQ seen, 256 words read");
+                // (the words come through the Gayle byte lanes swapped, as the driver sees them: 48 reads $3000)
+                $display("IDENTIFY ch1: cyl %04x heads %04x sectors %04x total %04x%04x", win_peek16(24'h40002), win_peek16(24'h40006), win_peek16(24'h4000C), win_peek16(24'h40074), win_peek16(24'h40072));
+                check(win_peek16(24'h40002) === 16'h3000 && win_peek16(24'h40006) === 16'h0200 && win_peek16(24'h4000C) === 16'h1000 &&
+                      {win_peek16(24'h40074), win_peek16(24'h40072)} === (HDF_SECT != 0 ? 32'h40000000 : 32'h00000020),
+                      "IDENTIFY on channel 1 answers HD2's geometry (48/2/16, the image's sectors)");
+                // multi-sector read (c4, 20 sectors from cylinder 0, head 0, sector 15 of HD2: 16 + 4, crosses the heads and the cylinder): sector n = LBA 14 + n
+                check(win_peek16(24'h000110) === 16'hD161, "c4 on channel 1: both blocks read");
+                bad4 = 0;
+                for (sec_i = 0; sec_i < 20; sec_i = sec_i + 1) begin
+                    lba_i = 14 + sec_i;
+                    if (win_peek16(24'h50000 + 512 * sec_i) !== {hdf_byte(lba_i + 1000, 0), hdf_byte(lba_i + 1000, 1)} ||
+                        win_peek16(24'h50000 + 512 * sec_i + 510) !== {hdf_byte(lba_i + 1000, 510), hdf_byte(lba_i + 1000, 511)}) bad4 = bad4 + 1;
+                end
+                $display("c4 20 sectors: %0d wrong", bad4);
+                check(bad4 == 0, "the 20 sectors of the c4 read are HD2's LBA 14..33 (the sector, head and cylinder step use HD2's geometry)");
+                // write on channel 1 (HD2 cylinder 0, head 1, sector 2 = LBA 17) and the write on channel 0 (HD0 LBA 4) with a command posted on channel 1 in between
+                check(win_peek16(24'h000112) === 16'hD162, "write on channel 1: DRQ seen, 256 words written");
+                check(wr_n == 2, "two sector writes reached the mailbox");
+                check(wr_drv[0] == 2 && wr_lba[0] == 17 && wr_ok[0] == 1, "the write on channel 1 reaches HD2 (drive 2) at LBA 17 with its data");
+                check(wr_drv[1] == 0 && wr_lba[1] == 4 && wr_ok[1] == 1, "the write on channel 0 (a command posted on channel 1 between DRQ and the data) reaches HD0 at LBA 4 with its data");
+                check(win_peek16(24'h000114) === 16'hD163, "the command posted on channel 1 during the channel 0 write is served afterwards");
+                bad3 = 0;
+                for (k3 = 0; k3 < 4; k3 = k3 + 1)
+                    if (win_peek16(24'h060000 + 2 * k3) !== {hdf_byte(34 + 1000, 2 * k3), hdf_byte(34 + 1000, 2 * k3 + 1)}) bad3 = bad3 + 1;
+                check(bad3 == 0, "...and it reads HD2's LBA 34");
+            end
+            if (IDE2) begin : eject_check
+                // eject HD2 (MOUNT = 0): Gayle's channel 1 loses the drive; HD0 and HD1 stay
+                $display("Gayle present before: ide0 %b ide1 %b", core.nm.minimig.GAYLE1.ide0.present, core.nm.minimig.GAYLE1.ide1.present);
+                check(core.nm.minimig.GAYLE1.ide1.present === 2'b01, "channel 1 master present in Gayle");
+                cw_write(17'h190, 8'h00);
+                #3000000;
+                $display("Gayle present after: ide0 %b ide1 %b", core.nm.minimig.GAYLE1.ide0.present, core.nm.minimig.GAYLE1.ide1.present);
+                check(core.nm.minimig.GAYLE1.ide1.present === 2'b00, "after the eject of HD2 Gayle's channel 1 has no drive");
+                check(core.nm.minimig.GAYLE1.ide0.present === (IDE2 == 2 ? 2'b11 : 2'b01), "HD0 (and HD1) are still present in Gayle");
             end
         end
         // keyboard: A key (col 1 row 2 = index 10) down and up
