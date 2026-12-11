@@ -28,8 +28,49 @@ const char *cfw_result_str(cfw_result_t r)
     case CFW_ERR_LOAD: return "the application does not load and start at 0x30000";
     case CFW_ERR_RANGE: return "the firmware image is too large for the staging areas";
     case CFW_ERR_HASH: return "a part of the core package is damaged (SHA-256)";
+    case CFW_ERR_NO_PART: return "this board's FPGA is not a supported part";
     }
     return "?";
+}
+
+// T239.4.4 P3: capability bits 29:28 to the part (the table is the place a new part goes)
+struct CfwPart { uint32_t type, idcode; const char *name; };
+static const CfwPart cfw_parts[] = {
+    { 2, CFW_IDCODE_XC7A50T, "XC7A50T" },
+    { 3, CFW_IDCODE_XC7A100T, "XC7A100T" },
+};
+
+uint32_t cfw_part_idcode(uint32_t caps)
+{
+    uint32_t type = (caps & CFW_CAPS_FPGA_TYPE) >> CFW_CAPS_TYPE_SHIFT;
+    for (unsigned i = 0; i < sizeof(cfw_parts) / sizeof(cfw_parts[0]); i++) {
+        if (cfw_parts[i].type == type) {
+            return cfw_parts[i].idcode;
+        }
+    }
+    return 0;
+}
+
+const char *cfw_part_name(uint32_t idcode)
+{
+    for (unsigned i = 0; i < sizeof(cfw_parts) / sizeof(cfw_parts[0]); i++) {
+        if (idcode && !((cfw_parts[i].idcode ^ idcode) & CFW_IDCODE_MASK)) {
+            return cfw_parts[i].name;
+        }
+    }
+    return "none";
+}
+
+static uint32_t (*caps_source)(void);
+
+void cfw_set_caps_source(uint32_t (*fn)(void))
+{
+    caps_source = fn;
+}
+
+uint32_t cfw_host_idcode(void)
+{
+    return cfw_part_idcode(caps_source ? caps_source() : (2u << CFW_CAPS_TYPE_SHIFT));
 }
 
 // T115 D9: a .cfw (Gideon's pre-header) or a .ue2 (the same image without it) is a foreign firmware
@@ -351,6 +392,9 @@ static cfw_result_t probe_large_cor(CorSource &src, uint32_t running_idcode, Cfw
 cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
 {
     memset(&ci, 0, sizeof(ci));
+    if (!(running_idcode & CFW_IDCODE_MASK)) {
+        return CFW_ERR_NO_PART;                                     // T239.4.4 S7: no supported part, no bitstream is for it
+    }
     uint32_t size = src.size();
     ci.file_size = size;
     uint8_t magic[8];

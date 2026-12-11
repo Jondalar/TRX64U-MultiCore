@@ -825,7 +825,7 @@ EState probe_full(CorSource &s, CorInfo &ci, cfw_result_t *res = 0)
 {
     static CfwInfo cw;
     memset(&ci, 0, sizeof(ci));
-    cfw_result_t r = cfw_probe(s, CFW_IDCODE_XC7A50T, cw);
+    cfw_result_t r = cfw_probe(s, cfw_host_idcode(), cw);
     if (res) {
         *res = r;
     }
@@ -872,7 +872,7 @@ static bool bitsha_firmware(const char *path, char *out)
         return false;
     }
     static CfwInfo cw;
-    bool ok = cfw_probe(*s, CFW_IDCODE_XC7A50T, cw) == CFW_OK && txp_sha_range(*s, cw.bit_off, cw.bit_len, out);
+    bool ok = cfw_probe(*s, cfw_host_idcode(), cw) == CFW_OK && txp_sha_range(*s, cw.bit_off, cw.bit_len, out);
     delete s;
     return ok;
 }
