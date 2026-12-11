@@ -38,7 +38,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
 // "cfw3|<file size>|<mtime>|<bitstream offset>|<length>" for a .cfw (no hashes in a .cfw). file_mtime is the directory entry's.
 int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max);
 
-// T290 (docs/specs/T290-stock-fast-start.md): a firmware started from the power-on instead of from this running host, by the boot ROM.
+// T290 (docs/specs/done/T290-stock-fast-start.md): a firmware started from the power-on instead of from this running host, by the boot ROM.
 // legacy_fast_arm writes the staged application as the second file beside the bitstream copy (not written again when equal) and the fast-start record
 // (kind FSR_ONESHOT: the next power-on only; D9: the host arms no FSR_PERSISTENT any more). Only for a stock firmware (cfw_vendor): false for our own large .cor.
 // Call it after legacy_stage, before the flash is locked. false: *why says why; the start can go on as before (legacy_jump).

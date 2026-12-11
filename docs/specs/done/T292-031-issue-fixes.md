@@ -1,6 +1,6 @@
 # T292 — The small 0.3.1 issues are fixed: drive names follow the bus ID, P packages patches, the cores check reads every core, Atari CAR type 75 runs
 
-**Status:** IN PROGRESS (2026-12-11: P1-P4 and D3-D5 merged into `integration` by #296, #299 and #301; open: board S4 and S5). PROPOSED 2026-12-10, asked by Alex: "read the issues tagged 0.3.1, go through everything, what is missing so you can work
+**Status:** DONE (2026-12-11: P1-P4 and D3-D5 merged, #296, #299, #301; board S1, S4, S5 pass the same day). PROPOSED 2026-12-10, asked by Alex: "read the issues tagged 0.3.1, go through everything, what is missing so you can work
 through them". D1, D2 decided; P3 and P4 need no decision.
 **Repo:** TRX64U-MultiCore: the generic core app (P1), the host app (P2, P3), the atari800 core's app (P4).
 **Number:** T292 (registry: the table in `TODO.md`).
@@ -9,7 +9,7 @@ through them". D1, D2 decided; P3 and P4 need no decision.
 **Depends on:** T180 D2, D5 (the drive slot "Drive A"); T271 (the `.txp`); T148 (the core folder); T192 D24 (no per-core code).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): all merged (#296, #299, #301), S6 board pass; open: board S4 (#292 .txp) and S5 (#288 cores check)
+Open (one line, as in the TODO table): Done 12-11: board pass (S1 drive name, S4 .txp from Mech's patch, S5 cores check, S6)
 
 ---
 
@@ -244,3 +244,8 @@ written `.txp` extracted from the SD image passes `tools/txp_pack.py check` (low
 "1 patch"); P on a full file packs a .cor as before; Cores and ROMs with 36 cores ("1-17 of 40" ... "27-40 of 40", DEL offered) and 70 cores ("64 of 71 cores
 read - delete is off", no DEL), the `.ue2` in cores/ never offered (D4). Low findings left for later: the result pages repeat "any key returns" in the panel;
 at 480p a "missing kernal.bin, char.bin" cell and the app-only panel title are cut with an ellipsis.
+- **Board, 2026-12-11 (integration `7b6a89d8`; Alex, the Board Test page, 4 of 4 PASS):** S1: the VIC-20 Home row reads `Drive 9:` at once after
+  Drive Bus ID 9, the mount says `Mount Disk to Drive 9:`; S4: P on `Mech_SoftPatch_1.2.1.ue2` (a third-party application-only file) wrote the
+  `.txp`, the config list of Commodore 1.2.1 offered it and it started; S5: Cores and ROMs read every core of the card. Found there, not part of
+  T292 (Alex, translated): "+/- do not page here .. that should be the SDK's default and the view can rewrite it (see Edit F5 in the boot menu)";
+  open for a later spec.

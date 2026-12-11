@@ -1,7 +1,7 @@
 /* T290: the fast-start record, the one place the host application (faststart.cc, flashfw.cc) and the boot ROM (host/bootrom/bootrom.c)
    agree on. Plain C and macros only: the boot ROM includes this file. A start of a stock firmware that needs no file system: the
    boot ROM reads the record at FSR_ADDR, copies the staged application from the flash drive into DDR2, writes the hand-over page and
-   the clock synthesizer bytes and issues IPROG to the bitstream copy (docs/specs/T290-stock-fast-start.md).
+   the clock synthesizer bytes and issues IPROG to the bitstream copy (docs/specs/done/T290-stock-fast-start.md).
 
    Place: the second half of the guard record's sector (FW_RECORD_ADDR 0x21F000, flashfw.h). The guard's record is the 16 bytes at
    the sector's start; the boot ROM, hostrecovery and fw_read_record read nothing behind the first page. The guard writer

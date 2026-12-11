@@ -1,6 +1,6 @@
 # T290 — A stock firmware started from the host sees the C64 Ultimate keyboard board (#285)
 
-**Status:** IN PROGRESS (2026-12-11: D8, D9, D10 merged into `integration` by #293 and #300; open: the board check that Last survives a trx64u start). PROPOSED 2026-12-10, building on `exp-285-bling-delay`.
+**Status:** DONE (2026-12-11: every part merged, #293 and #300; board pass of D8 and D10 the same day). PROPOSED 2026-12-10, building on `exp-285-bling-delay`.
 **Repo:** TRX64U-MultiCore — host gateware (`host/`, configuration speed, `BLING_LED` gate, boot ROM), host application
 (`host/app/lib/`: the stock flash copy, the fast-start record, the ESP32 power cycle).
 **Number:** T290 (registry: `TODO.md`).
@@ -553,4 +553,7 @@ Image: the `host` and `emu-host` artifacts of pipeline run 48568054999 (`hostapp
   (an entry not yet checked, a registry not yet read) its fallback re-reads the registry and hashes the whole file. Now the line asks
   `hc_entry_start_config_known()` (the known patch rows only, no file read, no hash; such a patch is named nothing, the start still resolves it
   fully); the 28-character cut no longer splits a UTF-8 character. `tests/hostapp/run.sh` rc 0, render bench rc 0, 3290 checks, 0 failed.
-
+- **Board, 2026-12-11 (integration `7b6a89d8`, host update installed; Alex, the Board Test page, 7 of 7 PASS):** F8 Boot behaviour steps Auto, Last, Menu with
+  its notes; Menu: nothing starts; Last: the VIC-20 starts by itself after a power cycle; Last survives a TRX64U start (TRX64U again after the
+  power cycle, F8 still Last); Last on Commodore 1.2.1 starts it through the ESP32 power cycle (S11); D10: the status line names the config
+  RETURN starts with; Auto set back.
