@@ -170,10 +170,10 @@ Bench (`MODE=ide3`, `FRAMES=60`, both cores' builds, in `run_l2check.sh`), each 
 - K1 (b): HD1 ejected again (flag `$D165`), a second `c5` on HD0 (LBA 12, 13); HD1 is mounted on flag `$D166` (after DRQ, before the data) and its probe is answered
   3 ms late, so it runs while the Amiga's data arrives. Without the K1 part: `lba 12 pattern 1`, `lba 13 pattern 0`, FAIL; with it both `pattern 1`. After both,
   HD1 is `PRESENT` with 40/3/24 again.
-- M2: the bench pulses the machine reset (`hold`, 20 us) when HD1's sector 0 is half through its stream. On HEAD: HD1 stays in PARSE, `IDE1 CHS` never prints,
+- M2: the bench pulses the machine reset (`hold`, 20 us) when HD1's sector 0 is half through its stream. Without the fix (`cb1dff519`): HD1 stays in PARSE, `IDE1 CHS` never prints,
   every later check fails (23 errors). With the fix: `IDE0 CHS 64/4/32`, `IDE1 CHS 40/3/24`, `IDE2 CHS 48/2/16`, no error.
 - M1: the 68000 RESET instruction (the ROM sets OVL low again afterwards: the reset sets it) right after a `c4` of 20 sectors on channel 1 (HD2); then a read on
-  channel 0 (HD0, LBA 5). On HEAD: `FAIL: M1: after the 68000 RESET during a channel 1 read, a command on channel 0 is served` and the words check. With the fix:
+  channel 0 (HD0, LBA 5). Without the M1 part: `FAIL: M1: after the 68000 RESET during a channel 1 read, a command on channel 0 is served`, the words check and the four picture checks (the ROM waits for channel 0's DRQ). With the fix:
   `ok  : M1: ...and it reads HD0's LBA 5`; Gayle showed request 110 on both channels (`110110`) while the engine was busy and `ide_rst_seen` caught it.
 - Known limits, not changed: (1) a config (presence) pass on the same channel while its transaction is open is possible (D7 allows it: the pass starts only when no
   request is posted, and it writes the registers of that channel); (2) `amiga_sdc`: if the machine reset flushes a mailbox request whose answer (MBOX_DONE) has not come
