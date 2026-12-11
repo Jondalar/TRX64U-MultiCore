@@ -1119,7 +1119,7 @@ always @(posedge clk_sys, posedge reset) begin
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
 
 	   // check if the requested drive is actually present
-	   // TODO: try ide_present[ide_readdata[4]]
+	   // the addressed drive must be present: channel 0 master (HD0) or slave (HD1), channel 1 master (HD2; its slave place is not served)
 	   else if(ide_ch ? (!ide_readdata[4] && ide_present[2]) :
 		   ((!ide_readdata[4] && ide_present[0]) ||
 		    ( ide_readdata[4] && ide_present[1])) /* -> ide_idx */) begin
@@ -1239,7 +1239,7 @@ always @(posedge clk_sys, posedge reset) begin
 	   if ( ide_exec_cnt != { 8'd5, 1'b1 } )
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
 	   else begin
-	      // done sending registers; DRQ without 'last' = the Amiga's data or a next block is still to come: the task file stays ours
+	      // done sending registers; DRQ without 'last' = the Amiga's data or a next block is still to come: the task file stays ours (not after a 110 of the channel, D10)
 	      ide_open <= ide_status[3] && !ide_status[1] && !ide_rst_seen &&
 			  (ide_ch ? ide_request[5:3] : ide_request[2:0]) != 3'b110;
 	      ide_busy <= 1'b0;
