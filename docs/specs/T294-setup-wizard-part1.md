@@ -7,7 +7,7 @@
 structure, where the folders are, where ROMs go, which ROMs are missing, how the boot menu and configurations work. 0.3.0's known issues
 promised an onboarding for a screen that stays black at 50 Hz (#248). On 2026-12-11 Alex wanted the wizard split (translated: "I would
 like to 'split' the wizard").
-**Depends on:** T240 (core folders), T288 / #288 (Cores and ROMs), T289 (ROM names); part 2 depends on the registry (T239.4).
+**Depends on:** T240 (core folders), T292 P3 (#288, Cores and ROMs), T289 (ROM names); part 2 depends on the registry (T239.4).
 **Milestone:** M3.
 
 ---
