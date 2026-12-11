@@ -571,6 +571,7 @@ assign ram_dout     = fastram_dout;
 
 wire [7:0] sdc_byte_out_data_fdc;   
 wire [31:0] sdc_sector_fdc;  // from inside minimig/floppy
+wire sdc_busy_fdc;           // sdc_busy as the floppy sees it (T295 D11: not while the service works for a hard disk and a floppy request waits)
 
 // ==============================================================================
 // ===================================== IDE ====================================
@@ -663,8 +664,19 @@ reg	   ide_open;
 // of register 5 at the end of SET_REGS clears the 110 before the idle check can see it, so the end of the transaction must not
 // leave ide_open set
 reg	   ide_rst_seen;
+// a presence pass writes the channel's registers (status) only when the channel goes from no drive to a drive or back
+reg	   ide_cfg_regs;
    
-assign sdc_sector = (ide_sdc_rd||ide_sdc_wr)?ide_sdc_sector:sdc_sector_fdc;      
+// T295 D11 (L3): amiga_sdc takes one request per transfer: reads before writes, the lowest slot first (floppy 0-3, then IDE 4-6). A floppy and an
+// IDE request raised in the same clocks are both held until sdc_busy; only the one served may take sdc_busy as its acceptance. ide_srv says that the
+// service took (and works for) an IDE slot: it follows the request lines while the service is idle, so it holds the value of the clock that
+// amiga_sdc latched its slot in, for the whole transfer.
+wire ide_srv_now = (|sdc_rd) ? !(|sdc_rd[3:0]) : !(|sdc_wr[3:0]);
+reg  ide_srv = 1'b0;
+always @(posedge clk_sys) if(!sdc_busy) ide_srv <= ide_srv_now;
+wire ide_acc = sdc_busy && ide_srv;
+assign sdc_busy_fdc = sdc_busy && !(ide_srv && (|sdc_rd[3:0] || |sdc_wr[3:0]));
+assign sdc_sector = ide_srv_now?ide_sdc_sector:sdc_sector_fdc;
 assign sdc_rd[7:4] = { 1'b0, ide_sdc_rd }; 
 assign sdc_wr[7:4] = { 1'b0, ide_sdc_wr }; 
    
@@ -755,7 +767,7 @@ always @(posedge clk_sys) if (ce28) begin
       end
 
       // sd card has accepted read request
-      if ( ide_sdc_rd && sdc_busy ) begin
+      if ( ide_sdc_rd && ide_acc ) begin
          ide_sdc_rd <= 3'b000;
 
          // the accepted read is a probe: parse its sector 0, unless the image has been ejected meanwhile
@@ -766,7 +778,7 @@ always @(posedge clk_sys) if (ce28) begin
       end
 
       // sd card has accepted write request
-      if ( ide_sdc_wr && sdc_busy ) begin
+      if ( ide_sdc_wr && ide_acc ) begin
          ide_sdc_wr <= 3'b000;
 
       // ...
@@ -806,10 +818,11 @@ always @(posedge clk_sys) if (ce28) begin
    // to entire block considerably increases logic usage
    // T295 D10: the machine reset (hold or the keyboard reset) makes the sector service drop the stream in progress (amiga_sdc
    // flush), so a sector 0 under parse will never complete: its drive is probed again, and no probe or engine request stays
-   // issued (the engine itself is reset by the same signal)
+   // issued (the engine itself is reset by the same signal). A drive in MNT goes to MNT too: the reset can land in the tick where
+   // the probe is accepted (the PARSE assignment above), and that stream never arrives
    if (reset) begin
       for(drv = 0; drv < DRIVES; drv = drv+1) begin
-          if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
+          if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE || ide_drv_state[drv] == IDE_DRV_STATE_MNT) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
       end
       ide_probe <= 1'b0;
       ide_sdc_rd <= 3'b000;
@@ -857,6 +870,7 @@ always @(posedge clk_sys, posedge reset) begin
       ide_reported   <= 3'b000;      
       ide_open       <= 1'b0;
       ide_rst_seen   <= 1'b0;
+      ide_cfg_regs   <= 1'b0;
       ide_spb        <= 8'd16;      
       ide_error      <= 8'h00;      
       ide_status     <= 8'h00;      
@@ -929,9 +943,13 @@ always @(posedge clk_sys, posedge reset) begin
 	      ide_exec <= IDE_EXEC_SET_CONFIG;
 	      ide_exec_cnt <= 9'd0;
 
-	      // at least one drive on this channel?
-	      if(|ide_present[1:0]) ide_status <= 8'b0100_0000;  // drive ready
-	      else	      ide_status <= 8'b0000_0000;  // no drive ready ...
+	      // at least one drive on this channel? (the registers and the status only when that changes: a drive that comes or
+	      // goes beside the other one leaves the task file of a transfer the Amiga may be in alone)
+	      ide_cfg_regs <= (|ide_present[1:0]) != (|ide_reported[1:0]);
+	      if((|ide_present[1:0]) != (|ide_reported[1:0])) begin
+	         if(|ide_present[1:0]) ide_status <= 8'b0100_0000;  // drive ready
+	         else	      ide_status <= 8'b0000_0000;  // no drive ready ...
+	      end
 
 	      ide_reported[1:0] <= ide_present[1:0];
 	   end else if(ok1_cfg) begin
@@ -940,6 +958,7 @@ always @(posedge clk_sys, posedge reset) begin
 	      ide_exec <= IDE_EXEC_SET_CONFIG;
 	      ide_exec_cnt <= 9'd0;
 
+	      ide_cfg_regs <= 1'b1;
 	      if(ide_present[2]) ide_status <= 8'b0100_0000;
 	      else	      ide_status <= 8'b0000_0000;
 
@@ -955,10 +974,14 @@ always @(posedge clk_sys, posedge reset) begin
 	   // send just 1 register word
 	   if ( ide_exec_cnt != { 8'd0, 1'b1 } )
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
-	   else begin
+	   else if(ide_cfg_regs) begin
 	      // done sending config word, now the registers of the channel (status: ready if a drive is there, else 0)
 	      ide_exec <= IDE_EXEC_SET_REGS;
 	      ide_exec_cnt <= 9'd0;	      
+	   end else begin
+	      ide_busy <= 1'b0;
+	      ide_exec <= IDE_EXEC_IDLE;
+	      ide_exec_cnt <= 9'd0;
 	   end
 	end
 
@@ -1017,14 +1040,14 @@ always @(posedge clk_sys, posedge reset) begin
 	
 	IDE_EXEC_READ_SECTOR: begin
 	   // sd card has accepted request (not a probe's)
-	   if ( ide_sdc_rd && sdc_busy && !ide_probe ) begin
+	   if ( ide_sdc_rd && ide_acc && !ide_probe ) begin
 	      ide_exec <= IDE_EXEC_SEND_PAYLOAD;
 	   end
 	end
 
 	IDE_EXEC_WRITE_SECTOR: begin
 	   // sd card has accepted request
-	   if ( ide_sdc_wr && sdc_busy ) begin
+	   if ( ide_sdc_wr && ide_acc ) begin
 	      ide_exec <= IDE_EXEC_RECV_PAYLOAD;
 	      ide_exec_cnt <= 9'd0;
 	   end
@@ -1380,17 +1403,12 @@ assign ide_writedata =
 wire ide_read = !ide_exec_cnt[0] &&
      (ide_exec == IDE_EXEC_GET_REGS); 
 
-// signal to toggle between ide and fdc
-reg ide_active = 0;
-always @(posedge clk_sys) if (ce28) begin
-   if( |{sdc_rd[6:4],sdc_wr[6:4]} ) ide_active <= 1'b1;
-   if( |{sdc_rd[3:0],sdc_wr[3:0]} ) ide_active <= 1'b0;
-end   
-   
+// signal to toggle between ide and fdc: the slot the service works for (ide_srv, T295 D11)
+
 // IDE payload is being received in 16 bit words from but is being sent
 // as bytes to the SD card
 reg [7:0] ide_readdataD;
-assign sdc_byte_out_data = ide_active?
+assign sdc_byte_out_data = ide_srv?
 			   // get all odd bytes from latch except the first one which wasn't latched
 			   (!sdc_byte_addr[0]?ide_readdata[7:0]:((sdc_byte_addr==1)?ide_readdata[15:8]:ide_readdataD)):
 			   sdc_byte_out_data_fdc;   
@@ -1433,6 +1451,7 @@ assign sdc_sector = sdc_sector_fdc;
 assign sdc_rd[7:4] = 4'b0000; 
 assign sdc_wr[7:4] = 4'b0000; 
 assign sdc_byte_out_data = sdc_byte_out_data_fdc;
+assign sdc_busy_fdc = sdc_busy;
 `endif // !`ifndef DISABLE_IDE   
 
 ///////////////////////////////////////////////////////////////////////
@@ -1647,7 +1666,7 @@ minimig minimig
         .sdc_rd             ( sdc_rd[3:0]           ),
         .sdc_wr             ( sdc_wr[3:0]           ),
         .sdc_sector         ( sdc_sector_fdc        ),
-        .sdc_busy           ( sdc_busy              ),
+        .sdc_busy           ( sdc_busy_fdc          ),
         .sdc_done           ( sdc_done              ),
 	.sdc_byte_in_strobe ( sdc_byte_in_strobe    ),
 	.sdc_byte_addr      ( sdc_byte_addr         ),

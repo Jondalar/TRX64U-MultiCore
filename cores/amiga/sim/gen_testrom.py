@@ -303,6 +303,10 @@ if MODE == 'ide3':
     # the bench mounts HD1 on that flag; flag $D167 at $11C when done
     delay(); delay()
     ide_cmd(0, 0, 0, 0, 13, 2, 0xC5); wait_drq(0); move_w_abs(0xD166, 0x11A); write_words(0, 0xC300); write_words(0, 0xC300); delay(); delay(); delay(); move_w_abs(0xD167, 0x11C)
+    # (c) T295 D11 M-A (i): HD1 ejected by the bench at flag $D167; c5 of 2 sectors at sector 17 (LBA 16, 17); flag $D16B at $124 after DRQ, before the data; the bench mounts HD1
+    # on that flag and answers its probe at normal speed (the presence pass of HD1 runs while the Amiga's write is open); flag $D16C at $126 when done
+    delay(); delay()
+    ide_cmd(0, 0, 0, 0, 17, 2, 0xC5); wait_drq(0); move_w_abs(0xD16B, 0x124); write_words(0, 0xC300); write_words(0, 0xC300); delay(); delay(); delay(); move_w_abs(0xD16C, 0x126)
     # T295 D10 M1: the 68000 RESET instruction while the engine is busy with a read multiple on channel 1 (HD2), which ends with DRQ and not the last
     # block; then a command on channel 0 (HD0, LBA 5, four words to $230, flag $D168 at $11E) must still be served
     ide_cmd(1, 0, 0, 0, 1, 20, 0xC4)
@@ -311,6 +315,10 @@ if MODE == 'ide3':
     move_b_abs(0x02, 0xBFE001)                         # the RESET set OVL again (ROM at 0): chip RAM at 0 as at the start
     delay(); delay()
     ide_cmd(0, 0, 0, 0, 6, 1, 0x20); wait_drq(0); read_words(0, 0x230, 4); move_w_abs(0xD168, 0x11E)
+    # T295 D11 M-A (ii): HD1 ejected by the bench at flag $D168; a read of one sector of HD0 (LBA 5); flag $D169 at $120 after DRQ, before the words;
+    # the bench mounts HD1 on that flag; two delays so the probe, the parse and the presence pass run; then 256 words to $70000; flag $D16A at $122
+    delay(); delay()
+    ide_cmd(0, 0, 0, 0, 6, 1, 0x20); wait_drq(0); move_w_abs(0xD169, 0x120); delay(); delay(); read_words(0, 0x70000, 256); move_w_abs(0xD16A, 0x122)
 # bitplane at $2000: 40 bytes x 256 lines of stripes
 w(0x207C); l(0x2000)                   # movea.l #$2000,a0
 w(0x303C); w(256 * 20 - 1)             # move.w #n,d0

@@ -243,21 +243,64 @@ module tb_l2;
     end
     integer hdf_reads = 0;
     integer wr_n = 0, wr_drv [0:7], wr_lba [0:7], wr_ok [0:7];
-    // T295 D10 (ide3): K1 phases (0 waiting for the ROM, 1 HD1 ejected for (a), 2 HD1 mounted during (a), 3 ejected for (b), 4 mounted for (b)),
+    // T295 D10 (ide3): K1 phases (0 waiting for the ROM, 1 HD1 ejected for (a), 2 HD1 mounted during (a), 3 ejected for (b), 4 mounted for (b), 5 ejected, 6 mounted for M-A (i),
+    // 7 ejected, 8 mounted for M-A (ii), 9 ejected and mounted for L3),
     // k1_slow = the next probe of HD1 is answered late
     integer k1_ph = 0;
     reg k1_slow = 0;
+    // L1: the keyboard reset (reset_kbd, one ce28 tick) in the clock the probe of a drive is accepted: set in the clock before, the design clears it on the edge
+    reg l1_arm = 0;
+    integer l1_n = 0;
+    always @(negedge core.nm.clk_sys) begin
+        if (l1_arm && l1_n == 0 && core.nm.ce28 && core.nm.ide_probe && core.nm.ide_sdc_rd != 0 && core.nm.sdc_busy &&
+            core.nm.ide_drv_state[core.nm.ide_probe_drv] == 2'd1) begin
+            l1_n = 1;
+            // (written like amiga_input's own pulse: the register is high for this clock edge and cleared by the design on the same ce28 edge)
+            core.inp.reset_kbd = 1'b1;
+            $display("L1: keyboard reset in the clock that accepts the probe of drive %0d at %0t", core.nm.ide_probe_drv, $time);
+            @(posedge core.nm.clk_sys);
+            l1_n = 2;
+        end
+    end
+    reg l3_arm = 0;
+    integer l3_n = 0, l3_st = -1;
+    always @(posedge core.nm.clk_sys) begin
+        // (the clock edge in which the probe of HD1 is issued: the pre-edge values of the probe condition in nanomig.v, so that both requests are visible together)
+        if (l3_arm && l3_n == 0 && core.nm.ce28 && core.nm.ide_drv_state[1] == 2'd1 && !core.nm.ide_sdc_rd && !core.nm.ide_sdc_wr && !core.nm.ide_probe &&
+            !core.nm.sdc_busy && !core.nm.ide_parsing && !core.nm.ide_busy && !core.nm.ide_rq0 && !core.nm.ide_rq1) begin
+            l3_n = 1;
+            force core.nm.minimig.PAULA1.pf1.sdc_rd = 4'b0001;
+            $display("L3: floppy read request raised in the clock of HD1's probe request at %0t", $time);
+        end else if (l3_n == 1 && core.nm.sdc_busy) begin
+            l3_n = 2;
+            repeat (3) @(posedge core.nm.clk_sys);
+            l3_st = core.nm.ide_drv_state[1];
+            release core.nm.minimig.PAULA1.pf1.sdc_rd;
+            core.nm.minimig.PAULA1.pf1.sdc_rd = 4'b0000;   // (a released register keeps the forced value)
+            $display("L3: service busy, HD1 state %0d (1 = MNT: not taken as accepted), floppy request released at %0t", l3_st, $time);
+        end
+    end
     // the ROM's flags tell the bench when to eject and mount HD1; M2: the machine reset (hold) while HD1's sector 0 is being parsed
     initial if (IDE2 == 2) begin
         // (in the middle of the 512-byte stream: the bench has answered the mailbox request by then; an answer after the reset would be taken for the next request's)
         wait (core.nm.ide_drv_state[1] === 2'd2 && core.nm.sdc_byte_addr === 9'd200);
         cw_write(17'h0A0, 8'h01); #20000; cw_write(17'h0A0, 8'h00);
         $display("M2: reset pulsed while HD1's sector 0 was being parsed");
+        l1_arm = 1;
         forever begin
             #20000;
             if (k1_ph == 0 && win_peek16(24'h116) === 16'hD164) begin k1_ph = 1; cw_write(17'h188, 8'h00); end
             if (k1_ph == 2 && win_peek16(24'h118) === 16'hD165) begin k1_ph = 3; cw_write(17'h188, 8'h00); end
             if (k1_ph == 3 && win_peek16(24'h11A) === 16'hD166) begin k1_ph = 4; k1_slow = 1; cw_write(17'h188, 8'h01); end
+            // M-A (i): HD1 ejected after (b), mounted after the DRQ of the next c5 write, its probe answered at normal speed
+            if (k1_ph == 4 && win_peek16(24'h11C) === 16'hD167) begin k1_ph = 5; cw_write(17'h188, 8'h00); end
+            if (k1_ph == 5 && win_peek16(24'h124) === 16'hD16B) begin k1_ph = 6; cw_write(17'h188, 8'h01); $display("MA1: HD1 mounted after the write's DRQ at %0t", $time); end
+            // M-A (ii): HD1 ejected after M1's read, mounted after the DRQ of a read of one sector of HD0
+            if (k1_ph == 6 && win_peek16(24'h11E) === 16'hD168) begin k1_ph = 7; cw_write(17'h188, 8'h00); end
+            if (k1_ph == 7 && win_peek16(24'h120) === 16'hD169) begin k1_ph = 8; cw_write(17'h188, 8'h01); $display("M-A (ii): HD1 mounted after the read's DRQ at %0t", $time); end
+            // L3: HD1 ejected and mounted again; while its probe is requested a floppy read of drive 0 is held in the same clocks (forced on paula_floppy's request register,
+            // released once the sector service is busy): the service takes the floppy slot, the probe must not take that for its acceptance
+            if (k1_ph == 8 && win_peek16(24'h122) === 16'hD16A) begin k1_ph = 9; cw_write(17'h188, 8'h00); #200000; l3_arm = 1; cw_write(17'h188, 8'h01); end
         end
     end
     task win_poke8(input [23:0] off, input [7:0] v);
@@ -672,20 +715,28 @@ module tb_l2;
                 check(bad4 == 0, "the 20 sectors of the c4 read are HD2's LBA 14..33 (the sector, head and cylinder step use HD2's geometry)");
                 // write on channel 1 (HD2 cylinder 0, head 1, sector 2 = LBA 17) and the write on channel 0 (HD0 LBA 4) with a command posted on channel 1 in between
                 check(win_peek16(24'h000112) === 16'hD162, "write on channel 1: DRQ seen, 256 words written");
-                check(wr_n == 6, "six sector writes reached the mailbox (two single writes, then two c5 writes of two sectors)");
+                check(wr_n == 8, "eight sector writes reached the mailbox (two single writes, then three c5 writes of two sectors)");
                 check(wr_drv[0] == 2 && wr_lba[0] == 17 && wr_ok[0] == 1, "the write on channel 1 reaches HD2 (drive 2) at LBA 17 with its data");
                 check(wr_drv[1] == 0 && wr_lba[1] == 4 && wr_ok[1] == 1, "the write on channel 0 (a command posted on channel 1 between DRQ and the data) reaches HD0 at LBA 4 with its data");
                 // K1: HD1 mounted during a c5 write of two sectors on HD0 (a: while sector 1 is in the mailbox, b: while the buffer is being filled)
-                check(win_peek16(24'h000118) === 16'hD165 && win_peek16(24'h00011C) === 16'hD167, "both c5 writes ran to their end");
+                check(win_peek16(24'h000118) === 16'hD165 && win_peek16(24'h00011C) === 16'hD167 && win_peek16(24'h000126) === 16'hD16C, "all three c5 writes ran to their end");
                 check(wr_drv[2] == 0 && wr_lba[2] == 9  && wr_ok[2] == 1 && wr_drv[3] == 0 && wr_lba[3] == 10 && wr_ok[3] == 1, "K1 (a): HD1 mounted during the c5 write: both sectors reach HD0 (LBA 9, 10) with the written data");
                 check(wr_drv[4] == 0 && wr_lba[4] == 12 && wr_ok[4] == 1 && wr_drv[5] == 0 && wr_lba[5] == 13 && wr_ok[5] == 1, "K1 (b): HD1 mounted (slow probe) while the buffer is filled: both sectors reach HD0 (LBA 12, 13) with the written data");
-                check(core.nm.ide_drv_state[1] === 2'd3 && core.nm.heads[1] === 16'd3 && core.nm.sectors[1] === 16'd24, "HD1 is present again with its own geometry after the mounts");
+                check(wr_drv[6] == 0 && wr_lba[6] == 16 && wr_ok[6] == 1 && wr_drv[7] == 0 && wr_lba[7] == 17 && wr_ok[7] == 1, "M-A (i): HD1 mounted (probe at normal speed, presence pass) while the Amiga's write is open: both sectors reach HD0 (LBA 16, 17) with the written data");
+                check(l1_n == 2, "L1: the keyboard reset landed in the clock that accepts a probe");
+                check(l3_n == 2 && l3_st == 1, "L3: a floppy read served in the clocks of HD1's probe request: the probe does not take the service's busy for its acceptance (HD1 still MNT)");
+                check(core.nm.ide_drv_state[1] === 2'd3 && core.nm.heads[1] === 16'd3 && core.nm.sectors[1] === 16'd24, "HD1 is present with its own geometry after the mounts (the last one parsed after the floppy transfer)");
                 // M1: a 68000 RESET during a transfer of channel 1 that ends with DRQ: channel 0 is served afterwards
                 check(win_peek16(24'h00011E) === 16'hD168, "M1: after the 68000 RESET during a channel 1 read, a command on channel 0 is served");
                 bad3 = 0;
                 for (k3 = 0; k3 < 4; k3 = k3 + 1)
                     if (win_peek16(24'h000230 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;
                 check(bad3 == 0, "M1: ...and it reads HD0's LBA 5");
+                bad3 = 0;
+                for (k3 = 0; k3 < 256; k3 = k3 + 1)
+                    if (win_peek16(24'h070000 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;
+                $display("M-A (ii): %0d of 256 words wrong", bad3);
+                check(win_peek16(24'h000122) === 16'hD16A && bad3 == 0, "M-A (ii): HD1 mounted while the Amiga reads a sector of HD0 from Gayle's buffer: the 256 words are LBA 5's");
                 check(win_peek16(24'h000114) === 16'hD163, "the command posted on channel 1 during the channel 0 write is served afterwards");
                 bad3 = 0;
                 for (k3 = 0; k3 < 4; k3 = k3 + 1)
