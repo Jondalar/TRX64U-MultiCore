@@ -1879,6 +1879,20 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         const int avail = status ? main_avail(false, true) : split_avail(items_in("bar") > 0);
         g_mfirst = window_first(n, sel, g_mfirst, avail);
         m.note_scroll(g_mfirst);
+        {                                                         // T296: a page is the rows (items) this window shows; the first of them is the window's item
+            int shown = 0, used = 0, firsti = -1;
+            for (int k = g_mfirst; k < n && used + g_u[k].h <= avail; k++) {
+                used += g_u[k].h;
+                if (!g_u[k].heading && g_u[k].item >= 0) {
+                    shown++;
+                    firsti = firsti < 0 ? g_u[k].item : firsti;
+                }
+            }
+            if (shown > 0) {
+                m.set_page_rows(shown);
+                m.note_first(firsti);
+            }
+        }
         win_n = n;
         win_avail = avail;
         windowed = strcmp(nm, "app") && strcmp(nm, "grid") && strcmp(nm, "terminal") && strcmp(nm, "desk");

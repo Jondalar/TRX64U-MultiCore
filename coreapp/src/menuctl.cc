@@ -1390,9 +1390,16 @@ void MenuCtl::move(int d)
 // the core application: the window moves by exactly the rows it shows, the selection keeps its row inside the margin); elsewhere the ten rows PageUp/PageDown always moved.
 void MenuCtl::page(int dir)
 {
+    if (!is_browser() && !chooser_ && !entry_ && !pick_ && !busy_ && !wizard()) {        // a page of the open tab: listwin_page over the window the screen laid out (page_rows_, first_hint)
+        const int n = rows();
+        int s = sel_[area_][tab_], f = first_hint();
+        if (n > 0 && listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+            move(s - sel_[area_][tab_]);
+        }
+        return;
+    }
     if (!(is_browser() && !chooser_ && !entry_ && !pick_ && !busy_)) {
-        int k = is_browser() && !chooser_ ? page_rows_ : 10;
-        move(dir * (k > 0 ? k : 1));
+        move(dir * 10);                                             // the sheet of a file's actions, a text field: a short list, ten rows as always
         return;
     }
     const int n = rows();
@@ -2236,10 +2243,11 @@ void MenuCtl::begin_pick_modes()
     set_status(s, false);
 }
 
-// T296: a page of a picker's list: ten rows (Page Up / Page Down and the default list keys, listwin.h), the ends clamp. One copy for the three lists of the picker's raw handler.
-static void pick_page(int *sel, int n, int dir)
+// T296: a page of a picker's list: the rows the window shows (`rows`, told by the screen), the ends clamp. One copy for the three lists of the picker's raw handler.
+static void pick_page(int *sel, int n, int dir, int rows)
 {
-    *sel = dir < 0 ? (*sel > 10 ? *sel - 10 : 0) : (*sel + 10 < n ? *sel + 10 : n - 1);
+    const int k = rows > 0 ? rows : 10;
+    *sel = dir < 0 ? (*sel > k ? *sel - k : 0) : (*sel + k < n ? *sel + k : n - 1);
 }
 
 bool MenuCtl::pick_key(int k, Result *out)
@@ -2378,8 +2386,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < cnt - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, cnt, -1); *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, cnt, 1); *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, cnt, -1, page_rows_); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, cnt, 1, page_rows_); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = cnt - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2427,8 +2435,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < pick_n_ - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, pick_n_, -1); *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, pick_n_, 1); *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, pick_n_, -1, page_rows_); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, pick_n_, 1, page_rows_); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = pick_n_ - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2460,8 +2468,8 @@ bool MenuCtl::pick_key(int k, Result *out)
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
-    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, n, -1); *out = R_REDRAW; return true;
-    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, n, 1); *out = R_REDRAW; return true;
+    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, n, -1, page_rows_); *out = R_REDRAW; return true;
+    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, n, 1, page_rows_); *out = R_REDRAW; return true;
     case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
     case KEY_END: pick_sel_ = n - 1; *out = R_REDRAW; return true;
     case KEY_LEFT: {

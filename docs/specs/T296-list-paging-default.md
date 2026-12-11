@@ -54,7 +54,8 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 - **D1 (Alex, 2026-12-11): built for 0.3.2.** Asked: "In the board test, + and - did not page in Cores and ROMs. Does that go into
   0.3.2?" Alex (translated): "Yes."
 
-- **D2 (proposal, built): the default lives in the SDK list code, once per key table.** `coreapp/src/listwin.h` is the list code of both applications: `listwin_page` /
+- **D2 (Alex, 2026-12-11): SHIFT +/- is the volume.** Asked: bare + and - page on core-app pages with a long list, so a USB keyboard has no volume-up there - keep it, or give volume its own keys everywhere? Alex (translated): "Then let us make SHIFT +/- the volume." NOT BUILT YET: by key and modifier, not by character; see the hand-over / §5 "next".
+- **D2a (proposal, built): the default lives in the SDK list code, once per key table.** `coreapp/src/listwin.h` is the list code of both applications: `listwin_page` /
   `listwin_fix` move, `listwin_key` (+ `LISTWIN_KEY_DOWN/UP`) names the default keys. Host: the key map has a pseudo context `HCX_LIST` (rows `+` `-` Page Down Page Up,
   intents `LIST_PAGE_DOWN/UP`, API names `list.page_down/up`); `hc_resolve` asks the context's own entries first and `HCX_LIST` second for every context `hc_ctx_is_list`
   names. The per-view rows (`MENU_PAGE_*`, `BROWSE_PAGE_*`, three browser contexts x four rows) are gone. Core application: `KS_PAGING` (`+` `-` -> `MI_PAGE`, the intent of Page
@@ -68,11 +69,11 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 ## §4 Deliberately out
 
 Not decided with Alex yet - proposals, none of them built:
-- **Q1: volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are the C64 keyboard's SHIFT+ / SHIFT- (`{` `}`) and
+- **Q1 (answered, D2, not built yet): volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are the C64 keyboard's SHIFT+ / SHIFT- (`{` `}`) and
   the USB keyboard's SHIFT+- (`_`) - the USB keyboard has no volume-up key left there (SHIFT+= and the keypad `+` are the same character as `+`). The Library already works so
   (T180 D7). Out of the proposal: a new volume key.
-- **Q2: the text viewer, memory grid and application screens** (C6) keep their own keys; they are text, not rows of a list.
-- **Q3: the core application's generic pages page by ten rows** (`move(10)`, as Page Up / Down always did), the pickers by ten rows, the Library by the rows it shows; a window-exact
+- **Decided (coordinator, technical): the text viewer, memory grid and application screens** (C6) keep their own keys; they are text, not rows of a list.
+- **Decided (coordinator): page by the rows the window shows everywhere; built 2026-12-11 (ui.cc, screens.cc call set_page_rows/note_first; pick_page and MenuCtl::page use them). Was: the core application's generic pages page by ten rows** (`move(10)`, as Page Up / Down always did), the pickers by ten rows, the Library by the rows it shows; a window-exact
   page for the generic pages needs the screen to tell the controller its window (units of variable height).
 
 ## §5 Building
@@ -86,3 +87,6 @@ Built 2026-12-11 on branch `t296-list-paging` (not pushed). Files: `coreapp/src/
   simulator; no `tools/dev.sh` (RISC-V build, full tests) was run, as ordered.
 - Found, not changed: in the Atari 800 simulator the Library's window did not follow the page (the selection moved 0 -> 12, the window stayed at 1-19): `set_page_rows` is
   called only by the library layout of `screens.cc`; the flat list of `ui.cc` leaves `page_rows_` at 10 and `scroll_` unused. Same code before this change.
+
+- Second round (2026-12-11): `menu.page_down/up` and `browse.page_down/up` stay as aliases of `list.*` (`hc_act_by_name`, `hostdecl.cc`; `test_hostapi` 2062 passed, `check_api_doc` ok - the SDK doc check does not cover host actions). Window-exact paging built (see Decided above); unit added to `cores/atari800/app/tests/test_f3.cc` (run `CA_GROUP=atari800 CA_UNITS=a8_f3 tests/coreapp/run.sh`: result not seen when the session stopped). Picture `a800wpp.png`: Library after two `+`, window 25-43 follows.
+- NEXT (not done): D2 volume by SHIFT (read the USB keyboard map / `modifier_locations` first, US vs German layout facts, unit, simulator check, foot legend); S5 fixtures with more than one page of configs and WiFi access points; confirm the a8_f3 unit result.

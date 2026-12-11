@@ -29,6 +29,12 @@ int hc_act_by_name(const char *name)
             return i;
         }
     }
+    if (!strcmp(name, "menu.page_down") || !strcmp(name, "browse.page_down")) {         // T296: the names the per-view page actions were published under
+        return HCA_LIST_PAGE_DOWN;
+    }
+    if (!strcmp(name, "menu.page_up") || !strcmp(name, "browse.page_up")) {
+        return HCA_LIST_PAGE_UP;
+    }
     return HCA_NONE;
 }
 

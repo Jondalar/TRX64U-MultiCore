@@ -34,6 +34,10 @@ int main()
         CHECK(!strcmp(name(c, HCA_LIST_PAGE_DOWN), "+") && !strcmp(name(c, HCA_LIST_PAGE_UP), "-"), "ctx %d legend names + and -", c);
     }
     CHECK(listwin_key('+') == 1 && listwin_key('-') == -1 && listwin_key('x') == 0, "listwin_key: the SDK's default keys");
+    // ---- the published names stay: the four old per-view actions are aliases of the list actions
+    CHECK(hc_act_by_name("menu.page_down") == HCA_LIST_PAGE_DOWN && hc_act_by_name("browse.page_down") == HCA_LIST_PAGE_DOWN, "page_down aliases");
+    CHECK(hc_act_by_name("menu.page_up") == HCA_LIST_PAGE_UP && hc_act_by_name("browse.page_up") == HCA_LIST_PAGE_UP, "page_up aliases");
+    CHECK(hc_act_by_name("list.page_down") == HCA_LIST_PAGE_DOWN && hc_act_by_name("list.page_up") == HCA_LIST_PAGE_UP, "list.* names");
     // ---- not lists: the questions and the colour test keep their keys
     static const int others[] = { HCX_CORES_ASK1, HCX_CORES_ASK2, HCX_BROWSE_ASK, HCX_COLORS, HCX_NET };
     for (unsigned i = 0; i < sizeof(others) / sizeof(others[0]); i++) {

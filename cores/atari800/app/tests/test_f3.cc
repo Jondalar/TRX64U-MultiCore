@@ -6,6 +6,7 @@
 //      ('{' / '}' on the C64 keyboard, '_' on a USB keyboard); elsewhere in the menu the T160 keys are unchanged.
 #include <string>
 #include "check.h"
+#include "listwin.h"
 #include "sio_model.h"
 #include "menuctl.h"
 #include "cores.h"
@@ -599,6 +600,36 @@ int main()
         CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0);
         p.m->key('-');
         CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0 - 1);
+    }
+    // ---- T296: a generic page (rows of a tab, the flat list of ui.cc) pages by the rows its window shows, + and - page while the list is longer than the window, else they are the volume
+    {
+        Rig p(&gd);
+        p.m->open();
+        p.m->key(KEY_F5);
+        int vol = p.st->find(VOLUME_KEY);
+        int v0 = vol >= 0 ? p.st->value(vol) : -1;
+        const int n = p.m->rows();
+        CHECK(n > 6);
+        p.m->set_page_rows(4);                                     // what ui.cc's list_window tells: the rows its window shows
+        p.m->note_first(0);
+        p.m->note_paged(true);                                     // ... and that the list is longer than the window
+        const int s0 = p.m->selected();
+        int want = s0, f = 0;
+        listwin_page(&want, &f, n, 4, 1);
+        p.m->key('+');
+        CHECK(p.m->selected() >= want && p.m->selected() <= want + 1);       // a heading under the target takes no focus: the next row
+        CHECK(p.m->selected() >= s0 + 4);                          // a page is the window's rows, not ten
+        CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0);            // the bare key did not touch the volume
+        p.m->key(KEY_PAGEDOWN);
+        const int s2 = p.m->selected();
+        CHECK(s2 > p.m->selected() - 1 && s2 >= s0 + 8 - 2);
+        p.m->key('-');
+        CHECK(p.m->selected() < s2);
+        p.m->note_paged(false);                                    // a list that fits: the bare keys are the volume again
+        const int s3 = p.m->selected();
+        p.m->key('+');
+        CHECK_EQ(p.m->selected(), s3);
+        CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0 + 1);
     }
     DONE("test_f3");
 }

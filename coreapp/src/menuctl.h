@@ -383,7 +383,7 @@ private:
     int chooser_ft_;
     char chooser_file_[FS_PATH_MAX];
     int chooser_sel_;
-    int page_rows_;                                                // the rows the F3 list shows, told by the screen (set_page_rows); 10 until it has
+    int page_rows_;                                                // the rows the open list shows (a window), told by the screen when it lays the list out (set_page_rows): what a page is; 10 until it has
     bool search_edit_;
     uint32_t last_relist_ = 0, last_live_ = 0, last_show_ = 0;                     // the pump: when the folder was last read again, when a live register was last shown
     // a copy of the file type's actions plus the ones every file has (view, copy, move, rename, delete, favourite)

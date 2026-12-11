@@ -382,6 +382,10 @@ static TrxWindow list_window(MenuCtl &m, int *room_out)
         w.count--;
     }
     m.note_first(w.first);
+    m.set_page_rows(w.count);                                        // T296: a page is the rows this window shows (the Library's flat list too: its window starts where it was left)
+    if (m.browsing()) {
+        m.note_scroll(w.first);
+    }
     return w;
 }
 
@@ -653,6 +657,7 @@ static TrxWindow listv_window(MenuCtl &m)
     int first = (g_last_area != m.area() || g_last_tab != m.tab()) ? m.first_hint() : g_first;
     TrxWindow w = trx_window(m.rows(), m.selected(), first, rows < 1 ? 1 : rows);
     m.note_first(w.first);
+    m.set_page_rows(w.count);                                        // T296: a page is the rows the window shows
     return w;
 }
 
