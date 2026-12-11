@@ -259,7 +259,7 @@ public:
     void machine_line(char *out, int n) const;
 
 private:
-    FindState find_;
+    FindState find_{};                      // zeroed: a MenuCtl made without value-initialisation must not start with the overlay open
     FindRecent find_rec_[FIND_RECENT];
     int find_nrec_ = 0;
     uint32_t find_rev_ = 0;

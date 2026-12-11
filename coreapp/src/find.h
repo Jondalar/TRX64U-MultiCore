@@ -237,10 +237,10 @@ static inline void find_note_recent(FindState *s, const FindEntry &e)
 }
 
 // The overlay owns EVERY key while it is open (D3): a key it does not know is taken and does nothing. Typing goes into the query; + and - and Page Up / Down page the list; RETURN says FA_GO
-// (the app runs the activation with its own gates); RUN/STOP, ESC, the C64's left arrow, CRSR LEFT and the chord itself close.
+// (the app runs the activation with its own gates); RUN/STOP, ESC, the C64's left arrow and the chord itself close (D7: CRSR LEFT does nothing).
 static inline FindAct find_key(FindState *s, int k, int rows = FIND_ROWS)
 {
-    if (k == KEY_ESCAPE || k == KEY_BREAK || k == 0x60 || k == KEY_LEFT || k == KEY_CBM_SPACE) {
+    if (k == KEY_ESCAPE || k == KEY_BREAK || k == 0x60 || k == KEY_CBM_SPACE) {
         return FA_CLOSE;
     }
     if (k == KEY_RETURN) {

@@ -86,6 +86,8 @@ int main()
     CHECK_EQ(find_key(&s, KEY_ESCAPE), FA_CLOSE);
     CHECK_EQ(find_key(&s, 0x60), FA_CLOSE);                                        // the C64 left arrow
     CHECK_EQ(find_key(&s, KEY_CBM_SPACE), FA_CLOSE);                               // the chord again
+    CHECK_EQ(find_key(&s, KEY_LEFT), FA_NONE);                                     // D7: CRSR LEFT does nothing
+    CHECK_EQ(find_key(&s, KEY_RIGHT), FA_NONE);
     CHECK_EQ(find_key(&s, KEY_RETURN), FA_NONE);                                   // nothing selected
     type(&s, "snd");
     CHECK_EQ(s.nhit, 0);
