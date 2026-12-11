@@ -124,6 +124,7 @@ struct MenuIntent {
     int key;            // the key it came from (areas and letters need it)
     int8_t stage;
     int16_t row;        // the row of the table (-1: no row: the stage's own default)
+    bool shift;         // T296 D2: SHIFT counted for the key (the USB keyboard's modifier, sampled where the key was read); a continuation after a decline resolves with the same SHIFT
 };
 
 #endif

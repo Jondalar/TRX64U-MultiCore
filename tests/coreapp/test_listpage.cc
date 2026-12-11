@@ -24,9 +24,11 @@ int main()
     c = 0;
     const KeyRow *pgup = row_of(KS_MAIN, KEY_PAGEUP, &c);
     CHECK(pgdn && pgdn->intent == MI_PAGE && pgdn->arg == 1 && pgup && pgup->intent == MI_PAGE && pgup->arg == -1);
+    CHECK_EQ(menu_keymap_key_of(MI_PAGE, 1), KEY_PAGEDOWN);               // a remote "page" intent names the page keys, not the default + / -
+    CHECK_EQ(menu_keymap_key_of(MI_PAGE, -1), KEY_PAGEUP);
     // the order of the stages is the override: the core's own table, then the paging, then the volume, then the grammar
     CHECK(KS_CORE < KS_PAGING && KS_PAGING < KS_VOLUME && KS_VOLUME < KS_MAIN && KS_APP < KS_PAGING && KS_PICK < KS_PAGING && KS_ENTRY < KS_PAGING);
-    // the volume rows are logical keys (T296 D2: MenuCtl::volume_code turns the key and the SHIFT into them); no character is a row of the volume stage
+    // the volume rows are logical keys (T296 D2: menu_volume_key (menukeytab.cc) turns the key and the SHIFT into them); no character is a row of the volume stage
     c = 0;
     CHECK(row_of(KS_VOLUME, KEY_VOL_UP, &c) != 0);
     c = 0;

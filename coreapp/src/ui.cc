@@ -862,7 +862,9 @@ void ui_menu_render(MenuCtl &m)
     const TrxTheme &t = trx_theme();
     build_route(m);
 
-    if (!screens_wanted(m) && !m.is_home()) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
+    if (m.is_home()) {
+        m.note_paged(false);                                        // T296: Home has no list: the bare + and - are the volume there and its foot names no paging
+    } else if (!screens_wanted(m)) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
         int room0;
         TrxWindow w0 = m.list_view() ? listv_window(m) : list_window(m, &room0);
         m.note_paged(w0.count < m.rows());

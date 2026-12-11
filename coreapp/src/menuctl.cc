@@ -463,6 +463,7 @@ void MenuCtl::go(int area, int tab)
     if (moved) {                                                     // a message of the tab before is not about this one; a switch that has a message of its own sets it after go()
         status_[0] = 0;
         status_bad_ = false;
+        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (the Home page draws no list and never does)
     }
     chooser_ = false;
     entry_ = false;
@@ -3971,11 +3972,11 @@ MenuCtl::Result MenuCtl::hotkey(int k)
     return R_NONE;
 }
 
-// T209 D4: the same words in the host and the core application: "+/- PAGE" names the keys of a list that is longer than its window. Not in a text entry or a job.
+// T209 D4: the same words in the host and the core application: "+/- PAGE" names the keys of a list that is longer than its window. Not in a text entry or a job, and only where the paging stage holds the keys (T296: not in an application's screen).
 void MenuCtl::footer_legend(char *out, int n)
 {
     footer_legend_keys(out, n);
-    if (paged_ && !entry_ && !busy_ && !wizard() && !fm_.view && !(app_mode_ && layout_is("terminal"))) {
+    if (paged_ && !entry_ && !busy_ && !wizard() && !fm_.view && stage_on(KS_PAGING)) {
         int p = (int)strlen(out);
         snprintf(out + p, n - p, "  +/- PAGE");
     }
@@ -4992,19 +4993,19 @@ const KeyRow *MenuCtl::row_at(int idx) const
 
 // The first row, in the first live stage from `stage`, that holds this key (row `from` onwards in that stage). A live stage that swallows and holds no row for the key is an
 // intent of its own (MI_SWALLOW with no row). The rows of KS_CORE are numbered after those of menukeytab.cc.
-bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
+bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out, bool shift) const
 {
     int n;
     const KeyRow *rows = menu_keymap(&n);
     for (int s = stage; s < KS_COUNT; s++) {
-        if (!stage_on(s) || (s == KS_PAGING && shift_ && listwin_key(k))) {      // T296 D2: SHIFT with + or - is not a page
+        if (!stage_on(s) || (s == KS_PAGING && shift && listwin_key(k))) {      // T296 D2: SHIFT with + or - is not a page
             continue;
         }
         int cur = s == stage ? from : 0;
         const KeyRow *r;
         int idx;
         if (s == KS_VOLUME) {
-            const int vk = menu_volume_key(k, shift_);
+            const int vk = menu_volume_key(k, shift);
             r = vk >= 0 ? menu_keymap_next(s, vk, &cur, when_holds, c_) : 0;
             idx = r ? (int)(r - rows) : -1;
         } else if (s == KS_CORE) {
@@ -5021,6 +5022,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
             out->key = k;
             out->stage = (int8_t)s;
             out->row = (int16_t)idx;
+            out->shift = shift;
             return true;
         }
         if (menu_stage_swallows(s)) {
@@ -5029,6 +5031,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
             out->key = k;
             out->stage = (int8_t)s;
             out->row = -1;
+            out->shift = shift;
             return true;
         }
     }
@@ -5036,7 +5039,7 @@ bool MenuCtl::resolve_from(int k, int stage, int from, MenuIntent *out) const
 }
 
 // Key -> intent, nothing executed: what a producer sends. A key nobody holds is MI_NONE.
-MenuIntent MenuCtl::resolve(int k) const
+MenuIntent MenuCtl::resolve(int k, bool shift) const
 {
     MenuIntent in;
     in.id = MI_NONE;
@@ -5044,7 +5047,8 @@ MenuIntent MenuCtl::resolve(int k) const
     in.key = k;
     in.stage = KS_COUNT;
     in.row = -1;
-    resolve_from(k, 0, 0, &in);
+    in.shift = shift;
+    resolve_from(k, 0, 0, &in, shift);
     return in;
 }
 
@@ -5083,7 +5087,7 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
         }
         MenuIntent next;
         if (cur.id == MI_DECLINE) {                                  // the stage does not hold this key (the monitor's closing keys, the sheet's tab digits): the next stage has it
-            if (!resolve_from(cur.key, cur.stage + 1, 0, &next)) {
+            if (!resolve_from(cur.key, cur.stage + 1, 0, &next, cur.shift)) {
                 return R_NONE;
             }
             cur = next;
@@ -5095,7 +5099,7 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
             ran_ = cur.id;
             return r;
         }
-        if (cur.row < 0 || !resolve_from(cur.key, cur.stage, cur.row + 1, &next)) {   // an intent that declined: the next row of its stage, then the stages after it
+        if (cur.row < 0 || !resolve_from(cur.key, cur.stage, cur.row + 1, &next, cur.shift)) {   // an intent that declined: the next row of its stage, then the stages after it
             return R_NONE;
         }
         cur = next;
@@ -5105,14 +5109,18 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
 
 MenuCtl::Result MenuCtl::key(int k)
 {
-    sample_shift();
-    Result r = apply(resolve(k));
-    shift_ = false;
-    return r;
+    return apply(resolve_local(k));
+}
+
+// The board's own keyboard (key() and the application's key path, uiapp_local_key): the SHIFT is sampled here, where the key is read, and travels in the intent.
+MenuIntent MenuCtl::resolve_local(int k)
+{
+    const bool shift = sample_shift();
+    return resolve(k, shift);
 }
 
 // SHIFT of the USB keyboard for this key: held now, or held at the press that is not older than the repeat window (a short tap is gone from the report before the menu task reads the key).
-void MenuCtl::sample_shift()
+bool MenuCtl::sample_shift()
 {
     bool ps;
     const uint32_t seq = rawkeys_usb_press(&ps);
@@ -5122,7 +5130,9 @@ void MenuCtl::sample_shift()
         press_shift_ = ps;
         press_ms_ = now;
     }
-    shift_ = (rawkeys_usb_mods() & 0x22) != 0 || (press_shift_ && now - press_ms_ < 400);
+    const bool shift = (rawkeys_usb_mods() & 0x22) != 0 || (press_shift_ && now - press_ms_ < 400);
+    press_shift_ = false;                                           // the latch serves the first key after the press only
+    return shift;
 }
 
 // An intent by its name in the table ("return", "back", "area" 5, "tab" 2, "move" -1): the key the table gives it, resolved where the screen stands now - so "return" while a question is
@@ -5143,6 +5153,7 @@ MenuIntent MenuCtl::named(const char *name, int arg) const
         none.key = 0;
         none.stage = KS_COUNT;
         none.row = -1;
+        none.shift = false;
         return none;
     }
     return resolve(k);
@@ -5205,7 +5216,7 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_NONE;
     case MI_AS: {                                            // another key, from the next stage on
         MenuIntent next;
-        if (!resolve_from(in.arg, in.stage + 1, 0, &next)) {
+        if (!resolve_from(in.arg, in.stage + 1, 0, &next, in.shift)) {
             return R_NONE;
         }
         return apply(next);

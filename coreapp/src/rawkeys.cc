@@ -195,8 +195,7 @@ void rawkeys_reset()
 
 // T296 D2: the USB keyboard's modifier byte and the SHIFT of the latest key press, kept whether or not the core takes raw keys (the menu reads them: SHIFT with + / - is the volume).
 static volatile uint8_t g_usb_mods;
-static volatile uint32_t g_press_seq;
-static volatile bool g_press_shift;
+static volatile uint32_t g_press;                                   // one word: (press count << 1) | SHIFT at the latest press, so a reader never sees a count with the SHIFT of another press
 static uint8_t g_prev_usages[6];
 
 uint8_t rawkeys_usb_mods()
@@ -206,8 +205,9 @@ uint8_t rawkeys_usb_mods()
 
 uint32_t rawkeys_usb_press(bool *shift)
 {
-    *shift = g_press_shift;
-    return g_press_seq;
+    const uint32_t p = g_press;
+    *shift = (p & 1) != 0;
+    return p >> 1;
 }
 
 void rawkeys_usb_report(const uint8_t report_in[8])
@@ -224,8 +224,7 @@ void rawkeys_usb_report(const uint8_t report_in[8])
     }
     memcpy(g_prev_usages, report_in + 2, 6);
     if (fresh) {
-        g_press_shift = (report_in[0] & 0x22) != 0;
-        g_press_seq = g_press_seq + 1;
+        g_press = ((((g_press >> 1) + 1) << 1) | ((report_in[0] & 0x22) != 0 ? 1u : 0u));
     }
     if (!g_spec) {
         return;

@@ -49,7 +49,8 @@ public:
     Result key(int k);                                             // the shim of the key table: resolve(k), then apply
     // T192.3 S6, D23: every producer enters as an intent. resolve: key -> intent through the table (nothing runs); apply: the intent runs (a row that declines hands the key on);
     // apply_named: a remote intent by name ("area" 5, "tab" 2, "move" -1, "back", "return" ...).
-    MenuIntent resolve(int k) const;
+    MenuIntent resolve(int k, bool shift = false) const;
+    MenuIntent resolve_local(int k);                                // the board's own keyboard: samples the USB SHIFT for this key (T296 D2), then resolve
     Result apply(const MenuIntent &in);                            // apply_run, and a close remembers the place (leave)
     MenuIntent named(const char *name, int arg) const;
     Result apply_named(const char *name, int arg, bool *known);
@@ -260,7 +261,7 @@ private:
     uint32_t scroll_rev_ = 0;
     void set_status(const char *s, bool bad);
     bool stage_on(int stage) const;                                // the stage of the key table is live now
-    bool resolve_from(int k, int stage, int from, MenuIntent *out) const;
+    bool resolve_from(int k, int stage, int from, MenuIntent *out, bool shift) const;
     int core_row_next(int k, int from) const;                      // the next row of the core's key table (descrec.h section 18) for the shown tab and this key, -1 when none
     const KeyRow *row_at(int idx) const;                           // a row of the key table by its number in an intent: menukeytab.cc's, then the core's
     Result run_intent(const MenuIntent &in, bool *took);
@@ -371,10 +372,9 @@ private:
     bool paged_ = false;
     // T296 D2: SHIFT with a + / - key is the volume. The C64 keyboard's SHIFT arrives in the character ('{' '}', keyboard_c64.cc); the USB keyboard's does not (US map: SHIFT+= is '+', the keypad's
     // + and - are the same with or without SHIFT), so key() reads the USB modifier (rawkeys_usb_mods) and the SHIFT of the latest press (rawkeys_usb_press: a tap shorter than the menu task's poll counts).
-    bool shift_ = false;                                            // SHIFT counts for the key being resolved (set by key(), false again after it)
     uint32_t press_seq_ = 0, press_ms_ = 0;
     bool press_shift_ = false;
-    void sample_shift();
+    bool sample_shift();
     void footer_legend_keys(char *out, int n);
     uint32_t toast_until_ = 0, toast_rev_ = 0;
     bool status_bad_;

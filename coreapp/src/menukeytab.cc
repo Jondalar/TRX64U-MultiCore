@@ -2,6 +2,7 @@
 // that know a `KEY_*`. A row is data; what an intent does is the controller's (navigation, dialogs, rows) or an operation's (the `op` of the row).
 #include "menuintent.h"
 #include "keyboard.h"
+#include "listwin.h"
 #include <string.h>
 
 #define ANY -1, -1
@@ -73,10 +74,10 @@ static const KeyRow g_rows[] = {
     ROW(KS_PICK, ANY, MI_RAW, 0, 0, 0, 0),
     ROW(KS_ENTRY, ANY, MI_RAW, 0, 0, 0, 0),
 
-    // T296: the bare + and - page every list (the same intent as Page Down / Page Up; listwin.h `listwin_key` for the raw pick handlers). With SHIFT the stage does not hold them (menuctl.cc stage_on) and
+    // T296: the bare + and - page every list (the same intent as Page Down / Page Up; listwin.h `listwin_key` for the raw pick handlers). With SHIFT resolve_from (menuctl.cc) skips this stage for them and
     // the keys go on to the volume rows. Where no list pages, the bare keys fall through to the volume as well (T160).
-    ROW(KS_PAGING, K('+'), MI_PAGE, 1, 0, 0, 0),
-    ROW(KS_PAGING, K('-'), MI_PAGE, -1, 0, 0, 0),
+    ROW(KS_PAGING, K(LISTWIN_KEY_DOWN), MI_PAGE, 1, 0, 0, 0),
+    ROW(KS_PAGING, K(LISTWIN_KEY_UP), MI_PAGE, -1, 0, 0, 0),
 
     // the volume keys are logical (T296 D2, menu_volume_key): SHIFT with the key of + or - (C64 keyboard: the matrix key and SHIFT, which the keyboard driver delivers as '{' '}'; USB keyboard: the
     // modifier of the report with the usage of the + / - key, the main row's or the keypad's), and the bare + / - on a page whose list does not page
@@ -196,7 +197,7 @@ int menu_volume_key(int k, bool shift)
 int menu_keymap_key_of(int intent, int arg)
 {
     for (unsigned i = 0; i < sizeof(g_rows) / sizeof(g_rows[0]); i++) {
-        if (g_rows[i].intent == intent && g_rows[i].arg == arg && g_rows[i].lo >= 0) {
+        if (g_rows[i].intent == intent && g_rows[i].arg == arg && g_rows[i].lo >= 0 && g_rows[i].stage != KS_PAGING) {   // the named key of a page is Page Down / Page Up, not the default + / -
             return g_rows[i].lo;
         }
     }

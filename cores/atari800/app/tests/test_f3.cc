@@ -665,6 +665,12 @@ int main()
         p.m->key('+');
         CHECK_EQ(p.m->selected(), s3);
         CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0 + 1);
+        // Home after a long page: the page's "longer than its window" does not follow to Home (the bare keys are the volume there)
+        p.m->note_paged(true);
+        p.m->key(KEY_F1);
+        CHECK(!p.m->paged());
+        p.m->key('+');
+        CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0 + 2);
     }
     // ---- T296: the sheet of a file's actions pages by the rows its window shows (it paged by ten rows before)
     {
