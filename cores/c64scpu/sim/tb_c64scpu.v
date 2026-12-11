@@ -263,6 +263,8 @@ module tb_c64scpu;
         if (trace) $display("cy %0d a=%04x %s d=%02x", cyc, b_addr, b_we ? "W" : "R", b_we ? b_dout : b_din);
         // T182 step 2: the markers of the cycle bench (run_emu.sh): a write to $0B00-$0B03 prints the PHI2 cycle it happened in
         if (b_we && b_addr[15:2] == 14'h2C0) $display("mark|%0d|%0d", b_addr[1:0], cyc);
+        // +BAPROBE: the VIC's BA / AEC and the CPU's RDY at every PHI2 fall of the raster lines 144-146 (T241 D5, the scpu5 d difference): "bap|y|x|cyc|ba|aec|rdy|addr R/W"
+        if ($test$plusargs("BAPROBE") && pix_y >= 144 && pix_y <= 146) $display("bap|y %0d|x %0d|cyc %0d|ba %b|aec %b|rdy %b|%04x %s", pix_y, pix_x, cyc, dut.c64.vic_ba, dut.c64.vic_aec, dut.c64.cpu_rdy, b_addr, b_we ? "W" : "R");
     end
 
     // T182 step 4 (spec 5.6, D8): the C64 bus of an I/O cycle at 20 MHz is a 6510's: address and R/W are the same at the PHI2 rise and at the PHI2 fall of the cycle they land in (they are on the
