@@ -1,0 +1,36 @@
+# T294 — A first start of the host walks the user through picture, folders, ROMs and the menu (setup wizard, part 1)
+
+**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design not written yet.
+**Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
+**Number:** T294 (registry: the table in `TODO.md`).
+**Origin:** #104 (Alex, 2026-11-19, from a question of DDT on lemon64): a wizard on the first boot after install, and from the menu - folder
+structure, where the folders are, where ROMs go, which ROMs are missing, how the boot menu and configurations work. 0.3.0's known issues
+promised an onboarding for a screen that stays black at 50 Hz (#248). On 2026-12-11 Alex wanted the wizard split (translated: "I would
+like to 'split' the wizard").
+**Depends on:** T240 (core folders), T288 / #288 (Cores and ROMs), T289 (ROM names); part 2 depends on the registry (T239.4).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+(to write)
+
+## §2 Scenarios — what proves it is solved
+
+(to write)
+
+## §3 Decision
+
+- **D1 (Alex, 2026-12-11): the wizard is split.** Asked: part 1 for 0.3.2 (at the first start and from F8: check the picture - a screen
+  that stays black at 50 Hz is offered PAL-60 or NTSC; lay out and explain the core folders; a ROM check per core, what is missing and
+  where it goes; a short explanation of the boot menu and the configs) and part 2 later with the registry (the ROM download setting
+  "ask each time" / "always yes" of T239.4 D11, sources, cores from the registry). Alex (translated): "The cut fits, in my opinion."
+
+## §4 Deliberately out
+
+- Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
+
+## §5 Building
+
+(empty)
