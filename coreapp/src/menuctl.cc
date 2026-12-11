@@ -546,6 +546,7 @@ int MenuCtl::first_hint() const
 
 void MenuCtl::note_first(int first)
 {
+    win_first_ = first;
     if (!is_browser() && !pick_ && !busy_page() && !wizard() && !entry_) {
         first_[area_][tab_] = first;
     }
@@ -1394,11 +1395,15 @@ void MenuCtl::move(int d)
 // a text field (no window of rows) moves ten.
 void MenuCtl::page(int dir)
 {
-    if (!is_browser() && !chooser_ && !entry_ && !pick_ && !busy_ && !wizard()) {        // a page of the open tab: listwin_page over the window the screen laid out (page_rows_, first_hint)
+    if (!is_browser() && !chooser_ && !entry_ && !pick_ && !busy_ && !wizard()) {        // a page of the open tab: listwin_page over the window the screen laid out (page_rows_, win_first_)
         const int n = rows();
-        int s = sel_[area_][tab_], f = first_hint();
+        int s = sel_[area_][tab_], f = win_first_;
+        const int s0 = s;
         if (n > 0 && listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
-            move(s - sel_[area_][tab_]);
+            if (s != s0) {
+                move(s - s0);
+            }
+            want_first(f);
         }
         return;
     }
@@ -1426,6 +1431,7 @@ void MenuCtl::page(int dir)
     fm_.sel = s;
     scroll_ = f;                                                    // the screen starts its window there (as after a reopen)
     scroll_rev_++;
+    want_first(f);
 }
 
 // The Library header (ux-review R5, the words of the host's browser): "773-784 of 784" - the entries only, ".." and the "more not shown" line not counted - once the list
@@ -2256,11 +2262,13 @@ void MenuCtl::begin_pick_modes()
     set_status(s, false);
 }
 
-// T296: a page of a picker's list: the rows the window shows (`rows`, told by the screen), the ends clamp. One copy for the three lists of the picker's raw handler.
-static void pick_page(int *sel, int n, int dir, int rows)
+// T296: a page of a picker's list: the window moves by the rows it shows (page_rows_, from its first win_first_), the selection keeps its row; the screen takes the first.
+void MenuCtl::pick_page_(int n, int dir)
 {
-    const int k = rows > 0 ? rows : 10;
-    *sel = dir < 0 ? (*sel > k ? *sel - k : 0) : (*sel + k < n ? *sel + k : n - 1);
+    int f = win_first_;
+    if (listwin_page(&pick_sel_, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
+        want_first(f);
+    }
 }
 
 bool MenuCtl::pick_key(int k, Result *out)
@@ -2399,8 +2407,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < cnt - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, cnt, -1, page_rows_); *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, cnt, 1, page_rows_); *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(cnt, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(cnt, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = cnt - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2448,8 +2456,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < pick_n_ - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, pick_n_, -1, page_rows_); *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, pick_n_, 1, page_rows_); *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(pick_n_, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(pick_n_, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = pick_n_ - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2481,8 +2489,8 @@ bool MenuCtl::pick_key(int k, Result *out)
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
-    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, n, -1, page_rows_); *out = R_REDRAW; return true;
-    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, n, 1, page_rows_); *out = R_REDRAW; return true;
+    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page_(n, -1); *out = R_REDRAW; return true;
+    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page_(n, 1); *out = R_REDRAW; return true;
     case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
     case KEY_END: pick_sel_ = n - 1; *out = R_REDRAW; return true;
     case KEY_LEFT: {

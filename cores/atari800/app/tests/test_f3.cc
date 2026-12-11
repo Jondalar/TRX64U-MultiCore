@@ -571,13 +571,18 @@ int main()
         CHECK_EQ(p.m->selected(), 0);
         p.m->key('+'); scr();
         CHECK_EQ(p.m->selected(), 10);                             // the window 0..7 -> 8..15, the selection on its row 2 (the margin)
+        CHECK_EQ(p.m->page_first(), 8);                            // T296 S6: the first row the screen starts its window at: exactly the 8 rows shown, not the selection's
+        uint32_t rev1 = p.m->page_rev();
         p.m->key('+'); scr();
         CHECK_EQ(p.m->selected(), 18);                             // the last window 16..23
+        CHECK_EQ(p.m->page_first(), 16);
+        CHECK(p.m->page_rev() != rev1);
         p.m->key('+'); scr();
         CHECK_EQ(p.m->selected(), 23);                             // already on the last window: the last row
         p.m->key('+'); scr();
         CHECK_EQ(p.m->selected(), 23);
         p.m->key('-'); scr();
+        CHECK_EQ(p.m->page_first(), 8);                            // T296 S6: one window up: 8 rows
         CHECK_EQ(p.m->selected(), 13);                             // one window up (8..15), the row it stood on (7) held inside the margin: 5
         p.m->key('-'); scr();
         CHECK_EQ(p.m->selected(), 5);
@@ -646,6 +651,7 @@ int main()
         CHECK(listwin_page(&want, &f, n, 4, 1));
         CHECK(want > s0 && f == 4);                                // the model: the window moves 0 -> 4, the selection onto its row 2 (margin)
         p.m->key('+');
+        CHECK_EQ(p.m->page_first(), 4);                            // T296 S6: the window starts exactly the 4 rows shown further down, whatever the selection
         CHECK(p.m->selected() >= want && p.m->selected() <= want + 1);       // a heading under the target takes no focus: the next row
         CHECK(p.m->selected() != s0 + 10);                         // not ten rows, the window's four
         CHECK_EQ(vol >= 0 ? p.st->value(vol) : -1, v0);            // the bare key did not touch the volume
@@ -657,8 +663,10 @@ int main()
         listwin_page(&want2, &f2, n, 4, 1);
         CHECK(s2 >= want2 && s2 <= want2 + 1);
         CHECK(s2 > s1);
+        CHECK_EQ(p.m->page_first(), f2);
         p.m->note_first(f2);
         p.m->key('-');
+        CHECK_EQ(p.m->page_first(), f2 - 4 > 0 ? f2 - 4 : 0);
         CHECK(p.m->selected() < s2);
         p.m->note_paged(false);                                    // a list that fits: the bare keys are the volume again
         const int s3 = p.m->selected();

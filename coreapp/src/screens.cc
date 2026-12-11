@@ -1854,6 +1854,11 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         if (scroll_back) {
             g_lib_first = m.scroll_first();
         }
+        static uint32_t page_seen = 0;                            // T296: a page of the list asked for its first row
+        if (m.page_rev() != page_seen) {
+            page_seen = m.page_rev();
+            g_lib_first = m.page_first();
+        }
         m.set_page_rows(lib_rows(sheet));                         // T180 D7, T296: a page of the F3 browser (or of the sheet over it) is the rows its window shows
         paged = (sheet ? m.chooser_count() : m.rows()) > lib_rows(sheet);
         g_lib_first = trx_window(sheet ? m.chooser_count() : m.rows(), sel, g_lib_first, lib_rows(sheet)).first;
@@ -1875,6 +1880,19 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         int n = units("main");
         if (scroll_back) {
             g_mfirst = m.scroll_first();
+        }
+        static uint32_t page_seen = 0;
+        if (m.page_rev() != page_seen) {                          // T296: a page asked for its first item: the window starts at that item's unit (and the heading right above it)
+            page_seen = m.page_rev();
+            for (int k = 0; k < n; k++) {
+                if (!g_u[k].heading && g_u[k].item == m.page_first()) {
+                    while (k > 0 && g_u[k - 1].heading) {
+                        k--;
+                    }
+                    g_mfirst = k;
+                    break;
+                }
+            }
         }
         const int avail = status ? main_avail(false, true) : split_avail(items_in("bar") > 0);
         g_mfirst = window_first(n, sel, g_mfirst, avail);

@@ -100,6 +100,9 @@ public:
     bool title_row(int i);                       // only a heading proper (not an information line): the one a window never ends on
     int first_hint() const;
     void note_first(int first);
+    // T296: the first row a page asked for (+ / -): the screen starts its window there once per page_rev() (a window drawn from the selection alone would keep the old first).
+    int page_first() const { return page_first_; }
+    uint32_t page_rev() const { return page_rev_; }
     static const int NAME_LONG_MAX = 255;                          // a FAT long name: what Rename and New folder take
     static const int ENTRY_VIS = 56;                               // the characters of an entry the row shows; more scroll (the tail stays)
     const char *status() const { return status_; }
@@ -259,6 +262,11 @@ private:
     } reopen_;
     int scroll_ = 0;
     uint32_t scroll_rev_ = 0;
+    int win_first_ = 0;                                            // the first row of the window the screen drew last (any list)
+    int page_first_ = 0;
+    uint32_t page_rev_ = 0;
+    void want_first(int f) { page_first_ = f; page_rev_++; }
+    void pick_page_(int n, int dir);
     void set_status(const char *s, bool bad);
     bool stage_on(int stage) const;                                // the stage of the key table is live now
     bool resolve_from(int k, int stage, int from, MenuIntent *out, bool shift) const;
