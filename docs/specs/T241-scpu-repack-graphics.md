@@ -645,3 +645,17 @@ Open.
 - **2026-11-22, the S4 measurement program in the repository:** `tests/scpu_meas/` (`meas.asm`, its `meas.prg`: 64tass output, byte-identical; two
   end screens of earlier versions). It lay only in a session's scratch folder. Alex (translated): "241 was for the SuperCPU, that may go
   into the repository too". Outside `cores/c64scpu`, so the core's bitstream key does not move.
+
+- **2026-12-11, analysis of #135 (D5), first pass (branch `t241-135-analysis`, probe `+BAPROBE` in `cores/c64scpu/sim/tb_c64scpu.v`).**
+  scpu6 bigr: the +676 PHI2 are the first sweep's cold misses. The 2048 lines it reads fill the 2048-line cache exactly, every read
+  of the first sweep misses (`scpu_mem.v` `f_go = need_rd && !hit`), a miss costs about 21 clk2x (0.33 PHI2: the toggle handshake to
+  the DDR2 job S and back), and data reads are never prefetched (`scpu_cache.v` `pf_pend` is set only by program-stream reads).
+  Confirmed in the Verilator machine sim with a bigr loop at 20 MHz, mode $80: sweep 1 takes 3156 PHI2, sweeps 2-4 take 1716, 1707
+  and 1707 (no misses); the sim's DDR2 model is slower than the board's (0.71 against 0.33 PHI2 per miss). Proposed fix: a next-line
+  prefetch for sequential data reads (about 25 FF; a read every 0.75 PHI2 against a fetch of 0.33), not built.
+  scpu5 d: the 44 is trx64g's value, not a real SuperCPU's (T241.1 D4); VICE x64sc (PAL) prints 44 as well, c64re and the c64scpu 43.
+  Cases a, b, c agree, so the IRQ path is not the cause. In the sim the c64scpu's VIC BA waveform equals VICE's cycle tables (sprite 0
+  BA low from cycle 55, high from cycle 11; badline BA from cycle 12; AEC 3 cycles later), and the CPU's first stalled read comes one
+  cycle earlier relative to the IRQ edge than in VICE (dirq 55 against 56; K = 43 gives 146 in all 7 loop phases, K = 42 gives 145 in
+  some). Not located yet: the CPU's RDY sampling (`rdy_latched` in `cpu65816_c64scpu.v`, the same as `vendor/icepi/cpu6510.v:171`) or
+  the VIC's BA position against the IRQ edge. Next: the same probe on the 6510 build (`C64SCPU_CPU6510`) of this machine.

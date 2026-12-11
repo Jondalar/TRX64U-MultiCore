@@ -26,7 +26,7 @@ P="$out/t271a-$scr"
 FAIL=0
 emu() {   # emu NAME CTL
     local name=$1 ctl=$2
-    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/flash-$scr.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork-$name" --headless --speed max --screen "$scr" --sd "$out/sd-$scr.img" \
         --script "$ctl" --max-seconds 800 > "$out/t271a-$scr-$name.log" 2>&1 )
     local rc=$?
