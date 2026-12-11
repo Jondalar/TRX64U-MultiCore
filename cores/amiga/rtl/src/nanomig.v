@@ -817,11 +817,11 @@ always @(posedge clk_sys) if (ce28) begin
    // to entire block considerably increases logic usage
    // T295 D10: the machine reset (hold or the keyboard reset) makes the sector service drop the stream in progress (amiga_sdc
    // flush), so a sector 0 under parse will never complete: its drive is probed again, and no probe or engine request stays
-   // issued (the engine itself is reset by the same signal). A drive in MNT goes to MNT too: the reset can land in the tick where
-   // the probe is accepted (the PARSE assignment above), and that stream never arrives
+   // issued (the engine itself is reset by the same signal). A drive in MNT whose probe is the one in flight is assigned MNT too: the reset can land in the tick
+   // where the probe is accepted (the PARSE assignment above), and that stream never arrives; any other MNT is not touched (an eject or a second mount in the hold wins)
    if (reset) begin
       for(drv = 0; drv < DRIVES; drv = drv+1) begin
-          if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE || ide_drv_state[drv] == IDE_DRV_STATE_MNT) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
+          if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE || (ide_drv_state[drv] == IDE_DRV_STATE_MNT && ide_probe && ide_probe_drv == drv)) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
       end
       ide_probe <= 1'b0;
       ide_sdc_rd <= 3'b000;
@@ -932,7 +932,7 @@ always @(posedge clk_sys, posedge reset) begin
 	   end
 
 	   // check if the presence of drives has changed ... (channel 0 first, then channel 1; the engine is busy until the
-	   // registers of the channel are written, so that the second pass does not cut the first; only for a channel that
+	   // pass of the channel is over (its config word, and the registers when it has any), so that the second pass does not cut the first; only for a channel that
 	   // has no command posted, and not while the other channel's transaction is open)
 	   else if(ok0_cfg) begin
 
@@ -1402,7 +1402,6 @@ assign ide_writedata =
 wire ide_read = !ide_exec_cnt[0] &&
      (ide_exec == IDE_EXEC_GET_REGS); 
 
-// signal to toggle between ide and fdc: the slot the service works for (ide_srv, T295 D11)
 
 // IDE payload is being received in 16 bit words from but is being sent
 // as bytes to the SD card
@@ -1437,10 +1436,10 @@ wire ide_write = (!ide_exec_cnt[0] && (
      (ide_exec == IDE_EXEC_SET_REGS) || 
      (ide_exec == IDE_EXEC_SEND_IDENTIFY))
 
-     // the address toggles one time _after_ all payload has received
-     // this is happening in the write sector state before the next setcor is being read
-     ||((ide_exec == IDE_EXEC_WRITE_SECTOR) && sdc_addr_toggle)
-     ||((ide_exec == IDE_EXEC_RECV_PAYLOAD) && sdc_addr_toggle)
+     // the address toggles one time _after_ all payload has received (in the write sector state before the next sector is read), only
+     // while the service works for the IDE slot: a floppy sector streaming meanwhile toggles it too and must not write Gayle (T295 D11 B1)
+     ||((ide_exec == IDE_EXEC_WRITE_SECTOR) && sdc_addr_toggle && ide_srv)
+     ||((ide_exec == IDE_EXEC_RECV_PAYLOAD) && sdc_addr_toggle && ide_srv)
 
      // forward the word every second byte received from the sd card
      ||((ide_exec == IDE_EXEC_SEND_PAYLOAD) && sdc_byte_in_strobe && sdc_byte_addr[0]));
