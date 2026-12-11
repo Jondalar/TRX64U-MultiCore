@@ -73,6 +73,7 @@ int main(int argc, char **argv)
         CHECK(in("dg_due(st_gate, now_ms(), force)"));
         CHECK(in("\"Copying core to flash...\""));
         CHECK(!in("\"Bitstream into the flash drive\""));
+        CHECK(in("st_text") && !in("st_mark") && !in("st_name["));                      // D12: one line of text and one bar, no row per step
         size_t st = src.find("static void start_screen_update(bool force)");
         std::string upd = st != std::string::npos ? src.substr(st, 700) : "";
         CHECK(upd.find("UPDATE_MS") == std::string::npos);                              // the start panel's rate is the gate's, not the other panels' constant

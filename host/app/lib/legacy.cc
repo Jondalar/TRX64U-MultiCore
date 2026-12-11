@@ -68,7 +68,7 @@ static int report(core_progress_t cb, void *ctx, int step, int pct, const char *
 
 enum Scratch { SC_OK, SC_MISSING, SC_FRAGMENTED, SC_CHAIN, SC_DIFFERS, SC_ERROR };
 
-// Is the scratch file in the flash drive the bitstream, in one run of clusters? Sets *faddr when it is.
+// Is the flash file (the bitstream copy or the application) in the flash drive equal to the RAM copy, in one run of clusters? Sets *faddr when it is.
 static Scratch check_file(FlashVol &fv, const FatGeo &geo, const char *name, const uint8_t *bit, uint32_t len, uint32_t *faddr, const char **why,
                           core_progress_t cb, void *ctx)
 {
@@ -102,14 +102,14 @@ static Scratch check_file(FlashVol &fv, const FatGeo &geo, const char *name, con
         }
         done += n;
         if ((done & 0x3FFFF) == 0 || done == len) {
-            report(cb, ctx, STEP_DECOUPLE, (int)((uint64_t)done * 100 / len));   // T297: the check belongs to the copy step (the step number never goes back)
+            report(cb, ctx, STEP_DECOUPLE, (int)((uint64_t)done * 100 / len), "Comparing the flash file...");   // T297: the check belongs to the copy step (the step number never goes back)
         }
     }
     *faddr = addr;
     return SC_OK;
 }
 
-// Replaces the scratch file with the bitstream: deleted first (its clusters are free again), then ONE run of clusters is reserved for it
+// Replaces the flash file with the RAM copy: deleted first (its clusters are free again), then ONE run of clusters is reserved for it
 // (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
 // then it is written over the reserved clusters.
 static void stamp_remove(void);
@@ -217,6 +217,8 @@ struct StageCtx {
     int base, span;
     uint32_t total;
     const CfwInfo *ci;           // set for the application: every chunk is padded to 128 bytes and permuted into the staging area
+    int step;                    // the panel's step and the line of text its one row shows (T297 D12)
+    const char *msg;
 };
 
 static int stage_sink(void *vc, uint32_t done, uint8_t *buf, uint32_t n)
@@ -227,7 +229,7 @@ static int stage_sink(void *vc, uint32_t done, uint8_t *buf, uint32_t n)
         memset(buf + n, 0, padded - n);                          // the last 128-byte block is whole, its tail zero
         cfw_stage_copy(c->ci->map, (void *)STAGE_APP_ADDR, done, buf, padded);
     }
-    return report(c->cb, c->ctx, STEP_VERIFY, c->base + (int)((uint64_t)(done + n) * c->span / c->total));
+    return report(c->cb, c->ctx, c->step, c->base + (int)((uint64_t)(done + n) * c->span / c->total), c->msg);
 }
 
 static const char *sv_why(sv_result_t r, bool cor, bool app)
@@ -310,7 +312,7 @@ static void have_flash_read(void *c, uint32_t addr, void *buf, uint32_t n)
 static int have_progress(void *c, int pct)
 {
     HaveCtx *h = (HaveCtx *)c;
-    return report(h->cb, h->ctx, STEP_VERIFY, pct);
+    return report(h->cb, h->ctx, STEP_VERIFY, pct, "Checking the flash...");
 }
 
 static LhResult legacy_flash_have(FlashVol &fv, const FatGeo &geo, const char *ident, uint32_t bit_len, uint32_t stage_len, LhFound *found, core_progress_t cb, void *ctx)
@@ -329,10 +331,10 @@ static bool stamp_is(const char *line, int len)
 
 // The application, permuted into the staging area under the map (D3). from `s` at off/len; sha: its SHA-256 or NULL.
 static bool stage_app(const CfwInfo &ci, CorSource &s, uint32_t off, uint32_t len, const char *sha, const char *lpath, int base, int span, core_progress_t cb, void *ctx,
-                      const char **why)
+                      const char **why, int step = STEP_VERIFY, const char *msg = "Reading the core from the SD card...")
 {
-    StageCtx sc_app = { cb, ctx, base, span, len, &ci };
-    SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, false, stage_sink, &sc_app, 3, 1, "application", lpath };
+    StageCtx sc_app = { cb, ctx, base, span, len, &ci, step, msg };
+    SvJob ja = { off, len, NULL, chunk, sizeof(chunk), sha, sha == NULL, stage_sink, &sc_app, 3, 1, "application", lpath };
     sv_result_t sr = sv_read(s, ja);
     if (sr != SV_OK) {
         *why = sv_why(sr, true, true);
@@ -350,7 +352,7 @@ static uint32_t ms_since(uint32_t t)
 static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol &fv, const FatGeo &geo)
 {
     // T112 Q1: the application of a large .cor learns the path it was started from (ROMs and .cfg beside it); a .cfw leaves a wiped page.
-    // Whether DDR2 keeps it across the IPROG is board step S2 (not measured yet); a lost page falls back to the flash layout.
+    // The page goes into the one-shot record (the power cycle) and into DDR2 at HANDOVER_ADDR (the hand-over from here).
     const CfwInfo &ci = p->info;
     static uint32_t page[CFW_HANDOVER_BYTES / 4];
     int now[6], wd;
@@ -487,7 +489,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     uint32_t t1 = core_cycles();
     uint8_t *bit = (uint8_t *)STAGE_PART_ADDR;
     {
-        StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL };
+        StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), ci.from_cor ? ci.bit_sha : NULL, !ci.from_cor, stage_sink, &sc_bit, 3, 1, "bitstream", path };
         sv_result_t sr = sv_read(src, jb);
         if (sr != SV_OK) {
@@ -567,6 +569,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
 
 // The fall-back of a start that found the core in the flash and could not arm the one-shot or cycle the power: the application is read into the staging area now
 // (the slow way of 0.3.1, once). A patch is read from its file again.
+#define RESTAGE_MSG "Reading the application for the start from here..."   // under the last step (the panel never goes back): the way back from a failed power cycle
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch)
 {
     if (p->app_in_ram) {
@@ -587,14 +590,14 @@ bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_
             *why = txp_result_str(tr);
             return false;
         }
-        ok = stage_app(ci, ps, pti.app_off, pti.app_size, pti.app_sha, patch, 0, 100, cb, ctx, why);
+        ok = stage_app(ci, ps, pti.app_off, pti.app_size, pti.app_sha, patch, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     } else {
         FileSource s(path);
         if (!s.ok()) {
             *why = "cannot open the firmware file";
             return false;
         }
-        ok = stage_app(ci, s, ci.app_data, ci.app_len, ci.from_cor ? ci.app_sha : NULL, path, 0, 100, cb, ctx, why);
+        ok = stage_app(ci, s, ci.app_data, ci.app_len, ci.from_cor ? ci.app_sha : NULL, path, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     }
     if (ok) {
         p->app_in_ram = true;
@@ -777,7 +780,7 @@ bool legacy_fast_failed(void)
     return bit_failed || rec_failed;
 }
 
-// A start of a stock firmware (menu or direct, D7/D9): the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
+// A start of a large core, a stock firmware or one of ours (menu or direct, T290 D7/D9, T297 D8): the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
 // (T290 P5). Returns only when it did not happen (the record is cleared again): the caller goes on with legacy_jump.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx)
 {

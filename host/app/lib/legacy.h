@@ -1,6 +1,7 @@
-// Starting a full firmware from a .cfw (T115 D2-D4): the host checks the image, keeps the bitstream of the FPGA it runs on in ONE
-// scratch file of the flash drive, stages the application in DDR2 under the right address map, and hands over with an
-// ICAP IPROG whose WBSTAR is the file's flash address. Nothing returns: a power cycle loads the host again (D6).
+// Starting a full firmware from a .cfw (T115 D2-D4): the host checks the image, keeps the bitstream of the FPGA it runs on and the application in ONE
+// file each in the flash drive (T297: not copied again when the stamp and both CRCs say the core is there), and starts by the one-shot record and the power cycle; only when
+// that cannot be done it stages the application in DDR2 under the right address map and hands over with an ICAP IPROG whose WBSTAR is the bitstream file's flash address.
+// Nothing returns: a power cycle loads the host again (D6).
 // The parsing (cfw.h) and the cluster walk (fatwalk.h) are pure and benched; this file is the board half.
 #ifndef HOST_LEGACY_H
 #define HOST_LEGACY_H
@@ -13,11 +14,11 @@
 #define LEGACY_DIR   "/Flash/legacy"
 #define LEGACY_FILE  "fullcore.bit"
 #define LEGACY_APP_FILE "fullcore.app"      // T290: the staged application beside the bitstream copy, one run of clusters (the boot ROM copies it from the flash)
-#define LEGACY_STAMP "fullcore.stm"        // T135 D10: what the scratch file holds (a line of text), written last, after the bitstream
+#define LEGACY_STAMP "fullcore.stm"        // T135 D10, T297: what the two flash files hold (identity, bitstream CRC, application CRC and length), written last, after both
 
 struct LegacyPlan {
     CfwInfo info;
-    uint32_t flash_addr;       // where the bitstream file (the scratch file) starts in the SPI flash
+    uint32_t flash_addr;       // where the bitstream file (fullcore.bit) starts in the SPI flash
     uint32_t app_addr;         // T297: where the application file starts in the SPI flash (fullcore.app)
     uint32_t stage_len;        // the staged application, rounded up to 128 bytes
     bool in_flash;             // T297 1b: the core was in the flash already: nothing was read from the SD card or written

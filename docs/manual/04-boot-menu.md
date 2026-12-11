@@ -128,29 +128,33 @@ cancels. A `.cor` and a large `.cor` start without a question.
 > **WARNING** A full firmware replaces the host. The way back is to switch the power off and on. The board then starts
 > the host again.
 
-4.5.3 The start screen shows five steps with a percentage for the step that runs:
+4.5.3 The start screen shows one progress bar for the whole start, its percent, and one line of text that changes with
+the phase:
 
-| Step | `.cor` | Full firmware |
-|---|---|---|
-| 1 | Check the bundle (SHA-256, contract) | Check the firmware image, stage it |
-| 2 | Cut off the old core | Copying core to flash... |
-| 3 | Core through the ICAP | Check the flash file (one run, equal) |
-| 4 | Hand over | Hand over |
-| 5 | Jump; the application starts its core | Reload the FPGA; the firmware starts |
+| Phase | Text |
+|---|---|
+| Check the firmware image or the bundle | `Checking the firmware image...` / `Checking the core...` |
+| Read the core from the SD card | `Reading the core from the SD card...` |
+| The core is in the flash already | `Checking the flash...` |
+| Copy a full firmware to the flash | `Copying core to flash...`, then `Copying core to flash: application` |
+| Hand over | `Handing over...` |
+| Reload the FPGA | `Restarting...` (a full firmware) / `Starting the core...` |
 
-![The start page of a core: five steps, the step that runs shows its percent](img/host-start.png)
+![The start page of a core: one bar, one line of text](img/host-start.png)
 
-*Figure 4-3. Start of a core. Step 1 runs.*
+*Figure 4-3. Start of a core.*
 
-4.5.4 Press **ESC** or **RUN/STOP** to stop the start. A stop works until the jump (step 5). The host does not jump
-after a stop.
+4.5.4 While the host can still stop the start, the screen shows `RUN/STOP or ESC stops the start`. Press **ESC** or **RUN/STOP**
+to stop. A stop works until the handover. The host does not hand over after a stop.
 
 4.5.5 If a step fails, the screen shows the reason and `Any key returns to the menu.` For an entry that was refused while the host
 read the file (missing, changed, damaged), the text adds `Press R on the entry in the menu to check it again.`
 
-4.5.6 Before the handover to a full firmware, the host protects the first 4 MiB of the flash when `Protect Flash from
-updates` is on (8.5). If the protection does not take, the start is refused and the text reads `the flash could not be
-protected (...); nothing was started`.
+4.5.6 A full firmware (and a large `.cor`) starts by a power cycle: the host arms a one-shot record and the board starts the
+core from the flash drive without the host application. The boot ROM does not apply `Protect Flash from updates` to a core
+started this way. Only when the power cycle cannot be done and the host hands over by itself, the host protects the first 4 MiB of
+the flash first when the setting is on (8.5). If the protection does not take, the start is refused and the text reads `the
+flash could not be protected (...); nothing was started`.
 
 ## 4.6 Nothing starts by itself from the menu
 

@@ -1,11 +1,11 @@
 /* T290: the fast-start record, the one place the host application (faststart.cc, flashfw.cc) and the boot ROM (host/bootrom/bootrom.c)
-   agree on. Plain C and macros only: the boot ROM includes this file. A start of a stock firmware that needs no file system: the
+   agree on. Plain C and macros only: the boot ROM includes this file. A start of a large core (a stock firmware or one of ours) that needs no file system: the
    boot ROM reads the record at FSR_ADDR, copies the staged application from the flash drive into DDR2, writes the hand-over page and
    the clock synthesizer bytes and issues IPROG to the bitstream copy (docs/specs/done/T290-stock-fast-start.md).
 
    Place: the second half of the guard record's sector (FW_RECORD_ADDR 0x21F000, flashfw.h). The guard's record is the 16 bytes at
    the sector's start; the boot ROM, hostrecovery and fw_read_record read nothing behind the first page. The guard writer
-   (fw_write_record) erases the whole sector and with it this record; nothing writes it back: the next start of a stock firmware
+   (fw_write_record) erases the whole sector and with it this record; nothing writes it back: the next start of a large core
    writes a new one-shot (legacy_fast_oneshot). fw_write_faststart erases the sector too and writes the guard record back.
 
    Layout, little endian, 64 bytes of header then the hand-over bytes:
@@ -31,7 +31,7 @@
 #define FSR_MAGIC       0x46585254u     /* "TRXF" in flash order */
 #define FSR_VERSION     1u
 #define FSR_PERSISTENT  1u              /* D9: refused by the boot ROM (normal start), written by no host, cleared by direct_phase (hostui.cc) */
-#define FSR_ONESHOT     2u              /* the next power-on only, then it is used (every start of a stock firmware, D9) */
+#define FSR_ONESHOT     2u              /* the next power-on only, then it is used (every start of a large core, T297 D8) */
 #define FSR_F_CLOCKS    1u              /* the clock bytes are valid */
 #define FSR_HDR         64u
 #define FSR_HAND_MAX    1024u

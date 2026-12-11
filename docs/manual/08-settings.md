@@ -110,8 +110,9 @@ exists only on a host that drives the mode itself; on an older host the host sto
 8.5.1 The setting protects the first 4 MiB of the flash (`0x000000` to `0x3FFFFF`: the host and the host application) against
 writes while a full firmware runs. The default is `off` (the row exists only in a build with the flash lock).
 
-8.5.2 With `on`, the host sets the write protection of the flash chip before the handover to a full firmware (a `.cfw`, a
-`.ue2`, or a large `.cor`). The lock holds until the power is switched off. A full firmware cannot change the host or the host
+8.5.2 With `on`, the host sets the write protection of the flash chip before its own handover to a full firmware (a `.cfw`, a
+`.ue2`, or a large `.cor`). That handover happens only when the start by power cycle (4.5.6) cannot be done; a core started by the
+power cycle is not protected, because the boot ROM does not set the lock. The lock holds until the power is switched off. A full firmware cannot change the host or the host
 application. It can write the rest of the flash.
 
 8.5.3 With `off`, the host sets nothing. A full firmware can write the whole flash, the host and the host application
