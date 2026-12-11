@@ -1,6 +1,6 @@
 # T296 — + and - page every list of the menu by default; a view may give the keys another meaning
 
-**Status:** BUILT on branch t296-list-paging (2026-12-11), open questions in §4; not merged.
+**Status:** BUILT on branch t296-list-paging (2026-12-11), board steps open (§5); not merged.
 **Repo:** TRX64U-MultiCore — the shared list code of the SDK (host menu and core app), the host's Cores and ROMs page.
 **Number:** T296 (registry: the table in `TODO.md`).
 **Issue:** [#311](https://github.com/Jondalar/TRX64U-MultiCore/issues/311) (0.3.2 backlog item, Alex 2026-12-11).
@@ -56,8 +56,8 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 
 - **D2 (Alex, 2026-12-11): SHIFT +/- is the volume.** Asked: bare + and - page on core-app pages with a long list, so a USB keyboard has no volume-up there - keep it, or give volume its own keys everywhere? Alex (translated): "Then let us make SHIFT +/- the volume." **BUILT** (2026-12-11), by key and modifier, not by character:
   the core application reads the USB keyboard's modifier byte and the SHIFT of the latest key press from the report hook that already exists (`usb_hid_set_keyboard_sink` -> `rawkeys_usb_report`, now recorded for every core: `rawkeys_usb_mods`, `rawkeys_usb_press`);
-  `MenuCtl::key` turns that into `shift_` for the key being resolved (a tap shorter than the menu task's poll counts for 400 ms, the first key after it only); `menu_volume_key` (`menukeytab.cc`) makes the logical `KEY_VOL_UP / DOWN` of the
-  volume rows from the character and the SHIFT; `KS_PAGING` is skipped for `+` / `-` while SHIFT counts. Physical keys (the USB driver has ONE map, the US usages: `keymap_normal` / `keymap_shifted` in `keyboard_usb.cc`, no layout setting):
+  `MenuCtl::resolve_local` (the board's own keyboard: `uiapp_local_key`, run.cc's getch loop, and `MenuCtl::key`) samples it for the key being read (a tap shorter than the menu task's poll counts for 400 ms, the first key after it only; the latch is consumed by that key) and the SHIFT travels in the intent (`MenuIntent::shift`, the 6th field of the service's `@id.arg.key.stage.row.shift` text), so the continuation after a declining row resolves with the same SHIFT; a remote client's key has none; `menu_volume_key` (`menukeytab.cc`) makes the logical `KEY_VOL_UP / DOWN` of the
+  volume rows from the character and the SHIFT; `KS_PAGING` is skipped for `+` / `-` while SHIFT counts. The two reads (`rawkeys_usb_press`) are one word: the press count and its SHIFT cannot be torn. Physical keys (the USB driver has ONE map, the US usages: `keymap_normal` / `keymap_shifted` in `keyboard_usb.cc`, no layout setting):
   | keyboard | page down / up (where a list pages) | volume up / down |
   |---|---|---|
   | C64 | `+` / `-` (matrix keys, no SHIFT) | SHIFT+`+` / SHIFT+`-` (arrive as `{` `}`) |
@@ -77,7 +77,7 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
 
 ## §4 Deliberately out
 
-Not decided with Alex yet - proposals, none of them built:
+Decided with Alex or by the coordinator, built (the list is what the spec still says about each):
 - **Q1 (answered, D2, built): volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are SHIFT with the + / - key (table in D2). Was open: SHIFT+= and the keypad `+` are the same
   character as `+`; solved by the modifier of the USB report, not by the character. Open point (facts only): the USB driver has no keyboard layout, so a German keyboard's keys sit at the US positions (the `+`-labelled key is `]`); the table in D2 says which labelled keys do what.
 - **Decided (coordinator, technical): the text viewer, memory grid and application screens** (C6) keep their own keys; they are text, not rows of a list.
@@ -89,12 +89,13 @@ Not decided with Alex yet - proposals, none of them built:
 Built 2026-12-11 on branch `t296-list-paging` (not pushed). Files: `coreapp/src/listwin.h`, `menuctl.cc`, `menuintent.h`, `menukeytab.cc`; `host/app/lib/host_core.{h,cc}`,
 `host_core_nav.cc`, `host_core_cm.cc`, `host_core_cfgov.{h,cc}`, `host_core_ui.cc`, `host_core_rows.cc`, `host_core_flow_wifi.cc`, `hostdecl.cc`; `tools/check_host_keys.py`
 (`host_core.cc`, the key map, may name Page Up / Down); `tests/hostapp/test_listpage.cc`, `tests/coreapp/test_listpage.cc`, the two `run.sh`, `test_browser_n.cc`.
-- API: the declared actions `menu.page_down/up` and `browse.page_down/up` are replaced by `list.page_down/up` (all views).
+- API: the declared actions `list.page_down/up` serve all views; `menu.page_down/up` and `browse.page_down/up` stay as aliases of them (`hc_act_by_name`, `hostdecl.cc`).
 - Evidence: see the table in §2; unit lines and pictures are in the hand-over.
 - Not proven: the authentication pick (9 rows, all shown) has no list long enough to page; `hostui.cc` was built only in the menu
   simulator; no `tools/dev.sh` (RISC-V build, full tests) was run, as ordered.
-- Found, not changed: in the Atari 800 simulator the Library's window did not follow the page (the selection moved 0 -> 12, the window stayed at 1-19): `set_page_rows` is
-  called only by the library layout of `screens.cc`; the flat list of `ui.cc` leaves `page_rows_` at 10 and `scroll_` unused. Same code before this change.
+- Found at the first build, fixed in the second round: in the Atari 800 simulator the Library's window did not follow the page (the selection moved 0 -> 12, the window stayed at 1-19): `set_page_rows` was
+  called only by the library layout of `screens.cc`; the flat list of `ui.cc` now tells it too (`a800wpp.png`). `page_rows_` is the open list's window everywhere.
 
-- Second round (2026-12-11): `menu.page_down/up` and `browse.page_down/up` stay as aliases of `list.*` (`hc_act_by_name`, `hostdecl.cc`; `test_hostapi` 2062 passed, `check_api_doc` ok - the SDK doc check does not cover host actions). Window-exact paging built (see Decided above); unit added to `cores/atari800/app/tests/test_f3.cc` (run `CA_GROUP=atari800 CA_UNITS=a8_f3 tests/coreapp/run.sh`: result not seen when the session stopped). Picture `a800wpp.png`: Library after two `+`, window 25-43 follows.
+- Second round (2026-12-11): `menu.page_down/up` and `browse.page_down/up` stay as aliases of `list.*` (`hc_act_by_name`, `hostdecl.cc`; `test_hostapi` 2062 passed, `check_api_doc` ok - the SDK doc check does not cover host actions). Window-exact paging built (see Decided above); unit added to `cores/atari800/app/tests/test_f3.cc` (`CA_GROUP=atari800 CA_UNITS=a8_f3 tests/coreapp/run.sh`: PASS, 176 checks after the fourth round). Picture `a800wpp.png`: Library after two `+`, window 25-43 follows.
 - Third round (2026-12-11): the a8_f3 block rewritten (the F8 tab has 14 rows, window 4: the model `listwin_page` decides), D2 built (units: `test_f3.cc` D7 block, `nes_volume`, `listpage`), the sheet of a file's actions pages by its window (`+` `-` Page Up / Down; `screens.cc` tells the sheet's rows; unit at the end of `test_f3.cc`). The foot legend names no volume key (and did not before): nothing to change there. S5 proven (overlay picture, WiFi unit; the modal lists take `+` `-` only, no Page Down / Page Up: `check_host_keys` keeps key names in the key map). Pictures in `scratchpad/t296/`.
+- Fourth round (2026-12-11, review findings): the SHIFT of D2 was sampled only inside `MenuCtl::key()`, which the board's keyboard does not use (run.cc -> `uiapp_local_key` -> `act()->resolve` -> the service -> `apply`): on the board `shift_` was always false. Now `resolve_local` samples on the producer side and `MenuIntent::shift` carries it; proof on the board's path: `cores/amiga/app/tests/test_uiapp.cc` (last block; USB SHIFT+- / SHIFT+= through `uiapp_local_key`, SHIFT+[ / SHIFT+] are no volume, bare `+` on F1 is the volume; `amiga_uiapp` PASS 247 checks). Home reset `paged_` (the page's "longer than its window" no longer follows to Home: `go()` and `ui.cc`; unit at the end of the generic-page block of `test_f3.cc`). The boot menu editor's Page Down / Page Up moved `efirst` but the refill decision compared only `mfirst` / `bfirst`: now `hc_nav_windows` / `hc_nav_windows_moved` (unit in `tests/hostapp/test_listpage.cc`; pictures `edpg_top.png`, `edpg_pgdn.png`, `edpg_pgdn2.png`, `edpg_pgup.png` at 640 x 480, mktree tree `_edpg`: rows and highlight follow, position `5-8 of 20`; the editor foot is `UP/DOWN select    +/- move    A auto    C rename    DEL twice removes    PGDN/PGUP page`, it wraps to a second line at 640 x 480 and nothing is cut). `menu_keymap_key_of(MI_PAGE, +-1)` names Page Down / Page Up again. The application screens' foot follows `KS_PAGING`. Open: the board steps (USB keyboard SHIFT with `-`, `=`, keypad; a C64 keyboard; the host editor and Cores and ROMs) are not run.

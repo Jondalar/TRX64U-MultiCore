@@ -7,7 +7,7 @@ host writes every change to `Flash:/boot.cfg` at once.
 
 6.1.2 The page does not change the boot behaviour. It is on the Settings page (8.2).
 
-6.1.3 The page shows an info box of two lines and the list of the entries (4 at 960 x 540). The footer reads `UP/DOWN select    +/- move    A auto    C rename    DEL twice removes`, with `LEFT/RIGHT config of this core` for a core with configs. The title bar shows the position (`1-5 of 12`) when the
+6.1.3 The page shows an info box of two lines and the list of the entries (4 at 960 x 540). The footer reads `UP/DOWN select    +/- move    A auto    C rename    DEL twice removes`, then `PGDN/PGUP page` when the list is longer than the window (at 640 x 480 the footer wraps to a second line), with `LEFT/RIGHT config of this core` for a core with configs. The title bar shows the position (`1-5 of 12`) when the
 list is longer than the window. Each entry shows its name, under it its path, and at the right the config marker `C` and `auto`
 markers, the pictogram of its state (4.3) and its version (without a leading `v`), the pictogram directly beside the version. The word of the
 state of the selected entry shows in the status line.
@@ -28,6 +28,7 @@ state of the selected entry shows in the status line.
 | **UP**, **DOWN** | Select an entry |
 | **+** (or **=**) | Move the entry up one place |
 | **-** | Move the entry down one place |
+| **PAGE DOWN**, **PAGE UP** | One page down, one page up through a longer list (here **+** and **-** move an entry) |
 | **A** | Make the selected entry the auto entry |
 | **LEFT**, **RIGHT** | Auto config of the entry: none, then the configs of its core, backwards or forwards. `This core has no configs.` when it has none |
 | **C** | Rename the entry (6.3) |
