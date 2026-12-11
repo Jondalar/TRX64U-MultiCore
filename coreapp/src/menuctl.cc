@@ -5983,7 +5983,12 @@ void MenuCtl::find_build()
             if (mt.page) {
                 char pp[80];
                 const int par = mt.parent >= 0 ? mt.parent : 0;
-                snprintf(pp, sizeof(pp), "%s > %s", ap, tree_.a[a].tabs[par].name ? tree_.a[a].tabs[par].name : "");
+                const char *pn = tree_.a[a].tabs[par].name ? tree_.a[a].tabs[par].name : "";
+                if (tree_.a[a].name && !strcmp(pn, tree_.a[a].name)) {        // D6: "F5 A1200", not "F5 A1200 > A1200"
+                    snprintf(pp, sizeof(pp), "%s", ap);
+                } else {
+                    snprintf(pp, sizeof(pp), "%s > %s", ap, pn);
+                }
                 tpath = find_keep(&find_, pp);
             } else {
                 find_add(&find_, mt.name, apath, "", 0, FK_PG, a, t, -1);
@@ -5992,7 +5997,11 @@ void MenuCtl::find_build()
                 continue;
             }
             char tp[96];
-            snprintf(tp, sizeof(tp), "%s > %s", ap, mt.name ? mt.name : "");
+            if (tree_.a[a].name && mt.name && !strcmp(mt.name, tree_.a[a].name)) {
+                snprintf(tp, sizeof(tp), "%s", ap);
+            } else {
+                snprintf(tp, sizeof(tp), "%s > %s", ap, mt.name ? mt.name : "");
+            }
             const char *rpath = find_keep(&find_, tp);
             area_ = a;
             tab_ = t;
@@ -6008,10 +6017,10 @@ void MenuCtl::find_build()
                 }
                 const int kind = e.kind == EK_SETTING ? FK_SET : e.kind == EK_OPENS ? FK_PG : FK_ACT;
                 const char *why = 0;
-                if (it.dim || !it.enabled) {
+                if (!it.enabled || (it.dim && it.sub[0])) {               // not usable now: the page's reason. A dim row without a reason (an empty medium slot) is usable and shows its value
                     why = find_keep(&find_, it.sub[0] ? it.sub : "Not available now", 60);
                 }
-                find_add(&find_, find_keep(&find_, it.title), rpath, kind == FK_SET ? find_keep(&find_, it.value, 24) : "", why, kind, a, t, i);
+                find_add(&find_, find_keep(&find_, it.title), rpath, find_keep(&find_, it.value, 24), why, kind, a, t, i);
             }
         }
     }

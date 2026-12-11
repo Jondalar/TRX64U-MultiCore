@@ -638,19 +638,24 @@ int page_index(const HostDecl &d, const char *id)
     return p ? (int)(p - d.pages) : -1;
 }
 
-// "Settings" / "Settings > WiFi": the page's title, behind its parent's when the page is a page over the settings.
+// "F8 Settings" / "F8 Settings > WiFi" (D6: the place column names the key like the core application's): the navigation key and title of the page, behind its parent's when the page is a page over the settings.
 const char *page_path(const HostDecl &d, const char *id)
 {
     const HPage *p = hd_page(d, id);
     if (!p) {
         return "";
     }
-    if (!strchr(id, '/')) {
-        return find_keep(&g_find, p->title);
+    const HPage *base = strchr(id, '/') ? hd_page(d, "settings") : p;
+    char b[96], key[8] = "";
+    for (int i = 0; base && base->nav && base->nav[i] && i < 6; i++) {
+        key[i] = (char)(base->nav[i] >= 'a' && base->nav[i] <= 'z' ? base->nav[i] - 32 : base->nav[i]);
+        key[i + 1] = 0;
     }
-    const HPage *base = hd_page(d, "settings");
-    char b[64];
-    snprintf(b, sizeof(b), "%s > %s", base ? base->title : "", p->title);
+    snprintf(b, sizeof(b), "%s%s%s", key, key[0] ? " " : "", base ? base->title : "");
+    if (base != p) {
+        const size_t n = strlen(b);
+        snprintf(b + n, sizeof(b) - n, " > %s", p->title);
+    }
     return find_keep(&g_find, b);
 }
 
@@ -660,10 +665,9 @@ void find_build(void)
     const HostDecl &d = host_decl();
     g_find.here_a = page_index(d, hd_current_page(d, *m).id);
     g_find.here_b = -1;
-    const char *pages = find_keep(&g_find, "Pages");
     for (int i = 0; i < d.npages; i++) {
         if (d.pages[i].nav) {
-            find_add(&g_find, d.pages[i].title, pages, "", 0, FK_PG, i, 0, i);
+            find_add(&g_find, d.pages[i].title, page_path(d, d.pages[i].id), "", 0, FK_PG, i, 0, i);
         }
     }
     for (int i = 0; i < d.nitems; i++) {
@@ -678,7 +682,7 @@ void find_build(void)
             continue;
         }
         const char *why = f.enabled ? 0 : find_keep(&g_find, f.help[0] ? f.help : "Not available now", 60);
-        find_add(&g_find, it.title, page_path(d, it.page), it.kind == HI_BUTTON ? "" : find_keep(&g_find, f.value, 24), why, it.kind == HI_BUTTON ? FK_ACT : FK_SET, page_index(d, it.page), 1, i);
+        find_add(&g_find, it.title, page_path(d, it.page), it.kind == HI_BUTTON ? "" : it.kind == HI_TOGGLE ? (f.on ? "On" : "Off") : find_keep(&g_find, f.value, 24), why, it.kind == HI_BUTTON ? FK_ACT : FK_SET, page_index(d, it.page), 1, i);
     }
     for (int i = 0; i < d.nactions; i++) {
         const HAction &a = d.actions[i];
