@@ -281,3 +281,10 @@ for tag, ncore, nfile in (("_cm30", 30, 0), ("_cmbig", 8, 300)):
     for i in range(nfile):
         put_x(root + tag, "SD/cores/x%03d.txt" % i, b"x\n")
     put_x(root + tag, "Flash/boot.cfg", b"default=-1\n")
+
+# T296 S5: the config overlay over a core with more configs than the overlay shows (20; HC_CFGOV_ROWS = 8): the boot menu's one entry, RIGHT opens the overlay, + and - page it
+cfgpg = root + "_cfgpg"
+put_x(cfgpg, "SD/cores/big.cor", core("Big core", "1.0"))
+for i in range(20):
+    put_x(cfgpg, "SD/cores/big/configs/cfg%02d.cfg" % i, b"x\n")
+put_x(cfgpg, "Flash/boot.cfg", b"default=0\ncore=/SD/cores/big.cor|Big core||0\n")
