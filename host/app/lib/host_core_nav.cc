@@ -640,6 +640,17 @@ int hc_nav_browse_first(int rows)
     return g_nav.bfirst;
 }
 
+HcWindows hc_nav_windows(void)
+{
+    HcWindows w = { g_nav.mfirst, g_nav.efirst, g_nav.bfirst };
+    return w;
+}
+
+bool hc_nav_windows_moved(const HcWindows &before)
+{
+    return g_nav.mfirst != before.m || g_nav.efirst != before.e || g_nav.bfirst != before.b;
+}
+
 bool hc_nav_window_follow(void)
 {
     HcNav &n = g_nav;

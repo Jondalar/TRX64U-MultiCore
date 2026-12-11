@@ -86,6 +86,24 @@ int main()
     listwin_page(&sel, &first, 20, 7, -1);
     hc_nav_act(HCX_EDIT, HCA_LIST_PAGE_UP);
     CHECK(hc_nav().sel == sel && hc_nav().efirst == first && first == 0, "editor: Page Up back to window %d, selection %d (listwin_page says %d)", hc_nav().efirst, hc_nav().sel, sel);
+    // the refill decision of hc_ui_input: a page that moves the editor's window is a refill (hc_nav_windows_moved), a cursor step inside the window is a restyle
+    hc_nav_test_view(HCV_EDIT, 0, 0);
+    {
+        const HcWindows w0 = hc_nav_windows();
+        hc_nav_act(HCX_EDIT, HCA_CURSOR_DOWN);
+        CHECK(!hc_nav_windows_moved(w0), "editor: a cursor step inside the window moves no window");
+        hc_nav_act(HCX_EDIT, HCA_LIST_PAGE_DOWN);
+        CHECK(hc_nav().efirst > 0 && hc_nav_windows_moved(w0) && !hc_nav_window_follow(), "editor: Page Down moves efirst to %d: moved, and the follow has nothing left to do", hc_nav().efirst);
+        const HcWindows w1 = hc_nav_windows();
+        hc_nav_act(HCX_EDIT, HCA_LIST_PAGE_UP);
+        CHECK(hc_nav_windows_moved(w1), "editor: Page Up moves the window back");
+    }
+    hc_nav_test_view(HCV_MENU, 0, 0);
+    {
+        const HcWindows w0 = hc_nav_windows();
+        hc_nav_act(HCX_MENU, HCA_LIST_PAGE_DOWN);
+        CHECK(hc_nav_windows_moved(w0), "menu: Page Down moves mfirst");
+    }
     // the settings page shows all its rows: a page goes to the last / first
     hc_nav_set_ssel(0);
     CHECK(hc_nav_settings_act(HCA_LIST_PAGE_DOWN, 8) && hc_nav().ssel == 7, "settings: a page goes to the last row (%d)", hc_nav().ssel);

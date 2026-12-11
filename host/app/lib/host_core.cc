@@ -1,6 +1,7 @@
 // The host application's headless core: the key map, the intents' names and the generated legends (host_core.h).
 #include "host_core.h"
 #include "keyboard.h"
+#include "listwin.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
@@ -53,7 +54,7 @@ static const HcKey KEYMAP[] = {
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
-    K(HCX_LIST, '+', LIST_PAGE_DOWN), K(HCX_LIST, '-', LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
@@ -189,7 +190,7 @@ static void name_of(int key, char *out, int cap)
 void hc_key_name(int ctx, int act, char *out, int cap)
 {
     out[0] = 0;
-    for (int pass = 0; pass < 3 && !out[0]; pass++) {
+    for (int pass = 0; pass < (hc_ctx_is_list(ctx) ? 3 : 2) && !out[0]; pass++) {
         int want = pass == 0 ? ctx : pass == 1 ? HCX_GLOBAL : HCX_LIST;          // T296: the default list keys name the list's page intents in the legends
         for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
             if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY && (want != HCX_LIST || find_in(ctx, KEYMAP[i].key) == HCA_NONE)) {      // a default key the view takes for itself does not name the default

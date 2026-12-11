@@ -288,3 +288,11 @@ put_x(cfgpg, "SD/cores/big.cor", core("Big core", "1.0"))
 for i in range(20):
     put_x(cfgpg, "SD/cores/big/configs/cfg%02d.cfg" % i, b"x\n")
 put_x(cfgpg, "Flash/boot.cfg", b"default=0\ncore=/SD/cores/big.cor|Big core||0\n")
+
+# T296 B2: the boot menu editor over 20 entries (more than its window shows): Page Down / Page Up move its window
+edpg = root + "_edpg"
+text = "default=0\n"
+for i in range(20):
+    put_x(edpg, "SD/cores/e%02d.cor" % i, core("Entry core %02d" % i, "1.0"))
+    text += "core=/SD/cores/e%02d.cor|Entry %02d||0\n" % (i, i)
+put_x(edpg, "Flash/boot.cfg", text.encode())
