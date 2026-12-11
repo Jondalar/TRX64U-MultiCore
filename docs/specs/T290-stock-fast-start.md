@@ -1,6 +1,6 @@
 # T290 — A stock firmware started from the host sees the C64 Ultimate keyboard board (#285)
 
-**Status:** PROPOSED (2026-12-10), building on `exp-285-bling-delay`.
+**Status:** IN PROGRESS (2026-12-11: D8, D9, D10 merged into `integration` by #293 and #300; open: the board check that Last survives a trx64u start). PROPOSED 2026-12-10, building on `exp-285-bling-delay`.
 **Repo:** TRX64U-MultiCore — host gateware (`host/`, configuration speed, `BLING_LED` gate, boot ROM), host application
 (`host/app/lib/`: the stock flash copy, the fast-start record, the ESP32 power cycle).
 **Number:** T290 (registry: `TODO.md`).

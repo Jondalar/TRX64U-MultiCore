@@ -1,6 +1,6 @@
 # T292 — The small 0.3.1 issues are fixed: drive names follow the bus ID, P packages patches, the cores check reads every core, Atari CAR type 75 runs
 
-**Status:** IN PROGRESS (2026-12-10: P1, P4 merged; P2, P3, D3 built). PROPOSED 2026-12-10, asked by Alex: "read the issues tagged 0.3.1, go through everything, what is missing so you can work
+**Status:** IN PROGRESS (2026-12-11: P1-P4 and D3-D5 merged into `integration` by #296, #299 and #301; open: board S4 and S5). PROPOSED 2026-12-10, asked by Alex: "read the issues tagged 0.3.1, go through everything, what is missing so you can work
 through them". D1, D2 decided; P3 and P4 need no decision.
 **Repo:** TRX64U-MultiCore: the generic core app (P1), the host app (P2, P3), the atari800 core's app (P4).
 **Number:** T292 (registry: the table in `TODO.md`).
@@ -9,7 +9,7 @@ through them". D1, D2 decided; P3 and P4 need no decision.
 **Depends on:** T180 D2, D5 (the drive slot "Drive A"); T271 (the `.txp`); T148 (the core folder); T192 D24 (no per-core code).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): P1 P4 merged 12-10 (#296), S6 board pass; P2 P3 built (t292-host), D3 in PR #299
+Open (one line, as in the TODO table): all merged (#296, #299, #301), S6 board pass; open: board S4 (#292 .txp) and S5 (#288 cores check)
 
 ---
 
