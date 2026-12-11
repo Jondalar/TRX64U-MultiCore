@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** BUILT, review findings fixed three times (2026-12-11, D10, D11), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
+**Status:** BUILT, review findings fixed four times (2026-12-11, D10, D11), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's
@@ -128,7 +128,7 @@ repository. The stock Gayle driver of Kickstart 3.1 knows one channel with maste
     channel of the command shows 110 (cleared when the next command is taken), and `ide_open` is not set at the end of `SET_REGS` when it, or a 110, is there.
   - **M2, `PARSE` stuck when `hold` or the keyboard reset lands inside a probe.** `amiga_sdc` aborts the stream on its flush, the drive states were reset on `por`
     only: the next stream was parsed as the stuck drive's RDB, and `ide_parsing` held every other probe. Now on `reset` a drive in `PARSE` goes back to `MNT`,
-    and `ide_probe`, `ide_sdc_rd`, `ide_sdc_wr` are cleared. D11 L1 adds the drive in `MNT` to that clause.
+    and `ide_probe`, `ide_sdc_rd`, `ide_sdc_wr` are cleared. D11 L1 adds the drive in `MNT` whose probe is the one in flight to that clause.
 
 - **D11 (technical, coordinator 2026-12-11, third review round): three findings of the engine, fixed.**
   - **M-A, a presence (config) pass on a channel broke the transfer the Amiga was in on that channel (silent data loss).** A pass set `ide_status = 0x40`
@@ -141,15 +141,15 @@ repository. The stock Gayle driver of Kickstart 3.1 knows one channel with maste
     the task file.
   - **L1, `reset_kbd` lasts one `ce28` tick.** If it lands in the tick where the sector service accepts a probe, the PARSE assignment of that tick was not
     overridden by the reset clause (it put back drives already in PARSE only): the flushed stream never came, the drive stayed in PARSE and `ide_parsing` blocked
-    every later probe. The reset clause now puts a drive in `MNT` or `PARSE` to `MNT`.
+    every later probe. The reset clause now puts a drive in `PARSE`, or in `MNT` with its probe in flight (`ide_probe && ide_probe_drv == drv`), to `MNT`; any other `MNT` is left alone (an eject of a drive in `MNT`, or a second mount, within the same long `hold` would otherwise be overridden: `total_sectors` kept the first image's size, IDENTIFY words 57/58).
   - **L3, a floppy sector request and an IDE request in the same clocks (upstream NanoMig, silent corruption).** Both are held until `sdc_busy`; `amiga_sdc`
     serves reads before writes and the lowest slot first (floppy 0-3, IDE 4-6) and has no output that tells which slot it took; the other requester also saw
     `sdc_busy` and took its request as accepted. A floppy sector in that window made a probe parse floppy data (the drive went to NONE) or an IDE read stream floppy data;
-    the sector number and the write data (`ide_active`) had the same hole. Fix, local to `nanomig.v` (no new port on `amiga_sdc`): `ide_srv_now` repeats `amiga_sdc`'s pick from
+    the sector number and the write data (`ide_active`) had the same hole. **B1 (fourth round, pre-push review):** since this fix the engine waits in `WRITE_SECTOR` while a floppy sector streams, and `ide_write` fired on every `sdc_addr_toggle` in `WRITE_SECTOR` / `RECV_PAYLOAD` whatever slot the service worked for: every odd `sdc_byte_addr` of the floppy sector wrote `ide_writedata` (0) to Gayle address 15 (256 zero words into the channel buffer, `mgmt_cnt` +256, the HD sector got the next sector's data or zeros; deterministic in a multi-sector write whenever the floppy waits for the service). Both toggle terms now carry `&& ide_srv`. Fix, local to `nanomig.v` (no new port on `amiga_sdc`): `ide_srv_now` repeats `amiga_sdc`'s pick from
     the request lines, `ide_srv` keeps it from the clock the service latched its slot (it follows the lines while `sdc_busy` is 0), the IDE side takes a request as accepted only on
     `sdc_busy && ide_srv` (`ide_acc`), the floppy gets `sdc_busy_fdc` (hidden only while the service works for an IDE slot and a floppy request is waiting; every
     other state of the floppy sees the real `sdc_busy`, so it still holds off while the service is busy), the sector (`sdc_sector`) and the write data (`sdc_byte_out_data`, was
-    `ide_active`) follow `ide_srv_now` / `ide_srv`. Cost estimate: about 8 LUT and 1 FF per core (the pick, the hide term, the gate on four accept terms; `ide_active` is gone), no RAM;
+    `ide_active`) follow `ide_srv_now` / `ide_srv`. Cost estimate: about 8 LUT per core, FF net +1 with M-A's `ide_cfg_regs` (see §5: `ide_srv` +1, `ide_cfg_regs` +1, `ide_active` -1), no RAM;
     the pipeline's utilisation report has to confirm. `paula_floppy.v`, `minimig.v`, `amiga_sdc.v` are unchanged.
 
 ## §4 Deliberately out
@@ -208,8 +208,8 @@ Bench (`MODE=ide3`, `FRAMES=60`, both cores' builds, in `run_l2check.sh`), each 
 
 **2026-12-11, third review round (D11: M-A, L1, L3, and L2 in D7).** `nanomig.v` of both cores (the A1200's `.diff` regenerated, `check_wrapper_fork.sh` ok):
 `ide_cfg_regs` and the config word only on a pass that keeps a drive (M-A), the reset clause puts `MNT` and `PARSE` to `MNT` (L1), `ide_srv_now` / `ide_srv` /
-`ide_acc` / `sdc_busy_fdc` and the sector and write-data mux on the served slot (L3, nothing outside `nanomig.v`). Estimate: about 8 LUT and 2 FF per core (one FF `ide_srv`,
-one `ide_cfg_regs`, `ide_active` removed), no RAM; to be confirmed by the utilisation report of the two Vivado runs.
+`ide_acc` / `sdc_busy_fdc` and the sector and write-data mux on the served slot (L3, nothing outside `nanomig.v`). Estimate: about 8 LUT per core and FF net +1 (`ide_srv` +1,
+`ide_cfg_regs` +1, `ide_active` -1), no RAM; to be confirmed by the utilisation report of the two Vivado runs.
 Bench `MODE=ide3` (`FRAMES=60`, both cores' builds, `run_l2check.sh`), all four cases measured on `d790a2380` (the tree before this round, the same bench) and on this tree, A500 (fx68k) and A1200 (TG68K):
 - M-A (i): HD1 ejected, mounted after the DRQ of a `c5` write of two sectors on HD0 (LBA 16, 17); the probe answered at normal speed, the presence pass of HD1 runs while the Amiga's data
   comes. Before: no mailbox write reaches LBA 16/17 (`FAIL: ... both sectors reach HD0 (LBA 16, 17)`, `FAIL: eight sector writes reached the mailbox`); now both lines `MB write: drive 0 lba 16/17 pattern 1`.
@@ -224,3 +224,14 @@ Bench `MODE=ide3` (`FRAMES=60`, both cores' builds, `run_l2check.sh`), all four 
   `PRESENT` (it parsed floppy zeros); now state 1 (`MNT`), the floppy sector is served first and HD1 is parsed after it (`IDE1 CHS 40/3/24`).
 - Totals: `ide_runs.sh a5i3 a12i3` on `d790a2380`'s `nanomig.v` with this bench: `errors=26` (A500), `errors=26` (A1200); on this tree: `errors=0`, `errors=0`.
 - L2 (D7): no bench; the probe gate and `ide_open` are read from the code.
+
+**2026-12-11, fourth review round (pre-push: B1, L1 narrowed, M-A window, comments).** `nanomig.v` of both cores (A1200 `.diff` regenerated, `check_wrapper_fork.sh` ok): B1 `&& ide_srv` on the two `sdc_addr_toggle`
+terms of `ide_write`; L1 clause only for a drive in `MNT` with `ide_probe && ide_probe_drv == drv`; stale comments (`ide_write` toggle, the pass-end note, a leftover line) corrected. FF count unchanged by this round (net +1 per core, see D11).
+Bench `MODE=ide3`, A500, one run, only what changed (Alex's test rule 2026-12-11): new B1 write (c5, two sectors, HD0 LBA 21, 22; a floppy read request is forced in the clock the first sector's payload is complete
+and released once the service is busy for the floppy slot), and the M-A cases now record that channel 0's config pass ran inside their flag windows.
+- B1: c5 write of two sectors on HD0 (LBA 21, 22), a floppy read forced in the clock the first sector's payload is complete (`B1: floppy read request raised ...`, `B1: service busy for the floppy slot, request released ...`).
+  Without `&& ide_srv` (one A500 run, same bench): `MB write: drive 0 lba 21 pattern 1`, `MB write: drive 0 lba 22 pattern 0` (the second sector got the zeros the floppy sector's toggles wrote), `FAIL: B1: both sectors reach HD0 (LBA 21, 22) ...`, `PASS tb_l2 errors=1`.
+  With the fix (one A500 run): both writes `pattern 1`, `PASS tb_l2 errors=0`.
+- M-A window: the bench counts the clocks of `SET_CONFIG` on channel 0 between `$D16B`/`$D16C` and `$D169`/`$D16A`; fixed tree: `M-A presence pass of channel 0 in the window: (i) 2 clocks, (ii) 3 clocks`, both checks pass (a pass outside the window fails them).
+- L1 (narrowed clause) and the comment fixes: no new case; the L1 bench case of D11 is unchanged and ran in the same `ide3` run (`L1: keyboard reset in the clock that accepts the probe of drive 1`, no error). Not run locally: the A1200 `ide3`, the floppy legs, `run_sdc.sh`, lint (Alex's test rule 2026-12-11; the pipeline's `[sims]` run does them).
+- M1 (the floppy half of L3, `sdc_busy_fdc`): read as correct, not benched here: the hide applies only in `paula_floppy` states 1 and 8, where `sdc_busy` is only the accept (`paula_floppy.v:321`, `:430`). Proven by the pipeline's floppy legs of `run_l2check.sh` (`[sims]` in the head commit); the A1200 run and the floppy legs are not run locally.

@@ -319,6 +319,10 @@ if MODE == 'ide3':
     # the bench mounts HD1 on that flag; two delays so the probe, the parse and the presence pass run; then 256 words to $70000; flag $D16A at $122
     delay(); delay()
     ide_cmd(0, 0, 0, 0, 6, 1, 0x20); wait_drq(0); move_w_abs(0xD169, 0x120); delay(); delay(); read_words(0, 0x70000, 256); move_w_abs(0xD16A, 0x122)
+    # T295 D11 B1: c5 of 2 sectors on HD0 at sector 22 (LBA 21, 22), after L3's mount has settled; the bench raises a floppy read request in the clock the first sector's
+    # payload is complete (the service then streams a floppy sector while the engine waits in WRITE_SECTOR); flag $D16D at $128 when done
+    delay(); delay(); delay()
+    ide_cmd(0, 0, 0, 0, 22, 2, 0xC5); wait_drq(0); write_words(0, 0xC300); write_words(0, 0xC300); delay(); delay(); delay(); move_w_abs(0xD16D, 0x128)
 # bitplane at $2000: 40 bytes x 256 lines of stripes
 w(0x207C); l(0x2000)                   # movea.l #$2000,a0
 w(0x303C); w(256 * 20 - 1)             # move.w #n,d0

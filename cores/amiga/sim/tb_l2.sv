@@ -212,7 +212,7 @@ module tb_l2;
                     okw = 1;
                     for (k2 = 0; k2 < 256; k2 = k2 + 1)
                         if (win_peek16(24'hC80000 + 2 * k2) !== ((core.mb_drv == 2 ? 16'hA500 : 16'hC300) + k2)) okw = 0;
-                    if (wr_n < 8) begin wr_drv[wr_n] = core.mb_drv; wr_lba[wr_n] = lba; wr_ok[wr_n] = okw; end
+                    if (wr_n < 10) begin wr_drv[wr_n] = core.mb_drv; wr_lba[wr_n] = lba; wr_ok[wr_n] = okw; end
                     wr_n = wr_n + 1;
                     $display("MB write: drive %0d lba %0d pattern %0d", core.mb_drv, lba, okw);
                     // T295 D10 K1 (a): HD1 is mounted again while the first sector of the c5 write is on its way to the mailbox
@@ -242,7 +242,7 @@ module tb_l2;
         end
     end
     integer hdf_reads = 0;
-    integer wr_n = 0, wr_drv [0:7], wr_lba [0:7], wr_ok [0:7];
+    integer wr_n = 0, wr_drv [0:9], wr_lba [0:9], wr_ok [0:9];
     // T295 D10 (ide3): K1 phases (0 waiting for the ROM, 1 HD1 ejected for (a), 2 HD1 mounted during (a), 3 ejected for (b), 4 mounted for (b), 5 ejected, 6 mounted for M-A (i),
     // 7 ejected, 8 mounted for M-A (ii), 9 ejected and mounted for L3),
     // k1_slow = the next probe of HD1 is answered late
@@ -261,6 +261,28 @@ module tb_l2;
             @(posedge core.nm.clk_sys);
             l1_n = 2;
         end
+    end
+    // B1: the first sector of a c5 write of two on HD0 is complete (RECV_PAYLOAD sees sdc_done, more to come): a floppy read request is raised (forced on paula_floppy's request register,
+    // as for L3) and released once the service is busy with it and not for the IDE slot; the floppy sector streams while the engine waits for the next one
+    integer b1_n = 0;
+    always @(posedge core.nm.clk_sys) begin
+        if (k1_ph == 9 && l3_n == 2 && b1_n == 0 && core.nm.ide_exec == 4'd8 && core.nm.sdc_done && core.nm.ide_sdc_cnt > 1) begin
+            b1_n = 1;
+            force core.nm.minimig.PAULA1.pf1.sdc_rd = 4'b0001;
+            $display("B1: floppy read request raised in the clock the first sector's payload is complete at %0t", $time);
+        end else if (b1_n == 1 && core.nm.sdc_busy && !core.nm.ide_srv) begin
+            b1_n = 2;
+            release core.nm.minimig.PAULA1.pf1.sdc_rd;
+            core.nm.minimig.PAULA1.pf1.sdc_rd = 4'b0000;
+            $display("B1: service busy for the floppy slot, request released at %0t", $time);
+        end
+    end
+    // M-A: did channel 0's presence pass (SET_CONFIG on channel 0) run inside the window between the flags (i: $D16B..$D16C, ii: $D169..$D16A)
+    reg ma1_open = 0, ma2_open = 0;
+    integer ma1_hit = 0, ma2_hit = 0;
+    always @(posedge core.nm.clk_sys) if (core.nm.ide_exec == 4'd1 && !core.nm.ide_ch) begin
+        if (ma1_open) ma1_hit = ma1_hit + 1;
+        if (ma2_open) ma2_hit = ma2_hit + 1;
     end
     reg l3_arm = 0;
     integer l3_n = 0, l3_st = -1;
@@ -294,10 +316,12 @@ module tb_l2;
             if (k1_ph == 3 && win_peek16(24'h11A) === 16'hD166) begin k1_ph = 4; k1_slow = 1; cw_write(17'h188, 8'h01); end
             // M-A (i): HD1 ejected after (b), mounted after the DRQ of the next c5 write, its probe answered at normal speed
             if (k1_ph == 4 && win_peek16(24'h11C) === 16'hD167) begin k1_ph = 5; cw_write(17'h188, 8'h00); end
-            if (k1_ph == 5 && win_peek16(24'h124) === 16'hD16B) begin k1_ph = 6; cw_write(17'h188, 8'h01); $display("MA1: HD1 mounted after the write's DRQ at %0t", $time); end
+            if (k1_ph == 5 && win_peek16(24'h124) === 16'hD16B) begin k1_ph = 6; ma1_open = 1; cw_write(17'h188, 8'h01); $display("MA1: HD1 mounted after the write's DRQ at %0t", $time); end
             // M-A (ii): HD1 ejected after M1's read, mounted after the DRQ of a read of one sector of HD0
             if (k1_ph == 6 && win_peek16(24'h11E) === 16'hD168) begin k1_ph = 7; cw_write(17'h188, 8'h00); end
-            if (k1_ph == 7 && win_peek16(24'h120) === 16'hD169) begin k1_ph = 8; cw_write(17'h188, 8'h01); $display("M-A (ii): HD1 mounted after the read's DRQ at %0t", $time); end
+            if (k1_ph == 7 && win_peek16(24'h120) === 16'hD169) begin k1_ph = 8; ma2_open = 1; cw_write(17'h188, 8'h01); $display("M-A (ii): HD1 mounted after the read's DRQ at %0t", $time); end
+            if (ma1_open && win_peek16(24'h126) === 16'hD16C) ma1_open = 0;
+            if (ma2_open && win_peek16(24'h122) === 16'hD16A) ma2_open = 0;
             // L3: HD1 ejected and mounted again; while its probe is requested a floppy read of drive 0 is held in the same clocks (forced on paula_floppy's request register,
             // released once the sector service is busy): the service takes the floppy slot, the probe must not take that for its acceptance
             if (k1_ph == 8 && win_peek16(24'h122) === 16'hD16A) begin k1_ph = 9; cw_write(17'h188, 8'h00); #200000; l3_arm = 1; cw_write(17'h188, 8'h01); end
@@ -715,7 +739,7 @@ module tb_l2;
                 check(bad4 == 0, "the 20 sectors of the c4 read are HD2's LBA 14..33 (the sector, head and cylinder step use HD2's geometry)");
                 // write on channel 1 (HD2 cylinder 0, head 1, sector 2 = LBA 17) and the write on channel 0 (HD0 LBA 4) with a command posted on channel 1 in between
                 check(win_peek16(24'h000112) === 16'hD162, "write on channel 1: DRQ seen, 256 words written");
-                check(wr_n == 8, "eight sector writes reached the mailbox (two single writes, then three c5 writes of two sectors)");
+                check(wr_n == 10, "ten sector writes reached the mailbox (two single writes, then four c5 writes of two sectors)");
                 check(wr_drv[0] == 2 && wr_lba[0] == 17 && wr_ok[0] == 1, "the write on channel 1 reaches HD2 (drive 2) at LBA 17 with its data");
                 check(wr_drv[1] == 0 && wr_lba[1] == 4 && wr_ok[1] == 1, "the write on channel 0 (a command posted on channel 1 between DRQ and the data) reaches HD0 at LBA 4 with its data");
                 // K1: HD1 mounted during a c5 write of two sectors on HD0 (a: while sector 1 is in the mailbox, b: while the buffer is being filled)
@@ -723,6 +747,11 @@ module tb_l2;
                 check(wr_drv[2] == 0 && wr_lba[2] == 9  && wr_ok[2] == 1 && wr_drv[3] == 0 && wr_lba[3] == 10 && wr_ok[3] == 1, "K1 (a): HD1 mounted during the c5 write: both sectors reach HD0 (LBA 9, 10) with the written data");
                 check(wr_drv[4] == 0 && wr_lba[4] == 12 && wr_ok[4] == 1 && wr_drv[5] == 0 && wr_lba[5] == 13 && wr_ok[5] == 1, "K1 (b): HD1 mounted (slow probe) while the buffer is filled: both sectors reach HD0 (LBA 12, 13) with the written data");
                 check(wr_drv[6] == 0 && wr_lba[6] == 16 && wr_ok[6] == 1 && wr_drv[7] == 0 && wr_lba[7] == 17 && wr_ok[7] == 1, "M-A (i): HD1 mounted (probe at normal speed, presence pass) while the Amiga's write is open: both sectors reach HD0 (LBA 16, 17) with the written data");
+                check(win_peek16(24'h000128) === 16'hD16D && b1_n == 2, "B1: a floppy sector streamed while the c5 write waited for its next sector: the write ran to its end");
+                check(wr_drv[8] == 0 && wr_lba[8] == 21 && wr_ok[8] == 1 && wr_drv[9] == 0 && wr_lba[9] == 22 && wr_ok[9] == 1, "B1: both sectors reach HD0 (LBA 21, 22) with the written data: the floppy sector's address toggles did not write Gayle");
+                $display("M-A presence pass of channel 0 in the window: (i) %0d clocks, (ii) %0d clocks", ma1_hit, ma2_hit);
+                check(ma1_hit > 0, "M-A (i): channel 0's config pass ran inside the window between the flags $D16B and $D16C");
+                check(ma2_hit > 0, "M-A (ii): channel 0's config pass ran inside the window between the flags $D169 and $D16A");
                 check(l1_n == 2, "L1: the keyboard reset landed in the clock that accepts a probe");
                 check(l3_n == 2 && l3_st == 1, "L3: a floppy read served in the clocks of HD1's probe request: the probe does not take the service's busy for its acceptance (HD1 still MNT)");
                 check(core.nm.ide_drv_state[1] === 2'd3 && core.nm.heads[1] === 16'd3 && core.nm.sectors[1] === 16'd24, "HD1 is present with its own geometry after the mounts (the last one parsed after the floppy transfer)");
