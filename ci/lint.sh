@@ -111,7 +111,7 @@ check "base UI table" python3 tools/gen_base_ui.py --check --ops cores/amiga1200
 # no key itself (the key map is one table), carries no hand-written legend; what is not cut yet is the ledger (tools/host_cut_ledger.txt) and only shrinks.
 gcheck host "host screen is a client of host_core (T192 D23)" bash -c 'python3 -I tools/check_host_cut.py --selftest >/dev/null && python3 -I tools/check_host_cut.py'
 # T239.4.4 S7: the host's part is cfw_host_idcode() (capability bits 29:28); no source of the host app passes the 50T constant to a probe (cfw.cc's part table and the tests name it)
-gcheck host "host part: no host source passes CFW_IDCODE_XC7A50T (T239.4.4 S7)" bash -c '! grep -n "CFW_IDCODE_XC7A50T" host/app/lib/*.cc host/app/lib/*.h | grep -v "^host/app/lib/cfw\.\(cc\|h\):"'
+gcheck host "host part: the 50T IDCODE is named only in cfw.h and in cfw.cc's part table (T239.4.4 S7)" bash -c '! grep -niE "CFW_IDCODE_XC7A50T|0x0?362C093" host/app/lib/*.cc host/app/lib/*.h | grep -v "^host/app/lib/cfw\.h:" | grep -v "^host/app/lib/cfw\.cc:[0-9]*: *{ 2, CFW_IDCODE_XC7A50T, \"XC7A50T\" },$"'
 # T192.2 P5 (S11, S12): the parity compare of two render outputs reports a pixel, a word of a dump, a missing and an extra file, and passes on two equal copies
 check "render compare (T192.2 parity)" python3 -I tools/render_compare.py --selftest
 # T192.3 S1, S6 (D23): the core menu controller holds navigation, dialogs and rows and nothing of the domain; no raw key outside its three input handlers. The selftest plants every fault.

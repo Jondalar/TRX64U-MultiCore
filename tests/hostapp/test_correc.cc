@@ -151,6 +151,31 @@ int main(int argc, char **argv)
     CHECK(load(hl, dir + "/hooksl.cor"));
     CHECK(cor_probe(hl, ci) == COR_ERR_LARGE && ci.size[COR_PART_PRE] == pre.d.size() && ci.size[COR_PART_POST] == post.d.size());
     CHECK(cor_large_verify(hl, ci, &why));
+    // the hooks records are announced by "records": 1 like records 6 to 8 (T239.4.4 review L1)
+    MemSrc nr;
+    CHECK(load(nr, dir + "/hooks_norecords.cor"));
+    CHECK(cor_probe(nr, ci) == COR_ERR_FORMAT);
+    // more than COR_REC_MAX records are refused, however small (L2)
+    {
+        MemSrc many = s;
+        uint32_t tot = many.d.size() - 12;
+        for (uint32_t ty = 11; ty < 11 + 30; ty++) {
+            uint8_t r0[8] = { (uint8_t)ty, 0, 0, 0, 0, 0, 0, 0 };
+            many.d.insert(many.d.end(), r0, r0 + 8);
+            tot += 8;
+        }
+        for (int i = 0; i < 4; i++) many.d[8 + i] = (uint8_t)(tot >> (8 * i));
+        CHECK(cor_probe(many, ci) == COR_ERR_FORMAT);
+        MemSrc few = s;                                          // the same with 10 of them is still read
+        tot = few.d.size() - 12;
+        for (uint32_t ty = 11; ty < 21; ty++) {
+            uint8_t r0[8] = { (uint8_t)ty, 0, 0, 0, 0, 0, 0, 0 };
+            few.d.insert(few.d.end(), r0, r0 + 8);
+            tot += 8;
+        }
+        for (int i = 0; i < 4; i++) few.d[8 + i] = (uint8_t)(tot >> (8 * i));
+        CHECK(cor_probe(few, ci) == COR_OK);
+    }
     // S6: a hook whose bytes do not match the manifest's SHA-256 is refused by the full check, in both kinds
     MemSrc hb = hk;
     cor_probe(hb, ci);

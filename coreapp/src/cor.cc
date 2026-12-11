@@ -159,7 +159,7 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
     ci.hdr_digest = dg ? dg : 1;
 
     // record layout after the manifest: types strictly increasing, each inside the file
-    uint32_t p = 20 + mlen, last = 1;
+    uint32_t p = 20 + mlen, last = 1, nrec = 0;
     while (p < fsz) {
         uint8_t rh[8];
         if (p + 8 > fsz) {
@@ -170,7 +170,7 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
         }
         uint32_t t = le32(rh), n = le32(rh + 4);
         p += 8;
-        if (t <= last || n > fsz - p) {
+        if (t <= last || n > fsz - p || ++nrec > COR_REC_MAX) {
             return COR_ERR_FORMAT;
         }
         last = t;
@@ -208,8 +208,8 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
             return COR_ERR_FORMAT;
         }
     }
-    if (ci.size[COR_PART_DESC] || ci.size[COR_PART_LIBS] || ci.size[COR_PART_FILES]) {
-        uint32_t rf;                                                 // T104.1: records 6, 7 and 8 are announced by the manifest ("records": 1)
+    if (ci.size[COR_PART_DESC] || ci.size[COR_PART_LIBS] || ci.size[COR_PART_FILES] || ci.size[COR_PART_PRE] || ci.size[COR_PART_POST]) {
+        uint32_t rf;                                                 // T104.1: records 6, 7, 8 and (T239.4.4) 9, 10 are announced by the manifest ("records": 1)
         if (!get_u32(m, "records", &rf) || rf != 1) {
             return COR_ERR_FORMAT;
         }

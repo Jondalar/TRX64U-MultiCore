@@ -108,6 +108,11 @@ open(t + "/pre.bin", "wb").write(pre)
 open(t + "/post.bin", "wb").write(post)
 open(t + "/hooks.cor", "wb").write(C.pack(desc=desc, libs=libs, pre=pre, post=post, **kw))
 open(t + "/hooksl.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200", "0.3.0", TC.full_bit(frames=500), app, desc=desc, libs=lib1, pre=pre, post=post))
+mh, rh = C.parse(open(t + "/hooks.cor", "rb").read())                       # L1: records 9 and 10 without "records": 1 in the manifest
+bodyh = C.rec(1, json.dumps({k: v for k, v in mh.items() if k != "records"}, sort_keys=True, separators=(",", ":")).encode())
+for k in (2, 3, 6, 7, 9, 10):
+    bodyh += C.rec(k, rh[k])
+open(t + "/hooks_norecords.cor", "wb").write(C.MAGIC + struct.pack("<I", len(bodyh)) + bodyh)
 m, r = C.parse(open(t + "/rec.cor", "rb").read())
 def rebuild(mm, drop=()):
     body = C.rec(1, json.dumps(mm, sort_keys=True, separators=(",", ":")).encode())

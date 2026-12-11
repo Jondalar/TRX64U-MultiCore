@@ -352,6 +352,41 @@ class LargeTest(unittest.TestCase):
         m2, r2 = C.parse(make(pre=pre)[0])
         self.assertEqual(r2[C.T_PRE], pre)
 
+    def test_unknown_record_types_are_skipped_like_the_reader_does(self):
+        """T239.4.4 review L3: check skips a type above 10 (increasing, inside the file); a type not above the one before it, a short record and more than 32 records are refused."""
+        def with_records(blob, extra):
+            body = blob[12:] + b"".join(C.rec(t, v) for t, v in extra)
+            return C.MAGIC + struct.pack("<I", len(body)) + body
+        base = make_large(post=b"[x]\n")
+        m0, r0 = C.parse(base)
+        m, r = C.parse(with_records(base, [(11, b"abcd"), (40, b"")]))
+        self.assertEqual((m, r), (m0, r0))
+        m, r = C.parse(with_records(make()[0], [(12, b"zz")]))
+        self.assertEqual(r[C.T_APP], APP)
+        for bad in ([(11, b"a"), (11, b"b")], [(12, b"a"), (11, b"b")], [(10, b"[x]\n")]):
+            with self.assertRaises(C.CorError):
+                C.parse(with_records(base, bad))
+        with self.assertRaises(C.CorError):                          # the length runs past the end of the file
+            C.parse(with_records(base, [(11, b"abcd")])[:-2])
+        with self.assertRaises(C.CorError):
+            C.parse(with_records(base, [(11 + i, b"") for i in range(C.REC_MAX)]))
+
+    def test_cli_pack_large_with_hooks(self):
+        """T239.4.4 review L9: pack-large --pre/--post through main(), then check."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for name, data in (("b.bit", full_bit()), ("a.bin", APP), ("pre.toml", b"[pre]\n"), ("post.toml", b"[post]\n")):
+            open(os.path.join(d, name), "wb").write(data)
+        out = os.path.join(d, "h.cor")
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = C.main(["pack-large", "-o", out, "--id", "hk", "--name", "Hk", "--version", "1", "--bit", d + "/b.bit", "--app", d + "/a.bin",
+                         "--pre", d + "/pre.toml", "--post", d + "/post.toml"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(C.main(["check", out]), 0)
+        m, r = C.parse(open(out, "rb").read())
+        self.assertEqual((r[C.T_PRE], r[C.T_POST]), (b"[pre]\n", b"[post]\n"))
+        self.assertEqual((m["pre_size"], m["post_size"], m["records"]), (6, 7, 1))
+
     def test_damaged_part_refused(self):
         blob = make_large()
         for pos in (len(blob) - 5, len(blob) // 2, 300):

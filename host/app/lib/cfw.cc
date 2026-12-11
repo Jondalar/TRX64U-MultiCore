@@ -389,17 +389,14 @@ static cfw_result_t probe_large_cor(CorSource &src, uint32_t running_idcode, Cfw
     return CFW_OK;
 }
 
-cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
+static cfw_result_t probe_image(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
 {
     memset(&ci, 0, sizeof(ci));
-    if (!(running_idcode & CFW_IDCODE_MASK)) {
-        return CFW_ERR_NO_PART;                                     // T239.4.4 S7: no supported part, no bitstream is for it
-    }
     uint32_t size = src.size();
     ci.file_size = size;
     uint8_t magic[8];
     if (size >= 20 && src.read(0, magic, 8) && !memcmp(magic, "TRXCOR01", 8)) {
-        return probe_large_cor(src, running_idcode, ci);
+        return running_idcode & CFW_IDCODE_MASK ? probe_large_cor(src, running_idcode, ci) : CFW_ERR_NO_PART;   // a large .cor is a bitstream
     }
     uint8_t pre[sizeof(PRE_HEADER)];
     if (size < 0x1000 || !src.read(0, pre, sizeof(pre))) {
@@ -522,6 +519,14 @@ cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
     snprintf(ci.name, sizeof(ci.name), "%s %s %s", d20, v10, v8);
     strncpy(ci.part, best.f[1], sizeof(ci.part) - 1);
     return CFW_OK;
+}
+
+// T239.4.4 S7: a host that runs on no supported part (running_idcode 0) refuses every file that carries a bitstream for a part and says so; what carries none
+// (an application-only file) is classified as always.
+cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci)
+{
+    cfw_result_t r = probe_image(src, running_idcode, ci);
+    return !(running_idcode & CFW_IDCODE_MASK) && r == CFW_ERR_NO_50T ? CFW_ERR_NO_PART : r;
 }
 
 cfw_result_t cfw_probe_app_only(CorSource &src, CfwInfo &ci)

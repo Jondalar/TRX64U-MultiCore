@@ -57,7 +57,8 @@ OPTIONAL records of either kind (T104.1 D9, D12), after the others, each once, b
   cor_pack.py pack ... [--desc D.toml [--desc E.toml]] [--sizes TOML_B] [--files DIR [--files-old DIR]]      (also for pack-large)
   cor_pack.py pack-large ... [--pre PRE.toml] [--post POST.toml]
   9 pre, 10 post   the install hooks (T239.4 D12): a TOML text each, after record 8, each once. Manifest: pre_size/pre_sha256, post_size/post_sha256
-           ("records": 1 as well). What the tables mean is T239.4.3; the reader (coreapp/src/cor.cc) hashes them in the full check, and skips a record type above 10.
+           ("records": 1 as well). What the tables mean is T239.4.3; the host's full check (host/app/lib/startcheck.cc cor_full_check; cor_large_verify in coreapp/src/cor.cc for a large core)
+           hashes them. A record type above 10 is skipped by the reader and by `check` (types strictly increasing, inside the file, at most 32 records in all).
   cor_pack.py files-record DIR [--old DIR] -o F.rec            only the record 8 (for the application's benches)
 
 LARGE cores (T115 §7 "The extended .cor"): a core that does not fit layer 2 is one FULL bitstream of the 50T (host and core
@@ -84,6 +85,7 @@ import libtab  # noqa: E402
 
 MAGIC = b"TRXCOR01"
 T_MANIFEST, T_PARTIAL, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+REC_MAX = 32                              # the reader (coreapp/src/cor.cc COR_REC_MAX) refuses a file with more records
 RECORDS_FORMAT = 1                        # manifest "records": the version of the two optional records below
 LIBS_MAGIC = b"TRXL"
 FILES_MAGIC = b"TRXF"
@@ -697,7 +699,7 @@ def parse(blob, contract=None, host_key=None):
     total = struct.unpack("<I", blob[8:12])[0]
     if total != len(blob) - 12:
         raise CorError("length field %d does not match the file (%d)" % (total, len(blob) - 12))
-    recs, p, order = {}, 12, []
+    recs, p, order, last, nrec = {}, 12, [], 0, 0
     while p < len(blob):
         if p + 8 > len(blob):
             raise CorError("truncated record header")
@@ -707,6 +709,19 @@ def parse(blob, contract=None, host_key=None):
             raise CorError("record %d runs past the end" % t)
         if t in recs:
             raise CorError("record %d twice" % t)
+        nrec += 1
+        if nrec > REC_MAX:
+            raise CorError("more than %d records" % REC_MAX)
+        if t > T_POST:
+            # T239.4.4 P1: the reader skips a type it does not know under the same rules: strictly increasing, inside the file
+            if t <= last:
+                raise CorError("record %d is not above the record before it (%d)" % (t, last))
+            last = t
+            p += n
+            continue
+        if t <= last:
+            raise CorError("record %d is not above the record before it (%d)" % (t, last))
+        last = t
         recs[t] = blob[p:p + n]
         order.append(t)
         p += n
