@@ -43,14 +43,13 @@ int main()
     for (unsigned i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
         CHECK(!hc_ctx_is_list(others[i]) && hc_resolve(others[i], '+') != HCA_LIST_PAGE_DOWN, "ctx %d is no list", others[i]);
     }
-    // ---- the override: the editor's + and - move an entry, Page Down / Page Up page; its legend names PGDN/PGUP
+    // ---- the override: the editor's + and - move an entry, Page Down / Page Up page; its legend names PGDN/PGUP (the editor's foot does not, T296 D3: hc_edit_foot returns the base foot)
     CHECK(hc_resolve(HCX_EDIT, '+') == HCA_ENTRY_MOVE_UP, "editor: + moves up");
     CHECK(hc_resolve(HCX_EDIT, '-') == HCA_ENTRY_MOVE_DOWN, "editor: - moves down");
     CHECK(hc_resolve(HCX_EDIT, KEY_PAGEDOWN) == HCA_LIST_PAGE_DOWN && hc_resolve(HCX_EDIT, KEY_PAGEUP) == HCA_LIST_PAGE_UP, "editor: Page Down / Page Up page");
     CHECK(!strcmp(name(HCX_EDIT, HCA_LIST_PAGE_DOWN), "PGDN") && !strcmp(name(HCX_EDIT, HCA_LIST_PAGE_UP), "PGUP"), "editor legend: %s/%s", name(HCX_EDIT, HCA_LIST_PAGE_DOWN), name(HCX_EDIT, HCA_LIST_PAGE_UP));
     char buf[200];
     CHECK(strstr(hc_foot_page(buf, sizeof(buf), "x", HCX_MENU), "+/- page") != 0, "menu foot: %s", buf);
-    CHECK(strstr(hc_foot_page(buf, sizeof(buf), "x", HCX_EDIT), "PGDN/PGUP page") != 0, "editor foot: %s", buf);
     CHECK(strstr(hc_foot_page(buf, sizeof(buf), "x", HCX_CORES), "+/- page") != 0, "cores foot: %s", buf);
 
     // ---- one page function: the boot menu and the editor page as listwin_page does, and the two lists have their own window

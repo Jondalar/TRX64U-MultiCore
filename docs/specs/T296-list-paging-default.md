@@ -75,6 +75,8 @@ had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 ke
   table (`KS_CORE`) or an application stage (`KS_APP`, `KS_APP_TERM`, `KS_PICK`, `KS_ENTRY`) is walked before `KS_PAGING`.
 - **D4 (proposal, built): a list that shows all its rows pages to its last / first row** (Settings, WiFi page, Picture page): the same function with window = list.
 
+- **D3 (Alex, 2026-12-11): the boot menu editor's foot does not name the paging keys.** Asked: the foot wraps at 640 x 480 with `PGDN/PGUP page` alone on the second line - drop it, shorten it to `PG page`, or leave it? Alex (translated): "A, I think it should be in the manual and then everyone gets used to it." `hc_edit_foot` returns the base foot; Page Down / Page Up keep paging; the manual (`06-edit-menu.md` 6.1.3) names them; the other contexts keep `+/- page` (`hc_foot_page`).
+
 ## §4 Deliberately out
 
 Decided with Alex or by the coordinator, built (the list is what the spec still says about each):

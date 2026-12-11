@@ -375,8 +375,7 @@ const char *hc_edit_foot(void)
     const HcNav &v = hc_nav();
     const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_cfgov_count(hc_cfg().e[v.sel].path) > 0;
     const char *base = hc_foot(has ? HCF_EDIT : HCF_EDIT_PLAIN);
-    static char buf[320];                                     // T296: the editor's list names its paging keys too (PGDN/PGUP: its + and - move an entry)
-    return hc_cfg().n <= hc_nav_edit_rows() ? base : hc_foot_page(buf, sizeof(buf), base, HCX_EDIT);
+    return base;                                              // T296 D3: no paging keys in the editor's foot (Page Down / Page Up work, the manual names them; its + and - move an entry)
 }
 
 // The footer of the boot menu: "RIGHT configs" on every row but a foreign firmware (T198 D9 gave it to rows with configs; T224 D1 changed it).
