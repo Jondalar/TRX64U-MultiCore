@@ -1,4 +1,5 @@
 #include "hostui.h"
+#include "drawgate.h"
 #include "hostdomain.h"
 #include "hostdecl.h"
 #include "host_core.h"
@@ -2949,11 +2950,11 @@ static void buffers_mode(bool single)
 // The start panel is resident (built in build_start, hidden) on LVGL's top layer: a solid 600x270 panel, no full-screen
 // dimmer (a blend reads the destination: ~100 ms for a full screen). Progress only changes labels and the bar, rendered at
 // most every UPDATE_MS. Everything runs in this one task, so LVGL is never entered while a staging loop holds the CPU.
-#define UPDATE_MS 100
+#define UPDATE_MS 100                // the other panels (the format page); the start panel is drawn by drawgate.h: START_UPDATE_MS
 static const char *step_name[STEPS] = { "Check the bundle (SHA-256, contract)", "Cut off the old core",
                                         "Core through the ICAP", "Hand over", "Jump; the application starts its core" };
 // T115: the steps of a full-firmware start have their own words; the numbers are the same
-static const char *step_name_full[STEPS] = { "Check the firmware image, stage it", "Bitstream into the flash drive",
+static const char *step_name_full[STEPS] = { "Check the firmware image, stage it", "Copying core to flash...",
                                              "Check the flash file (one run, equal)", "Hand over", "Reload the FPGA; the firmware starts" };
 static bool st_full;
 static int st_step, st_pct;
@@ -2967,7 +2968,9 @@ static char fm_foot_saved[200];       // the footer the page covers (its key lin
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
 static lv_obj_t *st_root, *st_mark[STEPS], *st_name[STEPS], *st_pctl[STEPS], *st_err, *st_title, *st_bar;
-static uint32_t st_last_draw;
+static DrawGate st_gate;
+static uint32_t st_first_draw_ms;
+static char st_msg[72], st_shown_msg[72];     // T297 D6: what the step's row says while it runs (the message of progress()); empty: the step's own name
 static int st_shown_step = -1, st_shown_pct = -2;
 
 static void build_start(void)
@@ -3214,8 +3217,10 @@ static void start_screen_open(const char *title, bool full = false)
     }
     st_shown_step = -1;
     st_shown_pct = -2;
+    st_msg[0] = st_shown_msg[0] = 0;
     trx_lv_handler();
-    st_last_draw = now_ms();
+    st_gate.last = st_first_draw_ms = now_ms();
+    st_gate.draws = 1;
 }
 
 // T164 (board 2026-11-01): the bar is the whole start, STEPS equal shares; the number at the step's row is that step's own percent. A bar of the
@@ -3235,11 +3240,13 @@ static void start_screen_update(bool force)
     if (!have_ui || !st_root) {
         return;
     }
-    uint32_t t = now_ms();
-    if (!force && t - st_last_draw < UPDATE_MS) {
+    if (!dg_due(st_gate, now_ms(), force)) {
         return;
     }
-    st_last_draw = t;
+    if (strcmp(st_msg, st_shown_msg) && st_step < STEPS) {
+        set_txt(st_name[st_step], st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step]));
+        snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
+    }
     if (st_shown_step != st_step) {
         TrxPage page(st_root, st_bar);       // a new step recolours every row: one redraw of the panel (its bar row stays as it is), not row by row
         for (int i = 0; i < STEPS; i++) {
@@ -3299,8 +3306,9 @@ static int progress(int step, int pct, const char *msg, void *)
     }
     st_step = step;
     st_pct = pct;
-    hostapi_flow_progress(pct, 100, st_full ? step_name_full[step] : step_name[step]);
-    start_screen_update(newstep);
+    snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
+    hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
+    start_screen_update(false);                                // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once
     static uint32_t last_poll;
     uint32_t t = now_ms();
     if (!newstep && t - last_poll < 50) {
@@ -3340,7 +3348,11 @@ static void start_fail(const char *why, bool hint_r = false)
 // The menu's way of starting (hostui.cc paints, host_core.cc decides the order: hc_start_sequence). The same sequence serves the direct boot.
 static bool st_abort_key(void *) { return abort_key(); }
 static void st_pause(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
-static void st_settle(void *) { start_screen_update(true); }
+static void st_settle(void *)
+{
+    start_screen_update(true);
+    printf("[host] start panel: %u draws in %u ms\n", (unsigned)st_gate.draws, (unsigned)(now_ms() - st_first_draw_ms));
+}
 static uint32_t lap_t0;
 static void st_lap(void *, const char *what)
 {

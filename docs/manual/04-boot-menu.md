@@ -133,7 +133,7 @@ cancels. A `.cor` and a large `.cor` start without a question.
 | Step | `.cor` | Full firmware |
 |---|---|---|
 | 1 | Check the bundle (SHA-256, contract) | Check the firmware image, stage it |
-| 2 | Cut off the old core | Bitstream into the flash drive |
+| 2 | Cut off the old core | Copying core to flash... |
 | 3 | Core through the ICAP | Check the flash file (one run, equal) |
 | 4 | Hand over | Hand over |
 | 5 | Jump; the application starts its core | Reload the FPGA; the firmware starts |
@@ -177,7 +177,7 @@ protected (...); nothing was started`.
 | 10 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
 | 11 | None of the above | The core starts at once, with its patch if its config is one |
 
-`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle in both (T290); the other cores start without it.
+`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle in both (T290, T297); a core that loads through the ICAP starts without it.
 
 4.7.2 The menu shows a note for the rules 1 and 6 to 9. Under `Last` the notes of the rules 7 to 9 begin with `Last core:` instead of `Auto core:`:
 

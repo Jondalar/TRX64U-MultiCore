@@ -55,7 +55,7 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.4 The note reads `Auto: the auto core starts at power-on`, `Last: the core started last starts at power-on` or `Menu: the boot menu comes up at power-on`.
 
-8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu.
+8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297).
 
 8.2.6 The REST service has one field for the setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 

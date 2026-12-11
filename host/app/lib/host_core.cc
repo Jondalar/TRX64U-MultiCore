@@ -710,12 +710,25 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     h.lap(h.ctx, NULL);
     if (e.full) {
         LegacyPlan plan;
+        memset(&plan, 0, sizeof(plan));
         // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a scratch file whose stamp names this firmware is used as it is
         // (no image check, no flash compare); only a new or changed file is copied
         if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
             return why;
         }
         out->staged = true;
+        if (g_plat.log) {                                       // T297 S7: one line per start, also for the direct boot
+            char ln[240];
+            if (plan.in_flash) {
+                snprintf(ln, sizeof(ln), "[host] staging: core in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", (unsigned)plan.ms_check,
+                         (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            } else {
+                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
+                         (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
+                         (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            }
+            g_plat.log(ln);
+        }
         if (direct) {
             if (h.progress(0, 0, NULL, h.ctx)) {                // the last moment the start can stop with nothing loaded
                 return CORE_ABORTED;
@@ -735,10 +748,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290 D5/D7/D9: a stock firmware (.cfw, or a .cor made from one) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285).
-        // Menu start and direct start alike write the start file, arm a one-shot record and have the ESP32 cycle the power (nothing returns when that works); when the record
-        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Whatever else starts leaves
-        // no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 D5/D7/D9, T297 D8: a large core (a stock firmware: the boot ROM configures it within a power-on's time or it does not see the keyboard board, #285; ours too)
+        // writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
+        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Before the flash lock: the
+        // record is a flash write.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
         bool start_file_done = false;
         auto write_start_file = [&]() {
@@ -756,7 +769,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
         };
         hc_last_record(e.path, reccfg);
-        if (cfw_vendor(plan.info)) {
+        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP)
+        {
             const char *fw = "";
             if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
                 if (g_plat.log) {
@@ -765,8 +779,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                     g_plat.log(ln);
                 }
             }
-        } else {
-            legacy_fast_clear();
+        }
+        if (!plan.app_in_ram && !legacy_restage_app(e.path, &plan, &why, h.progress, h.ctx, patch ? ppath : NULL)) {
+            return why;                                         // the application of a core that is in the flash cannot be read from the SD card for the hand-over from here
         }
         if (!hc_lock_flash(&why)) {
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started

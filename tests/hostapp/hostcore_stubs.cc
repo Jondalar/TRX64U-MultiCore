@@ -101,6 +101,7 @@ void core_jump(const CorInfo *)
     throw StubJump();
 }
 
+bool stub_in_flash = false;                          // T297: what legacy_stage reports
 std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)
 int stub_cor_origin = 0;                             // T290: the manifest origin legacy_stage reports for a .cor (COR_ORIGIN_*)
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
@@ -110,6 +111,15 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     memset(p, 0, sizeof(*p));
     p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
     p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
+    p->in_flash = stub_in_flash;                          // T297: 1b (the core is in the flash: the application is not staged) or 1a
+    p->app_in_ram = !stub_in_flash;
+    p->ms_check = 4000;
+    p->ms_read = 9000;
+    p->ms_bit = 2500;
+    p->ms_app = 1800;
+    p->ms_total = stub_in_flash ? 4100 : 14000;
+    p->free_run = 500;
+    p->cluster = 4096;
     if (cb && cb(STEP_VERIFY, 50, 0, ctx) && stub_stage_cb_abort) {
         *why = CORE_ABORTED;
         return false;
@@ -135,6 +145,17 @@ bool legacy_fast_arm(const LegacyPlan &, int kind, const char **why, core_progre
     return stub_fast_arm_ok;
 }
 void legacy_fast_clear(void) { stub_fast_clear_calls++; }
+bool stub_restage_ok = true;
+bool legacy_restage_app(const char *, LegacyPlan *p, const char **why, core_progress_t, void *, const char *patch)
+{
+    stub_calls.push_back(std::string("restage") + (patch ? " patch" : ""));
+    if (!stub_restage_ok) {
+        *why = "stub: cannot read the application";
+        return false;
+    }
+    p->app_in_ram = true;
+    return true;
+}
 bool legacy_fast_failed(void) { return false; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *)
 {
