@@ -13,7 +13,8 @@
 #include <stdint.h>
 
 enum MenuStage {
-    KS_WIZARD = 0,      // the pad mapping wizard asks for the keys
+    KS_FIND = 0,        // T192.4: the search overlay is open: it owns every key (D3)
+    KS_WIZARD,      // the pad mapping wizard asks for the keys
     KS_ALIAS,           // a key that is another key (the C64's left arrow is ESC), except where the monitor owns it
     KS_VIEWER,          // the file viewer (View, Hex View)
     KS_SEARCH_IDLE,     // the idle Search tab: RETURN opens the field
@@ -64,6 +65,8 @@ enum MenuIntentId {
     MI_BUSY_CANCEL,     // ESC while a job runs
     MI_RAW,             // the stage's raw handler takes the key (text field, picker, address prompt): not in the table
     MI_CTRL,            // T228 R21: C= + letter (arg) runs the node whose ui `ctrl` is that letter; Z is the fixed Restart core; declines where there is none
+    MI_FIND_OPEN,       // T192.4: C= SPACE opens the search overlay; declines where a text field, a job, a picker or an application's screens hold the keys
+    MI_FIND_KEY,        // T192.4: a key of the open overlay (find.h find_key)
     MI_COUNT
 };
 

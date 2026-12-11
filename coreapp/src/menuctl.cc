@@ -106,6 +106,9 @@ static bool fm_on_browser(void *user)
 // status line; a question it put up is shown as a confirmation (RETURN yes, <- no).
 MenuCtl::~MenuCtl()
 {
+    if (find_.open) {
+        find_end(&find_);
+    }
     picklist_free(&pl_);
 }
 
@@ -668,6 +671,7 @@ void MenuCtl::open()
 
 void MenuCtl::leave()
 {
+    find_close();
     if (app_mode_) {
         return;
     }
@@ -4965,6 +4969,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_APP: return app_mode_ && !busy_ && !entry_ && !pick_ && !chooser_;
     case KS_APP_TERM: return layout_is("terminal") && app_mode_ && !busy_ && !entry_ && !pick_;
     case KS_CORE: return c_->merge && c_->merge->nkeys_all() > 0 && !app_mode_ && !busy_ && !entry_ && !pick_;      // the rows of the core's record say which tab they are for (core_row_next)
+    case KS_FIND: return find_.open;
     case KS_BUSY: return busy_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
     case KS_ENTRY: return entry_;
@@ -5226,6 +5231,26 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_NONE;
     case MI_SWALLOW:
         return R_NONE;
+    case MI_FIND_OPEN:
+        if (!find_can_open()) {
+            *took = false;
+            return R_NONE;
+        }
+        find_open_now();
+        return find_.open ? R_REDRAW : R_NONE;
+    case MI_FIND_KEY:
+        switch (find_key(&find_, k)) {
+        case FA_CLOSE:
+            find_close();
+            return R_REDRAW;
+        case FA_GO:
+            return find_activate();
+        case FA_REDRAW:
+            find_rev_++;
+            return R_REDRAW;
+        default:
+            return R_NONE;
+        }
     case MI_AS: {                                            // another key, from the next stage on
         MenuIntent next;
         if (!resolve_from(in.arg, in.stage + 1, 0, &next, in.shift)) {
@@ -5929,4 +5954,110 @@ bool MenuCtl::map_tick()
         set_status(r.msg, rc != 0);
     }
     return true;
+}
+
+
+// ---- T192.4: the search overlay ----------------------------------------------------------------------------------------------------------------------------
+// The overlay may open from an idle page of the menu: not in an application's screens, not while a text field, a picker, a job, a wizard, the viewer or a question holds the keys (the stages
+// before KS_MAIN hold those keys; this is for the states the stages do not name).
+bool MenuCtl::find_can_open() const
+{
+    return !find_.open && !app_mode_ && !busy_ && !entry_ && !pick_ && !chooser_ && !wizard() && !fm_.view && learn_ < 0 && flow_q_ == 0 && !prompt_ && !ask_node_ && !pend_on_;
+}
+
+// The index: every tab that is on the strip (a page that a row opens by its rows, with the opener's tab in the path) and every row of it that a person can act on, exactly as the page's own
+// item() says it (hidden, dim and why, the label, a setting's value). Headings, information lines, state lines and the Library's files are not rows to find (D3, D8).
+void MenuCtl::find_build()
+{
+    const int sa = area_, st = tab_;
+    for (int a = 0; a < tree_.nareas; a++) {
+        char ap[48];
+        snprintf(ap, sizeof(ap), "%s %s", tree_.a[a].key ? tree_.a[a].key : "", tree_.a[a].name ? tree_.a[a].name : "");
+        const char *apath = find_keep(&find_, ap);
+        for (int t = 0; t < tree_.a[a].ntabs; t++) {
+            const MenuTab &mt = tree_.a[a].tabs[t];
+            if (mt.drive_page || tab_off(a, t) || (!mt.page && tab_is_hidden(a, t))) {
+                continue;
+            }
+            const char *tpath = apath;
+            if (mt.page) {
+                char pp[80];
+                const int par = mt.parent >= 0 ? mt.parent : 0;
+                snprintf(pp, sizeof(pp), "%s > %s", ap, tree_.a[a].tabs[par].name ? tree_.a[a].tabs[par].name : "");
+                tpath = find_keep(&find_, pp);
+            } else {
+                find_add(&find_, mt.name, apath, "", 0, FK_PG, a, t, -1);
+            }
+            if (mt.count == 1 && tree_.e[mt.first].kind == EK_BROWSER) {
+                continue;
+            }
+            char tp[96];
+            snprintf(tp, sizeof(tp), "%s > %s", ap, mt.name ? mt.name : "");
+            const char *rpath = find_keep(&find_, tp);
+            area_ = a;
+            tab_ = t;
+            for (int i = 0; i < mt.count; i++) {
+                const MenuEntry &e = tree_.e[mt.first + i];
+                if (e.kind == EK_HEADING || e.kind == EK_INFO || e.kind == EK_BROWSER || e.kind == EK_DRIVE_MOUNT || e.kind == EK_DRIVE_EJECT) {
+                    continue;
+                }
+                Item it;
+                item(i, &it);
+                if (it.hidden || it.kind == IK_HEADING || it.kind == IK_INFO || it.kind == IK_VALUE || it.kind == IK_ROW || !it.title[0]) {
+                    continue;
+                }
+                const int kind = e.kind == EK_SETTING ? FK_SET : e.kind == EK_OPENS ? FK_PG : FK_ACT;
+                const char *why = 0;
+                if (it.dim || !it.enabled) {
+                    why = find_keep(&find_, it.sub[0] ? it.sub : "Not available now", 60);
+                }
+                find_add(&find_, find_keep(&find_, it.title), rpath, kind == FK_SET ? find_keep(&find_, it.value, 24) : "", why, kind, a, t, i);
+            }
+        }
+    }
+    area_ = sa;
+    tab_ = st;
+}
+
+void MenuCtl::find_open_now()
+{
+    if (!find_begin(&find_, MENU_MAX_ENTRIES + MENU_AREAS_MAX * MENU_TABS_MAX, 20480, find_rec_, &find_nrec_)) {
+        set_status("Search: out of memory", true);
+        return;
+    }
+    find_.open = true;
+    find_.here_a = area_;
+    find_.here_b = tab_;
+    find_build();
+    find_run(&find_);
+    find_rev_++;
+}
+
+void MenuCtl::find_close()
+{
+    if (find_.open) {
+        find_end(&find_);
+        find_rev_++;
+    }
+}
+
+// RETURN on a result: the page of the row is shown and the row selected; a setting stays there (its own keys change it), a page opens, an action runs through the row's own RETURN (activate(): its
+// confirmation, its lock, its dirty rule). The search runs nothing itself (R24).
+MenuCtl::Result MenuCtl::find_activate()
+{
+    const FindEntry *e = find_selected(&find_);
+    if (!e) {
+        return R_NONE;
+    }
+    const FindEntry hit = *e;
+    find_note_recent(&find_, hit);
+    find_close();
+    go(hit.a, hit.b);
+    if (hit.c >= 0) {
+        select_index(hit.c);
+        if (hit.kind != FK_SET) {
+            return activate();
+        }
+    }
+    return R_REDRAW;
 }

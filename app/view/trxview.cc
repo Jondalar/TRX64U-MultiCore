@@ -1633,3 +1633,93 @@ void trx_splash_close(void)
     }
     sp_root = sp_bar = sp_label = 0;
 }
+
+
+// ---- the search overlay (T192.4) ---------------------------------------------------------------------
+#define FIND_QSHOW 31
+static lv_obj_t *g_find;
+static int g_find_x, g_find_w, g_find_bottom;
+
+bool trx_find_up(void) { return g_find != 0; }
+
+void trx_find_hide(void)
+{
+    if (g_find) {
+        lv_obj_delete(g_find);
+        g_find = 0;
+    }
+}
+
+bool trx_find_probe(int *panel_x, int *panel_w, int *panel_bottom)
+{
+    if (!g_find) {
+        return false;
+    }
+    *panel_x = g_find_x;
+    *panel_w = g_find_w;
+    *panel_bottom = g_find_bottom;
+    return true;
+}
+
+void trx_find_show(const TrxFindView &v)
+{
+    const TrxTheme &t = trx_theme();
+    trx_find_hide();
+    const int cw = trx_canvas_w(), gut = 16;
+    const int pw = cw - 2 * gut < 800 ? cw - 2 * gut : 800;
+    const int px = (cw - pw) / 2;
+    const int py = t.topbar_h + 14;
+    const int rh = trx_row_h() + 6, qh = 44, fh = 30;
+    const int ph = qh + TRX_FIND_ROWS * rh + fh + 6;
+    lv_obj_t *top = lv_layer_top();
+    g_find = trx_box(top, px, py, pw, ph, t.surface, 2, t.accent);
+    g_find_x = px;
+    g_find_w = pw;
+    g_find_bottom = py + ph;
+    // the query line
+    char q[FIND_QSHOW + 4];
+    snprintf(q, sizeof(q), "%s_", v.query ? v.query : "");
+    trx_txt(g_find, 14, (qh - (int)lv_font_get_line_height(t.caption)) / 2, "FIND >", t.caption, t.muted);
+    trx_txt(g_find, 14 + trx_text_w("FIND >  ", t.caption) + 6, (qh - (int)lv_font_get_line_height(t.heading)) / 2, q, t.heading, t.ink, pw - 140);
+    trx_box(g_find, 0, qh - 1, pw, 1, t.line);
+    // the rows: tag, label, path, value
+    const int tagw = 60, lx = 14 + tagw + 10, rw = pw - 28;
+    const int lw = (rw - tagw - 10) * 42 / 100, pw2 = (rw - tagw - 10) * 30 / 100;
+    const int vx = lx + lw + 8 + pw2 + 8, vw = pw - vx - 14;
+    for (int i = 0; i < TRX_FIND_ROWS; i++) {
+        const int y = qh + i * rh;
+        if (i >= v.nrow) {
+            continue;
+        }
+        const TrxFindRow &r = v.row[i];
+        const bool sel = v.first + i == v.selected;
+        if (sel) {
+            trx_box(g_find, 2, y, pw - 4, rh, t.accent_soft);
+        }
+        const uint32_t ink = r.dim ? t.muted : t.ink;
+        const int yb = y + (rh - (int)lv_font_get_line_height(t.body)) / 2, yc = y + (rh - (int)lv_font_get_line_height(t.caption)) / 2;
+        trx_txt(g_find, 14, yc, r.tag, t.caption, r.dim ? t.muted : t.accent);
+        char b1[96], b2[96], b3[96];
+        trx_txt(g_find, lx, yb, trx_fit_mid(r.label, lw, t.body, b1, sizeof(b1)), t.body, ink);
+        trx_txt(g_find, lx + lw + 8, yc, trx_fit_mid(r.path, pw2, t.caption, b2, sizeof(b2)), t.caption, t.muted);
+        if (r.value && r.value[0] && vw > 20) {
+            const char *s = trx_fit_mid(r.value, vw, t.caption, b3, sizeof(b3));
+            trx_txt(g_find, vx, yc, s, t.caption, r.dim ? t.warn : t.muted);
+        }
+    }
+    if (v.nrow == 0) {
+        trx_txt(g_find, 14, qh + 12, v.empty ? "Type to search settings, pages and actions" : "No match - try fewer letters", t.body, t.muted);
+    }
+    // the footer
+    trx_box(g_find, 0, qh + TRX_FIND_ROWS * rh, pw, 1, t.line);
+    char f[80];
+    if (v.total > 0) {
+        snprintf(f, sizeof(f), "%d of %d", v.selected + 1, v.total);
+    } else {
+        f[0] = 0;
+    }
+    trx_txt(g_find, 14, qh + TRX_FIND_ROWS * rh + 9, v.empty && v.nrow ? "RECENT   RETURN open   ESC close" : "RETURN open   CRSR move   + - page   ESC close", t.caption, t.muted);
+    if (f[0]) {
+        trx_txt(g_find, pw - 14 - trx_text_w(f, t.caption), qh + TRX_FIND_ROWS * rh + 9, f, t.caption, t.ink);
+    }
+}

@@ -858,6 +858,18 @@ void ui_menu_render(MenuCtl &m)
     if (!have_ui || pq_up) {
         return;
     }
+    {                                                                // T192.4: the search overlay stands on LVGL's top layer over the page; the page behind is drawn as ever
+        static uint32_t shown_rev = 0xFFFFFFFFu;
+        if (m.find_open() && shown_rev != m.find_rev()) {
+            TrxFindView fv;
+            find_fill(&m.find_state(), &fv);
+            trx_find_show(fv);
+            shown_rev = m.find_rev();
+        } else if (!m.find_open() && trx_find_up()) {
+            trx_find_hide();
+            shown_rev = 0xFFFFFFFFu;
+        }
+    }
     msg_up = false;
     g_msg_label = g_msg_panel = 0;
     if (g_look_dirty) {                                              // a new transparency or colour scheme: the frame is built again with it
@@ -1587,6 +1599,7 @@ void ui_menu_visible(bool on)
 {
     if (have_ui && !on) {
         g_msg_label = g_msg_panel = 0;
+        trx_find_hide();
         // nothing of the menu stays on the layer, and the next render has to draw the frame again
         dialog_forget();
         trx_shell_forget();

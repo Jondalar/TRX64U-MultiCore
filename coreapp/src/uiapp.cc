@@ -199,6 +199,7 @@ const char *owner_of(MenuCtl *m)
     if (g_env.picture_pending(g_env.user)) return "picture";
     if (g_env.app_dialog(g_env.user)) return "dialog";
     if (m->mapping()) return "dialog";
+    if (m->find_open()) return "search";                     // T192.4: the overlay owns every key
     if (m->search_editing()) return "search";
     char t[2];
     const char *d = m->dialog(t, sizeof(t));
