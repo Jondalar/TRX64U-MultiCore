@@ -475,7 +475,7 @@ static void probe_full(const char *path)
     }
     CorSource *s = open_src(path);
     g_bci_res = COR_ERR_IO;                                            // this row is no .cor: the .cor reading of the last row does not stay valid for it
-    g_bcw_res = s ? cfw_probe(*s, CFW_IDCODE_XC7A50T, g_bcw) : CFW_ERR_IO;
+    g_bcw_res = s ? cfw_probe(*s, cfw_host_idcode(), g_bcw) : CFW_ERR_IO;
     g_bcw_apponly = g_bcw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, g_bcw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
     g_bcw_origin = COR_ORIGIN_TRX;
     g_bcw_mver[0] = 0;

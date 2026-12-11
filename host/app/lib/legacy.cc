@@ -332,7 +332,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         *why = "cannot open the firmware file";
         return false;
     }
-    cfw_result_t r = cfw_probe(src, CFW_IDCODE_XC7A50T, p->info);
+    cfw_result_t r = cfw_probe(src, cfw_host_idcode(), p->info);
     if (r != CFW_OK) {
         *why = cfw_result_str(r);
         return false;
