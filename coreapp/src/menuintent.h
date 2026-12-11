@@ -24,7 +24,7 @@ enum MenuStage {
     KS_BUSY,            // a file is being written: ESC drops it, nothing else counts
     KS_PICK,            // the folder / file picker: its raw handler (not in the table)
     KS_ENTRY,           // the text field and the address prompt: their raw handler (not in the table)
-    KS_PAGING,          // the F3 browser: bare + and - page the list
+    KS_PAGING,          // T296: bare + and - page every list (the F3 browser, a page whose list is longer than its window); the core's own key table (KS_CORE) before it, or a stage above it, takes them for another meaning
     KS_VOLUME,          // the volume keys, from every page of the idle menu
     KS_MAIN,            // the grammar of the menu: areas, tabs, cursor, RETURN, back
     KS_COUNT
@@ -51,7 +51,6 @@ enum MenuIntentId {
     MI_CHAR,            // a printable key: the quick seek takes it, else a node's own letter
     MI_SHEET_LETTER,    // a letter of the file sheet runs its item
     MI_SEARCH_OPEN,     // RETURN on the idle Search tab
-    MI_PAGE_BROWSER,    // bare + and - in the browser: arg = +-1
     MI_OP,              // the operation `op`: see KeyRow::flags
     MI_VIEW_SCROLL,     // the viewer: arg = VS_*
     MI_VIEW_CLOSE,      // the viewer closes

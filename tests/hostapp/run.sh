@@ -245,6 +245,15 @@ t_test_browser_n() {
 }
 cc_block test_browser_n t_test_browser_n
 
+# T296: + and - page every list by default; the editor's own + and - move an entry (key map, the one page function, the legends). No negative control (T174 D5.4).
+t_test_listpage() {
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_listpage" "$ROOT/tests/hostapp/test_listpage.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
+    "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+  "$T/test_listpage"
+  return 0
+}
+cc_block test_listpage t_test_listpage
+
 # T198 (S2, S3, S9, S12, S15): the config overlay's state over a fake file system. No negative control (T174 D5.4: not a flash operation).
 t_test_cfgov() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_cfgov" "$ROOT/tests/hostapp/test_cfgov.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \

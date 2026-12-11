@@ -11,6 +11,7 @@
 #include "picmodes.h"
 #include "picture.h"
 #include "romfind.h"
+#include "listwin.h"
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -1385,9 +1386,8 @@ void MenuCtl::move(int d)
     }
 }
 
-// T180 D7: a page. In the F3 browser (its list, not a sheet or a text) it is the rows the list shows; elsewhere the ten rows PageUp/PageDown always moved.
-// The Library's list pages as the host's (ux-review R9, T209 D3/D7, host-app listwin.h `listwin_page`): the window moves by exactly the rows it shows, clamped
-// to the list, and the selection keeps its row in the window inside the margin of 2 (not at the ends); already at an end the selection goes to the last / first row.
+// T180 D7, T296: a page. In the F3 browser (its list, not a sheet or a text) it is listwin_page over the rows the list shows (listwin.h, the one list code of the host and
+// the core application: the window moves by exactly the rows it shows, the selection keeps its row inside the margin); elsewhere the ten rows PageUp/PageDown always moved.
 void MenuCtl::page(int dir)
 {
     if (!(is_browser() && !chooser_ && !entry_ && !pick_ && !busy_)) {
@@ -1395,33 +1395,16 @@ void MenuCtl::page(int dir)
         move(dir * (k > 0 ? k : 1));
         return;
     }
-    int n = rows(), rws = page_rows_ > 0 ? page_rows_ : 1;
-    if (n <= 0) {
+    const int n = rows();
+    int s = fm_.sel, f = scroll_;
+    if (!listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
         return;
     }
-    int m = (rws - 1) / 2 < 2 ? (rws - 1) / 2 : 2;
-    int maxf = n > rws ? n - rws : 0;
-    int f = scroll_ > maxf ? maxf : (scroll_ < 0 ? 0 : scroll_);
-    int f2 = f + dir * rws;
-    f2 = f2 > maxf ? maxf : (f2 < 0 ? 0 : f2);
-    int off = fm_.sel - f;
-    off = off < 0 ? 0 : (off > rws - 1 ? rws - 1 : off);
-    if (f2 > 0 && off < m) {
-        off = m;
+    if (s >= fm_.nlist && fm_.nlist > 0) {                          // the information line of a cut list takes no focus (R10)
+        s = fm_.nlist - 1;
     }
-    if (f2 < maxf && off > rws - 1 - m) {
-        off = rws - 1 - m;
-    }
-    int s2 = f2 + off;
-    if (f2 == f) {
-        s2 = dir > 0 ? n - 1 : 0;
-    }
-    s2 = s2 >= n ? n - 1 : (s2 < 0 ? 0 : s2);
-    if (s2 >= fm_.nlist && fm_.nlist > 0) {                         // the information line of a cut list takes no focus (R10)
-        s2 = fm_.nlist - 1;
-    }
-    fm_.sel = s2;
-    scroll_ = f2;                                                    // the screen starts its window there (as after a reopen)
+    fm_.sel = s;
+    scroll_ = f;                                                    // the screen starts its window there (as after a reopen)
     scroll_rev_++;
 }
 
@@ -2253,6 +2236,12 @@ void MenuCtl::begin_pick_modes()
     set_status(s, false);
 }
 
+// T296: a page of a picker's list: ten rows (Page Up / Page Down and the default list keys, listwin.h), the ends clamp. One copy for the three lists of the picker's raw handler.
+static void pick_page(int *sel, int n, int dir)
+{
+    *sel = dir < 0 ? (*sel > 10 ? *sel - 10 : 0) : (*sel + 10 < n ? *sel + 10 : n - 1);
+}
+
 bool MenuCtl::pick_key(int k, Result *out)
 {
     if (pick_modes_) {
@@ -2389,8 +2378,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < cnt - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < cnt ? pick_sel_ + 10 : cnt - 1; *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, cnt, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, cnt, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = cnt - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2438,8 +2427,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         switch (k) {
         case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
         case KEY_DOWN: if (pick_sel_ < pick_n_ - 1) pick_sel_++; *out = R_REDRAW; return true;
-        case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-        case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < pick_n_ ? pick_sel_ + 10 : pick_n_ - 1; *out = R_REDRAW; return true;
+        case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, pick_n_, -1); *out = R_REDRAW; return true;
+        case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, pick_n_, 1); *out = R_REDRAW; return true;
         case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
         case KEY_END: pick_sel_ = pick_n_ - 1; *out = R_REDRAW; return true;
         case KEY_RETURN:
@@ -2471,8 +2460,8 @@ bool MenuCtl::pick_key(int k, Result *out)
     switch (k) {
     case KEY_UP: if (pick_sel_ > 0) pick_sel_--; *out = R_REDRAW; return true;
     case KEY_DOWN: if (pick_sel_ < n - 1) pick_sel_++; *out = R_REDRAW; return true;
-    case KEY_PAGEUP: pick_sel_ = pick_sel_ > 10 ? pick_sel_ - 10 : 0; *out = R_REDRAW; return true;
-    case KEY_PAGEDOWN: pick_sel_ = pick_sel_ + 10 < n ? pick_sel_ + 10 : n - 1; *out = R_REDRAW; return true;
+    case KEY_PAGEUP: case LISTWIN_KEY_UP: pick_page(&pick_sel_, n, -1); *out = R_REDRAW; return true;
+    case KEY_PAGEDOWN: case LISTWIN_KEY_DOWN: pick_page(&pick_sel_, n, 1); *out = R_REDRAW; return true;
     case KEY_HOME: pick_sel_ = 0; *out = R_REDRAW; return true;
     case KEY_END: pick_sel_ = n - 1; *out = R_REDRAW; return true;
     case KEY_LEFT: {
@@ -4946,7 +4935,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_BUSY: return busy_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
     case KS_ENTRY: return entry_;
-    case KS_PAGING: return !app_mode_ && is_browser() && !chooser_ && !fm_.seek_on;
+    case KS_PAGING: return !app_mode_ && (is_browser() ? !chooser_ && !fm_.seek_on : paged_);       // T296: a list longer than its window (the screen says so: note_paged) pages with + and -; the volume there is SHIFT only
     case KS_VOLUME: return !app_mode_;
     default: return true;
     }
@@ -5352,9 +5341,6 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
     }
     case MI_SEARCH_OPEN:
         begin_search_edit();                                         // the idle Search tab: RETURN asks for a name, with a source or without (T262 D4; the form is '/')
-        return R_REDRAW;
-    case MI_PAGE_BROWSER:
-        page(in.arg);
         return R_REDRAW;
     case MI_OP:
         return row ? run_row_op(*row, k, took) : R_NONE;

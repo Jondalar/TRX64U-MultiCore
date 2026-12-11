@@ -1,6 +1,6 @@
 # T296 — + and - page every list of the menu by default; a view may give the keys another meaning
 
-**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design not written yet.
+**Status:** BUILT on branch t296-list-paging (2026-12-11), open questions in §4; not merged.
 **Repo:** TRX64U-MultiCore — the shared list code of the SDK (host menu and core app), the host's Cores and ROMs page.
 **Number:** T296 (registry: the table in `TODO.md`).
 **Issue:** [#311](https://github.com/Jondalar/TRX64U-MultiCore/issues/311) (0.3.2 backlog item, Alex 2026-12-11).
@@ -13,22 +13,76 @@
 
 ## §1 The problem
 
-(to write: which lists page today and how, where the list code lives, which views give + and - another meaning - the boot menu's
-editor F5 moves an entry)
+Every list paged by its own code, and only some of them. Read from the code (2026-12-11, before this change):
 
-## §2 Scenarios — what proves it is solved
+| # | List | Where | Paged with + / - before | Own meaning of + / - |
+|---|------|-------|-------------------------|----------------------|
+| H1 | Boot menu (F1) | `host_core.cc` key map, `host_core_nav.cc` `hc_nav_act` | yes, own intent `MENU_PAGE_*` | none |
+| H2 | File Browser (F3), its copy/move pick, the .cfw/.ue2 pick | `host_core.cc` (three contexts, three copies of the row), `host_core_nav.cc` `browse_page` | yes, own intent `BROWSE_PAGE_*` | none |
+| H3 | Config overlay over F1 / F3 | `host_core_cfgov.cc`, `host_core_ui.cc` `cfgov_input` | no (8 rows, long config lists scroll one row at a time) | none |
+| H4 | Boot menu editor (F5) | `host_core_nav.cc` `HCX_EDIT` | no, and no Page Down / Page Up either | + / - (and =) move an entry up / down (`host_core.cc`, ENTRY_MOVE_*) |
+| H5 | Cores and ROMs (F8) | `host_core_cm.cc` `key_inner` | no (UP / DOWN scroll one line; the 0.3.1 board test) | none |
+| H6 | Settings (F8), WiFi page, Picture page | `host_core_nav.cc` `hc_nav_settings_act`, `hc_nav_wifi_act`; `host_core_ui.cc` `hc_ui_pm_key` | no | none; all rows are visible (nothing to scroll) |
+| H7 | WiFi access point list (modal job) | `host_core_flow_wifi.cc` | yes, a private `sel +/- rows` copy (no window, no margin) | none |
+| H8 | WiFi authentication pick (modal job) | `host_core_flow_wifi.cc` | no | none; 9 rows (a window when the pick shows fewer) |
+| C1 | Library browser (F3 layout `library`) | `menuctl.cc` `page()`, `menukeytab.cc` `KS_PAGING` | yes, intent `MI_PAGE_BROWSER` and an inline copy of `listwin_page` | none |
+| C2 | Generic pages (rows of a tab, a split or status page) | `menuctl.cc` `page()` (ten rows), `KS_MAIN` Page Up / Down | Page Up / Down only; + / - are the volume keys (`KS_VOLUME`); the foot says "+/- PAGE" when the list is longer than its window (T209 D4) - a foot that named keys that did not page | none |
+| C3 | Picker lists (picklist / node `list`, "load set", file / folder picker) | `menuctl.cc` `pick_key`, three raw handlers with ten-row copies | Page Up / Down only | none |
+| C4 | Pick pages that fit (search form, picture modes) | `menuctl.cc` `pick_key` | no | none; 5-7 rows |
+| C5 | Sheet of a file's actions (`chooser_`) | `menuctl.cc` | Page Up / Down (`move(10)`) | none; a short sheet |
+| C6 | Text viewer, monitor / memory grid, application screens | `KS_VIEWER`, `KS_APP`, `KS_APP_TERM` | own keys | all keys are the view's own (a text, not a list of rows) |
 
-(to write)
+Where the keys were read: the host has one key map (`HcKey` table, context per page) and the core application has one stage table (`KeyRow`, `menukeytab.cc`);
+`listwin_page` / `listwin_fix` (`coreapp/src/listwin.h`, the host builds it from `coreapp/src`) is the movement the host's lists use; the core application's Library
+had an inline copy of it (`MenuCtl::page`). The volume keys: `KS_VOLUME` (C64 keyboard SHIFT+ / SHIFT- = `{` `}`, USB `+` `_` `-`), live on every idle page.
+
+## §2 Scenarios - what proves it is solved
+
+| S | Scenario | Proof |
+|---|----------|-------|
+| S1 | Every list context of the host takes + / - / Page Down / Page Up as a page without a row of its own (`hc_ctx_is_list`); a context that is no list (questions, colour test, network page) does not | `tests/hostapp/test_listpage.cc` (units: key map for 9 list contexts, 5 non-lists) |
+| S2 | A view may take the keys for itself: the boot menu editor keeps + / - as move up / down and Page Down / Page Up page; its foot names `+/- move ... PGDN/PGUP page` | `test_listpage.cc` (resolve, legend); menu simulator log of F5, `+`, `-` (the entry moves and moves back) |
+| S3 | One page function: the boot menu and the editor page as `listwin_page` does (the editor with its own window); the settings and WiFi page (all rows visible) go to the last / first row | `test_listpage.cc` (menu 20 entries to both ends, editor against `listwin_page`, settings, WiFi page); `test_browser_n.cc` (browser, 3000 entries, now through `LIST_PAGE_*`) |
+| S4 | Cores and ROMs pages with + / - (the lines move by the rows the page shows, no line skipped), its foot names the keys once the list is longer than the window | menu simulator, tree `cmbig` (88 lines): `cmbig_top.png` (lines 1-15, foot `UP/DOWN scroll  ESC back  +/- page`), `cmbigp.png` (16-33) |
+| S5 | The config overlay, the WiFi access point list and authentication pick page with the same default; the access point list's private copy is gone | code (`hc_cfgov_page`, `listwin_page` calls in `host_core_flow_wifi.cc`); the overlay and the modal pages are not reachable in a unit or the simulator tree with more than 8 configs: no picture (see §5) |
+| S6 | The core application: + / - page every list - the Library (as before, through `listwin_page`), a generic page whose list is longer than its window, the picker lists; the volume keys stay SHIFT+ / SHIFT- there | `tests/coreapp/test_listpage.cc` (key table: stage order, the rows, the old intent gone); menu simulator, core Atari 800 with a 60-file stick: `a800_games.png` ... `a800_gamesp.png` (foot `+/- PAGE`, + moves the selection 0 -> 12 -> 22, - back) |
+| S7 | A view of the core application takes + / - for itself through its own key table (`KS_CORE`) or an application stage above `KS_PAGING`; the stage order is the contract | `tests/coreapp/test_listpage.cc` (`KS_CORE`, `KS_APP`, `KS_PICK`, `KS_ENTRY` before `KS_PAGING`) |
+| S8 | The foot of each list names + / - where they page and names nothing else | host: `hc_foot_page` for the menu, browser, editor, Cores and ROMs, overlay; core: `footer_legend` (unchanged text) now true because `KS_PAGING` is live exactly where `paged_` is |
 
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11): built for 0.3.2.** Asked: "In the board test, + and - did not page in Cores and ROMs. Does that go into
   0.3.2?" Alex (translated): "Yes."
 
+- **D2 (proposal, built): the default lives in the SDK list code, once per key table.** `coreapp/src/listwin.h` is the list code of both applications: `listwin_page` /
+  `listwin_fix` move, `listwin_key` (+ `LISTWIN_KEY_DOWN/UP`) names the default keys. Host: the key map has a pseudo context `HCX_LIST` (rows `+` `-` Page Down Page Up,
+  intents `LIST_PAGE_DOWN/UP`, API names `list.page_down/up`); `hc_resolve` asks the context's own entries first and `HCX_LIST` second for every context `hc_ctx_is_list`
+  names. The per-view rows (`MENU_PAGE_*`, `BROWSE_PAGE_*`, three browser contexts x four rows) are gone. Core application: `KS_PAGING` (`+` `-` -> `MI_PAGE`, the intent of Page
+  Up / Down) stands between the core's own table and `KS_VOLUME`; it is live in the Library and on a page whose list is longer than its window (the foot's own condition,
+  `paged_`); `MI_PAGE_BROWSER` is gone; the pickers' raw handlers take `LISTWIN_KEY_*` and share one `pick_page`.
+- **D3 (proposal, built): a view overrides by having its own entry first.** Host: an entry for the key in the view's context wins (F5: `+` `-` `=` stay ENTRY_MOVE_*;
+  Page Down / Page Up page; the legend names `PGDN/PGUP` where `+` `-` are taken: `hc_key_name` skips a default key the view takes). Core application: a row of the core's key
+  table (`KS_CORE`) or an application stage (`KS_APP`, `KS_APP_TERM`, `KS_PICK`, `KS_ENTRY`) is walked before `KS_PAGING`.
+- **D4 (proposal, built): a list that shows all its rows pages to its last / first row** (Settings, WiFi page, Picture page): the same function with window = list.
+
 ## §4 Deliberately out
 
-(to decide with Alex)
+Not decided with Alex yet - proposals, none of them built:
+- **Q1: volume on a USB keyboard.** On a page whose list is longer than its window, bare `+` and `-` page; the volume keys there are the C64 keyboard's SHIFT+ / SHIFT- (`{` `}`) and
+  the USB keyboard's SHIFT+- (`_`) - the USB keyboard has no volume-up key left there (SHIFT+= and the keypad `+` are the same character as `+`). The Library already works so
+  (T180 D7). Out of the proposal: a new volume key.
+- **Q2: the text viewer, memory grid and application screens** (C6) keep their own keys; they are text, not rows of a list.
+- **Q3: the core application's generic pages page by ten rows** (`move(10)`, as Page Up / Down always did), the pickers by ten rows, the Library by the rows it shows; a window-exact
+  page for the generic pages needs the screen to tell the controller its window (units of variable height).
 
 ## §5 Building
 
-(empty)
+Built 2026-12-11 on branch `t296-list-paging` (not pushed). Files: `coreapp/src/listwin.h`, `menuctl.cc`, `menuintent.h`, `menukeytab.cc`; `host/app/lib/host_core.{h,cc}`,
+`host_core_nav.cc`, `host_core_cm.cc`, `host_core_cfgov.{h,cc}`, `host_core_ui.cc`, `host_core_rows.cc`, `host_core_flow_wifi.cc`, `hostdecl.cc`; `tools/check_host_keys.py`
+(`host_core.cc`, the key map, may name Page Up / Down); `tests/hostapp/test_listpage.cc`, `tests/coreapp/test_listpage.cc`, the two `run.sh`, `test_browser_n.cc`.
+- API: the declared actions `menu.page_down/up` and `browse.page_down/up` are replaced by `list.page_down/up` (all views).
+- Evidence: see the table in §2; unit lines and pictures are in the hand-over.
+- Not proven: S5 for the overlay and the modal WiFi lists has no picture and no unit (no fixture with more than 8 configs / access points); `hostui.cc` was built only in the menu
+  simulator; no `tools/dev.sh` (RISC-V build, full tests) was run, as ordered.
+- Found, not changed: in the Atari 800 simulator the Library's window did not follow the page (the selection moved 0 -> 12, the window stayed at 1-19): `set_page_rows` is
+  called only by the library layout of `screens.cc`; the flat list of `ui.cc` leaves `page_rows_` at 10 and `scroll_` unused. Same code before this change.

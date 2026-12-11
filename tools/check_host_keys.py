@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = "host/app/lib"
 BAD = re.compile(r"\bKEY_(HELP|TASKS)\b")
 PAGE = re.compile(r"\bKEY_(PAGEUP|PAGEDOWN)\b")
-PAGE_OK = {"hostdomain.cc"}
+PAGE_OK = {"hostdomain.cc", "host_core.cc"}   # T296: host_core.cc is the key map: its rows and the names of its keys
 # T211 D2: a key-table row that maps Page Up / Page Down to a PAGE action (K(ctx, KEY_PAGEDOWN, X_PAGE_DOWN)) is the own-name mapping, not a fold
 ROW = re.compile(r"K\(\w+,\s*KEY_PAGE(UP|DOWN),\s*\w+_PAGE_(UP|DOWN)\)")
 

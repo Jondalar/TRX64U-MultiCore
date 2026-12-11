@@ -73,9 +73,9 @@ static const KeyRow g_rows[] = {
     ROW(KS_PICK, ANY, MI_RAW, 0, 0, 0, 0),
     ROW(KS_ENTRY, ANY, MI_RAW, 0, 0, 0, 0),
 
-    // the F3 browser: the bare + and - page the list; the volume there is SHIFT only
-    ROW(KS_PAGING, K('+'), MI_PAGE_BROWSER, 1, 0, 0, 0),
-    ROW(KS_PAGING, K('-'), MI_PAGE_BROWSER, -1, 0, 0, 0),
+    // T296: the bare + and - page every list (the same intent as Page Down / Page Up; listwin.h `listwin_key` for the raw pick handlers); the volume there is SHIFT only
+    ROW(KS_PAGING, K('+'), MI_PAGE, 1, 0, 0, 0),
+    ROW(KS_PAGING, K('-'), MI_PAGE, -1, 0, 0, 0),
 
     // the volume keys: the C64 keyboard delivers SHIFT+ as '{' and SHIFT- as '}'; a USB keyboard SHIFT+= (and the keypad's +) as '+', SHIFT+- as '_', the bare - as '-'
     ROW(KS_VOLUME, K('{'), MI_OP, 1, "volume.change", KF_ARG | KF_STATUS | KF_TOAST | KF_UNSUPPORTED_DECLINES, 0),
@@ -130,7 +130,7 @@ static const bool g_swallow[KS_COUNT] = {
 
 static const char *const g_names[MI_COUNT] = {
     "none", "decline", "swallow", "as", "area", "tab", "move", "page", "left", "right", "del", "space", "return", "back", "close", "leave", "mark_all", "mark_none", "copy", "paste",
-    "slash", "char", "sheet_letter", "search_open", "page_browser", "op", "view_scroll", "view_close", "view_leave", "wiz_next", "wiz_back", "wiz_cancel",
+    "slash", "char", "sheet_letter", "search_open", "op", "view_scroll", "view_close", "view_leave", "wiz_next", "wiz_back", "wiz_cancel",
     "app_close", "app_back", "app_grid", "app_fkey", "app_termkey", "busy_cancel", "raw", "ctrl"
 };
 

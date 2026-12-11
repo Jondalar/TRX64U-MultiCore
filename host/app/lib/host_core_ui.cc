@@ -11,6 +11,7 @@
 #include "host_core_flow.h"
 #include "cor.h"
 #include "keyboard.h"
+#include "listwin.h"
 #include "host_core_cfgov.h"
 #include "host_core_txp.h"
 #include <stdio.h>
@@ -442,6 +443,11 @@ void hc_ui_pm_open(void)
 
 void hc_ui_pm_key(int act)
 {
+    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {          // T296: the modes are all in view: a page goes to the last or the first
+        int first = 0;
+        listwin_page(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        return;
+    }
     int pk = act == HCA_CURSOR_UP ? PMK_UP : act == HCA_CURSOR_DOWN ? PMK_DOWN : act == HCA_PM_APPLY ? PMK_OK : act == HCA_BACK ? PMK_BACK : PMK_OTHER;
     switch (pk == PMK_OTHER ? PMA_NONE : picpage_key(&g_pp, pk)) {
     case PMA_CLOSE:
@@ -477,7 +483,9 @@ void hc_ui_cfgov_draw(bool fresh)
     if (g_env.wifi && g_env.wifi->draw_pick && hc_cfgov_is_open()) {
         HcWifiPick p;
         hc_cfgov_pick(&p);
-        p.keys = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
+        static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
+        const char *cbase = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
+        p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
 }
@@ -536,6 +544,8 @@ bool cfgov_input(int act, HcUiResult *res)
     switch (act) {
     case HCA_CURSOR_UP: hc_cfgov_move(-1); break;
     case HCA_CURSOR_DOWN: hc_cfgov_move(+1); break;
+    case HCA_LIST_PAGE_DOWN: hc_cfgov_page(+1); break;
+    case HCA_LIST_PAGE_UP: hc_cfgov_page(-1); break;
     case HCA_BACK:
         cfgov_close();
         res->redraw = true;
