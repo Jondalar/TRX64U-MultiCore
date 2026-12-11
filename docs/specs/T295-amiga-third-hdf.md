@@ -79,6 +79,10 @@ repository. The stock Gayle driver of Kickstart 3.1 knows one channel with maste
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11): built for 0.3.2.** Asked: "Does #289 go into 0.3.2?" (after the reading above). Alex (translated): "Yes please."
+- **D6 (Alex, 2026-12-11): built, with the driver note in the manual.** Asked: the Kickstart's `scsi.device` sees only Gayle's port
+  (master and slave); HD2 on the second port needs IDEfix97 on the Workbench, as on MiSTer - build it with that note, or drop HD2
+  (folder exchange works with `Mount folder as HD1`)? Alex (translated): "A: build, but then put the info into the manual." Manual
+  11.6.5 and 11.6.5a.
 - **D2 (proposal, built): the place is channel 1, master.** The only free places are channel 1's; HD2 is `ide_drv_state[2]`, slot 6, engine
   drive index 2.
 - **D3 (proposal, built): registers keep the stride 8.** HD2: MOUNT `0x190`, SIZE `0x194`. `MBOX_STATUS` gets the drive in b3:b2 (b2 stays the
