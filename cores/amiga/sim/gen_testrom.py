@@ -4,8 +4,9 @@ Writes a 512 KB image (hex words, one per line, for $readmemh) and prints the ex
 The program: switch the overlay off, build a Copper list and a bitplane in chip RAM, start the display
 (1 bitplane, lores, COLOR00 dark blue, COLOR01 yellow, stripes), then count VBLANK interrupts' worth of
 CIA timer ticks into chip RAM $0100 so the bench can see the CPU alive.   gen_testrom.py out.hex"""
-import struct, sys
+import os, struct, sys
 MODE = sys.argv[2] if len(sys.argv) > 2 else 'basic'
+RESET_DELAY = int(os.environ.get('RESET_DELAY', '40'))   # dbra loops between the command on channel 1 and the 68000 RESET (ide3)
 
 code = bytearray()
 def w(x): code.extend(struct.pack(">H", x & 0xFFFF))
@@ -293,6 +294,23 @@ if MODE == 'ide3':
     ide_cmd(1, 0, 0, 1, 3, 1, 0x20)
     write_words(0, 0xC300); delay()
     wait_drq(1); read_words(1, 0x60000, 4); move_w_abs(0xD163, 0x114)
+    # T295 D10 K1: a hard disk is mounted while a write is running. The bench ejects HD1 when it sees the flag at $116, and mounts it again
+    # while the first sector of the next write reaches the mailbox (a) and, slowed, while the Amiga is filling the buffer of the one after (b).
+    # c5 (write multiple) of 2 sectors on HD0 at cylinder 0, head 0, sector 10 (LBA 9, 10), 512 words $C300 + k per sector; flag $D165 at $118 when done
+    move_w_abs(0xD164, 0x116); delay(); delay()
+    ide_cmd(0, 0, 0, 0, 10, 2, 0xC5); wait_drq(0); write_words(0, 0xC300); write_words(0, 0xC300); delay(); delay(); move_w_abs(0xD165, 0x118)
+    # (b): HD1 ejected again by the bench at flag $D165; c5 of 2 sectors at sector 13 (LBA 12, 13); flag $D166 at $11A when the drive has answered DRQ, before the data;
+    # the bench mounts HD1 on that flag; flag $D167 at $11C when done
+    delay(); delay()
+    ide_cmd(0, 0, 0, 0, 13, 2, 0xC5); wait_drq(0); move_w_abs(0xD166, 0x11A); write_words(0, 0xC300); write_words(0, 0xC300); delay(); delay(); delay(); move_w_abs(0xD167, 0x11C)
+    # T295 D10 M1: the 68000 RESET instruction while the engine is busy with a read multiple on channel 1 (HD2), which ends with DRQ and not the last
+    # block; then a command on channel 0 (HD0, LBA 5, four words to $230, flag $D168 at $11E) must still be served
+    ide_cmd(1, 0, 0, 0, 1, 20, 0xC4)
+    w(0x303C); w(RESET_DELAY); w(0x51C8); w(0xFFFE)    # move.w #n,d0 ; dbra d0,*
+    w(0x4E70)                                          # RESET
+    move_b_abs(0x02, 0xBFE001)                         # the RESET set OVL again (ROM at 0): chip RAM at 0 as at the start
+    delay(); delay()
+    ide_cmd(0, 0, 0, 0, 6, 1, 0x20); wait_drq(0); read_words(0, 0x230, 4); move_w_abs(0xD168, 0x11E)
 # bitplane at $2000: 40 bytes x 256 lines of stripes
 w(0x207C); l(0x2000)                   # movea.l #$2000,a0
 w(0x303C); w(256 * 20 - 1)             # move.w #n,d0

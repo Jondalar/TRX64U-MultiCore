@@ -201,6 +201,8 @@ module tb_l2;
         begin : serve
             integer q, lba;
             lba = core.mb_lba;
+            // T295 D10 K1 (b): the probe of HD1 is answered late, so that it is still running when the Amiga's data of a write has arrived
+            if (k1_slow && !core.mb_we && core.mb_drv == 1 && lba == 0) begin k1_slow = 0; #3000000; end
             if (!core.mb_we && hdf_fd != 0) begin
                 hdf_read(lba); hdf_reads = hdf_reads + 1;
             end else if (core.mb_we) begin
@@ -210,9 +212,16 @@ module tb_l2;
                     okw = 1;
                     for (k2 = 0; k2 < 256; k2 = k2 + 1)
                         if (win_peek16(24'hC80000 + 2 * k2) !== ((core.mb_drv == 2 ? 16'hA500 : 16'hC300) + k2)) okw = 0;
-                    if (wr_n < 4) begin wr_drv[wr_n] = core.mb_drv; wr_lba[wr_n] = lba; wr_ok[wr_n] = okw; end
+                    if (wr_n < 8) begin wr_drv[wr_n] = core.mb_drv; wr_lba[wr_n] = lba; wr_ok[wr_n] = okw; end
                     wr_n = wr_n + 1;
                     $display("MB write: drive %0d lba %0d pattern %0d", core.mb_drv, lba, okw);
+                    // T295 D10 K1 (a): HD1 is mounted again while the first sector of the c5 write is on its way to the mailbox
+                    if (k1_ph == 1 && core.mb_drv == 0 && lba == 9) begin
+                        k1_ph = 2;
+                        $display("K1: mounting HD1 while sector 1 of the c5 write is in the mailbox");
+                        cw_write(17'h18C, 8'h00); cw_write(17'h18D, 8'h00); cw_write(17'h18E, 8'h40); cw_write(17'h18F, 8'h00); cw_write(17'h188, 8'h01);
+                        #20000;
+                    end
                 end
             end else if (!core.mb_we) begin
                 for (q = 0; q < 512; q = q + 1) win_poke8(24'hC80000 + q, hdf_byte(core.mb_drv == 2 ? lba + 1000 : core.mb_drv == 1 ? lba + 500 : lba, q));
@@ -233,7 +242,24 @@ module tb_l2;
         end
     end
     integer hdf_reads = 0;
-    integer wr_n = 0, wr_drv [0:3], wr_lba [0:3], wr_ok [0:3];
+    integer wr_n = 0, wr_drv [0:7], wr_lba [0:7], wr_ok [0:7];
+    // T295 D10 (ide3): K1 phases (0 waiting for the ROM, 1 HD1 ejected for (a), 2 HD1 mounted during (a), 3 ejected for (b), 4 mounted for (b)),
+    // k1_slow = the next probe of HD1 is answered late
+    integer k1_ph = 0;
+    reg k1_slow = 0;
+    // the ROM's flags tell the bench when to eject and mount HD1; M2: the machine reset (hold) while HD1's sector 0 is being parsed
+    initial if (IDE2 == 2) begin
+        // (in the middle of the 512-byte stream: the bench has answered the mailbox request by then; an answer after the reset would be taken for the next request's)
+        wait (core.nm.ide_drv_state[1] === 2'd2 && core.nm.sdc_byte_addr === 9'd200);
+        cw_write(17'h0A0, 8'h01); #20000; cw_write(17'h0A0, 8'h00);
+        $display("M2: reset pulsed while HD1's sector 0 was being parsed");
+        forever begin
+            #20000;
+            if (k1_ph == 0 && win_peek16(24'h116) === 16'hD164) begin k1_ph = 1; cw_write(17'h188, 8'h00); end
+            if (k1_ph == 2 && win_peek16(24'h118) === 16'hD165) begin k1_ph = 3; cw_write(17'h188, 8'h00); end
+            if (k1_ph == 3 && win_peek16(24'h11A) === 16'hD166) begin k1_ph = 4; k1_slow = 1; cw_write(17'h188, 8'h01); end
+        end
+    end
     task win_poke8(input [23:0] off, input [7:0] v);
         begin ddr.mem[(WIN + off) >> 4][8*(off & 15) +: 8] = v; end
     endtask
@@ -646,9 +672,20 @@ module tb_l2;
                 check(bad4 == 0, "the 20 sectors of the c4 read are HD2's LBA 14..33 (the sector, head and cylinder step use HD2's geometry)");
                 // write on channel 1 (HD2 cylinder 0, head 1, sector 2 = LBA 17) and the write on channel 0 (HD0 LBA 4) with a command posted on channel 1 in between
                 check(win_peek16(24'h000112) === 16'hD162, "write on channel 1: DRQ seen, 256 words written");
-                check(wr_n == 2, "two sector writes reached the mailbox");
+                check(wr_n == 6, "six sector writes reached the mailbox (two single writes, then two c5 writes of two sectors)");
                 check(wr_drv[0] == 2 && wr_lba[0] == 17 && wr_ok[0] == 1, "the write on channel 1 reaches HD2 (drive 2) at LBA 17 with its data");
                 check(wr_drv[1] == 0 && wr_lba[1] == 4 && wr_ok[1] == 1, "the write on channel 0 (a command posted on channel 1 between DRQ and the data) reaches HD0 at LBA 4 with its data");
+                // K1: HD1 mounted during a c5 write of two sectors on HD0 (a: while sector 1 is in the mailbox, b: while the buffer is being filled)
+                check(win_peek16(24'h000118) === 16'hD165 && win_peek16(24'h00011C) === 16'hD167, "both c5 writes ran to their end");
+                check(wr_drv[2] == 0 && wr_lba[2] == 9  && wr_ok[2] == 1 && wr_drv[3] == 0 && wr_lba[3] == 10 && wr_ok[3] == 1, "K1 (a): HD1 mounted during the c5 write: both sectors reach HD0 (LBA 9, 10) with the written data");
+                check(wr_drv[4] == 0 && wr_lba[4] == 12 && wr_ok[4] == 1 && wr_drv[5] == 0 && wr_lba[5] == 13 && wr_ok[5] == 1, "K1 (b): HD1 mounted (slow probe) while the buffer is filled: both sectors reach HD0 (LBA 12, 13) with the written data");
+                check(core.nm.ide_drv_state[1] === 2'd3 && core.nm.heads[1] === 16'd3 && core.nm.sectors[1] === 16'd24, "HD1 is present again with its own geometry after the mounts");
+                // M1: a 68000 RESET during a transfer of channel 1 that ends with DRQ: channel 0 is served afterwards
+                check(win_peek16(24'h00011E) === 16'hD168, "M1: after the 68000 RESET during a channel 1 read, a command on channel 0 is served");
+                bad3 = 0;
+                for (k3 = 0; k3 < 4; k3 = k3 + 1)
+                    if (win_peek16(24'h000230 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;
+                check(bad3 == 0, "M1: ...and it reads HD0's LBA 5");
                 check(win_peek16(24'h000114) === 16'hD163, "the command posted on channel 1 during the channel 0 write is served afterwards");
                 bad3 = 0;
                 for (k3 = 0; k3 < 4; k3 = k3 + 1)

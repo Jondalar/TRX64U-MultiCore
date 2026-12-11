@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** BUILT, review findings fixed (2026-12-11), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
+**Status:** BUILT, review findings fixed twice (2026-12-11, D10), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's
@@ -104,10 +104,27 @@ repository. The stock Gayle driver of Kickstart 3.1 knows one channel with maste
   command on that channel, the other channel waits (the same as a real single-ported controller; not seen with `scsi.device`).
 - **D8 (technical, coordinator 2026-12-11): at most one probe read of sector 0 per clock.** HD0, HD1 and HD2 announced in one burst (persisted mounts,
   Reload core, Load config) must not leave MNT in the same clock: `amiga_sdc` serves the lowest slot first, so the second drive would parse the
-  first one's sector 0. The probe is issued for one drive at a time, only when no read or write of the engine and no parse is under way
-  (`ide_probe`/`ide_probe_drv` say which drive a probe in flight belongs to; the engine's own reads and writes wait for it).
+  first one's sector 0. The probe is issued for one drive at a time, only while the engine is idle with no request posted (`!ide_busy`, no 100/101 on either
+  channel) and no parse is under way (`ide_probe`/`ide_probe_drv` say which drive a probe in flight belongs to; the engine's own reads and writes wait
+  for it). A command or continuation that is posted while a probe is in flight or the sector service is busy is not taken until both are over (`ide_go0/1`,
+  D10 K1).
 - **D9 (technical, coordinator 2026-12-11): an ejected drive leaves Gayle.** The config nibble of an absent drive is 8 (write bits, present 0), not 0
   (which Gayle ignores): after an eject Gayle's `present` of that place is cleared, for HD0, HD1 and HD2.
+
+- **D10 (technical, coordinator 2026-12-11, second review round): three findings of the engine, fixed.**
+  - **K1, a mount during a hard-disk write corrupted the sector being written.** The D8 gate looked at `ide_exec == READ_SECTOR/WRITE_SECTOR` only. In a
+    multi-sector write, `RECV_PAYLOAD` goes to `WRITE_SECTOR` in the clock `sdc_busy` drops, with `ide_exec` still `RECV_PAYLOAD`, so the probe fired; and a
+    probe issued while the engine waited for the Amiga's data after DRQ was still running when the Amiga's 101 took the engine into `WRITE_SECTOR`. The
+    probe's 512-byte stream moved `sdc_byte_addr`, `sdc_addr_toggle` fired `ide_write` in `WRITE_SECTOR`, Gayle's `mgmt_cnt` advanced and zeros went into the
+    buffer. Now the probe needs `!ide_busy && !ide_rq0 && !ide_rq1` (an idle engine with no request posted) and a command or continuation needs `!ide_probe &&
+    !sdc_busy` (`ide_go0/1`). Not added to the go gate: `ide_parsing` or "a drive in MNT" (a PARSE that never ends would hold every command).
+  - **M1, a stale `ide_open` after a 68000 RESET.** Gayle's reset includes the CPU reset, the engine's own reset is only `hold | reset_kbd`. A reset landing while
+    the engine is busy in a transfer that ends with DRQ and not the last block: `SET_REGS` writes register 5 and clears Gayle's request 110 before the idle check
+    can see it, and `ide_open` was set afterwards; after the reboot every command of the other channel waited. Now `ide_rst_seen` is set while busy when the
+    channel of the command shows 110 (cleared when the next command is taken), and `ide_open` is not set at the end of `SET_REGS` when it, or a 110, is there.
+  - **M2, `PARSE` stuck when `hold` or the keyboard reset lands inside a probe.** `amiga_sdc` aborts the stream on its flush, the drive states were reset on `por`
+    only: the next stream was parsed as the stuck drive's RDB, and `ide_parsing` held every other probe. Now on `reset` a drive in `PARSE` goes back to `MNT`,
+    and `ide_probe`, `ide_sdc_rd`, `ide_sdc_wr` are cleared.
 
 ## §4 Deliberately out
 
@@ -141,3 +158,25 @@ channel 1 between its DRQ and its data (both served, at the right place), and th
 Known limit: the slave of channel 1 and a presence pass racing a posted command of the same channel have no bench of their own (M1 is read from the code).
 `tests/rtl_check`: the tool reports 49 (A500) and 55 (A1200) properties; the TOML A's property list did not change with HD2 (count and size only), the old
 numbers 48/54 were a stale count.
+
+**2026-12-11, second review round (D10: K1, M1, M2, and the low findings).** `nanomig.v` (both cores, the A1200's `.diff` regenerated, `check_wrapper_fork.sh` ok):
+probe gate and `ide_go0/1` (K1), `ide_rst_seen` (M1), the `reset` clause of the drive states (M2); comments: the TODO of the presence signal, the SET_CONFIG
+comments, the register 15 comment, the review IDs replaced by D7/D8/D10; `coreapp/src/sectors.h` says what the code does with b3. Estimate: about 10 LUT and
+2 FF per core (three terms in the probe and go conditions, `ide_rst_seen`, the reset clause on three state registers); no RAM.
+Bench (`MODE=ide3`, `FRAMES=60`, both cores' builds, in `run_l2check.sh`), each proven to fail without its fix and to pass with it (A500 build, fx68k):
+- K1 (a): HD1 is ejected (flag `$D164`), then mounted while sector 1 of a `c5` write of two sectors on HD0 (LBA 9, 10) is in the mailbox. Without the K1 part of the
+  fix (M1 and M2 in): `MB write: drive 0 lba 9 pattern 1`, `MB write: drive 0 lba 10 pattern 0`, `FAIL: ... both sectors reach HD0 (LBA 9, 10) with the written data`.
+  With the fix both lines say `pattern 1`.
+- K1 (b): HD1 ejected again (flag `$D165`), a second `c5` on HD0 (LBA 12, 13); HD1 is mounted on flag `$D166` (after DRQ, before the data) and its probe is answered
+  3 ms late, so it runs while the Amiga's data arrives. Without the K1 part: `lba 12 pattern 1`, `lba 13 pattern 0`, FAIL; with it both `pattern 1`. After both,
+  HD1 is `PRESENT` with 40/3/24 again.
+- M2: the bench pulses the machine reset (`hold`, 20 us) when HD1's sector 0 is half through its stream. On HEAD: HD1 stays in PARSE, `IDE1 CHS` never prints,
+  every later check fails (23 errors). With the fix: `IDE0 CHS 64/4/32`, `IDE1 CHS 40/3/24`, `IDE2 CHS 48/2/16`, no error.
+- M1: the 68000 RESET instruction (the ROM sets OVL low again afterwards: the reset sets it) right after a `c4` of 20 sectors on channel 1 (HD2); then a read on
+  channel 0 (HD0, LBA 5). On HEAD: `FAIL: M1: after the 68000 RESET during a channel 1 read, a command on channel 0 is served` and the words check. With the fix:
+  `ok  : M1: ...and it reads HD0's LBA 5`; Gayle showed request 110 on both channels (`110110`) while the engine was busy and `ide_rst_seen` caught it.
+- Known limits, not changed: (1) a config (presence) pass on the same channel while its transaction is open is possible (D7 allows it: the pass starts only when no
+  request is posted, and it writes the registers of that channel); (2) `amiga_sdc`: if the machine reset flushes a mailbox request whose answer (MBOX_DONE) has not come
+  yet, the late answer is taken as the answer of the next request (`md_seen` is set while idle and the next request finds it set): the next sector is read from the
+  staging area before the application has filled it. Found by the M2 bench (an HD2 probe got HD1's geometry when the reset hit before the bench answered); the
+  bench pulses the reset in mid-stream, after the answer. Not fixed here (it is the shared sector service and the application's side of the mailbox; a decision for Alex).

@@ -652,12 +652,16 @@ reg [31:0] ide_sdc_sector;
    
 reg [2:0] ide_reported;   
 
-// T295 B1: a probe read of sector 0 (the RDB) of drive ide_probe_drv has been issued and not yet been taken by the sector service
+// T295 D8: a probe read of sector 0 (the RDB) of drive ide_probe_drv has been issued and not yet been taken by the sector service
 reg	   ide_probe;
 reg [1:0]  ide_probe_drv;
-// T295 B2: a command has been answered with DRQ and waits for the Amiga's data or the next request of its channel (ide_ch):
+// T295 D7: a command has been answered with DRQ and waits for the Amiga's data or the next request of its channel (ide_ch):
 // the engine's task file belongs to that channel until the transaction ends
 reg	   ide_open;
+// T295 D10: the 68000 reset (Gayle's request 110) came while the engine was busy with the open channel's transaction; the write
+// of register 5 at the end of SET_REGS clears the 110 before the idle check can see it, so the end of the transaction must not
+// leave ide_open set
+reg	   ide_rst_seen;
    
 assign sdc_sector = (ide_sdc_rd||ide_sdc_wr)?ide_sdc_sector:sdc_sector_fdc;      
 assign sdc_rd[7:4] = { 1'b0, ide_sdc_rd }; 
@@ -678,6 +682,12 @@ reg [31:0] total_sectors[DRIVES];
 wire ide_parsing = (ide_drv_state[0] == IDE_DRV_STATE_PARSE) ||
 		   (ide_drv_state[1] == IDE_DRV_STATE_PARSE) ||
 		   (ide_drv_state[2] == IDE_DRV_STATE_PARSE);
+
+// ide requests (Gayle's management side): 110 reset, 000 register 5 written, 100 new command, 101 data send/recv
+wire [5:0] ide_request;   // [2:0] channel 0, [5:3] channel 1
+// a command (100) or a continuation (101) is posted on a channel
+wire ide_rq0 = ide_request[2] && !ide_request[1];
+wire ide_rq1 = ide_request[5] && !ide_request[4];
 
 always @(posedge clk_sys) if (ce28) begin
    integer drv;
@@ -700,11 +710,12 @@ always @(posedge clk_sys) if (ce28) begin
          end
       end
 
-      // check if drive is in state IDE_DRV_STATE_MNT and nothing else is under way: at most one probe per clock (the sector
-      // service answers the lowest slot first, so a second probe in the same clock would be given the first drive's sector 0),
-      // none while the engine reads or writes for the Amiga or while a sector 0 is being parsed
-      if(!found && !ide_sdc_rd && !ide_sdc_wr && !ide_probe && !sdc_busy && !ide_parsing &&
-         ide_exec != IDE_EXEC_READ_SECTOR && ide_exec != IDE_EXEC_WRITE_SECTOR &&
+      // check if drive is in state IDE_DRV_STATE_MNT and nothing else is under way (T295 D8): at most one probe per clock (the
+      // sector service answers the lowest slot first, so a second probe in the same clock would be given the first drive's
+      // sector 0), and only while the engine is idle with no request posted (ide_busy covers every state of a transaction up to
+      // its last register write; a write waiting for the Amiga's data is idle but has its continuation posted when the data is in)
+      // and no sector 0 is being parsed. A command taken later waits for the probe (ide_go0/1).
+      if(!found && !ide_sdc_rd && !ide_sdc_wr && !ide_probe && !sdc_busy && !ide_parsing && !ide_busy && !ide_rq0 && !ide_rq1 &&
          ide_drv_state[drv] == IDE_DRV_STATE_MNT) begin
          found = 1'b1;
          ide_sdc_sector <= 32'd0;
@@ -780,8 +791,7 @@ always @(posedge clk_sys) if (ce28) begin
             18*4+2: heads[drv][15:8] <= sdc_byte_in_data;
             18*4+3: heads[drv][ 7:0] <= sdc_byte_in_data;
 
-            // TODO: emit "drive changed" signal and make sure ide config
-            // is being updated
+            // (the change of ide_present makes the engine write the config of the channel, see ok0_cfg / ok1_cfg)
             511: begin
                ide_drv_state[drv] <= IDE_DRV_STATE_PRESENT;
                $display("IDE%0d CHS %0d/%0d/%0d", drv, cylinders[drv], heads[drv], sectors[drv]);
@@ -793,6 +803,18 @@ always @(posedge clk_sys) if (ce28) begin
    // this is a minimal reset to ensure no drive is mounted
    // on power-up while keeping logic usage low; adding reset logic
    // to entire block considerably increases logic usage
+   // T295 D10: the machine reset (hold or the keyboard reset) makes the sector service drop the stream in progress (amiga_sdc
+   // flush), so a sector 0 under parse will never complete: its drive is probed again, and no probe or engine request stays
+   // issued (the engine itself is reset by the same signal)
+   if (reset) begin
+      for(drv = 0; drv < DRIVES; drv = drv+1) begin
+          if (ide_drv_state[drv] == IDE_DRV_STATE_PARSE) ide_drv_state[drv] <= IDE_DRV_STATE_MNT;
+      end
+      ide_probe <= 1'b0;
+      ide_sdc_rd <= 3'b000;
+      ide_sdc_wr <= 3'b000;
+   end
+
    if (por) begin
       for(drv = 0; drv < DRIVES; drv = drv+1) begin
           ide_drv_state[drv] <= IDE_DRV_STATE_NONE;
@@ -806,16 +828,13 @@ end
 // 000 - write to mgmt address 5
 // 100 - new command
 // 101 - data send/recv
-wire [5:0] ide_request;   // [2:0] channel 0, [5:3] channel 1
-
-// T295 B2/M1: a command (100) or a continuation (101) is posted on a channel; while a transaction is open (ide_open) only
-// its channel is served, the other channel's request stays posted
-wire ide_rq0 = ide_request[2] && !ide_request[1];
-wire ide_rq1 = ide_request[5] && !ide_request[4];
+// (ide_request, ide_rq0 and ide_rq1 are declared above the probe block)
+// T295 D7: while a transaction is open (ide_open) only its channel is served, the other channel's request stays posted;
+// D8: a command or continuation is not taken while a probe is in flight or the sector service is busy
 wire ide_ok0 = !(ide_open &&  ide_ch);
 wire ide_ok1 = !(ide_open && !ide_ch);
-wire ide_go0 = ide_rq0 && ide_ok0;
-wire ide_go1 = ide_rq1 && ide_ok1;
+wire ide_go0 = ide_rq0 && ide_ok0 && !ide_probe && !sdc_busy;
+wire ide_go1 = ide_rq1 && ide_ok1 && !ide_probe && !sdc_busy;
 wire ok0_cfg = ide_ok0 && !ide_rq0 && ide_reported[1:0] != ide_present[1:0];
 wire ok1_cfg = ide_ok1 && !ide_rq1 && ide_reported[2]   != ide_present[2];
 
@@ -836,6 +855,7 @@ always @(posedge clk_sys, posedge reset) begin
 
       ide_reported   <= 3'b000;      
       ide_open       <= 1'b0;
+      ide_rst_seen   <= 1'b0;
       ide_spb        <= 8'd16;      
       ide_error      <= 8'h00;      
       ide_status     <= 8'h00;      
@@ -847,6 +867,9 @@ always @(posedge clk_sys, posedge reset) begin
       ide_io_size    <= 8'd1;
    end else if (ce28) begin // if (reset)
       
+      // a reset (110) of the channel of the command in progress (T295 D10)
+      if(ide_busy && (ide_ch ? ide_request[5:3] : ide_request[2:0]) == 3'b110) ide_rst_seen <= 1'b1;
+
       if(!ide_busy) begin
 	   // a reset (110) of the open channel ends the transaction
 	   if(ide_open && (ide_ch ? ide_request[5:3] : ide_request[2:0]) == 3'b110) ide_open <= 1'b0;
@@ -855,6 +878,7 @@ always @(posedge clk_sys, posedge reset) begin
 	   // its channel, which clears the channel's request. The slave of channel 1 is not supported.
 	   if(ide_go0 || ide_go1) begin
 	      ide_ch <= !ide_go0;
+	      ide_rst_seen <= 1'b0;
 
 	      if(ide_go0 ? ide_request[0] : ide_request[3]) begin
 		 // 101: continue a multi sector transfer that exceeds the max io size, or the data of a write has arrived
@@ -925,14 +949,13 @@ always @(posedge clk_sys, posedge reset) begin
       case (ide_exec)
 
 	IDE_EXEC_SET_CONFIG: begin
-	   // this state is only ever reached if a disk image
-	   // has been detected
+	   // reached when the presence of a drive of the channel has changed (a drive came or went: mounted, parsed or ejected)
 	   
 	   // send just 1 register word
 	   if ( ide_exec_cnt != { 8'd0, 1'b1 } )
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
 	   else begin
-	      // done sending config word, now send registers if disk present
+	      // done sending config word, now the registers of the channel (status: ready if a drive is there, else 0)
 	      ide_exec <= IDE_EXEC_SET_REGS;
 	      ide_exec_cnt <= 9'd0;	      
 	   end
@@ -1216,7 +1239,8 @@ always @(posedge clk_sys, posedge reset) begin
 	     ide_exec_cnt <= ide_exec_cnt + 9'd1;
 	   else begin
 	      // done sending registers; DRQ without 'last' = the Amiga's data or a next block is still to come: the task file stays ours
-	      ide_open <= ide_status[3] && !ide_status[1];
+	      ide_open <= ide_status[3] && !ide_status[1] && !ide_rst_seen &&
+			  (ide_ch ? ide_request[5:3] : ide_request[2:0]) != 3'b110;
 	      ide_busy <= 1'b0;
 	      ide_exec <= IDE_EXEC_IDLE;
 	      ide_exec_cnt <= 9'd0;
@@ -1300,7 +1324,7 @@ wire [4:0] ide_address = { ide_ch,                              // T295: the cha
 	   (ide_exec == IDE_EXEC_SET_CONFIG)?4'd6:              // config is management register 6
 	   (ide_exec == IDE_EXEC_SET_REGS)?ide_exec_cnt[4:1]:   // write registers via mgmt registers 0 .. 5
 	   (ide_exec == IDE_EXEC_GET_REGS)?ide_exec_cnt[4:1]:   // read -"-
-	   (ide_exec == IDE_EXEC_SEND_IDENTIFY)?4'd15:          // data transfer from/to ide0 via register 15
+	   (ide_exec == IDE_EXEC_SEND_IDENTIFY)?4'd15:          // data transfer from/to the channel's data port (register 15)
 	   (ide_exec == IDE_EXEC_READ_SECTOR)?4'd15:            // -"-
 	   (ide_exec == IDE_EXEC_SEND_PAYLOAD)?4'd15:           // -"-
 	   (ide_exec == IDE_EXEC_WRITE_SECTOR)?4'd15:           // -"-
