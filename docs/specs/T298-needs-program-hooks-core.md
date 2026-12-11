@@ -1,6 +1,6 @@
 # T298 — A hooks core that needs a program starts once its program slot holds one
 
-**Status:** PROPOSED (2026-12-11, Alex).
+**Status:** IN PROGRESS (2026-12-11, Alex): built and unit-proven; the SDK package and a real hooks core on the board are still to come.
 **Repo:** TRX64U-MultiCore — the core-app base (`coreapp/src`), shipped to external cores in the SDK package.
 **Number:** T298 (registry: `TODO.md`).
 **Origin:** audit finding A37 of the GameBoy session (repository Jondalar/TRX64U-MC-GameBoy, `docs/coreexample-audit.md`, A34-A40),
@@ -58,7 +58,7 @@ Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up ho
   match there is no program slot (S8): held as before, one console line.
 - **D4 When it is refreshed** (`program_sync`, `boot.cc`): in `boot_start` after `mounts_restore` and before the wait check (S3); in the config load before
   `waits` is computed (S4); after every operation (`OpRegistry::run`, under the core lock, which is where a file action's mount, an eject and the
-  `writeback.poll` pass of `mount_notify` all come in; S2, S5). A refresh that changes nothing costs one `slot_spec` call, only for a hooks core with
+  `writeback.poll` pass of `mount_notify` all come in; S2, S5). The `writeback.poll` pass runs only once `started` (`poll_allowed`, `service.cc:7`): a core held since the start (never started) syncs on the next operation, not on the poll. The sync does nothing on a task that does not hold the core lock (an operation a `direct` key row calls on the menu task; `slot_spec` and `init` are "Task: lock"): the next locked operation catches the change. A refresh that changes nothing costs one `slot_spec` call, only for a hooks core with
   `needs_program`.
 - **D5 The transitions.** empty -> filled, outside `media_restoring`: `boot_finish` (settings, reset wait, release): the same tail `nes_run` ends with;
   where `boot_start` or the config load is itself running, they release. filled -> empty while the machine is released: the base calls `desc->init` (the hold,
@@ -76,16 +76,15 @@ Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up ho
 
 ## §5 Built, measured, found
 
-Built (2026-12-11), Status IN PROGRESS until the board/SDK package carries it:
+Built (2026-12-11), Status IN PROGRESS until the SDK package and a hooks core on the board carry it:
 - `coreapp/src/boot.cc` `program_sync` / `program_sync_flag` (D2-D5), declared in `boot.h`; `CoreCtx::after_op` (`ctx.h`, not a public header) is set by
   `boot_start` and called by `OpRegistry::run` after every operation (null context or null pointer: nothing; `test_ops` passes a null context);
   `config_load` calls the flag variant right after its mounts, before any operation can see the change.
 - Differs from the first idea: the start (`boot_start`) and the config load use the flag-only variant, because both release the machine themselves; the
   full variant (release on empty -> filled) is the after-operation one. One more detail the code forced: the settings the config load applies run
   operations, so the flag has to be set before them or the first of those operations would start the machine ahead of the config's reset (found by S4).
-- Unit `needs_program_hooks` (`tests/coreapp/test_needs_program_hooks.cc`, 79 checks, S1-S8 PASS). The menu's "cannot be closed" is
-  `MenuCtl::closable()` = `!(needs_program && !program_loaded)`; the unit asserts that expression on the flag, it does not build a `MenuCtl`.
-- Runs (2026-12-11): every core's lane units as CI runs them: no RED. `tests/coreapp/run.sh` whole: 301 tests PASS, then stops red at control
-  `pad_cfgkeys` of the SNES units ("the sed expression changed nothing - the control is vacuous", `cores/snes/app/tests/units.sh`; the pattern it breaks is not
-  in `coreapp/src/settings.cc` any more; neither file is touched here, so this is not this change's). `check_d24`, `check_menuctl_gate`, `tools/sdk_api.py check` ok.
+- Unit `needs_program_hooks` (`tests/coreapp/test_needs_program_hooks.cc`, S1-S8 PASS). The menu's "cannot be closed" is
+  `MenuCtl::closable()` = `!(needs_program && !program_loaded)`; the unit asserts a copy of that expression on the flag, it does not build a `MenuCtl` (so a change of `MenuCtl::closable` is not seen by it); the status text of S1 is `desc->needs_program`, which the unit asserts is the record's text.
+- Review fixes (2026-12-11): the sync does nothing on a task without the core lock (M2, unit "M2"); the SNES control `pad_cfgkeys` is restored with the current line of `Settings::extra_key` (M3); `api.md` 9.7.14 and `core_hooks.h` say that `slot_mount` neither resets nor releases (M4); the flag is not set during `media_restoring`; a hooks core with no `[mount]` slots gets the S8 console line (unit asserts it).
+- Runs (2026-12-11): `needs_program_hooks` 100 checks PASS; `CA_GROUP=snes`: "every negative control failed as it must" (`pad_cfgkeys` fails as it must). The all-cores lane loop and the whole suite are left to the pipeline (Alex).
 - `app/sdkpkg/api.md` 9.7.14 documents the rule. `tools/sdk_api.py check` unchanged (no public header touched).

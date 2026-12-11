@@ -3,6 +3,8 @@
 // own code (no hooks library) sets program_loaded itself and the base leaves the flag alone.
 #include <string>
 #include <vector>
+#include <unistd.h>
+#include "hostos.h"
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
@@ -27,6 +29,7 @@ static const MediaSlot media_cart[] = { { "Cartridge", "fx.cart", 0, 0, 0, 0, ".
 static const MediaSlot media_other[] = { { "Disk", "fx.disk", 0, 0, 0, 0, ".dsk", "Mount", 0, 0 } };
 
 static int op_run(CoreCtx *c, const OpArgs &a, OpOut &) { return fx_mount(c, 0, a.s(0), 0, 0); }       // the file action's operation: it fills the slot and tells the base
+static int op_nop(CoreCtx *, const OpArgs &, OpOut &) { return 0; }
 static int op_off(CoreCtx *c, const OpArgs &, OpOut &) { return fx_eject(c, 0, 0, 0); }
 static const char *st_cart(CoreCtx *) { return 0; }
 static const ArgSpec run_args[] = { ARG_PATH("path") };
@@ -35,6 +38,7 @@ static void contribute(OpRegistry &r)
     r.contributor("fx");
     r.add_op("fx.run", run_args, 1, op_run);
     r.add_op("fx.off", 0, 0, op_off);
+    r.add_op("fx.nop", 0, 0, op_nop);
     r.add_state("fx.cart", st_cart);
     r.add_state("fx.disk", st_cart);
 }
@@ -104,8 +108,29 @@ struct Run {
         OpIn in[2] = { in_str("key", key), in_str("value", value) };
         return op("settings.set", in, 2);
     }
-    bool closable() const { return !(c.desc->needs_program && !c.program_loaded); }       // MenuCtl::closable, the one expression the menu and the nav request read
+    bool closable() const { return !(c.desc->needs_program && !c.program_loaded); }       // a COPY of MenuCtl::closable (menuctl.cc:344), not a call of it: no MenuCtl is built in this unit, so a change there is not seen here
 };
+
+// What fn prints to the console (stdout), for the one line S8 promises.
+template <class F> static std::string console(F fn)
+{
+    fflush(stdout);
+    int saved = dup(1);
+    FILE *f = tmpfile();
+    dup2(fileno(f), 1);
+    fn();
+    fflush(stdout);
+    dup2(saved, 1);
+    close(saved);
+    std::string out;
+    char buf[256];
+    rewind(f);
+    for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;) {
+        out.append(buf, n);
+    }
+    fclose(f);
+    return out;
+}
 
 int main()
 {
@@ -121,6 +146,7 @@ int main()
         CHECK(!r.c.program_loaded);
         CHECK(!r.c.started);
         CHECK(!r.closable());
+        CHECK_STR(r.c.desc->needs_program, "Choose a .gb file in Library (F3)");           // the status text of the menu (MenuCtl::open_menu sets it from this member); no MenuCtl is built here
         CHECK_EQ(g_releases, 0);
         CHECK_EQ(r.run_file("/usb0/a.gb"), OPE_OK);
         CHECK(r.c.program_loaded);
@@ -217,14 +243,59 @@ int main()
         CHECK_EQ(g_releases, 1);
         printf("needs_program_hooks: S7 no needs_program, no sync\n");
     }
+    {   // M2: an operation on a task without the core lock (a direct key row on the menu task) does not call slot_spec or init; the next locked operation catches the change
+        g_slot[0].clear();
+        FakeFs fs;
+        HostOs os;
+        CoreLock lock(&os);
+        Run r(fs, hooks);
+        CHECK_EQ(r.boot(), BOOT_WAITING_PROGRAM);
+        r.c.lock = &lock;
+        int calls = g_spec_calls;
+        CHECK_EQ(r.run_file("/usb0/a.gb"), OPE_OK);                                     // lock set, not held by this task
+        CHECK_EQ(g_spec_calls, calls);
+        CHECK(!r.c.program_loaded);
+        CHECK_EQ(g_releases, 0);
+        lock.lock();
+        CHECK_EQ(r.op("fx.nop", 0, 0), OPE_OK);                                         // the next locked operation
+        lock.unlock();
+        CHECK(r.c.program_loaded);
+        CHECK_EQ(g_releases, 1);
+        printf("needs_program_hooks: M2 no slot call without the core lock, caught by the next locked operation\n");
+    }
+    {   // a restore or a config's mounts (media_restoring) do not pre-set the flag: a nested eject in a config load leaves it to the load
+        g_slot[0] = "/usb0/a.gb";
+        FakeFs fs;
+        Run r(fs, hooks);
+        r.c.started = true;
+        r.c.media_restoring = true;
+        program_sync(&r.c);
+        CHECK(!r.c.program_loaded);
+        CHECK_EQ(g_releases, 0);
+        r.c.media_restoring = false;
+        program_sync_flag(&r.c);
+        CHECK(r.c.program_loaded);
+        CHECK_EQ(g_releases, 0);
+        printf("needs_program_hooks: the flag waits for the end of a restore\n");
+    }
     {   // S8: several slots and none named by a media entry that takes the program type: held as before; one slot and no media entry for it: slot 0
         g_slot[0].clear();
         g_slot[1].clear();
         FakeFs fs;
         const CoreDesc lost = make(true, true, &slots2, media_other);
         Run r(fs, lost);
-        CHECK_EQ(r.boot(), BOOT_WAITING_PROGRAM);
-        CHECK_EQ(r.run_file("/usb0/a.gb"), OPE_OK);
+        std::string said = console([&] { CHECK_EQ(r.boot(), BOOT_WAITING_PROGRAM); });
+        CHECK(said.find("needs_program: no [mount] slot takes .gb") != std::string::npos);
+        said = console([&] { CHECK_EQ(r.run_file("/usb0/a.gb"), OPE_OK); });
+        CHECK(said.find("no [mount] slot") == std::string::npos);                       // once
+        {   // a hooks core with needs_program and no [mount] slots at all (hooks_bind removes an incomplete table): held, the same line
+            FakeFs fs0;
+            const CoreDesc none = make(true, true, 0, media_cart);
+            Run z(fs0, none);
+            said = console([&] { CHECK_EQ(z.boot(), BOOT_WAITING_PROGRAM); });
+            CHECK(said.find("needs_program: no [mount] slot takes .gb") != std::string::npos);
+            CHECK(!z.c.program_loaded);
+        }
         CHECK(!r.c.program_loaded);
         CHECK_EQ(g_releases, 0);
         g_slot[0].clear();

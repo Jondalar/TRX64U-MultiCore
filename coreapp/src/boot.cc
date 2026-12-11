@@ -7,6 +7,7 @@
 #include "partial.h"
 #include "picture.h"
 #include "writeback.h"
+#include "exec.h"
 #include <stdio.h>
 #include <string.h>
 #include "corefolder.h"
@@ -196,18 +197,21 @@ static int program_slot(const CoreDesc *d)
     return ms->n == 1 ? 0 : -1;
 }
 
-static void sync_program(CoreCtx *c, bool start)
+// `release`: this call may release the machine when a program arrives (the after-operation sync); false where the caller releases itself (the start, a config load).
+static void sync_program(CoreCtx *c, bool release)
 {
     static bool busy;
     const CoreDesc *d = c->desc;
-    if (busy || !d || !d->hooks_lib || !d->needs_program || !d->mount_slots || d->mount_slots->n <= 0) {
+    if (busy || !d || !d->hooks_lib || !d->needs_program) {
         return;                                   // a core with its own code sets program_loaded itself (the NES): never overridden
     }
-    const int s = program_slot(d);
+    if (c->lock && !c->lock->mine()) {
+        return;                                   // an operation on the menu task without the core lock (a direct key row): slot_spec and init are "Task: lock"; the next locked operation catches the change
+    }
+    const int s = d->mount_slots && d->mount_slots->n > 0 ? program_slot(d) : -1;
     if (s < 0) {
-        static bool told;
-        if (!told) {
-            told = true;
+        if (!c->program_slot_told) {
+            c->program_slot_told = true;
             printf("[core] needs_program: no [mount] slot takes %s (a [[media]] entry that lists it, or one slot): the core waits as the record says\n", d->program_ext);
         }
         return;
@@ -217,10 +221,10 @@ static void sync_program(CoreCtx *c, bool start)
     if (have == c->program_loaded) {
         return;
     }
-    c->program_loaded = have;
     if (c->media_restoring) {
-        return;                                   // a restore or a config's mounts: the start or the config's reset releases the machine once
+        return;                                   // a restore or a config's mounts (a nested eject too): the flag is set after them, by the start or the config load; they release once
     }
+    c->program_loaded = have;
     char msg[160];
     msg[0] = 0;
     busy = true;
@@ -229,7 +233,7 @@ static void sync_program(CoreCtx *c, bool start)
             d->init(c, msg, sizeof(msg));         // the hold, as the NES's eject holds: the menu cannot close until the next program
             printf("[core] program slot emptied: the machine is held\n");
         }
-    } else if (start) {                           // not at the start or in a config load: they release
+    } else if (release) {                         // not at the start or in a config load: they release
         printf("[core] program slot filled: starting\n");
         if (boot_finish(c, msg, sizeof(msg))) {
             snprintf(c->notice, sizeof(c->notice), "%s", msg);

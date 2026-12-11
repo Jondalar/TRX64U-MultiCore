@@ -54,9 +54,9 @@ int boot_warm_reset(CoreCtx *c, char *msg, int msglen);   // the descriptor's wa
 int boot_finish(CoreCtx *c, char *msg, int msglen);
 
 // T298: a hooks core that needs a program (CoreDesc::hooks_lib, needs_program) has program_loaded = what its program slot holds. Called after the stored mounts, after a
-// config's mounts and after every operation (OpRegistry::run). A program arriving releases the machine (boot_finish); the slot emptied while it runs holds it. Any other core: nothing.
+// config's mounts and after every operation (OpRegistry::run). A program arriving releases the machine (boot_finish); the slot emptied while it runs holds it. Any other core: nothing. Not on a task without the core lock (the next locked operation catches the change).
 void program_sync(CoreCtx *c);
-// The same for the flag only, where the caller releases the machine itself (the start after the stored mounts, the config's reset).
+// The same, but a program arriving does not release (it still holds on filled -> empty): where the caller releases the machine itself (the start after the stored mounts, the config's reset).
 void program_sync_flag(CoreCtx *c);
 
 // One pass of D5's put loop: loads each found file and gives it to the spec's put operation. 0 or a reason.
