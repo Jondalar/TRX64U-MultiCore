@@ -1399,6 +1399,7 @@ void MenuCtl::page(int dir)
         const int n = rows();
         int s = sel_[area_][tab_], f = win_first_;
         const int s0 = s;
+        listwin_fix(s, n, page_rows_ > 0 ? page_rows_ : 1, &f);   // the window the screen draws holds the selection (a key after the last draw)
         if (n > 0 && listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
             if (s != s0) {
                 move(s - s0);
@@ -1409,6 +1410,7 @@ void MenuCtl::page(int dir)
     }
     if (chooser_ && !entry_ && !pick_ && !busy_) {                  // the sheet of a file's actions (T296): the rows its window shows, as the list under it
         int s = chooser_sel_, f = scroll_;
+        listwin_fix(s, chooser_n_, page_rows_ > 0 ? page_rows_ : 1, &f);
         if (listwin_page(&s, &f, chooser_n_, page_rows_ > 0 ? page_rows_ : 1, dir)) {
             chooser_sel_ = s;
             scroll_ = f;
@@ -1422,6 +1424,7 @@ void MenuCtl::page(int dir)
     }
     const int n = rows();
     int s = fm_.sel, f = scroll_;
+    listwin_fix(s, n, page_rows_ > 0 ? page_rows_ : 1, &f);
     if (!listwin_page(&s, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
         return;
     }
@@ -2266,6 +2269,7 @@ void MenuCtl::begin_pick_modes()
 void MenuCtl::pick_page_(int n, int dir)
 {
     int f = win_first_;
+    listwin_fix(pick_sel_, n, page_rows_ > 0 ? page_rows_ : 1, &f);   // the window holds the selection even when no draw followed the last key (END, then PAGE UP)
     if (listwin_page(&pick_sel_, &f, n, page_rows_ > 0 ? page_rows_ : 1, dir)) {
         want_first(f);
     }
