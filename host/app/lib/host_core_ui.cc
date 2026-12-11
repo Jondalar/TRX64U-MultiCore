@@ -111,11 +111,11 @@ void hc_ui_go(int view)
 int hc_ui_ctx(void)
 {
     const HcNav &v = hc_nav();
+    if (hv_state()->pending) {
+        return HCX_PICTURE;                   // the 8 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
+    }
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
-    }
-    if (hv_state()->pending) {
-        return HCX_PICTURE;
     }
     if (hc_cfgov_is_open()) {
         return HCX_CFG;
@@ -794,6 +794,14 @@ void find_input(int k, HcUiResult *res)
 }  // namespace
 
 bool hc_find_open(void) { return g_find.open; }
+void hc_find_close(void)
+{
+    if (g_find.open) {
+        find_end(&g_find);
+        g_find_rev++;
+        g_changed = true;
+    }
+}
 const FindState &hc_find_state(void) { return g_find; }
 uint32_t hc_find_rev(void) { return g_find_rev; }
 

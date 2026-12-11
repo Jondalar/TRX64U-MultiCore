@@ -264,6 +264,7 @@ private:
     int find_nrec_ = 0;
     uint32_t find_rev_ = 0;
     void find_build();
+    void find_refresh();
     Result apply_run(const MenuIntent &in);
     void reopen_restore();
     struct Reopen {

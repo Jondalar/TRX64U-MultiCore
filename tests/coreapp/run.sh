@@ -466,6 +466,8 @@ run overlay test_overlay.cc overlay.cc video.cc videomode.cc edid.cc video_stub.
 CONSRC="overlay.cc descrec.cc $PICSRC"
 CARGS="$BUN/desc_test.bin $BUN/desc_default.bin" RARGS="$CARGS"
 run contrib test_contrib.cc $CONSRC
+# T192.4: the overlay on a real MenuCtl: the index follows a tree made again under it, open() / goto_spec close it, recents by label and path
+run findctl test_findctl.cc overlay.cc descrec.cc $PICSRC
 
 BUNSRC="overlay.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc handover.cc $PICSRC"   # handover.cc: bundle.cc reads the hand-over (T239.3 D17)
 CARGS="$BUN" RARGS="$BUN"

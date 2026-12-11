@@ -76,6 +76,7 @@ bool hc_ui_remote_ask(void);                      // true while a remote client'
 // T192.4: the search overlay (C= SPACE; find.h). The screen draws hc_find_state() when hc_find_rev() moved; every key is the overlay's while it is open (context HCX_FIND).
 struct FindState;
 bool hc_find_open(void);
+void hc_find_close(void);                         // a picture question comes up over the page: its card is resident and lies under the overlay's box, so the overlay goes
 const FindState &hc_find_state(void);
 uint32_t hc_find_rev(void);
 

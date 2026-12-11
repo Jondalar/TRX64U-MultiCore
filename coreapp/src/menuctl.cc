@@ -281,6 +281,7 @@ bool MenuCtl::sync_show()
         }
     }
     refocus();
+    find_refresh();                                                    // T192.4: an open overlay indexes the tree that is now
     return true;
 }
 
@@ -326,6 +327,7 @@ void MenuCtl::rebuild()
     memset(first_, 0, sizeof(first_));
     memset(last_tab_, 0, sizeof(last_tab_));
     unheading();
+    find_refresh();
     if (pick_ && pick_dyn_ && pl_mode_ == PL_NODE) {                 // T262 review 4: pl_node_ points into the tree that is gone: the list is closed, nothing runs
         pick_ = pick_dyn_ = false;
         picklist_free(&pl_);
@@ -623,6 +625,7 @@ void MenuCtl::settle()
 
 void MenuCtl::open()
 {
+    find_close();                           // T192.4: a close that did not pass leave() (exit_to_machine) left the overlay open: it would swallow every key with nothing drawn
     pend_on_ = false;
     sync_show();                            // T228 R21: what the machine holds may have changed while the menu was closed (a GEOS RAM drive in the REU)
     chooser_ = false;
@@ -4423,6 +4426,7 @@ bool MenuCtl::goto_spec(const char *spec)
     if (!resolve_spec(spec, &a, &t)) {
         return false;
     }
+    find_close();                                                         // T192.4: the place the caller names is shown, not the search over it
     go(a, t);
     if (is_browser()) {
         fm_.apply_pending();                                              // T256 D13: the Library opens where an operation asked (lib.show) when a goto brings the menu to it
@@ -5087,7 +5091,9 @@ MenuCtl::Result MenuCtl::apply(const MenuIntent &in)
         }
         // fall through
     default:
-        sync_show();
+        if (!find_.open) {                                              // T192.4: under the open overlay the tree stays as the index was made; the pump's tick looks (and the index follows)
+            sync_show();
+        }
         go_ran_ = false;
     }
     return r;
@@ -5965,8 +5971,9 @@ bool MenuCtl::find_can_open() const
     return !find_.open && !app_mode_ && !busy_ && !entry_ && !pick_ && !chooser_ && !wizard() && !fm_.view && learn_ < 0 && flow_q_ == 0 && !prompt_ && !ask_node_ && !pend_on_;
 }
 
-// The index: every tab that is on the strip (a page that a row opens by its rows, with the opener's tab in the path) and every row of it that a person can act on, exactly as the page's own
-// item() says it (hidden, dim and why, the label, a setting's value). Headings, information lines, state lines and the Library's files are not rows to find (D3, D8).
+// The index: every tab that is on the strip and every row of it that a person can act on, exactly as the page's own item() says it (hidden, dim and why, the label, a setting's value). A page that a
+// row opens (mt.page) is listed by its rows under its own name; the row that opens it is a row of the tab it stands on. Headings, information lines, state lines, display-only media slots and the
+// Library's files are not rows to find (D3, D8).
 void MenuCtl::find_build()
 {
     const int sa = area_, st = tab_;
@@ -5979,18 +5986,7 @@ void MenuCtl::find_build()
             if (mt.drive_page || tab_off(a, t) || (!mt.page && tab_is_hidden(a, t))) {
                 continue;
             }
-            const char *tpath = apath;
-            if (mt.page) {
-                char pp[80];
-                const int par = mt.parent >= 0 ? mt.parent : 0;
-                const char *pn = tree_.a[a].tabs[par].name ? tree_.a[a].tabs[par].name : "";
-                if (tree_.a[a].name && !strcmp(pn, tree_.a[a].name)) {        // D6: "F5 A1200", not "F5 A1200 > A1200"
-                    snprintf(pp, sizeof(pp), "%s", ap);
-                } else {
-                    snprintf(pp, sizeof(pp), "%s > %s", ap, pn);
-                }
-                tpath = find_keep(&find_, pp);
-            } else {
+            if (!mt.page) {
                 find_add(&find_, mt.name, apath, "", 0, FK_PG, a, t, -1);
             }
             if (mt.count == 1 && tree_.e[mt.first].kind == EK_BROWSER) {
@@ -6007,7 +6003,7 @@ void MenuCtl::find_build()
             tab_ = t;
             for (int i = 0; i < mt.count; i++) {
                 const MenuEntry &e = tree_.e[mt.first + i];
-                if (e.kind == EK_HEADING || e.kind == EK_INFO || e.kind == EK_BROWSER || e.kind == EK_DRIVE_MOUNT || e.kind == EK_DRIVE_EJECT) {
+                if (e.kind == EK_HEADING || e.kind == EK_INFO || e.kind == EK_BROWSER || e.kind == EK_DRIVE_MOUNT || e.kind == EK_DRIVE_EJECT || heading(i)) {
                     continue;
                 }
                 Item it;
@@ -6020,12 +6016,47 @@ void MenuCtl::find_build()
                 if (!it.enabled || (it.dim && it.sub[0])) {               // not usable now: the page's reason. A dim row without a reason (an empty medium slot) is usable and shows its value
                     why = find_keep(&find_, it.sub[0] ? it.sub : "Not available now", 60);
                 }
-                find_add(&find_, find_keep(&find_, it.title), rpath, find_keep(&find_, it.value, 24), why, kind, a, t, i);
+                char val[32];
+                snprintf(val, sizeof(val), "%s", it.value);
+                const int vn = (int)strlen(val);
+                if (vn >= 2 && !strcmp(val + vn - 2, " >")) {             // the page's mark of a row that opens a list: no part of the value
+                    val[vn - 2] = 0;
+                }
+                find_add(&find_, find_keep(&find_, it.title), rpath, find_keep(&find_, val, 24), why, kind, a, t, i);
             }
         }
     }
     area_ = sa;
     tab_ = st;
+}
+
+// The tree was made again under the open overlay (the pump's tick, a library loaded, a key that flipped a show_state): the index is made again from it and the query run again, so a
+// result never names a row that moved or went. The selected result stays selected when it is still there (by label and path).
+void MenuCtl::find_refresh()
+{
+    if (!find_.open) {
+        return;
+    }
+    char sl[96], sp[96];
+    const FindEntry *e = find_selected(&find_);
+    sl[0] = sp[0] = 0;
+    const bool had = e != 0;
+    if (e) {
+        snprintf(sl, sizeof(sl), "%s", e->label);
+        snprintf(sp, sizeof(sp), "%s", e->path);
+    }
+    find_reset(&find_);
+    find_build();
+    find_run(&find_);
+    for (int i = 0; had && i < find_.nhit; i++) {
+        const FindEntry &h = find_.e[find_.hit[i]];
+        if (!strcmp(h.label, sl) && !strcmp(h.path, sp)) {
+            find_.sel = i;
+            listwin_fix(find_.sel, find_.nhit, FIND_ROWS, &find_.first);
+            break;
+        }
+    }
+    find_rev_++;
 }
 
 void MenuCtl::find_open_now()
@@ -6040,6 +6071,7 @@ void MenuCtl::find_open_now()
     find_build();
     find_run(&find_);
     find_rev_++;
+    printf("[find] %d entries of %d, pool %d of %d bytes%s\n", find_.n, find_.cap, find_.pool_n, find_.pool_cap, find_.full ? ", FULL: rows were left out" : "");
 }
 
 void MenuCtl::find_close()
@@ -6063,7 +6095,9 @@ MenuCtl::Result MenuCtl::find_activate()
     find_close();
     go(hit.a, hit.b);
     if (hit.c >= 0) {
-        select_index(hit.c);
+        if (!select_index(hit.c)) {                               // the index is made again with the tree, so a row that went is not named; this is the guard: never run a row that was not reached
+            return R_REDRAW;
+        }
         if (hit.kind != FK_SET) {
             return activate();
         }

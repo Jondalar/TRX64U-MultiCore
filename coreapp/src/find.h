@@ -5,6 +5,7 @@
 #define COREAPP_FIND_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "keyboard.h"
@@ -24,9 +25,10 @@ struct FindEntry {
     int16_t a, b, c;                        // the app's target (core: area, tab, row; host: page, item, action)
 };
 
-struct FindRecent {                         // owned by the app (survives the overlay, not the core or a restart)
-    uint8_t kind;
-    int16_t a, b, c;
+struct FindRecent {                         // owned by the app (survives the overlay, not the core or a restart). By the row's own label and path, not its position: the tree is made again
+    uint8_t kind;                           // while the app runs (a show_state flips, a library loads) and a position names another row after that
+    char label[40];
+    char path[48];
 };
 
 struct FindState {
@@ -40,6 +42,7 @@ struct FindState {
     uint16_t *hit;                          // indexes into e, in the order shown
     int nhit;
     int sel, first;
+    bool full;                              // a row or a text did not fit the index: it is not complete
     int here_a, here_b;                     // the page the chord was pressed on: its entries come first among equals (here_b < 0: a alone names the page)
     FindRecent *rec;                        // the app's list of recents (FIND_RECENT long) and how many it holds
     int *nrec;
@@ -127,6 +130,21 @@ static inline bool find_begin(FindState *s, int cap, int pool_cap, FindRecent *r
     return true;
 }
 
+static inline bool find_rec_is(const FindRecent &r, const FindEntry &e)
+{
+    return r.kind == e.kind && !strncmp(r.label, e.label, sizeof(r.label) - 1) && !strncmp(r.path, e.path, sizeof(r.path) - 1);
+}
+
+// The index made again (same allocation, same query and recents): the app builds it from its tree once more.
+static inline void find_reset(FindState *s)
+{
+    s->n = 0;
+    s->pool_n = 0;
+    s->nhit = 0;
+    s->sel = s->first = 0;
+    s->full = false;
+}
+
 static inline void find_end(FindState *s)
 {
     free(s->e);
@@ -141,6 +159,7 @@ static inline const char *find_keep(FindState *s, const char *t, int max = 80)
     int n = (int)strlen(t);
     n = n > max ? max : n;
     if (s->pool_n + n + 1 > s->pool_cap) {
+        s->full = true;
         return "";
     }
     char *d = s->pool + s->pool_n;
@@ -152,7 +171,11 @@ static inline const char *find_keep(FindState *s, const char *t, int max = 80)
 
 static inline bool find_add(FindState *s, const char *label, const char *path, const char *value, const char *why, int kind, int a, int b, int c)
 {
-    if (s->n >= s->cap || !label || !label[0]) {
+    if (s->n >= s->cap) {
+        s->full = true;
+        return false;
+    }
+    if (!label || !label[0]) {
         return false;
     }
     FindEntry &e = s->e[s->n++];
@@ -175,7 +198,7 @@ static inline void find_run(FindState *s)
         for (int r = 0; s->nrec && r < *s->nrec; r++) {
             for (int i = 0; i < s->n; i++) {
                 const FindEntry &e = s->e[i];
-                if (e.kind == s->rec[r].kind && e.a == s->rec[r].a && e.b == s->rec[r].b && e.c == s->rec[r].c) {
+                if (find_rec_is(s->rec[r], e)) {
                     s->hit[s->nhit++] = (uint16_t)i;
                     break;
                 }
@@ -215,7 +238,7 @@ static inline void find_note_recent(FindState *s, const FindEntry &e)
     }
     int at = *s->nrec;
     for (int r = 0; r < *s->nrec; r++) {
-        if (s->rec[r].kind == e.kind && s->rec[r].a == e.a && s->rec[r].b == e.b && s->rec[r].c == e.c) {
+        if (find_rec_is(s->rec[r], e)) {
             at = r;
             break;
         }
@@ -231,9 +254,8 @@ static inline void find_note_recent(FindState *s, const FindEntry &e)
         s->rec[r] = s->rec[r - 1];
     }
     s->rec[0].kind = e.kind;
-    s->rec[0].a = e.a;
-    s->rec[0].b = e.b;
-    s->rec[0].c = e.c;
+    snprintf(s->rec[0].label, sizeof(s->rec[0].label), "%s", e.label);
+    snprintf(s->rec[0].path, sizeof(s->rec[0].path), "%s", e.path);
 }
 
 // The overlay owns EVERY key while it is open (D3): a key it does not know is taken and does nothing. Typing goes into the query; + and - and Page Up / Down page the list; RETURN says FA_GO
@@ -300,10 +322,12 @@ static inline void find_fill(const FindState *s, V *v, int rows = FIND_ROWS)
         v->row[i].tag = e.kind == FK_SET ? "SET" : e.kind == FK_PG ? "PAGE" : "ACT";
         v->row[i].label = e.label;
         v->row[i].path = e.path;
-        v->row[i].value = e.why ? e.why : e.value;
+        v->row[i].value = e.value;
         v->row[i].dim = e.why != 0;
         v->nrow = i + 1;
     }
+    const FindEntry *sel = find_selected(s);
+    v->reason = sel ? sel->why : 0;                       // the reason is said once, in the foot, for the selected row: not on every row
 }
 
 #endif

@@ -4325,20 +4325,6 @@ static int sel_old, bsel_old;
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
 {
-    {                                                         // T192.4: the search overlay stands on LVGL's top layer over the page, drawn from the core's state when it changed
-        static uint32_t shown_rev = 0xFFFFFFFFu;
-        if (have_ui && hc_find_open()) {
-            if (shown_rev != hc_find_rev()) {
-                TrxFindView fv;
-                find_fill(&hc_find_state(), &fv);
-                trx_find_show(fv);
-                shown_rev = hc_find_rev();
-            }
-        } else if (have_ui && trx_find_up()) {
-            trx_find_hide();
-            shown_rev = 0xFFFFFFFFu;
-        }
-    }
     if (need_full) {
         g_redraws++;
         refresh_current();
@@ -4374,6 +4360,24 @@ static void apply_updates(void)
         }
     }
     need_full = need_sel = false;
+    {                                                         // T192.4: the search overlay is a child of the overlay container (trx_overlay()), made after the page of this pass, from the core's state when it changed
+        static uint32_t shown_rev = 0xFFFFFFFFu;               // a frame rebuild takes the container with the overlay: trx_find_up() is false then and the state is shown again
+        static_assert(FIND_ROWS == TRX_FIND_ROWS, "the overlay's window and the view's rows agree");
+        if (hc_find_open() && hv_state()->pending) {
+            hc_find_close();                                   // the question's card is resident, made before the overlay's box: it would lie under it
+        }
+        if (have_ui && hc_find_open()) {
+            if (shown_rev != hc_find_rev() || !trx_find_up()) {
+                TrxFindView fv;
+                find_fill(&hc_find_state(), &fv);
+                trx_find_show(fv);
+                shown_rev = hc_find_rev();
+            }
+        } else if (have_ui && trx_find_up()) {
+            trx_find_hide();
+            shown_rev = 0xFFFFFFFFu;
+        }
+    }
 }
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the

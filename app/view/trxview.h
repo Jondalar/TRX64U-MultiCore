@@ -280,16 +280,18 @@ void trx_splash_step(int step, const char *label);     // step 0..nsteps-1 is ru
 bool trx_splash_up(void);
 void trx_splash_close(void);
 
-// ---- the search overlay (T192.4, C= SPACE): one solid panel on LVGL's top layer, drawn from this plain struct for both applications (find.h fills it) -------------
+// ---- the search overlay (T192.4, C= SPACE): a solid box over the content area and one panel in it, children of trx_overlay() (not of lv_layer_top(): see trxview.cc), drawn from this plain struct for both applications (find.h fills it) ----
 #define TRX_FIND_ROWS 8
 struct TrxFindRow { const char *tag, *label, *path, *value; bool dim; };
 struct TrxFindView {
     const char *query;
     bool empty;                      // no query typed: the hint and the recents
     int total, selected, first, nrow;
+    const char *reason;              // why the selected row cannot run now (null: it can); shown once, in the foot
     TrxFindRow row[TRX_FIND_ROWS];
 };
-// Builds the panel again for this state (a state change is a few labels: the panel is cleaned and made again) or makes it; trx_find_hide takes it away. Nothing else on the screen is touched.
+// Shows the state: the box stays while the state changes, the panel in it is made again (a state change is a few labels). trx_find_hide takes the box away. Nothing else on the screen is touched.
+// A frame rebuild of the page deletes the container with the box: trx_find_up() is false then, and the caller shows the state again.
 void trx_find_show(const TrxFindView &v);
 void trx_find_hide(void);
 bool trx_find_up(void);

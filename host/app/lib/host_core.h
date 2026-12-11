@@ -35,7 +35,7 @@ enum HcCtx {
     HCX_CFG,               // T198: the config overlay over F1 or F3
     HCX_FIND,              // T192.4: the search overlay is open: it owns every key (no global keys, like HCX_PICTURE)
     HCX_N,
-    HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE)
+    HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
     HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
 };
 

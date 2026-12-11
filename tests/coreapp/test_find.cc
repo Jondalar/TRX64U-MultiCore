@@ -108,7 +108,7 @@ int main()
     CHECK(rec[0].kind == FK_PG && rec[1].kind == FK_SET);                          // newest first
     find_note_recent(&s, s.e[3]);                                                  // the same entry again: moves up, no duplicate
     CHECK_EQ(nrec, 2);
-    CHECK(rec[0].kind == FK_SET && rec[0].c == 0);
+    CHECK(rec[0].kind == FK_SET && !strcmp(rec[0].label, "Video Mode") && !strcmp(rec[0].path, "F5 Machine > Video"));
     while (s.qn) { find_key(&s, KEY_BACK); }
     CHECK_EQ(s.nhit, 2);                                                           // the empty query: the recents
     CHECK(!strcmp(s.e[s.hit[0]].label, "Video Mode"));
@@ -132,7 +132,7 @@ int main()
         CHECK_EQ(w.first, FIND_ROWS);
         CHECK_EQ(find_key(&w, KEY_END), FA_REDRAW);
         CHECK_EQ(w.sel, 29);
-        struct V { const char *query; bool empty; int total, selected, first, nrow; struct { const char *tag, *label, *path, *value; bool dim; } row[FIND_ROWS]; } v;
+        struct V { const char *query; bool empty; int total, selected, first, nrow; const char *reason; struct { const char *tag, *label, *path, *value; bool dim; } row[FIND_ROWS]; } v;
         find_fill(&w, &v);
         CHECK_EQ(v.total, 30);
         CHECK_EQ(v.nrow, FIND_ROWS);
