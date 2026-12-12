@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): #135 causes found 12-12 (scpu5 d: s816 IRQ gate after RDY; bigr: cold misses); fixes for Alex
+Open (one line, as in the TODO table): #135 causes found 12-12; D6 (Alex): both fixes in 0.3.2 (IRQ gate, bigr prefetch), building
 
 ---
 
@@ -89,6 +89,10 @@ Open (one line, as in the TODO table): #135 causes found 12-12 (scpu5 d: s816 IR
   scpu6 bigr: first sweep 676 PHI2 cycles slower, cache misses) goes into 0.3.2 although its issue says 0.4.0. Alex (translated): "well,
   finding out what it is would be nice." 0.3.2 carries the cause of both differences, read from the code and confirmed in a bench (D1);
   whether and when the fixes follow is decided with Alex once the causes are known.
+- **D6 (Alex, 2026-12-12): both fixes are built for 0.3.2.** Asked with the two causes of the second pass (scpu5 d: `s816_cpu.vhd:502` gates IRQ and
+  NMI with `RDY_IN_DELAYED`, so an interrupt is not taken after a held last cycle; bigr: the first sweep's cold misses) and the note that no known
+  program notices either: build the scpu5 d fix (emulation mode: IRQ/NMI taken after a held last cycle, as the 6510 and VICE; about 15 lines in
+  `tools/scpu_vendor816.py`), the bigr fix (a next-line prefetch for sequential data reads, about 25 FF), or none (0.4.0). Alex: both.
 
 ## §4 Out of scope
 
