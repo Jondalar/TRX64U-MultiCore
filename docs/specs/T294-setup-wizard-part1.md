@@ -37,6 +37,12 @@ like to 'split' the wizard").
   (wizardFlow.toml or so)." The host runs the steps a TOML file lists; the steps and their options are written there, not in code.
   Flow, step types and options are discussed after the scope round, with a picture.
 
+- **D4 (Alex, 2026-12-12): six steps in this order.** Asked with a picture (a step strip, the picture step as an overlay page, the TOML):
+  welcome, picture, core folders, ROMs, the boot menu and configs explained, done - the practical steps first, the explanation after; against
+  four steps without the welcome and done pages, or the explanation first. Alex: six steps. The default `wizardFlow.toml`:
+  `info` (welcome), `picture`, `folders`, `roms`, `info` (menu), `info` (done). Each step is one page of the host overlay with its number
+  ("Setup 2/6"); the picture showed RETURN on, LEFT back, ESC later (the keys are settled with the page question).
+
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
