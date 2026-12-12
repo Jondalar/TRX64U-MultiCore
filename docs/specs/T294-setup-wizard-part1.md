@@ -50,7 +50,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S3 | P1 | F8 > Setup starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
 | S4 | P7 | RETURN goes on, LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the foot says "ESC ends - F8 > Setup starts it again" | menusim key walk (dump lines and pictures) |
 | S5 | P2 | The built-in flow is the six steps of D4; `/Flash/trx/wizardFlow.toml` replaces it; a file that does not parse runs the built-in flow and page 1 says so | `test_wizard` (parser: default, override, broken file with its line) |
-| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and their value; RETURN on yes writes `System Mode=PAL-60` into each core's `<name>/<name>.cfg` (other lines stay, the file is read back); no writes nothing | `test_wizard` (cfg edit, the write over a RAM disk); `test_coremaint` (the setting read from the C128 record); menusim `--edid` 60-only picture |
+| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and the value in force; RETURN on yes sets the host's `System Mode` = `PAL-60` (D7) and a core without its own saved value starts in PAL-60; no changes nothing | `test_coremaint` (the setting read from the C128 record); menusim `--edid` 60-only picture; the D7 write and the core's host layer: open (§3, the go for the core half) |
 | S7 | P3 | EDID with a 50 Hz mode, or no EDID: no picture page, the count drops by one (folders is "Setup 2/5") | menusim picture with a 50 Hz EDID |
 | S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
 | S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
@@ -86,6 +86,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 - **D6 (Alex, 2026-12-12): the wizard comes by itself once.** Asked: only at the host's very first start, ESC ends it and it does not come back by
   itself (the last page and the ESC hint say "F8 > Setup starts it again"); or at every start until it was walked to "Done"; or at the first start
   and once after every host update. Alex: once. The F8 entry starts it at any time.
+- **D7 (Alex, 2026-12-12, through the coordinator): the picture step sets the host's setting, the cores follow it.** Alex (translated): "The
+  cores read the host setting as their default." The picture step does not write into each core's `.cfg`: it sets the host's own `System Mode`
+  to `PAL-60`, and every core that has the setting and no saved value of its own takes it as its default. Known limit: a core that already has
+  its own saved `System Mode` keeps it (no per-core write, D24).
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -119,13 +123,24 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   line: what the step before did ("Folders made for 2 cores", "PAL-60 set in 2 cores").
 - **Picture step.** Shown when the EDID was read and names no 50 Hz row (`hv_state()`: `have_edid` and none of rows 0-2 of `mask`).
   Otherwise it is skipped: a screen that names a 50 Hz mode needs nothing, and without an EDID the host cannot tell (T288 §1). The page lists
-  every `.cor` in `cores/` of every medium whose description record (record 6, data sections) has a choice setting `setting` with the value
-  `value` among its values, with the value its `.cfg` holds now (the record's default when it holds none). Two choices, UP/DOWN: `yes`
-  (the cursor starts there) and `no`. RETURN on yes writes, for each listed core, `<value>` into `[<store>]` `<setting>` of
-  `<medium>/cores/<name>/<name>.cfg` - the file the core application reads its settings from (`start_paths`: `corefolder_cfg` of the
-  hand-over path; `Settings::load`: the section named by the record's `store`). The item is replaced or added, every other line stays; the
-  folder is made first; the file is read back and compared. RETURN on no writes nothing. A config of the core (`configs/`) keeps its own value
-  (a config is a full copy, T198 D6): the page says so. No core with the setting: the page says so.
+  every `.cor` whose description record (record 6, data sections) has a choice setting `setting` with the value `value` (both from the flow
+  file), with the value in force for it. Two choices, UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the
+  host's `setting` = `value`; no changes nothing.
+- **What the code does today (read 2026-12-12) - the host default D7 builds on does not exist yet.**
+  - The core application's settings have a host layer: `Settings::load` takes a value from `flash_->get(store, key)` when it has one
+    (`coreapp/src/settings.cc:169-171`: the label becomes the item's host value, below the core's `.cfg`, above the record's default). But
+    `run.cc` creates the settings with no layer: `new Settings(..., ctx_settings_path(&ctx), 0)` (`coreapp/src/run.cc:683` and `:812`), so
+    no core reads a host value for `System Mode` (or any other item). "Reset to host defaults" (`menutree.cc:809`, `Settings::reset_to_host`,
+    `settings.cc:379`) only removes the core's `.cfg`: the record's default (`PAL`) is in force afterwards.
+  - The one host value a core reads is the picture: `picture.cc:782-807` (`read_host_choice`) reads `[Video]` `Mode` of
+    `/Flash/trx/host.cfg` for the Picture item's "Default from Host"; `g_hd_hdmi` (`picture.cc:23`, `:843`) is the mode the host handed over.
+  - The host has no `System Mode`: `host.cfg [Video]` holds the host menu's own `Mode` and `System` (`PAL 50 Hz` / `NTSC 60 Hz`,
+    `hostvideo_board.cc`), the family of the host picture, not a core's `System Mode`.
+  - So D7 needs two halves: the host writes `System Mode = PAL-60` into a section of `host.cfg` that the cores read as their host layer, and the
+    core application passes `run.cc:683` / `:812` a layer that reads that section (`FlashLayer::get` over `/Flash/trx/host.cfg`, read only).
+    The second half is a change of the core application's base (every core of this repository at its next build, TRX64-Ultimate's
+    `trx64u` / `trx64uk` with the next SDK release), outside the host application this branch builds. **Open: the go for that half.** Until
+    it is given, the picture step's RETURN on yes writes nothing (the per-core write of the first design is replaced by D7 and is not built).
 - **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
   `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
   or one of its three sub-folders is missing. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
