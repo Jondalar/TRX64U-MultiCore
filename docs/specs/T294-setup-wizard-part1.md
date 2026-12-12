@@ -421,3 +421,4 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - RAM: `WizMem` grows by the results (12 x 74 bytes) and `WzStep` by one pointer; the page's view by about 0.2 KB per draw (the second column
     72 bytes, its tone, the position); the panel has one label more (12 rows of 8 objects and 8 more).
   - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, the whole suites.
+- **2026-12-12, run 48961240051 red in `1 Lint (sdk)`:** `tests/coreapp/test_hostlayer.cc` named a core in its path (T239 D17, `tools/check_core_names.py`): the path is now `/SD/cores/mach/mach.cfg`. The two new persistence controls `fallback_pic_override` and `fallback_pic_label` are listed in `ci/controls.allow.d/coreapp.allow`. Local: `ci/lint.sh tree` rc 0, `check_core_names` ok, `check_controls` rc 0, `test_hostlayer` 99 checks, 0 failed.

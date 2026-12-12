@@ -76,7 +76,7 @@ struct PicRun {
     }
     void start(FakeFs &fs)
     {
-        s = new Settings(ext.settings, ext.nsettings, "C128", &fs, "/SD/cores/c128/c128.cfg", 0);
+        s = new Settings(ext.settings, ext.nsettings, "C128", &fs, "/SD/cores/mach/mach.cfg", 0);
         settings_start(s, SS_FALLBACK);
         vid = new Video(ext.video, &px, &io);
         memset(&c, 0, sizeof(c));
@@ -92,7 +92,7 @@ struct PicRun {
 };
 
 static const char *HOSTCFG = "[Video]\nMode=From the screen\nSystem=PAL 60 Hz\n\n[Setup]\nWizard=none\n";
-static const char *CFG = "/SD/cores/c128/c128.cfg";
+static const char *CFG = "/SD/cores/mach/mach.cfg";
 
 static int sysval(Settings &s) { return s.value(s.find("System Mode")); }
 
