@@ -707,3 +707,26 @@ Open.
     Native mode keeps upstream's gate (no reference is measured for it). Cost: about 15 lines in the generator and the regenerated
     `s816_cpu.vhd` (`--check`), no new register, one c64scpu bitstream. Proof: this probe (the `$C300` phase at 145.12 on the 65816, the
     `BEQ` third cycle still at 145.16), `run_irq.sh` and `run_irqmir.sh` once (sims on demand), scpu5 d on the board (`all` 44, `any` 40).
+
+- **2026-12-12, D6: both fixes built (branch `t241-135-analysis`).** Measured in a new Verilator machine of this tree with both fixes
+  (`build_machine.sh` with the SuperCPU map, GHDL in a container, Verilator 5.052 on the Mac); the "before" runs are the second pass's machine.
+  Programs, probes and logs are scratch, not in the repository.
+  - The scpu5 d fix, the IRQ gate (`tools/scpu_vendor816.py`, `s816_cpu.vhd` regenerated, `--check` ok). In emulation mode IRQ_ACTIVE,
+    NMI_ACTIVE and the clear of NMI_SYNC take `INT_RDY` = `RDY_IN_DELAYED or EF` (`held_int()`); native mode keeps upstream's gate.
+    `IRQ_N_D` and `NMI_SYNC_D` load at `EN`, not at every `CE` (`branch_int()`). The comments this made stale are corrected (the
+    generator's docstring, `cpu65816_c64scpu.v`). Cost: no new register (D4's two registers change their enable), one OR: about 2 LUT.
+  - The probe of the second pass (`+BAPROBE`, the same eight programs, delay 0 to 7, 200 ms each, 80 frames). The first cycle of the
+    interrupt sequence by the loop cycle that BA meets: `LDA` opcode 145.15, low byte 14, high byte 13, **read of `$C300` 12**, `BEQ`
+    opcode 14, offset 13, third cycle 16. Every frame of a phase gave the same cycle. That is the 6510 build's table in all 7 phases
+    (before: `$C300` 15). Lines (stalled loop cycle | BA low | IRQ high | core given IRQ | first held | held completes | BA high | sequence
+    start | vector low | handler fetch): `s4 LDA $C300 | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 | 145.11 | 145.12 | 145.17 | 145.19`,
+    `s7 BEQ 3rd | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 | 145.11 | 145.16 | 145.21 | 145.23`. The held last cycle of `LDA $C300`:
+    `bce|cyc 186050|00c300 R|rdy 1|irq 1|sync 0|vda 1 vpa 0`, `bce|cyc 186051|0003ae R|rdy 1|irq 1|sync 1|vda 1 vpa 1` (the dropped
+    fetch), `bce|cyc 186052|0003ae R|rdy 1|irq 1|sync 0|vda 0 vpa 0`, `bce|cyc 186056|00fffe R|...`: the IRQ is taken after the `LDA`,
+    as on the 6510 (second pass: the dropped fetch at 9147, `fffe` at 9152). Earliest start 145.12, latest 145.16: by the second pass's
+    reading, scpu5 d gives `all` 44 and `any` 40 on the board. The 6510 build was not run again: it has neither `s816_cpu` nor
+    `scpu_cache.v` (`c64_top_c64scpu.v`, `C64SCPU_CPU6510`).
+  - `run_irq.sh`, its main run on this machine (the script's commands; its two control builds are not run): `PASS irq`; `15 C64 RAM
+    bytes (verdicts, exact counts) and 35 SuperRAM bytes of the S3 block equal the model`; `marks| completed 65816 writes: $0B02 3 (model
+    3), $0B03 2 (model 2) ok`; `rti| loops of 20 and 10 RTI (PHI2 cycles, 1 MHz): emulation 483 and 243, difference 240 (model 240: RTI 6
+    cycles); native 463 and 233, difference 230 (model 230: RTI 7 cycles) ok`.
