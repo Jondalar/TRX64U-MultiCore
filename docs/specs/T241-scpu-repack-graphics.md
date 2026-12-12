@@ -820,3 +820,4 @@ Open.
   `c64scpu_mirror`, `c64scpu_speed`: all `PASS`. Vivado (builder, `build_mono_c64scpu/timing.rpt`, `utilization.rpt`): WNS 0.052 ns, WHS 0.019 ns;
   Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
 - **2026-12-12, merged into integration (#329)** for 0.3.2. Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
+- **2026-12-12, the T241.1 suite is lost.** The programs that measured #135 (scpu1-scpu6 and the REST driver `tests/c64scpu/rest.py`, 2026-11-21) were never committed: not in this repository, not on Gitea (`t241-rmw`, `refs/backup/t241-bench`), not on the board (only `/SD/t241/meas.prg`, the S4 program of `tests/scpu_meas/`). The D6 fixes cannot be measured on the board as scpu5 d and scpu6 bigr; Metal Dust, Boom and the demos of #108 are the check that nothing broke. Alex (translated): "Always persist test programs!"
