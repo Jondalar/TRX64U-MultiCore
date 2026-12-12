@@ -411,6 +411,8 @@ panel and backdrop stay for the panel pages.
   tour (the other two from F8 > Setup); or none (all from F8 > Setup)? Alex: all three.
 - **D8 (Alex, 2026-12-12): F8 > Setup opens a pick list.** Asked (§6 Q5): one row `Setup` that runs everything (T294 D18); a pick list with `Setup` and
   one row per tour; or one F8 row per tour? Alex: the pick list (`Setup` = the whole run, then one row each for the folder, ROM and menu tours).
+- **D9 (Alex, 2026-12-13): "creating folders" means the core folders only.** Asked (§6 Q6): the core folders of T240 (explained and made by the folder
+  step, as T294); also a `New folder` key in the File Browser (own spec); or both? Alex: the core folders only. No `New folder` key.
 
 ## §4 Deliberately out
 
@@ -446,7 +448,7 @@ One question per line; each has its options. UX proposal marked where there is o
   from F8 > Setup.
 - **Q5** (answered: D8) What does F8 > Setup become? (a) One row `Setup` that runs everything (today, T294 D18); (b) a pick list: `Setup` and one row per tour (R10: one row per
   action); (c) one row each in F8 for the tours.
-- **Q6** "Creating folders": (a) the core folders of T240 only (explained and made by the folder step, as T294); (b) also a `New folder` key in the File Browser (a product
+- **Q6** (answered: D9) "Creating folders": (a) the core folders of T240 only (explained and made by the folder step, as T294); (b) also a `New folder` key in the File Browser (a product
   feature, own spec); (c) both.
 - **Q7** Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
   cores the person marks. What if more than 32 cores are found?
