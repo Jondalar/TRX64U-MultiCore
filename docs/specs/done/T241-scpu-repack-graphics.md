@@ -1,7 +1,6 @@
 # T241 — SuperCPU releases show on the C64SCPU core the picture their CPU wrote (GitHub #108)
 
-**Status:** LATER (2026-11-21): for 0.2.1 Boom plays on the board, the CMD start has its colours and the picture does not drop
-out (the dropouts were T242's, fixed by T253); scpu5 d and bigr: fixes built for 0.3.2 (D6, §5), board open. PROPOSED 2026-11-19 (Alex).
+**Status:** DONE (2026-12-12, Alex: "close it"): the #108 picture fixed for 0.2.1; #135 (scpu5 d, scpu6 bigr) fixed by D6, proven in the machine sim, merged with #329; board check Metal Dust and Boom OK. The board measurement of scpu5 d and scpu6 bigr was not made (the T241.1 suite is lost, §5). PROPOSED 2026-11-19 (Alex).
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/` (`scpu_mem.v`: register file, memory map, mirror queue; `scpu_cache.v`), its
 benches `cores/c64scpu/sim/`; the debugging tools `tools/dis65816` and `tools/emu816`.
 **Number:** T241.
@@ -13,7 +12,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): D6 fixes merged 12-12 (#329, 0.3.2); board scpu5 d (all 44, any 40) and scpu6 bigr open
+Open (one line, as in the TODO table): Done 12-12: D6 fixes merged (#329), sim proof; board Metal Dust, Boom OK; suite lost, no board scpu5/scpu6
 
 ---
 
@@ -820,3 +819,7 @@ Open.
   `c64scpu_mirror`, `c64scpu_speed`: all `PASS`. Vivado (builder, `build_mono_c64scpu/timing.rpt`, `utilization.rpt`): WNS 0.052 ns, WHS 0.019 ns;
   Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
 - **2026-12-12, merged into integration (#329)** for 0.3.2. Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
+- **2026-12-12, the T241.1 suite is lost.** The programs that measured #135 (scpu1-scpu6 and the REST driver `tests/c64scpu/rest.py`, 2026-11-21) were never committed: not in this repository, not on Gitea (`t241-rmw`, `refs/backup/t241-bench`), not on the board (only `/SD/t241/meas.prg`, the S4 program of `tests/scpu_meas/`). The D6 fixes cannot be measured on the board as scpu5 d and scpu6 bigr; Metal Dust, Boom and the demos of #108 are the check that nothing broke. Alex (translated): "Always persist test programs!"
+- **2026-12-12, board check of the D6 fixes** (`/SD/cores/c64scpu.cor`, sha256 `850a2fe1063313dc...`, the integration build of `b8640ba4e`): Alex
+  (translated): "Metal Dust is all OK, the Boom intro of the cracker group too, the game too." No regression of the IRQ and cache changes seen.
+- **2026-12-12, closed (Alex, translated: "close it").** Asked with the sim proof, the board check and the lost suite: DONE, #135 closed with a comment.
