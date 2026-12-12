@@ -235,3 +235,9 @@ and released once the service is busy for the floppy slot), and the M-A cases no
 - M-A window: the bench counts the clocks of `SET_CONFIG` on channel 0 between `$D16B`/`$D16C` and `$D169`/`$D16A`; fixed tree: `M-A presence pass of channel 0 in the window: (i) 2 clocks, (ii) 3 clocks`, both checks pass (a pass outside the window fails them).
 - L1 (narrowed clause) and the comment fixes: no new case; the L1 bench case of D11 is unchanged and ran in the same `ide3` run (`L1: keyboard reset in the clock that accepts the probe of drive 1`, no error). Not run locally: the A1200 `ide3`, the floppy legs, `run_sdc.sh`, lint (Alex's test rule 2026-12-11; the pipeline's `[sims]` run does them).
 - M1 (the floppy half of L3, `sdc_busy_fdc`): read as correct, not benched here: the hide applies only in `paula_floppy` states 1 and 8, where `sdc_busy` is only the accept (`paula_floppy.v:321`, `:430`). Proven by the pipeline's floppy legs of `run_l2check.sh` (`[sims]` in the head commit); the A1200 run and the floppy legs are not run locally.
+
+**2026-12-12, pipeline run 48900458955 (`8eca46491`, "[sims]"), green.** Sims: 26 of 26 `PASS (record taken)`, among them `amiga_l2`, `amiga_sdc`, `amiga1200_l2`,
+`amiga1200_sdc`, `amiga_dskchg`, `amiga1200_dskchg`. Vivado (builder, `build_mono_<core>/timing.rpt`, `utilization.rpt`):
+- `amiga`: WNS 0.073 ns, WHS 0.027 ns; Slice LUTs 25902 of 32600 (79.45 %), Slice Registers 28991 (44.46 %); `GAYLE1` 745 LUT (`ide0` 218, `ide1` 529).
+- `amiga1200`: WNS 0.126 ns, WHS 0.052 ns; Slice LUTs 27032 of 32600 (82.92 %), Slice Registers 28170 (43.21 %); `GAYLE1` 756 LUT (`ide0` 218, `ide1` 539).
+- The estimate of D11 (about 8 LUT, FF net +1) is not confirmed by a difference: the builder no longer holds an earlier build's reports of these cores. Both route and meet timing.
