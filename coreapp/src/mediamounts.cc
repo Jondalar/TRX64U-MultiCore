@@ -607,6 +607,7 @@ int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
     }
     c->media_restoring = false;
     c->mounts_ready = was_ready;
+    program_sync_flag(c);                                       // T298: a hooks core's program is what its slot holds now; before any operation can see the change (the reset below releases)
     if (rc) {
         return 1;                                               // a medium that would not be let go: the machine is not reset
     }
