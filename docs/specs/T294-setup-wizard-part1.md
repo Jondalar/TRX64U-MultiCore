@@ -47,6 +47,9 @@ like to 'split' the wizard").
   found, red: something is missing, with the count), the selected row's missing files (every accepted name, VICE's included, T289) and its folder
   `<core>/roms/` in the foot; or only the cores that miss something, with the file names under each; or one page per core, paged with +/-.
   Alex: every core with its state. The host reads each `.cor`'s ROM rows and looks for the files in the core's `roms/`.
+- **D6 (Alex, 2026-12-12): the wizard comes by itself once.** Asked: only at the host's very first start, ESC ends it and it does not come back by
+  itself (the last page and the ESC hint say "F8 > Setup starts it again"); or at every start until it was walked to "Done"; or at the first start
+  and once after every host update. Alex: once. The F8 entry starts it at any time.
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
