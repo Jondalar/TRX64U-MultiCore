@@ -4635,8 +4635,8 @@ static bool try_load_cfg(void)
 
 // ---- T135: the direct start --------------------------------------------------------------------------------------------------
 // Before any LVGL work: boot.cfg, the return marker, the menu keys and a cheap look at the default decide (directboot.h). A start goes
-// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
-// scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
+// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage as for every start (the
+// stamp decides, T297 D14). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
 #define DIRECT_KEY_WINDOW_MS  1500      // T290 D9: a core is about to start: the keys are taken for this long once the start line is up
 #define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes): the keys are taken for this long from the start of the decision
