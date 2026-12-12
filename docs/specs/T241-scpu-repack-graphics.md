@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): 0.3.2 (D5, Alex 12-11): find the cause of #135 (scpu5 d, scpu6 bigr); fixes decided after
+Open (one line, as in the TODO table): #135 causes found 12-12 (scpu5 d: s816 IRQ gate after RDY; bigr: cold misses); fixes for Alex
 
 ---
 
@@ -659,3 +659,47 @@ Open.
   cycle earlier relative to the IRQ edge than in VICE (dirq 55 against 56; K = 43 gives 146 in all 7 loop phases, K = 42 gives 145 in
   some). Not located yet: the CPU's RDY sampling (`rdy_latched` in `cpu65816_c64scpu.v`, the same as `vendor/icepi/cpu6510.v:171`) or
   the VIC's BA position against the IRQ edge. Next: the same probe on the 6510 build (`C64SCPU_CPU6510`) of this machine.
+
+- **2026-12-12, analysis of #135 (D5), second pass (branch `t241-135-analysis`; `+BAPROBE` extended: the `bap|` line has the IRQ line, and a
+  `bce|` line at every enable of the CPU core shows what the core takes: its own address, R/W, the RDY and the IRQ level it is given, SYNC).**
+  scpu5 d: the cause is in the 65816 core (`s816_cpu`), not in the VIC and not in the bus.
+  What ran: two Verilator machines of this branch, built with `build_machine.sh` (GHDL in a container, Verilator 5.052 on the Mac; the
+  `trx64-sim-env` image is not on the Mac): the 6510 build (`C64SCPU_CPU6510`, the 6502n) and the 65816 build with the SuperCPU map (the
+  board's path, software 1 MHz). Both ran the same program of our own at `$0300` (scratch, not in the repository) with scpu5 d's condition:
+  eight sprites at Y 140, `$D011` = `$1B`, the raster IRQ at line 145, the spin `LDA $C300` / `BEQ`. A delay of 0 to 7 cycles before `CLI`
+  and a handler tail of 3 to 10 cycles that changes every frame put the spin into all 7 phases: 54 frames on the 6510, 96 on the 65816.
+  Cycles are line.cycle, cycle = (x - 7) / 8 + 1 of the `bap|` line (the numbering of the first pass).
+  - The same in both builds and in every frame: BA low from 144.55, AEC low from 144.58, the IRQ line high at the PHI2 fall of 145.01, BA
+    high from 145.11. The CPU's first held read is at 144.55 and completes at 145.11. 6510, delay 1: `bap|y 144|x 439|cyc 9127|ba 0|aec
+    1|rdy 0|irq 0|c300 R`, `bap|y 145|x 7|cyc 9136|ba 0|aec 0|rdy 0|irq 1|c300 R`, `bap|y 145|x 87|cyc 9146|ba 1|aec 1|rdy 1|irq 1|c300
+    R`; the 65816 run with delay 1 has the same cycle numbers. So the VIC, the RDY sampling (`rdy_latched`) and the position of the first
+    held read are not the cause. This replaces the first pass's reading "the first stalled read comes one cycle earlier".
+  - The first cycle of the interrupt sequence (the dropped opcode fetch; the vector read is 5 cycles later) by the loop cycle that BA meets
+    at 144.55, 6510 / 65816: `LDA` opcode 145.15 / 145.15; low byte 14 / 14; high byte 13 / 13; **read of `$C300` (the last cycle of `LDA`)
+    12 / 15**; `BEQ` opcode 14 / 14; offset 13 / 13; third cycle (taken, the last) 16 / 16. Every frame of a phase gave the same cycle.
+  - VICE x64sc gives the 6510's values, by its code: the stolen cycles count as one delay cycle (`mainc64cpu.c:184-185`), each completed
+    cycle adds one (`c64cpusc.c:48`, `mainc64cpu.c:104`), 2 are enough (`interrupt.h:39`, `mainc64cpu.c:701`; 3 after a taken branch in its
+    page, `:697`). The held read of `$C300` gives 1 + 1, so the IRQ is taken after the `LDA` (145.12).
+  - So the 65816's earliest start is 145.13 against the 6510's 145.12: scpu5 d `all` is one less, 43 against 44. The latest start is
+    145.16 in both: `any` is the same (40).
+  - The held last cycle side by side (delay 1). 6510: `bce|cyc 9138|c300 R|rdy 0|irq 1|sync 0|intg 1` (decided during the hold), `bce|cyc
+    9146|c300 R|rdy 1|irq 1|sync 0|intg 1`, `bce|cyc 9147|039e R|rdy 1|irq 1|sync 1|intg 1` (the dropped fetch), `bce|cyc 9152|fffe R|...`.
+    65816: `bce|cyc 9145|00c300 R|rdy 0|irq 1|...`, `bce|cyc 9146|00c300 R|rdy 1|irq 1|sync 0|vda 1 vpa 0`, `bce|cyc 9147|0003ae R|rdy
+    1|irq 1|sync 1|vda 1 vpa 1` (the `BEQ` is fetched and runs), `bce|cyc 9150|0003ab R|...|sync 1` (the dropped fetch), `bce|cyc
+    9155|00fffe R|...`. The core is given the IRQ from 145.02 on (`irq_pen`, one enable after the 6510's `irq_latched`, as
+    `cpu65816_c64scpu.v:151` makes it), nine enables before the decision.
+  - The cause: `cores/c64scpu/cpu/s816_cpu.vhd:502`: `IRQ_ACTIVE` is `not IRQ_N and not P(2) and RDY_IN_DELAYED`. `RDY_IN_DELAYED` is the
+    `RDY_IN` of the enable before (`:495`), and the interrupt is latched at the enable that completes the last cycle (`:514-516`,
+    `GotInterrupt`). When RDY held that last cycle, the enable before is a held one (`bce|cyc 9145|... rdy 0`), so `RDY_IN_DELAYED` is 0 and
+    the IRQ is not taken although `IRQ_N` is low: the next opcode is fetched. The NMI has the same gate (`:503`, the clear of `NMI_SYNC`
+    `:489`). The gate is upstream's (`cores/snes/rtl/65C816/P65C816.vhd:493`, `:498-499`); `tools/scpu_vendor816.py` copies it unchanged.
+    The 6510 core decides at every enable, also at a held one (`vendor/icepi/6502n/proc_control.vhd:499-501`; the RDY condition at `:507`
+    holds only the state), so a held last cycle decides on the level of the held cycles.
+  - Proposed fix (not built; Alex decides): one more change in `tools/scpu_vendor816.py`, in emulation mode as D4's branch rule. (a)
+    `IRQ_ACTIVE`, `NMI_ACTIVE` and the clear of `NMI_SYNC` (`s816_cpu.vhd:489`, `:502-503`) do not take `RDY_IN_DELAYED`. (b) `IRQ_N_D` and
+    `NMI_SYNC_D` (`:496-497`) load only at an enable that completes its cycle (`EN`), so a taken branch whose last cycle is held still
+    decides on the level of its second cycle. By the code, without (b) the third-cycle phase of `BEQ` would start at 145.12 (`IRQ_N_D` is
+    loaded in the held enables too) and `any` would become 41.
+    Native mode keeps upstream's gate (no reference is measured for it). Cost: about 15 lines in the generator and the regenerated
+    `s816_cpu.vhd` (`--check`), no new register, one c64scpu bitstream. Proof: this probe (the `$C300` phase at 145.12 on the 65816, the
+    `BEQ` third cycle still at 145.16), `run_irq.sh` and `run_irqmir.sh` once (sims on demand), scpu5 d on the board (`all` 44, `any` 40).
