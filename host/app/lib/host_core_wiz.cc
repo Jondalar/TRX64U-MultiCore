@@ -27,6 +27,7 @@ int g_pic_sel;                                 // 0 yes, 1 no
 int g_nfold;
 int g_fold_sel;                                // 0 make the missing folders, 1 leave them
 bool g_roms_stopped;
+bool g_roms_read;                              // the ROM list was read once in this run: a read again keeps the names (cm_rom_list again)
 int g_rom_sel, g_rom_first, g_rom_rows = 8;
 
 // the picture step: the cores whose record has the setting, their store and the value in force for them
@@ -159,11 +160,13 @@ void read_folders(void)
     }
 }
 
-// D15: read at every entry, so a file copied in meanwhile (FTP) shows; the cursor stays on its row
+// D15: read at every entry, so a file copied in meanwhile (FTP) shows; the cursor stays on its row. A read after the first keeps the cores' names (each .cor is
+// opened once more, for its ROM rows: second review)
 void read_roms(void)
 {
     ProgressCm pc(*g_env.cm);
-    g_roms_stopped = !cm_rom_list(pc, &g_m->roms);
+    g_roms_stopped = !cm_rom_list(pc, &g_m->roms, g_roms_read);
+    g_roms_read = true;
     if (g_rom_sel >= g_m->roms.n) {
         g_rom_sel = g_m->roms.n > 0 ? g_m->roms.n - 1 : 0;
     }
@@ -326,6 +329,7 @@ void hc_wiz_open(void)
     g_pic_read = false;
     g_npic = g_nfold = 0;
     g_rom_sel = g_rom_first = 0;
+    g_roms_read = false;
     g_open = g_nshow > 0 && g_env.cm && g_env.fo;
     if (g_open) {
         go(0);
@@ -435,7 +439,7 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
             }
             snprintf(r.b, sizeof(r.b), "%.*s", (int)(p + len - b), b);
         }
-        r.tone = HCT_HOST;
+        r.tone = HCT_INK;                                       // UX second review: violet is the focus colour; a row without focus is white
         p = e ? e + 1 : p + len;
     }
     if (last) {
@@ -493,6 +497,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         }
         const int room = rows - 3 > 0 ? rows - 3 : 0;               // the cores, a blank row, the two choices
         const int shown = g_npic <= room ? g_npic : (room > 1 ? room - 1 : 0);   // review nit: one row says how many more there are
+        const bool more = shown < g_npic && room > 0;               // second review nit 4: only when it has a row (a page of three rows holds the choices only)
         for (int i = 0; i < shown; i++) {
             HcWizRow &r = v->row[n++];
             const WzCore &c = g_m->cores[g_m->pic[i].core];
@@ -500,13 +505,13 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
             snprintf(r.b, sizeof(r.b), "%s: %s%s", s.setting, g_m->pic[i].now, g_m->pic[i].own ? " (its own)" : "");
             r.tone = HCT_INK;
         }
-        if (shown < g_npic) {
+        if (more) {
             HcWizRow &r = v->row[n++];
             snprintf(r.a, sizeof(r.a), "and %d more core%s with %s", g_npic - shown, g_npic - shown == 1 ? "" : "s", s.setting);
             r.tone = HCT_MUTED;
         }
         if (g_npic) {
-            n++;                                                   // a blank row between the cores and the choices
+            n += n + 3 <= rows ? 1 : 0;                            // a blank row between the cores and the choices, when the page has it
             choices(v, &n, s, g_pic_sel);
             acts = g_pic_sel == 0;
             snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
@@ -526,9 +531,10 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         if (!corefolder_dir(ex, dir, sizeof(dir))) {
             snprintf(dir, sizeof(dir), "/SD/cores/%s", stem);
         }
-        // D11: the two choices only when a core misses its folders; they keep their rows, the layout gives way (a blank row first, then its last rows)
-        const int need = g_nfold ? 2 : 0;
-        const int blank = g_nfold && rows >= 6 + 3 ? 1 : 0;
+        // D11: the two choices only when a core misses its folders, and directly above them the line that names those cores (UX second review); they keep their
+        // rows, the layout gives way (a blank row first, then its last rows)
+        const int need = g_nfold ? 3 : 0;
+        const int blank = g_nfold && rows >= 6 + 1 + need ? 1 : 0;
         const int layout = rows - need - blank < 6 ? (rows - need - blank > 0 ? rows - need - blank : 0) : 6;
         static const char *const lab[6] = { "the core", "its folder", "its settings", "its ROM files", "its saves", "its configs" };
         int n = 0;
@@ -543,26 +549,15 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
             default: snprintf(r.a, sizeof(r.a), "    configs/"); break;
             }
             snprintf(r.b, sizeof(r.b), "%s", lab[i]);
-            r.tone = i < 2 ? HCT_HOST : HCT_INK;
+            r.tone = i < 2 ? HCT_MUTED : HCT_INK;                     // UX second review: the two paths in the secondary colour, not the focus colour
         }
         if (g_nfold) {
             n += blank;
-            choices(v, &n, s, g_fold_sel);
-            acts = g_fold_sel == 0;
-            snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
-        }
-        v->nrows = n;
-        v->total = n;
-        if (!g_ncores) {
-            snprintf(v->foot1, sizeof(v->foot1), "No .cor found in cores/ of a medium.");
-            v->foot1_tone = HCT_MUTED;
-        } else if (!g_nfold) {
-            snprintf(v->foot1, sizeof(v->foot1), "Every core (%d) has its folders.", g_ncores);
-            v->foot1_tone = HCT_OK;
-        } else {
-            // review S4: the cores without folders while they fit the two foot lines, then how many more
-            const int budget = foot_chars > 0 && foot_chars < (int)sizeof(v->foot1) ? foot_chars : (int)sizeof(v->foot1) - 1;
-            int o = snprintf(v->foot1, sizeof(v->foot1), "No folders yet: ");
+            // review S4: the cores without folders while they fit the row, then how many more (a row holds about half of the two foot lines)
+            HcWizRow &w = v->row[n++];
+            const int row_chars = foot_chars > 0 ? foot_chars / 2 : (int)sizeof(w.a) - 1;
+            const int budget = row_chars < (int)sizeof(w.a) - 1 ? row_chars : (int)sizeof(w.a) - 1;
+            int o = snprintf(w.a, sizeof(w.a), "No folders yet: ");
             int listed = 0;
             for (int i = 0; i < g_ncores; i++) {
                 if (!g_m->fold_missing[i]) {
@@ -575,15 +570,27 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
                 }
                 const int need_c = (listed ? 2 : 0) + (int)strlen(g_m->cores[i].file);
                 if (listed && o + need_c + (int)strlen(more) > budget) {
-                    snprintf(v->foot1 + o, sizeof(v->foot1) - o, " and %d more", g_nfold - listed);
+                    snprintf(w.a + o, sizeof(w.a) - o, " and %d more", g_nfold - listed);
                     break;
                 }
-                o += snprintf(v->foot1 + o, sizeof(v->foot1) - o, "%s%s", listed++ ? ", " : "", g_m->cores[i].file);
-                if (o >= (int)sizeof(v->foot1) - 1) {
+                o += snprintf(w.a + o, sizeof(w.a) - o, "%s%s", listed++ ? ", " : "", g_m->cores[i].file);
+                if (o >= (int)sizeof(w.a) - 1) {
                     break;
                 }
             }
-            v->foot1_tone = HCT_WARN;
+            w.tone = HCT_WARN;
+            choices(v, &n, s, g_fold_sel);
+            acts = g_fold_sel == 0;
+            snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
+        }
+        v->nrows = n;
+        v->total = n;
+        if (!g_ncores) {
+            snprintf(v->foot1, sizeof(v->foot1), "No .cor found in cores/ of a medium.");
+            v->foot1_tone = HCT_MUTED;
+        } else if (!g_nfold) {
+            snprintf(v->foot1, sizeof(v->foot1), "Every core (%d) has its folders.", g_ncores);
+            v->foot1_tone = HCT_OK;
         }
         break;
     }

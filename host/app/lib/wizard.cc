@@ -317,7 +317,10 @@ int wz_flow_read(int (*load)(char *buf, int cap), WzFlow *out, char *why, int wh
     }
     int n = load(text, WZ_FLOW_MAX + 1);
     int r = WZF_NONE;
-    if (n > WZ_FLOW_MAX) {
+    if (n < -1) {
+        snprintf(why, whylen, "cannot be read");
+        r = WZF_BROKEN;
+    } else if (n > WZ_FLOW_MAX) {
         snprintf(why, whylen, "longer than %d bytes", WZ_FLOW_MAX);
         r = WZF_BROKEN;
     } else if (n >= 0) {

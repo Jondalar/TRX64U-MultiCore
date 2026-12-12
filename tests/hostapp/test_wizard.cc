@@ -84,7 +84,8 @@ struct Ram : FoFs, CmFs {
         for (auto &kv : found) if (n < max) out[n++] = kv.second;
         return n;
     }
-    bool core_name(const char *, char *name, int n) { snprintf(name, n, "Core"); return true; }
+    int names = 0;                                                  // the .cor files opened for their name
+    bool core_name(const char *, char *name, int n) { names++; snprintf(name, n, "Core"); return true; }
     bool core_roms(const char *p, CmRows *out) { return records.count(p) && cm_rows_from_record(records[p].data(), (uint32_t)records[p].size(), out); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc)
     {
@@ -167,6 +168,10 @@ int main(int argc, char **argv)
         file += "#";
         CHECK(wz_flow_read(L::load, &fl, why, sizeof(why)) == WZF_BROKEN && strstr(why, "longer than 8192") && fl.n == 0);
         CHECK(wz_flow_read(0, &fl, why, sizeof(why)) == WZF_NONE);
+        struct E { static int none(char *, int) { return -1; } static int unreadable(char *, int) { return -2; } };   // second review nit 8
+        CHECK(wz_flow_read(E::none, &fl, why, sizeof(why)) == WZF_NONE && !why[0]);
+        CHECK(wz_flow_read(E::unreadable, &fl, why, sizeof(why)) == WZF_BROKEN && !strcmp(why, "cannot be read") && fl.n == 0);
+        printf("flow file there but unreadable: %s\n", why);
     }
     {   // the picture step reads the value in force of one item of a core's .cfg (case-blind, as the core's reader)
         const char *in = "[Video]\nMode=From the screen\n\n[Core Defaults]\nScale=Fit\nSystem Mode = PAL \n";
@@ -209,8 +214,12 @@ int main(int argc, char **argv)
         CHECK_STR(def, "PAL");
         CHECK(!r->core_setting("/SD/cores/c128.cor", "System Mode", "SECAM", store, sizeof(store), def, sizeof(def)));
         static CmRomList rl;
+        const int names0 = r->names;
         CHECK(cm_rom_list(*r, &rl));
-        CHECK(rl.n == 3 && rl.found == 3);
+        CHECK(rl.n == 3 && rl.found == 3 && r->names == names0 + 3);
+        CHECK(cm_rom_list(*r, &rl, true));                          // D15 cost, second review: a read again keeps the names, each .cor is opened for its rows only
+        CHECK(rl.n == 3 && r->names == names0 + 3 && !strcmp(rl.core[0].name, "Core"));
+        printf("ROM list read twice: %d name reads for %d cores\n", r->names - names0, rl.n);
         const CmRomCore *c = 0;
         for (int i = 0; i < rl.n; i++) if (!strcmp(rl.core[i].file, "c128.cor")) c = &rl.core[i];
         CHECK(c && c->folder && c->have < c->need);

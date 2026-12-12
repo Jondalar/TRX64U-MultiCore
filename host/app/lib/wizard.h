@@ -41,8 +41,9 @@ struct WzFlow {
 bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen);
 // The built-in flow (host/app/wizardFlow.toml, compiled in as wizflow_default.inc).
 void wz_flow_default(WzFlow *out);
-// The flow file through `load` (WZ_FLOW_PATH: its length, -1 when there is none; at most cap bytes): WZF_FILE its steps are in *out; WZF_NONE no file; WZF_BROKEN
-// it does not parse or is longer than WZ_FLOW_MAX (why says so); WZF_NOMEM no buffer to read it. Not WZF_FILE: *out is empty, the caller runs the built-in flow.
+// The flow file through `load` (WZ_FLOW_PATH: its length, -1 when there is none, -2 when it is there but cannot be read; at most cap bytes): WZF_FILE its steps
+// are in *out; WZF_NONE no file; WZF_BROKEN it cannot be read (second review nit 8), does not parse or is longer than WZ_FLOW_MAX (why says so); WZF_NOMEM no
+// buffer to read it. Not WZF_FILE: *out is empty, the caller runs the built-in flow.
 // The read buffer exists only for the call.
 enum { WZF_NONE = 0, WZF_FILE, WZF_BROKEN, WZF_NOMEM };
 int wz_flow_read(int (*load)(char *buf, int cap), WzFlow *out, char *why, int whylen);

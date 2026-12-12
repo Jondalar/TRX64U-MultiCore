@@ -137,8 +137,9 @@ struct CmRomList {
     int n, found;             // the cores read (at most CM_CORES) and the .cor files there are
     CmRomCore core[CM_CORES];
 };
-// False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same).
-bool cm_rom_list(CmFs &list, CmRomList *out);
+// False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same). `again` (T294 D15, second review):
+// *out holds a list read before; a core of the same medium and file keeps the name read then, so a read at every entry to the page opens each .cor once.
+bool cm_rom_list(CmFs &list, CmRomList *out, bool again = false);
 // The text of CmRomCore::missing: "BASIC: basic-4.bin (+2 more names); Editor: edit-4.bin, edit4 or e.bin". Every role with its first name always; then, in order,
 // a row shows all its names, and after that a row that shows one says how many more it takes, while the text stays within `budget` characters (0: no limit).
 // Its length; out is cut at cap.

@@ -47,7 +47,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 |---|---|---|---|
 | S1 | P1 | First start of a new installation (no `host.cfg` yet, D9): the mark is written before the decision; when it landed the direct phase does not start the auto core, the menu comes up with page 1 of the wizard | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store of `hostsetup_board.cc`: due on a new file, marked, not due at the next start); menusim `--first-start` picture of page 1 |
 | S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input not due: DB_START) |
-| S14 | P1 | D9: an update of an installed host (its `host.cfg` is there, with or without `[Setup]`): not due, the boot behaviour decides, the file is not written by asking | `test_hostcfg` (a `host.cfg` of 0.3.1 without `[Setup]`: not due, no write); control `d9_update_due` (`run_hostcfg.sh`) |
+| S14 | P1 | D9, D20: an update of an installed host (its `host.cfg` is there, without `[Setup]`, or with `Wizard` `none` or `update`): not due, the boot behaviour decides, the file is not written by asking | `test_hostcfg` (a `host.cfg` of 0.3.1 without `[Setup]`: not due, no write; `Wizard=update`: not due, kept); controls `d20_update_due`, `d20_update_shown` (`run_hostcfg.sh`) |
 | S15 | P1 | Review S1: a new installation whose `host.cfg` cannot be written: the mark does not land, the auto core starts as the boot behaviour says, at every power-on | `test_hostcfg` (the mark returns false at two starts); control `s1_write_fail_lands` |
 | S3 | P1 | F8 > Setup (value `open`, D18) starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
 | S4 | P7 | RETURN goes on (on a page with two choices it first does what the selected one says, D11), LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the key bar names what RETURN does (`apply and next` on a change, `next` else, D12) and says `ESC ends - F8 > Setup starts it again` on page 1, `ESC ends` between, `RETURN ends - F8 > Setup starts it again` on the last page (D16) | menusim key walk (pictures) |
@@ -62,6 +62,8 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S16 | P3 | Review B1, D8: in the fallback start the person sets `System Mode`: it is written at once; the `.cfg` holds the new value and every other saved value, pad map and mount, not the start's `Scale` `Integer`; the next normal start has the new value | `test_hostlayer` (fallback, set, a second change, normal start); control `set_fallback_wipe` |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable; nothing of the page under the panel shows (D17) | menusim pictures at both modes |
 | S17 | P3 | D19: a fallback start over a `.cfg` whose `Seen EDID` names two other screens: the tokens are in memory; a picture question answered in that run writes all three, and the saved `System Mode` stays in the file | `test_hostlayer` (`picture_extend`, `settings_start(SS_FALLBACK)`, `picture_safe`, `picture_apply`, `picture_confirm_key`: the functions `run.cc` and the menu call) |
+| S18 | P1 | D20: the boot that makes `host.cfg` writes `Wizard=new`, also a start of the recovery program (no direct phase); the next normal boot shows the wizard once, then `none` | `test_hostcfg` (a new file says `new`; a recovery boot made the file: due at the next boot, then not); control `d20_new_not_written` |
+| S19 | P3 | Second review SF1, SF2 (D8): in the fallback start a Picture the person picks and nobody confirms leaves the saved Picture in the `.cfg`, never the start's override; a saved Picture the fallback's screen does not offer survives a write of another change | `test_hostlayer` (`picture_apply`, `picture_service` over the fallback start; `System Mode` set over a one-row screen); controls `fallback_pic_override`, `fallback_pic_label` |
 
 ## §3 Decision
 
@@ -122,11 +124,17 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   makes in that session is written at once, as in a normal run (no safe mode; the safe mode of the first build wrote it only with a save, which the
   generic core menu cannot reach); the start itself writes nothing: the overrides of `picture_safe` are never written, the ROM scan does not read the
   `.cfg` again (`Settings::fallback`, `romset.cc`), and a picture question of the start that nobody answers puts nothing into the `.cfg`
-  (`picture_service` writes the previous Picture only when the value in force changed). The RESTORE start keeps its safe mode.
+  (`picture_service` writes the previous Picture only when the value in force changed). A Picture the person picks and nobody confirms puts the start's
+  override back in force and the `.cfg`'s saved Picture back into the file, never the override (second review SF1: `Settings::take_prior` in
+  `picture_apply`, `Settings::restore` at the timeout). Discard (`settings.discard`) brings the start's state back, not the `.cfg`'s values (nit 1). The
+  start's own `Persist medium mounts` `Off` (its default) never removes the `.cfg`'s mounts; the person's `Off` in that run removes them, as a normal run
+  does (nit 6, `mounts_clear(stored_too)`). The RESTORE start keeps its safe mode.
   Review B1 (2026-12-12): the `.cfg`'s text is kept aside as a shadow (`Settings::load(false)`, on the heap, the file's size) that `value()` never
   reads. Every write of the `.cfg` in that run (each change of the person, a save) is this run's changed items, pad maps and mounts and every other
   line of the shadow as it was (`Settings::build`, `Settings::on_shadow`), so the write keeps the core's other saved values and media; a `.cfg` that
-  could not be read at the start is not written (`write_cfg`).
+  could not be read at the start is not written (`write_cfg`). A line of a known item is kept whatever its label (second review SF2): a Picture row the
+  fallback's screen does not offer is the saved row of another screen, and the next normal load ignores a label its item lacks anyway. A merged text
+  over the 16 KB of a settings file is not written, and the note says so (nit 5).
 - **D9 (Alex, 2026-12-12, through the coordinator): the wizard comes by itself only after a new installation.** Alex (translated): "The wizard does not
   come after an update at all. Only on a new installation or when I start it explicitly from the F8 menu." This refines D6: the first start of a host
   installed over a stock firmware shows it once; an update of an installed MultiCore host never does (0.3.2 built first showed it once on an update from
@@ -135,9 +143,12 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   (`coreapp/src/hostcfg_io.cc:15-16`; a disk that says otherwise is -2, `hostcfg_available` false). The installer writes `/Flash/boot.cfg` (and its
   `.bak`) and nothing in `/Flash/trx` (`vendor/gideon/software/application/update_u2p/update_trx.cc:1781` `write_boot_cfg`, the only `/Flash` write
   of the setup, `:2002`), so nothing makes the file before the host's first start; every host since T163 makes `host.cfg` at its first start and an
-  update keeps it. `hs_wizard_due()` = readable, new and no mark (`host/app/lib/hostsetup_board.cc`). Known limits: a host.cfg left by an earlier
+  update keeps it. Since D20 the signal is kept in `host.cfg` itself: the boot that makes the file writes `[Setup] Wizard=new`, and `hs_wizard_due()`
+  = readable and `new` (`host/app/lib/hostsetup_board.cc`); the first build asked `hostcfg_is_new()` in the deciding boot, so a recovery program's first
+  start (no direct phase, it writes host.cfg through the stores' take-over) lost the wizard for good. Known limits: a host.cfg left by an earlier
   installation (the way back to a stock firmware keeps `/Flash/trx`) makes a reinstall "not new"; an update from a host before T163 (no `host.cfg`)
-  shows the wizard once. The S1 fix stays: DB_SETUP only when the mark landed.
+  shows the wizard once; the mark is written before the menu opens the wizard, so a power cut between the two loses it (a power cut before the mark
+  keeps it due). The S1 fix stays: DB_SETUP only when the mark landed (`directboot_setup_due`, review nit 7).
 - **D10 (Alex, 2026-12-12): the wizard's ROM step and F8 > Cores and ROMs both stay.** The wizard is the guided overview while setting up (what
   is missing, where it goes); Cores and ROMs is the maintenance page with the clean-up: the same data, another purpose.
 - **D11 (the coordinator, 2026-12-12, from the UX review, finding 1): the folder step acts only on a choice.** RETURN wrote the folders under the hint
@@ -170,6 +181,14 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   `Settings::load(false)` reads the `.cfg`'s `Seen EDID` (T288 D5) into memory (`Settings::on_seen`): state, not a setting or a medium, so the start
   still runs the host's defaults with no medium. A picture question answered in that run adds this screen's token to the others and the write keeps
   them all (D8, the shadow); a screen that kept the family is not asked again in the fallback start either (`picture_screen_confirmed`).
+- **D20 (Alex, 2026-12-12, through the coordinator): the occasion is a value in `host.cfg`.** On the D9 limit of the recovery start Alex (translated):
+  "Can't we set a flag in the config file? And yes, it is an edge case, but a very unlikely one." Refined (translated): "Better would be: Wizard = new /
+  update / none." Built: `[Setup] Wizard` is an enum of three labels, `none`, `new`, `update` (`hostsetup_board.cc`). `none` is the default, also for an
+  existing `host.cfg` without the section (an update from 0.3.1): nothing is due. `new` is written by the boot that makes `host.cfg`, whatever kind of
+  boot (also the recovery program's start, which takes no direct phase): the store's take-over saves its defaults into the new file, so `new` is the
+  item's default in that boot only (`hostcfg_available() && hostcfg_is_new()`). `direct_phase` writes `none` before the decision and shows the wizard only
+  when that landed (S1). `update` is the occasion of an update: nothing in 0.3.2 sets it and no flow plays it, so the host treats it as `none` and leaves
+  it as it is; who sets it and the update flow are T299 (§4). F8 > Setup neither reads nor writes it.
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -188,10 +207,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   comments; keys it does not know are skipped, a UTF-8 byte order mark too. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; an info step
   also `rows` (D17, the same limits as `text`); the picture step also `setting`, `value`, `yes`, `no` - the setting's name and value come from the file, not from
   the code (D3); the folder step also `yes`, `no` (D11).
-- **The mark.** `host.cfg`, its own section `[Setup]` with the item `Wizard` = `Not shown` / `Shown`: a ConfigStore of the host
+- **The mark.** `host.cfg`, its own section `[Setup]` with the item `Wizard` = `none` / `new` / `update` (D20): a ConfigStore of the host
   (`hostsetup_board.cc`, store id 0x48535402, as `[Video]` in `hostvideo_board.cc`). hostcfg.cc writes the section like every other store.
-  Due only when `host.cfg` did not exist at this boot (D9; an update keeps the file, with or without the section). The mark is written in the direct
-  phase before the decision (`hostui.cc` `direct_phase`: `hs_wizard_due() && hs_wizard_mark()`; `hs_wizard_mark` and `hostcfg_save` say whether the
+  Due while it says `new`, which the boot that made `host.cfg` wrote (D9, D20; an update keeps the file, and a file without the section reads `none`). The
+  mark (`none`) is written in the direct phase before the decision (`hostui.cc` `direct_phase`: `directboot_setup_due(hs_wizard_due, hs_wizard_mark)`; `hs_wizard_mark` and `hostcfg_save` say whether the
   write landed, review S1), so ESC, the last page and a power cycle all end it for good; a mark that did not land takes no first start, else a
   `host.cfg` that cannot be written would bring the wizard instead of the auto core at every power-on. F8 > Setup does not read or write it.
 - **The first start.** (The coordinator, 2026-12-12: DB_SETUP follows from D6 - the first start shows the menu with the wizard instead of the auto
@@ -220,7 +239,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   host's value.
 - **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
   `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
-  or one of its three sub-folders is missing, as many as the two foot lines hold, then `and N more`, and then the two choices (D11). RETURN on the
+  or one of its three sub-folders is missing, as many as one row holds, then `and N more`, directly above the two choices (D11, UX second review). RETURN on the
   change makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`, the layout the core application uses) through
   the host's file layer (`FoFs::make_dir`: what exists stays) and goes on; a folder that cannot be made is named on the last page (D13).
 - **ROM step.** `cm_rom_list` (coremaint.cc): the cores of `cm_scan` without its orphans and its hashing - every `.cor` in `cores/` of every
@@ -247,10 +266,48 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
-- Flows per occasion (an update flow) and the player as an SDK function: T299 (Alex, 2026-12-12), for 0.3.3.
+- Flows per occasion (an update flow) and the player as an SDK function: T299 (Alex, 2026-12-12), for 0.3.3. That includes who writes `[Setup] Wizard`
+  = `update` (a version comparison, the updater) and the flow it plays (D20); 0.3.2 treats `update` as `none`.
 
 ## §5 Building
 
+- **2026-12-12, second review fixes (sixth agent, branch `t294-wizard`, not pushed).** The delta review of b0cab090e..ef9617a4b, D20 and the UX second
+  review's two cosmetics.
+  - SF1, a Picture nobody confirmed in the fallback start wrote the override `Default from Host` over the saved row (D8 above): `Settings::take_prior` /
+    `restore`, `picture_apply` takes what the item held, the timeout restores it. `test_hostlayer`: `fallback, a Picture nobody confirmed (2 writes):` /
+    `[C128]` / `System Mode=NTSC` / `Picture=576p / 480p` (the saved row 2); control `fallback_pic_override`: `fails as it must (3 check(s) red)`.
+  - SF2, a saved Picture the fallback's screen does not offer was dropped by a write: `on_shadow` keeps a known item's line whatever its label.
+    `test_hostlayer` (mask 0x0040): `System Mode=PAL-60` / `Picture=1280 x 720`; control `fallback_pic_label`: `fails as it must (1 check(s) red)`.
+  - Nit 1, Discard in the fallback start: `load(!fallback())`, then `picture_safe`. `fallback, Discard: System Mode PAL-60, Scale Integer (The changes
+    are gone: the safe start's defaults are back)`.
+  - Nit 2, became D20 (Alex): `[Setup] Wizard` = `none` / `new` / `update`. `test_hostcfg`: `T294 D20 [Setup]: a new file says new, marked none, not due
+    at the next start`, `... a recovery boot made the file: the next normal boot is due once, then not`, `T294 D9 [Setup]: an update (host.cfg of 0.3.1,
+    no [Setup]): not due`, `T294 D20 [Setup]: Wizard=update: not due, kept`, `T294 S1 [Setup]: a new host.cfg that cannot be written: the mark reports it
+    did not land, at every start`, `57 checks, 0 failed`; `run_hostcfg: ok` with the controls `d20_update_due` (1 red), `d20_new_not_written` (5 red),
+    `d20_update_shown` (1 red) in place of `d9_update_due`, and the nine before it red as they must.
+  - Nit 3, the comments of `wiz_first`, `DirectIn::setup_due`, `DB_SETUP` and the start's recovery branch (two comments that stood on one line) say what
+    the code does now.
+  - Nit 4, the picture step with three rows or fewer: the `and N more` row only when it has a row, the blank row only when the choices still fit.
+  - Nit 5, a merged text over 16 KB: `The settings would be longer than the 16 KB of a settings file, so it is not written. The settings hold until the next
+    start.`
+  - Nit 6, the person's `Persist medium mounts` `Off` in the fallback start: `fallback, the person's Persist Off: 2 writes, no Mount line left`; the start's
+    own `Off` (`mounts_clear(false)`, a reset) writes nothing.
+  - Nit 7, `directboot_setup_due(due, mark)` (`directboot.cc`), called by `direct_phase` and `hostui_test_init`: `T294: setup due: due+landed set,
+    due+failed not set, not due not set (no mark written)`, `directboot: ok`.
+  - Nit 8, a flow file that is there but cannot be read: the board's loader answers -2 (`hostfs_exists`), `wz_flow_read` says `cannot be read` and page 1
+    notes it. `test_wizard`: `flow file there but unreadable: cannot be read`.
+  - The ROM page's cost (D15): `cm_rom_list(..., again)` keeps the names of the list before, so a read at every entry opens each `.cor` once (its ROM rows).
+    `test_wizard`: `ROM list read twice: 3 name reads for 3 cores`, `test_wizard: PASS (0 failed)`.
+  - UX second review: the folder page's line of the cores without folders stands directly above the two choices (a row, half of what the two foot lines
+    held); the two path rows of the folder page are in the secondary colour and page 5's key names white (violet is only the focus). Pictures (menusim,
+    `--edid edid60.bin --first-start`, `r4_*` in the session's scratch folder), each opened: the folder page with `coleco.cor, ti99.cor` and with 18 cores
+    without folders (`amiga1200.cor, apple2.cor, atari800.cor and 15 more`), page 5 and the System Mode page, at 480p and 720p; nothing cut, nothing
+    overlapping.
+  - Also run once: `CA_UNITS="hostlayer set_fallback_wipe fallback_pic_override fallback_pic_label picture amiga_romset" tests/coreapp/run.sh`:
+    `test_hostlayer: 99 checks, 0 failed`, `test_picture: 391 checks, 0 failed`, `test_romset: 92 checks, 0 failed`, control `set_fallback_wipe`:
+    `fails as it must (15 check(s) red)`; `pages_lint: 9 overlay panels, all page changes through TrxPage`; `test_hostcore: 1505 passed, 0 failed`; the
+    render bench `render bench: 2700 checks, 0 failed`, its flash controls red as they must (rc 0); `check_d24` rc 0; `check_todo: ok`.
+  - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, the whole suites.
 - **2026-12-12, first agent (hand-over at the context limit; branch `t294-wizard`, not pushed).** Built:
   - The flow: `host/app/wizardFlow.toml` (D4's six steps and their texts), `tools/gen_wizflow.py` -> `host/app/lib/wizflow_default.inc`,
     the reader `wz_flow_parse` / `wz_flow_default` (`host/app/lib/wizard.cc`).
