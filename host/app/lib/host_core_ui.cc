@@ -1,6 +1,7 @@
 // What a key or an intent does on the host's screen (host_core_ui.h): the code of hostui.cc's on_key and of the functions it called, moved with its conditions, texts and order
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
+#include "host_core_wiz.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
 #include "flashlock.h"
@@ -117,6 +118,9 @@ int hc_ui_ctx(void)
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
     }
+    if (hc_wiz_is_open()) {
+        return HCX_WIZARD;                    // T294: the setup wizard owns every key
+    }
     if (hc_cfgov_is_open()) {
         return HCX_CFG;
     }
@@ -141,7 +145,7 @@ unsigned hc_ui_fingerprint(void)
     return (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -310,6 +314,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_CORES:
         if (dir > 0 && !hc_cm_open(*g_env.cm)) {
             hc_ui_note("Stopped with ESC - Cores and ROMs shows nothing.", HCT_MUTED);
+        }
+        break;
+    case SK_SETUP:
+        if (dir > 0) {
+            hc_wiz_open();                                  // T294 D6: F8 > Setup starts the wizard at any time; the first-start mark is not touched
         }
         break;
     case SK_REPORT:
@@ -813,6 +822,12 @@ void hc_ui_input(int k, HcUiResult *res)
     const int ctx = hc_ui_ctx();
     if (ctx == HCX_FIND) {
         find_input(k, res);
+        return;
+    }
+    if (ctx == HCX_WIZARD) {                                // T294: a key of the board, or an intent the wizard's keys reach (the service's back is ESC: it ends)
+        hc_wiz_key(HC_IS_ACT_KEY(k) ? HC_ACT_OF_KEY(k) : hc_resolve(ctx, k));    // the wizard acts on its own intents only
+        g_changed = true;
+        res->redraw = !hc_wiz_is_open();                    // the wizard ended: the view under it is drawn again (its foot comes back)
         return;
     }
     int act;

@@ -177,26 +177,27 @@ flash could not be protected (...); nothing was started`.
 | 3 | **C=** held | Menu |
 | 4 | Fire on joystick port 1 held | Menu |
 | 5 | The boot behaviour is `Menu` | Menu |
-| 6 | `Auto`: no auto entry. `Last`: no core recorded, or the recorded core is not in the menu any more | Menu with a note |
-| 7 | The file of the core to start is missing | Menu with a note |
-| 8 | The file changed | Menu with a note |
-| 9 | The entry is refused (contract, host, no bundle) | Menu with a note |
-| 10 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
-| 11 | None of the above | The core starts at once, with its patch if its config is one |
+| 6 | The first start of a new installation: `host.cfg` did not exist, and the mark of the setup wizard could be written (3.2.4) | Menu with the setup wizard |
+| 7 | `Auto`: no auto entry. `Last`: no core recorded, or the recorded core is not in the menu any more | Menu with a note |
+| 8 | The file of the core to start is missing | Menu with a note |
+| 9 | The file changed | Menu with a note |
+| 10 | The entry is refused (contract, host, no bundle) | Menu with a note |
+| 11 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
+| 12 | None of the above | The core starts at once, with its patch if its config is one |
 
 `Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle in both (T290, T297); a core that loads through the ICAP starts without it.
 
-4.7.2 The menu shows a note for the rules 1 and 6 to 9. Under `Last` the notes of the rules 7 to 9 begin with `Last core:` instead of `Auto core:`:
+4.7.2 The menu shows a note for the rules 1 and 7 to 10. Under `Last` the notes of the rules 8 to 10 begin with `Last core:` instead of `Auto core:`:
 
 | Rule | Note |
 |---|---|
 | 1 | `boot.cfg could not be read - menu` |
-| 6 | `No auto core is set` (`Auto`), `Last core: none yet or no longer in the menu` (`Last`) |
-| 7 | `Auto core: file missing` |
-| 8 | `Auto core: file changed (press R to check it)` |
-| 9 | `Auto core: refused (see its badge)` |
+| 7 | `No auto core is set` (`Auto`), `Last core: none yet or no longer in the menu` (`Last`) |
+| 8 | `Auto core: file missing` |
+| 9 | `Auto core: file changed (press R to check it)` |
+| 10 | `Auto core: refused (see its badge)` |
 
-The rules 2 to 5 show no note, except the keys of rules 3 and 4 during the staging. If **C=** or fire stops a start during the staging, the note reads `Menu: C= was held` or
+The rules 2 to 6 show no note, except the keys of rules 3 and 4 during the staging. If **C=** or fire stops a start during the staging, the note reads `Menu: C= was held` or
 `Menu: fire on port 1 was held`. If a direct start fails, the note reads `Direct start failed: <reason>`.
 
 4.7.3 The keys are read for 1.5 s from the moment the `Starting` line is up (0.5 s when no core is to start). Hold **C=** or the fire button from power-on. The keys
@@ -293,3 +294,11 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 4.11.3 The Edit menu shows the auto config (6.1.3) and sets it with **LEFT** and **RIGHT** (6.2).
 
 4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).
+
+4.11.5 The last row of the list, `Boot safe graphics mode`, starts the core once as a fallback (T294 D8): every setting has the host's default
+(`System Mode` is the host's `System`, 8.4.1; otherwise the default of the core), no medium is mounted and no config is read; the picture is
+`Auto`, `Scale` `Integer` and `Smoothing` `Off`. The core's `.cfg` gives no value and no medium, and the start writes nothing into it (the
+`Scale` `Integer` of this start included). A setting the person changes in that session is stored at once, as in a normal start; the `.cfg` then
+holds the changed value and keeps every other saved value and medium. A `Picture` that you choose and do not confirm goes back to the start's, and the
+`.cfg` keeps its saved `Picture`. `Persist medium mounts` set to `Off` in that session removes the stored media, as in a normal start. Without a change
+the next start has the saved values and media again. A `.cfg` that could not be read at that start is not written. The core says so in a note. A full firmware has no such row.

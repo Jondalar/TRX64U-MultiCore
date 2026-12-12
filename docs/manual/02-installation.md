@@ -137,8 +137,10 @@ switches the board off.
 
 2.6.1 Switch the power off, wait a few seconds, then switch it on.
 
-2.6.2 The host starts. The boot behaviour is `Auto` and the default entry is the backup of the old firmware (2.4.6). The board therefore starts the
-old firmware, as before the install, and the host menu does not show. At the first start the host writes the bitstream of the old firmware once into the flash drive (`/Flash/legacy`, 13.2.6); later starts only check that file. Without a backup `.cor` the default is the first core that the updater added.
+2.6.2 The host starts. At this first start of a new installation the host menu comes up with the setup wizard (3.2.4); an update of an installed
+host does not show it. The boot behaviour is `Auto` and the default
+entry is the backup of the old firmware (2.4.6). From the next power cycle on, the board therefore starts the old firmware, as before the install,
+and the host menu does not show. At its first start the host writes the bitstream of the old firmware once into the flash drive (`/Flash/legacy`, 13.2.6); later starts only check that file. Without a backup `.cor` the default is the first core that the updater added.
 
 2.6.3 To see the host menu: switch the power off. Hold **C=** (or the fire button of joystick port 1) and switch the power on. The rules
 are in 4.7.

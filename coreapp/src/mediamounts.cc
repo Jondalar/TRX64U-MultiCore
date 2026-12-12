@@ -195,7 +195,9 @@ static void store_all(CoreCtx *c)
         return;
     }
     if (!persist_on(c)) {
-        if (!c->settings->mounts_clear()) {
+        const int pi = c->settings->find(PERSIST_KEY);
+        const bool chosen = pi >= 0 && c->settings->layer(pi) == Settings::L_CORE;   // T294 review nit 6: Off is the person's choice (in the fallback start the .cfg's mounts go too), not the start's default
+        if (!c->settings->mounts_clear(chosen)) {
             take_settings_notice(c);
         }
         return;
