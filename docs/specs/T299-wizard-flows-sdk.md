@@ -405,6 +405,8 @@ panel and backdrop stay for the panel pages.
   auto core, RIGHT on Boot behaviour changes it)? Yes, and the Done page lists it; yes, with an undo row on the Done page; or no, the tour only marks.
   Alex: yes, the Done page lists it (the UX proposal (a)). Page 1's sentence "Nothing changes until you pick a change on a page and press RETURN" is to
   be rewritten for it (S31).
+- **D6 (Alex, 2026-12-12): RETURN in a coach step is always next.** Asked (§6 Q3): RETURN always goes to the next step (RETURN on a marked boot-menu row
+  starts no core), or the view's RETURN acts and another key (SPACE) goes on? Alex: always next (the UX proposal (a)).
 
 ## §4 Deliberately out
 
@@ -434,7 +436,7 @@ One question per line; each has its options. UX proposal marked where there is o
   3-5 stay as built and each ends with "Show me on the real menu" (a tour, optional); (c) the wizard stays as built and the tours are only in F8 > Setup. UX proposal: (a).
 - **Q2** (answered: D5) May a do-it step act for real (A on F5 changes the auto core; RIGHT on Boot behaviour changes it)? (a) Yes, and the Done page lists it; (b) yes, with an undo
   row on the Done page that puts the old value back; (c) no, the tour only marks and the person presses RETURN. UX proposal: (a).
-- **Q3** RETURN in a coach step: (a) always next, never the view's RETURN (a person who presses RETURN on a boot-menu row does not start the core); (b) the view's
+- **Q3** (answered: D6) RETURN in a coach step: (a) always next, never the view's RETURN (a person who presses RETURN on a boot-menu row does not start the core); (b) the view's
   RETURN acts and another key (SPACE) goes on. UX proposal: (a), as every wizard page.
 - **Q4** Which tours does the first-start run play? (a) All three, in the order folders, ROMs, menu; (b) only the menu tour, the other two from F8 > Setup; (c) none, all
   from F8 > Setup.
