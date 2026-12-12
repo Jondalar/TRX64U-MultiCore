@@ -1,7 +1,7 @@
 # T241 — SuperCPU releases show on the C64SCPU core the picture their CPU wrote (GitHub #108)
 
 **Status:** LATER (2026-11-21): for 0.2.1 Boom plays on the board, the CMD start has its colours and the picture does not drop
-out (the dropouts were T242's, fixed by T253); open for 0.4.0: scpu5 d, bigr (§5; moved from 0.3.0 on 2026-12-07). PROPOSED 2026-11-19 (Alex).
+out (the dropouts were T242's, fixed by T253); scpu5 d and bigr: fixes built for 0.3.2 (D6, §5), board open. PROPOSED 2026-11-19 (Alex).
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/` (`scpu_mem.v`: register file, memory map, mirror queue; `scpu_cache.v`), its
 benches `cores/c64scpu/sim/`; the debugging tools `tools/dis65816` and `tools/emu816`.
 **Number:** T241.
@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): #135 causes found 12-12; D6 (Alex): both fixes in 0.3.2 (IRQ gate, bigr prefetch), building
+Open (one line, as in the TODO table): D6 fixes, run 48947692799 green (7 sims, WNS +0.052 ns); board scpu5 d (44/40) and scpu6 bigr open
 
 ---
 
@@ -707,3 +707,115 @@ Open.
     Native mode keeps upstream's gate (no reference is measured for it). Cost: about 15 lines in the generator and the regenerated
     `s816_cpu.vhd` (`--check`), no new register, one c64scpu bitstream. Proof: this probe (the `$C300` phase at 145.12 on the 65816, the
     `BEQ` third cycle still at 145.16), `run_irq.sh` and `run_irqmir.sh` once (sims on demand), scpu5 d on the board (`all` 44, `any` 40).
+
+- **2026-12-12, D6: both fixes built (branch `t241-135-analysis`).** Measured in a new Verilator machine of this tree with both fixes
+  (`build_machine.sh` with the SuperCPU map, GHDL in a container, Verilator 5.052 on the Mac); the "before" runs are the second pass's machine.
+  Programs, probes and logs are scratch, not in the repository.
+  - The scpu5 d fix, the IRQ gate (`tools/scpu_vendor816.py`, `s816_cpu.vhd` regenerated, `--check` ok). In emulation mode IRQ_ACTIVE,
+    NMI_ACTIVE and the clear of NMI_SYNC take `INT_RDY` = `RDY_IN_DELAYED or EF` (`held_int()`); native mode keeps upstream's gate.
+    `IRQ_N_D` and `NMI_SYNC_D` load at `EN`, not at every `CE` (`branch_int()`). The comments this made stale are corrected (the
+    generator's docstring, `cpu65816_c64scpu.v`). Cost: no new register (D4's two registers change their enable), one OR: about 2 LUT.
+  - The probe of the second pass (`+BAPROBE`, the same eight programs, delay 0 to 7, 200 ms each, 80 frames). The first cycle of the
+    interrupt sequence by the loop cycle that BA meets: `LDA` opcode 145.15, low byte 14, high byte 13, **read of `$C300` 12**, `BEQ`
+    opcode 14, offset 13, third cycle 16. Every frame of a phase gave the same cycle. That is the 6510 build's table in all 7 phases
+    (before: `$C300` 15). Lines (stalled loop cycle | BA low | IRQ high | core given IRQ | first held | held completes | BA high | sequence
+    start | vector low | handler fetch): `s4 LDA $C300 | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 | 145.11 | 145.12 | 145.17 | 145.19`,
+    `s7 BEQ 3rd | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 | 145.11 | 145.16 | 145.21 | 145.23`. The held last cycle of `LDA $C300`:
+    `bce|cyc 186050|00c300 R|rdy 1|irq 1|sync 0|vda 1 vpa 0`, `bce|cyc 186051|0003ae R|rdy 1|irq 1|sync 1|vda 1 vpa 1` (the dropped
+    fetch), `bce|cyc 186052|0003ae R|rdy 1|irq 1|sync 0|vda 0 vpa 0`, `bce|cyc 186056|00fffe R|...`: the IRQ is taken after the `LDA`,
+    as on the 6510 (second pass: the dropped fetch at 9147, `fffe` at 9152). Earliest start 145.12, latest 145.16: by the second pass's
+    reading, scpu5 d gives `all` 44 and `any` 40 on the board. The 6510 build was not run again: it has neither `s816_cpu` nor
+    `scpu_cache.v` (`c64_top_c64scpu.v`, `C64SCPU_CPU6510`).
+  - `run_irq.sh`, its main run on this machine (the script's commands; its two control builds are not run): `PASS irq`; `15 C64 RAM
+    bytes (verdicts, exact counts) and 35 SuperRAM bytes of the S3 block equal the model`; `marks| completed 65816 writes: $0B02 3 (model
+    3), $0B03 2 (model 2) ok`; `rti| loops of 20 and 10 RTI (PHI2 cycles, 1 MHz): emulation 483 and 243, difference 240 (model 240: RTI 6
+    cycles); native 463 and 233, difference 230 (model 230: RTI 7 cycles) ok`.
+  - The bigr fix, a next-line prefetch for data reads (`scpu_cache.v`). A data miss (`dgo` with `f_if` = 0) sets `dstream`, its prefetch
+    advances it; a data read (`rd_done` without `rd_if`) in that line sets `dpf_pend`; `dpgo` fetches `dstream + 1` when the engine is
+    free (`pfree`, the old condition of `pgo`) and no program prefetch waits. Same engine, same coherence guard (`pf_cur`, `kill_q`). No
+    new RAM, `cm` keeps its one write port; `scpu_mem.v` is unchanged (it gave `rd_done`, `rd_if` and `rd_ln` already). Cost, yosys
+    `synth_xilinx` of `scpu_cache.v` alone at IW = 11, before / after: FF 173 / 196 (+23), CARRY4 29 / 35, LUT 377 / 378, RAMB36 8 / 8.
+    Vivado's count comes with the pipeline build.
+  - `tb_scpu_cache.v` has a fourth race, race_d: race_a on the data stream (a data miss, a data read, the CPU write in the clock the data
+    prefetch would start). iverilog 13 on the Mac: `ok   race_a: line 6 cached and equal to the DDR2`, `ok   race_b: line 141 cached and
+    equal to the DDR2`, `ok   race_c line 61: line 61 not cached`, `ok   race_c: the byte write to line 90 during the invalidate kept
+    (byte 5 = ab)`, `ok   race_d: line 301 cached and equal to the DDR2`, `PASS tb_scpu_cache`. **The race_d line was not evidence** (review,
+    2026-12-12): line 301 is outside the bench's DDR2 model (`mem [0:4095]` = 256 lines), the fill and the model both read X and `check`
+    compared them with `!==`, so race_d printed ok whatever the RTL did (also under `SCPU_MUT_NOPGOWR`). The fixed bench and its runs are in the
+    entry "D6 review fixes" below.
+  - The bigr loop of the first pass (20 MHz, mode $80; PHI2 cycles per sweep, `mark|1` minus `mark|0`): before 3156, 1716, 1706, 1707;
+    after 2650, 1723, 1711, 1713 (`mark|0|1031|frame 0`, `mark|1|3681|frame 0`). That program starts at PHI2 cycle 1031, while
+    `c64scpu_ramd` still sweeps the C64 RAM into its slots after configuration (job M, which `c64scpu_ddrx.v` serves before S). A
+    probe in a scratch copy of the testbench, first sweep, after: `pfq|demand 11: req->issue 515 ns, issue->data 481 ns, data->core 40 ns
+    | prefetch 2024: 619 / 506 / 39 ns | jobs R 0 M 2084 W 0 S 2035 SW 257`. So the first pass's 3156 includes that wait; the board's
+    sweep ends long before a program runs.
+  - The same loop after a wait of about 6 ms at 20 MHz (the M sweep is over): before 2980, then 1706, 1706, 1707; after 1744, then
+    1711, 1708, 1710. The first sweep is 33 PHI2 cycles above the later ones (was 1274). The later sweeps cost 2 to 5 PHI2 cycles more
+    (17 sweeps: 1705-1708 before, 1708-1714 after; 0.2 %): the chain also fetches a next line that is cached (`cm` has no second read
+    port to look it up). Where those cycles go is not measured.
+  - `run_irqmir.sh` (diagnosis, both fixes), compared with the same script on the machine before: the same verdicts in both programs
+    (`FAIL irqmir (cycles A0, cycles B0, rule 1)` before and after: the model's start offsets, §5 2026-11-19/20); every IRQ check ok
+    (`ok   irq A1: vector pulls 47 against 47 underflows`, B1 47, kernal 74 and 74). Changes: phase 1 (masked, cold cache at 1 MHz) ends 7
+    and 2 PHI2 cycles earlier, its first pass is 1 and 2 cycles longer (`first deviating pass: #1, ends at lev 1608, model 1606 (+2)`, was
+    +1; kernal +4, was +2; kernal `mem` holds 4, were 2). Phase 2: the maximum IRQ edge to vector pull is 45 (was 29; kernal 43, was 32):
+    every 12th IRQ comes 16 cycles earlier against the program and is pulled at the same cycle (`irq|2|384272|384299|27` before,
+    `irq|2|384256|384299|43` after); the others take 8 to 13 cycles in both.
+  - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irq.sh`'s two control builds, the other
+    c64scpu benches (among them `run_mdust.sh`, whose smc and hudx collisions run the prefetch against self-modifying code), lint,
+    `tools/dev.sh`.
+
+- **2026-12-12, D6 review fixes (branch `t241-135-analysis`).** A review of the two D6 commits found five points; each is fixed here.
+  - The cache bench (`tb_scpu_cache.v`): race_d ran on lines 300/301, outside the DDR2 model (`mem [0:4095]`, 256 lines), so the entry above
+    proved nothing. race_d now runs on lines 200/201 (inside `mem`, used by no other race), and `check` fails when the cached line has X bytes.
+    iverilog 13 on the Mac. The X check alone, race_d still on line 301: `FAIL race_d: line 301 byte holds stale or unknown data (cache
+    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, DDR2 xx ...)`. Line 200/201: `ok   race_a: line 6 cached and equal to the DDR2`, `ok   race_b: line 141
+    cached and equal to the DDR2`, `ok   race_c line 61: line 61 not cached`, `ok   race_c: the byte write to line 90 during the invalidate kept
+    (byte 5 = ab)`, `ok   race_d: line 201 cached and equal to the DDR2`, `PASS tb_scpu_cache`. With `-DSCPU_MUT_NOPGOWR`: `FAIL race_a`, `FAIL
+    race_b`, `FAIL race_d: line 201 byte holds stale or unknown data (cache 11111111111111111111111111111111, DDR2 ee at byte 3 of the written
+    line)`, `FAIL tb_scpu_cache: 3` (before the fix race_d printed ok in this control too).
+  - `scpu_cache.v`'s comment "A demand miss always goes first" said more than the code does: a prefetch starts only in a clock without `f_go`,
+    but `f_go` is 0 in the two clocks after the CPU's enable (`scpu_mem.v` `need_rd` waits for `settled`), so a waiting prefetch can start there
+    and a demand miss of the next cycle waits for its fill and `quiet`. The comment now says that; no RTL change.
+  - The `+PFDBG` probe of `tb_c64scpu.v` matched only the program-stream prefetch; it now also prints a CPU write to `dstream + 1` in the clock
+    the data prefetch would start (`pfcoin|<clk>|dstream <line>`).
+  - An NMI during an interrupt sequence was lost (upstream, widened by D6): `s816_cpu.vhd` cleared `NMI_SYNC` at every last cycle with
+    `NMI_ACTIVE`, also at the last cycle of an IRQ or NMI sequence, where `GotInterrupt` only goes back to 0 and nothing is taken; before D6 a
+    vector-high read held by RDY kept it by chance (`RDY_IN_DELAYED` = 0). A C64's CIA2 holds /NMI low until its ICR is read, so no second edge
+    comes. Fix (`tools/scpu_vendor816.py` `held_int()`, `s816_cpu.vhd` regenerated, `--check` ok): in emulation mode the clear also needs
+    `GotInterrupt = '0' or EF = '0'`, so the NMI stays set and is taken after the handler's first instruction; native mode clears it as upstream.
+    The comment "cleared only when taken" (`s816_cpu.vhd`, generator docstring) said more than the code did and now says what it does.
+    Cost: two more terms in the clear's enable, no register.
+    Probe (scratch, not in the repository): CIA1 timer A raises /IRQ, CIA2 timer A /NMI 12 - k cycles later (one-shot timers, 16 trials k = 0..15),
+    the CPU in a NOP sled, display off, software 1 MHz; the NMI handler stores the PC its sequence pushed (`+DUMP=02a0`: per trial PCL - $00 of
+    the IRQ handler at $0400, 2 = after its first instruction `LDA #$00`; $CD = $03CD in the sled, the NMI came first; $FF = no NMI).
+    `+TRACE816 +NMIDBG` give the NMI edge against the 7 bus cycles of the IRQ sequence. Before (the D6 machine): `dump|02a0|03 03 03 02 02 ff
+    ff ff ff ff ff cd cd cd cd cd`: the six trials whose edge falls after bus cycle 1, 2 or 4 of the sequence lose the NMI (`5 | 4 (of 7) | lost
+    (no $FFFA pull)`, ... `10 | 1 (of 7) | lost`). After: `dump|02a0|03 03 03 02 02 02 02 02 02 02 02 cd cd cd cd cd`, `5 | 4 (of 7) | pushed PC
+    $0402, $FFFA pull +7`, ... `10 | 1 (of 7) | pushed PC $0402, $FFFA pull +7`: taken after the handler's first instruction; the other ten
+    trials are unchanged. The 6510 build (`C64SCPU_CPU6510`, the same program at its own addresses): `dump|02a0|04 03 03 02 02 02 02 b0 b0 b1 b1
+    b2 b2 b2 b2 b2`: its NMI latch is cleared only at the pull of the NMI vector, which it picks inside the sequence
+    (`vendor/icepi/6502n/proc_control.vhd:489`, `proc_interrupt.vhd:90-101`); in trials 7 to 15 the NMI vector comes first (pushed PC in the
+    sled), the IRQ after its RTI. So the 65816 now loses no NMI; in trials 7 to 10 the order still differs from the 6510's (the 6510 runs the NMI
+    handler first, the 65816 after the IRQ handler's first instruction): the 65816 does not take the NMI vector inside an IRQ sequence.
+  - On the machine with all fixes (built from this tree, `build_machine.sh` with the SuperCPU map, GHDL in a container, Verilator 5.052 on the
+    Mac): `run_irq.sh`, its main run (the script's commands; the two control builds not run): `dump|0330|19 19 05 19 19 19 00 02 02 02 05 00 00 00
+    00 00` (the D6 run's line), `15 C64 RAM bytes (verdicts, exact counts) and 35 SuperRAM bytes of the S3 block equal the model`, `marks|
+    completed 65816 writes: $0B02 3 (model 3), $0B03 2 (model 2) ok`, `rti| ... difference 240 (model 240: RTI 6 cycles); native ... difference
+    230 (model 230: RTI 7 cycles) ok`, `PASS irq`.
+    The scpu5 d probe of the D6 entry (`+BAPROBE`, the same eight programs, delay 0 to 7, 200 ms each, 80 frames), the first cycle of the
+    interrupt sequence by the loop cycle that BA meets: `LDA` opcode 145.15, low byte 14, high byte 13, **read of `$C300` 12**, `BEQ` opcode
+    14, offset 13, third cycle 16; every frame of a phase gave the same cycle (`s4 LDA $C300 | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 |
+    145.11 | 145.12 | 145.17 | 145.19` 10 frames, `s7 BEQ 3rd | ... | 145.16 | 145.21 | 145.23` 16 frames): the D6 table, unchanged.
+  - `cores/c64scpu/PROVENANCE.md` said "five changes of behaviour" of the 65C816 and stopped at D4: it now lists seven (D6: IRQ and NMI after a
+    held last cycle in emulation mode; the NMI kept through an interrupt sequence) and the cache's next-line prefetch of data reads.
+  - `run_mdust.sh` on the same machine, its nine machine runs, each by the script with `MDUST_ONLY=<label>` (that skips its control build
+    smc_nokill and the iverilog unit runs, which ran on their own above): `PASS mdust menu20`, `menu1`, `scroll`, `hud`, `hudx`, `stz`, `smc`,
+    `stars`, `stars60`. smc: `mdust| smc ok   no stale code line executed: marker 1 (every result of every pass right) 2 x, marker 2 (a result
+    of an older pass) 0 x`; hudx: `mdust| hudx ok   write spacing (code evicted every frame): 0 of 9 later chains slower than writes + 1; worst
+    23 writes in 23 PHI2 cycles`, `mdust| hudx ok   DDR2 copy: 0 wrong in the DDR2 at the end`.
+  - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irqmir.sh` (it drives no NMI), the control builds
+    of `run_irq.sh` and `run_mdust.sh`, `tb_scpu_cache.v -DSCPU_MUT_NOINVDEFER`, the other c64scpu benches, lint, `tools/dev.sh`.
+
+- **2026-12-12, run 48947692799 (`5dc07b3cd`, "[sims]"), green.** Sims: `c64scpu_base`, `c64scpu_emu`, `c64scpu_irq`, `c64scpu_map`, `c64scpu_mdust`,
+  `c64scpu_mirror`, `c64scpu_speed`: all `PASS`. Vivado (builder, `build_mono_c64scpu/timing.rpt`, `utilization.rpt`): WNS 0.052 ns, WHS 0.019 ns;
+  Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
