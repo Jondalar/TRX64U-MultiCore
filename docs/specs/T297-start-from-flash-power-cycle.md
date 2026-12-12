@@ -1,6 +1,6 @@
 # T297 — A large core starts from the flash after a power cycle; a core already in the flash is not read or written again
 
-**Status:** BUILT, host units green (2026-12-11, step 2 of 2, review round 1 fixed); open: the board steps S1-S4 and S6-S8 of §5.4 (Alex films).
+**Status:** BUILT, merged into integration 2026-12-12 (#326, run 48915903526 green); open: the board steps S1-S4 and S6-S8 of §5.4 (Alex films).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/legacy.cc`, `host_core.cc`, `hostui.cc`), the boot ROM
 (`host/bootrom/bootrom.c`) where a record of our own large cores needs it.
 **Number:** T297 (registry: `TODO.md`).
