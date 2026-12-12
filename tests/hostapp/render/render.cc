@@ -1530,7 +1530,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=start|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -3848,7 +3848,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=start|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);

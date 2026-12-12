@@ -49,18 +49,18 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input not due: DB_START) |
 | S14 | P1 | D9: an update of an installed host (its `host.cfg` is there, with or without `[Setup]`): not due, the boot behaviour decides, the file is not written by asking | `test_hostcfg` (a `host.cfg` of 0.3.1 without `[Setup]`: not due, no write); control `d9_update_due` (`run_hostcfg.sh`) |
 | S15 | P1 | Review S1: a new installation whose `host.cfg` cannot be written: the mark does not land, the auto core starts as the boot behaviour says, at every power-on | `test_hostcfg` (the mark returns false at two starts); control `s1_write_fail_lands` |
-| S3 | P1 | F8 > Setup starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
-| S4 | P7 | RETURN goes on, LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the foot says "ESC ends - F8 > Setup starts it again" | menusim key walk (dump lines and pictures) |
+| S3 | P1 | F8 > Setup (value `open`, D18) starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
+| S4 | P7 | RETURN goes on (on a page with two choices it first does what the selected one says, D11), LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the key bar names what RETURN does (`apply and next` on a change, `next` else, D12) and says `ESC ends - F8 > Setup starts it again` on page 1, `ESC ends` between, `RETURN ends - F8 > Setup starts it again` on the last page (D16) | menusim key walk (pictures) |
 | S5 | P2 | The built-in flow is the six steps of D4; `/Flash/trx/wizardFlow.toml` replaces it; a file that does not parse runs the built-in flow and page 1 says so | `test_wizard` (parser: default, override, broken file with its line) |
-| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and the value in force; RETURN on yes sets the host's `System` = `PAL 60 Hz` (D7) and a core without its own saved value starts in PAL-60; no changes nothing | `test_wizard` (the setting read from the C128 record); `test_hostlayer` (a core without a `.cfg` takes the host's PAL-60, one with its own PAL keeps it); menusim `--edid edid60.bin` pictures of the page and of the note after RETURN on yes |
+| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and the value in force; RETURN on yes sets the host's `System` = `PAL 60 Hz` (D7) and a core without its own saved value starts in PAL-60; no changes nothing; the Done page says what was set (D13); the page is titled `System Mode` (D14) | `test_wizard` (the setting read from the C128 record, the title); `test_hostlayer` (a core without a `.cfg` takes the host's PAL-60, one with its own PAL keeps it); menusim `--edid edid60.bin` pictures of the page and of the Done page after RETURN on yes |
 | S7 | P3 | EDID with a 50 Hz mode, or no EDID: no picture page, the count drops by one (folders is "Setup 2/5") | menusim picture with a 50 Hz EDID |
-| S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
-| S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
-| S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
+| S8 | P4 | The folder page shows the layout and the cores without folders, and two choices when some are missing (D11); RETURN on `Make the missing folders` makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays), on `Leave them as they are` nothing; the Done page says how many (D13) | `test_wizard` (folders over a RAM disk, the flow's two choices); menusim pictures (each choice selected, the Done page) |
+| S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count, its name and its file (the medium only when it is not SD); the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls and shows `1-11 of 20` on the intro line; the list is read at every entry, the cursor stays on its row (D15) | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM, LEFT and RETURN back to the page |
+| S10 | P6 | The welcome, menu-and-configs (one row per key, D17) and done pages show the TOML's text; the done page lists what the run changed, one row per step (D13), and its key bar says F8 > Setup | `test_wizard` (the flow's rows); menusim pictures |
 | S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60`, `Scale` `Integer` and no medium; the start writes nothing, and with no change by the person its `.cfg` is byte for byte what it was | `test_hostlayer` (`settings_start(SS_FALLBACK)` and `picture_safe`, the functions `run.cc` calls, over a saved PAL, a `Scale` and a mount; no write); `test_romset` (Amiga: the ROM scan reads the `.cfg` no more in the fallback start) |
 | S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | `test_hostlayer` (`settings_start(SS_NORMAL)` after it) |
 | S16 | P3 | Review B1, D8: in the fallback start the person sets `System Mode`: it is written at once; the `.cfg` holds the new value and every other saved value, pad map and mount, not the start's `Scale` `Integer`; the next normal start has the new value | `test_hostlayer` (fallback, set, a second change, normal start); control `set_fallback_wipe` |
-| S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
+| S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable; nothing of the page under the panel shows (D17) | menusim pictures at both modes |
 | S17 | P3 | D19: a fallback start over a `.cfg` whose `Seen EDID` names two other screens: the tokens are in memory; a picture question answered in that run writes all three, and the saved `System Mode` stays in the file | `test_hostlayer` (`picture_extend`, `settings_start(SS_FALLBACK)`, `picture_safe`, `picture_apply`, `picture_confirm_key`: the functions `run.cc` and the menu call) |
 
 ## §3 Decision
@@ -138,6 +138,34 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   update keeps it. `hs_wizard_due()` = readable, new and no mark (`host/app/lib/hostsetup_board.cc`). Known limits: a host.cfg left by an earlier
   installation (the way back to a stock firmware keeps `/Flash/trx`) makes a reinstall "not new"; an update from a host before T163 (no `host.cfg`)
   shows the wizard once. The S1 fix stays: DB_SETUP only when the mark landed.
+- **D10 (Alex, 2026-12-12): the wizard's ROM step and F8 > Cores and ROMs both stay.** The wizard is the guided overview while setting up (what
+  is missing, where it goes); Cores and ROMs is the maintenance page with the clean-up: the same data, another purpose.
+- **D11 (the coordinator, 2026-12-12, from the UX review, finding 1): the folder step acts only on a choice.** RETURN wrote the folders under the hint
+  "RETURN next", against page 1's "Nothing changes until you press RETURN on a page that asks". The step gets two choices as the picture step,
+  `yes` = `Make the missing folders` (the cursor starts there) and `no` = `Leave them as they are`, from the flow file (D3: a folder step without them
+  does not parse); they are shown only when a core misses its folders, and RETURN does what the selected one says.
+- **D12 (the coordinator, 2026-12-12, from the UX review): the key bar names what RETURN does.** On a page with two choices: `RETURN apply and next`
+  on the change, `RETURN next` on leaving it (`apply and end` / `ends` on the last page); never "next" for a write.
+- **D13 (the coordinator, 2026-12-12, from the UX review, findings 2 and 12): what the run did is on the last page.** A page's note is its own (why the
+  built-in flow runs, a scan stopped with ESC) and is cleared when the page is left (`go()`); `Folders made for 2 cores.` no longer shows on the ROM page.
+  The last page, when it is an info page, lists one row per step that can change something, its title and what it did: `System Mode` `PAL-60 set (1 core
+  takes it, 1 keeps its own)`, `Core folders` `made for 2 cores`, or `nothing changed`. A step that changed something keeps that row when it is passed
+  again without a change. The Done text loses the manual's chapter numbers.
+- **D14 (the coordinator, 2026-12-12, from the UX review, findings 3 and 11): the picture step is titled `System Mode`.** `Picture` in F8 is the HDMI
+  resolution. The flow file's title, page 1's list of the pages and the F8 row's help say `System Mode`; the change stays the default row
+  (`Set System Mode to PAL-60`); the foot sentence that repeated the text is gone (the text says how a core with its own value gets it).
+- **D15 (the coordinator, 2026-12-12, from the UX review, findings 4-7): the ROM page.** The list is read at every entry to the page (as the folder step
+  reads its folders), so a file copied in meanwhile (FTP) shows on LEFT and RETURN; the cursor stays on its row. The position `1-11 of 20` stands
+  right-aligned on the intro line when the list is longer than the page (R5); the text gives way for it. The intro says what the red number is. The second
+  column is the file (`amiga.cor`), with the medium before it only when it is not the SD card (`Usb0 amiga.cor`); the foot has the whole path.
+- **D16 (the coordinator, 2026-12-12, from the UX review, finding 8): the way back in only where it helps.** `ESC ends - F8 > Setup starts it again` on
+  page 1; `ESC ends` on the pages between; on the last page RETURN ends, so no ESC entry: `RETURN ends - F8 > Setup starts it again`.
+- **D17 (the coordinator, 2026-12-12, from the UX review, findings 9 and 10): an opaque backdrop, page 5 in rows.** The backdrop behind the panel
+  covers the page (it was 184 of 255: header and sidebar showed through). Page 5 shows one row per key (`F1 Boot menu`, `F3 File Browser`, `F5 Edit
+  menu`, `F8 Settings`, `C= at power-on`, each with what it does) in the folder page's row style, from a new flow key `rows` of an info step (one
+  string per row, `left | right`); the five-line paragraph with `(A)` and `C=` is gone. Of the two remedies the review offered, rows: the panel keeps
+  one size on every page.
+- **D18 (the coordinator, 2026-12-12, from the UX review, finding 13): the F8 row's value is `open`**, as its neighbours `WiFi` and `Cores and ROMs`.
 - **D19 (the coordinator, 2026-12-12, the open point of D8's fourth build): the fallback start keeps the screens that kept a picture rate.**
   `Settings::load(false)` reads the `.cfg`'s `Seen EDID` (T288 D5) into memory (`Settings::on_seen`): state, not a setting or a medium, so the start
   still runs the host's defaults with no medium. A picture question answered in that run adds this screen's token to the others and the write keeps
@@ -157,8 +185,9 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   its escapes, a `\n` starts a line - or a line break in a one-line key):
   the built-in flow runs, the console prints `[host] wizardFlow.toml line N: <why>; the built-in steps run`, and page 1's note says so.
   The reader takes a subset of TOML: `[[step]]` tables, `key = "string"`, `key = ["line", ...]` (one line per string, over several lines),
-  comments; keys it does not know are skipped, a UTF-8 byte order mark too. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; the picture step
-  also `setting`, `value`, `yes`, `no` - the setting's name and value come from the file, not from the code (D3).
+  comments; keys it does not know are skipped, a UTF-8 byte order mark too. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; an info step
+  also `rows` (D17, the same limits as `text`); the picture step also `setting`, `value`, `yes`, `no` - the setting's name and value come from the file, not from
+  the code (D3); the folder step also `yes`, `no` (D11).
 - **The mark.** `host.cfg`, its own section `[Setup]` with the item `Wizard` = `Not shown` / `Shown`: a ConfigStore of the host
   (`hostsetup_board.cc`, store id 0x48535402, as `[Video]` in `hostvideo_board.cc`). hostcfg.cc writes the section like every other store.
   Due only when `host.cfg` did not exist at this boot (D9; an update keeps the file, with or without the section). The mark is written in the direct
@@ -171,33 +200,34 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   win (they bring the menu anyway). The next start decides as before. The wizard opens over the menu's first frame (the main loop, once) whenever
   the mark was due and landed in the direct phase, whatever brought the menu up (boot behaviour `Menu` too), not after the recovery program's start. A
   `host.cfg` that cannot be read (`hostcfg_available`) is never "due": its mark could not be written, the wizard would come at every start.
-- **F8 > Setup.** A row `Setup` (value `start`) between `Cores and ROMs` and `Bug report`, declared as `settings.setup` / `set.setup_open`
+- **F8 > Setup.** A row `Setup` (value `open`, D18) between `Cores and ROMs` and `Bug report`, declared as `settings.setup` / `set.setup_open`
   like the Cores and ROMs row, so the service reaches it too. RETURN or RIGHT opens page 1.
-- **Pages and keys.** One overlay panel (a dimmer over the page, a panel in it; the key bar under it shows the wizard's keys), drawn through
+- **Pages and keys.** One overlay panel (an opaque backdrop over the page, D17, a panel in it; the key bar under it shows the wizard's keys), drawn through
   `TrxPage` when the wizard's state changes. Context `HCX_WIZARD` owns every key while the wizard is open (no F keys, no V); the picture
-  question of T164 Q7 still comes first. RETURN goes on (on the last page it ends), LEFT goes back (not on page 1), ESC ends; UP/DOWN move
-  the cursor of the page's list, + / - (PGDN / PGUP) page the ROM list. Title `Setup n/N - <title>`; N counts the steps this machine shows
-  (the picture step is not counted when it is skipped). The foot: the keys, then `ESC ends - F8 > Setup starts it again`. Each page has a note
-  line: what the step before did ("Folders made for 2 cores", "PAL-60 set in 2 cores").
+  question of T164 Q7 still comes first. RETURN does what the selected choice says and goes on (on the last page it ends), LEFT goes back (not on
+  page 1), ESC ends; UP/DOWN move the cursor of the page's list, + / - (PGDN / PGUP) page the ROM list. Title `Setup n/N - <title>`; N counts the steps
+  this machine shows (the picture step is not counted when it is skipped). The key bar: the keys, RETURN named by what it does (D12), the way back in on
+  page 1 and the last page (D16). Each page has a note line of its own (D13); what the steps did is listed on the last page.
 - **Picture step.** Shown when the EDID was read and names no 50 Hz row (`hv_state()`: `have_edid` and none of rows 0-2 of `mask`).
   Otherwise it is skipped: a screen that names a 50 Hz mode needs nothing, and without an EDID the host cannot tell (T288 §1). The page lists
   every `.cor` whose description record (record 6, data sections) has a choice setting `setting` with the value `value` (both from the flow
   file), by the core's name, with the value in force for it; a list longer than the page ends with `and N more cores with <setting>`. Two choices,
-  UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the host's `setting` = `value`; no changes nothing.
+  UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the host's `setting` = `value`; no changes nothing. Titled
+  `System Mode` (D14).
 - **What the code did before D7 (read 2026-12-12).** `run.cc` created the settings with no host layer (`FlashLayer *flash = 0`), so no core read a
   host value; "Reset to host defaults" (`Settings::reset_to_host`) removed the `.cfg` and left the record's default in force. The one host value a
   core read was the picture (`picture.cc` `read_host_choice`, `[Video] Mode`). D7 above adds the layer; "Reset to host defaults" now ends at the
   host's value.
 - **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
   `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
-  or one of its three sub-folders is missing, as many as the two foot lines hold, then `and N more`. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
-  the layout the core application uses) through the host's file layer (`FoFs::make_dir`: what exists stays) and goes on; a folder that cannot
-  be made is named in the next page's note.
+  or one of its three sub-folders is missing, as many as the two foot lines hold, then `and N more`, and then the two choices (D11). RETURN on the
+  change makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`, the layout the core application uses) through
+  the host's file layer (`FoFs::make_dir`: what exists stays) and goes on; a folder that cannot be made is named on the last page (D13).
 - **ROM step.** `cm_rom_list` (coremaint.cc): the cores of `cm_scan` without its orphans and its hashing - every `.cor` in `cores/` of every
   medium but the flash, its ROM rows from record 6 (`CmFs::core_roms`) or else the compiled table, the files in `<name>/roms/`, and per core
   need/have and the missing rows with all their names. One row per core: a pictogram (green: nothing missing, red: the count of missing
-  files; the boot menu's pictogram colours), the core's name and its `.cor` path (`/SD/cores/<file>`); `, no folder` and the name muted when it has
-  none. The foot: `Missing: <role>: <first name>` for every missing row of the selected core, then (review S4) a row with all its names (`a, b or c`)
+  files; the boot menu's pictogram colours), the core's name and its `.cor` file, the medium before it only when it is not SD (D15); `, no folder` and the
+  name muted when it has none. `1-11 of 20` on the intro line when the list is longer than the page; read at every entry (D15). The foot: `Missing: <role>: <first name>` for every missing row of the selected core, then (review S4) a row with all its names (`a, b or c`)
   and `(+N more names)` after a row that shows one, while the text stays in the two lines of the foot (`cm_miss_text`, a budget the screen measures,
   `wz_foot_chars`; the label is cut at two lines), and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and
   ROMs page (ESC stops it; the note then says `Stopped with ESC: n of m cores are listed.`).
@@ -319,3 +349,18 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - D19, the fallback start and `Seen EDID`: `load(false)` parses the `.cfg` once more for that key only. Measured (one run, `CA_UNITS="hostlayer
     set_fallback_wipe" tests/coreapp/run.sh`): `fallback, a picture question answered:` / `Seen EDID=11111111/50 22222222/60 33333333/50` /
     `System Mode=NTSC`; `test_hostlayer: 66 checks, 0 failed`; control `set_fallback_wipe`: `fails as it must (9 check(s) red)`.
+  - D10-D18, the review's findings 1-13 (`host_core_wiz.cc` pages, keys, results; `hostui.cc` the panel; `wizard.cc` the keys `rows` and the folder
+    step's `yes` / `no`; `wizardFlow.toml` the texts; `host_core_rows.cc` the F8 row). Measured: `test_wizard: PASS (0 failed)` (the built-in flow's
+    title `System Mode`, the folder step's choices, page 5's rows; an info step's `rows` kept line by line; a folder step without `no` refused:
+    `the folders step needs yes and no`); `gen_wizflow: wizflow_default.inc is host/app/wizardFlow.toml`; `pages_lint: 9 overlay panels, all page
+    changes through TrxPage`; `check_d24` rc 0; `test_hostcore: 1505 passed, 0 failed`; render bench `render bench: 2700 checks, 0 failed` (the golden
+    row and the F8 dumps with `Setup=open`), its flash controls red as they must (rc 0).
+  - Pictures (menusim, tree `_wiz`, `--edid edid60.bin --first-start`, 480p and 720p, `r3_*` in the session's scratch folder): page 1; System Mode; the
+    folder page with both choices (each selected); the ROM page at the top (`1-11 of 20` at 720p, `1-10 of 20` at 480p) and with the C128 selected; LEFT
+    and RETURN back to it (the cursor stays on the C128); page 5 in rows; the Done page after PAL-60 and the folders (`PAL-60 set (1 core takes it, 1
+    keeps its own)`, `made for 2 cores`) and after leaving both (`nothing changed` twice); F8 with the row `Setup` `open` and RETURN on it; the 50 Hz
+    EDID (`Setup 2/5 - Core folders`). Figure 3-2 made again from the 720p ROM picture. A file copied in meanwhile is not shown in a picture: the
+    simulator's tree cannot change during a run (the re-read is `enter()`, `read_roms` at every entry).
+  - RAM: `WizMem` grows by the results (12 x 74 bytes) and `WzStep` by one pointer; the page's view by about 0.2 KB per draw (the second column
+    72 bytes, its tone, the position); the panel has one label more (12 rows of 8 objects and 8 more).
+  - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, the whole suites.

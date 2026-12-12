@@ -6,6 +6,7 @@
 #include "corefolder.h"
 #include "listwin.h"
 #include "hostshare.h"
+#include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,7 +25,8 @@ int g_npic;
 bool g_pic_read;
 int g_pic_sel;                                 // 0 yes, 1 no
 int g_nfold;
-bool g_roms_read, g_roms_stopped;
+int g_fold_sel;                                // 0 make the missing folders, 1 leave them
+bool g_roms_stopped;
 int g_rom_sel, g_rom_first, g_rom_rows = 8;
 
 // the picture step: the cores whose record has the setting, their store and the value in force for them
@@ -36,6 +38,13 @@ struct PicCore {
     char now[24];
 };
 
+// What a step did in this run (D13): the last page lists it, one row per step that can change something.
+struct WzRes {
+    char what[72];                             // "PAL-60 set (2 cores take it)", "made for 2 cores", "nothing changed"
+    uint8_t tone;                              // HcTone; HCT_NONE: the step was not passed yet
+    bool acted;                                // a change was made: a later "leave" on the same step does not take it back
+};
+
 // Everything big the wizard holds, one block of the heap while it is open (RAM, coordinator brief 2026-12-12).
 struct WizMem {
     WzFlow flow;
@@ -43,6 +52,7 @@ struct WizMem {
     PicCore pic[WZ_CORES];
     bool fold_missing[WZ_CORES];               // the folder step: the cores without their folders
     CmRomList roms;                            // the ROM step
+    WzRes res[WZ_STEPS];                       // per step of the flow
 };
 WizMem *g_m;
 
@@ -56,6 +66,23 @@ void log_line(const char *s)
 }
 
 const WzStep &step(void) { return g_m->flow.step[g_show[g_pos]]; }
+WzRes &result(void) { return g_m->res[g_show[g_pos]]; }
+
+// D13: what the step in view did; `acted` a change. A step that changed something keeps that line when it is passed again without a change.
+void record(bool acted, uint8_t tone, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+void record(bool acted, uint8_t tone, const char *fmt, ...)
+{
+    WzRes &r = result();
+    if (!acted && r.acted) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(r.what, sizeof(r.what), fmt, ap);
+    va_end(ap);
+    r.tone = tone;
+    r.acted = r.acted || acted;
+}
 
 // The progress of a scan step through the environment (the screen draws the note); true: ESC.
 struct ProgressCm : CmFs {
@@ -123,6 +150,7 @@ void read_picture(void)
 void read_folders(void)
 {
     g_nfold = 0;
+    g_fold_sel = 0;                            // the cursor starts on the change
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH];
         wz_core_path(g_m->cores[i], path, sizeof(path));
@@ -131,12 +159,15 @@ void read_folders(void)
     }
 }
 
+// D15: read at every entry, so a file copied in meanwhile (FTP) shows; the cursor stays on its row
 void read_roms(void)
 {
     ProgressCm pc(*g_env.cm);
     g_roms_stopped = !cm_rom_list(pc, &g_m->roms);
-    g_roms_read = true;
-    g_rom_sel = g_rom_first = 0;
+    if (g_rom_sel >= g_m->roms.n) {
+        g_rom_sel = g_m->roms.n > 0 ? g_m->roms.n - 1 : 0;
+    }
+    listwin_fix(g_rom_sel, g_m->roms.n, g_rom_rows, &g_rom_first);
     if (g_roms_stopped) {                       // review nit: a list cut by ESC says so
         snprintf(g_note, sizeof(g_note), "Stopped with ESC: %d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
         g_note_tone = HCT_WARN;
@@ -170,9 +201,7 @@ void enter(void)
         read_folders();
         break;
     case WZT_ROMS:
-        if (!g_roms_read) {
-            read_roms();
-        }
+        read_roms();
         break;
     }
     changed();
@@ -183,19 +212,14 @@ void enter(void)
 void apply_picture(void)
 {
     const WzStep &s = step();
-    if (!g_npic) {
-        return;
-    }
-    if (g_pic_sel != 0) {
-        snprintf(g_note, sizeof(g_note), "Nothing changed: the cores keep their %s.", s.setting);
-        g_note_tone = HCT_MUTED;
+    if (!g_npic || g_pic_sel != 0) {
+        record(false, HCT_MUTED, "nothing changed");
         return;
     }
     const HostShare *h = hostshare_find(s.setting);
     const char *lab = hostshare_host(h, s.value);
     if (!lab || !g_env.host_set || !g_env.host_set(h->section, h->item, lab)) {
-        snprintf(g_note, sizeof(g_note), "Not written: this host keeps no %s %s for the cores.", s.setting, s.value);
-        g_note_tone = HCT_BAD;
+        record(false, HCT_BAD, "not written: this host keeps no %s %s for the cores", s.setting, s.value);
         return;
     }
     int take = 0, keep = 0;
@@ -212,18 +236,18 @@ void apply_picture(void)
     snprintf(l, sizeof(l), "[host] setup: host.cfg [%s] %s = %s (%s %s for %d cores, %d keep their own)", h->section, h->item, lab, s.setting, s.value, take, keep);
     log_line(l);
     if (keep) {
-        snprintf(g_note, sizeof(g_note), "%s %s set: %d core%s take%s it, %d keep%s its own (F1, RIGHT: safe start).", s.setting, s.value, take, take == 1 ? "" : "s",
-                 take == 1 ? "s" : "", keep, keep == 1 ? "s" : "");
+        record(true, HCT_OK, "%s set (%d core%s take%s it, %d keep%s %s own)", s.value, take, take == 1 ? "" : "s", take == 1 ? "s" : "", keep, keep == 1 ? "s" : "",
+               keep == 1 ? "its" : "their");
     } else {
-        snprintf(g_note, sizeof(g_note), "%s %s set: %d core%s take%s it at the next start.", s.setting, s.value, take, take == 1 ? "" : "s", take == 1 ? "s" : "");
+        record(true, HCT_OK, "%s set (%d core%s take%s it)", s.value, take, take == 1 ? "" : "s", take == 1 ? "s" : "");
     }
-    g_note_tone = HCT_OK;
 }
 
-// RETURN on the folder step: the missing folders are made.
+// RETURN on the folder step (D11): the missing folders are made when the cursor is on that choice.
 void apply_folders(void)
 {
-    if (!g_nfold) {
+    if (!g_nfold || g_fold_sel != 0) {
+        record(false, HCT_MUTED, "nothing changed");
         return;
     }
     int made = 0, bad = 0;
@@ -243,19 +267,19 @@ void apply_folders(void)
             snprintf(first_bad, sizeof(first_bad), "%s", failed);
         }
     }
-    g_roms_read = false;                       // the ROM step reads the folders again
     if (bad) {
-        snprintf(g_note, sizeof(g_note), "Folders made for %d of %d cores; cannot make %s.", made, made + bad, first_bad);
-        g_note_tone = HCT_BAD;
+        record(made > 0, HCT_BAD, "made for %d of %d cores; cannot make %s", made, made + bad, first_bad);
     } else {
-        snprintf(g_note, sizeof(g_note), "Folders made for %d core%s.", made, made == 1 ? "" : "s");
-        g_note_tone = HCT_OK;
+        record(true, HCT_OK, "made for %d core%s", made, made == 1 ? "" : "s");
     }
 }
 
+// D13: a page's note is its own: it is cleared when the page is left
 void go(int pos)
 {
     g_pos = pos;
+    g_note[0] = 0;
+    g_note_tone = HCT_NONE;
     enter();
 }
 
@@ -288,8 +312,6 @@ void hc_wiz_open(void)
             char l[200];
             snprintf(l, sizeof(l), "[host] wizardFlow.toml %s; the built-in steps run", why);
             log_line(l);
-            snprintf(g_note, sizeof(g_note), "wizardFlow.toml: %s. The built-in steps run.", why);
-            g_note_tone = HCT_WARN;
         }
         wz_flow_default(&g_m->flow);
     }
@@ -301,11 +323,16 @@ void hc_wiz_open(void)
             g_show[g_nshow++] = i;
         }
     }
-    g_pic_read = g_roms_read = false;
+    g_pic_read = false;
     g_npic = g_nfold = 0;
+    g_rom_sel = g_rom_first = 0;
     g_open = g_nshow > 0 && g_env.cm && g_env.fo;
     if (g_open) {
         go(0);
+        if (fr != WZF_FILE && fr != WZF_NONE) {                // page 1's note (after go: the note of a page is cleared when it is entered)
+            snprintf(g_note, sizeof(g_note), "wizardFlow.toml: %s. The built-in steps run.", why);
+            g_note_tone = HCT_WARN;
+        }
     } else {
         free(g_m);
         g_m = 0;
@@ -336,13 +363,10 @@ void hc_wiz_key(int act)
         return;
     case HCA_WIZ_BACK:
         if (g_pos > 0) {
-            g_note[0] = 0;
             go(g_pos - 1);
         }
         return;
     case HCA_WIZ_NEXT:
-        g_note[0] = 0;
-        g_note_tone = HCT_NONE;
         if (s.type == WZT_PICTURE) {
             apply_picture();
         } else if (s.type == WZT_FOLDERS) {
@@ -358,6 +382,8 @@ void hc_wiz_key(int act)
     case HCA_CURSOR_DOWN:
         if (s.type == WZT_PICTURE && g_npic) {
             g_pic_sel = act == HCA_CURSOR_UP ? 0 : 1;
+        } else if (s.type == WZT_FOLDERS && g_nfold) {
+            g_fold_sel = act == HCA_CURSOR_UP ? 0 : 1;
         } else if (s.type == WZT_ROMS && g_m->roms.n) {
             g_rom_sel = act == HCA_CURSOR_UP ? (g_rom_sel > 0 ? g_rom_sel - 1 : 0) : (g_rom_sel + 1 < g_m->roms.n ? g_rom_sel + 1 : g_rom_sel);
             listwin_fix(g_rom_sel, g_m->roms.n, g_rom_rows, &g_rom_first);
@@ -374,6 +400,63 @@ void hc_wiz_key(int act)
     }
 }
 
+// The two choices of a step (picture, folders) as the last rows of the page: the change (yes) and leaving it (no); `sel` 0 or 1.
+static void choices(HcWizView *v, int *n, const WzStep &s, int sel)
+{
+    HcWizRow &y = v->row[(*n)++];
+    snprintf(y.a, sizeof(y.a), "%s", s.yes);
+    y.sel = sel == 0;
+    y.tone = HCT_INK;
+    HcWizRow &no = v->row[(*n)++];
+    snprintf(no.a, sizeof(no.a), "%s", s.no);
+    no.sel = sel == 1;
+    no.tone = HCT_INK;
+    v->cursor = true;
+}
+
+// An info step's rows ("left | right", D17) and, on the last page, what the run changed (D13): one row per step that can change something.
+static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
+{
+    int n = 0;
+    for (const char *p = s.rows; *p && n < rows;) {
+        const char *e = strchr(p, '\n');
+        const int len = e ? (int)(e - p) : (int)strlen(p);
+        const char *bar = (const char *)memchr(p, '|', (size_t)len);
+        HcWizRow &r = v->row[n++];
+        int la = bar ? (int)(bar - p) : len;
+        while (la > 0 && p[la - 1] == ' ') {
+            la--;
+        }
+        snprintf(r.a, sizeof(r.a), "%.*s", la, p);
+        if (bar) {
+            const char *b = bar + 1;
+            while (*b == ' ') {
+                b++;
+            }
+            snprintf(r.b, sizeof(r.b), "%.*s", (int)(p + len - b), b);
+        }
+        r.tone = HCT_HOST;
+        p = e ? e + 1 : p + len;
+    }
+    if (last) {
+        for (int i = 0; i < g_nshow && n < rows; i++) {
+            const WzStep &st = g_m->flow.step[g_show[i]];
+            if (st.type != WZT_PICTURE && st.type != WZT_FOLDERS) {
+                continue;
+            }
+            const WzRes &res = g_m->res[g_show[i]];
+            HcWizRow &r = v->row[n++];
+            snprintf(r.a, sizeof(r.a), "%s", st.title);
+            snprintf(r.b, sizeof(r.b), "%s", res.tone != HCT_NONE ? res.what : "nothing changed");
+            r.tone = HCT_INK;
+            r.tone_b = res.tone != HCT_NONE ? res.tone : HCT_MUTED;
+        }
+    }
+    v->nrows = n;
+    v->total = n;
+    v->split = 30;                                              // short names on the left (a key, a step), the sentence on the right
+}
+
 void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
 {
     memset(v, 0, sizeof(*v));
@@ -387,9 +470,8 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
     v->text = s.text;
     snprintf(v->note, sizeof(v->note), "%s", g_note);
     v->note_tone = g_note_tone;
-    char k_sel[16], k_next[16], k_back[16], k_end[16], k_pd[16], k_pu[16];
-    hc_key_name(HCX_WIZARD, HCA_CURSOR_UP, k_sel, sizeof(k_sel));
-    char k_dn[16];
+    char k_up[16], k_dn[16], k_next[16], k_back[16], k_end[16], k_pd[16], k_pu[16];
+    hc_key_name(HCX_WIZARD, HCA_CURSOR_UP, k_up, sizeof(k_up));
     hc_key_name(HCX_WIZARD, HCA_CURSOR_DOWN, k_dn, sizeof(k_dn));
     hc_key_name(HCX_WIZARD, HCA_WIZ_NEXT, k_next, sizeof(k_next));
     hc_key_name(HCX_WIZARD, HCA_WIZ_BACK, k_back, sizeof(k_back));
@@ -397,8 +479,12 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
     hc_key_name(HCX_WIZARD, HCA_LIST_PAGE_DOWN, k_pd, sizeof(k_pd));
     hc_key_name(HCX_WIZARD, HCA_LIST_PAGE_UP, k_pu, sizeof(k_pu));
     const bool last = g_pos + 1 >= g_nshow;
-    char sel[48] = "", page[48] = "", back[32] = "";
+    bool acts = false;                                          // D12: RETURN makes the change of the selected choice
+    char sel[48] = "", page[48] = "";
     switch (s.type) {
+    case WZT_INFO:
+        info_rows(v, rows, s, last);
+        break;
     case WZT_PICTURE: {
         int n = 0;
         if (!g_npic) {
@@ -421,18 +507,9 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         }
         if (g_npic) {
             n++;                                                   // a blank row between the cores and the choices
-            HcWizRow &y = v->row[n++];
-            snprintf(y.a, sizeof(y.a), "%s", s.yes);
-            y.sel = g_pic_sel == 0;
-            y.tone = HCT_INK;
-            HcWizRow &no = v->row[n++];
-            snprintf(no.a, sizeof(no.a), "%s", s.no);
-            no.sel = g_pic_sel == 1;
-            no.tone = HCT_INK;
-            v->cursor = true;
-            snprintf(v->foot1, sizeof(v->foot1), "The host keeps it for every core; a core with its own %s keeps that (F1, RIGHT: safe start runs the host's).", s.setting);
-            v->foot1_tone = HCT_MUTED;
-            snprintf(sel, sizeof(sel), "%s/%s choose    ", k_sel, k_dn);
+            choices(v, &n, s, g_pic_sel);
+            acts = g_pic_sel == 0;
+            snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
         }
         v->nrows = n;
         v->total = n;
@@ -449,9 +526,14 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         if (!corefolder_dir(ex, dir, sizeof(dir))) {
             snprintf(dir, sizeof(dir), "/SD/cores/%s", stem);
         }
-        struct { const char *b; } lab[6] = { { "the core" }, { "its folder" }, { "its settings" }, { "its ROM files" }, { "its saves" }, { "its configs" } };
-        for (int i = 0; i < 6 && i < rows; i++) {
-            HcWizRow &r = v->row[i];
+        // D11: the two choices only when a core misses its folders; they keep their rows, the layout gives way (a blank row first, then its last rows)
+        const int need = g_nfold ? 2 : 0;
+        const int blank = g_nfold && rows >= 6 + 3 ? 1 : 0;
+        const int layout = rows - need - blank < 6 ? (rows - need - blank > 0 ? rows - need - blank : 0) : 6;
+        static const char *const lab[6] = { "the core", "its folder", "its settings", "its ROM files", "its saves", "its configs" };
+        int n = 0;
+        for (int i = 0; i < layout; i++) {
+            HcWizRow &r = v->row[n++];
             switch (i) {
             case 0: snprintf(r.a, sizeof(r.a), "%s", ex); break;
             case 1: snprintf(r.a, sizeof(r.a), "%s/", dir); break;
@@ -460,11 +542,17 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
             case 4: snprintf(r.a, sizeof(r.a), "    saves/"); break;
             default: snprintf(r.a, sizeof(r.a), "    configs/"); break;
             }
-            snprintf(r.b, sizeof(r.b), "%s", lab[i].b);
+            snprintf(r.b, sizeof(r.b), "%s", lab[i]);
             r.tone = i < 2 ? HCT_HOST : HCT_INK;
-            v->nrows = i + 1;
         }
-        v->total = v->nrows;
+        if (g_nfold) {
+            n += blank;
+            choices(v, &n, s, g_fold_sel);
+            acts = g_fold_sel == 0;
+            snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
+        }
+        v->nrows = n;
+        v->total = n;
         if (!g_ncores) {
             snprintf(v->foot1, sizeof(v->foot1), "No .cor found in cores/ of a medium.");
             v->foot1_tone = HCT_MUTED;
@@ -474,7 +562,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         } else {
             // review S4: the cores without folders while they fit the two foot lines, then how many more
             const int budget = foot_chars > 0 && foot_chars < (int)sizeof(v->foot1) ? foot_chars : (int)sizeof(v->foot1) - 1;
-            int o = snprintf(v->foot1, sizeof(v->foot1), "No folders yet (%s makes them): ", k_next);
+            int o = snprintf(v->foot1, sizeof(v->foot1), "No folders yet: ");
             int listed = 0;
             for (int i = 0; i < g_ncores; i++) {
                 if (!g_m->fold_missing[i]) {
@@ -485,8 +573,8 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
                 if (left) {
                     snprintf(more, sizeof(more), " and %d more", left);
                 }
-                const int need = (listed ? 2 : 0) + (int)strlen(g_m->cores[i].file);
-                if (listed && o + need + (int)strlen(more) > budget) {
+                const int need_c = (listed ? 2 : 0) + (int)strlen(g_m->cores[i].file);
+                if (listed && o + need_c + (int)strlen(more) > budget) {
                     snprintf(v->foot1 + o, sizeof(v->foot1) - o, " and %d more", g_nfold - listed);
                     break;
                 }
@@ -504,25 +592,25 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         listwin_fix(g_rom_sel, g_m->roms.n, rows, &g_rom_first);
         v->first = g_rom_first;
         v->total = g_m->roms.n;
+        v->counted = true;
         v->cursor = g_m->roms.n > 0;
         for (int i = 0; i < rows && g_rom_first + i < g_m->roms.n; i++) {
             const CmRomCore &c = g_m->roms.core[g_rom_first + i];
             HcWizRow &r = v->row[i];
-            core_label(c.name, c.file, r.a, sizeof(r.a));                  // review nit: the core's name first, its path second
+            core_label(c.name, c.file, r.a, sizeof(r.a));                  // review nit: the core's name first, its file second
             r.sel = g_rom_first + i == g_rom_sel;
-            r.tone = HCT_INK;
-            if (!c.folder) {
-                snprintf(r.b, sizeof(r.b), "/%s/cores/%s, no folder", c.medium, c.file);
-                r.tone = HCT_MUTED;
-                r.pic = c.need ? HCW_PIC_BAD : HCW_PIC_OK;
-            } else {
-                snprintf(r.b, sizeof(r.b), "/%s/cores/%s", c.medium, c.file);
-                r.pic = c.have < c.need ? HCW_PIC_BAD : HCW_PIC_OK;
-            }
+            r.tone = c.folder ? HCT_INK : HCT_MUTED;
+            // D15: the file; its medium only when it is not the SD card (the foot has the whole path)
+            const bool sd = !strcasecmp(c.medium, "SD");
+            snprintf(r.b, sizeof(r.b), "%s%s%s%s", sd ? "" : c.medium, sd ? "" : " ", c.file, c.folder ? "" : ", no folder");
+            r.pic = c.folder ? (c.have < c.need ? HCW_PIC_BAD : HCW_PIC_OK) : (c.need ? HCW_PIC_BAD : HCW_PIC_OK);
             if (r.pic == HCW_PIC_BAD) {
                 snprintf(r.cnt, sizeof(r.cnt), "%d", c.need - c.have);
             }
             v->nrows = i + 1;
+        }
+        if (g_m->roms.n > rows) {                                      // D15, R5: the position of the window
+            snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_rom_first + 1, g_rom_first + v->nrows, g_m->roms.n);
         }
         if (g_m->roms.n) {
             const CmRomCore &c = g_m->roms.core[g_rom_sel];
@@ -542,7 +630,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
                 v->foot1_tone = HCT_OK;
             }
             snprintf(v->foot2, sizeof(v->foot2), "Folder: /%s/cores/%s/roms/", c.medium, base);
-            snprintf(sel, sizeof(sel), "%s/%s select    ", k_sel, k_dn);
+            snprintf(sel, sizeof(sel), "%s/%s select    ", k_up, k_dn);
             if (g_m->roms.n > rows) {
                 snprintf(page, sizeof(page), "%s/%s page    ", k_pd, k_pu);
             }
@@ -558,8 +646,15 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
     default:
         break;
     }
+    // D12: RETURN names what it does with the selected choice; D16: the way back in only on page 1 and the last page; on the last page RETURN ends, so no ESC entry
+    const char *ret = last ? (acts ? "apply and end" : "ends") : (acts ? "apply and next" : "next");
+    char back[32] = "";
     if (g_pos > 0) {
-        snprintf(back, sizeof(back), "%s back    ", k_back);
+        snprintf(back, sizeof(back), last ? "    %s back" : "%s back    ", k_back);
     }
-    snprintf(v->keys, sizeof(v->keys), "%s%s%s %s    %s%s ends - F8 > Setup starts it again", sel, page, k_next, last ? "ends" : "next", back, k_end);
+    if (last) {
+        snprintf(v->keys, sizeof(v->keys), "%s%s%s %s - F8 > Setup starts it again%s", sel, page, k_next, ret, back);
+    } else {
+        snprintf(v->keys, sizeof(v->keys), "%s%s%s %s    %s%s ends%s", sel, page, k_next, ret, back, k_end, g_pos == 0 ? " - F8 > Setup starts it again" : "");
+    }
 }

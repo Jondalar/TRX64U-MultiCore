@@ -25,29 +25,33 @@ void hc_wiz_open(void);                    // reads the flow (the file, else the
 void hc_wiz_close(void);                   // ... and freed here
 bool hc_wiz_is_open(void);
 uint32_t hc_wiz_rev(void);                 // moves with every change of what the page shows
-void hc_wiz_key(int act);                  // HCA_WIZ_NEXT (RETURN), HCA_WIZ_BACK (LEFT), HCA_BACK (ESC ends), the cursor and page intents
+void hc_wiz_key(int act);                  // HCA_WIZ_NEXT (RETURN: what the selected choice says, then the next page), HCA_WIZ_BACK (LEFT), HCA_BACK (ESC ends), the cursor and page intents
 
 #define HC_WIZ_ROWS 12                     // the most a page shows (720p: 11 under a text of two lines); each is 8 LVGL objects of the panel
 enum { HCW_PIC_NONE = 0, HCW_PIC_OK, HCW_PIC_BAD };
 struct HcWizRow {
     char a[72];                            // the row's text
-    char b[56];                            // its second column ("" none)
+    char b[72];                            // its second column ("" none)
     char cnt[6];                           // the ROM step: the missing count in the pictogram
     uint8_t pic;                           // HCW_PIC_*
     uint8_t tone;                          // HcTone of `a`
+    uint8_t tone_b;                        // HcTone of `b` (HCT_NONE: muted)
     bool sel;                              // the cursor is on it
 };
 struct HcWizView {
-    char title[80];                        // "Setup 2/6 - Picture"
+    char title[80];                        // "Setup 2/6 - System Mode"
     const char *text;                      // the step's lines ('\n' between them)
     int nrows;                             // rows filled (at most the `rows` asked for)
     HcWizRow row[HC_WIZ_ROWS];
+    int split;                             // where the second column starts, in percent of the panel's width (0: 52)
     int first, total;                      // the list's window: its first row, the rows the list has
-    bool cursor;                           // the page has a cursor (ROMs, the picture's choices)
+    bool counted;                          // the list shows its position when it is longer than the page (the ROM step): the screen keeps room for it beside the text
+    char pos[24];                          // "1-11 of 17" when the list is longer than the page ("" otherwise)
+    bool cursor;                           // the page has a cursor (ROMs, the choices of the picture and the folder step)
     char foot1[CM_MISS + 16];              // the ROM step: what the selected core misses; the folder step: the cores without folders (both within foot_chars)
     uint8_t foot1_tone;
     char foot2[CM_PATH + 16];              // the ROM step: its roms/ folder
-    char note[160];                        // what the step before did, or why the built-in flow runs
+    char note[160];                        // this page's own: why the built-in flow runs, a scan stopped with ESC (what a step did is on the last page)
     uint8_t note_tone;
     char keys[200];                        // the legend of the page
 };

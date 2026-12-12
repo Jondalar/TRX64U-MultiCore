@@ -2,8 +2,10 @@
 # host/app/lib/wizflow_default.inc of it). A copy in /Flash/trx/wizardFlow.toml replaces it; the host reads that file each time the wizard opens.
 #
 # [[step]]   one page. type: "info" (text only), "picture", "folders", "roms". title: the page title after "Setup n/N - ".
-#            text: the lines of the page, one string per line ("" is an empty line). The picture step also names the setting it offers
-#            (setting, value) and its two choices (yes, no). Keys the host does not know are skipped.
+#            text: the lines of the page, one string per line ("" is an empty line). rows (an info step): one row per string, "left | right",
+#            shown in two columns under the text. The picture step also names the setting it offers (setting, value); the picture and the
+#            folders step name their two choices (yes: the change, the cursor starts there; no: nothing changes). The last page lists what
+#            the run changed. Keys the host does not know are skipped.
 
 [[step]]
 type = "info"
@@ -11,28 +13,31 @@ title = "Welcome"
 text = [
   "This setup shows how the host is laid out and checks what the cores need.",
   "",
-  "The next pages cover the picture, the core folders, the ROMs, the boot",
-  "menu and the configs. Nothing changes until you press RETURN on a page",
-  "that asks.",
+  "The next pages cover System Mode (when your screen has no 50 Hz mode),",
+  "the core folders, the ROMs, the boot menu and the configs.",
+  "Nothing changes until you pick a change on a page and press RETURN.",
 ]
 
 [[step]]
 type = "picture"
-title = "Picture"
+title = "System Mode"
 setting = "System Mode"
 value = "PAL-60"
-yes = "Set System Mode to PAL-60 for the cores"
+yes = "Set System Mode to PAL-60"
 no = "Leave System Mode as it is"
 text = [
   "Your screen names no 50 Hz mode. A core in PAL runs at 50 Hz, so the",
   "screen can stay black when that core starts.",
   "PAL-60 runs the same machine at 60 Hz. The host keeps it as the default",
-  "of every core below; a core's own saved value stays.",
+  "of every core below. A core marked (its own) keeps its saved value: start",
+  "it once from F1 with RIGHT > Boot safe graphics mode and set it there.",
 ]
 
 [[step]]
 type = "folders"
 title = "Core folders"
+yes = "Make the missing folders"
+no = "Leave them as they are"
 text = [
   "Each core has one folder beside its .cor file:",
   "roms/ holds the ROM files of the core, saves/ its saves and snapshots,",
@@ -43,27 +48,27 @@ text = [
 type = "roms"
 title = "ROMs"
 text = [
-  "Green: the core has every ROM it needs. Red: files are missing.",
-  "Put a missing file into the folder in the foot. Any of the names works.",
+  "Green: every ROM file is there. Red: the number of missing files.",
+  "Copy a missing file to the folder below, by any of its names.",
 ]
 
 [[step]]
 type = "info"
 title = "Boot menu and configs"
 text = [
-  "F1 is the boot menu: RETURN starts a core, RIGHT opens its configs.",
   "A config is a saved set of a core's settings; one can start with the core.",
-  "F3 adds a .cor to the menu (A), F5 orders the entries and sets the auto core.",
-  "F8 > Boot behaviour: Auto starts the auto core at power-on, Last the core",
-  "started last, Menu always shows this menu. Hold C= at power-on for the menu.",
+]
+rows = [
+  "F1 Boot menu | RETURN starts a core, RIGHT opens its configs",
+  "F3 File Browser | A on a .cor adds it to the boot menu",
+  "F5 Edit menu | orders the entries; A sets the auto core",
+  "F8 Settings | Boot behaviour: Auto, Last or Menu at power-on",
+  "C= at power-on | shows this menu, whatever Boot behaviour says",
 ]
 
 [[step]]
 type = "info"
 title = "Done"
 text = [
-  "The setup is done.",
-  "",
-  "F8 > Setup starts it again at any time.",
-  "The manual explains each page: chapter 3 (first start) and chapter 8 (F8).",
+  "The setup is done. What this run changed:",
 ]

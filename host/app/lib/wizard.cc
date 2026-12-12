@@ -209,7 +209,7 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
                 }
                 cur = &out->step[out->n++];
                 cur->type = 0xFF;
-                cur->title = cur->text = cur->setting = cur->value = cur->yes = cur->no = "";
+                cur->title = cur->text = cur->rows = cur->setting = cur->value = cur->yes = cur->no = "";
                 while (p < r.end && *p != '\n') {
                     p++;
                 }
@@ -238,7 +238,7 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
         if (!cur) {
             continue;                                           // a key before the first step (a version, a note): nothing the host uses
         }
-        const char **dst = !strcmp(key, "title") ? &cur->title : !strcmp(key, "text") ? &cur->text : !strcmp(key, "setting") ? &cur->setting
+        const char **dst = !strcmp(key, "title") ? &cur->title : !strcmp(key, "text") ? &cur->text : !strcmp(key, "rows") ? &cur->rows : !strcmp(key, "setting") ? &cur->setting
                          : !strcmp(key, "value") ? &cur->value : !strcmp(key, "yes") ? &cur->yes : !strcmp(key, "no") ? &cur->no : 0;
         if (!strcmp(key, "type")) {
             static const char *const types[] = { "info", "picture", "folders", "roms" };
@@ -257,9 +257,10 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
                 ok = r.fail(m);
             }
         } else if (dst) {
-            if (dst != &cur->text && (lines != 1 || strlen(val) > WZ_LINE || strchr(val, '\n'))) {
+            const bool multi = dst == &cur->text || dst == &cur->rows;
+            if (!multi && (lines != 1 || strlen(val) > WZ_LINE || strchr(val, '\n'))) {
                 ok = r.fail("this key takes one string of one line");
-            } else if (dst == &cur->text && !fits_page(val)) {
+            } else if (multi && !fits_page(val)) {
                 char m[80];
                 snprintf(m, sizeof(m), "more text than a page holds (%d lines of %d characters)", WZ_LINES, WZ_LINE);
                 ok = r.fail(m);
@@ -277,6 +278,8 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
             snprintf(m, sizeof(m), "step %d has no title", i + 1);
         } else if (s.type == WZT_PICTURE && (!s.setting[0] || !s.value[0] || !s.yes[0] || !s.no[0])) {
             snprintf(m, sizeof(m), "the picture step needs setting, value, yes and no");
+        } else if (s.type == WZT_FOLDERS && (!s.yes[0] || !s.no[0])) {
+            snprintf(m, sizeof(m), "the folders step needs yes and no");
         } else {
             continue;
         }

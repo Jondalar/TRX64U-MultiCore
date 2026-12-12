@@ -35,7 +35,7 @@ The host applies every change at once. The note shows the result in the place of
 | `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
 | `Cores and ROMs` | `open` | none | 8.7 |
-| `Setup` | `start` | none | 8.11 |
+| `Setup` | `open` | none | 8.11 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
 8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own

@@ -22,8 +22,9 @@ struct WzStep {
     uint8_t type;                                   // WzType
     const char *title;                              // the page title after "Setup n/N - "
     const char *text;                               // the lines, joined by '\n' ("" none)
+    const char *rows;                               // an info step: its rows, joined by '\n', each "left | right" (the page's two columns; "" none)
     const char *setting, *value;                    // the picture step: the core setting it offers and the value it writes
-    const char *yes, *no;                           // the picture step: its two choices
+    const char *yes, *no;                           // the picture step and the folder step: their two choices (yes acts, no leaves everything as it is)
 };
 
 struct WzFlow {
@@ -33,9 +34,10 @@ struct WzFlow {
     int used;
 };
 
-// Reads a flow: [[step]] tables with type, title, text (an array of strings, a line each) and the picture step's setting, value, yes, no. Keys it does not know are
-// skipped; a UTF-8 byte order mark is skipped. text holds at most WZ_LINES lines of WZ_LINE characters (a "\n" escape starts a line too); every other key one
-// string of one line; a step one type. False and why ("line 7: type \"x\" is not a step") when the file does not parse or a step is incomplete; *out is then empty.
+// Reads a flow: [[step]] tables with type, title, text (an array of strings, a line each), rows (the same, one row each), the picture step's setting, value,
+// yes, no and the folder step's yes, no. Keys it does not know are skipped; a UTF-8 byte order mark is skipped. text and rows hold at most WZ_LINES lines of
+// WZ_LINE characters (a "\n" escape starts a line too); every other key one string of one line; a step one type. False and why ("line 7: type \"x\" is not a
+// step") when the file does not parse or a step is incomplete; *out is then empty.
 bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen);
 // The built-in flow (host/app/wizardFlow.toml, compiled in as wizflow_default.inc).
 void wz_flow_default(WzFlow *out);

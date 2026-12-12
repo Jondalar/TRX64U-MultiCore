@@ -39,29 +39,31 @@ wizard at any time (8.11). A `host.cfg` that cannot be read shows no wizard by i
 | Step | What it shows and does |
 |---|---|
 | Welcome | What the setup covers |
-| Picture | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60 for the cores` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu; the change is stored at once (4.11.5: the safe start itself stores nothing) |
-| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder, as many as its two lines hold, then `and <n> more`. **RETURN** makes their folders (what exists stays); the next page's note says for how many cores |
-| ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. A scan stopped with **ESC** says so in the note |
-| Boot menu and configs | What F1, RIGHT (configs), F3, F5 and the boot behaviour do |
-| Done | How to start the wizard again |
+| System Mode | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu; the change is stored at once (4.11.5: the safe start itself stores nothing) |
+| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder, as many as its two lines hold, then `and <n> more`. Then two choices: `Make the missing folders` makes their folders (what exists stays), `Leave them as they are` changes nothing. Without a missing folder there are no choices |
+| ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **ESC** says so in the note |
+| Boot menu and configs | What a config is; one row each for F1, F3, F5, F8 and C= at power-on |
+| Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed` |
 
 ![The ROM step of the setup wizard: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
 
 *Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.
-The note is the folder step's: it made the folders of two cores.*
+`1-11 of 20`: the first eleven of the twenty cores are on the page.*
 
 3.2.6 Keys of the wizard (the key bar shows them):
 
 | Key | Action |
 |---|---|
-| **RETURN** | Next page; on the picture page and the folder page it does what the page offers first. On the last page it ends the wizard |
+| **RETURN** | Next page; on a page with two choices (System Mode, Core folders) it first does what the selected choice says. The key bar names it: `RETURN apply and next` on the change, `RETURN next` on leaving it. On the last page it ends the wizard (`RETURN ends - F8 > Setup starts it again`) |
 | **LEFT** | Previous page (not on page 1) |
-| **UP**, **DOWN** | Move the cursor (picture page: the two choices; ROM page: the cores) |
+| **UP**, **DOWN** | Move the cursor (System Mode and Core folders: the two choices; ROM page: the cores) |
 | **+**, **-** | Page the ROM list |
-| **ESC**, **RUN/STOP** | End the wizard on any page |
+| **ESC**, **RUN/STOP** | End the wizard on any page. The key bar shows `ESC ends - F8 > Setup starts it again` on page 1 and `ESC ends` on the pages after it |
 
 3.2.7 The steps are data: the host has them built in, and a file `/Flash/trx/wizardFlow.toml` replaces them. The host reads that file each
-time the wizard opens. A file that does not parse runs the built-in steps; the note of page 1 names the line.
+time the wizard opens. Each `[[step]]` has `type` (`info`, `picture`, `folders`, `roms`), `title` and `text`; an `info` step can have `rows`
+(one string per row, `left | right`); the `picture` step names `setting`, `value`, `yes` and `no`, the `folders` step `yes` and `no` (the two
+choices: `yes` makes the change). A file that does not parse runs the built-in steps; the note of page 1 names the line.
 
 ## 3.3 Add a core
 

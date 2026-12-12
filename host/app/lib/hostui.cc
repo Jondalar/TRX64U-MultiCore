@@ -1945,13 +1945,14 @@ static const HcCmEnv &cm_env_ref(void)
     return env;
 }
 
-// T294: the setup wizard - a dimmer over the page (not the key bar, which shows the wizard's keys) and one panel in it: the title "Setup n/N - ...", the step's
-// text, the page's list (rows with a selection mark, a pictogram on the ROM page), two foot lines and the note. Built in build_start (A_START) before the picture question's
-// card, so the question lies over it. Every page change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
+// T294: the setup wizard - an opaque backdrop over the page (not the key bar, which shows the wizard's keys; D17: nothing of the page shows through) and one panel
+// in it: the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
+// the ROM page, two columns), two foot lines and the note. Built in build_start (A_START) before the picture question's card, so the question lies over it. Every page
+// change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
 #define WZ_RP (COMPACT ? 22 : 26)
 #define WZ_PIC_W 34
 static lv_obj_t *wz_root, *wz_panel, *wz_title, *wz_text, *wz_a[HC_WIZ_ROWS], *wz_b[HC_WIZ_ROWS], *wz_pb[HC_WIZ_ROWS], *wz_pl[HC_WIZ_ROWS], *wz_mk[HC_WIZ_ROWS][4];
-static lv_obj_t *wz_foot1, *wz_foot2, *wz_note;
+static lv_obj_t *wz_foot1, *wz_foot2, *wz_note, *wz_pos;
 static int wz_w, wz_h;
 
 // T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the panel's note says what it reads, drawn at most every 150 ms; ESC ends it.
@@ -3054,12 +3055,14 @@ static void build_start(void)
     wz_w = SW - 40 < 780 ? SW - 40 : 780;
     wz_h = SH - FOOT_H - 20;
     BSTEP {
-        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the dimmer is the page's root: one TrxPage shows both
-        lv_obj_set_style_bg_opa(wz_root, 184, 0);
+        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the backdrop is the page's root: one TrxPage shows both
+        lv_obj_set_style_bg_opa(wz_root, LV_OPA_COVER, 0);
         trx_page_hide(wz_root);
         wz_panel = box(wz_root, (SW - wz_w) / 2, 10, wz_w, wz_h, C_PANEL, 3, C_HOST);
         wz_title = fit1(txt(wz_panel, 20, 10, "", F_TITLE, C_INK, wz_w - 40), wz_w - 40);
         wz_text = txt(wz_panel, 20, 48, "", COMPACT ? F_SMALL : F_TEXT, C_INK, wz_w - 40);       // the step's lines; a line longer than the panel wraps
+        wz_pos = txt(wz_panel, wz_w - 20 - 140, 48 + (COMPACT ? 0 : 2), "", F_SMALL, C_MUTED, 140);   // D15: "1-11 of 17", right-aligned on the text's first line
+        lv_obj_set_style_text_align(wz_pos, LV_TEXT_ALIGN_RIGHT, 0);
     }
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         BSTEP {
@@ -3127,6 +3130,17 @@ static int wz_foot_chars(void)
 static void wz_fill(HcWizView *v)
 {
     set_txt(wz_title, v->title);
+    int tw = wz_w - 40;
+    if (v->counted) {                                         // D15: the text gives way to the list's position (its widest form for this list)
+        char w[32];
+        snprintf(w, sizeof(w), "%d-%d of %d", v->total, v->total, v->total);
+        lv_point_t sz;
+        lv_text_get_size(&sz, w, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        tw -= sz.x + 16;
+    }
+    if (lv_obj_get_style_width(wz_text, LV_PART_MAIN) != tw) {
+        lv_obj_set_width(wz_text, tw);
+    }
     set_txt(wz_text, v->text);
     lv_obj_update_layout(wz_text);
     const int top = lv_obj_get_y(wz_text) + lv_obj_get_height(wz_text) + 12;
@@ -3137,7 +3151,7 @@ static void wz_fill(HcWizView *v)
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
     }
-    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * 52 / 100;
+    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * (v->split > 0 ? v->split : 52) / 100;
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         const HcWizRow &r = v->row[i];
         const bool on = i < v->nrows && r.a[0];
@@ -3159,7 +3173,10 @@ static void wz_fill(HcWizView *v)
         set_col(wz_a[i], tone_col(r.tone));
         if (r.b[0]) {
             lv_obj_set_pos(wz_b[i], xb, y + 3);
+            lv_obj_set_width(wz_b[i], wz_w - 24 - xb);
+            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)(wz_w - 24 - xb));
             set_txt(wz_b[i], r.b);
+            set_col(wz_b[i], tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED));
         }
         if (r.pic != HCW_PIC_NONE) {
             lv_obj_set_y(wz_pb[i], y + 3);
@@ -3167,6 +3184,7 @@ static void wz_fill(HcWizView *v)
             set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
         }
     }
+    set_txt(wz_pos, v->pos);
     set_txt(wz_foot1, v->foot1);
     set_col(wz_foot1, tone_col(v->foot1_tone));
     set_txt(wz_foot2, v->foot2);
@@ -3202,7 +3220,7 @@ static void areas_forget(void)
     vhold = 0;
     memset(vwin, 0, sizeof(vwin));
     rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = fm_root = 0;
-    wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = 0;
+    wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = wz_pos = 0;
     memset(wz_a, 0, sizeof(wz_a));
     memset(wz_b, 0, sizeof(wz_b));
     memset(wz_pb, 0, sizeof(wz_pb));

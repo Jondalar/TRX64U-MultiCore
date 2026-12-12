@@ -114,8 +114,16 @@ int main(int argc, char **argv)
         for (int i = 0; i < 6 && i < fl.n; i++) CHECK(fl.step[i].type == types[i]);
         CHECK_STR(fl.step[0].title, "Welcome");
         CHECK(fl.n == 6 && !strcmp(fl.step[1].setting, "System Mode") && !strcmp(fl.step[1].value, "PAL-60") && fl.step[1].yes[0] && fl.step[1].no[0]);
-        CHECK(fl.n == 6 && strstr(fl.step[5].text, "F8 > Setup starts it again"));
+        CHECK(fl.n == 6 && !strcmp(fl.step[1].title, "System Mode"));                  // D14: "Picture" is F8's HDMI resolution
+        CHECK(fl.n == 6 && fl.step[2].yes[0] && fl.step[2].no[0]);                     // D11: the folder step's two choices
+        CHECK(fl.n == 6 && !strncmp(fl.step[4].rows, "F1 Boot menu | ", 15));          // D17: one row per key
         CHECK(fl.n == 6 && strchr(fl.step[0].text, '\n'));                     // an array of lines, joined by newlines
+    }
+    {   // D11, D17: an info step's rows are kept as its text (one per string); a folder step without its two choices does not parse
+        const char *t = "[[step]]\ntype = \"info\"\ntitle = \"Keys\"\nrows = [\n  \"F1 | the boot menu\",\n  \"F8 | the settings\",\n]\n";
+        CHECK(wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && fl.n == 1 && !strcmp(fl.step[0].rows, "F1 | the boot menu\nF8 | the settings"));
+        t = "[[step]]\ntype = \"folders\"\ntitle = \"F\"\nyes = \"Make them\"\n";
+        CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && strstr(why, "folders step needs yes and no"));
     }
     {   // S5: a file of its own replaces it; keys the host does not know are skipped
         const char *t = "version = 1  # a note\n[[step]]\ntype = \"roms\"\ntitle = \"Only ROMs\"\nicon = \"x\"\ntext = [\n  \"a\", # first\n  \"b \\\"q\\\"\",\n]\n";
