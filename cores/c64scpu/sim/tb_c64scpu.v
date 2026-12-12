@@ -263,9 +263,20 @@ module tb_c64scpu;
         if (trace) $display("cy %0d a=%04x %s d=%02x", cyc, b_addr, b_we ? "W" : "R", b_we ? b_dout : b_din);
         // T182 step 2: the markers of the cycle bench (run_emu.sh): a write to $0B00-$0B03 prints the PHI2 cycle it happened in
         if (b_we && b_addr[15:2] == 14'h2C0) $display("mark|%0d|%0d", b_addr[1:0], cyc);
-        // +BAPROBE: the VIC's BA / AEC and the CPU's RDY at every PHI2 fall of the raster lines 144-146 (T241 D5, the scpu5 d difference): "bap|y|x|cyc|ba|aec|rdy|addr R/W"
-        if ($test$plusargs("BAPROBE") && pix_y >= 144 && pix_y <= 146) $display("bap|y %0d|x %0d|cyc %0d|ba %b|aec %b|rdy %b|%04x %s", pix_y, pix_x, cyc, dut.c64.vic_ba, dut.c64.vic_aec, dut.c64.cpu_rdy, b_addr, b_we ? "W" : "R");
+        // +BAPROBE: the VIC's BA / AEC, the CPU's RDY and the IRQ line at every PHI2 fall of the raster lines 144-146 (T241 D5, the scpu5 d difference): "bap|y|x|cyc|ba|aec|rdy|irq|addr R/W"
+        if ($test$plusargs("BAPROBE") && pix_y >= 144 && pix_y <= 146) $display("bap|y %0d|x %0d|cyc %0d|ba %b|aec %b|rdy %b|irq %b|%04x %s", pix_y, pix_x, cyc, dut.c64.vic_ba, dut.c64.vic_aec, dut.c64.cpu_rdy, dut.c64.cpu_irq, b_addr, b_we ? "W" : "R");
     end
+    // +BAPROBE, the CPU's side (T241 D5, second pass): at every clock enable of the CPU core in lines 144-146 what the core takes: its own address (the 65816's 24-bit a_out; a cycle in
+    // its own memory is 0000 on the C64 bus), R/W, the RDY and the IRQ level it is given (6510: rdy_latched / irq_latched into proc_core; 65816: rdy_in / irq_pen into s816_cpu), the
+    // opcode fetch (6510 SYNC, 65816 VDA and VPA) and the 6510's interrupt decision (proc_core intg_out). "bce|cyc|addr R/W|rdy|irq|sync|..." (cyc = the PHI2 cycle that just ended)
+    always @(posedge clk2x_r) if ($test$plusargs("BAPROBE") && !rst && dut.c64.cpu_0.core_ce && pix_y >= 144 && pix_y <= 146)
+`ifdef C64SCPU_CPU6510
+        $display("bce|cyc %0d|%04x %s|rdy %b|irq %b|sync %b|intg %b", cyc, dut.c64.cpu_0.addr, dut.c64.cpu_0.we ? "W" : "R", dut.c64.cpu_0.rdy_latched, dut.c64.cpu_0.irq_latched,
+                 dut.c64.cpu_0.st_sync, dut.c64.cpu_0.st_intg);
+`else
+        $display("bce|cyc %0d|%06x %s|rdy %b|irq %b|sync %b|vda %b vpa %b", cyc, dut.c64.cpu_0.a_out, dut.c64.cpu_0.wr_cyc ? "W" : "R", dut.c64.cpu_0.rdy_in, dut.c64.cpu_0.irq_pen,
+                 dut.c64.cpu_0.vda && dut.c64.cpu_0.vpa, dut.c64.cpu_0.vda, dut.c64.cpu_0.vpa);
+`endif
 
     // T182 step 4 (spec 5.6, D8): the C64 bus of an I/O cycle at 20 MHz is a 6510's: address and R/W are the same at the PHI2 rise and at the PHI2 fall of the cycle they land in (they are on the
     // bus before the chips look at the rise, and stay), and a write shows its byte at the fall: "bw|addr|data" for every write to $D020 (check_speed.py compares the sequence with the program's).
