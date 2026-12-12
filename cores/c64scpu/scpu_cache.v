@@ -71,7 +71,9 @@ module scpu_cache #(
     reg          missed = 1'b0;                 // this lookup needed a fetch
 
     // Next-line prefetch (T208): `stream` is the line the program stream is in (set by a program-stream miss, advanced by a prefetch). When the CPU reads a program byte in that line
-    // the next line is fetched (pf_pend), as soon as the fetch engine is idle and no demand miss waits. A demand miss always goes first; a prefetch in flight holds a miss only until it ends.
+    // the next line is fetched (pf_pend), as soon as the fetch engine is idle and no demand miss waits. A prefetch starts only in a clock without f_go: a demand miss in the same clock goes
+    // first. But f_go is 0 in the two clocks after the CPU's enable (scpu_mem.v: need_rd waits for `settled`), so a waiting prefetch (pf_pend, dpf_pend; the read that sets one arrives in
+    // the first of these clocks, rd_done / rd_if) can start there, before the next cycle's lookup is known; a demand miss of that cycle then waits until its fill and `quiet` are over.
     // Data reads have a stream of their own (T241 D6, #135 scpu6 bigr: a sweep over 32 KiB missed every line at about 0.33 PHI2 each): `dstream` is set by a data miss and advanced
     // by its prefetch, a data read in that line asks for the next one (dpf_pend). The program stream's prefetch goes first when both wait. Same engine, same coherence guard (pf_cur).
     // Coherence: the CPU runs while the line is on its way, so a write to that line (wr_go, same p >> 4 as s_req_line) while the fetch is open or in the 3 clocks after its fill (`cq`

@@ -31,7 +31,7 @@ module tb_scpu_cache;
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl), .n_hit(n_hit), .n_miss(n_miss));
 
-    reg [7:0] mem [0:4095];
+    reg [7:0] mem [0:4095];                     // 256 lines of 16 bytes: every race uses a line below 256 (check fails on X bytes)
     integer i;
     initial for (i = 0; i < 4096; i = i + 1) mem[i] = 8'h11;
     reg s_l = 1'b0, w_l = 1'b0;
@@ -66,8 +66,11 @@ module tb_scpu_cache;
         begin
             ix = ln[8:0]; ticks(3);
             ok = 1'b1;
-            if (cq[140] && cq[139:128] == ln[20:9]) for (k = 0; k < 16; k = k + 1) if (cq[8 * k +: 8] !== mem[ln * 16 + k]) ok = 1'b0;
-            if (!ok) begin bad = bad + 1; $display("FAIL %s: line %0d byte holds stale data (cache %h, DDR2 %h at byte 3 of the written line)", name, ln, cq[127:0], {mem[ln*16+3]}); end
+            if (cq[140] && cq[139:128] == ln[20:9]) begin
+                if (^cq[127:0] === 1'bx) ok = 1'b0;     // X bytes: the line is outside mem (or never filled), and X !== X is false, so the compare below would pass whatever the RTL did
+                for (k = 0; k < 16; k = k + 1) if (cq[8 * k +: 8] !== mem[ln * 16 + k]) ok = 1'b0;
+            end
+            if (!ok) begin bad = bad + 1; $display("FAIL %s: line %0d byte holds stale or unknown data (cache %h, DDR2 %h at byte 3 of the written line)", name, ln, cq[127:0], {mem[ln*16+3]}); end
             else $display("ok   %s: line %0d %s", name, ln, (cq[140] && cq[139:128] == ln[20:9]) ? "cached and equal to the DDR2" : "not cached");
         end
     endtask
@@ -115,7 +118,7 @@ module tb_scpu_cache;
         ix = 9'd90; ticks(3);
         if (!(cq[140] && cq[40 +: 8] == 8'hAB)) begin bad = bad + 1; $display("FAIL race_c: the byte write to the cached line 90 was lost (byte 5 = %h, want ab)", cq[40 +: 8]); end
         else $display("ok   race_c: the byte write to line 90 during the invalidate kept (byte 5 = ab)");
-        race("race_d", 21'd300, 1'b0, 1'b1);
+        race("race_d", 21'd200, 1'b0, 1'b1);              // lines 200 and 201: inside mem, used by no other race
         if (bad == 0) $display("PASS tb_scpu_cache"); else $display("FAIL tb_scpu_cache: %0d", bad);
         $finish;
     end

@@ -739,7 +739,10 @@ Open.
   - `tb_scpu_cache.v` has a fourth race, race_d: race_a on the data stream (a data miss, a data read, the CPU write in the clock the data
     prefetch would start). iverilog 13 on the Mac: `ok   race_a: line 6 cached and equal to the DDR2`, `ok   race_b: line 141 cached and
     equal to the DDR2`, `ok   race_c line 61: line 61 not cached`, `ok   race_c: the byte write to line 90 during the invalidate kept
-    (byte 5 = ab)`, `ok   race_d: line 301 cached and equal to the DDR2`, `PASS tb_scpu_cache`. Only the data prefetch fetches line 301.
+    (byte 5 = ab)`, `ok   race_d: line 301 cached and equal to the DDR2`, `PASS tb_scpu_cache`. **The race_d line was not evidence** (review,
+    2026-12-12): line 301 is outside the bench's DDR2 model (`mem [0:4095]` = 256 lines), the fill and the model both read X and `check`
+    compared them with `!==`, so race_d printed ok whatever the RTL did (also under `SCPU_MUT_NOPGOWR`). The fixed bench and its runs are in the
+    entry "D6 review fixes" below.
   - The bigr loop of the first pass (20 MHz, mode $80; PHI2 cycles per sweep, `mark|1` minus `mark|0`): before 3156, 1716, 1706, 1707;
     after 2650, 1723, 1711, 1713 (`mark|0|1031|frame 0`, `mark|1|3681|frame 0`). That program starts at PHI2 cycle 1031, while
     `c64scpu_ramd` still sweeps the C64 RAM into its slots after configuration (job M, which `c64scpu_ddrx.v` serves before S). A
@@ -760,3 +763,18 @@ Open.
   - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irq.sh`'s two control builds, the other
     c64scpu benches (among them `run_mdust.sh`, whose smc and hudx collisions run the prefetch against self-modifying code), lint,
     `tools/dev.sh`.
+
+- **2026-12-12, D6 review fixes (branch `t241-135-analysis`).** A review of the two D6 commits found five points; each is fixed here.
+  - The cache bench (`tb_scpu_cache.v`): race_d ran on lines 300/301, outside the DDR2 model (`mem [0:4095]`, 256 lines), so the entry above
+    proved nothing. race_d now runs on lines 200/201 (inside `mem`, used by no other race), and `check` fails when the cached line has X bytes.
+    iverilog 13 on the Mac. The X check alone, race_d still on line 301: `FAIL race_d: line 301 byte holds stale or unknown data (cache
+    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, DDR2 xx ...)`. Line 200/201: `ok   race_a: line 6 cached and equal to the DDR2`, `ok   race_b: line 141
+    cached and equal to the DDR2`, `ok   race_c line 61: line 61 not cached`, `ok   race_c: the byte write to line 90 during the invalidate kept
+    (byte 5 = ab)`, `ok   race_d: line 201 cached and equal to the DDR2`, `PASS tb_scpu_cache`. With `-DSCPU_MUT_NOPGOWR`: `FAIL race_a`, `FAIL
+    race_b`, `FAIL race_d: line 201 byte holds stale or unknown data (cache 11111111111111111111111111111111, DDR2 ee at byte 3 of the written
+    line)`, `FAIL tb_scpu_cache: 3` (before the fix race_d printed ok in this control too).
+  - `scpu_cache.v`'s comment "A demand miss always goes first" said more than the code does: a prefetch starts only in a clock without `f_go`,
+    but `f_go` is 0 in the two clocks after the CPU's enable (`scpu_mem.v` `need_rd` waits for `settled`), so a waiting prefetch can start there
+    and a demand miss of the next cycle waits for its fill and `quiet`. The comment now says that; no RTL change.
+  - The `+PFDBG` probe of `tb_c64scpu.v` matched only the program-stream prefetch; it now also prints a CPU write to `dstream + 1` in the clock
+    the data prefetch would start (`pfcoin|<clk>|dstream <line>`).

@@ -381,12 +381,15 @@ module tb_c64scpu;
         if (dut.c64.cpu_0.smem.arm_go) $display("arm|%0d|ph %0d|skip %0d|past_n %0d|a %04x", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.smem.skip_now, dut.c64.cpu_0.smem.past_n, dut.c64.cpu_0.a_out[15:0]);
         if (dut.c64.cpu_0.core_ce) $display("sce|%0d|ph %0d|a %04x|%s|bus %0d|sync %0d|acc %0d|wb %0d", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.a_out[15:0], dut.c64.cpu_0.wr_cyc ? "W" : "R", dut.c64.cpu_0.bus_cyc, dut.c64.cpu_0.smem.sync_cyc, dut.c64.cpu_0.smem.acc, dut.c64.cpu_0.smem.wb_st);
     end
-    // +PFDBG (T208 S5): a CPU write (wr_go) to line stream + 1 in the very clock a next-line prefetch would start (the condition of scpu_cache.v pgo without its !wr_go): printed as pfcoin|.
-    // No bench program reached it (0 in the smc bench; the CPU enables are at least 3 clk2x apart); tb_scpu_cache.v drives that race on the module's ports
+    // +PFDBG (T208 S5, T241 D6): a CPU write (wr_go) to the line a next-line prefetch would fetch, in the very clock it would start (the condition of scpu_cache.v pgo, or of dpgo when only the
+    // data prefetch waits, without their !wr_go): stream + 1 printed as `pfcoin|<clk>|stream <line>`, dstream + 1 as `pfcoin|<clk>|dstream <line>`.
+    // T208: the program-stream case 0 times in the smc bench (the CPU enables are at least 3 clk2x apart); the data case is not counted. tb_scpu_cache.v drives both races on the module's ports
     always @(posedge clk2x_r) if (!rst && $test$plusargs("PFDBG")) begin
-        if (dut.c64.cpu_0.smem.cache.pf_pend && !dut.c64.cpu_0.smem.cache.f_go && !dut.c64.cpu_0.smem.cache.st_wait && !dut.c64.cpu_0.smem.cache.flushing && !dut.c64.cpu_0.smem.cache.wb
-            && dut.c64.cpu_0.smem.cache.quiet == 3'd0 && dut.c64.cpu_0.smem.cache.wr_go && dut.c64.cpu_0.smem.cache.w_p[24:4] == dut.c64.cpu_0.smem.cache.stream_nx)
-            $display("pfcoin|%0d|stream %0x", c2x, dut.c64.cpu_0.smem.cache.stream);
+        if ((dut.c64.cpu_0.smem.cache.pf_pend || dut.c64.cpu_0.smem.cache.dpf_pend) && !dut.c64.cpu_0.smem.cache.f_go && !dut.c64.cpu_0.smem.cache.st_wait && !dut.c64.cpu_0.smem.cache.flushing
+            && !dut.c64.cpu_0.smem.cache.wb && dut.c64.cpu_0.smem.cache.quiet == 3'd0 && dut.c64.cpu_0.smem.cache.wr_go
+            && dut.c64.cpu_0.smem.cache.w_p[24:4] == (dut.c64.cpu_0.smem.cache.pf_pend ? dut.c64.cpu_0.smem.cache.stream_nx : dut.c64.cpu_0.smem.cache.dstream_nx))
+            $display("pfcoin|%0d|%s %0x", c2x, dut.c64.cpu_0.smem.cache.pf_pend ? "stream" : "dstream",
+                     dut.c64.cpu_0.smem.cache.pf_pend ? dut.c64.cpu_0.smem.cache.stream : dut.c64.cpu_0.smem.cache.dstream);
     end
     reg [7:0] sh_d [0:65535];
     reg       sh_in [0:65535];
