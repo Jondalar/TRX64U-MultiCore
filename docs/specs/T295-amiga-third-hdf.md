@@ -1,6 +1,6 @@
 # T295 — The Amiga cores mount a third hard disk (HD2), from an image or a folder (#289)
 
-**Status:** BUILT, review findings fixed four times (2026-12-11, D10, D11), board steps S8-S11 open, asked by Alex for 0.3.2; branch `t295-amiga-hd2`.
+**Status:** BUILT, merged into integration 2026-12-12 (#325); review findings fixed four times (2026-12-11, D10, D11); board steps S8-S11 open; asked by Alex for 0.3.2.
 **Repo:** TRX64U-MultiCore — `cores/amiga/`, `cores/amiga1200/` (gateware glue and app).
 **Number:** T295 (registry: the table in `TODO.md`).
 **Origin:** #289 (Alex, from #283): a third `.hdf` on the bus, mounted from a folder, so files move between the Amiga and the host's

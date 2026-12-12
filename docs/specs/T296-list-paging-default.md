@@ -1,6 +1,6 @@
 # T296 — + and - page every list of the menu by default; a view may give the keys another meaning
 
-**Status:** BUILT on branch t296-list-paging (2026-12-11), board steps open (§5); not merged.
+**Status:** BUILT, merged into integration 2026-12-11 (#316); board steps open (§5).
 **Repo:** TRX64U-MultiCore — the shared list code of the SDK (host menu and core app), the host's Cores and ROMs page.
 **Number:** T296 (registry: the table in `TODO.md`).
 **Issue:** [#311](https://github.com/Jondalar/TRX64U-MultiCore/issues/311) (0.3.2 backlog item, Alex 2026-12-11).
