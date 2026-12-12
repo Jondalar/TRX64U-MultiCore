@@ -28,7 +28,7 @@ uint32_t hc_wiz_rev(void);                 // moves with every change of what th
 void hc_wiz_key(int act);                  // HCA_WIZ_NEXT (RETURN), HCA_WIZ_BACK (LEFT), HCA_BACK (ESC ends), the cursor and page intents
 int hc_wiz_page(int *total);               // the page in view (1..total)
 
-#define HC_WIZ_ROWS 16
+#define HC_WIZ_ROWS 12                     // the most a page shows (720p: 11 under a text of two lines); each is 8 LVGL objects of the panel
 enum { HCW_PIC_NONE = 0, HCW_PIC_OK, HCW_PIC_BAD };
 struct HcWizRow {
     char a[72];                            // the row's text
