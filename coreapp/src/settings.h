@@ -59,6 +59,13 @@ public:
 
     // Sets the core layer and writes the .cfg. Returns false when the file could not be written (the value holds anyway).
     bool set(int i, int v);
+    // T294 review SF1: what item i held before the last set(i) changed it - its core layer, its override (override_value), whether it waited for a save.
+    // take_prior hands it out once: false when the last set() was another item's, or it was taken already (load() drops it). restore(i, p) puts it back and
+    // writes the .cfg as set() does, so a change that is taken back (a picture question nobody answered) leaves the file as it was: in the fallback start
+    // the override is in force again and the shadow's line of the item is written again, never the override.
+    struct Prior { int16_t core, ovr; bool held; };
+    bool take_prior(int i, Prior *p);
+    bool restore(int i, const Prior &p);
 
     // A text setting (Setting::kind 1 or 2): the text in force (the core layer, else the default), and a new one. A text setting has no value index.
     const char *text(int i) const;
@@ -95,8 +102,10 @@ public:
     enum { MOUNT_MAX = 12, MOUNT_KEY_LEN = 16, MOUNT_VAL_LEN = 200 };
     bool mount_get(const char *key, char *val, int n) const;
     bool mount_put(const char *key, const char *val);
-    // Removes every stored mount; writes the file when there was one.
-    bool mounts_clear();
+    // Removes every stored mount; writes the file when there was one. stored_too (T294 review nit 6): in the fallback start the .cfg's own mounts (the shadow's)
+    // go too, as a normal run clears every stored mount - the caller passes it when Off is the person's choice of this run, never for the start's own default
+    // (T294 D8: the start writes nothing). Outside the fallback start it changes nothing.
+    bool mounts_clear(bool stored_too);
 
     // T198: a config is a full copy of the settings and the mounts in the text format of the .cfg. export_config writes every item at the value in force and the given mounts
     // ("Mount DF0" -> spec; null/0: the ones the settings keep) to `path`, never to the settings' own file; false when it could not be written. *nsettings: the items written.
@@ -146,10 +155,14 @@ private:
     // read or kept, and a write is refused (it would replace values this run never saw).
     bool keep_ = false;
     bool fallback_ = false;
+    bool drop_mounts_ = false;        // T294 review nit 6: the person's Persist Off in the fallback start: a write leaves the shadow's mounts out too
     char *shadow_ = 0;
     int shadow_len_ = 0;
+    int16_t prior_i_ = -1;            // T294 review SF1: the item of the last set(), -1 none (take_prior)
+    Prior prior_;
     void shadow_drop();
     bool mount_touched(const char *key) const;
+    bool shadow_has_mount() const;
     static void on_shadow(void *user, const char *store, const char *key, const char *value);
     static void on_seen(void *user, const char *store, const char *key, const char *value);
 

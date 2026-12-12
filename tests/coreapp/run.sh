@@ -236,6 +236,8 @@ run baseset test_baseset.cc $BASEL
 # T294 D7, D8: the host layer over host.cfg (the settings the host shares with the cores, hostshare.h) and the fallback start (host defaults, no medium, nothing written)
 run hostlayer test_hostlayer.cc $BASEL
 control set_fallback_wipe settings.cc 's/    if (ok \&\& keep_ \&\& shadow_ \&\& !all) {/    if (false) {/' test_hostlayer.cc $BASEL   # review B1: without the shadow a save in the fallback start loses the saved values
+control fallback_pic_override picture.cc 's/        if (pidx >= 0 \&\& c->settings \&\& g_cf.restore) {/        if (false) {/' test_hostlayer.cc $BASEL   # review SF1: a Picture nobody confirmed writes the start's override over the saved row
+control fallback_pic_label settings.cc 's/        keep = s->core_\[i\] < 0;/        keep = s->core_[i] < 0 \&\& s->label_index(i, value) >= 0;/' test_hostlayer.cc $BASEL   # review SF2: a saved Picture row this screen does not offer is dropped by a write
 # T239.3 D32, P2-4 QC: the rows of the seven extend functions are rows of the base UI TOML (coreapp/base_ui.toml): whole, placed, and the code's own tables agree with them
 run baserows test_baserows.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T239.3 base 3.3, a core whose code is a library (core_hooks.h): the record names it (hooks), the base takes its table of that library through the slot table (a native register function linked by LibLoader::link), calls the descriptor's hooks

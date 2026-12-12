@@ -52,6 +52,7 @@ void Settings::shadow_drop()
     shadow_ = 0;
     shadow_len_ = 0;
     keep_ = false;
+    drop_mounts_ = false;
 }
 
 void Settings::index_build()
@@ -188,6 +189,7 @@ void Settings::load(bool core_layer)
     memset(mnt_, 0, sizeof(mnt_));
     shadow_drop();
     fallback_ = !core_layer;
+    prior_i_ = -1;                                                    // T294 review SF1: what a set() before replaced is no longer what the item holds
     int nh = 0;
     for (int i = 0; i < n_; i++) {
         host_[i] = core_[i] = ovr_[i] = -1;
@@ -288,9 +290,10 @@ bool Settings::mount_touched(const char *key) const
     return false;
 }
 
-// T294 B1: one line of the fallback start's shadow, written again when this run did not change its key - an item without a core value of this run, a pad map
-// this run did not set, a mount this run did not set or remove. What a normal load would drop (another section, an unknown key, a label the item lacks, a line
-// longer than its slot) is dropped here too, so the file is what a normal start that made only this run's changes would write.
+// T294 B1: one line of the fallback start's shadow, written again when this run did not change its key - an item without a core value of this run (whatever
+// its label: review SF2, a Picture row the screen of this start does not offer is the saved row of another screen, and the next normal load ignores a label
+// its item lacks anyway), a pad map this run did not set, a mount this run did not set or remove (none after the person's Persist Off: review nit 6). Another
+// section, an unknown key and a pad map or mount longer than its slot are dropped, as a normal load drops them.
 struct ShadowOut { char *buf; int max; int *pos; bool ok; const Settings *s; };
 
 void Settings::on_shadow(void *user, const char *store, const char *key, const char *value)
@@ -303,12 +306,12 @@ void Settings::on_shadow(void *user, const char *store, const char *key, const c
     int i = s->find(key);
     bool keep;
     if (i >= 0) {
-        keep = s->core_[i] < 0 && (s->items_[i].kind || s->label_index(i, value) >= 0);
+        keep = s->core_[i] < 0;
     } else if (extra_key(key)) {
         char v[sizeof(s->extra_[0].val)];
         keep = strlen(key) < sizeof(s->extra_[0].key) && strlen(value) < sizeof(s->extra_[0].val) && !s->extra_get(key, v, sizeof(v));
     } else if (!strncasecmp(key, "Mount ", 6)) {
-        keep = strlen(key) < sizeof(s->mnt_[0].key) && strlen(value) < sizeof(s->mnt_[0].val) && !s->mount_touched(key);
+        keep = !s->drop_mounts_ && strlen(key) < sizeof(s->mnt_[0].key) && strlen(value) < sizeof(s->mnt_[0].val) && !s->mount_touched(key);
     } else {
         keep = false;
     }
@@ -367,7 +370,11 @@ bool Settings::write_cfg()
     }
     static char buf[16384];
     int pos = 0;
-    if (!build(buf, sizeof(buf), &pos, false, 0, 0, 0) || !fs_->save(cfg_path_, buf, pos)) {
+    if (!build(buf, sizeof(buf), &pos, false, 0, 0, 0)) {
+        fail("The settings would be longer than the 16 KB of a settings file, so it is not written");   // review nit 5: the text does not fit, the medium is not the cause
+        return false;
+    }
+    if (!fs_->save(cfg_path_, buf, pos)) {
         fail("The settings cannot be saved (medium read only, full or removed)");
         return false;
     }
@@ -413,6 +420,10 @@ bool Settings::set(int i, int v)
     if (i < 0 || i >= n_ || v < 0 || v >= items_[i].nvalues) {
         return false;
     }
+    prior_i_ = (int16_t)i;                             // T294 review SF1: what it held, for a change that is taken back (restore)
+    prior_.core = core_[i];
+    prior_.ovr = ovr_[i];
+    prior_.held = held_[i];
     core_[i] = (int16_t)v;
     ovr_[i] = -1;                                      // T224 D2: the person chose a value here: it is stored like any other
     if (!cfg_path_[0]) {
@@ -425,6 +436,34 @@ bool Settings::set(int i, int v)
         return true;
     }
     return write_cfg();
+}
+
+bool Settings::take_prior(int i, Prior *p)
+{
+    if (i < 0 || prior_i_ != i) {
+        return false;
+    }
+    *p = prior_;
+    prior_i_ = -1;
+    return true;
+}
+
+bool Settings::restore(int i, const Prior &p)
+{
+    if (i < 0 || i >= n_ || items_[i].kind) {
+        return false;
+    }
+    core_[i] = p.core;
+    ovr_[i] = p.ovr;
+    held_[i] = p.held;
+    prior_i_ = -1;
+    if (!cfg_path_[0]) {
+        return false;
+    }
+    if (autosave_ != 2) {
+        return true;                                   // the change waited for a save; so does what is back (a save writes the item as it now is)
+    }
+    return write_cfg();                                // core_ -1 again: the fallback start's shadow line of the item is written, as before the change
 }
 
 const char *Settings::text(int i) const
@@ -468,6 +507,7 @@ bool Settings::reset_to_host()
     memset(extra_, 0, sizeof(extra_));
     memset(mnt_, 0, sizeof(mnt_));
     shadow_drop();                                     // T294 B1: the file goes, the fallback start's copy of it too
+    prior_i_ = -1;
     for (int i = 0; i < n_; i++) {
         core_[i] = -1;
     }
@@ -604,9 +644,25 @@ bool Settings::mount_put(const char *key, const char *val)
     return write_cfg();
 }
 
-bool Settings::mounts_clear()
+// T294 review nit 6: the fallback start's shadow holds a mount of this core (a line the next write would keep)
+struct ShadowMount { const Settings *s; bool any; };
+bool Settings::shadow_has_mount() const
 {
-    bool any = false;
+    if (!keep_ || !shadow_ || drop_mounts_) {
+        return false;
+    }
+    ShadowMount m = { this, false };
+    cfgfile_parse(shadow_, shadow_len_, [](void *user, const char *store, const char *key, const char *) {
+        ShadowMount *sm = (ShadowMount *)user;
+        sm->any = sm->any || (!strcasecmp(store, sm->s->store_) && !strncasecmp(key, "Mount ", 6));
+    }, &m);
+    return m.any;
+}
+
+bool Settings::mounts_clear(bool stored_too)
+{
+    const bool drop = stored_too && shadow_has_mount();
+    bool any = drop;
     for (int i = 0; i < MOUNT_MAX; i++) {
         any |= mnt_[i].used;
     }
@@ -614,13 +670,16 @@ bool Settings::mounts_clear()
         return true;
     }
     for (int i = 0; i < MOUNT_MAX; i++) {
-        if (mnt_[i].used && keep_) {                   // T294 B1: in the fallback start the run's own mounts are removed; the shadow's stay as they were saved
+        if (mnt_[i].used && keep_ && !drop) {          // T294 B1: in the fallback start the run's own mounts are removed; the shadow's stay as they were saved
             mnt_[i].used = false;
             mnt_[i].gone = true;
             mnt_[i].val[0] = 0;
-        } else if (!mnt_[i].gone) {
+        } else if (!mnt_[i].gone || drop) {
             memset(&mnt_[i], 0, sizeof(mnt_[i]));
         }
+    }
+    if (drop) {
+        drop_mounts_ = true;                           // T294 review nit 6: the person's Off in the fallback start: the shadow's mounts go too, as a normal run clears every stored mount
     }
     return cfg_path_[0] ? write_cfg() : true;
 }

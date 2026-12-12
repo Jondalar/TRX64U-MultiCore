@@ -7,6 +7,8 @@
 #include "hostshare.h"
 #include "picture.h"
 #include "videomode.h"
+#include "ops.h"
+#include "ops_glue.h"
 
 static const char *const SYS[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" };
 static const char *const ONOFF[] = { "Off", "On" };
@@ -31,21 +33,65 @@ static void items_init(void)
     items[2].def = VID_SCALE_FIT;                              // the VIC path's default; the fallback start overrides it with Integer (picture_safe)
 }
 
-// What run.cc does after settings_start(SS_FALLBACK): picture_safe's overrides for this start
+// What run.cc does after settings_start(SS_FALLBACK): picture_safe's overrides for this start. fb_ctx is the core's context of it (an operation runs on it).
+static CoreDesc fb_desc;
+static CoreCtx fb_ctx;
 static int fallback_start(Settings &s)
 {
-    static CoreDesc d;
-    static CoreCtx c;
-    memset(&d, 0, sizeof(d));
-    memset(&c, 0, sizeof(c));
-    d.settings = items;
-    d.nsettings = 3;
-    c.desc = &d;
-    c.settings = &s;
-    return picture_safe(&c);
+    memset(&fb_desc, 0, sizeof(fb_desc));
+    memset(&fb_ctx, 0, sizeof(fb_ctx));
+    fb_desc.settings = items;
+    fb_desc.nsettings = 3;
+    fb_ctx.desc = &fb_desc;
+    fb_ctx.settings = &s;
+    return picture_safe(&fb_ctx);
 }
 
-static const char *HOSTCFG = "[Video]\nMode=From the screen\nSystem=PAL 60 Hz\n\n[Setup]\nWizard=Shown\n";
+// The C128's two items with the Picture and the Scale the VIC path adds (picture_extend over a screen of `mask`), the context run.cc makes, and the fallback
+// start over the .cfg of `fs` as run.cc makes it (settings_start, picture_safe, picture_start)
+struct PicRun {
+    CoreDesc d, ext;
+    Setting merged[SETTINGS_MAX];
+    FakeIo io;
+    PxRec px;
+    Video *vid = 0;
+    CoreCtx c;
+    Settings *s = 0;
+    int pi = -1;
+    PicRun(uint16_t mask, uint32_t edid)
+    {
+        memset(&d, 0, sizeof(d));
+        d.store = "C128";
+        d.settings = items;
+        d.nsettings = 2;
+        PictureEnv env;
+        memset(&env, 0, sizeof(env));
+        env.mask = mask;
+        env.edid_id = edid;
+        env.gateware = true;
+        env.vic_scale = true;
+        env.sys = VID_SYS_PAL50;
+        CHECK(!picture_extend(&d, &ext, merged, &env));
+        pi = picture_index(&ext);
+    }
+    void start(FakeFs &fs)
+    {
+        s = new Settings(ext.settings, ext.nsettings, "C128", &fs, "/SD/cores/c128/c128.cfg", 0);
+        settings_start(s, SS_FALLBACK);
+        vid = new Video(ext.video, &px, &io);
+        memset(&c, 0, sizeof(c));
+        c.desc = &ext;
+        c.io = &io;
+        c.fs = &fs;
+        c.settings = s;
+        c.video = vid;
+        picture_safe(&c);
+        picture_start(&c, VID_SYS_NTSC60, VID_HDMI_1080P);
+    }
+    ~PicRun() { delete vid; delete s; }
+};
+
+static const char *HOSTCFG = "[Video]\nMode=From the screen\nSystem=PAL 60 Hz\n\n[Setup]\nWizard=none\n";
 static const char *CFG = "/SD/cores/c128/c128.cfg";
 
 static int sysval(Settings &s) { return s.value(s.find("System Mode")); }
@@ -234,6 +280,95 @@ int main()
         printf("fallback, a picture question answered:\n%s", t.c_str());
         CHECK(t.find("Seen EDID=11111111/50 22222222/60 33333333/50\n") != std::string::npos);
         CHECK(t.find("System Mode=NTSC\n") != std::string::npos);
+    }
+    {   // review SF1 (D8, S16): the fallback start, the .cfg holds a Picture row; the person picks another (written, asked) and nobody confirms: the start's override
+        // is in force again and the file has the saved row back, not the override's "Default from Host"
+        FakeFs fs;
+        PicRun r(0x0FC0, 0x44444444u);
+        const std::string row2 = r.ext.settings[r.pi].values[2];
+        fs.put_text(CFG, "[C128]\nSystem Mode=NTSC\nPicture=" + row2 + "\n");
+        r.start(fs);
+        CHECK_EQ(r.s->value(r.pi), 0);                                         // the override of picture_safe
+        CHECK_EQ(fs.writes, 0);
+        video_current = video_pack(VID_SYS_NTSC60, VID_HDMI_1080P);
+        CHECK(r.s->set(r.pi, 3));
+        picture_apply(&r.c, 3);
+        CHECK(picture_confirm_pending());
+        CHECK_EQ(fs.writes, 1);                                                // the person's choice, written at once
+        r.io.advance(60u * 1000u * 1000u);
+        picture_service(&r.c);
+        CHECK(!picture_confirm_pending());
+        CHECK_EQ(r.s->value(r.pi), 0);                                         // the override again, for the rest of the run
+        CHECK_EQ(r.s->layer(r.pi), Settings::L_DEFAULT);
+        const std::string t = fs.text(CFG);
+        printf("fallback, a Picture nobody confirmed (%d writes):\n%s", fs.writes, t.c_str());
+        CHECK(t.find("Picture=" + row2 + "\n") != std::string::npos);
+        CHECK(t.find("Default from Host") == std::string::npos);
+        CHECK(t.find("System Mode=NTSC\n") != std::string::npos);
+    }
+    {   // review SF2 (D8): the saved Picture is a row the fallback's screen does not offer (one 60 Hz row); the person changes System Mode only: the saved Picture
+        // line stays in the file
+        FakeFs fs;
+        PicRun r(0x0040, 0x55555555u);
+        fs.put_text(CFG, "[C128]\nSystem Mode=NTSC\nPicture=1280 x 720\n");
+        r.start(fs);
+        CHECK(r.s->set(r.s->find("System Mode"), 2));
+        const std::string t = fs.text(CFG);
+        printf("fallback, a Picture row this screen does not offer, System Mode set:\n%s", t.c_str());
+        CHECK(t.find("System Mode=PAL-60\n") != std::string::npos);
+        CHECK(t.find("Picture=1280 x 720\n") != std::string::npos);
+    }
+    {   // review nit 1: Discard in the fallback start brings the start's state back (the host's defaults, the Scale override), not the .cfg's values; what the
+        // person changed stays written
+        FakeFs fs;
+        fs.put_text(HOSTSHARE_CFG_PATH, HOSTCFG);
+        fs.put_text(CFG, "[C128]\nSystem Mode=PAL\nScale=Fill\n");
+        HostCfgLayer hl(&fs);
+        Settings s(items, 3, "C128", &fs, CFG, &hl);
+        settings_start(&s, SS_FALLBACK);
+        fallback_start(s);
+        CHECK(s.set(s.find("System Mode"), 1));
+        CHECK(s.set(s.find("Scale"), VID_SCALE_FIT));
+        OpResult res;
+        CHECK_EQ(ops_call(&fb_ctx, "settings.discard", 0, 0, &res), 0);
+        CHECK(s.fallback());
+        CHECK_STR(SYS[sysval(s)], "PAL-60");                                    // the host's, not the .cfg's PAL
+        CHECK_STR(SCALE[s.value(s.find("Scale"))], "Integer");                   // the start's override again
+        CHECK(fs.text(CFG).find("System Mode=NTSC\n") != std::string::npos);
+        printf("fallback, Discard: System Mode %s, Scale %s (%s)\n", SYS[sysval(s)], SCALE[s.value(s.find("Scale"))], res.msg);
+    }
+    {   // review nit 6: the start's own Off (Persist's default) never removes the .cfg's mounts; the person's Off in the fallback start removes them, as a normal run
+        FakeFs fs;
+        fs.put_text(CFG, "[C128]\nPersist medium mounts=On\nMount Drive A=/SD/a.d64\n");
+        Settings s(items, 2, "C128", &fs, CFG, 0);
+        settings_start(&s, SS_FALLBACK);
+        CHECK(s.mounts_clear(false));                                           // a reset applies the start's Off: nothing is written
+        CHECK_EQ(fs.writes, 0);
+        CHECK(s.set(s.find("Persist medium mounts"), 0));
+        CHECK(s.mounts_clear(true));                                            // mediamounts.cc store_all: Off is the person's
+        const std::string t = fs.text(CFG);
+        CHECK(t.find("Mount ") == std::string::npos && t.find("Persist medium mounts=Off") != std::string::npos);
+        CHECK_EQ(fs.writes, 2);
+        printf("fallback, the person's Persist Off: %d writes, no Mount line left\n", fs.writes);
+    }
+    {   // review nit 5: a merged text over the 16 KB of a settings file is refused and the notice says so (not "read only, full or removed")
+        FakeFs fs;
+        std::string big = "[C128]\n";
+        for (int k = 0; big.size() + 196 <= 16384; k++) {                     // lines of 196 bytes, kept by the shadow (a mount fits its slot)
+            char l[220];
+            snprintf(l, sizeof(l), "Mount D%03d=/SD/%s\n", k, std::string(180, 'x').c_str());
+            big += l;
+        }
+        big += "Mount E=/SD/" + std::string(16380 - big.size() - 13, 'y') + "\n"; // 16380 bytes: a file the core reads; one item more does not fit
+        CHECK(big.size() == 16380);
+        fs.put_text(CFG, big);
+        Settings s(items, 2, "C128", &fs, CFG, 0);
+        settings_start(&s, SS_FALLBACK);
+        CHECK(!s.set(s.find("System Mode"), 2));
+        const char *notice = s.take_notice();
+        CHECK(strstr(notice, "longer than the 16 KB") != 0);
+        CHECK(fs.text(CFG) == big);
+        printf("fallback, a merged text over 16 KB: %s\n", notice);
     }
     {   // T228 R21 as it was: the RESTORE start reads nothing and writes nothing; a change runs, the .cfg stays
         FakeFs fs;

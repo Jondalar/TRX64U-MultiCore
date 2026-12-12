@@ -299,5 +299,6 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 (`System Mode` is the host's `System`, 8.4.1; otherwise the default of the core), no medium is mounted and no config is read; the picture is
 `Auto`, `Scale` `Integer` and `Smoothing` `Off`. The core's `.cfg` gives no value and no medium, and the start writes nothing into it (the
 `Scale` `Integer` of this start included). A setting the person changes in that session is stored at once, as in a normal start; the `.cfg` then
-holds the changed value and keeps every other saved value and medium. Without a change the next start has the saved values and media again. A `.cfg`
-that could not be read at that start is not written. The core says so in a note. A full firmware has no such row.
+holds the changed value and keeps every other saved value and medium. A `Picture` that you choose and do not confirm goes back to the start's, and the
+`.cfg` keeps its saved `Picture`. `Persist medium mounts` set to `Off` in that session removes the stored media, as in a normal start. Without a change
+the next start has the saved values and media again. A `.cfg` that could not be read at that start is not written. The core says so in a note. A full firmware has no such row.
