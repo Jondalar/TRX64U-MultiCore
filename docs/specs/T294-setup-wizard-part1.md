@@ -46,7 +46,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
 | S1 | P1 | First start of a new installation (no `host.cfg` yet, D9): the mark is written before the decision; when it landed the direct phase does not start the auto core, the menu comes up with page 1 of the wizard | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store of `hostsetup_board.cc`: due on a new file, marked, not due at the next start); menusim `--first-start` picture of page 1 |
-| S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input not due: DB_START) |
+| S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input not due: DB_START); ue2emu: the second run of S20, and every other flow of `tests/hostapp/emu_host.sh` starts from a `host.cfg` with `Wizard=none` (`installed_flash`) and its keys reach the menu |
 | S14 | P1 | D9, D20: an update of an installed host (its `host.cfg` is there, without `[Setup]`, or with `Wizard` `none` or `update`): not due, the boot behaviour decides, the file is not written by asking | `test_hostcfg` (a `host.cfg` of 0.3.1 without `[Setup]`: not due, no write; `Wizard=update`: not due, kept); controls `d20_update_due`, `d20_update_shown` (`run_hostcfg.sh`) |
 | S15 | P1 | Review S1: a new installation whose `host.cfg` cannot be written: the mark does not land, the auto core starts as the boot behaviour says, at every power-on | `test_hostcfg` (the mark returns false at two starts); control `s1_write_fail_lands` |
 | S3 | P1 | F8 > Setup (value `open`, D18) starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
@@ -63,6 +63,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable; nothing of the page under the panel shows (D17) | menusim pictures at both modes |
 | S17 | P3 | D19: a fallback start over a `.cfg` whose `Seen EDID` names two other screens: the tokens are in memory; a picture question answered in that run writes all three, and the saved `System Mode` stays in the file | `test_hostlayer` (`picture_extend`, `settings_start(SS_FALLBACK)`, `picture_safe`, `picture_apply`, `picture_confirm_key`: the functions `run.cc` and the menu call) |
 | S18 | P1 | D20: the boot that makes `host.cfg` writes `Wizard=new`, also a start of the recovery program (no direct phase); the next normal boot shows the wizard once, then `none` | `test_hostcfg` (a new file says `new`; a recovery boot made the file: due at the next boot, then not); control `d20_new_not_written` |
+| S20 | P1 | D20 in the real host (ue2emu, the machine of the host menu lane): the first start of a new installation (the kit's flash, no `host.cfg`) shows page 1 of the wizard; ESC (RUN/STOP) ends it and the boot menu shows; `host.cfg` then says `Wizard=none`; the next start from that flash reads `[Setup]` from the file and shows no wizard | `tests/hostapp/emu_host.sh` flow `T294 first start`: `t294-first.png`, `t294-first-esc.png`, `t294-second.png`, the console lines (`host.cfg: 'Setup' is not in the file, the file is new`, `[host] setup: ended` in the first run only, `host.cfg: 'Setup' read from the file` in the second), `host.cfg` read back with `tests/updater/fatread.py` after each run |
 | S19 | P3 | Second review SF1, SF2 (D8): in the fallback start a Picture the person picks and nobody confirms leaves the saved Picture in the `.cfg`, never the start's override; a saved Picture the fallback's screen does not offer survives a write of another change | `test_hostlayer` (`picture_apply`, `picture_service` over the fallback start; `System Mode` set over a one-row screen); controls `fallback_pic_override`, `fallback_pic_label` |
 
 ## §3 Decision
@@ -422,3 +423,27 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
     72 bytes, its tone, the position); the panel has one label more (12 rows of 8 objects and 8 more).
   - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, the whole suites.
 - **2026-12-12, run 48961240051 red in `1 Lint (sdk)`:** `tests/coreapp/test_hostlayer.cc` named a core in its path (T239 D17, `tools/check_core_names.py`): the path is now `/SD/cores/mach/mach.cfg`. The two new persistence controls `fallback_pic_override` and `fallback_pic_label` are listed in `ci/controls.allow.d/coreapp.allow`. Local: `ci/lint.sh tree` rc 0, `check_core_names` ok, `check_controls` rc 0, `test_hostlayer` 99 checks, 0 failed.
+- **2026-12-12, emulator flows as an installed host (run 48964146034 red in `12 Emulator tests: the host menu (with the .cor of vc20)`).** The run's lines:
+  `FAIL host->vc20->menu->host: no IPROG into the large core VIC-20`, `FAIL host picture flow: host-f8-list(same as host-home) host-picture-page(same as
+  host-f8-list)`, `FAIL T198 config overlay flow: the core did not start with the config Charlie`, `FAIL T223 32 entries: boot.cfg holds 0`, `FAIL T211 page keys:
+  Page Down did not page`, `FAIL T211 core page keys: F3 did not change the core menu`.
+  - Cause (read in the code and the run's log): every flow copied the kit's `flash.bin`, which holds no `/Flash/trx/host.cfg` (`ci/emu_kit.sh`: an erased flash,
+    `/flash` formatted and the C64 ROMs written by `ue2emu run --c64-roms`, the firmware stopped after 0.004 s; the log: `13 changed 4 KiB sector(s) written`). So
+    every run was a new installation: the io answers -1 (`hostcfg.cc:38`, `is_new`), `HostSetupConfig::init` takes `new` as the default (`hostsetup_board.cc:30`),
+    `direct_phase` writes the mark (`hostui.cc:4768`), the main loop opens the wizard over the menu (`hostui.cc:5361`), and `HCX_WIZARD` takes every key the flow
+    sends (`host_core_ui.cc:827`). The host does what D20 says; the flows did not start as an installed host.
+  - Change (no product code): `tests/updater/fatwrite.py`, the writing half of `fatread.py`: it formats an erased `/flash` region as the firmware does at boot (the
+    port of ue2emu `c64roms.rs` `mkfs`), puts a file with its folders (8.3 names as FatFs stores them), and writes a section of a `.cfg` as `hostcfg_save` does;
+    each file is read back with `fatread.Fat` before the image is written. `fatread.mounted_volume`: the region the firmware mounts (ue2emu `locate_flash_disk`).
+    `emu_host.sh` `installed_flash`, called by every flow but S20: the kit's flash with `/Flash/trx/host.cfg` = `[Setup]` / `Wizard=none` (21 bytes, the section
+    the host writes). The take-over (`CFG_LOAD_TAKEOVER`, `config.cc:476`): with the file there, every other store of the host reads its defaults. The take-over
+    from the CI kit's erased config pages gave the defaults too; the flash of `tools/ue2emu_kit.sh` (the emulator's `run/flash.bin`, which `tools/dev.sh emu` finds)
+    holds config pages of a stock firmware (network, WiFi, U64, C64 and more), and no flow checks a value of one: the flows check the core's start, the lines of
+    `boot.cfg`, a console line and whether two pictures differ. The new flow `T294 first start` (S20) runs the kit's flash as it is, twice (§2).
+  - Local evidence: the `mkfs` port gives the head of ue2emu's test `c64_roms_mkfs_writes_the_firmware_fat12_layout` for 2664 and 3048 sectors (3041 clusters, as
+    the run's log); `fatwrite.py section ... trx/host.cfg Setup Wizard=none` on a copy of the `tools/ue2emu_kit.sh` flash (0x400000 erased: formatted, 9 sectors
+    changed, the volume at 0x580000 and the config pages unchanged), on a flash like the CI kit's (the three ROM files read back unchanged) and over a `host.cfg` of
+    four sections (only `[Setup]` replaced): `trx/host.cfg` read back as `[Setup]\nWizard=none\n\n`; `fsck_msdos -n` on the three volumes: no error; a replaced
+    file (4 bytes, then 10000) frees and takes its clusters (3036 free, as `fsck_msdos` counts); a mixed-case name and a region that is neither erased nor a volume
+    are refused. `bash -n`, `shellcheck -S error` on `emu_host.sh`, ruff (E9, F63, F7, F82) on the two Python files: clean.
+  - Not run: the emulator (the coordinator runs `tools/dev.sh emu`).
