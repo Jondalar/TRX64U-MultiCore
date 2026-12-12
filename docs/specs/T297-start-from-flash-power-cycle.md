@@ -1,6 +1,6 @@
 # T297 — A large core starts from the flash after a power cycle; a core already in the flash is not read or written again
 
-**Status:** BUILT, merged into integration 2026-12-12 (#326, run 48915903526 green); open: the board steps S1-S4 and S6-S8 of §5.4 (Alex films).
+**Status:** BUILT, merged into integration 2026-12-12 (#326, run 48915903526 green); board 2026-12-13: S2 failed with a `.txp` patch, the SD read is slow (D13, fix for 0.3.2); open: the other board steps of §5.4.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/legacy.cc`, `host_core.cc`, `hostui.cc`), the boot ROM
 (`host/bootrom/bootrom.c`) where a record of our own large cores needs it.
 **Number:** T297 (registry: `TODO.md`).
@@ -200,6 +200,13 @@ Open, one at a time:
 - **Q4** The flash protection for a core started by the boot ROM (D9 (2)): accept the gap as for stock firmware, or a boot ROM change (a host bitstream build).
   Decided (coordinator, technical, 2026-12-11, Alex may change it): accepted as inherited. The boot ROM does not apply "Protect Flash from updates" (T290 §5.8); not changed
   here (no boot ROM change, no host bitstream build in T297).
+- **D13 (Alex, 2026-12-13, board test of `7c8be8be`): for 0.3.2 the restart with a patch and the SD read; more flash places later.** Board start log
+  (`/SD/report/startlog.txt`), Commodore 1.2.1 with `Prkl_1.2.1s2p20.txp`: start #616 after another core "staging: core copied to flash (SD read 14795 ms,
+  bitstream 20938 ms, application 11662 ms), 49705 ms in all"; start #617, the same core again, "core copied to flash (SD read 14674 ms, bitstream 1680 ms,
+  application 12296 ms), 31013 ms in all" - S2 (in flash, no SD read) did not hold. Alex (translated): "T297 was for nothing ... starting a core feels longer
+  than before 0.3.0"; "We have had this 3 times now ... core -> flash -> boot." Asked: the restart bug only, the bug and the SD read, or also more flash
+  places for 0.3.2? Alex: the bug and the SD read (the read of about 3.5 MB at about 240 KB/s is to be found and made fast); more flash places (P5, Q1) later.
+  The target is 0.3.0's: core from the SD card into the flash, then boot, in one pass (the direct boot took 8 s at most, §Origin).
 
 ## §4 Deliberately out
 
