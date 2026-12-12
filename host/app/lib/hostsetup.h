@@ -3,10 +3,10 @@
 #ifndef HOST_HOSTSETUP_H
 #define HOST_HOSTSETUP_H
 
-// D6, D9: true only at the first start of a new installation: host.cfg did not exist when this boot read it (hostcfg_is_new) and holds no mark yet. An update
-// of an installed host (its host.cfg is there, with or without [Setup]) is never due.
+// D6, D9, D20: true while host.cfg says [Setup] Wizard = new - written by the boot that made the file (a new installation, any kind of boot) and kept until
+// hs_wizard_mark lands. An update of an installed host (its host.cfg is there; without [Setup] it reads none) is never due; update counts as none (T299).
 bool hs_wizard_due(void);
-// Writes the mark ([Setup] Wizard = Shown): the wizard does not come by itself again. False when the write did not land (host.cfg full, or the write
+// Writes the mark ([Setup] Wizard = none): the wizard does not come by itself again. False when the write did not land (host.cfg full, or the write
 // failed): the caller then takes no first start, else the wizard would replace the auto core at every power-on (review S1).
 bool hs_wizard_mark(void);
 

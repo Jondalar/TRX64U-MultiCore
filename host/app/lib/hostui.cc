@@ -1971,7 +1971,12 @@ static bool wz_progress(void *, const char *what, int done, int total, const cha
     }
     return abort_key();
 }
-static int wz_flow_load(char *buf, int cap) { return hostfs_load(WZ_FLOW_PATH, buf, cap); }
+// Second review nit 8: hostfs_load says -1 for "no file" and for a read that failed; a file that is there but cannot be read is -2, so page 1 says so
+static int wz_flow_load(char *buf, int cap)
+{
+    int n = hostfs_load(WZ_FLOW_PATH, buf, cap);
+    return n < 0 && hostfs_exists(WZ_FLOW_PATH) ? -2 : n;
+}
 static void wz_log(const char *line) { printf("%s\n", line); }
 // D7: a host item the wizard sets; the host's picture reads its stored default again (the item may be [Video] System)
 static bool wz_host_set(const char *section, const char *item, const char *label)
@@ -4637,7 +4642,7 @@ static bool try_load_cfg(void)
 #define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes): the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
-static bool wiz_first;                   // T294 D6: the menu comes up at the first start (no mark in host.cfg): the wizard opens over its first frame, once
+static bool wiz_first;                   // T294 D6, D20: the first start of a new installation whose mark landed (directboot_setup_due): the wizard opens over the menu's first frame, once
 static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
 static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
 static char direct_cfg[CONFIG_NAME_MAX + 1];
@@ -4758,9 +4763,9 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
-    // T294 D6, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken only
-    // when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
-    in.setup_due = hs_wizard_due() && hs_wizard_mark();
+    // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
+    // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
+    in.setup_due = directboot_setup_due(hs_wizard_due, hs_wizard_mark);
     wiz_first = in.setup_due;                           // the wizard opens over the menu's first frame, whatever brings the menu up
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
     bool text = directboot_decide(in) == DB_START;
@@ -5057,8 +5062,9 @@ static void startup(void)
     hc_ui_init(&ui_env_ref());
     hc_cfg_clear();
     if (!guard_recovery_start()) {
-        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6;
-    }                                                // not after the recovery program's start: its repair comes first)                                                // T265: started by the recovery program, no autostart: the repair comes first (below, once the screen is up)
+        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
+    }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
+                                                     // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(true);                 // T135 Q9: the joystick never drives the host menu; port-1 fire is only the power-on key (menukeys.cc)
 
@@ -5551,7 +5557,7 @@ void hostui_test_init(const char *cfgtext)
     hostui_test_init_lazy(cfgtext);
     hostui_test_lazy_drain();
     show_view(cur_view());
-    if (hs_wizard_due() && hs_wizard_mark()) {   // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as direct_phase and the main loop open it
+    if (directboot_setup_due(hs_wizard_due, hs_wizard_mark)) {   // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as direct_phase and the main loop open it
         hc_wiz_open();
         apply_updates();
     }

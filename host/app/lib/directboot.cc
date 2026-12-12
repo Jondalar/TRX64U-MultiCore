@@ -36,6 +36,11 @@ DbReason directboot_decide(const DirectIn &in)
     }
 }
 
+bool directboot_setup_due(bool (*due)(void), bool (*mark)(void))
+{
+    return due && mark && due() && mark();
+}
+
 bool directboot_needs_file(const DirectIn &in)
 {
     DirectIn t = in;

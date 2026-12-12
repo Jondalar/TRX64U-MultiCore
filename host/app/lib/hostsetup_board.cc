@@ -9,28 +9,36 @@
 
 #define CFG_SETUP_WIZARD 0x01
 
-static const char *wizard_items[] = { "Not shown", "Shown" };
+// T294 D20: the occasion whose wizard is pending. none (the default, also a host.cfg without [Setup]: an update from 0.3.1) - nothing is due; new - written by
+// the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: nothing in 0.3.2 sets it and no flow
+// plays it, so it counts as none and is left as it is (who sets it and the update flow: T299, for 0.3.3). F8 > Setup neither reads nor writes it.
+enum { WIZ_NONE = 0, WIZ_NEW, WIZ_UPDATE };
+static const char *wizard_items[] = { "none", "new", "update" };
 
 static struct t_cfg_definition setup_config[] = {
-    { CFG_SETUP_WIZARD, CFG_TYPE_ENUM, "Wizard", "%s", wizard_items, 0, 1, 0 },
-    { CFG_TYPE_END,     CFG_TYPE_END,  "",       "",   NULL,         0, 0, 0 }
+    { CFG_SETUP_WIZARD, CFG_TYPE_ENUM, "Wizard", "%s", wizard_items, WIZ_NONE, WIZ_UPDATE, WIZ_NONE },
+    { CFG_TYPE_END,     CFG_TYPE_END,  "",       "",   NULL,         0,        0,          0 }
 };
 
 class HostSetupConfig : ConfigurableObject {
 public:
     void init()
     {
+        // D20: the boot that makes host.cfg (the file was not there: hostcfg_is_new) writes new into it - the store's take-over saves its defaults into the new
+        // file at the registration below, so new is its default in that boot only. Any kind of boot (the recovery program's start too, which takes no direct
+        // phase): the wizard stays due until a direct phase writes none. An existing file without the section (an update) reads none.
+        setup_config[0].def = hostcfg_available() && hostcfg_is_new() ? WIZ_NEW : WIZ_NONE;
         cfg = ConfigManager :: getConfigManager()->register_store(0x48535402, "Setup", setup_config, this);
         cfg->set_effectuated();
     }
-    // D9: only a host.cfg that was not there at this boot (a new installation; an update keeps the file); an unreadable one: no mark could be written, no wizard
-    bool due() { return cfg && hostcfg_available() && hostcfg_is_new() && cfg->get_value(CFG_SETUP_WIZARD) == 0; }
+    // D20: the file says new; an unreadable host.cfg: nothing can be trusted or written, no wizard
+    bool due() { return cfg && hostcfg_available() && cfg->get_value(CFG_SETUP_WIZARD) == WIZ_NEW; }
     bool mark()
     {
         if (!cfg) {
             return false;
         }
-        cfg->set_value(CFG_SETUP_WIZARD, 1);
+        cfg->set_value(CFG_SETUP_WIZARD, WIZ_NONE);
         bool ok = hostcfg_save(cfg);              // the backend's save with its answer (ConfigStore::write gives none); the board always has the host.cfg backend
         if (ok) {
             cfg->set_need_flash_write(false);

@@ -268,5 +268,5 @@ fields after them stay and are read at every start.
 
 ## 8.11 Setup
 
-8.11.1 Press **RETURN** on the row `Setup`. The setup wizard opens at page 1 (3.2.4 to 3.2.7). This start does not read or write the mark of
-the first start.
+8.11.1 Press **RETURN** on the row `Setup`. The setup wizard opens at page 1 (3.2.4 to 3.2.7). This start does not read or write `Wizard` in
+`host.cfg` (3.2.4).

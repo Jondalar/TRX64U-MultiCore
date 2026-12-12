@@ -9,6 +9,12 @@
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
+// T294 nit 7: the wizard's state in host.cfg as directboot_setup_due sees it through hs_wizard_due / hs_wizard_mark
+static bool fk_due, fk_lands;
+static int fk_marks;
+static bool fk_due_fn(void) { return fk_due; }
+static bool fk_mark_fn(void) { fk_marks++; return fk_lands; }
+
 static DirectIn base()
 {
     DirectIn in;
@@ -106,8 +112,17 @@ int main()
     CHECK(directboot_decide(in) == DB_FASTFAIL);
     in = base();
     CHECK(directboot_decide(in) == DB_START);
-    // T294 S1 / S2, D9: the first start of a new installation whose mark landed (hostui.cc direct_phase: hs_wizard_due() && hs_wizard_mark()) -> the menu with the
-    // wizard, no start and no file look, no note; a held key or the marker still win; not due (an update, every later start, or a mark that did not land) -> start
+    // T294 S1 / S15, review nit 7: directboot_setup_due, the condition direct_phase takes: due and the mark landed -> set (one mark); due and the mark did not
+    // land -> not set (the boot behaviour decides); not due -> not set and no mark is written
+    fk_due = true; fk_lands = true; fk_marks = 0;
+    CHECK(directboot_setup_due(fk_due_fn, fk_mark_fn) && fk_marks == 1);
+    fk_lands = false; fk_marks = 0;
+    CHECK(!directboot_setup_due(fk_due_fn, fk_mark_fn) && fk_marks == 1);
+    fk_due = false; fk_lands = true; fk_marks = 0;
+    CHECK(!directboot_setup_due(fk_due_fn, fk_mark_fn) && fk_marks == 0);
+    printf("T294: setup due: due+landed set, due+failed not set, not due not set (no mark written)\n");
+    // T294 S1 / S2, D9: the first start of a new installation whose mark landed (directboot_setup_due) -> the menu with the wizard, no start and no file look,
+    // no note; a held key or the marker still win; not due (an update, every later start, or a mark that did not land) -> start
     in = base(); in.setup_due = true;
     CHECK(directboot_decide(in) == DB_SETUP && !directboot_needs_file(in) && !directboot_has_note(DB_SETUP));
     in.key_cbm = true;

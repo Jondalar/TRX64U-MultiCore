@@ -188,25 +188,45 @@ int main()
         }
     }
 
-    // T294 D6 (S1): the [Setup] store of hostsetup_board.cc, registered as the board does (its init function): a new file has no mark, the mark is written
-    // into its own section, and the next start reads it back
+    // T294 D6, D20 (S1): the [Setup] store of hostsetup_board.cc, registered as the board does (its init function): the boot that makes host.cfg writes
+    // Wizard=new into it, the mark writes none, and the next start reads it back
     {
         ConfigManager *cm = ConfigManager::getConfigManager();
         flen = -1;
         read_err = 0;
         hostcfg_install(&memio);
         InitFunction::executeAll();                                      // the only init function linked here: the [Setup] store
+        CHECK(has("[Setup]") && has("Wizard=new"));                      // written by the boot that made the file
         CHECK(hs_wizard_due());
         CHECK(hs_wizard_mark());
-        CHECK(!hs_wizard_due() && has("[Setup]") && has("Wizard=Shown"));
+        CHECK(!hs_wizard_due() && has("Wizard=none"));
         cm->remove_store(cm->find_store("Setup"));
         hostcfg_install(&memio);                                         // the next start: the file is read again
         InitFunction::executeAll();
         CHECK(!hs_wizard_due());
-        printf("T294 [Setup]: due on a new file, marked, not due at the next start\n");
+        printf("T294 D20 [Setup]: a new file says new, marked none, not due at the next start\n");
         cm->remove_store(cm->find_store("Setup"));
     }
-    // T294 D9: an update of an installed host (0.3.1 wrote host.cfg, without [Setup]) is not due; the file is not changed by asking
+    // T294 D20: the recovery program's start makes host.cfg and takes no direct phase (no mark): the next normal boot finds new and shows the wizard once
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();                                      // the recovery boot: the store registers, nothing asks or marks
+        cm->remove_store(cm->find_store("Setup"));
+        hostcfg_install(&memio);                                         // the next boot, a normal one: the file is there
+        InitFunction::executeAll();
+        CHECK(hs_wizard_due());
+        CHECK(hs_wizard_mark());
+        cm->remove_store(cm->find_store("Setup"));
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_wizard_due());
+        printf("T294 D20 [Setup]: a recovery boot made the file: the next normal boot is due once, then not\n");
+        cm->remove_store(cm->find_store("Setup"));
+    }
+    // T294 D9, D20: an update of an installed host (0.3.1 wrote host.cfg, without [Setup]) reads none: not due; the file is not changed by asking
     {
         ConfigManager *cm = ConfigManager::getConfigManager();
         set_file("[Video]\nMode=From the screen\nSystem=PAL 50 Hz\n");
@@ -218,6 +238,19 @@ int main()
         CHECK(fwrites == w0 && !has("[Setup]"));                          // a store without its section in an existing file: its defaults, nothing written
         cm->remove_store(cm->find_store("Setup"));
         printf("T294 D9 [Setup]: an update (host.cfg of 0.3.1, no [Setup]): not due\n");
+    }
+    // T294 D20: Wizard=update (T299 sets it, from 0.3.3): nothing is shown in 0.3.2 and the value is kept
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        set_file("[Video]\nSystem=PAL 50 Hz\n\n[Setup]\nWizard=update\n");
+        read_err = 0;
+        hostcfg_install(&memio);
+        int w0 = fwrites;
+        InitFunction::executeAll();
+        CHECK(!hs_wizard_due());
+        CHECK(fwrites == w0 && has("Wizard=update"));
+        cm->remove_store(cm->find_store("Setup"));
+        printf("T294 D20 [Setup]: Wizard=update: not due, kept\n");
     }
     // review S1: a new installation whose host.cfg cannot be written: the mark does not land and says so (direct_phase then takes no first start), and the next
     // start is "new" again with no mark either - so the mark's answer, not the file, keeps the auto core starting

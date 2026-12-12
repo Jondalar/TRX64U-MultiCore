@@ -28,11 +28,13 @@ from the power-on until the menu shows (4.7.3).
 
 *Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
 
-3.2.4 The setup wizard opens over the menu by itself only at the first start of a new installation: `/Flash/trx/host.cfg` does not exist yet (the
-host makes it at its first start). An update of an installed host keeps that file, so the wizard never opens by itself after an update. Before it
-decides, the host writes the mark into `host.cfg` (section `[Setup]`, item `Wizard`, value `Shown`): **ESC**, the last page and a power cycle all
-end it for good. When the mark cannot be written, the board starts as the boot behaviour says, without the wizard. **F8** > `Setup` starts the
-wizard at any time (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
+3.2.4 The setup wizard opens over the menu by itself only after a new installation. The start that makes `/Flash/trx/host.cfg` (the host makes it at
+its first start) writes `Wizard=new` into its section `[Setup]`. An update of an installed host keeps that file, and a `host.cfg` without `[Setup]` counts
+as `Wizard=none`, so the wizard never opens by itself after an update. A start by the recovery program shows no wizard; the next normal start does.
+Before the menu opens the wizard, the host writes `Wizard=none`: **ESC**, the last page and a power cycle all end it for good. When that cannot be
+written, the board starts as the boot behaviour says, without the wizard. The value `update` is for a later release; this release shows nothing for
+it and keeps it. **F8** > `Setup` starts the wizard at any time and does not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard
+by itself.
 
 3.2.5 The wizard has one page per step. The title is `Setup <n>/<N> - <step>`; `<N>` counts the steps this board shows.
 
@@ -40,7 +42,7 @@ wizard at any time (8.11). A `host.cfg` that cannot be read shows no wizard by i
 |---|---|
 | Welcome | What the setup covers |
 | System Mode | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu; the change is stored at once (4.11.5: the safe start itself stores nothing) |
-| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder, as many as its two lines hold, then `and <n> more`. Then two choices: `Make the missing folders` makes their folders (what exists stays), `Leave them as they are` changes nothing. Without a missing folder there are no choices |
+| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. A line above the two choices names the cores that have no folder, as many as it holds, then `and <n> more`. The two choices: `Make the missing folders` makes their folders (what exists stays), `Leave them as they are` changes nothing. Without a missing folder there are no choices |
 | ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **ESC** says so in the note |
 | Boot menu and configs | What a config is; one row each for F1, F3, F5, F8 and C= at power-on |
 | Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed` |

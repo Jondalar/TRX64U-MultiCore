@@ -481,8 +481,8 @@ struct BenchCm : CmFs {
         return ok;
     }
 };
-// T294 D6, D7: host.cfg's [Setup] mark and the host's choice items (hostsetup.h). The mark defaults to "shown" (the bench's menu comes up as before);
-// the menu simulator's --first-start clears it. The one choice item the bench keeps is [Video] System, as hostvideo_board.cc labels it.
+// T294 D6, D7, D20: host.cfg's [Setup] Wizard and the host's choice items (hostsetup.h). Wizard defaults to none, not due (the bench's menu comes up as
+// before); the menu simulator's --first-start makes it new. The one choice item the bench keeps is [Video] System, as hostvideo_board.cc labels it.
 bool g_rig_setup_due;
 int g_rig_setup_marks;
 std::string g_rig_host_system = "PAL 50 Hz";
