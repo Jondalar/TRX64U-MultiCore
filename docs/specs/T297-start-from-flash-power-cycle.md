@@ -273,6 +273,8 @@ Host units, each built with the compile line of `tests/hostapp/run.sh` and run o
   is proven by `test_hostui_start` (S6). Local run of `tests/hostapp/render/run.sh` after the change: `page areas: start step change 3`, `overlay start: 23 reports, ... 0 foreign pixels`,
   bar fill 0 to 560 of 560 px, `render bench: 2682 checks, 0 failed`, rc 0.
 
+- **Pipeline run 48915903526 (2026-12-12, `56e330788`): green.**
+
 ### 5.1 Read from the code (2026-12-11, no comment quoted as evidence)
 - The decision to trust the stamp is `direct && stamp_matches` (`legacy_stage`); `hc_start_sequence` passes `!e.verify` as `direct`, so a menu entry (hashed when added) is trusted;
   the video's 13 s after "1.2.1 itself" are therefore not a stamp miss but what runs behind it: the bitstream file read back against the stamp CRC, then the application
