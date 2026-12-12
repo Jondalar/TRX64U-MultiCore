@@ -251,7 +251,7 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
     int o = 0;
     out[0] = 0;
     for (int i = 0; i < n && o < cap - 1; i++) {
-        o = put_n(out, cap, o, i ? "; " : "", 2);
+        o = put_n(out, cap, o, i ? "; " : "", 2);                  // "; " between rows
         o = put_n(out, cap, o, r[i].role, r[i].rl);
         o = put_n(out, cap, o, ": ", 2);
         const char *q = r[i].names, *e = r[i].names + r[i].nl;
@@ -259,7 +259,7 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
             const char *bar = (const char *)memchr(q, '|', (size_t)(e - q));
             int l = bar ? (int)(bar - q) : (int)(e - q);
             const char *sep = k == 0 ? "" : k == r[i].count - 1 ? " or " : ", ";
-            o = put_n(out, cap, o, sep, 4);
+            o = put_n(out, cap, o, sep, (int)strlen(sep));
             o = put_n(out, cap, o, q, l);
             q = bar ? bar + 1 : e;
         }

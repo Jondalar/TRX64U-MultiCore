@@ -14,8 +14,8 @@
 # when the round's core is the VIC-20.
 # <images dir>: hostapp_emu.elf (ci/trxapps.sh: the host app built with HOSTAPP_EMU_FLASH) and coreapp.elf. <out dir>: the run's log, flash image and PNGs
 # (host-start.png, core-menu.png, host-back.png; the T187 picture flow: host-home, host-f8-list, host-picture-page, host-picture-applied; the T294 first start:
-# t294-first, t294-first-esc, t294-second). The kit (ROMs, flash.bin, the cores' .cor files) is found as ci/lib.sh ue2emu_kit says (ci/emu_kit.sh, tools/ue2emu_kit.sh);
-# every flow but the T294 first start runs its flash.bin as an installed host (installed_flash); the profiles come from this tree;
+# t294-first, t294-first-esc, t294-second; the T294 walk: t294-walk-1 .. t294-walk-7). The kit (ROMs, flash.bin, the cores' .cor files) is found as ci/lib.sh ue2emu_kit says (ci/emu_kit.sh, tools/ue2emu_kit.sh);
+# every flow but the T294 first start and the T294 walk runs its flash.bin as an installed host (installed_flash); the profiles come from this tree;
 # the emulator is ci/ue2emu.sh (local binary or the UE2EMU_IMAGE container). Prints PASS/FAIL lines; 
 # Exit 0 = PASS, 1 = FAIL, 77 = nothing to run with (no images, kit or emulator: said out loud).
 set -uo pipefail
@@ -65,8 +65,8 @@ elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name 
 # the setup wizard over the menu, and the wizard takes every key a flow sends. installed_flash copies the kit's flash and puts into it the host.cfg an installed host
 # keeps after its first start: the section [Setup] with Wizard=none, as hostcfg_save writes it (tests/updater/fatwrite.py, into the volume the firmware mounts on
 # this machine; an erased one is formatted first, as the firmware does at boot). With the file there, the other stores read their defaults instead of the take-over
-# from the flash page; no flow checks one of their values (the take-over from the erased flash of ci/emu_kit.sh gave the defaults too). Only the flow "T294 first
-# start" runs the kit's flash as it is.
+# from the flash page; no flow checks one of their values (the take-over from the erased flash of ci/emu_kit.sh gave the defaults too). Only the flows "T294 first
+# start" and "T294 walk" run the kit's flash as it is.
 installed_flash() {   # installed_flash OUT.bin
     cp "$kit/flash.bin" "$1" && python3 -I "$ROOT/tests/updater/fatwrite.py" section "$1" trx/host.cfg Setup Wizard=none > /dev/null
 }
@@ -123,7 +123,7 @@ else echo "FAIL host->$core->menu->host: $why (see $out/flow.log)"; FAIL=1; fi
 # the CI container and its /tmp go away with the job: a failed flow shows the end of its log here (runs 2119/2150 failed without it)
 [ "${FAIL:-0}" = 1 ] && [ -f "$out/flow.log" ] && { echo "--- last 60 lines of $out/flow.log"; tail -n 60 "$out/flow.log" | cut -c1-200; echo "---"; }
 if [ "$core" != vc20 ]; then
-    echo "SKIPPED out loud: the host menu's flows (T187 picture, T221 versions, T198 configs, T223 32 entries, T211 page keys, T294 first start) walk vc20.cor or need no core; the host menu lane runs them"
+    echo "SKIPPED out loud: the host menu's flows (T187 picture, T221 versions, T198 configs, T223 32 entries, T211 page keys, T294 first start, T294 walk) walk vc20.cor or need no core; the host menu lane runs them"
     [ $FAIL = 0 ] && echo "tests/hostapp/emu_host: the round of $core passed" || { echo "tests/hostapp/emu_host: FAILED"; exit 1; }
     exit 0
 fi
@@ -413,16 +413,16 @@ if [ -z "$bad" ]; then
     fi
 fi
 rm -f "$out/t294-flash.bin"
-if [ -z "$bad" ]; then echo "PASS T294 first start: the wizard's page 1 at the first start of a new installation, RUN/STOP ends it, host.cfg says Wizard=none, no wizard at the second start (PNGs $out/t294-*.png)"
+if [ -z "$bad" ]; then echo "PASS T294 first start: the wizard's page 1 at the first start of a new installation, RUN/STOP ends it, host.cfg says Wizard=none, no wizard at the second start (PNGs $out/t294-first*.png, $out/t294-second.png)"
 else echo "FAIL T294 first start:$bad"; FAIL=1; fi
 
 # ---- T294 board test 2026-12-12: every page of the wizard on the real image ----------------------------------------------------------------------------------
 # The board showed the rows of page 5 (Boot menu and configs) as garbage, the same bytes in every row, and the panel redrawn without end; the menu simulator
-# (native) never did. A new installation (the kit's flash) with 24 cores on the stick (links of the kit's .cor, as a card full of cores): page 1, then RETURN
+# (native) never did. A new installation (the kit's flash) with 24 cores on the stick (copies of the kit's .cor, as a card full of cores): page 1, then RETURN
 # page by page to the Done page, a picture of each (t294-walk-1 .. t294-walk-7). The rows are text a person reads: the pictures are the evidence.
 t294_walk_nav() { printf 'wait 15000\npng %s/t294-walk-1.png\n' "$out"; for i in 2 3 4 5 6 7; do printf 'key return\nwait 4000\npng %s/t294-walk-%s.png\n' "$out" "$i"; done; printf 'quit\n'; }
 w="$out/work-t294-walk"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-for i in $(seq -w 1 24); do ln "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor" 2>/dev/null || cp "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor"; done
+for i in $(seq -w 1 24); do cp "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor"; done   # copies, not links: the kit is cached and the walk makes folders
 cp "$kit/flash.bin" "$out/t294-flash.bin"
 t294_walk_nav > "$w/flow.ctl"
 ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
