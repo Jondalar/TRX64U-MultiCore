@@ -1,5 +1,5 @@
 // Starting a full firmware from a .cfw (T115 D2-D4): the host checks the image, keeps the bitstream of the FPGA it runs on and the application in ONE
-// file each in the flash drive (T297: not copied again when the stamp and both CRCs say the core is there), and starts by the one-shot record and the power cycle; only when
+// file each in the flash drive (T297: not copied again when the stamp and the lengths of both files say the core is there), and starts by the one-shot record and the power cycle; only when
 // that cannot be done it stages the application in DDR2 under the right address map and hands over with an ICAP IPROG whose WBSTAR is the bitstream file's flash address.
 // Nothing returns: a power cycle loads the host again (D6).
 // The parsing (cfw.h) and the cluster walk (fatwalk.h) are pure and benched; this file is the board half.
@@ -14,7 +14,7 @@
 #define LEGACY_DIR   "/Flash/legacy"
 #define LEGACY_FILE  "fullcore.bit"
 #define LEGACY_APP_FILE "fullcore.app"      // T290: the staged application beside the bitstream copy, one run of clusters (the boot ROM copies it from the flash)
-#define LEGACY_STAMP "fullcore.stm"        // T135 D10, T297: what the two flash files hold (identity, bitstream CRC, application CRC and length), written last, after both
+#define LEGACY_STAMP "fullcore.stm"        // T135 D10, T297: what the two flash files hold (identity and the application's length), written last, after both
 
 struct LegacyPlan {
     CfwInfo info;
@@ -23,26 +23,24 @@ struct LegacyPlan {
     uint32_t stage_len;        // the staged application, rounded up to 128 bytes
     bool in_flash;             // T297 1b: the core was in the flash already: nothing was read from the SD card or written
     bool app_in_ram;           // the application is staged in DDR2 for legacy_jump (1a); false in 1b: legacy_restage_app stages it when the hand-over from here is needed
-    uint32_t ms_check;         // 1b: the stamp and the CRCs of both files read back from the flash
+    uint32_t ms_check;         // 1b: the stamp, the lengths and the clusters of both files
     uint32_t ms_read;          // 1a: the parts read from the SD card (once)
-    uint32_t ms_bit, ms_app;   // 1a: each file in the flash drive compared, and written when it differed
+    uint32_t ms_bit, ms_app;   // 1a: each file written to the flash drive
     uint32_t ms_total;         // the whole staging
     uint32_t free_run;         // the longest run of free clusters in the flash drive after the staging (0: not read)
     uint32_t cluster;          // bytes per cluster of the flash drive
 };
 
-// Reads and checks the core, brings the flash drive up to date, and checks it again on every start: both files in one run of clusters, bytes equal.
-// The steps, as for core_progress_t: STEP_VERIFY the image (1a: read from the SD card once; 1b: the flash files' CRCs), STEP_DECOUPLE the copy to the flash
-// (its own label through the progress message), STEP_ICAP the end of the staging. On failure *why says what is wrong and nothing has been handed over.
-// path is a .cfw or a large .cor (T115 section 7; cfw_probe reads both, the start is the same). A .cor is checked against the SHA-256 of its manifest while it is read
-// (before the header patch); a .cfw has no hashes and is read twice inside one read.
-// direct (a trusted start: a menu entry hashed when it was added, and the direct boot; T297 D3): when the stamp beside the files names this core and both files
-// (bitstream and application) have the recorded lengths, lie in one run of clusters and read back with the CRC-32 the stamp records, nothing is read from the SD card
-// but the file's header and manifest and nothing is written (in_flash). Anything else is copied (1a) and the stamp, with the CRCs, written last.
+// Brings the flash drive up to date for a start (T297 D14, every start alike): when the stamp names this core and both files have the stamp's lengths and each lie in one run
+// of clusters, nothing is read from the SD card but the file's header and manifest, and nothing is compared or written (in_flash). Otherwise the core is copied once: each part
+// is read from the SD card once and written, with no compare before and no read-back after, and the stamp is written last. The steps, as for core_progress_t: STEP_VERIFY the read
+// from the SD card, STEP_DECOUPLE the copy to the flash (its own label through the progress message), STEP_ICAP the end of the staging. On failure *why says what is wrong and
+// nothing has been handed over.
+// path is a .cfw or a large .cor (T115 section 7; cfw_probe reads both, the start is the same). verify: the file was never hashed (started from the browser, not added to the
+// menu): a .cor is then checked against the SHA-256 of its manifest while it is read (before the header patch). Otherwise nothing is hashed; a .cfw has no hash and is never checked.
 // patch (T271): the path of a registered .txp; its application is staged instead of the entry's own (the entry still brings the bitstream and the address map). The
 // patch's SHA-256 is part of the stamp's identity.
-// verify is not used any more (T297 D4: whatever is read is checked).
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, bool direct = false, const char *patch = 0);
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0);
 
 // T297 D5: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and has to hand over from here. The same patch as legacy_stage got.
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch = 0);

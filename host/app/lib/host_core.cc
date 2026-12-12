@@ -728,9 +728,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     if (e.full) {
         LegacyPlan plan;
         memset(&plan, 0, sizeof(plan));
-        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a core whose stamp names it and whose two flash files read back
-        // with the recorded CRCs is used as it is (nothing read from the SD card); only a new or changed file is copied
-        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
+        // T297 D14: the stamp alone decides, for every start: a core whose stamp names it and whose two flash files have the stamp's lengths in one run of clusters is used
+        // as it is (nothing read from the SD card); anything else is copied once, hashed only when e.verify says it never was (a menu entry was hashed when it was added)
+        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL)) {
             return why;
         }
         out->staged = true;

@@ -208,10 +208,16 @@ Open, one at a time:
   places for 0.3.2? Alex: the bug and the SD read (the read of about 3.5 MB at about 240 KB/s is to be found and made fast); more flash places (P5, Q1) later.
   The target is 0.3.0's: core from the SD card into the flash, then boot, in one pass (the direct boot took 8 s at most, §Origin).
 
+- **D14 (Alex, 2026-12-13, translated): the simple path.** "core -> flash -> boot"; "once a bitstream or the app code is hashed, it is not needed again"; "testing and security
+  scanning have killed MultiCore". 0.3.0's direct boot started Commodore 1.2.1 in about 2 s. Decided: the stamp alone decides, for every start (menu, direct boot, browser).
+  A core whose stamp names it, with both files of the stamp's lengths and each in one run of clusters, is in the flash: no SD read, no read of the flash files, no write. A
+  miss copies once: one SD read of each part, then the write; once hashed, never hashed again (a SHA-256 is computed only for a file never hashed, `verify`); no compare
+  before writing and no read-back after writing. The stamp is the last write.
+
 ## §4 Deliberately out
 
 - The DFX cores (D2): no flash copy, no power cycle; they move to large cores under their issues.
-- A `.cfw` keeps its two reads (no hash exists to check it against); a core that is in the flash is not read at all (D3).
+- A `.cfw` is read once and not checked (no hash exists; D14); a core that is in the flash is not read at all (D3).
 - More than one core pair in the flash drive (P5, Q1, D11): one pair is what the flash keeps; two (the last and the new one) are the upper bound Alex named, not built.
 
 ## §5 Built, measured, found
@@ -255,8 +261,8 @@ Host units, each built with the compile line of `tests/hostapp/run.sh` and run o
 - **No clock after the power cycle until SNTP, for a vendor firmware** (T290 N2, inherited); an own core's page carries the arming time (Q3).
 - **Flash protection** is not applied to a core the boot ROM starts (Q4, inherited, T290 §5.8).
 - The one-shot arming of an own core writes a record whose hand-over page holds the time, so it erases a sector at every start (a vendor firmware's equal record is not written again).
-- The `.cfw` keeps two reads (no hash). The "SD read" time of 1a is one read of each part now; the second read of 12 s in §1 is gone.
-- 1b trusts the flash after its own CRC check; a file started once from the browser (`verify`, not `direct`) is still read and compared, as before.
+- A `.cfw` is read once, unchecked (D14). The "SD read" time of 1a is one read of each part now; the second read of 12 s in §1 is gone.
+- 1b trusts the stamp and the lengths (D14); a file started once from the browser (`verify`) is read once and its SHA-256 checked, then copied.
 - The board has to show: the time of 1b (§5.3 expects about 5 s + the power cycle), that the hand-over page time reaches an own core, that a power cycle with the record starts every own large core (S3); a core whose hand-over from here is needed (the fall-back) takes the slow way once.
 
 ### 5.6 Review round 1 (2026-12-11): what was fixed
@@ -327,3 +333,20 @@ Stock firmware after another core, today 75 s (13 SD read + 3 compare + 12 SD re
 after itself 22 s (13 + 2 + ~7). The design removes in 1a the 12 s second read; in 1b the 13 s SD read and the staging, leaving (flash read of both files for the CRCs: the
 measured compare of 1.7 MB took 3 s and of 1.3 MB about 2 s) + the power cycle: about 5 s + 7 s, not yet measured as one number. The measured values replace this paragraph
 after the board step.
+
+### 2026-12-13, simple path (D13, D14)
+Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `host_core.cc`):
+- `legacy_stage` has no `direct` parameter: for every start `have_ident` alone gates the decision `lh_decide`. `lh_decide` reads the stamp, the two files' lengths and their cluster
+  chains (`fat_contiguous`); it reads no file data (`LhIo` lost `flash_read` and `progress`; `LH_BIT_CRC`, `LH_APP_CRC`, `LH_ABORT` and `lh_crc32` are gone). Log line unchanged:
+  `core in flash (...)`.
+- The stamp is the identity plus `app len N\n` (no CRC lines; the boot ROM reads the one-shot record, never the stamp). A 0.3.1 stamp with CRC lines parses as "another format":
+  one copy, then the new stamp.
+- A miss: `sv_read` once per part, SHA-256 only when `verify` (a `.cor` against its manifest; a patch against its SHA-256), a `.cfw` once and unchecked, `legacy_restage_app` never hashes.
+  Then `write_file` for each part and `locate_file` (directory entry plus FAT chain: the IPROG address and the one-run test, no data read) replaces `check_file` before and after;
+  the stamp last. A file that is not one run after writing is deleted and the start stops, as before.
+- Why #617 rewrote the application: not found in the code. The staging area (`STAGE_APP_ADDR` 0x03000000, 4 MiB), the part area (0x03400000) and the hand-over page
+  (`HANDOVER_ADDR` 0x03EFF000, `coreapp/src/handover.h:11`) do not overlap, and `stage_sink`/`cfw_stage_copy` fill every byte of `p->stage_len` deterministically; the RAM image is the
+  same at both starts. #616's own read-back had passed, so the flash file changed after it, or the 1b check refused it (the "core not in flash" line of that start would say which).
+  The only change between the starts that the code allows is a writer of the flash drive running after the power cycle (the boot-ROM start does not lock the flash, Q4). D14 makes the
+  question cost nothing: the stamp decides and the application file is not compared. Open for the board: the start log line "core not in flash: ..." of the next restart.
+- Units: `test_legacystamp` (29 checks), `test_legacyhave` (57), `test_hostcore` (1505), each 0 failed.

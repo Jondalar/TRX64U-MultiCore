@@ -42,28 +42,24 @@ int main(int argc, char **argv)
     CHECK(legacy_stamp_text(ci, 7, t, sizeof(t)) > 0 && !strcmp(t, "cfw4|10|7|20|30\n"));
     CHECK(strncmp(t, "cfw3|10|7|20|30\n", 16) != 0 && strncmp(t, "cfw|10|7|20|30\n", 15) != 0);
 
-    // the stamp file: identity, the bitstream CRC, the application's CRC and length
+    // the stamp file: the identity and the application's length (D14: no CRC lines)
     char s[400];
     const char *id = "cor4o|amiga|1234|abcd|a1\n";
-    int n = lh_stamp_build(id, 0x1A2B3C4D, 0xDEADBEEF, 1298176, s, sizeof(s));
-    CHECK(n > 0 && !strcmp(s, "cor4o|amiga|1234|abcd|a1\ncrc 1a2b3c4d\napp crc deadbeef len 1298176\n"));
-    uint32_t bc = 0, ac = 0, al = 0;
-    CHECK(lh_stamp_parse(s, (uint32_t)n, id, &bc, &ac, &al) && bc == 0x1A2B3C4D && ac == 0xDEADBEEF && al == 1298176);
-    CHECK(!lh_stamp_parse(s, (uint32_t)n, "cor4o|amiga|1235|abcd|a1\n", &bc, &ac, &al));             // another core
-    CHECK(!lh_stamp_parse(s, (uint32_t)n - 1, id, &bc, &ac, &al));                                  // cut short
+    int n = lh_stamp_build(id, 1298176, s, sizeof(s));
+    CHECK(n > 0 && !strcmp(s, "cor4o|amiga|1234|abcd|a1\napp len 1298176\n"));
+    uint32_t al = 0;
+    CHECK(lh_stamp_parse(s, (uint32_t)n, id, &al) && al == 1298176);
+    CHECK(!lh_stamp_parse(s, (uint32_t)n, "cor4o|amiga|1235|abcd|a1\n", &al));                       // another core
+    CHECK(!lh_stamp_parse(s, (uint32_t)n - 1, id, &al));                                            // cut short
     std::string longer = std::string(s) + "x";
-    CHECK(!lh_stamp_parse(longer.c_str(), (uint32_t)longer.size(), id, &bc, &ac, &al));            // something after the application line
-    const char *old3 = "cor4o|amiga|1234|abcd|a1\ncrc 1a2b3c4d\n";                                       // a stamp without the application line (the T135 shape)
-    CHECK(!lh_stamp_parse(old3, (uint32_t)strlen(old3), id, &bc, &ac, &al));
-    std::string bad = s;
-    bad[bad.find("deadbeef")] = 'g';
-    CHECK(!lh_stamp_parse(bad.c_str(), (uint32_t)bad.size(), id, &bc, &ac, &al));
-    CHECK(lh_stamp_parse(s, (uint32_t)n, id, 0, 0, 0));
-    CHECK(lh_crc32(0, (const uint8_t *)"123456789", 9) == 0xCBF43926u);                              // the standard check value
-    CHECK(lh_crc32(lh_crc32(0, (const uint8_t *)"1234", 4), (const uint8_t *)"56789", 5) == 0xCBF43926u);
+    CHECK(!lh_stamp_parse(longer.c_str(), (uint32_t)longer.size(), id, &al));                       // something after the application line
+    const char *old31 = "cor4o|amiga|1234|abcd|a1\ncrc 1a2b3c4d\napp crc deadbeef len 1298176\n";   // the 0.3.1 shape (CRC lines): another format, copied once
+    CHECK(!lh_stamp_parse(old31, (uint32_t)strlen(old31), id, &al));
+    CHECK(lh_stamp_parse(s, (uint32_t)n, id, 0));
 
-    // S1: the order in legacy_stage, read from the code: the SD read of the bitstream (with the manifest's SHA-256 as the check) comes before the header patch, the patch before the
-    // CRC of the stamp; there is one read of each part (no reread); the core's data are not read before the flash decision (legacy_flash_have) of the trusted start.
+    // S1: the order in legacy_stage, read from the code (D14): the stamp decision (legacy_flash_have) comes before any read of the core's data, for every start (no `direct` gate);
+    // the bitstream is read once (no reread), hashed only for `verify`; the header patch comes before the write; no compare before and no read-back after the write (no check_file,
+    // no CRC); the stamp is the last write, after both files.
     if (argc > 2) {
         std::ifstream f(argv[1]);
         std::stringstream ss;
@@ -73,12 +69,14 @@ int main(int argc, char **argv)
         size_t en = at(src, "bool legacy_restage_app(");
         CHECK(st != std::string::npos && en != std::string::npos);
         std::string stage = src.substr(st, en - st);
-        size_t have = at(stage, "legacy_flash_have(fv, geo, ident"), rd = at(stage, "sv_read(src, jb)"), patch = at(stage, "patched(ci, bit);"), crc = at(stage, "lh_crc32(0, bit");
-        CHECK(have != std::string::npos && rd != std::string::npos && patch != std::string::npos && crc != std::string::npos);
-        CHECK(have < rd && rd < patch && patch < crc);
-        CHECK(at(stage, "ci.from_cor ? ci.bit_sha : NULL, !ci.from_cor") != std::string::npos);        // the .cor read carries its SHA-256, the .cfw its two reads
+        size_t have = at(stage, "legacy_flash_have(fv, geo, ident"), rd = at(stage, "sv_read(src, jb)"), patch = at(stage, "patched(ci, bit);"), wr = at(stage, "write_file(");
+        CHECK(have != std::string::npos && rd != std::string::npos && patch != std::string::npos && wr != std::string::npos);
+        CHECK(have < rd && rd < patch && patch < wr);
+        CHECK(at(stage, "if (have_ident) {") < have);                                                    // the decision is gated by the identity only
+        CHECK(at(stage, "direct") == std::string::npos);
+        CHECK(at(stage, "verify && ci.from_cor ? ci.bit_sha : NULL, false") != std::string::npos);      // the SHA-256 only for a file that was never hashed; never a second read
         CHECK(at(stage, "sv_read(src, jb)", rd + 1) == std::string::npos);                              // one read of the bitstream
-        CHECK(at(stage, "reread") == std::string::npos);
+        CHECK(at(stage, "reread") == std::string::npos && at(src, "check_file") == std::string::npos && at(stage, "crc") == std::string::npos);
         CHECK(at(stage, "stamp_write(") > at(stage, "write_file(") && at(stage, "stamp_write(") > at(stage, "parts[2]"));   // the stamp after both files
         size_t fa = at(src, "bool legacy_fast_arm("), fc = at(src, "void legacy_fast_clear(");
         CHECK(fa != std::string::npos && fc > fa && src.substr(fa, fc - fa).find("cfw_vendor") == std::string::npos);        // D8: no vendor gate in the arm

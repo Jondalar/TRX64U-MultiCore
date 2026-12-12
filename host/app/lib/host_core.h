@@ -194,7 +194,7 @@ struct HcStartEntry {
     const char *path;
     bool full;                      // a .cfw or a large .cor: the full-firmware way, with the flash lock
     const BootEntry *trusted;       // a core: the boot.cfg entry whose stored check stands in for hashing the parts (null: hash everything)
-    bool verify;                    // a firmware started once (not from the menu): the image is checked and compared with the flash
+    bool verify;                    // a firmware started once (not from the menu): never hashed, so a copy to the flash is checked against its manifest SHA-256 (T297 D14)
     const char *config;             // T198: a core started with this config (""/null = plain start); handed over in the hand-over page
 };
 struct HcStartHooks {
