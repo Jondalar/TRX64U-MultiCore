@@ -23,6 +23,8 @@ Parts:
   defaults (for example T294 D7's consequence: a host `System` of NTSC 60 Hz now makes cores NTSC), new cores in the package and the ROMs they need.
 - **P3 The player as an SDK function.** The core app and every core built from the SDK can run a flow from its own `.cor`/TOML (for example at a
   core's first start: its ROMs, its folders, a setting to choose), with the same step types as the host.
+- **P5 Steps that act on the boot menu** (board test of T294, 2026-12-12): show the boot menu, set the auto core, and take the cores into the menu
+  (how many there are, which go in). T294's page 5 only explains the boot menu; it changes nothing.
 - **P4 One set of step types.** `info`, `picture`, `folders`, `roms` and what P2 and P3 need are defined once and shared by host and cores.
 
 ## §2 Scenarios — what proves it is solved
@@ -36,6 +38,10 @@ Parts:
   "Better would be: Wizard = new / update / none." T294 D20 builds the item `[Setup] Wizard` with these three values for 0.3.2: `new` is written by
   the boot that creates host.cfg and plays the new-installation flow; `none` is the default; `update` exists but nothing sets or plays it in 0.3.2.
   This spec decides who sets `update` (P2) and which flow plays it.
+
+- **D3 (Alex, 2026-12-12): the boot menu steps of P5 come with this spec in 0.3.3, not in 0.3.2.** Asked in the board test of T294 (Alex,
+  translated: "what the wizard does not do at all is show the boot menu, set Auto, the number of cores / take cores into the menu"):
+  extend T294 for 0.3.2 or take them into T299 for 0.3.3? Alex: "0.3.3 with T299".
 
 ## §4 Deliberately out
 

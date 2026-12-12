@@ -269,6 +269,8 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
 - Flows per occasion (an update flow) and the player as an SDK function: T299 (Alex, 2026-12-12), for 0.3.3. That includes who writes `[Setup] Wizard`
   = `update` (a version comparison, the updater) and the flow it plays (D20); 0.3.2 treats `update` as `none`.
+- Steps that act on the boot menu (show it, set the auto core, take the cores into the menu): T299 P5, D3 (Alex, 2026-12-12, board test:
+  "0.3.3 with T299"). Page 5 explains the boot menu only.
 
 ## §5 Building
 
