@@ -14,6 +14,18 @@
 
 namespace {
 
+// The first `n` characters of `s` into out (cap bytes, terminated). No "%.*s" in a format: the board's printf (vendor/gideon/software/system/small_printf.cc)
+// takes the precision for its floating point and prints what lies at the length's address - the garbage rows of page 5 in the T294 board test.
+void copy_n(char *out, int cap, const char *s, int n)
+{
+    int l = 0;
+    while (l < n && l < cap - 1 && s[l]) {
+        out[l] = s[l];
+        l++;
+    }
+    out[l] = 0;
+}
+
 HcWizEnv g_env;
 bool g_open;
 uint32_t g_rev = 1;
@@ -431,13 +443,13 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
         while (la > 0 && p[la - 1] == ' ') {
             la--;
         }
-        snprintf(r.a, sizeof(r.a), "%.*s", la, p);
+        copy_n(r.a, (int)sizeof(r.a), p, la);
         if (bar) {
             const char *b = bar + 1;
             while (*b == ' ') {
                 b++;
             }
-            snprintf(r.b, sizeof(r.b), "%.*s", (int)(p + len - b), b);
+            copy_n(r.b, (int)sizeof(r.b), b, (int)(p + len - b));
         }
         r.tone = HCT_INK;                                       // UX second review: violet is the focus colour; a row without focus is white
         p = e ? e + 1 : p + len;
