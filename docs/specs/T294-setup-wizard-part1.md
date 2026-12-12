@@ -1,6 +1,6 @@
 # T294 — A first start of the host walks the user through picture, folders, ROMs and the menu (setup wizard, part 1)
 
-**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design not written yet.
+**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design written 2026-12-12, building.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
 **Number:** T294 (registry: the table in `TODO.md`).
 **Issue:** [#308](https://github.com/Jondalar/TRX64U-MultiCore/issues/308) (0.3.2 backlog item, Alex 2026-12-11).
@@ -15,11 +15,47 @@ like to 'split' the wizard").
 
 ## §1 The problem
 
-(to write)
+- **Who.** A person who has just installed the host (or updated to it) and does not know the layout: DDT's question on lemon64
+  (#104), the testers of 0.3.0 with a screen that stays black when a core runs at 50 Hz (#248, T288 D4).
+- **What they try to do.** Get from "installed" to "a core starts with a picture" without reading the manual first.
+- **What happens today (read in the code, 2026-12-12).**
+  - After an install over a foreign firmware the installer writes `/Flash/boot.cfg` with the backup `.cor` as the default and `direct=1`
+    (`vendor/gideon/.../update_trx.cc` `write_boot_cfg`), so the first start goes straight into the old firmware (`directboot_decide`,
+    manual 3.2.1). The host menu is seen only by holding C=.
+  - The menu has no page that says where a core's folder is, what goes into `roms/`, `saves/` and `configs/`, or which ROMs a core lacks.
+    F8 > Cores and ROMs (`host_core_cm.cc`, `coremaint.cc` `cm_scan`) lists `ROMs 2/3 missing <first name>` per core, among orphans and
+    duplicates, and hashes every same-sized ROM file before it shows anything (about 5 s for 21 cores, T239.6 measurement).
+  - A core whose `System Mode` is `PAL` (the default of the C128 and the SuperCPU core, `cores/*/app/desc.toml`) runs every HDMI row at
+    50 Hz (T288 §1). A screen that does not take 50 Hz stays black; the fix (`System Mode` = `PAL-60` in the core's menu) needs a picture
+    to reach. The host menu itself always has a picture: it picks its mode from the screen's EDID (`hostvideo.cc`, manual 8.4.3).
+- **Parts.**
+  - **P1** The wizard comes by itself once, at the first start, and from F8 at any time (D6).
+  - **P2** Its steps are data: a TOML file the host reads; a file that is missing or broken does not stop the wizard (D3).
+  - **P3** Picture: a screen whose EDID names no 50 Hz mode is told so, and `System Mode` = `PAL-60` is offered for every core that has
+    the setting (D2).
+  - **P4** Core folders: the layout of one core folder is shown and explained; a core without its folders gets them (folder step).
+  - **P5** ROMs: every core with its ROM state, the missing files with every accepted name and the folder they go to (D5).
+  - **P6** The boot menu and the configs are explained, and the last page says how to start the wizard again (D4, D6).
+  - **P7** One overlay page per step, "Setup n/N", the same keys on every page, readable at 480p and 720p (D4).
 
 ## §2 Scenarios — what proves it is solved
 
-(to write)
+Unit tests are the host units in `tests/hostapp/` (`run.sh` blocks), happy path only (coordinator brief, 2026-12-12). Pictures come from the
+menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/render/mktree.py`, the sibling tree `_wiz` for the wizard).
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | First start (no mark in `host.cfg`): the direct phase does not start the auto core, the menu comes up with page 1 of the wizard, and the mark is written | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store: not shown on a new file, shown after the write, read back at the next start); menusim `--first-start` picture of page 1 |
+| S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input with the mark: DB_START) |
+| S3 | P1 | F8 > Setup starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
+| S4 | P7 | RETURN goes on, LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the foot says "ESC ends - F8 > Setup starts it again" | menusim key walk (dump lines and pictures) |
+| S5 | P2 | The built-in flow is the six steps of D4; `/Flash/trx/wizardFlow.toml` replaces it; a file that does not parse runs the built-in flow and page 1 says so | `test_wizard` (parser: default, override, broken file with its line) |
+| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and their value; RETURN on yes writes `System Mode=PAL-60` into each core's `<name>/<name>.cfg` (other lines stay, the file is read back); no writes nothing | `test_wizard` (cfg edit, the write over a RAM disk); `test_coremaint` (the setting read from the C128 record); menusim `--edid` 60-only picture |
+| S7 | P3 | EDID with a 50 Hz mode, or no EDID: no picture page, the count drops by one (folders is "Setup 2/5") | menusim picture with a 50 Hz EDID |
+| S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
+| S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
+| S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
+| S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
 
 ## §3 Decision
 
@@ -53,6 +89,58 @@ like to 'split' the wizard").
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
+
+### Design (under D1-D6, 2026-12-12)
+
+- **The flow file.** The built-in flow is `host/app/wizardFlow.toml`, compiled into the host application as text
+  (`host/app/lib/wizflow_default.inc`, made by `tools/gen_wizflow.py`; `test_wizard` fails when the two differ). A file
+  `/Flash/trx/wizardFlow.toml` replaces it; it lives where the host keeps its own files (`host.cfg`, `boot.state`, `txp.cfg`, `ui.token`
+  are all in `/Flash/trx`) and is read at every open, so an edit takes effect at the next F8 > Setup. No file: the built-in flow. A file that
+  does not parse (a line the reader does not take, a `type` it does not know, no step, more than 12 steps, a text longer than the page holds):
+  the built-in flow runs, the console prints `[host] wizardFlow.toml line N: <why>; the built-in steps run`, and page 1's note says so.
+  The reader takes a subset of TOML: `[[step]]` tables, `key = "string"`, `key = ["line", ...]` (one line per string, over several lines),
+  comments; keys it does not know are skipped. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; the picture step
+  also `setting`, `value`, `yes`, `no` - the setting's name and value come from the file, not from the code (D3).
+- **The mark.** `host.cfg`, its own section `[Setup]` with the item `Wizard` = `Not shown` / `Shown`: a ConfigStore of the host
+  (`hostsetup_board.cc`, store id 0x48535402, as `[Video]` in `hostvideo_board.cc`). hostcfg.cc writes the section like every other store.
+  A `host.cfg` without the section (a new file, or one of a host before 0.3.2) reads `Not shown`: a host updated to 0.3.2 shows the wizard
+  once too - it had none at its very first start. The mark is written when the wizard opens by itself, so ESC, the last page and a power cycle
+  all end it for good; F8 > Setup does not read or write it.
+- **The first start.** `directboot_decide` gets `setup_due` (no mark) and a new reason DB_SETUP after `boot=menu` and before the entry rules:
+  the menu comes up instead of the auto core (after an install: the backup of the old firmware). A held key or a core's return marker still
+  win (they bring the menu anyway). The next start decides as before. The wizard opens over the menu's first frame (the main loop, once).
+- **F8 > Setup.** A row `Setup` (value `start`) between `Cores and ROMs` and `Bug report`, declared as `settings.setup` / `set.setup_open`
+  like the Cores and ROMs row, so the service reaches it too. RETURN or RIGHT opens page 1.
+- **Pages and keys.** One overlay panel (a dimmer over the page, a panel in it; the key bar under it shows the wizard's keys), drawn through
+  `TrxPage` when the wizard's state changes. Context `HCX_WIZARD` owns every key while the wizard is open (no F keys, no V); the picture
+  question of T164 Q7 still comes first. RETURN goes on (on the last page it ends), LEFT goes back (not on page 1), ESC ends; UP/DOWN move
+  the cursor of the page's list, + / - (PGDN / PGUP) page the ROM list. Title `Setup n/N - <title>`; N counts the steps this machine shows
+  (the picture step is not counted when it is skipped). The foot: the keys, then `ESC ends - F8 > Setup starts it again`. Each page has a note
+  line: what the step before did ("Folders made for 2 cores", "PAL-60 set in 2 cores").
+- **Picture step.** Shown when the EDID was read and names no 50 Hz row (`hv_state()`: `have_edid` and none of rows 0-2 of `mask`).
+  Otherwise it is skipped: a screen that names a 50 Hz mode needs nothing, and without an EDID the host cannot tell (T288 §1). The page lists
+  every `.cor` in `cores/` of every medium whose description record (record 6, data sections) has a choice setting `setting` with the value
+  `value` among its values, with the value its `.cfg` holds now (the record's default when it holds none). Two choices, UP/DOWN: `yes`
+  (the cursor starts there) and `no`. RETURN on yes writes, for each listed core, `<value>` into `[<store>]` `<setting>` of
+  `<medium>/cores/<name>/<name>.cfg` - the file the core application reads its settings from (`start_paths`: `corefolder_cfg` of the
+  hand-over path; `Settings::load`: the section named by the record's `store`). The item is replaced or added, every other line stays; the
+  folder is made first; the file is read back and compared. RETURN on no writes nothing. A config of the core (`configs/`) keeps its own value
+  (a config is a full copy, T198 D6): the page says so. No core with the setting: the page says so.
+- **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
+  `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
+  or one of its three sub-folders is missing. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
+  the layout the core application uses) through the host's file layer (`FoFs::make_dir`: what exists stays) and goes on; a folder that cannot
+  be made is named in the next page's note.
+- **ROM step.** `cm_rom_list` (coremaint.cc): the cores of `cm_scan` without its orphans and its hashing - every `.cor` in `cores/` of every
+  medium but the flash, its ROM rows from record 6 (`CmFs::core_roms`) or else the compiled table, the files in `<name>/roms/`, and per core
+  need/have and the missing rows with all their names. One row per core: a pictogram (green: nothing missing, red: the count of missing
+  files), the `.cor` file and the core's name; muted `no folder` when it has none. The foot: `Missing: <role>: a, b or c` for the selected row
+  and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and ROMs page (ESC stops it; the page then
+  says the scan stopped).
+- **Generic.** No core name in code; the setting and its value are the flow file's, the ROM rows and the setting each `.cor`'s record (D24).
+- **RAM.** Static, in the host application: the flow (12 steps, text pool) about 5 KB, the ROM list (64 cores with their missing names)
+  about 25 KB, the page about 2 KB; the scan's list buffers are coremaint.cc's (shared with the Cores and ROMs page, never open together).
+  Measured in §5.
 
 ## §4 Deliberately out
 
