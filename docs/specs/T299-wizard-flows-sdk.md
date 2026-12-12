@@ -32,6 +32,10 @@ Parts:
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-12): flows per occasion and the player as an SDK function, for 0.3.3.** Quoted under Origin.
+- **D2 (Alex, 2026-12-12): host.cfg names the pending occasion.** Alex (translated): "Can't we set a flag in the config file?" and then
+  "Better would be: Wizard = new / update / none." T294 D20 builds the item `[Setup] Wizard` with these three values for 0.3.2: `new` is written by
+  the boot that creates host.cfg and plays the new-installation flow; `none` is the default; `update` exists but nothing sets or plays it in 0.3.2.
+  This spec decides who sets `update` (P2) and which flow plays it.
 
 ## §4 Deliberately out
 
