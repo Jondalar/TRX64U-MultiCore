@@ -130,6 +130,8 @@ struct HcPlatform {
     bool (*start_file)(const char *cor_path, const char *text, int n);   // T223 D4: writes the hand-over file of a large core's start (startfile_path of cor_path); null: none
     int (*state_load)(char *buf, int cap);               // T290 D8: Flash:/trx/boot.state (the boot behaviour and the core started last, written only by the host): its length, -1 when there is none; null: none
     bool (*state_save)(const char *text, int n);         // written only when its text differs from the last one read or written
+    void (*record)(const char *line);                    // T297 M2: a line for the start log on the SD card (startlog.txt), without the "[host] " prefix; null: none
+    void (*record_flush)(void);                          // T297 M2: writes the start log now (before the power cycle wipes the RAM copy); null: none
 };
 void hc_init(const HcPlatform *p);
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)

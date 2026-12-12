@@ -400,14 +400,27 @@ t_test_srcverify() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_srcverify t_test_srcverify
-# the stamp text of the flash file carries a version (cor2/cor3/cfw3): a stamp of the old format never matches (board 2026-10-28)
-t_test_stamp() {
-  awk '/^int legacy_stamp_text/,/^}/' "$H/legacy.cc" > "$T/stamp_fn.inc"
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -DSTAMP_FN="\"$T/stamp_fn.inc\"" -o "$T/test_stamp" "$ROOT/tests/hostapp/test_stamp.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
-  "$T/test_stamp"
+# the stamp text of the flash file carries a version (cor4/cor4o/cfw4, T297): a stamp of the old format never matches (board 2026-10-28); the application line; the order of the staging read from legacy.cc
+t_test_legacystamp() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacystamp" "$ROOT/tests/hostapp/test_legacystamp.cc" "$H/legacyhave.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
+  "$T/test_legacystamp" "$H/legacy.cc" "$H/host_core.cc"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
-cc_block test_stamp t_test_stamp
+cc_block test_legacystamp t_test_legacystamp
+# T297 S2/S5: the decision "the core is in the flash" over a fake flash drive (stamp, lengths, one run, CRC of both files), and the negative control of the flash operation
+t_test_legacyhave() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacyhave" "$ROOT/tests/hostapp/test_legacyhave.cc" "$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
+  "$T/test_legacyhave"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_legacyhave t_test_legacyhave
+# T297 S6: the start panel is drawn at most twice a second, a held-back step is not lost, the urgent draws are never held back (drawgate.h); the wiring is read from hostui.cc
+t_test_hostui_start() {
+  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_hostui_start" "$ROOT/tests/hostapp/test_hostui_start.cc" 2>&1
+  "$T/test_hostui_start" "$H/hostui.cc"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_hostui_start t_test_hostui_start
 # T139: SD data CRC16 is checked, a damaged block is read again (sd_card.cc / sdio.cc built unchanged against a fake card).
 SDI="-I$HS/filesystem -I$HS/system -I$HS/io/sd_card -I$ROOT/tests/hostapp"
 t_sdcrc() {
@@ -440,10 +453,10 @@ grep -q 'RW_SPEED      3' "$HS/io/sd_card/sd_card.cc" && grep -q 'RW_SPEED_IOB  
   && grep -q 'sdio_set_rw_speed(RW_SPEED, RW_SPEED_IOB)' "$HS/io/sd_card/sd_card.cc" && ! grep -q 'sdio_set_speed(RW_SPEED' "$HS/io/sd_card/sd_card.cc" \
   || { echo "sd_card.cc: the read/write speed is not 3 (safe) / 1 (IOB gateware) through sdio_set_rw_speed" >&2; exit 1; }
 # legacy.cc needs the board, so the removal is checked in the source: a stamp that does not match is deleted before the copy is decided
-# (owner 2026-10-28), in the no-match branch and in the "scratch file incomplete" branch; the control (mutant without it) has to go red.
-stamp_rm_count() { awk '/no stamp for this bitstream/{f=1} f&&/stamp_remove\(\);/{n++;exit} END{print n+0}' "$1"; }
+# (owner 2026-10-28), in the branch where the decision says "not in flash" (T297); the control (mutant without it) has to go red.
+stamp_rm_count() { awk '/core not in flash:/{f=1} f&&/stamp_remove\(\);/{n++;exit} END{print n+0}' "$1"; }
 [ "$(stamp_rm_count "$H/legacy.cc")" = 1 ] || { echo "legacy.cc: a non-matching stamp is not removed" >&2; exit 1; }
-sed -e '/an old-format or foreign stamp never stays behind/d' "$H/legacy.cc" > "$T/legacy_keepstamp.cc"
+sed -e '/an old-format, foreign or damaged stamp never stays behind/d' "$H/legacy.cc" > "$T/legacy_keepstamp.cc"
 [ "$(stamp_rm_count "$T/legacy_keepstamp.cc")" = 1 ] && { echo "CONTROL keepstamp: still passes without the removal" >&2; exit 1; }
 echo "stamp removal: present; control keepstamp fails as it must"
 # T115 S3: the FAT12/16 chain walker over fake volumes (the flash drive's measured geometry among them)

@@ -362,6 +362,14 @@ namespace {
 BootCfg g_cfg;
 bool g_loaded, g_edited;
 HcPlatform g_plat;
+
+// T297 M2: a console line that belongs to the start log too (startlog.txt, on the SD card): the line without its "[host] " prefix
+static void hc_record(const char *line)
+{
+    if (g_plat.record) {
+        g_plat.record(!strncmp(line, "[host] ", 7) ? line + 7 : line);
+    }
+}
 int g_pic_sys = VID_SYS_PAL50;                  // what the picture is set to now (the screen's mirror of hostvideo's state)
 int g_pic_hdmi = -1;                            // -1: the screen was asked and nobody chose
 char g_text[BOOT_MAX * 260 + 128];
@@ -715,12 +723,26 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     h.lap(h.ctx, NULL);
     if (e.full) {
         LegacyPlan plan;
-        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a scratch file whose stamp names this firmware is used as it is
-        // (no image check, no flash compare); only a new or changed file is copied
+        memset(&plan, 0, sizeof(plan));
+        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a core whose stamp names it and whose two flash files read back
+        // with the recorded CRCs is used as it is (nothing read from the SD card); only a new or changed file is copied
         if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
             return why;
         }
         out->staged = true;
+        if (g_plat.log) {                                       // T297 S7: one line per start, also for the direct boot
+            char ln[240];
+            if (plan.in_flash) {
+                snprintf(ln, sizeof(ln), "[host] staging: core in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", (unsigned)plan.ms_check,
+                         (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            } else {
+                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
+                         (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
+                         (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            }
+            g_plat.log(ln);
+            hc_record(ln);
+        }
         if (direct) {
             if (h.progress(0, 0, NULL, h.ctx)) {                // the last moment the start can stop with nothing loaded
                 return CORE_ABORTED;
@@ -740,10 +762,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290 D5/D7/D9: a stock firmware (.cfw, or a .cor made from one) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285).
-        // Menu start and direct start alike write the start file, arm a one-shot record and have the ESP32 cycle the power (nothing returns when that works); when the record
-        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Whatever else starts leaves
-        // no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 D5/D7/D9, T297 D8: a large core (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board, #285; ours is started the same way)
+        // writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
+        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Before the flash lock: the
+        // record is a flash write.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
         bool start_file_done = false;
         auto write_start_file = [&]() {
@@ -761,17 +783,27 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
         };
         hc_last_record(e.path, reccfg);
-        if (cfw_vendor(plan.info)) {
+        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP)
+        {
             const char *fw = "";
-            if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+            write_start_file();
+            if (g_plat.record_flush) {
+                g_plat.record_flush();                          // T297 M2: the power cycle wipes the RAM copy of the start log: it is on the SD card before the record is armed
+            }
+            if (!legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
                 if (g_plat.log) {
                     char ln[200];
                     snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);
                     g_plat.log(ln);
+                    hc_record(ln);
+                    if (g_plat.record_flush) {
+                        g_plat.record_flush();                  // the hand-over from here wipes nothing, but the log should be on the card before the jump
+                    }
                 }
             }
-        } else {
-            legacy_fast_clear();
+        }
+        if (!plan.app_in_ram && !legacy_restage_app(e.path, &plan, &why, h.progress, h.ctx, patch ? ppath : NULL)) {
+            return why;                                         // the application of a core that is in the flash cannot be read from the SD card for the hand-over from here
         }
         if (!hc_lock_flash(&why)) {
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
