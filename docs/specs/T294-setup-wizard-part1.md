@@ -449,3 +449,22 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
     file (4 bytes, then 10000) frees and takes its clusters (3036 free, as `fsck_msdos` counts); a mixed-case name and a region that is neither erased nor a volume
     are refused. `bash -n`, `shellcheck -S error` on `emu_host.sh`, ruff (E9, F63, F7, F82) on the two Python files: clean.
   - Not run: the emulator (the coordinator runs `tools/dev.sh emu`).
+
+### 5.x Board test 2026-12-12 (package `7c8be8be`) and the fix
+- **Found on the board (Alex, photo):** page "Boot menu and configs" showed the same garbage in every row, in both columns; the panel was drawn again and
+  again. Alex (translated): "That is weird. And it keeps redrawing the overlay."
+- **Cause (read from the code, reproduced in ue2emu):** the rows are cut with `snprintf(r.a, ..., "%.*s", la, p)` (`host_core_wiz.cc` `info_rows`). The board's
+  printf is `vendor/gideon/software/system/small_printf.cc`, built with `FP_SUPPORT`: it takes `.` and `*` for a floating-point precision, then prints `%s` from
+  the address given by the length (a small number), so every row shows the bytes near address 0 (`coreapp/src/textcopy.cc` names the same trap, Atari name
+  prompt 2026-10-24). The menu simulator is native (the host libc's printf), so its pictures were right. A row that reads changing memory never equals its
+  label's text, so `set_txt` set it again at every pass: the redraw. The same format cut the ROM names of the ROM page and of F8 > Cores and ROMs
+  (`coremaint.cc` `cm_miss_text`): ue2emu showed "Missing: : ,  or ; : , ,  or ; :". `host_core_flow_zip.cc` had three more (the unzip result line was cut at
+  20 characters: `%.120s` reads as width 20).
+- **Fix:** no precision in a format of these files: `put_n` (`coremaint.cc`) and `copy_n` (`host_core_wiz.cc`, `host_core_flow_zip.cc`) copy at most n
+  characters. `grep -rnE '%[-0-9]*\.(\*|[0-9]+)s' host/app/lib coreapp/src uicore` finds only comments now.
+- **Proof:** ue2emu flow `T294 walk` (new in `tests/hostapp/emu_host.sh`: a new installation with 24 cores on the stick, every page pictured,
+  `t294-walk-1..7.png`): before the fix page 4/5 had no rows and the ROM page's names were empty (the RISC-V image of `7c8be8be`'s tree); after it (RISC-V image of
+  this branch, `tools/dev.sh riscv`, the flows run by hand on the builder with the CI run's `vc20.cor`/`vc20.elf`): page 4/5 shows its five rows in two
+  columns, the ROM page "Missing: BASIC: basic.bin, basic or basic-901486-01.bin; KERNAL: kernal.bin, kernal, ...", the Done page its row; every host flow
+  PASS (host->vc20->menu->host, picture, T221, T198, T223, T211 x2, T294 first start, T294 walk).
+  Units: `test_coremaint: 0 failed`, `test_wizard: PASS (0 failed)` (the PET's names in full), `test_hostzip: 48 checks, 0 failed`.

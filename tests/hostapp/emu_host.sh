@@ -416,4 +416,24 @@ rm -f "$out/t294-flash.bin"
 if [ -z "$bad" ]; then echo "PASS T294 first start: the wizard's page 1 at the first start of a new installation, RUN/STOP ends it, host.cfg says Wizard=none, no wizard at the second start (PNGs $out/t294-*.png)"
 else echo "FAIL T294 first start:$bad"; FAIL=1; fi
 
+# ---- T294 board test 2026-12-12: every page of the wizard on the real image ----------------------------------------------------------------------------------
+# The board showed the rows of page 5 (Boot menu and configs) as garbage, the same bytes in every row, and the panel redrawn without end; the menu simulator
+# (native) never did. A new installation (the kit's flash) with 24 cores on the stick (links of the kit's .cor, as a card full of cores): page 1, then RETURN
+# page by page to the Done page, a picture of each (t294-walk-1 .. t294-walk-7). The rows are text a person reads: the pictures are the evidence.
+t294_walk_nav() { printf 'wait 15000\npng %s/t294-walk-1.png\n' "$out"; for i in 2 3 4 5 6 7; do printf 'key return\nwait 4000\npng %s/t294-walk-%s.png\n' "$out" "$i"; done; printf 'quit\n'; }
+w="$out/work-t294-walk"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
+for i in $(seq -w 1 24); do ln "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor" 2>/dev/null || cp "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor"; done
+cp "$kit/flash.bin" "$out/t294-flash.bin"
+t294_walk_nav > "$w/flow.ctl"
+( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    --roms "$kit/roms" --flash "$out/t294-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max ${EMU_SCREEN:+--screen $EMU_SCREEN} --script "$w/flow.ctl" \
+    --max-seconds 280 > "$out/t294-walk.log" 2>&1 ); rc=$?
+rm -rf "$w" "$out/t294-flash.bin"
+bad=""
+[ $rc -eq 0 ] || bad=" the emulator exited $rc (see $out/t294-walk.log)"
+for i in 1 2 3 4 5 6 7; do [ -s "$out/t294-walk-$i.png" ] || bad="$bad t294-walk-$i(missing)"; done
+[ -z "$bad" ] && same t294-walk-1 t294-walk-2 && bad="$bad RETURN on page 1 did not change the page"
+if [ -z "$bad" ]; then echo "PASS T294 walk: every page of the wizard pictured (PNGs $out/t294-walk-*.png; the rows are read off the pictures)"
+else echo "FAIL T294 walk:$bad"; FAIL=1; fi
+
 [ $FAIL = 0 ] && echo "tests/hostapp/emu_host: all scenarios passed" || { echo "tests/hostapp/emu_host: FAILED"; exit 1; }

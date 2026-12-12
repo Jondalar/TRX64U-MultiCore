@@ -13,6 +13,19 @@ static const CmReq cm_reqs[] = {
 
 // ---- what a core needs ---------------------------------------------------------------------------------------------------------------
 
+// Appends at most `n` characters of `s` to out[o..] (cap bytes in all, always terminated) and returns the new length. No "%.*s" in a format: the board's
+// printf (vendor/gideon/software/system/small_printf.cc) takes the precision for its floating point and prints what lies at the length's address (T294 board test).
+static int put_n(char *out, int cap, int o, const char *s, int n)
+{
+    while (n-- > 0 && *s && o < cap - 1) {
+        out[o++] = *s++;
+    }
+    if (o < cap) {
+        out[o] = 0;
+    }
+    return o;
+}
+
 static bool ends_with(const char *s, const char *ext)
 {
     size_t n = strlen(s), e = strlen(ext);
@@ -238,17 +251,22 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
     int o = 0;
     out[0] = 0;
     for (int i = 0; i < n && o < cap - 1; i++) {
-        o += snprintf(out + o, cap - o, "%s%.*s: ", i ? "; " : "", r[i].rl, r[i].role);
+        o = put_n(out, cap, o, i ? "; " : "", 2);
+        o = put_n(out, cap, o, r[i].role, r[i].rl);
+        o = put_n(out, cap, o, ": ", 2);
         const char *q = r[i].names, *e = r[i].names + r[i].nl;
         for (int k = 0; o < cap - 1 && q < e && (k == 0 || wide[i]); k++) {
             const char *bar = (const char *)memchr(q, '|', (size_t)(e - q));
             int l = bar ? (int)(bar - q) : (int)(e - q);
             const char *sep = k == 0 ? "" : k == r[i].count - 1 ? " or " : ", ";
-            o += snprintf(out + o, cap - o, "%s%.*s", sep, l, q);
+            o = put_n(out, cap, o, sep, 4);
+            o = put_n(out, cap, o, q, l);
             q = bar ? bar + 1 : e;
         }
         if (hint[i] && o < cap - 1) {
-            o += snprintf(out + o, cap - o, " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+            char h[32];
+            snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+            o = put_n(out, cap, o, h, (int)sizeof(h));
         }
     }
     return o < cap ? o : cap - 1;
