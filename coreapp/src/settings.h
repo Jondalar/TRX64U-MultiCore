@@ -31,7 +31,8 @@ public:
     Settings(const Setting *items, int n, const char *store, CoreFs *fs, const char *cfg_path, FlashLayer *flash);
 
     // Reads the flash layer, then the .cfg. A missing .cfg is the normal case; an unreadable one is told once.
-    void load();
+    // T294 D8: with core_layer false the .cfg is not read (no value, no pad map, no mount of the core's own): the host layer and the defaults run.
+    void load(bool core_layer = true);
 
     int count() const { return n_; }
     // Counts up with every new Settings object and every rebind (a new config): equal generation, equal indexes (SvcSettings::generation).
@@ -144,5 +145,32 @@ private:
     int label_index(int i, const char *label) const;
     int stored_value(int i) const;    // value() without the override
 };
+
+// T294 D7: the host layer of the core application: /Flash/trx/host.cfg, read only (hostshare.h). get(store, key): the item `key` of the section [store]
+// when host.cfg has it; else, for a setting the host shares with the cores (hostshare.h), the host's item with its label mapped to the core's. The file is
+// read once, at the first get (and again for another store); a missing or unreadable host.cfg gives nothing.
+class HostCfgLayer : public FlashLayer {
+public:
+    explicit HostCfgLayer(CoreFs *fs) : fs_(fs) { }
+    bool get(const char *store, const char *key, char *val, int n);
+    void forget() { read_ = false; }                   // the next get reads host.cfg again
+    enum { ITEMS = 16, KEY = 40, VAL = 40, SHARED = 4 };
+private:
+    struct Item { char key[KEY], val[VAL]; };
+    static void on_item(void *user, const char *store, const char *key, const char *value);
+    void read(const char *store);
+    CoreFs *fs_;
+    bool read_ = false;
+    char store_[48] = "";
+    Item item_[ITEMS];
+    int nitem_ = 0;
+    char shared_[SHARED][VAL];                         // the host's label of each row of hostshare_table, "" when host.cfg has none
+};
+
+// T294 D8, T228 R21: how a start reads the settings. SS_NORMAL both layers; SS_RESTORE (RESTORE held) the defaults, nothing read; SS_FALLBACK (the boot menu's
+// fallback start, the hand-over's safe flag) the host layer and the defaults: the core's .cfg is not read (no value, no mount), and a change in this run is
+// not written to it (safe mode: only a save on purpose writes). run.cc calls it for each Settings object of a start.
+enum SettingsStart { SS_NORMAL = 0, SS_RESTORE, SS_FALLBACK };
+void settings_start(Settings *s, int mode);
 
 #endif

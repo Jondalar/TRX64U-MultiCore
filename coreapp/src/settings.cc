@@ -2,6 +2,8 @@
 #include "ctx.h"
 #include "cfgfile.h"
 #include "picture.h"
+#include "hostshare.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -154,7 +156,7 @@ void Settings::on_item(void *user, const char *store, const char *key, const cha
     }
 }
 
-void Settings::load()
+void Settings::load(bool core_layer)
 {
     dirty_ = false;
     memset(held_, 0, sizeof(held_));                                  // every core value is dropped below and read again: nothing is held back any more
@@ -182,7 +184,7 @@ void Settings::load()
             }
         }
     }
-    if (!cfg_path_[0]) {
+    if (!cfg_path_[0] || !core_layer) {
         return;
     }
     uint64_t size = 0;
@@ -565,4 +567,80 @@ const char *cfg_text(CoreCtx *c, const char *key)
         t++;
     }
     return t;
+}
+
+// ---- T294 D7: the host layer ---------------------------------------------------------------------------------------------------------------
+void HostCfgLayer::on_item(void *user, const char *store, const char *key, const char *value)
+{
+    HostCfgLayer *l = (HostCfgLayer *)user;
+    if (cfgfile_label_equal(store, l->store_)) {
+        if (l->nitem_ < ITEMS) {
+            Item &it = l->item_[l->nitem_++];
+            snprintf(it.key, sizeof(it.key), "%s", key);
+            snprintf(it.val, sizeof(it.val), "%s", value);
+        }
+    }
+    int n;
+    const HostShare *t = hostshare_table(&n);
+    for (int i = 0; i < n && i < SHARED; i++) {
+        if (cfgfile_label_equal(store, t[i].section) && cfgfile_label_equal(key, t[i].item)) {
+            snprintf(l->shared_[i], sizeof(l->shared_[i]), "%s", value);
+        }
+    }
+}
+
+void HostCfgLayer::read(const char *store)
+{
+    read_ = true;
+    snprintf(store_, sizeof(store_), "%s", store ? store : "");
+    nitem_ = 0;
+    memset(shared_, 0, sizeof(shared_));
+    char *text = fs_ ? (char *)malloc(HOSTSHARE_CFG_MAX + 1) : 0;        // only while it is read: the items it holds are kept, not the file
+    if (!text) {
+        return;
+    }
+    int got = fs_->load(HOSTSHARE_CFG_PATH, text, HOSTSHARE_CFG_MAX);
+    if (got > 0) {
+        cfgfile_parse(text, got, on_item, this);
+    }
+    free(text);
+}
+
+bool HostCfgLayer::get(const char *store, const char *key, char *val, int n)
+{
+    if (!read_ || !cfgfile_label_equal(store ? store : "", store_)) {
+        read(store);
+    }
+    for (int i = 0; i < nitem_; i++) {
+        if (cfgfile_label_equal(item_[i].key, key)) {
+            snprintf(val, n, "%s", item_[i].val);
+            return true;
+        }
+    }
+    int nt;
+    const HostShare *t = hostshare_table(&nt);
+    for (int i = 0; i < nt && i < SHARED; i++) {
+        const char *c = shared_[i][0] && cfgfile_label_equal(t[i].key, key) ? hostshare_core(&t[i], shared_[i]) : 0;
+        if (c) {
+            snprintf(val, n, "%s", c);
+            return true;
+        }
+    }
+    return false;
+}
+
+void settings_start(Settings *s, int mode)
+{
+    switch (mode) {
+    case SS_RESTORE:
+        s->set_safe(true);                           // the defaults; the stored file is neither read nor written
+        break;
+    case SS_FALLBACK:
+        s->load(false);                              // T294 D8: the host's defaults, no value and no mount of the core's own
+        s->set_safe(true);                           // the .cfg keeps what it holds: this run writes nothing into it
+        break;
+    default:
+        s->load();
+        break;
+    }
 }
