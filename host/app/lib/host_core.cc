@@ -109,6 +109,9 @@ static const HcKey KEYMAP[] = {
     LET(HCX_COLORS, 'p', COLORS_REPORT), K(HCX_COLORS, 'x', COLORS_SINGLE), K(HCX_COLORS, 'X', COLORS_MULTI),
     K(HCX_COLORS, 'r', COLORS_PATTERN), K(HCX_COLORS, 'g', COLORS_PATTERN), K(HCX_COLORS, 'b', COLORS_PATTERN), K(HCX_COLORS, 'k', COLORS_PATTERN), K(HCX_COLORS, 'h', COLORS_PATTERN),
     K(HCX_COLORS, KEY_ESCAPE, COLORS_CLOSE), K(HCX_COLORS, KEY_BREAK, COLORS_CLOSE), K(HCX_COLORS, KEY_RETURN, COLORS_CLOSE),
+    // T294 D4: the setup wizard: RETURN on, LEFT back, ESC ends; UP/DOWN the page's cursor (+ / - and PGDN / PGUP: the list default)
+    K(HCX_WIZARD, KEY_RETURN, WIZ_NEXT), K(HCX_WIZARD, KEY_LEFT, WIZ_BACK), K(HCX_WIZARD, KEY_ESCAPE, BACK), K(HCX_WIZARD, KEY_BREAK, BACK),
+    K(HCX_WIZARD, KEY_UP, CURSOR_UP), K(HCX_WIZARD, KEY_DOWN, CURSOR_DOWN),
 };
 
 const HcKey *hc_keymap(int *n)
@@ -134,6 +137,7 @@ bool hc_ctx_is_list(int ctx)
 {
     switch (ctx) {
     case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
+    case HCX_WIZARD:
         return true;
     }
     return false;
@@ -141,7 +145,7 @@ bool hc_ctx_is_list(int ctx)
 
 int hc_resolve(int ctx, int key)
 {
-    if (ctx != HCX_PICTURE && ctx != HCX_FIND) {
+    if (ctx != HCX_PICTURE && ctx != HCX_FIND && ctx != HCX_WIZARD) {
         int a = find_in(HCX_GLOBAL, key);
         if (a != HCA_NONE) {
             return a;

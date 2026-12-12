@@ -80,6 +80,7 @@ const HAction ACTIONS[] = {
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
+    FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
@@ -106,6 +107,7 @@ const HItem ITEMS[] = {
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
+    { "settings", "setup", HI_BUTTON, "Setup", "settings.setup", "set.setup_open", 0 },
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
     { "settings/wifi", "state", HI_INFO, "State", "wifi.state", 0, 0 },
     { "settings/wifi", "net", HI_INFO, "Connected to", "wifi.net", 0, 0 },
