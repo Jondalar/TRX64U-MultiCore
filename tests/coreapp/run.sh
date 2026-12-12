@@ -227,6 +227,10 @@ ca_in shared && python3 "$ROOT/tools/check_hotkey_nooverlay.py"
 ca_in shared && python3 "$ROOT/tools/check_hotkey_nooverlay.py" --selftest
 # T160: the A1200's Volume setting and the menu's SHIFT+ / SHIFT- (C64 '{' '}', USB '+' '_' '-')
 run volume test_volume.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+# T296: + and - page every list by default (the key table's stages), the core's own table and the apps above override
+run listpage test_listpage.cc menukeytab.cc
+# T192.4: the search overlay's matcher, window and keys (find.h) and the key table that owns the keys for it
+run find test_find.cc menukeytab.cc
 # T239.3 base 3.3: the application's own settings (look, keyboard joystick, USB mouse) and the core hooks of a library's table "corehooks"
 run baseset test_baseset.cc $BASEL
 # T239.3 D32, P2-4 QC: the rows of the seven extend functions are rows of the base UI TOML (coreapp/base_ui.toml): whole, placed, and the code's own tables agree with them
@@ -354,6 +358,8 @@ DESCL="test_desc.cc desc_check.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 o
 MMEL="${DESCL#test_desc.cc }"
 MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
+# T298: a hooks core that needs a program follows its program slot (S1-S8)
+run needs_program_hooks test_needs_program_hooks.cc $MMEL start.cc handover.cc
 control mme_c64_cart c64_cart.cc 's/^    mount_notify_name(c, "Cartridge"); *\/\/ T180 D2$/    (void)0;/' $MME
 control mme_c64_giveup c64_cart.cc 's/^    mount_notify_name(c, "Cartridge"); *\/\/ T180 D2: told by the name of the slot.*$/    (void)0;/' $MME
 control mme_engine_spec mediamounts.cc 's/    return ms->spec(c, idx - nwin(c) - nsec(c));/    return 0;/' $MME
@@ -462,6 +468,8 @@ run overlay test_overlay.cc overlay.cc video.cc videomode.cc edid.cc video_stub.
 CONSRC="overlay.cc descrec.cc $PICSRC"
 CARGS="$BUN/desc_test.bin $BUN/desc_default.bin" RARGS="$CARGS"
 run contrib test_contrib.cc $CONSRC
+# T192.4: the overlay on a real MenuCtl: the index follows a tree made again under it, open() / goto_spec close it, recents by label and path
+run findctl test_findctl.cc overlay.cc descrec.cc $PICSRC
 
 BUNSRC="overlay.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc handover.cc $PICSRC"   # handover.cc: bundle.cc reads the hand-over (T239.3 D17)
 CARGS="$BUN" RARGS="$BUN"

@@ -74,8 +74,8 @@ static void table()
     int n;
     const HcKey *k = hc_keymap(&n);
     std::set<std::pair<int, int> > seen;
-    int last_any[HCX_N + 1];
-    for (int i = 0; i <= HCX_N; i++) {
+    int last_any[HCX_LIST + 1];            // the pseudo contexts HCX_GLOBAL (= HCX_N) and HCX_LIST are indexes too
+    for (int i = 0; i <= HCX_LIST; i++) {
         last_any[i] = -1;
     }
     for (int i = 0; i < n; i++) {
@@ -428,11 +428,11 @@ static void start_sequence()
     CHECK(r.jumped);
     // a firmware (a .cfw, a large .cor): the menu: stage, the last steps, the key check, the lock, jump; the direct start: stage, the check, the lock, jump
     r = run_seq(true, false, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");   // T297 D8: every large core is armed
     r = run_seq(true, false, true, HC_START_MENU);
     CHECK(has(r.calls, "legacy_stage verify|") && !has(r.calls, "legacy_stage verify direct"));      // a firmware started once is checked
     r = run_seq(true, false, false, HC_START_DIRECT);
-    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
 
     // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
     // here when it cannot; the host writes no persistent record; a large .cor and a partial core leave no record
@@ -453,8 +453,14 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
     CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_clear_calls = 0;
-    r = run_seq(true, false, false, HC_START_DIRECT);                  // a large .cor: no record
-    CHECK(!has(r.calls, "fast_") && stub_fast_clear_calls == 1);
+    // T297 S3 (D8): a large .cor of ours arms the one-shot like a stock firmware, and the power cycle (nothing after it when it goes out); the DFX start (S8) below arms nothing
+    stub_fast_cycle = true;
+    r = run_seq(true, false, false, HC_START_DIRECT);
+    CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
+    CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump") && !has(r.calls, "restage"));
+    stub_fast_cycle = false;
+    r = run_seq(true, false, false, HC_START_MENU);
+    CHECK(has(r.calls, "|abort_key|fast_oneshot|lock_flash|") && has(r.calls, "legacy_jump") && stub_fast_clear_calls == 0);
     // a .cor converted from or backed up as a stock firmware (commodore-121.cor) arms like a .cfw (T290 review of 65cb23d6c)
     stub_cor_origin = 2;                                              // COR_ORIGIN_BACKUP
     stub_fast_cycle = true;
@@ -517,6 +523,54 @@ static void start_sequence()
     r = run_seq(false, true, false, HC_START_MENU);
     CHECK(r.staged && r.why == "the ICAP did not answer" && !r.jumped && !has(r.calls, "core_jump"));
     stub_swap_ok = true;
+
+    // T297: the staging outcome (S2 in the flash, S1 copied) and the start log line (S7, also for the direct boot); the in-flash start stages no application, so a start that
+    // cannot cycle the power reads it for the hand-over from here (D5); a DFX start (S8) never arms
+    {
+        static std::vector<std::string> lines;
+        static std::vector<std::string> rec;                               // T297 M2: what reaches startlog.txt (through the platform's record hook)
+        static const HcPlatform plat = { p_load, p_save, p_changed, 0, [](const char *l) { lines.push_back(l); }, 0, 0, 0, 0,
+                                         [](const char *l) { rec.push_back(l); }, []() { stub_calls.push_back("record_flush"); } };
+        hc_init(&plat);
+        extern bool stub_in_flash, stub_restage_ok;
+        auto line_with = [&](const char *needle) {
+            for (size_t i = 0; i < lines.size(); i++) {
+                if (lines[i].find(needle) != std::string::npos) {
+                    return lines[i];
+                }
+            }
+            return std::string("(none)");
+        };
+        stub_in_flash = true;
+        stub_fast_cycle = true;
+        lines.clear();
+        r = run_seq(true, false, false, HC_START_DIRECT);                  // S2 + S3: in the flash, an own large core: arm, power cycle, nothing else
+        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot");
+        CHECK(r.jumped && !has(r.calls, "restage") && !has(r.calls, "lock_flash"));
+        CHECK_S(line_with("staging:"), "[host] staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
+        CHECK(rec.size() == 1 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");   // M2: the same line, no prefix, in the start log
+        stub_fast_cycle = false;                                           // the power cycle does not go out: the application is staged, then the start from here
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK_S(r.calls, "lap start|legacy_stage direct|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot|record_flush|restage|lock_flash|av_core|before_jump full|legacy_jump");
+        stub_restage_ok = false;                                           // ... and cannot read it: the start stops with the reason, nothing is handed over
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK(!r.jumped && r.why == "stub: cannot read the application" && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
+        stub_restage_ok = true;
+        stub_in_flash = false;                                             // S1: copied; the application is in RAM already, no second read
+        stub_fast_cycle = false;
+        lines.clear();
+        rec.clear();
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(!has(r.calls, "restage") && has(r.calls, "fast_oneshot"));
+        CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (SD read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
+        CHECK(!rec.empty() && rec[0].compare(0, 8, "staging:") == 0 && has(r.calls, "record_flush"));
+        // S8: a core that loads through the ICAP arms nothing, writes nothing to the flash drive, power cycles nothing
+        stub_fast_cycle = true;
+        lines.clear();
+        r = run_seq(false, true, false, HC_START_DIRECT);
+        CHECK(r.jumped && !has(r.calls, "fast_") && !has(r.calls, "restage") && !has(r.calls, "legacy_") && line_with("staging:") == "(none)");
+        stub_fast_cycle = false;
+    }
 
     // S13: one start at a time. A second one from inside the first is refused and changes nothing; the slot is free again afterwards, also after an abort
     g_nested = true;
@@ -658,8 +712,34 @@ static void boot_behaviour()
     CHECK(!cfgn[0]);
 }
 
+// T192.4: the search overlay's keys. C= SPACE opens it in the list pages and the network page only (no letter does), and while it is open every key of the board is its own: the global keys are not consulted.
+static void find_keys()
+{
+    static const int open_in[] = { HCX_MENU, HCX_BROWSE, HCX_EDIT, HCX_SET, HCX_WIFI, HCX_CORES, HCX_NET };
+    for (unsigned i = 0; i < sizeof(open_in) / sizeof(open_in[0]); i++) {
+        CHECK(hc_resolve(open_in[i], KEY_CBM_SPACE) == HCA_FIND_OPEN);
+    }
+    for (int c = 0; c < HCX_N; c++) {
+        bool ok = false;
+        for (unsigned i = 0; i < sizeof(open_in) / sizeof(open_in[0]); i++) {
+            ok = ok || open_in[i] == c;
+        }
+        CHECK(ok || hc_resolve(c, KEY_CBM_SPACE) != HCA_FIND_OPEN);      // the picture question, the config overlay, the replace and delete questions, the pick modes, the colour test: not taken
+        CHECK(c == HCX_FIND || hc_resolve(c, KEY_SPACE) != HCA_FIND_OPEN);   // SPACE alone is no chord
+        for (int ch = 'a'; ch <= 'z' && c != HCX_FIND; ch++) {
+            CHECK(hc_resolve(c, ch) != HCA_FIND_OPEN && hc_resolve(c, ch) != HCA_FIND_KEY);   // no letter opens it
+        }
+    }
+    static const int keys[] = { KEY_F1, KEY_F3, KEY_F5, KEY_F7, KEY_F8, 'v', 'V', KEY_RETURN, KEY_ESCAPE, KEY_BREAK, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_BACK, KEY_DELETE, ' ', 'a', '+', '-', KEY_PAGEUP, KEY_PAGEDOWN, KEY_CBM_SPACE };
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        CHECK(hc_resolve(HCX_FIND, keys[i]) == HCA_FIND_KEY);
+    }
+    CHECK(strcmp(hc_act_name(HCA_FIND_OPEN), "find.open") == 0 && hc_act_by_name("find.key") == HCA_FIND_KEY);
+}
+
 int main()
 {
+    find_keys();
     legends();
     table();
     resolve();

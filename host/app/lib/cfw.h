@@ -15,11 +15,14 @@
 #define CFW_APP_MAX       0x00400000u   // the largest application the staging area takes
 #define CFW_BIT_MAX       0x00800000u   // the largest .bit file the staging area takes
 #define CFW_SCAN_MAX      0x00400000u   // the first .bit is looked for in this many bytes from the start
-// The IDCODE of the FPGA this host runs on. The host app is a 50T program (one XC7A50T board, ADR-0015) and no
-// register of the layer-1 loader reads the IDCODE back, so it is a constant; parts are compared without the
+// The parts a host can run on (T239.4.4 P3). The running gateware reports its part in bits 29:28 of the capability word (host/top.v
+// FPGA_TYPE, host-app itu.h CAPAB_FPGA_TYPE): 2 = XC7A50T, 3 = XC7A100T; 0 and 1 are no supported part. IDCODEs are compared without the
 // 4-bit version in the top nibble.
-#define CFW_IDCODE_XC7A50T 0x0362C093u
-#define CFW_IDCODE_MASK    0x0FFFFFFFu
+#define CFW_IDCODE_XC7A50T  0x0362C093u
+#define CFW_IDCODE_XC7A100T 0x03631093u
+#define CFW_IDCODE_MASK     0x0FFFFFFFu
+#define CFW_CAPS_FPGA_TYPE  0x30000000u
+#define CFW_CAPS_TYPE_SHIFT 28
 #define CFW_BOOT_JUMP_ADDR  0x0000FFF8u // the boot ROM jumps to the word here ...
 #define CFW_BOOT_MAGIC_ADDR 0x0000FFFCu // ... when the word here holds CFW_BOOT_MAGIC
 #define CFW_BOOT_MAGIC      0x1571BABEu
@@ -36,10 +39,21 @@ typedef enum {
     CFW_ERR_LOAD,       // the application record does not load and start at 0x30000
     CFW_ERR_RANGE,      // a .bit or the application is larger than the staging areas
     CFW_ERR_HASH,       // a large .cor: a part does not match the SHA-256 of its manifest
-    CFW_ERR_HAS_BIT     // cfw_probe_app_only: the file carries a bitstream
+    CFW_ERR_HAS_BIT,    // cfw_probe_app_only: the file carries a bitstream
+    CFW_ERR_NO_PART     // the running gateware reports no supported FPGA part (capability bits 29:28 are 0 or 1): no bitstream is accepted
 } cfw_result_t;
 
 const char *cfw_result_str(cfw_result_t r);
+
+// The IDCODE of the FPGA part for a capability word (bits 29:28 through the part table in cfw.cc); 0 = no supported part.
+uint32_t cfw_part_idcode(uint32_t caps);
+// The name of that part ("XC7A50T", "XC7A100T"); "none" for 0.
+const char *cfw_part_name(uint32_t idcode);
+// Where the capability word comes from. The host application sets it once, first thing (getFpgaCapabilities); the host tests set a stub.
+// Not set: the XC7A50T (the part of every host test that does not care).
+void cfw_set_caps_source(uint32_t (*fn)(void));
+// The IDCODE of the running part, read through the source above; 0 = no supported part. The one value every probe is given.
+uint32_t cfw_host_idcode(void);
 
 // The DDR2 address map the application is staged under (D3).
 enum { CFW_MAP_GIDEON_BL4 = 0, CFW_MAP_IDENTITY = 1 };

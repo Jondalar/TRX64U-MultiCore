@@ -374,7 +374,8 @@ const char *hc_edit_foot(void)
 {
     const HcNav &v = hc_nav();
     const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_cfgov_count(hc_cfg().e[v.sel].path) > 0;
-    return hc_foot(has ? HCF_EDIT : HCF_EDIT_PLAIN);
+    const char *base = hc_foot(has ? HCF_EDIT : HCF_EDIT_PLAIN);
+    return base;                                              // T296 D3: no paging keys in the editor's foot (Page Down / Page Up work, the manual names them; its + and - move an entry)
 }
 
 // The footer of the boot menu: "RIGHT configs" on every row but a foreign firmware (T198 D9 gave it to rows with configs; T224 D1 changed it).
@@ -387,11 +388,7 @@ const char *hc_menu_foot(void)
         return base;
     }
     static char buf[320];                                     // T209 D7: a menu longer than its window names its paging keys
-    char dn[16], up[16];
-    hc_key_name(HCX_MENU, HCA_MENU_PAGE_DOWN, dn, sizeof(dn));
-    hc_key_name(HCX_MENU, HCA_MENU_PAGE_UP, up, sizeof(up));
-    snprintf(buf, sizeof(buf), "%s    %s/%s page", base, dn, up);
-    return buf;
+    return hc_foot_page(buf, sizeof(buf), base, HCX_MENU);
 }
 
 static const char *browse_foot_base(void)
@@ -431,11 +428,7 @@ const char *hc_browse_foot(void)
     if (hc_browse_nrows() <= hc_nav_browse_rows() || hc_fo_replace_pending()) {
         return base;
     }
-    char dn[16], up[16];
-    hc_key_name(HCX_BROWSE, HCA_BROWSE_PAGE_DOWN, dn, sizeof(dn));
-    hc_key_name(HCX_BROWSE, HCA_BROWSE_PAGE_UP, up, sizeof(up));
-    snprintf(buf, sizeof(buf), "%s    %s/%s page", base, dn, up);
-    return buf;
+    return hc_foot_page(buf, sizeof(buf), base, HCX_BROWSE);
 }
 
 // the panel's probe cache: keyed by the row and the generation of the list
@@ -481,7 +474,7 @@ static void probe_full(const char *path)
     }
     CorSource *s = open_src(path);
     g_bci_res = COR_ERR_IO;                                            // this row is no .cor: the .cor reading of the last row does not stay valid for it
-    g_bcw_res = s ? cfw_probe(*s, CFW_IDCODE_XC7A50T, g_bcw) : CFW_ERR_IO;
+    g_bcw_res = s ? cfw_probe(*s, cfw_host_idcode(), g_bcw) : CFW_ERR_IO;
     g_bcw_apponly = g_bcw_res == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, g_bcw) == CFW_OK;       // T292 P2: an application only: P makes a patch of it
     g_bcw_origin = COR_ORIGIN_TRX;
     g_bcw_mver[0] = 0;

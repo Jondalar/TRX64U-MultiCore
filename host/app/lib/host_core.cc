@@ -1,6 +1,7 @@
 // The host application's headless core: the key map, the intents' names and the generated legends (host_core.h).
 #include "host_core.h"
 #include "keyboard.h"
+#include "listwin.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
@@ -29,6 +30,12 @@ int hc_act_by_name(const char *name)
             return i;
         }
     }
+    if (!strcmp(name, "menu.page_down") || !strcmp(name, "browse.page_down")) {         // T296: the names the per-view page actions were published under
+        return HCA_LIST_PAGE_DOWN;
+    }
+    if (!strcmp(name, "menu.page_up") || !strcmp(name, "browse.page_up")) {
+        return HCA_LIST_PAGE_UP;
+    }
     return HCA_NONE;
 }
 
@@ -46,23 +53,30 @@ static const HcKey KEYMAP[] = {
     K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
+    // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
+    K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    // T192.4: C= SPACE opens the search overlay from the pages that are lists or the network page; not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
+    // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
+    K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
+    K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_NET, KEY_CBM_SPACE, FIND_OPEN),
+    K(HCX_FIND, HC_KEY_ANY, FIND_KEY),
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
-    K(HCX_MENU, KEY_RIGHT, CONFIG_LIST), K(HCX_MENU, '+', MENU_PAGE_DOWN), K(HCX_MENU, '-', MENU_PAGE_UP), K(HCX_MENU, KEY_PAGEDOWN, MENU_PAGE_DOWN), K(HCX_MENU, KEY_PAGEUP, MENU_PAGE_UP),
+    K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
     // the config overlay (T198): UP/DOWN pick, RETURN start, LEFT/ESC close, A auto, R rename, DEL delete (twice)
     K(HCX_CFG, KEY_UP, CURSOR_UP), K(HCX_CFG, KEY_DOWN, CURSOR_DOWN), K(HCX_CFG, KEY_RETURN, CONFIG_START), K(HCX_CFG, KEY_LEFT, BACK), K(HCX_CFG, KEY_ESCAPE, BACK),
     K(HCX_CFG, KEY_BREAK, BACK), LET(HCX_CFG, 'a', CONFIG_DEFAULT), LET(HCX_CFG, 'r', CONFIG_RENAME), K(HCX_CFG, KEY_DELETE, CONFIG_DELETE), K(HCX_CFG, KEY_BACK, CONFIG_DELETE),
     // F3
-    K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE, '-', BROWSE_PAGE_UP), K(HCX_BROWSE, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE, KEY_RETURN, BROWSE_OPEN), K(HCX_BROWSE, KEY_DELETE, BROWSE_DELETE), K(HCX_BROWSE, KEY_BACK, BROWSE_DELETE),
     LET(HCX_BROWSE, 'c', BROWSE_COPY), LET(HCX_BROWSE, 'm', BROWSE_MOVE), LET(HCX_BROWSE, 'a', BROWSE_ADD), LET(HCX_BROWSE, 'p', BROWSE_CONVERT),
     LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'z', BROWSE_UNZIP), LET(HCX_BROWSE, 's', BROWSE_START),
     // F3, the target pick of a copy or move
-    K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE_PICK, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE_PICK, '-', BROWSE_PAGE_UP), K(HCX_BROWSE_PICK, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE_PICK, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
     K(HCX_BROWSE_PICK, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_PICK, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, the pick of a .cfw/.ue2 to look into
-    K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN), K(HCX_BROWSE_INSPECT, '+', BROWSE_PAGE_DOWN), K(HCX_BROWSE_INSPECT, '-', BROWSE_PAGE_UP), K(HCX_BROWSE_INSPECT, KEY_PAGEDOWN, BROWSE_PAGE_DOWN), K(HCX_BROWSE_INSPECT, KEY_PAGEUP, BROWSE_PAGE_UP),
+    K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_INSPECT, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_INSPECT, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_INSPECT, KEY_RETURN, BROWSE_OPEN),
     K(HCX_BROWSE_INSPECT, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_INSPECT, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, "replace the file that is there?": RETURN says yes, every other key no
@@ -115,21 +129,32 @@ static int find_in(int ctx, int key)
     return HCA_NONE;
 }
 
+// The contexts that show a list. The Cores and ROMs questions, the replace questions and the colour test are not lists; the list's own page keys are the default's, not a row per context.
+bool hc_ctx_is_list(int ctx)
+{
+    switch (ctx) {
+    case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
+        return true;
+    }
+    return false;
+}
+
 int hc_resolve(int ctx, int key)
 {
-    if (ctx != HCX_PICTURE) {
+    if (ctx != HCX_PICTURE && ctx != HCX_FIND) {
         int a = find_in(HCX_GLOBAL, key);
         if (a != HCA_NONE) {
             return a;
         }
     }
-    return find_in(ctx, key);
+    int a = find_in(ctx, key);
+    return a == HCA_NONE && hc_ctx_is_list(ctx) ? find_in(HCX_LIST, key) : a;
 }
 
 bool hc_act_in_ctx(int ctx, int act)
 {
     for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL)) {
+        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
             return true;
         }
     }
@@ -150,6 +175,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "ESC"); return;
     case KEY_DELETE: case KEY_BACK: snprintf(out, cap, "DEL"); return;
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
+    case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
+    case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
@@ -168,10 +195,10 @@ static void name_of(int key, char *out, int cap)
 void hc_key_name(int ctx, int act, char *out, int cap)
 {
     out[0] = 0;
-    for (int pass = 0; pass < 2 && !out[0]; pass++) {
-        int want = pass == 0 ? ctx : HCX_GLOBAL;
+    for (int pass = 0; pass < (hc_ctx_is_list(ctx) ? 3 : 2) && !out[0]; pass++) {
+        int want = pass == 0 ? ctx : pass == 1 ? HCX_GLOBAL : HCX_LIST;          // T296: the default list keys name the list's page intents in the legends
         for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-            if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY) {
+            if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY && (want != HCX_LIST || find_in(ctx, KEYMAP[i].key) == HCA_NONE)) {      // a default key the view takes for itself does not name the default
                 name_of(KEYMAP[i].key, out, cap);
                 break;
             }
@@ -299,6 +326,15 @@ const char *hc_foot(int foot)
     return foot_buf[foot];
 }
 
+const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
+{
+    char dn[16], up[16];
+    hc_key_name(ctx, HCA_LIST_PAGE_DOWN, dn, sizeof(dn));
+    hc_key_name(ctx, HCA_LIST_PAGE_UP, up, sizeof(up));
+    snprintf(buf, cap, "%s    %s/%s page", base, dn, up);
+    return buf;
+}
+
 const char *hc_foot_of_view(int view)
 {
     static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET };
@@ -326,6 +362,14 @@ namespace {
 BootCfg g_cfg;
 bool g_loaded, g_edited;
 HcPlatform g_plat;
+
+// T297 M2: a console line that belongs to the start log too (startlog.txt, on the SD card): the line without its "[host] " prefix
+static void hc_record(const char *line)
+{
+    if (g_plat.record) {
+        g_plat.record(!strncmp(line, "[host] ", 7) ? line + 7 : line);
+    }
+}
 int g_pic_sys = VID_SYS_PAL50;                  // what the picture is set to now (the screen's mirror of hostvideo's state)
 int g_pic_hdmi = -1;                            // -1: the screen was asked and nobody chose
 char g_text[BOOT_MAX * 260 + 128];
@@ -679,12 +723,26 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     h.lap(h.ctx, NULL);
     if (e.full) {
         LegacyPlan plan;
-        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a scratch file whose stamp names this firmware is used as it is
-        // (no image check, no flash compare); only a new or changed file is copied
+        memset(&plan, 0, sizeof(plan));
+        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a core whose stamp names it and whose two flash files read back
+        // with the recorded CRCs is used as it is (nothing read from the SD card); only a new or changed file is copied
         if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
             return why;
         }
         out->staged = true;
+        if (g_plat.log) {                                       // T297 S7: one line per start, also for the direct boot
+            char ln[240];
+            if (plan.in_flash) {
+                snprintf(ln, sizeof(ln), "[host] staging: core in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", (unsigned)plan.ms_check,
+                         (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            } else {
+                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
+                         (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
+                         (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            }
+            g_plat.log(ln);
+            hc_record(ln);
+        }
         if (direct) {
             if (h.progress(0, 0, NULL, h.ctx)) {                // the last moment the start can stop with nothing loaded
                 return CORE_ABORTED;
@@ -704,10 +762,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290 D5/D7/D9: a stock firmware (.cfw, or a .cor made from one) is configured by the boot ROM within a power-on's time or it does not see the keyboard board (#285).
-        // Menu start and direct start alike write the start file, arm a one-shot record and have the ESP32 cycle the power (nothing returns when that works); when the record
-        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Whatever else starts leaves
-        // no record behind. Before the flash lock: the record and the application file are flash writes.
+        // T290 D5/D7/D9, T297 D8: a large core (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board, #285; ours is started the same way)
+        // writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
+        // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Before the flash lock: the
+        // record is a flash write.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
         bool start_file_done = false;
         auto write_start_file = [&]() {
@@ -725,17 +783,27 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
         };
         hc_last_record(e.path, reccfg);
-        if (cfw_vendor(plan.info)) {
+        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP)
+        {
             const char *fw = "";
-            if (write_start_file(), !legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
+            write_start_file();
+            if (g_plat.record_flush) {
+                g_plat.record_flush();                          // T297 M2: the power cycle wipes the RAM copy of the start log: it is on the SD card before the record is armed
+            }
+            if (!legacy_fast_oneshot(plan, &fw, h.progress, h.ctx)) {
                 if (g_plat.log) {
                     char ln[200];
                     snprintf(ln, sizeof(ln), "[host] fast start not possible, starting from here: %s", fw);
                     g_plat.log(ln);
+                    hc_record(ln);
+                    if (g_plat.record_flush) {
+                        g_plat.record_flush();                  // the hand-over from here wipes nothing, but the log should be on the card before the jump
+                    }
                 }
             }
-        } else {
-            legacy_fast_clear();
+        }
+        if (!plan.app_in_ram && !legacy_restage_app(e.path, &plan, &why, h.progress, h.ctx, patch ? ppath : NULL)) {
+            return why;                                         // the application of a core that is in the flash cannot be read from the SD card for the hand-over from here
         }
         if (!hc_lock_flash(&why)) {
             return why;                                         // T152 D6: the flash could not be protected, the firmware is not started
@@ -825,7 +893,7 @@ EState probe_full(CorSource &s, CorInfo &ci, cfw_result_t *res = 0)
 {
     static CfwInfo cw;
     memset(&ci, 0, sizeof(ci));
-    cfw_result_t r = cfw_probe(s, CFW_IDCODE_XC7A50T, cw);
+    cfw_result_t r = cfw_probe(s, cfw_host_idcode(), cw);
     if (res) {
         *res = r;
     }
@@ -872,7 +940,7 @@ static bool bitsha_firmware(const char *path, char *out)
         return false;
     }
     static CfwInfo cw;
-    bool ok = cfw_probe(*s, CFW_IDCODE_XC7A50T, cw) == CFW_OK && txp_sha_range(*s, cw.bit_off, cw.bit_len, out);
+    bool ok = cfw_probe(*s, cfw_host_idcode(), cw) == CFW_OK && txp_sha_range(*s, cw.bit_off, cw.bit_len, out);
     delete s;
     return ok;
 }

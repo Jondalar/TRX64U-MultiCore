@@ -277,6 +277,20 @@ void hc_cfgov_move(int dir)
     window();
 }
 
+bool hc_cfgov_paged(void) { return rows_total() > HC_CFGOV_ROWS; }
+
+// T296: a page of the overlay's rows
+void hc_cfgov_page(int dir)
+{
+    hc_cfgov_disarm();
+    g_ov.msg[0] = 0;
+    listwin_page(&g_ov.cur, &g_ov.top, rows_total(), HC_CFGOV_ROWS, dir);
+    if (hc_cfgov_on_safe()) {
+        setmsg("This start only: Auto picture, Integer scale, no smoothing.", HCT_MUTED);
+    }
+    window();
+}
+
 void hc_cfgov_say(const char *msg, int tone) { setmsg(msg, tone); }
 bool hc_cfgov_on_patch(void) { return g_ov.open && g_ov.cur > g_ov.l.n && g_ov.cur <= g_ov.l.n + g_ov.np; }
 bool hc_cfgov_patch_grey(void) { return hc_cfgov_on_patch() && g_ov.pgrey[g_ov.cur - 1 - g_ov.l.n]; }

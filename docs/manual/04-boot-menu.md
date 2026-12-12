@@ -104,12 +104,15 @@ release. Remove the old entry (6.2).
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
 | **V** | Open the Picture page (4.4.3) |
+| **C=** + **SPACE** | Open the search (4.4.4) |
 | **F3**, **F5**, **F7**, **F8** | Other view |
 
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.
 
 4.4.3 **V** opens the Picture page (`Settings > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **ESC** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **ESC** closes the page.
+
+4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 Settings > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **ESC**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
 
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
@@ -128,29 +131,33 @@ cancels. A `.cor` and a large `.cor` start without a question.
 > **WARNING** A full firmware replaces the host. The way back is to switch the power off and on. The board then starts
 > the host again.
 
-4.5.3 The start screen shows five steps with a percentage for the step that runs:
+4.5.3 The start screen shows one progress bar for the whole start, its percent, and one line of text that changes with
+the phase:
 
-| Step | `.cor` | Full firmware |
-|---|---|---|
-| 1 | Check the bundle (SHA-256, contract) | Check the firmware image, stage it |
-| 2 | Cut off the old core | Bitstream into the flash drive |
-| 3 | Core through the ICAP | Check the flash file (one run, equal) |
-| 4 | Hand over | Hand over |
-| 5 | Jump; the application starts its core | Reload the FPGA; the firmware starts |
+| Phase | Text |
+|---|---|
+| Check the firmware image or the bundle | `Checking the firmware image...` / `Checking the core...` |
+| Read the core from the SD card | `Reading the core from the SD card...` |
+| The core is in the flash already | `Checking the flash...` |
+| Copy a full firmware to the flash | `Copying core to flash...`, then `Copying core to flash: application` |
+| Hand over | `Handing over...` |
+| Reload the FPGA | `Restarting...` (a full firmware) / `Starting the core...` |
 
-![The start page of a core: five steps, the step that runs shows its percent](img/host-start.png)
+![The start page of a core: one bar, one line of text](img/host-start.png)
 
-*Figure 4-3. Start of a core. Step 1 runs.*
+*Figure 4-3. Start of a core.*
 
-4.5.4 Press **ESC** or **RUN/STOP** to stop the start. A stop works until the jump (step 5). The host does not jump
-after a stop.
+4.5.4 While the host can still stop the start, the screen shows `RUN/STOP or ESC stops the start`. Press **ESC** or **RUN/STOP**
+to stop. A stop works until the handover. The host does not hand over after a stop.
 
 4.5.5 If a step fails, the screen shows the reason and `Any key returns to the menu.` For an entry that was refused while the host
 read the file (missing, changed, damaged), the text adds `Press R on the entry in the menu to check it again.`
 
-4.5.6 Before the handover to a full firmware, the host protects the first 4 MiB of the flash when `Protect Flash from
-updates` is on (8.5). If the protection does not take, the start is refused and the text reads `the flash could not be
-protected (...); nothing was started`.
+4.5.6 A full firmware (and a large `.cor`) starts by a power cycle: the host arms a one-shot record and the board starts the
+core from the flash drive without the host application. The boot ROM does not apply `Protect Flash from updates` to a core
+started this way. Only when the power cycle cannot be done and the host hands over by itself, the host protects the first 4 MiB of
+the flash first when the setting is on (8.5). If the protection does not take, the start is refused and the text reads `the
+flash could not be protected (...); nothing was started`.
 
 ## 4.6 Nothing starts by itself from the menu
 
@@ -177,7 +184,7 @@ protected (...); nothing was started`.
 | 10 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
 | 11 | None of the above | The core starts at once, with its patch if its config is one |
 
-`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle in both (T290); the other cores start without it.
+`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle in both (T290, T297); a core that loads through the ICAP starts without it.
 
 4.7.2 The menu shows a note for the rules 1 and 6 to 9. Under `Last` the notes of the rules 7 to 9 begin with `Last core:` instead of `Auto core:`:
 

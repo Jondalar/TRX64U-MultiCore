@@ -48,10 +48,13 @@ const HAction ACTIONS[] = {
     // ---- the File Browser (F3) ---------------------------------------------------------------------------------------------------------
     KEYS("browse.open", "Open", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, -1, "a folder opens; in the pick modes RETURN is the pick"),
     KEYS("browse.up", "Parent folder", HVW_BROWSE, 0, 0, 0, -1, "not at the media level"),
-    KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows"),
-    KEYS("menu.page_up", "Page up", HVW_MENU, 0, 0, 0, -1, "one page of rows"),
-    KEYS("browse.page_down", "Page down", HVW_BROWSE, 0, 0, 0, -1, "one page of rows"),
-    KEYS("browse.page_up", "Page up", HVW_BROWSE, 0, 0, 0, -1, "one page of rows"),
+    KEYS("list.page_down", "Page down", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
+    KEYS("list.page_up", "Page up", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
+    // T296: the published names of the old per-view page actions stay; hc_act_by_name resolves them to list.page_down / list.page_up
+    KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
+    KEYS("menu.page_up", "Page up", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_up)"),
+    KEYS("browse.page_down", "Page down", HVW_BROWSE, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
+    KEYS("browse.page_up", "Page up", HVW_BROWSE, 0, 0, 0, -1, "one page of rows (alias of list.page_up)"),
     KEYS("browse.add", "Add to the boot menu", HVW_BROWSE, "file", HAF_ROW, 0, HMODE_NORMAL, "a .cor bundle or a .cfw firmware"),
     KEYS("browse.start", "Start once", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cor bundle or a .cfw firmware"),
     KEYS("browse.copy", "Copy to ...", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "then pick the folder with the browser itself"),
@@ -81,15 +84,15 @@ const HAction ACTIONS[] = {
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
     FIELD("wifi.dhcp", "Use DHCP", HVW_SET, "wifi.dhcp", 1, 0, "the WiFi page"),
-    KEYSF("wifi.scan", "Select an access point from the list", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page: scans, then the list is the pick"),
-    KEYSF("wifi.manual", "Enter an access point", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page: the name, then the authentication, then the key"),
-    KEYSF("wifi.last", "Connect to the last access point", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page"),
-    KEYSF("wifi.disconnect", "Disconnect", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page"),
-    KEYSF("wifi.forget", "Forget the stored access points", HVW_SET, "wifi.radio", HAF_FLOW | HAF_DESTRUCTIVE, "Forget all stored access points?", "the WiFi page: F, F"),
+    KEYSF("wifi.scan", "Select an access point from the list", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page: scans, then the list is the pick"),
+    KEYSF("wifi.manual", "Enter an access point", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page: the name, then the authentication, then the key"),
+    KEYSF("wifi.last", "Connect to the last access point", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
+    KEYSF("wifi.disconnect", "Disconnect", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
+    KEYSF("wifi.forget", "Forget the stored access points", HVW_SET, "wifi.radio", HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Forget all stored access points?", "the WiFi page: F, F"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
-    KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
+    KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the network page (F7) ---------------------------------------------------------------------------------------------------------
-    KEYS("net.colors", "Colour test", HVW_NET, 0, 0, 0, -1, "the layer proof screen; ESC returns"),
+    KEYS("net.colors", "Colour test", HVW_NET, 0, HAF_FIND, 0, -1, "the layer proof screen; ESC returns"),
 };
 
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------

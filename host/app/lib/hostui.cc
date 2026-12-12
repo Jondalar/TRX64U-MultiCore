@@ -1,8 +1,10 @@
 #include "hostui.h"
+#include "drawgate.h"
 #include "hostdomain.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
+#include "find.h"
 #include "host_core_flow.h"
 #include "host_core_flow_restore.h"
 #include "host_core_flow_format.h"
@@ -884,7 +886,10 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
     *slash = 0;
     return hostfs_save(path, slash + 1, text, n);
 }
-static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save };
+static void core_record(const char *line) { startrec_event("%s", line); }
+static void core_record_flush(void);
+static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
+                                      core_record, core_record_flush };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -2949,12 +2954,12 @@ static void buffers_mode(bool single)
 // The start panel is resident (built in build_start, hidden) on LVGL's top layer: a solid 600x270 panel, no full-screen
 // dimmer (a blend reads the destination: ~100 ms for a full screen). Progress only changes labels and the bar, rendered at
 // most every UPDATE_MS. Everything runs in this one task, so LVGL is never entered while a staging loop holds the CPU.
-#define UPDATE_MS 100
-static const char *step_name[STEPS] = { "Check the bundle (SHA-256, contract)", "Cut off the old core",
-                                        "Core through the ICAP", "Hand over", "Jump; the application starts its core" };
-// T115: the steps of a full-firmware start have their own words; the numbers are the same
-static const char *step_name_full[STEPS] = { "Check the firmware image, stage it", "Bitstream into the flash drive",
-                                             "Check the flash file (one run, equal)", "Hand over", "Reload the FPGA; the firmware starts" };
+#define UPDATE_MS 100                // the other panels (the format page); the start panel is drawn by drawgate.h: START_UPDATE_MS
+static const char *step_name[STEPS] = { "Checking the core...", "Cutting off the old core...",
+                                        "Loading the core...", "Handing over...", "Starting the core..." };
+// T115: the steps of a full-firmware start have their own words; the numbers are the same. T297 D12: each is the line of text while the step runs.
+static const char *step_name_full[STEPS] = { "Checking the firmware image...", "Copying core to flash...",
+                                             "Core ready in the flash drive", "Handing over...", "Restarting..." };
 static bool st_full;
 static int st_step, st_pct;
 static lv_obj_t *cf_root, *cf_title, *cf_text, *cf_hint;     // T115: the confirm panel of a full firmware
@@ -2966,29 +2971,26 @@ static lv_obj_t *fm_root, *fm_box, *fm_title, *fm_l[FM_LINES], *fm_pctl, *fm_inb
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
-static lv_obj_t *st_root, *st_mark[STEPS], *st_name[STEPS], *st_pctl[STEPS], *st_err, *st_title, *st_bar;
-static uint32_t st_last_draw;
+static lv_obj_t *st_root, *st_text, *st_pctl, *st_hint, *st_err, *st_title, *st_bar;      // T297 D12: one line of text, one bar over the whole start
+static DrawGate st_gate;
+static uint32_t st_first_draw_ms;
+static char st_msg[72], st_shown_msg[72];     // T297 D6/D12: the line of text while a step runs (the message of progress()); empty: the step's own words
 static int st_shown_step = -1, st_shown_pct = -2;
 
 static void build_start(void)
 {
     int w = 600;
     BSTEP {
-        st_root = box(trx_overlay(), (SW - 600) / 2, 130 + (SH - 540) / 2, 600, 270, C_PANEL, 1);
+        st_root = box(trx_overlay(), (SW - 600) / 2, 130 + (SH - 540) / 2, 600, 190, C_PANEL, 1);
         trx_page_hide(st_root);
         st_title = txt(st_root, 20, 14, "", F_TITLE, C_INK, w - 40);
     }
-    for (int i = 0; i < STEPS; i++) {
-        BSTEP {
-            int yy = 62 + i * 26;
-            st_mark[i] = txt(st_root, 20, yy, ".", F_TEXT, C_MUTED);
-            st_name[i] = txt(st_root, 46, yy, step_name[i], F_TEXT, C_MUTED, w - 150);
-            st_pctl[i] = txt(st_root, w - 80, yy, "", F_TEXT, C_MUTED);
-        }
-    }
     BSTEP {
-        st_bar = trx_pbar(st_root, 20, 206, w - 40, 6, C_PANEL2, C_HOST);
-        st_err = txt(st_root, 20, 226, "", F_SMALL, C_BAD, w - 40);
+        st_text = txt(st_root, 20, 66, "", F_TEXT, C_INK, w - 110);
+        st_pctl = txt(st_root, w - 80, 66, "", F_TEXT, C_MUTED);
+        st_bar = trx_pbar(st_root, 20, 104, w - 40, 6, C_PANEL2, C_HOST);
+        st_hint = txt(st_root, 20, 126, "", F_SMALL, C_MUTED, w - 40);
+        st_err = txt(st_root, 20, 146, "", F_SMALL, C_BAD, w - 40);
     }
     BSTEP {
         cf_root = box(trx_overlay(), (SW - 600) / 2, 150 + (SH - 540) / 2, 600, 200, C_PANEL, 1, C_HOST);
@@ -3082,10 +3084,7 @@ static void areas_forget(void)
     cf_title = cf_text = cf_hint = 0;
     fm_box = fm_title = fm_pctl = fm_inbox = fm_in = fm_msg = fm_bar = fm_key = 0;
     memset(fm_l, 0, sizeof(fm_l));
-    st_err = st_title = st_bar = 0;
-    memset(st_mark, 0, sizeof(st_mark));
-    memset(st_name, 0, sizeof(st_name));
-    memset(st_pctl, 0, sizeof(st_pctl));
+    st_err = st_title = st_bar = st_text = st_pctl = st_hint = 0;
 }
 
 // One step of an area; true when the area is complete.
@@ -3203,22 +3202,20 @@ static void start_screen_open(const char *title, bool full = false)
         TrxPage page(st_root);
         set_txt(st_title, title);
         set_txt(st_err, "");
-        for (int i = 0; i < STEPS; i++) {
-            set_txt(st_name[i], full ? step_name_full[i] : step_name[i]);
-            set_txt(st_mark[i], ".");
-            set_col(st_mark[i], C_MUTED);
-            set_col(st_name[i], C_MUTED);
-            set_txt(st_pctl[i], "");
-        }
+        set_txt(st_text, full ? step_name_full[0] : step_name[0]);
+        set_txt(st_pctl, "");
+        set_txt(st_hint, "RUN/STOP or ESC stops the start");
         trx_pbar_set(st_bar, 0, 100);
     }
     st_shown_step = -1;
     st_shown_pct = -2;
+    st_msg[0] = st_shown_msg[0] = 0;
     trx_lv_handler();
-    st_last_draw = now_ms();
+    st_gate.last = st_first_draw_ms = now_ms();
+    st_gate.draws = 1;
 }
 
-// T164 (board 2026-11-01): the bar is the whole start, STEPS equal shares; the number at the step's row is that step's own percent. A bar of the
+// T164 (board 2026-11-01), T297 D12: the bar is the whole start, STEPS equal shares, and the number beside the line of text is the bar's. A bar of the
 // current step alone fell back to 0 at "Hand over" and "Jump" (their percent is 0) and stood there for the whole reload of a large core.
 static int start_bar_pct(int step, int pct)
 {
@@ -3235,28 +3232,30 @@ static void start_screen_update(bool force)
     if (!have_ui || !st_root) {
         return;
     }
-    uint32_t t = now_ms();
-    if (!force && t - st_last_draw < UPDATE_MS) {
+    if (!dg_due(st_gate, now_ms(), force)) {
         return;
     }
-    st_last_draw = t;
+    // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
+    const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
     if (st_shown_step != st_step) {
-        TrxPage page(st_root, st_bar);       // a new step recolours every row: one redraw of the panel (its bar row stays as it is), not row by row
-        for (int i = 0; i < STEPS; i++) {
-            set_txt(st_mark[i], i < st_step ? "+" : (i == st_step ? ">" : "."));
-            set_col(st_mark[i], i < st_step ? C_OK : (i == st_step ? C_HOST : C_MUTED));
-            set_col(st_name[i], i <= st_step ? C_INK : C_MUTED);
-            set_txt(st_pctl[i], "");
+        TrxPage page(st_root, st_bar);       // a new step changes the line and the hint together: one redraw of the panel (its bar row stays as it is), not label by label
+        if (line) {
+            set_txt(st_text, line);
+            snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
         }
+        set_txt(st_hint, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");
         st_shown_step = st_step;
-        st_shown_pct = -2;
+    } else if (line && strcmp(st_msg, st_shown_msg)) {
+        set_txt(st_text, line);              // only the line changes within a step: one label, no page change
+        snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
     }
     if (st_shown_pct != st_pct && st_step < STEPS) {
-        char s[8];
-        snprintf(s, sizeof(s), "%d", st_pct < 0 ? 0 : st_pct);
-        strcat(s, "%");              // not through the format: the firmware's printf has no %%
-        set_txt(st_pctl[st_step], s);
-        trx_pbar_set(st_bar, start_bar_pct(st_step, st_pct), 100);
+        char sp[8];
+        int bp = start_bar_pct(st_step, st_pct);
+        snprintf(sp, sizeof(sp), "%d", bp);
+        strcat(sp, "%");             // not through the format: the firmware's printf has no %%
+        set_txt(st_pctl, sp);
+        trx_pbar_set(st_bar, bp, 100);
         st_shown_pct = st_pct;
     }
     trx_lv_handler();
@@ -3299,8 +3298,9 @@ static int progress(int step, int pct, const char *msg, void *)
     }
     st_step = step;
     st_pct = pct;
-    hostapi_flow_progress(pct, 100, st_full ? step_name_full[step] : step_name[step]);
-    start_screen_update(newstep);
+    snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
+    hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
+    start_screen_update(false);                                // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once
     static uint32_t last_poll;
     uint32_t t = now_ms();
     if (!newstep && t - last_poll < 50) {
@@ -3340,7 +3340,12 @@ static void start_fail(const char *why, bool hint_r = false)
 // The menu's way of starting (hostui.cc paints, host_core.cc decides the order: hc_start_sequence). The same sequence serves the direct boot.
 static bool st_abort_key(void *) { return abort_key(); }
 static void st_pause(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
-static void st_settle(void *) { start_screen_update(true); }
+static void st_settle(void *)
+{
+    start_screen_update(true);
+    printf("[host] start panel: %u draws in %u ms\n", (unsigned)st_gate.draws, (unsigned)(now_ms() - st_first_draw_ms));
+    startrec_event("start panel: %u draws in %u ms", (unsigned)st_gate.draws, (unsigned)(now_ms() - st_first_draw_ms));   // T297 M2: startlog.txt is where the board videos are read
+}
 static uint32_t lap_t0;
 static void st_lap(void *, const char *what)
 {
@@ -3427,6 +3432,7 @@ static void slog_flush(void)
         hostreport_startlog_store(APP_VERSION_STRING, APP_BUILD_DATE);
     }
 }
+static void core_record_flush(void) { slog_flush(); }
 static const char *start_origin = "menu (key or network request)";
 static void slog_started(void)
 {
@@ -4359,6 +4365,24 @@ static void apply_updates(void)
         }
     }
     need_full = need_sel = false;
+    {                                                         // T192.4: the search overlay is a child of the overlay container (trx_overlay()), made after the page of this pass, from the core's state when it changed
+        static uint32_t shown_rev = 0xFFFFFFFFu;               // a frame rebuild takes the container with the overlay: trx_find_up() is false then and the state is shown again
+        static_assert(FIND_ROWS == TRX_FIND_ROWS, "the overlay's window and the view's rows agree");
+        if (hc_find_open() && hv_state()->pending) {
+            hc_find_close();                                   // the question's card is resident, made before the overlay's box: it would lie under it
+        }
+        if (have_ui && hc_find_open()) {
+            if (shown_rev != hc_find_rev() || !trx_find_up()) {
+                TrxFindView fv;
+                find_fill(&hc_find_state(), &fv);
+                trx_find_show(fv);
+                shown_rev = hc_find_rev();
+            }
+        } else if (have_ui && trx_find_up()) {
+            trx_find_hide();
+            shown_rev = 0xFFFFFFFFu;
+        }
+    }
 }
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
