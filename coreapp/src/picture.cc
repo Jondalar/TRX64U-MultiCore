@@ -926,8 +926,8 @@ int picture_service(CoreCtx *c)
             c->video->set_mode(g_cf.prev_hdmi, g_cf.prev_sys);
         }
         int pidx = picture_index(c->desc);
-        if (pidx >= 0 && c->settings) {
-            c->settings->set(pidx, g_cf.prev_value);
+        if (pidx >= 0 && c->settings && c->settings->value(pidx) != g_cf.prev_value) {
+            c->settings->set(pidx, g_cf.prev_value);  // the person's choice goes back; a question of the start (T288 D5) changed no value, so nothing is written (T294 D8)
         }
         g_last_value = g_cf.prev_value;
         char t[48];

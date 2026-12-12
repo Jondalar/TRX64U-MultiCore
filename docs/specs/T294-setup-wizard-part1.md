@@ -57,9 +57,9 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
 | S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
 | S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
-| S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60` and no medium; its `.cfg` is byte for byte what it was | `test_hostlayer` (`settings_start(SS_FALLBACK)`, the function `run.cc` calls, over a saved PAL and a mount; a change in the run; no write) |
+| S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60`, `Scale` `Integer` and no medium; the start writes nothing, and with no change by the person its `.cfg` is byte for byte what it was | `test_hostlayer` (`settings_start(SS_FALLBACK)` and `picture_safe`, the functions `run.cc` calls, over a saved PAL, a `Scale` and a mount; no write); `test_romset` (Amiga: the ROM scan reads the `.cfg` no more in the fallback start) |
 | S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | `test_hostlayer` (`settings_start(SS_NORMAL)` after it) |
-| S16 | P3 | Review B1: in the fallback start the person sets `System Mode` and saves on purpose: the `.cfg` holds the new value and every other saved value, pad map and mount | `test_hostlayer` (fallback, set, save, normal start); control `set_fallback_wipe` |
+| S16 | P3 | Review B1, D8: in the fallback start the person sets `System Mode`: it is written at once; the `.cfg` holds the new value and every other saved value, pad map and mount, not the start's `Scale` `Integer`; the next normal start has the new value | `test_hostlayer` (fallback, set, a second change, normal start); control `set_fallback_wipe` |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
 
 ## §3 Decision
@@ -114,15 +114,18 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   nothing. The row's label stays for now; its wording is reviewed with the pictures. This replaces T224 D3 (only the three picture values) for
   this row. It touches the generic core application (`coreapp/src`): D24 applies.
   Built (2026-12-12): with the safe flag (hand-over page or start file) `run.cc` reads no config and calls `settings_start(SS_FALLBACK)` for each
-  `Settings`: the host layer and the defaults, the `.cfg` not read (no value, no pad map, no mount: `mounts_restore` finds nothing), and safe mode
-  (`set_safe`: a change in the run is not written; only a save on purpose writes, as the RESTORE start of T228 R21). `picture_safe` keeps its
-  overrides (Scale Integer: its default is Fit on the VIC path). The core's note reads `Safe start: the host's defaults, no media, Scale Integer
-  for this start. Your settings and media are kept.`
+  `Settings`: the host layer and the defaults, the `.cfg` not read (no value, no pad map, no mount: `mounts_restore` finds nothing). `picture_safe`
+  keeps its overrides (Scale Integer: its default is Fit on the VIC path). The core's note reads `Safe start: the host's defaults, no media, Scale
+  Integer for this start. Your saved settings and media are kept; a setting you change is saved.`
+  The person's changes (the coordinator, 2026-12-12, from D8's wording "unless the person changes a setting in that session"): a change the person
+  makes in that session is written at once, as in a normal run (no safe mode; the safe mode of the first build wrote it only with a save, which the
+  generic core menu cannot reach); the start itself writes nothing: the overrides of `picture_safe` are never written, the ROM scan does not read the
+  `.cfg` again (`Settings::fallback`, `romset.cc`), and a picture question of the start that nobody answers puts nothing into the `.cfg`
+  (`picture_service` writes the previous Picture only when the value in force changed). The RESTORE start keeps its safe mode.
   Review B1 (2026-12-12): the `.cfg`'s text is kept aside as a shadow (`Settings::load(false)`, on the heap, the file's size) that `value()` never
-  reads. A write of the `.cfg` in that run (the save on purpose, `Settings::save`, and every write after it) is this run's changed items, pad maps and
-  mounts and every other line of the shadow as it was (`Settings::build`, `Settings::on_shadow`), so the save keeps the core's other saved values and
-  media; a `.cfg` that could not be read at the start is not written (`write_cfg`). The generic core menu has no row that calls `settings.save`: the save
-  is reached through the core's service (`POST /v1/ops/settings.save`) or an application.
+  reads. Every write of the `.cfg` in that run (each change of the person, a save) is this run's changed items, pad maps and mounts and every other
+  line of the shadow as it was (`Settings::build`, `Settings::on_shadow`), so the write keeps the core's other saved values and media; a `.cfg` that
+  could not be read at the start is not written (`write_cfg`).
 - **D9 (Alex, 2026-12-12, through the coordinator): the wizard comes by itself only after a new installation.** Alex (translated): "The wizard does not
   come after an update at all. Only on a new installation or when I start it explicitly from the F8 menu." This refines D6: the first start of a host
   installed over a stock firmware shows it once; an update of an installed MultiCore host never does (0.3.2 built first showed it once on an update from
@@ -209,6 +212,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
+- Flows per occasion (an update flow) and the player as an SDK function: T299 (Alex, 2026-12-12), for 0.3.3.
 
 ## §5 Building
 
@@ -289,3 +293,20 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - Also run once: `test_hostcore: 1505 passed, 0 failed`; `pages_lint: 9 overlay panels, all page changes through TrxPage`; `check_d24`,
     `check_controls`, `check_todo`: ok; the render bench `render bench: 2700 checks, 0 failed`, its flash controls red as they must (rc 0).
   - Not run: the RISC-V build of these fixes, `tools/dev.sh`, ue2emu, the board, the whole suites.
+- **2026-12-12, fallback start writes the person's changes (fourth agent, branch `t294-wizard`, not pushed).** D8 above, "The person's changes".
+  `settings_start(SS_FALLBACK)` is `load(false)` only (no `set_safe`); `Settings::fallback()` says the last load was the fallback's. Read for writes
+  the start makes by itself: the ROM scan (`romset_scan`) read the `.cfg` again with `load()` when its labels changed, guarded only by safe mode: now
+  not in the fallback start either; `picture_service` wrote the previous Picture when a question nobody answered timed out, also a question of the
+  start (T288 D5) whose value never changed: it writes now only when the value in force differs; `mounts_restore` finds no mount and the Persist
+  item's operation stores nothing before it; `hk_apply` sets a task's item only when its key clashes, which the defaults never do (`task_default`);
+  the overrides of `picture_safe` are never written (`build`). The RESTORE start is as it was. Manual 3.2.5 and 4.11.5, the core's note.
+  - Measured (one run, `CA_UNITS="hostlayer set_fallback_wipe picture amiga_romset" tests/coreapp/run.sh`): `fallback start: System Mode PAL-60,
+    Scale Integer, mount "", 0 writes` / `next start: System Mode PAL, Scale Fill, mount "/SD/games/disk.d64"`; the person's `System Mode` in the
+    fallback start written at once (`fs.writes` 1, a pad map after it 2), the file `System Mode=PAL-60` / `Pad 2 map=xyz` / `Persist medium mounts=Off`
+    / `Scale=Fill` / `Pad 1 map=abc` / `Mount Drive A=/SD/games/disk.d64`, `next start: System Mode PAL-60, Scale Fill, mount "/SD/games/disk.d64"`;
+    a `.cfg` that could not be read is not written; `restore start: System Mode NTSC, 0 writes`; `test_hostlayer: 56 checks, 0 failed`; control
+    `set_fallback_wipe`: `fails as it must (8 check(s) red)`; `test_picture: 391 checks, 0 failed`; `test_romset: 92 checks, 0 failed` (the Amiga:
+    in the fallback start the scan leaves both items at their defaults, Auto takes 1.3, no write).
+  - Known limit (read, not changed): the fallback start does not read `Seen EDID` (T288 D5) either, so a picture question answered in that session
+    stores only this screen's token and the `.cfg`'s other tokens are lost; a later start may ask again on those screens.
+  - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, `test_hostcore`, the whole suites.

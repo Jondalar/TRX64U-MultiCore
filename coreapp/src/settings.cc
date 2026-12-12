@@ -177,6 +177,7 @@ void Settings::load(bool core_layer)
     memset(extra_, 0, sizeof(extra_));
     memset(mnt_, 0, sizeof(mnt_));
     shadow_drop();
+    fallback_ = !core_layer;
     int nh = 0;
     for (int i = 0; i < n_; i++) {
         host_[i] = core_[i] = ovr_[i] = -1;
@@ -722,9 +723,8 @@ void settings_start(Settings *s, int mode)
     case SS_RESTORE:
         s->set_safe(true);                           // the defaults; the stored file is neither read nor written
         break;
-    case SS_FALLBACK:
-        s->load(false);                              // T294 D8: the host's defaults, no value and no mount of the core's own
-        s->set_safe(true);                           // the .cfg keeps what it holds: this run writes nothing into it
+    case SS_FALLBACK:                                // T294 D8: the host's defaults, no value and no mount of the core's own; nothing is written here. A change
+        s->load(false);                              // the person makes is written at once, merged into the shadow of the .cfg (write_cfg, build)
         break;
     default:
         s->load();

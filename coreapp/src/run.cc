@@ -713,7 +713,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         int n = picture_safe(&ctx);
         printf("[core] fallback start: the host's defaults, no medium, %d video settings overridden for this start\n", n);
         if (!ctx.notice_pending) {
-            snprintf(ctx.notice, sizeof(ctx.notice), "Safe start: the host's defaults, no media, Scale Integer for this start. Your settings and media are kept.");
+            snprintf(ctx.notice, sizeof(ctx.notice), "Safe start: the host's defaults, no media, Scale Integer for this start. Your saved settings and media are kept; a setting you change is saved.");
             ctx.notice_pending = true;
         }
     }

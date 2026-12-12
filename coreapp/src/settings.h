@@ -35,9 +35,11 @@ public:
 
     // Reads the flash layer, then the .cfg. A missing .cfg is the normal case; an unreadable one is told once.
     // T294 D8: with core_layer false the .cfg's values are not used (no value, no pad map, no mount of the core's own): the host layer and the defaults run.
-    // Its text is kept aside (the shadow, on the heap) and value() never reads it; a write of the .cfg in this run (a save on purpose) is the shadow with only the
-    // items, pad maps and mounts this run changed replaced, so a save keeps every other saved value and mount (T294 review B1).
+    // Its text is kept aside (the shadow, on the heap) and value() never reads it; a write of the .cfg in this run (a change the person makes, written at once as in a
+    // normal run, or a save) is the shadow with only the items, pad maps and mounts this run changed replaced, so every other saved value and mount stays (T294 review B1).
     void load(bool core_layer = true);
+    // T294 D8: the last load() was the fallback start's (core_layer false): the .cfg gave no value. A rescan that would read the .cfg again (romset.cc) leaves it so.
+    bool fallback() const { return fallback_; }
 
     int count() const { return n_; }
     // Counts up with every new Settings object and every rebind (a new config): equal generation, equal indexes (SvcSettings::generation).
@@ -143,6 +145,7 @@ private:
     // T294 B1: the fallback start's .cfg (load(false)). keep_: a .cfg was there, so a write merges into its text; shadow_ null with keep_ set: it could not be
     // read or kept, and a write is refused (it would replace values this run never saw).
     bool keep_ = false;
+    bool fallback_ = false;
     char *shadow_ = 0;
     int shadow_len_ = 0;
     void shadow_drop();
@@ -180,10 +183,10 @@ private:
     char shared_[SHARED][VAL];                         // the host's label of each row of hostshare_table, "" when host.cfg has none
 };
 
-// T294 D8, T228 R21: how a start reads the settings. SS_NORMAL both layers; SS_RESTORE (RESTORE held) the defaults, nothing read; SS_FALLBACK (the boot menu's
-// fallback start, the hand-over's safe flag) the host layer and the defaults: the core's .cfg gives no value and no mount (load(false)), a change in this run is
-// not written to it (safe mode: only a save on purpose writes), and that save keeps every saved value and mount the run did not change (the shadow, load).
-// run.cc calls it for each Settings object of a start.
+// T294 D8, T228 R21: how a start reads the settings. SS_NORMAL both layers; SS_RESTORE (RESTORE held) the defaults, nothing read and nothing written but a save on
+// purpose (safe mode); SS_FALLBACK (the boot menu's fallback start, the hand-over's safe flag) the host layer and the defaults: the core's .cfg gives no value and no
+// mount (load(false)) and the start writes nothing; a change the person makes in this run is written at once, as in a normal run, and keeps every saved value and
+// mount the run did not change (the shadow, load); a .cfg that could not be read at the start is not written. run.cc calls it for each Settings object of a start.
 enum SettingsStart { SS_NORMAL = 0, SS_RESTORE, SS_FALLBACK };
 void settings_start(Settings *s, int mode);
 

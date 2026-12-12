@@ -297,8 +297,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 4.11.5 The last row of the list, `Boot safe graphics mode`, starts the core once as a fallback (T294 D8): every setting has the host's default
 (`System Mode` is the host's `System`, 8.4.1; otherwise the default of the core), no medium is mounted and no config is read; the picture is
-`Auto`, `Scale` `Integer` and `Smoothing` `Off`. The core's `.cfg` gives no value and no medium, and the start writes nothing into it. A change in
-that session runs but is not stored by itself: it is stored only by a save of the settings on purpose, the core's operation `settings.save`
-(`POST /v1/ops/settings.save` on the core's web service; the core's menu has no row for it). That save writes the changes of the session and keeps
-every other saved value and medium of the `.cfg`. Without a save the next start has the saved values and media again. The core says so in a note.
-A full firmware has no such row.
+`Auto`, `Scale` `Integer` and `Smoothing` `Off`. The core's `.cfg` gives no value and no medium, and the start writes nothing into it (the
+`Scale` `Integer` of this start included). A setting the person changes in that session is stored at once, as in a normal start; the `.cfg` then
+holds the changed value and keeps every other saved value and medium. Without a change the next start has the saved values and media again. A `.cfg`
+that could not be read at that start is not written. The core says so in a note. A full firmware has no such row.
