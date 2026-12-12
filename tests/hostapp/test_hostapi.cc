@@ -24,7 +24,7 @@ static bool g_ui = false;
 // ---- the fake model ---------------------------------------------------------------------------------------------------------------------
 struct Fake : HostModel {
     int v = HVW_MENU, md = HMODE_NORMAL;
-    bool wifi = false, cores = false, pic = false;
+    bool wifi = false, cores = false, pic = false, find = false;
     std::vector<std::string> entries{ "Amiga 1200", "VIC-20", "VIC-20" };      // two entries share a name: the ids must still differ
     std::vector<std::string> files{ "..", "cores", "a.cor", "b.cfw", "x.txu" };
     int esel = 1, fsel = 2;
@@ -37,6 +37,7 @@ struct Fake : HostModel {
     bool wifi_page() override { return wifi; }
     bool cores_page() override { return cores; }
     bool picture_pending() override { return pic; }
+    bool find_open() override { return find; }
     bool key(int k) override { keys.push_back(k); return true; }
     int rows(const char *s) override { return !strcmp(s, "entry") ? (int)entries.size() : !strcmp(s, "file") ? (int)files.size() : !strcmp(s, "cmline") ? 2 : 0; }
     bool row(const char *s, int i, HRow *r) override {
@@ -770,6 +771,17 @@ static void behaviour()
     CHECK(has(s, "\"phase\":\"done\""));
     CHECK(has(s, "written"));
     g_in_flow = false;
+    CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "menu");
+
+    // T192.4 M3: while the search overlay is open the keys are its own: an op (a global one and "back" too) and an open are refused with the owner, not lost
+    M.find = true;
+    CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "search");
+    r = submit("{\"do\":\"op\",\"item\":\"entry.default\",\"target\":\"@V1@\"}");
+    CHECK_S(reply_r(r), "blocked");
+    CHECK(has(r.why, "search"));
+    r = submit("{\"do\":\"op\",\"item\":\"back\"}");
+    CHECK_S(reply_r(r), "blocked");
+    M.find = false;
     CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "menu");
 
     // L4: a flow that was asked to cancel ends as cancelled, and the abort key reaches it

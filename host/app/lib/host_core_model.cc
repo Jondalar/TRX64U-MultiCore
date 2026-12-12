@@ -61,6 +61,7 @@ public:
     bool wifi_page() override { return nv.wm_mode != 0; }
     bool cores_page() override { return nv.cm_mode != HCM_OFF; }
     bool picture_pending() override { return hv_state()->pending; }
+    bool find_open() override { return hc_find_open(); }
     bool key(int k) override { return g_env.key ? g_env.key(g_env.ctx, k) : false; }
 
     int rows(const char *src) override

@@ -853,7 +853,7 @@ static bool listv_inplace(MenuCtl &m)
     return true;
 }
 
-void ui_menu_render(MenuCtl &m)
+static void ui_menu_render_page(MenuCtl &m)
 {
     if (!have_ui || pq_up) {
         return;
@@ -1113,6 +1113,36 @@ void ui_menu_render(MenuCtl &m)
         g_status_bad = m.status_bad();
         lv_obj_set_width(g_status, trx_text_w(st, t.caption) + 4 < room ? trx_text_w(st, t.caption) + 4 : room);
     }
+}
+
+static_assert(FIND_ROWS == TRX_FIND_ROWS, "the overlay's window and the view's rows agree");
+
+// T192.4: the search overlay is a child of the overlay container (trx_overlay()), made after the page of this pass: a frame rebuild of the page (lv_obj_clean) takes the container with it,
+// trx_find_up() is false then and the overlay is shown again from the state. shown_rev is reset whenever the overlay is taken away.
+static uint32_t g_find_shown = 0xFFFFFFFFu;
+
+static void ui_find_sync(MenuCtl &m)
+{
+    if (m.find_open()) {
+        if (g_find_shown != m.find_rev() || !trx_find_up()) {
+            TrxFindView fv;
+            find_fill(&m.find_state(), &fv);
+            trx_find_show(fv);
+            g_find_shown = m.find_rev();
+        }
+    } else if (trx_find_up()) {
+        trx_find_hide();
+        g_find_shown = 0xFFFFFFFFu;
+    }
+}
+
+void ui_menu_render(MenuCtl &m)
+{
+    if (!have_ui || pq_up) {
+        return;
+    }
+    ui_menu_render_page(m);
+    ui_find_sync(m);
 }
 
 // home.xml: SESSION on the left (compact: core, what is in it, the video mode; no picture area, T24.1 is not built), STATUS on the right with one action
@@ -1587,6 +1617,8 @@ void ui_menu_visible(bool on)
 {
     if (have_ui && !on) {
         g_msg_label = g_msg_panel = 0;
+        trx_find_hide();
+        g_find_shown = 0xFFFFFFFFu;
         // nothing of the menu stays on the layer, and the next render has to draw the frame again
         dialog_forget();
         trx_shell_forget();

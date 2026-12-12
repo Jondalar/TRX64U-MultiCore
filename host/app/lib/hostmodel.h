@@ -44,6 +44,7 @@ public:
     virtual bool wifi_page() = 0;         // the WiFi page is up over the settings
     virtual bool cores_page() = 0;        // the page "Cores and ROMs" is up over the settings
     virtual bool picture_pending() = 0;   // a picture change waits for a key (8 s)
+    virtual bool find_open() { return false; }   // T192.4: the search overlay owns every key
     // The board's key path: the key is queued and handled by on_key in the next pass. Returns false when the queue is full.
     virtual bool key(int k) = 0;
     // List sources

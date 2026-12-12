@@ -76,7 +76,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T192.1 | 3 | ✅ | Shared UI core framework (both apps): state, intents + ids, events, jobs, token, WebSocket | Done 11-15 (Alex: in builds for weeks) | [T192.1](docs/specs/done/T192.1-ui-core-framework.md) |
 | T192.2 | 3 | ✅ | Host app on the framework: host_core domain + declarative host menu, 1:1 parity in ue2emu | Done 11-15 (Alex: in builds for weeks) | [T192.2](docs/specs/done/T192.2-host-app-on-core.md) |
 | T192.3 | 3 | ✅ | Core app on the framework: MenuCtl leaks out, intents and stable ids | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T192.3](docs/specs/done/T192.3-core-app-on-core.md) |
-| T192.4 | 3 | 📝 | Search overlay (C= SPACE) for host and core app: settings, pages, actions | Decided 12-11 (Alex): in 0.3.2 (#148); refine §6 questions and paths first; not built | [T192.4](docs/specs/T192.4-search-overlay.md) |
+| T192.4 | 3 | 📝 | Search overlay (C= SPACE) for host and core app: settings, pages, actions | In 0.3.2 (#148, Alex 12-11); spec refreshed 12-11, building on t192.4-search | [T192.4](docs/specs/T192.4-search-overlay.md) |
 | T192.5 | 3 | 📅 | Text UI for both apps: local on HDMI and remote over ws:// | Spec PROPOSED 11-07 (open questions in §6); after the MVP (D20) | [T192.5](docs/specs/T192.5-text-ui.md) |
 | T192.6 | 3 | 📅 | Key/interface bundles (TOML) and safe mode C=+S | Spec PROPOSED 11-07 (open questions in §6); after the MVP (D20) | [T192.6](docs/specs/T192.6-bundles-safe-mode.md) |
 | T193 | 3 | 📅 | Further CI simplification: generated run.yml per push, Gitea shows the children as a graph | Spec PROPOSED 11-08 (idea only) | [T193](docs/specs/T193-further-ci-simplification.md) |

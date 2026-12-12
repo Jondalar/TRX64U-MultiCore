@@ -20,6 +20,9 @@
     ROW(stage, K(KEY_BREAK), intent, 0, 0, 0, 0), ROW(stage, K(KEY_F10), intent, 0, 0, 0, 0), ROW(stage, K(KEY_SCRLOCK), intent, 0, 0, 0, 0), ROW(stage, K(KEY_MENU), intent, 0, 0, 0, 0)
 
 static const KeyRow g_rows[] = {
+    // the search overlay owns every key while it is open (D3); its keys are find.h's
+    ROW(KS_FIND, ANY, MI_FIND_KEY, 0, 0, 0, 0),
+
     // the pad mapping wizard: RUN/STOP and ESC drop it, DEL and the left arrow ('`' in the key map) go back one, RETURN keeps the button
     ROW(KS_WIZARD, K(KEY_BREAK), MI_WIZ_CANCEL, 0, 0, 0, 0),
     ROW(KS_WIZARD, K(KEY_ESCAPE), MI_WIZ_CANCEL, 0, 0, 0, 0),
@@ -105,6 +108,7 @@ static const KeyRow g_rows[] = {
     ROW(KS_MAIN, K(KEY_CTRL_Z), MI_CTRL, 'Z', 0, 0, 0),             // T228 R21 (FW machine_hotkeys.h:29-38): C= Z reboot, C= B power cycle, C= K power off, in every menu
     ROW(KS_MAIN, K(KEY_CTRL_B), MI_CTRL, 'B', 0, 0, 0),
     ROW(KS_MAIN, K(KEY_CTRL_K), MI_CTRL, 'K', 0, 0, 0),
+    ROW(KS_MAIN, K(KEY_CBM_SPACE), MI_FIND_OPEN, 0, 0, 0, 0),         // T192.4: C= SPACE
     ROW(KS_MAIN, K(KEY_ESCAPE), MI_BACK, 0, 0, 0, 0),
     CLOSEKEYS(KS_MAIN, MI_CLOSE),
     ROW(KS_MAIN, K('/'), MI_SLASH, 0, 0, 0, 0),
@@ -112,6 +116,7 @@ static const KeyRow g_rows[] = {
 };
 
 static const bool g_swallow[KS_COUNT] = {
+    true,    // KS_FIND
     true,    // KS_WIZARD
     false,   // KS_ALIAS
     true,    // KS_VIEWER
@@ -131,7 +136,7 @@ static const bool g_swallow[KS_COUNT] = {
 static const char *const g_names[MI_COUNT] = {
     "none", "decline", "swallow", "as", "area", "tab", "move", "page", "left", "right", "del", "space", "return", "back", "close", "leave", "mark_all", "mark_none", "copy", "paste",
     "slash", "char", "sheet_letter", "search_open", "op", "view_scroll", "view_close", "view_leave", "wiz_next", "wiz_back", "wiz_cancel",
-    "app_close", "app_back", "app_grid", "app_fkey", "app_termkey", "busy_cancel", "raw", "ctrl"
+    "app_close", "app_back", "app_grid", "app_fkey", "app_termkey", "busy_cancel", "raw", "ctrl", "find_open", "find_key"
 };
 
 const KeyRow *menu_keymap(int *n)

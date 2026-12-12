@@ -16,7 +16,8 @@ enum HActFlag {
     HAF_FLOW = 2,            // it starts a flow of the app (a job, or a page that waits for an answer)
     HAF_ROW = 4,             // it needs a row of its list source (`target` of the intent)
     HAF_TEXT = 8,            // it takes a text (`value`): typed into the entry the flow opens
-    HAF_GLOBAL = 16          // offered on every screen
+    HAF_GLOBAL = 16,         // offered on every screen
+    HAF_FIND = 32            // T192.4: a row of a page that is no HItem (the WiFi page's keys, the colour test, the Cores page's delete): the search lists it by its title
 };
 
 struct HAction {

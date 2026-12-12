@@ -18,6 +18,7 @@
 #include "picklist.h"
 #include "filemgr.h"
 #include "hotkeys.h"
+#include "find.h"
 
 class MenuHost {
 public:
@@ -116,7 +117,7 @@ public:
     bool chooser() const { return chooser_; }
     bool entering() const { return entry_; }                      // a prompt is up (an address, or a name)
     // The menu hotkey closes the menu only when nothing is under way: not while a key is learned and not in a stepped job (the job would stop with the machine held and its files open).
-    bool hotkey_leaves() const { return learn_ < 0 && !busy_; }
+    bool hotkey_leaves() const { return learn_ < 0 && !busy_ && !find_.open; }
     bool learning() const { return learn_ >= 0; }                 // T207: "Press the new key" is up (entry_ too); the run loop runs no hotkey meanwhile
     const MenuTree &tree() const { return tree_; }
     bool closable() const;
@@ -217,6 +218,14 @@ public:
     const char *search_query() const { return fm_.search_q; }
     const char *search_form_text() const { return sf_query_; }     // T262 D4: what the form's Name contains holds (the idle Search tab shows it)
     bool search_editing() const { return search_edit_; }
+    // T192.4: the search overlay (C= SPACE). It owns every key while it is open (stage KS_FIND); the screen draws find_state() when find_rev() moved.
+    bool find_open() const { return find_.open; }
+    const FindState &find_state() const { return find_; }
+    uint32_t find_rev() const { return find_rev_; }
+    bool find_can_open() const;
+    void find_open_now();
+    void find_close();
+    Result find_activate();
     enum { SF_FIELDS = 4 };                                         // fields of one source (contrib.h CONTRIB_SEARCH_FIELDS)
     bool search_form() const { return pick_form_; }                 // T262 P5: the search form of the Library is up (the media and the sources of libraries)
     int search_source_count() const;                               // T262 P5: how many sources of libraries the F3 search offers now
@@ -250,6 +259,12 @@ public:
     void machine_line(char *out, int n) const;
 
 private:
+    FindState find_{};                      // zeroed: a MenuCtl made without value-initialisation must not start with the overlay open
+    FindRecent find_rec_[FIND_RECENT];
+    int find_nrec_ = 0;
+    uint32_t find_rev_ = 0;
+    void find_build();
+    void find_refresh();
     Result apply_run(const MenuIntent &in);
     void reopen_restore();
     struct Reopen {
