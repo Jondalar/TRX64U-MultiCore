@@ -169,6 +169,16 @@ void Settings::on_item(void *user, const char *store, const char *key, const cha
     }
 }
 
+// T294 D19: the fallback start reads only the screens that kept a picture rate from the .cfg (state, not a setting): a picture question answered in that run
+// then adds this screen to them, and a write keeps the others
+void Settings::on_seen(void *user, const char *store, const char *key, const char *value)
+{
+    Settings *s = (Settings *)user;
+    if (!strcasecmp(store, s->store_) && !strcasecmp(key, "Seen EDID")) {
+        s->extra_set_mem(key, value);
+    }
+}
+
 void Settings::load(bool core_layer)
 {
     dirty_ = false;
@@ -221,6 +231,7 @@ void Settings::load(bool core_layer)
             shadow_[got] = 0;
             shadow_len_ = got;
         }
+        cfgfile_parse(buf, got, on_seen, this);
         return;
     }
     cfgfile_parse(buf, got, on_item, this);

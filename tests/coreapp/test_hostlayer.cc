@@ -6,6 +6,7 @@
 #include "settings.h"
 #include "hostshare.h"
 #include "picture.h"
+#include "videomode.h"
 
 static const char *const SYS[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" };
 static const char *const ONOFF[] = { "Off", "On" };
@@ -183,6 +184,56 @@ int main()
         CHECK_EQ(sysval(s), 1);
         CHECK_EQ(fs.writes, 0);
         CHECK(fs.text(CFG) == saved);
+    }
+    {   // D19 (the known limit of D8): the fallback start keeps the .cfg's Seen EDID (T288 D5) in memory; a picture question answered in that run adds this screen
+        // and the write keeps the other screens' tokens (and, through the shadow, the saved System Mode)
+        FakeFs fs;
+        fs.put_text(CFG, "[C128]\nSystem Mode=NTSC\nSeen EDID=11111111/50 22222222/60\n");
+        static CoreDesc d;
+        memset(&d, 0, sizeof(d));
+        d.store = "C128";
+        d.settings = items;
+        d.nsettings = 2;                                                   // System Mode and Persist; the VIC path adds Picture and Scale
+        PictureEnv env;
+        memset(&env, 0, sizeof(env));
+        env.mask = 0x0FC0;                                                 // a screen with 60 Hz rows only (rows 6-11)
+        env.edid_id = 0x33333333u;
+        env.gateware = true;
+        env.vic_scale = true;
+        env.sys = VID_SYS_PAL50;
+        static Setting merged[SETTINGS_MAX];
+        static CoreDesc ext;
+        CHECK(!picture_extend(&d, &ext, merged, &env));
+        Settings s(ext.settings, ext.nsettings, "C128", &fs, CFG, 0);
+        settings_start(&s, SS_FALLBACK);
+        FakeIo io;
+        PxRec px;
+        Video vid(ext.video, &px, &io);
+        CoreCtx c;
+        memset(&c, 0, sizeof(c));
+        c.desc = &ext;
+        c.io = &io;
+        c.fs = &fs;
+        c.settings = &s;
+        c.video = &vid;
+        picture_safe(&c);
+        char v[80] = "";
+        CHECK(s.extra_get("Seen EDID", v, sizeof(v)));
+        CHECK_STR(v, "11111111/50 22222222/60");
+        CHECK_STR(SYS[sysval(s)], "PAL");                                  // no host layer: the record's default, not the saved NTSC
+        CHECK_EQ(fs.writes, 0);
+        // the person picks 1280 x 720 in the core's menu: PAL's 50 Hz on a screen with 60 Hz rows only asks, with the hint; a key keeps it and stores this screen
+        video_current = video_pack(VID_SYS_NTSC60, VID_HDMI_1080P);
+        const int pi = picture_index(&ext);
+        CHECK(s.set(pi, 3));
+        picture_apply(&c, 3);
+        CHECK(picture_confirm_pending());
+        CHECK_EQ(picture_confirm_hint_hz(), 50);
+        picture_confirm_key();
+        const std::string t = fs.text(CFG);
+        printf("fallback, a picture question answered:\n%s", t.c_str());
+        CHECK(t.find("Seen EDID=11111111/50 22222222/60 33333333/50\n") != std::string::npos);
+        CHECK(t.find("System Mode=NTSC\n") != std::string::npos);
     }
     {   // T228 R21 as it was: the RESTORE start reads nothing and writes nothing; a change runs, the .cfg stays
         FakeFs fs;

@@ -61,6 +61,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | `test_hostlayer` (`settings_start(SS_NORMAL)` after it) |
 | S16 | P3 | Review B1, D8: in the fallback start the person sets `System Mode`: it is written at once; the `.cfg` holds the new value and every other saved value, pad map and mount, not the start's `Scale` `Integer`; the next normal start has the new value | `test_hostlayer` (fallback, set, a second change, normal start); control `set_fallback_wipe` |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
+| S17 | P3 | D19: a fallback start over a `.cfg` whose `Seen EDID` names two other screens: the tokens are in memory; a picture question answered in that run writes all three, and the saved `System Mode` stays in the file | `test_hostlayer` (`picture_extend`, `settings_start(SS_FALLBACK)`, `picture_safe`, `picture_apply`, `picture_confirm_key`: the functions `run.cc` and the menu call) |
 
 ## §3 Decision
 
@@ -137,6 +138,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   update keeps it. `hs_wizard_due()` = readable, new and no mark (`host/app/lib/hostsetup_board.cc`). Known limits: a host.cfg left by an earlier
   installation (the way back to a stock firmware keeps `/Flash/trx`) makes a reinstall "not new"; an update from a host before T163 (no `host.cfg`)
   shows the wizard once. The S1 fix stays: DB_SETUP only when the mark landed.
+- **D19 (the coordinator, 2026-12-12, the open point of D8's fourth build): the fallback start keeps the screens that kept a picture rate.**
+  `Settings::load(false)` reads the `.cfg`'s `Seen EDID` (T288 D5) into memory (`Settings::on_seen`): state, not a setting or a medium, so the start
+  still runs the host's defaults with no medium. A picture question answered in that run adds this screen's token to the others and the write keeps
+  them all (D8, the shadow); a screen that kept the family is not asked again in the fallback start either (`picture_screen_confirmed`).
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -308,5 +313,9 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
     `set_fallback_wipe`: `fails as it must (8 check(s) red)`; `test_picture: 391 checks, 0 failed`; `test_romset: 92 checks, 0 failed` (the Amiga:
     in the fallback start the scan leaves both items at their defaults, Auto takes 1.3, no write).
   - Known limit (read, not changed): the fallback start does not read `Seen EDID` (T288 D5) either, so a picture question answered in that session
-    stores only this screen's token and the `.cfg`'s other tokens are lost; a later start may ask again on those screens.
+    stores only this screen's token and the `.cfg`'s other tokens are lost; a later start may ask again on those screens. Fixed by D19 (below).
   - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board, `test_hostcore`, the whole suites.
+- **2026-12-12, UX review fixes (fifth agent, branch `t294-wizard`, not pushed).**
+  - D19, the fallback start and `Seen EDID`: `load(false)` parses the `.cfg` once more for that key only. Measured (one run, `CA_UNITS="hostlayer
+    set_fallback_wipe" tests/coreapp/run.sh`): `fallback, a picture question answered:` / `Seen EDID=11111111/50 22222222/60 33333333/50` /
+    `System Mode=NTSC`; `test_hostlayer: 66 checks, 0 failed`; control `set_fallback_wipe`: `fails as it must (9 check(s) red)`.

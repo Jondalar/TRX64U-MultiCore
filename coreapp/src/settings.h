@@ -35,7 +35,7 @@ public:
 
     // Reads the flash layer, then the .cfg. A missing .cfg is the normal case; an unreadable one is told once.
     // T294 D8: with core_layer false the .cfg's values are not used (no value, no pad map, no mount of the core's own): the host layer and the defaults run.
-    // Its text is kept aside (the shadow, on the heap) and value() never reads it; a write of the .cfg in this run (a change the person makes, written at once as in a
+    // Its "Seen EDID" (T288 D5, the screens that kept a picture rate) is read all the same: state, not a setting or a medium (T294 D19). Its text is kept aside (the shadow, on the heap) and value() never reads it; a write of the .cfg in this run (a change the person makes, written at once as in a
     // normal run, or a save) is the shadow with only the items, pad maps and mounts this run changed replaced, so every other saved value and mount stays (T294 review B1).
     void load(bool core_layer = true);
     // T294 D8: the last load() was the fallback start's (core_layer false): the .cfg gave no value. A rescan that would read the .cfg again (romset.cc) leaves it so.
@@ -151,6 +151,7 @@ private:
     void shadow_drop();
     bool mount_touched(const char *key) const;
     static void on_shadow(void *user, const char *store, const char *key, const char *value);
+    static void on_seen(void *user, const char *store, const char *key, const char *value);
 
     static bool extra_key(const char *key);
     bool write_cfg();
@@ -185,7 +186,7 @@ private:
 
 // T294 D8, T228 R21: how a start reads the settings. SS_NORMAL both layers; SS_RESTORE (RESTORE held) the defaults, nothing read and nothing written but a save on
 // purpose (safe mode); SS_FALLBACK (the boot menu's fallback start, the hand-over's safe flag) the host layer and the defaults: the core's .cfg gives no value and no
-// mount (load(false)) and the start writes nothing; a change the person makes in this run is written at once, as in a normal run, and keeps every saved value and
+// mount (load(false); only its screens that kept a picture rate, "Seen EDID") and the start writes nothing; a change the person makes in this run is written at once, as in a normal run, and keeps every saved value and
 // mount the run did not change (the shadow, load); a .cfg that could not be read at the start is not written. run.cc calls it for each Settings object of a start.
 enum SettingsStart { SS_NORMAL = 0, SS_RESTORE, SS_FALLBACK };
 void settings_start(Settings *s, int mode);
