@@ -808,3 +808,10 @@ Open.
     145.11 | 145.12 | 145.17 | 145.19` 10 frames, `s7 BEQ 3rd | ... | 145.16 | 145.21 | 145.23` 16 frames): the D6 table, unchanged.
   - `cores/c64scpu/PROVENANCE.md` said "five changes of behaviour" of the 65C816 and stopped at D4: it now lists seven (D6: IRQ and NMI after a
     held last cycle in emulation mode; the NMI kept through an interrupt sequence) and the cache's next-line prefetch of data reads.
+  - `run_mdust.sh` on the same machine, its nine machine runs, each by the script with `MDUST_ONLY=<label>` (that skips its control build
+    smc_nokill and the iverilog unit runs, which ran on their own above): `PASS mdust menu20`, `menu1`, `scroll`, `hud`, `hudx`, `stz`, `smc`,
+    `stars`, `stars60`. smc: `mdust| smc ok   no stale code line executed: marker 1 (every result of every pass right) 2 x, marker 2 (a result
+    of an older pass) 0 x`; hudx: `mdust| hudx ok   write spacing (code evicted every frame): 0 of 9 later chains slower than writes + 1; worst
+    23 writes in 23 PHI2 cycles`, `mdust| hudx ok   DDR2 copy: 0 wrong in the DDR2 at the end`.
+  - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irqmir.sh` (it drives no NMI), the control builds
+    of `run_irq.sh` and `run_mdust.sh`, `tb_scpu_cache.v -DSCPU_MUT_NOINVDEFER`, the other c64scpu benches, lint, `tools/dev.sh`.
