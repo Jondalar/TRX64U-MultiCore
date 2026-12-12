@@ -398,6 +398,9 @@ the heap while the wizard is open, plus 74 bytes per step for the Done page's ro
 **Resident objects.** The coach panel adds one overlay group: four frame strips, one connector, one panel box with title, three text lines, a position
 label and a hint label (about 12 objects, resident once built as every overlay panel, `pages_lint`: 9 overlay panels today, 10 with it). The wizard's own
 panel and backdrop stay for the panel pages.
+- **D4 (Alex, 2026-12-12): the tours replace pages 3-5 of T294.** Asked (§6 Q1): replace the explaining text of pages 3, 4 and 5 with the tours and
+  keep the choices (folders, ROM list); keep pages 3-5 and end each with an optional tour; or keep the wizard and offer the tours only from F8 > Setup.
+  Alex: replace pages 3-5 (the UX proposal (a)).
 
 ## §4 Deliberately out
 
@@ -423,7 +426,7 @@ panel and backdrop stay for the panel pages.
 
 One question per line; each has its options. UX proposal marked where there is one. Nothing is decided.
 
-- **Q1** Where do the tours sit in the six steps of T294 D4? (a) They replace the explaining text of pages 3, 4, 5 and keep the choices (folders, ROM list); (b) pages
+- **Q1** (answered: D4) Where do the tours sit in the six steps of T294 D4? (a) They replace the explaining text of pages 3, 4, 5 and keep the choices (folders, ROM list); (b) pages
   3-5 stay as built and each ends with "Show me on the real menu" (a tour, optional); (c) the wizard stays as built and the tours are only in F8 > Setup. UX proposal: (a).
 - **Q2** May a do-it step act for real (A on F5 changes the auto core; RIGHT on Boot behaviour changes it)? (a) Yes, and the Done page lists it; (b) yes, with an undo
   row on the Done page that puts the old value back; (c) no, the tour only marks and the person presses RETURN. UX proposal: (a).
