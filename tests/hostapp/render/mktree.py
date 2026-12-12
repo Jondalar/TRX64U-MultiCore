@@ -296,3 +296,46 @@ for i in range(20):
     put_x(edpg, "SD/cores/e%02d.cor" % i, core("Entry core %02d" % i, "1.0"))
     text += "core=/SD/cores/e%02d.cor|Entry %02d||0\n" % (i, i)
 put_x(edpg, "Flash/boot.cfg", text.encode())
+
+# T294: the setup wizard's tree (<root>_wiz). Every core with a description (cores/<id>/app/desc.toml) as a .cor with its real record 6, so the ROM page reads
+# each core's ROM rows (a list longer than the page; the cores that need ROM files miss them, there are none) and the picture page finds the cores with System Mode.
+# Every core has its folder but two (the folder step names them); the C128's .cfg holds its own System Mode PAL (the picture page says "its own"). Two EDIDs for the
+# menu simulator's --edid: edid60.bin names only 60 Hz modes (the picture page is shown), edid50.bin names 576p50 too (it is not).
+import re
+import descrec
+wiz = root + "_wiz"
+put_x(wiz, "Flash/boot.cfg", b"default=0\ncore=/SD/cores/c128.cor|Commodore 128||0\n")
+for cid in sorted(os.listdir(cores)):
+    d = os.path.join(cores, cid, "app", "desc.toml")
+    if not os.path.exists(d):
+        continue
+    text = open(d).read()
+    try:
+        rec = descrec.compile_text(text, d)
+    except Exception:
+        continue                                                   # a description the compiler refuses outside its lane: not in this tree
+    m = re.search(r'^name = "([^"]+)"', text, re.M)
+    put_x(wiz, "SD/cores/%s.cor" % cid, C.pack(m.group(1) if m else cid, "1.0", bit, app, 0x30000, 0x30010, HOST, contract=C.CONTRACT, desc=rec))
+    if cid in ("coleco", "ti99"):
+        continue                                                   # no folder yet: added by hand after the install
+    for sub in ("roms", "saves", "configs"):
+        os.makedirs(os.path.join(wiz, "SD/cores", cid, sub), exist_ok=True)
+put_x(wiz, "SD/cores/c128/c128.cfg", b"[C128 Settings]\nSystem Mode=PAL\n")
+def edid(vics):
+    """An EDID of 256 bytes: the base block (a header, no detailed timing) and a CEA extension whose video data block names the VICs."""
+    b = bytearray(128)
+    b[0:8] = b"\x00\xff\xff\xff\xff\xff\xff\x00"
+    b[18], b[19] = 1, 3
+    for i in range(8):
+        b[38 + 2 * i] = b[39 + 2 * i] = 0x01
+    b[126] = 1
+    b[127] = (0x100 - sum(b[:127]) % 256) % 256
+    e = bytearray(128)
+    e[0], e[1] = 0x02, 0x03
+    blk = bytes([0x40 | len(vics)]) + bytes(vics)
+    e[4:4 + len(blk)] = blk
+    e[2] = 4 + len(blk)
+    e[127] = (0x100 - sum(e[:127]) % 256) % 256
+    return bytes(b + e)
+put_x(wiz, "edid60.bin", edid([2, 4, 16]))                          # 480p, 720p60, 1080p60
+put_x(wiz, "edid50.bin", edid([2, 4, 16, 17, 19, 31]))              # ... and 576p50, 720p50, 1080p50

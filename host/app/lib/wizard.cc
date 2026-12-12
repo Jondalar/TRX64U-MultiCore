@@ -1,5 +1,6 @@
 // The setup wizard's pure parts (wizard.h, T294).
 #include "wizard.h"
+#include <stdlib.h>
 #include "corefolder.h"
 #include "cfgfile.h"
 #include <stdio.h>
@@ -471,8 +472,6 @@ int load(FoFs &fs, const char *path, char *buf, int cap)
     return ok ? n : -1;
 }
 
-char g_a[WZ_CFG_MAX];
-
 }  // namespace
 
 bool wz_cfg_read(FoFs &fs, const char *cor_path, const char *store, const char *key, char *out, int cap)
@@ -482,8 +481,14 @@ bool wz_cfg_read(FoFs &fs, const char *cor_path, const char *store, const char *
     if (!corefolder_cfg(cor_path, cfg, sizeof(cfg))) {
         return false;
     }
-    int n = load(fs, cfg, g_a, sizeof(g_a));
-    return n > 0 && wz_cfg_get(g_a, n, store, key, out, cap);
+    char *buf = (char *)malloc(WZ_CFG_MAX);       // the read buffer exists only for this call (T294 RAM: nothing of the wizard is static but its state)
+    if (!buf) {
+        return false;
+    }
+    int n = load(fs, cfg, buf, WZ_CFG_MAX);
+    bool ok = n > 0 && wz_cfg_get(buf, n, store, key, out, cap);
+    free(buf);
+    return ok;
 }
 
 // ---- the core folders ----------------------------------------------------------------------------------------------------------------------

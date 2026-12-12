@@ -12,7 +12,7 @@ T="$T/hostcfg"; mkdir -p "$T"
 INC=(-I"$ROOT/tests/hostapp/cfgstub" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/host/app/lib" -I"$ROOT/coreapp/src" -I"$HS/components" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/io/flash"
      -I"$HS/infra" -I"$HS/system" -I"$HS/userinterface")
 TEST="$ROOT/tests/hostapp/test_hostcfg.cc"
-srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc")
+srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$HS/components/init_function.cc")   # T294: the [Setup] store as the board registers it
 c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC "${INC[@]}" -o "$T/test_hostcfg" "$TEST" "${srcs[@]}" 2>&1 | head -30
 "$T/test_hostcfg" | tail -3
 "$T/test_hostcfg" | grep -q ' 0 failed' || { echo "run_hostcfg: the test is red" >&2; exit 1; }

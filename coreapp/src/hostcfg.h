@@ -28,6 +28,9 @@ void hostcfg_install(const HostCfgIo *io);
 int  hostcfg_load(ConfigStore *s);
 void hostcfg_save(ConfigStore *s);
 
+// T294 D6: false when host.cfg could not be read although it may exist (nothing is written then): a mark kept there cannot be trusted or written.
+bool hostcfg_available(void);
+
 // The board's io (FileManager on /Flash); installs itself with hostcfg_install.
 void hostcfg_install_board(void);
 

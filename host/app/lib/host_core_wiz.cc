@@ -5,6 +5,8 @@
 #include "hostvideo.h"
 #include "corefolder.h"
 #include "listwin.h"
+#include "hostshare.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -14,33 +16,34 @@ namespace {
 HcWizEnv g_env;
 bool g_open;
 uint32_t g_rev = 1;
-WzFlow g_flow;
 int g_show[WZ_STEPS], g_nshow, g_pos;          // the steps this machine shows (the picture step only for a screen without 50 Hz) and the one in view
 char g_note[160];
 uint8_t g_note_tone;
-
-WzCore g_cores[WZ_CORES];                      // every medium's cores (wz_cores), read at the open
 int g_ncores, g_cores_found;
-
-// the picture step: the cores whose record has the setting, their store and the value their .cfg holds now
-struct PicCore {
-    uint8_t core;                              // index into g_cores
-    char store[48];
-    char now[24];
-};
-PicCore g_pic[WZ_CORES];
 int g_npic;
 bool g_pic_read;
 int g_pic_sel;                                 // 0 yes, 1 no
-
-// the folder step: the cores without their folders
-bool g_fold_missing[WZ_CORES];
 int g_nfold;
-
-// the ROM step
-CmRomList g_roms;
 bool g_roms_read, g_roms_stopped;
 int g_rom_sel, g_rom_first, g_rom_rows = 8;
+
+// the picture step: the cores whose record has the setting, their store and the value in force for them
+struct PicCore {
+    uint8_t core;                              // index into the cores
+    bool own;                                  // the value is the core's own (its .cfg): the host's setting does not reach it (D7)
+    char store[48];
+    char now[24];
+};
+
+// Everything big the wizard holds, one block of the heap while it is open (RAM, coordinator brief 2026-12-12).
+struct WizMem {
+    WzFlow flow;
+    WzCore cores[WZ_CORES];                    // every medium's cores (wz_cores), read at the open
+    PicCore pic[WZ_CORES];
+    bool fold_missing[WZ_CORES];               // the folder step: the cores without their folders
+    CmRomList roms;                            // the ROM step
+};
+WizMem *g_m;
 
 void changed(void) { g_rev++; }
 
@@ -51,7 +54,7 @@ void log_line(const char *s)
     }
 }
 
-const WzStep &step(void) { return g_flow.step[g_show[g_pos]]; }
+const WzStep &step(void) { return g_m->flow.step[g_show[g_pos]]; }
 
 // The progress of a scan step through the environment (the screen draws the note); true: ESC.
 struct ProgressCm : CmFs {
@@ -70,26 +73,43 @@ bool screen_without_50hz(void)
     return hs && hs->have_edid && !(hs->mask & 0x0007);       // rows 0-2: 576p, 720p and 1080p at 50 Hz (edid.h: row = family * 6 + hdmi)
 }
 
+// The host's value of the step's setting as the cores' label (D7, hostshare.h); false when the host shares no such setting or holds no value of it.
+bool host_value(const WzStep &st, char *out, int cap)
+{
+    const HostShare *h = hostshare_find(st.setting);
+    char lab[48];
+    const char *c = h && g_env.host_get && g_env.host_get(h->section, h->item, lab, sizeof(lab)) ? hostshare_core(h, lab) : 0;
+    if (c) {
+        snprintf(out, cap, "%s", c);
+    }
+    return c != 0;
+}
+
 void read_picture(void)
 {
     const WzStep &s = step();
     g_npic = 0;
     g_pic_read = true;
+    char hv[24] = "";
+    const bool have_host = host_value(s, hv, sizeof(hv));
     for (int i = 0; i < g_ncores; i++) {
-        char path[CM_PATH], def[24];
-        wz_core_path(g_cores[i], path, sizeof(path));
-        if (g_env.progress && g_env.progress(g_env.ctx, "Reading cores", i + 1, g_ncores, g_cores[i].file)) {
+        char path[CM_PATH], def[24], st2[48], d2[24];
+        wz_core_path(g_m->cores[i], path, sizeof(path));
+        if (g_env.progress && g_env.progress(g_env.ctx, "Reading cores", i + 1, g_ncores, g_m->cores[i].file)) {
             snprintf(g_note, sizeof(g_note), "Stopped with ESC: the list of cores is not complete.");
             g_note_tone = HCT_WARN;
             break;
         }
-        PicCore &p = g_pic[g_npic];
+        PicCore &p = g_m->pic[g_npic];
         if (!g_env.cm->core_setting(path, s.setting, s.value, p.store, sizeof(p.store), def, sizeof(def))) {
             continue;
         }
         p.core = (uint8_t)i;
-        if (!wz_cfg_read(*g_env.fo, path, p.store, s.setting, p.now, sizeof(p.now))) {
-            snprintf(p.now, sizeof(p.now), "%s", def);       // nothing stored: the record's default is in force
+        p.own = wz_cfg_read(*g_env.fo, path, p.store, s.setting, p.now, sizeof(p.now));
+        if (!p.own) {
+            // the core application's order (settings.cc): its .cfg, else the host's value when the core has it among its values (D7), else the record's default
+            bool host = have_host && g_env.cm->core_setting(path, s.setting, hv, st2, sizeof(st2), d2, sizeof(d2));
+            snprintf(p.now, sizeof(p.now), "%s", host ? hv : def);
         }
         g_npic++;
     }
@@ -101,16 +121,16 @@ void read_folders(void)
     g_nfold = 0;
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH];
-        wz_core_path(g_cores[i], path, sizeof(path));
-        g_fold_missing[i] = wz_folder_missing(*g_env.fo, path);
-        g_nfold += g_fold_missing[i];
+        wz_core_path(g_m->cores[i], path, sizeof(path));
+        g_m->fold_missing[i] = wz_folder_missing(*g_env.fo, path);
+        g_nfold += g_m->fold_missing[i];
     }
 }
 
 void read_roms(void)
 {
     ProgressCm pc(*g_env.cm);
-    g_roms_stopped = !cm_rom_list(pc, &g_roms);
+    g_roms_stopped = !cm_rom_list(pc, &g_m->roms);
     g_roms_read = true;
     g_rom_sel = g_rom_first = 0;
 }
@@ -136,8 +156,8 @@ void enter(void)
     changed();
 }
 
-// RETURN on the picture step. D7: the host's setting, which the cores take as their default; the cores' host layer is not there yet (spec §3, open), so
-// nothing is written and the note says so. The per-core write of the first design is replaced by D7.
+// RETURN on the picture step (D7): the host's setting, which every core without its own value takes as its default (the core application's host layer,
+// settings.h HostCfgLayer). A core with its own saved value keeps it; the boot menu's safe start runs it with the host's (D8).
 void apply_picture(void)
 {
     const WzStep &s = step();
@@ -146,10 +166,36 @@ void apply_picture(void)
     }
     if (g_pic_sel != 0) {
         snprintf(g_note, sizeof(g_note), "Nothing changed: the cores keep their %s.", s.setting);
-    } else {
-        snprintf(g_note, sizeof(g_note), "Not written: this host has no %s for the cores yet. Set it in a core's menu.", s.setting);
+        g_note_tone = HCT_MUTED;
+        return;
     }
-    g_note_tone = HCT_MUTED;
+    const HostShare *h = hostshare_find(s.setting);
+    const char *lab = hostshare_host(h, s.value);
+    if (!lab || !g_env.host_set || !g_env.host_set(h->section, h->item, lab)) {
+        snprintf(g_note, sizeof(g_note), "Not written: this host keeps no %s %s for the cores.", s.setting, s.value);
+        g_note_tone = HCT_BAD;
+        return;
+    }
+    int take = 0, keep = 0;
+    for (int i = 0; i < g_npic; i++) {
+        PicCore &p = g_m->pic[i];
+        if (!p.own) {
+            take++;
+            snprintf(p.now, sizeof(p.now), "%s", s.value);
+        } else if (strcasecmp(p.now, s.value)) {
+            keep++;
+        }
+    }
+    char l[160];
+    snprintf(l, sizeof(l), "[host] setup: host.cfg [%s] %s = %s (%s %s for %d cores, %d keep their own)", h->section, h->item, lab, s.setting, s.value, take, keep);
+    log_line(l);
+    if (keep) {
+        snprintf(g_note, sizeof(g_note), "%s %s set: %d core%s take%s it, %d keep%s its own (F1, RIGHT: safe start).", s.setting, s.value, take, take == 1 ? "" : "s",
+                 take == 1 ? "s" : "", keep, keep == 1 ? "s" : "");
+    } else {
+        snprintf(g_note, sizeof(g_note), "%s %s set: %d core%s take%s it at the next start.", s.setting, s.value, take, take == 1 ? "" : "s", take == 1 ? "s" : "");
+    }
+    g_note_tone = HCT_OK;
 }
 
 // RETURN on the folder step: the missing folders are made.
@@ -161,11 +207,11 @@ void apply_folders(void)
     int made = 0, bad = 0;
     char failed[CM_PATH + 64] = "", first_bad[CM_PATH + 64] = "";
     for (int i = 0; i < g_ncores; i++) {
-        if (!g_fold_missing[i]) {
+        if (!g_m->fold_missing[i]) {
             continue;
         }
         char path[CM_PATH];
-        wz_core_path(g_cores[i], path, sizeof(path));
+        wz_core_path(g_m->cores[i], path, sizeof(path));
         if (wz_folder_make(*g_env.fo, path, failed, sizeof(failed))) {
             made++;
             char l[200];
@@ -209,10 +255,23 @@ void hc_wiz_open(void)
 {
     g_note[0] = 0;
     g_note_tone = HCT_NONE;
-    static char text[WZ_FLOW_MAX + 1];
+    if (!g_m) {
+        g_m = (WizMem *)malloc(sizeof(WizMem));
+    }
+    char *text = (char *)malloc(WZ_FLOW_MAX + 1);              // the file only while it is read: the flow keeps its own copy of the texts
+    if (!g_m || !text) {
+        free(text);
+        free(g_m);
+        g_m = 0;
+        log_line("[host] setup: no memory for the wizard");
+        g_open = false;
+        changed();
+        return;
+    }
+    memset(g_m, 0, sizeof(*g_m));
     int n = g_env.flow_load ? g_env.flow_load(text, WZ_FLOW_MAX) : -1;
     char why[120];
-    if (n >= 0 && n < WZ_FLOW_MAX && wz_flow_parse(text, n, &g_flow, why, sizeof(why))) {
+    if (n >= 0 && n < WZ_FLOW_MAX && wz_flow_parse(text, n, &g_m->flow, why, sizeof(why))) {
         log_line("[host] setup: the steps of " WZ_FLOW_PATH);
     } else {
         if (n >= 0) {
@@ -225,20 +284,25 @@ void hc_wiz_open(void)
             snprintf(g_note, sizeof(g_note), "wizardFlow.toml: %s. The built-in steps run.", why);
             g_note_tone = HCT_WARN;
         }
-        wz_flow_default(&g_flow);
+        wz_flow_default(&g_m->flow);
     }
-    g_ncores = g_env.cm ? wz_cores(*g_env.cm, g_cores, WZ_CORES, &g_cores_found) : 0;
+    free(text);
+    g_ncores = g_env.cm ? wz_cores(*g_env.cm, g_m->cores, WZ_CORES, &g_cores_found) : 0;
     bool pic = screen_without_50hz();
     g_nshow = 0;
-    for (int i = 0; i < g_flow.n; i++) {
-        if (g_flow.step[i].type != WZT_PICTURE || pic) {
+    for (int i = 0; i < g_m->flow.n; i++) {
+        if (g_m->flow.step[i].type != WZT_PICTURE || pic) {
             g_show[g_nshow++] = i;
         }
     }
     g_pic_read = g_roms_read = false;
+    g_npic = g_nfold = 0;
     g_open = g_nshow > 0 && g_env.cm && g_env.fo;
     if (g_open) {
         go(0);
+    } else {
+        free(g_m);
+        g_m = 0;
     }
     changed();
 }
@@ -249,13 +313,9 @@ void hc_wiz_close(void)
         log_line("[host] setup: ended");
     }
     g_open = false;
+    free(g_m);
+    g_m = 0;
     changed();
-}
-
-void hc_wiz_progress_note(const char *text)
-{
-    snprintf(g_note, sizeof(g_note), "%s", text);
-    g_note_tone = HCT_HOST;
 }
 
 void hc_wiz_key(int act)
@@ -292,16 +352,16 @@ void hc_wiz_key(int act)
     case HCA_CURSOR_DOWN:
         if (s.type == WZT_PICTURE && g_npic) {
             g_pic_sel = act == HCA_CURSOR_UP ? 0 : 1;
-        } else if (s.type == WZT_ROMS && g_roms.n) {
-            g_rom_sel = act == HCA_CURSOR_UP ? (g_rom_sel > 0 ? g_rom_sel - 1 : 0) : (g_rom_sel + 1 < g_roms.n ? g_rom_sel + 1 : g_rom_sel);
-            listwin_fix(g_rom_sel, g_roms.n, g_rom_rows, &g_rom_first);
+        } else if (s.type == WZT_ROMS && g_m->roms.n) {
+            g_rom_sel = act == HCA_CURSOR_UP ? (g_rom_sel > 0 ? g_rom_sel - 1 : 0) : (g_rom_sel + 1 < g_m->roms.n ? g_rom_sel + 1 : g_rom_sel);
+            listwin_fix(g_rom_sel, g_m->roms.n, g_rom_rows, &g_rom_first);
         }
         changed();
         return;
     case HCA_LIST_PAGE_DOWN:
     case HCA_LIST_PAGE_UP:
-        if (s.type == WZT_ROMS && g_roms.n) {
-            listwin_page(&g_rom_sel, &g_rom_first, g_roms.n, g_rom_rows, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        if (s.type == WZT_ROMS && g_m->roms.n) {
+            listwin_page(&g_rom_sel, &g_rom_first, g_m->roms.n, g_rom_rows, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
             changed();
         }
         return;
@@ -341,9 +401,9 @@ void hc_wiz_view(HcWizView *v, int rows)
         }
         for (int i = 0; i < g_npic && n < rows - 3; i++) {
             HcWizRow &r = v->row[n++];
-            const WzCore &c = g_cores[g_pic[i].core];
+            const WzCore &c = g_m->cores[g_m->pic[i].core];
             snprintf(r.a, sizeof(r.a), "%s/cores/%s", c.medium, c.file);
-            snprintf(r.b, sizeof(r.b), "%s: %s", s.setting, g_pic[i].now);
+            snprintf(r.b, sizeof(r.b), "%s: %s%s", s.setting, g_m->pic[i].now, g_m->pic[i].own ? " (its own)" : "");
             r.tone = HCT_INK;
         }
         if (g_npic) {
@@ -357,7 +417,7 @@ void hc_wiz_view(HcWizView *v, int rows)
             no.sel = g_pic_sel == 1;
             no.tone = HCT_INK;
             v->cursor = true;
-            snprintf(v->foot1, sizeof(v->foot1), "A config of a core (configs/) keeps its own %s.", s.setting);
+            snprintf(v->foot1, sizeof(v->foot1), "The host keeps it for every core; a core with its own %s keeps that (F1, RIGHT: safe start runs the host's).", s.setting);
             v->foot1_tone = HCT_MUTED;
             snprintf(sel, sizeof(sel), "%s/%s choose    ", k_sel, k_dn);
         }
@@ -368,8 +428,8 @@ void hc_wiz_view(HcWizView *v, int rows)
     case WZT_FOLDERS: {
         char ex[CM_PATH] = "/SD/cores/<core>.cor", stem[56] = "<core>";
         if (g_ncores) {
-            wz_core_path(g_cores[0], ex, sizeof(ex));
-            snprintf(stem, sizeof(stem), "%s", g_cores[0].file);
+            wz_core_path(g_m->cores[0], ex, sizeof(ex));
+            snprintf(stem, sizeof(stem), "%s", g_m->cores[0].file);
             stem[strlen(stem) - 4] = 0;
         }
         char dir[CM_PATH + 8];
@@ -402,8 +462,8 @@ void hc_wiz_view(HcWizView *v, int rows)
             int o = snprintf(v->foot1, sizeof(v->foot1), "No folders yet (%s makes them): ", k_next);
             int listed = 0;
             for (int i = 0; i < g_ncores && o < (int)sizeof(v->foot1) - 1; i++) {
-                if (g_fold_missing[i]) {
-                    o += snprintf(v->foot1 + o, sizeof(v->foot1) - o, "%s%s", listed++ ? ", " : "", g_cores[i].file);
+                if (g_m->fold_missing[i]) {
+                    o += snprintf(v->foot1 + o, sizeof(v->foot1) - o, "%s%s", listed++ ? ", " : "", g_m->cores[i].file);
                 }
             }
             v->foot1_tone = HCT_WARN;
@@ -412,12 +472,12 @@ void hc_wiz_view(HcWizView *v, int rows)
     }
     case WZT_ROMS: {
         g_rom_rows = rows;
-        listwin_fix(g_rom_sel, g_roms.n, rows, &g_rom_first);
+        listwin_fix(g_rom_sel, g_m->roms.n, rows, &g_rom_first);
         v->first = g_rom_first;
-        v->total = g_roms.n;
-        v->cursor = g_roms.n > 0;
-        for (int i = 0; i < rows && g_rom_first + i < g_roms.n; i++) {
-            const CmRomCore &c = g_roms.core[g_rom_first + i];
+        v->total = g_m->roms.n;
+        v->cursor = g_m->roms.n > 0;
+        for (int i = 0; i < rows && g_rom_first + i < g_m->roms.n; i++) {
+            const CmRomCore &c = g_m->roms.core[g_rom_first + i];
             HcWizRow &r = v->row[i];
             snprintf(r.a, sizeof(r.a), "%s/cores/%s", c.medium, c.file);
             r.sel = g_rom_first + i == g_rom_sel;
@@ -435,8 +495,8 @@ void hc_wiz_view(HcWizView *v, int rows)
             }
             v->nrows = i + 1;
         }
-        if (g_roms.n) {
-            const CmRomCore &c = g_roms.core[g_rom_sel];
+        if (g_m->roms.n) {
+            const CmRomCore &c = g_m->roms.core[g_rom_sel];
             char base[56];
             snprintf(base, sizeof(base), "%s", c.file);
             base[strlen(base) - 4] = 0;
@@ -449,15 +509,15 @@ void hc_wiz_view(HcWizView *v, int rows)
             }
             snprintf(v->foot2, sizeof(v->foot2), "Folder: /%s/cores/%s/roms/", c.medium, base);
             snprintf(sel, sizeof(sel), "%s/%s select    ", k_sel, k_dn);
-            if (g_roms.n > rows) {
+            if (g_m->roms.n > rows) {
                 snprintf(page, sizeof(page), "%s/%s page    ", k_pd, k_pu);
             }
         } else {
             snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with ESC." : "No .cor found in cores/ of a medium.");
             v->foot1_tone = HCT_MUTED;
         }
-        if (g_roms.found > g_roms.n) {
-            snprintf(v->foot2, sizeof(v->foot2), "%d of %d cores are listed.", g_roms.n, g_roms.found);
+        if (g_m->roms.found > g_m->roms.n) {
+            snprintf(v->foot2, sizeof(v->foot2), "%d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
         }
         break;
     }

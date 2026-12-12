@@ -145,6 +145,12 @@ static void clean(char *v)
     }
 }
 
+bool hostcfg_available(void)
+{
+    ensure_loaded();
+    return io && !unavailable;
+}
+
 void hostcfg_save(ConfigStore *s)
 {
     ensure_loaded();

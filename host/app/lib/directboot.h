@@ -25,6 +25,7 @@ struct DirectIn {
     DbDefault dstate;     // the target's file; only read when everything before it says "start"
     bool fast_failed;     // T290 D9: a fast start of a stock core failed at this power-on (legacy_fast_failed): the menu, no second try
     bool ask;             // T271 D20: the default is a patch and its ESP32 question is due (read only together with dstate DD_OK)
+    bool setup_due;       // T294 D6: host.cfg has no mark of the setup wizard yet (the first start): the menu comes up with the wizard instead of a core
 };
 
 enum DbReason {
@@ -40,10 +41,11 @@ enum DbReason {
     DB_CHANGED,
     DB_REFUSED,
     DB_ASK,               // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
-    DB_FASTFAIL           // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
+    DB_FASTFAIL,          // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
+    DB_SETUP              // T294 D6: the first start: the menu with the setup wizard, no core (once: the wizard writes its mark when it opens)
 };
 
-// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> no entry to start -> the entry's file. The first that applies wins.
+// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> the first start (T294) -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
 // One line for the menu's note and the console; "" for DB_START. boot (BOOT_AUTO, BOOT_LAST) words the notes of the file rules for the behaviour in force.

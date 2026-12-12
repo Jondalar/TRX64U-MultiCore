@@ -21,12 +21,13 @@ type = "picture"
 title = "Picture"
 setting = "System Mode"
 value = "PAL-60"
-yes = "Set System Mode to PAL-60 in these cores"
-no = "Leave the cores as they are"
+yes = "Set System Mode to PAL-60 for the cores"
+no = "Leave System Mode as it is"
 text = [
   "Your screen names no 50 Hz mode. A core in PAL runs at 50 Hz, so the",
   "screen can stay black when that core starts.",
-  "PAL-60 runs the same machine at 60 Hz. Each core keeps it in its .cfg.",
+  "PAL-60 runs the same machine at 60 Hz. The host keeps it as the default",
+  "of every core below; a core's own saved value stays.",
 ]
 
 [[step]]

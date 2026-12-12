@@ -106,6 +106,17 @@ int main()
     CHECK(directboot_decide(in) == DB_FASTFAIL);
     in = base();
     CHECK(directboot_decide(in) == DB_START);
+    // T294 S1 / S2: the first start (no mark in host.cfg) -> the menu with the wizard, no start and no file look, no note; a held key or the marker still win;
+    // the same inputs with the mark written -> start
+    in = base(); in.setup_due = true;
+    CHECK(directboot_decide(in) == DB_SETUP && !directboot_needs_file(in) && !directboot_has_note(DB_SETUP));
+    in.key_cbm = true;
+    CHECK(directboot_decide(in) == DB_KEY_CBM);
+    in.key_cbm = false; in.marker = true;
+    CHECK(directboot_decide(in) == DB_RETURN);
+    in.marker = false; in.setup_due = false;
+    CHECK(directboot_decide(in) == DB_START);
+    printf("T294: first start %s; with the mark: start\n", directboot_text(DB_SETUP));
     // S13: boot=menu -> the menu
     in = base(); in.boot = BOOT_MENU;
     CHECK(directboot_decide(in) == DB_OFF);

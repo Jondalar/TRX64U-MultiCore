@@ -2,8 +2,11 @@
 // fake SPI flash (Gideon's config pages: counts every read and write) and a fake file. Store definitions are those of "Network Settings"
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
+#include "hostsetup.h"
+#include "init_function.h"
 #include "filemanager.h"
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 
 int FileManager::calls = 0;
@@ -184,8 +187,27 @@ int main()
         }
     }
 
+    // T294 D6 (S1): the [Setup] store of hostsetup_board.cc, registered as the board does (its init function): a new file has no mark, the mark is written
+    // into its own section, and the next start reads it back
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();                                      // the only init function linked here: the [Setup] store
+        CHECK(hs_wizard_due());
+        hs_wizard_mark();
+        CHECK(!hs_wizard_due() && has("[Setup]") && has("Wizard=Shown"));
+        cm->remove_store(cm->find_store("Setup"));
+        hostcfg_install(&memio);                                         // the next start: the file is read again
+        InitFunction::executeAll();
+        CHECK(!hs_wizard_due());
+        printf("T294 [Setup]: due on a new file, marked, not due at the next start\n");
+    }
+
     // the page files of the original's fallback and the FileManager are never touched
     CHECK(FileManager::calls == 1);                                 // the one create_dir of the ConfigManager constructor
     printf("%d checks, %d failed\n", checks, fails);
-    return fails != 0;
+    fflush(stdout);
+    _exit(fails != 0);              // T294: the board never destroys its statics; here the [Setup] store's object would outlive the ConfigManager at exit
 }
