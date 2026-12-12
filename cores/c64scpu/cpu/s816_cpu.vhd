@@ -487,7 +487,7 @@ begin
 				OLD_NMI_N <= NMI_N;
 				if NMI_N = '0' and OLD_NMI_N = '1' and NMI_SYNC = '0' then
 					NMI_SYNC <= '1';
-				elsif LAST_CYCLE = '1' and NMI_SYNC = '1' and (BR_LAST = '0' or NMI_SYNC_D = '1') and INT_RDY = '1' and EN = '1' then	-- T241: cleared only when taken
+				elsif LAST_CYCLE = '1' and NMI_SYNC = '1' and (BR_LAST = '0' or NMI_SYNC_D = '1') and INT_RDY = '1' and (GotInterrupt = '0' or EF = '0') and EN = '1' then	-- T241: cleared at the enable that decides with NMI_ACTIVE = 1 (D4: a taken branch with NMI_SYNC_D, D6: INT_RDY); in emulation mode not at the last cycle of an interrupt sequence (GotInterrupt = 1, where nothing is taken: the NMI is taken after the handler's first instruction), native mode clears it there too (upstream)
 					NMI_SYNC <= '0';
 				end if;
 			end if;

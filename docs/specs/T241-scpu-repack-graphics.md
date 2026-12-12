@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): D6 fixes built on t241-135-analysis (IRQ gate, bigr prefetch); pipeline build and board scpu5/scpu6 open
+Open (one line, as in the TODO table): D6 fixes built on t241-135-analysis (IRQ gate, NMI kept, bigr prefetch); pipeline build and board scpu5/scpu6 open
 
 ---
 
@@ -778,3 +778,33 @@ Open.
     and a demand miss of the next cycle waits for its fill and `quiet`. The comment now says that; no RTL change.
   - The `+PFDBG` probe of `tb_c64scpu.v` matched only the program-stream prefetch; it now also prints a CPU write to `dstream + 1` in the clock
     the data prefetch would start (`pfcoin|<clk>|dstream <line>`).
+  - An NMI during an interrupt sequence was lost (upstream, widened by D6): `s816_cpu.vhd` cleared `NMI_SYNC` at every last cycle with
+    `NMI_ACTIVE`, also at the last cycle of an IRQ or NMI sequence, where `GotInterrupt` only goes back to 0 and nothing is taken; before D6 a
+    vector-high read held by RDY kept it by chance (`RDY_IN_DELAYED` = 0). A C64's CIA2 holds /NMI low until its ICR is read, so no second edge
+    comes. Fix (`tools/scpu_vendor816.py` `held_int()`, `s816_cpu.vhd` regenerated, `--check` ok): in emulation mode the clear also needs
+    `GotInterrupt = '0' or EF = '0'`, so the NMI stays set and is taken after the handler's first instruction; native mode clears it as upstream.
+    The comment "cleared only when taken" (`s816_cpu.vhd`, generator docstring) said more than the code did and now says what it does.
+    Cost: two more terms in the clear's enable, no register.
+    Probe (scratch, not in the repository): CIA1 timer A raises /IRQ, CIA2 timer A /NMI 12 - k cycles later (one-shot timers, 16 trials k = 0..15),
+    the CPU in a NOP sled, display off, software 1 MHz; the NMI handler stores the PC its sequence pushed (`+DUMP=02a0`: per trial PCL - $00 of
+    the IRQ handler at $0400, 2 = after its first instruction `LDA #$00`; $CD = $03CD in the sled, the NMI came first; $FF = no NMI).
+    `+TRACE816 +NMIDBG` give the NMI edge against the 7 bus cycles of the IRQ sequence. Before (the D6 machine): `dump|02a0|03 03 03 02 02 ff
+    ff ff ff ff ff cd cd cd cd cd`: the six trials whose edge falls after bus cycle 1, 2 or 4 of the sequence lose the NMI (`5 | 4 (of 7) | lost
+    (no $FFFA pull)`, ... `10 | 1 (of 7) | lost`). After: `dump|02a0|03 03 03 02 02 02 02 02 02 02 02 cd cd cd cd cd`, `5 | 4 (of 7) | pushed PC
+    $0402, $FFFA pull +7`, ... `10 | 1 (of 7) | pushed PC $0402, $FFFA pull +7`: taken after the handler's first instruction; the other ten
+    trials are unchanged. The 6510 build (`C64SCPU_CPU6510`, the same program at its own addresses): `dump|02a0|04 03 03 02 02 02 02 b0 b0 b1 b1
+    b2 b2 b2 b2 b2`: its NMI latch is cleared only at the pull of the NMI vector, which it picks inside the sequence
+    (`vendor/icepi/6502n/proc_control.vhd:489`, `proc_interrupt.vhd:90-101`); in trials 7 to 15 the NMI vector comes first (pushed PC in the
+    sled), the IRQ after its RTI. So the 65816 now loses no NMI; in trials 7 to 10 the order still differs from the 6510's (the 6510 runs the NMI
+    handler first, the 65816 after the IRQ handler's first instruction): the 65816 does not take the NMI vector inside an IRQ sequence.
+  - On the machine with all fixes (built from this tree, `build_machine.sh` with the SuperCPU map, GHDL in a container, Verilator 5.052 on the
+    Mac): `run_irq.sh`, its main run (the script's commands; the two control builds not run): `dump|0330|19 19 05 19 19 19 00 02 02 02 05 00 00 00
+    00 00` (the D6 run's line), `15 C64 RAM bytes (verdicts, exact counts) and 35 SuperRAM bytes of the S3 block equal the model`, `marks|
+    completed 65816 writes: $0B02 3 (model 3), $0B03 2 (model 2) ok`, `rti| ... difference 240 (model 240: RTI 6 cycles); native ... difference
+    230 (model 230: RTI 7 cycles) ok`, `PASS irq`.
+    The scpu5 d probe of the D6 entry (`+BAPROBE`, the same eight programs, delay 0 to 7, 200 ms each, 80 frames), the first cycle of the
+    interrupt sequence by the loop cycle that BA meets: `LDA` opcode 145.15, low byte 14, high byte 13, **read of `$C300` 12**, `BEQ` opcode
+    14, offset 13, third cycle 16; every frame of a phase gave the same cycle (`s4 LDA $C300 | 144.55 | 145.01 | 145.02 | 144.55 | 145.11 |
+    145.11 | 145.12 | 145.17 | 145.19` 10 frames, `s7 BEQ 3rd | ... | 145.16 | 145.21 | 145.23` 16 frames): the D6 table, unchanged.
+  - `cores/c64scpu/PROVENANCE.md` said "five changes of behaviour" of the 65C816 and stopped at D4: it now lists seven (D6: IRQ and NMI after a
+    held last cycle in emulation mode; the NMI kept through an interrupt sequence) and the cache's next-line prefetch of data reads.
