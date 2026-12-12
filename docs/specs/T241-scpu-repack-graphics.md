@@ -1,7 +1,7 @@
 # T241 — SuperCPU releases show on the C64SCPU core the picture their CPU wrote (GitHub #108)
 
 **Status:** LATER (2026-11-21): for 0.2.1 Boom plays on the board, the CMD start has its colours and the picture does not drop
-out (the dropouts were T242's, fixed by T253); open for 0.4.0: scpu5 d, bigr (§5; moved from 0.3.0 on 2026-12-07). PROPOSED 2026-11-19 (Alex).
+out (the dropouts were T242's, fixed by T253); scpu5 d and bigr: fixes built for 0.3.2 (D6, §5), board open. PROPOSED 2026-11-19 (Alex).
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/` (`scpu_mem.v`: register file, memory map, mirror queue; `scpu_cache.v`), its
 benches `cores/c64scpu/sim/`; the debugging tools `tools/dis65816` and `tools/emu816`.
 **Number:** T241.
@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): #135 causes found 12-12; D6 (Alex): both fixes in 0.3.2 (IRQ gate, bigr prefetch), building
+Open (one line, as in the TODO table): D6 fixes built on t241-135-analysis (IRQ gate, bigr prefetch); pipeline build and board scpu5/scpu6 open
 
 ---
 
@@ -730,3 +730,33 @@ Open.
     bytes (verdicts, exact counts) and 35 SuperRAM bytes of the S3 block equal the model`; `marks| completed 65816 writes: $0B02 3 (model
     3), $0B03 2 (model 2) ok`; `rti| loops of 20 and 10 RTI (PHI2 cycles, 1 MHz): emulation 483 and 243, difference 240 (model 240: RTI 6
     cycles); native 463 and 233, difference 230 (model 230: RTI 7 cycles) ok`.
+  - The bigr fix, a next-line prefetch for data reads (`scpu_cache.v`). A data miss (`dgo` with `f_if` = 0) sets `dstream`, its prefetch
+    advances it; a data read (`rd_done` without `rd_if`) in that line sets `dpf_pend`; `dpgo` fetches `dstream + 1` when the engine is
+    free (`pfree`, the old condition of `pgo`) and no program prefetch waits. Same engine, same coherence guard (`pf_cur`, `kill_q`). No
+    new RAM, `cm` keeps its one write port; `scpu_mem.v` is unchanged (it gave `rd_done`, `rd_if` and `rd_ln` already). Cost, yosys
+    `synth_xilinx` of `scpu_cache.v` alone at IW = 11, before / after: FF 173 / 196 (+23), CARRY4 29 / 35, LUT 377 / 378, RAMB36 8 / 8.
+    Vivado's count comes with the pipeline build.
+  - `tb_scpu_cache.v` has a fourth race, race_d: race_a on the data stream (a data miss, a data read, the CPU write in the clock the data
+    prefetch would start). iverilog 13 on the Mac: `ok   race_a: line 6 cached and equal to the DDR2`, `ok   race_b: line 141 cached and
+    equal to the DDR2`, `ok   race_c line 61: line 61 not cached`, `ok   race_c: the byte write to line 90 during the invalidate kept
+    (byte 5 = ab)`, `ok   race_d: line 301 cached and equal to the DDR2`, `PASS tb_scpu_cache`. Only the data prefetch fetches line 301.
+  - The bigr loop of the first pass (20 MHz, mode $80; PHI2 cycles per sweep, `mark|1` minus `mark|0`): before 3156, 1716, 1706, 1707;
+    after 2650, 1723, 1711, 1713 (`mark|0|1031|frame 0`, `mark|1|3681|frame 0`). That program starts at PHI2 cycle 1031, while
+    `c64scpu_ramd` still sweeps the C64 RAM into its slots after configuration (job M, which `c64scpu_ddrx.v` serves before S). A
+    probe in a scratch copy of the testbench, first sweep, after: `pfq|demand 11: req->issue 515 ns, issue->data 481 ns, data->core 40 ns
+    | prefetch 2024: 619 / 506 / 39 ns | jobs R 0 M 2084 W 0 S 2035 SW 257`. So the first pass's 3156 includes that wait; the board's
+    sweep ends long before a program runs.
+  - The same loop after a wait of about 6 ms at 20 MHz (the M sweep is over): before 2980, then 1706, 1706, 1707; after 1744, then
+    1711, 1708, 1710. The first sweep is 33 PHI2 cycles above the later ones (was 1274). The later sweeps cost 2 to 5 PHI2 cycles more
+    (17 sweeps: 1705-1708 before, 1708-1714 after; 0.2 %): the chain also fetches a next line that is cached (`cm` has no second read
+    port to look it up). Where those cycles go is not measured.
+  - `run_irqmir.sh` (diagnosis, both fixes), compared with the same script on the machine before: the same verdicts in both programs
+    (`FAIL irqmir (cycles A0, cycles B0, rule 1)` before and after: the model's start offsets, §5 2026-11-19/20); every IRQ check ok
+    (`ok   irq A1: vector pulls 47 against 47 underflows`, B1 47, kernal 74 and 74). Changes: phase 1 (masked, cold cache at 1 MHz) ends 7
+    and 2 PHI2 cycles earlier, its first pass is 1 and 2 cycles longer (`first deviating pass: #1, ends at lev 1608, model 1606 (+2)`, was
+    +1; kernal +4, was +2; kernal `mem` holds 4, were 2). Phase 2: the maximum IRQ edge to vector pull is 45 (was 29; kernal 43, was 32):
+    every 12th IRQ comes 16 cycles earlier against the program and is pulled at the same cycle (`irq|2|384272|384299|27` before,
+    `irq|2|384256|384299|43` after); the others take 8 to 13 cycles in both.
+  - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irq.sh`'s two control builds, the other
+    c64scpu benches (among them `run_mdust.sh`, whose smc and hudx collisions run the prefetch against self-modifying code), lint,
+    `tools/dev.sh`.
