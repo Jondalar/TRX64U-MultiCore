@@ -41,6 +41,19 @@ Settings::Settings(const Setting *items, int n, const char *store, CoreFs *fs, c
     index_build();
 }
 
+Settings::~Settings()
+{
+    shadow_drop();
+}
+
+void Settings::shadow_drop()
+{
+    free(shadow_);
+    shadow_ = 0;
+    shadow_len_ = 0;
+    keep_ = false;
+}
+
 void Settings::index_build()
 {
     for (int h = 0; h < SETTINGS_HASH; h++) {
@@ -163,6 +176,7 @@ void Settings::load(bool core_layer)
     ntext_ = 0;
     memset(extra_, 0, sizeof(extra_));
     memset(mnt_, 0, sizeof(mnt_));
+    shadow_drop();
     int nh = 0;
     for (int i = 0; i < n_; i++) {
         host_[i] = core_[i] = ovr_[i] = -1;
@@ -184,7 +198,7 @@ void Settings::load(bool core_layer)
             }
         }
     }
-    if (!cfg_path_[0] || !core_layer) {
+    if (!cfg_path_[0]) {
         return;
     }
     uint64_t size = 0;
@@ -192,10 +206,20 @@ void Settings::load(bool core_layer)
     if (!fs_->stat(cfg_path_, &size, &dir) || dir) {
         return;                                      // no .cfg: every value is the host's or the default
     }
+    keep_ = !core_layer;                             // T294 B1: the fallback start keeps the file's text aside; a write merges into it (build)
     static char buf[16384];
     int got = size <= sizeof(buf) ? fs_->load(cfg_path_, buf, sizeof(buf)) : -1;
     if (got < 0) {
         fail("The settings file cannot be read");
+        return;                                      // in the fallback start keep_ stays without a shadow: write_cfg refuses
+    }
+    if (!core_layer) {
+        shadow_ = (char *)malloc((size_t)got + 1);   // the file's size, only for this run; value() never reads it
+        if (shadow_) {
+            memcpy(shadow_, buf, (size_t)got);
+            shadow_[got] = 0;
+            shadow_len_ = got;
+        }
         return;
     }
     cfgfile_parse(buf, got, on_item, this);
@@ -241,8 +265,48 @@ void Settings::fail(const char *what)
     save_failed_ = true;
 }
 
+// T294 B1: a mount key this run set or removed (the fallback start writes its own value for it, never the shadow's)
+bool Settings::mount_touched(const char *key) const
+{
+    for (int i = 0; i < MOUNT_MAX; i++) {
+        if ((mnt_[i].used || mnt_[i].gone) && !strcasecmp(mnt_[i].key, key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// T294 B1: one line of the fallback start's shadow, written again when this run did not change its key - an item without a core value of this run, a pad map
+// this run did not set, a mount this run did not set or remove. What a normal load would drop (another section, an unknown key, a label the item lacks, a line
+// longer than its slot) is dropped here too, so the file is what a normal start that made only this run's changes would write.
+struct ShadowOut { char *buf; int max; int *pos; bool ok; const Settings *s; };
+
+void Settings::on_shadow(void *user, const char *store, const char *key, const char *value)
+{
+    ShadowOut *o = (ShadowOut *)user;
+    const Settings *s = o->s;
+    if (!o->ok || strcasecmp(store, s->store_) != 0) {
+        return;
+    }
+    int i = s->find(key);
+    bool keep;
+    if (i >= 0) {
+        keep = s->core_[i] < 0 && (s->items_[i].kind || s->label_index(i, value) >= 0);
+    } else if (extra_key(key)) {
+        char v[sizeof(s->extra_[0].val)];
+        keep = strlen(key) < sizeof(s->extra_[0].key) && strlen(value) < sizeof(s->extra_[0].val) && !s->extra_get(key, v, sizeof(v));
+    } else if (!strncasecmp(key, "Mount ", 6)) {
+        keep = strlen(key) < sizeof(s->mnt_[0].key) && strlen(value) < sizeof(s->mnt_[0].val) && !s->mount_touched(key);
+    } else {
+        keep = false;
+    }
+    if (keep) {
+        o->ok = cfgfile_item(o->buf, o->max, o->pos, key, value);
+    }
+}
+
 // The text of the file: the items the core layer holds (all = every item, at the value in force: a config is a full copy, T198 D6), the extras, and the
-// mounts (those the settings keep, or `mk`/`mv` when a caller brings the live ones).
+// mounts (those the settings keep, or `mk`/`mv` when a caller brings the live ones). In the fallback start (keep_) the shadow's lines this run did not change follow.
 bool Settings::build(char *buf, int max, int *pos, bool all, const char *const *mk, const char *const *mv, int nm) const
 {
     bool ok = cfgfile_begin(buf, max, pos, store_);
@@ -268,6 +332,11 @@ bool Settings::build(char *buf, int max, int *pos, bool all, const char *const *
             }
         }
     }
+    if (ok && keep_ && shadow_ && !all) {
+        ShadowOut o = { buf, max, pos, true, this };
+        cfgfile_parse(shadow_, shadow_len_, on_shadow, &o);
+        ok = o.ok;
+    }
     return ok && cfgfile_end(buf, max, pos);
 }
 
@@ -279,6 +348,10 @@ bool Settings::write_cfg()
     if (safe_) {                                       // safe mode: the change runs, the stored file keeps what it had (set_safe)
         dirty_ = true;
         return true;
+    }
+    if (keep_ && !shadow_) {                           // T294 B1: the fallback start could not keep the file's text: a write would lose what this run never saw
+        fail("The settings file could not be read at this start, so it is not written");
+        return false;
     }
     static char buf[16384];
     int pos = 0;
@@ -382,6 +455,7 @@ bool Settings::reset_to_host()
 {
     memset(extra_, 0, sizeof(extra_));
     memset(mnt_, 0, sizeof(mnt_));
+    shadow_drop();                                     // T294 B1: the file goes, the fallback start's copy of it too
     for (int i = 0; i < n_; i++) {
         core_[i] = -1;
     }
@@ -463,12 +537,16 @@ bool Settings::mount_set_mem(const char *key, const char *val)
     }
     int slot = -1, free_slot = -1;
     for (int i = 0; i < MOUNT_MAX; i++) {
-        if (mnt_[i].used && !strcasecmp(mnt_[i].key, key)) { slot = i; break; }
-        if (!mnt_[i].used && free_slot < 0) free_slot = i;
+        if ((mnt_[i].used || mnt_[i].gone) && !strcasecmp(mnt_[i].key, key)) { slot = i; break; }
+        if (!mnt_[i].used && !mnt_[i].gone && free_slot < 0) free_slot = i;
     }
     if (!val) {
         if (slot >= 0) {
             memset(&mnt_[slot], 0, sizeof(mnt_[slot]));
+            if (keep_) {                               // T294 B1: removed in the fallback start: the shadow's line of this key is left out too
+                mnt_[slot].gone = true;
+                snprintf(mnt_[slot].key, sizeof(mnt_[slot].key), "%s", key);
+            }
         }
         return true;
     }
@@ -479,6 +557,7 @@ bool Settings::mount_set_mem(const char *key, const char *val)
         return false;
     }
     mnt_[slot].used = true;
+    mnt_[slot].gone = false;
     snprintf(mnt_[slot].key, sizeof(mnt_[slot].key), "%s", key);
     snprintf(mnt_[slot].val, sizeof(mnt_[slot].val), "%s", val);
     return true;
@@ -522,7 +601,15 @@ bool Settings::mounts_clear()
     if (!any) {
         return true;
     }
-    memset(mnt_, 0, sizeof(mnt_));
+    for (int i = 0; i < MOUNT_MAX; i++) {
+        if (mnt_[i].used && keep_) {                   // T294 B1: in the fallback start the run's own mounts are removed; the shadow's stay as they were saved
+            mnt_[i].used = false;
+            mnt_[i].gone = true;
+            mnt_[i].val[0] = 0;
+        } else if (!mnt_[i].gone) {
+            memset(&mnt_[i], 0, sizeof(mnt_[i]));
+        }
+    }
     return cfg_path_[0] ? write_cfg() : true;
 }
 

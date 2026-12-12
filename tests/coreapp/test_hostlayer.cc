@@ -94,5 +94,52 @@ int main()
             printf("next start: System Mode %s, mount \"%s\"\n", SYS[sysval(s)], m);
         }
     }
+    {   // review B1: in the fallback start the person sets System Mode = PAL-60 and saves on purpose ("Save to flash"): the .cfg gets the new value, and every
+        // item, pad map and mount the run did not change is still there; in the run itself value() never read them. A later change after the save merges too.
+        FakeFs fs;
+        fs.put_text(HOSTSHARE_CFG_PATH, "[Video]\nSystem=NTSC 60 Hz\n");
+        fs.put_text(CFG, "[C128]\nSystem Mode=PAL\nPersist medium mounts=Off\nPad 1 map=abc\nMount Drive A=/SD/games/disk.d64\n");
+        HostCfgLayer hl(&fs);
+        {
+            Settings s(items, 2, "C128", &fs, CFG, &hl);
+            settings_start(&s, SS_FALLBACK);
+            CHECK_STR(SYS[sysval(s)], "NTSC");                                  // the host's
+            CHECK_STR(ONOFF[s.value(s.find("Persist medium mounts"))], "On");    // the record's default, not the saved Off
+            CHECK(s.set(s.find("System Mode"), 2));
+            CHECK_EQ(fs.writes, 0);                                             // safe mode: the change runs, nothing written
+            CHECK(s.save());
+            CHECK_STR(ONOFF[s.value(s.find("Persist medium mounts"))], "On");    // the save did not bring the shadow into the run
+            char m[200] = "";
+            CHECK(!s.mount_get("Mount Drive A", m, sizeof(m)));
+            CHECK(s.extra_set("Pad 2 map", "xyz"));                              // after the save a change is written at once, merged as well
+        }
+        printf("fallback, PAL-60, save:\n%s", fs.text(CFG).c_str());
+        {
+            Settings s(items, 2, "C128", &fs, CFG, &hl);
+            settings_start(&s, SS_NORMAL);
+            CHECK_STR(SYS[sysval(s)], "PAL-60");
+            CHECK_STR(ONOFF[s.value(s.find("Persist medium mounts"))], "Off");
+            CHECK_EQ(s.layer(s.find("Persist medium mounts")), Settings::L_CORE);
+            char v[200] = "";
+            CHECK(s.extra_get("Pad 1 map", v, sizeof(v)));
+            CHECK_STR(v, "abc");
+            CHECK(s.extra_get("Pad 2 map", v, sizeof(v)));
+            CHECK_STR(v, "xyz");
+            CHECK(s.mount_get("Mount Drive A", v, sizeof(v)));
+            CHECK_STR(v, "/SD/games/disk.d64");
+        }
+    }
+    {   // review B1: a mount the fallback run sets and removes again is gone from the file; one it never touched stays
+        FakeFs fs;
+        fs.put_text(CFG, "[C128]\nMount Drive A=/SD/a.d64\nMount Drive B=/SD/b.d64\n");
+        Settings s(items, 2, "C128", &fs, CFG, 0);
+        settings_start(&s, SS_FALLBACK);
+        CHECK(s.save());
+        CHECK(s.mount_put("Mount Drive A", "/SD/new.d64"));
+        CHECK(s.mount_put("Mount Drive A", 0));
+        std::string t = fs.text(CFG);
+        CHECK(t.find("Drive A") == std::string::npos);
+        CHECK(t.find("Mount Drive B=/SD/b.d64") != std::string::npos);
+    }
     DONE("test_hostlayer");
 }

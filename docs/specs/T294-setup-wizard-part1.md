@@ -112,6 +112,11 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   (`set_safe`: a change in the run is not written; only a save on purpose writes, as the RESTORE start of T228 R21). `picture_safe` keeps its
   overrides (Scale Integer: its default is Fit on the VIC path). The core's note reads `Safe start: the host's defaults, no media, Scale Integer
   for this start. Your settings and media are kept.`
+  Review B1 (2026-12-12): the `.cfg`'s text is kept aside as a shadow (`Settings::load(false)`, on the heap, the file's size) that `value()` never
+  reads. A write of the `.cfg` in that run (the save on purpose, `Settings::save`, and every write after it) is this run's changed items, pad maps and
+  mounts and every other line of the shadow as it was (`Settings::build`, `Settings::on_shadow`), so the save keeps the core's other saved values and
+  media; a `.cfg` that could not be read at the start is not written (`write_cfg`). The generic core menu has no row that calls `settings.save`: the save
+  is reached through the core's service (`POST /v1/ops/settings.save`) or an application.
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -224,3 +229,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board; `run_hostcfg.sh`'s controls and `run_hostvideo.sh` (the bench of the host
     picture: `hv_load_default` now takes the family of a stored PAL 60 Hz / NTSC 50 Hz). Figure 8-1 of the manual shows the F8 page without the
     row `Setup` (an emulator picture is due).
+- **2026-12-12, review fixes (third agent, branch `t294-wizard`, not pushed).** The coordinator's `tools/dev.sh riscv` of the second agent's head
+  passed (rc 0); the reviewer ran `run_hostcfg.sh` with its controls on it: pass.
+  - B1, a save in the fallback start rewrote the `.cfg` from this run's changes only (D8 above): the shadow. `test_hostlayer` (fallback, `System Mode`
+    = PAL-60, save, a pad map set after it, then a normal start): `test_hostlayer: 39 checks, 0 failed`, the file printed as `System Mode=PAL-60` /
+    `Pad 2 map=xyz` / `Persist medium mounts=Off` / `Pad 1 map=abc` / `Mount Drive A=/SD/games/disk.d64`; a mount set and removed in the run is gone,
+    one it never touched stays. Control `set_fallback_wipe` (the shadow pass of `build` off): `fails as it must (7 check(s) red)`. Manual 3.2.5 and
+    4.11.5 say that the change needs a save and where the save is.
