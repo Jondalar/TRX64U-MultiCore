@@ -12,6 +12,8 @@
 #include "legacy.h"
 #include "bootcfg.h"
 #include "videomode.h"
+#include "drawgate.h"
+#include "FreeRTOS.h"                     // the bench stub (render/stub): portTICK_PERIOD_MS
 #include "hostvideo.h"
 #include "webui.h"
 #include "hostdomain.h"
@@ -477,7 +479,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
         g_bar_n = 0;
         for (int step = 0; step < STEPS; step++) {
             for (int pct = 0; pct <= 100; pct += (step < 3 ? 25 : 100)) {
-                g_bench_ticks += 40;
+                g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: the panel draws at most every START_UPDATE_MS; one report per due draw
                 cb(step, pct, NULL, ctx);
                 if (g_bar_n < 64) {
                     g_bar_fill[g_bar_n] = hostui_test_start_bar(&g_bar_track);
@@ -494,7 +496,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
     if (g_stage_progress) {
         for (int step = 0; step < 2; step++) {
             for (int pct = 0; pct <= 100; pct += 9) {
-                g_bench_ticks += 40;                      // 200 ms between two reports: the page redraws on each
+                g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: reports START_UPDATE_MS apart, so the page redraws on each
                 bool first = step == 0 && pct == 0;
                 if (!first) ovp::begin(fb, 180, 130, 600, 270);
                 cb(step, pct, NULL, ctx);

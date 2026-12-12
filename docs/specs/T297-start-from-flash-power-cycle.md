@@ -267,6 +267,12 @@ Host units, each built with the compile line of `tests/hostapp/run.sh` and run o
   changes the one label, and a percent tick only the bar and its number, without a page change (the `TrxPage` rule in `trxview.h`). After the fix: `pages_lint: 8 overlay panels,
   all page changes through TrxPage`, `test_hostui_start` 17 checks, 0 failed. Every other apptests group of that run passed (coreapp, loader, uicore, view).
 
+- **Pipeline run 48912635130 (2026-12-12), red:** the render bench (`tests/hostapp/render/render.cc:125`, `:148`): `page areas: start step change 0` and the start bar
+  grew on 6 of 19 reports. The rig's staging (`tests/hostapp/host_rig.h`, `core_stage`) reported every 200 ms, so under D7 (at most one draw per `START_UPDATE_MS`) two of three
+  reports, the step change of step 1 among them, were not drawn when the bench measured them. The rig now reports `START_UPDATE_MS` apart (one report per due draw); the gate itself
+  is proven by `test_hostui_start` (S6). Local run of `tests/hostapp/render/run.sh` after the change: `page areas: start step change 3`, `overlay start: 23 reports, ... 0 foreign pixels`,
+  bar fill 0 to 560 of 560 px, `render bench: 2682 checks, 0 failed`, rc 0.
+
 ### 5.1 Read from the code (2026-12-11, no comment quoted as evidence)
 - The decision to trust the stamp is `direct && stamp_matches` (`legacy_stage`); `hc_start_sequence` passes `!e.verify` as `direct`, so a menu entry (hashed when added) is trusted;
   the video's 13 s after "1.2.1 itself" are therefore not a stamp miss but what runs behind it: the bitstream file read back against the stamp CRC, then the application
