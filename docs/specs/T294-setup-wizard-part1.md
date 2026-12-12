@@ -43,6 +43,14 @@ like to 'split' the wizard").
   `info` (welcome), `picture`, `folders`, `roms`, `info` (menu), `info` (done). Each step is one page of the host overlay with its number
   ("Setup 2/6"); the picture showed RETURN on, LEFT back, ESC later (the keys are settled with the page question).
 
+- **D5 (Alex, 2026-12-12): the ROM step lists every core with its state.** Asked with three pictures: every core with a pictogram (green: all ROMs
+  found, red: something is missing, with the count), the selected row's missing files (every accepted name, VICE's included, T289) and its folder
+  `<core>/roms/` in the foot; or only the cores that miss something, with the file names under each; or one page per core, paged with +/-.
+  Alex: every core with its state. The host reads each `.cor`'s ROM rows and looks for the files in the core's `roms/`.
+- **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
+  `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
+  core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
+
 ## §4 Deliberately out
 
 - Part 2 (ROM download setting, registry sources and installs): with T239.4.2 / T239.4.3.
