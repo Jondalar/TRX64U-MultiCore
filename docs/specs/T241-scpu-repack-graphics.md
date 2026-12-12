@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): D6 fixes, run 48947692799 green (7 sims, WNS +0.052 ns); board scpu5 d (44/40) and scpu6 bigr open
+Open (one line, as in the TODO table): D6 fixes merged 12-12 (#329, 0.3.2); board scpu5 d (all 44, any 40) and scpu6 bigr open
 
 ---
 
@@ -819,3 +819,4 @@ Open.
 - **2026-12-12, run 48947692799 (`5dc07b3cd`, "[sims]"), green.** Sims: `c64scpu_base`, `c64scpu_emu`, `c64scpu_irq`, `c64scpu_map`, `c64scpu_mdust`,
   `c64scpu_mirror`, `c64scpu_speed`: all `PASS`. Vivado (builder, `build_mono_c64scpu/timing.rpt`, `utilization.rpt`): WNS 0.052 ns, WHS 0.019 ns;
   Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
+- **2026-12-12, merged into integration (#329)** for 0.3.2. Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
