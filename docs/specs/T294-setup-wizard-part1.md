@@ -1,6 +1,6 @@
 # T294 — A first start of the host walks the user through picture, folders, ROMs and the menu (setup wizard, part 1)
 
-**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design written 2026-12-12, building.
+**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design written 2026-12-12; built 2026-12-12 (branch `t294-wizard`), board test open.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
 **Number:** T294 (registry: the table in `TODO.md`).
 **Issue:** [#308](https://github.com/Jondalar/TRX64U-MultiCore/issues/308) (0.3.2 backlog item, Alex 2026-12-11).
@@ -45,18 +45,18 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1 | First start (no mark in `host.cfg`): the direct phase does not start the auto core, the menu comes up with page 1 of the wizard, and the mark is written | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store: not shown on a new file, shown after the write, read back at the next start); menusim `--first-start` picture of page 1 |
+| S1 | P1 | First start (no mark in `host.cfg`): the direct phase does not start the auto core, the menu comes up with page 1 of the wizard, and the mark is written | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store of `hostsetup_board.cc`: due on a new file, marked, not due at the next start); menusim `--first-start` picture of page 1 |
 | S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input with the mark: DB_START) |
 | S3 | P1 | F8 > Setup starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
 | S4 | P7 | RETURN goes on, LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the foot says "ESC ends - F8 > Setup starts it again" | menusim key walk (dump lines and pictures) |
 | S5 | P2 | The built-in flow is the six steps of D4; `/Flash/trx/wizardFlow.toml` replaces it; a file that does not parse runs the built-in flow and page 1 says so | `test_wizard` (parser: default, override, broken file with its line) |
-| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and the value in force; RETURN on yes sets the host's `System Mode` = `PAL-60` (D7) and a core without its own saved value starts in PAL-60; no changes nothing | `test_coremaint` (the setting read from the C128 record); menusim `--edid` 60-only picture; the D7 write and the core's host layer: open (§3, the go for the core half) |
+| S6 | P3 | EDID without a 50 Hz mode: the picture page names the cores with `System Mode` and the value in force; RETURN on yes sets the host's `System` = `PAL 60 Hz` (D7) and a core without its own saved value starts in PAL-60; no changes nothing | `test_wizard` (the setting read from the C128 record); `test_hostlayer` (a core without a `.cfg` takes the host's PAL-60, one with its own PAL keeps it); menusim `--edid edid60.bin` pictures of the page and of the note after RETURN on yes |
 | S7 | P3 | EDID with a 50 Hz mode, or no EDID: no picture page, the count drops by one (folders is "Setup 2/5") | menusim picture with a 50 Hz EDID |
 | S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
 | S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
 | S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
-| S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60` and no medium; its `.cfg` is byte for byte what it was | coreapp unit (the start with the safe flag over a core with a saved value and a mount): open, with the D7 core half |
-| S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | coreapp unit (the start after it): open, with the D7 core half |
+| S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60` and no medium; its `.cfg` is byte for byte what it was | `test_hostlayer` (`settings_start(SS_FALLBACK)`, the function `run.cc` calls, over a saved PAL and a mount; a change in the run; no write) |
+| S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | `test_hostlayer` (`settings_start(SS_NORMAL)` after it) |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
 
 ## §3 Decision
@@ -92,6 +92,13 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   cores read the host setting as their default." The picture step does not write into each core's `.cfg`: it sets the host's own `System Mode`
   to `PAL-60`, and every core that has the setting and no saved value of its own takes it as its default. Known limit: a core that already has
   its own saved `System Mode` keeps it (no per-core write, D24).
+  Built (the coordinator's design, 2026-12-12): the host's own `[Video] System` of `host.cfg` is the host setting. Its values are the host's
+  labels in `VID_SYS_*` order, `PAL 50 Hz`, `NTSC 60 Hz` and, new, `PAL 60 Hz`, `NTSC 50 Hz` (`hostvideo_board.cc`); the host menu runs their
+  rate (`hv_load_default` takes the family; a store of the family keeps a stored value of the same rate). The labels differ from the cores'
+  (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`), so one generic table maps them (`coreapp/src/hostshare.h`, one row: core `System Mode` <- host
+  `[Video] System`; no core name). The core application's host layer (`HostCfgLayer`, `settings.h`, passed at both `Settings` of `run.cc`) reads
+  `/Flash/trx/host.cfg` once: the item of the core's own section when the file has one, else the mapped host item. RETURN on yes sets the item
+  through `hs_item_set` (the ConfigStore by its labels, `hostsetup_board.cc`), and the host's picture reads its default again.
 - **D8 (Alex, 2026-12-12, through the coordinator): the fallback config of every core.** Alex (translated): "For that, the fallback config in the
   boot menu for every core. Then the core must start with host defaults and without media." The remedy for the D7 limit. The coordinator's
   reading: the existing row "Boot safe graphics mode" of the boot menu's config overlay (RIGHT; `host/app/lib/host_core_cfgov.cc:545`, T224,
@@ -100,6 +107,11 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   today (T290 D8); the core's saved values are not changed unless the person changes a setting in that session, and the start itself writes
   nothing. The row's label stays for now; its wording is reviewed with the pictures. This replaces T224 D3 (only the three picture values) for
   this row. It touches the generic core application (`coreapp/src`): D24 applies.
+  Built (2026-12-12): with the safe flag (hand-over page or start file) `run.cc` reads no config and calls `settings_start(SS_FALLBACK)` for each
+  `Settings`: the host layer and the defaults, the `.cfg` not read (no value, no pad map, no mount: `mounts_restore` finds nothing), and safe mode
+  (`set_safe`: a change in the run is not written; only a save on purpose writes, as the RESTORE start of T228 R21). `picture_safe` keeps its
+  overrides (Scale Integer: its default is Fit on the VIC path). The core's note reads `Safe start: the host's defaults, no media, Scale Integer
+  for this start. Your settings and media are kept.`
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -120,9 +132,12 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   A `host.cfg` without the section (a new file, or one of a host before 0.3.2) reads `Not shown`: a host updated to 0.3.2 shows the wizard
   once too - it had none at its very first start. The mark is written when the wizard opens by itself, so ESC, the last page and a power cycle
   all end it for good; F8 > Setup does not read or write it.
-- **The first start.** `directboot_decide` gets `setup_due` (no mark) and a new reason DB_SETUP after `boot=menu` and before the entry rules:
+- **The first start.** (The coordinator, 2026-12-12: DB_SETUP follows from D6 - the first start shows the menu with the wizard instead of the auto
+  core, once; a held key or a core's return marker still win.) `directboot_decide` gets `setup_due` (no mark) and a new reason DB_SETUP after `boot=menu` and before the entry rules:
   the menu comes up instead of the auto core (after an install: the backup of the old firmware). A held key or a core's return marker still
-  win (they bring the menu anyway). The next start decides as before. The wizard opens over the menu's first frame (the main loop, once).
+  win (they bring the menu anyway). The next start decides as before. The wizard opens over the menu's first frame (the main loop, once) whenever
+  the menu comes up without the mark (boot behaviour `Menu` too), not after the recovery program's start. A `host.cfg` that cannot be read
+  (`hostcfg_available`) is never "due": its mark could not be written, the wizard would come at every start.
 - **F8 > Setup.** A row `Setup` (value `start`) between `Cores and ROMs` and `Bug report`, declared as `settings.setup` / `set.setup_open`
   like the Cores and ROMs row, so the service reaches it too. RETURN or RIGHT opens page 1.
 - **Pages and keys.** One overlay panel (a dimmer over the page, a panel in it; the key bar under it shows the wizard's keys), drawn through
@@ -136,21 +151,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   every `.cor` whose description record (record 6, data sections) has a choice setting `setting` with the value `value` (both from the flow
   file), with the value in force for it. Two choices, UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the
   host's `setting` = `value`; no changes nothing.
-- **What the code does today (read 2026-12-12) - the host default D7 builds on does not exist yet.**
-  - The core application's settings have a host layer: `Settings::load` takes a value from `flash_->get(store, key)` when it has one
-    (`coreapp/src/settings.cc:169-171`: the label becomes the item's host value, below the core's `.cfg`, above the record's default). But
-    `run.cc` creates the settings with no layer: `new Settings(..., ctx_settings_path(&ctx), 0)` (`coreapp/src/run.cc:683` and `:812`), so
-    no core reads a host value for `System Mode` (or any other item). "Reset to host defaults" (`menutree.cc:809`, `Settings::reset_to_host`,
-    `settings.cc:379`) only removes the core's `.cfg`: the record's default (`PAL`) is in force afterwards.
-  - The one host value a core reads is the picture: `picture.cc:782-807` (`read_host_choice`) reads `[Video]` `Mode` of
-    `/Flash/trx/host.cfg` for the Picture item's "Default from Host"; `g_hd_hdmi` (`picture.cc:23`, `:843`) is the mode the host handed over.
-  - The host has no `System Mode`: `host.cfg [Video]` holds the host menu's own `Mode` and `System` (`PAL 50 Hz` / `NTSC 60 Hz`,
-    `hostvideo_board.cc`), the family of the host picture, not a core's `System Mode`.
-  - So D7 needs two halves: the host writes `System Mode = PAL-60` into a section of `host.cfg` that the cores read as their host layer, and the
-    core application passes `run.cc:683` / `:812` a layer that reads that section (`FlashLayer::get` over `/Flash/trx/host.cfg`, read only).
-    The second half is a change of the core application's base (every core of this repository at its next build, TRX64-Ultimate's
-    `trx64u` / `trx64uk` with the next SDK release), outside the host application this branch builds. **Open: the go for that half.** Until
-    it is given, the picture step's RETURN on yes writes nothing (the per-core write of the first design is replaced by D7 and is not built).
+- **What the code did before D7 (read 2026-12-12).** `run.cc` created the settings with no host layer (`FlashLayer *flash = 0`), so no core read a
+  host value; "Reset to host defaults" (`Settings::reset_to_host`) removed the `.cfg` and left the record's default in force. The one host value a
+  core read was the picture (`picture.cc` `read_host_choice`, `[Video] Mode`). D7 above adds the layer; "Reset to host defaults" now ends at the
+  host's value.
 - **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
   `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
   or one of its three sub-folders is missing. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
@@ -162,19 +166,18 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   files), the `.cor` file and the core's name; muted `no folder` when it has none. The foot: `Missing: <role>: a, b or c` for the selected row
   and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and ROMs page (ESC stops it; the page then
   says the scan stopped).
-- **The fallback start (D8), as the code is today (read 2026-12-12).** The host hands the safe flag over (`host_core.cc:690`, the start file /
+- **The fallback start (D8), as the code was before it (read 2026-12-12).** The host hands the safe flag over (`host_core.cc:690`, the start file /
   hand-over page); the core application sees it at `run.cc:709` (and again after the merge, `run.cc:818`) and calls `picture_safe`
   (`picture.cc`, after `read_host_choice`): `Settings::override_value` for Picture (0, "Default from Host"), Scale (Integer) and Smoothing
   (Off) - overrides that `Settings::build` never writes (T224 D2). The persisted mounts come back in `mounts_restore` (`mediamounts.cc:280`,
   `persist_on`). D8 then means, in the core application: with the flag, every item of the core layer is left out for this start (the host layer
   of D7, else the record's default; nothing removed from the `.cfg`), `mounts_restore` mounts nothing, and the `.cfg` is not written by the start
   itself. Of T224's three values, Picture ("Default from Host") and Smoothing (Off) are the defaults already (`coreapp/base_ui.toml`); Scale's
-  default is Fit on the VIC path (`picture_extend`), so the Integer override of `picture_safe` stays. Not built in this branch yet: it needs the
-  host layer of D7 to give "host defaults" for anything but the picture (see above).
+  default is Fit on the VIC path (`picture_extend`), so the Integer override of `picture_safe` stays. Built as D8 above records.
 - **Generic.** No core name in code; the setting and its value are the flow file's, the ROM rows and the setting each `.cor`'s record (D24).
-- **RAM.** Static, in the host application: the flow (12 steps, text pool) about 5 KB, the ROM list (64 cores with their missing names)
-  about 25 KB, the page about 2 KB; the scan's list buffers are coremaint.cc's (shared with the Cores and ROMs page, never open together).
-  Measured in §5.
+- **RAM.** Nothing big is static: the wizard's state (`WizMem`: the flow, the cores, the picture step's and the ROM step's lists) is one block
+  of the heap from `hc_wiz_open` to `hc_wiz_close`; the flow file's text (8 KB), the `.cfg` read buffer (16 KB) and the page's view are
+  allocated only while they are used. The figures are in §5.
 
 ## §4 Deliberately out
 
@@ -196,9 +199,28 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - Measured: `test_wizard` (tests/hostapp/run.sh block, run once by hand with the same command line):
     `c128 missing: C128 system ROM image: boot0.rom, c128.rom, c128-system.rom or c128_system.rom` / `test_wizard: PASS (0 failed)`.
     The menu simulator builds and links with the change (`tools/menusim/run.sh --host --mode 720p --keys F8,...`).
-- **Not built yet (the next agent):** the overlay panel in `hostui.cc` (`wz_root` through `TrxPage` / `trx_page_hide`, drawn on
-  `hc_wiz_rev()`, the key bar, the scan's progress note), the wizard environment (`hc_wiz_env`: `hostfs_cm`, `hostfs_fo`, `WZ_FLOW_PATH`
-  through `hostfs_load`), the first start (the `[Setup]` store in `hostsetup_board.cc`, `directboot_decide` DB_SETUP, the open over the
-  menu's first frame, the rig's stub and `--first-start`), `BenchCm::core_roms` / `core_setting` in `tests/hostapp/host_rig.h`, menusim
-  `--edid`, the `_wiz` tree in `mktree.py`, the pictures, the manual chapter, the D7 / D8 core halves (after the go). Until the panel is in,
-  F8 > Setup opens a wizard that is not drawn (ESC ends it).
+- **2026-12-12, second agent.** Built: the panel (`hostui.cc` `wz_root`, a dimmer and a panel built before the picture question's card, drawn
+  through `TrxPage` on a new title, the labels in place for a cursor or a note; the keys in the key bar; the scan's progress in the panel's note),
+  the environment (`hc_wiz_env`: `hostfs_cm`, `hostfs_fo`, the flow file through `hostfs_load`, the host items), the first start (`hostsetup.h`,
+  `hostsetup_board.cc` `[Setup]` store 0x48535402, `hostcfg_available`; `directboot` DB_SETUP; the open over the menu's first frame and in
+  `hostui_test_init`), D7 and D8 (§3), `BenchCm::core_roms` / `core_setting` / the `core_name` fallback through `cor_probe` (`host_rig.h`), hostsim
+  `--edid FILE` and `--first-start`, the tree `_wiz` (`mktree.py`: every core's real record, two cores without folders, the C128's own
+  `System Mode`, `edid60.bin` and `edid50.bin`), the manual (2.6.2, 3.2.1, 3.2.4-3.2.7 with figure 3-2, 4.7.1 rule 6, 4.11.5, 8.1, 8.4.1, 8.11).
+  The render bench counts the new F8 row (11 rows; the bug report is one DOWN further).
+  - Measured (each run once, the command lines of their `run.sh` blocks): `test_hostlayer: 17 checks, 0 failed` / `test hostlayer: PASS`
+    (`no .cfg: System Mode PAL-60 (host layer)`, `fallback start: System Mode NTSC, mount ""` - the change of the run, not written -,
+    `next start: System Mode PAL, mount "/SD/games/disk.d64"`); `directboot: ok` (`T294: first start First start: the setup wizard; with the
+    mark: start`); `test_hostcfg` `43 checks, 0 failed` (`T294 [Setup]: due on a new file, marked, not due at the next start`);
+    `test_wizard: PASS (0 failed)`; `pages_lint: 9 overlay panels, all page changes through TrxPage`; `test_hostcore: 1505 passed, 0 failed`;
+    render bench `2700 checks, 0 failed`.
+  - Pictures (menusim, tree `_wiz`): every page at 480p and 720p with `edid60.bin` (6 steps), with `edid50.bin` (`Setup 2/5 - Core folders`),
+    without an EDID (5 steps), the ROM list paged with +, the C128's missing image with VICE's names in the foot, LEFT back, ESC from F8 > Setup,
+    the F8 page at 480p with the row (it fits).
+  - RAM (estimates per object, 32-bit; the map figure is the coordinator's): heap while the wizard is open, `WizMem` about 36.6 KB (the flow
+    4.4 KB, the cores 4.4 KB, the picture list 4.7 KB, the ROM list 23.0 KB); transient: the flow file's text 8 KB at the open, the `.cfg`
+    buffer 16 KB per read, the page's view 2.5 KB per draw. Static: `host_core_wiz.cc` about 0.3 KB, the parser's line buffer 1.4 KB
+    (`wizard.cc`), the panel's object pointers 0.4 KB; the panel's LVGL objects (12 rows of 8 objects and 7 more) are resident once built, as
+    every overlay panel. The core application: `HostCfgLayer` 1.5 KB static, `host.cfg` read once into 8 KB of heap and freed.
+  - Not run: the RISC-V build, `tools/dev.sh`, ue2emu, the board; `run_hostcfg.sh`'s controls and `run_hostvideo.sh` (the bench of the host
+    picture: `hv_load_default` now takes the family of a stored PAL 60 Hz / NTSC 50 Hz). Figure 8-1 of the manual shows the F8 page without the
+    row `Setup` (an emulator picture is due).

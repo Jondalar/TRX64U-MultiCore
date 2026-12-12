@@ -3,7 +3,7 @@
 ## 8.1 General
 
 8.1.1 The Settings page sets the boot behaviour, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
-.cfw/.ue2 for ESP32` and `Cores and ROMs`, and writes the bug report.
+.cfw/.ue2 for ESP32` and `Cores and ROMs`, starts the setup wizard and writes the bug report.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
 
@@ -15,7 +15,7 @@ The host applies every change at once. The note shows the result in the place of
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Select a row |
-| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
+| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
 | **V** | Open the Picture page (4.4.3) |
 
 ![The Settings page: ten rows, the help text of the selected row at the bottom](img/host-settings.png)
@@ -35,6 +35,7 @@ The host applies every change at once. The note shows the result in the place of
 | `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
 | `Cores and ROMs` | `open` | none | 8.7 |
+| `Setup` | `start` | none | 8.11 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
 8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
@@ -62,7 +63,9 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 ## 8.4 Picture
 
 8.4.1 The row `Picture` is the host's default picture. The host puts it up on its own screen, stores it in `Flash:/trx/host.cfg` (section
-`[Video]`, items `Mode` and `System`) and hands it to the core it starts. The note reads `Picture: <mode> (saved)`.
+`[Video]`, items `Mode` and `System`) and hands it to the core it starts. The note reads `Picture: <mode> (saved)`. `System` is `PAL 50 Hz`,
+`NTSC 60 Hz`, `PAL 60 Hz` or `NTSC 50 Hz`: the host menu runs its rate (50 Hz or 60 Hz), and every core with the setting `System Mode` and no saved
+value of its own takes it as its default (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; T294 D7). The setup wizard sets `PAL 60 Hz` (3.2.5).
 
 8.4.2 The row lists only the modes that the screen names in its EDID (the screen's own list of the modes it takes). A mode that the screen
 does not name is neither listed nor applied: the Picture page does not list it, and the web page and the REST route refuse it. The
@@ -261,3 +264,8 @@ fields after them stay and are read at every start.
 ![The WiFi page: State, Connected to, IP address, then the radio, DHCP and the static addresses; the footer lists the keys](img/host-wifi-page.png)
 
 *Figure 8-6. F8 WiFi. The radio is on, DHCP is on, the board has no link yet.*
+
+## 8.11 Setup
+
+8.11.1 Press **RETURN** on the row `Setup`. The setup wizard opens at page 1 (3.2.4 to 3.2.7). This start does not read or write the mark of
+the first start.

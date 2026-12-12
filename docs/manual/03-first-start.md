@@ -8,8 +8,9 @@
 
 ## 3.2 Open the host menu
 
-3.2.1 After the install, the board starts the old firmware (2.6.2). To open the host menu, hold **C=** (or the fire button of joystick
-port 1) from the power-on until the menu shows (4.7.3).
+3.2.1 At the first start of the host the menu comes up with the setup wizard (3.2.4), whatever the boot behaviour is. From the next start on,
+the board starts the old firmware after an install (2.6.2). To open the host menu then, hold **C=** (or the fire button of joystick port 1)
+from the power-on until the menu shows (4.7.3).
 
 3.2.2 The host has five views. Each has a key on the C64 keyboard and on a USB keyboard:
 
@@ -26,6 +27,38 @@ port 1) from the power-on until the menu shows (4.7.3).
 ![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
 
 *Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
+
+3.2.4 The setup wizard opens over the menu at the first start, once. It writes its mark into `/Flash/trx/host.cfg` (section `[Setup]`, item
+`Wizard`, value `Shown`) when it opens: **ESC**, the last page and a power cycle all end it for good. A host updated from a version before 0.3.2
+shows it once too. **F8** > `Setup` starts it again at any time (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
+
+3.2.5 The wizard has one page per step. The title is `Setup <n>/<N> - <step>`; `<N>` counts the steps this board shows.
+
+| Step | What it shows and does |
+|---|---|
+| Welcome | What the setup covers |
+| Picture | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60 for the cores` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu |
+| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder. **RETURN** makes their folders (what exists stays); the next page's note says for how many cores |
+| ROMs | Every core with a pictogram: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. The foot names the missing files of the selected core with every name that the core takes (VICE's names too, 12.1) and its folder `<core>/roms/` |
+| Boot menu and configs | What F1, RIGHT (configs), F3, F5 and the boot behaviour do |
+| Done | How to start the wizard again |
+
+![The ROM step of the setup wizard: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
+
+*Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.*
+
+3.2.6 Keys of the wizard (the key bar shows them):
+
+| Key | Action |
+|---|---|
+| **RETURN** | Next page; on the picture page and the folder page it does what the page offers first. On the last page it ends the wizard |
+| **LEFT** | Previous page (not on page 1) |
+| **UP**, **DOWN** | Move the cursor (picture page: the two choices; ROM page: the cores) |
+| **+**, **-** | Page the ROM list |
+| **ESC**, **RUN/STOP** | End the wizard on any page |
+
+3.2.7 The steps are data: the host has them built in, and a file `/Flash/trx/wizardFlow.toml` replaces them. The host reads that file each
+time the wizard opens. A file that does not parse runs the built-in steps; the note of page 1 names the line.
 
 ## 3.3 Add a core
 
