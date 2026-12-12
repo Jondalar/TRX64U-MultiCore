@@ -55,6 +55,8 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S8 | P4 | The folder page shows the layout and the cores without folders; RETURN makes `<name>/`, `roms/`, `saves/`, `configs/` (what exists stays) and the next page says how many | `test_wizard` (folders over a RAM disk); menusim picture |
 | S9 | P5 | The ROM page lists every core with a green or red pictogram and the missing count; the selected row's missing files with every accepted name (VICE's included) and its `<core>/roms/` folder are in the foot; a list longer than the page scrolls | `test_coremaint` (`cm_rom_list` with the C128 record); menusim pictures, long list with a missing ROM |
 | S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
+| S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60` and no medium; its `.cfg` is byte for byte what it was | coreapp unit (the start with the safe flag over a core with a saved value and a mount): open, with the D7 core half |
+| S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | coreapp unit (the start after it): open, with the D7 core half |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
 
 ## §3 Decision
@@ -90,6 +92,14 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   cores read the host setting as their default." The picture step does not write into each core's `.cfg`: it sets the host's own `System Mode`
   to `PAL-60`, and every core that has the setting and no saved value of its own takes it as its default. Known limit: a core that already has
   its own saved `System Mode` keeps it (no per-core write, D24).
+- **D8 (Alex, 2026-12-12, through the coordinator): the fallback config of every core.** Alex (translated): "For that, the fallback config in the
+  boot menu for every core. Then the core must start with host defaults and without media." The remedy for the D7 limit. The coordinator's
+  reading: the existing row "Boot safe graphics mode" of the boot menu's config overlay (RIGHT; `host/app/lib/host_core_cfgov.cc:545`, T224,
+  `hc_start_safe_set`, `host_core.cc:690`, the core application's safe flag) becomes this fallback config: this one start of the core uses the
+  host's defaults for every setting (`System Mode` included) and mounts no medium (no persisted mounts, no config media). It stays a one-off as
+  today (T290 D8); the core's saved values are not changed unless the person changes a setting in that session, and the start itself writes
+  nothing. The row's label stays for now; its wording is reviewed with the pictures. This replaces T224 D3 (only the three picture values) for
+  this row. It touches the generic core application (`coreapp/src`): D24 applies.
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -152,6 +162,15 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   files), the `.cor` file and the core's name; muted `no folder` when it has none. The foot: `Missing: <role>: a, b or c` for the selected row
   and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and ROMs page (ESC stops it; the page then
   says the scan stopped).
+- **The fallback start (D8), as the code is today (read 2026-12-12).** The host hands the safe flag over (`host_core.cc:690`, the start file /
+  hand-over page); the core application sees it at `run.cc:709` (and again after the merge, `run.cc:818`) and calls `picture_safe`
+  (`picture.cc`, after `read_host_choice`): `Settings::override_value` for Picture (0, "Default from Host"), Scale (Integer) and Smoothing
+  (Off) - overrides that `Settings::build` never writes (T224 D2). The persisted mounts come back in `mounts_restore` (`mediamounts.cc:280`,
+  `persist_on`). D8 then means, in the core application: with the flag, every item of the core layer is left out for this start (the host layer
+  of D7, else the record's default; nothing removed from the `.cfg`), `mounts_restore` mounts nothing, and the `.cfg` is not written by the start
+  itself. Of T224's three values, Picture ("Default from Host") and Smoothing (Off) are the defaults already (`coreapp/base_ui.toml`); Scale's
+  default is Fit on the VIC path (`picture_extend`), so the Integer override of `picture_safe` stays. Not built in this branch yet: it needs the
+  host layer of D7 to give "host defaults" for anything but the picture (see above).
 - **Generic.** No core name in code; the setting and its value are the flow file's, the ROM rows and the setting each `.cor`'s record (D24).
 - **RAM.** Static, in the host application: the flow (12 steps, text pool) about 5 KB, the ROM list (64 cores with their missing names)
   about 25 KB, the page about 2 KB; the scan's list buffers are coremaint.cc's (shared with the Cores and ROMs page, never open together).
