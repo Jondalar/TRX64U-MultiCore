@@ -1,6 +1,6 @@
 # T294 — A first start of the host walks the user through picture, folders, ROMs and the menu (setup wizard, part 1)
 
-**Status:** PROPOSED (2026-12-11), asked by Alex for 0.3.2; scenarios and design written 2026-12-12; built 2026-12-12 (branch `t294-wizard`), board test open.
+**Status:** BUILT, merged into integration 2026-12-12 (#330, run 48971474759 green); open: the board test (first start after a new install, the ROM page's read time, F8 > Setup). Asked by Alex 2026-12-11 for 0.3.2.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
 **Number:** T294 (registry: the table in `TODO.md`).
 **Issue:** [#308](https://github.com/Jondalar/TRX64U-MultiCore/issues/308) (0.3.2 backlog item, Alex 2026-12-11).
