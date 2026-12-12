@@ -8,7 +8,7 @@
 
 ## 3.2 Open the host menu
 
-3.2.1 At the first start of the host the menu comes up with the setup wizard (3.2.4), whatever the boot behaviour is. From the next start on,
+3.2.1 At the first start after a new installation the menu comes up with the setup wizard (3.2.4), whatever the boot behaviour is. From the next start on,
 the board starts the old firmware after an install (2.6.2). To open the host menu then, hold **C=** (or the fire button of joystick port 1)
 from the power-on until the menu shows (4.7.3).
 
@@ -28,9 +28,11 @@ from the power-on until the menu shows (4.7.3).
 
 *Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
 
-3.2.4 The setup wizard opens over the menu at the first start, once. It writes its mark into `/Flash/trx/host.cfg` (section `[Setup]`, item
-`Wizard`, value `Shown`) when it opens: **ESC**, the last page and a power cycle all end it for good. A host updated from a version before 0.3.2
-shows it once too. **F8** > `Setup` starts it again at any time (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
+3.2.4 The setup wizard opens over the menu by itself only at the first start of a new installation: `/Flash/trx/host.cfg` does not exist yet (the
+host makes it at its first start). An update of an installed host keeps that file, so the wizard never opens by itself after an update. Before it
+decides, the host writes the mark into `host.cfg` (section `[Setup]`, item `Wizard`, value `Shown`): **ESC**, the last page and a power cycle all
+end it for good. When the mark cannot be written, the board starts as the boot behaviour says, without the wizard. **F8** > `Setup` starts the
+wizard at any time (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
 
 3.2.5 The wizard has one page per step. The title is `Setup <n>/<N> - <step>`; `<N>` counts the steps this board shows.
 
@@ -38,14 +40,15 @@ shows it once too. **F8** > `Setup` starts it again at any time (8.11). A `host.
 |---|---|
 | Welcome | What the setup covers |
 | Picture | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60 for the cores` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5), set `System Mode` in its menu and save the settings (4.11.5: the safe start stores nothing by itself) |
-| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder. **RETURN** makes their folders (what exists stays); the next page's note says for how many cores |
-| ROMs | Every core with a pictogram: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. The foot names the missing files of the selected core with every name that the core takes (VICE's names too, 12.1) and its folder `<core>/roms/` |
+| Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. The foot names the cores that have no folder, as many as its two lines hold, then `and <n> more`. **RETURN** makes their folders (what exists stays); the next page's note says for how many cores |
+| ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. A scan stopped with **ESC** says so in the note |
 | Boot menu and configs | What F1, RIGHT (configs), F3, F5 and the boot behaviour do |
 | Done | How to start the wizard again |
 
 ![The ROM step of the setup wizard: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
 
-*Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.*
+*Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.
+The note is the folder step's: it made the folders of two cores.*
 
 3.2.6 Keys of the wizard (the key bar shows them):
 

@@ -23,13 +23,19 @@ public:
         cfg = ConfigManager :: getConfigManager()->register_store(0x48535402, "Setup", setup_config, this);
         cfg->set_effectuated();
     }
-    bool due() { return cfg && hostcfg_available() && cfg->get_value(CFG_SETUP_WIZARD) == 0; }      // an unreadable host.cfg: no mark could be written, so no wizard by itself
-    void mark()
+    // D9: only a host.cfg that was not there at this boot (a new installation; an update keeps the file); an unreadable one: no mark could be written, no wizard
+    bool due() { return cfg && hostcfg_available() && hostcfg_is_new() && cfg->get_value(CFG_SETUP_WIZARD) == 0; }
+    bool mark()
     {
-        if (cfg) {
-            cfg->set_value(CFG_SETUP_WIZARD, 1);
-            cfg->write();
+        if (!cfg) {
+            return false;
         }
+        cfg->set_value(CFG_SETUP_WIZARD, 1);
+        bool ok = hostcfg_save(cfg);              // the backend's save with its answer (ConfigStore::write gives none); the board always has the host.cfg backend
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        }
+        return ok;
     }
 };
 
@@ -37,7 +43,7 @@ static HostSetupConfig hostSetupConfig;
 InitFunction init_hostsetupcfg("Host setup state", [](void *, void *) { hostSetupConfig.init(); }, NULL, NULL, 21);
 
 bool hs_wizard_due(void) { return hostSetupConfig.due(); }
-void hs_wizard_mark(void) { hostSetupConfig.mark(); }
+bool hs_wizard_mark(void) { return hostSetupConfig.mark(); }
 
 static ConfigItem *choice(const char *section, const char *item, ConfigStore **store)
 {

@@ -2,6 +2,7 @@
 #include "sha256.h"
 #include "descrec.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -96,49 +97,161 @@ static void first_name(const CmReq &r, char *out, int len)
     out[l] = 0;
 }
 
-// T294 D5: every accepted name of a row, "a, b or c" (a ROM set: "one <ext> file").
-static void all_names(const CmReq &r, char *out, int len)
+// ---- T294 D5, review S4: the missing rows of a core for the setup wizard's foot ----------------------------------------------------------------
+// Kept structured (coremaint.h CM_MISS) so that the foot shows every role with its first name and the other accepted names only while they fit (cm_miss_text).
+#define CM_MISS_ROWS 24
+struct MissRow { const CmReq *r; bool set; };
+
+// The k-th accepted name of a row (its '|' list; a ROM set: "one <ext> file"); false past the last.
+static bool row_name(const CmReq &r, int k, char *out, int len)
 {
-    out[0] = 0;
     if (r.flags & 4) {
+        if (k) {
+            return false;
+        }
         snprintf(out, len, "one %s file", r.names);
-        return;
+        return true;
     }
-    int count = 1;
-    for (const char *q = r.names; *q; q++) {
-        count += *q == '|';
+    const char *p = r.names;
+    for (int i = 0; i < k && p; i++) {
+        p = strchr(p, '|');
+        p = p ? p + 1 : 0;
     }
-    size_t o = 0;
-    int k = 0;
-    for (const char *p = r.names; *p && o + 1 < (size_t)len;) {
-        const char *bar = strchr(p, '|');
-        size_t l = bar ? (size_t)(bar - p) : strlen(p);
-        const char *sep = k == 0 ? "" : k == count - 1 ? " or " : ", ";
-        int w = snprintf(out + o, (size_t)len - o, "%s%.*s", sep, (int)l, p);
-        o = w < 0 ? o : (o + (size_t)w < (size_t)len ? o + (size_t)w : (size_t)len - 1);
-        k++;
-        p = bar ? bar + 1 : p + l;
+    if (!p || !*p) {
+        return false;
+    }
+    const char *bar = strchr(p, '|');
+    size_t l = bar ? (size_t)(bar - p) : strlen(p);
+    if (l >= (size_t)len) {
+        l = (size_t)len - 1;
+    }
+    memcpy(out, p, l);
+    out[l] = 0;
+    return true;
+}
+
+static int row_count(const CmReq &r)
+{
+    int c = 1;
+    for (const char *q = r.names; !(r.flags & 4) && *q; q++) {
+        c += *q == '|';
+    }
+    return c;
+}
+
+// "<role>\t<count>\t<first>" of a row
+static int miss_head(const MissRow &m, char *out, int len)
+{
+    char nm[CM_ROW_NAMES];
+    if (!row_name(*m.r, 0, nm, sizeof(nm))) {
+        nm[0] = 0;
+    }
+    return snprintf(out, len, "%s%s\t%d\t%s", m.r->role, m.set ? " (one complete set)" : "", row_count(*m.r), nm);
+}
+
+// The rows into `out`, a line each: every row's head first (as many rows as the buffer holds), then the other names, row by row in order, while they fit.
+static void miss_write(const MissRow *rows, int n, char *out, int len)
+{
+    int used = 0, fit = 0, extra[CM_MISS_ROWS] = { 0 };
+    for (; fit < n; fit++) {
+        char h[CM_ROW_NAMES + 96];
+        int hl = miss_head(rows[fit], h, sizeof(h)) + 1;
+        if (used + hl >= len) {
+            break;
+        }
+        used += hl;
+    }
+    bool room = true;
+    for (int i = 0; i < fit && room; i++) {
+        char nm[CM_ROW_NAMES];
+        for (int k = 1; row_name(*rows[i].r, k, nm, sizeof(nm)); k++) {
+            int l = 1 + (int)strlen(nm);
+            if (used + l >= len) {
+                room = false;
+                break;
+            }
+            used += l;
+            extra[i]++;
+        }
+    }
+    int o = 0;
+    out[0] = 0;
+    for (int i = 0; i < fit; i++) {
+        o += miss_head(rows[i], out + o, len - o);
+        char nm[CM_ROW_NAMES];
+        for (int k = 1; k <= extra[i] && row_name(*rows[i].r, k, nm, sizeof(nm)); k++) {
+            o += snprintf(out + o, len - o, "|%s", nm);
+        }
+        o += snprintf(out + o, len - o, "\n");
     }
 }
 
-// The full text (T294): parts joined by "; ", and "..." at the end when a part did not fit whole.
-static void add_full(char *out, int len, const char *s)
+int cm_miss_text(const char *missing, char *out, int cap, int budget)
 {
-    size_t l = strlen(out);
-    if (l >= 3 && !strcmp(out + l - 3, "...")) {
-        return;                                       // already cut
+    struct R { const char *role; int rl, count, nstored; const char *names; int nl; } r[CM_MISS_ROWS];
+    int n = 0;
+    for (const char *p = missing; *p && n < CM_MISS_ROWS;) {
+        const char *e = strchr(p, '\n');
+        const char *t1 = strchr(p, '\t');
+        const char *t2 = t1 ? strchr(t1 + 1, '\t') : 0;
+        if (!e || !t1 || !t2 || t2 > e) {
+            break;
+        }
+        R &x = r[n++];
+        x.role = p;
+        x.rl = (int)(t1 - p);
+        x.count = atoi(t1 + 1);
+        x.names = t2 + 1;
+        x.nl = (int)(e - x.names);
+        x.nstored = 1;
+        for (const char *q = x.names; q < e; q++) {
+            x.nstored += *q == '|';
+        }
+        p = e + 1;
     }
-    size_t need = (l ? 2 : 0) + strlen(s);
-    if (l + need + 1 <= (size_t)len) {
-        snprintf(out + l, (size_t)len - l, "%s%s", l ? "; " : "", s);
-        return;
+    // every row as "role: first"; then, in order, a row with all its names in place of its first while the text stays in budget; then "(+N more names)" after a
+    // row that shows only its first, while that fits too
+    int base[CM_MISS_ROWS], full[CM_MISS_ROWS];
+    bool wide[CM_MISS_ROWS], hint[CM_MISS_ROWS];
+    int total = n > 1 ? 2 * (n - 1) : 0;
+    for (int i = 0; i < n; i++) {
+        const char *bar = (const char *)memchr(r[i].names, '|', (size_t)r[i].nl);
+        base[i] = r[i].rl + 2 + (bar ? (int)(bar - r[i].names) : r[i].nl);
+        full[i] = r[i].rl + 2 + (r[i].nl - (r[i].nstored - 1)) + (r[i].nstored > 1 ? 2 * (r[i].nstored - 2) + 4 : 0);
+        wide[i] = hint[i] = false;
+        total += base[i];
     }
-    if ((size_t)len > l + 6) {
-        snprintf(out + l, (size_t)len - l, "%s%s", l ? "; " : "", s);
-        memcpy(out + len - 4, "...", 4);
-    } else if ((size_t)len > 4) {
-        memcpy(out + (l + 4 < (size_t)len ? l : (size_t)len - 4), "...", 4);
+    for (int i = 0; i < n; i++) {
+        if (r[i].count > 1 && r[i].nstored == r[i].count && (budget <= 0 || total - base[i] + full[i] <= budget)) {
+            wide[i] = true;
+            total += full[i] - base[i];
+        }
     }
+    for (int i = 0; i < n; i++) {
+        char h[32];
+        int hl = snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+        if (!wide[i] && r[i].count > 1 && (budget <= 0 || total + hl <= budget)) {
+            hint[i] = true;
+            total += hl;
+        }
+    }
+    int o = 0;
+    out[0] = 0;
+    for (int i = 0; i < n && o < cap - 1; i++) {
+        o += snprintf(out + o, cap - o, "%s%.*s: ", i ? "; " : "", r[i].rl, r[i].role);
+        const char *q = r[i].names, *e = r[i].names + r[i].nl;
+        for (int k = 0; o < cap - 1 && q < e && (k == 0 || wide[i]); k++) {
+            const char *bar = (const char *)memchr(q, '|', (size_t)(e - q));
+            int l = bar ? (int)(bar - q) : (int)(e - q);
+            const char *sep = k == 0 ? "" : k == r[i].count - 1 ? " or " : ", ";
+            o += snprintf(out + o, cap - o, "%s%.*s", sep, l, q);
+            q = bar ? bar + 1 : e;
+        }
+        if (hint[i] && o < cap - 1) {
+            o += snprintf(out + o, cap - o, " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+        }
+    }
+    return o < cap ? o : cap - 1;
 }
 
 // `core` null: every row of `reqs` is the core's (the rows of a record); else the rows of the table whose manifest name is `core`.
@@ -148,6 +261,8 @@ static void rom_status(const CmReq *reqs, int nreq, const char *core, const CmEn
 {
     *need = *have = 0;
     missing[0] = 0;
+    MissRow miss[CM_MISS_ROWS];                       // full: the missing rows, written structured at the end (miss_write)
+    int nmiss = 0;
     bool any_set = false, set_done = false;
     int best_missing = 1000, best_bit = -1;
     char best_name[56] = "";
@@ -192,10 +307,9 @@ static void rom_status(const CmReq *reqs, int nreq, const char *core, const CmEn
         if (row_present(r, entries, n) || parts_present(reqs, nreq, core, ordinal, entries, n)) {
             (*have)++;
         } else if (full) {
-            char nm[CM_ROW_NAMES + 64], t[CM_ROW_NAMES + 128];
-            all_names(r, nm, sizeof(nm));
-            snprintf(t, sizeof(t), "%s: %s", r.role, nm);
-            add_full(missing, missing_len, t);
+            if (nmiss < CM_MISS_ROWS) {
+                miss[nmiss++] = { &r, false };
+            }
         } else {
             char nm[56], t[80];
             first_name(r, nm, sizeof(nm));
@@ -213,16 +327,18 @@ static void rom_status(const CmReq *reqs, int nreq, const char *core, const CmEn
                 if ((core && strcasecmp(r.core, core)) || !(r.set & (1 << best_bit)) || row_present(r, entries, n)) {
                     continue;
                 }
-                char nm[CM_ROW_NAMES + 64], t[CM_ROW_NAMES + 160];
-                all_names(r, nm, sizeof(nm));
-                snprintf(t, sizeof(t), "%s (one complete set): %s", r.role, nm);
-                add_full(missing, missing_len, t);
+                if (nmiss < CM_MISS_ROWS) {
+                    miss[nmiss++] = { &r, true };
+                }
             }
         } else {
             char t[100];
             snprintf(t, sizeof(t), "%s (one complete set)", best_name);
             add_text(missing, missing_len, t);
         }
+    }
+    if (full) {
+        miss_write(miss, nmiss, missing, missing_len);
     }
 }
 
@@ -690,6 +806,7 @@ bool cm_rom_list(CmFs &list, CmRomList *out)
     int nm = list.list("/", media, 8);
     int steps = 0, step = 0;
     for (int pass = 0; pass < 2; pass++) {                  // the first pass counts the steps (one per .cor), the second reads
+        out->found = steps;                                 // review nit: a scan stopped with ESC still says how many cores there are
         for (int i = 0; i < nm; i++) {
             if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
                 continue;
@@ -705,7 +822,6 @@ bool cm_rom_list(CmFs &list, CmRomList *out)
                     steps++;
                     continue;
                 }
-                out->found++;
                 if (out->n >= CM_CORES) {
                     continue;
                 }

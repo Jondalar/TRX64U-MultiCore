@@ -589,6 +589,8 @@ am = root + "/cores/amiga/app/desc.toml"   # T239.5: the Amiga's description nam
 open(out + "/romset.bin", "wb").write(descrec.compile_text(open(am).read(), am))
 c1 = root + "/cores/c128/app/desc.toml"   # T258: the C128's system image and the six files of VICE that make it (ROM parts: into)
 open(out + "/c128.bin", "wb").write(descrec.compile_text(open(c1).read(), c1))
+pt = root + "/cores/pet/app/desc.toml"   # T294 review S4: four ROMs with many names each
+open(out + "/pet.bin", "wb").write(descrec.compile_text(open(pt).read(), pt))
 PY
 t_test_coremaint() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1
@@ -596,12 +598,13 @@ t_test_coremaint() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_coremaint t_test_coremaint
-# T294: the setup wizard's pure parts (flow file, .cfg item, folders, the cores) and its ROM list, over a RAM disk; the built-in flow is host/app/wizardFlow.toml
+# T294: the setup wizard's pure parts (flow file, the .cfg item it reads, folders, the cores) and its ROM list with the foot's text, over a RAM disk; the built-in
+# flow is host/app/wizardFlow.toml
 t_test_wizard() {
   python3 "$ROOT/tools/gen_wizflow.py" --check || return 1
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
     "$HB/corefolder.cc" "$HB/cfgfile.cc" "${CMX[@]}" 2>&1
-  "$T/test_wizard" "$T/cmrec/c128.bin"
+  "$T/test_wizard" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin"
 }
 cc_block test_wizard t_test_wizard
 _cm_control() {   # name, sed expression

@@ -106,8 +106,8 @@ int main()
     CHECK(directboot_decide(in) == DB_FASTFAIL);
     in = base();
     CHECK(directboot_decide(in) == DB_START);
-    // T294 S1 / S2: the first start (no mark in host.cfg) -> the menu with the wizard, no start and no file look, no note; a held key or the marker still win;
-    // the same inputs with the mark written -> start
+    // T294 S1 / S2, D9: the first start of a new installation whose mark landed (hostui.cc direct_phase: hs_wizard_due() && hs_wizard_mark()) -> the menu with the
+    // wizard, no start and no file look, no note; a held key or the marker still win; not due (an update, every later start, or a mark that did not land) -> start
     in = base(); in.setup_due = true;
     CHECK(directboot_decide(in) == DB_SETUP && !directboot_needs_file(in) && !directboot_has_note(DB_SETUP));
     in.key_cbm = true;
@@ -116,7 +116,7 @@ int main()
     CHECK(directboot_decide(in) == DB_RETURN);
     in.marker = false; in.setup_due = false;
     CHECK(directboot_decide(in) == DB_START);
-    printf("T294: first start %s; with the mark: start\n", directboot_text(DB_SETUP));
+    printf("T294: first start of a new installation: %s; not due (an update, a later start, a mark that did not land): start\n", directboot_text(DB_SETUP));
     // S13: boot=menu -> the menu
     in = base(); in.boot = BOOT_MENU;
     CHECK(directboot_decide(in) == DB_OFF);

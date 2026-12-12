@@ -18,7 +18,7 @@ The host applies every change at once. The note shows the result in the place of
 | **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
 | **V** | Open the Picture page (4.4.3) |
 
-![The Settings page: ten rows, the help text of the selected row at the bottom](img/host-settings.png)
+![The Settings page: 11 rows, the help text of the selected row at the bottom](img/host-settings.png)
 
 *Figure 8-1. F8 Settings with the first row, `Boot behaviour`, selected. The help text of the row stands under the list. The row `Protect Flash from updates` exists only in a build with the flash lock.*
 
@@ -65,7 +65,8 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 8.4.1 The row `Picture` is the host's default picture. The host puts it up on its own screen, stores it in `Flash:/trx/host.cfg` (section
 `[Video]`, items `Mode` and `System`) and hands it to the core it starts. The note reads `Picture: <mode> (saved)`. `System` is `PAL 50 Hz`,
 `NTSC 60 Hz`, `PAL 60 Hz` or `NTSC 50 Hz`: the host menu runs its rate (50 Hz or 60 Hz), and every core with the setting `System Mode` and no saved
-value of its own takes it as its default (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; T294 D7). The setup wizard sets `PAL 60 Hz` (3.2.5).
+value of its own takes it as its default (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; T294 D7). The setup wizard sets `PAL 60 Hz` (3.2.5). A `System` of
+`NTSC 60 Hz` therefore makes the C128 and the C64 with SuperCPU NTSC machines when they have no `System Mode` of their own.
 
 8.4.2 The row lists only the modes that the screen names in its EDID (the screen's own list of the modes it takes). A mode that the screen
 does not name is neither listed nor applied: the Picture page does not list it, and the web page and the REST route refuse it. The

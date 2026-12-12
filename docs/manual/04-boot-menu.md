@@ -177,7 +177,7 @@ flash could not be protected (...); nothing was started`.
 | 3 | **C=** held | Menu |
 | 4 | Fire on joystick port 1 held | Menu |
 | 5 | The boot behaviour is `Menu` | Menu |
-| 6 | The first start: `host.cfg` has no mark of the setup wizard (3.2.4) | Menu with the setup wizard |
+| 6 | The first start of a new installation: `host.cfg` did not exist, and the mark of the setup wizard could be written (3.2.4) | Menu with the setup wizard |
 | 7 | `Auto`: no auto entry. `Last`: no core recorded, or the recorded core is not in the menu any more | Menu with a note |
 | 8 | The file of the core to start is missing | Menu with a note |
 | 9 | The file changed | Menu with a note |

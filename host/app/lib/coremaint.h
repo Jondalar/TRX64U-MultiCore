@@ -122,7 +122,8 @@ struct CmReport {
 bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep);
 
 // T294 D5: the cores of every medium's cores/ folder with their ROM state, for the setup wizard: what cm_scan reads per core, without the orphans and the
-// hashing. `missing` names every accepted file of each missing row ("BASIC: basic.bin, basic or basic-901486-01.bin; KERNAL: ..."), cut with "..." when it is longer.
+// hashing. `missing` holds the missing rows, a line each: "<role>\t<count of accepted names>\t<name>|<name>|...". Every row's role and first name are there
+// (as many rows as CM_MISS holds); the other names follow, row by row, while they fit. cm_miss_text makes the text a person reads of it.
 #define CM_MISS 240
 struct CmRomCore {
     char medium[12];
@@ -136,8 +137,12 @@ struct CmRomList {
     int n, found;             // the cores read (at most CM_CORES) and the .cor files there are
     CmRomCore core[CM_CORES];
 };
-// False when CmFs::progress ended it (what was read so far is in *out).
+// False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same).
 bool cm_rom_list(CmFs &list, CmRomList *out);
+// The text of CmRomCore::missing: "BASIC: basic-4.bin (+2 more names); Editor: edit-4.bin, edit4 or e.bin". Every role with its first name always; then, in order,
+// a row shows all its names, and after that a row that shows one says how many more it takes, while the text stays within `budget` characters (0: no limit).
+// Its length; out is cut at cap.
+int cm_miss_text(const char *missing, char *out, int cap, int budget);
 
 // The ROM files of one core against the table: need/have and the text of what is missing. entries = the files of <core>/roms/.
 void cm_rom_status(const char *core_name, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len);

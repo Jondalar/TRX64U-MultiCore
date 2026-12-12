@@ -31,6 +31,7 @@ int g_rom_sel, g_rom_first, g_rom_rows = 8;
 struct PicCore {
     uint8_t core;                              // index into the cores
     bool own;                                  // the value is the core's own (its .cfg): the host's setting does not reach it (D7)
+    char name[48];                             // the manifest's name, "" when the .cor does not say (the row then shows the file)
     char store[48];
     char now[24];
 };
@@ -105,6 +106,9 @@ void read_picture(void)
             continue;
         }
         p.core = (uint8_t)i;
+        if (!g_env.cm->core_name(path, p.name, sizeof(p.name))) {
+            p.name[0] = 0;
+        }
         p.own = wz_cfg_read(*g_env.fo, path, p.store, s.setting, p.now, sizeof(p.now));
         if (!p.own) {
             // the core application's order (settings.cc): its .cfg, else the host's value when the core has it among its values (D7), else the record's default
@@ -133,6 +137,24 @@ void read_roms(void)
     g_roms_stopped = !cm_rom_list(pc, &g_m->roms);
     g_roms_read = true;
     g_rom_sel = g_rom_first = 0;
+    if (g_roms_stopped) {                       // review nit: a list cut by ESC says so
+        snprintf(g_note, sizeof(g_note), "Stopped with ESC: %d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
+        g_note_tone = HCT_WARN;
+    }
+}
+
+// A core's label in a list: its name, else its file without ".cor"
+void core_label(const char *name, const char *file, char *out, int cap)
+{
+    if (name[0]) {
+        snprintf(out, cap, "%s", name);
+        return;
+    }
+    snprintf(out, cap, "%s", file);
+    size_t l = strlen(out);
+    if (l > 4 && !strcasecmp(out + l - 4, ".cor")) {
+        out[l - 4] = 0;
+    }
 }
 
 // The data of the step in view, when it is entered.
@@ -243,14 +265,6 @@ void hc_wiz_env(const HcWizEnv *e) { g_env = *e; }
 bool hc_wiz_is_open(void) { return g_open; }
 uint32_t hc_wiz_rev(void) { return g_rev; }
 
-int hc_wiz_page(int *total)
-{
-    if (total) {
-        *total = g_nshow;
-    }
-    return g_pos + 1;
-}
-
 void hc_wiz_open(void)
 {
     g_note[0] = 0;
@@ -258,26 +272,19 @@ void hc_wiz_open(void)
     if (!g_m) {
         g_m = (WizMem *)malloc(sizeof(WizMem));
     }
-    char *text = (char *)malloc(WZ_FLOW_MAX + 1);              // the file only while it is read: the flow keeps its own copy of the texts
-    if (!g_m || !text) {
-        free(text);
-        free(g_m);
-        g_m = 0;
+    if (!g_m) {
         log_line("[host] setup: no memory for the wizard");
         g_open = false;
         changed();
         return;
     }
     memset(g_m, 0, sizeof(*g_m));
-    int n = g_env.flow_load ? g_env.flow_load(text, WZ_FLOW_MAX) : -1;
     char why[120];
-    if (n >= 0 && n < WZ_FLOW_MAX && wz_flow_parse(text, n, &g_m->flow, why, sizeof(why))) {
+    int fr = wz_flow_read(g_env.flow_load, &g_m->flow, why, sizeof(why));
+    if (fr == WZF_FILE) {
         log_line("[host] setup: the steps of " WZ_FLOW_PATH);
     } else {
-        if (n >= 0) {
-            if (n >= WZ_FLOW_MAX) {
-                snprintf(why, sizeof(why), "longer than %d bytes", WZ_FLOW_MAX);
-            }
+        if (fr != WZF_NONE) {
             char l[200];
             snprintf(l, sizeof(l), "[host] wizardFlow.toml %s; the built-in steps run", why);
             log_line(l);
@@ -286,7 +293,6 @@ void hc_wiz_open(void)
         }
         wz_flow_default(&g_m->flow);
     }
-    free(text);
     g_ncores = g_env.cm ? wz_cores(*g_env.cm, g_m->cores, WZ_CORES, &g_cores_found) : 0;
     bool pic = screen_without_50hz();
     g_nshow = 0;
@@ -368,7 +374,7 @@ void hc_wiz_key(int act)
     }
 }
 
-void hc_wiz_view(HcWizView *v, int rows)
+void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
 {
     memset(v, 0, sizeof(*v));
     v->text = "";
@@ -399,12 +405,19 @@ void hc_wiz_view(HcWizView *v, int rows)
             snprintf(v->foot1, sizeof(v->foot1), "No core here has the setting %s with %s.", s.setting, s.value);
             v->foot1_tone = HCT_MUTED;
         }
-        for (int i = 0; i < g_npic && n < rows - 3; i++) {
+        const int room = rows - 3 > 0 ? rows - 3 : 0;               // the cores, a blank row, the two choices
+        const int shown = g_npic <= room ? g_npic : (room > 1 ? room - 1 : 0);   // review nit: one row says how many more there are
+        for (int i = 0; i < shown; i++) {
             HcWizRow &r = v->row[n++];
             const WzCore &c = g_m->cores[g_m->pic[i].core];
-            snprintf(r.a, sizeof(r.a), "%s/cores/%s", c.medium, c.file);
+            core_label(g_m->pic[i].name, c.file, r.a, sizeof(r.a));
             snprintf(r.b, sizeof(r.b), "%s: %s%s", s.setting, g_m->pic[i].now, g_m->pic[i].own ? " (its own)" : "");
             r.tone = HCT_INK;
+        }
+        if (shown < g_npic) {
+            HcWizRow &r = v->row[n++];
+            snprintf(r.a, sizeof(r.a), "and %d more core%s with %s", g_npic - shown, g_npic - shown == 1 ? "" : "s", s.setting);
+            r.tone = HCT_MUTED;
         }
         if (g_npic) {
             n++;                                                   // a blank row between the cores and the choices
@@ -459,11 +472,27 @@ void hc_wiz_view(HcWizView *v, int rows)
             snprintf(v->foot1, sizeof(v->foot1), "Every core (%d) has its folders.", g_ncores);
             v->foot1_tone = HCT_OK;
         } else {
+            // review S4: the cores without folders while they fit the two foot lines, then how many more
+            const int budget = foot_chars > 0 && foot_chars < (int)sizeof(v->foot1) ? foot_chars : (int)sizeof(v->foot1) - 1;
             int o = snprintf(v->foot1, sizeof(v->foot1), "No folders yet (%s makes them): ", k_next);
             int listed = 0;
-            for (int i = 0; i < g_ncores && o < (int)sizeof(v->foot1) - 1; i++) {
-                if (g_m->fold_missing[i]) {
-                    o += snprintf(v->foot1 + o, sizeof(v->foot1) - o, "%s%s", listed++ ? ", " : "", g_m->cores[i].file);
+            for (int i = 0; i < g_ncores; i++) {
+                if (!g_m->fold_missing[i]) {
+                    continue;
+                }
+                char more[32] = "";                                     // room kept for the words that end a cut list
+                const int left = g_nfold - listed - 1;                  // the cores after this one
+                if (left) {
+                    snprintf(more, sizeof(more), " and %d more", left);
+                }
+                const int need = (listed ? 2 : 0) + (int)strlen(g_m->cores[i].file);
+                if (listed && o + need + (int)strlen(more) > budget) {
+                    snprintf(v->foot1 + o, sizeof(v->foot1) - o, " and %d more", g_nfold - listed);
+                    break;
+                }
+                o += snprintf(v->foot1 + o, sizeof(v->foot1) - o, "%s%s", listed++ ? ", " : "", g_m->cores[i].file);
+                if (o >= (int)sizeof(v->foot1) - 1) {
+                    break;
                 }
             }
             v->foot1_tone = HCT_WARN;
@@ -479,15 +508,15 @@ void hc_wiz_view(HcWizView *v, int rows)
         for (int i = 0; i < rows && g_rom_first + i < g_m->roms.n; i++) {
             const CmRomCore &c = g_m->roms.core[g_rom_first + i];
             HcWizRow &r = v->row[i];
-            snprintf(r.a, sizeof(r.a), "%s/cores/%s", c.medium, c.file);
+            core_label(c.name, c.file, r.a, sizeof(r.a));                  // review nit: the core's name first, its path second
             r.sel = g_rom_first + i == g_rom_sel;
             r.tone = HCT_INK;
             if (!c.folder) {
-                snprintf(r.b, sizeof(r.b), "no folder");
+                snprintf(r.b, sizeof(r.b), "/%s/cores/%s, no folder", c.medium, c.file);
                 r.tone = HCT_MUTED;
                 r.pic = c.need ? HCW_PIC_BAD : HCW_PIC_OK;
             } else {
-                snprintf(r.b, sizeof(r.b), "%s", c.name);
+                snprintf(r.b, sizeof(r.b), "/%s/cores/%s", c.medium, c.file);
                 r.pic = c.have < c.need ? HCW_PIC_BAD : HCW_PIC_OK;
             }
             if (r.pic == HCW_PIC_BAD) {
@@ -501,7 +530,12 @@ void hc_wiz_view(HcWizView *v, int rows)
             snprintf(base, sizeof(base), "%s", c.file);
             base[strlen(base) - 4] = 0;
             if (c.have < c.need) {
-                snprintf(v->foot1, sizeof(v->foot1), "Missing: %s", c.missing);
+                // review S4: every missing role with its first name; its other names while the text fits the two foot lines
+                static const char head[] = "Missing: ";
+                const int room = (int)sizeof(v->foot1) - (int)sizeof(head);
+                const int budget = foot_chars > 0 ? foot_chars - (int)sizeof(head) + 1 : room;
+                memcpy(v->foot1, head, sizeof(head));
+                cm_miss_text(c.missing, v->foot1 + sizeof(head) - 1, room + 1, budget > 0 && budget < room ? budget : room);
                 v->foot1_tone = HCT_BAD;
             } else {
                 snprintf(v->foot1, sizeof(v->foot1), "%s", c.need ? "Every ROM it needs is there." : "This core needs no ROM file.");
@@ -516,7 +550,7 @@ void hc_wiz_view(HcWizView *v, int rows)
             snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with ESC." : "No .cor found in cores/ of a medium.");
             v->foot1_tone = HCT_MUTED;
         }
-        if (g_m->roms.found > g_m->roms.n) {
+        if (g_m->roms.found > g_m->roms.n && !g_roms_stopped) {   // stopped: the note says it, with the same counts
             snprintf(v->foot2, sizeof(v->foot2), "%d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
         }
         break;

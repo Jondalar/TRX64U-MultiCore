@@ -3064,7 +3064,7 @@ static void build_start(void)
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         BSTEP {
             marks_build(wz_mk[i], wz_panel, 12, 0, wz_w - 24, WZ_RP - 2);
-            wz_pb[i] = box(wz_panel, 24, 0, WZ_PIC_W, WZ_RP - 8, C_OK, 0);
+            wz_pb[i] = box(wz_panel, 24, 0, WZ_PIC_W, WZ_RP - 8, PIC_GREEN, 0);
             wz_pl[i] = txt(wz_pb[i], 0, COMPACT ? 0 : 1, "", F_SMALL, C_BG, WZ_PIC_W);
             lv_obj_set_style_text_align(wz_pl[i], LV_TEXT_ALIGN_CENTER, 0);
             set_hidden(wz_pb[i], true);
@@ -3076,6 +3076,7 @@ static void build_start(void)
     }
     BSTEP {
         wz_foot1 = txt(wz_panel, 20, wz_h - 92, "", F_SMALL, C_MUTED, wz_w - 40);                // two lines at most: the missing files of a core
+        lv_obj_set_height(wz_foot1, 2 * lv_font_get_line_height(F_SMALL));                       // review S4: a third line is cut with "...", never drawn over foot2
         wz_foot2 = fit1(txt(wz_panel, 20, wz_h - 54, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
         wz_note = fit1(txt(wz_panel, 20, wz_h - 30, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
     }
@@ -3111,6 +3112,17 @@ static void build_start(void)
     }
 }
 
+// Review S4: about how many characters of F_SMALL the two lines of foot1 hold - the width of the label over the width of a typical foot text, with one name's
+// room left for the word wrap. The core cuts what it lists to it (hc_wiz_view), so the label's clip at two lines cuts nothing it names.
+static int wz_foot_chars(void)
+{
+    static const char sample[] = "Kernal: kernal-901486-07.bin, basic-4-c000.bin or ";
+    lv_point_t sz;
+    lv_text_get_size(&sz, sample, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int per_line = sz.x > 0 ? (wz_w - 40) * (int)(sizeof(sample) - 1) / sz.x : 80;
+    return 2 * per_line - 24;
+}
+
 // The wizard's page from the core's view (host_core_wiz.h). `v` holds the view asked with every row; the list's window is asked again once the text's height is known.
 static void wz_fill(HcWizView *v)
 {
@@ -3120,7 +3132,7 @@ static void wz_fill(HcWizView *v)
     const int top = lv_obj_get_y(wz_text) + lv_obj_get_height(wz_text) + 12;
     int rows = (wz_h - 100 - top) / WZ_RP;
     rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
-    hc_wiz_view(v, rows);
+    hc_wiz_view(v, rows, wz_foot_chars());
     bool pics = false;
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
@@ -3151,7 +3163,7 @@ static void wz_fill(HcWizView *v)
         }
         if (r.pic != HCW_PIC_NONE) {
             lv_obj_set_y(wz_pb[i], y + 3);
-            lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? C_OK : C_BAD), 0);
+            lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? PIC_GREEN : PIC_RED), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
             set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
         }
     }
@@ -3174,7 +3186,7 @@ static void wz_draw(void)
     if (!v) {
         return;
     }
-    hc_wiz_view(v, HC_WIZ_ROWS);
+    hc_wiz_view(v, HC_WIZ_ROWS, 0);
     if (lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(wz_title), v->title)) {
         TrxPage page(wz_root);
         wz_fill(v);
@@ -4728,7 +4740,10 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
-    in.setup_due = hs_wizard_due();                     // T294 D6: the first start shows the menu with the setup wizard
+    // T294 D6, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken only
+    // when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
+    in.setup_due = hs_wizard_due() && hs_wizard_mark();
+    wiz_first = in.setup_due;                           // the wizard opens over the menu's first frame, whatever brings the menu up
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
     bool text = directboot_decide(in) == DB_START;
     uint32_t t_text = now_ms();
@@ -5024,9 +5039,8 @@ static void startup(void)
     hc_ui_init(&ui_env_ref());
     hc_cfg_clear();
     if (!guard_recovery_start()) {
-        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note
-        wiz_first = hs_wizard_due();                 // T294 D6 (not after the recovery program's start: its repair comes first)
-    }                                                // T265: started by the recovery program, no autostart: the repair comes first (below, once the screen is up)
+        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6;
+    }                                                // not after the recovery program's start: its repair comes first)                                                // T265: started by the recovery program, no autostart: the repair comes first (below, once the screen is up)
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(true);                 // T135 Q9: the joystick never drives the host menu; port-1 fire is only the power-on key (menukeys.cc)
 
@@ -5321,8 +5335,7 @@ void hostui_run(void)
             }
         }
         if (wiz_first && have_ui && nv.view == V_MENU && !hv_state()->pending) {
-            wiz_first = false;
-            hs_wizard_mark();                                     // T294 D6: written when it opens, so ESC, the last page and a power cycle all end it for good
+            wiz_first = false;                                    // T294 D6: the mark was written in direct_phase, so ESC, the last page and a power cycle all end it for good
             hc_wiz_open();
             STARTLOG("first start: the setup wizard opens");
         }
@@ -5520,8 +5533,7 @@ void hostui_test_init(const char *cfgtext)
     hostui_test_init_lazy(cfgtext);
     hostui_test_lazy_drain();
     show_view(cur_view());
-    if (hs_wizard_due()) {                       // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as the main loop opens it
-        hs_wizard_mark();
+    if (hs_wizard_due() && hs_wizard_mark()) {   // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as direct_phase and the main loop open it
         hc_wiz_open();
         apply_updates();
     }

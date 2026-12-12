@@ -3,10 +3,12 @@
 #ifndef HOST_HOSTSETUP_H
 #define HOST_HOSTSETUP_H
 
-// D6: true while host.cfg has no mark: a new file, or one of a host before 0.3.2 ([Setup] Wizard = Not shown).
+// D6, D9: true only at the first start of a new installation: host.cfg did not exist when this boot read it (hostcfg_is_new) and holds no mark yet. An update
+// of an installed host (its host.cfg is there, with or without [Setup]) is never due.
 bool hs_wizard_due(void);
-// Writes the mark ([Setup] Wizard = Shown): the wizard does not come by itself again.
-void hs_wizard_mark(void);
+// Writes the mark ([Setup] Wizard = Shown): the wizard does not come by itself again. False when the write did not land (host.cfg full, or the write
+// failed): the caller then takes no first start, else the wizard would replace the auto core at every power-on (review S1).
+bool hs_wizard_mark(void);
 
 // D7: the label of the item `item` of the host's store `section` (host.cfg [section]), as the file shows it; false when the host has no such choice item.
 bool hs_item_get(const char *section, const char *item, char *out, int cap);

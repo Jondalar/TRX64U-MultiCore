@@ -487,7 +487,7 @@ bool g_rig_setup_due;
 int g_rig_setup_marks;
 std::string g_rig_host_system = "PAL 50 Hz";
 bool hs_wizard_due(void) { return g_rig_setup_due; }
-void hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; }
+bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {
     if (strcasecmp(section, "Video") || strcasecmp(item, "System")) return false;

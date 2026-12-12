@@ -1,6 +1,7 @@
-// T294: the setup wizard's pure parts (host/app/lib/wizard.cc) - the flow file (S5), the edit of one .cfg item (D7's host half), the core folders (S8),
-// the cores of every medium - and the wizard's ROM list (coremaint.cc cm_rom_list, S9) over a RAM disk. Happy path only (coordinator brief, 2026-12-12).
-//   argv[1] = the record of cores/c128/app/desc.toml (run.sh makes it)
+// T294: the setup wizard's pure parts (host/app/lib/wizard.cc) - the flow file (S5), one item read from a core's .cfg (the picture step), the core folders
+// (S8), the cores of every medium - and the wizard's ROM list (coremaint.cc cm_rom_list, S9) over a RAM disk. Happy path only (coordinator brief, 2026-12-12),
+// plus the edges the review of 2026-12-12 named (S4, S5).
+//   argv[1] = the record of cores/c128/app/desc.toml, argv[2] = the PET's (run.sh makes them)
 #include "wizard.h"
 #include <stdio.h>
 #include <string.h>
@@ -127,19 +128,43 @@ int main(int argc, char **argv)
         CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && fl.n == 0);
         CHECK(strstr(why, "line 5") && strstr(why, "movie"));
     }
-    {   // D7's host half: one item into a section, the rest of the file as it was
-        const char *in = "[Video]\nMode=From the screen\n\n[Core Defaults]\nScale=Fit\n\n[Host Settings]\nProtect Flash from updates=Off\n";
-        char out[512];
-        int n = wz_cfg_set(in, (int)strlen(in), out, sizeof(out), "Core Defaults", "System Mode", "PAL-60");
-        CHECK_STR(n > 0 ? out : "", "[Video]\nMode=From the screen\n\n[Core Defaults]\nScale=Fit\nSystem Mode=PAL-60\n\n[Host Settings]\nProtect Flash from updates=Off\n");
-        char again[512];
-        n = wz_cfg_set(out, n, again, sizeof(again), "core defaults", "System Mode", "PAL");               // the item replaced; the section found as the core's reader finds it (case-blind)
-        CHECK_STR(n > 0 ? again : "", "[Video]\nMode=From the screen\n\n[Core Defaults]\nScale=Fit\nSystem Mode=PAL\n\n[Host Settings]\nProtect Flash from updates=Off\n");
+    {   // review S5: the text of a step fits the page after its escapes are undone; a one-line key holds no line break
+        std::string many = "[[step]]\ntype = \"info\"\ntitle = \"A\"\ntext = \"";
+        for (int i = 0; i < WZ_LINES + 1; i++) many += i ? "\\nline" : "line";
+        many += "\"\n";
+        CHECK(!wz_flow_parse(many.data(), (int)many.size(), &fl, why, sizeof(why)) && strstr(why, "line 4") && strstr(why, "more text than a page holds"));
+        std::string wide = "[[step]]\ntype = \"info\"\ntitle = \"A\"\ntext = \"" + std::string(WZ_LINE + 1, 'x') + "\"\n";
+        CHECK(!wz_flow_parse(wide.data(), (int)wide.size(), &fl, why, sizeof(why)) && strstr(why, "more text than a page holds"));
+        std::string twelve = "[[step]]\ntype = \"info\"\ntitle = \"A\"\ntext = \"a";
+        for (int i = 1; i < WZ_LINES; i++) twelve += "\\nb";
+        twelve += "\"\n";
+        CHECK(wz_flow_parse(twelve.data(), (int)twelve.size(), &fl, why, sizeof(why)) && fl.n == 1);         // the edge: exactly WZ_LINES lines
+        const char *t = "[[step]]\ntype = \"info\"\ntitle = \"Two\\nlines\"\n";
+        CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && strstr(why, "line 3") && strstr(why, "one string of one line"));
+        t = "[[step]]\ntype = \"picture\"\ntitle = \"P\"\nsetting = \"System Mode\"\nvalue = \"PAL-60\"\nyes = \"Y\\nes\"\nno = \"N\"\n";
+        CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && strstr(why, "line 6"));
+    }
+    {   // review nits: a UTF-8 byte order mark is skipped; a second type in a step is an error
+        const char *t = "\xEF\xBB\xBF[[step]]\ntype = \"info\"\ntitle = \"B\"\n";
+        CHECK(wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && fl.n == 1 && !strcmp(fl.step[0].title, "B"));
+        t = "[[step]]\ntype = \"info\"\ntype = \"roms\"\ntitle = \"C\"\n";
+        CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && strstr(why, "line 3") && strstr(why, "second type"));
+    }
+    {   // review nit: a flow file of exactly WZ_FLOW_MAX bytes is read; one byte more is refused as longer, not cut
+        static std::string file;
+        file = "[[step]]\ntype = \"info\"\ntitle = \"Full\"\n";
+        file += std::string(WZ_FLOW_MAX - file.size() - 1, '#') + "\n";
+        struct L { static int load(char *buf, int cap) { int n = (int)file.size() < cap ? (int)file.size() : cap; memcpy(buf, file.data(), (size_t)n); return n; } };
+        CHECK(file.size() == WZ_FLOW_MAX && wz_flow_read(L::load, &fl, why, sizeof(why)) == WZF_FILE && fl.n == 1);
+        file += "#";
+        CHECK(wz_flow_read(L::load, &fl, why, sizeof(why)) == WZF_BROKEN && strstr(why, "longer than 8192") && fl.n == 0);
+        CHECK(wz_flow_read(0, &fl, why, sizeof(why)) == WZF_NONE);
+    }
+    {   // the picture step reads the value in force of one item of a core's .cfg (case-blind, as the core's reader)
+        const char *in = "[Video]\nMode=From the screen\n\n[Core Defaults]\nScale=Fit\nSystem Mode = PAL \n";
         char v[24];
-        CHECK(wz_cfg_get(again, n, "Core Defaults", "System Mode", v, sizeof(v)) && !strcmp(v, "PAL"));
-        n = wz_cfg_set("", 0, out, sizeof(out), "Core Defaults", "System Mode", "PAL-60");                  // no file: the section alone
-        CHECK_STR(n > 0 ? out : "", "[Core Defaults]\nSystem Mode=PAL-60\n\n");
-        CHECK(wz_cfg_set(in, (int)strlen(in), out, 40, "Core Defaults", "System Mode", "PAL-60") < 0);     // does not fit: refused, never cut
+        CHECK(wz_cfg_get(in, (int)strlen(in), "core defaults", "System Mode", v, sizeof(v)) && !strcmp(v, "PAL"));
+        CHECK(!wz_cfg_get(in, (int)strlen(in), "Video", "System Mode", v, sizeof(v)));
     }
     Ram *r = new Ram;
     r->putn("/SD/cores/c128.cor", 100);
@@ -182,10 +207,34 @@ int main(int argc, char **argv)
         for (int i = 0; i < rl.n; i++) if (!strcmp(rl.core[i].file, "c128.cor")) c = &rl.core[i];
         CHECK(c && c->folder && c->have < c->need);
         // every accepted name of the system image, VICE's included (T289), with its role; printed so the run log shows the text the foot gets
-        CHECK(c && strstr(c->missing, "C128 system ROM image: boot0.rom, c128.rom") != 0);
-        if (c) printf("c128 missing: %s\n", c->missing);
+        char foot[CM_MISS + 16];
+        if (c) cm_miss_text(c->missing, foot, sizeof(foot), 0);
+        CHECK(c && strstr(foot, "C128 system ROM image: boot0.rom, c128.rom") != 0);
+        if (c) printf("c128 missing: %s\n", foot);
     } else {
         printf("SKIP the record part: no record file given\n");
+    }
+    if (argc >= 3) {   // review S4: the PET misses four ROMs with many names each: every role and its first name are in the foot; other names only while it fits
+        Bytes rec;
+        CHECK(slurp(argv[2], &rec));
+        r->putn("/SD/cores/pet.cor", 100);
+        r->dirs.insert("/SD/cores/pet/roms");
+        r->records["/SD/cores/pet.cor"] = rec;
+        static CmRomList rl;
+        CHECK(cm_rom_list(*r, &rl));
+        const CmRomCore *c = 0;
+        for (int i = 0; i < rl.n; i++) if (!strcmp(rl.core[i].file, "pet.cor")) c = &rl.core[i];
+        CHECK(c && c->need - c->have == 4);
+        const int budgets[2] = { 158, 186 };                        // about what two foot lines hold at 480p and 720p (hostui.cc wz_foot_chars)
+        for (int b = 0; b < 2 && c; b++) {
+            char foot[CM_MISS + 16];
+            int n = cm_miss_text(c->missing, foot, sizeof(foot), budgets[b]);
+            CHECK(n <= budgets[b]);
+            CHECK(strstr(foot, "BASIC: basic-4.901465-23-20-21.bin") && strstr(foot, "Editor: edit-4-40-n-60Hz.901499-01.bin") && strstr(foot, "KERNAL: kernal-4.901465-22.bin")
+                  && strstr(foot, "Characters: characters.901640-01.bin"));
+            CHECK(!strstr(foot, "..."));
+            printf("pet missing (%d characters): %s\n", budgets[b], foot);
+        }
     }
     delete r;
     printf("test_wizard: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);

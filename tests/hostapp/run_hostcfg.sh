@@ -48,4 +48,8 @@ hc_mutant takeover_not_saved "$CFG" 'perl:s/(old\.unpack\(this\);\s*break;\s*\}\
 hc_mutant write_to_page "$CFG" 'perl:s/(void ConfigStore :: write\(\)\r?\n\{\r?\n)    if \(cfg_backend\) \{/$1    if (false) {/;s/(void ConfigPage :: write\(\)\r?\n\{\r?\n)    if \(cfg_backend\) \{/$1    if (false) {/'
 # the original's page-file fallback is read again
 hc_mutant page_file_fallback "$CFG" 'perl:s/(Not found in config pages[^\n]*\n\s*)if \(!page && !cfg_backend\)/$1if (!page)/'
+# T294 review S1: a failed write reports that it landed -> the mark of an unwritable host.cfg is "written", the first start takes the menu at every power-on
+hc_mutant s1_write_fail_lands "$HC" 'perl:s/(write failed\\n"\);\n\s*)return false;/$1return true;/'
+# T294 D9: the mark alone decides -> an update with a host.cfg of 0.3.1 (no [Setup]) shows the wizard
+hc_mutant d9_update_due "$ROOT/host/app/lib/hostsetup_board.cc" 's/hostcfg_available() \&\& hostcfg_is_new() \&\& /hostcfg_available() \&\& /'
 echo "run_hostcfg: ok"

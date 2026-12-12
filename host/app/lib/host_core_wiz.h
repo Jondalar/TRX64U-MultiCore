@@ -26,7 +26,6 @@ void hc_wiz_close(void);                   // ... and freed here
 bool hc_wiz_is_open(void);
 uint32_t hc_wiz_rev(void);                 // moves with every change of what the page shows
 void hc_wiz_key(int act);                  // HCA_WIZ_NEXT (RETURN), HCA_WIZ_BACK (LEFT), HCA_BACK (ESC ends), the cursor and page intents
-int hc_wiz_page(int *total);               // the page in view (1..total)
 
 #define HC_WIZ_ROWS 12                     // the most a page shows (720p: 11 under a text of two lines); each is 8 LVGL objects of the panel
 enum { HCW_PIC_NONE = 0, HCW_PIC_OK, HCW_PIC_BAD };
@@ -45,14 +44,15 @@ struct HcWizView {
     HcWizRow row[HC_WIZ_ROWS];
     int first, total;                      // the list's window: its first row, the rows the list has
     bool cursor;                           // the page has a cursor (ROMs, the picture's choices)
-    char foot1[CM_MISS + 16];              // the ROM step: what the selected core misses; the folder step: the cores without folders
+    char foot1[CM_MISS + 16];              // the ROM step: what the selected core misses; the folder step: the cores without folders (both within foot_chars)
     uint8_t foot1_tone;
     char foot2[CM_PATH + 16];              // the ROM step: its roms/ folder
     char note[160];                        // what the step before did, or why the built-in flow runs
     uint8_t note_tone;
     char keys[200];                        // the legend of the page
 };
-// What the page shows now; `rows`: the list rows the panel holds (the window follows the cursor).
-void hc_wiz_view(HcWizView *v, int rows);
+// What the page shows now; `rows`: the list rows the panel holds (the window follows the cursor); `foot_chars`: about how many characters the two lines of
+// foot1 hold (0: no limit) - what is listed there is cut to it with "and N more" or "(or N other names)", so the screen's clip at two lines cuts nothing named.
+void hc_wiz_view(HcWizView *v, int rows, int foot_chars);
 
 #endif

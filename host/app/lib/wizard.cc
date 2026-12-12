@@ -11,8 +11,6 @@ static const char g_default_flow[] =
 #include "wizflow_default.inc"
     ;
 
-const char *wz_flow_default_text(void) { return g_default_flow; }
-
 // ---- the flow ------------------------------------------------------------------------------------------------------------------------
 namespace {
 
@@ -157,12 +155,31 @@ bool read_value(Reader &r, const char **pp, char *buf, int cap, int *lines)
     return true;
 }
 
+// Review S5: a value as the page shows it (escapes undone, the array's strings joined by '\n'): at most WZ_LINES lines of at most WZ_LINE characters each.
+bool fits_page(const char *v)
+{
+    int lines = 1, col = 0;
+    for (; *v; v++) {
+        if (*v == '\n') {
+            lines++;
+            col = 0;
+        } else if (++col > WZ_LINE) {
+            return false;
+        }
+    }
+    return lines <= WZ_LINES;
+}
+
 }  // namespace
 
 bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen)
 {
     memset(out, 0, sizeof(*out));
     why[0] = 0;
+    if (len >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF) {
+        text += 3;                                              // a UTF-8 byte order mark (an editor's): not part of the first line
+        len -= 3;
+    }
     Reader r = { text, text + len, 1, why, whylen, out };
     WzStep *cur = 0;
     static char val[WZ_LINES * (WZ_LINE + 1) + 1];
@@ -225,6 +242,10 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
                          : !strcmp(key, "value") ? &cur->value : !strcmp(key, "yes") ? &cur->yes : !strcmp(key, "no") ? &cur->no : 0;
         if (!strcmp(key, "type")) {
             static const char *const types[] = { "info", "picture", "folders", "roms" };
+            if (cur->type != 0xFF) {
+                ok = r.fail("a second type in this step");
+                break;
+            }
             for (int t = 0; t < 4; t++) {
                 if (!strcmp(val, types[t])) {
                     cur->type = (uint8_t)t;
@@ -236,8 +257,12 @@ bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen
                 ok = r.fail(m);
             }
         } else if (dst) {
-            if (dst != &cur->text && (lines != 1 || strlen(val) > WZ_LINE)) {
+            if (dst != &cur->text && (lines != 1 || strlen(val) > WZ_LINE || strchr(val, '\n'))) {
                 ok = r.fail("this key takes one string of one line");
+            } else if (dst == &cur->text && !fits_page(val)) {
+                char m[80];
+                snprintf(m, sizeof(m), "more text than a page holds (%d lines of %d characters)", WZ_LINES, WZ_LINE);
+                ok = r.fail(m);
             } else if (!(*dst = keep(r, val))) {
                 ok = r.fail("the file holds more text than the host keeps");
             }
@@ -273,6 +298,30 @@ void wz_flow_default(WzFlow *out)
 {
     char why[96];
     wz_flow_parse(g_default_flow, (int)strlen(g_default_flow), out, why, sizeof(why));
+}
+
+int wz_flow_read(int (*load)(char *buf, int cap), WzFlow *out, char *why, int whylen)
+{
+    memset(out, 0, sizeof(*out));
+    why[0] = 0;
+    if (!load) {
+        return WZF_NONE;
+    }
+    char *text = (char *)malloc(WZ_FLOW_MAX + 1);             // one byte more than a file may have: a longer file shows as longer, not as cut
+    if (!text) {
+        snprintf(why, whylen, "no memory to read it");
+        return WZF_NOMEM;
+    }
+    int n = load(text, WZ_FLOW_MAX + 1);
+    int r = WZF_NONE;
+    if (n > WZ_FLOW_MAX) {
+        snprintf(why, whylen, "longer than %d bytes", WZ_FLOW_MAX);
+        r = WZF_BROKEN;
+    } else if (n >= 0) {
+        r = wz_flow_parse(text, n, out, why, whylen) ? WZF_FILE : WZF_BROKEN;
+    }
+    free(text);
+    return r;
 }
 
 // ---- a core's .cfg -------------------------------------------------------------------------------------------------------------------
@@ -334,88 +383,7 @@ bool is_item(const char *t, int a, int b, const char *key, int *vstart)
     return cfgfile_label_equal(k, key);
 }
 
-struct Out {
-    char *o;
-    int cap, n;
-    bool ok;
-    void add(const char *s, int l)
-    {
-        if (!ok || n + l >= cap) {
-            ok = false;
-            return;
-        }
-        memcpy(o + n, s, (size_t)l);
-        n += l;
-        o[n] = 0;
-    }
-    void adds(const char *s) { add(s, (int)strlen(s)); }
-};
-
 }  // namespace
-
-int wz_cfg_set(const char *in, int n, char *out, int cap, const char *store, const char *key, const char *value)
-{
-    Out o = { out, cap, 0, cap > 0 };
-    if (cap > 0) {
-        out[0] = 0;
-    }
-    char item[256];
-    int il = snprintf(item, sizeof(item), "%s=%s\n", key, value);
-    if (il <= 0 || il >= (int)sizeof(item)) {
-        return -1;
-    }
-    // where the section is, the item in it (its first line), and the byte after the section's last line that is not blank (the item goes there)
-    bool in_store = false, found = false;
-    int ia = -1, inext = -1, ins = -1;
-    int at = 0, b, next;
-    while (line_at(in, n, at, &b, &next)) {
-        bool any;
-        bool sec = is_section(in, at, b, store, &any);
-        if (any) {
-            in_store = sec && !found;                              // the first section of that name is the one the core reads into
-            found = found || sec;
-        }
-        bool blank = true;
-        for (int i = at; i < b; i++) {
-            blank = blank && (in[i] == ' ' || in[i] == '\t' || in[i] == '\r');
-        }
-        int vs;
-        if (in_store && !any && ia < 0 && is_item(in, at, b, key, &vs)) {
-            ia = at;
-            inext = next;
-        }
-        if (in_store && !blank) {
-            ins = next;
-        }
-        at = next;
-    }
-    if (ia >= 0) {
-        o.add(in, ia);
-        o.adds(item);
-        o.add(in + inext, n - inext);
-    } else if (found) {
-        o.add(in, ins);
-        if (ins > 0 && in[ins - 1] != '\n') {
-            o.add("\n", 1);                                        // the section's last line ended the file without a newline
-        }
-        o.adds(item);
-        o.add(in + ins, n - ins);
-    } else {
-        o.add(in, n);
-        if (n > 0 && in[n - 1] != '\n') {
-            o.add("\n", 1);
-        }
-        if (n > 0) {
-            o.add("\n", 1);
-        }
-        char head[100];
-        snprintf(head, sizeof(head), "[%s]\n", store);
-        o.adds(head);
-        o.adds(item);
-        o.add("\n", 1);                                            // a section is closed with a blank line (cfgfile_end)
-    }
-    return o.ok ? o.n : -1;
-}
 
 bool wz_cfg_get(const char *in, int n, const char *store, const char *key, char *out, int cap)
 {
@@ -537,8 +505,15 @@ bool wz_folder_make(FoFs &fs, const char *cor_path, char *failed, int fcap)
 // ---- the cores -----------------------------------------------------------------------------------------------------------------------------
 int wz_cores(CmFs &fs, WzCore *out, int max, int *found)
 {
-    static CmEntry media[8], ents[CM_DIR];
     int n = 0, total = 0;
+    CmEntry *media = (CmEntry *)malloc(sizeof(CmEntry) * (8 + CM_DIR));   // review S3: only for this call (about 19 KB as a static)
+    CmEntry *ents = media + 8;
+    if (found) {
+        *found = 0;
+    }
+    if (!media) {
+        return 0;
+    }
     int nm = fs.list("/", media, 8);
     for (int i = 0; i < nm; i++) {
         if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
@@ -560,6 +535,7 @@ int wz_cores(CmFs &fs, WzCore *out, int max, int *found)
             }
         }
     }
+    free(media);
     if (found) {
         *found = total;
     }

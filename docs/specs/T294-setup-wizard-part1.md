@@ -45,8 +45,10 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1 | First start (no mark in `host.cfg`): the direct phase does not start the auto core, the menu comes up with page 1 of the wizard, and the mark is written | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store of `hostsetup_board.cc`: due on a new file, marked, not due at the next start); menusim `--first-start` picture of page 1 |
-| S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input with the mark: DB_START) |
+| S1 | P1 | First start of a new installation (no `host.cfg` yet, D9): the mark is written before the decision; when it landed the direct phase does not start the auto core, the menu comes up with page 1 of the wizard | `test_directboot` (DB_SETUP case); `test_hostcfg` (the `[Setup]` store of `hostsetup_board.cc`: due on a new file, marked, not due at the next start); menusim `--first-start` picture of page 1 |
+| S2 | P1 | Every later start (mark written): the boot behaviour decides as before, no wizard | `test_directboot` (the same input not due: DB_START) |
+| S14 | P1 | D9: an update of an installed host (its `host.cfg` is there, with or without `[Setup]`): not due, the boot behaviour decides, the file is not written by asking | `test_hostcfg` (a `host.cfg` of 0.3.1 without `[Setup]`: not due, no write); control `d9_update_due` (`run_hostcfg.sh`) |
+| S15 | P1 | Review S1: a new installation whose `host.cfg` cannot be written: the mark does not land, the auto core starts as the boot behaviour says, at every power-on | `test_hostcfg` (the mark returns false at two starts); control `s1_write_fail_lands` |
 | S3 | P1 | F8 > Setup starts the wizard at page 1 at any time; the mark is not touched | menusim: F8, the Setup row, RETURN (picture) |
 | S4 | P7 | RETURN goes on, LEFT goes back (not on page 1), ESC ends on any page; RETURN on the last page ends; the foot says "ESC ends - F8 > Setup starts it again" | menusim key walk (dump lines and pictures) |
 | S5 | P2 | The built-in flow is the six steps of D4; `/Flash/trx/wizardFlow.toml` replaces it; a file that does not parse runs the built-in flow and page 1 says so | `test_wizard` (parser: default, override, broken file with its line) |
@@ -57,6 +59,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 | S10 | P6 | The welcome, menu-and-configs and done pages show the TOML's text; the done page says F8 > Setup | menusim pictures |
 | S12 | P3 | D8: a core with its own saved `System Mode` `PAL` and a persisted mount, started from the boot menu's fallback row: it runs with the host's `PAL-60` and no medium; its `.cfg` is byte for byte what it was | `test_hostlayer` (`settings_start(SS_FALLBACK)`, the function `run.cc` calls, over a saved PAL and a mount; a change in the run; no write) |
 | S13 | P3 | D8: the next normal start of that core has its saved `PAL` and its mount again | `test_hostlayer` (`settings_start(SS_NORMAL)` after it) |
+| S16 | P3 | Review B1: in the fallback start the person sets `System Mode` and saves on purpose: the `.cfg` holds the new value and every other saved value, pad map and mount | `test_hostlayer` (fallback, set, save, normal start); control `set_fallback_wipe` |
 | S11 | P7 | Every page at 480p and 720p: nothing cut at the right, the foot readable | menusim pictures at both modes |
 
 ## §3 Decision
@@ -99,6 +102,9 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   `[Video] System`; no core name). The core application's host layer (`HostCfgLayer`, `settings.h`, passed at both `Settings` of `run.cc`) reads
   `/Flash/trx/host.cfg` once: the item of the core's own section when the file has one, else the mapped host item. RETURN on yes sets the item
   through `hs_item_set` (the ConfigStore by its labels, `hostsetup_board.cc`), and the host's picture reads its default again.
+  Consequence, kept on purpose (Alex, 2026-12-12, through the coordinator, on review S2: no change of the mapping): all four labels map, so an existing
+  `host.cfg` with `[Video] System=NTSC 60 Hz` makes the C128 and the C64 with SuperCPU NTSC machines after the update, unless they have a `System Mode` of
+  their own - in Alex's model the host's value is the cores' default.
 - **D8 (Alex, 2026-12-12, through the coordinator): the fallback config of every core.** Alex (translated): "For that, the fallback config in the
   boot menu for every core. Then the core must start with host defaults and without media." The remedy for the D7 limit. The coordinator's
   reading: the existing row "Boot safe graphics mode" of the boot menu's config overlay (RIGHT; `host/app/lib/host_core_cfgov.cc:545`, T224,
@@ -117,6 +123,17 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   mounts and every other line of the shadow as it was (`Settings::build`, `Settings::on_shadow`), so the save keeps the core's other saved values and
   media; a `.cfg` that could not be read at the start is not written (`write_cfg`). The generic core menu has no row that calls `settings.save`: the save
   is reached through the core's service (`POST /v1/ops/settings.save`) or an application.
+- **D9 (Alex, 2026-12-12, through the coordinator): the wizard comes by itself only after a new installation.** Alex (translated): "The wizard does not
+  come after an update at all. Only on a new installation or when I start it explicitly from the F8 menu." This refines D6: the first start of a host
+  installed over a stock firmware shows it once; an update of an installed MultiCore host never does (0.3.2 built first showed it once on an update from
+  0.3.1, whose `host.cfg` has no `[Setup]`). The signal (read 2026-12-12): `host.cfg` did not exist when this boot read it - `hostcfg_is_new()`
+  (`coreapp/src/hostcfg.cc`, `is_new`, set in `ensure_loaded` when the io answers -1), and the board's io answers -1 only for "no file"
+  (`coreapp/src/hostcfg_io.cc:15-16`; a disk that says otherwise is -2, `hostcfg_available` false). The installer writes `/Flash/boot.cfg` (and its
+  `.bak`) and nothing in `/Flash/trx` (`vendor/gideon/software/application/update_u2p/update_trx.cc:1781` `write_boot_cfg`, the only `/Flash` write
+  of the setup, `:2002`), so nothing makes the file before the host's first start; every host since T163 makes `host.cfg` at its first start and an
+  update keeps it. `hs_wizard_due()` = readable, new and no mark (`host/app/lib/hostsetup_board.cc`). Known limits: a host.cfg left by an earlier
+  installation (the way back to a stock firmware keeps `/Flash/trx`) makes a reinstall "not new"; an update from a host before T163 (no `host.cfg`)
+  shows the wizard once. The S1 fix stays: DB_SETUP only when the mark landed.
 - **Folder step (decided while designing, no question: it changes nothing a person keeps).** The installer makes every core's folder with
   `roms/`, `saves/` and `configs/` since T240 P3; the step shows that layout for one core, says what goes where, and makes the folders of a
   core that has none yet (added by hand after the install), as `make_core_folder()` does: what exists stays.
@@ -126,23 +143,26 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 - **The flow file.** The built-in flow is `host/app/wizardFlow.toml`, compiled into the host application as text
   (`host/app/lib/wizflow_default.inc`, made by `tools/gen_wizflow.py`; `test_wizard` fails when the two differ). A file
   `/Flash/trx/wizardFlow.toml` replaces it; it lives where the host keeps its own files (`host.cfg`, `boot.state`, `txp.cfg`, `ui.token`
-  are all in `/Flash/trx`) and is read at every open, so an edit takes effect at the next F8 > Setup. No file: the built-in flow. A file that
-  does not parse (a line the reader does not take, a `type` it does not know, no step, more than 12 steps, a text longer than the page holds):
+  are all in `/Flash/trx`) and is read at every open, so an edit takes effect at the next F8 > Setup (`wz_flow_read`: at most 8192 bytes, read with one
+  byte more so that a longer file is refused, not cut). No file: the built-in flow. A file that does not parse (a line the reader does not take, a
+  `type` it does not know, a second `type` in a step, no step, more than 12 steps, a text longer than the page holds - 12 lines of 120 characters after
+  its escapes, a `\n` starts a line - or a line break in a one-line key):
   the built-in flow runs, the console prints `[host] wizardFlow.toml line N: <why>; the built-in steps run`, and page 1's note says so.
   The reader takes a subset of TOML: `[[step]]` tables, `key = "string"`, `key = ["line", ...]` (one line per string, over several lines),
-  comments; keys it does not know are skipped. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; the picture step
+  comments; keys it does not know are skipped, a UTF-8 byte order mark too. Step keys: `type` (`info`, `picture`, `folders`, `roms`), `title`, `text`; the picture step
   also `setting`, `value`, `yes`, `no` - the setting's name and value come from the file, not from the code (D3).
 - **The mark.** `host.cfg`, its own section `[Setup]` with the item `Wizard` = `Not shown` / `Shown`: a ConfigStore of the host
   (`hostsetup_board.cc`, store id 0x48535402, as `[Video]` in `hostvideo_board.cc`). hostcfg.cc writes the section like every other store.
-  A `host.cfg` without the section (a new file, or one of a host before 0.3.2) reads `Not shown`: a host updated to 0.3.2 shows the wizard
-  once too - it had none at its very first start. The mark is written when the wizard opens by itself, so ESC, the last page and a power cycle
-  all end it for good; F8 > Setup does not read or write it.
+  Due only when `host.cfg` did not exist at this boot (D9; an update keeps the file, with or without the section). The mark is written in the direct
+  phase before the decision (`hostui.cc` `direct_phase`: `hs_wizard_due() && hs_wizard_mark()`; `hs_wizard_mark` and `hostcfg_save` say whether the
+  write landed, review S1), so ESC, the last page and a power cycle all end it for good; a mark that did not land takes no first start, else a
+  `host.cfg` that cannot be written would bring the wizard instead of the auto core at every power-on. F8 > Setup does not read or write it.
 - **The first start.** (The coordinator, 2026-12-12: DB_SETUP follows from D6 - the first start shows the menu with the wizard instead of the auto
-  core, once; a held key or a core's return marker still win.) `directboot_decide` gets `setup_due` (no mark) and a new reason DB_SETUP after `boot=menu` and before the entry rules:
+  core, once; a held key or a core's return marker still win.) `directboot_decide` gets `setup_due` (due under D9 and the mark landed) and a new reason DB_SETUP after `boot=menu` and before the entry rules:
   the menu comes up instead of the auto core (after an install: the backup of the old firmware). A held key or a core's return marker still
   win (they bring the menu anyway). The next start decides as before. The wizard opens over the menu's first frame (the main loop, once) whenever
-  the menu comes up without the mark (boot behaviour `Menu` too), not after the recovery program's start. A `host.cfg` that cannot be read
-  (`hostcfg_available`) is never "due": its mark could not be written, the wizard would come at every start.
+  the mark was due and landed in the direct phase, whatever brought the menu up (boot behaviour `Menu` too), not after the recovery program's start. A
+  `host.cfg` that cannot be read (`hostcfg_available`) is never "due": its mark could not be written, the wizard would come at every start.
 - **F8 > Setup.** A row `Setup` (value `start`) between `Cores and ROMs` and `Bug report`, declared as `settings.setup` / `set.setup_open`
   like the Cores and ROMs row, so the service reaches it too. RETURN or RIGHT opens page 1.
 - **Pages and keys.** One overlay panel (a dimmer over the page, a panel in it; the key bar under it shows the wizard's keys), drawn through
@@ -154,23 +174,25 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 - **Picture step.** Shown when the EDID was read and names no 50 Hz row (`hv_state()`: `have_edid` and none of rows 0-2 of `mask`).
   Otherwise it is skipped: a screen that names a 50 Hz mode needs nothing, and without an EDID the host cannot tell (T288 §1). The page lists
   every `.cor` whose description record (record 6, data sections) has a choice setting `setting` with the value `value` (both from the flow
-  file), with the value in force for it. Two choices, UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the
-  host's `setting` = `value`; no changes nothing.
+  file), by the core's name, with the value in force for it; a list longer than the page ends with `and N more cores with <setting>`. Two choices,
+  UP/DOWN: `yes` (the cursor starts there) and `no`. Under D7, RETURN on yes sets the host's `setting` = `value`; no changes nothing.
 - **What the code did before D7 (read 2026-12-12).** `run.cc` created the settings with no host layer (`FlashLayer *flash = 0`), so no core read a
   host value; "Reset to host defaults" (`Settings::reset_to_host`) removed the `.cfg` and left the record's default in force. The one host value a
   core read was the picture (`picture.cc` `read_host_choice`, `[Video] Mode`). D7 above adds the layer; "Reset to host defaults" now ends at the
   host's value.
 - **Folder step.** The layout of one core folder, with the first core found as the example (`<core>` when there is none): `<name>.cor`,
   `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`, and the TOML's text says what goes where. The page names the cores whose folder
-  or one of its three sub-folders is missing. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
+  or one of its three sub-folders is missing, as many as the two foot lines hold, then `and N more`. RETURN makes them with the paths of `corefolder_dir` / `corefolder_sub` (`coreapp/src/corefolder.cc`,
   the layout the core application uses) through the host's file layer (`FoFs::make_dir`: what exists stays) and goes on; a folder that cannot
   be made is named in the next page's note.
 - **ROM step.** `cm_rom_list` (coremaint.cc): the cores of `cm_scan` without its orphans and its hashing - every `.cor` in `cores/` of every
   medium but the flash, its ROM rows from record 6 (`CmFs::core_roms`) or else the compiled table, the files in `<name>/roms/`, and per core
   need/have and the missing rows with all their names. One row per core: a pictogram (green: nothing missing, red: the count of missing
-  files), the `.cor` file and the core's name; muted `no folder` when it has none. The foot: `Missing: <role>: a, b or c` for the selected row
-  and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and ROMs page (ESC stops it; the page then
-  says the scan stopped).
+  files; the boot menu's pictogram colours), the core's name and its `.cor` path (`/SD/cores/<file>`); `, no folder` and the name muted when it has
+  none. The foot: `Missing: <role>: <first name>` for every missing row of the selected core, then (review S4) a row with all its names (`a, b or c`)
+  and `(+N more names)` after a row that shows one, while the text stays in the two lines of the foot (`cm_miss_text`, a budget the screen measures,
+  `wz_foot_chars`; the label is cut at two lines), and `Folder: /SD/cores/<name>/roms/`. The scan shows its progress through the hook of the Cores and
+  ROMs page (ESC stops it; the note then says `Stopped with ESC: n of m cores are listed.`).
 - **The fallback start (D8), as the code was before it (read 2026-12-12).** The host hands the safe flag over (`host_core.cc:690`, the start file /
   hand-over page); the core application sees it at `run.cc:709` (and again after the merge, `run.cc:818`) and calls `picture_safe`
   (`picture.cc`, after `read_host_choice`): `Settings::override_value` for Picture (0, "Default from Host"), Scale (Integer) and Smoothing
@@ -181,8 +203,8 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   default is Fit on the VIC path (`picture_extend`), so the Integer override of `picture_safe` stays. Built as D8 above records.
 - **Generic.** No core name in code; the setting and its value are the flow file's, the ROM rows and the setting each `.cor`'s record (D24).
 - **RAM.** Nothing big is static: the wizard's state (`WizMem`: the flow, the cores, the picture step's and the ROM step's lists) is one block
-  of the heap from `hc_wiz_open` to `hc_wiz_close`; the flow file's text (8 KB), the `.cfg` read buffer (16 KB) and the page's view are
-  allocated only while they are used. The figures are in §5.
+  of the heap from `hc_wiz_open` to `hc_wiz_close`; the flow file's text (8 KB), the listing of `wz_cores` (19 KB, review S3), the `.cfg` read
+  buffer (16 KB) and the page's view are allocated only while they are used. The figures are in §5.
 
 ## §4 Deliberately out
 
@@ -236,3 +258,34 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
     `Pad 2 map=xyz` / `Persist medium mounts=Off` / `Pad 1 map=abc` / `Mount Drive A=/SD/games/disk.d64`; a mount set and removed in the run is gone,
     one it never touched stays. Control `set_fallback_wipe` (the shadow pass of `build` off): `fails as it must (7 check(s) red)`. Manual 3.2.5 and
     4.11.5 say that the change needs a save and where the save is.
+  - S1, a mark that could not be written left the first start due at every power-on: `hostcfg_save` and `hs_wizard_mark` return whether the write
+    landed; `direct_phase` writes the mark before the decision and takes DB_SETUP only when it landed (§3 The mark). D9 (§3): due only when `host.cfg`
+    did not exist at this boot. `run_hostcfg.sh`: `51 checks, 0 failed` (`T294 D9 [Setup]: an update (host.cfg of 0.3.1, no [Setup]): not due`,
+    `T294 S1 [Setup]: a new host.cfg that cannot be written: the mark reports it did not land, at every start`), every control red as it must, the two
+    new ones `s1_write_fail_lands` (2 checks red) and `d9_update_due` (1 check red); `directboot: ok`.
+  - S2, Alex's answer: no change of the mapping; recorded in D7 as a consequence, manual 8.4.1.
+  - S3, `wz_cores` held its listing (8 + 256 `CmEntry` of 72 bytes, about 19 KB) as statics: on the heap for the call now.
+  - S4, the ROM foot was cut and wrapped over the folder line: `CmRomCore::missing` holds the missing rows structured (role, count, names; every
+    role and first name first), `cm_miss_text` makes the foot within the characters two lines hold (`wz_foot_chars`), the label is cut at two lines;
+    the folder foot lists while it fits, then `and N more`. `test_wizard` (the PET's record): `pet missing (158 characters): BASIC:
+    basic-4.901465-23-20-21.bin; Editor: edit-4-40-n-60Hz.901499-01.bin; KERNAL: kernal-4.901465-22.bin; Characters: characters.901640-01.bin`,
+    at 186 characters with `(+6 more names)` and `(+8 more names)`; `test_wizard: PASS (0 failed)`. Menusim pictures (tree `_wiz`): the ROM page with
+    the PET at 480p and 720p (two lines, the folder line free), the folder step with 17 cores without folders at both (`... neogeo.cor and 6 more`
+    at 720p, `... cpc.cor and 10 more` at 480p), the picture page at both, figure 3-2 made again.
+  - S5, the flow reader let text through that does not fit a page: the joined text after its escapes is held to 12 lines of 120 characters, a
+    one-line key takes no `\n`. `test_wizard` cases: 13 lines by escapes refused at line 4, 121 characters refused, exactly 12 lines taken, a title
+    and a `yes` with `\n` refused.
+  - S6, the documents: manual 11.14.2 and 11.20.2 (`System Mode` default: the host's `System`, else PAL), 8-1's alt text (11 rows; the picture still
+    shows ten: an emulator picture is due), 2.6.2, 3.2.1, 3.2.4, 4.7.1 rule 6 (D9); TODO's T294 cell.
+  - Nits: the per-core `.cfg` writer `wz_cfg_set` and its test removed, the comments of `wizard.h` say what the file does; `hc_wiz_page`,
+    `wz_flow_default_text` and `HostCfgLayer::forget` removed; the list rows show the core's name, then its path with a leading slash (picture and
+    ROM page); a ROM scan stopped with ESC says `Stopped with ESC: n of m cores are listed.` (`cm_rom_list` counts the cores before it reads); the
+    picture list ends with `and N more cores with <setting>` when it is longer than the page; the flow file is read through `wz_flow_read`, so 8192
+    bytes are taken and 8193 refused (`test_wizard`); a UTF-8 byte order mark is skipped; a second `type` in a step is an error; the ROM page's `OK`
+    badge is the boot menu's pictogram green `PIC_GREEN` (0x35C25F, `hostui.cc`), a missing count its `PIC_RED`.
+  - RAM, corrected: heap while the wizard is open, `WizMem` about 39.7 KB (the picture list 7.6 KB with the core's name, 48 bytes a core);
+    transient: `wz_cores`' listing about 19 KB at the open (S3: it was static and not counted), the flow file's text 8 KB at the open. The core
+    application: a fallback start holds the `.cfg`'s text on the heap (its size, at most 16 KB) for the run; `Settings` grows by about 24 bytes.
+  - Also run once: `test_hostcore: 1505 passed, 0 failed`; `pages_lint: 9 overlay panels, all page changes through TrxPage`; `check_d24`,
+    `check_controls`, `check_todo`: ok; the render bench `render bench: 2700 checks, 0 failed`, its flash controls red as they must (rc 0).
+  - Not run: the RISC-V build of these fixes, `tools/dev.sh`, ue2emu, the board, the whole suites.

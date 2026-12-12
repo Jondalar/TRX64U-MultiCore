@@ -1,5 +1,6 @@
-// The setup wizard's pure parts (T294): the flow file (D3), the edit of one item in a core's .cfg (D2), the core folders (folder step). No LVGL, no
-// FreeRTOS: the files come through FoFs (fileops.h), the cores through CmFs (coremaint.h). host_core_wiz.cc runs the pages; tests/hostapp/test_wizard.cc runs this.
+// The setup wizard's pure parts (T294): the flow file (D3), one item read from a core's .cfg (the picture step's value in force), the core folders (folder
+// step), the cores of every medium. No LVGL, no FreeRTOS: the files come through FoFs (fileops.h), the cores through CmFs (coremaint.h). host_core_wiz.cc runs
+// the pages; tests/hostapp/test_wizard.cc runs this.
 #ifndef HOST_WIZARD_H
 #define HOST_WIZARD_H
 
@@ -9,7 +10,7 @@
 
 // ---- the flow (D3, D4) -------------------------------------------------------------------------------------------------------------------
 #define WZ_FLOW_PATH "/Flash/trx/wizardFlow.toml"   // replaces the built-in flow when it is there (the host's own folder, beside host.cfg)
-#define WZ_FLOW_MAX 8192                            // the file is read whole; a longer one does not parse
+#define WZ_FLOW_MAX 8192                            // the file is read whole (8192 bytes at most); a longer one does not parse
 #define WZ_STEPS 12
 #define WZ_LINES 12                                 // the text lines of one page
 #define WZ_LINE 120                                 // the characters of one line
@@ -33,16 +34,18 @@ struct WzFlow {
 };
 
 // Reads a flow: [[step]] tables with type, title, text (an array of strings, a line each) and the picture step's setting, value, yes, no. Keys it does not know are
-// skipped. False and why ("line 7: type \"x\" is not a step") when the file does not parse or a step is incomplete; *out is then empty.
+// skipped; a UTF-8 byte order mark is skipped. text holds at most WZ_LINES lines of WZ_LINE characters (a "\n" escape starts a line too); every other key one
+// string of one line; a step one type. False and why ("line 7: type \"x\" is not a step") when the file does not parse or a step is incomplete; *out is then empty.
 bool wz_flow_parse(const char *text, int len, WzFlow *out, char *why, int whylen);
 // The built-in flow (host/app/wizardFlow.toml, compiled in as wizflow_default.inc).
 void wz_flow_default(WzFlow *out);
-const char *wz_flow_default_text(void);
+// The flow file through `load` (WZ_FLOW_PATH: its length, -1 when there is none; at most cap bytes): WZF_FILE its steps are in *out; WZF_NONE no file; WZF_BROKEN
+// it does not parse or is longer than WZ_FLOW_MAX (why says so); WZF_NOMEM no buffer to read it. Not WZF_FILE: *out is empty, the caller runs the built-in flow.
+// The read buffer exists only for the call.
+enum { WZF_NONE = 0, WZF_FILE, WZF_BROKEN, WZF_NOMEM };
+int wz_flow_read(int (*load)(char *buf, int cap), WzFlow *out, char *why, int whylen);
 
-// ---- a core's .cfg (D2) --------------------------------------------------------------------------------------------------------------------
-// The .cfg text `in` with `key=value` in the section [store]: the item replaced when the section has it, else added at the section's end; the section added at the
-// end when the file has none. Every other line stays as it is. Returns the new length in out (at most cap - 1, out ends in 0), -1 when it does not fit.
-int wz_cfg_set(const char *in, int n, char *out, int cap, const char *store, const char *key, const char *value);
+// ---- a core's .cfg (the picture step reads the value in force; the wizard never writes a core's .cfg, D7) -------------------------------------------
 // The value of `key` in [store] of the text (keys and stores compared as the core's reader does: case-blind, outer spaces ignored). False when it is not there.
 bool wz_cfg_get(const char *in, int n, const char *store, const char *key, char *out, int cap);
 
@@ -63,7 +66,8 @@ struct WzCore {
     char medium[12];                                // "SD"
     char file[56];                                  // "c128.cor"
 };
-// The .cor files of every medium's cores/ folder but the flash's, in listing order; at most max. *found (when given): how many there are.
+// The .cor files of every medium's cores/ folder but the flash's, in listing order; at most max. *found (when given): how many there are. The listing buffer is
+// on the heap for the call (0 cores when it cannot be had).
 int wz_cores(CmFs &fs, WzCore *out, int max, int *found);
 // "/<medium>/cores/<file>"
 void wz_core_path(const WzCore &c, char *out, int cap);
