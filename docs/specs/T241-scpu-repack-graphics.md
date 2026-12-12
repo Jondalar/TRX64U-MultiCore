@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): D6 fixes merged 12-12 (#329, 0.3.2); board scpu5 d (all 44, any 40) and scpu6 bigr open
+Open (one line, as in the TODO table): D6 fixes merged (#329); board 12-12: Metal Dust, Boom intro and game OK; scpu5 d/scpu6 bigr not measurable (suite lost)
 
 ---
 
@@ -821,3 +821,5 @@ Open.
   Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
 - **2026-12-12, merged into integration (#329)** for 0.3.2. Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
 - **2026-12-12, the T241.1 suite is lost.** The programs that measured #135 (scpu1-scpu6 and the REST driver `tests/c64scpu/rest.py`, 2026-11-21) were never committed: not in this repository, not on Gitea (`t241-rmw`, `refs/backup/t241-bench`), not on the board (only `/SD/t241/meas.prg`, the S4 program of `tests/scpu_meas/`). The D6 fixes cannot be measured on the board as scpu5 d and scpu6 bigr; Metal Dust, Boom and the demos of #108 are the check that nothing broke. Alex (translated): "Always persist test programs!"
+- **2026-12-12, board check of the D6 fixes** (`/SD/cores/c64scpu.cor`, sha256 `850a2fe1063313dc...`, the integration build of `b8640ba4e`): Alex
+  (translated): "Metal Dust is all OK, the Boom intro of the cracker group too, the game too." No regression of the IRQ and cache changes seen.
