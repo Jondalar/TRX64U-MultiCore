@@ -13,7 +13,7 @@ for debugging."
 **Depends on:** T182 (the core), T208 (mirror queue, BA write hold), T217 (the PRG start bench `cores/c64scpu/sim/run_prgrun.sh`).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): D6 fixes built on t241-135-analysis (IRQ gate, NMI kept, bigr prefetch); pipeline build and board scpu5/scpu6 open
+Open (one line, as in the TODO table): D6 fixes, run 48947692799 green (7 sims, WNS +0.052 ns); board scpu5 d (44/40) and scpu6 bigr open
 
 ---
 
@@ -815,3 +815,7 @@ Open.
     23 writes in 23 PHI2 cycles`, `mdust| hudx ok   DDR2 copy: 0 wrong in the DDR2 at the end`.
   - Not run: the board (scpu5, scpu6), the Vivado build (the pipeline after the push), `run_irqmir.sh` (it drives no NMI), the control builds
     of `run_irq.sh` and `run_mdust.sh`, `tb_scpu_cache.v -DSCPU_MUT_NOINVDEFER`, the other c64scpu benches, lint, `tools/dev.sh`.
+
+- **2026-12-12, run 48947692799 (`5dc07b3cd`, "[sims]"), green.** Sims: `c64scpu_base`, `c64scpu_emu`, `c64scpu_irq`, `c64scpu_map`, `c64scpu_mdust`,
+  `c64scpu_mirror`, `c64scpu_speed`: all `PASS`. Vivado (builder, `build_mono_c64scpu/timing.rpt`, `utilization.rpt`): WNS 0.052 ns, WHS 0.019 ns;
+  Slice LUTs 24165 of 32600 (74.13 %), Slice Registers 24577 (37.69 %). Open: the board, scpu5 d (all 44, any 40) and scpu6 bigr.
