@@ -596,6 +596,14 @@ t_test_coremaint() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_coremaint t_test_coremaint
+# T294: the setup wizard's pure parts (flow file, .cfg item, folders, the cores) and its ROM list, over a RAM disk; the built-in flow is host/app/wizardFlow.toml
+t_test_wizard() {
+  python3 "$ROOT/tools/gen_wizflow.py" --check || return 1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
+    "$HB/corefolder.cc" "$HB/cfgfile.cc" "${CMX[@]}" 2>&1
+  "$T/test_wizard" "$T/cmrec/c128.bin"
+}
+cc_block test_wizard t_test_wizard
 _cm_control() {   # name, sed expression
   local name="$1" expr="$2"
   mkdir -p "$T/cm_$name"

@@ -143,7 +143,7 @@ const char *hc_wifi_net_set_name(int i);          // the label of a row of the W
 void hc_wifi_op_poll(void);                       // the action that was under way has ended: its result is the page's note
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
-enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_COUNT };   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
+enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COUNT };   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_SLOTS SK_COUNT
 int hc_set_kinds(int *k);                         // the kinds on the page now, in order
 const char *hc_set_name(int kind);                // the label of a row (the declaration's)

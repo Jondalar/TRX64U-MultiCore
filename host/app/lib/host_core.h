@@ -34,6 +34,7 @@ enum HcCtx {
     HCX_COLORS,            // the colour test
     HCX_CFG,               // T198: the config overlay over F1 or F3
     HCX_FIND,              // T192.4: the search overlay is open: it owns every key (no global keys, like HCX_PICTURE)
+    HCX_WIZARD,            // T294: the setup wizard is open: it owns every key (no global keys); the picture question still comes first
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
     HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
@@ -61,7 +62,8 @@ enum HcCtx {
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
     X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
-    X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close")
+    X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
+    X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back")
 
 enum HcAct {
 #define HC_X(e, n) HCA_##e,

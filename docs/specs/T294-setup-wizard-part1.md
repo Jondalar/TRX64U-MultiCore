@@ -182,4 +182,23 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
 
 ## §5 Building
 
-(empty)
+- **2026-12-12, first agent (hand-over at the context limit; branch `t294-wizard`, not pushed).** Built:
+  - The flow: `host/app/wizardFlow.toml` (D4's six steps and their texts), `tools/gen_wizflow.py` -> `host/app/lib/wizflow_default.inc`,
+    the reader `wz_flow_parse` / `wz_flow_default` (`host/app/lib/wizard.cc`).
+  - `wz_cfg_set` / `wz_cfg_get` (one item in a section of a `.cfg` text; kept for D7's host half), `wz_cfg_read`, the folders
+    (`wz_folder_missing`, `wz_folder_make` on `corefolder_dir` / `corefolder_sub`), `wz_cores`.
+  - `coremaint.cc`: `cm_rom_list` (the ROM step's scan: every accepted name of a missing row, `CM_MISS` 240 bytes per core),
+    `cm_setting_from_record`, `CmFs::core_setting` (board: `HostCm` in `hostfs.cc` reads record 6 for it and for `core_roms`).
+  - The model `host/app/lib/host_core_wiz.cc` (pages, keys, the view struct the screen draws), context `HCX_WIZARD` with `wizard.next` /
+    `wizard.back` in the key map, routing in `host_core_ui.cc`, the F8 row `Setup` (`SK_SETUP`, `settings.setup` / `set.setup_open`),
+    the golden row in `tests/hostapp/render/golden/hostrows.txt`, the sources in `host/app/sdk.toml` and `tests/hostapp/srclist.sh`.
+  - The picture step's RETURN on yes writes nothing (D7's two halves are open, §3).
+  - Measured: `test_wizard` (tests/hostapp/run.sh block, run once by hand with the same command line):
+    `c128 missing: C128 system ROM image: boot0.rom, c128.rom, c128-system.rom or c128_system.rom` / `test_wizard: PASS (0 failed)`.
+    The menu simulator builds and links with the change (`tools/menusim/run.sh --host --mode 720p --keys F8,...`).
+- **Not built yet (the next agent):** the overlay panel in `hostui.cc` (`wz_root` through `TrxPage` / `trx_page_hide`, drawn on
+  `hc_wiz_rev()`, the key bar, the scan's progress note), the wizard environment (`hc_wiz_env`: `hostfs_cm`, `hostfs_fo`, `WZ_FLOW_PATH`
+  through `hostfs_load`), the first start (the `[Setup]` store in `hostsetup_board.cc`, `directboot_decide` DB_SETUP, the open over the
+  menu's first frame, the rig's stub and `--first-start`), `BenchCm::core_roms` / `core_setting` in `tests/hostapp/host_rig.h`, menusim
+  `--edid`, the `_wiz` tree in `mktree.py`, the pictures, the manual chapter, the D7 / D8 core halves (after the go). Until the panel is in,
+  F8 > Setup opens a wizard that is not drawn (ESC ends it).

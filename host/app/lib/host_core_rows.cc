@@ -902,7 +902,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 const char *hc_set_name(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup" };
     return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", id[kind]) : "";
 }
 
@@ -920,6 +920,7 @@ int hc_set_kinds(int *k)
     k[n++] = SK_FTP;
     k[n++] = SK_ESP;
     k[n++] = SK_CORES;
+    k[n++] = SK_SETUP;                           // T294 D6
     k[n++] = SK_REPORT;
     return n;
 }
@@ -997,6 +998,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         snprintf(v, sizeof(v), "open");
         help = "Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.";
         break;
+    case SK_SETUP:
+        name = hc_set_name(SK_SETUP);
+        snprintf(v, sizeof(v), "start");
+        help = "The setup wizard of the first start: the picture, the core folders, the ROMs of each core, the boot menu and the configs. RETURN starts it; ESC ends it on any page.";
+        break;
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
@@ -1017,7 +1023,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

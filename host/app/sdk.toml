@@ -12,8 +12,8 @@ blobs = ["recovery_slot.app"]
 
 [[library]]
 name = "bootmenu"
-sources = ["blingled.cc", "cfwicon.cc", "coreboot.cc", "directboot.cc", "discover.cc", "host_core.cc", "host_core_cfgov.cc", "host_core_flow.cc", "host_core_model.cc", "host_core_nav.cc", "host_core_rows.cc", "host_core_txp.cc", "host_core_txp_io.cc", "host_core_txp_page.cc", "host_core_ui.cc", "hostui.cc", "menukeys.cc", "menurows.cc", "menusnap.cc", "ovtext.cc", "srcverify.cc", "startcheck.cc", "startfile.cc", "txp.cc"]
-headers = ["blingled.h", "cfw_icons.h", "cfwicon.h", "coreboot.h", "directboot.h", "discover.h", "drawgate.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_txp.h", "host_core_ui.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h", "txp.h"]
+sources = ["blingled.cc", "cfwicon.cc", "coreboot.cc", "directboot.cc", "discover.cc", "host_core.cc", "host_core_cfgov.cc", "host_core_flow.cc", "host_core_model.cc", "host_core_nav.cc", "host_core_rows.cc", "host_core_txp.cc", "host_core_txp_io.cc", "host_core_txp_page.cc", "host_core_ui.cc", "host_core_wiz.cc", "hostui.cc", "menukeys.cc", "menurows.cc", "menusnap.cc", "ovtext.cc", "srcverify.cc", "startcheck.cc", "startfile.cc", "txp.cc", "wizard.cc"]
+headers = ["blingled.h", "cfw_icons.h", "cfwicon.h", "coreboot.h", "directboot.h", "discover.h", "drawgate.h", "host_core.h", "host_core_cfgov.h", "host_core_flow.h", "host_core_model.h", "host_core_nav.h", "host_core_rows.h", "host_core_txp.h", "host_core_ui.h", "host_core_wiz.h", "hostui.h", "menukeys.h", "menurows.h", "menusnap.h", "ovtext.h", "srcverify.h", "startcheck.h", "startfile.h", "txp.h", "wizard.h", "wizflow_default.inc"]
 
 [[library]]
 name = "esp32"
