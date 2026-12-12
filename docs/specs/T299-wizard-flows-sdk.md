@@ -407,6 +407,8 @@ panel and backdrop stay for the panel pages.
   be rewritten for it (S31).
 - **D6 (Alex, 2026-12-12): RETURN in a coach step is always next.** Asked (§6 Q3): RETURN always goes to the next step (RETURN on a marked boot-menu row
   starts no core), or the view's RETURN acts and another key (SPACE) goes on? Alex: always next (the UX proposal (a)).
+- **D7 (Alex, 2026-12-12): the first-start run plays all three tours.** Asked (§6 Q4): all three in the order folders, ROMs, menu; only the menu
+  tour (the other two from F8 > Setup); or none (all from F8 > Setup)? Alex: all three.
 
 ## §4 Deliberately out
 
@@ -438,7 +440,7 @@ One question per line; each has its options. UX proposal marked where there is o
   row on the Done page that puts the old value back; (c) no, the tour only marks and the person presses RETURN. UX proposal: (a).
 - **Q3** (answered: D6) RETURN in a coach step: (a) always next, never the view's RETURN (a person who presses RETURN on a boot-menu row does not start the core); (b) the view's
   RETURN acts and another key (SPACE) goes on. UX proposal: (a), as every wizard page.
-- **Q4** Which tours does the first-start run play? (a) All three, in the order folders, ROMs, menu; (b) only the menu tour, the other two from F8 > Setup; (c) none, all
+- **Q4** (answered: D7) Which tours does the first-start run play? (a) All three, in the order folders, ROMs, menu; (b) only the menu tour, the other two from F8 > Setup; (c) none, all
   from F8 > Setup.
 - **Q5** What does F8 > Setup become? (a) One row `Setup` that runs everything (today, T294 D18); (b) a pick list: `Setup` and one row per tour (R10: one row per
   action); (c) one row each in F8 for the tours.
