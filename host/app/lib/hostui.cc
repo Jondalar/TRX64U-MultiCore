@@ -3235,13 +3235,18 @@ static void start_screen_update(bool force)
         return;
     }
     // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
-    if (st_step < STEPS && (strcmp(st_msg, st_shown_msg) || st_shown_step != st_step)) {
-        set_txt(st_text, st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step]));
-        snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
-    }
+    const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
     if (st_shown_step != st_step) {
+        TrxPage page(st_root, st_bar);       // a new step changes the line and the hint together: one redraw of the panel (its bar row stays as it is), not label by label
+        if (line) {
+            set_txt(st_text, line);
+            snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
+        }
         set_txt(st_hint, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");
         st_shown_step = st_step;
+    } else if (line && strcmp(st_msg, st_shown_msg)) {
+        set_txt(st_text, line);              // only the line changes within a step: one label, no page change
+        snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
     }
     if (st_shown_pct != st_pct && st_step < STEPS) {
         char sp[8];

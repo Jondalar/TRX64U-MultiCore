@@ -262,6 +262,11 @@ Host units, each built with the compile line of `tests/hostapp/run.sh` and run o
 - **L5 known limit:** every start of an own core erases the guard's sector (0x21F000) once, because the hand-over page carries the arming time (Q3), so the record differs; `fw_write_faststart` erases the sector and writes the guard record back. A power loss between the erase and that write leaves "Guard: no record" in the host menu (the board still boots: the boot ROM does not need the guard record). The record could be left unwritten when only the time differs, but then the core's clock would be that of an earlier arming (minutes to days stale) and Q3 breaks, so it is kept.
 - **Units, what they do not prove:** `test_legacystamp` reads the order of the staging from `legacy.cc` (text positions), `test_legacyhave` proves the decision over a fake flash and that `lh_decide` has no SD source at all. Nothing runs `legacy_stage` against a fake SD source that counts reads (it needs the board's file system, DDR2 and flash classes; a fake of them is a contortion), so "1b reads no core data from the SD card, 1a reads each part once" is proven by the code structure and the board's start-log lines (S1/S2 board steps), not by a counting unit.
 
+- **Pipeline run 48909608414 (2026-12-12), red:** `tests/hostapp/pages_lint.sh` failed with `FAIL pages_lint: start_screen_update does not open a TrxPage` (T167 5.9): the D12
+  rewrite had dropped the `TrxPage` scope of a step change. A step change (line and hint together) opens `TrxPage page(st_root, st_bar)` again; a new message within a step
+  changes the one label, and a percent tick only the bar and its number, without a page change (the `TrxPage` rule in `trxview.h`). After the fix: `pages_lint: 8 overlay panels,
+  all page changes through TrxPage`, `test_hostui_start` 17 checks, 0 failed. Every other apptests group of that run passed (coreapp, loader, uicore, view).
+
 ### 5.1 Read from the code (2026-12-11, no comment quoted as evidence)
 - The decision to trust the stamp is `direct && stamp_matches` (`legacy_stage`); `hc_start_sequence` passes `!e.verify` as `direct`, so a menu entry (hashed when added) is trusted;
   the video's 13 s after "1.2.1 itself" are therefore not a stamp miss but what runs behind it: the bitstream file read back against the stamp CRC, then the application
