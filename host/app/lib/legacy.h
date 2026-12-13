@@ -24,6 +24,7 @@ struct LegacyPlan {
     bool in_flash;             // T297 1b: the core was in the flash already: nothing was read from the SD card or written
     bool app_in_ram;           // the application is staged in DDR2 for legacy_jump (1a); false in 1b: legacy_restage_app stages it when the hand-over from here is needed
     bool verify;               // the file was never hashed (legacy_stage's verify): legacy_restage_app checks the application against its SHA-256 too
+    bool app_sd;               // T297 D16: an own core whose application is started from the SD card: only the bitstream is in the flash, no one-shot record
     uint32_t ms_check;         // 1b: the stamp, the lengths and the clusters of both files
     uint32_t ms_read;          // 1a: the parts read from the SD card (once)
     uint32_t ms_bit, ms_app;   // 1a: each file written to the flash drive
@@ -41,7 +42,9 @@ struct LegacyPlan {
 // menu): a .cor is then checked against the SHA-256 of its manifest while it is read (before the header patch). Otherwise nothing is hashed; a .cfw has no hash and is never checked.
 // patch (T271): the path of a .txp; its application is staged instead of the entry's own (the entry still brings the bitstream and the address map). The SHA-256 of the
 // patch's application (from its manifest) is part of the stamp's identity; a copy checks the patch's application against it (a .txp is offered from its folder unregistered too).
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0);
+// app_sd (T297 D16, [Start] Core program = SD card): for an own large .cor (not a stock firmware, no patch) only the bitstream is written and stamped (app_sd in the plan);
+// the start then hands over from here with the application read from the SD card.
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0, bool app_sd = false);
 
 // T297 D5: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and has to hand over from here. The same patch as legacy_stage got.
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch = 0);

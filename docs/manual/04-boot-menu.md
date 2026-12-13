@@ -153,7 +153,7 @@ to stop. A stop works until the handover. The host does not hand over after a st
 4.5.5 If a step fails, the screen shows the reason and `Any key returns to the menu.` For an entry that was refused while the host
 read the file (missing, changed, damaged), the text adds `Press R on the entry in the menu to check it again.`
 
-4.5.6 A full firmware (and a large `.cor`) starts by a power cycle: the host arms a one-shot record and the board starts the
+4.5.6 A full firmware (and a large `.cor` of our own with `Core program` = `Flash`, 8.2.6) starts by a power cycle: the host arms a one-shot record and the board starts the
 core from the flash drive without the host application. The boot ROM does not apply `Protect Flash from updates` to a core
 started this way. Only when the power cycle cannot be done and the host hands over by itself, the host protects the first 4 MiB of
 the flash first when the setting is on (8.5). If the protection does not take, the start is refused and the text reads `the
@@ -185,7 +185,7 @@ flash could not be protected (...); nothing was started`.
 | 11 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
 | 12 | None of the above | The core starts at once, with its patch if its config is one |
 
-`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle in both (T290, T297); a core that loads through the ICAP starts without it.
+`Auto` starts the auto entry with its auto config. `Last` starts the core that was started last with the config it had then (`No config` too). A full firmware (a `.cfw` or a `.cor` made from one) starts through the ESP32 power cycle in both (T290, T297), a large `.cor` of our own only with `Core program` = `Flash` (8.2.6); a core that loads through the ICAP starts without it.
 
 4.7.2 The menu shows a note for the rules 1 and 7 to 10. Under `Last` the notes of the rules 8 to 10 begin with `Last core:` instead of `Auto core:`:
 

@@ -2,7 +2,7 @@
 
 ## 8.1 General
 
-8.1.1 The Settings page sets the boot behaviour, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
+8.1.1 The Settings page sets the boot behaviour, where a large core's program comes from, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
 .cfw/.ue2 for ESP32` and `Cores and ROMs`, starts the setup wizard and writes the bug report.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
@@ -18,7 +18,7 @@ The host applies every change at once. The note shows the result in the place of
 | **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
 | **V** | Open the Picture page (4.4.3) |
 
-![The Settings page: 11 rows, the help text of the selected row at the bottom](img/host-settings.png)
+![The Settings page: 12 rows, the help text of the selected row at the bottom](img/host-settings.png)
 
 *Figure 8-1. F8 Settings with the first row, `Boot behaviour`, selected. The help text of the row stands under the list. The row `Protect Flash from updates` exists only in a build with the flash lock.*
 
@@ -27,6 +27,7 @@ The host applies every change at once. The note shows the result in the place of
 | Row | Values | Default | Effect |
 |---|---|---|---|
 | `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
+| `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - only the bitstream goes into the flash` or `Core program: Flash - the program goes into the flash too` | `SD card` | 8.2.6 |
 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
@@ -38,7 +39,7 @@ The host applies every change at once. The note shows the result in the place of
 | `Setup` | `open` | none | 8.11 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
-8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
@@ -56,7 +57,9 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.4 The note reads `Auto: the auto core starts at power-on`, `Last: the core started last starts at power-on` or `Menu: the boot menu comes up at power-on`.
 
-8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297).
+8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is, with no note. A full firmware (a `.cfw` or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297); a large `.cor` of our own does so only with `Core program` = `Flash` (8.2.6).
+
+8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `SD card`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 about 13 s faster than with `Flash`); every start reads its program from the SD card and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
 
 8.2.6 The REST service has one field for the setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 

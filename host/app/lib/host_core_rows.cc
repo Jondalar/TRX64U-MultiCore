@@ -22,6 +22,7 @@
 #include <strings.h>
 #include <stdarg.h>
 #include "host_core_cm.h"
+#include "hostsetup.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F5 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -902,7 +903,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 const char *hc_set_name(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp" };
     return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", id[kind]) : "";
 }
 
@@ -910,6 +911,7 @@ int hc_set_kinds(int *k)
 {
     int n = 0;
     k[n++] = SK_BOOT;
+    k[n++] = SK_COREAPP;                         // T297 D16: how a large core starts, beside how the board starts
     k[n++] = SK_HDMI;
     k[n++] = SK_AV;
     k[n++] = SK_AVCOL;
@@ -940,6 +942,12 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = cfg.boot == BOOT_AUTO ? "Auto: the auto core starts at power-on, with its auto config. C= or fire on port 1 at power-on shows the menu."
              : cfg.boot == BOOT_LAST ? "Last: the core that was started last starts at power-on, with the config it had. C= or fire on port 1 at power-on shows the menu."
                                      : "Menu: the boot menu comes up at power-on. Nothing starts until you choose.";
+        break;
+    case SK_COREAPP:
+        name = hc_set_name(SK_COREAPP);
+        snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "SD card");
+        help = hs_app_flash() ? "Flash: a large core's program goes into the flash too (its first start takes longer) and every start goes through a power cycle. The original Commodore firmware always starts this way."
+                              : "SD card: the first start of a large core writes only its bitstream to the flash; its program is read from the SD card at every start. The original Commodore firmware always starts from the flash.";
         break;
     case SK_HDMI: {
         name = hc_set_name(SK_HDMI);
@@ -1023,7 +1031,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

@@ -3,10 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max, const char *patch_sha)
+int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max, const char *patch_sha, bool bit_only)
 {
     int n;
-    if (ci.from_cor) {
+    if (ci.from_cor && bit_only) {
+        n = snprintf(out, max, "cor4b|%s|%u|%s\n", ci.id, (unsigned)ci.bit_len, ci.bit_sha);
+    } else if (ci.from_cor) {
         // T290: a vendor firmware's copy is patched (cor4); an own core's copy is not (cor4o).
         // The application's SHA-256 is part of the identity: a .cor with a new application and the same bitstream (every promote, every core-app-only change) is another core.
         n = snprintf(out, max, "%s|%s|%u|%s|%s\n", cfw_vendor(ci) ? "cor4" : "cor4o", ci.id, (unsigned)ci.bit_len, ci.bit_sha, ci.app_sha);
@@ -95,7 +97,7 @@ LhResult lh_decide(const LhIo &io, const char *ident, uint32_t bit_len, uint32_t
         return LH_STAMP_OTHER;
     }
     LhResult r = file_place(io, 0, bit_len, &f.bit_addr);
-    if (r == LH_HAVE) {
+    if (r == LH_HAVE && stage_len) {                           // T297 D16: stage_len 0, the application is not in the flash
         r = file_place(io, 1, stage_len, &f.app_addr);
     }
     if (out) {

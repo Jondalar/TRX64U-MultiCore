@@ -336,7 +336,7 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
     printf("[host] legacy: bitstream file at 0x%x, application file at 0x%x, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->app_addr, (unsigned)p->ms_total);
 }
 
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
     guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
     g_fast_dropped = false;
@@ -417,22 +417,27 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             fmtime = 0;
         }
     }
+    // T297 D16: an own large core whose application comes from the SD card ([Start] Core program = SD card): only the bitstream goes into the flash, the stamp names
+    // the bitstream alone ("app len 0"), and the start hands over from here. A stock firmware and a patch (a stock firmware's) always take the flash way (T290).
+    p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;
+    const uint32_t flash_app_len = p->app_sd ? 0 : p->stage_len;
     char ident[300];
-    bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL) > 0;
+    bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL, p->app_sd) > 0;
 
     // T297 D14: the stamp decides, for every start. When it names this core (the identity, the application's length) and both files have the stamp's lengths and each lie in one run
     // of clusters, the core is in the flash: nothing is read from the SD card but the file's header and manifest (above), nothing is compared, nothing is written.
     if (have_ident) {
         uint32_t t1 = core_cycles();
         LhFound fnd;
-        LhResult lr = legacy_flash_have(fv, geo, ident, ci.bit_len, p->stage_len, &fnd);
+        LhResult lr = legacy_flash_have(fv, geo, ident, ci.bit_len, flash_app_len, &fnd);
         if (lr == LH_HAVE) {
             p->in_flash = true;
             p->app_in_ram = false;
             p->flash_addr = fnd.bit_addr;
             p->app_addr = fnd.app_addr;
             p->ms_check = ms_since(t1);
-            printf("[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
+            printf(p->app_sd ? "[host] legacy: bitstream in flash (stamp, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
+                             : "[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
             report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
             report(cb, ctx, STEP_DECOUPLE, 100);
             report(cb, ctx, STEP_ICAP, 100);
@@ -488,7 +493,10 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         { LEGACY_APP_FILE, LEGACY_APP_PATH, "Copying core to flash: application", "flash drive fragmented: the application file does not lie in one run of clusters. Free space on the flash drive",
           img, p->stage_len, &p->app_addr, &p->ms_app },
     };
-    for (int k = 0; k < 2; k++) {
+    if (p->app_sd) {
+        FileManager :: getFileManager()->delete_file(LEGACY_APP_PATH);   // D16: an application file of the flash way names nothing now; its clusters go back to the drive
+    }
+    for (int k = 0; k < (p->app_sd ? 1 : 2); k++) {               // T297 D16: the application stays in DDR2 only
         Part &pt = parts[k];
         uint32_t t3 = core_cycles();
         if (!write_file(geo, pt.name, pt.path, true, pt.data, pt.len, pt.msg, why, cb, ctx)) {
@@ -508,7 +516,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     // the stamp is the last write: both files are there, written from what was read from the SD card
     if (have_ident) {
         char line[512];
-        int n = lh_stamp_build(ident, p->stage_len, line, sizeof(line));
+        int n = lh_stamp_build(ident, flash_app_len, line, sizeof(line));
         if (n > 0) {
             printf(stamp_write(line, n) ? "[host] legacy: stamp written\n" : "[host] legacy: the stamp could not be written (the next start copies again)\n");
         }

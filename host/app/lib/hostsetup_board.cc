@@ -53,6 +53,44 @@ InitFunction init_hostsetupcfg("Host setup state", [](void *, void *) { hostSetu
 bool hs_wizard_due(void) { return hostSetupConfig.due(); }
 bool hs_wizard_mark(void) { return hostSetupConfig.mark(); }
 
+// T297 D16: [Start] Core program (hostsetup.h hs_app_flash): "SD card" (the default, also a host.cfg without [Start]) or "Flash".
+#define CFG_START_APP 0x01
+enum { APP_SD = 0, APP_FLASH };
+static const char *app_items[] = { "SD card", "Flash" };
+
+static struct t_cfg_definition start_config[] = {
+    { CFG_START_APP, CFG_TYPE_ENUM, "Core program", "%s", app_items, APP_SD, APP_FLASH, APP_SD },
+    { CFG_TYPE_END,  CFG_TYPE_END,  "",             "",   NULL,      0,      0,         0 }
+};
+
+class HostStartConfig : ConfigurableObject {
+public:
+    void init()
+    {
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535403, "Start", start_config, this);
+        cfg->set_effectuated();
+    }
+    bool flash() { return cfg && cfg->get_value(CFG_START_APP) == APP_FLASH; }
+    bool set(bool flash)
+    {
+        if (!cfg) {
+            return false;
+        }
+        cfg->set_value(CFG_START_APP, flash ? APP_FLASH : APP_SD);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        }
+        return ok;
+    }
+};
+
+static HostStartConfig hostStartConfig;
+InitFunction init_hoststartcfg("Host start setting", [](void *, void *) { hostStartConfig.init(); }, NULL, NULL, 21);
+
+bool hs_app_flash(void) { return hostStartConfig.flash(); }
+bool hs_app_flash_set(bool flash) { return hostStartConfig.set(flash); }
+
 static ConfigItem *choice(const char *section, const char *item, ConfigStore **store)
 {
     ConfigStore *s = ConfigManager :: getConfigManager()->find_store(section);

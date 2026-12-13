@@ -32,6 +32,19 @@ int main(int argc, char **argv)
     CHECK(legacy_stamp_text(ci, 0, t, sizeof(t), "ff00") > 0 && !strcmp(t, "cor4|amiga|1234|abcd|a1\npatch|ff00\n"));
     CHECK(legacy_stamp_text(ci, 0, t, 10) == -1);
     ci.cor_origin = COR_ORIGIN_TRX;
+    // T297 D16 (S10): the application from the SD card: the identity names the bitstream alone, so a new application with the same bitstream is the same flash content
+    CHECK(legacy_stamp_text(ci, 0, t, sizeof(t), 0, true) > 0 && !strcmp(t, "cor4b|amiga|1234|abcd\n"));
+    {
+        char t2[256];
+        snprintf(ci.app_sha, sizeof(ci.app_sha), "a2");
+        CHECK(legacy_stamp_text(ci, 0, t2, sizeof(t2), 0, true) > 0 && !strcmp(t, t2));
+        CHECK(legacy_stamp_text(ci, 0, t2, sizeof(t2)) > 0 && strcmp(t, t2) != 0);              // and differs from the identity of the same core with its application in the flash
+        snprintf(ci.app_sha, sizeof(ci.app_sha), "a1");
+        char st[300];
+        int sn = lh_stamp_build(t, 0, st, sizeof(st));
+        uint32_t al = 7;
+        CHECK(sn > 0 && !strcmp(st, "cor4b|amiga|1234|abcd\napp len 0\n") && lh_stamp_parse(st, (uint32_t)sn, t, &al) && al == 0);
+    }
     // the stamp files of the older versions, byte for byte as they were written, are not what a start wants
     legacy_stamp_text(ci, 0, t, sizeof(t));
     const char *old_cor[] = { "cor|amiga|1234|abcd\n", "cor2|amiga|1234|abcd\n", "cor3|amiga|1234|abcd\n" };
