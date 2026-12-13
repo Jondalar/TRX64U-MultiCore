@@ -397,7 +397,7 @@ bool MenuCtl::is_browser() const
 bool MenuCtl::is_home() const
 {
     const MenuTab &tb = cur();
-    return tb.home;
+    return tb.home && !pick_;                                       // T307: a pick screen opened from Home (Load config...) is a list page with its window, not Home's panel
 }
 
 // What is in a media slot, null when it is empty: a state with no text is an empty slot as one with none is (the session line reads it so too)

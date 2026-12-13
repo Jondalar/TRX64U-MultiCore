@@ -134,3 +134,10 @@ A render test that asserts R1 and R2 (selection inside the view, no overlapping 
 - Review the pillarbox of 720p (canvas 1:1 centred in 1280x720) as the output frame mode, not as a host layout finding.
 - Only the editor (F5) and the browser (F3) rows are one line since T209; the boot menu (F1) keeps its logo rows (T209 D6) and the benches search the frame for the logo again.
 
+
+## 9. Learnings 2026-12-13 (T307, #307)
+
+- A list can scroll right and still not be drawn by its list code: a pick opened from Home was drawn by Home's panel (`ui_home`, every row, no window) because
+  `is_home()` read the tab's flag under the pick. For R1 ask which renderer draws the screen, not only which window function the list has.
+- The menu simulator has no core folder (`cfg_path` empty): "Load config..." answers "no folder"; pictures of the configs pick come from the render case
+  (`cores/amiga1200/app/tests/render.h` `t307_load_config`).
