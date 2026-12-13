@@ -493,6 +493,7 @@ int g_rig_setup_occ = 1;                                 // T299: the occasion -
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }
 bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
+bool hs_wizard_mark_update(void) { g_rig_setup_due = true; g_rig_setup_occ = 2; return true; }      // T299 D15: the .txu install's mark
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {
     if (strcasecmp(section, "Video") || strcasecmp(item, "System")) return false;

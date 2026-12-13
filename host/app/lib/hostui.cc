@@ -3282,11 +3282,16 @@ static lv_obj_t *co_status(void)
     return nv.view == V_MENU ? m_note : nv.view == V_EDIT ? e_note : nv.view == V_BROWSE ? b_note : 0;
 }
 
-// The visible rows of the page as rectangles, their names, and the selected one (-1 none). At most `max`.
+// The visible rows of the page as rectangles, their names, and the selected one (-1 none). At most `max`. co_cmi[k]: the line of Cores and ROMs that row k is (-1 none),
+// whose other cells (ROMs, saves, missing) a `row:$missing` anchor reads too
+static int co_cmi[24];
 static int co_rows(TRect *r, const char **name, int max, int *sel)
 {
     int n = 0;
     *sel = -1;
+    for (int k = 0; k < 24; k++) {
+        co_cmi[k] = -1;
+    }
     if (nv.view == V_MENU || nv.view == V_EDIT) {
         Row *rows = nv.view == V_MENU ? mrow : erow;
         for (int i = 0; i < MROWS_MAX && n < max; i++) {
@@ -3331,6 +3336,9 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
             if (co_rect(cm_row[i], &t) && lv_label_get_text(cm_row[i])[0]) {
                 r[n] = { t.x, t.y, CW, t.h };
                 name[n] = lv_label_get_text(cm_row[i]);
+                if (n < 24) {
+                    co_cmi[n] = i;
+                }
                 n++;
             }
         }
@@ -3433,7 +3441,11 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             return true;
         }
         for (int i = 0; i < n; i++) {
-            if (!strcmp(name, "$missing") ? strstr(names[i], "missing") != 0 : co_name_is(names[i], name)) {
+            bool miss = strstr(names[i], "missing") != 0;
+            for (int k = 0; !miss && i < 24 && co_cmi[i] >= 0 && k < 3; k++) {
+                miss = strstr(lv_label_get_text(cm_cell[co_cmi[i]][k]), "missing") != 0;    // the line's last cell names what it misses
+            }
+            if (!strcmp(name, "$missing") ? miss : co_name_is(names[i], name)) {
                 *out = rows[i];
                 return true;
             }
@@ -4378,6 +4390,7 @@ static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
+static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
 
 // T271 D2, D8, D16: the question before a start with a patch. True: go on (no question due, or yes). Y remembers the pair (patch, module version); N remembers nothing.
 static bool confirm_patch_esp(const char *file)
@@ -4413,7 +4426,7 @@ static const HcFlowEnv flow_env = { fe_draw, fe_getch_nowait, fe_getch, fe_idle,
 #else
                                     0,
 #endif
-                                    fe_note, fe_refused, fe_write_failed, fe_log, fe_now, fe_flash, fe_bit_buf, fe_app_buf, fe_open, fe_list, fe_power_cycle, 0 };
+                                    fe_note, fe_refused, fe_write_failed, fe_log, fe_now, fe_flash, fe_bit_buf, fe_app_buf, fe_open, fe_list, fe_power_cycle, 0, fe_updated };
 static const HcFlowEnv &flow_env_ref(void) { return flow_env; }
 
 // ---- the WiFi page's actions and modals: the screen's side (host_core_flow_wifi.cc runs them) ----

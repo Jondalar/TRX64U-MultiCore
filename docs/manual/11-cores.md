@@ -17,7 +17,7 @@ still while the menu is open (the top bar says `FROZEN`).
 | **F3** | Library | The file browser. **RETURN** on a file opens the sheet of what to do with it (11.1.5) |
 | **F5** | The machine (the area carries the short name of the core: `ATARI`, `A1200`, `C64`) | Tab 1: the settings of the machine (named after the core), then the tabs `Video`, `Audio`, `Input` (11.1.10) |
 | **F7** | App | One page, `Settings`: the headings `Storage` and `Menu` with the generic rows (11.1.10), `Hotkeys` (a row that opens the page of 11.1.14), and, where the core has apps, the heading `Apps` |
-| **F8** | System | One tab with the headings `Actions` (`Restart core`, in a partial core `Reload core`; `Return to host menu`, 11.1.4), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
+| **F8** | System | One tab with the headings `Actions` (`Restart core`, in a partial core `Reload core`; `Return to host menu`, 11.1.4), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`, and `Menu tour` in a core that has a tour, 11.1.18), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
 
 TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). A tab is picked with the number keys **1** to **8**, or with the cursor keys and **RETURN**. There are no areas F2, F4 and F6. Where a core declares tasks (reset, eject, create a blank disk, map buttons), they stand where they belong: the resets and the tasks of no slot on Home, the tasks of a medium on the page of its slot, and the tasks that are settings of the machine (`Map buttons`, 11.1.12) in the tabs of F5.
 
@@ -101,6 +101,26 @@ The USB driver has one key map (the US layout): the key labelled **+** on a Germ
 11.1.16 **Drives of the C64 family.** The VIC-20, the C264, the C128 and the C64 with SuperCPU have drive A as a 1541 (the C128 and the SuperCPU also a 1581) on the IEC bus, with the same rows: `Drive` (`Disabled`, `Enabled`; default `Enabled`), `Drive Bus ID` (8 to 11; default 8), `Extra RAM` (`Disabled`, `Enabled`; default `Disabled`), `Disk swap delay` (100 ms to 1000 ms; default 100 ms). A disk image has the actions `Mount Disk`, `Mount Disk Read Only`, `Mount Disk Unlinked`, `Run Disk`, `Browse Disk` (a `.prg` inside a `.d64` or `.d81`: `Mount & Run`, `Real Run`); `.g64` has the first four. A `.rom` has `Set as 1541 ROM`. **RETURN** on the row `Drive 8:` of Home opens the page of the drive; the row is named after the setting `Drive Bus ID`, so it reads `Drive 9:` once the ID is 9. After a mount from the Library the status line names the drive, as `Mount Disk to Drive 9: game.d64` (a core whose action already names the drive, as `Mount D1:`, says it once). Empty it lists `Mount from Library...`, `Create blank D64`, `Create blank G64` (and `Create blank D81` in the C128 and the SuperCPU); with a disk in it, `Eject`, `Replace from Library...`, `Swap disk`, `Reset drive`, `Unlink disk`, `Save Disk as D64`, `Save Disk as G64`. The rows that make or save a file ask a name. The 1541 ROM (`1541.rom`, 16,384 or 32,768 bytes, 12.2.7) is optional: without it the machine runs without a drive.
 
 11.1.17 **Search.** **C=** + **SPACE** (a USB keyboard: **WIN** / **CMD** + **SPACE**) opens the search over any page of the menu. It finds the pages, the settings and the actions of the open core by the names the menu shows, and the place of each (`F5 A1200 > Video`, `F8 System`; the tab's name is left out when it is the area's); it finds no file. Type to search; **UP**, **DOWN**, **+**, **-**, **PAGE DOWN** and **PAGE UP** move through the hits (8 rows, `n of m` in the footer), **DEL** takes a letter back, **ESC**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** close it (**CRSR LEFT** does nothing). **RETURN** shows the page of the hit with the row selected; a setting stays selected for you to change, an action then runs as **RETURN** on its row does (its question, its lock, its Save rule). A row that is shown but cannot be used now is dimmed with its reason and **RETURN** does nothing. While the search is open it owns every key; it opens only from a page of the menu, not in a text field, a file picker, a running job or an application's screens.
+
+11.1.18 **Menu tour.** A core can have a tour of its menu: the file `tours/menu.toml` in its own folder (`/SD/cores/<name>/tours/menu.toml`) or in its
+`.cor`; a copy in the folder is read first. The tour plays by itself at the first start of the core (there is no `<name>.cfg` yet): the menu opens, the
+tour plays, and the settings file is written, so the next start shows no tour. F8 > `Support` > `Menu tour` plays it again; the row is there only in a
+core that has a tour. A small panel lies over the page with the title of the tour, the position (`2/8`) and the text; a frame marks the element the
+step talks about (a row, a tab, an area of the rail, the title, the status line). An element that is not on the page now is not marked; the panel
+stands in the middle and says `(not on this page now)`. The page under the panel is live: in a step that waits for a key, that key acts for real.
+The footer names the keys of the step, for example `UP/DOWN select    RIGHT change    RETURN skip    LEFT back    <- ends`.
+
+| Key | Action |
+|---|---|
+| **RETURN** | Next step; in a step that waits for a key: skip it, nothing is done. Never the page's own RETURN |
+| **LEFT** | Previous step; the page it needs comes up again |
+| **<-** (Esc), **RUN/STOP** | End the tour. Closing the menu ends it too |
+| The key the step waits for | Acts on the page (an area key, a tab key, **RIGHT** on a setting); the tour goes on when it did something |
+| **UP**, **DOWN** where the step lets them through | Move the cursor of the page |
+| Any other key | Nothing; the panel says which key to press |
+
+A tour can wait for no key that starts an action, the machine or a file. A file that cannot be played (too long, a step type the core does not play)
+plays nothing; the status line says why. The file format is in the SDK (`api.md` 9.9).
 
 ## 11.2 TRX64 (C64)
 

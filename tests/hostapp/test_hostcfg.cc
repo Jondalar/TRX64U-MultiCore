@@ -3,6 +3,7 @@
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
 #include "hostsetup.h"
+#include "cfgfile.h"
 #include "init_function.h"
 #include "filemanager.h"
 #include <stdio.h>
@@ -260,6 +261,46 @@ int main()
         CHECK(!hs_wizard_due() && hs_wizard_occasion() == 0 && has("Wizard=none"));
         drop_host_stores(cm);
         printf("T299 S2 [Setup]: Wizard=update: due (the update occasion), marked none, not due at the next start\n");
+    }
+    // T299 D15: the updater's step after an update of an installed host (update_trx.cc mark_update_occasion: cfgfile_set on the host.cfg it read; its copy of
+    // cfgfile.cc is this file): Wizard=update, every other line kept; the host's next start has the update occasion due, its direct phase marks none before the
+    // update flow plays, the start after that has nothing due. A host.cfg of 0.3.2 (its wizard marked none) and one of 0.3.1 (no [Setup]).
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        const char *before[2] = { "[Video]\nSystem=PAL 50 Hz\n\n[Setup]\nWizard=none\n\n[Start]\nCore program=Flash\n", "[Video]\nSystem=PAL 50 Hz\n" };
+        for (int k = 0; k < 2; k++) {
+            set_file(before[k]);
+            CHECK(cfgfile_set(file, &flen, HOSTCFG_MAX, "Setup", "Wizard", "update"));
+            CHECK(has("[Setup]\nWizard=update\n") && !has("Wizard=none") && has("[Video]\nSystem=PAL 50 Hz\n") && (k == 1 || has("[Start]\nCore program=Flash\n")));
+            read_err = 0;
+            hostcfg_install(&memio);                                     // the first start after the update
+            InitFunction::executeAll();
+            CHECK(hs_wizard_due() && hs_wizard_occasion() == 2);
+            CHECK(hs_wizard_mark());                                     // the direct phase, before the update flow plays (S2)
+            drop_host_stores(cm);
+            hostcfg_install(&memio);                                     // the start after it
+            InitFunction::executeAll();
+            CHECK(!hs_wizard_due() && has("Wizard=none"));
+            drop_host_stores(cm);
+            printf("T299 D15 updater: %s: Wizard=update set, due once (the update occasion), then none\n", k ? "host.cfg of 0.3.1 (no [Setup])" : "host.cfg of 0.3.2");
+        }
+        // the host's own .txu install (host_core_flow.cc, env.updated = hs_wizard_mark_update) on a running host whose wizard was marked none
+        set_file("[Video]\nSystem=PAL 50 Hz\n\n[Setup]\nWizard=none\n");
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_wizard_due());
+        CHECK(hs_wizard_mark_update() && has("Wizard=update") && has("System=PAL 50 Hz"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the restart after the update
+        InitFunction::executeAll();
+        CHECK(hs_wizard_due() && hs_wizard_occasion() == 2);
+        CHECK(hs_wizard_mark());
+        drop_host_stores(cm);
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_wizard_due());
+        drop_host_stores(cm);
+        printf("T299 D15 .txu install: Wizard=update written by the host, due once at the restart, then none\n");
     }
     // review S1: a new installation whose host.cfg cannot be written: the mark does not land and says so (direct_phase then takes no first start), and the next
     // start is "new" again with no mark either - so the mark's answer, not the file, keeps the auto core starting

@@ -1,6 +1,6 @@
 // T299 S4, S29 (P3, D12, D13): a core plays its own tour over its live menu. The tour file is found beside the .cor (the core's folder on the card) and in its .cor
 // (record 8); it plays by itself at the first start (no settings file yet) and not at the second; F8's row "Menu tour" plays it again; RETURN goes on, a key the
-// step does not take only says which key works, the waited key acts for real and the step goes on, ESC ends. No per-core code: the made-up core TEST of test_core.h.
+// step does not take only says which key works, the waited key acts for real and the step goes on, <- (ESC) ends. No per-core code: the made-up core TEST of test_core.h.
 // Happy path only (coordinator brief 2026-12-12).  argv[1] = the bundles of tests/coreapp/gen_bundle.py (tour.cor)
 #include <string>
 #include <vector>
@@ -114,13 +114,13 @@ int main(int argc, char **argv)
         CHECK_STR(v.title, "Card tour");
         CHECK_STR(v.pos, "1/3");
         CHECK_STR(v.anchor, "row:sel");
-        CHECK_STR(r.foot().c_str(), "RETURN next    LEFT back    ESC ends");   // S19: the keys of a mark step
+        CHECK_STR(r.foot().c_str(), "RETURN next    LEFT back    <- ends");   // S19: the keys of a mark step
         printf("T299 S4 card tour, step 1: \"%s\" %s, keys: %s\n", v.title, v.pos, r.foot().c_str());
         CHECK(!r.first_start());                                       // the first start's tour leaves the settings file: the next start is not a first start
         const int a0 = r.m->area();
         r.m->key(KEY_RETURN);                                          // D6: next, never the view's RETURN
         CHECK(r.m->tour_view(&v) && !strcmp(v.pos, "2/3"));
-        CHECK_STR(r.foot().c_str(), "UP/DOWN select    F8    RETURN skip    LEFT back    ESC ends");   // S19: the passed key, the waited one, skip
+        CHECK_STR(r.foot().c_str(), "UP/DOWN select    F8    RETURN skip    LEFT back    <- ends");   // S19: the passed key, the waited one, skip; back is <- (T307 D4)
         r.m->key('x');                                                 // S16: a key the step does not take: nothing happens, the panel says which key works
         CHECK(r.m->tour_view(&v) && v.hinting && !strcmp(v.pos, "2/3") && r.m->area() == a0);
         CHECK_STR(v.hint, "Press F8 to go on, or RETURN to skip this step.");
@@ -136,7 +136,7 @@ int main(int argc, char **argv)
         CHECK(r.m->tour_view(&v) && !strcmp(v.pos, "3/3"));
         r.m->key(KEY_RETURN);                                          // the last step: the tour ends (P12)
         CHECK(!r.m->tour_open());
-        CHECK(r.foot().find("ESC ends") == std::string::npos);
+        CHECK(r.foot().find("<- ends") == std::string::npos);
     }
     {   // S4: the second start (a settings file is there) plays nothing by itself; D12: F8's row "Menu tour" plays it; ESC ends it
         FakeFs fs;

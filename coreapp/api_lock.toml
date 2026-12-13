@@ -59,8 +59,9 @@ version = "4.0"
 released = true
 headers = "908e382622e163388b76e59e0b2ec821228618ba3c12675202a18d8da03d4e4a"
 #
-# 4.1 (T268 B8, SDK 0.6.1): SvcNet::token_ok (svctab.h), the UI service's token for a library's own socket (TRX64-Ultimate U24 T2).
+# 4.1 (T268 B8, SDK 0.6.1): SvcNet::token_ok (svctab.h), the UI service's token for a library's own socket (TRX64-Ultimate U24 T2); tour.h and coretour.h, the player of
+# a core's own tour (T299 P3).
 [[lock]]
 version = "4.1"
 released = false
-headers = "953f2e3f05026e2a47771776cf44a99988251a5f76cd64118ba68f114f825c60"
+headers = "960c686eaaa551f91f471e8b6ba243cc58fa5d1599474f7f842806bb2a3f11ae"

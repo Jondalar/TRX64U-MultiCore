@@ -8,6 +8,8 @@
 //   tools/menusim/run.sh <core> --keys K1,K2,... --stats FILE [--mode M]                              headless: one line of figures per key (speed.sh)
 //   tools/menusim/run.sh <core> --keys K1,K2,... --shots DIR [--mode M]                              headless: the picture after every key (tools/menusim/same_pictures.sh)
 //                                       (in the list FIND:<text> moves the selection to the first row whose label starts with the text, SEL:<n> to row n)
+//   tools/menusim/run.sh <core> --tour FILE [--first-start] ...                                     T299: FILE is the core's tour on the card (tours/menu.toml of its folder);
+//                                       --first-start plays it as the first start does (no settings file yet); the key IDS prints the UI service's id of each row (item:<id>)
 //
 // Keys in the window: cursor keys, RETURN, ESC, BACKSPACE, TAB, HOME, END, PAGE UP/DOWN, DEL, SPACE, letters and digits, F1-F8 (shift+F1 = F2 as
 // on a C64 keyboard), F12 opens the menu after a close. Cmd (Ctrl elsewhere) + R reloads the menu TOML, + S writes a screenshot, + Q quits.
@@ -35,6 +37,8 @@
 #include "bundle.h"
 #include "videomode.h"
 #include "edid.h"
+#include "coretour.h"
+#include "uiapp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +56,8 @@
 // ---- options ---------------------------------------------------------------------------------------
 struct Opts {
     const char *core = 0, *desc = 0, *mode = "1080p", *keys = 0, *shot = 0, *toml = 0, *ops = 0, *stick = 0, *root = ".", *say = 0, *msg_title = 0, *msg_text = 0, *stats = 0, *shots = 0;
+    const char *tour = 0;                                                            // T299: --tour FILE, the core's tour on the card (coretour.h)
+    bool first_start = false;                                                        // T299: --first-start, the tour plays by itself as at a core's first start (D12)
     const char *loading = 0;                                                         // T239.3 D41: --loading DIR[,N], a folder a job still fetches: its list fails N times (default 1000) and says loading
     bool paused = false, stopped = false, elements = false;                         // T256: the PAUSED tag over the still; the places of the elements of the UI TOML
     bool av = false;                                                                 // T259 P5: --av, the gateware has the A/V port register (the Analog row); the simulator has no gateware, so it is off unless asked
@@ -66,7 +72,9 @@ static void usage(void)
     fprintf(stderr, "menusim <core>|--desc FILE [--root TREE] [--mode 1080p|1080p60|720p|720p60|576p|480p|800x600|1024x768|1280x1024] [--toml FILE] [--ops FILE]\n"
                     "        [--stick FILE] [--scale N] [--keys K1,K2,... --shot out.png] [--stats FILE] [--shots DIR] [--say TEXT] [--message TITLE TEXT]\n"
                     "        [--paused] [--stopped] [--elements] [--av] [--picture X,Y,W,H] [--loading DIR[,N[,REASON]]]\n"
-                    "        keys also: FIND:text SEL:n GOTO:F3/tab (the main loop's goto_screen to a place) LIBDIR:/path (lib.show: the Library opens there) PUMP:n (n passes of the menu's clock)\n");
+                    "        [--tour FILE [--first-start]]\n"
+                    "        keys also: FIND:text SEL:n GOTO:F3/tab (the main loop's goto_screen to a place) LIBDIR:/path (lib.show: the Library opens there) PUMP:n (n passes of the menu's clock)\n"
+                    "        IDS (the UI service's id of each row of the page: a tour's item:<id>)\n");
     exit(2);
 }
 
@@ -408,6 +416,21 @@ static void start_rig(bool replay)
     g_rig->c.started = true;
     g_rig->c.program_loaded = true;
     fill_stick(g_rig);
+    if (o.tour) {                                                 // T299: the tour beside the .cor, in the core's folder on the card (coretour.h), as a core's delivery folder or record 8 puts it
+        FILE *f = fopen(o.tour, "rb");
+        if (!f) { fprintf(stderr, "menusim: cannot read %s\n", o.tour); exit(2); }
+        std::string text;
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), f)) > 0) { text.append(buf, n); }
+        fclose(f);
+        const char *fo = g_src->folder ? g_src->folder : "core";
+        snprintf(g_rig->c.cor_path, sizeof(g_rig->c.cor_path), "/usb0/cores/%s.cor", fo);
+        g_rig->fs.put_text(std::string("/usb0/cores/") + fo + "/" + CORETOUR_FILE, text);
+        g_rig->m->rebuild();                                      // as run.cc after the merge: it looks for the core's tour (F8 > Support > Menu tour)
+        g_rig->m->tour_first_start(o.first_start);
+        if (g_rig->m->tour_due()) { g_rig->m->pump(true); }       // the first quiet pass of the open menu plays it
+    }
     if (o.loading) {
         std::string d = o.loading, why;                           // DIR[,N[,REASON]]
         size_t c1 = d.find(','), c2 = c1 == std::string::npos ? c1 : d.find(',', c1 + 1);
@@ -552,6 +575,8 @@ int main(int argc, char **argv)
         else if (a == "--stick") { o.stick = val(); }
         else if (a == "--say") { o.say = val(); }
         else if (a == "--loading") { o.loading = val(); }
+        else if (a == "--tour") { o.tour = val(); }
+        else if (a == "--first-start") { o.first_start = true; }
         else if (a == "--paused") { o.paused = true; }
         else if (a == "--av") { o.av = true; }
         else if (a == "--stopped") { o.stopped = true; }
@@ -654,6 +679,20 @@ int main(int argc, char **argv)
                 for (int i = 0, n = atoi(k.c_str() + 5); i < n; i++) { g_rig->c.io->delay_ms(100); if (g_rig->m->pump(true)) { ui_menu_render(*g_rig->m); } }
                 ui_menu_render(*g_rig->m);
                 lv_timer_handler();
+                continue;
+            }
+            if (k == "IDS") {                                   // T299: the UI service's id of each row of the page, as a core's tour names one (item:<id>), and the area's tabs (tab:<id>)
+                const MenuTree &tr = g_rig->m->tree();
+                const int a = g_rig->m->area();
+                for (int b = 0; a >= 0 && a < tr.nareas && b < tr.a[a].ntabs; b++) {
+                    printf("%s tab %d %-28s tab:%s\n", tr.a[a].key, b + 1, tr.a[a].tabs[b].name ? tr.a[a].tabs[b].name : "", tr.a[a].tabs[b].id ? tr.a[a].tabs[b].id : "-");
+                }
+                for (int i = 0; i < g_rig->m->rows(); i++) {
+                    char l[96], v[96], id[64];
+                    bool act;
+                    g_rig->m->row(i, l, sizeof(l), v, sizeof(v), &act);
+                    printf("row %d %-32s item:%s\n", i, l, uiapp_row_id(g_rig->m, i, id, sizeof(id)) ? id : "-");
+                }
                 continue;
             }
             if (!k.compare(0, 7, "LIBDIR:")) {                  // what the operation lib.show leaves for the Library: the folder it opens on at the next goto

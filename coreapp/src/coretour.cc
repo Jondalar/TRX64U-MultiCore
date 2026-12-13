@@ -1,5 +1,6 @@
 // The core application's side of the player (coretour.h, T299).
 #include "coretour.h"
+#include "ctx.h"
 #include "corefolder.h"
 #include "instfiles.h"
 #include <stdio.h>
@@ -31,7 +32,7 @@ bool intent_ok(const char *name, char *why, int whylen)
             return true;
         }
     }
-    snprintf(why, whylen, "is not a key a tour passes here (area, tab, move, page, right)");
+    snprintf(why, whylen, "is no tour key (area, tab, move, page, right)");
     return false;
 }
 

@@ -10,8 +10,8 @@
 #define CFG_SETUP_WIZARD 0x01
 
 // T294 D20: the occasion whose wizard is pending. none (the default, also a host.cfg without [Setup]: an update from 0.3.1) - nothing is due; new - written by
-// the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: the update flow is due (T299 S2; who
-// writes it: T299 Q11). F8 > Setup neither reads nor writes it.
+// the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: the update flow is due (T299 S2),
+// written by the updater (T299 D15: the host's .txu install, mark_update below, and update_trx.cc). F8 > Setup neither reads nor writes it.
 enum { WIZ_NONE = 0, WIZ_NEW, WIZ_UPDATE };
 static const char *wizard_items[] = { "none", "new", "update" };
 
@@ -38,12 +38,14 @@ public:
         return v == WIZ_NEW ? 1 : v == WIZ_UPDATE ? 2 : 0;                   // tour.h TO_NEW, TO_UPDATE
     }
     bool due() { return occasion() != 0; }
-    bool mark()
+    bool mark() { return put(WIZ_NONE); }
+    bool mark_update() { return put(WIZ_UPDATE); }
+    bool put(int v)
     {
         if (!cfg) {
             return false;
         }
-        cfg->set_value(CFG_SETUP_WIZARD, WIZ_NONE);
+        cfg->set_value(CFG_SETUP_WIZARD, v);
         bool ok = hostcfg_save(cfg);              // the backend's save with its answer (ConfigStore::write gives none); the board always has the host.cfg backend
         if (ok) {
             cfg->set_need_flash_write(false);
@@ -58,6 +60,7 @@ InitFunction init_hostsetupcfg("Host setup state", [](void *, void *) { hostSetu
 bool hs_wizard_due(void) { return hostSetupConfig.due(); }
 int hs_wizard_occasion(void) { return hostSetupConfig.occasion(); }
 bool hs_wizard_mark(void) { return hostSetupConfig.mark(); }
+bool hs_wizard_mark_update(void) { return hostSetupConfig.mark_update(); }
 
 // T297 D16: [Start] Core program (hostsetup.h hs_app_flash): "SD card" (the default, also a host.cfg without [Start]) or "Flash".
 #define CFG_START_APP 0x01

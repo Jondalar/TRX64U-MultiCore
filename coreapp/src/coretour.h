@@ -6,7 +6,8 @@
 #define COREAPP_CORETOUR_H
 
 #include "tour.h"
-#include "ctx.h"
+
+struct CoreCtx;                                     // ctx.h: the SDK ships this header without the context's closure
 
 #define CORETOUR_FILE "tours/menu.toml"             // relative to the core's folder, as record 8 holds it
 

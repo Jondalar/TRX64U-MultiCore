@@ -228,7 +228,7 @@ public:
     void find_open_now();
     void find_close();
     Result find_activate();
-    // T299 P3, D12: the core's own tour (coretour.h) over its live menu. A key stage of its own (KS_TOUR): RETURN next, LEFT back, ESC ends (D6); a key the step waits
+    // T299 P3, D12: the core's own tour (coretour.h) over its live menu. A key stage of its own (KS_TOUR): RETURN next, LEFT back, <- (ESC) ends (D6); a key the step waits
     // for or passes goes to the view (the intent runs for real, D5), any other key makes the panel say which key works. It opens only where the search could open
     // (find_can_open: an idle page). ui.cc draws tour_view() when tour_rev() moved.
     bool tour_have() const { return tour_have_; }                  // the core ships a tour: F8 > Support has the row "Menu tour"

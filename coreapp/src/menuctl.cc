@@ -6344,7 +6344,7 @@ bool MenuCtl::tour_view(TourView *v) const
     v->hinting = tour_hint_;
     int o = 0;
     char w[32];
-    for (int i = 0; i < s.nallow && o < (int)sizeof(v->keys); i++) {   // S19: the passed keys, the waited one, then RETURN, LEFT, ESC
+    for (int i = 0; i < s.nallow && o < (int)sizeof(v->keys); i++) {   // S19: the passed keys, the waited one, then RETURN, LEFT, <- (T307 D4: the core app names ESC <-)
         if (tour_key_words(s.allow[i], w, sizeof(w))[0]) {
             o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
         }
@@ -6363,14 +6363,14 @@ bool MenuCtl::tour_view(TourView *v) const
         }
     }
     if (o < (int)sizeof(v->keys)) {
-        snprintf(v->keys + o, sizeof(v->keys) - o, "RETURN %s    LEFT back    ESC ends", s.type == TT_DO ? "skip" : "next");
+        snprintf(v->keys + o, sizeof(v->keys) - o, "RETURN %s    LEFT back    <- ends", s.type == TT_DO ? "skip" : "next");
     }
     if (s.hint[0]) {
         snprintf(v->hint, sizeof(v->hint), "%s", s.hint);
     } else if (s.type == TT_DO && first[0]) {
         snprintf(v->hint, sizeof(v->hint), "Press %s to go on, or RETURN to skip this step.", first);
     } else {
-        snprintf(v->hint, sizeof(v->hint), "RETURN goes on, LEFT goes back, ESC ends the tour.");
+        snprintf(v->hint, sizeof(v->hint), "RETURN goes on, LEFT goes back, <- ends the tour.");
     }
     return true;
 }

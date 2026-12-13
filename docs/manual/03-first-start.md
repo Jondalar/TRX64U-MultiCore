@@ -33,7 +33,8 @@ its first start) writes `Wizard=new` into its section `[Setup]`. An update of an
 as `Wizard=none`, so the wizard never opens by itself after an update. A start by the recovery program shows no wizard; the next normal start does.
 Before the menu opens the wizard, the host writes `Wizard=none`: **ESC**, the last page and a power cycle all end it for good. When that cannot be
 written, the board starts as the boot behaviour says, without the wizard. `Wizard=update` opens the update flow once in the same way: what the update
-changes and the ROM page (3.2.8). **F8** > `Setup` opens a list: `Setup` runs the whole setup, the rows under it play one tour by itself (3.2.9); it does
+changes and the ROM page (3.2.8). The updater writes `Wizard=update` when it has installed an update over an installed host: the update package
+(`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host does not compare versions. A manual copy of files to the SD card shows no tour. **F8** > `Setup` opens a list: `Setup` runs the whole setup, the rows under it play one tour by itself (3.2.9); it does
 not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
 
 3.2.5 The wizard has one page per step. The title is `Setup <n>/<N> - <step>`; `<N>` counts the steps this board shows.

@@ -805,6 +805,9 @@ bool UpdateJob::run()
         state = HCJ_RESULT;
         can_cancel = false;
         if (wr.ok) {
+            if (env.updated && !env.updated(env.ctx)) {           // T299 D15: the updater marks the update occasion in host.cfg
+                flog(env, "[host] update: host.cfg not marked, the next start shows no update tour");
+            }
             up_result_page_ok(pg, rl, done, wr, ms);
             rsub.begin(env, pg, rl, "the new version");
             HJ_SUB(rsub);

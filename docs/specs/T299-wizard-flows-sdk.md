@@ -1,6 +1,6 @@
 # T299 — A wizard flow runs at the occasion it is written for (a new installation, an update, a core), played by one player in the SDK, and it explains by showing
 
-**Status:** IN PROGRESS (2026-12-13), asked by Alex, for 0.3.3 (D10: all of P1-P12); onboarding design by the UX agent 2026-12-12 (§3), decided in D4-D14; scenarios S1-S5 written 2026-12-13; open: Q11 (who writes `update`).
+**Status:** IN PROGRESS (2026-12-13), asked by Alex, for 0.3.3 (D10: all of P1-P12); onboarding design by the UX agent 2026-12-12 (§3), decided in D4-D16; scenarios S1-S5 written 2026-12-13; no open question (Q11: D15).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), the generic core app and the SDK (`coreapp/src`, `app/sdkpkg`), the flow files.
 **Issue:** [#344](https://github.com/Jondalar/TRX64U-MultiCore/issues/344) (0.3.3; part 1 was #104/#308, T294)
 **Number:** T299 (registry: the table in `TODO.md`).
@@ -58,7 +58,7 @@ coordinator brief 2026-12-12) or a named board step. A tour is judged with the `
 |---|---|---|---|
 | S1 | P1 | A flow file names its occasions (`occasion = ["new", "hand"]`, `["update"]`; a file without the key is for `new` and `hand`, so T294's files keep running). For each occasion the host plays the first flow whose list holds it: `/Flash/trx/wizardFlow.toml`, `/Flash/trx/updateFlow.toml`, then the built-in ones. An occasion name the reader does not know refuses the file as an unknown `type` does | `test_tour` (parser: the list, the default, an unknown name with its line); `test_wizard` (the pick per occasion over files and built-ins: a `wizardFlow.toml` that says `update` plays at the update, the built-in new flow at the new installation) |
 | S2 | P1, P2 | `[Setup] Wizard = update` at a boot: the direct phase writes `none` before it decides (as for `new`, T294 S1) and the menu comes up with page 1 of the update flow, once; the next boot shows nothing; F8 > Setup still plays the `hand` flow | `test_hostcfg` (`update` due, marked, not due at the next start); `test_directboot` (the setup case with `update`); menusim `--first-start update` picture of page 1 |
-| S3 | P2 | The update flow shows what relates to the update: its text (what changed in the release, e.g. the host's `System` that makes cores NTSC, T294 D7), the ROM page of every core (a new core of the package that misses a ROM is red), the Done page. Who writes `update`: §6 Q11 | `test_wizard` (the built-in update flow parses: its steps and types); menusim pictures of its pages at 480p and 720p; who writes it: pending Q11 |
+| S3 | P2 | The update flow shows what relates to the update: its text (what changed in the release, e.g. the host's `System` that makes cores NTSC, T294 D7), the ROM page of every core (a new core of the package that misses a ROM is red), the Done page. The updater writes `update` (D15) | `test_wizard` (the built-in update flow parses: its steps and types); menusim pictures of its pages at 480p and 720p; D15: `test_hostcfg` (the updater's write into the `host.cfg` of 0.3.2 and of 0.3.1, the host's own write: due once, then none), `test_hostjobs` (the `.txu` install marks the occasion once after a verified write, never otherwise) |
 | S4 | P3 | The reader, the step list, the coach state machine and the anchor grammar are one module under `coreapp/src` (`tour.h`, no LVGL, no FreeRTOS) that the host and the core app link. A core plays a tour from a file of its own (D13) at its first start (no settings file yet) and from a row of its menu (D12), over its live menu; no per-core code | `test_tour` run in both unit runners (`tests/hostapp/run.sh`, `tests/coreapp/run.sh`: the same cases pass); core app unit `test_coretour` (the tour file found beside the `.cor` and in its `.cor`, played at the first start, not at the second, opened from the row); `check_d24` rc 0; board step B2 |
 | S5 | P4 | One set of step types, defined once in `tour.h`: `info`, `picture`, `folders`, `roms`, `tour` (plays a tour file as one step), `mark`, `do`. An app names the types it plays (the host: all; the core app: `info`, `mark`, `do`); a flow with a type the app does not play is refused with its line and the app's built-in flow runs, as T294 does for an unknown type | `test_tour` (the type table; the host set takes a `roms` step, the core app set refuses it with `line N: type "roms" is not a step here (info, mark, do)`) |
 | S10 | P6 | A mark is a 3 px frame around the rectangle of the live element, grown by 3 px and cut to the content area; it covers nothing of the element's text (R2) | menusim pictures, one per anchor kind (`nav`, `key`, `row`, `part`, `item`, `status`, `title`, §3); unit `test_coach` (placement function over rectangles: the frame's inner rectangle is the element's) |
@@ -66,11 +66,11 @@ coordinator brief 2026-12-12) or a named board step. A tour is judged with the `
 | S12 | P6 | The mark follows the element at 480p, 720p and 1080p (R7) and when the list scrolls or the view is built again; the panel keeps to the content area at 480p | menusim pictures of the same step at `--mode 480p`, `720p`, `1080p` (each opened); unit: the anchor is resolved again at each wizard revision; ue2emu picture at 1080p and 480p where the emulator offers the mode (say so when it does not) |
 | S13 | P6 | A flow file with an anchor, a `wait` or a `goto` the host does not know (or may not use, S17) is not refused: the step runs as a plain panel without the mark, page text and key bar say nothing odd, the console prints `[host] wizardFlow.toml line N: <why>; the step runs without it` | `test_wizard` (parser: unknown anchor kind, unknown name, a name on the deny list; the step list is the same length); menusim picture of the unmarked panel |
 | S14 | P6 | An anchor that is known but not on the screen now (a row past the window, `part:config` on a core without configs, a boot menu with no row): the step runs unmarked, the panel is centred in the content area, the foot of the panel says `(not on this page now)` | menusim pictures with the empty menu (`_wiz` without entries) and a 1-row menu; unit for the resolver's `false` |
-| S15 | P7 | A `do` step that waits for `entry.default` (A on F5): the real key makes the entry the auto entry, the step goes on by itself, the next step marks the row that now carries `auto` | unit `test_coach` (keys through `hc_ui_input` in a coach step: the event is seen after the intent ran); menusim key walk F5, A (pictures before and after); ue2emu flow `T299 menu tour` (`emu_host.sh`: F5, A, `boot.cfg` read back with `tests/updater/fatread.py` names the entry) |
-| S16 | P7 | A step that waits can always be left and skipped: RETURN skips it (no action), LEFT goes back, ESC ends the wizard; a key that is not the waited one does nothing and the panel says which key to press | `test_coach` (each key in a wait step: state after it); menusim key walk with a wrong key (picture of the hint) |
-| S17 | P7 | A real action that costs data or starts a machine can never be waited for or passed through: `entry.start`, `entry.remove`, `browse.delete`, `browse.format`, `browse.update`, `browse.restore`, `browse.convert`, `cores.delete` and every `web.*`; RETURN in a coach step goes on and does not start the core | `test_wizard` (a `wait` naming each denied intent degrades as in S13); `test_coach` (RETURN on the boot-menu step: the next step, `entry.start` not called); ue2emu: on the boot-menu step RETURN, the core does not start |
-| S18 | P7 | A wait fires only when the intent was not refused: A on a file that is not a core (browser) leaves the step waiting and the host's note stays readable (status line not covered) | `test_coach` (an intent with a bad note: no event); menusim picture (note and panel together) |
-| S19 | P6, P7 | While a coach step is up the key bar names exactly the keys that work in it: the waited key's segment (taken from the view's own bar), the passed cursor keys, `RETURN next` (`skip` on a wait), `LEFT back`, `ESC ends`; the view's own bar is back when the step ends (R10) | menusim pictures of the bar on a `mark` step and a `do` step; `test_coach` (the bar text from the step) |
+| S15 | P7 | A `do` step that waits for `entry.default` (A on F5): the real key makes the entry the auto entry, the step goes on by itself, the next step marks the row that now carries `auto` | `test_tour` (the coach key table: the waited intent ends the step); `test_coretour` (the waited F8 acts for real, the step goes on by itself); menusim key walk over the host's coach: the waited key goes on (picture) (coordinator, 2026-12-13: no host unit through `hc_ui_input`) |
+| S16 | P7 | A step that waits can always be left and skipped: RETURN skips it (no action), LEFT goes back, ESC ends the wizard; a key that is not the waited one does nothing and the panel says which key to press | `test_tour` (each key in a wait step: RETURN next, LEFT back, ESC end, a waited and a passed key, any other key the hint); `test_coretour` (a key the step does not take: the hint, nothing moves; LEFT back; RETURN skips); menusim key walk over the host's coach with a wrong key (picture of the hint) |
+| S17 | P7 | A real action that costs data or starts a machine can never be waited for or passed through: `entry.start`, `entry.remove`, `browse.delete`, `browse.format`, `browse.update`, `browse.restore`, `browse.convert`, `cores.delete` and every `web.*`; RETURN in a coach step goes on and does not start the core | `test_wizard` (a `wait` naming each denied intent degrades as in S13); `test_tour` (RETURN in a coach step is the tour's next, never the view's); `test_coretour` (RETURN on a `mark` step goes on, the view stays) |
+| S18 | P7 | A wait fires only when the intent was not refused: A on a file that is not a core (browser) leaves the step waiting and the host's note stays readable (status line not covered) | `test_tour` (`tour_waited`: an intent that was refused does not end the step); menusim key walk over the host's coach (note and panel together) |
+| S19 | P6, P7 | While a coach step is up the key bar names exactly the keys that work in it: the waited key's segment (taken from the view's own bar), the passed cursor keys, `RETURN next` (`skip` on a wait), `LEFT back`, `ESC ends`; the view's own bar is back when the step ends (R10) | `test_coretour` (the foot of a `mark` step and of a `do` step, word for word); menusim key walk over the host's coach: pictures of the bar on a `mark` step and a `do` step |
 | S20 | P8 | The menu tour walks F1 (row, state circle, `RIGHT configs`), F5 (`A auto`), F8 (`Boot behaviour`), then the text-only steps C= at power-on and the search; each step shows the real view with the mark on the element the text names | menusim pictures of every step at 720p and 480p (tree `_wiz`); ue2emu flow `T299 menu tour` (first start, the whole tour with the keys a person presses, pictures `t299-menu-*.png`) |
 | S21 | P5, P8 | Set the auto core in the tour: after A on F5 the chosen entry carries `auto`, `boot.cfg` names it, the Done page lists `Auto core: <name>`; at the next power-on with Boot behaviour `Auto` that core starts | `test_wizard` (the result row); ue2emu flow (`boot.cfg`); board step B1: tour, power-cycle by Alex, the auto core starts |
 | S22 | P5, P8 | Set Boot behaviour in the tour: RIGHT on `Boot behaviour` (F8) steps the real setting (`set.inc`), the panel names the value now in force, the Done page lists it | ue2emu flow (the stored value read back after the keys; the store the F8 row writes); menusim picture |
@@ -106,6 +106,14 @@ coordinator brief 2026-12-12) or a named board step. A tour is judged with the `
   itself (P12), a core carries its tour as a file of its own in its `.cor` (P3), and no single file meets the limits of 12 steps and 8192 bytes.
 - **D14 (Alex, 2026-12-13, Q10: "A"):** both stay (T294 D10): the wizard's ROM page shows the state of every core; the ROM tour then leads through
   F8 > Cores and ROMs, the page the person comes back to, and explains VICE's file names (T289).
+- **D15 (Alex, 2026-12-13, Q11: "Der Updater", translated: "The updater"):** asked who sets `[Setup] Wizard = update` so that the update tour plays once after
+  an update. The updater writes it when it installs an update; the host does not compare versions. Both installers write it: the host's `.txu` install
+  (9.3 of the manual) after the write was verified, and the updater of the update package (`update_trx.cc`) into an existing `/Flash/trx/host.cfg` (a flash
+  without one is a new installation: the host's first start makes the file with `new`). The host clears it as it clears `new` (S2: the direct phase writes
+  `none` before the flow plays). A manual copy of files to the SD card shows no tour.
+- **D16 (Alex, 2026-12-13, the question of §5 whether T239.3 D11 needs an exception, translated: "Exception like the diag core"):** a core's tour stays a
+  TOML file read at run time (the copy on the card first, then the file in the `.cor`, D13). It is the third exception to T239.3 D11, beside the diag core's
+  test files and the host's wizard flow (T294); T239.3 D11 names it.
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -531,7 +539,7 @@ panel and backdrop stay for the panel pages.
       installs it, and where a core's delivery folder puts it since T260 D6). The copy on the card is read first (a person's edit wins, as `/Flash/trx/tours/` does for
       the host), else the file in the .cor (`instfiles_find`, `core_file_from_cor`: record 8 read and its SHA-256 checked, nothing written). `coretour.{h,cc}`.
     - Tension for the coordinator: T239.3 D11 says the board parses no TOML at run time; D13 makes a core's tour a TOML file the core app reads at run time, as the
-      host reads its flow since T294. Built as D13 says; whether D11 needs an exception line is Alex's.
+      host reads its flow since T294. Built as D13 says; whether D11 needs an exception line is Alex's (answered: D16).
     - The core app's names (`coretour_app`, P11): types `info`, `mark`, `do`; `wait`/`allow` only `area`, `area:<n>` (F<n>), `tab`, `tab:<n>`, `move`, `page`, `right`
       (RIGHT counts only on a setting or a row that opens a page, never on a file, whose first action it would run): nothing that runs an operation, starts the machine
       or writes a file but a setting's value (D5); `goto` `F<n>` or `F<n>/<tab id>` (`MenuCtl::goto_spec`); anchors `item:<id>` (the UI service's item id: uicore),
@@ -546,10 +554,73 @@ panel and backdrop stay for the panel pages.
       the cores without one are unchanged).
     - Measured: `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 44 checks, 0 failed`, `test tour: PASS`; `check_d24` rc 0, `check_menuctl_gate: ok`,
       `core_names: ok`.
+- **2026-12-13, coordinator** (recorded by the building agent of step 5, as the coordinator's brief says):
+  - S15-S19, the host's side: no new host unit through `hc_ui_input`. The proof is `test_tour` (the parser and the coach key table), `test_coretour` (keys, hint,
+    foot) and a menusim key walk over the host's coach with pictures of S15 (the waited key goes on), S16 (a wrong key, the hint) and S19 (the foot); §2 says so.
+  - The two choices of step 4 stand: the first-start tour writes an empty settings file; a core's tour is the one file `tours/menu.toml`.
+  - Alex's answers, recorded: Q11 (D15), the exception to T239.3 D11 (D16), and T307 D4 (translated: "<- everywhere"): every foot of the core app names the
+    back key `<-`, never `ESC`; the host's coach keeps its words.
+- **2026-12-13, building agent, step 5 (continues step 4; branch `t299-wizard-part2`, not pushed).**
+  - The core app's coach (P6, S10-S12, S14, S29): `coreapp/src/ui.cc` draws it in the frame's overlay as the host does (`co_*`: a transparent root, four mark
+    strips and the connector in `t.ok`, the panel with title, position, text and hint; a new step is one `TrxPage`, a key inside a step changes it in place;
+    a frame rebuild builds the objects again). The anchor is resolved at every draw of the menu (`ui_tour_sync` from `ui_menu_render`): `title`, `status`,
+    `nav:F<n>` (`trx_nav_rect`, new in `app/view/trxview`), `tab:<id>` (`trx_tab_rect`), `row:sel`, `row:#<n>`, `item:<id>` (`uiapp_row_of_id`: the UI
+    service's id rule, `coreapp/src/uiapp`); one that is not on the page centres the panel with `(not on this page now)`. The placement is `tour_place` over
+    the frame's rectangles (content pane, key bar, status line, the labels of the pane).
+  - Foot and hint of the core app's coach (T307 D4): `RETURN next    LEFT back    <- ends`, `RETURN goes on, LEFT goes back, <- ends the tour.`; the foot
+    checks of `test_coretour` follow. The core app's reason for an unknown `wait` was cut in the console (`why[48]` of `tour.cc`); it is now
+    `is no tour key (area, tab, move, page, right)`.
+  - The menu simulator: `--tour FILE` puts a tour into the core's folder on the stick (`cores/<id>/tours/menu.toml`), `--first-start` plays it as a first
+    start does, the key `IDS` prints the tabs of the area and the id of every row of the page. Demo tour `tools/menusim/tours/c128.toml` (test data, not
+    shipped; no core name in `coreapp/src` or `uicore`).
+  - The host's ROM tour step 2 stood unmarked (`(not on this page now)`): `row:$missing` read only the first cell of a Cores and ROMs line; it now reads the
+    line's ROM cells too (`co_cmi`, `hostui.cc`).
+  - D15: `cfgfile_set` (`coreapp/src/cfgfile.cc`, beside `cfgfile_section`, which moved there from `hostcfg.cc`) replaces or inserts one item of a section and
+    keeps the rest of the file. The updater of the update package (`update_trx.cc`, `mark_update_occasion`) writes `[Setup] Wizard=update` with it after
+    `Update OK` when the package manages the cores, into an existing `/Flash/trx/host.cfg`, reads it back and prints the result. Its build container mounts
+    only `vendor/gideon`, so `cfgfile.h`/`cfgfile.cc` are byte-for-byte copies in `update_u2p/`; `tests/hostapp/run_hostcfg.sh` fails when they differ (as for
+    `ourfw.h`). The host's `.txu` install calls `HcFlowEnv::updated` after a verified write: `hs_wizard_mark_update` (`hostsetup_board.cc`, the store of
+    `hs_wizard_mark`). `update_trx.cc` is not compiled in this step (no RISC-V build).
+  - SDK (P3): `tour.h` and `coretour.h` are roots of `tools/sdk_api.py` (base 4.1); `coretour.h` declares `struct CoreCtx` instead of including `ctx.h`;
+    `coreapp/api_lock.toml` 4.1 written again (`sdk_api.py update`). Docs: `app/sdkpkg/api.md` 9.9 and the base 4.1 entry of 1.2.7; `docs/dev/sdk-guide.md`
+    6.3; manual 11.1.18 (Menu tour) and the F8 row of 11.1.3, and for D15 2.5.3, 2.6.2, 3.2.4, 9.3.7.
+  - Measured (each once): `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 44 checks, 0 failed` with `T299 S4 card tour, step 1: "Card
+    tour" 1/3, keys: RETURN next    LEFT back    <- ends`, `T299 S15 core: F8 ran, area F8, step 3/3`, `T299 D12: F8 row 8 "Menu tour" after "Keys and help"`,
+    `T299 S4 tour in the .cor: "Test tour", 3 steps, from the cor`, `T299 S13 core line 4: wait "return" is no tour key (area, tab, move, page, right); the
+    step runs without it`; `test_tour: PASS (0 failed)` with `S16: RETURN 1, LEFT 2, ESC 3, waited 5, passed 4, other 6` and `S10/S11 480p: 7 anchors placed,
+    the panel meets neither the mark, the status line, the key bar nor the chips` (720p, 1080p the same). `test_hostcfg`: `79 checks, 0 failed` with `T299 D15
+    updater: host.cfg of 0.3.2: Wizard=update set, due once (the update occasion), then none`, the same for `host.cfg of 0.3.1 (no [Setup])`, and `T299 D15
+    .txu install: Wizard=update written by the host, due once at the restart, then none`. `TEST_TIER=fast tests/hostapp/run_hostjobs.sh`: `test_hostjobs ok
+    (0 failed)` with `T299 D15 .txu good_both: written and verified, the update occasion marked once` (`app_only_host_equal`, `new_host_key`,
+    `write_fails_then_retry` the same; the refusals and cancels mark nothing). `sdk_api.py check`: ok (4.1, 32 headers); `check_api_doc`: ok, 448 symbols;
+    `check_d24` rc 0.
+  - The scenarios this step touched, with their evidence. Pictures (menusim) are in the session's scratch folder `t299/`, not reviewed by the building agent
+    (for the UX reviewer); core app pictures `core-NN-<step>-{480p,720p,1080p}.png` from `t299/shoot_core.sh` (the C128 demo tour), host pictures `_720p`/`_480p`.
+
+    | # | Evidence |
+    |---|---|
+    | S3 | D15: `test_hostcfg` (the three D15 lines), `test_hostjobs` (the four D15 lines); the update flow's pictures `t299-30` ... `t299-32` (step 3) |
+    | S4 | `test_coretour` (the S4 and D12 lines); `check_d24` rc 0; board step B2 open |
+    | S10 | core app: `core-01-home` (`row:sel`), `core-02-navF5` (`nav`), `core-04-tab` (`tab`), `core-05-item` (`item`), `core-07-status` (`status`); host: step 3 |
+    | S11 | `test_tour` (the S10/S11 lines, three modes); the pictures of S10 |
+    | S12 | core app: every step at 480p, 720p and 1080p; the anchor resolved at every draw; ue2emu open |
+    | S13 | `test_coretour` (the two S13 lines); `test_wizard` (host, step 2) |
+    | S14 | `core-09-noanchor` (no anchor: the panel centred); `t299-60-s25-rtour2` (host: `(not on this page now)`) |
+    | S15 | `test_tour`; `test_coretour` (`T299 S15 core`); `core-04-tab` (after F5 the step went on); host `t299-16-mtour4-add` (after F3 the step went on) |
+    | S16 | `test_tour` (the S16 line); `test_coretour` (hint, LEFT, RETURN skips); `core-03-hint`; host `t299-15-mtour3-hint` |
+    | S17 | `test_wizard` (step 2: `wait "entry.start" costs data or starts a machine`); `test_tour`; `test_coretour` |
+    | S18 | `test_tour` (`tour_waited`); host walk of step 3 (A on a folder left the step waiting) |
+    | S19 | `test_coretour` (both feet word for word); `core-02-navF5` (`F5    RETURN skip    LEFT back    <- ends`); host `t299-12-mtour1-row` (mark), `t299-14-mtour3-f3` (do) |
+    | S24 | `t299-09-rtour2_720p`, `_480p` after the `row:$missing` fix: the Amiga line marked (the whole line, not only its `missing` cell) |
+    | S25 | `t299-60-s25-rtour1` ... `4`, `_720p` and `_480p` (default tree: `No core misses a ROM file now.`, step 2 unmarked) |
+    | S29 | `test_coretour`; the core app pictures (8 steps); `core-20-sdk-novic-1080p` (the SDK guide's example over `ddt_novic`); the `tests/ui` feature with a core profile and board step B2 open |
+
+  - Open after this step: S30 (object count, menusim `--stats`); the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V
+    build (the updater's `update_trx.cc` too); S24 marks the whole line, not only its `missing` part.
 
 ## §6 Open questions (Alex)
 
-One question per line; each has its options. UX proposal marked where there is one. Nothing is decided.
+One question per line; each has its options. UX proposal marked where there is one. An answered question names its decision.
 
 - **Q1** (answered: D4) Where do the tours sit in the six steps of T294 D4? (a) They replace the explaining text of pages 3, 4, 5 and keep the choices (folders, ROM list); (b) pages
   3-5 stay as built and each ends with "Show me on the real menu" (a tour, optional); (c) the wizard stays as built and the tours are only in F8 > Setup. UX proposal: (a).
@@ -570,8 +641,7 @@ One question per line; each has its options. UX proposal marked where there is o
   wizard's file lists them.
 - **Q10** (answered: D14, both) Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
   (b) drop the tour and let the ROM page's text point at F8 > Cores and ROMs.
-- **Q11** (open, 2026-12-13, building agent: D2 says this spec decides it, no answer is recorded) Who writes `[Setup] Wizard = update`? (a) The host: `[Setup]`
+- **Q11** (answered: D15, (b)) Who writes `[Setup] Wizard = update`? (a) The host: `[Setup]`
   keeps the version of the host application that ran last (`Version`); a boot that finds another version in an existing `host.cfg` writes `update` (no
   updater change; a version that only differs in its build stamp counts too); (b) the updater: the `.txu` install and the installer write it into `host.cfg`
-  (`vendor/gideon/.../update_trx.cc`, which today writes only `/Flash/boot.cfg`); (c) both. Built so far: everything after the write (S2, S3); the write
-  itself waits for this answer.
+  (`vendor/gideon/.../update_trx.cc`, which wrote only `/Flash/boot.cfg` then); (c) both.

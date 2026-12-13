@@ -386,6 +386,32 @@ bool trx_foot_probe(char *txt, int n, int *text_w)
     return true;
 }
 
+// T299 P6: an object's rectangle on the screen (its layout brought up to date first)
+static bool obj_rect(lv_obj_t *o, int *x, int *y, int *w, int *h)
+{
+    if (!o) {
+        return false;
+    }
+    lv_obj_update_layout(o);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    *x = a.x1;
+    *y = a.y1;
+    *w = a.x2 - a.x1 + 1;
+    *h = a.y2 - a.y1 + 1;
+    return *w > 1 && *h > 1;
+}
+
+bool trx_nav_rect(int i, int *x, int *y, int *w, int *h)
+{
+    return g_content && i >= 0 && i < TRX_AREAS_MAX && obj_rect(g_nav[i], x, y, w, h);
+}
+
+bool trx_tab_rect(int i, int *x, int *y, int *w, int *h)
+{
+    return g_content && g_strip && i >= 0 && i < TRX_TABS_MAX && obj_rect(g_tabw[i], x, y, w, h);
+}
+
 static void draw_nav(const TrxRoute &route, int i, bool active)
 {
     if (!g_rail) {
