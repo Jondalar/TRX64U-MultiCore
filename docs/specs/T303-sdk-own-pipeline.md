@@ -30,6 +30,9 @@ To be written with Alex (the trigger, the version rule, who consumes which relea
 - **D2 (Alex, 2026-12-13, "A"):** an SDK release is made only by a raise of the SDK version: the commit that raises it publishes `sdk-<version>` once. Every
   other change of the SDK is built and tested, not published. One release per version (0.6.3 had twelve pre-releases), independent of the package release; the
   example's sdk.pin names that release (T279.1 D19).
+- **D3 (Alex, 2026-12-13, translated: "How can it, as a release artefact of its own, not be on main?", then "Yes"):** the SDK is released from `main`. A push
+  to `main` whose `app/sdkpkg/SDK_VERSION` has no release yet publishes `sdk-<version>`; no `v*` tag and no package release is needed. The change reaches
+  `main` as everything does, by a merge from `integration`.
 
 ## §4 Out
 
