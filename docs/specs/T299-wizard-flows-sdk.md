@@ -98,6 +98,8 @@ emulator pictures before it goes to a person.
   person through the real screens - F3, the core in the list, A - with coach marks (P6) and do-it steps (P7); the person's own A takes the core in (D5).
 - **D12 (Alex, 2026-12-13, Q8: "C"):** a core's own tour (P3) plays by itself at the core's first start (no settings file yet) and from a row of the core's
   menu, as the host does with its flow (D8).
+- **D13 (Alex, 2026-12-13, Q9: "B"):** one file per tour, `/Flash/trx/tours/<name>.toml`; the wizard's flow file lists the tours it plays. Each tour starts by
+  itself (P12), a core carries its tour as a file of its own in its `.cor` (P3), and no single file meets the limits of 12 steps and 8192 bytes.
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -461,7 +463,7 @@ One question per line; each has its options. UX proposal marked where there is o
 - **Q7** (answered: D11: the tour leads the person through F3 and A; the wizard adds none) Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
   cores the person marks. What if more than 32 cores are found?
 - **Q8** (answered: D12, both) When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
-- **Q9** Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
+- **Q9** (answered: D13, one file per tour) Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
   wizard's file lists them.
 - **Q10** Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
   (b) drop the tour and let the ROM page's text point at F8 > Cores and ROMs.
