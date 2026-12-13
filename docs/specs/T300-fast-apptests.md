@@ -1,6 +1,6 @@
 # T300 — The application tests of a branch finish in a few minutes and stop at the first red test
 
-**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5); S2-S5 measured, S1 needs a CI branch run after the merge.
+**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5), review findings fixed the same day (§5.1); S2-S5 measured, S1 needs a CI branch run after the merge.
 **Repo:** TRX64U-MultiCore. Parts: CI (`ci/apptests.sh`, `.github/workflows/apptests.yml`, `matrix.yml`), the test harness (`tests/ctlcache.sh`, a compiler wrapper)
 and the dev loop (`tools/dev.sh test`).
 **Number:** T300 (registry: `TODO.md`).
@@ -96,14 +96,16 @@ Built 2026-12-13 on branch `t300-fast-apptests`. Nothing under `host/`, `coreapp
 unchanged (CC_KEY_VERSION stays 4): no unit key and no verdict changes.
 
 ### 5.1 What was built, per decision
-- **D2** `tests/ccwrap.sh` (new): copied by `ci/apptests.sh` as `c++` and `cc` into a temp directory first in PATH (`ci/apptests.sh:262-277`; Linux with ccache,
-  only when a test suite builds). A line that compiles and links two or more sources is split: each source compiled through ccache with the same flags,
+- **D2** `tests/ccwrap.sh` (new): copied by `ci/apptests.sh` as `c++` and `cc` into a temp directory first in PATH (`ci/apptests.sh:256-279`; Linux with ccache,
+  only when a test suite builds; off PATH again after the test suites, `:344`). A line that compiles and links two or more sources is split: each source compiled through ccache with the same flags,
   `CCW_JOBS` (= JOBS) at a time (`tests/ccwrap.sh:57`), the compiler output printed in source order, then the original line links with each source replaced
   by its object (`:69`). `-c` goes through ccache (`:44`); one source, `-E`, `-M`/`-MM`, `-S`, `--version`, `-x`, `-MD`, `@file` and unknown inputs go to the
-  real compiler unchanged, so `--version` (in every key) and the `-MM` lists (the unit keys) are the real compiler's. CCACHE_DIR: the workflow's per-run
-  directory in CI, `/ccache` in `tools/dev.sh`, else a temp directory, never in the tree (`ci/apptests.sh:264-268`).
+  real compiler unchanged, so `--version` (in every key) and the `-MM` lists (the unit keys) are the real compiler's. CCACHE_DIR: a temp directory of
+  the run, removed when it ends, in every run that sets the wrapper up (the apptests job, the unit steps of the SDK and host lanes through `ci/lane.sh`, a
+  run by hand); the CCACHE_DIR of the job or the image is not taken (the lanes restore the RISC-V build's from run to run, `matrix.yml`). The one
+  exception: `tools/dev.sh` passes its persistent `/ccache` as `APPTESTS_CCACHE_DIR` (`ci/apptests.sh:267-270`, `tools/dev.sh:84`). Never in the tree.
   **The read recorder.** Under the recorder (`RL_LOG` set: a `cc_block` unit compiles inside its manifest) ccache runs in preprocessor mode (`tests/ccwrap.sh:21`):
-  the real preprocessor runs on every compile, hit or miss. `tests/ccwrap_selftest.sh` (new, run by `ci/apptests.sh:273` before the suites, red = apptests red)
+  the real preprocessor runs on every compile, hit or miss. `tests/ccwrap_selftest.sh` (new, run by `ci/apptests.sh:275` before the suites, red = apptests red)
   builds one compile-and-link unit (three sources, an object of the scratch directory, headers from two `-I` directories, a data file read at run time) under
   `tests/readlog.c` and compares the manifests of `tests/ctlcache.py record`. Measured on the builder:
   `ccwrap selftest: real compile, wrapper miss and wrapper hit (3 ccache hits) record the same 75 items (the hit leaves out 11 *.gch probes); a direct-mode hit (3 hits) would lose 65 more, e.g. M a.h M a/b.h M a/bits/floatn-common.h M a/bits/floatn.h`.
@@ -112,24 +114,45 @@ unchanged (CC_KEY_VERSION stays 4): no unit key and no verdict changes.
   (`M <file>.gch`: gcc looks for them when it compiles, not when it only preprocesses). Those guard against a `.gch` appearing in the tree, which no build
   here makes; the selftest is strict on every other item (`tests/ccwrap_selftest.sh:56`). Outside the recorder (`run` units of coreapp and loader: the build
   is not in the manifest, the key is the `-MM` list) ccache runs in direct mode. Its known limit (a new header that shadows an old one in an earlier `-I`
-  directory is not seen) cannot occur within one CI run (per-run cache); in the dev loop's persistent `/ccache` it is the same limit the RISC-V build
-  (`ci/trxapps.sh`) already accepts.
-- **D3** `ci/apptests.sh:302-322`: the test suites run side by side, each in its own process group with its output in a file, printed whole when it ends;
-  the controls get JOBS / suites each, the compiler wrapper JOBS per line. Also side by side: the suite keys of the plan (`:179`; each key normalises every
+  directory is not seen) cannot occur within one run with a cache of its own (every run but the dev loop's); in the dev loop's persistent `/ccache` it
+  is the same limit the RISC-V build (`ci/trxapps.sh`) already accepts.
+- **D3** `ci/apptests.sh:313-342`: the test suites run side by side, each in its own process group with its output in a file, printed whole when it ends;
+  the controls get JOBS / (the test suites that run; a cached one takes none) each (`:318`), the compiler wrapper JOBS per line. Also side by side: the
+  suite keys of the plan (`:180`; each key normalises every
   file of its suite through `ci/code_hash.py`, about 3000 files, five times one after the other before); a scoped branch computes no key for an untouched
-  suite. The headers of `tests/hostgen.sh` are written once before the suites start (`:286`), so no suite rewrites them while another reads them.
+  suite. The headers of `tests/hostgen.sh` are written once before the suites start (`:288`), so no suite rewrites them while another reads them.
   `ci/child.sh:39`: on a runner of its own (no `/cache`: GitHub) the apptests job takes all cores, not half.
-- **D4** `ci/apptests.sh:292-301`: the first red suite stops every suite still running (its process group and every process under it) and the run exits red
-  at once; render and emulator suites run only after the test suites. `ci/render.sh:71`: no render or file bench after red host tests.
-  `ci/test_apptests.sh` (2e) (lint): two 3 s suites end in about 3 s; a red suite stops a running one and its own output is printed.
-- **D1** `.github/workflows/apptests.yml:65-91`, `ci/apptests_cache.py` (new): a green integration push packs `apptests-ok`, `controls-ok` and `keytext` of its
-  `ci-cache` (with their times: `tests/ctlcache.sh` drops entries by age) and uploads the artifact `apptests-cache` (14 days, continue-on-error). Every other
+- **D4** `ci/apptests.sh:294-311`: the first red suite stops every suite still running (each suite's process group frozen, the processes under it listed,
+  then TERM and CONT) and the run exits red at once; a suite whose process ended without a verdict is red (`:330-333`); INT/TERM stop the suites too
+  (`:316-317`). Render and emulator suites run only after the test suites. `ci/render.sh:71`: no render or file bench after red host tests.
+  `ci/test_apptests.sh` (2e) (lint): two 3 s suites end in about 3 s; a red suite stops a running one and its own output is printed; a suite killed
+  without a verdict ends the run red within 3 s and stops the other.
+- **D1** `.github/workflows/apptests.yml:65-94`, `ci/apptests_cache.py` (new): a green integration push packs `apptests-ok`, `controls-ok` and `keytext` of its
+  `ci-cache` (with their times: `tests/ctlcache.sh` drops entries by age) and uploads the artifact `apptests-cache` (14 days, continue-on-error) after a
+  pack that succeeded. Every other
   pipeline run fetches it before the tests from the newest green push run on integration (`event=push`: a fork's branch named integration is never taken)
   and adds the files it does not have; actions/cache stays (the second push of a branch finds its first push's units). Never red: no token, no run, no
   artifact or an API error = one line, the run is cold. The job's `actions: write` (D25) covers the read; a fork's read-only token reads a public artifact
   or runs cold.
-- `tools/dev.sh`: `DEV_APPTESTS_OK=/tmp/ok DEV_CCACHE_DIR=/tmp/cc tools/dev.sh test` is a cold run (both in the container's `/tmp`, empty each time).
+- `tools/dev.sh`: passes `APPTESTS_CCACHE_DIR` (`/ccache`, or `DEV_CCACHE_DIR`); `DEV_APPTESTS_OK=/tmp/ok DEV_CCACHE_DIR=/tmp/cc tools/dev.sh test` is a
+  cold run (both in the container's `/tmp`, empty each time).
 - `ci/fundamental.txt`: `tests/ccwrap.sh` and `tests/ccwrap_selftest.sh` are in [apptests], beside `tests/parallel.sh`.
+- **Review (2026-12-13)**, each finding fixed:
+  1. The wrapper moves the keys and starts the job: `tests/ccwrap.sh` and `tests/ccwrap_selftest.sh` are in `common` and in uicore's list
+     (`ci/apptests.sh:47`, `:64`); `ci/plan.py:479-481` `tests` names them, `ci/apptests_cache.py` and `.github/workflows/apptests.yml` (the apptests job
+     starts on `apps`, `tests` or, at full scope, `fundamental`: `ci/orchestrate.py:82`). `ci/test_plan.sh:313-317` checks the four on a feature branch.
+  2. `APPTESTS_NO_CCWRAP=1` leaves the wrapper and its selftest out (`ci/apptests.sh:266`); `ci/test_apptests.sh:73` sets it, so lint tests the flow.
+  3. The controls are shared over the test suites that run (`nrun`, `ci/apptests.sh:172`, `:191`, `:318`), not over every suite of `par`.
+  4. Every run that sets the wrapper up compiles into a ccache of its own, removed at its end (`ci/apptests.sh:264`, `:267-270`); `tools/dev.sh:84` keeps
+     its `/ccache` through `APPTESTS_CCACHE_DIR` (D2 above).
+  5. A suite with no `.rc` whose process is gone is red (`ci/apptests.sh:330-333`); `ci/test_apptests.sh:113-122` kills one and sees the run end red.
+  6. `ci/apptests_cache.py:39-53` packs to `<out>.part` and renames (a failure removes it and exits 1); the upload needs `steps.pack.outcome == 'success'`
+     (`apptests.yml:81`, `:87`). The fetch extracts into a temp directory beside the cache and moves the files in only when all are out
+     (`ci/apptests_cache.py:86-103`); `EOFError`, `http.client.HTTPException` and `zlib.error` make a cold run (`:105`; a truncated archive, tried with
+     the API mocked: "Compressed file ended before the end-of-stream marker was reached: the run is cold", the cache unchanged).
+  Nits: the stop freezes each group (STOP), lists the processes under it, then TERM and CONT (`ci/apptests.sh:294-303`); INT/TERM stop the suites
+  (`:316-317`); the wrapper is off PATH after the test suites (`:344`); the fetch reads up to 100 runs (`ci/apptests_cache.py:71`). Left as it is: the
+  test cache from integration is taken whatever build image made it (a key carries the compiler's version line, not the image id).
 
 ### 5.2 Measured (`tools/dev.sh test` on the builder, this branch, 2026-12-13; baseline 528 s on T297's tree, §1)
 | run | total | plan keys | hostapp | coreapp | cross | loader | uicore | ccache |
@@ -139,6 +162,7 @@ unchanged (CC_KEY_VERSION stays 4): no unit key and no verdict changes.
 | first run with the persistent caches | 97 s | 27 s | 65 s, ran 14, cache 46 | 62 s, ran 1, cache 66 | 20 s | 2 s | cached | direct 77, preprocessed 57, misses 275 |
 | second run, nothing changed (S5) | **32 s** | 27 s | cached fast PASS | cached | cached | cached | cached | - |
 | S4: hostapp's first unit red on purpose, cold | 78 s | 27 s | red after 46 s | stopped | 20 s | 6 s | 2 s | - |
+| after the review fixes (every suite key moved: the wrapper is in `common`), persistent caches | 91 s | 27 s | 49 s, ran 0, cache 60 | 59 s, ran 1, cache 66 | 19 s | 1 s | 1 s | direct 104, preprocessed 95, misses 87 |
 
 Log lines: cold `=== apptests ok (tier fast) in 147s` / `=== dev.sh test: test on builder (rc=0) took 178s`; warm `=== apptests ok (tier fast) in 1s` /
 `took 32s`; S4 `=== apptests hostapp: FAIL after 46s`, `=== apptests: hostapp is red after 47s; stopped: coreapp`, `took 78s` (rc=1). The suites side by side
@@ -159,7 +183,8 @@ outside apptests and the selftest, as in the next row), not printed.
 ### 5.4 What the first CI runs must show
 1. The push of this branch: step "The test cache of integration (T300 D1)" prints `apptests cache: none of the last N green integration runs kept apptests-cache: the run is cold`
    and is green. The branch touches `ci/apptests.sh` ([all] in `ci/fundamental.txt`), so the tier is integration: the log has `=== apptests: N suites side by side`,
-   the `ccwrap selftest:` line, `=== apptests: ccache in this run: ...`, `=== apptests ok (tier integration) in Ns`; the pack and upload steps are skipped.
+   the `ccwrap selftest:` line, `=== apptests: ccache in this run: ... (<temp>/apptests-ccache.XXXXXX)` (a ccache of the run's own), `=== apptests ok (tier
+   integration) in Ns`; the pack and upload steps are skipped.
 2. The integration push after the merge: no fetch step; after the tests `apptests cache: packed apptests-ok, controls-ok, keytext (N KiB)` and the artifact
    `apptests-cache` in the run's artifact list.
 3. The next feature-branch push: `apptests cache: N files from integration run <id> (<sha8>, <date>), M already here` and, in each touched suite,
