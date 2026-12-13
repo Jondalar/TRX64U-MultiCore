@@ -91,6 +91,8 @@ emulator pictures before it goes to a person.
 - **D3 (Alex, 2026-12-12): the boot menu steps of P5 come with this spec in 0.3.3, not in 0.3.2.** Asked in the board test of T294 (Alex,
   translated: "what the wizard does not do at all is show the boot menu, set Auto, the number of cores / take cores into the menu"):
   extend T294 for 0.3.2 or take them into T299 for 0.3.3? Alex: "0.3.3 with T299".
+- **D10 (Alex, 2026-12-13, sprint refinement, translated): the whole spec in 0.3.3, P1-P12.** Asked: all of it, or P1-P4 now and the onboarding (P5-P12) as a
+  spec of its own for 0.3.5. Alex: "All of it. I hate this splitting." The UX agent's design for P5-P12 is the plan, with D4-D9; Q7-Q10 are asked one at a time.
 
 ### Design (proposal, UX agent 2026-12-12)
 
