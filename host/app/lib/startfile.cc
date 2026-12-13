@@ -148,7 +148,7 @@ void startrec_decide(const DirectIn &in, DbReason why)
 
 void startrec_event(const char *fmt, ...)
 {
-    char l[128];
+    char l[200];                                // T297: the staging line is about 170 characters
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(l, sizeof(l), fmt, ap);

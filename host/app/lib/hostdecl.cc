@@ -48,10 +48,13 @@ const HAction ACTIONS[] = {
     // ---- the File Browser (F3) ---------------------------------------------------------------------------------------------------------
     KEYS("browse.open", "Open", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, -1, "a folder opens; in the pick modes RETURN is the pick"),
     KEYS("browse.up", "Parent folder", HVW_BROWSE, 0, 0, 0, -1, "not at the media level"),
-    KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows"),
-    KEYS("menu.page_up", "Page up", HVW_MENU, 0, 0, 0, -1, "one page of rows"),
-    KEYS("browse.page_down", "Page down", HVW_BROWSE, 0, 0, 0, -1, "one page of rows"),
-    KEYS("browse.page_up", "Page up", HVW_BROWSE, 0, 0, 0, -1, "one page of rows"),
+    KEYS("list.page_down", "Page down", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
+    KEYS("list.page_up", "Page up", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
+    // T296: the published names of the old per-view page actions stay; hc_act_by_name resolves them to list.page_down / list.page_up
+    KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
+    KEYS("menu.page_up", "Page up", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_up)"),
+    KEYS("browse.page_down", "Page down", HVW_BROWSE, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
+    KEYS("browse.page_up", "Page up", HVW_BROWSE, 0, 0, 0, -1, "one page of rows (alias of list.page_up)"),
     KEYS("browse.add", "Add to the boot menu", HVW_BROWSE, "file", HAF_ROW, 0, HMODE_NORMAL, "a .cor bundle or a .cfw firmware"),
     KEYS("browse.start", "Start once", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cor bundle or a .cfw firmware"),
     KEYS("browse.copy", "Copy to ...", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "then pick the folder with the browser itself"),
@@ -77,19 +80,20 @@ const HAction ACTIONS[] = {
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
+    FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
     FIELD("wifi.dhcp", "Use DHCP", HVW_SET, "wifi.dhcp", 1, 0, "the WiFi page"),
-    KEYSF("wifi.scan", "Select an access point from the list", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page: scans, then the list is the pick"),
-    KEYSF("wifi.manual", "Enter an access point", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page: the name, then the authentication, then the key"),
-    KEYSF("wifi.last", "Connect to the last access point", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page"),
-    KEYSF("wifi.disconnect", "Disconnect", HVW_SET, "wifi.radio", HAF_FLOW, 0, "the WiFi page"),
-    KEYSF("wifi.forget", "Forget the stored access points", HVW_SET, "wifi.radio", HAF_FLOW | HAF_DESTRUCTIVE, "Forget all stored access points?", "the WiFi page: F, F"),
+    KEYSF("wifi.scan", "Select an access point from the list", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page: scans, then the list is the pick"),
+    KEYSF("wifi.manual", "Enter an access point", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page: the name, then the authentication, then the key"),
+    KEYSF("wifi.last", "Connect to the last access point", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
+    KEYSF("wifi.disconnect", "Disconnect", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
+    KEYSF("wifi.forget", "Forget the stored access points", HVW_SET, "wifi.radio", HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Forget all stored access points?", "the WiFi page: F, F"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
-    KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
+    KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the network page (F7) ---------------------------------------------------------------------------------------------------------
-    KEYS("net.colors", "Colour test", HVW_NET, 0, 0, 0, -1, "the layer proof screen; ESC returns"),
+    KEYS("net.colors", "Colour test", HVW_NET, 0, HAF_FIND, 0, -1, "the layer proof screen; ESC returns"),
 };
 
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------
@@ -103,6 +107,7 @@ const HItem ITEMS[] = {
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
+    { "settings", "setup", HI_BUTTON, "Setup", "settings.setup", "set.setup_open", 0 },
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
     { "settings/wifi", "state", HI_INFO, "State", "wifi.state", 0, 0 },
     { "settings/wifi", "net", HI_INFO, "Connected to", "wifi.net", 0, 0 },

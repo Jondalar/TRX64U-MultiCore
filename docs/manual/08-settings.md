@@ -3,7 +3,7 @@
 ## 8.1 General
 
 8.1.1 The Settings page sets the boot behaviour, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
-.cfw/.ue2 for ESP32` and `Cores and ROMs`, and writes the bug report.
+.cfw/.ue2 for ESP32` and `Cores and ROMs`, starts the setup wizard and writes the bug report.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
 
@@ -15,10 +15,10 @@ The host applies every change at once. The note shows the result in the place of
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Select a row |
-| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
+| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup` and `Bug report` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
 | **V** | Open the Picture page (4.4.3) |
 
-![The Settings page: ten rows, the help text of the selected row at the bottom](img/host-settings.png)
+![The Settings page: 11 rows, the help text of the selected row at the bottom](img/host-settings.png)
 
 *Figure 8-1. F8 Settings with the first row, `Boot behaviour`, selected. The help text of the row stands under the list. The row `Protect Flash from updates` exists only in a build with the flash lock.*
 
@@ -35,6 +35,7 @@ The host applies every change at once. The note shows the result in the place of
 | `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
 | `Cores and ROMs` | `open` | none | 8.7 |
+| `Setup` | `open` | none | 8.11 |
 | `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 
 8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Protect Flash from updates` and `FTP service` in its own
@@ -55,14 +56,17 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.4 The note reads `Auto: the auto core starts at power-on`, `Last: the core started last starts at power-on` or `Menu: the boot menu comes up at power-on`.
 
-8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A stock core (a `.cfw`, or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu.
+8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is. A large core (a `.cfw`, a `.cor` made from one, or a large `.cor`) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297).
 
 8.2.6 The REST service has one field for the setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 
 ## 8.4 Picture
 
 8.4.1 The row `Picture` is the host's default picture. The host puts it up on its own screen, stores it in `Flash:/trx/host.cfg` (section
-`[Video]`, items `Mode` and `System`) and hands it to the core it starts. The note reads `Picture: <mode> (saved)`.
+`[Video]`, items `Mode` and `System`) and hands it to the core it starts. The note reads `Picture: <mode> (saved)`. `System` is `PAL 50 Hz`,
+`NTSC 60 Hz`, `PAL 60 Hz` or `NTSC 50 Hz`: the host menu runs its rate (50 Hz or 60 Hz), and every core with the setting `System Mode` and no saved
+value of its own takes it as its default (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; T294 D7). The setup wizard sets `PAL 60 Hz` (3.2.5). A `System` of
+`NTSC 60 Hz` therefore makes the C128 and the C64 with SuperCPU NTSC machines when they have no `System Mode` of their own.
 
 8.4.2 The row lists only the modes that the screen names in its EDID (the screen's own list of the modes it takes). A mode that the screen
 does not name is neither listed nor applied: the Picture page does not list it, and the web page and the REST route refuse it. The
@@ -110,8 +114,9 @@ exists only on a host that drives the mode itself; on an older host the host sto
 8.5.1 The setting protects the first 4 MiB of the flash (`0x000000` to `0x3FFFFF`: the host and the host application) against
 writes while a full firmware runs. The default is `off` (the row exists only in a build with the flash lock).
 
-8.5.2 With `on`, the host sets the write protection of the flash chip before the handover to a full firmware (a `.cfw`, a
-`.ue2`, or a large `.cor`). The lock holds until the power is switched off. A full firmware cannot change the host or the host
+8.5.2 With `on`, the host sets the write protection of the flash chip before its own handover to a full firmware (a `.cfw`, a
+`.ue2`, or a large `.cor`). That handover happens only when the start by power cycle (4.5.6) cannot be done; a core started by the
+power cycle is not protected, because the boot ROM does not set the lock. The lock holds until the power is switched off. A full firmware cannot change the host or the host
 application. It can write the rest of the flash.
 
 8.5.3 With `off`, the host sets nothing. A full firmware can write the whole flash, the host and the host application
@@ -196,6 +201,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Scroll |
+| **+**, **-**, **PAGE DOWN**, **PAGE UP** | One page down, one page up (the lines the page shows); the footer names `+/- page` when the list is longer than the page |
 | **DEL** | Delete the files that belong to no core (8.7.6). Without such files the note reads `Nothing belongs to no core: nothing to delete.` |
 | **ESC**, **RUN/STOP**, **LEFT** | Close the page |
 
@@ -259,3 +265,8 @@ fields after them stay and are read at every start.
 ![The WiFi page: State, Connected to, IP address, then the radio, DHCP and the static addresses; the footer lists the keys](img/host-wifi-page.png)
 
 *Figure 8-6. F8 WiFi. The radio is on, DHCP is on, the board has no link yet.*
+
+## 8.11 Setup
+
+8.11.1 Press **RETURN** on the row `Setup`. The setup wizard opens at page 1 (3.2.4 to 3.2.7). This start does not read or write `Wizard` in
+`host.cfg` (3.2.4).

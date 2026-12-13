@@ -39,7 +39,7 @@ head -c 8192 /dev/zero > stick/cores/vc20/roms/basic.bin; head -c 8192 /dev/zero
 # emu NAME ELF FLASH_TEMPLATE STICK  (script NAME.ctl; flash after the run: NAME-flash.bin, log NAME.log)
 emu() {
   cp "$3" "$1-flash.bin"; rm -rf "usbwork-$1"
-  nice -n 15 timeout 400 "$BIN" run --board c64u --trx-io=on --icap --cor-dir cors --core-dir profiles --firmware "$2" --roms "$U/firmware/1541ultimate/roms" \
+  nice -n 15 timeout 400 "$BIN" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir cors --core-dir profiles --firmware "$2" --roms "$U/firmware/1541ultimate/roms" \
     --flash "$1-flash.bin" --usb-dir "$4" --usb-dir-work "usbwork-$1" --headless --speed max --script "$1.ctl" --max-seconds 380 > "$1.log" 2>&1
 }
 cfg() { python3 -I - "$1" "$ROOT/tests/updater" <<'PY'     # boot.cfg of a flash image, printed

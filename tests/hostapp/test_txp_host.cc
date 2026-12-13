@@ -849,14 +849,15 @@ int main(int argc, char **argv)
     settle();
     CHECK(hc_est(0) == ES_OK && bits[0] == hc_ebitsha(0) && hc_entry_patch_count(0) == 2);
 
-    // S7: a patch damaged after it was registered: its header is fine, so it is still offered; the start refuses it with its reason, before anything is staged
+    // S7, changed by T297 D14: a patch damaged after it was registered: its header is fine, so it is still offered; a start does not hash it again
+    // (it was hashed when it was registered), so the start stages it as it is
     hc_entry_defcfg(0, "@good.txp");
     auto good_bytes = vfs.files["/SD/patches/good.txp"];
     vfs.put_file("/SD/patches/good.txp", dir + "/bad_app_sha.txp");
     hc_cfgov_forget();
     CHECK(hc_txp_n() == 4 && hc_entry_patch_count(0) == 2);
     { std::string r = start("/Usb0/fw/fw121.ue2", true, "@good.txp");
-      CHECK(r == "good.txp: SHA-256 mismatch: the patch file is damaged"); bool staged = false; for (auto &c : stub_calls) staged |= c.find("legacy_stage") == 0; CHECK(!staged); }
+      CHECK(r == "JUMP"); bool staged = false; for (auto &c : stub_calls) staged |= c.find("legacy_stage") == 0; CHECK(staged); }
     CHECK(start("/Usb0/fw/fw121.ue2", true, "") == "JUMP");                                    // the core still starts plain
     // the header damaged: the file is not offered any more, the start says so
     { std::vector<uint8_t> b = good_bytes; b[2] ^= 0x20; vfs.put("/SD/patches/good.txp", b); }

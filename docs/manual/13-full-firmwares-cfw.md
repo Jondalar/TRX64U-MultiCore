@@ -21,12 +21,12 @@ back is to switch the power off and on.` **RETURN** starts. Any other key cancel
 
 13.2.5 A start at power-on (`Auto` or `Last`) asks nothing (4.7).
 
-13.2.6 The host checks the file. It keeps the bitstream as one file, `/Flash/legacy/fullcore.bit`, with a stamp `fullcore.stm` that names the firmware it holds. An entry that was checked when it was added and has not changed is used as it is when the stamp names it.
-Any other file is read, checked, copied into `fullcore.bit` and compared. Before the handover the host checks on every start that `fullcore.bit` is one complete run of flash clusters (4.5.3).
+13.2.6 The host checks the file. It keeps the bitstream as one file, `/Flash/legacy/fullcore.bit`, with a stamp `fullcore.stm` that names the firmware it holds. A core whose stamp names it is used as it is.
+Any other file is read once and copied into `fullcore.bit` and `fullcore.app`; the stamp is written last. A file that was never checked (started once from the File Browser, not added to the menu) is checked against its SHA-256 while it is read; an added entry is not hashed again. When the stamp names the firmware, the host reads nothing from the SD card and nothing back from the flash: it checks that both files in the flash have the recorded lengths and are one run of flash clusters (4.5.3), then starts by the power cycle (4.5.6).
 
 13.2.7 To return to the host, switch the power off and on.
 
-> **WARNING** With `Protect Flash from updates` on (8.5), the host locks the first 4 MiB of the flash before the handover. The same lock is set before every start of a large core. A partial core does not get it. The updater of
+> **WARNING** With `Protect Flash from updates` on (8.5), the host locks the first 4 MiB of the flash before its own handover. A start by the power cycle (4.5.6) does not get the lock, because the boot ROM does not set it. A partial core does not get it either. The updater of
 > the firmware cannot then overwrite the host. With the setting off, the updater of the firmware can replace the host. If the lock cannot be set, nothing starts: `the flash could not be protected (...); nothing was started`. The way back is in
 > chapter 14.
 

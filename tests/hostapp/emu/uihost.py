@@ -34,7 +34,7 @@ subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', '..', 'tool
 shutil.copy(flash, os.path.join(work, 'flash.bin'))
 CTRL, HTTP = 16900 + os.getpid() % 500, 18600 + os.getpid() % 500
 log = open(os.path.join(out, 'emu.log'), 'w')
-p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'), '--core-dir', os.path.join(work, 'profiles'),
+p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--caps', '24E40226', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'), '--core-dir', os.path.join(work, 'profiles'),
                       '--firmware', app, '--roms', roms, '--flash', os.path.join(work, 'flash.bin'), '--usb-dir', stick, '--usb-dir-work', os.path.join(work, 'usbwork'),
                       '--headless', '--speed', 'max', '--net', 'user', '--hostfwd', 'tcp:127.0.0.1:%d:80' % HTTP, '--control', '127.0.0.1:%d' % CTRL, '--max-seconds', '500'],
                      stdout=log, stderr=log, cwd=work)

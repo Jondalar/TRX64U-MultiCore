@@ -25,6 +25,7 @@ struct DirectIn {
     DbDefault dstate;     // the target's file; only read when everything before it says "start"
     bool fast_failed;     // T290 D9: a fast start of a stock core failed at this power-on (legacy_fast_failed): the menu, no second try
     bool ask;             // T271 D20: the default is a patch and its ESP32 question is due (read only together with dstate DD_OK)
+    bool setup_due;       // T294 D6, D20: host.cfg says the setup wizard is due (a new installation) and the mark that ends it landed (directboot_setup_due)
 };
 
 enum DbReason {
@@ -40,10 +41,11 @@ enum DbReason {
     DB_CHANGED,
     DB_REFUSED,
     DB_ASK,               // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
-    DB_FASTFAIL           // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
+    DB_FASTFAIL,          // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
+    DB_SETUP              // T294 D6: the first start: the menu with the setup wizard, no core (once: the mark is written before the decision, directboot_setup_due)
 };
 
-// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> no entry to start -> the entry's file. The first that applies wins.
+// Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> the first start (T294) -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
 // One line for the menu's note and the console; "" for DB_START. boot (BOOT_AUTO, BOOT_LAST) words the notes of the file rules for the behaviour in force.
@@ -54,6 +56,11 @@ bool directboot_has_note(DbReason r);
 
 // True when the default's file has to be looked at at all: every rule before the file rule says "start".
 bool directboot_needs_file(const DirectIn &in);
+
+// T294 D6, review S1 and nit 7: DirectIn::setup_due - the wizard is due (`due`, hs_wizard_due) and the mark that ends it (`mark`, hs_wizard_mark, called only
+// then) landed. A mark that did not land takes no first start: the boot behaviour decides, else the wizard would replace the auto core at every power-on.
+// direct_phase and the render rig's start (hostui_test_init) take it from here; tests/hostapp/test_directboot.cc runs it over fakes.
+bool directboot_setup_due(bool (*due)(void), bool (*mark)(void));
 
 // Issue #14: the default's file on a removable medium (USB, SD) is looked at until it is there. A medium that is not mounted yet, or whose
 // root was listed only a moment ago, is not "missing": the wait ends when the file shows up, a key is held, the medium has been listed for

@@ -1,8 +1,10 @@
 #include "hostui.h"
+#include "drawgate.h"
 #include "hostdomain.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
+#include "find.h"
 #include "host_core_flow.h"
 #include "host_core_flow_restore.h"
 #include "host_core_flow_format.h"
@@ -24,6 +26,8 @@
 #include "menurows.h"
 #include "menu_pictos.h"
 #include "host_core_ui.h"
+#include "host_core_wiz.h"
+#include "hostsetup.h"
 #include "host_core_model.h"
 #include "bootcfg.h"
 #include "fileops.h"
@@ -884,7 +888,10 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
     *slash = 0;
     return hostfs_save(path, slash + 1, text, n);
 }
-static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save };
+static void core_record(const char *line) { startrec_event("%s", line); }
+static void core_record_flush(void);
+static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
+                                      core_record, core_record_flush };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -1938,6 +1945,62 @@ static const HcCmEnv &cm_env_ref(void)
     return env;
 }
 
+// T294: the setup wizard - an opaque backdrop over the page (not the key bar, which shows the wizard's keys; D17: nothing of the page shows through) and one panel
+// in it: the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
+// the ROM page, two columns), two foot lines and the note. Built in build_start (A_START) before the picture question's card, so the question lies over it. Every page
+// change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
+#define WZ_RP (COMPACT ? 22 : 26)
+#define WZ_PIC_W 34
+static lv_obj_t *wz_root, *wz_panel, *wz_title, *wz_text, *wz_a[HC_WIZ_ROWS], *wz_b[HC_WIZ_ROWS], *wz_pb[HC_WIZ_ROWS], *wz_pl[HC_WIZ_ROWS], *wz_mk[HC_WIZ_ROWS][4];
+static lv_obj_t *wz_foot1, *wz_foot2, *wz_note, *wz_pos;
+static int wz_w, wz_h;
+
+// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the panel's note says what it reads, drawn at most every 150 ms; ESC ends it.
+// The core's note is not touched (it holds what the step before did).
+static bool wz_progress(void *, const char *what, int done, int total, const char *file)
+{
+    static uint32_t drawn;
+    uint32_t t = now_ms();
+    if (wz_note && (done <= 1 || t - drawn >= 150 || done == total)) {
+        char tx[120];
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
+        set_txt(wz_note, tx);
+        set_col(wz_note, tone_col(HCT_HOST));
+        trx_lv_handler();
+        drawn = now_ms();
+    }
+    return abort_key();
+}
+// Second review nit 8: hostfs_load says -1 for "no file" and for a read that failed; a file that is there but cannot be read is -2, so page 1 says so
+static int wz_flow_load(char *buf, int cap)
+{
+    int n = hostfs_load(WZ_FLOW_PATH, buf, cap);
+    return n < 0 && hostfs_exists(WZ_FLOW_PATH) ? -2 : n;
+}
+static void wz_log(const char *line) { printf("%s\n", line); }
+// D7: a host item the wizard sets; the host's picture reads its stored default again (the item may be [Video] System)
+static bool wz_host_set(const char *section, const char *item, const char *label)
+{
+    if (!hs_item_set(section, item, label)) {
+        return false;
+    }
+    hc_picture_load_default(-1, -1);
+    return true;
+}
+static const HcWizEnv &wiz_env_ref(void)
+{
+    static HcWizEnv env;
+    env.cm = hostfs_cm();
+    env.fo = hostfs_fo();
+    env.flow_load = wz_flow_load;
+    env.progress = wz_progress;
+    env.log = wz_log;
+    env.host_get = hs_item_get;
+    env.host_set = wz_host_set;
+    env.ctx = 0;
+    return env;
+}
+
 static void build_cm(lv_obj_t *p)
 {
     BSTEP {
@@ -2332,7 +2395,7 @@ static void pq_update(void)
     picmodes_confirm(hv_seconds_left(), now, prev, body, sizeof(body));     // T187 D5: the text both apps show; its lines: the mode, the seconds, a blank, the keys
     const char *p1 = strchr(body, '\n');
     const char *p2 = p1 ? strchr(p1 + 1, '\n') : 0;
-    {   // the RISC-V image's printf ignores "%.*s": the lines are cut by hand
+    {   // no "%.*s": the RISC-V image's printf (small_printf.cc) reads the length as the string's address; the lines are cut by hand
         size_t n0 = p1 ? (size_t)(p1 - body) : 0, n1 = p2 ? (size_t)(p2 - p1 - 1) : 0;
         n0 = n0 < sizeof(l0) - 1 ? n0 : sizeof(l0) - 1;
         n1 = n1 < sizeof(l1) - 1 ? n1 : sizeof(l1) - 1;
@@ -2949,12 +3012,12 @@ static void buffers_mode(bool single)
 // The start panel is resident (built in build_start, hidden) on LVGL's top layer: a solid 600x270 panel, no full-screen
 // dimmer (a blend reads the destination: ~100 ms for a full screen). Progress only changes labels and the bar, rendered at
 // most every UPDATE_MS. Everything runs in this one task, so LVGL is never entered while a staging loop holds the CPU.
-#define UPDATE_MS 100
-static const char *step_name[STEPS] = { "Check the bundle (SHA-256, contract)", "Cut off the old core",
-                                        "Core through the ICAP", "Hand over", "Jump; the application starts its core" };
-// T115: the steps of a full-firmware start have their own words; the numbers are the same
-static const char *step_name_full[STEPS] = { "Check the firmware image, stage it", "Bitstream into the flash drive",
-                                             "Check the flash file (one run, equal)", "Hand over", "Reload the FPGA; the firmware starts" };
+#define UPDATE_MS 100                // the other panels (the format page); the start panel is drawn by drawgate.h: START_UPDATE_MS
+static const char *step_name[STEPS] = { "Checking the core...", "Cutting off the old core...",
+                                        "Loading the core...", "Handing over...", "Starting the core..." };
+// T115: the steps of a full-firmware start have their own words; the numbers are the same. T297 D12: each is the line of text while the step runs.
+static const char *step_name_full[STEPS] = { "Checking the firmware image...", "Copying core to flash...",
+                                             "Core ready in the flash drive", "Handing over...", "Restarting..." };
 static bool st_full;
 static int st_step, st_pct;
 static lv_obj_t *cf_root, *cf_title, *cf_text, *cf_hint;     // T115: the confirm panel of a full firmware
@@ -2966,29 +3029,26 @@ static lv_obj_t *fm_root, *fm_box, *fm_title, *fm_l[FM_LINES], *fm_pctl, *fm_inb
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
-static lv_obj_t *st_root, *st_mark[STEPS], *st_name[STEPS], *st_pctl[STEPS], *st_err, *st_title, *st_bar;
-static uint32_t st_last_draw;
+static lv_obj_t *st_root, *st_text, *st_pctl, *st_hint, *st_err, *st_title, *st_bar;      // T297 D12: one line of text, one bar over the whole start
+static DrawGate st_gate;
+static uint32_t st_first_draw_ms;
+static char st_msg[72], st_shown_msg[72];     // T297 D6/D12: the line of text while a step runs (the message of progress()); empty: the step's own words
 static int st_shown_step = -1, st_shown_pct = -2;
 
 static void build_start(void)
 {
     int w = 600;
     BSTEP {
-        st_root = box(trx_overlay(), (SW - 600) / 2, 130 + (SH - 540) / 2, 600, 270, C_PANEL, 1);
+        st_root = box(trx_overlay(), (SW - 600) / 2, 130 + (SH - 540) / 2, 600, 190, C_PANEL, 1);
         trx_page_hide(st_root);
         st_title = txt(st_root, 20, 14, "", F_TITLE, C_INK, w - 40);
     }
-    for (int i = 0; i < STEPS; i++) {
-        BSTEP {
-            int yy = 62 + i * 26;
-            st_mark[i] = txt(st_root, 20, yy, ".", F_TEXT, C_MUTED);
-            st_name[i] = txt(st_root, 46, yy, step_name[i], F_TEXT, C_MUTED, w - 150);
-            st_pctl[i] = txt(st_root, w - 80, yy, "", F_TEXT, C_MUTED);
-        }
-    }
     BSTEP {
-        st_bar = trx_pbar(st_root, 20, 206, w - 40, 6, C_PANEL2, C_HOST);
-        st_err = txt(st_root, 20, 226, "", F_SMALL, C_BAD, w - 40);
+        st_text = txt(st_root, 20, 66, "", F_TEXT, C_INK, w - 110);
+        st_pctl = txt(st_root, w - 80, 66, "", F_TEXT, C_MUTED);
+        st_bar = trx_pbar(st_root, 20, 104, w - 40, 6, C_PANEL2, C_HOST);
+        st_hint = txt(st_root, 20, 126, "", F_SMALL, C_MUTED, w - 40);
+        st_err = txt(st_root, 20, 146, "", F_SMALL, C_BAD, w - 40);
     }
     BSTEP {
         cf_root = box(trx_overlay(), (SW - 600) / 2, 150 + (SH - 540) / 2, 600, 200, C_PANEL, 1, C_HOST);
@@ -2996,6 +3056,37 @@ static void build_start(void)
         cf_title = txt(cf_root, 20, 14, "", F_TITLE, C_INK, w - 40);
         cf_text = txt(cf_root, 20, 60, "", F_TEXT, C_INK, w - 40);
         cf_hint = txt(cf_root, 20, 160, "RETURN starts    any other key cancels", F_SMALL, C_MUTED, w - 40);
+    }
+    wz_w = SW - 40 < 780 ? SW - 40 : 780;
+    wz_h = SH - FOOT_H - 20;
+    BSTEP {
+        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the backdrop is the page's root: one TrxPage shows both
+        lv_obj_set_style_bg_opa(wz_root, LV_OPA_COVER, 0);
+        trx_page_hide(wz_root);
+        wz_panel = box(wz_root, (SW - wz_w) / 2, 10, wz_w, wz_h, C_PANEL, 3, C_HOST);
+        wz_title = fit1(txt(wz_panel, 20, 10, "", F_TITLE, C_INK, wz_w - 40), wz_w - 40);
+        wz_text = txt(wz_panel, 20, 48, "", COMPACT ? F_SMALL : F_TEXT, C_INK, wz_w - 40);       // the step's lines; a line longer than the panel wraps
+        wz_pos = txt(wz_panel, wz_w - 20 - 140, 48 + (COMPACT ? 0 : 2), "", F_SMALL, C_MUTED, 140);   // D15: "1-11 of 17", right-aligned on the text's first line
+        lv_obj_set_style_text_align(wz_pos, LV_TEXT_ALIGN_RIGHT, 0);
+    }
+    for (int i = 0; i < HC_WIZ_ROWS; i++) {
+        BSTEP {
+            marks_build(wz_mk[i], wz_panel, 12, 0, wz_w - 24, WZ_RP - 2);
+            wz_pb[i] = box(wz_panel, 24, 0, WZ_PIC_W, WZ_RP - 8, PIC_GREEN, 0);
+            wz_pl[i] = txt(wz_pb[i], 0, COMPACT ? 0 : 1, "", F_SMALL, C_BG, WZ_PIC_W);
+            lv_obj_set_style_text_align(wz_pl[i], LV_TEXT_ALIGN_CENTER, 0);
+            set_hidden(wz_pb[i], true);
+            wz_a[i] = fit1(txt(wz_panel, 24, 0, "", F_SMALL, C_INK, wz_w - 48), wz_w - 48);
+            wz_b[i] = fit1(txt(wz_panel, wz_w / 2, 0, "", F_SMALL, C_MUTED, wz_w / 2 - 24), wz_w / 2 - 24);
+            set_hidden(wz_a[i], true);
+            set_hidden(wz_b[i], true);
+        }
+    }
+    BSTEP {
+        wz_foot1 = txt(wz_panel, 20, wz_h - 92, "", F_SMALL, C_MUTED, wz_w - 40);                // two lines at most: the missing files of a core
+        lv_obj_set_height(wz_foot1, 2 * lv_font_get_line_height(F_SMALL));                       // review S4: a third line is cut with "...", never drawn over foot2
+        wz_foot2 = fit1(txt(wz_panel, 20, wz_h - 54, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
+        wz_note = fit1(txt(wz_panel, 20, wz_h - 30, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
     }
     BSTEP {
         int qw = 560 < SW - 40 ? 560 : SW - 40;
@@ -3029,11 +3120,117 @@ static void build_start(void)
     }
 }
 
+// Review S4: about how many characters of F_SMALL the two lines of foot1 hold - the width of the label over the width of a typical foot text, with one name's
+// room left for the word wrap. The core cuts what it lists to it (hc_wiz_view), so the label's clip at two lines cuts nothing it names.
+static int wz_foot_chars(void)
+{
+    static const char sample[] = "Kernal: kernal-901486-07.bin, basic-4-c000.bin or ";
+    lv_point_t sz;
+    lv_text_get_size(&sz, sample, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int per_line = sz.x > 0 ? (wz_w - 40) * (int)(sizeof(sample) - 1) / sz.x : 80;
+    return 2 * per_line - 24;
+}
+
+// The wizard's page from the core's view (host_core_wiz.h). `v` holds the view asked with every row; the list's window is asked again once the text's height is known.
+static void wz_fill(HcWizView *v)
+{
+    set_txt(wz_title, v->title);
+    int tw = wz_w - 40;
+    if (v->counted) {                                         // D15: the text gives way to the list's position (its widest form for this list)
+        char w[32];
+        snprintf(w, sizeof(w), "%d-%d of %d", v->total, v->total, v->total);
+        lv_point_t sz;
+        lv_text_get_size(&sz, w, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        tw -= sz.x + 16;
+    }
+    if (lv_obj_get_style_width(wz_text, LV_PART_MAIN) != tw) {
+        lv_obj_set_width(wz_text, tw);
+    }
+    set_txt(wz_text, v->text);
+    lv_obj_update_layout(wz_text);
+    const int top = lv_obj_get_y(wz_text) + lv_obj_get_height(wz_text) + 12;
+    int rows = (wz_h - 100 - top) / WZ_RP;
+    rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
+    hc_wiz_view(v, rows, wz_foot_chars());
+    bool pics = false;
+    for (int i = 0; i < v->nrows; i++) {
+        pics = pics || v->row[i].pic != HCW_PIC_NONE;
+    }
+    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * (v->split > 0 ? v->split : 52) / 100;
+    for (int i = 0; i < HC_WIZ_ROWS; i++) {
+        const HcWizRow &r = v->row[i];
+        const bool on = i < v->nrows && r.a[0];
+        const int y = top + i * WZ_RP;
+        set_hidden(wz_a[i], !on);
+        set_hidden(wz_b[i], !(on && r.b[0]));
+        set_hidden(wz_pb[i], !(on && r.pic != HCW_PIC_NONE));
+        marks_show(wz_mk[i], on && r.sel);
+        if (!on) {
+            continue;
+        }
+        for (int k = 0; k < 4; k++) {
+            lv_obj_set_y(wz_mk[i][k], y + (k == 1 ? WZ_RP - 2 - MARK_T : 0));
+        }
+        lv_obj_set_pos(wz_a[i], xa, y + 3);
+        lv_obj_set_width(wz_a[i], (r.b[0] ? xb - 8 : wz_w - 24) - xa);
+        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)((r.b[0] ? xb - 8 : wz_w - 24) - xa));
+        set_txt(wz_a[i], r.a);
+        set_col(wz_a[i], tone_col(r.tone));
+        if (r.b[0]) {
+            lv_obj_set_pos(wz_b[i], xb, y + 3);
+            lv_obj_set_width(wz_b[i], wz_w - 24 - xb);
+            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)(wz_w - 24 - xb));
+            set_txt(wz_b[i], r.b);
+            set_col(wz_b[i], tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED));
+        }
+        if (r.pic != HCW_PIC_NONE) {
+            lv_obj_set_y(wz_pb[i], y + 3);
+            lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? PIC_GREEN : PIC_RED), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
+            set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
+        }
+    }
+    set_txt(wz_pos, v->pos);
+    set_txt(wz_foot1, v->foot1);
+    set_col(wz_foot1, tone_col(v->foot1_tone));
+    set_txt(wz_foot2, v->foot2);
+    set_txt(wz_note, v->note);
+    set_col(wz_note, tone_col(v->note_tone));
+    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar under the dimmer
+}
+
+// Draws the wizard's state; a new page (another title) or a panel that is not up yet opens a TrxPage, a cursor move or a note does not.
+static void wz_draw(void)
+{
+    EN(A_START);
+    if (!wz_root) {
+        return;
+    }
+    HcWizView *v = (HcWizView *)malloc(sizeof(HcWizView));       // only while it is drawn (T294 RAM)
+    if (!v) {
+        return;
+    }
+    hc_wiz_view(v, HC_WIZ_ROWS, 0);
+    if (lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(wz_title), v->title)) {
+        TrxPage page(wz_root);
+        wz_fill(v);
+    } else {
+        wz_fill(v);
+    }
+    free(v);
+    trx_lv_handler();
+}
+
 static void areas_forget(void)
 {
     vhold = 0;
     memset(vwin, 0, sizeof(vwin));
-    rn_root = wl_root = oc_root = we_root = st_root = cf_root = pq_root = fm_root = 0;
+    rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = fm_root = 0;
+    wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = wz_pos = 0;
+    memset(wz_a, 0, sizeof(wz_a));
+    memset(wz_b, 0, sizeof(wz_b));
+    memset(wz_pb, 0, sizeof(wz_pb));
+    memset(wz_pl, 0, sizeof(wz_pl));
+    memset(wz_mk, 0, sizeof(wz_mk));
     b_left = b_right = c_pat = 0;
     memset(b_mark, 0, sizeof(b_mark));
     memset(b_hl, 0, sizeof(b_hl));
@@ -3082,10 +3279,7 @@ static void areas_forget(void)
     cf_title = cf_text = cf_hint = 0;
     fm_box = fm_title = fm_pctl = fm_inbox = fm_in = fm_msg = fm_bar = fm_key = 0;
     memset(fm_l, 0, sizeof(fm_l));
-    st_err = st_title = st_bar = 0;
-    memset(st_mark, 0, sizeof(st_mark));
-    memset(st_name, 0, sizeof(st_name));
-    memset(st_pctl, 0, sizeof(st_pctl));
+    st_err = st_title = st_bar = st_text = st_pctl = st_hint = 0;
 }
 
 // One step of an area; true when the area is complete.
@@ -3108,13 +3302,13 @@ static bool area_step(int a)
         return false;
     }
     b_done[a] = true;
-    // the panels sit in one container, in the order the eager build made them: rename, wifi list, config overlay, entry, start, confirm, picture, format
+    // the panels sit in one container, in the order the eager build made them: rename, wifi list, config overlay, entry, start, confirm, wizard, picture, format
     // only when a panel of a later area was built before this one (a key asked for it): moving a panel to the front redraws its area
     bool later = false;
     for (int x = a + 1; x < A_N; x++) {
         later = later || (x >= A_RENAME && b_done[x]);
     }
-    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st_root, cf_root, pq_root, fm_root };
+    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st_root, cf_root, wz_root, pq_root, fm_root };
     if (a >= A_RENAME && later) {
         for (lv_obj_t *o : ord) {
             if (o) {
@@ -3203,22 +3397,20 @@ static void start_screen_open(const char *title, bool full = false)
         TrxPage page(st_root);
         set_txt(st_title, title);
         set_txt(st_err, "");
-        for (int i = 0; i < STEPS; i++) {
-            set_txt(st_name[i], full ? step_name_full[i] : step_name[i]);
-            set_txt(st_mark[i], ".");
-            set_col(st_mark[i], C_MUTED);
-            set_col(st_name[i], C_MUTED);
-            set_txt(st_pctl[i], "");
-        }
+        set_txt(st_text, full ? step_name_full[0] : step_name[0]);
+        set_txt(st_pctl, "");
+        set_txt(st_hint, "RUN/STOP or ESC stops the start");
         trx_pbar_set(st_bar, 0, 100);
     }
     st_shown_step = -1;
     st_shown_pct = -2;
+    st_msg[0] = st_shown_msg[0] = 0;
     trx_lv_handler();
-    st_last_draw = now_ms();
+    st_gate.last = st_first_draw_ms = now_ms();
+    st_gate.draws = 1;
 }
 
-// T164 (board 2026-11-01): the bar is the whole start, STEPS equal shares; the number at the step's row is that step's own percent. A bar of the
+// T164 (board 2026-11-01), T297 D12: the bar is the whole start, STEPS equal shares, and the number beside the line of text is the bar's. A bar of the
 // current step alone fell back to 0 at "Hand over" and "Jump" (their percent is 0) and stood there for the whole reload of a large core.
 static int start_bar_pct(int step, int pct)
 {
@@ -3235,28 +3427,30 @@ static void start_screen_update(bool force)
     if (!have_ui || !st_root) {
         return;
     }
-    uint32_t t = now_ms();
-    if (!force && t - st_last_draw < UPDATE_MS) {
+    if (!dg_due(st_gate, now_ms(), force)) {
         return;
     }
-    st_last_draw = t;
+    // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
+    const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
     if (st_shown_step != st_step) {
-        TrxPage page(st_root, st_bar);       // a new step recolours every row: one redraw of the panel (its bar row stays as it is), not row by row
-        for (int i = 0; i < STEPS; i++) {
-            set_txt(st_mark[i], i < st_step ? "+" : (i == st_step ? ">" : "."));
-            set_col(st_mark[i], i < st_step ? C_OK : (i == st_step ? C_HOST : C_MUTED));
-            set_col(st_name[i], i <= st_step ? C_INK : C_MUTED);
-            set_txt(st_pctl[i], "");
+        TrxPage page(st_root, st_bar);       // a new step changes the line and the hint together: one redraw of the panel (its bar row stays as it is), not label by label
+        if (line) {
+            set_txt(st_text, line);
+            snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
         }
+        set_txt(st_hint, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");
         st_shown_step = st_step;
-        st_shown_pct = -2;
+    } else if (line && strcmp(st_msg, st_shown_msg)) {
+        set_txt(st_text, line);              // only the line changes within a step: one label, no page change
+        snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
     }
     if (st_shown_pct != st_pct && st_step < STEPS) {
-        char s[8];
-        snprintf(s, sizeof(s), "%d", st_pct < 0 ? 0 : st_pct);
-        strcat(s, "%");              // not through the format: the firmware's printf has no %%
-        set_txt(st_pctl[st_step], s);
-        trx_pbar_set(st_bar, start_bar_pct(st_step, st_pct), 100);
+        char sp[8];
+        int bp = start_bar_pct(st_step, st_pct);
+        snprintf(sp, sizeof(sp), "%d", bp);
+        strcat(sp, "%");             // not through the format: the firmware's printf has no %%
+        set_txt(st_pctl, sp);
+        trx_pbar_set(st_bar, bp, 100);
         st_shown_pct = st_pct;
     }
     trx_lv_handler();
@@ -3299,8 +3493,9 @@ static int progress(int step, int pct, const char *msg, void *)
     }
     st_step = step;
     st_pct = pct;
-    hostapi_flow_progress(pct, 100, st_full ? step_name_full[step] : step_name[step]);
-    start_screen_update(newstep);
+    snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
+    hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
+    start_screen_update(false);                                // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once
     static uint32_t last_poll;
     uint32_t t = now_ms();
     if (!newstep && t - last_poll < 50) {
@@ -3340,7 +3535,12 @@ static void start_fail(const char *why, bool hint_r = false)
 // The menu's way of starting (hostui.cc paints, host_core.cc decides the order: hc_start_sequence). The same sequence serves the direct boot.
 static bool st_abort_key(void *) { return abort_key(); }
 static void st_pause(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
-static void st_settle(void *) { start_screen_update(true); }
+static void st_settle(void *)
+{
+    start_screen_update(true);
+    printf("[host] start panel: %u draws in %u ms\n", (unsigned)st_gate.draws, (unsigned)(now_ms() - st_first_draw_ms));
+    startrec_event("start panel: %u draws in %u ms", (unsigned)st_gate.draws, (unsigned)(now_ms() - st_first_draw_ms));   // T297 M2: startlog.txt is where the board videos are read
+}
 static uint32_t lap_t0;
 static void st_lap(void *, const char *what)
 {
@@ -3427,6 +3627,7 @@ static void slog_flush(void)
         hostreport_startlog_store(APP_VERSION_STRING, APP_BUILD_DATE);
     }
 }
+static void core_record_flush(void) { slog_flush(); }
 static const char *start_origin = "menu (key or network request)";
 static void slog_started(void)
 {
@@ -3450,7 +3651,7 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
                 STARTLOG("patch: not started, the ESP32 question was answered no");
                 return;
             }
-            start_full(path, title, !trusted);          // a menu entry was checked when it was added; a file started once is checked now
+            start_full(path, title, !hc_entry_hashed(trusted));   // T297 D14: an entry hashed when it was added and unchanged since is not hashed again; anything else is checked when copied
         }
         return;
     }
@@ -4324,6 +4525,7 @@ static int sel_old, bsel_old;
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
 {
+    const bool was_full = need_full;
     if (need_full) {
         g_redraws++;
         refresh_current();
@@ -4359,6 +4561,37 @@ static void apply_updates(void)
         }
     }
     need_full = need_sel = false;
+    {                                                         // T294: the setup wizard's panel, from the core's state when it changed (a full redraw put the view's keys back: drawn again)
+        static uint32_t wz_shown;
+        if (have_ui && hc_wiz_is_open()) {
+            if (wz_shown != hc_wiz_rev() || was_full || (wz_root && lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN))) {
+                wz_draw();
+                wz_shown = hc_wiz_rev();
+            }
+        } else if (wz_root && !lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN)) {
+            trx_page_hide(wz_root);                           // the wizard ended: the view under it was drawn again (on_key's redraw)
+            trx_lv_handler();
+            wz_shown = 0;
+        }
+    }
+    {                                                         // T192.4: the search overlay is a child of the overlay container (trx_overlay()), made after the page of this pass, from the core's state when it changed
+        static uint32_t shown_rev = 0xFFFFFFFFu;               // a frame rebuild takes the container with the overlay: trx_find_up() is false then and the state is shown again
+        static_assert(FIND_ROWS == TRX_FIND_ROWS, "the overlay's window and the view's rows agree");
+        if (hc_find_open() && hv_state()->pending) {
+            hc_find_close();                                   // the question's card is resident, made before the overlay's box: it would lie under it
+        }
+        if (have_ui && hc_find_open()) {
+            if (shown_rev != hc_find_rev() || !trx_find_up()) {
+                TrxFindView fv;
+                find_fill(&hc_find_state(), &fv);
+                trx_find_show(fv);
+                shown_rev = hc_find_rev();
+            }
+        } else if (have_ui && trx_find_up()) {
+            trx_find_hide();
+            shown_rev = 0xFFFFFFFFu;
+        }
+    }
 }
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
@@ -4402,13 +4635,14 @@ static bool try_load_cfg(void)
 
 // ---- T135: the direct start --------------------------------------------------------------------------------------------------
 // Before any LVGL work: boot.cfg, the return marker, the menu keys and a cheap look at the default decide (directboot.h). A start goes
-// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
-// scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
+// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage as for every start (the
+// stamp decides, T297 D14). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
 #define DIRECT_KEY_WINDOW_MS  1500      // T290 D9: a core is about to start: the keys are taken for this long once the start line is up
 #define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes): the keys are taken for this long from the start of the decision
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
+static bool wiz_first;                   // T294 D6, D20: the first start of a new installation whose mark landed (directboot_setup_due): the wizard opens over the menu's first frame, once
 static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
 static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
 static char direct_cfg[CONFIG_NAME_MAX + 1];
@@ -4494,7 +4728,7 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 static const char *direct_run(void)
 {
     const BootEntry &e = cfg.e[direct_target];
-    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, false, direct_cfg };
+    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, hc_efull(direct_target) && !hc_entry_hashed(&e), direct_cfg };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }
@@ -4529,6 +4763,10 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
+    // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
+    // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
+    in.setup_due = directboot_setup_due(hs_wizard_due, hs_wizard_mark);
+    wiz_first = in.setup_due;                           // the wizard opens over the menu's first frame, whatever brings the menu up
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
     bool text = directboot_decide(in) == DB_START;
     uint32_t t_text = now_ms();
@@ -4817,14 +5055,16 @@ static void startup(void)
     hc_init(&core_plat);
     hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
+    hc_wiz_env(&wiz_env_ref());                     // T294
     hc_nav_init(&nav_plat);
     hc_rows_init(&rows_plat);
     snprintf(txu_running_version, sizeof(txu_running_version), "%s", APP_BUNDLE_VERSION_STRING);   // T221 D19
     hc_ui_init(&ui_env_ref());
     hc_cfg_clear();
     if (!guard_recovery_start()) {
-        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note
-    }                                                // T265: started by the recovery program, no autostart: the repair comes first (below, once the screen is up)
+        direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
+    }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
+                                                     // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(true);                 // T135 Q9: the joystick never drives the host menu; port-1 fire is only the power-on key (menukeys.cc)
 
@@ -5118,6 +5358,11 @@ void hostui_run(void)
                 need_full = true;
             }
         }
+        if (wiz_first && have_ui && nv.view == V_MENU && !hv_state()->pending) {
+            wiz_first = false;                                    // T294 D6: the mark was written in direct_phase, so ESC, the last page and a power cycle all end it for good
+            hc_wiz_open();
+            STARTLOG("first start: the setup wizard opens");
+        }
         if (direct_ask_pending && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");
@@ -5312,6 +5557,10 @@ void hostui_test_init(const char *cfgtext)
     hostui_test_init_lazy(cfgtext);
     hostui_test_lazy_drain();
     show_view(cur_view());
+    if (directboot_setup_due(hs_wizard_due, hs_wizard_mark)) {   // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as direct_phase and the main loop open it
+        hc_wiz_open();
+        apply_updates();
+    }
     lv_refr_now(NULL);
 }
 // The same, but no entry is read yet: the state a fresh start has at its first menu frame.
@@ -5321,6 +5570,7 @@ void hostui_test_init_lazy(const char *cfgtext)
     hc_init(&core_plat);
     hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
+    hc_wiz_env(&wiz_env_ref());                     // T294
     hc_nav_init(&nav_plat);
     hc_rows_init(&rows_plat);
     snprintf(txu_running_version, sizeof(txu_running_version), "%s", APP_BUNDLE_VERSION_STRING);   // T221 D19

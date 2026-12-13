@@ -235,7 +235,11 @@ const char *hc_cm_foot(void)
     switch (hc_nav().cm_mode) {
     case HCM_ASK1: return hc_foot(HCF_CM_ASK1);
     case HCM_ASK2: return hc_foot(HCF_CM_ASK2);
-    default: return g_rep.ndelete ? hc_foot(HCF_CM_LIST) : hc_foot(HCF_CM_EMPTY);
+    default: {
+        const char *base = g_rep.ndelete ? hc_foot(HCF_CM_LIST) : hc_foot(HCF_CM_EMPTY);
+        static char buf[320];                                                      // T296: a page of lines longer than its window names its paging keys
+        return g_nlines > hc_nav_cores_rows() ? hc_foot_page(buf, sizeof(buf), base, HCX_CORES) : base;
+    }
     }
 }
 
@@ -315,6 +319,11 @@ static void key_inner(const HcCmEnv &e, int act)
     }
     if (act == HCA_CURSOR_DOWN) {
         n.cm_top = n.cm_top < maxtop ? n.cm_top + 1 : maxtop;
+        return;
+    }
+    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {              // T296: a page of the lines (the page has a window and no cursor: the window moves by the rows it shows)
+        int rows = hc_nav_cores_rows() > 0 ? hc_nav_cores_rows() : 1;
+        n.cm_top = act == HCA_LIST_PAGE_DOWN ? (n.cm_top + rows < maxtop ? n.cm_top + rows : maxtop) : (n.cm_top > rows ? n.cm_top - rows : 0);
         return;
     }
     if (n.cm_mode == HCM_LIST) {

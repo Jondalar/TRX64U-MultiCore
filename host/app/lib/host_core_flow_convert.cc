@@ -136,7 +136,7 @@ bool ConvertJob::run()
     srcp = env.open(env.ctx, path);
     cr = FWCV_ERR_FS;
     known = 0;
-    if (!srcp || cfw_probe(*srcp, CFW_IDCODE_XC7A50T, ci) != CFW_OK) {
+    if (!srcp || cfw_probe(*srcp, cfw_host_idcode(), ci) != CFW_OK) {
         CV_REFUSE(title, srcp ? "The file is not a usable firmware image." : "The file cannot be read.", "");
     }
     tgt = fwcv_target(path, dst, sizeof(dst));              // not inside a switch: the waits' labels belong to this function's switch

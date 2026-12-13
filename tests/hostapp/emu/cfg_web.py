@@ -35,7 +35,7 @@ class Emu:
         s = socket.socket(); s.bind(('127.0.0.1', 0)); self.http = s.getsockname()[1]; s.close()
         self.logpath = os.path.join(work, 'emu.log')
         self.log = open(self.logpath, 'w')
-        self.p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'),
+        self.p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--caps', '24E40226', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'),
                                    '--core-dir', os.path.join(work, 'profiles'), '--firmware', os.path.join(img, 'hostapp_emu.elf'), '--roms', os.path.join(kit, 'roms'),
                                    '--flash', os.path.join(work, 'flash.bin'), '--usb-dir', os.path.join(work, 'stick'), '--usb-dir-work', os.path.join(work, 'usbwork'),
                                    '--headless', '--speed', 'realtime', '--net', 'user', '--hostfwd', 'tcp:127.0.0.1:%d:80' % self.http,

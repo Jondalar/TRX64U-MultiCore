@@ -275,23 +275,41 @@ public:
         snprintf(name, n, "%s", ci.name);
         return ci.name[0] != 0;
     }
-    // Record 6 of the .cor, read whole (at most DESCREC_MAX_SIZE) and handed to cm_rows_from_record; false when there is none.
-    bool core_roms(const char *cor_path, CmRows *out)
+    // Record 6 of the .cor, read whole (at most DESCREC_MAX_SIZE) into a buffer of malloc; null when there is none.
+    static uint8_t *record(const char *cor_path, uint32_t *n)
     {
         FileSource src(cor_path);
         if (!src.ok()) {
-            return false;
+            return 0;
         }
         CorInfo ci;
         cor_result_t r = cor_probe(src, ci);
         if ((r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) || ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
-            return false;
+            return 0;
         }
         uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
-        if (!rec) {
-            return false;
+        if (rec && !src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC])) {
+            free(rec);
+            rec = 0;
         }
-        bool ok = src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC]) && cm_rows_from_record(rec, ci.size[COR_PART_DESC], out);
+        *n = ci.size[COR_PART_DESC];
+        return rec;
+    }
+    // ... handed to cm_rows_from_record; false when there is none.
+    bool core_roms(const char *cor_path, CmRows *out)
+    {
+        uint32_t n = 0;
+        uint8_t *rec = record(cor_path, &n);
+        bool ok = rec && cm_rows_from_record(rec, n, out);
+        free(rec);
+        return ok;
+    }
+    // T294 D2: ... handed to cm_setting_from_record.
+    bool core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap)
+    {
+        uint32_t n = 0;
+        uint8_t *rec = record(cor_path, &n);
+        bool ok = rec && cm_setting_from_record(rec, n, key, value, store, scap, def, dcap);
         free(rec);
         return ok;
     }

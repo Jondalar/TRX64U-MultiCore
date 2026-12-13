@@ -22,6 +22,9 @@ DbReason directboot_decide(const DirectIn &in)
     if (in.boot == BOOT_MENU) {
         return DB_OFF;
     }
+    if (in.setup_due) {
+        return DB_SETUP;                         // T294 D6: after an install the default is the old firmware's backup: the first start shows the menu and the wizard instead
+    }
     if (in.n <= 0 || in.target < 0 || in.target >= in.n) {
         return in.boot == BOOT_LAST ? DB_NOLAST : DB_NODEFAULT;
     }
@@ -31,6 +34,11 @@ DbReason directboot_decide(const DirectIn &in)
     case DD_CHANGED: return DB_CHANGED;
     default: return DB_REFUSED;
     }
+}
+
+bool directboot_setup_due(bool (*due)(void), bool (*mark)(void))
+{
+    return due && mark && due() && mark();
 }
 
 bool directboot_needs_file(const DirectIn &in)
@@ -62,6 +70,7 @@ const char *directboot_text(DbReason r, int boot)
     case DB_REFUSED: return last ? "Last core: refused (see its badge)" : "Auto core: refused (see its badge)";
     case DB_ASK: return last ? "Last core: ESP32 question due, the menu asks it and starts the core" : "Auto core: ESP32 question due, the menu asks it and starts the core";
     case DB_FASTFAIL: return "Fast start failed - menu";
+    case DB_SETUP: return "First start: the setup wizard";
     default: return "";
     }
 }

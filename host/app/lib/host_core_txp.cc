@@ -246,7 +246,7 @@ static bool patch_base(CfwInfo &ci, int entry, TxpBit *bit, char *product, int p
     }
     const char *path = hc_cfg().e[entry].path;
     CorSource *s = hc_fs()->open(path);
-    if (!s || cfw_probe(*s, CFW_IDCODE_XC7A50T, ci) != CFW_OK) {
+    if (!s || cfw_probe(*s, cfw_host_idcode(), ci) != CFW_OK) {
         delete s;
         snprintf(w, sizeof(w), "the firmware %s cannot be read", hc_cfg().e[entry].name);
         return false;
@@ -380,15 +380,7 @@ bool hc_patch_prepare(const char *entry_path, const char *file, TxpInfo *ti, cha
         snprintf(w, sizeof(w), "a patch starts a full firmware only");
         return false;
     }
-    // the application is read and hashed once here, so a file that was damaged after it was registered is refused before anything is staged, with its reason (S7);
-    // the staging checks the same SHA-256 again while it reads (legacy_stage)
-    CorSource *as = hc_fs()->open(path);
-    r = as ? txp_verify_app(*as, *ti) : TXP_ERR_IO;
-    delete as;
-    if (r != TXP_OK) {
-        snprintf(w, sizeof(w), "%s: %s", file, txp_result_str(r));
-        return false;
-    }
+    // T297 D14: the application was hashed once, when the patch was registered (host_core_flow_fileops.cc); a start does not read or hash it again
     char sha[65];
     if (!hc_bitsha_now(entry_path, sha)) {
         snprintf(w, sizeof(w), "the firmware's bitstream could not be read to compare it with the patch");

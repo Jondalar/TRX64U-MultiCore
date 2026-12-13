@@ -8,10 +8,15 @@
 #include <string>
 #include "lvgl.h"
 #include "hostfs.h"
+#include "hostsetup.h"
+#include "cor.h"
+#include "coremaint.h"
 #include "discover.h"
 #include "legacy.h"
 #include "bootcfg.h"
 #include "videomode.h"
+#include "drawgate.h"
+#include "FreeRTOS.h"                     // the bench stub (render/stub): portTICK_PERIOD_MS
 #include "hostvideo.h"
 #include "webui.h"
 #include "hostdomain.h"
@@ -117,8 +122,8 @@ static uint32_t g_hv_ms;
 void hv_saved_load(int *h, int *s) { *h = g_saved_hdmi; *s = g_saved_sys; }
 void hv_saved_store(int h, int s) { g_saved_hdmi = h; g_saved_sys = s; g_hv_stores++; }
 static bool fk_hpd(void) { return true; }
-static uint8_t g_fk_edid[256];
-static int g_fk_edid_len;                                     // 0: nobody answers (the Q9 list)
+uint8_t g_fk_edid[256];
+int g_fk_edid_len;                                            // 0: nobody answers (the Q9 list); the menu simulator's --edid FILE fills it (T294)
 static bool fk_edid(uint8_t *b, int max, int *len)
 {
     if (!g_fk_edid_len) { *len = 0; return false; }
@@ -406,6 +411,33 @@ struct RealFo : FoFs {
     }
 };
 FoFs *hostfs_fo(void) { static RealFo fo; return &fo; }
+// T294: a .cor of the tree as cor_probe reads it (the board's HostCm reads it through FileSource, hostfs.cc)
+struct RigCor : CorSource {
+    FILE *f = 0;
+    uint32_t n = 0;
+    explicit RigCor(const char *path)
+    {
+        char p[600]; fpath(p, sizeof(p), path);
+        f = fopen(p, "rb");
+        if (f) { fseek(f, 0, SEEK_END); n = (uint32_t)ftell(f); }
+    }
+    ~RigCor() { if (f) fclose(f); }
+    uint32_t size() { return n; }
+    bool read(uint32_t off, void *buf, uint32_t len) { return f && fseek(f, (long)off, SEEK_SET) == 0 && fread(buf, 1, len, f) == len; }
+};
+// Record 6 of a .cor of the tree, as the board's HostCm::record (malloc, null when there is none)
+static uint8_t *rig_record(const char *path, uint32_t *n)
+{
+    RigCor src(path);
+    CorInfo ci;
+    if (!src.f) return 0;
+    cor_result_t r = cor_probe(src, ci);
+    if ((r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) || ci.size[COR_PART_DESC] == 0) return 0;
+    uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
+    if (rec && !src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC])) { free(rec); rec = 0; }
+    *n = ci.size[COR_PART_DESC];
+    return rec;
+}
 // T148: the listing of the Cores and ROMs page over the bench's tree; the manifest names of the .cor files the scenario makes (they hold no manifest)
 struct BenchCm : CmFs {
     int list(const char *dir, CmEntry *out, int max)
@@ -427,9 +459,50 @@ struct BenchCm : CmFs {
         b = b ? b + 1 : path;
         if (!strcasecmp(b, "apple2.cor")) { snprintf(name, n, "Apple IIe"); return true; }
         if (!strcasecmp(b, "atari800.cor")) { snprintf(name, n, "Atari 800 XL"); return true; }
+        RigCor src(path);                                // T294: a real bundle of the tree (the _wiz tree) names itself, as on the board
+        CorInfo ci;
+        if (src.f && cor_probe(src, ci) != COR_ERR_IO && ci.name[0]) { snprintf(name, n, "%s", ci.name); return true; }
         return false;
     }
+    bool core_roms(const char *path, CmRows *out)
+    {
+        uint32_t n = 0;
+        uint8_t *rec = rig_record(path, &n);
+        bool ok = rec && cm_rows_from_record(rec, n, out);
+        free(rec);
+        return ok;
+    }
+    bool core_setting(const char *path, const char *key, const char *value, char *store, int scap, char *def, int dcap)
+    {
+        uint32_t n = 0;
+        uint8_t *rec = rig_record(path, &n);
+        bool ok = rec && cm_setting_from_record(rec, n, key, value, store, scap, def, dcap);
+        free(rec);
+        return ok;
+    }
 };
+// T294 D6, D7, D20: host.cfg's [Setup] Wizard and the host's choice items (hostsetup.h). Wizard defaults to none, not due (the bench's menu comes up as
+// before); the menu simulator's --first-start makes it new. The one choice item the bench keeps is [Video] System, as hostvideo_board.cc labels it.
+bool g_rig_setup_due;
+int g_rig_setup_marks;
+std::string g_rig_host_system = "PAL 50 Hz";
+bool hs_wizard_due(void) { return g_rig_setup_due; }
+bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
+bool hs_item_get(const char *section, const char *item, char *out, int cap)
+{
+    if (strcasecmp(section, "Video") || strcasecmp(item, "System")) return false;
+    snprintf(out, cap, "%s", g_rig_host_system.c_str());
+    return true;
+}
+bool hs_item_set(const char *section, const char *item, const char *label)
+{
+    static const char *const sys[] = { "PAL 50 Hz", "NTSC 60 Hz", "PAL 60 Hz", "NTSC 50 Hz" };
+    if (strcasecmp(section, "Video") || strcasecmp(item, "System")) return false;
+    for (const char *v : sys) {
+        if (!strcasecmp(v, label)) { g_rig_host_system = v; return true; }
+    }
+    return false;
+}
 CmFs *hostfs_cm(void) { static BenchCm cm; return &cm; }
 bool hostfs_stat(const char *path, uint32_t *size, uint32_t *mtime)
 {
@@ -477,7 +550,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
         g_bar_n = 0;
         for (int step = 0; step < STEPS; step++) {
             for (int pct = 0; pct <= 100; pct += (step < 3 ? 25 : 100)) {
-                g_bench_ticks += 40;
+                g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: the panel draws at most every START_UPDATE_MS; one report per due draw
                 cb(step, pct, NULL, ctx);
                 if (g_bar_n < 64) {
                     g_bar_fill[g_bar_n] = hostui_test_start_bar(&g_bar_track);
@@ -494,7 +567,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
     if (g_stage_progress) {
         for (int step = 0; step < 2; step++) {
             for (int pct = 0; pct <= 100; pct += 9) {
-                g_bench_ticks += 40;                      // 200 ms between two reports: the page redraws on each
+                g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: reports START_UPDATE_MS apart, so the page redraws on each
                 bool first = step == 0 && pct == 0;
                 if (!first) ovp::begin(fb, 180, 130, 600, 270);
                 cb(step, pct, NULL, ctx);
@@ -530,7 +603,7 @@ static char g_legacy_patch[256];                  // T271: the patch path the la
 static bool g_legacy_ok;
 struct JumpReached { };
 static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, bool, const char *patch)
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, const char *patch)
 {
     snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
     snprintf(g_legacy_patch, sizeof(g_legacy_patch), "%s", patch ? patch : "");
@@ -592,6 +665,7 @@ void bling_led_enable(void) { }
 // T290: the fast start is not part of what the render bench shows: no record is armed, a menu start goes on from here
 bool legacy_fast_arm(const LegacyPlan &, int, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_fast_clear(void) { }
+bool legacy_restage_app(const char *, LegacyPlan *, const char **, core_progress_t, void *, const char *) { return true; }
 bool legacy_fast_failed(void) { return false; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_jump(const LegacyPlan *)

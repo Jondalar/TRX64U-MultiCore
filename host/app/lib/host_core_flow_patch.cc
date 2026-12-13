@@ -481,7 +481,7 @@ bool hc_patch_file(const HcFlowEnv &env, const char *path)
         return false;
     }
     CfwInfo *ci = new CfwInfo;                                    // on the heap: no static and no stack for the 300 bytes
-    bool r = cfw_probe(*s, CFW_IDCODE_XC7A50T, *ci) == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, *ci) == CFW_OK;
+    bool r = cfw_probe(*s, cfw_host_idcode(), *ci) == CFW_ERR_NO_BIT && cfw_probe_app_only(*s, *ci) == CFW_OK;
     delete ci;
     delete s;
     return r;

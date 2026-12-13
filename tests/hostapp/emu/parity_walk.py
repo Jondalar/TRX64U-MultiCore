@@ -93,7 +93,7 @@ class Emu:
         shutil.copy(os.path.join(kit, 'flash.bin'), os.path.join(work, 'flash.bin'))
         self.ctlport, self.http = free_port(), free_port()
         self.log = open(os.path.join(work, 'emu.log'), 'w')
-        self.p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'),
+        self.p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--caps', '24E40226', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'),
                                    '--core-dir', os.path.join(work, 'profiles'), '--firmware', elf, '--roms', os.path.join(kit, 'roms'),
                                    '--flash', os.path.join(work, 'flash.bin'), '--usb-dir', stick, '--usb-dir-work', os.path.join(work, 'usbwork'),
                                    '--headless', '--speed', SPEED, '--net', 'user', '--hostfwd', 'tcp:127.0.0.1:%d:80' % self.http,
