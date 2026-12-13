@@ -770,6 +770,25 @@ panel and backdrop stay for the panel pages.
     focus objects first (`g_obj`: an item the build draws none for kept the old pane's pointer, which the selection code could touch). Known limits on those
     screens: the anchors `row:` and `item:` find nothing (`co_row`), and with no rows every label counts as a page line. No core of the tree declares a
     layout today (`git grep 'layout = "'` finds only `tests/coreapp/golden/desc_cut.toml`), so no recorded screen and no picture shows this path.
+  - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
+    left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
+    meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
+    `inside()` moves them, each once (it moves y and x each on its own and keeps their order, so each place comes at its first spot); the size loop stops
+    once a size covers nothing (a later size loses the tie); with nothing covered so far a spot no nearer than the best is skipped before `cover_of`. The
+    counter `tour_place_iters` (`tour_log.h`) counts every label visit: the preparation, the sort's moves, the binary search steps, the scans. `test_tour`
+    fails above 40,000 visits per call on a recorded screen. `tools/menusim/t299/placecmp.sh OLD` builds `placecmp.cc` against an old `tour.cc` and the
+    tree's, and compares every field of every placement over the 66 recorded screens and 20,000 random pages (20-160 labels).
+  - Measured (`placecmp.sh HEAD~1`, the step's `tour.cc` before the speed-up against the speed-up): `placecmp: 20066 placements identical (mark, panel,
+    connector, side, cover, page lines, size)`; label visits per call, recorded screens: before max 106030 (host `t299-18-mtour5-f5` 720p) mean 19565, after
+    max 34498 (host `t299-08-rtour1` 720p) mean 5830; random pages: before max 2017122 mean 276633, after max 577208 mean 102354. The time on the board
+    (NEORV32, the labels in DDR2) is not measured: board step B1.
+  - Measured (each once, after the last change): `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 50 checks, 0 failed` with `T299 D12:
+    medium gone or the settings folder there but not listable: no first start; ...`, `test_tour: PASS (0 failed)` with `S10/S11 real screens: 66 coach steps
+    placed as recorded, ...; 55 cover no row text (names, values, badges), 4 of them a page line only; 23 take another size; the most row text covered is
+    18208 px (host t299-10-rtour3_480p)` and `S10/S11 cost: label visits per tour_place call: max 34498 (host t299-08-rtour1_720p), mean 5830 over 66 screens
+    (bound 40000)`; `hostunit.sh tour wizard`: the same two `test_tour` lines, `test_tour: PASS (0 failed)`, `test_wizard: PASS (0 failed)`; `check_d24` rc 0;
+    `sdk_api.py check`: `hash c9d210490ce1` (unchanged); `check_todo: ok`. The pictures `layouts.sh` made with the band fix were not looked at (no UX
+    review of them); ue2emu and the RISC-V build were not run.
 
 ## §6 Open questions (Alex)
 

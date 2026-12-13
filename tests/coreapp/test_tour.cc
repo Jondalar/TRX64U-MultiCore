@@ -141,7 +141,8 @@ int main()
     {   // S10, S11, R2 over the real screens: the host's tours (480p, 720p, 1080p) and the core app's demo tour, as the menu simulator recorded what tour_place got.
         // The panel stays TOUR_INSET inside the content, meets neither the mark nor the status line, the key bar, the chips; beside the mark only where it covers no
         // label; a connector crosses no label and joins only a mark and a panel that do not touch; the side, the cover, the page lines and the size are the
-        // recorded ones (the menu simulator's tour_place placed the same). The cost: the labels one call visits (T299 §5).
+        // recorded ones (the menu simulator's tour_place placed the same). The cost: the labels one call visits stay under TOUR_VISITS_MAX (T299 §5).
+        enum { TOUR_VISITS_MAX = 40000 };
         const int nlay = (int)(sizeof(TOUR_LAYOUTS) / sizeof(TOUR_LAYOUTS[0]));
         int bad = 0, clear = 0, worst = 0, pageonly = 0, other = 0;
         const char *worst_name = "", *vmax_name = "";
@@ -203,11 +204,12 @@ int main()
             }
         }
         CHECK(bad == 0 && nlay > 0);
+        CHECK(vmax <= TOUR_VISITS_MAX);
         printf("S10/S11 real screens: %d coach steps placed as recorded, the panel clear of the mark, the status line, the key bar, the chips, the selected row and "
                "the anchor's row and %d px inside the content; %d cover no row text (names, values, badges), %d of them a page line only; %d take another size; the "
                "most row text covered is %d px (%s)\n", nlay, TOUR_INSET, clear, pageonly, other, worst, worst_name);
-        printf("S10/S11 cost: label visits per tour_place call: max %lu (%s), mean %lu over %d screens\n", vmax, vmax_name,
-               nlay ? vsum / (unsigned long)nlay : 0UL, nlay);
+        printf("S10/S11 cost: label visits per tour_place call: max %lu (%s), mean %lu over %d screens (bound %d)\n", vmax, vmax_name,
+               nlay ? vsum / (unsigned long)nlay : 0UL, nlay, (int)TOUR_VISITS_MAX);
     }
     printf("test_tour: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

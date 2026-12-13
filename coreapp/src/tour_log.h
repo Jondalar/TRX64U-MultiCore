@@ -7,7 +7,8 @@
 // (elem, markarea, content, the sizes offered, the result's side, cover, cover_page and size, the rectangles to avoid, the labels with their page-line flag)
 extern void (*tour_place_log)(const char *line);
 
-// The labels the last tour_place call visited, over every candidate it weighed (test_tour's bound on its cost, T299 §5)
+// The label visits of the last tour_place call: preparing and sorting them once, then the searches and scans for every candidate it weighed (test_tour's
+// bound on its cost, T299 §5)
 extern unsigned long tour_place_iters;
 
 #endif

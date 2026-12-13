@@ -537,28 +537,103 @@ static bool own_label(const TRect &l, const TRect &m)
     return m.w > 0 && x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h;
 }
 
-// The label area the panel covers, row text and page lines apart: each label grown by TOUR_LABEL_PAD (a panel that touches text covers it); the marked
-// element's own labels lie under the mark and never count. False as soon as the row text passes lim (a candidate that cannot win).
-static bool cover_of(const TRect &p, const TRect &m, const TRect *labels, const unsigned char *pg, int n, int lim, int *row, int *page)
-{
-    *row = *page = 0;
-    for (int i = 0; i < n; i++) {
-        tour_place_iters++;
-        if (own_label(labels[i], m)) {
-            continue;
+// A label as cover_of weighs it, made once per tour_place call (T299 §5: not per candidate): grown by TOUR_LABEL_PAD on every side (a panel that touches
+// text covers it), as its edges; page 1 for a page line; ymax the largest bottom edge of it and of every label before it. The marked element's own labels
+// are not among them: they lie under the mark and never count. Sorted by the top edge, so a panel looks only at the labels whose lines can meet it.
+struct CoverLab {
+    int x0, y0, x1, y1, ymax;
+    unsigned char page;
+};
+
+// The labels of one call (the static room holds what the apps pass, 160 at most; more take the heap, and only when that fails the first COVER_LABS count)
+enum { COVER_LABS = 256 };
+struct CoverLabs {
+    CoverLab *v;
+    int n;
+    bool heap;
+    CoverLabs(const CoverLabs &) = delete;
+    CoverLabs &operator=(const CoverLabs &) = delete;
+    CoverLabs(const TRect *labels, const unsigned char *pg, int nlabels, const TRect &m) : v(0), n(0), heap(false)
+    {
+        static CoverLab room[COVER_LABS];
+        v = room;
+        if (nlabels > COVER_LABS) {
+            CoverLab *h = (CoverLab *)malloc(sizeof(CoverLab) * (size_t)nlabels);
+            heap = h != 0;
+            v = h ? h : room;
+            nlabels = h ? nlabels : COVER_LABS;
         }
-        const TRect g = { labels[i].x - TOUR_LABEL_PAD, labels[i].y - TOUR_LABEL_PAD, labels[i].w + 2 * TOUR_LABEL_PAD, labels[i].h + 2 * TOUR_LABEL_PAD };
-        const int x0 = p.x > g.x ? p.x : g.x, x1 = p.x + p.w < g.x + g.w ? p.x + p.w : g.x + g.w;
-        const int y0 = p.y > g.y ? p.y : g.y, y1 = p.y + p.h < g.y + g.h ? p.y + p.h : g.y + g.h;
+        for (int i = 0; i < nlabels; i++) {
+            if (!own_label(labels[i], m)) {
+                const TRect &l = labels[i];
+                const CoverLab c = { l.x - TOUR_LABEL_PAD, l.y - TOUR_LABEL_PAD, l.x + l.w + TOUR_LABEL_PAD, l.y + l.h + TOUR_LABEL_PAD, 0,
+                                     (unsigned char)(pg && pg[i] ? 1 : 0) };
+                int j = n++;
+                for (; j > 0 && v[j - 1].y0 > c.y0; j--) {    // inserted by the top edge; every move counts as a visit
+                    v[j] = v[j - 1];
+                    tour_place_iters++;
+                }
+                v[j] = c;
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            v[i].ymax = i && v[i - 1].ymax > v[i].y1 ? v[i - 1].ymax : v[i].y1;
+        }
+        tour_place_iters += (unsigned long)(nlabels + n);
+    }
+    ~CoverLabs()
+    {
+        if (heap) {
+            free(v);
+        }
+    }
+};
+
+// The label area the panel covers, row text and page lines apart (the sum does not depend on the order of the labels). False as soon as the row text passes
+// lim (a candidate that cannot win).
+static bool cover_of(const TRect &p, const CoverLabs &L, int lim, int *row, int *page)
+{
+    const int px1 = p.x + p.w, py1 = p.y + p.h;
+    int lo = 0, hi = L.n, steps = 0;
+    while (lo < hi) {                                           // the labels from k on start at or under the panel's bottom
+        const int mid = (lo + hi) / 2;
+        if (L.v[mid].y0 < py1) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+        steps++;
+    }
+    const int k = lo;
+    lo = 0;
+    hi = k;
+    while (lo < hi) {                                           // the labels before lo end, every one, at or over the panel's top
+        const int mid = (lo + hi) / 2;
+        if (L.v[mid].ymax <= p.y) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+        steps++;
+    }
+    int r = 0, pa = 0, i = lo;
+    for (; i < k; i++) {
+        const CoverLab &g = L.v[i];
+        const int x0 = p.x > g.x0 ? p.x : g.x0, x1 = px1 < g.x1 ? px1 : g.x1;
+        const int y0 = p.y > g.y0 ? p.y : g.y0, y1 = py1 < g.y1 ? py1 : g.y1;
         if (x1 > x0 && y1 > y0) {
-            if (pg && pg[i]) {
-                *page += (x1 - x0) * (y1 - y0);
-            } else if ((*row += (x1 - x0) * (y1 - y0)) > lim) {
-                return false;
+            if (g.page) {
+                pa += (x1 - x0) * (y1 - y0);
+            } else if ((r += (x1 - x0) * (y1 - y0)) > lim) {
+                i++;
+                break;
             }
         }
     }
-    return true;
+    tour_place_iters += (unsigned long)(i - lo + steps);
+    *row = r;
+    *page = pa;
+    return r <= lim;
 }
 
 // The largest gap between the intervals [lo[i], hi[i]) inside [from, to): its start in *at, its length the result (sorted in place, at most n)
@@ -629,6 +704,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
     }
     const bool marked = found && out->mark.w > 0;
     const TRect m = marked ? out->mark : TRect{ 0, 0, 0, 0 };
+    const CoverLabs L(labels, pg, nlabels, m);                  // grown and the mark's own left out once, not per candidate
     auto valid = [&](const TRect &p) {
         if (marked && trect_meets(p, m)) {
             return false;
@@ -642,7 +718,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
     };
     int row = 0, page = 0;
     if (!marked) {                                              // S14: not on the page: centred, unless that hides row text
-        cover_of(centred, m, labels, pg, nlabels, 0x7fffffff, &row, &page);
+        cover_of(centred, L, 0x7fffffff, &row, &page);
         if (valid(centred) && !row) {
             out->panel = centred;
             out->cover = row;
@@ -675,7 +751,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         };
         for (int s = 0; s < 4 && out->side < 0; s++) {
             const TRect p = inside(side[s], in);
-            if (valid(p) && cover_of(p, m, labels, pg, nlabels, 0, &row, &page) && !page) {
+            if (valid(p) && cover_of(p, L, 0, &row, &page) && !page) {
                 out->panel = p;
                 out->side = s;
                 out->size = si;
@@ -689,7 +765,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         static int ys[NI], xs[NX], lo[NI], hi[NI];
         int brow = 0x7fffffff, bpage = 0, bsize = 0;
         long bd = 0;
-        for (int si = 0; si < nsizes; si++) {
+        for (int si = 0; si < nsizes && !(out->side >= 0 && brow == 0 && bpage == 0); si++) {     // one that covers nothing: a later size loses the tie
             const int pw = sizes[si].w, ph = sizes[si].h;
             const TRect fr = ybot - ytop >= ph ? TRect{ in.x, ytop, in.w, ybot - ytop } : in;
             int ny = 0, nx = 0, at = 0, nb = 0;
@@ -718,15 +794,26 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
             for (int x = fr.x; x < fr.x + fr.w - pw && nx < NX; x += 16) {
                 xs[nx++] = x;
             }
+            // where the panel lands: inside() moves y and x each on its own and keeps their order, so the places are the pairs of the moved values; each place
+            // once, in the order of its first spot (the same place again ties and never wins)
+            for (int i = 0; i < ny; i++) {
+                ys[i] = inside({ fr.x, ys[i], pw, ph }, fr).y;
+            }
+            for (int i = 0; i < nx; i++) {
+                xs[i] = inside({ xs[i], fr.y, pw, ph }, fr).x;
+            }
             ny = uniq(ys, ny);
             nx = uniq(xs, nx);
             for (int yi = 0; yi < ny; yi++) {
                 for (int xi = 0; xi < nx; xi++) {
                     const TRect p = inside({ xs[xi], ys[yi], pw, ph }, fr);
-                    if (!valid(p) || !cover_of(p, m, labels, pg, nlabels, brow, &row, &page)) {
+                    const long dx = (p.x + p.w / 2) - rx, dy = (p.y + p.h / 2) - ry, d = dx * dx + dy * dy;
+                    if (out->side >= 0 && brow == 0 && bpage == 0 && d >= bd) {
+                        continue;                               // nothing covered so far (this size): only a nearer spot wins
+                    }
+                    if (!valid(p) || !cover_of(p, L, brow, &row, &page)) {
                         continue;
                     }
-                    const long dx = (p.x + p.w / 2) - rx, dy = (p.y + p.h / 2) - ry, d = dx * dx + dy * dy;
                     if (out->side < 0 || row < brow || (row == brow && (page < bpage || (page == bpage && (si < bsize || (si == bsize && d < bd)))))) {
                         out->panel = p;
                         out->side = TOUR_SIDE_FREE;
@@ -744,7 +831,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         out->panel = centred;                                   // rule 4: nothing valid: centred, no connector; the mark stays
         out->size = 0;
     }
-    cover_of(out->panel, m, labels, pg, nlabels, 0x7fffffff, &out->cover, &out->cover_page);
+    cover_of(out->panel, L, 0x7fffffff, &out->cover, &out->cover_page);
     if (out->side < 0 || out->side == TOUR_SIDE_FREE) {
         return;                                                 // away from the mark: a connector would cross what lies between
     }
