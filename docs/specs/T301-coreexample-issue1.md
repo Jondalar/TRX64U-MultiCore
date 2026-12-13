@@ -32,14 +32,14 @@ An outside developer built a core from the CoreExample with SDK 0.6.3 and listed
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P1 | Given a stage without `$bd`, the `vivado` call finds the log's directory | `tools/test_build_scripts.sh` (CoreExample): a fake `vivado` on the PATH writes to its `-log` argument; the run passes only when the file exists | Mac, no Vivado |
+| S1 | P1 | Given a stage without `$bd`, the `vivado` call finds the log's directory | `tests/tools/test_build_scripts.sh` (CoreExample): a fake `vivado` on the PATH writes to its `-log` argument; the run passes only when the file exists | Mac, no Vivado |
 | S2 | P2 | The container of `build_local.sh` has an init process; exit 124 prints a line | same test: a fake `docker` records its arguments (`--init` before the image) and a fake `timeout` exits 124 | Mac |
 | S3 | P3 | A compiler that rejects `csrr` under `rv32im` gets `rv32im_zicsr_zifencei` | `tests/appflags_march.sh` (MultiCore): a fake compiler that fails or passes `-march=rv32im`; `make -f` prints `MARCH` | Mac |
 | S4 | P4 | The SDK guide has a section for a cartridge console | `grep` of the section, and every file name it names exists in `cores/coleco/app` | Mac |
-| S5 | P5 | `l2.sh` runs the model with `stage/host` as its working directory | `tools/test_build_scripts.sh`: `l2.sh` text holds the `cd` into the stage and passes `bash -n` | Mac |
+| S5 | P5 | `l2.sh` runs the model with `stage/host` as its working directory | `tests/tools/test_build_scripts.sh`: `l2.sh` text holds the `cd` into the stage and passes `bash -n` | Mac |
 | S6 | P6 | The generated `tb_l2.cpp` header says the picture checks are the example's | `grep` in the same test | Mac |
-| S7 | P7 | `unisim.v` has a PLLE2_BASE that elaborates | `verilator --lint-only` on `unisim.v` plus a two-line instance (container, nice 15) or, without docker, a local verilator | Mac |
-| S8 | P9 | A relative `--bit` is accepted | `tools/test_build_scripts.sh`: the function of the check on a relative path in a temp tree | Mac |
+| S7 | P7 | `unisim.v` has a PLLE2_BASE that elaborates | `tests/sim/pll_model.sh` (CoreExample): verilator lint of `unisim.v`, then iverilog counts the clocks of a PLLE2_BASE (100/50/25 MHz from x10, /10 /20 /40) | Mac |
+| S8 | P9 | A relative `--bit` is accepted | `tests/tools/test_build_scripts.sh`: the function of the check on a relative path in a temp tree | Mac |
 
 ## §3 Decision
 
@@ -54,6 +54,10 @@ Nothing of the issue is left out. The Intellivision core itself is the reporter'
 
 ## §5 Decisions taken while building
 
-(see the commits)
+- CoreExample branch `issue1-fixes` (local, not pushed) holds P1, P2, P5, P6, P7, P9, the tests and the lint hook. `ci/lane.sh` had the same
+  missing `--init` as `build_local.sh` and is fixed with it. `docs/upstream/example-core.md` names the PLL model, the example's picture checks and the bench's working directory.
+- P3: the probe is one compile of a `csrr` under `-march=rv32im`; measured only with a fake compiler (`tests/appflags_march.sh`, 3/3): no RISC-V toolchain on the Mac.
+- P4: section 4.3 of `docs/dev/sdk-guide.md` describes the ColecoVision's declarations (the smallest complete cartridge console in the tree); it is not a second example core.
+- Delivery: CoreExample gets `app/lib/appflags.mk` with the next SDK release (sdk.pin) and the guide with `tools/sync_from_multicore.py <commit>`.
 
 ---
