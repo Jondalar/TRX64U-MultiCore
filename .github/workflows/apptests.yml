@@ -18,6 +18,10 @@ on:
         description: "T300 §5.7: the run that tested this run's tree green (ci/dispatch.py tested_by), when this run keeps the apptests job for what that run did not do; its test cache is fetched first. Empty: none"
         type: string
         default: ''
+    outputs:
+      tier:
+        description: "T300 §5.8: the tier ci/apptests.sh ran (fast, integration or nightly; unknown when it wrote none), for the marker of the tree (matrix.yml job green)"
+        value: ${{ jobs.apptests.outputs.tier }}
   workflow_dispatch:
 
 jobs:
@@ -30,6 +34,8 @@ jobs:
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
     timeout-minutes: 120
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
     env:
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
       CI_REF_TYPE: ${{ github.ref_type }}
@@ -87,6 +93,15 @@ jobs:
           path: ${{ env.CI_TEMP }}/handoff
       - name: Tests
         run: ci/child.sh apptests
+      # T300 §5.8: the tier ci/apptests.sh ran (it writes it to the hand-over): the marker of the tree records it, so a run that would run the integration tier
+      # (ci/dispatch.py keeps_apptests) does not take this run's result for a fast one
+      - name: The tier of the tests (T300 §5.8)
+        id: tier
+        run: |
+          t="$(cat "$CI_HANDOFF/apptests.tier" 2>/dev/null)" || t=""
+          case "$t" in fast|integration|nightly) ;; *) t=unknown ;; esac
+          echo "tier=$t" >> "$GITHUB_OUTPUT"
+          echo "apptests tier: $t"
       # every green run of this repository, not only integration's: a run that leaves green-tree-<tree> (matrix job green, D6) and ran this job leaves its cache
       # too, so an integration run that takes that result points the branches at it (ci/apptests_cache.py fetch); a run whose plan wants no apptests leaves the
       # marker and no cache. A fork's pull request uploads none (its cache is never taken).

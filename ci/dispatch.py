@@ -26,8 +26,9 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       T300 D6: tree (git rev-parse HEAD^{tree}), tested_by (a run id, or empty) and fundamental (the plan's: the marker records it, §5.7). A run that would test
       asks GitHub for the artifact green-tree-<tree> (env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_RUN_ID; the matrix job green leaves it when lint, the
       key tests and the apptests were green on that tree): found on a push or a dispatch of this repository, the run takes that result - lint_groups [], tested_by
-      the run id, the summary names that run, and apptests false unless the marker says its run did not do what this plan wants (no apptests job, or no benches
-      on a fundamental plan: keeps_apptests, §5.7); not found, left only by a fork's pull-request run or by this run (or no token, an API error) = everything as before
+      the run id, the summary names that run, and apptests false unless the marker says its run did not do what this plan wants (no apptests job, no benches
+      on a fundamental plan, or a tier below the integration tier this run would run: keeps_apptests, §5.7, §5.8; of several markers the first that does what
+      this plan wants is taken, else the newest); not found, left only by a fork's pull-request run or by this run (or no token, an API error) = everything as before
 """
 import io
 import json
@@ -41,7 +42,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import base_cor as BC  # noqa: E402
 import orchestrate as O  # noqa: E402
-from plan import VERSION_FILES  # noqa: E402
+from plan import VERSION_FILES, fundamental_specs  # noqa: E402
 
 def moved_cores():
     """(name, kind) of the cores that moved to the SDK: kind dfx (a partial on the host bitstream) or large (its own flat bitstream)."""
@@ -93,27 +94,63 @@ def marker_of(dl, art):
         return None
 
 
-def green_run(get, tree, repo, dl=None):
-    """T300 D6: (run, "") - the newest run of <repo> (GITHUB_REPOSITORY) that left the artifact green-tree-<tree> with this tree checked out (ci/base_cor.py
+def green_run(get, tree, repo, dl=None, keep=None):
+    """T300 D6: (run, "") - a run of <repo> (GITHUB_REPOSITORY) that left the artifact green-tree-<tree> with this tree checked out (ci/base_cor.py
     green_runs: any branch; only a push or a dispatch of this repository's pipeline.yml counts, so a fork's pull request runs everything), its marker's lines
-    in run["marker"] (marker_of; None = unreadable) - or (None, why). Never raises: an API error or an answer of the wrong shape is (None, the error)."""
+    in run["marker"] (marker_of; None = unreadable) - or (None, why). keep (§5.8): run -> why this run would still run the apptests job (keeps_apptests); the
+    newest marker for which it says "" is taken, else the newest marker (without keep: the newest). Never raises: an API error or an answer of the wrong shape
+    is (None, the error)."""
     if not tree:
         return None, "the tree of HEAD is unknown"
     if not repo:
         return None, "the repository is unknown"
     try:
+        newest = None
         for run, art in BC.green_runs(get, tree, repo):
-            return dict(run, marker=marker_of(dl, art)), ""
+            g = dict(run, marker=marker_of(dl, art))
+            if keep is None or not keep(g):
+                return g, ""
+            newest = newest or g
+        if newest:
+            return newest, ""
         return None, "no run of %s left %s%s" % (repo, GREEN, tree[:12])
     except Exception as e:      # whatever GitHub answers (an error, a body that is no dict): no green run, everything is tested
         return None, "the artifacts of GitHub could not be read (%s: %s)" % (type(e).__name__, e)
 
 
-def keeps_apptests(plan, green):
+def integration_tier(plan, specs=None):
+    """T300 §5.8: whether ci/apptests.sh (tier auto, as ci/render.sh calls it) would run the integration tier on this run: True, False, or None when this
+    checkout cannot say (the base is not here, git fails). Its rule (ci/apptests.sh, tier auto): no diff base; the branch (CI_BRANCH) main or HEAD; or a path
+    of ci/fundamental.txt [all] + [apptests] (specs: these by default) that exists and has a file that differs from the plan's base (the apptests job's base,
+    plan.json base.commit). That job's checkout is this commit and clean, so its working tree is HEAD here."""
+    base = (plan.get("base") or {}).get("commit") or ""
+    if not base or base == "none":
+        return True
+    if (os.environ.get("CI_BRANCH") or plan.get("branch") or "") in ("main", "HEAD"):
+        return True
+    git = lambda *a: subprocess.run(["git", "-C", ROOT] + list(a), capture_output=True, text=True)   # noqa: E731
+    if git("cat-file", "-e", base + "^{commit}").returncode != 0:
+        return None
+    for spec in fundamental_specs("apptests") if specs is None else specs:
+        if not os.path.exists(os.path.join(ROOT, spec)):
+            continue            # as ci/apptests.sh: a path that is not there (or a pathspec with magic) counts nothing
+        r = git("diff", "--name-only", base, "HEAD", "--", spec)
+        if r.returncode != 0:
+            return None
+        if r.stdout.strip():
+            return True
+    return False
+
+
+INTEGRATION_TIERS = ("integration", "nightly")     # ci/apptests.sh: nightly is the integration tier with the caches ignored
+
+
+def keeps_apptests(plan, green, integ=None):
     """T300 §5.7: why a run that takes the green result of its tree still runs the apptests job, or "" (it does not). A marker stands for what its run did:
     the apptests job runs where this run's plan wants the apptests (ci/orchestrate.py wants_apptests) and the marker's run ran none, or wants the render and file
     benches (the plan's fundamental, ci/render.sh) and the marker's run ran none. Integration is full scope (fundamental always): a branch run that did not
-    run them leaves them to integration."""
+    run them leaves them to integration. §5.8: or this run would run the integration tier (integ: integration_tier, True) and the marker's run ran another
+    (its line tier; none in an older marker); integ None (this run cannot say): so on a fundamental plan."""
     if not O.wants_apptests(plan):
         return ""
     m = green.get("marker")
@@ -123,6 +160,13 @@ def keeps_apptests(plan, green):
         return "its run ran no apptests job"
     if plan.get("fundamental", True) and m.get("benches") != "true":
         return "its run ran no render and file benches, and this run's plan is fundamental"
+    tier = m.get("tier") or "unknown"
+    if tier not in INTEGRATION_TIERS:
+        if integ:
+            return "its run ran the apptests at the %s tier, and this run's diff to its base runs the integration tier (ci/apptests.sh)" % tier
+        if integ is None and plan.get("fundamental", True):
+            return ("its run ran the apptests at the %s tier, and whether this run runs the integration tier cannot be told here (git cannot diff against the base in this "
+                    "checkout), and this run's plan is fundamental" % tier)
     return ""
 
 
@@ -263,15 +307,19 @@ def main(argv, get=None, dl=None):
     owners = [] if docs or vonly else sim_owners(plan, tier)
     from_base = [c for c, _ in lanes if package and c not in cores]
     # T300 D6: a test result belongs to the tree. A run that would lint and test asks for a green run of the same tree; found, it runs neither lint nor the key tests,
-    # and the apptests only for what the marker's run did not do (§5.7, keeps_apptests) (a push to main or a v* tag tests nothing anyway, T239.1 D51; a version-only
-    # push no test, T293)
+    # and the apptests only for what the marker's run did not do (§5.7, §5.8, keeps_apptests) (a push to main or a v* tag tests nothing anyway, T239.1 D51; a
+    # version-only push no test, T293)
     tests_on = os.environ.get("CI_TESTS", "true") != "false"
     tree, green, keep = tree_of(), None, ""
     if not docs and not vonly and tests_on:
         if get is None:
             get, dl = gh_get()
-        green, why = green_run(get, tree, os.environ.get("GITHUB_REPOSITORY", ""), dl) if get else (None, "no token or repository")
-        keep = keeps_apptests(plan, green) if green else ""
+        why = "no token or repository"
+        if get:
+            integ = integration_tier(plan) if O.wants_apptests(plan) else False      # §5.8: the tier ci/apptests.sh would run here (keeps_apptests)
+            keep_of = lambda g: keeps_apptests(plan, g, integ)     # noqa: E731
+            green, why = green_run(get, tree, os.environ.get("GITHUB_REPOSITORY", ""), dl, keep_of)
+            keep = keep_of(green) if green else ""
         print("dispatch: T300 D6: " + ("the tree %s was tested green by run %d (%s): lint and the key tests do not run, %s" % (
             tree[:12], green["id"], green.get("head_branch", "?"), "the apptests run: " + keep if keep else "nor the apptests")
             if green else "%s: lint, the key tests and the apptests run" % why), file=sys.stderr)

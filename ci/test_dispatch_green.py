@@ -6,6 +6,9 @@ or one left only by a fork's pull-request run = everything as before.
 §5.7: the marker says what its run did. Integration (full scope, fundamental) takes a branch run's marker without benches: lint and the key tests do not run,
 the apptests job does and fetches that run's cache first; a marker of a run that ran the benches: no apptests job.
 D1 with D6: an integration run that took its tree's result from a branch run kept no apptests-cache; the fetch takes the branch run's (ci/apptests_cache.py).
+§5.8: the marker records the tier ci/apptests.sh ran; a run that would run the integration tier keeps the apptests job over a fast marker (and so, on a
+fundamental plan, when it cannot tell); of several markers the first that does what the plan wants is taken; a marker that cannot be read or an old one
+keeps the job; a run's cache that cannot be listed leaves the usual search.
 
   python3 -I ci/test_dispatch_green.py
 """
@@ -20,6 +23,7 @@ import tempfile
 import unittest
 import urllib.parse
 import zipfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -78,8 +82,10 @@ def marker_zip(**fields):
     return z.getvalue()
 
 
-BRANCH_RUN = dict(fundamental="false", apptests="true", benches="false")     # a branch run: apptests job, no fundamental file, so no benches
-FULL_RUN = dict(fundamental="true", apptests="true", benches="true")         # a run with the apptests job and the render and file benches
+BRANCH_RUN = dict(fundamental="false", apptests="true", benches="false", tier="fast")   # a branch run: apptests job (fast tier), no fundamental file, no benches
+FULL_RUN = dict(fundamental="true", apptests="true", benches="true", tier="integration")  # the apptests job at the integration tier, the render and file benches
+FAST_FULL = dict(FULL_RUN, tier="fast")      # §5.8: benches (a [benches] file changed) but the apptests at the fast tier (no [all]/[apptests] file)
+OLD_RUN = dict(tree="t", commit="c", run="1", ref="r", event="push")         # a marker written before §5.7: none of its lines
 ME = 999                                                                     # GITHUB_RUN_ID of the run under test
 
 
@@ -100,7 +106,7 @@ def dispatch(get, dl=None, **plan_over):
         p, sm = os.path.join(td, "plan.json"), os.path.join(td, "summary.md")
         with open(p, "w") as fh:
             json.dump(plan, fh)
-        env = {k: os.environ.pop(k) for k in ("CI_BASE_COR", "CI_TESTS", "GITHUB_STEP_SUMMARY", "GITHUB_REPOSITORY", "GITHUB_RUN_ID") if k in os.environ}
+        env = {k: os.environ.pop(k) for k in ("CI_BASE_COR", "CI_TESTS", "CI_BRANCH", "GITHUB_STEP_SUMMARY", "GITHUB_REPOSITORY", "GITHUB_RUN_ID") if k in os.environ}
         os.environ["GITHUB_STEP_SUMMARY"], os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"] = sm, REPO, str(ME)
         out, err = io.StringIO(), io.StringIO()
         try:
@@ -169,7 +175,7 @@ class MarkerRecordsWhatItsRunDid(unittest.TestCase):
 
     def integration(self, marker):
         fake = Fake([art(920, TREE, "2026-12-13T10:00:00Z")] + [art(920, TREE, "2026-12-13T10:00:00Z", name=AC.ART)], {920: TREE})
-        rc, kv, sm, err = dispatch(fake, markers(r920=marker), branch="integration", scope="full", fundamental=True, apps={"host": False, "core": False, "ultimate": False})
+        rc, kv, sm, err = dispatch(fake, markers(r920=marker), **INTEGRATION_PLAN)
         self.assertEqual(rc, 0)
         self.assertEqual(kv["tested_by"], "920")
         self.assertEqual(json.loads(kv["lint_groups"]), [])          # lint and the key tests are taken either way
@@ -201,6 +207,92 @@ class MarkerRecordsWhatItsRunDid(unittest.TestCase):
         self.assertEqual(kv["apptests"], "false")
         self.assertIn("lint, the key tests and the apptests do not run", sm)
         print("PASS T300 §5.7 full marker: integration runs no apptests job (run 920 ran them with the benches), lint_groups=[]")
+
+    def test_unreadable_and_old_marker_keep_apptests(self):
+        # §5.8 item 5: no download (dl None) and a marker written before §5.7 (no apptests, benches, tier lines): lint and the key tests are taken, the apptests run
+        fake = Fake([art(920, TREE, "2026-12-13T10:00:00Z")], {920: TREE})
+        rc, kv, sm, err = dispatch(fake, None, **INTEGRATION_PLAN)
+        self.assertEqual((rc, kv["tested_by"], kv["apptests"], json.loads(kv["lint_groups"])), (0, "920", "true", []))
+        self.assertIn("The apptests job runs (T300 §5.7): its marker could not be read", sm)
+        fake, kv, sm, err = self.integration(OLD_RUN)
+        self.assertEqual(kv["apptests"], "true")
+        self.assertIn("The apptests job runs (T300 §5.7): its run ran no apptests job", sm)
+        print("PASS T300 §5.8 unreadable and old marker: integration keeps the apptests job (dl None: its marker could not be read; a marker without the"
+              " §5.7 lines: its run ran no apptests job), lint_groups=[]")
+
+
+INTEGRATION_PLAN = dict(branch="integration", scope="full", fundamental=True, apps={"host": False, "core": False, "ultimate": False})
+APPS_HOST = {"host": True, "core": False, "ultimate": False}      # the host app changed: the plan wants the apptests job with or without fundamental
+
+
+class MarkerRecordsItsTier(unittest.TestCase):
+    """§5.8: ci/apptests.sh runs the integration tier (with its controls) only when an [all]/[apptests] file changed against the run's own base; a branch's
+    base is not integration's, so a branch run can run fast where integration's own diff would run the integration tier"""
+
+    def run_with(self, marker, integ, **plan):
+        fake = Fake([art(940, TREE, "2026-12-13T10:00:00Z")], {940: TREE})
+        with mock.patch.object(D, "integration_tier", return_value=integ):
+            rc, kv, sm, err = dispatch(fake, markers(r940=marker), **dict(INTEGRATION_PLAN, **plan))
+        self.assertEqual((rc, kv["tested_by"], json.loads(kv["lint_groups"])), (0, "940", []))
+        return kv["apptests"], sm
+
+    def test_tier(self):
+        rows = [  # marker, integration_tier of this run, the plan's fundamental, apptests job?, why in the summary
+            (FAST_FULL, True, True, "true", "its run ran the apptests at the fast tier, and this run's diff to its base runs the integration tier"),
+            (FULL_RUN, True, True, "false", ""),
+            (dict(FULL_RUN, tier="nightly"), True, True, "false", ""),
+            (FAST_FULL, False, True, "false", ""),
+            (FAST_FULL, None, True, "true", "whether this run runs the integration tier cannot be told here"),
+            (FULL_RUN, None, True, "false", ""),
+            (BRANCH_RUN, None, False, "false", ""),      # cannot tell, but no fundamental plan (the host app changed): the fast marker stands
+            (dict(FULL_RUN, tier=None), True, True, "true", "its run ran the apptests at the unknown tier"),
+        ]
+        for marker, integ, fund, want, why in rows:
+            m = {k: v for k, v in marker.items() if v is not None}
+            self.assertTrue(D.O.wants_apptests(dict(INTEGRATION_PLAN, fundamental=fund, apps=APPS_HOST)))
+            got, sm = self.run_with(m, integ, fundamental=fund, apps=APPS_HOST)
+            self.assertEqual(got, want, (m, integ, fund))
+            if why:
+                self.assertIn(why, sm)
+            else:
+                self.assertIn("lint, the key tests and the apptests do not run", sm)
+        print("PASS T300 §5.8 tier: a fast marker keeps the apptests job where this run would run the integration tier (or cannot tell, plan fundamental);"
+              " an integration or nightly marker does not; %d cases" % len(rows))
+
+    def test_integration_tier_rule(self):
+        # ci/apptests.sh's rule (tier auto) in the dispatcher: no base, the branch main or HEAD = integration; a base that is not here = cannot tell; the base
+        # HEAD = no fundamental file differs = fast
+        saved = os.environ.pop("CI_BRANCH", None)
+        try:
+            head = D.subprocess.run(["git", "-C", D.ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            plan = lambda c, b="t300-fast-apptests": {"branch": b, "base": {"commit": c}}   # noqa: E731
+            self.assertIs(D.integration_tier(plan("none")), True)
+            self.assertIs(D.integration_tier(plan("")), True)
+            self.assertIs(D.integration_tier(plan(head, "main")), True)
+            self.assertIs(D.integration_tier(plan("a" * 40)), None)
+            self.assertIs(D.integration_tier(plan(head)), False)
+            self.assertIn("ci/apptests.sh", D.fundamental_specs("apptests"))      # [all] is in it
+        finally:
+            if saved is not None:
+                os.environ["CI_BRANCH"] = saved
+        print("PASS T300 §5.8 integration_tier: no base or main = integration, a base not in the checkout = cannot tell, base = HEAD = fast")
+
+    def test_first_marker_that_stands(self):
+        # §5.8 item 3: 931 (newest) ran fast without benches, 930 at the integration tier with the benches, 929 too (older): 930 is taken, 929 not even read
+        fake = Fake([art(931, TREE, "2026-12-13T12:00:00Z"), art(930, TREE, "2026-12-13T11:00:00Z"), art(929, TREE, "2026-12-13T10:00:00Z")],
+                    {931: TREE, 930: TREE, 929: TREE})
+        got = []
+        dl = markers(r931=BRANCH_RUN, r930=FULL_RUN, r929=FULL_RUN)
+        with mock.patch.object(D, "integration_tier", return_value=True):
+            rc, kv, sm, err = dispatch(fake, lambda url: got.append(url) or dl(url), **INTEGRATION_PLAN)
+        self.assertEqual((rc, kv["tested_by"], kv["apptests"]), (0, "930", "false"))
+        self.assertNotIn("https://api.example/artifacts/929/zip", got)
+        # none stands: the newest is taken and the apptests job runs
+        fake = Fake([art(931, TREE, "2026-12-13T12:00:00Z"), art(930, TREE, "2026-12-13T11:00:00Z")], {931: TREE, 930: TREE})
+        with mock.patch.object(D, "integration_tier", return_value=True):
+            rc, kv, sm, err = dispatch(fake, markers(r931=BRANCH_RUN, r930=FAST_FULL), **INTEGRATION_PLAN)
+        self.assertEqual((rc, kv["tested_by"], kv["apptests"]), (0, "931", "true"))
+        print("PASS T300 §5.8 first marker that stands: run 930 taken over the newer 931 (fast, no benches), 929 not read; none stands = the newest (931), apptests run")
 
 
 def cache_zip(files):
@@ -262,6 +354,29 @@ class CacheThroughMarker(unittest.TestCase):
         self.assertNotIn("actions/runs/300/artifacts?name=%s&per_page=5" % AC.ART, fake.reads)
         self.assertNotIn("actions/runs/410/artifacts?name=%s&per_page=5" % AC.ART, fake.reads)
         print("PASS T300 D1+D6 cache: integration run 500 kept none (tested by run 400), the fetch took run 400's apptests-cache, not the fork's (%s)" % line)
+
+    def test_first_run_unreadable(self):
+        # §5.8 item 4: the artifacts of run 960 (tested_by) cannot be listed: the usual search follows and takes integration run 600's own cache
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        fake = Fake([art(600, OTHER, now, name=AC.ART)], {}, [{"id": 600, "head_sha": "d" * 40, "created_at": now, "head_commit": {"tree_id": OTHER}}])
+
+        def get(path):
+            if path.startswith("actions/runs/960/"):
+                raise OSError("HTTP Error 502: Bad Gateway")
+            return fake(path)
+        zips = {"https://api.example/artifacts/600/zip": cache_zip({"apptests-ok/unit-b": b"from 600"})}
+        with tempfile.TemporaryDirectory() as td:
+            dst = os.path.join(td, "ci-cache")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = AC.fetch(dst, get=get, dl=lambda url: zips[url], first=960)
+            self.assertEqual(rc, 0)
+            with open(os.path.join(dst, "apptests-ok", "unit-b"), "rb") as fh:
+                self.assertEqual(fh.read(), b"from 600")
+        lines = out.getvalue().strip().splitlines()
+        self.assertIn("the artifacts of run 960, which tested this tree green (T300 D6), could not be read (OSError: HTTP Error 502: Bad Gateway)", lines[0])
+        self.assertIn("1 files from integration run 600 (dddddddd", lines[-1])
+        print("PASS T300 §5.8 cache: run 960's artifacts could not be listed, the search took integration run 600's cache (%s)" % lines[-1])
 
 
 if __name__ == "__main__":

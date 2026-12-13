@@ -167,6 +167,9 @@ if [ -n "$emu_pass" ]; then
   printf '%s %s\n' "$(git -C "$ROOT" rev-parse --short=8 HEAD)" "$(date -u +%FT%TZ)" > "$ok_dir/$emu_pass.$k" && echo "apptests: $emu_pass recorded as PASS ($k)"
   exit 0
 fi
+# T300 §5.8: the tier of this run goes to the hand-over ($HANDOFF/apptests.tier): the apptests job gives it out (.github/workflows/apptests.yml, output tier)
+# and the marker of the tree records it (matrix.yml job green), so a run that would run the integration tier takes no fast run's result (ci/dispatch.py)
+[ -n "$plan" ] || { mkdir -p "$HANDOFF" && printf '%s\n' "$tier" > "$HANDOFF/apptests.tier"; } 2>/dev/null || echo "=== apptests: the tier could not be written to $HANDOFF" >&2
 
 # ---- the plan: which suites the diff touches, which have a recorded PASS for exactly this content
 will=() skip=() fails=() need_cc="" nrun=0

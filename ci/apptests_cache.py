@@ -12,7 +12,8 @@ run's own branch or from main, and main runs no tests (T239.1 D51): without this
       Takes that artifact from the newest green push run of the pipeline on integration that has one, itself or - when that run took its tree's result from
       the run that left green-tree-<tree> (T300 D6: it ran no apptests job, so it kept no cache) - from that run of this repository (the same tree: the same
       units). Runs older than the artifact's life (KEEP_DAYS) are not read. --run <id> (T300 §5.7): the run that tested this run's tree green, when this run
-      keeps the apptests job for what that run did not do (.github/workflows/apptests.yml input tested_by): its artifact first; none = the search above.
+      keeps the apptests job for what that run did not do (.github/workflows/apptests.yml input tested_by): its artifact first; none, or its artifacts cannot
+      be read (§5.8) = the search above.
       It unpacks the artifact into a temp directory beside <ci-cache dir>;
       only when every file is out whole do they move into <ci-cache dir>, where a file that is already there stays (the run's own cache restore is the
       newer one for its branch). One line says what it took, or why the run is cold. Never fails: no token, no run, no artifact, no right to read it,
@@ -78,13 +79,20 @@ def find(get, repo, first=None):
     T300 D6: an integration run whose tree a run before it had tested green (green-tree-<tree>) ran no apptests job and kept no cache; it stands for the cache of
     the run of this repository that left the marker (the same tree: the same units). Runs older than the artifact's life (KEEP_DAYS) are not read.
     first (§5.7): the run that tested this run's own tree green (ci/dispatch.py tested_by), when this run keeps the apptests job for what that run did not do:
-    its cache is taken before any other (the integration run it stands for is None); a run that kept none leaves the search as above."""
+    its cache is taken before any other (the integration run it stands for is None); a run that kept none, or whose artifacts cannot be read (§5.8), leaves
+    the search as above."""
     if first:
-        arts = cache_of(get, first)
+        try:
+            arts = cache_of(get, first)
+        except Exception as e:      # §5.8: an API error or an answer of the wrong shape for that run is no reason to start cold: the usual search follows
+            arts = None
+            print("apptests cache: the artifacts of run %d, which tested this tree green (T300 D6), could not be read (%s: %s): the newest green integration run's follows"
+                  % (first, type(e).__name__, e))
         if arts:
             return arts[0], {"id": first}, None, 0
-        print("apptests cache: run %d, which tested this tree green (T300 D6), kept no %s (it ran no apptests job): the newest green integration run's follows"
-              % (first, ART))
+        if arts is not None:
+            print("apptests cache: run %d, which tested this tree green (T300 D6), kept no %s (it ran no apptests job): the newest green integration run's follows"
+                  % (first, ART))
     since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     # event=push: a fork's pull request can name its branch integration too, its runs are never taken
     runs = get("actions/workflows/pipeline.yml/runs?branch=integration&event=push&status=success&per_page=100").get("workflow_runs", [])
