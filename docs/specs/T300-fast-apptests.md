@@ -2,7 +2,7 @@
 
 **Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5), review findings fixed the same day (§5.1); S2-S5 measured, S1 needs a CI branch run after the merge.
 D6 built 2026-12-13 on the same branch (§5.5): S6 proven by a unit test. The same day (§5.6, coordinator): D1's cache follows D6's marker, and only runs of
-this repository count for D6.
+this repository count for D6. Review findings of D6 fixed the same day (§5.7): the marker records whether its run ran the apptests job and the benches.
 **Repo:** TRX64U-MultiCore. Parts: CI (`ci/apptests.sh`, `.github/workflows/apptests.yml`, `matrix.yml`), the test harness (`tests/ctlcache.sh`, a compiler wrapper)
 and the dev loop (`tools/dev.sh test`).
 **Issue:** [#340](https://github.com/Jondalar/TRX64U-MultiCore/issues/340) (0.3.3)
@@ -84,10 +84,12 @@ Scenario: S6 (P6, D6) a tree tested green is not tested again
   Given a run of this repository left the artifact green-tree-<tree>: lint, the key tests and the apptests were green on that tree
   When  a run of the same tree starts (another branch, the merge into integration)
   Then  its dispatcher finds that artifact; lint, the key tests and the apptests do not run, and the summary names the run whose result is taken
+  And   the apptests job still runs when this run's plan wants apptests or benches that the marker's run did not run (§5.7), with that run's test cache
   And   with no such artifact everything runs as before
 ```
-Proof: `ci/test_dispatch_green.py` (lint): the dispatcher's decision against a fake of GitHub's artifacts API, found and not found. On the CI: the first
-integration push of a tree its branch run tested (the summary line "T300 D6: ... tested green by run ...").
+Proof: `ci/test_dispatch_green.py` (lint): the dispatcher's decision against a fake of GitHub's artifacts API, found and not found, and (§5.7) a marker
+with and without the benches on an integration plan. On the CI: the first integration push of a tree its branch run tested (the summary line "T300 D6: ...
+tested green by run ...").
 
 ## §3 Decisions
 
@@ -102,8 +104,9 @@ Technical choices, made by the coordinator (Alex, 2026-12-13: "rebuild it"); Ale
 - **D6 (Alex, 2026-12-13, translated): content that was tested is never tested again.** "I don't know what else I have to tell you so that this endless testing stops,
   testing the tested again and again and then once more at the end." Measured: the integration push of #338 (merge commit `9a4a25462`) has the tree `a5d1dbc3` of the
   branch head that its branch run had tested green; it ran lint (tree) 8 min, the key tests 9 min and the apptests 11 min again (run 49111693062). Decided: a test result
-  belongs to the tree. The dispatcher looks for a green run of the same tree (any branch, the push and pull-request runs alike); when there is one, lint, the key tests and the
-  apptests are not run and the summary names the run whose result is taken. The bitstream side is T302 (a core's version is no part of its bitstream key).
+  belongs to the tree. The dispatcher looks for a green run of the same tree (any branch; only runs of this repository count, §5.6 item 2 and §5.7 item 4); when there
+  is one, lint, the key tests and the apptests are not run and the summary names the run whose result is taken (the apptests run where that run did not run what
+  this run's plan wants, §5.7 item 1). The bitstream side is T302 (a core's version is no part of its bitstream key).
 
 ## §4 Out
 
@@ -200,7 +203,7 @@ outside apptests and the selftest, as in the next row), not printed.
 | S3 | cold run: the five suites side by side, 147 s = hostapp alone (sum of the suites 301 s) |
 | S4 | the S4 row: apptests ended 1 s after the red suite, its log printed whole; lint (2e) in `ci/test_apptests.sh` |
 | S5 | cold 178 s (at most 180 s), second run 32 s (at most 60 s) |
-| S6 | `python3 -I ci/test_dispatch_green.py`: `PASS T300 S6 found: tested_by=901, lint_groups=[], apptests=false, summary links run 901`, `PASS T300 S6 not found: lint legs, key tests and apptests as before` and (§5.6) `PASS T300 S6 fork: a marker of a fork's pull-request run is not taken, lint legs, key tests and apptests run` (5 tests OK, with §5.6's cache test); the CI line of §5.4 item 4 is open until the first such push |
+| S6 | `python3 -I ci/test_dispatch_green.py`: `PASS T300 S6 found: tested_by=901, lint_groups=[], apptests=false, summary links run 901 (newer markers of a pull request, another workflow, another tree and this run not taken)`, `PASS T300 S6 not found: lint legs, key tests and apptests as before`, (§5.6) `PASS T300 S6 fork: a marker of a fork's pull-request run is not taken, lint legs, key tests and apptests run` and (§5.7) the two `PASS T300 §5.7` lines there (7 tests OK, with §5.6's cache test); the CI line of §5.4 item 4 is open until the first such push |
 
 ### 5.4 What the first CI runs must show
 1. The push of this branch: step "The test cache of integration (T300 D1)" prints `apptests cache: none of the last N green integration runs kept apptests-cache: the run is cold`
@@ -212,7 +215,11 @@ outside apptests and the selftest, as in the next row), not printed.
    `apptests-cache` in the run's artifact list.
 3. The next feature-branch push: `apptests cache: N files from integration run <id> (<sha8>, <date>), M already here` and, in each touched suite,
    `units (dyn): ... from the cache N` with N > 0 (S1).
-4. D6: the push of this branch ends with the job "Green tree (T300 D6)" green and the artifact `green-tree-<tree>` in its list. The integration push of the
+4. D6: the push of this branch ends with the job "Green tree (T300 D6)" green and the artifact `green-tree-<tree>` in its list; the job's log prints the marker
+   with its lines `fundamental`, `apptests`, `benches` (§5.7; `benches true` only when the push's diff against its base touches a fundamental file, e.g.
+   `ci/apptests.sh`). With `benches false` the integration push of the same tree runs the apptests job: its summary line ends `The apptests job runs (T300
+   §5.7): its run ran no render and file benches, ...` and its fetch step prints `apptests cache: N files from run <id>, which tested this tree green (T300 D6,
+   §5.7), M already here`; the rest of this item then holds for lint and the key tests only. With `benches true`: the integration push of the
    same tree: the dispatcher's log `dispatch: T300 D6: the tree <tree12> was tested green by run <id> (t300-fast-apptests): lint, the key tests and the apptests do
    not run`, the summary line `T300 D6: lint, the key tests and the apptests do not run: this tree (...) was tested green by run [<id>](...)`, and the jobs lint,
    key tests, apptests and green "not in this run". Item 2 then does not happen on that push; the next feature-branch push's fetch line reads
@@ -222,8 +229,8 @@ outside apptests and the selftest, as in the next row), not printed.
 ### 5.5 D6: a test result belongs to the tree (built 2026-12-13)
 - `ci/dispatch.py:62-93` (since §5.6 with `ci/base_cor.py:50-72` `green_runs`): `tree_of` (the dispatch job's checkout: the head of a pull request, else the
   pushed commit), `green_run` asks
-  `GET /repos/{repo}/actions/artifacts?name=green-tree-<tree>` (the repository's artifacts by name, any branch, push and pull-request runs alike; not the actions
-  cache, which a run restores only from its own branch or main) and takes the newest artifact that has not expired whose run, read with
+  `GET /repos/{repo}/actions/artifacts?name=green-tree-<tree>` (the repository's artifacts by name, any branch; only runs of this repository count, §5.6 item 2,
+  §5.7 item 4; not the actions cache, which a run restores only from its own branch or main) and takes the newest artifact that has not expired whose run, read with
   `GET /repos/{repo}/actions/runs/{id}`, has this tree in GitHub's own record (`head_commit.tree_id`): a run cannot stand for a tree it did not check out.
   No token, no artifact or an API error = no green run, one log line, everything as before.
 - `ci/dispatch.py:229-251`: asked only where the run would test (not documentation only, not a version-only push, not a push to main or a v* tag: CI_TESTS false).
@@ -235,9 +242,15 @@ outside apptests and the selftest, as in the next row), not printed.
   by the plan; the upload is `continue-on-error` (no marker = the next run of the tree tests again). The summary's table 3 lists it (`:1502`).
 - `ci/test_dispatch_green.py` (new, lint `ci/lint.sh:203`): S6. `ci/test_orchestrate.py:16,35`: drops GH_TOKEN (no API call from those tests) and reads
   `tree`, `tested_by` as plain strings; `python3 -I ci/test_orchestrate.py` after the change: `test_orchestrate: ok` (49 checks).
-- What a marker stands for: the green lint, key tests and apptests of the run that left it, on that run's plan. A branch run lints and tests what changed against its
-  base and the lint legs of the lanes it starts; integration's own run would lint every core and run the apptests at the integration tier. D6 takes the branch's
-  result for the tree as it is (Alex: "content that was tested is never tested again").
+- What a marker stands for: the green lint, key tests and apptests of the run that left it, on that run's plan. Integration's own run would not test more: its
+  apptests run at the same tier rule as a branch's (`ci/apptests.sh:130-132`: the integration tier only on main/HEAD or with a fundamental file against the base),
+  and with a base package it lints only the lanes it starts (`ci/dispatch.py:246-252`, T239.5 D24). The real difference was the benches:
+  integration is full scope (`ci/plan.py:475` `fundamental`), so its apptests job runs the render and file benches (`ci/render.sh:74`), which a branch run
+  usually does not, and a branch whose only change is a fundamental file runs no apptests job at all. That is closed by §5.7 item 1: the marker records what
+  its run did, and the apptests job runs for what it did not do (D6, Alex: "content that was tested is never tested again"; what was not tested still runs once).
+- Forcing the tests on a marked tree (by hand): delete the artifact `green-tree-<tree>` (the run's page, or `gh api -X DELETE
+  repos/{owner}/{repo}/actions/artifacts/<id>`, the id from `gh api 'repos/{owner}/{repo}/actions/artifacts?name=green-tree-<tree>'`), then push or re-run.
+  "Re-run all jobs" of the run that left the marker tests again without that: a run never takes its own marker (`GITHUB_RUN_ID`, §5.7 item 6).
 - As first built, a fork's pull-request run counted too. Its workflow files are the fork's: a fork that changes `matrix.yml` can leave a marker for its own tree
   without testing it. Changed by §5.6 item 2: only a run of this repository counts.
 - Found while building, decided in §5.6 item 1: the integration push of a tree its branch run tested runs no apptests job, so it packed and uploaded no
@@ -248,7 +261,8 @@ outside apptests and the selftest, as in the next row), not printed.
 1. **D6 must not break D1** (coordinator, 2026-12-13: an integration push that takes a branch run's result keeps no `apptests-cache`, and once the last one
    expires the branches start cold again). The apptests job of every green pipeline run of this repository packs and uploads `apptests-cache`, not only an
    integration push's (`.github/workflows/apptests.yml:84-86`: `github.event_name != 'pull_request'`; a fork's pull request uploads none): the run that leaves
-   `green-tree-<tree>` has left its cache before (the job `green` needs `apptests`). `ci/apptests_cache.py:73-90` `find`: the newest green integration push run
+   `green-tree-<tree>` has left its cache before when its apptests job ran (the job `green` needs `apptests`); a run whose plan wants no apptests leaves the
+   marker and no cache (corrected by §5.7 item 8). `ci/apptests_cache.py:73-90` `find`: the newest green integration push run
    that has an `apptests-cache` gives it, as before; one that has none stands for the cache of the run of this repository that left the marker of its tree
    (`ci/base_cor.py` `green_runs`: the same tree, so the same units), and only when that run has none either the next older integration run is read. Runs older
    than the artifact's life (14 days, `KEEP_DAYS`, the `retention-days` of the upload) are not read: an older run kept no cache, and the run that tested its tree
@@ -261,7 +275,46 @@ outside apptests and the selftest, as in the next row), not printed.
    `green_runs` takes a marker only when its run's `head_repository.full_name` (the runs API) is `GITHUB_REPOSITORY`; `ci/dispatch.py` `green_run` passes it (none
    = no green run). A fork's pull-request run still runs everything, and the cache fetch never follows a fork's marker. Proof: `PASS T300 S6 fork: a marker of a
    fork's pull-request run is not taken, lint legs, key tests and apptests run`.
-3. **A branch result is taken although integration would test at its tier** (coordinator, 2026-12-13: stays as D6 says). A branch run lints and tests at the
-   branch's tier against its base; the integration push of the same tree would lint every core and run the apptests at the integration tier. D6 takes the
-   branch's result for the tree (Alex: "content that was tested is never tested again"); no extra integration-tier run is added.
+3. **A branch result is taken for the tree** (coordinator, 2026-12-13: stays as D6 says). Integration would not test more than the branch run: the same tier
+   rule (`ci/apptests.sh:130-132`) and, with a base package, only the lint legs of the lanes it starts (`ci/dispatch.py:246-252`). The one real difference,
+   the benches of integration's full scope that a branch run usually leaves out, is §5.7 item 1 (rewritten by §5.7 item 2).
 - `python3 -I ci/test_dispatch_green.py`: 5 tests OK; `python3 -I ci/test_orchestrate.py`: `test_orchestrate: ok`.
+
+### 5.7 Review findings of D6 (coordinator, 2026-12-13, review)
+Line numbers in §5.5 and §5.6 are those of the commits that built them; the ones below are current.
+1. **Bug: a marker for a tree whose benches never ran** (coordinator, 2026-12-13, review). Integration is full scope (`ci/plan.py:475` `fundamental`), so it
+   always starts the apptests job (`ci/orchestrate.py:82`) with the render and file benches (`ci/render.sh:74`); a branch run usually does not, and a branch
+   whose only change is a fundamental file starts no apptests job at all, but `green` marked the tree and integration then skipped the apptests job: the
+   benches ran nowhere before main. Fixed: the marker records what its run did. `green` (`.github/workflows/matrix.yml:311-334`) writes `fundamental` (the
+   plan's, the new dispatcher output: `matrix.yml:52`, `ci/dispatch.py:291`), `apptests` (its apptests job ran green) and `benches` (both) into `green-tree.txt`
+   and prints it. On a hit `ci/dispatch.py` reads it (`marker_of`, `:83-93`, through `BC.download`) and still skips lint and the key tests; `keeps_apptests`
+   (`:112-126`) keeps the apptests job where this run's plan wants apptests (`O.wants_apptests`) and the marker's run ran no apptests job, or the plan is
+   fundamental and the marker's run ran no benches. A marker that cannot be read, or one without these lines (written before this change), keeps the job;
+   lint and the key tests are still taken (the artifact exists only when `green` saw them green). The summary line then ends `The apptests job runs (T300
+   §5.7): <why>; its suites take that run's test cache.` The apptests job gets `tested_by` (`matrix.yml:301-302`, the new input of
+   `.github/workflows/apptests.yml:15-20`); its fetch step runs on an integration push too when `tested_by` is set (`apptests.yml:77`) and calls
+   `ci/apptests_cache.py fetch <dir> --run <id>`: that run's `apptests-cache` first (`find`, `ci/apptests_cache.py:76-101`), so the suites come from the cache
+   and the benches run; a run that kept none (it ran no apptests job) leaves the usual search. Such an integration run packs and uploads its own
+   `apptests-cache` (a push); it leaves no marker of its own (`green` needs `tested_by` empty). Proof: `python3 -I ci/test_dispatch_green.py`
+   `PASS T300 §5.7 branch marker: integration keeps the apptests job (no benches on run 920), lint_groups=[], and fetches run 920's cache (apptests cache: 1 files
+   from run 920, which tested this tree green (T300 D6, §5.7), 0 already here)` and `PASS T300 §5.7 full marker: integration runs no apptests job (run 920 ran
+   them with the benches), lint_groups=[]` (fake API answers and marker archives, an integration plan: scope full, fundamental).
+2. **Spec text** (coordinator, 2026-12-13, review): §5.5 "What a marker stands for" and §5.6 item 3 said integration "would lint every core and run the
+   apptests at the integration tier": wrong (`ci/apptests.sh:130-132`, `ci/dispatch.py:246-252`); rewritten, the real difference was item 1.
+3. **No marker from a fork's pull request** (coordinator, 2026-12-13, review): `green` asks `github.event_name != 'pull_request'` (`matrix.yml:314`, as the
+   apptests pack step); `green_runs` reads up to 100 markers of a tree (`per_page=100`, `ci/base_cor.py:68`).
+4. **Only the pipeline's push and dispatch runs** (coordinator, 2026-12-13, review): `green_runs` (`ci/base_cor.py:54-77`) also asks the run's workflow file
+   basename `pipeline.yml` and its event push or workflow_dispatch (`GREEN_EVENTS`), as `ci/plan.sh` `pick_base`. Proof: `PASS T300 S6 found: ... (newer
+   markers of a pull request, another workflow, another tree and this run not taken)`.
+5. **The dispatcher never crashes on GitHub's answer** (coordinator, 2026-12-13, review): `green_run` (`ci/dispatch.py:96-109`) and `marker_of` catch
+   `Exception`: an answer that is no dict means no green run, everything is tested. Checked by hand: `green_run(lambda p: ['not', 'a', 'dict'], ...)` =
+   `(None, "the artifacts of GitHub could not be read (AttributeError: 'list' object has no attribute 'get')")`.
+6. **Forcing the tests** (coordinator, 2026-12-13, review): the escape by hand is in §5.5 (delete `green-tree-<tree>`); `green_runs` skips the marker of the
+   run it runs in (`GITHUB_RUN_ID`), so "Re-run all jobs" of the run that left it tests again. Proof: the same `found` test, whose newest marker is this run's
+   and is not even read.
+7. **Stale wording** (coordinator, 2026-12-13, review): "push and pull-request runs alike" in D6, §5.5 and `ci/base_cor.py` now points to §5.6 item 2 and
+   item 4 here: only runs of this repository count; a pull request from a branch of this repository never runs the matrix (`.github/workflows/pipeline.yml:57`).
+8. **The marker's run and its cache** (coordinator, 2026-12-13, review): it has left `apptests-cache` only when its apptests job ran; corrected in §5.6 item 1,
+   `matrix.yml` (the comment of `green`), `apptests.yml` (the pack step) and `ci/apptests_cache.py`'s usage.
+- `python3 -I ci/test_dispatch_green.py`: 7 tests OK; `python3 -I ci/test_orchestrate.py`: `test_orchestrate: ok`; `python3 ci/orchestrate.py check` and
+  `python3 -I tools/check_workflows.py` ok; both workflow files parse. Open: the CI lines of §5.4 item 4.

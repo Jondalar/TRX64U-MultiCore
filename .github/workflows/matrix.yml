@@ -15,7 +15,7 @@ run-name: "matrix @${{ github.event.pull_request.head.sha || github.sha }}"
 # the SDK, 8-10), the jobs keys, apptests and sims and the emulator jobs (12) are left out. The same holds, per run, where the dispatcher's output
 # run_tests is false (T293: a push of version files only; lint stays). T300 D6: a test result belongs to the tree - the job green leaves the artifact green-tree-<tree>
 # when lint, the key tests and the apptests were green; a later run of the same tree (another branch, the merge into integration) finds it in the dispatcher
-# (output tested_by) and runs none of the three.
+# (output tested_by) and runs neither lint nor the key tests, and the apptests only for what the marker's run did not do (§5.7: its apptests job, its benches).
 permissions:
   contents: read
 
@@ -49,6 +49,7 @@ jobs:
       run_tests: ${{ steps.dispatch.outputs.run_tests }}
       tree: ${{ steps.dispatch.outputs.tree }}
       tested_by: ${{ steps.dispatch.outputs.tested_by }}
+      fundamental: ${{ steps.dispatch.outputs.fundamental }}
       sdk: ${{ steps.dispatch.outputs.sdk }}
       host: ${{ steps.dispatch.outputs.host }}
       package: ${{ steps.dispatch.outputs.package }}
@@ -297,16 +298,20 @@ jobs:
     needs: dispatch
     if: ${{ !cancelled() && (inputs.tests && needs.dispatch.outputs.run_tests != 'false') && needs.dispatch.result == 'success' && needs.dispatch.outputs.apptests == 'true' }}
     uses: ./.github/workflows/apptests.yml
+    with:     # T300 §5.7: on a tree tested green the job runs only for what the marker's run did not do; it takes that run's test cache first
+      tested_by: ${{ needs.dispatch.outputs.tested_by }}
 
   # T300 D6: a test result belongs to the tree. Lint (every leg), the key tests and the apptests green on this run's tree (the apptests skipped only where the plan
-  # wants none): the artifact green-tree-<tree>; a later run of the same tree finds it (ci/dispatch.py green_run; only a marker of a run of this repository counts, not a
-  # fork's pull request) and runs none of the three. The apptests job of this run left its test cache (apptests-cache, D1): an integration run that takes this result
-  # keeps none, and the branches take this one through the marker (ci/apptests_cache.py fetch). No marker (an upload that fails) = the next run of the tree tests
-  # again; never red.
+  # wants none): the artifact green-tree-<tree>; a later run of the same tree finds it (ci/dispatch.py green_run; only a marker of a push or a dispatch of this
+  # repository counts) and runs neither lint nor the key tests. The marker records what this run did (§5.7): the plan's fundamental, whether the apptests job ran
+  # and with it the render and file benches (ci/render.sh: on a fundamental plan); a later run whose plan wants apptests or benches this run did not do keeps the
+  # apptests job. When the apptests job of this run ran, it left its test cache (apptests-cache, D1): an integration run that takes this result keeps none, and the
+  # branches take this one through the marker (ci/apptests_cache.py fetch). A fork's pull request leaves no marker (its run proves nothing for this repository).
+  # No marker (an upload that fails) = the next run of the tree tests again; never red.
   green:
     name: Green tree (T300 D6)
     needs: [dispatch, lint, keys, apptests]
-    if: ${{ !cancelled() && needs.dispatch.outputs.tested_by == '' && needs.dispatch.outputs.tree != '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true')) }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.dispatch.outputs.tested_by == '' && needs.dispatch.outputs.tree != '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -314,7 +319,12 @@ jobs:
         env:
           TREE: ${{ needs.dispatch.outputs.tree }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: printf 'tree %s\ncommit %s\nrun %s\nref %s\nevent %s\n' "$TREE" "$SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$GITHUB_EVENT_NAME" > "$RUNNER_TEMP/green-tree.txt"
+          FUNDAMENTAL: ${{ needs.dispatch.outputs.fundamental }}
+          APPTESTS: ${{ needs.apptests.result == 'success' }}
+          BENCHES: ${{ needs.apptests.result == 'success' && needs.dispatch.outputs.fundamental == 'true' }}
+        run: >-
+          printf 'tree %s\ncommit %s\nrun %s\nref %s\nevent %s\nfundamental %s\napptests %s\nbenches %s\n' "$TREE" "$SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$GITHUB_EVENT_NAME"
+          "$FUNDAMENTAL" "$APPTESTS" "$BENCHES" > "$RUNNER_TEMP/green-tree.txt"; cat "$RUNNER_TEMP/green-tree.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         continue-on-error: true
         with:

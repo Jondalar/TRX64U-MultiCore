@@ -4,7 +4,8 @@ name: Apptests
 # It checks out the run's commit (the head of a pull request, else github.sha), takes the plan and the hand-over of the jobs before it from their artifacts
 # and runs ci/child.sh, which is red at once with its reason. The image is named by digest; the digest is filled from the ci-images run (step 16).
 # T300 D1: a green pipeline run of this repository uploads its test cache as the artifact `apptests-cache`; every pipeline run but an integration push takes the one
-# of the newest green integration run before the tests, or, when that run took its tree's result from another run (D6), the one of that run.
+# of the newest green integration run before the tests, or, when that run took its tree's result from another run (D6), the one of that run. A run that takes
+# its own tree's result and still runs this job (input tested_by, §5.7: the marker's run did no apptests or no benches) takes that run's first, integration too.
 run-name: "apptests @${{ github.event.pull_request.head.sha || github.sha }}"
 
 permissions:
@@ -12,6 +13,11 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      tested_by:
+        description: "T300 §5.7: the run that tested this run's tree green (ci/dispatch.py tested_by), when this run keeps the apptests job for what that run did not do; its test cache is fetched first. Empty: none"
+        type: string
+        default: ''
   workflow_dispatch:
 
 jobs:
@@ -66,12 +72,14 @@ jobs:
       - name: The test cache of integration (T300 D1)
         # main runs no tests, so no cache of main exists: a branch takes the unit cache of the newest green integration run from its artifact, beside its own
         # (ci/apptests_cache.py fetch); an integration run that ran no apptests because its tree was tested green before (D6) stands for the cache of the run that
-        # left the marker. Never red: no artifact, no right to read it (a fork) or an API error = a cold run, said in one line.
-        if: ${{ github.workflow == 'Pipeline' && !(github.event_name == 'push' && github.ref_name == 'integration') }}
+        # left the marker. Never red: no artifact, no right to read it (a fork) or an API error = a cold run, said in one line. An integration push fetches only when
+        # it took its tree's result and still runs this job (§5.7, tested_by: e.g. the benches its branch run did not run): that run's cache first, so its suites are cached.
+        if: ${{ github.workflow == 'Pipeline' && (inputs.tested_by != '' || !(github.event_name == 'push' && github.ref_name == 'integration')) }}
         env:
           GH_TOKEN: ${{ github.token }}
+          TESTED_BY: ${{ inputs.tested_by }}
         run: |
-          python3 ci/apptests_cache.py fetch "$CI_TEMP/ci-cache" || echo "apptests cache: the fetch broke off; the run is cold"
+          python3 ci/apptests_cache.py fetch "$CI_TEMP/ci-cache" ${TESTED_BY:+--run "$TESTED_BY"} || echo "apptests cache: the fetch broke off; the run is cold"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         continue-on-error: true
         with:
@@ -79,8 +87,9 @@ jobs:
           path: ${{ env.CI_TEMP }}/handoff
       - name: Tests
         run: ci/child.sh apptests
-      # every green run of this repository, not only integration's: the run that leaves green-tree-<tree> (matrix job green, D6) leaves its cache too, so an
-      # integration run that takes that result points the branches at it (ci/apptests_cache.py fetch). A fork's pull request uploads none (its cache is never taken).
+      # every green run of this repository, not only integration's: a run that leaves green-tree-<tree> (matrix job green, D6) and ran this job leaves its cache
+      # too, so an integration run that takes that result points the branches at it (ci/apptests_cache.py fetch); a run whose plan wants no apptests leaves the
+      # marker and no cache. A fork's pull request uploads none (its cache is never taken).
       - name: Pack the test cache for the branches (T300 D1)
         id: pack
         if: ${{ success() && github.workflow == 'Pipeline' && github.event_name != 'pull_request' }}
