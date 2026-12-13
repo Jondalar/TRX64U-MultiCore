@@ -1,6 +1,6 @@
 # T302 — A change of a core's version line builds no bitstream
 
-**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t302-version-out-of-key` (§5): S1 proven by `ci/test_keys.sh` 9; S2 needs `ci/key_alias.sh --old` on the builder before the first push, then the first integration run.
+**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t302-version-out-of-key` (§5): S1 proven by `ci/test_keys.sh` 9; S2: the alias ran on the builder (22 migrated, 0 failed); the branch run and the first integration run must order no gateware.
 **Repo:** TRX64U-MultiCore — CI (`ci/lib.sh` mono_key, core_key and their specs, `ci/keys.sh`, `ci/key_alias.sh`), the key tests (`ci/test_keys.sh`).
 **Issue:** [#341](https://github.com/Jondalar/TRX64U-MultiCore/issues/341) (0.3.3)
 **Number:** T302 (registry: `TODO.md`).
@@ -99,8 +99,14 @@ Built 2026-12-13 on branch `t302-version-out-of-key` (from integration `abc53466
 - **Command for the coordinator, on the builder before the first push** (root in the build image: the entries are root-owned), in a checkout of the branch
   head with `origin/integration` fetched, the cache mounted (Python 3.10, code-hash libraries in `/cache/multicore/pylibs-cp310`); `--old` is the merge-base
   with `origin/integration` (today `abc534664`, the commit the branch was made on; valid as long as integration has not got T302):
-  `old="$(git merge-base HEAD origin/integration)" && docker run --rm -v /cache:/cache -v "$PWD":/w -w /w ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08 bash -c "git config --global --add safe.directory '*' && ci/key_alias.sh --old $old"`
+  `old="$(git merge-base HEAD origin/integration)" && docker run --rm -v <the builder's cache root>:/cache -v "$PWD":/w -w /w ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08 bash -c "git config --global --add safe.directory '*' && ci/key_alias.sh --old $old"`
   Expected: `same` for `host-`, `aux-` and `core-c64ref-`, `migrated` (or `present`) for every other `core-` and `mono-` entry the cache has, `0 failed`.
+  Note (coordinator, 2026-12-13): the builder's host path `/cache` is not the cache the build jobs mount; mount the builder's cache root (its `CACHE_DIR` as the
+  jobs see it) as `/cache`. A first run with the host's `/cache` found no entry and migrated nothing.
+- **S2, step 1 done (coordinator, 2026-12-13):** after the merge of integration with T306 (#346), `ci/key_alias.sh --old d5a9ea953` on the builder, in a
+  checkout of the branch head: `same host-ff29cc7413d32634`, `same aux-5367ee8306c43c85`, `same core-c64ref-0f0ddf5d1ef9bfa9`, 7 `core-` and 15 `mono-`
+  entries migrated (e.g. `mono-c128-825b816a90fdf1ba -> mono-c128-964020fde668f939`, T306's c128), `key_alias: 22 entries migrated, 0 failed`. Step 2: the
+  branch run and the first integration run order no gateware.
 - Open: a branch whose gateware entries were built under the old key code (e.g. #335, c128/c64scpu) builds them once after it merges integration with T302,
   unless the same command runs in its checkout with `--old` = its commit before that merge.
 - A branch that has not merged integration with T302 and orders gateware gets "key drift" from the builder until it merges (coordinator, 2026-12-13, review):
