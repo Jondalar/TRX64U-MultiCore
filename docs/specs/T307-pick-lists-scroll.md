@@ -108,11 +108,12 @@ ux-review. The menu simulator cannot show this page: its rig sets no `cfg_path`,
 - **D5 (Alex, 2026-12-13, translated: "Raise the limit"; the question named 64 as the example):** `CONFIGS_MAX` goes from 16 (T198 D11) to 64, for
   loading and saving alike; the save refusal names the new number. Every list that holds a core's configs (the core app's pick, the boot menu's config
   overlay of the host) takes the same limit. With 40 configs the pick is longer than its window in every mode, so the render case proves the scrolling.
+- **D6 (Alex, 2026-12-13, translated: "Build it in T307"):** Home's own rows (reset, drives, configs, the tasks) get the same list window as every other
+  list (one window function, `list_window`/`listwin_fix`); a test proves for every core with a Home tab at 480p, 720p and 1080p that the selection stays visible.
 
 ## §4 Out
 
-- Home's own rows (reset, drives, configs) still have no window in `ui_home`; the Amiga 1200's are guarded by its render case `a1200_menu` (the last row inside the
-  panel at 480p and at the full canvas). Not changed here.
+- The host menu's feet (D4 is the core app's).
 
 ## §5 Decisions taken while building
 
