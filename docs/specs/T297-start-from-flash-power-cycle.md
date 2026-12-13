@@ -353,4 +353,8 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   same at both starts. #616's own read-back had passed, so the flash file changed after it, or the 1b check refused it (the "core not in flash" line of that start would say which).
   The only change between the starts that the code allows is a writer of the flash drive running after the power cycle (the boot-ROM start does not lock the flash, Q4). D14 makes the
   question cost nothing: the stamp decides and the application file is not compared. Open for the board: the start log line "core not in flash: ..." of the next restart.
+- Review (2026-12-13): `verify` now means "never hashed": the menu and the direct boot pass it when the entry's stored check does not stand (`hc_entry_hashed`, `host_core.cc`:
+  the file changed since it was added, or an installer wrote the entry without a check), so a changed file is checked on its one copy. A patch's application is checked against
+  its manifest SHA-256 on every copy (a `.txp` is offered from its folder unregistered too), never on a hit; `hc_patch_prepare` no longer hashes it at every start (T271 §5).
+  `legacy_restage_app` checks the application only for a `verify` start. The hit path's panel line is "Checking the flash..." (D12, manual 4.5.3).
 - Units: `test_legacystamp` (29 checks), `test_legacyhave` (57), `test_hostcore` (1505), each 0 failed.
