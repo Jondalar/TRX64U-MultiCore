@@ -49,7 +49,7 @@ module c64_bus_arbiter_c128 (
   input  wire        cpu_we,
   // T306 (#335, VICE zero_store): a write of the 8502 to $0000/$0001 (not a DMA cycle, not the Z80). The 8502 keeps the
   // byte in its port and does not drive the data bus, but RAM is still selected and written, with what the bus holds from
-  // phi1: the VIC-II's fetch. As TRX64-Ultimate-Kawari 8012854b3 (TRX64-Ultimate PR #30), the 1 MHz path only.
+  // phi1: the VIC-II's fetch. As TRX64-Ultimate-Kawari 8012854b3 (TRX64-Ultimate PR #30); its turbo path is not built here (NO_TURBO).
   input  wire        cpu_port_wr,
   input  wire [15:0] cpu_pc,
   input wire         cpu_irq,

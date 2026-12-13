@@ -1,6 +1,6 @@
 # T306 — A CPU write to $0000/$0001 leaves the VIC-II's phi1 byte in the RAM below, as on the real machine
 
-**Status:** PROPOSED (2026-12-13, Alex, sprint refinement 0.3.3). D1-D4 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
+**Status:** BUILDING (2026-12-13, Alex, sprint refinement 0.3.3). D1-D4 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
 **Repo:** TRX64U-MultiCore — `cores/c128` (`c64_bus_arbiter_c128.v`, `c64_top_c128.v`), `cores/c64scpu` unchanged (D4). `vendor/icepi/c64_bus_arbiter.v` stays as it is.
 **Issue:** [#335](https://github.com/Jondalar/TRX64U-MultiCore/issues/335) (0.3.3)
 **Number:** T306 (registry: `TODO.md`).
@@ -34,8 +34,8 @@ of the VIC-II's last phi1 access. VICE does the same as the real machine: `zero_
 
 | # | Solves | Scenario | Proof | State |
 |---|---|---|---|---|
-| S1 | P1, P2 | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
-| S2 | P1, P2 | VICE testprog `general/fuxxortest/ef2-inst4a.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
+| S1 | P1 (C64 mode) | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
+| S2 | P1 (C64 mode) | VICE testprog `general/fuxxortest/ef2-inst4a.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
 | S3 | P1 | The changed arbiter and top elaborate with no implicit net and no new warning; every pin of the arbiter's instance is a port and every port is connected | yosys and verilator lint, before and after (§5 B5) | done 2026-12-13 |
 
 The testprogs are third-party programs: they are not checked in and run by hand.
@@ -44,13 +44,17 @@ The testprogs are third-party programs: they are not checked in and run by hand.
 
 - **D1** (Alex, 2026-12-13: take Kawari's fix 1:1). The top gives the arbiter `cpu_port_wr`: a CPU write to `$0000`/`$0001`, not an external DMA cycle
   (`we_a && addr_a[15:1] == 15'd0 && !ext_dma_cyc`). The arbiter then does not drive the bus with the CPU's byte, and `ram_din = cpu_port_wr ? last_bus :
-  cpu_dout`. Only the 1 MHz path; the turbo path stays as it is (Alex decided that for Kawari). The c128 builds with `NO_TURBO` (`core_sources.tcl:81`; the
+  cpu_dout`. The turbo path is not changed (Alex decided that for Kawari; it is not built here): the c128 builds with `NO_TURBO` (`core_sources.tcl:81`; the
   mono build takes those defines, `mono/build_mono.tcl:61-65`).
 - **D2** Each core changes its own copy, no shared include: c128 = `c64_bus_arbiter_c128.v` with `c64_top_c128.v`; c64scpu: none (D4).
 - **D3** `vendor/icepi/c64_bus_arbiter.v` stays unchanged (vendored, not built here; the upstream pull request is open).
 - **D4 (Alex, 2026-12-13, translated: "We leave it as it is"):** c64scpu is not changed. The change has no effect in its normal maps (P2: the 65816's write to
   $0000/$0001 stays in the SuperCPU's SRAM, the mirror leaves the two addresses out, `scpu_mem.v:220`), and where it has one (the RC maps) it would move the
   core away from VICE's SuperCPU, which writes the CPU's byte.
+
+- **Q2 (open, Alex)** C128 mode at 2 MHz (B2): a plain store to `$00`/`$01` whose previous cycle ran in the VIC half gets the CPU's last read, not a
+  VIC byte. (a) Record it as a deviation in §4 (C64 mode and 1 MHz are right; the testprogs run in C64 mode); (b) a register that holds the VIC branch's
+  last own fetch, used instead of `last_bus` (a VIC byte, one cycle old in this case); (c) delay such a write by one 1 MHz cycle (costs speed).
 
 ## §4 Out
 
@@ -68,8 +72,10 @@ The testprogs are third-party programs: they are not checked in and run by hand.
 - **B2 `last_bus` is the VIC-II's last phi1 byte (c128), read from the code.** `last_bus <= bus` every clock (`c64_bus_arbiter_c128.v:403-404`). In the VIC
   half `bus` is the VIC branch's RAM, character ROM or ROMH byte (`:694-720`; the colour RAM nibble only with AEC high). In the CPU half of a port write the
   first branch (`cpu_we && vic_aec`) leaves `bus = last_bus`, so the byte holds until the RAM takes `ram_din` with its command (`c64_top_c128.v:1976-1981`).
-  2 MHz mode: the port is `io_class` (`c128_map.v:167`), so its write runs in the CPU half after a VIC half that is the VIC's (`fast_hok` 0): the same byte.
-  Not measured; S1/S2 are the proof.
+  C64 mode and C128 mode at 1 MHz: the same byte. C128 mode at 2 MHz (review 2026-12-13): when the cycle before the port write ran in the VIC half
+  (`fast_lcyc` 1, e.g. the operand fetch of `STA $01`), no RAM command is left in that half, `bus` is `ram_dout`'s held word (the CPU's last read), and that
+  is what `last_bus` carries into the write (`c64_top_c128.v:707-713`, `c64_bus_arbiter_c128.v:525`); VICE writes the phi1 byte at both speeds
+  (`c128mem.c:771`, `:793`). Read-modify-write is right (the cycle before is a port access too). Open: Q2. Not measured; S1/S2 prove C64 mode.
 - **B3 C128 mode.** The RAM written is `ram_addr = map_t_addr`, the MMU's translated page 0, as VICE's `mem_page_zero` (`c128mem.c:771`, `:793`).
 - **B4 Other consumers of `bus` in that CPU half.** `cart_din` and `reu_din` are `bus`; `cart_we` is set for every CPU write while a cartridge is present.
   A cartridge now sees the phi1 byte at `$0000`/`$0001`, as on the real port. `sid_din`, `cia*_din`, `vdc_din`, `vicie_din` take `cpu_dout` and are not
@@ -77,7 +83,8 @@ The testprogs are third-party programs: they are not checked in and run by hand.
 - **B5 Lint (S3), 2026-12-13, origin/integration `abc534664` against the branch.**
   - yosys 0.70 (`read_verilog -sv` of `c64_top_c128.v`, `c64_bus_arbiter_c128.v`, `c128_map.v`; `hierarchy -top c64_top_c128; proc`) with the defines of the
     core build plus `Z80`, of the mono build, and without `Z80`: the same warnings before and after (4x tri-state at `c64_top_c128.v:1297-1300`; without `Z80`
-    also the old implicit `rom_wait_q`, one line lower now). No new implicit net.
+    also the old implicit `rom_wait_q` and `rom_hold` (`c64_top_c128.v:737`; declared only under `ifdef Z80`, undriven without it; no shipped build lacks
+    `Z80`, `mono_env` has `TRX_Z80=1`), one line lower now). No new implicit net.
   - verilator 5.052 `--lint-only -Wall` of `c64_bus_arbiter_c128` (with `c128_map.v`, `c64_pla_c128.v`, a port stub of `mmu8722`): 44 warnings before, the
     same 44 after.
   - The pins of `c64_bus_arbiter_0` in `c64_top_c128.v` against the module's ports: 164/164 before, 165/165 after; no unknown pin, no unconnected port.
