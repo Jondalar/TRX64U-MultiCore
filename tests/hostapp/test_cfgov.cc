@@ -191,8 +191,8 @@ int main()
     // (the hand-over of the name itself: test_hostcore start_sequence; the page: test_handover)
     hc_start_config_set("Games");
 
-    // the cap: 40 files list 16 (D11)
-    for (int i = 0; i < 40; i++) { char f[80]; snprintf(f, sizeof(f), "/SD/cores/big/configs/c%02d.cfg", i); fk.files.insert(f); }
+    // the cap: CONFIGS_MAX + 24 files list CONFIGS_MAX (D11, T307 D5: 64)
+    for (int i = 0; i < CONFIGS_MAX + 24; i++) { char f[80]; snprintf(f, sizeof(f), "/SD/cores/big/configs/c%02d.cfg", i); fk.files.insert(f); }
     hc_cfgov_forget();
     CHECK(hc_cfgov_count("/SD/cores/big.cor") == CONFIGS_MAX);
     printf("test_cfgov: %d checks, %d failed\n", g_pass + g_fail, g_fail);

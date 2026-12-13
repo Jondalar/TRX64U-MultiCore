@@ -12,7 +12,7 @@ namespace {
 CmFs *g_cm;
 FoFs *g_fo;
 HcCfgOv g_ov;
-CmEntry g_ents[64];
+CmEntry g_ents[CONFIG_DIR_ENTRIES];                // T307 D5: a listing of configs/ holds CONFIGS_MAX configs and what lies beside them, as the core app's
 
 struct Cached {
     char path[200];

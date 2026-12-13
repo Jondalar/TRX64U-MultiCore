@@ -368,9 +368,9 @@ int configs_list_reads(void) { return s_list_reads; }
 
 static void list_dir(CoreCtx *c, const char *dir, bool legacy, ConfigList *l)
 {
-    static FsEntryShort raw[128];
+    static FsEntryShort raw[CONFIG_DIR_ENTRIES];
     s_list_reads++;
-    int n = c->fs->list_short(dir, raw, 128);
+    int n = c->fs->list_short(dir, raw, CONFIG_DIR_ENTRIES);
     if (!legacy && n > 0) {
         // an interrupted save (power loss) is put right before the list is made: X.bak without X.cfg is the old config and comes back, leftovers go
         struct G { static const char *get(void *ctx, int i, bool *d) { FsEntryShort *e = (FsEntryShort *)ctx; *d = e[i].dir; return e[i].cut ? 0 : e[i].name; } };
@@ -385,7 +385,7 @@ static void list_dir(CoreCtx *c, const char *dir, bool legacy, ConfigList *l)
         }
         if (changed) {
             s_list_reads++;
-            n = c->fs->list_short(dir, raw, 128);
+            n = c->fs->list_short(dir, raw, CONFIG_DIR_ENTRIES);
         }
     }
     for (int i = 0; i < n; i++) {
