@@ -100,6 +100,8 @@ emulator pictures before it goes to a person.
   menu, as the host does with its flow (D8).
 - **D13 (Alex, 2026-12-13, Q9: "B"):** one file per tour, `/Flash/trx/tours/<name>.toml`; the wizard's flow file lists the tours it plays. Each tour starts by
   itself (P12), a core carries its tour as a file of its own in its `.cor` (P3), and no single file meets the limits of 12 steps and 8192 bytes.
+- **D14 (Alex, 2026-12-13, Q10: "A"):** both stay (T294 D10): the wizard's ROM page shows the state of every core; the ROM tour then leads through
+  F8 > Cores and ROMs, the page the person comes back to, and explains VICE's file names (T289).
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -465,5 +467,5 @@ One question per line; each has its options. UX proposal marked where there is o
 - **Q8** (answered: D12, both) When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
 - **Q9** (answered: D13, one file per tour) Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
   wizard's file lists them.
-- **Q10** Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
+- **Q10** (answered: D14, both) Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
   (b) drop the tour and let the ROM page's text point at F8 > Cores and ROMs.
