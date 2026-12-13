@@ -2,7 +2,7 @@
 
 **Status:** PROPOSED (2026-12-12), asked by Alex, for 0.3.3; onboarding parts proposed by the UX agent 2026-12-12 (P6-P12, §2, the design in §3, §4 and §6 are proposals, nothing in them is decided); scenarios of P1-P5 not written yet.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), the generic core app and the SDK (`coreapp/src`, `app/sdkpkg`), the flow files.
-**Issue:** [#104](https://github.com/Jondalar/TRX64U-MultiCore/issues/104) (0.3.3; part 1 was #308, T294)
+**Issue:** [#344](https://github.com/Jondalar/TRX64U-MultiCore/issues/344) (0.3.3; part 1 was #104/#308, T294)
 **Number:** T299 (registry: the table in `TODO.md`).
 **Origin:** Alex, 2026-12-12, about T294 (translated): "T294: the wizard is a 'config' file plus the 'player', right? What matters to me is
 that at a fresh install we have one wizard and at an update we can show and ask other things that relate to it. The cores should be able to use it
