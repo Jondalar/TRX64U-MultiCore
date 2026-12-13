@@ -17,13 +17,13 @@ static bool place(const char *cor_path, bool tmp, char *dir, int dcap, char *out
     if (fw_file(cor_path)) {
         const char *slash = strrchr(cor_path, '/');
         const int l = (int)strlen(cor_path);
-        if (cor_path[0] != '/' || !slash || slash == cor_path || l - 4 <= (int)(slash - cor_path) + 1 || slash - cor_path >= dcap || l - 4 + 14 >= cap) {
+        if (cor_path[0] != '/' || !slash || slash == cor_path || l - 4 <= (int)(slash - cor_path) + 1 || slash - cor_path >= dcap || l + 14 >= cap) {
             return false;                                    // below a medium and with a name ("/x.cfw" has no folder to put anything beside), refused when it does not fit
         }
         memcpy(dir, cor_path, (size_t)(slash - cor_path));   // cut by hand: the RISC-V image's printf ignores a precision
         dir[slash - cor_path] = 0;
-        memcpy(out, cor_path, (size_t)(l - 4));
-        strcpy(out + l - 4, tmp ? CS_FW_TMP : CS_FW_FILE);
+        memcpy(out, cor_path, (size_t)l);                    // the extension stays: "x.cfw" and "x.ue2" in one folder keep two files
+        strcpy(out + l, tmp ? CS_FW_TMP : CS_FW_FILE);
         return true;
     }
     char d[CS_PATH_MAX + 32];

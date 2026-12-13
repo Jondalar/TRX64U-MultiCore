@@ -4,7 +4,8 @@
 // default settings erases the store instead).
 // A stock firmware is a start that writes the store: a large .cor whose manifest says origin foreign or backup, and every .cfw/.ue2 (D4), started by the legacy start
 // (legacy.cc); the caller decides it (cfw_vendor), no core is named here (T192 D24). Its file is "<core folder>/settings/flash_config.bin" for a .cor (T148/T240 core
-// folder, corefolder.h) and "<dir>/<name>.settings.bin" beside a .cfw/.ue2 (D4: it has no core folder).
+// folder, corefolder.h) and "<dir>/<name>.<ext>.settings.bin" beside a .cfw/.ue2 (D4: it has no core folder; the extension stays in the name, so a .cfw and a .ue2
+// of the same name keep two files).
 // The record of the stock firmware that started last is a file of its own, CS_REC_PATH: boot.state's last= names menu entries only (bootcfg_set_last), and a stock
 // firmware started from the File Browser must move this record too, or the next start would save its store as the wrong core's file.
 // Pure code over the Ultimate application's Flash class and a FoFs (the board: get_flash(), hostfs_fo(); tests/hostapp/test_cfgseesaw.cc: models that lose their power).
@@ -21,14 +22,14 @@ class Flash;
 #define CS_SUB        "settings"
 #define CS_FILE       "flash_config.bin"
 #define CS_TMP        "flash_config.tmp"            // the new file is written here, read back, and only then takes the name (S6)
-#define CS_FW_FILE    ".settings.bin"               // D4: "<dir>/<name>.cfw" -> "<dir>/<name>.settings.bin"
+#define CS_FW_FILE    ".settings.bin"               // D4: "<dir>/<name>.cfw" -> "<dir>/<name>.cfw.settings.bin"
 #define CS_FW_TMP     ".settings.tmp"
 #define CS_REC_DIR    "/Flash/trx"
 #define CS_REC_PATH   CS_REC_DIR "/seesaw.state"    // "last=<path of the firmware file>\n": the stock firmware that started last; absent = none
 #define CS_PATH_MAX   200                           // a path this long or longer is no record (cs_rec_load) and is not written as one (cs_rec_save)
 
-// The settings file of a stock firmware: "<core folder>/settings/flash_config.bin" for a .cor, "<dir>/<name>.settings.bin" for a .cfw/.ue2 (D4). false for a path
-// that has no place: no .cor/.cfw/.ue2, no folder below the medium ("/x.cor"), too long.
+// The settings file of a stock firmware: "<core folder>/settings/flash_config.bin" for a .cor, "<dir>/<name>.<ext>.settings.bin" for a .cfw/.ue2 (D4). false for a
+// path that has no place: no .cor/.cfw/.ue2, no folder below the medium ("/x.cor"), too long.
 bool cs_file_path(const char *cor_path, char *out, int cap);
 
 // The core's settings file into buf (CS_BYTES). A file that is not exactly CS_BYTES long is no file. A whole CS_TMP beside a missing file is the save a power cut
@@ -73,8 +74,10 @@ struct CsReport {
 bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defaults, CsBuf *buf, CsReport *r);
 
 // The board (cfgseesaw_board.cc): cs_switch over get_flash() and hostfs_fo() with a static CsBuf, the console and start log line with the times. Plugged into the
-// start sequence as HcPlatform::seesaw (host_core.h). say (may be null): the start panel's progress, given CS_SAY once when the store is involved (a record or a
-// stock firmware now). true: the start goes on; false: *why says why it must not.
+// start sequence as HcPlatform::seesaw (host_core.h). say (may be null): the start's progress, given CS_SAY once when the store is involved (a record or a stock
+// firmware now). While it waits for the medium of the recorded firmware file (at power-on) the line is "Waiting for <medium> to save the firmware settings...", and
+// a key the progress reports (RUN/STOP or ESC; C= or fire in a direct start) ends the wait: the file counts as gone. true: the start goes on; false: *why says why it
+// must not.
 #define CS_SAY "Saving the firmware settings..."
 bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
 

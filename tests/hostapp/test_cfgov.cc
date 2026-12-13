@@ -109,7 +109,10 @@ static void defaults_row(Fake &fk)
         CHECK(hc_cfgov_open(fw, "C64 Ultimate 1.2.1", -1) && hc_cfgov().gideon && hc_cfgov().fw);
         HcWifiPick p;
         hc_cfgov_pick(&p);
-        CHECK(p.n == 2 && !strcmp(p.item[0].a, "No config") && !strcmp(p.item[1].a, "Start with default settings"));
+        // R6 (coordinator): the first row of a firmware file starts it with the settings the seesaw keeps for it; it opens there with its note
+        CHECK(p.n == 2 && !strcmp(p.item[0].a, "Start with its settings") && !strcmp(p.item[1].a, "Start with default settings") && !strcmp(p.sub, "Firmware file: no configs"));
+        CHECK(hc_cfgov().cur == 0 && !strcmp(hc_cfgov().msg, "The settings it had when it last ran (the first time: those in the flash)."));
+        CHECK(hc_cfgov_delete() == 0 && !strcmp(hc_cfgov().msg, "\"Start with its settings\" is not a config."));
         hc_cfgov_move(+1);
         CHECK(hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_cur_name()[0]);
         CHECK(!strcmp(hc_cfgov().msg, "The firmware starts with its own defaults; they become its settings."));

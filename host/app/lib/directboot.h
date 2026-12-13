@@ -75,7 +75,7 @@ struct DbEnv {
     void (*sleep)(void *ctx, uint32_t ms);       // also samples the menu keys
     DbDefault (*look)(void *ctx);                // the cheap look at the default (hostui.cc direct_default_state)
     bool (*root_listed)(void *ctx);              // the default's medium (first path component) is in the root listing
-    bool (*key_held)(void *ctx);                 // C= or fire
+    bool (*key_held)(void *ctx);                 // C= or fire (the direct boot); the settings seesaw's wait: RUN/STOP or ESC on the start panel, C= or fire in a direct start
     void (*waiting)(void *ctx, bool on);         // on: put "waiting for <medium>" up, off: back to the start line
     void *ctx;
 };

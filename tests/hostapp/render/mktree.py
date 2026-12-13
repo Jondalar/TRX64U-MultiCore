@@ -299,7 +299,7 @@ put_x(edpg, "Flash/boot.cfg", text.encode())
 
 # T304 S4: a stock firmware as a large .cor (mkrestoretest.py's backup of Commodore 1.1.0, origin backup) with 7 configs, a core of ours and a stock firmware as a
 # .ue2 (D4) in the boot menu: RIGHT on the stock .cor shows "Start with default settings" below "Boot safe graphics mode" (10 rows: the overlay's window scrolls to
-# it, R1), on the .ue2 after "No config"; RIGHT on the core of ours shows no such row
+# it, R1), on the .ue2 after "Start with its settings" (R6: a firmware file's first row); RIGHT on the core of ours shows no such row
 t304 = root + "_t304"
 put_x(t304, "Usb0/fw/c64u-1.1.0.cor", open(os.path.join(fwr_dir, "backup.cor"), "rb").read())
 for n in ("Games", "Demos", "Music", "BASIC", "GEOS", "NTSC tests", "Tape"):

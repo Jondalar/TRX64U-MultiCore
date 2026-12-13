@@ -67,6 +67,10 @@ void setmsg(const char *m, int tone)
     g_ov.msgtone = tone;
 }
 
+// T304 (coordinator, R6): the first row of a firmware file (.cfw, .ue2): it has no configs; the row starts it with the settings the seesaw keeps for it
+#define FW_ROW0 "Start with its settings"
+#define FW_ROW0_NOTE "The settings it had when it last ran (the first time: those in the flash)."   // the note line holds about 80 characters
+
 int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2) + (g_ov.gideon ? 1 : 0); }   // No config, configs, patches, the safe row (not for a foreign firmware), the defaults row (T304)
 int safe_row(void) { return g_ov.fw ? -1 : g_ov.l.n + g_ov.np + 1; }                                 // T224 D1: after the patches (a firmware file has none)
 int defaults_row(void) { return g_ov.gideon ? g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2) : -1; }          // T304 D3: the last row of a stock firmware
@@ -85,10 +89,12 @@ bool stock_cor(const char *path)
     return r;
 }
 
-// The line under the overlay for the two start rows
+// The line under the overlay for the start rows: the safe row, the defaults row, and the first row of a firmware file (T304, R6)
 void row_note(void)
 {
-    if (hc_cfgov_on_safe()) {
+    if (g_ov.open && g_ov.fw && g_ov.cur == 0) {
+        setmsg(FW_ROW0_NOTE, HCT_MUTED);
+    } else if (hc_cfgov_on_safe()) {
         setmsg("This start only: Auto picture, Integer scale, no smoothing.", HCT_MUTED);
     } else if (hc_cfgov_on_defaults()) {
         setmsg("The firmware starts with its own defaults; they become its settings.", HCT_MUTED);
@@ -274,6 +280,7 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
     }
     o.cur = d >= 0 ? d + 1 : 0;                         // D14: the cursor opens on the default config (or patch), else on "No config"
     g_ov = o;
+    row_note();                                         // T304 (R6): a firmware file opens on its first row, which has a note
     window();
     return true;
 }
@@ -370,7 +377,7 @@ int hc_cfgov_delete(void)
         return 0;
     }
     if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults()) {
-        setmsg(g_ov.cur == 0 ? "\"No config\" is not a config."
+        setmsg(g_ov.cur == 0 ? (g_ov.fw ? "\"" FW_ROW0 "\" is not a config." : "\"No config\" is not a config.")
                              : hc_cfgov_on_safe() ? "\"Boot safe graphics mode\" is not a config." : "\"Start with default settings\" is not a config.", HCT_MUTED);
         return 0;
     }
@@ -556,7 +563,7 @@ void hc_cfgov_pick(HcWifiPick *p)
         }
         snprintf(p->sub, sizeof(p->sub), "%s%s%d %s", who, cn, g_ov.np, g_ov.np == 1 ? "patch" : "patches");
     } else if (g_ov.l.n == 0) {
-        snprintf(p->sub, sizeof(p->sub), "%sNo configs yet", who);
+        snprintf(p->sub, sizeof(p->sub), g_ov.fw ? "%sFirmware file: no configs" : "%sNo configs yet", who);   // T304 (R6): a firmware file has none, ever
     } else {
         snprintf(p->sub, sizeof(p->sub), g_ov.l.n == 1 ? "%s%d config" : "%s%d configs", who, g_ov.l.n);
     }
@@ -565,7 +572,7 @@ void hc_cfgov_pick(HcWifiPick *p)
     for (int r = g_ov.top; r < total && n < HC_CFGOV_ROWS; r++, n++) {
         HcWifiItem &it = p->item[n];
         if (r == 0) {
-            snprintf(it.a, sizeof(it.a), "No config");
+            snprintf(it.a, sizeof(it.a), "%s", g_ov.fw ? FW_ROW0 : "No config");    // T304 (R6): a firmware file starts with the settings it had when it last ran
         } else if (r == defaults_row()) {
             snprintf(it.a, sizeof(it.a), "Start with default settings");          // T304 D3 (a stock firmware only)
         } else if (r == safe_row()) {

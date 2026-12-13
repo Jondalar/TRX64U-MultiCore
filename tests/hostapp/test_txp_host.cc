@@ -634,7 +634,7 @@ int main(int argc, char **argv)
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", entry_of("/Usb0/fw/fw121.ue2")));
     HcWifiPick pk;
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 4 && !strcmp(pk.item[0].a, "No config") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
+    CHECK(pk.n == 4 && !strcmp(pk.item[0].a, "Start with its settings") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
     CHECK(!strcmp(pk.item[3].a, "Start with default settings") && !pk.item[3].patch);       // T304 D4: a firmware file is a stock firmware: its last row
     CHECK(pk.item[1].patch == 1 && !strcmp(pk.item[1].b, "Patch") && pk.item[2].patch == 1 && !strcmp(pk.sub, "2 patches") && !pk.item[1].c[0] && !pk.item[2].c[0]);
     CHECK(!hc_cfgov_on_safe() && hc_cfgov().fw);
@@ -731,7 +731,7 @@ int main(int argc, char **argv)
         for (auto &c : stub_calls) { staged |= c.find("legacy_stage") == 0; jumped |= c == "legacy_jump"; }
         CHECK(staged && jumped);
     }
-    CHECK(start("/Usb0/fw/fw121.ue2", true, "") == "JUMP" && stub_patch_seen.empty());           // "No config" in RIGHT's list: plain
+    CHECK(start("/Usb0/fw/fw121.ue2", true, "") == "JUMP" && stub_patch_seen.empty());           // the first row of RIGHT's list ("Start with its settings"): plain
     g_startfile_calls = 0;
     CHECK(start("/Usb0/fw/large121.cor", true, "@good.txp") == "JUMP" && stub_patch_seen == "/SD/patches/good.txp" && g_startfile_calls == 0);   // a large core: the patch is no config, no start file
     CHECK(start("/Usb0/fw/large121.cor", true, "") == "JUMP" && g_startfile_calls == 1);

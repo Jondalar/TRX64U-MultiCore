@@ -129,12 +129,13 @@ static const char *B = "/SD/cores/u64-3.15.cor";
 static const char *C = "/Usb0/fw/u64-4.0.cor";
 static const char *F = "/Usb0/fw/u64-3.14.cfw";               // D4: a stock firmware as a firmware file (its settings file lies beside it)
 static const char *G = "/SD/fw/c64u-1.1.0.ue2";
+static const char *G2 = "/SD/fw/c64u-1.1.0.cfw";              // D4 (file name corrected by the coordinator): the .cfw of the same name keeps a file of its own
 static const char *V = "/SD/cores/vic20.cor";                 // a core that is no stock firmware
 
 struct Board {                                                // the firmware files are there (the record's file is looked at before its store is saved)
     FakeFlash f;
     RamFs fs;
-    Board() { for (const char *p : { A, B, C, F, G, V }) fs.files[p] = Bytes(16, 0x11); }
+    Board() { for (const char *p : { A, B, C, F, G, G2, V }) fs.files[p] = Bytes(16, 0x11); }
 };
 
 // Settings as a firmware leaves them: 16 sectors of pages, 8 blank (docs/c64u-flash-layout.md: "16 of 24 sectors"), different per seed
@@ -222,12 +223,14 @@ static int cut_switch(const char *last, const char *next, int seed)
 
 int main()
 {
-    // the place: the core folder of a .cor (T148), settings/flash_config.bin; beside a .cfw/.ue2 (D4: no core folder), <name>.settings.bin; a path with no place has none
+    // the place: the core folder of a .cor (T148), settings/flash_config.bin; beside a .cfw/.ue2 (D4: no core folder), <name>.<ext>.settings.bin (a .cfw and a .ue2 of the
+    // same name keep two files); a path with no place has none
     {
         char p[300];
         CHECK(cs_file_path(A, p, sizeof(p)) && !strcmp(p, "/SD/cores/c64u-1.2.1/settings/flash_config.bin"));
-        CHECK(cs_file_path("/SD/stock.cfw", p, sizeof(p)) && !strcmp(p, "/SD/stock.settings.bin"));
-        CHECK(cs_file_path(G, p, sizeof(p)) && !strcmp(p, "/SD/fw/c64u-1.1.0.settings.bin"));
+        CHECK(cs_file_path("/SD/stock.cfw", p, sizeof(p)) && !strcmp(p, "/SD/stock.cfw.settings.bin"));
+        CHECK(cs_file_path(G, p, sizeof(p)) && !strcmp(p, "/SD/fw/c64u-1.1.0.ue2.settings.bin"));
+        CHECK(cs_file_path(G2, p, sizeof(p)) && !strcmp(p, "/SD/fw/c64u-1.1.0.cfw.settings.bin"));
         CHECK(!cs_file_path("/x.cor", p, sizeof(p)) && !cs_file_path("/x.cfw", p, sizeof(p)) && !cs_file_path("/SD/x.bin", p, sizeof(p)) && !cs_file_path("/SD/.cfw", p, sizeof(p)));
         CHECK(FW_CONFIG_ADDR == 0xFE8000u && CS_BYTES == 98304u);
     }
@@ -266,7 +269,7 @@ int main()
         CHECK(cs_rec_save(&b.fs, F));
         const Bytes s2 = pat(2);
         b.f.put_store(s2);
-        CHECK(sw(b, V, false, false, &r) && r.saved && file_of(b, F) == s2 && b.fs.files.count("/Usb0/fw/u64-3.14.settings.bin") && rec(b).empty());
+        CHECK(sw(b, V, false, false, &r) && r.saved && file_of(b, F) == s2 && b.fs.files.count("/Usb0/fw/u64-3.14.cfw.settings.bin") && rec(b).empty());
         printf("PASS S1: the store 1.2.1 left is its settings file (98,304 bytes) at the next start; the sectors are only read; a .cfw's beside it\n");
     }
 
@@ -298,6 +301,22 @@ int main()
         CHECK(sw(b, A, true, false, &r) && r.untouched && file_of(b, A) == a1 && b.f.erases == 0 && b.f.programs == 0 && rec(b) == A);
         CHECK(b.f.canary_ok());
         printf("PASS S2: 1.2.1 -> %s -> 1.2.1: the last one's store saved first, the new one's file written into the sectors; each shows its own settings; the flash below the store untouched\n", two);
+    }
+
+    // D4 (file name corrected by the coordinator): a .ue2 and a .cfw of the same name in one folder keep two files: .ue2 -> .cfw -> .ue2, each finds its own settings
+    {
+        Board b;
+        const Bytes u0 = pat(70), c0 = pat(71);
+        put_file(b, G, u0);
+        put_file(b, G2, c0);
+        CsReport r;
+        CHECK(sw(b, G, true, false, &r) && r.restored && b.f.store() == u0);
+        Bytes u1 = u0;                                            // the .ue2 runs: a setting changes
+        u1[200] ^= 0x44;
+        b.f.put_store(u1);
+        CHECK(sw(b, G2, true, false, &r) && r.saved && r.restored && b.f.store() == c0 && file_of(b, G) == u1 && file_of(b, G2) == c0);
+        CHECK(sw(b, G, true, false, &r) && r.saved && r.restored && b.f.store() == u1 && file_of(b, G2) == c0);
+        printf("PASS D4: %s and %s keep two settings files; each finds its own\n", G, G2);
     }
 
     // S3: 4.0 starts for the first time (no file): nothing is written into the sectors, it reads what is there; the next start saves its store as its file (a .cfw too)

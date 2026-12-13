@@ -3502,7 +3502,7 @@ static int progress(int step, int pct, const char *msg, void *)
     snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
     hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
     // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once. T304 (UX review): a new line after the hand-over step is drawn at once:
-    // nothing follows it on the panel (the settings seesaw's CS_SAY, up to 1.5 s before the core takes the screen)
+    // nothing follows it on the panel while the settings seesaw runs (its CS_SAY, its medium wait's line)
     start_screen_update(step >= STEP_HANDOVER && st_msg[0] && strcmp(st_msg, st_shown_msg) != 0);
     static uint32_t last_poll;
     uint32_t t = now_ms();

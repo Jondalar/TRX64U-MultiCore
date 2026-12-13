@@ -1,7 +1,7 @@
 # T304 — Each Gideon firmware keeps its own settings, although they all share the one flash store
 
 **Status:** BUILT on `t304-gideon-settings` (2026-12-13): S1-S6 host units, the S4 menu simulator pictures and the UX review (PASS); review fixes and D4
-(2026-12-13, 5.4); the board steps of S1, S2 and S4 are open (Alex).
+(2026-12-13, 5.4); second review fixes (2026-12-13, 5.5); the board steps of S1, S2 and S4 are open (Alex).
 Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), design decided (D1-D4).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`: the legacy start of a stock `.cor`, `legacy.cc`; the flash access), the host menu (the
 boot menu's config overlay).
@@ -58,8 +58,9 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
   firmware takes part in the seesaw exactly like a stock `.cor` (D1-D3): its store is saved at the next start as its own settings file, its file is written back
   before its start, and RIGHT > "Start with default settings" applies where the boot menu shows such an entry. Every start that writes the store takes part
   (`cfw_vendor`: a stock `.cor` and every `.cfw`/`.ue2`). The seesaw's own record (`/Flash/trx/seesaw.state`) notes every start, not only menu entries.
+  File name corrected by the coordinator, 2026-12-13: `<name>.<ext>.settings.bin`, so a `.cfw` and a `.ue2` of the same name keep two files (5.5 point 4).
 - Where the file lives: in the core's folder (T240), `settings/flash_config.bin`; a `.cfw`/`.ue2` has no core folder, so its file lies beside it (D4):
-  `<dir>/<name>.<ext>` -> `<dir>/<name>.settings.bin`. Written to a temporary name and renamed (S6).
+  `<dir>/<name>.<ext>` -> `<dir>/<name>.<ext>.settings.bin` (e.g. `c64u-1.2.1.ue2.settings.bin`). Written to a temporary name and renamed (S6).
 
 ## §4 Out
 
@@ -86,7 +87,7 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
   row; Last records the entry's auto config, as for the safe row).
 - **Order of one start (S6).** 1) the record is read; neither a record nor a stock firmware now: nothing else (S5). 2) The recorded firmware file is looked at;
   gone (deleted, moved, its medium missing): nothing is saved and no folder is made. Else the store is read; when the last core's file holds it already nothing is
-  written, else its file is written to `settings/flash_config.tmp` (`<name>.settings.tmp` beside a `.cfw`), read back, the old file removed, the new one renamed (a cut
+  written, else its file is written to `settings/flash_config.tmp` (`<name>.<ext>.settings.tmp` beside a `.cfw`/`.ue2`), read back, the old file removed, the new one renamed (a cut
   leaves the old file whole or the new one; `cs_load` gives a whole temporary file beside a missing file its name). 3) Not a stock firmware now: the record is removed
   once the store is saved or the recorded file is gone (unsaved, it stays and the next start tries again; nothing but a stock firmware writes the store, D4). 4) A
   stock firmware: a record that names another core is removed first, also when no sector is written (left standing it would save this core's session as that core's
@@ -94,7 +95,7 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
   (D2; or the same core again). Only when that changes a byte: the record of the same core (D3) is removed first, then the sectors are written. 6) The record names
   the new core (there is none at this point: only a write).
 - **Failures.** The last core's store cannot be saved (the card is read-only, a write fails): its file stays as it was, the start goes on (a stock firmware now
-  then replaces that session's changes). Its firmware file is not there after the medium wait (5.4 point 4): nothing is saved, its record goes, the console and the
+  then replaces that session's changes). Its firmware file is not there after the medium wait (5.4 point 4), or a key ended the wait (5.5 point 1): nothing is saved, its record goes, the console and the
   start log say "its last session was not saved". A record of another core cannot be removed at the start of a stock firmware, the record cannot be removed before the
   sectors are written, or the sectors cannot be written: the start is refused ("the firmware's settings could not be put in place (...); nothing was started"),
   because a record left standing would save this store as the wrong core's file, or a mix as a core's file. The record cannot be written at the end: the start goes
@@ -111,24 +112,25 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
 - Where: after the last point to stop, before the power cycle (`legacy_fast_oneshot`). T290's deadline is counted from the power-on that cycle makes (stock
   configured 1.154 s after it, T290 5.11); the seesaw runs before the cycle is asked for, so it does not move that deadline. It lengthens the time the start panel
   shows its last step; when a record or a stock firmware is involved, the panel's line says "Saving the firmware settings..." (5.4 point 7: no new step, no bar of its
-  own; the start panel's steps and the call sequences in `test_hostcore` stay as they are).
+  own; the start panel's steps and the call sequences in `test_hostcore` stay as they are); while it waits for the medium of the recorded firmware file, "Waiting
+  for <medium> to save the firmware settings..." (5.5 point 1).
 - How long, estimated (board measurement open): the flash drive took 20,938 ms and 16,289 ms for the 2.19 MB bitstream file (T297 5, starts #616 and #621): 30-39 ms per
   4 KiB sector with erase and program. A switch that writes all 24 sectors: about 0.7-0.95 s; a firmware's store fills 16 of 24 (`docs/c64u-flash-layout.md`), and
   blank sectors and pages and equal sectors are skipped. Around it: the store read (96 KiB), the file read or write on the card with its read-back, and two small writes
   of the record in the flash drive (about 0.1 s each). Estimate per start: a stock firmware after another one about 1-1.5 s; a DFX core after a stock firmware about
   0.2-0.4 s; the same stock firmware again with nothing changed about 0.1-0.2 s (store and file read, compared); no stock firmware before or now: one read of a small file.
-  Every start that touches the store writes the line `settings seesaw: last ...; ... N erases, N pages, N ms` to the console and to the start log (`startlog.txt`,
-  written before the power cycle of a large core): the board step reads the real time there.
+  Every start that touches the store writes the line `settings seesaw: N erases, N pages, N ms, medium wait N ms; store: ...; last: ...; ...` to the console and to
+  the start log (`startlog.txt`, written before the power cycle of a large core): the board step reads the real time there (the figures first, 5.5 point 3).
 
 ### 5.3 Proofs
 | # | Proof | Result |
 |---|---|---|
 | S1 | `test_cfgseesaw` (run_cfgseesaw.sh, flash and RAM disk models) | PASS: the file equals the 24 sectors (98,304 bytes), the sectors only read, the record gone; a `.cfw`'s file beside it (D4). Board: open |
-| S2 | `test_cfgseesaw` | PASS: 1.2.1 -> 3.15 -> 1.2.1 and 1.2.1 -> `.cfw` -> 1.2.1, each switch saves the last store first and writes the new file; the same core again writes no sector; the flash below 0xFE8000 (a canary) unchanged. Board: open (Alex) |
+| S2 | `test_cfgseesaw` | PASS: 1.2.1 -> 3.15 -> 1.2.1 and 1.2.1 -> `.cfw` -> 1.2.1, each switch saves the last store first and writes the new file; the same core again writes no sector; the flash below 0xFE8000 (a canary) unchanged; a `.ue2` and a `.cfw` of the same name keep two files (5.5 point 4). Board: open (Alex) |
 | S3 | `test_cfgseesaw` | PASS: a `.cor` and a `.ue2` without a file: no erase, no program; the next start saves its store |
-| S4 | `test_cfgseesaw` (a `.cor` and a `.cfw`, the canary unchanged), `test_cfgov` (the row: shown for origin backup and foreign and for a `.cfw`/`.ue2`, not for an own large core or a DFX core; no config; run bare it fails and says why), `test_txp_host` (a `.ue2` with patches: the row after them), `test_hostcore` (the flag reaches the seesaw once, before the one-shot record; a `.cfw`/`.ue2` start is a stock firmware); menu simulator pictures (tree `_t304` of `mktree.py`) at 480p, 720p, 1080p; UX review | PASS (units); UX review PASS (2026-12-13, ux-specialist; its finding, the silent panel during the seesaw, fixed in 5.4 point 7); 480p pictures of a stock `.cor` with 7 configs and the defaults row selected (the window scrolls to it, R1) and of a `.ue2`. Board: open (Alex) |
+| S4 | `test_cfgseesaw` (a `.cor` and a `.cfw`, the canary unchanged), `test_cfgov` (the row: shown for origin backup and foreign and for a `.cfw`/`.ue2`, not for an own large core or a DFX core; no config; run bare it fails and says why), `test_txp_host` (a `.ue2` with patches: the row after them), `test_hostcore` (the flag reaches the seesaw once, before the one-shot record; a `.cfw`/`.ue2` start is a stock firmware); menu simulator pictures (tree `_t304` of `mktree.py`) at 480p, 720p, 1080p; UX review | PASS (units); UX review PASS (2026-12-13, ux-specialist; its finding, the silent panel during the seesaw, fixed in 5.4 point 7); 480p pictures of a stock `.cor` with 7 configs and the defaults row selected (the window scrolls to it, R1) and of a `.ue2` (its first row selected, 5.5 point 6). The `.ue2` overlay picture and the `CS_SAY` line came after the UX review, so did the wait line and the wording of 5.5 point 6: no re-review yet. Board: open (Alex) |
 | S5 | `test_cfgseesaw` | PASS: 0 flash reads, 0 erases, 0 programs, 0 file writes |
-| S6 | `test_cfgseesaw`: the power cut at every operation of a switch `.cor` -> `.cor` (306 cuts), `.cor` -> `.cfw` (306) and back (304), of a restore alone (275), of the same firmware with default settings (50); a record of another core that cannot be removed refuses the start (no file, or a file that holds the store); the canary unchanged after every cut; controls `cs_record_kept`, `cs_record_stays`, `cs_old_file_first` go red | PASS (7,556 checks; 7.9 s with the controls) |
+| S6 | `test_cfgseesaw`: the power cut at every operation of a switch `.cor` -> `.cor` (306 cuts), `.cor` -> `.cfw` (306) and back (304), of a restore alone (275), of the same firmware with default settings (50); a record of another core that cannot be removed refuses the start (no file, or a file that holds the store); the canary unchanged after every cut; controls `cs_record_kept`, `cs_record_stays`, `cs_old_file_first` go red | PASS (7,560 checks with 5.5; 7.9 s with the controls) |
 
 ### 5.4 Review fixes (2026-12-13)
 1. `test_legacystamp` (T297 D8: no vendor gate in the start sequence) failed on the seesaw's `cfw_vendor(plan.info)`: it now checks the way to the one-shot record and the
@@ -157,3 +159,28 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
    record takes `.cfw`/`.ue2`; RIGHT opens the overlay on every firmware file (it opened only when a patch fit, `host_core_ui.cc`), its last row is "Start with default
    settings" (after its patches; no safe row); the Cores and ROMs page counts `<name>.settings.bin` / `.settings.tmp` beside a firmware file as its own
    (`coremaint.cc`, `test_coremaint`), so "delete files that belong to no core" never takes it. `test_cfgseesaw` -O1 (100 s to 1.4 s per run).
+
+### 5.5 Second review (coordinator, 2026-12-13, second review)
+1. The power-on medium wait can be stopped and says what it waits for. `cfgseesaw_board.cc` gives `DbEnv.ctx` a `CsWait` (`rec`, `say`, `ctx`): `env_key` returns
+   `say(STEP_JUMP, 0, <line>, ctx) != 0` (RUN/STOP or ESC on the start panel, C= or fire in a direct start); `env_waiting(on)` sends "Waiting for <medium> to save
+   the firmware settings..." (the path's first part, as `directboot` names the medium), `off` sends `CS_SAY` again. The key poll sends the line that stands, not
+   always `CS_SAY`: that would take the wait's line down one poll (50 ms) after it went up. A wait a key ended leaves the file missing, so `cs_switch` finds it gone:
+   the record goes, the console and start log say the last session was not saved ("ended by a key"). A direct start shows no line (its progress ignores the text).
+   No unit: no host build compiles `cfgseesaw_board.cc` (no test seam); it was checked with `-fsyntax-only` over the render stubs, the loop itself is
+   `test_directboot`'s (coordinator, 2026-12-13, second review).
+2. `hostui.cc` `progress()`: the comment says "while the settings seesaw runs" (coordinator, 2026-12-13, second review).
+3. The seesaw's line puts the figures and the outcome before the paths (`settings seesaw: N erases, N pages, N ms, medium wait N ms; store: ...; last: ...;
+   <kind> <path>`; the "gone" line too), its buffer is 480: `startrec_event` keeps the first 199 characters of a line, so the board step always finds the numbers in
+   `startlog.txt` (coordinator, 2026-12-13, second review).
+4. D4's file name: `<dir>/<name>.<ext>.settings.bin` (e.g. `c64u-1.2.1.ue2.settings.bin`), so `x.cfw` and `x.ue2` in one folder keep two files (`cfgseesaw.cc`
+   `place`; `coremaint.cc` counts `<file>.settings.bin` / `.settings.tmp` beside its firmware file as its own; `test_cfgseesaw`, `test_coremaint`; manual 4.11.6,
+   8.7.4) (coordinator, 2026-12-13, second review).
+5. Comments: `cfw.h` (`cfw_vendor`: every `.cfw` and every `.ue2`, `!from_cor`; `cfw_is_name` takes `.ue2` too), `directboot.h` `key_held`, `cfgseesaw.h`
+   `cs_board_switch`; the direct start's missing panel is said where the wait is (coordinator, 2026-12-13, second review).
+6. A firmware file in the boot menu's config overlay (coordinator decision, R6): the sub line "Firmware file: no configs" (was "No configs yet"), the first row
+   "Start with its settings" (was "No config"; DEL on it says "\"Start with its settings\" is not a config."), with a note; the overlay opens on that row, so the note
+   shows at once (`row_note()` in `hc_cfgov_open`). The note decided, "The firmware starts with the settings it had when it last ran (the first time: those in the
+   flash).", has 99 characters; the note line holds about 80 (the menu simulator cut it with "..." at 480p and at 1080p), so the row's note reads "The settings it
+   had when it last ran (the first time: those in the flash)." (74 characters; the row itself says "Start with") - open: the coordinator's OK for this text.
+   `test_cfgov`, `test_txp_host`; manual 4.11.2; the 480p picture of the `.ue2` (coordinator, 2026-12-13, second review).
+7. 5.3 says that the `.ue2` overlay picture and the `CS_SAY` line came after the UX review (no re-review yet) (coordinator, 2026-12-13, second review).

@@ -27,7 +27,7 @@ struct HcCfgOv {
     uint8_t prow[HC_TXP_ROWS];                           // the patch's index in the registry
     bool pgrey[HC_TXP_ROWS];                             // D5: it no longer fits: greyed with its reason, neither starts nor is the default
     char pwhy[HC_TXP_ROWS][64];
-    int cur;                                             // 0 = "No config", 1..l.n = config cur-1, then the np patches, then (not for a foreign firmware) "Boot safe graphics mode" (T224 D1),
+    int cur;                                             // 0 = "No config" ("Start with its settings" for a firmware file, T304), 1..l.n = config cur-1, then the np patches, then (not for a foreign firmware) "Boot safe graphics mode" (T224 D1),
                                                          // then (a stock firmware only) "Start with default settings" (T304 D3)
     int top;                                             // first visible row
     int ask;                                             // 1: delete is armed (the second DEL deletes)
