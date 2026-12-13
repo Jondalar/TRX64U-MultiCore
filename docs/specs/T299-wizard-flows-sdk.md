@@ -656,8 +656,8 @@ panel and backdrop stay for the panel pages.
     column), the middle of the largest gap between columns (at the mark's line, under it and over it) and the four corners between the bands to avoid, the
     least covered label area winning, ties the place nearest the mark (`TOUR_SIDE_FREE`, no connector); the connector is drawn only across a gap where mark
     and panel face each other and no line (or column) of text lies in it. `TourPlace::cover` holds the area. The menu simulator writes every placement with `--tour-layouts FILE` (`coreapp/src/tour_log.h`, a
-    pointer that is null on the board; not an SDK header); `tests/coreapp/tour_layouts.inc` holds the 58 different coach screens of the pictures below (host
-    480p, 720p, 1080p; core app 480p, 720p, 1080p), and `test_tour` places the panel again over each.
+    pointer that is null on the board; not an SDK header); `tests/coreapp/tour_layouts.inc` holds the 66 different coach screens of the pictures below (host
+    480p, 720p, 1080p, S25's ROM tour alone included; core app 480p, 720p, 1080p), and `test_tour` places the panel again over each.
   - (6) Host: `coach_key_words` (`host_core_wiz.cc`): a view of the rail is `<key> open`, an intent whose view segment names its key alone keeps the view's
     words (`A auto`, `A add`), else `<key> change` (`set.*`); a waited key the coach takes itself (RETURN, LEFT, ESC) is left out, so `set.activate` and
     `set.dec` never show. Core app: `area:<n>` is `F<n> <area name>`, `tab:<n>` is `<n> <tab name> tab` (the core's own names from its tree).
@@ -685,16 +685,18 @@ panel and backdrop stay for the panel pages.
   - Docs: manual 3.2.9 (no marker, the panel's place, the keys' words, `part:missing`), 9.3.7, 11.1.18; `app/sdkpkg/api.md` 9.9.4, 9.9.7, 9.9.8, 9.9.8.1.
   - Measured (each once): `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 48 checks, 0 failed` with `T299 S19 core do step: UP/DOWN select
     F8 System    RETURN skip    LEFT back    <- ends` and `T299 D12: medium gone: no first start; a settings file there before the tour's save: kept`;
-    `test_tour: PASS (0 failed)` in both runners with `S10/S11 real screens: 58 coach steps placed, the panel clear of the mark, the status line, the key bar
-    and the chips and 12 px inside the content; 30 cover no label, the most label area covered is 37230 px (host t299-10-rtour3_480p)` (a step without an
+    `test_tour: PASS (0 failed)` in both runners with `S10/S11 real screens: 66 coach steps placed, the panel clear of the mark, the status line, the key bar
+    and the chips and 12 px inside the content; 35 cover no label, the most label area covered is 37230 px (host t299-10-rtour3_480p)` (a step without an
     anchor: centred, S14) and `S13 line 4: wait: a name of 54 characters is longer than 47`; `test_wizard: PASS (0 failed)` with `T299 S24 ROM tour step 3: A
     ROM file goes into /SD/cores/c128/roms/ on the card, by FTP or with a card reader.`; `run_hostcfg: ok` (`79 checks, 0 failed`); `TEST_TIER=fast
     run_hostjobs.sh`: `test_hostjobs ok (0 failed)`; `tests/hostapp/render/run.sh`: `render bench: 2720 checks, 0 failed`; `check_d24` rc 0; `sdk_api.py check`:
     `sdk api ok: base API 4.1 (not released, its lock follows the headers), 32 public headers, hash e962f76551d8`; `check_api_doc: ok: 448 symbols documented`;
     `check_todo: ok`.
-  - Pictures (menusim, in the session's scratch folder `t299/`, overwritten; `shoot.sh`, `shoot_core.sh`, `shoot_s25.sh`, `stats.sh` there): host `t299-01`
-    ... `t299-32` at 720p and 480p, `t299-40`/`41` at 1080p, 720p, 480p, `t299-50`/`51`, `t299-60` (S25); core app `core-01` ... `core-10` at 480p, 720p,
-    1080p. Not reviewed by the building agent (for the UX reviewer).
+  - Pictures (menusim, `tools/menusim/t299/`, each script takes the output folder as its argument, default `$TMPDIR/t299`): `shoot_host.sh` (host `t299-01`
+    ... `t299-32` at 720p and 480p; `EXTRA=1`: `t299-40`/`41` at 1080p, 720p, 480p, `t299-50`/`51`), `shoot_s25.sh` (`t299-60`, S25), `shoot_core.sh` (core
+    app `core-01` ... `core-10` at 480p, 720p, 1080p), `stats.sh` (S30's KEY lines). `layouts.sh` runs the three shoot scripts with fresh layout lines and
+    writes `tests/coreapp/tour_layouts.inc` with `mk_layouts.py`; `hostunit.sh wizard tour` builds and runs `test_wizard` and the host-side `test_tour` by
+    hand. Not reviewed by the building agent (for the UX reviewer).
 
     | # | Evidence (step 6) |
     |---|---|
