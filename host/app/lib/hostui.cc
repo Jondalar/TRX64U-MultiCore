@@ -2395,7 +2395,7 @@ static void pq_update(void)
     picmodes_confirm(hv_seconds_left(), now, prev, body, sizeof(body));     // T187 D5: the text both apps show; its lines: the mode, the seconds, a blank, the keys
     const char *p1 = strchr(body, '\n');
     const char *p2 = p1 ? strchr(p1 + 1, '\n') : 0;
-    {   // the RISC-V image's printf ignores "%.*s": the lines are cut by hand
+    {   // no "%.*s": the RISC-V image's printf (small_printf.cc) reads the length as the string's address; the lines are cut by hand
         size_t n0 = p1 ? (size_t)(p1 - body) : 0, n1 = p2 ? (size_t)(p2 - p1 - 1) : 0;
         n0 = n0 < sizeof(l0) - 1 ? n0 : sizeof(l0) - 1;
         n1 = n1 < sizeof(l1) - 1 ? n1 : sizeof(l1) - 1;
