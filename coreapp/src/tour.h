@@ -108,8 +108,14 @@ struct TourPlace {
     TRect panel;
     TRect conn;                                     // the connector, 2 px (w 0: none)
     int side;                                       // 0 below, 1 right, 2 above, 3 left (beside the mark), TOUR_SIDE_FREE (free space, no connector), -1 centred
-    int cover;                                      // the label area the panel covers, in px (labels grown by TOUR_LABEL_PAD)
+    int cover;                                      // the row text it covers, in px (labels grown by TOUR_LABEL_PAD)
+    int cover_page;                                 // the page lines it covers (title, subtitle, hint, info), in px
+    int size;                                       // the index of the size it took (sizes[size]: its width and height)
 };
+struct TourSize {
+    int w, h;                                       // a panel size: the text laid out at w - 24 px
+};
+#define TOUR_SIZES 4                                // the sizes a caller offers at most (the first is the natural one)
 #define TOUR_MARK_GROW 3
 #define TOUR_GAP 10
 #define TOUR_INSET 12                               // the panel keeps this far inside the content area: never flush on the rail, the strip or the key bar
@@ -117,12 +123,15 @@ struct TourPlace {
 #define TOUR_SIDE_FREE 4
 // `found`: the anchor is on the screen (elem is its rectangle). `markarea`: where a mark may be (the screen under the header: a rail item and a key of the key
 // bar are marked where they are). `content`: right of the rail, between the header (or the strip) and the key bar: the panel stays in it, TOUR_INSET inside.
-// `avoid`: the status line, the key bar, the header chips (the panel never meets them nor the mark). `labels`: the visible labels of the page.
-// 1. A side beside the mark (below, right, above, left, in this order) wins only when it covers no label. 2. Else free space: the middle of the largest empty
-// band across the content (at the mark's column) and along it (at the mark's line, under and over the mark), and the four corners of the content between the
-// bands to avoid; the least covered label area wins, ties the spot nearest the mark; no connector. 3. Nothing valid, or not found: centred, no connector. The connector (side 0-3 only)
-// is a straight bar across the gap where mark and panel face each other; none when they touch or the bar would cross a line or a column of text.
-void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels, int nlabels,
-                int pw, int ph, TourPlace *out);
+// `avoid`: what the panel never meets besides the mark: the status line, the key bar, the header chips, the selected row, the anchor's row. `labels`: every
+// visible label of the page, a row's value and badges included; `page_line[i]` non-zero marks a page line (title, subtitle, hint, info: covered before any
+// row text), null: none. `sizes`: the panel sizes to try (1 to TOUR_SIZES; the first is the natural one, a wider one has fewer lines, a narrower one fits a gap).
+// 1. A side beside the mark (below, right, above, left, in this order; the sizes in order) wins only when it covers no label. 2. Else the least cost over the
+// content: positions at the label lines' edges, a 16 px grid across, the column gap, the corners; the least row text wins, then the least page lines, then the
+// earlier size, then the spot nearest the mark; no connector. Not found: centred when that covers no row text, else the least cost (nearest the middle).
+// 3. Nothing valid: centred, no connector. The connector (side 0-3 only) is a straight bar across the gap where mark and panel face each other; none when they
+// touch or the bar would cross a line or a column of text.
+void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels,
+                const unsigned char *page_line, int nlabels, const TourSize *sizes, int nsizes, TourPlace *out);
 
 #endif

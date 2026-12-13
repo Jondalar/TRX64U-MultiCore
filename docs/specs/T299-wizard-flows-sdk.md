@@ -714,6 +714,42 @@ panel and backdrop stay for the panel pages.
     | S31 | `t299-01-welcome` (four paragraphs, no line break inside a sentence) |
 
   - Open after this step: the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V build (the updater's `update_trx.cc` too).
+- **2026-12-13, coordinator, UX re-review** (recorded by the building agent): findings 1-8 of the first review fixed; FAIL on one root cause and three low ones.
+  (1) R2 HIGH, the placement metric: at 480p the panel hid row values (core app `core-04` ... `core-07`; `t299-21`, `t299-22`). Every row's value and badge
+  belongs in the labels; the page's subtitle, hint and info lines weigh less, covered before any row text; the selected row and the anchor's row are hard
+  avoid rectangles (`t299-16` cut the cursor row, the ROM tour covered the rows its text talks about); a step without an anchor takes the least-cost place
+  when the middle covers row text; at 480p a long text may use the content's full width where that covers less; `test_tour` counts value and badge area and
+  fails when a selected or anchor row is covered. (2) R2 LOW: Cores and ROMs at 480p prints `ROMs 0/1saves 0` (the column positions; not from this branch:
+  `CM_COL_X` came with T292 P2, P3 on 12-10; fixed here, the tours point at the page). (3) R11 LOW: the welcome page and the Done pages (5/5, update 3/3)
+  stand in a full-height frame, 70-80 % empty: the frame as high as its content. (4) R6 LOW: the ROM tour's step 2 said `The names after missing are the files
+  it looks for` beside the marked `missing Kickstart` (a kind of ROM, not a file name); the boot menu tour's step 2 takes `A core with saved configs shows C;
+  RIGHT opens them. No C on any row: no core has one yet.`
+- **2026-12-13, building agent, step 7** (the re-review above; branch `t299-wizard-part2`, not pushed).
+  - (1) The values and badges were in the labels already in both apps (the recorded layouts hold them: the core app's value column, the host's `auto`, version
+    and `P` labels); the metric missed the rest. `tour_place` (`coreapp/src/tour.cc`, `tour.h`, base API 4.1 still unreleased, `sdk_api.py update`) takes
+    `page_line[]` (a label in no row of the page: the title, the subtitle, a hint, an info line) and `TourSize sizes[]` (up to `TOUR_SIZES`): a side beside
+    the mark wins only at no cover at all (the sizes in order); else the least row text (`TourPlace.cover`), then the least page lines (`cover_page`), then the
+    earlier size, then the place nearest the mark, over positions at every label line's edges, a 16 px grid across, the column gap and the corners; a step
+    without an element stays in the middle only when that covers no row text. Both apps put the selected row and the row the element is in into `avoid`, mark
+    a label as a page line when its middle lies in no row (`co_rows` in the host, the window's rows in the core app), cut a one-line label to its text
+    (`co_text_rect`: a cell was as wide as the rest of its line), and offer the natural size, the content's width at 480p (the host's `COMPACT`, the core
+    app's content under 600 px) when that has fewer lines, and 200 px (or the title's width) when the natural one is wider than 240 px: a column between
+    names and values. Not every 480p page has room: on a full F8 or Cores and ROMs page the panel still covers some row text, the least there is.
+  - (2) `CM_COL_X` at 480p: the ROMs and saves columns get 88 px and 74 px from 36 % of the room (`ROMs 12/14`, `saves 123`); the larger modes keep their
+    percentages.
+  - (3) `wz_fill`: the frame is as high as the text, the rows and (when one is set) the foot lines, at least 160 px; a paged list keeps the full height.
+  - (4) `tours/roms.toml` step 1 `... and after missing what it still looks for.`, step 2 `Where it names several files, any one of them works.`;
+    `tours/menu.toml` step 2 as the review words it; `wizflow_default.inc` regenerated; manual 3.2.9 and 11.1.18, `api.md` 9.9.8.
+  - Measured (each once, the fixture regenerated with `tools/menusim/t299/layouts.sh`, 66 screens): `CA_UNITS="coretour tour" tests/coreapp/run.sh`:
+    `test_coretour: 48 checks, 0 failed`, `test_tour: PASS (0 failed)` with `S10/S11 real screens: 66 coach steps placed, the panel clear of the mark, the
+    status line, the key bar, the chips, the selected row and the anchor's row and 12 px inside the content; 55 cover no row text (names, values, badges), 5
+    of them a page line only; 23 take another size; the most row text covered is 18208 px (host t299-10-rtour3_480p)` (step 6: 30 of 66 covered no label,
+    37230 px at most); host-side `test_tour` the same; `test_wizard: PASS (0 failed)`; `tests/hostapp/render/run.sh`: `render bench: 2720 checks, 0 failed`;
+    `sdk_api.py check`: `hash c9d210490ce1`; `check_api_doc: ok: 448 symbols documented`.
+  - Pictures (`shoot_host.sh`, `shoot_s25.sh`, `shoot_core.sh` through `layouts.sh`): every coach step again; at 480p `core-04` ... `core-07` (the panel in the
+    column between names and values), `t299-16` (the cursor row clear), `t299-08` ... `t299-11` and `t299-60` (the amiga row clear, `ROMs 0/1  saves 0`),
+    `t299-21`, `t299-22` (the selected row clear; a full page: values of the rows under it covered), `t299-01`, `t299-24`, `t299-32` (frames to content).
+  - Open after this step: the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V build (the updater's `update_trx.cc` too).
 
 ## §6 Open questions (Alex)
 

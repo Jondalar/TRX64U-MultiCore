@@ -1281,7 +1281,21 @@ static bool co_resolve(MenuCtl &m, const char *anchor, TRect *out)
     return co_rect(co_row(m, idx), out);
 }
 
-// The visible labels of the page (rule 3: the panel takes the side that covers the fewest)
+// A one-line label's rectangle cut to its text (a value label is as wide as its column): what the panel would hide
+static void co_text_rect(lv_obj_t *c, TRect *r)
+{
+    lv_point_t sz;
+    const lv_font_t *f = lv_obj_get_style_text_font(c, LV_PART_MAIN);
+    lv_text_get_size(&sz, lv_label_get_text(c), f, lv_obj_get_style_text_letter_space(c, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x >= r->w || sz.y > lv_font_get_line_height(f) || sz.x <= 0) {
+        return;                                                      // wrapped, cut with dots or empty: the label's own rectangle
+    }
+    const lv_text_align_t al = lv_obj_get_style_text_align(c, LV_PART_MAIN);
+    r->x += al == LV_TEXT_ALIGN_RIGHT ? r->w - sz.x : al == LV_TEXT_ALIGN_CENTER ? (r->w - sz.x) / 2 : 0;
+    r->w = sz.x;
+}
+
+// The visible labels of the page, each cut to its text (rule 3: the panel covers the least of them)
 static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
 {
     const uint32_t cn = p && depth < 4 ? lv_obj_get_child_count(p) : 0;
@@ -1292,6 +1306,7 @@ static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
         }
         if (lv_obj_check_type(c, &lv_label_class)) {
             if (lv_label_get_text(c)[0] && co_rect(c, &out[n])) {
+                co_text_rect(c, &out[n]);
                 n++;
             }
         } else {
@@ -1320,34 +1335,83 @@ static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
     // the content pane (right of the rail, under the strip, above the key bar): the panel stays in it; the panel's size (rule 2): the widest line plus 24 px, at most 400
     const int cw = trx_content_w(), ch = trx_content_h();
     const TRect content = { SW - cw, SH - t.footer_h - ch, cw, ch };
-    const int maxw = cw - 16 < 400 ? cw - 16 : 400, inner = maxw - 24;
+    const int maxw = cw - 16 < 400 ? cw - 16 : 400;
     TRect el = { 0, 0, 0, 0 };
     const bool found = co_resolve(m, v.anchor, &el);
-    const char *foot = v.hinting ? v.hint : "";                         // S16; S14: an anchor not on the page centres the panel, its text carries the empty case
+    const char *foot = v.hinting ? v.hint : "";                         // S16; S14: an anchor not on the page: no mark, the step's text carries the empty case
     lv_point_t ts, ps, xs, hs;
     lv_text_get_size(&ts, v.title, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&ps, v.pos, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_text_get_size(&xs, v.text, t.caption, 0, 0, inner, LV_TEXT_FLAG_NONE);
-    lv_text_get_size(&hs, foot, t.caption, 0, 0, inner, LV_TEXT_FLAG_NONE);
-    int w = xs.x;
-    w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
-    w = hs.x > w ? hs.x : w;
-    w = w + 24 > maxw ? maxw : w + 24;
     const int lh = lv_font_get_line_height(t.caption);
-    const int h = 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10;
-    // rule 3: a mark may lie on the rail, the strip and the key bar (the screen under the top bar); the panel never meets the key bar nor the status line
+    auto size_at = [&](int W) -> TourSize {                             // at most W wide: the widest line (text, title with its position, hint) plus 24 px
+        lv_text_get_size(&xs, v.text, t.caption, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&hs, foot, t.caption, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        int w = xs.x;
+        w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
+        w = hs.x > w ? hs.x : w;
+        w = w + 24 > W ? W : w + 24;
+        return TourSize{ w, 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10 };
+    };
+    // R2: the natural size; on the 480p canvas the content's width (fewer lines); a narrow one that fits a gap between columns
+    TourSize sizes[TOUR_SIZES];
+    int ns = 0;
+    sizes[ns++] = size_at(maxw);
+    if (cw < 600) {
+        const TourSize wd = size_at(cw - 2 * TOUR_INSET);
+        if (wd.h < sizes[0].h) {
+            sizes[ns++] = wd;
+        }
+    }
+    const int nw = ts.x + 16 + ps.x + 24 > 200 ? ts.x + 16 + ps.x + 24 : 200;
+    if (sizes[0].w > nw + 40) {
+        const TourSize nz = size_at(nw);
+        if (nz.h <= ch - 2 * TOUR_INSET) {
+            sizes[ns++] = nz;
+        }
+    }
+    // rule 3: a mark may lie on the rail, the strip and the key bar (the screen under the top bar); the panel never meets the key bar, the status line, the
+    // selected row nor the anchor's row; it covers the page's lines before any row's text
     const TRect markarea = { 0, t.topbar_h, SW, SH - t.topbar_h };
-    TRect avoid[2], st;
+    TRect avoid[4], st;
     int na = 0;
     avoid[na++] = { 0, SH - t.footer_h, SW, t.footer_h };
     if (co_rect(g_status, &st)) {
         avoid[na++] = { content.x, st.y, content.w, st.h };                // the status line, its whole width
     }
+    enum { NR = 48 };
+    TRect rows[NR];
+    int nr = 0, selr = -1;
+    const int first = co_first(m), sel = m.selected();
+    for (int i = first; i < first + NR && nr < NR; i++) {
+        if (co_rect(co_row(m, i), &rows[nr])) {
+            if (i == sel) {
+                selr = nr;
+                avoid[na++] = rows[nr];                                  // the cursor's row
+            }
+            nr++;
+        }
+    }
+    for (int i = 0; found && i < nr; i++) {
+        const int ey = el.y + el.h / 2;
+        if (i != selr && el.x >= content.x && ey >= rows[i].y && ey < rows[i].y + rows[i].h) {
+            avoid[na++] = rows[i];                                       // the row the anchor is in
+            break;
+        }
+    }
     static TRect labs[160];
+    static unsigned char pgl[160];
     lv_obj_t *pane = g_title ? lv_obj_get_parent(g_title) : g_status ? lv_obj_get_parent(g_status) : 0;
     const int nl = co_labels(pane, labs, 0, 160, 0);
+    for (int i = 0; i < nl; i++) {                                       // a label in no row is a page line: the title, a session line, a hint
+        const int x = labs[i].x + labs[i].w / 2, y = labs[i].y + labs[i].h / 2;
+        pgl[i] = 1;
+        for (int r = 0; r < nr && pgl[i]; r++) {
+            pgl[i] = !(y >= rows[r].y && y < rows[r].y + rows[r].h && x >= rows[r].x && x < rows[r].x + rows[r].w);
+        }
+    }
     CoLay L;
-    tour_place(el, found, markarea, content, avoid, na, labs, nl, w, h, &L.pl);
+    tour_place(el, found, markarea, content, avoid, na, labs, pgl, nl, sizes, ns, &L.pl);
+    size_at(L.pl.panel.w);                                               // the text and the hint as the panel's width lays them out
     L.foot = foot;
     L.lh = lh;
     L.ps = ps;

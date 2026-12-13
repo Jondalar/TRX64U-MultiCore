@@ -19,7 +19,7 @@ goto = "nav.menu"
 anchor = "part:config"
 text = [
   "A config is a saved set of a core's settings, made in the core's menu.",
-  "A core that has configs is marked C, and RIGHT opens them. Where no row has a C, no core has a config yet.",
+  "A core with saved configs shows C; RIGHT opens them. No C on any row: no core has one yet.",
 ]
 
 [[step]]

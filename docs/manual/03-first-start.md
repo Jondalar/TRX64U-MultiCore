@@ -94,9 +94,11 @@ Keys of a tour step (the key bar names the ones that work, each with its word: `
 | **UP**, **DOWN** where the step lets them through | Move the cursor of the page |
 | Any other key | Nothing; the panel says which key to press |
 
-An element that is not on the page now (a row out of the window, a core without configs) is not marked; the panel stands in the middle with the
-step's own text, which also says what an empty page means (`Where no row has a C, no core has a config yet.`). The panel keeps clear of the element,
-the status line and the key bar: beside the element when that covers no text, else in the emptiest part of the page. Each tour is a file of its own: `/Flash/trx/tours/<name>.toml` (`folders`, `roms`, `menu`) replaces the built-in tour. Its
+An element that is not on the page now (a row out of the window, a core without configs) is not marked; the panel shows the step's own text, which
+also says what an empty page means (`No C on any row: no core has one yet.`), in the middle unless the middle hides a row. The panel keeps clear of the
+element, the row it is in, the cursor's row, the status line and the key bar: beside the element when that covers no text, else where it hides the least
+of the rows (their names, values and tags), a page's title and hint lines before any row; it takes the full width of a 480p screen, or a narrow column
+between two columns of text, when that hides less. Each tour is a file of its own: `/Flash/trx/tours/<name>.toml` (`folders`, `roms`, `menu`) replaces the built-in tour. Its
 `title` before the first step names it; its steps are `mark` (the panel and the frame, RETURN goes on) and `do` (waits for a key) with `text`, `anchor`
 (the element: `nav:<intent>`, `key:<intent>`, `row:sel`, `row:#<n>`, `row:<name>`, `part:auto|config|state|path|missing` (`missing`: on F8 > Cores and ROMs, what the first core that misses a ROM names after `missing`), `item:<row>`, `status`, `title`), `goto`
 (the page it needs: `nav.menu` ... `nav.settings`, `set.cores_open`, a row of F8 such as `settings.boot`, `browse:<folder>`), `wait` and `allow` (intent

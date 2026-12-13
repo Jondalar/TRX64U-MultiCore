@@ -537,11 +537,11 @@ static bool own_label(const TRect &l, const TRect &m)
     return m.w > 0 && x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h;
 }
 
-// The label area the panel covers: each label grown by TOUR_LABEL_PAD (a panel that touches text covers it); the marked element's own labels lie under the
-// mark and never count
-static int cover_of(const TRect &p, const TRect &m, const TRect *labels, int n)
+// The label area the panel covers, row text and page lines apart: each label grown by TOUR_LABEL_PAD (a panel that touches text covers it); the marked
+// element's own labels lie under the mark and never count. False as soon as the row text passes lim (a candidate that cannot win).
+static bool cover_of(const TRect &p, const TRect &m, const TRect *labels, const unsigned char *pg, int n, int lim, int *row, int *page)
 {
-    int a = 0;
+    *row = *page = 0;
     for (int i = 0; i < n; i++) {
         if (own_label(labels[i], m)) {
             continue;
@@ -550,10 +550,14 @@ static int cover_of(const TRect &p, const TRect &m, const TRect *labels, int n)
         const int x0 = p.x > g.x ? p.x : g.x, x1 = p.x + p.w < g.x + g.w ? p.x + p.w : g.x + g.w;
         const int y0 = p.y > g.y ? p.y : g.y, y1 = p.y + p.h < g.y + g.h ? p.y + p.h : g.y + g.h;
         if (x1 > x0 && y1 > y0) {
-            a += (x1 - x0) * (y1 - y0);
+            if (pg && pg[i]) {
+                *page += (x1 - x0) * (y1 - y0);
+            } else if ((*row += (x1 - x0) * (y1 - y0)) > lim) {
+                return false;
+            }
         }
     }
-    return a;
+    return true;
 }
 
 // The largest gap between the intervals [lo[i], hi[i]) inside [from, to): its start in *at, its length the result (sorted in place, at most n)
@@ -584,40 +588,48 @@ static int largest_gap(int *lo, int *hi, int n, int from, int to, int *at)
     return best;
 }
 
-static void place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels, int nlabels,
-                  int pw, int ph, TourPlace *out)
+// Sorts v[0..n) and drops the repeats; the new count
+static int uniq(int *v, int n)
+{
+    for (int i = 1; i < n; i++) {
+        const int x = v[i];
+        int j = i - 1;
+        for (; j >= 0 && v[j] > x; j--) {
+            v[j + 1] = v[j];
+        }
+        v[j + 1] = x;
+    }
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        if (!k || v[i] != v[k - 1]) {
+            v[k++] = v[i];
+        }
+    }
+    return k;
+}
+
+static void place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels,
+                  const unsigned char *pg, int nlabels, const TourSize *sizes, int nsizes, TourPlace *out)
 {
     memset(out, 0, sizeof(*out));
     out->side = -1;
+    static const TourSize fallback = { 300, 100 };
+    if (nsizes <= 0) {
+        sizes = &fallback;
+        nsizes = 1;
+    }
+    nsizes = nsizes > TOUR_SIZES ? TOUR_SIZES : nsizes;
     // the panel keeps TOUR_INSET inside the content area: never flush on the rail, the strip or the key bar
     const TRect in = { content.x + TOUR_INSET, content.y + TOUR_INSET, content.w - 2 * TOUR_INSET, content.h - 2 * TOUR_INSET };
-    TRect centred = inside({ in.x + (in.w - pw) / 2, in.y + (in.h - ph) / 2, pw, ph }, in);
+    const TRect centred = inside({ in.x + (in.w - sizes[0].w) / 2, in.y + (in.h - sizes[0].h) / 2, sizes[0].w, sizes[0].h }, in);
     if (found) {
         TRect g = { elem.x - TOUR_MARK_GROW, elem.y - TOUR_MARK_GROW, elem.w + 2 * TOUR_MARK_GROW, elem.h + 2 * TOUR_MARK_GROW };
         out->mark = clip(g, markarea);
     }
-    if (!found || !out->mark.w) {
-        out->panel = centred;
-        out->cover = cover_of(centred, out->mark, labels, nlabels);
-        return;
-    }
-    const TRect &m = out->mark;
-    // the free part of the content: between the bands to avoid that cross it (the status line under the list, a strip above it)
-    int ytop = in.y, ybot = in.y + in.h;
-    for (int a = 0; a < navoid; a++) {
-        const TRect &v = avoid[a];
-        if (v.x >= in.x + in.w || v.x + v.w <= in.x || v.y >= in.y + in.h || v.y + v.h <= in.y) {
-            continue;
-        }
-        if (v.y + v.h / 2 >= in.y + in.h / 2) {
-            ybot = v.y - TOUR_GAP < ybot ? v.y - TOUR_GAP : ybot;
-        } else {
-            ytop = v.y + v.h + TOUR_GAP > ytop ? v.y + v.h + TOUR_GAP : ytop;
-        }
-    }
-    const TRect fr = ybot - ytop >= ph ? TRect{ in.x, ytop, in.w, ybot - ytop } : in;
+    const bool marked = found && out->mark.w > 0;
+    const TRect m = marked ? out->mark : TRect{ 0, 0, 0, 0 };
     auto valid = [&](const TRect &p) {
-        if (trect_meets(p, m)) {
+        if (marked && trect_meets(p, m)) {
             return false;
         }
         for (int a = 0; a < navoid; a++) {
@@ -627,70 +639,112 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         }
         return true;
     };
-    // 1. beside the mark (below, right, above, left), only where it covers no label: then the connector can join them
-    const int cx = m.x + m.w / 2 - pw / 2, cy = m.y + m.h / 2 - ph / 2;
-    const TRect side[4] = {
-        { cx, m.y + m.h + TOUR_GAP, pw, ph },                   // below
-        { m.x + m.w + TOUR_GAP, cy, pw, ph },                   // right
-        { cx, m.y - TOUR_GAP - ph, pw, ph },                    // above
-        { m.x - TOUR_GAP - pw, cy, pw, ph },                    // left
-    };
-    for (int s = 0; s < 4 && out->side < 0; s++) {
-        const TRect p = inside(side[s], in);
-        if (valid(p) && !cover_of(p, m, labels, nlabels)) {
-            out->panel = p;
-            out->side = s;
+    int row = 0, page = 0;
+    if (!marked) {                                              // S14: not on the page: centred, unless that hides row text
+        cover_of(centred, m, labels, pg, nlabels, 0x7fffffff, &row, &page);
+        if (valid(centred) && !row) {
+            out->panel = centred;
+            out->cover = row;
+            out->cover_page = page;
+            return;
         }
     }
-    // 2. free space: the middle of the largest empty band across and along the content, the four corners; the least label area wins, then the spot nearest the mark
-    if (out->side < 0) {
-        enum { NI = 192 };
-        int lo[NI], hi[NI], n = 0, at = 0;
-        for (int i = -1; i < nlabels && n < NI; i++) {          // the rows' and columns' bands: the labels and the mark
-            const TRect &l = i < 0 ? m : labels[i];
-            if (l.x < fr.x + fr.w && l.x + l.w > fr.x && l.y < fr.y + fr.h && l.y + l.h > fr.y) {
-                lo[n] = l.y - TOUR_LABEL_PAD;
-                hi[n++] = l.y + l.h + TOUR_LABEL_PAD;
-            }
+    // the free part of the content: between the bands to avoid that cross it whole (the status line under the list, a strip above it)
+    int ytop = in.y, ybot = in.y + in.h;
+    for (int a = 0; a < navoid; a++) {
+        const TRect &v = avoid[a];
+        if (v.x > in.x || v.x + v.w < in.x + in.w || v.y >= in.y + in.h || v.y + v.h <= in.y) {
+            continue;                                           // a selected row or a chip: avoided where it is, it cuts no band
         }
-        const int gh = largest_gap(lo, hi, n, fr.y, fr.y + fr.h, &at);
-        const TRect band_h = { cx, gh > ph ? at + (gh - ph) / 2 : at, pw, ph };
-        n = 0;
-        for (int i = -1; i < nlabels && n < NI; i++) {
-            const TRect &l = i < 0 ? m : labels[i];
-            if (l.x < fr.x + fr.w && l.x + l.w > fr.x && l.y < fr.y + fr.h && l.y + l.h > fr.y) {
-                lo[n] = l.x - TOUR_LABEL_PAD;
-                hi[n++] = l.x + l.w + TOUR_LABEL_PAD;
-            }
+        if (v.y + v.h / 2 >= in.y + in.h / 2) {
+            ybot = v.y - TOUR_GAP < ybot ? v.y - TOUR_GAP : ybot;
+        } else {
+            ytop = v.y + v.h + TOUR_GAP > ytop ? v.y + v.h + TOUR_GAP : ytop;
         }
-        const int gw = largest_gap(lo, hi, n, fr.x, fr.x + fr.w, &at);
-        const int bx = gw > pw ? at + (gw - pw) / 2 : at;          // the column gap: at the mark's line (a rail item), under it and over it (a row across the page)
-        const TRect cand[8] = { band_h, { bx, cy, pw, ph }, { bx, m.y + m.h + TOUR_GAP, pw, ph }, { bx, m.y - TOUR_GAP - ph, pw, ph }, { fr.x, fr.y, pw, ph },
-                                { fr.x + fr.w - pw, fr.y, pw, ph }, { fr.x, fr.y + fr.h - ph, pw, ph }, { fr.x + fr.w - pw, fr.y + fr.h - ph, pw, ph } };
-        int bc = 0;
-        long bd = 0;
-        for (int c = 0; c < 8; c++) {
-            const TRect p = inside(cand[c], fr);
-            if (!valid(p)) {
-                continue;
-            }
-            const int cov = cover_of(p, m, labels, nlabels);
-            const long dx = (p.x + p.w / 2) - (m.x + m.w / 2), dy = (p.y + p.h / 2) - (m.y + m.h / 2), d = dx * dx + dy * dy;
-            if (out->side < 0 || cov < bc || (cov == bc && d < bd)) {
+    }
+    const int rx = marked ? m.x + m.w / 2 : in.x + in.w / 2, ry = marked ? m.y + m.h / 2 : in.y + in.h / 2;     // the reference: the mark, or the middle
+    // 1. beside the mark (below, right, above, left), only where it covers no label: then the connector can join them
+    for (int si = 0; marked && si < nsizes && out->side < 0; si++) {
+        const int pw = sizes[si].w, ph = sizes[si].h, cx = m.x + m.w / 2 - pw / 2, cy = m.y + m.h / 2 - ph / 2;
+        const TRect side[4] = {
+            { cx, m.y + m.h + TOUR_GAP, pw, ph },               // below
+            { m.x + m.w + TOUR_GAP, cy, pw, ph },               // right
+            { cx, m.y - TOUR_GAP - ph, pw, ph },                // above
+            { m.x - TOUR_GAP - pw, cy, pw, ph },                // left
+        };
+        for (int s = 0; s < 4 && out->side < 0; s++) {
+            const TRect p = inside(side[s], in);
+            if (valid(p) && cover_of(p, m, labels, pg, nlabels, 0, &row, &page) && !page) {
                 out->panel = p;
-                out->side = TOUR_SIDE_FREE;
-                bc = cov;
-                bd = d;
+                out->side = s;
+                out->size = si;
+            }
+        }
+    }
+    // 2. the least cost: the panel's edges at the label lines' edges (between two rows), a 16 px grid across, the column gap, the corners, at the mark and at
+    // the middle; the least row text, then the least page lines, then the earlier size, then the spot nearest the reference
+    if (out->side < 0) {
+        enum { NI = 2 * 160 + 8, NX = 80 };
+        static int ys[NI], xs[NX], lo[NI], hi[NI];
+        int brow = 0x7fffffff, bpage = 0, bsize = 0;
+        long bd = 0;
+        for (int si = 0; si < nsizes; si++) {
+            const int pw = sizes[si].w, ph = sizes[si].h;
+            const TRect fr = ybot - ytop >= ph ? TRect{ in.x, ytop, in.w, ybot - ytop } : in;
+            int ny = 0, nx = 0, at = 0, nb = 0;
+            ys[ny++] = fr.y;
+            ys[ny++] = fr.y + fr.h - ph;
+            ys[ny++] = ry - ph / 2;
+            if (marked) {
+                ys[ny++] = m.y + m.h + TOUR_GAP;
+                ys[ny++] = m.y - TOUR_GAP - ph;
+            }
+            for (int i = 0; i < nlabels && ny < NI - 1; i++) {
+                ys[ny++] = labels[i].y + labels[i].h + TOUR_LABEL_PAD;       // the panel's top under a line
+                ys[ny++] = labels[i].y - TOUR_LABEL_PAD - ph;                // its bottom over a line
+            }
+            for (int i = 0; i < nlabels && nb < NI; i++) {      // the column gap: the largest across the free part
+                const TRect &l = labels[i];
+                if (l.y < fr.y + fr.h && l.y + l.h > fr.y) {
+                    lo[nb] = l.x - TOUR_LABEL_PAD;
+                    hi[nb++] = l.x + l.w + TOUR_LABEL_PAD;
+                }
+            }
+            const int gw = largest_gap(lo, hi, nb, fr.x, fr.x + fr.w, &at);
+            xs[nx++] = gw > pw ? at + (gw - pw) / 2 : at;
+            xs[nx++] = rx - pw / 2;
+            xs[nx++] = fr.x + fr.w - pw;
+            for (int x = fr.x; x < fr.x + fr.w - pw && nx < NX; x += 16) {
+                xs[nx++] = x;
+            }
+            ny = uniq(ys, ny);
+            nx = uniq(xs, nx);
+            for (int yi = 0; yi < ny; yi++) {
+                for (int xi = 0; xi < nx; xi++) {
+                    const TRect p = inside({ xs[xi], ys[yi], pw, ph }, fr);
+                    if (!valid(p) || !cover_of(p, m, labels, pg, nlabels, brow, &row, &page)) {
+                        continue;
+                    }
+                    const long dx = (p.x + p.w / 2) - rx, dy = (p.y + p.h / 2) - ry, d = dx * dx + dy * dy;
+                    if (out->side < 0 || row < brow || (row == brow && (page < bpage || (page == bpage && (si < bsize || (si == bsize && d < bd)))))) {
+                        out->panel = p;
+                        out->side = TOUR_SIDE_FREE;
+                        out->size = si;
+                        brow = row;
+                        bpage = page;
+                        bsize = si;
+                        bd = d;
+                    }
+                }
             }
         }
     }
     if (out->side < 0) {
         out->panel = centred;                                   // rule 4: nothing valid: centred, no connector; the mark stays
-        out->cover = cover_of(centred, m, labels, nlabels);
-        return;
+        out->size = 0;
     }
-    out->cover = cover_of(out->panel, m, labels, nlabels);
-    if (out->side == TOUR_SIDE_FREE) {
+    cover_of(out->panel, m, labels, pg, nlabels, 0x7fffffff, &out->cover, &out->cover_page);
+    if (out->side < 0 || out->side == TOUR_SIDE_FREE) {
         return;                                                 // away from the mark: a connector would cross what lies between
     }
     // 3. the connector: a straight bar across the gap between the mark's edge and the panel's, only where both face each other and the bar crosses no label
@@ -722,20 +776,26 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
 
 void (*tour_place_log)(const char *line);
 
-void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels, int nlabels,
-                int pw, int ph, TourPlace *out)
+void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels,
+                const unsigned char *page_line, int nlabels, const TourSize *sizes, int nsizes, TourPlace *out)
 {
-    place(elem, found, markarea, content, avoid, navoid, labels, nlabels, pw, ph, out);
+    place(elem, found, markarea, content, avoid, navoid, labels, page_line, nlabels, sizes, nsizes, out);
     if (!tour_place_log) {
         return;
     }
-    const int cap = 160 + (navoid + nlabels) * 4 * 12;
+    const int cap = 200 + (navoid * 4 + nlabels * 5 + nsizes * 2) * 12;
     char *b = (char *)malloc((size_t)cap);
     if (!b) {
         return;
     }
-    int o = snprintf(b, (size_t)cap, "%d %d %d %d %d  %d %d %d %d  %d %d %d %d  %d %d  %d %d  %d", found ? 1 : 0, elem.x, elem.y, elem.w, elem.h, markarea.x, markarea.y,
-                     markarea.w, markarea.h, content.x, content.y, content.w, content.h, pw, ph, out->side, out->cover, navoid);
+    int o = snprintf(b, (size_t)cap, "%d %d %d %d %d  %d %d %d %d  %d %d %d %d  %d", found ? 1 : 0, elem.x, elem.y, elem.w, elem.h, markarea.x, markarea.y,
+                     markarea.w, markarea.h, content.x, content.y, content.w, content.h, nsizes);
+    for (int i = 0; i < nsizes && o < cap; i++) {
+        o += snprintf(b + o, (size_t)(cap - o), "  %d %d", sizes[i].w, sizes[i].h);
+    }
+    if (o < cap) {
+        o += snprintf(b + o, (size_t)(cap - o), "  %d %d %d %d  %d", out->side, out->cover, out->cover_page, out->size, navoid);
+    }
     for (int i = 0; i < navoid && o < cap; i++) {
         o += snprintf(b + o, (size_t)(cap - o), "  %d %d %d %d", avoid[i].x, avoid[i].y, avoid[i].w, avoid[i].h);
     }
@@ -743,7 +803,7 @@ void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRec
         o += snprintf(b + o, (size_t)(cap - o), "  %d", nlabels);
     }
     for (int i = 0; i < nlabels && o < cap; i++) {
-        o += snprintf(b + o, (size_t)(cap - o), "  %d %d %d %d", labels[i].x, labels[i].y, labels[i].w, labels[i].h);
+        o += snprintf(b + o, (size_t)(cap - o), "  %d %d %d %d %d", labels[i].x, labels[i].y, labels[i].w, labels[i].h, page_line && page_line[i] ? 1 : 0);
     }
     tour_place_log(b);
     free(b);

@@ -1907,7 +1907,9 @@ enum { CMM_OFF = HCM_OFF, CMM_LIST = HCM_LIST, CMM_ASK1 = HCM_ASK1, CMM_ASK2 = H
 static int cm_rows_n = 1;                      // set by layout_counts() before any view is built
 static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note, *cm_pos;
 static lv_obj_t *cm_cell[CM_ROWS_MAX][3];       // the cells 1-3 of a tabbed line (host_core_cm.h); cell 0 is cm_row
-#define CM_COL_X(k) (((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)   // where cell k starts, in the room of the page
+// where cell k starts, in the room of the page; 480p: the ROMs and saves columns get the room of their longest text ("ROMs 12/14", "saves 123") in pixels,
+// the percentages of the larger modes put "ROMs 0/1" against "saves" there (T299 UX re-review)
+#define CM_COL_X(k) (COMPACT ? 36 * CW / 100 + ((k) == 1 ? 0 : (k) == 2 ? 88 : 162) : ((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)
 
 static uint32_t tone_col(int t);
 static const HcFlowEnv &flow_env_ref(void);
@@ -3217,6 +3219,16 @@ static void wz_fill(HcWizView *v)
     set_txt(wz_foot2, v->foot2);
     set_txt(wz_note, v->note);
     set_col(wz_note, tone_col(v->note_tone));
+    // R11 (T299 UX re-review): the frame as high as its content (the welcome page, a Done page); a paged list keeps the full height, its pages do not jump
+    const bool feet = v->foot1[0] || v->foot2[0] || v->note[0];
+    int ph = v->counted ? wz_h : top + v->nrows * WZ_RP + (feet ? 100 : 16);
+    ph = ph > wz_h ? wz_h : ph < 160 ? 160 : ph;
+    if (lv_obj_get_style_height(wz_panel, LV_PART_MAIN) != ph) {
+        lv_obj_set_height(wz_panel, ph);
+        lv_obj_set_y(wz_foot1, ph - 92);
+        lv_obj_set_y(wz_foot2, ph - 54);
+        lv_obj_set_y(wz_note, ph - 30);
+    }
     set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar under the dimmer
 }
 
@@ -3499,7 +3511,21 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
     return false;
 }
 
-// The visible labels of the page (rule 3: the panel takes the side that covers the fewest)
+// A one-line label's rectangle cut to its text (a cell is as wide as the rest of the line, a name label as wide as its row): what the panel would hide
+static void co_text_rect(lv_obj_t *c, TRect *r)
+{
+    lv_point_t sz;
+    const lv_font_t *f = lv_obj_get_style_text_font(c, LV_PART_MAIN);
+    lv_text_get_size(&sz, lv_label_get_text(c), f, lv_obj_get_style_text_letter_space(c, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x >= r->w || sz.y > lv_font_get_line_height(f) || sz.x <= 0) {
+        return;                                                     // wrapped, cut with dots or empty: the label's own rectangle
+    }
+    const lv_text_align_t al = lv_obj_get_style_text_align(c, LV_PART_MAIN);
+    r->x += al == LV_TEXT_ALIGN_RIGHT ? r->w - sz.x : al == LV_TEXT_ALIGN_CENTER ? (r->w - sz.x) / 2 : 0;
+    r->w = sz.x;
+}
+
+// The visible labels of the page, each cut to its text (rule 3: the panel covers the least of them)
 static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
 {
     const uint32_t cn = p && depth < 4 ? lv_obj_get_child_count(p) : 0;
@@ -3510,6 +3536,7 @@ static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
         }
         if (lv_obj_check_type(c, &lv_label_class)) {
             if (lv_label_get_text(c)[0] && co_rect(c, &out[n])) {
+                co_text_rect(c, &out[n]);
                 n++;
             }
         } else {
@@ -3572,28 +3599,48 @@ static void co_draw(const HcWizView *v)
     }
     // the panel's size (rule 2): the text's widest line plus 24 px of padding, at most 400 px (480p: the content width less 16 px)
     const int maxw = COMPACT ? (SW - NAV_W - 16 < 400 ? SW - NAV_W - 16 : 400) : 400;
-    const int inner = maxw - 24;
     char title[100];
     snprintf(title, sizeof(title), "%s", v->title);
     lv_point_t ts, ps, xs, hs;
     lv_text_get_size(&ts, title, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&ps, v->tpos, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_text_get_size(&xs, v->text, F_SMALL, 0, 0, inner, LV_TEXT_FLAG_NONE);
-    const char *foot = v->hint ? v->hint_text : "";                   // S16; S14: an anchor not on the page centres the panel, its text carries the empty case
+    const char *foot = v->hint ? v->hint_text : "";                   // S16; S14: an anchor not on the page: no mark, the step's text carries the empty case
     set_foot(foot_label, v->keys);                                      // S19: the keys that work in this step - before the resolve, which measures a key: anchor in this bar
     TRect el = { 0, 0, 0, 0 };
     const bool found = co_resolve(v->anchor, v->keys, &el);
-    lv_text_get_size(&hs, foot, F_SMALL, 0, 0, inner, LV_TEXT_FLAG_NONE);
-    int w = xs.x;
-    w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
-    w = hs.x > w ? hs.x : w;
-    w = w + 24 > maxw ? maxw : w + 24;
     const int lh = lv_font_get_line_height(F_SMALL);
-    const int h = 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10;
-    // rule 3: the content area, what the panel never meets, the labels it may cover
     const TRect content = { NAV_W, TOP_H, SW - NAV_W, SH - TOP_H - FOOT_H };
+    // the panel at most W wide: the widest line (the text, the title with its position, the hint) plus 24 px of padding
+    auto size_at = [&](int W) -> TourSize {
+        lv_text_get_size(&xs, v->text, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&hs, foot, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        int w = xs.x;
+        w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
+        w = hs.x > w ? hs.x : w;
+        w = w + 24 > W ? W : w + 24;
+        return TourSize{ w, 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10 };
+    };
+    // R2: the natural size; at 480p the content's width (fewer lines); a narrow one that fits a gap between columns
+    TourSize sizes[TOUR_SIZES];
+    int ns = 0;
+    sizes[ns++] = size_at(maxw);
+    if (COMPACT) {
+        const TourSize wd = size_at(content.w - 2 * TOUR_INSET);
+        if (wd.h < sizes[0].h) {
+            sizes[ns++] = wd;
+        }
+    }
+    const int nw = ts.x + 16 + ps.x + 24 > 200 ? ts.x + 16 + ps.x + 24 : 200;
+    if (sizes[0].w > nw + 40) {
+        const TourSize nz = size_at(nw);
+        if (nz.h <= content.h - 2 * TOUR_INSET) {
+            sizes[ns++] = nz;
+        }
+    }
+    // rule 3: the content area, what the panel never meets (the selected row and the anchor's row too), the labels it may cover (the rows' text before the
+    // page's lines)
     const TRect markarea = { 0, TOP_H, SW, SH - TOP_H };
-    TRect avoid[3];
+    TRect avoid[5];
     int na = 0;
     avoid[na++] = { 0, SH - FOOT_H, SW, FOOT_H };                       // the key bar
     TRect st;
@@ -3603,10 +3650,33 @@ static void co_draw(const HcWizView *v)
     if (co_rect(chips_box, &st)) {
         avoid[na++] = st;                                               // the header chips
     }
+    TRect rows[24];
+    const char *names[24];
+    int sel;
+    const int nr = co_rows(rows, names, 24, &sel);
+    if (sel >= 0) {
+        avoid[na++] = rows[sel];                                        // the cursor's row
+    }
+    for (int i = 0; found && i < nr; i++) {
+        const int ey = el.y + el.h / 2;
+        if (i != sel && el.x >= content.x && ey >= rows[i].y && ey < rows[i].y + rows[i].h) {
+            avoid[na++] = rows[i];                                      // the row the anchor is in (a cell of it, its badge)
+            break;
+        }
+    }
     static TRect labs[160];
+    static unsigned char pgl[160];
     const int nl = co_labels(co_page(), labs, 0, 160, 0);
+    for (int i = 0; i < nl; i++) {                                      // a label in no row of the page is a page line: the title, the subtitle, a hint, an info line
+        const int x = labs[i].x + labs[i].w / 2, y = labs[i].y + labs[i].h / 2;
+        pgl[i] = 1;
+        for (int r = 0; r < nr && pgl[i]; r++) {
+            pgl[i] = !(y >= rows[r].y && y < rows[r].y + rows[r].h && x >= rows[r].x && x < rows[r].x + rows[r].w);
+        }
+    }
     CoLay L;
-    tour_place(el, found, markarea, content, avoid, na, labs, nl, w, h, &L.pl);
+    tour_place(el, found, markarea, content, avoid, na, labs, pgl, nl, sizes, ns, &L.pl);
+    size_at(L.pl.panel.w);                                              // the text and the hint as the panel's width lays them out
     L.foot = foot;
     L.lh = lh;
     L.ps = ps;

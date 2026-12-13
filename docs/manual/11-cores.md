@@ -107,7 +107,7 @@ The USB driver has one key map (the US layout): the key labelled **+** on a Germ
 tour plays, and the settings file is written, so the next start shows no tour. F8 > `Support` > `Menu tour` plays it again; the row is there only in a
 core that has a tour. A small panel lies over the page with the title of the tour, the position (`2/8`) and the text; a frame marks the element the
 step talks about (a row, a tab, an area of the rail, the title, the status line). An element that is not on the page now is not marked; the panel
-stands in the middle with the step's own text. The page under the panel is live: in a step that waits for a key, that key acts for real.
+shows the step's own text, in the middle unless the middle hides a row. The panel keeps clear of the selected row and of the row it talks about. The page under the panel is live: in a step that waits for a key, that key acts for real.
 The footer names the keys of the step, each with its word, for example `UP/DOWN select    F3 Library    2 Video tab    RETURN skip    LEFT back    <- ends`.
 
 | Key | Action |

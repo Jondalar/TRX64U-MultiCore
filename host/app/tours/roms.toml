@@ -8,7 +8,7 @@ title = "ROMs"
 type = "mark"
 goto = "set.cores_open"
 anchor = "row:#1"
-text = ["Each line is a core: the ROM files it needs and has, its saves, and after missing the files it looks for."]
+text = ["Each line is a core: the ROM files it needs and has, its saves, and after missing what it still looks for."]
 
 [[step]]
 type = "mark"
@@ -16,7 +16,7 @@ goto = "set.cores_open"
 anchor = "part:missing"
 text = [
   "$romcore misses a ROM file. Missing: $rommissing.",
-  "The names after missing are the files it looks for; any one of them works.",
+  "Where it names several files, any one of them works.",
 ]
 
 [[step]]

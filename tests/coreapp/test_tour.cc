@@ -103,9 +103,10 @@ int main()
             int nl = 0;
             for (int i = 0; i < 10; i++) labels[nl++] = { md.nav + 20, md.top + 100 + i * 30, 400, 18 };
             int bad = 0;
+            const TourSize sz[1] = { { 380, 110 } };
             for (int e = 0; e < 7; e++) {
                 TourPlace p;
-                tour_place(elems[e], true, markarea, content, avoid, 3, labels, nl, 380, 110, &p);
+                tour_place(elems[e], true, markarea, content, avoid, 3, labels, 0, nl, sz, 1, &p);
                 const TRect &m = p.mark;
                 // S10: the mark's inner rectangle (3 px frame) is the element: it covers nothing of the element
                 const bool inner = m.x + 3 <= elems[e].x || m.x == markarea.x;
@@ -119,10 +120,20 @@ int main()
                 }
             }
             CHECK(bad == 0);
-            // S14: not found: centred, no mark, no connector
+            // S14: not found: centred, no mark, no connector; where the middle hides row text, the least cost instead (UX re-review)
             TourPlace p;
-            tour_place(elems[0], false, markarea, content, avoid, 3, labels, nl, 380, 110, &p);
+            tour_place(elems[0], false, markarea, content, avoid, 3, labels, 0, 0, sz, 1, &p);
             CHECK(p.side == -1 && p.mark.w == 0 && p.conn.w == 0 && p.panel.x == content.x + (content.w - 380) / 2);
+            TourPlace q;
+            tour_place(elems[0], false, markarea, content, avoid, 3, labels, 0, nl, sz, 1, &q);
+            int row = 0;                                            // the row text the middle would hide (labels grown by TOUR_LABEL_PAD, as tour_place counts)
+            for (int i = 0; i < nl; i++) {
+                const TRect g = { labels[i].x - TOUR_LABEL_PAD, labels[i].y - TOUR_LABEL_PAD, labels[i].w + 2 * TOUR_LABEL_PAD, labels[i].h + 2 * TOUR_LABEL_PAD };
+                const int x0 = p.panel.x > g.x ? p.panel.x : g.x, x1 = p.panel.x + p.panel.w < g.x + g.w ? p.panel.x + p.panel.w : g.x + g.w;
+                const int y0 = p.panel.y > g.y ? p.panel.y : g.y, y1 = p.panel.y + p.panel.h < g.y + g.h ? p.panel.y + p.panel.h : g.y + g.h;
+                row += x1 > x0 && y1 > y0 ? (x1 - x0) * (y1 - y0) : 0;
+            }
+            CHECK(row > 0 && q.side == TOUR_SIDE_FREE && q.mark.w == 0 && q.conn.w == 0 && q.cover < row);
             printf("S10/S11 %s: 7 anchors placed, the panel meets neither the mark, the status line, the key bar nor the chips\n", md.name);
         }
     }
@@ -130,27 +141,34 @@ int main()
         // The panel stays TOUR_INSET inside the content, meets neither the mark nor the status line, the key bar, the chips; beside the mark only where it covers no
         // label; a connector crosses no label and joins only a mark and a panel that do not touch; the label area it covers is never more than recorded.
         const int nlay = (int)(sizeof(TOUR_LAYOUTS) / sizeof(TOUR_LAYOUTS[0]));
-        int bad = 0, clear = 0, worst = 0;
+        int bad = 0, clear = 0, worst = 0, pageonly = 0, other = 0;
         const char *worst_name = "";
         for (int li = 0; li < nlay; li++) {
             const int *d = TOUR_LAYOUTS[li].d;
             const bool found = d[0] != 0;
             const TRect elem = { d[1], d[2], d[3], d[4] }, markarea = { d[5], d[6], d[7], d[8] }, content = { d[9], d[10], d[11], d[12] };
-            const int pw = d[13], ph = d[14], rec_cover = d[16], na = d[17];
+            const int ns = d[13] < TOUR_SIZES ? d[13] : TOUR_SIZES;
+            TourSize sz[TOUR_SIZES];
+            for (int i = 0; i < ns; i++) sz[i] = { d[14 + 2 * i], d[15 + 2 * i] };
+            const int *r = d + 14 + 2 * d[13];
+            const int rec_cover = r[1], na = r[4];
             TRect avoid[8], labels[200];
-            for (int i = 0; i < na && i < 8; i++) avoid[i] = { d[18 + 4 * i], d[19 + 4 * i], d[20 + 4 * i], d[21 + 4 * i] };
-            const int *l = d + 18 + 4 * na, nl = l[0] < 200 ? l[0] : 200;
-            for (int i = 0; i < nl; i++) labels[i] = { l[1 + 4 * i], l[2 + 4 * i], l[3 + 4 * i], l[4 + 4 * i] };
+            unsigned char pg[200];
+            for (int i = 0; i < na && i < 8; i++) avoid[i] = { r[5 + 4 * i], r[6 + 4 * i], r[7 + 4 * i], r[8 + 4 * i] };
+            const int *l = r + 5 + 4 * na, nl = l[0] < 200 ? l[0] : 200;
+            for (int i = 0; i < nl; i++) {
+                labels[i] = { l[1 + 5 * i], l[2 + 5 * i], l[3 + 5 * i], l[4 + 5 * i] };
+                pg[i] = (unsigned char)l[5 + 5 * i];
+            }
             TourPlace p;
-            tour_place(elem, found, markarea, content, avoid, na, labels, nl, pw, ph, &p);
+            tour_place(elem, found, markarea, content, avoid, na < 8 ? na : 8, labels, pg, nl, sz, ns, &p);
             const TRect &q = p.panel;
             bool ok = q.x >= content.x + TOUR_INSET && q.y >= content.y + TOUR_INSET && q.x + q.w <= content.x + content.w - TOUR_INSET &&
                       q.y + q.h <= content.y + content.h - TOUR_INSET;
-            if (p.side >= 0) {
-                ok = ok && !trect_meets(q, p.mark);
-                for (int a = 0; a < na; a++) ok = ok && !trect_meets(q, avoid[a]);
-            }
-            ok = ok && (p.side < 0 || p.side == TOUR_SIDE_FREE || p.cover == 0) && p.cover <= rec_cover;
+            ok = ok && !trect_meets(q, p.mark);                     // the mark, the key bar, the status line, the chips, the selected row, the anchor's row
+            for (int a = 0; a < na && a < 8; a++) ok = ok && !trect_meets(q, avoid[a]);
+            ok = ok && (p.side < 0 || p.side == TOUR_SIDE_FREE || (p.cover == 0 && p.cover_page == 0)) && p.cover <= rec_cover;
+            ok = ok && q.w == sz[p.size].w && q.h == sz[p.size].h;
             if (p.conn.w > 0) {                                     // R2: a connector crosses no line of text (a row) between the mark and the panel
                 ok = ok && p.side >= 0 && p.side < TOUR_SIDE_FREE && !trect_meets(p.mark, q);
                 const bool vert = p.side == 0 || p.side == 2;
@@ -168,14 +186,17 @@ int main()
                        p.mark.x, p.mark.y, p.mark.w, p.mark.h);
             }
             clear += p.cover == 0;
+            pageonly += p.cover == 0 && p.cover_page > 0;
+            other += p.size > 0;
             if (p.cover > worst) {
                 worst = p.cover;
                 worst_name = TOUR_LAYOUTS[li].name;
             }
         }
         CHECK(bad == 0 && nlay > 0);
-        printf("S10/S11 real screens: %d coach steps placed, the panel clear of the mark, the status line, the key bar and the chips and %d px inside the content; "
-               "%d cover no label, the most label area covered is %d px (%s)\n", nlay, TOUR_INSET, clear, worst, worst_name);
+        printf("S10/S11 real screens: %d coach steps placed, the panel clear of the mark, the status line, the key bar, the chips, the selected row and the anchor's "
+               "row and %d px inside the content; %d cover no row text (names, values, badges), %d of them a page line only; %d take another size; the most row text "
+               "covered is %d px (%s)\n", nlay, TOUR_INSET, clear, pageonly, other, worst, worst_name);
     }
     printf("test_tour: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
