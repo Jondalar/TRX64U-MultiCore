@@ -78,11 +78,13 @@ jobs:
       - name: Tests
         run: ci/child.sh apptests
       - name: Pack the test cache for the branches (T300 D1)
+        id: pack
         if: ${{ success() && github.workflow == 'Pipeline' && github.event_name == 'push' && github.ref_name == 'integration' }}
         continue-on-error: true
         run: python3 ci/apptests_cache.py pack "$CI_TEMP/ci-cache" "$CI_TEMP/apptests-cache.tgz"
+      # only a whole archive goes up: a pack that failed (continue-on-error keeps the job green) leaves the outcome failure and no file
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: ${{ success() && github.workflow == 'Pipeline' && github.event_name == 'push' && github.ref_name == 'integration' }}
+        if: ${{ success() && steps.pack.outcome == 'success' }}
         continue-on-error: true
         with:
           name: apptests-cache
