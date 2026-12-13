@@ -456,7 +456,7 @@ grep -q 'RW_SPEED      3' "$HS/io/sd_card/sd_card.cc" && grep -q 'RW_SPEED_IOB  
 # (owner 2026-10-28), in the branch where the decision says "not in flash" (T297); the control (mutant without it) has to go red.
 stamp_rm_count() { awk '/core not in flash:/{f=1} f&&/stamp_remove\(\);/{n++;exit} END{print n+0}' "$1"; }
 [ "$(stamp_rm_count "$H/legacy.cc")" = 1 ] || { echo "legacy.cc: a non-matching stamp is not removed" >&2; exit 1; }
-sed -e '/an old-format, foreign or damaged stamp never stays behind/d' "$H/legacy.cc" > "$T/legacy_keepstamp.cc"
+sed -e '/stamp never stays behind/d' "$H/legacy.cc" > "$T/legacy_keepstamp.cc"
 [ "$(stamp_rm_count "$T/legacy_keepstamp.cc")" = 1 ] && { echo "CONTROL keepstamp: still passes without the removal" >&2; exit 1; }
 echo "stamp removal: present; control keepstamp fails as it must"
 # T115 S3: the FAT12/16 chain walker over fake volumes (the flash drive's measured geometry among them)
