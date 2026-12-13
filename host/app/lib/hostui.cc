@@ -890,8 +890,14 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
 }
 static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
+#ifdef HOSTUI_RENDER_TEST
+#define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
+#else
+#include "cfgseesaw.h"
+#define CORE_SEESAW cs_board_switch                                   // T304 D1-D3: the settings seesaw of the stock firmwares
+#endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush };
+                                      core_record, core_record_flush, CORE_SEESAW };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }

@@ -48,6 +48,29 @@ struct Fake : CmFs, FoFs {
     bool rename(const char *a, const char *b) override { if (!files.count(a) || files.count(b)) return false; files.erase(a); files.insert(b); return true; }
 };
 
+// T304 D3: the .cor files of the run's scratch folder (run.sh's large.cor, large_backup.cor, large_foreign.cor) as /SD/cores/<file>
+static const char *g_dir = ".";
+struct DiskCor : CorSource {
+    FILE *f;
+    uint32_t n = 0;
+    explicit DiskCor(FILE *ff) : f(ff) { fseek(f, 0, SEEK_END); n = (uint32_t)ftell(f); }
+    ~DiskCor() { fclose(f); }
+    uint32_t size() override { return n; }
+    bool read(uint32_t off, void *buf, uint32_t len) override { return fseek(f, (long)off, SEEK_SET) == 0 && fread(buf, 1, len, f) == len; }
+};
+struct DiskFs : StartFs {
+    bool stat(const char *, FileStat *) override { return false; }
+    CorSource *open(const char *path) override
+    {
+        const char *slash = strrchr(path, '/');
+        char p[600];
+        snprintf(p, sizeof(p), "%s/%s", g_dir, slash ? slash + 1 : path);
+        FILE *f = fopen(p, "rb");
+        return f ? new DiskCor(f) : 0;
+    }
+    int list(const char *) override { return -1; }
+};
+
 static std::string g_saved;
 static int g_saves;
 static int p_load(char *, int) { return -1; }
@@ -57,8 +80,47 @@ static std::string g_state = "boot=last\nlast=/SD/cores/amiga.cor|old\n";       
 static int p_sload(char *b, int cap) { int n = (int)g_state.size() < cap ? (int)g_state.size() : cap; memcpy(b, g_state.data(), n); return n; }
 static bool p_ssave(const char *t, int n) { g_state.assign(t, n); return true; }
 
-int main()
+// T304 D3 (S4): RIGHT on a stock firmware (a large .cor of origin backup or foreign) lists "Start with default settings" below "Boot safe graphics mode"; a large core of
+// ours and a partial core do not; the row starts plain and is no config
+static void defaults_row(Fake &fk)
 {
+    static DiskFs dfs;
+    static const HcPlatform plat = { p_load, p_save, p_changed, &dfs, 0, 0, 0, p_sload, p_ssave };
+    hc_init(&plat);
+    hc_cfgov_io(&fk, &fk);
+    for (const char *stock : { "/SD/cores/large_backup.cor", "/SD/cores/large_foreign.cor" }) {
+        CHECK(hc_cfgov_open(stock, "Commodore 1.1.0", -1) && hc_cfgov().gideon);
+        HcWifiPick p;
+        hc_cfgov_pick(&p);
+        CHECK(p.n == 3 && !strcmp(p.item[0].a, "No config") && !strcmp(p.item[1].a, "Boot safe graphics mode") && !strcmp(p.item[2].a, "Start with default settings"));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_safe() && !hc_cfgov_on_defaults());
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_cur_name()[0]);
+        CHECK(!strcmp(hc_cfgov().msg, "The firmware starts with its own defaults; they become its settings."));
+        CHECK(hc_cfgov_delete() == 0 && !strcmp(hc_cfgov().msg, "\"Start with default settings\" is not a config."));
+        CHECK(!hc_cfgov_rename("x"));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_defaults());                                   // the last row
+        hc_cfgov_close();
+    }
+    for (const char *other : { "/SD/cores/large.cor", "/SD/cores/vic.cor" }) {
+        CHECK(hc_cfgov_open(other, "Other", -1) && !hc_cfgov().gideon);
+        HcWifiPick p;
+        hc_cfgov_pick(&p);
+        CHECK(p.n == 2 && !strcmp(p.item[1].a, "Boot safe graphics mode"));
+        hc_cfgov_move(+1);
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_safe() && !hc_cfgov_on_defaults());
+        hc_cfgov_close();
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1) {
+        g_dir = argv[1];
+    }
     static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     Fake fk;
@@ -195,6 +257,9 @@ int main()
     for (int i = 0; i < 40; i++) { char f[80]; snprintf(f, sizeof(f), "/SD/cores/big/configs/c%02d.cfg", i); fk.files.insert(f); }
     hc_cfgov_forget();
     CHECK(hc_cfgov_count("/SD/cores/big.cor") == CONFIGS_MAX);
+    if (argc > 1) {
+        defaults_row(fk);
+    }
     printf("test_cfgov: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;
 }

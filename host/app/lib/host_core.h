@@ -134,6 +134,9 @@ struct HcPlatform {
     bool (*state_save)(const char *text, int n);         // written only when its text differs from the last one read or written
     void (*record)(const char *line);                    // T297 M2: a line for the start log on the SD card (startlog.txt), without the "[host] " prefix; null: none
     void (*record_flush)(void);                          // T297 M2: writes the start log now (before the power cycle wipes the RAM copy); null: none
+    // T304 D1-D3: the settings seesaw of the stock firmwares (cfgseesaw.h cs_board_switch), called once per start after the last point to stop and before anything is
+    // handed over: gideon = the core is a stock firmware (a large .cor of origin foreign or backup), defaults = D3. false: *why, nothing is started. null: none
+    bool (*seesaw)(const char *cor_path, bool gideon, bool defaults, const char **why);
 };
 void hc_init(const HcPlatform *p);
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)
@@ -155,6 +158,7 @@ int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
 void hc_last_follow(const char *from, const char *to);  // T290 D8: the config recorded for the core started last follows a rename (to = the new name) or a delete (""); written only when it was `from`
 void hc_start_safe_set(bool on);                            // T224 D2: the next hc_start_sequence hands over "safe graphics mode" (one-shot)
+void hc_start_defaults_set(bool on);                        // T304 D3: the next hc_start_sequence starts a stock firmware with its config store erased (one-shot)
 const char *hc_start_config(void);                      // T271: the config the next hc_start_sequence will hand over ("@<file>" = a patch)
 void hc_start_config_set(const char *name);             // T198: the config the next hc_start_sequence hands over (one-shot, "" = plain)
 int hc_entry_remove(int i);

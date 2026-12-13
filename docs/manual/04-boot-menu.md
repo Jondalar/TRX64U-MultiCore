@@ -301,4 +301,11 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 `Scale` `Integer` of this start included). A setting the person changes in that session is stored at once, as in a normal start; the `.cfg` then
 holds the changed value and keeps every other saved value and medium. A `Picture` that you choose and do not confirm goes back to the start's, and the
 `.cfg` keeps its saved `Picture`. `Persist medium mounts` set to `Off` in that session removes the stored media, as in a normal start. Without a change
-the next start has the saved values and media again. A `.cfg` that could not be read at that start is not written. The core says so in a note. A full firmware has no such row.
+the next start has the saved values and media again. A `.cfg` that could not be read at that start is not written. The core says so in a note. A firmware file (`.cfw`, `.ue2`) has no such row.
+
+4.11.6 Every stock firmware (Commodore, Gideon) keeps its settings in the same area of the flash. The host keeps a copy for each stock firmware that is a `.cor`
+(converted or backed up) in its core folder: `settings/flash_config.bin`. At each core start, the host first saves the settings that the stock firmware
+started last left in the flash, as the file of that firmware. Then it writes the file of the stock firmware that starts into the flash. A stock firmware without
+a file starts with the settings that are in the flash, and gets its file at the next core start. The list of a stock firmware has one more row below
+`Boot safe graphics mode`: `Start with default settings`. It erases the settings area of the flash before the start: the firmware starts with its own
+defaults, and the next core start saves them as its file. No file is deleted.

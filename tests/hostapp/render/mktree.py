@@ -297,6 +297,13 @@ for i in range(20):
     text += "core=/SD/cores/e%02d.cor|Entry %02d||0\n" % (i, i)
 put_x(edpg, "Flash/boot.cfg", text.encode())
 
+# T304 S4: a stock firmware as a large .cor (mkrestoretest.py's backup of Commodore 1.1.0, origin backup) and a core of ours in the boot menu: RIGHT on the stock
+# firmware's entry shows "Start with default settings" below "Boot safe graphics mode"; RIGHT on the other entry does not
+t304 = root + "_t304"
+put_x(t304, "Usb0/fw/c64u-1.1.0.cor", open(os.path.join(fwr_dir, "backup.cor"), "rb").read())
+put_x(t304, "Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1", icon=icon))
+put_x(t304, "Flash/boot.cfg", b"default=1\ncore=/Usb0/fw/c64u-1.1.0.cor|Commodore 1.1.0||0\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n")
+
 # T294: the setup wizard's tree (<root>_wiz). Every core with a description (cores/<id>/app/desc.toml) as a .cor with its real record 6, so the ROM page reads
 # each core's ROM rows (a list longer than the page; the cores that need ROM files miss them, there are none) and the picture page finds the cores with System Mode.
 # Every core has its folder but two (the folder step names them); the C128's .cfg holds its own System Mode PAL (the picture page says "its own"). Two EDIDs for the

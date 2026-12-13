@@ -1,6 +1,7 @@
 # T304 — Each Gideon firmware keeps its own settings, although they all share the one flash store
 
-**Status:** PROPOSED (2026-12-13, Alex, sprint refinement 0.3.3). Design decided (D1-D3); scenarios written, nothing built.
+**Status:** BUILT on `t304-gideon-settings` (2026-12-13): S1-S6 host units and the S4 menu simulator pictures; the board steps of S1, S2 and S4 are open (Alex).
+Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), design decided (D1-D3).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`: the legacy start of a stock `.cor`, `legacy.cc`; the flash access), the host menu (the
 boot menu's config overlay).
 **Issue:** [#150](https://github.com/Jondalar/TRX64U-MultiCore/issues/150) (0.3.3)
@@ -60,3 +61,57 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
 - The flash drive `/Flash` (0x400000-0xFE7FFF): files a firmware writes there are not saved per version.
 
 ## §5 While building
+
+### 5.1 What is built (2026-12-13)
+- **The record of the core started last.** boot.state's `last=` names menu entries only (`bootcfg_set_last` refuses any other path): a stock `.cor` started from the
+  File Browser would leave it on the core before, and the next start would save the store as the wrong core's file. The seesaw keeps its own record,
+  `/Flash/trx/seesaw.state` (`last=<path of the .cor>\n`), moved at every start (menu, File Browser, direct boot, network request: all go through
+  `hc_start_sequence`). A record a cut left short, or one that names no `.cor`, is none.
+- **What is a stock firmware (D1).** `plan.info.from_cor && cfw_vendor(plan.info)` after `legacy_stage`: a large `.cor` whose manifest says origin foreign or
+  backup. A `.cfw`/`.ue2` is none by D1's words ("a stock `.cor`"; T240 gives it no core folder); our large cores (origin trx) are none. A `.txp` start of a stock
+  `.cor` is that `.cor` (same folder, same file).
+- **Code.** `host/app/lib/cfgseesaw.{h,cc}` (pure, over the `Flash` class and a `FoFs`), `cfgseesaw_board.cc` (`get_flash()`, `hostfs_fo()`, the console line with the
+  time), `flashfw.cc` `fw_read_config` / `fw_write_config` (sector by sector: a sector that holds the bytes already is not touched, a blank one is not erased, blank pages
+  are not programmed, every page read back). `host_core.cc`: `HcPlatform::seesaw`, called after the last point to stop (the abort key) and before the start file, the
+  boot.state record, the one-shot record and the power cycle (a large core) or before the boot.state record and the jump (a DFX core); a refusal starts nothing and
+  says why. `hostui.cc`: the board's platform gets `cs_board_switch` (the render bench and the menu simulator none). The overlay (`host_core_cfgov.cc`): the row
+  "Start with default settings" after "Boot safe graphics mode" when the `.cor` is a stock firmware (its manifest is read when the overlay opens); RETURN on it is a
+  plain start with `hc_start_defaults_set` (one-shot, like the safe row; Last records the entry's auto config, as for the safe row).
+- **Order of one start (S6).** 1) the record is read; neither a record nor a stock firmware now: nothing else (S5). 2) The store is read; when the last core's file
+  holds it already nothing is written, else its file is written to `settings/flash_config.tmp`, read back, the old file removed, the new one renamed (a cut leaves
+  the old file whole or the new one; `cs_load` gives a whole `.tmp` beside a missing file its name). 3) Not a stock firmware now: the record is removed once the store is
+  saved (unsaved, it stays and the next start tries again; nothing but a stock firmware writes the store). 4) A stock firmware: the store must become erased (D3), its
+  file (it has one and is not the core that ran last), or stay (D2; or the same core again). Only when that changes a byte: the record is removed first, then the
+  sectors are written. 5) The record names the new core.
+- **Failures.** The last core's store cannot be saved (its medium is gone, the card is read-only): its file stays as it was, the start goes on (a stock firmware now
+  then replaces that session's changes). The record cannot be removed before the sectors are written, or the sectors cannot be written: the start is refused
+  ("the firmware's settings could not be put in place (...); nothing was started"), because a record over a mix would save it as a core's file. The record cannot
+  be written after the sectors: the start goes on with no record (the next start saves nothing; no file is harmed).
+- **T152.** The lock protects 0x000000-0x3FFFFF only (`flashlock.h`, BP 101 TB 1); the config sectors are above it, so they stay writable after a lock from an
+  earlier start (it holds until the power is removed). The host's flash gate passes them (`ultimate_sys.vhd` `g_low_limit => 0`).
+- **Manual.** 4.11.6 (new): the copy per stock firmware and the row; 4.11.5 now says a firmware file (`.cfw`, `.ue2`) has no safe row (the code shows it for
+  every `.cor`, `host_core_cfgov.cc` `o.fw = cfw_is_name(...)`).
+- **The host never writes the config sectors itself.** Its settings stores have a backend (T163, `components/config.h`): the flash pages are only read once, to take a
+  store over into host.cfg.
+
+### 5.2 Time and place in the start
+- Where: after the last point to stop, before the power cycle (`legacy_fast_oneshot`). T290's deadline is counted from the power-on that cycle makes (stock
+  configured 1.154 s after it, T290 5.11); the seesaw runs before the cycle is asked for, so it does not move that deadline. It lengthens the time the start panel
+  shows its last step (no progress line of its own: the start panel's steps and the call sequences in `test_hostcore` stay as they are).
+- How long, estimated (board measurement open): the flash drive took 20,938 ms and 16,289 ms for the 2.19 MB bitstream file (T297 5, starts #616 and #621): 30-39 ms per
+  4 KiB sector with erase and program. A switch that writes all 24 sectors: about 0.7-0.95 s; a firmware's store fills 16 of 24 (`docs/c64u-flash-layout.md`), and
+  blank sectors and pages and equal sectors are skipped. Around it: the store read (96 KiB), the file read or write on the card with its read-back, and two small writes
+  of the record in the flash drive (about 0.1 s each). Estimate per start: a stock firmware after another one about 1-1.5 s; a DFX core after a stock firmware about
+  0.2-0.4 s; the same stock firmware again with nothing changed about 0.1-0.2 s (store and file read, compared); no stock firmware before or now: one read of a small file.
+  Every start that touches the store writes the console line `[host] settings seesaw: last ...; ... N erases, N pages, N ms`: the board step reads the real time there.
+
+### 5.3 Proofs
+| # | Proof | Result |
+|---|---|---|
+| S1 | `test_cfgseesaw` (run_cfgseesaw.sh, flash and RAM disk models) | PASS: the file equals the 24 sectors (98,304 bytes), the sectors only read, the record gone. Board: open |
+| S2 | `test_cfgseesaw` | PASS: 1.2.1 -> 3.15 -> 1.2.1, each switch saves the last store first and writes the new file; the same core again writes no sector. Board: open (Alex) |
+| S3 | `test_cfgseesaw` | PASS: no file, no erase, no program; the next start saves its store |
+| S4 | `test_cfgseesaw`, `test_cfgov` (the row: shown for origin backup and foreign, not for an own large core or a DFX core; no config), `test_hostcore` (the flag reaches the seesaw once, before the one-shot record); menu simulator pictures (tree `_t304` of `mktree.py`) at 480p, 720p, 1080p | PASS (units); pictures for the UX review. Board: open (Alex) |
+| S5 | `test_cfgseesaw` | PASS: 0 flash reads, 0 erases, 0 programs, 0 file writes |
+| S6 | `test_cfgseesaw`: the power cut at every operation of a switch (306 cuts) and of a restore alone (275 cuts); controls `cs_record_kept`, `cs_old_file_first` go red | PASS |
+

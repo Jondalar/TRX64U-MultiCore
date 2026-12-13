@@ -537,6 +537,8 @@ const char *hc_start_config(void) { return g_start_cfg; }
 
 static bool g_start_safe;
 void hc_start_safe_set(bool on) { g_start_safe = on; }
+static bool g_start_defaults;
+void hc_start_defaults_set(bool on) { g_start_defaults = on; }
 
 int hc_entry_remove(int i)
 {
@@ -694,7 +696,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     snprintf(reccfg, sizeof(reccfg), "%s", cfgname);            // T290 D8: what boot behaviour Last starts with ("@<file>" for a patch: cfgname is cleared below)
     const bool safe = g_start_safe;                             // T224 D2: the same, for "Boot safe graphics mode"
     g_start_safe = false;
-    if (safe) {                                                 // T290 D8: safe mode is a one-off: Last records the core with its auto config, as a start by Auto does
+    const bool defaults = g_start_defaults;                     // T304 D3: the same, for "Start with default settings"
+    g_start_defaults = false;
+    if (safe || defaults) {                                     // T290 D8: safe mode is a one-off: Last records the core with its auto config, as a start by Auto does (T304 D3 too)
         int ei = hc_in_menu(e.path);
         snprintf(reccfg, sizeof(reccfg), "%s", ei >= 0 ? g_cfg.e[ei].defcfg : "");
     }
@@ -791,6 +795,11 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 g_plat.log(ln);
             }
         };
+        // T304 D1-D3: the config store of the stock firmwares: the store of the one that ran last is saved as its file, this one's file (or nothing, D2; or erased, D3) is put
+        // in place - after the last point to stop, before the start file, the record and the power cycle
+        if (g_plat.seesaw && !g_plat.seesaw(e.path, plan.info.from_cor && cfw_vendor(plan.info), defaults, &why)) {
+            return why;
+        }
         hc_last_record(e.path, reccfg);
         // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP).
         // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
@@ -860,6 +869,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         if (h.abort_key(h.ctx)) {
             return CORE_LOADED_NOT_STARTED;
         }
+    }
+    if (g_plat.seesaw && !g_plat.seesaw(e.path, false, false, &why)) {   // T304 D1: a core that is no stock firmware: the store of one that ran before it is saved
+        return why;
     }
     hc_last_record(e.path, reccfg);
     hv_av_core();                                               // T259 D33
