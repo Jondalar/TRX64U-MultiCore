@@ -503,7 +503,7 @@ static void scenarios_ic(const char *out)
 
 // T115 §7: a LARGE .cor is a row of the full-firmware kind. The tree is mktree.py's fourth (<root>_lc): amiga1200.cor (own icon), damaged.cor
 // (a byte of the bitstream record flipped), big100t.cor (a 100T bitstream), and a layer-2 core. The package goes through the .cfw start path
-// (legacy_stage), never through core_stage; the hashes are checked when it is added, and a start of the added entry does not hash again.
+// (legacy_stage), never through core_stage; the hashes are checked when it is added, and no start hashes again (T297 D14).
 static void scenarios_lc(const char *out)
 {
     // T115 section 7 with T101 S10: nothing is searched for, so a large .cor comes into the menu by hand like any bundle (F3, the
@@ -523,7 +523,7 @@ static void scenarios_lc(const char *out)
     hostui_test_key(KEY_DOWN);
     hostui_test_key('a');
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: bitstream: SHA-256 mismatch"));
-    // S on the good one starts at once (no requester for our large cores, owner 2026-10-28), through legacy_stage with the hashes on
+    // S on the good one starts at once (no requester for our large cores, owner 2026-10-28), through legacy_stage (the stamp decides, T297 D14)
     hostui_test_key(KEY_UP); hostui_test_key(KEY_UP);
     int calls = g_legacy_calls, stage = g_stage_calls, conf = hostui_test_confirms();
     hostui_test_key('s');

@@ -52,27 +52,27 @@ Names in backticks are host unit tests to be added (host app, Mac, `tests/hostap
 start-log line of the step. Flash operations (S1, S2, S5) get the one negative control Alex allows for flash and persistence (S5).
 
 ```gherkin
-Scenario: S1 (D1 1a, P2) the core is not in the flash: one SD read, the copy shown as such
-  Given a large core (a .cor) whose bitstream or application is not in the flash drive (another core is there, or none)
+Scenario: S1 (D14, P2) the core is not in the flash: one SD read, written, no compare, no read-back
+  Given a large core (a .cor) or a firmware whose stamp in the flash drive names another core (or there is none)
   When  it is started from the menu or by the direct boot
-  Then  the bitstream is read from the SD card once and checked against the manifest SHA-256 BEFORE the header patch (no second read of it)
-  And   the application is read once and checked against its SHA-256
-  And   the panel shows one bar and the line "Copying core to flash..." while the bitstream and then the application are written (the line names the application
-        while it is written, D12)
-  And   the stamp (bitstream CRC, application CRC and length) is the last write; then S3
+  Then  each part is read from the SD card once; it is checked against its SHA-256 only when the file was never hashed (D14: started from the browser, an entry
+        changed since it was added, an entry an installer wrote without a check) and, for a patch, its application (a .txp is offered from its folder unregistered)
+  And   both files are written to the flash drive with nothing compared before and nothing read back after; each one's address is taken from its cluster chain
+  And   the panel shows one bar and the line "Copying core to flash..." while the files are written (D12)
+  And   the stamp (identity and application length) is the last write; then S3
 ```
-Proof: host unit `test_legacystamp` (stamp text with the application CRC; order: SHA check, then patch, then CRC) and `test_hostcore` (hc_start_sequence reads
-each SD part once: a fake source counts its reads); board: timed video of a core change, start-log lines "core copied to flash: bit N ms, app N ms".
+Proof: host unit `test_legacystamp` (the order read from `legacy.cc`: the decision before any read, no `check_file`, the stamp after both writes) and `test_hostcore`;
+board: timed video of a core change, start-log line "staging: core copied to flash (...)".
 
 ```gherkin
-Scenario: S2 (D1 1b, P1) the core is in the flash already: no SD read of the core, no flash write
-  Given the stamp in the flash names this core and both files in the flash read back with the CRCs it records
+Scenario: S2 (D14, P1) the core is in the flash already: no SD read of the core, no flash read, no flash write
+  Given the stamp in the flash names this core and both files have the stamp's lengths, each in one run of clusters (D14: nothing is read back)
   When  the core is started (menu RETURN or direct boot)
   Then  neither the bitstream nor the application is read from the SD card (only the file's header and manifest, as cfw_probe does), no flash file is written,
         the record is armed at once and the power cycle follows
   And   the panel never says "Copying core to flash"; its line reads "Checking the flash..." (D12)
 ```
-Proof: `test_legacyhave` (decision from a fake flash image: stamp + two CRCs -> "in flash"; a fake SD source that fails the test on any read of the core's data),
+Proof: `test_legacyhave` (decision from a fake flash image: stamp + lengths + one run each -> "in flash"; a changed file byte does not change it, D14),
 `test_hostcore` (one-shot armed with no write call); board: timed video, start-log line "core in flash: checked in N ms (bit N, app N), staged in N ms".
 
 ```gherkin
@@ -95,14 +95,15 @@ Proof: board, the two videos of Alex's today (IMG_0622: after another core; IMG_
 direct boot "8 seconds at most" before the power cycle; the measured values go in §5.
 
 ```gherkin
-Scenario: S5 a damaged flash copy is found by its CRC and copied again (negative control)
-  Given the stamp is there and one byte of fullcore.bit (or fullcore.app) in the flash differs, or the application file is missing or shorter
+Scenario: S5 (changed by D14) a stamp that does not fit is never trusted (negative control)
+  Given the stamp names another core, or is in an older format (the CRC lines of 0.3.1/0.3.2), or a flash file is missing, shorter, longer or not one run
   When  the core is started
-  Then  the decision is "not in flash": the files are copied again under S1, the stamp is replaced, the core starts; nothing damaged is ever armed
-  And   a record whose files do not pass the boot ROM's own checks starts the host normally (T290 S5, unchanged)
+  Then  the decision is "not in flash": the files are copied under S1, the stamp is replaced, the core starts
+  And   a flash file whose bytes changed after the copy is NOT found (D14, Alex: "once hashed, it is not needed again"); a record whose files do not pass the boot
+        ROM's own checks starts the host normally (T290 S5, unchanged)
 ```
-Proof: `test_legacyhave` with a fake flash image, one flipped byte in each file in turn, the missing file, the stamp without the application line (old stamp), the old
-version prefix; board: one start with a flipped byte written by the host's own test hook is NOT required (negative control by unit only, Alex's flash rule).
+Proof: `test_legacyhave` with a fake flash image: another identity, the old stamp format, a missing or shorter file, a file in two runs; a flipped byte gives "in flash"
+(D14). Board: not required (negative control by unit only, Alex's flash rule).
 
 ```gherkin
 Scenario: S6 (P4) the start panel is drawn at most twice a second
@@ -208,10 +209,19 @@ Open, one at a time:
   places for 0.3.2? Alex: the bug and the SD read (the read of about 3.5 MB at about 240 KB/s is to be found and made fast); more flash places (P5, Q1) later.
   The target is 0.3.0's: core from the SD card into the flash, then boot, in one pass (the direct boot took 8 s at most, §Origin).
 
+- **Superseded by D14 (2026-12-13):** D1's reading that a copy is checked against the manifest SHA-256, D3 (c) (the CRC read-back of both files in 1b) and D4 ("a core that
+  has to be read is always checked"). D14 keeps a SHA-256 check only for a file that was never hashed and for a patch's application on a copy. Note for the board:
+  every miss writes both files, so switching between a patch and the plain firmware of the same entry rewrites the bitstream too (D13 measured 20.9 s for it).
+- **D14 (Alex, 2026-12-13, translated): the simple path.** "core -> flash -> boot"; "once a bitstream or the app code is hashed, it is not needed again"; "testing and security
+  scanning have killed MultiCore". 0.3.0's direct boot started Commodore 1.2.1 in about 2 s. Decided: the stamp alone decides, for every start (menu, direct boot, browser).
+  A core whose stamp names it, with both files of the stamp's lengths and each in one run of clusters, is in the flash: no SD read, no read of the flash files, no write. A
+  miss copies once: one SD read of each part, then the write; once hashed, never hashed again (a SHA-256 is computed only for a file never hashed, `verify`); no compare
+  before writing and no read-back after writing. The stamp is the last write.
+
 ## §4 Deliberately out
 
 - The DFX cores (D2): no flash copy, no power cycle; they move to large cores under their issues.
-- A `.cfw` keeps its two reads (no hash exists to check it against); a core that is in the flash is not read at all (D3).
+- A `.cfw` is read once and not checked (no hash exists; D14); a core that is in the flash is not read at all (D3).
 - More than one core pair in the flash drive (P5, Q1, D11): one pair is what the flash keeps; two (the last and the new one) are the upper bound Alex named, not built.
 
 ## §5 Built, measured, found
@@ -255,8 +265,8 @@ Host units, each built with the compile line of `tests/hostapp/run.sh` and run o
 - **No clock after the power cycle until SNTP, for a vendor firmware** (T290 N2, inherited); an own core's page carries the arming time (Q3).
 - **Flash protection** is not applied to a core the boot ROM starts (Q4, inherited, T290 §5.8).
 - The one-shot arming of an own core writes a record whose hand-over page holds the time, so it erases a sector at every start (a vendor firmware's equal record is not written again).
-- The `.cfw` keeps two reads (no hash). The "SD read" time of 1a is one read of each part now; the second read of 12 s in §1 is gone.
-- 1b trusts the flash after its own CRC check; a file started once from the browser (`verify`, not `direct`) is still read and compared, as before.
+- A `.cfw` is read once, unchecked (D14). The "SD read" time of 1a is one read of each part now; the second read of 12 s in §1 is gone.
+- 1b trusts the stamp and the lengths (D14); a file started once from the browser (`verify`) is read once and its SHA-256 checked, then copied.
 - The board has to show: the time of 1b (§5.3 expects about 5 s + the power cycle), that the hand-over page time reaches an own core, that a power cycle with the record starts every own large core (S3); a core whose hand-over from here is needed (the fall-back) takes the slow way once.
 
 ### 5.6 Review round 1 (2026-12-11): what was fixed
@@ -327,3 +337,24 @@ Stock firmware after another core, today 75 s (13 SD read + 3 compare + 12 SD re
 after itself 22 s (13 + 2 + ~7). The design removes in 1a the 12 s second read; in 1b the 13 s SD read and the staging, leaving (flash read of both files for the CRCs: the
 measured compare of 1.7 MB took 3 s and of 1.3 MB about 2 s) + the power cycle: about 5 s + 7 s, not yet measured as one number. The measured values replace this paragraph
 after the board step.
+
+### 2026-12-13, simple path (D13, D14)
+Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `host_core.cc`):
+- `legacy_stage` has no `direct` parameter: for every start `have_ident` alone gates the decision `lh_decide`. `lh_decide` reads the stamp, the two files' lengths and their cluster
+  chains (`fat_contiguous`); it reads no file data (`LhIo` lost `flash_read` and `progress`; `LH_BIT_CRC`, `LH_APP_CRC`, `LH_ABORT` and `lh_crc32` are gone). Log line unchanged:
+  `core in flash (...)`.
+- The stamp is the identity plus `app len N\n` (no CRC lines; the boot ROM reads the one-shot record, never the stamp). A 0.3.1 stamp with CRC lines parses as "another format":
+  one copy, then the new stamp.
+- A miss: `sv_read` once per part, SHA-256 only when `verify` (a `.cor` against its manifest; a patch against its SHA-256), a `.cfw` once and unchecked, `legacy_restage_app` never hashes.
+  Then `write_file` for each part and `locate_file` (directory entry plus FAT chain: the IPROG address and the one-run test, no data read) replaces `check_file` before and after;
+  the stamp last. A file that is not one run after writing is deleted and the start stops, as before.
+- Why #617 rewrote the application: not found in the code. The staging area (`STAGE_APP_ADDR` 0x03000000, 4 MiB), the part area (0x03400000) and the hand-over page
+  (`HANDOVER_ADDR` 0x03EFF000, `coreapp/src/handover.h:11`) do not overlap, and `stage_sink`/`cfw_stage_copy` fill every byte of `p->stage_len` deterministically; the RAM image is the
+  same at both starts. #616's own read-back had passed, so the flash file changed after it, or the 1b check refused it (the "core not in flash" line of that start would say which).
+  The only change between the starts that the code allows is a writer of the flash drive running after the power cycle (the boot-ROM start does not lock the flash, Q4). D14 makes the
+  question cost nothing: the stamp decides and the application file is not compared. Open for the board: the start log line "core not in flash: ..." of the next restart.
+- Review (2026-12-13): `verify` now means "never hashed": the menu and the direct boot pass it when the entry's stored check does not stand (`hc_entry_hashed`, `host_core.cc`:
+  the file changed since it was added, or an installer wrote the entry without a check), so a changed file is checked on its one copy. A patch's application is checked against
+  its manifest SHA-256 on every copy (a `.txp` is offered from its folder unregistered too), never on a hit; `hc_patch_prepare` no longer hashes it at every start (T271 §5).
+  `legacy_restage_app` checks the application only for a `verify` start. The hit path's panel line is "Checking the flash..." (D12, manual 4.5.3).
+- Units: `test_legacystamp` (29 checks), `test_legacyhave` (57), `test_hostcore` (1505), each 0 failed.
