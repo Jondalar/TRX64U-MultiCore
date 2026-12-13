@@ -1,6 +1,6 @@
 # T297 — A large core starts from the flash after a power cycle; a core already in the flash is not read or written again
 
-**Status:** BUILT, D13/D14 merged (#336, in tag v0.3.2); board 2026-12-13 of 0.3.2: S1, S2, the `.txp` start and the wizard passed; D15 (no "Fast start failed" after a return) and D16 (setting Core program, default SD card) built on `t297-sd-app`, board test open.
+**Status:** BUILT, D13/D14 merged (#336, in tag v0.3.2); board 2026-12-13 of 0.3.2: S1, S2, the `.txp` start and the wizard passed; D15 and D16 (setting Core program, default SD card) built on `t297-sd-app`, board passed 2026-12-13 (S9, S10 with the A1200; the stock firmware under SD card not run on the board).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/legacy.cc`, `host_core.cc`, `hostui.cc`), the boot ROM
 (`host/bootrom/bootrom.c`) where a record of our own large cores needs it.
 **Number:** T297 (registry: `TODO.md`).
@@ -395,3 +395,17 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   its manifest SHA-256 on every copy (a `.txp` is offered from its folder unregistered too), never on a hit; `hc_patch_prepare` no longer hashes it at every start (T271 §5).
   `legacy_restage_app` checks the application only for a `verify` start. The hit path's panel line is "Checking the flash..." (D12, manual 4.5.3).
 - Units: `test_legacystamp` (29 checks), `test_legacyhave` (57), `test_hostcore` (1505), each 0 failed.
+
+### 2026-12-13, D15 and D16 (branch `t297-sd-app`)
+- Built: `directboot_decide` (D15); host.cfg `[Start] Core program` (`hostsetup_board.cc`), the row and its REST field `settings.coreapp` (`hostdecl.cc`, `host_core_rows.cc`,
+  `host_core_ui.cc`, `host_core_model.cc`); `legacy_stage(..., app_sd)` with the `cor4b` identity and `app len 0`, the bitstream written alone and the application file of the flash
+  way deleted (its clusters go back to the drive); `lh_decide` with stage_len 0 looks at the bitstream file only; `host_core.cc` arms no record for `plan.app_sd`.
+- Units (`tools/dev.sh test`, tier fast, builder): `test_directboot`, `test_hostcore`, `test_legacystamp`, `test_legacyhave` and the other 14 units that read a changed file PASS.
+  Menu simulator at 480p: 12 rows on one page, the help text in three lines for both values.
+- Board, host app `6a8fae9d` (app-only `.txu`), A1200 with Core program = SD card. Start #624, the first start: "staging: bitstream copied to flash, program from the SD card
+  (SD read 6130 ms, bitstream 16289 ms), 22914 ms in all, largest free flash run 7236 KiB" (#621 with the flash way: 35179 ms). F8 > Return to host menu, start #625:
+  "decision: Menu requested by the core" (S9; #622/#623 before the fix: "Fast start failed - menu"). The second start: "staging: bitstream in flash (checked 27 ms), 89 ms in all",
+  start panel 1110 ms. Alex (translated): "Now it is good. The first start from SD is as fast as before or better, and the second reads only the app from the SD card, clearly faster
+  again. Perfect like this." Not run on the board: a stock firmware under SD card (unit-proven: armed as before).
+- Alex 12-13 on the help text (translated): it must say the effect, "SD card - core app is always started from SD, no fast boot on Last or second start; Flash - core app is copied
+  to flash, a second start will be using fast boot". Help and note rewritten so (`982da82d`).
