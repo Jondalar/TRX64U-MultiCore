@@ -3651,7 +3651,7 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
                 STARTLOG("patch: not started, the ESP32 question was answered no");
                 return;
             }
-            start_full(path, title, !trusted);          // a menu entry was checked when it was added; a file started once is checked now
+            start_full(path, title, !hc_entry_hashed(trusted));   // T297 D14: an entry hashed when it was added and unchanged since is not hashed again; anything else is checked when copied
         }
         return;
     }
@@ -4728,7 +4728,7 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 static const char *direct_run(void)
 {
     const BootEntry &e = cfg.e[direct_target];
-    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, false, direct_cfg };
+    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, hc_efull(direct_target) && !hc_entry_hashed(&e), direct_cfg };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }

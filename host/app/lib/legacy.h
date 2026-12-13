@@ -23,6 +23,7 @@ struct LegacyPlan {
     uint32_t stage_len;        // the staged application, rounded up to 128 bytes
     bool in_flash;             // T297 1b: the core was in the flash already: nothing was read from the SD card or written
     bool app_in_ram;           // the application is staged in DDR2 for legacy_jump (1a); false in 1b: legacy_restage_app stages it when the hand-over from here is needed
+    bool verify;               // the file was never hashed (legacy_stage's verify): legacy_restage_app checks the application against its SHA-256 too
     uint32_t ms_check;         // 1b: the stamp, the lengths and the clusters of both files
     uint32_t ms_read;          // 1a: the parts read from the SD card (once)
     uint32_t ms_bit, ms_app;   // 1a: each file written to the flash drive
@@ -38,8 +39,8 @@ struct LegacyPlan {
 // nothing has been handed over.
 // path is a .cfw or a large .cor (T115 section 7; cfw_probe reads both, the start is the same). verify: the file was never hashed (started from the browser, not added to the
 // menu): a .cor is then checked against the SHA-256 of its manifest while it is read (before the header patch). Otherwise nothing is hashed; a .cfw has no hash and is never checked.
-// patch (T271): the path of a registered .txp; its application is staged instead of the entry's own (the entry still brings the bitstream and the address map). The
-// patch's SHA-256 is part of the stamp's identity.
+// patch (T271): the path of a .txp; its application is staged instead of the entry's own (the entry still brings the bitstream and the address map). The SHA-256 of the
+// patch's application (from its manifest) is part of the stamp's identity; a copy checks the patch's application against it (a .txp is offered from its folder unregistered too).
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0);
 
 // T297 D5: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and has to hand over from here. The same patch as legacy_stage got.

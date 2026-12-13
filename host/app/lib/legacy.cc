@@ -95,9 +95,6 @@ static Scratch locate_file(FlashVol &fv, const FatGeo &geo, const char *name, ui
     return SC_OK;
 }
 
-// Replaces the flash file with the RAM copy (nothing is compared before, nothing read back after; T297 D14): deleted first (its clusters are free again), then ONE run of clusters is reserved for it
-// (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
-// then it is written over the reserved clusters.
 static void stamp_remove(void);
 // T290 review S1: the fast-start record points at the bitstream copy and the application file; it is cleared before the first flash write of a stage
 // (a power cut in between must not leave a record over changed files). Cleared once per stage, only when something is about to be written.
@@ -109,6 +106,9 @@ static void fast_drop(void)
         legacy_fast_clear();
     }
 }
+// Replaces the flash file with the RAM copy (nothing is compared before, nothing read back after; T297 D14): deleted first (its clusters are free again), then ONE run of clusters is reserved for it
+// (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
+// then it is written over the reserved clusters.
 static bool write_file(const FatGeo &geo, const char *name, const char *path, bool drop_stamp, const uint8_t *bit, uint32_t len, const char *msg, const char **why, core_progress_t cb, void *ctx)
 {
     static char no_run[192];
@@ -341,6 +341,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
     g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
+    p->verify = verify;                              // legacy_restage_app checks the application only when the file was never hashed
     uint32_t t0 = core_cycles();
     if (!core_icap_present()) {
         *why = "no ICAP loader in this bitstream (ID byte is not 0x7A)";
@@ -432,7 +433,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             p->app_addr = fnd.app_addr;
             p->ms_check = ms_since(t1);
             printf("[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
-            report(cb, ctx, STEP_VERIFY, 100);
+            report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
             report(cb, ctx, STEP_DECOUPLE, 100);
             report(cb, ctx, STEP_ICAP, 100);
             stage_finish(p, path, t0, fv, geo);
@@ -459,7 +460,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     patched(ci, bit);                                            // after the check, before the write: the copy in RAM is what the flash file holds
     {
         uint32_t t2 = core_cycles();
-        bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, verify ? pti.app_sha : NULL, patch, 40, 60, cb, ctx, why)
+        bool ok = patch ? stage_app(ci, *psrc.s, pti.app_off, app_len, pti.app_sha, patch, 40, 60, cb, ctx, why)   // a .txp is offered from its folder unregistered too: a copy checks it
                         : stage_app(ci, src, ci.app_data, app_len, verify && ci.from_cor ? ci.app_sha : NULL, path, 40, 60, cb, ctx, why);
         if (!ok) {
             return false;
@@ -542,14 +543,14 @@ bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_
             *why = txp_result_str(tr);
             return false;
         }
-        ok = stage_app(ci, ps, pti.app_off, pti.app_size, NULL, patch, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
+        ok = stage_app(ci, ps, pti.app_off, pti.app_size, p->verify ? pti.app_sha : NULL, patch, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     } else {
         FileSource s(path);
         if (!s.ok()) {
             *why = "cannot open the firmware file";
             return false;
         }
-        ok = stage_app(ci, s, ci.app_data, ci.app_len, NULL, path, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
+        ok = stage_app(ci, s, ci.app_data, ci.app_len, p->verify && ci.from_cor ? ci.app_sha : NULL, path, 0, 100, cb, ctx, why, STEP_JUMP, RESTAGE_MSG);
     }
     if (ok) {
         p->app_in_ram = true;

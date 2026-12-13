@@ -231,6 +231,9 @@ bool hc_ecfg_ok(int i);                                  // T223 D4: the entry t
 const char *hc_ebitsha(int i);
 bool hc_bitsha_file(const char *path, char out[65]);
 bool hc_bitsha_now(const char *path, char out[65]);
+// T297 D14: the entry's stored check stands (the file is the one that was hashed when it was added: size, mtime and header unchanged); a start then hashes nothing.
+// False for a null entry, an entry an installer wrote without a check, a changed or missing file: a copy to the flash is checked against the manifest.
+bool hc_entry_hashed(const BootEntry *e);
 void hc_entry_origin(int i, int origin);                 // a large .cor's icon record names who made it (read with the icon)
 bool hc_startable(int i);                                // an entry the lazy reader has not reached yet starts too: the start verifies and refuses by itself
 int hc_in_menu(const char *path);                        // the index of the entry with that path, -1

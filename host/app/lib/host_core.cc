@@ -970,6 +970,12 @@ bool hc_bitsha_file(const char *path, char out[65])
     return cfw_is_name(path) ? bitsha_firmware(path, out) : bitsha_large(path, out);
 }
 
+bool hc_entry_hashed(const BootEntry *e)
+{
+    FileStat st;
+    return e && g_plat.fs && startcheck_firmware(*e, *g_plat.fs, st) == EC_OK;
+}
+
 bool hc_bitsha_now(const char *path, char out[65])
 {
     out[0] = 0;
