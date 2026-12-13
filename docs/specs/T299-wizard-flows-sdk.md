@@ -766,10 +766,13 @@ panel and backdrop stay for the panel pages.
     the content less 16 px before), so `inside()` never trims a panel whose height was laid out for its width. No recorded screen's sizes changed.
   - (6) Core app, the concept's screens (`screens_render`): `co_row` keeps no rows there, so the selection was not avoided. `screens_sel_obj` (`screens.h`)
     gives the drawn object of the selection (its row or button, the library's window row), null on a viewer, a full screen, another selection or a row
-    outside the window; `co_draw` puts its rectangle into `avoid` when no row of the flat list is selected. A full build of such a screen now clears the old
-    focus objects first (`g_obj`: an item the build draws none for kept the old pane's pointer, which the selection code could touch). Known limits on those
+    outside the window; `co_draw` puts its rectangle into `avoid` when no row of the flat list is selected (a full build clears the old focus objects
+    already: `ui_menu_forget_rows` -> `screens_forget`; the extra clear of the first version was dropped, coordinator review). Known limits on those
     screens: the anchors `row:` and `item:` find nothing (`co_row`), and with no rows every label counts as a page line. No core of the tree declares a
-    layout today (`git grep 'layout = "'` finds only `tests/coreapp/golden/desc_cut.toml`), so no recorded screen and no picture shows this path.
+    layout today (`git grep 'layout = "'` finds only `tests/coreapp/golden/desc_cut.toml`), so no recorded screen and no picture shows this path; trx64u's
+    Library tabs do (`layout = "library"`, T192.3), so the path is live where trx64u builds this core app.
+  - Review of the speed-up (coordinator, 2026-12-13): the labels of a call live on the heap only while `tour_place` runs (no static room of 6 KiB, T294
+    §3); a failed allocation weighs no label. `CoverLab`/`CoverLabs` have internal linkage; the sort's visits are counted in a local.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as

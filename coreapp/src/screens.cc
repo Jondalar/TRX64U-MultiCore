@@ -1964,7 +1964,6 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
     }
     ui_menu_forget_rows();                                        // the old rows and mine are gone with the pane
     memset(g_robj, 0, sizeof(g_robj));
-    memset(g_obj, 0, sizeof(g_obj));                              // an item this build draws no focus object for keeps none of the old pane's
     lv_obj_t *c = trx_shell(scr, info, route, m.area(), ui_shell_tab(m));
     char name[24];
     ui_name(m.layout(), name, sizeof(name));

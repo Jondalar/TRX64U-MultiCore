@@ -540,28 +540,27 @@ static bool own_label(const TRect &l, const TRect &m)
 // A label as cover_of weighs it, made once per tour_place call (T299 §5: not per candidate): grown by TOUR_LABEL_PAD on every side (a panel that touches
 // text covers it), as its edges; page 1 for a page line; ymax the largest bottom edge of it and of every label before it. The marked element's own labels
 // are not among them: they lie under the mark and never count. Sorted by the top edge, so a panel looks only at the labels whose lines can meet it.
+namespace {
 struct CoverLab {
     int x0, y0, x1, y1, ymax;
     unsigned char page;
 };
+} // namespace
 
-// The labels of one call (the static room holds what the apps pass, 160 at most; more take the heap, and only when that fails the first COVER_LABS count)
-enum { COVER_LABS = 256 };
+namespace {
+// The labels of one call, on the heap only while tour_place runs (T294 §3: nothing big is static; at most 160 labels, 24 bytes each). A failed allocation
+// weighs no label: the panel still keeps clear of every avoid rectangle.
 struct CoverLabs {
     CoverLab *v;
     int n;
-    bool heap;
     CoverLabs(const CoverLabs &) = delete;
     CoverLabs &operator=(const CoverLabs &) = delete;
-    CoverLabs(const TRect *labels, const unsigned char *pg, int nlabels, const TRect &m) : v(0), n(0), heap(false)
+    CoverLabs(const TRect *labels, const unsigned char *pg, int nlabels, const TRect &m) : v(0), n(0)
     {
-        static CoverLab room[COVER_LABS];
-        v = room;
-        if (nlabels > COVER_LABS) {
-            CoverLab *h = (CoverLab *)malloc(sizeof(CoverLab) * (size_t)nlabels);
-            heap = h != 0;
-            v = h ? h : room;
-            nlabels = h ? nlabels : COVER_LABS;
+        unsigned long moves = 0;
+        v = nlabels > 0 ? (CoverLab *)malloc(sizeof(CoverLab) * (size_t)nlabels) : 0;
+        if (!v) {
+            nlabels = 0;
         }
         for (int i = 0; i < nlabels; i++) {
             if (!own_label(labels[i], m)) {
@@ -571,7 +570,7 @@ struct CoverLabs {
                 int j = n++;
                 for (; j > 0 && v[j - 1].y0 > c.y0; j--) {    // inserted by the top edge; every move counts as a visit
                     v[j] = v[j - 1];
-                    tour_place_iters++;
+                    moves++;
                 }
                 v[j] = c;
             }
@@ -579,15 +578,14 @@ struct CoverLabs {
         for (int i = 0; i < n; i++) {
             v[i].ymax = i && v[i - 1].ymax > v[i].y1 ? v[i - 1].ymax : v[i].y1;
         }
-        tour_place_iters += (unsigned long)(nlabels + n);
+        tour_place_iters += moves + (unsigned long)(nlabels + n);
     }
     ~CoverLabs()
     {
-        if (heap) {
-            free(v);
-        }
+        free(v);
     }
 };
+} // namespace
 
 // The label area the panel covers, row text and page lines apart (the sum does not depend on the order of the labels). False as soon as the row text passes
 // lim (a candidate that cannot win).
