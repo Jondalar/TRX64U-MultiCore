@@ -510,6 +510,22 @@ panel and backdrop stay for the panel pages.
       `--stats`; the ue2emu flows (S12, S15, S20-S22); board steps B1, B2.
     - Open: Q11 (who writes `update`).
 
+- **2026-12-13, coordinator** (recorded by the building agent of step 4, as the coordinator's brief says):
+  - S17's rule, applied to the host's names: the deny list also covers `browse.start`, `config.start` and `config.delete` (each starts a machine or costs data, as the
+    intents S17 lists do); `wz_host_app` refuses them as a `wait` or an `allow` (S13).
+  - The mark may lie on the rail and on the key bar: P6 names rail items and key-bar keys as elements a step marks, which wins over the content-area cut of placement
+    rule 1. The panel stays in the content area (`tour_place`: `markarea` is the screen under the header, `content` the panel's).
+  - T294's control `d20_update_shown` is removed: S2 makes `update` due (the direct phase writes `none` and the menu plays the update flow), so a control that
+    asserted that `update` shows nothing contradicts S2.
+- **2026-12-13, building agent, step 4 (continues the hand-over above).**
+  - S24: the ROM tour's facts come from the live ROM list. `wz_rom_text` (`host/app/lib/wizard.cc`) fills `$romcore` (the first core of `cm_rom_list` that misses a
+    ROM file), `$rommissing` (what it misses, `cm_miss_text`, the words of the wizard's ROM page foot: D14) and `$romdir` (its `roms/` folder); `tours/roms.toml`
+    steps 2 and 3 name them. A text with `$romcore` or `$rommissing` while no core misses a ROM is `No core misses a ROM file now.` (S25), `$romdir` alone is then
+    `the core's roms/ folder`. A coach step whose text names `$rom` reads the list when it is entered and was not read yet (a tour played by itself, P12).
+    Measured: `test_wizard: PASS (0 failed)`, `T299 S24 ROM tour step 2: Core misses a ROM file. Missing: C128 system ROM image: boot0.rom, c128.rom,
+    c128-system.rom or c128_system.rom.`, `T299 S24 ROM tour step 3: Copy the file into /SD/cores/c128/roms/ on the card ...`.
+  - Fix: the `test_wizard` block of `tests/hostapp/run.sh` lacked `-I app/video` since `wizard.cc` includes `host_core.h` (step 2); added.
+
 ## §6 Open questions (Alex)
 
 One question per line; each has its options. UX proposal marked where there is one. Nothing is decided.

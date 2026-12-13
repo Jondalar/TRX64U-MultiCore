@@ -71,4 +71,12 @@ int wz_cores(CmFs &fs, WzCore *out, int max, int *found);
 // "/<medium>/cores/<file>"
 void wz_core_path(const WzCore &c, char *out, int cap);
 
+// ---- T299 S24: a coach step's text with the facts of the live ROM list -------------------------------------------------------------------------
+// The first core of the list (cm_rom_list) that misses a ROM file, -1 when none does.
+int wz_rom_first_missing(const CmRomList &rl);
+// `in` with $romcore (that core's name, else its file), $rommissing (what it misses, cm_miss_text within 120 characters) and $romdir (its roms/ folder,
+// "/SD/cores/c128/roms/") filled in. A text that names $romcore or $rommissing while no core misses a ROM is "No core misses a ROM file now." (S25); $romdir alone
+// is then "the core's roms/ folder". Text without a placeholder is copied.
+void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap);
+
 #endif

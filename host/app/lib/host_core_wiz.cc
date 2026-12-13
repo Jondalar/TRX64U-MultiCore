@@ -314,6 +314,9 @@ void enter(void)
 {
     g_hint = false;
     if (g_sub >= 0) {                                           // a coach step: its view comes up (again, after LEFT)
+        if (coach_up() && strstr(tstep().text, "$rom") && !g_roms_read) {
+            read_roms();                                        // S24: the step names facts of the live ROM list (a tour played by itself has not read it yet)
+        }
         if (coach_up() && tstep().go[0] && g_env.go) {
             char nm[CM_PATH + 16];
             expand(tstep().go, nm, sizeof(nm));
@@ -861,7 +864,9 @@ static void coach_view(HcWizView *v)
     } else {
         snprintf(v->title, sizeof(v->title), "Setup %d/%d - %s", g_pos + 1, g_nshow, t.title);
     }
-    v->text = t.text;
+    static char text[TOUR_LINES * (TOUR_LINE + 1) + CM_MISS + CM_PATH];
+    wz_rom_text(t.text, g_m->roms, text, sizeof(text));         // S24: $romcore, $rommissing, $romdir from cm_rom_list, not from the TOML
+    v->text = text;
     snprintf(v->tpos, sizeof(v->tpos), "%d/%d", g_sub + 1, tour_n());
     expand(t.anchor, v->anchor, sizeof(v->anchor));
     const int vctx = hc_ui_view_ctx();

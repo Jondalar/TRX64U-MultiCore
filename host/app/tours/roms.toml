@@ -1,4 +1,5 @@
 # T299 P9: the tour of the ROMs, on F8 > Cores and ROMs. One file per tour (D13): a copy in /Flash/trx/tours/roms.toml replaces it.
+# S24: $romcore, $rommissing and $romdir are the first core that misses a ROM file, what it misses and its roms/ folder, from the live ROM list (wizard.h wz_rom_text).
 
 title = "ROMs"
 
@@ -12,13 +13,16 @@ text = ["Each line is a core: the ROM files it needs and has, its saves, and aft
 type = "mark"
 goto = "set.cores_open"
 anchor = "row:$missing"
-text = ["This core misses a ROM. The names after missing are the files it looks for; any one of them works."]
+text = [
+  "$romcore misses a ROM file. Missing: $rommissing.",
+  "The names after missing are the files it looks for; any one of them works.",
+]
 
 [[step]]
 type = "mark"
 goto = "set.cores_open"
 text = [
-  "Copy the file into the core's roms/ folder on the card, by FTP or with a card reader.",
+  "Copy the file into $romdir on the card, by FTP or with a card reader.",
   "VICE's file names work for every Commodore core. No ROM comes with the firmware.",
 ]
 

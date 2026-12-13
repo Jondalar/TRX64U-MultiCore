@@ -301,6 +301,24 @@ int main(int argc, char **argv)
         if (c) cm_miss_text(c->missing, foot, sizeof(foot), 0);
         CHECK(c && strstr(foot, "C128 system ROM image: boot0.rom, c128.rom") != 0);
         if (c) printf("c128 missing: %s\n", foot);
+        // T299 S24: the ROM tour's text names the first core that misses a ROM, what it misses and its folder - from this list, not from the TOML
+        WzFlow tf;
+        CHECK(wz_tour_builtin("roms", &tf) && tf.n >= 3);
+        char tx[TOUR_LINES * (TOUR_LINE + 1) + CM_MISS + CM_PATH];
+        const int fm = wz_rom_first_missing(rl);
+        CHECK(fm >= 0 && !strcmp(rl.core[fm].file, "c128.cor"));
+        wz_rom_text(tf.step[1].text, rl, tx, sizeof(tx));
+        CHECK(strstr(tx, "Core misses a ROM file") && strstr(tx, "boot0.rom") && !strstr(tx, "$rom"));
+        printf("T299 S24 ROM tour step 2: %s\n", tx);
+        wz_rom_text(tf.step[2].text, rl, tx, sizeof(tx));
+        CHECK(strstr(tx, "/SD/cores/c128/roms/") && strstr(tx, "VICE's file names"));
+        printf("T299 S24 ROM tour step 3: %s\n", tx);
+        static CmRomList none;                                      // S25: no core misses a ROM: the step says so, the folder is the core's own
+        none.n = 0;
+        wz_rom_text(tf.step[1].text, none, tx, sizeof(tx));
+        CHECK_STR(tx, "No core misses a ROM file now.");
+        wz_rom_text(tf.step[2].text, none, tx, sizeof(tx));
+        CHECK(strstr(tx, "the core's roms/ folder"));
     } else {
         printf("SKIP the record part: no record file given\n");
     }

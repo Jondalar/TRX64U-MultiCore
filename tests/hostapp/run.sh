@@ -602,7 +602,7 @@ cc_block test_coremaint t_test_coremaint
 # flow is host/app/wizardFlow.toml
 t_test_wizard() {
   python3 "$ROOT/tools/gen_wizflow.py" --check || return 1
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
     "$HB/corefolder.cc" "$HB/cfgfile.cc" "$HB/tour.cc" "$H/hostdecl.cc" "${CMX[@]}" 2>&1
   "$T/test_wizard" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin"
 }

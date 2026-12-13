@@ -463,3 +463,50 @@ void wz_core_path(const WzCore &c, char *out, int cap)
 {
     snprintf(out, cap, "/%s/cores/%s", c.medium, c.file);
 }
+
+// ---- T299 S24: the ROM tour's facts come from the live ROM list ------------------------------------------------------------------------------
+int wz_rom_first_missing(const CmRomList &rl)
+{
+    for (int i = 0; i < rl.n; i++) {
+        if (rl.core[i].need > rl.core[i].have) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
+{
+    const int fm = wz_rom_first_missing(rl);
+    if (fm < 0 && (strstr(in, "$romcore") || strstr(in, "$rommissing"))) {
+        snprintf(out, cap, "No core misses a ROM file now.");                 // S25: nothing to name, nothing to mark
+        return;
+    }
+    char name[56] = "", miss[CM_MISS + 16] = "", dir[CM_PATH] = "the core's roms/ folder";
+    if (fm >= 0) {
+        const CmRomCore &c = rl.core[fm];
+        snprintf(name, sizeof(name), "%s", c.name[0] ? c.name : c.file);
+        cm_miss_text(c.missing, miss, sizeof(miss), 120);
+        char base[56];
+        snprintf(base, sizeof(base), "%s", c.file);
+        const size_t bl = strlen(base);
+        if (bl > 4) {
+            base[bl - 4] = 0;                                                 // "c128.cor" -> "c128": the folder beside the .cor
+        }
+        snprintf(dir, sizeof(dir), "/%s/cores/%s/roms/", c.medium, base);
+    }
+    int o = 0;
+    for (const char *p = in; *p && o < cap - 1;) {
+        const char *with = !strncmp(p, "$romcore", 8) ? name : !strncmp(p, "$rommissing", 11) ? miss : !strncmp(p, "$romdir", 7) ? dir : 0;
+        if (with) {
+            o += snprintf(out + o, cap - o, "%s", with);
+            p += with == name ? 8 : with == miss ? 11 : 7;
+            if (o >= cap) {
+                o = cap - 1;
+            }
+            continue;
+        }
+        out[o++] = *p++;
+    }
+    out[o] = 0;
+}
