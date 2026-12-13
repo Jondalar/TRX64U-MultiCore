@@ -93,6 +93,8 @@ emulator pictures before it goes to a person.
   extend T294 for 0.3.2 or take them into T299 for 0.3.3? Alex: "0.3.3 with T299".
 - **D10 (Alex, 2026-12-13, sprint refinement, translated): the whole spec in 0.3.3, P1-P12.** Asked: all of it, or P1-P4 now and the onboarding (P5-P12) as a
   spec of its own for 0.3.5. Alex: "All of it. I hate this splitting." The UX agent's design for P5-P12 is the plan, with D4-D9; Q7-Q10 are asked one at a time.
+- **D11 (Alex, 2026-12-13, Q7, translated): "The wizard should take no cores into the menu at all."** P5 keeps showing the boot menu and setting the auto core;
+  taking cores into the menu (D3's "number of cores / take cores into the menu") is out, and so is the step type `menu` of P8. The menu tour may still show F3.
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -453,7 +455,7 @@ One question per line; each has its options. UX proposal marked where there is o
   action); (c) one row each in F8 for the tours.
 - **Q6** (answered: D9) "Creating folders": (a) the core folders of T240 only (explained and made by the folder step, as T294); (b) also a `New folder` key in the File Browser (a product
   feature, own spec); (c) both.
-- **Q7** Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
+- **Q7** (answered: D11, no) Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
   cores the person marks. What if more than 32 cores are found?
 - **Q8** When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
 - **Q9** Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
