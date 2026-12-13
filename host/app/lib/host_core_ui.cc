@@ -288,7 +288,7 @@ void hc_ui_settings_change(int kind, int dir)
             hc_ui_note("Core program: host.cfg could not be written", HCT_BAD);
             break;
         }
-        hc_ui_note(flash ? "Core program: Flash - the program goes into the flash too" : "Core program: SD card - only the bitstream goes into the flash", HCT_HOST);
+        hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
         break;
     }
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)

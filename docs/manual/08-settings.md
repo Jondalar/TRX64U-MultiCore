@@ -27,7 +27,7 @@ The host applies every change at once. The note shows the result in the place of
 | Row | Values | Default | Effect |
 |---|---|---|---|
 | `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
-| `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - only the bitstream goes into the flash` or `Core program: Flash - the program goes into the flash too` | `SD card` | 8.2.6 |
+| `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `SD card` | 8.2.6 |
 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |

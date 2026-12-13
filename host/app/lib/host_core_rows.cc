@@ -946,8 +946,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_COREAPP:
         name = hc_set_name(SK_COREAPP);
         snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "SD card");
-        help = hs_app_flash() ? "Flash: a large core's program goes into the flash too (its first start takes longer) and every start goes through a power cycle. The original Commodore firmware always starts this way."
-                              : "SD card: the first start of a large core writes only its bitstream to the flash; its program is read from the SD card at every start. The original Commodore firmware always starts from the flash.";
+        help = hs_app_flash() ? "Flash: the program is copied to the flash too, so the first start of a core takes longer. Every later start, also Last at power-on, is a fast start from the flash. Stock firmware always does this."
+                              : "SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.";
         break;
     case SK_HDMI: {
         name = hc_set_name(SK_HDMI);
