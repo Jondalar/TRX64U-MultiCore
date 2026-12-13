@@ -105,11 +105,12 @@ ux-review. The menu simulator cannot show this page: its rig sets no `cfg_path`,
   `<-`, the C64's left-arrow key that the core app takes as ESC: lists and pages too ("<- BACK" instead of "ESC BACK"), as picks and questions already do
   ("<- CANCEL", "RETURN yes  <- no"). One wording pass over every foot and key hint of the core app (SDK base, every core gets it; no core name in code). The host
   menu is not part of it.
+- **D5 (Alex, 2026-12-13, translated: "Raise the limit"; the question named 64 as the example):** `CONFIGS_MAX` goes from 16 (T198 D11) to 64, for
+  loading and saving alike; the save refusal names the new number. Every list that holds a core's configs (the core app's pick, the boot menu's config
+  overlay of the host) takes the same limit. With 40 configs the pick is longer than its window in every mode, so the render case proves the scrolling.
 
 ## §4 Out
 
-- More than 16 configs: the list keeps 16 (T198 D11) and the pick does not say that more files are in the folder. A higher limit or a "n more" line is a decision
-  of Alex's; not part of this fix.
 - Home's own rows (reset, drives, configs) still have no window in `ui_home`; the Amiga 1200's are guarded by its render case `a1200_menu` (the last row inside the
   panel at 480p and at the full canvas). Not changed here.
 
