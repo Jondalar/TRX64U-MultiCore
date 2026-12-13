@@ -96,6 +96,8 @@ emulator pictures before it goes to a person.
 - **D11 (Alex, 2026-12-13, Q7, translated): "The wizard should take no cores into the menu at all." Then: "The wizard should explain how it is done! So how one
   takes a core into the menu. Lead through the screens."** The wizard adds no core by itself (the step type `menu` of P8 is out). The menu tour (P8) leads the
   person through the real screens - F3, the core in the list, A - with coach marks (P6) and do-it steps (P7); the person's own A takes the core in (D5).
+- **D12 (Alex, 2026-12-13, Q8: "C"):** a core's own tour (P3) plays by itself at the core's first start (no settings file yet) and from a row of the core's
+  menu, as the host does with its flow (D8).
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -458,7 +460,7 @@ One question per line; each has its options. UX proposal marked where there is o
   feature, own spec); (c) both.
 - **Q7** (answered: D11: the tour leads the person through F3 and A; the wizard adds none) Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
   cores the person marks. What if more than 32 cores are found?
-- **Q8** When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
+- **Q8** (answered: D12, both) When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
 - **Q9** Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
   wizard's file lists them.
 - **Q10** Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
