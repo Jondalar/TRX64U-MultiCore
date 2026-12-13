@@ -24,7 +24,10 @@
 # Per-suite cache, the mechanism of ci/sims.sh: a suite has a key over the content of exactly the files it reads (below), the
 # compiler's version line and the driver number. A PASS leaves a marker $CI_APPTESTS_OK/<suite>.<key>; a suite whose key has a
 # marker is "cached PASS" and is not run again. -f (or CI_APPTESTS_FORCE=1) ignores the markers. A failing suite writes none.
-# JOBS: controls at a time (default: cores - 2).
+# T300 D3, D4: the test suites (hostapp, coreapp groups, loader, uicore) run side by side, each with its output in a file that is printed whole when the
+# suite ends; the first red suite stops the others and the run is red at once. Render and emulator suites follow, one at a time.
+# JOBS (default: cores - 2): controls at a time, shared out between the suites that run side by side; the compiler wrapper compiles JOBS at a time.
+# T300 D2: on Linux with ccache the suites compile through tests/ccwrap.sh (a build line of several sources: each source once per run, through ccache).
 # Inside a suite that has to run, every test program and every negative control is a unit of its own (T100 D13, D14; tests/ctlcache.sh): its key is
 # its id, the compiler's dependency list of its build and its run arguments, its manifest is what its run opened (recorded, tests/readlog.c); a
 # unit whose key was seen passing with everything it read unchanged is "cached PASS" / "cached (fails as it must)" and is neither built nor
@@ -165,19 +168,29 @@ if [ -n "$emu_pass" ]; then
 fi
 
 # ---- the plan: which suites the diff touches, which have a recorded PASS for exactly this content
-will=() skip=() fails=()
+will=() skip=() fails=() need_cc=""
+kdir="$(mktemp -d)"; t_keys=$SECONDS
 for s in "${suites[@]}"; do
   specs="$(suite_specs "$s")" || { echo "=== apptests: unknown suite $s" >&2; exit 2; }
   # shellcheck disable=SC2086
   nt="$( { git diff --name-only "$base" -- $specs; git ls-files -o --exclude-standard -- $specs; } 2>/dev/null | sort -u | wc -l | tr -d ' ')"
-  key="$(suite_key "$s")" || { echo "=== $s: no key" >&2; fails+=("$s"); continue; }
+  printf -v "nt_${s//:/_}" %s "$nt"
+  if [ -n "${scoped:-}" ] && [ "$nt" = 0 ]; then continue; fi   # branch scope, nothing of it touched: no key needed
+  suite_key "$s" > "$kdir/${s//:/_}" 2> "$kdir/${s//:/_}.err" &   # T300: the keys side by side (each normalises every file of its suite, ci/code_hash.py)
+done
+wait
+for s in "${suites[@]}"; do
+  v="nt_${s//:/_}"; nt="${!v}"
+  if [ -n "${scoped:-}" ] && [ "$nt" = 0 ]; then skip+=("$s"); continue; fi   # branch scope: nothing of it touched, integration's cache stands
+  key="$(cat "$kdir/${s//:/_}" 2>/dev/null)"
+  [ -n "$key" ] || { cat "$kdir/${s//:/_}.err" >&2; echo "=== $s: no key" >&2; fails+=("$s"); continue; }
   printf -v "skey_${s//:/_}" %s "$key"
   k="$(kind_of "$s")"
-  if [ -n "${scoped:-}" ] && [ "$nt" = 0 ]; then skip+=("$s"); continue; fi   # branch scope: nothing of it touched, integration's cache stands
   if [ "$k" = render ]; then will+=("${s}[$nt files; units decide]"); continue; fi
-  if [ -z "$force" ] && [ -n "$cache_on" ] && { [ -f "$ok_dir/$s.$key" ] || { [ "$tier" = fast ] && [ -f "$ok_dir/fast-$s.$key" ]; }; }; then skip+=("$s"); else will+=("${s}[$nt files]"); fi
+  if [ -z "$force" ] && [ -n "$cache_on" ] && { [ -f "$ok_dir/$s.$key" ] || { [ "$tier" = fast ] && [ -f "$ok_dir/fast-$s.$key" ]; }; }; then skip+=("$s"); else will+=("${s}[$nt files]"); [ "$k" != test ] || need_cc=1; fi
 done
-echo "=== apptests plan (tier $tier, base ${base:0:8}): will run: ${will[*]:-nothing}, skipped: ${skip[*]:-nothing} (inputs unchanged, PASS recorded)"
+rm -rf "$kdir"
+echo "=== apptests plan (tier $tier, base ${base:0:8}): will run: ${will[*]:-nothing}, skipped: ${skip[*]:-nothing} (inputs unchanged, PASS recorded); keys in $((SECONDS - t_keys))s, ${SECONDS}s since the start"
 [ ${#fails[@]} -eq 0 ] || { echo "=== apptests FAILED: ${fails[*]}" >&2; exit 1; }
 
 run_one() {   # run_one suite : returns the suite's status
@@ -238,6 +251,75 @@ run_one() {   # run_one suite : returns the suite's status
     echo "=== apptests $s: FAIL after $((SECONDS - t0))s" >&2; return 1
   fi
 }
-for s in "${suites[@]}"; do run_one "$s" || fails+=("$s"); done
-[ ${#fails[@]} -eq 0 ] || { echo "=== apptests FAILED: ${fails[*]}" >&2; exit 1; }
-echo "=== apptests ok (tier $tier)"
+
+# ---- T300 D2: the compiler wrapper (tests/ccwrap.sh), on Linux with ccache, when a test suite builds. Its copies live outside the tree (the read recorder
+# never lists them). CCACHE_DIR: the run's own in CI (the workflow sets it), /ccache in tools/dev.sh, else a temp directory; never in the tree (under the
+# recorder ccache's own files would become reads of the units).
+jobs_all="${JOBS:-$(( $(nproc 2>/dev/null || echo 3) - 2 ))}"
+case "$jobs_all" in ''|*[!0-9]*) jobs_all=1 ;; esac
+[ "$jobs_all" -ge 1 ] || jobs_all=1
+pdir="$(mktemp -d)"; trap 'rm -rf "$pdir" ${CCW_BIN:+"$CCW_BIN"}' EXIT
+ccw=""
+if [ -n "$need_cc" ] && [ -z "$plan" ] && [ "$(uname -s)" = Linux ] && command -v ccache >/dev/null; then
+  if [ -z "${CCACHE_DIR:-}" ]; then
+    if [ -d /ccache ] && [ -w /ccache ]; then CCACHE_DIR=/ccache; else CCACHE_DIR="${TMPDIR:-/tmp}/apptests-ccache"; fi
+  fi
+  case "$CCACHE_DIR/" in "$ROOT"/*) echo "=== apptests: CCACHE_DIR $CCACHE_DIR is in the tree; a temp directory instead"; CCACHE_DIR="${TMPDIR:-/tmp}/apptests-ccache" ;; esac
+  export CCACHE_DIR; mkdir -p "$CCACHE_DIR"
+  CCW_BIN="$(mktemp -d "${TMPDIR:-/tmp}/ccwrap.XXXXXX")"
+  CCW_CXX="$(command -v c++)"; CCW_CC="$(command -v cc)"; CCW_CCACHE="$(command -v ccache)"; CCW_JOBS="${CCW_JOBS:-$jobs_all}"
+  export CCW_BIN CCW_CXX CCW_CC CCW_CCACHE CCW_JOBS
+  cp tests/ccwrap.sh "$CCW_BIN/c++"; cp tests/ccwrap.sh "$CCW_BIN/cc"; chmod +x "$CCW_BIN/c++" "$CCW_BIN/cc"
+  tests/ccwrap_selftest.sh || { echo "=== apptests FAILED: tests/ccwrap_selftest.sh" >&2; exit 1; }
+  export PATH="$CCW_BIN:$PATH"
+  "$CCW_CCACHE" --print-stats > "$pdir/ccs0" 2>/dev/null || true
+  ccw=1
+fi
+ccw_stats() {   # one line: what ccache did during this run (tools/dev.sh shares /ccache: runs beside this one count too)
+  [ -n "$ccw" ] && [ -s "$pdir/ccs0" ] || return 0
+  "$CCW_CCACHE" --print-stats > "$pdir/ccs1" 2>/dev/null || return 0
+  awk 'NR == FNR { a[$1] = $2; next } { d[$1] = $2 - a[$1] }
+       END { printf "=== apptests: ccache in this run: direct hits %d, preprocessed hits %d, misses %d (%s)\n", d["direct_cache_hit"], d["preprocessed_cache_hit"], d["cache_miss"], ENVIRON["CCACHE_DIR"] }' "$pdir/ccs0" "$pdir/ccs1"
+}
+# the headers of tests/hostgen.sh are written here once, before the suites start side by side: no suite rewrites them while a unit of another reads them
+# shellcheck disable=SC1091
+[ -z "$need_cc" ] || { ( source tests/hostgen.sh ) > /dev/null 2>&1 || true; }
+
+# ---- T300 D3, D4: the test suites side by side, then the render and emulator suites one at a time; the first red suite ends the run at once
+par=() seq=()
+for s in "${suites[@]}"; do if [ "$(kind_of "$s")" = test ]; then par+=("$s"); else seq+=("$s"); fi; done
+tree_of() { local p c; for p in "$@"; do echo "$p"; for c in $(pgrep -P "$p" 2>/dev/null); do tree_of "$c"; done; done; }
+red_stop() {   # red_stop SUITE : stop the suites still running (their process groups and every process under them), exit red
+  local i all="" names=()
+  for i in "${!pids[@]}"; do [ -f "$pdir/$i.rc" ] || { names+=("${par[$i]}"); all="$all $(tree_of "${pids[$i]}")"; }; done
+  for i in "${!pids[@]}"; do [ -f "$pdir/$i.rc" ] || kill -TERM -- "-${pids[$i]}" 2>/dev/null; done
+  # shellcheck disable=SC2086
+  [ -z "${all// /}" ] || kill -TERM $all 2>/dev/null
+  echo "=== apptests: $1 is red after $((SECONDS - t_par))s; stopped: ${names[*]:-nothing}" >&2
+  ccw_stats
+  echo "=== apptests FAILED: $1" >&2; exit 1
+}
+t_par=$SECONDS pids=()
+if [ ${#par[@]} -gt 0 ]; then
+  share=$(( (jobs_all + ${#par[@]} - 1) / ${#par[@]} ))
+  echo "=== apptests: ${#par[@]} suites side by side (${par[*]}): controls $share at a time each${ccw:+, compiles $CCW_JOBS at a time through ccache}"
+  for i in "${!par[@]}"; do
+    set -m   # its own process group: red_stop stops a suite whole
+    ( set +m; export JOBS="$share"; run_one "${par[$i]}" < /dev/null > "$pdir/$i.log" 2>&1; echo $? > "$pdir/$i.rc.tmp"; mv "$pdir/$i.rc.tmp" "$pdir/$i.rc" ) &
+    pids+=("$!")
+    set +m
+  done
+  left=${#par[@]} shown=()
+  while [ "$left" -gt 0 ]; do
+    for i in "${!par[@]}"; do
+      [ -z "${shown[$i]:-}" ] && [ -f "$pdir/$i.rc" ] || continue
+      shown[$i]=1; left=$((left - 1))
+      cat "$pdir/$i.log"
+      [ "$(cat "$pdir/$i.rc")" = 0 ] || red_stop "${par[$i]}"
+    done
+    [ "$left" -eq 0 ] || sleep 0.5
+  done
+fi
+for s in ${seq[@]+"${seq[@]}"}; do run_one "$s" || { ccw_stats; echo "=== apptests FAILED: $s" >&2; exit 1; }; done
+ccw_stats
+echo "=== apptests ok (tier $tier) in $((SECONDS - t_par))s"

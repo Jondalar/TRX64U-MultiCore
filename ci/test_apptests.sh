@@ -95,6 +95,22 @@ echo "$o" | grep -q "stub coreapp ran" && fail "a suite with a fast marker ran a
 o="$(run coreapp)"; echo "$o" | grep -q "stub coreapp ran" || fail "control: the integration tier took a fast marker for a PASS: $o"
 echo "ok   fast marker: served in the fast tier only (control: integration still runs)"
 
+# (2e) T300 D3, D4: the test suites run side by side (two 3 s suites take about 3 s, not 6), and the first red suite stops the others at once (a suite that
+# writes a heartbeat forever is stopped: its file grows no more) while its own output is printed
+printf '#!/bin/sh\nsleep 3; echo stub hostapp ran\n' > "$R/tests/hostapp/run.sh"; printf '#!/bin/sh\nsleep 3; echo stub coreapp ran\n' > "$R/tests/coreapp/run.sh"
+o="$(run -f hostapp coreapp)"; el="$(echo "$o" | sed -n 's/^=== apptests ok (tier [a-z]*) in \([0-9]*\)s$/\1/p')"
+echo "$o" | grep -q "stub hostapp ran" && echo "$o" | grep -q "stub coreapp ran" || fail "side by side: a suite's output is missing: $o"
+[ -n "$el" ] && [ "$el" -le 5 ] || fail "side by side: two 3 s suites took ${el:-?} s (one after the other: 6 s): $o"
+export HB="$W/heartbeat"; : > "$HB"
+printf '#!/bin/sh\nwhile :; do echo x >> "$HB"; sleep 0.2; done\n' > "$R/tests/hostapp/run.sh"; printf '#!/bin/sh\nsleep 1; echo stub loader red; exit 1\n' > "$R/tests/loader/run.sh"
+if o="$(run -f hostapp loader)"; then fail "first red: the run passed: $o"; fi
+er="$(echo "$o" | sed -n 's/^=== apptests: loader is red after \([0-9]*\)s; stopped: hostapp$/\1/p')"
+echo "$o" | grep -q "stub loader red" || fail "first red: the red suite's output is missing: $o"
+[ -n "$er" ] && [ "$er" -le 3 ] || fail "first red: no line says loader was red within 3 s and hostapp was stopped: $o"
+n1="$(wc -l < "$HB")"; sleep 1; [ "$(wc -l < "$HB")" = "$n1" ] || fail "first red: the stopped suite still runs (its heartbeat grows)"
+echo "ok   side by side: two 3 s suites in ${el} s; the red suite (1 s) ended the run after ${er} s and stopped the other"
+G checkout -q tests/hostapp/run.sh tests/coreapp/run.sh tests/loader/run.sh
+
 # (2b) the one fundamental list (T174 D2.6): ci/fundamental.txt escalates the tier of a feature branch; no second list in the script
 grep -qE '^fundamental=\([a-z]' "$SRC/ci/apptests.sh" && fail "ci/apptests.sh has its own fundamental list again"
 G add -A; G commit -q --allow-empty -m before_fund
