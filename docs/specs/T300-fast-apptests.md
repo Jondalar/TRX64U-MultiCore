@@ -3,6 +3,7 @@
 **Status:** PROPOSED (2026-12-13, Alex). Being built on branch `t300-fast-apptests`.
 **Repo:** TRX64U-MultiCore. Parts: CI (`ci/apptests.sh`, `.github/workflows/apptests.yml`, `matrix.yml`), the test harness (`tests/ctlcache.sh`, a compiler wrapper)
 and the dev loop (`tools/dev.sh test`).
+**Issue:** [#340](https://github.com/Jondalar/TRX64U-MultiCore/issues/340) (0.3.3)
 **Number:** T300 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-13, about 02:30 (translated): "Why does this happen all the time? Code can be checked deterministically ... Why does no small script
 check: what did I change, did I adapt the right tests?"; "it takes quite long too, doesn't it?"; "Then rebuild it, please." Before that, the same night: "run as

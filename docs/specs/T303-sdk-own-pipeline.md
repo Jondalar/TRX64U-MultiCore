@@ -3,6 +3,7 @@
 **Status:** PROPOSED (2026-12-13, Alex). Design open; to be asked one question at a time.
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/matrix.yml` jobs "SDK (A)" and "SDK release (T261)", `ci/dispatch.py`, the SDK lane), the builds repository's
 SDK pre-releases; the example repository's pin (T279.1 D19).
+**Issue:** [#342](https://github.com/Jondalar/TRX64U-MultiCore/issues/342) (0.3.3)
 **Number:** T303 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-13, deciding GameBoy audit A42 (T279.1 D19), translated: "A, and I think we need a pipeline of its own for the SDK, so that it is decoupled
 from the general release."

@@ -2,6 +2,7 @@
 
 **Status:** PROPOSED (2026-12-13, Alex). To be built right after release 0.3.2.
 **Repo:** TRX64U-MultiCore — CI (`ci/lib.sh` mono_key, core_key and their specs, `ci/keys.sh`, `ci/key_alias.sh`), the key tests (`ci/test_keys.sh`).
+**Issue:** [#341](https://github.com/Jondalar/TRX64U-MultiCore/issues/341) (0.3.3)
 **Number:** T302 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-13, after the branch run of #338 rebuilt three large cores whose gateware had not changed (translated): "Why does the builder build the
 cores again? They are built, aren't they?"; "it should go out of the key for the cores"; "please then IMMEDIATELY after".
