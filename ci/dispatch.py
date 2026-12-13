@@ -23,7 +23,11 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       menu lane's emulator test runs), and sdk, host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
+      T300 D6: tree (git rev-parse HEAD^{tree}) and tested_by (a run id, or empty). A run that would test asks GitHub for the artifact green-tree-<tree> (env GH_TOKEN,
+      GITHUB_REPOSITORY, GITHUB_API_URL; the matrix job green leaves it when lint, the key tests and the apptests were green on that tree): found, the run takes that
+      result - lint_groups [], apptests false, tested_by the run id, and the summary names that run; not found (or no token, an API error) = everything as before
 """
+import http.client
 import json
 import os
 import subprocess
@@ -53,13 +57,53 @@ def sim_owners(plan, tier):
     return sorted(O.sim_benches(plan, tier)) if tier > 0 else []
 
 
+GREEN = "green-tree-"      # T300 D6: the artifact of a run whose lint, key tests and apptests were green, by its tree (matrix.yml job green)
+
+
+def tree_of():
+    """the tree of the checked-out commit (the head of a pull request, else the pushed commit: the dispatch job's checkout); empty when git cannot say"""
+    r = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD^{tree}"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def gh_get():
+    """GitHub's API below /repos/<repo>/ (ci/base_cor.py api), or None without a token or a repository"""
+    token, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    if not token or not repo:
+        return None
+    import base_cor as BC
+    root = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    return lambda path: BC.api("%s/repos/%s/%s" % (root, repo, path), token)
+
+
+def green_run(get, tree):
+    """T300 D6: (run, "") - the run of this repository that left the artifact green-tree-<tree> (any branch, push or pull request: the repository's artifacts by
+    name, not the actions cache, which a run restores only from its own branch or main) - or (None, why). A marker counts only when GitHub's own record of its run
+    has this tree (head_commit.tree_id): a run cannot stand for a tree it did not check out. Never raises: an API error is (None, the error)."""
+    if not tree:
+        return None, "the tree of HEAD is unknown"
+    try:
+        arts = get("actions/artifacts?name=%s%s&per_page=20" % (GREEN, tree)).get("artifacts", [])
+        for a in sorted(arts, key=lambda a: a.get("created_at", ""), reverse=True):
+            rid = (a.get("workflow_run") or {}).get("id")
+            if a.get("expired") or a.get("name") != GREEN + tree or not rid:
+                continue
+            run = get("actions/runs/%d" % rid)
+            if (run.get("head_commit") or {}).get("tree_id") == tree:
+                return run, ""
+        return None, "no run left %s%s" % (GREEN, tree[:12])
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as e:
+        return None, "the artifacts of GitHub could not be read (%s)" % e
+
+
 ON, OFF = "\U0001F7E2", "\u26AA"      # T239.5 D23: green = changed / runs, white = unchanged / not in this run
 
 
-def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False, vonly=False):
-    """T239.5 D23: tables 1 (what changed) and 2 (where this run goes) of the run's summary; the summary job adds table 3 (the result)."""
+def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False, vonly=False, green=None):
+    """T239.5 D23: tables 1 (what changed) and 2 (where this run goes) of the run's summary; the summary job adds table 3 (the result).
+    green (T300 D6): the run whose lint, key tests and apptests this run takes - its lint cells and the tree checks' test cell are white, a line names the run."""
     mark = lambda b: ON if b else OFF
-    lint_on = tests                      # T293: lint stays on a version-only push; the tests do not
+    lint_on = tests and not green        # T293: lint stays on a version-only push; the tests do not. T300 D6: no lint on a tree tested green
     tests = tests and not vonly
     apps = plan.get("apps") or {}
     named = set(plan.get("dfx", [])) | set(plan.get("large", []))
@@ -93,7 +137,7 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
             "| lane | lint | tests | build | bitstream | emulator | package |", "|---|---|---|---|---|---|---|"]
     t = lambda b: mark(b and tests)
     lint = lambda b: mark(b and lint_on)     # T293: lint runs on a version-only push, the tests do not
-    out.append("| tree checks, key tests | %s | %s | | | | |" % (lint(not docs), t(not docs)))
+    out.append("| tree checks, key tests | %s | %s | | | | |" % (lint(not docs), t(not docs and not green)))
     out.append("| SDK | %s | %s | %s | | %s | %s |" % (lint(sdk), t(sdk), mark(sdk), t(sdk), mark(sdk)))
     out.append("| host menu | %s | %s | %s | | %s | %s |" % (lint(host), t(host), mark(host), t(host), mark(host)))
     out.append("| host gateware | | %s | | %s | | |" % (t(host_bits and "host" in owners), mark(host_bits)))
@@ -109,6 +153,10 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
         out.append("| benches of %s | | %s | | | | |" % (" ".join(sims), t(True)))
     if promote:
         out += ["", "Nothing is built on this run: the package of another run is taken over and stamped (T276, the job promote)."]
+    if green:
+        out += ["", "T300 D6: lint, the key tests and the apptests do not run: this tree (%s) was tested green by run [%d](%s) (%s of %s, commit %s). The lanes' "
+                "own test steps run as before." % ((green.get("head_commit") or {}).get("tree_id", "")[:12], green["id"], green.get("html_url", ""),
+                                                   green.get("event", "?"), green.get("head_branch", "?"), (green.get("head_sha") or "")[:8])]
     src = (plan.get("base") or {}).get("source") or ""
     if vonly and promote:
         pass
@@ -134,7 +182,8 @@ def touched(plan, lanes):
     return run, bool(run or apps.get("core") or host), host        # T239.6: the host lane links its SDK build from the SDK lane's package
 
 
-def main(argv):
+def main(argv, get=None):
+    """get: GitHub's API below /repos/<repo>/ (T300 D6; default gh_get(): GH_TOKEN, GITHUB_REPOSITORY)"""
     o = {"--tier": None, "--update": "no", "--promote": "no"}
     rest = list(argv[1:])
     while rest:
@@ -180,7 +229,17 @@ def main(argv):
         targets = ["host"] + targets
     owners = [] if docs or vonly else sim_owners(plan, tier)
     from_base = [c for c, _ in lanes if package and c not in cores]
-    out = {"from_base": from_base, "cores": cores, "lint_groups": [] if docs else ["tree", "sdk", "host"] + ["core:" + c for c in cores] + (["rtlchk"] if plan.get("rtlchk") else []),
+    # T300 D6: a test result belongs to the tree. A run that would lint and test asks for a green run of the same tree; found, it runs neither lint, nor the key tests,
+    # nor the apptests (a push to main or a v* tag tests nothing anyway, T239.1 D51; a version-only push no test, T293)
+    tests_on = os.environ.get("CI_TESTS", "true") != "false"
+    tree, green = tree_of(), None
+    if not docs and not vonly and tests_on:
+        get = get if get is not None else gh_get()
+        green, why = green_run(get, tree) if get else (None, "no token or repository")
+        print("dispatch: T300 D6: " + ("the tree %s was tested green by run %d (%s): lint, the key tests and the apptests do not run" % (tree[:12], green["id"], green.get("head_branch", "?"))
+                                       if green else "%s: lint, the key tests and the apptests run" % why), file=sys.stderr)
+    out = {"from_base": from_base, "cores": cores,
+           "lint_groups": [] if docs or green else ["tree", "sdk", "host"] + ["core:" + c for c in cores] + (["rtlchk"] if plan.get("rtlchk") else []),
            "lane_targets": targets, "cor_legs": cor_legs, "order_targets": [] if docs else O.order_cors(plan, True), "sim_owners": owners}
     for k, v in out.items():
         print("%s=%s" % (k, json.dumps(v, separators=(",", ":"))))
@@ -188,14 +247,15 @@ def main(argv):
     print("host_emu_core=%s" % O.HOST_EMU_CORE)
     print("promote=%s" % ("true" if promote else "false"))
     print("run_tests=%s" % ("false" if vonly else "true"))
+    print("tree=%s" % tree)
+    print("tested_by=%s" % (green["id"] if green else ""))
     for k, v in (("sdk", sdk), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
-                 ("apptests", not docs and not vonly and O.wants_apptests(plan))):
+                 ("apptests", not docs and not vonly and not green and O.wants_apptests(plan))):
         print("%s=%s" % (k, "true" if v else "false"))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as fh:
-            fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs,
-                              os.environ.get("CI_TESTS", "true") != "false", promote, vonly) + "\n")
+            fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests_on, promote, vonly, green) + "\n")
     return 0
 
 
