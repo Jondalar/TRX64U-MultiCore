@@ -195,6 +195,10 @@ item and the nits, each fixed.**
 | host render bench | `T305 F8 rows 480p     box 18 high, border 1, label 18 high at box rows 0..17: 0 of 28 labels outside their box, 0 under the frame` (720p, 1080p, 1024x768, 576p: box 20, rows 2..19; 800x600: box 25, rows 4..21), `render bench: 2962 checks, 0 failed`, `test render_main: PASS 11s` |
 | lint | `check_d24` exit 0, `gen_base_ui --check`: current, `check_todo: ok` |
 
+- **Fourth review (coordinator, 2026-12-13), the deferred power op and the label rule of 2308479c2: no bug.** Accepted as they are: an application session
+  opened in the ~10 ms between RETURN and the next quiet pass delays the op until it closes; a repeated RETURN can show the question again before the op
+  runs; the unit's "menu left" case drops through `open()`, not `leave()` alone; an op node with `off=` still replaces the base row.
+
 ## §6 Open questions
 
 - None of T305's own. The foot's word for ESC is decided (T307 D4, §5) and is built by its own pass.
