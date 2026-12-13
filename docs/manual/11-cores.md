@@ -107,8 +107,8 @@ The USB driver has one key map (the US layout): the key labelled **+** on a Germ
 tour plays, and the settings file is written, so the next start shows no tour. F8 > `Support` > `Menu tour` plays it again; the row is there only in a
 core that has a tour. A small panel lies over the page with the title of the tour, the position (`2/8`) and the text; a frame marks the element the
 step talks about (a row, a tab, an area of the rail, the title, the status line). An element that is not on the page now is not marked; the panel
-stands in the middle and says `(not on this page now)`. The page under the panel is live: in a step that waits for a key, that key acts for real.
-The footer names the keys of the step, for example `UP/DOWN select    RIGHT change    RETURN skip    LEFT back    <- ends`.
+stands in the middle with the step's own text. The page under the panel is live: in a step that waits for a key, that key acts for real.
+The footer names the keys of the step, each with its word, for example `UP/DOWN select    F3 Library    2 Video tab    RETURN skip    LEFT back    <- ends`.
 
 | Key | Action |
 |---|---|
@@ -120,7 +120,7 @@ The footer names the keys of the step, for example `UP/DOWN select    RIGHT chan
 | Any other key | Nothing; the panel says which key to press |
 
 A tour can wait for no key that starts an action, the machine or a file. A file that cannot be played (too long, a step type the core does not play)
-plays nothing; the status line says why. The file format is in the SDK (`api.md` 9.9).
+plays nothing; the status line says why. The file format is in the SDK: `api.md`, section "A core's own tour".
 
 ## 11.2 TRX64 (C64)
 

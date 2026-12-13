@@ -62,10 +62,10 @@ coordinator brief 2026-12-12) or a named board step. A tour is judged with the `
 | S4 | P3 | The reader, the step list, the coach state machine and the anchor grammar are one module under `coreapp/src` (`tour.h`, no LVGL, no FreeRTOS) that the host and the core app link. A core plays a tour from a file of its own (D13) at its first start (no settings file yet) and from a row of its menu (D12), over its live menu; no per-core code | `test_tour` run in both unit runners (`tests/hostapp/run.sh`, `tests/coreapp/run.sh`: the same cases pass); core app unit `test_coretour` (the tour file found beside the `.cor` and in its `.cor`, played at the first start, not at the second, opened from the row); `check_d24` rc 0; board step B2 |
 | S5 | P4 | One set of step types, defined once in `tour.h`: `info`, `picture`, `folders`, `roms`, `tour` (plays a tour file as one step), `mark`, `do`. An app names the types it plays (the host: all; the core app: `info`, `mark`, `do`); a flow with a type the app does not play is refused with its line and the app's built-in flow runs, as T294 does for an unknown type | `test_tour` (the type table; the host set takes a `roms` step, the core app set refuses it with `line N: type "roms" is not a step here (info, mark, do)`) |
 | S10 | P6 | A mark is a 3 px frame around the rectangle of the live element, grown by 3 px and cut to the content area; it covers nothing of the element's text (R2) | menusim pictures, one per anchor kind (`nav`, `key`, `row`, `part`, `item`, `status`, `title`, §3); unit `test_coach` (placement function over rectangles: the frame's inner rectangle is the element's) |
-| S11 | P6 | The panel never covers the mark, the status line, the key bar or the header chips, at any anchor of S10 (R2); of the free sides it takes the one that covers the fewest labels | unit `test_coach` over the rectangles of the 3 modes (for each anchor: panel rectangle does not meet the mark, the status line, the bar, the chips); menusim pictures of the wireframes of §3 |
+| S11 | P6 | The panel never covers the mark, the status line, the key bar or the header chips, at any anchor of S10 (R2), and stays 12 px inside the content area; it goes beside the mark only where it covers no label, else to the free place (the middle of the largest empty band, a corner) that covers the least label area; a connector never crosses a line of text (coordinator, 2026-12-13, review) | unit `test_coach` over the rectangles of the 3 modes (for each anchor: panel rectangle does not meet the mark, the status line, the bar, the chips) and over the real screens of every coach step (`tests/coreapp/tour_layouts.inc`, recorded by the menu simulator); menusim pictures of the wireframes of §3 |
 | S12 | P6 | The mark follows the element at 480p, 720p and 1080p (R7) and when the list scrolls or the view is built again; the panel keeps to the content area at 480p | menusim pictures of the same step at `--mode 480p`, `720p`, `1080p` (each opened); unit: the anchor is resolved again at each wizard revision; ue2emu picture at 1080p and 480p where the emulator offers the mode (say so when it does not) |
 | S13 | P6 | A flow file with an anchor, a `wait` or a `goto` the host does not know (or may not use, S17) is not refused: the step runs as a plain panel without the mark, page text and key bar say nothing odd, the console prints `[host] wizardFlow.toml line N: <why>; the step runs without it` | `test_wizard` (parser: unknown anchor kind, unknown name, a name on the deny list; the step list is the same length); menusim picture of the unmarked panel |
-| S14 | P6 | An anchor that is known but not on the screen now (a row past the window, `part:config` on a core without configs, a boot menu with no row): the step runs unmarked, the panel is centred in the content area, the foot of the panel says `(not on this page now)` | menusim pictures with the empty menu (`_wiz` without entries) and a 1-row menu; unit for the resolver's `false` |
+| S14 | P6 | An anchor that is known but not on the screen now (a row past the window, `part:config` on a core without configs, a boot menu with no row): the step runs unmarked, the panel is centred in the content area and shows the step's own text, which carries the empty case (`Where no row has a C, no core has a config yet.`); no marker of the player's (coordinator, 2026-12-13, review) | menusim pictures with the empty menu (`_wiz` without entries) and a 1-row menu; unit for the resolver's `false` |
 | S15 | P7 | A `do` step that waits for `entry.default` (A on F5): the real key makes the entry the auto entry, the step goes on by itself, the next step marks the row that now carries `auto` | `test_tour` (the coach key table: the waited intent ends the step); `test_coretour` (the waited F8 acts for real, the step goes on by itself); menusim key walk over the host's coach: the waited key goes on (picture) (coordinator, 2026-12-13: no host unit through `hc_ui_input`) |
 | S16 | P7 | A step that waits can always be left and skipped: RETURN skips it (no action), LEFT goes back, ESC ends the wizard; a key that is not the waited one does nothing and the panel says which key to press | `test_tour` (each key in a wait step: RETURN next, LEFT back, ESC end, a waited and a passed key, any other key the hint); `test_coretour` (a key the step does not take: the hint, nothing moves; LEFT back; RETURN skips); menusim key walk over the host's coach with a wrong key (picture of the hint) |
 | S17 | P7 | A real action that costs data or starts a machine can never be waited for or passed through: `entry.start`, `entry.remove`, `browse.delete`, `browse.format`, `browse.update`, `browse.restore`, `browse.convert`, `cores.delete` and every `web.*`; RETURN in a coach step goes on and does not start the core | `test_wizard` (a `wait` naming each denied intent degrades as in S13); `test_tour` (RETURN in a coach step is the tour's next, never the view's); `test_coretour` (RETURN on a `mark` step goes on, the view stays) |
@@ -617,6 +617,100 @@ panel and backdrop stay for the panel pages.
 
   - Open after this step: S30 (object count, menusim `--stats`); the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V
     build (the updater's `update_trx.cc` too); S24 marks the whole line, not only its `missing` part.
+
+- **2026-12-13, coordinator, review** (recorded by the building agent of step 6, as the coordinator's brief says): the code review and the UX review (FAIL) of
+  step 5, with the coordinator's decisions, and what the spec still missed.
+  - Code: (1) bug: `hc_ui_wiz_go` built `browse:<folder>` with `%.*s`, which the board's `small_printf` does not have; build it by hand, and no other `%.*s` or
+    `%*` in the branch's board code. (2) The core app's first start was "stat failed" for any error, and the tour's first start wrote an empty settings file
+    over a real one a failed stat had not seen: one function that `run.cc` and `test_coretour` both call; only "no such file" counts; asked again right before
+    the save, which is skipped when the file is there now. (3) `tour_key`: after `apply` the tour may be gone (`R_CLOSE`): return before the step is read.
+    (4) Nits: a failing `tour_start` still spends the first start (the save of 2); `TourView` title and hint `TOUR_LINE + 1`; a too-long `wait`/`allow` name is
+    told (S13); stale comments (`cfgfile.h`: the compare is in `run_hostcfg.sh`; `menuctl.h` `tour_rev_`; `wizard.cc`: the first broken file is named;
+    `tests/updater/fatwrite.py`: `cfgfile.cc cfgfile_section`).
+  - UX: (5) R2: the panel's place gets free-space candidates (the content's corners, the middle of the largest empty band), scored by the label area it
+    covers; a place beside the mark only when it covers no label; the panel 8-16 px inside the content, never flush on the rail; no connector through another
+    key or row, none when mark and panel touch; the unit checks panel against labels over the real layouts. (6) R10/R6: a `do` step's key bar names the waited
+    key with a verb, built from the key only, never `RETURN change`: `F5 open`, `2 Video tab`, `F3 Library`. (7) R6: the step of S14 stays, the marker
+    `(not on this page now)` is never shown: the panel shows the step's own text, and a flow text that can meet an empty page carries the empty case (the boot
+    menu's step 2: no core has a config yet; the ROM tour's step when no core misses a ROM). (8) S24: frame only the missing part of the Cores and ROMs line
+    (`part:missing`); the shared ROM text says `Missing: one Kickstart .rom file.` (the wizard's ROM page too). (9) R6: no hard newline inside a sentence in the
+    flow and tour files, one idea per paragraph on the welcome page. (10) D15's result page keeps `Boot menu, cores and settings were not touched.` and adds
+    `The next start shows what is new.`; the update flow's Done page with nothing changed says `Nothing changed.`, not an empty list under its heading. An undo
+    of what a tour's keys did is not built: the Done page's list is the spec's answer (D5). (11) R8: the coach is not drawn again (no layout pass, no label
+    walk, no resolve) while the step, its hint, the page and the selection are unchanged, in the core app and in the host. The core app's other feet still say
+    ESC: T307 D4's own pass after this merge, not here.
+  - Still missing: (12) S30, the object count and menusim `--stats`, with their numbers here.
+- **2026-12-13, building agent, step 6** (the review above; branch `t299-wizard-part2`, not pushed).
+  - (1) `hc_ui_wiz_go` copies `browse:<folder>` byte by byte; a grep of the branch's diff for `%.*s` and `%*` in `.cc`, `.h`, `.c`, `.inc` finds nothing else.
+  - (2) `coretour_first_start` (`coreapp/src/coretour.cc`, declared in `coretour.h`, base 4.1 still unreleased: `sdk_api.py update`): the settings file
+    (`ctx_settings_path`) is not there and a folder of its path can be listed (the rule of `folderhd_fold.cc host_absent`: CoreFs has no error codes); a medium
+    that answers nothing is no first start. `run.cc` asks it before the settings are read; `MenuCtl::pump` asks it again right before the first start's save
+    and writes nothing when the file is there now. (4) The save follows a failing `tour_start` too (a broken tour file is named once, not at every start).
+  - (3) `tour_key` returns after `apply` when the key ended the tour (`R_CLOSE` closes the menu).
+  - (4) `menuctl.h` includes `tour.h`: `TourView::title` and `hint` are `TOUR_LINE + 1`. `take_names` warns for a name longer than 47 characters and for a
+    seventh name (S13). The comments named in the review are fixed; `menuctl.h` now says what `tour_rev()` is: it moves only when the panel's content moves (the
+    step, the hint), and `ui.cc` uses it for (11).
+  - (5) `tour_place` (`coreapp/src/tour.cc`, both apps): the panel stays `TOUR_INSET` (12 px) inside the content; beside the mark (below, right, above, left)
+    only where it covers no label (labels grown by `TOUR_LABEL_PAD`, 4 px); else the free place among the middle of the largest empty band across the content
+    (at the mark's column) and along it (at the mark's line) and the four corners between the bands to avoid, the least covered label area winning, ties the
+    place nearest the mark (`TOUR_SIDE_FREE`, no connector); the connector is drawn only across a gap where mark and panel face each other and no line (or column)
+    of text lies in it. `TourPlace::cover` holds the area. The menu simulator writes every placement with `--tour-layouts FILE` (`coreapp/src/tour_log.h`, a
+    pointer that is null on the board; not an SDK header); `tests/coreapp/tour_layouts.inc` holds the 58 different coach screens of the pictures below (host
+    480p, 720p, 1080p; core app 480p, 720p, 1080p), and `test_tour` places the panel again over each.
+  - (6) Host: `coach_key_words` (`host_core_wiz.cc`): a view of the rail is `<key> open`, an intent whose view segment names its key alone keeps the view's
+    words (`A auto`, `A add`), else `<key> change` (`set.*`); a waited key the coach takes itself (RETURN, LEFT, ESC) is left out, so `set.activate` and
+    `set.dec` never show. Core app: `area:<n>` is `F<n> <area name>`, `tab:<n>` is `<n> <tab name> tab` (the core's own names from its tree).
+  - (7) Neither app prints a marker. The texts: menu tour step 2 `Where no row has a C, no core has a config yet.`, step 4 `When every core is in the boot menu
+    already, RETURN goes on.`, step 7 `Where no row has it, no core is the auto core yet.`; ROM tour step 2 is `No core misses a ROM file now.` when none does
+    (S25), step 3 `A ROM file goes into $romdir ...`; folder tour step 1 `The setup's folder page makes the folders a core lacks.`.
+  - (8) `part:missing` (`host_anchor`, `co_resolve` in `hostui.cc`): the cell of the first Cores and ROMs line that says `missing`, framed to its words;
+    `tours/roms.toml` step 2 uses it. `cm_miss_text` writes a ROM set's row as `one <role> <ext> file`.
+  - (9) `wizardFlow.toml` (welcome: four paragraphs; System Mode: a sentence per line), `updateFlow.toml`, `tours/menu.toml`, `tours/folders.toml` and the demo
+    tour `tools/menusim/tours/c128.toml`: one sentence or more per line, never a line break inside one.
+  - (10) `up_result_page_ok` (`host_core_flow.cc`) and the golden lines of `tests/hostapp/golden/hostjobs_update.txt`; `info_rows`: a last page with no row
+    of what changed says `Nothing changed.`; manual 9.3.7.
+  - (11) Core app: `ui_tour_sync` keeps the key (tour revision, `g_page_gen`, overlay generation, selection, first row, area, tab, canvas) and draws only when it
+    moved; `g_page_gen` moves with every write of the page (a build, a row, the selection, the title, the position, the status line). Host: the wizard's
+    redraw asks the root that is up (`co_root` in a coach step, `wz_root` else): before, a coach step hid `wz_root` and so drew the coach at every pass; the
+    coach's foot is set before the resolve, which measures a `key:` anchor in it.
+  - (12) S30, measured with `menusim --stats` (core app, the C128 demo tour, 720p; `objs_all`, new in the KEY line: every object of the screen, shown or
+    hidden): a wrong key in a `do` step flushes 39697 px with 12 objects in that area (the panel and its labels); the same key again flushes 0 px (R8: nothing
+    drawn); DOWN let through flushes 50568 px (two rows, the strips, the panel); the waited RIGHT 37152 px (the next step). Resident: 96 objects on Home after
+    the tour against 84 without one, 12 = the overlay container (made on first use) and the coach's 11 (root, 4 strips, connector, panel, title, position,
+    text, hint), built once; the host's coach is the same 11 (`hostui.cc` BSTEP). `pages_lint: 10 overlay panels, all page changes through TrxPage`.
+  - Also fixed: the render bench went red with T299 (`render bench: 2720 checks, 6 failed` at `4d84a9a9b`, 0 at the base `abc534664`): the rig's
+    `hs_wizard_mark_update` made the running rig's next `hostui_test_init` a first start, so the update flow took the keys of T271's config page; the rig now
+    counts the mark (`tests/hostapp/host_rig.h`).
+  - Docs: manual 3.2.9 (no marker, the panel's place, the keys' words, `part:missing`), 9.3.7, 11.1.18; `app/sdkpkg/api.md` 9.9.4, 9.9.7, 9.9.8, 9.9.8.1.
+  - Measured (each once): `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 48 checks, 0 failed` with `T299 S19 core do step: UP/DOWN select
+    F8 System    RETURN skip    LEFT back    <- ends` and `T299 D12: medium gone: no first start; a settings file there before the tour's save: kept`;
+    `test_tour: PASS (0 failed)` in both runners with `S10/S11 real screens: 58 coach steps placed, the panel clear of the mark, the status line, the key bar
+    and the chips and 12 px inside the content; 30 cover no label, the most label area covered is 37230 px (host t299-10-rtour3_480p)` (a step without an
+    anchor: centred, S14) and `S13 line 4: wait: a name of 54 characters is longer than 47`; `test_wizard: PASS (0 failed)` with `T299 S24 ROM tour step 3: A
+    ROM file goes into /SD/cores/c128/roms/ on the card, by FTP or with a card reader.`; `run_hostcfg: ok` (`79 checks, 0 failed`); `TEST_TIER=fast
+    run_hostjobs.sh`: `test_hostjobs ok (0 failed)`; `tests/hostapp/render/run.sh`: `render bench: 2720 checks, 0 failed`; `check_d24` rc 0; `sdk_api.py check`:
+    `sdk api ok: base API 4.1 (not released, its lock follows the headers), 32 public headers, hash e962f76551d8`; `check_api_doc: ok: 448 symbols documented`;
+    `check_todo: ok`.
+  - Pictures (menusim, in the session's scratch folder `t299/`, overwritten; `shoot.sh`, `shoot_core.sh`, `shoot_s25.sh`, `stats.sh` there): host `t299-01`
+    ... `t299-32` at 720p and 480p, `t299-40`/`41` at 1080p, 720p, 480p, `t299-50`/`51`, `t299-60` (S25); core app `core-01` ... `core-10` at 480p, 720p,
+    1080p. Not reviewed by the building agent (for the UX reviewer).
+
+    | # | Evidence (step 6) |
+    |---|---|
+    | S3 | `t299-32-update3` (`Nothing changed.` under the Done heading); `test_hostjobs` with the new result line in its golden file |
+    | S4 | `test_coretour` (the D12 line: a medium that does not answer, a file there before the save) |
+    | S10, S11 | `test_tour` (the real screens line); pictures `t299-03` ... `t299-23`, `core-01` ... `core-09` |
+    | S12 | the same steps at 480p, 720p, 1080p (`t299-40`, `t299-41`, `core-*`) |
+    | S13 | `test_tour` (the too-long name) |
+    | S14 | `t299-13-mtour2-config` (centred, the step's own text, no marker), `t299-60-s25-rtour2` |
+    | S16, S19 | `t299-14-mtour3-f3` (`F3 open    RETURN skip ...`), `t299-21-mtour8-boot` (`RIGHT change`, no `RETURN change`), `core-02` (`F5 C128`), `core-04` (`2 Video tab`); `test_coretour` (the S19 line) |
+    | S24 | `t299-09-rtour2` (only `missing Kickstart` framed; `Missing: one Kickstart .rom file.`); `test_wizard` (the S24 lines) |
+    | S25 | `t299-60-s25-rtour1` ... `4` |
+    | S29 | `core-01` ... `core-10` (the demo tour, one sentence per line) |
+    | S30 | the figures of (12) |
+    | S31 | `t299-01-welcome` (four paragraphs, no line break inside a sentence) |
+
+  - Open after this step: the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V build (the updater's `update_trx.cc` too).
 
 ## §6 Open questions (Alex)
 

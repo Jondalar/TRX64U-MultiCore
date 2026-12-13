@@ -3453,6 +3453,20 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         return false;
     }
     if (!strcmp(kind, "part")) {                               // a part of the selected row of the boot menu or the Edit menu
+        if (!strcmp(name, "missing")) {                        // S24: on Cores and ROMs, the cell of the first line that names what it misses (the ROM tour's $romcore)
+            for (int i = 0; i < n && i < 24; i++) {
+                for (int k = 0; co_cmi[i] >= 0 && k < 3; k++) {
+                    lv_obj_t *c = cm_cell[co_cmi[i]][k];
+                    if (strstr(lv_label_get_text(c), "missing") && co_rect(c, out)) {
+                        lv_point_t ts;                         // the cell runs to the page's edge: the mark frames its words
+                        lv_text_get_size(&ts, lv_label_get_text(c), lv_obj_get_style_text_font(c, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                        out->w = ts.x + 2 < out->w ? ts.x + 2 : out->w;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
         if ((nv.view != V_MENU && nv.view != V_EDIT) || sel < 0) {
             return false;
         }
@@ -3549,7 +3563,6 @@ static void co_apply(const HcWizView *v, const CoLay &L)
     set_txt(co_hint, L.foot);
     set_col(co_hint, v->hint ? tone_col(HCT_WARN) : C_MUTED);
     set_hidden(co_hint, !L.foot[0]);
-    set_foot(foot_label, v->keys);                                      // S19: the keys that work in this step
 }
 
 static void co_draw(const HcWizView *v)
@@ -3566,16 +3579,10 @@ static void co_draw(const HcWizView *v)
     lv_text_get_size(&ts, title, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&ps, v->tpos, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&xs, v->text, F_SMALL, 0, 0, inner, LV_TEXT_FLAG_NONE);
-    const char *foot = v->hint ? v->hint_text : (v->anchor[0] ? "" : "");
-    char notnow[48] = "";
+    const char *foot = v->hint ? v->hint_text : "";                   // S16; S14: an anchor not on the page centres the panel, its text carries the empty case
+    set_foot(foot_label, v->keys);                                      // S19: the keys that work in this step - before the resolve, which measures a key: anchor in this bar
     TRect el = { 0, 0, 0, 0 };
     const bool found = co_resolve(v->anchor, v->keys, &el);
-    if (v->anchor[0] && !found) {
-        snprintf(notnow, sizeof(notnow), "(not on this page now)");     // S14
-    }
-    if (!v->hint && notnow[0]) {
-        foot = notnow;
-    }
     lv_text_get_size(&hs, foot, F_SMALL, 0, 0, inner, LV_TEXT_FLAG_NONE);
     int w = xs.x;
     w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
@@ -4993,7 +5000,8 @@ static void apply_updates(void)
     {                                                         // T294: the setup wizard's panel, from the core's state when it changed (a full redraw put the view's keys back: drawn again)
         static uint32_t wz_shown;
         if (have_ui && hc_wiz_is_open()) {
-            if (wz_shown != hc_wiz_rev() || was_full || (wz_root && lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN))) {
+            lv_obj_t *up = hc_wiz_coach() ? co_root : wz_root;       // T299 R8: a coach step hides the wizard's panel; its own root says whether it is up
+            if (wz_shown != hc_wiz_rev() || was_full || (up && lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN))) {
                 wz_draw();
                 wz_shown = hc_wiz_rev();
             }

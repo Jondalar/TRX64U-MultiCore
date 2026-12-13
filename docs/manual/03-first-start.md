@@ -83,7 +83,7 @@ row, a key of the key bar, an item of the rail, a row of F8). The title is `Setu
 | ROMs | F8 > Cores and ROMs: what a line says, a core that misses a ROM, where the file goes (VICE's names work, 12.1) | - |
 | Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
 
-Keys of a tour step (the key bar names the ones that work):
+Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    ESC ends`, `RIGHT change`):
 
 | Key | Action |
 |---|---|
@@ -94,10 +94,11 @@ Keys of a tour step (the key bar names the ones that work):
 | **UP**, **DOWN** where the step lets them through | Move the cursor of the page |
 | Any other key | Nothing; the panel says which key to press |
 
-An element that is not on the page now (a row out of the window, a core without configs) is not marked; the panel stands in the middle and says
-`(not on this page now)`. Each tour is a file of its own: `/Flash/trx/tours/<name>.toml` (`folders`, `roms`, `menu`) replaces the built-in tour. Its
+An element that is not on the page now (a row out of the window, a core without configs) is not marked; the panel stands in the middle with the
+step's own text, which also says what an empty page means (`Where no row has a C, no core has a config yet.`). The panel keeps clear of the element,
+the status line and the key bar: beside the element when that covers no text, else in the emptiest part of the page. Each tour is a file of its own: `/Flash/trx/tours/<name>.toml` (`folders`, `roms`, `menu`) replaces the built-in tour. Its
 `title` before the first step names it; its steps are `mark` (the panel and the frame, RETURN goes on) and `do` (waits for a key) with `text`, `anchor`
-(the element: `nav:<intent>`, `key:<intent>`, `row:sel`, `row:#<n>`, `row:<name>`, `part:auto|config|state|path`, `item:<row>`, `status`, `title`), `goto`
+(the element: `nav:<intent>`, `key:<intent>`, `row:sel`, `row:#<n>`, `row:<name>`, `part:auto|config|state|path|missing` (`missing`: on F8 > Cores and ROMs, what the first core that misses a ROM names after `missing`), `item:<row>`, `status`, `title`), `goto`
 (the page it needs: `nav.menu` ... `nav.settings`, `set.cores_open`, a row of F8 such as `settings.boot`, `browse:<folder>`), `wait` and `allow` (intent
 names, 4.7) and `hint`. A key that deletes, formats, updates or starts a core can never be waited for or let through; an anchor, `goto` or intent the host
 does not know is left out, the step runs without it and the console names the line.

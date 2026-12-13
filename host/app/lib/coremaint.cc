@@ -252,6 +252,13 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
     out[0] = 0;
     for (int i = 0; i < n && o < cap - 1; i++) {
         o = put_n(out, cap, o, i ? "; " : "", 2);                  // "; " between rows
+        if (r[i].nstored == 1 && r[i].nl > 4 && !strncmp(r[i].names, "one ", 4)) {
+            o = put_n(out, cap, o, "one ", 4);                      // a ROM set (row_name: "one .rom file"): "one Kickstart .rom file", not "Kickstart: one .rom file"
+            o = put_n(out, cap, o, r[i].role, r[i].rl);
+            o = put_n(out, cap, o, " ", 1);
+            o = put_n(out, cap, o, r[i].names + 4, r[i].nl - 4);
+            continue;
+        }
         o = put_n(out, cap, o, r[i].role, r[i].rl);
         o = put_n(out, cap, o, ": ", 2);
         const char *q = r[i].names, *e = r[i].names + r[i].nl;

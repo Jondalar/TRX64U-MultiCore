@@ -19,8 +19,7 @@
 #include "filemgr.h"
 #include "hotkeys.h"
 #include "find.h"
-
-struct TourFlow;
+#include "tour.h"                    // T299: the shared player (TourFlow, TOUR_LINE)
 
 class MenuHost {
 public:
@@ -230,7 +229,8 @@ public:
     Result find_activate();
     // T299 P3, D12: the core's own tour (coretour.h) over its live menu. A key stage of its own (KS_TOUR): RETURN next, LEFT back, <- (ESC) ends (D6); a key the step waits
     // for or passes goes to the view (the intent runs for real, D5), any other key makes the panel say which key works. It opens only where the search could open
-    // (find_can_open: an idle page). ui.cc draws tour_view() when tour_rev() moved.
+    // (find_can_open: an idle page). tour_rev() moves when what the panel shows moves (the step, the hint); ui.cc draws tour_view() again when it, the page or the
+    // selection moved (R8).
     bool tour_have() const { return tour_have_; }                  // the core ships a tour: F8 > Support has the row "Menu tour"
     bool tour_due() const { return tour_due_; }                    // it plays by itself at the next open (run.cc opens the menu for it at the first start)
     void tour_first_start(bool first);                             // run.cc: there was no settings file before this start: the tour plays by itself at the next open
@@ -238,7 +238,7 @@ public:
     void tour_end();
     bool tour_open() const { return tour_ != 0; }
     struct TourView {
-        char title[80], pos[12], keys[160], hint[96];
+        char title[TOUR_LINE + 1], pos[12], keys[160], hint[TOUR_LINE + 1];   // a step's title and hint are one line of TOUR_LINE characters
         const char *text, *anchor;                                 // the step's lines; the element it marks ("" none: a centred panel)
         bool hinting;                                              // a key that does nothing here was pressed: `hint` says which key works (S16)
     };

@@ -548,7 +548,7 @@ void up_result_page_ok(HcPage &pg, int &rl, const UpDone &d, const FwWriteResult
     }
     n++;                                                    // a blank row: the one thing to do stands apart
     rl = n++;
-    snprintf(a, sizeof(a), "Took %u s. Boot menu, cores and settings were not touched.", (unsigned)(ms / 1000));
+    snprintf(a, sizeof(a), "Took %u s. Boot menu, cores and settings were not touched. The next start shows what is new.", (unsigned)(ms / 1000));
     hp_line(&pg, n, HCT_MUTED, a);
     (void)r;
 }

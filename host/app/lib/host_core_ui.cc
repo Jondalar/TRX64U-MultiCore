@@ -1220,7 +1220,11 @@ bool hc_ui_wiz_go(void *, const char *name)
         if (dot && !strcasecmp(dot, ".cor")) {                  // a file: its folder, the cursor on its row ($corefile)
             char dir[200];
             const char *slash = strrchr(name, '/');
-            snprintf(dir, sizeof(dir), "browse:%.*s", slash ? (int)(slash - name - 7) : 0, name + 7);
+            int l = 0;                                          // "browse:<folder>" by hand: the board's printf has no "%.*s" (small_printf)
+            for (const char *p = name; slash && p < slash && l < (int)sizeof(dir) - 1; p++) {
+                dir[l++] = *p;
+            }
+            dir[l] = 0;
             if (!slash || !hc_ui_wiz_go(0, dir)) {
                 return false;
             }

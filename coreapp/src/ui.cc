@@ -318,6 +318,7 @@ static bool g_homelist;
 static uint32_t g_rowh[UI_ROWS_MAX];               // per kept row: what it shows (text, selection, dim), to retext only the ones that moved
 static uint32_t g_shape;                           // the pane's structure: title, status, row count, window size, row kinds
 static uint32_t g_cheap;                           // selection moves served without rebuilding the pane
+static uint32_t g_page_gen;                        // T299 R8: moves whenever the page writes something (a build, a row, the selection, the title, the status line); the coach is drawn again only then
 static uint32_t g_page_seen;                              // T296: the page (+ / -) the window has taken the first of
 static int g_first, g_last_area = -1, g_last_tab = -1;   // the list window, read by list_signature()
 
@@ -529,6 +530,7 @@ static void status_set(const char *st, bool bad)
         int w = trx_text_w(st, t.caption) + 4;
         lv_obj_set_width(g_status, w < room ? (w < 1 ? 1 : w) : room);
         lv_label_set_text(g_status, st);
+        g_page_gen++;
     }
     if (g_status_bad != bad) {
         lv_obj_set_style_text_color(g_status, lv_color_hex(bad ? t.bad : t.muted), 0);
@@ -633,6 +635,7 @@ bool ui_list_probe(UiListProbe *p)
 
 void ui_menu_forget_rows(void)
 {
+    g_page_gen++;
     g_lv_valid = false;
     g_rown = 0;
     g_rowsel = -1;
@@ -827,12 +830,14 @@ static bool listv_inplace(MenuCtl &m)
         }
         trx_row_select(g_lv_row[i], w.first + i == sel);
         g_lv_h[i] = h;
+        g_page_gen++;
     }
     if (g_title) {
         char tb[320];
         const char *ft = title_fit(m.title(), tb, sizeof(tb));
         if (strcmp(lv_label_get_text(g_title), ft)) {
             title_set(g_title, ft);
+            g_page_gen++;
         }
     }
     if (g_pos && w.count < m.rows()) {
@@ -841,6 +846,7 @@ static bool listv_inplace(MenuCtl &m)
         if (strcmp(lv_label_get_text(g_pos), pos)) {
             lv_label_set_text(g_pos, pos);
             lv_obj_set_x(g_pos, trx_content_w() - t.space_lg - trx_text_w(pos, t.caption));
+            g_page_gen++;
         }
     }
     status_set(status_line(m), m.status_bad());
@@ -849,6 +855,7 @@ static bool listv_inplace(MenuCtl &m)
         lv_obj_clean(g_lv_sp);
         listv_panel(g_lv_sp, m, sel, g_lv_sw, g_lv_ch);
         g_lv_ph = ph;
+        g_page_gen++;
     }
     g_lv_sel = sel;
     g_inplace++;
@@ -885,6 +892,7 @@ static void ui_menu_render_page(MenuCtl &m)
 
     // A tab that names a layout is one of the concept's screens (screens.h); the rest of this function is the flat list.
     if (screens_wanted(m) && screens_render(scr, info, route, m)) {
+        g_page_gen++;                                               // a screen of the concept: what it wrote is its own, the coach is drawn again
         if (screens_repage_take()) {                                // T209 D4: the page state flipped on this frame: the foot is made again from it
             ui_shell_info_now(&info, &m);
             screens_render(scr, info, route, m);
@@ -907,6 +915,7 @@ static void ui_menu_render_page(MenuCtl &m)
             }
             g_homesel = sel;
             g_cheap++;
+            g_page_gen++;
         }
         return;
     }
@@ -935,6 +944,7 @@ static void ui_menu_render_page(MenuCtl &m)
         if (ok) {
             g_homesig = home_signature(m);
             g_inplace++;
+            g_page_gen++;
             return;
         }
     }
@@ -957,6 +967,7 @@ static void ui_menu_render_page(MenuCtl &m)
             g_rowh[nw] = ~g_rowh[nw];
             g_rowsel = sel;
             g_cheap++;
+            g_page_gen++;
             return;
         }
         // The window moved (a step past its last row) or a row's text changed: the pane stands, the rows are written again, and
@@ -973,6 +984,7 @@ static void ui_menu_render_page(MenuCtl &m)
                 for (int i = w.count; i < g_rown; i++) {                 // the window is shorter now (a heading never ends it): the rows below it go
                     lv_obj_delete(g_row[i]);
                     g_row[i] = 0;
+                    g_page_gen++;
                 }
                 for (int i = 0; ok && i < w.count; i++) {
                     const bool made = i >= g_rown;
@@ -994,6 +1006,7 @@ static void ui_menu_render_page(MenuCtl &m)
                     } else {
                         ok = trx_row_retext(g_row[i], r, cw);
                     }
+                    g_page_gen++;
                 }
                 g_rown = w.count;
                 if (ok) {
@@ -1002,6 +1015,7 @@ static void ui_menu_render_page(MenuCtl &m)
                         const char *ft = title_fit(m.title(), tb, sizeof(tb));
                         if (strcmp(lv_label_get_text(g_title), ft)) {
                             title_set(g_title, ft);
+                            g_page_gen++;
                         }
                     }
                     if (g_pos && w.count < m.rows()) {
@@ -1010,6 +1024,7 @@ static void ui_menu_render_page(MenuCtl &m)
                         if (strcmp(lv_label_get_text(g_pos), pos)) {
                             lv_label_set_text(g_pos, pos);
                             lv_obj_set_x(g_pos, trx_content_w() - t.space_lg - trx_text_w(pos, t.caption));
+                            g_page_gen++;
                         }
                     }
                     status_set(status_line(m), m.status_bad());
@@ -1143,8 +1158,9 @@ static void ui_find_sync(MenuCtl &m)
 // The host's coach page (host/app/lib/hostui.cc co_draw, co_apply) in the core app's view: no backdrop - a transparent root over the screen in the overlay container,
 // the mark (four strips in the theme's `ok` colour, the colour of the core chip in the top bar: the lists' selection is the accent, R11), the connector and the small
 // panel (the title, the step's position at its right, the text, the hint). One TrxPage on co_root per step; a hint or the mark following the page writes the strips and
-// labels in place (S30). A frame rebuild deletes the container and the objects with it (trx_overlay_gen): they are made again. The anchor is resolved again at every
-// render of the menu, so the mark follows a scroll, a page built again and another canvas (S12); one it cannot find centres the panel (S14, R2).
+// labels in place (S30). A frame rebuild deletes the container and the objects with it (trx_overlay_gen): they are made again. The anchor is resolved again whenever
+// the step, its hint, the page, the selection or the canvas moved (ui_tour_sync, R8), so the mark follows a scroll, a page built again and another canvas (S12);
+// one it cannot find centres the panel with the step's own text (S14, R2).
 #define CO_FRAME 3
 static lv_obj_t *co_root, *co_mk[4], *co_conn, *co_panel, *co_title, *co_pos, *co_text, *co_hint;
 static uint32_t co_gen;
@@ -1307,7 +1323,7 @@ static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
     const int maxw = cw - 16 < 400 ? cw - 16 : 400, inner = maxw - 24;
     TRect el = { 0, 0, 0, 0 };
     const bool found = co_resolve(m, v.anchor, &el);
-    const char *foot = v.hinting ? v.hint : v.anchor[0] && !found ? "(not on this page now)" : "";      // S16, S14
+    const char *foot = v.hinting ? v.hint : "";                         // S16; S14: an anchor not on the page centres the panel, its text carries the empty case
     lv_point_t ts, ps, xs, hs;
     lv_text_get_size(&ts, v.title, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&ps, v.pos, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -1390,14 +1406,31 @@ static void co_apply(const MenuCtl::TourView &v, const CoLay &L)
     co_hidden(co_hint, !foot[0]);
 }
 
-// The coach follows the tour: drawn while one is up, hidden when it ends (the key bar is the menu's, MenuCtl::footer_legend names the step's keys: S19)
+// The coach follows the tour: drawn while one is up, hidden when it ends (the key bar is the menu's, MenuCtl::footer_legend names the step's keys: S19).
+// R8: drawn again only when the step or its hint (tour_rev), the page (g_page_gen), the selection or the place moved; a render that changed none of them
+// measures nothing (no layout pass, no label walk, no resolve).
 static void ui_tour_sync(MenuCtl &m)
 {
+    struct Key {
+        uint32_t rev, page, ovl;
+        int sel, first, area, tab, w, h;
+    };
+    static Key last;
+    static bool drawn;
     MenuCtl::TourView v;
     if (m.tour_view(&v)) {
+        const Key k = { m.tour_rev(), g_page_gen, trx_overlay_gen(), m.selected(), co_first(m), m.area(), m.tab(), SW, SH };
+        if (drawn && co_up() && !lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN) && !memcmp(&k, &last, sizeof(k))) {
+            return;
+        }
         co_draw(m, v);
-    } else if (co_up()) {
-        trx_page_hide(co_root);
+        last = k;
+        drawn = true;
+    } else {
+        drawn = false;
+        if (co_up()) {
+            trx_page_hide(co_root);
+        }
     }
 }
 

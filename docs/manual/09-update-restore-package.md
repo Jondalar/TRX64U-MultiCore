@@ -138,7 +138,7 @@ bar with its percent. The title is `Updating <what>`. The footer reads `No key s
 *Figure 9-5a. The write page. The host app is written (sector 198 of 265); the host is `not needed, unchanged`.*
 
 9.3.7 The result page `Update written` shows `Written and verified: <part>.`, then, when it applies, `Not written again, the flash held it already: <part>.` and (only when the host key changes) the effect on the cores: `<n> partial core(s) need(s) a rebuild for the new host. Large cores are not affected.` or `No core on the media needs a rebuild.` Then it shows the countdown `Restarting in <n> s to start the new version.` (9.2.6) and
-`Took <n> s. Boot menu, cores and settings were not touched.` Before the page shows, the host writes `Wizard=update` into `/Flash/trx/host.cfg`
+`Took <n> s. Boot menu, cores and settings were not touched. The next start shows what is new.` Before the page shows, the host writes `Wizard=update` into `/Flash/trx/host.cfg`
 (3.2.4): the new version plays the update flow once at its first start (3.2.8). When that write fails, the console says
 `[host] update: host.cfg not marked, the next start shows no update tour`; the update itself is complete.
 

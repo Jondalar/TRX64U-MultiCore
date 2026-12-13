@@ -123,3 +123,23 @@ bool coretour_exists(CoreCtx *c)
     free(b);
     return n >= 0;
 }
+
+bool coretour_first_start(CoreCtx *c)
+{
+    const char *sp = c && c->fs ? ctx_settings_path(c) : 0;
+    uint64_t sz = 0;
+    bool d = false;
+    if (!sp || !sp[0] || c->fs->stat(sp, &sz, &d)) {
+        return false;
+    }
+    char par[HANDOVER_PATH_MAX];                                // CoreFs has no error codes: a folder of the path that can be listed says the medium answered
+    snprintf(par, sizeof(par), "%s", sp);
+    for (char *sl = strrchr(par, '/'); sl && sl != par; sl = strrchr(par, '/')) {
+        *sl = 0;
+        FsEntry e[1];
+        if (c->fs->list(par, e, 1) >= 0) {
+            return true;                                        // the file, or a folder above it, is not there: no settings were ever written
+        }
+    }
+    return false;
+}

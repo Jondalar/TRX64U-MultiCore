@@ -28,6 +28,7 @@
 #include "home.h"
 #include "freeze.h"
 #include "menuctl.h"
+#include "coretour.h"
 #include "romfind.h"
 #include "ops_glue.h"
 #include "exec.h"
@@ -682,13 +683,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     usb_hid_set_keyboard_sink(rawkeys_usb_report);       // T141: a core with a rawkeys record gets the USB keyboard as its own key events
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
 
-    bool first_start = false;                         // T299 D12: no settings file before this start: the core's own tour plays by itself
-    {
-        uint64_t sfsz;
-        bool sfdir;
-        const char *sp = ctx_settings_path(&ctx);
-        first_start = sp && sp[0] && !ctx.fs->stat(sp, &sfsz, &sfdir);
-    }
+    const bool first_start = coretour_first_start(&ctx);   // T299 D12: no settings file before this start: the core's own tour plays by itself
     cs_step(0, "Reading the settings");           // step 3: the views are built when the menu opens, none at the first open
     ctx.settings = new Settings(ctx.desc->settings, ctx.desc->nsettings, desc->store, ctx.fs, ctx_settings_path(&ctx), &host_layer);
     bool restore_down = false;                           // T228 R21 (FW components/config.cc:233): RESTORE held at the start = safe mode for the configuration: the defaults, the stored file is not read

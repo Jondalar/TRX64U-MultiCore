@@ -796,6 +796,7 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
         p = e ? e + 1 : p + len;
     }
     if (last) {
+        const int n0 = n;
         for (int i = 0; i < g_nshow && n < rows; i++) {
             const WzStep &st = g_m->flow.step[g_show[i]];
             if (st.type != WZT_PICTURE && st.type != WZT_FOLDERS) {
@@ -814,6 +815,10 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
             snprintf(r.b, sizeof(r.b), "%s", g_m->did[i].what);
             r.tone = HCT_INK;
             r.tone_b = HCT_OK;
+        }
+        if (n == n0 && n < rows) {                              // D15: a flow with nothing that can change (the update's) and no key that did: one line, never an empty list
+            snprintf(v->row[n].a, sizeof(v->row[n].a), "Nothing changed.");
+            v->row[n++].tone = HCT_MUTED;
         }
     }
     v->nrows = n;
@@ -853,8 +858,25 @@ static void pick_view(HcWizView *v, int rows)
     snprintf(v->keys, sizeof(v->keys), "%s/%s choose    %s start    %s ends", k_up, k_dn, k_next, k_end);
 }
 
-// P6, P7, S19: a coach step: the panel's title, text and position, the anchor (expanded), the key bar of the keys that work in it (R10): the waited intent's
-// segment as the view's own bar names it, the passed keys, RETURN next (skip on a do step), LEFT back, ESC ends
+// R6: a waited key with its verb: "F3 open" for a view of the rail, the view's own segment when it names this key alone ("A auto", "A add"), else the key and
+// what the intent does ("RIGHT change": the view's "LEFT/RIGHT change" names LEFT, which is back in a coach step)
+static void coach_key_words(int vctx, int a, const char *key, char *out, int n)
+{
+    const char *nm = hc_act_name(a);
+    char seg[64];
+    const size_t kl = strlen(key);
+    if (!strncmp(nm, "nav.", 4)) {
+        snprintf(out, n, "%s open", key);
+    } else if (hc_seg_text(vctx, a, seg, sizeof(seg)) && !strncmp(seg, key, kl) && seg[kl] == ' ') {
+        snprintf(out, n, "%s", seg);
+    } else {
+        const char *dot = strchr(nm, '.');
+        snprintf(out, n, "%s %s", key, !strncmp(nm, "set.", 4) ? "change" : dot ? dot + 1 : nm);
+    }
+}
+
+// P6, P7, S19: a coach step: the panel's title, text and position, the anchor (expanded), the key bar of the keys that work in it (R10): the passed keys in
+// the view's own words, the waited key with its verb (coach_key_words), RETURN next (skip on a do step), LEFT back, ESC ends
 static void coach_view(HcWizView *v)
 {
     const WzStep &t = tstep();
@@ -889,19 +911,17 @@ static void coach_view(HcWizView *v)
         }
     }
     char wk[16] = "";
-    for (int i = 0; i < t.nwait && o < (int)sizeof(v->keys); i++) {
+    for (int i = 0; i < t.nwait && o < (int)sizeof(v->keys); i++) {   // R6, R10: the waited key and its verb, from the key alone; never a key the coach takes (RETURN, LEFT, ESC)
         const int a = hc_act_by_name(t.wait[i]);
-        if (hc_seg_text(vctx, a, seg, sizeof(seg))) {
-            o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", seg);
-        } else {
-            char kn[16];
-            hc_key_name(vctx, a, kn, sizeof(kn));
-            if (kn[0]) {
-                o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", kn);    // a navigation key has no segment in the view's bar: its key alone
-            }
+        char kn[16], w[48];
+        hc_key_name(vctx, a, kn, sizeof(kn));
+        if (!kn[0] || !strcmp(kn, k_next) || !strcmp(kn, k_back) || !strcmp(kn, k_end)) {
+            continue;                                           // set.activate is RETURN, set.dec LEFT: here they are next and back
         }
+        coach_key_words(vctx, a, kn, w, sizeof(w));
+        o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
         if (!wk[0]) {
-            hc_key_name(vctx, a, wk, sizeof(wk));
+            snprintf(wk, sizeof(wk), "%s", kn);
         }
     }
     if (o < (int)sizeof(v->keys)) {

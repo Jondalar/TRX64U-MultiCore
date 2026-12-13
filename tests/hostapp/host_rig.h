@@ -493,7 +493,10 @@ int g_rig_setup_occ = 1;                                 // T299: the occasion -
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }
 bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
-bool hs_wizard_mark_update(void) { g_rig_setup_due = true; g_rig_setup_occ = 2; return true; }      // T299 D15: the .txu install's mark
+// T299 D15: the .txu install's mark belongs to host.cfg and the next real start; the rig counts it and leaves its own first-start flag alone (a .txu page of the
+// render bench made every later hostui_test_init open the update flow, which took the keys of T271's config page)
+int g_rig_update_marks;
+bool hs_wizard_mark_update(void) { g_rig_update_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {
     if (strcasecmp(section, "Video") || strcasecmp(item, "System")) return false;

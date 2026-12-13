@@ -102,7 +102,7 @@ bool host_anchor(const char *kind, const char *name, char *why, int whylen)
     } else if (!strcmp(kind, "row")) {
         ok = name[0] != 0;                                      // sel, #<n>, $core, $cores or a row's name: the screen finds it or not (S14)
     } else if (!strcmp(kind, "part")) {
-        ok = !strcmp(name, "auto") || !strcmp(name, "config") || !strcmp(name, "state") || !strcmp(name, "path");
+        ok = !strcmp(name, "auto") || !strcmp(name, "config") || !strcmp(name, "state") || !strcmp(name, "path") || !strcmp(name, "missing");
     } else if (!strcmp(kind, "item")) {
         ok = known_item(name);
     } else if (!strcmp(kind, "status") || !strcmp(kind, "title")) {
@@ -210,7 +210,7 @@ int wz_flow_pick(int (*load)(void *ctx, const char *path, char *buf, int cap), v
             *from = FILES[i];
             return WZF_FILE;
         }
-        if (r == TFR_BROKEN || r == TFR_NOMEM) {
+        if ((r == TFR_BROKEN || r == TFR_NOMEM) && !why[0]) {
             const char *slash = strrchr(FILES[i], '/');
             snprintf(why, whylen, "%s %s", slash ? slash + 1 : FILES[i], w);     // the first broken file is named; the next is tried
         }

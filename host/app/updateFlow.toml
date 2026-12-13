@@ -9,8 +9,9 @@ title = "What is new"
 text = [
   "The host was updated. This page and the next show what changes for you.",
   "",
-  "System in F8 is the default System Mode of every core that has no value of its own:",
-  "a host set to NTSC 60 Hz makes the C128 and the C64 with SuperCPU NTSC machines.",
+  "System in F8 is the default System Mode of every core that has no value of its own.",
+  "A host set to NTSC 60 Hz makes the C128 and the C64 with SuperCPU NTSC machines.",
+  "",
   "F8 > Setup now shows the real menu: the core folders, the ROMs and the boot menu.",
 ]
 

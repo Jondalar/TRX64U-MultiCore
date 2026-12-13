@@ -2,6 +2,7 @@
 // a key in a coach step (S16, S17), where the mark and the panel go (S10, S11) over the rectangles of the host's three output modes. Happy path (coordinator
 // brief 2026-12-12). Run by both unit runners (tests/hostapp/run.sh, tests/coreapp/run.sh): the host and the core app link the same module (S4).
 #include "tour.h"
+#include "tour_layouts.inc"                 // T299 S10, S11: the real screens of the coach steps (the menu simulator's --tour-layouts)
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -59,6 +60,9 @@ int main()
         CHECK(tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)) && f.n == 2 && f.step[0].type == TT_MARK && !f.step[0].anchor[0] && !f.step[1].go[0]);
         CHECK(f.nwarn == 3);
         for (int i = 0; i < f.nwarn; i++) printf("S13 line %d: %s\n", f.warn[i].line, f.warn[i].why);
+        t = "[[step]]\ntype = \"do\"\ntitle = \"T\"\nwait = [\"menu.open\", \"menu.a_name_that_is_longer_than_any_intent_name_may_be\"]\n";   // a name too long to keep: told
+        CHECK(tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)) && f.n == 1 && f.step[0].nwait == 1 && f.nwarn == 1 && strstr(f.warn[0].why, "longer than"));
+        printf("S13 line %d: %s\n", f.nwarn ? f.warn[0].line : 0, f.nwarn ? f.warn[0].why : "");
     }
     {   // S28: the grammar, no names
         char k[16];
@@ -121,6 +125,55 @@ int main()
             CHECK(p.side == -1 && p.mark.w == 0 && p.conn.w == 0 && p.panel.x == content.x + (content.w - 380) / 2);
             printf("S10/S11 %s: 7 anchors placed, the panel meets neither the mark, the status line, the key bar nor the chips\n", md.name);
         }
+    }
+    {   // S10, S11, R2 over the real screens: the host's tours (480p, 720p, 1080p) and the core app's demo tour, as the menu simulator recorded what tour_place got.
+        // The panel stays TOUR_INSET inside the content, meets neither the mark nor the status line, the key bar, the chips; beside the mark only where it covers no
+        // label; a connector crosses no label and joins only a mark and a panel that do not touch; the label area it covers is never more than recorded.
+        const int nlay = (int)(sizeof(TOUR_LAYOUTS) / sizeof(TOUR_LAYOUTS[0]));
+        int bad = 0, clear = 0, worst = 0;
+        const char *worst_name = "";
+        for (int li = 0; li < nlay; li++) {
+            const int *d = TOUR_LAYOUTS[li].d;
+            const bool found = d[0] != 0;
+            const TRect elem = { d[1], d[2], d[3], d[4] }, markarea = { d[5], d[6], d[7], d[8] }, content = { d[9], d[10], d[11], d[12] };
+            const int pw = d[13], ph = d[14], rec_cover = d[16], na = d[17];
+            TRect avoid[8], labels[200];
+            for (int i = 0; i < na && i < 8; i++) avoid[i] = { d[18 + 4 * i], d[19 + 4 * i], d[20 + 4 * i], d[21 + 4 * i] };
+            const int *l = d + 18 + 4 * na, nl = l[0] < 200 ? l[0] : 200;
+            for (int i = 0; i < nl; i++) labels[i] = { l[1 + 4 * i], l[2 + 4 * i], l[3 + 4 * i], l[4 + 4 * i] };
+            TourPlace p;
+            tour_place(elem, found, markarea, content, avoid, na, labels, nl, pw, ph, &p);
+            const TRect &q = p.panel;
+            bool ok = q.x >= content.x + TOUR_INSET && q.y >= content.y + TOUR_INSET && q.x + q.w <= content.x + content.w - TOUR_INSET &&
+                      q.y + q.h <= content.y + content.h - TOUR_INSET;
+            if (p.side >= 0) {
+                ok = ok && !trect_meets(q, p.mark);
+                for (int a = 0; a < na; a++) ok = ok && !trect_meets(q, avoid[a]);
+            }
+            ok = ok && (p.side < 0 || p.side == TOUR_SIDE_FREE || p.cover == 0) && p.cover <= rec_cover;
+            if (p.conn.w > 0) {                                     // R2: a connector crosses no line of text (a row) between the mark and the panel
+                ok = ok && p.side >= 0 && p.side < TOUR_SIDE_FREE && !trect_meets(p.mark, q);
+                const bool vert = p.side == 0 || p.side == 2;
+                for (int i = 0; i < nl; i++) {
+                    const bool crosses = vert ? labels[i].y < p.conn.y + p.conn.h && p.conn.y < labels[i].y + labels[i].h
+                                              : labels[i].x < p.conn.x + p.conn.w && p.conn.x < labels[i].x + labels[i].w && trect_meets(labels[i], { p.conn.x, p.mark.y, p.conn.w, p.mark.h });
+                    ok = ok && (!crosses || trect_meets(labels[i], p.mark));
+                }
+            }
+            if (!ok) {
+                bad++;
+                printf("FAIL %s: side %d cover %d (recorded %d) panel %d,%d %dx%d mark %d,%d %dx%d\n", TOUR_LAYOUTS[li].name, p.side, p.cover, rec_cover, q.x, q.y, q.w, q.h,
+                       p.mark.x, p.mark.y, p.mark.w, p.mark.h);
+            }
+            clear += p.cover == 0;
+            if (p.cover > worst) {
+                worst = p.cover;
+                worst_name = TOUR_LAYOUTS[li].name;
+            }
+        }
+        CHECK(bad == 0 && nlay > 0);
+        printf("S10/S11 real screens: %d coach steps placed, the panel clear of the mark, the status line, the key bar and the chips and %d px inside the content; "
+               "%d cover no label, the most label area covered is %d px (%s)\n", nlay, TOUR_INSET, clear, worst, worst_name);
     }
     printf("test_tour: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

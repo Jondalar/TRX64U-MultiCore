@@ -3311,10 +3311,11 @@ bool MenuCtl::pump(bool quiet)
     bool changed = false;
     if (nk == 0 && tour_due_ && find_can_open()) {                   // T299 D12: the first start's tour, on the first quiet pass of the open menu (after a module's question)
         tour_due_ = false;
-        if (tour_start()) {
-            if (c_->settings && !c_->settings->safe() && !c_->settings->fallback()) {
-                c_->settings->save();                               // the settings file is there now: the next start is not a first start (D12)
-            }
+        const bool played = tour_start();
+        if (c_->settings && !c_->settings->safe() && !c_->settings->fallback() && coretour_first_start(c_)) {
+            c_->settings->save();                                   // the first start is spent, played or not: the next start is not a first start (D12); a file that is there now is not written over
+        }
+        if (played) {
             nk++;
             changed = true;
         }
@@ -6273,8 +6274,8 @@ MenuCtl::Result MenuCtl::tour_key(const MenuIntent &in)
         if (tour_step_ > 0) {
             tour_step_--;
             tour_enter();                                           // the step's place again
-        } else {
-            tour_hint_ = false;
+        } else if (tour_hint_) {
+            tour_hint_ = false;                                     // the first step: only the hint goes
             tour_rev_++;
         }
         return R_REDRAW;
@@ -6286,7 +6287,11 @@ MenuCtl::Result MenuCtl::tour_key(const MenuIntent &in)
         char before[OP_MSG_MAX];
         snprintf(before, sizeof(before), "%s", status_);
         const Result r = apply(vin);                                // the real key (D5)
+        if (!tour_) {
+            return r == R_NONE ? R_REDRAW : r;                      // the key closed the menu, and the tour with it: `s` is gone
+        }
         const bool done = r != R_NONE && !(status_bad_ && strcmp(before, status_));   // S18: refused, or a new bad note: the step waits on
+        const bool hinted = tour_hint_;
         tour_hint_ = false;
         if (act == TC_WAIT && tour_waited(s, which, done)) {
             printf("[core] tour: %s ran, the step goes on\n", which);
@@ -6296,27 +6301,45 @@ MenuCtl::Result MenuCtl::tour_key(const MenuIntent &in)
                 tour_step_++;
                 tour_enter();
             }
-        } else {
-            tour_rev_++;
+        } else if (hinted) {
+            tour_rev_++;                                            // the hint goes; the page under the panel tells ui.cc itself what moved
         }
         return R_REDRAW;
     }
     default:
-        tour_hint_ = true;                                          // S16: nothing happens; the panel says which key works
-        tour_rev_++;
+        if (!tour_hint_) {
+            tour_hint_ = true;                                      // S16: nothing happens; the panel says which key works
+            tour_rev_++;
+        }
         return R_REDRAW;
     }
 }
 
 // The words of a name of a step's wait / allow, as the foot says them
-static const char *tour_key_words(const char *name, char *buf, int n)
+// (R6: a key never stands alone - "F3 Library", "2 Video tab": the area's and the tab's own names, the core's data)
+static const char *tour_key_words(const MenuTree &tr, int area, const char *name, char *buf, int n)
 {
     if (!strncmp(name, "area:", 5)) {
-        snprintf(buf, n, "F%s", name + 5);
+        char key[8];
+        snprintf(key, sizeof(key), "F%s", name + 5);
+        const char *nm = "open";
+        for (int a = 0; a < tr.nareas; a++) {
+            if (tr.a[a].key && !strcmp(tr.a[a].key, key) && tr.a[a].name && tr.a[a].name[0]) {
+                nm = tr.a[a].name;
+            }
+        }
+        snprintf(buf, n, "%s %s", key, nm);
     } else if (!strcmp(name, "area")) {
         snprintf(buf, n, "F1-F8 areas");
     } else if (!strncmp(name, "tab:", 4)) {
-        snprintf(buf, n, "%s", name + 4);
+        const int num = atoi(name + 4);
+        const char *nm = "";
+        for (int b = 0; area >= 0 && area < tr.nareas && b < tr.a[area].ntabs; b++) {
+            if (tr.a[area].tabs[b].n == num && !tr.a[area].tabs[b].page && tr.a[area].tabs[b].name) {
+                nm = tr.a[area].tabs[b].name;
+            }
+        }
+        snprintf(buf, n, "%s %s%stab", name + 4, nm, nm[0] ? " " : "");
     } else if (!strcmp(name, "tab")) {
         snprintf(buf, n, "1-8 tabs");
     } else if (!strcmp(name, "move")) {
@@ -6343,15 +6366,15 @@ bool MenuCtl::tour_view(TourView *v) const
     v->anchor = s.anchor;
     v->hinting = tour_hint_;
     int o = 0;
-    char w[32];
+    char w[48];
     for (int i = 0; i < s.nallow && o < (int)sizeof(v->keys); i++) {   // S19: the passed keys, the waited one, then RETURN, LEFT, <- (T307 D4: the core app names ESC <-)
-        if (tour_key_words(s.allow[i], w, sizeof(w))[0]) {
+        if (tour_key_words(tree_, area_, s.allow[i], w, sizeof(w))[0]) {
             o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
         }
     }
     char first[32] = "";
     for (int i = 0; i < s.nwait && o < (int)sizeof(v->keys); i++) {
-        if (tour_key_words(s.wait[i], w, sizeof(w))[0]) {
+        if (tour_key_words(tree_, area_, s.wait[i], w, sizeof(w))[0]) {
             o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
             if (!first[0]) {
                 const char *sp = strchr(w, ' ');

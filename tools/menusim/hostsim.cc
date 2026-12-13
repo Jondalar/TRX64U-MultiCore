@@ -7,10 +7,12 @@
 //   tools/menusim/run.sh --host --keys DOWN,RETURN --shot out.png [...]    headless: the keys, one PNG, end
 //   --edid FILE      T294: the screen answers with this EDID (the tree _wiz has edid60.bin and edid50.bin); without it nobody answers (the Q9 list)
 //   --first-start    T294 D6: host.cfg has no mark of the setup wizard: the menu comes up with it, as at the first start
+//   --tour-layouts FILE  T299 S10, S11: the coach's last placement of the run appended as "<shot name>|<line>" (tour_log.h; tests/coreapp/tour_layouts.inc)
 #include "host_rig.h"                       // the tree's tests/hostapp (run.sh puts it on the include path)
 #include "keyboard.h"
 #include "simwin.h"
 #include "guard.h"
+#include "tour_log.h"
 
 extern void hostui_test_init(const char *cfgtext);
 extern uint32_t hostui_test_key(int k);
@@ -24,6 +26,7 @@ const GuardInfo &guard_info(void) { static GuardInfo g; return g; }
 struct Opts {
     const char *tree = 0, *mode = "1080p", *keys = 0, *shot = 0;      // 1080p: the mode stored as the user's choice, as the core simulator's default
     const char *edid = 0;
+    const char *layouts = 0;
     bool first_start = false;
     bool first_update = false;                   // T299 S2: --first-start update: host.cfg says Wizard=update
     int scale = 0;
@@ -32,7 +35,7 @@ static Opts o;
 
 static void usage(void)
 {
-    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start [update]] [--scale N] [--keys K1,K2,... --shot out.png]\n"
+    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start [update]] [--scale N] [--keys K1,K2,... --shot out.png] [--tour-layouts FILE]\n"
                     "        (no PC mode: the host offers those only to a screen whose EDID names them, and this screen has none)\n");
     exit(2);
 }
@@ -118,6 +121,19 @@ static void give_key(int k)
 
 static void win_idle(void) { hostui_test_pump(); lv_timer_handler(); }
 
+static std::string g_layout;
+static void tour_layout_keep(const char *line) { g_layout = line; }
+static void tour_layout_save(void)
+{
+    if (!o.layouts || g_layout.empty()) { return; }
+    std::string name = o.shot ? o.shot : "run";
+    size_t sl = name.find_last_of('/');
+    name = name.substr(sl == std::string::npos ? 0 : sl + 1);
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".png") == 0) { name.resize(name.size() - 4); }
+    FILE *f = fopen(o.layouts, "a");
+    if (f) { fprintf(f, "%s|%s\n", name.c_str(), g_layout.c_str()); fclose(f); }
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -130,6 +146,7 @@ int main(int argc, char **argv)
         else if (a == "--shot") { o.shot = val(); }
         else if (a == "--scale") { o.scale = atoi(val()); }
         else if (a == "--edid") { o.edid = val(); }
+        else if (a == "--tour-layouts") { o.layouts = val(); }
         else if (a == "--first-start") { o.first_start = true; if (i + 1 < argc && !strcmp(argv[i + 1], "update")) { o.first_update = true; i++; } }
         else if (a == "--esp") {                                          // T271: the version the ESP32 module reports: "1.14", or "none" (it does not answer)
             const char *v = val();
@@ -141,11 +158,12 @@ int main(int argc, char **argv)
         else { usage(); }
     }
     if (!o.tree) { usage(); }
+    if (o.layouts) { tour_place_log = tour_layout_keep; }
     snprintf(g_root, sizeof(g_root), "%s", o.tree);
     if (!o.keys && !o.shot) { rig_tick = sim_wall_tick; }             // the window runs on the wall clock; headless keeps the bench's steps
     rig_on_frame = sim_on_frame;
     if (o.shot) {                                                       // a page that waits for a key (T271: the question before a patch starts): the picture is of that page
-        g_bench_wait_hook = [] { shot(o.shot); exit(0); };
+        g_bench_wait_hook = [] { shot(o.shot); tour_layout_save(); exit(0); };
     }
     const Mode *mode = 0;
     for (auto &m : modes) { if (o.mode && !strcasecmp(m.name, o.mode)) { mode = &m; } }
@@ -201,6 +219,7 @@ int main(int argc, char **argv)
             give_key(code);
         }
         if (o.shot) { shot(o.shot); }
+        tour_layout_save();
         return 0;
     }
     char title[160];

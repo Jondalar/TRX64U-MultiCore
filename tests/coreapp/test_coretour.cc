@@ -48,6 +48,7 @@ struct Rig {
         memset(&c, 0, sizeof(c));
         c.desc = &testcore::desc; c.io = &io; c.fs = &fs;
         snprintf(c.cor_path, sizeof(c.cor_path), "%s", cor);
+        snprintf(c.settings_path, sizeof(c.settings_path), "/usb0/cores/test/test.cfg");
         OpRegistry *reg = ops_of(&c);
         reg->contributor("t");
         mm = new MenuMerge;
@@ -62,7 +63,7 @@ struct Rig {
         m->rebuild();                                                  // as run.cc after the merge: it looks for the core's tour
     }
     ~Rig() { delete m; delete mm; delete st; delete vid; delete c.ops; }
-    bool first_start() { uint64_t sz; bool d; return !fs.stat("/usb0/cores/test/test.cfg", &sz, &d); }   // run.cc's test: no settings file before the start
+    bool first_start() { return coretour_first_start(&c); }          // run.cc's test, the same function
     std::string foot() { char b[240]; m->footer_legend(b, sizeof(b)); return b; }
     int row_of(const char *label)
     {
@@ -120,7 +121,8 @@ int main(int argc, char **argv)
         const int a0 = r.m->area();
         r.m->key(KEY_RETURN);                                          // D6: next, never the view's RETURN
         CHECK(r.m->tour_view(&v) && !strcmp(v.pos, "2/3"));
-        CHECK_STR(r.foot().c_str(), "UP/DOWN select    F8    RETURN skip    LEFT back    <- ends");   // S19: the passed key, the waited one, skip; back is <- (T307 D4)
+        CHECK_STR(r.foot().c_str(), "UP/DOWN select    F8 System    RETURN skip    LEFT back    <- ends");   // S19: the passed key, the waited one with its area's name (R6), skip; back is <- (T307 D4)
+        printf("T299 S19 core do step: %s\n", r.foot().c_str());
         r.m->key('x');                                                 // S16: a key the step does not take: nothing happens, the panel says which key works
         CHECK(r.m->tour_view(&v) && v.hinting && !strcmp(v.pos, "2/3") && r.m->area() == a0);
         CHECK_STR(v.hint, "Press F8 to go on, or RETURN to skip this step.");
@@ -137,6 +139,24 @@ int main(int argc, char **argv)
         r.m->key(KEY_RETURN);                                          // the last step: the tour ends (P12)
         CHECK(!r.m->tour_open());
         CHECK(r.foot().find("<- ends") == std::string::npos);
+    }
+    {   // D12: a medium that does not answer is no first start; a settings file that appeared since is not written over
+        FakeFs fs;
+        fs.put_size("/usb0/cores/test.cor", 64);
+        fs.put_text("/usb0/cores/test/tours/menu.toml", CARD_TOUR);
+        Rig r(fs, "/usb0/cores/test.cor");
+        fs.gone = true;
+        CHECK(!r.first_start());
+        fs.gone = false;
+        CHECK(r.first_start());
+        r.m->tour_first_start(r.first_start());
+        fs.put_text("/usb0/cores/test/test.cfg", "[Test Settings]\nkept = 1\n");
+        r.m->open();
+        r.m->pump(true);
+        CHECK(r.m->tour_open());
+        std::vector<uint8_t> kept = fs.files["/usb0/cores/test/test.cfg"];
+        CHECK(std::string(kept.begin(), kept.end()).find("kept = 1") != std::string::npos);
+        printf("T299 D12: medium gone: no first start; a settings file there before the tour's save: kept\n");
     }
     {   // S4: the second start (a settings file is there) plays nothing by itself; D12: F8's row "Menu tour" plays it; ESC ends it
         FakeFs fs;

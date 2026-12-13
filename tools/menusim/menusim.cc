@@ -38,6 +38,7 @@
 #include "videomode.h"
 #include "edid.h"
 #include "coretour.h"
+#include "tour_log.h"
 #include "uiapp.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +58,7 @@
 struct Opts {
     const char *core = 0, *desc = 0, *mode = "1080p", *keys = 0, *shot = 0, *toml = 0, *ops = 0, *stick = 0, *root = ".", *say = 0, *msg_title = 0, *msg_text = 0, *stats = 0, *shots = 0;
     const char *tour = 0;                                                            // T299: --tour FILE, the core's tour on the card (coretour.h)
+    const char *layouts = 0;                                                         // T299 S10, S11: --tour-layouts FILE, the coach's last placement appended (tour_log.h)
     bool first_start = false;                                                        // T299: --first-start, the tour plays by itself as at a core's first start (D12)
     const char *loading = 0;                                                         // T239.3 D41: --loading DIR[,N], a folder a job still fetches: its list fails N times (default 1000) and says loading
     bool paused = false, stopped = false, elements = false;                         // T256: the PAUSED tag over the still; the places of the elements of the UI TOML
@@ -72,7 +74,7 @@ static void usage(void)
     fprintf(stderr, "menusim <core>|--desc FILE [--root TREE] [--mode 1080p|1080p60|720p|720p60|576p|480p|800x600|1024x768|1280x1024] [--toml FILE] [--ops FILE]\n"
                     "        [--stick FILE] [--scale N] [--keys K1,K2,... --shot out.png] [--stats FILE] [--shots DIR] [--say TEXT] [--message TITLE TEXT]\n"
                     "        [--paused] [--stopped] [--elements] [--av] [--picture X,Y,W,H] [--loading DIR[,N[,REASON]]]\n"
-                    "        [--tour FILE [--first-start]]\n"
+                    "        [--tour FILE [--first-start]] [--tour-layouts FILE]\n"
                     "        keys also: FIND:text SEL:n GOTO:F3/tab (the main loop's goto_screen to a place) LIBDIR:/path (lib.show: the Library opens there) PUMP:n (n passes of the menu's clock)\n"
                     "        IDS (the UI service's id of each row of the page: a tour's item:<id>)\n");
     exit(2);
@@ -235,7 +237,7 @@ static void fill_stick(Rig *r)
 // One line per key press, taken after the UI has settled: the pixels the display's flush callback received (the sum of the areas, as the board's
 // software renderer has to draw them), the flush calls, the objects of the screen that lie in those areas (LVGL does not count what it draws; this is
 // every visible object whose box meets a flushed area, the objects the renderer has to consider), the path ui.cc took (a selection restyle, a retext in
-// place, or the pane built again), the times, and what the rig counts: file lists and writes. Only the flush callback is
+// place, or the pane built again), the times, what the rig counts: file lists and writes, and every object of the screen, shown or hidden (objs_all). Only the flush callback is
 // wrapped; the application is not touched. The settle loop runs at least two and up to 20 more LVGL passes after a key, and each pass reads the rig's clock (which steps
 // 50 ms per read in the headless mode), so the simulated time runs further per key than in a --keys/--shot run: anything timed (a toast's timeout, an
 // animation) can differ between a --stats/--shots run and a run without them. Two trees run with the same press() are compared fairly.
@@ -275,6 +277,14 @@ static int objs_in_areas(lv_obj_t *obj)
         if (a.x1 <= c.x2 && c.x1 <= a.x2 && a.y1 <= c.y2 && c.y1 <= a.y2) { n++; break; }
     }
     for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) { n += objs_in_areas(lv_obj_get_child(obj, i)); }
+    return n;
+}
+
+// Every object of the tree, shown or hidden: what is resident (T299 S30: the coach's objects are built once and stay)
+static int objs_total(lv_obj_t *obj)
+{
+    int n = 1;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) { n += objs_total(lv_obj_get_child(obj, i)); }
     return n;
 }
 
@@ -397,8 +407,10 @@ static void press(int code, bool log, const char *name)
     const Settings::FindStats fs1 = Settings::find_stats();
     const Settings::FindStats fd = { fs1.calls - fs0.calls, fs1.compares - fs0.compares, fs1.linear - fs0.linear };     // Settings::find in this key: calls, key comparisons, what the linear scan would have compared
     if (s_out) {
-        fprintf(s_out, "KEY n=%d key=%s path=%s px=%ld calls=%d objs=%d us=%lld ui_us=%lld lv_us=%lld fs_lists=%d fs_writes=%d finds=%u cmps=%u lin=%u\n", g_press_n, name, path,
-                g_fl_px, g_fl_calls, objs, us, g_us_ui, g_us_lv, g_rig->fs.lists - ls0, g_rig->fs.writes - wr0, fd.calls, fd.compares, fd.linear);
+        const int all = objs_total(lv_screen_active()) + objs_total(lv_display_get_layer_top(lv_display_get_default())) +
+                        objs_total(lv_display_get_layer_sys(lv_display_get_default()));
+        fprintf(s_out, "KEY n=%d key=%s path=%s px=%ld calls=%d objs=%d us=%lld ui_us=%lld lv_us=%lld fs_lists=%d fs_writes=%d finds=%u cmps=%u lin=%u objs_all=%d\n", g_press_n,
+                name, path, g_fl_px, g_fl_calls, objs, us, g_us_ui, g_us_lv, g_rig->fs.lists - ls0, g_rig->fs.writes - wr0, fd.calls, fd.compares, fd.linear, all);
     }
     if (o.shots) { shot_now(o.shots, g_press_n, name); }
     if (s_out) {
@@ -557,6 +569,22 @@ static int run_window(void)
     return sim_window(a, o.scale);
 }
 
+// ---- --tour-layouts FILE (T299 S10, S11) -----------------------------------------------------------
+// The coach's last placement of the run, as tour_place saw it (tour_log.h), appended to FILE as "<name>|<line>"; <name> is the --shot file's name. The lines are
+// the real screens test_tour plays again (tests/coreapp/tour_layouts.inc).
+static std::string g_layout;
+static void tour_layout_keep(const char *line) { g_layout = line; }
+static void tour_layout_save(void)
+{
+    if (!o.layouts || g_layout.empty()) { return; }
+    std::string name = o.shot ? o.shot : "run";
+    size_t sl = name.find_last_of('/');
+    name = name.substr(sl == std::string::npos ? 0 : sl + 1);
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".png") == 0) { name.resize(name.size() - 4); }
+    FILE *f = fopen(o.layouts, "a");
+    if (f) { fprintf(f, "%s|%s\n", name.c_str(), g_layout.c_str()); fclose(f); }
+}
+
 // ---- main ------------------------------------------------------------------------------------------
 int main(int argc, char **argv)
 {
@@ -576,6 +604,7 @@ int main(int argc, char **argv)
         else if (a == "--say") { o.say = val(); }
         else if (a == "--loading") { o.loading = val(); }
         else if (a == "--tour") { o.tour = val(); }
+        else if (a == "--tour-layouts") { o.layouts = val(); }
         else if (a == "--first-start") { o.first_start = true; }
         else if (a == "--paused") { o.paused = true; }
         else if (a == "--av") { o.av = true; }
@@ -595,6 +624,7 @@ int main(int argc, char **argv)
         else { usage(); }
     }
     if (!o.core && !o.desc) { usage(); }
+    if (o.layouts) { tour_place_log = tour_layout_keep; }
     if (o.desc) {
         std::string why_desc;
         if (!core_from_desc(&why_desc)) { fprintf(stderr, "menusim: %s: %s\n", o.desc, why_desc.c_str()); return 1; }
@@ -764,6 +794,7 @@ int main(int argc, char **argv)
             }
         }
         if (o.shot) { shot(o.shot); }
+        tour_layout_save();
         return 0;
     }
     return run_window();

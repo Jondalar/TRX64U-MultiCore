@@ -7,13 +7,13 @@ title = "C128 menu tour"
 type = "mark"
 goto = "F1"
 anchor = "row:sel"
-text = ["Home shows what the C128 runs now.", "Each row acts at once: RETURN on Reset resets", "the machine. In the tour RETURN goes on."]
+text = ["Home shows what the C128 runs now.", "Each row acts at once: RETURN on Reset resets the machine.", "In the tour RETURN goes on."]
 
 [[step]]
 type = "do"
 anchor = "nav:F5"
 wait = ["area:5"]
-text = ["Press F5. The C128 area holds the settings", "of the machine."]
+text = ["Press F5. The C128 area holds the settings of the machine."]
 
 [[step]]
 type = "do"
@@ -25,14 +25,14 @@ text = ["The number keys open the tabs of an area.", "Press 2 for Video."]
 type = "mark"
 goto = "F5/settings"
 anchor = "item:set:auto_switch_time-1217"
-text = ["A setting that is a choice or a number", "changes with RIGHT. A switch (On, Off)", "changes with RETURN."]
+text = ["A setting that is a choice or a number changes with RIGHT.", "A switch (On, Off) changes with RETURN."]
 
 [[step]]
 type = "do"
 anchor = "row:sel"
 wait = ["right"]
 allow = ["move"]
-text = ["Select Auto switch time with DOWN,", "then press RIGHT to change it."]
+text = ["Select Auto switch time with DOWN, then press RIGHT to change it."]
 
 [[step]]
 type = "mark"

@@ -23,4 +23,9 @@ int coretour_read(CoreCtx *c, TourFlow *out, char *why, int whylen, const char *
 // Is there a tour at all (the card's copy, else the .cor's file), without reading it whole: for the F8 row
 bool coretour_exists(CoreCtx *c);
 
+// D12: is this the core's first start? True only when its settings file (ctx_settings_path) is not there and the medium says so: a folder of its path
+// can be listed. A file that is there, or a medium that does not answer (a read error, a card that is gone), is no first start. run.cc asks it before the
+// settings are read; the menu asks it again right before the tour's first start writes the settings file, and writes nothing when the answer is no.
+bool coretour_first_start(CoreCtx *c);
+
 #endif

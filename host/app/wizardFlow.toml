@@ -18,10 +18,11 @@ title = "Welcome"
 text = [
   "This setup shows how the host is laid out and checks what the cores need.",
   "",
-  "The next pages cover System Mode (when your screen has no 50 Hz mode), the core folders",
-  "and the ROMs, then show you the real boot menu.",
-  "A change on a page happens when you pick it and press RETURN. On the boot menu tour",
-  "the keys you press act for real: A sets the auto core, RIGHT changes Boot behaviour.",
+  "Next: System Mode (when your screen has no 50 Hz mode), the core folders, the ROMs and the real boot menu.",
+  "",
+  "A change on a page happens when you pick it and press RETURN.",
+  "",
+  "On the boot menu tour the keys you press act for real: A sets the auto core, RIGHT changes Boot behaviour.",
 ]
 
 [[step]]
@@ -32,11 +33,9 @@ value = "PAL-60"
 yes = "Set System Mode to PAL-60"
 no = "Leave System Mode as it is"
 text = [
-  "Your screen names no 50 Hz mode. A core in PAL runs at 50 Hz, so the",
-  "screen can stay black when that core starts.",
-  "PAL-60 runs the same machine at 60 Hz. The host keeps it as the default",
-  "of every core below. A core marked (its own) keeps its saved value: start",
-  "it once from F1 with RIGHT > Boot safe graphics mode and set it there.",
+  "Your screen names no 50 Hz mode. A core in PAL runs at 50 Hz, so the screen can stay black when that core starts.",
+  "PAL-60 runs the same machine at 60 Hz. The host keeps it as the default of every core below.",
+  "A core marked (its own) keeps its saved value: start it from F1 with RIGHT > Boot safe graphics mode and set it there.",
 ]
 
 [[step]]

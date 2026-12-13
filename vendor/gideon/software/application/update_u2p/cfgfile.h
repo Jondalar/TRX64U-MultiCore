@@ -22,7 +22,7 @@ bool cfgfile_section(const char *text, int len, const char *store, int *start, i
 // T299 D15: sets one item of a whole file in place: the line "key=..." of "[store]" (the key compared without case, outer spaces ignored) is written again as
 // "key=value", else the line goes after the section's last item, else the section is added at the end of the text ("[store]", the line, a blank line). Every other
 // line stays as it is. text holds *len bytes and room for max with its 0; false (nothing changed) when the result would not fit. The updater marks the host's
-// update occasion with it ([Setup] Wizard=update in host.cfg): the updater's copy of this file is the same file (tests/hostapp/run.sh compares them).
+// update occasion with it ([Setup] Wizard=update in host.cfg): the updater's copy of this file is the same file (tests/hostapp/run_hostcfg.sh compares them).
 bool cfgfile_set(char *text, int *len, int max, const char *store, const char *key, const char *value);
 
 // Gideon's comparison of an enum label: case-insensitive, outer spaces ignored (" ~45" equals "~45").
