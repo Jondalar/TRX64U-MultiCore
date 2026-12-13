@@ -1216,6 +1216,22 @@ bool hc_ui_wiz_go(void *, const char *name)
     }
     if (!strncmp(name, "browse:", 7)) {
         char why[96];
+        const char *dot = strrchr(name, '.');
+        if (dot && !strcasecmp(dot, ".cor")) {                  // a file: its folder, the cursor on its row ($corefile)
+            char dir[200];
+            const char *slash = strrchr(name, '/');
+            snprintf(dir, sizeof(dir), "browse:%.*s", slash ? (int)(slash - name - 7) : 0, name + 7);
+            if (!slash || !hc_ui_wiz_go(0, dir)) {
+                return false;
+            }
+            for (int i = 0; i < v.bn; i++) {
+                if (!strcmp(v.bl[i].name, slash + 1)) {
+                    hc_nav_set_bsel(i);
+                    return true;
+                }
+            }
+            return false;
+        }
         if (v.view != HCV_BROWSE || v.br_mode != HCB_NORMAL) {
             hc_ui_go(HCV_BROWSE);
         }

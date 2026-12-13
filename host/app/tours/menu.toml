@@ -28,11 +28,14 @@ text = ["Press F3. The File Browser shows the files of the card and the USB stic
 
 [[step]]
 type = "do"
-goto = "browse:$cores"
+goto = "browse:$corefile"
 anchor = "key:browse.add"
 wait = ["browse.add"]
 allow = ["cursor.up", "cursor.down"]
-text = ["Each .cor here is a core. Pick one with UP and DOWN and press A: A takes it into the boot menu."]
+text = [
+  "Each .cor here is a core; the cursor is on one that is not in the boot menu yet.",
+  "Press A to take it in (UP and DOWN pick another).",
+]
 
 [[step]]
 type = "do"

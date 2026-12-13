@@ -52,6 +52,7 @@ bool g_single, g_pick, g_hint;
 int g_pick_sel, g_npick, g_pick_step[WZ_STEPS];
 int g_occ;
 char g_core_dir[CM_PATH], g_core_stem[56], g_cores_dir[CM_PATH];   // $core: the first core with its three folders; $cores: the first cores/ that has a core
+char g_core_file[CM_PATH];                     // $corefile: the first .cor that is not in the boot menu (D11: the one the person may take in), else the first
 
 // the picture step: the cores whose record has the setting, their store and the value in force for them
 struct PicCore {
@@ -231,7 +232,9 @@ void expand(const char *in, char *out, int cap)
     for (const char *p = in; *p && o < cap - 1;) {
         const char *with = 0;
         int skip = 0;
-        if (!strncmp(p, "browse:$cores", 13)) {
+        if (!strncmp(p, "browse:$corefile", 16)) {
+            with = g_core_file, skip = 16;
+        } else if (!strncmp(p, "browse:$cores", 13)) {
             with = g_cores_dir, skip = 13;
         } else if (!strncmp(p, "browse:$core", 12)) {
             with = g_core_dir, skip = 12;
@@ -253,7 +256,17 @@ void expand(const char *in, char *out, int cap)
 
 void find_example_core(void)
 {
-    g_core_dir[0] = g_core_stem[0] = g_cores_dir[0] = 0;
+    g_core_dir[0] = g_core_stem[0] = g_cores_dir[0] = g_core_file[0] = 0;
+    for (int i = 0; i < g_ncores; i++) {
+        char path[CM_PATH];
+        wz_core_path(g_m->cores[i], path, sizeof(path));
+        if (!g_core_file[0] && hc_in_menu(path) < 0) {
+            snprintf(g_core_file, sizeof(g_core_file), "%s", path);
+        }
+    }
+    if (!g_core_file[0] && g_ncores) {
+        wz_core_path(g_m->cores[0], g_core_file, sizeof(g_core_file));
+    }
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH];
         wz_core_path(g_m->cores[i], path, sizeof(path));

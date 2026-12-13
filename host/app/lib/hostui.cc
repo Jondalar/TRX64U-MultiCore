@@ -3394,15 +3394,15 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             }
         }
         char pre[256];
-        int pl = (int)(at - ls) < (int)sizeof(pre) - 1 ? (int)(at - ls) : (int)sizeof(pre) - 1;
-        memcpy(pre, ls, (size_t)pl);
+        int pl = (int)(at - ls) + (int)strlen(seg) < (int)sizeof(pre) - 1 ? (int)(at - ls) + (int)strlen(seg) : (int)sizeof(pre) - 1;
+        memcpy(pre, ls, (size_t)pl);                           // the line up to the segment's end: its spaces before the segment count (a trailing space would not)
         pre[pl] = 0;
         const lv_font_t *f = lv_obj_get_style_text_font(foot_label, LV_PART_MAIN);
         lv_point_t a, b;
         lv_text_get_size(&a, pre, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&b, seg, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         const int lh = lv_font_get_line_height(f);
-        *out = { fl.x + a.x, fl.y + line * lh, b.x, lh };
+        *out = { fl.x + a.x - b.x, fl.y + line * lh, b.x, lh };
         (void)keys;
         return true;
     }

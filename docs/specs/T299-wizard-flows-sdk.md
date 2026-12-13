@@ -487,6 +487,28 @@ panel and backdrop stay for the panel pages.
     `test_hostcfg` `64 checks, 0 failed` (`T299 S2 [Setup]: Wizard=update: due (the update occasion), marked none, not due at the next start`);
     `directboot: ok` (`T299 S2: Wizard=update: marked once, First start: the setup wizard`); `pages_lint: 10 overlay panels, all page changes through
     TrxPage`; `check_d24` rc 0. Menusim builds with the change; pictures follow in the next step.
+  Step 3: the menusim key walk, fixes from it, the manual.
+  - The walk showed two faults, fixed: in `cores/` the folders come before the `.cor` files, so the tour's cursor stood on a folder where A does nothing
+    (it stayed waiting, as S18 wants); the add step's `goto` is now `browse:$corefile` (the first `.cor` that is not in the boot menu, the cursor on its
+    row). The mark of a key of the key bar stood a few pixels left: the segment is measured as the line up to its end, less its own width.
+  - Console of the whole first-start walk (`--first-start`, keys RETURN, DOWN, RETURN, 4 x RETURN ... F3, DOWN, A, F5, DOWN, A, RETURN, RIGHT, RETURN,
+    RETURN): `[host] setup: nav.browse ran, the step goes on`, `browse.add ran`, `nav.edit ran`, `entry.default ran`, `set.inc ran`; the Done page lists
+    `Core folders nothing changed`, `Boot menu Amiga 1200 (AGA, 68020) taken in`, `Auto core Amiga 1200 (AGA, 68020)`, `Boot behaviour Last`.
+  - Pictures (menusim, tree `_wiz`, not reviewed by the building agent: for the UX reviewer), in the session's scratch folder `t299/`: `t299-01` ...
+    `t299-24` the first-start run step by step at 720p and 480p (welcome, folder page, folder tour 1-4, ROM page, ROM tour 1-4, menu tour 1-10 with the
+    hint after a wrong key `t299-15`, the Done page), `t299-30` ... `t299-32` the update flow, `t299-40`/`41` the same coach steps at 1080p, 720p and 480p
+    (S12), `t299-51-pick-d10` the pick list of F8 > Setup (D8). The command lines are in `t299/shoot.sh`.
+  - Manual: 3.2.4 (`update`, the pick list), 3.2.5 (the steps with their tours, the Done rows of D5), 3.2.7 (`occasion`, `tour`), 3.2.8 (the update flow),
+    3.2.9 (the tours, their keys, the tour files and their keys), 8.11.1 (the pick list).
+  - Hand-over at the context limit (the next agent continues on this branch):
+    - Not built yet: the core app's player (S4 `test_coretour`, S29, D12): a key stage for a tour in `MenuCtl` (as `KS_WIZARD`), the tour file of a core
+      (beside its `.cor` and in it: where it lives in the `.cor` follows T239.3's TOML contracts), `item:`/`tab:` anchors resolved by the core app's renderer
+      (`uicore`), the play at the first start (no settings file) and a row of the core's menu that plays it again; `tour.h` in the SDK package's headers;
+      `docs/dev/sdk-guide.md` and `app/sdkpkg/api.md` (they describe that player, so they wait for it).
+    - Not written: a host unit through `hc_ui_input` for S15-S19 (the state machine is in `test_tour`; the host's path is shown by the menusim walk);
+      S24's text from `cm_rom_list` (the ROM tour marks `row:#1` and the first line that says `missing`, its text is the TOML's); S30's object count and
+      `--stats`; the ue2emu flows (S12, S15, S20-S22); board steps B1, B2.
+    - Open: Q11 (who writes `update`).
 
 ## §6 Open questions (Alex)
 

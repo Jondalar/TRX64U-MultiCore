@@ -82,8 +82,8 @@ bool host_intent(const char *n, char *why, int whylen)
 bool host_go(const char *n, char *why, int whylen)
 {
     if ((!strncmp(n, "nav.", 4) && known_act(n)) || !strcmp(n, "set.cores_open") || known_item(n) || (!strncmp(n, "browse:", 7) && (n[7] == '/' || n[7] == '$'))) {
-        if (n[0] == 'b' && n[7] == '$' && strcmp(n + 7, "$core") && strcmp(n + 7, "$cores")) {
-            snprintf(why, whylen, "names no folder the host knows ($core, $cores)");
+        if (n[0] == 'b' && n[7] == '$' && strcmp(n + 7, "$core") && strcmp(n + 7, "$cores") && strcmp(n + 7, "$corefile")) {
+            snprintf(why, whylen, "names no folder the host knows ($core, $cores, $corefile)");
             return false;
         }
         return true;
