@@ -12,18 +12,68 @@
 #include "power.h"
 #include "settings.h"
 #include "keyboard.h"
+#include "contrib.h"
+#include "ops_glue.h"
+#include "rest.h"
+#include "httpreq.h"
+#include "uiapp.h"
 
 enum { CTRL = 58, KF = 21, KO = 38, KR = 17, KPLUS = 40, KMINUS = 43, KP = 41 };
 
 static int g_sent;
 static uint8_t g_cmd;
 static int g_timeout = -99;
-static int fake_rpc(uint8_t cmd, const uint8_t *, int nargs, uint8_t *, int, int timeout_ms)
+static int g_asked;                          // CMD_IDENTIFY: the module is asked before a command goes out (review: a blind send says "sent" with no module)
+static bool g_module = true;
+static int fake_rpc(uint8_t cmd, const uint8_t *, int nargs, uint8_t *reply, int maxreply, int timeout_ms)
 {
+    if (cmd == POWER_ESP_IDENTIFY) {
+        g_asked++;
+        CHECK(timeout_ms > 0 && reply && maxreply >= 9);           // the answer is waited for
+        if (!g_module) {
+            return -1;                                             // hw_esp32_rpc: no answer in time
+        }
+        static const uint8_t id[] = { POWER_ESP_IDENTIFY, 0, 1, 0, 1, 0, 14, 0, 'U', '6', '4', 0 };
+        memcpy(reply, id, sizeof(id));
+        return (int)sizeof(id);
+    }
     g_sent++;
     g_cmd = cmd;
     g_timeout = timeout_ms;
     return nargs == 0 ? 0 : -2;
+}
+
+// review: POST /v1/ops/board.power_* goes through the real REST path and the UI service's list of destructive operations (uiapp.cc), as on the board
+static bool g_ui;
+static MenuCtl *g_m;
+static void pl_lock(void) {}
+static void pl_unlock(void) {}
+static bool pl_ui(void) { return g_ui; }
+static void pump() { bool was = g_ui; g_ui = true; uiapp_pass(false); g_ui = was; }
+static void pl_sleep(int) { pump(); }
+static int pl_entropy(uint8_t *o, int n) { for (int i = 0; i < n && i < 12; i++) o[i] = (uint8_t)(i * 7 + 3); return n < 12 ? n : 12; }
+static const UiAppPlatform PLAT = { pl_lock, pl_unlock, pl_ui, pl_sleep, pl_entropy };
+static bool env_open(void *) { return true; }
+static void env_do_open(void *) {}
+static void env_key(void *, int k) { g_m->key(k); }
+static void env_intent(void *, const MenuIntent *in) { g_m->apply(*in); }
+static bool env_false(void *) { return false; }
+static MenuCtl *env_active(void *) { return g_m; }
+static std::string post_op(CoreCtx *c, const char *op, int *status)
+{
+    std::string raw = std::string("POST /v1/ops/") + op + " HTTP/1.1\r\nHost: board\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}";
+    HttpReq *q = new HttpReq;
+    http_init(q);
+    q->plan = [](void *u, HttpReq *h) { return rest_body_plan((CoreCtx *)u, h); };
+    q->plan_user = c;
+    http_feed(q, raw.data(), (int)raw.size());
+    static char out[4096];
+    bool ws = false;
+    int n = q->state == HS_READY ? rest_serve(c, *q, out, sizeof(out), &ws) : -1;
+    http_release(q);
+    delete q;
+    *status = n > 12 ? atoi(out + 9) : -1;
+    return n > 0 ? std::string(out, n) : std::string();
 }
 
 static const HkSpec g_spec = { { CTRL, HK_NONE, { HK_RESTORE, KPLUS, KMINUS, KR, HK_NONE, KP, HK_NONE } }, 0, 0, 0 };
@@ -113,9 +163,18 @@ int main()
     m->key(KEY_RETURN);
     m->key(KEY_RETURN);
     CHECK_EQ(g_sent, 1);
+    CHECK_EQ(g_asked, 1);                                                         // the module answered first
     CHECK_EQ(g_cmd, POWER_ESP_REBOOT);
     CHECK_EQ(g_timeout, 0);
     CHECK(!m->status_bad() && std::string(m->status()).find("Power cycle sent") != std::string::npos);
+    // review: no module answers - nothing is sent, the status line says so
+    g_module = false;
+    m->key(KEY_RETURN);
+    m->key(KEY_RETURN);
+    CHECK_EQ(g_asked, 2);
+    CHECK_EQ(g_sent, 1);
+    CHECK(m->status_bad() && std::string(m->status()).find("Power cycle not sent: the ESP32 control module did not answer") != std::string::npos);
+    g_module = true;
     // Power off: the same question, the power-off command
     seek("Power off");
     m->key(KEY_RETURN);
@@ -209,6 +268,71 @@ int main()
         uint64_t mk = 0;
         for (int i = 0; i < 8; i++) mk |= (uint64_t)r[2 + i] << (8 * i);
         CHECK(((mk >> KF) & 1) && ((mk >> KO) & 1));
+    }
+    // ---- review: POST /v1/ops/board.power_cycle and board.power_off answer 202 "asked" and run nothing: the question stands on the screen, no answer sends nothing
+    {
+        g_m = m;
+        m->leave();
+        m->open();
+        UiAppEnv env = { 0, env_open, env_do_open, env_key, env_intent, env_false, env_false, env_active };
+        uiapp_reset_for_test();
+        g_ui = true; uiapp_init(&g.c, &env, &PLAT); g_ui = false;
+        const char *ops[] = { POWER_OP_CYCLE, POWER_OP_OFF }, *qs[] = { "Power cycle?", "Power off?" };
+        for (int i = 0; i < 2; i++) {
+            const int s0 = g_sent, a0 = g_asked;
+            int st = 0;
+            std::string rs = post_op(&g.c, ops[i], &st);
+            CHECK_EQ(st, 202);
+            CHECK(rs.find("\"r\":\"asked\"") != std::string::npos || (printf("reply: %s\n", rs.c_str()), false));
+            pump();
+            CHECK(m->entering());
+            CHECK_STR(text(m->selected(), 0).c_str(), qs[i]);                         // the screen asks with the row's words
+            CHECK_EQ(g_sent, s0);                                                       // nothing sent, the module not even asked
+            CHECK_EQ(g_asked, a0);
+            m->key(KEY_ESCAPE);                                                         // the person says no: still nothing
+            pump();
+            CHECK_EQ(g_sent, s0);
+            CHECK_EQ(g_asked, a0);
+        }
+        uiapp_reset_for_test();
+    }
+    // ---- review: a core whose own tree has a row Power cycle in F8 System (TRX64-Ultimate's menu.toml has both) shows that row, not the base's too; the base's
+    // Power off stays, the other fixed rows too
+    {
+        static const LibNodeDecl own[] = { { "F8/expert/actions", LN_OP, "Power cycle", "fx.power_cycle", 0, 1 } };
+        static LibRecord rec;
+        memset(&rec, 0, sizeof(rec));
+        rec.nodes = own; rec.nnodes = 1;
+        const Contributor cs[] = { { "fx", CR_LIB, &rec } };
+        CoreCtx c2;
+        memset(&c2, 0, sizeof(c2));
+        FakeIo io2; FakeFs fs2;
+        c2.desc = &testcore::desc; c2.io = &io2; c2.fs = &fs2;
+        OpRegistry *reg = ops_of(&c2);
+        reg->contributor("fx");
+        reg->add_op("fx.power_cycle", 0, 0, [](CoreCtx *, const OpArgs &, OpOut &) { return (int)OPE_OK; });
+        MenuMerge *mm = new MenuMerge;
+        static CoreDesc merged;
+        CHECK_EQ(contrib_merge(&testcore::desc, 0, 0, cs, 1, reg, &merged, mm), 0);
+        MenuTree *t = new MenuTree;
+        menu_build(&merged, t, true, false, mm);
+        int ncycle = 0, noff = 0, nfixed_cycle = 0, nrestart = 0;
+        for (int a = 0; a < t->nareas; a++) {
+            if (strcmp(t->a[a].key, "F8")) continue;
+            const MenuTab &tb = t->a[a].tabs[0];
+            for (int i = 0; i < tb.count; i++) {
+                const MenuEntry &e = t->e[tb.first + i];
+                ncycle += !strcmp(e.label, "Power cycle");
+                nfixed_cycle += e.kind == EK_POWER_CYCLE;
+                noff += e.kind == EK_POWER_OFF;
+                nrestart += e.kind == EK_RESTART_CORE;
+            }
+        }
+        CHECK_EQ(ncycle, 1);                                                        // one row of that label: the core's
+        CHECK_EQ(nfixed_cycle, 0);
+        CHECK_EQ(noff, 1);
+        CHECK_EQ(nrestart, 1);
+        delete t; delete mm; delete c2.ops;
     }
     DONE("test_power");
 }

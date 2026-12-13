@@ -1624,6 +1624,13 @@ static void scenarios_t139(const char *out)
         power_row("Power cycle");
         hostui_test_key(KEY_RETURN);
         CHECK(has("Power cycle? RETURN = yes, ESC = no") && g_esp_calls == 0 && g_esp_off_calls == 0);   // the question, nothing run yet
+        {
+            extern const char *hostui_test_foot(void);
+            CHECK(!strcmp(hostui_test_foot(), "RETURN yes    ESC no") || (printf("foot: %s\n", hostui_test_foot()), false));      // review: the bar says the question's keys, not F8's
+            char pd[4096] = "";
+            for (int k = 0; k < HC_NPAGES; k++) if (!strcmp(HC_PAGES[k].id, "settings")) HC_PAGES[k].dump(pd, sizeof(pd));
+            CHECK((!strncmp(pd, "page settings|", 14) && strstr(pd, "|RETURN yes    ESC no\n")) || (printf("dump: %.120s\n", pd), false));   // the page dump's foot is the screen's
+        }
         hostui_test_key(KEY_RETURN);
         CHECK(g_esp_calls == 1 && g_esp_off_calls == 0 && has("Power cycle requested") && !has("Power cycle? RETURN"));
         power_row("Power off");

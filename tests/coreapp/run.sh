@@ -227,8 +227,6 @@ ca_in shared && python3 "$ROOT/tools/check_hotkey_nooverlay.py"
 ca_in shared && python3 "$ROOT/tools/check_hotkey_nooverlay.py" --selftest
 # T160: the A1200's Volume setting and the menu's SHIFT+ / SHIFT- (C64 '{' '}', USB '+' '_' '-')
 run volume test_volume.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
-# T305: Power cycle and Power off of F8 System (S1), their hotkeys (S3) and the question that runs nothing but on RETURN (S5)
-run power test_power.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T296: + and - page every list by default (the key table's stages), the core's own table and the apps above override
 run listpage test_listpage.cc menukeytab.cc
 # T192.4: the search overlay's matcher, window and keys (find.h) and the key table that owns the keys for it
@@ -509,6 +507,8 @@ SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc httpreq.cc r
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
+# T305: Power cycle and Power off of F8 System (S1), their hotkeys (S3), the question that runs nothing but on RETURN (S5), POST /v1/ops asks (the UI service's list)
+run power test_power.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T268 B1: the body path of the request reader - raw, chunked and multipart bodies split at every byte, the caps, a failed write, no plan as before
 run httpbody test_httpbody.cc httpreq.cc
 # T268 B3: machine:input. input_api.h's own host tests (vendor/gideon/software/api/tests, built as the fork's Makefile builds them, with the RTOS stubs of

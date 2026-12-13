@@ -1,7 +1,9 @@
 // T305: the board's power cycle and power off, two operations of the base that every core has: the rows Power cycle and Power off of F8 System and their
-// two hotkeys call them (menutree.cc FixedDef, hotkeys.cc). Each writes the mounted media back first (media_writeback, WB_WHY_POWER: a medium that cannot be
-// written back keeps the board on, the reason is the answer) and then sends the ESP32 control module its command, without waiting for an answer (the power
-// goes): reboot 0x13 for the power cycle, power off 0x0F. The commands are the ones of the board service (svc_board.h esp32_rpc, hw.cc hw_esp32_rpc).
+// two hotkeys call them (menutree.cc FixedDef, hotkeys.cc). Each first asks the ESP32 control module CMD_IDENTIFY and waits for the answer (the command itself
+// is sent without a wait, which says "sent" when no module is there): no answer, nothing is written back or sent and the answer says so. Then it writes the
+// mounted media back (media_writeback, WB_WHY_POWER: a medium that cannot be written back keeps the board on, the reason is the answer) and sends the module its
+// command without waiting for an answer (the power goes): reboot 0x13 for the power cycle, power off 0x0F. The commands are the ones of the board service
+// (svc_board.h esp32_rpc, hw.cc hw_esp32_rpc).
 // Pure: the request goes through the function the board attaches (run.cc); a build that attached none answers OPE_UNSUPPORTED.
 #ifndef COREAPP_POWER_H
 #define COREAPP_POWER_H
@@ -13,6 +15,9 @@
 #define POWER_OP_OFF "board.power_off"
 #define POWER_ESP_REBOOT 0x13            // rpc_calls.h CMD_MACHINE_REBOOT
 #define POWER_ESP_OFF 0x0F               // rpc_calls.h CMD_MACHINE_OFF
+#define POWER_ESP_IDENTIFY 0x02          // rpc_calls.h CMD_IDENTIFY: asked first, so a board with no module answering sends nothing
+#define POWER_IDENTIFY_MS 2500           // as hw.cc's link report waits
+#define POWER_IDENTIFY_MIN 9             // rpc_identify_resp: the header, major and minor (hw.cc rocker_report_task)
 
 // hw_esp32_rpc's shape: 0 sent (timeout_ms 0: no answer is waited for), below 0 not sent
 typedef int (*PowerRpc)(uint8_t cmd, const uint8_t *args, int nargs, uint8_t *reply, int maxreply, int timeout_ms);

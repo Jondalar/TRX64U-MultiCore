@@ -384,8 +384,10 @@ held page of a core that cannot be started (`held_offers_return`).
 
 **Power cycle, Power off.** *System, Power cycle* and *System, Power off* (`EK_POWER_CYCLE`, `EK_POWER_OFF`, T305) are fixed entries of every core, after
 *Return to host menu*. RETURN asks (`FixedDef::confirm`: "Power cycle?", "Power off?"); a second RETURN runs `board.power_cycle` or `board.power_off`
-(`power.cc`): `media_writeback` (`WB_WHY_POWER`; a medium that cannot be written back keeps the board on), then the ESP32 command (0x13 reboot, 0x0F
-power off) through the function `run.cc` attaches (`power_attach(hw_esp32_rpc)`), without waiting for an answer. ESC or any other key runs nothing.
+(`power.cc`): CMD_IDENTIFY with a wait of 2.5 s (no answer: nothing is sent, the status line says so), `media_writeback` (`WB_WHY_POWER`; a medium that
+cannot be written back keeps the board on), then the ESP32 command (0x13 reboot, 0x0F power off) through the function `run.cc` attaches
+(`power_attach(hw_esp32_rpc)`), without waiting for an answer. ESC or any other key runs nothing. Every fixed row of the System tab is added through
+`add_fixed` (`menutree.cc`): a row whose label a node of the core already has in that tab is left out (TRX64-Ultimate's own `Power cycle`, `Power off`).
 Both are rows of the Hotkeys page too (`Hotkey power cycle`, `Hotkey power off`, no default key, outside the descriptor's record: `HkMap::sys`); their key
 sets `CoreCtx::want_ask`, the run loop opens the menu and `MenuCtl::take_ask` puts the row's question up.
 

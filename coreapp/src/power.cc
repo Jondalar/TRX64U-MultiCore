@@ -12,12 +12,17 @@ void power_attach(PowerRpc rpc)
 
 static int power_cmd(CoreCtx *c, uint8_t cmd, const char *what, OpOut &o)
 {
-    if (media_writeback(c, WB_WHY_POWER, o.msg, o.msglen)) {
-        return OPE_FAILED;                                         // the medium stays, the board stays on; msg says why
-    }
     if (!g_rpc) {
         snprintf(o.msg, o.msglen, "This board has no ESP32 control module to ask");
         return OPE_UNSUPPORTED;
+    }
+    uint8_t id[48];                                                // the command itself is sent blind (timeout 0): the module answers CMD_IDENTIFY first, as the host's wifi_detect asks
+    if (g_rpc(POWER_ESP_IDENTIFY, 0, 0, id, sizeof(id), POWER_IDENTIFY_MS) < POWER_IDENTIFY_MIN) {
+        snprintf(o.msg, o.msglen, "%s not sent: the ESP32 control module did not answer", what);
+        return OPE_FAILED;
+    }
+    if (media_writeback(c, WB_WHY_POWER, o.msg, o.msglen)) {
+        return OPE_FAILED;                                         // the medium stays, the board stays on; msg says why
     }
     if (g_rpc(cmd, 0, 0, 0, 0, 0) < 0) {
         snprintf(o.msg, o.msglen, "The ESP32 control module is not there (no link)");

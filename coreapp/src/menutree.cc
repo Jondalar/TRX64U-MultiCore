@@ -503,6 +503,17 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                     add_node(m);
                 }
             };
+            // T305 review: a fixed row of the base stands only where the core's own tree has no row of the same label in this tab (not on one of its pages): a core
+            // that brings its own Power cycle shows its row, not two
+            auto add_fixed = [&](EntryKind k, const char *label, int index) {
+                for (int q = 0; mm && q < mm->nnodes; q++) {
+                    const MergedNode &m = mm->nodes[q];
+                    if (node_here(m) && !(m.n.group && pages.of(m.n.group, strlen(m.n.group)) >= 0) && m.label && !strcasecmp(m.label, label)) {
+                        return;
+                    }
+                }
+                add(t, k, label, index);
+            };
             // a setting of this tab in the group g (gl characters): not one the route places in a tab of its own
             auto setting_in = [&](int i, const char *g, size_t gl) {
                 const MenuGroupRoute *r = menu_route_of(d->settings[i], pl);
@@ -786,34 +797,34 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                 // T187 D8: System actions, Network, Support; what the route contributes to the tab; Reset to host defaults is the last row. The first row that takes the focus is
                 // Restart core (a heading is never selected), not the reset.
                 add(t, EK_HEADING, "Actions", 0);                      // the tab and the title say System already (gate 1)
-                add(t, EK_RESTART_CORE, reload_core ? "Reload core" : "Restart core", reload_core ? 1 : 0);
+                add_fixed(EK_RESTART_CORE, reload_core ? "Reload core" : "Restart core", reload_core ? 1 : 0);
                 if (return_host) {
-                    add(t, EK_RETURN_HOST, "Return to host menu", 0);
+                    add_fixed(EK_RETURN_HOST, "Return to host menu", 0);
                 }
-                add(t, EK_POWER_CYCLE, "Power cycle", 0);               // T305 D1: every core, after the ways back and before what the core adds
-                add(t, EK_POWER_OFF, "Power off", 0);
+                add_fixed(EK_POWER_CYCLE, "Power cycle", 0);            // T305 D1: every core, after the ways back and before what the core adds
+                add_fixed(EK_POWER_OFF, "Power off", 0);
                 for (int k = 0; mm && k < mm->nnodes; k++) {                 // gate fix 2: a node anchored to <area>/<tab>/actions stands under Actions, after the generic rows
                     if (node_in(mm->nodes[k], "actions", 7)) {
                         add_node(mm->nodes[k]);
                     }
                 }
                 add(t, EK_HEADING, "Network", 0);
-                add(t, EK_WIFI, "WiFi", 0);
+                add_fixed(EK_WIFI, "WiFi", 0);
                 add_page_rows();                                             // T228 R6: the core's network settings, streams and hosts, one page each
                 add(t, EK_HEADING, "Support", 0);
-                add(t, EK_BUG_REPORT, "Bug report", 0);
-                add(t, EK_KEYS_HELP, "Keys and help", 0);                 // T228 D12
+                add_fixed(EK_BUG_REPORT, "Bug report", 0);
+                add_fixed(EK_KEYS_HELP, "Keys and help", 0);                 // T228 D12
                 if (!nodes_first) {
                     add_nodes(1);
                     nodes_done = true;
                 }
                 add(t, EK_HEADING, "Reset", 0);
-                add(t, EK_RESET_HOST, "Reset to host defaults", 0);
+                add_fixed(EK_RESET_HOST, "Reset to host defaults", 0);
                 // T212 D7/D3: what Home's Status box showed and still has a place: the build, the ROMs and the libraries (Core, Network and Media are elsewhere already)
                 add(t, EK_HEADING, "Status", 0);
-                add(t, EK_INFO, "Build", 1);
-                add(t, EK_INFO, "ROMs", 4);
-                add(t, EK_INFO, "Libraries", 5);
+                add_fixed(EK_INFO, "Build", 1);
+                add_fixed(EK_INFO, "ROMs", 4);
+                add_fixed(EK_INFO, "Libraries", 5);
                 if (!nodes_first) {                                      // with `nodes_first` every node of the tab stands on top already
                     add_nodes(2);
                 }
@@ -952,7 +963,7 @@ static const FixedDef g_fixed[] = {
     { EK_LOAD_SET, 0, "config.load", 0, "config.count", "none", " saved", 0, 0, 0, false },
     // T180 D4: the media first; one that cannot be written back keeps the core. The way back is the host's (MenuHost::return_to_host).
     { EK_RETURN_HOST, 0, 0, "media.flush_for_core", 0, 0, 0, 0, 0, 0, false },
-    // T305 D2: both ask first ("<action>?", RETURN yes, ESC no); the operation writes the media back, then asks the ESP32 control module (power.h)
+    // T305 D2: both ask first ("<action>?", RETURN yes, ESC no); the operation checks that the ESP32 control module answers, writes the media back, then sends the command (power.h)
     { EK_POWER_CYCLE, 0, "board.power_cycle", 0, 0, 0, 0, 0, 0, 0, false, "Power cycle?" },
     { EK_POWER_OFF, 0, "board.power_off", 0, 0, 0, 0, 0, 0, 0, false, "Power off?" },
 };

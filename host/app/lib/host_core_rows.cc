@@ -1234,7 +1234,7 @@ int dump_net(char *out, int cap)
 int dump_settings(char *out, int cap)
 {
     Out o = { out, cap, 0 };
-    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(HCF_SET));
+    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: the question's keys while it stands
     int k[HC_SET_SLOTS], n = hc_set_kinds(k);
     for (int i = 0; i < n; i++) {
         char v[64];
