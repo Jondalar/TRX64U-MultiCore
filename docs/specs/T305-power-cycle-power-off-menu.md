@@ -1,6 +1,6 @@
 # T305 — Every core app and the host menu power-cycle and power off the board from F8 System and from a hotkey
 
-**Status:** IN PROGRESS (2026-12-13): built on `t305-power-rows` (core app rows, operations and hotkeys; host F8 rows), review fixed; open: S4 board, the foot's word for ESC (§6). Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
+**Status:** IN PROGRESS (2026-12-13): built on `t305-power-rows` (core app rows, operations and hotkeys; host F8 rows), review fixed; open: S4 board. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
 **Repo:** TRX64U-MultiCore — the SDK's core app base (`coreapp/src`, `app/sdkpkg`: F8 System rows, the hotkey list), the host menu (`host/app/lib/`: F8 rows,
 hotkeys), every core app (rebuilt with the SDK).
 **Issue:** [#327](https://github.com/Jondalar/TRX64U-MultiCore/issues/327) (0.3.3)
@@ -45,7 +45,7 @@ operation `machine.power_off`, REST `PUT /v1/machine:poweroff`), T207 (hotkeys a
 
 ## §5 While building
 
-Open (one line, as in the TODO table): Built 12-13, review fixed; host without hotkeys (D5); open: S4 board, foot word for ESC (§6)
+Open (one line, as in the TODO table): Built 12-13, review fixed; host without hotkeys (D5); open: S4 board
 
 **2026-12-13, built on `t305-power-rows`.**
 
@@ -104,8 +104,12 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
   (`menutree.cc`): it is left out where a node of the core's own tree has the same label in that tab (not on one of its pages; case does not matter). No core
   name in code (`check_d24`: ok). api.md 6.15.1a says the rule. No core of this repository has such a node: the 20 cores' `_desc` and `_keywalk` units pass
   with their goldens unchanged. `test_power`: a library node `Power cycle` at `F8/expert/actions` gives one row of that label (the node), no
-  `EK_POWER_CYCLE`, the base's `Power off` and `Restart core` stay. Open: in such a core the base's hotkey rows `Power cycle` / `Power off` stay on the
-  Hotkeys page, and their key opens the menu without a question (`take_ask` finds no fixed row).
+  `EK_POWER_CYCLE`, the base's `Power off` and `Restart core` stay. The hotkey rows follow the same rule (coordinator, 2026-12-13, review, the wart of
+  this item): one function decides it, `menu_fixed_stands` (`menutree.cc`, over `core_has_row`, which `add_fixed` uses too). Where the core's own row
+  replaced a fixed row, `menu_build` drops the base's hotkey row of that action from the tree (`hk_sys_of`, `hk_sys_kind`), and `hk_map_of` gives the
+  action no key, a stored one included, so no key opens the menu without the question. `test_power`: with the fixture, no `Hotkey power cycle` row, the
+  `Hotkey power off` row kept, a stored F for Power cycle is no key, a stored O for Power off counts; a fresh core (nothing contributed) has both rows and
+  both keys count.
 - **The core app sent blind.** `hw_esp32_rpc` with timeout 0 returns 0 with no module there. `power_cmd` (`power.cc`) now asks CMD_IDENTIFY (0x02) with
   a wait of 2.5 s first, as `hw.cc`'s link report does (an answer of at least 9 bytes); no answer: nothing is written back or sent, the operation answers
   `OPE_FAILED` with `Power cycle not sent: the ESP32 control module did not answer`, shown in the status line. `test_power`: the module asked once before
@@ -115,8 +119,11 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
   <-  NO`. Its layout and words are not changed here. It has no slot for a consequence line: the row's second line (`Nothing happens until you answer`) is
   not drawn by the list, and the status line's text is the shared hint that `begin_confirm` sets. So the two power questions get no consequence line; the
   consequence stands in the host's help text and the manual (11.1.4a). The triple key hint is a finding older than T305 (every confirmation of the core
-  app), recorded here, not fixed. On the Hotkeys page the foot's `<- ->` means LEFT/RIGHT, on the question `<-` means the C64's ESC key: part of the open
-  question of §6.
+  app), recorded here, not fixed. On the Hotkeys page the foot's `<- ->` means LEFT/RIGHT, on the question `<-` means the C64's ESC key (see the foot
+  word below).
+- **The foot's word for ESC (Alex, 2026-12-13, T307 D4, translated "<- everywhere").** Every core app foot names the back key `<-`; the host keeps
+  `ESC`. That pass is its own branch after T305 and T299 merge, so T305 keeps the words as they are. Input for that pass: the Hotkeys page's foot
+  `<- ->  CHANGE` uses `<-` for LEFT; with `<-` as the back key everywhere it has to say `LEFT/RIGHT` (or the like).
 - **Hotkeys page `Off`.** Every hotkey row takes its values from the same list (`hotkey_keys`, `make_vals`: value 0 is `Off`), so an action with no key
   reads `Off` on every row; the power rows already match. No change.
 - **Nits.** api.md 4.16.4.5 named `media.flush_for_core`; the code calls `media_writeback(WB_WHY_POWER)`: corrected, with the module check,
@@ -127,9 +134,9 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 
 | Check | Report line |
 |---|---|
-| core app unit | `test_power: 109 checks, 0 failed`, `test power: PASS 5s` |
+| core app unit | `test_power: 109 checks, 0 failed`, `test power: PASS 5s`; with the hotkey rows' rule `test_power: 123 checks, 0 failed`, `test power: PASS 4s` |
 | shared units (menutree) | `test desc: PASS 4s`, `test contrib: PASS 8s`, `test baserows: PASS 3s`, `test hotkeys: PASS 3s` |
-| every core's menu | 20 cores, `<core>_desc` and `<core>_keywalk` (vc20, amiga1200: `_desc` only): 38 of 38 `PASS`, goldens unchanged |
+| every core's menu | 20 cores, `<core>_desc` and `<core>_keywalk` (vc20, amiga1200: `_desc` only): 38 of 38 `PASS`, goldens unchanged; with the hotkey rows' rule `<core>_desc` and `<core>_hotkeys`: 40 of 40 `PASS`, and `test desc`, `test hotkeys`, `test baserows`, `test contrib`: `PASS` |
 | host render bench | `T305 host: power rows checked, fails so far 0`, `MODES 480p canvas 640x480 at 0,0 size 640x480: 17 pages, 0 with an object outside or cut`, `render bench: 2782 checks, 0 failed` |
 | host units | `test_hostcore: 1554 passed, 0 failed`, `test_hostapi: 2147 checks passed, 0 failed` |
 | lint | `check_d24` exit 0, `gen_base_ui --check`: current, `check_todo: ok` |
@@ -137,5 +144,4 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 
 ## §6 Open questions
 
-- **The foot's word for ESC in the core app (Alex).** The core app's confirmation says `<-` for ESC (row, status line, foot), the host says `ESC`; on
-  the Hotkeys page `<- ->` is LEFT/RIGHT. One word for the whole core app is Alex's decision; T305 keeps the shared words.
+- None of T305's own. The foot's word for ESC is decided (T307 D4, §5) and is built by its own pass.

@@ -146,6 +146,9 @@ struct MenuMerge;
 // rows is listed (a page of a chip that is not there); without it every page that has a row is built.
 typedef bool (*MenuVisFn)(void *user, const char *cond);
 void menu_build(const CoreDesc *d, MenuTree *t, bool return_host = true, bool reload_core = false, const MenuMerge *mm = 0, MenuVisFn vis = 0, void *vis_user = 0);
+// T305 review: the System tab's fixed row of `kind` (EK_POWER_CYCLE, EK_POWER_OFF) stands in the menu of this merge: false where the core's own tree has a row of
+// its label in that tab. One rule for both places: menu_build leaves the fixed row and the action's hotkey row out by it, hk_map_of gives the action no key.
+bool menu_fixed_stands(const MenuMerge *mm, int kind);
 // The tree of a running core application: return_host, reload_core and the merge are the context's (the board, the .cor, the libraries).
 struct CoreCtx;
 void menu_build_for(const CoreCtx *c, MenuTree *t, MenuVisFn vis = 0, void *vis_user = 0);

@@ -297,42 +297,85 @@ int main()
         uiapp_reset_for_test();
     }
     // ---- review: a core whose own tree has a row Power cycle in F8 System (TRX64-Ultimate's menu.toml has both) shows that row, not the base's too; the base's
-    // Power off stays, the other fixed rows too
+    // Power off stays, the other fixed rows too. The same rule takes the base's hotkey row of Power cycle out and gives that action no key (a stored one included);
+    // the Power off hotkey row stays and its key counts. A fresh core (nothing contributed) keeps both rows of each kind.
     {
         static const LibNodeDecl own[] = { { "F8/expert/actions", LN_OP, "Power cycle", "fx.power_cycle", 0, 1 } };
         static LibRecord rec;
         memset(&rec, 0, sizeof(rec));
         rec.nodes = own; rec.nnodes = 1;
         const Contributor cs[] = { { "fx", CR_LIB, &rec } };
+        struct Counts { int cycle_label, cycle_fixed, off_fixed, restart, hk_cycle, hk_off; };
+        auto count = [&](const CoreDesc &md, const MenuMerge *mm) {
+            MenuTree *t = new MenuTree;
+            menu_build(&md, t, true, false, mm);
+            Counts n = { 0, 0, 0, 0, 0, 0 };
+            for (int a = 0; a < t->nareas; a++) {
+                for (int b = 0; b < t->a[a].ntabs; b++) {
+                    const MenuTab &tb = t->a[a].tabs[b];
+                    for (int i = 0; i < tb.count; i++) {
+                        const MenuEntry &e = t->e[tb.first + i];
+                        if (!strcmp(t->a[a].key, "F8") && b == 0) {
+                            n.cycle_label += !strcmp(e.label, "Power cycle");
+                            n.cycle_fixed += e.kind == EK_POWER_CYCLE;
+                            n.off_fixed += e.kind == EK_POWER_OFF;
+                            n.restart += e.kind == EK_RESTART_CORE;
+                        }
+                        if (e.kind == EK_SETTING) {
+                            n.hk_cycle += !strcasecmp(md.settings[e.index].key, "Hotkey power cycle");
+                            n.hk_off += !strcasecmp(md.settings[e.index].key, "Hotkey power off");
+                        }
+                    }
+                }
+            }
+            delete t;
+            return n;
+        };
         CoreCtx c2;
         memset(&c2, 0, sizeof(c2));
         FakeIo io2; FakeFs fs2;
-        c2.desc = &testcore::desc; c2.io = &io2; c2.fs = &fs2;
+        c2.desc = &g.d; c2.io = &io2; c2.fs = &fs2;
         OpRegistry *reg = ops_of(&c2);
         reg->contributor("fx");
         reg->add_op("fx.power_cycle", 0, 0, [](CoreCtx *, const OpArgs &, OpOut &) { return (int)OPE_OK; });
+        // a fresh core: both F8 rows, both hotkey rows
+        MenuMerge *m0 = new MenuMerge;
+        static CoreDesc fresh;
+        CHECK_EQ(contrib_merge(&g.d, 0, 0, 0, 0, reg, &fresh, m0), 0);
+        CHECK(menu_fixed_stands(m0, EK_POWER_CYCLE) && menu_fixed_stands(m0, EK_POWER_OFF));
+        Counts n0 = count(fresh, m0);
+        CHECK_EQ(n0.cycle_fixed, 1);
+        CHECK_EQ(n0.off_fixed, 1);
+        CHECK_EQ(n0.hk_cycle, 1);
+        CHECK_EQ(n0.hk_off, 1);
+        // its own Power cycle node
         MenuMerge *mm = new MenuMerge;
         static CoreDesc merged;
-        CHECK_EQ(contrib_merge(&testcore::desc, 0, 0, cs, 1, reg, &merged, mm), 0);
-        MenuTree *t = new MenuTree;
-        menu_build(&merged, t, true, false, mm);
-        int ncycle = 0, noff = 0, nfixed_cycle = 0, nrestart = 0;
-        for (int a = 0; a < t->nareas; a++) {
-            if (strcmp(t->a[a].key, "F8")) continue;
-            const MenuTab &tb = t->a[a].tabs[0];
-            for (int i = 0; i < tb.count; i++) {
-                const MenuEntry &e = t->e[tb.first + i];
-                ncycle += !strcmp(e.label, "Power cycle");
-                nfixed_cycle += e.kind == EK_POWER_CYCLE;
-                noff += e.kind == EK_POWER_OFF;
-                nrestart += e.kind == EK_RESTART_CORE;
-            }
-        }
-        CHECK_EQ(ncycle, 1);                                                        // one row of that label: the core's
-        CHECK_EQ(nfixed_cycle, 0);
-        CHECK_EQ(noff, 1);
-        CHECK_EQ(nrestart, 1);
-        delete t; delete mm; delete c2.ops;
+        CHECK_EQ(contrib_merge(&g.d, 0, 0, cs, 1, reg, &merged, mm), 0);
+        CHECK(!menu_fixed_stands(mm, EK_POWER_CYCLE) && menu_fixed_stands(mm, EK_POWER_OFF));
+        Counts n1 = count(merged, mm);
+        CHECK_EQ(n1.cycle_label, 1);                                                  // one row of that label: the core's
+        CHECK_EQ(n1.cycle_fixed, 0);
+        CHECK_EQ(n1.off_fixed, 1);
+        CHECK_EQ(n1.restart, 1);
+        CHECK_EQ(n1.hk_cycle, 0);                                                     // no base hotkey row for it
+        CHECK_EQ(n1.hk_off, 1);
+        // a key stored for it (a .cfg from before) is not a key: only Power off's counts
+        Settings *s2 = new Settings(merged.settings, merged.nsettings, merged.store, &fs2, "/sd/cores/own.cfg", 0);
+        s2->load();
+        c2.desc = &merged; c2.settings = s2; c2.merge = mm;
+        const int jc = s2->find("Hotkey power cycle"), jo = s2->find("Hotkey power off");
+        CHECK(jc >= 0 && jo >= 0);
+        s2->set(jc, KF + 1);
+        s2->set(jo, KO + 1);
+        HkMap hm = hk_map_of(&c2);
+        CHECK_EQ(hm.sys[HKS_POWER_CYCLE], HK_NONE);
+        CHECK_EQ(hm.sys[HKS_POWER_OFF], KO);
+        c2.merge = m0;                                                                // the fresh core: both keys count
+        hm = hk_map_of(&c2);
+        CHECK_EQ(hm.sys[HKS_POWER_CYCLE], KF);
+        CHECK_EQ(hm.sys[HKS_POWER_OFF], KO);
+        delete s2; delete mm; delete m0; delete c2.ops;
     }
     DONE("test_power");
 }

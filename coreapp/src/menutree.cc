@@ -424,6 +424,59 @@ bool menu_slot_is_drive(const MediaSlot &m)
     return m.eject_op || m.mount || m.empty_tasks || m.mounted_tasks;
 }
 
+// T228 D18, R6: the `pages` of a tab's ui: a System tab's, or a settings tab's with `sections` (a plain list shows the groups as they are); "" none
+static void tab_pages_attr(const SkelTab &st, char *out, int n)
+{
+    out[0] = 0;
+    const char *lay = st.layout ? strchr(st.layout, ';') : 0;
+    if (lay && (st.widget == TW_SYSTEM || (st.widget == TW_SETTINGS && ui_attr(lay + 1, "sections")))) {
+        ui_attr(lay + 1, "pages", out, n);
+    }
+}
+
+// T305 review: the one rule for a fixed row of the base: it stands only where no node of the core's own tree has its label in the same tab (area `ak`, tab
+// `tid`; not a node on one of the tab's pages; case does not matter). menu_build adds every fixed row of the System tab through it; menu_fixed_stands asks it
+// for the hotkey rows of the system actions (hotkeys.cc).
+static bool core_has_row(const MenuMerge *mm, const char *ak, const char *tid, const TabPages &pages, const char *label)
+{
+    for (int q = 0; mm && q < mm->nnodes; q++) {
+        const MergedNode &m = mm->nodes[q];
+        if (!strcmp(m.area, ak) && !strcmp(m.tab, tid) && !(m.n.group && pages.of(m.n.group, strlen(m.n.group)) >= 0) && m.label && !strcasecmp(m.label, label)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// the labels of the System tab's fixed rows that a hotkey reaches (T305)
+static const char *sys_label(int kind)
+{
+    return kind == EK_POWER_CYCLE ? "Power cycle" : kind == EK_POWER_OFF ? "Power off" : 0;
+}
+
+bool menu_fixed_stands(const MenuMerge *mm, int kind)
+{
+    const char *label = sys_label(kind);
+    if (!label || !mm) {
+        return true;
+    }
+    const Skeleton *sk = mm->skel ? mm->skel : contrib_default_skeleton();
+    for (int ai = 0; ai < sk->nareas; ai++) {
+        for (int ti = 0; ti < sk->areas[ai].ntabs; ti++) {
+            const SkelTab &st = sk->areas[ai].tabs[ti];
+            if (st.widget != TW_SYSTEM) {
+                continue;
+            }
+            char pa[256];
+            tab_pages_attr(st, pa, sizeof(pa));
+            if (core_has_row(mm, sk->areas[ai].key, st.id, TabPages(pa), label)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_core, const MenuMerge *mm, MenuVisFn vis, void *vis_user)
 {
     memset(t, 0, sizeof(*t));
@@ -465,10 +518,7 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
             const char *tab_title = st.name ? st.name : a->name;
             // T228 D18, R6: the pages of the tab (`pages`, TabPages); the k-th row that opens one is entry -(k+1), its page the k-th page tab after this one
             char pages_attr[256];
-            pages_attr[0] = 0;
-            if (lay && (st.widget == TW_SYSTEM || (st.widget == TW_SETTINGS && sections))) {     // a plain list shows the groups as they are
-                ui_attr(lay + 1, "pages", pages_attr, sizeof(pages_attr));
-            }
+            tab_pages_attr(st, pages_attr, sizeof(pages_attr));
             const TabPages pages(pages_attr);
             int npg = 0;
             int pg_of[MENU_SECTIONS_MAX];                                // the k-th page row: its index in `pages`
@@ -503,16 +553,12 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                     add_node(m);
                 }
             };
-            // T305 review: a fixed row of the base stands only where the core's own tree has no row of the same label in this tab (not on one of its pages): a core
-            // that brings its own Power cycle shows its row, not two
+            // T305 review: a fixed row of the base, unless the core's own tree has a row of its label in this tab (core_has_row): a core that brings its own
+            // Power cycle shows its row, not two
             auto add_fixed = [&](EntryKind k, const char *label, int index) {
-                for (int q = 0; mm && q < mm->nnodes; q++) {
-                    const MergedNode &m = mm->nodes[q];
-                    if (node_here(m) && !(m.n.group && pages.of(m.n.group, strlen(m.n.group)) >= 0) && m.label && !strcasecmp(m.label, label)) {
-                        return;
-                    }
+                if (!core_has_row(mm, sa.key, st.id, pages, label)) {
+                    add(t, k, label, index);
                 }
-                add(t, k, label, index);
             };
             // a setting of this tab in the group g (gl characters): not one the route places in a tab of its own
             auto setting_in = [&](int i, const char *g, size_t gl) {
@@ -801,8 +847,8 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                 if (return_host) {
                     add_fixed(EK_RETURN_HOST, "Return to host menu", 0);
                 }
-                add_fixed(EK_POWER_CYCLE, "Power cycle", 0);            // T305 D1: every core, after the ways back and before what the core adds
-                add_fixed(EK_POWER_OFF, "Power off", 0);
+                add_fixed(EK_POWER_CYCLE, sys_label(EK_POWER_CYCLE), 0);     // T305 D1: every core, after the ways back and before what the core adds
+                add_fixed(EK_POWER_OFF, sys_label(EK_POWER_OFF), 0);
                 for (int k = 0; mm && k < mm->nnodes; k++) {                 // gate fix 2: a node anchored to <area>/<tab>/actions stands under Actions, after the generic rows
                     if (node_in(mm->nodes[k], "actions", 7)) {
                         add_node(mm->nodes[k]);
@@ -912,6 +958,19 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
             }
         }
         area_end(t, a);
+    }
+    // T305 review: the hotkey row of a system action goes with its F8 row: where the core's own tree replaced the row (menu_fixed_stands), a key learned
+    // on it would open the menu with no question
+    for (int a = 0; mm && a < t->nareas; a++) {
+        for (int b = 0; b < t->a[a].ntabs; b++) {
+            for (int i = t->a[a].tabs[b].count - 1; i >= 0; i--) {
+                const MenuEntry &e = t->e[t->a[a].tabs[b].first + i];
+                const int s = e.kind == EK_SETTING && e.index >= 0 && e.index < d->nsettings ? hk_sys_of(d->settings[e.index]) : -1;
+                if (s >= 0 && !menu_fixed_stands(mm, hk_sys_kind(s))) {
+                    menu_drop_entry(t, a, b, i);
+                }
+            }
+        }
     }
     printf("[menu] %d entries of %d, %d nodes of %d\n", t->n, MENU_MAX_ENTRIES, t->nnodes, MENU_NODES_MAX);
 }

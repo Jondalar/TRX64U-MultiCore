@@ -168,8 +168,11 @@ bool hk_next_picture(CoreCtx *c, char *line, int n);
 bool hk_reset(CoreCtx *c, char *line, int n);
 bool hk_core_action(CoreCtx *c, char *line, int n);      // the descriptor's own function (HkSpec::core_op); false: the core has none
 // T305 S3: the key of system action s (HKS_*) raises the question of its F8 System row: CoreCtx::want_ask names the row (EntryKind) and the loop opens the menu,
-// which asks (MenuCtl::take_screen). False: no such action.
+// which asks (MenuCtl::take_ask). False: no such action.
 bool hk_sys_ask(CoreCtx *c, int s, char *line, int n);
+// T305 review: the system action whose hotkey row setting `s` is (HKS_*), -1 for every other setting; the F8 System row (EntryKind) of action s
+int hk_sys_of(const Setting &s);
+int hk_sys_kind(int s);
 // T228 R1: runs hotkey task j (hk_tasks) with its bindings, as its row does. A task whose operation asks for a screen (menu.screen) leaves the request in
 // CoreCtx::want_screen: the loop opens the menu there. False: no such task, or the operation failed (the text says why).
 bool hk_run_task(CoreCtx *c, int j, char *line, int n);

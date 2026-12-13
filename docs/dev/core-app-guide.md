@@ -388,6 +388,8 @@ held page of a core that cannot be started (`held_offers_return`).
 cannot be written back keeps the board on), then the ESP32 command (0x13 reboot, 0x0F power off) through the function `run.cc` attaches
 (`power_attach(hw_esp32_rpc)`), without waiting for an answer. ESC or any other key runs nothing. Every fixed row of the System tab is added through
 `add_fixed` (`menutree.cc`): a row whose label a node of the core already has in that tab is left out (TRX64-Ultimate's own `Power cycle`, `Power off`).
+`menu_fixed_stands` asks the same rule for the two system actions: where their F8 row is left out, `menu_build` drops their hotkey row and `hk_map_of`
+gives them no key.
 Both are rows of the Hotkeys page too (`Hotkey power cycle`, `Hotkey power off`, no default key, outside the descriptor's record: `HkMap::sys`); their key
 sets `CoreCtx::want_ask`, the run loop opens the menu and `MenuCtl::take_ask` puts the row's question up.
 

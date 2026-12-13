@@ -616,6 +616,9 @@ HkMap hk_map_of(const CoreCtx *c)
         m.mod_b = g_pre[v].b;
     }
     for (int a = 0; a < n_keys(m); a++) {
+        if (a >= HK_SYS_BIT && !menu_fixed_stands(c->merge, hk_sys_kind(a - HK_SYS_BIT))) {
+            continue;                                      // T305 review: the core's own row replaced the F8 row (its hotkey row is gone too): no key, never a menu without the question
+        }
         const char *key = has_item(sp, m.ntask, a) ? item_at(c->desc, a).key : 0;
         int j = key ? c->settings->find(key) : -1;
         if (j < 0) {
@@ -785,13 +788,28 @@ void hk_task_keys_text(const CoreCtx *c, int ti, char *out, int n)
     }
 }
 
+int hk_sys_of(const Setting &s)
+{
+    for (int i = 0; s.key && i < HK_NSYS; i++) {
+        if (!strcasecmp(s.key, g_sys_keys[i]) && hk_is_generic(s)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int hk_sys_kind(int s)
+{
+    return s == HKS_POWER_CYCLE ? EK_POWER_CYCLE : EK_POWER_OFF;
+}
+
 bool hk_sys_ask(CoreCtx *c, int s, char *line, int n)
 {
     if (s < 0 || s >= HK_NSYS) {
         snprintf(line, n, "No such hotkey");
         return false;
     }
-    c->want_ask = (uint8_t)(s == HKS_POWER_CYCLE ? EK_POWER_CYCLE : EK_POWER_OFF);
+    c->want_ask = (uint8_t)hk_sys_kind(s);
     snprintf(line, n, "%s: the menu asks first", s == HKS_POWER_CYCLE ? "Power cycle" : "Power off");
     return true;
 }
