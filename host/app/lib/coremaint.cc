@@ -704,6 +704,11 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
                 belongs = !e[k].dir && (ends_with(e[k].name, ".cor") || ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == strlen(e[i].name) - strlen(dot) + 4 &&
                           !strncasecmp(e[k].name, e[i].name, strlen(e[i].name) - strlen(dot));
             }
+        } else if (ends_with(e[i].name, ".settings.bin") || ends_with(e[i].name, ".settings.tmp")) {
+            const size_t own = strlen(e[i].name) - 13;   // T304 D4: the settings seesaw's file of a firmware file lies beside it, "<name>.<ext>.settings.bin" (cfgseesaw.h CS_FW_FILE)
+            for (int k = 0; k < n && !belongs; k++) {
+                belongs = !e[k].dir && (ends_with(e[k].name, ".cfw") || ends_with(e[k].name, ".ue2")) && strlen(e[k].name) == own && !strncasecmp(e[k].name, e[i].name, own);
+            }
         }
         if (!belongs) {
             add_orphan(rep, path, CMK_FILE, false, e[i].size, true, "belongs to no core");
