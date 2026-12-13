@@ -1,6 +1,6 @@
 # T301 — The notes of CoreExample issue 1 are fixed: the example's build scripts, its l2 bench, the SDK's app flags and a cartridge-console example
 
-**Status:** PROPOSED (2026-12-13, Alex: "put an agent on it").
+**Status:** DONE (2026-12-13): CoreExample main 2096ec4, run 49129463565 green, issue 1 closed; item 3 declined (D2). Proposed 2026-12-13 (Alex: "put an agent on it").
 **Repo:** TRX64U-MultiCore (`docs/dev/sdk-guide.md`) and TRX64U-MC-CoreExample (`tools/`, `cores/example/sim/l2/`). Files that
 CoreExample's `tools/sync_manifest.toml` copies from here are fixed here and travel by `tools/sync_from_multicore.py`; the rest of the items are
 CoreExample's own upstream paths (`ci/upstream.toml`) and are fixed there, on branch `issue1-fixes`.
@@ -33,13 +33,13 @@ An outside developer built a core from the CoreExample with SDK 0.6.3 and listed
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
 | S1 | P1 | Given a stage without `$bd`, the `vivado` call finds the log's directory | `tests/tools/test_build_scripts.sh` (CoreExample): a fake `vivado` on the PATH writes to its `-log` argument; the run passes only when the file exists | Mac, no Vivado |
-| S2 | P2 | The container of `build_local.sh` has an init process; exit 124 prints a line | same test: a fake `docker` records its arguments (`--init` before the image) and a fake `timeout` exits 124 | Mac |
+| S2 | P2 | The container of `build_local.sh` has an init process; exit 124 prints a line | same test: a fake `docker` records its arguments (`--init` before the image) and exits 124, as the container does when `timeout` fires | Mac |
 | S3 | P3 | The SDK guide names the build image's compiler as the one the app builds with, and the error of GCC 12 | `grep` of section 2.1 and of the row in section 11 | Mac |
 | S4 | P4 | The SDK guide has a section for a cartridge console | `grep` of the section, and every file name it names exists in `cores/coleco/app` | Mac |
 | S5 | P5 | `l2.sh` runs the model with `stage/host` as its working directory | `tests/tools/test_build_scripts.sh`: `l2.sh` text holds the `cd` into the stage and passes `bash -n` | Mac |
 | S6 | P6 | The generated `tb_l2.cpp` header says the picture checks are the example's | `grep` in the same test | Mac |
-| S7 | P7 | `unisim.v` has a PLLE2_BASE that elaborates | `tests/sim/pll_model.sh` (CoreExample): verilator lint of `unisim.v`, then iverilog counts the clocks of a PLLE2_BASE (100/50/25 MHz from x10, /10 /20 /40) | Mac |
-| S8 | P9 | A relative `--bit` is accepted | `tests/tools/test_build_scripts.sh`: the function of the check on a relative path in a temp tree | Mac |
+| S7 | P7 | `unisim.v` has a PLLE2_BASE that elaborates | `tests/sim/pll_model.sh` (CoreExample): verilator lint of `unisim.v` with PLLE2_BASE as top, then iverilog counts the clocks of a PLLE2_BASE (100/50/25 MHz from x10, /10 /20 /40) | Mac |
+| S8 | P9 | A relative `--bit` is accepted; `--app-only` without `--bit` too | `tests/tools/test_build_scripts.sh`: `pack_core.sh` with a PATH of only `bash dirname basename id` and a fake `docker`, from a subdirectory of a temp tree | Mac, and the lint job |
 
 ## §3 Decision
 
@@ -60,6 +60,19 @@ Item 3 is declined (D2, Alex): no change to `app/lib/appflags.mk`. The Intellivi
   missing `--init` as `build_local.sh` and is fixed with it. `docs/upstream/example-core.md` names the PLL model, the example's picture checks and the bench's working directory.
 - P3: the probe in `appflags.mk` that was built first is dropped with D2; the branch carries only the guide's sentence and row.
 - P4: section 4.3 of `docs/dev/sdk-guide.md` describes the ColecoVision's declarations (the smallest complete cartridge console in the tree); it is not a second example core.
-- Delivery: CoreExample gets the guide with `tools/sync_from_multicore.py <commit>`.
+- Review (before the push, 14 findings) fixed in CoreExample 2096ec4: S8 ran the native branch where the compiler is installed (the lint job's
+  image) and would have made the tree lint red; it now runs with a bare PATH. `pack_core.sh --app-only` without `--bit` was refused by the same
+  check (older than this change). The PLLE2_BASE model had `always @(CLKIN1 or RST)`, which Verilator reads as combinational logic; it is clocked
+  on both CLKIN1 edges now (`verilator -Wall` clean, `tests/sim/pll_model.sh` PASS n0=400 n1=200 n2=100). The exit-124 lines name Vivado's live log
+  `build/<id>/stage/host/build_<id>/vivado.log`; lint names its new steps and says when it skips the PLL test; the PLL test has a watchdog.
+  `tests/tools/test_build_scripts.sh` PASS 7/7 on the Mac.
+- The `mkdir` of P1 is in `tools/build_core.sh`, a key file of the example (`ci/keys.py` BUILD_FILES): the key moved from
+  `example-5c5316285ea31f20` to `example-c3d58c7d91887ee5` with the same gateware. With `[vivado] host = "none"` the pipeline is red without a
+  release of the new key, so the entry was built once on the builder (Alex 2026-12-13, translated: "1 is fine, by agent please"): Vivado about 5 min,
+  WNS +0.093 ns, `example.bit` sha256 a0ba0df9..., commit 359ef1cd; published as `bit-example-c3d58c7d91887ee5` (8 assets, SHA256SUMS checked; `ci/bits.py where` finds it).
+- Found while building it: `tools/build_local.sh`'s `inbuild` runs the build image as the calling user, and `/opt/codehash/grammars` in that image is
+  root-only (0700): `ci/bits.py stage` and `publish` fail with "grammar 'bash' is not in the local cache dir" for a user without the code-hash
+  libraries on the host. The pipeline runs its containers as root and does not hit it. Not part of issue 1; the stage and the publish ran as root.
+- Delivery: CoreExample gets the guide (item 4 and the compiler note of D2) with the next `tools/sync_from_multicore.py <commit>` (T279.1 D19, #343).
 
 ---
