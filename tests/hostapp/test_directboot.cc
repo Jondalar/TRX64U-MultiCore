@@ -110,6 +110,9 @@ int main()
     CHECK(directboot_decide(in) == DB_FASTFAIL && !directboot_needs_file(in) && !strcmp(directboot_text(DB_FASTFAIL), "Fast start failed - menu"));
     in.cfg_loaded = false;
     CHECK(directboot_decide(in) == DB_FASTFAIL);
+    // T297 D15 (S9): an own large core that came back with F8 > Return to host menu left the core's menu request and the boot ROM's marker: the menu, no note
+    in = base(); in.fast_failed = true; in.marker = true;
+    CHECK(directboot_decide(in) == DB_RETURN && !directboot_has_note(directboot_decide(in)));
     in = base();
     CHECK(directboot_decide(in) == DB_START);
     // T294 S1 / S15, review nit 7: directboot_setup_due, the condition direct_phase takes: due and the mark landed -> set (one mark); due and the mark did not

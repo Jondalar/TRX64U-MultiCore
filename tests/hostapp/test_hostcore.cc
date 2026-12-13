@@ -564,6 +564,33 @@ static void start_sequence()
         CHECK(!has(r.calls, "restage") && has(r.calls, "fast_oneshot"));
         CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (SD read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
         CHECK(!rec.empty() && rec[0].compare(0, 8, "staging:") == 0 && has(r.calls, "record_flush"));
+        // T297 D16 (S10): [Start] Core program = SD card: an own large core is staged with app_sd, arms no record, cycles no power and hands over from here; in the flash
+        // already, its application is read from the SD card for that; a stock firmware takes the flash way whatever the setting says
+        {
+            extern bool stub_app_flash;
+            stub_app_flash = false;
+            stub_fast_cycle = true;                                        // a power cycle would go out: none is asked for
+            stub_in_flash = false;
+            stub_cor_origin = COR_ORIGIN_TRX;
+            lines.clear();
+            rec.clear();
+            r = run_seq(true, false, false, HC_START_MENU);
+            CHECK(has(r.calls, "legacy_stage sd|") && !has(r.calls, "fast_oneshot") && !has(r.calls, "restage") && has(r.calls, "record_flush|lock_flash|av_core|before_jump full|legacy_jump"));
+            CHECK_S(line_with("staging:"), "[host] staging: bitstream copied to flash, program from the SD card (SD read 9000 ms, bitstream 2500 ms), 14000 ms in all, largest free flash run 2000 KiB");
+            stub_in_flash = true;
+            lines.clear();
+            r = run_seq(true, false, false, HC_START_DIRECT);
+            CHECK_S(r.calls, "lap start|legacy_stage sd|progress 0 50|progress 0 0|lap firmware ready|record_flush|restage|lock_flash|av_core|before_jump full|legacy_jump");
+            CHECK_S(line_with("staging:"), "[host] staging: bitstream in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
+            r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/stock.cfw");     // a stock firmware: armed as before
+            CHECK(has(r.calls, "fast_oneshot") && r.jumped && !has(r.calls, "legacy_jump"));
+            stub_cor_origin = 2;                                           // COR_ORIGIN_BACKUP: a converted stock firmware is no own core either
+            r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
+            CHECK(has(r.calls, "fast_oneshot"));
+            stub_cor_origin = 0;
+            stub_in_flash = false;
+            stub_app_flash = true;
+        }
         // S8: a core that loads through the ICAP arms nothing, writes nothing to the flash drive, power cycles nothing
         stub_fast_cycle = true;
         lines.clear();

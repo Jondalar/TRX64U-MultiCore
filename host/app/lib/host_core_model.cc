@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "hostsetup.h"
 
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0
@@ -293,6 +294,19 @@ public:
                 return 1;
             }
             hc_avcol_set(m);
+            touched();
+            return 0;
+        }
+        if (kind == SK_COREAPP) {                         // T297 D16: SD card or Flash by name
+            int m = !strcasecmp(value, "sd") || !strcasecmp(value, "sd card") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "flash") || !strcmp(value, "1") ? 1 : -1;
+            if (m < 0) {
+                snprintf(why, n, "sd or flash");
+                return 1;
+            }
+            if (!hs_app_flash_set(m == 1)) {
+                snprintf(why, n, "host.cfg could not be written");
+                return 1;
+            }
             touched();
             return 0;
         }

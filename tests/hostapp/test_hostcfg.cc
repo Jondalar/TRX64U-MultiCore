@@ -83,6 +83,13 @@ static ConfigStore *boot(uint32_t id, const char *name, bool fresh_boot = true)
 }
 static void counters(void) { fake.reads = fake.writes = 0; fwrites = 0; }
 
+// T294, T297 D16: hostsetup_board.cc registers two stores; each case starts from none (register_store would hand back a store left over from the case before)
+static void drop_host_stores(ConfigManager *cm)
+{
+    if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
+    if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
+}
+
 int main()
 {
     // The first start without anything: our default stands, the file is made.
@@ -195,17 +202,17 @@ int main()
         flen = -1;
         read_err = 0;
         hostcfg_install(&memio);
-        InitFunction::executeAll();                                      // the only init function linked here: the [Setup] store
+        InitFunction::executeAll();                                      // the init functions linked here: the [Setup] and [Start] stores of hostsetup_board.cc
         CHECK(has("[Setup]") && has("Wizard=new"));                      // written by the boot that made the file
         CHECK(hs_wizard_due());
         CHECK(hs_wizard_mark());
         CHECK(!hs_wizard_due() && has("Wizard=none"));
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         hostcfg_install(&memio);                                         // the next start: the file is read again
         InitFunction::executeAll();
         CHECK(!hs_wizard_due());
         printf("T294 D20 [Setup]: a new file says new, marked none, not due at the next start\n");
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
     }
     // T294 D20: the recovery program's start makes host.cfg and takes no direct phase (no mark): the next normal boot finds new and shows the wizard once
     {
@@ -214,17 +221,17 @@ int main()
         read_err = 0;
         hostcfg_install(&memio);
         InitFunction::executeAll();                                      // the recovery boot: the store registers, nothing asks or marks
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         hostcfg_install(&memio);                                         // the next boot, a normal one: the file is there
         InitFunction::executeAll();
         CHECK(hs_wizard_due());
         CHECK(hs_wizard_mark());
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         hostcfg_install(&memio);
         InitFunction::executeAll();
         CHECK(!hs_wizard_due());
         printf("T294 D20 [Setup]: a recovery boot made the file: the next normal boot is due once, then not\n");
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
     }
     // T294 D9, D20: an update of an installed host (0.3.1 wrote host.cfg, without [Setup]) reads none: not due; the file is not changed by asking
     {
@@ -236,7 +243,7 @@ int main()
         InitFunction::executeAll();
         CHECK(!hs_wizard_due());
         CHECK(fwrites == w0 && !has("[Setup]"));                          // a store without its section in an existing file: its defaults, nothing written
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         printf("T294 D9 [Setup]: an update (host.cfg of 0.3.1, no [Setup]): not due\n");
     }
     // T294 D20: Wizard=update (T299 sets it, from 0.3.3): nothing is shown in 0.3.2 and the value is kept
@@ -249,7 +256,7 @@ int main()
         InitFunction::executeAll();
         CHECK(!hs_wizard_due());
         CHECK(fwrites == w0 && has("Wizard=update"));
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         printf("T294 D20 [Setup]: Wizard=update: not due, kept\n");
     }
     // review S1: a new installation whose host.cfg cannot be written: the mark does not land and says so (direct_phase then takes no first start), and the next
@@ -264,14 +271,40 @@ int main()
         CHECK(hs_wizard_due());
         CHECK(!hs_wizard_mark());
         CHECK(flen < 0);
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         hostcfg_install(&memio);
         InitFunction::executeAll();
         CHECK(hs_wizard_due());
         CHECK(!hs_wizard_mark());
         write_err = 0;
-        cm->remove_store(cm->find_store("Setup"));
+        drop_host_stores(cm);
         printf("T294 S1 [Setup]: a new host.cfg that cannot be written: the mark reports it did not land, at every start\n");
+    }
+    // T297 D16 (S10): [Start] Core program: SD card by default (a new file and an old one without the section), Flash written and read back at the next start;
+    // a write that does not land reports it and leaves the value as host.cfg has it
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_app_flash() && has("[Start]") && has("Core program=SD card"));
+        CHECK(hs_app_flash_set(true) && hs_app_flash() && has("Core program=Flash"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(hs_app_flash());
+        write_err = 1;
+        CHECK(!hs_app_flash_set(false) && hs_app_flash());              // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                          // an update from 0.3.1: no [Start], the default, nothing written
+        hostcfg_install(&memio);
+        int w0 = fwrites;
+        InitFunction::executeAll();
+        CHECK(!hs_app_flash() && fwrites == w0);
+        drop_host_stores(cm);
+        printf("T297 D16 [Start]: Core program SD card by default, Flash read back, a failed write keeps the value\n");
     }
 
     // the page files of the original's fallback and the FileManager are never touched

@@ -3,7 +3,9 @@
 
 DbReason directboot_decide(const DirectIn &in)
 {
-    if (in.fast_failed) {
+    // T297 D15: a core that asks for the menu ran, so the fast start that brought it up did not fail. An own large core comes back by an IPROG with DDR2 kept, so the boot
+    // ROM still finds the marker it left before its jump (bootrom.c fast_start) and reads it as a fall-back; the core's request wins.
+    if (in.fast_failed && !in.marker) {
         return DB_FASTFAIL;
     }
     if (!in.cfg_loaded) {

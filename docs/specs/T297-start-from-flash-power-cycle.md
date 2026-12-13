@@ -1,6 +1,6 @@
 # T297 — A large core starts from the flash after a power cycle; a core already in the flash is not read or written again
 
-**Status:** BUILT, merged into integration 2026-12-12 (#326, run 48915903526 green); board 2026-12-13: S2 failed with a `.txp` patch, the SD read is slow (D13, fix for 0.3.2); open: the other board steps of §5.4.
+**Status:** BUILT, D13/D14 merged (#336, in tag v0.3.2); board 2026-12-13 of 0.3.2: S1, S2, the `.txp` start and the wizard passed; D15 and D16 (setting Core program, default SD card) built on `t297-sd-app`, board passed 2026-12-13 (S9, S10 with the A1200; the stock firmware under SD card not run on the board).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/legacy.cc`, `host_core.cc`, `hostui.cc`), the boot ROM
 (`host/bootrom/bootrom.c`) where a record of our own large cores needs it.
 **Number:** T297 (registry: `TODO.md`).
@@ -128,6 +128,29 @@ Scenario: S8 the DFX cores are untouched
 ```
 Proof: `test_hostcore` (e.full false -> core_stage path, no arm call); board: one DFX core starts as in 0.3.1.
 
+```gherkin
+Scenario: S9 (D15) an own large core that returns to the host menu brings no "Fast start failed"
+  Given an own large core (Amiga 1200) started by the one-shot record and the power cycle
+  When  the person ends it with F8 > Return to host menu
+  Then  the host menu comes up without the note "Fast start failed - menu"
+```
+Proof: `test_directboot` (fast_failed and marker set -> DB_RETURN, no note); board: start the A1200 from the menu, F8 > Return to host menu, the start log line
+`decision: Menu requested by the core`.
+
+```gherkin
+Scenario: S10 (D16) the setting "Core program" chooses where an own large core's program is started from
+  Given F8 > Settings > Core program = SD card (the default)
+  When  an own large core (Amiga 1200) is started that is not in the flash
+  Then  only its bitstream is written to the flash, its program is read from the SD card and handed over from the running host (no power cycle)
+  And   a second start of it writes nothing to the flash (the stamp names the bitstream alone) and reads the program from the SD card again
+  And   a stock firmware (Commodore 1.2.1, a .cfw or a converted .cor) starts by the one-shot record and the power cycle as before
+  Given Core program = Flash
+  Then  the start is the one of D8/D14: both files in the flash, the one-shot record, the power cycle
+```
+Proof: `test_hostcore` (stage with app_sd, no fast_oneshot, restage on a hit, the stock firmware armed), `test_legacystamp` (the `cor4b` identity, `app len 0`), `test_legacyhave`
+(stage_len 0 looks at the bitstream file only; a flash-way stamp is not taken for the SD way and back); board: the A1200 twice with SD card (the start log lines
+"bitstream copied to flash, program from the SD card" then "bitstream in flash"), Commodore 1.2.1 once.
+
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11, the flow, translated).** "1a) the core was not in the flash: progress bar with 'copying core to
@@ -217,6 +240,20 @@ Open, one at a time:
   A core whose stamp names it, with both files of the stamp's lengths and each in one run of clusters, is in the flash: no SD read, no read of the flash files, no write. A
   miss copies once: one SD read of each part, then the write; once hashed, never hashed again (a SHA-256 is computed only for a file never hashed, `verify`); no compare
   before writing and no read-back after writing. The stamp is the last write.
+
+- **D15 (Alex, 2026-12-13, board, translated): "Fast start failed" after F8 > Return to host menu is a bug.** "I ended the core with F8 -> Return to Host Menu. Why the message
+  comes then you must analyse in the code." Found: before its jump the boot ROM leaves the marker "tried" in DDR2 (`host/bootrom/bootrom.c` fast_start); a core that does not come up
+  falls back to the host, which finds it (main) and reports the failure. An own large core that ran and returns by `hw_return_to_host` (an IPROG, DDR2 kept for the hand-over page's
+  menu request) leaves the same marker, so the host read a failure. In 0.3.1 only a stock firmware took the one-shot way, and it never returns by an IPROG; D8 sent the own cores
+  that way too. Decided (coordinator): in `directboot_decide` the core's menu request wins over the marker (a core that asks for the menu ran). Host only; no boot ROM or core change.
+- **D16 (Alex, 2026-12-13, translated): a setting for where an own large core's program comes from.** After the board test of 0.3.2 (A1200 #621: SD read 6.2 s, bitstream 15.4 s,
+  application 13.2 s): "Amiga 1200 takes longer at the first start too ... that is not ok"; asked why: D8 writes the program of an own core into the flash as well (0.3.1 did that for
+  a stock firmware only, `cfw_vendor` gate). Alex: "Would it be much work to make that a parameter in the settings?!"; "Ok, then we do that too, so 0.3.2 is round." Default
+  (asked, Alex chose): **SD card**. Built: host.cfg `[Start] Core program` = `SD card` | `Flash` (`hostsetup_board.cc`), row F8 > Settings > Core program under Boot behaviour.
+  SD card: for an own large `.cor` (not a stock firmware, no patch) `legacy_stage` writes only the bitstream and the stamp `cor4b|<id>|<bitstream length>|<bitstream SHA-256>`
+  plus `app len 0` (the application's SHA-256 is left out: a new application with the same bitstream needs no flash write); the start writes no one-shot record, asks for no power
+  cycle and hands over from the running host (`legacy_restage_app` reads the program from the SD card when the bitstream was in the flash already), as 0.3.1 did. After a power cycle
+  Auto or Last starts the core through the host. Flash: D8/D14 unchanged. A stock firmware takes the flash way whatever the setting says (T290: it needs the power-on).
 
 ## §4 Deliberately out
 
@@ -358,3 +395,25 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   its manifest SHA-256 on every copy (a `.txp` is offered from its folder unregistered too), never on a hit; `hc_patch_prepare` no longer hashes it at every start (T271 §5).
   `legacy_restage_app` checks the application only for a `verify` start. The hit path's panel line is "Checking the flash..." (D12, manual 4.5.3).
 - Units: `test_legacystamp` (29 checks), `test_legacyhave` (57), `test_hostcore` (1505), each 0 failed.
+
+### 2026-12-13, D15 and D16 (branch `t297-sd-app`)
+- Built: `directboot_decide` (D15); host.cfg `[Start] Core program` (`hostsetup_board.cc`), the row and its REST field `settings.coreapp` (`hostdecl.cc`, `host_core_rows.cc`,
+  `host_core_ui.cc`, `host_core_model.cc`); `legacy_stage(..., app_sd)` with the `cor4b` identity and `app len 0`, the bitstream written alone and the application file of the flash
+  way deleted (its clusters go back to the drive); `lh_decide` with stage_len 0 looks at the bitstream file only; `host_core.cc` arms no record for `plan.app_sd`.
+- Units (`tools/dev.sh test`, tier fast, builder): `test_directboot`, `test_hostcore`, `test_legacystamp`, `test_legacyhave` and the other 14 units that read a changed file PASS.
+  Menu simulator at 480p: 12 rows on one page, the help text in three lines for both values.
+- Board, host app `6a8fae9d` (app-only `.txu`), A1200 with Core program = SD card. Start #624, the first start: "staging: bitstream copied to flash, program from the SD card
+  (SD read 6130 ms, bitstream 16289 ms), 22914 ms in all, largest free flash run 7236 KiB" (#621 with the flash way: 35179 ms). F8 > Return to host menu, start #625:
+  "decision: Menu requested by the core" (S9; #622/#623 before the fix: "Fast start failed - menu"). The second start: "staging: bitstream in flash (checked 27 ms), 89 ms in all",
+  start panel 1110 ms. Alex (translated): "Now it is good. The first start from SD is as fast as before or better, and the second reads only the app from the SD card, clearly faster
+  again. Perfect like this." Not run on the board: a stock firmware under SD card (unit-proven: armed as before).
+- Alex 12-13 on the help text (translated): it must say the effect, "SD card - core app is always started from SD, no fast boot on Last or second start; Flash - core app is copied
+  to flash, a second start will be using fast boot". Help and note rewritten so (`982da82d`).
+- Review before the push (2026-12-13): the hostapp render bench (not run by the fast tier) counted the settings rows with DOWN keys: it picks them by name now
+  (`set_pick`), the exact row strings carry `Core program=SD card`, 12 rows, the rows golden has `settings.coreapp`, and a new case flips the row both ways (its note, host.cfg
+  through the rig). `tests/hostapp/render/run.sh` on the Mac: render_main, t146_base, t229_base, t229_lazy PASS. Also fixed: `test_legacystamp` checks the gate
+  `p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;` in `legacy_stage` (S10's stock-firmware clause against the real code, not the stub's copy); a host.cfg
+  write that does not land leaves the value as it was (`hostsetup_board.cc`); `test_hostcfg` removes both stores per case and round-trips `[Start]` (default, Flash read back,
+  a failed write keeps the value, an old file without the section); the start log line "a fast start failed at this boot" only without the core's menu request
+  (`hostui.cc`); manual 8.2.7 (the REST fields); stale comments in `legacy.h`, `legacy.cc`, `directboot.h`, `host_core.cc`. Fast tier again: 14 units ran, PASS.
+  Left as it is: `tests/hostapp/emu/parity.walk` (a manual tool, not in CI) walks the settings rows by position; its F8 steps are one row off since D16.
