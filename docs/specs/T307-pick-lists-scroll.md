@@ -101,6 +101,10 @@ ux-review. The menu simulator cannot show this page: its rig sets no `cfg_path`,
   its own bypasses listwin_fix" warns about); the same test in `ui.cc` only at its five `is_home()` calls (the method is the one place; `ui.cc` is its only caller).
 - **D2** A busy page, the name prompt of "Save as config..." and a wizard on Home stay in Home's panel (one row each, T212); `is_home()` keeps them.
 - **D3** The proof is a case of the Amiga 1200's own render build (§2), not a new unit or harness.
+- **D4 (Alex, 2026-12-13, translated: "<- everywhere"; question from the UX reviews of T305 and T307):** every foot of the core app names the back key
+  `<-`, the C64's left-arrow key that the core app takes as ESC: lists and pages too ("<- BACK" instead of "ESC BACK"), as picks and questions already do
+  ("<- CANCEL", "RETURN yes  <- no"). One wording pass over every foot and key hint of the core app (SDK base, every core gets it; no core name in code). The host
+  menu is not part of it.
 
 ## §4 Out
 
