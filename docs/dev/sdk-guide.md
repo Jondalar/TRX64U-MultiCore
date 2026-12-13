@@ -59,7 +59,8 @@ the sub-app `unzip.u2a` and `SHA256SUMS`.
 - SDL2, for the menu simulator only: `brew install sdl2` on a Mac.
 - A RISC-V GCC for 32 bit **with the newlib C library**, for the link of the app. The pipeline's build image uses the xPack
   `riscv-none-elf-gcc` 11.3.0-1, linked under the names `riscv32-unknown-elf-*`. Set `RV_PREFIX` to the prefix of yours
-  (default `riscv32-unknown-elf-`).
+  (default `riscv32-unknown-elf-`). Use that version: GCC 12 and later reject the CSR instructions of `appsvc.cc` under
+  `-march=rv32im`; the SDK builds its app with the build image's compiler only.
 - Pillow (`pip install pillow`), only for an icon given as `.png`.
 
 2.2 A RISC-V compiler without newlib does not work. Homebrew's `riscv64-elf-gcc` stops at
@@ -393,6 +394,7 @@ shows its key (`host <version> / <key>`).
 |---|---|---|---|
 | `make[1]: riscv32-unknown-elf-g++: No such file or directory` and `app_build: the link of the app failed` | 3, 5 | No RISC-V compiler under that prefix | Install one (2.1), set `RV_PREFIX` |
 | `fatal error: stdint.h: No such file or directory` | 3, 5 | A RISC-V compiler without newlib (Homebrew `riscv64-elf-gcc`) | Use a compiler with newlib (2.1) |
+| `csrc mstatus: extension zicsr required` | 3, 5 | GCC 12 or later (xPack 12 and up) | Use the build image's compiler, xPack 11.3.0-1 (2.1) |
 | `FileNotFoundError: [Errno 2] No such file or directory: 'out/desc.bin'` | 5 | The folder `out` does not exist | `mkdir -p out` first |
 | `app_build: the source ddt_novic.cc of a library of mycore/sdk.toml is in the package's base/ and in none of (no --src)` | 5 | `--src` is missing | Name the folder of your sources: `--src mycore/lib` |
 | `sdk_core_app: FAILED: no riscv32-unknown-elf-gcc: the app of ddt_novic is linked with the compiler of the build image` | 5.1 | The repository's script without `--no-link` and no compiler | `--no-link`, or a compiler |

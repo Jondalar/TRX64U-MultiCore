@@ -1,7 +1,7 @@
 # T301 — The notes of CoreExample issue 1 are fixed: the example's build scripts, its l2 bench, the SDK's app flags and a cartridge-console example
 
 **Status:** PROPOSED (2026-12-13, Alex: "put an agent on it").
-**Repo:** TRX64U-MultiCore (`app/lib/appflags.mk`, `docs/dev/sdk-guide.md`) and TRX64U-MC-CoreExample (`tools/`, `cores/example/sim/l2/`). Files that
+**Repo:** TRX64U-MultiCore (`docs/dev/sdk-guide.md`) and TRX64U-MC-CoreExample (`tools/`, `cores/example/sim/l2/`). Files that
 CoreExample's `tools/sync_manifest.toml` copies from here are fixed here and travel by `tools/sync_from_multicore.py`; the rest of the items are
 CoreExample's own upstream paths (`ci/upstream.toml`) and are fixed there, on branch `issue1-fixes`.
 **Number:** T301 (registry: `TODO.md`).
@@ -34,7 +34,7 @@ An outside developer built a core from the CoreExample with SDK 0.6.3 and listed
 |---|---|---|---|---|
 | S1 | P1 | Given a stage without `$bd`, the `vivado` call finds the log's directory | `tests/tools/test_build_scripts.sh` (CoreExample): a fake `vivado` on the PATH writes to its `-log` argument; the run passes only when the file exists | Mac, no Vivado |
 | S2 | P2 | The container of `build_local.sh` has an init process; exit 124 prints a line | same test: a fake `docker` records its arguments (`--init` before the image) and a fake `timeout` exits 124 | Mac |
-| S3 | P3 | A compiler that rejects `csrr` under `rv32im` gets `rv32im_zicsr_zifencei` | `tests/appflags_march.sh` (MultiCore): a fake compiler that fails or passes `-march=rv32im`; `make -f` prints `MARCH` | Mac |
+| S3 | P3 | The SDK guide names the build image's compiler as the one the app builds with, and the error of GCC 12 | `grep` of section 2.1 and of the row in section 11 | Mac |
 | S4 | P4 | The SDK guide has a section for a cartridge console | `grep` of the section, and every file name it names exists in `cores/coleco/app` | Mac |
 | S5 | P5 | `l2.sh` runs the model with `stage/host` as its working directory | `tests/tools/test_build_scripts.sh`: `l2.sh` text holds the `cd` into the stage and passes `bash -n` | Mac |
 | S6 | P6 | The generated `tb_l2.cpp` header says the picture checks are the example's | `grep` in the same test | Mac |
@@ -44,20 +44,22 @@ An outside developer built a core from the CoreExample with SDK 0.6.3 and listed
 ## §3 Decision
 
 D1. Items 1, 2, 5, 6, 7, 9 are in CoreExample's upstream paths (`tools/*`, `cores/example/*`): fixed there. Items 3 and 4 are in MultiCore
-(`app/lib/appflags.mk` goes into the SDK package; `docs/dev/sdk-guide.md` is copied to `docs/upstream/multicore/sdk-guide.md`).
-D2. Item 3 probes the compiler instead of reading its version: one compile of a `csrr` under `-march=$(MARCH)`; on failure `MARCH` becomes
-`rv32im_zicsr_zifencei`. A user's `MARCH=` still wins (`?=`).
+(`docs/dev/sdk-guide.md` is copied to `docs/upstream/multicore/sdk-guide.md`).
+D2. Item 3 is declined (Alex, 2026-12-13, translated: "Why does he not build it with our runner image?! The errors do not happen there"; then
+"Yes please" to declining it): the reporter builds in the build image; item 3 came from a check without docker. The app is built with the build
+image's compiler only, and the SDK guide says so (2.1 and a row in section 11). `app/lib/appflags.mk` stays as it is: a change to it is an input of
+every app lane and would rebuild and retest all of them for an output that stays the same.
 
 ## §4 Out
 
-Nothing of the issue is left out. The Intellivision core itself is the reporter's.
+Item 3 is declined (D2, Alex): no change to `app/lib/appflags.mk`. The Intellivision core itself is the reporter's.
 
 ## §5 Decisions taken while building
 
 - CoreExample branch `issue1-fixes` (local, not pushed) holds P1, P2, P5, P6, P7, P9, the tests and the lint hook. `ci/lane.sh` had the same
   missing `--init` as `build_local.sh` and is fixed with it. `docs/upstream/example-core.md` names the PLL model, the example's picture checks and the bench's working directory.
-- P3: the probe is one compile of a `csrr` under `-march=rv32im`; measured only with a fake compiler (`tests/appflags_march.sh`, 3/3): no RISC-V toolchain on the Mac.
+- P3: the probe in `appflags.mk` that was built first is dropped with D2; the branch carries only the guide's sentence and row.
 - P4: section 4.3 of `docs/dev/sdk-guide.md` describes the ColecoVision's declarations (the smallest complete cartridge console in the tree); it is not a second example core.
-- Delivery: CoreExample gets `app/lib/appflags.mk` with the next SDK release (sdk.pin) and the guide with `tools/sync_from_multicore.py <commit>`.
+- Delivery: CoreExample gets the guide with `tools/sync_from_multicore.py <commit>`.
 
 ---
