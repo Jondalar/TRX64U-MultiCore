@@ -651,10 +651,11 @@ panel and backdrop stay for the panel pages.
     seventh name (S13). The comments named in the review are fixed; `menuctl.h` now says what `tour_rev()` is: it moves only when the panel's content moves (the
     step, the hint), and `ui.cc` uses it for (11).
   - (5) `tour_place` (`coreapp/src/tour.cc`, both apps): the panel stays `TOUR_INSET` (12 px) inside the content; beside the mark (below, right, above, left)
-    only where it covers no label (labels grown by `TOUR_LABEL_PAD`, 4 px); else the free place among the middle of the largest empty band across the content
-    (at the mark's column) and along it (at the mark's line) and the four corners between the bands to avoid, the least covered label area winning, ties the
-    place nearest the mark (`TOUR_SIDE_FREE`, no connector); the connector is drawn only across a gap where mark and panel face each other and no line (or column)
-    of text lies in it. `TourPlace::cover` holds the area. The menu simulator writes every placement with `--tour-layouts FILE` (`coreapp/src/tour_log.h`, a
+    only where it covers no label (labels grown by `TOUR_LABEL_PAD`, 4 px; only a label whose middle lies under the mark is the element's own and does not
+    count, a neighbour row that touches the grown mark does); else the free place among the middle of the largest empty band across the content (at the mark's
+    column), the middle of the largest gap between columns (at the mark's line, under it and over it) and the four corners between the bands to avoid, the
+    least covered label area winning, ties the place nearest the mark (`TOUR_SIDE_FREE`, no connector); the connector is drawn only across a gap where mark
+    and panel face each other and no line (or column) of text lies in it. `TourPlace::cover` holds the area. The menu simulator writes every placement with `--tour-layouts FILE` (`coreapp/src/tour_log.h`, a
     pointer that is null on the board; not an SDK header); `tests/coreapp/tour_layouts.inc` holds the 58 different coach screens of the pictures below (host
     480p, 720p, 1080p; core app 480p, 720p, 1080p), and `test_tour` places the panel again over each.
   - (6) Host: `coach_key_words` (`host_core_wiz.cc`): a view of the rail is `<key> open`, an intent whose view segment names its key alone keeps the view's

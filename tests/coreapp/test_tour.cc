@@ -157,7 +157,9 @@ int main()
                 for (int i = 0; i < nl; i++) {
                     const bool crosses = vert ? labels[i].y < p.conn.y + p.conn.h && p.conn.y < labels[i].y + labels[i].h
                                               : labels[i].x < p.conn.x + p.conn.w && p.conn.x < labels[i].x + labels[i].w && trect_meets(labels[i], { p.conn.x, p.mark.y, p.conn.w, p.mark.h });
-                    ok = ok && (!crosses || trect_meets(labels[i], p.mark));
+                    const int mx = labels[i].x + labels[i].w / 2, my = labels[i].y + labels[i].h / 2;      // the element's own label: its middle under the mark
+                    const bool own = mx >= p.mark.x && mx < p.mark.x + p.mark.w && my >= p.mark.y && my < p.mark.y + p.mark.h;
+                    ok = ok && (!crosses || own);
                 }
             }
             if (!ok) {

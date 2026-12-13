@@ -530,13 +530,20 @@ static TRect inside(TRect p, const TRect &c)
     return p;
 }
 
+// A label of the marked element itself: its middle lies inside the mark (a neighbour row that only touches the grown mark is not one)
+static bool own_label(const TRect &l, const TRect &m)
+{
+    const int x = l.x + l.w / 2, y = l.y + l.h / 2;
+    return m.w > 0 && x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h;
+}
+
 // The label area the panel covers: each label grown by TOUR_LABEL_PAD (a panel that touches text covers it); the marked element's own labels lie under the
 // mark and never count
 static int cover_of(const TRect &p, const TRect &m, const TRect *labels, int n)
 {
     int a = 0;
     for (int i = 0; i < n; i++) {
-        if (trect_meets(labels[i], m)) {
+        if (own_label(labels[i], m)) {
             continue;
         }
         const TRect g = { labels[i].x - TOUR_LABEL_PAD, labels[i].y - TOUR_LABEL_PAD, labels[i].w + 2 * TOUR_LABEL_PAD, labels[i].h + 2 * TOUR_LABEL_PAD };
@@ -657,12 +664,12 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
             }
         }
         const int gw = largest_gap(lo, hi, n, fr.x, fr.x + fr.w, &at);
-        const TRect band_v = { gw > pw ? at + (gw - pw) / 2 : at, cy, pw, ph };
-        const TRect cand[6] = { band_h, band_v, { fr.x, fr.y, pw, ph }, { fr.x + fr.w - pw, fr.y, pw, ph }, { fr.x, fr.y + fr.h - ph, pw, ph },
-                                { fr.x + fr.w - pw, fr.y + fr.h - ph, pw, ph } };
+        const int bx = gw > pw ? at + (gw - pw) / 2 : at;          // the column gap: at the mark's line (a rail item), under it and over it (a row across the page)
+        const TRect cand[8] = { band_h, { bx, cy, pw, ph }, { bx, m.y + m.h + TOUR_GAP, pw, ph }, { bx, m.y - TOUR_GAP - ph, pw, ph }, { fr.x, fr.y, pw, ph },
+                                { fr.x + fr.w - pw, fr.y, pw, ph }, { fr.x, fr.y + fr.h - ph, pw, ph }, { fr.x + fr.w - pw, fr.y + fr.h - ph, pw, ph } };
         int bc = 0;
         long bd = 0;
-        for (int c = 0; c < 6; c++) {
+        for (int c = 0; c < 8; c++) {
             const TRect p = inside(cand[c], fr);
             if (!valid(p)) {
                 continue;
@@ -706,7 +713,7 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
     // side every column whose text lies in its width at the mark's height
     const TRect band = out->side == 0 || out->side == 2 ? TRect{ -100000, cn.y, 200000, cn.h } : TRect{ cn.x, m.y, cn.w, m.h };
     for (int i = 0; cn.w > 0 && i < nlabels; i++) {
-        if (trect_meets(band, labels[i]) && !trect_meets(labels[i], m)) {
+        if (trect_meets(band, labels[i]) && !own_label(labels[i], m)) {
             cn = { 0, 0, 0, 0 };
         }
     }

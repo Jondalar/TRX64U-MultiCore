@@ -119,8 +119,8 @@ struct TourPlace {
 // bar are marked where they are). `content`: right of the rail, between the header (or the strip) and the key bar: the panel stays in it, TOUR_INSET inside.
 // `avoid`: the status line, the key bar, the header chips (the panel never meets them nor the mark). `labels`: the visible labels of the page.
 // 1. A side beside the mark (below, right, above, left, in this order) wins only when it covers no label. 2. Else free space: the middle of the largest empty
-// band across the content (at the mark's column) and along it (at the mark's line), and the four corners of the content between the bands to avoid; the least
-// covered label area wins, ties the spot nearest the mark; no connector. 3. Nothing valid, or not found: centred, no connector. The connector (side 0-3 only)
+// band across the content (at the mark's column) and along it (at the mark's line, under and over the mark), and the four corners of the content between the
+// bands to avoid; the least covered label area wins, ties the spot nearest the mark; no connector. 3. Nothing valid, or not found: centred, no connector. The connector (side 0-3 only)
 // is a straight bar across the gap where mark and panel face each other; none when they touch or the bar would cross a line or a column of text.
 void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels, int nlabels,
                 int pw, int ph, TourPlace *out);
