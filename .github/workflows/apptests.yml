@@ -3,7 +3,8 @@ name: Apptests
 # T239.1 S6, D12: a job of the matrix (ci/children.txt). Concern: the native tests of our applications, render and file benches when a fundamental file changed (ci/render.sh). Nightly calls it too.
 # It checks out the run's commit (the head of a pull request, else github.sha), takes the plan and the hand-over of the jobs before it from their artifacts
 # and runs ci/child.sh, which is red at once with its reason. The image is named by digest; the digest is filled from the ci-images run (step 16).
-# T300 D1: a green integration push uploads its test cache as the artifact `apptests-cache`; every other pipeline run takes it before the tests.
+# T300 D1: a green pipeline run of this repository uploads its test cache as the artifact `apptests-cache`; every pipeline run but an integration push takes the one
+# of the newest green integration run before the tests, or, when that run took its tree's result from another run (D6), the one of that run.
 run-name: "apptests @${{ github.event.pull_request.head.sha || github.sha }}"
 
 permissions:
@@ -64,7 +65,8 @@ jobs:
             ci-cache-apptests-
       - name: The test cache of integration (T300 D1)
         # main runs no tests, so no cache of main exists: a branch takes the unit cache of the newest green integration run from its artifact, beside its own
-        # (ci/apptests_cache.py fetch). Never red: no artifact, no right to read it (a fork) or an API error = a cold run, said in one line.
+        # (ci/apptests_cache.py fetch); an integration run that ran no apptests because its tree was tested green before (D6) stands for the cache of the run that
+        # left the marker. Never red: no artifact, no right to read it (a fork) or an API error = a cold run, said in one line.
         if: ${{ github.workflow == 'Pipeline' && !(github.event_name == 'push' && github.ref_name == 'integration') }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,9 +79,11 @@ jobs:
           path: ${{ env.CI_TEMP }}/handoff
       - name: Tests
         run: ci/child.sh apptests
+      # every green run of this repository, not only integration's: the run that leaves green-tree-<tree> (matrix job green, D6) leaves its cache too, so an
+      # integration run that takes that result points the branches at it (ci/apptests_cache.py fetch). A fork's pull request uploads none (its cache is never taken).
       - name: Pack the test cache for the branches (T300 D1)
         id: pack
-        if: ${{ success() && github.workflow == 'Pipeline' && github.event_name == 'push' && github.ref_name == 'integration' }}
+        if: ${{ success() && github.workflow == 'Pipeline' && github.event_name != 'pull_request' }}
         continue-on-error: true
         run: python3 ci/apptests_cache.py pack "$CI_TEMP/ci-cache" "$CI_TEMP/apptests-cache.tgz"
       # only a whole archive goes up: a pack that failed (continue-on-error keeps the job green) leaves the outcome failure and no file

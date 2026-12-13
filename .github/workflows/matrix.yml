@@ -299,8 +299,10 @@ jobs:
     uses: ./.github/workflows/apptests.yml
 
   # T300 D6: a test result belongs to the tree. Lint (every leg), the key tests and the apptests green on this run's tree (the apptests skipped only where the plan
-  # wants none): the artifact green-tree-<tree>; a later run of the same tree finds it (ci/dispatch.py green_run) and runs none of the three. No marker (an upload that
-  # fails) = the next run of the tree tests again; never red.
+  # wants none): the artifact green-tree-<tree>; a later run of the same tree finds it (ci/dispatch.py green_run; only a marker of a run of this repository counts, not a
+  # fork's pull request) and runs none of the three. The apptests job of this run left its test cache (apptests-cache, D1): an integration run that takes this result
+  # keeps none, and the branches take this one through the marker (ci/apptests_cache.py fetch). No marker (an upload that fails) = the next run of the tree tests
+  # again; never red.
   green:
     name: Green tree (T300 D6)
     needs: [dispatch, lint, keys, apptests]

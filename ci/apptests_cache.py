@@ -4,15 +4,19 @@ run's own branch or from main, and main runs no tests (T239.1 D51): without this
 
   ci/apptests_cache.py pack <ci-cache dir> <out.tgz>
       Packs the folders of the test cache that exist in <ci-cache dir> (DIRS: the suite markers, the unit entries, the key texts) into <out.tgz>,
-      with their times (tests/ctlcache.sh drops entries by age). The apptests job of a green integration push uploads it as the artifact `apptests-cache`.
+      with their times (tests/ctlcache.sh drops entries by age). The apptests job of every green pipeline run of this repository (a push or a dispatch on any
+      branch, not a fork's pull request) uploads it as the artifact `apptests-cache`: the run that leaves green-tree-<tree> (T300 D6) leaves its cache too.
       The archive is written beside <out.tgz> and renamed when whole; a pack that fails leaves no <out.tgz> and exits 1 (the job then uploads nothing).
   ci/apptests_cache.py fetch <ci-cache dir>
-      Takes that artifact from the newest green push run of the pipeline on integration and unpacks it into a temp directory beside <ci-cache dir>;
+      Takes that artifact from the newest green push run of the pipeline on integration that has one, itself or - when that run took its tree's result from
+      the run that left green-tree-<tree> (T300 D6: it ran no apptests job, so it kept no cache) - from that run of this repository (the same tree: the same
+      units). Runs older than the artifact's life (KEEP_DAYS) are not read. It unpacks the artifact into a temp directory beside <ci-cache dir>;
       only when every file is out whole do they move into <ci-cache dir>, where a file that is already there stays (the run's own cache restore is the
       newer one for its branch). One line says what it took, or why the run is cold. Never fails: no token, no run, no artifact, no right to read it,
       an API error, a broken download or archive = rc 0 and that line, and nothing half-written in <ci-cache dir>.
   env (fetch): GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL (default https://api.github.com)
 """
+import datetime
 import http.client
 import io
 import os
@@ -25,9 +29,10 @@ import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from base_cor import api, download  # noqa: E402  (the same API calls as T239.5 D24's base package)
+from base_cor import api, download, green_runs  # noqa: E402  (the same API calls as T239.5 D24's base package; T300 D6's marker)
 
 ART = "apptests-cache"
+KEEP_DAYS = 14     # the artifact's life (retention-days in .github/workflows/apptests.yml): an older run kept none, its marker's run neither
 DIRS = ("apptests-ok", "controls-ok", "keytext")   # CI_APPTESTS_OK, CONTROLS_CACHE and its key texts, as .github/workflows/apptests.yml places them
 
 
@@ -60,28 +65,48 @@ def safe(m):
     return (m.isfile() or m.isdir()) and not m.name.startswith("/") and ".." not in parts and parts[0] in DIRS
 
 
-def fetch(dst):
+def cache_of(get, rid):
+    """the apptests-cache artifacts of run <rid> that have not expired"""
+    return [a for a in get("actions/runs/%d/artifacts?name=%s&per_page=5" % (rid, ART)).get("artifacts", []) if not a.get("expired")]
+
+
+def find(get, repo):
+    """(artifact, run whose artifact it is, the integration run it stands for, number of runs read) - the cache of the newest green integration run that has one.
+    T300 D6: an integration run whose tree a run before it had tested green (green-tree-<tree>) ran no apptests job and kept no cache; it stands for the cache of
+    the run of this repository that left the marker (the same tree: the same units). Runs older than the artifact's life (KEEP_DAYS) are not read."""
+    since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # event=push: a fork's pull request can name its branch integration too, its runs are never taken
+    runs = get("actions/workflows/pipeline.yml/runs?branch=integration&event=push&status=success&per_page=100").get("workflow_runs", [])
+    runs = sorted((r for r in runs if r.get("created_at", "") >= since), key=lambda r: r.get("created_at", ""), reverse=True)
+    for r in runs:
+        arts = cache_of(get, r["id"])
+        if arts:
+            return arts[0], r, r, len(runs)
+        for g in green_runs(get, (r.get("head_commit") or {}).get("tree_id") or "", repo):
+            if g["id"] != r["id"]:
+                arts = cache_of(get, g["id"])
+                if arts:
+                    return arts[0], g, r, len(runs)
+    return None, None, None, len(runs)
+
+
+def fetch(dst, get=None, dl=None):
+    """get, dl: GitHub's API below /repos/<repo>/ and the download of an artifact's zip (default: base_cor's, with GH_TOKEN; the test gives fakes)"""
     token, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
     root = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-    if not token or not repo:
-        print("apptests cache: no token or repository: the run is cold")
-        return 0
-    try:
-        # event=push: a fork's pull request can name its branch integration too, its runs are never taken
-        runs = api("%s/repos/%s/actions/workflows/pipeline.yml/runs?branch=integration&event=push&status=success&per_page=100" % (root, repo),
-                   token).get("workflow_runs", [])
-        runs.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-        art = run = None
-        for r in runs:
-            arts = [a for a in api("%s/repos/%s/actions/runs/%d/artifacts?name=%s&per_page=5" % (root, repo, r["id"], ART), token).get("artifacts", [])
-                    if not a.get("expired")]
-            if arts:
-                art, run = arts[0], r
-                break
-        if not art:
-            print("apptests cache: none of the last %d green integration runs kept %s: the run is cold" % (len(runs), ART))
+    if get is None:
+        if not token or not repo:
+            print("apptests cache: no token or repository: the run is cold")
             return 0
-        z = zipfile.ZipFile(io.BytesIO(download(art["archive_download_url"], token)))
+        get = lambda path: api("%s/repos/%s/%s" % (root, repo, path), token)   # noqa: E731
+        dl = lambda url: download(url, token)                                  # noqa: E731
+    try:
+        art, run, integ, nruns = find(get, repo)
+        if not art:
+            print("apptests cache: none of the last %d green integration runs (%d days) kept %s, itself or through the run that tested its tree: the run is cold"
+                  % (nruns, KEEP_DAYS, ART))
+            return 0
+        z = zipfile.ZipFile(io.BytesIO(dl(art["archive_download_url"])))
         tf = tarfile.open(fileobj=io.BytesIO(z.read(z.namelist()[0])), mode="r:gz")
         os.makedirs(dst, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix=".apptests-cache-", dir=os.path.dirname(os.path.abspath(dst)))   # the same disk: a move is a rename
@@ -102,11 +127,15 @@ def fetch(dst):
                 took += 1
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-    except (urllib.error.URLError, http.client.HTTPException, OSError, EOFError, zlib.error, ValueError, KeyError, IndexError, zipfile.BadZipFile,
+    except (urllib.error.URLError, http.client.HTTPException, OSError, EOFError, zlib.error, ValueError, KeyError, IndexError, TypeError, zipfile.BadZipFile,
             tarfile.TarError) as e:
         print("apptests cache: the artifact of integration could not be read (%s): the run is cold" % e)
         return 0
-    print("apptests cache: %d files from integration run %d (%s, %s), %d already here" % (took, run["id"], run.get("head_sha", "")[:8], run.get("created_at", ""), kept))
+    if run is integ:
+        print("apptests cache: %d files from integration run %d (%s, %s), %d already here" % (took, run["id"], run.get("head_sha", "")[:8], run.get("created_at", ""), kept))
+    else:
+        print("apptests cache: %d files from run %d (%s of %s, %s), which tested the tree of integration run %d (%s) green (T300 D6), %d already here"
+              % (took, run["id"], run.get("event", "?"), run.get("head_branch", "?"), run.get("head_sha", "")[:8], integ["id"], integ.get("head_sha", "")[:8], kept))
     return 0
 
 

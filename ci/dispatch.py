@@ -24,8 +24,9 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
       T300 D6: tree (git rev-parse HEAD^{tree}) and tested_by (a run id, or empty). A run that would test asks GitHub for the artifact green-tree-<tree> (env GH_TOKEN,
-      GITHUB_REPOSITORY, GITHUB_API_URL; the matrix job green leaves it when lint, the key tests and the apptests were green on that tree): found, the run takes that
-      result - lint_groups [], apptests false, tested_by the run id, and the summary names that run; not found (or no token, an API error) = everything as before
+      GITHUB_REPOSITORY, GITHUB_API_URL; the matrix job green leaves it when lint, the key tests and the apptests were green on that tree): found on a run of this
+      repository, the run takes that result - lint_groups [], apptests false, tested_by the run id, and the summary names that run; not found, left only by a fork's
+      pull-request run (or no token, an API error) = everything as before
 """
 import http.client
 import json
@@ -36,6 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import base_cor as BC  # noqa: E402
 import orchestrate as O  # noqa: E402
 from plan import VERSION_FILES  # noqa: E402
 
@@ -57,7 +59,7 @@ def sim_owners(plan, tier):
     return sorted(O.sim_benches(plan, tier)) if tier > 0 else []
 
 
-GREEN = "green-tree-"      # T300 D6: the artifact of a run whose lint, key tests and apptests were green, by its tree (matrix.yml job green)
+GREEN = BC.GREEN          # T300 D6: the artifact of a run whose lint, key tests and apptests were green, by its tree (matrix.yml job green)
 
 
 def tree_of():
@@ -71,27 +73,22 @@ def gh_get():
     token, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
     if not token or not repo:
         return None
-    import base_cor as BC
     root = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
     return lambda path: BC.api("%s/repos/%s/%s" % (root, repo, path), token)
 
 
-def green_run(get, tree):
-    """T300 D6: (run, "") - the run of this repository that left the artifact green-tree-<tree> (any branch, push or pull request: the repository's artifacts by
-    name, not the actions cache, which a run restores only from its own branch or main) - or (None, why). A marker counts only when GitHub's own record of its run
-    has this tree (head_commit.tree_id): a run cannot stand for a tree it did not check out. Never raises: an API error is (None, the error)."""
+def green_run(get, tree, repo):
+    """T300 D6: (run, "") - the newest run of <repo> (GITHUB_REPOSITORY) that left the artifact green-tree-<tree> with this tree checked out (ci/base_cor.py
+    green_runs: any branch, push or pull request; a fork's pull-request run never counts, so it runs everything) - or (None, why). Never raises: an API error
+    is (None, the error)."""
     if not tree:
         return None, "the tree of HEAD is unknown"
+    if not repo:
+        return None, "the repository is unknown"
     try:
-        arts = get("actions/artifacts?name=%s%s&per_page=20" % (GREEN, tree)).get("artifacts", [])
-        for a in sorted(arts, key=lambda a: a.get("created_at", ""), reverse=True):
-            rid = (a.get("workflow_run") or {}).get("id")
-            if a.get("expired") or a.get("name") != GREEN + tree or not rid:
-                continue
-            run = get("actions/runs/%d" % rid)
-            if (run.get("head_commit") or {}).get("tree_id") == tree:
-                return run, ""
-        return None, "no run left %s%s" % (GREEN, tree[:12])
+        for run in BC.green_runs(get, tree, repo):
+            return run, ""
+        return None, "no run of %s left %s%s" % (repo, GREEN, tree[:12])
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as e:
         return None, "the artifacts of GitHub could not be read (%s)" % e
 
@@ -235,7 +232,7 @@ def main(argv, get=None):
     tree, green = tree_of(), None
     if not docs and not vonly and tests_on:
         get = get if get is not None else gh_get()
-        green, why = green_run(get, tree) if get else (None, "no token or repository")
+        green, why = green_run(get, tree, os.environ.get("GITHUB_REPOSITORY", "")) if get else (None, "no token or repository")
         print("dispatch: T300 D6: " + ("the tree %s was tested green by run %d (%s): lint, the key tests and the apptests do not run" % (tree[:12], green["id"], green.get("head_branch", "?"))
                                        if green else "%s: lint, the key tests and the apptests run" % why), file=sys.stderr)
     out = {"from_base": from_base, "cores": cores,
