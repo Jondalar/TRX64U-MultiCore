@@ -184,3 +184,6 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
    had when it last ran (the first time: those in the flash)." (74 characters; the row itself says "Start with") - open: the coordinator's OK for this text.
    `test_cfgov`, `test_txp_host`; manual 4.11.2; the 480p picture of the `.ue2` (coordinator, 2026-12-13, second review).
 7. 5.3 says that the `.ue2` overlay picture and the `CS_SAY` line came after the UX review (no re-review yet) (coordinator, 2026-12-13, second review).
+- **Branch run 49158827739 red (coordinator, 2026-12-13):** `tests/hostapp/test_hostui_start.cc:71` (T297 S6) read from `hostui.cc` that `progress()` asks for no
+  forced draw; T304's one forced draw (a new line after the hand-over step, §5.4 item 3) broke that source check. The check now names exactly that one forced draw and
+  still refuses a forced draw per step change. `tests/hostapp/run.sh` (fast tier) passes as a whole on the Mac.
