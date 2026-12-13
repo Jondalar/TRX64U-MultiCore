@@ -37,7 +37,7 @@ Port Diagnostics F8/expert s1 59 5dc1acd9
 Port Diagnostics F8/expert s2 59 c82f0a77
 Port Diagnostics F8/expert s3 59 82befa1b
 Port Diagnostics F8/expert s4 59 5dc1acd9
-Port Diagnostics F8/expert s5 59 bac6c708
+Port Diagnostics F8/expert s5 59 4edb6e54
 Port Diagnostics F8/expert s6 59 5dc1acd9
 Port Diagnostics F8/expert s7 59 c82f0a77
 Port Diagnostics F8/expert s8 59 9bd0628e

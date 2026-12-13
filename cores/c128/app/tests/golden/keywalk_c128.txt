@@ -88,7 +88,7 @@ Commodore 128 F8/expert s1 59 5209527c
 Commodore 128 F8/expert s2 59 4cb6431c
 Commodore 128 F8/expert s3 59 ae97c0e3
 Commodore 128 F8/expert s4 59 5209527c
-Commodore 128 F8/expert s5 59 d79e1534
+Commodore 128 F8/expert s5 59 a7645271
 Commodore 128 F8/expert s6 59 5209527c
 Commodore 128 F8/expert s7 59 4cb6431c
 Commodore 128 F8/expert s8 59 6a04cae5

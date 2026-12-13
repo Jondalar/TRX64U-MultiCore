@@ -3912,6 +3912,7 @@ static void nolock_scenario(const char *out)
 #define MCHECK(c) do { checks++; if (!(c)) { printf("FAIL MODES %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
 extern const char *hostui_test_set_text(int which);
 extern void hostui_test_panels_hide(void);
 extern void hostui_test_start_panel(void);
@@ -4007,6 +4008,26 @@ static void modes_pages(const char *out)
             MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
             MCHECK(nrows == 14);
+            {   // T305 (third review): each row's name and value label lie inside its box. LVGL draws a child only inside its parent's rectangle (the
+                // 1 px border included), so a label that reaches past the box loses those pixel rows: the 480p cut of 57df8c159 (label 1 px below the box).
+                // And the labels are drawn over the row's selection frame, so its bottom bar hides no descender of the selected row.
+                int cut = 0, under = 0, lab[4], bx[4], bw = 0;
+                bool over = false;
+                for (int i = 0; i < nrows; i++)
+                    for (int w = 0; w < 2; w++) {
+                        MCHECK(hostui_test_set_label(i, w, lab, bx, &bw, &over));
+                        if (lab[0] < bx[0] || lab[1] < bx[1] || lab[2] > bx[2] || lab[3] > bx[3]) {
+                            cut++;
+                            printf("FAIL MODES %s row %d %s label [%d,%d - %d,%d] outside its box [%d,%d - %d,%d]\n", md.name, i, w ? "value" : "name",
+                                   lab[0], lab[1], lab[2], lab[3], bx[0], bx[1], bx[2], bx[3]);
+                        }
+                        under += !over;
+                    }
+                MCHECK(cut == 0 && under == 0);
+                MCHECK(hostui_test_set_label(0, 0, lab, bx, &bw, &over));
+                printf("T305 F8 rows %-8s box %d high, border %d, label %d high at box rows %d..%d: %d of %d labels outside their box, %d under the frame\n", md.name,
+                       bx[3] - bx[1] + 1, bw, lab[3] - lab[1] + 1, lab[1] - bx[1], lab[3] - bx[1], cut, 2 * nrows, under);
+            }
             for (int i = 0; i < nrows; i++) {
                 int hx1, hy1, hx2, hy2;
                 MCHECK(hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hy1 > last_y2 && hy2 <= py2);       // the info text under the last row, inside the page

@@ -88,7 +88,7 @@ ZX Spectrum 48K / 128K F8/expert s1 59 d474bf53
 ZX Spectrum 48K / 128K F8/expert s2 59 dd582099
 ZX Spectrum 48K / 128K F8/expert s3 59 38d33930
 ZX Spectrum 48K / 128K F8/expert s4 59 d474bf53
-ZX Spectrum 48K / 128K F8/expert s5 59 bea82cad
+ZX Spectrum 48K / 128K F8/expert s5 59 43ec872e
 ZX Spectrum 48K / 128K F8/expert s6 59 d474bf53
 ZX Spectrum 48K / 128K F8/expert s7 59 dd582099
 ZX Spectrum 48K / 128K F8/expert s8 59 cca197e5

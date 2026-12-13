@@ -384,10 +384,12 @@ held page of a core that cannot be started (`held_offers_return`).
 
 **Power cycle, Power off.** *System, Power cycle* and *System, Power off* (`EK_POWER_CYCLE`, `EK_POWER_OFF`, T305) are fixed entries of every core, after
 *Return to host menu*. RETURN asks (`FixedDef::confirm`: "Power cycle?", "Power off?"); a second RETURN runs `board.power_cycle` or `board.power_off`
-(`power.cc`): CMD_IDENTIFY with a wait of 2.5 s (no answer: nothing is sent, the status line says so), `media_writeback` (`WB_WHY_POWER`; a medium that
+(`power.cc`): CMD_IDENTIFY with a wait of 500 ms (no answer: nothing is sent, the status line says so; the second RETURN only puts the FixedDef's `wait` line
+`Checking the ESP32 control module...` on the status line, and `MenuCtl::pump` runs the operation at the next quiet pass, after the loop drew it), `media_writeback` (`WB_WHY_POWER`; a medium that
 cannot be written back keeps the board on), then the ESP32 command (0x13 reboot, 0x0F power off) through the function `run.cc` attaches
 (`power_attach(hw_esp32_rpc)`), without waiting for an answer. ESC or any other key runs nothing. Every fixed row of the System tab is added through
-`add_fixed` (`menutree.cc`): a row whose label a node of the core already has in that tab is left out (TRX64-Ultimate's own `Power cycle`, `Power off`).
+`add_fixed` (`menutree.cc`): a row whose label a node of the core already has in that tab is left out (TRX64-Ultimate's own `Power cycle`, `Power off`);
+only a node of the row's kind counts (an op node for an action row, a state node for a status line) and only one with no `when_state` and no `hide`.
 `menu_fixed_stands` asks the same rule for the two system actions: where their F8 row is left out, `menu_build` drops their hotkey row and `hk_map_of`
 gives them no key.
 Both are rows of the Hotkeys page too (`Hotkey power cycle`, `Hotkey power off`, no default key, outside the descriptor's record: `HkMap::sys`); their key

@@ -627,6 +627,7 @@ void MenuCtl::open()
 {
     find_close();                           // T192.4: a close that did not pass leave() (exit_to_machine) left the overlay open: it would swallow every key with nothing drawn
     pend_on_ = false;
+    wait_on_ = false;
     sync_show();                            // T228 R21: what the machine holds may have changed while the menu was closed (a GEOS RAM drive in the REU)
     chooser_ = false;
     entry_ = false;
@@ -678,6 +679,7 @@ void MenuCtl::open()
 void MenuCtl::leave()
 {
     find_close();
+    wait_on_ = false;                       // T305 (third review): a confirmed operation that waits and has not run yet does not run after the menu is gone
     if (app_mode_) {
         return;
     }
@@ -1683,6 +1685,7 @@ void MenuCtl::begin_confirm(const MenuNode *n, const char *question)
     ask_node_ = 0;
     prompt_ = false;
     confirm_node_ = n;
+    confirm_wait_ = 0;                                               // run_fixed sets it after this for a fixed entry that waits
     snprintf(confirm_q_, sizeof(confirm_q_), "%s", question);
     set_status("RETURN confirms, <- cancels", false);
 }
@@ -2881,6 +2884,14 @@ bool MenuCtl::text_key(int k, Result *out)
         case KEY_RETURN: {
             confirm_node_ = 0;
             entry_ = false;
+            if (confirm_wait_) {                                     // T305 (third review): an operation that waits: the line now, the operation at the next quiet pass (pump)
+                wait_node_ = *n;
+                wait_on_ = true;
+                set_status(confirm_wait_, false);
+                confirm_wait_ = 0;
+                *out = R_REDRAW;
+                return true;
+            }
             OpResult r;
             int rc = m_run_bound(c_, n->op, n->bind, n->nbind, 0, &r);
             if (rc) {
@@ -3298,6 +3309,18 @@ bool MenuCtl::pump(bool quiet)
     bool changed = false;
     if (goto_redraw_) {                                              // T262 D4: a goto_screen of a library moved the open menu (the loop took the request at its pass): the screen is drawn now, not with the next key
         goto_redraw_ = false;
+        changed = true;
+    }
+    if (nk == 0 && wait_on_) {                                       // T305 (third review): the confirmed operation that waits; the pass of its RETURN drew the line, this one runs it
+        wait_on_ = false;
+        OpResult r;
+        int rc = m_run_bound(c_, wait_node_.op, wait_node_.bind, wait_node_.nbind, 0, &r);
+        set_status(r.msg[0] ? r.msg : (rc ? "failed" : "done"), rc != 0);
+        if (!rc && wait_node_.closes_menu) {                         // as a key's R_CLOSE (pend_tick does the same)
+            leave();
+            (app_mode_ ? close_req_ : pump_close_) = true;
+        }
+        nk++;
         changed = true;
     }
     if (nk == 0 && wizard() && map_tick()) {                         // a wizard's next press (the pad mapping)
@@ -3836,6 +3859,7 @@ MenuCtl::Result MenuCtl::run_fixed(const MenuEntry &e)
         fixed_q.op = fd->op;
         fixed_q.closes_menu = fd->closes;
         begin_confirm(&fixed_q, fd->confirm);
+        confirm_wait_ = fd->wait;
         return R_REDRAW;
     }
     int rc = m_call(c_, fd->op, 0, 0, &r);

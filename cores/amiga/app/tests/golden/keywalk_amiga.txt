@@ -105,7 +105,7 @@ Amiga (OCS/ECS, 68000) F8/expert s1 59 09f29762
 Amiga (OCS/ECS, 68000) F8/expert s2 59 7773d909
 Amiga (OCS/ECS, 68000) F8/expert s3 59 24f5ddba
 Amiga (OCS/ECS, 68000) F8/expert s4 59 09f29762
-Amiga (OCS/ECS, 68000) F8/expert s5 59 0318d329
+Amiga (OCS/ECS, 68000) F8/expert s5 59 3651a136
 Amiga (OCS/ECS, 68000) F8/expert s6 59 09f29762
 Amiga (OCS/ECS, 68000) F8/expert s7 59 7773d909
 Amiga (OCS/ECS, 68000) F8/expert s8 59 0d131866

@@ -634,6 +634,20 @@ HkMap hk_map_of(const CoreCtx *c)
             m.sys[a - HK_SYS_BIT] = k;
         }
     }
+    // T305 (third review): a system action's stored key never doubles the key of a fixed action or of an earlier system action either. Its key is kept while a
+    // core's own row replaces the action (no key then, above): if that row goes (its library refused), the old key comes back and may be one learned meanwhile.
+    for (int s = 0; s < HK_NSYS; s++) {
+        for (int a = 0; a < HK_NACT && m.sys[s] != HK_NONE; a++) {
+            if (m.act[a] == m.sys[s]) {
+                m.sys[s] = HK_NONE;
+            }
+        }
+        for (int r = 0; r < s && m.sys[s] != HK_NONE; r++) {
+            if (m.sys[r] == m.sys[s]) {
+                m.sys[s] = HK_NONE;
+            }
+        }
+    }
     for (int j = 0; j < m.ntask; j++) {                    // gate fix 3: a task's key (default or stored) never doubles the key of a fixed action or of an earlier task
         for (int a = 0; a < HK_NACT && m.task[j] != HK_NONE; a++) {
             if (m.act[a] == m.task[j]) {

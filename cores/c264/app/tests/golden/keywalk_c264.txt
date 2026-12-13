@@ -88,7 +88,7 @@ Commodore 264 (C16, Plus/4) F8/expert s1 59 ffc0d6b5
 Commodore 264 (C16, Plus/4) F8/expert s2 59 c9b90009
 Commodore 264 (C16, Plus/4) F8/expert s3 59 e7cd0aa0
 Commodore 264 (C16, Plus/4) F8/expert s4 59 ffc0d6b5
-Commodore 264 (C16, Plus/4) F8/expert s5 59 5c2cb0cd
+Commodore 264 (C16, Plus/4) F8/expert s5 59 d2cf4476
 Commodore 264 (C16, Plus/4) F8/expert s6 59 ffc0d6b5
 Commodore 264 (C16, Plus/4) F8/expert s7 59 c9b90009
 Commodore 264 (C16, Plus/4) F8/expert s8 59 1bde408b

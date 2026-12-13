@@ -88,7 +88,7 @@ ZX Spectrum Next F8/expert s1 59 f7727291
 ZX Spectrum Next F8/expert s2 59 cee82645
 ZX Spectrum Next F8/expert s3 59 2c2b0b1c
 ZX Spectrum Next F8/expert s4 59 f7727291
-ZX Spectrum Next F8/expert s5 59 f1f94751
+ZX Spectrum Next F8/expert s5 59 817a8846
 ZX Spectrum Next F8/expert s6 59 f7727291
 ZX Spectrum Next F8/expert s7 59 cee82645
 ZX Spectrum Next F8/expert s8 59 d9fd861e

@@ -11,6 +11,7 @@
 #include "tone.h"
 #include "hotkeys.h"
 #include "baseset.h"
+#include "power.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -434,13 +435,18 @@ static void tab_pages_attr(const SkelTab &st, char *out, int n)
     }
 }
 
-// T305 review: the one rule for a fixed row of the base: it stands only where no node of the core's own tree has its label in the same tab (area `ak`, tab
-// `tid`; not a node on one of the tab's pages; case does not matter). menu_build adds every fixed row of the System tab through it; menu_fixed_stands asks it
-// for the hotkey rows of the system actions (hotkeys.cc).
-static bool core_has_row(const MenuMerge *mm, const char *ak, const char *tid, const TabPages &pages, const char *label)
+// T305 review: the one rule for a fixed row of the base: it stands only where no node of the core's own tree replaces it in the same tab (area `ak`, tab
+// `tid`; not a node on one of the tab's pages): a node of the same kind (`kind`: LN_OP for an action row, LN_STATE for a status line) with the row's label
+// (case does not matter) that always shows. A node with a `when_state` (greyed while it does not hold) or a `hide` (not drawn while its state has a value)
+// does not count, so the base row is never gone while the core's row cannot be used: only unconditional nodes count, the condition is not evaluated here
+// (third review). menu_build adds every fixed row of the System tab through it; menu_fixed_stands asks it for the hotkey rows of the system actions (hotkeys.cc).
+static bool core_has_row(const MenuMerge *mm, const char *ak, const char *tid, const TabPages &pages, const char *label, uint8_t kind)
 {
     for (int q = 0; mm && q < mm->nnodes; q++) {
         const MergedNode &m = mm->nodes[q];
+        if (m.n.kind != kind || (m.n.when_state && m.n.when_state[0]) || ui_attr(m.n.attr, "hide")) {
+            continue;
+        }
         if (!strcmp(m.area, ak) && !strcmp(m.tab, tid) && !(m.n.group && pages.of(m.n.group, strlen(m.n.group)) >= 0) && m.label && !strcasecmp(m.label, label)) {
             return true;
         }
@@ -469,7 +475,7 @@ bool menu_fixed_stands(const MenuMerge *mm, int kind)
             }
             char pa[256];
             tab_pages_attr(st, pa, sizeof(pa));
-            if (core_has_row(mm, sk->areas[ai].key, st.id, TabPages(pa), label)) {
+            if (core_has_row(mm, sk->areas[ai].key, st.id, TabPages(pa), label, LN_OP)) {
                 return false;
             }
         }
@@ -553,10 +559,10 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                     add_node(m);
                 }
             };
-            // T305 review: a fixed row of the base, unless the core's own tree has a row of its label in this tab (core_has_row): a core that brings its own
-            // Power cycle shows its row, not two
+            // T305 review: a fixed row of the base, unless the core's own tree replaces it in this tab (core_has_row): a core that brings its own
+            // Power cycle shows its row, not two. The status lines (EK_INFO) are replaced by a state node, every other fixed row by an op node.
             auto add_fixed = [&](EntryKind k, const char *label, int index) {
-                if (!core_has_row(mm, sa.key, st.id, pages, label)) {
+                if (!core_has_row(mm, sa.key, st.id, pages, label, k == EK_INFO ? LN_STATE : LN_OP)) {
                     add(t, k, label, index);
                 }
             };
@@ -1011,7 +1017,7 @@ int menu_tab_of_number(const MenuTree *t, int area, int n)
 
 // ---- the fixed entries as data -------------------------------------------------------------------------------------------------------------------
 static const FixedDef g_fixed[] = {
-    // kind, variant, op, pre_op, value_state, value_none, value_suffix, sub_state, ok_text, fail_text, closes
+    // kind, variant, op, pre_op, value_state, value_none, value_suffix, sub_state, ok_text, fail_text, closes, confirm, wait
     { EK_RESET_HOST, 0, "settings.reset_to_host", 0, 0, 0, 0, 0, 0, 0, false, "Reset every setting to the host's defaults?" },
     // a cold boot of the core without the host: on a DFX core its partial bitstream loaded again, then every ROM scanned and put, the RAM cleared, every setting written, released
     { EK_RESTART_CORE, 0, "machine.restart", 0, 0, 0, 0, 0, "Core restarted: ROMs loaded again", "The core did not restart", true },
@@ -1022,9 +1028,10 @@ static const FixedDef g_fixed[] = {
     { EK_LOAD_SET, 0, "config.load", 0, "config.count", "none", " saved", 0, 0, 0, false },
     // T180 D4: the media first; one that cannot be written back keeps the core. The way back is the host's (MenuHost::return_to_host).
     { EK_RETURN_HOST, 0, 0, "media.flush_for_core", 0, 0, 0, 0, 0, 0, false },
-    // T305 D2: both ask first ("<action>?", RETURN yes, ESC no); the operation checks that the ESP32 control module answers, writes the media back, then sends the command (power.h)
-    { EK_POWER_CYCLE, 0, "board.power_cycle", 0, 0, 0, 0, 0, 0, 0, false, "Power cycle?" },
-    { EK_POWER_OFF, 0, "board.power_off", 0, 0, 0, 0, 0, 0, 0, false, "Power off?" },
+    // T305 D2: both ask first ("<action>?", RETURN yes, ESC no); the operation checks that the ESP32 control module answers, writes the media back, then sends the command (power.h).
+    // Third review: the check waits up to POWER_IDENTIFY_MS, so the status line says so first (`wait`)
+    { EK_POWER_CYCLE, 0, "board.power_cycle", 0, 0, 0, 0, 0, 0, 0, false, "Power cycle?", POWER_CHECKING },
+    { EK_POWER_OFF, 0, "board.power_off", 0, 0, 0, 0, 0, 0, 0, false, "Power off?", POWER_CHECKING },
 };
 
 const FixedDef *menu_fixed(EntryKind kind, int variant)

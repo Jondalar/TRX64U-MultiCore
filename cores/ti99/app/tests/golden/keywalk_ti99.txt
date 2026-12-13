@@ -71,7 +71,7 @@ TI-99/4A F8/expert s1 59 f5ae159f
 TI-99/4A F8/expert s2 59 0a59d655
 TI-99/4A F8/expert s3 59 8bb4c304
 TI-99/4A F8/expert s4 59 f5ae159f
-TI-99/4A F8/expert s5 59 010c849d
+TI-99/4A F8/expert s5 59 04ab57a6
 TI-99/4A F8/expert s6 59 f5ae159f
 TI-99/4A F8/expert s7 59 0a59d655
 TI-99/4A F8/expert s8 59 180a9e40

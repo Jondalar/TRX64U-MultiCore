@@ -71,7 +71,7 @@ Defender F8/expert s1 59 9453feba
 Defender F8/expert s2 59 32ca57c4
 Defender F8/expert s3 59 f5ebe71d
 Defender F8/expert s4 59 9453feba
-Defender F8/expert s5 59 539e10ee
+Defender F8/expert s5 59 24c2ba81
 Defender F8/expert s6 59 9453feba
 Defender F8/expert s7 59 32ca57c4
 Defender F8/expert s8 59 af462f38

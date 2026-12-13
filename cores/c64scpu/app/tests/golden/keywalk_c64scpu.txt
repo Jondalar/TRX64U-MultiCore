@@ -88,7 +88,7 @@ C64 with SuperCPU F8/expert s1 59 819a0f15
 C64 with SuperCPU F8/expert s2 59 bd69ee3c
 C64 with SuperCPU F8/expert s3 59 1c3edfe5
 C64 with SuperCPU F8/expert s4 59 819a0f15
-C64 with SuperCPU F8/expert s5 59 c2060092
+C64 with SuperCPU F8/expert s5 59 fdebac91
 C64 with SuperCPU F8/expert s6 59 819a0f15
 C64 with SuperCPU F8/expert s7 59 bd69ee3c
 C64 with SuperCPU F8/expert s8 59 8588fb53

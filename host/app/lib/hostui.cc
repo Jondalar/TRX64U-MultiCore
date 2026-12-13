@@ -2209,13 +2209,17 @@ static void build_settings(void)
         txt(p, CX0, COMPACT ? 8 : 14, page_title("settings"), F_TITLE, C_INK);
         sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
     }
-    int ty = (sh - lv_font_get_line_height(F_TEXT)) / 2;
+    // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
+    // where the inner height is below the line (480p, fourteen rows, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
+    // as before (720p, 1080p unchanged).
+    const int lh = lv_font_get_line_height(F_TEXT);
+    int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
             s_box[i] = box(p, CX0, y0 + i * pitch, CW, sh, C_PANEL, 1, C_LINE);
+            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);           // first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
             s_name[i] = fit1(txt(s_box[i], 14, ty, "", F_TEXT, C_INK, nw), nw);
             s_val[i] = fit1(txt(s_box[i], vx, ty, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
-            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);
         }
     }
     BSTEP {
@@ -6234,6 +6238,28 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     lv_area_t a;
     lv_obj_get_coords(o, &a);
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
+    return true;
+}
+// T305 (third review): row i's name label (which 0) or value label (1) against its box, for the render bench: the label's rectangle (lab: x1, y1, x2, y2), the
+// box's (bx), the box's border width, and whether the label is drawn over every bar of the row's selection frame (a later child of the box); false when the
+// row is hidden.
+bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks)
+{
+    int x1, y1, x2, y2;
+    if (i < 0 || i >= SET_SLOTS || !hostui_test_set_geo(i, &x1, &y1, &x2, &y2)) {
+        return false;
+    }
+    lv_obj_t *l = which ? s_val[i] : s_name[i];
+    lv_obj_update_layout(l);
+    lv_area_t a;
+    lv_obj_get_coords(l, &a);
+    lab[0] = a.x1; lab[1] = a.y1; lab[2] = a.x2; lab[3] = a.y2;
+    bx[0] = x1; bx[1] = y1; bx[2] = x2; bx[3] = y2;
+    *bw = lv_obj_get_style_border_width(s_box[i], LV_PART_MAIN);
+    *over_marks = true;
+    for (int m = 0; m < 4; m++) {
+        *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_mk[i][m]);
+    }
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help) : which == -2 ? lv_label_get_text(s_note) : ""; }

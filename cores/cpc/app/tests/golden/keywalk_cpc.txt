@@ -88,7 +88,7 @@ Amstrad CPC 464 / 664 / 6128 F8/expert s1 59 7dbe0e9c
 Amstrad CPC 464 / 664 / 6128 F8/expert s2 59 b3910e10
 Amstrad CPC 464 / 664 / 6128 F8/expert s3 59 a6d16985
 Amstrad CPC 464 / 664 / 6128 F8/expert s4 59 7dbe0e9c
-Amstrad CPC 464 / 664 / 6128 F8/expert s5 59 dcd9b43e
+Amstrad CPC 464 / 664 / 6128 F8/expert s5 59 db5b2ee9
 Amstrad CPC 464 / 664 / 6128 F8/expert s6 59 7dbe0e9c
 Amstrad CPC 464 / 664 / 6128 F8/expert s7 59 b3910e10
 Amstrad CPC 464 / 664 / 6128 F8/expert s8 59 bc925d6a

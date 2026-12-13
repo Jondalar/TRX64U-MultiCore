@@ -17,7 +17,12 @@ static int power_cmd(CoreCtx *c, uint8_t cmd, const char *what, OpOut &o)
         return OPE_UNSUPPORTED;
     }
     uint8_t id[48];                                                // the command itself is sent blind (timeout 0): the module answers CMD_IDENTIFY first, as the host's wifi_detect asks
-    if (g_rpc(POWER_ESP_IDENTIFY, 0, 0, id, sizeof(id), POWER_IDENTIFY_MS) < POWER_IDENTIFY_MIN) {
+    const int n = g_rpc(POWER_ESP_IDENTIFY, 0, 0, id, sizeof(id), POWER_IDENTIFY_MS);
+    if (n == -3) {
+        snprintf(o.msg, o.msglen, "%s not sent: the link to the ESP32 control module is busy, try again", what);
+        return OPE_FAILED;
+    }
+    if (n < POWER_IDENTIFY_MIN) {
         snprintf(o.msg, o.msglen, "%s not sent: the ESP32 control module did not answer", what);
         return OPE_FAILED;
     }

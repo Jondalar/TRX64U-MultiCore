@@ -88,7 +88,7 @@ Super Nintendo F8/expert s1 59 2d3c0a03
 Super Nintendo F8/expert s2 59 e3798ae5
 Super Nintendo F8/expert s3 59 025f9e06
 Super Nintendo F8/expert s4 59 2d3c0a03
-Super Nintendo F8/expert s5 59 4a87fd91
+Super Nintendo F8/expert s5 59 effaae8e
 Super Nintendo F8/expert s6 59 2d3c0a03
 Super Nintendo F8/expert s7 59 e3798ae5
 Super Nintendo F8/expert s8 59 4f57069c

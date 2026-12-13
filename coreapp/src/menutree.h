@@ -68,6 +68,9 @@ struct FixedDef {
     const char *fail_text;
     bool closes;                    // the menu closes when it worked
     const char *confirm;            // RETURN first asks this (RETURN yes, <- no); null: it runs at once
+    // T305 (third review): an operation that waits (the ESP32 control module's answer): RETURN at the question puts this on the status line and the operation runs
+    // at the controller's next quiet pass (MenuCtl::pump), so the loop draws the line first; null: it runs on the RETURN
+    const char *wait;
 };
 // The definition of a fixed entry, null for a kind that has none.
 const FixedDef *menu_fixed(EntryKind kind, int variant);
@@ -146,8 +149,9 @@ struct MenuMerge;
 // rows is listed (a page of a chip that is not there); without it every page that has a row is built.
 typedef bool (*MenuVisFn)(void *user, const char *cond);
 void menu_build(const CoreDesc *d, MenuTree *t, bool return_host = true, bool reload_core = false, const MenuMerge *mm = 0, MenuVisFn vis = 0, void *vis_user = 0);
-// T305 review: the System tab's fixed row of `kind` (EK_POWER_CYCLE, EK_POWER_OFF) stands in the menu of this merge: false where the core's own tree has a row of
-// its label in that tab. One rule for both places: menu_build leaves the fixed row and the action's hotkey row out by it, hk_map_of gives the action no key.
+// T305 review: the System tab's fixed row of `kind` (EK_POWER_CYCLE, EK_POWER_OFF) stands in the menu of this merge: false where the core's own tree has an op node
+// of its label in that tab with no `when_state` and no `hide` (menutree.cc core_has_row). One rule for both places: menu_build leaves the fixed row and the action's
+// hotkey row out by it, hk_map_of gives the action no key.
 bool menu_fixed_stands(const MenuMerge *mm, int kind);
 // The tree of a running core application: return_host, reload_core and the merge are the context's (the board, the .cor, the libraries).
 struct CoreCtx;

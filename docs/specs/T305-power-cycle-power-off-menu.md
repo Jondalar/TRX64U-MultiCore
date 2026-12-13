@@ -72,8 +72,8 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 - **The host's hotkey list (S3, host half): out (D5).** The host has no hotkey list: its key map is one fixed table (`host_core.cc` KEYMAP), with no
   learned keys, no modifier and no stored keys. Alex decided the host half of D3 out (D5, §4).
 - **trx64u.** TRX64-Ultimate's `software/trx64u/base/menu.toml` has nodes `Power cycle` and `Power off` under `F8/expert/actions` (`u64.power_cycle`,
-  `u64.power_off`, CTRL B / K). The pinned `trx64u.cor` is not changed; a trx64u built against this SDK shows the base's rows and its own (contract change,
-  both sides).
+  `u64.power_off`, CTRL B / K). The pinned `trx64u.cor` is not changed; a trx64u built against this SDK shows its own two rows and the base's are left out
+  (the label rule of the review below, `add_fixed`: both are unconditional op nodes in the System tab), so there is no contract change (corrected, third review).
 - Goldens: every core's `menu_*`, `ids_*`, `keywalk_*` (two F8 rows), `tests/coreapp/golden/menu_test.txt`, `ops_amiga1200.txt`; the 21 copies of
   `test_desc.cc` take the two rows as the base's (`Power` was a forbidden word of the C64 machine).
 
@@ -93,8 +93,9 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
   `RETURN yes    ESC no`. Render block "T305 S2, S5": the screen's foot and the page dump's foot during the question.
 - **Host F8 rows clipped at 480p.** With fourteen rows the pitch at 480p is 19 and the box was `pitch - 3` = 16, below montserrat_16's line of 18: the
   descenders of every row were cut. The floor is now the font's line height plus 1, and the box is `pitch - 1` where `pitch - 3` would be below the line
-  (`build_settings`); 720p and 1080p keep pitch 23, box 20. The page stays flat (no "Power" group, coordinator decision). S9 block: every row's box is at
-  least the line height, in every mode (`MODES 480p ... 0 with an object outside or cut`). Pictures: `scratchpad/t305/host-f8-power-cycle-{480p,720p,1080p}.png`.
+  (`build_settings`); 720p and 1080p keep pitch 23, box 20. The page stays flat (no "Power" group, coordinator decision). The render bench did not check
+  this (corrected, third review): its S9 block checks the rows against the page bottom, and `view_bounds.h` lets a label hang 3 px below its parent, so the
+  1 px cut that was left passed; the label check of the third review below does. Pictures: `scratchpad/t305/host-f8-power-cycle-{480p,720p,1080p}.png`.
 - **Manual.** 11.1.4a written (the question, the module check, the media written back first, the board stays on when a medium cannot be written back, a
   core's own row of the same name). 8.1.4's figure caption reads 14 rows; 8.12.1 names the question's foot. `img/host-settings.png` is not made again here:
   the manual's pictures are emulator shots (T290 D10, commit 4cbe1f6ec), not menu simulator pictures, and the picture is older than this change (10 rows,
@@ -111,7 +112,7 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
   `Hotkey power off` row kept, a stored F for Power cycle is no key, a stored O for Power off counts; a fresh core (nothing contributed) has both rows and
   both keys count.
 - **The core app sent blind.** `hw_esp32_rpc` with timeout 0 returns 0 with no module there. `power_cmd` (`power.cc`) now asks CMD_IDENTIFY (0x02) with
-  a wait of 2.5 s first, as `hw.cc`'s link report does (an answer of at least 9 bytes); no answer: nothing is written back or sent, the operation answers
+  a wait of 2.5 s first (500 ms since the third review), as `hw.cc`'s link report does (an answer of at least 9 bytes); no answer: nothing is written back or sent, the operation answers
   `OPE_FAILED` with `Power cycle not sent: the ESP32 control module did not answer`, shown in the status line. `test_power`: the module asked once before
   each command; with no module, RETURN RETURN sends nothing and the status line (bad) says so.
 - **The core app's question screen.** The question is the shared confirmation of every destructive operation (`begin_confirm`, `MenuCtl::row` while
@@ -141,6 +142,58 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 | host units | `test_hostcore: 1554 passed, 0 failed`, `test_hostapi: 2147 checks passed, 0 failed` |
 | lint | `check_d24` exit 0, `gen_base_ui --check`: current, `check_todo: ok` |
 | pictures | `scratchpad/t305/`: `host-f8-power-cycle-*`, `host-ask-power-{cycle,off}-*`, `core-{c128,amiga1200}-{f8-power-cycle,ask-power-cycle,ask-power-off,hotkeys-power}-*` (480p, 720p, 1080p) |
+
+**2026-12-13, third review (coordinator, 2026-12-13, third review): a review of 57df8c159 and 0e6e0ebc9 found no bug; its two should-fix items, the doc
+item and the nits, each fixed.**
+
+- **Host F8 rows at 480p still cut by 1 px (should fix).** `build_settings` took `ty = (sh - lh) / 2` from the box's outer edge, but LVGL puts a child inside
+  its parent's border (`lv_obj_move_to` adds the parent's padding and border, `trx_box`: padding 0, border 1) and draws it only inside the parent's
+  rectangle: at 480p (box 18, line 18) the label lay at box rows 1..18 and lost its last row. Now `ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2`:
+  480p -1 (the label fills the box, rows 0..17), the other modes as before. The selected row: the frame's bottom bar (`marks_build` at 0,0 inside the
+  border, so its visible row is the box's last) was drawn over the label and hid the last row of the line, the tail of the `y` of `Power cycle` (at 480p and
+  at 720p/1080p too). The frame is now made before the two labels, so the text is drawn over it. Pictures (menu simulator, F8 with `Power cycle`
+  selected): `scratchpad/t305/host-f8-power-cycle-{480p,720p,1080p}.png`; at 480p the descenders of `Bug report` (g, p) and the `y` of `Power cycle`
+  are whole, the `y` over the frame's bar.
+- **The render check the spec cited did not exist (should fix).** `hostui_test_set_label` (`hostui.cc`) gives a row's name or value label, its box and the
+  box's border; the S9 part of `modes_pages` (`tests/hostapp/render/render.cc`) checks in every mode (1080p, 720p, 800x600, 1024x768, 576p, 480p) that each
+  of the 14 rows' two labels lies inside its box's rectangle (where LVGL cuts a child: with the old `ty` the 480p label ended 1 px below it) and is drawn
+  over the row's frame. What it does not check is the inner area inside the border: at 480p the line (18) is taller than it (16), so no place keeps the
+  label inside the border; in the 20-px modes the label (from the outer edge, unchanged by item 1) has its last row on the bottom border, where the
+  descenders' last pixel row is drawn over the border line (nothing is cut). The spec sentence of the review above is corrected.
+- **trx64u (doc).** The build-time sentence said a trx64u built against this SDK shows both pairs (contract change); since the label rule it shows its own
+  rows and the base's are left out, no contract change: corrected above.
+- **Label rule (nit).** `core_has_row` (`menutree.cc`) matched any node kind and condition. It now takes the kind of the row: `add_fixed` asks for an op node
+  for every action row and a state node for `Build`, `ROMs`, `Libraries` (`EK_INFO`); `menu_fixed_stands` for an op node. Only an unconditional node
+  counts: one with a `when_state` (greyed while it does not hold) or a `hide` (not drawn while its state has a value) leaves the base row. The condition is
+  not evaluated (chosen over evaluating it: `menu_fixed_stands` also serves `hk_map_of`, which has no view of the state, and a base row that comes and goes
+  with a state would move the rows). api.md 6.15.1a, the SDK readme, the guide and the manual say so. `test_power`: a Power cycle op node with a
+  `when_state`, a Power off op node with `hide`, a state node `Restart core`, an op node `ROMs` and a state node `Build` give the base's Power cycle,
+  Power off, Restart core and ROMs rows and both hotkey rows, and no base `Build` line.
+- **Stored key of a replaced action (nit).** `hk_map_of` (`hotkeys.cc`) drops a system action's key when a fixed hotkey action has it, or the system action
+  before it (as for the tasks): the stored key of a replaced action comes back when the replacing node goes and can be a key learned meanwhile.
+  `test_power`: the node gone, F stored for Power cycle and learned for Volume up: Volume up keeps F, Power cycle has none; O stored for both system
+  actions: Power cycle keeps it, Power off has none. api.md 6.15.1 says it.
+- **Module check (nit).** `POWER_IDENTIFY_MS` is 500 (Gideon's `wifi_detect`, `wifi_cmd.cc`: `wifi_transmit(buf, 500)`) instead of 2500. The status line
+  says `Checking the ESP32 control module...` before the wait and the loop draws it first: the power rows' `FixedDef` has a new field `wait`; RETURN at the
+  question puts that line on the status line and returns (the loop draws the pass), and `MenuCtl::pump` runs the operation at the next quiet pass (a copy
+  of the node; `leave()` and `open()` drop one that has not run). The operation itself runs on the executor task while the loop waits, so it cannot draw;
+  the line comes from the menu. Not covered: a run that a REST request asked (`POST /v1/ops/board.power_*`, answered on the screen) runs in the UI service's
+  pass as before, with the question up for up to half a second, and a library's call shows no line. A full reply-slot table or no send buffer
+  (`hw_esp32_rpc` -3) answers `<action> not sent: the link to the ESP32 control module is busy, try again`. The keywalk goldens of the 18 cores with one
+  move one line each, `F8/expert s5` (RETURN at the power question no longer runs the operation at once), rewritten once with UPDATE_GOLDEN; the 18
+  `_uicover` units pass unchanged. `test_power`: after RETURN RETURN the line, nothing asked or sent; a pass with a key still waits; the quiet pass asks
+  the module once and sends once; with -3 the busy line, nothing sent; the menu left before the quiet pass: nothing runs.
+- **`POWER_IDENTIFY_MIN` (nit).** Its comment says 8 bytes of header (4), major (2) and minor (2), then the first byte of the name (`rpc_calls.h`
+  `rpc_identify_resp`).
+
+| Check | Report line |
+|---|---|
+| core app unit | `test_power: 153 checks, 0 failed`, `test power: PASS 4s` |
+| shared units | `test_desc: 180 checks, 0 failed`, `test_hotkeys: 39 checks, 0 failed`, `test_baserows: 1208 checks, 0 failed`, `test_contrib: 468 checks, 0 failed`: `PASS` |
+| two cores | `test c128_desc: PASS 4s`, `test c128_hotkeys: PASS 4s`, `test a12_desc: PASS 4s`, `test a12_hotkeys: PASS 4s` |
+| every core's keys | 18 `<core>_keywalk` with UPDATE_GOLDEN: 18 `PASS`, 20 golden lines changed, all `F8/expert s5`; 18 `<core>_uicover`: 18 `PASS` |
+| host render bench | `T305 F8 rows 480p     box 18 high, border 1, label 18 high at box rows 0..17: 0 of 28 labels outside their box, 0 under the frame` (720p, 1080p, 1024x768, 576p: box 20, rows 2..19; 800x600: box 25, rows 4..21), `render bench: 2962 checks, 0 failed`, `test render_main: PASS 11s` |
+| lint | `check_d24` exit 0, `gen_base_ui --check`: current, `check_todo: ok` |
 
 ## §6 Open questions
 

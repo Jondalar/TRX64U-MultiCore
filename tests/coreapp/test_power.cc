@@ -25,11 +25,15 @@ static uint8_t g_cmd;
 static int g_timeout = -99;
 static int g_asked;                          // CMD_IDENTIFY: the module is asked before a command goes out (review: a blind send says "sent" with no module)
 static bool g_module = true;
+static bool g_busy;                          // third review: hw_esp32_rpc's -3, no free reply slot (or send buffer)
 static int fake_rpc(uint8_t cmd, const uint8_t *, int nargs, uint8_t *reply, int maxreply, int timeout_ms)
 {
     if (cmd == POWER_ESP_IDENTIFY) {
         g_asked++;
-        CHECK(timeout_ms > 0 && reply && maxreply >= 9);           // the answer is waited for
+        CHECK(timeout_ms > 0 && timeout_ms <= 500 && reply && maxreply >= 9);      // the answer is waited for, at most half a second (the host's wifi_detect)
+        if (g_busy) {
+            return -3;
+        }
         if (!g_module) {
             return -1;                                             // hw_esp32_rpc: no answer in time
         }
@@ -162,18 +166,40 @@ int main()
     seek("Power cycle");
     m->key(KEY_RETURN);
     m->key(KEY_RETURN);
+    // third review: the RETURN puts the line up and runs nothing yet (the loop draws the line in this pass); a pass with a key still waits, the next quiet one runs it
+    CHECK(!m->entering());
+    CHECK(!m->status_bad());
+    CHECK_STR(m->status(), "Checking the ESP32 control module...");
+    CHECK_EQ(g_asked, 0);
+    CHECK_EQ(g_sent, 0);
+    m->pump(false);
+    CHECK_EQ(g_asked, 0);
+    m->pump(true);
     CHECK_EQ(g_sent, 1);
     CHECK_EQ(g_asked, 1);                                                         // the module answered first
     CHECK_EQ(g_cmd, POWER_ESP_REBOOT);
     CHECK_EQ(g_timeout, 0);
     CHECK(!m->status_bad() && std::string(m->status()).find("Power cycle sent") != std::string::npos);
+    m->pump(true);                                                                // once
+    CHECK_EQ(g_sent, 1);
+    CHECK_EQ(g_asked, 1);
     // review: no module answers - nothing is sent, the status line says so
     g_module = false;
     m->key(KEY_RETURN);
     m->key(KEY_RETURN);
+    m->pump(true);
     CHECK_EQ(g_asked, 2);
     CHECK_EQ(g_sent, 1);
     CHECK(m->status_bad() && std::string(m->status()).find("Power cycle not sent: the ESP32 control module did not answer") != std::string::npos);
+    // third review: no free reply slot (hw_esp32_rpc -3) is said as such, not as a module that did not answer; nothing is sent
+    g_busy = true;
+    m->key(KEY_RETURN);
+    m->key(KEY_RETURN);
+    m->pump(true);
+    CHECK_EQ(g_asked, 3);
+    CHECK_EQ(g_sent, 1);
+    CHECK(m->status_bad() && std::string(m->status()).find("Power cycle not sent: the link to the ESP32 control module is busy") != std::string::npos);
+    g_busy = false;
     g_module = true;
     // Power off: the same question, the power-off command
     seek("Power off");
@@ -183,10 +209,21 @@ int main()
     CHECK_EQ(g_sent, 1);
     m->key(KEY_RETURN);
     m->key(KEY_RETURN);
+    m->pump(true);
     CHECK_EQ(g_sent, 2);
     CHECK_EQ(g_cmd, POWER_ESP_OFF);
     CHECK_EQ(g_timeout, 0);
     CHECK(std::string(m->status()).find("Power off sent") != std::string::npos);
+    // third review: the menu is left before the quiet pass: the confirmed operation does not run later
+    const int sl = g_sent, al = g_asked;
+    m->key(KEY_RETURN);
+    m->key(KEY_RETURN);
+    m->leave();
+    m->open();
+    m->pump(true);
+    CHECK_EQ(g_sent, sl);
+    CHECK_EQ(g_asked, al);
+    m->key(KEY_F8);
 
     // ---- S3: a fresh map has no key for them; the Hotkeys page lists both with Off
     CHECK_EQ(hk_current().nsys, HK_NSYS);
@@ -259,6 +296,7 @@ int main()
     m->open();
     CHECK_STR(text(m->selected(), 0).c_str(), "Power off?");
     m->key(KEY_RETURN);
+    m->pump(true);
     CHECK_EQ(g_sent, 3);
     CHECK_EQ(g_cmd, POWER_ESP_OFF);
     // the keys are hidden from the core while the modifier is held, as every hotkey's (the host's mask registers)
@@ -375,6 +413,62 @@ int main()
         hm = hk_map_of(&c2);
         CHECK_EQ(hm.sys[HKS_POWER_CYCLE], KF);
         CHECK_EQ(hm.sys[HKS_POWER_OFF], KO);
+        // third review: the core's own row went (its library refused), the stored key of Power cycle is back; it never doubles a key learned meanwhile: not a
+        // fixed action's (F for Volume up, learned while Power cycle had no key), not an earlier system action's (O stored for both: Power cycle keeps it)
+        const int jv = s2->find("Hotkey volume up");
+        CHECK(jv >= 0);
+        s2->set(jv, KF + 1);
+        hm = hk_map_of(&c2);
+        CHECK_EQ(hm.act[HKA_VOL_UP], KF);
+        CHECK_EQ(hm.sys[HKS_POWER_CYCLE], HK_NONE);
+        CHECK_EQ(hm.sys[HKS_POWER_OFF], KO);
+        s2->set(jc, KO + 1);
+        hm = hk_map_of(&c2);
+        CHECK_EQ(hm.sys[HKS_POWER_CYCLE], KO);
+        CHECK_EQ(hm.sys[HKS_POWER_OFF], HK_NONE);
+        // third review: only a node of the row's kind that always shows replaces a fixed row. A Power cycle with a when_state (greyed while it does not hold), a
+        // Power off with a `hide`, a state line "Restart core" and an op node "ROMs" leave the base's rows; a state line "Build" replaces that status line.
+        {
+            reg->add_state("fx.state", [](CoreCtx *) -> const char * { return ""; });
+            static const LibNodeDecl cond[] = {
+                { "F8/expert/actions", LN_OP, "Power cycle", "fx.power_cycle", 0, 1, "fx.state != x", 0, "c1" },
+                { "F8/expert/actions", LN_OP, "Power off", "fx.power_cycle", 0, 2, 0, 0, "c2", 0, 0, false, "hide=fx.state" },
+                { "F8/expert", LN_STATE, "Restart core", 0, "fx.state", 3, 0, 0, "c3" },
+                { "F8/expert", LN_STATE, "Build", 0, "fx.state", 4, 0, 0, "c4" },
+                { "F8/expert", LN_OP, "ROMs", "fx.power_cycle", 0, 5, 0, 0, "c5" },
+            };
+            static LibRecord crec;
+            memset(&crec, 0, sizeof(crec));
+            crec.nodes = cond; crec.nnodes = 5;
+            const Contributor cc[] = { { "fx", CR_LIB, &crec } };
+            MenuMerge *mc = new MenuMerge;
+            static CoreDesc cmerged;
+            CHECK_EQ(contrib_merge(&g.d, 0, 0, cc, 1, reg, &cmerged, mc), 0);
+            CHECK_EQ(mc->nnodes, 5);
+            CHECK(menu_fixed_stands(mc, EK_POWER_CYCLE) && menu_fixed_stands(mc, EK_POWER_OFF));
+            MenuTree *t = new MenuTree;
+            menu_build(&cmerged, t, true, false, mc);
+            int fixed[EK_POWER_OFF + 1] = { 0 }, build_info = 0, roms_info = 0;
+            for (int a = 0; a < t->nareas; a++) {
+                if (strcmp(t->a[a].key, "F8")) continue;
+                const MenuTab &tb = t->a[a].tabs[0];
+                for (int i = 0; i < tb.count; i++) {
+                    const MenuEntry &e = t->e[tb.first + i];
+                    if (e.kind <= EK_POWER_OFF) fixed[e.kind]++;
+                    build_info += e.kind == EK_INFO && !strcmp(e.label, "Build");
+                    roms_info += e.kind == EK_INFO && !strcmp(e.label, "ROMs");
+                }
+            }
+            CHECK_EQ(fixed[EK_POWER_CYCLE], 1);
+            CHECK_EQ(fixed[EK_POWER_OFF], 1);
+            CHECK_EQ(fixed[EK_RESTART_CORE], 1);
+            CHECK_EQ(build_info, 0);
+            CHECK_EQ(roms_info, 1);
+            Counts nc = count(cmerged, mc);
+            CHECK_EQ(nc.hk_cycle, 1);
+            CHECK_EQ(nc.hk_off, 1);
+            delete t; delete mc;
+        }
         delete s2; delete mm; delete m0; delete c2.ops;
     }
     DONE("test_power");

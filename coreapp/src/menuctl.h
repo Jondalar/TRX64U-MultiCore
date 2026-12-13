@@ -445,6 +445,9 @@ private:
     bool learn_poll();                                             // one look at the physical keys while learn_ is up; true: the screen changed
     const MenuFlow *flow_q_;                                     // the question of a module's flow is up (confirm_q_ holds it)
     const MenuNode *confirm_node_;
+    const char *confirm_wait_ = 0;                                 // T305 (third review): the fixed entry's `wait` line for the question that is up (run_fixed), null for any other question
+    MenuNode wait_node_ = {};                                      // ... a copy of its node after RETURN (run_fixed's node is reused by the next question): it runs at the
+    bool wait_on_ = false;                                         // next quiet pass (pump), after the loop drew the line; leave() drops it
     bool remote_q_ = false;                                        // T192.1: a remote request's confirmation is up (confirm_q_ holds it)
     int remote_ans_ = -1;
     void item_ident(const MenuEntry &e, Item *it) const;

@@ -88,7 +88,7 @@ ColecoVision F8/expert s1 59 3888ab97
 ColecoVision F8/expert s2 59 108368de
 ColecoVision F8/expert s3 59 2be81637
 ColecoVision F8/expert s4 59 3888ab97
-ColecoVision F8/expert s5 59 2517cde0
+ColecoVision F8/expert s5 59 12192edb
 ColecoVision F8/expert s6 59 3888ab97
 ColecoVision F8/expert s7 59 108368de
 ColecoVision F8/expert s8 59 0806612c
@@ -258,7 +258,7 @@ Record Core F8/expert s1 59 45a46cd0
 Record Core F8/expert s2 59 25c55430
 Record Core F8/expert s3 59 e79310b2
 Record Core F8/expert s4 59 45a46cd0
-Record Core F8/expert s5 59 82690b7a
+Record Core F8/expert s5 59 a6394980
 Record Core F8/expert s6 59 45a46cd0
 Record Core F8/expert s7 59 25c55430
 Record Core F8/expert s8 59 6f09378d

@@ -88,7 +88,7 @@ Nintendo Entertainment System F8/expert s1 59 bd7519c3
 Nintendo Entertainment System F8/expert s2 59 be1e1235
 Nintendo Entertainment System F8/expert s3 59 c4bb409c
 Nintendo Entertainment System F8/expert s4 59 bd7519c3
-Nintendo Entertainment System F8/expert s5 59 c5a2bd63
+Nintendo Entertainment System F8/expert s5 59 f8088280
 Nintendo Entertainment System F8/expert s6 59 bd7519c3
 Nintendo Entertainment System F8/expert s7 59 be1e1235
 Nintendo Entertainment System F8/expert s8 59 3d95f54f
@@ -224,7 +224,7 @@ Record Core F8/expert s1 59 db4fa13f
 Record Core F8/expert s2 59 39fe3cfc
 Record Core F8/expert s3 59 6599d83c
 Record Core F8/expert s4 59 db4fa13f
-Record Core F8/expert s5 59 46aba910
+Record Core F8/expert s5 59 e920a092
 Record Core F8/expert s6 59 db4fa13f
 Record Core F8/expert s7 59 39fe3cfc
 Record Core F8/expert s8 59 7b918799

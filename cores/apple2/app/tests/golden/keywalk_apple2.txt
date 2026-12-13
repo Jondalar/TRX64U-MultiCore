@@ -88,7 +88,7 @@ Apple IIe F8/expert s1 59 b8987e5d
 Apple IIe F8/expert s2 59 a435a7b4
 Apple IIe F8/expert s3 59 acf40235
 Apple IIe F8/expert s4 59 b8987e5d
-Apple IIe F8/expert s5 59 6483827a
+Apple IIe F8/expert s5 59 0840bbb1
 Apple IIe F8/expert s6 59 b8987e5d
 Apple IIe F8/expert s7 59 a435a7b4
 Apple IIe F8/expert s8 59 2bd6be66
