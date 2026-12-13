@@ -1,6 +1,6 @@
 # T306 — A CPU write to $0000/$0001 leaves the VIC-II's phi1 byte in the RAM below, as on the real machine
 
-**Status:** BUILDING (2026-12-13, Alex, sprint refinement 0.3.3). D1-D4 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
+**Status:** BUILDING (2026-12-13, Alex, sprint refinement 0.3.3). D1-D5 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
 **Repo:** TRX64U-MultiCore — `cores/c128` (`c64_bus_arbiter_c128.v`, `c64_top_c128.v`), `cores/c64scpu` unchanged (D4). `vendor/icepi/c64_bus_arbiter.v` stays as it is.
 **Issue:** [#335](https://github.com/Jondalar/TRX64U-MultiCore/issues/335) (0.3.3)
 **Number:** T306 (registry: `TODO.md`).
@@ -52,14 +52,14 @@ The testprogs are third-party programs: they are not checked in and run by hand.
   $0000/$0001 stays in the SuperCPU's SRAM, the mirror leaves the two addresses out, `scpu_mem.v:220`), and where it has one (the RC maps) it would move the
   core away from VICE's SuperCPU, which writes the CPU's byte.
 
-- **Q2 (open, Alex)** C128 mode at 2 MHz (B2): a plain store to `$00`/`$01` whose previous cycle ran in the VIC half gets the CPU's last read, not a
-  VIC byte. (a) Record it as a deviation in §4 (C64 mode and 1 MHz are right; the testprogs run in C64 mode); (b) a register that holds the VIC branch's
-  last own fetch, used instead of `last_bus` (a VIC byte, one cycle old in this case); (c) delay such a write by one 1 MHz cycle (costs speed).
+- **D5 (Alex, 2026-12-13: "A", answer to Q2):** C128 mode at 2 MHz keeps the deviation of B2: a plain store to `$00`/`$01` whose previous cycle ran in
+  the VIC half gets the CPU's last read, not a VIC byte. No code for it; recorded in §4. C64 mode and C128 mode at 1 MHz write the phi1 byte (D1, B2).
 
 ## §4 Out
 
 - The turbo path (Alex for Kawari, translated: "leave turbo as it is").
 - `vendor/icepi/c64_bus_arbiter.v` (D3).
+- C128 mode at 2 MHz, a plain store after a VIC-half cycle: the RAM below gets the CPU's last read, not the phi1 byte (D5, B2).
 - A bench: lint only (sprint brief, 2026-12-13). Kawari's turbo bench `port01` proves the same arbiter lines in that repository.
 
 ## §5 Decisions taken while building
@@ -75,7 +75,7 @@ The testprogs are third-party programs: they are not checked in and run by hand.
   C64 mode and C128 mode at 1 MHz: the same byte. C128 mode at 2 MHz (review 2026-12-13): when the cycle before the port write ran in the VIC half
   (`fast_lcyc` 1, e.g. the operand fetch of `STA $01`), no RAM command is left in that half, `bus` is `ram_dout`'s held word (the CPU's last read), and that
   is what `last_bus` carries into the write (`c64_top_c128.v:707-713`, `c64_bus_arbiter_c128.v:525`); VICE writes the phi1 byte at both speeds
-  (`c128mem.c:771`, `:793`). Read-modify-write is right (the cycle before is a port access too). Open: Q2. Not measured; S1/S2 prove C64 mode.
+  (`c128mem.c:771`, `:793`). Read-modify-write is right (the cycle before is a port access too). Kept as a deviation (D5). Not measured; S1/S2 prove C64 mode.
 - **B3 C128 mode.** The RAM written is `ram_addr = map_t_addr`, the MMU's translated page 0, as VICE's `mem_page_zero` (`c128mem.c:771`, `:793`).
 - **B4 Other consumers of `bus` in that CPU half.** `cart_din` and `reu_din` are `bus`; `cart_we` is set for every CPU write while a cartridge is present.
   A cartridge now sees the phi1 byte at `$0000`/`$0001`, as on the real port. `sid_din`, `cia*_din`, `vdc_din`, `vicie_din` take `cpu_dout` and are not
