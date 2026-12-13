@@ -23,7 +23,7 @@ struct DirectIn {
     bool key_cbm;         // C= held (D2)
     bool key_fire;        // fire on joystick port 1 held (D2)
     DbDefault dstate;     // the target's file; only read when everything before it says "start"
-    bool fast_failed;     // T290 D9: a fast start of a stock core failed at this power-on (legacy_fast_failed): the menu, no second try
+    bool fast_failed;     // T290 D9: the boot ROM's fast start failed at this power-on (legacy_fast_failed): the menu, no second try; T297 D15: the core's menu request (marker) wins
     bool ask;             // T271 D20: the default is a patch and its ESP32 question is due (read only together with dstate DD_OK)
     bool setup_due;       // T294 D6, D20: host.cfg says the setup wizard is due (a new installation) and the mark that ends it landed (directboot_setup_due)
 };
@@ -41,7 +41,7 @@ enum DbReason {
     DB_CHANGED,
     DB_REFUSED,
     DB_ASK,               // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
-    DB_FASTFAIL,          // T290 D9: the fast start of a stock core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
+    DB_FASTFAIL,          // T290 D9: the fast start of a large core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
     DB_SETUP              // T294 D6: the first start: the menu with the setup wizard, no core (once: the mark is written before the decision, directboot_setup_due)
 };
 

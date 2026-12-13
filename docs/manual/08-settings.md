@@ -59,9 +59,9 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is, with no note. A full firmware (a `.cfw` or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297); a large `.cor` of our own does so only with `Core program` = `Flash` (8.2.6).
 
-8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `SD card`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 about 13 s faster than with `Flash`); every start reads its program from the SD card and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
+8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `SD card`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 measured 22.9 s against 35.2 s with `Flash`); every start reads its program from the SD card and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
 
-8.2.6 The REST service has one field for the setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
+8.2.7 The REST service has one field for each setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward) and `settings.coreapp` (`sd` or `flash`; the action `set.coreapp` toggles it). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 
 ## 8.4 Picture
 

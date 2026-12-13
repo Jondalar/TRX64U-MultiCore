@@ -1,7 +1,8 @@
-// Starting a full firmware from a .cfw (T115 D2-D4): the host checks the image, keeps the bitstream of the FPGA it runs on and the application in ONE
-// file each in the flash drive (T297: not copied again when the stamp and the lengths of both files say the core is there), and starts by the one-shot record and the power cycle; only when
-// that cannot be done it stages the application in DDR2 under the right address map and hands over with an ICAP IPROG whose WBSTAR is the bitstream file's flash address.
-// Nothing returns: a power cycle loads the host again (D6).
+// Starting a full firmware from a .cfw or a large .cor (T115 D2-D4): the host checks the image, keeps the bitstream of the FPGA it runs on in ONE file in the flash drive, and,
+// on the flash way, the application in a second one (T297: not copied again when the stamp and the lengths say the core is there); that way starts by the one-shot record and
+// the power cycle. T297 D16, an own large core with [Start] Core program = SD card, and any start whose power cycle cannot be done: the application is staged in DDR2 under the
+// right address map and the host hands over with an ICAP IPROG whose WBSTAR is the bitstream file's flash address. A full firmware does not return; an own core may come
+// back by an IPROG (Return to host menu).
 // The parsing (cfw.h) and the cluster walk (fatwalk.h) are pure and benched; this file is the board half.
 #ifndef HOST_LEGACY_H
 #define HOST_LEGACY_H
@@ -46,21 +47,23 @@ struct LegacyPlan {
 // the start then hands over from here with the application read from the SD card.
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify = false, const char *patch = 0, bool app_sd = false);
 
-// T297 D5: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and has to hand over from here. The same patch as legacy_stage got.
+// T297 D5, D16: the application into the staging area, for a start that found the core in the flash (app_in_ram false) and hands over from here: every SD-card start of an own
+// core whose bitstream is in the flash, and a flash-way start whose power cycle could not be done. The same patch as legacy_stage got.
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch = 0);
 
 // T290 (docs/specs/done/T290-stock-fast-start.md): a firmware started from the power-on instead of from this running host, by the boot ROM.
 // legacy_fast_arm writes the fast-start record (kind FSR_ONESHOT: the next power-on only; D9: the host arms no FSR_PERSISTENT any more) over the two files legacy_stage
-// left in the flash drive. T297 D8: every large core, ours too. Call it after legacy_stage, before the flash is locked. false: *why says why; the start can go on as before (legacy_jump).
+// left in the flash drive. T297 D8: every large core on the flash way (a stock firmware always; an own core with Core program = Flash, D16). Call it after legacy_stage, before the flash is locked. false: *why says why; the start can go on as before (legacy_jump).
 bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progress_t cb, void *ctx);
 // Removes the record (nothing is erased when there is none).
 void legacy_fast_clear(void);
 
 // T290 D9: true when a fast start failed at this boot: an unused one-shot record is still in the flash (the boot ROM refused it), or the boot ROM's DDR2 marker says the
 // bitstream copy did not come up and the FPGA fell back to this host, or the boot ROM stopped after it began to mark the one-shot used. The marker is cleared by the
-// call; the record is not (the caller clears it with legacy_fast_clear).
+// call; the record is not (the caller clears it with legacy_fast_clear). T297 D15: an own core that ran and came back by an IPROG (Return to host menu) leaves the same marker
+// in DDR2; the core's menu request tells the two apart (directboot_decide).
 bool legacy_fast_failed(void);
-// A start of a large core (menu or direct): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
+// A start of a large core on the flash way (menu or direct): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 
 // Hands over: interrupts and network off, boot magic, trampoline, copy of the application to 0x30000, IPROG. Does not return.

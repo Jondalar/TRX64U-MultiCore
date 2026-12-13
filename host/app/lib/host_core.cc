@@ -771,8 +771,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290 D5/D7/D9, T297 D8: a large core (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board, #285; ours is started the same way)
-        // writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
+        // T290 D5/D7/D9, T297 D8: a large core on the flash way (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board,
+        // #285; ours with Core program = Flash, D16) writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
         // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Before the flash lock: the
         // record is a flash write.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it

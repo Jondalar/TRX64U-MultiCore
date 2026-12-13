@@ -409,3 +409,11 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   again. Perfect like this." Not run on the board: a stock firmware under SD card (unit-proven: armed as before).
 - Alex 12-13 on the help text (translated): it must say the effect, "SD card - core app is always started from SD, no fast boot on Last or second start; Flash - core app is copied
   to flash, a second start will be using fast boot". Help and note rewritten so (`982da82d`).
+- Review before the push (2026-12-13): the hostapp render bench (not run by the fast tier) counted the settings rows with DOWN keys: it picks them by name now
+  (`set_pick`), the exact row strings carry `Core program=SD card`, 12 rows, the rows golden has `settings.coreapp`, and a new case flips the row both ways (its note, host.cfg
+  through the rig). `tests/hostapp/render/run.sh` on the Mac: render_main, t146_base, t229_base, t229_lazy PASS. Also fixed: `test_legacystamp` checks the gate
+  `p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;` in `legacy_stage` (S10's stock-firmware clause against the real code, not the stub's copy); a host.cfg
+  write that does not land leaves the value as it was (`hostsetup_board.cc`); `test_hostcfg` removes both stores per case and round-trips `[Start]` (default, Flash read back,
+  a failed write keeps the value, an old file without the section); the start log line "a fast start failed at this boot" only without the core's menu request
+  (`hostui.cc`); manual 8.2.7 (the REST fields); stale comments in `legacy.h`, `legacy.cc`, `directboot.h`, `host_core.cc`. Fast tier again: 14 units ran, PASS.
+  Left as it is: `tests/hostapp/emu/parity.walk` (a manual tool, not in CI) walks the settings rows by position; its F8 steps are one row off since D16.

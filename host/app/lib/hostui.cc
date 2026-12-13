@@ -4746,9 +4746,6 @@ static void direct_phase(void)
     bling_led_enable();
     bling_on = true;
     in.fast_failed = legacy_fast_failed();
-    if (in.fast_failed) {
-        STARTLOG("direct boot: a fast start failed at this boot, no second try");
-    }
     while (!try_load_cfg() && now_ms() - t_begin < DIRECT_CFG_WAIT_MS) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -4759,6 +4756,9 @@ static void direct_phase(void)
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
+    if (in.fast_failed && !in.marker) {                 // T297 D15: a core that asks for the menu ran; its boot ROM marker is no failure
+        STARTLOG("direct boot: a fast start failed at this boot, no second try");
+    }
     menukeys_sample();
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();

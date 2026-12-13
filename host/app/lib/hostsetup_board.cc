@@ -76,10 +76,13 @@ public:
         if (!cfg) {
             return false;
         }
+        int old = cfg->get_value(CFG_START_APP);
         cfg->set_value(CFG_START_APP, flash ? APP_FLASH : APP_SD);
         bool ok = hostcfg_save(cfg);
         if (ok) {
             cfg->set_need_flash_write(false);
+        } else {
+            cfg->set_value(CFG_START_APP, old);                 // not saved: the start keeps what host.cfg says (the row and the note say it failed)
         }
         return ok;
     }
