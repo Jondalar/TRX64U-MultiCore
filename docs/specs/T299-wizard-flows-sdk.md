@@ -750,6 +750,26 @@ panel and backdrop stay for the panel pages.
     column between names and values), `t299-16` (the cursor row clear), `t299-08` ... `t299-11` and `t299-60` (the amiga row clear, `ROMs 0/1  saves 0`),
     `t299-21`, `t299-22` (the selected row clear; a full page: values of the rows under it covered), `t299-01`, `t299-24`, `t299-32` (frames to content).
   - Open after this step: the ue2emu flows (S12, S20-S22, S29's `tests/ui` feature); board steps B1, B2; the RISC-V build (the updater's `update_trx.cc` too).
+- **2026-12-13, coordinator, review of step 6/7** (a code review of `4d84a9a9b..65b804a74`: no board bug; fixed by the building agent, branch
+  `t299-wizard-part2`, not pushed).
+  - (1) `tour_place`: a rectangle to avoid cuts a band across the content only when it spans the whole content (it was the content less `TOUR_INSET`): at the
+    host's 480p a row starts at `CX0` = 12 px = `TOUR_INSET`, so the selected row and the anchor's row were bands and kept the panel on one side of them. 17
+    of the 66 recorded screens had such a band (host 480p: the ROM tour, menu tour steps 1-3 and 6-10, S25); two placements move: `t299-20-mtour7-autotag`
+    480p (page lines covered 510 px -> 0, the natural size) and `t299-21-mtour8-boot` 480p (row text 11162 px -> 10706 px, the narrow size).
+    `tests/coreapp/tour_layouts.inc` regenerated with `layouts.sh`: the inputs of all 66 screens are unchanged, the results of those two moved; `test_tour` now
+    checks the recorded side, cover, page lines and size of every screen (it checked the cover as at most the recorded one).
+  - (3) `coretour_first_start`: after a failing `list` of a folder of the settings path, `stat` of that folder; one that is there but cannot be listed is no
+    answer and no first start, only an absent folder sends the walk one folder up. `test_coretour` (the D12 block): the settings file's folder is there and its
+    listing fails once (`FakeFs::slow_why`): no first start; the next call: a first start.
+  - (4) `tour_log.h`: the line's format as `tour_place` writes it (`nsizes {w h}*`, `side cover cover_page size`, `nlabels {x y w h page}*`).
+  - (5) Both apps (`ui.cc co_draw`, `hostui.cc co_draw`): the natural size is at most 400 px and at most the content less `TOUR_INSET` on both sides (480p:
+    the content less 16 px before), so `inside()` never trims a panel whose height was laid out for its width. No recorded screen's sizes changed.
+  - (6) Core app, the concept's screens (`screens_render`): `co_row` keeps no rows there, so the selection was not avoided. `screens_sel_obj` (`screens.h`)
+    gives the drawn object of the selection (its row or button, the library's window row), null on a viewer, a full screen, another selection or a row
+    outside the window; `co_draw` puts its rectangle into `avoid` when no row of the flat list is selected. A full build of such a screen now clears the old
+    focus objects first (`g_obj`: an item the build draws none for kept the old pane's pointer, which the selection code could touch). Known limits on those
+    screens: the anchors `row:` and `item:` find nothing (`co_row`), and with no rows every label counts as a page line. No core of the tree declares a
+    layout today (`git grep 'layout = "'` finds only `tests/coreapp/golden/desc_cut.toml`), so no recorded screen and no picture shows this path.
 
 ## §6 Open questions (Alex)
 

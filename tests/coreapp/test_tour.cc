@@ -2,6 +2,7 @@
 // a key in a coach step (S16, S17), where the mark and the panel go (S10, S11) over the rectangles of the host's three output modes. Happy path (coordinator
 // brief 2026-12-12). Run by both unit runners (tests/hostapp/run.sh, tests/coreapp/run.sh): the host and the core app link the same module (S4).
 #include "tour.h"
+#include "tour_log.h"                       // tour_place_iters: the labels one call visited (T299 §5, the cost bound below)
 #include "tour_layouts.inc"                 // T299 S10, S11: the real screens of the coach steps (the menu simulator's --tour-layouts)
 #include <stdio.h>
 #include <string.h>
@@ -139,10 +140,12 @@ int main()
     }
     {   // S10, S11, R2 over the real screens: the host's tours (480p, 720p, 1080p) and the core app's demo tour, as the menu simulator recorded what tour_place got.
         // The panel stays TOUR_INSET inside the content, meets neither the mark nor the status line, the key bar, the chips; beside the mark only where it covers no
-        // label; a connector crosses no label and joins only a mark and a panel that do not touch; the label area it covers is never more than recorded.
+        // label; a connector crosses no label and joins only a mark and a panel that do not touch; the side, the cover, the page lines and the size are the
+        // recorded ones (the menu simulator's tour_place placed the same). The cost: the labels one call visits (T299 §5).
         const int nlay = (int)(sizeof(TOUR_LAYOUTS) / sizeof(TOUR_LAYOUTS[0]));
         int bad = 0, clear = 0, worst = 0, pageonly = 0, other = 0;
-        const char *worst_name = "";
+        const char *worst_name = "", *vmax_name = "";
+        unsigned long vmax = 0, vsum = 0;
         for (int li = 0; li < nlay; li++) {
             const int *d = TOUR_LAYOUTS[li].d;
             const bool found = d[0] != 0;
@@ -151,7 +154,7 @@ int main()
             TourSize sz[TOUR_SIZES];
             for (int i = 0; i < ns; i++) sz[i] = { d[14 + 2 * i], d[15 + 2 * i] };
             const int *r = d + 14 + 2 * d[13];
-            const int rec_cover = r[1], na = r[4];
+            const int rec_side = r[0], rec_cover = r[1], rec_page = r[2], rec_size = r[3], na = r[4];
             TRect avoid[8], labels[200];
             unsigned char pg[200];
             for (int i = 0; i < na && i < 8; i++) avoid[i] = { r[5 + 4 * i], r[6 + 4 * i], r[7 + 4 * i], r[8 + 4 * i] };
@@ -162,12 +165,18 @@ int main()
             }
             TourPlace p;
             tour_place(elem, found, markarea, content, avoid, na < 8 ? na : 8, labels, pg, nl, sz, ns, &p);
+            if (tour_place_iters > vmax) {
+                vmax = tour_place_iters;
+                vmax_name = TOUR_LAYOUTS[li].name;
+            }
+            vsum += tour_place_iters;
             const TRect &q = p.panel;
             bool ok = q.x >= content.x + TOUR_INSET && q.y >= content.y + TOUR_INSET && q.x + q.w <= content.x + content.w - TOUR_INSET &&
                       q.y + q.h <= content.y + content.h - TOUR_INSET;
             ok = ok && !trect_meets(q, p.mark);                     // the mark, the key bar, the status line, the chips, the selected row, the anchor's row
             for (int a = 0; a < na && a < 8; a++) ok = ok && !trect_meets(q, avoid[a]);
-            ok = ok && (p.side < 0 || p.side == TOUR_SIDE_FREE || (p.cover == 0 && p.cover_page == 0)) && p.cover <= rec_cover;
+            ok = ok && (p.side < 0 || p.side == TOUR_SIDE_FREE || (p.cover == 0 && p.cover_page == 0));
+            ok = ok && p.side == rec_side && p.cover == rec_cover && p.cover_page == rec_page && p.size == rec_size;
             ok = ok && q.w == sz[p.size].w && q.h == sz[p.size].h;
             if (p.conn.w > 0) {                                     // R2: a connector crosses no line of text (a row) between the mark and the panel
                 ok = ok && p.side >= 0 && p.side < TOUR_SIDE_FREE && !trect_meets(p.mark, q);
@@ -182,8 +191,8 @@ int main()
             }
             if (!ok) {
                 bad++;
-                printf("FAIL %s: side %d cover %d (recorded %d) panel %d,%d %dx%d mark %d,%d %dx%d\n", TOUR_LAYOUTS[li].name, p.side, p.cover, rec_cover, q.x, q.y, q.w, q.h,
-                       p.mark.x, p.mark.y, p.mark.w, p.mark.h);
+                printf("FAIL %s: side %d cover %d page %d size %d (recorded %d %d %d %d) panel %d,%d %dx%d mark %d,%d %dx%d\n", TOUR_LAYOUTS[li].name, p.side,
+                       p.cover, p.cover_page, p.size, rec_side, rec_cover, rec_page, rec_size, q.x, q.y, q.w, q.h, p.mark.x, p.mark.y, p.mark.w, p.mark.h);
             }
             clear += p.cover == 0;
             pageonly += p.cover == 0 && p.cover_page > 0;
@@ -194,9 +203,11 @@ int main()
             }
         }
         CHECK(bad == 0 && nlay > 0);
-        printf("S10/S11 real screens: %d coach steps placed, the panel clear of the mark, the status line, the key bar, the chips, the selected row and the anchor's "
-               "row and %d px inside the content; %d cover no row text (names, values, badges), %d of them a page line only; %d take another size; the most row text "
-               "covered is %d px (%s)\n", nlay, TOUR_INSET, clear, pageonly, other, worst, worst_name);
+        printf("S10/S11 real screens: %d coach steps placed as recorded, the panel clear of the mark, the status line, the key bar, the chips, the selected row and "
+               "the anchor's row and %d px inside the content; %d cover no row text (names, values, badges), %d of them a page line only; %d take another size; the "
+               "most row text covered is %d px (%s)\n", nlay, TOUR_INSET, clear, pageonly, other, worst, worst_name);
+        printf("S10/S11 cost: label visits per tour_place call: max %lu (%s), mean %lu over %d screens\n", vmax, vmax_name,
+               nlay ? vsum / (unsigned long)nlay : 0UL, nlay);
     }
     printf("test_tour: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

@@ -140,6 +140,9 @@ bool coretour_first_start(CoreCtx *c)
         if (c->fs->list(par, e, 1) >= 0) {
             return true;                                        // the file, or a folder above it, is not there: no settings were ever written
         }
+        if (c->fs->stat(par, &sz, &d)) {
+            return false;                                       // the folder is there but cannot be listed: no answer, no first start
+        }
     }
-    return false;
+    return false;                                               // only an absent folder sends the walk one folder up
 }

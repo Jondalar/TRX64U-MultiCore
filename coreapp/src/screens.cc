@@ -1964,6 +1964,7 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
     }
     ui_menu_forget_rows();                                        // the old rows and mine are gone with the pane
     memset(g_robj, 0, sizeof(g_robj));
+    memset(g_obj, 0, sizeof(g_obj));                              // an item this build draws no focus object for keeps none of the old pane's
     lv_obj_t *c = trx_shell(scr, info, route, m.area(), ui_shell_tab(m));
     char name[24];
     ui_name(m.layout(), name, sizeof(name));
@@ -2002,4 +2003,16 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         ui_live_key(false);
     }
     return true;
+}
+
+lv_obj_t *screens_sel_obj(MenuCtl &m)
+{
+    if (!g_valid || g_viewer || g_full || g_sel != m.selected()) {
+        return 0;
+    }
+    if (m.layout_is("library")) {
+        const int k = g_sel - g_wfirst;
+        return k >= 0 && k < g_wn ? g_win[k] : 0;
+    }
+    return g_sel >= 0 && g_sel < g_n ? g_obj[g_sel] : 0;
 }

@@ -148,6 +148,10 @@ int main(int argc, char **argv)
         fs.gone = true;
         CHECK(!r.first_start());
         fs.gone = false;
+        fs.slow_dir = "/usb0/cores/test";                              // the settings file's folder is there but its listing fails once: no first start
+        fs.slow_why = "busy";
+        CHECK(!r.first_start());
+        CHECK(fs.slow_asked == 1 && fs.slow_why.empty());
         CHECK(r.first_start());
         r.m->tour_first_start(r.first_start());
         fs.put_text("/usb0/cores/test/test.cfg", "[Test Settings]\nkept = 1\n");
@@ -156,7 +160,7 @@ int main(int argc, char **argv)
         CHECK(r.m->tour_open());
         std::vector<uint8_t> kept = fs.files["/usb0/cores/test/test.cfg"];
         CHECK(std::string(kept.begin(), kept.end()).find("kept = 1") != std::string::npos);
-        printf("T299 D12: medium gone: no first start; a settings file there before the tour's save: kept\n");
+        printf("T299 D12: medium gone or the settings folder there but not listable: no first start; a settings file there before the tour's save: kept\n");
     }
     {   // S4: the second start (a settings file is there) plays nothing by itself; D12: F8's row "Menu tour" plays it; ESC ends it
         FakeFs fs;

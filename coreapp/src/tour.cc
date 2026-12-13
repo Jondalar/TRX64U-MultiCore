@@ -543,6 +543,7 @@ static bool cover_of(const TRect &p, const TRect &m, const TRect *labels, const 
 {
     *row = *page = 0;
     for (int i = 0; i < n; i++) {
+        tour_place_iters++;
         if (own_label(labels[i], m)) {
             continue;
         }
@@ -653,8 +654,8 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
     int ytop = in.y, ybot = in.y + in.h;
     for (int a = 0; a < navoid; a++) {
         const TRect &v = avoid[a];
-        if (v.x > in.x || v.x + v.w < in.x + in.w || v.y >= in.y + in.h || v.y + v.h <= in.y) {
-            continue;                                           // a selected row or a chip: avoided where it is, it cuts no band
+        if (v.x > content.x || v.x + v.w < content.x + content.w || v.y >= in.y + in.h || v.y + v.h <= in.y) {
+            continue;                                           // a selected row or a chip (narrower than the content): avoided where it is, it cuts no band
         }
         if (v.y + v.h / 2 >= in.y + in.h / 2) {
             ybot = v.y - TOUR_GAP < ybot ? v.y - TOUR_GAP : ybot;
@@ -775,10 +776,12 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
 }
 
 void (*tour_place_log)(const char *line);
+unsigned long tour_place_iters;
 
 void tour_place(const TRect &elem, bool found, const TRect &markarea, const TRect &content, const TRect *avoid, int navoid, const TRect *labels,
                 const unsigned char *page_line, int nlabels, const TourSize *sizes, int nsizes, TourPlace *out)
 {
+    tour_place_iters = 0;
     place(elem, found, markarea, content, avoid, navoid, labels, page_line, nlabels, sizes, nsizes, out);
     if (!tour_place_log) {
         return;

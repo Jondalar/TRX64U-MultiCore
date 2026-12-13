@@ -1332,10 +1332,11 @@ static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
         co_build();
     }
     lv_obj_update_layout(scr);                                           // the page of this pass has its coordinates
-    // the content pane (right of the rail, under the strip, above the key bar): the panel stays in it; the panel's size (rule 2): the widest line plus 24 px, at most 400
+    // the content pane (right of the rail, under the strip, above the key bar): the panel stays in it; the panel's size (rule 2): the widest line plus 24 px, at
+    // most 400 and at most the content less TOUR_INSET on both sides (tour_place never trims a panel whose height was laid out for its width)
     const int cw = trx_content_w(), ch = trx_content_h();
     const TRect content = { SW - cw, SH - t.footer_h - ch, cw, ch };
-    const int maxw = cw - 16 < 400 ? cw - 16 : 400;
+    const int maxw = cw - 2 * TOUR_INSET < 400 ? cw - 2 * TOUR_INSET : 400;
     TRect el = { 0, 0, 0, 0 };
     const bool found = co_resolve(m, v.anchor, &el);
     const char *foot = v.hinting ? v.hint : "";                         // S16; S14: an anchor not on the page: no mark, the step's text carries the empty case
@@ -1372,7 +1373,7 @@ static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
     // rule 3: a mark may lie on the rail, the strip and the key bar (the screen under the top bar); the panel never meets the key bar, the status line, the
     // selected row nor the anchor's row; it covers the page's lines before any row's text
     const TRect markarea = { 0, t.topbar_h, SW, SH - t.topbar_h };
-    TRect avoid[4], st;
+    TRect avoid[5], st;
     int na = 0;
     avoid[na++] = { 0, SH - t.footer_h, SW, t.footer_h };
     if (co_rect(g_status, &st)) {
@@ -1390,6 +1391,9 @@ static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
             }
             nr++;
         }
+    }
+    if (selr < 0 && screens_wanted(m) && co_rect(screens_sel_obj(m), &st)) {
+        avoid[na++] = st;                                                // a screen of the concept keeps no rows here: its selected row or button (screens.h)
     }
     for (int i = 0; found && i < nr; i++) {
         const int ey = el.y + el.h / 2;

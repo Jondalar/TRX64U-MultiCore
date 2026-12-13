@@ -3597,8 +3597,9 @@ static void co_draw(const HcWizView *v)
     if (!co_root) {
         return;
     }
-    // the panel's size (rule 2): the text's widest line plus 24 px of padding, at most 400 px (480p: the content width less 16 px)
-    const int maxw = COMPACT ? (SW - NAV_W - 16 < 400 ? SW - NAV_W - 16 : 400) : 400;
+    // the panel's size (rule 2): the text's widest line plus 24 px of padding, at most 400 px and at most the content less TOUR_INSET on both sides (480p:
+    // tour_place never trims a panel whose height was laid out for its width)
+    const int maxw = SW - NAV_W - 2 * TOUR_INSET < 400 ? SW - NAV_W - 2 * TOUR_INSET : 400;
     char title[100];
     snprintf(title, sizeof(title), "%s", v->title);
     lv_point_t ts, ps, xs, hs;
