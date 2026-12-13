@@ -24,6 +24,7 @@
 #include "wifinet.h"
 #include "volume.h"
 #include "hotkeys.h"
+#include "power.h"
 #include "mediamounts.h"
 #include "home.h"
 #include "freeze.h"
@@ -592,6 +593,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     static BoardMenuHost board_host;
     memset(&ctx, 0, sizeof(ctx));
     baseset_attach(&ctx, &board_set_port);        // the USB driver reads the mouse settings through it, the settings' operations act through the port
+    power_attach(hw_esp32_rpc);                   // T305: Power cycle and Power off ask the ESP32 control module (power.h)
     // The picture and the REST gate came first (coreapp_open_early): the core app task opens them before the description waits for the bundle's medium.
     coreapp_open_early(h);                        // a no-op after the core app task; a caller that did not open them gets them here
     ui_set_desc(desc);
@@ -1227,7 +1229,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             }
             if (hf) {
                 hotkey_act(hf);
-                if (ctx.want_screen[0] && ctx.started) {  // T228 R1: a hotkey of the core asked for a screen of the menu (Timewarp, Monitor): it opens there
+                if ((ctx.want_screen[0] || ctx.want_ask) && ctx.started) {  // T228 R1: a hotkey of the core asked for a screen of the menu (Timewarp, Monitor): it opens there; T305: a power hotkey's question
                     uiapp_local_open();
                     continue;
                 }

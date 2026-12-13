@@ -790,6 +790,8 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                 if (return_host) {
                     add(t, EK_RETURN_HOST, "Return to host menu", 0);
                 }
+                add(t, EK_POWER_CYCLE, "Power cycle", 0);               // T305 D1: every core, after the ways back and before what the core adds
+                add(t, EK_POWER_OFF, "Power off", 0);
                 for (int k = 0; mm && k < mm->nnodes; k++) {                 // gate fix 2: a node anchored to <area>/<tab>/actions stands under Actions, after the generic rows
                     if (node_in(mm->nodes[k], "actions", 7)) {
                         add_node(mm->nodes[k]);
@@ -950,6 +952,9 @@ static const FixedDef g_fixed[] = {
     { EK_LOAD_SET, 0, "config.load", 0, "config.count", "none", " saved", 0, 0, 0, false },
     // T180 D4: the media first; one that cannot be written back keeps the core. The way back is the host's (MenuHost::return_to_host).
     { EK_RETURN_HOST, 0, 0, "media.flush_for_core", 0, 0, 0, 0, 0, 0, false },
+    // T305 D2: both ask first ("<action>?", RETURN yes, ESC no); the operation writes the media back, then asks the ESP32 control module (power.h)
+    { EK_POWER_CYCLE, 0, "board.power_cycle", 0, 0, 0, 0, 0, 0, 0, false, "Power cycle?" },
+    { EK_POWER_OFF, 0, "board.power_off", 0, 0, 0, 0, 0, 0, 0, false, "Power off?" },
 };
 
 const FixedDef *menu_fixed(EntryKind kind, int variant)
@@ -1005,6 +1010,8 @@ static const char *kind_name(EntryKind k)
     case EK_HEADING: return "heading";
     case EK_OPENS: return "opens";
     case EK_KEYS_HELP: return "fixed";
+    case EK_POWER_CYCLE: return "fixed";
+    case EK_POWER_OFF: return "fixed";
     }
     return "?";
 }

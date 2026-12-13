@@ -1,6 +1,6 @@
 # T305 — Every core app and the host menu power-cycle and power off the board from F8 System and from a hotkey
 
-**Status:** PROPOSED (2026-12-13, Alex, sprint refinement 0.3.3). Design decided (D1-D4); nothing built.
+**Status:** IN PROGRESS (2026-12-13): built on `t305-power-rows` (core app rows, operations and hotkeys; host F8 rows); open: the host's hotkey list (the host has none, §5), S4 board. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D4 decided.
 **Repo:** TRX64U-MultiCore — the SDK's core app base (`coreapp/src`, `app/sdkpkg`: F8 System rows, the hotkey list), the host menu (`host/app/lib/`: F8 rows,
 hotkeys), every core app (rebuilt with the SDK).
 **Issue:** [#327](https://github.com/Jondalar/TRX64U-MultiCore/issues/327) (0.3.3)
@@ -42,3 +42,45 @@ operation `machine.power_off`, REST `PUT /v1/machine:poweroff`), T207 (hotkeys a
 - A new way to switch the board off or restart it: the existing operations are used as they are.
 
 ## §5 While building
+
+Open (one line, as in the TODO table): Built 12-13 (core app rows + hotkeys, host F8 rows); open: host hotkey list (host has none), S4 board
+
+**2026-12-13, built on `t305-power-rows`.**
+
+- **The operations (core app).** No core library of this repository registers `u64.power_cycle` or `machine.power_off`: only TRX64-Ultimate's trx64u library
+  does (`u64.power_cycle`, `u64.power_off`, `machine.power_off`, its `lib_trx64u.cc`). A base registration of `machine.power_off` would refuse that library
+  (`OpRegistry::add_op` refuses a second owner, `LibLoader` then refuses the library). The base therefore registers `board.power_cycle` and `board.power_off`
+  (`coreapp/src/power.cc`): `media_writeback` (`WB_WHY_POWER`; a medium that cannot be written back fails the operation, the board stays on), then the
+  ESP32 command through the function `run.cc` attaches (`power_attach(hw_esp32_rpc)`): 0x13 reboot, 0x0F power off, timeout 0 (no answer is waited for).
+  These are the commands of the board service (`svc_board.h` `esp32_rpc`) and of trx64u's own operations; no new way to switch the board (§4).
+  `POST /v1/ops/board.power_*` asks first (`uiapp.cc` `dest_refresh`).
+- **F8 System (core app, S1).** `EK_POWER_CYCLE`, `EK_POWER_OFF` (appended to `EntryKind`, so the numbers of the goldens' other kinds stay) are fixed
+  entries of the TW_SYSTEM tab after `Restart core` / `Return to host menu`, before the nodes a core anchors to `F8/expert/actions` (`menutree.cc`).
+  `FixedDef::confirm` asks `Power cycle?` / `Power off?`; the core app shows every question with its standing hint `RETURN yes   <- no` (<- is the C64
+  keyboard's ESC). ESC cancels, an F key leaves, every other key is ignored while the question stands (S5).
+- **Hotkeys (core app, S3).** `Hotkey power cycle`, `Hotkey power off` (labels `Power cycle`, `Power off`, default `Off`) are rows of `coreapp/base_ui.toml`
+  after `Picture mode`. They are not in the descriptor's record (section 5 unchanged): `HkMap::nsys` / `HkMap::sys`, bits `HK_SYS_BIT + s`
+  (`hotkeys.h`). A learned key sets `CoreCtx::want_ask`; the run loop opens the menu (`run.cc`, as for `want_screen`); `MenuCtl::take_ask` selects the F8
+  row and runs it as RETURN does: the same question. Found on the way: `hk_learn_value` matched an action with no key against a one-key modifier
+  preset's empty second key (`key_say` on `HK_NONE`: a crash in `a8_hotkeys`); fixed with `ak != HK_NONE`, as `hk_value_refused` has it.
+- **Host (S2).** `SK_POWER_CYCLE`, `SK_POWER_OFF` are the last rows of F8 (`host_core_rows.cc`, `hostdecl.cc`). RETURN or RIGHT asks with the note
+  `Power cycle? RETURN = yes, ESC = no` (context `HCX_SET_ASK`, its own key map rows and foot); RETURN runs `esp_power_cycle` or the new `esp_power_off`
+  (`espreboot.cc`: `wifi_detect`, then Gideon's `wifi_machine_off()`, CMD_MACHINE_OFF, the call of Gideon's U64 II updater, `update_common.h`); every other
+  key ends the question with `Not done. Nothing was changed.` (S5). The F8 row pitch floor is 19 instead of 20 so 14 rows and the help fit at 480p.
+- **Not built: the host's hotkey list (S3, host half).** The host has no hotkey list: its key map is one fixed table (`host_core.cc` KEYMAP), with no
+  learned keys, no modifier and no stored keys. D3 for the host needs Alex's decision: a hotkey list for the host (where, which keys, stored where), or the
+  host half of D3 out.
+- **trx64u.** TRX64-Ultimate's `software/trx64u/base/menu.toml` has nodes `Power cycle` and `Power off` under `F8/expert/actions` (`u64.power_cycle`,
+  `u64.power_off`, CTRL B / K). The pinned `trx64u.cor` is not changed; a trx64u built against this SDK shows the base's rows and its own (contract change,
+  both sides).
+- Goldens: every core's `menu_*`, `ids_*`, `keywalk_*` (two F8 rows), `tests/coreapp/golden/menu_test.txt`, `ops_amiga1200.txt`; the 21 copies of
+  `test_desc.cc` take the two rows as the base's (`Power` was a forbidden word of the C64 machine).
+
+| # | Evidence |
+|---|---|
+| S1 | `tests/coreapp/test_power.cc` (unit `power`): F8 Actions order, RETURN asks `Power cycle?`, ESC and other keys send nothing, RETURN sends 0x13 once (timeout 0), Power off 0x0F: `test_power: 80 checks, 0 failed`, `test power: PASS 4s`. Every core's F8 has both: the 20 `<core>_desc` units (`CHECK(pcy == 1 && poff == 1)`); with the `_hotkeys`, `_keywalk`, `_uicover` units 76 of 76 `PASS` (goldens rewritten once, UPDATE_GOLDEN). Menu simulator pictures (C128, A1200; 480p, 720p, 1080p): `scratchpad/t305/core-*-f8-power-cycle-*.png`, `core-*-ask-power-*-*.png`; ux-review pending |
+| S2 | `tests/hostapp/render/render.cc` block "T305 S2, S5": `T305 host: power rows checked, fails so far 0`, `render bench: 2780 checks, 0 failed`; `test_hostcore: 1551 passed, 0 failed`, `test_hostapi: 2146 checks passed, 0 failed`. Pictures `scratchpad/t305/host-*.png` (480p, 720p, 1080p); ux-review pending |
+| S3 | core app: `test_power` (fresh map: no key, rows `Off` on the Hotkeys page; F and O learned by pressing, kept in the .cfg; CTRL + F fires `HK_SYS_BIT`, the menu opens on the row with `Power cycle?`, ESC sends nothing, CTRL + O then RETURN sends 0x0F); pictures `scratchpad/t305/core-*-hotkeys-power-*.png`. Host: not built (above) |
+| S4 | open: Alex at the board, from a core app and from the host |
+| S5 | core app: `test_power` (ESC, `x`, DOWN, LEFT, SPACE, F1 at the question send nothing); host: render block (ESC, LEFT, a letter call nothing) |
+

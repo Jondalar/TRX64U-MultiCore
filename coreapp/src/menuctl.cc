@@ -659,6 +659,9 @@ void MenuCtl::open()
         pend_goto_[0] = 0;
         goto_spec(spec);
     }
+    if (!app_mode_) {
+        take_ask();                                                     // T305 S3: a Power cycle / Power off hotkey: the menu opens on its F8 row with the question up
+    }
     if (pend_say_[0]) {
         set_status(pend_say_, pend_say_bad_);
         pend_say_[0] = 0;
@@ -4517,6 +4520,38 @@ bool MenuCtl::take_screen()
         c_->lib.want_name[0] = 0;
     }
     return went;
+}
+
+// T305 S3: the key of a system action (hotkeys.cc hk_sys_ask) asked the question of its fixed row: the menu goes to the row (F8 System > Actions) and runs it as
+// RETURN on it does - the row's question comes up and nothing runs before RETURN. The request is taken once; a core whose menu has no such row stays where it is.
+bool MenuCtl::take_ask()
+{
+    const int kind = c_->want_ask;
+    c_->want_ask = 0;
+    if (!kind) {
+        return false;
+    }
+    for (int a = 0; a < tree_.nareas; a++) {
+        for (int b = 0; b < tree_.a[a].ntabs; b++) {
+            const MenuTab &tb = tree_.a[a].tabs[b];
+            for (int i = 0; i < tb.count; i++) {
+                const MenuEntry &e = tree_.e[tb.first + i];
+                if ((int)e.kind != kind) {
+                    continue;
+                }
+                find_close();
+                go(a, b);
+                if (area_ != a || tab_ != b) {
+                    return false;                                            // the tab is not a place to be now (tab_off)
+                }
+                sel_[area_][tab_] = i;
+                settle();
+                run_fixed(e);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // The text a node's `sub` or `chip` key names: "@state.name" (a state value), "@info.Line" (an application information line), "link.Line" (ONLINE when

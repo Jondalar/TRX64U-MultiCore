@@ -1,139 +1,139 @@
-Nintendo Entertainment System F1/home s0 59 142f78d2
-Nintendo Entertainment System F1/home s1 59 705c5448
-Nintendo Entertainment System F1/home s2 59 f4826f58
-Nintendo Entertainment System F1/home s3 59 142f78d2
-Nintendo Entertainment System F1/home s4 59 705c5448
-Nintendo Entertainment System F1/home s5 59 24cd14bf
-Nintendo Entertainment System F1/home s6 59 705c5448
-Nintendo Entertainment System F1/home s7 59 f4826f58
-Nintendo Entertainment System F1/home s8 59 150d6285
-Nintendo Entertainment System F1/home s9 59 150d6285
-Nintendo Entertainment System F1/home s10 59 142f78d2
-Nintendo Entertainment System F1/home s11 59 0f133fac
-Nintendo Entertainment System F1/home s12 59 0f133fac
-Nintendo Entertainment System F1/home s13 59 0f133fac
-Nintendo Entertainment System F1/home s14 59 0f133fac
-Nintendo Entertainment System F1/home s15 59 705c5448
-Nintendo Entertainment System F1/home s16 59 f4826f58
-Nintendo Entertainment System F1/drive s0 59 c5023f88
-Nintendo Entertainment System F1/drive s1 59 705c5448
-Nintendo Entertainment System F1/drive s2 59 705c5448
-Nintendo Entertainment System F1/drive s3 59 c5023f88
-Nintendo Entertainment System F1/drive s4 59 705c5448
-Nintendo Entertainment System F1/drive s5 59 705c5448
-Nintendo Entertainment System F1/drive s6 59 705c5448
-Nintendo Entertainment System F1/drive s7 59 f4826f58
-Nintendo Entertainment System F1/drive s8 59 150d6285
-Nintendo Entertainment System F1/drive s9 59 150d6285
-Nintendo Entertainment System F1/drive s10 59 c5023f88
-Nintendo Entertainment System F1/drive s11 59 0f133fac
-Nintendo Entertainment System F1/drive s12 59 0f133fac
-Nintendo Entertainment System F1/drive s13 59 0f133fac
-Nintendo Entertainment System F1/drive s14 59 0f133fac
-Nintendo Entertainment System F1/drive s15 59 705c5448
-Nintendo Entertainment System F1/drive s16 59 f4826f58
-Nintendo Entertainment System F3/browse s0 59 c3312672
-Nintendo Entertainment System F3/browse s1 59 c45db800
-Nintendo Entertainment System F3/browse s2 59 a3b4b02d
-Nintendo Entertainment System F3/browse s3 59 c45db800
-Nintendo Entertainment System F3/browse s4 59 7829af85
-Nintendo Entertainment System F3/browse s5 59 7829af85
-Nintendo Entertainment System F3/browse s6 59 c45db800
-Nintendo Entertainment System F3/browse s7 59 cbd406c1
-Nintendo Entertainment System F3/browse s8 59 1e2602c9
-Nintendo Entertainment System F3/browse s9 59 68d35c4c
-Nintendo Entertainment System F3/browse s10 59 f6733009
-Nintendo Entertainment System F3/browse s11 59 89323c3a
-Nintendo Entertainment System F3/browse s12 59 b7643198
-Nintendo Entertainment System F3/browse s13 59 555816ae
-Nintendo Entertainment System F3/browse s14 59 2246f717
-Nintendo Entertainment System F3/browse s15 59 8287100a
-Nintendo Entertainment System F3/browse s16 59 1fca677b
-Nintendo Entertainment System F5/settings s0 59 7bd8ffd8
-Nintendo Entertainment System F5/settings s1 59 a6689b56
-Nintendo Entertainment System F5/settings s2 59 92a203e6
-Nintendo Entertainment System F5/settings s3 59 b8b5f702
-Nintendo Entertainment System F5/settings s4 59 9ea385ee
-Nintendo Entertainment System F5/settings s5 59 9ea385ee
-Nintendo Entertainment System F5/settings s6 59 bc95dc96
-Nintendo Entertainment System F5/settings s7 59 69bbd128
-Nintendo Entertainment System F5/settings s8 59 fcf7ffe4
-Nintendo Entertainment System F5/settings s9 59 bc95dc96
-Nintendo Entertainment System F5/settings s10 59 093851d1
-Nintendo Entertainment System F5/settings s11 59 fcf7ffe4
-Nintendo Entertainment System F5/settings s12 59 bc95dc96
-Nintendo Entertainment System F5/settings s13 59 69bbd128
-Nintendo Entertainment System F5/settings s14 59 fcf7ffe4
-Nintendo Entertainment System F5/settings s15 59 a6689b56
-Nintendo Entertainment System F5/settings s16 59 a0e8824e
-Nintendo Entertainment System F5/input s0 59 c8fced66
-Nintendo Entertainment System F5/input s1 59 3a7d39d0
-Nintendo Entertainment System F5/input s2 59 67557a8e
-Nintendo Entertainment System F5/input s3 59 ad723537
-Nintendo Entertainment System F5/input s4 59 39f2f28e
-Nintendo Entertainment System F5/input s5 59 32cf94cf
-Nintendo Entertainment System F5/input s6 59 cd2d101c
-Nintendo Entertainment System F5/input s7 59 7b79c4b5
-Nintendo Entertainment System F5/input s8 59 b36a8b9b
-Nintendo Entertainment System F5/input s9 59 fce29213
-Nintendo Entertainment System F5/input s10 59 07992623
-Nintendo Entertainment System F5/input s11 59 1d9d82ff
-Nintendo Entertainment System F5/input s12 59 1d9d82ff
-Nintendo Entertainment System F5/input s13 59 1d9d82ff
-Nintendo Entertainment System F5/input s14 59 1d9d82ff
-Nintendo Entertainment System F5/input s15 59 39f2f28e
-Nintendo Entertainment System F5/input s16 59 79c18c9a
-Nintendo Entertainment System F8/expert s0 59 9b8a6c54
-Nintendo Entertainment System F8/expert s1 59 30bf8c67
-Nintendo Entertainment System F8/expert s2 59 283c2f57
-Nintendo Entertainment System F8/expert s3 59 9b8a6c54
-Nintendo Entertainment System F8/expert s4 59 30bf8c67
-Nintendo Entertainment System F8/expert s5 59 838fc1a2
-Nintendo Entertainment System F8/expert s6 59 30bf8c67
-Nintendo Entertainment System F8/expert s7 59 283c2f57
-Nintendo Entertainment System F8/expert s8 59 8188624a
-Nintendo Entertainment System F8/expert s9 59 8188624a
-Nintendo Entertainment System F8/expert s10 59 9b8a6c54
-Nintendo Entertainment System F8/expert s11 59 a479880f
-Nintendo Entertainment System F8/expert s12 59 a479880f
-Nintendo Entertainment System F8/expert s13 59 a479880f
-Nintendo Entertainment System F8/expert s14 59 a479880f
-Nintendo Entertainment System F8/expert s15 59 30bf8c67
-Nintendo Entertainment System F8/expert s16 59 283c2f57
-Record Core F1/home s0 59 0f6481a0
-Record Core F1/home s1 59 5257ee34
+Nintendo Entertainment System F1/home s0 59 767d5fa8
+Nintendo Entertainment System F1/home s1 59 3c15b8f2
+Nintendo Entertainment System F1/home s2 59 4c4e1076
+Nintendo Entertainment System F1/home s3 59 767d5fa8
+Nintendo Entertainment System F1/home s4 59 3c15b8f2
+Nintendo Entertainment System F1/home s5 59 bd3ca671
+Nintendo Entertainment System F1/home s6 59 3c15b8f2
+Nintendo Entertainment System F1/home s7 59 4c4e1076
+Nintendo Entertainment System F1/home s8 59 ef774097
+Nintendo Entertainment System F1/home s9 59 ef774097
+Nintendo Entertainment System F1/home s10 59 767d5fa8
+Nintendo Entertainment System F1/home s11 59 3f82e87e
+Nintendo Entertainment System F1/home s12 59 3f82e87e
+Nintendo Entertainment System F1/home s13 59 3f82e87e
+Nintendo Entertainment System F1/home s14 59 3f82e87e
+Nintendo Entertainment System F1/home s15 59 3c15b8f2
+Nintendo Entertainment System F1/home s16 59 4c4e1076
+Nintendo Entertainment System F1/drive s0 59 6562fd56
+Nintendo Entertainment System F1/drive s1 59 3c15b8f2
+Nintendo Entertainment System F1/drive s2 59 3c15b8f2
+Nintendo Entertainment System F1/drive s3 59 6562fd56
+Nintendo Entertainment System F1/drive s4 59 3c15b8f2
+Nintendo Entertainment System F1/drive s5 59 3c15b8f2
+Nintendo Entertainment System F1/drive s6 59 3c15b8f2
+Nintendo Entertainment System F1/drive s7 59 4c4e1076
+Nintendo Entertainment System F1/drive s8 59 ef774097
+Nintendo Entertainment System F1/drive s9 59 ef774097
+Nintendo Entertainment System F1/drive s10 59 6562fd56
+Nintendo Entertainment System F1/drive s11 59 3f82e87e
+Nintendo Entertainment System F1/drive s12 59 3f82e87e
+Nintendo Entertainment System F1/drive s13 59 3f82e87e
+Nintendo Entertainment System F1/drive s14 59 3f82e87e
+Nintendo Entertainment System F1/drive s15 59 3c15b8f2
+Nintendo Entertainment System F1/drive s16 59 4c4e1076
+Nintendo Entertainment System F3/browse s0 59 d641a53c
+Nintendo Entertainment System F3/browse s1 59 8d04f0e6
+Nintendo Entertainment System F3/browse s2 59 8dbc9e7b
+Nintendo Entertainment System F3/browse s3 59 8d04f0e6
+Nintendo Entertainment System F3/browse s4 59 917eaf5b
+Nintendo Entertainment System F3/browse s5 59 917eaf5b
+Nintendo Entertainment System F3/browse s6 59 8d04f0e6
+Nintendo Entertainment System F3/browse s7 59 4d280683
+Nintendo Entertainment System F3/browse s8 59 74a02a77
+Nintendo Entertainment System F3/browse s9 59 b7e41726
+Nintendo Entertainment System F3/browse s10 59 6e93581b
+Nintendo Entertainment System F3/browse s11 59 418c6ebc
+Nintendo Entertainment System F3/browse s12 59 511ece76
+Nintendo Entertainment System F3/browse s13 59 02968440
+Nintendo Entertainment System F3/browse s14 59 503c5fbd
+Nintendo Entertainment System F3/browse s15 59 c4134190
+Nintendo Entertainment System F3/browse s16 59 f13f4be9
+Nintendo Entertainment System F5/settings s0 59 b685015a
+Nintendo Entertainment System F5/settings s1 59 8799f068
+Nintendo Entertainment System F5/settings s2 59 8ff9ae18
+Nintendo Entertainment System F5/settings s3 59 096b7560
+Nintendo Entertainment System F5/settings s4 59 8f938098
+Nintendo Entertainment System F5/settings s5 59 8f938098
+Nintendo Entertainment System F5/settings s6 59 5979f82c
+Nintendo Entertainment System F5/settings s7 59 c189bdbe
+Nintendo Entertainment System F5/settings s8 59 af7d5dea
+Nintendo Entertainment System F5/settings s9 59 5979f82c
+Nintendo Entertainment System F5/settings s10 59 52024e33
+Nintendo Entertainment System F5/settings s11 59 af7d5dea
+Nintendo Entertainment System F5/settings s12 59 5979f82c
+Nintendo Entertainment System F5/settings s13 59 c189bdbe
+Nintendo Entertainment System F5/settings s14 59 af7d5dea
+Nintendo Entertainment System F5/settings s15 59 8799f068
+Nintendo Entertainment System F5/settings s16 59 4d8b32dc
+Nintendo Entertainment System F5/input s0 59 fb2f3128
+Nintendo Entertainment System F5/input s1 59 a75ab73a
+Nintendo Entertainment System F5/input s2 59 8646928c
+Nintendo Entertainment System F5/input s3 59 b5dc61d1
+Nintendo Entertainment System F5/input s4 59 55706b70
+Nintendo Entertainment System F5/input s5 59 d9e7cb2d
+Nintendo Entertainment System F5/input s6 59 c3e96a6e
+Nintendo Entertainment System F5/input s7 59 11551477
+Nintendo Entertainment System F5/input s8 59 5bede73d
+Nintendo Entertainment System F5/input s9 59 a1ebcc49
+Nintendo Entertainment System F5/input s10 59 7103c6fd
+Nintendo Entertainment System F5/input s11 59 d36cef65
+Nintendo Entertainment System F5/input s12 59 d36cef65
+Nintendo Entertainment System F5/input s13 59 d36cef65
+Nintendo Entertainment System F5/input s14 59 d36cef65
+Nintendo Entertainment System F5/input s15 59 55706b70
+Nintendo Entertainment System F5/input s16 59 9ffb6664
+Nintendo Entertainment System F8/expert s0 59 c4bb409c
+Nintendo Entertainment System F8/expert s1 59 bd7519c3
+Nintendo Entertainment System F8/expert s2 59 be1e1235
+Nintendo Entertainment System F8/expert s3 59 c4bb409c
+Nintendo Entertainment System F8/expert s4 59 bd7519c3
+Nintendo Entertainment System F8/expert s5 59 c5a2bd63
+Nintendo Entertainment System F8/expert s6 59 bd7519c3
+Nintendo Entertainment System F8/expert s7 59 be1e1235
+Nintendo Entertainment System F8/expert s8 59 3d95f54f
+Nintendo Entertainment System F8/expert s9 59 3d95f54f
+Nintendo Entertainment System F8/expert s10 59 c4bb409c
+Nintendo Entertainment System F8/expert s11 59 6b2af9a7
+Nintendo Entertainment System F8/expert s12 59 6b2af9a7
+Nintendo Entertainment System F8/expert s13 59 6b2af9a7
+Nintendo Entertainment System F8/expert s14 59 6b2af9a7
+Nintendo Entertainment System F8/expert s15 59 bd7519c3
+Nintendo Entertainment System F8/expert s16 59 be1e1235
+Record Core F1/home s0 59 1c7b1ada
+Record Core F1/home s1 59 885b18e2
 Record Core F1/home s2 59 4f7449d4
-Record Core F1/home s3 59 0f6481a0
-Record Core F1/home s4 59 96ea604d
-Record Core F1/home s5 59 3798945f
-Record Core F1/home s6 59 96ea604d
-Record Core F1/home s7 59 c7b38aee
-Record Core F1/home s8 59 c7b38aee
-Record Core F1/home s9 59 c7b38aee
-Record Core F1/home s10 59 0f6481a0
-Record Core F1/home s11 59 c7b38aee
-Record Core F1/home s12 59 c7b38aee
-Record Core F1/home s13 59 c7b38aee
-Record Core F1/home s14 59 c7b38aee
-Record Core F1/home s15 59 96ea604d
-Record Core F1/home s16 59 96ea604d
-Record Core F1/timewarp s0 59 5257ee34
-Record Core F1/timewarp s1 59 96ea604d
-Record Core F1/timewarp s2 59 96ea604d
-Record Core F1/timewarp s3 59 c7b38aee
-Record Core F1/timewarp s4 59 96ea604d
-Record Core F1/timewarp s5 59 96ea604d
-Record Core F1/timewarp s6 59 96ea604d
-Record Core F1/timewarp s7 59 c7b38aee
-Record Core F1/timewarp s8 59 c7b38aee
-Record Core F1/timewarp s9 59 c7b38aee
-Record Core F1/timewarp s10 59 5257ee34
-Record Core F1/timewarp s11 59 c7b38aee
-Record Core F1/timewarp s12 59 c7b38aee
-Record Core F1/timewarp s13 59 c7b38aee
-Record Core F1/timewarp s14 59 c7b38aee
-Record Core F1/timewarp s15 59 96ea604d
-Record Core F1/timewarp s16 59 96ea604d
+Record Core F1/home s3 59 1c7b1ada
+Record Core F1/home s4 59 728a006f
+Record Core F1/home s5 59 960388f9
+Record Core F1/home s6 59 728a006f
+Record Core F1/home s7 59 edcf0eb0
+Record Core F1/home s8 59 edcf0eb0
+Record Core F1/home s9 59 edcf0eb0
+Record Core F1/home s10 59 1c7b1ada
+Record Core F1/home s11 59 edcf0eb0
+Record Core F1/home s12 59 edcf0eb0
+Record Core F1/home s13 59 edcf0eb0
+Record Core F1/home s14 59 edcf0eb0
+Record Core F1/home s15 59 728a006f
+Record Core F1/home s16 59 728a006f
+Record Core F1/timewarp s0 59 885b18e2
+Record Core F1/timewarp s1 59 728a006f
+Record Core F1/timewarp s2 59 728a006f
+Record Core F1/timewarp s3 59 edcf0eb0
+Record Core F1/timewarp s4 59 728a006f
+Record Core F1/timewarp s5 59 728a006f
+Record Core F1/timewarp s6 59 728a006f
+Record Core F1/timewarp s7 59 edcf0eb0
+Record Core F1/timewarp s8 59 edcf0eb0
+Record Core F1/timewarp s9 59 edcf0eb0
+Record Core F1/timewarp s10 59 885b18e2
+Record Core F1/timewarp s11 59 edcf0eb0
+Record Core F1/timewarp s12 59 edcf0eb0
+Record Core F1/timewarp s13 59 edcf0eb0
+Record Core F1/timewarp s14 59 edcf0eb0
+Record Core F1/timewarp s15 59 728a006f
+Record Core F1/timewarp s16 59 728a006f
 Record Core F1/monitor s0 59 4f7449d4
 Record Core F1/monitor s1 59 c933495c
 Record Core F1/monitor s2 59 c933495c
@@ -151,88 +151,88 @@ Record Core F1/monitor s13 59 c933495c
 Record Core F1/monitor s14 59 c933495c
 Record Core F1/monitor s15 59 c933495c
 Record Core F1/monitor s16 59 c933495c
-Record Core F3/browse s0 59 d97b5302
-Record Core F3/browse s1 59 fbdd9df3
-Record Core F3/browse s2 59 03ad9877
-Record Core F3/browse s3 59 fbdd9df3
-Record Core F3/browse s4 59 291aace5
-Record Core F3/browse s5 59 291aace5
-Record Core F3/browse s6 59 fbdd9df3
-Record Core F3/browse s7 59 b14ea404
-Record Core F3/browse s8 59 cde3afe4
-Record Core F3/browse s9 59 9eacbf8e
-Record Core F3/browse s10 59 d55e54f1
-Record Core F3/browse s11 59 03d5640d
-Record Core F3/browse s12 59 cbdb945c
-Record Core F3/browse s13 59 c78d5ae6
-Record Core F3/browse s14 59 ee04672d
-Record Core F3/browse s15 59 06138401
-Record Core F3/browse s16 59 fbdd9df3
-Record Core F5/settings s0 59 257ca4e2
-Record Core F5/settings s1 59 87b0a6d5
-Record Core F5/settings s2 59 0a91d19d
-Record Core F5/settings s3 59 7e371d64
-Record Core F5/settings s4 59 780c9678
-Record Core F5/settings s5 59 a9771f5f
-Record Core F5/settings s6 59 c69a9c83
-Record Core F5/settings s7 59 27f7ff2f
-Record Core F5/settings s8 59 8c24ed78
-Record Core F5/settings s9 59 07251338
-Record Core F5/settings s10 59 1ca616bf
-Record Core F5/settings s11 59 dcf21f88
-Record Core F5/settings s12 59 72d819b2
-Record Core F5/settings s13 59 cb1793ad
-Record Core F5/settings s14 59 c50ac130
-Record Core F5/settings s15 59 5c01cfe4
-Record Core F5/settings s16 59 28d3ba53
-Record Core F7/settings s0 59 81f036a3
-Record Core F7/settings s1 59 8490aec7
-Record Core F7/settings s2 59 f0103720
-Record Core F7/settings s3 59 ff846faf
-Record Core F7/settings s4 59 3316a09c
-Record Core F7/settings s5 59 033fa07b
-Record Core F7/settings s6 59 d5a3e244
-Record Core F7/settings s7 59 7e171847
-Record Core F7/settings s8 59 cdd98c76
-Record Core F7/settings s9 59 cdd98c76
-Record Core F7/settings s10 59 76fbe73a
-Record Core F7/settings s11 59 aa14c93a
-Record Core F7/settings s12 59 aa14c93a
-Record Core F7/settings s13 59 aa14c93a
-Record Core F7/settings s14 59 aa14c93a
-Record Core F7/settings s15 59 112161a0
-Record Core F7/settings s16 59 606baef9
-Record Core F7/hotkeys s0 59 67ff92ce
-Record Core F7/hotkeys s1 59 ee2f8ee6
-Record Core F7/hotkeys s2 59 fd7a48bc
-Record Core F7/hotkeys s3 59 0fbd3fb4
-Record Core F7/hotkeys s4 59 b89373f2
-Record Core F7/hotkeys s5 59 c7417de9
-Record Core F7/hotkeys s6 59 b89373f2
-Record Core F7/hotkeys s7 59 b89373f2
-Record Core F7/hotkeys s8 59 b89373f2
-Record Core F7/hotkeys s9 59 b89373f2
-Record Core F7/hotkeys s10 59 2799d9b0
-Record Core F7/hotkeys s11 59 b89373f2
-Record Core F7/hotkeys s12 59 b89373f2
-Record Core F7/hotkeys s13 59 b89373f2
-Record Core F7/hotkeys s14 59 b89373f2
-Record Core F7/hotkeys s15 59 b89373f2
-Record Core F7/hotkeys s16 59 b89373f2
-Record Core F8/expert s0 59 429c4958
-Record Core F8/expert s1 59 055b3aba
-Record Core F8/expert s2 59 6483515c
-Record Core F8/expert s3 59 429c4958
-Record Core F8/expert s4 59 055b3aba
-Record Core F8/expert s5 59 d512c049
-Record Core F8/expert s6 59 055b3aba
-Record Core F8/expert s7 59 6483515c
-Record Core F8/expert s8 59 8350afe1
-Record Core F8/expert s9 59 8350afe1
-Record Core F8/expert s10 59 429c4958
-Record Core F8/expert s11 59 de40c679
-Record Core F8/expert s12 59 de40c679
-Record Core F8/expert s13 59 de40c679
-Record Core F8/expert s14 59 de40c679
-Record Core F8/expert s15 59 055b3aba
-Record Core F8/expert s16 59 6483515c
+Record Core F3/browse s0 59 122fe628
+Record Core F3/browse s1 59 1cf1e289
+Record Core F3/browse s2 59 a07ddc0d
+Record Core F3/browse s3 59 1cf1e289
+Record Core F3/browse s4 59 f3b92d3f
+Record Core F3/browse s5 59 f3b92d3f
+Record Core F3/browse s6 59 1cf1e289
+Record Core F3/browse s7 59 f6fddeda
+Record Core F3/browse s8 59 36071656
+Record Core F3/browse s9 59 e1cc5bb0
+Record Core F3/browse s10 59 64cba933
+Record Core F3/browse s11 59 a2af6647
+Record Core F3/browse s12 59 1991d932
+Record Core F3/browse s13 59 9860a1d4
+Record Core F3/browse s14 59 ee0e8c1b
+Record Core F3/browse s15 59 170e41e3
+Record Core F3/browse s16 59 1cf1e289
+Record Core F5/settings s0 59 4edc4dcc
+Record Core F5/settings s1 59 a94e474b
+Record Core F5/settings s2 59 a2052c67
+Record Core F5/settings s3 59 01d332ae
+Record Core F5/settings s4 59 5c5d67a6
+Record Core F5/settings s5 59 4974b921
+Record Core F5/settings s6 59 63005c19
+Record Core F5/settings s7 59 0e0c19c5
+Record Core F5/settings s8 59 ee53f48a
+Record Core F5/settings s9 59 d1baee0e
+Record Core F5/settings s10 59 c3ed27a5
+Record Core F5/settings s11 59 6c0af3ce
+Record Core F5/settings s12 59 b5391b5c
+Record Core F5/settings s13 59 229c5a53
+Record Core F5/settings s14 59 3ab5cc66
+Record Core F5/settings s15 59 d61bd1ba
+Record Core F5/settings s16 59 fc1f3431
+Record Core F7/settings s0 59 bcac8bb1
+Record Core F7/settings s1 59 48623ec5
+Record Core F7/settings s2 59 0971c1a2
+Record Core F7/settings s3 59 fc372511
+Record Core F7/settings s4 59 16642a7e
+Record Core F7/settings s5 59 69942269
+Record Core F7/settings s6 59 827687a6
+Record Core F7/settings s7 59 9fa59255
+Record Core F7/settings s8 59 bac31ab8
+Record Core F7/settings s9 59 bac31ab8
+Record Core F7/settings s10 59 dd2046f4
+Record Core F7/settings s11 59 41e455a0
+Record Core F7/settings s12 59 41e455a0
+Record Core F7/settings s13 59 41e455a0
+Record Core F7/settings s14 59 41e455a0
+Record Core F7/settings s15 59 2cf8d2ba
+Record Core F7/settings s16 59 27d7ed73
+Record Core F7/hotkeys s0 59 f4e33248
+Record Core F7/hotkeys s1 59 93f33742
+Record Core F7/hotkeys s2 59 398b7b50
+Record Core F7/hotkeys s3 59 30e523aa
+Record Core F7/hotkeys s4 59 6757c262
+Record Core F7/hotkeys s5 59 3d7751c3
+Record Core F7/hotkeys s6 59 6757c262
+Record Core F7/hotkeys s7 59 6757c262
+Record Core F7/hotkeys s8 59 6757c262
+Record Core F7/hotkeys s9 59 6757c262
+Record Core F7/hotkeys s10 59 e52a9539
+Record Core F7/hotkeys s11 59 6757c262
+Record Core F7/hotkeys s12 59 6757c262
+Record Core F7/hotkeys s13 59 6757c262
+Record Core F7/hotkeys s14 59 6757c262
+Record Core F7/hotkeys s15 59 6757c262
+Record Core F7/hotkeys s16 59 6757c262
+Record Core F8/expert s0 59 6599d83c
+Record Core F8/expert s1 59 db4fa13f
+Record Core F8/expert s2 59 39fe3cfc
+Record Core F8/expert s3 59 6599d83c
+Record Core F8/expert s4 59 db4fa13f
+Record Core F8/expert s5 59 46aba910
+Record Core F8/expert s6 59 db4fa13f
+Record Core F8/expert s7 59 39fe3cfc
+Record Core F8/expert s8 59 7b918799
+Record Core F8/expert s9 59 7b918799
+Record Core F8/expert s10 59 6599d83c
+Record Core F8/expert s11 59 f63189fc
+Record Core F8/expert s12 59 f63189fc
+Record Core F8/expert s13 59 f63189fc
+Record Core F8/expert s14 59 f63189fc
+Record Core F8/expert s15 59 db4fa13f
+Record Core F8/expert s16 59 39fe3cfc

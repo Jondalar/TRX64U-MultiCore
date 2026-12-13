@@ -696,7 +696,7 @@ static bool is_map_task(const std::string &l) { return !strncmp(l.c_str(), "Map 
 
 static bool hk_page_label(const std::string &l)
 {
-    static const char *const n[] = { "Modifier", "Menu open / close", "Volume up", "Volume down", "Reset", "Swap joystick ports", "Picture mode", "Hotkey modifier" };
+    static const char *const n[] = { "Modifier", "Menu open / close", "Volume up", "Volume down", "Reset", "Swap joystick ports", "Picture mode", "Power cycle", "Power off", "Hotkey modifier" };   // T305: the two system actions
     for (const char *p : n) { if (l == p) { return true; } }
     return !strncmp(l.c_str(), "Hotkey:", 7);
 }
