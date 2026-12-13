@@ -159,6 +159,27 @@ The package's example has no descriptor in C++: its record and the library that 
    When the record carries the TOML A, the app reads the ID and the build word from the identity block of the running bitstream at
    the start. When they are not the record's, the core stays held (`api.md` 6.14.13).
 
+4.3 A cartridge console, with ROMs, media and pads. The `ddt_novic` files of 4.2 carry no ROM, no media slot and no pad. A console with a cartridge slot adds three kinds of declaration; the
+ColecoVision (`cores/coleco/app`) is the smallest complete one, in two forms that say the same thing: `desc.toml` (the record) and
+`lib/coleco.cc` (`const CoreDesc coleco_desc`, named by `[app] desc = "coleco_desc"` in `sdk.toml`, with `desc_record = true`).
+
+| What | In `desc.toml` | In the library (`CoreDesc` field) | Code behind it |
+|---|---|---|---|
+| ROMs the user brings | `[[rom]]`: `role`, `names` (every file name accepted; a Commodore core adds VICE's names), `sizes`, `required`, `put_op` | `RomSpec roms[]` | `put_op` is an operation that takes the file as `ARG_BLOB` and writes it to the core (`op_put_bios`) |
+| The media slot and its file types | `[[media]]` (`name`, `state`, `exts`, `mount`, `mounted_tasks`), one `[[filetype]]` with `[[filetype.action]]` per extension, `run_op` in `[core]` | `MediaSlot media[]`, `FileType filetypes[]`, `run_op` | the operations `*.cart_load` and `*.cart_eject`, and the state function `*.cartridge` that names the mounted file, all added in the `register` hook |
+| Pads | `[pad]`: `output = "registers"`, `regs` (one register of the TOML A per player), `buttons`, `default`; `caps` has `"pad"` and `service_op = "pad.poll"` | `PadSpec` and the `pad.poll` service op | `needs = ["pad"]` on the core's `[[library]]` and a `[[library]] name = "pad"` with the SDK's pad sources (`pad.cc`, `hidpad.cc`, `pad_ops.cc`, `padwiz.cc`, `xinput.cc`, `usb_xinput.cc`, `pad_exports.cc`, `pad_board.cc`) |
+
+Also in `cores/coleco/app/lib`: `hk_defaults.h`, the core's own copy of the default hotkey map (`[hotkeys]`, `&hk_console`), and the hooks
+`init` and `release`.
+
+How a cartridge reaches the core is the core's choice. The ColecoVision writes the image through a 16 KB aperture of its register block (`put_bank`
+and `cart_put` in `coleco.cc`: the whole array is written, the image and then `0xFF`, so a smaller image never sees the one before). The app writes
+only what the TOML A names; the register addresses come from the TOML A, never from the C++.
+
+The BIOS and every cartridge image are the user's: no ROM or image goes into a repository, a `.cor` or a package.
+Build and check this the way sections 5 to 8 do; `tests/units.sh` of `cores/coleco/app` shows the units a core of this kind has (the BIOS and
+cartridge loads against a model of the register block, the mount slot kept in the `.cfg`, every menu key against its golden).
+
 ## 5. Build the app
 
 1. Compile the description against the `[sizes]` of the TOML B. **[Mac]**
