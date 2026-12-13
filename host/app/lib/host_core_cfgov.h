@@ -22,7 +22,7 @@ struct HcCfgOv {
     ConfigList l;
     char def[CONFIG_NAME_MAX + 1];                       // the default config of the entry ("" = none)
     bool fw;                                             // T271: a foreign firmware (.cfw/.ue2): no configs, and no safe-graphics row (nothing is handed over to it)
-    bool gideon;                                         // T304 D3: a stock firmware as a large .cor (origin foreign or backup): the last row is "Start with default settings"
+    bool gideon;                                         // T304 D3, D4: a stock firmware (a large .cor of origin foreign or backup, a .cfw/.ue2): the last row is "Start with default settings"
     int np;                                              // T271 D12: the patch rows, after the configs: the registered .txp that fit the entry's bitstream, and the one that is its default but no longer fits
     uint8_t prow[HC_TXP_ROWS];                           // the patch's index in the registry
     bool pgrey[HC_TXP_ROWS];                             // D5: it no longer fits: greyed with its reason, neither starts nor is the default

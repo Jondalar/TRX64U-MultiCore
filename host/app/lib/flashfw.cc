@@ -860,6 +860,9 @@ bool fw_write_config(Flash *fl, const uint8_t *img, FwWriteResult *res)
             continue;
         }
         if (!blank && !erase_sector_at(w, a, FWP_APP)) {
+            if (!res->started) {                                 // the lock refused the first erase (erase_sector_at): a start, not an update, is what is done again
+                res->why = "the flash is locked by Protect Flash: switch the power off and on, then start the core again";
+            }
             return false;
         }
         for (uint32_t off = 0; img && off < FW_SECTOR; off += FW_PAGE) {

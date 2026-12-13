@@ -194,8 +194,8 @@ there twice. It deletes the files that belong to no core.
 | `Belong to no core` | The files and folders in `cores` that no `.cor` or `.cfw` accounts for. A `.ue2` or `.cfw` in `cores` is a firmware file (the source of P, 9.5) and is never listed here or deleted; delete one over FTP. `goes` marks an entry that the delete removes. `kept` marks an entry that stays |
 | `There twice or more (the same bytes)` | Files with the same content and their places |
 
-8.7.4 A core owns the folder with the name of its `.cor` beside the `.cor` (`cores/<name>/`), and the `.cfg` and `.icon` files with that name. The host
-keeps files in a folder `saves` and the folders that hold them (`kept`, reason `saves are kept`). The old places of the ROMs are listed too:
+8.7.4 A core owns the folder with the name of its `.cor` beside the `.cor` (`cores/<name>/`), and the `.cfg` and `.icon` files with that name. A firmware
+file (`.cfw`, `.ue2`) owns the settings file of its name beside it (`<name>.settings.bin`, 4.11.6). The host keeps files in a folder `saves` and the folders that hold them (`kept`, reason `saves are kept`). The old places of the ROMs are listed too:
 the folder `roms` beside the cores (`cores/roms/`) and the folders `/<medium>/roms/<core>/` (for example `/SD/roms/atari800/`). The host deletes a file in
 them only when a core folder holds a copy with the same bytes (12.2.3).
 

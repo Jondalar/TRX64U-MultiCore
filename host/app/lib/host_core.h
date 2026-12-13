@@ -134,9 +134,10 @@ struct HcPlatform {
     bool (*state_save)(const char *text, int n);         // written only when its text differs from the last one read or written
     void (*record)(const char *line);                    // T297 M2: a line for the start log on the SD card (startlog.txt), without the "[host] " prefix; null: none
     void (*record_flush)(void);                          // T297 M2: writes the start log now (before the power cycle wipes the RAM copy); null: none
-    // T304 D1-D3: the settings seesaw of the stock firmwares (cfgseesaw.h cs_board_switch), called once per start after the last point to stop and before anything is
-    // handed over: gideon = the core is a stock firmware (a large .cor of origin foreign or backup), defaults = D3. false: *why, nothing is started. null: none
-    bool (*seesaw)(const char *cor_path, bool gideon, bool defaults, const char **why);
+    // T304 D1-D4: the settings seesaw of the stock firmwares (cfgseesaw.h cs_board_switch), called once per start after the last point to stop and before anything is
+    // handed over: gideon = the core is a stock firmware (a start that writes the store: a large .cor of origin foreign or backup, a .cfw/.ue2), defaults = D3; say/ctx:
+    // the start's progress, for the one line the panel shows while the store is saved or written. false: *why, nothing is started. null: none
+    bool (*seesaw)(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
 };
 void hc_init(const HcPlatform *p);
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)

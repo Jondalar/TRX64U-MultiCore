@@ -276,7 +276,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 4.11.1 A core can have configs: files `<core folder>/configs/<name>.cfg` (the old media sets `<core folder>/media/<name>.mnt` count too). A name has 1 to 32 characters and no `/ \ : * ? " < > |`, no leading dot and no trailing blank. A core has up to 16 configs. A row that has configs shows the marker `C`.
 
-4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none.
+4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor`, `.cfw` or `.ue2` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none.
 
 | Key | Action |
 |---|---|
@@ -295,7 +295,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).
 
-4.11.5 The last row of the list, `Boot safe graphics mode`, starts the core once as a fallback (T294 D8): every setting has the host's default
+4.11.5 The row `Boot safe graphics mode`, after the configs and patches, starts the core once as a fallback (T294 D8): every setting has the host's default
 (`System Mode` is the host's `System`, 8.4.1; otherwise the default of the core), no medium is mounted and no config is read; the picture is
 `Auto`, `Scale` `Integer` and `Smoothing` `Off`. The core's `.cfg` gives no value and no medium, and the start writes nothing into it (the
 `Scale` `Integer` of this start included). A setting the person changes in that session is stored at once, as in a normal start; the `.cfg` then
@@ -303,9 +303,11 @@ holds the changed value and keeps every other saved value and medium. A `Picture
 `.cfg` keeps its saved `Picture`. `Persist medium mounts` set to `Off` in that session removes the stored media, as in a normal start. Without a change
 the next start has the saved values and media again. A `.cfg` that could not be read at that start is not written. The core says so in a note. A firmware file (`.cfw`, `.ue2`) has no such row.
 
-4.11.6 Every stock firmware (Commodore, Gideon) keeps its settings in the same area of the flash. The host keeps a copy for each stock firmware that is a `.cor`
-(converted or backed up) in its core folder: `settings/flash_config.bin`. At each core start, the host first saves the settings that the stock firmware
-started last left in the flash, as the file of that firmware. Then it writes the file of the stock firmware that starts into the flash. A stock firmware without
-a file starts with the settings that are in the flash, and gets its file at the next core start. The list of a stock firmware has one more row below
-`Boot safe graphics mode`: `Start with default settings`. It erases the settings area of the flash before the start: the firmware starts with its own
-defaults, and the next core start saves them as its file. No file is deleted.
+4.11.6 Every stock firmware (Commodore, Gideon) keeps its settings in the same area of the flash. The host keeps a copy for each stock firmware. For a `.cor`
+(converted or backed up), the copy is in its core folder: `settings/flash_config.bin`. For a firmware file (`.cfw`, `.ue2`), the copy is beside the file:
+`<name>.settings.bin`. At each core start, the host first saves the settings that the stock firmware started last left in the flash, as the file of that
+firmware. Then it writes the file of the stock firmware that starts into the flash. A stock firmware without a file starts with the settings that are in the
+flash, and gets its file at the next core start. While the host saves or writes the settings, the start panel shows `Saving the firmware settings...`. The
+last row of the list of a stock firmware is `Start with default settings`. It erases the settings area of the flash before the start: the firmware starts
+with its own defaults, and the next core start saves them as its file. No file is deleted. When the stock firmware that started last is not there at the
+next core start (deleted, moved, or its medium is not connected), its settings of that session are not saved.

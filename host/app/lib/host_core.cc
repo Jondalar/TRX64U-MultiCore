@@ -795,9 +795,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 g_plat.log(ln);
             }
         };
-        // T304 D1-D3: the config store of the stock firmwares: the store of the one that ran last is saved as its file, this one's file (or nothing, D2; or erased, D3) is put
-        // in place - after the last point to stop, before the start file, the record and the power cycle
-        if (g_plat.seesaw && !g_plat.seesaw(e.path, plan.info.from_cor && cfw_vendor(plan.info), defaults, &why)) {
+        // T304 D1-D4: the config store of the stock firmwares: the store of the one that ran last is saved as its file, this one's file (or nothing, D2; or erased, D3) is put
+        // in place - after the last point to stop, before the start file, the record and the power cycle. Every start that writes the store takes part: a stock .cor and a
+        // .cfw/.ue2 (D4), the starts cfw_vendor names
+        if (g_plat.seesaw && !g_plat.seesaw(e.path, cfw_vendor(plan.info), defaults, h.progress, h.ctx, &why)) {
             return why;
         }
         hc_last_record(e.path, reccfg);
@@ -870,7 +871,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return CORE_LOADED_NOT_STARTED;
         }
     }
-    if (g_plat.seesaw && !g_plat.seesaw(e.path, false, false, &why)) {   // T304 D1: a core that is no stock firmware: the store of one that ran before it is saved
+    if (g_plat.seesaw && !g_plat.seesaw(e.path, false, false, h.progress, h.ctx, &why)) {   // T304 D1: a core that is no stock firmware: the store of one that ran before it is saved
         return why;
     }
     hc_last_record(e.path, reccfg);

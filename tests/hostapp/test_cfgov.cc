@@ -80,8 +80,8 @@ static std::string g_state = "boot=last\nlast=/SD/cores/amiga.cor|old\n";       
 static int p_sload(char *b, int cap) { int n = (int)g_state.size() < cap ? (int)g_state.size() : cap; memcpy(b, g_state.data(), n); return n; }
 static bool p_ssave(const char *t, int n) { g_state.assign(t, n); return true; }
 
-// T304 D3 (S4): RIGHT on a stock firmware (a large .cor of origin backup or foreign) lists "Start with default settings" below "Boot safe graphics mode"; a large core of
-// ours and a partial core do not; the row starts plain and is no config
+// T304 D3 (S4): RIGHT on a stock firmware (a large .cor of origin backup or foreign; a .cfw/.ue2, D4) lists "Start with default settings" as its last row; a large core
+// of ours and a partial core do not; the row starts plain and is no config
 static void defaults_row(Fake &fk)
 {
     static DiskFs dfs;
@@ -102,6 +102,19 @@ static void defaults_row(Fake &fk)
         CHECK(!hc_cfgov_rename("x"));
         hc_cfgov_move(+1);
         CHECK(hc_cfgov_on_defaults());                                   // the last row
+        hc_cfgov_close();
+    }
+    // D4: a firmware file (.cfw, .ue2) is a stock firmware too: no configs and no safe row (T271), the defaults row after its patches
+    for (const char *fw : { "/SD/fw/stock.cfw", "/Usb0/fw/c64u-1.2.1.ue2" }) {
+        CHECK(hc_cfgov_open(fw, "C64 Ultimate 1.2.1", -1) && hc_cfgov().gideon && hc_cfgov().fw);
+        HcWifiPick p;
+        hc_cfgov_pick(&p);
+        CHECK(p.n == 2 && !strcmp(p.item[0].a, "No config") && !strcmp(p.item[1].a, "Start with default settings"));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_cur_name()[0]);
+        CHECK(!strcmp(hc_cfgov().msg, "The firmware starts with its own defaults; they become its settings."));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_defaults() && hc_cfgov().cur == 1);           // the last row
         hc_cfgov_close();
     }
     for (const char *other : { "/SD/cores/large.cor", "/SD/cores/vic.cor" }) {
@@ -259,6 +272,9 @@ int main(int argc, char **argv)
     CHECK(hc_cfgov_count("/SD/cores/big.cor") == CONFIGS_MAX);
     if (argc > 1) {
         defaults_row(fk);
+    } else {                                                             // the S4 rows read the .cor files run.sh makes: run bare, they fail and say so (never skipped)
+        g_fail++;
+        printf("  FAIL test_cfgov: the S4 rows (T304) need the scratch folder of tests/hostapp/run.sh (large_backup.cor, large_foreign.cor, large.cor) as the first argument\n");
     }
     printf("test_cfgov: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;

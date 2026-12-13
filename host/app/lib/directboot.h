@@ -68,6 +68,7 @@ bool directboot_setup_due(bool (*due)(void), bool (*mark)(void));
 // tests/hostapp/test_directboot.cc drives the very loop the host application runs with a fake clock and a fake medium.
 #define DB_POLL_MS  50
 #define DB_GRACE_MS 1500
+#define DB_MEDIUM_WAIT_MS 30000     // the limit at power-on (hostui.cc BOOT_WAIT_MS; T304: the settings seesaw waits for the medium of the core that ran last up to it, cfgseesaw_board.cc)
 
 struct DbEnv {
     uint32_t (*now)(void *ctx);                  // ms

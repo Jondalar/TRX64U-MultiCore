@@ -766,9 +766,9 @@ static void find_keys()
 
 // ---- T304: the settings seesaw is called once per start, after the last point to stop and before anything is handed over (the record, the power cycle, the jump) -------
 static bool g_seesaw_ok = true;
-static bool p_seesaw(const char *, bool gideon, bool defaults, const char **why)
+static bool p_seesaw(const char *, bool gideon, bool defaults, int (*say)(int, int, const char *, void *), void *, const char **why)
 {
-    stub_calls.push_back(std::string("seesaw") + (gideon ? " stock" : "") + (defaults ? " defaults" : ""));
+    stub_calls.push_back(std::string("seesaw") + (gideon ? " stock" : "") + (defaults ? " defaults" : "") + (say ? "" : " no-progress"));
     *why = g_seesaw_ok ? "" : "stub: the settings could not be written";
     return g_seesaw_ok;
 }
@@ -786,12 +786,15 @@ static void seesaw_wiring()
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|seesaw stock defaults|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|seesaw stock|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
-    // a large core of ours and a .cfw are no stock firmware by D1 (a large .cor of origin foreign or backup); a DFX core is none
+    // a large core of ours is no stock firmware (origin trx); a .cfw is one (D4: every start that writes the store takes part); a DFX core is none
     stub_cor_origin = 0;
     r = run_seq(true, false, false, HC_START_MENU);
     CHECK(has(r.calls, "|abort_key|seesaw|fast_oneshot|"));
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
-    CHECK(has(r.calls, "|abort_key|seesaw|fast_oneshot|"));
+    CHECK(has(r.calls, "|abort_key|seesaw stock|fast_oneshot|"));
+    hc_start_defaults_set(true);
+    r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.ue2");
+    CHECK(has(r.calls, "|abort_key|seesaw stock defaults|fast_oneshot|"));
     r = run_seq(false, true, false, HC_START_MENU);
     CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|seesaw|av_core|before_jump core|core_jump");
     // a stop before the jump calls no seesaw; a seesaw that refuses starts nothing and says why

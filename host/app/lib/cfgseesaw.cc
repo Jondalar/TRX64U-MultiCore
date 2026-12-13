@@ -4,22 +4,38 @@
 #include <string.h>
 #include <strings.h>
 
-bool cs_dir(const char *cor_path, char *out, int cap)
+// D4: a firmware file (.cfw, .ue2) has no core folder (T240): its settings file lies beside it
+static bool fw_file(const char *p)
 {
-    char d[CS_PATH_MAX + 32];
-    if (!corefolder_dir(cor_path, d, (int)sizeof(d))) {
-        return false;
-    }
-    return snprintf(out, (size_t)cap, "%s/" CS_SUB, d) < cap;
+    const size_t l = strlen(p);
+    return l > 4 && (!strcasecmp(p + l - 4, ".cfw") || !strcasecmp(p + l - 4, ".ue2"));
 }
 
-static bool in_dir(const char *cor_path, const char *name, char *out, int cap)
+// The folder the settings file lies in (made by cs_save for a .cor) and the file itself, or its temporary name (tmp)
+static bool place(const char *cor_path, bool tmp, char *dir, int dcap, char *out, int cap)
+{
+    if (fw_file(cor_path)) {
+        const char *slash = strrchr(cor_path, '/');
+        const int l = (int)strlen(cor_path);
+        if (cor_path[0] != '/' || !slash || slash == cor_path || l - 4 <= (int)(slash - cor_path) + 1 || slash - cor_path >= dcap || l - 4 + 14 >= cap) {
+            return false;                                    // below a medium and with a name ("/x.cfw" has no folder to put anything beside), refused when it does not fit
+        }
+        memcpy(dir, cor_path, (size_t)(slash - cor_path));   // cut by hand: the RISC-V image's printf ignores a precision
+        dir[slash - cor_path] = 0;
+        memcpy(out, cor_path, (size_t)(l - 4));
+        strcpy(out + l - 4, tmp ? CS_FW_TMP : CS_FW_FILE);
+        return true;
+    }
+    char d[CS_PATH_MAX + 32];
+    return corefolder_dir(cor_path, d, (int)sizeof(d)) && snprintf(dir, (size_t)dcap, "%s/" CS_SUB, d) < dcap
+        && snprintf(out, (size_t)cap, "%s/%s", dir, tmp ? CS_TMP : CS_FILE) < cap;
+}
+
+bool cs_file_path(const char *cor_path, char *out, int cap)
 {
     char d[CS_PATH_MAX + 48];
-    return cs_dir(cor_path, d, (int)sizeof(d)) && snprintf(out, (size_t)cap, "%s/%s", d, name) < cap;
+    return place(cor_path, false, d, (int)sizeof(d), out, cap);
 }
-
-bool cs_file_path(const char *cor_path, char *out, int cap) { return in_dir(cor_path, CS_FILE, out, cap); }
 
 // Exactly CS_BYTES of `path` into buf; false for anything else (missing, shorter, longer, unreadable).
 static bool load_exact(FoFs *fs, const char *path, uint8_t *buf)
@@ -43,8 +59,8 @@ static bool load_exact(FoFs *fs, const char *path, uint8_t *buf)
 
 bool cs_load(FoFs *fs, const char *cor_path, uint8_t *buf)
 {
-    char f[CS_PATH_MAX + 64], t[CS_PATH_MAX + 64];
-    if (!cs_file_path(cor_path, f, (int)sizeof(f)) || !in_dir(cor_path, CS_TMP, t, (int)sizeof(t))) {
+    char d[CS_PATH_MAX + 48], f[CS_PATH_MAX + 64], t[CS_PATH_MAX + 64];
+    if (!place(cor_path, false, d, (int)sizeof(d), f, (int)sizeof(f)) || !place(cor_path, true, d, (int)sizeof(d), t, (int)sizeof(t))) {
         return false;
     }
     FoStat st;
@@ -57,16 +73,20 @@ bool cs_load(FoFs *fs, const char *cor_path, uint8_t *buf)
 
 bool cs_save(FoFs *fs, const char *cor_path, const uint8_t *buf)
 {
-    char d[CS_PATH_MAX + 32], f[CS_PATH_MAX + 64], t[CS_PATH_MAX + 64];
-    char cd[CS_PATH_MAX + 32];
-    if (!cs_dir(cor_path, d, (int)sizeof(d)) || !cs_file_path(cor_path, f, (int)sizeof(f)) || !in_dir(cor_path, CS_TMP, t, (int)sizeof(t))
-        || !corefolder_dir(cor_path, cd, (int)sizeof(cd))) {
+    char d[CS_PATH_MAX + 48], f[CS_PATH_MAX + 64], t[CS_PATH_MAX + 64];
+    if (!place(cor_path, false, d, (int)sizeof(d), f, (int)sizeof(f)) || !place(cor_path, true, d, (int)sizeof(d), t, (int)sizeof(t))) {
         return false;
     }
-    fs->make_dir(cd);                                        // the core folder may not exist yet (a stock .cor gets one at its first start, T148): what exists stays
-    if (!fs->make_dir(d)) {
-        return false;
-    }
+    if (!fw_file(cor_path)) {
+        char cd[CS_PATH_MAX + 32];
+        if (!corefolder_dir(cor_path, cd, (int)sizeof(cd))) {
+            return false;
+        }
+        fs->make_dir(cd);                                    // the core folder may not exist yet (a stock .cor gets one at its first start, T148): what exists stays
+        if (!fs->make_dir(d)) {
+            return false;
+        }
+    }                                                        // a .cfw's folder is the one it lies in (cs_switch saves only for a firmware file that is there)
     fs->remove(t);                                           // a half CS_TMP of an earlier cut
     void *h = fs->open_write(t);
     if (!h) {
@@ -126,9 +146,13 @@ void cs_rec_load(FoFs *fs, char *path, int cap)
         return;
     }
     t[got] = 0;
-    // "last=<path>\n" and nothing else: a record a cut left short (no line end) or one that names no .cor is no record (it saves nothing)
+    // "last=<path>\n" and nothing else: a record a cut left short (no line end) or one that names no firmware file (.cor, .cfw, .ue2) is no record (it saves nothing)
     const int l = got - 6;
-    if (strncmp(t, "last=", 5) || t[got - 1] != '\n' || memchr(t + 5, '\n', (size_t)l) || l < 5 || strncasecmp(t + 5 + l - 4, ".cor", 4) || l >= cap) {
+    if (strncmp(t, "last=", 5) || t[got - 1] != '\n' || memchr(t + 5, '\n', (size_t)l) || l < 5 || l >= cap || l >= CS_PATH_MAX) {
+        return;
+    }
+    t[5 + l] = 0;
+    if (strcasecmp(t + 5 + l - 4, ".cor") && !fw_file(t + 5)) {
         return;
     }
     memcpy(path, t + 5, (size_t)l);
@@ -143,6 +167,9 @@ bool cs_rec_save(FoFs *fs, const char *path)
     }
     if (!path[0]) {
         return true;
+    }
+    if (strlen(path) >= CS_PATH_MAX) {
+        return false;                                        // cs_rec_load would not take it: no record (the one before is gone already)
     }
     char t[CS_PATH_MAX + 16];
     const int n = snprintf(t, sizeof(t), "last=%s\n", path);
@@ -178,24 +205,39 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
     // D1: the store the last stock firmware left behind becomes its settings file (it may have changed them while it ran)
     bool have_store = false;
     if (rec[0]) {
-        have_store = fw_read_config(fl, buf->store);
-        if (have_store && cs_load(fs, rec, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES)) {
-            r->saved = r->save_same = true;                  // its file holds it already: nothing written
-        } else if (have_store && cs_save(fs, rec, buf->store)) {
-            r->saved = true;
+        FoStat st;
+        if (!fs->stat(rec, &st) || st.dir) {
+            r->save_failed = r->gone = true;                 // its firmware file is not there (deleted, moved, its medium missing): no folder is made for it, its record goes
         } else {
-            r->save_failed = true;                           // its file stays as it was (its last session's changes are lost when a stock firmware starts now)
+            have_store = fw_read_config(fl, buf->store);
+            if (have_store && cs_load(fs, rec, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES)) {
+                r->saved = r->save_same = true;              // its file holds it already: nothing written
+            } else if (have_store && cs_save(fs, rec, buf->store)) {
+                r->saved = true;
+            } else {
+                r->save_failed = true;                       // its file stays as it was (its last session's changes are lost when a stock firmware starts now)
+            }
         }
     }
 
     if (!gideon) {
-        // The store is the last firmware's and stays so: once it is saved the record goes (the next start saves nothing); unsaved, the record stays and the next start
-        // tries again (nothing but a stock firmware writes the store)
+        // The store is the last firmware's and stays so (every start that writes it is a stock firmware, D4): once it is saved the record goes (the next start saves
+        // nothing); unsaved, the record stays and the next start tries again; a firmware file that is gone has nothing to save into: its record goes
         r->untouched = true;
-        if (r->saved) {
-            r->rec_failed = !cs_rec_save(fs, "");           // a record that stays saves the same store again at the next start: no harm, the start goes on
+        if (r->saved || r->gone) {
+            r->rec_failed = !cs_rec_save(fs, "");           // a record that stays only makes the next start try the same again: no harm, the start goes on
         }
         return true;
+    }
+
+    // S6: from here on the store becomes this core's. A record that names another core goes first, also when no sector is written (D2, or this core's file holds the
+    // store already): left standing it would save this core's session as that core's file at the next start
+    if (rec[0] && strcmp(rec, cor_path)) {
+        if (!cs_rec_save(fs, "")) {
+            r->why = "the record of the stock firmware that ran last could not be removed";
+            return false;
+        }
+        rec[0] = 0;
     }
 
     // What the store must hold for this core: erased (D3), its file, or what is there (D2: no file; or this core again: the store is its own already)
@@ -221,6 +263,7 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
     }
     if (write) {
         // S6: a cut while the sectors are written leaves a mix of two cores' settings: no record may then name a core, or the next start would save the mix as its file
+        // (only the same core again is still recorded here: D3's erase)
         if (rec[0] && !cs_rec_save(fs, "")) {
             r->why = "the record of the stock firmware that ran last could not be removed";
             return false;
@@ -239,7 +282,7 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
     r->erased = defaults;
     r->untouched = !img && !defaults;
     if (strcmp(rec, cor_path)) {
-        r->rec_failed = !cs_rec_save(fs, cor_path);        // no record: the next start saves nothing (this session's changes stay out of the file), no file is harmed
+        r->rec_failed = !cs_rec_save(fs, cor_path);        // there is no record now: this only writes (a failure leaves none: the next start saves nothing, no file is harmed)
     }
     return true;
 }

@@ -525,8 +525,8 @@ void cfgov_close(void)
     }
 }
 
-// RIGHT on a core row (F1) or on a .cor (F3): the overlay opens for every core that gets the hand-over page. T224 D1: it holds the rescue row even with no config. A full firmware
-// (a .cfw, a large core) is started without a hand-over page, so it has neither configs nor the safe start: nothing happens there.
+// RIGHT on a core row (F1) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
+// (.cfw, .ue2) has no hand-over, so neither configs nor the safe row (T271: the patches that fit it); T304 D4: it is a stock firmware, its last row "Start with default settings".
 void cfgov_open(int ctx, HcUiResult *res)
 {
     const HcNav &v = hc_nav();
@@ -550,9 +550,6 @@ void cfgov_open(int ctx, HcUiResult *res)
         if (entry < 0 && dot) {
             *dot = 0;
         }
-    }
-    if (cfw_is_name(path) && !(entry >= 0 && hc_entry_patch_count(entry) > 0)) {      // T223 D4: a large .cor takes configs through the start file; a foreign firmware has no hand-over, and no overlay unless a patch fits it (T271)
-        return;
     }
     if (hc_cfgov_open(path, title, entry, ctx != HCX_MENU)) {
         hc_ui_cfgov_draw(true);
