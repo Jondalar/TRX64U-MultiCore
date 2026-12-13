@@ -153,6 +153,20 @@ int main()
         CHECK(decide(d, "cor4o|amiga|10000|abcd|a2\n") == LH_STAMP_OTHER);       // B1: the same bitstream, another application (a promote): not in flash
         CHECK(decide(d, IDENT, APP_LEN + 128) == LH_STAMP_OTHER);
     }
+    // T297 D16 (S10): the application from the SD card: a stamp with "app len 0" looks at the bitstream file alone (the application file may be missing or old);
+    // a stamp that names the application in the flash is not taken for it, nor the other way round
+    {
+        const char *bid = "cor4b|amiga|10000|abcd\n";
+        Drive d = full(); d.stamp = std::string(bid) + "app len 0\n"; d.has_file[1] = false;
+        LhFound f;
+        CHECK(decide(d, bid, 0, &f) == LH_HAVE && f.app_addr == 0);
+        d.has_file[0] = false;
+        CHECK(decide(d, bid, 0) == LH_NO_BIT);
+        d = full();
+        CHECK(decide(d, bid, 0) == LH_STAMP_OTHER);                     // the flash way's stamp: copied once
+        d = full(); d.stamp = std::string(bid) + "app len 0\n";
+        CHECK(decide(d) == LH_STAMP_OTHER);                             // and back: the flash way copies both files
+    }
     // S5: a file that is not one run of clusters
     {
         Drive d = full();

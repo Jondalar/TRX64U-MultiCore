@@ -20,6 +20,7 @@
 #include "host_core_txp.h"
 #include <stdio.h>
 #include <string.h>
+#include "hostsetup.h"
 
 namespace {
 
@@ -281,6 +282,15 @@ void hc_ui_settings_change(int kind, int dir)
                  : cfg().boot == BOOT_LAST ? "Last: the core started last starts at power-on"
                                            : "Menu: the boot menu comes up at power-on", HCT_HOST);
         break;
+    case SK_COREAPP: {                                   // T297 D16: two values, every key flips
+        bool flash = !hs_app_flash();
+        if (!hs_app_flash_set(flash)) {
+            hc_ui_note("Core program: host.cfg could not be written", HCT_BAD);
+            break;
+        }
+        hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
+        break;
+    }
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV:

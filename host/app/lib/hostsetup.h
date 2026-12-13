@@ -15,4 +15,11 @@ bool hs_item_get(const char *section, const char *item, char *out, int cap);
 // Sets it to the value labelled `label` and writes host.cfg; false when the host has no such item or the item no such value.
 bool hs_item_set(const char *section, const char *item, const char *label);
 
+// T297 D16: host.cfg [Start] Core program - where an own large core's application is started from. False: "SD card" (the default; 0.3.1's way: the first start of a core
+// writes only its bitstream to the flash, the start hands over from here). True: "Flash" (the application goes into the flash too and the start goes through the one-shot
+// record and the power cycle). A stock firmware takes the flash way whatever this says (T290).
+bool hs_app_flash(void);
+// Sets it and writes host.cfg; false when the write did not land.
+bool hs_app_flash_set(bool flash);
+
 #endif

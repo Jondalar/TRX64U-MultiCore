@@ -333,10 +333,14 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
     }
     p->cluster = geo.csize;
     p->ms_total = ms_since(t0);
-    printf("[host] legacy: bitstream file at 0x%x, application file at 0x%x, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->app_addr, (unsigned)p->ms_total);
+    if (p->app_sd) {
+        printf("[host] legacy: bitstream file at 0x%x, the application from the SD card, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->ms_total);
+    } else {
+        printf("[host] legacy: bitstream file at 0x%x, application file at 0x%x, %u ms in all\n", (unsigned)p->flash_addr, (unsigned)p->app_addr, (unsigned)p->ms_total);
+    }
 }
 
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch)
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
     guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
     g_fast_dropped = false;
@@ -417,22 +421,28 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             fmtime = 0;
         }
     }
+    // T297 D16: an own large core whose application comes from the SD card ([Start] Core program = SD card): only the bitstream goes into the flash, the stamp names
+    // the bitstream alone ("app len 0"), and the start hands over from here. A stock firmware and a patch (a stock firmware's) always take the flash way (T290).
+    p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;
+    const uint32_t flash_app_len = p->app_sd ? 0 : p->stage_len;
     char ident[300];
-    bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL) > 0;
+    bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL, p->app_sd) > 0;
 
     // T297 D14: the stamp decides, for every start. When it names this core (the identity, the application's length) and both files have the stamp's lengths and each lie in one run
-    // of clusters, the core is in the flash: nothing is read from the SD card but the file's header and manifest (above), nothing is compared, nothing is written.
+    // of clusters, the core is in the flash: nothing is read from the SD card but the file's header and manifest (above), nothing is compared, nothing is written. D16 (app_sd):
+    // the stamp names the bitstream alone and only its file is looked at; the application is read from the SD card later (legacy_restage_app).
     if (have_ident) {
         uint32_t t1 = core_cycles();
         LhFound fnd;
-        LhResult lr = legacy_flash_have(fv, geo, ident, ci.bit_len, p->stage_len, &fnd);
+        LhResult lr = legacy_flash_have(fv, geo, ident, ci.bit_len, flash_app_len, &fnd);
         if (lr == LH_HAVE) {
             p->in_flash = true;
             p->app_in_ram = false;
             p->flash_addr = fnd.bit_addr;
             p->app_addr = fnd.app_addr;
             p->ms_check = ms_since(t1);
-            printf("[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
+            printf(p->app_sd ? "[host] legacy: bitstream in flash (stamp, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
+                             : "[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
             report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
             report(cb, ctx, STEP_DECOUPLE, 100);
             report(cb, ctx, STEP_ICAP, 100);
@@ -488,7 +498,10 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         { LEGACY_APP_FILE, LEGACY_APP_PATH, "Copying core to flash: application", "flash drive fragmented: the application file does not lie in one run of clusters. Free space on the flash drive",
           img, p->stage_len, &p->app_addr, &p->ms_app },
     };
-    for (int k = 0; k < 2; k++) {
+    if (p->app_sd) {
+        FileManager :: getFileManager()->delete_file(LEGACY_APP_PATH);   // D16: an application file of the flash way names nothing now; its clusters go back to the drive
+    }
+    for (int k = 0; k < (p->app_sd ? 1 : 2); k++) {               // T297 D16: the application stays in DDR2 only
         Part &pt = parts[k];
         uint32_t t3 = core_cycles();
         if (!write_file(geo, pt.name, pt.path, true, pt.data, pt.len, pt.msg, why, cb, ctx)) {
@@ -505,10 +518,10 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         *pt.ms = ms_since(t3);
         printf("[host] legacy: %s written in %u ms\n", pt.name, (unsigned)*pt.ms);
     }
-    // the stamp is the last write: both files are there, written from what was read from the SD card
+    // the stamp is the last write: the files are there (both, or the bitstream alone for D16), written from what was read from the SD card
     if (have_ident) {
         char line[512];
-        int n = lh_stamp_build(ident, p->stage_len, line, sizeof(line));
+        int n = lh_stamp_build(ident, flash_app_len, line, sizeof(line));
         if (n > 0) {
             printf(stamp_write(line, n) ? "[host] legacy: stamp written\n" : "[host] legacy: the stamp could not be written (the next start copies again)\n");
         }
@@ -522,7 +535,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
 
 // The fall-back of a start that found the core in the flash and could not arm the one-shot or cycle the power: the application is read into the staging area now
 // (the slow way of 0.3.1, once). A patch is read from its file again.
-#define RESTAGE_MSG "Reading the application for the start from here..."   // under the last step (the panel never goes back): the way back from a failed power cycle
+#define RESTAGE_MSG "Reading the application for the start from here..."   // under the last step (the panel never goes back): an SD-card start (D16) or a failed power cycle
 bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, const char *patch)
 {
     if (p->app_in_ram) {
@@ -733,7 +746,7 @@ bool legacy_fast_failed(void)
     return bit_failed || rec_failed;
 }
 
-// A start of a large core, a stock firmware or one of ours (menu or direct, T290 D7/D9, T297 D8): the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
+// A start of a large core on the flash way, a stock firmware or one of ours with Core program = Flash (menu or direct, T290 D7/D9, T297 D8, D16): the one-shot record, then the ESP32 power cycle, so the firmware is configured within a power-on's time and finds the keyboard board
 // (T290 P5). Returns only when it did not happen (the record is cleared again): the caller goes on with legacy_jump.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx)
 {

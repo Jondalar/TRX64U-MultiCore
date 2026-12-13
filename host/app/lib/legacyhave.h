@@ -8,8 +8,10 @@
 
 // The identity text a staged core gets (what the stamp's first line(s) say): "cor4|<core id>|<bitstream length>|<its SHA-256>|<application SHA-256>\n" for a large .cor (vendor firmware's
 // patched copy; "cor4o" for our own), "cfw4|<file size>|<mtime>|<bitstream offset>|<length>\n" for a .cfw. patch_sha (a .txp's application SHA-256, 64 hex digits)
-// adds the line "patch|<sha>\n": the application in the flash is the patch's. Returns the length or -1.
-int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max, const char *patch_sha = 0);
+// adds the line "patch|<sha>\n": the application in the flash is the patch's. bit_only (T297 D16, an own core whose application is started from the SD card):
+// "cor4b|<core id>|<bitstream length>|<its SHA-256>\n" - only the bitstream is in the flash, so a new application with the same bitstream is the same flash content.
+// Returns the length or -1.
+int legacy_stamp_text(const CfwInfo &ci, uint32_t file_mtime, char *out, int max, const char *patch_sha = 0, bool bit_only = false);
 
 // The stamp file: the identity, then "app len N\n" (the staged application's length). T297 D14: the stamp alone says what the two flash files are; nothing reads them back.
 int lh_stamp_build(const char *ident, uint32_t app_len, char *out, int max);
@@ -31,6 +33,7 @@ struct LhFound {
 };
 
 // "In flash": the stamp names this identity and the application length stage_len, and the two files have the lengths bit_len and stage_len, each in one run of clusters.
+// stage_len 0 (T297 D16, the application is started from the SD card): the stamp says "app len 0" and only the bitstream file is looked at.
 // No file data is read (T297 D14). Anything else is a result that says what is missing; the caller copies then.
 LhResult lh_decide(const LhIo &io, const char *ident, uint32_t bit_len, uint32_t stage_len, LhFound *out);
 

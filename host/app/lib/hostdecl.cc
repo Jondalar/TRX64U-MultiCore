@@ -69,6 +69,7 @@ const HAction ACTIONS[] = {
     ACT("browse.pick_here", "Use this folder", HA_FIELD, HVW_BROWSE, 0, "pick.here", 1, HAF_FLOW, 0, HMODE_PICK, "the folder the browser shows is the target of the copy or move"),
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
+    FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.hdmi_prev", "Picture: previous mode", HVW_SET, "settings.hdmi", -1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.av", "Analogue out: next", HVW_SET, "settings.av", 1, 0, "Off, RGB, S-Video; the A/V port"),
@@ -99,6 +100,7 @@ const HAction ACTIONS[] = {
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------
 const HItem ITEMS[] = {
     { "settings", "boot", HI_CHOICE, "Boot behaviour", "settings.boot", "set.boot", 0 },
+    { "settings", "coreapp", HI_CHOICE, "Core program", "settings.coreapp", "set.coreapp", 0 },
     { "settings", "hdmi", HI_CHOICE, "Picture", "settings.hdmi", "set.hdmi_next", 0 },
     { "settings", "av", HI_CHOICE, "Analogue out", "settings.av", "set.av", 0 },
     { "settings", "avcol", HI_CHOICE, "A/V colour", "settings.avcol", "set.avcol", 0 },
