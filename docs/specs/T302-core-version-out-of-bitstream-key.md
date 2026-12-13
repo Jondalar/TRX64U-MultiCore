@@ -42,8 +42,10 @@ Proof: the first integration run after the merge: no "Bitstream" job builds (its
 ## §3 Decisions
 
 - **D1 (Alex, 2026-12-13):** the core version goes out of the bitstream key, for every core (large and DFX).
-- Open (the design, before building): which fields of `core.toml` stay in the key (proposal: everything but `version`, `name`, `order`, `experimental`, `roms`), and how
-  the old keys are aliased (`ci/key_alias.sh`).
+- **D2 (Alex, 2026-12-13, translated: "As you recommend"):** a positive list. The key takes only the fields of `core.toml` the build reads: the files of `sources`,
+  `mono_env`, `delivery`, and for a DFX core `place` and `route`; the file itself is no longer hashed. As TRX64U-MC-CoreExample does (`ci/keys.py`). A field
+  the build starts to read goes into the list in the same change. The old keys are aliased once as T215 D3 did (`ci/key_alias.sh` on the builder, before the
+  first push: every entry copied under its new key), so no bitstream is built again (S2).
 
 ## §4 Out
 
