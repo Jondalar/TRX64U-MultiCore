@@ -70,7 +70,7 @@ void hc_patch_name_version(const char *source_path, char *name, int ncap, char *
 // ---- the start --------------------------------------------------------------------------------------------------------------------------------
 // What a start with the patch `file` on entry `path` needs, checked from the files as they are now: the patch file parses, the entry is a full firmware and its
 // bitstream is one the patch names (the stored hash while the file is unchanged since adding, else the file is hashed). *why says what is wrong (the start refuses).
-// The application's own SHA-256 is checked by the staging (legacy_stage) while it reads the file.
+// The application's own SHA-256 was checked when the patch was registered; a start does not hash it again (T297 D14).
 bool hc_patch_prepare(const char *entry_path, const char *file, TxpInfo *ti, char *path, int pcap, const char **why);
 
 // ---- the ESP32 (D2, D8, D16) ----------------------------------------------------------------------------------------------------------------------

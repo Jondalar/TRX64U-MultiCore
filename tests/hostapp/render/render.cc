@@ -503,7 +503,7 @@ static void scenarios_ic(const char *out)
 
 // T115 §7: a LARGE .cor is a row of the full-firmware kind. The tree is mktree.py's fourth (<root>_lc): amiga1200.cor (own icon), damaged.cor
 // (a byte of the bitstream record flipped), big100t.cor (a 100T bitstream), and a layer-2 core. The package goes through the .cfw start path
-// (legacy_stage), never through core_stage; the hashes are checked when it is added, and a start of the added entry does not hash again.
+// (legacy_stage), never through core_stage; the hashes are checked when it is added, and no start hashes again (T297 D14).
 static void scenarios_lc(const char *out)
 {
     // T115 section 7 with T101 S10: nothing is searched for, so a large .cor comes into the menu by hand like any bundle (F3, the
@@ -523,7 +523,7 @@ static void scenarios_lc(const char *out)
     hostui_test_key(KEY_DOWN);
     hostui_test_key('a');
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: bitstream: SHA-256 mismatch"));
-    // S on the good one starts at once (no requester for our large cores, owner 2026-10-28), through legacy_stage with the hashes on
+    // S on the good one starts at once (no requester for our large cores, owner 2026-10-28), through legacy_stage (the stamp decides, T297 D14)
     hostui_test_key(KEY_UP); hostui_test_key(KEY_UP);
     int calls = g_legacy_calls, stage = g_stage_calls, conf = hostui_test_confirms();
     hostui_test_key('s');
@@ -1154,6 +1154,7 @@ static void api_asked_review(void)
 // T192 D21 review findings 1-3: an ask over the API changes nothing before the key, a pick or a question of the screen makes the ask busy (nothing touched), and the F arm does not outlive a key
 // that returns before the WiFi page's own key handler.
 extern int hostui_test_cm(char *out, int max);
+static bool set_pick(const char *name);   // T297 D16: settings rows are picked by name, not by a count of DOWN keys
 static void api_asked_findings(void)
 {
     char cm[4096];
@@ -1188,7 +1189,7 @@ static void api_asked_findings(void)
     // 2b. the Cores and ROMs page is open: entry.remove and wifi.forget are busy, the page stays
     hostui_test_init(CFG3);
     hostui_test_key(KEY_F8);
-    for (int i = 0; i < 8; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265) and A/V colour (T259 D32)
+    set_pick("Cores and ROMs");
     hostui_test_key(KEY_RETURN);
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -1220,7 +1221,6 @@ static void api_asked_findings(void)
     hostui_test_view(0);
 }
 
-static bool set_pick(const char *name);
 // T192 D21 review: only a key from the board confirms an arm; a remote key never does, it ends the arm (the screen's own arm, set by the board)
 static void api_asked_remote_key(void)
 {
@@ -1530,7 +1530,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1552,7 +1552,14 @@ static void scenarios_t139(const char *out)
     g_vid_sys = g_vid_hdmi = -1;
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Picture=from the screen"));
-    hostui_test_key(KEY_DOWN);                                           // Picture
+    set_pick("Core program");                                          // T297 D16 (S10): every change key flips SD card / Flash through hs_app_flash_set; the note says the effect
+    hostui_test_key(KEY_RETURN);
+    hostui_test_settings(se, sizeof(se));
+    CHECK(strstr(se, "Core program=Flash|") && g_rig_app_flash && has("Core program: Flash - later starts are fast starts"));
+    hostui_test_key(KEY_LEFT);
+    hostui_test_settings(se, sizeof(se));
+    CHECK(strstr(se, "Core program=SD card|") && !g_rig_app_flash && has("Core program: SD card - no fast start for large cores"));
+    set_pick("Picture");
     int v0 = g_vid_hdmi, st0 = g_hv_stores;
     hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_LEFT);               // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed Picture row do nothing
     CHECK(g_vid_hdmi == v0 && g_hv_stores == st0 && hostui_test_pm(0, 0, 0, 0, 0, 0) == 0);
@@ -1589,7 +1596,7 @@ static void scenarios_t139(const char *out)
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Bug report=write to SD/USB|"));
     CHECK(g_rep_saves == 0);
-    for (int i = 0; i < 10; i++) hostui_test_key(KEY_DOWN);              // Boot behaviour, Picture, Analogue out, A/V colour, Protect Flash, WiFi, FTP service, Inspect, Cores and ROMs, Setup (T294), Bug report
+    set_pick("Bug report");
     hostui_test_key(KEY_RETURN);
     CHECK(g_rep_saves == 1 && g_rep_name == "20261030-140510.txt");
     CHECK(g_rep_text.find("== Versions ==") != std::string::npos && g_rep_text.find("Host app: ") != std::string::npos);
@@ -1731,9 +1738,9 @@ static void scenarios_t148(const char *out)
     putp("/Usb0/cores/nes.cor", 100, 12);
     hostui_test_init("default=0\ncore=/SD/cores/apple2.cor|Apple||0\n");
     hostui_test_key(KEY_F8);
-    for (int i = 0; i < 8; i++) hostui_test_key(KEY_DOWN);               // Cores and ROMs, below Analogue out (T265) and A/V colour (T259 D32)
+    set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=8|"));
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=9|"));     // the tenth row: Core program (T297 D16) is the second
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -3848,7 +3855,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -3947,14 +3954,14 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4); page("settings");
-        {   // S9 (R1, R2): the page's list (11 rows, T290 D8: one boot row, T294: Setup); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        {   // S9 (R1, R2): the page's list (12 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             hostui_test_key(KEY_RETURN);                                  // Boot behaviour Last: its note is up
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
             MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
-            MCHECK(nrows == 11);
+            MCHECK(nrows == 12);
             for (int i = 0; i < nrows; i++) {
                 int hx1, hy1, hx2, hy2;
                 MCHECK(hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hy1 > last_y2 && hy2 <= py2);       // the info text under the last row, inside the page
@@ -4200,7 +4207,7 @@ static void picnote_case(const char *out, const char *name, int view, int want, 
     PCHECK(hostui_test_canvas_w() == 960);
     if (view == 4) {
         hostui_test_key(KEY_F8);
-        hostui_test_key(KEY_DOWN);                                  // the Picture row
+        set_pick("Picture");
         hostui_test_key(KEY_RETURN);                                // opens the page
     } else {
         hostui_test_view(1);
@@ -4401,7 +4408,7 @@ static void picnote_revert_case(const char *out, const char *name)
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
     hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
     hostui_test_key(KEY_F8);
-    hostui_test_key(KEY_DOWN);
+    set_pick("Picture");
     hostui_test_key(KEY_RETURN);
     snprintf(wn, sizeof(wn), "%s", video_hdmi_name(VID_HDMI_800x600));
     for (int i = 0; i < 12; i++) {

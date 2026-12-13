@@ -1,6 +1,6 @@
 # T294 — A first start of the host walks the user through picture, folders, ROMs and the menu (setup wizard, part 1)
 
-**Status:** BUILT, merged into integration 2026-12-12 (#330, run 48971474759 green); board test 2026-12-12: page 5's rows were garbage (the board's printf has no `%.*s`), fixed on branch `t294-wizard-fix` (§5, last entry); open: the board test of the fix (first start, the ROM page's read time, F8 > Setup). Asked by Alex 2026-12-11 for 0.3.2.
+**Status:** DONE 2026-12-13. Merged into integration 2026-12-12 (#330), the board fix (no `%.*s` on the board) merged (#334), both in release 0.3.2; board test 2026-12-13 passed (Alex). Asked by Alex 2026-12-11 for 0.3.2.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), its manual chapters.
 **Number:** T294 (registry: the table in `TODO.md`).
 **Issue:** [#308](https://github.com/Jondalar/TRX64U-MultiCore/issues/308) (0.3.2 backlog item, Alex 2026-12-11).
@@ -468,3 +468,5 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
     columns, the ROM page "Missing: BASIC: basic.bin, basic or basic-901486-01.bin; KERNAL: kernal.bin, kernal, ...", the Done page its row; every host flow
     PASS (host->vc20->menu->host, picture, T221, T198, T223, T211 x2, T294 first start, T294 walk).
     Units: `test_coremaint: 0 failed`, `test_wizard: PASS (0 failed)` (the PET's names in full), `test_hostzip: 48 checks, 0 failed`.
+- **2026-12-13, board test of release 0.3.2 (package `v0.3.2-7b0f76d3`), Alex (translated): "I have, all is ok"** - the first start after a new installation, the
+  ROM page's read time and F8 > Setup, page 5 ("Boot menu and configs") clean. Every scenario of §2 has its proof; DONE.

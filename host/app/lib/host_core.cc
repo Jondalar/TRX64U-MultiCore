@@ -653,6 +653,7 @@ void hc_ftp_set(bool on) { ftp_state_set(on); }
 
 // ---- the start sequence ----------------------------------------------------------------------------------------------------------------------
 #include "legacy.h"
+#include "hostsetup.h"
 #include "faststart_rec.h"
 #include "blingled.h"
 
@@ -728,17 +729,21 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     if (e.full) {
         LegacyPlan plan;
         memset(&plan, 0, sizeof(plan));
-        // T115 D10: a menu entry was hashed once when it was added, so its start is a direct one: a core whose stamp names it and whose two flash files read back
-        // with the recorded CRCs is used as it is (nothing read from the SD card); only a new or changed file is copied
-        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, !e.verify, patch ? ppath : NULL)) {
+        // T297 D14: the stamp alone decides, for every start: a core whose stamp names it and whose two flash files have the stamp's lengths in one run of clusters is used
+        // as it is (nothing read from the SD card); anything else is copied once, hashed only when e.verify says it never was (a menu entry was hashed when it was added)
+        // T297 D16: [Start] Core program = SD card: an own large core writes only its bitstream and hands over from here
+        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL, !hs_app_flash())) {
             return why;
         }
         out->staged = true;
         if (g_plat.log) {                                       // T297 S7: one line per start, also for the direct boot
             char ln[240];
             if (plan.in_flash) {
-                snprintf(ln, sizeof(ln), "[host] staging: core in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", (unsigned)plan.ms_check,
-                         (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+                snprintf(ln, sizeof(ln), "[host] staging: %s in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", plan.app_sd ? "bitstream" : "core",
+                         (unsigned)plan.ms_check, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
+            } else if (plan.app_sd) {
+                snprintf(ln, sizeof(ln), "[host] staging: bitstream copied to flash, program from the SD card (SD read %u ms, bitstream %u ms), %u ms in all, largest free flash run %u KiB",
+                         (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             } else {
                 snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
                          (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
@@ -766,8 +771,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 return CORE_ABORTED;
             }
         }
-        // T290 D5/D7/D9, T297 D8: a large core (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board, #285; ours is started the same way)
-        // writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
+        // T290 D5/D7/D9, T297 D8: a large core on the flash way (a stock firmware needs the boot ROM to configure it within a power-on's time or it does not see the keyboard board,
+        // #285; ours with Core program = Flash, D16) writes the start file, arms a one-shot record and has the ESP32 cycle the power (nothing returns when that works), menu start and direct start alike. When the record
         // cannot be armed or the power cycle does not go out, the start goes on from here with legacy_jump. The host writes no persistent record. Before the flash lock: the
         // record is a flash write.
         // T290 review S6: the one-shot start never returns, so the start file of a converted vendor .cor (it carries the choice) is written before it
@@ -787,8 +792,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
         };
         hc_last_record(e.path, reccfg);
-        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP)
-        {
+        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP).
+        // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
+        if (!plan.app_sd) {
             const char *fw = "";
             write_start_file();
             if (g_plat.record_flush) {
@@ -805,6 +811,8 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                     }
                 }
             }
+        } else if (g_plat.record_flush) {
+            g_plat.record_flush();                              // D16: the log is on the card before the hand-over from here
         }
         if (!plan.app_in_ram && !legacy_restage_app(e.path, &plan, &why, h.progress, h.ctx, patch ? ppath : NULL)) {
             return why;                                         // the application of a core that is in the flash cannot be read from the SD card for the hand-over from here
@@ -968,6 +976,12 @@ bool hc_bitsha_file(const char *path, char out[65])
 {
     out[0] = 0;
     return cfw_is_name(path) ? bitsha_firmware(path, out) : bitsha_large(path, out);
+}
+
+bool hc_entry_hashed(const BootEntry *e)
+{
+    FileStat st;
+    return e && g_plat.fs && startcheck_firmware(*e, *g_plat.fs, st) == EC_OK;
 }
 
 bool hc_bitsha_now(const char *path, char out[65])

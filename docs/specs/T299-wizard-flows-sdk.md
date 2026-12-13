@@ -2,6 +2,7 @@
 
 **Status:** PROPOSED (2026-12-12), asked by Alex, for 0.3.3; onboarding parts proposed by the UX agent 2026-12-12 (P6-P12, §2, the design in §3, §4 and §6 are proposals, nothing in them is decided); scenarios of P1-P5 not written yet.
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`), the generic core app and the SDK (`coreapp/src`, `app/sdkpkg`), the flow files.
+**Issue:** [#344](https://github.com/Jondalar/TRX64U-MultiCore/issues/344) (0.3.3; part 1 was #104/#308, T294)
 **Number:** T299 (registry: the table in `TODO.md`).
 **Origin:** Alex, 2026-12-12, about T294 (translated): "T294: the wizard is a 'config' file plus the 'player', right? What matters to me is
 that at a fresh install we have one wizard and at an update we can show and ask other things that relate to it. The cores should be able to use it
@@ -90,6 +91,17 @@ emulator pictures before it goes to a person.
 - **D3 (Alex, 2026-12-12): the boot menu steps of P5 come with this spec in 0.3.3, not in 0.3.2.** Asked in the board test of T294 (Alex,
   translated: "what the wizard does not do at all is show the boot menu, set Auto, the number of cores / take cores into the menu"):
   extend T294 for 0.3.2 or take them into T299 for 0.3.3? Alex: "0.3.3 with T299".
+- **D10 (Alex, 2026-12-13, sprint refinement, translated): the whole spec in 0.3.3, P1-P12.** Asked: all of it, or P1-P4 now and the onboarding (P5-P12) as a
+  spec of its own for 0.3.5. Alex: "All of it. I hate this splitting." The UX agent's design for P5-P12 is the plan, with D4-D9; Q7-Q10 are asked one at a time.
+- **D11 (Alex, 2026-12-13, Q7, translated): "The wizard should take no cores into the menu at all." Then: "The wizard should explain how it is done! So how one
+  takes a core into the menu. Lead through the screens."** The wizard adds no core by itself (the step type `menu` of P8 is out). The menu tour (P8) leads the
+  person through the real screens - F3, the core in the list, A - with coach marks (P6) and do-it steps (P7); the person's own A takes the core in (D5).
+- **D12 (Alex, 2026-12-13, Q8: "C"):** a core's own tour (P3) plays by itself at the core's first start (no settings file yet) and from a row of the core's
+  menu, as the host does with its flow (D8).
+- **D13 (Alex, 2026-12-13, Q9: "B"):** one file per tour, `/Flash/trx/tours/<name>.toml`; the wizard's flow file lists the tours it plays. Each tour starts by
+  itself (P12), a core carries its tour as a file of its own in its `.cor` (P3), and no single file meets the limits of 12 steps and 8192 bytes.
+- **D14 (Alex, 2026-12-13, Q10: "A"):** both stay (T294 D10): the wizard's ROM page shows the state of every core; the ROM tour then leads through
+  F8 > Cores and ROMs, the page the person comes back to, and explains VICE's file names (T289).
 
 ### Design (proposal, UX agent 2026-12-12)
 
@@ -450,10 +462,10 @@ One question per line; each has its options. UX proposal marked where there is o
   action); (c) one row each in F8 for the tours.
 - **Q6** (answered: D9) "Creating folders": (a) the core folders of T240 only (explained and made by the folder step, as T294); (b) also a `New folder` key in the File Browser (a product
   feature, own spec); (c) both.
-- **Q7** Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
+- **Q7** (answered: D11: the tour leads the person through F3 and A; the wizard adds none) Take cores into the menu (P5): (a) one choice adds every core found, up to 32; (b) a list with a cursor, A adds the selected one (the F3 way, repeated); (c) only the
   cores the person marks. What if more than 32 cores are found?
-- **Q8** When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
-- **Q9** Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
+- **Q8** (answered: D12, both) When does a core's own tour (P3) play? (a) At the core's first start (no settings file yet); (b) only from a row of the core's menu; (c) both.
+- **Q9** (answered: D13, one file per tour) Limits of the flow file (12 steps, 8192 bytes today): (a) raise them in one file to about 32 steps and 16 KB; (b) one file per tour (`/Flash/trx/tours/<name>.toml`), the
   wizard's file lists them.
-- **Q10** Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
+- **Q10** (answered: D14, both) Where does the ROM tour end up beside the wizard's ROM page (T294 D10: both stay)? (a) Keep both: the page is the state of every core, the tour the page you return to;
   (b) drop the tour and let the ROM page's text point at F8 > Cores and ROMs.

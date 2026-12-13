@@ -104,13 +104,18 @@ void core_jump(const CorInfo *)
 bool stub_in_flash = false;                          // T297: what legacy_stage reports
 std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)
 int stub_cor_origin = 0;                             // T290: the manifest origin legacy_stage reports for a .cor (COR_ORIGIN_*)
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, bool direct, const char *patch)
+// T297 D16: host.cfg [Start] Core program as hs_app_flash reads it; true here so the sequences written before D16 (every large core armed) stay as they were
+bool stub_app_flash = true;
+bool hs_app_flash(void) { return stub_app_flash; }
+bool hs_app_flash_set(bool flash) { stub_app_flash = flash; return true; }
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
     stub_patch_seen = patch ? patch : "";
-    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (direct ? " direct" : "") + (patch ? " patch" : ""));
+    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (patch ? " patch" : "") + (app_sd ? " sd" : ""));
     memset(p, 0, sizeof(*p));
     p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
     p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
+    p->app_sd = app_sd && p->info.from_cor && !cfw_vendor(p->info) && !patch;   // as legacy_stage decides it (D16)
     p->in_flash = stub_in_flash;                          // T297: 1b (the core is in the flash: the application is not staged) or 1a
     p->app_in_ram = !stub_in_flash;
     p->ms_check = 4000;

@@ -3651,7 +3651,7 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
                 STARTLOG("patch: not started, the ESP32 question was answered no");
                 return;
             }
-            start_full(path, title, !trusted);          // a menu entry was checked when it was added; a file started once is checked now
+            start_full(path, title, !hc_entry_hashed(trusted));   // T297 D14: an entry hashed when it was added and unchanged since is not hashed again; anything else is checked when copied
         }
         return;
     }
@@ -4635,8 +4635,8 @@ static bool try_load_cfg(void)
 
 // ---- T135: the direct start --------------------------------------------------------------------------------------------------
 // Before any LVGL work: boot.cfg, the return marker, the menu keys and a cheap look at the default decide (directboot.h). A start goes
-// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage with direct (a stamped
-// scratch file is only checked for completeness). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
+// through the same code as the menu's start, without its checks (D10): core_stage with skip_checks, legacy_stage as for every start (the
+// stamp decides, T297 D14). Feedback is the hardware text layer (ovtext.h); LVGL is not started on a direct start.
 #define DIRECT_CFG_WAIT_MS    1500      // how long a boot.cfg that cannot be read yet (the flash disk is mounted late) is waited for
 #define DIRECT_KEY_WINDOW_MS  1500      // T290 D9: a core is about to start: the keys are taken for this long once the start line is up
 #define DIRECT_MENU_KEYS_MS   500       // Q4: nothing to start (the menu comes): the keys are taken for this long from the start of the decision
@@ -4728,7 +4728,7 @@ static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_p
 static const char *direct_run(void)
 {
     const BootEntry &e = cfg.e[direct_target];
-    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, false, direct_cfg };
+    const HcStartEntry entry = { e.path, hc_efull(direct_target), hc_efull(direct_target) ? NULL : &e, hc_efull(direct_target) && !hc_entry_hashed(&e), direct_cfg };
     const char *why = hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL);
     return why ? why : "failed";
 }
@@ -4746,9 +4746,6 @@ static void direct_phase(void)
     bling_led_enable();
     bling_on = true;
     in.fast_failed = legacy_fast_failed();
-    if (in.fast_failed) {
-        STARTLOG("direct boot: a fast start failed at this boot, no second try");
-    }
     while (!try_load_cfg() && now_ms() - t_begin < DIRECT_CFG_WAIT_MS) {
         menukeys_sample();
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -4759,6 +4756,9 @@ static void direct_phase(void)
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
+    if (in.fast_failed && !in.marker) {                 // T297 D15: a core that asks for the menu ran; its boot ROM marker is no failure
+        STARTLOG("direct boot: a fast start failed at this boot, no second try");
+    }
     menukeys_sample();
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();

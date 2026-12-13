@@ -486,6 +486,9 @@ struct BenchCm : CmFs {
 bool g_rig_setup_due;
 int g_rig_setup_marks;
 std::string g_rig_host_system = "PAL 50 Hz";
+bool g_rig_app_flash;                                    // T297 D16: [Start] Core program, "SD card" (false) as host.cfg's default
+bool hs_app_flash(void) { return g_rig_app_flash; }
+bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
@@ -603,7 +606,7 @@ static char g_legacy_patch[256];                  // T271: the patch path the la
 static bool g_legacy_ok;
 struct JumpReached { };
 static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, bool, const char *patch)
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, const char *patch, bool)
 {
     snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
     snprintf(g_legacy_patch, sizeof(g_legacy_patch), "%s", patch ? patch : "");

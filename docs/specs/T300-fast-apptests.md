@@ -3,6 +3,7 @@
 **Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5), review findings fixed the same day (§5.1); S2-S5 measured, S1 needs a CI branch run after the merge.
 **Repo:** TRX64U-MultiCore. Parts: CI (`ci/apptests.sh`, `.github/workflows/apptests.yml`, `matrix.yml`), the test harness (`tests/ctlcache.sh`, a compiler wrapper)
 and the dev loop (`tools/dev.sh test`).
+**Issue:** [#340](https://github.com/Jondalar/TRX64U-MultiCore/issues/340) (0.3.3)
 **Number:** T300 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-13, about 02:30 (translated): "Why does this happen all the time? Code can be checked deterministically ... Why does no small script
 check: what did I change, did I adapt the right tests?"; "it takes quite long too, doesn't it?"; "Then rebuild it, please." Before that, the same night: "run as
@@ -84,6 +85,11 @@ Technical choices, made by the coordinator (Alex, 2026-12-13: "rebuild it"); Ale
 - **D3 (P4):** `ci/apptests.sh` starts the touched suites in parallel, each with its output in a file, printed whole when it ends; the control jobs are shared out.
 - **D4 (P5):** the first red suite kills the others and the job ends red at once.
 - **D5 (P2):** no change to the suite lists: with the cache found (D1), a core application unit that reads no changed file comes from the cache.
+- **D6 (Alex, 2026-12-13, translated): content that was tested is never tested again.** "I don't know what else I have to tell you so that this endless testing stops,
+  testing the tested again and again and then once more at the end." Measured: the integration push of #338 (merge commit `9a4a25462`) has the tree `a5d1dbc3` of the
+  branch head that its branch run had tested green; it ran lint (tree) 8 min, the key tests 9 min and the apptests 11 min again (run 49111693062). Decided: a test result
+  belongs to the tree. The dispatcher looks for a green run of the same tree (any branch, the push and pull-request runs alike); when there is one, lint, the key tests and the
+  apptests are not run and the summary names the run whose result is taken. The bitstream side is T302 (a core's version is no part of its bitstream key).
 
 ## §4 Out
 
