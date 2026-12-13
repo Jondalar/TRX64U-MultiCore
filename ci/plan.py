@@ -474,9 +474,11 @@ def make(base, head, source, files_out=None, branch=None):
     # touched (ci/fundamental.txt); the rest runs at night on main
     fundamental = everything or not scoped or bool(changed_code(base, head, fundamental_specs()))
     # T174 D4: the application tests themselves (the child `apptests` runs on an app change, on this, or on a fundamental file); with them the files the
-    # emulator rounds read besides their scripts (T239.5 D18: a core lane's step 12, tests/coreapp/emu/core_round.sh, and the host menu lane's)
+    # emulator rounds read besides their scripts (T239.5 D18: a core lane's step 12, tests/coreapp/emu/core_round.sh, and the host menu lane's); T300: the compiler
+    # wrapper of the suites with its check, and the test cache's transfer from integration with the job that runs it
     tests = everything or bool(changed_code(base, head, ["tests/hostapp", "tests/coreapp", "tests/loader", "tests/view", "tests/ctlcache.sh",
-                                                           "tests/ctlcache.py", "ci/apptests.sh", "ci/render.sh", "tools/ue2emu_core.py", "ci/emu_kit.sh", "ci/ue2emu.sh", "tools/cor_pack.py", "tools/descrec.py"]))
+                                                           "tests/ctlcache.py", "ci/apptests.sh", "ci/render.sh", "tools/ue2emu_core.py", "ci/emu_kit.sh", "ci/ue2emu.sh", "tools/cor_pack.py", "tools/descrec.py",
+                                                           "tests/ccwrap.sh", "tests/ccwrap_selftest.sh", "ci/apptests_cache.py", ".github/workflows/apptests.yml"]))
     # T264 S3: the optional interpreter's own tests run only when it or they change (lint group rtlchk); no lane or lint leg runs it as a gate
     rtlchk = everything or bool(changed_code(base, head, ["tools/rtl_check.py", "tests/rtl_check"]))
     plan = {
