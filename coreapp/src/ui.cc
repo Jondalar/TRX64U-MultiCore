@@ -371,7 +371,7 @@ static int status_extra(MenuCtl &m)
 static int list_foot(MenuCtl &m) { return 24 + status_extra(m); }     // the status line's single line, and the lines a long note adds above it
 
 // room_have > 0 (T307 D6): the room of rows that stand elsewhere - Home's rows in its session panel - get the same window; first_have >= 0: the window
-// starts from there (Home: the first its tab keeps, MenuCtl::first_hint) and the list path's own state (g_first, a page asked for) is left alone
+// starts from there (Home: home_window, which takes a page asked for on Home itself) and the list path's own g_first is left alone
 static TrxWindow list_window(MenuCtl &m, int *room_out, int room_have = 0, int first_have = -1)
 {
     const TrxTheme &t = trx_theme();
@@ -424,30 +424,53 @@ static void pos_text(char *out, int n, const TrxWindow &w_rows, MenuCtl &m)
     }
 }
 
-// T307 D6: where Home's rows start in its session panel (panel coordinates: below the core chip, the session line and the video and machine lines the core has) and
-// the room they have down to the panel's foot, inside its border (the window counts every row with the 1 px gap under it; the last row needs none, so it may end on the
-// border, as Home's rows did before the window). The one geometry of Home's rows: ui_home lays them there, home_window cuts the window to that room.
+// T307 D6: the one geometry of Home's session panel (panel coordinates), read by ui_home, which lays the lines and the rows, and by home_rows_y, which cuts Home's
+// window to the rows' room: the core chip's line, the session line, the video line, the machine line and where Home's rows start below them. hv: the core reports a
+// video line, hm: a machine line. Alone, the machine line takes the video line's place; under it, it stands 20 px lower (22 on a canvas that is not compact) and the
+// rows 18 (20) px lower than under one line - two distances, the layout Home had before T307.
+struct HomeGeo {
+    int cy, what_y, mode_y, mach_y, rows_y;
+};
+
+static HomeGeo home_geo(bool hv, bool hm)
+{
+    const TrxTheme &t = trx_theme();
+    const bool cp = trx_compact();
+    HomeGeo g;
+    g.cy = trx_panel_top() + (cp ? t.space_sm : t.space_md);
+    g.what_y = g.cy + (cp ? 32 : 36);
+    g.mode_y = g.what_y + (cp ? 26 : 30);
+    g.mach_y = g.mode_y + (hv ? (cp ? 20 : 22) : 0);
+    g.rows_y = g.mode_y + (hv || hm ? (cp ? 24 : 28) : 0) + (hv && hm ? (cp ? 18 : 20) : 0);
+    return g;
+}
+
+// T307 D6: where Home's rows start in its session panel (home_geo) and the room they have down to the panel's foot, inside its border (the window counts every row
+// with the 1 px gap under it; the last row needs none, so it may end on the border, as Home's rows did before the window).
 static int home_rows_y(MenuCtl &m, int *room)
 {
     const TrxTheme &t = trx_theme();
     const int h = trx_content_h() - (t.space_md + 26) - t.space_md;          // the panel under the pane's title line (ui_home)
-    const bool cp = trx_compact();
-    const int cy = trx_panel_top() + (cp ? t.space_sm : t.space_md), d_what = cp ? 32 : 36, d_mode = cp ? 26 : 30, d_rows = cp ? 24 : 28;
     char mode[80], mach[96];
     m.video_line(mode, sizeof(mode));
     m.machine_line(mach, sizeof(mach));
-    const bool hv = mode[0] != 0;
-    const int ly = cy + d_what + d_mode + (hv || mach[0] ? d_rows : 0) + (hv && mach[0] ? (cp ? 18 : 20) : 0);
+    const int ly = home_geo(mode[0] != 0, mach[0] != 0).rows_y;
     *room = h - 2 - ly + 1;
     return ly;
 }
 
-// T307 D6: Home's window - list_window over the room Home's rows have (note_first, set_page_rows as every list); the rows' top in *ly, their room in *room.
+// T307 D6: Home's window - list_window over the room Home's rows have (note_first, set_page_rows as every list); the rows' top in *ly, their room in *room. It starts
+// from the first the Home tab keeps (MenuCtl::first_hint), or, once per page_rev(), from the first a page asked for on Home (PAGE UP / PAGE DOWN, T296): the request
+// is spent here and never reaches the next list on another tab (T187 rule 5).
 static TrxWindow home_window(MenuCtl &m, int *ly, int *room)
 {
-    int r;
+    int r, first = m.first_hint();
     *ly = home_rows_y(m, room);
-    return list_window(m, &r, *room > 0 ? *room : 1, m.first_hint());
+    if (m.page_rev() != g_page_seen) {
+        g_page_seen = m.page_rev();
+        first = m.page_first();
+    }
+    return list_window(m, &r, *room > 0 ? *room : 1, first);
 }
 
 // Everything the pane shows except which row is selected: the tab, the window, the status line and the
@@ -949,7 +972,7 @@ static void ui_menu_render_page(MenuCtl &m)
     build_route(m);
 
     if (m.is_home()) {
-        m.note_paged(false);                                        // T296: Home has no list: the bare + and - are the volume there and its foot names no paging
+        m.note_paged(false);                                        // T296, T307 D6: Home's rows have a window, but + and - page nothing there: the bare + and - are the volume on Home and its foot names no paging
     } else if (!screens_wanted(m)) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
         int room0;
         TrxWindow w0 = m.list_view() ? listv_window(m) : list_window(m, &room0);
@@ -1256,25 +1279,24 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
 #endif
     // The session, compactly (Alex 2026-10-29: no picture area while there is no picture-in-picture): the core, what is in it, the video mode.
     // T205: the media slots and configs stand below these lines now; the compact canvas (480p) takes them closer so the last row stays above the button
-    const bool cp = trx_compact();
-    const int cy = iy + (cp ? t.space_sm : t.space_md), d_what = cp ? 32 : 36, d_mode = cp ? 26 : 30;     // the rows' place below these lines: home_rows_y
-    int chx = t.space_lg + trx_chip(left, t.space_lg, cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
-    char hw[4][12];                                  // T170 D9 (Alex 2026-12-06: "write beside the machine which other hardware it is"): the type each emulated drive runs
-    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
-        chx += t.space_sm + trx_chip(left, chx + t.space_sm, cy, hw[i], t.ok);
-    }
-    char what[120];
-    m.session_line(what, sizeof(what));
-    char wfit[120], mfit[120];                       // T209: one line each, cut in the middle to the panel (a label of automatic height wraps over the line below)
-    lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what, trx_fit_mid(what, left_w - 2 * t.space_lg - 4, t.display, wfit, sizeof(wfit)), t.display, t.ink,
-                                   left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     char mode[80];
     m.video_line(mode, sizeof(mode));
     char mach[96];
     m.machine_line(mach, sizeof(mach));                       // T212 D3: what machine this is, from the core's own setting values
     const bool hv = mode[0] != 0;                              // T228 DC11: a core that reports no picture size has no video line; the machine line then takes its place
+    const HomeGeo g = home_geo(hv, mach[0] != 0);              // T307 D6: the lines' places and the rows' (home_rows_y reads the same)
+    int chx = t.space_lg + trx_chip(left, t.space_lg, g.cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
+    char hw[4][12];                                  // T170 D9 (Alex 2026-12-06: "write beside the machine which other hardware it is"): the type each emulated drive runs
+    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
+        chx += t.space_sm + trx_chip(left, chx + t.space_sm, g.cy, hw[i], t.ok);
+    }
+    char what[120];
+    m.session_line(what, sizeof(what));
+    char wfit[120], mfit[120];                       // T209: one line each, cut in the middle to the panel (a label of automatic height wraps over the line below)
+    lv_label_set_long_mode(trx_txt(left, t.space_lg, g.what_y, trx_fit_mid(what, left_w - 2 * t.space_lg - 4, t.display, wfit, sizeof(wfit)), t.display, t.ink,
+                                   left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     if (hv) {
-        lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what + d_mode, trx_fit_mid(mode, left_w - 2 * t.space_lg - 4, t.caption, mfit, sizeof(mfit)), t.caption, t.muted,
+        lv_label_set_long_mode(trx_txt(left, t.space_lg, g.mode_y, trx_fit_mid(mode, left_w - 2 * t.space_lg - 4, t.caption, mfit, sizeof(mfit)), t.caption, t.muted,
                                        left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     }
     int n = m.rows();
@@ -1288,7 +1310,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
     g_homely = ly;
     if (mach[0]) {
         char mfit2[96];
-        lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what + d_mode + (hv ? (cp ? 20 : 22) : 0), trx_fit_mid(mach, left_w - 2 * t.space_lg - 4, t.caption, mfit2, sizeof(mfit2)),
+        lv_label_set_long_mode(trx_txt(left, t.space_lg, g.mach_y, trx_fit_mid(mach, left_w - 2 * t.space_lg - 4, t.caption, mfit2, sizeof(mfit2)),
                                        t.caption, t.muted, left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     }
     for (int i = 0; i < w.count; i++) {
@@ -1306,7 +1328,7 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
             g_homen = i + 1;
         }
     }
-    if (ly + t.space_sm <= h - 28) {                // the button stands under the rows where they leave it room; a core with many rows (A1200 at 480p: ten) keeps
+    if (ly + t.space_sm <= h - 28) {                // the button stands under the rows where they leave it room; a core with many rows (A1200 at 480p: 11) keeps
         trx_button(left, t.space_md, h - 28, 0, "F3  Library", false);       // the rows, and the rail names F3 LIBRARY as well
     }
     if (w.count < n) {                              // the window's position, where a list shows it: right of the title, which rows are shown and how many lie above and below

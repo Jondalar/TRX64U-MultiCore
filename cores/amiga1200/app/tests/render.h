@@ -250,7 +250,7 @@ static void t307_load_config(const char *out)
             if (row < 0) {
                 continue;
             }
-            {   // what Home's panel holds below its session lines: the rows a pick drawn there showed before T307 (ui_home lays every row, no window)
+            {   // what Home's panel holds below its session lines: the rows a pick drawn there showed before T307 (Home opens on its first row, so its window starts at row 0 and the label's row counts back to it)
                 lv_obj_t *lb = find_label(lv_screen_active(), "Load config...");
                 if (lb) {
                     lv_area_t ra, pa;
@@ -354,6 +354,7 @@ static void render_core_late(const char *out)                       // after the
 {
     ux_longname();
     CHECK(hw_cut >= 1);                                             // T307 D6: the shared Home walk (home_rules) cut the A1200's 11 Home rows on its 400-line fixture: the window moved
+    CHECK(hw_paged >= 1 && hw_kept >= 1);                           // T307 review: there PAGE DOWN paged Home's window, and a list of another tab kept its own window after
     t307_load_config(out);                                          // T307: the Load config pick of Home in every HDMI mode (R1, + and -)
     ux_wifi(out, &amiga1200_desc, "a1200");
     mock_shots(out, a1200_mock, 1);                                 // T228: its area shots, last, so every check above runs as before

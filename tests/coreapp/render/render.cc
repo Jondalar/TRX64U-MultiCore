@@ -714,6 +714,69 @@ static UiListProbe home_state(const char *core, const char *cv, Rig &r)
     return p;
 }
 
+// T307 review (coordinator, 2026-12-13): PAGE DOWN on Home moves Home's window to the first row the page asked for (MenuCtl::page_first), and the request is spent on
+// Home: a list on another tab comes back with the window it had (T187 rule 5). That list is set up so a request that leaked into it would show: its window starts at row 0
+// and is shorter than its rows, its selection lies more than TRX_SCROLL_MARGIN rows down, so a window started from the page's row (> 0) would start lower.
+static int hw_paged, hw_kept;
+static void home_page_rules(const char *core, const char *cv, Rig &r, int harea, int htab)
+{
+    static const int AK[8] = { KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8 };
+    auto to = [&](int key, int area, int tab) {                         // the area's key, then the number keys until the tab is the one asked for
+        r.m->key(key);
+        for (int k = 1; k <= 9 && (r.m->area() != area || r.m->tab() != tab); k++) { r.m->key('0' + k); }
+        return r.m->area() == area && r.m->tab() == tab;
+    };
+    int lkey = -1, larea = -1, ltab = -1, lsel = -1;
+    bool seen[8][10] = {};
+    for (int ak = 0; ak < 8 && lkey < 0; ak++) {
+        for (int tk = 0; tk <= 9 && lkey < 0; tk++) {
+            r.m->key(AK[ak]);
+            if (tk) { r.m->key('0' + tk); }
+            const int area = r.m->area(), tab = r.m->tab(), n = r.m->rows();
+            if (area < 0 || area > 7 || tab < 0 || tab > 9 || seen[area][tab] || r.m->is_home() || r.m->list_view() || r.m->browsing() || n < 2) { continue; }
+            seen[area][tab] = true;
+            for (int g = 0; g < n + 2; g++) { r.m->key(KEY_UP); }
+            ui_menu_render(*r.m);
+            lv_timer_handler();
+            UiListProbe lp;
+            if (!ui_list_probe(&lp) || lp.first != 0 || lp.nrows >= n) { continue; }
+            for (int g = 0; g < n && lp.first == 0 && lp.sel - TRX_SCROLL_MARGIN <= 0; g++) {
+                r.m->key(KEY_DOWN);
+                ui_menu_render(*r.m);
+                lv_timer_handler();
+                if (!ui_list_probe(&lp)) { break; }
+            }
+            if (lp.nrows > 0 && lp.first == 0 && lp.sel - TRX_SCROLL_MARGIN > 0) { lkey = AK[ak]; larea = area; ltab = tab; lsel = lp.sel; }
+        }
+    }
+    HWCHECK(to(KEY_F1, harea, htab), "%s %s: F1 and the number keys do not come back to Home (area %d tab %d)", core, cv, harea + 1, htab);
+    UiListProbe p0 = home_state(core, cv, r);
+    const uint32_t rev0 = r.m->page_rev();
+    r.m->key(KEY_PAGEDOWN);
+    UiListProbe p = home_state(core, cv, r);
+    const int asked = r.m->page_first();
+    hw_paged++;
+    HWCHECK(r.m->page_rev() != rev0 && p.first == asked && (p.first > p0.first || p0.first + p0.nrows >= r.m->rows()),
+            "%s %s: PAGE DOWN on Home: the window starts at row %d, the page asked for row %d (rev %u -> %u), it started at row %d", core, cv, p.first, asked, (unsigned)rev0,
+            (unsigned)r.m->page_rev(), p0.first);
+    if (lkey < 0) {
+        printf("T307 HOME PAGE %s %s: PAGE DOWN moved Home's window from row %d to row %d (asked %d); no list of this core is longer than its window to check the request against\n",
+               core, cv, p0.first, p.first, asked);
+        return;
+    }
+    HWCHECK(to(lkey, larea, ltab), "%s %s: the area's key and the number keys do not come back to area %d tab %d", core, cv, larea + 1, ltab);
+    ui_menu_render(*r.m);
+    lv_timer_handler();
+    UiListProbe lp;
+    const bool drawn = ui_list_probe(&lp);
+    hw_kept++;
+    HWCHECK(drawn && lp.first == 0 && lp.sel == lsel, "%s %s: back on area %d tab %d the list's window starts at row %d with row %d selected; it had row 0 and row %d (Home's page asked for row %d)",
+            core, cv, larea + 1, ltab, lp.first, lp.sel, lsel, asked);
+    printf("T307 HOME PAGE %s %s: PAGE DOWN moved Home's window from row %d to row %d (asked %d); back on area %d tab %d the list's window starts at row %d with row %d selected, as it "
+           "had (a leaked request would start it at row %d)\n", core, cv, p0.first, p.first, asked, larea + 1, ltab, lp.first, lp.sel,
+           lsel - TRX_SCROLL_MARGIN < asked ? lsel - TRX_SCROLL_MARGIN : asked);
+}
+
 static void home_rules(const char *out)
 {
     static const struct { const char *name; int fw, fh; } cvs[] = { { "480p", 640, 480 }, { "720p", 1280, 720 }, { "1080p", 1920, 1080 }, { "400-fixture", 640, 400 } };
@@ -743,6 +806,7 @@ static void home_rules(const char *out)
                 continue;
             }
             has_home = true;
+            const int harea = r.m->area(), htab = r.m->tab();
             const int n = r.m->rows();
             std::vector<char> visited(n > 0 ? n : 1, 0);
             UiListProbe p = home_state(src->cor_name, cv.name, r);
@@ -778,11 +842,15 @@ static void home_rules(const char *out)
             HWCHECK(n < 1 || (r.m->selected() == f0 && p.first <= f0), "%s %s: UP ends on row %d with the window from row %d, the first row that takes the focus is %d",
                     src->cor_name, cv.name, r.m->selected(), p.first, f0);
             HWCHECK(v == n - nh, "%s %s: the walk reached %d of %d rows (%d headings)", src->cor_name, cv.name, v, n - nh, nh);
+            if (p.nrows < n) {                                                     // a window shorter than Home's rows: PAGE DOWN pages it, and the request ends there
+                home_page_rules(src->cor_name, cv.name, r, harea, htab);
+            }
         }
         hw_cores += has_home;
     }
     ui_set_canvas(960, 540);
-    printf("T307 Home window: %d cores with Home, %d states, %d windows shorter than Home's rows, %d failed\n", hw_cores, hw_states, hw_cut, hw_fails);
+    printf("T307 Home window: %d cores with Home, %d states, %d windows shorter than Home's rows, %d paged on Home, %d lists that kept their window after, %d failed\n",
+           hw_cores, hw_states, hw_cut, hw_paged, hw_kept, hw_fails);
     CHECK(hw_cores >= 1 && hw_states > 0);
 }
 

@@ -160,23 +160,32 @@ coordinator's RISC-V build. The menu simulator cannot show this page: its rig se
   2 and 4 say 64; T198 D11 points here.
 - **RAM of D5** (sizes from the native compiler, the same layout on RV32: no pointer in either struct): a `ConfigList` grows from 552 to 2,184 bytes (+1,632);
   `CmEntry` is 72 bytes.
-  - Core app: `.bss` +1,632 (`s_cache`, `mediamounts.cc`); heap +1,584 per `MenuCtl` (`sets_` 16 x 33 -> 64 x 33 bytes: the core's menu, `run.cc:735`, and one more
-    while an application's screens are open, `apphost.cc:318`); stack +1,632 during a save (`config_save`'s `ConfigList`, on the "Core ops" task of
-    6 x 1,600 words = 38,400 bytes); the listing buffer stays 128 entries. Static growth 1,632 bytes, peak heap 3,168.
+  - Core app: `.bss` +1,632 (`s_cache`, `mediamounts.cc`) and +2,184 for `config_save`'s `ConfigList`, static since the review (below; before D5 it took 552 bytes
+    of stack); heap +1,584 per `MenuCtl` (`sets_` 16 x 33 -> 64 x 33 bytes: the core's menu, `run.cc:735`, and one more while an application's screens are open,
+    `apphost.cc:318`); a save's stack ("Core ops" task, 6 x 1,600 words = 38,400 bytes, its peak not measured) holds no `ConfigList` any more, 552 bytes less
+    than before D5; the listing buffer stays 128 entries (static, `list_dir`). Static growth 3,816 bytes, peak heap 3,168.
   - Host: `.bss` +12,768: five `ConfigList`s (`g_ov.l` and the static lists of `hc_cfgov_count`, `hc_cfgov_recount_step`, `hc_cfgov_exists`, `hc_cfgov_cycle`)
-    +8,160, `g_ents` 64 -> 128 entries +4,608.
-  - Not measured on the RISC-V images (no RISC-V build on this branch): the packer's region check (`tools/cor_pack.py` `app_heap`: image end + heap + stack reserve
-    within the application region) runs in the coordinator's build.
+    +8,160, `g_ents` 64 -> 128 entries +4,608. Heap peak +4,608: `HostCm::list` (`host/app/lib/hostfs.cc:250`) mallocs `max` x 72 bytes (`HostDirEntry`) for
+    each listing and frees them before it returns; with `CONFIG_DIR_ENTRIES` that is 9,216 bytes.
+  - The packer's region check (`tools/cor_pack.py` `app_heap`: image end + heap + stack reserve within the application region) holds for the core apps only, in
+    the coordinator's build. The host app is not packed: `link_host_app` (`ci/lib.sh:341-348`) checks only that it fits its flash slot (`check_app_size.py`), and
+    `heapcfg_define` (`coreapp/src/heapcfg.c:47-48`) cuts a heap that does not fit to what is left, without a word.
+  - Headroom (measured, coordinator, 2026-12-13, review): the host's heap word is 0x7A0000 = 7,995,392 bytes; its image ends at `_end` 0x451e78; from the
+    16-aligned end to 0xE70000 (the application region's end less the stack reserve, `heapcfg.c`) are 10,609,024 bytes, so 2,613,632 bytes are given to
+    nothing, because the heap word caps the heap: that is the room `.bss` can grow into before the host's heap shrinks. D5's +12,768 `.bss` leaves 2,600,864.
+    Core app: the shared `coreapp.elf` heap is one region, 11,054,752 bytes before D5 and 11,053,120 after it; the review's static list takes about 2,184
+    more (computed, not linked: the region starts at the 16-aligned image end). The biggest free block at run time is not measured, on either app.
 - **D6 built** (`coreapp/src/ui.cc` of this branch): `list_window` takes the room of rows that stand elsewhere and a first row (`room_have`, `first_have`,
-  :373-398); `home_rows_y` is the one geometry of Home's rows (where they start below the session lines, their room down to the panel's foot) and `home_window`
-  is `list_window` over that room (:427-451); `ui_home` lays the window's rows and the position right of the title, as a list does (:1245-1327); the cheap path
-  restyles two rows while the selection stays inside the window, the in-place path writes the kept rows again when the window moved (and, as before, when a job's
-  text moved) (:973-1033); `ui_home_probe` is the bench's view of it (:661-707, `ui.h`). Home keeps `note_paged(false)`: the bare + and - stay the volume (T296).
-  `menuctl.cc` is not touched by D5 or D6.
+  :373-398); `home_geo` is the one geometry of Home's session panel (its lines and where the rows start below them), `home_rows_y` the rows' room down to the
+  panel's foot, `home_window` is `list_window` over that room (:427-474); `ui_home` lays the window's rows and the position right of the title, as a list does
+  (:1266-1349); the cheap path restyles two rows while the selection stays inside the window, the in-place path writes the kept rows again when the window moved
+  (and, as before, when a job's text moved) (:996-1056); `ui_home_probe` is the bench's view of it (:684-730, `ui.h`). Home keeps `note_paged(false)`: the bare
+  + and - stay the volume (T296); PAGE UP and PAGE DOWN page Home's window (review, below). `menuctl.cc` is not touched by D5 or D6 (the review fixed one comment).
 - **The room ends at the panel's inner foot; the last row may end on the border.** That is how Home's rows stood before the window (above); a gap above the border
   would have cut the 11th row of the A1200 and the Amiga at 480p, a row that was whole before.
-- **Home's window starts from the first its tab keeps** (`MenuCtl::first_hint`, stored by `note_first` while Home is the page, not while a pick covers it), not
-  from the list path's `g_first`: Home leaves the window state of the lists alone, and after <- from a pick Home comes back with the window it had.
+- **Home's window starts from the first its tab keeps** (`MenuCtl::first_hint`, stored by `note_first` while Home is the page, not while a pick covers it), or
+  from the first a page asked for on Home (review, below), not from the list path's `g_first`: Home leaves the window state of the lists alone, and after <- from
+  a pick Home comes back with the window it had.
 - **Measured with D6:** in 480p, 720p and 1080p every core's Home holds all its rows (`T307 HOME <core> <mode>: n rows, the window draws n (first 0)`; the
   most: the A1200 and the Amiga, 11 rows, room 209 px at 480p = 11 rows exactly; Atari 800 XL 10, Apple IIe 9, PET 8). The window's moves therefore run on a
   fixture canvas of 640 x 400 (not an HDMI mode; the same code, the room from `trx_content_h`): `T307 HOME Amiga 1200 (AGA, 68020) 400-fixture: 11 rows, the
@@ -189,6 +198,28 @@ coordinator's RISC-V build. The menu simulator cannot show this page: its rig se
 - **Review of 2d9948d26, answered:** the A1200's pictures are drawn whole (`lv_obj_invalidate` before `png_out`, as `render.cc` does); with 40 configs S1's
   "above/below" and "+/- PAGE" and S2's pages run (checked, not assumed); S4 checks Home's panel after <-; the ux-review learning and §2 say where review
   pictures come from.
+- **Review of 9c5319849 (D5) and 3d7c10f74 (D6), answered (coordinator, 2026-12-13, review):**
+  - A page asked for on Home (PAGE UP / PAGE DOWN: `menukeytab.cc:95-96`, `MenuCtl::page`, `want_first`) was not taken by Home's window (`list_window` skips
+    `g_page_seen` when it is given a first row), and the unspent request moved the window of the next list on another tab (T187 rule 5). `home_window` now
+    takes it, once per `page_rev()`, as the list path does. Proof in `home_rules` (`home_page_rules`, on the 640 x 400 fixture where Home's window is shorter than
+    its rows): PAGE DOWN on Home starts the window at the row the page asked for; then a list on another tab, set up with its window at row 0 and its selection
+    more than two rows down, comes back with the window it had. The A1200's render build checks that both ran (`render.h`: `hw_paged`, `hw_kept`). Without the fix
+    (one run by hand, not kept) both fail: `PAGE DOWN on Home: the window starts at row 4, the page asked for row 5 (rev 0 -> 1), it started at row 0` and
+    `the list's window starts at row 2 with row 4 selected; it had row 0 and row 4 (Home's page asked for row 5)`.
+    Run (Mac, `RENDER_CORE=all`): `test render_coreapp_amiga1200: PASS 11s`, `coreapp render (amiga1200): 31719 checks, 0 failed`, 21 of 21 builds PASS;
+    the page ran in the 8 builds whose Home window is cut on the fixture (S6). On Port Diagnostics the window already ends at the last row (`from row 1 to row 1
+    (asked 1)`): the page moves the selection to the last row, as `listwin_page` does at an end.
+  - RAM: the host's heap peak, its missing region check and the headroom of both apps (RAM of D5, above).
+  - Stale comments fixed: `ui.cc` (`note_paged` on Home: Home has a window and pages nothing with + and -; the F3 button: the A1200 has 11 rows at 480p),
+    `menuctl.cc` `go` (Home's page never says it pages), the A1200's `render.h` (the label's row counts back to row 0 of Home's window).
+  - Home's geometry is one helper, `home_geo` (`ui.cc`), read by `ui_home` and `home_rows_y`. The two offsets were not one distance: 20 px (22 when not compact) is
+    where the machine line stands under the video line, 18 px (20) how much lower the rows start under two lines than under one; both kept, the same pixels as
+    before. The A1200 at 480p has both lines (rows from panel y 130 = 30 + 32 + 26 + 24 + 18); its 11 rows fill the 209 px room exactly, so rows 2 px lower would
+    cut the 11th.
+  - `config_save`'s `ConfigList` is static, as its `mk` and `mv` already were: `Executor::execute` runs one operation at a time under the core lock (an operation
+    that another operation or a holder of the lock calls runs inline on that task, `Executor::call`), so 2,184 bytes leave the "Core ops" stack. Without an
+    executor (before the start ends, or when its task did not start: `run.cc`) `ops_call` runs the handler on the calling task, the same for `mk`, `mv` and
+    `s_cache`. Run: `test_configs: 264 checks, 0 failed`, `test amiga_configs: PASS 5s` (`CA_GROUP=amiga CA_UNITS=amiga_configs tests/coreapp/run.sh`).
 
 | # | Evidence |
 |---|---|
@@ -197,5 +228,5 @@ coordinator's RISC-V build. The menu simulator cannot show this page: its rig se
 | S3 | same run: `T307 PICK 480p 40 configs: 40 rows, the window draws 17 (canvas 640x480)`, 1080p 19, 576p 20, 800x600 23; the check "window shorter, position says below" holds in all 7 modes |
 | S4 | same run: after <- `!ui_list_probe && ui_home_probe` and the label "Load config..." on the screen, in every run of the case (0 failed) |
 | S5 | open: board session |
-| S6 | every render build (Mac, 2026-12-13, `RENDER_CORE=all`): 21 of 21 `test render_coreapp*: PASS`, 0 FAIL lines; per build `T307 Home window: 1 cores with Home, ... 0 failed`; on the fixture 8 cores' windows were cut and moved (Amiga, A1200, Apple IIe, Atari 800 XL, C264, CPC, Port Diagnostics, PET), e.g. `T307 HOME Atari 800 XL 400-fixture: 10 rows, the window draws 6 (first 4) ... "5-10 of 10 (4 above)"; 5 keys restyled, 4 written in place` |
+| S6 | every render build (Mac, 2026-12-13, `RENDER_CORE=all`): 21 of 21 `test render_coreapp*: PASS`, 0 FAIL lines; per build `T307 Home window: 1 cores with Home, ... 0 failed`; on the fixture 8 cores' windows were cut and moved (Amiga, A1200, Apple IIe, Atari 800 XL, C264, CPC, Port Diagnostics, PET), e.g. `T307 HOME Atari 800 XL 400-fixture: 10 rows, the window draws 6 (first 4) ... "5-10 of 10 (4 above)"; 5 keys restyled, 4 written in place`. After the review (Mac, 2026-12-13, `RENDER_CORE=all`): 21 of 21 PASS, 0 FAIL lines; the 8 builds with a cut window say `1 paged on Home, 1 lists that kept their window after, 0 failed`, e.g. `T307 HOME PAGE Atari 800 XL 400-fixture: PAGE DOWN moved Home's window from row 0 to row 4 (asked 4); back on area 5 tab 0 the list's window starts at row 0 with row 4 selected, as it had (a leaked request would start it at row 2)` |
 | S7 | `amiga_configs` (Mac, `CA_GROUP=amiga CA_UNITS=amiga_configs tests/coreapp/run.sh`): `D11: A core has at most 64 configs - delete one first.`, `S15: 88 files, list of 64, 2 directory reads for 50 state polls and 30 keys`, `test_configs: 264 checks, 0 failed`, `test amiga_configs: PASS 5s`; `test_cfgov` (built with `tests/hostapp/run.sh`'s command line): `test_cfgov: 57 checks, 0 failed` |

@@ -438,7 +438,7 @@ int config_save(CoreCtx *c, const char *name, char *msg, int msglen)
         snprintf(msg, msglen, "This core has no folder of its own (it did not start from a .cor), so it has no configs.");
         return 1;
     }
-    ConfigList l;
+    static ConfigList l;                             // T307 D5: static as mk/mv below, 2,184 bytes off the stack of the "Core ops" task (Executor::execute runs one operation at a time)
     configs_list(c, &l);
     cache_drop();
     int at = configlist_find(&l, name);
