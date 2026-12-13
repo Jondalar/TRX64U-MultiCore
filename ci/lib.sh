@@ -191,7 +191,8 @@ mono_specs() {
 # T302 D2: a core's bitstream key (mono_key, ooc_key and core_key on top of it) takes of the core's descriptor only what its build reads: the files of `sources`
 # (hashed as files), mono_env and delivery (in the key's text), place and route (core_key's impl=, read by ci/keys.sh, ci/bitstream_layers.sh, ci/pack_one.sh). The
 # descriptor files themselves are not hashed (DESC_EXCLUDE: a core's own and one a core's sources reach in another core's folder), so a new version, name, order,
-# experimental or roms line builds nothing. A field the build starts to read goes into the key's text in the same change.
+# experimental or roms line builds nothing. A field the build starts to read goes into the key's text in the same change. Not the reference core (T302 §4):
+# its ooc key is the one it had (ooc_key below), because the host key holds it and the host entry's name is the one the host manifests and the packages keep.
 DESC_EXCLUDE=(':(exclude,glob)cores/*/core.toml' ':(exclude,glob)cores/*/mono/core.toml')
 # desc_build <tree> <core>: the descriptor fields of the build that go into the key's text (T302 D2), on one line
 desc_build() {
@@ -305,14 +306,19 @@ host_key() {
 }
 # ooc_key <part> <core> [layers file]: D4. That core's files, the options that change its
 # netlist (SID, slot, the blocks that live in the core), part and Vivado. No host in it.
-# T302 D2: the descriptor's build fields in the text, its file not hashed (DESC_EXCLUDE above).
+# T302 D2: the descriptor's build fields in the text, its file not hashed (DESC_EXCLUDE above). The reference core keeps its key as it was (T302 §4, §5:
+# coordinator, 2026-12-13, review): its descriptor file hashed, no build fields in the text. host_key holds that key (ref-core=), so with D2 on the reference
+# core the host key would move and the host entry named by the host manifests of the packages (ci/host_dcp.py) would be missing.
 ooc_key() {
-  local lf="${3:-$ROOT/host/layers.txt}" specs l desc
+  local lf="${3:-$ROOT/host/layers.txt}" specs l desc="" excl=()
   specs=(); while IFS= read -r l; do specs+=("$l"); done < <(layer_specs "$lf" "core:$2")
   [ "${#specs[@]}" -gt 0 ] || { echo "ooc_key: $lf has no section core:$2" >&2; return 1; }
-  desc="$(desc_build "$(layer_root "$lf")" "$2")" || { echo "ooc_key: cores/$2: the descriptor cannot be read" >&2; return 1; }
-  KEY_EXTRA="core $2 shared=$(layer_shared_key "$lf") $1 vivado-env:2024.1 sid=${TRX_SID:-} slot=${T16_SLOT:-} $(feat_state reu sampler turbo)drive=${T79_NO_DRIVE:-} $desc" \
-    tree_key "${specs[@]}" "${DESC_EXCLUDE[@]}"
+  if [ "$2" != "$(layer_reference "$lf")" ]; then
+    desc=" $(desc_build "$(layer_root "$lf")" "$2")" || { echo "ooc_key: cores/$2: the descriptor cannot be read" >&2; return 1; }
+    excl=("${DESC_EXCLUDE[@]}")
+  fi
+  KEY_EXTRA="core $2 shared=$(layer_shared_key "$lf") $1 vivado-env:2024.1 sid=${TRX_SID:-} slot=${T16_SLOT:-} $(feat_state reu sampler turbo)drive=${T79_NO_DRIVE:-}$desc" \
+    tree_key "${specs[@]}" ${excl[@]+"${excl[@]}"}
 }
 # core_key <host key> <ooc key>: D5. A core's implementation depends on the host it is routed
 # against and its own synthesis; the implementation knobs are part of it.

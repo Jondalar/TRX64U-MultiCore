@@ -32,8 +32,9 @@ esac
 keys() { "$ROOT/ci/keys.sh"; }
 if [ -n "$old_code" ]; then old_keys() { "$old_code/ci/keys.sh" --data "$ROOT"; }; else old_keys() { CODE_HASH_DOCS=keep keys; }; fi
 
-old=(); while IFS= read -r l; do old+=("$l"); done < <(old_keys)
-new=(); while IFS= read -r l; do new+=("$l"); done < <(keys)
+# each key run is captured first, so a failing one ends this script here (set -e); a process substitution would hide its exit status
+t="$(old_keys)"; old=(); while IFS= read -r l; do if [ -n "$l" ]; then old+=("$l"); fi; done <<< "$t"
+t="$(keys)";     new=(); while IFS= read -r l; do if [ -n "$l" ]; then new+=("$l"); fi; done <<< "$t"
 [ "${#old[@]}" = "${#new[@]}" ] && [ "${#new[@]}" -gt 0 ] || { echo "key_alias: ${#old[@]} old and ${#new[@]} new keys" >&2; exit 1; }
 # both lists are in the order of ci/keys.sh; an entry pairs only with the entry of the same target (its name without the key)
 for i in "${!old[@]}"; do

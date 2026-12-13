@@ -11,7 +11,7 @@
 #     (core.symlinks=false: a symlink is a plain file holding its link text). Its names are those of a plain checkout of HEAD, and no file of the read
 #     tree runs or is written: every script and module the key code could start or import is planted there and leaves a marker when it runs.
 #  8. (T276 P2) the names ci/order.py writes for the dispatcher are what ci/keys.sh prints, and lib.sh named_key gives back the key of each
-#  9. (T302 S1) a core's version and name lines move no bitstream key; mono_env, a field its build reads, moves its key
+#  9. (T302 S1) a core's version and name lines move no bitstream key (nor the host key); mono_env, a field its build reads, moves its key
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
@@ -129,19 +129,21 @@ ran="$(cd "$W" && ls ran.* 2>/dev/null || true)"
 git -C "$W/data" status --porcelain --ignored --untracked-files=all | cmp -s - "$W/data_before.txt" || fail "the key run changed the read tree"
 echo "ok: the key code from its own folder over a checkout it only reads ($(wc -l < "$W/s.txt" | tr -d ' ') names, equal to the plain checkout; nothing of the tree ran)"
 
-# 9 (T302 S1, D2): the first large core and the first DFX core of ci/plan.py lanes, in a checkout of HEAD whose descriptors are changed and staged (a key reads
-# the git index), with this tree's key code over it (CI_DATA_ROOT, as ci/keys.sh --data): their version and name lines keep the mono key and the ooc key; a
-# mono_env line moves the large core's key and leaves the DFX core's
+# 9 (T302 S1, D2): the first large core and the first DFX core (not the reference core) of ci/plan.py lanes, in a checkout of HEAD whose descriptors are changed
+# and staged (a key reads the git index), with this tree's key code over it (CI_DATA_ROOT, as ci/keys.sh --data): their version and name lines keep the mono key,
+# the ooc key and the host key; a mono_env line moves the large core's key and leaves the DFX core's and the host's
 head_checkout "$W/s1" true || fail "checkout of HEAD for T302 S1"
+ref="$(sed -n 's/^reference:[[:space:]]*//p' "$W/s1/host/layers.txt" | head -1)"
 large="$(CI_DATA_ROOT="$W/s1" python3 -I ci/plan.py lanes | sed -n 's/^large://p' | head -1)"
-dfx="$(CI_DATA_ROOT="$W/s1" python3 -I ci/plan.py lanes | sed -n 's/^core://p' | head -1)"
-[ -n "$large" ] && [ -n "$dfx" ] || fail "T302 S1: no large or no DFX core in ci/plan.py lanes"
-s1_keys() (   # "<mono key of $large> <ooc key of $dfx>" over $W/s1
+dfx="$(CI_DATA_ROOT="$W/s1" python3 -I ci/plan.py lanes | sed -n 's/^core://p' | grep -vxF -- "${ref:-}" | head -1 || true)"
+[ -n "$ref" ] && [ -n "$large" ] && [ -n "$dfx" ] || fail "T302 S1: no reference core in host/layers.txt, or no large or no DFX core in ci/plan.py lanes"
+s1_keys() (   # "<mono key of $large> <ooc key of $dfx> <host key>" over $W/s1; set -e is off here (left of || fail), so every key is checked
   export CI_DATA_ROOT="$W/s1"
   source ci/lib.sh
   part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' ci/bitstream.sh)"
-  m="$(mono_key "$part" "$large")"; o="$(ooc_key "$part" "$dfx")"
-  echo "$m $o"
+  m="$(mono_key "$part" "$large")"; o="$(ooc_key "$part" "$dfx")"; h="$(host_key "$part")"
+  [[ $m =~ ^[0-9a-f]{16}$ && $o =~ ^[0-9a-f]{16}$ && $h =~ ^[0-9a-f]{16}$ ]] || { echo "no key: mono '$m' ooc '$o' host '$h'" >&2; exit 1; }
+  echo "$m $o $h"
 )
 s1_edit() {   # s1_edit <descriptor> <field> <new value>: the field's line in the descriptor, staged
   python3 -I - "$W/s1/$1" "$2" "$3" <<'PY' || fail "T302 S1: $1 has no $2 line"
@@ -162,9 +164,11 @@ k0="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys before: $(tail -3 "$W/
 s1_edit "cores/$large/mono/core.toml" version 9.9.9; s1_edit "cores/$large/mono/core.toml" name "T302 test"
 s1_edit "cores/$dfx/core.toml" version 9.9.9; s1_edit "cores/$dfx/core.toml" name "T302 test"
 k1="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys after the version change: $(tail -3 "$W/s1.err")"
-[ "$k1" = "$k0" ] || fail "T302 S1: a version and name change moved a key: $k0 -> $k1 ($large mono, $dfx ooc)"
+[ "$k1" = "$k0" ] || fail "T302 S1: a version and name change moved a key: $k0 -> $k1 ($large mono, $dfx ooc, host)"
 s1_edit "cores/$large/mono/core.toml" mono_env TRX_T302=1
 k2="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys after the mono_env change: $(tail -3 "$W/s1.err")"
-[ "${k2% *}" != "${k1% *}" ] || fail "T302 S1: a mono_env change left the key of $large at ${k1% *}"
-[ "${k2#* }" = "${k1#* }" ] || fail "T302 S1: a mono_env change of $large moved the key of $dfx"
-echo "ok: T302 S1 - version and name lines of $large and $dfx keep their keys ($k0); mono_env of $large moves its key (${k1% *} -> ${k2% *})"
+read -r m1 o1 h1 <<< "$k1"; read -r m2 o2 h2 <<< "$k2"
+[ "$m2" != "$m1" ] || fail "T302 S1: a mono_env change left the key of $large at $m1"
+[ "$o2" = "$o1" ] || fail "T302 S1: a mono_env change of $large moved the key of $dfx"
+[ "$h2" = "$h1" ] || fail "T302 S1: a mono_env change of $large moved the host key"
+echo "ok: T302 S1 - version and name lines of $large and $dfx keep their keys and the host key ($k0); mono_env of $large moves its key ($m1 -> $m2)"
