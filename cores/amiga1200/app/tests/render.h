@@ -177,6 +177,9 @@ static UiListProbe t307_frame(Rig &r, const char *what)
     T307CHECK(p.drawn_h <= p.rows_bottom - p.rows_top, "%s sel %d: the rows drawn take %d px, the room is %d px", what, sel, p.drawn_h, p.rows_bottom - p.rows_top);
     T307CHECK(p.nrows == n || (p.pos[0] && (strstr(p.pos, "above") || strstr(p.pos, "below"))), "%s sel %d: %d of %d rows drawn and the position says \"%s\"", what, sel, p.nrows, n, p.pos);
     T307CHECK(r.m->paged() == (p.nrows < n), "%s sel %d: the foot's paging (%d) does not follow the window (%d of %d rows)", what, sel, (int)r.m->paged(), p.nrows, n);
+    char foot[200];
+    r.m->footer_legend(foot, sizeof(foot));
+    T307CHECK((strstr(foot, "+/- PAGE") != 0) == (p.nrows < n), "%s sel %d: the foot \"%s\" with %d of %d rows drawn", what, sel, foot, p.nrows, n);
     char l[120], v[120];
     bool a;
     r.m->row(sel, l, sizeof(l), v, sizeof(v), &a);
@@ -264,6 +267,9 @@ static void t307_load_config(const char *out)
             T307CHECK(r.m->picking() && n == (cnt < CONFIGS_MAX ? cnt : CONFIGS_MAX), "%s: the pick screen has %d rows", what, n);
             UiListProbe p = t307_frame(r, what);
             printf("T307 PICK %s %d configs: %d rows, the window draws %d (canvas %dx%d)\n", md.name, cnt, n, p.nrows, trx_canvas_w(), trx_canvas_h());
+            if (cnt == 40) {                                                    // T307 D5: 40 configs are longer than the window in every mode, so the scrolling and the paging below really run
+                T307CHECK(p.nrows < n && p.pos[0] && strstr(p.pos, "below"), "%s: 40 configs and the window draws %d of %d rows, position \"%s\"", what, p.nrows, n, p.pos);
+            }
             for (int k = 1; k < n; k++) {                                       // DOWN to the end
                 r.m->key(KEY_DOWN);
                 p = t307_frame(r, what);
@@ -273,6 +279,8 @@ static void t307_load_config(const char *out)
                 char png[512];
                 snprintf(png, sizeof(png), "%s/t307-load-config-%s-%d-end.png", out, md.name, cnt);
                 PxRec::Pl g = r.px.place.empty() ? PxRec::Pl{ 0, 0, 960, 540 } : r.px.place.back();
+                lv_obj_invalidate(lv_screen_active());                          // the whole page into the picture, not only what the last key changed
+                lv_timer_handler();
                 png_out(png, fw, fh, g.x, g.y, g.w, g.h);
             }
             for (int k = 1; k < n; k++) {                                       // UP back
@@ -280,6 +288,7 @@ static void t307_load_config(const char *out)
                 p = t307_frame(r, what);
             }
             T307CHECK(r.m->selected() == 0 && p.first == 0, "%s: UP ends at row %d, window from %d", what, r.m->selected(), p.first);
+            int pages = 0;
             for (int guard = 0; guard < 2 * CONFIGS_MAX; guard++) {             // + pages: the window moves by exactly the rows it draws (clamped to the end), no row skipped
                 const int f0 = p.first, k0 = p.nrows;
                 r.m->key('+');
@@ -289,7 +298,10 @@ static void t307_load_config(const char *out)
                     break;
                 }
                 T307CHECK(p.first == (f0 + k0 < n - k0 ? f0 + k0 : n - k0), "%s: + moved the window from %d to %d (%d rows drawn)", what, f0, p.first, k0);
+                pages++;
             }
+            T307CHECK(r.m->selected() == n - 1 && p.first + p.nrows == n, "%s: + ends at row %d, window %d+%d", what, r.m->selected(), p.first, p.nrows);
+            int back = 0;
             for (int guard = 0; guard < 2 * CONFIGS_MAX; guard++) {             // - pages back
                 const int f0 = p.first, k0 = p.nrows;
                 r.m->key('-');
@@ -299,11 +311,20 @@ static void t307_load_config(const char *out)
                     break;
                 }
                 T307CHECK(p.first == (f0 - k0 > 0 ? f0 - k0 : 0), "%s: - moved the window from %d to %d (%d rows drawn)", what, f0, p.first, k0);
+                back++;
             }
-            r.m->key(KEY_LEFT);                                                 // <- cancels: Home's panel again
+            T307CHECK(r.m->selected() == 0 && p.first == 0, "%s: - ends at row %d, window from %d", what, r.m->selected(), p.first);
+            if (cnt == 40) {
+                T307CHECK(pages > 0 && back > 0, "%s: 40 configs paged %d times forward and %d back", what, pages, back);
+            }
+            printf("T307 PAGE %s %d configs: %d pages forward to the end, %d back to the top\n", md.name, cnt, pages, back);
+            r.m->key(KEY_LEFT);                                                 // <- cancels: Home's panel again (S4)
             ui_menu_render(*r.m);
             lv_timer_handler();
             T307CHECK(!r.m->picking() && r.m->is_home(), "%s: <- did not go back to Home", what);
+            UiListProbe hp;
+            T307CHECK(!ui_list_probe(&hp) && ui_home_probe(&hp), "%s: after <- the page is not Home's panel (a list is drawn, or no Home rows)", what);
+            T307CHECK(find_label(lv_screen_active(), "Load config...") != 0, "%s: after <- the row \"Load config...\" is not on the screen", what);
         }
     }
     ui_set_canvas(960, 540);
@@ -332,6 +353,7 @@ static int render_core_first(const char *out, int, char **)        // before the
 static void render_core_late(const char *out)                       // after the shared pages
 {
     ux_longname();
+    CHECK(hw_cut >= 1);                                             // T307 D6: the shared Home walk (home_rules) cut the A1200's 11 Home rows on its 400-line fixture: the window moved
     t307_load_config(out);                                          // T307: the Load config pick of Home in every HDMI mode (R1, + and -)
     ux_wifi(out, &amiga1200_desc, "a1200");
     mock_shots(out, a1200_mock, 1);                                 // T228: its area shots, last, so every check above runs as before

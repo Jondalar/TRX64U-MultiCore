@@ -673,6 +673,119 @@ static void list_rules(const char *out)
     CHECK(s1legends >= FLOOR.s1legends && s1marked >= FLOOR.s1marked);
 }
 
+// ---- T307 D6: Home's own rows have the window of every list --------------------------------------------------------------------------------------------
+// Per core of this build that has a Home tab, at 480p, 720p and 1080p, with the board's whole chain: DOWN to the last row and UP back. After every key the selected row is one of
+// the rows drawn, whole inside their room in the session panel and inside every box that holds it, the rows drawn fit the room and are the model's rows of the window; a window
+// shorter than the rows says what it hides, right of the title as a list says it; the foot names no paging (the bare + and - are the volume on Home, T296).
+// In those modes every core's Home holds all its rows today (measured 2026-12-13: the A1200's 11 fill 480p exactly), so the walk runs once more on a fixture canvas of 640 x 400,
+// 80 lines shorter than 480p: there a Home of more than six rows is longer than its panel and the window has to move (the A1200's render.h checks that it did).
+static int hw_cores, hw_states, hw_cut, hw_fails;
+#define HWCHECK(c, ...) do { int f0_ = fails; CHECK(c); if (fails > f0_) { hw_fails += fails - f0_; printf("  T307 Home context: " __VA_ARGS__); printf("\n"); } } while (0)
+
+static UiListProbe home_state(const char *core, const char *cv, Rig &r)
+{
+    ui_menu_render(*r.m);
+    lv_timer_handler();
+    UiListProbe p;
+    const bool drawn = ui_home_probe(&p);
+    const int n = r.m->rows(), sel = r.m->selected();
+    HWCHECK(drawn && r.m->is_home(), "%s %s sel %d: Home's rows are not drawn", core, cv, sel);
+    if (!drawn) {
+        return p;
+    }
+    hw_states++;
+    HWCHECK(p.sel == sel && p.sel_seen, "%s %s: selected row %d of %d is not among the %d rows drawn (first %d)", core, cv, sel, n, p.nrows, p.first);
+    HWCHECK(p.sel_y1 >= p.rows_top && p.sel_y2 <= p.rows_bottom, "%s %s: selected row %d at y %d-%d, the rows' room is %d-%d", core, cv, sel, p.sel_y1, p.sel_y2, p.rows_top, p.rows_bottom);
+    HWCHECK(p.sel_boxed, "%s %s: selected row %d (y %d-%d) lies outside a box that holds it", core, cv, sel, p.sel_y1, p.sel_y2);
+    HWCHECK(p.drawn_h <= p.rows_bottom - p.rows_top, "%s %s sel %d: the rows drawn take %d px, the room is %d px", core, cv, sel, p.drawn_h, p.rows_bottom - p.rows_top);
+    for (int i = 0; i < p.nrows && i < UiListProbe::UI_PROBE_ROWS; i++) {
+        char l[120], v[120];
+        bool a;
+        r.m->row(p.first + i, l, sizeof(l), v, sizeof(v), &a);
+        HWCHECK(!strcasecmp(p.lab[i], l), "%s %s sel %d: row %d of the window draws \"%s\", the model's row %d is \"%s\"", core, cv, sel, i, p.lab[i], p.first + i, l);
+    }
+    if (p.nrows < n) {
+        HWCHECK(strstr(p.pos, "above") || strstr(p.pos, "below"), "%s %s sel %d: %d of %d rows drawn and the position says \"%s\"", core, cv, sel, p.nrows, n, p.pos);
+        HWCHECK(p.pos_y2 <= p.rows_top, "%s %s: the position label ends at y %d, the rows start at %d", core, cv, p.pos_y2, p.rows_top);
+    } else {
+        HWCHECK(!p.pos[0], "%s %s: every row drawn and a position label \"%s\"", core, cv, p.pos);
+    }
+    HWCHECK(!r.m->paged(), "%s %s: the foot names paging on Home (the bare + and - are the volume there)", core, cv);
+    return p;
+}
+
+static void home_rules(const char *out)
+{
+    static const struct { const char *name; int fw, fh; } cvs[] = { { "480p", 640, 480 }, { "720p", 1280, 720 }, { "1080p", 1920, 1080 }, { "400-fixture", 640, 400 } };
+    for (const CoreDesc *const *pc = every_core(); *pc; pc++) {
+        const CoreDesc *src = *pc;
+        PictureEnv env = { EDID_ROW_MASK, 0, true, VID_SYS_PAL50 };
+        CoreDesc *d = board_desc(src, &env);
+        char cfg[128];
+        snprintf(cfg, sizeof(cfg), "/usb0/cores/hw_%s.cfg", src->cor_name);
+        Rig r(d, cfg);
+        r.c.started = true;
+        r.c.program_loaded = true;
+        ui_open(d);
+        bool has_home = false;
+        for (const auto &cv : cvs) {
+            TrxCanvas want = trx_canvas_for(cv.fw, cv.fh);
+            ui_set_canvas(want.w, want.h);
+            bool home = false;
+            for (int tk = 0; tk <= 9 && !home; tk++) {
+                r.m->open();
+                ui_menu_forget_rows();
+                r.m->key(KEY_F1);
+                if (tk) { r.m->key('0' + tk); }
+                home = r.m->is_home();
+            }
+            if (!home) {
+                continue;
+            }
+            has_home = true;
+            const int n = r.m->rows();
+            std::vector<char> visited(n > 0 ? n : 1, 0);
+            UiListProbe p = home_state(src->cor_name, cv.name, r);
+            const uint32_t ip0 = ui_inplace_moves(), ch0 = ui_cheap_moves();
+            if (n > 0) { visited[r.m->selected()] = 1; }
+            for (int g = 0; g < n + 4; g++) {                                      // DOWN to the last row ...
+                r.m->key(KEY_DOWN);
+                p = home_state(src->cor_name, cv.name, r);
+                if (n > 0) { visited[r.m->selected()] = 1; }
+            }
+            hw_cut += p.nrows < n;
+            printf("T307 HOME %s %s: %d rows, the window draws %d (first %d), room %d px, last selected %d, position \"%s\"; %u keys restyled, %u written in place\n", src->cor_name,
+                   cv.name, n, p.nrows, p.first, p.rows_bottom - p.rows_top, r.m->selected(), p.pos, (unsigned)(ui_cheap_moves() - ch0), (unsigned)(ui_inplace_moves() - ip0));
+            if (p.nrows < n) {                                                     // the window moved: the kept rows were written again, the panel was not built per key
+                HWCHECK(ui_inplace_moves() > ip0, "%s %s: the window moved and no key was served in place", src->cor_name, cv.name);
+            }
+            {
+                char fn[512], nm[64];
+                snprintf(nm, sizeof(nm), "%s", src->cor_name);
+                for (char *q = nm; *q; q++) { if (!isalnum((unsigned char)*q)) { *q = '_'; } }
+                snprintf(fn, sizeof(fn), "%s/t307-home-%s-%s-end.png", out, nm, cv.name);
+                lv_obj_invalidate(lv_screen_active());                             // the whole page into the picture, not only what the last key changed
+                lv_timer_handler();
+                if (want.w == 960) { png(fn, 2); } else { png_out(fn, want.w, want.h, 0, 0, want.w, want.h); }
+            }
+            for (int g = 0; g < n + 4; g++) {                                      // ... and UP back
+                r.m->key(KEY_UP);
+                p = home_state(src->cor_name, cv.name, r);
+                if (n > 0) { visited[r.m->selected()] = 1; }
+            }
+            int v = 0, nh = 0, f0 = -1;
+            for (int i = 0; i < n; i++) { v += visited[i]; if (r.m->heading(i)) { nh++; } else if (f0 < 0) { f0 = i; } }
+            HWCHECK(n < 1 || (r.m->selected() == f0 && p.first <= f0), "%s %s: UP ends on row %d with the window from row %d, the first row that takes the focus is %d",
+                    src->cor_name, cv.name, r.m->selected(), p.first, f0);
+            HWCHECK(v == n - nh, "%s %s: the walk reached %d of %d rows (%d headings)", src->cor_name, cv.name, v, n - nh, nh);
+        }
+        hw_cores += has_home;
+    }
+    ui_set_canvas(960, 540);
+    printf("T307 Home window: %d cores with Home, %d states, %d windows shorter than Home's rows, %d failed\n", hw_cores, hw_states, hw_cut, hw_fails);
+    CHECK(hw_cores >= 1 && hw_states > 0);
+}
+
 // ---- T187 D2, S3, S4, P4b: the page, the places, the focus of F8, the value's line -----------------------------------------------------------
 // Per core, with the board's whole chain: (D2) a core with a hotkey map lists ONE row "Hotkeys >" in F5 / Input and none of the seven items; RETURN opens the
 // page with the modifier and the six keys, ESC comes back to the same tab with the same selection and first row. (S3) every generic row (the routing
@@ -1880,6 +1993,7 @@ int main(int argc, char **argv)
     RENDER_CORE_CANVAS();
 #endif
     list_rules(out);
+    home_rules(out);                                                // T307 D6
     ux_rules();
     ux_chrome();
     hotkey_learn(out);
