@@ -27,6 +27,9 @@ To be written with Alex (the trigger, the version rule, who consumes which relea
 ## §3 Decisions
 
 - **D1 (Alex, 2026-12-13):** the SDK gets a pipeline of its own, decoupled from the general release.
+- **D2 (Alex, 2026-12-13, "A"):** an SDK release is made only by a raise of the SDK version: the commit that raises it publishes `sdk-<version>` once. Every
+  other change of the SDK is built and tested, not published. One release per version (0.6.3 had twelve pre-releases), independent of the package release; the
+  example's sdk.pin names that release (T279.1 D19).
 
 ## §4 Out
 
