@@ -903,7 +903,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 const char *hc_set_name(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off" };
     return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", id[kind]) : "";
 }
 
@@ -924,6 +924,8 @@ int hc_set_kinds(int *k)
     k[n++] = SK_CORES;
     k[n++] = SK_SETUP;                           // T294 D6
     k[n++] = SK_REPORT;
+    k[n++] = SK_POWER_CYCLE;                     // T305 D1: the last two rows of the page
+    k[n++] = SK_POWER_OFF;
     return n;
 }
 
@@ -1016,6 +1018,14 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
         help = "RETURN writes report/<date-time>.txt on the SD card, else on a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
         break;
+    case SK_POWER_CYCLE:
+        name = hc_set_name(SK_POWER_CYCLE);
+        help = "RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.";
+        break;
+    case SK_POWER_OFF:
+        name = hc_set_name(SK_POWER_OFF);
+        help = "RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.";
+        break;
     }
 }
 
@@ -1031,7 +1041,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

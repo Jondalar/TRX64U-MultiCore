@@ -132,7 +132,7 @@ int hc_ui_ctx(void)
     case HCV_MENU: return HCX_MENU;
     case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
-    case HCV_SET: return v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
+    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
     case HCV_NET: return HCX_NET;
     case HCV_COLORS: return HCX_COLORS;
     }
@@ -146,7 +146,7 @@ unsigned hc_ui_fingerprint(void)
     return (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -331,6 +331,18 @@ void hc_ui_settings_change(int kind, int dir)
             hc_wiz_open();                                  // T294 D6: F8 > Setup starts the wizard at any time; the first-start mark is not touched
         }
         break;
+    case SK_POWER_CYCLE:
+    case SK_POWER_OFF:
+        if (dir > 0) {                                  // T305 D2: RETURN / RIGHT asks first; nothing runs before the answer
+            const bool off = kind == SK_POWER_OFF;
+            const char *q = off ? "Power off? RETURN = yes, ESC = no" : "Power cycle? RETURN = yes, ESC = no";
+            hc_nav_rw().pw_ask = off ? 2 : 1;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
             char nm[40], why[64];
@@ -352,7 +364,37 @@ void hc_ui_settings_change(int kind, int dir)
     }
 }
 
+// T305: the question of Power cycle / Power off ends without an answer (the screen leaves the page): no note, nothing runs
+void hc_ui_power_ask_end(void)
+{
+    if (hc_nav().pw_ask) {
+        hc_nav_rw().pw_ask = 0;
+        if (g_env.ask) {
+            g_env.ask(g_env.ctx, "", 0, 0);
+        }
+    }
+}
+
 namespace {
+
+// T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
+void power_answer(int act)
+{
+    const bool off = hc_nav().pw_ask == 2;
+    hc_ui_power_ask_end();
+    if (act != HCA_SET_POWER_YES) {
+        hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    const char *why = "no control module on this screen";
+    if (g_env.power && g_env.power(g_env.ctx, off, &why)) {
+        hc_ui_note(off ? "Power off requested" : "Power cycle requested", HCT_OK);
+    } else {
+        char m[120];
+        snprintf(m, sizeof(m), "%s failed: %s", off ? "Power off" : "Power cycle", why);
+        hc_ui_note(m, HCT_BAD);
+    }
+}
 
 void settings_key(int act, int rawk)
 {
@@ -960,6 +1002,7 @@ void hc_ui_input(int k, HcUiResult *res)
     // The way back from a black screen: V opens the Picture page from any view (hc_ui_picture_step); RETURN or SPACE on a mode applies it and asks "Keep this picture?" (T105, T187 D5).
     case HCA_PICTURE_STEP:
         hc_arm_take_wifi();                 // this key returns before the WiFi page's keys: it ends the F arm like any other key (the arm's token ends in HcKeyArm)
+        hc_ui_power_ask_end();              // T305: V leaves the question of Power cycle / Power off unanswered: nothing runs
         hc_ui_picture_step();
         res->redraw = true;
         return;
@@ -1117,6 +1160,10 @@ void hc_ui_input(int k, HcUiResult *res)
         } else if (act == HCA_ENTRY_RENAME && v.sel < cfg().n) {
             g_env.flow(g_env.ctx, HUF_RENAME, "", v.sel);
         }
+        break;
+    case HCX_SET_ASK:
+        power_answer(act);
+        g_changed = true;
         break;
     case HCX_SET:
     case HCX_WIFI:

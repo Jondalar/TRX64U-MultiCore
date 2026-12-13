@@ -655,6 +655,17 @@ bool esp_power_cycle(const char **why)
     }
     return true;
 }
+// T305: the power off through the same module; counted apart from the power cycle
+static int g_esp_off_calls;
+bool esp_power_off(const char **why)
+{
+    g_esp_off_calls++;
+    if (!g_esp_ok) {
+        *why = "the ESP32 control module did not answer";
+        return false;
+    }
+    return true;
+}
 // T271 D2: the version the ESP32 module reports; a scenario sets what it answers
 static bool g_esp_ver_ok = true;
 static uint16_t g_esp_ver_major = 1, g_esp_ver_minor = 14;

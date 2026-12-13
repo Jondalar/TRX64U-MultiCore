@@ -1530,7 +1530,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1612,6 +1612,44 @@ static void scenarios_t139(const char *out)
         FILE *rf = fopen(rp, "wb");
         if (rf) { fwrite(g_rep_text.data(), 1, g_rep_text.size(), rf); fclose(rf); }
         printf("T162: the report the menu wrote (%d bytes) is in %s\n", (int)g_rep_text.size(), rp);
+    }
+    // ---- T305 S2, S5: F8 ends in Power cycle and Power off; RETURN asks, a second RETURN runs it once, every other key runs nothing
+    {
+        hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+        hostui_test_key(KEY_F8);
+        hostui_test_settings(se, sizeof(se));
+        CHECK((strstr(se, "|Bug report=") && strstr(se, "|Power cycle=|Power off=|") && !strcmp(strstr(se, "Power off=|"), "Power off=|")) || (printf("settings: %s\n", se), false));    // S2: the last two rows, in this order
+        g_esp_ok = true; g_esp_calls = 0; g_esp_off_calls = 0;
+        auto power_row = [](const char *nm) { for (int u = 0; u < 16; u++) hostui_test_key(KEY_UP); set_pick(nm); };      // UP does not wrap: from the top down to the row
+        power_row("Power cycle");
+        hostui_test_key(KEY_RETURN);
+        CHECK(has("Power cycle? RETURN = yes, ESC = no") && g_esp_calls == 0 && g_esp_off_calls == 0);   // the question, nothing run yet
+        hostui_test_key(KEY_RETURN);
+        CHECK(g_esp_calls == 1 && g_esp_off_calls == 0 && has("Power cycle requested") && !has("Power cycle? RETURN"));
+        power_row("Power off");
+        hostui_test_key(KEY_RETURN);
+        CHECK(has("Power off? RETURN = yes, ESC = no") && g_esp_calls == 1 && g_esp_off_calls == 0);
+        hostui_test_key(KEY_RETURN);
+        CHECK(g_esp_calls == 1 && g_esp_off_calls == 1 && has("Power off requested"));
+        const int keys[] = { KEY_ESCAPE, KEY_LEFT, 'x' };                    // S5: ESC, LEFT and a letter end the question and run nothing
+        for (int r = 0; r < 2; r++) {
+            for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+                power_row(r ? "Power off" : "Power cycle");
+                int c0 = g_esp_calls, o0 = g_esp_off_calls;
+                hostui_test_key(KEY_RETURN);
+                CHECK(has(r ? "Power off? RETURN = yes, ESC = no" : "Power cycle? RETURN = yes, ESC = no"));
+                hostui_test_key(keys[i]);
+                CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, ESC = no"));
+                hostui_test_settings(se, sizeof(se));
+                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row
+            }
+        }
+        g_esp_ok = false;                                                  // a refusal says why
+        power_row("Power cycle");
+        hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        CHECK(has("Power cycle failed: the ESP32 control module did not answer"));
+        g_esp_ok = true;
+        printf("T305 host: power rows checked, fails so far %d\n", fails);
     }
     // the screens: the rename field, the target pick
     hostui_test_init(cfg3);
@@ -3067,7 +3105,7 @@ static std::vector<uint8_t> slurp(const std::string &path)
 static bool set_pick(const char *name)
 {
     char buf[1024];
-    for (int guard = 0; guard < 14; guard++) {
+    for (int guard = 0; guard < 16; guard++) {
         hostui_test_settings(buf, sizeof(buf));
         int sel = 0;
         sscanf(buf, "sel=%d|", &sel);
@@ -3855,7 +3893,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -3954,14 +3992,14 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4); page("settings");
-        {   // S9 (R1, R2): the page's list (12 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        {   // S9 (R1, R2): the page's list (14 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program, T305: Power cycle, Power off); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             hostui_test_key(KEY_RETURN);                                  // Boot behaviour Last: its note is up
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
             MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
-            MCHECK(nrows == 12);
+            MCHECK(nrows == 14);
             for (int i = 0; i < nrows; i++) {
                 int hx1, hy1, hx2, hy2;
                 MCHECK(hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hy1 > last_y2 && hy2 <= py2);       // the info text under the last row, inside the page
