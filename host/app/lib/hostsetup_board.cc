@@ -10,8 +10,8 @@
 #define CFG_SETUP_WIZARD 0x01
 
 // T294 D20: the occasion whose wizard is pending. none (the default, also a host.cfg without [Setup]: an update from 0.3.1) - nothing is due; new - written by
-// the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: nothing in 0.3.2 sets it and no flow
-// plays it, so it counts as none and is left as it is (who sets it and the update flow: T299, for 0.3.3). F8 > Setup neither reads nor writes it.
+// the boot that makes host.cfg, whatever kind of boot it is: the setup wizard is due; update - the occasion of an update: the update flow is due (T299 S2; who
+// writes it: T299 Q11). F8 > Setup neither reads nor writes it.
 enum { WIZ_NONE = 0, WIZ_NEW, WIZ_UPDATE };
 static const char *wizard_items[] = { "none", "new", "update" };
 
@@ -31,8 +31,13 @@ public:
         cfg = ConfigManager :: getConfigManager()->register_store(0x48535402, "Setup", setup_config, this);
         cfg->set_effectuated();
     }
-    // D20: the file says new; an unreadable host.cfg: nothing can be trusted or written, no wizard
-    bool due() { return cfg && hostcfg_available() && cfg->get_value(CFG_SETUP_WIZARD) == WIZ_NEW; }
+    // D20: the file says new (T299 S2: or update); an unreadable host.cfg: nothing can be trusted or written, no wizard
+    int occasion()
+    {
+        int v = cfg && hostcfg_available() ? cfg->get_value(CFG_SETUP_WIZARD) : WIZ_NONE;
+        return v == WIZ_NEW ? 1 : v == WIZ_UPDATE ? 2 : 0;                   // tour.h TO_NEW, TO_UPDATE
+    }
+    bool due() { return occasion() != 0; }
     bool mark()
     {
         if (!cfg) {
@@ -51,6 +56,7 @@ static HostSetupConfig hostSetupConfig;
 InitFunction init_hostsetupcfg("Host setup state", [](void *, void *) { hostSetupConfig.init(); }, NULL, NULL, 21);
 
 bool hs_wizard_due(void) { return hostSetupConfig.due(); }
+int hs_wizard_occasion(void) { return hostSetupConfig.occasion(); }
 bool hs_wizard_mark(void) { return hostSetupConfig.mark(); }
 
 // T297 D16: [Start] Core program (hostsetup.h hs_app_flash): "SD card" (the default, also a host.cfg without [Start]) or "Flash".

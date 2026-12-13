@@ -246,7 +246,7 @@ int main()
         drop_host_stores(cm);
         printf("T294 D9 [Setup]: an update (host.cfg of 0.3.1, no [Setup]): not due\n");
     }
-    // T294 D20: Wizard=update (T299 sets it, from 0.3.3): nothing is shown in 0.3.2 and the value is kept
+    // T299 S2: Wizard=update is the update flow's occasion: due, asking writes nothing, the mark makes it none, the next start has nothing due
     {
         ConfigManager *cm = ConfigManager::getConfigManager();
         set_file("[Video]\nSystem=PAL 50 Hz\n\n[Setup]\nWizard=update\n");
@@ -254,10 +254,12 @@ int main()
         hostcfg_install(&memio);
         int w0 = fwrites;
         InitFunction::executeAll();
-        CHECK(!hs_wizard_due());
+        CHECK(hs_wizard_due() && hs_wizard_occasion() == 2);
         CHECK(fwrites == w0 && has("Wizard=update"));
+        CHECK(hs_wizard_mark());
+        CHECK(!hs_wizard_due() && hs_wizard_occasion() == 0 && has("Wizard=none"));
         drop_host_stores(cm);
-        printf("T294 D20 [Setup]: Wizard=update: not due, kept\n");
+        printf("T299 S2 [Setup]: Wizard=update: due (the update occasion), marked none, not due at the next start\n");
     }
     // review S1: a new installation whose host.cfg cannot be written: the mark does not land and says so (direct_phase then takes no first start), and the next
     // start is "new" again with no mark either - so the mark's answer, not the file, keeps the auto core starting

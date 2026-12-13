@@ -147,6 +147,7 @@ enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPOR
 #define HC_SET_SLOTS SK_COUNT
 int hc_set_kinds(int *k);                         // the kinds on the page now, in order
 const char *hc_set_name(int kind);                // the label of a row (the declaration's)
+const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash
 // lock asks the chip, so the screen asks for it only for the selected row.
 void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&help, bool with_help);

@@ -489,7 +489,9 @@ std::string g_rig_host_system = "PAL 50 Hz";
 bool g_rig_app_flash;                                    // T297 D16: [Start] Core program, "SD card" (false) as host.cfg's default
 bool hs_app_flash(void) { return g_rig_app_flash; }
 bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
+int g_rig_setup_occ = 1;                                 // T299: the occasion --first-start names (1 new, 2 update: tour.h TO_*)
 bool hs_wizard_due(void) { return g_rig_setup_due; }
+int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }
 bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {

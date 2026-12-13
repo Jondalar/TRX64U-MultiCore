@@ -1,0 +1,30 @@
+# The flow of the first start after an update of the host (T299 P2): what relates to the update. Compiled into the host application as
+# wizardFlow.toml is (tools/gen_wizflow.py); a copy in /Flash/trx/updateFlow.toml replaces it. The keys are those of wizardFlow.toml.
+
+occasion = ["update"]
+
+[[step]]
+type = "info"
+title = "What is new"
+text = [
+  "The host was updated. This page and the next show what changes for you.",
+  "",
+  "System in F8 is the default System Mode of every core that has no value of its own:",
+  "a host set to NTSC 60 Hz makes the C128 and the C64 with SuperCPU NTSC machines.",
+  "F8 > Setup now shows the real menu: the core folders, the ROMs and the boot menu.",
+]
+
+[[step]]
+type = "roms"
+title = "ROMs"
+text = [
+  "A core that came with this update may need a ROM file. Red: the number of missing files.",
+  "Copy a missing file to the folder below, by any of its names.",
+]
+
+[[step]]
+type = "info"
+title = "Done"
+text = [
+  "The update is done. What this run changed:",
+]

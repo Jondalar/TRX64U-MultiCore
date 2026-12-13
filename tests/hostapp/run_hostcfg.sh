@@ -54,6 +54,5 @@ hc_mutant s1_write_fail_lands "$HC" 'perl:s/(write failed\\n"\);\n\s*)return fal
 hc_mutant d20_update_due "$ROOT/host/app/lib/hostsetup_board.cc" 's/setup_config\[0\].def = hostcfg_available() \&\& hostcfg_is_new() ? WIZ_NEW : WIZ_NONE;/setup_config[0].def = WIZ_NEW;/'
 # T294 D20: the new file is not marked new -> the first start of a new installation (and the boot after a recovery start that made the file) shows nothing
 hc_mutant d20_new_not_written "$ROOT/host/app/lib/hostsetup_board.cc" 's/setup_config\[0\].def = hostcfg_available() \&\& hostcfg_is_new() ? WIZ_NEW : WIZ_NONE;/setup_config[0].def = WIZ_NONE;/'
-# T294 D20: update counts as due -> Wizard=update (T299's, from 0.3.3) shows the setup wizard in 0.3.2
-hc_mutant d20_update_shown "$ROOT/host/app/lib/hostsetup_board.cc" 's/cfg->get_value(CFG_SETUP_WIZARD) == WIZ_NEW;/cfg->get_value(CFG_SETUP_WIZARD) != WIZ_NONE;/'
+# (T294's control d20_update_shown is gone: T299 S2 makes Wizard=update due)
 echo "run_hostcfg: ok"

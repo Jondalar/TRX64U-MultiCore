@@ -1,0 +1,127 @@
+// T299: the player's pure parts (coreapp/src/tour.cc) - the reader with an app's types and names (S4, S5, S13), the occasions (S1), the anchor grammar (S28),
+// a key in a coach step (S16, S17), where the mark and the panel go (S10, S11) over the rectangles of the host's three output modes. Happy path (coordinator
+// brief 2026-12-12). Run by both unit runners (tests/hostapp/run.sh, tests/coreapp/run.sh): the host and the core app link the same module (S4).
+#include "tour.h"
+#include <stdio.h>
+#include <string.h>
+#include <string>
+
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+
+// a core app's names: its node ids as `item:` anchors, its intents (two fake ones), no goto
+static bool core_intent(const char *n, char *why, int wl)
+{
+    if (!strcmp(n, "menu.up") || !strcmp(n, "menu.down") || !strcmp(n, "menu.open")) return true;
+    snprintf(why, wl, "is not an intent of the core");
+    return false;
+}
+static bool core_go(const char *, char *why, int wl) { snprintf(why, wl, "is not a view of the core"); return false; }
+static bool core_anchor(const char *kind, const char *name, char *why, int wl)
+{
+    if ((!strcmp(kind, "item") || !strcmp(kind, "tab")) && name[0]) return true;      // the names are the core's data (D24)
+    snprintf(why, wl, "is not an anchor of the core");
+    return false;
+}
+static const TourApp CORE = { TOUR_TYPES_CORE, "info, mark, do", core_intent, core_go, core_anchor };
+static const TourApp HOSTLIKE = { TOUR_TYPES_HOST, "info, picture, folders, roms, tour, mark, do", 0, 0, 0 };
+
+int main()
+{
+    static TourFlow f;
+    char why[160];
+    {   // S5: one set of types; the core app plays info, mark and do
+        CHECK(!strcmp(tour_type_name(TT_INFO), "info") && !strcmp(tour_type_name(TT_DO), "do") && tour_is_coach(TT_MARK) && !tour_is_coach(TT_ROMS));
+        const char *t = "[[step]]\ntype = \"roms\"\ntitle = \"R\"\n";
+        CHECK(tour_parse(t, (int)strlen(t), HOSTLIKE, &f, why, sizeof(why)) && f.n == 1 && f.step[0].type == TT_ROMS);
+        CHECK(!tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)) && !strcmp(why, "line 2: type \"roms\" is not a step here (info, mark, do)"));
+        printf("S5: the core app refuses: %s\n", why);
+    }
+    {   // S4, D12, D13: a core's tour file: its title, steps of the same keys, item: anchors of its node ids
+        const char *t = "# a core's tour\ntitle = \"Demo menu\"\n[[step]]\ntype = \"mark\"\nanchor = \"item:video.system\"\ntext = [\"System Mode is here.\"]\n"
+                        "[[step]]\ntype = \"do\"\nanchor = \"tab:drives\"\nwait = [\"menu.open\"]\nallow = [\"menu.up\", \"menu.down\"]\ntext = [\"Open it.\"]\n";
+        CHECK(tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)) && f.n == 2 && !strcmp(f.title, "Demo menu") && f.nwarn == 0);
+        CHECK(f.n == 2 && !strcmp(f.step[0].title, "Demo menu") && !strcmp(f.step[0].anchor, "item:video.system") && f.step[0].line == 3);
+        CHECK(f.n == 2 && f.step[1].type == TT_DO && f.step[1].nwait == 1 && f.step[1].nallow == 2 && !strcmp(f.step[1].anchor, "tab:drives"));
+        CHECK(f.occ == TO_DEFAULT);
+        printf("S4: a core's tour \"%s\": %d steps, anchors %s and %s\n", f.title, f.n, f.step[0].anchor, f.step[1].anchor);
+    }
+    {   // S1: occasions
+        const char *t = "occasion = [\"update\", \"hand\"]\n[[step]]\ntype = \"info\"\ntitle = \"U\"\n";
+        CHECK(tour_parse(t, (int)strlen(t), HOSTLIKE, &f, why, sizeof(why)) && f.occ == (TO_UPDATE | TO_HAND));
+        t = "occasion = \"new\"\n[[step]]\ntype = \"info\"\ntitle = \"N\"\n";
+        CHECK(tour_parse(t, (int)strlen(t), HOSTLIKE, &f, why, sizeof(why)) && f.occ == TO_NEW);
+        t = "occasion = \"boot\"\n[[step]]\ntype = \"info\"\ntitle = \"N\"\n";
+        CHECK(!tour_parse(t, (int)strlen(t), HOSTLIKE, &f, why, sizeof(why)) && strstr(why, "line 1: an occasion"));
+    }
+    {   // S13: unknown names degrade, the step count stays; a do step without a wait runs as a mark step
+        const char *t = "title = \"T\"\n[[step]]\ntype = \"do\"\nanchor = \"row:sel\"\nwait = [\"menu.nosuch\"]\n[[step]]\ntype = \"mark\"\ngoto = \"browse:/SD\"\n";
+        CHECK(tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)) && f.n == 2 && f.step[0].type == TT_MARK && !f.step[0].anchor[0] && !f.step[1].go[0]);
+        CHECK(f.nwarn == 3);
+        for (int i = 0; i < f.nwarn; i++) printf("S13 line %d: %s\n", f.warn[i].line, f.warn[i].why);
+    }
+    {   // S28: the grammar, no names
+        char k[16];
+        const char *n;
+        CHECK(tour_anchor_split("key:entry.default", k, sizeof(k), &n) && !strcmp(k, "key") && !strcmp(n, "entry.default"));
+        CHECK(tour_anchor_split("title", k, sizeof(k), &n) && !n[0]);
+        CHECK(!tour_anchor_split("area:list", k, sizeof(k), &n) && !tour_anchor_split("row:", k, sizeof(k), &n));
+    }
+    {   // S16, S17 (D6): RETURN next, LEFT back, ESC ends on every step; the waited intent goes on, an allowed one passes, any other key shows the hint
+        const char *t = "[[step]]\ntype = \"do\"\ntitle = \"D\"\nwait = [\"menu.open\"]\nallow = [\"menu.up\"]\n";
+        CHECK(tour_parse(t, (int)strlen(t), CORE, &f, why, sizeof(why)));
+        const TourStep &s = f.step[0];
+        CHECK(tour_coach_key(s, TC_NEXT, "menu.open") == TC_NEXT && tour_coach_key(s, TC_BACK, "") == TC_BACK && tour_coach_key(s, TC_END, "") == TC_END);
+        CHECK(tour_coach_key(s, TC_NONE, "menu.open") == TC_WAIT && tour_coach_key(s, TC_NONE, "menu.up") == TC_PASS);
+        CHECK(tour_coach_key(s, TC_NONE, "menu.down") == TC_HINT && tour_coach_key(s, TC_NONE, "") == TC_HINT);
+        CHECK(tour_waited(s, "menu.open", true) && !tour_waited(s, "menu.open", false) && !tour_waited(s, "menu.up", true));   // S18: a refused intent does not end it
+        printf("S16: RETURN %d, LEFT %d, ESC %d, waited %d, passed %d, other %d\n", tour_coach_key(s, TC_NEXT, ""), tour_coach_key(s, TC_BACK, ""),
+               tour_coach_key(s, TC_END, ""), tour_coach_key(s, TC_NONE, "menu.open"), tour_coach_key(s, TC_NONE, "menu.up"), tour_coach_key(s, TC_NONE, "x"));
+    }
+    {   // S10, S11: over the rectangles of the host's three modes (the canvas 960x540; 480p is the compact layout: rail 120, header 34, key bar 40)
+        struct Mode { const char *name; int nav, top, foot; };
+        const Mode modes[3] = { { "1080p", 170, 40, 30 }, { "720p", 170, 40, 30 }, { "480p", 120, 34, 40 } };
+        for (const Mode &md : modes) {
+            const TRect content = { md.nav, md.top, 960 - md.nav, 540 - md.top - md.foot };
+            const TRect markarea = { 0, md.top, 960, 540 - md.top };
+            const TRect bar = { 0, 540 - md.foot, 960, md.foot }, status = { md.nav, 540 - md.foot - 26, 960 - md.nav, 18 }, chips = { 660, 0, 300, md.top };
+            const TRect avoid[3] = { bar, status, chips };
+            const TRect elems[7] = {
+                { 6, md.top + 60, md.nav - 12, 30 },                       // nav: a rail item
+                { 300, 540 - md.foot + 6, 60, 18 },                        // key: a segment of the key bar
+                { md.nav + 20, md.top + 60, 960 - md.nav - 40, 30 },       // row: the first row
+                { 800, md.top + 64, 60, 20 },                              // part: the auto badge
+                { md.nav + 20, md.top + 200, 960 - md.nav - 40, 30 },      // item: an F8 row in the middle
+                { md.nav + 20, 540 - md.foot - 26, 300, 18 },              // status
+                { md.nav + 20, md.top + 8, 200, 28 },                      // title
+            };
+            TRect labels[20];
+            int nl = 0;
+            for (int i = 0; i < 10; i++) labels[nl++] = { md.nav + 20, md.top + 100 + i * 30, 400, 18 };
+            int bad = 0;
+            for (int e = 0; e < 7; e++) {
+                TourPlace p;
+                tour_place(elems[e], true, markarea, content, avoid, 3, labels, nl, 380, 110, &p);
+                const TRect &m = p.mark;
+                // S10: the mark's inner rectangle (3 px frame) is the element: it covers nothing of the element
+                const bool inner = m.x + 3 <= elems[e].x || m.x == markarea.x;
+                const bool covers = !(m.x <= elems[e].x && m.y <= elems[e].y && m.x + m.w >= elems[e].x + elems[e].w && m.y + m.h >= elems[e].y + elems[e].h);
+                bool ok = inner && !covers && !trect_meets(p.panel, m);
+                for (int a = 0; a < 3; a++) ok = ok && !trect_meets(p.panel, avoid[a]);   // S11
+                ok = ok && p.panel.x >= content.x && p.panel.y >= content.y && p.panel.x + p.panel.w <= content.x + content.w && p.panel.y + p.panel.h <= content.y + content.h;
+                if (!ok) {
+                    bad++;
+                    printf("FAIL %s anchor %d: mark %d,%d %dx%d panel %d,%d %dx%d side %d\n", md.name, e, m.x, m.y, m.w, m.h, p.panel.x, p.panel.y, p.panel.w, p.panel.h, p.side);
+                }
+            }
+            CHECK(bad == 0);
+            // S14: not found: centred, no mark, no connector
+            TourPlace p;
+            tour_place(elems[0], false, markarea, content, avoid, 3, labels, nl, 380, 110, &p);
+            CHECK(p.side == -1 && p.mark.w == 0 && p.conn.w == 0 && p.panel.x == content.x + (content.w - 380) / 2);
+            printf("S10/S11 %s: 7 anchors placed, the panel meets neither the mark, the status line, the key bar nor the chips\n", md.name);
+        }
+    }
+    printf("test_tour: %s (%d failed)\n", fails ? "FAIL" : "PASS", fails);
+    return fails ? 1 : 0;
+}

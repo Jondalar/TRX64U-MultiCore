@@ -113,6 +113,8 @@ enum HcFoot {
 const char *hc_foot(int foot);                 // generated once, kept
 // T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
+// T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
+bool hc_seg_text(int ctx, int act, char *out, int cap);
 // The footer of a view of the navigation (V_MENU .. V_SET as 0..4).
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.

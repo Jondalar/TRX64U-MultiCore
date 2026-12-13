@@ -25,13 +25,14 @@ struct Opts {
     const char *tree = 0, *mode = "1080p", *keys = 0, *shot = 0;      // 1080p: the mode stored as the user's choice, as the core simulator's default
     const char *edid = 0;
     bool first_start = false;
+    bool first_update = false;                   // T299 S2: --first-start update: host.cfg says Wizard=update
     int scale = 0;
 };
 static Opts o;
 
 static void usage(void)
 {
-    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start] [--scale N] [--keys K1,K2,... --shot out.png]\n"
+    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start [update]] [--scale N] [--keys K1,K2,... --shot out.png]\n"
                     "        (no PC mode: the host offers those only to a screen whose EDID names them, and this screen has none)\n");
     exit(2);
 }
@@ -129,7 +130,7 @@ int main(int argc, char **argv)
         else if (a == "--shot") { o.shot = val(); }
         else if (a == "--scale") { o.scale = atoi(val()); }
         else if (a == "--edid") { o.edid = val(); }
-        else if (a == "--first-start") { o.first_start = true; }
+        else if (a == "--first-start") { o.first_start = true; if (i + 1 < argc && !strcmp(argv[i + 1], "update")) { o.first_update = true; i++; } }
         else if (a == "--esp") {                                          // T271: the version the ESP32 module reports: "1.14", or "none" (it does not answer)
             const char *v = val();
             unsigned ma = 0, mi = 0;
@@ -167,6 +168,7 @@ int main(int argc, char **argv)
         fclose(f);
     }
     g_rig_setup_due = o.first_start;
+    g_rig_setup_occ = o.first_update ? 2 : 1;
     g_saved_hdmi = mode->hdmi; g_saved_sys = mode->sys;
     hostui_test_video(mode->sys, mode->hdmi);
     hostui_test_mode(mode->sys, mode->hdmi);

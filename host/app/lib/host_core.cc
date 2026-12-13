@@ -330,6 +330,40 @@ const char *hc_foot(int foot)
     return foot_buf[foot];
 }
 
+// T299 S19: the segment of a view's bar that names `act` ("A auto"), as the first footer of that context that has one says it; false when none does
+bool hc_seg_text(int ctx, int act, char *out, int cap)
+{
+    out[0] = 0;
+    for (int f = 0; f < HCF_N && act > HCA_NONE; f++) {
+        const Foot &ft = FOOTS[f];
+        if (ft.ctx != ctx) {
+            continue;
+        }
+        for (int s = 0; s < ft.n; s++) {
+            const Seg &sg = ft.seg[s];
+            if (sg.a[0] != act && sg.a[1] != act && sg.a[2] != act) {
+                continue;
+            }
+            int p = 0, ai = 0;
+            for (const char *c = sg.pat; *c && p < cap - 1; c++) {
+                if (*c == '%') {
+                    char nm[16];
+                    hc_key_name(ctx, sg.a[ai++], nm, sizeof(nm));
+                    p += snprintf(out + p, cap - p, "%s", nm);
+                    if (p >= cap) {
+                        p = cap - 1;
+                    }
+                } else {
+                    out[p++] = *c;
+                    out[p] = 0;
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
 {
     char dn[16], up[16];

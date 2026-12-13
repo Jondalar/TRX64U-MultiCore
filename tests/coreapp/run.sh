@@ -572,6 +572,8 @@ fi
 # T148: the core folder (S1-S4, S7): made at the first start, settings moved in, ROMs from the folder alone, copied verified from the old places
 CF="start.cc handover.cc $C64 $BASEL"
 run corefolder test_corefolder.cc $CF
+# T299 S4: the player's pure parts (coreapp/src/tour.cc), the same cases as the host's runner (tests/hostapp/run.sh test_tour)
+run tour test_tour.cc tour.cc
 # T148 D13: the start waits for the medium of the hand-over path before the core folder (and so before the .cor reopen and the libraries)
 MW="mediumwait.cc corefolder.cc sha256_cc.cc"
 run mediumwait test_mediumwait.cc $MW

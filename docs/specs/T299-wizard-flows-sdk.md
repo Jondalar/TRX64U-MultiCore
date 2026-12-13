@@ -448,7 +448,45 @@ panel and backdrop stay for the panel pages.
 
 ## §5 Building
 
-(empty)
+- **2026-12-13, building agent (branch `t299-wizard-part2`, not pushed).** Step 1: S1-S5 written, S23 adjusted to D11, Q11 asked (commit `8c7aec38d`).
+  Step 2: the shared player and the host's flows, tours and coach page.
+  - The shared module `coreapp/src/tour.h`/`tour.cc` (P3, P4, P11): the reader (moved from `host/app/lib/wizard.cc`, T294's subset of TOML), the one set of
+    step types (`info`, `picture`, `folders`, `roms`, `tour`, `mark`, `do`; an app passes the set it plays: `TOUR_TYPES_HOST`, `TOUR_TYPES_CORE`), the
+    occasions (top-level `occasion`, default `new` and `hand`), a tour's top-level `title`, the coach keys (`anchor`, `goto`, `wait`, `allow`, `hint`), the
+    anchor grammar (`nav`, `key`, `row`, `part`, `item`, `status`, `title`, `tab`), what a key does in a coach step (`tour_coach_key`, D6) and the placement
+    of mark and panel (`tour_place`, rules 1-5; the mark may lie on the rail and the key bar, the panel stays in the content area). The names are the app's
+    (`TourApp`): the host's are in `wizard.cc` (`wz_host_app`: its intents without those of S17 - the spec's list and, by its rule, `browse.start`,
+    `config.start`, `config.delete` and the wizard's own; its views, `set.cores_open`, the declared F8 rows, `browse:<path>`, `$core`, `$cores`).
+  - The flows (P1, P2): `wizardFlow.toml` says `occasion = ["new", "hand"]`; the new `host/app/updateFlow.toml` (`update`: what is new, the ROM page,
+    Done); `wz_flow_pick` takes the first file of `/Flash/trx/wizardFlow.toml`, `/Flash/trx/updateFlow.toml` whose `occasion` holds the occasion, else the
+    built-in one. `[Setup] Wizard = update` is due (`hs_wizard_due`, `hs_wizard_occasion`); the direct phase reads the occasion before the mark and the menu
+    opens its flow. T294's control `d20_update_shown` is gone (S2 makes `update` due). Who writes `update`: Q11.
+  - The tours (P8-P10, D4, D7, D13): one file each, `host/app/tours/folders.toml` (4 steps), `roms.toml` (4), `menu.toml` (10: the boot menu, configs, F3
+    and A to take a core in (D11), F5 and A for the auto core, Boot behaviour, C= at power-on, the search), compiled in by `tools/gen_wizflow.py` (one
+    `.inc` of entries { kind, name, text }); `/Flash/trx/tours/<name>.toml` replaces one. A step names its tour with `tour = "<name>"`: the folder and the ROM
+    step play theirs after their page under the same number, the menu tour is a step of type `tour` (the counter stays at six, D4). Page 1 says that the
+    tour's keys act (S31).
+  - The host's player (`host_core_wiz.cc`): a step's page, then its tour's steps (`g_sub`); LEFT goes back through them; a coach step brings its view up
+    (`HcWizEnv::go` = `hc_ui_wiz_go`, `host_core_ui.cc`); F8 > Setup opens the pick list (D8: `Setup`, then one row per step with a tour); one tour by
+    itself (P12, `hc_wiz_open_tour`, no Done page); the Done page lists what a do step's real key did (D5: `Auto core`, `Boot menu`, `Boot behaviour`).
+  - Keys (P7): in a coach step `hc_ui_input` resolves the key in the wizard's context (RETURN, LEFT, ESC win, D6) and in the view's
+    (`hc_ui_view_ctx`); a waited or allowed intent is handed to the view (`g_wiz_pass`); `HcUiResult::done` is true when it changed something and its note
+    is no warning or failure (S18), and the step goes on (`hc_wiz_coach_ran`). The coach key bar names the passed keys and the waited one in the view's own
+    words (`hc_seg_text`, `host_core.cc`), then `RETURN next`/`skip`, `LEFT back`, `ESC ends` (S19).
+  - The coach page (`hostui.cc`, P6): `co_root`, a transparent overlay root over the screen (no dimmer), four mark strips and the connector in the colour of
+    the header's `host` label, the panel with title, position, text and hint; the resolver `co_resolve` finds the element on the live screen (rail items,
+    key bar segments measured as `set_foot` wraps them, rows by selection, number or name, parts of the selected row, F8 rows by declared name, the status
+    line, the page's title); an anchor not on the screen centres the panel and says `(not on this page now)` (S14).
+  - Shared files touched: `host_core.cc/.h` (`hc_seg_text`), `host_core_ui.cc/.h` (`hc_ui_view_ctx`, the coach routing, `hc_ui_wiz_go`, `done`, SK_SETUP),
+    `host_core_rows.cc/.h` (`hc_set_id`), `hostui.cc` (env, first start, coach page), `hostsetup*`, `host_rig.h`, `hostsim.cc` (`--first-start update`),
+    the base list of `host-app/target/u64ii/riscv/coreapp/Makefile` (`tour.cc`).
+  - Measured (each once, by hand with the command lines of their `run.sh` blocks): `test_wizard: PASS (0 failed)` (`T299 D13 tour menu: "Boot menu", 10
+    steps, 0 warnings`, `T299 S23 menu tour waits for: nav.browse browse.add nav.edit entry.default set.inc`, `T299 S1: line 1: an occasion other than new,
+    update, hand`, `T299 S13 line 5: wait "entry.start" costs data or starts a machine; the step runs without it`, `T299 S23: line 2: type "menu" is not a
+    step here (...)`); `test_tour: PASS (0 failed)` in both runners (`CA_UNITS="tour" tests/coreapp/run.sh`: `test tour: PASS`; the host block by hand);
+    `test_hostcfg` `64 checks, 0 failed` (`T299 S2 [Setup]: Wizard=update: due (the update occasion), marked none, not due at the next start`);
+    `directboot: ok` (`T299 S2: Wizard=update: marked once, First start: the setup wizard`); `pages_lint: 10 overlay panels, all page changes through
+    TrxPage`; `check_d24` rc 0. Menusim builds with the change; pictures follow in the next step.
 
 ## §6 Open questions (Alex)
 
