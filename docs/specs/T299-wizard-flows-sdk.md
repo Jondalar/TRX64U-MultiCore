@@ -525,6 +525,27 @@ panel and backdrop stay for the panel pages.
     Measured: `test_wizard: PASS (0 failed)`, `T299 S24 ROM tour step 2: Core misses a ROM file. Missing: C128 system ROM image: boot0.rom, c128.rom,
     c128-system.rom or c128_system.rom.`, `T299 S24 ROM tour step 3: Copy the file into /SD/cores/c128/roms/ on the card ...`.
   - Fix: the `test_wizard` block of `tests/hostapp/run.sh` lacked `-I app/video` since `wizard.cc` includes `host_core.h` (step 2); added.
+  - The core app's player, logic (P3, D12, D13, S4, S29; not drawn yet):
+    - Where a core's tour lives (T239.3's contracts, read): a file of its own, `tours/menu.toml` relative to the core's folder. In the .cor it is a file of record 8
+      (`core.toml` `install_dir`, `tools/cor_pack.py`: the files a core installs on the card); beside the .cor it is the same path in the core's folder (where record 8
+      installs it, and where a core's delivery folder puts it since T260 D6). The copy on the card is read first (a person's edit wins, as `/Flash/trx/tours/` does for
+      the host), else the file in the .cor (`instfiles_find`, `core_file_from_cor`: record 8 read and its SHA-256 checked, nothing written). `coretour.{h,cc}`.
+    - Tension for the coordinator: T239.3 D11 says the board parses no TOML at run time; D13 makes a core's tour a TOML file the core app reads at run time, as the
+      host reads its flow since T294. Built as D13 says; whether D11 needs an exception line is Alex's.
+    - The core app's names (`coretour_app`, P11): types `info`, `mark`, `do`; `wait`/`allow` only `area`, `area:<n>` (F<n>), `tab`, `tab:<n>`, `move`, `page`, `right`
+      (RIGHT counts only on a setting or a row that opens a page, never on a file, whose first action it would run): nothing that runs an operation, starts the machine
+      or writes a file but a setting's value (D5); `goto` `F<n>` or `F<n>/<tab id>` (`MenuCtl::goto_spec`); anchors `item:<id>` (the UI service's item id: uicore),
+      `tab:<id>`, `nav:F<n>`, `row:sel`, `row:#<n>`, `title`, `status`.
+    - `MenuCtl`: a key stage `KS_TOUR` after `KS_FIND` (`menukeytab.cc`: RETURN next, LEFT back, ESC, RUN/STOP, the left arrow and the closing keys end it, every other
+      key `MI_TOUR_KEY`); `tour_key` resolves the key in the stages below (`resolve_from`), names it, asks `tour_coach_key` and hands a waited or passed intent to the
+      view (`apply`); a waited one ends the step when it ran and left no new bad note (S18); any other key sets the hint (S16). The foot names exactly the step's keys
+      (S19). It opens only where the search could (`find_can_open`).
+    - D12: `run.cc` looks before the settings are read whether the settings file is there; with none the menu opens after the release and the tour plays on its first
+      quiet pass (`pump`), and the settings file is written then (empty but for what the person set), so the next start is no first start. F8 > Support gets the row
+      `Menu tour` after `Keys and help` (`EK_TOUR`, put in by `MenuCtl::build_tree` with `menu_insert_entry` when the core has a tour, so `menu_build` and the goldens of
+      the cores without one are unchanged).
+    - Measured: `CA_UNITS="coretour tour" tests/coreapp/run.sh`: `test_coretour: 44 checks, 0 failed`, `test tour: PASS`; `check_d24` rc 0, `check_menuctl_gate: ok`,
+      `core_names: ok`.
 
 ## §6 Open questions (Alex)
 

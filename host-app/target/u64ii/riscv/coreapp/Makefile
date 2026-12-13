@@ -176,6 +176,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			romfind.cc \
 			corefolder.cc \
 			tour.cc \
+			coretour.cc \
 			video.cc \
 			freeze.cc \
 			menutree.cc \

@@ -20,6 +20,8 @@
 #include "hotkeys.h"
 #include "find.h"
 
+struct TourFlow;
+
 class MenuHost {
 public:
     virtual ~MenuHost() { }
@@ -226,6 +228,22 @@ public:
     void find_open_now();
     void find_close();
     Result find_activate();
+    // T299 P3, D12: the core's own tour (coretour.h) over its live menu. A key stage of its own (KS_TOUR): RETURN next, LEFT back, ESC ends (D6); a key the step waits
+    // for or passes goes to the view (the intent runs for real, D5), any other key makes the panel say which key works. It opens only where the search could open
+    // (find_can_open: an idle page). ui.cc draws tour_view() when tour_rev() moved.
+    bool tour_have() const { return tour_have_; }                  // the core ships a tour: F8 > Support has the row "Menu tour"
+    bool tour_due() const { return tour_due_; }                    // it plays by itself at the next open (run.cc opens the menu for it at the first start)
+    void tour_first_start(bool first);                             // run.cc: there was no settings file before this start: the tour plays by itself at the next open
+    bool tour_start();                                             // reads the tour and shows its first step; false: none, it does not parse (the status line says why), or not here
+    void tour_end();
+    bool tour_open() const { return tour_ != 0; }
+    struct TourView {
+        char title[80], pos[12], keys[160], hint[96];
+        const char *text, *anchor;                                 // the step's lines; the element it marks ("" none: a centred panel)
+        bool hinting;                                              // a key that does nothing here was pressed: `hint` says which key works (S16)
+    };
+    bool tour_view(TourView *v) const;
+    uint32_t tour_rev() const { return tour_rev_; }
     enum { SF_FIELDS = 4 };                                         // fields of one source (contrib.h CONTRIB_SEARCH_FIELDS)
     bool search_form() const { return pick_form_; }                 // T262 P5: the search form of the Library is up (the media and the sources of libraries)
     int search_source_count() const;                               // T262 P5: how many sources of libraries the F3 search offers now
@@ -533,6 +551,14 @@ private:
     // a wizard of a module (menuflows.h)
     const MenuWizard *wizard() const;                              // the one that is up, null when none
     void wizard_key(int intent);
+    // T299: the core's tour
+    TourFlow *tour_ = 0;                                           // from the heap while a tour is up
+    int tour_step_ = 0;
+    bool tour_hint_ = false, tour_have_ = false, tour_due_ = false;
+    uint32_t tour_rev_ = 0;
+    void tour_enter();                                             // the step's goto brings its place up
+    Result tour_key(const MenuIntent &in);
+    void tour_name(const MenuIntent &vin, char *specific, int n, const char **base) const;   // the names a step's wait / allow use for a view intent ("" none)
 };
 
 #endif
