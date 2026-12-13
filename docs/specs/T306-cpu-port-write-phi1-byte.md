@@ -1,7 +1,7 @@
 # T306 — A CPU write to $0000/$0001 leaves the VIC-II's phi1 byte in the RAM below, as on the real machine
 
-**Status:** PROPOSED (2026-12-13, Alex, sprint refinement 0.3.3). D1-D3 decided. c128 built (lint only); c64scpu open (Q1); board steps S1/S2 pending.
-**Repo:** TRX64U-MultiCore — `cores/c128` (`c64_bus_arbiter_c128.v`, `c64_top_c128.v`), `cores/c64scpu` (Q1). `vendor/icepi/c64_bus_arbiter.v` stays as it is.
+**Status:** PROPOSED (2026-12-13, Alex, sprint refinement 0.3.3). D1-D4 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
+**Repo:** TRX64U-MultiCore — `cores/c128` (`c64_bus_arbiter_c128.v`, `c64_top_c128.v`), `cores/c64scpu` unchanged (D4). `vendor/icepi/c64_bus_arbiter.v` stays as it is.
 **Issue:** [#335](https://github.com/Jondalar/TRX64U-MultiCore/issues/335) (0.3.3)
 **Number:** T306 (registry: `TODO.md`).
 **Origin:** issue #335 (enver-haase, 2026-12-13): "A 6510 write to `$00`/`$01` goes into the CPU's I/O port. The 6510 doesn't drive the data bus in that
@@ -10,7 +10,7 @@ Alex, 2026-12-13 (sprint refinement): take the fix TRX64-Ultimate-Kawari made, 1
 **Depends on:** TRX64-Ultimate-Kawari commit 8012854b3 (its issue 1; the same change as TRX64-Ultimate PR #30).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): c64scpu Q1 (Alex); board S1/S2 on c128 (C64 mode)
+Open (one line, as in the TODO table): c128 built; c64scpu stays (D4); board S1/S2 on c128 (C64 mode)
 
 ---
 
@@ -27,15 +27,15 @@ of the VIC-II's last phi1 access. VICE does the same as the real machine: `zero_
   the arbiter as a write in the normal maps: `scpu_mem.v` keeps it in the SRAM (`d_wk = WK_MEM`, the mirror leaves out `a16[15:1] == 0`), so `fwd` is 0 and
   `cpu65816_c64scpu.v:206-208` shows the arbiter a read of `$0000`. Only in the internal-RAM maps (class RC: boot, dos and hw set, `scpu_cfgtab.txt` area 0
   rows 14-15) is the write forwarded, with the 65816's byte. VICE's SuperCPU writes the CPU's byte to the C64 RAM there (`src/scpu64/scpu64mem.c:289-298`
-  `zero_store_int`, `mem_ram[addr] = value`), and nothing in the unmirrored maps (`:268-275` `zero_store`: SRAM only). See Q1.
+  `zero_store_int`, `mem_ram[addr] = value`), and nothing in the unmirrored maps (`:268-275` `zero_store`: SRAM only). See D4.
 - **P3 the vendored original.** `vendor/icepi/c64_bus_arbiter.v:454` has the same line. Nothing here builds it; upstream m1nl/icepi-zero-c64#4 is open.
 
 ## §2 Scenarios
 
 | # | Solves | Scenario | Proof | State |
 |---|---|---|---|---|
-| S1 | P1, P2 | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) and on c64scpu | board step: Alex runs the program on each core | c128 pending; c64scpu blocked by Q1 |
-| S2 | P1, P2 | VICE testprog `general/fuxxortest/ef2-inst4a.prg` passes on c128 (C64 mode) and on c64scpu | board step: Alex runs the program on each core | c128 pending; c64scpu blocked by Q1 |
+| S1 | P1, P2 | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
+| S2 | P1, P2 | VICE testprog `general/fuxxortest/ef2-inst4a.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
 | S3 | P1 | The changed arbiter and top elaborate with no implicit net and no new warning; every pin of the arbiter's instance is a port and every port is connected | yosys and verilator lint, before and after (§5 B5) | done 2026-12-13 |
 
 The testprogs are third-party programs: they are not checked in and run by hand.
@@ -46,10 +46,11 @@ The testprogs are third-party programs: they are not checked in and run by hand.
   (`we_a && addr_a[15:1] == 15'd0 && !ext_dma_cyc`). The arbiter then does not drive the bus with the CPU's byte, and `ram_din = cpu_port_wr ? last_bus :
   cpu_dout`. Only the 1 MHz path; the turbo path stays as it is (Alex decided that for Kawari). The c128 builds with `NO_TURBO` (`core_sources.tcl:81`; the
   mono build takes those defines, `mono/build_mono.tcl:61-65`).
-- **D2** Each core changes its own copy, no shared include: c128 = `c64_bus_arbiter_c128.v` with `c64_top_c128.v`; c64scpu = Q1.
+- **D2** Each core changes its own copy, no shared include: c128 = `c64_bus_arbiter_c128.v` with `c64_top_c128.v`; c64scpu: none (D4).
 - **D3** `vendor/icepi/c64_bus_arbiter.v` stays unchanged (vendored, not built here; the upstream pull request is open).
-- **Q1 (open, Alex)** c64scpu: the change has no effect in its normal maps (P2), and where it has one (the RC maps) it moves the core away from VICE's
-  SuperCPU, which writes the CPU's byte. S1/S2 on c64scpu cannot pass through this change. Leave c64scpu as it is?
+- **D4 (Alex, 2026-12-13, translated: "We leave it as it is"):** c64scpu is not changed. The change has no effect in its normal maps (P2: the 65816's write to
+  $0000/$0001 stays in the SuperCPU's SRAM, the mirror leaves the two addresses out, `scpu_mem.v:220`), and where it has one (the RC maps) it would move the
+  core away from VICE's SuperCPU, which writes the CPU's byte.
 
 ## §4 Out
 
@@ -58,6 +59,8 @@ The testprogs are third-party programs: they are not checked in and run by hand.
 - A bench: lint only (sprint brief, 2026-12-13). Kawari's turbo bench `port01` proves the same arbiter lines in that repository.
 
 ## §5 Decisions taken while building
+
+- The lint helpers are kept in `cores/c128/sim/lint/` (`lint_c128.sh` yosys, `vl_arb.sh` verilator, `portcheck.py` the instance pins, `mmu8722_stub.v`).
 
 - **B1 The Z80 (c128).** `cpu_addr` / `cpu_we` are the Z80's while `z80_act` (`c64_top_c128.v:677-679`). The Z80 has no port at `$00`/`$01`, and CP/M
   keeps its warm-boot jump at `$0000`, so `cpu_port_wr` also has `!z80_act`. `z80_act` changes at `z80_lat`, two clocks after the PHI2 fall (VIC half);
