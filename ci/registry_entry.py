@@ -7,8 +7,9 @@ cores/<id>.toml by ci/registry_publish.py. Copied and adapted from the blueprint
   ci/registry_entry.py check FILE DIR                      exit 1 unless every entry is the file in DIR: size, SHA-256 (also the line of SHA256SUMS), id, version, IDCODE, part, URL
   ci/registry_entry.py toml FILE ID                        print the registry's cores/<id>.toml of that id (one table per part)
   ci/registry_entry.py ids FILE                            the ids, one per line
-    env  MC_BUILDS_REPO the repository that holds the release assets (default ci/pkg.env); it is the `repository` of every entry, because the registry takes
-         only a URL of the entry's own repository
+    env  MC_BUILDS_REPO the repository that holds the release assets (default ci/pkg.env): every entry's url is an asset of its release
+         MC_SRC_REPO    the `repository` of every entry, the project page the registry links (default ci/pkg.env; T239.4.5 D10: the file may lie in any GitHub
+                        release, T239.4.1 D5)
          MC_REGISTRY_MAINTAINER (default ci/pkg.env) the maintainer field
 
 One entry per .cor and part (the part from the manifest's idcode, 0362c093 = XC7A50T = t50, 03631093 = XC7A100T = t100, the 4 version bits do not count), plus one of the kind
@@ -49,8 +50,10 @@ def env_file(path):
 
 
 def settings():
+    """(builds repository: where the assets are, source repository: the entries' `repository`, maintainer)."""
     pk = env_file(os.path.join(HERE, "pkg.env"))
-    return (os.environ.get("MC_BUILDS_REPO") or pk["MC_BUILDS_REPO"], os.environ.get("MC_REGISTRY_MAINTAINER") or pk["MC_REGISTRY_MAINTAINER"])
+    return (os.environ.get("MC_BUILDS_REPO") or pk["MC_BUILDS_REPO"], os.environ.get("MC_SRC_REPO") or pk["MC_SRC_REPO"],
+            os.environ.get("MC_REGISTRY_MAINTAINER") or pk["MC_REGISTRY_MAINTAINER"])
 
 
 def part_of(idcode):
@@ -128,8 +131,9 @@ def txu_info(path):
     return m["version"], idcode
 
 
-def build(d, tag, repo, maintainer, root=ROOT, say=print):
-    """The entries of the bundle in directory d, every file checked against its line of SHA256SUMS."""
+def build(d, tag, builds, maintainer, root=ROOT, say=print, src=None):
+    """The entries of the bundle in directory d, every file checked against its line of SHA256SUMS. url: an asset of the release `tag` of `builds`;
+    repository: `src`, the project page (T239.4.5 D10)."""
     sums, skip, out = sums_of(d), imported_ids(root), []
 
     def listed(path):
@@ -138,8 +142,8 @@ def build(d, tag, repo, maintainer, root=ROOT, say=print):
 
     def common(path, kind, cid, name, state, version, idcode):
         n = os.path.basename(path)
-        return {"id": cid, "name": name, "kind": kind, "state": state, "maintainer": maintainer, "repository": repo, "part": part_of(idcode),
-                "version": version, "tag": tag, "file": n, "url": "https://github.com/%s/releases/download/%s/%s" % (repo, tag, n),
+        return {"id": cid, "name": name, "kind": kind, "state": state, "maintainer": maintainer, "repository": src or builds, "part": part_of(idcode),
+                "version": version, "tag": tag, "file": n, "url": "https://github.com/%s/releases/download/%s/%s" % (builds, tag, n),
                 "size": os.path.getsize(path), "sha256": sums[n], "idcode": ("%08x" % idcode) if isinstance(idcode, int) else idcode.lower()}
 
     for p in sorted(glob.glob(os.path.join(d, "*.cor"))):
@@ -165,8 +169,8 @@ def build(d, tag, repo, maintainer, root=ROOT, say=print):
 
 
 def write(d, tag, out):
-    repo, maint = settings()
-    entries = build(d, tag, repo, maint)
+    builds, src, maint = settings()
+    entries = build(d, tag, builds, maint, src=src)
     with open(out, "w") as f:
         json.dump({"format": 1, "entries": entries}, f, indent=2, sort_keys=True)
         f.write("\n")
@@ -181,8 +185,10 @@ def load(path):
     return e["entries"]
 
 
-def check(entries, d, root=ROOT):
-    """Error lines: every entry against the file in d, SHA256SUMS and the file's own manifest."""
+def check(entries, d, root=ROOT, builds=None):
+    """Error lines: every entry against the file in d, SHA256SUMS and the file's own manifest; the url is the asset of the entry's tag in the release of
+    `builds` (settings() when None)."""
+    builds = builds or settings()[0]
     sums, bad = sums_of(d), []
     for e in entries:
         n, p = e.get("file", "?"), os.path.join(d, str(e.get("file")))
@@ -201,7 +207,7 @@ def check(entries, d, root=ROOT):
         for k, w in want.items():
             if e.get(k) != w:
                 bad.append("%s: %s is %r, the file's is %r" % (n, k, e.get(k), w))
-        if e.get("url") != "https://github.com/%s/releases/download/%s/%s" % (e.get("repository"), e.get("tag"), n):
+        if e.get("url") != "https://github.com/%s/releases/download/%s/%s" % (builds, e.get("tag"), n):
             bad.append("%s: url %r is not the release asset of tag %s" % (n, e.get("url"), e.get("tag")))
         if (e["kind"] == "host") != str(e.get("id")).startswith("host-"):
             bad.append("%s: id %r does not fit kind %s" % (n, e.get("id"), e["kind"]))

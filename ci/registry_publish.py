@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""T239.4.5: the registry step of a v* tag. The entries of a published pre-release of the builds repository go to the registry by pull requests from the maintainer's own
-account, signed when his key is set. Copied and adapted from the blueprint's tools/registry_publish.py (T279.1): same signature namespace, same pull request mechanics.
+"""T239.4.5: the registry step of a v* tag. The entries of a published pre-release of the builds repository go to the registry by pull requests, signed when the key is set.
+Copied and adapted from the blueprint's tools/registry_publish.py (T279.1): same signature namespace, same pull request mechanics.
 
   ci/registry_publish.py <release tag> [--dry-run DIR] [--local DIR]
     <release tag>  the pre-release of $MC_BUILDS_REPO, e.g. v0.3.3-1a2b3c4d
     --dry-run DIR  write the registry files to DIR and send nothing
     --local DIR    the release's files are already in DIR (a read-only download; no API, no draft check): dry runs and tests
     env  GH_TOKEN         optional, reads of the releases API only (the assets are public)
-         REGISTRY_TOKEN   a fine-grained token of the maintainer's account (contents and pull requests on his fork of the registry); without it nothing is sent
+         REGISTRY_APP_ID, REGISTRY_APP_KEY  the organization's GitHub App (T239.4 D20, T239.4.5 D11; Alex's repositories): a short-lived installation token; the
+                          branch goes into the registry itself and the app is the pull request's author. Wins over REGISTRY_TOKEN.
+         REGISTRY_TOKEN   any other maintainer: a classic token of his account with the scope public_repo (a fine-grained token cannot open a pull request in a
+                          repository of an owner the user is not a member of); the branch goes into his fork. Without either nothing is sent
          REGISTRY_SSH_KEY a private SSH key (a secret); without it the pull requests are unsigned
          MC_BUILDS_REPO, MC_REGISTRY (defaults ci/pkg.env), BUILDS_API (tests)
 
@@ -16,10 +19,10 @@ account, signed when his key is set. Copied and adapted from the blueprint's too
    and the entry (ci/registry_entry.py check). Nothing is added to the release or changed in it.
 2. Per id one cores/<id>.toml (one table per part). A core's entry is signed when REGISTRY_SSH_KEY is set: `ssh-keygen -Y sign -n trx64u-mc-registry` writes cores/<id>.toml.sig.
    The host entry (kind host) is NEVER signed: the registry never merges it by itself (T239.4.5 S9), Alex does.
-3. With REGISTRY_TOKEN (the account must be MC_REGISTRY_MAINTAINER): the maintainer's fork of the registry (made when missing, its default branch brought up to the registry's), a branch
-   entry-<tag>-<bundle>, the files, a pull request (an open one of the same head is reused). D6: the core entries go in pull requests of at most 10 entries, the host entry in one of its own.
-   A failed bundle does not stop the others; the step ends red with the list. Without REGISTRY_TOKEN the files are written (to ./registry-out, or DIR) and no pull request is opened; the step
-   ends green (a ::warning:: inside GitHub Actions).
+3. With the app: a branch entry-<tag>-<bundle> in the registry, the files, a pull request (an open one of the same head is reused). With REGISTRY_TOKEN instead (the account must be
+   MC_REGISTRY_MAINTAINER): the same from the maintainer's fork of the registry (made when missing, its default branch brought up to the registry's). D6: the core entries go in pull
+   requests of at most 10 entries, the host entry in one of its own. A failed bundle does not stop the others; the step ends red with the list. With neither the files are written (to
+   ./registry-out, or DIR) and no pull request is opened; the step ends green (a ::warning:: inside GitHub Actions).
 """
 import base64
 import json
@@ -70,9 +73,9 @@ def fetch(tag, d, api):
     return entries
 
 
-def verify(d):
+def verify(d, builds=None):
     entries = R.load(os.path.join(d, "registry-entry.json"))
-    bad = R.check(entries, d)
+    bad = R.check(entries, d, builds=builds)
     if bad:
         die("the entries are not the release's files:\n  " + "\n  ".join(bad))
     if os.path.basename(os.path.join(d, "registry-entry.json")) in R.sums_of(d) and R.sums_of(d)["registry-entry.json"] != R.sha256(os.path.join(d, "registry-entry.json")):
@@ -137,6 +140,41 @@ class Gh:
             die("%s %s: HTTP %d %s" % (method, path, e.code, e.read()[:200].decode("utf-8", "replace")))
 
 
+def b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def app_jwt(app_id, pem, now=None):
+    """The app's JWT (RS256, 9 minutes), signed by openssl with the private key; the key goes through a 0600 file in a temporary directory, never argv."""
+    now = int(time.time()) if now is None else now
+    head = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = b64url(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id)}, separators=(",", ":")).encode())
+    with tempfile.TemporaryDirectory() as td:
+        k = os.path.join(td, "key.pem")
+        fd = os.open(k, os.O_WRONLY | os.O_CREAT, 0o600)
+        os.write(fd, pem.encode() + (b"" if pem.endswith("\n") else b"\n"))
+        os.close(fd)
+        try:
+            r = subprocess.run(["openssl", "dgst", "-sha256", "-sign", k], input=("%s.%s" % (head, body)).encode(), capture_output=True)
+        except FileNotFoundError:
+            die("openssl is not installed in this environment: no app token")
+        if r.returncode != 0:
+            die("openssl could not sign with REGISTRY_APP_KEY: %s" % r.stderr.decode("utf-8", "replace").strip()[:200])
+    return "%s.%s.%s" % (head, body, b64url(r.stdout))
+
+
+def app_token(base, reg, app_id, pem, gh=None):
+    """(installation token for the registry alone, the app's bot login). The installation is the one on the registry (GET repos/<reg>/installation)."""
+    gh = gh or Gh
+    jwt = gh(base, app_jwt(app_id, pem))
+    inst = jwt.call("GET", "repos/%s/installation" % reg)
+    if not inst:
+        die("the app %s is not installed on %s" % (app_id, reg))
+    slug = (jwt.call("GET", "app") or {}).get("slug") or inst.get("app_slug")
+    tok = jwt.call("POST", "app/installations/%d/access_tokens" % inst["id"], {"repositories": [reg.split("/")[1]]})
+    return tok["token"], "%s[bot]" % slug
+
+
 def login(api, maintainer):
     """The token's account; it must be the maintainer the entries name (and maintainers.toml of the registry lists), else nothing is sent."""
     me = api.call("GET", "user")["login"]
@@ -145,18 +183,22 @@ def login(api, maintainer):
     return me
 
 
-def pull_request(api, reg, me, branch, title, body, files, pause=None):
-    """One pull request: the fork's branch from the registry's head, the files, the pull request (an open one for the same head is reused: a re-run updates the branch)."""
+def pull_request(api, reg, me, branch, title, body, files, pause=None, direct=False):
+    """One pull request: a branch from the registry's head, the files, the pull request (an open one for the same head is reused: a re-run updates the branch).
+    direct (the app, T239.4.5 D11): the branch is in the registry itself; else in the fork of `me`."""
     pause = PAUSE if pause is None else pause
     base = api.call("GET", "repos/%s" % reg)["default_branch"]
-    fork = "%s/%s" % (me, reg.split("/")[1])
-    if not api.call("GET", "repos/%s" % fork):
-        api.call("POST", "repos/%s/forks" % reg, {"default_branch_only": True})
-        for _ in range(30):
-            if api.call("GET", "repos/%s/git/ref/heads/%s" % (fork, base)):
-                break
-            time.sleep(5)
-    api.call("POST", "repos/%s/merge-upstream" % fork, {"branch": base})
+    if direct:
+        fork, owner = reg, reg.split("/")[0]
+    else:
+        fork, owner = "%s/%s" % (me, reg.split("/")[1]), me
+        if not api.call("GET", "repos/%s" % fork):
+            api.call("POST", "repos/%s/forks" % reg, {"default_branch_only": True})
+            for _ in range(30):
+                if api.call("GET", "repos/%s/git/ref/heads/%s" % (fork, base)):
+                    break
+                time.sleep(5)
+        api.call("POST", "repos/%s/merge-upstream" % fork, {"branch": base})
     head = api.call("GET", "repos/%s/git/ref/heads/%s" % (reg, base))["object"]["sha"]
     branch = re.sub(r"[^A-Za-z0-9._-]", "-", branch)
     if api.call("GET", "repos/%s/git/ref/heads/%s" % (fork, branch)):
@@ -170,13 +212,13 @@ def pull_request(api, reg, me, branch, title, body, files, pause=None):
             put["sha"] = cur["sha"]
         api.call("PUT", "repos/%s/contents/%s" % (fork, dest), put)
         time.sleep(pause)
-    open_prs = api.call("GET", "repos/%s/pulls?head=%s:%s&state=open" % (reg, me, branch)) or []
+    open_prs = api.call("GET", "repos/%s/pulls?head=%s:%s&state=open" % (reg, owner, branch)) or []
     if open_prs:
         pr = open_prs[0]
         api.call("PATCH", "repos/%s/pulls/%d" % (reg, pr["number"]), {"title": title, "body": body})
         print("registry_publish: %s: pull request %s updated" % (branch, pr.get("html_url")))
         return pr.get("html_url")
-    pr = api.call("POST", "repos/%s/pulls" % reg, {"title": title, "head": "%s:%s" % (me, branch), "base": base, "body": body})
+    pr = api.call("POST", "repos/%s/pulls" % reg, {"title": title, "head": branch if direct else "%s:%s" % (me, branch), "base": base, "body": body})
     print("registry_publish: %s: %s" % (branch, pr.get("html_url")))
     return pr.get("html_url")
 
@@ -186,6 +228,8 @@ def main(a):
         raise SystemExit(__doc__)
     tag, dry, local = a[0], opt(a, "--dry-run"), opt(a, "--local")
     token, key = os.environ.get("REGISTRY_TOKEN", ""), os.environ.get("REGISTRY_SSH_KEY", "")
+    app_id, app_key = os.environ.get("REGISTRY_APP_ID", ""), os.environ.get("REGISTRY_APP_KEY", "")
+    app = bool(app_id and app_key)
     pk = env_file(os.path.join(HERE, "pkg.env"))
     reg = os.environ.get("MC_REGISTRY") or pk["MC_REGISTRY"]
     maint = os.environ.get("MC_REGISTRY_MAINTAINER") or pk["MC_REGISTRY_MAINTAINER"]
@@ -201,14 +245,23 @@ def main(a):
                                          os.environ.get("GH_TOKEN", "")))
             except FetchError as e:
                 die(str(e))
-        entries = verify(d)
-        steps = plan(entries, "" if dry else token, key)
-        api = Gh(os.environ.get("REGISTRY_API", "https://api.github.com"), token) if token and not dry else None
+        entries = verify(d, os.environ.get("MC_BUILDS_REPO") or pk["MC_BUILDS_REPO"])
+        sender = "" if dry else ("app" if app else token)
+        steps = plan(entries, sender, key)
+        rapi = os.environ.get("REGISTRY_API", "https://api.github.com")
+        api, me = None, None
+        if sender == "app":
+            tok, me = app_token(rapi, reg, app_id, app_key)
+            api = Gh(rapi, tok)
+        elif sender:
+            api = Gh(rapi, token)
+            me = login(api, maint)
         out = dry or (os.path.join(td, "out") if api else os.path.join(os.getcwd(), "registry-out"))
         os.makedirs(os.path.join(out, "cores"), exist_ok=True)
         if not key:
             print("registry_publish: no REGISTRY_SSH_KEY: the entries go unsigned (the registry leaves them for its owner)")
-        me = login(api, maint) if api else None
+        if api:
+            print("registry_publish: pull requests to %s as %s (%s)" % (reg, me, "the app, a branch in the registry" if app else "a branch in the fork"))
         failed = []
         for s in steps:
             files = []
@@ -227,16 +280,16 @@ def main(a):
                                                                          ", ".join("%s %d bytes sha256 `%s`" % (e["file"], e["size"], e["sha256"]) for e in es),
                                                                          " Signed (namespace %s)." % NAMESPACE if s["signed"] else " Unsigned.")
                 try:
-                    pull_request(api, reg, me, "entry-%s-%s" % (tag, s["name"]), title, body, files)
+                    pull_request(api, reg, me, "entry-%s-%s" % (tag, s["name"]), title, body, files, direct=app)
                 except SystemExit as e:
                     failed.append("%s: %s" % (s["name"], e))
                     print("registry_publish: %s failed, going on: %s" % (s["name"], e))
         if failed:
             die("%d of %d pull requests failed:\n  %s" % (len(failed), len(steps), "\n  ".join(failed)))
         if not api:
-            print("registry_publish: %d pull requests' files written to %s, none opened%s" % (len(steps), out, "" if dry or token else " (no REGISTRY_TOKEN)"))
-            if gha and not dry and not token:
-                print("::warning::registry: no REGISTRY_TOKEN, no pull request opened for %s; the files are in the artifact registry-out" % tag)
+            print("registry_publish: %d pull requests' files written to %s, none opened%s" % (len(steps), out, "" if dry or sender else " (no REGISTRY_APP_KEY or REGISTRY_TOKEN)"))
+            if gha and not dry and not sender:
+                print("::warning::registry: no REGISTRY_APP_KEY or REGISTRY_TOKEN, no pull request opened for %s; the files are in the artifact registry-out" % tag)
     return 0
 
 

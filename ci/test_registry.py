@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """T239.4.5 S1-S5, S7, S9: the registry entries of a release (ci/registry_entry.py) and the step that offers them (ci/registry_publish.py). Fixture bundles of synthetic .cor
 and .txu files, a fake of the releases API, a throw-away SSH key made by ssh-keygen; no network."""
+import base64
 import copy
 import hashlib
 import json
@@ -102,7 +103,7 @@ class Base(unittest.TestCase):
             open(os.path.join(self.rel, n), "wb").write(b)
         open(os.path.join(self.rel, "INSTALL.md"), "w").write("not an entry\n")
         self.sums()
-        self.entries = R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=lambda *_: None)
+        self.entries = R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=lambda *_: None, src="Jondalar/TRX64U-MultiCore")
 
     def sums(self):
         with open(os.path.join(self.rel, "SHA256SUMS"), "w") as f:
@@ -151,10 +152,10 @@ class Entries(Base):
         self.assertEqual(e["sha256"], sha(self.files["alpha.cor"]))
         self.assertEqual(e["url"], "https://github.com/Jondalar/trx64mc-builds/releases/download/%s/alpha.cor" % TAG)
         self.assertEqual((e["id"], e["name"], e["version"], e["kind"], e["maintainer"], e["repository"]),
-                         ("alpha", "ALPHA", "0.1.0", "core", "Jondalar", "Jondalar/trx64mc-builds"))
+                         ("alpha", "ALPHA", "0.1.0", "core", "Jondalar", "Jondalar/TRX64U-MultiCore"))
         self.assertEqual(self.by_id("alpha")[0]["state"], "experimental")
         self.assertEqual(self.by_id("beta")[0]["state"], "maintained")
-        self.assertEqual(R.check(self.entries, self.rel, self.root), [])
+        self.assertEqual(R.check(self.entries, self.rel, self.root, builds="Jondalar/trx64mc-builds"), [])
         t = R.toml(self.entries, "alpha")
         self.assertIn('url = "%s"' % e["url"], t)
         self.assertIn("size = %d" % e["size"], t)
@@ -163,11 +164,19 @@ class Entries(Base):
         self.assertEqual([e for e in self.entries if e["id"] == "imp"], [])
         self.assertEqual(sorted({e["id"] for e in self.entries}), ["alpha", "beta", "gamma", "host-multicore"])
 
+    def test_d10_the_url_is_the_builds_release_and_repository_the_project(self):
+        """T239.4.5 D10: url = an asset of the builds repository's release; repository = the project page; check() holds the url to the builds repository."""
+        e = self.by_id("alpha")[0]
+        self.assertTrue(e["url"].startswith("https://github.com/Jondalar/trx64mc-builds/releases/download/"))
+        self.assertEqual(e["repository"], "Jondalar/TRX64U-MultiCore")
+        bad = R.check(self.entries, self.rel, self.root, builds="someone/else")
+        self.assertTrue(bad and all("is not the release asset" in b for b in bad), bad)
+
     def test_s2_a_file_that_is_not_the_one_sha256sums_names_gives_no_entry(self):
         with open(os.path.join(self.rel, "alpha.cor"), "ab") as f:
             f.write(b"x")
         with self.assertRaises(SystemExit) as c:
-            R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=lambda *_: None)
+            R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=lambda *_: None, src="Jondalar/TRX64U-MultiCore")
         self.assertIn("is not the file SHA256SUMS names", str(c.exception))
 
     def test_s3_the_idcode_sets_the_part(self):
@@ -192,7 +201,7 @@ class Entries(Base):
         open(os.path.join(self.rel, "trx64host_update_main-1a2b3c4d.txu"), "wb").write(T.pack(TC.full_bit(frames=3000), None, "main-1a2b3c4d", "1a2b3c4d5e6f708"))
         self.sums()
         said = []
-        es = R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=said.append)
+        es = R.build(self.rel, TAG, "Jondalar/trx64mc-builds", "Jondalar", self.root, say=said.append, src="Jondalar/TRX64U-MultiCore")
         self.assertEqual([e for e in es if e["kind"] == "host"], [])
         self.assertTrue(any("not SemVer" in s for s in said))
 
@@ -325,6 +334,73 @@ class Publish(Base):
         P.pull_request(api, "reg/r", "me", "entry-x", "t", "b", [("cores/alpha.toml", entry)], pause=0)
         self.assertFalse([c for c in api.calls if c[0] == "POST" and c[1].endswith("/pulls")])
         self.assertTrue([c for c in api.calls if c[0] == "PATCH" and c[1].endswith("/pulls/7")])
+
+    def test_d11_the_app_pushes_its_branch_into_the_registry(self):
+        """T239.4.5 D11: with the app the branch is in the registry itself: no fork, no merge-upstream; the pull request's head is the bare branch."""
+        api = FakeGh()
+        entry = os.path.join(self.tmp, "alpha.toml")
+        open(entry, "w").write("x")
+        P.pull_request(api, "reg/r", "trx64-mc-publisher[bot]", "entry-x-cores-1", "t", "b", [("cores/alpha.toml", entry)], pause=0, direct=True)
+        paths = [c[1] for c in api.calls]
+        self.assertFalse([p for p in paths if "/forks" in p or "merge-upstream" in p], paths)
+        self.assertTrue([c for c in api.calls if c[0] in ("POST", "PATCH") and c[1].startswith("repos/reg/r/git/refs")], paths)   # the branch is set in the registry
+        self.assertTrue([p for p in paths if p.startswith("repos/reg/r/contents/cores/alpha.toml")])
+        self.assertIn("repos/reg/r/pulls?head=reg:entry-x-cores-1&state=open", paths)
+        pr = [c for c in api.calls if c[0] == "POST" and c[1].endswith("/pulls")][0][2]
+        self.assertEqual(pr["head"], "entry-x-cores-1")
+
+    def test_d11_the_app_token_from_its_jwt(self):
+        """The JWT is RS256 over header.payload with the app's key (openssl verifies it with the public key); the installation is the registry's; the token
+        is asked for the registry alone; the actor is <slug>[bot]."""
+        if not shutil.which("openssl"):
+            self.skipTest("no openssl")
+        pem, pub = os.path.join(self.tmp, "app.pem"), os.path.join(self.tmp, "app.pub")
+        subprocess.run(["openssl", "genrsa", "-out", pem, "2048"], check=True, capture_output=True)
+        subprocess.run(["openssl", "rsa", "-in", pem, "-pubout", "-out", pub], check=True, capture_output=True)
+        calls = []
+
+        class AppGh:
+            def __init__(self, base, token):
+                self.token = token
+
+            def call(self, method, path, body=None):
+                calls.append((method, path, body, self.token))
+                if path == "repos/trx64-mc/registry/installation":
+                    return {"id": 42, "app_slug": "trx64-mc-publisher"}
+                if path == "app":
+                    return {"slug": "trx64-mc-publisher"}
+                if path == "app/installations/42/access_tokens":
+                    return {"token": "ghs_test"}
+                return None
+
+        tok, actor = P.app_token("https://api", "trx64-mc/registry", "6219890", open(pem).read(), gh=AppGh)
+        self.assertEqual((tok, actor), ("ghs_test", "trx64-mc-publisher[bot]"))
+        post = [c for c in calls if c[0] == "POST"][0]
+        self.assertEqual(post[2], {"repositories": ["registry"]})
+        jwt = post[3]
+        head, body, sig = jwt.split(".")
+        pad = lambda x: base64.urlsafe_b64decode(x + "=" * (-len(x) % 4))
+        self.assertEqual(json.loads(pad(head)), {"alg": "RS256", "typ": "JWT"})
+        self.assertEqual(json.loads(pad(body))["iss"], "6219890")
+        sigf = os.path.join(self.tmp, "jwt.sig")
+        open(sigf, "wb").write(pad(sig))
+        r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature", sigf], input=("%s.%s" % (head, body)).encode(), capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_d11_an_app_not_on_the_registry_stops(self):
+        class NoInst:
+            def __init__(self, base, token):
+                pass
+
+            def call(self, method, path, body=None):
+                return None
+        if not shutil.which("openssl"):
+            self.skipTest("no openssl")
+        pem = os.path.join(self.tmp, "app2.pem")
+        subprocess.run(["openssl", "genrsa", "-out", pem, "2048"], check=True, capture_output=True)
+        with self.assertRaises(SystemExit) as c:
+            P.app_token("https://api", "trx64-mc/registry", "1", open(pem).read(), gh=NoInst)
+        self.assertIn("not installed on trx64-mc/registry", str(c.exception))
 
     def test_l5_the_token_must_be_the_maintainers(self):
         self.assertEqual(P.login(FakeGh(), "Me"), "me")
