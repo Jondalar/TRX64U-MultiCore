@@ -885,6 +885,10 @@ panel and backdrop stay for the panel pages.
     placements, `tour_layouts.inc`) as proof (`test_coach` does not exist); manual 3.2.7 (`about` and its fallback text); figure 3-2 `docs/manual/img/host-setup-roms.png` made again from the menu simulator
     (`MENUSIM_HOST_TREE=wiz tools/menusim/run.sh --host --mode 720p --first-start --keys RETURN,DOWN,RETURN,RETURN,RETURN,RETURN,RETURN,DOWN,DOWN,DOWN,DOWN`); a note in `done/T294` that its D17 geometry is superseded by T299 D17;
     comments of `host_core_wiz.h` (`tpos` empty in a whole run, `(+N more names)`) and `wizardFlow.toml` (the `about`/`tour` line wrapped).
+  - (R-layouts) `tests/coreapp/tour_layouts.inc` regenerated (`layouts.sh`): 90 lines changed: the coach text is broken between words (R8: other panel sizes), an unmarked F8 step lies below the list (R4), the ROM tour's
+    step 1 text (R6). Measured after the last change: `hostunit.sh wizard tour`: `test_wizard: PASS (0 failed)`, `test_tour: PASS (0 failed)` with `S10/S11 real screens: 66 coach steps placed as recorded ... 55 cover no row text ...
+    24 take another size; the most row text covered is 15812 px (host t299-08-rtour1_480p)` and cost max 33935 (bound 40000); `CA_UNITS="coretour tour" TEST_TIER=fast tests/coreapp/run.sh`: `test_coretour: 50 checks, 0 failed`,
+    `test_tour: PASS (0 failed)`; `gen_wizflow --check`, `check_d24` rc 0, `check_core_names` ok. Not run: ue2emu, RISC-V, `tools/dev.sh`, the board (time on the board of `co_wrap` and `wz_snap_bottom` not measured).
 
 ## §6 Open questions (Alex)
 
