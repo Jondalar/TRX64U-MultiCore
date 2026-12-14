@@ -775,7 +775,8 @@ panel and backdrop stay for the panel pages.
     §3); a failed allocation weighs no label. `CoverLab`/`CoverLabs` have internal linkage; the sort's visits are counted in a local.
   - Review of the last three commits and the pictures (2026-12-14, PASS, 106 menusim pictures, 20,066 placements identical to 4226a313d, ASan/UBSan clean):
     a failed allocation of the labels now reports `cover` and `cover_page` as -1 (not weighed) instead of 0; the redundant `memset(g_robj)` after
-    `ui_menu_forget_rows` is gone too (`screens_forget` clears it); the ROM tour's first step names "no folder yet"; the scratch arrays of step 2 of
+    `ui_menu_forget_rows` is gone too (`screens_forget` clears it); the ROM tour's first step names "no folder yet" (a line of its own: a tour line holds at most 120 characters, `TOUR_LINE`; the first try in one
+    line of 160 made the built-in tour fail to load, `test_wizard.cc:136` red on `tools/dev.sh test`); the scratch arrays of step 2 of
     `tour_place` (`ys`, `xs`, `lo`, `hi`, 4,256 B) and the label arrays of the two callers (2,720 B each) stay static (`.bss`, no image bytes; coordinator);
     the time of a placement on the board (up to 577,208 label visits on a random page, 34,498 on the recorded ones) is measured in B1.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
