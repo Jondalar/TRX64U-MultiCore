@@ -1399,6 +1399,31 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
+  # T239.4.5 D2, D3: a v* tag offers the entries of its pre-release (registry-entry.json, made by the job prerelease) to the registry by pull requests from the maintainer's account
+  # (ci/registry_publish.py). The core entries are signed with REGISTRY_SSH_KEY when it is set (the registry merges those by itself, T239.4 D13); the host entry never is. Without
+  # REGISTRY_TOKEN nothing is opened, without REGISTRY_SSH_KEY the pull requests are unsigned. No environment: the secrets are the repository's, the job runs for a tag only.
+  registry:
+    name: Registry entries (pull requests)
+    needs: [prerelease]
+    if: ${{ !cancelled() && needs.prerelease.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: The pull requests (ci/registry_publish.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
+        run: |
+          set -eu
+          python3 -I ci/registry_publish.py "$(printf '%s' "$GITHUB_REF_NAME" | tr '/' '_')-$(printf '%.8s' "$GITHUB_SHA")"
+
   stop-approve:
     # T239.5 D25: approve waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
     name: "Stop the run: approve is red"
@@ -1501,7 +1526,7 @@ jobs:
 
   summary:
     name: Result (the matrix)
-    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-release, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
+    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-release, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease, registry]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -1517,7 +1542,7 @@ jobs:
                   "sdk": "SDK lane", "sdk-release": "SDK release", "host": "host menu lane", "sims": "benches", "host-bits": "host gateware (builder)",
                   "bits": "core bitstreams (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
                   "host-emu": "emulator test of the host menu", "ovtest-emu": "emulator test of the overlay service", "collect": "package: collect the bitstreams",
-                  "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release"}
+                  "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release", "registry": "registry entries (pull requests)"}
           sym = {"success": "\u2705", "failure": "\u274C", "cancelled": "\U0001F6AB cancelled (the first red job ends the run, D25)", "skipped": "\u26AA not in this run"}
           lines = ["### 3 What was done", "", "| | job |", "|---|---|"] + ["| %s | %s |" % (sym.get(v.get("result"), v.get("result")), name.get(k, k)) for k, v in needs.items()]
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
