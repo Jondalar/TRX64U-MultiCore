@@ -66,7 +66,7 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 3.2.7 The steps are data: the host has them built in, and a file `/Flash/trx/wizardFlow.toml` replaces them. The host reads that file each
 time the wizard opens. `occasion` before the first step names when the file plays: `new` (the first start of a new installation), `update` (the first
 start after an update), `hand` (F8 > `Setup`); a file without it is for `new` and `hand`. Each `[[step]]` has `type` (`info`, `picture`, `folders`,
-`roms`, `tour`), `title` and `text`; an `info` step can have `rows` (one string per row, `left | right`); the `picture` step names `setting`, `value`,
+`roms`, `tour`), `title` and `text`; `about` is the words of the step's row in the list of F8 > `Setup` (a step without it shows `a tour of this part of the real menu`); an `info` step can have `rows` (one string per row, `left | right`); the `picture` step names `setting`, `value`,
 `yes` and `no`, the `folders` step `yes` and `no` (the two choices: `yes` makes the change). `tour = "<name>"` plays a tour after the page, under the same
 number; a step of type `tour` is only the tour. A file that does not parse runs the built-in steps; the note of page 1 names the line.
 

@@ -7,8 +7,8 @@
 #            (docs/manual, section 3.2). title: the page title after "Setup n/N - ". text: the lines of the page, one string per line ("" is an
 #            empty line). rows (an info step): one row per string, "left | right", shown in two columns under the text. The picture step also
 #            names the setting it offers (setting, value); the picture and the folders step name their two choices (yes: the change, the cursor
-#            starts there; no: nothing changes). about: what a step's tour shows, the row's words in F8 > Setup. tour: the tour (/Flash/trx/tours/<name>.toml, else the built-in one) that plays after the page,
-#            under the same number (T299 D4, D13). The last page lists what the run changed. Keys the host does not know are skipped.
+#            starts there; no: nothing changes). about: what a step's tour shows, the row's words in F8 > Setup.
+#            tour: the tour (/Flash/trx/tours/<name>.toml, else the built-in one) that plays after the page, under the same number (T299 D4, D13). The last page lists what the run changed. Keys the host does not know are skipped.
 
 occasion = ["new", "hand"]
 

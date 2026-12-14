@@ -68,13 +68,13 @@ struct HcWizView {
     // T299 P6: a coach step (mark, do): no backdrop, the live view, a mark and a small panel
     bool coach;
     char anchor[64];                       // the element to mark, $core expanded ("" none: a centred panel); the screen resolves it
-    char tpos[12];                         // the position inside the tour ("2/7"; "" not in a tour)
+    char tpos[12];                         // the position inside the tour ("2/7"; "" in a tour of the whole run, which counts as one step, and outside a tour)
     bool hint;                             // a key that does nothing was pressed: the panel's foot says which key works (S16)
     char hint_text[96];
     bool pick;                             // D8: F8 > Setup's pick list (rows: the whole run, then one per tour)
 };
 // What the page shows now; `rows`: the list rows the panel holds (the window follows the cursor); `foot_chars`: about how many characters the two lines of
-// foot1 hold (0: no limit) - what is listed there is cut to it with "and N more" or "(or N other names)", so the screen's clip at two lines cuts nothing named;
+// foot1 hold (0: no limit) - what is listed there is cut to it with "and N more" or "(+N more names)", so the screen's clip at two lines cuts nothing named;
 // the folder step's row of the cores without folders (directly above its choices) takes half of it.
 void hc_wiz_view(HcWizView *v, int rows, int foot_chars);
 
