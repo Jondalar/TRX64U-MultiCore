@@ -903,6 +903,12 @@ panel and backdrop stay for the panel pages.
     pages fit (checked at 480p); (L7) at 480p the unmarked menu-tour steps 9 and 10 lie over the status line that showed step 8's result (step 8
     shows it while the person acts); the uneven +/- paging of the wizard's ROM page (`hostui.cc` probe call `hc_wiz_view(v, HC_WIZ_ROWS, 0)`, from
     6446ccb2c) is older than this branch.
+  - Board 2026-12-14 (integration 5676aac8 package, before this branch, Alex, Board Test page): B1 (S21: the auto core set in the whole run starts
+    at power-on) and B2 (S29: the C128's demo tour at its first start and again from F8 > Menu tour) PASS; the update flow (S1-S3) walked and not shown
+    again at the next start, PASS; F8 > Setup and the ROMs tour PASS (function only). Found there: (a) after RETURN on "Setup 4/6 - ROMs" the host
+    showed no sign while it scanned every core (round 2 item 10); (b) the update flow did not come by itself: the `.txu` was installed by the host
+    before it (D15's mark is written by the host that installs, `hostui.cc` `fe_updated`), so `[Setup] Wizard` stayed `none`; the mark was set by
+    hand over FTP for the test. A person who updates 0.3.2 by a `.txu` sees no update flow; the update package's updater (`update_trx.cc`) writes it.
 
 ## §6 Open questions (Alex)
 
