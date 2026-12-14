@@ -83,6 +83,11 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 | S2 | `tests/hostapp/render/render.cc` block "T305 S2, S5": `T305 host: power rows checked, fails so far 0`, `render bench: 2780 checks, 0 failed`; `test_hostcore: 1551 passed, 0 failed`, `test_hostapi: 2146 checks passed, 0 failed`. Pictures `scratchpad/t305/host-*.png` (480p, 720p, 1080p); ux-review pending |
 | S3 | core app: `test_power` (fresh map: no key, rows `Off` on the Hotkeys page; F and O learned by pressing, kept in the .cfg; CTRL + F fires `HK_SYS_BIT`, the menu opens on the row with `Power cycle?`, ESC sends nothing, CTRL + O then RETURN sends 0x0F); pictures `scratchpad/t305/core-*-hotkeys-power-*.png`. Host: out (D5) |
 | S4 | open: Alex at the board, from a core app and from the host |
+
+**2026-12-14, branch run 49246174445 red:** `test_c128.cc:775` counted the hotkey rows of `hk_extend` without the two system actions (30 vs 28); the same
+count stood in `cores/atari800/app/tests/render.h:1295` and in the shared `tests/coreapp/render/render.cc:817` (every core's render build). All three add
+`HK_NSYS`. Then on the Mac: the unit tests of all 20 core lanes (`test_c128: 7663 checks, 0 failed`) and the render builds of all 20 cores and `shared`
+(e.g. `coreapp render (atari800): 16729 checks, 0 failed`, `coreapp render (c128): 29427 checks, 0 failed`) passed.
 | S5 | core app: `test_power` (ESC, `x`, DOWN, LEFT, SPACE, F1 at the question send nothing); host: render block (ESC, LEFT, a letter call nothing) |
 
 **2026-12-13, review (coordinator, 2026-12-13, review): the findings of the code and UX review, each fixed or answered.**

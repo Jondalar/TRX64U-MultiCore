@@ -814,7 +814,7 @@ static void ux_rules(void)
         // D2
         if (has_hk) {
             uxhot++;
-            int hkwant = HK_NACT - 1 + 1 + (d->hotkeys && d->hotkeys->core_op ? 1 : 0);     // Modifier + the six common actions + the core's own
+            int hkwant = HK_NACT - 1 + 1 + (d->hotkeys && d->hotkeys->core_op ? 1 : 0) + HK_NSYS;     // Modifier + the six common actions + the core's own + T305 power cycle, power off
             if (!has_swap) {
                 hkwant--;                                      // T228 R20: the swap hotkey only where the core has the setting it toggles
             }
