@@ -3170,6 +3170,27 @@ static int wz_foot_chars(void)
     return 2 * per_line - 24;
 }
 
+static int co_rows(TRect *r, const char **name, int max, int *sel);
+
+// T299 round 2: the panel ends where a row of the page behind ends: the row its lower edge would cut is covered whole (a sliver of a row under the frame reads as a drawing error).
+// `bottom` and the result are screen y; the panel never grows into the key bar.
+static int wz_snap_bottom(int bottom)
+{
+    TRect r[24];
+    const char *nm[24];
+    int sel;
+    lv_obj_update_layout(lv_screen_active());
+    const int n = co_rows(r, nm, 24, &sel), limit = SH - FOOT_H;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < n; i++) {
+            if (r[i].y < bottom && r[i].y + r[i].h > bottom) {
+                bottom = r[i].y + r[i].h;
+            }
+        }
+    }
+    return bottom > limit ? limit : bottom;
+}
+
 // The wizard's page from the core's view (host_core_wiz.h). `v` holds the view asked with every row; the list's window is asked again once the text's height is known.
 static void wz_fill(HcWizView *v)
 {
@@ -3284,6 +3305,7 @@ static void wz_fill(HcWizView *v)
     const bool feet = v->foot1[0] || v->foot2[0] || v->note[0];
     int ph = v->counted ? wz_h : rows_end + (feet ? 100 : 16);
     ph = ph > wz_h ? wz_h : ph < 160 ? 160 : ph;
+    ph = wz_snap_bottom(TOP_H + 6 + ph) - (TOP_H + 6);
     if (lv_obj_get_style_height(wz_panel, LV_PART_MAIN) != ph) {
         lv_obj_set_height(wz_panel, ph);
         lv_obj_set_y(wz_foot1, ph - 92);

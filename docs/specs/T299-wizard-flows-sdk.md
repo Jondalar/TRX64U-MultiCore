@@ -871,6 +871,8 @@ panel and backdrop stay for the panel pages.
     is the layer the brief excludes). Proof: new `hostsim --shot-scan FILE [--scan-nth N]` (the picture of the frame that shows the Nth progress line, taken from the flush while the scan runs):
     `MENUSIM_HOST_TREE=wiz tools/menusim/run.sh --host --mode M --keys F8,DOWNx10,RETURN,DOWN,DOWN,RETURN --shot-scan f.png --scan-nth 3` (frames 1 and 2 are the page's own scan, 3 and 4 the open): `round2/scan/item10-cores-open-scan-480p|720p|1080p.png`
     show `Reading cores 1 of 20 (ESC stops)` in the key bar; `item10-after-*` the step after it with its own key line.
+  - (R3) The panel's lower edge: `wz_snap_bottom` (`hostui.cc`) takes the rows of the page behind (`co_rows`, the coach's own resolver) and moves the panel's bottom edge to the lower edge of the row it would cut, so a row is covered
+    whole or not at all (never past the key bar). Pictures `round2/edge/pick-480p|720p|1080p.png` (the F8 > Setup pick list: no sliver of `FTP service` / `WiFi` under the frame).
 
 ## §6 Open questions (Alex)
 
