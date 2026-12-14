@@ -1,6 +1,7 @@
 # T305 — Every core app and the host menu power-cycle and power off the board from F8 System and from a hotkey
 
-**Status:** IN PROGRESS (2026-12-13): built on `t305-power-rows` (core app rows, operations and hotkeys; host F8 rows), review fixed; open: S4 board. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
+**Status:** IN PROGRESS (2026-12-13): built (core app rows, operations and hotkeys; host F8 rows), review fixed; in `integration` since 2026-12-14 (PR #355,
+branch run 49268340915 green); open: S4 board. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
 **Repo:** TRX64U-MultiCore — the SDK's core app base (`coreapp/src`, `app/sdkpkg`: F8 System rows, the hotkey list), the host menu (`host/app/lib/`: F8 rows,
 hotkeys), every core app (rebuilt with the SDK).
 **Issue:** [#327](https://github.com/Jondalar/TRX64U-MultiCore/issues/327) (0.3.3)
@@ -45,7 +46,7 @@ operation `machine.power_off`, REST `PUT /v1/machine:poweroff`), T207 (hotkeys a
 
 ## §5 While building
 
-Open (one line, as in the TODO table): Built 12-13, review fixed; host without hotkeys (D5); open: S4 board
+Open (one line, as in the TODO table): In integration 12-14 (#355); host without hotkeys (D5); open: S4 board
 
 **2026-12-13, built on `t305-power-rows`.**
 
