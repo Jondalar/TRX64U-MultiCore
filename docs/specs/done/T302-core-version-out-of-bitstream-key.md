@@ -1,6 +1,6 @@
 # T302 — A change of a core's version line builds no bitstream
 
-**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t302-version-out-of-key` (§5): S1 proven by `ci/test_keys.sh` 9; S2: the alias ran on the builder (22 migrated, 0 failed); the branch run and the first integration run must order no gateware.
+**Status:** DONE (2026-12-14). Built 2026-12-13 on branch `t302-version-out-of-key` (§5), merged in #349: S1 proven by `ci/test_keys.sh` 9; S2: the alias ran on the builder (22 migrated, 0 failed) and neither the branch run nor the first integration run ordered gateware.
 **Repo:** TRX64U-MultiCore — CI (`ci/lib.sh` mono_key, core_key and their specs, `ci/keys.sh`, `ci/key_alias.sh`), the key tests (`ci/test_keys.sh`).
 **Issue:** [#341](https://github.com/Jondalar/TRX64U-MultiCore/issues/341) (0.3.3)
 **Number:** T302 (registry: `TODO.md`).
@@ -117,3 +117,6 @@ Built 2026-12-13 on branch `t302-version-out-of-key` (from integration `abc53466
   (e.g. `cores/amiga/mono/build_mono.tcl:34-35`; not c128, c64scpu, ddt_mandel; no flat build reads another option of the file), while `mono_key` holds no
   build options (`ci/keys.sh:58-59` unsets them). Harmless today: the default `{jtag}` of those `build_mono.tcl` equals `ci/vivado.env`. A change of
   `TRX_FEATURES` in `ci/vivado.env` would build those large cores with it and keep their keys, so the cache would hand out stale large cores.
+- **S2, step 2 done (coordinator, 2026-12-14, from the runs' job lists):** branch run 49157626110 (head of `t302-version-out-of-key`): every bitstream job
+  skipped; the first integration run after the merge, 49164498183 (`25a04b6a3`, #349): `Bitstreams: the host` 31 s (cache), every `Bitstream: <core>` job
+  skipped, `Whole package` built from the cache. No gateware was ordered. S1 and S2 proven: DONE.
