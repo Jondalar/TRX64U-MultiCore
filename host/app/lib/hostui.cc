@@ -3735,7 +3735,7 @@ static void co_draw(const HcWizView *v)
     int na = 0;
     avoid[na++] = { 0, SH - FOOT_H, SW, FOOT_H };                       // the key bar
     TRect st;
-    if (co_rect(co_status(), &st)) {
+    if (found && co_rect(co_status(), &st)) {                           // an unmarked step (nothing to point at) may lie over the info area, as the core app's does: the rows stay readable
         avoid[na++] = { NAV_W, st.y, SW - NAV_W, st.h };                // the status line, its whole width
     }
     if (co_rect(chips_box, &st)) {
