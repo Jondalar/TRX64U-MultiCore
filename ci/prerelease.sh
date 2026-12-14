@@ -62,22 +62,6 @@ if [ "${#rel[@]}" -gt 0 ]; then
   python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$stage/$dcp" || die "private content in $dcp"
   extra+=("$dcp")
 fi
-# T239.4.5 D13: the job registry of a v* tag calls the registry's workflow publish-entry.yml with this pre-release's tag (<ref>-<sha8>, the tag publish_release.py
-# gives it) and the ids whose core.toml says experimental = false (their entries are "maintained", every other core's "experimental").
-if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  echo "tag=$(branch_slug)-$(git -C "$ROOT" rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
-  python3 -I - "$CI_CODE" >> "$GITHUB_OUTPUT" <<'PY' || die "the maintained cores could not be read"
-import glob, os, sys
-sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
-import descrec  # toml_loads: tomllib where there is one, else its subset reader (the container has Python 3.10)
-ids = []
-for p in sorted(glob.glob(os.path.join(sys.argv[1], "cores", "*", "mono", "core.toml")) + glob.glob(os.path.join(sys.argv[1], "cores", "*", "core.toml"))):   # a large core's is in mono/
-    d = descrec.toml_loads(open(p, encoding="utf-8").read())
-    if d.get("experimental", True) is False:
-        ids.append(d.get("id") or os.path.basename(os.path.dirname(p)))
-print("maintained=" + " ".join(ids))
-PY
-fi
 (cd "$stage" && sha256sum -- "${extra[@]}" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
 echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and trx64mc-$id.zip), every check passed"
 [ -z "${PRERELEASE_NO_PUBLISH:-}" ] || { echo "prerelease: PRERELEASE_NO_PUBLISH set, nothing published"; exit 0; }
