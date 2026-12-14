@@ -276,7 +276,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 4.11.1 A core can have configs: files `<core folder>/configs/<name>.cfg` (the old media sets `<core folder>/media/<name>.mnt` count too). A name has 1 to 32 characters and no `/ \ : * ? " < > |`, no leading dot and no trailing blank. A core has up to 64 configs. A row that has configs shows the marker `C`.
 
-4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor`, `.cfw` or `.ue2` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none. A firmware file (`.cfw`, `.ue2`) has no configs (the list says `Firmware file: no configs`). Its first row is `Start with its settings`: the firmware starts with the settings it had when it last ran, the first time with the settings that are in the flash (4.11.6).
+4.11.2 Press **RIGHT** on a row of the Boot menu, or on a `.cor`, `.cfw` or `.ue2` in the File Browser, to open the list `<name> - start with`. The first row is `No config`; the cursor opens on the auto config of the entry, else on `No config`. **RETURN** on the row of the Boot menu starts the core with its auto config (4.11.4); this list is the way to start it with another config or with none. A firmware file (`.cfw`, `.ue2`) has no configs (the list says `Firmware file`). Its first row is `Start with its settings`: the firmware starts with the settings it had when it last ran, the first time with the settings that are in the flash (4.11.6).
 
 | Key | Action |
 |---|---|
@@ -311,5 +311,5 @@ flash, and gets its file at the next core start. While the host saves or writes 
 last row of the list of a stock firmware is `Start with default settings`. It erases the settings area of the flash before the start: the firmware starts
 with its own defaults, and the next core start saves them as its file. No file is deleted. When the stock firmware that started last is not there at the
 next core start (deleted, moved, or its medium is not connected), its settings of that session are not saved. Until 30 seconds after power-on, the host first waits
-for the medium of that firmware; the start panel shows `Waiting for <medium> to save the firmware settings...`, and **RUN/STOP** or **ESC** stops
+for the medium of that firmware; the start panel shows `Waiting for <medium> to save the firmware settings - RUN/STOP skips`, and **RUN/STOP** or **ESC** stops
 the wait. A direct start (4.7) shows no such line; there **C=** or fire stops the wait. When the wait is stopped, the settings of that session are not saved.

@@ -75,7 +75,7 @@ bool cs_switch(Flash *fl, FoFs *fs, const char *cor_path, bool gideon, bool defa
 
 // The board (cfgseesaw_board.cc): cs_switch over get_flash() and hostfs_fo() with a static CsBuf, the console and start log line with the times. Plugged into the
 // start sequence as HcPlatform::seesaw (host_core.h). say (may be null): the start's progress, given CS_SAY once when the store is involved (a record or a stock
-// firmware now). While it waits for the medium of the recorded firmware file (at power-on) the line is "Waiting for <medium> to save the firmware settings...", and
+// firmware now). While it waits for the medium of the recorded firmware file (at power-on) the line is "Waiting for <medium> to save the firmware settings - RUN/STOP skips", and
 // a key the progress reports (RUN/STOP or ESC; C= or fire in a direct start) ends the wait: the file counts as gone. true: the start goes on; false: *why says why it
 // must not.
 #define CS_SAY "Saving the firmware settings..."

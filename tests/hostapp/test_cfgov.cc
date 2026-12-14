@@ -110,7 +110,7 @@ static void defaults_row(Fake &fk)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         // R6 (coordinator): the first row of a firmware file starts it with the settings the seesaw keeps for it; it opens there with its note
-        CHECK(p.n == 2 && !strcmp(p.item[0].a, "Start with its settings") && !strcmp(p.item[1].a, "Start with default settings") && !strcmp(p.sub, "Firmware file: no configs"));
+        CHECK(p.n == 2 && !strcmp(p.item[0].a, "Start with its settings") && !strcmp(p.item[1].a, "Start with default settings") && !strcmp(p.sub, "Firmware file"));
         CHECK(hc_cfgov().cur == 0 && !strcmp(hc_cfgov().msg, "The settings it had when it last ran (the first time: those in the flash)."));
         CHECK(hc_cfgov_delete() == 0 && !strcmp(hc_cfgov().msg, "\"Start with its settings\" is not a config."));
         hc_cfgov_move(+1);
