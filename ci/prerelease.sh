@@ -65,14 +65,17 @@ fi
 # T239.4.5 D1: registry-entry.json, the registry entries of the bundle's .cor and .txu files (ci/registry_entry.py; the .cor of TRX64-Ultimate get none); it rides along beside the zip
 # with a line of its own, not in the zip. The job registry of a v* tag opens the pull requests from it. On a v* tag a failure stops the pre-release; on any other ref the pre-release goes without the file.
 rtag="$(branch_slug)-$(git -C "$ROOT" rev-parse --short=8 HEAD)"
-if python3 -I "$CI_CODE/ci/registry_entry.py" write "$stage" --tag "$rtag" --out "$stage/registry-entry.json" \
-   && python3 -I "$CI_CODE/ci/registry_entry.py" check "$stage/registry-entry.json" "$stage"; then
+if rlog="$(python3 -I "$CI_CODE/ci/registry_entry.py" write "$stage" --tag "$rtag" --out "$stage/registry-entry.json" 2>&1 \
+   && python3 -I "$CI_CODE/ci/registry_entry.py" check "$stage/registry-entry.json" "$stage" 2>&1)"; then
+  echo "$rlog"
   extra+=(registry-entry.json)
 else
   rm -f "$stage/registry-entry.json"
+  echo "$rlog"
   [ "${#rel[@]}" -eq 0 ] || die "no registry entries for the release (T239.4.5)"
-  echo "prerelease: no registry-entry.json for $rtag (not a v* tag: the pre-release goes without it)"
+  echo "::warning::prerelease: no registry-entry.json for $rtag, the pre-release goes without it: $(printf '%s' "$rlog" | tail -n 1)"
 fi
+[ -z "${GITHUB_OUTPUT:-}" ] || echo "tag=$rtag" >> "$GITHUB_OUTPUT"
 (cd "$stage" && sha256sum -- "${extra[@]}" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
 echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and trx64mc-$id.zip), every check passed"
 [ -z "${PRERELEASE_NO_PUBLISH:-}" ] || { echo "prerelease: PRERELEASE_NO_PUBLISH set, nothing published"; exit 0; }

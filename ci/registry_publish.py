@@ -16,8 +16,10 @@ account, signed when his key is set. Copied and adapted from the blueprint's too
    and the entry (ci/registry_entry.py check). Nothing is added to the release or changed in it.
 2. Per id one cores/<id>.toml (one table per part). A core's entry is signed when REGISTRY_SSH_KEY is set: `ssh-keygen -Y sign -n trx64u-mc-registry` writes cores/<id>.toml.sig.
    The host entry (kind host) is NEVER signed: the registry never merges it by itself (T239.4.5 S9), Alex does.
-3. With REGISTRY_TOKEN: the maintainer's fork of the registry (made when missing, its default branch brought up to the registry's), a branch entry-<id>-<version>, the files,
-   one pull request per id. Without REGISTRY_TOKEN the files are written (to ./registry-out, or DIR) and no pull request is opened; the step ends green.
+3. With REGISTRY_TOKEN (the account must be MC_REGISTRY_MAINTAINER): the maintainer's fork of the registry (made when missing, its default branch brought up to the registry's), a branch
+   entry-<tag>-<bundle>, the files, a pull request (an open one of the same head is reused). D6: the core entries go in pull requests of at most 10 entries, the host entry in one of its own.
+   A failed bundle does not stop the others; the step ends red with the list. Without REGISTRY_TOKEN the files are written (to ./registry-out, or DIR) and no pull request is opened; the step
+   ends green (a ::warning:: inside GitHub Actions).
 """
 import base64
 import json
@@ -78,17 +80,26 @@ def verify(d):
     return entries
 
 
+MAX_PER_PR = 10          # T239.4.5 D6: the registry merges a signed pull request of at most 10 entries by itself (T239.4.1)
+PAUSE = 1.0              # seconds between write calls (GitHub's secondary rate limit)
+
+
 def plan(entries, token, key):
-    """What the step does, per id: [{id, kind, version, signed, pull_request}]. Pure; the host entry is never signed (S9), no key = unsigned (S7), no token = no pull request."""
-    out = []
-    for cid in dict.fromkeys(e["id"] for e in entries):
-        es = [e for e in entries if e["id"] == cid]
-        kinds = {e["kind"] for e in es}
-        if len(kinds) != 1:
+    """What the step does (T239.4.5 D6): [{name, kind, ids, signed, pull_request}]. The core ids, in order, go in pull requests of at most 10; the host entry is one pull request of its own.
+    Pure; the host entry is never signed (S9), no key = unsigned (S7), no token = no pull request."""
+    kinds = {}
+    for e in entries:
+        kinds.setdefault(e["id"], set()).add(e["kind"])
+    for cid, k in kinds.items():
+        if len(k) != 1:
             die("%s has entries of two kinds" % cid)
-        kind = kinds.pop()
-        out.append({"id": cid, "kind": kind, "version": es[0]["version"], "parts": sorted(e["part"] for e in es),
-                    "signed": kind == "core" and bool(key), "pull_request": bool(token)})
+    cores = [c for c, k in kinds.items() if k == {"core"}]
+    hosts = [c for c, k in kinds.items() if k == {"host"}]
+    out = []
+    for i in range(0, len(cores), MAX_PER_PR):
+        out.append({"name": "cores-%d" % (i // MAX_PER_PR + 1), "kind": "core", "ids": cores[i:i + MAX_PER_PR], "signed": bool(key), "pull_request": bool(token)})
+    for h in hosts:
+        out.append({"name": h, "kind": "host", "ids": [h], "signed": False, "pull_request": bool(token)})
     return out
 
 
@@ -98,7 +109,10 @@ def sign(path, key):
         fd = os.open(k, os.O_WRONLY | os.O_CREAT, 0o600)
         os.write(fd, key.encode() + (b"" if key.endswith("\n") else b"\n"))
         os.close(fd)
-        r = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", k, "-n", NAMESPACE, path], capture_output=True, text=True)
+        try:
+            r = subprocess.run(["ssh-keygen", "-Y", "sign", "-f", k, "-n", NAMESPACE, path], capture_output=True, text=True)
+        except FileNotFoundError:
+            die("ssh-keygen is not installed in this environment: the entries cannot be signed")
         if r.returncode != 0:
             die("ssh-keygen -Y sign: %s" % r.stderr.strip())
     return path + ".sig"
@@ -123,8 +137,17 @@ class Gh:
             die("%s %s: HTTP %d %s" % (method, path, e.code, e.read()[:200].decode("utf-8", "replace")))
 
 
-def pull_request(api, reg, cid, es, files):
+def login(api, maintainer):
+    """The token's account; it must be the maintainer the entries name (and maintainers.toml of the registry lists), else nothing is sent."""
     me = api.call("GET", "user")["login"]
+    if me.lower() != maintainer.lower():
+        die("the token belongs to %s, the entries name %s as maintainer (MC_REGISTRY_MAINTAINER): no pull request is opened" % (me, maintainer))
+    return me
+
+
+def pull_request(api, reg, me, branch, title, body, files, pause=None):
+    """One pull request: the fork's branch from the registry's head, the files, the pull request (an open one for the same head is reused: a re-run updates the branch)."""
+    pause = PAUSE if pause is None else pause
     base = api.call("GET", "repos/%s" % reg)["default_branch"]
     fork = "%s/%s" % (me, reg.split("/")[1])
     if not api.call("GET", "repos/%s" % fork):
@@ -135,28 +158,27 @@ def pull_request(api, reg, cid, es, files):
             time.sleep(5)
     api.call("POST", "repos/%s/merge-upstream" % fork, {"branch": base})
     head = api.call("GET", "repos/%s/git/ref/heads/%s" % (reg, base))["object"]["sha"]
-    ver = es[0]["version"]
-    branch = re.sub(r"[^A-Za-z0-9._-]", "-", "entry-%s-%s" % (cid, ver))
+    branch = re.sub(r"[^A-Za-z0-9._-]", "-", branch)
     if api.call("GET", "repos/%s/git/ref/heads/%s" % (fork, branch)):
         api.call("PATCH", "repos/%s/git/refs/heads/%s" % (fork, branch), {"sha": head, "force": True})
     else:
         api.call("POST", "repos/%s/git/refs" % fork, {"ref": "refs/heads/" + branch, "sha": head})
     for dest, src in files:
         cur = api.call("GET", "repos/%s/contents/%s?ref=%s" % (fork, dest, branch))
-        body = {"message": "%s %s: %s" % (cid, ver, dest), "branch": branch, "content": base64.b64encode(open(src, "rb").read()).decode()}
+        put = {"message": "%s: %s" % (title, dest), "branch": branch, "content": base64.b64encode(open(src, "rb").read()).decode()}
         if cur:
-            body["sha"] = cur["sha"]
-        api.call("PUT", "repos/%s/contents/%s" % (fork, dest), body)
-    pr = api.call("POST", "repos/%s/pulls" % reg, {
-        "title": "%s %s (%s)" % (cid, ver, ", ".join(sorted(e["part"] for e in es))), "head": "%s:%s" % (me, branch), "base": base,
-        "body": "Entry of `%s` %s from %s, release `%s`: %s.%s" % (
-            cid, ver, es[0]["repository"], es[0]["tag"], ", ".join("%s %d bytes sha256 `%s`" % (e["file"], e["size"], e["sha256"]) for e in es),
-            " Signed (namespace %s)." % NAMESPACE if len(files) > 1 else " Unsigned.")})
-    print("registry_publish: %s: %s" % (cid, pr.get("html_url")))
-
-
-def opt(a, name):
-    return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else None
+            put["sha"] = cur["sha"]
+        api.call("PUT", "repos/%s/contents/%s" % (fork, dest), put)
+        time.sleep(pause)
+    open_prs = api.call("GET", "repos/%s/pulls?head=%s:%s&state=open" % (reg, me, branch)) or []
+    if open_prs:
+        pr = open_prs[0]
+        api.call("PATCH", "repos/%s/pulls/%d" % (reg, pr["number"]), {"title": title, "body": body})
+        print("registry_publish: %s: pull request %s updated" % (branch, pr.get("html_url")))
+        return pr.get("html_url")
+    pr = api.call("POST", "repos/%s/pulls" % reg, {"title": title, "head": "%s:%s" % (me, branch), "base": base, "body": body})
+    print("registry_publish: %s: %s" % (branch, pr.get("html_url")))
+    return pr.get("html_url")
 
 
 def main(a):
@@ -166,6 +188,8 @@ def main(a):
     token, key = os.environ.get("REGISTRY_TOKEN", ""), os.environ.get("REGISTRY_SSH_KEY", "")
     pk = env_file(os.path.join(HERE, "pkg.env"))
     reg = os.environ.get("MC_REGISTRY") or pk["MC_REGISTRY"]
+    maint = os.environ.get("MC_REGISTRY_MAINTAINER") or pk["MC_REGISTRY_MAINTAINER"]
+    gha = bool(os.environ.get("GITHUB_ACTIONS"))
     with tempfile.TemporaryDirectory() as td:
         if local:
             d = local
@@ -179,26 +203,45 @@ def main(a):
                 die(str(e))
         entries = verify(d)
         steps = plan(entries, "" if dry else token, key)
-        out = dry or (os.path.join(os.getcwd(), "registry-out") if not token else os.path.join(td, "out"))
+        api = Gh(os.environ.get("REGISTRY_API", "https://api.github.com"), token) if token and not dry else None
+        out = dry or (os.path.join(td, "out") if api else os.path.join(os.getcwd(), "registry-out"))
         os.makedirs(os.path.join(out, "cores"), exist_ok=True)
         if not key:
             print("registry_publish: no REGISTRY_SSH_KEY: the entries go unsigned (the registry leaves them for its owner)")
-        api = Gh(os.environ.get("REGISTRY_API", "https://api.github.com"), token) if token and not dry else None
+        me = login(api, maint) if api else None
+        failed = []
         for s in steps:
-            es = [e for e in entries if e["id"] == s["id"]]
-            entry = os.path.join(out, "cores", s["id"] + ".toml")
-            with open(entry, "w") as f:
-                f.write(R.toml(entries, s["id"]))
-            files = [("cores/%s.toml" % s["id"], entry)]
-            if s["signed"]:
-                files.append(("cores/%s.toml.sig" % s["id"], sign(entry, key)))
-            print("registry_publish: %s %s %s: %s, %s" % (s["id"], s["version"], "/".join(s["parts"]), "signed" if s["signed"] else "unsigned",
-                                                          "pull request" if s["pull_request"] else "no pull request"))
+            files = []
+            for cid in s["ids"]:
+                entry = os.path.join(out, "cores", cid + ".toml")
+                with open(entry, "w") as f:
+                    f.write(R.toml(entries, cid))
+                files.append(("cores/%s.toml" % cid, entry))
+                if s["signed"]:
+                    files.append(("cores/%s.toml.sig" % cid, sign(entry, key)))
+            print("registry_publish: %s (%s): %s, %s" % (s["name"], " ".join(s["ids"]), "signed" if s["signed"] else "unsigned", "pull request" if s["pull_request"] else "no pull request"))
             if api:
-                pull_request(api, reg, s["id"], es, files)
+                es = [e for e in entries if e["id"] in s["ids"]]
+                title = "%s (%s)" % (", ".join("%s %s" % (i, [e["version"] for e in es if e["id"] == i][0]) for i in s["ids"][:3]) + (" ..." if len(s["ids"]) > 3 else ""), tag)
+                body = "Entries of %s from release `%s` of %s: %s.%s" % (", ".join("`%s`" % i for i in s["ids"]), tag, es[0]["repository"],
+                                                                         ", ".join("%s %d bytes sha256 `%s`" % (e["file"], e["size"], e["sha256"]) for e in es),
+                                                                         " Signed (namespace %s)." % NAMESPACE if s["signed"] else " Unsigned.")
+                try:
+                    pull_request(api, reg, me, "entry-%s-%s" % (tag, s["name"]), title, body, files)
+                except SystemExit as e:
+                    failed.append("%s: %s" % (s["name"], e))
+                    print("registry_publish: %s failed, going on: %s" % (s["name"], e))
+        if failed:
+            die("%d of %d pull requests failed:\n  %s" % (len(failed), len(steps), "\n  ".join(failed)))
         if not api:
-            print("registry_publish: %d entries written to %s, no pull request opened%s" % (len(steps), out, "" if dry or token else " (no REGISTRY_TOKEN)"))
+            print("registry_publish: %d pull requests' files written to %s, none opened%s" % (len(steps), out, "" if dry or token else " (no REGISTRY_TOKEN)"))
+            if gha and not dry and not token:
+                print("::warning::registry: no REGISTRY_TOKEN, no pull request opened for %s; the files are in the artifact registry-out" % tag)
     return 0
+
+
+def opt(a, name):
+    return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else None
 
 
 if __name__ == "__main__":

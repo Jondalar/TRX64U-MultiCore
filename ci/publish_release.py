@@ -176,7 +176,7 @@ def publish(api, repo, tag, sha, d, log=print, body=None):
     branch = (api.call("GET", "repos/%s" % repo) or {}).get("default_branch", "main")
     if body is None:
         body = ("Release bundle of commit `%s` of the source repository, made by its pipeline (T239.1 D42): the .cor files, the update files, INSTALL.md, "
-                "ROMS.txt and the zip of all of them.\n\nSHA256SUMS lists every file; GitHub shows the same digests." % sha)
+                "ROMS.txt, the registry entries (registry-entry.json, T239.4.5) and the zip of all of them.\n\nSHA256SUMS lists every file; GitHub shows the same digests." % sha)
     rel = api.call("POST", "repos/%s/releases" % repo, {"tag_name": tag, "target_commitish": branch, "name": tag, "body": body,
                                                          "draft": True, "prerelease": True, "make_latest": "false"})
     try:

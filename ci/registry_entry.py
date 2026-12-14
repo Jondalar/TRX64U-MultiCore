@@ -13,7 +13,8 @@ cores/<id>.toml by ci/registry_publish.py. Copied and adapted from the blueprint
 
 One entry per .cor and part (the part from the manifest's idcode, 0362c093 = XC7A50T = t50, 03631093 = XC7A100T = t100, the 4 version bits do not count), plus one of the kind
 `host` for the .txu (id host-multicore, part from the IDCODE of its host bitstream). No entry for a core whose id is imported (release/imports/*.pin: trx64u, trx64uk belong to
-TRX64-Ultimate, T239.4.5 D4), and none for a .cor whose manifest has no id or idcode (the DFX partial format: it has no part). A host version that is not SemVer (a pre-release of a branch) gets no entry; the line says so. Nothing is added to or changed in the release.
+TRX64-Ultimate, T239.4.5 D4), and none for a .cor whose manifest has no id or idcode (the DFX partial format: it has no part). A host version that is not SemVer (a pre-release of a branch) gets no entry; the line says so.
+The file this writes is what the pre-release carries (ci/prerelease.sh adds it to the stage); the later step (ci/registry_publish.py) reads it and adds nothing to the release and changes none of it.
 """
 import glob
 import hashlib
@@ -21,12 +22,12 @@ import json
 import os
 import re
 import sys
-import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import cor_pack as C  # noqa: E402
+import descrec  # noqa: E402     # toml_loads: tomllib where there is one (3.11), else its subset reader; the CI container has Python 3.10
 import txu_pack as T  # noqa: E402
 
 PARTS = {0x0362C093: "t50", 0x03631093: "t100"}
@@ -95,7 +96,11 @@ def core_state(cid, root=ROOT):
     """experimental unless the core's core.toml says experimental = false; a core without a descriptor is experimental."""
     for p in (os.path.join(root, "cores", cid, "mono", "core.toml"), os.path.join(root, "cores", cid, "core.toml")):
         if os.path.isfile(p):
-            return "experimental" if tomllib.load(open(p, "rb")).get("experimental", True) else "maintained"
+            try:
+                doc = descrec.toml_loads(open(p, encoding="utf-8").read())
+            except descrec.DescError as e:
+                die("%s: %s" % (p, e))
+            return "experimental" if doc.get("experimental", True) else "maintained"
     return "experimental"
 
 

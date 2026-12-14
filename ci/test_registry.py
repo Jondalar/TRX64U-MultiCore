@@ -10,7 +10,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -20,8 +22,12 @@ import registry_entry as R  # noqa: E402
 import registry_publish as P  # noqa: E402
 import test_cor_pack as TC  # noqa: E402
 import txu_pack as T  # noqa: E402
-from fetch_bits import FetchError  # noqa: E402
+from fetch_bits import Api as RealApi, FetchError  # noqa: E402
 
+HAVE_SSH = shutil.which("ssh-keygen") is not None
+if not HAVE_SSH:
+    print("SKIP S5: no ssh-keygen in this image (the signature tests and the dry run with a key are skipped)")
+needs_ssh = unittest.skipUnless(HAVE_SSH, "SKIP S5: no ssh-keygen in this image")
 TAG = "v0.3.3-1a2b3c4d"
 IDC100 = 0x03631093
 
@@ -116,6 +122,27 @@ class Base(unittest.TestCase):
         return api
 
 
+class FakeGh:
+    def __init__(self, open_pr=False):
+        self.calls, self.open_pr = [], open_pr
+
+    def call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == "user":
+            return {"login": "me"}
+        if path == "repos/reg/r":
+            return {"default_branch": "main"}
+        if path.startswith("repos/reg/r/git/ref/"):
+            return {"object": {"sha": "abc"}}
+        if method == "GET" and "/pulls?" in path:
+            return [{"number": 7, "html_url": "https://pr/7"}] if self.open_pr else []
+        if method == "POST" and path.endswith("/pulls"):
+            return {"html_url": "https://pr/new"}
+        if method == "GET":
+            return None if ("contents" in path or "/git/ref/" in path) else {"x": 1}
+        return {}
+
+
 class Entries(Base):
     def test_s1_entry_from_the_release(self):
         e = self.by_id("alpha")[0]
@@ -205,19 +232,55 @@ class Publish(Base):
         self.assertIn("SHA256SUMS says", str(c.exception))
 
     def test_s4_the_step_adds_and_changes_no_asset(self):
+        """fetch_bits.Api, the class the step uses, against a local server of the release: only GET requests, and the release is the same afterwards."""
         api = self.published()
         before = copy.deepcopy(api.rels)
-        files = dict(api.files)
-        self.fetch(api)
+        seen = []
+        files = {u.split("/", 3)[3]: b for u, b in api.files.items()}      # "<tag>/<name>"
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append(("GET", self.path))
+                if self.path.startswith("/repos/o/r/releases/tags/"):
+                    rel = copy.deepcopy(api.rels[TAG])
+                    for a in rel["assets"]:
+                        a["browser_download_url"] = "http://127.0.0.1:%d/dl/%s/%s" % (self.server.server_port, TAG, a["name"])
+                    body = json.dumps(rel).encode()
+                elif self.path.startswith("/dl/"):
+                    body = files[self.path[4:]]
+                else:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                seen.append(("POST", self.path))
+                self.send_error(405)
+
+            do_PUT = do_PATCH = do_DELETE = do_POST
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        d = os.path.join(self.tmp, "dl")
+        os.makedirs(d)
+        es = P.fetch(TAG, d, RealApi("http://127.0.0.1:%d" % srv.server_port, "o/r", ""))
+        self.assertEqual(len(es), len(self.entries))
+        self.assertEqual({m for m, _ in seen}, {"GET"})
         self.assertEqual(api.rels, before)
-        self.assertEqual(api.files, files)
-        self.assertFalse([m for m in dir(api) if m in ("upload", "delete", "publish", "call")])      # the fake has no way to write; the step uses none
+        self.assertEqual(len(P.verify(d)), len(self.entries))
 
     def key(self):
         k = os.path.join(self.tmp, "key")
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", k], check=True)
         return k
 
+    @needs_ssh
     def test_s5_a_signed_entry_verifies_against_the_maintainers_key(self):
         k = self.key()
         entry = os.path.join(self.tmp, "alpha.toml")
@@ -234,46 +297,59 @@ class Publish(Base):
 
     def test_s7_without_a_key_the_plan_is_an_unsigned_pull_request(self):
         for s in P.plan(self.entries, "token", ""):
-            self.assertEqual((s["signed"], s["pull_request"]), (False, True), s["id"])
+            self.assertEqual((s["signed"], s["pull_request"]), (False, True), s["name"])
 
-    def test_s7_without_a_token_no_pull_request_with_a_token_one_per_id(self):
+    def test_s7_without_a_token_no_pull_request(self):
         self.assertFalse(any(s["pull_request"] for s in P.plan(self.entries, "", "key")))
-        self.assertEqual([s["id"] for s in P.plan(self.entries, "t", "k")], ["alpha", "beta", "gamma", "host-multicore"])
 
-    def test_s7_the_pull_request_of_an_unsigned_entry_carries_the_entry_alone(self):
-        calls = []
+    def test_d6_cores_in_bundles_of_at_most_ten_and_the_host_alone(self):
+        many = [dict(self.by_id("alpha")[0], id="c%02d" % i) for i in range(23)] + self.by_id("host-multicore")
+        steps = P.plan(many, "t", "k")
+        self.assertEqual([(s["name"], len(s["ids"]), s["kind"]) for s in steps], [("cores-1", 10, "core"), ("cores-2", 10, "core"), ("cores-3", 3, "core"), ("host-multicore", 1, "host")])
+        self.assertEqual([s["ids"] for s in P.plan(self.entries, "t", "k")], [["alpha", "beta", "gamma"], ["host-multicore"]])
 
-        class Gh:
-            def call(self, method, path, body=None):
-                calls.append((method, path, body))
-                if path == "user":
-                    return {"login": "me"}
-                if path == "repos/reg/r":
-                    return {"default_branch": "main"}
-                if path.startswith("repos/reg/r/git/ref/"):
-                    return {"object": {"sha": "abc"}}
-                if method == "POST" and path.endswith("/pulls"):
-                    return {"html_url": "https://pr"}
-                if method == "GET" and "/git/ref/" in path:
-                    return None
-                return {} if method != "GET" else (None if "contents" in path else {"x": 1})
-
+    def test_the_pull_request_of_an_unsigned_bundle_carries_the_entries_alone(self):
+        api = FakeGh()
         entry = os.path.join(self.tmp, "alpha.toml")
         open(entry, "w").write(R.toml(self.entries, "alpha"))
-        P.pull_request(Gh(), "reg/r", "alpha", self.by_id("alpha"), [("cores/alpha.toml", entry)])
-        puts = [c for c in calls if c[0] == "PUT"]
-        self.assertEqual([c[1].split("/contents/")[1] for c in puts], ["cores/alpha.toml"])
-        pr = [c for c in calls if c[1].endswith("/pulls")][0][2]
+        P.pull_request(api, "reg/r", "me", "entry-x-cores-1", "t", "b Unsigned.", [("cores/alpha.toml", entry)], pause=0)
+        self.assertEqual([c[1].split("/contents/")[1] for c in api.calls if c[0] == "PUT"], ["cores/alpha.toml"])
+        pr = [c for c in api.calls if c[0] == "POST" and c[1].endswith("/pulls")][0][2]
         self.assertTrue(pr["body"].endswith("Unsigned."))
-        self.assertEqual(pr["head"], "me:entry-alpha-0.1.0")
+        self.assertEqual(pr["head"], "me:entry-x-cores-1")
+
+    def test_m2_a_rerun_reuses_the_open_pull_request(self):
+        api = FakeGh(open_pr=True)
+        entry = os.path.join(self.tmp, "alpha.toml")
+        open(entry, "w").write("x")
+        P.pull_request(api, "reg/r", "me", "entry-x", "t", "b", [("cores/alpha.toml", entry)], pause=0)
+        self.assertFalse([c for c in api.calls if c[0] == "POST" and c[1].endswith("/pulls")])
+        self.assertTrue([c for c in api.calls if c[0] == "PATCH" and c[1].endswith("/pulls/7")])
+
+    def test_l5_the_token_must_be_the_maintainers(self):
+        self.assertEqual(P.login(FakeGh(), "Me"), "me")
+        with self.assertRaises(SystemExit) as c:
+            P.login(FakeGh(), "someone-else")
+        self.assertIn("belongs to me", str(c.exception))
+
+    def test_h1_no_ssh_keygen_is_one_clear_line(self):
+        old = os.environ.get("PATH")
+        os.environ["PATH"] = self.tmp
+        try:
+            with self.assertRaises(SystemExit) as c:
+                P.sign(os.path.join(self.tmp, "x"), "key")
+        finally:
+            os.environ["PATH"] = old
+        self.assertIn("ssh-keygen is not installed", str(c.exception))
 
     def test_s9_the_host_entry_is_never_signed(self):
         for key in ("", "a key"):
-            plan = {s["id"]: s for s in P.plan(self.entries, "t", key)}
+            plan = {s["name"]: s for s in P.plan(self.entries, "t", key)}
             self.assertFalse(plan["host-multicore"]["signed"])
-            self.assertEqual(plan["alpha"]["signed"], bool(key))
+            self.assertEqual(plan["cores-1"]["signed"], bool(key))
         self.assertEqual(plan["host-multicore"]["kind"], "host")
 
+    @needs_ssh
     def test_dry_run_writes_files_and_opens_nothing(self):
         k = self.key()
         out = os.path.join(self.tmp, "out")
@@ -283,7 +359,7 @@ class Publish(Base):
         self.published()
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "registry_publish.py"), TAG, "--local", self.rel, "--dry-run", out], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("no pull request opened", r.stdout)
+        self.assertIn("none opened", r.stdout)
         self.assertTrue(os.path.exists(os.path.join(out, "cores", "alpha.toml.sig")))
         self.assertTrue(os.path.exists(os.path.join(out, "cores", "host-multicore.toml")))
         self.assertFalse(os.path.exists(os.path.join(out, "cores", "host-multicore.toml.sig")))

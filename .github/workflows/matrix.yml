@@ -1345,6 +1345,8 @@ jobs:
       contents: read
       actions: write
     name: Pre-release
+    outputs:
+      tag: ${{ steps.pre.outputs.tag }}     # the pre-release's tag <ref>-<sha8>, written by ci/prerelease.sh (T239.4.5)
     needs: [dispatch, package, update, promote, emu, host-emu, ovtest-emu]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1381,6 +1383,7 @@ jobs:
           name: update
           path: ${{ env.CI_TEMP }}/update
       - name: Pre-release
+        id: pre
         env:
           CI_PACKAGE_IN: ${{ env.CI_TEMP }}/package
           CI_UPDATE_IN: ${{ env.CI_TEMP }}/update
@@ -1406,9 +1409,7 @@ jobs:
     name: Registry entries (pull requests)
     needs: [prerelease]
     if: ${{ !cancelled() && needs.prerelease.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    runs-on: ubuntu-latest     # no container: the build image has neither OpenSSH (ssh-keygen) nor Python 3.11; the runner has both and the scripts are stdlib only
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
@@ -1420,9 +1421,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
+          RELEASE_TAG: ${{ needs.prerelease.outputs.tag }}
         run: |
           set -eu
-          python3 -I ci/registry_publish.py "$(printf '%s' "$GITHUB_REF_NAME" | tr '/' '_')-$(printf '%.8s' "$GITHUB_SHA")"
+          [ -n "$RELEASE_TAG" ] || { echo "the job prerelease gave no tag"; exit 1; }
+          python3 -I ci/registry_publish.py "$RELEASE_TAG"
+      - name: The files when no pull request was opened (no REGISTRY_TOKEN)
+        if: ${{ hashFiles('registry-out/**') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: registry-out
+          path: registry-out
+          retention-days: 30
 
   stop-approve:
     # T239.5 D25: approve waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
