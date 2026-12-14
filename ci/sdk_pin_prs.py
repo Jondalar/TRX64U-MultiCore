@@ -118,10 +118,11 @@ def pr_text(target, release, sha):
 
 
 def git(*a, cwd, token=None):
-    cmd = ["git"]
-    if token:
-        cmd += ["-c", "http.https://github.com/.extraheader=AUTHORIZATION: basic " + base64.b64encode(("x-access-token:" + token).encode()).decode()]
-    r = subprocess.run(cmd + list(a), cwd=cwd, capture_output=True, text=True)
+    env = None
+    if token:       # the header goes through git's environment config, not argv (argv is visible to every process on the runner)
+        env = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                   GIT_CONFIG_VALUE_0="AUTHORIZATION: basic " + base64.b64encode(("x-access-token:" + token).encode()).decode())
+    r = subprocess.run(["git"] + list(a), cwd=cwd, capture_output=True, text=True, env=env)
     if r.returncode:
         raise PrError("git %s: %s" % (a[0], r.stderr.strip()[-300:]))
     return r.stdout
