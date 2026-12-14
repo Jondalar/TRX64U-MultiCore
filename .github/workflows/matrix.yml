@@ -1414,7 +1414,7 @@ jobs:
     if: ${{ !cancelled() && needs.prerelease.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@0123456789abcdef0123456789abcdef01234567
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@5663938db2bca7f919bdd478a17dfcc7d7abed52   # registry PR #6 (T239.4.5 D13)
     with:
       release: ${{ needs.prerelease.outputs.tag }}
       release-repository: Jondalar/trx64mc-builds
