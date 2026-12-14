@@ -94,6 +94,11 @@ count stood in `cores/atari800/app/tests/render.h:1295` and in the shared `tests
 rows put two headings in a row, so `+` lands one row further and the drawn window's margin moves the `-` page (5 vs 4). The paging is right; the test now
 computes the expectation with `listwin_fix`/`listwin_page` and skips headings as `MenuCtl::page` does. Then on the Mac: the unit, service, ui and api tests
 of all 20 core lanes, 80 runs, every result line `0 failed` (`test_f3: 183 checks, 0 failed`).
+
+**2026-12-14, UX review in ue2emu (images of integration run 49303568998): PASS** for the core apps (C128, A1200; 480p, 720p, 1080p) and the host
+(480p60, 720p60, 1080p60); the question and ESC/<- seen, RETURN on it not pressed. The reviewer's two questions, answered by Alex the same day:
+whether the two rows get a group of their own, apart from "Return to host menu": "Keep as is" (the question before each is the guard); whether the
+core apps' confirmation (one row, the status line and the foot say the same) is trimmed: "Keep the shared pattern".
 | S5 | core app: `test_power` (ESC, `x`, DOWN, LEFT, SPACE, F1 at the question send nothing); host: render block (ESC, LEFT, a letter call nothing) |
 
 **2026-12-13, review (coordinator, 2026-12-13, review): the findings of the code and UX review, each fixed or answered.**
