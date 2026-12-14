@@ -1935,8 +1935,14 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
         char tx[96];
         snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        hc_ui_note(tx, HCT_HOST);
-        update_settings();
+        if (hc_wiz_is_open()) {                                 // T299 round 2: under the wizard's panel the page's note is hidden or covered: the key bar says what runs
+            update_settings();
+            snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+            set_foot(foot_label, tx);
+        } else {
+            hc_ui_note(tx, HCT_HOST);
+            update_settings();
+        }
         trx_lv_handler();
         drawn = now_ms();
     }
@@ -1967,17 +1973,16 @@ static int wz_w, wz_h;
 static lv_obj_t *co_root, *co_mk[4], *co_conn, *co_panel, *co_title, *co_pos, *co_text, *co_hint;
 #define CO_FRAME 3
 
-// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the panel's note says what it reads, drawn at most every 150 ms; ESC ends it.
-// The core's note is not touched (it holds what the step before did).
+// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the key bar says what it reads (a coach step has no panel note, and the panel hides the
+// page's note), drawn at most every 150 ms; ESC ends it. The core's note is not touched (it holds what the step before did).
 static bool wz_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t drawn;
     uint32_t t = now_ms();
-    if (wz_note && (done <= 1 || t - drawn >= 150 || done == total)) {
+    if (done <= 1 || t - drawn >= 150 || done == total) {
         char tx[120];
-        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        set_txt(wz_note, tx);
-        set_col(wz_note, tone_col(HCT_HOST));
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+        set_foot(foot_label, tx);                               // the key bar, for every scan of the wizard: the panel's note lies over the list's last row on a page without foot lines
         trx_lv_handler();
         drawn = now_ms();
     }

@@ -863,6 +863,14 @@ panel and backdrop stay for the panel pages.
     takes the rest; on a page without a window (a flow's rows, the pick list) a cell that is still too long wraps (up to three lines, the row grows, its selection mark with it); the
     ROM page keeps one line a row. `HcWizView.split` is gone. 480p (panel 482 px): the Done page of the update wraps its three changes, the ROM page shows `Amiga (OCS/ECS, 68000)`,
     `Commodore 264 (C16, Plus/4)` and `coleco.cor, no folder` whole; it shows 8 rows (the panel is 394 px high since D17, 9 before). Pictures `round2/c/upd2|upd3|pick-*`.
+  - (R10, found on the board, Alex 12-14: "there used to be a display at the bottom of what it does, that must come back") Every scan the wizard runs shows its progress in the key bar: `wz_progress` (the
+    cores' records and ROM folders of a page or of a coach step) and, while `hc_wiz_is_open()`, `cm_progress` (the open of Cores and ROMs by `hc_ui_wiz_go("set.cores_open")`) set the key bar
+    to `Reading cores n of N (ESC stops)` (drawn at most every 150 ms, ESC still stops). Before, `cm_progress` wrote the page's note, which the panel hides or covers, and `wz_progress` wrote the panel's note, which
+    lay over the last row of a page without foot lines (the pick list); the panel note is not used by a scan any more. The key line is set again by the next page or step. (b) Not done: the tour's
+    open scans the cores a second time (`cm_scan` fills the Cores and ROMs report `g_rep`, `cm_rom_list` the wizard's own list `g_m->roms`: two different results, no common one to reuse; a cache between them
+    is the layer the brief excludes). Proof: new `hostsim --shot-scan FILE [--scan-nth N]` (the picture of the frame that shows the Nth progress line, taken from the flush while the scan runs):
+    `MENUSIM_HOST_TREE=wiz tools/menusim/run.sh --host --mode M --keys F8,DOWNx10,RETURN,DOWN,DOWN,RETURN --shot-scan f.png --scan-nth 3` (frames 1 and 2 are the page's own scan, 3 and 4 the open): `round2/scan/item10-cores-open-scan-480p|720p|1080p.png`
+    show `Reading cores 1 of 20 (ESC stops)` in the key bar; `item10-after-*` the step after it with its own key line.
 
 ## §6 Open questions (Alex)
 
