@@ -13,6 +13,7 @@
 #include "romfind.h"
 #include "listwin.h"
 #include "rawkeys.h"
+#include "coretour.h"                 // T299: the core's tour (tour.h, the shared player)
 #include "textcopy.h"                 // nf_copy: no string precision in a format (the board's printf has none)
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,6 +111,7 @@ MenuCtl::~MenuCtl()
         find_end(&find_);
     }
     picklist_free(&pl_);
+    free(tour_);
 }
 
 void MenuCtl::held_open()
@@ -165,6 +167,21 @@ static bool page_cond(void *user, const char *cond)
 void MenuCtl::build_tree()
 {
     menu_build_for(c_, &tree_, page_cond, const_cast<CoreCtx *>(c_));
+    bool tour_row = !tour_have_;                                     // T299 D12: "Menu tour" under F8's Support, after "Keys and help"; where a core's own node
+    for (int pass = 0; pass < 2 && !tour_row; pass++) {             // took that row's place (add_fixed), after "Bug report"
+        const EntryKind after = pass == 0 ? EK_KEYS_HELP : EK_BUG_REPORT;
+        for (int a = 0; !tour_row && a < tree_.nareas; a++) {
+            for (int b = 0; !tour_row && b < tree_.a[a].ntabs; b++) {
+                const MenuTab &tb = tree_.a[a].tabs[b];
+                for (int i = 0; !tour_row && i < tb.count; i++) {
+                    if (tree_.e[tb.first + i].kind == after) {
+                        menu_insert_entry(&tree_, a, b, i + 1, EK_TOUR, "Menu tour", 0);
+                        tour_row = true;
+                    }
+                }
+            }
+        }
+    }
     // T228 DC1: a node's `hide` ("not shown while the state has a value") holds in a flat list too. A screen reads it at every draw (item()); a list's
     // rows are fixed, so the row is taken out here, when the menu is built (at start and once the libraries are loaded)
     for (int a = 0; a < tree_.nareas; a++) {
@@ -316,6 +333,7 @@ void MenuCtl::refocus()
 // The tree from the descriptor and what is contributed to it (contrib.h). The run loop calls it again once the libraries are loaded.
 void MenuCtl::rebuild()
 {
+    tour_have_ = coretour_exists(c_);                              // T299 D12: the F8 row of a core that ships a tour (its file on the card or in its .cor)
     build_tree();
     if (area_ >= tree_.nareas) {
         area_ = 0;
@@ -397,7 +415,7 @@ bool MenuCtl::is_browser() const
 bool MenuCtl::is_home() const
 {
     const MenuTab &tb = cur();
-    return tb.home;
+    return tb.home && !pick_;                                       // T307: a pick screen opened from Home (Load config...) is a list page with its window, not Home's panel
 }
 
 // What is in a media slot, null when it is empty: a state with no text is an empty slot as one with none is (the session line reads it so too)
@@ -468,7 +486,7 @@ void MenuCtl::go(int area, int tab)
     if (moved) {                                                     // a message of the tab before is not about this one; a switch that has a message of its own sets it after go()
         status_[0] = 0;
         status_bad_ = false;
-        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (the Home page draws no list and never does)
+        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (Home's page never says it: + and - are the volume there, T307 D6)
     }
     chooser_ = false;
     entry_ = false;
@@ -627,6 +645,7 @@ void MenuCtl::open()
 {
     find_close();                           // T192.4: a close that did not pass leave() (exit_to_machine) left the overlay open: it would swallow every key with nothing drawn
     pend_on_ = false;
+    wait_on_ = false;
     sync_show();                            // T228 R21: what the machine holds may have changed while the menu was closed (a GEOS RAM drive in the REU)
     chooser_ = false;
     entry_ = false;
@@ -659,6 +678,9 @@ void MenuCtl::open()
         pend_goto_[0] = 0;
         goto_spec(spec);
     }
+    if (!app_mode_) {
+        take_ask();                                                     // T305 S3: a Power cycle / Power off hotkey: the menu opens on its F8 row with the question up
+    }
     if (pend_say_[0]) {
         set_status(pend_say_, pend_say_bad_);
         pend_say_[0] = 0;
@@ -675,6 +697,8 @@ void MenuCtl::open()
 void MenuCtl::leave()
 {
     find_close();
+    tour_end();                                                     // T299: a tour does not outlive the menu
+    wait_on_ = false;                       // T305 (third review): a confirmed operation that waits and has not run yet does not run after the menu is gone
     if (app_mode_) {
         return;
     }
@@ -1680,6 +1704,7 @@ void MenuCtl::begin_confirm(const MenuNode *n, const char *question)
     ask_node_ = 0;
     prompt_ = false;
     confirm_node_ = n;
+    confirm_wait_ = 0;                                               // run_fixed sets it after this for a fixed entry that waits
     snprintf(confirm_q_, sizeof(confirm_q_), "%s", question);
     set_status("RETURN confirms, <- cancels", false);
 }
@@ -2878,6 +2903,14 @@ bool MenuCtl::text_key(int k, Result *out)
         case KEY_RETURN: {
             confirm_node_ = 0;
             entry_ = false;
+            if (confirm_wait_) {                                     // T305 (third review): an operation that waits: the line now, the operation at the next quiet pass (pump)
+                wait_node_ = *n;
+                wait_on_ = true;
+                set_status(confirm_wait_, false);
+                confirm_wait_ = 0;
+                *out = R_REDRAW;
+                return true;
+            }
             OpResult r;
             int rc = m_run_bound(c_, n->op, n->bind, n->nbind, 0, &r);
             if (rc) {
@@ -3293,8 +3326,31 @@ bool MenuCtl::pump(bool quiet)
 {
     int nk = quiet ? 0 : 1;
     bool changed = false;
+    if (nk == 0 && tour_due_ && find_can_open()) {                   // T299 D12: the first start's tour, on the first quiet pass of the open menu (after a module's question)
+        tour_due_ = false;
+        const bool played = tour_start();
+        if (c_->settings && !c_->settings->safe() && !c_->settings->fallback() && coretour_first_start(c_)) {
+            c_->settings->save();                                   // the first start is spent, played or not: the next start is not a first start (D12); a file that is there now is not written over
+        }
+        if (played) {
+            nk++;
+            changed = true;
+        }
+    }
     if (goto_redraw_) {                                              // T262 D4: a goto_screen of a library moved the open menu (the loop took the request at its pass): the screen is drawn now, not with the next key
         goto_redraw_ = false;
+        changed = true;
+    }
+    if (nk == 0 && wait_on_) {                                       // T305 (third review): the confirmed operation that waits; the pass of its RETURN drew the line, this one runs it
+        wait_on_ = false;
+        OpResult r;
+        int rc = m_run_bound(c_, wait_node_.op, wait_node_.bind, wait_node_.nbind, 0, &r);
+        set_status(r.msg[0] ? r.msg : (rc ? "failed" : "done"), rc != 0);
+        if (!rc && wait_node_.closes_menu) {                         // as a key's R_CLOSE (pend_tick does the same)
+            leave();
+            (app_mode_ ? close_req_ : pump_close_) = true;
+        }
+        nk++;
         changed = true;
     }
     if (nk == 0 && wizard() && map_tick()) {                         // a wizard's next press (the pad mapping)
@@ -3646,6 +3702,9 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
         return R_NONE;
     case EK_NODE:
         return run_node(tree_.nodes[e.index], e.label);
+    case EK_TOUR:                                                   // T299 D12: the core's tour again
+        tour_start();
+        return R_REDRAW;
     case EK_KEYS_HELP:                                              // T228 D12: the viewer on the keys text; the screens this core has decide which parts it names
         {
             char tw[96], mon[96];
@@ -3833,6 +3892,7 @@ MenuCtl::Result MenuCtl::run_fixed(const MenuEntry &e)
         fixed_q.op = fd->op;
         fixed_q.closes_menu = fd->closes;
         begin_confirm(&fixed_q, fd->confirm);
+        confirm_wait_ = fd->wait;
         return R_REDRAW;
     }
     int rc = m_call(c_, fd->op, 0, 0, &r);
@@ -3994,6 +4054,12 @@ MenuCtl::Result MenuCtl::hotkey(int k)
 // T209 D4: the same words in the host and the core application: "+/- PAGE" names the keys of a list that is longer than its window. Not in a text entry or a job, and only where the paging stage holds the keys (T296: not in an application's screen).
 void MenuCtl::footer_legend(char *out, int n)
 {
+    if (tour_) {                                                    // T299 S19: a coach step names exactly the keys that work in it
+        TourView v;
+        tour_view(&v);
+        snprintf(out, n, "%s", v.keys);
+        return;
+    }
     footer_legend_keys(out, n);
     if (paged_ && !entry_ && !busy_ && !wizard() && !fm_.view && stage_on(KS_PAGING)) {
         int p = (int)strlen(out);
@@ -4519,6 +4585,38 @@ bool MenuCtl::take_screen()
     return went;
 }
 
+// T305 S3: the key of a system action (hotkeys.cc hk_sys_ask) asked the question of its fixed row: the menu goes to the row (F8 System > Actions) and runs it as
+// RETURN on it does - the row's question comes up and nothing runs before RETURN. The request is taken once; a core whose menu has no such row stays where it is.
+bool MenuCtl::take_ask()
+{
+    const int kind = c_->want_ask;
+    c_->want_ask = 0;
+    if (!kind) {
+        return false;
+    }
+    for (int a = 0; a < tree_.nareas; a++) {
+        for (int b = 0; b < tree_.a[a].ntabs; b++) {
+            const MenuTab &tb = tree_.a[a].tabs[b];
+            for (int i = 0; i < tb.count; i++) {
+                const MenuEntry &e = tree_.e[tb.first + i];
+                if ((int)e.kind != kind) {
+                    continue;
+                }
+                find_close();
+                go(a, b);
+                if (area_ != a || tab_ != b) {
+                    return false;                                            // the tab is not a place to be now (tab_off)
+                }
+                sel_[area_][tab_] = i;
+                settle();
+                run_fixed(e);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // The text a node's `sub` or `chip` key names: "@state.name" (a state value), "@info.Line" (an application information line), "link.Line" (ONLINE when
 // the line holds something that is not NET_NONE_TEXT, else OFFLINE) or plain text. "|text" at the end is what stands when the value is empty.
 void MenuCtl::spec_text(const char *spec, char *out, int n) const
@@ -4974,6 +5072,7 @@ bool MenuCtl::stage_on(int stage) const
     case KS_APP_TERM: return layout_is("terminal") && app_mode_ && !busy_ && !entry_ && !pick_;
     case KS_CORE: return c_->merge && c_->merge->nkeys_all() > 0 && !app_mode_ && !busy_ && !entry_ && !pick_;      // the rows of the core's record say which tab they are for (core_row_next)
     case KS_FIND: return find_.open;
+    case KS_TOUR: return tour_ != 0;
     case KS_BUSY: return busy_;
     case KS_PICK: return pick_ && !(pick_form_ && sf_edit_ >= 0);          // the form's own text being typed is the entry's
     case KS_ENTRY: return entry_;
@@ -5244,6 +5343,11 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         }
         find_open_now();
         return find_.open ? R_REDRAW : R_NONE;
+    case MI_TOUR_NEXT:
+    case MI_TOUR_BACK:
+    case MI_TOUR_END:
+    case MI_TOUR_KEY:
+        return tour_key(in);
     case MI_FIND_KEY:
         switch (find_key(&find_, k)) {
         case FA_CLOSE:
@@ -6103,4 +6207,255 @@ MenuCtl::Result MenuCtl::find_activate()
         }
     }
     return R_REDRAW;
+}
+
+// ---- T299 P3, D12: the core's tour (coretour.h) ------------------------------------------------------------------------------------------------
+void MenuCtl::tour_first_start(bool first)
+{
+    tour_due_ = first && tour_have_;
+}
+
+bool MenuCtl::tour_start()
+{
+    if (tour_) {
+        return true;
+    }
+    if (!find_can_open()) {
+        return false;                                               // only from an idle page, as the search (§3: not in a dialog, a job, a picker, a wizard, the viewer)
+    }
+    TourFlow *f = (TourFlow *)malloc(sizeof(TourFlow));
+    if (!f) {
+        set_status("No memory to play the tour now", true);
+        return false;
+    }
+    char why[120];
+    const char *from = "";
+    const int r = coretour_read(c_, f, why, sizeof(why), &from);
+    if (r != TFR_FILE) {
+        free(f);
+        if (r != TFR_NONE) {
+            char m[OP_MSG_MAX];
+            snprintf(m, sizeof(m), "The tour cannot be played: %s %s", CORETOUR_FILE, why);
+            set_status(m, true);
+            printf("[core] tour: %s\n", m);
+        }
+        return false;
+    }
+    for (int i = 0; i < f->nwarn; i++) {                            // S13: what a step runs without
+        printf("[core] %s line %d: %s; the step runs without it\n", CORETOUR_FILE, f->warn[i].line, f->warn[i].why);
+    }
+    printf("[core] tour: %s from the %s, %d steps\n", CORETOUR_FILE, from, f->n);
+    tour_ = f;
+    tour_step_ = 0;
+    tour_enter();
+    return true;
+}
+
+void MenuCtl::tour_end()
+{
+    if (!tour_) {
+        return;
+    }
+    free(tour_);
+    tour_ = 0;
+    tour_hint_ = false;
+    tour_rev_++;
+}
+
+void MenuCtl::tour_enter()
+{
+    const TourStep &s = tour_->step[tour_step_];
+    if (s.go[0] && !goto_spec(s.go)) {
+        printf("[core] tour: %s is not a place of this menu now; the step runs over the page that is up\n", s.go);
+    }
+    tour_hint_ = false;
+    tour_rev_++;
+}
+
+void MenuCtl::tour_name(const MenuIntent &vin, char *specific, int n, const char **base) const
+{
+    specific[0] = 0;
+    *base = "";
+    switch (vin.id) {
+    case MI_AREA:
+        *base = "area";
+        snprintf(specific, n, "area:%d", (int)vin.arg);             // the row's argument is the F key's number (menukeytab.cc F8KEYS)
+        break;
+    case MI_TAB:
+        *base = "tab";
+        snprintf(specific, n, "tab:%d", vin.key - '0');
+        break;
+    case MI_MOVE:
+        *base = "move";
+        break;
+    case MI_PAGE:
+        *base = "page";
+        break;
+    case MI_RIGHT:                                                  // a setting's next value or the page a row opens; never a file's first action (it would run it)
+        if (on_setting() || (!is_browser() && !screen() && cur().count > 0 && tree_.e[cur().first + sel_[area_][tab_]].kind == EK_OPENS)) {
+            *base = "right";
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+MenuCtl::Result MenuCtl::tour_key(const MenuIntent &in)
+{
+    if (!tour_) {
+        return R_NONE;
+    }
+    const TourStep &s = tour_->step[tour_step_];
+    const int wiz = in.id == MI_TOUR_NEXT ? TC_NEXT : in.id == MI_TOUR_BACK ? TC_BACK : in.id == MI_TOUR_END ? TC_END : TC_NONE;
+    MenuIntent vin;
+    vin.id = MI_NONE;
+    char nm[24] = "";
+    const char *base = "", *which = nm;
+    if (wiz == TC_NONE) {
+        if (!resolve_from(in.key, KS_TOUR + 1, 0, &vin, in.shift)) {   // the key as the page under the tour takes it
+            vin.id = MI_NONE;
+        }
+        tour_name(vin, nm, sizeof(nm), &base);
+    }
+    int act = tour_coach_key(s, wiz, nm);
+    if (act == TC_HINT && base[0]) {
+        act = tour_coach_key(s, wiz, base);
+        which = base;
+    }
+    switch (act) {
+    case TC_NEXT:
+        if (tour_step_ + 1 >= tour_->n) {
+            tour_end();                                             // the last step: the tour ends; it writes nothing of its own (P12)
+        } else {
+            tour_step_++;
+            tour_enter();
+        }
+        return R_REDRAW;
+    case TC_BACK:
+        if (tour_step_ > 0) {
+            tour_step_--;
+            tour_enter();                                           // the step's place again
+        } else if (tour_hint_) {
+            tour_hint_ = false;                                     // the first step: only the hint goes
+            tour_rev_++;
+        }
+        return R_REDRAW;
+    case TC_END:
+        tour_end();
+        return R_REDRAW;
+    case TC_WAIT:
+    case TC_PASS: {
+        char before[OP_MSG_MAX];
+        snprintf(before, sizeof(before), "%s", status_);
+        const Result r = apply(vin);                                // the real key (D5)
+        if (!tour_) {
+            return r == R_NONE ? R_REDRAW : r;                      // the key closed the menu, and the tour with it: `s` is gone
+        }
+        const bool done = r != R_NONE && !(status_bad_ && strcmp(before, status_));   // S18: refused, or a new bad note: the step waits on
+        const bool hinted = tour_hint_;
+        tour_hint_ = false;
+        if (act == TC_WAIT && tour_waited(s, which, done)) {
+            printf("[core] tour: %s ran, the step goes on\n", which);
+            if (tour_step_ + 1 >= tour_->n) {
+                tour_end();
+            } else {
+                tour_step_++;
+                tour_enter();
+            }
+        } else if (hinted) {
+            tour_rev_++;                                            // the hint goes; the page under the panel tells ui.cc itself what moved
+        }
+        return R_REDRAW;
+    }
+    default:
+        if (!tour_hint_) {
+            tour_hint_ = true;                                      // S16: nothing happens; the panel says which key works
+            tour_rev_++;
+        }
+        return R_REDRAW;
+    }
+}
+
+// The words of a name of a step's wait / allow, as the foot says them
+// (R6: a key never stands alone - "F3 Library", "2 Video tab": the area's and the tab's own names, the core's data)
+static const char *tour_key_words(const MenuTree &tr, int area, const char *name, char *buf, int n)
+{
+    if (!strncmp(name, "area:", 5)) {
+        char key[8];
+        snprintf(key, sizeof(key), "F%s", name + 5);
+        const char *nm = "open";
+        for (int a = 0; a < tr.nareas; a++) {
+            if (tr.a[a].key && !strcmp(tr.a[a].key, key) && tr.a[a].name && tr.a[a].name[0]) {
+                nm = tr.a[a].name;
+            }
+        }
+        snprintf(buf, n, "%s %s", key, nm);
+    } else if (!strcmp(name, "area")) {
+        snprintf(buf, n, "F1-F8 areas");
+    } else if (!strncmp(name, "tab:", 4)) {
+        const int num = atoi(name + 4);
+        const char *nm = "";
+        for (int b = 0; area >= 0 && area < tr.nareas && b < tr.a[area].ntabs; b++) {
+            if (tr.a[area].tabs[b].n == num && !tr.a[area].tabs[b].page && tr.a[area].tabs[b].name) {
+                nm = tr.a[area].tabs[b].name;
+            }
+        }
+        snprintf(buf, n, "%s %s%stab", name + 4, nm, nm[0] ? " " : "");
+    } else if (!strcmp(name, "tab")) {
+        snprintf(buf, n, "1-8 tabs");
+    } else if (!strcmp(name, "move")) {
+        snprintf(buf, n, "UP/DOWN select");
+    } else if (!strcmp(name, "page")) {
+        snprintf(buf, n, "+/- page");
+    } else if (!strcmp(name, "right")) {
+        snprintf(buf, n, "RIGHT change");
+    } else {
+        buf[0] = 0;
+    }
+    return buf;
+}
+
+bool MenuCtl::tour_view(TourView *v) const
+{
+    if (!tour_) {
+        return false;
+    }
+    const TourStep &s = tour_->step[tour_step_];
+    snprintf(v->title, sizeof(v->title), "%s", s.title);
+    snprintf(v->pos, sizeof(v->pos), "%d/%d", tour_step_ + 1, tour_->n);
+    v->text = s.text;
+    v->anchor = s.anchor;
+    v->hinting = tour_hint_;
+    int o = 0;
+    char w[48];
+    for (int i = 0; i < s.nallow && o < (int)sizeof(v->keys); i++) {   // S19: the passed keys, the waited one, then RETURN, LEFT, <- (T307 D4: the core app names ESC <-)
+        if (tour_key_words(tree_, area_, s.allow[i], w, sizeof(w))[0]) {
+            o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
+        }
+    }
+    char first[32] = "";
+    for (int i = 0; i < s.nwait && o < (int)sizeof(v->keys); i++) {
+        if (tour_key_words(tree_, area_, s.wait[i], w, sizeof(w))[0]) {
+            o += snprintf(v->keys + o, sizeof(v->keys) - o, "%s    ", w);
+            if (!first[0]) {
+                const char *sp = strchr(w, ' ');
+                snprintf(first, sizeof(first), "%s", w);
+                if (sp) {
+                    first[sp - w] = 0;                              // "RIGHT change" -> "RIGHT"
+                }
+            }
+        }
+    }
+    if (o < (int)sizeof(v->keys)) {
+        snprintf(v->keys + o, sizeof(v->keys) - o, "RETURN %s    LEFT back    <- ends", s.type == TT_DO ? "skip" : "next");
+    }
+    if (s.hint[0]) {
+        snprintf(v->hint, sizeof(v->hint), "%s", s.hint);
+    } else if (s.type == TT_DO && first[0]) {
+        snprintf(v->hint, sizeof(v->hint), "Press %s to go on, or RETURN to skip this step.", first);
+    } else {
+        snprintf(v->hint, sizeof(v->hint), "RETURN goes on, LEFT goes back, <- ends the tour.");
+    }
+    return true;
 }

@@ -1,6 +1,6 @@
 # T306 — A CPU write to $0000/$0001 leaves the VIC-II's phi1 byte in the RAM below, as on the real machine
 
-**Status:** BUILDING (2026-12-13, Alex, sprint refinement 0.3.3). D1-D5 decided. c128 built (lint only); c64scpu stays as it is (D4); board steps S1/S2 on c128 pending.
+**Status:** DONE (2026-12-14). D1-D6 decided. c128 built; c64scpu stays as it is (D4); S1 and S2 passed on the board (c128, C64 mode, integration 5676aac8).
 **Repo:** TRX64U-MultiCore — `cores/c128` (`c64_bus_arbiter_c128.v`, `c64_top_c128.v`), `cores/c64scpu` unchanged (D4). `vendor/icepi/c64_bus_arbiter.v` stays as it is.
 **Issue:** [#335](https://github.com/Jondalar/TRX64U-MultiCore/issues/335) (0.3.3)
 **Number:** T306 (registry: `TODO.md`).
@@ -10,7 +10,7 @@ Alex, 2026-12-13 (sprint refinement): take the fix TRX64-Ultimate-Kawari made, 1
 **Depends on:** TRX64-Ultimate-Kawari commit 8012854b3 (its issue 1; the same change as TRX64-Ultimate PR #30).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): c128 built; c64scpu stays (D4); board S1/S2 on c128 (C64 mode)
+Open (one line, as in the TODO table): Done 12-14: S1/S2 on the board (c128, C64 mode); c64scpu stays (D4)
 
 ---
 
@@ -34,8 +34,8 @@ of the VIC-II's last phi1 access. VICE does the same as the real machine: `zero_
 
 | # | Solves | Scenario | Proof | State |
 |---|---|---|---|---|
-| S1 | P1 (C64 mode) | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
-| S2 | P1 (C64 mode) | VICE testprog `general/fuxxortest/ef2-inst4a.prg` passes on c128 (C64 mode) | board step: Alex runs the program | pending |
+| S1 | P1 (C64 mode) | VICE testprog `general/ram0001/test1.prg` passes on c128 (C64 mode) | board step: Alex runs the program | done 2026-12-14: the border stays green (colour 5; an error sets 10, `test1.s`), Alex's photo, integration 5676aac8 |
+| S2 | P1 (C64 mode) | VICE testprog `general/fuxxortest/ef2-inst4a.prg` on c128 (C64 mode) shows the RAM bytes at `$00`/`$01` as `A5 42` (the phi1 byte); its port read of `$01` is `$75`, the C128's CAPS LOCK bit (D6) | board step: Alex runs the program | done 2026-12-14: result line `A5 42 2F 75`, Alex's photo, integration 5676aac8 |
 | S3 | P1 | The changed arbiter and top elaborate with no implicit net and no new warning; every pin of the arbiter's instance is a port and every port is connected | yosys and verilator lint, before and after (§5 B5) | done 2026-12-13 |
 
 The testprogs are third-party programs: they are not checked in and run by hand.
@@ -54,6 +54,11 @@ The testprogs are third-party programs: they are not checked in and run by hand.
 
 - **D5 (Alex, 2026-12-13: "A", answer to Q2):** C128 mode at 2 MHz keeps the deviation of B2: a plain store to `$00`/`$01` whose previous cycle ran in
   the VIC half gets the CPU's last read, not a VIC byte. No code for it; recorded in §4. C64 mode and C128 mode at 1 MHz write the phi1 byte (D1, B2).
+- **D6 (Alex, 2026-12-14, on the board result of S2: "PASS, reworded"):** `ef2-inst4a` prints the RAM bytes it wrote at `$00`/`$01` (`A5 42`,
+  right) and the values it read from the CPU port (`2F 75`); it expects `2F 35` and turns the border red. Bit 6 of `$01` is the 8502's CAPS LOCK
+  (ASCII/DIN) input with a pull-up: a real C128 reads 1 there while the key is up, and VICE x128 does the same in C64 mode (`c128mem.c:625`, pull-up
+  `0x57`; `c64pla.c:55-58` clears it only while the key is down). The test is written for the 6510 and cannot pass on a C128; S2 counts the RAM bytes,
+  the part T306 is about.
 
 ## §4 Out
 

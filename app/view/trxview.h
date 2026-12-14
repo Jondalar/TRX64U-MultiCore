@@ -107,6 +107,9 @@ int trx_content_h(void);
 bool trx_strip_probe(int *right, int *room, int *ntabs);                         // bench: where the last tab of the strip ends, the strip's width, the tab count (false: no strip)
 bool trx_nav_probe(int i, int *label_end, int *label_room, int *key_x);   // bench: the rail item i's label text end, the label's room, the key's x
 bool trx_foot_probe(char *txt, int n, int *text_w);                      // bench: the legend as drawn and its text's width
+// T299 P6: where the rail item of area i (the route's order) and the tab at place i of the strip stand on the screen (a core's tour marks them); false: not drawn
+bool trx_nav_rect(int i, int *x, int *y, int *w, int *h);
+bool trx_tab_rect(int i, int *x, int *y, int *w, int *h);
 
 // ---- rows: the flat list both prototypes use everywhere ----------------------------------------------
 struct TrxRow {

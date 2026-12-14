@@ -2,6 +2,7 @@
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
 #include "host_core_wiz.h"
+#include "tour.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
 #include "flashlock.h"
@@ -110,18 +111,25 @@ void hc_ui_go(int view)
     }
 }
 
+static bool g_wiz_pass;                       // T299: a coach step hands a key to the view: the view's context answers
+
 int hc_ui_ctx(void)
 {
-    const HcNav &v = hc_nav();
     if (hv_state()->pending) {
         return HCX_PICTURE;                   // the 8 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
     }
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
     }
-    if (hc_wiz_is_open()) {
-        return HCX_WIZARD;                    // T294: the setup wizard owns every key
+    if (hc_wiz_is_open() && !g_wiz_pass) {
+        return HCX_WIZARD;                    // T294: the setup wizard owns every key (T299: a coach step hands some to the view)
     }
+    return hc_ui_view_ctx();
+}
+
+int hc_ui_view_ctx(void)
+{
+    const HcNav &v = hc_nav();
     if (hc_cfgov_is_open()) {
         return HCX_CFG;
     }
@@ -132,7 +140,7 @@ int hc_ui_ctx(void)
     case HCV_MENU: return HCX_MENU;
     case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
-    case HCV_SET: return v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
+    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
     case HCV_NET: return HCX_NET;
     case HCV_COLORS: return HCX_COLORS;
     }
@@ -146,7 +154,7 @@ unsigned hc_ui_fingerprint(void)
     return (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -328,7 +336,19 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_SETUP:
         if (dir > 0) {
-            hc_wiz_open();                                  // T294 D6: F8 > Setup starts the wizard at any time; the first-start mark is not touched
+            hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
+        }
+        break;
+    case SK_POWER_CYCLE:
+    case SK_POWER_OFF:
+        if (dir > 0) {                                  // T305 D2: RETURN / RIGHT asks first; nothing runs before the answer
+            const bool off = kind == SK_POWER_OFF;
+            const char *q = off ? "Power off? RETURN = yes, ESC = no" : "Power cycle? RETURN = yes, ESC = no";
+            hc_nav_rw().pw_ask = off ? 2 : 1;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
         }
         break;
     case SK_REPORT:
@@ -352,7 +372,37 @@ void hc_ui_settings_change(int kind, int dir)
     }
 }
 
+// T305: the question of Power cycle / Power off ends without an answer (the screen leaves the page): no note, nothing runs
+void hc_ui_power_ask_end(void)
+{
+    if (hc_nav().pw_ask) {
+        hc_nav_rw().pw_ask = 0;
+        if (g_env.ask) {
+            g_env.ask(g_env.ctx, "", 0, 0);
+        }
+    }
+}
+
 namespace {
+
+// T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
+void power_answer(int act)
+{
+    const bool off = hc_nav().pw_ask == 2;
+    hc_ui_power_ask_end();
+    if (act != HCA_SET_POWER_YES) {
+        hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    const char *why = "no control module on this screen";
+    if (g_env.power && g_env.power(g_env.ctx, off, &why)) {
+        hc_ui_note(off ? "Power off requested" : "Power cycle requested", HCT_OK);
+    } else {
+        char m[120];
+        snprintf(m, sizeof(m), "%s failed: %s", off ? "Power off" : "Power cycle", why);
+        hc_ui_note(m, HCT_BAD);
+    }
+}
 
 void settings_key(int act, int rawk)
 {
@@ -835,10 +885,29 @@ void hc_ui_input(int k, HcUiResult *res)
         find_input(k, res);
         return;
     }
+    if (ctx == HCX_WIZARD && hc_wiz_coach() && !HC_IS_ACT_KEY(k)) {
+        // T299 P7: a coach step: the wizard's keys first (D6), then the key as the view takes it - a waited or allowed intent goes through to the view
+        const int vctx = hc_ui_view_ctx();
+        const int vact = hc_resolve(vctx, k);
+        const int c = hc_wiz_coach_key(hc_resolve(ctx, k), vact);
+        if (c == TC_PASS || c == TC_WAIT) {
+            const unsigned nt0 = (unsigned)v.note_tone, nh0 = (unsigned)v.note[0] * 131 + (unsigned)strlen(v.note);
+            g_wiz_pass = true;
+            hc_ui_input(HC_ACT_KEY(vact), res);
+            g_wiz_pass = false;
+            const bool noted = (unsigned)hc_nav().note_tone != nt0 || (unsigned)hc_nav().note[0] * 131 + (unsigned)strlen(hc_nav().note) != nh0;
+            const bool bad = noted && (hc_nav().note_tone == HCT_WARN || hc_nav().note_tone == HCT_BAD);
+            res->done = (res->redraw || res->selmove) && !bad;
+            hc_wiz_coach_ran(vact, res->done);
+        }
+        g_changed = true;
+        res->redraw = true;                                 // the panel, the bar and the mark follow (the wizard ended: the view's own foot comes back)
+        return;
+    }
     if (ctx == HCX_WIZARD) {                                // T294: a key of the board, or an intent the wizard's keys reach (the service's back is ESC: it ends)
         hc_wiz_key(HC_IS_ACT_KEY(k) ? HC_ACT_OF_KEY(k) : hc_resolve(ctx, k));    // the wizard acts on its own intents only
         g_changed = true;
-        res->redraw = !hc_wiz_is_open();                    // the wizard ended: the view under it is drawn again (its foot comes back)
+        res->redraw = !hc_wiz_is_open() || hc_wiz_coach();  // the wizard ended, or a coach step brought a view up: the view under it is drawn again
         return;
     }
     int act;
@@ -961,6 +1030,7 @@ void hc_ui_input(int k, HcUiResult *res)
     // The way back from a black screen: V opens the Picture page from any view (hc_ui_picture_step); RETURN or SPACE on a mode applies it and asks "Keep this picture?" (T105, T187 D5).
     case HCA_PICTURE_STEP:
         hc_arm_take_wifi();                 // this key returns before the WiFi page's keys: it ends the F arm like any other key (the arm's token ends in HcKeyArm)
+        hc_ui_power_ask_end();              // T305: V leaves the question of Power cycle / Power off unanswered: nothing runs
         hc_ui_picture_step();
         res->redraw = true;
         return;
@@ -1119,6 +1189,10 @@ void hc_ui_input(int k, HcUiResult *res)
             g_env.flow(g_env.ctx, HUF_RENAME, "", v.sel);
         }
         break;
+    case HCX_SET_ASK:
+        power_answer(act);
+        g_changed = true;
+        break;
     case HCX_SET:
     case HCX_WIFI:
     case HCX_PICMODES:
@@ -1172,6 +1246,83 @@ void hc_ui_input(int k, HcUiResult *res)
     res->sel0 = sel0;
     res->bsel0 = bsel0;
     res->redraw = !selmove;
+}
+
+// ---- T299 P6: the view a coach step needs (`goto`) ------------------------------------------------------------------------------------------------------
+bool hc_ui_wiz_go(void *, const char *name)
+{
+    const HcNav &v = hc_nav();
+    static const char *const NAV[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
+    static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_EDIT, HCV_NET, HCV_SET };
+    for (int i = 0; i < 5; i++) {
+        if (!strcmp(name, NAV[i])) {
+            if (v.view != VIEW[i] || hc_cfgov_is_open()) {
+                hc_ui_go(VIEW[i]);
+            }
+            return true;
+        }
+    }
+    if (!strncmp(name, "browse:", 7)) {
+        char why[96];
+        const char *dot = strrchr(name, '.');
+        if (dot && !strcasecmp(dot, ".cor")) {                  // a file: its folder, the cursor on its row ($corefile)
+            char dir[200];
+            const char *slash = strrchr(name, '/');
+            int l = 0;                                          // "browse:<folder>" by hand: the board's printf has no "%.*s" (small_printf)
+            for (const char *p = name; slash && p < slash && l < (int)sizeof(dir) - 1; p++) {
+                dir[l++] = *p;
+            }
+            dir[l] = 0;
+            if (!slash || !hc_ui_wiz_go(0, dir)) {
+                return false;
+            }
+            for (int i = 0; i < v.bn; i++) {
+                if (!strcmp(v.bl[i].name, slash + 1)) {
+                    hc_nav_set_bsel(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (v.view != HCV_BROWSE || v.br_mode != HCB_NORMAL) {
+            hc_ui_go(HCV_BROWSE);
+        }
+        if (strcmp(v.bpath, name + 7) && !hc_browse_goto(name + 7, why, sizeof(why))) {
+            hc_browse_set_path(name + 7);                       // the folder came from the wizard's own listing ($core, $cores): read it, the listing says whether it is there
+            hc_nav_set_bsel(0);
+            hc_browse_load();
+        }
+        return v.bn > 0 && !strcmp(v.bpath, name + 7);
+    }
+    if (!strcmp(name, "set.cores_open")) {
+        if (v.view != HCV_SET) {
+            hc_ui_go(HCV_SET);
+        }
+        if (v.pm_mode) {
+            hc_ui_go(HCV_SET);
+        }
+        if (v.cm_mode == HCM_OFF && g_env.cm) {
+            return hc_cm_open(*g_env.cm);
+        }
+        return v.cm_mode != HCM_OFF;
+    }
+    // a declared row of F8 ("settings.boot"): the page comes up and the row is selected
+    int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+    for (int i = 0; i < n; i++) {
+        char id[48];
+        snprintf(id, sizeof(id), "settings.%s", hc_set_id(kinds[i]));
+        if (!strcmp(id, name)) {
+            if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode) {
+                if (v.cm_mode != HCM_OFF) {
+                    hc_cm_close();
+                }
+                hc_ui_go(HCV_SET);
+            }
+            hc_nav_set_ssel(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 // ---- rename an entry as a job ---------------------------------------------------------------------------------------------------------------------------

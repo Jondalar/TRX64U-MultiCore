@@ -6,11 +6,14 @@
 //   tools/menusim/run.sh --host [--mode M] [--scale N]                     the window
 //   tools/menusim/run.sh --host --keys DOWN,RETURN --shot out.png [...]    headless: the keys, one PNG, end
 //   --edid FILE      T294: the screen answers with this EDID (the tree _wiz has edid60.bin and edid50.bin); without it nobody answers (the Q9 list)
+//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(ESC stops)"), taken while the scan runs
 //   --first-start    T294 D6: host.cfg has no mark of the setup wizard: the menu comes up with it, as at the first start
+//   --tour-layouts FILE  T299 S10, S11: the coach's last placement of the run appended as "<shot name>|<line>" (tour_log.h; tests/coreapp/tour_layouts.inc)
 #include "host_rig.h"                       // the tree's tests/hostapp (run.sh puts it on the include path)
 #include "keyboard.h"
 #include "simwin.h"
 #include "guard.h"
+#include "tour_log.h"
 
 extern void hostui_test_init(const char *cfgtext);
 extern uint32_t hostui_test_key(int k);
@@ -24,14 +27,16 @@ const GuardInfo &guard_info(void) { static GuardInfo g; return g; }
 struct Opts {
     const char *tree = 0, *mode = "1080p", *keys = 0, *shot = 0;      // 1080p: the mode stored as the user's choice, as the core simulator's default
     const char *edid = 0;
+    const char *layouts = 0;
     bool first_start = false;
+    bool first_update = false;                   // T299 S2: --first-start update: host.cfg says Wizard=update
     int scale = 0;
 };
 static Opts o;
 
 static void usage(void)
 {
-    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start] [--scale N] [--keys K1,K2,... --shot out.png]\n"
+    fprintf(stderr, "hostsim --tree TREE [--esp 1.14|none] [--mode 1080p|1080p60|720p|720p60|576p|480p] [--edid FILE] [--first-start [update]] [--scale N] [--keys K1,K2,... --shot out.png] [--tour-layouts FILE] [--shot-scan out.png [--scan-nth N]]\n"
                     "        (no PC mode: the host offers those only to a screen whose EDID names them, and this screen has none)\n");
     exit(2);
 }
@@ -76,11 +81,18 @@ static void compose_to(unsigned char *rgb, int frame_w, int frame_h)
 
 static void compose(unsigned char *rgb) { compose_to(rgb, win_w, win_h); }
 
+static void shot_png(const char *path);
 static void shot(const char *path)
 {
     hostui_test_pump();
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(NULL);
+    shot_png(path);
+}
+
+// The picture of the frame LVGL has just drawn (no pump, no refresh: it may be taken from the flush callback).
+static void shot_png(const char *path)
+{
     int frame_w, frame_h;
     frame_size(&frame_w, &frame_h);
     std::vector<unsigned char> rgb((size_t)frame_w * frame_h * 3);
@@ -104,6 +116,30 @@ static void shot(const char *path)
     printf("%s\n", path);
 }
 
+// --shot-scan: the picture of the first frame that shows a scan's progress line ("(ESC stops)" in a label), taken while the scan runs; then the run ends.
+static char g_prog_text[160];
+static bool has_progress(lv_obj_t *o)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) { return false; }
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), "(ESC stops)")) { snprintf(g_prog_text, sizeof(g_prog_text), "%s", lv_label_get_text(o)); return true; }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
+        if (has_progress(lv_obj_get_child(o, (int32_t)i))) { return true; }
+    }
+    return false;
+}
+static const char *g_scan_shot;
+static int g_scan_nth = 1;                                      // --scan-nth N: the Nth frame of the run that shows the progress line
+static void scan_on_frame(void)
+{
+    sim_on_frame();
+    const bool on = g_scan_shot && (has_progress(lv_screen_active()) || has_progress(lv_layer_top()));
+    if (on && g_scan_shot) { fprintf(stderr, "hostsim: scan frame: %s\n", g_prog_text); }
+    if (on && --g_scan_nth == 0) {
+        shot_png(g_scan_shot);
+        exit(0);
+    }
+}
+
 static void give_key(int k)
 {
     hostui_test_key(k);
@@ -117,6 +153,19 @@ static void give_key(int k)
 
 static void win_idle(void) { hostui_test_pump(); lv_timer_handler(); }
 
+static std::string g_layout;
+static void tour_layout_keep(const char *line) { g_layout = line; }
+static void tour_layout_save(void)
+{
+    if (!o.layouts || g_layout.empty()) { return; }
+    std::string name = o.shot ? o.shot : "run";
+    size_t sl = name.find_last_of('/');
+    name = name.substr(sl == std::string::npos ? 0 : sl + 1);
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".png") == 0) { name.resize(name.size() - 4); }
+    FILE *f = fopen(o.layouts, "a");
+    if (f) { fprintf(f, "%s|%s\n", name.c_str(), g_layout.c_str()); fclose(f); }
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -127,9 +176,12 @@ int main(int argc, char **argv)
         else if (a == "--mode") { o.mode = val(); }
         else if (a == "--keys") { o.keys = val(); }
         else if (a == "--shot") { o.shot = val(); }
+        else if (a == "--scan-nth") { g_scan_nth = atoi(val()); }
+        else if (a == "--shot-scan") { g_scan_shot = val(); }
         else if (a == "--scale") { o.scale = atoi(val()); }
         else if (a == "--edid") { o.edid = val(); }
-        else if (a == "--first-start") { o.first_start = true; }
+        else if (a == "--tour-layouts") { o.layouts = val(); }
+        else if (a == "--first-start") { o.first_start = true; if (i + 1 < argc && !strcmp(argv[i + 1], "update")) { o.first_update = true; i++; } }
         else if (a == "--esp") {                                          // T271: the version the ESP32 module reports: "1.14", or "none" (it does not answer)
             const char *v = val();
             unsigned ma = 0, mi = 0;
@@ -140,11 +192,12 @@ int main(int argc, char **argv)
         else { usage(); }
     }
     if (!o.tree) { usage(); }
+    if (o.layouts) { tour_place_log = tour_layout_keep; }
     snprintf(g_root, sizeof(g_root), "%s", o.tree);
     if (!o.keys && !o.shot) { rig_tick = sim_wall_tick; }             // the window runs on the wall clock; headless keeps the bench's steps
-    rig_on_frame = sim_on_frame;
+    rig_on_frame = g_scan_shot ? scan_on_frame : sim_on_frame;
     if (o.shot) {                                                       // a page that waits for a key (T271: the question before a patch starts): the picture is of that page
-        g_bench_wait_hook = [] { shot(o.shot); exit(0); };
+        g_bench_wait_hook = [] { shot(o.shot); tour_layout_save(); exit(0); };
     }
     const Mode *mode = 0;
     for (auto &m : modes) { if (o.mode && !strcasecmp(m.name, o.mode)) { mode = &m; } }
@@ -167,6 +220,7 @@ int main(int argc, char **argv)
         fclose(f);
     }
     g_rig_setup_due = o.first_start;
+    g_rig_setup_occ = o.first_update ? 2 : 1;
     g_saved_hdmi = mode->hdmi; g_saved_sys = mode->sys;
     hostui_test_video(mode->sys, mode->hdmi);
     hostui_test_mode(mode->sys, mode->hdmi);
@@ -199,6 +253,7 @@ int main(int argc, char **argv)
             give_key(code);
         }
         if (o.shot) { shot(o.shot); }
+        tour_layout_save();
         return 0;
     }
     char title[160];

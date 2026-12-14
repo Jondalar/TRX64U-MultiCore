@@ -351,3 +351,18 @@ def edid(vics):
     return bytes(b + e)
 put_x(wiz, "edid60.bin", edid([2, 4, 16]))                          # 480p, 720p60, 1080p60
 put_x(wiz, "edid50.bin", edid([2, 4, 16, 17, 19, 31]))              # ... and 576p50, 720p50, 1080p50
+# T299 round 2: <root>_wiznew, a new installation: the same cores, none has a folder yet (the folder step makes them, the tour that follows shows the first core's)
+import shutil
+wiznew = root + "_wiznew"
+shutil.copytree(wiz, wiznew)
+for cid in os.listdir(os.path.join(wiznew, "SD/cores")):
+    p = os.path.join(wiznew, "SD/cores", cid)
+    if os.path.isdir(p):
+        shutil.rmtree(p)
+# T299 round 2 item 8: <root>_wizvc, one core that misses three ROM files by several names (the ROM tour's step 2 names them; a name must not break inside at 480p)
+wizvc = root + "_wizvc"
+shutil.copytree(wiz, wizvc)
+for cid in os.listdir(os.path.join(wizvc, "SD/cores")):
+    p = os.path.join(wizvc, "SD/cores", cid)
+    if cid != "vc20.cor" and cid != "vc20":
+        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)

@@ -68,8 +68,8 @@ Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up ho
 
 ## §4 Deliberately out
 
-- A progress bar (`job`) for a file action such as loading a 16 MiB ROM (GameBoy audit A39): not planned; a wish of the GameBoy
-  session, to be decided separately.
+- A progress bar (`job`) for a file action such as loading a 16 MiB ROM (GameBoy audit A39): not in T298; decided 2026-12-14 as its own
+  spec, T312 (Alex: right after 0.3.3).
 - A step "load a program" in `core_round.sh`: the harness has no such step and the task forbids new CI infrastructure; S9 stays the existing wait round.
 - A program slot named explicitly in the TOML (a new record key would be a contract change): D3's rule decides; the GameBoy cores have one slot.
 

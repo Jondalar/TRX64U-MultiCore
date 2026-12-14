@@ -1539,7 +1539,79 @@ jobs:
     needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-release, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease, registry]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    permissions:     # the step "The red job" lists the run's jobs and reads the red job's log (the logs endpoint needs actions: read)
+      contents: read
+      actions: read
     steps:
+      # T239.5 D25 repair (2026-12-14): the red job's own stop step cancels the run, so GitHub shows that job and the whole run as "cancelled" and the
+      # table below says "cancelled" for every lane. This step names the job whose stop step fired, its red step and the last lines before its error.
+      - name: The red job
+        if: ${{ contains(toJSON(needs.*.result), 'cancelled') || contains(toJSON(needs.*.result), 'failure') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, urllib.request
+          def gh(*a):
+              r = subprocess.run(["gh", "api"] + list(a), capture_output=True, text=True)
+              if r.returncode:
+                  raise RuntimeError((r.stderr.strip().splitlines() or ["gh api exit %d" % r.returncode])[0][:200])
+              return r.stdout
+          class Keep(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *a):          # the log is a redirect to a signed address that refuses our token: follow it by hand
+                  return None
+          def joblog(jid):
+              url = "https://api.github.com/repos/%s/actions/jobs/%d/logs" % (os.environ["REPO"], jid)
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+              try:
+                  urllib.request.build_opener(Keep).open(req, timeout=30)
+                  return "(log not read: no redirect to the log)"
+              except urllib.error.HTTPError as e:
+                  loc = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
+                  if not loc:
+                      return "(log not read: HTTP %d)" % e.code
+              with urllib.request.urlopen(loc, timeout=60) as r:
+                  return r.read().decode("utf-8", "replace")
+          jobs, listed = [], None
+          try:
+              for line in gh("--paginate", "repos/%s/actions/runs/%s/jobs?per_page=100" % (os.environ["REPO"], os.environ["RUN"]), "-q", ".jobs[]").splitlines():
+                  try:
+                      jobs.append(json.loads(line))
+                  except ValueError:
+                      pass
+          except RuntimeError as e:
+              listed = str(e)
+          if not jobs:
+              listed = listed or "the list was empty"
+          red = [j for j in jobs if any(re.search("first red job ends the run", s.get("name", "")) and s.get("conclusion") == "success" for s in j.get("steps") or [])]
+          red = red or [j for j in jobs if j.get("conclusion") == "failure" and j.get("name") != "matrix / Result (the matrix)"]
+          out = []
+          for j in red[:3]:
+              step = next((s["name"] for s in j.get("steps") or [] if s.get("conclusion") == "failure"), "?")
+              try:
+                  log = re.sub(r"\x1b\[[0-9;]*m", "", joblog(j["id"]))
+              except Exception as e:
+                  log = "(log not read: %s)" % e
+              lines = [re.sub(r"^\S+Z ", "", l) for l in log.splitlines()]
+              k = next((i for i, l in enumerate(lines) if l.startswith("##[error]")), len(lines))
+              if log.startswith("(log not read"):
+                  lines, k = [log], 1
+              why = [l for l in lines[max(0, k - 6):k] if l.strip() and not l.startswith("##[") and not re.match(r"^\s+[A-Z][A-Z0-9_]*: ", l)][-3:]
+              fails = [l for l in lines[:k] if re.search(r"\bFAIL(ED)?\b|^\s*FAIL |LANE RED|: FAILED", l) and l not in why][:4]
+              why = fails + why
+              out.append("### \u274C red: %s, step \"%s\"" % (j["name"], step))
+              out += ["", "```"] + [l[:300] for l in why] + ["```", ""]
+          if listed:
+              out = ["### \u2753 the red job is not named: the run's jobs were not listed (%s)" % listed, ""]
+          elif not out:
+              out = ["### \U0001F6AB the run was cancelled without a red job of its own (by hand, a newer run or a rejected approval)", ""]
+          text = "\n".join(out) + "\n"
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(text)
+          print(text)
+          PY
       - name: Table
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -1553,7 +1625,7 @@ jobs:
                   "bits": "core bitstreams (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
                   "host-emu": "emulator test of the host menu", "ovtest-emu": "emulator test of the overlay service", "collect": "package: collect the bitstreams",
                   "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release", "registry": "registry entries (pull requests)"}
-          sym = {"success": "\u2705", "failure": "\u274C", "cancelled": "\U0001F6AB cancelled (the first red job ends the run, D25)", "skipped": "\u26AA not in this run"}
+          sym = {"success": "\u2705", "failure": "\u274C", "cancelled": "\U0001F6AB cancelled (the first red job ends the run, D25; the red job is named above)", "skipped": "\u26AA not in this run"}
           lines = ["### 3 What was done", "", "| | job |", "|---|---|"] + ["| %s | %s |" % (sym.get(v.get("result"), v.get("result")), name.get(k, k)) for k, v in needs.items()]
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
           print("\n".join(lines))

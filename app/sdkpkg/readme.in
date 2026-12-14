@@ -13,7 +13,7 @@ It also names the SHA-256 of the public headers (`api_headers_sha256`, see "The 
 | Folder | Content |
 |---|---|
 | `api.md` | The API of the core application: the entry points, the call tables, the operation types and the record of a library. Read it before the headers. |
-| `include/` | The headers a library or an application includes: `libapi.h` and everything it includes (`svctab.h`, `ops.h`, `fsif.h`, the call tables of base 3.3 `svc_sync.h`, `svc_settings.h`, `svc_ctx.h`, `svc_io.h`, `svc_board.h`, `svc_overlay.h`, `svc_fs.h`, `svc_sys.h`; of base 3.4: `svc_wb.h`), `libfmt.h`, `libslot.h`, `glue.h`, `u2p_app.h`, `u2p_ui.h`, `hidden.h`, `textgrid.h`, `core_hooks.h`, `coredlg.h` and the export tables of the shared libraries (`c64cart_api.h`, `cbm1541_api.h`, `cbmprg_api.h`, `sid_api.h`, `tempdisk_api.h`, `mouse_api.h`, `pad_api.h`, `padkeys_api.h`). Their hash, comments and white space taken out, is `api_headers_sha256` in `VERSION`. |
+| `include/` | The headers a library or an application includes: `libapi.h` and everything it includes (`svctab.h`, `ops.h`, `fsif.h`, the call tables of base 3.3 `svc_sync.h`, `svc_settings.h`, `svc_ctx.h`, `svc_io.h`, `svc_board.h`, `svc_overlay.h`, `svc_fs.h`, `svc_sys.h`; of base 3.4: `svc_wb.h`), `libfmt.h`, `libslot.h`, `glue.h`, `u2p_app.h`, `u2p_ui.h`, `hidden.h`, `textgrid.h`, `core_hooks.h`, `coredlg.h`, `tour.h` and `coretour.h` (the tour player, T299) and the export tables of the shared libraries (`c64cart_api.h`, `cbm1541_api.h`, `cbmprg_api.h`, `sid_api.h`, `tempdisk_api.h`, `mouse_api.h`, `pad_api.h`, `padkeys_api.h`). Their hash, comments and white space taken out, is `api_headers_sha256` in `VERSION`. |
 | `mk/` | `lib.mk` (an image of kind lib, which base 4.0 refuses, or an application with `LIB_KIND = app`), `app.mk` (an application of C files), `lib.ld` (the linker script), `sdkroot.mk` (finds the package), `appflags.mk` and `appbuild.mk` (the app of a core, run by `tools/app_build.py build`). Both build with tail calls off, so a call into the base carries the return address of the image that makes it (the account of an allocation, a socket or a job). |
 | `sdk/` | The C sources that `app.mk` links into an application. `lib.mk` links `sdk/libc.c` when `LIB_LIBC = 1`. |
 | `test/` | `drv_fake.h`, the register fake of a native test (`api.md` 6.17.7): built with `-DDRV_PTR_HEADER='"drv_fake.h"'`, every register access of the generated driver table lands in one array the test defines. |
@@ -262,6 +262,17 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   and RETURN call back on the menu task, RETURN on an action row closes the list and answers the row, ESC closes it): the dialog of a panel of registers that comes from a file at run
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
+
+## What is new since 0.6.3 (T305)
+
+Not released yet: the release that raises the SDK version names it.
+
+- **Power cycle and Power off of every core (`api.md` 4.16.4.5, 6.15.1a).** The base registers the operations `board.power_cycle` and `board.power_off`: the ESP32 control
+  module has to answer first, the mounted media are written back, then the board is switched off and on, or off. F8 System > Actions has both rows after `Return to host menu`,
+  and each asks first; `POST /v1/ops/board.power_cycle` and `board.power_off` answer 202 and the screen asks. A library calls these operations instead of sending the commands itself.
+- **Two hotkey rows (`api.md` 6.15.1).** `Hotkey power cycle` and `Hotkey power off` on the Hotkeys page, with no default key; a learned key opens the menu with the question up.
+- **One row per label in F8 System (`api.md` 6.15.1a).** A fixed row of the System tab is left out where the core's own tree has a node of the same kind with the same
+  label in that tab that always shows (no `when_state`, no `hide`); for `Power cycle` and `Power off` the base's hotkey row of the action goes with it.
 
 ## What is new in 0.6.3 (base API 4.1)
 
