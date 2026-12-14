@@ -15,6 +15,8 @@
 #include "appdlg.h"
 #include "contrib.h"
 #include "wifinet.h"
+#include "tour.h"                              // T299: the coach of a core's tour (tour_place, the anchor grammar)
+#include "uiapp.h"                             // T299: a tour's item anchor is the UI service's row id
 #include "src/display/lv_display_private.h"    // the display's buffers (the same include path hostui.cc builds with)
 #include <stdio.h>
 #include <string.h>
@@ -317,6 +319,7 @@ static int g_homerows, g_homefirst, g_homely, g_homeroom;    // T307 D6: Home's 
 static uint32_t g_rowh[UI_ROWS_MAX];               // per kept row: what it shows (text, selection, dim), to retext only the ones that moved
 static uint32_t g_shape;                           // the pane's structure: title, status, row count, window size, row kinds
 static uint32_t g_cheap;                           // selection moves served without rebuilding the pane
+static uint32_t g_page_gen;                        // T299 R8: moves whenever the page writes something (a build, a row, the selection, the title, the status line); the coach is drawn again only then
 static uint32_t g_page_seen;                              // T296: the page (+ / -) the window has taken the first of
 static int g_first, g_last_area = -1, g_last_tab = -1;   // the list window, read by list_signature()
 
@@ -579,6 +582,7 @@ static void status_set(const char *st, bool bad)
         int w = trx_text_w(st, t.caption) + 4;
         lv_obj_set_width(g_status, w < room ? (w < 1 ? 1 : w) : room);
         lv_label_set_text(g_status, st);
+        g_page_gen++;
     }
     if (g_status_bad != bad) {
         lv_obj_set_style_text_color(g_status, lv_color_hex(bad ? t.bad : t.muted), 0);
@@ -731,6 +735,7 @@ bool ui_home_probe(UiListProbe *p)
 
 void ui_menu_forget_rows(void)
 {
+    g_page_gen++;
     g_lv_valid = false;
     g_rown = 0;
     g_rowsel = -1;
@@ -925,12 +930,14 @@ static bool listv_inplace(MenuCtl &m)
         }
         trx_row_select(g_lv_row[i], w.first + i == sel);
         g_lv_h[i] = h;
+        g_page_gen++;
     }
     if (g_title) {
         char tb[320];
         const char *ft = title_fit(m.title(), tb, sizeof(tb));
         if (strcmp(lv_label_get_text(g_title), ft)) {
             title_set(g_title, ft);
+            g_page_gen++;
         }
     }
     if (g_pos && w.count < m.rows()) {
@@ -939,6 +946,7 @@ static bool listv_inplace(MenuCtl &m)
         if (strcmp(lv_label_get_text(g_pos), pos)) {
             lv_label_set_text(g_pos, pos);
             lv_obj_set_x(g_pos, trx_content_w() - t.space_lg - trx_text_w(pos, t.caption));
+            g_page_gen++;
         }
     }
     status_set(status_line(m), m.status_bad());
@@ -947,6 +955,7 @@ static bool listv_inplace(MenuCtl &m)
         lv_obj_clean(g_lv_sp);
         listv_panel(g_lv_sp, m, sel, g_lv_sw, g_lv_ch);
         g_lv_ph = ph;
+        g_page_gen++;
     }
     g_lv_sel = sel;
     g_inplace++;
@@ -983,6 +992,7 @@ static void ui_menu_render_page(MenuCtl &m)
 
     // A tab that names a layout is one of the concept's screens (screens.h); the rest of this function is the flat list.
     if (screens_wanted(m) && screens_render(scr, info, route, m)) {
+        g_page_gen++;                                               // a screen of the concept: what it wrote is its own, the coach is drawn again
         if (screens_repage_take()) {                                // T209 D4: the page state flipped on this frame: the foot is made again from it
             ui_shell_info_now(&info, &m);
             screens_render(scr, info, route, m);
@@ -1010,6 +1020,7 @@ static void ui_menu_render_page(MenuCtl &m)
             }
             g_homesel = sel;
             g_cheap++;
+            g_page_gen++;
         }
         return;
     }
@@ -1051,6 +1062,7 @@ static void ui_menu_render_page(MenuCtl &m)
             g_homesel = sel;
             g_homesig = home_signature(m);
             g_inplace++;
+            g_page_gen++;
             return;
         }
     }
@@ -1073,6 +1085,7 @@ static void ui_menu_render_page(MenuCtl &m)
             g_rowh[nw] = ~g_rowh[nw];
             g_rowsel = sel;
             g_cheap++;
+            g_page_gen++;
             return;
         }
         // The window moved (a step past its last row) or a row's text changed: the pane stands, the rows are written again, and
@@ -1089,6 +1102,7 @@ static void ui_menu_render_page(MenuCtl &m)
                 for (int i = w.count; i < g_rown; i++) {                 // the window is shorter now (a heading never ends it): the rows below it go
                     lv_obj_delete(g_row[i]);
                     g_row[i] = 0;
+                    g_page_gen++;
                 }
                 for (int i = 0; ok && i < w.count; i++) {
                     const bool made = i >= g_rown;
@@ -1110,6 +1124,7 @@ static void ui_menu_render_page(MenuCtl &m)
                     } else {
                         ok = trx_row_retext(g_row[i], r, cw);
                     }
+                    g_page_gen++;
                 }
                 g_rown = w.count;
                 if (ok) {
@@ -1118,6 +1133,7 @@ static void ui_menu_render_page(MenuCtl &m)
                         const char *ft = title_fit(m.title(), tb, sizeof(tb));
                         if (strcmp(lv_label_get_text(g_title), ft)) {
                             title_set(g_title, ft);
+                            g_page_gen++;
                         }
                     }
                     if (g_pos && w.count < m.rows()) {
@@ -1126,6 +1142,7 @@ static void ui_menu_render_page(MenuCtl &m)
                         if (strcmp(lv_label_get_text(g_pos), pos)) {
                             lv_label_set_text(g_pos, pos);
                             lv_obj_set_x(g_pos, trx_content_w() - t.space_lg - trx_text_w(pos, t.caption));
+                            g_page_gen++;
                         }
                     }
                     status_set(status_line(m), m.status_bad());
@@ -1159,6 +1176,7 @@ static void ui_menu_render_page(MenuCtl &m)
     // Home is the prototype's dashboard, not a list: the running machine on the left, the status rows
     // on the right (home.xml). Its rows are the same information lines the list would show.
     if (m.is_home()) {
+        g_title = title;                                     // T299: a tour's `title` anchor on Home
         ui_home(c, m, x, y);
         return;
     }
@@ -1254,6 +1272,354 @@ static void ui_find_sync(MenuCtl &m)
     }
 }
 
+// ---- T299 P6, P11: the coach of a core's tour (MenuCtl::tour_view) over the live menu ---------------------------------------------------------------------------
+// The host's coach page (host/app/lib/hostui.cc co_draw, co_apply) in the core app's view: no backdrop - a transparent root over the screen in the overlay container,
+// the mark (four strips in the theme's `ok` colour, the colour of the core chip in the top bar: the lists' selection is the accent, R11), the connector and the small
+// panel (the title, the step's position at its right, the text, the hint). One TrxPage on co_root per step; a hint or the mark following the page writes the strips and
+// labels in place (S30). A frame rebuild deletes the container and the objects with it (trx_overlay_gen): they are made again. The anchor is resolved again whenever
+// the step, its hint, the page, the selection or the canvas moved (ui_tour_sync, R8), so the mark follows a scroll, a page built again and another canvas (S12);
+// one it cannot find centres the panel with the step's own text (S14, R2).
+#define CO_FRAME 3
+static lv_obj_t *co_root, *co_mk[4], *co_conn, *co_panel, *co_title, *co_pos, *co_text, *co_hint;
+static uint32_t co_gen;
+
+static void co_build(void)
+{
+    const TrxTheme &t = trx_theme();
+    co_root = trx_box(trx_overlay(), 0, 0, SW, SH, t.bg, 0);       // transparent: the page under it is the subject (no dimmer, rule 6)
+    lv_obj_set_style_bg_opa(co_root, LV_OPA_TRANSP, 0);
+    trx_page_hide(co_root);
+    for (int k = 0; k < 4; k++) {
+        co_mk[k] = trx_box(co_root, 0, 0, 1, 1, t.ok, 0);
+    }
+    co_conn = trx_box(co_root, 0, 0, 1, 1, t.ok, 0);
+    co_panel = trx_box(co_root, 0, 0, 100, 60, t.surface, 2, t.ok);
+    co_title = trx_txt(co_panel, 12, 8, "", t.caption, t.ink, 300);
+    lv_obj_set_height(co_title, lv_font_get_line_height(t.caption));    // one line: a long title ends in dots, never over the text
+    co_pos = trx_txt(co_panel, 12, 8, "", t.caption, t.muted, 60);
+    lv_obj_set_style_text_align(co_pos, LV_TEXT_ALIGN_RIGHT, 0);
+    co_text = trx_txt(co_panel, 12, 30, "", t.caption, t.ink, 300);
+    co_hint = trx_txt(co_panel, 12, 60, "", t.caption, t.muted, 300);
+    co_gen = trx_overlay_gen();
+}
+
+static bool co_up(void) { return co_root && co_gen == trx_overlay_gen(); }
+
+static void co_set(lv_obj_t *l, const char *s)
+{
+    if (strcmp(lv_label_get_text(l), s)) {
+        lv_label_set_text(l, s);
+    }
+}
+
+static void co_hidden(lv_obj_t *o, bool h)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
+        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
+    }
+}
+
+static bool co_vis(lv_obj_t *o)
+{
+    for (; o; o = lv_obj_get_parent(o)) {
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool co_rect(lv_obj_t *o, TRect *r)
+{
+    if (!o || !co_vis(o)) {
+        return false;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    *r = { a.x1, a.y1, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1 };
+    return r->w > 1 && r->h > 1;
+}
+
+// The drawn object of row idx of the page (null: outside the window, or a page that keeps no rows: one of the concept's screens)
+static lv_obj_t *co_row(MenuCtl &m, int idx)
+{
+    if (m.is_home()) {
+        return idx >= g_homefirst && idx < g_homefirst + g_homen ? g_home[idx - g_homefirst] : 0;     // T307 D6: Home's window starts at g_homefirst
+    }
+    if (m.list_view()) {
+        return g_lv_valid && idx >= g_first && idx < g_first + g_lv_n ? g_lv_row[idx - g_first] : 0;
+    }
+    return g_rowlist && idx >= g_rowfirst && idx < g_rowfirst + g_rown ? g_row[idx - g_rowfirst] : 0;
+}
+
+static int co_first(MenuCtl &m) { return m.is_home() ? g_homefirst : m.list_view() ? g_first : g_rowfirst; }
+
+// The anchor's rectangle on the screen (P11, coretour.h): item:<id> the row whose UI service id it is, row:sel, row:#<n> (the n-th row of the window), nav:F<n> the
+// rail item, tab:<tab id> the tab of the strip, title, status. False: not on the screen now.
+static bool co_resolve(MenuCtl &m, const char *anchor, TRect *out)
+{
+    char kind[8];
+    const char *name = "";
+    if (!anchor[0] || !tour_anchor_split(anchor, kind, sizeof(kind), &name)) {
+        return false;
+    }
+    if (!strcmp(kind, "title")) {
+        return co_rect(g_title, out);
+    }
+    if (!strcmp(kind, "status")) {
+        return co_rect(g_status, out);
+    }
+    const MenuTree &tr = m.tree();
+    int x, y, w, h;
+    if (!strcmp(kind, "nav")) {
+        for (int a = 0; a < tr.nareas && a < TRX_AREAS_MAX; a++) {
+            if (!strcmp(tr.a[a].key, name) && trx_nav_rect(a, &x, &y, &w, &h)) {
+                *out = { x, y, w, h };
+                return true;
+            }
+        }
+        return false;
+    }
+    if (!strcmp(kind, "tab")) {
+        const int a = m.area();
+        for (int b = 0; a >= 0 && a < tr.nareas && a < TRX_AREAS_MAX && b < tr.a[a].ntabs && b < MENU_TABS_MAX; b++) {
+            if (tr.a[a].tabs[b].id && !strcmp(tr.a[a].tabs[b].id, name) && vis_map[a][b] >= 0 && trx_tab_rect(vis_map[a][b], &x, &y, &w, &h)) {
+                *out = { x, y, w, h };
+                return true;
+            }
+        }
+        return false;
+    }
+    int idx = -1;
+    if (!strcmp(kind, "row")) {
+        idx = !strcmp(name, "sel") ? m.selected() : name[0] == '#' ? co_first(m) + atoi(name + 1) - 1 : -1;
+    } else if (!strcmp(kind, "item")) {
+        idx = uiapp_row_of_id(&m, name);
+    }
+    return co_rect(co_row(m, idx), out);
+}
+
+// A one-line label's rectangle cut to its text (a value label is as wide as its column): what the panel would hide
+static void co_text_rect(lv_obj_t *c, TRect *r)
+{
+    lv_point_t sz;
+    const lv_font_t *f = lv_obj_get_style_text_font(c, LV_PART_MAIN);
+    lv_text_get_size(&sz, lv_label_get_text(c), f, lv_obj_get_style_text_letter_space(c, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x >= r->w || sz.y > lv_font_get_line_height(f) || sz.x <= 0) {
+        return;                                                      // wrapped, cut with dots or empty: the label's own rectangle
+    }
+    const lv_text_align_t al = lv_obj_get_style_text_align(c, LV_PART_MAIN);
+    r->x += al == LV_TEXT_ALIGN_RIGHT ? r->w - sz.x : al == LV_TEXT_ALIGN_CENTER ? (r->w - sz.x) / 2 : 0;
+    r->w = sz.x;
+}
+
+// The visible labels of the page, each cut to its text (rule 3: the panel covers the least of them)
+static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
+{
+    const uint32_t cn = p && depth < 4 ? lv_obj_get_child_count(p) : 0;
+    for (uint32_t i = 0; i < cn && n < max; i++) {
+        lv_obj_t *c = lv_obj_get_child(p, (int32_t)i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) {
+            continue;
+        }
+        if (lv_obj_check_type(c, &lv_label_class)) {
+            if (lv_label_get_text(c)[0] && co_rect(c, &out[n])) {
+                co_text_rect(c, &out[n]);
+                n++;
+            }
+        } else {
+            n = co_labels(c, out, n, max, depth + 1);
+        }
+    }
+    return n;
+}
+
+// What co_draw measured and placed, for co_apply
+struct CoLay {
+    TourPlace pl;
+    const char *foot;
+    int lh;
+    lv_point_t ps, xs;
+};
+static void co_apply(const MenuCtl::TourView &v, const CoLay &L);
+
+static void co_draw(MenuCtl &m, const MenuCtl::TourView &v)
+{
+    const TrxTheme &t = trx_theme();
+    if (!co_up()) {
+        co_build();
+    }
+    lv_obj_update_layout(scr);                                           // the page of this pass has its coordinates
+    // the content pane (right of the rail, under the strip, above the key bar): the panel stays in it; the panel's size (rule 2): the widest line plus 24 px, at
+    // most 400 and at most the content less TOUR_INSET on both sides (tour_place never trims a panel whose height was laid out for its width)
+    const int cw = trx_content_w(), ch = trx_content_h();
+    const TRect content = { SW - cw, SH - t.footer_h - ch, cw, ch };
+    const int maxw = cw - 2 * TOUR_INSET < 400 ? cw - 2 * TOUR_INSET : 400;
+    TRect el = { 0, 0, 0, 0 };
+    const bool found = co_resolve(m, v.anchor, &el);
+    const char *foot = v.hinting ? v.hint : "";                         // S16; S14: an anchor not on the page: no mark, the step's text carries the empty case
+    lv_point_t ts, ps, xs, hs;
+    lv_text_get_size(&ts, v.title, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&ps, v.pos, t.caption, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int lh = lv_font_get_line_height(t.caption);
+    auto size_at = [&](int W) -> TourSize {                             // at most W wide: the widest line (text, title with its position, hint) plus 24 px
+        lv_text_get_size(&xs, v.text, t.caption, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&hs, foot, t.caption, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        int w = xs.x;
+        w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
+        w = hs.x > w ? hs.x : w;
+        w = w + 24 > W ? W : w + 24;
+        return TourSize{ w, 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10 };
+    };
+    // R2: the natural size; on the 480p canvas the content's width (fewer lines); a narrow one that fits a gap between columns
+    TourSize sizes[TOUR_SIZES];
+    int ns = 0;
+    sizes[ns++] = size_at(maxw);
+    if (cw < 600) {
+        const TourSize wd = size_at(cw - 2 * TOUR_INSET);
+        if (wd.h < sizes[0].h) {
+            sizes[ns++] = wd;
+        }
+    }
+    const int nw = ts.x + 16 + ps.x + 24 > 200 ? ts.x + 16 + ps.x + 24 : 200;
+    if (sizes[0].w > nw + 40) {
+        const TourSize nz = size_at(nw);
+        if (nz.h <= ch - 2 * TOUR_INSET) {
+            sizes[ns++] = nz;
+        }
+    }
+    // rule 3: a mark may lie on the rail, the strip and the key bar (the screen under the top bar); the panel never meets the key bar, the status line, the
+    // selected row nor the anchor's row; it covers the page's lines before any row's text
+    const TRect markarea = { 0, t.topbar_h, SW, SH - t.topbar_h };
+    TRect avoid[5], st;
+    int na = 0;
+    avoid[na++] = { 0, SH - t.footer_h, SW, t.footer_h };
+    if (co_rect(g_status, &st)) {
+        avoid[na++] = { content.x, st.y, content.w, st.h };                // the status line, its whole width
+    }
+    enum { NR = 48 };
+    TRect rows[NR];
+    int nr = 0, selr = -1;
+    const int first = co_first(m), sel = m.selected();
+    for (int i = first; i < first + NR && nr < NR; i++) {
+        if (co_rect(co_row(m, i), &rows[nr])) {
+            if (i == sel) {
+                selr = nr;
+                avoid[na++] = rows[nr];                                  // the cursor's row
+            }
+            nr++;
+        }
+    }
+    if (selr < 0 && screens_wanted(m) && co_rect(screens_sel_obj(m), &st)) {
+        avoid[na++] = st;                                                // a screen of the concept keeps no rows here: its selected row or button (screens.h)
+    }
+    for (int i = 0; found && i < nr; i++) {
+        const int ey = el.y + el.h / 2;
+        if (i != selr && el.x >= content.x && ey >= rows[i].y && ey < rows[i].y + rows[i].h) {
+            avoid[na++] = rows[i];                                       // the row the anchor is in
+            break;
+        }
+    }
+    static TRect labs[160];
+    static unsigned char pgl[160];
+    lv_obj_t *pane = g_title ? lv_obj_get_parent(g_title) : g_status ? lv_obj_get_parent(g_status) : 0;
+    const int nl = co_labels(pane, labs, 0, 160, 0);
+    for (int i = 0; i < nl; i++) {                                       // a label in no row is a page line: the title, a session line, a hint
+        const int x = labs[i].x + labs[i].w / 2, y = labs[i].y + labs[i].h / 2;
+        pgl[i] = 1;
+        for (int r = 0; r < nr && pgl[i]; r++) {
+            pgl[i] = !(y >= rows[r].y && y < rows[r].y + rows[r].h && x >= rows[r].x && x < rows[r].x + rows[r].w);
+        }
+    }
+    CoLay L;
+    tour_place(el, found, markarea, content, avoid, na, labs, pgl, nl, sizes, ns, &L.pl);
+    size_at(L.pl.panel.w);                                               // the text and the hint as the panel's width lays them out
+    L.foot = foot;
+    L.lh = lh;
+    L.ps = ps;
+    L.xs = xs;
+    if (lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(co_title), v.title) || strcmp(lv_label_get_text(co_pos), v.pos)) {
+        TrxPage page(co_root);                                           // a new step: one page change
+        co_apply(v, L);
+    } else {
+        co_apply(v, L);                                                  // a hint or the mark following the page: the strips and labels in place (S30)
+    }
+}
+
+// The coach page's objects where co_draw placed them
+static void co_apply(const MenuCtl::TourView &v, const CoLay &L)
+{
+    const TrxTheme &t = trx_theme();
+    const TourPlace &pl = L.pl;
+    const lv_point_t &ps = L.ps, &xs = L.xs;
+    const int lh = L.lh;
+    const char *foot = L.foot;
+    const TRect &mk = pl.mark;
+    const bool mon = mk.w > 2 * CO_FRAME && mk.h > 2 * CO_FRAME;
+    const TRect strips[4] = { { mk.x, mk.y, mk.w, CO_FRAME }, { mk.x, mk.y + mk.h - CO_FRAME, mk.w, CO_FRAME }, { mk.x, mk.y, CO_FRAME, mk.h },
+                              { mk.x + mk.w - CO_FRAME, mk.y, CO_FRAME, mk.h } };
+    for (int k = 0; k < 4; k++) {
+        co_hidden(co_mk[k], !mon);
+        if (mon) {
+            lv_obj_set_pos(co_mk[k], strips[k].x, strips[k].y);
+            lv_obj_set_size(co_mk[k], strips[k].w, strips[k].h);
+        }
+    }
+    co_hidden(co_conn, pl.conn.w <= 0);
+    if (pl.conn.w > 0) {
+        lv_obj_set_pos(co_conn, pl.conn.x, pl.conn.y);
+        lv_obj_set_size(co_conn, pl.conn.w, pl.conn.h);
+    }
+    lv_obj_set_pos(co_panel, pl.panel.x, pl.panel.y);
+    lv_obj_set_size(co_panel, pl.panel.w, pl.panel.h);
+    const int iw = pl.panel.w - 24;
+    lv_obj_set_width(co_title, iw - ps.x - 12 > 20 ? iw - ps.x - 12 : 20);
+    co_set(co_title, v.title);
+    lv_obj_set_pos(co_pos, pl.panel.w - 12 - ps.x - 4, 8);
+    lv_obj_set_width(co_pos, ps.x + 4);
+    co_set(co_pos, v.pos);
+    lv_obj_set_pos(co_text, 12, 8 + lh + 8);
+    lv_obj_set_width(co_text, iw);
+    co_set(co_text, v.text);
+    lv_obj_set_pos(co_hint, 12, 8 + lh + 8 + xs.y + 6);
+    lv_obj_set_width(co_hint, iw);
+    co_set(co_hint, foot);
+    const lv_color_t hc = lv_color_hex(v.hinting ? t.warn : t.muted);
+    const lv_color_t oc = lv_obj_get_style_text_color(co_hint, LV_PART_MAIN);
+    if (oc.red != hc.red || oc.green != hc.green || oc.blue != hc.blue) {
+        lv_obj_set_style_text_color(co_hint, hc, 0);
+    }
+    co_hidden(co_hint, !foot[0]);
+}
+
+// The coach follows the tour: drawn while one is up, hidden when it ends (the key bar is the menu's, MenuCtl::footer_legend names the step's keys: S19).
+// R8: drawn again only when the step or its hint (tour_rev), the page (g_page_gen), the selection or the place moved; a render that changed none of them
+// measures nothing (no layout pass, no label walk, no resolve).
+static void ui_tour_sync(MenuCtl &m)
+{
+    struct Key {
+        uint32_t rev, page, ovl;
+        int sel, first, area, tab, w, h;
+    };
+    static Key last;
+    static bool drawn;
+    MenuCtl::TourView v;
+    if (m.tour_view(&v)) {
+        const Key k = { m.tour_rev(), g_page_gen, trx_overlay_gen(), m.selected(), co_first(m), m.area(), m.tab(), SW, SH };
+        if (drawn && co_up() && !lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN) && !memcmp(&k, &last, sizeof(k))) {
+            return;
+        }
+        co_draw(m, v);
+        last = k;
+        drawn = true;
+    } else {
+        drawn = false;
+        if (co_up()) {
+            trx_page_hide(co_root);
+        }
+    }
+}
+
 void ui_menu_render(MenuCtl &m)
 {
     if (!have_ui || pq_up) {
@@ -1261,6 +1627,7 @@ void ui_menu_render(MenuCtl &m)
     }
     ui_menu_render_page(m);
     ui_find_sync(m);
+    ui_tour_sync(m);
 }
 
 // home.xml: SESSION on the left (compact: core, what is in it, the video mode; no picture area, T24.1 is not built), STATUS on the right with one action

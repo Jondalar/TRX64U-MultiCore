@@ -33,7 +33,9 @@ enum EntryKind {
     EK_OPENS,           // T187 D2: a row that opens a page (a hidden tab of the same area); `index` is the descriptor setting whose value the row shows
     EK_KEYS_HELP,       // T228 D12, fixed, in F8 Support of every core: Keys and help - the viewer on the keys text (diag_text kind 5)
     EK_POWER_CYCLE,     // T305, fixed, in F8 Actions of every core: Power cycle - asks, then the ESP32 control module switches the board off and on (power.h)
-    EK_POWER_OFF        // T305, the same: Power off
+    EK_POWER_OFF,       // T305, the same: Power off
+    EK_TOUR             // T299 D12, fixed, in F8 Support of a core that ships a tour (coretour.h): Menu tour - plays it again; MenuCtl inserts it (menu_insert_entry).
+                        // Last: the number of a kind is part of a row's UI service id ("fixed:<kind>:<label>", MenuCtl::item_ident) and of the cores' goldens
 };
 
 // What a tab shows of the descriptor (T104.1 D8: the description names, for each tab, the widget). Contributed nodes can join a tab of the kinds
@@ -158,6 +160,8 @@ struct CoreCtx;
 void menu_build_for(const CoreCtx *c, MenuTree *t, MenuVisFn vis = 0, void *vis_user = 0);
 // Takes entry `i` of a tab out of the tree; the tabs behind it keep their entries (T228 DC1: MenuCtl drops a flat list's row whose `hide` holds).
 void menu_drop_entry(MenuTree *t, int area, int tab, int i);
+// T299 D12: an entry put in at index i of that tab (the entries behind it, and the tabs after it, move down); false when the tree is full.
+bool menu_insert_entry(MenuTree *t, int area, int tab, int i, EntryKind kind, const char *label, int index);
 
 // T187 D1, T239.3 D32: a block of rows of a tab, where a generic row lands in EVERY core, with or without a description record. A row the application adds to every
 // core (Picture, Scale, Smoothing, Volume, the hotkeys, Persist medium mounts, Home directory, Enter home on startup, the look, joystick and mouse of baseset.h) is named by what it does (its

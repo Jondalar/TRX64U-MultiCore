@@ -901,11 +901,14 @@ void hc_wifi_texts(HcWifiTexts *t)
 }
 
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
-const char *hc_set_name(int kind)
+// the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
+const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off" };
-    return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", id[kind]) : "";
+    return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
+
+const char *hc_set_name(int kind) { return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", hc_set_id(kind)) : ""; }
 
 int hc_set_kinds(int *k)
 {

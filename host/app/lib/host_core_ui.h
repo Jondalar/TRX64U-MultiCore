@@ -86,11 +86,14 @@ struct HcUiResult {
     bool redraw;                                  // the view is to be built again
     bool selmove;                                 // only the selection moved: sel0 / bsel0 are the rows to restyle
     int sel0, bsel0;
+    bool done;                                    // T299 P7: the intent changed something and its note is no warning or failure (a refused intent: false)
 };
 // One input: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action).
 void hc_ui_input(int k, HcUiResult *r);
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
 int hc_ui_ctx(void);                              // the context the key map is read in now
+int hc_ui_view_ctx(void);                         // T299: the context of the view under the wizard (a coach step resolves a key there)
+bool hc_ui_wiz_go(void *ctx, const char *name);   // T299 P6: brings up the view a coach step names (HcWizEnv::go)
 void hc_ui_changed(void);                         // something changed that the fingerprint does not see (a note, a save, a start)
 void hc_ui_go(int view);                          // the view changes (a pending question ends with it) and is shown
 

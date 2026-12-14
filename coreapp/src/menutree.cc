@@ -1068,6 +1068,32 @@ void menu_drop_entry(MenuTree *t, int area, int tab, int i)
     }
 }
 
+bool menu_insert_entry(MenuTree *t, int area, int tab, int i, EntryKind kind, const char *label, int index)
+{
+    MenuTab &tb = t->a[area].tabs[tab];
+    if (i < 0 || i > tb.count || t->n >= MENU_MAX_ENTRIES) {
+        return false;
+    }
+    const int at = tb.first + i;
+    memmove(&t->e[at + 1], &t->e[at], (size_t)(t->n - at) * sizeof(t->e[0]));
+    t->n++;
+    tb.count++;
+    MenuEntry &e = t->e[at];
+    memset(&e, 0, sizeof(e));
+    e.kind = kind;
+    e.label = label;
+    e.index = index;
+    for (int a = 0; a < t->nareas; a++) {                               // the tabs behind it move down with their entries (menu_drop_entry's mirror)
+        for (int b = 0; b < t->a[a].ntabs; b++) {
+            MenuTab &o = t->a[a].tabs[b];
+            if ((a != area || b != tab) && (o.first > at || (o.first == at && (o.count > 0 || a > area || (a == area && b > tab))))) {
+                o.first++;
+            }
+        }
+    }
+    return true;
+}
+
 static const char *kind_name(EntryKind k)
 {
     switch (k) {
@@ -1087,6 +1113,7 @@ static const char *kind_name(EntryKind k)
     case EK_HEADING: return "heading";
     case EK_OPENS: return "opens";
     case EK_KEYS_HELP: return "fixed";
+    case EK_TOUR: return "fixed";
     case EK_POWER_CYCLE: return "fixed";
     case EK_POWER_OFF: return "fixed";
     }

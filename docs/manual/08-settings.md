@@ -273,8 +273,9 @@ fields after them stay and are read at every start.
 
 ## 8.11 Setup
 
-8.11.1 Press **RETURN** on the row `Setup`. The setup wizard opens at page 1 (3.2.4 to 3.2.7). This start does not read or write `Wizard` in
-`host.cfg` (3.2.4).
+8.11.1 Press **RETURN** on the row `Setup`. A list opens: `Setup` runs the whole setup from page 1 (3.2.4 to 3.2.7); `Core folders`, `ROMs` and
+`Boot menu` play that tour by itself (3.2.9) and end at its last step, without the Done page. **UP**/**DOWN** choose, **RETURN** starts, **ESC** ends. This
+start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 ## 8.12 Power cycle and power off
 

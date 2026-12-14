@@ -604,11 +604,17 @@ cc_block test_coremaint t_test_coremaint
 # flow is host/app/wizardFlow.toml
 t_test_wizard() {
   python3 "$ROOT/tools/gen_wizflow.py" --check || return 1
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
-    "$HB/corefolder.cc" "$HB/cfgfile.cc" "${CMX[@]}" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_wizard" "$ROOT/tests/hostapp/test_wizard.cc" "$H/wizard.cc" "$H/coremaint.cc" \
+    "$HB/corefolder.cc" "$HB/cfgfile.cc" "$HB/tour.cc" "$H/hostdecl.cc" "${CMX[@]}" 2>&1
   "$T/test_wizard" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin"
 }
 cc_block test_wizard t_test_wizard
+# T299 S4: the player's pure parts (coreapp/src/tour.cc), shared with the core app: the same test as tests/coreapp/run.sh runs
+t_test_tour() {
+  c++ -std=gnu++11 -Wall -I"$HB" -o "$T/test_tour" "$ROOT/tests/coreapp/test_tour.cc" "$HB/tour.cc" 2>&1
+  "$T/test_tour"
+}
+cc_block test_tour t_test_tour
 _cm_control() {   # name, sed expression
   local name="$1" expr="$2"
   mkdir -p "$T/cm_$name"
