@@ -274,6 +274,20 @@ class Prs(unittest.TestCase):
         self.assertEqual(files, ["sdk.pin"])
         print("PASS T303 S4: the pull request into integration (branch sdk-pin/<release>) holds sdk.pin and nothing else, and the pipeline is dispatched on that branch")
 
+    def test_self_without_the_pr_setting_warns_and_still_runs(self):
+        """the setting "Allow GitHub Actions to create and approve pull requests" is off: the branch is pushed, its run dispatched, a warning names the compare link"""
+        bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB}, "integration")
+        calls, out = [], io.StringIO()
+
+        def refuse(*a, **k):
+            raise PR.PrError("POST https://api.github.com/repos/x/pulls: HTTP 403 {\"message\":\"GitHub Actions is not permitted to create or approve pull requests.\"}")
+        with mock.patch.object(PR, "open_pr", refuse), mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(out):
+            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [("POST", "https://api.github.com/repos/%s/actions/workflows/pipeline.yml/dispatches" % PR.SELF, "t", {"ref": "sdk-pin/sdk-0.6.4"})])
+        self.assertIn("compare/integration...sdk-pin/sdk-0.6.4", out.getvalue())
+        print("PASS T303 S4: without the repository setting the pin branch is pushed and run, and the pull request is left to a person (warning, green)")
+
     def test_example_pull_request_syncs_and_pins(self):
         stub_sync = 'import sys\nopen("synced.txt", "w").write(" ".join(sys.argv[1:]))\n'
         bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": stub_sync}, "main")

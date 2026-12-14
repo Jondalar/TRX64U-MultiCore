@@ -110,10 +110,11 @@ Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T3
 
 ### 5.4 Open points
 
-- The pull request into integration: the repository setting "Allow GitHub Actions to create and approve pull requests" was turned on 2026-12-14 by the coordinator, with Alex's
-  standing go for repository settings ("DU darfst das eintragen", translated: "YOU may enter it"). The step opens it with the run's own token (job permissions contents, pull-requests
-  and actions write). A pull request of that token starts no run, so the step then dispatches `pipeline.yml` on `sdk-pin/<release>` (`workflow_dispatch`, no inputs: `extra` defaults
-  to none); that run is S4's proof. Whether the API dispatch finds the workflow on the branch is seen only at the first real run.
+- The pull request into integration: it needs the repository setting "Allow GitHub Actions to create and approve pull requests". The coordinator's API call
+  to turn it on was refused by the session's auto mode on 2026-12-14 and Alex was asked to tick it; it was off when this was written (`gh api
+  repos/Jondalar/TRX64U-MultiCore/actions/permissions/workflow`: `can_approve_pull_request_reviews: false`). While it is off, `ci/sdk_pin_prs.py` pushes the branch
+  `sdk-pin/<release>`, starts its pipeline by `workflow_dispatch` and prints a warning with the compare link; the job stays green and a person opens the pull
+  request (`test_self_without_the_pr_setting_warns_and_still_runs`).
 - The installation of the App `trx64-mc-publisher` on `trx64-mc/core-example` was done on 2026-12-14 (D9), so S5 needs no further step.
 - A core lane compares its copy of a shared library with the shared app's link map only when the SDK lane ran in that run (see 5.2).
 - `sdk-pin-prs` has no "first red job ends the run" step: a failed pull request does not cancel the package or the pre-release.

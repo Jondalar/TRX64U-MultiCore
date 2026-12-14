@@ -206,7 +206,17 @@ def main(argv=None, env=None, urls=None, mint=app_token, api=API):
             if pr is None:
                 print("%s: nothing to move, the pin is already %s" % (target, args.release))
                 continue
-            made = open_pr(pr[0], token, pr[2], pr[1], pr[3], pr[4], api)
+            try:
+                made = open_pr(pr[0], token, pr[2], pr[1], pr[3], pr[4], api)
+            except PrError as e:
+                # the repository setting "Allow GitHub Actions to create and approve pull requests" is off: the branch is pushed, its run starts, the pull
+                # request is opened by hand from the compare link (the release stays published; the run stays green)
+                if target != "self" or "not permitted to create" not in str(e):
+                    raise
+                dispatch_pipeline(pr[0], token, pr[2], api)
+                print("::warning::sdk pin pull request for %s not opened: Actions may not create pull requests in this repository. The branch %s is pushed and its "
+                      "pipeline started; open the pull request by hand: https://github.com/%s/compare/%s...%s" % (repo, pr[2], repo, pr[1], pr[2]))
+                continue
             if made and target == "self":
                 dispatch_pipeline(pr[0], token, pr[2], api)
                 print("self: the pipeline is started on %s (workflow_dispatch)" % pr[2])
