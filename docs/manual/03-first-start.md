@@ -34,17 +34,17 @@ as `Wizard=none`, so the wizard never opens by itself after an update. A start b
 Before the menu opens the wizard, the host writes `Wizard=none`: **ESC**, the last page and a power cycle all end it for good. When that cannot be
 written, the board starts as the boot behaviour says, without the wizard. `Wizard=update` opens the update flow once in the same way: what the update
 changes and the ROM page (3.2.8). The updater writes `Wizard=update` when it has installed an update over an installed host: the update package
-(`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host does not compare versions. A manual copy of files to the SD card shows no tour. **F8** > `Setup` opens a list: `Setup` runs the whole setup, the rows under it play one tour by itself (3.2.9); it does
+(`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host does not compare versions. A manual copy of files to the SD card shows no tour. **F8** > `Setup` opens a list: `Whole setup` runs all pages, the rows under it play one tour by itself (3.2.9); it does
 not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
 
-3.2.5 The wizard has one page per step. The title is `Setup <n>/<N> - <step>`; `<N>` counts the steps this board shows.
+3.2.5 The wizard has one page per step. A page is a panel in the content area over the live menu: the rail, the header and the key bar stay visible. The title is `Setup <n>/<N> - <step>` (`Update <n>/<N> - <step>` in the update flow, 3.2.8); `<N>` counts the steps this board shows.
 
 | Step | What it shows and does |
 |---|---|
 | Welcome | What the setup covers, and that the keys of the boot menu tour act for real |
 | System Mode | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu; the change is stored at once (4.11.5: the safe start itself stores nothing) |
 | Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. A line above the two choices names the cores that have no folder, as many as it holds, then `and <n> more`. The two choices: `Make the missing folders` makes their folders (what exists stays), `Leave them as they are` changes nothing. Without a missing folder there are no choices. Then the folder tour shows the File Browser in one core folder (3.2.9) |
-| ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **ESC** says so in the note. Then the ROM tour shows F8 > Cores and ROMs (3.2.9) |
+| ROMs | Every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files. Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **ESC** says so in the note. Then the ROM tour shows F8 > Cores and ROMs (3.2.9). The text above the list of the update flow leads with the count of the missing files |
 | Boot menu | The boot menu tour over the real menu (3.2.9) |
 | Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed`; then what the keys of the tour did (`Boot menu` `<core> taken in`, `Auto core` `<core>`, `Boot behaviour` `<value>`) |
 
@@ -66,21 +66,23 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 3.2.7 The steps are data: the host has them built in, and a file `/Flash/trx/wizardFlow.toml` replaces them. The host reads that file each
 time the wizard opens. `occasion` before the first step names when the file plays: `new` (the first start of a new installation), `update` (the first
 start after an update), `hand` (F8 > `Setup`); a file without it is for `new` and `hand`. Each `[[step]]` has `type` (`info`, `picture`, `folders`,
-`roms`, `tour`), `title` and `text`; an `info` step can have `rows` (one string per row, `left | right`); the `picture` step names `setting`, `value`,
+`roms`, `tour`), `title` and `text`; `about` is the words of the step's row in the list of F8 > `Setup` (a step without it shows `a tour of this part of the real menu`); an `info` step can have `rows` (one string per row, `left | right`); the `picture` step names `setting`, `value`,
 `yes` and `no`, the `folders` step `yes` and `no` (the two choices: `yes` makes the change). `tour = "<name>"` plays a tour after the page, under the same
 number; a step of type `tour` is only the tour. A file that does not parse runs the built-in steps; the note of page 1 names the line.
 
 3.2.8 The update flow is built in too; a file `/Flash/trx/updateFlow.toml` replaces it (its `occasion` is `update`). The host takes for each occasion
-the first of `wizardFlow.toml` and `updateFlow.toml` whose `occasion` names it, else its built-in flow.
+the first of `wizardFlow.toml` and `updateFlow.toml` whose `occasion` names it, else its built-in flow. Its three pages are titled `Update <n>/3`: `What is new`; `ROMs`, which leads with the
+count from the live list (`3 ROM files are missing for VIC-20.`, or `No ROM file is missing.`); `Done`, which lists what this update changed on the machine (its `rows`), then, under
+`Changed in this run`, what you changed during the run, if anything.
 
 3.2.9 A tour shows the real menu. A small panel lies over the page; a frame in the colour of the `host` label marks the element the panel talks about (a
-row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`, the position in the tour stands at its right
+row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`; inside the whole setup that is the only counter, the run's. A tour played by itself (8.11) has the tour's own title and shows its position at the right
 (`2/10`). The page under the panel is live: in a step that waits for a key, that key acts for real. The host has three tours:
 
 | Tour | What it shows | Keys that act |
 |---|---|---|
-| Core folders | The File Browser in `cores/` and in one core folder: what `roms/`, `saves/` and `configs/` hold | - |
-| ROMs | F8 > Cores and ROMs: what a line says, a core that misses a ROM, where the file goes (VICE's names work, 12.1) | - |
+| Core folders | The File Browser in `cores/` of the first medium that holds a core (the SD card, then USB) and in one core folder; with no core folder on any medium (no core, or the folders were left out) the steps show their text without a mark over `cores/`: what `roms/`, `saves/` and `configs/` hold | - |
+| ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs and has, its saves, what is missing), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
 | Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
 
 Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    ESC ends`, `RIGHT change`):
@@ -100,7 +102,7 @@ element, the row it is in, the cursor's row, the status line and the key bar: be
 of the rows (their names, values and tags), a page's title and hint lines before any row; it takes the full width of a 480p screen, or a narrow column
 between two columns of text, when that hides less. Each tour is a file of its own: `/Flash/trx/tours/<name>.toml` (`folders`, `roms`, `menu`) replaces the built-in tour. Its
 `title` before the first step names it; its steps are `mark` (the panel and the frame, RETURN goes on) and `do` (waits for a key) with `text`, `anchor`
-(the element: `nav:<intent>`, `key:<intent>`, `row:sel`, `row:#<n>`, `row:<name>`, `part:auto|config|state|path|missing` (`missing`: on F8 > Cores and ROMs, what the first core that misses a ROM names after `missing`), `item:<row>`, `status`, `title`), `goto`
+(the element: `nav:<intent>`, `key:<intent>`, `row:sel`, `row:#<n>`, `row:<name>`, `row:$cells` (the first line of Cores and ROMs that has cells: a core, not the heading), `part:auto|config|state|path|missing` (`missing`: on F8 > Cores and ROMs, what the first core that misses a ROM names after `missing`), `item:<row>`, `status`, `title`), `goto`
 (the page it needs: `nav.menu` ... `nav.settings`, `set.cores_open`, a row of F8 such as `settings.boot`, `browse:<folder>`), `wait` and `allow` (intent
 names, 4.7) and `hint`. A key that deletes, formats, updates or starts a core can never be waited for or let through; an anchor, `goto` or intent the host
 does not know is left out, the step runs without it and the console names the line.

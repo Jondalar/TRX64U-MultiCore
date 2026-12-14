@@ -468,25 +468,50 @@ void wz_core_path(const WzCore &c, char *out, int cap)
 int wz_rom_first_missing(const CmRomList &rl)
 {
     for (int i = 0; i < rl.n; i++) {
-        if (rl.core[i].need > rl.core[i].have) {
+        if (rl.core[i].folder && rl.core[i].need > rl.core[i].have) {          // the list's line of a core without its folder says "no folder yet", not "missing ..."
             return i;
         }
     }
     return -1;
 }
 
+// the count of ROM files missing in all cores and the cores that miss some (the list's red numbers); *first: the first of them
+static int rom_missing_total(const CmRomList &rl, int *cores, int *first)
+{
+    int total = 0;
+    *cores = 0;
+    *first = -1;
+    for (int i = 0; i < rl.n; i++) {
+        const CmRomCore &c = rl.core[i];
+        if (c.need > c.have) {
+            total += c.need - c.have;
+            if (!(*cores)++) {
+                *first = i;
+            }
+        }
+    }
+    return total;
+}
+
 void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
 {
     const int fm = wz_rom_first_missing(rl);
+    bool nofolder = false, needfolder = false;                             // nofolder: a line says "no folder yet"; needfolder: such a core misses ROM files
+    for (int i = 0; i < rl.n; i++) {
+        nofolder = nofolder || !rl.core[i].folder;
+        needfolder = needfolder || (!rl.core[i].folder && rl.core[i].need > rl.core[i].have);
+    }
     if (fm < 0 && (strstr(in, "$romcore") || strstr(in, "$rommissing"))) {
-        snprintf(out, cap, "No core misses a ROM file now.");                 // S25: nothing to name, nothing to mark
+        // S25: nothing to name, nothing to mark; S14: a core whose line says "no folder yet" has no `missing` part on the screen either
+        snprintf(out, cap, "%s", needfolder ? "No core with a folder misses a ROM file now. Make the folder of a core marked \"no folder yet\" first."
+                                          : "No core misses a ROM file now.");
         return;
     }
-    char name[56] = "", miss[CM_MISS + 16] = "", dir[CM_PATH] = "the core's roms/ folder";
+    char name[56] = "", miss[CM_MISS_TEXT + 1] = "", dir[CM_PATH] = "the core's roms/ folder";
     if (fm >= 0) {
         const CmRomCore &c = rl.core[fm];
         snprintf(name, sizeof(name), "%s", c.name[0] ? c.name : c.file);
-        cm_miss_text(c.missing, miss, sizeof(miss), 120);
+        cm_miss_text(c.missing, miss, sizeof(miss), -1);                  // one name per ROM, "(or another name)" where it takes more: no cut at random (D14)
         char base[56];
         snprintf(base, sizeof(base), "%s", c.file);
         const size_t bl = strlen(base);
@@ -495,18 +520,41 @@ void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
         }
         snprintf(dir, sizeof(dir), "/%s/cores/%s/roms/", c.medium, base);
     }
+    // $romcount: the live list's red numbers in a sentence that leads the page (the update flow); $romnofolder: the line's own words, only when a line says them
+    char count[96], nof[64] = "", other[64] = "";
+    int ncores, first;
+    const int total = rom_missing_total(rl, &ncores, &first);
+    if (!total) {
+        snprintf(count, sizeof(count), "No ROM file is missing.");
+    } else if (ncores == 1) {
+        const CmRomCore &c = rl.core[first];
+        snprintf(count, sizeof(count), "%d ROM file%s missing for %s.", total, total == 1 ? " is" : "s are", c.name[0] ? c.name : c.file);
+    } else {
+        snprintf(count, sizeof(count), "%d ROM files are missing for %d cores.", total, ncores);
+    }
+    if (strstr(miss, "(or another name)")) {
+        snprintf(other, sizeof(other), "A file also works under its other names.");           // $romother: only where a line says "(or another name)"
+    }
+    if (nofolder) {
+        snprintf(nof, sizeof(nof), "\"no folder yet\": its folder is not on the card yet.");
+    }
     int o = 0;
     for (const char *p = in; *p && o < cap - 1;) {
-        const char *with = !strncmp(p, "$romcore", 8) ? name : !strncmp(p, "$rommissing", 11) ? miss : !strncmp(p, "$romdir", 7) ? dir : 0;
+        const char *with = !strncmp(p, "$romcore", 8) ? name : !strncmp(p, "$rommissing", 11) ? miss : !strncmp(p, "$romdir", 7) ? dir
+                         : !strncmp(p, "$romcount", 9) ? count : !strncmp(p, "$romnofolder", 12) ? nof : !strncmp(p, "$romother", 9) ? other : 0;
         if (with) {
+            const int tl = with == name ? 8 : with == miss ? 11 : with == dir ? 7 : with == count ? 9 : with == nof ? 12 : 9;
             o += snprintf(out + o, cap - o, "%s", with);
-            p += with == name ? 8 : with == miss ? 11 : 7;
+            p += tl;
             if (o >= cap) {
                 o = cap - 1;
             }
             continue;
         }
         out[o++] = *p++;
+    }
+    while (o > 0 && out[o - 1] == '\n') {
+        o--;                                                                  // a line that held only an empty token leaves no blank line
     }
     out[o] = 0;
 }

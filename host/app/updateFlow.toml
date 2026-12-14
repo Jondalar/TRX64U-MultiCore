@@ -19,13 +19,18 @@ text = [
 type = "roms"
 title = "ROMs"
 text = [
-  "A core that came with this update may need a ROM file. Red: the number of missing files.",
-  "Copy a missing file to the folder below, by any of its names.",
+  "$romcount",
+  "Copy a missing file to the folder below, by any of its names. Red: the number of missing files.",
 ]
 
 [[step]]
 type = "info"
 title = "Done"
 text = [
-  "The update is done. What this run changed:",
+  "The update is done. This update changed:",
+]
+rows = [
+  "System | the default System Mode of every core without its own value",
+  "C128, C64 with SuperCPU | NTSC machines when the host is set to NTSC 60 Hz",
+  "F8 > Setup | shows the real menu: core folders, ROMs, boot menu",
 ]

@@ -41,6 +41,7 @@ struct TourStep {
     const char *anchor;                             // mark, do: the element it marks ("" none: a centred panel)
     const char *go;                                 // mark, do: the view the step brings up ("" the one that is up)
     const char *hint;                               // do: the line when another key is pressed ("" the player's)
+    const char *about;                              // a step with a tour: what the tour shows, the row's words in F8 > Setup ("" none)
     const char *wait[TOUR_NAMES];                   // do: the intents that end the step when they ran
     const char *allow[TOUR_NAMES];                  // mark, do: the intents that pass through to the view
 };

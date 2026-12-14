@@ -1922,7 +1922,8 @@ static const HcFlowEnv &flow_env_ref(void);
 static void cm_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void update_settings(void);
 static bool abort_key(void);
-// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading and the screen is drawn at every step, ESC ends it.
+// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading, while a wizard page is up the key bar
+// does (T299 round 2 item 10); the screen is drawn at every step, ESC ends it.
 static bool cm_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t t0;
@@ -1935,8 +1936,14 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
         char tx[96];
         snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        hc_ui_note(tx, HCT_HOST);
-        update_settings();
+        if (hc_wiz_is_open()) {                                 // T299 round 2: under the wizard's panel the page's note is hidden or covered: the key bar says what runs
+            update_settings();
+            snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+            set_foot(foot_label, tx);
+        } else {
+            hc_ui_note(tx, HCT_HOST);
+            update_settings();
+        }
         trx_lv_handler();
         drawn = now_ms();
     }
@@ -1954,8 +1961,7 @@ static const HcCmEnv &cm_env_ref(void)
     return env;
 }
 
-// T294: the setup wizard - an opaque backdrop over the page (not the key bar, which shows the wizard's keys; D17: nothing of the page shows through) and one panel
-// in it: the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
+// T294: the setup wizard - one panel in the content area over the live page (T299 D17: rail and header show behind it; not the key bar, which shows the wizard's keys): the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
 // the ROM page, two columns), two foot lines and the note. Built in build_start (A_START) before the picture question's card, so the question lies over it. Every page
 // change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
 #define WZ_RP (COMPACT ? 22 : 26)
@@ -1968,17 +1974,16 @@ static int wz_w, wz_h;
 static lv_obj_t *co_root, *co_mk[4], *co_conn, *co_panel, *co_title, *co_pos, *co_text, *co_hint;
 #define CO_FRAME 3
 
-// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the panel's note says what it reads, drawn at most every 150 ms; ESC ends it.
-// The core's note is not touched (it holds what the step before did).
+// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the key bar says what it reads (a coach step has no panel note, and the panel hides the
+// page's note), drawn at most every 150 ms; ESC ends it. The core's note is not touched (it holds what the step before did).
 static bool wz_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t drawn;
     uint32_t t = now_ms();
-    if (wz_note && (done <= 1 || t - drawn >= 150 || done == total)) {
+    if (done <= 1 || t - drawn >= 150 || done == total) {
         char tx[120];
-        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        set_txt(wz_note, tx);
-        set_col(wz_note, tone_col(HCT_HOST));
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+        set_foot(foot_label, tx);                               // the key bar, for every scan of the wizard: the panel's note lies over the list's last row on a page without foot lines
         trx_lv_handler();
         drawn = now_ms();
     }
@@ -3077,13 +3082,13 @@ static void build_start(void)
         cf_text = txt(cf_root, 20, 60, "", F_TEXT, C_INK, w - 40);
         cf_hint = txt(cf_root, 20, 160, "RETURN starts    any other key cancels", F_SMALL, C_MUTED, w - 40);
     }
-    wz_w = SW - 40 < 780 ? SW - 40 : 780;
-    wz_h = SH - FOOT_H - 20;
+    wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;       // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
+    wz_h = SH - TOP_H - FOOT_H - 12;
     BSTEP {
-        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the backdrop is the page's root: one TrxPage shows both
-        lv_obj_set_style_bg_opa(wz_root, LV_OPA_COVER, 0);
+        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // transparent (as co_root): the live view under it is the backdrop, no dimmer
+        lv_obj_set_style_bg_opa(wz_root, LV_OPA_TRANSP, 0);
         trx_page_hide(wz_root);
-        wz_panel = box(wz_root, (SW - wz_w) / 2, 10, wz_w, wz_h, C_PANEL, 3, C_HOST);
+        wz_panel = box(wz_root, NAV_W + (SW - NAV_W - wz_w) / 2, TOP_H + 6, wz_w, wz_h, C_PANEL, 2, C_OK);   // the coach panel's look: 2 px frame in the mark's colour
         wz_title = fit1(txt(wz_panel, 20, 10, "", F_TITLE, C_INK, wz_w - 40), wz_w - 40);
         wz_text = txt(wz_panel, 20, 48, "", COMPACT ? F_SMALL : F_TEXT, C_INK, wz_w - 40);       // the step's lines; a line longer than the panel wraps
         wz_pos = txt(wz_panel, wz_w - 20 - 140, 48 + (COMPACT ? 0 : 2), "", F_SMALL, C_MUTED, 140);   // D15: "1-11 of 17", right-aligned on the text's first line
@@ -3166,6 +3171,27 @@ static int wz_foot_chars(void)
     return 2 * per_line - 24;
 }
 
+static int co_rows(TRect *r, const char **name, int max, int *sel);
+
+// T299 round 2: the panel ends where a row of the page behind ends: the row its lower edge would cut is covered whole (a sliver of a row under the frame reads as a drawing error).
+// `bottom` and the result are screen y; the panel never grows into the key bar.
+static int wz_snap_bottom(int bottom)
+{
+    TRect r[24];
+    const char *nm[24];
+    int sel;
+    lv_obj_update_layout(lv_screen_active());
+    const int n = co_rows(r, nm, 24, &sel), limit = SH - FOOT_H;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < n; i++) {
+            if (r[i].y < bottom && r[i].y + r[i].h > bottom) {
+                bottom = r[i].y + r[i].h;
+            }
+        }
+    }
+    return bottom > limit ? limit : bottom;
+}
+
 // The wizard's page from the core's view (host_core_wiz.h). `v` holds the view asked with every row; the list's window is asked again once the text's height is known.
 static void wz_fill(HcWizView *v)
 {
@@ -3187,15 +3213,42 @@ static void wz_fill(HcWizView *v)
     int rows = (wz_h - 100 - top) / WZ_RP;
     rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
     hc_wiz_view(v, rows, wz_foot_chars());
+    if (!v->foot1[0] && !v->foot2[0] && !v->note[0] && !v->counted) {   // a page without foot lines keeps no room for them (D17: the panel lies in the content area, 480p is short)
+        const int more = (wz_h - 16 - top) / WZ_RP;
+        if (more > rows) {
+            rows = more > HC_WIZ_ROWS ? HC_WIZ_ROWS : more;
+            hc_wiz_view(v, rows, wz_foot_chars());
+        }
+    }
     bool pics = false;
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
     }
-    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * (v->split > 0 ? v->split : 52) / 100;
+    // The columns come from the text, not from a share of the width (T299 round 2, T294 S11: nothing is cut at the right, 480p's panel is 482 px wide): the first column is as wide as
+    // its widest cell, at most 45 % of the panel (a longer cell wraps); the second takes the rest. A list with a window (the ROM page) keeps one line per row, the others (a flow's rows, the
+    // pick list) wrap a cell onto the next line, up to three, and the row grows with it.
+    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, right = wz_w - 24, lh = lv_font_get_line_height(F_SMALL);
+    int wa = 0, wb = 0;
+    for (int i = 0; i < v->nrows && i < HC_WIZ_ROWS; i++) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, v->row[i].a, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wa = sz.x > wa ? sz.x : wa;
+        lv_text_get_size(&sz, v->row[i].b, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wb = sz.x > wb ? sz.x : wb;
+    }
+    int xb = xa + wa + 20;
+    if (!v->counted && xb > wz_w * 45 / 100) {
+        xb = wz_w * 45 / 100;
+    }
+    if (xb + wb > right) {                                      // the second column does not fit beside the first as wide as it is: it takes what the first leaves, down to its share
+        const int need = right - wb;
+        xb = need > xa + 80 ? need : xb;
+    }
+    const int cap = v->counted ? 1 : 3;
+    int y = top;
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         const HcWizRow &r = v->row[i];
         const bool on = i < v->nrows && r.a[0];
-        const int y = top + i * WZ_RP;
         set_hidden(wz_a[i], !on);
         set_hidden(wz_b[i], !(on && r.b[0]));
         set_hidden(wz_pb[i], !(on && r.pic != HCW_PIC_NONE));
@@ -3203,18 +3256,35 @@ static void wz_fill(HcWizView *v)
         if (!on) {
             continue;
         }
-        for (int k = 0; k < 4; k++) {
-            lv_obj_set_y(wz_mk[i][k], y + (k == 1 ? WZ_RP - 2 - MARK_T : 0));
+        const int wa_i = (r.b[0] ? xb - 12 : right) - xa, wb_i = right - xb;
+        lv_point_t sz;
+        int na = 1, nb = 1;
+        if (cap > 1) {
+            lv_text_get_size(&sz, r.a, F_SMALL, 0, 0, wa_i, LV_TEXT_FLAG_NONE);
+            na = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            if (r.b[0]) {
+                lv_text_get_size(&sz, r.b, F_SMALL, 0, 0, wb_i, LV_TEXT_FLAG_NONE);
+                nb = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            }
         }
+        const int nl = na > nb ? na : nb, rh = WZ_RP + (nl - 1) * lh;
+        lv_obj_set_y(wz_mk[i][0], y);
+        lv_obj_set_y(wz_mk[i][1], y + rh - 2 - MARK_T);
+        lv_obj_set_y(wz_mk[i][2], y);
+        lv_obj_set_y(wz_mk[i][3], y);
+        lv_obj_set_height(wz_mk[i][2], rh - 2);
+        lv_obj_set_height(wz_mk[i][3], rh - 2);
         lv_obj_set_pos(wz_a[i], xa, y + 3);
-        lv_obj_set_width(wz_a[i], (r.b[0] ? xb - 8 : wz_w - 24) - xa);
-        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)((r.b[0] ? xb - 8 : wz_w - 24) - xa));
+        lv_obj_set_height(wz_a[i], na * lh);
+        lv_obj_set_width(wz_a[i], wa_i);
+        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)wa_i);
         set_txt(wz_a[i], r.a);
         set_col(wz_a[i], tone_col(r.tone));
         if (r.b[0]) {
             lv_obj_set_pos(wz_b[i], xb, y + 3);
-            lv_obj_set_width(wz_b[i], wz_w - 24 - xb);
-            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)(wz_w - 24 - xb));
+            lv_obj_set_height(wz_b[i], nb * lh);
+            lv_obj_set_width(wz_b[i], wb_i);
+            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)wb_i);
             set_txt(wz_b[i], r.b);
             set_col(wz_b[i], tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED));
         }
@@ -3223,7 +3293,9 @@ static void wz_fill(HcWizView *v)
             lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? PIC_GREEN : PIC_RED), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
             set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
         }
+        y += rh;
     }
+    const int rows_end = y;
     set_txt(wz_pos, v->pos);
     set_txt(wz_foot1, v->foot1);
     set_col(wz_foot1, tone_col(v->foot1_tone));
@@ -3232,15 +3304,16 @@ static void wz_fill(HcWizView *v)
     set_col(wz_note, tone_col(v->note_tone));
     // R11 (T299 UX re-review): the frame as high as its content (the welcome page, a Done page); a paged list keeps the full height, its pages do not jump
     const bool feet = v->foot1[0] || v->foot2[0] || v->note[0];
-    int ph = v->counted ? wz_h : top + v->nrows * WZ_RP + (feet ? 100 : 16);
+    int ph = v->counted ? wz_h : rows_end + (feet ? 100 : 16);
     ph = ph > wz_h ? wz_h : ph < 160 ? 160 : ph;
+    ph = wz_snap_bottom(TOP_H + 6 + ph) - (TOP_H + 6);
     if (lv_obj_get_style_height(wz_panel, LV_PART_MAIN) != ph) {
         lv_obj_set_height(wz_panel, ph);
         lv_obj_set_y(wz_foot1, ph - 92);
         lv_obj_set_y(wz_foot2, ph - 54);
         lv_obj_set_y(wz_note, ph - 30);
     }
-    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar under the dimmer
+    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar
 }
 
 // ---- T299 P6, P11: the coach page and the anchor resolver -------------------------------------------------------------------------------------------------
@@ -3464,6 +3537,13 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             return true;
         }
         for (int i = 0; i < n; i++) {
+            if (!strcmp(name, "$cells")) {                     // the first line that has cells (a core's), not the section heading above it
+                if (i < 24 && co_cmi[i] >= 0 && lv_label_get_text(cm_cell[co_cmi[i]][0])[0]) {
+                    *out = rows[i];
+                    return true;
+                }
+                continue;
+            }
             bool miss = strstr(names[i], "missing") != 0;
             for (int k = 0; !miss && i < 24 && co_cmi[i] >= 0 && k < 3; k++) {
                 miss = strstr(lv_label_get_text(cm_cell[co_cmi[i]][k]), "missing") != 0;    // the line's last cell names what it misses
@@ -3557,6 +3637,71 @@ static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
     return n;
 }
 
+// The text broken between words, as LVGL would break it at `W`, but only at a space: LVGL also breaks after a "." or a "-", which cut a file name ("kernal.|bin", T299 round 2
+// item 8). An explicit line break stays; a word wider than W is left to LVGL. A text longer than `out`, or with a word of more than 95 characters, comes back as
+// it is (LVGL breaks it then): never cut.
+static const char *co_wrap(const char *in, int W)
+{
+    static char out[640];
+    if (strlen(in) >= sizeof(out) - 2) {
+        return in;
+    }
+    for (const char *q = in, *w = in; ; q++) {
+        if (!*q || *q == ' ' || *q == '\n') {
+            if (q - w > 95) {
+                return in;
+            }
+            if (!*q) {
+                break;
+            }
+            w = q + 1;
+        }
+    }
+    int o = 0, line_start = 0;
+    const char *p = in;
+    while (*p && o < (int)sizeof(out) - 2) {
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\n') {
+            e++;
+        }
+        const int wl = (int)(e - p);
+        char word[96];                                          // copied by hand: the board's printf has no "%.*s" (small_printf reads the length as the string)
+        const int wn = wl < 95 ? wl : 95;
+        memcpy(word, p, wn);
+        word[wn] = 0;
+        lv_point_t sz;
+        char cand[640];
+        const int ln = o - line_start < (int)sizeof(cand) - 1 ? o - line_start : (int)sizeof(cand) - 1;
+        memcpy(cand, out + line_start, ln);
+        cand[ln] = 0;
+        const int clen = ln;
+        snprintf(cand + clen, sizeof(cand) - clen, "%s%s", clen ? " " : "", word);
+        lv_text_get_size(&sz, cand, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (clen && sz.x > W) {
+            out[o++] = '\n';
+            line_start = o;
+        } else if (clen) {
+            out[o++] = ' ';
+        }
+        for (const char *q = word; *q && o < (int)sizeof(out) - 2; q++) {
+            out[o++] = *q;
+        }
+        if (*e == '\n') {
+            out[o++] = '\n';
+            line_start = o;
+            e++;
+        } else if (*e == ' ') {
+            e++;
+            while (*e == ' ') {
+                e++;
+            }
+        }
+        p = e;
+    }
+    out[o] = 0;
+    return out;
+}
+
 // What co_draw measured and placed, for co_apply
 struct CoLay {
     TourPlace pl;
@@ -3595,7 +3740,7 @@ static void co_apply(const HcWizView *v, const CoLay &L)
     set_txt(co_pos, v->tpos);
     lv_obj_set_pos(co_text, 12, 8 + lh + 8);
     lv_obj_set_width(co_text, iw);
-    set_txt(co_text, v->text);
+    set_txt(co_text, co_wrap(v->text, iw));
     lv_obj_set_pos(co_hint, 12, 8 + lh + 8 + L.xs.y + 6);
     lv_obj_set_width(co_hint, iw);
     set_txt(co_hint, L.foot);
@@ -3624,7 +3769,7 @@ static void co_draw(const HcWizView *v)
     const TRect content = { NAV_W, TOP_H, SW - NAV_W, SH - TOP_H - FOOT_H };
     // the panel at most W wide: the widest line (the text, the title with its position, the hint) plus 24 px of padding
     auto size_at = [&](int W) -> TourSize {
-        lv_text_get_size(&xs, v->text, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&xs, co_wrap(v->text, W - 24), F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&hs, foot, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
         int w = xs.x;
         w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
@@ -3656,7 +3801,7 @@ static void co_draw(const HcWizView *v)
     int na = 0;
     avoid[na++] = { 0, SH - FOOT_H, SW, FOOT_H };                       // the key bar
     TRect st;
-    if (co_rect(co_status(), &st)) {
+    if (found && co_rect(co_status(), &st)) {                           // an unmarked step (nothing to point at) may lie over the info area so the rows stay readable (the core app keeps clear of its status line always)
         avoid[na++] = { NAV_W, st.y, SW - NAV_W, st.h };                // the status line, its whole width
     }
     if (co_rect(chips_box, &st)) {
