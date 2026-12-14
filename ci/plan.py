@@ -25,7 +25,7 @@ plan.json (version 1):
   head, base{commit, source}, all (no base: everything), changed (number of code files), branch, scope ("full" | "branch"),
   fundamental (bool: the full benches run, D2.6), tests (bool: the application tests changed, D4), docs_only (bool: only documentation changed, D2.1),
   version_only (bool: T293, only version files changed - no test job runs),
-  host, aux (bool), dfx[], large[] (named cores), apps{host, core, ultimate},
+  host, aux (bool), dfx[], large[] (named cores), apps{host, core, ultimate, sdk} (sdk, T303: the inputs of the SDK package changed),
   lanes{host, dfx[], large[]} (T100 D10: the lanes whose triggers fired, see lanes_of),
   package{cor[], cfw[] (everything the package carries; it is published whole), fresh[] (those whose content moves)},
   sims[] (bench names), universe{dfx[], large[], cor[], reference, own[]}, limits{host, core, large}, notes[]
@@ -284,7 +284,7 @@ def lanes_of(everything, host, aux, apps, named_dfx, named_large, dfx_all, large
     large lane  <- any app, the core's own sources (its copy of the host files included) and the shared files it reads in place; NOT the host (T164 3a Q1: copies)
     scoped (a feature branch, D2 addendum): a core's lane runs only when the core itself is named (null comes with the host), whatever else changed.
     A lane that is not in this list is still a job (this Gitea cannot drop one) and hands over from the cache."""
-    app_any = any(apps.values())
+    app_any = any(v for k, v in apps.items() if k != "sdk")        # T303: a change of the SDK alone starts the SDK lane, no core lane (they build against sdk.pin)
     if scoped and not everything:
         return {"host": host or aux or apps["host"], "dfx": sorted(named_dfx), "large": sorted(named_large)}
     return {"host": everything or host or aux or apps["host"],
@@ -346,7 +346,7 @@ def make(base, head, source, files_out=None, branch=None):
             add("dfx:" + c, "no diff base")
         for c in large_all:
             add("large:" + c, "no diff base")
-        for t in ("app:host", "app:core", "app:ultimate"):
+        for t in ("app:host", "app:core", "app:ultimate", "app:sdk"):
             add(t, "no diff base")
     else:
         hostspecs = layer_specs("host")
@@ -441,7 +441,7 @@ def make(base, head, source, files_out=None, branch=None):
     sims_then = parse_sims(show(base, "ci/sims.txt")) if not everything else {}
     owners = parse_owners(open(os.path.join(ROOT, "ci", "sims.lane"), encoding="utf-8").read())
     lanes = lanes_of(everything, host, "aux" in targets, {"host": "app:host" in targets, "core": "app:core" in targets,
-                                                          "ultimate": "app:ultimate" in targets}, named_dfx, named_large, dfx_all, large_all, scoped)
+                                                          "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, named_dfx, named_large, dfx_all, large_all, scoped)
     # a bench runs when its inputs changed AND the lane that owns it fires (D10: host lane, a core's lane) or only its own bench source
     # changed (simscope: the bench of a core runs when its bench changed, no build needed)
     simscope = set(t[len("simscope:"):] for t in targets if t.startswith("simscope:"))
@@ -485,10 +485,10 @@ def make(base, head, source, files_out=None, branch=None):
         "version": 1, "branch": branch, "scope": "branch" if scoped else "full", "fundamental": fundamental, "tests": tests, "rtlchk": rtlchk, "docs_only": docs_only, "version_only": version_only, "head": head if re.match(r"^[0-9a-f]{40}$", head) else git("rev-parse", head).strip(),
         "base": {"commit": base, "source": source}, "all": everything, "changed": len(changed),
         "host": host, "aux": "aux" in targets, "dfx": named_dfx, "large": named_large,
-        "apps": {"host": "app:host" in targets, "core": "app:core" in targets, "ultimate": "app:ultimate" in targets},
+        "apps": {"host": "app:host" in targets, "core": "app:core" in targets, "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets},
         "package": {"cor": cor_all, "cfw": large_all, "fresh": [t[len("package:"):] for t in fresh]},
         "lanes": lanes_of(everything, host, "aux" in targets, {"host": "app:host" in targets, "core": "app:core" in targets,
-                                                               "ultimate": "app:ultimate" in targets}, named_dfx, sorted(set(named_large) | packed), dfx_all, large_all, scoped),
+                                                               "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, named_dfx, sorted(set(named_large) | packed), dfx_all, large_all, scoped),
         "sims": sorted(sims),
         "universe": {"dfx": dfx_all, "large": large_all, "cor": cor_all, "reference": ref,
                      "own": [row.split()[0] for row in core_toml("lanes").splitlines() if row.strip()]},
