@@ -112,7 +112,6 @@ static void first_name(const CmReq &r, char *out, int len)
 
 // ---- T294 D5, review S4: the missing rows of a core for the setup wizard's foot ----------------------------------------------------------------
 // Kept structured (coremaint.h CM_MISS) so that the foot shows every role with its first name and the other accepted names only while they fit (cm_miss_text).
-#define CM_MISS_ROWS 24
 struct MissRow { const CmReq *r; bool set; };
 
 // The k-th accepted name of a row (its '|' list; a ROM set: "one <ext> file"); false past the last.

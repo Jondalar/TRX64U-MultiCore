@@ -11,7 +11,7 @@ type = "mark"
 goto = "set.cores_open"
 anchor = "row:$cells"
 text = [
-  "Each line is a core: the ROM files it needs, what is missing, and the folder for them.",
+  "Each line is a core: the ROM files it needs and has, its saves, and what is missing.",
   "$romnofolder",
 ]
 

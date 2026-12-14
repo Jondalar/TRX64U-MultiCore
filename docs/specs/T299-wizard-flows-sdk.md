@@ -876,6 +876,9 @@ panel and backdrop stay for the panel pages.
   - (R4) An unmarked coach step (its anchor is not on the page, S14) no longer treats the page's status line as a band it must not meet (`hostui.cc`, host only; the core app's placement already works so): at 480p the F8 list fills the
     content, the panel went over the rows' names and values (`Bug repor`, `Power cyc`); now it lies below the list, over the info text, covering no row text (`round2/f8/t299-22-mtour9-cbm_480p`, `-23-mtour10-search_480p`). A marked step
     still keeps clear of the status line (S11, S18). `tour_layouts.inc` regenerated with the later commit.
+  - (R5) `wz_rom_text`: "Make the folder of a core marked \"no folder yet\" first." only when such a core misses ROM files (`needfolder`: no folder and `need > have`); `nofolder` alone still drives `$romnofolder`.
+  - (R6) ROM tour step 1 (`roms.toml`, `wizflow_default.inc` regenerated, manual 3.2.6): "Each line is a core: the ROM files it needs and has, its saves, and what is missing." (a Cores and ROMs line is `ROMs n/m | saves n | missing ...`; it names no folder).
+  - (R7) `coremaint.h`: `CM_MISS_ROWS` moved there and `CM_MISS_TEXT` (`CM_MISS` + 20 per row = 720) is the bound that holds `cm_miss_text(.., -1)` whole (a row adds at most the 18 characters of ` (or another name)` and its `; ` to its stored text); `wz_rom_text`'s buffer is `CM_MISS_TEXT + 1`.
 
 ## §6 Open questions (Alex)
 

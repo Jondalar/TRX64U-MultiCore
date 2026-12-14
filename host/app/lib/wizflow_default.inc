@@ -246,7 +246,7 @@
 "goto = \"set.cores_open\"\n"
 "anchor = \"row:$cells\"\n"
 "text = [\n"
-"  \"Each line is a core: the ROM files it needs, what is missing, and the folder for them.\",\n"
+"  \"Each line is a core: the ROM files it needs and has, its saves, and what is missing.\",\n"
 "  \"$romnofolder\",\n"
 "]\n"
 "\n"

@@ -82,7 +82,7 @@ row, a key of the key bar, an item of the rail, a row of F8). The title is `Setu
 | Tour | What it shows | Keys that act |
 |---|---|---|
 | Core folders | The File Browser in `cores/` of the first medium that holds a core (the SD card, then USB) and in one core folder; with no core on any medium only the text shows: what `roms/`, `saves/` and `configs/` hold | - |
-| ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs, what is missing, the folder for them), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
+| ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs and has, its saves, what is missing), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
 | Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
 
 Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    ESC ends`, `RIGHT change`):
