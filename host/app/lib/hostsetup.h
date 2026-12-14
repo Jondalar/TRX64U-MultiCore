@@ -4,7 +4,7 @@
 #define HOST_HOSTSETUP_H
 
 // D6, D9, D20: true while host.cfg says [Setup] Wizard = new - written by the boot that made the file (a new installation, any kind of boot) - or, T299 S2,
-// update; kept until hs_wizard_mark lands. A host.cfg without [Setup] reads none. The updater writes update (T299 D15: hs_wizard_mark_update after a .txu, and
+// update; kept until hs_wizard_mark lands. A host.cfg without [Setup] reads none until the boot's version check (T299 D15.1, hostsetup_board.cc) has made it update. The updater writes update (T299 D15: hs_wizard_mark_update after a .txu, and
 // update_trx.cc after an update package).
 bool hs_wizard_due(void);
 // T299 P1: the occasion that is due (tour.h TO_NEW, TO_UPDATE), 0 none; read it before hs_wizard_mark.

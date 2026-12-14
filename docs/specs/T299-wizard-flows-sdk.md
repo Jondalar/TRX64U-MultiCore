@@ -907,6 +907,14 @@ panel and backdrop stay for the panel pages.
     pages fit (checked at 480p); (L7) at 480p the unmarked menu-tour steps 9 and 10 lie over the status line that showed step 8's result (step 8
     shows it while the person acts); the uneven +/- paging of the wizard's ROM page (`hostui.cc` probe call `hc_wiz_view(v, HC_WIZ_ROWS, 0)`, from
     6446ccb2c) is older than this branch.
+  - D15.1 built (2026-12-14, branch `t299-version-check`): `hostsetup_board.cc` registers `[Setup] Version` (string, id 0x02, `CFG_SETUP_VERSION`, line 24); its
+    `init()` (lines 38-50) compares it with `APP_VERSION_STRING` (the running host application, build stamp included) when host.cfg is readable: another value
+    (none counts) sets `Wizard=update` unless the file is new or `Wizard` is not `none` (a pending `new` stays: the larger flow; `update` stays), stores the
+    version and saves; the same version writes nothing. The updater's mark (`update_trx.cc`, `.txu` install) is unchanged. Test: `tests/hostapp/test_hostcfg.cc`
+    (`run_hostcfg.sh`, 89 checks, 0 failed; the 0.3.1 case of T294 D9 and the writes-nothing check of T297's [Start] case now expect the one Version write;
+    `tests/hostapp/cfgstub/gitinfo.h` gives the test its version). Lines: `T299 D15.1 [Setup] Version: new file not an update; no Version, other version, other
+    build stamp: update once; same version: nothing; update mark kept` and `T294 D9 / T299 D15.1 [Setup]: host.cfg of 0.3.1 (no [Setup]): the update flow is
+    due, the version stored`. Manual 3.2.4 and 9.3.7 say it. Not run on the board; the menu simulator has no host.cfg with a version to set, so no picture.
   - Board 2026-12-14 (integration 5676aac8 package, before this branch, Alex, Board Test page): B1 (S21: the auto core set in the whole run starts
     at power-on) and B2 (S29: the C128's demo tour at its first start and again from F8 > Menu tour) PASS; the update flow (S1-S3) walked and not shown
     again at the next start, PASS; F8 > Setup and the ROMs tour PASS (function only). Found there: (a) after RETURN on "Setup 4/6 - ROMs" the host
