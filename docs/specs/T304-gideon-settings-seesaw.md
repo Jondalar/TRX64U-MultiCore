@@ -1,7 +1,7 @@
 # T304 — Each Gideon firmware keeps its own settings, although they all share the one flash store
 
 **Status:** BUILT on `t304-gideon-settings` (2026-12-13): S1-S6 host units, the S4 menu simulator pictures and the UX review (PASS); review fixes and D4
-(2026-12-13, 5.4); second review fixes (2026-12-13, 5.5); the board steps of S1, S2 and S4 are open (Alex).
+(2026-12-13, 5.4); second review fixes (2026-12-13, 5.5); S1, S2 and S4 passed on the board 2026-12-14; open: the UX re-review of the `.ue2` overlay picture and the `CS_SAY` line (5.5 item 7).
 Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), design decided (D1-D4).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`: the legacy start of a stock `.cor`, `legacy.cc`; the flash access), the host menu (the
 boot menu's config overlay).
@@ -187,3 +187,8 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
 - **Branch run 49158827739 red (coordinator, 2026-12-13):** `tests/hostapp/test_hostui_start.cc:71` (T297 S6) read from `hostui.cc` that `progress()` asks for no
   forced draw; T304's one forced draw (a new line after the hand-over step, §5.4 item 3) broke that source check. The check now names exactly that one forced draw and
   still refuses a forced draw per step change. `tests/hostapp/run.sh` (fast tier) passes as a whole on the Mac.
+- **Board 2026-12-14 (integration 5676aac8 package, Alex, Board Test page):** S1, S2 and S4 PASS. S1's file: `/SD/cores/update_1.2.1/settings/flash_config.bin`,
+  98,304 bytes (the boot menu's "Commodore 1.2.1" is `update_1.2.1.cor`); 3.15's `/SD/cores/gideon-3.15-20261124/settings/flash_config.bin`, 98,304 bytes
+  (read over FTP). S2: Alex switched 1.2.1 -> 3.15 -> 1.2.1 -> 3.15, each showed its own setting (Alex: "the thing with the settings for the original
+  firmware is a blast", translated). S4: "Start with default settings" on 1.2.1 showed the defaults and kept them after a switch.
+

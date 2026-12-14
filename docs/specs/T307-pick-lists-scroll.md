@@ -1,7 +1,7 @@
 # T307 — A pick screen opened from Home (Load config...) is drawn with its window: the selected row is always on the screen
 
 **Status:** BUILT (2026-12-13), in `integration` since 2026-12-14 (PR #354, branch run 49260532319 green): D1, D5, D6 built; S1-S4, S6 (every core's render
-build), S7 green; D4 runs as its own branch after T305 and T299 (§5); board step S5 open.
+build), S7 green; D4 runs as its own branch after T305 and T299 (§5); S5 passed on the board 2026-12-14 (41 configs).
 **Repo:** TRX64U-MultiCore — the generic core app (`coreapp/src/menuctl.cc`, `coreapp/src/ui.cc` draws by it; `coreapp/src/configlist.h` the limit of D5, shared
 with the host's `host/app/lib/host_core_cfgov.cc`), the render bench (`tests/coreapp/render/render.cc`, every core's render build) and the Amiga 1200's render build
 (`cores/amiga1200/app/tests/render.h`).
@@ -227,7 +227,7 @@ coordinator's RISC-V build. The menu simulator cannot show this page: its rig se
 | S2 | same run: `T307 PAGE 1080p 40 configs: 2 pages forward to the end, 2 back to the top` (720p, 480p, 1024x768, 1280x1024 the same; 576p, 800x600 1 and 1); each page moves the window by the rows it draws, + ends on the last config, - on the first |
 | S3 | same run: `T307 PICK 480p 40 configs: 40 rows, the window draws 17 (canvas 640x480)`, 1080p 19, 576p 20, 800x600 23; the check "window shorter, position says below" holds in all 7 modes |
 | S4 | same run: after <- `!ui_list_probe && ui_home_probe` and the label "Load config..." on the screen, in every run of the case (0 failed) |
-| S5 | open: board session |
+| S5 | board 2026-12-14, integration 5676aac8, Alex (Board Test page): A1200 Load config with 41 configs, DOWN to the last, +/- pages: the selected row stays on screen, PASS |
 
 **2026-12-14, UX review in ue2emu (A1200 image of integration run 49303568998, 15 and 40 configs, 480p, 720p, 1080p): PASS.** The selected row is whole
 and inside the view on the last row and after `+` and `-` in all six runs; 15 configs fit at 480p (no position, no `+/- PAGE`); 40 show "1-20 of 40 (20

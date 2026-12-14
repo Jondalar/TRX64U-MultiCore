@@ -1,7 +1,7 @@
 # T305 — Every core app and the host menu power-cycle and power off the board from F8 System and from a hotkey
 
-**Status:** IN PROGRESS (2026-12-13): built (core app rows, operations and hotkeys; host F8 rows), review fixed; in `integration` since 2026-12-14 (PR #355,
-branch run 49268340915 green); open: S4 board. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
+**Status:** DONE (2026-12-14): built (core app rows, operations and hotkeys; host F8 rows), review fixed; in `integration` since 2026-12-14 (PR #355,
+branch run 49268340915 green); S4 passed on the board 2026-12-14. Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), D1-D5 decided.
 **Repo:** TRX64U-MultiCore — the SDK's core app base (`coreapp/src`, `app/sdkpkg`: F8 System rows, the hotkey list), the host menu (`host/app/lib/`: F8 rows,
 hotkeys), every core app (rebuilt with the SDK).
 **Issue:** [#327](https://github.com/Jondalar/TRX64U-MultiCore/issues/327) (0.3.3)
@@ -46,7 +46,7 @@ operation `machine.power_off`, REST `PUT /v1/machine:poweroff`), T207 (hotkeys a
 
 ## §5 While building
 
-Open (one line, as in the TODO table): In integration 12-14 (#355); host without hotkeys (D5); open: S4 board
+Open (one line, as in the TODO table): Done 12-14: S4 on the board (core app and host); host without hotkeys (D5)
 
 **2026-12-13, built on `t305-power-rows`.**
 
@@ -83,7 +83,7 @@ Open (one line, as in the TODO table): In integration 12-14 (#355); host without
 | S1 | `tests/coreapp/test_power.cc` (unit `power`): F8 Actions order, RETURN asks `Power cycle?`, ESC and other keys send nothing, RETURN sends 0x13 once (timeout 0), Power off 0x0F: `test_power: 80 checks, 0 failed`, `test power: PASS 4s`. Every core's F8 has both: the 20 `<core>_desc` units (`CHECK(pcy == 1 && poff == 1)`); with the `_hotkeys`, `_keywalk`, `_uicover` units 76 of 76 `PASS` (goldens rewritten once, UPDATE_GOLDEN). Menu simulator pictures (C128, A1200; 480p, 720p, 1080p): `scratchpad/t305/core-*-f8-power-cycle-*.png`, `core-*-ask-power-*-*.png`; ux-review pending |
 | S2 | `tests/hostapp/render/render.cc` block "T305 S2, S5": `T305 host: power rows checked, fails so far 0`, `render bench: 2780 checks, 0 failed`; `test_hostcore: 1551 passed, 0 failed`, `test_hostapi: 2146 checks passed, 0 failed`. Pictures `scratchpad/t305/host-*.png` (480p, 720p, 1080p); ux-review pending |
 | S3 | core app: `test_power` (fresh map: no key, rows `Off` on the Hotkeys page; F and O learned by pressing, kept in the .cfg; CTRL + F fires `HK_SYS_BIT`, the menu opens on the row with `Power cycle?`, ESC sends nothing, CTRL + O then RETURN sends 0x0F); pictures `scratchpad/t305/core-*-hotkeys-power-*.png`. Host: out (D5) |
-| S4 | open: Alex at the board, from a core app and from the host |
+| S4 | board 2026-12-14, integration 5676aac8, Alex (Board Test page): core app question and No (Cancelled), Power cycle, Power off; host note, ESC (Not done), Power cycle, Power off - all PASS |
 
 **2026-12-14, branch run 49246174445 red:** `test_c128.cc:775` counted the hotkey rows of `hk_extend` without the two system actions (30 vs 28); the same
 count stood in `cores/atari800/app/tests/render.h:1295` and in the shared `tests/coreapp/render/render.cc:817` (every core's render build). All three add
