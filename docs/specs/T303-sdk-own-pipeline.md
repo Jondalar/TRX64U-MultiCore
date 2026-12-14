@@ -28,7 +28,7 @@ from the general release."
 | S2 | P1 | A push to `integration` or a feature branch that changes the SDK builds and tests it in the SDK lane (D6) and publishes no SDK release | the run's summary; no new `sdk-*` release |
 | S3 | P1 | Our core lanes and the host lane build against the release named in `sdk.pin` (D4, D5: fetched, its SHA-256 and VERSION checked as in the example), not against the SDK lane's build; a change that does not touch the SDK runs no SDK lane | the run of a host-only change: no SDK job; a core lane's log names the pinned release |
 | S4 | P2 | The `main` run that publishes `sdk-<version>` opens a pull request into `integration` whose only change is `sdk.pin`, written by `tools/sdk_pin.py`; its run builds our cores against the new release | that pull request and its run |
-| S5 | P2 | The same run opens the pull request in TRX64U-MC-CoreExample with its `sdk.pin` and the sync from the same commit (D7); the example's pipeline runs on it | that pull request and its run |
+| S5 | P2 | The same run opens the pull request in `trx64-mc/core-example` with its `sdk.pin` and the sync from the same commit (D7); the example's pipeline runs on it | that pull request and its run |
 
 ## §3 Decisions
 
@@ -47,7 +47,7 @@ from the general release."
 - **D6 (Alex, 2026-12-14, "the SDK lane is enough"):** an SDK change on `integration` is tested by the SDK lane as today (units, build, the emulator test with
   the SDK's example core); our cores meet the new SDK first in the run of the pin's pull request, after the release. No check build of our core apps against an
   unreleased SDK.
-- **D7 (Alex, 2026-12-14, "yes, there too"):** the same run on `main` also opens the pull request in TRX64U-MC-CoreExample that moves its `sdk.pin`
+- **D7 (Alex, 2026-12-14, "yes, there too"):** the same run on `main` also opens the pull request in `trx64-mc/core-example` that moves its `sdk.pin`
   together with the sync from the same commit (T279.1 D19's pull request, now opened by the run instead of by hand); the example's pipeline tests it, Alex merges.
 - **D8 (Alex, 2026-12-14, asked whether T303 and T239.4.5 still go into 0.3.3: "Both into 0.3.3"):** 0.3.3 waits until this spec is built and proven.
 
