@@ -563,7 +563,7 @@ void hc_cfgov_pick(HcWifiPick *p)
         }
         snprintf(p->sub, sizeof(p->sub), "%s%s%d %s", who, cn, g_ov.np, g_ov.np == 1 ? "patch" : "patches");
     } else if (g_ov.l.n == 0) {
-        snprintf(p->sub, sizeof(p->sub), g_ov.fw ? "%sFirmware file: no configs" : "%sNo configs yet", who);   // T304 (R6): a firmware file has none, ever
+        snprintf(p->sub, sizeof(p->sub), g_ov.fw ? "%sFirmware file" : "%sNo configs yet", who);   // T304 (R6): a firmware file has no configs, ever; the subtitle names what it is, not a lack
     } else {
         snprintf(p->sub, sizeof(p->sub), g_ov.l.n == 1 ? "%s%d config" : "%s%d configs", who, g_ov.l.n);
     }

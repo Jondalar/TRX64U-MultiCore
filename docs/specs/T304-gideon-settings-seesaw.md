@@ -165,7 +165,7 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
    `say(STEP_JUMP, 0, <line>, ctx) != 0` (RUN/STOP or ESC on the start panel, C= or fire in a direct start); `env_waiting(on)` sends "Waiting for <medium> to save
    the firmware settings..." (the path's first part, as `directboot` names the medium), `off` sends `CS_SAY` again. The key poll sends the line that stands, not
    always `CS_SAY`: that would take the wait's line down one poll (50 ms) after it went up. A wait a key ended leaves the file missing, so `cs_switch` finds it gone:
-   the record goes, the console and start log say the last session was not saved ("ended by a key"). A direct start shows no line (its progress ignores the text).
+   the record goes, the console and start log say the last session was not saved ("ended by a key"; "ended by RUN/STOP or ESC" since 5.5 item 8). A direct start shows no line (its progress ignores the text).
    No unit: no host build compiles `cfgseesaw_board.cc` (no test seam); it was checked with `-fsyntax-only` over the render stubs, the loop itself is
    `test_directboot`'s (coordinator, 2026-12-13, second review).
 2. `hostui.cc` `progress()`: the comment says "while the settings seesaw runs" (coordinator, 2026-12-13, second review).
@@ -177,13 +177,22 @@ a page layout B does not know gives wrong or "corrupted" settings. Our own cores
    8.7.4) (coordinator, 2026-12-13, second review).
 5. Comments: `cfw.h` (`cfw_vendor`: every `.cfw` and every `.ue2`, `!from_cor`; `cfw_is_name` takes `.ue2` too), `directboot.h` `key_held`, `cfgseesaw.h`
    `cs_board_switch`; the direct start's missing panel is said where the wait is (coordinator, 2026-12-13, second review).
-6. A firmware file in the boot menu's config overlay (coordinator decision, R6): the sub line "Firmware file: no configs" (was "No configs yet"), the first row
+6. A firmware file in the boot menu's config overlay (coordinator decision, R6): the sub line "Firmware file: no configs" (was "No configs yet"; "Firmware file" since item 8), the first row
    "Start with its settings" (was "No config"; DEL on it says "\"Start with its settings\" is not a config."), with a note; the overlay opens on that row, so the note
    shows at once (`row_note()` in `hc_cfgov_open`). The note decided, "The firmware starts with the settings it had when it last ran (the first time: those in the
    flash).", has 99 characters; the note line holds about 80 (the menu simulator cut it with "..." at 480p and at 1080p), so the row's note reads "The settings it
    had when it last ran (the first time: those in the flash)." (74 characters; the row itself says "Start with") - open: the coordinator's OK for this text.
    `test_cfgov`, `test_txp_host`; manual 4.11.2; the 480p picture of the `.ue2` (coordinator, 2026-12-13, second review).
 7. 5.3 says that the `.ue2` overlay picture and the `CS_SAY` line came after the UX review (no re-review yet) (coordinator, 2026-12-13, second review).
+8. **UX re-review of item 7 (ux-specialist, 2026-12-14): PASS for the `.ue2` overlay (the four 480p pictures of 5.3, R1, R2, R5, R10, R11), PASS with
+   wording for the wait line. Claude decision, Alex reviews (Alex's night go of 2026-12-14 for 0.3.3, small UX questions by the reviewer's proposal):**
+   - The wait line names the key: "Waiting for <medium> to save the firmware settings - RUN/STOP skips" (`cfgseesaw_board.cc`, `cfgseesaw.h`); a medium name of
+     more than 12 characters keeps the short line, because the start panel's line holds 71. It names RUN/STOP only (the C64 key; ESC works too, as manual 4.11.6
+     says). Reviewer's open question for Alex: "RUN/STOP" alone or "RUN/STOP or ESC".
+   - The console and start log say " (ended by RUN/STOP or ESC)" instead of " (ended by a key)".
+   - The firmware file's sub line in the config overlay is "Firmware file" (was "Firmware file: no configs": it named a lack; item 6). `test_cfgov` (93 checks,
+     0 failed), manual 4.11.2 and 4.11.6.
+   - Not seen in a picture: the wait line on the start panel (no emulator path waits for a medium); not checked: 1080p and the longest file name of the overlay.
 - **Branch run 49158827739 red (coordinator, 2026-12-13):** `tests/hostapp/test_hostui_start.cc:71` (T297 S6) read from `hostui.cc` that `progress()` asks for no
   forced draw; T304's one forced draw (a new line after the hand-over step, §5.4 item 3) broke that source check. The check now names exactly that one forced draw and
   still refuses a forced draw per step change. `tests/hostapp/run.sh` (fast tier) passes as a whole on the Mac.

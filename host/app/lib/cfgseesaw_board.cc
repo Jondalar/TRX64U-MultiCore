@@ -22,7 +22,7 @@ struct CsWait {
     int (*say)(int step, int pct, const char *msg, void *ctx);   // the start's progress (null: nothing shown, no key)
     void *ctx;
     const char *line;                                            // what the panel shows now: CS_SAY or `wait`
-    char wait[72];                                               // "Waiting for <medium> to save the firmware settings..." (68 at most: the start panel's line holds 71)
+    char wait[72];                                               // "Waiting for <medium> to save the firmware settings - RUN/STOP skips" (the start panel's line holds 71)
     bool stopped;                                                // a key ended the wait
 };
 static uint32_t up_ms(void) { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
@@ -103,7 +103,11 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
         for (size_t i = 0; *p && *p != '/' && i < sizeof(medium) - 1; i++) {
             medium[i] = *p++;
         }
-        snprintf(w.wait, sizeof(w.wait), "Waiting for %s to save the firmware settings...", medium);
+        // T304 (UX re-review 2026-12-14, R6): the line names the key that ends the wait, else a wait of seconds reads as a hang; a medium name too long for the
+        // panel's 71 characters (more than 12) keeps the short line
+        if (snprintf(w.wait, sizeof(w.wait), "Waiting for %s to save the firmware settings - RUN/STOP skips", medium) > 71) {
+            snprintf(w.wait, sizeof(w.wait), "Waiting for %s to save the firmware settings...", medium);
+        }
         const uint32_t up = up_ms();
         DbEnv env = { env_now, env_sleep, env_look, env_root, env_key, env_waiting, &w };
         directboot_look(env, true, up < DB_MEDIUM_WAIT_MS ? DB_MEDIUM_WAIT_MS - up : 0, DB_GRACE_MS);
@@ -117,7 +121,7 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
     static char line[480];
     if (r.gone) {
         snprintf(line, sizeof(line), "settings seesaw: medium wait %u ms%s; its last session was not saved: %s is not there (deleted, moved or its medium missing)",
-                 (unsigned)waited, w.stopped ? " (ended by a key)" : "", r.last);
+                 (unsigned)waited, w.stopped ? " (ended by RUN/STOP or ESC)" : "", r.last);
         printf("[host] %s\n", line);
         startrec_event("%s", line);
     }
