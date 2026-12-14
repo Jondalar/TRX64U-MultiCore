@@ -150,8 +150,8 @@ class Api:
             if e.code >= 500 or e.code == 429:
                 raise _Transient("HTTP %d" % e.code)
             raise FetchError("%s: HTTP %d" % (url.split("?")[0], e.code))
-        except (urllib.error.URLError, OSError) as e:
-            raise _Transient(str(e))
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:     # also a broken status line (BadStatusLine)
+            raise _Transient(str(e) or type(e).__name__)
 
     def _open(self, url, headers):
         """the response of url, after the retries of _retry (for callers that read it themselves)"""
@@ -193,6 +193,9 @@ class Api:
                         raise FetchError("%s is larger than %d MiB" % (url.rsplit("/", 1)[-1], limit >> 20))
                     h.update(b)
                     f.write(b)
+                want = r.headers.get("Content-Length")
+                if want and want.isdigit() and int(want) != n:     # the server closed cleanly before the end: read() gives b"" and no error
+                    raise _Transient("%d of %s bytes" % (n, want))
             return h.hexdigest()
         return self._retry(url.split("?")[0], get)
 

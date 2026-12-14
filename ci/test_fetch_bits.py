@@ -93,6 +93,14 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(self.gh.fail_downloads, 0)
         self.assertEqual(self.entries(), sorted(self.names))
 
+    def test_download_short_read_tried_again(self):
+        # a clean close before Content-Length gives read() == b"" and no error: it counts as broken off (review 12-14)
+        self.gh.short_downloads = 2
+        r = self.fetch()
+        self.assertIn("bytes; try 2 of 6", r.stderr)
+        self.assertEqual(self.gh.short_downloads, 0)
+        self.assertEqual(open(os.path.join(self.cache, V, "vc20_partial.bit"), "rb").read(), b"p vc20")
+
     def test_download_5xx_gives_up(self):
         self.gh.fail_downloads = 100
         r = self.fetch(ok=False)
