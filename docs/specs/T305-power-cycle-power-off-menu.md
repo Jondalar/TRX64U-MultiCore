@@ -88,6 +88,11 @@ Open (one line, as in the TODO table): Built 12-13, review fixed; host without h
 count stood in `cores/atari800/app/tests/render.h:1295` and in the shared `tests/coreapp/render/render.cc:817` (every core's render build). All three add
 `HK_NSYS`. Then on the Mac: the unit tests of all 20 core lanes (`test_c128: 7663 checks, 0 failed`) and the render builds of all 20 cores and `shared`
 (e.g. `coreapp render (atari800): 16729 checks, 0 failed`, `coreapp render (c128): 29427 checks, 0 failed`) passed.
+
+**2026-12-14, branch run 49254045789 red:** `cores/atari800/app/tests/test_f3.cc:664/669` (T296 paging of F8) wrote its expected rows by hand; the two new F8
+rows put two headings in a row, so `+` lands one row further and the drawn window's margin moves the `-` page (5 vs 4). The paging is right; the test now
+computes the expectation with `listwin_fix`/`listwin_page` and skips headings as `MenuCtl::page` does. Then on the Mac: the unit, service, ui and api tests
+of all 20 core lanes, 80 runs, every result line `0 failed` (`test_f3: 183 checks, 0 failed`).
 | S5 | core app: `test_power` (ESC, `x`, DOWN, LEFT, SPACE, F1 at the question send nothing); host: render block (ESC, LEFT, a letter call nothing) |
 
 **2026-12-13, review (coordinator, 2026-12-13, review): the findings of the code and UX review, each fixed or answered.**
