@@ -3197,11 +3197,31 @@ static void wz_fill(HcWizView *v)
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
     }
-    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * (v->split > 0 ? v->split : 52) / 100;
+    // The columns come from the text, not from a share of the width (T299 round 2, T294 S11: nothing is cut at the right, 480p's panel is 482 px wide): the first column is as wide as
+    // its widest cell, at most 45 % of the panel (a longer cell wraps); the second takes the rest. A list with a window (the ROM page) keeps one line per row, the others (a flow's rows, the
+    // pick list) wrap a cell onto the next line, up to three, and the row grows with it.
+    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, right = wz_w - 24, lh = lv_font_get_line_height(F_SMALL);
+    int wa = 0, wb = 0;
+    for (int i = 0; i < v->nrows && i < HC_WIZ_ROWS; i++) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, v->row[i].a, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wa = sz.x > wa ? sz.x : wa;
+        lv_text_get_size(&sz, v->row[i].b, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wb = sz.x > wb ? sz.x : wb;
+    }
+    int xb = xa + wa + 20;
+    if (!v->counted && xb > wz_w * 45 / 100) {
+        xb = wz_w * 45 / 100;
+    }
+    if (xb + wb > right) {                                      // the second column does not fit beside the first as wide as it is: it takes what the first leaves, down to its share
+        const int need = right - wb;
+        xb = need > xa + 80 ? need : xb;
+    }
+    const int cap = v->counted ? 1 : 3;
+    int y = top;
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         const HcWizRow &r = v->row[i];
         const bool on = i < v->nrows && r.a[0];
-        const int y = top + i * WZ_RP;
         set_hidden(wz_a[i], !on);
         set_hidden(wz_b[i], !(on && r.b[0]));
         set_hidden(wz_pb[i], !(on && r.pic != HCW_PIC_NONE));
@@ -3209,18 +3229,35 @@ static void wz_fill(HcWizView *v)
         if (!on) {
             continue;
         }
-        for (int k = 0; k < 4; k++) {
-            lv_obj_set_y(wz_mk[i][k], y + (k == 1 ? WZ_RP - 2 - MARK_T : 0));
+        const int wa_i = (r.b[0] ? xb - 12 : right) - xa, wb_i = right - xb;
+        lv_point_t sz;
+        int na = 1, nb = 1;
+        if (cap > 1) {
+            lv_text_get_size(&sz, r.a, F_SMALL, 0, 0, wa_i, LV_TEXT_FLAG_NONE);
+            na = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            if (r.b[0]) {
+                lv_text_get_size(&sz, r.b, F_SMALL, 0, 0, wb_i, LV_TEXT_FLAG_NONE);
+                nb = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            }
         }
+        const int nl = na > nb ? na : nb, rh = WZ_RP + (nl - 1) * lh;
+        lv_obj_set_y(wz_mk[i][0], y);
+        lv_obj_set_y(wz_mk[i][1], y + rh - 2 - MARK_T);
+        lv_obj_set_y(wz_mk[i][2], y);
+        lv_obj_set_y(wz_mk[i][3], y);
+        lv_obj_set_height(wz_mk[i][2], rh - 2);
+        lv_obj_set_height(wz_mk[i][3], rh - 2);
         lv_obj_set_pos(wz_a[i], xa, y + 3);
-        lv_obj_set_width(wz_a[i], (r.b[0] ? xb - 8 : wz_w - 24) - xa);
-        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)((r.b[0] ? xb - 8 : wz_w - 24) - xa));
+        lv_obj_set_height(wz_a[i], na * lh);
+        lv_obj_set_width(wz_a[i], wa_i);
+        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)wa_i);
         set_txt(wz_a[i], r.a);
         set_col(wz_a[i], tone_col(r.tone));
         if (r.b[0]) {
             lv_obj_set_pos(wz_b[i], xb, y + 3);
-            lv_obj_set_width(wz_b[i], wz_w - 24 - xb);
-            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)(wz_w - 24 - xb));
+            lv_obj_set_height(wz_b[i], nb * lh);
+            lv_obj_set_width(wz_b[i], wb_i);
+            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)wb_i);
             set_txt(wz_b[i], r.b);
             set_col(wz_b[i], tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED));
         }
@@ -3229,7 +3266,9 @@ static void wz_fill(HcWizView *v)
             lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? PIC_GREEN : PIC_RED), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
             set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
         }
+        y += rh;
     }
+    const int rows_end = y;
     set_txt(wz_pos, v->pos);
     set_txt(wz_foot1, v->foot1);
     set_col(wz_foot1, tone_col(v->foot1_tone));
@@ -3238,7 +3277,7 @@ static void wz_fill(HcWizView *v)
     set_col(wz_note, tone_col(v->note_tone));
     // R11 (T299 UX re-review): the frame as high as its content (the welcome page, a Done page); a paged list keeps the full height, its pages do not jump
     const bool feet = v->foot1[0] || v->foot2[0] || v->note[0];
-    int ph = v->counted ? wz_h : top + v->nrows * WZ_RP + (feet ? 100 : 16);
+    int ph = v->counted ? wz_h : rows_end + (feet ? 100 : 16);
     ph = ph > wz_h ? wz_h : ph < 160 ? 160 : ph;
     if (lv_obj_get_style_height(wz_panel, LV_PART_MAIN) != ph) {
         lv_obj_set_height(wz_panel, ph);

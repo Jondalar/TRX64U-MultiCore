@@ -859,6 +859,10 @@ panel and backdrop stay for the panel pages.
     marked nothing (`setup: no core folder to show` x3). It now runs again after `apply_folders` made folders and before a coach step whose `goto` names `$core` while no core folder is known.
     New menu simulator tree `_wiznew` (`mktree.py`: the `_wiz` cores, none with a folder); `MENUSIM_HOST_TREE=wiznew tools/menusim/run.sh --host --mode 480p --first-start --keys RETURN,RETURN,RETURN` (and a fourth RETURN): no
     `no core folder to show` line, the tour browses `/SD/cores/amiga` and marks `roms/`, then `saves/` (`round2/r1-new-x3|x4-*`, 480p, 720p, 1080p).
+  - (R2) 480p cuts (T294 S11): `wz_fill` takes the columns from the text, not from a share of the width: the first column is as wide as its widest cell (at most 45 % of the panel), the second
+    takes the rest; on a page without a window (a flow's rows, the pick list) a cell that is still too long wraps (up to three lines, the row grows, its selection mark with it); the
+    ROM page keeps one line a row. `HcWizView.split` is gone. 480p (panel 482 px): the Done page of the update wraps its three changes, the ROM page shows `Amiga (OCS/ECS, 68000)`,
+    `Commodore 264 (C16, Plus/4)` and `coleco.cor, no folder` whole; it shows 8 rows (the panel is 394 px high since D17, 9 before). Pictures `round2/c/upd2|upd3|pick-*`.
 
 ## §6 Open questions (Alex)
 

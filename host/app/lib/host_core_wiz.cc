@@ -855,7 +855,6 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
     }
     v->nrows = n;
     v->total = n;
-    v->split = 30;                                              // short names on the left (a key, a step), the sentence on the right
 }
 
 // D8: F8 > Setup's pick list: the whole run, then one row per tour
@@ -881,7 +880,6 @@ static void pick_view(HcWizView *v, int rows)
         r.tone_b = HCT_MUTED;
     }
     v->nrows = v->total = n;
-    v->split = 30;
     char k_up[16], k_dn[16], k_next[16], k_end[16];
     hc_key_name(HCX_WIZARD, HCA_CURSOR_UP, k_up, sizeof(k_up));
     hc_key_name(HCX_WIZARD, HCA_CURSOR_DOWN, k_dn, sizeof(k_dn));

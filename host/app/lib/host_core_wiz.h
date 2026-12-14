@@ -55,7 +55,6 @@ struct HcWizView {
     const char *text;                      // the step's lines ('\n' between them)
     int nrows;                             // rows filled (at most the `rows` asked for)
     HcWizRow row[HC_WIZ_ROWS];
-    int split;                             // where the second column starts, in percent of the panel's width (0: 52)
     int first, total;                      // the list's window: its first row, the rows the list has
     bool counted;                          // the list shows its position when it is longer than the page (the ROM step): the screen keeps room for it beside the text
     char pos[24];                          // "1-11 of 17" when the list is longer than the page ("" otherwise)
