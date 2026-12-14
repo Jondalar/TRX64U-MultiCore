@@ -256,8 +256,10 @@ gcheck tree "versions (T221 S2, base API lock T239.3 S5)" python3 tools/check_ve
 gcheck sdk "base API lock test (T239.3 S5)" python3 tools/test_sdk_api.py
 gcheck tree "version strings (T221 S1)" ci/test_version.sh
 check "workflow" python3 - <<'PY'
-import glob, os, sys, yaml
+import glob, os, re, sys, yaml
 ok = True
+# a job-level `uses:` is ./<file> in this repository, or another repository's workflow pinned to a 40-hex commit (the registry's publish-entry.yml, T239.4.5 D13)
+remote = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@[0-9a-f]{40}")
 for p in glob.glob(".github/workflows/*.yml"):
     jobs = yaml.safe_load(open(p))["jobs"]
     for name, j in jobs.items():
@@ -265,8 +267,10 @@ for p in glob.glob(".github/workflows/*.yml"):
         for n in [needs] if isinstance(needs, str) else needs:
             if n not in jobs:
                 print(f"{p}: job {name} needs {n}, which does not exist"); ok = False
-        if "uses" in j and not os.path.exists(j["uses"]):
+        if "uses" in j and j["uses"].startswith("./") and not os.path.exists(j["uses"]):
             print(f"{p}: job {name} uses {j['uses']}, which does not exist"); ok = False
+        elif "uses" in j and not j["uses"].startswith("./") and not remote.fullmatch(j["uses"]):
+            print(f"{p}: job {name} uses {j['uses']}: another repository's workflow must be pinned to a 40-hex commit"); ok = False
 sys.exit(0 if ok else 1)
 PY
 # T109 D4: every simulation script is either registered in ci/sims.txt or excluded on purpose in
