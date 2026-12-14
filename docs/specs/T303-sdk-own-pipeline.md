@@ -118,3 +118,6 @@ Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T3
 - The installation of the App `trx64-mc-publisher` on `trx64-mc/core-example` was done on 2026-12-14 (D9), so S5 needs no further step.
 - A core lane compares its copy of a shared library with the shared app's link map only when the SDK lane ran in that run (see 5.2).
 - `sdk-pin-prs` has no "first red job ends the run" step: a failed pull request does not cancel the package or the pre-release.
+- **First push (bundle `rel-033`, 2026-12-14): `startup_failure`.** A called workflow's job gets no more than its caller grants, and `pipeline.yml`'s job `matrix`
+  granted `contents: read`, `actions: write`, while `sdk-pin-prs` asks for `contents: write` and `pull-requests: write`. The caller now grants those three;
+  every job of the matrix names its own permissions (`green` had none and now reads only), so no other job gets more than before.

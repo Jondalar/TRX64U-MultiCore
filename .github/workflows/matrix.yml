@@ -314,6 +314,8 @@ jobs:
   # No marker (an upload that fails) = the next run of the tree tests again; never red.
   green:
     name: Green tree (T300 D6)
+    permissions:     # the caller grants more (job sdk-pin-prs); this job writes nothing
+      contents: read
     needs: [dispatch, lint, keys, apptests]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.dispatch.outputs.tree != '' && ((needs.dispatch.outputs.tested_by == '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true'))) || (needs.dispatch.outputs.tested_by != '' && needs.lint.result == 'skipped' && needs.keys.result == 'skipped' && needs.apptests.result == 'success')) }}
     runs-on: ubuntu-latest
