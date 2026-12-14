@@ -196,7 +196,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T308 | 3 | 📝 | C128 and SuperCPU: reDIP:SID model, 6581 filter curve, second SID and CIA model in F5, at once (#351) | Proposed 12-13 (Alex): D1-D6 decided (D6 12-14: SID 2 in SuperCPU too); not built | [T308](docs/specs/T308-sid-cia-settings-c128-c64scpu.md) |
 | T309 | 3 | 📝 | SuperCPU: FLI picture of Popel Premiere with late raster lines at the left edge; demo code first (#353) | Proposed 12-14 (Alex): D1-D4 decided; not built | [T309](docs/specs/T309-scpu-fli-late-lines.md) |
 | T310 | 3 | 📝 | SuperCPU: cartridges (.crt) behind the 65816 and Mount & Run; the REU leaves the core (#331) | Proposed 12-14 (Alex): D1 REU out (T182 D18); design open | [T310](docs/specs/T310-scpu-cartridge-mount-run.md) |
-| T311 | 3 | 📝 | A person chooses the ROM file a core loads per ROM role, not the first name found | Proposed 12-14 (Alex); design open | [T311](docs/specs/T311-rom-choice.md) |
+| T311 | 3 | 📝 | A person chooses the ROM file a core loads per ROM role, not the first name found (#359) | Proposed 12-14 (Alex); design open | [T311](docs/specs/T311-rom-choice.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | ✅ | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T175](docs/todo/T175.md) |
 | T176 | 3 | 📅 | Core menus on the screen at once from a saved picture (split out of T146 P5, issue #4) | Deferred (Alex 11-02): split out of T146 P5; not started | [T176](docs/todo/T176.md) |

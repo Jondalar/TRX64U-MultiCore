@@ -3,7 +3,7 @@
 **Status:** PROPOSED (2026-12-14, Alex). Design questions open.
 **Repo:** TRX64U-MultiCore — the shared core app (`coreapp/`: the ROM table of the description record, `[[rom]]` rows; the ROM search and the
 settings), generic for every core with `[[rom]]` rows (T192 D24: no per-core code), the manual.
-**Issue:** to be filed (0.3.4)
+**Issue:** [#359](https://github.com/Jondalar/TRX64U-MultiCore/issues/359) (0.3.4)
 **Number:** T311 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-14, during the SuperCPU topics of 0.3.4 (translated): "Also, I think one should be allowed to choose the ROMs."
 **Depends on:** T289 (VICE's ROM names), T239.3 (the description record, `[[rom]]`).
