@@ -9,7 +9,7 @@
 the **Menu** key or the menu hotkey. **Esc** (the left arrow on the C64 keyboard) goes back one step: out of a folder, to the first tab, to Home; on Home it closes the menu. The machine stands
 still while the menu is open (the top bar says `FROZEN`).
 
-11.1.3 **The common menu.** The rail at the left names the areas and their keys: Home **F1**, Library **F3**, the machine **F5**, App **F7**, System **F8**. On the C64 keyboard **F8** is **SHIFT** + **F7**; a USB keyboard has the keys themselves. The foot line reads `UP/DOWN CHOOSE`, `RETURN DO IT`, `ESC BACK`, plus the letters of the list and `+/- PAGE` where a list has pages; it does not repeat the keys of the areas and tabs, the rail and the tab strip show them. The top bar shows chips for the core, the media (`SD Flash USB0`) and the network (`LAN` and the address), and `FROZEN` while the menu is open.
+11.1.3 **The common menu.** The rail at the left names the areas and their keys: Home **F1**, Library **F3**, the machine **F5**, App **F7**, System **F8**. On the C64 keyboard **F8** is **SHIFT** + **F7**; a USB keyboard has the keys themselves. The foot line reads `UP/DOWN CHOOSE`, `RETURN DO IT`, `<- BACK` (the left-arrow key, which the core app takes as ESC), plus the letters of the list and `+/- PAGE` where a list has pages; it does not repeat the keys of the areas and tabs, the rail and the tab strip show them. The top bar shows chips for the core, the media (`SD Flash USB0`) and the network (`LAN` and the address), and `FROZEN` while the menu is open.
 
 | Key | Area | Content |
 |---|---|---|

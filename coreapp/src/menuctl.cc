@@ -1095,7 +1095,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (learn_ >= 0) {                                                        // T207: the row being learned says what it waits for
             const Setting &ls = c_->desc->settings[learn_];
             snprintf(left, ln, "%s", hk_learn_is_modifier(c_, learn_) ? "Press the new modifier key" : "Press the new key");
-            snprintf(right, rn, "ESC cancels");
+            snprintf(right, rn, "<- cancels");
             if (sub && sn) {
                 snprintf(sub, sn, "For %s", ls.label);
             }
@@ -1825,11 +1825,11 @@ void MenuCtl::pick_status()
 {
     char s[220];
     if (pick_set_ >= 0 && pick_folder_) {
-        snprintf(s, sizeof(s), "Choose the folder for \"%s\"; \"[ use this folder ]\" takes it, <- goes up, ESC cancels", setting_label(pick_set_));
+        snprintf(s, sizeof(s), "Choose the folder for \"%s\"; \"[ use this folder ]\" takes it, LEFT goes up, <- cancels", setting_label(pick_set_));
     } else if (pick_set_ >= 0) {
-        snprintf(s, sizeof(s), "Choose the file for \"%s\"; RETURN takes it, <- goes up, ESC cancels", setting_label(pick_set_));
+        snprintf(s, sizeof(s), "Choose the file for \"%s\"; RETURN takes it, LEFT goes up, <- cancels", setting_label(pick_set_));
     } else {
-        snprintf(s, sizeof(s), "Choose the folder; \"%s\" takes it, <- goes up, ESC cancels", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
+        snprintf(s, sizeof(s), "Choose the folder; \"%s\" takes it, LEFT goes up, <- cancels", pick_task_ && pick_task_->pick_label ? pick_task_->pick_label : "Create here");
     }
     if (pick_more_) {                                               // the folder is longer than the memory budget (listgrow.h): said, never just cut
         size_t l = strlen(s);
@@ -4097,11 +4097,11 @@ void MenuCtl::footer_legend_keys(char *out, int n)
         return;
     }
     if (fm_.view) {                                                    // gate fix 8: the text and hex views have their own keys; the screen carries this one legend (view_status names the position only)
-        snprintf(out, n, "UP/DOWN  PAGE   HOME/END  TOP OR END   ESC  BACK");
+        snprintf(out, n, "UP/DOWN  PAGE   HOME/END  TOP OR END   <-  BACK");
         return;
     }
     if (learn_ >= 0) {
-        snprintf(out, n, "PRESS A KEY   ESC  CANCEL");
+        snprintf(out, n, "PRESS A KEY   <-  CANCEL");
         return;
     }
     if (entry_) {                                                      // a text has the keys: no hotkey of the menu runs here
@@ -4217,20 +4217,20 @@ void MenuCtl::footer_legend_keys(char *out, int n)
         return;
     }
     if (cur().drive_page) {                                           // T212 D5: the drive list
-        snprintf(out, n, "UP/DOWN  CHOOSE   RETURN  DO IT   ESC  BACK");
+        snprintf(out, n, "UP/DOWN  CHOOSE   RETURN  DO IT   <-  BACK");
         return;
     }
     if (cur().page) {                                                 // T187 D2: a page a row opened; gate 1: its way back is worded as every list's
         const int sel = cur().count > 0 ? sel_[area_][tab_] : -1;
         const bool learn_row = sel >= 0 && tree_.e[cur().first + sel].kind == EK_SETTING && hk_learn_item(c_, tree_.e[cur().first + sel].index);
-        snprintf(out, n, "%s", learn_row ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   <- ->  CHANGE   ESC  BACK" : "UP/DOWN  CHOOSE   <- ->  CHANGE   ESC  BACK");
+        snprintf(out, n, "%s", learn_row ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   LEFT/RIGHT  CHANGE   <-  BACK" : "UP/DOWN  CHOOSE   LEFT/RIGHT  CHANGE   <-  BACK");
         return;
     }
     // T212 D16: every list area's foot reads like the drive list's; what the rail (F1-F8) and the tab strip (the numbers) show is not repeated here.
     // T232: a pad-key row on a tab learns by RETURN, as a hotkey row on a page does (the page's foot above)
     const int tsel = cur().count > 0 ? sel_[area_][tab_] : -1;
     const bool tab_learn = tsel >= 0 && tree_.e[cur().first + tsel].kind == EK_SETTING && hk_learn_item(c_, tree_.e[cur().first + tsel].index);
-    int p = snprintf(out, n, "%s", tab_learn ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   <- ->  CHANGE   ESC  BACK" : "UP/DOWN  CHOOSE   RETURN  DO IT   ESC  BACK");
+    int p = snprintf(out, n, "%s", tab_learn ? "UP/DOWN  CHOOSE   RETURN  LEARN KEY   LEFT/RIGHT  CHANGE   <-  BACK" : "UP/DOWN  CHOOSE   RETURN  DO IT   <-  BACK");
     // the letters of this page's buttons first, then the core's own that this page does not claim, as far as the line holds (about 92 characters)
     for (int i = cur().first; i < cur().first + cur().count && i < tree_.n && p < n - 12; i++) {
         const MenuEntry &e = tree_.e[i];

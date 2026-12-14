@@ -2189,7 +2189,7 @@ void ui_picture_question(int left_s, const char *now, const char *prev, int hint
         lv_label_set_text(g_msg_label, msg_text_s);
         return;
     }
-    g_msg_foot = "RETURN KEEP  LEFT/ESC BACK NOW";
+    g_msg_foot = "RETURN KEEP  <- BACK NOW";
     ui_message("Keep this picture?", txt, false);
     g_msg_foot = 0;
     pq_up = true;
