@@ -793,6 +793,9 @@ panel and backdrop stay for the panel pages.
     centred panel of an unmarked core-tour step covers live rows; the mark at `row:#2` clips the heading by a pixel.
   - Alex, 2026-12-14 (asked whether the package goes on the board now with T299 as it is, or T299 is fixed first): "Fix T299 first". The fixes are built on
     branch `t299-ux`; the board round of T304-T307 waits for them, one package.
+  - **D17 (Alex, 2026-12-14, asked how F8 > Setup and the wizard pages appear, now a box on black): "Over the live menu".** The Setup list and the
+    wizard's pages (new installation, update) are a panel over the host menu, rail and header visible behind it, as the tours' coach panels are: one look
+    for the whole wizard.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
