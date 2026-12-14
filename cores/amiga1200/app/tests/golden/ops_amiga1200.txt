@@ -31,6 +31,8 @@ op	volume.apply	value:int:0:40:0:
 op	volume.change	value:int:-2:2:0:
 op	tone.apply	value:int:0:2:0:
 op	hotkeys.apply	value:int:0:65:0:
+op	board.power_cycle
+op	board.power_off
 op	home.apply	value:int:-2000:2000:0:
 op	base.joystick	value:int:0:16:0:
 op	base.mouse_mode	value:int:0:16:0:

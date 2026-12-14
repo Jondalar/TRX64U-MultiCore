@@ -62,6 +62,9 @@ struct CoreCtx {
     // T228 R1: the screen of the menu an operation asks for ("F1/timewarp", the operation menu.screen of a Home row or a hotkey), taken by the menu: it goes
     // there now, or when it opens (a hotkey while the core runs opens it). "" none.
     char want_screen[32];
+    // T305 S3: the fixed row of the menu (an EntryKind: Power cycle, Power off) whose question a hotkey raises, taken by the menu when it opens (it goes to the row and
+    // asks, MenuCtl::take_screen). 0 none.
+    uint8_t want_ask;
     // A question an operation puts to the person (ops_ask_text, ops_ask_list in ops_glue.h): the menu shows a text prompt or a list of choices and calls `op` again with
     // the answer ("phase" = the step to run next, "answer" = the text or the chosen value). kind: 0 none, 1 text, 2 secret text, 3 list (`src` is the state that holds the rows, picklist.h).
     struct {

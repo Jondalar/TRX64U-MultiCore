@@ -46,6 +46,7 @@ struct HcUiEnv {
     const HcFoEnv *fo;
     const HcCmEnv *cm;
     const HcWifiEnv *wifi;
+    bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
 };
 void hc_ui_init(const HcUiEnv *e);
 const HcUiEnv &hc_ui_env(void);
@@ -111,6 +112,7 @@ const PicPage &hc_ui_pm(void);             // T187 D5: the Picture page's rows a
 void hc_ui_pm_refresh(bool keep);                 // the rows are read again (a change, a hot-plug); keep: the cursor keeps its mode
 void hc_ui_pm_open(void);                         // the Picture page opens over the settings rows (F8 > Picture, RETURN)
 void hc_ui_pm_key(int act);
+void hc_ui_power_ask_end(void);                  // T305: the question of Power cycle / Power off ends unanswered (nothing runs)
 bool hc_ui_picture_step(void);                    // V: opens the Picture page
 bool hc_ui_stepped_to(int hdmi);
 void hc_ui_settings_change(int kind, int dir);    // dir: -1 LEFT, +1 RIGHT / RETURN

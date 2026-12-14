@@ -132,6 +132,7 @@ public:
     void say_when_open(const char *s, bool bad);                   // say() now when the menu is open, else open() shows it after its moves
     bool take_prompt();                                            // T228 R21: an operation asked something (CoreCtx::want_prompt): the text prompt or the pick list is up; true: it is
     bool take_screen();                                            // T228 R1: the screen an operation asked for (CoreCtx::want_screen, menu.screen) is shown; true: moved
+    bool take_ask();                                               // T305 S3: the row a hotkey asked about (CoreCtx::want_ask) is selected and asks, as RETURN on it does; true: asked
     bool screen_way(const char *layout, char *out, int n) const;   // T228 R1: how the screen of that layout is opened (the keys help); false: none here
     void app_start();                                             // runs the open tab's `enter` operation (an application's screens)
     // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick; a job whose task has closes_menu, tick, T143 D10): the loop closes the menu as it does for a key's R_CLOSE; an application's session
@@ -146,7 +147,7 @@ public:
     bool tab_is_hidden(int area, int tab) const;                   // the tab's layout says `hidden`: it is on no strip and has no number
     bool tab_spec(const char *key, char *out, int n) const;        // the open tab's layout parameter `key` is a state value; its text, false when empty
     void say(const char *s, bool bad) { set_status(s, bad); }      // a line for the status row, from outside (an application that ended)
-    bool is_home() const;                                          // the open tab holds the information lines
+    bool is_home() const;                                          // Home's panel is the page: the open tab is Home and no pick screen covers it (T307)
     void session_line(char *out, int n) const;                     // what is running, for the Home panel
     void video_line(char *out, int n) const;                       // its picture, as the descriptor states it
     void info_line(int which, char *out, int n) const;             // menu_info_labels[which]'s value, for the chips
@@ -462,6 +463,9 @@ private:
     bool learn_poll();                                             // one look at the physical keys while learn_ is up; true: the screen changed
     const MenuFlow *flow_q_;                                     // the question of a module's flow is up (confirm_q_ holds it)
     const MenuNode *confirm_node_;
+    const char *confirm_wait_ = 0;                                 // T305 (third review): the fixed entry's `wait` line for the question that is up (run_fixed), null for any other question
+    MenuNode wait_node_ = {};                                      // ... a copy of its node after RETURN (run_fixed's node is reused by the next question): it runs at the
+    bool wait_on_ = false;                                         // next quiet pass (pump), after the loop drew the line; leave() drops it
     bool remote_q_ = false;                                        // T192.1: a remote request's confirmation is up (confirm_q_ holds it)
     int remote_ans_ = -1;
     void item_ident(const MenuEntry &e, Item *it) const;

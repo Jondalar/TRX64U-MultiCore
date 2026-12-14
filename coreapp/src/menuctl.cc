@@ -412,7 +412,7 @@ bool MenuCtl::is_browser() const
 bool MenuCtl::is_home() const
 {
     const MenuTab &tb = cur();
-    return tb.home;
+    return tb.home && !pick_;                                       // T307: a pick screen opened from Home (Load config...) is a list page with its window, not Home's panel
 }
 
 // What is in a media slot, null when it is empty: a state with no text is an empty slot as one with none is (the session line reads it so too)
@@ -483,7 +483,7 @@ void MenuCtl::go(int area, int tab)
     if (moved) {                                                     // a message of the tab before is not about this one; a switch that has a message of its own sets it after go()
         status_[0] = 0;
         status_bad_ = false;
-        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (the Home page draws no list and never does)
+        paged_ = false;                                              // T296: "this list is longer than its window" belongs to the page that drew it; the next frame says it again (Home's page never says it: + and - are the volume there, T307 D6)
     }
     chooser_ = false;
     entry_ = false;
@@ -642,6 +642,7 @@ void MenuCtl::open()
 {
     find_close();                           // T192.4: a close that did not pass leave() (exit_to_machine) left the overlay open: it would swallow every key with nothing drawn
     pend_on_ = false;
+    wait_on_ = false;
     sync_show();                            // T228 R21: what the machine holds may have changed while the menu was closed (a GEOS RAM drive in the REU)
     chooser_ = false;
     entry_ = false;
@@ -674,6 +675,9 @@ void MenuCtl::open()
         pend_goto_[0] = 0;
         goto_spec(spec);
     }
+    if (!app_mode_) {
+        take_ask();                                                     // T305 S3: a Power cycle / Power off hotkey: the menu opens on its F8 row with the question up
+    }
     if (pend_say_[0]) {
         set_status(pend_say_, pend_say_bad_);
         pend_say_[0] = 0;
@@ -691,6 +695,7 @@ void MenuCtl::leave()
 {
     find_close();
     tour_end();                                                     // T299: a tour does not outlive the menu
+    wait_on_ = false;                       // T305 (third review): a confirmed operation that waits and has not run yet does not run after the menu is gone
     if (app_mode_) {
         return;
     }
@@ -1696,6 +1701,7 @@ void MenuCtl::begin_confirm(const MenuNode *n, const char *question)
     ask_node_ = 0;
     prompt_ = false;
     confirm_node_ = n;
+    confirm_wait_ = 0;                                               // run_fixed sets it after this for a fixed entry that waits
     snprintf(confirm_q_, sizeof(confirm_q_), "%s", question);
     set_status("RETURN confirms, <- cancels", false);
 }
@@ -2894,6 +2900,14 @@ bool MenuCtl::text_key(int k, Result *out)
         case KEY_RETURN: {
             confirm_node_ = 0;
             entry_ = false;
+            if (confirm_wait_) {                                     // T305 (third review): an operation that waits: the line now, the operation at the next quiet pass (pump)
+                wait_node_ = *n;
+                wait_on_ = true;
+                set_status(confirm_wait_, false);
+                confirm_wait_ = 0;
+                *out = R_REDRAW;
+                return true;
+            }
             OpResult r;
             int rc = m_run_bound(c_, n->op, n->bind, n->nbind, 0, &r);
             if (rc) {
@@ -3322,6 +3336,18 @@ bool MenuCtl::pump(bool quiet)
     }
     if (goto_redraw_) {                                              // T262 D4: a goto_screen of a library moved the open menu (the loop took the request at its pass): the screen is drawn now, not with the next key
         goto_redraw_ = false;
+        changed = true;
+    }
+    if (nk == 0 && wait_on_) {                                       // T305 (third review): the confirmed operation that waits; the pass of its RETURN drew the line, this one runs it
+        wait_on_ = false;
+        OpResult r;
+        int rc = m_run_bound(c_, wait_node_.op, wait_node_.bind, wait_node_.nbind, 0, &r);
+        set_status(r.msg[0] ? r.msg : (rc ? "failed" : "done"), rc != 0);
+        if (!rc && wait_node_.closes_menu) {                         // as a key's R_CLOSE (pend_tick does the same)
+            leave();
+            (app_mode_ ? close_req_ : pump_close_) = true;
+        }
+        nk++;
         changed = true;
     }
     if (nk == 0 && wizard() && map_tick()) {                         // a wizard's next press (the pad mapping)
@@ -3863,6 +3889,7 @@ MenuCtl::Result MenuCtl::run_fixed(const MenuEntry &e)
         fixed_q.op = fd->op;
         fixed_q.closes_menu = fd->closes;
         begin_confirm(&fixed_q, fd->confirm);
+        confirm_wait_ = fd->wait;
         return R_REDRAW;
     }
     int rc = m_call(c_, fd->op, 0, 0, &r);
@@ -4553,6 +4580,38 @@ bool MenuCtl::take_screen()
         c_->lib.want_name[0] = 0;
     }
     return went;
+}
+
+// T305 S3: the key of a system action (hotkeys.cc hk_sys_ask) asked the question of its fixed row: the menu goes to the row (F8 System > Actions) and runs it as
+// RETURN on it does - the row's question comes up and nothing runs before RETURN. The request is taken once; a core whose menu has no such row stays where it is.
+bool MenuCtl::take_ask()
+{
+    const int kind = c_->want_ask;
+    c_->want_ask = 0;
+    if (!kind) {
+        return false;
+    }
+    for (int a = 0; a < tree_.nareas; a++) {
+        for (int b = 0; b < tree_.a[a].ntabs; b++) {
+            const MenuTab &tb = tree_.a[a].tabs[b];
+            for (int i = 0; i < tb.count; i++) {
+                const MenuEntry &e = tree_.e[tb.first + i];
+                if ((int)e.kind != kind) {
+                    continue;
+                }
+                find_close();
+                go(a, b);
+                if (area_ != a || tab_ != b) {
+                    return false;                                            // the tab is not a place to be now (tab_off)
+                }
+                sel_[area_][tab_] = i;
+                settle();
+                run_fixed(e);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // The text a node's `sub` or `chip` key names: "@state.name" (a state value), "@info.Line" (an application information line), "link.Line" (ONLINE when

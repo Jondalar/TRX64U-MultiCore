@@ -128,6 +128,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			hookhost.cc \
 			hooklib.cc \
 			hotkeys.cc \
+			power.cc \
 			ops.cc \
 			ops_glue.cc \
 			exec.cc \
