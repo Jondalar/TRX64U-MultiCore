@@ -107,6 +107,8 @@ def plan(entries, token, key):
 
 
 def sign(path, key):
+    if os.path.exists(path + ".sig"):
+        os.remove(path + ".sig")        # ssh-keygen -Y sign will not overwrite (a second dry run into the same DIR)
     with tempfile.TemporaryDirectory() as td:
         k = os.path.join(td, "key")
         fd = os.open(k, os.O_WRONLY | os.O_CREAT, 0o600)
@@ -172,6 +174,8 @@ def app_token(base, reg, app_id, pem, gh=None):
         die("the app %s is not installed on %s" % (app_id, reg))
     slug = (jwt.call("GET", "app") or {}).get("slug") or inst.get("app_slug")
     tok = jwt.call("POST", "app/installations/%d/access_tokens" % inst["id"], {"repositories": [reg.split("/")[1]]})
+    if not tok or not tok.get("token"):
+        die("the app's installation %d gave no token for %s" % (inst["id"], reg))
     return tok["token"], "%s[bot]" % slug
 
 
@@ -218,7 +222,13 @@ def pull_request(api, reg, me, branch, title, body, files, pause=None, direct=Fa
         api.call("PATCH", "repos/%s/pulls/%d" % (reg, pr["number"]), {"title": title, "body": body})
         print("registry_publish: %s: pull request %s updated" % (branch, pr.get("html_url")))
         return pr.get("html_url")
-    pr = api.call("POST", "repos/%s/pulls" % reg, {"title": title, "head": branch if direct else "%s:%s" % (me, branch), "base": base, "body": body})
+    try:
+        pr = api.call("POST", "repos/%s/pulls" % reg, {"title": title, "head": branch if direct else "%s:%s" % (me, branch), "base": base, "body": body})
+    except SystemExit as e:
+        if "No commits between" not in str(e):
+            raise
+        print("registry_publish: %s: the registry already holds these files (a re-run after the merge), no pull request" % branch)
+        return None
     print("registry_publish: %s: %s" % (branch, pr.get("html_url")))
     return pr.get("html_url")
 

@@ -387,6 +387,17 @@ class Publish(Base):
         r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature", sigf], input=("%s.%s" % (head, body)).encode(), capture_output=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_a_rerun_after_the_merge_opens_nothing_and_stays_green(self):
+        """The branch of a merged pull request is gone and the files are the registry's: GitHub answers 422 "No commits between"; the step says so and goes on."""
+        class Merged(FakeGh):
+            def call(self, method, path, body=None):
+                if method == "POST" and path.endswith("/pulls"):
+                    P.die("POST %s: HTTP 422 {\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"No commits between main and entry-x\"}]}" % path)
+                return FakeGh.call(self, method, path, body)
+        entry = os.path.join(self.tmp, "alpha.toml")
+        open(entry, "w").write("x")
+        self.assertIsNone(P.pull_request(Merged(), "reg/r", "bot", "entry-x", "t", "b", [("cores/alpha.toml", entry)], pause=0, direct=True))
+
     def test_d11_an_app_not_on_the_registry_stops(self):
         class NoInst:
             def __init__(self, base, token):

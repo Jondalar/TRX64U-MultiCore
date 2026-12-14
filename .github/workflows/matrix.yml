@@ -1419,7 +1419,7 @@ jobs:
           persist-credentials: false
       - name: The pull requests (ci/registry_publish.py)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}      # reads the builds repository's release: works because that repository and its assets are public
           REGISTRY_APP_ID: ${{ vars.REGISTRY_APP_ID }}
           REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
