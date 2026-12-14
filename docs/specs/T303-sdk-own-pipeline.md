@@ -1,6 +1,6 @@
 # T303 — The SDK is released by a pipeline of its own, decoupled from the release of the board package
 
-**Status:** PROPOSED (2026-12-13, Alex). D1-D6 decided; the rest of the design is asked one question at a time.
+**Status:** PROPOSED (2026-12-13, Alex). D1-D7 decided, scenarios written; nothing built.
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/matrix.yml` jobs "SDK (A)" and "SDK release (T261)", `ci/dispatch.py`, the SDK lane), the builds repository's
 SDK pre-releases; the example repository's pin (T279.1 D19).
 **Issue:** [#342](https://github.com/Jondalar/TRX64U-MultiCore/issues/342) (0.3.3)
@@ -22,7 +22,13 @@ from the general release."
 
 ## §2 Scenarios
 
-To be written with Alex (the trigger, the version rule, who consumes which release).
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | A push to `main` whose `app/sdkpkg/SDK_VERSION` has no release yet publishes `sdk-<version>` once (D2, D3); the next push to `main` with the same version publishes nothing | the `main` run's summary; the release list of the builds repository |
+| S2 | P1 | A push to `integration` or a feature branch that changes the SDK builds and tests it in the SDK lane (D6) and publishes no SDK release | the run's summary; no new `sdk-*` release |
+| S3 | P1 | Our core lanes and the host lane build against the release named in `sdk.pin` (D4, D5: fetched, its SHA-256 and VERSION checked as in the example), not against the SDK lane's build; a change that does not touch the SDK runs no SDK lane | the run of a host-only change: no SDK job; a core lane's log names the pinned release |
+| S4 | P2 | The `main` run that publishes `sdk-<version>` opens a pull request into `integration` whose only change is `sdk.pin`, written by `tools/sdk_pin.py`; its run builds our cores against the new release | that pull request and its run |
+| S5 | P2 | The same run opens the pull request in TRX64U-MC-CoreExample with its `sdk.pin` and the sync from the same commit (D7); the example's pipeline runs on it | that pull request and its run |
 
 ## §3 Decisions
 
@@ -41,6 +47,8 @@ To be written with Alex (the trigger, the version rule, who consumes which relea
 - **D6 (Alex, 2026-12-14, "the SDK lane is enough"):** an SDK change on `integration` is tested by the SDK lane as today (units, build, the emulator test with
   the SDK's example core); our cores meet the new SDK first in the run of the pin's pull request, after the release. No check build of our core apps against an
   unreleased SDK.
+- **D7 (Alex, 2026-12-14, "yes, there too"):** the same run on `main` also opens the pull request in TRX64U-MC-CoreExample that moves its `sdk.pin`
+  together with the sync from the same commit (T279.1 D19's pull request, now opened by the run instead of by hand); the example's pipeline tests it, Alex merges.
 
 ## §4 Out
 
