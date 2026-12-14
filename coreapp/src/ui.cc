@@ -1344,7 +1344,7 @@ static bool co_rect(lv_obj_t *o, TRect *r)
 static lv_obj_t *co_row(MenuCtl &m, int idx)
 {
     if (m.is_home()) {
-        return idx >= 0 && idx < g_homen ? g_home[idx] : 0;
+        return idx >= g_homefirst && idx < g_homefirst + g_homen ? g_home[idx - g_homefirst] : 0;     // T307 D6: Home's window starts at g_homefirst
     }
     if (m.list_view()) {
         return g_lv_valid && idx >= g_first && idx < g_first + g_lv_n ? g_lv_row[idx - g_first] : 0;
@@ -1352,7 +1352,7 @@ static lv_obj_t *co_row(MenuCtl &m, int idx)
     return g_rowlist && idx >= g_rowfirst && idx < g_rowfirst + g_rown ? g_row[idx - g_rowfirst] : 0;
 }
 
-static int co_first(MenuCtl &m) { return m.is_home() ? 0 : m.list_view() ? g_first : g_rowfirst; }
+static int co_first(MenuCtl &m) { return m.is_home() ? g_homefirst : m.list_view() ? g_first : g_rowfirst; }
 
 // The anchor's rectangle on the screen (P11, coretour.h): item:<id> the row whose UI service id it is, row:sel, row:#<n> (the n-th row of the window), nav:F<n> the
 // rail item, tab:<tab id> the tab of the strip, title, status. False: not on the screen now.

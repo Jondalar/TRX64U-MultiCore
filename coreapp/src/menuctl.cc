@@ -167,14 +167,17 @@ static bool page_cond(void *user, const char *cond)
 void MenuCtl::build_tree()
 {
     menu_build_for(c_, &tree_, page_cond, const_cast<CoreCtx *>(c_));
-    bool tour_row = !tour_have_;                                     // T299 D12: "Menu tour" under F8's Support, after "Keys and help"
-    for (int a = 0; !tour_row && a < tree_.nareas; a++) {
-        for (int b = 0; !tour_row && b < tree_.a[a].ntabs; b++) {
-            const MenuTab &tb = tree_.a[a].tabs[b];
-            for (int i = 0; !tour_row && i < tb.count; i++) {
-                if (tree_.e[tb.first + i].kind == EK_KEYS_HELP) {
-                    menu_insert_entry(&tree_, a, b, i + 1, EK_TOUR, "Menu tour", 0);
-                    tour_row = true;
+    bool tour_row = !tour_have_;                                     // T299 D12: "Menu tour" under F8's Support, after "Keys and help"; where a core's own node
+    for (int pass = 0; pass < 2 && !tour_row; pass++) {             // took that row's place (add_fixed), after "Bug report"
+        const EntryKind after = pass == 0 ? EK_KEYS_HELP : EK_BUG_REPORT;
+        for (int a = 0; !tour_row && a < tree_.nareas; a++) {
+            for (int b = 0; !tour_row && b < tree_.a[a].ntabs; b++) {
+                const MenuTab &tb = tree_.a[a].tabs[b];
+                for (int i = 0; !tour_row && i < tb.count; i++) {
+                    if (tree_.e[tb.first + i].kind == after) {
+                        menu_insert_entry(&tree_, a, b, i + 1, EK_TOUR, "Menu tour", 0);
+                        tour_row = true;
+                    }
                 }
             }
         }

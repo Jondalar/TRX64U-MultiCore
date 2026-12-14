@@ -779,6 +779,11 @@ panel and backdrop stay for the panel pages.
     line of 160 made the built-in tour fail to load, `test_wizard.cc:136` red on `tools/dev.sh test`); the scratch arrays of step 2 of
     `tour_place` (`ys`, `xs`, `lo`, `hi`, 4,256 B) and the label arrays of the two callers (2,720 B each) stay static (`.bss`, no image bytes; coordinator);
     the time of a placement on the board (up to 577,208 label visits on a random page, 34,498 on the recorded ones) is measured in B1.
+  - Merge of `integration` with T305 and T307 (2026-12-14), review FAIL, fixed: `EK_TOUR` stands last in `EntryKind` (between `EK_KEYS_HELP` and T305's
+    power rows it moved their ids `fixed:18/19`, and `test_keywalk` of 18 cores was red); the coach finds Home's rows by T307's window (`co_row`,
+    `co_first` from `g_homefirst`); the centred panel of an unmarked step reports -1 too when the labels cannot be weighed; "Menu tour" goes after
+    "Bug report" where a core's own node took the place of "Keys and help"; `set.power_cycle` and `set.power_off` are on the S17 list (they stop the
+    machine). Not changed: `hostui_test_set_name` names the first 10 host rows only, as on `integration`.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as

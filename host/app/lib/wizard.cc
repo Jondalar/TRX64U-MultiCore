@@ -34,7 +34,7 @@ const char *const ACTS[] = {
 bool denied(const char *n)
 {
     static const char *const DENY[] = { "entry.start", "entry.remove", "browse.delete", "browse.format", "browse.update", "browse.restore", "browse.convert",
-                                        "cores.delete", "browse.start", "config.start", "config.delete" };
+                                        "cores.delete", "browse.start", "config.start", "config.delete", "set.power_cycle", "set.power_off" };     // T305's rows stop the machine
     for (unsigned i = 0; i < sizeof(DENY) / sizeof(DENY[0]); i++) {
         if (!strcmp(n, DENY[i])) {
             return true;

@@ -719,8 +719,8 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         cover_of(centred, L, 0x7fffffff, &row, &page);
         if (valid(centred) && !row) {
             out->panel = centred;
-            out->cover = row;
-            out->cover_page = page;
+            out->cover = L.v || !nlabels ? row : -1;                // -1: the labels could not be weighed (no memory), not "covers nothing"
+            out->cover_page = L.v || !nlabels ? page : -1;
             return;
         }
     }
