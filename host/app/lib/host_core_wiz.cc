@@ -325,6 +325,9 @@ void enter(void)
         if (coach_up() && strstr(tstep().text, "$rom") && !g_roms_read) {
             read_roms();                                        // S24: the step names facts of the live ROM list (a tour played by itself has not read it yet)
         }
+        if (coach_up() && !g_core_dir[0] && strstr(tstep().go, "$core")) {
+            find_example_core();                                // the folders may have been made since the run began
+        }
         if (coach_up() && tstep().go[0] && g_env.go) {
             char nm[CM_PATH + 16];
             expand(tstep().go, nm, sizeof(nm));
@@ -414,6 +417,9 @@ void apply_folders(void)
         } else if (!bad++) {
             snprintf(first_bad, sizeof(first_bad), "%s", failed);
         }
+    }
+    if (made) {
+        find_example_core();                                    // the example core's folders may exist now
     }
     if (bad) {
         record(made > 0, HCT_BAD, "made for %d of %d cores; cannot make %s", made, made + bad, first_bad);

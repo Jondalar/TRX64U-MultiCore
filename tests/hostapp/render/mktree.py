@@ -351,3 +351,11 @@ def edid(vics):
     return bytes(b + e)
 put_x(wiz, "edid60.bin", edid([2, 4, 16]))                          # 480p, 720p60, 1080p60
 put_x(wiz, "edid50.bin", edid([2, 4, 16, 17, 19, 31]))              # ... and 576p50, 720p50, 1080p50
+# T299 round 2: <root>_wiznew, a new installation: the same cores, none has a folder yet (the folder step makes them, the tour that follows shows the first core's)
+import shutil
+wiznew = root + "_wiznew"
+shutil.copytree(wiz, wiznew)
+for cid in os.listdir(os.path.join(wiznew, "SD/cores")):
+    p = os.path.join(wiznew, "SD/cores", cid)
+    if os.path.isdir(p):
+        shutil.rmtree(p)

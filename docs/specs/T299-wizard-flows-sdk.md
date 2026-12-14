@@ -854,6 +854,11 @@ panel and backdrop stay for the panel pages.
     text), and `core-08-F8item`, `core-09-noanchor` at 480p and 720p (the F8 System page of the merged T305 now has two more rows: Power cycle, Power off; the fixture was recorded before that
     merge). `placecmp.sh HEAD`: `placecmp: 20066 placements identical`; `test_tour: ... 66 coach steps placed as recorded ... 55 cover no row text ... 28 take another size; the most row text covered is 18208 px
     (host t299-10-rtour3_480p)`. The manual (3.2.4, 3.2.5, 3.2.8, 3.2.9, 8.11) follows; its figure 3-2 (`img/host-setup-roms.png`) still shows the old box on black.
+  - **Round 2 of the UX fixes (2026-12-14, branch `t299-ux`, after two failed reviews; pictures in the session's scratchpad `t299ux-shots/round2/`; menu simulator only, no ue2emu, no `tools/dev.sh`).** Item numbers are the coordinator's brief.
+  - (R1) The core-folder tour after a new installation: `find_example_core` ran once at the start of the run, so after the folder page made the folders `$core` stayed empty and the tour's steps
+    marked nothing (`setup: no core folder to show` x3). It now runs again after `apply_folders` made folders and before a coach step whose `goto` names `$core` while no core folder is known.
+    New menu simulator tree `_wiznew` (`mktree.py`: the `_wiz` cores, none with a folder); `MENUSIM_HOST_TREE=wiznew tools/menusim/run.sh --host --mode 480p --first-start --keys RETURN,RETURN,RETURN` (and a fourth RETURN): no
+    `no core folder to show` line, the tour browses `/SD/cores/amiga` and marks `roms/`, then `saves/` (`round2/r1-new-x3|x4-*`, 480p, 720p, 1080p).
 
 ## §6 Open questions (Alex)
 
