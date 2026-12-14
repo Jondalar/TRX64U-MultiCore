@@ -3649,12 +3649,16 @@ static const char *co_wrap(const char *in, int W)
             e++;
         }
         const int wl = (int)(e - p);
-        char word[96];
-        snprintf(word, sizeof(word), "%.*s", wl < 95 ? wl : 95, p);
+        char word[96];                                          // copied by hand: the board's printf has no "%.*s" (small_printf reads the length as the string)
+        const int wn = wl < 95 ? wl : 95;
+        memcpy(word, p, wn);
+        word[wn] = 0;
         lv_point_t sz;
         char cand[640];
-        snprintf(cand, sizeof(cand), "%.*s%s", o - line_start, out + line_start, "");
-        const int clen = (int)strlen(cand);
+        const int ln = o - line_start < (int)sizeof(cand) - 1 ? o - line_start : (int)sizeof(cand) - 1;
+        memcpy(cand, out + line_start, ln);
+        cand[ln] = 0;
+        const int clen = ln;
         snprintf(cand + clen, sizeof(cand) - clen, "%s%s", clen ? " " : "", word);
         lv_text_get_size(&sz, cand, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         if (clen && sz.x > W) {

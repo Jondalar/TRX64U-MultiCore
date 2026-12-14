@@ -889,6 +889,10 @@ panel and backdrop stay for the panel pages.
     step 1 text (R6). Measured after the last change: `hostunit.sh wizard tour`: `test_wizard: PASS (0 failed)`, `test_tour: PASS (0 failed)` with `S10/S11 real screens: 66 coach steps placed as recorded ... 55 cover no row text ...
     24 take another size; the most row text covered is 15812 px (host t299-08-rtour1_480p)` and cost max 33935 (bound 40000); `CA_UNITS="coretour tour" TEST_TIER=fast tests/coreapp/run.sh`: `test_coretour: 50 checks, 0 failed`,
     `test_tour: PASS (0 failed)`; `gen_wizflow --check`, `check_d24` rc 0, `check_core_names` ok. Not run: ue2emu, RISC-V, `tools/dev.sh`, the board (time on the board of `co_wrap` and `wz_snap_bottom` not measured).
+  - (R3-coach) UX review 3 in ue2emu (2026-12-14) FAIL: every coach panel showed its title and an empty body on the RISC-V image. `co_wrap`
+    (`hostui.cc`) copied words with `"%.*s"`, which the board's printf does not have (`small_printf` reads the length as the string); the menu
+    simulator's printf has it, so its pictures were right. The two copies are by hand now. Proof: ue2emu at 480p, the new-installation run with the
+    review's stick: the core-folder and ROM tour steps show their text (`scratchpad/emucheck/shots3/fix/n3-4`, `-5`, `-10`, `-12`).
 
 ## §6 Open questions (Alex)
 
