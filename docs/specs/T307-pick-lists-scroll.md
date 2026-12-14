@@ -1,7 +1,7 @@
 # T307 — A pick screen opened from Home (Load config...) is drawn with its window: the selected row is always on the screen
 
 **Status:** BUILT (2026-12-13), in `integration` since 2026-12-14 (PR #354, branch run 49260532319 green): D1, D5, D6 built; S1-S4, S6 (every core's render
-build), S7 green; D4 runs as its own branch after T305 and T299 (§5); S5 passed on the board 2026-12-14 (41 configs).
+build), S7 green; D4 built on branch `t307-d4-back-key` (§5), not yet merged; S5 passed on the board 2026-12-14 (41 configs).
 **Repo:** TRX64U-MultiCore — the generic core app (`coreapp/src/menuctl.cc`, `coreapp/src/ui.cc` draws by it; `coreapp/src/configlist.h` the limit of D5, shared
 with the host's `host/app/lib/host_core_cfgov.cc`), the render bench (`tests/coreapp/render/render.cc`, every core's render build) and the Amiga 1200's render build
 (`cores/amiga1200/app/tests/render.h`).
@@ -235,3 +235,18 @@ below)" and the foot gains `+/- PAGE`. Minor, not changed: the position states t
 design, `listwin_page`); the pick's foot says `<- CANCEL` while F8 says `ESC BACK` (D4, still to come).
 | S6 | every render build (Mac, 2026-12-13, `RENDER_CORE=all`): 21 of 21 `test render_coreapp*: PASS`, 0 FAIL lines; per build `T307 Home window: 1 cores with Home, ... 0 failed`; on the fixture 8 cores' windows were cut and moved (Amiga, A1200, Apple IIe, Atari 800 XL, C264, CPC, Port Diagnostics, PET), e.g. `T307 HOME Atari 800 XL 400-fixture: 10 rows, the window draws 6 (first 4) ... "5-10 of 10 (4 above)"; 5 keys restyled, 4 written in place`. After the review (Mac, 2026-12-13, `RENDER_CORE=all`): 21 of 21 PASS, 0 FAIL lines; the 8 builds with a cut window say `1 paged on Home, 1 lists that kept their window after, 0 failed`, e.g. `T307 HOME PAGE Atari 800 XL 400-fixture: PAGE DOWN moved Home's window from row 0 to row 4 (asked 4); back on area 5 tab 0 the list's window starts at row 0 with row 4 selected, as it had (a leaked request would start it at row 2)` |
 | S7 | `amiga_configs` (Mac, `CA_GROUP=amiga CA_UNITS=amiga_configs tests/coreapp/run.sh`): `D11: A core has at most 64 configs - delete one first.`, `S15: 88 files, list of 64, 2 directory reads for 50 state polls and 30 keys`, `test_configs: 264 checks, 0 failed`, `test amiga_configs: PASS 5s`; `test_cfgov` (built with `tests/hostapp/run.sh`'s command line): `test_cfgov: 57 checks, 0 failed` |
+- **D4 built (2026-12-14, branch `t307-d4-back-key`):** every foot and key hint of the core app that named ESC as the back key names `<-` now (`coreapp/src/menuctl.cc`
+  `footer_legend_keys`, `row_text`, `pick_status`; `coreapp/src/picmodes.cc`; `coreapp/src/ui.cc`):
+  text/hex view foot `ESC  BACK` -> `<-  BACK`; drive list foot, every page foot and
+  every list area's foot `ESC  BACK` -> `<-  BACK`; the Keep-this-picture question `LEFT or ESC goes back now` -> `<- goes back now` and its message foot `LEFT/ESC BACK NOW`
+  -> `<- BACK NOW`; the file/folder pick's status `<- goes up, ESC cancels` -> `LEFT goes up, <- cancels` (the code: KEY_LEFT goes up a folder, ESC cancels, and `<-` is
+  ESC, so `<- goes up` was wrong). The page feet had `<- ->  CHANGE` for the cursor keys; with `<-` now the back key that would read as two meanings of one key, so
+  they say `LEFT/RIGHT  CHANGE` (as the dialog's foot in `ui.cc` already does). No key handling changed. No core TOML (`cores/*/app/*.toml`) has ESC as a back key in a
+  foot; the diagnostics core's own texts (`YES ... ESC: stop the test`) name the key that stops a running test, not a back key, and are not changed. Not changed on
+  purpose: `pick_status`'s second hint `This folder cannot be read; <- goes up` and the file pick's foot `<-  UP OR CANCEL` (they name `<-` already; the first is wrong by
+  the same reading as above and stays for a decision), the hotkey key-name table (`ESC` is the name of a key to learn, not a hint), and the learn-a-key foot `PRESS A KEY   ESC  CANCEL` and its row `ESC cancels`
+  (`menuctl.cc` 1098, 4104): while a key is learned every key is the answer, `<-` included, and only RUN/STOP or ESC cancels (`menuctl.cc` `text_key`, the
+  learn branch), so `<- cancels` would be wrong there (review before the push, coordinator, 2026-12-14). Manual 11.1.3 and
+  `docs/generic-app-requirements.md` R29 name the foot as now. Tests and goldens updated in the same commit: `tests/coreapp/test_picture.cc`, `tests/coreapp/render/render.cc`
+  (the page-foot check), `tests/ui/features_a1200/letters.feature`, `cores/{amiga,amiga1200}/app/tests/test_createflow.cc`, `cores/amiga/app/tests/test_media_mounts.cc`,
+  `cores/{atari800,c64scpu,nes}/app/tests/test_picture.cc`. Pictures (menu simulator, 480p and 1080p): scratchpad `t307d4/`.

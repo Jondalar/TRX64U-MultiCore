@@ -148,7 +148,7 @@ void picmodes_info(const PictureModes *pm, char *out, int n)
 
 const char *picmodes_confirm_keys(void)
 {
-    return "RETURN keeps it      LEFT or ESC goes back now";
+    return "RETURN keeps it      <- goes back now";
 }
 
 void picmodes_hint_text(int hint_hz, char *out, int n)
