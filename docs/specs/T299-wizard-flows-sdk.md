@@ -111,6 +111,10 @@ coordinator brief 2026-12-12) or a named board step. A tour is judged with the `
   (9.3 of the manual) after the write was verified, and the updater of the update package (`update_trx.cc`) into an existing `/Flash/trx/host.cfg` (a flash
   without one is a new installation: the host's first start makes the file with `new`). The host clears it as it clears `new` (S2: the direct phase writes
   `none` before the flow plays). A manual copy of files to the SD card shows no tour.
+- **D15.1 (Alex, 2026-12-14, after the board found that a `.txu` installed by a 0.3.2 host writes no update mark): D15 becomes (c), both.** Asked: also
+  let the new host keep the version that ran last in `host.cfg` `[Setup]` and show the update flow itself at the first start of another version, so
+  that every update path (`.txu` through an older host, a copy by hand) gets it. Answer: "Ja, Host prüft selbst" ("Yes, the host checks itself"). The
+  updater's mark stays.
 - **D16 (Alex, 2026-12-13, the question of §5 whether T239.3 D11 needs an exception, translated: "Exception like the diag core"):** a core's tour stays a
   TOML file read at run time (the copy on the card first, then the file in the `.cor`, D13). It is the third exception to T239.3 D11, beside the diag core's
   test files and the host's wizard flow (T294); T239.3 D11 names it.
