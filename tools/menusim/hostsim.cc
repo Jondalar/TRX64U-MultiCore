@@ -6,7 +6,7 @@
 //   tools/menusim/run.sh --host [--mode M] [--scale N]                     the window
 //   tools/menusim/run.sh --host --keys DOWN,RETURN --shot out.png [...]    headless: the keys, one PNG, end
 //   --edid FILE      T294: the screen answers with this EDID (the tree _wiz has edid60.bin and edid50.bin); without it nobody answers (the Q9 list)
-//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the frame that shows the Nth scan's progress line ("(ESC stops)"), taken while the scan runs
+//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(ESC stops)"), taken while the scan runs
 //   --first-start    T294 D6: host.cfg has no mark of the setup wizard: the menu comes up with it, as at the first start
 //   --tour-layouts FILE  T299 S10, S11: the coach's last placement of the run appended as "<shot name>|<line>" (tour_log.h; tests/coreapp/tour_layouts.inc)
 #include "host_rig.h"                       // the tree's tests/hostapp (run.sh puts it on the include path)
@@ -128,10 +128,9 @@ static bool has_progress(lv_obj_t *o)
     return false;
 }
 static const char *g_scan_shot;
-static int g_scan_nth = 1;                                      // --scan-nth N: the Nth scan of the run (a scan is a run of frames that show the line)
+static int g_scan_nth = 1;                                      // --scan-nth N: the Nth frame of the run that shows the progress line
 static void scan_on_frame(void)
 {
-    static bool was;
     sim_on_frame();
     const bool on = g_scan_shot && (has_progress(lv_screen_active()) || has_progress(lv_layer_top()));
     if (on && g_scan_shot) { fprintf(stderr, "hostsim: scan frame: %s\n", g_prog_text); }
@@ -139,7 +138,6 @@ static void scan_on_frame(void)
         shot_png(g_scan_shot);
         exit(0);
     }
-    was = on;
 }
 
 static void give_key(int k)

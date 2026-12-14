@@ -76,12 +76,12 @@ count from the live list (`3 ROM files are missing for VIC-20.`, or `No ROM file
 `Changed in this run`, what you changed during the run, if anything.
 
 3.2.9 A tour shows the real menu. A small panel lies over the page; a frame in the colour of the `host` label marks the element the panel talks about (a
-row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`; inside the whole setup that is the only counter, the run's. A tour played by itself (3.2.9, 8.11) has the tour's own title and shows its position at the right
+row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`; inside the whole setup that is the only counter, the run's. A tour played by itself (8.11) has the tour's own title and shows its position at the right
 (`2/10`). The page under the panel is live: in a step that waits for a key, that key acts for real. The host has three tours:
 
 | Tour | What it shows | Keys that act |
 |---|---|---|
-| Core folders | The File Browser in `cores/` of the first medium that holds a core (the SD card, then USB) and in one core folder; with no core on any medium only the text shows: what `roms/`, `saves/` and `configs/` hold | - |
+| Core folders | The File Browser in `cores/` of the first medium that holds a core (the SD card, then USB) and in one core folder; with no core folder on any medium (no core, or the folders were left out) the steps show their text without a mark over `cores/`: what `roms/`, `saves/` and `configs/` hold | - |
 | ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs and has, its saves, what is missing), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
 | Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
 

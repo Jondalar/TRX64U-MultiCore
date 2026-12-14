@@ -1922,7 +1922,8 @@ static const HcFlowEnv &flow_env_ref(void);
 static void cm_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void update_settings(void);
 static bool abort_key(void);
-// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading and the screen is drawn at every step, ESC ends it.
+// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading, while a wizard page is up the key bar
+// does (T299 round 2 item 10); the screen is drawn at every step, ESC ends it.
 static bool cm_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t t0;
@@ -3637,10 +3638,25 @@ static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
 }
 
 // The text broken between words, as LVGL would break it at `W`, but only at a space: LVGL also breaks after a "." or a "-", which cut a file name ("kernal.|bin", T299 round 2
-// item 8). An explicit line break stays; a word wider than W is left to LVGL.
+// item 8). An explicit line break stays; a word wider than W is left to LVGL. A text longer than `out`, or with a word of more than 95 characters, comes back as
+// it is (LVGL breaks it then): never cut.
 static const char *co_wrap(const char *in, int W)
 {
     static char out[640];
+    if (strlen(in) >= sizeof(out) - 2) {
+        return in;
+    }
+    for (const char *q = in, *w = in; ; q++) {
+        if (!*q || *q == ' ' || *q == '\n') {
+            if (q - w > 95) {
+                return in;
+            }
+            if (!*q) {
+                break;
+            }
+            w = q + 1;
+        }
+    }
     int o = 0, line_start = 0;
     const char *p = in;
     while (*p && o < (int)sizeof(out) - 2) {
@@ -3785,7 +3801,7 @@ static void co_draw(const HcWizView *v)
     int na = 0;
     avoid[na++] = { 0, SH - FOOT_H, SW, FOOT_H };                       // the key bar
     TRect st;
-    if (found && co_rect(co_status(), &st)) {                           // an unmarked step (nothing to point at) may lie over the info area, as the core app's does: the rows stay readable
+    if (found && co_rect(co_status(), &st)) {                           // an unmarked step (nothing to point at) may lie over the info area so the rows stay readable (the core app keeps clear of its status line always)
         avoid[na++] = { NAV_W, st.y, SW - NAV_W, st.h };                // the status line, its whole width
     }
     if (co_rect(chips_box, &st)) {
