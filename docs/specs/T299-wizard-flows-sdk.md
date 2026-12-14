@@ -822,6 +822,38 @@ panel and backdrop stay for the panel pages.
     (bound 40000)`; `hostunit.sh tour wizard`: the same two `test_tour` lines, `test_tour: PASS (0 failed)`, `test_wizard: PASS (0 failed)`; `check_d24` rc 0;
     `sdk_api.py check`: `hash c9d210490ce1` (unchanged); `check_todo: ok`. The pictures `layouts.sh` made with the band fix were not looked at (no UX
     review of them); ue2emu and the RISC-V build were not run.
+  - **UX fixes (2026-12-14, branch `t299-ux`, building agent; menu simulator pictures in the session's scratchpad `t299ux-shots/`: `base/` before, `final/` and `lay/` after;
+    unit run: `hostunit.sh wizard tour`: `test_wizard: PASS (0 failed)`, `test_tour: PASS (0 failed)`; `check_d24` rc 0, `check_core_names` ok, `gen_wizflow --check` ok).**
+    No ue2emu, no RISC-V build, no `tools/dev.sh` (brief). Item numbers are the coordinator's brief.
+  - (1) D17, `hostui.cc`: `wz_root` is transparent (as `co_root`), `wz_panel` lies in the content area (`NAV_W + .., TOP_H + 6`, 2 px frame in the mark's colour, the coach
+    panel's look); rail, header and key bar show. A page without foot lines keeps no room for them (`wz_fill`: a second `hc_wiz_view` with more rows), so the core-folder page at 480p
+    still shows all six layout rows. Pictures: `final/newwelcome_*`, `final/folders_480p|720p|1080p`, `final/pick_480p|720p|1080p`, `final/update2_*`, `final/update3_*`.
+  - (2) D18, `host_core_wiz.cc info_rows` + `updateFlow.toml`: the Done page of the update flow carries `rows` (System, C128 and C64 with SuperCPU, F8 > Setup: the items of "What is new"),
+    then `Changed in this run` and the person's changes when there are any; `Nothing changed.` only when the page has no row at all. `final/update3_*` (the new flow's Done: `lay/t299-24-done_720p`).
+  - (3) D20, `host_core_wiz.cc`: `find_example_core` takes the SD card's cores first, then the others; `expand` no longer invents `/SD/cores` (empty: the step logs `no core folder to show`
+    and runs over the view that is up, S14); inside a whole run `tpos` is empty (one counter, the title's `Setup 3/5`); a tour by itself keeps its own `1/4`. Not reproduced: the
+    review's empty `/SD/cores` with the core on USB0 - the old code already took the first core's medium; the only path to `/SD/cores` was the made-up fallback. Pictures `lay/t299-03-ftour1_*`.
+  - (4) Setup list: new step key `about` (`tour.h`, `tour.cc`, the shared reader; a flow without it shows `a tour of this part of the real menu`); the three tours say `the folders roms/, saves/,
+    configs/ of a core`, `which ROM files each core is missing`, `boot menu, auto core and boot behaviour`; the whole run's row is `Whole setup` (the list's title is `Setup`; "New installation"
+    would say the run only fits a new machine, and the run is also played by hand). `final/pick_*`.
+  - (5) ROM tour: step 1 anchor `row:$cells` (new: the first line of Cores and ROMs that has cells, not the heading, which was `row:#1`), the sentence "Each line is a core: the ROM files it needs,
+    what is missing, and the folder for them."; `$romnofolder` names `"no folder yet"` only when a line says it; step 2 `wz_rom_text`: `cm_miss_text(.., -1)` = the first name of every ROM
+    and `(or another name)`, never `(+N more names)`, `$romother` says that a file also works under its other names only where a line has `(or another name)`; `wz_rom_first_missing`
+    takes only cores with a folder (their line says `missing`, the others `no folder yet`); with none, `No core with a folder misses a ROM file now. Make the folder of a core marked "no folder yet" first.`
+    The wizard page's foot (`cm_miss_text` with its budget) is unchanged: same data, it spells out what fits. Pictures `lay/t299-08-rtour1_*`, `lay/t299-09-rtour2_*`, `lay/t299-60-s25-rtour2_720p` (S14).
+    `test_wizard`: `T299 S24 ROM tour step 2: Core misses: C128 system ROM image: boot0.rom (or another name).`, `T299 S14 ROM tour step 2, no core with a folder: No core with a folder misses ...`.
+  - (6) `updateFlow.toml` page 2 starts with `$romcount` (live list: `32 ROM files are missing for 15 cores.`, one core: `3 ROM files are missing for VIC-20.`, none: `No ROM file is missing.`), no `may`;
+    the titles say `Update 1/3 - ...` (`run_name`: `g_occ == TO_UPDATE`). `test_wizard`: `T299 D14 count: 1 ROM file is missing for Core.`. `final/update2_*`.
+  - (7) `hc_cm_pos` (`host_core_cm.cc`, the host's own Cores and ROMs page; local): empty when all entries are in the window; `lay/t299-60-s25-rtour*` show the four-core list without `1-4 of 4`.
+  - (8) Not changed, not reproduced. The recorded inputs of the A1200 Home (menu simulator, an unmarked step, `scratchpad/lay_a.txt`) count the value labels (`Empty - RETURN to mount`, flag 0 =
+    row text, 193 px wide) and the placement covers none of them at 480p, 720p, 1080p (`core/before_a1200_*`, `core/before2_a1200_*`: at 720p the panel sits between the name and the value column, 10 px
+    from the values); the page lines `Amiga 1200` it covers at 480p are page lines by design. A ue2emu picture of the review's screen is needed to see what differs there.
+  - (9) Not changed: the frame is the grown rectangle by design (S10, `TOUR_MARK_GROW` 3 px); a heading 2 px above a row is touched by it, not clipped (zoom of `t299-08-rtour1_480p`: the frame lies
+    under the heading's descender). A smaller grow would move every recorded placement.
+  - `tests/coreapp/tour_layouts.inc` regenerated (`layouts.sh`): 66 screens, 48 changed: the host's coach steps (the tour's own count is gone from the panel, so the panel is narrower; the ROM tour's
+    text), and `core-08-F8item`, `core-09-noanchor` at 480p and 720p (the F8 System page of the merged T305 now has two more rows: Power cycle, Power off; the fixture was recorded before that
+    merge). `placecmp.sh HEAD`: `placecmp: 20066 placements identical`; `test_tour: ... 66 coach steps placed as recorded ... 55 cover no row text ... 28 take another size; the most row text covered is 18208 px
+    (host t299-10-rtour3_480p)`. The manual (3.2.4, 3.2.5, 3.2.8, 3.2.9, 8.11) follows; its figure 3-2 (`img/host-setup-roms.png`) still shows the old box on black.
 
 ## §6 Open questions (Alex)
 

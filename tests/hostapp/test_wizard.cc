@@ -122,10 +122,13 @@ int main(int argc, char **argv)
         CHECK(fl.occ == (WZO_NEW | WZO_HAND));                                          // T299 S1
         CHECK(fl.n == 6 && !strstr(fl.step[0].text, "Nothing changes until"));        // T299 S31: page 1 says that the tour's keys act
         printf("T299 S31 page 1: %s\n", fl.step[0].text + strlen(fl.step[0].text) - 69);
+        CHECK(fl.n == 6 && fl.step[2].about[0] && fl.step[3].about[0] && fl.step[4].about[0] && !fl.step[0].about[0]);   // item 4: the Setup list's rows say what each tour shows
+        printf("T299 item 4 about: %s | %s | %s\n", fl.step[2].about, fl.step[3].about, fl.step[4].about);
     }
     {   // T299 S3: the built-in update flow: what is new, the ROM page, Done
         wz_flow_builtin(WZO_UPDATE, &fl);
         CHECK(fl.n == 3 && fl.occ == WZO_UPDATE && fl.step[0].type == WZT_INFO && fl.step[1].type == WZT_ROMS && !strcmp(fl.step[2].title, "Done"));
+        CHECK(strstr(fl.step[1].text, "$romcount") && !strstr(fl.step[1].text, "may") && fl.step[2].rows[0] && strstr(fl.step[2].rows, "System"));   // items 2, 6: the count leads, the Done page lists what the update changed
         printf("T299 S3 update flow: %d steps, \"%s\", \"%s\", \"%s\"\n", fl.n, fl.step[0].title, fl.step[1].title, fl.step[2].title);
     }
     {   // T299 D13: the built-in tours, one per file, each within the limits; their steps take the tour's title
@@ -308,11 +311,28 @@ int main(int argc, char **argv)
         const int fm = wz_rom_first_missing(rl);
         CHECK(fm >= 0 && !strcmp(rl.core[fm].file, "c128.cor"));
         wz_rom_text(tf.step[1].text, rl, tx, sizeof(tx));
-        CHECK(strstr(tx, "Core misses a ROM file") && strstr(tx, "boot0.rom") && !strstr(tx, "$rom"));
+        CHECK(strstr(tx, "Core misses: ") && strstr(tx, "boot0.rom (or another name)") && !strstr(tx, "$rom") && !strstr(tx, "more name"));    // one name per ROM, never cut at random
         printf("T299 S24 ROM tour step 2: %s\n", tx);
         wz_rom_text(tf.step[2].text, rl, tx, sizeof(tx));
         CHECK(strstr(tx, "/SD/cores/c128/roms/") && strstr(tx, "VICE's file names"));
         printf("T299 S24 ROM tour step 3: %s\n", tx);
+        // T299 item 5/6: the update flow's ROM page leads with the count from the live list; the first tour step marks a line with cells, says the no-folder line only when one exists
+        wz_rom_text("$romcount", rl, tx, sizeof(tx));
+        printf("T299 D14 count: %s\n", tx);
+        CHECK(strstr(tx, "ROM file") && strstr(tx, "missing") && !strstr(tx, "$rom") && !strstr(tx, "may"));
+        wz_rom_text(tf.step[0].text, rl, tx, sizeof(tx));
+        printf("T299 S24 ROM tour step 1: %s\n", tx);
+        CHECK(!strstr(tx, "$rom") && tx[strlen(tx) - 1] != '\n');
+        CHECK(!strcmp(tf.step[0].anchor, "row:$cells"));
+        static CmRomList nf;                                       // S14: a line that says "no folder yet" is named only when there is one; its core has no `missing` part to name
+        nf = rl;
+        nf.core[nf.n - 1].folder = false;
+        wz_rom_text(tf.step[0].text, nf, tx, sizeof(tx));
+        CHECK(strstr(tx, "\"no folder yet\""));
+        for (int i = 0; i < nf.n; i++) nf.core[i].folder = false;
+        wz_rom_text(tf.step[1].text, nf, tx, sizeof(tx));
+        printf("T299 S14 ROM tour step 2, no core with a folder: %s\n", tx);
+        CHECK(strstr(tx, "No core with a folder misses") && strstr(tx, "no folder yet"));
         static CmRomList none;                                      // S25: no core misses a ROM: the step says so, the folder is the core's own
         none.n = 0;
         wz_rom_text(tf.step[1].text, none, tx, sizeof(tx));

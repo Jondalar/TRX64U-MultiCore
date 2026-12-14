@@ -273,8 +273,8 @@ fields after them stay and are read at every start.
 
 ## 8.11 Setup
 
-8.11.1 Press **RETURN** on the row `Setup`. A list opens: `Setup` runs the whole setup from page 1 (3.2.4 to 3.2.7); `Core folders`, `ROMs` and
-`Boot menu` play that tour by itself (3.2.9) and end at its last step, without the Done page. **UP**/**DOWN** choose, **RETURN** starts, **ESC** ends. This
+8.11.1 Press **RETURN** on the row `Setup`. A list opens: `Whole setup` runs all pages from page 1 (3.2.4 to 3.2.7); `Core folders` (the folders `roms/`, `saves/`, `configs/` of a core), `ROMs` (which ROM files each core is missing) and
+`Boot menu` (boot menu, auto core and boot behaviour) play that tour by itself (3.2.9) and end on the page it showed, without the Done page. The list is a panel over the menu, as the wizard's pages are (3.2.5). **UP**/**DOWN** choose, **RETURN** starts, **ESC** ends. This
 start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 ## 8.12 Power cycle and power off

@@ -235,14 +235,14 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
         total += base[i];
     }
     for (int i = 0; i < n; i++) {
-        if (r[i].count > 1 && r[i].nstored == r[i].count && (budget <= 0 || total - base[i] + full[i] <= budget)) {
+        if (budget >= 0 && r[i].count > 1 && r[i].nstored == r[i].count && (budget == 0 || total - base[i] + full[i] <= budget)) {
             wide[i] = true;
             total += full[i] - base[i];
         }
     }
     for (int i = 0; i < n; i++) {
         char h[32];
-        int hl = snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+        int hl = budget < 0 ? snprintf(h, sizeof(h), " (or another name)") : snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
         if (!wide[i] && r[i].count > 1 && (budget <= 0 || total + hl <= budget)) {
             hint[i] = true;
             total += hl;
@@ -272,8 +272,12 @@ int cm_miss_text(const char *missing, char *out, int cap, int budget)
         }
         if (hint[i] && o < cap - 1) {
             char h[32];
-            snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
-            o = put_n(out, cap, o, h, (int)sizeof(h));
+            if (budget < 0) {
+                snprintf(h, sizeof(h), " (or another name)");
+            } else {
+                snprintf(h, sizeof(h), " (+%d more name%s)", r[i].count - 1, r[i].count == 2 ? "" : "s");
+            }
+            o = put_n(out, cap, o, h, (int)strlen(h));
         }
     }
     return o < cap ? o : cap - 1;

@@ -72,11 +72,14 @@ int wz_cores(CmFs &fs, WzCore *out, int max, int *found);
 void wz_core_path(const WzCore &c, char *out, int cap);
 
 // ---- T299 S24: a coach step's text with the facts of the live ROM list -------------------------------------------------------------------------
-// The first core of the list (cm_rom_list) that misses a ROM file, -1 when none does.
+// The first core of the list (cm_rom_list) that misses a ROM file and has its folder (its line says "missing ...", not "no folder yet"), -1 when none does.
 int wz_rom_first_missing(const CmRomList &rl);
-// `in` with $romcore (that core's name, else its file), $rommissing (what it misses, cm_miss_text within 120 characters) and $romdir (its roms/ folder,
-// "/SD/cores/c128/roms/") filled in. A text that names $romcore or $rommissing while no core misses a ROM is "No core misses a ROM file now." (S25); $romdir alone
-// is then "the core's roms/ folder". Text without a placeholder is copied.
+// `in` with $romcore (that core's name, else its file), $rommissing (what it misses, cm_miss_text with the first name of each ROM and "(or another name)"
+// where it takes more: never cut), $romdir (its roms/ folder, "/SD/cores/c128/roms/"), $romcount ("3 ROM files are missing for VIC-20.": the list's red numbers
+// in one sentence), $romnofolder (a sentence on "no folder yet", empty while no core's line says it) and $romother (empty unless $rommissing says "(or another
+// name)") filled in. A text that names $romcore or $rommissing while no core with a folder misses a ROM is "No core misses a ROM file now." (S25; with a core that
+// has no folder: says so, S14); $romdir alone is then "the core's roms/ folder". A line that holds only an empty placeholder leaves no blank line. Text without
+// a placeholder is copied.
 void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap);
 
 #endif

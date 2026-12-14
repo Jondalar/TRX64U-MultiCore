@@ -142,6 +142,7 @@ struct CmRomList {
 bool cm_rom_list(CmFs &list, CmRomList *out, bool again = false);
 // The text of CmRomCore::missing: "BASIC: basic-4.bin (+2 more names); Editor: edit-4.bin, edit4 or e.bin". Every role with its first name always; then, in order,
 // a row shows all its names, and after that a row that shows one says how many more it takes, while the text stays within `budget` characters (0: no limit).
+// A negative `budget` (the ROM tour): the first name of every row only, " (or another name)" after a row that takes more, never cut.
 // Its length; out is cut at cap.
 int cm_miss_text(const char *missing, char *out, int cap, int budget);
 

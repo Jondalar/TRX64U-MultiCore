@@ -264,7 +264,7 @@ bool tour_parse(const char *text, int len, const TourApp &app, TourFlow *out, ch
                 cur = &out->step[out->n++];
                 cur->type = 0xFF;
                 cur->line = (uint16_t)r.line;
-                cur->title = cur->text = cur->rows = cur->setting = cur->value = cur->yes = cur->no = cur->tour = cur->anchor = cur->go = cur->hint = "";
+                cur->title = cur->text = cur->rows = cur->setting = cur->value = cur->yes = cur->no = cur->tour = cur->anchor = cur->go = cur->hint = cur->about = "";
                 while (p < r.end && *p != '\n') {
                     p++;
                 }
@@ -324,7 +324,7 @@ bool tour_parse(const char *text, int len, const TourApp &app, TourFlow *out, ch
         const char **dst = !strcmp(key, "title") ? &cur->title : !strcmp(key, "text") ? &cur->text : !strcmp(key, "rows") ? &cur->rows
                          : !strcmp(key, "setting") ? &cur->setting : !strcmp(key, "value") ? &cur->value : !strcmp(key, "yes") ? &cur->yes
                          : !strcmp(key, "no") ? &cur->no : !strcmp(key, "tour") ? &cur->tour : !strcmp(key, "anchor") ? &cur->anchor
-                         : !strcmp(key, "goto") ? &cur->go : !strcmp(key, "hint") ? &cur->hint : 0;
+                         : !strcmp(key, "goto") ? &cur->go : !strcmp(key, "hint") ? &cur->hint : !strcmp(key, "about") ? &cur->about : 0;
         if (!strcmp(key, "type")) {
             if (cur->type != 0xFF) {
                 ok = r.fail("a second type in this step");

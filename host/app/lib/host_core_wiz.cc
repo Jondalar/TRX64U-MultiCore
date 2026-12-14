@@ -102,6 +102,8 @@ int tour_n(void) { return g_tour_of == g_show[g_pos] ? g_m->tour.n : 0; }
 const WzStep &tstep(void) { return g_m->tour.step[g_sub]; }
 bool coach_up(void) { return g_m && g_sub >= 0 && g_sub < tour_n(); }
 WzRes &result(void) { return g_m->res[g_show[g_pos]]; }
+// T299 D17/6: the run's name in a page title: the update flow's pages say "Update 1/3", the others "Setup 1/6"
+const char *run_name(void) { return g_occ == TO_UPDATE ? "Update" : "Setup"; }
 
 // D13: what the step in view did; `acted` a change. A step that changed something keeps that line when it is passed again without a change.
 void record(bool acted, uint8_t tone, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
@@ -242,7 +244,7 @@ void expand(const char *in, char *out, int cap)
             with = g_core_stem, skip = 5;
         }
         if (with) {
-            o += snprintf(out + o, cap - o, "%s%s", skip > 5 ? "browse:" : "", with[0] ? with : "/SD/cores");
+            o += snprintf(out + o, cap - o, "%s%s", skip > 5 ? "browse:" : "", with);      // D20: nothing there (no core, no core with its folders): empty, never a made-up /SD/cores
             p += skip;
             if (o >= cap) {
                 o = cap - 1;
@@ -267,17 +269,23 @@ void find_example_core(void)
     if (!g_core_file[0] && g_ncores) {
         wz_core_path(g_m->cores[0], g_core_file, sizeof(g_core_file));
     }
-    for (int i = 0; i < g_ncores; i++) {
-        char path[CM_PATH];
-        wz_core_path(g_m->cores[i], path, sizeof(path));
-        if (!g_cores_dir[0]) {
-            snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
-        }
-        if (!wz_folder_missing(*g_env.fo, path) && corefolder_dir(path, g_core_dir, sizeof(g_core_dir))) {
-            snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
-            snprintf(g_core_stem, sizeof(g_core_stem), "%s", g_m->cores[i].file);
-            g_core_stem[strlen(g_core_stem) - 4] = 0;
-            return;
+    // D20: the first medium that holds a core: the SD card, then the others in the listing's order; $cores is its cores/, $core the first core on it with its three folders
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < g_ncores; i++) {
+            if ((pass == 0) != !strcasecmp(g_m->cores[i].medium, "SD")) {
+                continue;
+            }
+            char path[CM_PATH];
+            wz_core_path(g_m->cores[i], path, sizeof(path));
+            if (!g_cores_dir[0]) {
+                snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
+            }
+            if (!wz_folder_missing(*g_env.fo, path) && corefolder_dir(path, g_core_dir, sizeof(g_core_dir))) {
+                snprintf(g_cores_dir, sizeof(g_cores_dir), "/%s/cores", g_m->cores[i].medium);
+                snprintf(g_core_stem, sizeof(g_core_stem), "%s", g_m->cores[i].file);
+                g_core_stem[strlen(g_core_stem) - 4] = 0;
+                return;
+            }
         }
     }
     g_core_dir[0] = 0;
@@ -320,7 +328,9 @@ void enter(void)
         if (coach_up() && tstep().go[0] && g_env.go) {
             char nm[CM_PATH + 16];
             expand(tstep().go, nm, sizeof(nm));
-            if (!g_env.go(g_env.ctx, nm)) {
+            if (!strcmp(nm, "browse:")) {
+                log_line("[host] setup: no core folder to show; the step runs over the view that is up");   // D20, S14: the text only
+            } else if (!g_env.go(g_env.ctx, nm)) {
                 char l[200];
                 snprintf(l, sizeof(l), "[host] setup: %s cannot be brought up; the step runs over the view that is up", nm);
                 log_line(l);
@@ -595,7 +605,7 @@ void hc_wiz_open_tour(const char *name)
     st.type = WZT_TOUR;
     snprintf(f.pool, sizeof(f.pool), "%s", name);
     st.tour = f.pool;
-    st.title = st.text = st.rows = st.setting = st.value = st.yes = st.no = st.anchor = st.go = st.hint = "";
+    st.title = st.text = st.rows = st.setting = st.value = st.yes = st.no = st.anchor = st.go = st.hint = st.about = "";
     g_single = true;
     g_show[0] = 0;
     g_nshow = 1;
@@ -796,11 +806,23 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
         p = e ? e + 1 : p + len;
     }
     if (last) {
-        const int n0 = n;
+        const int n0 = n;                                       // the rows the flow names itself (the update's: what this update changed, D18)
+        bool headed = n0 == 0;
+        auto head = [&]() {                                     // D18: the person's own changes follow the flow's, under a line of their own
+            if (!headed && n < rows) {
+                snprintf(v->row[n].a, sizeof(v->row[n].a), "Changed in this run");
+                v->row[n++].tone = HCT_MUTED;
+                headed = true;
+            }
+        };
         for (int i = 0; i < g_nshow && n < rows; i++) {
             const WzStep &st = g_m->flow.step[g_show[i]];
             if (st.type != WZT_PICTURE && st.type != WZT_FOLDERS) {
                 continue;
+            }
+            head();
+            if (n >= rows) {
+                break;
             }
             const WzRes &res = g_m->res[g_show[i]];
             HcWizRow &r = v->row[n++];
@@ -810,13 +832,17 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
             r.tone_b = res.tone != HCT_NONE ? res.tone : HCT_MUTED;
         }
         for (int i = 0; i < g_m->ndid && n < rows; i++) {          // T299 D5: what the person's own keys did in the tours
+            head();
+            if (n >= rows) {
+                break;
+            }
             HcWizRow &r = v->row[n++];
             snprintf(r.a, sizeof(r.a), "%s", g_m->did[i].title);
             snprintf(r.b, sizeof(r.b), "%s", g_m->did[i].what);
             r.tone = HCT_INK;
             r.tone_b = HCT_OK;
         }
-        if (n == n0 && n < rows) {                              // D15: a flow with nothing that can change (the update's) and no key that did: one line, never an empty list
+        if (n == 0 && n < rows) {                               // D15: a flow with nothing that can change and no key that did: one line, never an empty list (D18: not after rows that name what changed)
             snprintf(v->row[n].a, sizeof(v->row[n].a), "Nothing changed.");
             v->row[n++].tone = HCT_MUTED;
         }
@@ -830,19 +856,19 @@ static void info_rows(HcWizView *v, int rows, const WzStep &s, bool last)
 static void pick_view(HcWizView *v, int rows)
 {
     snprintf(v->title, sizeof(v->title), "Setup");
-    v->text = "Pick what to show. The whole run is the setup of a new installation; a tour shows one part of the real menu.";
+    v->text = "Pick what to show: the whole setup, page by page, or one tour of a part of the real menu.";
     v->pick = true;
     v->cursor = true;
     int n = 0;
     for (int i = 0; i < g_npick && n < rows; i++) {
         HcWizRow &r = v->row[n++];
         if (i == 0) {
-            snprintf(r.a, sizeof(r.a), "Setup");
-            snprintf(r.b, sizeof(r.b), "the whole run, page by page");
+            snprintf(r.a, sizeof(r.a), "Whole setup");             // not the list's title ("Setup"): the run as a new installation plays it
+            snprintf(r.b, sizeof(r.b), "every page and tour, one after the other");
         } else {
             const WzStep &st = g_m->flow.step[g_pick_step[i]];
             snprintf(r.a, sizeof(r.a), "%s", st.title);
-            snprintf(r.b, sizeof(r.b), "the tour by itself");
+            snprintf(r.b, sizeof(r.b), "%s", st.about[0] ? st.about : "a tour of this part of the real menu");   // the flow names what the tour shows (`about`)
         }
         r.sel = i == g_pick_sel;
         r.tone = HCT_INK;
@@ -884,12 +910,14 @@ static void coach_view(HcWizView *v)
     if (g_single) {
         snprintf(v->title, sizeof(v->title), "%s", t.title);
     } else {
-        snprintf(v->title, sizeof(v->title), "Setup %d/%d - %s", g_pos + 1, g_nshow, t.title);
+        snprintf(v->title, sizeof(v->title), "%s %d/%d - %s", run_name(), g_pos + 1, g_nshow, t.title);
     }
     static char text[TOUR_LINES * (TOUR_LINE + 1) + CM_MISS + CM_PATH];
     wz_rom_text(t.text, g_m->roms, text, sizeof(text));         // S24: $romcore, $rommissing, $romdir from cm_rom_list, not from the TOML
     v->text = text;
-    snprintf(v->tpos, sizeof(v->tpos), "%d/%d", g_sub + 1, tour_n());
+    if (g_single) {                                             // D20: the tour's own counter only for a tour by itself; inside a run the one counter is the run's, in the title
+        snprintf(v->tpos, sizeof(v->tpos), "%d/%d", g_sub + 1, tour_n());
+    }
     expand(t.anchor, v->anchor, sizeof(v->anchor));
     const int vctx = hc_ui_view_ctx();
     char seg[64], k_next[16], k_back[16], k_end[16];
@@ -946,8 +974,13 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
     }
     rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
     const WzStep &s = step();
-    snprintf(v->title, sizeof(v->title), "Setup %d/%d - %s", g_pos + 1, g_nshow, s.title);
+    snprintf(v->title, sizeof(v->title), "%s %d/%d - %s", run_name(), g_pos + 1, g_nshow, s.title);
     v->text = s.text;
+    if (s.type == WZT_ROMS) {                                   // D14: $romcount and the others from the live ROM list, as the ROM tour's text has them (wz_rom_text)
+        static char page_text[TOUR_LINES * (TOUR_LINE + 1) + CM_MISS + CM_PATH];
+        wz_rom_text(s.text, g_m->roms, page_text, sizeof(page_text));
+        v->text = page_text;
+    }
     snprintf(v->note, sizeof(v->note), "%s", g_note);
     v->note_tone = g_note_tone;
     char k_up[16], k_dn[16], k_next[16], k_back[16], k_end[16], k_pd[16], k_pu[16];
