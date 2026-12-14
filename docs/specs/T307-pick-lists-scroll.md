@@ -238,15 +238,16 @@ design, `listwin_page`); the pick's foot says `<- CANCEL` while F8 says `ESC BAC
 - **D4 built (2026-12-14, branch `t307-d4-back-key`):** every foot and key hint of the core app that named ESC as the back key names `<-` now (`coreapp/src/menuctl.cc`
   `footer_legend_keys`, `row_text`, `pick_status`; `coreapp/src/picmodes.cc`; `coreapp/src/ui.cc`):
   text/hex view foot `ESC  BACK` -> `<-  BACK`; drive list foot, every page foot and
-  every list area's foot `ESC  BACK` -> `<-  BACK`; the Keep-this-picture question `LEFT or ESC goes back now` -> `<- goes back now` and its message foot `LEFT/ESC BACK NOW`
-  -> `<- BACK NOW`; the file/folder pick's status `<- goes up, ESC cancels` -> `LEFT goes up, <- cancels` (the code: KEY_LEFT goes up a folder, ESC cancels, and `<-` is
+  every list area's foot `ESC  BACK` -> `<-  BACK`; the Keep-this-picture question's message foot `LEFT/ESC BACK NOW` -> `<- BACK NOW`; the file/folder pick's status `<- goes up, ESC cancels` -> `LEFT goes up, <- cancels` (the code: KEY_LEFT goes up a folder, ESC cancels, and `<-` is
   ESC, so `<- goes up` was wrong). The page feet had `<- ->  CHANGE` for the cursor keys; with `<-` now the back key that would read as two meanings of one key, so
   they say `LEFT/RIGHT  CHANGE` (as the dialog's foot in `ui.cc` already does). No key handling changed. No core TOML (`cores/*/app/*.toml`) has ESC as a back key in a
   foot; the diagnostics core's own texts (`YES ... ESC: stop the test`) name the key that stops a running test, not a back key, and are not changed. Not changed on
   purpose: `pick_status`'s second hint `This folder cannot be read; <- goes up` and the file pick's foot `<-  UP OR CANCEL` (they name `<-` already; the first is wrong by
   the same reading as above and stays for a decision), the hotkey key-name table (`ESC` is the name of a key to learn, not a hint), and the learn-a-key foot `PRESS A KEY   ESC  CANCEL` and its row `ESC cancels`
   (`menuctl.cc` 1098, 4104): while a key is learned every key is the answer, `<-` included, and only RUN/STOP or ESC cancels (`menuctl.cc` `text_key`, the
-  learn branch), so `<- cancels` would be wrong there (review before the push, coordinator, 2026-12-14). Manual 11.1.3 and
+  learn branch), so `<- cancels` would be wrong there (review before the push, coordinator, 2026-12-14).
+  The Keep-this-picture question's text keeps `RETURN keeps it      LEFT or ESC goes back now` (`picmodes_confirm_keys`): the host shows the same text
+  (`hostui.cc` 2200, 2420) and D4 leaves the host out; the bundle's first run was red on it (`tests/hostapp/render/render.cc` 4302, 4352; run 49404694749). Manual 11.1.3 and
   `docs/generic-app-requirements.md` R29 name the foot as now. Tests and goldens updated in the same commit: `tests/coreapp/test_picture.cc`, `tests/coreapp/render/render.cc`
   (the page-foot check), `tests/ui/features_a1200/letters.feature`, `cores/{amiga,amiga1200}/app/tests/test_createflow.cc`, `cores/amiga/app/tests/test_media_mounts.cc`,
   `cores/{atari800,c64scpu,nes}/app/tests/test_picture.cc`. Pictures (menu simulator, 480p and 1080p): scratchpad `t307d4/`.

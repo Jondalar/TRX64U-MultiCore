@@ -290,7 +290,7 @@ static void picmodes_shared()
     picmodes_set_row(&q, 3, "1280 x 720", VID_HDMI_720P, (uint16_t)(1u << 7), 0, VID_SYS_PAL50, -1, true);
     CHECK(q.fallback);
     picmodes_confirm(8, "1280 x 720, 50.0 Hz", "1920 x 1080, 50.0 Hz", b, sizeof(b));
-    CHECK_STR(b, "1280 x 720, 50.0 Hz\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      <- goes back now");
+    CHECK_STR(b, "1280 x 720, 50.0 Hz\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_kept_text("1280 x 720", b, sizeof(b));                // the D4 chip after the question: kept, or the mode that came back
     CHECK_STR(b, "Picture 1280 x 720");
     picmodes_back_text("1920 x 1080", b, sizeof(b));
@@ -573,11 +573,11 @@ static void question_hint()
 {
     char b[300];
     picmodes_confirm_hint(8, "1280 x 720, 50.0 Hz", "1920 x 1080, 50.0 Hz", 50, b, sizeof(b));
-    CHECK_STR(b, "1280 x 720, 50.0 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      <- goes back now");
+    CHECK_STR(b, "1280 x 720, 50.0 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s 1920 x 1080, 50.0 Hz comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_confirm_hint(8, "1280 x 720, 50.1 Hz", "1920 x 1080, 59.8 Hz", 50, b, sizeof(b), true);       // T288 D6: the VIC path keeps the family
-    CHECK_STR(b, "1280 x 720, 50.1 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s the previous resolution comes back.\n\nRETURN keeps it      <- goes back now");
+    CHECK_STR(b, "1280 x 720, 50.1 Hz\nYour screen does not list 50 Hz - it may still work. Do you see the picture?\nIn 8 s the previous resolution comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_confirm_hint(8, "1280 x 720, 50.1 Hz", "1920 x 1080, 59.8 Hz", 0, b, sizeof(b), true);        // T288 D6: the VIC path without a hint
-    CHECK_STR(b, "1280 x 720, 50.1 Hz\nIn 8 s the previous resolution comes back.\n\nRETURN keeps it      <- goes back now");
+    CHECK_STR(b, "1280 x 720, 50.1 Hz\nIn 8 s the previous resolution comes back.\n\nRETURN keeps it      LEFT or ESC goes back now");
     picmodes_hint_text(60, b, sizeof(b));
     CHECK_STR(b, "Your screen does not list 60 Hz - it may still work. Do you see the picture?");
     picmodes_hint_text(0, b, sizeof(b));
