@@ -145,7 +145,7 @@ public:
     bool tab_is_hidden(int area, int tab) const;                   // the tab's layout says `hidden`: it is on no strip and has no number
     bool tab_spec(const char *key, char *out, int n) const;        // the open tab's layout parameter `key` is a state value; its text, false when empty
     void say(const char *s, bool bad) { set_status(s, bad); }      // a line for the status row, from outside (an application that ended)
-    bool is_home() const;                                          // the open tab holds the information lines
+    bool is_home() const;                                          // Home's panel is the page: the open tab is Home and no pick screen covers it (T307)
     void session_line(char *out, int n) const;                     // what is running, for the Home panel
     void video_line(char *out, int n) const;                       // its picture, as the descriptor states it
     void info_line(int which, char *out, int n) const;             // menu_info_labels[which]'s value, for the chips

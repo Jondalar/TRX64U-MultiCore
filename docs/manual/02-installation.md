@@ -159,7 +159,7 @@ are in 4.7.
         <name>.cfg       its settings
         roms/            its ROM files (chapter 12)
         saves/           what it saves
-        configs/         its named configs, <config>.cfg, up to 16
+        configs/         its named configs, <config>.cfg, up to 64
 anywhere                 your media: .adf .hdf .atr .xex .d64 .prg .nes .dsk ...
 ```
 

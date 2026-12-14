@@ -313,6 +313,7 @@ static uint32_t g_homesig;
 static uint32_t g_homehead, g_homerowh[UI_HOME_MAX];   // what Home shows besides its rows, and per row what it shows: a row whose text moved is retexted in place (T212: a job runs from Home)
 static int g_homecw;                                   // the width of a Home row's content
 static bool g_homelist;
+static int g_homerows, g_homefirst, g_homely, g_homeroom;    // T307 D6: Home's rows, the first of its window (g_home[i] is row g_homefirst + i), where they start in the panel and their room
 static uint32_t g_rowh[UI_ROWS_MAX];               // per kept row: what it shows (text, selection, dim), to retext only the ones that moved
 static uint32_t g_shape;                           // the pane's structure: title, status, row count, window size, row kinds
 static uint32_t g_cheap;                           // selection moves served without rebuilding the pane
@@ -369,16 +370,18 @@ static int status_extra(MenuCtl &m)
 
 static int list_foot(MenuCtl &m) { return 24 + status_extra(m); }     // the status line's single line, and the lines a long note adds above it
 
-static TrxWindow list_window(MenuCtl &m, int *room_out)
+// room_have > 0 (T307 D6): the room of rows that stand elsewhere - Home's rows in its session panel - get the same window; first_have >= 0: the window
+// starts from there (Home: home_window, which takes a page asked for on Home itself) and the list path's own g_first is left alone
+static TrxWindow list_window(MenuCtl &m, int *room_out, int room_have = 0, int first_have = -1)
 {
     const TrxTheme &t = trx_theme();
-    int room = trx_content_h() - (t.space_md + 26) - list_foot(m);
+    int room = room_have > 0 ? room_have : trx_content_h() - (t.space_md + 26) - list_foot(m);
     if (room < 1) {
         room = 1;
     }
     *room_out = room;
-    int first = (g_last_area != m.area() || g_last_tab != m.tab()) ? m.first_hint() : g_first;     // T187 rule 5: a tab comes back with the window it had
-    if (m.page_rev() != g_page_seen) {                              // T296: a page asked for its first row
+    int first = first_have >= 0 ? first_have : (g_last_area != m.area() || g_last_tab != m.tab()) ? m.first_hint() : g_first;     // T187 rule 5: a tab comes back with the window it had
+    if (first_have < 0 && m.page_rev() != g_page_seen) {            // T296: a page asked for its first row
         g_page_seen = m.page_rev();
         g_first = first = m.page_first();
     }
@@ -419,6 +422,55 @@ static void pos_text(char *out, int n, const TrxWindow &w_rows, MenuCtl &m)
     } else if (below > 0) {
         snprintf(out + k, n - k, " (%d below)", below);
     }
+}
+
+// T307 D6: the one geometry of Home's session panel (panel coordinates), read by ui_home, which lays the lines and the rows, and by home_rows_y, which cuts Home's
+// window to the rows' room: the core chip's line, the session line, the video line, the machine line and where Home's rows start below them. hv: the core reports a
+// video line, hm: a machine line. Alone, the machine line takes the video line's place; under it, it stands 20 px lower (22 on a canvas that is not compact) and the
+// rows 18 (20) px lower than under one line - two distances, the layout Home had before T307.
+struct HomeGeo {
+    int cy, what_y, mode_y, mach_y, rows_y;
+};
+
+static HomeGeo home_geo(bool hv, bool hm)
+{
+    const TrxTheme &t = trx_theme();
+    const bool cp = trx_compact();
+    HomeGeo g;
+    g.cy = trx_panel_top() + (cp ? t.space_sm : t.space_md);
+    g.what_y = g.cy + (cp ? 32 : 36);
+    g.mode_y = g.what_y + (cp ? 26 : 30);
+    g.mach_y = g.mode_y + (hv ? (cp ? 20 : 22) : 0);
+    g.rows_y = g.mode_y + (hv || hm ? (cp ? 24 : 28) : 0) + (hv && hm ? (cp ? 18 : 20) : 0);
+    return g;
+}
+
+// T307 D6: where Home's rows start in its session panel (home_geo) and the room they have down to the panel's foot, inside its border (the window counts every row
+// with the 1 px gap under it; the last row needs none, so it may end on the border, as Home's rows did before the window).
+static int home_rows_y(MenuCtl &m, int *room)
+{
+    const TrxTheme &t = trx_theme();
+    const int h = trx_content_h() - (t.space_md + 26) - t.space_md;          // the panel under the pane's title line (ui_home)
+    char mode[80], mach[96];
+    m.video_line(mode, sizeof(mode));
+    m.machine_line(mach, sizeof(mach));
+    const int ly = home_geo(mode[0] != 0, mach[0] != 0).rows_y;
+    *room = h - 2 - ly + 1;
+    return ly;
+}
+
+// T307 D6: Home's window - list_window over the room Home's rows have (note_first, set_page_rows as every list); the rows' top in *ly, their room in *room. It starts
+// from the first the Home tab keeps (MenuCtl::first_hint), or, once per page_rev(), from the first a page asked for on Home (PAGE UP / PAGE DOWN, T296): the request
+// is spent here and never reaches the next list on another tab (T187 rule 5).
+static TrxWindow home_window(MenuCtl &m, int *ly, int *room)
+{
+    int r, first = m.first_hint();
+    *ly = home_rows_y(m, room);
+    if (m.page_rev() != g_page_seen) {
+        g_page_seen = m.page_rev();
+        first = m.page_first();
+    }
+    return list_window(m, &r, *room > 0 ? *room : 1, first);
 }
 
 // Everything the pane shows except which row is selected: the tab, the window, the status line and the
@@ -624,6 +676,54 @@ bool ui_list_probe(UiListProbe *p)
     }
     if (g_pos) {
         p->pos_y2 = lv_obj_get_y(g_pos) + lv_obj_get_height(g_pos);
+        snprintf(p->pos, sizeof(p->pos), "%s", lv_label_get_text(g_pos));
+    }
+    return true;
+}
+
+// T307 D6: Home's rows as drawn, in screen coordinates (the bench's check; the board does not call it): the window, the room the rows have in the session panel, the selected
+// row and whether it lies whole inside every box that holds it.
+bool ui_home_probe(UiListProbe *p)
+{
+    memset(p, 0, sizeof(*p));
+    if (!g_homelist || g_homen < 1 || !g_home[0]) {
+        return false;
+    }
+    lv_obj_t *panel = lv_obj_get_parent(g_home[0]);
+    lv_obj_update_layout(panel);
+    lv_area_t pa;
+    lv_obj_get_coords(panel, &pa);
+    p->nrows = g_homen;
+    p->first = g_homefirst;
+    p->sel = g_homesel;
+    p->pane_h = trx_content_h();
+    p->rows_top = pa.y1 + 1 + g_homely;                                // inside the panel's border
+    p->rows_bottom = p->rows_top + g_homeroom;
+    for (int i = 0; i < g_homen; i++) {
+        lv_area_t ra;
+        lv_obj_get_coords(g_home[i], &ra);
+        const int h = lv_area_get_height(&ra);
+        p->drawn_h += h + 1;
+        if (i < UiListProbe::UI_PROBE_ROWS) {
+            p->row_y[i] = ra.y1;
+            p->row_h[i] = h;
+            trx_row_texts(g_home[i], p->lab[i], p->val[i], 64);
+        }
+        if (g_homefirst + i == g_homesel) {
+            p->sel_seen = p->sel_boxed = true;
+            p->sel_y1 = ra.y1;
+            p->sel_y2 = ra.y1 + h;
+            for (lv_obj_t *o = panel; o; o = lv_obj_get_parent(o)) {
+                lv_area_t oa;
+                lv_obj_get_coords(o, &oa);
+                p->sel_boxed = p->sel_boxed && ra.y1 >= oa.y1 && ra.y2 <= oa.y2;
+            }
+        }
+    }
+    if (g_pos) {
+        lv_area_t qa;
+        lv_obj_get_coords(g_pos, &qa);
+        p->pos_y2 = qa.y2 + 1;
         snprintf(p->pos, sizeof(p->pos), "%s", lv_label_get_text(g_pos));
     }
     return true;
@@ -872,7 +972,7 @@ static void ui_menu_render_page(MenuCtl &m)
     build_route(m);
 
     if (m.is_home()) {
-        m.note_paged(false);                                        // T296: Home has no list: the bare + and - are the volume there and its foot names no paging
+        m.note_paged(false);                                        // T296, T307 D6: Home's rows have a window, but + and - page nothing there: the bare + and - are the volume on Home and its foot names no paging
     } else if (!screens_wanted(m)) {                       // T209 D4: the foot names the paging keys of a list longer than its window; the window is known before the shell is made
         int room0;
         TrxWindow w0 = m.list_view() ? listv_window(m) : list_window(m, &room0);
@@ -893,44 +993,62 @@ static void ui_menu_render_page(MenuCtl &m)
     // The cheap path: the frame stands, the pane holds the same rows, only the selection moved.
     // UI_NO_CHEAP_PATH is the bench's control: without it a key has to redraw the whole pane again.
 #ifndef UI_NO_CHEAP_PATH
-    if (g_homelist && m.is_home() && trx_shell_same(scr, info, route, m.area(), ui_shell_tab(m)) && m.rows() == g_homen &&
-        home_signature(m) == g_homesig) {
-        int sel = m.selected();                                     // Home stands: only the selection moved, or nothing did
+    TrxWindow hw = { 0, 0, 0 };                                     // T307 D6: Home's window as the selection wants it now (g_home[i] is row g_homefirst + i)
+    const bool home_stands = g_homelist && m.is_home() && trx_shell_same(scr, info, route, m.area(), ui_shell_tab(m)) && m.rows() == g_homerows;
+    if (home_stands) {
+        int hly, hroom;
+        hw = home_window(m, &hly, &hroom);
+    }
+    if (home_stands && hw.first == g_homefirst && hw.count == g_homen && home_signature(m) == g_homesig) {
+        int sel = m.selected();                                     // Home stands: only the selection moved inside the window, or nothing did
         if (sel != g_homesel) {
-            if (g_homesel >= 0 && g_homesel < g_homen) {
-                trx_row_select(g_home[g_homesel], false);
+            if (g_homesel - g_homefirst >= 0 && g_homesel - g_homefirst < g_homen) {
+                trx_row_select(g_home[g_homesel - g_homefirst], false);
             }
-            if (sel >= 0 && sel < g_homen) {
-                trx_row_select(g_home[sel], true);
+            if (sel - g_homefirst >= 0 && sel - g_homefirst < g_homen) {
+                trx_row_select(g_home[sel - g_homefirst], true);
             }
             g_homesel = sel;
             g_cheap++;
         }
         return;
     }
-    if (g_homelist && m.is_home() && trx_shell_same(scr, info, route, m.area(), ui_shell_tab(m)) && m.rows() == g_homen && m.selected() == g_homesel &&
-        home_head_sig(m) == g_homehead) {
-        // T212: a job runs from Home (a drive's list, "Create blank"): only the text of a row moves (the percentage); the rows that differ are retexted, the panel stands
+    if (home_stands && hw.count == g_homen && home_head_sig(m) == g_homehead) {
+        // T212: a job runs from Home (a drive's list, "Create blank"): only the text of a row moves (the percentage); T307 D6: the window moved with the selection.
+        // The rows whose text or selection differ are retexted, the panel stands.
         bool ok = true;
+        const int sel = m.selected();
         for (int i = 0; ok && i < g_homen; i++) {
-            if (home_row_sig(m, i) == g_homerowh[i]) {
+            const int idx = hw.first + i;
+            const uint32_t rh = home_row_sig(m, idx);
+            if (rh == g_homerowh[i] && (idx == sel) == (g_homefirst + i == g_homesel)) {
                 continue;
             }
             char l[120], r[120];
             bool active;
-            m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+            m.row(idx, l, sizeof(l), r, sizeof(r), &active, 0, 0);
             TrxRow row;
             memset(&row, 0, sizeof(row));
             row.label = l;
             row.value = r[0] ? r : 0;
-            row.selected = row.strong = (i == m.selected());
+            row.selected = row.strong = (idx == sel);
             row.dim = !active;
             ok = trx_row_retext(g_home[i], row, g_homecw);
             if (ok) {
-                g_homerowh[i] = home_row_sig(m, i);
+                g_homerowh[i] = rh;
             }
         }
         if (ok) {
+            if (g_pos && hw.count < m.rows()) {
+                char pos[64];
+                pos_text(pos, sizeof(pos), hw, m);
+                if (strcmp(lv_label_get_text(g_pos), pos)) {
+                    lv_label_set_text(g_pos, pos);
+                    lv_obj_set_x(g_pos, trx_content_w() - t.space_lg - trx_text_w(pos, t.caption));
+                }
+            }
+            g_homefirst = hw.first;
+            g_homesel = sel;
             g_homesig = home_signature(m);
             g_inplace++;
             return;
@@ -1161,25 +1279,24 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
 #endif
     // The session, compactly (Alex 2026-10-29: no picture area while there is no picture-in-picture): the core, what is in it, the video mode.
     // T205: the media slots and configs stand below these lines now; the compact canvas (480p) takes them closer so the last row stays above the button
-    const bool cp = trx_compact();
-    const int cy = iy + (cp ? t.space_sm : t.space_md), d_what = cp ? 32 : 36, d_mode = cp ? 26 : 30, d_rows = cp ? 24 : 28;
-    int chx = t.space_lg + trx_chip(left, t.space_lg, cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
-    char hw[4][12];                                  // T170 D9 (Alex 2026-12-06: "write beside the machine which other hardware it is"): the type each emulated drive runs
-    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
-        chx += t.space_sm + trx_chip(left, chx + t.space_sm, cy, hw[i], t.ok);
-    }
-    char what[120];
-    m.session_line(what, sizeof(what));
-    char wfit[120], mfit[120];                       // T209: one line each, cut in the middle to the panel (a label of automatic height wraps over the line below)
-    lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what, trx_fit_mid(what, left_w - 2 * t.space_lg - 4, t.display, wfit, sizeof(wfit)), t.display, t.ink,
-                                   left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     char mode[80];
     m.video_line(mode, sizeof(mode));
     char mach[96];
     m.machine_line(mach, sizeof(mach));                       // T212 D3: what machine this is, from the core's own setting values
     const bool hv = mode[0] != 0;                              // T228 DC11: a core that reports no picture size has no video line; the machine line then takes its place
+    const HomeGeo g = home_geo(hv, mach[0] != 0);              // T307 D6: the lines' places and the rows' (home_rows_y reads the same)
+    int chx = t.space_lg + trx_chip(left, t.space_lg, g.cy, g_desc ? (g_desc->short_title ? g_desc->short_title : g_desc->cor_name) : "CORE", t.accent);
+    char hw[4][12];                                  // T170 D9 (Alex 2026-12-06: "write beside the machine which other hardware it is"): the type each emulated drive runs
+    for (int i = 0, k = m.hw_tags(hw, 4); i < k; i++) {
+        chx += t.space_sm + trx_chip(left, chx + t.space_sm, g.cy, hw[i], t.ok);
+    }
+    char what[120];
+    m.session_line(what, sizeof(what));
+    char wfit[120], mfit[120];                       // T209: one line each, cut in the middle to the panel (a label of automatic height wraps over the line below)
+    lv_label_set_long_mode(trx_txt(left, t.space_lg, g.what_y, trx_fit_mid(what, left_w - 2 * t.space_lg - 4, t.display, wfit, sizeof(wfit)), t.display, t.ink,
+                                   left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     if (hv) {
-        lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what + d_mode, trx_fit_mid(mode, left_w - 2 * t.space_lg - 4, t.caption, mfit, sizeof(mfit)), t.caption, t.muted,
+        lv_label_set_long_mode(trx_txt(left, t.space_lg, g.mode_y, trx_fit_mid(mode, left_w - 2 * t.space_lg - 4, t.caption, mfit, sizeof(mfit)), t.caption, t.muted,
                                        left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
     }
     int n = m.rows();
@@ -1187,22 +1304,23 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
     bool active;
     g_homen = 0;
     // T212: the rows of the Home tab (reset, drives, configs) stand in the session panel under the video and machine lines, whichever the core has (right under the title when it has neither), as the same rows a list draws; g_home keeps one object per row.
-    int ly = cy + d_what + d_mode + (hv || mach[0] ? d_rows : 0);
+    // T307 D6: as many as the panel holds below those lines - the window of every list over that room (home_window), its position right of the title as a list shows it.
+    int ly = 0;
+    const TrxWindow w = home_window(m, &ly, &g_homeroom);
+    g_homely = ly;
     if (mach[0]) {
         char mfit2[96];
-        lv_label_set_long_mode(trx_txt(left, t.space_lg, cy + d_what + d_mode + (hv ? (cp ? 20 : 22) : 0), trx_fit_mid(mach, left_w - 2 * t.space_lg - 4, t.caption, mfit2, sizeof(mfit2)),
+        lv_label_set_long_mode(trx_txt(left, t.space_lg, g.mach_y, trx_fit_mid(mach, left_w - 2 * t.space_lg - 4, t.caption, mfit2, sizeof(mfit2)),
                                        t.caption, t.muted, left_w - 2 * t.space_lg), LV_LABEL_LONG_MODE_CLIP);
-        if (hv) {
-            ly += cp ? 18 : 20;
-        }
     }
-    for (int i = 0; i < n; i++) {
-        m.row(i, l, sizeof(l), r, sizeof(r), &active, 0, 0);
+    for (int i = 0; i < w.count; i++) {
+        const int idx = w.first + i;
+        m.row(idx, l, sizeof(l), r, sizeof(r), &active, 0, 0);
         TrxRow row;
         memset(&row, 0, sizeof(row));
         row.label = l;
         row.value = r[0] ? r : 0;
-        row.selected = row.strong = (i == m.selected());
+        row.selected = row.strong = (idx == m.selected());
         row.dim = !active;
         lv_obj_t *ar = trx_row_at(left, t.space_lg, ly, left_w - 2 * t.space_lg, row, &ly);
         if (i < UI_HOME_MAX) {
@@ -1210,14 +1328,21 @@ static void ui_home(lv_obj_t *c, MenuCtl &m, int x, int y)
             g_homen = i + 1;
         }
     }
-    if (ly + t.space_sm <= h - 28) {                // the button stands under the rows where they leave it room; a core with many rows (A1200 at 480p: ten) keeps
+    if (ly + t.space_sm <= h - 28) {                // the button stands under the rows where they leave it room; a core with many rows (A1200 at 480p: 11) keeps
         trx_button(left, t.space_md, h - 28, 0, "F3  Library", false);       // the rows, and the rail names F3 LIBRARY as well
     }
-    g_homelist = g_homen == n;                     // every row kept: a selection move needs no build
+    if (w.count < n) {                              // the window's position, where a list shows it: right of the title, which rows are shown and how many lie above and below
+        char pos[64];
+        pos_text(pos, sizeof(pos), w, m);
+        g_pos = trx_txt(c, trx_content_w() - x - trx_text_w(pos, t.caption), t.space_md + 4, pos, t.caption, t.muted);
+    }
+    g_homelist = g_homen == w.count;               // every row of the window kept: a selection move needs no build
+    g_homerows = n;
+    g_homefirst = w.first;
     g_homehead = home_head_sig(m);
     g_homecw = left_w - 2 * t.space_lg;
     for (int i = 0; i < g_homen; i++) {
-        g_homerowh[i] = home_row_sig(m, i);
+        g_homerowh[i] = home_row_sig(m, w.first + i);
     }
     g_homesel = m.selected();
     g_homesig = home_signature(m);
