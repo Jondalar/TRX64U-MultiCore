@@ -517,7 +517,8 @@ void hc_ui_cfgov_draw(bool fresh)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
-        const char *cbase = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
+        const char *cbase = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
+                                                                                                                  : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
         p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
@@ -532,8 +533,8 @@ void cfgov_close(void)
     }
 }
 
-// RIGHT on a core row (F1) or on a .cor (F3): the overlay opens for every core that gets the hand-over page. T224 D1: it holds the rescue row even with no config. A full firmware
-// (a .cfw, a large core) is started without a hand-over page, so it has neither configs nor the safe start: nothing happens there.
+// RIGHT on a core row (F1) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
+// (.cfw, .ue2) has no hand-over, so neither configs nor the safe row (T271: the patches that fit it); T304 D4: it is a stock firmware, its last row "Start with default settings".
 void cfgov_open(int ctx, HcUiResult *res)
 {
     const HcNav &v = hc_nav();
@@ -557,9 +558,6 @@ void cfgov_open(int ctx, HcUiResult *res)
         if (entry < 0 && dot) {
             *dot = 0;
         }
-    }
-    if (cfw_is_name(path) && !(entry >= 0 && hc_entry_patch_count(entry) > 0)) {      // T223 D4: a large .cor takes configs through the start file; a foreign firmware has no hand-over, and no overlay unless a patch fits it (T271)
-        return;
     }
     if (hc_cfgov_open(path, title, entry, ctx != HCX_MENU)) {
         hc_ui_cfgov_draw(true);
@@ -593,7 +591,7 @@ bool cfgov_input(int act, HcUiResult *res)
         }
         break;
     case HCA_CONFIG_RENAME:
-        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_patch()) {
+        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_patch()) {
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
@@ -604,6 +602,7 @@ bool cfgov_input(int act, HcUiResult *res)
         snprintf(path, sizeof(path), "%s", o.path);
         snprintf(name, sizeof(name), "%s", hc_cfgov_cur_name());
         const bool safe = hc_cfgov_on_safe();
+        const bool defaults = hc_cfgov_on_defaults();
         if (hc_cfgov_patch_grey()) {                  // S5: a patch that does not fit starts nothing; the row says why
             hc_cfgov_say("This patch does not fit the firmware: it cannot be started.", HCT_WARN);
             hc_ui_cfgov_draw(false);
@@ -618,6 +617,7 @@ bool cfgov_input(int act, HcUiResult *res)
         g_changed = true;
         hc_start_config_set(name);
         hc_start_safe_set(safe);                      // T224 D2: the rescue start, this start only (plain start, no config)
+        hc_start_defaults_set(defaults);              // T304 D3: the stock firmware starts with its config store erased (plain start, no config)
         if (entry >= 0 && entry < cfg().n && hc_startable(entry)) {
             g_env.start_any(g_env.ctx, cfg().e[entry].path, cfg().e[entry].name, &cfg().e[entry], true);
         } else if (entry < 0) {
@@ -625,6 +625,7 @@ bool cfgov_input(int act, HcUiResult *res)
         }
         hc_start_config_set("");                      // a start that came back (refused, aborted) leaves nothing armed
         hc_start_safe_set(false);
+        hc_start_defaults_set(false);
         return true;
     }
     default:

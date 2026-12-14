@@ -172,7 +172,7 @@ enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET =
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
 #define ICON_PX 1024            // the bundle's icon: 32 x 32 RGB565, little endian
-#define BOOT_WAIT_MS 30000                // how long a missing core's medium is waited for at power-on (issue #14)
+#define BOOT_WAIT_MS DB_MEDIUM_WAIT_MS    // how long a missing core's medium is waited for at power-on (issue #14)
 
 // boot.cfg and the settings in it are the core's (host_core.h): the screen reads them here, read only, and changes them through hc_* only.
 #define cfg (hc_cfg())
@@ -891,8 +891,14 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
 }
 static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
+#ifdef HOSTUI_RENDER_TEST
+#define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
+#else
+#include "cfgseesaw.h"
+#define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
+#endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush };
+                                      core_record, core_record_flush, CORE_SEESAW };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -4001,7 +4007,9 @@ static int progress(int step, int pct, const char *msg, void *)
     st_pct = pct;
     snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
     hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
-    start_screen_update(false);                                // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once
+    // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once. T304 (UX review): a new line after the hand-over step is drawn at once:
+    // nothing follows it on the panel while the settings seesaw runs (its CS_SAY, its medium wait's line)
+    start_screen_update(step >= STEP_HANDOVER && st_msg[0] && strcmp(st_msg, st_shown_msg) != 0);
     static uint32_t last_poll;
     uint32_t t = now_ms();
     if (!newstep && t - last_poll < 50) {
