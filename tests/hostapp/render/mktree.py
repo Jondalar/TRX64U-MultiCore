@@ -359,3 +359,10 @@ for cid in os.listdir(os.path.join(wiznew, "SD/cores")):
     p = os.path.join(wiznew, "SD/cores", cid)
     if os.path.isdir(p):
         shutil.rmtree(p)
+# T299 round 2 item 8: <root>_wizvc, one core that misses three ROM files by several names (the ROM tour's step 2 names them; a name must not break inside at 480p)
+wizvc = root + "_wizvc"
+shutil.copytree(wiz, wizvc)
+for cid in os.listdir(os.path.join(wizvc, "SD/cores")):
+    p = os.path.join(wizvc, "SD/cores", cid)
+    if cid != "vc20.cor" and cid != "vc20":
+        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)

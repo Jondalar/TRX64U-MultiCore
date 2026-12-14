@@ -3636,6 +3636,52 @@ static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
     return n;
 }
 
+// The text broken between words, as LVGL would break it at `W`, but only at a space: LVGL also breaks after a "." or a "-", which cut a file name ("kernal.|bin", T299 round 2
+// item 8). An explicit line break stays; a word wider than W is left to LVGL.
+static const char *co_wrap(const char *in, int W)
+{
+    static char out[640];
+    int o = 0, line_start = 0;
+    const char *p = in;
+    while (*p && o < (int)sizeof(out) - 2) {
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\n') {
+            e++;
+        }
+        const int wl = (int)(e - p);
+        char word[96];
+        snprintf(word, sizeof(word), "%.*s", wl < 95 ? wl : 95, p);
+        lv_point_t sz;
+        char cand[640];
+        snprintf(cand, sizeof(cand), "%.*s%s", o - line_start, out + line_start, "");
+        const int clen = (int)strlen(cand);
+        snprintf(cand + clen, sizeof(cand) - clen, "%s%s", clen ? " " : "", word);
+        lv_text_get_size(&sz, cand, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (clen && sz.x > W) {
+            out[o++] = '\n';
+            line_start = o;
+        } else if (clen) {
+            out[o++] = ' ';
+        }
+        for (const char *q = word; *q && o < (int)sizeof(out) - 2; q++) {
+            out[o++] = *q;
+        }
+        if (*e == '\n') {
+            out[o++] = '\n';
+            line_start = o;
+            e++;
+        } else if (*e == ' ') {
+            e++;
+            while (*e == ' ') {
+                e++;
+            }
+        }
+        p = e;
+    }
+    out[o] = 0;
+    return out;
+}
+
 // What co_draw measured and placed, for co_apply
 struct CoLay {
     TourPlace pl;
@@ -3674,7 +3720,7 @@ static void co_apply(const HcWizView *v, const CoLay &L)
     set_txt(co_pos, v->tpos);
     lv_obj_set_pos(co_text, 12, 8 + lh + 8);
     lv_obj_set_width(co_text, iw);
-    set_txt(co_text, v->text);
+    set_txt(co_text, co_wrap(v->text, iw));
     lv_obj_set_pos(co_hint, 12, 8 + lh + 8 + L.xs.y + 6);
     lv_obj_set_width(co_hint, iw);
     set_txt(co_hint, L.foot);
@@ -3703,7 +3749,7 @@ static void co_draw(const HcWizView *v)
     const TRect content = { NAV_W, TOP_H, SW - NAV_W, SH - TOP_H - FOOT_H };
     // the panel at most W wide: the widest line (the text, the title with its position, the hint) plus 24 px of padding
     auto size_at = [&](int W) -> TourSize {
-        lv_text_get_size(&xs, v->text, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&xs, co_wrap(v->text, W - 24), F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&hs, foot, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
         int w = xs.x;
         w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
