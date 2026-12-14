@@ -100,7 +100,8 @@ core:?*)
     unit) core_tests "$id" unit ;;
     # 3: what this push changed for the core, against the plan's base: its gateware (the files of its bitstream key without app/ and logo/: a partial core's
     # ci/lib.sh ooc_key, the sources of its core.toml; a large core's mono_key, ci/lib.sh mono_specs: the shared files without host/ and the sources of its
-    # mono/core.toml; by git, so a change to comments alone counts here and not in the key), its TOML A, its app (cores/<id>/app). Not the plan's lane:
+    # mono/core.toml; by git, so a change to comments alone counts here and not in the key, and so does any line of the core.toml, whose file is no part of the
+    # key since T302 D2), its TOML A, its app (cores/<id>/app). Not the plan's lane:
     # that one counts the app's files too (an app-only push plans it, and keeps the bitstream key)
     changed)
       [ -f "$HANDOFF/plan.json" ] || die "no plan.json from the dispatcher"
