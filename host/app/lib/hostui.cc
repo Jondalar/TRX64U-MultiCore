@@ -1469,7 +1469,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -2037,7 +2037,7 @@ static void cm_update(void)
 {
     set_hidden(cm_root, nv.cm_mode == CMM_OFF);
     if (nv.cm_mode == CMM_OFF) {
-        set_foot(foot_label, hc_foot(HCF_SET));
+        set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: while the question of Power cycle / Power off stands the bar says its keys
         return;
     }
     hc_cm_clamp_top();
@@ -2189,14 +2189,15 @@ static void pm_update(void)
 static void build_settings(void)
 {
     lv_obj_t *p = bview(V_SET);
-    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to twelve rows (T163 S4: FTP service, T265 P4: Analogue out, Direct boot off adds two); the pitch below shrinks to what the canvas holds
+    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to fourteen rows (T163 S4: FTP service, T265 P4: Analogue out, T305: Power cycle and Power off); the pitch below shrinks to what the canvas holds
     int nw = 290, vx = 330;
     {                                               // S9 (R1, R2): all SET_SLOTS rows and the info area (four lines, the longest text at 480p; the note takes its place) fit the page; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         if (SET_SLOTS * pitch > avail) {
+            const int lh = lv_font_get_line_height(F_TEXT);
             pitch = avail / SET_SLOTS;
-            pitch = pitch < 20 ? 20 : pitch;            // not below the row text; a canvas this small is not a mode the host has
-            sh = pitch - 3;
+            pitch = pitch < lh + 1 ? lh + 1 : pitch;    // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
+            sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): at 480p (fourteen rows, pitch 19, T305) the gap gives
         }
     }
     if (COMPACT) {                                  // the label column is the width of the longest label (measured, as the File Browser's keys), the value takes the rest
@@ -2214,13 +2215,17 @@ static void build_settings(void)
         txt(p, CX0, COMPACT ? 8 : 14, page_title("settings"), F_TITLE, C_INK);
         sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
     }
-    int ty = (sh - lv_font_get_line_height(F_TEXT)) / 2;
+    // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
+    // where the inner height is below the line (480p, fourteen rows, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
+    // as before (720p, 1080p unchanged).
+    const int lh = lv_font_get_line_height(F_TEXT);
+    int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
             s_box[i] = box(p, CX0, y0 + i * pitch, CW, sh, C_PANEL, 1, C_LINE);
+            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);           // first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
             s_name[i] = fit1(txt(s_box[i], 14, ty, "", F_TEXT, C_INK, nw), nw);
             s_val[i] = fit1(txt(s_box[i], vx, ty, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
-            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);
         }
     }
     BSTEP {
@@ -3970,6 +3975,7 @@ static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
+static bool ue_power(void *, bool off, const char **why) { return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
 
 // T271 D2, D8, D16: the question before a start with a patch. True: go on (no question due, or yes). Y remembers the pair (patch, module version); N remembers nothing.
 static bool confirm_patch_esp(const char *file)
@@ -5246,6 +5252,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
+    env.power = ue_power;
     return env;
 }
 
@@ -6239,6 +6246,28 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     lv_area_t a;
     lv_obj_get_coords(o, &a);
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
+    return true;
+}
+// T305 (third review): row i's name label (which 0) or value label (1) against its box, for the render bench: the label's rectangle (lab: x1, y1, x2, y2), the
+// box's (bx), the box's border width, and whether the label is drawn over every bar of the row's selection frame (a later child of the box); false when the
+// row is hidden.
+bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks)
+{
+    int x1, y1, x2, y2;
+    if (i < 0 || i >= SET_SLOTS || !hostui_test_set_geo(i, &x1, &y1, &x2, &y2)) {
+        return false;
+    }
+    lv_obj_t *l = which ? s_val[i] : s_name[i];
+    lv_obj_update_layout(l);
+    lv_area_t a;
+    lv_obj_get_coords(l, &a);
+    lab[0] = a.x1; lab[1] = a.y1; lab[2] = a.x2; lab[3] = a.y2;
+    bx[0] = x1; bx[1] = y1; bx[2] = x2; bx[3] = y2;
+    *bw = lv_obj_get_style_border_width(s_box[i], LV_PART_MAIN);
+    *over_marks = true;
+    for (int m = 0; m < 4; m++) {
+        *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_mk[i][m]);
+    }
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help) : which == -2 ? lv_label_get_text(s_note) : ""; }

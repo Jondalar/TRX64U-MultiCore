@@ -131,6 +131,7 @@ public:
     void say_when_open(const char *s, bool bad);                   // say() now when the menu is open, else open() shows it after its moves
     bool take_prompt();                                            // T228 R21: an operation asked something (CoreCtx::want_prompt): the text prompt or the pick list is up; true: it is
     bool take_screen();                                            // T228 R1: the screen an operation asked for (CoreCtx::want_screen, menu.screen) is shown; true: moved
+    bool take_ask();                                               // T305 S3: the row a hotkey asked about (CoreCtx::want_ask) is selected and asks, as RETURN on it does; true: asked
     bool screen_way(const char *layout, char *out, int n) const;   // T228 R1: how the screen of that layout is opened (the keys help); false: none here
     void app_start();                                             // runs the open tab's `enter` operation (an application's screens)
     // The controller's own clock ran an action that closes the menu (a Run after a fetch, pend_tick; a job whose task has closes_menu, tick, T143 D10): the loop closes the menu as it does for a key's R_CLOSE; an application's session
@@ -444,6 +445,9 @@ private:
     bool learn_poll();                                             // one look at the physical keys while learn_ is up; true: the screen changed
     const MenuFlow *flow_q_;                                     // the question of a module's flow is up (confirm_q_ holds it)
     const MenuNode *confirm_node_;
+    const char *confirm_wait_ = 0;                                 // T305 (third review): the fixed entry's `wait` line for the question that is up (run_fixed), null for any other question
+    MenuNode wait_node_ = {};                                      // ... a copy of its node after RETURN (run_fixed's node is reused by the next question): it runs at the
+    bool wait_on_ = false;                                         // next quiet pass (pump), after the loop drew the line; leave() drops it
     bool remote_q_ = false;                                        // T192.1: a remote request's confirmation is up (confirm_q_ holds it)
     int remote_ans_ = -1;
     void item_ident(const MenuEntry &e, Item *it) const;

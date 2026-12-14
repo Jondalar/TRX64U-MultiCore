@@ -151,6 +151,8 @@ void dest_refresh(MenuCtl *m)
     add("machine.restart", "Restart the core?");
     add("machine.cold_reset", "Reset the machine (cold)?");
     add("machine.warm_reset", "Reset the machine (warm)?");
+    add("board.power_cycle", "Power cycle?");                     // T305 D2: the questions of the F8 rows (menutree.cc)
+    add("board.power_off", "Power off?");
     const MenuTree &t = m->tree();
     for (int i = 0; i < t.nnodes; i++) {
         char q[96];
