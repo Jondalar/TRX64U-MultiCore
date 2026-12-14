@@ -481,16 +481,17 @@ jobs:
 
   # T303 D5, D7: the run that published sdk-<version> opens two pull requests: sdk.pin into integration (written by tools/sdk_pin.py), and the sync with the new sdk.pin into
   # trx64-mc/core-example (ci/sdk_pin_prs.py). A target without a credential is skipped with a warning (the release stays); the job has no stop step: a pull request that failed
-  # is red here and in the summary, the published release and the run's package stay. The example's pull request is opened with the App trx64-mc-publisher (T303 D9; REGISTRY_APP_ID, REGISTRY_APP_KEY), the one into integration with PIN_PR_TOKEN or the run's token; no environment.
+  # is red here and in the summary, the published release and the run's package stay. The example's pull request is opened with the App trx64-mc-publisher (T303 D9; REGISTRY_APP_ID, REGISTRY_APP_KEY), the one into integration with the run's token, and the pipeline is dispatched on its branch (a pull request of the run's token starts no run); no environment.
   sdk-pin-prs:
     name: SDK pin pull requests (T303)
     needs: [dispatch, sdk-release]
     if: ${{ !cancelled() && needs.sdk-release.result == 'success' && needs.sdk-release.outputs.published == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:     # the run's own token is the fallback of the pull request into this repository (ci/sdk_pin_prs.py)
+    permissions:     # the run's own token pushes the pin branch, opens the pull request into this repository and dispatches the pipeline on it (ci/sdk_pin_prs.py)
       contents: write
       pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
@@ -498,7 +499,6 @@ jobs:
           persist-credentials: false
       - name: Pull requests
         env:
-          PIN_PR_TOKEN: ${{ secrets.PIN_PR_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           REGISTRY_APP_ID: ${{ vars.REGISTRY_APP_ID }}
           REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}

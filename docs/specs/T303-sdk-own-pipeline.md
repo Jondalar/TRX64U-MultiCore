@@ -91,7 +91,7 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
   download `sdk-pinned` as `handoff/sdk`, and accept a skipped SDK lane; a core lane also takes the artifact `sdk` as `handoff/sdk-run` when the SDK lane ran (for the link
   map of `ci/lane.sh core compare`; without it that comparison is skipped and says so). `sdk-release`: main only, only when `dispatch.outputs.sdk_release`. New job `sdk-pin-prs`.
   The package job still takes the SDK lane's `sdk` and `shared-app` (the package ships this run's SDK).
-- `ci/sdk_pin_prs.py` (new): the two pull requests. Example: App token (D9), branch `sync/<release>`, one commit of `sync_from_multicore.py <sha> --multicore` and the example's
+- `ci/sdk_pin_prs.py` (new): the two pull requests (the one into this repository is followed by a `workflow_dispatch` of the pipeline on its branch). Example: App token (D9), branch `sync/<release>`, one commit of `sync_from_multicore.py <sha> --multicore` and the example's
   `sdk_pin.py <release>`, pull request into its `main`. This repository: branch `sdk-pin/<release>` from integration, `tools/sdk_pin.py <release>`, refused if more than `sdk.pin` moved.
 - `tools/check_workflows.py`: `sdk-release` main only (selftest updated). `ci/lint.sh`: the two test lines below. `ci/lane.sh`, `ci/lib.sh`, `ci/dispatch.py`: comments.
 
@@ -110,8 +110,10 @@ Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T3
 
 ### 5.4 Open points
 
-- The pull request into integration needs a credential that can open pull requests here. The App is not installed on this repository, `BUILDS_TOKEN` writes the builds
-  repository only, and the run's `GITHUB_TOKEN` cannot (the setting is off; its pull request would start no run either). The step uses `PIN_PR_TOKEN` (a token with contents and
-  pull-requests write on this repository) and falls back to the run's token; with neither working it fails red in `sdk-pin-prs` (the release stays). Alex sets `PIN_PR_TOKEN`.
+- The pull request into integration: the repository setting "Allow GitHub Actions to create and approve pull requests" was turned on 2026-12-14 by the coordinator, with Alex's
+  standing go for repository settings ("DU darfst das eintragen", translated: "YOU may enter it"). The step opens it with the run's own token (job permissions contents, pull-requests
+  and actions write). A pull request of that token starts no run, so the step then dispatches `pipeline.yml` on `sdk-pin/<release>` (`workflow_dispatch`, no inputs: `extra` defaults
+  to none); that run is S4's proof. Whether the API dispatch finds the workflow on the branch is seen only at the first real run.
+- The installation of the App `trx64-mc-publisher` on `trx64-mc/core-example` was done on 2026-12-14 (D9), so S5 needs no further step.
 - A core lane compares its copy of a shared library with the shared app's link map only when the SDK lane ran in that run (see 5.2).
 - `sdk-pin-prs` has no "first red job ends the run" step: a failed pull request does not cancel the package or the pre-release.

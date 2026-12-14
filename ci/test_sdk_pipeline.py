@@ -201,8 +201,8 @@ SHA = "c" * 40
 
 class Prs(unittest.TestCase):
     def test_credentials(self):
-        self.assertEqual(PR.credential("self", {"PIN_PR_TOKEN": "p", "GITHUB_TOKEN": "g"}), ("p", "PIN_PR_TOKEN"))
-        self.assertEqual(PR.credential("self", {"GITHUB_TOKEN": "g"}), ("g", "GITHUB_TOKEN"))
+        self.assertEqual(PR.credential("self", {"GITHUB_TOKEN": "g"})[0], "g")
+        self.assertIsNone(PR.credential("self", {})[0])
         self.assertIsNone(PR.credential("self", {"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k"})[0])    # the App is not installed on this repository
         tok, why = PR.credential("example", {"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k", "GITHUB_TOKEN": "g"}, mint=lambda i, k, repo: "app-token-for-" + repo)
         self.assertEqual(tok, "app-token-for-trx64-mc/core-example")
@@ -261,16 +261,18 @@ class Prs(unittest.TestCase):
 
     def test_self_pull_request_changes_only_the_pin(self):
         bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "other.txt": "x\n"}, "integration")
-        opened = []
-        with mock.patch.object(PR, "open_pr", lambda *a, **k: opened.append(a) or {"html_url": "https://example/pr/1"}), contextlib.redirect_stdout(io.StringIO()):
-            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"PIN_PR_TOKEN": "t"}, urls={"self": bare})
+        opened, calls = [], []
+        with mock.patch.object(PR, "open_pr", lambda *a, **k: opened.append(a) or {"html_url": "https://example/pr/1"}), \
+                mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(io.StringIO()):
+            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
         self.assertEqual(rc, 0)
+        self.assertEqual(calls, [("POST", "https://api.github.com/repos/%s/actions/workflows/pipeline.yml/dispatches" % PR.SELF, "t", {"ref": "sdk-pin/sdk-0.6.4"})])
         repo, token, head, base, title, body = opened[0][0], opened[0][1], opened[0][2], opened[0][3], opened[0][4], opened[0][5]
         self.assertEqual((repo, head, base), (PR.SELF, "sdk-pin/sdk-0.6.4", "integration"))
         self.assertEqual(title, "sdk.pin: sdk-0.6.4")
         files = subprocess.run(["git", "diff", "--name-only", "integration", "sdk-pin/sdk-0.6.4"], cwd=bare, capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(files, ["sdk.pin"])
-        print("PASS T303 S4: the pull request into integration (branch sdk-pin/<release>) holds sdk.pin and nothing else")
+        print("PASS T303 S4: the pull request into integration (branch sdk-pin/<release>) holds sdk.pin and nothing else, and the pipeline is dispatched on that branch")
 
     def test_example_pull_request_syncs_and_pins(self):
         stub_sync = 'import sys\nopen("synced.txt", "w").write(" ".join(sys.argv[1:]))\n'

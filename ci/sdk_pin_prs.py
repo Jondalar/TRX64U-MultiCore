@@ -10,9 +10,9 @@
 The credentials (T303 D9, Alex 2026-12-14: "App auch auf core-example"):
     example  an installation token of the organization's GitHub App trx64-mc-publisher (REGISTRY_APP_ID, REGISTRY_APP_KEY) for trx64-mc/core-example alone, contents and
              pull-requests write, minted as the registry's tools/publish_entry.py does (app_jwt, app_token). A pull request opened by an App starts the example's pipeline.
-    self     PIN_PR_TOKEN (a token with contents and pull-requests write on this repository), else the run's own GITHUB_TOKEN. The App is not installed here, BUILDS_TOKEN
-             writes the builds repository only, and this repository's setting "Actions may create pull requests" is off, so the run's token is refused until Alex sets
-             PIN_PR_TOKEN or the setting; a pull request or a branch made with the run's token starts no pipeline run either.
+    self     the run's own GITHUB_TOKEN (the repository setting "Allow GitHub Actions to create and approve pull requests" is on, 2026-12-14; the job has contents, pull-requests and
+             actions write). A pull request made with it starts no run, so the pipeline is started on the branch by workflow_dispatch (no inputs, their defaults): that run
+             builds our cores and the host app against the new pin.
 A target without a credential is skipped with a warning (and a line in the run's summary); a pull request GitHub refuses is an error: the release is published either way, the pull
 request is opened by hand (tools/sdk_pin.py <release>).
 A pull request that already exists for the branch is left alone. Exit 1 only when a target that had a credential failed.
@@ -93,10 +93,8 @@ def app_token(app_id, pem, repo, api=API):
 def credential(target, env, mint=app_token):
     """(token, where it came from) for the target, or (None, why not)"""
     if target == "self":
-        for k in ("PIN_PR_TOKEN", "GITHUB_TOKEN"):
-            if env.get(k):
-                return env[k], k
-        return None, "no PIN_PR_TOKEN and no run token"
+        t = env.get("GITHUB_TOKEN", "")
+        return (t, "the run's GITHUB_TOKEN") if t else (None, "no run token")
     if env.get("REGISTRY_APP_ID") and env.get("REGISTRY_APP_KEY"):
         try:
             return mint(env["REGISTRY_APP_ID"], env["REGISTRY_APP_KEY"], EXAMPLE), "the App trx64-mc-publisher (REGISTRY_APP_ID, REGISTRY_APP_KEY)"
@@ -155,6 +153,11 @@ def open_pr(repo, token, head, base, title, body, api=API):
     return call("POST", "%s/repos/%s/pulls" % (api, repo), token, {"title": title, "head": head, "base": base, "body": body})
 
 
+def dispatch_pipeline(repo, token, branch, api=API):
+    """A pull request made with GITHUB_TOKEN starts no run; a workflow_dispatch made with it does. pipeline.yml's one input (extra) has a default: none are passed."""
+    call("POST", "%s/repos/%s/actions/workflows/pipeline.yml/dispatches" % (api, repo), token, {"ref": branch})
+
+
 def make_branch(target, release, sha, token, checkout, url, api=API):
     repo, base = (SELF, "integration") if target == "self" else (EXAMPLE, "main")
     branch = branch_of(target, release)
@@ -204,6 +207,9 @@ def main(argv=None, env=None, urls=None, mint=app_token, api=API):
                 print("%s: nothing to move, the pin is already %s" % (target, args.release))
                 continue
             made = open_pr(pr[0], token, pr[2], pr[1], pr[3], pr[4], api)
+            if made and target == "self":
+                dispatch_pipeline(pr[0], token, pr[2], api)
+                print("self: the pipeline is started on %s (workflow_dispatch)" % pr[2])
             print("%s: %s (credential: %s)" % (target, ("pull request " + made["html_url"]) if made else "a pull request for %s is open already" % pr[2], why))
         except PrError as e:
             print("::error::sdk pin pull request for %s failed: %s" % (repo, e))
