@@ -15,7 +15,7 @@
 # The stage is the bundle and the zip; its SHA256SUMS is the bundle's with a line for the zip added (the one inside the zip cannot name the zip).
 # T279 D6: the bundle of a v* tag (id x.y.z) also carries the routed host checkpoint, trx64host_<x.y.z>_static_routed.dcp (ci/host_dcp.py: the builder's
 # dcp-host-<H> of the package's host, checked against the static_sha of bit-host-<H>), beside the zip and with its own line, not in the zip; without it the
-# tag's pre-release stops (the release must carry it); registry-entry.json (T239.4.5 D1) rides along the same way. A DFX core built outside routes against it (docs/dev/core-guide.md, "Building a DFX core outside this repository").
+# tag's pre-release stops (the release must carry it). A DFX core built outside routes against it (docs/dev/core-guide.md, "Building a DFX core outside this repository").
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
@@ -62,20 +62,22 @@ if [ "${#rel[@]}" -gt 0 ]; then
   python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$stage/$dcp" || die "private content in $dcp"
   extra+=("$dcp")
 fi
-# T239.4.5 D1: registry-entry.json, the registry entries of the bundle's .cor and .txu files (ci/registry_entry.py; the .cor of TRX64-Ultimate get none); it rides along beside the zip
-# with a line of its own, not in the zip. The job registry of a v* tag opens the pull requests from it. On a v* tag a failure stops the pre-release; on any other ref the pre-release goes without the file.
-rtag="$(branch_slug)-$(git -C "$ROOT" rev-parse --short=8 HEAD)"
-if rlog="$(python3 -I "$CI_CODE/ci/registry_entry.py" write "$stage" --tag "$rtag" --out "$stage/registry-entry.json" 2>&1 \
-   && python3 -I "$CI_CODE/ci/registry_entry.py" check "$stage/registry-entry.json" "$stage" 2>&1)"; then
-  echo "$rlog"
-  extra+=(registry-entry.json)
-else
-  rm -f "$stage/registry-entry.json"
-  echo "$rlog"
-  [ "${#rel[@]}" -eq 0 ] || die "no registry entries for the release (T239.4.5)"
-  echo "::warning::prerelease: no registry-entry.json for $rtag, the pre-release goes without it: $(printf '%s' "$rlog" | tail -n 1)"
+# T239.4.5 D13: the job registry of a v* tag calls the registry's workflow publish-entry.yml with this pre-release's tag (<ref>-<sha8>, the tag publish_release.py
+# gives it) and the ids whose core.toml says experimental = false (their entries are "maintained", every other core's "experimental").
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "tag=$(branch_slug)-$(git -C "$ROOT" rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
+  python3 -I - "$CI_CODE" >> "$GITHUB_OUTPUT" <<'PY' || die "the maintained cores could not be read"
+import glob, os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
+import descrec  # toml_loads: tomllib where there is one, else its subset reader (the container has Python 3.10)
+ids = []
+for p in sorted(glob.glob(os.path.join(sys.argv[1], "cores", "*", "core.toml"))):
+    d = descrec.toml_loads(open(p, encoding="utf-8").read())
+    if d.get("experimental", True) is False:
+        ids.append(d.get("id") or os.path.basename(os.path.dirname(p)))
+print("maintained=" + " ".join(ids))
+PY
 fi
-[ -z "${GITHUB_OUTPUT:-}" ] || echo "tag=$rtag" >> "$GITHUB_OUTPUT"
 (cd "$stage" && sha256sum -- "${extra[@]}" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
 echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and trx64mc-$id.zip), every check passed"
 [ -z "${PRERELEASE_NO_PUBLISH:-}" ] || { echo "prerelease: PRERELEASE_NO_PUBLISH set, nothing published"; exit 0; }

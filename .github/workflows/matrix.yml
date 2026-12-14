@@ -1347,6 +1347,7 @@ jobs:
     name: Pre-release
     outputs:
       tag: ${{ steps.pre.outputs.tag }}     # the pre-release's tag <ref>-<sha8>, written by ci/prerelease.sh (T239.4.5)
+      maintained: ${{ steps.pre.outputs.maintained }}     # core ids with experimental = false (T239.4.5 D13)
     needs: [dispatch, package, update, promote, emu, host-emu, ovtest-emu]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1402,40 +1403,31 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # T239.4.5 D2, D11: a v* tag offers the entries of its pre-release (registry-entry.json, made by the job prerelease) to the registry by pull requests that the organization's
-  # GitHub App opens (ci/registry_publish.py; variable REGISTRY_APP_ID, secret REGISTRY_APP_KEY). The core entries are signed with REGISTRY_SSH_KEY when it is set (the registry merges
-  # those by itself, T239.4 D13); the host entry never is. Without the app (or a REGISTRY_TOKEN) nothing is opened, without REGISTRY_SSH_KEY the pull requests are unsigned. No
-  # environment: the secrets are the repository's (T239.4.5 D9), the job runs for a tag only.
+  # T239.4.5 D13: a v* tag hands its pre-release to the registry's one publish workflow (trx64-mc/registry publish-entry.yml, pinned to a commit: the workflow
+  # checks out its own code at that commit). It reads the release in the builds repository, derives the entries from the .cor and .txu files, signs the core
+  # entries with REGISTRY_SSH_KEY (the host entry never) and opens the pull requests as the organization's GitHub App (variable REGISTRY_APP_ID, secret
+  # REGISTRY_APP_KEY, T239.4.5 D11). trx64u and trx64uk are TRX64-Ultimate's: their own repositories publish them. The secrets go by name: `secrets: inherit`
+  # does not reach a workflow of another owner. The job runs for a v* tag only.
   registry:
     name: Registry entries (pull requests)
     needs: [prerelease]
     if: ${{ !cancelled() && needs.prerelease.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-latest     # no container: the build image has neither OpenSSH (ssh-keygen) nor Python 3.11; the runner has both and the scripts are stdlib only
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: The pull requests (ci/registry_publish.py)
-        env:
-          GH_TOKEN: ${{ github.token }}      # reads the builds repository's release: works because that repository and its assets are public
-          REGISTRY_APP_ID: ${{ vars.REGISTRY_APP_ID }}
-          REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
-          RELEASE_TAG: ${{ needs.prerelease.outputs.tag }}
-        run: |
-          set -eu
-          [ -n "$RELEASE_TAG" ] || { echo "the job prerelease gave no tag"; exit 1; }
-          python3 -I ci/registry_publish.py "$RELEASE_TAG"
-      - name: The files when no pull request was opened (no app, no REGISTRY_TOKEN)
-        if: ${{ hashFiles('registry-out/**') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with:
-          name: registry-out
-          path: registry-out
-          retention-days: 30
+    permissions:
+      contents: read
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@0123456789abcdef0123456789abcdef01234567
+    with:
+      release: ${{ needs.prerelease.outputs.tag }}
+      release-repository: Jondalar/trx64mc-builds
+      project: Jondalar/TRX64U-MultiCore
+      maintainer: Jondalar
+      skip: trx64u trx64uk
+      maintained: ${{ needs.prerelease.outputs.maintained }}
+      host-id: host-multicore
+      host-name: TRX64U MultiCore host
+      app-id: ${{ vars.REGISTRY_APP_ID }}
+    secrets:
+      REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}
+      REGISTRY_SSH_KEY: ${{ secrets.REGISTRY_SSH_KEY }}
 
   stop-approve:
     # T239.5 D25: approve waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
