@@ -807,6 +807,10 @@ panel and backdrop stay for the panel pages.
   - **D20 (Alex, 2026-12-14, asked which card the core-folder step browses, now an empty `/SD/cores` while the core is on USB0): "The medium with the
     core".** The step opens `cores/` on the first medium that holds a core (SD, then USB); with no core anywhere it shows the text only (S14). Inside the
     whole run one counter: the run's ("Setup 3/6"), not the tour's step count beside it.
+  - **D21 (Alex, 2026-12-14, asked whether the page behind a wizard panel is dimmed, as the config overlay's 72 % dimmer does): "Kein Dimmer (wie
+    gebaut)"** (translated: "No dimmer, as built"). The menu behind the panel stays at full brightness.
+  - **D22 (Alex, 2026-12-14, asked whether the rail item of the view below loses its highlight while a wizard page is up): "So lassen"** (translated:
+    "Leave it"). The rail keeps the highlight of the view below.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
