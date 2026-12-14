@@ -1,6 +1,6 @@
 # T303 — The SDK is released by a pipeline of its own, decoupled from the release of the board package
 
-**Status:** PROPOSED (2026-12-13, Alex). Design open; to be asked one question at a time.
+**Status:** PROPOSED (2026-12-13, Alex). D1-D4 decided; the rest of the design is asked one question at a time.
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/matrix.yml` jobs "SDK (A)" and "SDK release (T261)", `ci/dispatch.py`, the SDK lane), the builds repository's
 SDK pre-releases; the example repository's pin (T279.1 D19).
 **Issue:** [#342](https://github.com/Jondalar/TRX64U-MultiCore/issues/342) (0.3.3)
@@ -33,6 +33,9 @@ To be written with Alex (the trigger, the version rule, who consumes which relea
 - **D3 (Alex, 2026-12-13, translated: "How can it, as a release artefact of its own, not be on main?", then "Yes"):** the SDK is released from `main`. A push
   to `main` whose `app/sdkpkg/SDK_VERSION` has no release yet publishes `sdk-<version>`; no `v*` tag and no package release is needed. The change reaches
   `main` as everything does, by a merge from `integration`.
+- **D4 (Alex, 2026-12-14):** our own cores build against a published SDK release, as outside cores do, not against the SDK that the SDK lane builds in the
+  same run (today `ci/dispatch.py:255-299`: the core and host lanes link the SDK lane's build). Asked with the cost: every SDK change reaches our cores only
+  after its release on `main`. Answer: "against an SDK release".
 
 ## §4 Out
 
