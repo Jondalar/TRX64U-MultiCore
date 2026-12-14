@@ -2,7 +2,8 @@
 
   gh = FakeGH(repo="o/builds"); gh.start(); ... gh.base ... gh.stop()
   gh.add_release(tag, {name: bytes}, draft=False)   a release with its assets (digest = SHA-256 of the bytes unless digests={name: hex} says otherwise)
-  gh.releases                                       {tag: record}; gh.log: list of (method, path); gh.fail_uploads: answer that many uploads with 502 first
+  gh.releases                                       {tag: record}; gh.log: list of (method, path); gh.fail_uploads: answer that many uploads with 502 first;
+  gh.fail_downloads: answer that many asset downloads with 504 first
   gh.corrupt_upload: the digest the API reports for the next uploaded asset is wrong
 """
 import hashlib
@@ -21,6 +22,7 @@ class FakeGH:
         self.log = []
         self.auth = []
         self.fail_uploads = 0
+        self.fail_downloads = 0
         self.corrupt_upload = False
         self.default_branch = "main"
         gh = self
@@ -46,6 +48,9 @@ class FakeGH:
                 base = "/repos/%s" % gh.repo
                 m = re.match(r"^/dl/(\d+)/(.+)$", path)
                 if m and method == "GET":
+                    if gh.fail_downloads > 0:
+                        gh.fail_downloads -= 1
+                        return self._send(504, {})
                     r = gh.by_id(int(m.group(1)))
                     if r and m.group(2) in r["files"]:
                         return self._send(200, raw=r["files"][m.group(2)])
