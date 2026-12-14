@@ -798,6 +798,8 @@ panel and backdrop stay for the panel pages.
     for the whole wizard.
   - **D18 (Alex, 2026-12-14, asked what the update flow's Done page says, now "Nothing changed."): "List the update's changes".** The Done page of the
     update flow lists what this update changed on the machine (the items its "What is new" page names), then what the person changed in this run, if anything.
+  - **D19 (Alex, 2026-12-14, asked where a tour started from F8 > Setup ends): "On the page it showed".** S27 stays: the person stays on the real page
+    the tour explained (the review's finding 4 is answered, not changed).
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
