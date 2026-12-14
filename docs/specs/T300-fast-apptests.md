@@ -354,3 +354,7 @@ Line numbers are those of this commit.
    result keeps none"; it now says a run that takes the result and runs no apptests job keeps none (one that runs it uploads its own, §5.7 item 1).
 - `python3 -I ci/test_dispatch_green.py`: 12 tests OK; `python3 -I ci/test_orchestrate.py`: `test_orchestrate: ok`; `python3 ci/orchestrate.py check` and
   `python3 -I tools/check_workflows.py` ok; both workflow files parse. Open: the CI lines of §5.4 item 4.
+- **S1, a first CI reading (coordinator, 2026-12-14):** branch run 49351561771 (`t299-ux`, after the merge), job Apptests (783 s): `apptests cache: 3404
+  files from integration run 49303568998 (5676aac8, ...), 0 already here`; `units (dyn)` lines `from the cache` 2, 0, 45, 32, 1, 0 (the two suites with 0 ran
+  their single unit, which reads `coreapp/src/tour.*` that the branch changed). The restore works; S1 asks for a branch that changes only host code, which
+  `t299-ux` is not (it changed the shared tour reader), so S1 stays open for the next host-only branch run.
