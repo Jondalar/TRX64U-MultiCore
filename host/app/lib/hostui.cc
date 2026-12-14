@@ -1954,8 +1954,7 @@ static const HcCmEnv &cm_env_ref(void)
     return env;
 }
 
-// T294: the setup wizard - an opaque backdrop over the page (not the key bar, which shows the wizard's keys; D17: nothing of the page shows through) and one panel
-// in it: the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
+// T294: the setup wizard - one panel in the content area over the live page (T299 D17: rail and header show behind it; not the key bar, which shows the wizard's keys): the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
 // the ROM page, two columns), two foot lines and the note. Built in build_start (A_START) before the picture question's card, so the question lies over it. Every page
 // change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
 #define WZ_RP (COMPACT ? 22 : 26)
@@ -3077,13 +3076,13 @@ static void build_start(void)
         cf_text = txt(cf_root, 20, 60, "", F_TEXT, C_INK, w - 40);
         cf_hint = txt(cf_root, 20, 160, "RETURN starts    any other key cancels", F_SMALL, C_MUTED, w - 40);
     }
-    wz_w = SW - 40 < 780 ? SW - 40 : 780;
-    wz_h = SH - FOOT_H - 20;
+    wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;       // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
+    wz_h = SH - TOP_H - FOOT_H - 12;
     BSTEP {
-        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the backdrop is the page's root: one TrxPage shows both
-        lv_obj_set_style_bg_opa(wz_root, LV_OPA_COVER, 0);
+        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // transparent (as co_root): the live view under it is the backdrop, no dimmer
+        lv_obj_set_style_bg_opa(wz_root, LV_OPA_TRANSP, 0);
         trx_page_hide(wz_root);
-        wz_panel = box(wz_root, (SW - wz_w) / 2, 10, wz_w, wz_h, C_PANEL, 3, C_HOST);
+        wz_panel = box(wz_root, NAV_W + (SW - NAV_W - wz_w) / 2, TOP_H + 6, wz_w, wz_h, C_PANEL, 2, C_OK);   // the coach panel's look: 2 px frame in the mark's colour
         wz_title = fit1(txt(wz_panel, 20, 10, "", F_TITLE, C_INK, wz_w - 40), wz_w - 40);
         wz_text = txt(wz_panel, 20, 48, "", COMPACT ? F_SMALL : F_TEXT, C_INK, wz_w - 40);       // the step's lines; a line longer than the panel wraps
         wz_pos = txt(wz_panel, wz_w - 20 - 140, 48 + (COMPACT ? 0 : 2), "", F_SMALL, C_MUTED, 140);   // D15: "1-11 of 17", right-aligned on the text's first line
@@ -3187,6 +3186,13 @@ static void wz_fill(HcWizView *v)
     int rows = (wz_h - 100 - top) / WZ_RP;
     rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
     hc_wiz_view(v, rows, wz_foot_chars());
+    if (!v->foot1[0] && !v->foot2[0] && !v->note[0] && !v->counted) {   // a page without foot lines keeps no room for them (D17: the panel lies in the content area, 480p is short)
+        const int more = (wz_h - 16 - top) / WZ_RP;
+        if (more > rows) {
+            rows = more > HC_WIZ_ROWS ? HC_WIZ_ROWS : more;
+            hc_wiz_view(v, rows, wz_foot_chars());
+        }
+    }
     bool pics = false;
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
@@ -3240,7 +3246,7 @@ static void wz_fill(HcWizView *v)
         lv_obj_set_y(wz_foot2, ph - 54);
         lv_obj_set_y(wz_note, ph - 30);
     }
-    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar under the dimmer
+    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar
 }
 
 // ---- T299 P6, P11: the coach page and the anchor resolver -------------------------------------------------------------------------------------------------
@@ -3464,6 +3470,13 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             return true;
         }
         for (int i = 0; i < n; i++) {
+            if (!strcmp(name, "$cells")) {                     // the first line that has cells (a core's), not the section heading above it
+                if (i < 24 && co_cmi[i] >= 0 && lv_label_get_text(cm_cell[co_cmi[i]][0])[0]) {
+                    *out = rows[i];
+                    return true;
+                }
+                continue;
+            }
             bool miss = strstr(names[i], "missing") != 0;
             for (int k = 0; !miss && i < 24 && co_cmi[i] >= 0 && k < 3; k++) {
                 miss = strstr(lv_label_get_text(cm_cell[co_cmi[i]][k]), "missing") != 0;    // the line's last cell names what it misses
