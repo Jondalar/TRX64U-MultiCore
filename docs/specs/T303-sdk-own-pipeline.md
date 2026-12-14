@@ -49,6 +49,7 @@ from the general release."
   unreleased SDK.
 - **D7 (Alex, 2026-12-14, "yes, there too"):** the same run on `main` also opens the pull request in TRX64U-MC-CoreExample that moves its `sdk.pin`
   together with the sync from the same commit (T279.1 D19's pull request, now opened by the run instead of by hand); the example's pipeline tests it, Alex merges.
+- **D8 (Alex, 2026-12-14, asked whether T303 and T239.4.5 still go into 0.3.3: "Both into 0.3.3"):** 0.3.3 waits until this spec is built and proven.
 
 ## §4 Out
 
