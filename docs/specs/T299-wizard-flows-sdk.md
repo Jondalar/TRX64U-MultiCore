@@ -919,6 +919,9 @@ panel and backdrop stay for the panel pages.
     `tests/hostapp/cfgstub/gitinfo.h` gives the test its version). Lines: `T299 D15.1 [Setup] Version: new file not an update; no Version, other version, other
     build stamp: update once; same version: nothing; update mark kept` and `T294 D9 / T299 D15.1 [Setup]: host.cfg of 0.3.1 (no [Setup]): the update flow is
     due, the version stored`. Manual 3.2.4 and 9.3.7 say it. Not run on the board; the menu simulator has no host.cfg with a version to set, so no picture.
+    The branch run 49403327484 was red in the host emulator flows (T221, T198, T223, T211): `tests/hostapp/emu_host.sh` `installed_flash` wrote
+    `[Setup] Wizard=none` without `Version`, so D15.1 played the update flow and it took the flows' keys. `installed_flash` now writes
+    `Version=<ci/version.sh hostapp>`, the string the script stamps into `hostapp_emu.elf` (coordinator, 2026-12-15).
   - Board 2026-12-14 (integration 5676aac8 package, before this branch, Alex, Board Test page): B1 (S21: the auto core set in the whole run starts
     at power-on) and B2 (S29: the C128's demo tour at its first start and again from F8 > Menu tour) PASS; the update flow (S1-S3) walked and not shown
     again at the next start, PASS; F8 > Setup and the ROMs tour PASS (function only). Found there: (a) after RETURN on "Setup 4/6 - ROMs" the host
