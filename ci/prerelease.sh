@@ -71,7 +71,7 @@ import glob, os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
 import descrec  # toml_loads: tomllib where there is one, else its subset reader (the container has Python 3.10)
 ids = []
-for p in sorted(glob.glob(os.path.join(sys.argv[1], "cores", "*", "core.toml"))):
+for p in sorted(glob.glob(os.path.join(sys.argv[1], "cores", "*", "mono", "core.toml")) + glob.glob(os.path.join(sys.argv[1], "cores", "*", "core.toml"))):   # a large core's is in mono/
     d = descrec.toml_loads(open(p, encoding="utf-8").read())
     if d.get("experimental", True) is False:
         ids.append(d.get("id") or os.path.basename(os.path.dirname(p)))
