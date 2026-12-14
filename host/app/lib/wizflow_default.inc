@@ -235,7 +235,7 @@
 "type = \"mark\"\n"
 "goto = \"set.cores_open\"\n"
 "anchor = \"row:#1\"\n"
-"text = [\"Each line is a core: the ROM files it needs and has, its saves, and after missing what it still looks for.\"]\n"
+"text = [\"Each line is a core: the ROM files it needs and has, its saves, and after missing what it still looks for. \\\"no folder yet\\\": its folder is not on the card yet.\"]\n"
 "\n"
 "[[step]]\n"
 "type = \"mark\"\n"

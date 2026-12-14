@@ -549,7 +549,7 @@ struct CoverLab {
 
 namespace {
 // The labels of one call, on the heap only while tour_place runs (T294 §3: nothing big is static; at most 160 labels, 24 bytes each). A failed allocation
-// weighs no label: the panel still keeps clear of every avoid rectangle.
+// weighs no label: the panel still keeps clear of every avoid rectangle, and cover and cover_page say -1 (not weighed).
 struct CoverLabs {
     CoverLab *v;
     int n;
@@ -830,6 +830,9 @@ static void place(const TRect &elem, bool found, const TRect &markarea, const TR
         out->size = 0;
     }
     cover_of(out->panel, L, 0x7fffffff, &out->cover, &out->cover_page);
+    if (!L.v && nlabels > 0) {
+        out->cover = out->cover_page = -1;                     // the labels could not be weighed (no memory): not "covers nothing"
+    }
     if (out->side < 0 || out->side == TOUR_SIDE_FREE) {
         return;                                                 // away from the mark: a connector would cross what lies between
     }

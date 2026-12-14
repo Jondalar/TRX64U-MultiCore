@@ -1962,8 +1962,7 @@ bool screens_render(lv_obj_t *scr, TrxShellInfo &info, const TrxRoute &route, Me
         }
         return true;
     }
-    ui_menu_forget_rows();                                        // the old rows and mine are gone with the pane
-    memset(g_robj, 0, sizeof(g_robj));
+    ui_menu_forget_rows();                                        // the old rows and mine are gone with the pane (screens_forget clears g_obj and g_robj)
     lv_obj_t *c = trx_shell(scr, info, route, m.area(), ui_shell_tab(m));
     char name[24];
     ui_name(m.layout(), name, sizeof(name));

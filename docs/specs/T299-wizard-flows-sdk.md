@@ -773,6 +773,11 @@ panel and backdrop stay for the panel pages.
     Library tabs do (`layout = "library"`, T192.3), so the path is live where trx64u builds this core app.
   - Review of the speed-up (coordinator, 2026-12-13): the labels of a call live on the heap only while `tour_place` runs (no static room of 6 KiB, T294
     §3); a failed allocation weighs no label. `CoverLab`/`CoverLabs` have internal linkage; the sort's visits are counted in a local.
+  - Review of the last three commits and the pictures (2026-12-14, PASS, 106 menusim pictures, 20,066 placements identical to 4226a313d, ASan/UBSan clean):
+    a failed allocation of the labels now reports `cover` and `cover_page` as -1 (not weighed) instead of 0; the redundant `memset(g_robj)` after
+    `ui_menu_forget_rows` is gone too (`screens_forget` clears it); the ROM tour's first step names "no folder yet"; the scratch arrays of step 2 of
+    `tour_place` (`ys`, `xs`, `lo`, `hi`, 4,256 B) and the label arrays of the two callers (2,720 B each) stay static (`.bss`, no image bytes; coordinator);
+    the time of a placement on the board (up to 577,208 label visits on a random page, 34,498 on the recorded ones) is measured in B1.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as

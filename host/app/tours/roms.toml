@@ -8,7 +8,7 @@ title = "ROMs"
 type = "mark"
 goto = "set.cores_open"
 anchor = "row:#1"
-text = ["Each line is a core: the ROM files it needs and has, its saves, and after missing what it still looks for."]
+text = ["Each line is a core: the ROM files it needs and has, its saves, and after missing what it still looks for. \"no folder yet\": its folder is not on the card yet."]
 
 [[step]]
 type = "mark"

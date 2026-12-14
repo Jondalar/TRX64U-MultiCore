@@ -108,7 +108,7 @@ struct TourPlace {
     TRect panel;
     TRect conn;                                     // the connector, 2 px (w 0: none)
     int side;                                       // 0 below, 1 right, 2 above, 3 left (beside the mark), TOUR_SIDE_FREE (free space, no connector), -1 centred
-    int cover;                                      // the row text it covers, in px (labels grown by TOUR_LABEL_PAD)
+    int cover;                                      // the row text it covers, in px (labels grown by TOUR_LABEL_PAD); -1: not weighed (no memory for the labels)
     int cover_page;                                 // the page lines it covers (title, subtitle, hint, info), in px
     int size;                                       // the index of the size it took (sizes[size]: its width and height)
 };
