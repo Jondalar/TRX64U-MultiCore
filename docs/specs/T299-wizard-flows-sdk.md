@@ -784,6 +784,15 @@ panel and backdrop stay for the panel pages.
     `co_first` from `g_homefirst`); the centred panel of an unmarked step reports -1 too when the labels cannot be weighed; "Menu tour" goes after
     "Bug report" where a core's own node took the place of "Keys and help"; `set.power_cycle` and `set.power_off` are on the S17 list (they stop the
     machine). Not changed: `hostui_test_set_name` names the first 10 host rows only, as on `integration`.
+  - UX review in ue2emu after the merge into `integration` (2026-12-14, ux-specialist, images of run 49303568998; pictures in the session's
+    scratchpad `emucheck/shots/`): FAIL on wording and structure, the player and the marks work. Findings: the update flow's Done page says "Nothing
+    changed." after pages that list what the update changed (`host_core_wiz.cc:820`); the ROM tour's step 1 marks the section heading, not a core row, its
+    sentence is garbled, step 2 names ROM files unclearly and cuts "+N more names" at random (`tours/roms.toml`); F8 > Setup is a box on black, not over the
+    menu, its rows "the tour by itself" say nothing (`host_core_wiz.cc:833`, `:845`); a tour ends on the page it showed (S27); the core-folder step browses
+    an empty `/SD/cores` while the core is on USB0, and shows two counters ("3/6", "2/4"); the update flow's page 2 hedges ("may need a ROM file"); the
+    centred panel of an unmarked core-tour step covers live rows; the mark at `row:#2` clips the heading by a pixel.
+  - Alex, 2026-12-14 (asked whether the package goes on the board now with T299 as it is, or T299 is fixed first): "Fix T299 first". The fixes are built on
+    branch `t299-ux`; the board round of T304-T307 waits for them, one package.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
