@@ -70,6 +70,9 @@ The row at video y~400 carries a dash in almost every frame.
   programmed"):** S1 comes first. What counts as fixed is decided with Alex after S1.
 - **D4 (Alex, 2026-12-14): no new capture of core 0.2.0.** The capture of 0.2.1 of 2026-12-13 is the starting measurement; what part D6 has in
   P3 only S2 can tell.
+- **D5 (Alex, 2026-12-15, translated: "I marked it in the screenshots. It is guaranteed a timing problem, either in VIC+CPU+RAM or in our DDR2
+  path"):** the cause is searched in the core's timing paths (VIC, CPU, RAM, the DDR2 path); the machine sim is brought to the board's worst case
+  until it shows the late write.
 
 ## §4 Out
 
@@ -113,3 +116,26 @@ The row at video y~400 carries a dash in almost every frame.
   - So far: the core runs the routine as S1 says, in both phases of the part; the handover's suspect (a code-fetch miss whose fill misses the next PHI2 start) does
     not occur in steady state. The dashes of the capture (rasters about 58, 101-102, 115, 143 if the picture starts at raster 54) are not reproduced; what the
     board does differently is open (S2 continues).
+- **2026-12-15, S2 (second pass): the dash rows mapped; the capture's picture is not the part S1 and the first S2 pass ran (branch `pkg034-c64scpu`).**
+  - Geometry of the capture (`2026-12-13 20-52-38.mp4`, median of 2:43-2:45): the row-to-row differences repeat with a period of exactly 4 video rows from row 170 to 694
+    (no 3.75 drift over 131 lines), so one C64 line = 4 video rows, one C64 pixel = 4 video columns. The picture is rows 170-696 (132 C64 lines) and columns 414-1592
+    (295 pixels = 37 characters: X 48-343, the 3 bug characters under the sprites); the scroller is rows 744-840 (24 lines).
+  - S4 on 500 frames from 2:43 (`tools/video_linediff.py ... 163 10 405 165 300 540 --rows 188,348,352,400,504`), bands by picture line j = (row - 170) / 4:
+    `y188-192 x415-446` (j 4-5, 7 frames), `y343-352` (j 43-45, about 30 frames), `y352-352` (112 frames), `y399-402` (j 57-58), `y498-506` / `y502-506 x447-478`
+    (j 82-84, 215 frames). Every dash starts at the picture's left edge (column 409-415, X 48) and is 1 character (`x415-446`) or 2 characters (`x447-478` = the second
+    one alone) wide: the FLI bug area reaching 1 or 2 cycles further, as P1 reads it.
+  - The median picture itself carries the dashes at j 44-45, 58 and 83 (char 3 of row 502-505 is (216,218,216) against (111,82,53) one line above): those lines are late
+    in most frames, not in a few. Row 504 per frame: state A = 1 character, B = 2 characters (frame 0: blocks 409-440 light, frame 30 and 60: 409-472); never 0.
+  - The picture is the bitmap at `$6000` of `a0.operating` ("RAYDEN 1998" in the upper 17 character rows); the scroller's text is in the same file (screen codes of
+    "FORMAT" at `$A903`, "INVENTED" `$A91D`, "VIDEO" `$A98A`, "MODIFY" `$AA94`) and in no other part. `01.smooth`, which S1 read and the first S2 pass ran, has a black
+    bitmap at `$4000` in its depacked image; its FLI covers lines 54-247 (194 lines), and the machine run shows another picture (a face, `+PIXDUMP=9` of image B).
+    S1's verdict and S2's first pass therefore say nothing about the dashes yet.
+  - `a0.operating` (entry `$2000`): IRQ vector `$FFFE = $0000` (it writes `$EE $15 $00 $4C $00 $22` to `$00-$05`: the CPU port answers the opcode fetch, `INC $0015`,
+    then `JMP $2200`), NMI `$21F8`, raster `$31`. Its FLI routine is not in the file as code at its run address: `$2127-$2136` patch 137 `$D011` values (tables of operand
+    addresses at `$0820,X` / `$08C0,X`: `$26F2`, `$2716`, ... `$3B25`, 129 of 136 steps 36 bytes, the others 33, 77, 81, 85), first to `$7x` (black) and then the
+    template to `$30` (the picture opens line by line). A group of 36 bytes is twice the size of `01.smooth`'s 14-byte group: the cycle budget per line has to be read
+    again (S1) before a raster line or a sim cycle can be named for j 4-5, 44-45, 57-58 and 83.
+  - Not done in this pass: the DDR2 worst case (the bench's model, `cores/nes/sim/ddr2c_model.v`: read latency 22-52 ui clocks = 293-693 ns, `c_rdy` low in a quarter of
+    the clocks, a write taken at once; `tb_c64scpu.v:73`), and the RDY paths (`c64_top_c64scpu.v:670` `rom_hold = rom_miss || rom_wait_q || ram_hold`, `:691` `cpu_rdy`;
+    `ram_hold` = the RAM write FIFO at 5 of 8 entries, `c64scpu_ramd.v:188`; at 1 MHz `rdy_in = rdy_latched | wr_cyc`, `cpu65816_c64scpu.v:165`, so a held RDY also
+    stops internal cycles and SRAM reads). Both are to be run on `a0.operating`, not `01.smooth`.
