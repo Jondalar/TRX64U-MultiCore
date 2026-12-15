@@ -46,7 +46,7 @@ No register carries these bits, so no menu row can change them. A demo written f
 |---|---|---|---|
 | S1 | P1 | F5 of both cores shows `reDIP:SID model` (6581, 8580), 6581 when nothing is saved; a change sets the model bit of the reDIP block | core app unit (the row, the register write); board: Alex hears a 6581 tune change without a reset |
 | S2 | P2 | `reDIP:SID 1 filter curve` (and `reDIP:SID 2 filter curve`) with trx64u's values; each choice writes trx64u's base and offset pair into the reDIP block; `6581 Custom` writes the values of the rows `reDIP:SID n 6581 base` and `6581 offset` | core app unit (one write per choice, the pairs equal to `resid8_filter.h`); board: Galway and Extreme sound different on a 6581 tune |
-| S3 | P3 | Both cores: `reDIP:SID 2` (Off, Stereo, Stereo (mono until used), Both centre), default Stereo (mono until used); each value sets the three bits of D5 | core app unit; board: a stereo tune plays left and right, a mono tune on both channels |
+| S3 | P3 | Both cores: `reDIP:SID 2` (Off, Stereo, Stereo (mono until used), Stereo (hard); D7), default Stereo (mono until used); each value sets the three bits of D5 | core app unit; board: a stereo tune plays left and right, a mono tune on both channels |
 | S4 | P4 | F5 of both cores shows `CIA model` (6526, 8521), 8521 when nothing is saved; a change sets the model of both CIAs | core app unit; board: a CIA test program (committed with the change) reads the 6526 and the 8521 difference |
 | S5 | P5 | A change acts at once, with no reset; at the next start of the core the saved values are written before the machine runs | core app unit (the settings file, the writes at start); board: change, power cycle by Alex, the value is still set and heard |
 | S6 | P6 | Both cores route with timing met; the LUT and FF difference against the last build is written here from the Vivado report; the keys of the host and of `c64ref` do not change | CI bitstream jobs (report lines); `ci/test_keys.sh` |
@@ -64,11 +64,15 @@ No register carries these bits, so no menu row can change them. A demo written f
   `6581 Galway`, `6581 Average`, `6581 Strong`, `6581 Extreme`, `6581 Custom`. The curve acts on a 6581 only (the reDIP block's own rule). This
   replaces the step row of the first answer.
 - **D5 (coordinator, from D4: trx64u has no row for the reDIP block's three switches):** the C128's `reDIP:SID 2` row maps to the bits of
-  `C64_FLAGS` 2-4 (dual, pan, auto mono): Off = 0/-/-, Stereo = 1/1/0, Stereo (mono until used) = 1/1/1, Both centre = 1/0/0.
+  `C64_FLAGS` 2-4 (dual, pan, auto mono): Off = 0/-/-, Stereo = 1/1/0, Stereo (mono until used) = 1/1/1, Both centre = 1/0/0 (named `Stereo (hard)` by D7).
 - **D6 (Alex, 2026-12-14, translated: "Good, then do it"):** asked after the finding that the reDIP block builds both SID engines in the
   SuperCPU core as well and T227 D2 only switched the second one off: the SuperCPU core gets `reDIP:SID 2` and `reDIP:SID 2 filter curve` as
   the C128, with D5's mapping. T227 D2 is lifted. The default is the C128's, Stereo (mono until used) (coordinator: one row, one default in
   both cores). The core's top already carries left and right audio (`c64_top_c64scpu.v:46-47`).
+- **D7 (coordinator, 2026-12-15; corrects D5's name):** the value `Both centre` (dual 1, pan 0) is named `Stereo (hard)`. Read in the
+  wrapper (`cores/c64u/c64_redip_sid_pot.v:80-99`): pan 1 mixes L = 0.75 SID 1 + 0.25 SID 2 and the mirror for R; pan 0 with dual gives
+  L = SID 1, R = SID 2; no bit combination plays both SIDs centred. SID 2's `Chip model` curve is trx64u's 245/-780 as SID 1's (D4), not the
+  wrapper's former fixed 240/-785.
 - **Shared files:** `cores/c64u/c64_redip_sid_pot.v` and `sid_api.sv` are read by `c64u` and by the reference core `c64ref` too. C128 and SuperCPU take
   their own copies with the new inputs, so the host's key does not change (S6).
 
