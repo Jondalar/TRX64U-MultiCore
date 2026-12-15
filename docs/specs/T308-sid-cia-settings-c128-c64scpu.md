@@ -69,6 +69,10 @@ No register carries these bits, so no menu row can change them. A demo written f
   SuperCPU core as well and T227 D2 only switched the second one off: the SuperCPU core gets `reDIP:SID 2` and `reDIP:SID 2 filter curve` as
   the C128, with D5's mapping. T227 D2 is lifted. The default is the C128's, Stereo (mono until used) (coordinator: one row, one default in
   both cores). The core's top already carries left and right audio (`c64_top_c64scpu.v:46-47`).
+- **D7 (coordinator, 2026-12-15; corrects D5's name):** the value `Both centre` (dual 1, pan 0) is named `Stereo (hard)`. Read in the
+  wrapper (`cores/c64u/c64_redip_sid_pot.v:80-99`): pan 1 mixes L = 0.75 SID 1 + 0.25 SID 2 and the mirror for R; pan 0 with dual gives
+  L = SID 1, R = SID 2; no bit combination plays both SIDs centred. SID 2's `Chip model` curve is trx64u's 245/-780 as SID 1's (D4), not the
+  wrapper's former fixed 240/-785.
 - **Shared files:** `cores/c64u/c64_redip_sid_pot.v` and `sid_api.sv` are read by `c64u` and by the reference core `c64ref` too. C128 and SuperCPU take
   their own copies with the new inputs, so the host's key does not change (S6).
 
