@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D4; design open; one part per core package (T317 D2)
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D5; ROM pairing open; one part per core package (T317 D2)
 
 ---
 
@@ -84,6 +84,10 @@ Parts:
   Apple cores ... it could be interesting there too. Of the cores we build no one else supports this resolution." The 1280 x 1024 50 Hz row
   goes into `hdmi_modes_amiga.vh` only; T164 Q5 stays for every other table.
 - **D4 (= T317 D2):** the work is cut per core; one agent per core takes this spec's part for its core with the core's other 0.3.4 work.
+- **D5 (coordinator, 2026-12-15; Alex may overturn):** the row of P1 is `System Mode` with the values `PAL`, `NTSC` (CPC: `50 Hz`, `60 Hz`);
+  its default is the standard the core runs today, so a stored config without the row behaves as before (S2); it acts at the machine's next
+  reset (`when = "reset"`: the real machines had one standard per board); its op is the core's own (`cores/<id>/app/lib`, as `pet.set_hz`)
+  and calls `picture_set_system`. Which ROM goes with which standard (the VC-20's and the C264's NTSC KERNAL) is not part of D5: open.
 
 ## §4 Out
 
