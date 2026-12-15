@@ -41,3 +41,4 @@ cores/amiga/sim/fbload/run.sh|A500 frame writer under load (T259 D40, the A1200 
 cores/amiga/sim/run_fbeq.sh|T270 S13: compares the frame writers with the file as it was before the motion-adaptive weave (git show of a commit), so it needs the repository's history; run by hand (about 1 min, PASS tb_fbeq errors=0 for both copies)
 cores/c128/sim/run_drive71.sh|T170 F1/F2: the whole C128 with the real drive gateware; needs the real C128 and 1571 ROMs and a disk image, never in the repository; about 400 s of wall time per simulated second, run by hand
 cores/c128/sim/run_drvhost.sh|T170 F1/F2: the real 1571 gateware behind a model of the KERNAL's serial bus; needs the real 1571 ROM and a disk image, never in the repository; run by hand
+cores/amiga1200/sim/sdc/run.sh|T317 P1 (#232): the measurement core bench (IDE trace through page 2, decoder verdicts); this branch is a debug build that is never merged as is; run by hand on it
