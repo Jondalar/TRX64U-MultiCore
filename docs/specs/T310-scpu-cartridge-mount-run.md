@@ -172,7 +172,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 ### Part 6: EasyFlash behind the 65816 (S5; 2026-12-15, `pkg034-c64scpu-ef`)
 
 - **Board, 2026-12-15 (Alex, the same `c64scpu.cor` of run 49596433142):** an EasyFlash `.crt` "crashes" (translated; the same file runs on the C64 core);
-  then: `wasteland_ef_v1.0.1.crt` and `Lykia.crt` do not start at all.
+  then: `wasteland_ef_v1.0.1.crt` and `Lykia.crt` do not start at all. The card's `Lykia.crt` is CRT type 86 (Protovision Megabyter, EXROM 0 / GAME 1),
+  not an EasyFlash; `~/Downloads/lykiaptv.crt` (type 19, Magic Desk) is another file, and its sim run does not stand for the board's file (Part 7).
 - **The bench.** `run_crt.sh` gets the cases `easyflash_20` and `easyflash_1`: `tools/gen_c64scpu_crt.py easyflash` writes a 64-bank EasyFlash of our own
   (CRT 32, EXROM 1 / GAME 0: Ultimax at reset; ROML tag `$9F00` = b, ROMH tag `$1E80` = b ^ $C0). Its reset code in ROMH bank 0 copies a trampoline into
   the cartridge RAM (`$DF00`) and a routine into the SRAM (`$0200`), reads 16 bytes of `$DF00` back, and jumps to `$DF00`; trampoline and routine each
@@ -183,7 +184,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   `$F880FA` `STA $D0B6` (boot map off), `$F8810B` `STA $D07F`; `$F88140` `LDA $FFFC`, `DEC`, `PHA`, `RTL`: it jumps through `$FFFC` of bank 0 as the map
   shows it then. The generator's ROM does the same with one KERNAL page (`$01:FF00`, its reset vector `$FF00` runs the "CBM80" test that the tail ran
   before) and `JMP ($FFFC)`. Normal 16K and Magic Desk start through that page: `PASS normal16k_20`, `normal16k_1`, `magicdesk_20`, `magicdesk_1` on the
-  RTL of `pkg034-c64scpu` (0be14498a), markers and stored bytes unchanged (`58 of 58`, `258 of 258`).
+  RTL of `pkg034-c64scpu` (0be14498a), stored bytes unchanged (`58 of 58`, `258 of 258`); the markers keep their intervals and move by +595 cycles
+  (normal16k_20: 949 -> 1544), the time of the KERNAL copy.
 - **Before the fix (0be14498a's RTL):** `FAIL easyflash_20: the bench failed; 5 of 278 stored bytes right; markers [0, 1, 2] not all there in order (the
   program did not run to its end)`, the same for `easyflash_1`; `FAIL run_crt`. With `+TRACE816`: the ROM's `JMP ($FFFC)` reads `c816|5922|00fffc|R|00`,
   `c816|5923|00fffd|R|ff` - the bank-1 KERNAL page (class KT), not the cartridge's ROMH vector `$E000`; the page's "CBM80" test reads `c816|5929|008008|R|00`
@@ -216,3 +218,14 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   cartridge in the port) were not run on the board.
 - S1 (run 49596433142, `c64scpu_mono.utilization_hier.rpt`): no REU cell (0 lines naming `reu`); slices 7,897 (below 7,978); WNS 0.021 ns; LUT 24,348,
   above S1's 24,165 by 183: the same build carries T308's SID/CIA settings and this spec's cartridge path, the figure was integration's before both.
+- **Pre-push review (2026-12-15), B1: Ultimax writes get the BA hold.** With the fix, writes of class UM (ROML/ROMH/flash in Ultimax) go to the C64
+  bus for the first time; the BA hold (`wr_hold`) took only `$Dxxx`, so at 20 MHz a UM write armed in a badline or sprite-DMA cycle was dropped by the
+  arbiter (`c64_bus_arbiter_c64scpu.v:531-540` selects the CPU half only with `vic_write_ab` low): a lost flash unlock or data byte. VICE stretches every
+  UM store as an I/O store (`scpu64mem.c:1180-1262`, `scpu64cpu.c:193-203`). Fix: `io_wr` in `scpu_mem.v` takes `cls == C_UM` as well. Not benched (no
+  bench writes ROML/ROMH in Ultimax during a badline); S6 on the board, with its negative control, proves it. `verilator --lint-only` clean.
+- **What the deviation reaches beyond EasyFlash:** every cartridge mode with GAME low and EXROM high while the boot map is off: Megabyter /
+  TwoMegabyter mode 3 and GMod2 mode 3 (flash writes), a freezer's Freeze (the NMI vector now comes from ROMH, not the SuperCPU's KERNAL), a physical
+  cartridge in Ultimax (S9). `umx` ignores the DOS extension, so configs `0x50-0x57`, `0x70-0x77` take UM too; RAMLink's `0xF0-0xF7` and every
+  non-Ultimax index are unchanged.
+- **Not benched (review N1, N3):** a GAME change in the middle of a 65816 cycle (C64MegaCart mode 3 pulls GAME only during C64-bus writes to `$8000+`;
+  `cls` is read every clock and arming waits on `mir_busy`, no corruption found in the code); `$01` other than 111 in Ultimax; badlines; the speed.

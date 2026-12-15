@@ -117,8 +117,8 @@ module scpu_mem (
     wire [3:0] area;
     wire [3:0] cls;
     scpu_area ar (.page(a_out[15:8]), .area(area));
-    // T310 S5: an Ultimax cartridge with the boot map off (header): areas 1-5 and 9 take the UM row (index {1,1,1,1,0,pport}: UM in every column), the I/O areas 6-8
-    // the CPU port's I/O column (111), area 0 its own row
+    // T310 S5: an Ultimax cartridge with the boot map off (header): areas 1-5 and 9 take index {1,1,1,1,0,pport} (the boot+dos+hw configs 0xF0-0xF7,
+    // whose Ultimax entries are UM), the I/O areas 6-8 the I/O column (111) whatever $01 says, area 0 its own row
     wire umx = !boot && !game_pin && exrom_pin;
     wire [7:0] cfg_idx = !umx || area == 4'd0 ? {boot, dos, hw, ~game_pin, ~exrom_pin, pport}
                        : (area >= 4'd6 && area <= 4'd8) ? {boot, dos, hw, 2'b10, 3'b111}
@@ -386,8 +386,9 @@ module scpu_mem (
     reg  [2:0] ba_n = 3'd0;
     always @(posedge clk2x) if (rst || (l_ev && ba_q)) ba_n <= 3'd0; else if (l_ev && ba_n != 3'd4) ba_n <= ba_n + 3'd1;
     wire ba_hold = !ba_q && ((l_ev || ph > 7'd12) ? ba_n >= 3'd3 : ba_n == 3'd4);
-    // the I/O write classes and the colour RAM ($D800-$DBFF, WK_BOTH): the arbiter selects the CPU half only while AEC is high (vic_write_ab low), so a write at AEC low is lost there too
-    wire io_wr   = b_bus && b_wr && bank == 8'h00 && pg[7:4] == 4'hD && (d_wk == WK_BUS || d_wk == WK_INT || d_wk == WK_BOTH);
+    // the I/O write classes, the colour RAM ($D800-$DBFF, WK_BOTH) and an Ultimax cartridge's bus writes (UM: ROML/ROMH/flash; VICE stretches them as I/O
+    // stores, scpu64mem.c:1180-1262): the arbiter selects the CPU half only while AEC is high (vic_write_ab low), so a write at AEC low is lost there too
+    wire io_wr   = b_bus && b_wr && bank == 8'h00 && (pg[7:4] == 4'hD || cls == C_UM) && (d_wk == WK_BUS || d_wk == WK_INT || d_wk == WK_BOTH);
 `ifdef SCPU_MUT_NOBAHOLD
     wire wr_hold = 1'b0;                                // control of the BA hold: I/O writes are never held (the old core)
 `else
