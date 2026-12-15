@@ -99,6 +99,7 @@ static std::vector<std::string> outside(const CoreDesc *desc, const Decode &dec,
     }
     for (uint32_t x : r.io.rdlog) {
         rd++;
+        if (x >= 0x2000 && x < 0x3000) continue;                              // T317 P1 (debug build): page 2 is the IDE trace's (amiga_trc.v), am_init reads its ID
         if (!dec.rd.count(x)) { char b[40]; snprintf(b, sizeof(b), "read %03X", (unsigned)x); bad.push_back(b); }
     }
     if (n_wr) *n_wr = w;

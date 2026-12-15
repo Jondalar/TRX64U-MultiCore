@@ -10,6 +10,7 @@ area F1 Home
     media HD0
     media HD1
     media HD2
+    task Save IDE trace
     fixed Save as config...
     fixed Load config...
   tab 0 Drive (a page)

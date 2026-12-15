@@ -242,6 +242,11 @@ label = "Map buttons, port 2"
 op = "menu.pad_map_port"
 group = "input"
 
+# T317 P1 R3 (#232, debug build only): the IDE trace into a1200trc-NNN.trc beside HD0's image (cores/amiga1200/app/lib/amiga1200_trc.cc)
+[[task]]
+label = "Save IDE trace"
+op = "amiga.trace_save"
+
 # ---- media slots
 [[media]]
 name = "DF0"

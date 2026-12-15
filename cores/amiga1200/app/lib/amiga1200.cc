@@ -15,6 +15,7 @@
 #include "amiga1200_keys.h"
 #include "rawkeys.h"
 #include "pad.h"
+#include "amiga1200_trc.h"                // T317 P1 (#232): the IDE trace of the measurement core (debug build only)
 #include <stdio.h>
 #include <string.h>
 
@@ -124,6 +125,7 @@ static const Task tasks[] = {
     { "Mount folder as HD1", "sectors.mount_folder", mfold1, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Mount folder as HD2", "sectors.mount_folder", mfold2, 2, false, "Size of the disk in GB", "sectors.folder.offer", true, "Use this folder" },
     { "Map buttons, port 2", "menu.pad_map_port", 0, 0, false, 0, 0, false, 0, "input" },   // T225 D3: a task (shown on the Input tab, T226), not a setting: it opens a dialog
+    { "Save IDE trace", "amiga.trace_save", 0, 0, false },   // T317 P1 R3 (#232, debug build only): amiga1200_trc.cc
 };
 
 static const OpBind rdf0[] = { B_FILE("path") };
@@ -161,6 +163,7 @@ static uint32_t am_stat(CoreCtx *c, uint8_t sel)
 static int op_am_poll(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     static uint32_t last;
+    a12trc_poll(c);                              // T317 P1: the trace ring is drained before the media service
     o.more = engines_poll(c);
     uint32_t now = c->io->now_ms();
     if (c->started && !c->frozen && now - last >= 10000) {
@@ -241,6 +244,7 @@ static void amiga_register(OpRegistry &r)
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
     r.add_op("amiga.pad2_on", pad2_on_arg, 1, op_pad2_on);          // T225
     r.add_op("amiga.pad2_type", pad2_type_arg, 1, op_pad2_type);
+    a12trc_register(r);                          // T317 P1: amiga.trace_save
     r.add_state("amiga.df0.image", win_state<0>);
     r.add_state("amiga.df1.image", win_state<1>);
     r.add_state("amiga.df2.image", win_state<2>);
@@ -291,6 +295,7 @@ static void rtc_load(CoreCtx *c)
 // Hold: the disks are made consistent in their files, the machine is held (CTRL b0 flushes its cache), the images are announced again.
 static int am_init(CoreCtx *c, char *, int)
 {
+    a12trc_init(c);                              // T317 P1: inert unless the gateware has the trace
     engines_before_hold(c);
     c->io->wr(AM_CTRL, AM_HOLD);
     c->io->mode_reset(true);
@@ -381,7 +386,7 @@ static CoreDesc make(int v)
     d.store = a.store;
     d.min_contract = 1;
     d.settings = s; d.nsettings = ns;
-    d.tasks = tasks; d.ntasks = 14;
+    d.tasks = tasks; d.ntasks = 15;
     d.filetypes = filetypes; d.nfiletypes = 2;
     d.media = media; d.nmedia = 7;
     d.machine_info = "Chipset,Chip RAM,Slow RAM,Fast RAM";
