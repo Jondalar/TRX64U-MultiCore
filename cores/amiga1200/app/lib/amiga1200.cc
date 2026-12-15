@@ -73,7 +73,7 @@ static const uint8_t chipset_bytes[]    = { 0x00, AM_CHS_ECS, AM_CHS_AGA };     
 static const RegBind b_chip    = { AM_MEM_CFG, 0, 3, 0 };         // chip [1:0] and slow [3:2] share MEM_CFG
 static const RegBind b_slow    = { AM_MEM_CFG, 2, 3, 0 };
 static const RegBind b_fast    = { AM_FAST_CFG, 0, 0xFF, 0 };
-static const RegBind b_chipset = { AM_CHIPSET_CFG, 0, 0xFF, chipset_bytes };
+static const RegBind b_chipset = { AM_CHIPSET_CFG, 0, AM_CHS_ECS | AM_CHS_AGA, chipset_bytes };   // b4:3; b1 is System Mode's (amiga.set_sysmode)
 static const RegBind b_nfl     = { AM_FLOPPY_CFG, 2, 3, 0 };      // drives - 1 [3:2] and write protect [1] share FLOPPY_CFG
 static const RegBind b_fwp     = { AM_FLOPPY_CFG, 1, 1, 0 };
 static const RegBind b_rtc    = { AM_RTC_EN, 0, 1, 0 };          // T191: a register of its own, no commit toggle
@@ -192,6 +192,22 @@ static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 
+// ---- T316 P1: the machine's video standard ---------------------------------------------------------------------------------------------------------
+// minimig.v takes CHIPSET_CFG b1 (ntsc) only while the machine is in reset. The row is a reset row after the Chipset row: at a start and a cold reset the Chipset
+// row commits CHIPSET_CFG first (regset_commit writes the whole byte, b1 as 0), then this operation sets b1 in the byte the register holds. The Picture's family
+// follows the standard (picture_set_system), as pet.set_hz. The picture window (fbwin) follows the display window in NTSC as in PAL.
+enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
+static const char *const sysmode_names[] = { "PAL", "NTSC" };
+static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    const bool ntsc = a.i(0) == SYSMODE_NTSC;
+    const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
+    c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
+    picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    return OPE_OK;
+}
+static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
+
 // ---- T225: a USB gamepad as game port 2 ---------------------------------------------------------------------------------------------------
 // The register word (AM_PAD2_WORD) is the pad service's word: bit n = button n of pad2_btn_names, the first 5 (joystick, one button), 6 (two buttons) or
 // all 11 (CD32) of them by target. The service keeps one map per pad (VID:PID, pad.h by_id); the target type is stored with it.
@@ -239,6 +255,7 @@ static void amiga_register(OpRegistry &r)
     MEM_OPS(r, amiga_mem, 0xFFFFFF);
     r.add_op("amiga.poll", 0, 0, op_am_poll);
     r.add_op("amiga.mount_reset", mount_reset_arg, 1, op_mount_reset);
+    r.add_op("amiga.set_sysmode", sysmode_arg, 1, op_sysmode);      // T316 P1
     r.add_op("amiga.pad2_on", pad2_on_arg, 1, op_pad2_on);          // T225
     r.add_op("amiga.pad2_type", pad2_type_arg, 1, op_pad2_type);
     r.add_state("amiga.df0.image", win_state<0>);
@@ -310,7 +327,7 @@ static int am_release(CoreCtx *c, char *, int)
 static const char *const caps[] = { "floppy", "hdf", "mouse", "pad" };
 
 // ---- the record, built from the common part and the override list ------------------------------------------------------------------
-static Setting g_settings[1][15];
+static Setting g_settings[1][16];
 static RomSetLabels g_labels[1];
 static RomSetSpec g_romset[1];
 
@@ -351,13 +368,14 @@ static CoreDesc make(int v)
     s[2] = Setting{ "Slow RAM (at next reset)", slow_names, 4, a.slow_def, WHEN_RESET, 0, &b_slow, 0, 0, 0, 0, "Slow RAM" };
     s[3] = Setting{ "Fast RAM (at next reset)", a.fast_names, a.nfast, 0, WHEN_RESET, 0, &b_fast, 0, 0, 0, 0, "Fast RAM" };
     s[4] = Setting{ "Chipset (at next reset)", a.chipset_names, a.nchipset, a.chipset_def, WHEN_RESET, 0, &b_chipset, 0, 0, 0, 0, "Chipset" };
-    s[5] = Setting{ "Floppy drives (at next reset)", floppy_names, 4, 1, WHEN_RESET, 0, &b_nfl, 0, 0, 0, 0, "Floppy drives" };
-    s[6] = Setting{ "Floppy write protect (next reset)", no_yes, 2, 0, WHEN_RESET, 0, &b_fwp, 0, 0, 0, 0, "Floppy write protect" };
-    s[7] = Setting{ "Real-time clock (at next reset)", rtc_names, 2, 0, WHEN_RESET, 0, &b_rtc, 0, 0, 0, 0, "Real-time clock" };   // T191
-    s[8] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
-    s[9] = Setting{ "Interlace", lace_names, 3, 2, WHEN_LIVE, 0, &b_lace, 0, "video" };   // T270 D4, D12
-    int ns = 10;
-    // g_settings holds 15 rows and is full since T270 D12: a row more without a bigger array traps here (descgen and keywalk build every variant)
+    s[5] = Setting{ "System Mode", sysmode_names, 2, SYSMODE_PAL, WHEN_RESET, "amiga.set_sysmode" };   // T316 P1: after the Chipset row (its commit clears b1)
+    s[6] = Setting{ "Floppy drives (at next reset)", floppy_names, 4, 1, WHEN_RESET, 0, &b_nfl, 0, 0, 0, 0, "Floppy drives" };
+    s[7] = Setting{ "Floppy write protect (next reset)", no_yes, 2, 0, WHEN_RESET, 0, &b_fwp, 0, 0, 0, 0, "Floppy write protect" };
+    s[8] = Setting{ "Real-time clock (at next reset)", rtc_names, 2, 0, WHEN_RESET, 0, &b_rtc, 0, 0, 0, 0, "Real-time clock" };   // T191
+    s[9] = Setting{ "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_joy, 0, "input" };
+    s[10] = Setting{ "Interlace", lace_names, 3, 2, WHEN_LIVE, 0, &b_lace, 0, "video" };   // T270 D4, D12
+    int ns = 11;
+    // g_settings holds 16 rows and is full since T316 P1: a row more without a bigger array traps here (descgen and keywalk build every variant)
     auto add = [&](const Setting &x) { if (ns >= (int)(sizeof g_settings[0] / sizeof g_settings[0][0])) __builtin_trap(); s[ns++] = x; };
     if (a.led_load) {                            // T159: applied by the base operation led.load (engines.cc); the selector write is ledload.cc
         add(Setting{ "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load", 0 });

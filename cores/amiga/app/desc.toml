@@ -86,7 +86,15 @@ key = "Chipset (at next reset)"
 label = "Chipset"
 values = ["OCS", "ECS"]
 when = "reset"
-reg_bind = { reg = "am_machine.chipset_cfg", shift = 0, mask = 0xFF, bytes = [0x00, 0x08] }
+reg_bind = { reg = "am_machine.chipset_cfg", shift = 0, mask = 0x18, bytes = [0x00, 0x08] }
+
+# T316 P1 (D5, D6): the machine's video standard, CHIPSET_CFG b1, taken in reset. Its operation runs after the Chipset row's commit (which writes b1 as 0) and sets the
+# bit, and the Picture's family follows; with no value in the core's .cfg the host's System is the default where it names PAL 50 Hz or NTSC 60 Hz (hostshare.h)
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC"]
+when = "reset"
+apply = "amiga.set_sysmode"
 
 [[core_setting]]
 key = "Floppy drives (at next reset)"

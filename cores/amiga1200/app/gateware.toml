@@ -153,6 +153,10 @@ size = 0x0C
   width = 8
   dir = "rw"
     [[block.property.field]]
+    name = "ntsc"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
     name = "ecs"
     shift = 3
     bits = 1

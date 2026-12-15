@@ -86,7 +86,7 @@ int main()
         CHECK_EQ(amiga_desc.settings[4].nvalues, 2);
     }
 
-    // the Kickstart choice is no register: it writes nothing; the registers it does write are the seven
+    // the Kickstart choice is no register: it writes nothing; the registers it does write are the eight writes below
     {
         FakeFs fs;
         AmigaRig r(&fs);
@@ -95,7 +95,7 @@ int main()
         for (auto &w : r.io.log) {
             CHECK((w.reg >= AM_MEM_CFG && w.reg <= AM_IDE_CFG) || w.reg == AM_RTC_EN);
         }
-        CHECK_EQ(r.io.log.size(), 7);                                // MEM FAST CHIPSET FLOPPY RTC (T191), then the two fixed bytes
+        CHECK_EQ(r.io.log.size(), 8);                                // MEM FAST CHIPSET, CHIPSET again (T316 P1: System Mode sets b1 after the Chipset row), FLOPPY RTC (T191), then the two fixed bytes
     }
 
     // the live path: one setting changed, its register is rewritten with the other setting's bits kept

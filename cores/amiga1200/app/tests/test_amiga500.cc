@@ -12,6 +12,11 @@
 #include "mousesink.h"
 #include "ops_glue.h"
 #include "video.h"
+#include "videomode.h"
+#include "edid.h"
+#include "picture.h"
+#include "hostshare.h"
+#include "settings.h"
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -182,10 +187,105 @@ static void mount_reset_case(const CoreDesc *desc)
 }
 
 // T213.3 P3: the Amiga 1200's own app (run.sh a12app, unit a12): its record against the decode of ITS gateware copy (cores/amiga1200/rtl/amiga_regs.v), which has the display and crop window
+// T316 P1: System Mode, the machine's standard (CHIPSET_CFG b1, which minimig.v takes in reset). The board's video function as a fake: it records the row the application asked
+// the host's video for, so the family the host ended in can be read.
+static int g_gw_row = 2;
+void video_apply(int sys, int hdmi) { g_gw_row = video_mode_index(hdmi, sys); }
+static void gw_as_handed_over(void)      // each block starts with the host in the mode of the hand-over (video_current), as at a power-on
+{
+    int s = -1, h = -1;
+    if (video_unpack(video_current, &s, &h)) g_gw_row = video_mode_index(h, s);
+}
+static bool family_is(int sys)
+{
+    int s = -1, h = -1;
+    return video_unpack(video_current, &s, &h) && s == sys && video_row_sys(g_gw_row) == sys;   // the application's family and the row the host was given
+}
+
+// S2 and D6: without a stored value the host's System decides where it names PAL 50 Hz or NTSC 60 Hz (HostCfgLayer and settings_start, the board's functions); no host.cfg
+// and the host values the Amiga has no machine for (PAL 60 Hz, NTSC 50 Hz) give PAL, the standard the core has always run. S1: a change takes effect at the next reset (the
+// steps of boot_cold_reset: hold, the reset rows, release); the Chipset bits stay; the Picture's family follows. ntsc_rows (T316 Q2): the rows the layer shows in NTSC (the
+// A500's fixed window: 462 of 540), 0 = the view is not the operation's (the A1200's picture window follows the display window).
+static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
+{
+    const std::string cfg = "/sd/cores/amiga.cfg";
+    struct { const char *host; uint8_t b1; } cases[] = { { 0, 0 }, { "PAL 50 Hz", 0 }, { "NTSC 60 Hz", AM_CHS_NTSC }, { "PAL 60 Hz", 0 }, { "NTSC 50 Hz", 0 } };
+    for (auto &k : cases) {
+        FakeFs fs;
+        if (k.host) fs.put_text(HOSTSHARE_CFG_PATH, std::string("[Video]\nSystem=") + k.host + "\n");
+        HostCfgLayer hl(&fs);
+        AmigaRig r(&fs, desc);
+        r.st = new Settings(desc->settings, desc->nsettings, desc->store, &fs, cfg.c_str(), &hl);
+        settings_start(r.st, SS_NORMAL);
+        r.c.settings = r.st;
+        Video vid(desc->video, &r.px, &r.io);
+        r.c.video = &vid;
+        vid.init();
+        vid.show();
+        const int i = r.st->find("System Mode"), ch = r.st->find("Chipset (at next reset)");
+        CHECK(i > ch && ch >= 0);                                                      // after the Chipset row: its commit writes b1 as 0
+        CHECK_EQ(desc->settings[i].def, 0);
+        CHECK_EQ(desc->settings[i].when, WHEN_RESET);
+        CHECK_STR(desc->settings[i].values[r.st->value(i)], k.b1 ? "NTSC" : "PAL");
+        gw_as_handed_over();
+        boot_apply_settings(&r.c, true);
+        desc->init(&r.c, 0, 0);
+        desc->release(&r.c, 0, 0);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & AM_CHS_NTSC, k.b1);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & (uint8_t)~AM_CHS_NTSC, desc->settings[ch].bind->bytes[desc->settings[ch].def]);
+        CHECK(family_is(k.b1 ? VID_SYS_NTSC60 : VID_SYS_PAL50));
+        if (ntsc_rows) {
+            CHECK_EQ(vid.view_w(), desc->video.w);
+            CHECK_EQ(vid.view_h(), k.b1 ? ntsc_rows : desc->video.h);
+        }
+    }
+    {
+        FakeFs fs;
+        fs.put_text(cfg, std::string("[") + desc->store + "]\nSystem Mode=NTSC\nChipset (at next reset)=ECS\n\n");
+        AmigaRig r(&fs, desc);
+        r.st = new Settings(desc->settings, desc->nsettings, desc->store, &fs, cfg.c_str(), 0);
+        settings_start(r.st, SS_NORMAL);
+        r.c.settings = r.st;
+        Video vid(desc->video, &r.px, &r.io);
+        r.c.video = &vid;
+        vid.init();
+        vid.show();
+        const int i = r.st->find("System Mode");
+        gw_as_handed_over();
+        boot_apply_settings(&r.c, true);
+        desc->init(&r.c, 0, 0);
+        desc->release(&r.c, 0, 0);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
+        CHECK(family_is(VID_SYS_NTSC60));
+        if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
+        OpResult res;
+        memset(&res, 0, sizeof(res));
+        OpIn set[] = { in_str("key", "System Mode"), in_str("value", "PAL") };
+        CHECK_EQ(ops_call(&r.c, "settings.set", set, 2, &res), OPE_OK);             // the person chooses PAL: it takes effect at the next reset
+        CHECK_EQ(r.st->value(i), 0);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
+        CHECK(family_is(VID_SYS_NTSC60));
+        desc->init(&r.c, 0, 0);                                                         // the cold reset: hold, the reset rows, release
+        boot_apply_settings(&r.c, false);
+        desc->release(&r.c, 0, 0);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS);
+        CHECK(family_is(VID_SYS_PAL50));
+        if (ntsc_rows) CHECK_EQ(vid.view_h(), desc->video.h);
+        r.st->set(i, 1);
+        desc->init(&r.c, 0, 0);
+        boot_apply_settings(&r.c, false);
+        desc->release(&r.c, 0, 0);
+        CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
+        CHECK(family_is(VID_SYS_NTSC60));
+        if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
+    }
+}
+
 int main()
 {
     mount_reset_case(&amiga1200_desc);
     rtc_case(&amiga1200_desc);
+    sysmode_case(&amiga1200_desc, 0);
     Decode dec = read_decode(COREAPP_DIR "/../cores/amiga1200/rtl/amiga_regs.v");
     CHECK(dec.wr.count(AM_CTRL) && dec.wr.count(AM_HDF_MOUNT) && dec.wr.count(AM_MOUSE_DY) && dec.rd.count(AM_STATUS) && dec.rd.count(AM_FEAT));
     CHECK(dec.wr.count(AM_FB_SKIP_X) && dec.rd.count(AM_DIW_H));              // the A1200's decode has the window registers the A500's has not

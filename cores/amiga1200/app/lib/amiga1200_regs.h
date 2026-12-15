@@ -61,6 +61,7 @@
 #define AM_FB_COLS      AM_OFS(DRV_crop_cols_ADDR)              // 7 bit: words of 8 hires pixels, <= 90
 #define AM_FB_LINES     AM_OFS(DRV_crop_lines_ADDR)             // 9 bit (2 bytes): <= 270
 
+#define AM_CHS_NTSC     DRV_machine_chipset_cfg_ntsc_MASK        // T316 P1: the machine's standard, taken in reset
 #define AM_CHS_ECS      DRV_machine_chipset_cfg_ecs_MASK
 #define AM_CHS_AGA      DRV_machine_chipset_cfg_aga_MASK
 
