@@ -121,6 +121,11 @@ Built 2026-12-15 on `pkg034-cpc` (P1 for `cores/cpc`).
   after the reset into 60 Hz a 62-row black run was still going when the next frame's first line was handed over, which took a black row's place
   (4 rows of buffer 2 stayed blue while its mark said black). Once each buffer has had its short frames, no black row is written again. Before
   this, the 60 Hz frame never reached row 269 and no frame was ever reported complete (the picture would have frozen).
+- **A frame start no longer cancels a pending completion** (`cpc_pixw.v`, the `fs` branch leaves `waiting_last` alone): a late ack of the last line
+  is reported to `wl_wb` (the buffer that frame wrote) instead of being dropped when the next frame has already started. A black row is written again
+  whenever a frame of a buffer ends before that buffer's mark; "no black row once filled" holds only while the frames are not shorter than before.
+- **D6 (the host's System):** the CPC has no machine for any of the host's four labels, so `host.cfg [Video] System` does not reach it: `cpc` unit, block
+  T316 D6, builds the start with `HostCfgLayer` + `settings_start` as the board does, for all four labels, and finds SYSMODE 0 (50 Hz) each time.
 - **App.** `System Mode` = `50 Hz` / `60 Hz`, default `50 Hz`, `when = "reset"`, `apply = "cpc.set_sysmode"` (desc.toml and the C++ table, equal by
   `cpc_descgen`); the op writes `SYSMODE` and calls `picture_set_system(c, VID_SYS_PAL50 / VID_SYS_NTSC60)`, as `pet.set_hz`. The start and every reset
   apply it in the hold (`regset_apply`).

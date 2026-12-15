@@ -32,7 +32,7 @@ build() { # build <dir> [verilator options]
 }
 base=$here/build/obj
 sim() { bd=$1; ln=$2; tm=$3; shift 3; "$bd/Vtb_cpc" +MODE="$tm" "$@" $ZX_PLUSARGS > "$here/build/$ln.log" 2>&1 || true; }
-verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  disk|  hz|clk|audio|tape|disk|hz)" "$here/build/$1.log" || true; }
+verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  disk|  hz[ :]|clk|audio|tape|disk|hz)" "$here/build/$1.log" || true; }
 modes=${*:-"z80s clk ctl_rom page page664 page464"}
 mkdir -p "$here/build"
 rc=0

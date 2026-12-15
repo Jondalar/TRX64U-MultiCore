@@ -2,9 +2,12 @@
 // the ROM sets of the three models, the frame buffers, the DSK drives with their write-back (dirty chunks taken from the core, written to the file
 // when the writes have stopped), the tape. The descriptor under test is the real one (cores/cpc/app/lib/cpc.cc).
 #include <string>
+#include <vector>
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
+#include "hostshare.h"
+#include "settings.h"
 #include "cores.h"
 #include "cpc_regs.h"
 extern const CoreDesc cpc_desc;                 // cores.h lists the shared app's cores; the CPC is its own app (cores/cpc/app/lib, run.sh cpcapp)
@@ -240,6 +243,27 @@ int main()
             CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
             CHECK(held_write(io, 1));
             CHECK_EQ(sys_now(), VID_SYS_NTSC60);
+        }
+        {   // D6: no System Mode in cpc.cfg: the host's [Video] System (the board's functions: HostCfgLayer, settings_start) is no CPC value, the CPC keeps 50 Hz
+            for (const char *host : { "NTSC 60 Hz", "PAL 50 Hz", "PAL 60 Hz", "NTSC 50 Hz" }) {
+                CpcIo io; FakeFs fs; PxRec px; CoreCtx c;
+                put_roms(fs, ALL);
+                fs.put_text(HOSTSHARE_CFG_PATH, (std::string("[Video]\nSystem=") + host + "\n").c_str());
+                HostCfgLayer hl(&fs);
+                memset(&c, 0, sizeof(c));
+                c.desc = &cpc_desc; c.io = &io; c.fs = &fs;
+                Settings *st = new Settings(cpc_desc.settings, cpc_desc.nsettings, cpc_desc.store, &fs, "/sd/cores/cpc.cfg", &hl);
+                settings_start(st, SS_NORMAL);
+                Video *v = new Video(cpc_desc.video, &px, &io);
+                c.settings = st; c.video = v;
+                Ui ui; ui.fs = &fs;
+                g_applied.clear();
+                video_current = 0;
+                CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+                printf("host System %s: CPC SYSMODE %d\n", host, (int)(si >= 0 ? st->value(si) : -1));
+                CHECK(held_write(io, 0));
+                CHECK_EQ(sys_now(), VID_SYS_PAL50);
+            }
         }
     }
     // --- disks: the image into the window, the registers, the mount; "and reset" is a cold start, the others are swaps

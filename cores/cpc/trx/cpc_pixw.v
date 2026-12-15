@@ -13,8 +13,8 @@
 // frame of that buffer: per buffer, drt says from which row on the rows are known black (LINES after sys_rst: none). The rows from the frame's
 // last row up to drt are written black (a row handed over with `ln_blk`, no line buffer read), one at a time on the same toggle, downward from
 // drt - 1, and drt follows each row. They stop when VSYNC ends: the next frame's window is ahead, and a line it hands over while a black row is
-// still on its way would take that row's place. What is left is written in that buffer's next short frame; after that no black row is written
-// again. A frame whose black rows were cut short is shown with the earlier rows below it.
+// still on its way would take that row's place. What is left is written in that buffer's next short frame. A black row is written again whenever a frame of that buffer ends before the
+// mark (a shorter frame than any before it in that buffer). A frame whose black rows were cut short is shown with the earlier rows below it.
 `timescale 1ns / 1ps
 module cpc_pixw #(
     parameter integer X0 = 168,
@@ -79,11 +79,9 @@ module cpc_pixw #(
     reg [9:0]   drt0 = LINES, drt1 = LINES, drt2 = LINES;   // per buffer: rows at and above it are black
     wire [9:0]  drt_cur = (fwb == 2'd0) ? drt0 : (fwb == 2'd1) ? drt1 : drt2;
     wire [9:0]  y0 = hz60 ? Y0_60 : Y0;
-    wire        ackd;
     wire        ack_tgl;
     (* ASYNC_REG = "TRUE" *) reg [1:0] ack_s = 2'b00;
     assign quiet = (ack_s[1] == ln_tgl);
-    assign ackd = (ack_s[1] == ln_tgl);
 
     reg         ls, fs, fe, in_n, cap_n, last_word;
     reg [10:0]  x_n;
@@ -125,7 +123,7 @@ module cpc_pixw #(
     always @(posedge sys_clk) begin
         ack_s <= {ack_s[0], ack_tgl};
         // first, so that a frame completed in the same clock (below) stays waiting
-        if (waiting_last && ackd) begin
+        if (waiting_last && quiet) begin
             waiting_last <= 1'b0;
             frame_tgl <= ~frame_tgl;
             latest <= {1'b1, 5'd0, wl_wb};
@@ -162,7 +160,7 @@ module cpc_pixw #(
                     waiting_last <= 1'b1; wl_wb <= fwb; fdone <= 1'b1;
                     case (fwb) 2'd0: drt0 <= LINES; 2'd1: drt1 <= LINES; default: drt2 <= LINES; endcase
                 end
-            end else if (fill && ackd) begin                                // a black row, when the row before it is written
+            end else if (fill && quiet) begin                                // a black row, when the row before it is written
                 ln_tgl <= ~ln_tgl;
                 ln_row <= fill_row; ln_wb <= fill_wb; ln_blk <= 1'b1;
                 case (fill_wb) 2'd0: drt0 <= fill_row; 2'd1: drt1 <= fill_row; default: drt2 <= fill_row; endcase

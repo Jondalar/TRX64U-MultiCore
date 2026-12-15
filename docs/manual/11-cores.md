@@ -314,7 +314,7 @@ setting names a model whose files are not all there, the highest complete model 
 
 11.13.2 Media: `.dsk` (`Mount A: and reset`, `Mount A:`, `Mount B: and reset`, `Mount B:`; on F1 the drive rows mount into an empty drive with the reset (`Mount A: and reset`, `Mount B: and reset`) and replace the disk of a filled drive without one (`Mount A:`, `Mount B:`), so a game of several disks keeps running; what the drive writes goes back into the file). `.cdt` (`Insert tape`, `Insert tape and play`, then **Tape: Play** on **F7**; real speed). There is no tape SAVE and no snapshot. F7 also has `Tape: Stop`, `Tape: Rewind`, `Tape: Previous block`, `Tape: Next block`, `Tape: Eject`, `Eject A:`, `Eject B:`, `Create blank DSK`, `Reset`, `Reload ROMs, reset`.
 
-11.13.3 Settings (F5): `Model` (`CPC 464`, `CPC 664`, `CPC 6128`; default `CPC 6128`, at next reset), `CRTC type` (`Type 0 (HD6845S, UM6845)`, `Type 1 (UM6845R)`; default `Type 1`, at next reset), `Joystick ports`, `Disks write protected` (`No`, `Yes`; live), `LED Load Indicator`.
+11.13.3 Settings (F5): `Model` (`CPC 464`, `CPC 664`, `CPC 6128`; default `CPC 6128`, at next reset), `CRTC type` (`Type 0 (HD6845S, UM6845)`, `Type 1 (UM6845R)`; default `Type 1`, at next reset), `Joystick ports`, `System Mode` (`50 Hz`, `60 Hz`; default `50 Hz`, at next reset), `Disks write protected` (`No`, `Yes`; live), `LED Load Indicator`.
 
 11.13.4 The core reads the separate files of 11.13.1 only. The MiSTer Amstrad core keeps its ROMs together in one `boot.rom`; this core does not read that file. Cut the pieces of 16,384 bytes
 out of it and name them as in 11.13.1 (12.4.6).

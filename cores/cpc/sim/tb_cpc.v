@@ -384,8 +384,9 @@ module tb_cpc;
         if (dut.pixw.ln_tgl != ln_tgl_d && dut.pixw.ln_blk) blk_rows <= blk_rows + 1;
     end
     // +HZDBG: every frame end of the frame writer (VSYNC with the rows handed over, the buffer, its mark) and every black run
-    reg hzd_fill = 1'b0, hzd_fe = 1'b0;
-    always @(posedge sys_clk) if ($test$plusargs("HZDBG")) begin
+    reg hzd_fill = 1'b0, hzd_fe = 1'b0, hzdbg = 1'b0;
+    initial hzdbg = $test$plusargs("HZDBG");
+    always @(posedge sys_clk) if (hzdbg) begin
         hzd_fill <= dut.pixw.fill;
         if (dut.pixw.dotst) hzd_fe <= dut.pixw.fe;
         if (dut.pixw.dotst && dut.pixw.fe && !hzd_fe)
@@ -1087,7 +1088,7 @@ module tb_cpc;
                         else if (hz_px === hw_rgb565(5'h04) && hz_black < 0) hz_bord = hz_bord + 1;
                         else begin
                             hz_bad = hz_bad + 1;
-                            if ($test$plusargs("HZDBG")) $display("  hzdbg buffer %0d row %0d: %04x", hz_b, hz_r, hz_px);
+                            if (hzdbg) $display("  hzdbg buffer %0d row %0d: %04x", hz_b, hz_r, hz_px);
                         end
                     end
                     hz_blk0[hz_b] = hz_black;
