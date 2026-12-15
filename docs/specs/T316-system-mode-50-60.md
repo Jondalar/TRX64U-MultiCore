@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D6; ROM pairing open; one part per core package (T317 D2)
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D8; NTSC KERNAL per standard (D8); one part per core package (T317 D2)
 
 ---
 
@@ -92,6 +92,16 @@ Parts:
   T294 D7): with no value in the core's own .cfg, the host's `[Video] System` is the default where its label matches (`NTSC 60 Hz` -> NTSC,
   `PAL 50 Hz` -> PAL); else D5's default (today's standard). As the C128 and the SuperCPU core already do. A CPC's `50 Hz` / `60 Hz` match no
   host label and keep 50 Hz.
+- **D7 (Alex, 2026-12-15):** the Amiga cores with System Mode NTSC and Frame follow On: asked "a) accept: the output runs on the plain
+  60 Hz row without frame lock, now and then a dropped or doubled frame; app only - b) NTSC follow rows in the gateware like the PAL rows
+  12-14 - c) hide Frame follow in NTSC", Alex: "a". No follow rows for NTSC; Frame follow keeps following only the PAL rows.
+- **D8 (Alex, 2026-12-15, translated; settles D5's open ROM pairing):** board test of the VIC-20 in NTSC: the picture sat right of and below
+  the centre; `POKE 36864,5:POKE 36865,25` (the NTSC KERNAL's VIC origins) centred it, so the cause is the PAL KERNAL's origins under the NTSC
+  timing. Asked "a) NTSC loads the NTSC KERNAL (its own ROM row; a missing file is named) - b) one KERNAL, the core corrects $9000/$9001
+  after each reset - c) nothing automatic, the person picks the KERNAL (#359)" and for the recommendation (a: the System Mode acts at the
+  reset, where the ROMs are loaded anyway), Alex: "good, then do it that way". A core with System Mode NTSC loads the NTSC KERNAL from a
+  ROM row of its own (VICE's file names beside ours, T289; JiffyDOS: its NTSC variant); without that file it loads the PAL KERNAL and says
+  so. The VIC-20 and the C16/Plus4 (its NTSC KERNAL) both.
 
 ## §4 Out
 
