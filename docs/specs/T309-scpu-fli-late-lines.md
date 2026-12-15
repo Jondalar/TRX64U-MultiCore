@@ -177,3 +177,9 @@ The row at video y~400 carries a dash in almost every frame.
     y142: 0 late writes in all 18 frames** (before the fix: late in 18, 18 and 18 frames).
   - `01.smooth` image B (`+MS=300 +PRG_AT=20000 +IOW`): `14: 2152`; frames 1-11: the 20 writes before line 54 off cycle 14 as before, 0 at y >= 54;
     `mir|80591 mirror writes driven on the C64 bus, 1236 of them held off by the VIC (repeated)` (before: 80858, 1024).
+  - T208's and T182's benches on the fixed machine (once, happy path; `run_mirror.sh` with only the `SCPU_MUT_WBALL` control, `run_mdust.sh` per run with `MDUST_ONLY`, so
+    without its controls): `PASS run_mirror`; `cyc| ok S5 mirrored: 1,024 mirrored stores: 1025 PHI2 cycles, VICE model 1025`, `S5 unmirrored: 316 PHI2 cycles, VICE model 315`,
+    RAM 333 of 333, picture 1000 of 1000; `ctl| control ctl_wball: fails as it must (RAM PASS, picture PASS, cycles FAIL)` (unmirrored 1025 vs 315). `PASS mdust` for menu20, menu1,
+    scroll (`VIC copy: 0 wrong`, `n_wlost 0`), hud and hudx (`23 writes in 23 PHI2 cycles`, 0 of 9 chains slower), stz (gaps all 1, 23 cycles, as VICE), smc, stars (`0 I/O accesses of 27
+    handlers complete in the VIC's window`, chain 35 per frame), stars60 (35 per frame). No expectation of a bench changed. No unit of c64scpu touched (`scpu_cache.v` unchanged).
+  - Left for S3: the board. The `.cor` of this branch after the pipeline build; Alex plays Popel Premiere, records 2:39-2:56; S4's script on the capture; the criterion is D3 (open).
