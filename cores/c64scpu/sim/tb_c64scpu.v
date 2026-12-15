@@ -392,6 +392,38 @@ module tb_c64scpu;
             $display("pfcoin|%0d|%s %0x", c2x, dut.c64.cpu_0.smem.cache.pf_pend ? "stream" : "dstream",
                      dut.c64.cpu_0.smem.cache.pf_pend ? dut.c64.cpu_0.smem.cache.stream : dut.c64.cpu_0.smem.cache.dstream);
     end
+    // +WHOLD (T309 S2): the 1 MHz ticks the memory path withholds while the last opcode fetch (pc) is in bank 0 $8C1C-$97DD (the FLI routine of Popel Premiere; +WHLO=<hex>,
+    // +WHHI=<hex> move the range). A tick is the PHI2 start (ce_raw) at 1 MHz; a withheld one (core_ce low) costs the CPU that whole PHI2 cycle.
+    //   "whd|cyc|fr|y|x|addr R/W|vpa|why|st_wait pf_cur quiet wb|open line|wanted line|clk2x since the open fetch started"
+    //     why = the terms of scpu_mem.v's `ok` that hold the enable, in this order: settled rom_valid flushing miss wbusy mir wbuf bus (1 = holds)
+    //   "wf|cyc|fr|y|x|demand or pf or dpf|line|ph at the request|ph at the fill|clk2x from request to fill" for every line fetch the cache completes while pc is in the range at 1 MHz
+    //   (ph = clk2x since the PHI2 start, 63 per PHI2 cycle; a demand fill must land before the next PHI2 start, i.e. before ph 63 of the cycle that asked)
+    reg [15:0] wh_lo = 16'h8C1C, wh_hi = 16'h97DD;
+    initial begin if ($value$plusargs("WHLO=%h", wh_lo)) ; if ($value$plusargs("WHHI=%h", wh_hi)) ; end
+    wire wh_in = !dut.c64.cpu_0.smem.fast && dut.c64.cpu_0.pc_q >= wh_lo && dut.c64.cpu_0.pc_q <= wh_hi;
+    integer wh_t0 = 0, wh_n = 0, wf_n = 0;
+    reg [6:0] wh_ph0 = 7'd0;
+    reg [1:0] wh_kind = 2'd0;
+    always @(posedge clk2x_r) if (!rst && $test$plusargs("WHOLD")) begin
+        if (dut.c64.cpu_0.smem.cache.dgo || dut.c64.cpu_0.smem.cache.pgo || dut.c64.cpu_0.smem.cache.dpgo) begin
+            wh_t0 = c2x; wh_ph0 = dut.c64.cpu_0.smem.ph;
+            wh_kind = dut.c64.cpu_0.smem.cache.dgo ? 2'd0 : dut.c64.cpu_0.smem.cache.pgo ? 2'd1 : 2'd2;
+        end
+        if (wh_in && dut.c64.cpu_0.smem.cache.st_wait && dut.c64.cpu_0.smem.cache.s_ev) begin
+            wf_n = wf_n + 1;
+            $display("wf|%0d|%0d|%0d|%0d|%s|%0x|%0d|%0d|%0d", cyc, fr_n, pix_y, pix_x, wh_kind == 2'd0 ? "demand" : wh_kind == 2'd1 ? "pf" : "dpf",
+                     dut.c64.cpu_0.smem.cache.s_req_line, wh_ph0, dut.c64.cpu_0.smem.ph, c2x - wh_t0);
+        end
+        if (wh_in && dut.c64.cpu_0.ce_raw && !dut.c64.cpu_0.core_ce) begin
+            wh_n = wh_n + 1;
+            $display("whd|%0d|%0d|%0d|%0d|%06x %s|%b|%b%b%b%b%b%b%b%b|%b %b %0d %b|%0x|%0x|%0d", cyc, fr_n, pix_y, pix_x, dut.c64.cpu_0.smem.b_a, dut.c64.cpu_0.smem.b_wr ? "W" : "R",
+                     dut.c64.cpu_0.smem.b_vpa, !dut.c64.cpu_0.smem.settled, !dut.c64.cpu_0.smem.rom_valid, dut.c64.cpu_0.smem.flushing,
+                     dut.c64.cpu_0.smem.need_rd && !dut.c64.cpu_0.smem.hit, dut.c64.cpu_0.smem.need_wr && dut.c64.cpu_0.smem.wbusy,
+                     dut.c64.cpu_0.smem.need_mir && dut.c64.cpu_0.smem.mp_v, !dut.c64.cpu_0.smem.wbuf_ok, !dut.c64.cpu_0.smem.bus_go,
+                     dut.c64.cpu_0.smem.cache.st_wait, dut.c64.cpu_0.smem.cache.pf_cur, dut.c64.cpu_0.smem.cache.quiet, dut.c64.cpu_0.smem.cache.wb,
+                     dut.c64.cpu_0.smem.cache.s_req_line, dut.c64.cpu_0.smem.d_rp[24:4], c2x - wh_t0);
+        end
+    end
     reg [7:0] sh_d [0:65535];
     reg       sh_in [0:65535];
     integer   sh_t [0:65535];
@@ -565,6 +597,7 @@ module tb_c64scpu;
         $display("mirq|%0d mirror writes accepted by the queue, %0d landed on the C64 bus with the VIC off it", mir_q, mir_ok);
         $display("ce|%0d CPU enables, smallest gap %0d clk2x cycles (must be >= 3), %0d too close", ce_n, ce_min, ce_bad);
         if (ce_bad != 0 || (ce_n == 0 && rvp != 0)) nbad = nbad + 1;       // +ROMVALID=0 holds the CPU: no enable is the point
+        if ($test$plusargs("WHOLD")) $display("whold|%0d ticks withheld in %04x-%04x at 1 MHz, %0d line fills there", wh_n, wh_lo, wh_hi, wf_n);
 `endif
         if ($test$plusargs("SCREEN")) dump_screen();
         pc_report();

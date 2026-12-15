@@ -97,3 +97,19 @@ The row at video y~400 carries a dash in almost every frame.
   - Verdict: the demo's code puts every `$D011` write in the same cycle on every line and every frame on a machine with the 6510's cycle timing
     and BA stalls in 1 MHz mode. A late write on single lines, changing from frame to frame, means the core withholds 1 to 3 of the 18 CPU
     cycles of that line (or ends a BA stall late). The criterion for "fixed" is Alex's decision (D3).
+- **2026-12-15, S2 (first pass): the machine simulation runs the FLI picture; no late `$D011` write and no withheld CPU cycle in it (branch `pkg034-c64scpu`).**
+  - Setup: `tb_c64scpu` (Verilator, SCPU map, `SID_REDIP NO_TURBO NO_REU TRX_SIM_ROMS`), a stub SuperCPU ROM of our own, the depacked part replayed into the SRAM
+    (`+PRG_AT`). The init waits 385 frames (about 7.7 s) for the music (`$830A` until `$B212 = $18`), the main loop's plasma starts 384 frames later (`$F8 = $B5`);
+    both waits are skipped by running the music in `tools/emu816` first and patching the init (`$8302-$8309` NOP, `$8314` `LDA #$18`). Image A: music state at the
+    FLI start (main loop idle); image B: at the plasma start. Program data only in the scratch directory.
+  - New probe `+WHOLD` in `cores/c64scpu/sim/tb_c64scpu.v`: every 1 MHz tick `scpu_mem.v` withholds while the last opcode fetch is in `$8C1C-$97DD`, with the term of
+    `ok` that holds it and the cache state; every line fill there with its request and fill position in the PHI2 cycle.
+  - Image A, `+MS=300 +IOW +WHOLD`: `whold|0 ticks withheld in 8c1c-97dd at 1 MHz, 189 line fills there`; 11 full FLI frames, `$D011` writes per cycle
+    `14: 2152`; off cycle 14 only the 20 writes of groups 1-20 in lines 46-53 (before the first badline, the same in every frame). Every write of lines 54-248 in cycle 14.
+  - Image B (plasma running, `mir|80858 mirror writes`), same plusargs: `whold|0 ticks withheld ...`, `14: 2153`, the same 20 pre-badline writes, nothing else.
+  - The 189 fills are all next-line prefetches (`pf`) in the first FLI frame (cold cache, 28-48 clk2x each, inside the PHI2 cycle); none in the frames after: the
+    routine's code stays in the cache. Its lines (index `$0C1-$17D`) are evicted only by reads of `$0C10-$17DF`: the music reads none of them over 2000 calls
+    (emu816 scan), the main loop reads `$8500-$8BFF`, its code, the zero page and the stack.
+  - So far: the core runs the routine as S1 says, in both phases of the part; the handover's suspect (a code-fetch miss whose fill misses the next PHI2 start) does
+    not occur in steady state. The dashes of the capture (rasters about 58, 101-102, 115, 143 if the picture starts at raster 54) are not reproduced; what the
+    board does differently is open (S2 continues).
