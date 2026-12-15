@@ -5,6 +5,8 @@
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
+#include "hostshare.h"
+#include "settings.h"
 #include "cores.h"
 #include "apple2_regs.h"
 extern const CoreDesc apple2_desc;   // cores.h lists the shared app's cores; the Apple IIe is its own app (cores/apple2/app/lib)
@@ -120,6 +122,27 @@ int main()
         Ui ui; ui.io = &io; ui.fs = &fs;
         CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
         CHECK_EQ(io.regs[A2_CFG] & 0x80, 0);
+    }
+    // --- T316 D6, S2: no System Mode in apple2.cfg: the host's [Video] System decides (the board's functions: HostCfgLayer, settings_start); PAL 50 Hz gives PAL (b7 written while held),
+    // NTSC 60 Hz, no host.cfg, and the two host values the Apple has no machine for (PAL 60 Hz, NTSC 50 Hz) keep NTSC
+    {
+        struct { const char *host; int b7; } cases[] = { { "PAL 50 Hz", 0x80 }, { "NTSC 60 Hz", 0 }, { 0, 0 }, { "PAL 60 Hz", 0 }, { "NTSC 50 Hz", 0 } };
+        for (auto &k : cases) {
+            AppleIo io; FakeFs fs; PxRec px; CoreCtx c;
+            put_roms(fs);
+            if (k.host) fs.put_text(HOSTSHARE_CFG_PATH, (std::string("[Video]\nSystem=") + k.host + "\n").c_str());
+            HostCfgLayer hl(&fs);
+            memset(&c, 0, sizeof(c));
+            c.desc = &apple2_desc; c.io = &io; c.fs = &fs;
+            Settings *st = new Settings(apple2_desc.settings, apple2_desc.nsettings, apple2_desc.store, &fs, "/sd/cores/apple2.cfg", &hl);
+            settings_start(st, SS_NORMAL);
+            Video *v = new Video(apple2_desc.video, &px, &io);
+            c.settings = st; c.video = v;
+            Ui ui; ui.io = &io; ui.fs = &fs;
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            printf("host System %s: CFG b7 %d\n", k.host ? k.host : "(none)", io.regs[A2_CFG] >> 7);
+            CHECK_EQ(io.regs[A2_CFG] & 0x80, k.b7);
+        }
     }
     // --- T316 S1: PAL is CFG b7, written with the core held at the start and at a cold reset (the gateware takes it in the reset); the monitor items keep their bits;
     // a live item written later does not move it before the row's op has run again (a warm reset would otherwise take the new standard without the Picture following)
