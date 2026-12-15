@@ -223,7 +223,7 @@ struct VideoDesc {
     uint32_t pixel_bytes() const { return bpp == 4 ? 4 : 2; }
     // T194: a picture that is not a frame buffer but the gateware's own capture. pxfmt is the layer's format (3 = the VIC's capture, 4 bit indexed, rows of
     // 13 words for 400 pixels: stride 16 * ceil(w / 32)); no buffers (nbuf 0), nothing to flip. h60 is the height in the 60 Hz family when it differs (0: h):
-    // for an alternative picture (CoreDesc::alt_video) and, with w60 / aspect_x60 below, for the core's own picture.
+    // for an alternative picture (CoreDesc::alt_video) and, alone or with w60 / aspect_x60 below (T316), for the core's own picture.
     // Last in the record, so the positional initialisers stay as they are.
     uint8_t pxfmt;
     uint16_t h60;

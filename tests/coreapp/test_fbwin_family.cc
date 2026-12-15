@@ -3,9 +3,10 @@
 // A1200's numbers (PAL: origin 27, 286 stream lines, the largest window 270 lines; NTSC: origin 22, 241, 231), the display window the standard NTSC screen
 // (0x81..0x1C1 x 0x2C..0xF4): the PAL spec centres it at line 0 with 234 lines, the NTSC spec at line 7 with 230. A service that kept the spec it started with
 // would stay at 0 / 234 after the switch to NTSC. A descriptor with one spec (fbwin60 null) keeps it in both families, as before. The same descriptor made
-// from a record (golden/desc_fam60.toml, compiled by the real tool, read by the real reader) carries both specs and the 60 Hz shape of its picture.
+// from a record (golden/desc_fam60.toml, compiled by the real tool, read by the real reader) carries both specs and the 60 Hz shape of its picture; the
+// same record with h60 alone (DESC_H60.bin, 21 words) is a 60 Hz shape too.
 //
-//   test_fbwin_family DESC_FAM60.bin
+//   test_fbwin_family DESC_FAM60.bin DESC_H60.bin
 #include <string>
 #include <vector>
 #include <fstream>
@@ -68,6 +69,27 @@ static Bytes slurp(const std::string &p)
     s << f.rdbuf();
     std::string t = s.str();
     return Bytes(t.begin(), t.end());
+}
+
+// the reader on a copy of the bytes (it keeps pointers into them); why gets its refusal
+static int parse(const Bytes &b, DescRecord *rec, char *why, size_t n)
+{
+    uint8_t *x = new uint8_t[b.size()];
+    memcpy(x, b.data(), b.size());
+    why[0] = 0;
+    return descrec_parse(x, (uint32_t)b.size(), rec, why, n);
+}
+
+// the offset of section 2 ([video] with [freeze]) in a record, 0 when it has none
+static uint32_t video_section(const Bytes &b)
+{
+    const uint32_t sec = rd(b, DESCREC_HEADER_V5), end = sec + rd(b, DESCREC_HEADER_V5 + 4);
+    for (uint32_t o = sec; o + 8 <= end; o += 8 + rd(b, o + 4)) {
+        if (rd(b, o) == 2) {
+            return o;
+        }
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -151,26 +173,51 @@ int main(int argc, char **argv)
             }
             CHECK(d.video.w == 224 && d.video.h == 283 && d.video.aspect_x == 5 && d.video.aspect_y == 3);
             CHECK(d.video.w60 == 200 && d.video.h60 == 244 && d.video.aspect_x60 == 3 && d.video.aspect_y60 == 2);
-            // a damaged shape is refused by the section's name: w60 wider than w
-            const uint32_t sec = rd(b, DESCREC_HEADER_V5), end = sec + rd(b, DESCREC_HEADER_V5 + 4);
-            uint32_t at = 0;
-            for (uint32_t o = sec; o + 8 <= end; o += 8 + rd(b, o + 4)) {
-                if (rd(b, o) == 2) {
-                    at = o;
-                    break;
-                }
-            }
+            // a damaged shape is refused by the section's name: w60 wider than w, h60 taller than h, and 25 words that carry neither w60 nor the 60 Hz pixel
+            // (h60 alone is word 14 of the 19, 21 and 22-word forms, below)
+            const uint32_t at = video_section(b);
             CHECK(at != 0 && rd(b, at + 4) == 100 && rd(b, at + 8) == 224 && rd(b, at + 8 + 4 * 22) == 200);
             if (at) {
-                Bytes bad = b;
-                bad[at + 8 + 4 * 22] = 0xFF;                                   // w60 = 255 > 224
-                uint8_t *x = new uint8_t[bad.size()];
-                memcpy(x, bad.data(), bad.size());
-                DescRecord *r2 = new DescRecord;
-                why[0] = 0;
-                CHECK(descrec_parse(x, (uint32_t)bad.size(), r2, why, sizeof(why)) != 0);
-                CHECK(strstr(why, "section video") != 0);
+                struct { uint32_t word, value; } dmg[] = { { 22, 255 }, { 14, 300 }, { 22, 0 } };
+                for (unsigned i = 0; i < sizeof(dmg) / sizeof(dmg[0]); i++) {
+                    Bytes bad = b;
+                    for (uint32_t k = 0; k < 4; k++) {
+                        bad[at + 8 + 4 * dmg[i].word + k] = (uint8_t)(dmg[i].value >> (8 * k));
+                    }
+                    if (i == 2) {
+                        memset(&bad[at + 8 + 4 * 23], 0, 8);                   // and no 60 Hz pixel: h60 alone in 25 words
+                    }
+                    DescRecord *r2 = new DescRecord;
+                    CHECK(parse(bad, r2, why, sizeof(why)) != 0);
+                    CHECK(strstr(why, "section video") != 0);
+                }
             }
+        }
+    }
+
+    // T316: h60 alone (the picture shorter in the 60 Hz family, its width and pixel the same) is a 60 Hz shape too: the real tool writes it in the 21 words,
+    // the real reader takes it, and the layer shows 224 x 244 of the buffers in NTSC, 224 x 283 in PAL
+    {
+        CHECK(argc > 2);
+        if (argc > 2) {
+            Bytes b = slurp(argv[2]);
+            CHECK(!b.empty());
+            const uint32_t at = b.empty() ? 0 : video_section(b);
+            CHECK(at != 0 && rd(b, at + 4) == 84 && rd(b, at + 8 + 4 * 14) == 244);
+            DescRecord *rec = new DescRecord;
+            char why[200] = "";
+            CHECK_EQ(parse(b, rec, why, sizeof(why)), 0);
+            if (why[0]) printf("%s\n", why);
+            CoreDesc d;
+            CHECK_EQ(descrec_core(rec, 0, &d, why, sizeof(why)), 0);
+            CHECK(d.video.w == 224 && d.video.h == 283 && d.video.h60 == 244 && d.video.aspect_x == 5 && d.video.aspect_y == 3);
+            CHECK(d.video.w60 == 0 && d.video.aspect_x60 == 0 && d.video.aspect_y60 == 0);
+            PxRec px; FakeIo io;
+            Video v(d.video, &px, &io);
+            v.set_machine_sys(VID_SYS_NTSC60);
+            CHECK(v.view_w() == 224u && v.view_h() == 244u);
+            v.set_machine_sys(VID_SYS_PAL50);
+            CHECK(v.view_w() == 224u && v.view_h() == 283u);
         }
     }
     DONE("fbwin_family");

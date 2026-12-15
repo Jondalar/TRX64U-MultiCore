@@ -850,6 +850,30 @@ class CoreSections(unittest.TestCase):
                         ("h60 taller than h", text.replace("h60 = 244", "h60 = 300")), ("a pixel of 16", text.replace("aspect_x60 = 3", "aspect_x60 = 16"))):
             with self.assertRaises(D.DescError, msg=what):
                 D.compile_text(t)
+        bad = bytearray(b)                                                                         # the reader: 24 words that carry neither w60 nor the 60 Hz pixel
+        struct.pack_into("<3I", bad, at + 8 + 4 * 21, 0, 0, 0)
+        with self.assertRaises(D.DescError, msg="24 words with h60 alone"):
+            D.parse_desc(bytes(bad))
+
+    def test_h60_alone_is_a_60_hz_shape_in_the_21_words(self):
+        # T316 (app package, video): h60 alone (the picture shorter in the 60 Hz family, same width and pixel) is word 14 of the 21 words; at most h in every form
+        import struct
+        text = self.text.replace("aspect_y = 3\n", "aspect_y = 3\nh60 = 244\n", 1)
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        self.assertEqual((r["video"]["h"], r["video"]["h60"]), (283, 244))
+        self.assertTrue(all(k not in r["video"] for k in ("w60", "aspect_x60", "aspect_y60")))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0]
+        at += 8 + struct.unpack_from("<I", b, at + 4)[0]
+        self.assertEqual(struct.unpack_from("<II", b, at), (D.SEC_VIDEO, 84))                     # 21 words
+        self.assertEqual(struct.unpack_from("<I", b, at + 8 + 4 * 14)[0], 244)
+        with self.assertRaises(D.DescError, msg="h60 taller than h"):
+            D.compile_text(text.replace("h60 = 244", "h60 = 300"))
+        bad = bytearray(b)                                                                         # the reader: h60 taller than h in the 21 words
+        struct.pack_into("<I", bad, at + 8 + 4 * 14, 300)
+        with self.assertRaises(D.DescError, msg="a record with h60 taller than h"):
+            D.parse_desc(bytes(bad))
 
     def test_a_core_with_no_picture_has_an_empty_video_and_still_a_freeze_timeout(self):
         head = '[core]\nid = "NOPI"\nname = "N"\ntitle = "N"\nshort_title = "N"\nfolder = "n"\nstore = "N"\n'

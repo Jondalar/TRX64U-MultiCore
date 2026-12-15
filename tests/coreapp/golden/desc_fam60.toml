@@ -1,7 +1,8 @@
 # T316 (app package, video): a core whose machine's frame differs in the 60 Hz family. [video] carries the 60 Hz shape of its picture (w60, h60,
 # aspect_x60 : aspect_y60: the VIC-20's NTSC picture, 200 x 244 at 3 : 2, in its PAL buffers of 224 x 283 at 5 : 3) and [fbwin60] the picture window
 # of that family next to [fbwin] (the A1200's NTSC spec: origin 22, 241 stream lines, the largest window 231 lines). tests/coreapp/gen_bundle.py
-# compiles it to desc_fam60.bin; tests/coreapp/test_fbwin_family.cc reads it with the real reader.
+# compiles it to desc_fam60.bin, and without w60 and the 60 Hz pixel (h60 alone) to desc_h60.bin; tests/coreapp/test_fbwin_family.cc reads both with the
+# real reader.
 [core]
 id = "FAM6"
 name = "Family"

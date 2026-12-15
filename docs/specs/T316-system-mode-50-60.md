@@ -176,12 +176,20 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
 ### app package (SDK), video (pkg034-app-video)
 
 - **Picture window per family (the A1200 NTSC note).** `CoreDesc::fbwin60` (`coreapp/src/desc.h:409`, last field) is the 60 Hz family's
-  `FbWinSpec`. `fbwin_spec` (`coreapp/src/fbwin.cc:122`) returns it while `Video::machine_sys()` (`coreapp/src/video.h:132`: the family
-  `set_machine_sys` was told, else the HDMI row's) is NTSC 60 or PAL 60, else `fbwin`; `fbwin_poll` (`fbwin.cc:136`) takes it at every call,
-  and `fbwin.h:60-70` now says that the service never keeps a spec. A descriptor without `fbwin60` keeps its one spec in both families.
-  `desc_check` checks `fbwin60` as `fbwin` and refuses it without `fbwin` (`desc_check.cc:202-219`). Data: `[fbwin60]` (the keys of
-  `[fbwin]`) makes section 12 46 words (`tools/descrec.py`, `coreapp/src/descrec.cc:753`, `descrec.h`); `tests/coreapp/desc_tables_cmp.h`
-  compares it between a core's code and its TOML.
+  `FbWinSpec`. `fbwin_spec` (`coreapp/src/fbwin.cc`) returns it while `Video::machine_sys()` (`coreapp/src/video.h`: the family
+  `set_machine_sys` was told, else the HDMI row's) is NTSC 60 or PAL 60, else `fbwin`; `fbwin_poll` takes it at every call, and the comment
+  of `fbwin_poll` in `fbwin.h` now says that the service never keeps a spec. The HDMI row's family stands in only until the family is told:
+  `picture_apply` (`coreapp/src/picture.cc`) calls `set_machine_sys(g_msys)` before every `set_mode`, and `picture_start` sets `g_msys` from
+  the environment or the running mode; the comment of `fbwin_spec` in `fbwin.h` says so (read from the code, no unit for that window).
+  A descriptor without `fbwin60` keeps its one spec in both families. `desc_check` checks `fbwin60` as `fbwin` and refuses it without
+  `fbwin` (`check_engines` in `desc_check.cc`). Data: `[fbwin60]` (the keys of `[fbwin]`) makes section 12 46 words (`tools/descrec.py`,
+  the section 12 case of `parse_sections` in `coreapp/src/descrec.cc`, `descrec.h`); `tests/coreapp/desc_tables_cmp.h` compares it between
+  a core's code and its TOML.
+  - The reader is stricter now: section 12 is 92 or 184 bytes, where `NEED(23)` took any length from 92 bytes up. It refuses nothing a tool
+    wrote: the one writer of section 12, `tools/descrec.py` (`_sec_fields(..., FBWIN_FIELDS, ...)`, one word per field), has written the 23
+    fields of `FBWIN_FIELDS` since the section came (`0ccba01b7`, 2026-11-22; `git log -L` on `FBWIN_FIELDS`: that commit only), and its
+    decoder refused every other length (`5edd85e8e:tools/descrec.py:2660`, `len(p) != 4 * len(fields)`). No other tool writes the section
+    (`grep -rl fbwin tools ci app`: `descrec.py`, its test, and the sims lists, which name the sim `amiga_fbwin`).
   - What the A1200 must say when it builds against this SDK: `d.fbwin = &picture_window_pal; d.fbwin60 = &picture_window_ntsc;` (both
     `const`), and `[fbwin60]` in `desc.toml` (`y_origin = 22`, `src_h = 241`, `def_lines = 231`, the rest as `[fbwin]`). `op_sysmode` then
     has no `picture_window = ...` line; `sysmode_picture` stays, because it tells the family (`picture_set_system` or `set_machine_sys`).
@@ -191,13 +199,18 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     and back to 0 / 234 in PAL. With one spec, the same change writes no register. The record of `tests/coreapp/golden/desc_fam60.toml`,
     compiled by the real tool and read by the real reader, gives both specs. A service that keeps the spec of its first poll stays at
     0 / 234 and fails the NTSC checks. This is read from the code, not run: negative controls are only for flash and persistence (T174 D5.4).
-- **Picture shape per family (the VC-20 NTSC picture).** `VideoDesc::w60`, `aspect_x60`, `aspect_y60` (`desc.h:235`) come with `h60`, which
-  only an alternative picture used before. While the machine's family is a 60 Hz one, `Video` lays the core's own picture out for w60 x h60
+- **Picture shape per family (the VC-20 NTSC picture).** `VideoDesc::w60`, `aspect_x60`, `aspect_y60` (`coreapp/src/desc.h`, after
+  `aspect_x, aspect_y`) come with `h60`, which only an alternative picture used before. While the machine's family is a 60 Hz one, `Video` lays the core's own picture out for w60 x h60
   with that pixel; w60 x h60 is the top left of the buffers, whose rows stay w pixels apart. The layer shows all of that picture
-  (`Video::family`, `lay_w`, `lay_h`, `lay_aspect`, `video.cc:91-122`). `set_machine_sys` (`video.cc:236`) lays the picture out again when
+  (`Video::family`, `lay_w`, `lay_h`, `lay_aspect` in `coreapp/src/video.cc`). `Video::set_machine_sys` lays the picture out again when
   the descriptor has the shape. A descriptor without the shape is laid out as before. `desc_check` refuses a shape larger than the buffers
-  or a pixel with only one of its two numbers (`desc_check.cc:273`). Data: the `[video]` keys `w60`, `aspect_x60`, `aspect_y60` make
-  section 2 25 words, after the rows word of the Picture list's table (`descrec.cc:490`, one record layout: 19 words, 21 aspect, 22 rows, 25 the 60 Hz shape; the 22 and 25 forms have the aspect 0 0 for a square pixel).
+  or a pixel with only one of its two numbers (the T316 lines of the video block of `desc_check_with`). Data: the `[video]` keys `w60`,
+  `aspect_x60`, `aspect_y60` make section 2 25 words, after the rows word of the Picture list's table (one record layout: 19 words, 21 with the aspect, 22 with picture_rows, 25 with the 60 Hz shape; the 22 and 25 forms have the aspect 0 0 for a square pixel; the section 2 case of `parse_sections` in `descrec.cc`).
+  - `h60` alone is a 60 Hz shape too (`has_shape60` in `video.cc`): the picture is shorter in that family, its width and pixel the same.
+    It is word 14 of every form of section 2, so `tools/descrec.py` writes it in the 19, 21 or 22 words; the 25-word form is there for `w60` or
+    the 60 Hz pixel and carries one of them, as each longer form says something the shorter one cannot (the 21-word form refuses 0 : 0).
+    The writer (`_sec_video`), its decoder and the reader (`parse_sections`) refuse `h60` taller than `h` in every form, as `desc_check`
+    does, so a record the reader takes is not refused later for its shape.
   - The VC-20 today (`origin/pkg034-vc20:cores/vc20/app/lib/vc20.cc`, `op_set_sysmode`): `picture_set_system`, then `set_view(200, 244)` in
     NTSC and `set_view(224, 283)` in PAL. The layout stays the one for 224 x 283 at 5 : 3, so at 1080p Integer the NTSC view shows at
     1000 x 732 (x5 / x3).
@@ -212,5 +225,14 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     `Ran 132 tests ... OK`; the 25-word section 2 and the 46-word section 12 compile back to the same bytes, and the bad shapes are refused.
     The A1200 units, with the new comparison: `a12_descgen` (`2308 fields compared ... 0 failed`) PASS, `a12_descsec` (303 fields) PASS.
     The units of the code around it: `test descrec: PASS` (the reader's refusals), `test altfb: PASS` (`select_picture`).
+  - Proof of the review fixes (h60 alone, h60 at most h, section 12's lengths): unit `fbwin_family` reads a second record,
+    `desc_h60.bin` (`tests/coreapp/gen_bundle.py`: `golden/desc_fam60.toml` without `w60` and the 60 Hz pixel). The real tool writes its
+    section 2 in 21 words with word 14 = 244; the real reader makes a descriptor with h60 244 and w60, aspect_x60, aspect_y60 0; a `Video`
+    on it shows 224 x 244 after `set_machine_sys(NTSC60)` and 224 x 283 after `PAL50`. The reader refuses the 24-word record of
+    `desc_fam60.bin` by the section's name with w60 255, with h60 300 (taller than 283), and with w60 and the 60 Hz pixel 0 (h60 alone in
+    24 words). `test fbwin_family: PASS 4s`, `test descrec: PASS 1s`, `test descsec: PASS 3s`. `tools/test_descrec.py`: `Ran 133 tests
+    ... OK` (`test_h60_alone_is_a_60_hz_shape_in_the_21_words`: 84 bytes, the same bytes back, h60 300 refused by the writer and, in a
+    record, by the decoder; the 24 words with h60 alone refused by the decoder). The records of the cores still load:
+    `vc20_descgen` (`1756 fields compared ... 0 failed`) PASS, `a12_descgen` (`2308 fields compared ... 0 failed`) PASS.
 - `coreapp/src/picture.cc`: not touched. No layout of an existing core changes, so no golden changes. Board: nothing to test until the A1200
   and the VC-20 build against this SDK with the data above.

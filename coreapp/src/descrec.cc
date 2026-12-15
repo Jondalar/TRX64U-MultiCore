@@ -503,10 +503,13 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             uint32_t ax = len >= 84 ? SW(19) : 0, ay = len >= 84 ? SW(20) : 0, rows = len >= 88 ? SW(21) : 0;
             uint32_t w60 = len == 100 ? SW(22) : 0, ax60 = len == 100 ? SW(23) : 0, ay60 = len == 100 ? SW(24) : 0;   // T316: the 60 Hz shape (VideoDesc w60, aspect_x60 : aspect_y60)
             bool no_pic = scale == 0 && !(v.w | v.h | (uint32_t)v.x0 | (uint32_t)v.y0 | v.fb_base | v.fb_stride | nbuf | bpp | pxfmt | h60 | reg[0] | reg[1] | reg[2] | reg[3]);   // no picture of the core's own: the host's scaler shows it, the record holds a freeze alone
-            // the pixel aspect: 1 .. 15 each in the 21-word form; the 22- and 25-word forms may say 0 : 0 (square) before the rows word and the 60 Hz shape, whose pixel is both or neither too
+            // the pixel aspect: 1 .. 15 each in the 21-word form; the 22- and 25-word forms may say 0 : 0 (square) before the rows word and the 60 Hz shape, whose pixel is both or neither too.
+            // T316: h60 is word 14 of every form and a 60 Hz shape by itself (Video's has_shape60); at most h in every form, as desc_check. The 25-word form is
+            // there for w60 or the 60 Hz pixel, so it carries one of them, as each longer form says something the shorter one cannot (the 21-word form no
+            // 0 : 0); tools/descrec.py writes h60 alone in the 19 or 21-word form.
             const bool asp_ok = len == 76 || (ax >= 1 && ax <= 15 && ay >= 1 && ay <= 15) || (len >= 88 && ax == 0 && ay == 0);
             const bool fam_ok = len != 100 || (w60 <= v.w && !ax60 == !ay60 && ax60 <= 15 && ay60 <= 15 && (w60 || ax60));
-            if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
+            if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || h60 > v.h || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
                 reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len != 76 && no_pic) || !asp_ok || !fam_ok || rows > 0x0FFFu || (len == 88 && !rows)) {
                 return r.fail("description record, section %s: a number is out of range", nm);
             }

@@ -27,7 +27,8 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
                                    # not square, width : height (the VIC-20's 5 : 3), each 1 .. 15; picture_rows (T316 D2, [video] only): the rows 0 .. 11 of the core's
                                    # gateware HDMI mode table its Picture list offers whatever the screen's EDID names (CoreDesc::picture_rows), e.g. [0, 1, 2, 5, 6, 7, 8, 9, 10, 11].
                                    # w60, aspect_x60 + aspect_y60 (T316, [video] only): the picture in the 60 Hz
-                                   # family, with h60 (VideoDesc: the top left w60 x h60 of the buffers, w60 at most w; its pixel both 1 .. 15 or both left out)
+                                   # family, with h60 (VideoDesc: the top left w60 x h60 of the buffers, w60 at most w; its pixel both 1 .. 15 or both left out); h60
+                                   # (at most h) alone is a 60 Hz shape too and needs neither: it stays in the 19, 21 or 22 words
     [[rom]]                        # section 3: a RomSpec - role, names (first match wins), sizes, required, set, shared, put_op; check = true says the core's code checks the content
                                    # (DescCode::rom_check[i]; the check is code and stays so)
     [hotkeys]                      # section 5: a HkSpec - mod, actions (7), tasks, own_keys, vol_key, swap_key, core_op + core_key + core_label, pc_keys
@@ -1548,6 +1549,8 @@ def _sec_video(v, fz, st):
     w += [_int_in(fz, "reg_status", 0, 65535, "freeze"), _int_in(fz, "mask", 0, 255, "freeze"), _int_in(fz, "timeout_ms", 0, 65535, "freeze"),
           1 if _opt(fz, "word", bool, "freeze", False) else 0]
     fam = any(k in v for k in VIDEO_FAM60)
+    if w[14] > w[1]:                                                         # T316: h60 is the 60 Hz height in every form (h60 alone is a shape too): at most h
+        raise DescError("video: h60 is at most h")
     if any(k in v for k in VIDEO_ASPECT):                                    # T272: the shape of a source pixel, width : height; a square one leaves the two words out (19 words)
         w += [_int_in(v, k, 1, 15, "video") for k in VIDEO_ASPECT]
     rows = None
@@ -1562,8 +1565,8 @@ def _sec_video(v, fz, st):
     if fam:                                                                  # T316: the 60 Hz shape, 25 words: w60, aspect_x60, aspect_y60 (VideoDesc)
         w60 = _int_in(v, "w60", 0, min(w[0], 65535), "video", 0)
         a60 = [_int_in(v, k, 1, 15, "video") if k in v else 0 for k in VIDEO_FAM60[1:]]
-        if (a60[0] == 0) != (a60[1] == 0) or not (w60 or a60[0]) or w[14] > w[1]:
-            raise DescError("video: the 60 Hz shape is w60 (at most w) and/or aspect_x60 + aspect_y60 (both), with h60 at most h")
+        if (a60[0] == 0) != (a60[1] == 0) or not (w60 or a60[0]):         # the 24 words carry w60 or the pixel; h60 alone stays in the 19 or 21
+            raise DescError("video: the 60 Hz shape is w60 (at most w) and/or aspect_x60 + aspect_y60 (both)")
         w += [w60] + a60
     return struct.pack("<%dI" % len(w), *w)
 
@@ -2578,7 +2581,7 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                 v.update((k, x) for k, x in zip(VIDEO_FAM60, f60) if x)
             for k in ("x0", "y0"):
                 v[k] = v[k] - 2 ** 32 if v[k] >= 2 ** 31 else v[k]
-            if not _scale_ok(v, True) or v["nbuf"] > 8 or v["bpp"] not in (0, 2, 4) or v["pxfmt"] > 4 or v["h60"] > 65535 or max(v[k] for k in ("reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride")) > 65535 or w[-4] > 65535 or w[-3] > 255 or w[-2] > 65535 or w[-1] > 1:
+            if not _scale_ok(v, True) or v["nbuf"] > 8 or v["bpp"] not in (0, 2, 4) or v["pxfmt"] > 4 or v["h60"] > 65535 or v["h60"] > v["h"] or max(v[k] for k in ("reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride")) > 65535 or w[-4] > 65535 or w[-3] > 255 or w[-2] > 65535 or w[-1] > 1:
                 raise DescError("%s: a value is out of range" % what)
             out["video"] = v
             out["freeze"] = {"reg_status": w[-4], "mask": w[-3], "timeout_ms": w[-2], "word": bool(w[-1])}
