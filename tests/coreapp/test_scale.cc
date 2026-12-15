@@ -499,6 +499,15 @@ static void set_system_rows()
         picture_set_system(&r.c, VID_SYS_NTSC60);
         CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_NTSC60, VID_HDMI_1080P));
         CHECK_EQ(g_gw_row, 8);
+        // 800 x 600 runs row 9 in NTSC; PAL's row 3 is no row of the list: no request, row 9 stays
+        r.st->set(pi, PIC_DEFAULT_ROWS + VID_HDMI_800x600);
+        picture_apply(&r.c, PIC_DEFAULT_ROWS + VID_HDMI_800x600);
+        picture_confirm_key();
+        CHECK_EQ(g_gw_row, 9);
+        g_gw.clear();
+        picture_set_system(&r.c, VID_SYS_PAL50);
+        CHECK(g_gw.empty());
+        CHECK_EQ(g_gw_row, 9);
     }
     {   // the opted-in table: a chosen 1280 x 1024 moves to row 5 in PAL and back to row 11 in NTSC; a default that asks for 1280 x 1024 (the host's Picture) keeps row 11
         CoreDesc d = testcore::desc;

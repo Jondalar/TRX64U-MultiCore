@@ -726,7 +726,7 @@ static void set_system_same_family()
 }
 
 // T316 (3): a core whose System Mode values are rates ("50 Hz", "60 Hz": the CPC's System Mode, the PET's Refresh rate) has the rate alone on the page's foot. The value text decides,
-// not the core: a row of "MHz" values or of PAL / NTSC keeps the System Mode's full name.
+// not the core: a row of "MHz" values, of other rates ("44100 Hz" / "48000 Hz") or of PAL / NTSC keeps the System Mode's full name.
 static void rate_named_system()
 {
     static const char *const hz[2] = { "60 Hz", "50 Hz" };
@@ -753,6 +753,16 @@ static void rate_named_system()
     memset(&pm, 0, sizeof(pm));
     picture_modes(&m.c, &pm);
     CHECK_STR(pm.msys_name, "NTSC 60 Hz");
+    static const char *const sample[2] = { "44100 Hz", "48000 Hz" };
+    own[2].values = sample;                                                // rates, but not the two a System Mode has (a sample rate)
+    Rig s(&d, 0, "/usb0/cores/sr.cfg", &env);
+    CHECK(!s.why);
+    picture_set_system(&s.c, VID_SYS_PAL50);
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&s.c, &pm);
+    CHECK_STR(pm.msys_name, "PAL 50 Hz");
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(strstr(b, "The rate follows the System Mode: PAL 50 Hz.") != 0);
     own[2].values = hz;
     Rig t(&testcore::desc, 0, "/usb0/cores/t.cfg", &env);                  // PAL / NTSC values (no such row at all here): the full name
     memset(&pm, 0, sizeof(pm));

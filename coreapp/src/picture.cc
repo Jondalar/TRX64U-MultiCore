@@ -33,7 +33,7 @@ static bool g_av = false;                            // T259 P5: the gateware ha
 static int g_host_av = -1;                           // the host's A/V mode (boot.cfg video=, its F8 row Analogue out), read at picture_start; -1: not read yet
 static bool g_list_dirty = false;                    // the Picture list was rebuilt outside picture_service (the C128's System Mode): the next picture_service says so
 static uint16_t g_table = 0;                         // T316 D2: the rows of the gateware's mode table the core opted into (CoreDesc::picture_rows); 0: the list is the screen's (T259 D12)
-static bool g_rate_names = false;                    // T316: the core's System Mode values are rates ("50 Hz", "60 Hz": the CPC, the PET): the page names the rate alone
+static bool g_rate_names = false;                    // T316: a row of the core's own has the values "50 Hz" and "60 Hz" alone (the CPC's System Mode, the PET's Refresh rate): the page names the rate alone
 static void set_machine_sys(CoreCtx *c, int sys);
 
 static bool fam60(int sys) { return sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60; }
@@ -53,23 +53,25 @@ static bool table_row(int hdmi, int sys, int *row)
     return false;
 }
 
-// T316: a choice row of the core's own whose every value is a rate ("50 Hz", "60 Hz"): the System Mode of a machine that had no colour standard
+// T316: a choice row of the core's own whose values are the two rates a System Mode has, "50 Hz" and "60 Hz", and nothing else: the System Mode of a machine that had no
+// colour standard. A row of other rates ("44100 Hz" / "48000 Hz" of a sample rate) is not one.
 static bool rate_values(const Setting &s)
 {
     if (s.kind != 0 || s.pick || !s.values || s.nvalues < 2) {
         return false;
     }
+    unsigned seen = 0;
     for (int i = 0; i < s.nvalues; i++) {
         const char *v = s.values[i];
-        int digits = 0;
-        while (v && v[digits] >= '0' && v[digits] <= '9') {
-            digits++;
-        }
-        if (!digits || strcmp(v + digits, " Hz")) {
+        if (v && !strcmp(v, "50 Hz")) {
+            seen |= 1u;
+        } else if (v && !strcmp(v, "60 Hz")) {
+            seen |= 2u;
+        } else {
             return false;
         }
     }
-    return true;
+    return seen == 3u;
 }
 
 // T222: the VIC path's gateware (mode_req.v) replaces the family of every request by the System Mode's (60 Hz: NTSC and PAL-60, else 50 Hz), so the
