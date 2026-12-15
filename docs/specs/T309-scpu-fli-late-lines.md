@@ -139,3 +139,23 @@ The row at video y~400 carries a dash in almost every frame.
     the clocks, a write taken at once; `tb_c64scpu.v:73`), and the RDY paths (`c64_top_c64scpu.v:670` `rom_hold = rom_miss || rom_wait_q || ram_hold`, `:691` `cpu_rdy`;
     `ram_hold` = the RAM write FIFO at 5 of 8 entries, `c64scpu_ramd.v:188`; at 1 MHz `rdy_in = rdy_latched | wr_cyc`, `cpu65816_c64scpu.v:165`, so a held RDY also
     stops internal cycles and SRAM reads). Both are to be run on `a0.operating`, not `01.smooth`.
+- **2026-12-15, S1 and S2 on `a0.operating`: the machine simulation shows the capture's three median dashes; the cause is the core's mirror write buffer (branch `pkg034-c64scpu`).**
+  - S1, the routine: the init (`$2000`) depacks the FLI code with `$0A1D` into `$2600-$3FF9` (emu816 run to `$213A`, 92,135 steps). IRQ at raster `$31` (`$0000` -> `$2200`), a
+    second at `$32` (`$2228`), `LDA $D012 / CMP $D012` at 1 MHz, then `STA $D07B`: the whole FLI runs at **20 MHz** from `$2600`, 177 `$D011` writes (index 0 at `$261E` ..
+    176 at `$3FF1`; the 137 picture lines are index 6-142, `$0820/$08C0` operand tables). One line = `STA $D018 / STX $D016 / STX $D02F`, `LDX #$48` delay (DEX/BNE),
+    `LDA # / STA $D02F / STA $D011 / STY $D016`, delay: the timing is the 20 MHz delay loops between I/O writes, every I/O write waits for its PHI2 cycle. Seven groups
+    multiplex sprites 2-7: index 48->49, 62->63, 87->88 write 13 sprite pointers (8 screens, mirrored RAM stores) then delay `$1D00,X` / `$1D80,X` / `$1E80,X` (X = frame
+    counter `$0F`, period 10); index 49->50, 63->64, 88->89 write 3 pointers, 5 I/O writes (`$D004-$D007/$D010`, `$D008-$D00B/$D010`, `$D00C-$D00F/$D010`) and delay
+    `#$28` / `$1E00,X` / `$1F00,X`. Picture line j = index - 6.
+  - S2, run: start image = the depacked part replayed into SRAM and C64 RAM (`+PRG_AT=0`, before the VIC slots are swept), init patched `$2128 = $30` (picture open at once),
+    `+MS=400 +IOW`: 18 FLI frames, `$D011` cycles `14: 3223`; off cycle 14 every frame: **y103 +1, y117 +1, y142 +2** (+1 in frames 1 and 11: the 10-frame period), plus
+    the first two writes (y53/y54, before the picture). y103/117/142 = index 50/64/89 = **j 44, 58, 83**: the median dashes of the capture, j 83 the one that changes width.
+  - Mechanism (y102-103, frame 5): `$D018@55 $D016@56 $D02F@57`, 3 mirrored pointer stores, then `$D004@62 $D005@63 $D006@1 $D007@2 $D010@3`, delay 40, `$D02F@14
+    $D011@15`. By the code (`scpu_mem.v:300-307` `wb_st`, `:337-356` queue, `:375` `arm_go`): the first store is enabled at ph 5 of cycle 58 and goes onto the bus in 58
+    (`go_win`, ph <= 7), but the write buffer is free only at ph 30 of cycle 59 (next `l_ev` + 30); the second store lands in 60 (bus cycle 59 idle), the third in 61, `$D004` in 62.
+    VICE (`scpu64cpu.c:138-149` `wait_buffer`, `:244-254`), anchored to the I/O rule both share (lands in cycle c if issued before the PHI2 rise, ph 12; resume after the
+    fall, ph 47 here, `0.475` of the next cycle there): a mirrored store issued before the rise of cycle c is on the bus in c and the buffer is free after its fall (ph ~49 of c),
+    so the stores land in 58, 59, 60, `$D004` in 61, `$D02F@13 $D011@14`. The core's buffer counts from the next `l_ev` even when the store already went out in this cycle
+    (also for ph >= 57): one bus cycle lost, the `$D011` one cycle late. T208 recorded this "1-2 cycle difference at most" as not measured; this is the measurement.
+  - Fix (not built yet): the buffer is the queue: a mirrored store and an I/O cycle wait until the previous mirrored store is done on the bus (`mir_busy`), the `l_ev`+30
+    timer goes (kept only under `SCPU_MUT_WBALL`). Expected: stores in 58/59/60, `$D004@61`, `$D011@14`.
