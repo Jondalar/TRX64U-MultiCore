@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D6; ROM pairing open; one part per core package (T317 D2)
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D7; ROM pairing open; one part per core package (T317 D2)
 
 ---
 
@@ -92,6 +92,9 @@ Parts:
   T294 D7): with no value in the core's own .cfg, the host's `[Video] System` is the default where its label matches (`NTSC 60 Hz` -> NTSC,
   `PAL 50 Hz` -> PAL); else D5's default (today's standard). As the C128 and the SuperCPU core already do. A CPC's `50 Hz` / `60 Hz` match no
   host label and keep 50 Hz.
+- **D7 (Alex, 2026-12-15):** the Amiga cores with System Mode NTSC and Frame follow On: asked "a) accept: the output runs on the plain
+  60 Hz row without frame lock, now and then a dropped or doubled frame; app only - b) NTSC follow rows in the gateware like the PAL rows
+  12-14 - c) hide Frame follow in NTSC", Alex: "a". No follow rows for NTSC; Frame follow keeps following only the PAL rows.
 
 ## §4 Out
 
