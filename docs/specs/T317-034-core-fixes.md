@@ -199,7 +199,7 @@ does and writes it to a file the tester sends back. Gateware in `cores/amiga1200
 
 **Tester steps (Alex).**
 1. Take the branch build's `amiga1200.cor` (the package of the run for `dbg232-amiga1200`) and copy it over `/SD/cores/amiga1200.cor` (a test build
-   overwrites the core file, no separate name). Never power-cycle by yourself instead of the normal flow: load the core as usual.
+   overwrites the core file, no separate name). Load the core as usual.
 2. Boot AmigaVision as usual (HDF as HD0). The console prints `[a1200trc] the IDE trace is on`.
 3. On a hang: wait 20 s (R1 fires after 5 s of an open request, R2 after 15 s without Gayle traffic); the notice `IDE trace saved: <path>` appears. Or open
    the menu, Tasks, "Save IDE trace" (works at any time, also on a boot that works). A reset after a boot of at least 2 s without a file saves the boot
