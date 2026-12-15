@@ -10,10 +10,10 @@
 --   0A0 CTRL     RW   b0 reset hold, b1 halt (b2 had the identity palette of the old scaler path; it does nothing since T119)
 --   0A1 RAM_EXT  RW   b0 3K at $0400, b1 8K at $2000, b2 8K at $4000, b3 8K at $6000, b4 8K at $A000
 --   0A2 RAM_RO   RW   the same bits: the block is read only (b4: a cartridge image)
+--   0A3 SYSTEM   RW   b0 NTSC (reset 0 = PAL); the core takes it while the machine is in reset (T316), so a write counts from the next reset
 --   0B0 TAPE_PIN RW   b0 MOTOR pin driven, b1 WRITE pin driven, b4 the datasette's READ and SENSE pins are the VIC-20's inputs (reset 0 = every pin released), as PET_TAPE_PIN
 --   0B4 POT_PINS RW   T269: b0 PADDLE_DIS driven, b1 its level, b2 PADDLE_ADJ driven, b3 its level in the discharge phase of the core's POT counter; b4-b7 the same
 --                     in its count phase (reset 0 = both released; cores/vc20/pot_port.v pot_pins in layer2_vc20.v)
---   0A3 SYSTEM   RW   b0 NTSC (reset 0 = PAL); the core takes it while the machine is in reset (T316), so a write counts from the next reset
 --   0A4 STATUS   R    b0 machine in reset, b1 halted, b2 the machine runs NTSC (the standard in force since the last reset)
 --   0A8-0A9 FRAMES    R   frame counter (low 16 bits)
 --   0AC-0AD CPUADDR   R   the CPU's address bus (a sample, read twice to be sure)

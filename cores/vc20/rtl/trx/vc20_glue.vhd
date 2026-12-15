@@ -65,8 +65,8 @@ end architecture;
 -- Video: the host's scaler input. The picture itself goes through vc20_pixw into the DDR2 frame buffer of the pixel layer
 -- (T119); what is left here is the raster the host's vic_scaler locks to, as the C264 core leaves it (c264_core.v): 504 dots of
 -- 4 clocks, 312 lines, colour 0, free running, not tied to the 6561 and never stopping. 504 x 4 x 312 = 628,992 sys_clk is also
--- the VIC-20 frame in PAL (vc20_nco); in NTSC the machine's frame is 261 lines of another length and the two do not stay in step. `frame` is one clock per VIC-20 frame at the first visible line
--- (the 6561's line 29), for the frame counter.
+-- the VIC-20 frame in PAL (vc20_nco); in NTSC the machine's frame is 261 lines of another length and the two do not stay in step. `frame` is one clock per VIC-20 frame, at the start of the 6561's raster
+-- line 29 in both standards (not the first visible line, which is another one in NTSC), for the frame counter.
 ----------------------------------------------------------------------------------------------
 library ieee;
 use ieee.std_logic_1164.all;
@@ -81,7 +81,7 @@ entity vc20_video is
     pix_color : out std_logic_vector(3 downto 0);
     pix_x    : out std_logic_vector(9 downto 0);
     pix_y    : out std_logic_vector(8 downto 0);
-    frame    : out std_logic                -- one clock per frame, at the first visible line
+    frame    : out std_logic                -- one clock per frame, at the start of raster line 29
   );
 end entity;
 

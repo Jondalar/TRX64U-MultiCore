@@ -241,14 +241,17 @@ static int op_type(CoreCtx *c, const OpArgs &a, OpOut &o)
 static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
 // T316: PAL (0) or NTSC (1). The register is taken by the core while the machine is held in reset; the picture layer gets the family (the frame buffer core's
-// mode request takes it as is) and the window of the standard: 224 x 283 PAL, 200 x 244 NTSC (vc20_pixw), shown centred.
+// mode request takes it as is) and the window of the standard: 224 x 283 PAL, 200 x 244 NTSC (vc20_pixw), shown centred. Over REST / RPC while the machine
+// runs, the HDMI mode and the view change at once but the gateware keeps its standard until the next reset: the picture is wrong until then (the menu row and the
+// start write it while the machine is held).
 static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
     int v = a.i(0) ? 1 : 0;
     c->io->wr(VC20_SYSTEM, (uint8_t)v);
     picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
-    if (c->video) {
-        c->video->set_view(v ? 200 : 224, v ? 244 : 283);
+    const uint32_t w = v ? 200 : 224, h = v ? 244 : 283;
+    if (c->video && (c->video->view_w() != w || c->video->view_h() != h)) {        // an unchanged view is not set again: set_view turns the layer off and on
+        c->video->set_view(w, h);
     }
     return OPE_OK;
 }

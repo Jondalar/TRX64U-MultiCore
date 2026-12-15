@@ -10,6 +10,7 @@
 #include "videomode.h"
 #include "picture.h"
 #include "picmodes.h"
+#include "hostshare.h"
 
 // The register file as the bench reads cores/vc20/rtl/trx/vc20_regs.vhd - literal numbers on purpose, so that a wrong constant in the product's
 // own header is not shared with the model
@@ -94,15 +95,20 @@ struct Rig {
     Settings *st;
     Video *vid;
     CbmMenu menu;
-    Rig()
+    HostCfgLayer *hl = 0;
+    // host_cfg / core_cfg: the text of /Flash/trx/host.cfg and of vc20.cfg; either one makes the settings start as the board's does (HostCfgLayer, settings_start, run.cc)
+    Rig(const char *host_cfg = 0, const char *core_cfg = 0)
     {
         memset(&c, 0, sizeof(c));
         c.desc = &vc20_desc; c.io = &io; c.fs = &fs;
-        st = new Settings(vc20_desc.settings, vc20_desc.nsettings, vc20_desc.store, &fs, "/sd/cores/vc20.cfg", 0);
-        st->load();
+        if (host_cfg) fs.put_text(HOSTSHARE_CFG_PATH, host_cfg);
+        if (core_cfg) fs.put_text("/sd/cores/vc20.cfg", core_cfg);
+        if (host_cfg || core_cfg) hl = new HostCfgLayer(&fs);
+        st = new Settings(vc20_desc.settings, vc20_desc.nsettings, vc20_desc.store, &fs, "/sd/cores/vc20.cfg", hl);
+        if (hl) settings_start(st, SS_NORMAL); else st->load();
         c.settings = st;
         vid = new Video(vc20_desc.video, &px, &io);
-        vid->set_gateware(true);                    // the board's pixel layer scales (0x4F04 answers): System Mode's mode request lays the picture out per output size
+        vid->set_gateware(true);                    // the board's pixel layer scales (0x4F04 answers): System Mode's op moves the picture (PX_POS 400 -> 624 on 1920 x 1080 for 200 wide) only then
         c.video = vid;
         menu = { &c, &io, &vc20_desc, "vc20.service", "vc20.pending" };
     }
@@ -229,6 +235,37 @@ int main()
         CHECK_EQ(s, VID_SYS_PAL50);
         r.vid->show();
         CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+    }
+
+    // ---- T316 S2 (D6): no System Mode in vc20.cfg: the host's [Video] System is the default where its label maps (NTSC 60 Hz -> NTSC, PAL 50 Hz -> PAL; PAL 60 Hz
+    // maps to a value the VC-20 lacks -> PAL); a System Mode stored in vc20.cfg wins. The start writes SYSTEM in the hold (T20_SYSTEM before mode_unreset).
+    {
+        struct Case { const char *host, *core; int want; const char *what; };
+        const Case cases[] = {
+            { "[Video]\nSystem=NTSC 60 Hz\n", 0, 1, "host NTSC 60 Hz" },
+            { "[Video]\nSystem=PAL 50 Hz\n", 0, 0, "host PAL 50 Hz" },
+            { "[Video]\nSystem=PAL 60 Hz\n", 0, 0, "host PAL 60 Hz (no such value here)" },
+            { "[Video]\nSystem=NTSC 60 Hz\n", "[VIC-20 Settings]\nJiffyDOS=Off\n", 1, "host NTSC 60 Hz, vc20.cfg without System Mode" },
+            { "[Video]\nSystem=PAL 50 Hz\n", "[VIC-20 Settings]\nSystem Mode=NTSC\n", 1, "vc20.cfg NTSC over host PAL 50 Hz" },
+            { 0, "[VIC-20 Settings]\nSystem Mode=NTSC\n", 1, "vc20.cfg NTSC, no host.cfg" },
+        };
+        for (const Case &k : cases) {
+            Rig r(k.host ? k.host : "[Setup]\nWizard=none\n", k.core);
+            r.roms();
+            CHECK(r.boot());
+            int nwr = 0;
+            for (size_t i = 0; i < r.io.log.size(); i++) if (r.io.log[i].reg == T20_SYSTEM) nwr++;
+            CHECK(nwr >= 1);                                                  // the start wrote SYSTEM
+            CHECK_EQ(r.io.regs[T20_SYSTEM], k.want);
+            CHECK_EQ(r.io.bad_writes, 0);                                     // in the hold
+            CHECK_EQ(r.io.reset_releases, 1);
+            int s = -1, h = -1;
+            CHECK(video_unpack(video_current, &s, &h));
+            CHECK_EQ(s, k.want ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+            r.vid->show();
+            CHECK_EQ(r.px.last(PX_SIZE), k.want ? ((244u << 16) | 200u) : ((283u << 16) | 224u));
+            printf("System Mode start: %s -> SYSTEM %d\n", k.what, r.io.regs[T20_SYSTEM]);
+        }
     }
 
     // ---- the names the old application tried: the fourth KERNAL name, the sixth CHAR name, a Commodore part name for BASIC

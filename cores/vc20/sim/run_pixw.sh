@@ -5,10 +5,10 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 v=$root/cores/vc20/rtl
-out=$here/build/pixw
+out=$here/build/pixw${NTSC:+_ntsc}
 mkdir -p "$out"
 # a container without python3 takes the package generated beforehand on the host
-if command -v python3 >/dev/null; then python3 "$here/gen_testrom.py" "$out/vc20_testrom_pkg.vhd"; fi
+if command -v python3 >/dev/null; then python3 "$here/gen_testrom.py" "$out/vc20_testrom_pkg.vhd"; else echo "run_pixw: python3 missing, using the existing $out/vc20_testrom_pkg.vhd (may be stale)"; fi
 G="nice -n 15 ghdl"
 opts="--std=08 -fsynopsys -frelaxed -Wno-hide -Wno-shared -Wno-library"
 cd "$out"
@@ -19,7 +19,7 @@ $G -i $opts --work=work \
   "$out/vc20_testrom_pkg.vhd" "$here/tb_vc20_pixw.vhd" > ghdl_import.log 2>&1 || { tail -20 ghdl_import.log; exit 1; }
 $G -m $opts tb_vc20_pixw > ghdl_make.log 2>&1 || { tail -30 ghdl_make.log; exit 1; }
 rc=0
-$G -r $opts tb_vc20_pixw -gNTSC=${NTSC:-0} --stop-time=${STOP:-160ms} --ieee-asserts=disable > run.log 2>&1 || true
+$G -r $opts tb_vc20_pixw -gNTSC=${NTSC:-0} --stop-time=${STOP:-700ms} --ieee-asserts=disable > run.log 2>&1 || true
 sed 's/^.*(report [a-z]*)://' run.log | grep -E "ok  |FAIL|PASS|frame |error|Error|     buf"
 grep -q "PASS tb_vc20_pixw" run.log || rc=1
 exit $rc

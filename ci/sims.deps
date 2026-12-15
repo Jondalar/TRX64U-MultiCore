@@ -84,6 +84,7 @@ dma_bus: host/sim/dma_bus host/sim/usb/unisim_sim.vhd @bt_vhdl @gideon
 # T83: the VC-20 core boots a hand-written test program under GHDL
 vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
+vc20_pixw_ntsc: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
 hdmigeom: cores/vc20/sim cores/vc20/rtl cores/vc20/mono/host/vic_scaler.v cores/vc20/mono/host/pal_ram.v
 # T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)

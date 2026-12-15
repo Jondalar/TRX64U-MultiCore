@@ -82,11 +82,9 @@ architecture sim of tb_vc20_pixw is
 
   constant WIN_X0 : integer := 2;            -- the bench's window: the first frame buffer pixel is the third VIC-20 pixel of the line
   -- T316: NTSC = 1 writes machine.system = 1 while the machine is held in reset: 200 x 244 pixels a frame, 261 lines of the 6561, rows still 224 pixels apart
-  constant NCOL   : integer := 224 - 24 * NTSC;
-  constant NROW   : integer := 283 - 39 * NTSC;
+  signal ntsc_now : integer := NTSC;         -- the standard the core is in; the stimulus moves it with the reset that changes it
   constant NROWX  : integer := 283;
   constant WPR    : integer := 28;           -- words between two rows in the buffer (the stride is 224 pixels in both standards)
-  constant LPF    : integer := 312 - 51 * NTSC;   -- lines of the 6561 a frame
   constant BUFW   : integer := 16#4000#;     -- words a buffer (stride 0x40000 bytes)
 begin
   sys_clk <= not sys_clk after 15.859 ns when not done;     -- 31.5278 MHz
@@ -142,7 +140,9 @@ begin
     variable shown : integer;
     variable hb_l, vb_l : std_logic := '1';
     variable lcnt : integer := 0;
+    variable NCOL, NROW : integer;
   begin
+    NCOL := 224 - 24 * ntsc_now; NROW := 283 - 39 * ntsc_now;
     wait until rising_edge(sys_clk) or rising_edge(ui_clk);
     if rising_edge(ui_clk) then
       lfsr := lfsr(14 downto 0) & (lfsr(15) xor lfsr(13) xor lfsr(12) xor lfsr(10));
@@ -247,6 +247,33 @@ begin
     end procedure;
     variable cyc : integer;
     variable stuck : boolean;
+    variable n0, f0, std : integer;
+    constant NCOL : integer := 224 - 24 * NTSC;
+    constant NROW : integer := 283 - 39 * NTSC;
+    constant LPF  : integer := 312 - 51 * NTSC;   -- lines of the 6561 a frame
+    function lpf_of (n : integer) return integer is begin return 312 - 51 * n; end function;
+    -- T316 D5: SYSTEM written while the machine runs is not taken (STATUS b2, lines a frame and the pictures stay), the reset takes it
+    procedure switch_to (n : integer) is
+    begin
+      n0 := reports; f0 := n_fail; std := 1 - n;
+      cwwrite(16#0A3#, std_logic_vector(to_unsigned(n, 8)));
+      wait for 30 ms;
+      cwread(16#0A4#, v); chk(v(2) = std_logic(to_unsigned(std, 1)(0)), "SYSTEM written while running: STATUS b2 stays " & integer'image(std));
+      chk(lines_pf = lpf_of(std), "SYSTEM written while running: the 6561 still runs " & integer'image(lpf_of(std)) & " lines a frame");
+      chk(reports > n0 and n_fail = f0, "SYSTEM written while running: frames go on, all equal to the picture");
+      reset_req <= '1';
+      wait for 2 us;
+      ntsc_now <= n;
+      reset_req <= '0';
+      n0 := reports; cyc := 0;
+      while reports < n0 + 3 and cyc < 120 loop wait for 1 ms; cyc := cyc + 1; end loop;
+      wait for 100 us;
+      chk(cyc < 120, "after the reset the writer reports frames again (" & integer'image(cyc) & " ms)");
+      cwread(16#0A4#, v); chk(v(2) = std_logic(to_unsigned(n, 1)(0)), "after the reset STATUS b2 is " & integer'image(n));
+      chk(lines_pf = lpf_of(n), "after the reset the 6561 runs " & integer'image(lpf_of(n)) & " lines a frame (counted " & integer'image(lines_pf) & ")");
+      chk(n_fail = f0, "after the reset every pixel of every new frame equals the 6561's picture (" & integer'image(n_fail - f0) & " frames differ)");
+      chk(x_over = x"0000", "no line was late after the switch");
+    end procedure;
   begin
     wait for 200 ns;
     sys_rst <= '0';
@@ -291,6 +318,9 @@ begin
     cwread(16#0C1#, v); chk(v = x_seq, "FRAME_SEQ reads the writer's counter (" & integer'image(to_integer(unsigned(v))) & ")");
     cwread(16#0C2#, v); chk(v = x"00", "FB_OVERRUNS reads 0");
     chk(pix_x /= "UUUUUUUUUU" and pix_y /= "UUUUUUUUU", "the idle raster for the scaler runs");
+    -- the standard changes in gateware, there and back: the running write is ignored, the reset takes it
+    switch_to(1 - NTSC);
+    switch_to(NTSC);
     if fails = 0 then report "PASS tb_vc20_pixw"; else report "FAILED tb_vc20_pixw: " & integer'image(fails) severity error; end if;
     done <= true;
     wait;

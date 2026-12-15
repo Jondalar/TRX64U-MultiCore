@@ -34,7 +34,7 @@ entity vc20_pixw is
   port (
     sys_clk  : in  std_logic;
     sys_rst  : in  std_logic;
-    is_pal   : in  std_logic := '1';                 -- T316: the standard in force; changes only while sys_rst is high
+    is_pal   : in  std_logic := '1';                 -- T316: the standard in force; changes one clock before the core raises sys_rst to this writer (chg), never while it runs
     ce_pix   : in  std_logic;                        -- the machine's pixel enable; colour/hblank/vblank are those of this pixel
     colour   : in  std_logic_vector(3 downto 0);     -- the 6561's colour number
     hblank   : in  std_logic;
@@ -103,7 +103,8 @@ architecture rtl of vc20_pixw is
   signal ln_tgl  : std_logic := '0';
   signal ln_row  : unsigned(9 downto 0) := (others => '0');
   signal ln_nw   : unsigned(5 downto 0) := (others => '0');
-  signal nw_s, lns_s : integer;                      -- words per line, lines per frame of the standard
+  signal nw_s   : integer range 0 to 63;
+  signal lns_s  : integer range 0 to 511;                    -- words per line, lines per frame of the standard
   signal ln_wb   : unsigned(1 downto 0) := "00";
   signal ln_half : std_logic := '0';
   signal waiting_last : std_logic := '0';
