@@ -4,7 +4,8 @@
 // in spec T182 section 3); the gateware side is cores/c64scpu/c64scpu_regs.v.
 // Settings: the speed switch (20 MHz / 1 MHz, the cartridge's switch, D4), JiffyDOS (the switch bit the SuperCPU ROM reads, and the JiffyDOS ROM in
 // drive A when it was supplied, D5), the joystick ports, the System Mode. Drive A is the cbm1541 library with the 1541 and the 1581 (T182 D17, as the C128's).
-// Not in this descriptor: the cartridge port and the REU (D6: they need step 7 of the gateware, the pass-through), a Run PRG entry for a PRG file of the stick. Run Disk and the inner Mount & Run / Real Run run or type at READY (T206).
+// Programs: Load and Load + run of a .prg / .p00 of the stick (T217); Run Disk and the inner Mount & Run / Real Run run or type at READY (T206). No REU (T310 D3, T182 D18: a SuperCPU has none).
+// Not in this descriptor yet: the cartridge (T310 D5).
 #include "hk_defaults.h"
 #include "ctx.h"
 #include "boot.h"

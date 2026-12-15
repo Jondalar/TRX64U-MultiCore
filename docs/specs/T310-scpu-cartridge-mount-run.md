@@ -1,6 +1,6 @@
 # T310 — The SuperCPU core runs cartridges (.crt) behind the 65816 and starts programs with Mount & Run; the REU leaves the core
 
-**Status:** PROPOSED (2026-12-14, Alex). Scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
+**Status:** IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
 **Repo:** TRX64U-MultiCore — `cores/c64scpu/` (gateware: the REU out, the 65816's hold for the app's DMA), its core app (`cores/c64scpu/app/`:
 `sdk.toml` takes the cartridge block, `gateware.toml` describes the cartridge page), the shared cartridge library (`coreapp/cores/c64_cart.cc`),
 benches under `cores/c64scpu/sim/`. Program and cartridge data of third parties never go into a repository.
@@ -68,3 +68,20 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 - The REU (D1).
 
 ## §5 While building
+
+### Part 1, D3: the REU leaves (2026-12-15, `pkg034-c64scpu`)
+
+- **The build change.** `cores/c64scpu/mono/core.toml` `mono_env` loses `TRX_REU=1`; `build_mono.tcl:55` then keeps the define `NO_REU` of
+  `core_sources.tcl:66`, and `c64_top_c64scpu.v` builds its `ifdef NO_REU` branch: REU registers read $FF, `reu_dma_active` 0, `reu_mem_valid` 0. With that
+  `reu_cmd_valid` of `mono/top.v` is a constant 0, so its REU client (`reu_ddr_map`, the arbiter's first arm) has no live input. The sims
+  (`sim/build_machine.sh:15`, every `run_*.sh`) and `rtl_check_sources.tcl:67` already built with `NO_REU`; nothing else in the core's descriptors named
+  the REU (`desc.toml`, `gateware.toml`, `sdk.toml`: no row, no block).
+- **rtl_check.** With the test's exact arguments (`tests/rtl_check/test_rtl_check.py`, the c64scpu row) on this tree:
+  `rtl_check: 17 block(s), 76 properties agree with the RTL of .../host` (T308's SID block made the old expectation "16 block(s), 71" stale; the test now
+  expects what the tool prints; part 2 changes it again).
+- **Comments fixed in the same change:** `core.toml` (the variant line named the REU), `mono/top.v:311-316` (the DDR2 map named the REU as a user),
+  `app/lib/c64scpu.cc:7` (REU and "no Run PRG entry": Load / Load + run exist since T217), T182 header (step 7 is T310 since D18) and T182 §5.9 7e (the
+  REU settings are void).
+- **S1:** pending: pipeline build (the c64scpu flat bitstream job of the coordinator's push; read `utilization_hier.rpt` for no `c64_reu_0`, LUT and
+  slices below 24,165 / 7,978, `timing.rpt` WNS >= 0, `route_status.rpt` 0 errors).
+

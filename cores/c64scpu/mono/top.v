@@ -309,11 +309,11 @@ module top #(
     );
 
     // DDR2 map: the RISC-V app's 64 MB at the bottom (its own addresses), with the
-    // REU inside it at 16 MB (word 0x0800000, Gideon's REU_MEMORY_BASE), all of its 16 MB (T60),
-    // which is also where the app puts a cartridge's ROM image (cart_fill ROM_SEL 1: the
-    // expansion-port block, REU or cartridge, never both). mig_arb serves cart_fill first,
-    // then drive A, then in turn the RISC-V (cpu_mem_bridge) and one port
-    // shared by the REU (first) and the JTAG debug window (ddr2_port).
+    // expansion-port block inside it at 16 MB (word 0x0800000, Gideon's REU_MEMORY_BASE),
+    // where the app puts a cartridge's ROM image (cart_fill ROM_SEL 1). This core has no REU
+    // (T310 D3: NO_REU, so reu_cmd_valid is a constant 0 and the REU's client below never asks).
+    // mig_arb serves cart_fill first, then drive A, then in turn the RISC-V (cpu_mem_bridge) and
+    // one port shared by the REU client (first), the sampler and the JTAG debug window (ddr2_port).
     localparam [25:0] REU_BASE = 26'h0800000;
     reg         ddr_req = 1'b0;
     reg  [25:0] ddr_addr;
