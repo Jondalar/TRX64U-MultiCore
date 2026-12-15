@@ -315,7 +315,12 @@ module scpu_mem (
         end
     end
     wire [10:0] w_acc = {w_h, 8'd0} + {w_h, 6'd0};                                          // w_h * 320
-    // the write buffer: after a bank-0 SRAM write the next such write or I/O access waits until the next PHI2 boundary + 0.475 of a cycle (scpu64cpu.c:138-149, :244-254)
+    // the write buffer (scpu64cpu.c:138-149 wait_buffer, :244-254), one mirrored store deep: it is the mirror queue below (T309). The next mirrored store (wbuf_ok) and an I/O class cycle
+    // (arm_go) wait while the last one waits or is on the C64 bus (mir_busy); it is free from the clock after n_d[1] of the PHI2 cycle that put it on the bus, as VICE frees it after that
+    // cycle's PHI2 fall. A store the VIC held off (ma_fail) keeps it busy until its repeat is done.
+`ifdef SCPU_MUT_WBALL
+    // S5 control (step 4's rule): every bank-0 SRAM write sets a timer, free at ph 31 of the next PHI2 cycle (of the one after it for a write at ph >= 57), also when the store went onto
+    // the bus in the cycle it was made in (the rule before T309: one PHI2 cycle lost after a mirrored store made before the PHI2 rise)
     reg  [1:0]  wb_st = 2'd0;
     reg  [5:0]  wb_t = 6'd0;
     wire        wb_busy = wb_st != 2'd0;
@@ -326,6 +331,9 @@ module scpu_mem (
         else if (l_ev && wb_st == 2'd1) begin wb_st <= 2'd3; wb_t <= 6'd30; end
         else if (wb_st == 2'd3) begin if (wb_t == 6'd0) wb_st <= 2'd0; else wb_t <= wb_t - 6'd1; end
     end
+`else
+    wire        wb_busy = mir_busy;
+`endif
     // the PHI2 synchronisation of an I/O class cycle: it needs its address on the bus when the chips look at the PHI2 rise (xc_phi2_p is at ph 12, measured): either in the PHI2 cycle,
     // when arm_go is seen at ph <= 12 (the address is on the bus in that same clock: fwd below does not wait for the register), or in the low phase after this cycle's fall (past_n: the
     // address of the cycle that ends is done), else it takes the next PHI2 cycle (a_skip); the data is the byte of the PHI2 fall (n_ev), and the CPU goes on in the clock after
@@ -333,9 +341,10 @@ module scpu_mem (
     reg armed = 1'b0, a_skip = 1'b0, bus_ok = 1'b0;
     reg [1:0] n_d = 2'b00;                              // n_ev delayed by two clocks
     always @(posedge clk2x) n_d <= {n_d[0], n_ev};
-    // the mirror queue's drive: the write goes onto the C64 bus at the start of the next PHI2 cycle (or still in this one before ph 8: the address is on the bus before the PHI2 rise at ph 12),
-    // the bus window ends two clocks after the PHI2 fall (n_d[1], as an I/O write); a write the VIC did not leave the bus for (aec low at the fall) is driven again in the next PHI2 cycle
-    wire go_win = l_ev || ph <= 7'd7;
+    // the mirror queue's drive: a store made at ph <= 10 (mp_v seen at ph <= 11) drives from ph <= 12, as an I/O address armed at ph <= 12 (xc_phi2_p, above), and is in this PHI2 cycle
+    // (VICE: a store before 0.9 of its cycle, buffer_finish = clk + 1); a later one drives from the start of the next (l_ev). The bus window ends two clocks after the PHI2 fall (n_d[1],
+    // as an I/O write), which frees the write buffer (wb_busy above); a write the VIC did not leave the bus for (aec low at the fall) is driven again in the next PHI2 cycle
+    wire go_win = l_ev || ph <= 7'd11;
     always @(posedge clk2x) begin
         if (rst) begin mp_v <= 1'b0; ma_v <= 1'b0; ma_drv <= 1'b0; ma_fail <= 1'b0; end
         else begin
@@ -358,14 +367,16 @@ module scpu_mem (
     reg past_n = 1'b0;                                  // this PHI2 cycle's fall and the 2 clocks of its data are over: the next rise is the next cycle's
     always @(posedge clk2x) if (l_ev) past_n <= 1'b0; else if (n_d[1]) past_n <= 1'b1;
     // the BA hold of an I/O write (VICE scpu64cpu.c:193-203, 105-118): a write completes unheld only in the 3 PHI2 cycles BA gives the CPU before AEC drops; from the 4th BA-low cycle on it waits until
-    // BA is high again (the enable is withheld). ba_n counts the PHI2 starts (l_ev) at which BA was low, like the VIC's ba1..ba3 chain that lowers AEC: ba_hold is true in exactly the cycles
-    // whose PHI2 half has AEC low. Only at 20 MHz (at 1 MHz the 65816 does what the 6510 does: the three writes of an interrupt, never more).
+    // BA is high again (the enable is withheld). ba_n counts the PHI2 starts (l_ev) at which BA was low (saturating at 4), so it is k in the k-th BA-low cycle: ba_q drops after a PHI2 fall
+    // and AEC is high in the PHI2 halves of the next 3 cycles, low from the 4th (T309, +MIRDBG: ba_q low at ph 53, aec_q high ph 15-47 in the 3 cycles after it, then low). ba_hold is true when
+    // the write would land in a cycle whose PHI2 half has AEC low: an address armed before the PHI2 rise (ph <= 12) lands in this cycle (held at ba_n 4), one armed later or at l_ev in the next
+    // (held at ba_n >= 3; the a_skip re-check at l_ev below). Only at 20 MHz (at 1 MHz the 65816 does what the 6510 does: the three writes of an interrupt, never more).
     // ba comes from the VIC on clk (dot4x), this logic runs on clk2x: registered here like aec_q (one clk2x of lag; the l_ev sampling below is tuned to this registered copy).
     reg        ba_q = 1'b1;
     always @(posedge clk2x) ba_q <= ba;
-    reg  [1:0] ba_n = 2'd0;
-    always @(posedge clk2x) if (rst || (l_ev && ba_q)) ba_n <= 2'd0; else if (l_ev && ba_n != 2'd3) ba_n <= ba_n + 2'd1;
-    wire ba_hold = !ba_q && (l_ev ? ba_n[1] : (ba_n == 2'd3));
+    reg  [2:0] ba_n = 3'd0;
+    always @(posedge clk2x) if (rst || (l_ev && ba_q)) ba_n <= 3'd0; else if (l_ev && ba_n != 3'd4) ba_n <= ba_n + 3'd1;
+    wire ba_hold = !ba_q && ((l_ev || ph > 7'd12) ? ba_n >= 3'd3 : ba_n == 3'd4);
     // the I/O write classes and the colour RAM ($D800-$DBFF, WK_BOTH): the arbiter selects the CPU half only while AEC is high (vic_write_ab low), so a write at AEC low is lost there too
     wire io_wr   = b_bus && b_wr && bank == 8'h00 && pg[7:4] == 4'hD && (d_wk == WK_BUS || d_wk == WK_INT || d_wk == WK_BOTH);
 `ifdef SCPU_MUT_NOBAHOLD

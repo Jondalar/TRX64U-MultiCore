@@ -1,6 +1,6 @@
 # T309 — The FLI picture of Popel Premiere shows no late raster line on the SuperCPU core, or the demo's own code is shown to cause them
 
-**Status:** PROPOSED (2026-12-14, Alex). Design decided (D1-D4); nothing built.
+**Status:** IN PROGRESS (2026-12-15). The core fix is built on branch `pkg034-c64scpu` (§5, S3's core part); open: the board capture of S3, D3.
 **Repo:** TRX64U-MultiCore — the gateware of `cores/c64scpu/` (the 65816 and its memory path, if S1 and S2 find the cause there), a measuring
 tool under `tools/`. Program data of the demo never goes into a repository (as T241 S1).
 **Issue:** [#353](https://github.com/Jondalar/TRX64U-MultiCore/issues/353) (Backlog, no release yet)
@@ -159,3 +159,21 @@ The row at video y~400 carries a dash in almost every frame.
     (also for ph >= 57): one bus cycle lost, the `$D011` one cycle late. T208 recorded this "1-2 cycle difference at most" as not measured; this is the measurement.
   - Fix (not built yet): the buffer is the queue: a mirrored store and an I/O cycle wait until the previous mirrored store is done on the bus (`mir_busy`), the `l_ev`+30
     timer goes (kept only under `SCPU_MUT_WBALL`). Expected: stores in 58/59/60, `$D004@61`, `$D011@14`.
+- **2026-12-15, S3 (core part): the fix is built; in the machine simulation of `a0.operating` no `$D011` write of the picture is late (branch `pkg034-c64scpu`).**
+  - Change 1, as planned: the write buffer is the mirror queue (`scpu_mem.v`, `wb_busy = mir_busy`, one store deep). A mirrored 20 MHz store and an I/O class cycle wait while the last
+    mirrored store waits or is on the bus; the buffer is free from the clock after `n_d[1]` of its bus cycle (VICE `scpu64_clock_write_stretch`: `buffer_finish = clk + 1`, free at 0.475 of
+    the next = ph ~49 here). The `l_ev + 30` timer is kept only under `SCPU_MUT_WBALL` (S5's control of T182).
+  - Built alone it made the run worse: `14: 3185`; late y102 +1/+5, y103 +1, y116 +1/+3/+5, y117 +1, y141 +1, y142 +1/+2. New probe `+MIRDBG +MDLO=<y> +MDHI=<y>` in `tb_c64scpu.v`
+    (per clk2x with ph: mirrored store enable `mst`, bus drive `mdr`/`mrt`, buffer free `mfr`, I/O arming `arm`, `ba_q`/`aec_q` edges `mba`, every CPU enable `mce`). y101 and y102, frame 5:
+    the first store after `STX $D02F` is enabled at ph 8 and drives from ph 0 of the next cycle: `go_win` took only stores enabled at ph <= 6, while VICE puts a store issued before 0.9 of
+    its cycle (ph ~12 here, the anchor of the entry above) in that cycle; with the buffer now free at ph 48 (the timer freed at ph 31) the 13-store groups then ended a cycle later.
+    Change 2: `go_win = l_ev || ph <= 11` (a store enabled at ph <= 10 drives from ph <= 12, as an I/O address armed at ph <= 12).
+  - Then `14: 3273`, late only y142 +1 (frames 2-10, 12-18; 0 in 1 and 11). y141-142 with the probe: `$D00C@61 $D00D@62`, the sprite DMA's BA drops (`ba_q` at ph 53 of cycle 60),
+    `$D00E` is held to cycle 5 (`$D00F@6 $D010@7`, `$D02F` armed at ph 22 of 12, so `@14`, `$D011@15`). The probe shows `aec_q` high (ph 15-47) in the PHI2 half of the 3 cycles after
+    the BA drop and low from the 4th, on the sprite DMA and on the badline alike (y141: BA drop at ph 53 of 14). The BA hold of T208 (`ba_n`) held the 3rd already (`ba_n == 2'd3` in it,
+    `l_ev ? ba_n[1]`), although its own comment says it holds exactly the cycles with AEC low. A test build holding from the 4th: 0 late. Change 3: `ba_n` counts to 4 and `ba_hold`
+    goes by the cycle the write lands in (armed at ph <= 12: this cycle, held at 4; armed later or at `l_ev`: the next, held at >= 3).
+  - Result, `+MS=400 +PRG_AT=0 +IOW`, 18 FLI frames: `14: 3289`; off cycle 14 in frames 1-18 only y53 +34 and y54 +13 (before the picture, the same as before the fix). **y103, y117,
+    y142: 0 late writes in all 18 frames** (before the fix: late in 18, 18 and 18 frames).
+  - `01.smooth` image B (`+MS=300 +PRG_AT=20000 +IOW`): `14: 2152`; frames 1-11: the 20 writes before line 54 off cycle 14 as before, 0 at y >= 54;
+    `mir|80591 mirror writes driven on the C64 bus, 1236 of them held off by the VIC (repeated)` (before: 80858, 1024).

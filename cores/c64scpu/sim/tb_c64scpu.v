@@ -380,7 +380,30 @@ module tb_c64scpu;
     // +ARMDBG (T208 S2): the PHI2 position (clk2x cycles since the start of the cycle) of every address arming of a synchronous 65816 cycle and of every completed synchronous cycle
     always @(posedge clk2x_r) if (!rst && $test$plusargs("ARMDBG")) begin
         if (dut.c64.cpu_0.smem.arm_go) $display("arm|%0d|ph %0d|skip %0d|past_n %0d|a %04x", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.smem.skip_now, dut.c64.cpu_0.smem.past_n, dut.c64.cpu_0.a_out[15:0]);
-        if (dut.c64.cpu_0.core_ce) $display("sce|%0d|ph %0d|a %04x|%s|bus %0d|sync %0d|acc %0d|wb %0d", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.a_out[15:0], dut.c64.cpu_0.wr_cyc ? "W" : "R", dut.c64.cpu_0.bus_cyc, dut.c64.cpu_0.smem.sync_cyc, dut.c64.cpu_0.smem.acc, dut.c64.cpu_0.smem.wb_st);
+        if (dut.c64.cpu_0.core_ce) $display("sce|%0d|ph %0d|a %04x|%s|bus %0d|sync %0d|acc %0d|wb %0d", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.a_out[15:0], dut.c64.cpu_0.wr_cyc ? "W" : "R", dut.c64.cpu_0.bus_cyc, dut.c64.cpu_0.smem.sync_cyc, dut.c64.cpu_0.smem.acc, dut.c64.cpu_0.smem.wb_busy);
+    end
+    // +MIRDBG (T309 S2) with +MDLO=<y> +MDHI=<y>: in raster lines MDLO..MDHI the mirrored 20 MHz stores (mst: the enable), their bus drive (mdr: ma_drv rises, mrt: driven again),
+    // the clock the write buffer is free again (mfr: mir_busy falls) and the address arming of synchronous cycles (arm), each with the PHI2 position ph and the VIC's y/x
+    integer md_lo = 0, md_hi = -1;
+    initial begin if ($value$plusargs("MDLO=%d", md_lo)) ; if ($value$plusargs("MDHI=%d", md_hi)) ; end
+    reg md_drv_q = 1'b0, md_busy_q = 1'b0, md_ba_q = 1'b1, md_aec_q = 1'b1;
+    always @(posedge clk2x_r) if (!rst && $test$plusargs("MIRDBG")) begin
+        md_drv_q <= dut.c64.cpu_0.smem.ma_drv; md_busy_q <= dut.c64.cpu_0.smem.mir_busy; md_ba_q <= dut.c64.cpu_0.smem.ba_q; md_aec_q <= dut.c64.cpu_0.smem.aec_q;
+        if (pix_y >= md_lo && pix_y <= md_hi) begin
+            if (dut.c64.cpu_0.smem.ba_q != md_ba_q || dut.c64.cpu_0.smem.aec_q != md_aec_q)
+                $display("mba|%0d|ph %0d|y %0d|x %0d|ba %0d|aec %0d", c2x, dut.c64.cpu_0.smem.ph, pix_y, pix_x, dut.c64.cpu_0.smem.ba_q, dut.c64.cpu_0.smem.aec_q);
+            if (dut.c64.cpu_0.core_ce)
+                $display("mce|%0d|ph %0d|y %0d|x %0d|a %06x", c2x, dut.c64.cpu_0.smem.ph, pix_y, pix_x, dut.c64.cpu_0.a_out);
+            if (dut.c64.cpu_0.core_ce && dut.c64.cpu_0.smem.mir_fast)
+                $display("mst|%0d|ph %0d|y %0d|x %0d|a %04x", c2x, dut.c64.cpu_0.smem.ph, pix_y, pix_x, dut.c64.cpu_0.a_out[15:0]);
+            if (dut.c64.cpu_0.smem.ma_drv && !md_drv_q)
+                $display("%s|%0d|ph %0d|y %0d|x %0d|a %04x", dut.c64.cpu_0.smem.ma_fail ? "mrt" : "mdr", c2x, dut.c64.cpu_0.smem.ph, pix_y, pix_x, dut.c64.cpu_0.smem.ma_a);
+            if (!dut.c64.cpu_0.smem.mir_busy && md_busy_q)
+                $display("mfr|%0d|ph %0d|y %0d|x %0d", c2x, dut.c64.cpu_0.smem.ph, pix_y, pix_x);
+            if (dut.c64.cpu_0.smem.arm_go)
+                $display("arm|%0d|ph %0d|skip %0d|past_n %0d|y %0d|x %0d|a %04x", c2x, dut.c64.cpu_0.smem.ph, dut.c64.cpu_0.smem.skip_now, dut.c64.cpu_0.smem.past_n, pix_y, pix_x,
+                         dut.c64.cpu_0.a_out[15:0]);
+        end
     end
     // +PFDBG (T208 S5, T241 D6): a CPU write (wr_go) to the line a next-line prefetch would fetch, in the very clock it would start (the condition of scpu_cache.v pgo, or of dpgo when only the
     // data prefetch waits, without their !wr_go): stream + 1 printed as `pfcoin|<clk>|stream <line>`, dstream + 1 as `pfcoin|<clk>|dstream <line>`.
