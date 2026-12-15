@@ -159,3 +159,12 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 
 - **`run_irqmir.sh` FAIL.** Both programs (`simple`, `kernal`): `FAIL irqmir (cycles A0, cycles B0, irq A1, rule 1)`, e.g. `FAIL cycles A0: ... difference -28; first deviating pass: #1, ends at lev 1585, model 1584 (+1)` and `FAIL irq A1: vector pulls 130 against 47 underflows`. The bench is a T241 S2 diagnosis (its header: "not a regression bench") and is in no `ci/sims.txt` row. Later, against `integration` (T309 §5, "Regression found by run_irqmir"): `irq A1` was a fault of the probe, which counted a $FFFE read held by RDY once per PHI2 cycle. It is fixed: both programs give `ok irq A1` and `FAIL irqmir (cycles A0, cycles B0, rule 1)`, the FAILs of `integration`. Their numbers move because T309's `scpu_mem.v` starts phase 1 22 PHI2 cycles earlier.
 - `run_sid.sh` is registered (`ci/sims.txt` `c64scpu_sid`, `ci/sims.deps`, `ci/sims.lane` large:c64scpu).
+
+### Part 5: the lane's TOML A check (2026-12-15, `pkg034-c64scpu`, pipeline run 49578656396)
+
+- The lane went red at `compare`: `toml_a_list: c64scpu: RED TOML A names slot.ctrl (0x101A7000-0x101A7003), the RTL does not decode it`.
+  The block `slot` (D7) is decoded by `c64u_sys.v`, which has no offset constants (`UNCHECKED module c64u_sys`), and `cores/c64u` stays
+  untouched. `tools/toml_a_list.py` said in its docstring that a block of such a module is not covered, but `compare` still marked its
+  bytes red (the `unchecked` set was computed after `compare` and not used). Fix: `compare` takes the unchecked modules and does not mark
+  their blocks' bytes red; the bytes still count as named for the other direction. `toml_a_list.py check --all` before and after: the only
+  change is `c64scpu: RED 1` -> `c64scpu: PASS (173 TOML A bytes, 198 decoded bytes)`.

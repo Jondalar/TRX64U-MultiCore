@@ -306,9 +306,12 @@ def ranges(addrs):
     return out
 
 
-def compare(doc, files, shared):
-    """-> (reds, nt, nr): files = the decode sources; shared = the subset that is the shared base (cores/c64u, cores/common): TOML A -> RTL only."""
+def compare(doc, files, shared, unchecked=()):
+    """-> (reds, nt, nr): files = the decode sources; shared = the subset that is the shared base (cores/c64u, cores/common): TOML A -> RTL only;
+    unchecked = the modules whose source has no decode constants: their blocks are not covered (the module docstring), so a byte of
+    such a block that no read source decodes is not red; it still counts as named for the other direction."""
     tb, mods = toml_bytes(doc)
+    skipb = {b for b, m in mods if m in unchecked}
     rtl, coarse, rtl_own = {}, {}, set()
     for f in files:
         d, c = decoded(f)
@@ -319,7 +322,7 @@ def compare(doc, files, shared):
                 rtl_own.add(a)
     tb = {a: n for a, n in tb.items() if (a >> 12) != 6}          # page 6: the host's pixel layer (pix_layer.v, forwarded), not decoded in the core's own module
     reds = []
-    for lo, hi in ranges(set(tb) - set(rtl)):
+    for lo, hi in ranges({a for a in tb if a not in rtl and tb[a].split(".", 1)[0] not in skipb}):
         reds.append("TOML A names %s (0x%X-0x%X), the RTL does not decode it" % (tb[lo], WIN_BASE + lo, WIN_BASE + hi))
     units = {coarse[a] for a in tb if a in coarse}
     extra = {a for a in rtl_own if a not in tb and (a >> 12) != 6 and not (a in coarse and coarse[a] in units)}
@@ -353,8 +356,8 @@ def check_core(core, toml_a=None, srcdir=None):
     shared = [f for f in files if re.search(r"/cores/(c64u|common)/", f)]
     if shared:
         notes.append("one-way (TOML A -> RTL) for the shared base module(s) %s: parameter-gated features of a shared decode are not the core's" % ", ".join(os.path.basename(f) for f in shared))
-    reds, nt, nr = compare(doc, files, shared)
     unchecked = {m for n in notes for m in re.findall(r"UNCHECKED module (\w+)", n)}
+    reds, nt, nr = compare(doc, files, shared, unchecked)
     dt = time.time() - t0
     return reds, notes, nt, nr, dt
 
