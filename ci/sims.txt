@@ -78,7 +78,7 @@
 # T85 (Amiga core): the iverilog benches in tier 1; the Verilator benches in tier 2 until the CI image has run them once
 # T100 D10: a bench belongs to one core (ci/sims.lane); run_sdc.sh / run_dskchg.sh / run_l2check.sh take a500 or a1200
 1|amiga_sdc|900|sh cores/amiga/sim/run_sdc.sh a500
-1|amiga1200_sdc|900|sh cores/amiga/sim/run_sdc.sh a1200
+1|amiga1200_sdc|900|sh cores/amiga1200/sim/sdc/run.sh
 1|amiga_input|600|sh cores/amiga/sim/run_input.sh
 # T191: the Amiga's MSM6242B clock (amiga_rtc.v): time load, ticks and carries, HOLD, Test Kit's probe, the enable
 1|amiga_rtc|600|sh cores/amiga/sim/run_rtc.sh

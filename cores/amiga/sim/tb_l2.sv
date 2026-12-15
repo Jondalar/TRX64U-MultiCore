@@ -200,6 +200,8 @@ module tb_l2;
         #2000;
         begin : serve
             integer q, lba;
+            reg [7:0] mb_st;
+            cw_read(17'h1A0); mb_st = rd8;   // T317 H2: the status names the request (b7:4 its tag); DONE carries the tag back
             lba = core.mb_lba;
             // T295 D10 K1 (b): the probe of HD1 is answered late, so that it is still running when the Amiga's data of a write has arrived
             if (k1_slow && !core.mb_we && core.mb_drv == 1 && lba == 0) begin k1_slow = 0; #3000000; end
@@ -238,7 +240,7 @@ module tb_l2;
                 end
                 hdf_reads = hdf_reads + 1;
             end
-            cw_write(17'h1A8, 8'h01);
+            cw_write(17'h1A8, mb_st & 8'hF0);   // done_tag_mask of both cores' desc.toml
         end
     end
     integer hdf_reads = 0;

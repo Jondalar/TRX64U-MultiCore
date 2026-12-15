@@ -142,3 +142,45 @@ application's console of the first boot after power-on and core load, of the fir
 C= RUN/STOP R. The lines: `[core] fast seek: <name>, link map of N fragment(s)` and `[sectors] unit 0: sector X read took Y ms`
 (20 ms and more, at most 20 lines, `coreapp/src/sectors.cc:351-357`). Y of hundreds of ms or seconds on the boot that fails = H1; no slow
 line, and the failure after a reset during disk activity = H2 (fixed in this build). Then the 20 boots of S1.
+
+### amiga (pkg034-amiga1200)
+
+P1 H2 in the Amiga 500 (the same request and DONE code as the A1200 had; one agent builds both Amiga cores in 0.3.4, T317 D2): the
+A1200's fix is repeated in the shared files the A500 builds, `cores/amiga/rtl/trx/amiga_sdc.v`, `amiga_regs.v` (the register names
+`R_AM_MBOX_*`) and `amiga_core.v`; `cores/amiga/app/desc.toml`, `app/lib/amiga.cc` (`hard_disks`) `done_tag_mask = 0xF0`;
+`app/gateware.toml` names b7:4 of MBOX_STATUS and MBOX_DONE. The shared `amiga_sdc.v` is now the A1200's text: its
+`cores/amiga1200/rtl/amiga_sdc.diff` is empty, `amiga_core.diff` and `amiga_regs.diff` hold no tag hunk (the A1200's own changes and
+its register names only); `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0. `cores/amiga/sim/tb_l2.sv` answers with
+`status & 0xF0` for both cores.
+
+Bench `cores/amiga/sim/run_sdc.sh a500` (`tb_sdc.sv` is now the A1200 bench's text on the A500's `amiga_regs`, which has no display or
+crop window; cases H2 a-c). Before the fix (the bench against the A500 gateware of origin/integration c0f484869, its tag port
+connections removed, sectors), the A1200's result:
+
+```
+      32 of 512 bytes wrong, 32 bytes are lba 40's sector
+FAIL: H2 a: the next read gets lba 41, not the staging sector of the read given up
+      48 of 512 bytes wrong, 48 bytes are lba 41's sector
+FAIL: H2 a: and the read after that gets lba 42
+      512 of 512 bytes wrong, 512 bytes are lba 50's sector
+FAIL: H2 b: the read posted after the reset gets lba 51, not lba 50
+FAIL: H2 c: the write of HD0 lba 61 reaches the application
+FAIL: H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=5
+```
+
+After the fix, both size units (bytes and sectors), every check `ok`:
+
+```
+ok  : H2 a: the next read gets lba 41, not the staging sector of the read given up
+ok  : H2 a: and the read after that gets lba 42
+ok  : H2 b: the read posted after the reset gets lba 51, not lba 50
+ok  : H2 c: the write of HD0 lba 61 reaches the application
+ok  : H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=0
+PASS run_sdc (a500)
+```
+
+Units (`CA_GROUP=amiga`): `test amiga_descgen: PASS` (2586 checks: the record compiled from `desc.toml` against the descriptor),
+`test amiga_sectors: PASS` (94 checks), `test amiga500: PASS` (54 checks). `amiga_l2` (tier 2, `tb_l2.sv` with the IDE modes) runs in
+the nightly or on demand, not here. Board: the A500 with an HDF, one boot by C= RUN/STOP R during disk activity, then the next boot.

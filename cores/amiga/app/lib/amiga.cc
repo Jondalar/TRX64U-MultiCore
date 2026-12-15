@@ -89,6 +89,7 @@ static const WindowMediaSpec floppies = {
 };
 static const SectorMediaSpec hard_disks = {
     "HD", 3, AM_HDF_MOUNT, 8, AM_FEAT, 0x01, AM_MBOX_STATUS, AM_MBOX_LBA, AM_MBOX_DONE, AM_W_STAGE, 1000,
+    0xF0,                                        // T317 H2: MBOX_STATUS b7:4 is the request's tag, DONE carries it back (amiga_regs.v)
 };
 static const RawKeySpec rawkeys = { AM_RAWKEY, amk_hid, (uint8_t)sizeof(amk_hid), amk_mod, AMK_CAPS_USAGE, AMK_CAPS_CODE };   // T141
 static const MouseSinkSpec mouse = { AM_MOUSE_DX, AM_MOUSE_DY, AM_MOUSE_BTN, 4000, 127, 2, MOUSE_COUNTERS };
