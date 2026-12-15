@@ -1,7 +1,7 @@
 -- TRX Apple //e core (T89): the glue around the Apple //e machine (cores/apple2/rtl/src), written for this
--- project (TREX), no upstream code. Everything here is in sys_clk (the host's C64 clock, 32.7273 MHz in its
--- NTSC mode) unless noted; `ce` is the machine's 14.318 MHz enable.
---   a2_nco     the 14M enable: 7 of 16 sys_clk
+-- project (TREX), no upstream code. Everything here is in sys_clk (the host's C64 clock, 31.5-32.8 MHz by its
+-- mode) unless noted; `ce` is the machine's 14M enable (14.318 MHz NTSC, 14.25045 MHz PAL).
+--   a2_nco     the 14M enable: a phase accumulator of the standard and the host clock
 --   a2_keys    the C64 keyboard matrix into the Apple //e keyboard (key code, strobe, any-key-down, buttons)
 --   a2_game    the game port: four 558 one-shot timers, the buttons
 --   a2_audio   the speaker toggle into 24 bit samples in mclk
@@ -10,35 +10,51 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 ----------------------------------------------------------------------------------------------
--- Clock enable. The Apple's 14.31818 MHz is exactly 7/16 of the host's NTSC sys_clk (32.7273 MHz,
--- T40; 14.3182 MHz * 16 / 7 = 32.7273 MHz): add 7 to a 4 bit accumulator, fire on the carry.
--- Two or three sys_clk between enables. `run` = 0 holds the accumulator too (Freeze, a wait for
--- the DDR2), so the enables resume in the same rhythm. en is a register: one flip-flop net.
+-- Clock enable. The machine's 14M clock is a phase accumulator on sys_clk: add STEP to a 24 bit accumulator, fire on the
+-- carry (T316). STEP = f(14M) * 2^24 / f(sys_clk), per standard and per host clock (vmode, host/mode_ctl.v: sys_clk 0 =
+-- 31,527,777.78 Hz, 1 = 32,725,694.44, 2 = 32,765,151.52, 3 = 31,584,821.43; the host app starts it in 0, PAL):
+--   NTSC 14,318,181.82 Hz   PAL 14,250,450 Hz (the PAL //e's crystal)
+-- every ratio is below 0.5, so two enables are at least two sys_clk apart. The mean rate is within 0.07 ppm of the target.
+-- `run` = 0 holds the accumulator too (Freeze, a wait for the DDR2), so the enables resume in the same rhythm. en is a
+-- register: one flip-flop net.
 ----------------------------------------------------------------------------------------------
 entity a2_nco is
   port (
-    clk : in  std_logic;
-    rst : in  std_logic;
-    run : in  std_logic;
-    en  : out std_logic
+    clk   : in  std_logic;
+    rst   : in  std_logic;
+    run   : in  std_logic;
+    pal   : in  std_logic;                        -- the machine's standard (a2_core latches it at the machine's reset)
+    hmode : in  std_logic_vector(1 downto 0);     -- the host's sys_clk (vmode_sys)
+    en    : out std_logic
   );
 end entity;
 
 architecture rtl of a2_nco is
-  signal acc : unsigned(3 downto 0) := (others => '0');
-  signal q   : std_logic := '0';
+  signal acc  : unsigned(23 downto 0) := (others => '0');
+  signal step : unsigned(23 downto 0) := to_unsigned(7305662, 24);
+  signal q    : std_logic := '0';
 begin
   process (clk)
-    variable n : unsigned(4 downto 0);
+    variable n : unsigned(24 downto 0);
   begin
     if rising_edge(clk) then
+      case std_logic_vector'(pal & hmode) is
+        when "000"  => step <= to_unsigned(7619288, 24);
+        when "001"  => step <= to_unsigned(7340386, 24);
+        when "010"  => step <= to_unsigned(7331546, 24);
+        when "011"  => step <= to_unsigned(7605528, 24);
+        when "100"  => step <= to_unsigned(7583245, 24);
+        when "101"  => step <= to_unsigned(7305662, 24);
+        when "110"  => step <= to_unsigned(7296865, 24);
+        when others => step <= to_unsigned(7569550, 24);
+      end case;
       q <= '0';
       if rst = '1' then
         acc <= (others => '0');
       elsif run = '1' then
-        n := ('0' & acc) + 7;
-        acc <= n(3 downto 0);
-        q   <= n(4);
+        n := ('0' & acc) + step;
+        acc <= n(23 downto 0);
+        q   <= n(24);
       end if;
     end if;
   end process;

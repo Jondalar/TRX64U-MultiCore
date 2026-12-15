@@ -15,7 +15,7 @@
 #define A2_CTRL         A2_OFS(DRV_a2_machine_ctrl_ADDR)          // b0 warm reset hold (CTRL-RESET), b1 halt (Freeze), b2 write 1: cold reset (power-up byte written)
 #define A2_CTRL_HOLD    DRV_a2_machine_ctrl_hold_MASK
 #define A2_CTRL_COLD    DRV_a2_machine_ctrl_cold_MASK
-#define A2_CFG          A2_OFS(DRV_a2_machine_cfg_ADDR)          // b1:0 monitor, b3:2 palette, b4 scanlines, b5 character set, b6 swap the joystick ports
+#define A2_CFG          A2_OFS(DRV_a2_machine_cfg_ADDR)          // b1:0 monitor, b3:2 palette, b4 scanlines, b5 character set, b6 swap the joystick ports, b7 PAL (312 lines) instead of NTSC, taken at the machine's reset
 #define A2_STATUS       A2_OFS(DRV_a2_machine_status_ADDR)          // b0 in reset, b1 held (Freeze), b2 cold reset running, b3 CAPS LOCK, b4 aux RAM waits
 #define A2_ST_RESET     DRV_a2_machine_status_in_reset_MASK
 #define A2_ST_HELD      DRV_a2_machine_status_held_MASK
