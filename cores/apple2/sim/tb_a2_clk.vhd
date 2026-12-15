@@ -14,7 +14,7 @@ entity tb_a2_clk is
     FRAMES   : integer := 2;
     PAL      : integer := 0;
     HMODE    : integer := 1;
-    SYS_HALF_FS : integer := 15278400;          -- half the sys_clk period of the host's mode, femtoseconds
+    SYS_HALF_FS : integer := 15278515;          -- half the sys_clk period of the host's mode, femtoseconds
     STEP     : integer := 7340386               -- a2_nco's step for (PAL, HMODE)
   );
 end entity;
