@@ -57,9 +57,16 @@ struct FbWinState {
 // False: the display window makes no sense; *out is the default and the service ignores it.
 bool fbwin_compute(const FbWinSpec &s, uint32_t layer_w, uint32_t layer_lines, uint32_t hs, uint32_t he, uint32_t vs, uint32_t ve, FbWin *out);
 
+// T316 (app package, video): the spec in force. A chipset whose frame differs between the standards (the A1200 in NTSC blanks 5 lines fewer: another
+// y_origin, src_h and largest window) names the 60 Hz family's spec in CoreDesc::fbwin60; it is in force while the machine runs a 60 Hz family
+// (Video::machine_sys: the System Mode picture_set_system / Video::set_machine_sys were told; VID_SYS_NTSC60, VID_SYS_PAL60). Otherwise, and for a core
+// without fbwin60 (one spec for both families, as before), CoreDesc::fbwin. Null: the core has no picture window.
+const FbWinSpec *fbwin_spec(const CoreCtx *c);
+
 // The service's side: looks at the display window now and then and moves the crop window when it moved. The move is: VIDEO_OFF, settle, the
 // registers, VIDEO_ON, every buffer rewritten with the new position; the layer is cut (set_view) only when the size changed. Always returns false (nothing
-// to do at once).
+// to do at once). The spec is fbwin_spec's at every call and is never kept: a System Mode change, or a descriptor whose spec changed, counts from the next
+// poll on (the window that is up stays until the looks agree on the new one, as for any move).
 bool fbwin_poll(CoreCtx *c);
 
 #endif

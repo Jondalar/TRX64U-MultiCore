@@ -1,4 +1,4 @@
-// The tables of a descriptor that sections 7 .. 16 of the description record carry (reset writes, ID feature, report registers, alternative video, raw keys, mouse, picture window,
+// The tables of a descriptor that sections 7 .. 16 of the description record carry (reset writes, ID feature, report registers, alternative video, raw keys, mouse, picture window and its 60 Hz spec,
 // ROM set, window media, sector media) and its pad, compared field by field (T239.3 D17): shared by test_descgen (every core with a TOML) and test_descsec (the Amiga 1200's).
 #ifndef TEST_DESC_TABLES_CMP_H
 #define TEST_DESC_TABLES_CMP_H
@@ -64,9 +64,13 @@ static void compare_tables(const CoreDesc &want, const CoreDesc &got)
         EQN("mouse kind", a.kind, b.kind); EQN("mouse dx", a.reg_dx, b.reg_dx); EQN("mouse dy", a.reg_dy, b.reg_dy); EQN("mouse btn", a.reg_btn, b.reg_btn);
         EQN("mouse clamp", a.clamp, b.clamp); EQN("mouse step", a.step, b.step); EQN("mouse interval", a.interval_ms, b.interval_ms);
     }
-    EQN("has fbwin", want.fbwin != 0, got.fbwin != 0);
-    if (want.fbwin && got.fbwin) {
-        const FbWinSpec &a = *want.fbwin, &b = *got.fbwin;
+    for (int k = 0; k < 2; k++) {                                       // T316: the spec, then the 60 Hz family's (CoreDesc::fbwin60, [fbwin60])
+        const FbWinSpec *wa = k ? want.fbwin60 : want.fbwin, *wb = k ? got.fbwin60 : got.fbwin;
+        EQN("has fbwin", wa != 0, wb != 0);
+        if (!wa || !wb) {
+            continue;
+        }
+        const FbWinSpec &a = *wa, &b = *wb;
         EQN("fbwin reg_feat", a.reg_feat, b.reg_feat); EQN("fbwin feat_bit", a.feat_bit, b.feat_bit); EQN("fbwin reg_ctrl", a.reg_ctrl, b.reg_ctrl);
         EQN("fbwin ctrl_video_off", a.ctrl_video_off, b.ctrl_video_off); EQN("fbwin reg_diw_h", a.reg_diw_h, b.reg_diw_h); EQN("fbwin reg_diw_v", a.reg_diw_v, b.reg_diw_v);
         EQN("fbwin reg_skip_x", a.reg_skip_x, b.reg_skip_x); EQN("fbwin reg_skip_y", a.reg_skip_y, b.reg_skip_y);

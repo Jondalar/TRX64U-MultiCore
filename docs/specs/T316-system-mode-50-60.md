@@ -172,3 +172,44 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
 - **Open.** S4's picture (ue2emu with zildac's EDID, ux-review): not made here (no `tools/dev.sh`); the coordinator's, after the Amiga commit. Row 5 is never marked: the EDID parse
   (`app/video/edid.cc:250`, `& EDID_ROW_MASK`) keeps no bit 5, so a screen that names 1280 x 1024 at 50 Hz shows no mark there. A start (T288 D5) asks only when the EDID names
   no row of the family that runs: a stored 1280 x 1024 at 50 Hz on a screen that names 50 Hz television rows starts without the question.
+
+### app package (SDK), video (pkg034-app-video)
+
+- **Picture window per family (the A1200 NTSC note).** `CoreDesc::fbwin60` (`coreapp/src/desc.h:409`, last field) is the 60 Hz family's
+  `FbWinSpec`. `fbwin_spec` (`coreapp/src/fbwin.cc:122`) returns it while `Video::machine_sys()` (`coreapp/src/video.h:132`: the family
+  `set_machine_sys` was told, else the HDMI row's) is NTSC 60 or PAL 60, else `fbwin`; `fbwin_poll` (`fbwin.cc:136`) takes it at every call,
+  and `fbwin.h:60-70` now says that the service never keeps a spec. A descriptor without `fbwin60` keeps its one spec in both families.
+  `desc_check` checks `fbwin60` as `fbwin` and refuses it without `fbwin` (`desc_check.cc:202-219`). Data: `[fbwin60]` (the keys of
+  `[fbwin]`) makes section 12 46 words (`tools/descrec.py`, `coreapp/src/descrec.cc:753`, `descrec.h`); `tests/coreapp/desc_tables_cmp.h`
+  compares it between a core's code and its TOML.
+  - What the A1200 must say when it builds against this SDK: `d.fbwin = &picture_window_pal; d.fbwin60 = &picture_window_ntsc;` (both
+    `const`), and `[fbwin60]` in `desc.toml` (`y_origin = 22`, `src_h = 241`, `def_lines = 231`, the rest as `[fbwin]`). `op_sysmode` then
+    has no `picture_window = ...` line; `sysmode_picture` stays, because it tells the family (`picture_set_system` or `set_machine_sys`).
+    Until then the copy in its library keeps working: `fbwin_poll` reads `c->desc` at every call.
+  - Proof: unit `fbwin_family` (`tests/coreapp/test_fbwin_family.cc`), `test fbwin_family: PASS 4s`. The display window of the standard
+    NTSC screen (0x81..0x1C1 x 0x2C..0xF4) moves the crop window to skip 0 / 234 lines in PAL, to 7 / 230 after `set_machine_sys(NTSC60)`
+    and back to 0 / 234 in PAL. With one spec, the same change writes no register. The record of `tests/coreapp/golden/desc_fam60.toml`,
+    compiled by the real tool and read by the real reader, gives both specs. A service that keeps the spec of its first poll stays at
+    0 / 234 and fails the NTSC checks. This is read from the code, not run: negative controls are only for flash and persistence (T174 D5.4).
+- **Picture shape per family (the VC-20 NTSC picture).** `VideoDesc::w60`, `aspect_x60`, `aspect_y60` (`desc.h:235`) come with `h60`, which
+  only an alternative picture used before. While the machine's family is a 60 Hz one, `Video` lays the core's own picture out for w60 x h60
+  with that pixel; w60 x h60 is the top left of the buffers, whose rows stay w pixels apart. The layer shows all of that picture
+  (`Video::family`, `lay_w`, `lay_h`, `lay_aspect`, `video.cc:91-122`). `set_machine_sys` (`video.cc:236`) lays the picture out again when
+  the descriptor has the shape. A descriptor without the shape is laid out as before. `desc_check` refuses a shape larger than the buffers
+  or a pixel with only one of its two numbers (`desc_check.cc:273`). Data: the `[video]` keys `w60`, `aspect_x60`, `aspect_y60` make
+  section 2 25 words, after the rows word of the Picture list's table (`descrec.cc:490`, one record layout: 19 words, 21 aspect, 22 rows, 25 the 60 Hz shape; the 22 and 25 forms have the aspect 0 0 for a square pixel).
+  - The VC-20 today (`origin/pkg034-vc20:cores/vc20/app/lib/vc20.cc`, `op_set_sysmode`): `picture_set_system`, then `set_view(200, 244)` in
+    NTSC and `set_view(224, 283)` in PAL. The layout stays the one for 224 x 283 at 5 : 3, so at 1080p Integer the NTSC view shows at
+    1000 x 732 (x5 / x3).
+  - What the VC-20 data must say when it builds against this SDK: `[video]` `w60 = 200`, `h60 = 244`, `aspect_x60 = 3`, `aspect_y60 = 2`,
+    and the descriptor in its library `{ 224, 283, 3, 400, 115, ..., 0, 0, 244, 5, 3, 200, 3, 2 }`. The `set_view` lines of
+    `op_set_sysmode` can then go; if they stay, they set the same view. Result: 1200 x 976 (x6 / x4) at 1080p Integer, at 360, 52. The 3 : 2
+    is the figure the brief gives. Arithmetic: the NTSC dot clock is 4 x 1.022727 = 4.0909 MHz, a square pixel at 240 lines is
+    12.2727 / 2 = 6.1364 MHz, so the pixel is 1.5 wide. PAL: 4 x 1.108405 = 4.4336 MHz against 7.375 MHz = 1.66 (the 5 : 3 of T272).
+  - Proof: unit `scale` (`tests/coreapp/test_scale.cc:324` `family_shape`), `test scale: PASS 5s`. PAL: 1120 x 849 at 400, 115, with
+    PX_SIZE 224 x 283. After `picture_set_system(NTSC60)`: view 200 x 244, PX_STRIDE 448, 1200 x 976 at 360, 52; Fit gives 1327 x 1080.
+    Back in PAL: the PAL picture again. A descriptor without the shape stays 224 x 283 in both families. `tools/test_descrec.py`:
+    `Ran 132 tests ... OK`; the 25-word section 2 and the 46-word section 12 compile back to the same bytes, and the bad shapes are refused.
+    The A1200 units, with the new comparison: `a12_descgen` (`2308 fields compared ... 0 failed`) PASS, `a12_descsec` (303 fields) PASS.
+- `coreapp/src/picture.cc`: not touched. No layout of an existing core changes, so no golden changes. Board: nothing to test until the A1200
+  and the VC-20 build against this SDK with the data above.

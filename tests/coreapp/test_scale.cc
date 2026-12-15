@@ -319,6 +319,60 @@ static void items_and_apply()
 #endif
 }
 
+// T316 (app package, video): a picture whose machine changes its frame with the System Mode (VideoDesc w60, h60, aspect_x60 : aspect_y60), with the VIC-20's
+// numbers: 224 x 283 at 5 : 3 in PAL, 200 x 244 at 3 : 2 in NTSC, the NTSC frame the top left of the PAL buffers. picture_set_system (the System Mode's op)
+// lays it out for the family: at 1080p Integer 1120 x 849 (x5 / x3) in PAL, 1200 x 976 (x6 / x4) in NTSC, centred; the PAL size and pixel gave the NTSC
+// view 1000 x 732 (x5 / x3). A descriptor without the shape keeps 224 x 283 in both families, as before.
+static void family_shape()
+{
+    CoreDesc d = testcore::desc;
+    d.video = { 224, 283, 3, 400, 115, 0x01000000u + 0x800000u, 0x100000u, 4, 0xC0, 0xC1, 0xC4, 0xC8, 0, 0, 244, 5, 3, 200, 3, 2 };
+    CHECK(!desc_check(&d));
+    { Rig r(&d);
+      picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+      r.vid->init(); r.vid->show();
+      CHECK(r.vid->out_w() == 1120u && r.vid->out_h() == 849u);
+      CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+      CHECK_EQ(r.px.last(PX_OSIZE), (849u << 16) | 1120u);
+      CHECK_EQ(r.px.last(PX_POS), (115u << 16) | 400u);
+      picture_set_system(&r.c, VID_SYS_NTSC60);
+      CHECK_EQ(r.vid->machine_sys(), VID_SYS_NTSC60);
+      CHECK(r.vid->view_w() == 200u && r.vid->view_h() == 244u);
+      CHECK(r.vid->out_w() == 1200u && r.vid->out_h() == 976u);
+      CHECK_EQ(r.px.last(PX_SIZE), (244u << 16) | 200u);
+      CHECK_EQ(r.px.last(PX_STRIDE), 448u);                         // the rows are still the buffers' (224 pixels)
+      CHECK_EQ(r.px.last(PX_OSIZE), (976u << 16) | 1200u);
+      CHECK_EQ(r.px.last(PX_POS), (52u << 16) | 360u);
+      r.vid->set_view(200, 244);                                    // the VC-20 library's own call of today: the same view
+      CHECK(r.vid->view_w() == 200u && r.vid->view_h() == 244u);
+      CHECK_EQ(r.px.last(PX_OSIZE), (976u << 16) | 1200u);
+      CHECK_EQ(r.px.last(PX_POS), (52u << 16) | 360u);
+      scale_apply(&r.c, VID_SCALE_FIT);                             // Fit: the family's shape too, 200 x 3 : 244 x 2 in the height of 1080
+      CHECK(r.vid->out_w() == 1327u && r.vid->out_h() == 1080u);
+      scale_apply(&r.c, VID_SCALE_INTEGER);
+      picture_set_system(&r.c, VID_SYS_PAL50);                      // PAL again: the whole buffer at 5 : 3
+      CHECK(r.vid->view_w() == 224u && r.vid->view_h() == 283u);
+      CHECK(r.vid->out_w() == 1120u && r.vid->out_h() == 849u);
+      CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+      CHECK_EQ(r.px.last(PX_POS), (115u << 16) | 400u);
+    }
+    CoreDesc o = d;
+    o.video.w60 = 0; o.video.h60 = 0; o.video.aspect_x60 = 0; o.video.aspect_y60 = 0;
+    { Rig r(&o);
+      picture_start(&r.c, VID_SYS_PAL50, VID_HDMI_1080P);
+      r.vid->init(); r.vid->show();
+      picture_set_system(&r.c, VID_SYS_NTSC60);
+      CHECK(r.vid->view_w() == 224u && r.vid->view_h() == 283u);
+      CHECK(r.vid->out_w() == 1120u && r.vid->out_h() == 849u);
+      CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+    }
+    // the shape must lie inside the buffers
+    o = d; o.video.w60 = 300;
+    CHECK(desc_check(&o) != 0);
+    o = d; o.video.aspect_y60 = 0;
+    CHECK(desc_check(&o) != 0);
+}
+
 // T107 5.9 (Alex, 2026-10-30): the menu canvas (960 x 540, laid out for 540 lines) at a whole-number factor max(1, active height / 540), centred in the
 // mode's active area, laid out again with every mode change (also while the menu is up and the video service shows nothing), independent of Scale.
 static void menu_places()
@@ -547,5 +601,6 @@ int main()
     follow_item();
     table_list();
     set_system_rows();
+    family_shape();
     DONE("scale");
 }

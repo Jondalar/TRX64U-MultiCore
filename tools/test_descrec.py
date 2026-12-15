@@ -830,6 +830,27 @@ class CoreSections(unittest.TestCase):
         with self.assertRaises(D.DescError, msg="scale 4"):
             D.compile_text(self.text.replace("scale = 3", "scale = 4"))
 
+    def test_the_60_hz_shape_of_the_picture_is_three_words_behind_the_aspect(self):
+        # T316 (app package, video): [video] w60 and aspect_x60 : aspect_y60 next to h60, the VIC-20's NTSC picture (200 x 244, a pixel 3 : 2) in its PAL buffers
+        import struct
+        text = self.text.replace("aspect_y = 3\n", "aspect_y = 3\nw60 = 200\nh60 = 244\naspect_x60 = 3\naspect_y60 = 2\n", 1)
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        self.assertEqual(tuple(r["video"][k] for k in ("w", "h", "aspect_x", "aspect_y", "w60", "h60", "aspect_x60", "aspect_y60")), (224, 283, 5, 3, 200, 244, 3, 2))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0]
+        self.assertEqual((struct.unpack_from("<II", b, at)), (D.SEC_CORE, struct.unpack_from("<I", b, at + 4)[0]))
+        at += 8 + struct.unpack_from("<I", b, at + 4)[0]
+        self.assertEqual(struct.unpack_from("<II", b, at), (D.SEC_VIDEO, 100))                    # 25 words
+        self.assertEqual(struct.unpack_from("<6I", b, at + 8 + 4 * 19), (5, 3, 0, 200, 3, 2))   # aspect, no rows (0), the 60 Hz shape
+        square = D.parse_desc(D.compile_text(text.replace("aspect_x = 5\naspect_y = 3\n", "")))  # a square pixel in front of the shape: 0 0, read as no aspect
+        self.assertTrue("aspect_x" not in square["video"] and square["video"]["aspect_x60"] == 3)
+        self.assertNotIn("w60", D.parse_desc(self.blob)["video"])                                 # without the shape: the 21 words as before
+        for what, t in (("w60 wider than w", text.replace("w60 = 200", "w60 = 300")), ("one number of the pixel", text.replace("aspect_y60 = 2\n", "")),
+                        ("h60 taller than h", text.replace("h60 = 244", "h60 = 300")), ("a pixel of 16", text.replace("aspect_x60 = 3", "aspect_x60 = 16"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(t)
+
     def test_a_core_with_no_picture_has_an_empty_video_and_still_a_freeze_timeout(self):
         head = '[core]\nid = "NOPI"\nname = "N"\ntitle = "N"\nshort_title = "N"\nfolder = "n"\nstore = "N"\n'
         r = D.parse_desc(D.compile_text(head + "[video]\n[freeze]\nreg_status = 0\nmask = 0\ntimeout_ms = 200\n"))
@@ -874,6 +895,20 @@ class MoreSections(unittest.TestCase):
         self.assertEqual((r["romset"]["sizes"], r["romset"]["max"], r["romset"]["version"], r["romset"]["pick"]), ([262144, 524288], 8, True, True))
         self.assertEqual((r["window_media"]["prefix"], r["window_media"]["nslots"], r["sector_media"]["nunits"]), ("DF", 4, 2))
         self.assertEqual((r["pad"]["regs"], r["pad"]["per_pad"]), ([464, 0], True))
+
+    def test_the_60_hz_picture_window_is_the_second_half_of_section_12(self):
+        # T316 (app package, video): [fbwin60] beside [fbwin], the A1200's NTSC spec (origin 22, 241 stream lines, the largest window 231 lines)
+        fb = self.a_text[self.a_text.index("[fbwin]"):]
+        fb = fb[:fb.index("\n\n") + 1]
+        ntsc = fb.replace("[fbwin]", "[fbwin60]").replace("y_origin = 27", "y_origin = 22").replace("src_h = 286", "src_h = 241").replace("def_lines = 270", "def_lines = 231")
+        b = D.compile_text(self.a_text + "\n" + ntsc)
+        r = D.parse_desc(b)
+        self.assertEqual((r["fbwin"]["y_origin"], r["fbwin"]["src_h"], r["fbwin"]["def_lines"]), (27, 286, 270))
+        self.assertEqual((r["fbwin60"]["y_origin"], r["fbwin60"]["src_h"], r["fbwin60"]["def_lines"], r["fbwin60"]["x_origin"]), (22, 241, 231, 182))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertNotIn("fbwin60", D.parse_desc(self.a))
+        with self.assertRaises(D.DescError):                                                     # the 60 Hz family's spec alone
+            D.compile_text(self.a_text.replace(fb, "") + "\n" + ntsc)
 
     def test_what_no_descriptor_has_together(self):
         r = D.parse_desc(self.x)

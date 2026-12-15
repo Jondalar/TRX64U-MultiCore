@@ -222,13 +222,21 @@ struct VideoDesc {
                                           // only the A1200 build's own pixel layer has it, T136 D1)
     uint32_t pixel_bytes() const { return bpp == 4 ? 4 : 2; }
     // T194: a picture that is not a frame buffer but the gateware's own capture. pxfmt is the layer's format (3 = the VIC's capture, 4 bit indexed, rows of
-    // 13 words for 400 pixels: stride 16 * ceil(w / 32)); no buffers (nbuf 0), nothing to flip. h60 is the height in the 60 Hz family when it differs (0: h).
+    // 13 words for 400 pixels: stride 16 * ceil(w / 32)); no buffers (nbuf 0), nothing to flip. h60 is the height in the 60 Hz family when it differs (0: h):
+    // for an alternative picture (CoreDesc::alt_video) and, with w60 / aspect_x60 below, for the core's own picture.
     // Last in the record, so the positional initialisers stay as they are.
     uint8_t pxfmt;
     uint16_t h60;
     // T272 (#127): the shape of one source pixel, width : height (the VIC-20's 5 : 3); 0 : 0 is square. The gateware path lays the picture out with it
     // (video_layout_aspect: Integer is a whole factor per axis), so a frame buffer holds the machine's pixels 1:1. The two bytes fill the struct's tail padding.
     uint8_t aspect_x, aspect_y;
+    // T316 (app package, video): the core's own picture in the 60 Hz family of the machine (VID_SYS_NTSC60, VID_SYS_PAL60: the System Mode Video::set_machine_sys
+    // is told, else the HDMI row's) when the machine's frame differs there: w60 x h60 is the top left part of the buffers the frame writer fills in that family
+    // (the rows stay w pixels apart), aspect_x60 : aspect_y60 its pixel. The layout (Integer, Fit, Fill) is made for that size and pixel, and the layer shows
+    // all of it. 0: the descriptor's w, h, aspect_x : aspect_y. The VIC-20: 224 x 283 at 5 : 3 (PAL), 200 x 244 at 3 : 2 (NTSC). Last in the record, so the
+    // positional initialisers stay as they are.
+    uint16_t w60;
+    uint8_t aspect_x60, aspect_y60;
     uint32_t stride_bytes() const { return pxfmt == 3 ? 16 * ((w + 31) / 32) : w * pixel_bytes(); }
 };
 
@@ -412,6 +420,10 @@ struct CoreDesc {
     // page marks the rows the EDID names (picture.cc). 0: the list is the screen's (T259 D12). A record sets it with [video] picture_rows. Last in the record, so the positional
     // initialisers stay as they are.
     uint16_t picture_rows;
+    // T316 (app package, video): the picture window of the 60 Hz family (fbwin.h fbwin_spec: the machine's family, Video::machine_sys) where the chipset's
+    // frame differs there (the A1200 in NTSC blanks 5 lines fewer: another origin, stream height and largest window). Null: `fbwin` serves both families.
+    // Last in the record, so the positional initialisers stay as they are.
+    const FbWinSpec *fbwin60;
 };
 
 static inline bool desc_has_capability(const CoreDesc *d, const char *cap)

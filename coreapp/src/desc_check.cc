@@ -199,17 +199,23 @@ static const char *check_engines(const CoreDesc *d, const OpRegistry &reg)
             if (p.def_map[i] > 35 && p.def_map[i] != PAD_SRC_NONE && (p.def_map[i] < PAD_ROLE_RIGHT || p.def_map[i] > PAD_ROLE_START)) return "pad: a default map entry is no source";
         }
     }
-    if (d->fbwin) {
-        const FbWinSpec &f = *d->fbwin;
+    if (d->fbwin60 && !d->fbwin) return "fbwin60: the 60 Hz family's picture window without fbwin";
+    for (int k = 0; k < 2; k++) {                  // T316: the 60 Hz family's spec is checked as the other one
+        const FbWinSpec *fp = k ? d->fbwin60 : d->fbwin;
+        const char *nm = k ? "fbwin60" : "fbwin";
+        if (!fp) {
+            continue;
+        }
+        const FbWinSpec &f = *fp;
         const uint16_t regs[] = { f.reg_feat, f.reg_ctrl, (uint16_t)(f.reg_diw_h + 3), (uint16_t)(f.reg_diw_v + 3), (uint16_t)(f.reg_skip_x + 1), f.reg_skip_y,
                                   f.reg_cols, (uint16_t)(f.reg_lines + 1) };
         for (unsigned i = 0; i < sizeof(regs) / sizeof(regs[0]); i++) {
-            if (!regs[i] || regs[i] >= REG_LIMIT) return "fbwin: a register outside the register block";
+            if (!regs[i] || regs[i] >= REG_LIMIT) return fail("%s: a register outside the register block", nm);
         }
         if (!f.feat_bit || !f.ctrl_video_off || f.x_per_unit < 1 || f.src_w < 8 || f.src_h < 1 || !f.interval_ms || !f.frames_ms || !f.def_cols || !f.def_lines) {
-            return "fbwin: the feature bit, VIDEO_OFF, the scale, the source size, the default window and the interval are needed";
+            return fail("%s: the feature bit, VIDEO_OFF, the scale, the source size, the default window and the interval are needed", nm);
         }
-        if (d->video.w < 8 || d->video.h < 2 || !d->video.nbuf || d->video.fb_base < 0x01000000u) return "fbwin: the core has no picture window to move";
+        if (d->video.w < 8 || d->video.h < 2 || !d->video.nbuf || d->video.fb_base < 0x01000000u) return fail("%s: the core has no picture window to move", nm);
     }
     return check_ranges(d);
 }
@@ -264,6 +270,11 @@ const char *desc_check_with(const CoreDesc *d, const OpRegistry &reg)
         // a core with its buffers fixed in the gateware has no FB_BASE / FB_STRIDE register: both 0 (video.cc writes nothing then)
         if (!d->video.reg_fb_base != !d->video.reg_fb_stride) return "video: reg_fb_base and reg_fb_stride are both given or both 0";
         if (d->video.nbuf > 4) return "video: at most four buffers (FB_LATEST names one in two bits)";
+        // T316: the 60 Hz shape is a part of the buffers (top left), its pixel both numbers or neither
+        if (d->video.w60 > d->video.w || d->video.h60 > d->video.h) return "video: w60 x h60 is larger than the buffers (w x h)";
+        if (!d->video.aspect_x60 != !d->video.aspect_y60 || d->video.aspect_x60 > 15 || d->video.aspect_y60 > 15) {
+            return "video: aspect_x60 and aspect_y60 are both 1 .. 15 or both 0";
+        }
     }
     // T316 D2: the table rows a Picture list offers are rows 0 .. 11 of a frame-buffer core's gateware table (the Picture list of a core with its own picture is the screen's)
     if (d->picture_rows & ~0x0FFFu) return "picture_rows: the rows of the HDMI mode table are 0 .. 11";

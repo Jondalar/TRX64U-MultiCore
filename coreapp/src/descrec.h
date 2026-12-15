@@ -31,7 +31,9 @@
 //         2 video      19 words: w h scale x0 y0 fb_base fb_stride nbuf reg_latest reg_seq reg_fb_base reg_fb_stride bpp pxfmt h60, then the freeze: reg_status mask timeout_ms word
 //                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone); or 21: then aspect_x aspect_y, the shape of a source pixel
 //                      (each 1..15, T272; the writer leaves the two words out for a square pixel); or 22: then aspect_x aspect_y (0 0 for a square pixel) and picture_rows,
-//                      CoreDesc::picture_rows (T316 D2: bit m = row m of the gateware's HDMI mode table, 1 .. 0x0FFF)
+//                      CoreDesc::picture_rows (T316 D2: bit m = row m of the gateware's HDMI mode table, 1 .. 0x0FFF); or 25: then also w60 aspect_x60 aspect_y60, the 60 Hz shape of the
+//                      picture (T316, VideoDesc: w60 at most w, the pixel both 1..15 or both 0; the aspect words may then be 0 0, square; picture_rows may be 0 here; the writer leaves the
+//                      form at the shortest that holds the record's words)
 //         3 roms       u32 count, then per ROM 16 words: role, put_op, flags (b0 required, b1 shared, b2 check, bits 15:8 set, bits 23:16 into: T258, a part of the image of that 1-based spec; the put word is then its byte offset in the image), 3 sizes (0 = none), 10 file names (none = end)
 //         4 settings   u32 count, then per entry: the index of the core setting, reg, shift, mask, number of bytes, the bytes padded to a multiple of 4 (RegBind: that setting is those
 //                      register bits and has no operation)
@@ -44,7 +46,8 @@
 //                          then the nhid key codes and the nmod (8) modifier codes, each table padded to a multiple of 4 (CoreDesc::rawkeys)
 //        11 alt video      15 words of section 2's video part (CoreDesc::alt_video)
 //        12 picture window 23 words: reg_feat feat_bit reg_ctrl ctrl_video_off reg_diw_h reg_diw_v reg_skip_x reg_skip_y reg_cols reg_lines x_per_unit x_origin y_origin src_w src_h
-//                          def_skip_x def_skip_y def_cols def_lines interval_ms settle_ms frames_ms min_apply_ms (fbwin.h FbWinSpec; the signed ones as 32 bit two's complement)
+//                          def_skip_x def_skip_y def_cols def_lines interval_ms settle_ms frames_ms min_apply_ms (fbwin.h FbWinSpec; the signed ones as 32 bit two's complement);
+//                          or 46: then the 23 words of the 60 Hz family's spec (T316, CoreDesc::fbwin60, TOML [fbwin60])
 //        13 mouse          7 words: kind (0 counters, 1 pot1351), reg_dx reg_dy reg_btn clamp step interval_ms (mouse_api.h MouseSinkSpec)
 //        14 rom set        17 words: flags (b0 DescCode::romset_version, b1 DescCode::romset_pick), 3 sizes (0 = none), role ext size_text example max choice_key auto_label want head_bytes
 //                          window_off mirror_size mirror_stride clear_below (romset.h RomSetSpec; role, ext, size_text, example, choice_key, auto_label are strings)
@@ -238,6 +241,7 @@ struct DescSections {
     RawKeySpec rawkeys; uint8_t rk_hid[DR_RAWKEY_HID], rk_mod[DR_RAWKEY_MOD];
     bool has_alt_video; VideoDesc alt_video;
     bool has_fbwin; FbWinSpec fbwin;
+    bool has_fbwin60; FbWinSpec fbwin60;          // T316: section 12's second spec, the 60 Hz family's (CoreDesc::fbwin60)
     bool has_mouse; MouseSinkSpec mouse;
     bool has_romset, romset_version, romset_pick;
     RomSetSpec romset; RomSetLabels romset_labels;
