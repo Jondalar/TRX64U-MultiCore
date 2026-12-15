@@ -76,3 +76,24 @@ The row at video y~400 carries a dash in almost every frame.
 - Elrondo's report in #347 (slow and crackling sound in SuperCPU demos): not this spec (Alex: "a spec of its own, not Elrondo's").
 
 ## §5 While building
+
+- **2026-12-15, S1: the demo's code read (branch `pkg034-c64scpu`; depacked bytes and listings only in a scratch directory).**
+  - The part: `01.smooth` of the D81 (load `$0810`, depacker stub at the load address, depacked in `tools/emu816` to `$0334-$BFFF`, entry `$8000`).
+    Identified by the capture (`2026-12-13 20-52-38.mp4`, 2:30-3:00: the picture opens, the scroller below it) and by the code: VIC bank 3 / bank 1
+    double buffer (`$8449` toggles `$DD00` bit 1), bitmap copied `$4000` -> `$C000`, colour RAM from `$3C00`. `b0.mumu` has the same FLI kernel
+    over a dither bitmap (the "AGA plasma"); `00.phat` and the main file have a different 23-cycle FLI loop.
+  - Interrupts: `$FFFE = $8400` at line `$2B`. `$8400` writes `$D07A` (1 MHz), `INC $D012`, vector to `$8425` (PAL; `$8424` NTSC, patched at
+    `$82B4`), `CLI`, NOPs. `$8425`: `PLA` x3, 19 NOPs, `LDA $D012 / CMP $D012 / BNE *+2`, `$DD00`, delay `LDY #7`, `LDY #$C8 / LDX #$D8`,
+    `JSR $8C1C`, then `STA $D07B` (20 MHz) and the music. The FLI routine runs at 1 MHz, emulation mode, code in SRAM bank 0.
+  - The routine `$8C1C-$97DD` (PAL; NTSC `$97FE`): 213 unrolled groups `LDA #s / STA $D018 / LDA #v / STA $D011 / STY|STX $D016 / NOP`,
+    18 cycles, no branch, no data read, no raster sync inside; groups 1-20 write `$7x` (ECM+BMM: black), the rest `$3x`. `$D016` alternates
+    `$C8` / `$D8` (hires / multicolour per line).
+  - The 3-character FLI bug is covered by five Y-expanded black sprites at X `$18` (Y `$32`, `$5C`, `$86`, `$B0`, `$DA`: one sprite per line);
+    the bitmap's columns 0-2 are 0.
+  - Timing by the 6510's rules (BA stops only read cycles): every line gives the CPU exactly 18 cycles in all five sprite zones (sprite 0: 60-63
+    and 1-14; sprite 1: 55-56, 62-63, 1-14; sprite 2: 55-58, 1-14; sprite 3: 55-60, 3-14; sprite 4: 55-62, 5-14), and every stall starts at a
+    read, so no write in a BA cycle is needed. The `$D011` write lands in cycle 14 on every line, and the stall that ends at a fixed cycle
+    re-synchronises every line: a cycle lost in one line moves only that line's write.
+  - Verdict: the demo's code puts every `$D011` write in the same cycle on every line and every frame on a machine with the 6510's cycle timing
+    and BA stalls in 1 MHz mode. A late write on single lines, changing from frame to frame, means the core withholds 1 to 3 of the 18 CPU
+    cycles of that line (or ends a BA stall late). The criterion for "fixed" is Alex's decision (D3).
