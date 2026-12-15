@@ -75,6 +75,10 @@ The child specs refine these per repository.
   deletion). On a branch: add the example as `upstream` and merge its release tag (TRX64-Ultimate and Kawari share no commit with it, so
   their first merge needs `--allow-unrelated-histories`), move the files into the example's structure, merge upstream's latest tag, fix
   the build, and merge to `main` when it builds.
+- **D7 (Alex, 2026-12-15, translated):** "Sure, in each folder the 'blocks' basically become independent. That is accepted on purpose."
+  Asked: the example's `blocks/` differ from what the three repositories build today (for example `blocks/gideon` carries patches
+  0001-0006, TRX64-Ultimate's `vendor/gideon` 0001-0003). To keep gateware and app unchanged (D2), each repository keeps its own
+  versions as overrides (`cores/<id>/override/<path under blocks/>`, T279.1 D6), and lint names every override (T279.1 S8).
 
 ## §4 Out
 
