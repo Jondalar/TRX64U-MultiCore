@@ -91,3 +91,25 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 - **S1:** pending: pipeline build (the c64scpu flat bitstream job of the coordinator's push; read `utilization_hier.rpt` for no `c64_reu_0`, LUT and
   slices below 24,165 / 7,978, `timing.rpt` WNS >= 0, `route_status.rpt` 0 errors).
 
+
+### Part 2, D5 and D7: the cartridge in the core's app (2026-12-15, `pkg034-c64scpu`)
+
+- **TOML B** (`cores/c64scpu/app/sdk.toml`): the library `c64cart` as in `coreapp/libs/shared.toml` (`tools/libtab.py samelib ... c64cart`: rc 0), in the
+  needs of the library `c64scpu`; `u64_sys` joins `base_blocks` (its `cart_detect`, D7).
+- **TOML A** (`gateware.toml`): block `c64cart` (module `c64u_io`, 0x101A4000, size 0x70, map `c64cart`) and block `slot` (module `c64u_sys`, 0x101A7000,
+  property `ctrl`, field `rom_wr_en` b1; `c64u_sys.v` op_a 0x1C00, byte 3 commits the word). Its header no longer calls page 4 and page 7 undescribed.
+  `tools/rtl_check.py check` with the arguments of `tests/rtl_check/test_rtl_check.py`: `rtl_check: 19 block(s), 91 properties agree with the RTL of
+  .../host` (before: 17 / 76); the test expects that line.
+- **The core's lib** (`app/lib/c64scpu.cc`): `bus_setup` (D7) writes SLOT_CTRL = ROM_WR_EN (bytes 0-3, byte 3 last) and, while no `.crt` runs, INTERNAL /
+  EXTERNAL = 0 / 15 when `cart_detect & 3 != 3` (a cartridge in the C64U's port), else 15 / 0; `CoreIo::read32` reads the board block (a host that cannot:
+  empty port). It runs in the init hook (machine held) and as `c64.fx_io` (the op `c64_cart.cc` calls after a remove). Operations `c64scpu.run_crt`,
+  `c64scpu.remove_cart`, `c64scpu.save_cart` (`ctx_target_path` + `c64_cart_save`), states `c64scpu.cartridge`, `c64scpu.suggest.cart`; mount slots
+  `Drive A` (the drive library) and `Cartridge` (`c64_cart_path` / `c64_cart_run` / `c64_cart_remove`); caps + `cartridge`; the `.crt` action
+  `Run cartridge`, the task `Save cartridge`, the medium `Cartridge` (eject `c64scpu.remove_cart`, `eject_closes`), the setting `Save Changed Cartridge`
+  (`Off`, `Ask`, `Auto`, default `Ask`, `writeback.mode`). `desc.toml` has the same rows. No file of `coreapp/` or `uicore/` changed; `check_d24.py` rc 0.
+- **Units** (once, `CA_GROUP=c64scpu tests/coreapp/run.sh`; goldens `ids`, `keywalk`, `menu` written by `UPDATE_GOLDEN=1` first): `test_c64scpu: 431 checks,
+  0 failed` (new: a Normal 8K `.crt` of our own runs, the state and slot 1 name it, `Save cartridge` writes our bytes back, Remove empties the port and
+  holds / releases the machine; SLOT_CTRL 0x2; the bus 15 / 0 for an empty port, 0 / 15 with GAME low, 15 / 0 while the `.crt` runs and after its
+  Reset, 0 / 15 after Remove), `descgen: 12796 fields compared ... 0 failed`, `uicover: 68 checks, 0 failed`, `tests/coreapp: 19 test programs passed`.
+  `toml_a_gen: c64scpu: PASS`. Menu simulator, F1: the row `Cartridge  Empty - RETURN to mount` below `Drive 8:`.
+- **S2:** passed (the units above). **S6, S7, S8, S9:** pending: board (Alex). **S3, S4, S5:** part 3 (`run_crt.sh`, D6).
