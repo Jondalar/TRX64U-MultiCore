@@ -143,14 +143,17 @@ Parts:
   dark lines across the width, more with Analog On; after a reset the Workbench sat small in the middle. 0.3.3 had none (translated: "everything
   worked, and now with 1280 x 1024 it no longer does"). Cause: `op_sysmode` called `picture_set_system(PAL50)` at every start and reset
   (`coreapp/src/picture.cc:668-697`), which re-applies the mode in force in the PAL family; for 1280 x 1024 that is row 5, which the gateware now
-  accepts (P4), while the Picture item picks row 11. Native probe (stripes/probe1.log): start `row 11, row 5 (System Mode), row 11 (Picture)`,
+  accepts (P4), while the Picture item picks row 11. Native probe (a12_scale with print lines): start `row 11, row 5 (System Mode), row 11 (Picture)`,
   after the cold reset `row 5`. Bench `cores/amiga1200/sim/fbload` `run.sh 3 1 340 0 0 <row> <scale>` (LOAD 3, A/V on): row 2 Fit `HDMI underruns 0`,
   row 5 Fit `7`, row 5 Integer `95` (layer 720 x 540 at 280, 242, the board picture), row 11 Fit `24`. Fix (both libs, `sysmode_picture`): the
   System Mode moves the HDMI only to a row `EDID_ROW_MASK` offers; otherwise it keeps the row and sets the capture's family
   (`Video::set_machine_sys`). Units: `a12_scale` and `amiga_scale` case `pal_1280x1024`: `ok   PAL with Picture 1280 x 1024: start and reset stay
   on row 11 at Fit, no request of row 5`, `scale: 301 checks, 0 failed`; `a12` 158 checks and `amiga500` 112 checks, 0 failed. Open: why the board ran
   row 5 at Integer is not found (every modelled path writes Fit); the fetch margin of Fit at 1280 x 1024 with the A/V line in flight (row 11 Fit
-  24, row 5 Fit 7 underruns under LOAD 3) is a bench finding older than this change, for P3. Board: Picture 1280 x 1024, Analog On, F5 Reset: no
+  24, row 5 Fit 7 underruns under LOAD 3) is a bench finding older than this change, for P3. Left out by the skip (review): `picture_set_system` also sets the Picture page's system name and
+  list family (`g_sysmode`, `set_machine_sys`, static in `picture.cc`): after NTSC -> PAL with 1280 x 1024 the page names NTSC while the machine runs PAL
+  (the 60 Hz row that runs is still right); the generic fix, `picture_set_system` moving only to an offered row, is SDK code for P3, and then the two
+  libs go back to the one call. Board: Picture 1280 x 1024, Analog On, F5 Reset: no
   dark lines, the picture fills the height.
 - **Evidence.**
   - S1, S2 (A500): the 37 units of CA_GROUP=amiga, `tests/coreapp: 43 test programs passed`; unit `amiga500` again after the A1200 window
