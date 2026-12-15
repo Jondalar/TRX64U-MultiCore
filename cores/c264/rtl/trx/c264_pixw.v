@@ -121,7 +121,7 @@ module c264_pixw #(
         ack_s <= {ack_s[0], ack_tgl};
         if (dotst) begin
             hb_d <= hblank; vb_d <= vblank;
-            if (fs) begin fwb <= fcnt; fcnt <= fcnt + 2'd1; waiting_last <= 1'b0; blk_sent <= 1'b0; ntsc_l <= ntsc; end
+            if (fs) begin fwb <= fcnt; fcnt <= fcnt + 2'd1; waiting_last <= 1'b0; ntsc_l <= ntsc; end
             if (pix_cap) begin
                 acc <= {rgb565, acc[127:16]};
                 if (pk_n == 3'd0) lb[{half, grp}] <= {rgb565, acc[127:16]};
@@ -133,7 +133,7 @@ module c264_pixw #(
                 ln_row <= row_n; ln_wb <= fwb; ln_half <= half; ln_blk <= 1'b0;
                 half <= ~half;
                 cap <= 1'b0;
-                if (row_n == (ntsc_l ? NT_OFS + NT_LINES - 1 : LINES - 1)) waiting_last <= 1'b1;
+                if (row_n == (ntsc_l ? NT_OFS + NT_LINES - 1 : LINES - 1)) begin waiting_last <= 1'b1; blk_sent <= 1'b0; end
             end
         end
         // frame done: the last line is written (acknowledged by the ui side)

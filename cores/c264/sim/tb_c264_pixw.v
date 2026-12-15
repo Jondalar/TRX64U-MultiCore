@@ -136,7 +136,7 @@ module tb_c264_pixw;
         check_frame(fr_checked, "S5 every pixel of frame 2 is in its place");
     end
     initial begin
-        // the pause test runs in its own thread: 130 us into frame 3 (frame 2 was reported at about 20.05 ms intervals)
+        // the pause test runs in its own thread: 130 us into frame 3 (frame 2 was reported at about 20.05 ms intervals in the PAL run; the NTSC run's frame is about 16.7 ms)
         wait (frames_done >= 2);
         #7000000;
         hold = 1;

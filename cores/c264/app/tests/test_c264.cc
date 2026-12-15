@@ -8,6 +8,8 @@
 #include "d1541_fs.h"
 #include "d1541_drive.h"
 #include "picture.h"
+#include "settings.h"
+#include "hostshare.h"
 
 extern const CoreDesc c264_desc;                // no shared header declares it: the Commodore 264 is its own app (cores/c264/app/lib)
 
@@ -92,11 +94,15 @@ struct Rig {
     Settings *st;
     Video *vid;
     CbmMenu menu;
-    Rig()
+    HostCfgLayer *hl = 0;
+    // hostcfg / corecfg: the text of the host's host.cfg and of the core's own .cfg before the start (T316 D6); the layer is the one the board has
+    Rig(const char *hostcfg = 0, const char *corecfg = 0)
     {
         memset(&c, 0, sizeof(c));
         c.desc = &c264_desc; c.io = &io; c.fs = &fs;
-        st = new Settings(c264_desc.settings, c264_desc.nsettings, c264_desc.store, &fs, "/sd/cores/c264.cfg", 0);
+        if (hostcfg) { fs.put_text(HOSTSHARE_CFG_PATH, hostcfg); hl = new HostCfgLayer(&fs); }
+        if (corecfg) fs.put_text("/sd/cores/c264.cfg", corecfg);
+        st = new Settings(c264_desc.settings, c264_desc.nsettings, c264_desc.store, &fs, "/sd/cores/c264.cfg", hl);
         st->load();
         c.settings = st;
         vid = new Video(c264_desc.video, &px, &io);
@@ -235,6 +241,29 @@ int main()
         char summary[300];
         CHECK_EQ(rom_scan(&q.fs, c264_desc.folder, c264_desc.roms, c264_desc.nroms, rr, summary, sizeof(summary), 0), ROM_WRONG_SIZE);
         CHECK(strstr(summary, "KERNAL") != 0 && strstr(summary, "16384") != 0);
+    }
+
+    // ---- T316 S2: the start's System Mode (the stored value, else the host's System where it maps, D6, else PAL); the start writes SYSMODE and the picture family
+    {
+        const std::string st_ntsc = std::string("[") + c264_desc.store + "]\nSystem Mode=NTSC\n", st_pal = std::string("[") + c264_desc.store + "]\nSystem Mode=PAL\n";
+        struct Case { const char *host, *core; int sysmode; } cases[] = {
+            { 0, st_ntsc.c_str(), 1 },                  // a stored NTSC, no host.cfg
+            { "[Video]\nSystem=NTSC 60 Hz\n", 0, 1 },                // no core value: the host's System
+            { "[Video]\nSystem=PAL 50 Hz\n", 0, 0 },
+            { "[Video]\nSystem=PAL 60 Hz\n", 0, 0 },                 // maps to nothing of this core: PAL
+            { "[Video]\nSystem=NTSC 60 Hz\n", st_pal.c_str(), 0 },   // the core's own value wins
+        };
+        for (const Case &k : cases) {
+            Rig r(k.host, k.core);
+            r.roms();
+            CHECK(r.st->find("System Mode") >= 0);
+            CHECK(r.boot());
+            CHECK_EQ(r.io.regs[T264_SYSMODE], k.sysmode);
+            PictureModes pm;
+            memset(&pm, 0, sizeof(pm));
+            picture_modes(&r.c, &pm);
+            CHECK_EQ(pm.sys60 ? 1 : 0, k.sysmode);
+        }
     }
 
     // ---- the settings are registers of the core, taken with a reset and written only in the hold

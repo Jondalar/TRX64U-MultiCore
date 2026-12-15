@@ -4,7 +4,7 @@
 //   - `ntsc` takes ntsc_req while `take` (the machine's reset) is high, so a change applies at the reset (T316 D5).
 //   - Every CPU write to $FF07 reaches the TED with bit 6 replaced by `ntsc`: the program cannot change the standard (the real TED's divider
 //     would change with it, which a PAL board cannot copy). A read of $FF07 gives the standard.
-//   - While the machine's reset is high, for the first 64 TED clocks after `take` fell, a write of {0, ntsc, 6'b001000} to $FF07 is
+//   - While the machine's reset is high (and `take` is low), for the first 64 TED clocks after `take` fell, a write of {0, ntsc, 6'b001000} to $FF07 is
 //     presented to the TED (the TED runs on every clock in reset, ted.v clk_en || reset, and registers the write at the end of each of its
 //     16-clock cycles), so the TED has the standard before the CPU runs. No RAM write follows: the TED does not drive cas for a register
 //     address (ted.v tedreg), and the RAM write strobe needs cas.
@@ -25,7 +25,7 @@ module c264_std (
     output wire [7:0]  t_din
 );
     reg [6:0] cnt = 7'd0;
-    wire      inj = sreset & ~cnt[6];
+    wire      inj = sreset & ~take & ~cnt[6];
     always @(posedge clk) begin
         if (take) begin
             ntsc <= ntsc_req;
