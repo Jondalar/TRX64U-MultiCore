@@ -4,13 +4,22 @@
 #include <stdlib.h>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
+#include "hostshare.h"
+#include "settings.h"
 #include "cores.h"
 extern const CoreDesc zx_desc;                  // cores.h lists the shared app's cores; the ZX Spectrum is its own app (cores/zx/app/lib, run.sh zxapp)
 #include "zx_regs.h"
 #include "ops_glue.h"
+#include "videomode.h"
+
+// picture.cc calls the board's video_apply (video_stub.cc has a weak one that does nothing): this bench records the families it is given (T316)
+static std::vector<std::pair<int, int>> g_applied;
+void video_apply(int sys, int hdmi) { g_applied.push_back({ sys, hdmi }); }
 
 // The core as the application sees it: 128 KB of RAM behind the window (the half in WIN_PAGE), a 32 KB ROM area, the snapshot FSM's busy
 // bit, the tape position registers.
@@ -141,6 +150,125 @@ int main()
         bool held_with_ear = false;
         for (auto &w : io.log) held_with_ear |= w.reg == ZX_CTRL && w.v == (ZX_CTRL_HOLD | ZX_CTRL_EAR);
         CHECK(held_with_ear);
+    }
+    // --- T316 D5 (S1, S2): the System Mode. "PAL" (the default, what the core ran before) and "NTSC", taken at the machine's reset: the operation writes
+    // SYSMODE (b0, which the core takes in reset) while the machine is held, and hands the picture the HDMI family (picture_set_system, as pet.set_hz);
+    // no format byte for the host's mode controller (the Spectrum's clock is the same in both). The stored value is applied at the start.
+    {
+        int si = -1;
+        for (int i = 0; i < zx_desc.nsettings; i++) if (!strcmp(zx_desc.settings[i].key, "System Mode")) si = i;
+        CHECK(si >= 0);
+        if (si >= 0) {
+            const Setting &s = zx_desc.settings[si];
+            CHECK_EQ(s.nvalues, 2);
+            CHECK_STR(s.values[0], "PAL");
+            CHECK_STR(s.values[1], "NTSC");
+            CHECK_EQ(s.def, 0);
+            CHECK_EQ(s.when, WHEN_RESET);
+            CHECK_STR(s.apply, "zx.set_sysmode");
+        }
+        auto sys_now = []() { int s = -1, h = -1; return video_unpack(video_current, &s, &h) ? s : -1; };
+        // the last SYSMODE write came while the machine was held (CTRL b0), and the machine was let go after it
+        auto held_write = [](ZxIo &io, uint8_t want) {
+            int at = -1;
+            for (int i = 0; i < (int)io.log.size(); i++) if (io.log[i].reg == ZX_SYSMODE) at = i;
+            if (at < 0 || io.log[at].v != want) return false;
+            int ctrl = -1;
+            for (int i = 0; i < at; i++) if (io.log[i].reg == ZX_CTRL) ctrl = i;
+            bool released = false;
+            for (int i = at + 1; i < (int)io.log.size(); i++) if (io.log[i].reg == ZX_CTRL) released = !(io.log[i].v & ZX_CTRL_HOLD);
+            return ctrl >= 0 && (io.log[ctrl].v & ZX_CTRL_HOLD) && released;
+        };
+        auto roms = [](FakeFs &fs) { fs.put("/usb0/roms/zx/48.rom", Ui::rom48()); fs.put("/usb0/roms/zx/128.rom", Ui::rom128()); };
+        char msg[300];
+        {
+            ZxIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+            roms(fs);
+            setup(c, io, fs, px, st, v);
+            Ui ui; ui.fs = &fs;
+            g_applied.clear();
+            video_current = 0;                                             // nothing applied yet
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            CHECK(held_write(io, 0));                                     // S2: nothing stored: PAL, the ULA's 50 Hz frame as before
+            CHECK_EQ(sys_now(), VID_SYS_PAL50);
+            CHECK(!g_applied.empty() && g_applied.back().first == VID_SYS_PAL50);
+            for (int m : { 1, 0, 1 }) {                                    // S1: NTSC, PAL, NTSC, each at the next reset
+                if (si < 0) break;
+                st->set(si, m);
+                io.log.clear();
+                g_applied.clear();
+                CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);
+                CHECK(held_write(io, (uint8_t)m));
+                CHECK_EQ(sys_now(), m ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+                CHECK_EQ(g_applied.size(), 1u);                            // the family changed once
+                if (!g_applied.empty()) CHECK_EQ(g_applied.back().first, m ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+                g_applied.clear();
+                CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);          // the same value at the next reset: no second mode change
+                CHECK(held_write(io, (uint8_t)m));
+                CHECK(g_applied.empty());
+            }
+            // both models take it: 128K with NTSC, the model and the System Mode written in the same hold
+            if (si >= 0) {
+                st->set(st->find("Model"), 1);
+                io.log.clear();
+                CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);
+                CHECK(held_write(io, 1));
+                CHECK_EQ(io.regs[ZX_MODEL], 1);
+                CHECK_EQ(sys_now(), VID_SYS_NTSC60);
+            }
+            CHECK_EQ(io.vfmt, -1);                                         // never the host's format byte
+        }
+        {   // the stored NTSC is applied at the next start of the core
+            ZxIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+            roms(fs);
+            setup(c, io, fs, px, st, v);
+            if (si >= 0) { st->set(si, 1); st->save(); }
+            Settings *st2 = new Settings(zx_desc.settings, zx_desc.nsettings, zx_desc.store, &fs, "/sd/cores/zx.cfg", 0);
+            st2->load();
+            if (si >= 0) CHECK_EQ(st2->value(si), 1);
+            c.settings = st2;
+            video_current = video_pack(VID_SYS_PAL50, 2);
+            Ui ui; ui.fs = &fs;
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            CHECK(held_write(io, 1));
+            CHECK_EQ(sys_now(), VID_SYS_NTSC60);
+        }
+        {   // S2: a stored zx.cfg of before T316 (no System Mode key) starts as before: PAL
+            ZxIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+            roms(fs);
+            fs.put_text("/sd/cores/zx.cfg", "[ZX Spectrum Settings]\nModel=128K\nJoystick port 2=None\n\n");
+            setup(c, io, fs, px, st, v);
+            Ui ui; ui.fs = &fs;
+            video_current = 0;
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            CHECK_EQ(io.regs[ZX_MODEL], 1);                                // the file is read
+            CHECK_EQ(io.regs[ZX_JOY2], 0);
+            CHECK(held_write(io, 0));
+            CHECK_EQ(sys_now(), VID_SYS_PAL50);
+        }
+        {   // D6: no System Mode in zx.cfg: the host's [Video] System (the board's functions: HostCfgLayer, settings_start) where its label is a Spectrum value
+            // ("NTSC 60 Hz" -> NTSC, "PAL 50 Hz" -> PAL); "PAL 60 Hz" and "NTSC 50 Hz" are none, the Spectrum keeps PAL
+            struct { const char *host; int want; } hc[] = { { "NTSC 60 Hz", 1 }, { "PAL 50 Hz", 0 }, { "PAL 60 Hz", 0 }, { "NTSC 50 Hz", 0 } };
+            for (auto &h : hc) {
+                ZxIo io; FakeFs fs; PxRec px; CoreCtx c;
+                roms(fs);
+                fs.put_text(HOSTSHARE_CFG_PATH, (std::string("[Video]\nSystem=") + h.host + "\n").c_str());
+                HostCfgLayer hl(&fs);
+                memset(&c, 0, sizeof(c));
+                c.desc = &zx_desc; c.io = &io; c.fs = &fs;
+                Settings *st = new Settings(zx_desc.settings, zx_desc.nsettings, zx_desc.store, &fs, "/sd/cores/zx.cfg", &hl);
+                settings_start(st, SS_NORMAL);
+                Video *v = new Video(zx_desc.video, &px, &io);
+                c.settings = st; c.video = v;
+                Ui ui; ui.fs = &fs;
+                g_applied.clear();
+                video_current = 0;
+                CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+                printf("host System %s: ZX SYSMODE %d\n", h.host, (int)(si >= 0 ? st->value(si) : -1));
+                CHECK(held_write(io, (uint8_t)h.want));
+                CHECK_EQ(sys_now(), h.want ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+            }
+        }
     }
     // --- only the 48K ROM: a 128K choice is not run, the 48K is, and the screen says so
     {
