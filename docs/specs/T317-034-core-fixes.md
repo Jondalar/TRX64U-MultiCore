@@ -59,3 +59,29 @@ Parts: P1-P4 above, one per core; each is found and fixed in its core's package.
 - New features of the three cores (T308, T309, T310, T316 are their own specs, done by the same agents).
 
 ## §5 Decisions taken while building
+
+### zx (pkg034-zx)
+
+**P2 (#291), 2026-12-15: cause not found from the code; the board decides.**
+- The games' jump test (SkoolKit disassemblies, no image read): Manic Miner 35927-35961 jumps on any key of half-rows A8 or A15
+  (`LD BC,32510; IN A,(C); AND 31; CP 31`), on '0' or '7' (`LD B,239 ... AND 9`), or on Kempston fire (`IN (31)` bit 4) when its Kempston
+  indicator (33881) is 1; Jet Set Willy 36717-36749 the same. Both set the indicator by reading port 31 256 times (1 when bit 5 is never set).
+- With no input the core answers "no jump": the half-row AND over `zx_mat | inj_l | joymat(...)` (`cores/zx/trx/zx_core.v:262-269`), port FE
+  `{1, tape_level, 1, kbd}` (`:312`), Kempston gated by the mode register, 0x00 with "None" (`:270-274`); port 0x1F is an exact low-byte
+  match, FE is A0 = 0, nothing else answers (`:312-313`). `cores/zx/sim/tb_zx.v:922-960` (mode `keys48`) covers keys = 0, both modes None with
+  every joystick line pressed, and inject. `tools/zxcpc_keys.py --check` passes; no jump key is set unless its C64 key is down.
+- Ruled out: INJECT is written only on page 0 (`zx_regs.v:183, :198`) and the app never writes it; the joystick mode registers cross into the
+  machine clock correctly (`zx_core.v:117, :124-125`); the joystick pins have pull-ups and are inverted to active high
+  (`mono/host/pins.xdc:126`, `mono/host/top.v:948`); the keyboard path in `mono/host` equals `host/` apart from the T181 hotkey mask.
+- One way a key stays held untouched: SHIFT LOCK. `bling_keyboard.v` holds `keys[15]` while locked (`assign keys = down | lock<<15`); SHIFT
+  alone becomes CAPS SHIFT (`zx_keys.v`, `shift & ~other`), which is a jump key. Unproven.
+- Port 0x1F answers bits 7:5 = 000 in every mode (`zx_core.v:273`), so both games always see a Kempston interface (MiSTer does the same);
+  harmless while no fire bit reaches the core.
+- Side finding (not P2): the 48K extended mode (CAPS + SYM together) cannot be typed: SHIFT + C= gives SYM only (`tools/zxcpc_keys.py:140`).
+
+**Board measurement (Alex):** (1) Manic Miner `.sna`, ENTER: does Willy jump; with both joystick ports None; is the SHIFT LOCK LED lit?
+(2) While he jumps, the host debug registers 3/4 (`keys_s2`) and 5 (`pins_s2`) over JTAG (`cores/zx/mono/host/top.v:1142-1144`): a set bit is a
+held key (col*8+row) or pin. (3) In 128K BASIC:
+`10 FOR r=0 TO 7: PRINT AT r,0;IN (254+256*(255-2^r));"   ": NEXT r: PRINT AT 8,0;IN 31;"   ": GO TO 10` — a correct core shows 191 on all
+eight rows and 0 for port 31 with nothing touched. Clean reads while Willy jumps: the cause is not input (look at the snapshot and CPU path,
+RAM 33881, 32875, 32878).
