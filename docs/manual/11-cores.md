@@ -126,7 +126,7 @@ plays nothing; the status line says why. The file format is in the SDK: `api.md`
 
 ## 11.2 TRX64 (C64)
 
-11.2.1 The C64 reference core, the gateware of TRX64 Ultimate. `trx64u.cor` runs our common application (the menu of 11.1.3); `trx64uk.cor` is the same design with the VIC-II Kawari (11.3). `trx64g.cor`, the same gateware with Gideon's Ultimate application, is not in the packages of 0.3.x and later (T285); an existing copy on your card is not removed. `trx64u.cor` has the five areas of 11.1.3 and no others; what the common menu does not have as an area is a row:
+11.2.1 The C64 core of TRX64 Ultimate, built and released in its own project. `trx64u.cor` runs our common application (the menu of 11.1.3); `trx64uk.cor` is the same design with the VIC-II Kawari (11.3). `trx64g.cor`, the same gateware with Gideon's Ultimate application, is not in the packages of 0.3.x and later (T285); an existing copy on your card is not removed. `trx64u.cor` has the five areas of 11.1.3 and no others; what the common menu does not have as an area is a row:
 
 - **F1** Home (Figure 11-7): `Reset`, `Reload ROMs, reset`, `Timewarp...` and `Monitor...` (they open the Timewarp overlay and the monitor), the slots `Drive A:` and `Cartridge port`, `Program`, `Save as config...`, `Load config...`. The hotkeys **CTRL** + **T** (Timewarp) and **CTRL** + **O** (Monitor) open the same two screens; both are rows on the page `Hotkeys` of **F7** and can be learned anew there (11.1.14).
 - **F3** Library: the tabs `Browse`, `Search` and, when the core's `.cor` carries the online search sub-app (`online.u2a`), `Online` (Assembly64 and CommoServe).
@@ -180,7 +180,7 @@ The USB gamepad service of 11.1.12 drives the joystick lines of TRX64: `USB cont
 
 ## 11.3 TRX64 with the VIC-II Kawari (`trx64uk.cor`)
 
-11.3.1 The design of 11.2 with the VIC-II Kawari. It is built and released in the [TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari) project, and its manual there is the reference: its menu, its settings, its ROMs and the way back to the host. This package takes its `.cor` unchanged.
+11.3.1 The design of 11.2 with the VIC-II Kawari. It is built and released in the [TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari) project. This package takes its `.cor` unchanged.
 
 11.3.2 There is no separate C64U core with the feature set of the original firmware. That plan (T103) was dropped: for a C64 with the original firmware, start the original (a `.cfw` or a
 backup `.cor`, chapter 13).
