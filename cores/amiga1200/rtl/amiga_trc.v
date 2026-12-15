@@ -4,7 +4,8 @@
 // What the machine and the application do around the hard disk, as records of 72 bits in one ring (1024 deep, block RAM, sys_clk -> cpu_clk):
 //   [71:66] type   [65:34] time in microseconds (the counter below)   [33:0] payload
 // The sources never stall the machine: each has a one-deep holding register, a fixed-priority arbiter pushes one record per sys_clk into the ring,
-// and an event whose holding register is still full (the ring is full) is counted in `lost` (in every heartbeat record; the application clears it, see 2005).
+// and an event whose holding register is still full (the ring is full) is counted in `lost`, as is an application event the full 8-deep queue refuses
+// (in every heartbeat record; the application clears it, see 2005).
 //   1 ACC   a Gayle access other than the data register, at its end: {rw (1 = read), gayle ($DExxxx; 0 = $DAxxxx), addr[15:1], data 16}
 //   2 REP   the last ACC came again n times (identical address, direction and data): {n}; sent before a different access, every 100 ms and
 //           at a change of the machine vector
@@ -26,7 +27,8 @@
 //   2010-2018 the oldest record (R), byte 0 = bits 71:64 .. byte 8 = bits 7:0; byte 0 reads 0 when the ring is empty (no type is 0);
 //             the read of 2018 takes the record out of the ring
 //   2020-2023 the microsecond counter (R): the read of 2020 latches all 32 bits
-//   2030-2033 EV_ARG (W, 32 bit, little endian)   2034 EV_CODE (W b4:0): queues the event {code, EV_ARG} (8 deep, cpu_clk -> sys_clk)
+//   2030-2033 EV_ARG (W, 32 bit, little endian)   2034 EV_CODE (W b4:0): queues the event {code, EV_ARG} (8 deep, cpu_clk -> sys_clk); a write while
+//             the queue is full is counted in `lost`
 `timescale 1ns / 1ps
 module amiga_trc #(
     parameter integer CPU_MHZ = 100,            // cpu_clk in MHz: the microsecond counter counts every CPU_MHZ clocks
@@ -159,6 +161,9 @@ module amiga_trc #(
     reg  [15:0] lost = 16'd0;
     reg         lclr_tgl = 1'b0;           // cpu_clk: a write to 2005 toggles it
     (* ASYNC_REG = "TRUE" *) reg [2:0] lclr_s = 3'b000;
+    reg         adrop_tgl = 1'b0;          // cpu_clk: an event write to 2034 the full queue refused toggles it (two code writes are five register writes apart,
+    (* ASYNC_REG = "TRUE" *) reg [2:0] adrop_s = 3'b000;    // more than a sys_clk period, so no two toggles fall into one sample)
+    wire        adrop = adrop_s[2] != adrop_s[1];
     reg  [31:0] fetch = 32'd0;
     wire [22:0] ck_next = {ds_ck[21:0], ds_ck[22]} + {7'd0, a_dat};
     wire        tick = (t100 == TICK_100MS - 1);
@@ -200,6 +205,8 @@ module amiga_trc #(
         if (tick) begin e[H_CPU] = 1'b1; np[34*H_CPU +: 34] = {cpu[33:32], fetch}; end
     end
 
+    wire        lose = |(e & ~free) | adrop;    // a record was lost in this clock
+
     always @(posedge sys_clk) begin
         // the holding registers: taken by the arbiter, filled by this clock's emits; an emit that finds its register full is lost
         for (k3 = 0; k3 < N - 1; k3 = k3 + 1) begin
@@ -207,9 +214,10 @@ module amiga_trc #(
         end
         if (a_rd) ha <= a_q;
         hv <= (hv & ~pick) | (e & free) | ({N{a_rd}} & (1 << H_APP));
-        if (|(e & ~free) && lost != 16'hFFFF) lost <= lost + 16'd1;
+        if (lose && lost != 16'hFFFF) lost <= lost + 16'd1;
         lclr_s <= {lclr_s[1:0], lclr_tgl};
-        if (lclr_s[2] != lclr_s[1]) lost <= (|(e & ~free)) ? 16'd1 : 16'd0;     // the application clears what was lost (after a file, at a reset)
+        adrop_s <= {adrop_s[1:0], adrop_tgl};
+        if (lclr_s[2] != lclr_s[1]) lost <= lose ? 16'd1 : 16'd0;     // the application clears what was lost (after a file, at a reset)
 
         // Gayle
         if (ce28) begin
@@ -256,8 +264,10 @@ module amiga_trc #(
     end
 
     // ---------------------------------------------------------------- register page 2 (cpu_clk)
+    reg         lost_nz = 1'b0;            // sys_clk: lost != 0 from one flop, so the synchroniser samples no 16-bit compare
+    always @(posedge sys_clk) lost_nz <= lost != 16'd0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] lost_s = 2'b00;
-    always @(posedge cpu_clk) lost_s <= {lost_s[0], lost != 16'd0};
+    always @(posedge cpu_clk) lost_s <= {lost_s[0], lost_nz};
     wire        p2 = ~addr[16] & (addr[15:12] == 4'd2);
     wire [11:0] off = addr[11:0];
     reg  [7:0]  q1 = 8'd0;
@@ -297,7 +307,7 @@ module amiga_trc #(
             12'h031: ev_arg[15:8] <= wdata;
             12'h032: ev_arg[23:16] <= wdata;
             12'h033: ev_arg[31:24] <= wdata;
-            12'h034: if (!a_full) begin a_wd <= {wdata[4:0], ev_arg}; a_push <= 1'b1; end
+            12'h034: if (!a_full) begin a_wd <= {wdata[4:0], ev_arg}; a_push <= 1'b1; end else adrop_tgl <= ~adrop_tgl;
             default: ;
         endcase
     end

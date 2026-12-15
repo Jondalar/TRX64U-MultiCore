@@ -699,6 +699,18 @@ module tb_sdc;
             m_pause = 0; #2000;
             cw_rd(17'h2004, st);
             check(st[1], "t4: the ring overflowed: lost flag set (file 1)");
+            // t5: an application event the full 8-deep queue refuses counts as lost too: the ring is still full (nothing moves out of the holding
+            // registers), the flag is cleared, then 12 events (one waits in the holding register, 8 in the queue, the rest are refused)
+            cw_wr(17'h2005, 8'd1);
+            #300;
+            cw_rd(17'h2004, st);
+            check(!st[1], "t5: cleared while the ring is full: nothing lost yet");
+            for (b = 0; b < 12; b = b + 1) begin
+                cw_wr(17'h2030, b[7:0]); cw_wr(17'h2031, 8'd0); cw_wr(17'h2032, 8'd0); cw_wr(17'h2033, 8'd0); cw_wr(17'h2034, 8'd30);
+            end
+            #300;
+            cw_rd(17'h2004, st);
+            check(st[1], "t5: an event the full queue refused: lost flag set");
             cw_wr(17'h2005, 8'd1);
             trc_drain; #5000;
             cw_rd(17'h2004, st);
