@@ -17,15 +17,10 @@
 // with the new chip (kawari reset_req for 8 clocks, its reset kept from the CPU and the other chips for 64),
 // everything else keeps its state.
 module c64_core_c64scpu #(
-    // flags as icepi's firmware/main.h numbers them: CIA and SID model, dual SID, pan, auto mono, VA delay and fire =
-    // space as in icepi's reset value; joystick invert off (joy1 = port 1, joy2 = port 2); REU off (bit 12 comes from
-    // reu_en); overlay, DolphinDOS ROM and IEC disconnect off; cartridge (bit 11) when the app has set a cartridge
-    // type. Bit 0 = 1: 8521 CIAs, 0: 6526.
-`ifdef SID2
-    parameter [15:0] C64_FLAGS = 16'b0000_0001_0011_1111,   // two SIDs (bit 2 = dual SID on, the reDIP block's second voice set)
-`else
-    parameter [15:0] C64_FLAGS = 16'b0000_0001_0011_1011,   // one SID (bit 2 = dual SID off)
-`endif
+    // flags as icepi's firmware/main.h numbers them: VA delay (bit 5) and fire = space (bit 8) as in icepi's reset value; joystick invert off (joy1 = port 1,
+    // joy2 = port 2); REU off (bit 12 comes from reu_en); overlay, DolphinDOS ROM and IEC disconnect off; cartridge (bit 11) when the app has set a cartridge type.
+    // T308: bits 0-4 (CIA model, SID model, dual SID, pan, auto mono) are not a constant any more: they come from the register page (c64scpu_regs.v SID_CFG) through sid_cfg.
+    parameter [15:0] C64_FLAGS = 16'b0000_0001_0010_0000,
     parameter        SLOT_EN = 1,               // the real expansion port (slot_port_c64u.v); 0: idle
     parameter [22:0] TURBO_HOLD = 23'h400000    // T29: 2^22 PHI2 cycles at normal speed after a reset
 ) (
@@ -35,6 +30,7 @@ module c64_core_c64scpu #(
     input  wire       rst,                  // sync to clk: the power-on reset (the host's); the cold start below is the same reset again, in phase
     input  wire       cold_req_tgl,         // cpu_clk: a toggle asks for a cold start (c64scpu_regs.v COLD, T113 5.6)
     output wire       cold_busy,            // the cold start is running (clk)
+    input  wire [44:0] sid_cfg,             // T308 (cpu_clk, quasi static, c64scpu_regs.v): {SID 2 offset 11, base 9, SID 1 offset 11, base 9, auto mono, pan, dual SID, SID model (1 = 8580), CIA model (1 = 8521)}
     input  wire       halt_req,             // pause the whole machine (clk)
     output wire       halted,               // it is paused (also during a DMA's cycle)
     output wire       gate_shut,            // the gate is shut and no DMA cycle is open (GATE_CTRL b9)
@@ -288,8 +284,14 @@ module c64_core_c64scpu #(
     end
     wire        cpu_rst_in = cpu_reset_req || s_rst_req;
 
-    // bit 11, the cartridge: a CRT, or a resource of the real port (taken at reset)
-    wire [15:0] flags = C64_FLAGS | {3'd0, reu_en, cart_type[4:0] != 5'd0 || s_present, 11'd0};
+    // T308: the SID and CIA settings of the register page, two flip-flops into this clock (as the sockets' addressing above); the reset values are the register's
+    (* ASYNC_REG = "TRUE" *) reg [44:0] sc1 = {11'h4F4, 9'd245, 11'h4F4, 9'd245, 5'h1D}, sc = {11'h4F4, 9'd245, 11'h4F4, 9'd245, 5'h1D};
+    always @(posedge clk) begin
+        sc1 <= sid_cfg;
+        sc  <= sc1;
+    end
+    // bit 11, the cartridge: a CRT, or a resource of the real port (taken at reset); bits 0-4 the SID and CIA settings (T308)
+    wire [15:0] flags = C64_FLAGS | {3'd0, reu_en, cart_type[4:0] != 5'd0 || s_present, 6'd0, sc[4:0]};
 
     wire [15:0] xc_addr;
     wire  [7:0] xc_din, xc_dout;
@@ -504,7 +506,7 @@ module c64_core_c64scpu #(
         .usb_dp_0(usb_dp_0), .usb_dn_0(usb_dn_0), .usb_pullup_dp_0(), .usb_pullup_dn_0(),
         .usb_dp_1(usb_dp_1), .usb_dn_1(usb_dn_1), .usb_pullup_dp_1(), .usb_pullup_dn_1(),
 
-        .flags(flags), .reu_size(reu_size),
+        .flags(flags), .sid_fc(sc[44:5]), .reu_size(reu_size),
 
         .iec_data_out(iec_data_o), .iec_clk_out(iec_clk_o), .iec_atn_out(iec_atn_o),
         .iec_data_in(iec_data_i), .iec_clk_in(iec_clk_i), .iec_atn_in(iec_atn_i),

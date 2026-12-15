@@ -100,6 +100,7 @@ module tb_c64scpu;
         scpu_rom_valid = rvp != 0;
         scpu_sw = 2'b01;                        // T10 reset value: 20 MHz, no JiffyDOS
         if ($value$plusargs("SCPUSW=%d", rvp)) scpu_sw = rvp[1:0];
+        sid_cfg = {11'h4F4, 9'd245, 11'h4F4, 9'd245, 5'h1D};   // T308: the reset value of c64scpu_regs.v's SID page (8521, 6581, dual, pan, auto mono; curve 245 / -780)
     end
     function [7:0] ddr_byte(input [31:0] a);
         reg [31:0] o;
