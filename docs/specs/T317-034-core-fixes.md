@@ -146,6 +146,24 @@ C= RUN/STOP R. The lines: `[core] fast seek: <name>, link map of N fragment(s)` 
 (20 ms and more, at most 20 lines, `coreapp/src/sectors.cc:351-357`). Y of hundreds of ms or seconds on the boot that fails = H1; no slow
 line, and the failure after a reset during disk activity = H2 (fixed in this build). Then the 20 boots of S1.
 
+- **P1, traces of agent725 (2026-12-15, issue comment 7747323177, measurement core `dbg232-amiga1200` at 53025fea0, host 0.3.0).**
+  Six files of one session (each ends at the next reset): 000 core start with no config, 001 config load (cold), 002 after the 68020's
+  own RESET, 003 and 004 menu "Reset Amiga", 005 Kickstart reload. Boots that end at the Kickstart screen: 000, 002 (after 001), and the
+  boot after 005.
+  - 000: no HDF configured at start (no MOUNT, FILE or LINKMAP before 17.39 s); the Kickstart reads status $FFFF (`ide.v:86`, no drive).
+    No race; H3's verdict is true in the letter only.
+  - 001 and 005: the cold boot reads the same first 395 requests as a good boot, then the startup writes and executes a RESET
+    (26.433752: `cpu_reset minimig_reset`, no reset_req, ctrl_hold or kbd_reset; 005 the same at 183.913286). After it (002) all 131
+    status reads over 33 s return $80 (BSY), no command is written, the driver gives up: Kickstart screen.
+  - 003 and 004 (menu resets keep RAM, the driver is resident, no RESET instruction): boot. POST-to-DONE median 4.6-5.0 ms, max 16 ms
+    outside the one LINKMAP (1.5 s in 001, waited out); no late DONE, no request open at any reset: H1, H2 not the cause.
+  - Cause, from the code: the CPU's RESET reaches Gayle (`minimig.v:453` `reset = sys_reset | ~_cpu_reset_in`), the IDE goes busy
+    (`ide.v:163` `status <= 8'h80`); the nanomig IDE engine is reset only by `hold | reset_kbd` (`amiga_core.v:228`), not by
+    `cpu_nrst_out`, so `ide_reported` stays equal to `ide_present` and the pass that writes status $40 (`nanomig.v:948-966`) never runs.
+    C= RUN/STOP R (`reset_kbd`) resets the engine, which matches Ezella-Garnie's "a second reset boots". Same wiring in 0.3.3.
+  - Next proof: a bench (nanomig + gayle, drive present, pulse `nresetout`, read $DA201C: $80 today, $40 with the fix); board: after a
+    good boot, anything that calls ColdReboot() hangs 33 s at BSY, then the Kickstart screen.
+
 ### amiga (pkg034-amiga1200)
 
 P1 H2 in the Amiga 500 (the same request and DONE code as the A1200 had; one agent builds both Amiga cores in 0.3.4, T317 D2): the
