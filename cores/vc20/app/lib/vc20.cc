@@ -306,7 +306,8 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 // T316: PAL (0) or NTSC (1). The register is taken by the core while the machine is held in reset; the picture layer gets the family (the frame buffer core's
 // mode request takes it as is) and the window of the standard: 224 x 283 PAL, 200 x 244 NTSC (vc20_pixw), shown centred. Over REST / RPC while the machine
 // runs, the HDMI mode and the view change at once but the gateware keeps its standard until the next reset: the picture is wrong until then (the menu row and the
-// start write it while the machine is held). T316 D8: the KERNAL of the standard goes in with it (pick_kernal).
+// start write it while the machine is held). T316 D8: the KERNAL of the standard goes in with it (pick_kernal);
+// called directly (REST, RPC) on a running machine it swaps the KERNAL at once, as vc20.set_jiffy does (T199).
 static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     int v = a.i(0) ? 1 : 0;
