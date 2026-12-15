@@ -96,3 +96,23 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+### apple2 (pkg034-apple2)
+
+- **Cause of the speed error (read from code, 2026-12-15):** the Apple runs on the host's `sys_clk`, which the host keeps in mode 0 (PAL, 31,527,777.78 Hz; `host/mode_ctl.v`,
+  set only by `C64_VIDEOFORMAT`, which the host app never writes). `a2_nco` made 7 of 16 sys_clk, so the machine ran at 13.793 MHz instead of 14.318 MHz (3.66 % slow, 57.7 Hz frames).
+  The host stays as it is.
+- **Gateware:** `a2_nco` (`rtl/trx/a2_glue.vhd`) is a 24 bit phase accumulator, fire on carry, step = f(PAL bit, `vmode_sys`), eight constants (NTSC 14,318,181.82 Hz, PAL 14,250,450 Hz,
+  each for the host's four clocks; error at most 0.07 ppm). `vmode_sys` is a new port of `a2_core`, wired in `layer2_apple2.v`. The PAL bit is CFG b7 (`0A1`), latched in `a2_core` only
+  while `rst_m` = 1 (cold start, cold and warm reset: D5). It drives `PALMODE` of the timing generator (312 lines, 192 visible in both) and the dummy raster (63 x 8 x 4 clocks, 312 lines in PAL;
+  65 x 8 x 4, 263 lines in NTSC as before). The 14.25045 MHz crystal is the value of the handover (the PAL //e as AppleWin has it); not checked against a source I could open here.
+- **App:** `System Mode` PAL / NTSC, default NTSC, `when = reset` (desc.toml and the C++ table), op `apple2.set_sysmode` in `cores/apple2/app/lib/apple2.cc`: keeps the bit in `A2State::pal`,
+  rewrites CFG (so a live monitor item, written later, cannot move the standard before the next reset op), calls `picture_set_system(VID_SYS_PAL50 / VID_SYS_NTSC60)`.
+- **Proof:** `cores/apple2/sim/run_clk.sh` (GHDL, tb_a2_clk, CFG written over the register bus inside the power-on reset): NTSC on host mode 1: frame 238,944 enables = 59.925 Hz, 262 lines, dummy raster 263 lines;
+  PAL on host mode 0: 284,544 enables = 312 lines = 50.082 Hz, dummy raster 312 lines, 628,992 clocks; PAL on host mode 1: 50.083 Hz; enable count within 1 of the accumulator's, enables at least 2 sys_clk apart.
+  `run_video.sh` with `EXTRA=pal`: text and hgr screens complete and match on the PAL machine (result below). Unit: `test_apple2.cc` (default NTSC / b7 clear; PAL at start; live item does not move b7; cold reset takes the row).
+- **Known remainder:** the NTSC dummy raster stays 65 x 8 x 4 x 263 clocks, which on the host's mode 0 clock is 57.6 Hz (as before); the HDMI rate follows it, the machine runs 59.92 Hz. Not changed (no scenario names it).
+  With the PAL ROM on NTSC timing nothing changes: the Apple //e has no standard-specific ROM here (one system ROM, the video generator is the same).
+- **Vivado effect (expected):** a 24 bit adder with a step mux (about 30 LUT, 30 FF), one latch bit, a wider compare in the dummy raster; no BRAM, no new clock. Timing: the adder runs in sys_clk, one carry chain of 24 bits.
+- **Pipeline:** `ci/sims.txt` has no line for the PAL video run; one line `PROGS=- EXTRA=pal sh cores/apple2/sim/run_video.sh` is for the coordinator to add (shared file).
+- **Board (pending: Alex), S1:** load apple2.cor, F5 System Mode PAL, cold start; read the frame register (`a2_machine.frames`) twice one second apart: about 50 per second; NTSC about 60; the Picture page names the family (follows PAL / NTSC), 0x4F07 is of the new family. S2: a core without a stored value runs NTSC, about 60 frames per second (about 3.7 % faster than 0.3.3).
