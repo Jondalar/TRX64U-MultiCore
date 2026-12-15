@@ -10,40 +10,47 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 ----------------------------------------------------------------------------------------------
--- Clock enable: 8.867 MHz (twice the pixel clock) as a fraction of sys_clk.
+-- Clock enable: twice the pixel clock, as a fraction of sys_clk (the host's fixed PAL clock, 31.5278 MHz).
 --
--- A VIC-20 frame is 312 lines of 284 pixels (4.43 MHz PAL). The host's scaler expects a VIC-II
+-- PAL: a VIC-20 frame is 312 lines of 284 pixels (4.43 MHz). The host's scaler expects a VIC-II
 -- frame of 312 lines of 504 dots = 2016 sys_clk, which is 628,992 clocks. Dividing sys_clk by
 -- 2016/284 = 504/71 makes a VIC-20 line exactly one VIC-II line and a VIC-20 frame exactly one
 -- VIC-II frame, so the scaler's frame lock holds for good. The enable is 71/252 of sys_clk
 -- (two enables per pixel); the pixel clock comes out at 31.5278 MHz * 71/504 = 4.4414 MHz, 0.17 %
 -- above the real 4.43362 MHz (50.12 Hz frames instead of 50.03 Hz; the CPU, the sound and the
 -- 1541's bus timing run 0.17 % fast).
+-- NTSC (T316): the pixel clock is 90/22 MHz = 4.0909 MHz (the CPU 1,022,727 Hz, a frame of 261 lines of 260 pixels = 60.285 Hz). sys_clk
+-- x 648/2497 = 8.1818 MHz (90/11 MHz) to within ppm, two enables per pixel. In this standard the machine's frame is not one VIC-II frame of
+-- the idle raster of vc20_video; the picture goes through the frame buffer (vc20_pixw) and the scaler's lock follows the host's output only.
 ----------------------------------------------------------------------------------------------
 entity vc20_nco is
   port (
     clk : in  std_logic;
     rst : in  std_logic;
     run : in  std_logic;
+    pal : in  std_logic := '1';
     en  : out std_logic
   );
 end entity;
 
 architecture rtl of vc20_nco is
-  signal acc : unsigned(8 downto 0) := (others => '0');
+  signal acc : unsigned(11 downto 0) := (others => '0');
   signal q   : std_logic := '0';
 begin
   process (clk)
-    variable n : unsigned(8 downto 0);
+    variable n   : unsigned(11 downto 0);
+    variable stp : integer;
+    variable md  : integer;
   begin
     if rising_edge(clk) then
       q <= '0';
+      if pal = '1' then stp := 71; md := 252; else stp := 648; md := 2497; end if;
       if rst = '1' then
         acc <= (others => '0');
       elsif run = '1' then
-        n := acc + 71;
-        if n >= 252 then
-          acc <= n - 252;
+        n := acc + to_unsigned(stp, 12);
+        if n >= md then
+          acc <= n - md;
           q   <= '1';
         else
           acc <= n;
@@ -58,7 +65,7 @@ end architecture;
 -- Video: the host's scaler input. The picture itself goes through vc20_pixw into the DDR2 frame buffer of the pixel layer
 -- (T119); what is left here is the raster the host's vic_scaler locks to, as the C264 core leaves it (c264_core.v): 504 dots of
 -- 4 clocks, 312 lines, colour 0, free running, not tied to the 6561 and never stopping. 504 x 4 x 312 = 628,992 sys_clk is also
--- the VIC-20 frame (vc20_nco), so the two stay in step. `frame` is one clock per VIC-20 frame at the first visible line
+-- the VIC-20 frame in PAL (vc20_nco); in NTSC the machine's frame is 261 lines of another length and the two do not stay in step. `frame` is one clock per VIC-20 frame at the first visible line
 -- (the 6561's line 29), for the frame counter.
 ----------------------------------------------------------------------------------------------
 library ieee;

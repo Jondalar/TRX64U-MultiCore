@@ -120,6 +120,13 @@ architecture rtl of vc20_core is
 
   signal rst_m, rst_q, hold_req, held : std_logic := '0';
   signal vic_rst_q : std_logic := '1';
+  -- T316: the standard. The app's SYSTEM bit (cpu_clk) is taken into pal_q only while the machine is held in reset; a change resets
+  -- the 6561, the dot clock divider and the frame writer (chg) so that they start the new frame size from its first line.
+  signal sysr, sys_s1, sys_s2   : std_logic_vector(7 downto 0) := (others => '0');
+  signal pal_q, pal_d           : std_logic := '1';
+  signal chg                    : std_logic := '0';
+  signal vid_rst                : std_logic;
+  attribute ASYNC_REG of sys_s1, sys_s2 : signal is "TRUE";
   signal en8                    : std_logic;
   signal ce_pix, hblank, vblank : std_logic;
   signal colour                 : std_logic_vector(3 downto 0);
@@ -194,16 +201,24 @@ begin
       ctrl_s1 <= ctrl; ctrl_s2 <= ctrl_s1;
       ext_s1  <= ext;  ext_s2  <= ext_s1;
       ro_s1   <= ro;   ro_s2   <= ro_s1;
+      sys_s1  <= sysr; sys_s2  <= sys_s1;
       tpn_s1  <= tpin; tpn_s2  <= tpn_s1;
       rdp_s   <= rdp_s(0) & tp_read_pin;
       snp_s   <= snp_s(0) & tp_sense_pin;
     end if;
   end process;
 
+  vid_rst <= sys_rst or chg;
   rst_m <= sys_rst or reset_req or ctrl_s2(0);
   process (sys_clk)
   begin
-    if rising_edge(sys_clk) then rst_q <= rst_m; vic_rst_q <= sys_rst; end if;
+    if rising_edge(sys_clk) then
+      rst_q <= rst_m;
+      if rst_q = '1' then pal_q <= not sys_s2(0); end if;
+      pal_d <= pal_q;
+      chg   <= pal_q xor pal_d;
+      vic_rst_q <= vid_rst;
+    end if;
   end process;
   -- The pause (the app's C64_STOP, the host's halts, the register's ctrl bit 1) stops the 6502 and the VIAs at a bus
   -- cycle boundary (vic20.vhd) and mutes the sound. The clock enables, and with them the 6561 (picture, raster counters,
@@ -219,9 +234,9 @@ begin
   pix_tap <= ce_pix & hblank & vblank & colour;
   fb_tap  <= fb_over & fb_seq & fb_latest;
   running <= not rst_q;
-  status <= "000000" & held & rst_q;
+  status <= "00000" & (not pal_q) & held & rst_q;
 
-  nco : entity work.vc20_nco port map (clk => sys_clk, rst => sys_rst, run => '1', en => en8);
+  nco : entity work.vc20_nco port map (clk => sys_clk, rst => vid_rst, run => '1', pal => pal_q, en => en8);
 
   joy_n  <= not (joy1(3 downto 0) or joy2(3 downto 0));      -- 0 up, 1 down, 2 left, 3 right, low active
   fire_n <= not (joy1(4) or joy2(4));
@@ -271,7 +286,7 @@ begin
       o_hblank     => hblank,
       o_vblank     => vblank,
       i_center     => "00",
-      i_pal        => '1',
+      i_pal        => pal_q,
       i_wide       => '0',
       keyboard_matrix_out => kb_out,
       keyboard_matrix_in  => kb_in,
@@ -310,7 +325,7 @@ begin
   -- the picture: RGB565 into the frame buffer of the host's pixel layer (T119)
   pixw : entity work.vc20_pixw
     generic map (MUT_PIXW => MUT_PIXW)
-    port map (sys_clk => sys_clk, sys_rst => sys_rst, ce_pix => ce_pix, colour => colour, hblank => hblank, vblank => vblank,
+    port map (sys_clk => sys_clk, sys_rst => vid_rst, pal => pal_q, ce_pix => ce_pix, colour => colour, hblank => hblank, vblank => vblank,
               frame_tgl => frame_tgl, latest => fb_latest, seq => fb_seq, overruns => fb_over,
               fb_base => fb_base, fb_stride => fb_stride, ui_clk => ui_clk, ui_rst => ui_rst,
               e_addr => e_addr, e_cmd => e_cmd, e_en => e_en, e_rdy => e_rdy, e_wdf_data => e_wdf_data,
@@ -353,7 +368,7 @@ begin
               rdata => cw_rdata, ack => cw_ack, irq => cw_irq, build => build, ddr_cal => ddr_cal,
               px_we => px_we, px_re => px_re, px_rdata => px_rdata,
               ev_vsync => px_ev_vsync, ev_flip => px_ev_flip, ev_frame => ev_frame,
-              ctrl => ctrl, tape_pin => tpin, pot_pins => pot_pins, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
+              ctrl => ctrl, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
               status => status, frames => std_logic_vector(frames), cpuaddr => caddr,
               fb_latest => fb_latest, fb_seq => fb_seq, fb_over => fb_over);
   -- CA2 low = motor on (the C64's P5 convention); registered and driven in layer2_vc20.v
