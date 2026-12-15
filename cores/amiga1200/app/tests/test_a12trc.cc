@@ -133,11 +133,15 @@ struct SeekFile : CoreFile {
 };
 struct SeekFs : CoreFs {
     FakeFs *in;
+    bool lose_on_save = false;                     // S6: the gateware ring overflows while the next file is written
+    bool tell_free = false;                        // S7: the medium tells its free space (FakeFs cannot)
+    uint64_t free_b = 0;
     explicit SeekFs(FakeFs *f) : in(f) { }
     int list(const char *d, FsEntry *o, int m) { return in->list(d, o, m); }
     bool stat(const char *p, uint64_t *s, bool *d) { return in->stat(p, s, d); }
     int load(const char *p, void *b, uint32_t m) { return in->load(p, b, m); }
-    bool save(const char *p, const void *b, uint32_t n) { return in->save(p, b, n); }
+    bool save(const char *p, const void *b, uint32_t n) { if (lose_on_save) { g_io->lost = true; lose_on_save = false; } return in->save(p, b, n); }
+    bool free_bytes(const char *, uint64_t *o) { if (tell_free) *o = free_b; return tell_free; }
     bool remove(const char *p) { return in->remove(p); }
     bool mkdir(const char *p) { return in->mkdir(p); }
     CoreFile *open(const char *p, bool rw) { CoreFile *f = in->open(p, rw); return f ? new SeekFile(f, p) : 0; }
@@ -404,6 +408,69 @@ int main()
     CHECK(has(out, "reason R4 reset"));
     CHECK(has(out, "MACH"));
     CHECK(has(out, "ALIVE"));
+
+    // ---- S5: R1 follows the POST's tag: the late DONE of an earlier request (tag 4) does not close the open POST (tag 5); 5 s without DONE(5): R1
+    io.advance(1000);
+    io.push(7, 0);                                                       // the sys_rst of S4 ends
+    io.push(1, (uint64_t)1 << 33 | (uint64_t)(0x1C >> 1) << 16 | 0x50);   // ACC
+    io.push(5, (uint64_t)5 << 30 | 9);                                   // POST tag 5 lba 9, the mailbox shows nothing
+    io.advance(200);
+    io.push(6, (uint64_t)4 << 30 | 300000);                              // DONE tag 4: late, an earlier request's
+    for (int i = 0; i < 52; i++) { io.advance(100000); poll(&r.c); }
+    CHECK(fs.files.count("/usb0/hd/a1200trc-005.trc"));
+    CHECK(!fs.files.count("/usb0/hd/a1200trc-006.trc"));
+    TrcFile f5 = parse(fs.files["/usb0/hd/a1200trc-005.trc"]);
+    CHECK(f5.ok && f5.reason == 1);
+
+    // ---- S6: what the ring loses while the R4 file is written (1-2 s without a drain) belongs to the next boot: the reset after the file does not
+    // clear the flag, the next boot's file says so
+    io.advance(1000);
+    io.push(7, 1u << 3);                                                 // a reset in a boot that has a file (005): nothing is written
+    io.advance(1000);
+    io.push(7, 0);
+    for (int i = 0; i < 25; i++) { io.advance(100000); poll(&r.c); }     // a boot of 2.5 s without a file
+    CHECK(!fs.files.count("/usb0/hd/a1200trc-006.trc"));
+    sfs.lose_on_save = true;
+    io.push(7, 1u << 3);
+    poll(&r.c);
+    CHECK(fs.files.count("/usb0/hd/a1200trc-006.trc"));
+    CHECK(io.lost);                                                      // not cleared by the reset that followed the file
+    TrcFile f6 = parse(fs.files["/usb0/hd/a1200trc-006.trc"]);
+    CHECK(f6.ok && f6.reason == 4 && f6.flags == 0);
+    io.advance(1000);
+    io.push(7, 0);
+    io.advance(1000);
+    CHECK_EQ(ops_call(&r.c, "amiga.trace_save", 0, 0, &res), 0);
+    CHECK(fs.files.count("/usb0/hd/a1200trc-007.trc"));
+    TrcFile f7 = parse(fs.files["/usb0/hd/a1200trc-007.trc"]);
+    CHECK(f7.ok && f7.reason == 3 && f7.flags == 1);                     // the new boot's file: its first records were lost
+    CHECK(!io.lost);
+
+    // ---- S7: R1, R2 and R4 write at most 20 files in a run (5 so far: 001, 002, 004, 005, 006); Save IDE trace is not counted; nothing is written
+    // when less than 64 MiB would stay free
+    for (int n = 0; n < 17; n++) {                                       // the first reset ends the boot of 007 (nothing), 15 write 008-022, the last is refused
+        for (int i = 0; i < 21; i++) { io.advance(100000); poll(&r.c); } // a boot of 2.1 s without a file
+        io.push(7, 1u << 3);
+        io.advance(1000);
+        io.push(7, 0);
+        poll(&r.c);
+    }
+    CHECK(fs.files.count("/usb0/hd/a1200trc-008.trc"));
+    CHECK(fs.files.count("/usb0/hd/a1200trc-022.trc"));
+    CHECK(!fs.files.count("/usb0/hd/a1200trc-023.trc"));
+    CHECK(r.c.notice_pending && has(r.c.notice, "20 automatic files saved, no more"));
+    CHECK_EQ(ops_call(&r.c, "amiga.trace_save", 0, 0, &res), 0);
+    CHECK(fs.files.count("/usb0/hd/a1200trc-023.trc"));
+    sfs.tell_free = true;
+    sfs.free_b = (64ull << 20) + 4096;                                   // HD0's medium and the SD card: less than the file plus 64 MiB
+    CHECK(ops_call(&r.c, "amiga.trace_save", 0, 0, &res) != 0);
+    CHECK(has(res.msg, "not saved, less than 64 MiB would stay free"));
+    int sd = 0;
+    for (auto &e : fs.files) sd += e.first.find("a1200trc-024") != std::string::npos || e.first.rfind("/sd/debug/", 0) == 0;   // FakeFs keys are lower case
+    CHECK_EQ(sd, 0);
+    sfs.free_b = 100ull << 20;
+    CHECK_EQ(ops_call(&r.c, "amiga.trace_save", 0, 0, &res), 0);
+    CHECK(fs.files.count("/usb0/hd/a1200trc-024.trc"));
 
     DONE("a12trc");
 }

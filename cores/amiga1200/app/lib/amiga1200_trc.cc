@@ -2,7 +2,8 @@
 //
 // The gateware (cores/amiga1200/rtl/amiga_trc.v) keeps a ring of 72-bit records on register page 2: 2000-2003 "T232", 2004 status (b0 a record is there,
 // b1 records were lost since the last clear), 2005 (write) clears that, 2010-2018 the oldest record (byte 0 = bits 71:64, 0 = empty; the read of 2018 takes it), 2020-2023 the microsecond counter (the
-// read of 2020 latches), 2030-2033 an event's argument and 2034 its code (the write of the code queues the event, the gateware stamps it as record 32 + code).
+// read of 2020 latches), 2030-2033 an event's argument and 2034 its code (the write of the code queues the event, the gateware stamps it as record 32 + code; an event the
+// full queue refuses counts as lost).
 // This file drains the ring into a heap buffer, adds the application's events and writes the buffer as a1200trc-NNN.trc, the file
 // cores/amiga1200/tools/a1200trc.py reads. Without page 2 (every release bitstream) nothing is installed.
 #include "amiga1200_trc.h"
@@ -30,6 +31,16 @@ void fm_fs_set_fastseek(const FastSeekApi *api) __attribute__((weak));
 #define A12TRC_FS 0
 #endif
 int diag_log_tail(char *out, int max) __attribute__((weak));   // the console's tail (diag.cc)
+#if defined(__APPLE__)
+// The native builds on the Mac (the render bench, tools/menusim, the units): diag.cc, fm_fs.cc and the fast seek library are not in them, and Mach-O
+// links no weak reference that nothing defines. So the weak definitions are here; a strong one (test_a12trc.cc's) wins. The board's build (ELF) keeps
+// the weak references above.
+__attribute__((weak)) int diag_log_tail(char *, int) { return 0; }
+#if A12TRC_FS
+__attribute__((weak)) const FastSeekApi *fastseek_table(void) { return 0; }
+__attribute__((weak)) void fm_fs_set_fastseek(const FastSeekApi *) { }
+#endif
+#endif
 
 enum { TRC_ID = 0x2000, TRC_STATUS = 0x2004, TRC_LCLR = 0x2005, TRC_REC = 0x2010, TRC_US = 0x2020, TRC_ARG = 0x2030, TRC_CODE = 0x2034 };
 enum { EV_SVC = 1, EV_LBA, EV_STAGED_BE, EV_STAGED_LE, EV_DONE_WR, EV_MOUNT_BEGIN, EV_MOUNT_END, EV_CTRL, EV_LINKMAP, EV_SLOW, EV_ALIVE, EV_FILE, EV_START };
@@ -44,6 +55,8 @@ static const uint32_t TEXT = 16384;                // the console's tail at the 
 static const uint32_t MACH_RESET = (1u << 7) | (1u << 6) | (1u << 4) | (1u << 3) | (1u << 2);   // Minimig reset, sys_rst, reset_req, keyboard reset, CPU reset out
 static const uint32_t MACH_HELD = (1u << 5) | (1u << 1) | (1u << 0);                            // CTRL hold, pause, paused: the machine does not run
 static const uint32_t R1_US = 5000000, R2_US = 15000000, R2_WINDOW_US = 180000000, R4_MIN_US = 2000000, SLOW_US = 2000;
+static const uint32_t AUTO_MAX = 20;               // R1, R2 and R4 write at most this many files in one run of the app; R3 (the person's task) is not counted
+static const uint64_t FREE_FLOOR = 64ull << 20;    // a file is written only when this much stays free on its medium after it
 
 namespace {                                        // the wrapper's class and the state are this file's alone
 
@@ -59,7 +72,11 @@ struct Trc {
     uint32_t held_since, held_acc;                 // the time the machine was held, so R1 and R2 count running time only
     uint32_t boot_act, gayle_act, post_act;        // on the running clock
     bool post_open, post_filed, boot_filed, r2_filed, begun;
+    uint8_t post_tag;                              // the open POST's tag: only the DONE with this tag closes it (a late DONE of an earlier request does not)
     uint32_t last_alive_ms, start_ms, next_no;
+    uint32_t auto_files;                           // the files R1, R2 and R4 wrote in this run (AUTO_MAX)
+    bool cap_told;
+    bool wclear;                                   // write_in cleared the lost flag (boot_restart after an R4 file)
 };
 
 }
@@ -269,10 +286,16 @@ static void trc_dir(CoreCtx *c, char *dir, int n)
     }
 }
 
-static bool write_in(const char *dir, int reason, char *path, int pathlen)
+enum { WR_OK, WR_IO, WR_FULL };
+
+static int write_in(const char *dir, int reason, char *path, int pathlen)
 {
     Trc &t = *g_trc;
     CoreFs *fs = t.c->fs;
+    uint64_t fr, need = HDR + (uint64_t)(t.nfirst + t.cn) * 16 + TEXT;
+    if (fs->free_bytes(dir, &fr) && fr < need + FREE_FLOOR) {      // a medium that cannot tell its free space is written
+        return WR_FULL;
+    }
     uint64_t sz;
     bool isdir;
     for (int k = 0; k < 1000; k++, t.next_no++) {
@@ -289,14 +312,15 @@ static bool write_in(const char *dir, int reason, char *path, int pathlen)
     put32(h + 20, us_now());
     put32(h + 24, (t.hw->rd(TRC_STATUS) & 2) ? 1 : 0);
     t.hw->wr(TRC_LCLR, 1);                         // the next file says only what was lost after this one's flag was read
+    t.wclear = true;
     put32(h + 28, t.nfirst);
     if (!fs->save(path, h, HDR + t.nfirst * 16)) {
-        return false;
+        return WR_IO;
     }
     t.next_no++;
     CoreFile *f = fs->open(path, true);
     if (!f) {
-        return false;
+        return WR_IO;
     }
     uint64_t off = HDR + (uint64_t)t.nfirst * 16;
     bool ok = true;
@@ -316,13 +340,25 @@ static bool write_in(const char *dir, int reason, char *path, int pathlen)
     }
     ok = f->sync() && ok;
     fs->close(f);
-    return ok;
+    return ok ? WR_OK : WR_IO;
 }
 
 static bool trc_write(int reason, char *msg, int msglen)
 {
     Trc &t = *g_trc;
     CoreCtx *c = t.c;
+    char line[200];
+    t.boot_filed = true;
+    if (reason != R3_TASK && t.auto_files >= AUTO_MAX) {           // files must not pile up on the tester's medium (a reset after each boot)
+        snprintf(line, sizeof(line), "IDE trace: %u automatic files saved, no more; Save IDE trace still saves", (unsigned)AUTO_MAX);
+        if (!t.cap_told) {
+            t.cap_told = true;
+            printf("[a1200trc] R%d: %s\n", reason, line);
+            snprintf(c->notice, sizeof(c->notice), "%s", line);
+            c->notice_pending = true;
+        }
+        return false;
+    }
     ev(EV_FILE, (uint32_t)reason);
     char dir[200], path[FS_PATH_MAX];
     trc_dir(c, dir, sizeof(dir));
@@ -330,15 +366,18 @@ static bool trc_write(int reason, char *msg, int msglen)
     if (fallback && c->fs) {
         c->fs->mkdir(dir);
     }
-    bool ok = c->fs && write_in(dir, reason, path, sizeof(path));
-    if (!ok && c->fs && !fallback) {               // HD0's medium refused the file: the SD card
+    int rc = c->fs ? write_in(dir, reason, path, sizeof(path)) : WR_IO;
+    if (rc != WR_OK && c->fs && !fallback) {       // HD0's medium refused the file or is full: the SD card
         c->fs->mkdir("/SD/debug");
-        ok = write_in("/SD/debug", reason, path, sizeof(path));
+        rc = write_in("/SD/debug", reason, path, sizeof(path));
     }
-    t.boot_filed = true;
-    char line[200];
-    if (ok) {
+    if (rc == WR_OK && reason != R3_TASK) {
+        t.auto_files++;
+    }
+    if (rc == WR_OK) {
         snprintf(line, sizeof(line), "IDE trace saved: %s", path);
+    } else if (rc == WR_FULL) {
+        snprintf(line, sizeof(line), "IDE trace: not saved, less than %u MiB would stay free", (unsigned)(FREE_FLOOR >> 20));
     } else {
         snprintf(line, sizeof(line), "IDE trace: the file could not be written");
     }
@@ -348,14 +387,18 @@ static bool trc_write(int reason, char *msg, int msglen)
     if (msg && msglen > 0) {
         snprintf(msg, (size_t)msglen, "%s", line);
     }
-    return ok;
+    return rc == WR_OK;
 }
 
-static void boot_restart(uint32_t at)
+// A new boot. clear: the gateware's lost flag is an old overflow, not this boot's. Not right after the R4 file: write_in cleared it before the write,
+// and what the ring lost while the file was written (1-2 s without a drain) are this boot's first records (the reset's record was taken before).
+static void boot_restart(uint32_t at, bool clear)
 {
     Trc &t = *g_trc;
     t.nfirst = t.chead = t.cn = 0;
-    t.hw->wr(TRC_LCLR, 1);                         // a new boot's records: an old overflow is not theirs
+    if (clear) {
+        t.hw->wr(TRC_LCLR, 1);
+    }
     t.boot_act = t.gayle_act = at;
     t.boot_filed = t.r2_filed = false;
 }
@@ -378,18 +421,23 @@ static void take(const uint8_t b[9])
             t.held = false;
         }
         if (rst && !t.in_reset) {                  // a reset: the boot before ends here
+            t.wclear = false;
             if (!t.boot_filed && t.nfirst + t.cn > 0 && act(tm) - t.boot_act >= R4_MIN_US) {
                 trc_write(R4_RESET, 0, 0);
             }
-            boot_restart(act(tm));
+            boot_restart(act(tm), !t.wclear);
         }
         t.in_reset = rst;
-    } else if (ty == TY_POST) {
-        t.post_open = true;
-        t.post_filed = false;
-        t.post_act = act(tm);
-    } else if (ty == TY_DONE) {
-        t.post_open = false;
+    } else if (ty == TY_POST || ty == TY_DONE) {
+        uint8_t tag = (uint8_t)((b[4] & 3) << 2 | b[5] >> 6);   // payload[33:30] in both (amiga_trc.v POST, DONE)
+        if (ty == TY_POST) {
+            t.post_open = true;
+            t.post_filed = false;
+            t.post_act = act(tm);
+            t.post_tag = tag;
+        } else if (tag == t.post_tag) {
+            t.post_open = false;
+        }
     } else if (ty >= TY_ACC && ty <= TY_DSUM) {
         t.gayle_act = act(tm);
     }
@@ -464,7 +512,7 @@ void a12trc_init(CoreCtx *c)
         t.begun = true;
         t.start_ms = c->io->now_ms();
         t.last_alive_ms = t.start_ms;
-        boot_restart(act(us_now()));
+        boot_restart(act(us_now()), true);
     }
     ev(EV_START, 0);
 }
