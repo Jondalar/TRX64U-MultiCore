@@ -137,6 +137,7 @@ apple2_clk: core:apple2
 apple2_video: core:apple2
 apple2_video_text: core:apple2
 apple2_video_flip: core:apple2
+apple2_video_pal: core:apple2
 apple2_auxlc: core:apple2
 apple2_keys: core:apple2
 apple2_pdl: core:apple2

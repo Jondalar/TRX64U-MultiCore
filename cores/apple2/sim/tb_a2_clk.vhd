@@ -74,6 +74,8 @@ begin
     variable y_max, y_prev, y_clk, ras_seen, bad_ras, n_ras : integer := 0;
     variable hz_milli : integer;
     variable want_ce : integer;
+    variable want_fr : real;
+    variable f14 : real;
   begin
     if rising_edge(sclk) and running = '1' and not done then
       warm := warm + 1;
@@ -128,13 +130,16 @@ begin
               report "frame " & integer'image(n_frame) & ": " & integer'image(tick - last_vbl) & " enables, " & integer'image(fr_clks) & " sys_clk";
               if n_frame >= FRAMES then
                 want_ce := integer(real(sys_clks) * real(STEP) / 16777216.0);
+                if PAL = 1 then f14 := 14250450.0; else f14 := 14318181.82; end if;
+                want_fr := real(FRAME_EN) * (1.0e15 / real(2 * SYS_HALF_FS)) / f14;
                 hz_milli := integer(1.0e15 / (real(fr_clks) * real(2 * SYS_HALF_FS / 1000)) * 1000.0 / 1.0e3);
                 report "min gap between enables " & integer'image(min_gap) & " sys_clk";
+                report "Apple frame target " & integer'image(integer(want_fr)) & " sys_clk (FRAME_EN x f_sys / f14)";
                 report "sys_clk " & integer'image(sys_clks) & ", enables " & integer'image(ce_total) & " (step " & integer'image(STEP) & "/2^24 = " & integer'image(want_ce) & ")";
                 report "Apple frame " & integer'image(fr_clks) & " sys_clk = " & integer'image(hz_milli) & " mHz; dummy raster: highest line " & integer'image(y_max) & ", frame " & integer'image(ras_seen) & " sys_clk, " & integer'image(n_ras) & " frames, bad " & integer'image(bad_ras);
                 report "PHI0 periods: 14 x " & integer'image(n_pz14) & ", 16 x " & integer'image(n_pz16) & ", other " & integer'image(n_pzx);
                 report "lines " & integer'image(n_line) & ", not 912: " & integer'image(bad_line) & ", lines without exactly one long cycle: " & integer'image(bad_l16);
-                if min_gap >= 2 and abs(ce_total - want_ce) <= 1 and y_max = Y_TOP and bad_ras = 0 and abs(ras_seen - fr_clks) * 400 < fr_clks and n_ras >= 1 and n_pzx = 0 and bad_line = 0 and bad_l16 = 0 and bad_frame = 0 and n_pz16 = n_line then
+                if min_gap >= 2 and abs(ce_total - want_ce) <= 1 and abs(real(fr_clks) - want_fr) <= 2.0 and y_max = Y_TOP and bad_ras = 0 and abs(ras_seen - fr_clks) * 400 < fr_clks and n_ras >= 1 and n_pzx = 0 and bad_line = 0 and bad_l16 = 0 and bad_frame = 0 and n_pz16 = n_line then
                   report "PASS tb_a2_clk PAL=" & integer'image(PAL) & " HMODE=" & integer'image(HMODE) & " enable step " & integer'image(STEP) & ", PHI0 14/16, line 912, frame " & integer'image(FRAME_EN) & ", " & integer'image(hz_milli) & " mHz";
                 else
                   report "FAIL tb_a2_clk";

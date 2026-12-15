@@ -277,7 +277,7 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 11.10.2 Media: `.dsk` `.do` `.nib` `.woz` (floppy: `Mount D1: and cold start` starts the machine from the disk, `Mount D1:`
 swaps the disk without a reset, `Mount D2:` only mounts). `.po` and `.2mg` take the floppy actions and the hard disk actions, `.hdv` the hard disk actions only: the ProDOS hard disk of slot 7 (`Mount S7 unit 1 and cold start`, `Mount S7 unit 1`, `Mount S7 unit 2`). Home slots: `D1:`, `D2:`, `S7.1`, `S7.2`.
 
-11.10.3 Settings (F5), all live: `Display` (`Colour`, `Black and white`, `Green`, `Amber`; default `Colour`), `Palette` (`Original`, `IIgs`, `AppleWin`; default `Original`), `Scanlines` (`Off`, `On`), `Character ROM set` (`First 4 KB`, `Second 4 KB`), `Joystick ports`, `CAPS LOCK` (`On`, `Off`, `Follow SHIFT LOCK`; default `Follow SHIFT LOCK`), `LED Load Indicator`. F7: `Reset (Ctrl-Reset)`, `Cold start`, `Reload ROMs, cold start`, `Eject D1:`, `Eject D2:`, `Eject S7 unit 1`, `Eject S7 unit 2`, `Create blank DSK`.
+11.10.3 Settings (F5), all live: `Display` (`Colour`, `Black and white`, `Green`, `Amber`; default `Colour`), `Palette` (`Original`, `IIgs`, `AppleWin`; default `Original`), `Scanlines` (`Off`, `On`), `Character ROM set` (`First 4 KB`, `Second 4 KB`), `System Mode` (`PAL`, `NTSC`; default `NTSC`, or the host's System when `apple2.cfg` has no value; takes effect at the next reset), `Joystick ports`, `CAPS LOCK` (`On`, `Off`, `Follow SHIFT LOCK`; default `Follow SHIFT LOCK`), `LED Load Indicator`. F7: `Reset (Ctrl-Reset)`, `Cold start`, `Reload ROMs, cold start`, `Eject D1:`, `Eject D2:`, `Eject S7 unit 1`, `Eject S7 unit 2`, `Create blank DSK`.
 
 ## 11.11 ZX Spectrum 48K / 128K
 

@@ -46,7 +46,7 @@
 #define A2_DISK_CMD     A2_OFS(DRV_a2_floppy_disk_cmd_ADDR)          // b0/b1 image changed 1/2, b2/b3 flush 1/2
 #define A2_DISK_CFG     A2_OFS(DRV_a2_floppy_disk_cfg_ADDR)          // b0: while a track loads the old one goes on playing (default: random flux)
 #define A2_DISK_CLR     A2_OFS(DRV_a2_floppy_disk_clr_ADDR)          // W any: clear the counters below
-#define A2_LAT_MAX(n)   (A2_OFS(DRV_a2_stats_lat_max_ADDR) + DRV_a2_stats_lat_max_STRIDE * (n))   // 32 bit: the longest a track request stayed open, in sys_clk clocks (32.7 MHz)
+#define A2_LAT_MAX(n)   (A2_OFS(DRV_a2_stats_lat_max_ADDR) + DRV_a2_stats_lat_max_STRIDE * (n))   // 32 bit: the longest a track request stayed open, in sys_clk clocks (31.5-32.8 MHz by the host's mode)
 #define A2_REQS(n)      (A2_OFS(DRV_a2_stats_reqs_ADDR) + DRV_a2_stats_reqs_STRIDE * (n))   // 16 bit: requests opened
 #define A2_STARVED      A2_OFS(DRV_a2_stats_starved_ADDR)          // 16 bit: reads of the data latch while a mounted drive's track was not in the buffer
 #define A2_NOISE_CELLS  A2_OFS(DRV_a2_stats_noise_cells_ADDR)          // 32 bit: bit cells played as random flux because a track was loading

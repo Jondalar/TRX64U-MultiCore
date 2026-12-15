@@ -9,9 +9,25 @@
 #include "settings.h"
 #include "cores.h"
 #include "apple2_regs.h"
+#include "videomode.h"
+#include "picture.h"
 extern const CoreDesc apple2_desc;   // cores.h lists the shared app's cores; the Apple IIe is its own app (cores/apple2/app/lib)
 #include "apple2_disk.h"
 #include "ops_glue.h"
+
+// the board's video function as a fake: it records the mode (the row) the application asked the host's video for, so the test can read the family the host ended in
+static int g_gw_row = 2;
+void video_apply(int sys, int hdmi) { g_gw_row = video_mode_index(hdmi, sys); }
+static void gw_as_handed_over(void)      // each block starts with the host in the mode of the hand-over (video_current), as at a power-on
+{
+    int s = -1, h = -1;
+    if (video_unpack(video_current, &s, &h)) g_gw_row = video_mode_index(h, s);
+}
+static bool family_is(int sys)
+{
+    int s = -1, h = -1;
+    return video_unpack(video_current, &s, &h) && s == sys && video_row_sys(g_gw_row) == sys;   // the application's family and the row the host was given
+}
 
 struct Ui : BootUi {
     std::vector<std::string> msgs;
@@ -120,8 +136,10 @@ int main()
         CHECK_STR(apple2_desc.settings[i].values[st->value(i)], "NTSC");
         CHECK_EQ(apple2_desc.settings[i].when, WHEN_RESET);
         Ui ui; ui.io = &io; ui.fs = &fs;
+        gw_as_handed_over();
         CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
         CHECK_EQ(io.regs[A2_CFG] & 0x80, 0);
+        CHECK(family_is(VID_SYS_NTSC60));
     }
     // --- T316 D6, S2: no System Mode in apple2.cfg: the host's [Video] System decides (the board's functions: HostCfgLayer, settings_start); PAL 50 Hz gives PAL (b7 written while held),
     // NTSC 60 Hz, no host.cfg, and the two host values the Apple has no machine for (PAL 60 Hz, NTSC 50 Hz) keep NTSC
@@ -139,9 +157,10 @@ int main()
             Video *v = new Video(apple2_desc.video, &px, &io);
             c.settings = st; c.video = v;
             Ui ui; ui.io = &io; ui.fs = &fs;
+            gw_as_handed_over();
             CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
-            printf("host System %s: CFG b7 %d\n", k.host ? k.host : "(none)", io.regs[A2_CFG] >> 7);
             CHECK_EQ(io.regs[A2_CFG] & 0x80, k.b7);
+            CHECK(family_is(k.b7 ? VID_SYS_PAL50 : VID_SYS_NTSC60));
         }
     }
     // --- T316 S1: PAL is CFG b7, written with the core held at the start and at a cold reset (the gateware takes it in the reset); the monitor items keep their bits;
@@ -152,8 +171,10 @@ int main()
         fs.put_text("/sd/cores/apple2.cfg", "[Apple IIe Settings]\nDisplay=Amber\nSystem Mode=PAL\n\n");
         setup(c, io, fs, px, st, v);
         Ui ui; ui.io = &io; ui.fs = &fs;
+        gw_as_handed_over();
         CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
         CHECK_EQ(io.regs[A2_CFG], 0x80 | 3);
+        CHECK(family_is(VID_SYS_PAL50));
         int i = st->find("System Mode");
         st->set(i, 1);                                              // the person chooses NTSC: it takes effect at the next reset
         st->set(st->find("Display"), 1); ops_set(&c, "apple2.set_cfg", 1);
@@ -161,9 +182,11 @@ int main()
         char m[200];
         CHECK_EQ(boot_cold_reset(&c, m, sizeof(m)), 0);
         CHECK_EQ(io.regs[A2_CFG], 1);                               // the cold reset writes the row: NTSC
+        CHECK(family_is(VID_SYS_NTSC60));
         st->set(i, 0);
         CHECK_EQ(boot_cold_reset(&c, m, sizeof(m)), 0);
         CHECK_EQ(io.regs[A2_CFG], 0x80 | 1);
+        CHECK(family_is(VID_SYS_PAL50));
     }
     // --- CAPS LOCK follows the SHIFT LOCK when told to; the board's lock_off is set whatever the mode
     {

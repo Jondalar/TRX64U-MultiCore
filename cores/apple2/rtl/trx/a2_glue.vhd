@@ -35,10 +35,12 @@ architecture rtl of a2_nco is
   signal q    : std_logic := '0';
 begin
   process (clk)
-    variable n : unsigned(24 downto 0);
+    variable n   : unsigned(24 downto 0);
+    variable sel : std_logic_vector(2 downto 0);
   begin
     if rising_edge(clk) then
-      case std_logic_vector'(pal & hmode) is
+      sel := pal & hmode;
+      case sel is
         when "000"  => step <= to_unsigned(7619288, 24);
         when "001"  => step <= to_unsigned(7340386, 24);
         when "010"  => step <= to_unsigned(7331546, 24);
@@ -306,7 +308,7 @@ begin
 end architecture;
 
 ----------------------------------------------------------------------------------------------
--- Audio: the speaker (1 bit, toggled by $C030) averaged over 682 sys_clk (47.99 kHz at 32.7273 MHz), centred,
+-- Audio: the speaker (1 bit, toggled by $C030) averaged over 682 sys_clk (46.2 kHz at 31.5 MHz on mode 0, 47.99 kHz at 32.7273 MHz), centred,
 -- smoothed by a first order low pass (y += 3/4 (x - y), about 10.6 kHz), scaled to a signed 24 bit sample and
 -- handed to mclk by a toggle: the sample is stable for 682 clocks, mclk reads it two clocks after the toggle.
 -- `mute` (Freeze) forces the next samples to exactly 0.

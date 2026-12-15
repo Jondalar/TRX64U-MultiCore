@@ -559,7 +559,7 @@ begin
   px_strobe <= ce and pv;
 
   -- T316: the line is 500 / 505 steps of 4 clocks on the host's 31.5 MHz clocks (mode 0, 3) and 520 / 524 on the 32.7 MHz ones (mode 1, 2), so the frame
-  -- (263 / 312 lines) is the Apple frame within 0.2 % on every clock: NTSC 2000 / 2080 clocks, PAL 2020 / 2096
+  -- (263 / 312 lines) is the Apple frame within 0.25 % on every clock: NTSC 2000 / 2080 clocks, PAL 2020 / 2096
   dx_last <= to_unsigned(499, 10) when pal_l = '0' and vmode_sys(1) = vmode_sys(0) else
              to_unsigned(519, 10) when pal_l = '0' else
              to_unsigned(504, 10) when vmode_sys(1) = vmode_sys(0) else

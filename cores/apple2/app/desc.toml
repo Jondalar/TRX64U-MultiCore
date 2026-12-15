@@ -64,7 +64,7 @@ names = ["diskii.rom"]
 sizes = [256]
 put_op = "apple2.put_diskrom"
 
-# ---- settings: the first five share one register, every item rereads all of them
+# ---- settings: six rows write the one register CFG (five through apple2.set_cfg, System Mode through apple2.set_sysmode), every item rereads all of them
 [[core_setting]]
 key = "Display"
 values = ["Colour", "Black and white", "Green", "Amber"]
