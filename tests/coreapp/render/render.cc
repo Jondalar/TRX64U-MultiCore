@@ -1100,7 +1100,7 @@ static void ux_chrome_check(const char *core, const char *cv, Rig &r, const char
         UXCHECK(tw <= trx_canvas_w() - 2 * t.space_md, "%s %s %s: the legend \"%s\" is %d px wide, the canvas holds %d", core, cv, where, txt, tw, trx_canvas_w() - 2 * t.space_md);
         bool list = strstr(txt, "F1-F8 AREA") || strstr(txt, "CHOOSE");
         if (list) {
-            UXCHECK(strstr(txt, "BACK") && !strstr(txt, "BACK TO") && (!page || strstr(txt, "ESC  BACK")), "%s %s %s: the way back is not worded \"BACK\": \"%s\"", core, cv, where, txt);
+            UXCHECK(strstr(txt, "BACK") && !strstr(txt, "BACK TO") && (!page || strstr(txt, "<-  BACK")), "%s %s %s: the way back is not worded \"BACK\": \"%s\"", core, cv, where, txt);
         }
     }
     {

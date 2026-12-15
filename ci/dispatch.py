@@ -11,16 +11,19 @@ report) whenever the whole package is made or the plan changes host/ or the aux 
 The whole package (D14) is made where the plan's scope is full (main, integration, integ-*, release/*, v* tags) or the update files are asked for (--update yes):
 every lane runs. On any other branch only the lanes the push touched start (the D2 addendum: an app change drags no core in): the core lanes of ci/orchestrate.py
 matrix_lanes (a core the plan names, its sources or its app; every core lane when the application tests changed or the plan has no base - the same rule names their
-bitstreams in the work order), the SDK lane when the shared app changed, a core lane runs or a .cor leg needs the shared image, the host menu lane when the host app changed or the lane of the core whose .cor it
+bitstreams in the work order), the SDK lane when the inputs of the SDK package changed (plan apps.sdk) or a .cor leg needs the shared image (T303 D6: the core lanes and the host lane build against
+the pinned SDK release, sdk.pin, not against this run's SDK lane), the host menu lane when the host app changed or the lane of the core whose .cor it
 runs (ci/orchestrate.py HOST_EMU_CORE) runs. The cores that have no lane of their own get their .cor from a cor leg on such a branch (cor_legs, ci/orchestrate.py order_cors).
 Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no lane, no lint leg, no package.
 
   ci/dispatch.py <plan.json> --tier N [--update yes|no] [--promote yes|no]
-      --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane, no lint, no test, no bitstream, no package, no update;
+      --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane (the SDK lane of a push to main that must publish the SDK release
+      excepted), no lint, no test, no bitstream, no package, no update;
       the job promote of the matrix stamps the package it takes over, and the pre-release job publishes it
       prints `key=value` lines for $GITHUB_OUTPUT: cores, lint_groups, lane_targets (host, core:<id> or large:<id>: the bitstream targets of this run's lanes), cor_legs (the
       targets of the cor jobs), order_targets (the work order's targets: ci/orchestrate.py order_cors), sim_owners (JSON lists), sims_tier, run_tests (false: T293, a push of version files only - no test job), host_emu_core (the core the host
-      menu lane's emulator test runs), and sdk, host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
+      menu lane's emulator test runs), and sdk, sdk_release (T303 D2, D3: a push to main whose SDK version has no release yet: the SDK lane runs whatever the plan says, the job
+      sdk-release publishes it; ci/sdk_release.py), host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
       T300 D6: tree (git rev-parse HEAD^{tree}), tested_by (a run id, or empty) and fundamental (the plan's: the marker records it, §5.7). A run that would test
@@ -42,6 +45,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import base_cor as BC  # noqa: E402
 import orchestrate as O  # noqa: E402
+import sdk_release as SR  # noqa: E402
 from plan import VERSION_FILES, fundamental_specs  # noqa: E402
 
 def moved_cores():
@@ -252,15 +256,23 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
 
 def touched(plan, lanes):
     """On a feature branch: the core lanes the push touched (ci/orchestrate.py matrix_lanes, the rule the work order uses too), and
-    whether the SDK and the host menu lane run (the host app changed, or the lane of the core that lane runs with starts)."""
+    whether the SDK lane and the host menu lane run: the SDK lane when the inputs of the SDK package changed (the plan's apps.sdk, T303 D6; the core and host lanes
+    build against the pinned release, sdk.pin, and need no SDK lane of this run), the host lane when the host app changed or the lane of the core that lane runs with starts."""
     run = O.matrix_lanes(plan, lanes)
     apps = plan.get("apps") or {}
     host = bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
-    return run, bool(run or apps.get("core") or host), host        # T239.6: the host lane links its SDK build from the SDK lane's package
+    return run, sdk_inputs(plan), host
 
 
-def main(argv, get=None, dl=None):
-    """get, dl: GitHub's API below /repos/<repo>/ and the download of an artifact's zip (T300 D6; default gh_get(): GH_TOKEN, GITHUB_REPOSITORY)"""
+def sdk_inputs(plan):
+    """T303 D6: the inputs of the SDK package changed (plan apps.sdk). A plan from before the key (no sdk in apps) is read as the core app's."""
+    apps = plan.get("apps") or {}
+    return bool(apps["sdk"] if "sdk" in apps else apps.get("core"))
+
+
+def main(argv, get=None, dl=None, sdk_lookup=SR.release_exists):
+    """get, dl: GitHub's API below /repos/<repo>/ and the download of an artifact's zip (T300 D6; default gh_get(): GH_TOKEN, GITHUB_REPOSITORY)
+    sdk_lookup: whether the builds repository has the release sdk-<version> (ci/sdk_release.py release_exists)"""
     o = {"--tier": None, "--update": "no", "--promote": "no"}
     rest = list(argv[1:])
     while rest:
@@ -297,6 +309,10 @@ def main(argv, get=None, dl=None):
     else:
         run, sdk, host = touched(plan, lanes)
         sdk = sdk or bool(cor_legs)           # the cor jobs take the shared image of the SDK lane
+    # T303 D2, D3: the push to main that has to publish sdk-<version> builds the package, whatever else it takes over (the promoted package of the same tree has none of the
+    # SDK lane's files), and says so to the job sdk-release
+    sdk_release = SR.due_here(lookup=sdk_lookup)
+    sdk = sdk or sdk_release
     cores = [c for c, _ in run]
     targets = [target(c, k) for c, k in run]
     # T265 P5: the host gateware (job host-bits): whenever the whole package is made (it carries the host) or the plan changes the host or aux designs; the target
@@ -334,7 +350,7 @@ def main(argv, get=None, dl=None):
     print("run_tests=%s" % ("false" if vonly else "true"))
     print("tree=%s" % tree)
     print("tested_by=%s" % (green["id"] if green else ""))
-    for k, v in (("sdk", sdk), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
+    for k, v in (("sdk", sdk), ("sdk_release", sdk_release), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
                  ("apptests", not docs and not vonly and (not green or bool(keep)) and O.wants_apptests(plan)),
                  ("fundamental", plan.get("fundamental", True))):      # §5.7: the marker of the job green records it (ci/render.sh runs the benches on it)
         print("%s=%s" % (k, "true" if v else "false"))
