@@ -211,6 +211,39 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   (`LDA $2614 / BEQ`: the title waits for input, its raster IRQ at `$08FB`). Before the fix (300 ms) the ROM had not reached `$FFFC` yet; not rerun.
 - **S5:** sim passed (above); board pending (Alex). **S6:** board pending; before this fix a write in Ultimax never reached the flash (R0: the SRAM).
 
+### Part 7: Megabyter, the board's `Lykia.crt` behind the 65816 (S5; 2026-12-15, `pkg034-c64scpu-mb`)
+
+- **The file (outside the repository, evidence only, nothing of it committed):** Alex's `Lykia.crt`, 1,050,688 bytes, sha256 `83039912c408b7dc...`:
+  CRT type 86 (Protovision Megabyter, CART_TYPE `0x0F`), EXROM 0 / GAME 1, 128 CHIPs of 8 KiB at `$8000` (banks 0-127), bank 0 "CBM80" with its cold
+  start at `$8009`.
+- **How it ran:** `tools/c64_cart_sim.cc` starts it with the library (`cart|CART_TYPE 0f|ROM_SEL 1|descriptor valid 1|FL_ENABLE 1`) behind ROM 1.40
+  (`scpu64.rom`) and the C64 ROMs, in the machine of `build_machine.sh` with the SuperCPU map, `+TRACE816`, the frame picture with `+PIXDUMP`.
+  Runs: 9 s at 20 MHz on this branch's RTL (0dadf6a59); 9 s at 20 MHz and at 1 MHz on f3e35dff0's; 1.5 s at 20 MHz on 0be14498a's (the RTL of the
+  board's `c64scpu.cor`, run 49596433142, branch at ec40c30ef: no file of `cores/` or `coreapp/` differs). The C64 as the reference: the same machine
+  with the 6510 and the flat map (`C64SCPU_CPU6510 SCPU_FLATMAP`; the C64 KERNAL starts the cartridge), 9 s.
+- **What it does (20 MHz, this branch):** the SCPU ROM's jump through `$FFFC` reads the bank-1 KERNAL (`c816|4497212|00fffc|R|e2`,
+  `c816|4497213|00fffd|R|fc`: `$FCE2`), whose "CBM80" test reads ROML (`c816|4497296|008004|R|c3`) and jumps to `$8009`
+  (`c816|4497312|008009|R|78`). The cartridge reads its two save slots in banks `$7C` and `$7E` (`$DE00` = `$7C`, `$7E`; the version byte `$81` is
+  below `$9A`: no flash update), copies its loader to `$0200-$03FF` and to `$9F00` (the RAM under ROML) and decrunches from banks 0, 1, `$0D` and `$0E`:
+  36 `$DE00` writes, the last (`$00`) at `c816|5572155` (frame 47). `$DE02` is never written: mode 0 (8K) the whole run, the cartridge never in
+  Ultimax. Every one of the 116,393 reads of `$8000-$9FFF` while ROML was mapped returned the byte of the CRT bank that `$DE00` had selected (a
+  checker over the trace, outside the repository: `roml reads 116393 wrong 0`). The screen comes on at frame 93 (`$D011` = `$1B`), a raster-IRQ chain
+  multiplexes the sprites (`$FFFE` rewritten in every IRQ), and the intro runs: a planet with three comets (frame 440). At the end the 65816 waits for
+  a raster line (`$15F3: CMP $D012 / BNE`).
+- **1 MHz:** the same, slower: the last `$DE00` write at frame 110, the screen on at frame 156, the intro at frame 440.
+- **Before and after:** 0be14498a (the board's RTL) and f3e35dff0 give the same 65816 trace, all 6,377,189 bus cycles of 1.5 s; f3e35dff0 and
+  0dadf6a59 the same for all 12,739,495 bus cycles of 9 s (and the same frame 440). The EasyFlash fix (Part 6) and the review's BA hold touch only
+  Ultimax, which Lykia never maps.
+- **The C64 (6510 reference):** the same 36 `$DE00` writes in the same order (`$7C`, `$7E`, `$00`, `$01`, 7 x `$0D`, 24 x `$0E`, `$00`), no `$DE02`
+  write, the screen on at frame 113, the same intro (frame 380).
+- **Result:** in the sim Lykia starts behind the 65816 as on the C64, at both speeds, on the board's RTL too. The board's "does not start at all" is
+  not reproduced, and the sim shows no wrong access to point at in `cores/c64scpu`. No code change and no bench case (nothing fails to prove).
+- **Not exercised:** Lykia's save (its routine at `$0F00`: `$03` to `$DE02`, Ultimax with flash write; unlock `$AA`/`$55` to `$8AAA`/`$8555`;
+  program `$A0`, sector erase `$80`/`$30`; `$8000` polled for DQ7) needs a save in the game; with Part 6 its writes reach the flash responder.
+- **S5 (Megabyter):** sim passed; board pending (Alex): `Lykia.crt` from the Library on the next `c64scpu.cor`, at 20 MHz and at 1 MHz: the intro
+  (planet, comets) within about 3 s; a save in the game, reset, the save is there. If it still does not start: what the screen shows and what ran
+  before it.
+
 ### Board and CI, 2026-12-15
 
 - Board, 2026-12-15 (Alex, `c64scpu.cor` of run 49596433142, branch `pkg034-c64scpu` at ec40c30ef): Popel Premiere (`Popel_Premiere_1999_Cyberpunx.d81`, ROM 1.40 as `scpu64.rom`): translated, "runs well, much better. No sound stutter ... no flickers"; Space Harrier SCPU (`Space_Harrier_scpu.crt`, Magic Desk, 1 MB) from the Library: "it runs and nothing lags"; overall: "So SCPU is green and super for everything".
