@@ -114,7 +114,7 @@ module tb_l2;
 
     // ---- the application's side
     reg cw_busy = 0;
-    task cw_write(input [16:0] a, input [7:0] d);
+    task automatic cw_write(input [16:0] a, input [7:0] d);
         begin
             while (cw_busy) @(posedge cpu_clk);
             cw_busy = 1;
@@ -125,7 +125,7 @@ module tb_l2;
         end
     endtask
     reg [7:0] rd8;
-    task cw_read(input [16:0] a);
+    task automatic cw_read(input [16:0] a);
         begin
             while (cw_busy) @(posedge cpu_clk);
             cw_busy = 1;
