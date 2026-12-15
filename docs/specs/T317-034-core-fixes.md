@@ -59,3 +59,48 @@ Parts: P1-P4 above, one per core; each is found and fixed in its core's package.
 - New features of the three cores (T308, T309, T310, T316 are their own specs, done by the same agents).
 
 ## §5 Decisions taken while building
+
+### c64scpu (pkg034-c64scpu)
+
+**P3, 2026-12-15: read from the code; the cause of the ROM-dependent pops is not found; one defect that makes two-SID music scratchy in every
+core version is found and fixed with T308.**
+
+- Which core is which release (`cores/c64scpu/mono/core.toml` at the tags): release 0.2.0 and 0.2.1 carry core version 0.1.0, 0.3.0 and 0.3.1
+  carry 0.2.0, 0.3.2 and 0.3.3 carry 0.2.1. "0.2.0" in #347 can be either release 0.2.0 (core 0.1.0) or core 0.2.0 (release 0.3.1); the
+  reporter has not said which.
+- What changed in the audio and SID path, release 0.2.0 to 0.3.2: (a) the SID wrapper became `cores/c64u/c64_redip_sid_pot.v` (T269 D1,
+  first in release 0.3.0): `ph = clk_phi || phi2_n` makes `sid_api` latch the live bus access at the `phi2_n` clock instead of the access
+  registered one PHI2 cycle before; a write lands one PHI2 cycle earlier, a read returns the addressed register. (b) The HDMI encoder's IEC 60958
+  frame counter wraps on the new value (T283 P3, `mono/host/hdmi_enc/packet_picker.sv`, release 0.3.1). Nothing else in the audio path
+  (`sid_api.sv`, `dc_blocker.v`, `mono/top.v`'s audio) changed. The SID engine steps at every `vic_phi2_n && !vic_stall`
+  (`c64_top_c64scpu.v:761`), and `vic_stall` is the constant 0 (`c64_top_c64scpu.v:1959`, the same at v0.2.0), so no CPU or memory wait
+  can stop or slow the SID, the CIAs or the VIC.
+- What changed in the 65816's bus timing: release 0.2.0 to 0.2.1 (core 0.1.0 rebuilt): T241 D3 (the RMW write in emulation mode), S2
+  (the IRQ decided one cycle before the last; RTI 6 cycles), D4 (cache 8 to 32 KiB, a taken branch in its page decides IRQ/NMI one enable
+  earlier). Core 0.2.0 to 0.2.1 (release 0.3.1 to 0.3.2), T241 D6 only: `s816_cpu.vhd` `INT_RDY = RDY_IN_DELAYED or EF` (emulation mode takes
+  IRQ/NMI after a held last cycle), the clear of `NMI_SYNC` waits for `GotInterrupt = '0' or EF = '0'` (an NMI during an interrupt
+  sequence is kept), `IRQ_N_D`/`NMI_SYNC_D` load at `EN`; `scpu_cache.v` prefetches the next line of sequential data reads (`dstream`,
+  `dpf_pend`, `dpgo`). Native mode is unchanged by D6.
+- How a ROM can change what this gateware does. It cannot change the SID's or the VIC's clock (above). It changes three things on the
+  CPU side, all as on a real SuperCPU or as the cache's known deviation: (1) the optimisation (mirror) mode it leaves (`scpu_mem.v`
+  `mir_tab`): the bytes of the two ROMs differ there. 1.40 ends a path with `SEI / STA $D07E / PLP / STA $D076 / STA $D0B6` (file offset
+  $0038A: BASIC mode, only $0400-$07FF mirrored); 2.04 has no `STA $D076` and writes `$D0B3` five times (offsets $00753 `#$84`: mode 10, nothing
+  mirrored; $00853, $09E3A, $1204A `#$C1`: mode 13, $0200-$FFFF mirrored; $009CA from a table). In a mirrored page every 20 MHz store to bank
+  0 is queued for the C64 bus (2 deep, one PHI2 cycle each) and every I/O access, a SID write too, waits until the queue is empty
+  (`arm_go`, `!mir_busy`). Which mode each ROM leaves when a program starts is not read yet (it needs the boot run). A demo that sets
+  its own mode is not affected. (2) Native-mode IRQ/NMI and, with hwenable/system 1 MHz/dosext, emulation-mode vectors are read from the ROM
+  (`scpu_mem.v` `rr`), so the handler that runs first is the ROM's own code. (3) Every SRAM, ROM and SuperRAM byte is in the DDR2 behind the
+  direct-mapped 32 KiB cache (index = address bits 14:4): a different ROM puts different kernal and handler code in the lines the demo
+  uses, and each miss withholds the CPU about 0.33 PHI2 (T241 §5). (1) to (3) move when the CPU's SID writes land, by microseconds; they do
+  not change what is written.
+- Found, in every core version since T182: the SuperCPU core runs the reDIP block mono (`C64_FLAGS` bit 2 = 0, `c64_core_c64scpu.v:27`).
+  Mono puts both SID engines on $D400, $D420 and $D500 at once (`sid_api.sv:74`, `sid_cs` = 2'b11, `op_all`): a tune for two SIDs (Popel
+  Premiere names "add second SID at $d500") writes both register sets into both engines, and the 8580 model (bit 1) plays a 6581 tune.
+  This is the scratchy sound Alex hears with ROM 1.40 too (T308 §1). It does not explain a difference between core versions or ROMs.
+  Fixed with T308 (D3, D6: SID 2 on, "Stereo (mono until used)", 6581) in this package.
+- Measurement Alex takes (board), to find the ROM-dependent part: Popel Premiere, the place of the reporter's video (near the end), HDMI
+  audio capture of 30 s each, four runs: core 0.2.1 (release 0.3.2) with ROM 1.40 and with ROM 2.04, core 0.2.0 (release 0.3.1) with ROM
+  2.04, and this package's core (0.3.4) with ROM 2.04 and the F5 defaults. Same SD card, same demo image, cold start each time. If only
+  "0.2.1 + 2.04" pops, D6 is the cause and a Verilator machine run of that place with ROM 2.04 names the line; if "0.2.0 + 2.04" pops too,
+  the reporter's "0.2.0" is release 0.2.0 and the span is T241 D3/S2/D4 and the SID wrapper change. Asked of the reporter (#347): which
+  "0.2.0" (the core version in the menu or the release), and HDMI or analogue audio.
