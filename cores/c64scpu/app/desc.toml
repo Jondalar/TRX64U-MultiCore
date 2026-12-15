@@ -21,7 +21,7 @@ service_op = "c64scpu.service"
 service_period_ms = 20
 type_op = "c64scpu.type_script"        # Run Disk: reset, type LOAD"*",8,1 and RUN at READY
 run_op = "c64scpu.run_prg"             # Mount & Run of a file inside a disk image
-caps = ["iec", "drive_a"]
+caps = ["iec", "drive_a", "cartridge"]        # T310 D5: the cartridge port (the library c64cart, gateware.toml block c64cart)
 
 # the picture goes through the host's scaler (the VIC-II): no buffers, no registers; scale 0 with every other number 0 says so, and the freeze below stands alone
 [video]
@@ -49,9 +49,9 @@ mod = [58, 255]
 actions = [64, 40, 43, 17, 34, 41, 255]
 own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]          # the digit keys: CTRL + 1..8 are the colours and CTRL + 9 / 0 reverse on / off
 
-# the slot of the core's own media engine (the drive library); its three functions are code
+# the slots of the core's media engines: the drive library's Drive A and the Cartridge (T310 D5); their three functions are code (c64scpu.cc c64scpu_mount_slots)
 [mount]
-names = ["Drive A"]
+names = ["Drive A", "Cartridge"]
 
 # ---- T269: the POT lines of the joystick ports (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while the SID discharges and driven
 # high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's POT measurement read a 1351 with, T277 D7, and the C128 reads it with). Until 2026-12-04 0x0D (DIS low and ADJ high in the
@@ -248,6 +248,14 @@ default = 1
 when = "live"
 apply = "c64scpu.set_cia"
 
+# T310 D5: the flash write-back of a .crt (EasyFlash, GMod2 ...) as the C64 core's row: Off writes nothing, Ask asks at the menu, Auto writes (writeback.cc)
+[[core_setting]]
+key = "Save Changed Cartridge"
+values = ["Off", "Ask", "Auto"]
+default = 1
+when = "live"
+apply = "writeback.mode"
+
 # drive A (cbm1541_desc.h CBM1541_SETTINGS): the names and the defaults are Gideon's (c1541.cc:46-62): drive on, bus ID 8, no extra RAM, 100 ms swap delay
 [[core_setting]]
 key = "Drive"
@@ -329,6 +337,14 @@ ask = "Name of the new D81"
 ask_state = "drive.suggest.d81"
 pick_dir = true
 
+# T310 D5: the cartridge's image as it is now, written as a .crt where a new file of the menu goes
+[[task]]
+label = "Save cartridge"
+op = "c64scpu.save_cart"
+bind = [ { arg = "name", text = true } ]
+ask = "Name of the cartridge file"
+ask_state = "c64scpu.suggest.cart"
+
 # ---- media slots
 [[media]]
 name = "Drive {Drive Bus ID}:"
@@ -339,6 +355,16 @@ exts = ".d64,.g64,.d81"
 mount = "Mount Disk"
 empty_tasks = "Create blank D64,Create blank G64,Create blank D81"
 mounted_tasks = "Save Disk as D64,Save Disk as G64,Reset Drive"
+
+# T310 D5: the cartridge port; Remove takes the cartridge out and cold-starts the machine
+[[media]]
+name = "Cartridge"
+state = "c64scpu.cartridge"
+eject_op = "c64scpu.remove_cart"
+exts = ".crt"
+mount = "Run cartridge"
+mounted_tasks = "Save cartridge"
+eject_closes = true
 
 # ---- file types
 # the 1541 ROM of a file picked in the browser goes through the JiffyDOS choice (c64scpu.set_drive_rom), not the library's own set_rom
@@ -467,4 +493,13 @@ inner_ext = ".prg"
   label = "Real Run"
   op = "drive.mount_run_file"
   bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "load" } ]
+  closes_menu = true
+
+# T310 D5: a .crt starts as the cartridge in the port and stays there until Remove (a Reset starts it again)
+[[filetype]]
+ext = ".crt"
+  [[filetype.action]]
+  label = "Run cartridge"
+  op = "c64scpu.run_crt"
+  bind = [ { arg = "path", file = true } ]
   closes_menu = true

@@ -10,12 +10,14 @@ for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_C64SC
 c64scpuapp() { local INC=("${INC_C64SCPU[@]}") CORE_TESTS="$TESTS_C64SCPU" CA_APP=c64scpu APPLIB="$C64SCPULIB"; "$@"; }
 # T239.3 D61: the C64SCPU's units, built as its app (c64scpuapp: its library cores/c64scpu/app/lib with its own copies of hk_defaults.h and drive_rom_pick.h, its own table with its own drive window, the group c64scpu) -
 # the units its TOML B (cores/c64scpu/app/sdk.toml) names for the steps 2, 8, 9 and 10 of its lane. The sources are the app's own: c64scpu.cc, the PRG library (cbm_run.cc, cbm_prg.cc), Freeze, the drive library and the base's.
-C64SCPUS="c64scpu.cc cbm_run.cc cbm_prg.cc freeze.cc $DRV $BASEL"
+# T310 D5: the library c64cart (c64_cart.cc) and the base's ctx_target_path (libsvc.cc, with what it links: libload.cc, libmenu.cc, descrec.cc, overlay.cc) for the cartridge's operations
+C64SCPUCART="c64_cart.cc libsvc.cc libload.cc libmenu.cc descrec.cc overlay.cc"
+C64SCPUS="c64scpu.cc cbm_run.cc cbm_prg.cc freeze.cc $C64SCPUCART $DRV $BASEL"
 C64SCPUA="menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $C64SCPUS"
 C64SCPUD="desc_check.cc overlay.cc descrec.cc $C64SCPUA"
 c64scpuapp run c64scpu test_c64scpu.cc $C64SCPUS
 c64scpuapp run c64scpu_video test_video.cc $C64SCPUS
-c64scpuapp run c64scpu_picture test_picture.cc $PICSRC cbm_run.cc freeze.cc c64scpu.cc
+c64scpuapp run c64scpu_picture test_picture.cc $PICSRC cbm_run.cc freeze.cc c64scpu.cc $C64SCPUCART
 RARGS="$T/bundles/desc_own.bin" c64scpuapp run c64scpu_desc test_desc.cc $C64SCPUD
 RARGS="$BUN/app" c64scpuapp run c64scpu_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $C64SCPUD
 c64scpuapp run c64scpu_hotkeys test_hotkeys.cc $C64SCPUD

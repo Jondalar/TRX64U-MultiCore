@@ -48,6 +48,13 @@
 #define SCPU_SID_F2_BASE   SCPU_OFS(DRV_sid_f2_base_ADDR)
 #define SCPU_SID_F2_OFFSET SCPU_OFS(DRV_sid_f2_offset_ADDR)
 
+// T310 D7: the expansion port. SLOT_CTRL (c64u_sys.v page 7, gateware.toml block slot) is a 32-bit register: bytes 0-2 are collected and byte 3 commits the word; b1 ROM_WR_EN
+#define SCPU_SLOT_CTRL      SCPU_OFS(DRV_slot_ctrl_ADDR)
+#define SCPU_SLOT_ROM_WR_EN DRV_slot_ctrl_rom_wr_en_MASK
+// the board block of the host (u64_sys, sdk.toml base_blocks): an absolute address outside the core window, read with CoreIo::read32. b1:0 the EXROM and GAME pins of the
+// C64U's port (ultimate_sys.vhd CART_DETECT): both high = no cartridge in it
+#define SCPU_CART_DETECT    DRV_u64_sys_cart_detect_ADDR
+
 #include "c64scpu_map.h"
 
 #endif

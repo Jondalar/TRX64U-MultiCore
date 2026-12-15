@@ -1,17 +1,19 @@
 C64 with SuperCPU F1/home 0 task:Reset
 C64 with SuperCPU F1/home 1 task:Reload ROMs, reset
 C64 with SuperCPU F1/home 2 media:drive.drive_a.image
-C64 with SuperCPU F1/home 3 fixed:10:Save as config...
-C64 with SuperCPU F1/home 4 fixed:11:Load config...
+C64 with SuperCPU F1/home 3 media:c64scpu.cartridge
+C64 with SuperCPU F1/home 4 fixed:10:Save as config...
+C64 with SuperCPU F1/home 5 fixed:11:Load config...
 C64 with SuperCPU F5/settings 0 set:SuperCPU speed
 C64 with SuperCPU F5/settings 1 set:JiffyDOS
 C64 with SuperCPU F5/settings 2 set:System Mode
 C64 with SuperCPU F5/settings 3 set:CIA model
-C64 with SuperCPU F5/settings 4 set:Drive
-C64 with SuperCPU F5/settings 5 set:Drive Bus ID
-C64 with SuperCPU F5/settings 6 set:Extra RAM
-C64 with SuperCPU F5/settings 7 set:Disk swap delay
-C64 with SuperCPU F5/settings 8 set:LED Load Indicator
+C64 with SuperCPU F5/settings 4 set:Save Changed Cartridge
+C64 with SuperCPU F5/settings 5 set:Drive
+C64 with SuperCPU F5/settings 6 set:Drive Bus ID
+C64 with SuperCPU F5/settings 7 set:Extra RAM
+C64 with SuperCPU F5/settings 8 set:Disk swap delay
+C64 with SuperCPU F5/settings 9 set:LED Load Indicator
 C64 with SuperCPU F5/audio 0 set:SID model
 C64 with SuperCPU F5/audio 1 set:SID 2
 C64 with SuperCPU F5/audio 2 set:SID 1 Filter Curve
