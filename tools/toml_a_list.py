@@ -356,7 +356,7 @@ def check_core(core, toml_a=None, srcdir=None):
     shared = [f for f in files if re.search(r"/cores/(c64u|common)/", f)]
     if shared:
         notes.append("one-way (TOML A -> RTL) for the shared base module(s) %s: parameter-gated features of a shared decode are not the core's" % ", ".join(os.path.basename(f) for f in shared))
-    unchecked = {m for n in notes for m in re.findall(r"UNCHECKED module (\w+)", n)}
+    unchecked = {m for n in notes for m in re.findall(r"UNCHECKED module (\w+) \(.*\): no offset decode constants found", n)}  # a module without a source stays red
     reds, nt, nr = compare(doc, files, shared, unchecked)
     dt = time.time() - t0
     return reds, notes, nt, nr, dt
