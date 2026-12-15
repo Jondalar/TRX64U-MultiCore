@@ -6,7 +6,8 @@
 // (148.5 MHz, 2640 x 1125) with the layer at Fit (720 x 540 format 2 -> 1440 x 1080, smoothing off), the Amiga's dummy raster for the still,
 // and a chip bus load per 7 MHz bus cycle (LOAD, below). The bench MEASURES the writer's lost lines (amiga_fb `overruns`), its queue depth,
 // its time per line, the HDMI underruns (pix_layer under_tgl), the A/V lines not in in time and the DDR2 command mix; it checks every word
-// the writer hands the arbiter (row and line data); FAIL_ON_LOSS = 1 makes a lost line or an underrun red as well.
+// the writer hands the arbiter (row and line data) and every A/V word (T316: from its line's address, in order, also across a pause);
+// FAIL_ON_LOSS = 1 makes a lost line or an underrun red as well.
 // Measured 2026-12-05 on integration a7c61fc07 (one Amiga frame, 285 lines): LOAD 3 with A/V on loses 7 lines (queue 3 of 3, the writer
 // needs 5,448 ui_clk a line on average, 7,849 at most, against 4,800 for 64 us); A/V off or LOAD 2 lose none (queue max 1 / 2).
 //   LOAD 0: no chip traffic. 1: Workbench-like (30 % stream reads, 5 % random reads, 3 % writes). 2: blitter fill (25 % D writes in a stream,
@@ -259,7 +260,7 @@ module tb_fbload #(
     integer rq_t = 0, rq_av = 0, rq_avleft = 0, st_t = 0, dn_t = 0;
     always @(posedge ui_clk) begin
         if (pxl.rq_edge) begin rq_t = $time / 1000; rq_av = pxl.run && pxl.cur_a; rq_avleft = pxl.rcv_left; st_t = 0; dn_t = 0; end
-        if (pxl.nxt && !pxl.rq_edge && !pxl.run && pxl.out == 5'd0 && !pxl.v_rd_data_valid) st_t = $time / 1000;
+        if (pxl.nxt && !pxl.rq_edge && (!pxl.run || pxl.cur_a) && pxl.out == 5'd0 && !pxl.v_rd_data_valid) st_t = $time / 1000;
         if (pxl.v_rd_data_valid && pxl.run && !pxl.cur_a && pxl.rcv_left == 8'd1) dn_t = $time / 1000;
     end
     always @(posedge pix_clk) begin
@@ -268,6 +269,38 @@ module tb_fbload #(
             under = under + 1;
             if (DBG != 0) $display("%0t ns: UNDER %0d at line %0d (m %0d): asked %0d ns ago, A/V line in flight then %0d (%0d words to land), own reads began +%0d ns, landed +%0d ns",
                 $time / 1000, under, vc, pxl.m, $time / 1000 - rq_t, rq_av, rq_avleft, st_t ? st_t - rq_t : -1, dn_t ? dn_t - rq_t : -1);
+        end
+    end
+    // T316 (fetch margin): every A/V line lands whole and in order, also across a pause (pix_layer a_res: an HDMI request took the fetcher and
+    // the A/V line went on from its word afterwards): word k of a line comes from the line's first address + 8 k, the words follow each other,
+    // and the word the fetcher counts as the line's last is word q_n - 1. The reads in flight are matched to their data in order (MIG returns
+    // reads in order). Pauses and whole lines are counted; the lines requested too (a two-line request asks for two).
+    reg [26:0] vq [0:63];
+    integer vq_w = 0, vq_r = 0, av_k = -1, av_bad = 0, av_whole = 0, av_pause = 0, av_req = 0;
+    reg [26:0] av_base = 27'd0, av_ra = 27'd0; reg ares_d = 1'b0;
+    always @(posedge ui_clk) begin
+        ares_d <= pxl.a_res;
+        if (pxl.a_res && !ares_d) av_pause = av_pause + 1;
+        if (pxl.u_aq[2] != pxl.u_aq[1]) av_req = av_req + (a_rq_two ? 2 : 1);
+        if (v_en && v_rdy && v_cmd == 3'b001) begin vq[vq_w % 64] = v_addr; vq_w = vq_w + 1; end
+        if (pxl.v_rd_data_valid) begin
+            av_ra = vq[vq_r % 64]; vq_r = vq_r + 1;
+            if (pxl.a_we_a || pxl.a_we_b) begin
+                if (pxl.a_wa[7:0] == 8'd0) av_base = av_ra;
+                else if (pxl.a_wa[7:0] != av_k + 1 || av_ra != av_base + {pxl.a_wa[7:0], 3'b000}) begin
+                    av_bad = av_bad + 1;
+                    if (av_bad < 5) $display("%0t ns: A/V word %0d (line %0s, pair %0d) from %h, the word before %0d, the line from %h", $time / 1000,
+                        pxl.a_wa[7:0], pxl.a_we_b ? "B" : "A", pxl.a_wa[8], av_ra, av_k, av_base);
+                end
+                av_k = pxl.a_wa[7:0];
+                if (pxl.run && pxl.rcv_left == 8'd1) begin
+                    if (av_k == pxl.q_n - 1) av_whole = av_whole + 1;
+                    else begin
+                        av_bad = av_bad + 1;
+                        if (av_bad < 5) $display("%0t ns: A/V line ends at word %0d of %0d", $time / 1000, av_k, pxl.q_n);
+                    end
+                end
+            end
         end
     end
     // T316: the layer's place in the frame of the row: the output lines it is on in the last full HDMI frame, the first of them (from the active area's top), its width
@@ -334,7 +367,9 @@ module tb_fbload #(
             under, av_late, av_lines, d_rd, d_wr, d_turn, d_ref, ncyc, k_c, k_e, k_v, k_vw, urg, wr_words, c_words, bad_words, board.dram.errors);
         $display("LAYER row %0d scale %0s: %0d x %0d at %0d, %0d; frames %0d, the last full one shows the layer on %0d lines from line %0d of %0d", MODE,
             SCALE != 0 ? "Fit" : "Integer", OW, OH, LX0, LY0, g_frames, g_lines, g_first, VACT);
-        if (bad_words != 0 || (FAIL_ON_LOSS != 0 && (fb_over != 16'd0 || under != 0))) $display("FAIL tb_fbload lost %0d underruns %0d", fb_over, under);
+        $display("AVLINES whole %0d of %0d requested, paused by an HDMI line %0d, words out of place %0d", av_whole, av_req, av_pause, av_bad);
+        if (bad_words != 0 || av_bad != 0 || (FAIL_ON_LOSS != 0 && (fb_over != 16'd0 || under != 0)))
+            $display("FAIL tb_fbload lost %0d underruns %0d A/V words out of place %0d", fb_over, under, av_bad);
         else $display("PASS tb_fbload");
         $finish;
     end
