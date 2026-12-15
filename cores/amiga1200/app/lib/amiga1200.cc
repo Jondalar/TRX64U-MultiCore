@@ -11,6 +11,9 @@
 #include "winslot.h"
 #include "newdisk.h"
 #include "picture.h"
+#include "video.h"
+#include "videomode.h"
+#include "edid.h"
 #include "amiga1200_regs.h"
 #include "amiga1200_keys.h"
 #include "rawkeys.h"
@@ -209,12 +212,28 @@ static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 // follows the standard (picture_set_system), as pet.set_hz, and so does the picture window's spec (picture_window_pal / _ntsc: origin, stream, largest window).
 enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
+// T316 (board, 2026-12-15): the System Mode moves the HDMI only to a row the Picture list offers (EDID_ROW_MASK, the rows video_modes_resolve picks
+// from). 1280 x 1024 has no 50 Hz row there (the gateware's row 5 waits for P3), so in PAL it stays on the 60 Hz row 11 the Picture item picked, as in 0.3.3.
+// Before, every reset moved it to row 5, where the layer ran with dark lines (bench fbload: row 5 Integer 95 HDMI underruns). Without the move the
+// capture's family still follows the machine.
+static void sysmode_picture(CoreCtx *c, int sys)
+{
+    int now_sys = -1, now_hdmi = -1;
+    const int fam = (sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60) ? 1 : 0;
+    if (video_unpack(video_current, &now_sys, &now_hdmi) && now_hdmi >= 0 && !((EDID_ROW_MASK >> (fam * 6 + now_hdmi)) & 1u)) {
+        if (c->video) {
+            c->video->set_machine_sys(sys);
+        }
+        return;
+    }
+    picture_set_system(c, sys);
+}
 static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
     const bool ntsc = a.i(0) == SYSMODE_NTSC;
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
-    picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    sysmode_picture(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);
     picture_window = ntsc ? picture_window_ntsc : picture_window_pal;
     return OPE_OK;
 }
