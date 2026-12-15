@@ -162,9 +162,9 @@ always @(posedge clk_sys) begin
 		end
 
 		if(mZX) begin
-			// TREX local change (T316): at 60 Hz (m60) the blanking is 23 lines (216-238), the sync 4 lines (220-223); the frame buffer
-			// (zx_pixw) takes 24 lines above the paper (240-263) and 24 below (192-215). The compare constants carry m60, as the HBlank
-			// pair above carries m128 (T119 5.15)
+			// TREX local change (T316): at 60 Hz (m60) VBlank is set at vc_next 216 and cleared at 239 (high on lines 216-238), VSync set
+			// at 220 and cleared at 224. A zx_pixw row starts where HBlank ends, late in the line before, so its rows hold lines 240-263
+			// (24 above the paper), 0-191, 192-215 (24 below). The compare constants carry m60, as the HBlank pair carries m128 (T119 5.15)
 			if(vc_next == (m60 ? 220 : 240)) VSync <= 1;
 				else if (vc_next == (m60 ? 224 : 244)) VSync <= 0;
 			if(vc_next == (m60 ? 216 : 236)) VBlank <= 1;
