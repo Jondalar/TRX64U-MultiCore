@@ -111,6 +111,8 @@
 2|pixscale|7200|sh host/sim/pixscale/run.sh
 # T164 WP18: the mode timing generator as a large core builds it (cores/<core>/mono/host, its copy of the host files): host_hdmi_timing with HOSTDIR. The A1200 rows (amiga1200_hdmi_timing, amiga1200_modepath) are out (T234, Alex 2026-11-18): they tested T188's first layout; tools/hdmi_modes.py check (lint) and the board cover the A1200
 1|c128_hdmi_timing|1800|HOSTDIR=cores/c128/mono/host sh host/sim/hdmi_timing/run.sh
+# T316 P4 / S5: the Amiga copies' hdmi_timing.v on hdmi_modes_amiga.vh (both copies): rows 0..2, 5 (1280 x 1024 at 50 Hz), 6..11 with FOLLOW 1, rows 12..14 with FOLLOW 0, rows 3, 4, 15 refused (557 s / 590 s a copy on the Mac, 2026-12-15)
+1|amiga_hdmi_timing|2400|sh cores/amiga/sim/hdmi_timing/run.sh
 # T164 WP4 (S4): the host HDMI encoder fork (host/hdmi_enc: ce, runtime frame, AVI, ACR, 3 packets) decoded in the 9 rows of hdmi_modes.vh on 576p
 1|hdmi_enc|3000|sh host/sim/hdmi_enc/run.sh
 2|amiga_fuzz|900|sh cores/amiga/sim/run_fuzz_suite.sh

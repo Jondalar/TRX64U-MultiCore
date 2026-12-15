@@ -94,6 +94,7 @@ amiga_fbwin: large:amiga1200
 amiga_z3: large:amiga1200
 pixscale: host
 c128_hdmi_timing: large:c128
+amiga_hdmi_timing: large:amiga
 hdmi_enc: host
 amiga1200_motorled: large:amiga1200
 amiga_fuzz: large:amiga
