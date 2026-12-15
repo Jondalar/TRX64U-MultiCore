@@ -7,11 +7,15 @@
 #include "drive_model.h"
 #include "regset.h"
 #include "cbm1541.h"
+#include "videomode.h"
+#include "picture.h"
+#include "picmodes.h"
 
 // The register file as the bench reads cores/vc20/rtl/trx/vc20_regs.vhd - literal numbers on purpose, so that a wrong constant in the product's
 // own header is not shared with the model
 #define T20_RAM_EXT   0x0A1
 #define T20_RAM_RO    0x0A2
+#define T20_SYSTEM    0x0A3
 #define T20_STATUS    0x0A4
 #define T20_ST_HELD   0x02
 #define T20_FB_LATEST 0x0C0
@@ -35,7 +39,7 @@ struct Vc20Io : CbmIo {
     bool deaf = false;                       // the aperture takes no writes (a core that is not there, or a window that is shut)
     Vc20Io() : CbmIo(T20_STATUS, T20_KBD_COUNT), basic(8192, 0), kernal(8192, 0), chr(4096, 0)
     {
-        taken_in_reset = { T20_RAM_EXT, T20_RAM_RO };
+        taken_in_reset = { T20_RAM_EXT, T20_RAM_RO, T20_SYSTEM };
     }
     void drv_wr(uint32_t off, uint8_t v) { dm.wr(off, v); }
     bool drv_present() { return dm.present; }
@@ -98,6 +102,7 @@ struct Rig {
         st->load();
         c.settings = st;
         vid = new Video(vc20_desc.video, &px, &io);
+        vid->set_gateware(true);                    // the board's pixel layer scales (0x4F04 answers): System Mode's mode request lays the picture out per output size
         c.video = vid;
         menu = { &c, &io, &vc20_desc, "vc20.service", "vc20.pending" };
     }
@@ -189,6 +194,41 @@ int main()
         CHECK(ops.logs.empty());
         f.leave();
         CHECK(!r.io.stopped);
+    }
+
+    // ---- T316 S1, S2: the System Mode row. No stored value: PAL (register 0, family PAL, 224 x 283); NTSC and a reset: register 1, family NTSC 60, 200 x 244; back to PAL
+    {
+        Rig r;
+        r.roms();
+        CHECK(r.boot());
+        CHECK_EQ(r.io.regs[T20_SYSTEM], 0);
+        int s = -1, h = -1;
+        CHECK(video_unpack(video_current, &s, &h));
+        CHECK_EQ(s, VID_SYS_PAL50);
+        r.vid->show();
+        CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
+        r.quiet();
+        r.st->set(r.st->find("System Mode"), 1);
+        char msg[160];
+        CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+        CHECK_EQ(r.io.regs[T20_SYSTEM], 1);
+        CHECK_EQ(r.io.bad_writes, 0);                                // written in the hold
+        CHECK(video_unpack(video_current, &s, &h));
+        CHECK_EQ(s, VID_SYS_NTSC60);
+        PictureModes pm;
+        picture_modes(&r.c, &pm);
+        char foot[240];
+        picmodes_info(&pm, foot, sizeof(foot));
+        CHECK(strstr(foot, "The rate follows the System Mode: NTSC 60 Hz.") != 0);
+        r.vid->show();
+        CHECK_EQ(r.px.last(PX_SIZE), (244u << 16) | 200u);
+        r.st->set(r.st->find("System Mode"), 0);
+        CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+        CHECK_EQ(r.io.regs[T20_SYSTEM], 0);
+        CHECK(video_unpack(video_current, &s, &h));
+        CHECK_EQ(s, VID_SYS_PAL50);
+        r.vid->show();
+        CHECK_EQ(r.px.last(PX_SIZE), (283u << 16) | 224u);
     }
 
     // ---- the names the old application tried: the fourth KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
@@ -429,7 +469,7 @@ int main()
         CHECK_STR(vc20_desc.cor_name, "VIC-20");
         CHECK_EQ(vc20_desc.nroms, 6);                                   // BASIC, KERNAL, CHAR, the 1541's and the two JiffyDOS rows (T199), all three last optional
         CHECK(!vc20_desc.roms[3].required && !vc20_desc.roms[4].required && !vc20_desc.roms[5].required);
-        CHECK_EQ(vc20_desc.nsettings, 9);                               // four of the core (the Datasette port, T214) (two expansion, JiffyDOS), the four of the drive and the LED Load Indicator (T159)
+        CHECK_EQ(vc20_desc.nsettings, 10);                              // five of the core (two expansion, System Mode T316, JiffyDOS, the Datasette port T214), the four of the drive and the LED Load Indicator (T159)
         CHECK_EQ(vc20_desc.ntasks, 7);                                  // Reset, Reload, and the drive's Reset / Create x2 / Save x2
         CHECK_STR(vc20_desc.tasks[0].label, "Reset");
         CHECK_STR(vc20_desc.tasks[1].label, "Reload ROMs, reset");

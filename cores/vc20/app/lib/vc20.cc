@@ -16,6 +16,8 @@
 #include "cbm1541_desc.h"
 #include "drive_rom_pick.h"
 #include "cores.h"
+#include "picture.h"
+#include "video.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -58,9 +60,11 @@ static const char *const jiffy_names[] = { "Off", "On" };
 static const char *const dset_names[] = { "Off (file only)", "External datasette" };
 static const uint8_t dset_bytes[2] = { 0x00, 0x13 };
 static const RegBind b_dset = { VC20_TAPE_PIN, 0, 0x13, dset_bytes };
-static const Setting settings[4 + CBM1541_NSETTINGS] = {
+static const char *const sysmode_names[] = { "PAL", "NTSC" };
+static const Setting settings[5 + CBM1541_NSETTINGS] = {
     { "Memory Expansion (at next reset)", exp_names,  7, 0, WHEN_RESET, 0, &b_exp, 0, 0, 0, 0, "Memory Expansion" },
     { "Block 5 ($A000), when expanded",   blk5_names, 2, 0, WHEN_RESET, 0, &b_blk5 },
+    { "System Mode", sysmode_names, 2, 0, WHEN_RESET, "vc20.set_sysmode" },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_RESET, "vc20.set_jiffy" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, 0, &b_dset },
     CBM1541_SETTINGS,
@@ -236,6 +240,18 @@ static int op_type(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
+// T316: PAL (0) or NTSC (1). The register is taken by the core while the machine is held in reset; the picture layer gets the family (the frame buffer core's
+// mode request takes it as is) and the window of the standard: 224 x 283 PAL, 200 x 244 NTSC (vc20_pixw), shown centred.
+static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0) ? 1 : 0;
+    c->io->wr(VC20_SYSTEM, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    if (c->video) {
+        c->video->set_view(v ? 200 : 224, v ? 244 : 283);
+    }
+    return OPE_OK;
+}
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *prg_name(CoreCtx *c) { return cbm_run_name(&vc20_state(c)->run); }
 static const char *prg_pending(CoreCtx *c) { return cbm_run_pending(&vc20_state(c)->run); }
@@ -279,6 +295,7 @@ static void vc20_register(OpRegistry &r)
     r.add_op("vc20.put_drive_rom", rom_arg, 1, op_put_drive_rom);
     r.add_op("vc20.put_jiffy_rom", rom_arg, 1, op_put_jiffy_rom);
     r.add_op("vc20.set_drive_rom", path_arg, 1, op_set_drive_rom);
+    r.add_op("vc20.set_sysmode", bit_arg, 1, op_set_sysmode);
     r.add_op("vc20.set_jiffy", bit_arg, 1, op_set_jiffy);
     r.add_op("vc20.run_prg", path_arg, 1, op_run);
     r.add_op("vc20.load_prg", path_arg, 1, op_load);
@@ -307,7 +324,7 @@ const CoreDesc vc20_desc = {
     "VIC-20 Settings",
     1,
     roms, 6,
-    settings, 4 + CBM1541_NSETTINGS,
+    settings, 5 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS,
     filetypes, 2 + CBM1541_NFILETYPES,
     media, 2,

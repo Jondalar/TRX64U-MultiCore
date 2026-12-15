@@ -106,6 +106,14 @@ values = ["RAM", "ROM (read only)"]
 when = "reset"
 reg_bind = { reg = "machine.ram_ro", mask = 0x10, bytes = [0x00, 0x10] }
 
+# T316: the machine's standard. machine.system, field ntsc, is taken while the machine is held in reset; the op also tells the picture layer the family and the window of the
+# standard (224 x 283 PAL, 200 x 244 NTSC). No ROM pairing: the KERNAL is the one the person has.
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC"]
+when = "reset"
+apply = "vc20.set_sysmode"
+
 [[core_setting]]
 key = "JiffyDOS"
 values = ["Off", "On"]
