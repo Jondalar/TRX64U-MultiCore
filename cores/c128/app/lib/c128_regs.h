@@ -23,7 +23,7 @@
 #define C128_POT_X1        C128_OFS(DRV_pot_pot_x1_ADDR)
 #define C128_POT_Y1        C128_OFS(DRV_pot_pot_y1_ADDR)
 // T308: the SID and CIA settings (page E, block sid): live, a cold start leaves them. 16 bit values are two writes, low byte first
-#define C128_SID_MODEL     C128_OFS(DRV_sid_model_ADDR)               // b0 = 1: the SIDs are 8580 (reset 0: 6581)
+#define C128_SID_MODEL     C128_OFS(DRV_sid_model_ADDR)               // b0 = 1: SID 1 is an 8580, b1 = 1: SID 2 is an 8580 (T308 D8; reset 0: both 6581)
 #define C128_SID_CIA       C128_OFS(DRV_sid_cia_ADDR)                 // b0 = 1: both CIAs are the 8521 (reset 1), 0: the 6526
 #define C128_SID_SID2      C128_OFS(DRV_sid_sid2_ADDR)                // b0 second SID on, b1 pan (SID 1 left, SID 2 right), b2 auto mono (reset 7)
 #define C128_SID_F1_BASE   C128_OFS(DRV_sid_f1_base_ADDR)             // 9 bit, SID 1's 6581 filter curve (reset 245)

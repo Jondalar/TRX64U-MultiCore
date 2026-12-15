@@ -128,6 +128,7 @@ static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 // T308 (D4, D5): the reDIP block's rows with trx64u's names and values (TRX64-Ultimate software/trx64u/base/menu.toml: the list `filters` without 8580; resid8_filter.h: the pairs). The curve acts on a 6581 only.
 #define KEY_SID_MODEL "SID model"
 #define KEY_SID2      "SID 2"
+#define KEY_SID2_MODEL "SID 2 model"         // D8: SID 2's own model; "SID model" is SID 1's (the key stays, the .cfg keeps it)
 #define KEY_CIA       "CIA model"
 static const char *const sid_model_names[] = { "6581", "8580" };
 static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)" };
@@ -145,7 +146,7 @@ static const int16_t filter_offset[FILTER_CUSTOM] = { -780, -780, -405, 0, 400, 
     { "SID " #n " 6581 Base", sid_base_names, 512, SID_BASE_DEF, WHEN_LIVE, "c128.set_base" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " 6581 base" }, \
     { "SID " #n " 6581 Offset", sid_offset_names, 2048, SID_OFFSET_DEF - SID_OFFSET_MIN, WHEN_LIVE, "c128.set_offset" #n, 0, SID_OFFSET_MIN, "audio", 0, 0, "reDIP:SID " #n " 6581 offset" },
 
-static const Setting settings[24 + CBM1541_NSETTINGS] = {
+static const Setting settings[25 + CBM1541_NSETTINGS] = {
     { KEY_D4080, d4080_names, 2, 0, WHEN_RESET, "c128.set_d4080", 0, 0, 0, 0, 0, "40/80 DISPLAY" },
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
@@ -163,6 +164,7 @@ static const Setting settings[24 + CBM1541_NSETTINGS] = {
     { KEY_JF_1581, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1581", 0, 0, 0, 3 },
     { KEY_SID_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c128.set_sid_model", 0, 0, "audio", 0, 0, "reDIP:SID model" },
     { KEY_SID2, sid2_names, 4, 2, WHEN_LIVE, "c128.set_sid2", 0, 0, "audio", 0, 0, "reDIP:SID 2" },
+    { KEY_SID2_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c128.set_sid2_model", 0, 0, "audio", 0, 0, "reDIP:SID 2 model" },
     SID_FILTER_ROWS(1)
     SID_FILTER_ROWS(2)
     { KEY_CIA, cia_names, 2, 1, WHEN_LIVE, "c128.set_cia", 0 },
@@ -467,9 +469,21 @@ static int op_set_joy(CoreCtx *c, const OpArgs &a, OpOut &)
 }
 
 // T308: the reDIP block's SID and CIA settings (page E, block sid), live; a cold start leaves them, so the application writes them at its start from the rows (settings are applied then).
+// C128_SID_MODEL holds both SIDs' models (b0 SID 1, b1 SID 2, D8) and is written as a whole byte: a row's operation gets its own new value, the
+// other SID's is read from the settings (sid_row below; its stored value, 6581 while a store is missing).
+static int sid_row(CoreCtx *c, const char *key, int def);
+static void sid_models(CoreCtx *c, int m1, int m2)
+{
+    c->io->wr(C128_SID_MODEL, (uint8_t)((m1 ? 1 : 0) | (m2 ? 2 : 0)));
+}
 static int op_set_sid_model(CoreCtx *c, const OpArgs &a, OpOut &)
 {
-    c->io->wr(C128_SID_MODEL, (uint8_t)(a.i(0) ? 1 : 0));
+    sid_models(c, a.i(0), sid_row(c, KEY_SID2_MODEL, 0));
+    return OPE_OK;
+}
+static int op_set_sid2_model(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    sid_models(c, sid_row(c, KEY_SID_MODEL, 0), a.i(0));
     return OPE_OK;
 }
 static int op_set_sid2(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -1433,6 +1447,7 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.set_joy", mon_arg, 1, op_set_joy);
     r.add_op("c128.set_dset", mon_arg, 1, op_set_dset);
     r.add_op("c128.set_sid_model", mon_arg, 1, op_set_sid_model);
+    r.add_op("c128.set_sid2_model", mon_arg, 1, op_set_sid2_model);
     r.add_op("c128.set_sid2", sid2_arg, 1, op_set_sid2);
     r.add_op("c128.set_cia", mon_arg, 1, op_set_cia);
     r.add_op("c128.set_curve1", curve_arg, 1, op_set_curve1);
@@ -1531,7 +1546,7 @@ const CoreDesc c128_desc = {
     "C128 Settings",
     1,
     roms, 11,
-    settings, 24 + CBM1541_NSETTINGS,
+    settings, 25 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
     filetypes, 9,
     media, 1,

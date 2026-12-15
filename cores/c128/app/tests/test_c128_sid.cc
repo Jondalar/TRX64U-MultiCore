@@ -1,5 +1,5 @@
-// T308 (c128): the reDIP block's rows (SID model, SID 2, the two filter curves with their base and offset rows, CIA model): one write per choice into page E, block sid;
-// the presets' pairs equal resid8_filter.h's; 6581 Custom takes the two rows' values; the SID 2 bit mapping (D5); the .cfg round trip and the start's writes (S5).
+// T308 (c128): the reDIP block's rows (SID model, SID 2, SID 2 model, the two filter curves with their base and offset rows, CIA model): one write per choice into page E, block sid;
+// the presets' pairs equal resid8_filter.h's; 6581 Custom takes the two rows' values; the SID 2 bit mapping (D5); each SID's model bit (D8); the .cfg round trip and the start's writes (S5).
 #include "check.h"
 #include "fakes.h"
 #include "cores.h"
@@ -54,13 +54,25 @@ int main()
     const CoreDesc &d = c128_desc;
     T t(d);
     // the rows are there, live, in the audio group (CIA model without one), with trx64u's choices
-    const char *keys[] = { "SID model", "SID 2", "SID 1 Filter Curve", "SID 1 6581 Base", "SID 1 6581 Offset", "SID 2 Filter Curve", "SID 2 6581 Base", "SID 2 6581 Offset", "CIA model" };
+    const char *keys[] = { "SID model", "SID 2", "SID 2 model", "SID 1 Filter Curve", "SID 1 6581 Base", "SID 1 6581 Offset", "SID 2 Filter Curve", "SID 2 6581 Base", "SID 2 6581 Offset", "CIA model" };
     for (const char *k : keys) {
         int i = t.st->find(k);
         CHECK(i >= 0);
         if (i < 0) continue;
         CHECK_EQ(t.st->item(i).when, WHEN_LIVE);
         CHECK(!strcmp(k, "CIA model") ? t.st->item(i).group == 0 : (t.st->item(i).group && !strcmp(t.st->item(i).group, "audio")));
+    }
+    // D8: SID 2's model, next to the row SID 2, with the choices of SID model
+    {
+        int i = t.st->find("SID 2 model");
+        CHECK(i >= 0);
+        if (i >= 0) {
+            CHECK_STR(t.st->item(i).label, "reDIP:SID 2 model");
+            CHECK_EQ(t.st->item(i).nvalues, 2);
+            CHECK_STR(t.st->item(i).values[0], "6581");
+            CHECK_STR(t.st->item(i).values[1], "8580");
+            CHECK_EQ(i, t.st->find("SID 2") + 1);
+        }
     }
     CHECK_EQ(t.st->item(t.st->find("SID 1 Filter Curve")).nvalues, 7);
     CHECK_STR(t.st->item(t.st->find("SID 1 Filter Curve")).values[6], "6581 Custom");
@@ -71,6 +83,11 @@ int main()
     // model and CIA: one write per choice
     t.put("SID model", 1); CHECK_EQ(t.reg(C128_SID_MODEL), 1);
     t.put("SID model", 0); CHECK_EQ(t.reg(C128_SID_MODEL), 0);
+    // D8: SID 2's model is b1 of the same register; each row keeps the other SID's bit (the register is written as a whole byte)
+    t.put("SID 2 model", 1); CHECK_EQ(t.reg(C128_SID_MODEL), 2);       // SID 2 8580, SID 1 stays 6581
+    t.put("SID model", 1);   CHECK_EQ(t.reg(C128_SID_MODEL), 3);       // SID 1 8580, SID 2 stays 8580
+    t.put("SID 2 model", 0); CHECK_EQ(t.reg(C128_SID_MODEL), 1);       // SID 2 6581, SID 1 stays 8580
+    t.put("SID model", 0);   CHECK_EQ(t.reg(C128_SID_MODEL), 0);
     t.put("CIA model", 0); CHECK_EQ(t.reg(C128_SID_CIA), 0);
     t.put("CIA model", 1); CHECK_EQ(t.reg(C128_SID_CIA), 1);
     // SID 2 (D5): Off 0, Stereo dual+pan 3, Stereo (mono until used) dual+pan+auto 7, Stereo (hard) dual only 1
@@ -113,26 +130,37 @@ int main()
         CHECK_EQ(f.st->value(f.st->find("SID 2")), 2);
         CHECK_EQ(f.st->value(f.st->find("CIA model")), 1);
         CHECK_EQ(f.st->value(f.st->find("SID model")), 0);
+        CHECK_EQ(f.st->value(f.st->find("SID 2 model")), 0);           // D8: 6581
     }
 
     // S5: the .cfg keeps the rows, a new session reads them back and the start's regset_apply writes them
-    t.put("SID model", 1); t.put("SID 2", 1); t.put("CIA model", 0);
+    t.put("SID model", 1); t.put("SID 2 model", 1); t.put("SID 2", 1); t.put("CIA model", 0);
     t.put("SID 1 Filter Curve", 6); t.put("SID 1 6581 Base", 321); t.put("SID 1 6581 Offset", -222);
     t.put("SID 2 Filter Curve", 3);
     CHECK(t.fs.text("/sd/cores/c128.cfg").find("SID model=8580") != std::string::npos);
     CHECK(t.fs.text("/sd/cores/c128.cfg").find("SID 2 Filter Curve=6581 Average") != std::string::npos);
+    CHECK(t.fs.text("/sd/cores/c128.cfg").find("SID 2 model=8580") != std::string::npos);
     Settings st2(d.settings, d.nsettings, d.store, &t.fs, "/sd/cores/c128.cfg", 0);
     st2.load();
     CHECK_EQ(st2.value(st2.find("SID 1 6581 Offset")) - 1024, -222);   // the index; the row's base is -1024
     CoreCtx c2 = t.c; c2.settings = &st2;
     FakeIo io2; c2.io = &io2;
     regset_apply(&c2, true);
-    CHECK_EQ(io2.rd(C128_SID_MODEL), 1);
+    CHECK_EQ(st2.value(st2.find("SID 2 model")), 1);
+    CHECK_EQ(io2.rd(C128_SID_MODEL), 3);                               // both 8580 (D8: b1 SID 2)
     CHECK_EQ(io2.rd(C128_SID_SID2), 3);
     CHECK_EQ(io2.rd(C128_SID_CIA), 0);
     CHECK_EQ(io2.rd(C128_SID_F1_BASE) | (io2.rd(C128_SID_F1_BASE + 1) << 8), 321);
     CHECK_EQ((io2.rd(C128_SID_F1_OFFSET) | (io2.rd(C128_SID_F1_OFFSET + 1) << 8)) - 2048, -222);   // -222 as 11 bit two's complement is 1826
     CHECK_EQ(io2.rd(C128_SID_F2_BASE) | (io2.rd(C128_SID_F2_BASE + 1) << 8), resid8_presets[3].base);
     CHECK(count_writes(io2, C128_SID_F1_BASE) >= 1);
+    // D8: a new session with SID 1 back on 6581 starts with SID 2 alone on 8580
+    t.put("SID model", 0);
+    Settings st3(d.settings, d.nsettings, d.store, &t.fs, "/sd/cores/c128.cfg", 0);
+    st3.load();
+    CoreCtx c3 = t.c; c3.settings = &st3;
+    FakeIo io3; c3.io = &io3;
+    regset_apply(&c3, true);
+    CHECK_EQ(io3.rd(C128_SID_MODEL), 2);
     DONE("test_c128_sid");
 }

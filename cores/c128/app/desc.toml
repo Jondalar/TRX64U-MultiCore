@@ -478,7 +478,8 @@ file = true
 when = "reset"
 apply = "c128.use_jiffy_1581"
 
-# T308 (D2, D4, D5): the reDIP block's SID and CIA rows, the order and the names of the table in c128.cc (trx64u's audio menu); every row acts at once. The filter curve acts on a 6581 only;
+# T308 (D2, D4, D5, D8): the reDIP block's SID and CIA rows, the order and the names of the table in c128.cc (trx64u's audio menu); every row acts at once. "SID model" is SID 1's model,
+# "SID 2 model" SID 2's (D8). The filter curve acts on a 6581 only;
 # base and offset are the two values of "6581 Custom" (the presets' pairs are in c128.cc).
 [[core_setting]]
 key = "SID model"
@@ -497,6 +498,15 @@ values = ["Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)"]
 default = 2
 when = "live"
 apply = "c128.set_sid2"
+
+[[core_setting]]
+key = "SID 2 model"
+label = "reDIP:SID 2 model"
+group = "audio"
+values = ["6581", "8580"]
+default = 0
+when = "live"
+apply = "c128.set_sid2_model"
 
 [[core_setting]]
 key = "SID 1 Filter Curve"

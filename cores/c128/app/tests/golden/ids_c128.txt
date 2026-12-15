@@ -23,12 +23,13 @@ Commodore 128 F5/settings 16 set:Disk swap delay
 Commodore 128 F5/settings 17 set:LED Load Indicator
 Commodore 128 F5/audio 0 set:SID model
 Commodore 128 F5/audio 1 set:SID 2
-Commodore 128 F5/audio 2 set:SID 1 Filter Curve
-Commodore 128 F5/audio 3 set:SID 1 6581 Base
-Commodore 128 F5/audio 4 set:SID 1 6581 Offset
-Commodore 128 F5/audio 5 set:SID 2 Filter Curve
-Commodore 128 F5/audio 6 set:SID 2 6581 Base
-Commodore 128 F5/audio 7 set:SID 2 6581 Offset
+Commodore 128 F5/audio 2 set:SID 2 model
+Commodore 128 F5/audio 3 set:SID 1 Filter Curve
+Commodore 128 F5/audio 4 set:SID 1 6581 Base
+Commodore 128 F5/audio 5 set:SID 1 6581 Offset
+Commodore 128 F5/audio 6 set:SID 2 Filter Curve
+Commodore 128 F5/audio 7 set:SID 2 6581 Base
+Commodore 128 F5/audio 8 set:SID 2 6581 Offset
 Commodore 128 F5/input 0 set:Joystick ports
 Commodore 128 F5/input 1 set:USB Mouse
 Commodore 128 F5/input 2 set:Mouse Sensitivity
