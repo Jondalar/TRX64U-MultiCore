@@ -389,6 +389,8 @@ made.
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default the host's `System`, 8.4.1, else `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
 
+11.20.3 Cartridges (from version `0.3.4` on): a `.crt` of the Library (**Run cartridge**) goes into the port behind the 65816, and the machine resets into it. The cartridge stays in the port until you remove it: `Reset` starts it again. Home slot: `Cartridge`; removing the cartridge empties the port and cold-starts the machine. `Save cartridge` writes the image as it is now as a `.crt`. `Save Changed Cartridge` (F5: `Off`, `Ask`, `Auto`; default `Ask`) writes what a program changed in a flash cartridge back to its file. A real cartridge in the C64U's port has the bus while no `.crt` runs. The core has no REU.
+
 ## 11.21 ColecoVision (and Sega SG-1000)
 
 11.21.1 The core `coleco` is a community port (OldMan2525) of the MiSTer ColecoVision core. It is experimental. It needs the console's BIOS as `coleco.rom` (8,192 bytes; also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) in `cores/coleco/roms/`. The core checks the size only. No BIOS and no game is shipped. Use `System Mode` NTSC: the video chip is the NTSC part, the other modes run at the right speed but the 60 Hz picture judders.
