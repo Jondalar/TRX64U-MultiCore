@@ -168,3 +168,11 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   bytes red (the `unchecked` set was computed after `compare` and not used). Fix: `compare` takes the unchecked modules and does not mark
   their blocks' bytes red; the bytes still count as named for the other direction. `toml_a_list.py check --all` before and after: the only
   change is `c64scpu: RED 1` -> `c64scpu: PASS (173 TOML A bytes, 198 decoded bytes)`.
+
+### Board and CI, 2026-12-15
+
+- Board, 2026-12-15 (Alex, `c64scpu.cor` of run 49596433142, branch `pkg034-c64scpu` at ec40c30ef): Popel Premiere (`Popel_Premiere_1999_Cyberpunx.d81`, ROM 1.40 as `scpu64.rom`): translated, "runs well, much better. No sound stutter ... no flickers"; Space Harrier SCPU (`Space_Harrier_scpu.crt`, Magic Desk, 1 MB) from the Library: "it runs and nothing lags"; overall: "So SCPU is green and super for everything".
+- S4 board: Space Harrier SCPU runs behind the 65816, nothing lags. S5 (EasyFlash), S6 (write-back with its negative control), S7, S8 and S9 (a
+  cartridge in the port) were not run on the board.
+- S1 (run 49596433142, `c64scpu_mono.utilization_hier.rpt`): no REU cell (0 lines naming `reu`); slices 7,897 (below 7,978); WNS 0.021 ns; LUT 24,348,
+  above S1's 24,165 by 183: the same build carries T308's SID/CIA settings and this spec's cartridge path, the figure was integration's before both.

@@ -104,3 +104,8 @@ App: the ten rows of D2/D4/D5/D7/D8 in `cores/c64scpu/app/lib/c64scpu.cc` and `d
 
 Also run once and green: `c64scpu`, `c64scpu_descgen` (12670 fields compared, 0 failed), `c64scpu_desc`, `c64scpu_keywalk`, `c64scpu_uicover`, `c64scpu_picture`, `c64scpu_hotkeys`, `c64scpu_ledcores`, `c64scpu_video`, `c64scpu_joyswap`, `c64scpu_usbmouse`; goldens `menu_c64scpu.txt`, `keywalk_c64scpu.txt`, `ids_c64scpu.txt` regenerated; `test_desc.cc` no longer forbids the word SID (as the C128's). Bench: `sh cores/c64scpu/sim/run_sid.sh` prints `PASS run_sid`.
 D8 (2026-12-15), run once and green: `c64scpu_sid`, `c64scpu`, `c64scpu_desc`, `c64scpu_descgen` (12824 fields compared, 0 failed), `c64scpu_keywalk`, `c64scpu_uicover`; goldens `menu_c64scpu.txt`, `keywalk_c64scpu.txt`, `ids_c64scpu.txt` regenerated (UPDATE_GOLDEN) and passed again without it; `run_sid.sh` with case 6: `PASS tb_sid`, `PASS run_sid`; `tools/toml_a_gen.py check c64scpu`: PASS; `tools/check_d24.py` rc 0. Manual 11.20.4 lists the SID and CIA rows.
+
+### Board, c64scpu (2026-12-15)
+
+- Board, 2026-12-15 (Alex, `c64scpu.cor` of run 49596433142, branch `pkg034-c64scpu` at ec40c30ef): Popel Premiere (`Popel_Premiere_1999_Cyberpunx.d81`, ROM 1.40 as `scpu64.rom`): translated, "runs well, much better. No sound stutter ... no flickers"; Space Harrier SCPU (`Space_Harrier_scpu.crt`, Magic Desk, 1 MB) from the Library: "it runs and nothing lags"; overall: "So SCPU is green and super for everything".
+  The SID 2 model switch (D8) and the CIA rows were not named in the report; the C128's board check of D8 is open.
