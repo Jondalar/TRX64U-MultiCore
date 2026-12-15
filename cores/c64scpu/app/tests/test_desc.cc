@@ -374,8 +374,8 @@ int main(int, char **argv)
     // golden menu lists
     golden(&c64scpu_desc, "c64scpu");
 
-    // the whitelist as a property: every entry is one of the descriptor's own or a fixed one; nothing of the C64 machine anywhere (the word SID is not in the list: since T308 the core has the reDIP:SID rows)
-    static const char *const forbidden[] = { "Drive A", "REU", "Monitor", "Printer", "Modem", "LED", "Power", "Stream",
+    // the whitelist as a property: every entry is one of the descriptor's own or a fixed one; nothing of the C64 machine anywhere (the word SID stands only inside the core's reDIP:SID rows, T308)
+    static const char *const forbidden[] = { "Drive A", "SID", "REU", "Monitor", "Printer", "Modem", "LED", "Power", "Stream",
                                              "Assembly", ".u2a", "Flash Config", "Save to Flash", "Interface Type", "Tape", "Turbo", 0 };
     for (const CoreDesc *const *p0 = core_table; *p0; p0++) {
         const CoreDesc *d1 = *p0;
@@ -412,13 +412,14 @@ int main(int, char **argv)
             for (int f = 0; forbidden[f]; f++) {
                 if (!strcmp(forbidden[f], "Tape") && desc_has_capability(*p, "tape")) continue;   // a Spectrum or a CPC has a tape (T91, T92); the C64's datasette is not theirs
                 if (!strcmp(forbidden[f], "Drive A") && desc_has_capability(*p, "drive_a")) continue;   // the cores with the capability carry the cbm1541 library's drive A (T104.1 D15)
+                if (!strcmp(forbidden[f], "SID") && !strncmp(e.label, "reDIP:SID ", 10)) continue;   // T308: the core's own reDIP:SID rows
                 if (!strcmp(forbidden[f], "LED") && !strcmp(e.label, "LED Load Indicator")) continue;   // T159: the case LED 1 load indicator, the one LED item a core may carry
                 if (!strcmp(forbidden[f], "Power") && (e.kind == EK_POWER_CYCLE || e.kind == EK_POWER_OFF)) continue;   // T305 D1: the two power rows of F8 System, every core's
                 if (strstr(e.label, forbidden[f])) { printf("forbidden word %s in %s\n", forbidden[f], e.label); CHECK(false); }
             }
         }
-        char buf[8192];
-        menu_dump(*p, &t, buf, sizeof(buf));
+        static char buf[262144];
+        CHECK(menu_dump(*p, &t, buf, sizeof(buf)) > 0);
         for (int f = 0; forbidden[f]; f++) {
             if (!strcmp(forbidden[f], "Tape") && desc_has_capability(*p, "tape")) continue;
             if (!strcmp(forbidden[f], "Drive A") && desc_has_capability(*p, "drive_a")) continue;
@@ -428,6 +429,12 @@ int main(int, char **argv)
                     for (size_t k; (k = dump.find(pw)) != std::string::npos;) dump.erase(k, strlen(pw));
                 }
                 if (dump.find("Power") != std::string::npos) { printf("forbidden word Power in the dump of %s\n", (*p)->cor_name); CHECK(false); }
+                continue;
+            }
+            if (!strcmp(forbidden[f], "SID")) {   // T308: "reDIP:SID" is the one place the word may stand
+                std::string dump = buf;
+                for (size_t k; (k = dump.find("reDIP:SID")) != std::string::npos;) dump.erase(k, 9);
+                if (dump.find("SID") != std::string::npos) { printf("forbidden word SID in the dump of %s\n", (*p)->cor_name); CHECK(false); }
                 continue;
             }
             if (!strcmp(forbidden[f], "LED")) {   // T159: the LED Load Indicator line is the one place the word may stand
