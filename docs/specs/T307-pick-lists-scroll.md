@@ -247,7 +247,10 @@ design, `listwin_page`); the pick's foot says `<- CANCEL` while F8 says `ESC BAC
   (`menuctl.cc` 1098, 4104): while a key is learned every key is the answer, `<-` included, and only RUN/STOP or ESC cancels (`menuctl.cc` `text_key`, the
   learn branch), so `<- cancels` would be wrong there (review before the push, coordinator, 2026-12-14).
   The Keep-this-picture question's text keeps `RETURN keeps it      LEFT or ESC goes back now` (`picmodes_confirm_keys`): the host shows the same text
-  (`hostui.cc` 2200, 2420) and D4 leaves the host out; the bundle's first run was red on it (`tests/hostapp/render/render.cc` 4302, 4352; run 49404694749). Manual 11.1.3 and
+  (`hostui.cc` 2200, 2420) and D4 leaves the host out; the bundle's first run was red on it (`tests/hostapp/render/render.cc` 4302, 4352; run 49404694749).
+  The key-walk goldens of all 18 cores (`cores/*/app/tests/golden/keywalk_*.txt`: a hash per screen, the F1 foot changed) were renewed with
+  `UPDATE_GOLDEN=1` (run 49415793978 red on `ddt_novic` `test_keywalk.cc:195`); every core group's units then passed locally (`CA_GROUP=<core>
+  tests/coreapp/run.sh`, 20 groups), and both render benches too (host 2962 checks, core app 13203, 0 failed) (coordinator, 2026-12-15). Manual 11.1.3 and
   `docs/generic-app-requirements.md` R29 name the foot as now. Tests and goldens updated in the same commit: `tests/coreapp/test_picture.cc`, `tests/coreapp/render/render.cc`
   (the page-foot check), `tests/ui/features_a1200/letters.feature`, `cores/{amiga,amiga1200}/app/tests/test_createflow.cc`, `cores/amiga/app/tests/test_media_mounts.cc`,
   `cores/{atari800,c64scpu,nes}/app/tests/test_picture.cc`. Pictures (menu simulator, 480p and 1080p): scratchpad `t307d4/`.
