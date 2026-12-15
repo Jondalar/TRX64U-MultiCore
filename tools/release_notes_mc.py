@@ -46,7 +46,7 @@ CORES = [
          files="none", needed="nothing",
          sources="cores/ddt_novic/app/lib/ddt_novic.cc (no ROM list in the descriptor)"),
     dict(id="vc20", match=("vic-20", "vc20"), title="VIC-20", folder="vc20",
-         files="`kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096 bytes", needed="all three",
+         files="`kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096 bytes; NTSC: `kernal-ntsc.bin` 8,192", needed="all three; the NTSC Kernal for System Mode NTSC",
          sources="cores/vc20/app/lib/vc20.cc (roms[], names and sizes); cores/vc20/app/lib/vc20_regs.h"),
     dict(id="c264", match=("commodore 264", "c264", "c16"), title="Commodore 264 (C16, Plus/4)", folder="c16",
          files="`kernal.bin` and `basic.bin` 16,384 each; Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each",
