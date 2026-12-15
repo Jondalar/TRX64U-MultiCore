@@ -376,6 +376,28 @@ module tb_cpc;
     endfunction
     integer b_l, b_r, b_pl, b_pr, b_alt, p0i;
 
+    // ---------------------------------------------------------------- T316: the System Mode (hz): the black rows the frame writer hands over
+    integer blk_rows = 0;
+    reg     ln_tgl_d = 1'b0;
+    always @(posedge sys_clk) begin
+        ln_tgl_d <= dut.pixw.ln_tgl;
+        if (dut.pixw.ln_tgl != ln_tgl_d && dut.pixw.ln_blk) blk_rows <= blk_rows + 1;
+    end
+    // +HZDBG: every frame end of the frame writer (VSYNC with the rows handed over, the buffer, its mark) and every black run
+    reg hzd_fill = 1'b0, hzd_fe = 1'b0;
+    always @(posedge sys_clk) if ($test$plusargs("HZDBG")) begin
+        hzd_fill <= dut.pixw.fill;
+        if (dut.pixw.dotst) hzd_fe <= dut.pixw.fe;
+        if (dut.pixw.dotst && dut.pixw.fe && !hzd_fe)
+            $display("  hzdbg t=%0d f=%0d VSYNC: in_frame %0d fdone %0d nrow %0d buffer %0d mark %0d fill %0d", wd_clk, frames_seen, dut.pixw.in_frame, dut.pixw.fdone,
+                     dut.pixw.nrow, dut.pixw.fwb, dut.pixw.drt_cur, dut.pixw.fill);
+        if (dut.pixw.fill && !hzd_fill) $display("  hzdbg t=%0d black rows %0d down to %0d into buffer %0d", wd_clk, dut.pixw.fill_row, dut.pixw.fill_lo, dut.pixw.fill_wb);
+        if (!dut.pixw.fill && hzd_fill) $display("  hzdbg t=%0d black rows end, the buffer's mark %0d", wd_clk, dut.pixw.fill_row + 1);
+    end
+    integer hz_ph, hz_v, hz_f0, hz_s0, hz_b0, hz_o0, hz_r, hz_b, hz_first, hz_last, hz_black, hz_bord, hz_bad, hz_ref, hz_fill, hz_seq, hz_lines, hz_fc;
+    integer hz_blk0 [0:2];
+    reg [15:0] hz_px;
+
     // ---------------------------------------------------------------- S6: the memory slots (slots): every opcode fetch with the Gate Array clock
     integer c16_total = 0, since_cclk = 0;
     reg m1_d = 1'b0;
@@ -1015,6 +1037,67 @@ module tb_cpc;
             $display("bars: left border follows the 16-ink cycle with phase %0d (%0d of 540 rows differ), right border phase %0d (%0d differ); the next phase differs in %0d rows", b_pl, b_l, b_pr, b_r, b_alt);
             if (b_l == 0 && b_r == 0 && ((b_pr - b_pl + 16) % 16) <= 1 && b_alt > 400) $display("PASS bars: an ink change in every raster line shows on its own line (270 lines, each twice), left and right of the picture");
             else $display("FAIL bars");
+        end
+        // T316 S1 (gateware): the System Mode 50 Hz, 60 Hz, 50 Hz, each taken at the machine's reset (SYSMODE b0). The program reads the link LK4 on PPI port
+        // B bit 4 and programs the CRTC as the firmware does; per standard: the bit the program read, the Gate Array's lines and sys_clk per frame, the
+        // registers LINES, STATUS b4 and FRAME_CLKS, a complete frame in the buffer every frame, the paper's rows (the same in both standards, 400 rows),
+        // below it the border and, at 60 Hz, black down to row 539 in all three buffers (where the 50 Hz frames before left the border), no black row
+        // written once every buffer has had its first short frame
+        "hz": begin
+            hz_ref = -1;
+            for (hz_r = 16'hC000; hz_r <= 16'hFFFF; hz_r = hz_r + 1) if (cpu_mem(hz_r) !== 8'h00) errs = errs + 1;
+            if (errs != 0) $display("  hz: the screen memory is not all 0 (%0d bytes): the paper is not one block", errs);
+            for (hz_ph = 0; hz_ph < 3; hz_ph = hz_ph + 1) begin
+                hz_v = (hz_ph == 1) ? 1 : 0;
+                cw_wr(12'h0A0, 8'h01);
+                cw_wr(12'h0A1, 8'd2);
+                cw_wr(12'h0A5, hz_v[7:0]);
+                if (hz_ph == 0) $readmemh(romfile, dut.mem.rom_os);
+                else begin cw_wr(12'h0D4, 8'h00); win_wr(1'b0, 16'h9FFF, 8'h00); end
+                frames_seen = 0;
+                cw_wr(12'h0A0, 8'h00);
+                wait_done;
+                if (cpu_mem(16'h9FFF) != 8'hA5) begin errs = errs + 1; $display("  hz %0d Hz: the program did not end", hz_v ? 60 : 50); end
+                if (cpu_mem(16'h9000) & 8'h10) begin if (hz_v) begin errs = errs + 1; $display("  hz 60 Hz: PPI port B bit 4 read 1"); end end
+                else if (!hz_v) begin errs = errs + 1; $display("  hz 50 Hz: PPI port B bit 4 read 0"); end
+                hz_f0 = frames_seen; while (frames_seen < hz_f0 + 8) @(posedge sys_clk);     // every buffer has had its short frames (the black rows stop at each VSYNC's end)
+                hz_s0 = dut.fb_seq; hz_b0 = blk_rows; hz_o0 = dut.fb_over;
+                hz_f0 = frames_seen; while (frames_seen < hz_f0 + 4) @(posedge sys_clk);
+                hz_seq = (dut.fb_seq - hz_s0) & 255;
+                hz_fill = blk_rows - hz_b0;
+                cw_rd(12'h0A6); hz_lines = cw_val; cw_rd(12'h0A7); hz_lines = hz_lines + 256 * cw_val;
+                cw_rd(12'h030); hz_fc = cw_val; cw_rd(12'h031); hz_fc = hz_fc + 256 * cw_val; cw_rd(12'h032); hz_fc = hz_fc + 65536 * cw_val;
+                cw_rd(12'h0A4);
+                $display("hz %0d Hz: PPI port B %02x; %0d lines (LINES %0d), %0d sys_clk and %0d Gate Array clocks a frame (FRAME_CLKS %0d), STATUS %02x; %0d frames complete in 4, %0d black rows, %0d overruns",
+                         hz_v ? 60 : 50, cpu_mem(16'h9000), dut.lines, hz_lines, last_per, last_c16, hz_fc, cw_val, hz_seq, hz_fill, dut.fb_over - hz_o0);
+                if (dut.lines != (hz_v ? 262 : 312) || hz_lines != dut.lines || last_per != (hz_v ? 528192 : 628992) || last_c16 != (hz_v ? 268288 : 319488) ||
+                    hz_fc != last_per || cw_val[4] != hz_v[0] || hz_seq != 4 || hz_fill != 0 || dut.fb_over != hz_o0) errs = errs + 1;
+                // the newest complete buffer: the paper's rows at column 360
+                snap_to(0);
+                hz_first = -1; hz_last = -1;
+                for (hz_r = 0; hz_r < 540; hz_r = hz_r + 1) if (snapa[hz_r * 720 + 360] === hw_rgb565(5'h0B)) begin if (hz_first < 0) hz_first = hz_r; hz_last = hz_r; end
+                if (hz_ref < 0) hz_ref = hz_first;
+                if (hz_first != hz_ref || hz_last - hz_first + 1 != 400) errs = errs + 1;
+                // below the paper, in each buffer: border rows, then (60 Hz) black rows to 539, nothing else
+                for (hz_b = 0; hz_b < 3; hz_b = hz_b + 1) begin
+                    hz_black = -1; hz_bord = 0; hz_bad = 0;
+                    for (hz_r = hz_last + 1; hz_r < 540; hz_r = hz_r + 1) begin
+                        hz_px = fbpix(hz_b, hz_r, 360);
+                        if (hz_px === 16'h0000) begin if (hz_black < 0) hz_black = hz_r; end
+                        else if (hz_px === hw_rgb565(5'h04) && hz_black < 0) hz_bord = hz_bord + 1;
+                        else begin
+                            hz_bad = hz_bad + 1;
+                            if ($test$plusargs("HZDBG")) $display("  hzdbg buffer %0d row %0d: %04x", hz_b, hz_r, hz_px);
+                        end
+                    end
+                    hz_blk0[hz_b] = hz_black;
+                    $display("hz %0d Hz: buffer %0d: paper rows %0d-%0d, then %0d border rows, black from row %0d, %0d other rows", hz_v ? 60 : 50, hz_b, hz_first, hz_last, hz_bord, hz_black, hz_bad);
+                    if (hz_bad != 0 || (hz_v ? (hz_black < 0 || hz_bord == 0) : (hz_black >= 0 || hz_bord != 539 - hz_last))) errs = errs + 1;
+                end
+                if (hz_v && (hz_blk0[0] != hz_blk0[1] || hz_blk0[1] != hz_blk0[2])) errs = errs + 1;
+            end
+            if (errs == 0) $display("PASS hz: LK4 reads 1 / 0 / 1 at 50 / 60 / 50 Hz; 312 / 262 lines a frame (628,992 / 528,192 sys_clk); a complete frame every frame in both, the paper at the same rows, 60 Hz below the border black in all three buffers, no black row once filled");
+            else $display("FAIL hz: %0d checks failed", errs);
         end
         default: $display("FAIL unknown mode %0s", mode);
         endcase
