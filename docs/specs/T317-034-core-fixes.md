@@ -218,6 +218,7 @@ does and writes it to a file the tester sends back. Gateware in `cores/amiga1200
 - An R4 file is written at the reset, inside the poll, so the mailbox service stops for its length (1-2 s) at the start of the next boot: a request the
   Amiga posts then waits. This can change what is measured; the file of that boot shows it (FILE, then the request's POST to DONE time).
 - The fallback to `/SD/debug/` when HD0's folder refuses the file: the unit sees it only refused as well (S7, both below the floor), never written there.
+
 **Tester steps (Alex).**
 1. Install the `amiga1200.cor` you were given over `/SD/cores/amiga1200.cor` (a test build overwrites the core file, no separate name). A feature-branch
    run makes no package: the .cor is the run's artifact `deliver-amiga1200`, which Alex hands to the tester. The console line `[a1200trc]` and the F1 row
