@@ -1,6 +1,12 @@
 248a249
 > 	output [40-1:0] diw_o,    // T97 5.10 (A1200 copy): the display window as the register writes set it, {vdiwstop, vdiwstrt, hdiwstop, hdiwstrt}
-332a334,356
+285a287,291
+> `ifdef A1200_TRACE
+> 	// T317 P1 (#232, debug build only): the Gayle bus for the IDE trace (amiga_trc.v):
+> 	// {reset, gayle_irq, sel_gayle, sel_ide, cpu_rd, cpu_hwr | cpu_lwr, cpu_address_out[15:1], read: Gayle's data out, write: the CPU's data}
+> 	,output [36:0] trc_g
+> `endif
+332a339,361
 > 
 > // T97 5.10 (A1200 copy, minimig.diff): the display window, snooped from the register bus the way agnus_bitplanedma.v decodes it
 > // (CPU and copper writes both arrive on reg_address / custom_data_in); read by the application, so it must not touch the chipset.
@@ -24,14 +30,18 @@
 > 	end
 > end
 > assign diw_o = {w_vstop, w_vstrt, w_hstop, w_hstrt};
-946a971,976
+424a454,456
+> `ifdef A1200_TRACE
+> assign trc_g = {reset, gayle_irq, sel_gayle, sel_ide, cpu_rd, cpu_hwr | cpu_lwr, cpu_address_out[15:1], cpu_rd ? gayle_data_out : cpu_data_out};
+> `endif
+946a979,984
 > `ifndef GATEMATE
 >  `ifndef LATTICE
 >   `default_nettype wire
 >  `endif
 > `endif
 > 
-979,984d1008
+979,984d1016
 < 
 < `ifndef GATEMATE
 <  `ifndef LATTICE

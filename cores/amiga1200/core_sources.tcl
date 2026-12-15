@@ -29,6 +29,8 @@ set a12_trx {amiga_core.v amiga_fb.v amiga_regs.v amiga_sdc.v amiga_mem.v amiga_
 foreach f [glob $mm/trx/*.v] { if {[file tail $f] ni $a12_trx} { lappend trx_v $f } }
 set mm_v [concat $mm_v $a12/nanomig.v $a12/minimig.v $a12/userio.v $trx_v $a12/amiga_core.v $a12/amiga_fb.v $a12/amiga_regs.v $a12/amiga_input.v $a12/amiga_eport.v $a12/cpu_wrapper.v $a12/paula_floppy_fifo.v $a12/tg68k_020.v $a12/amiga_mem.v]
 set mm_v [concat $mm_v $a12/paula_floppy.v $a12/amiga_sdc.v $a12/trx_afifo_rr.v]
+# T317 P1 (#232): the IDE trace of the measurement core; amiga_core.v instantiates it only with the define A1200_TRACE (the debug branch's mono/core.toml TRX_DEFS)
+lappend mm_v $a12/amiga_trc.v
 # the 68020: TG68K (Tobias Gubener), VHDL, the package first; its entity is TG68KdotC_Kernel_core (rtl/NOTICE)
 set a12_vhdl [list $a12/tg68k/TG68K_Pack.vhd $a12/tg68k/TG68K_ALU.vhd $a12/tg68k/TG68KdotC_Kernel.vhd]
 set a12_defs {INFER_DPRAM ENABLE_TG68K}

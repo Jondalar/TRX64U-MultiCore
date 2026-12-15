@@ -104,6 +104,12 @@ module nanomig ( input wire ce28,
    output [15:0] fastram_din,
    output	 fastram_wr,
    input	 fastram_ready
+`ifdef A1200_TRACE
+   // T317 P1 (#232, debug build only): what the IDE trace (amiga_trc.v) records
+   ,output [36:0] trc_g,   // minimig.v trc_g: the Gayle bus
+   output [6:0]	 trc_e,     // the engine: {drive state HD2, HD1, HD0, probe}
+   output [34:0] trc_c      // {cpu_clkena, cpustate, the CPU's address}
+`endif
 ); 
 `ifndef GATEMATE
  `ifndef LATTICE
@@ -191,6 +197,10 @@ end
 
 wire  [1:0] cpu_state;
 wire        cpu_clkena;
+`ifdef A1200_TRACE
+wire [31:0] trc_cpu_addr;
+assign trc_c = {cpu_clkena, cpu_state, trc_cpu_addr};
+`endif
 wire  [3:0] cpu_cacr;
 wire [31:0] cpu_nmi_addr;
 
@@ -317,6 +327,9 @@ cpu_wrapper cpu_wrapper
 	.cpu_clkena   (cpu_clkena      ),
 	.cacr         (cpu_cacr        ),
 	.nmi_addr     (cpu_nmi_addr    )
+`ifdef A1200_TRACE
+	,.trc_addr    (trc_cpu_addr    )
+`endif
 );
 
 `ifdef ENABLE_CACHE
@@ -698,6 +711,9 @@ wire ide_parsing = (ide_drv_state[0] == IDE_DRV_STATE_PARSE) ||
 
 // ide requests (Gayle's management side): 110 reset, 000 register 5 written, 100 new command, 101 data send/recv
 wire [5:0] ide_request;   // [2:0] channel 0, [5:3] channel 1
+`ifdef A1200_TRACE
+assign trc_e = {ide_drv_state[2], ide_drv_state[1], ide_drv_state[0], ide_probe};
+`endif
 // a command (100) or a continuation (101) is posted on a channel
 wire ide_rq0 = ide_request[2] && !ide_request[1];
 wire ide_rq1 = ide_request[5] && !ide_request[4];
@@ -1658,6 +1674,9 @@ minimig minimig
 	.ide_writedata( ide_writedata   ),
 	.ide_read     ( ide_read        ),
 	.ide_readdata ( ide_readdata    ),
+`endif
+`ifdef A1200_TRACE
+	.trc_g        ( trc_g           ),
 `endif
         // sd card interface for floppy disk emulation
         .sdc_img_mounted    ( sdc_img_mounted[3:0]  ),

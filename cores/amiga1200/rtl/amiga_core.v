@@ -109,8 +109,9 @@ module amiga_core #(
     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
     wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
 
+    wire [7:0] regs_rdata;
     amiga_regs #(.FB_BUFS(FB_BUFS), .FB_BYTE0(32'h04000000), .FB_SHIFT(21), .HDF_SECT(HDF_SECT)) regs (   // T136 D3
-        .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack),
+        .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(regs_rdata), .ack(cw_ack),
         .irq(cw_irq), .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip),
         .ctrl(r_ctrl), .mem_cfg(r_mem), .fast_cfg(r_fast), .cpu_cfg(r_cpu), .chipset_cfg(r_chipset),
@@ -200,6 +201,9 @@ module amiga_core #(
     wire [7:0] sdc_mounted, sdc_rd, sdc_wr; wire [63:0] sdc_size; wire [31:0] sdc_sector;
     wire sdc_busy, sdc_done, sdc_bstrobe; wire [8:0] sdc_baddr; wire [7:0] sdc_bin, sdc_bout;
     wire kml; wire [1:0] kmt; wire [7:0] kmd; wire [2:0] mbtn; wire [10:0] joy0; wire [7:0] joyb; wire reset_kbd;
+`ifdef A1200_TRACE
+    wire [36:0] trc_g; wire [6:0] trc_e; wire [34:0] trc_c;   // T317 P1: minimig's Gayle bus, the IDE engine's drive states, the CPU (nanomig.v)
+`endif
     wire uart_tx;
 
     // Freeze. The request holds ce28 (amiga_ce) unless the machine is in reset: a reset needs ticks to go through. The
@@ -238,6 +242,9 @@ module amiga_core #(
         .sdc_img_mounted(sdc_mounted), .sdc_img_size(sdc_size), .sdc_rd(sdc_rd), .sdc_wr(sdc_wr),
         .sdc_sector(sdc_sector), .sdc_busy(sdc_busy), .sdc_done(sdc_done), .sdc_byte_in_strobe(sdc_bstrobe),
         .sdc_byte_addr(sdc_baddr), .sdc_byte_in_data(sdc_bin), .sdc_byte_out_data(sdc_bout),
+`ifdef A1200_TRACE
+        .trc_g(trc_g), .trc_e(trc_e), .trc_c(trc_c),
+`endif
         .ram_data(ram_data), .ramdata_in(m_dout), .chip48(m_dout48), .refresh(refresh), .ram_address(ram_address),
         ._ram_bhe(n_bhe), ._ram_ble(n_ble), ._ram_we(n_we), ._ram_oe(n_oe),
         .fastram_sel(fastram_sel), .fastram_addr(fastram_addr), .fastram_lds(fastram_lds), .fastram_uds(fastram_uds),
@@ -329,6 +336,21 @@ module amiga_core #(
     assign dma_rdata = 8'h00;
 
     assign status = {1'b0, paused, ~cpu_nrst, hdd_led, fdd_led, pwr_led, |phase | ce28, hold};
+
+    // ---------------------------------------------------------------- T317 P1 (#232): the IDE trace, register page 2 (debug build only)
+`ifdef A1200_TRACE
+    wire [7:0] trc_rdata; wire trc_sel;
+    amiga_trc trc (
+        .sys_clk(sys_clk), .ce28(ce28), .g(trc_g),
+        .mb_tgl(mb_tgl), .mb_we(mb_we), .mb_drv(mb_drv), .mb_lba(mb_lba), .mb_tag(mb_tag), .mbd_tgl(mbd_s[2]), .mbd_tag(r_mbtag),
+        .mnt(sdc_mounted[6:4]), .mnt_size(sdc_size),
+        .mach({ctrl_b[1], trc_g[36], sys_rst, ctrl_b[0], reset_req, reset_kbd, ~cpu_nrst, pause_eff, paused}),
+        .eng(trc_e), .vs(vs), .cpu(trc_c),
+        .cpu_clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(trc_rdata), .sel(trc_sel));
+    assign cw_rdata = trc_sel ? trc_rdata : regs_rdata;
+`else
+    assign cw_rdata = regs_rdata;
+`endif
     assign running = ~hold;
     assign drv_led = motor_led;
     assign drv_hd = motor_hd;

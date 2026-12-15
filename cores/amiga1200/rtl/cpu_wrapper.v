@@ -96,6 +96,9 @@ module cpu_wrapper
 	output reg [3:0]  cacr,
 	output reg [31:0] nmi_addr,
 	output		  cpu_clkena  // the tg68k advances on this enable (bus handshake consumption)
+`ifdef A1200_TRACE
+	,output [31:0]	  trc_addr    // T317 P1 (#232, debug build only): the CPU's address, for the IDE trace's address sampler (amiga_trc.v)
+`endif
 );
 
 // TRX: declared before use (Vivado)
@@ -104,6 +107,9 @@ reg  [15:0] chip_data;
 wire cpu_req = cpustate != 2'b01 && !skip_fetch;
 
 reg  [31:0] cpu_addr;
+`ifdef A1200_TRACE
+assign trc_addr = cpu_addr;
+`endif
 reg  [15:0] cpu_dout;
 reg         wr;
 reg         uds_in;

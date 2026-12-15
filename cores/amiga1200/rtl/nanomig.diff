@@ -12,11 +12,31 @@
 <    output [23:1] fastram_addr,
 ---
 >    output [25:1] fastram_addr,   // T138 (A1200 copy, nanomig.diff): [25] = the Zorro III board, [24:1] its word address
-563c564
+105a107,112
+> `ifdef A1200_TRACE
+>    // T317 P1 (#232, debug build only): what the IDE trace (amiga_trc.v) records
+>    ,output [36:0] trc_g,   // minimig.v trc_g: the Gayle bus
+>    output [6:0]	 trc_e,     // the engine: {drive state HD2, HD1, HD0, probe}
+>    output [34:0] trc_c      // {cpu_clkena, cpustate, the CPU's address}
+> `endif
+192a200,203
+> `ifdef A1200_TRACE
+> wire [31:0] trc_cpu_addr;
+> assign trc_c = {cpu_clkena, cpu_state, trc_cpu_addr};
+> `endif
+318a330,332
+> `ifdef A1200_TRACE
+> 	,.trc_addr    (trc_cpu_addr    )
+> `endif
+563c577
 < assign fastram_addr = ram_addr[23:1];
 ---
 > assign fastram_addr = {ram_addr[28], ram_addr[24:1]};
-1462,1464c1463,1465
+699a714,716
+> `ifdef A1200_TRACE
+> assign trc_e = {ide_drv_state[2], ide_drv_state[1], ide_drv_state[0], ide_probe};
+> `endif
+1462,1464c1479,1481
 < wire [3:0] r_in = (hbl||vbl)?4'h0:red[7:4];
 < wire [3:0] g_in = (hbl||vbl)?4'h0:green[7:4];
 < wire [3:0] b_in = (hbl||vbl)?4'h0:blue[7:4];   
@@ -24,5 +44,9 @@
 > wire [7:0] r_in = (hbl||vbl)?8'h0:red;
 > wire [7:0] g_in = (hbl||vbl)?8'h0:green;
 > wire [7:0] b_in = (hbl||vbl)?8'h0:blue;   
-1631a1633
+1631a1649
 > 	.diw_o        (diw_o            ),
+1659a1678,1680
+> `ifdef A1200_TRACE
+> 	.trc_g        ( trc_g           ),
+> `endif

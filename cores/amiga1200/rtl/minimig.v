@@ -284,6 +284,11 @@ module minimig
 `endif
 	//user i/o
 	input [1:0]   cpucfg
+`ifdef A1200_TRACE
+	// T317 P1 (#232, debug build only): the Gayle bus for the IDE trace (amiga_trc.v):
+	// {reset, gayle_irq, sel_gayle, sel_ide, cpu_rd, cpu_hwr | cpu_lwr, cpu_address_out[15:1], read: Gayle's data out, write: the CPU's data}
+	,output [36:0] trc_g
+`endif
 	);
 `ifndef GATEMATE
  `ifndef LATTICE
@@ -446,6 +451,9 @@ wire        sys_reset;    		//reset output from minimig_syscontrol.v
 wire        rom_readonly; 		//writeprotect $f8-ff in gary.v
 
 wire        reset = sys_reset | ~_cpu_reset_in; // both tg68k and minimig_syscontrol hold the reset signal for some clicks
+`ifdef A1200_TRACE
+assign trc_g = {reset, gayle_irq, sel_gayle, sel_ide, cpu_rd, cpu_hwr | cpu_lwr, cpu_address_out[15:1], cpu_rd ? gayle_data_out : cpu_data_out};
+`endif
 
 //--------------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------------
