@@ -168,9 +168,10 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     follows the System Mode: PAL 50 Hz."
   - (4) `test_picture.cc` `home_video_line`: `video.line` is "320 x 200, scale 2", after `set_view(300, 180)` "300 x 180, scale 2", after `set_view(0, 0)` the whole picture again.
 - **The Amiga cores' opt-in** (`cores/amiga/app/lib/amiga.cc`, `cores/amiga1200/app/lib/amiga1200.cc`: `d.picture_rows = 0x0FE7`; both `desc.toml`: `[video] picture_rows =
-  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own, AMIGA_COMMIT: the core apps build against the pinned SDK, which has neither the
+  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own after the SDK commit ("T316 D2 (Amiga cores): ... opt into their table ...", manual 11.1.8 with it): the core apps build against the pinned SDK, which has neither the
   field nor the record word (an old reader refuses a section 2 of 88 bytes), so it waits for the pin move, and for P4 (row 5 in the gateware, `pkg034-amiga1200`): without row 5 the
-  gateware refuses the request and the previous mode stays.
+  gateware refuses the request and the previous mode stays. Units on the tree's SDK: `test a12_descgen: PASS` (`descgen: amiga1200 ... 2308 fields compared
+  (record, bundle), 0 failed`), `test amiga_descgen: PASS` (`2254 fields compared, 0 failed`).
 - **Open.** S4's picture (ue2emu with zildac's EDID, ux-review): not made here (no `tools/dev.sh`); the coordinator's, after the Amiga commit. Row 5 is never marked: the EDID parse
   (`app/video/edid.cc:250`, `& EDID_ROW_MASK`) keeps no bit 5, so a screen that names 1280 x 1024 at 50 Hz shows no mark there. A start (T288 D5) asks only when the EDID names
   no row of the family that runs: a stored 1280 x 1024 at 50 Hz on a screen that names 50 Hz television rows starts without the question.

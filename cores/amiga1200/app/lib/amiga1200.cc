@@ -460,6 +460,7 @@ static CoreDesc make(int v)
     d.rawkeys = a.usbkeys ? &rawkeys : 0;
     d.hotkeys = &hk_amiga;                     // T181: the default hotkey map (hk_defaults.h)
     d.fbwin = a.fbwin ? &picture_window : 0;
+    d.picture_rows = 0x0FE7;                   // T316 D2: the Picture list offers every row of mono/host/hdmi_modes_amiga.vh (0-2, 5 = 1280 x 1024 at 50 Hz, 6-11), the screen's marked
     return d;
 }
 
