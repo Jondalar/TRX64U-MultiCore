@@ -40,7 +40,7 @@ Parts:
 - **P1** GameBoy is a fork of the example and takes upstream by a merge.
 - **P2** TRX64-Ultimate (`trx64u`) is a fork of the example, with the example's structure and CI/CD.
 - **P3** Kawari (`trx64uk`) is a fork of the example, with the example's structure and CI/CD.
-- **P4** The fork on GitHub: owner and name of each fork, and what happens to the old repository (issues, releases, links).
+- **P4** The switch happens in place (D6): each repository keeps its name, releases, issues and settings.
 - **P5** Gateware and app stay unchanged (D2), and this is proven.
 - **P6** The consumers keep working: MultiCore's pins, the registry entries, the old release URLs.
 
@@ -53,7 +53,7 @@ The child specs refine these per repository.
 | S1 | P1 | The GameBoy repository merges the example's latest release tag: no conflict in the repository's own paths (T279.1 S7), and the next run is green (D5: GitHub's fork relation is not required). | `git merge-base --is-ancestor <upstream tag> main` after the merge; the merge's run | CI of the repository |
 | S2 | P2 | As S1, for the `trx64u` repository. | as S1 | as S1 |
 | S3 | P3 | As S1, for the `trx64uk` repository. | as S1 | as S1 |
-| S4 | P4 | Each core's issues, releases and links are in the place the child spec names. No issue is lost. | the child spec's list, checked against `gh` before and after | GitHub |
+| S4 | P4 | After the merge to `main`, the repository's releases, issues and settings are the ones it had before the switch. | `gh` lists before and after, compared | GitHub |
 | S5 | P5 | Between the last release from the old structure and the first release from the fork, no gateware or app source file changed: a script compares them by content, the path move aside, and lists none. `tools/cor_pack.py check` of the new `.cor` exits 0. | the comparison script's output; the check's output | CI of the fork |
 | S6 | P6 | Every URL that a registry entry or a MultiCore pin names still downloads the bytes of its sha256. MultiCore's next pin of each core takes the fork's release in the same pin form, and its run is green. | a script over the registry's `cores/*.toml` and `release/imports/*.pin`; the pin PR's run | CI |
 
@@ -70,6 +70,11 @@ The child specs refine these per repository.
   possible." Asked: GitHub probably lets one account hold only one fork of a repository, so at most one of the three repositories under
   `Jondalar` could show "forked from". The goal is the developer's update path (T279.1 D5: merge upstream's release tags), not GitHub's fork
   relation; a repository with the example as its remote `upstream` meets it.
+- **D6 (Alex, 2026-12-15, translated):** "Then it works with our repos: do that on a branch, then move everything into the right folders
+  etc. ... then the sync from upstream, fix the build, when it builds -> merge to main." Each repository stays (no new repository, no
+  deletion). On a branch: add the example as `upstream` and merge its release tag (TRX64-Ultimate and Kawari share no commit with it, so
+  their first merge needs `--allow-unrelated-histories`), move the files into the example's structure, merge upstream's latest tag, fix
+  the build, and merge to `main` when it builds.
 
 ## §4 Out
 
