@@ -32,13 +32,14 @@ module tb_regs;
     end
 
     wire        joy_swap;
+    wire [44:0] sid_cfg;
     wire  [4:0] jo1, jo2;
     reg   [4:0] hj1 = 5'b00001, hj2 = 5'b10000;          // the host's joysticks: 1 = up, 2 = fire
     wire [17:0] vk_req;
     reg         vk_dead = 1'b0, vk_tgl = 1'b0;
     reg   [7:0] vk_d = 8'd0;
     c128_regs dut (.clk(clk), .we(we), .re(re), .addr(addr), .wdata(wdata), .rdata(rdata), .ack(ack), .irq(irq),
-        .sp_caps(1'b0), .sp_4080(1'b0), .sp_mon(1'b0), .x_usb(x_usb), .mon_sel(mon_sel), .d4080(d4080), .capslk(capslk), .boot64(boot64), .joy_swap(joy_swap),
+        .sp_caps(1'b0), .sp_4080(1'b0), .sp_mon(1'b0), .x_usb(x_usb), .mon_sel(mon_sel), .d4080(d4080), .capslk(capslk), .boot64(boot64), .joy_swap(joy_swap), .sid_cfg(sid_cfg),
         .vdc_en(vdc_en), .rom_flush_tgl(rom_flush_tgl), .cold_tgl(cold_tgl), .cold_busy(cold_busy), .fb_base(fb_base), .fb_stride(fb_stride),
         .chr_we(chr_we), .chr_a(chr_a), .chr_d(chr_d), .chr_q(chr_q), .dbg_clr_tgl(dbg_clr_tgl), .rom_waits(rom_waits), .rom_fill_max(rom_fill_max), .fr_min(fr_min), .fr_max(fr_max), .ram_cnt(ram_cnt), .act(40'h5A_01_33_22_11),
         .status(8'd0), .rom_busy(1'b0), .rom_hits(32'd0), .rom_misses(32'd0), .fb_latest(8'd0), .fb_seq(8'd0), .fb_over(16'd0), .ev_frame(1'b0),
@@ -126,6 +127,16 @@ module tb_regs;
         rd(12'h064, v); expect8("FB_BASE0 before", v, 8'h11);
         rd(12'h02B, v); expect8("XSPECIAL before", v, 8'h07);
         rd(12'h080, v); expect8("COLD before", v, 8'h00);
+        // T308: the SID and CIA settings (block sid, 0E0-0EB): reset values 6581, 8521 CIAs, SID 2 on + pan + auto mono, curve 245 / -780 for both; a write acts in sid_cfg at once; a COLD write leaves them
+        if (sid_cfg !== {11'h4F4, 9'd245, 11'h4F4, 9'd245, 3'b111, 1'b0, 1'b1}) begin $display("FAIL: sid_cfg at reset = %011h", sid_cfg); nbad = nbad + 1; end else $display("ok   sid_cfg at reset");
+        rd(12'h0E0, v); expect8("SID_MODEL reset", v, 8'h00);   rd(12'h0E1, v); expect8("CIA_MODEL reset", v, 8'h01);   rd(12'h0E2, v); expect8("SID2 reset", v, 8'h07);
+        rd(12'h0E4, v); expect8("F1_BASE lo reset", v, 8'hF5);  rd(12'h0E5, v); expect8("F1_BASE hi reset", v, 8'h00);
+        rd(12'h0E6, v); expect8("F1_OFFSET lo reset", v, 8'hF4); rd(12'h0E7, v); expect8("F1_OFFSET hi reset (sign extended)", v, 8'hFC);
+        wr(12'h0E0, 8'h01); wr(12'h0E1, 8'h00); wr(12'h0E2, 8'h03);                       // 8580, 6526, SID 2 stereo, no auto mono
+        wr(12'h0E4, 8'h18); wr(12'h0E5, 8'h01); wr(12'h0E6, 8'h00); wr(12'h0E7, 8'h03);   // SID 1: base 280, offset +768 (0x300)
+        wr(12'h0E8, 8'hC8); wr(12'h0E9, 8'h00); wr(12'h0EA, 8'hFF); wr(12'h0EB, 8'h07);   // SID 2: base 200, offset -1 (0x7FF)
+        if (sid_cfg !== {11'h7FF, 9'd200, 11'h300, 9'd280, 3'b011, 1'b1, 1'b0}) begin $display("FAIL: sid_cfg after the writes = %011h", sid_cfg); nbad = nbad + 1; end else $display("ok   sid_cfg follows the writes");
+        rd(12'h0EA, v); expect8("F2_OFFSET lo", v, 8'hFF);       rd(12'h0EB, v); expect8("F2_OFFSET hi (sign extended)", v, 8'hFF);
         tg0 = cold_tgl;
         wr(12'h080, 8'h01);
         if (cold_tgl === tg0) begin $display("FAIL: cold_tgl did not toggle"); nbad = nbad + 1; end else $display("ok   cold_tgl toggled");
@@ -138,6 +149,8 @@ module tb_regs;
         cold_busy = 1'b0;
         for (i = 0; i < 6; i = i + 1) @(posedge clk);
         rd(12'h080, v); expect8("COLD after it ended", v, 8'h00);
+        // T308: the SID and CIA settings are not the machine's: the COLD write left them
+        if (sid_cfg !== {11'h7FF, 9'd200, 11'h300, 9'd280, 3'b011, 1'b1, 1'b0}) begin $display("FAIL: sid_cfg after COLD = %011h", sid_cfg); nbad = nbad + 1; end else $display("ok   sid_cfg untouched by COLD");
         // the settings are at their power-on values
         rd(12'h010, v); expect8("IRQ_EN", v, 8'h00);
         rd(12'h020, v); expect8("MON_SEL", v, 8'h00);

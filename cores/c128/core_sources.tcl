@@ -45,7 +45,7 @@ set core_read {
     $core/c64_redip_cia/via_core.sv \
     $core/c64_redip_sid/reDIP-SID/gateware/sid_pkg.sv \
     {*}[lsort [glob $core/c64_redip_sid/reDIP-SID/gateware/*.sv]] \
-    $core/c64_redip_sid/sid_api.sv $core/c64_redip_sid/sid_multi.sv $core/c64_redip_sid/muladd.sv \
+    $c128/sid_api_c128.sv $core/c64_redip_sid/sid_multi.sv $core/c64_redip_sid/muladd.sv \
     {*}[glob $core/hdmi/*.sv] ]
   read_verilog -sv [list \
     {*}[lsearch -all -inline -not -regexp [glob $core/*.v] {/(c64_(top|turbo|bus_arbiter)|vicii_kawari)\.v$}] {*}[glob $core/cdc/*.v] $core/hdmi/hdmi.v \
@@ -60,8 +60,8 @@ set core_read {
     $kawari/comp_sync.v $kawari/bus_access.v $kawari/border.v $kawari/addressgen_spartan.v $c128/vicii_c128.v $c128/vicii_kawari_c128.v ]
   read_verilog -sv [list $c128/c64_top_c128.v $c128/cpu6510_c128.v $c128/c64_turbo_c64u.v $c128/c64_bus_arbiter_c128.v $c128/c64_pla_c128.v \
     $c128/c128_map.v $c128/c128_x.v $c128/c128_iecfs.v]
-  # T269: the reDIP wrapper that hands out the SID's discharge phase, and the POT lines (port select, port 1's generator)
-  read_verilog -sv [list ../cores/c64u/c64_redip_sid_pot.v $c128/pot_port.v]
+  # T269: the reDIP wrapper that hands out the SID's discharge phase, and the POT lines (port select, port 1's generator); T308: this core's copy of it and of sid_api, with the filter curve inputs
+  read_verilog -sv [list $c128/c64_redip_sid_pot_c128.v $c128/pot_port.v]
   read_verilog -sv [list $c128/vdc/vdcram.v $c128/vdc/vdc_cpu.v]
   if {$vdef eq "VDC_WHOLE"} {
     read_verilog -sv [list $c128/vdc/vdc_top.sv $c128/vdc/vdc_signals.sv $c128/vdc/vdc_signals_h.sv $c128/vdc/vdc_signals_v.sv \
@@ -71,7 +71,7 @@ set core_read {
   read_xdc -mode out_of_context $c128/c64_core_ooc.xdc
 }
 set core_files [concat [trx_tree $core] [trx_tree $trxsid] [glob $c128/*.v] [glob $c128/*.vhd] [glob $c128/vdc/*] [glob $c128/drive/*] \
-  ../cores/c64u/c64_redip_sid_pot.v \
+  $c128/sid_api_c128.sv \
   [lsort [glob mem/*.mem]]]
 set vdcdefs {}
 if {[info exists ::env(TRX_ROM)] && $::env(TRX_ROM) eq "ddr2"} { lappend vdcdefs -verilog_define ROM_DDR2 }

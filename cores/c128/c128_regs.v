@@ -26,6 +26,10 @@
 //   0D0-0D4 ACT_VIC, ACT_CRAM, ACT_VDC, ACT_FLAGS, ACT_SEQ  R   (T194, T140 section 18: which chip is being used; c128_act.v) the last complete VIC frame:
 //                     0D0 CPU writes to the VIC's registers $D000-$D02E, 0D1 to the colour RAM, 0D2 to the VDC's data register $D601 (8 bit each, saturating at 255),
 //                     0D3 b0 the VIC's DEN ($D011 b4) at the end of that frame, 0D4 the frame number (wraps): read it before and after the others, they belong together when it is the same
+//   0E0 SID_MODEL RW  b0 = 1: the SIDs are 8580 (reset 0: 6581)         (T308: 0E0-0EB live, no reset, a COLD write leaves them)
+//   0E1 CIA_MODEL RW  b0 = 1: both CIAs are the 8521 (reset 1; 0 = 6526)
+//   0E2 SID2 RW       b0 the second SID on, b1 SID 1 left / SID 2 right, b2 auto mono (reset 7)
+//   0E4 F1_BASE, 0E6 F1_OFFSET, 0E8 F2_BASE, 0EA F2_OFFSET  RW  16 bit, the 6581 filter curve of SID 1 and SID 2: base 9 bit (reset 245), offset 11 bit signed (reset -780, read back sign-extended)
 //   100-127 VDC_REG  R   (T257) the VDC's registers as the CPU would read them, without a read's side effects: 100 + n = R n for n = 0-37, 126 the status byte, 127 the
 //                     register selected by $D600; 128-13F read 0xFF. Every read asks the VDC's read-back port (on the ungated sys_clk: it answers with the machine stopped too,
 //                     T257 §5 fault 3) and is acknowledged when the byte is back (20 cpu clocks at the most in tb_c128_vkpeek)
@@ -56,6 +60,7 @@ module c128_regs (
     output wire        boot64,
     output wire        joy_swap,
     output wire        vdc_en,
+    output wire [44:0] sid_cfg,              // T308 (cpu_clk, quasi-static): {f2 offset 11, f2 base 9, f1 offset 11, f1 base 9, auto mono, pan, dual, SID model, CIA model}
     output reg  [17:0] vk_req = 18'd0,       // T257: the VDC read-back, to c128_x.v: {request toggle, 1 = VRAM / 0 = register, address or register number}
     input  wire  [8:0] vk_ans,               // {answer toggle, the byte} (sys_clk, three flip-flops here)
     output reg         rom_flush_tgl = 1'b0,
@@ -127,6 +132,13 @@ module c128_regs (
     localparam [11:0] R_ACT_VDC = 12'h0D2;
     localparam [11:0] R_ACT_FLAGS = 12'h0D3;
     localparam [11:0] R_ACT_SEQ = 12'h0D4;
+    localparam [11:0] R_SID_MODEL = 12'h0E0;
+    localparam [11:0] R_SID_CIA = 12'h0E1;
+    localparam [11:0] R_SID_SID2 = 12'h0E2;
+    localparam [11:0] R_SID_F1_BASE = 12'h0E4;
+    localparam [11:0] R_SID_F1_OFFSET = 12'h0E6;
+    localparam [11:0] R_SID_F2_BASE = 12'h0E8;
+    localparam [11:0] R_SID_F2_OFFSET = 12'h0EA;
     localparam [11:0] R_VDC_RB_REG = 12'h100;
     localparam [11:0] R_VDC_RB_PK_ADDR = 12'h140;
     localparam [11:0] R_VDC_RB_PK_DATA = 12'h142;
@@ -136,6 +148,10 @@ module c128_regs (
     wire [11:0] off  = addr[11:0];
     reg  [7:0]  irq_en = 8'd0, cause = 8'd0, q = 8'd0;
     reg         mon_r = 1'b0, d4080_r = 1'b0, caps_r = 1'b0, boot_r = 1'b0, vdc_r = 1'b1, ack_r = 1'b0, joy_r = 1'b0;
+    reg         sm_r = 1'b0, cm_r = 1'b1;                    // T308: SID model (1 = 8580), CIA model (1 = 8521)
+    reg  [2:0]  s2_r = 3'd7;                                 // dual, pan, auto mono
+    reg  [8:0]  f1b_r = 9'd245, f2b_r = 9'd245;
+    reg  [10:0] f1o_r = 11'h4F4, f2o_r = 11'h4F4;            // -780
     reg  [23:0] xk_r = 24'd0;
     reg  [2:0]  xs_r = 3'd0;
     reg  [31:0] base_r = 32'h01D00000, stride_r = 32'h00100000;
@@ -177,6 +193,7 @@ module c128_regs (
     assign joy_swap = joy_r;
     assign vdc_en = vdc_r;
     assign x_usb = xk_r;
+    assign sid_cfg = {f2o_r, f2b_r, f1o_r, f1b_r, s2_r[2], s2_r[1], s2_r[0], sm_r, cm_r};
     assign fb_base = base_r;
     assign fb_stride = stride_r;
     assign ack = ack_r;
@@ -250,6 +267,17 @@ module c128_regs (
                 R_VIDEO_VDC_CTRL: vdc_r <= wdata[0];
                 R_VDC_RB_PK_ADDR: pk_a[7:0] <= wdata;
                 R_VDC_RB_PK_ADDR + 12'd1: pk_a[15:8] <= wdata;
+                R_SID_MODEL: sm_r <= wdata[0];
+                R_SID_CIA: cm_r <= wdata[0];
+                R_SID_SID2: s2_r <= wdata[2:0];
+                R_SID_F1_BASE: f1b_r[7:0] <= wdata;
+                R_SID_F1_BASE + 12'd1: f1b_r[8] <= wdata[0];
+                R_SID_F1_OFFSET: f1o_r[7:0] <= wdata;
+                R_SID_F1_OFFSET + 12'd1: f1o_r[10:8] <= wdata[2:0];
+                R_SID_F2_BASE: f2b_r[7:0] <= wdata;
+                R_SID_F2_BASE + 12'd1: f2b_r[8] <= wdata[0];
+                R_SID_F2_OFFSET: f2o_r[7:0] <= wdata;
+                R_SID_F2_OFFSET + 12'd1: f2o_r[10:8] <= wdata[2:0];
                 R_CHR_ADDR: ca[7:0] <= wdata;
                 R_CHR_ADDR + 12'd1: ca[12:8] <= wdata[4:0];
                 R_CHR_DATA: begin cw_we <= 1'b1; cw_d <= wdata; end
@@ -320,6 +348,17 @@ module c128_regs (
                 R_CHR_ADDR: q <= ca[7:0];
                 R_CHR_ADDR + 12'd1: q <= {3'd0, ca[12:8]};
                 R_CHR_DATA: q <= chr_q;
+                R_SID_MODEL: q <= {7'd0, sm_r};
+                R_SID_CIA: q <= {7'd0, cm_r};
+                R_SID_SID2: q <= {5'd0, s2_r};
+                R_SID_F1_BASE: q <= f1b_r[7:0];
+                R_SID_F1_BASE + 12'd1: q <= {7'd0, f1b_r[8]};
+                R_SID_F1_OFFSET: q <= f1o_r[7:0];
+                R_SID_F1_OFFSET + 12'd1: q <= {{5{f1o_r[10]}}, f1o_r[10:8]};
+                R_SID_F2_BASE: q <= f2b_r[7:0];
+                R_SID_F2_BASE + 12'd1: q <= {7'd0, f2b_r[8]};
+                R_SID_F2_OFFSET: q <= f2o_r[7:0];
+                R_SID_F2_OFFSET + 12'd1: q <= {{5{f2o_r[10]}}, f2o_r[10:8]};
                 R_VDC_RB_PK_ADDR: q <= pk_a[7:0];
                 R_VDC_RB_PK_ADDR + 12'd1: q <= pk_a[15:8];
                 R_VDC_RB_PK_STAT: q <= {7'd0, vq_tmo};

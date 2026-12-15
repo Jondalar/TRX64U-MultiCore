@@ -11,6 +11,7 @@
 #include "ctx.h"
 #include "boot.h"
 #include "c128_regs.h"
+#include "c128_sid_ranges.h"
 #include "c128_keys.h"
 #include "c128_prg.h"
 #include "cbm1541.h"
@@ -124,7 +125,27 @@ static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" 
 // takes {b5 != b0, b0} as the mode: PAL 63 cycles 0, NTSC 65 cycles 1, PAL-60 65 cycles 2, NTSC-50 63 cycles 3.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[15 + CBM1541_NSETTINGS] = {
+// T308 (D4, D5): the reDIP block's rows with trx64u's names and values (TRX64-Ultimate software/trx64u/base/menu.toml: the list `filters` without 8580; resid8_filter.h: the pairs). The curve acts on a 6581 only.
+#define KEY_SID_MODEL "SID model"
+#define KEY_SID2      "SID 2"
+#define KEY_CIA       "CIA model"
+static const char *const sid_model_names[] = { "6581", "8580" };
+static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Both centre" };
+static const uint8_t sid2_bits[4]          = { 0x0, 0x3, 0x7, 0x1 };       // D5: dual b0, pan b1, auto mono b2 = 0/-/-, 1/1/0, 1/1/1, 1/0/0
+static const char *const cia_names[]       = { "6526", "8521" };
+static const char *const filter_names[]    = { "Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom" };
+#define FILTER_CUSTOM 6
+static const int16_t filter_base[FILTER_CUSTOM]   = { 245, 245, 280, 250, 260, 200 };
+static const int16_t filter_offset[FILTER_CUSTOM] = { -780, -780, -405, 0, 400, 760 };
+#define SID_BASE_DEF   245                 // the rows' default: the register's reset value (Chip model)
+#define SID_OFFSET_DEF (-780)
+#define SID_OFFSET_MIN (-1024)
+#define SID_FILTER_ROWS(n) \
+    { "SID " #n " Filter Curve", filter_names, 7, 0, WHEN_LIVE, "c128.set_curve" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " filter curve" }, \
+    { "SID " #n " 6581 Base", sid_base_names, 512, SID_BASE_DEF, WHEN_LIVE, "c128.set_base" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " 6581 base" }, \
+    { "SID " #n " 6581 Offset", sid_offset_names, 2048, SID_OFFSET_DEF - SID_OFFSET_MIN, WHEN_LIVE, "c128.set_offset" #n, 0, SID_OFFSET_MIN, "audio", 0, 0, "reDIP:SID " #n " 6581 offset" },
+
+static const Setting settings[26 + CBM1541_NSETTINGS] = {
     { KEY_D4080, d4080_names, 2, 0, WHEN_RESET, "c128.set_d4080", 0, 0, 0, 0, 0, "40/80 DISPLAY" },
     { KEY_MON,   mon_names,   2, 0, WHEN_LIVE, "c128.set_monitor", 0 },
     { KEY_AUTO,  onoff_names, 2, 1, WHEN_LIVE, "c128.set_auto", 0 },
@@ -140,6 +161,11 @@ static const Setting settings[15 + CBM1541_NSETTINGS] = {
     { KEY_JF_1541, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1541", 0, 0, 0, 3, 0, 0, 0, "c128.jf1541_note" },
     { KEY_JF_1571, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1571", 0, 0, 0, 3 },
     { KEY_JF_1581, kit_none, 1, 0, WHEN_RESET, "c128.use_jiffy_1581", 0, 0, 0, 3 },
+    { KEY_SID_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c128.set_sid_model", 0, 0, "audio", 0, 0, "reDIP:SID model" },
+    { KEY_SID2, sid2_names, 4, 2, WHEN_LIVE, "c128.set_sid2", 0, 0, "audio", 0, 0, "reDIP:SID 2" },
+    SID_FILTER_ROWS(1)
+    SID_FILTER_ROWS(2)
+    { KEY_CIA, cia_names, 2, 1, WHEN_LIVE, "c128.set_cia", 0 },
     CBM1541_SETTINGS,
 };
 
@@ -439,6 +465,56 @@ static int op_set_joy(CoreCtx *c, const OpArgs &a, OpOut &)
     c->io->wr(C128_JOY, (uint8_t)(a.i(0) ? 1 : 0));
     return OPE_OK;
 }
+
+// T308: the reDIP block's SID and CIA settings (page E, block sid), live; a cold start leaves them, so the application writes them at its start from the rows (settings are applied then).
+static int op_set_sid_model(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    c->io->wr(C128_SID_MODEL, (uint8_t)(a.i(0) ? 1 : 0));
+    return OPE_OK;
+}
+static int op_set_sid2(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    c->io->wr(C128_SID_SID2, sid2_bits[a.i(0) & 3]);
+    return OPE_OK;
+}
+static int op_set_cia(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    c->io->wr(C128_SID_CIA, (uint8_t)(a.i(0) ? 1 : 0));
+    return OPE_OK;
+}
+// The filter curve of SID n (1 or 2): the base and offset of the choice (a preset's pair, or the two rows' values under 6581 Custom) go to the register as two 16 bit values.
+// A row's operation gets its own new value; the others are read from the settings (their stored value; the default while a store is missing).
+static int sid_row(CoreCtx *c, const char *key, int def)
+{
+    int i = c->settings ? c->settings->find(key) : -1;
+    return i < 0 ? def : c->settings->value(i);
+}
+static void sid_curve(CoreCtx *c, int n, int curve, int base, int off)
+{
+    if (curve < 0 || curve > FILTER_CUSTOM) curve = 0;
+    if (curve < FILTER_CUSTOM) {
+        base = filter_base[curve];
+        off = filter_offset[curve];
+    }
+    uint32_t rb = n == 1 ? C128_SID_F1_BASE : C128_SID_F2_BASE, ro = n == 1 ? C128_SID_F1_OFFSET : C128_SID_F2_OFFSET;
+    c->io->wr(rb, (uint8_t)(base & 0xFF));
+    c->io->wr(rb + 1, (uint8_t)((base >> 8) & 0x01));
+    c->io->wr(ro, (uint8_t)(off & 0xFF));
+    c->io->wr(ro + 1, (uint8_t)((off >> 8) & 0x07));
+}
+static int sid_rows_curve(CoreCtx *c, int n) { return sid_row(c, n == 1 ? "SID 1 Filter Curve" : "SID 2 Filter Curve", 0); }
+static int sid_rows_base(CoreCtx *c, int n)  { return sid_row(c, n == 1 ? "SID 1 6581 Base" : "SID 2 6581 Base", SID_BASE_DEF - 0); }
+static int sid_rows_off(CoreCtx *c, int n)   { return sid_row(c, n == 1 ? "SID 1 6581 Offset" : "SID 2 6581 Offset", SID_OFFSET_DEF - SID_OFFSET_MIN) + SID_OFFSET_MIN; }
+static int op_set_curve1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, a.i(0), sid_rows_base(c, 1), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_curve2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, a.i(0), sid_rows_base(c, 2), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_base1(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 1, sid_rows_curve(c, 1), a.i(0), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_base2(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 2, sid_rows_curve(c, 2), a.i(0), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_offset1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, sid_rows_curve(c, 1), sid_rows_base(c, 1), a.i(0)); return OPE_OK; }
+static int op_set_offset2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, sid_rows_curve(c, 2), sid_rows_base(c, 2), a.i(0)); return OPE_OK; }
+static const ArgSpec sid2_arg[]    = { ARG_INT("value", 0, 3) };
+static const ArgSpec curve_arg[]   = { ARG_INT("value", 0, 6) };
+static const ArgSpec base_arg[]    = { ARG_INT("value", 0, 511) };
+static const ArgSpec offset_arg[]  = { ARG_INT("value", -1024, 1023) };
 
 // The host's PLL and scan registers follow the mode (the call a change of the Picture makes), then the format byte tells the host's mode controller, which
 // halts the machine, reprograms the system clock and restarts the VIC in the new timing (host/mode_ctl.v, T40).
@@ -1356,6 +1432,15 @@ static void c128_register(OpRegistry &r)
     r.add_op("c128.set_d4080", mon_arg, 1, op_set_d4080);
     r.add_op("c128.set_joy", mon_arg, 1, op_set_joy);
     r.add_op("c128.set_dset", mon_arg, 1, op_set_dset);
+    r.add_op("c128.set_sid_model", mon_arg, 1, op_set_sid_model);
+    r.add_op("c128.set_sid2", sid2_arg, 1, op_set_sid2);
+    r.add_op("c128.set_cia", mon_arg, 1, op_set_cia);
+    r.add_op("c128.set_curve1", curve_arg, 1, op_set_curve1);
+    r.add_op("c128.set_curve2", curve_arg, 1, op_set_curve2);
+    r.add_op("c128.set_base1", base_arg, 1, op_set_base1);
+    r.add_op("c128.set_base2", base_arg, 1, op_set_base2);
+    r.add_op("c128.set_offset1", offset_arg, 1, op_set_offset1);
+    r.add_op("c128.set_offset2", offset_arg, 1, op_set_offset2);
     r.add_op("c128.set_sysmode", sysmode_arg, 1, op_set_sysmode);
     r.add_op("c128.service", 0, 0, op_service);
     r.add_op("c128.type_script", text_arg, 1, op_type);
@@ -1446,7 +1531,7 @@ const CoreDesc c128_desc = {
     "C128 Settings",
     1,
     roms, 11,
-    settings, 15 + CBM1541_NSETTINGS,
+    settings, 26 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS + C128_1571_NTASKS,
     filetypes, 9,
     media, 1,
