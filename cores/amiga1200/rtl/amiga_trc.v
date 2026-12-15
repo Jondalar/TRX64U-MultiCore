@@ -4,7 +4,7 @@
 // What the machine and the application do around the hard disk, as records of 72 bits in one ring (1024 deep, block RAM, sys_clk -> cpu_clk):
 //   [71:66] type   [65:34] time in microseconds (the counter below)   [33:0] payload
 // The sources never stall the machine: each has a one-deep holding register, a fixed-priority arbiter pushes one record per sys_clk into the ring,
-// and an event whose holding register is still full (the ring is full) is counted in `lost` (in every heartbeat record).
+// and an event whose holding register is still full (the ring is full) is counted in `lost` (in every heartbeat record; the application clears it, see 2005).
 //   1 ACC   a Gayle access other than the data register, at its end: {rw (1 = read), gayle ($DExxxx; 0 = $DAxxxx), addr[15:1], data 16}
 //   2 REP   the last ACC came again n times (identical address, direction and data): {n}; sent before a different access, every 100 ms and
 //           at a change of the machine vector
@@ -21,7 +21,8 @@
 //  32+c APP an event of the application (code c 0-31, argument 32 bit): its time is the gateware's, so both share one order and one clock
 //
 // Register page 2 of the core window (cpu_clk; amiga_regs acknowledges every page and reads 0 outside page 0, amiga_core muxes rdata):
-//   2000-2003 ID "T232" (R)   2004 STATUS (R) b0 a record is there, b1 records were lost
+//   2000-2003 ID "T232" (R)   2004 STATUS (R) b0 a record is there, b1 records were lost since the last clear
+//   2005 LOST_CLEAR (W, any value): clears `lost` (the application does it after it read the flag for a file and at each machine reset)
 //   2010-2018 the oldest record (R), byte 0 = bits 71:64 .. byte 8 = bits 7:0; byte 0 reads 0 when the ring is empty (no type is 0);
 //             the read of 2018 takes the record out of the ring
 //   2020-2023 the microsecond counter (R): the read of 2020 latches all 32 bits
@@ -156,6 +157,8 @@ module amiga_trc #(
     reg  [15:0] frames = 16'd0;
     reg  [4:0]  f25 = 5'd0;
     reg  [15:0] lost = 16'd0;
+    reg         lclr_tgl = 1'b0;           // cpu_clk: a write to 2005 toggles it
+    (* ASYNC_REG = "TRUE" *) reg [2:0] lclr_s = 3'b000;
     reg  [31:0] fetch = 32'd0;
     wire [22:0] ck_next = {ds_ck[21:0], ds_ck[22]} + {7'd0, a_dat};
     wire        tick = (t100 == TICK_100MS - 1);
@@ -205,6 +208,8 @@ module amiga_trc #(
         if (a_rd) ha <= a_q;
         hv <= (hv & ~pick) | (e & free) | ({N{a_rd}} & (1 << H_APP));
         if (|(e & ~free) && lost != 16'hFFFF) lost <= lost + 16'd1;
+        lclr_s <= {lclr_s[1:0], lclr_tgl};
+        if (lclr_s[2] != lclr_s[1]) lost <= (|(e & ~free)) ? 16'd1 : 16'd0;     // the application clears what was lost (after a file, at a reset)
 
         // Gayle
         if (ce28) begin
@@ -287,6 +292,7 @@ module amiga_trc #(
         end
         rdata <= q1;
         if (we && p2) case (off)
+            12'h005: lclr_tgl <= ~lclr_tgl;
             12'h030: ev_arg[7:0] <= wdata;
             12'h031: ev_arg[15:8] <= wdata;
             12'h032: ev_arg[23:16] <= wdata;

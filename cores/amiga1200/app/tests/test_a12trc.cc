@@ -19,6 +19,7 @@ struct PageIo : AmigaIo {
     std::deque<Rec> ring;
     uint8_t arg[4] = { 0, 0, 0, 0 };
     uint32_t latched = 0;
+    bool lost = false;                         // the ring's lost flag: set by the test, cleared by the write to 2005
     uint64_t post_us = 0;
     // 72 bits: type [71:66], time in microseconds [65:34], payload [33:0], byte 0 = bits 71:64
     void push(uint32_t ty, uint64_t pl)
@@ -51,7 +52,7 @@ struct PageIo : AmigaIo {
                 return (uint8_t)"T232"[reg - 0x2000];
             }
             if (reg == 0x2004) {
-                return ring.empty() ? 0 : 1;
+                return (uint8_t)((ring.empty() ? 0 : 1) | (lost ? 2 : 0));
             }
             if (reg >= 0x2010 && reg <= 0x2018) {
                 uint8_t v = ring.empty() ? 0 : ring.front().b[reg - 0x2010];
@@ -73,7 +74,9 @@ struct PageIo : AmigaIo {
     void wr(uint32_t reg, uint8_t v)
     {
         if (reg >= 0x2000 && reg < 0x3000) {
-            if (reg >= 0x2030 && reg <= 0x2033) {
+            if (reg == 0x2005) {
+                lost = false;
+            } else if (reg >= 0x2030 && reg <= 0x2033) {
                 arg[reg - 0x2030] = v;
             } else if (reg == 0x2034) {
                 push(32 + (v & 31), (uint32_t)arg[0] | (uint32_t)arg[1] << 8 | (uint32_t)arg[2] << 16 | (uint32_t)arg[3] << 24);
@@ -361,9 +364,11 @@ int main()
         io.push(10, (uint64_t)(i & 0xFFFF) << 16);                       // HEART
         if (i % 1000 == 999) poll(&r.c);
     }
+    io.lost = true;                                                      // an overflow of the gateware ring: the next file says so, once
     CHECK_EQ(ops_call(&r.c, "amiga.trace_save", 0, 0, &res), 0);
+    CHECK(!io.lost);
     TrcFile f3 = parse(fs.files["/usb0/hd/a1200trc-003.trc"]);
-    CHECK(f3.ok && f3.reason == 3);
+    CHECK(f3.ok && f3.reason == 3 && f3.flags == 1);
     CHECK_EQ(f3.nrec, 65536);
     CHECK_EQ(f3.nfirst, 16384);
     CHECK(f3.recs.size() == 65536 && f3.recs[0].ty == 7);
@@ -376,10 +381,12 @@ int main()
 
     // ---- S4: R4: a reset in a boot that has a file writes nothing; the next reset after a boot of 2 s without one writes that boot
     io.advance(1000);
+    io.lost = true;                                                      // an overflow before the reset: not the next boot's
     io.push(7, 1u << 3);                                                 // keyboard reset
     io.advance(1000);
     io.push(7, 0);
     poll(&r.c);
+    CHECK(!io.lost);
     CHECK(!fs.files.count("/usb0/hd/a1200trc-004.trc"));
     for (int i = 0; i < 25; i++) { io.advance(100000); poll(&r.c); }
     io.push(1, (uint64_t)1 << 33 | (uint64_t)(0x1C >> 1) << 16 | 0x50);
@@ -389,7 +396,7 @@ int main()
     CHECK(fs.files.count("/usb0/hd/a1200trc-004.trc"));
     std::vector<uint8_t> d4 = fs.files["/usb0/hd/a1200trc-004.trc"];
     TrcFile f4 = parse(d4);
-    CHECK(f4.ok && f4.reason == 4 && f4.nrec == f4.nfirst && f4.nrec > 2);
+    CHECK(f4.ok && f4.reason == 4 && f4.nrec == f4.nfirst && f4.nrec > 2 && f4.flags == 0);
     CHECK(!f4.recs.empty() && f4.recs[0].ty == 7 && f4.recs[0].pl == (1u << 3));   // the boot from the keyboard reset
     CHECK(!f4.recs.empty() && f4.recs.back().ty != 7);                   // the sys_rst record starts the next boot
     out = decode(d4, "", &rc);

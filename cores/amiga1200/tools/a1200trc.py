@@ -8,7 +8,7 @@ hypothesis of #232's hard disk boot hang:
   H3  Kickstart probes Gayle before the hard disk is announced to the Minimig
 
 File (little endian): header 32 bytes: "A12TRC" 0x01 0x00, header size, records, reason (0 bench, 1 a POST without DONE for 5 s, 2 no IDE
-access after a reset, 3 the task "Save IDE trace", 4 a reset), the microsecond counter at the write, flags (b0 the ring lost records), records
+access after a reset, 3 the task "Save IDE trace", 4 a reset), the microsecond counter at the write, flags (b0 the ring lost records since the previous file or the last reset), records
 of the kept first part; then 16 bytes per record: the 9 bytes of page 2's 2010-2018 (bits 71:0, byte 0 = 71:64), 3 zero bytes, the record's
 sequence number (u32); then text (the app's diagnostic log) to the end.
 

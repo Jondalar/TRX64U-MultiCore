@@ -691,6 +691,24 @@ module tb_sdc;
         check(trc_find(0, trc_n, 6'd41) >= 0, "trace: the app's link map event");
         $display("trace: %0d records", trc_n);
         trc_dump;
+        // the lost flag says what was lost for the file being written: an overflow (the ring is not drained while 1100 MACH changes come), the flag
+        // read for "file 1" and cleared (2005), the ring drained; a clean stretch; "file 2" reads no loss
+        begin : t4_lost
+            integer b;
+            for (b = 0; b < 1100; b = b + 1) begin m_pause = ~m_pause; #200; end
+            m_pause = 0; #2000;
+            cw_rd(17'h2004, st);
+            check(st[1], "t4: the ring overflowed: lost flag set (file 1)");
+            cw_wr(17'h2005, 8'd1);
+            trc_drain; #5000;
+            cw_rd(17'h2004, st);
+            check(!st[1], "t4: after the clear and a drain the flag is down");
+            for (b = 0; b < 20; b = b + 1) begin m_pause = ~m_pause; #200; end
+            m_pause = 0; #2000;
+            trc_drain; #5000;
+            cw_rd(17'h2004, st);
+            check(!st[1], "t4: a clean stretch: the next file (file 2) reports no loss");
+        end
         #5000;
         $display("PASS tb_sdc errors=%0d", errors);
         $finish;

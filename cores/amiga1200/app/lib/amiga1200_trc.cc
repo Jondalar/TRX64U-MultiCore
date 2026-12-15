@@ -1,7 +1,7 @@
 // T317 P1 (#232): the application's side of the Amiga 1200 measurement core's IDE trace (debug build only; the branch is never merged as is).
 //
 // The gateware (cores/amiga1200/rtl/amiga_trc.v) keeps a ring of 72-bit records on register page 2: 2000-2003 "T232", 2004 status (b0 a record is there,
-// b1 records were lost), 2010-2018 the oldest record (byte 0 = bits 71:64, 0 = empty; the read of 2018 takes it), 2020-2023 the microsecond counter (the
+// b1 records were lost since the last clear), 2005 (write) clears that, 2010-2018 the oldest record (byte 0 = bits 71:64, 0 = empty; the read of 2018 takes it), 2020-2023 the microsecond counter (the
 // read of 2020 latches), 2030-2033 an event's argument and 2034 its code (the write of the code queues the event, the gateware stamps it as record 32 + code).
 // This file drains the ring into a heap buffer, adds the application's events and writes the buffer as a1200trc-NNN.trc, the file
 // cores/amiga1200/tools/a1200trc.py reads. Without page 2 (every release bitstream) nothing is installed.
@@ -31,7 +31,7 @@ void fm_fs_set_fastseek(const FastSeekApi *api) __attribute__((weak));
 #endif
 int diag_log_tail(char *out, int max) __attribute__((weak));   // the console's tail (diag.cc)
 
-enum { TRC_ID = 0x2000, TRC_STATUS = 0x2004, TRC_REC = 0x2010, TRC_US = 0x2020, TRC_ARG = 0x2030, TRC_CODE = 0x2034 };
+enum { TRC_ID = 0x2000, TRC_STATUS = 0x2004, TRC_LCLR = 0x2005, TRC_REC = 0x2010, TRC_US = 0x2020, TRC_ARG = 0x2030, TRC_CODE = 0x2034 };
 enum { EV_SVC = 1, EV_LBA, EV_STAGED_BE, EV_STAGED_LE, EV_DONE_WR, EV_MOUNT_BEGIN, EV_MOUNT_END, EV_CTRL, EV_LINKMAP, EV_SLOW, EV_ALIVE, EV_FILE, EV_START };
 enum { R1_POST = 1, R2_QUIET = 2, R3_TASK = 3, R4_RESET = 4 };
 enum { TY_ACC = 1, TY_DSUM = 3, TY_POST = 5, TY_DONE = 6, TY_MACH = 7 };
@@ -288,6 +288,7 @@ static bool write_in(const char *dir, int reason, char *path, int pathlen)
     put32(h + 16, (uint32_t)reason);
     put32(h + 20, us_now());
     put32(h + 24, (t.hw->rd(TRC_STATUS) & 2) ? 1 : 0);
+    t.hw->wr(TRC_LCLR, 1);                         // the next file says only what was lost after this one's flag was read
     put32(h + 28, t.nfirst);
     if (!fs->save(path, h, HDR + t.nfirst * 16)) {
         return false;
@@ -354,6 +355,7 @@ static void boot_restart(uint32_t at)
 {
     Trc &t = *g_trc;
     t.nfirst = t.chead = t.cn = 0;
+    t.hw->wr(TRC_LCLR, 1);                         // a new boot's records: an old overflow is not theirs
     t.boot_act = t.gayle_act = at;
     t.boot_filed = t.r2_filed = false;
 }
