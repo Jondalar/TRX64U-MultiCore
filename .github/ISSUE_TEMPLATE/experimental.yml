@@ -43,6 +43,7 @@ body:
         - coleco - ColecoVision
         - cpc - Amstrad CPC 464 / 664 / 6128
         - defender - Defender (arcade)
+        - microbee - Microbee
         - neogeo - SNK Neo Geo
         - nes - Nintendo Entertainment System
         - pet - Commodore PET

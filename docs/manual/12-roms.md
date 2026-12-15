@@ -66,6 +66,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | C64 with SuperCPU (11.20) | `cores/c64scpu/roms/` | `scpu64.rom` (also VICE's `scpu64`) 131,072 (or 65,536, 262,144); `basic-901226-01.bin`, `kernal-901227-03.bin` 8,192 each; `chargen-901225-01.bin` 4,096; the drives: `1541.rom` (also `dos1541ii-251968-03.bin`), `1581.rom` 32,768 (also `dos1581-318045-02.bin`); JiffyDOS 1541 and 1581 ROMs | The SuperCPU ROM and the three C64 ROMs; the rest is optional |
 | Showcase demos, Port Diagnostics | - | none | Nothing |
 | Amstrad CPC | `cores/cpc/roms/` | `os464.rom`, `basic464.rom`; `os664.rom`, `basic664.rom`, `amsdos.rom`; `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 each) | The files of one model |
+| Microbee (11.24) | `cores/microbee/roms/` | `boot0.rom` 36,864 (`bn54.rom`, `character_4k.rom`, `basic_5.22e.rom`, `bn56.rom` joined, as the MiSTer core's); `boot1.rom` 8,192 (WordBee), `boot2.rom` 4,096 (Telcom); `al2.bin` 2,048 (BeeTalker speech ROM; also `sp0256_1.bin`, `sp0256-al2.bin`) | `boot0.rom`; the others for the 32K IC's programs and the BeeTalker |
 
 ## 12.3 Legal sources
 

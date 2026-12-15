@@ -1,0 +1,35 @@
+Microbee core (cores/microbee): the core as a whole is GPL-3.0-or-later. Its parts, where they came from and under which licence:
+
+rtl/ - the machine: the "MicroBee for MEGA65" port by Mikey351AU (https://github.com/Mikey351AU; not published yet;
+  its CORE/MicroBee_MiSTer/rtl, GPL v3), itself a port of the MicroBee MiSTer core by
+  Diego Viso (https://github.com/diegov-au/MicroBee_MiSTer, GPL v2 or later; COPYING here is the GPL v2 text that core ships).
+  - microbee_core.v, microbee_mem.v, microbee_kbd.v, microbee_video.v, microbee_tape.v, microbee_models.v, mc6545.v, z80pio.v: from that port.
+    Changes for this project are marked TREX or sit inside `ifdef MBEE_TRX:
+      - the clock enables come from one dot enable (13.5 MHz on average) instead of a 54 MHz clk_sys divider;
+      - the DRAM is outside the core (dram_* ports; trx/mbee_dram.v keeps it in the DDR2 behind a cache), Cold Boot is done there;
+      - z80pio.v: the port A input from outside, its ARDY strobes and an ASTB input (the parallel port devices below);
+      - microbee_core.v: the parallel port devices (Microbee joystick, BeeThoven, the BeeTalker's hand-off), the SN76489 socket, their sound.
+  - wd1793.sv: from MiSTer-devel/Specialist_MiSTer (Viacheslav Slavinsky, Sorgelig; GPL v2 or later, see its header), as the port has it.
+  - tv80/: the TV80 Z80 by Guy Hutchison, under its own licence (tv80/LICENSE, MIT-style); tv80n.v and tv80s.v come with the set, not built.
+  - Written for this project:
+      - mb_beethoven.v: the BeeThoven card (an AY-3-8910 on the PIO), its behaviour after ubee512's src/beethoven.c (GPL v2 or later);
+      - ay8910.v: the AY-3-8910, written from, and checked in simulation against, rtl/ay_model.v of
+        https://github.com/lvd2/ay-3-8910_reverse_engineered (deathsoft & lvd, GPL-3.0, commit cf8d14d), a model made from the chip's die photos;
+      - mb_sn76489.v: the SN76489AN in the Premium board's empty socket, its behaviour after ubee512's src/sn76489an_core.c (GPL v2 or later).
+
+trx/ and layer2_microbee.v - the glue to the TRX64 host, written for this project, except:
+  - mbee_modem.v: a port of the core side and the FIFOs of the MEGA65 port's CORE/vhdl/modem.vhd (GPL v3);
+  - mbee_mouse.v: the serial side of the MEGA65 port's mb_mouse.v (GPL v3);
+  - mbee_afifo.v: a renamed copy of cores/amiga/rtl/trx/trx_afifo.v; the audio hand-over is cores/zx/shared/zxcpc_audio.v, read from there.
+
+app/lib - the core's application, written for this project, except:
+  - sp0256.cc / sp0256.h: the SP0256-AL2 speech processor of the BeeTalker, ubee512's src/sp0256.c (Copyright (C) 2007-2016 uBee; the SP0256
+    emulation (C) 1998-2000 Joseph Zbiciak and (C) 2009-2010 Kalvis Duckmanton; GPL v2 or later), adapted as its header says;
+  - hk_defaults.h: the copy every core holds of coreapp/cores/hk_defaults.h.
+
+mono/host/ - the host files of the large core's build: a copy of cores/cpc/mono/host (mono/host/FROM).
+
+No ROM is part of this core. The Microbee ROMs (boot0.rom; optional boot1.rom, boot2.rom) and the BeeTalker's SP0256-AL2 ROM (al2.bin)
+come from the user's own storage; app/desc.toml names them.
+
+Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.

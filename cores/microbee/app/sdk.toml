@@ -1,0 +1,27 @@
+# TOML B of the Microbee's app: what its own app is linked from (tools/sdk_core_app.sh, from the SDK package alone).
+[app]
+name = "microbee"
+# the packers put desc.toml into the .cor as record 6 and the app takes the core's data from it
+desc_record = true
+# the symbol of the core's descriptor (the library microbee below defines it)
+desc = "mbee_desc"
+# TOML A: the core's own (gateware.toml) and the blocks of the host's TOML A that the shared drivers (hw.cc) name (as the CPC's)
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+
+# The core's own code: its descriptor and hooks (init, release, the ROM puts, the settings). Files in cores/microbee/app/lib.
+[[library]]
+name = "microbee"
+sources = ["mbee.cc", "mbee_disk.cc", "mbee_modem.cc", "mbee_talker.cc", "sp0256.cc"]
+headers = ["mbee_regs.h", "mbee_disk.h", "mbee_modem.h", "mbee_talker.h", "sp0256.h", "hk_defaults.h"]
+# mouse: mbee.cc declares the mouse sink (the MouseSinkSpec of the descriptor, caps "mouse")
+needs = ["mouse"]
+
+# The USB mouse (the descriptor's mouse spec, caps "mouse"): the same sources as the shared app's library
+[[library]]
+name = "mouse"
+sources = ["mousesink.cc", "mouse_exports.cc", "mouse_board.cc"]
+headers = ["mousesink.h", "mouse_api.h"]
+exports = [{ name = "mouse", major = 1, table = "mouse_table" }]
+init = "mouse_lib_init"

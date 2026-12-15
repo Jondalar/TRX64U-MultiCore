@@ -1,0 +1,15 @@
+# The Microbee core: the "Microbee core MEGA65 port" (MicroBee_MiSTer derived, cores/microbee/rtl, licences rtl/NOTICE) as a LARGE core: the machine with
+# its ROMs, video RAM and two FDCs, plus the host, need more block RAM than the partition has, and the DRAM (up to 512 KB) is in the DDR2 behind a cache.
+# Build: cores/microbee/mono/build_mono.tcl (Vivado's working directory host/).
+id           = "microbee"
+name         = "Microbee"
+version      = "0.4.3"
+contract     = 2
+app          = "blueprint"     # the core's own app, linked from cores/microbee/app/sdk.toml
+order        = 25              # provisional: after Defender (24); the boot menu position is the maintainers' to decide
+delivery     = "cfw"
+mono_env     = ["TRX_FEATURES=jtag"]
+experimental = true
+sources      = ["cores/microbee", "cores/zx/shared/zxcpc_audio.v"]   # the audio hand-over is the ZX / CPC cores' shared module, read, not copied
+layer2_extra = ["av_v60"]      # the standard of the A/V port's scan-out of the frame buffer (mono/host/hdmi_out.v): 50 Hz
+roms         = ["microbee boot0"]

@@ -1,0 +1,586 @@
+# TOML A of the Microbee core: the gateware's registers as capabilities, from cores/microbee/trx/mbee_regs.v (the register block of the core). The host decodes
+# 0x101A0000-0x101AFFFF to the core window (cw_* of layer2_microbee.v), so the app's register offset is the address minus 0x101A0000.
+# Not described: page 6 (0x101A6000-0x101A6FFF) is forwarded to the host's pixel layer. Everything else in the window reads 0.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "MBEE"
+block = "ident"
+
+# 000-00B: the ID "MBEE" (byte 0 first), the caps bytes, the layer-2 contract, the build word
+[[block]]
+name = "ident"
+module = "mbee_regs"
+owner = "base"
+address = 0x101A0000
+size = 0xC
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "contract"
+  offset = 0x6
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 010 IRQ_EN, 014 IRQ_CAUSE (write 1 clears): b7 page flip done, b6 video frame start, b5 a Microbee frame is complete
+[[block]]
+name = "irq"
+module = "mbee_regs"
+owner = "base"
+address = 0x101A0010
+size = 0x5
+  [[block.property]]
+  name = "irq_en"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "irq_cause"
+  offset = 0x4
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "frame"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "vsync"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "flip"
+    shift = 7
+    bits = 1
+
+# 020-027: the host's DDR2 calibration
+[[block]]
+name = "ddr_cal"
+module = "mbee_regs"
+owner = "base"
+address = 0x101A0020
+size = 0x8
+  [[block.property]]
+  name = "ddr_cal0"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ddr_cal1"
+  offset = 0x4
+  width = 32
+  dir = "r"
+
+# 030-038: frame_clks (sys_clk per Microbee frame), the frame buffer (640 x 540), 3 buffers
+[[block]]
+name = "geom"
+module = "mbee_regs"
+owner = "base"
+address = 0x101A0030
+size = 0x9
+  [[block.property]]
+  name = "frame_clks"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "src_w"
+  offset = 0x4
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "src_h"
+  offset = 0x6
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "bufs"
+  offset = 0x8
+  width = 8
+  dir = "r"
+
+# 0A0-0AF: the machine. ctrl b0 reset hold, b1 halt (Freeze); model b2:0 0 CIAB Standard, 1 CIAB Premium, 2 32K IC, 3 Premium 128K, b3 ROM BASIC, b4 512K (a change resets);
+# display b1:0 0 colour, 1 amber, 2 green, 3 white, b2 tape sound; kbd b0 symbolic, b1 joysticks as cursor keys, b2 mouse, b3 modem, b4 Microbee joystick, b5 BeeThoven, b6 BeeTalker; status b0 in reset, b1 held, b2 DRAM clearing, b5:3 model;
+# cold: any write = Cold Boot; frames, cpuaddr, pc: samples
+[[block]]
+name = "machine"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A00A0
+size = 0x10
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "halt"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "model"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "model"
+    shift = 0
+    bits = 3
+    [[block.property.field]]
+    name = "basic"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "ram512"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "display"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "colour"
+    shift = 0
+    bits = 2
+    [[block.property.field]]
+    name = "tape_sound"
+    shift = 2
+    bits = 1
+  [[block.property]]
+  name = "kbd"
+  offset = 0x3
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "symbolic"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "joy_keys"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "joy_port"
+    shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "beethoven"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "beetalker"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "sn76489"
+    shift = 7
+    bits = 1
+  [[block.property]]
+  name = "status"
+  offset = 0x4
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "in_reset"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "held"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "clearing"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "model"
+    shift = 3
+    bits = 3
+  [[block.property]]
+  name = "cold"
+  offset = 0x5
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "frames"
+  offset = 0x8
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cpuaddr"
+  offset = 0xC
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "pc"
+  offset = 0xE
+  width = 16
+  dir = "r"
+
+# 0B0-0BF: counters of the DRAM cache and the dot enable, and the measured picture (dots of a line, lines of a frame)
+[[block]]
+name = "stats"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A00B0
+size = 0x10
+  [[block.property]]
+  name = "dram_miss"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "dram_writes"
+  offset = 0x4
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "debt_max"
+  offset = 0x8
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "dots_lost"
+  offset = 0xA
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "meas_w"
+  offset = 0xC
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "meas_h"
+  offset = 0xE
+  width = 16
+  dir = "r"
+
+# 0C0-0CB: the frame buffers (reset values of mbee_regs.v: the REU block, three buffers 1 MB apart)
+[[block]]
+name = "video"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A00C0
+size = 0xC
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01D00000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000
+
+# 0D4: the 16 KB bank of the ROM aperture: 0-2 boot0.rom, 4 boot1.rom, 5 boot2.rom (mbee_win.v)
+[[block]]
+name = "win"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A00D4
+size = 0x1
+  [[block.property]]
+  name = "win_page"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+
+# 160-167: the app's keys, a 64 bit Microbee matrix OR-ed into the keyboard
+[[block]]
+name = "inject"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A0160
+size = 0x8
+  [[block.property]]
+  name = "keys"
+  offset = 0x0
+  width = 8
+  count = 8
+  stride = 1
+  dir = "rw"
+
+# 180-19B: drives A: and B: (wd1793 x 2) and the tape (microbee_tape), served from images in the DDR2 by mbee_blk.v. dN_base / t_base: the DDR2 byte
+# address of the image; dN_size / t_size: its size in bytes. ctrl: write b0/b1 mount A/B (after base and size), b2/b3 eject A/B, b4/b5 write protect A/B
+# (levels, taken at every write), b6 mount the tape, b7 eject it. status: b0 a block transfer is on its way, b1 one went beyond an image, b2 the FDC is
+# busy, b3 the tape is playing, b4 a line was lost (DDR2 timeout). tape_ctrl: b0 rewind.
+[[block]]
+name = "disk"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A0180
+size = 0x1C
+  [[block.property]]
+  name = "d0_base"
+  offset = 0x0
+  width = 32
+  dir = "rw"
+  [[block.property]]
+  name = "d0_size"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+  [[block.property]]
+  name = "d1_base"
+  offset = 0x8
+  width = 32
+  dir = "rw"
+  [[block.property]]
+  name = "d1_size"
+  offset = 0xC
+  width = 32
+  dir = "rw"
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x10
+  width = 8
+  dir = "w"
+    [[block.property.field]]
+    name = "mount_a"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "mount_b"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "eject_a"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "eject_b"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "wp_a"
+    shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "wp_b"
+    shift = 5
+    bits = 1
+    [[block.property.field]]
+    name = "mount_t"
+    shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "eject_t"
+    shift = 7
+    bits = 1
+  [[block.property]]
+  name = "status"
+  offset = 0x11
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "busy"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "overrun"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "fdc_busy"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "tape_playing"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "lost"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "tape_ctrl"
+  offset = 0x12
+  width = 8
+  dir = "w"
+    [[block.property.field]]
+    name = "rewind"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "t_base"
+  offset = 0x14
+  width = 32
+  dir = "rw"
+  [[block.property]]
+  name = "t_size"
+  offset = 0x18
+  width = 32
+  dir = "rw"
+
+# 1A0-1A7: drive A's dirty map, one bit per 16 KB of the image the FDC wrote (bit n of byte m: chunk 8 m + n); a write of a byte clears the bits that are set in it
+[[block]]
+name = "dirty0"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A01A0
+size = 0x8
+  [[block.property]]
+  name = "map"
+  offset = 0x0
+  width = 8
+  count = 8
+  stride = 1
+  dir = "rw"
+
+# 1B0-1B7: drive B's dirty map (as dirty0)
+[[block]]
+name = "dirty1"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A01B0
+size = 0x8
+  [[block.property]]
+  name = "map"
+  offset = 0x0
+  width = 8
+  count = 8
+  stride = 1
+  dir = "rw"
+
+# 1C0-1C2: the USB mouse (mousesink.cc, MOUSE_COUNTERS): mouse_dx, then mouse_dy (signed, down > 0) sends the pair; mouse_btn b0 left, b1 right (mbee_mouse.v)
+[[block]]
+name = "mouse"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A01C0
+size = 0x3
+  [[block.property]]
+  name = "mouse_dx"
+  offset = 0x0
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "mouse_dy"
+  offset = 0x1
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "mouse_btn"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+
+# 1D0-1D5: the modem's serial end (mbee_modem.v): status b0 rx byte, b1 tx full, b2 autobaud armed, b3 tx all sent, b4 rx overflow, b7:5 speed
+# (0 = 300 ... 6 = 19200); rx: read the next byte from the Microbee, write drops it; tx: a byte to the Microbee; ctrl b0 arm autobaud, b1 clear rx,
+# b2 clear overflow, b3 clear tx; tx_free: room in the FIFO to the Microbee
+[[block]]
+name = "modem"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A01D0
+size = 0x6
+  [[block.property]]
+  name = "status"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "rx"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "tx"
+  offset = 0x2
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x3
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "tx_free"
+  offset = 0x4
+  width = 16
+  dir = "r"
+
+# 1E0-1E7: the BeeTalker (mbee_talker.v): status b0 a byte waits for the app, b1 busy; ald R the byte, W the app has it; lo, hi (pushes) a
+# 16 bit sample for the 10 kHz FIFO; mark: the next sample carries LRQ (busy ends, PIO ASTB); level: samples queued
+[[block]]
+name = "talker"
+module = "mbee_regs"
+owner = "core"
+address = 0x101A01E0
+size = 0x8
+  [[block.property]]
+  name = "status"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "ald"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "lo"
+  offset = 0x2
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "hi"
+  offset = 0x3
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "mark"
+  offset = 0x4
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "level"
+  offset = 0x6
+  width = 16
+  dir = "r"

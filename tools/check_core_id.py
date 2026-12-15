@@ -23,7 +23,8 @@ PAIRS = (("cores/zx/trx/zx_regs.v", "cores/zx/app/lib/zx.cc"),
          ("cores/ti99/rtl/trx/ti99_regs.v", "cores/ti99/app/lib/ti99.cc"),
          ("cores/ddt_novic/layer2_ddt_novic.v", "cores/ddt_novic/app/lib/ddt_novic.cc"),
          ("cores/defender/rtl/trx/def_regs.vhd", "cores/defender/app/lib/defender.cc"),
-         ("cores/diag/rtl/diag_regs.v", "cores/diag/app/lib/portdiag.cc"))
+         ("cores/diag/rtl/diag_regs.v", "cores/diag/app/lib/portdiag.cc"),
+         ("cores/microbee/trx/mbee_regs.v", "cores/microbee/app/lib/mbee.cc"))
 
 
 def literal(text):

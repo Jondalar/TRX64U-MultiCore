@@ -18,6 +18,7 @@
 # cores/amiga too (Alex 2026-11-01, T164 Q1 second cut: it no longer fits pb_l2): a large core, only cores/amiga/mono/core.toml, built by the large lane.
 # cores/cpc too (Alex 2026-11-01, T164 Q1 second cut: it no longer fits pb_l2): a large core, only cores/cpc/mono/core.toml, built by the large lane.
 # cores/zx too (Alex 2026-11-01, T164 Q1 second cut: it no longer fits pb_l2): a large core, only cores/zx/mono/core.toml, built by the large lane.
+# cores/microbee too (community core): a large core from the start, only cores/microbee/mono/core.toml, built by the large lane.
 # cores/c264 too (Alex 2026-11-01, T164 Q1 second cut: it no longer fits pb_l2): a large core, only cores/c264/mono/core.toml, built by the large lane.
 # Every large core below carries its own copy of the host files it builds, cores/<id>/mono/host/ (T164 3a Q1, Alex 2026-11-01: "Copies instead."); host/ is no input of it and
 # no part of its key (ci/lib.sh mono_key); the copies need not equal host/ (tools/check_large_copies.py). The shared: files below that are not host/ still count for them.
@@ -138,6 +139,7 @@ cores/c264
 cores/pet
 cores/zx
 cores/cpc
+cores/microbee
 cores/c64scpu
 cores/c1541
 cores/vc20
