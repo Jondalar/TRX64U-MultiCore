@@ -52,6 +52,11 @@ Parts:
 - **D1 (Alex, 2026-12-15, translated):** "he wants them 'back' ... so out of MC into a fork repo". The three cores move to Rick.
 - **D2 (Alex, 2026-12-15):** "Yes please" to: a spec of its own; the guide in the example is an acceptance criterion (S1); #320, #321
   and #322 (the move to large cores inside MultiCore) are part of this spec and are no longer done here.
+- **D3 (Alex, 2026-12-15, on PR #375, the Microbee core):** "I am in the middle to ramp up a core registry, in order to not build every core
+  in my CI/CD here, as this already take 4-8 hours to build MultiCore completely and every new core extends the timeline". Asked whether the
+  documentation suggests that new cores are taken in here (translated): "Does our documentation suggest that we 'happily' take new cores and
+  build them here?" - it did (the core guide's checklist leads into this tree and its CI) - "do it urgently". `CONTRIBUTING.md` gets the section
+  New cores (a new core lives in a fork of the example, is released there and goes through the registry); the core guide points there.
 
 ## §4 Out
 
