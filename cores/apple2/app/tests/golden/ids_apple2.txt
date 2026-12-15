@@ -11,7 +11,8 @@ Apple IIe F5/settings 0 set:Display
 Apple IIe F5/settings 1 set:Palette
 Apple IIe F5/settings 2 set:Scanlines
 Apple IIe F5/settings 3 set:Character ROM set
-Apple IIe F5/settings 4 set:LED Load Indicator
+Apple IIe F5/settings 4 set:System Mode
+Apple IIe F5/settings 5 set:LED Load Indicator
 Apple IIe F5/input 0 set:Joystick ports
 Apple IIe F5/input 1 set:CAPS LOCK
 Apple IIe F8/expert 0 fixed:13:Actions

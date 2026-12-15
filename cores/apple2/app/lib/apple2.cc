@@ -8,16 +8,19 @@
 #include "apple2_disk.h"
 #include "cores.h"
 #include "newdisk.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
 // ---- settings ------------------------------------------------------------------------------------------------------------
-enum { S_DISPLAY = 0, S_PALETTE, S_SCAN, S_CHARSET, S_JOY, S_CAPS, S_LED, S_COUNT };
+enum { S_DISPLAY = 0, S_PALETTE, S_SCAN, S_CHARSET, S_SYSMODE, S_JOY, S_CAPS, S_LED, S_COUNT };
 
 static const char *const monitor_names[] = { "Colour", "Black and white", "Green", "Amber" };
 static const char *const palette_names[] = { "Original", "IIgs", "AppleWin" };
 static const char *const scan_names[]    = { "Off", "On" };
 static const char *const charset_names[] = { "First 4 KB", "Second 4 KB" };
+static const char *const sysmode_names[] = { "PAL", "NTSC" };   // T316: PAL = CFG b7 set (312 lines, 14.25045 MHz), NTSC = what the core has always run
+enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
 static const char *const joy_names[]     = { "Normal", "Swapped" };
 static const char *const led_names[]   = { "On", "Off" };   // T159 D-all: the A1200's "LED Load Indicator" (base operation led.load), case LED 1 = the gateware's drive activity
 static const char *const caps_names[]    = { "On", "Off", "Follow SHIFT LOCK" };
@@ -32,6 +35,7 @@ static void a2_cfg(CoreCtx *c)
     v |= (uint8_t)((s->value(S_SCAN) & 1) << 4);
     v |= (uint8_t)((s->value(S_CHARSET) & 1) << 5);
     v |= (uint8_t)((s->value(S_JOY) & 1) << 6);
+    v |= (uint8_t)((a2_state(c)->pal ? 1 : 0) << 7);       // the standard goes in only by apple2.set_sysmode: the gateware takes it at every reset, a warm one too
     c->io->wr(A2_CFG, v);
 }
 
@@ -55,13 +59,25 @@ static void a2_caps(CoreCtx *c)
 
 static int op_cfg(CoreCtx *c, const OpArgs &, OpOut &) { a2_cfg(c); return OPE_OK; }
 static int op_caps(CoreCtx *c, const OpArgs &, OpOut &) { a2_caps(c); return OPE_OK; }
+// T316 P1: the machine's standard (PAL 312 lines, NTSC 262) is CFG b7, which the gateware takes while the machine is in reset (the row's `when` is reset: the cold
+// start and a cold reset write it with the core held); the Picture's family follows the standard, as pet.set_hz.
+static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0);
+    a2_state(c)->pal = (v == SYSMODE_PAL);
+    a2_cfg(c);
+    picture_set_system(c, v == SYSMODE_PAL ? VID_SYS_PAL50 : VID_SYS_NTSC60);
+    return OPE_OK;
+}
 static const ArgSpec cfg_arg[] = { ARG_INT("value", 0, 3) };
+static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
 
 static const Setting settings[S_COUNT] = {
     { "Display",          monitor_names, 4, 0, WHEN_LIVE, "apple2.set_cfg" },
     { "Palette",          palette_names, 3, 0, WHEN_LIVE, "apple2.set_cfg" },
     { "Scanlines",        scan_names,    2, 0, WHEN_LIVE, "apple2.set_cfg" },
     { "Character ROM set", charset_names, 2, 0, WHEN_LIVE, "apple2.set_cfg" },
+    { "System Mode",      sysmode_names, 2, SYSMODE_NTSC, WHEN_RESET, "apple2.set_sysmode" },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "apple2.set_cfg", 0, 0, "input" },
     { "CAPS LOCK", caps_names, 3, CAPS_FOLLOW, WHEN_LIVE, "apple2.set_caps", 0, 0, "input" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
@@ -339,6 +355,7 @@ static void apple2_register(OpRegistry &r)
     MEM_OPS(r, apple2_mem, 0x1FFFF);
     r.add_op("apple2.set_cfg", cfg_arg, 1, op_cfg);
     r.add_op("apple2.set_caps", cfg_arg, 1, op_caps);
+    r.add_op("apple2.set_sysmode", sysmode_arg, 1, op_sysmode);
     r.add_op("apple2.put_sys", rom_arg, 1, op_put_sys);
     r.add_op("apple2.put_chr", rom_arg, 1, op_put_chr);
     r.add_op("apple2.put_diskrom", rom_arg, 1, op_put_diskrom);
