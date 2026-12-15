@@ -811,6 +811,12 @@ panel and backdrop stay for the panel pages.
     gebaut)"** (translated: "No dimmer, as built"). The menu behind the panel stays at full brightness.
   - **D22 (Alex, 2026-12-14, asked whether the rail item of the view below loses its highlight while a wizard page is up): "So lassen"** (translated:
     "Leave it"). The rail keeps the highlight of the view below.
+  - **D23 (Alex, 2026-12-15, at the board with 0.3.3, translated): "Why do we check twice in the setup flow whether all ROMs are there?" - asked
+    whether the whole run drops its own ROM page and keeps only the ROMs tour over F8 > Cores and ROMs: "Yes please. But then for 0.3.4."**
+    The ROMs step of `host/app/wizardFlow.toml` showed the wizard's own ROM list (type `roms`) and then, under the same number, the ROMs tour over
+    the real page: the same information, each with its own scan of every core (§5, R10). For 0.3.4 the step becomes the tour alone (one scan, the
+    real page). D4 kept the choice pages; the ROM page offers no choice. Not built yet; the update flow's own ROM page (`updateFlow.toml`) is not
+    part of this decision.
   - (2) `tour_place` runs at every key that moves the selection or the page in a coach step; its cost, with every placement unchanged: the labels are grown,
     left out when they are the mark's own and sorted by their top edge once per call (`CoverLabs`), and a candidate looks only at the labels whose lines can
     meet it (two binary searches: over the tops, and over the largest bottom edge so far); the candidate places are the pairs of the y and x values as
