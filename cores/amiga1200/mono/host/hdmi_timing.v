@@ -1,7 +1,7 @@
-// T164 WP2 (the host, all cores): the HDMI mode timing generator, from the A1200's (T107 D7). One of the 12 modes of this copy's hdmi_modes.vh
-// (tools/hdmi_modes.py amiga-gen: the host's rows 0..2 and 6..11, plus T188's Amiga rows 12..14 that run while Frame follow is On, T234) is taken
-// while rst is high and kept; the generator then runs free. A mode that is not in the table (hm_valid 0: rows 3..5 and 15) is refused: `valid`
-// is 0 and the generator never starts (`running` stays 0).
+// T164 WP2 (the host, all cores): the HDMI mode timing generator, from the A1200's (T107 D7). One of the 13 modes of this copy's hdmi_modes_amiga.vh
+// (tools/hdmi_modes.py amiga-gen: the host's rows 0..2 and 6..11, T316's row 5 (1280 x 1024 at 50 Hz), plus T188's Amiga rows 12..14 that run while
+// Frame follow is On, T234) is taken while rst is high and kept; the generator then runs free. A mode that is not in the table (hm_valid 0: rows 3, 4
+// and 15) is refused: `valid` is 0 and the generator never starts (`running` stays 0).
 //
 // `align` (T164 G5, Q4): a one-clock pulse from the VIC path; only on a locked row (hm_locked: the two 1080p rows) it restarts the frame at
 // the origin of the active area (the pixel after the one registered at the pulse clock is cx = xact0, cy = yact0), as vic_scaler's `frame_seen && !locked` did with its own counters.
