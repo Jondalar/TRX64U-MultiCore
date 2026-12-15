@@ -110,3 +110,42 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+### zx (pkg034-zx)
+
+Built 2026-12-15 on `pkg034-zx` (P1 for `cores/zx`). The gateware and its bench first; the System Mode row of the app follows.
+
+- **The 60 Hz Spectrum's timing, and where it comes from.** No FUSE or MAME tree is on this machine. The reference here is the ZX Spectrum Next's
+  ULA timing (`cores/zxnext/rtl/video/zxula_timing.vhd`), which has the 48K and the 128K at 50 and at 60 Hz: 48K 60 Hz 448 dots = 224 T-states a line
+  (`c_max_hc` 447, :290), 264 lines (`c_max_vc` 263, :298), the interrupt on line 0 (`c_int_v`, :293) and the first paper line 40 lines after it
+  (`c_min_vactive` 40, :297; 64 at 50 Hz, :269); 128K 60 Hz 456 dots (:230), 264 lines (:238), 40 (:237). A 48K NTSC frame is 264 x 224 =
+  59,136 T-states. The Next's 50 / 60 Hz bit reaches its ULA timing, its NextReg read-back and the board top only (`zxnext.vhd:1619, :5897, :6694,
+  :6720`): its CPU clock does not follow it. This core does the same: the clock stays (48K 3.5031 MHz), so a 48K NTSC frame runs at 59.24 Hz, a 128K
+  one at 59.05 Hz. Not verified: the CPU clock of the real NTSC Spectrum (a FUSE machine table would name it; none is here).
+- **ULA (`rtl/ula.sv`, the local change is in `tools/zx_ula.patch`, SHA256SUMS and NOTICE renewed).** Input `m60` (:68): the frame wraps after line
+  263 (:106; `>=`, so a line count above the new last line after the switch wraps at once), VBlank 216-238, VSync 220-223 (:167-170), the interrupt on
+  line 224 (:193), 40 lines before the paper (line 0). The compare constants carry m60, as the T119 5.15 HBlank pair carries m128. Both models.
+- **Core.** `SYSMODE` 0x101A00A6 b0 (TOML A `machine.sysmode`, `tools/toml_a_gen.py gen zx`; `zx_regs.v:106, :197, :266`), taken in reset like the model
+  (`zx_core.v:144`, `m60_l`); STATUS b4 is the standard running (`zx_core.v:474`, JTAG word 1 too). `tools/rtl_check.py check` on the zx TOML A: the two
+  findings T264 knows (frame_clks byte 0, rsvd34), nothing new. The clock enables are unchanged, so a 60 Hz frame (532,224 sys_clk on the 48K) is no
+  multiple of the dummy raster's 628,992: the dummy raster (`pix_*`, 312 lines) and FRAME_CLKS stay, they are the host's System Mode's, which stays PAL;
+  the Freeze resume waits for its counter as before. The A/V port follows by itself: `layer2_zx.v:295` measures the lines a frame (`v60 <= ln < 288`).
+- **Frame writer (`zx_pixw.v`).** 264 lines are fewer than the buffer's 280 rows. At 60 Hz the ULA's lines go to rows 20-259 (`ytop` 20, `ybot` 260,
+  `y0` 0; `zx_core.v:402-403`), the paper at row 44 as at 50 Hz; rows 260-279 of the frame's buffer and rows 0-19 of the next frame's buffer are
+  written black in the VBlank (23 lines, about 1.5 ms) from no line (`ln_blk`: the DDR2 side writes zeros, :210), one row at a time when no row is
+  in flight (:124-139); the frame is complete after its black row 279. A black row the VBlank did not reach waits for the next VBlank (the frame
+  start stops the sequence). So every 60 Hz frame writes all 280 rows and no 50 Hz picture stays in a buffer after the switch. At 50 Hz `ytop` 0,
+  `ybot` 280: no black row, the writer as before (the benches pixw, pixw128, sw48, sw128 below).
+- **A 60 Hz frame on the HDMI 60 Hz rows:** 59.24 Hz (48K) / 59.05 Hz (128K) against 60 Hz: the pixel layer shows a frame twice about every 1.3 s
+  (48K) / 1.05 s (128K); the buffers flip on the frame-done report, no lock.
+- **Expected Vivado effect (estimated, not built):** about 40 flip-flops and 60 LUTs more (SYSMODE and its crossing, `m60_l`, the black-row
+  counter and state, `ln_blk` / `u_blk`, the ULA's compares); no block RAM, no new clock or clock crossing (`ln_blk` crosses with `ln_row` on the
+  existing toggle).
+- **Not in CI's lists:** the modes `hz` and `hz128` are in `cores/zx/sim/run.sh` (its default list), not in `ci/sims.txt` (a shared file, the
+  coordinator's): a line `2|zx_sysmode|1200|sh cores/zx/sim/run.sh hz hz128` and `zx_sysmode: @zxrtl :(glob)cores/zx/sim/prog/hz48.*` in
+  `ci/sims.deps` would put them there.
+
+| S# | Evidence |
+|---|---|
+| S1 (gateware) | `sh cores/zx/sim/run.sh hz hz128` (program `hz48`, tools/zx_progs.py; PAL, NTSC, PAL, each at a reset as the app makes it): "hz 48K NTSC: 264 lines of 448 dots (JTAG words 13, 12); interrupt every 532224 sys_clk (want 532224.0) = 118272 pixel clocks = 59136 T-states, 59.238 Hz; 64 pixel clocks long, 17916 pixel clocks before line 0 (want 17916); 6 interrupts, the program took 6; STATUS 10, SYSMODE 01", "hz 48K NTSC: frame buffer - 6 frames reported, 6 with all 280 rows written, overruns +0; newest buffer 0: black rows 0-19 and 260-279 (40), pixels in them not black 0; border pixels 33408 (not cyan 0), paper pixels not the screen's 0"; "hz 48K PAL: 312 lines of 448 dots ...; interrupt every 628992 sys_clk ... = 69888 T-states, 50.124 Hz; 64 pixel clocks long, 28668 pixel clocks before line 0", 0 black rows, border 47168 pixels all cyan; "hz 128K NTSC: 264 lines of 456 dots; interrupt every 533936 sys_clk (want 533935.3) = 120384 pixel clocks = 60192 T-states, 59.048 Hz; 72 pixel clocks long, 18232 pixel clocks before line 0 (want 18232) ... STATUS 18, SYSMODE 01", 128K PAL 311 lines, 70908 T-states; "PASS hz: System Mode PAL / NTSC / PAL at a reset - 48K: 312 / 264 / 312 lines of 448 dots, ... 64 / 40 / 64 lines before the paper, every frame writes 280 rows, the paper at row 44 in both, at NTSC rows 0-19 and 260-279 black, STATUS b4 follows", "PASS hz128: ... 128K: 311 / 264 / 311 lines of 456 dots, ... 63 / 40 / 63 lines before the paper ...". The buffer checked at NTSC had been written at PAL before (cyan border in rows 0-19): its black rows are written, not left. |
+| S1 (50 Hz unchanged) | the same build, `sh cores/zx/sim/run.sh pixw pixw128 cont48 cont128 sw48 sw128 pause`: "PASS pixw: the frame buffer holds the ULA picture - 344 x 280, paper centred at column 44 / row 44, Spectrum rules met, every word of every frame written, buffers in a ring" (57 frames reported, 57 complete), "PASS pixw128" (21 of 21), "PASS cont48: the model predicts 8 later interrupts from the first (phase b1=0 lat=0; 6 fits)", "PASS cont128" (the interrupt and the contention of both models where they were), "PASS sw48", "PASS sw128" (word 13: 312 / 311 lines per frame), "PASS pause_run", "PASS pause hashes: all 24 machine frames of the paused run equal the reference run's" |

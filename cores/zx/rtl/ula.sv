@@ -65,6 +65,7 @@ module ULA
 	input         snow_ena,
 	input         mZX,
 	input         m128,
+	input         m60,      // TREX local change (tools/zx_ula.patch, T316): the 60 Hz frame of the 48K and the 128K (mZX only): 264 lines
 	input         scorp_tim,
 	input         page_scr,
 	input   [2:0] page_ram,
@@ -101,7 +102,8 @@ always @(*) begin
 
 	if (hc==((mZX && m128) ? 455 : 447)) begin
 		hc_next = 0;
-		if (vc == (!mZX ? 319 : m128 ? 310 : 311)) begin
+		// TREX local change (T316): 264 lines at 60 Hz (m60). `>=`: after the switch at a reset vc can stand above the new last line
+		if (vc >= (!mZX ? 319 : m60 ? 263 : m128 ? 310 : 311)) begin
 			vc_next = 0;
 			FlashCnt_next = FlashCnt + 1'd1;
 		end else begin
@@ -160,10 +162,13 @@ always @(posedge clk_sys) begin
 		end
 
 		if(mZX) begin
-			if(vc_next == 240) VSync <= 1;
-				else if (vc_next == 244) VSync <= 0;
-			if(vc_next == 236) VBlank <= 1;
-				else if(vc_next == 264) VBlank <= 0;
+			// TREX local change (T316): at 60 Hz (m60) the blanking is 23 lines (216-238), the sync 4 lines (220-223); the frame buffer
+			// (zx_pixw) takes 24 lines above the paper (240-263) and 24 below (192-215). The compare constants carry m60, as the HBlank
+			// pair above carries m128 (T119 5.15)
+			if(vc_next == (m60 ? 220 : 240)) VSync <= 1;
+				else if (vc_next == (m60 ? 224 : 244)) VSync <= 0;
+			if(vc_next == (m60 ? 216 : 236)) VBlank <= 1;
+				else if(vc_next == (m60 ? 239 : 264)) VBlank <= 0;
 		end else if(overscan) begin
 			// A scan-out line starts at hc 412 of the previous vc, so VBlank switches there to keep
 			// whole lines; VSync ends one line earlier, before the first visible line.
@@ -185,7 +190,8 @@ always @(posedge clk_sys) begin
 				end
 		endcase
 
-		if( mZX && (vc_next == 248) && (hc_next == (m128 ? 8 : 4))) INT <= 1;
+		// TREX local change (T316): at 60 Hz the interrupt comes 40 lines before the first paper line (line 224 of 264), at 50 Hz 64 (48K) / 63 (128K)
+		if( mZX && (vc_next == (m60 ? 224 : 248)) && (hc_next == (m128 ? 8 : 4))) INT <= 1;
 		if(!mZX && (vc_next == 239) && (hc_next == 326)) INT <= 1;
 
 		if(INT)  INTCnt <= ((m128 && INTCnt == 71) || (~m128 && INTCnt == 63)) ? 7'd0 : (INTCnt + 1'd1);
