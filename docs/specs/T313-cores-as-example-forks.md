@@ -50,7 +50,7 @@ The child specs refine these per repository.
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P1 | GitHub names `trx64-mc/core-example` as the parent of the GameBoy repository. A merge of the example's latest release tag gives no conflict in the fork's own paths (T279.1 S7), and the next run is green. | `gh api repos/<fork> --jq .parent.full_name`; the merge's run | GitHub, CI of the fork |
+| S1 | P1 | The GameBoy repository merges the example's latest release tag: no conflict in the repository's own paths (T279.1 S7), and the next run is green (D5: GitHub's fork relation is not required). | `git merge-base --is-ancestor <upstream tag> main` after the merge; the merge's run | CI of the repository |
 | S2 | P2 | As S1, for the `trx64u` repository. | as S1 | as S1 |
 | S3 | P3 | As S1, for the `trx64uk` repository. | as S1 | as S1 |
 | S4 | P4 | Each core's issues, releases and links are in the place the child spec names. No issue is lost. | the child spec's list, checked against `gh` before and after | GitHub |
@@ -66,6 +66,10 @@ The child specs refine these per repository.
 - **D3 (Alex, 2026-12-15, translated):** "This needs an EPIC and then specs." One child spec per repository: T313.1 GameBoy,
   T313.2 TRX64-Ultimate, T313.3 Kawari.
 - **D4 (Alex, 2026-12-15, translated):** after the release of 0.3.3. 0.3.3 was published on 2026-12-15.
+- **D5 (Alex, 2026-12-15, translated):** "That does not matter, it is about the workflow as a dev ... getting the updates as simply as
+  possible." Asked: GitHub probably lets one account hold only one fork of a repository, so at most one of the three repositories under
+  `Jondalar` could show "forked from". The goal is the developer's update path (T279.1 D5: merge upstream's release tags), not GitHub's fork
+  relation; a repository with the example as its remote `upstream` meets it.
 
 ## §4 Out
 
