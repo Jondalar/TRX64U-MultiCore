@@ -96,3 +96,15 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+### vc20 (pkg034-vc20)
+
+- Register: `machine.system` at 0x101A00A3, field `ntsc` (b0, reset 0 = PAL); STATUS b2 = the standard in force since the last reset (`vc20_regs.vhd`, `gateware.toml`, regenerated with `toml_a_gen`). `vc20_core.vhd` takes the bit through an ASYNC_REG pair into sys_clk only while `rst_q` is high (a write counts from the next reset, D5); a change resets the 6561, the dot-clock divider and the frame writer once (`chg`).
+- Clock: sys_clk stays the host's fixed PAL clock. `vc20_nco` steps +71 mod 252 (PAL, unchanged) or +648 mod 2497 (NTSC) = 90/11 MHz, i.e. pixel clock 4.0909 MHz, CPU 1,022,727 Hz, frame 60.285 Hz (the exact 6561 NTSC values, within ppm). The 6561 gets `i_pal` from `pal_q`. The mode request takes the family as is (frame-buffer core), so the app does not call `video_format`.
+- Frame writer (`vc20_pixw.vhd`): PAL 28 words x 283 lines, NTSC 25 words x 244 lines (200 columns from X0 = 2); each line carries its word count to the ui side; row stride stays 224 pixels.
+- App: row `System Mode` PAL / NTSC (default PAL, `when = "reset"`, op `vc20.set_sysmode`): writes the register, `picture_set_system`, then `set_view` 224 x 283 / 200 x 244. Unit `test_vc20` (266 checks, 0 failed): no stored value = register 0, PAL, PX_SIZE 283<<16|224; NTSC + cold reset = register 1, NTSC60, foot "The rate follows the System Mode: NTSC 60 Hz.", PX_SIZE 244<<16|200; back to PAL. The unit's Rig now sets `set_gateware(true)` (the board's layer scales).
+- Sim `cores/vc20/sim/run_pixw.sh` (GHDL, container a8-ghdl; `NTSC=1` for the NTSC run): PAL "PASS tb_vc20_pixw", 312 lines a frame, 0 of 63392 pixels differ; NTSC "PASS tb_vc20_pixw", SYSTEM reads 1, STATUS b2 = 1, 261 lines a frame, 0 of 48800 pixels differ (244 x 200), no late line.
+- Expected Vivado effect: tens of LUT/FF (12-bit NCO accumulator and mux, one sync pair, pal/nw compares, line word count), no BRAM, no new clock relation (the new bit crosses cpu_clk to sys_clk like the other settings).
+- The PAL KERNAL on NTSC timing (from the code, one KERNAL array for both): the machine runs with the person's ROM; its screen set-up is the PAL one (6561 registers from the KERNAL's PAL table), so the text sits at lines 76-259 of the 261 and the picture is shifted/cut at the bottom; TI and the KERNAL's timers run about 8 % slow (jiffy IRQ is cycle-counted for PAL 1.108 MHz, the NTSC CPU is 1.0227 MHz). Not measured on a machine.
+- Not mine, for the coordinator: NTSC pixels are 3:2, the desc aspect is fixed 5:3 (a per-family aspect in `VideoDesc`, coreapp); the Home panel's video line (`picture.cc` st_video_line) keeps "224 x 283"; manual 11.4.4 row (shared). With ~59.83 Hz HDMI rows one VC-20 frame in about 2.2 s is skipped (60.285 Hz machine); the machine's speed counts.
+- Board (pending: Alex): Picture page says "follows NTSC 60 Hz"; 0x4F07 shows a 60 Hz row (6-11); STATUS b2 = 1; 261 lines; picture 200 x 244 centred; back to PAL: 312 lines, 224 x 283; no stored value starts PAL.
