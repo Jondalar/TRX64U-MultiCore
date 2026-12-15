@@ -3,8 +3,9 @@
 // cores/c264/layer2_c264.v wraps; it has no C64 part in it. The machine follows c16.v of C16Nano (the bus, the reset, the
 // joysticks on the keyboard lines, the IEC lines on the CPU port) with every process on one clock enable.
 //
-// Clock: sys_clk is the host's C64 clock (31.527778 MHz PAL). The TED clock is sys_clk x 9/10 exactly (c264_nco): ted_en is that
-// enable. Every process of the machine runs on ted_en (ted.v takes it as clk_en), so the pause is one gate: no ted_en, nothing moves.
+// Clock: sys_clk is the host's C64 clock (31.527778 MHz PAL), also for an NTSC machine. The TED clock is sys_clk x 9/10 (PAL) or
+// x 2268/2497 (NTSC, T316), exactly (c264_nco, the standard from c264_std): ted_en is that enable.
+// Every process of the machine runs on ted_en (ted.v takes it as clk_en), so the pause is one gate: no ted_en, nothing moves.
 // Memory: RAM and the six ROM arrays are c264_mem; the machine's bus selects them as the Nano's top does (cs0/cs1 of the TED,
 // the ROM bank register at $FDD0-$FDDF in the Plus/4 model, KERNAL always at $FC00-$FCFF). The memories answer one clock after
 // the address on the ungated sys_clk, which is the Nano's block RAM timing (address changes only at an enabled edge).
@@ -105,13 +106,14 @@ module c264_core #(
 );
     // ---------------------------------------------------------------- the app's settings (cpu_clk) into sys_clk
     wire [7:0]  ctrl;
-    wire        r_model, r_ram64, r_swap;
+    wire        r_model, r_ram64, r_swap, r_sysmode;
     wire [2:0]  r_sel;
     wire [1:0]  r_cart;
     wire [31:0] fb_base, fb_stride;
     wire [7:0]  r_tpin;
     (* ASYNC_REG = "TRUE" *) reg [7:0] ctrl_s1 = 8'd0, ctrl_s2 = 8'd0;
     (* ASYNC_REG = "TRUE" *) reg [7:0] set_s1 = 8'd0, set_s2 = 8'd0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] sm_s = 2'b00;
     (* ASYNC_REG = "TRUE" *) reg [7:0] tpn_s1 = 8'd0, tpn_s2 = 8'd0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] rdp_s = 2'b11, snp_s = 2'b11;
     always @(posedge sys_clk) begin
@@ -119,6 +121,7 @@ module c264_core #(
         ctrl_s2 <= ctrl_s1;
         set_s1 <= {r_cart, r_sel, r_swap, r_ram64, r_model};
         set_s2 <= set_s1;
+        sm_s <= {sm_s[0], r_sysmode};
         tpn_s1 <= r_tpin;
         tpn_s2 <= tpn_s1;
         rdp_s <= {rdp_s[0], tp_read_pin};
@@ -140,7 +143,8 @@ module c264_core #(
     wire       hold_eff = hold_req & ~sreset & ~rst_q;
     wire       ted_en;
     reg        held = 1'b0;
-    c264_nco nco (.clk(sys_clk), .hold(hold_eff), .ntsc(1'b0), .en(ted_en));   // T316: PAL until the System Mode is wired (pkg034-c264)
+    wire       ntsc;
+    c264_nco nco (.clk(sys_clk), .hold(hold_eff), .ntsc(ntsc), .en(ted_en));
 
     always @(posedge sys_clk) begin
         rst_q <= rst_m;
@@ -192,10 +196,19 @@ module c264_core #(
         .port_in(port_in), .port_out(port_out), .rdy(rdy), .aec(aec)
     );
 
+    // the standard: taken in reset, a CPU write of $FF07 keeps it, the reset presents it to the TED (c264_std)
+    wire [15:0] t_addr;
+    wire        t_rnw;
+    wire [7:0]  t_din;
+    c264_std std (
+        .clk(sys_clk), .take(rst_m), .ntsc_req(sm_s[1]), .ted_en(ted_en), .sreset(sreset),
+        .a(c16_addr), .rnw(rnw), .din(c16_data), .ntsc(ntsc), .t_addr(t_addr), .t_rnw(t_rnw), .t_din(t_din)
+    );
+
     ted mos8360 (
         .clk(sys_clk), .clk_en(ted_en), .reset(sreset),
-        .addr_in(c16_addr), .addr_out(ted_addr), .data_in(c16_data), .data_out(ted_data),
-        .cpuclk(), .rw(rnw), .color(c16_color), .csync(ted_csync_n), .hsync(ted_hsync_n), .vsync(ted_vsync),
+        .addr_in(t_addr), .addr_out(ted_addr), .data_in(t_din), .data_out(ted_data),
+        .cpuclk(), .rw(t_rnw), .color(c16_color), .csync(ted_csync_n), .hsync(ted_hsync_n), .vsync(ted_vsync),
         .hblank(hblank), .vblank(vblank), .irq(irq_n), .ba(rdy), .mux(mux), .ras(ras), .cas(cas),
         .cs0(cs0), .cs1(cs1), .aec(aec), .k(kbus), .snd(), .digi_sound(digi_sound), .pal(ted_pal),
         .cpuenable(cpuenable), .burst(), .even(), .data_oe(), .refresh_o()
@@ -331,7 +344,7 @@ module c264_core #(
     wire [7:0]  fb_latest, fb_seq;
     wire [15:0] fb_over;
     c264_pixw pixw (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(dotst), .rgb565(rgb565), .hblank(hblank), .vblank(vblank),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .ntsc(ted_pal), .dotst(dotst), .rgb565(rgb565), .hblank(hblank), .vblank(vblank),
         .quiet(pw_quiet), .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over),
         .fb_base(fb_base), .fb_stride(fb_stride),
         .ui_clk(ui_clk), .ui_rst(ui_rst),
@@ -374,7 +387,7 @@ module c264_core #(
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(ctrl), .model(r_model), .ram64(r_ram64), .joy_swap(r_swap), .rom_sel(r_sel), .cart(r_cart), .tape_pin(r_tpin),
+        .ctrl(ctrl), .model(r_model), .ram64(r_ram64), .joy_swap(r_swap), .sysmode(r_sysmode), .rom_sel(r_sel), .cart(r_cart), .tape_pin(r_tpin),
         .fb_base(fb_base), .fb_stride(fb_stride),
         .status(status), .frames(frames), .cpuaddr(c16_addr),
         .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over)

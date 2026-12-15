@@ -3,15 +3,21 @@
 // frames lands in the right place of the right buffer, the LAST word of every row is written (the Minimig core's right-edge bug),
 // the buffers go round, frame-done reports come once per frame, nothing is written while the machine is paused, and the dot
 // strobe sits where the colour is settled.
+// T316: parameter NTSC = 1 runs the raster of the NTSC machine (262 lines, vblank lines 226..243): the rows 22..265 are the 244 visible
+// lines, the rows 0..21 and 266..287 are zero (the DDR model starts at DEAD, so a band that is not written fails).
 `timescale 1ns / 1ps
 module tb_c264_pixw;
     parameter integer X0 = 1, Y0 = 3;
+    parameter integer NTSC = 0;
+    localparam integer NL = NTSC ? 262 : 312;          // lines of the raster
+    localparam integer VB0 = NTSC ? 226 : 251;         // first vblank line
+    localparam integer VB1 = NTSC ? 244 : 269;         // first visible line after vblank
     reg sys_clk = 0, ui_clk = 0;
     always #15.859 sys_clk = ~sys_clk;
     always #6.667 ui_clk = ~ui_clk;
     reg hold = 0;
     wire ted_en;
-    c264_nco nco (.clk(sys_clk), .hold(hold), .ntsc(1'b0), .en(ted_en));
+    c264_nco nco (.clk(sys_clk), .hold(hold), .ntsc(NTSC[0]), .en(ted_en));
     reg [1:0] ph = 0;
     always @(posedge sys_clk) if (ted_en) ph <= ph + 1;
     wire dotst = ted_en & (ph == 2'd2);
@@ -24,12 +30,12 @@ module tb_c264_pixw;
         f = d[15:0] ^ {d[19:16], 12'h5A5} ^ (d[7:0] * 8'd3);
     endfunction
     wire [8:0] hn = (h == 455) ? 9'd0 : h + 1;
-    wire [8:0] ln = (h == 455) ? ((l == 311) ? 9'd0 : l + 1) : l;
+    wire [8:0] ln = (h == 455) ? ((l == NL - 1) ? 9'd0 : l + 1) : l;
     always @(posedge sys_clk) if (ted_en && ph == 2'd3) begin
         h <= hn; l <= ln;
         col <= f(ln * 456 + hn);
         hb <= (hn >= 354 && hn < 424);
-        if (hn == 392) vb <= (ln >= 251 && ln < 269);
+        if (hn == 392) vb <= (ln >= VB0 && ln < VB1);
     end
 
     reg sys_rst = 1;
@@ -43,7 +49,7 @@ module tb_c264_pixw;
     wire [15:0] e_wdf_mask;
     reg e_rdy = 1;
     c264_pixw #(.X0(X0), .Y0(Y0)) dut (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(dotst), .rgb565(col), .hblank(hb), .vblank(vb),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .ntsc(NTSC[0]), .dotst(dotst), .rgb565(col), .hblank(hb), .vblank(vb),
         .quiet(quiet), .frame_tgl(frame_tgl), .latest(latest), .seq(seq), .overruns(overruns),
         .fb_base(32'h0000_0000), .fb_stride(32'h0004_0000), .ui_clk(ui_clk), .ui_rst(1'b0),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data),
@@ -92,8 +98,10 @@ module tb_c264_pixw;
             bad = 0;
             for (r = 0; r < 288; r = r + 1)
                 for (c = 0; c < 384; c = c + 1) begin
-                    d = ((269 + r + Y0) * 456 + 424 + c + X0) % (312 * 456);
+                    if (NTSC) d = (((VB1 + r - 22) % NL) * 456 + 424 + c + X0) % (NL * 456);
+                    else d = ((VB1 + r + Y0) * 456 + 424 + c + X0) % (NL * 456);
                     exp = f(d);
+                    if (NTSC && (r < 22 || r > 265)) exp = 16'h0000;
                     word = ddr[(buf_i * 16'h4000) + (r * 48) + (c / 8)];
                     got = word >> ((c % 8) * 16);
                     if (got !== exp) begin
@@ -145,7 +153,7 @@ module tb_c264_pixw;
         check(latest[1:0] == ((first_buf + 2) % 4), "S5 the buffers go round (frame 3 two buffers after frame 1)");
         check(bad_addr == 0, "S5 every command is a plain write: cmd 0, data with the command, mask 0, 16 byte aligned");
         check(overruns == 0, "S5 still no late line");
-        if (fails == 0) $display("PASS tb_c264_pixw"); else $display("FAILED tb_c264_pixw: %0d", fails);
+        if (fails == 0) $display("PASS tb_c264_pixw (NTSC=%0d)", NTSC); else $display("FAILED tb_c264_pixw: %0d", fails);
         $finish;
     end
     initial begin #200000000; $display("FAILED tb_c264_pixw: timeout"); $finish; end
