@@ -261,6 +261,7 @@ architecture rtl of a2_core is
   signal status8   : std_logic_vector(7 downto 0);
   signal dph       : unsigned(1 downto 0) := (others => '0');
   signal dx        : unsigned(9 downto 0) := (others => '0');
+  signal dx_last   : unsigned(9 downto 0) := to_unsigned(519, 10);
   signal dyy       : unsigned(8 downto 0) := (others => '0');
   signal jd        : std_logic_vector(31 downto 0);
   signal rom_q, vrom_q, t1_q, t2_q : std_logic_vector(7 downto 0);
@@ -557,13 +558,19 @@ begin
               e_wdf_data => e_wdf_data, e_wdf_mask => e_wdf_mask, e_wdf_wren => e_wdf_wren);
   px_strobe <= ce and pv;
 
-  -- the raster the host's scaler locks to: 65 x 8 dots of 4 clocks and 263 lines (NTSC), 63 x 8 x 4 and 312 lines (PAL), colour 0; not tied to the machine, never stops
+  -- T316: the line is 500 / 505 steps of 4 clocks on the host's 31.5 MHz clocks (mode 0, 3) and 520 / 524 on the 32.7 MHz ones (mode 1, 2), so the frame
+  -- (263 / 312 lines) is the Apple frame within 0.2 % on every clock: NTSC 2000 / 2080 clocks, PAL 2020 / 2096
+  dx_last <= to_unsigned(499, 10) when pal_l = '0' and vmode_sys(1) = vmode_sys(0) else
+             to_unsigned(519, 10) when pal_l = '0' else
+             to_unsigned(504, 10) when vmode_sys(1) = vmode_sys(0) else
+             to_unsigned(523, 10);
+  -- the raster the host's scaler locks to: 263 lines (NTSC) or 312 (PAL) of 4 clocks per step, the line length by the host's clock (below), colour 0; not tied to the machine, never stops
   process (sys_clk)
   begin
     if rising_edge(sys_clk) then
       dph <= dph + 1;
       if dph = 3 then
-        if (pal_l = '1' and dx >= 503) or (pal_l = '0' and dx >= 519) then
+        if dx >= dx_last then
           dx <= (others => '0');
           if (pal_l = '0' and dyy >= 262) or (pal_l = '1' and dyy >= 311) then dyy <= (others => '0'); else dyy <= dyy + 1; end if;
         else

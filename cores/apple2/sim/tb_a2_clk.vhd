@@ -1,8 +1,8 @@
 -- T89 S3, T316: the machine runs on exact Apple clocks, whatever the host's sys_clk and the machine's standard (PAL generic = CFG b7). The 14M
 -- enable is a phase accumulator (a2_nco): its count over the run is the accumulator's, the enables are two sys_clk apart at least, a PHI0 period is
 -- 14 enables (the 65th cycle of a line 16), a line is 912 enables (65 cycles, the last one long), a frame 262 lines = 238,944 enables (NTSC,
--- 59.92 Hz) or 312 lines = 284,544 enables (PAL, 50.08 Hz). The dummy raster the host's scaler locks to has 263 lines of 2080 sys_clk (NTSC) or
--- 312 lines of 2016 (PAL). The sim's sys_clk is the host's mode HMODE; the PAL ratio is measured as sys_clk per Apple frame against the target
+-- 59.92 Hz) or 312 lines = 284,544 enables (PAL, 50.08 Hz). The dummy raster the host's scaler locks to has 263 lines (NTSC) or 312 (PAL) of 2000 / 2080 sys_clk (NTSC) or
+-- 2020 / 2096 (PAL) on the host's 31.5 / 32.7 MHz clocks, and its frame is the Apple frame within 0.25 %. The sim's sys_clk is the host's mode HMODE; the PAL ratio is measured as sys_clk per Apple frame against the target
 -- (NTSC 14,318,181.82 Hz, PAL 14,250,450 Hz). No program: the timing generator counts whatever the CPU does.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -36,7 +36,8 @@ architecture sim of tb_a2_clk is
   constant LINES : integer := 262 + 50 * PAL;
   constant FRAME_EN : integer := LINES * 912;
   constant Y_TOP : integer := 262 + 49 * PAL;                -- the dummy raster's last line
-  constant RAS_CLKS : integer := (2080 - 64 * PAL) * (Y_TOP + 1);
+  constant HI : integer := (HMODE mod 3 + 1) / 2;            -- 1: the host's 32.7 MHz clocks (modes 1, 2)
+  constant RAS_CLKS : integer := (2000 + 20 * PAL + (80 - 4 * PAL) * HI) * (Y_TOP + 1);
 begin
   h : entity work.a2_harness
     generic map (AUX_DDR => 0, COLD_CLKS => 2000, SYS_HALF => SYS_HALF_FS * 1 fs)
@@ -133,7 +134,7 @@ begin
                 report "Apple frame " & integer'image(fr_clks) & " sys_clk = " & integer'image(hz_milli) & " mHz; dummy raster: highest line " & integer'image(y_max) & ", frame " & integer'image(ras_seen) & " sys_clk, " & integer'image(n_ras) & " frames, bad " & integer'image(bad_ras);
                 report "PHI0 periods: 14 x " & integer'image(n_pz14) & ", 16 x " & integer'image(n_pz16) & ", other " & integer'image(n_pzx);
                 report "lines " & integer'image(n_line) & ", not 912: " & integer'image(bad_line) & ", lines without exactly one long cycle: " & integer'image(bad_l16);
-                if min_gap >= 2 and abs(ce_total - want_ce) <= 1 and y_max = Y_TOP and bad_ras = 0 and n_ras >= 1 and n_pzx = 0 and bad_line = 0 and bad_l16 = 0 and bad_frame = 0 and n_pz16 = n_line then
+                if min_gap >= 2 and abs(ce_total - want_ce) <= 1 and y_max = Y_TOP and bad_ras = 0 and abs(ras_seen - fr_clks) * 400 < fr_clks and n_ras >= 1 and n_pzx = 0 and bad_line = 0 and bad_l16 = 0 and bad_frame = 0 and n_pz16 = n_line then
                   report "PASS tb_a2_clk PAL=" & integer'image(PAL) & " HMODE=" & integer'image(HMODE) & " enable step " & integer'image(STEP) & ", PHI0 14/16, line 912, frame " & integer'image(FRAME_EN) & ", " & integer'image(hz_milli) & " mHz";
                 else
                   report "FAIL tb_a2_clk";
