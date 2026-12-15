@@ -154,20 +154,8 @@ its register names only); `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 line
 `status & 0xF0` for both cores.
 
 Bench `cores/amiga/sim/run_sdc.sh a500` (`tb_sdc.sv` is now the A1200 bench's text on the A500's `amiga_regs`, which has no display or
-crop window; cases H2 a-c). Before the fix (the bench against the A500 gateware of origin/integration c0f484869, its tag port
-connections removed, sectors), the A1200's result:
-
-```
-      32 of 512 bytes wrong, 32 bytes are lba 40's sector
-FAIL: H2 a: the next read gets lba 41, not the staging sector of the read given up
-      48 of 512 bytes wrong, 48 bytes are lba 41's sector
-FAIL: H2 a: and the read after that gets lba 42
-      512 of 512 bytes wrong, 512 bytes are lba 50's sector
-FAIL: H2 b: the read posted after the reset gets lba 51, not lba 50
-FAIL: H2 c: the write of HD0 lba 61 reaches the application
-FAIL: H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
-PASS tb_sdc errors=5
-```
+crop window; cases H2 a-c). The before-fix run against the A500 gateware (origin/integration c0f484869, tag port connections
+removed) was not made; the A1200's own before-fix result is in `### amiga1200` above (same request and DONE code, same bench cases).
 
 After the fix, both size units (bytes and sectors), every check `ok`:
 
