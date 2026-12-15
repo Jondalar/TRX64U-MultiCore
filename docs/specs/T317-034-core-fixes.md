@@ -10,7 +10,7 @@ the work is cut per core, not per spec (D2), so each part goes to the agent of i
 work on `amiga1200` and `zx`, same agents).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D2; causes not found yet; one part per core package
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D3; #232 to 0.3.5 (waits on traces); one part per core package
 
 ---
 
@@ -53,6 +53,9 @@ Parts: P1-P4 above, one per core; each is found and fixed in its core's package.
 - **D2 (Alex, 2026-12-15, translated):** "Important to me is to bundle the cores, so not 1 agent builds the cores with the setting and then
   another the Amiga and another the zxnext." The work of 0.3.4 is cut per core: one agent per core takes every part of every spec that
   touches that core, and the core's bitstream is built once.
+- **D3 (Alex, 2026-12-15, translated):** "and then the label 0.3.5, not 0.3.4" - #232 (P1) moves to 0.3.5: the measurement core went to the
+  reporters on 2026-12-15 (issue comment, tester steps of §5), and S1 waits for their traces. What P1 has built for the Amiga package (H2, the
+  tag on the hard-disk mailbox) still ships with 0.3.4.
 
 ## §4 Out
 
