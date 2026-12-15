@@ -15,6 +15,7 @@
 #include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "cores.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -41,9 +42,20 @@ static C264State *c264_state(CoreCtx *c)
 #define KEY_MODEL "Model (at next reset)"
 #define KEY_RAM   "RAM (at next reset)"
 #define KEY_JOY   "Joystick ports (at next reset)"
+#define KEY_SYSMODE "System Mode"
 static const char *const model_names[] = { "C16 / C116", "Plus/4" };
 static const char *const ram_names[]   = { "16 KB (C16, C116)", "64 KB" };
 static const char *const joy_names[]   = { "Normal", "Swapped" };
+static const char *const sysmode_names[] = { "PAL", "NTSC" };
+// T316: the standard the TED runs (SYSMODE, taken in the machine's reset) and the picture layer's system. No video_format: the host's clock stays the PAL one, the NTSC clock is made inside the core.
+static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0) ? 1 : 0;
+    c->io->wr(C264_SYSMODE, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    return OPE_OK;
+}
+static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
 static const RegBind b_model = { C264_MODEL, 0, 1, 0 };
 static const RegBind b_ram   = { C264_RAM_SIZE, 0, 1, 0 };
 static const RegBind b_joy   = { C264_JOY_SWAP, 0, 1, 0 };
@@ -53,9 +65,10 @@ static const RegBind b_joy   = { C264_JOY_SWAP, 0, 1, 0 };
 static const char *const dset_names[] = { "Off (file only)", "External datasette" };
 static const uint8_t dset_bytes[2] = { 0x00, 0x13 };
 static const RegBind b_dset = { C264_TAPE_PIN, 0, 0x13, dset_bytes };
-static const Setting settings[4 + CBM1541_NSETTINGS] = {
+static const Setting settings[5 + CBM1541_NSETTINGS] = {
     { KEY_MODEL, model_names, 2, 1, WHEN_RESET, 0, &b_model, 0, 0, 0, 0, "Model" },
     { KEY_RAM,   ram_names,   2, 1, WHEN_RESET, 0, &b_ram, 0, 0, 0, 0, "RAM" },
+    { KEY_SYSMODE, sysmode_names, 2, 0, WHEN_RESET, "c264.set_sysmode", 0, 0, 0, 0, 0, 0 },
     { KEY_JOY, joy_names, 2, 0, WHEN_RESET, 0, &b_joy, 0, "input", 0, 0, "Joystick ports" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, 0, &b_dset },
     CBM1541_SETTINGS,
@@ -289,6 +302,7 @@ static void c264_register(OpRegistry &r)
 {
     r.contributor("c264");
     MEM_OPS(r, c264_mem, 0xFFFF);
+    r.add_op("c264.set_sysmode", sysmode_arg, 1, op_set_sysmode);
     r.add_op("c264.put_kernal", rom_arg, 1, op_put_rom<C264_ARR_KERNAL>);
     r.add_op("c264.put_basic", rom_arg, 1, op_put_rom<C264_ARR_BASIC>);
     r.add_op("c264.put_func_lo", rom_arg, 1, op_put_rom<C264_ARR_FUNC_LO>);
@@ -318,7 +332,7 @@ const CoreDesc c264_desc = {
     "C16 Settings",
     1,
     roms, 5,
-    settings, 4 + CBM1541_NSETTINGS,
+    settings, 5 + CBM1541_NSETTINGS,
     tasks, 3 + CBM1541_NTASKS,
     filetypes, 3 + CBM1541_NFILETYPES,
     media, 3,

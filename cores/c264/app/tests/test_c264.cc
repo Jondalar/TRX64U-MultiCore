@@ -7,6 +7,7 @@
 #include "drive_model.h"
 #include "d1541_fs.h"
 #include "d1541_drive.h"
+#include "picture.h"
 
 extern const CoreDesc c264_desc;                // no shared header declares it: the Commodore 264 is its own app (cores/c264/app/lib)
 
@@ -15,6 +16,7 @@ extern const CoreDesc c264_desc;                // no shared header declares it:
 #define T264_RAM_SIZE   0x0A2
 #define T264_JOY_SWAP   0x0A3
 #define T264_STATUS     0x0A4
+#define T264_SYSMODE    0x0A5
 #define T264_ST_HELD    0x02
 #define T264_ROM_SEL    0x0B0
 #define T264_CART       0x0B1
@@ -43,7 +45,7 @@ struct C264Io : CbmIo {
     C264Io() : CbmIo(T264_STATUS, T264_KBD_COUNT)
     {
         for (auto &a : arr) a.assign(T264_ROM_BYTES, 0);
-        taken_in_reset = { T264_MODEL, T264_RAM_SIZE, T264_JOY_SWAP };
+        taken_in_reset = { T264_MODEL, T264_RAM_SIZE, T264_JOY_SWAP, T264_SYSMODE };
     }
     uint8_t rd(uint32_t reg) { return (sel_stuck && reg == T264_ROM_SEL) ? 0xFF : CbmIo::rd(reg); }
     void latch() { model_latched = regs[T264_MODEL]; ram_latched = regs[T264_RAM_SIZE]; }
@@ -243,6 +245,15 @@ int main()
         r.quiet();
         CHECK_EQ(r.io.regs[T264_MODEL], 1);                         // the start wrote the defaults: Plus/4, 64 KB
         CHECK_EQ(r.io.regs[T264_RAM_SIZE], 1);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // T316: the standard the core ran before, PAL, written at the start
+        {
+            PictureModes pm;
+            memset(&pm, 0, sizeof(pm));
+            picture_modes(&r.c, &pm);
+            CHECK(!pm.sys60);                                       // and the picture layer's family follows it
+        }
+        r.set("System Mode", 1);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // choosing writes nothing (when = reset)
         r.set("Model (at next reset)", 0);
         r.set("RAM (at next reset)", 0);
         r.set("Joystick ports (at next reset)", 1);
@@ -261,6 +272,13 @@ int main()
                 CHECK_EQ(r.io.regs[T264_MODEL], 0);
                 CHECK_EQ(r.io.regs[T264_RAM_SIZE], 0);
                 CHECK_EQ(r.io.regs[T264_JOY_SWAP], 1);
+                CHECK_EQ(r.io.regs[T264_SYSMODE], 1);               // T316: NTSC, written in the hold
+                {
+                    PictureModes pm;
+                    memset(&pm, 0, sizeof(pm));
+                    picture_modes(&r.c, &pm);
+                    CHECK(pm.sys60);                                // the picture layer is the 60 Hz family
+                }
                 CHECK_EQ(r.io.model_latched, 0);                    // what the core took at the release
                 CHECK_EQ(r.io.ram_latched, 0);
                 CHECK_EQ(r.io.bad_writes, 0);
@@ -269,9 +287,12 @@ int main()
         r.set("Model (at next reset)", 1);
         r.set("RAM (at next reset)", 1);
         r.set("Joystick ports (at next reset)", 0);
+        r.set("System Mode", 0);
         CHECK_EQ(r.io.regs[T264_MODEL], 0);                         // still the last reset's
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 1);
         CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
         CHECK(r.io.regs[T264_MODEL] == 1 && r.io.regs[T264_RAM_SIZE] == 1 && r.io.regs[T264_JOY_SWAP] == 0);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // back to PAL with the next reset
         // Reset leaves the ROMs, Reload ROMs puts them again
         r.quiet();
         CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &res), OPE_OK);
@@ -476,7 +497,7 @@ int main()
         CHECK_STR(c264_desc.cor_name, "Commodore 264 (C16, Plus/4)");
         CHECK_EQ(c264_desc.nroms, 5);                                   // KERNAL, BASIC, two function ROMs and the 1541's (cbm1541, optional)
         CHECK(!c264_desc.roms[4].required);
-        CHECK_EQ(c264_desc.nsettings, 9);                               // four of the core (the Datasette port, T214), the four of the drive and the LED Load Indicator (T159)
+        CHECK_EQ(c264_desc.nsettings, 10);                              // five of the core (System Mode T316, the Datasette port, T214), the four of the drive and the LED Load Indicator (T159)
         CHECK(c264_desc.tasks[0].closes_menu && c264_desc.tasks[1].closes_menu && c264_desc.tasks[2].closes_menu);
         CHECK(desc_has_capability(&c264_desc, "drive_a") && desc_has_capability(&c264_desc, "iec"));
         CHECK(!desc_has_capability(&c264_desc, "tape") && !desc_has_capability(&c264_desc, "sid_sockets"));

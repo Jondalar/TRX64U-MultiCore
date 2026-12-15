@@ -97,6 +97,14 @@ default = 1
 when = "reset"
 reg_bind = { reg = "c264_machine.ram_size", mask = 0x01 }
 
+# T316: the machine's standard. SYSMODE b0 (the TED's lines, the clock and the picture) is taken in the machine's reset; the op also tells the picture layer.
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC"]
+default = 0
+when = "reset"
+apply = "c264.set_sysmode"
+
 [[core_setting]]
 key = "Joystick ports (at next reset)"
 label = "Joystick ports"
