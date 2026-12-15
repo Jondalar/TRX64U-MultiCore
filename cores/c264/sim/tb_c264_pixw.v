@@ -11,7 +11,7 @@ module tb_c264_pixw;
     always #6.667 ui_clk = ~ui_clk;
     reg hold = 0;
     wire ted_en;
-    c264_nco nco (.clk(sys_clk), .hold(hold), .en(ted_en));
+    c264_nco nco (.clk(sys_clk), .hold(hold), .ntsc(1'b0), .en(ted_en));
     reg [1:0] ph = 0;
     always @(posedge sys_clk) if (ted_en) ph <= ph + 1;
     wire dotst = ted_en & (ph == 2'd2);

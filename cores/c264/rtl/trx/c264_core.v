@@ -140,7 +140,7 @@ module c264_core #(
     wire       hold_eff = hold_req & ~sreset & ~rst_q;
     wire       ted_en;
     reg        held = 1'b0;
-    c264_nco nco (.clk(sys_clk), .hold(hold_eff), .en(ted_en));
+    c264_nco nco (.clk(sys_clk), .hold(hold_eff), .ntsc(1'b0), .en(ted_en));   // T316: PAL until the System Mode is wired (pkg034-c264)
 
     always @(posedge sys_clk) begin
         rst_q <= rst_m;
