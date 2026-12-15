@@ -149,8 +149,8 @@ P1 H2 in the Amiga 500 (the same request and DONE code as the A1200 had; one age
 A1200's fix is repeated in the shared files the A500 builds, `cores/amiga/rtl/trx/amiga_sdc.v`, `amiga_regs.v` (the register names
 `R_AM_MBOX_*`) and `amiga_core.v`; `cores/amiga/app/desc.toml`, `app/lib/amiga.cc` (`hard_disks`) `done_tag_mask = 0xF0`;
 `app/gateware.toml` names b7:4 of MBOX_STATUS and MBOX_DONE. The shared `amiga_sdc.v` is now the A1200's text: its
-`cores/amiga1200/rtl/amiga_sdc.diff` is empty, `amiga_core.diff` and `amiga_regs.diff` hold no tag hunk (the A1200's own changes and
-its register names only); `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0. `cores/amiga/sim/tb_l2.sv` answers with
+`cores/amiga1200/rtl/amiga_sdc.diff` is empty, `amiga_core.diff` and `amiga_regs.diff` hold the A1200's own changes and the register names (the tag lines differ
+from the shared ones only there); `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0. `cores/amiga/sim/tb_l2.sv` answers with
 `status & 0xF0` for both cores.
 
 Bench `cores/amiga/sim/run_sdc.sh a500` (`tb_sdc.sv` is now the A1200 bench's text on the A500's `amiga_regs`, which has no display or
