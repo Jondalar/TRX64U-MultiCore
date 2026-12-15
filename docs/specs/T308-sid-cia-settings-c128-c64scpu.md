@@ -73,6 +73,7 @@ No register carries these bits, so no menu row can change them. A demo written f
   wrapper (`cores/c64u/c64_redip_sid_pot.v:80-99`): pan 1 mixes L = 0.75 SID 1 + 0.25 SID 2 and the mirror for R; pan 0 with dual gives
   L = SID 1, R = SID 2; no bit combination plays both SIDs centred. SID 2's `Chip model` curve is trx64u's 245/-780 as SID 1's (D4), not the
   wrapper's former fixed 240/-785.
+- **D8 (Alex, 2026-12-15):** after the board test of the C128 (translated: "I can choose the model only for SID 1, not for SID 2 ... that is different from the usual C64-based cores"), asked whether both cores get a model of their own for SID 2, the C128 built again and the SuperCPU core in its running package: "JA". The reDIP block's `sid_api` takes one `sid_model` for both engines (`vendor/icepi/c64_redip_sid/sid_api.sv:53, 66, 72`) while its engines take one model bit each (`:107`); each core gets a second model input, a register bit and the row `reDIP:SID 2 model`.
 - **Shared files:** `cores/c64u/c64_redip_sid_pot.v` and `sid_api.sv` are read by `c64u` and by the reference core `c64ref` too. C128 and SuperCPU take
   their own copies with the new inputs, so the host's key does not change (S6).
 
