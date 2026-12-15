@@ -407,6 +407,11 @@ struct CoreDesc {
     // Such a descriptor leaves init, release, warm_reset, cold_start, media_flush, media_pending and the mount slot's three functions to the library: hookhost.h hooks_bind puts them in
     // after the libraries are loaded. Last in the record, so the positional initialisers stay as they are.
     const char *hooks_lib;
+    // T316 D2: the rows of the core's gateware HDMI mode table (bit m = row m, numbered as EDID_ROW_MASK: family * 6 + resolution, rows 0 .. 11) the core opts into: on the gateware a
+    // frame-buffer core's Picture list then offers every resolution of these rows whatever the screen's EDID names, each at the System Mode's rate where the table has that row, and the
+    // page marks the rows the EDID names (picture.cc). 0: the list is the screen's (T259 D12). A record sets it with [video] picture_rows. Last in the record, so the positional
+    // initialisers stay as they are.
+    uint16_t picture_rows;
 };
 
 static inline bool desc_has_capability(const CoreDesc *d, const char *cap)

@@ -113,3 +113,57 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+### app package (SDK)
+
+Branch `pkg034-app-picture` (from `pkg034-app`). Code of the SDK (`coreapp/`): the cores' lanes build against the pinned SDK (`sdk.pin`), so all of this reaches a core only with the
+next SDK release and its pin move; the units below build the tree's `coreapp`.
+
+- **(1) P3 / D2: a core opts into its table.** `CoreDesc::picture_rows` (`coreapp/src/desc.h:402`, last in the record): bit m = row m of the core's gateware HDMI mode table
+  (rows 0 .. 11, numbered as `EDID_ROW_MASK`). A record sets it with `[video] picture_rows = [rows]`: section 2's 22nd word (`tools/descrec.py` writer and reader,
+  `coreapp/src/descrec.cc:512`, `:1727`; the aspect words are 0 0 for a square pixel, a section of 19 or 21 words reads as 0). `desc_check` refuses a row above 11 and a table on a
+  core with its own picture (`coreapp/src/desc_check.cc:269-270`). No core name in `coreapp/`. In `picture.cc` the table applies to a frame-buffer core on the gateware (`:189`):
+  - the list is every resolution of the table (`:125`, `table_row`): the System Mode's family where the table has the row, else the other family's (800 x 600 and 1024 x 768 at 60 Hz
+    in PAL); the value texts stay the resolutions' names, so a stored choice keeps its text when the screen changes;
+  - a chosen resolution runs the table's row whatever the EDID names (`:357`): PAL 1280 x 1024 is row 5; the 8-second question is the safety and names the row's rate
+    ("1280 x 1024, 50.0 Hz", `mode_text`). The two defaults stay the screen's (T259 D12): they resolve through the EDID's names, so a start never lands on a row the screen did not name;
+  - the page marks a row the EDID names with the tag `EDID` (`picmodes_set_row_at`, `coreapp/src/picmodes.cc:49`; `picmodes_tag_text` `:92` and the page row in
+    `coreapp/src/menuctl.cc:993`, where T235's unused `*` was); the mark is beside the rate, not in the label, so the label stays one short line. The foot explains it:
+    "EDID marks the modes your screen names. The rate follows the System Mode: PAL 50 Hz. 800 x 600 and 1024 x 768 run at 60 Hz." (127 characters, the status line holds 159;
+    no EDID: "The screen did not name its modes.", `picmodes.cc:134`);
+  - the rate of a 50 Hz PC row: the host's row table (`app/video/edid.cc` `k_rows`) has no rows 3, 4, 5, so `picmodes_row_dhz` gives them 500 (`picmodes.cc:10`): the rasters of
+    `tools/hdmi_modes.py` `MODES[(0, 3..5)]` are 1040 x 672, 1344 x 806 and 1688 x 1092 at exactly 50.000 Hz each.
+- **(2) `picture_set_system` moves the HDMI only to a row the Picture list offers** (`coreapp/src/picture.cc:742-792`). Off the VIC path the row of the current resolution in the
+  new family must be in `EDID_ROW_MASK`, or, with the table, in the table while the choice in force is a resolution of the list (a default keeps to `EDID_ROW_MASK`: a reset asks
+  nothing, so it must not move a default onto a row the screen never named). Otherwise the row stays, and the System Mode the page names (`g_sysmode`), the list's family
+  (`set_machine_sys`), the menu's notice (`g_list_dirty`, now also when only the System Mode's name changed) and the capture's family (`Video::set_machine_sys`) still follow. The
+  VIC path is unchanged (its gateware runs the System Mode's family itself, `mode_req.v`). The local workaround of the Amiga libs, `sysmode_picture` (branch `pkg034-amiga1200`,
+  commit `dd432fcbc`, `cores/amiga1200/app/lib/amiga1200.cc` and `cores/amiga/app/lib/amiga.cc`), is this rule for `EDID_ROW_MASK`; it goes away when the Amiga cores' SDK pin
+  carries this change: the two libs then call `picture_set_system` again, and the page names the System Mode after NTSC -> PAL with 1280 x 1024 (the workaround left it on NTSC).
+- **(3) The foot names the rate alone for a System Mode whose values are rates** (`picture.cc:57`, `:419`): a choice row of the core's own whose every value is "<digits> Hz"
+  (the PET's Refresh rate "60 Hz" / "50 Hz", the CPC's System Mode "50 Hz" / "60 Hz") makes the page say "The rate follows the System Mode: 60 Hz." (the family of the System
+  Mode in force, not the row's value, which may wait for the next reset). Decided by the value texts, no core name; "MHz" values and PAL / NTSC keep the full name.
+- **(4) The Home panel's video line is the view the core set** (`picture.cc:833-844`, `Video::view_w` / `view_h`): the VC-20 in NTSC says 200 x 244 (its `set_view`), not the
+  descriptor's 224 x 283; an Amiga 1200 says the picture window it shows. Without a Video it is the descriptor's.
+- **Evidence.**
+  - Units, run once, `CA_GROUP=shared CA_UNITS="picture scale descsec" tests/coreapp/run.sh`: `test_picture: 401 checks, 0 failed`, `test picture: PASS`;
+    `scale: 159 checks, 0 failed`, `test scale: PASS`; `descsec: 139 checks, 0 failed`, `test descsec: PASS`; `tests/coreapp: 9 test programs passed`.
+  - (1) `tests/coreapp/test_scale.cc` `table_list`: a core with rows 0x0FE7 and a screen naming rows 1, 8, 11 lists all six resolutions with the rates 50.1, 50.1, 50.1, 60.0,
+    60.0, 50.0 Hz in PAL, the tag `EDID` on 720p alone, the foot text above (and the NTSC one); picking 1280 x 1024 asks the gateware for PAL 1280 x 1024 (row 5), the
+    question says "1280 x 1024, 50.0 Hz"; 800 x 600 goes to its 60 Hz row; without the table the same screen lists 720p and 1280 x 1024 and runs the latter at 60 Hz; no table
+    without the gateware; `desc_check` refuses rows above 11. Record: `test_descsec.cc` reads the 22-word section of `golden/desc_sections_extra.toml` (320 x 200, aspect 0 0,
+    `picture_rows` 0x0FE7); `tools/test_descrec.py` (`python3 -m unittest test_descrec`: `Ran 131 tests ... OK`) reads it back to the same bytes and refuses `[]`, `[12]`,
+    `[0, 0]`, `[true]`, a string and the key in `[alt_video]`.
+  - (2) `test_scale.cc` `set_system_rows`: without a table, NTSC 1280 x 1024 (row 11) -> PAL: no request, row 11 stays, the page says "PAL 50 Hz" and lists the 50 Hz family with
+    60.0 Hz on that row, `picture_service` reports `PS_LIST_CHANGED`, the stored value stays; 1920 x 1080 moves row 2 -> row 8. With the table: a chosen 1280 x 1024 moves row 11
+    -> row 5 -> row 11 (a second PAL call asks nothing); "Default from Host" with the host's 1280 x 1024 keeps row 11 in PAL.
+  - (3) `test_picture.cc` `rate_named_system`: a row "Picture rate" of "60 Hz" / "50 Hz": "The rate follows the System Mode: 60 Hz.", after `picture_set_system(PAL)` "50 Hz";
+    "20 MHz" / "1 MHz" and the test core without such a row: "NTSC 60 Hz".
+  - (4) `test_picture.cc` `home_video_line`: `video.line` is "320 x 200, scale 2", after `set_view(300, 180)` "300 x 180, scale 2", after `set_view(0, 0)` the whole picture again.
+- **The Amiga cores' opt-in** (`cores/amiga/app/lib/amiga.cc`, `cores/amiga1200/app/lib/amiga1200.cc`: `d.picture_rows = 0x0FE7`; both `desc.toml`: `[video] picture_rows =
+  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own, AMIGA_COMMIT: the core apps build against the pinned SDK, which has neither the
+  field nor the record word (an old reader refuses a section 2 of 88 bytes), so it waits for the pin move, and for P4 (row 5 in the gateware, `pkg034-amiga1200`): without row 5 the
+  gateware refuses the request and the previous mode stays.
+- **Open.** S4's picture (ue2emu with zildac's EDID, ux-review): not made here (no `tools/dev.sh`); the coordinator's, after the Amiga commit. Row 5 is never marked: the EDID parse
+  (`app/video/edid.cc:250`, `& EDID_ROW_MASK`) keeps no bit 5, so a screen that names 1280 x 1024 at 50 Hz shows no mark there. A start (T288 D5) asks only when the EDID names
+  no row of the family that runs: a stored 1280 x 1024 at 50 Hz on a screen that names 50 Hz television rows starts without the question.

@@ -12,6 +12,8 @@
 #include "boot.h"
 #include "desc_check.h"
 #include "picture.h"
+#include "picmodes.h"
+#include "edid.h"
 #include "videomode.h"
 #include "regset.h"
 #include "menutree.h"
@@ -368,11 +370,173 @@ static void menu_places()
     // a core on a host without the gateware keeps the layer the way it was: no place at all
 }
 
+// T316 D2 (P3, S4): a frame-buffer core that names its gateware's table (CoreDesc::picture_rows; the Amiga's rows 0-2, 5, 6-11) offers every resolution of it whatever the
+// screen names, each at the System Mode's rate where the table has the row; the page marks the rows the EDID names ("EDID") and the foot says what the mark means
+static void table_list()
+{
+    CoreDesc d = testcore::desc;
+    d.picture_rows = 0x0FE7;                                                     // rows 0, 1, 2, 5, 6 .. 11
+    CHECK(!desc_check(&d));
+    const uint16_t edid = (1u << 1) | (1u << 8) | (1u << 11);                  // a screen naming 720p50, 1080p60 and 1280 x 1024 at 60 Hz
+    Rig r(&d, true, edid, VID_SYS_PAL50);
+    CHECK(!r.why);
+    const int pi = picture_index(&r.ext);
+    CHECK(pi >= 0);
+    if (pi < 0) { return; }
+    const Setting &s = r.ext.settings[pi];
+    CHECK_EQ(s.nvalues, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);                     // every resolution, not the screen's three
+    for (int h = 0; h < VID_HDMI_COUNT; h++) {
+        CHECK_STR(s.values[PIC_DEFAULT_ROWS + h], video_hdmi_name(h));         // the .cfg text is the resolution's name, never the mark
+    }
+    PictureModes pm;
+    picture_modes(&r.c, &pm);
+    CHECK(pm.table);
+    CHECK_EQ(pm.n, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);
+    static const char *const name[VID_HDMI_COUNT] = { "576p", "1280 x 720", "1920 x 1080", "800 x 600", "1024 x 768", "1280 x 1024" };
+    static const uint32_t dhz[VID_HDMI_COUNT] = { 501, 501, 501, 600, 600, 500 };   // PAL: the 50 Hz rows 0, 1, 2 and 5; the PC modes the table has at 60 Hz only (rows 9, 10)
+    static const bool named[VID_HDMI_COUNT] = { false, true, false, false, false, false };   // the screen names row 1, not row 2 (1080p50) nor row 5 (1280 x 1024 at 50 Hz)
+    for (int h = 0; h < VID_HDMI_COUNT; h++) {
+        const PictureModeRow &w = pm.row[PIC_DEFAULT_ROWS + h];
+        CHECK_STR(w.name, name[h]);
+        CHECK_EQ(w.refresh_dhz, dhz[h]);
+        CHECK_EQ(w.named, named[h]);
+        char tag[32];
+        picmodes_tag_text(&pm, PIC_DEFAULT_ROWS + h, tag, sizeof(tag));
+        CHECK_STR(tag, named[h] ? "EDID" : "");
+    }
+    CHECK(!pm.fallback);
+    char info[200];
+    picmodes_info(&pm, info, sizeof(info));
+    CHECK_STR(info, "EDID marks the modes your screen names. The rate follows the System Mode: PAL 50 Hz. 800 x 600 and 1024 x 768 run at 60 Hz.");
+    CHECK(strlen(info) < 160);                                                   // the page's status line (menuctl.cc pick_modes: 160 bytes)
+    // 1280 x 1024 picked: the gateware is asked for row 5 (1280 x 1024 at 50 Hz), the question names its rate
+    g_gw.clear();
+    r.st->set(pi, PIC_DEFAULT_ROWS + VID_HDMI_1280x1024);
+    picture_apply(&r.c, PIC_DEFAULT_ROWS + VID_HDMI_1280x1024);
+    CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_PAL50, VID_HDMI_1280x1024));
+    CHECK_EQ(g_gw_row, 5);
+    CHECK(picture_confirm_pending());
+    char now[48], prev[48];
+    picture_confirm_names(now, sizeof(now), prev, sizeof(prev));
+    CHECK_STR(now, "1280 x 1024, 50.0 Hz");
+    picture_confirm_key();
+    picture_modes(&r.c, &pm);
+    CHECK(pm.row[PIC_DEFAULT_ROWS + VID_HDMI_1280x1024].now);
+    CHECK_EQ(pm.row[PIC_DEFAULT_ROWS + VID_HDMI_1280x1024].refresh_dhz, 500u);   // the row the gateware runs (0x4F07 = 5)
+    // 800 x 600: the table has it at 60 Hz only
+    g_gw.clear();
+    picture_apply(&r.c, PIC_DEFAULT_ROWS + VID_HDMI_800x600);
+    CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_NTSC60, VID_HDMI_800x600));
+    picture_confirm_key();
+    // NTSC: every resolution at 60 Hz, rows 6 .. 11
+    {
+        Rig n(&d, true, edid, VID_SYS_NTSC60);
+        g_gw_row = 8;                                                           // the gateware runs 1080p60 (the page shows the rate of the row that runs)
+        PictureModes pn;
+        picture_modes(&n.c, &pn);
+        CHECK_STR(pn.row[PIC_DEFAULT_ROWS].name, "480p");
+        CHECK(pn.row[PIC_DEFAULT_ROWS + VID_HDMI_1080P].named && pn.row[PIC_DEFAULT_ROWS + VID_HDMI_1280x1024].named && !pn.row[PIC_DEFAULT_ROWS + VID_HDMI_720P].named);
+        picmodes_info(&pn, info, sizeof(info));
+        CHECK_STR(info, "EDID marks the modes your screen names. The rate follows the System Mode: NTSC 60 Hz.");
+    }
+    // the same core without its table: the list is the screen's (T259 D12: 720p of the 50 Hz family it names, 1280 x 1024 by its 60 Hz row), 1280 x 1024 runs at 60 Hz, no mark
+    {
+        Rig q(&testcore::desc, true, edid, VID_SYS_PAL50);
+        const int qi = picture_index(&q.ext);
+        CHECK_EQ(q.ext.settings[qi].nvalues, PIC_DEFAULT_ROWS + 2);
+        PictureModes pq;
+        picture_modes(&q.c, &pq);
+        CHECK(!pq.table);
+        CHECK_STR(pq.row[PIC_DEFAULT_ROWS + 1].name, "1280 x 1024");
+        CHECK(!pq.row[PIC_DEFAULT_ROWS + 1].named);
+        g_gw.clear();
+        picture_apply(&q.c, PIC_DEFAULT_ROWS + 1);
+        CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_NTSC60, VID_HDMI_1280x1024));
+        picture_confirm_key();
+    }
+    // no table for a core on a host without the gateware (the rows are the gateware's), nor in a descriptor with rows above 11
+    {
+        Rig o(&d, false, edid, VID_SYS_PAL50);
+        PictureModes po;
+        picture_modes(&o.c, &po);
+        CHECK(!po.table);
+        CoreDesc bad = d;
+        bad.picture_rows = 0x1FE7;
+        CHECK(desc_check(&bad) && strstr(desc_check(&bad), "picture_rows"));
+    }
+}
+
+// T316 (2): picture_set_system moves the HDMI only to a row the Picture list offers (EDID_ROW_MASK; the table's when a resolution of the opted-in list is chosen); otherwise the row
+// stays and the page's System Mode, the list's family and the menu's notice still follow. The board's case: PAL with Picture 1280 x 1024 went to row 5 at every reset (stripes).
+static void set_system_rows()
+{
+    {   // a core without a table: 1280 x 1024 runs row 11 in NTSC; PAL keeps row 11
+        Rig r(&testcore::desc, true, EDID_ROW_MASK, VID_SYS_NTSC60);
+        const int pi = picture_index(&r.ext);
+        r.st->set(pi, PIC_DEFAULT_ROWS + VID_HDMI_1280x1024);
+        picture_start(&r.c, VID_SYS_NTSC60, VID_HDMI_1080P);
+        picture_confirm_key();
+        CHECK_EQ(g_gw_row, 11);
+        picture_service(&r.c);                                                    // the start's notices are taken
+        g_gw.clear();
+        picture_set_system(&r.c, VID_SYS_PAL50);
+        CHECK(g_gw.empty());                                                      // no request: row 5 is no row of the list
+        CHECK_EQ(g_gw_row, 11);
+        CHECK(!picture_confirm_pending());
+        PictureModes pm;
+        picture_modes(&r.c, &pm);
+        CHECK_STR(pm.msys_name, "PAL 50 Hz");                                     // the page names the System Mode the machine runs
+        CHECK(!pm.sys60);                                                         // the list is the 50 Hz family's
+        CHECK_EQ(pm.row[PIC_DEFAULT_ROWS + VID_HDMI_1280x1024].refresh_dhz, 600u); // the row that runs, 60 Hz
+        CHECK(picture_service(&r.c) & PS_LIST_CHANGED);                           // the menu is told
+        CHECK_EQ(r.st->value(pi), PIC_DEFAULT_ROWS + VID_HDMI_1280x1024);
+        // a row of the list moves with the System Mode: 1920 x 1080 in PAL is row 2, in NTSC row 8
+        r.st->set(pi, PIC_DEFAULT_ROWS + VID_HDMI_1080P);
+        picture_apply(&r.c, PIC_DEFAULT_ROWS + VID_HDMI_1080P);
+        picture_confirm_key();
+        CHECK_EQ(g_gw_row, 2);
+        g_gw.clear();
+        picture_set_system(&r.c, VID_SYS_NTSC60);
+        CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_NTSC60, VID_HDMI_1080P));
+        CHECK_EQ(g_gw_row, 8);
+    }
+    {   // the opted-in table: a chosen 1280 x 1024 moves to row 5 in PAL and back to row 11 in NTSC; a default that asks for 1280 x 1024 (the host's Picture) keeps row 11
+        CoreDesc d = testcore::desc;
+        d.picture_rows = 0x0FE7;
+        Rig r(&d, true, EDID_ROW_MASK, VID_SYS_NTSC60);
+        const int pi = picture_index(&r.ext);
+        r.st->set(pi, PIC_DEFAULT_ROWS + VID_HDMI_1280x1024);
+        picture_start(&r.c, VID_SYS_NTSC60, VID_HDMI_1080P);
+        picture_confirm_key();
+        CHECK_EQ(g_gw_row, 11);
+        g_gw.clear();
+        picture_set_system(&r.c, VID_SYS_PAL50);
+        CHECK(!g_gw.empty() && g_gw.back() == std::make_pair(VID_SYS_PAL50, VID_HDMI_1280x1024));
+        CHECK_EQ(g_gw_row, 5);
+        picture_set_system(&r.c, VID_SYS_PAL50);                                  // a reset in PAL: the same row, nothing asked again
+        CHECK_EQ(g_gw.size(), 1u);
+        picture_set_system(&r.c, VID_SYS_NTSC60);
+        CHECK_EQ(g_gw_row, 11);
+        Rig h(&d, true, EDID_ROW_MASK, VID_SYS_NTSC60);
+        h.fs.put_text("/Flash/trx/host.cfg", "[Video]\nMode=1280 x 1024\nSystem=NTSC 60 Hz\n");
+        h.st->set(picture_index(&h.ext), 0);                                     // Default from Host
+        picture_start(&h.c, VID_SYS_NTSC60, VID_HDMI_1080P);
+        picture_confirm_key();
+        CHECK_EQ(g_gw_row, 11);
+        g_gw.clear();
+        picture_set_system(&h.c, VID_SYS_PAL50);
+        CHECK(g_gw.empty());
+        CHECK_EQ(g_gw_row, 11);
+    }
+}
+
 int main()
 {
     layouts();
     menu_places();
     items_and_apply();
     follow_item();
+    table_list();
+    set_system_rows();
     DONE("scale");
 }

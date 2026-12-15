@@ -882,6 +882,15 @@ class MoreSections(unittest.TestCase):
         self.assertEqual(r["rawkeys"], {"held": True, "caps_usage": 255})
         self.assertEqual([m.get("replace") for m in r["media"]], ["Replace Cartridge", None, "Replace Disk"])
         self.assertEqual((r["romset"]["version"], r["romset"]["pick"]), (False, False))
+        self.assertEqual(r["video"]["picture_rows"], [0, 1, 2, 5, 6, 7, 8, 9, 10, 11])     # T316 D2: 22 words, a square pixel (no aspect keys)
+        self.assertNotIn("aspect_x", r["video"])
+
+    def test_picture_rows_only_rows_of_the_table(self):     # T316 D2
+        for bad in ("[]", "[12]", "[0, 0]", "[true]", '"0x0FE7"'):
+            with self.assertRaises(D.DescError, msg=bad):
+                D.compile_text(self.x_text.replace("picture_rows = [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]", "picture_rows = " + bad))
+        with self.assertRaises(D.DescError):                # [alt_video] has no table
+            D.compile_text(self.x_text.replace("[alt_video]\n", "[alt_video]\npicture_rows = [0]\n"))
 
     CHOICE = '\n[[core_setting]]\nkey = "Kickstart file (at reload)"\nlabel = "Kickstart file"\nwhen = "reset"\nromset_choice = true\n'
 

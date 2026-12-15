@@ -97,6 +97,10 @@ int main(int argc, char **argv)
             CHECK_EQ(v.reg_latest, 0xD0); CHECK_EQ(v.reg_seq, 0xD1); CHECK_EQ(v.reg_fb_base, 0xD4); CHECK_EQ(v.reg_fb_stride, 0xD8);
             CHECK_EQ(v.bpp, 2); CHECK_EQ(v.pxfmt, 0); CHECK_EQ(v.h60, 192);
         }
+        // T316 D2: the 22-word section 2 - the picture, a square pixel (the aspect words 0 0) and the rows of the table its Picture list offers
+        CHECK_EQ(got.video.w, 320u); CHECK_EQ(got.video.h, 200u); CHECK_EQ(got.video.reg_fb_stride, 0xC8);
+        CHECK_EQ(got.video.aspect_x, 0); CHECK_EQ(got.video.aspect_y, 0);
+        CHECK_EQ(got.picture_rows, 0x0FE7);
         CHECK(got.romset != 0 && got.romset->version == 0 && got.romset->pick == 0 && got.romset->max == 4 && got.romset->sizes[0] == 8192 && got.romset->sizes[1] == 0);
         CHECK_STR(got.romset->labels->text[0], "Auto");
         CHECK_EQ(got.nmedia, 3);

@@ -990,7 +990,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
                 if (m.refresh_dhz) {
                     snprintf(hz, sizeof(hz), "%u.%u Hz", (unsigned)(m.refresh_dhz / 10), (unsigned)(m.refresh_dhz % 10));
                 }
-                snprintf(right, rn, "%s%s%s%s%s%s%s", m.now ? "now" : "", m.now && m.native ? " " : "", m.native ? "native" : "", (m.now || m.native) && m.named ? " " : "", m.named ? "*" : "", hz[0] && (m.now || m.native || m.named) ? "   " : "", hz);   // T187 F3: the tags stand left of the Hz so the Hz column is the right edge on every row
+                snprintf(right, rn, "%s%s%s%s%s%s%s", m.now ? "now" : "", m.now && m.native ? " " : "", m.native ? "native" : "", (m.now || m.native) && m.named ? " " : "", m.named ? "EDID" : "", hz[0] && (m.now || m.native || m.named) ? "   " : "", hz);   // T187 F3: the tags stand left of the Hz so the Hz column is the right edge on every row; T316 D2: "EDID" marks a row of a core's table the screen names
             }
         }
         return;

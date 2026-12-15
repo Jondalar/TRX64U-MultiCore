@@ -30,7 +30,8 @@
 //                      the library of the bundle whose export "corehooks" is the core's code (1 to 15 characters of a-z 0-9 _; none = 0xFFFFFFFF, and the writer then leaves the word out)
 //         2 video      19 words: w h scale x0 y0 fb_base fb_stride nbuf reg_latest reg_seq reg_fb_base reg_fb_stride bpp pxfmt h60, then the freeze: reg_status mask timeout_ms word
 //                      (scale 0 with every other video word 0: no picture of the core's own, the freeze alone); or 21: then aspect_x aspect_y, the shape of a source pixel
-//                      (each 1..15, T272; the writer leaves the two words out for a square pixel)
+//                      (each 1..15, T272; the writer leaves the two words out for a square pixel); or 22: then aspect_x aspect_y (0 0 for a square pixel) and picture_rows,
+//                      CoreDesc::picture_rows (T316 D2: bit m = row m of the gateware's HDMI mode table, 1 .. 0x0FFF)
 //         3 roms       u32 count, then per ROM 16 words: role, put_op, flags (b0 required, b1 shared, b2 check, bits 15:8 set, bits 23:16 into: T258, a part of the image of that 1-based spec; the put word is then its byte offset in the image), 3 sizes (0 = none), 10 file names (none = end)
 //         4 settings   u32 count, then per entry: the index of the core setting, reg, shift, mask, number of bytes, the bytes padded to a multiple of 4 (RegBind: that setting is those
 //                      register bits and has no operation)
@@ -221,6 +222,7 @@ struct DescSections {
     bool has_video;
     VideoDesc video;
     FreezeDesc freeze;
+    uint16_t picture_rows;                        // section 2's 22nd word (T316 D2): CoreDesc::picture_rows, 0 for a section of 19 or 21 words
     RomSpec roms[ROMS_MAX]; int nroms;
     RegBind setbind[DR_SETBINDS]; uint8_t setbind_bytes[DR_SETBINDS][DR_BIND_BYTES]; int nsetbind;
     bool has_hot;

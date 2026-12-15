@@ -487,8 +487,8 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             }
             out->has_core = true;
         } else if (id == 2) {
-            if (len != 76 && len != 84) {                                     // 19 words, or 21 with the pixel aspect (T272)
-                return r.fail("description record, section %s: %u bytes, 76 or 84 expected", nm, (unsigned)len);
+            if (len != 76 && len != 84 && len != 88) {                        // 19 words, 21 with the pixel aspect (T272), 22 with the Picture list's table rows (T316 D2)
+                return r.fail("description record, section %s: %u bytes, 76, 84 or 88 expected", nm, (unsigned)len);
             }
             VideoDesc &v = out->sec->video;
             memset(&v, 0, sizeof(v));
@@ -500,14 +500,16 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             FreezeDesc &f = out->sec->freeze;
             memset(&f, 0, sizeof(f));
             uint32_t fr = SW(15), fm = SW(16), ft = SW(17), fw = SW(18);
-            uint32_t ax = len == 84 ? SW(19) : 0, ay = len == 84 ? SW(20) : 0;
+            uint32_t ax = len >= 84 ? SW(19) : 0, ay = len >= 84 ? SW(20) : 0, rows = len == 88 ? SW(21) : 0;
             bool no_pic = scale == 0 && !(v.w | v.h | (uint32_t)v.x0 | (uint32_t)v.y0 | v.fb_base | v.fb_stride | nbuf | bpp | pxfmt | h60 | reg[0] | reg[1] | reg[2] | reg[3]);   // no picture of the core's own: the host's scaler shows it, the record holds a freeze alone
             if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
-                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len == 84 && (no_pic || ax < 1 || ax > 15 || ay < 1 || ay > 15))) {
+                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len == 84 && (no_pic || ax < 1 || ax > 15 || ay < 1 || ay > 15)) ||
+                (len == 88 && (no_pic || !rows || rows > 0x0FFFu || !ax != !ay || ax > 15 || ay > 15))) {      // 22 words: the aspect words 0 0 for a square pixel
                 return r.fail("description record, section %s: a number is out of range", nm);
             }
             v.scale = (uint8_t)scale; v.nbuf = (uint8_t)nbuf; v.bpp = (uint8_t)bpp; v.pxfmt = (uint8_t)pxfmt; v.h60 = (uint16_t)h60;
             v.aspect_x = (uint8_t)ax; v.aspect_y = (uint8_t)ay;
+            out->sec->picture_rows = (uint16_t)rows;
             v.reg_latest = (uint16_t)reg[0]; v.reg_seq = (uint16_t)reg[1]; v.reg_fb_base = (uint16_t)reg[2]; v.reg_fb_stride = (uint16_t)reg[3];
             f.reg_status = (uint16_t)fr; f.mask = (uint8_t)fm; f.timeout_ms = (uint16_t)ft; f.word = fw != 0;
             out->sec->has_video = true;
@@ -1728,6 +1730,7 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
     if (rec->sec->has_video) {
         out->video = rec->sec->video;
         out->freeze = rec->sec->freeze;
+        out->picture_rows = rec->sec->picture_rows;   // T316 D2
     }
     out->reset_ms = (uint16_t)rec->sec->ident.reset_ms;
     out->service_op = rec->sec->ident.service_op;

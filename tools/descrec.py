@@ -24,7 +24,8 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
     [video]                        # section 2 with [freeze]: CoreDesc::video (w, h, scale, x0, y0, fb_base, fb_stride, nbuf, reg_latest, reg_seq, reg_fb_base, reg_fb_stride, and bpp,
     [freeze]                       # pxfmt, h60 where 0 is not meant) and CoreDesc::freeze (reg_status, mask, timeout_ms, word); scale 0 with every other number 0 = the core has no
                                    # picture of its own (it goes through the host's scaler) and a freeze alone. aspect_x + aspect_y (T272, [video] only): a source pixel that is
-                                   # not square, width : height (the VIC-20's 5 : 3), each 1 .. 15
+                                   # not square, width : height (the VIC-20's 5 : 3), each 1 .. 15; picture_rows (T316 D2, [video] only): the rows 0 .. 11 of the core's
+                                   # gateware HDMI mode table its Picture list offers whatever the screen's EDID names (CoreDesc::picture_rows), e.g. [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]
     [[rom]]                        # section 3: a RomSpec - role, names (first match wins), sizes, required, set, shared, put_op; check = true says the core's code checks the content
                                    # (DescCode::rom_check[i]; the check is code and stays so)
     [hotkeys]                      # section 5: a HkSpec - mod, actions (7), tasks, own_keys, vol_key, swap_key, core_op + core_key + core_label, pc_keys
@@ -1450,6 +1451,7 @@ CORE_OPT = ("service_op", "needs_program", "program_ext", "type_op", "run_op", "
 CORE_INTS = ("min_contract", "reset_ms", "service_period_ms", "live_ms")
 VIDEO_INTS = ("w", "h", "scale", "x0", "y0", "fb_base", "fb_stride", "nbuf", "reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride", "bpp", "pxfmt", "h60")
 VIDEO_ASPECT = ("aspect_x", "aspect_y")                                       # T272: [video] only, both or neither, 1 .. 15 each; two words behind the freeze
+VIDEO_ROWS = "picture_rows"                                                   # T316 D2: [video] only, the rows (0 .. 11) of the gateware's HDMI mode table the Picture list offers; a 22nd word (a mask)
 FREEZE_INTS = ("reg_status", "mask", "timeout_ms")
 ROMS_MAX, ROM_NAMES_MAX, ROM_SIZES_MAX = 14, 10, 3
 HK_ACTIONS = 7                                                              # coreapp/src/hotkeys.h HK_NACT
@@ -1514,10 +1516,12 @@ def _scale_ok(v, may_be_none):
 
 
 def _video_words(v, what="video", none_ok=False):
-    _only(v, set(VIDEO_INTS) | (set(VIDEO_ASPECT) if what == "video" else set()), what)
+    _only(v, set(VIDEO_INTS) | (set(VIDEO_ASPECT) | {VIDEO_ROWS} if what == "video" else set()), what)
     if none_ok and not any(v.get(k) for k in VIDEO_INTS):       # [video] with no key, or every key zero: a core with no picture of its own (all words zero)
         if any(k in v for k in VIDEO_ASPECT):
             raise DescError("%s: aspect_x and aspect_y belong to a picture of the core's own" % what)
+        if VIDEO_ROWS in v:
+            raise DescError("%s: picture_rows belongs to a picture of the core's own" % what)
         for k in VIDEO_INTS:
             _int_in(v, k, 0, 0, what, 0)
         return [0] * len(VIDEO_INTS)
@@ -1543,6 +1547,13 @@ def _sec_video(v, fz, st):
           1 if _opt(fz, "word", bool, "freeze", False) else 0]
     if any(k in v for k in VIDEO_ASPECT):                                    # T272: the shape of a source pixel, width : height; a square one leaves the two words out (19 words)
         w += [_int_in(v, k, 1, 15, "video") for k in VIDEO_ASPECT]
+    if VIDEO_ROWS in v:                                                      # T316 D2: the table rows behind the aspect (0 0 for a square pixel): 22 words
+        rows = v[VIDEO_ROWS]
+        if not isinstance(rows, list) or not rows or any(isinstance(r, bool) or not isinstance(r, int) or not 0 <= r <= 11 for r in rows) or len(set(rows)) != len(rows):
+            raise DescError("video: picture_rows is a list of distinct rows 0 .. 11 of the HDMI mode table")
+        if len(w) == len(VIDEO_INTS) + 4:
+            w += [0, 0]
+        w.append(sum(1 << r for r in rows))
     return struct.pack("<%dI" % len(w), *w)
 
 
@@ -2524,15 +2535,23 @@ def _parse_sections(blob, off, size, s, ncset, out, ver=6):
                     raise DescError("%s: the hooks library name is not one" % what)
             out["core"] = c
         elif sid == SEC_VIDEO:
-            if len(p) not in (4 * (len(VIDEO_INTS) + 4), 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT))):
+            if len(p) not in (4 * (len(VIDEO_INTS) + 4), 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT)), 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT) + 1)):
                 raise DescError("%s: %d bytes" % (what, len(p)))
             w = words(len(VIDEO_INTS) + 4)
             v = dict(zip(VIDEO_INTS, w))
             if len(p) > 4 * (len(VIDEO_INTS) + 4):                         # T272: the pixel aspect behind the freeze
                 asp = words(len(VIDEO_ASPECT), 4 * (len(VIDEO_INTS) + 4))
-                if not all(1 <= x <= 15 for x in asp) or not v["w"]:
+                rows_word = len(p) == 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT) + 1)
+                square = rows_word and asp == (0, 0)                        # T316 D2: a section of 22 words has 0 0 for a square pixel
+                if (not square and not all(1 <= x <= 15 for x in asp)) or not v["w"]:
                     raise DescError("%s: the pixel aspect is out of range, or there is no picture" % what)
-                v.update(zip(VIDEO_ASPECT, asp))
+                if not square:
+                    v.update(zip(VIDEO_ASPECT, asp))
+                if rows_word:
+                    mask, = words(1, 4 * (len(VIDEO_INTS) + 4 + len(VIDEO_ASPECT)))
+                    if not 1 <= mask <= 0x0FFF:
+                        raise DescError("%s: picture_rows names no row, or one above 11" % what)
+                    v[VIDEO_ROWS] = [r for r in range(12) if mask >> r & 1]
             for k in ("x0", "y0"):
                 v[k] = v[k] - 2 ** 32 if v[k] >= 2 ** 31 else v[k]
             if not _scale_ok(v, True) or v["nbuf"] > 8 or v["bpp"] not in (0, 2, 4) or v["pxfmt"] > 4 or v["h60"] > 65535 or max(v[k] for k in ("reg_latest", "reg_seq", "reg_fb_base", "reg_fb_stride")) > 65535 or w[-4] > 65535 or w[-3] > 255 or w[-2] > 65535 or w[-1] > 1:

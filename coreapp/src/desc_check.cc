@@ -265,6 +265,9 @@ const char *desc_check_with(const CoreDesc *d, const OpRegistry &reg)
         if (!d->video.reg_fb_base != !d->video.reg_fb_stride) return "video: reg_fb_base and reg_fb_stride are both given or both 0";
         if (d->video.nbuf > 4) return "video: at most four buffers (FB_LATEST names one in two bits)";
     }
+    // T316 D2: the table rows a Picture list offers are rows 0 .. 11 of a frame-buffer core's gateware table (the Picture list of a core with its own picture is the screen's)
+    if (d->picture_rows & ~0x0FFFu) return "picture_rows: the rows of the HDMI mode table are 0 .. 11";
+    if (d->picture_rows && d->video.w == 0) return "picture_rows: only a core with a frame buffer has a table of its own for the Picture list";
     if ((!d->freeze.mask && !d->menu_first) || !d->freeze.timeout_ms) return "freeze: the PAUSED bit and its timeout are missing";       // menu_first (T175): a core with no machine has nothing to stop
     if (!d->tasks && d->ntasks) return "tasks: count without a table";
     {
