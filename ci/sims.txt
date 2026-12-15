@@ -165,6 +165,8 @@
 1|amiga_fbsel|300|sh cores/amiga/sim/run_fbsel.sh
 1|amiga_fbstall|600|sh cores/amiga/sim/run_fbstall.sh
 1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
+# T316 Q2: the A500's frame writer on NTSC frames: every NTSC frame (long, short, interlaced pair) writes rows 0..461, none writes 464..539
+1|amiga_fbntsc|600|sh cores/amiga/sim/run_fbntsc.sh
 # T270 D6-D8, D11 S10-S12, S17: motion-adaptive weave (motion = the sprite flag) against a model, both copies, long and short line (A500 about 8 minutes a run, measured on the builder 2026-12-06: 455 s long, A1200 50 s)
 1|amiga_madi|2400|sh cores/amiga/sim/run_madi.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
