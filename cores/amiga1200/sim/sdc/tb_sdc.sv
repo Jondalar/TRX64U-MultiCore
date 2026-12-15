@@ -202,6 +202,7 @@ module tb_sdc;
         end
     endtask
 
+    integer wrap_n, wrap_bad;
     integer i, bad, nmount = 0, ndirty = 0; reg [9:0] dv;
     // how many of the 512 bytes the Minimig got are the given sector of HD0 (what was left in the staging sector)
     task stale_of(input [31:0] sec);
@@ -401,6 +402,17 @@ module tb_sdc;
         check(bad == 0, "H2 c: the image gets the machine's data for lba 61, not the read data of lba 60");
         cw_rd(12'h1A0, st);
         check(!st[0], "H2 c: nothing is left pending");
+        // the 4-bit request tag wraps 15 -> 0: 40 reads in a row, each answered with its own request's sector
+        wrap_bad = 0;
+        for (wrap_n = 0; wrap_n < 40; wrap_n = wrap_n + 1) begin
+            fork
+                do_read(4, 200 + wrap_n);
+                app_until_done;
+            join
+            bad = 0; for (i = 0; i < 512; i = i + 1) if (got[i] !== hd_pat(0, 200 + wrap_n, i)) bad = bad + 1;
+            if (ngot != 512 || bad != 0) wrap_bad = wrap_bad + 1;
+        end
+        check(wrap_bad == 0, "H2 tag wrap: 40 reads in a row (the tag passes 15 -> 0 twice), each gets its own lba's sector");
         #5000;
         $display("PASS tb_sdc errors=%0d", errors);
         $finish;
