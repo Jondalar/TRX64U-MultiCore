@@ -169,6 +169,26 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   their blocks' bytes red; the bytes still count as named for the other direction. `toml_a_list.py check --all` before and after: the only
   change is `c64scpu: RED 1` -> `c64scpu: PASS (173 TOML A bytes, 198 decoded bytes)`.
 
+### Part 6: EasyFlash behind the 65816 (S5; 2026-12-15, `pkg034-c64scpu-ef`)
+
+- **Board, 2026-12-15 (Alex, the same `c64scpu.cor` of run 49596433142):** an EasyFlash `.crt` "crashes" (translated; the same file runs on the C64 core);
+  then: `wasteland_ef_v1.0.1.crt` and `Lykia.crt` do not start at all.
+- **The bench.** `run_crt.sh` gets the cases `easyflash_20` and `easyflash_1`: `tools/gen_c64scpu_crt.py easyflash` writes a 64-bank EasyFlash of our own
+  (CRT 32, EXROM 1 / GAME 0: Ultimax at reset; ROML tag `$9F00` = b, ROMH tag `$1E80` = b ^ $C0). Its reset code in ROMH bank 0 copies a trampoline into
+  the cartridge RAM (`$DF00`) and a routine into the SRAM (`$0200`), reads 16 bytes of `$DF00` back, and jumps to `$DF00`; trampoline and routine each
+  write every bank to `$DE00` and read ROML and ROMH right after; then `$07` to `$DE02` (16K: ROML, ROMH at `$A000`, the KERNAL at `$E000`), `$04` (off:
+  the SRAM under ROML). Every store in Ultimax goes below `$1000`. 278 bytes are checked, markers 0 (reset code), 1 (trampoline), 2 (end).
+- **The synthetic SuperCPU ROM now leaves the boot map as the CMD ROM does.** ROM 1.40 (`scpu64.rom`, read with `tools/dis65816` outside the repository):
+  reset `$FC90` -> `JML $F880C1`; `$F880D7`-`$F880EF` copy the ROM's KERNAL into bank 1 (`MVN`, `$F8:2100` -> `$01:E000`); `$F880F7` `STA $D07E`,
+  `$F880FA` `STA $D0B6` (boot map off), `$F8810B` `STA $D07F`; `$F88140` `LDA $FFFC`, `DEC`, `PHA`, `RTL`: it jumps through `$FFFC` of bank 0 as the map
+  shows it then. The generator's ROM does the same with one KERNAL page (`$01:FF00`, its reset vector `$FF00` runs the "CBM80" test that the tail ran
+  before) and `JMP ($FFFC)`. Normal 16K and Magic Desk start through that page: `PASS normal16k_20`, `normal16k_1`, `magicdesk_20`, `magicdesk_1` on the
+  RTL of `pkg034-c64scpu` (0be14498a), markers and stored bytes unchanged (`58 of 58`, `258 of 258`).
+- **Before the fix (0be14498a's RTL):** `FAIL easyflash_20: the bench failed; 5 of 278 stored bytes right; markers [0, 1, 2] not all there in order (the
+  program did not run to its end)`, the same for `easyflash_1`; `FAIL run_crt`. With `+TRACE816`: the ROM's `JMP ($FFFC)` reads `c816|5922|00fffc|R|00`,
+  `c816|5923|00fffd|R|ff` - the bank-1 KERNAL page (class KT), not the cartridge's ROMH vector `$E000`; the page's "CBM80" test reads `c816|5929|008008|R|00`
+  (class R0: the SRAM, not ROML) and stores `c816|5941|002100|W|ee`. The cartridge's code never runs.
+
 ### Board and CI, 2026-12-15
 
 - Board, 2026-12-15 (Alex, `c64scpu.cor` of run 49596433142, branch `pkg034-c64scpu` at ec40c30ef): Popel Premiere (`Popel_Premiere_1999_Cyberpunx.d81`, ROM 1.40 as `scpu64.rom`): translated, "runs well, much better. No sound stutter ... no flickers"; Space Harrier SCPU (`Space_Harrier_scpu.crt`, Magic Desk, 1 MB) from the Library: "it runs and nothing lags"; overall: "So SCPU is green and super for everything".

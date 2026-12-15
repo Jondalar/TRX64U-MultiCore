@@ -13,9 +13,17 @@ cases:
   magicdesk  CRT type 19 (Magic Desk), EXROM 0 / GAME 1: 128 CHIPs of 8 KiB at $8000, banks 0-127. Bank 0 starts ("CBM80") and copies a routine into RAM ($1000):
              $77 to $8000 (the SRAM under ROML), then for b = 0..127: b to $DE00, $9F00 (the bank's tag, the first ROML read after the write) to $2200+b, $8800+b
              (another line of the bank) to $2280+b; then $80 to $DE00 (bit 7: the cartridge off, EXROM released) and $8000 (now the SRAM: $77) to $2300; $5A at $2100.
-The SuperCPU ROM (128 KiB, pattern-filled): the reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF, scpu_cfgtab.txt); the code there copies the
-tail to $0300 and runs it from SRAM: hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's registers - then what the C64 KERNAL's
-reset does with a cartridge ($FCE2 / $FD02): "CBM80" at $8004-$8008 -> JMP ($8000); none -> $EE at $2100 and a halt.
+  easyflash  CRT type 32 (EasyFlash), EXROM 1 / GAME 0 (Ultimax at reset): 64 banks, ROML (tag at $9F00 = b) and ROMH (tag at $1E80 = b ^ $C0). The reset
+             vector is the one of ROMH bank 0 ($E000 in Ultimax). That code: marker 0; copies a trampoline into the cartridge RAM ($DF00) and a routine into the
+             SRAM ($0200), reads 16 bytes of $DF00 back to $0300, JMP $DF00. The trampoline: marker 1; for b = 0..63: b to $DE00, then $9F00 (ROML) to $0400+b and
+             $FE80 (ROMH at $E000) to $0440+b; JSR $0200 (the same from the SRAM, the 65816 at its own speed, to $0480+b / $04C0+b); bank 0; $07 to $DE02 (16K):
+             $9F00 to $0500, $BE80 (ROMH at $A000) to $0501, $FFFC/$FFFD (the KERNAL again) to $0502/$0503; $04 to $DE02 (the cartridge off): $77 to $8000 and back
+             to $0504 (the SRAM under ROML); $5A to $0505, marker 2. Every store in Ultimax goes below $1000 (the C64 maps nothing else there).
+The SuperCPU ROM (128 KiB, pattern-filled) does what the CMD ROM's reset does ($F880C1-$F88147 of ROM 1.40): it puts a KERNAL into the SRAM of bank 1 (here one
+page, $01:FF00, whose reset vector $FF00 runs what the C64 KERNAL's reset does with a cartridge, $FCE2 / $FD02: "CBM80" at $8004-$8008 -> JMP ($8000); none ->
+$EE at $2100 and a halt), turns hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's registers - and jumps through $FFFC in bank 0
+as the map then shows it (the CMD ROM: LDA $FFFC, RTL). Its reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF, scpu_cfgtab.txt); the code there
+copies the tail to $0300 and runs it from the SRAM.
 """
 import json
 import os
@@ -77,27 +85,34 @@ def rom_pat(k):
 
 def scpu_rom():
     """The SuperCPU ROM image: head at $8000 (boot map), tail run at $0300 (SRAM)."""
+    k = Asm(0xFF00)                                          # the KERNAL page, run at $FF00 of bank 0 through the class KT (bank 1's SRAM)
+    k.e(LDX_I, 4)
+    k.label("ck"); k.abs_(LDA_AX, 0x8004); k.abs_lab(CMP_AX, "sig"); k.br(BNE, "no"); k.e(DEX); k.br(BPL, "ck")
+    k.e(0x6C, 0x00, 0x80)                                    # JMP ($8000)
+    k.label("no"); k.e(LDA_I, 0xEE); k.abs_(STA_A, 0x2100)
+    k.label("h"); k.jmp("h")
+    k.label("sig"); k.e(*CBM80)
+    kpage = bytearray(k.done().ljust(0x100, b"\0"))
+    kpage[0xFA:0x100] = bytes([0x00, 0xFF] * 3)              # NMI, reset, IRQ: $FF00
     t = Asm(0x0300)
     t.abs_(STA_A, 0xD07E); t.abs_(STA_A, 0xD0B6); t.abs_(STA_A, 0xD07F)
-    t.e(LDX_I, 4)
-    t.label("ck"); t.abs_(LDA_AX, 0x8004); t.abs_lab(CMP_AX, "sig"); t.br(BNE, "no"); t.e(DEX); t.br(BPL, "ck")
-    t.e(0x6C, 0x00, 0x80)                                    # JMP ($8000)
-    t.label("no"); t.e(LDA_I, 0xEE); t.abs_(STA_A, 0x2100)
-    t.label("h"); t.jmp("h")
-    t.label("sig"); t.e(*CBM80)
+    t.e(0x6C, 0xFC, 0xFF)                                    # JMP ($FFFC): the reset vector as the map shows it now
     tail = t.done()
     a = Asm(0x8000)
     a.e(SEI, CLD); a.e(LDX_I, 0xFF); a.e(TXS)
     a.e(LDX_I, 0)
     a.label("cp"); a.abs_(LDA_AX, 0x8100); a.abs_(STA_AX, 0x0300); a.e(INX); a.br(BNE, "cp")
+    a.e(LDX_I, 0)
+    a.label("kp"); a.abs_(LDA_AX, 0x8200); a.e(0x9F, 0x00, 0xFF, 0x01); a.e(INX); a.br(BNE, "kp")   # STA $01FF00,X
     a.abs_(0x4C, 0x0300)
     head = a.done()
     f = bytearray(rom_pat(k) for k in range(ROM_SIZE))
     for v in (0xFFFC, 0x1FFFC):
         f[v:v + 2] = bytes([0x00, 0x80])
+    assert len(head) <= 0x100 and len(tail) <= 0x100
     f[0x8000:0x8000 + len(head)] = head
-    assert len(tail) <= 0x100
     f[0x8100:0x8100 + len(tail)] = tail
+    f[0x8200:0x8300] = kpage
     return f
 
 
@@ -196,9 +211,66 @@ def magicdesk():
     return image, e, {"marks": [0, 1, 2]}
 
 
+def ef_byte(b, o, hi):
+    return (b * 0x2B + o * 5 + (o >> 8) * 11 + (0x63 if hi else 0x35)) & 0xFF
+
+
+def easyflash():
+    lo = [bytearray(ef_byte(b, o, 0) for o in range(0x2000)) for b in range(64)]
+    hi = [bytearray(ef_byte(b, o, 1) for o in range(0x2000)) for b in range(64)]
+    for b in range(64):
+        lo[b][0x1F00] = b
+        hi[b][0x1E80] = b ^ 0xC0
+    s = Asm(0x0200)                                               # pass 2, from the SRAM
+    s.e(LDX_I, 0)
+    s.label("s1"); s.abs_(STX_A, 0xDE00); s.abs_(LDA_A, 0x9F00); s.abs_(STA_AX, 0x0480); s.abs_(LDA_A, 0xFE80); s.abs_(STA_AX, 0x04C0)
+    s.e(INX); s.e(CPX_I, 64); s.br(BNE, "s1"); s.e(RTS)
+    sram = s.done()
+    t = Asm(0xDF00)                                               # the trampoline, run from the cartridge RAM
+    t.abs_(STA_A, 0x0B01)
+    t.e(LDX_I, 0)
+    t.label("t1"); t.abs_(STX_A, 0xDE00); t.abs_(LDA_A, 0x9F00); t.abs_(STA_AX, 0x0400); t.abs_(LDA_A, 0xFE80); t.abs_(STA_AX, 0x0440)
+    t.e(INX); t.e(CPX_I, 64); t.br(BNE, "t1")
+    t.abs_(0x20, 0x0200)                                          # JSR $0200
+    t.e(LDA_I, 0x00); t.abs_(STA_A, 0xDE00)
+    t.e(LDA_I, 0x07); t.abs_(STA_A, 0xDE02)                       # 16K
+    t.abs_(LDA_A, 0x9F00); t.abs_(STA_A, 0x0500); t.abs_(LDA_A, 0xBE80); t.abs_(STA_A, 0x0501)
+    t.abs_(LDA_A, 0xFFFC); t.abs_(STA_A, 0x0502); t.abs_(LDA_A, 0xFFFD); t.abs_(STA_A, 0x0503)
+    t.e(LDA_I, 0x04); t.abs_(STA_A, 0xDE02)                       # the cartridge off
+    t.e(LDA_I, 0x77); t.abs_(STA_A, 0x8000); t.abs_(LDA_A, 0x8000); t.abs_(STA_A, 0x0504)
+    t.e(LDA_I, 0x5A); t.abs_(STA_A, 0x0505); t.abs_(STA_A, 0x0B02)
+    t.label("h"); t.jmp("h")
+    tramp = t.done()
+    a = Asm(0xE000)                                               # the reset code in ROMH bank 0 (Ultimax)
+    a.e(SEI, CLD); a.e(LDX_I, 0xFF); a.e(TXS)
+    a.abs_(STA_A, 0x0B00)
+    a.e(LDX_I, 0)
+    a.label("c1"); a.abs_(LDA_AX, 0xE100); a.abs_(STA_AX, 0xDF00); a.e(INX); a.e(CPX_I, len(tramp)); a.br(BNE, "c1")
+    a.e(LDX_I, 0)
+    a.label("c2"); a.abs_(LDA_AX, 0xE200); a.abs_(STA_AX, 0x0200); a.e(INX); a.e(CPX_I, len(sram)); a.br(BNE, "c2")
+    a.e(LDX_I, 0)
+    a.label("c3"); a.abs_(LDA_AX, 0xDF00); a.abs_(STA_AX, 0x0300); a.e(INX); a.e(CPX_I, 16); a.br(BNE, "c3")
+    a.abs_(0x4C, 0xDF00)
+    boot = a.done()
+    assert len(boot) <= 0x100 and len(tramp) <= 0x100 and len(sram) <= 0x100
+    hi[0][0:len(boot)] = boot
+    hi[0][0x100:0x100 + len(tramp)] = tramp
+    hi[0][0x200:0x200 + len(sram)] = sram
+    hi[0][0x1FFA:0x2000] = bytes([0x00, 0xE0] * 3)               # NMI, reset, IRQ: $E000
+    e = [(0x0300 + i, tramp[i]) for i in range(16)]
+    for base in (0x0400, 0x0480):
+        e += [(base + b, b) for b in range(64)] + [(base + 0x40 + b, b ^ 0xC0) for b in range(64)]
+    e += [(0x0500, 0x00), (0x0501, 0xC0), (0x0502, 0x00), (0x0503, 0xFF), (0x0504, 0x77), (0x0505, 0x5A)]
+    chips = []
+    for b in range(64):
+        chips += [(b, 0x8000, bytes(lo[b])), (b, 0xA000, bytes(hi[b]))]
+    image = crt(32, 1, 0, "TRX64 T310 EASYFLASH 64", chips)
+    return image, e, {"marks": [0, 1, 2]}
+
+
 def main():
     case, out = sys.argv[1], sys.argv[2]
-    cases = {"normal16k": normal16k, "magicdesk": magicdesk}
+    cases = {"normal16k": normal16k, "magicdesk": magicdesk, "easyflash": easyflash}
     if case not in cases:
         sys.exit("unknown case " + case)
     image, e, exp = cases[case]()
