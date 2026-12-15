@@ -364,7 +364,7 @@ size = 0x18
   stride = 8
   dir = "w"
 
-# 1A0 MBOX_STATUS (b0 pending, b1 write, b3:2 drive), 1A4 MBOX_LBA, 1A8 MBOX_DONE: the hard disk's sector mailbox
+# 1A0 MBOX_STATUS (b0 pending, b1 write, b3:2 drive, b7:4 request tag), 1A4 MBOX_LBA, 1A8 MBOX_DONE (b7:4 the tag it answers, T317 H2): the hard disk's sector mailbox
 [[block]]
 name = "mbox"
 module = "amiga_regs"

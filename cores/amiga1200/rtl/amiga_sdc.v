@@ -53,7 +53,9 @@ module amiga_sdc #(
     output reg          mb_req_we = 1'b0,
     output reg  [1:0]   mb_req_drv = 2'd0,          // the hard disk: slot - 4 (HD0..HD2)
     output reg  [31:0]  mb_req_lba = 32'd0,
+    output reg  [3:0]   mb_req_tag = 4'd0,          // T317 H2: counts the posts; the application reads it with the status and its DONE carries it back
     input  wire         mb_done_tgl,                // the application finished it (staging holds / has taken the sector)
+    input  wire [3:0]   mb_done_tag,                // the tag that DONE carried (amiga_regs passes only the pending request's), stable before mb_done_tgl
     output wire         busy_o,
     output wire         quiet,                      // sys_clk: no command in the queue or on the DDR2 port (Freeze)
     // ui_clk: client B of amiga_eport
@@ -118,9 +120,12 @@ module amiga_sdc #(
     reg [3:0] adf_tgl_seen = 4'd0;
     reg [2:0] hdf_tgl_seen = 3'd0;
     reg [6:0] mnt_pend = 7'd0;                          // MOUNT writes seen, not announced yet: ADF 3..0, HDF 6..4
-    reg md_seen = 1'b0;
-    reg md_clear = 1'b0;
-    always @(posedge sys_clk) if (md_ev) md_seen <= 1'b1; else if (md_clear) md_seen <= 1'b0;
+    // T317 H2: the tag of the last request the application answered. A request is open from its post (the tag counts on) until the DONE
+    // with its tag; a reset does not close it (the application may be serving it), so a late DONE cannot answer a later request, and a
+    // hard disk request waits for the open one before it uses the staging sector (one request in it at a time).
+    reg [3:0] ans_tag = 4'd0;
+    always @(posedge sys_clk) if (md_ev) ans_tag <= mb_done_tag;
+    wire mb_open = (ans_tag != mb_req_tag);
 
     localparam S_IDLE = 4'd0, S_ACC = 4'd1, S_RD_ISSUE = 4'd2, S_RD_WORD = 4'd3, S_WR_COLLECT = 4'd5,
                S_WR_BYTE = 4'd6, S_WR_PUSH = 4'd7, S_MBOX_WAIT = 4'd8, S_WR_DRAIN = 4'd9, S_FIN = 4'd10;
@@ -148,7 +153,7 @@ module amiga_sdc #(
     wire        any_wr = |sdc_wr[6:0];
 
     always @(posedge sys_clk) begin
-        cq_wr <= 1'b0; rq_rd <= 1'b0; dirty_wr <= 1'b0; md_clear <= 1'b0;
+        cq_wr <= 1'b0; rq_rd <= 1'b0; dirty_wr <= 1'b0;
         if (ce28) begin
             sdc_img_mounted <= 8'd0;
             sdc_done <= 1'b0;
@@ -177,20 +182,20 @@ module amiga_sdc #(
                 sdc_busy <= 1'b1; wait_c <= 4'd0; s <= S_ACC;
             end
             S_ACC: begin
-                // the Minimig sees busy, drops its request, and is ready for strobes two ticks later
-                wait_c <= wait_c + 4'd1;
-                if (wait_c == 4'd3) begin
+                // the Minimig sees busy, drops its request, and is ready for strobes two ticks later; a hard disk request then waits
+                // while the application has not answered the previous one (T317 H2)
+                if (wait_c != 4'd3) wait_c <= wait_c + 4'd1;
+                else if (!drv[2] || !mb_open) begin
                     issued <= 6'd0; got <= 6'd0; bcnt <= 9'd0; wburst <= 6'd0; bytei <= 5'd0; wait_c <= 4'd0;
                     if (is_wr) s <= S_WR_COLLECT;
                     else if (drv[2]) begin
                         // hard disk read: the application puts the sector into the staging area first
-                        mb_req_we <= 1'b0; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tgl <= ~mb_req_tgl;
-                        md_clear <= 1'b1; s <= S_MBOX_WAIT;
+                        mb_req_we <= 1'b0; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tag <= mb_req_tag + 4'd1; mb_req_tgl <= ~mb_req_tgl;
+                        s <= S_MBOX_WAIT;
                     end else s <= S_RD_ISSUE;
                 end
             end
-            S_MBOX_WAIT: if (md_seen) begin
-                md_clear <= 1'b1;
+            S_MBOX_WAIT: if (!mb_open) begin
                 if (is_wr) s <= S_FIN; else s <= S_RD_ISSUE;
             end
             S_RD_ISSUE, S_RD_WORD: begin
@@ -235,8 +240,8 @@ module amiga_sdc #(
                 if (wait_c != 4'd15) wait_c <= wait_c + 4'd1;
                 else if (idle_s[1] && !cq_wr) begin
                     if (drv[2]) begin
-                        mb_req_we <= 1'b1; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tgl <= ~mb_req_tgl;
-                        md_clear <= 1'b1; s <= S_MBOX_WAIT;
+                        mb_req_we <= 1'b1; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tag <= mb_req_tag + 4'd1; mb_req_tgl <= ~mb_req_tgl;
+                        s <= S_MBOX_WAIT;
                     end else begin
                         dirty_wr <= 1'b1; dirty_val <= {drv[1:0], 8'(lba / 32'd11)};
                         s <= S_FIN;

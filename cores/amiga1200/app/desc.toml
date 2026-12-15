@@ -545,7 +545,7 @@ mbox_lba = 0x1A4
 mbox_done = 0x1A8
 stage_off = 0xC80000
 idle_sync_ms = 1000
-done_tag_mask = 0x0
+done_tag_mask = 0xF0
 
 # the pad of game port 2 (T225): one port fed by the first pad plugged, its map kept per pad
 [pad]

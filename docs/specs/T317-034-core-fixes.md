@@ -59,3 +59,86 @@ Parts: P1-P4 above, one per core; each is found and fixed in its core's package.
 - New features of the three cores (T308, T309, T310, T316 are their own specs, done by the same agents).
 
 ## §5 Decisions taken while building
+
+### amiga1200 (pkg034-amiga1200)
+
+P1 (#232). Three causes read in the code (H1-H3); H2 is fixed here, H1 is shared code and goes to the app package.
+
+- **H1 (the most likely cause of "the first boot after a core load or a config load hangs"; not fixed here).** The first sector read
+  after a mount that does not continue the previous one builds the fast-seek link map, inside the Amiga's IDE command
+  (`coreapp/src/fastseek.cc:68-71`; the probe reads sector 0, so the Kickstart's read of the RDB at block 0 is out of order).
+  `f_lseek(CREATE_LINKMAP)` calls `get_fat` once per cluster (`vendor/gideon/software/chan_fat/ff14/source/ff.c:4431-4449`); on exFAT each
+  call does a 64-bit division in software (`-mno-div`, `host-app/target/u64ii/riscv/coreapp/Makefile:308-309`). 10 GB are 78k (128 KiB)
+  to 313k (32 KiB) clusters. Meanwhile the IDE command waits in `S_MBOX_WAIT` and the machine runs. A config load opens the file again
+  (`coreapp/src/sectors.cc:70-76`, `coreapp/src/mediamounts.cc:583-625`) and the map is built again. The fix (build the map at the mount,
+  while the machine is held) is shared code: the coordinator gives it to the app package with T312.
+- **H2 (a defect in the gateware; fixed here): a late DONE answers the next hard disk request.** At 4ef564251: a reset (HOLD, or the
+  keyboard reset C= RUN/STOP R) during a hard disk request puts `amiga_sdc` back to idle and does not tell the mailbox
+  (`rtl/amiga_sdc.v:252`); `mb_pend` in `amiga_regs` stays set (`rtl/amiga_regs.v:370-374`), so the application serves the old request
+  after the release. Its DONE sets the sticky `md_seen` (`amiga_sdc.v:121-123`); the next post clears it one clock later
+  (`:187-188`), but `S_MBOX_WAIT` takes the stale flag in the clock after the post when ce28 is high there (9 clocks of 10)
+  (`:192-195`). A DONE that comes after the next post answers that post and clears `mb_pend`, so the application never serves it. Either
+  way the next request gets the staging sector of the request given up, and the next one after it the same (case a). The A1200 had no
+  request tag (`app/desc.toml` `done_tag_mask = 0x0`). The poll does not run while the menu is open (`coreapp/src/service.cc:5-8`), so a
+  request posted when the menu opens stays pending through the menu's Reset, Reload Kickstart and Config load. This agrees with PFS3
+  errors ("Wrong index block id"), a boot that starts and then hangs, and a later reset that boots.
+- **H3 (unlikely; no change).** The Kickstart can probe Gayle before the application announces the drive at core start
+  (`cores/amiga1200/rtl/nanomig.v:731`; `coreapp/src/run.cc:858` against `:901-908`).
+
+The H2 fix (in `cores/amiga1200/` only):
+
+- `rtl/amiga_sdc.v`: each post (read and write) counts the 4-bit request tag `mb_req_tag` on. The DONE brings back the tag of the request
+  it answers (`mb_done_tag`, taken at the toggle into `ans_tag`). A request is open while `ans_tag != mb_req_tag`; `S_MBOX_WAIT` ends only
+  at the DONE of its own tag (`md_seen` and `md_clear` are removed). A reset does not close an open request. A hard disk request waits in
+  `S_ACC` until the open request is answered, before it uses the staging sector: the staging sector holds one request at a time, so the
+  tag cannot wrap onto an open request. Without the wait, a write that is the first request after the reset puts its data into the
+  staging sector while the application writes the read data of the request given up into the same sector (case c).
+- `rtl/amiga_regs.v`: MBOX_STATUS b7:4 is the request's tag (`tg_q`, taken at the post with the LBA). MBOX_DONE counts only while a
+  request is pending and only with that request's tag in b7:4; then it gives the tag and the toggle to `amiga_sdc`. Pending is
+  `tg_q != mb_done_tag`: no flag that a toggle clears one clock late.
+- `rtl/amiga_core.v`: the two tag buses between `amiga_regs` and `amiga_sdc` (taken at their toggles, as the LBA is).
+- `app/desc.toml`, `app/lib/amiga1200.cc` (`hard_disks`), `app/tests/golden/desc_sections.toml`: `done_tag_mask = 0xF0`. The generic
+  application writes `status & done_tag_mask` to MBOX_DONE (`coreapp/src/sectors.cc:359`), as it does for the ZX Spectrum Next.
+- `rtl/amiga_sdc.diff`, `amiga_regs.diff`, `amiga_core.diff` written again; `tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0.
+
+Bench `cores/amiga1200/sim/sdc/run.sh` (`tb_sdc.sv`, the A1200's own copy of `cores/amiga/sim/tb_sdc.sv`): the mailbox runs through
+the A1200's `amiga_regs`, and the application is a model of `serve_one` (status, LBA, staging sector, DONE = status & 0xF0). Case a: a
+read posted, the application has its status, reset, the late DONE while the machine is idle, then two reads. Case b: the next read is
+posted before the late DONE. Case c: the next request is a write. Before the fix (the bench against the gateware of 4ef564251 with its
+two tag port connections removed, sectors):
+
+```
+      32 of 512 bytes wrong, 32 bytes are lba 40's sector
+FAIL: H2 a: the next read gets lba 41, not the staging sector of the read given up
+      48 of 512 bytes wrong, 48 bytes are lba 41's sector
+FAIL: H2 a: and the read after that gets lba 42
+      512 of 512 bytes wrong, 512 bytes are lba 50's sector
+FAIL: H2 b: the read posted after the reset gets lba 51, not lba 50
+FAIL: H2 c: the write of HD0 lba 61 reaches the application
+FAIL: H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=5
+```
+
+(The model writes the staging sector at once; on the board the file read takes longer and more of the 512 bytes are stale.) After the
+fix, both size units (bytes and sectors), all 37 checks of each:
+
+```
+ok  : H2 a: the next read gets lba 41, not the staging sector of the read given up
+ok  : H2 a: and the read after that gets lba 42
+ok  : H2 b: the read posted after the reset gets lba 51, not lba 50
+ok  : H2 c: the write of HD0 lba 61 reaches the application
+ok  : H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=0
+PASS amiga1200_sdc
+```
+
+Shared files this needs (the coordinator's): `cores/amiga/sim/tb_l2.sv:241` answers the mailbox with `cw_write(17'h1A8, 8'h01)`
+(b7:4 = 0), so the A1200's IDE modes of `amiga1200_l2` wait for ever at the first request; it must read MBOX_STATUS when it starts a
+request and write `status & 0xF0`. `ci/sims.txt:81` and `ci/sims.deps:124` (`amiga1200_sdc`) name `cores/amiga1200/sim/sdc/run.sh`;
+`cores/amiga/sim/run_sdc.sh a1200` calls it (the shared bench has no `mb_done_tag`, the A1200's `amiga_sdc` would wait for ever).
+
+Board measurement (Alex; S1, with this package's build): the reporters' setup, AmigaVision.hdf as HD0 only, on exFAT. Capture the
+application's console of the first boot after power-on and core load, of the first boot after a Config load, and of one boot by
+C= RUN/STOP R. The lines: `[core] fast seek: <name>, link map of N fragment(s)` and `[sectors] unit 0: sector X read took Y ms`
+(20 ms and more, at most 20 lines, `coreapp/src/sectors.cc:351-357`). Y of hundreds of ms or seconds on the boot that fails = H1; no slow
+line, and the failure after a reset during disk activity = H2 (fixed in this build). Then the 20 boots of S1.

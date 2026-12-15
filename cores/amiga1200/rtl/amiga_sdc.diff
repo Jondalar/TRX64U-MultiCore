@@ -1,0 +1,45 @@
+55a56
+>     output reg  [3:0]   mb_req_tag = 4'd0,          // T317 H2: counts the posts; the application reads it with the status and its DONE carries it back
+56a58
+>     input  wire [3:0]   mb_done_tag,                // the tag that DONE carried (amiga_regs passes only the pending request's), stable before mb_done_tgl
+121,123c123,128
+<     reg md_seen = 1'b0;
+<     reg md_clear = 1'b0;
+<     always @(posedge sys_clk) if (md_ev) md_seen <= 1'b1; else if (md_clear) md_seen <= 1'b0;
+---
+>     // T317 H2: the tag of the last request the application answered. A request is open from its post (the tag counts on) until the DONE
+>     // with its tag; a reset does not close it (the application may be serving it), so a late DONE cannot answer a later request, and a
+>     // hard disk request waits for the open one before it uses the staging sector (one request in it at a time).
+>     reg [3:0] ans_tag = 4'd0;
+>     always @(posedge sys_clk) if (md_ev) ans_tag <= mb_done_tag;
+>     wire mb_open = (ans_tag != mb_req_tag);
+151c156
+<         cq_wr <= 1'b0; rq_rd <= 1'b0; dirty_wr <= 1'b0; md_clear <= 1'b0;
+---
+>         cq_wr <= 1'b0; rq_rd <= 1'b0; dirty_wr <= 1'b0;
+180,182c185,188
+<                 // the Minimig sees busy, drops its request, and is ready for strobes two ticks later
+<                 wait_c <= wait_c + 4'd1;
+<                 if (wait_c == 4'd3) begin
+---
+>                 // the Minimig sees busy, drops its request, and is ready for strobes two ticks later; a hard disk request then waits
+>                 // while the application has not answered the previous one (T317 H2)
+>                 if (wait_c != 4'd3) wait_c <= wait_c + 4'd1;
+>                 else if (!drv[2] || !mb_open) begin
+187,188c193,194
+<                         mb_req_we <= 1'b0; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tgl <= ~mb_req_tgl;
+<                         md_clear <= 1'b1; s <= S_MBOX_WAIT;
+---
+>                         mb_req_we <= 1'b0; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tag <= mb_req_tag + 4'd1; mb_req_tgl <= ~mb_req_tgl;
+>                         s <= S_MBOX_WAIT;
+192,193c198
+<             S_MBOX_WAIT: if (md_seen) begin
+<                 md_clear <= 1'b1;
+---
+>             S_MBOX_WAIT: if (!mb_open) begin
+238,239c243,244
+<                         mb_req_we <= 1'b1; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tgl <= ~mb_req_tgl;
+<                         md_clear <= 1'b1; s <= S_MBOX_WAIT;
+---
+>                         mb_req_we <= 1'b1; mb_req_drv <= drv[1:0]; mb_req_lba <= lba; mb_req_tag <= mb_req_tag + 4'd1; mb_req_tgl <= ~mb_req_tgl;
+>                         s <= S_MBOX_WAIT;

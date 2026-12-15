@@ -1,7 +1,12 @@
-32,33d31
+30c30,31
+< //   1A0 MBOX_STATUS (R) b0 pending b1 write b3:2 drive (HD0..HD2)   1A4-1A7 MBOX_LBA (R)   1A8 MBOX_DONE (W, any value)
+---
+> //   1A0 MBOX_STATUS (R) b0 pending b1 write b3:2 drive (HD0..HD2) b7:4 request tag   1A4-1A7 MBOX_LBA (R)
+> //   1A8 MBOX_DONE (W) b7:4 the tag of the request it answers (the status read names it); a DONE with another tag is ignored (T317 H2)
+32,33d32
 < //   1D0-1D1 PAD2_WORD (W: T225, the USB pad on game port 2: bit 0 up, 1 down, 2 left, 3 right, 4 fire/red, 5 blue (2nd button), 6 green, 7 yellow, 8 play, 9 reverse, 10 forward; 1D1 commits)   1D2 PAD2_MODE (W b1:0, 0 off, 1 joy 1 button, 2 joy 2 buttons, 3 CD32)
 < //   1C4 RAWKEY (W: {release, raw code} of one Amiga key event, queued in amiga_input; R b0 = room for 8 more events -- write only while it is 1)  (T141, FEATURES b4)
-35a34,41
+35a35,42
 > //   1D0-1D1 PAD2_WORD (W: T225, the USB pad on game port 2: bit 0 up, 1 down, 2 left, 3 right, 4 fire/red, 5 blue (2nd button), 6 green, 7 yellow, 8 play, 9 reverse, 10 forward; 1D1 commits)   1D2 PAD2_MODE (W b1:0, 0 off, 1 joy 1 button, 2 joy 2 buttons, 3 CD32)
 > //   1C4 RAWKEY (W: {release, raw code} of one Amiga key event, queued in amiga_input; R b0 = room for 8 more events -- write only while it is 1)  (T141, FEATURES b4)
 > //   T97 5.10 (this file is the A1200's own copy, cores/amiga1200/rtl/amiga_regs.diff):
@@ -10,14 +15,18 @@
 > //   0D0-0D1 FB_SKIP_X (W only, 9 bit, hires pixels after hblank)  0D2 FB_SKIP_Y (W, 8 bit, lines after vblank)
 > //   0D4 FB_COLS_W (W, 7 bit, words of 8 hires pixels, <= 90)  0D6-0D7 FB_LINES (W, 9 bit, <= 270)
 > //         the cropped window (it lands at the top left of the 720 x 540 buffer; the application positions the pixel layer); defaults 36, 10, 90, 270
-107a114,115
+90a98
+>     output reg  [3:0]  mb_done_tag = 4'd0,          // T317 H2: the tag of the last request answered, stable before mb_done_tgl
+104a113
+>     input  wire [3:0]  mb_req_tag,                   // T317 H2: the request's tag (amiga_sdc counts the posts)
+107a117,118
 >     input  wire [39:0] diw,                          // {vdiwstop[10:0], vdiwstrt[10:0], hdiwstop[8:0], hdiwstrt[8:0]} (sys_clk, live)
 >     output wire [32:0] fbwin,                        // {lines[8:0], cols_w[6:0], skip_y[7:0], skip_x[8:0]}
-111c119
+111c122
 <     // >>> generated from cores/amiga/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
 ---
 >     // >>> generated from cores/amiga1200/app/gateware.toml (T264 S2): do not edit, `tools/toml_a_gen.py gen` rewrites it
-117,159c125,173
+117,159c128,176
 <     localparam [11:0] R_AM_FEAT_FEATURES = 12'h00C;
 <     localparam [11:0] R_AM_IRQ_IRQ_EN = 12'h010;
 <     localparam [11:0] R_AM_IRQ_IRQ_CAUSE = 12'h014;
@@ -111,24 +120,37 @@
 >     localparam [11:0] R_DLOG_TRACK = 12'h1F1;
 >     localparam [11:0] R_DLOG_DRIVE = 12'h1F2;
 >     localparam [11:0] R_DLOG_POP = 12'h1F3;
-171d184
+171d187
 <     (* ASYNC_REG = "TRUE" *) reg [1:0] rr_s = 2'b00;
-177d189
+177d192
 <         rr_s <= {rr_s[0], rk_room};
-187a200
+187a203
 >     reg [39:0] d_a, d_q;                            // the display window, two flops deep (it changes on a register write; the application reads it twice)
-188a202
+189c205,206
+<     reg        wr_q = 1'b0; reg [1:0] dr_q = 2'd0;
+---
 >     (* ASYNC_REG = "TRUE" *) reg [1:0] rr_s = 2'b00;
-194a209,210
+>     reg        wr_q = 1'b0; reg [1:0] dr_q = 2'd0; reg [3:0] tg_q = 4'd0;
+194a212,213
 >         d_a <= diw; d_q <= d_a;
 >         rr_s <= {rr_s[0], rk_room};
-224a241,245
+196c215
+<         if (mb_ev) begin l_q <= mb_req_lba; wr_q <= mb_req_we; dr_q <= mb_req_drv; end   // stable since before the toggle
+---
+>         if (mb_ev) begin l_q <= mb_req_lba; wr_q <= mb_req_we; dr_q <= mb_req_drv; tg_q <= mb_req_tag; end   // stable since before the toggle
+224a244,248
 >     reg [8:0] w_skx = 9'd36;
 >     reg [7:0] w_sky = 8'd10;
 >     reg [6:0] w_cols = 7'd90;
 >     reg [8:0] w_lines = 9'd270;
 >     assign fbwin = {w_lines, w_cols, w_sky, w_skx};
-254,269c275,290
+235c259,261
+<     reg mb_pend = 1'b0;
+---
+>     // a mailbox request is pending from its post until the application writes MBOX_DONE with its tag (T317 H2: the answer to a request
+>     // a reset gave up does not answer the one that followed it)
+>     wire mb_pend = (tg_q != mb_done_tag);
+254,269c280,295
 <             R_AM_IRQ_IRQ_EN: irq_en <= wdata;
 <             R_AM_IRQ_IRQ_CAUSE: cause <= (cause & ~wdata) | {ev_flip, ev_vsync, 3'b000, mb_ev, (dne_d & ~de_s[1]), fd_ev};
 <             R_AM_MACHINE_CTRL: begin ctrl <= wdata; cfg_tgl <= ~cfg_tgl; end
@@ -162,7 +184,7 @@
 >             R_RTC_RTC_IDX: begin rtc_ld[7:4] <= wdata[3:0]; rtc_ld[8] <= ~rtc_ld[8]; end
 >             R_STAT_STAT_SEL: stat_sel <= wdata[3:0];
 >             R_FLOPPY_MOUNT, R_FLOPPY_MOUNT + 12'd16, R_FLOPPY_MOUNT + 12'd32, R_FLOPPY_MOUNT + 12'd48: begin
-272,290c293,317
+272,290c298,322
 <             R_AM_HDF_MOUNT: begin hdf_present[0] <= wdata[0]; hdf_mount_tgl[0] <= ~hdf_mount_tgl[0]; cfg_tgl <= ~cfg_tgl; end
 <             R_AM_HDF_MOUNT + 12'd8: begin hdf_present[1] <= wdata[0]; hdf_mount_tgl[1] <= ~hdf_mount_tgl[1]; cfg_tgl <= ~cfg_tgl; end
 <             R_AM_HDF_MOUNT + 12'd16: begin hdf_present[2] <= wdata[0]; hdf_mount_tgl[2] <= ~hdf_mount_tgl[2]; cfg_tgl <= ~cfg_tgl; end
@@ -198,7 +220,7 @@
 >             R_CROP_COLS: begin w_cols <= wdata[6:0]; cfg_tgl <= ~cfg_tgl; end
 >             R_CROP_LINES: begin w_lines[7:0] <= wdata; cfg_tgl <= ~cfg_tgl; end
 >             R_CROP_LINES + 12'd1: begin w_lines[8] <= wdata[0]; cfg_tgl <= ~cfg_tgl; end
->             R_MBOX_DONE: mb_done_tgl <= ~mb_done_tgl;
+>             R_MBOX_DONE: if (mb_pend && wdata[7:4] == tg_q) begin mb_done_tag <= wdata[7:4]; mb_done_tgl <= ~mb_done_tgl; end
 >             R_MOUSE_DX: mouse_dx <= wdata;
 >             R_MOUSE_DY: begin mouse_dy <= wdata; mouse_tgl <= ~mouse_tgl; end
 >             R_MOUSE_BTN: mouse_btn <= wdata[2:0];
@@ -208,7 +230,7 @@
 >             R_PAD2_MODE: pad_mode <= wdata[1:0];
 >             R_DLOG_STATUS: if (wdata[1]) dlog_ovf_clr_tgl <= ~dlog_ovf_clr_tgl;
 >             R_DLOG_POP: dlog_pop <= 1'b1;
-306,330c333,359
+306,330c338,364
 <             R_AM_FEAT_FEATURES >> 2: wq <= {26'd0, 1'b1, 1'b1, 1'b0, 1'b1, 1'b1, HDF_SECT != 0};   // b5: PAD2 (1D0, T225), b4: RAWKEY (1C4)
 <             R_AM_IRQ_IRQ_EN >> 2: wq <= {24'd0, irq_en};
 <             R_AM_IRQ_IRQ_CAUSE >> 2: wq <= {24'd0, cause};
@@ -257,8 +279,16 @@
 >             R_HDF_MOUNT >> 2: wq <= {24'd0, 7'd0, hdf_present[0]};
 >             (R_HDF_MOUNT + 8) >> 2: wq <= {24'd0, 7'd0, hdf_present[1]};
 >             (R_HDF_MOUNT + 16) >> 2: wq <= {24'd0, 7'd0, hdf_present[2]};
->             R_MBOX_STATUS >> 2: wq <= {24'd0, 4'd0, dr_q, wr_q, mb_pend};
+>             R_MBOX_STATUS >> 2: wq <= {24'd0, tg_q, dr_q, wr_q, mb_pend};
 >             R_MBOX_LBA >> 2: wq <= l_q;
 >             R_MOUSE_DX >> 2: wq <= {8'd0, 5'd0, mouse_btn, 16'd0};
 >             R_RAWKEY_RAWKEY >> 2: wq <= {31'd0, rr_s[1]};
 >             R_DLOG_STATUS >> 2: wq <= {8'd0, 6'd0, d_hd[9:8], d_hd[7:0], 6'd0, o_q, ~de_s[1]};
+339,345d372
+<     // a mailbox request is pending from its post until the application writes MBOX_DONE
+<     reg done_d = 1'b0;
+<     always @(posedge clk) begin
+<         done_d <= mb_done_tgl;
+<         if (mb_ev) mb_pend <= 1'b1;
+<         else if (done_d != mb_done_tgl) mb_pend <= 1'b0;
+<     end
