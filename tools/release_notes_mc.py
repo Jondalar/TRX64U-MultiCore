@@ -159,12 +159,13 @@ PARAS = {
     ],
     "vc20": [
         "Needs three files in `cores/vc20/roms/`: the **PAL** Kernal (8,192 bytes) as `kernal.bin`, Basic (8,192) as",
-        "`basic.bin` and the character ROM (4,096) as `char.bin`. The core is PAL only. The application keeps trying while",
+        "`basic.bin` and the character ROM (4,096) as `char.bin`. For System Mode NTSC add the NTSC Kernal as `kernal-ntsc.bin`",
+        "or under VICE's name `kernal.901486-06.bin`; without it NTSC runs the PAL Kernal and says so. The application keeps trying while",
         "the stick mounts, and after about 10 seconds the screen says what is missing. The other names it knows: `chargen.bin`,",
         "`chargen-901460-03.bin`, `basic-901486-01.bin`, `kernal.901486-07.bin`.",
         "Where to get them: the VICE distribution (%s) holds the Commodore ROM images in `data/VIC20/`." % VICE,
         "Copy the PAL Kernal `901486-07`, Basic `901486-01` and the character ROM `901460-03` and rename them as",
-        "above. If the core does not take a file, tell us the message it shows.",
+        "above; the NTSC Kernal `kernal.901486-06.bin` needs no new name. If the core does not take a file, tell us the message it shows.",
     ],
     "pet": [
         "Needs four ROM files per model in `cores/pet/roms/`: BASIC, Editor, KERNAL and the character ROM, with VICE's file names (table below).",

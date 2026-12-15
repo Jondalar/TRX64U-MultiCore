@@ -571,7 +571,7 @@ class CoreSections(unittest.TestCase):
         r = D.parse_desc(b)
         self.assertTrue(r["sections"])
         self.assertEqual((r["core"]["id"], r["core"]["name"], r["core"]["caps"]), ("VC20", "VIC-20", ["iec", "drive_a"]))
-        self.assertEqual([x["role"] for x in r["rom"]], ["BASIC", "KERNAL", "CHAR", "1541 drive", "JiffyDOS VC-20 KERNAL", "JiffyDOS 1541 ROM"])
+        self.assertEqual([x["role"] for x in r["rom"]], ["BASIC", "KERNAL", "NTSC KERNAL", "CHAR", "1541 drive", "JiffyDOS VC-20 KERNAL", "JiffyDOS VC-20 NTSC KERNAL", "JiffyDOS 1541 ROM"])
         self.assertEqual(r["video"]["fb_base"], 0x01D00000)
         self.assertEqual(r["freeze"], {"reg_status": 0xA4, "mask": 2, "timeout_ms": 200, "word": False})
         self.assertEqual(r["mount"], {"names": ["Drive A"]})
@@ -847,7 +847,7 @@ class CoreSections(unittest.TestCase):
         lib = D.compile_text('[[node]]\nanchor = "F7/settings"\nkind = "op"\nlabel = "L"\nop = "l.go"\n')
         blob, merged, kept = D.merge_lib_menus(self.blob, [("lib", lib)])
         r = D.parse_desc(blob)
-        self.assertEqual((merged, r["core"]["id"], len(r["rom"]), r["mount"]["names"]), (["lib"], "VC20", 6, ["Drive A"]))
+        self.assertEqual((merged, r["core"]["id"], len(r["rom"]), r["mount"]["names"]), (["lib"], "VC20", 8, ["Drive A"]))
         self.assertEqual([n["label"] for n in r["node"]], ["L"])
 
 

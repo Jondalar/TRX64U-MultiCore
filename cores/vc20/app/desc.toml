@@ -63,6 +63,13 @@ sizes = [8192]
 required = true
 put_op = "vc20.put_kernal"
 
+# T316 D8: optional; System Mode NTSC takes it at the reset, else the KERNAL above and a notice (vc20.cc pick_kernal). VICE's name beside ours (T289)
+[[rom]]
+role = "NTSC KERNAL"
+names = ["kernal-ntsc.bin", "kernal_ntsc.bin", "kernal.901486-06.bin", "kernal-901486-06.bin"]
+sizes = [8192]
+put_op = "vc20.put_ntsc_kernal"
+
 [[rom]]
 role = "CHAR"
 names = ["char.bin", "chargen.bin", "chargen", "characters.bin", "chargen-901460-03.bin", "chargen-901460-02.bin"]
@@ -84,6 +91,13 @@ role = "JiffyDOS VC-20 KERNAL"
 names = ["jiffydos-vc20.bin", "jiffydos_vc20.bin", "jiffydos-vic20.bin", "jiffydos_vic20.bin", "jiffydos-kernal-vc20.bin"]
 sizes = [8192]
 put_op = "vc20.put_jiffy_kernal"
+
+# T316 D8: the JiffyDOS KERNAL of System Mode NTSC; without it NTSC takes the PAL one above and a notice
+[[rom]]
+role = "JiffyDOS VC-20 NTSC KERNAL"
+names = ["jiffydos-vc20-ntsc.bin", "jiffydos_vc20_ntsc.bin", "jiffydos-vic20-ntsc.bin", "jiffydos_vic20_ntsc.bin", "jiffydos-kernal-vc20-ntsc.bin"]
+sizes = [8192]
+put_op = "vc20.put_jiffy_ntsc_kernal"
 
 [[rom]]
 role = "JiffyDOS 1541 ROM"
@@ -107,7 +121,7 @@ when = "reset"
 reg_bind = { reg = "machine.ram_ro", mask = 0x10, bytes = [0x00, 0x10] }
 
 # T316: the machine's standard. machine.system, field ntsc, is taken while the machine is held in reset; the op also tells the picture layer the family and the window of the
-# standard (224 x 283 PAL, 200 x 244 NTSC). No ROM pairing: the KERNAL is the one the person has.
+# standard (224 x 283 PAL, 200 x 244 NTSC) and puts the KERNAL of the standard (T316 D8: the NTSC KERNAL row, else the PAL one and a notice).
 [[core_setting]]
 key = "System Mode"
 values = ["PAL", "NTSC"]

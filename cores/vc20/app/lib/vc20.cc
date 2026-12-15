@@ -22,14 +22,16 @@
 #include <string.h>
 
 // ---- the machine's state in the application ----------------------------------------------------------------------------------
-// The KERNAL and the 1541 DOS ROM come in a stock and a JiffyDOS form (T199): both are kept here and the JiffyDOS setting, taken at reset, chooses the
-// pair. `kernal_applied` is what the aperture holds now (DR_*), `drv` is the drive's pick (drive_rom_pick.h).
+// The KERNAL and the 1541 DOS ROM come in a stock and a JiffyDOS form (T199), the KERNAL also in a PAL and an NTSC form (T316 D8): every KERNAL supplied is
+// kept here and the settings JiffyDOS and System Mode, taken at reset, choose the one the aperture gets (pick_kernal). `kernal_applied` is what the aperture
+// holds now (KA_*), `drv` is the drive's pick (drive_rom_pick.h).
+enum { KA_NONE = 0, KA_PAL, KA_NTSC, KA_JPAL, KA_JNTSC };
 struct Vc20State {
     CbmRun run;
-    uint8_t jiffy;                                      // the JiffyDOS setting
-    uint8_t have_k, have_jk;                            // the stock / the JiffyDOS KERNAL was supplied
-    uint8_t kernal_applied;                             // what the aperture holds (DR_*)
-    uint8_t kernal[VC20_KERNAL_BYTES], jkernal[VC20_KERNAL_BYTES];
+    uint8_t jiffy, ntsc;                                // the settings JiffyDOS and System Mode (1 = NTSC)
+    uint8_t have_k, have_nk, have_jk, have_njk;         // supplied: the PAL / the NTSC KERNAL, the PAL / the NTSC JiffyDOS KERNAL
+    uint8_t kernal_applied;                             // what the aperture holds (KA_*)
+    uint8_t kernal[VC20_KERNAL_BYTES], nkernal[VC20_KERNAL_BYTES], jkernal[VC20_KERNAL_BYTES], njkernal[VC20_KERNAL_BYTES];
     DriveRomPick drv;
 };
 static const DriveRomKind vc20_drive = { "drive.put_rom", "vc20", "1541", false };
@@ -92,7 +94,7 @@ static int put_rom(CoreCtx *c, const OpArgs &a, uint32_t ofs, uint32_t size, con
     return put_bytes(c, a.p(0), ofs, size, role, o);
 }
 static int op_put_basic(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_rom(c, a, VC20_ROM_BASIC, VC20_BASIC_BYTES, "BASIC", o); }
-// The stock KERNAL goes in at once (as always); the JiffyDOS setting swaps it at the reset (op_set_jiffy).
+// The PAL KERNAL goes in at once (as always); the settings System Mode and JiffyDOS swap it at the reset (pick_kernal).
 static int op_put_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     int rc = put_rom(c, a, VC20_ROM_KERNAL, VC20_KERNAL_BYTES, "KERNAL", o);
@@ -100,29 +102,46 @@ static int op_put_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
         Vc20State *s = vc20_state(c);
         memcpy(s->kernal, a.p(0), VC20_KERNAL_BYTES);
         s->have_k = 1;
-        s->kernal_applied = DR_STOCK;
+        s->kernal_applied = KA_PAL;
     }
     return rc;
+}
+// The other three KERNALs are only kept: the reset puts the one the settings choose.
+static int keep_kernal(const OpArgs &a, uint8_t *to, uint8_t &have, const char *role, OpOut &o)
+{
+    if (a.len(0) != VC20_KERNAL_BYTES) {
+        snprintf(o.msg, o.msglen, "%s: %u bytes, %u expected", role, (unsigned)a.len(0), (unsigned)VC20_KERNAL_BYTES);
+        return OPE_FAILED;
+    }
+    memcpy(to, a.p(0), VC20_KERNAL_BYTES);
+    have = 1;
+    return OPE_OK;
+}
+static int op_put_ntsc_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    Vc20State *s = vc20_state(c);
+    return keep_kernal(a, s->nkernal, s->have_nk, "NTSC KERNAL", o);
 }
 static int op_put_jiffy_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
-    if (a.len(0) != VC20_KERNAL_BYTES) {
-        snprintf(o.msg, o.msglen, "JiffyDOS VC-20 KERNAL: %u bytes, %u expected", (unsigned)a.len(0), (unsigned)VC20_KERNAL_BYTES);
-        return OPE_FAILED;
-    }
-    memcpy(s->jkernal, a.p(0), VC20_KERNAL_BYTES);
-    s->have_jk = 1;
-    return OPE_OK;
+    return keep_kernal(a, s->jkernal, s->have_jk, "JiffyDOS VC-20 KERNAL", o);
+}
+static int op_put_jiffy_ntsc_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    Vc20State *s = vc20_state(c);
+    return keep_kernal(a, s->njkernal, s->have_njk, "JiffyDOS VC-20 NTSC KERNAL", o);
 }
 static int op_put_char(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_rom(c, a, VC20_ROM_CHAR, VC20_CHAR_BYTES, "CHAR", o); }
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
 // ---- the 1541 ROM and the JiffyDOS pair ----------------------------------------------------------------------------------------
+// The JiffyDOS KERNAL of the standard is there: PAL its own file; NTSC its own file, else the PAL one (pick_kernal says so).
+static bool jiffy_kernal_there(const Vc20State *s) { return s->have_jk || (s->ntsc && s->have_njk); }
 static int keep_drive_rom(CoreCtx *c, const OpArgs &a, bool is_jiffy, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
-    return drive_pick_keep(c, s->drv, vc20_drive, a.p(0), a.len(0), is_jiffy, s->jiffy != 0 && s->have_jk, o);
+    return drive_pick_keep(c, s->drv, vc20_drive, a.p(0), a.len(0), is_jiffy, s->jiffy != 0 && jiffy_kernal_there(s), o);
 }
 static int op_put_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive_rom(c, a, false, o); }
 static int op_put_jiffy_rom(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep_drive_rom(c, a, true, o); }
@@ -130,38 +149,80 @@ static int op_put_jiffy_rom(CoreCtx *c, const OpArgs &a, OpOut &o) { return keep
 static int op_set_drive_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
-    return drive_pick_keep_file(c, s->drv, vc20_drive, a.s(0), s->jiffy != 0 && s->have_jk, o);
+    return drive_pick_keep_file(c, s->drv, vc20_drive, a.s(0), s->jiffy != 0 && jiffy_kernal_there(s), o);
 }
 
-// The setting JiffyDOS, written while the core is held (WHEN_RESET): On puts the JiffyDOS KERNAL into the machine and the JiffyDOS 1541 ROM into the
-// drive when BOTH files were supplied; a pair with a file missing leaves both stock and says which file (no half switch).
-static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
+// The value a setting has now: the reset applies System Mode and JiffyDOS one after the other, and each op picks the KERNAL from both, so the first one
+// to run must not pick from the other's value of the last reset.
+#define KEY_SYSMODE "System Mode"
+static int setting_now(CoreCtx *c, const char *key, int fallback)
+{
+    int i = c->settings ? c->settings->find(key) : -1;
+    return i >= 0 ? c->settings->value(i) : fallback;
+}
+
+// T316 D8: the file the notice names for each NTSC row: VICE's NTSC KERNAL (its data/VIC20, the NTSC model's in vic20model.c) and our JiffyDOS name (VICE
+// ships no JiffyDOS).
+#define NTSC_KERNAL_FILE "kernal.901486-06.bin"
+#define NTSC_JIFFY_FILE "jiffydos-vc20-ntsc.bin"
+
+// T199, T316 D8: the KERNAL the aperture holds after the reset (written while the core is held, WHEN_RESET). JiffyDOS On takes the JiffyDOS KERNAL and the
+// JiffyDOS 1541 ROM when BOTH were supplied (no half switch); System Mode NTSC takes the NTSC form of the KERNAL and, without its file, the PAL one and a
+// notice: the PAL KERNAL's VIC origins put the NTSC picture right of and below the centre.
+static int pick_kernal(CoreCtx *c, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
-    s->jiffy = a.i(0) ? 1 : 0;
-    bool pair = s->have_jk && s->drv.n_jiffy;
-    if (s->jiffy && !pair) {
-        snprintf(o.msg, o.msglen, "JiffyDOS: %s not supplied, KERNAL and 1541 stay stock", s->have_jk ? "JiffyDOS 1541 ROM" : "JiffyDOS VC-20 KERNAL");
-        printf("[vc20] %s\n", o.msg);
+    bool want_j = s->jiffy && jiffy_kernal_there(s) && s->drv.n_jiffy;
+    uint8_t k;
+    const char *missing = 0;
+    if (want_j) {
+        k = s->ntsc && s->have_njk ? KA_JNTSC : KA_JPAL;
+        missing = s->ntsc && !s->have_njk ? "NTSC JiffyDOS KERNAL (" NTSC_JIFFY_FILE ")" : 0;
+    } else {
+        k = s->ntsc && s->have_nk ? KA_NTSC : KA_PAL;
+        missing = s->ntsc && !s->have_nk ? "NTSC KERNAL (" NTSC_KERNAL_FILE ")" : 0;
     }
-    bool want = s->jiffy && pair;
-    uint8_t k = want ? DR_JIFFY : DR_STOCK;
-    if (k != s->kernal_applied && (want || s->have_k)) {
-        int rc = put_bytes(c, want ? s->jkernal : s->kernal, VC20_ROM_KERNAL, VC20_KERNAL_BYTES, want ? "JiffyDOS KERNAL" : "KERNAL", o);
+    char note[sizeof(c->notice)];
+    snprintf(note, sizeof(note), "%s not found - using PAL; the picture may be off-centre", missing ? missing : "");
+    if (missing && !(c->notice_pending && !strcmp(c->notice, note))) {     // both ops of one reset pick: told once
+        snprintf(c->notice, sizeof(c->notice), "%s", note);
+        c->notice_pending = true;
+        printf("[vc20] %s\n", c->notice);
+    }
+    const uint8_t *p = k == KA_JNTSC ? s->njkernal : k == KA_JPAL ? s->jkernal : k == KA_NTSC ? s->nkernal : s->kernal;
+    if (k != s->kernal_applied && (k != KA_PAL || s->have_k)) {
+        static const char *const what[] = { "", "PAL", "NTSC", "JiffyDOS PAL", "JiffyDOS NTSC" };
+        int rc = put_bytes(c, p, VC20_ROM_KERNAL, VC20_KERNAL_BYTES, k >= KA_JPAL ? "JiffyDOS KERNAL" : "KERNAL", o);
         if (rc != OPE_OK) {
             return rc;
         }
         s->kernal_applied = k;
-        printf("[vc20] KERNAL: %s\n", want ? "JiffyDOS" : "stock");
+        printf("[vc20] KERNAL: %s\n", what[k]);
     }
-    drive_pick_apply(c, s->drv, vc20_drive, want, 0, 0);
+    drive_pick_apply(c, s->drv, vc20_drive, want_j, 0, 0);
     return OPE_OK;
 }
 
-// The names the old application tried (the VICE and the Commodore part names), first match wins.
-static const RomSpec roms[6] = {
+// The setting JiffyDOS: a pair with a file missing leaves KERNAL and drive stock and says which file.
+static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    Vc20State *s = vc20_state(c);
+    s->jiffy = a.i(0) ? 1 : 0;
+    s->ntsc = setting_now(c, KEY_SYSMODE, s->ntsc) ? 1 : 0;
+    bool kern = jiffy_kernal_there(s);
+    if (s->jiffy && !(kern && s->drv.n_jiffy)) {
+        snprintf(o.msg, o.msglen, "JiffyDOS: %s not supplied, KERNAL and 1541 stay stock", kern ? "JiffyDOS 1541 ROM" : "JiffyDOS VC-20 KERNAL");
+        printf("[vc20] %s\n", o.msg);
+    }
+    return pick_kernal(c, o);
+}
+
+// The names the old application tried (the VICE and the Commodore part names), first match wins. The KERNAL row keeps VICE's NTSC file as its last name: a
+// folder with only that file starts, as before T316 D8. The NTSC rows are optional; System Mode NTSC takes them (pick_kernal).
+static const RomSpec roms[8] = {
     { "BASIC", { "basic.bin", "basic", "basic-901486-01.bin", 0 }, { VC20_BASIC_BYTES, 0 }, true, 0, "vc20.put_basic" },
     { "KERNAL", { "kernal.bin", "kernal", "kernal.901486-07.bin", "kernal.901486-06.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, true, 0, "vc20.put_kernal" },
+    { "NTSC KERNAL", { "kernal-ntsc.bin", "kernal_ntsc.bin", NTSC_KERNAL_FILE, "kernal-901486-06.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_ntsc_kernal" },
     { "CHAR", { "char.bin", "chargen.bin", "chargen", "characters.bin", "chargen-901460-03.bin", "chargen-901460-02.bin", 0 },
       { VC20_CHAR_BYTES, 0 }, true, 0, "vc20.put_char" },
     { "1541 drive", { "1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", "dos1541ii-251968-03.bin", 0 },
@@ -169,6 +230,8 @@ static const RomSpec roms[6] = {
     // T199: optional, used only by the setting JiffyDOS, and only as a pair
     { "JiffyDOS VC-20 KERNAL", { "jiffydos-vc20.bin", "jiffydos_vc20.bin", "jiffydos-vic20.bin", "jiffydos_vic20.bin", "jiffydos-kernal-vc20.bin", 0 },
       { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_jiffy_kernal" },
+    { "JiffyDOS VC-20 NTSC KERNAL", { NTSC_JIFFY_FILE, "jiffydos_vc20_ntsc.bin", "jiffydos-vic20-ntsc.bin", "jiffydos_vic20_ntsc.bin", "jiffydos-kernal-vc20-ntsc.bin", 0 },
+      { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_jiffy_ntsc_kernal" },
     { "JiffyDOS 1541 ROM", { "jiffydos-1541.bin", "jiffydos1541.bin", "jiffydos_1541.bin", "jiffydos-1541-ii.bin", "jiffydos1541-ii.bin", "jiffydos.bin", 0 },
       { 16384, 32768, 0 }, false, 0, "vc20.put_jiffy_rom" },
 };
@@ -243,17 +306,20 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 // T316: PAL (0) or NTSC (1). The register is taken by the core while the machine is held in reset; the picture layer gets the family (the frame buffer core's
 // mode request takes it as is) and the window of the standard: 224 x 283 PAL, 200 x 244 NTSC (vc20_pixw), shown centred. Over REST / RPC while the machine
 // runs, the HDMI mode and the view change at once but the gateware keeps its standard until the next reset: the picture is wrong until then (the menu row and the
-// start write it while the machine is held).
-static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+// start write it while the machine is held). T316 D8: the KERNAL of the standard goes in with it (pick_kernal).
+static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
     int v = a.i(0) ? 1 : 0;
+    Vc20State *s = vc20_state(c);
+    s->ntsc = (uint8_t)v;
+    s->jiffy = setting_now(c, KEY_JIFFY, s->jiffy) ? 1 : 0;
     c->io->wr(VC20_SYSTEM, (uint8_t)v);
     picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
     const uint32_t w = v ? 200 : 224, h = v ? 244 : 283;
     if (c->video && (c->video->view_w() != w || c->video->view_h() != h)) {        // an unchanged view is not set again: set_view turns the layer off and on
         c->video->set_view(w, h);
     }
-    return OPE_OK;
+    return pick_kernal(c, o);
 }
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *prg_name(CoreCtx *c) { return cbm_run_name(&vc20_state(c)->run); }
@@ -294,7 +360,9 @@ static void vc20_register(OpRegistry &r)
     r.add_op("vc20.put_basic", rom_arg, 1, op_put_basic);
     r.add_op("vc20.put_kernal", rom_arg, 1, op_put_kernal);
     r.add_op("vc20.put_char", rom_arg, 1, op_put_char);
+    r.add_op("vc20.put_ntsc_kernal", rom_arg, 1, op_put_ntsc_kernal);
     r.add_op("vc20.put_jiffy_kernal", rom_arg, 1, op_put_jiffy_kernal);
+    r.add_op("vc20.put_jiffy_ntsc_kernal", rom_arg, 1, op_put_jiffy_ntsc_kernal);
     r.add_op("vc20.put_drive_rom", rom_arg, 1, op_put_drive_rom);
     r.add_op("vc20.put_jiffy_rom", rom_arg, 1, op_put_jiffy_rom);
     r.add_op("vc20.set_drive_rom", path_arg, 1, op_set_drive_rom);
@@ -326,7 +394,7 @@ const CoreDesc vc20_desc = {
     "vc20",
     "VIC-20 Settings",
     1,
-    roms, 6,
+    roms, 8,
     settings, 5 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS,
     filetypes, 2 + CBM1541_NFILETYPES,

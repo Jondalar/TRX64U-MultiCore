@@ -268,6 +268,112 @@ int main()
         }
     }
 
+    // ---- T316 D8: System Mode NTSC puts the NTSC KERNAL (a row of its own, VICE's name beside ours, T289); without its file the PAL KERNAL and a notice that
+    // names the file; PAL puts the PAL KERNAL as before. JiffyDOS takes its NTSC form likewise. Synthetic bytes only.
+    {
+        const char *D = "/usb0/roms/vc20";
+        const Bytes ntsc_k = pattern(11, 8192), jiffy_k = pattern(9, 8192), jiffy_nk = pattern(13, 8192), stock_d = pattern(5, 32768), jiffy_d = pattern(7, 32768);
+        auto has_name = [](const RomSpec &s, const char *n) { bool f = false; for (int i = 0; i < ROM_NAMES_MAX && s.names[i]; i++) f = f || !strcmp(s.names[i], n); return f; };
+        // the ROM list names the new rows
+        CHECK_STR(vc20_desc.roms[2].role, "NTSC KERNAL");
+        CHECK_STR(vc20_desc.roms[2].put_op, "vc20.put_ntsc_kernal");
+        CHECK(has_name(vc20_desc.roms[2], "kernal.901486-06.bin") && has_name(vc20_desc.roms[2], "kernal-ntsc.bin"));
+        CHECK_STR(vc20_desc.roms[6].role, "JiffyDOS VC-20 NTSC KERNAL");
+        CHECK(has_name(vc20_desc.roms[6], "jiffydos-vc20-ntsc.bin"));
+        auto ntsc = [](Rig &r, int v) { r.st->set(r.st->find("System Mode"), v); };
+        // NTSC with VICE's file: the start puts the NTSC KERNAL, no notice
+        {
+            Rig r;
+            r.roms();
+            r.fs.put(std::string(D) + "/kernal.901486-06.bin", ntsc_k);
+            ntsc(r, 1);
+            CHECK(r.boot());
+            CHECK(r.io.kernal == ntsc_k);
+            CHECK(r.io.basic == want_b && r.io.chr == want_c);
+            CHECK(!r.c.notice_pending);
+            CHECK_EQ(r.io.bad_writes, 0);                                     // in the hold
+            printf("NTSC KERNAL: NTSC, kernal.901486-06.bin there -> the NTSC KERNAL\n");
+        }
+        // NTSC with our name
+        {
+            Rig r;
+            r.roms();
+            r.fs.put(std::string(D) + "/kernal-ntsc.bin", ntsc_k);
+            ntsc(r, 1);
+            CHECK(r.boot());
+            CHECK(r.io.kernal == ntsc_k);
+        }
+        // NTSC without the file: the PAL KERNAL, and the notice names the file
+        {
+            Rig r;
+            r.roms();
+            ntsc(r, 1);
+            CHECK(r.boot());
+            CHECK(r.io.kernal == want_k);
+            CHECK(r.c.notice_pending);
+            CHECK(strstr(r.c.notice, "NTSC KERNAL (kernal.901486-06.bin) not found - using PAL") != 0);
+            printf("NTSC KERNAL: NTSC, no file -> PAL KERNAL, notice \"%s\"\n", r.c.notice);
+        }
+        // PAL unchanged: the PAL KERNAL though the NTSC file is there, no notice; the switch acts at the reset, both ways
+        {
+            Rig r;
+            r.roms();
+            r.fs.put(std::string(D) + "/kernal.901486-06.bin", ntsc_k);
+            CHECK(r.boot());
+            CHECK(r.io.kernal == want_k);
+            CHECK(!r.c.notice_pending);
+            ntsc(r, 1);
+            CHECK(r.io.kernal == want_k);                                     // taken at the reset, not live
+            char msg[160];
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.kernal == ntsc_k);
+            CHECK_EQ(r.io.regs[T20_SYSTEM], 1);
+            ntsc(r, 0);
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.kernal == want_k);
+            CHECK(!r.c.notice_pending);
+            OpResult x;
+            ntsc(r, 1);
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &x), OPE_OK); // a reload in NTSC: the PAL file goes in first, the reset puts the NTSC one again
+            CHECK(r.io.kernal == ntsc_k);
+            printf("NTSC KERNAL: PAL -> PAL KERNAL; reset in NTSC -> NTSC KERNAL; PAL again -> PAL KERNAL\n");
+        }
+        // JiffyDOS On in NTSC: its NTSC form; without it the PAL JiffyDOS KERNAL and a notice; Off again: the NTSC stock KERNAL
+        {
+            Rig r;
+            r.roms();
+            r.fs.put(std::string(D) + "/kernal.901486-06.bin", ntsc_k);
+            r.fs.put(std::string(D) + "/1541.rom", stock_d);
+            r.fs.put(std::string(D) + "/jiffydos-1541.bin", jiffy_d);
+            r.fs.put(std::string(D) + "/jiffydos-vc20.bin", jiffy_k);
+            r.fs.put(std::string(D) + "/jiffydos-vc20-ntsc.bin", jiffy_nk);
+            ntsc(r, 1);
+            r.st->set(r.st->find("JiffyDOS"), 1);
+            CHECK(r.boot());
+            CHECK(r.io.kernal == jiffy_nk && r.io.dm.rom() == jiffy_d);
+            CHECK(!r.c.notice_pending);
+            ntsc(r, 0);
+            char msg[160];
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.kernal == jiffy_k && r.io.dm.rom() == jiffy_d);       // PAL: the PAL JiffyDOS KERNAL
+            r.st->set(r.st->find("JiffyDOS"), 0);
+            ntsc(r, 1);
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.kernal == ntsc_k && r.io.dm.rom() == stock_d);
+            Rig q;
+            q.roms();
+            q.fs.put(std::string(D) + "/1541.rom", stock_d);
+            q.fs.put(std::string(D) + "/jiffydos-1541.bin", jiffy_d);
+            q.fs.put(std::string(D) + "/jiffydos-vc20.bin", jiffy_k);
+            ntsc(q, 1);
+            q.st->set(q.st->find("JiffyDOS"), 1);
+            CHECK(q.boot());
+            CHECK(q.io.kernal == jiffy_k && q.io.dm.rom() == jiffy_d);
+            CHECK(q.c.notice_pending && strstr(q.c.notice, "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found - using PAL") != 0);
+            printf("NTSC KERNAL: JiffyDOS NTSC -> its NTSC KERNAL; PAL -> the PAL one; NTSC without its file -> PAL JiffyDOS KERNAL, notice\n");
+        }
+    }
+
     // ---- the names the old application tried: the fourth KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
     {
         Rig r;
@@ -282,7 +388,7 @@ int main()
         Rig r;
         r.roms();
         r.fs.put("/usb0/roms/vc20/char.bin", Bytes(8192, 1));
-        RomResult rr[3];
+        RomResult rr[ROMS_MAX];
         char summary[300];
         CHECK_EQ(rom_scan(&r.fs, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, rr, summary, sizeof(summary), 0), ROM_WRONG_SIZE);
         CHECK(strstr(summary, "CHAR") != 0 && strstr(summary, "4096") != 0);
@@ -504,8 +610,8 @@ int main()
     {
         CHECK_STR(vc20_desc.folder, "vc20");
         CHECK_STR(vc20_desc.cor_name, "VIC-20");
-        CHECK_EQ(vc20_desc.nroms, 6);                                   // BASIC, KERNAL, CHAR, the 1541's and the two JiffyDOS rows (T199), all three last optional
-        CHECK(!vc20_desc.roms[3].required && !vc20_desc.roms[4].required && !vc20_desc.roms[5].required);
+        CHECK_EQ(vc20_desc.nroms, 8);                                   // BASIC, KERNAL, NTSC KERNAL (T316 D8), CHAR, the 1541's and the three JiffyDOS rows (T199, T316 D8)
+        CHECK(!vc20_desc.roms[2].required && !vc20_desc.roms[4].required && !vc20_desc.roms[5].required && !vc20_desc.roms[6].required && !vc20_desc.roms[7].required);
         CHECK_EQ(vc20_desc.nsettings, 10);                              // five of the core (two expansion, System Mode T316, JiffyDOS, the Datasette port T214), the four of the drive and the LED Load Indicator (T159)
         CHECK_EQ(vc20_desc.ntasks, 7);                                  // Reset, Reload, and the drive's Reset / Create x2 / Save x2
         CHECK_STR(vc20_desc.tasks[0].label, "Reset");
@@ -524,10 +630,10 @@ int main()
         auto put_jd = [&](Rig &r) { r.fs.put(std::string(D) + "/jiffydos-1541.bin", jiffy_d); };
         auto put_sd = [&](Rig &r) { r.fs.put(std::string(D) + "/1541.rom", stock_d); };
         auto cold = [&](Rig &r) { OpResult x; return ops_call(&r.c, "machine.cold_reset", 0, 0, &x); };
-        CHECK_STR(vc20_desc.roms[4].role, "JiffyDOS VC-20 KERNAL");
-        CHECK_STR(vc20_desc.roms[5].role, "JiffyDOS 1541 ROM");
-        CHECK_STR(vc20_desc.roms[4].names[0], "jiffydos-vc20.bin");
-        CHECK_STR(vc20_desc.roms[5].names[0], "jiffydos-1541.bin");
+        CHECK_STR(vc20_desc.roms[5].role, "JiffyDOS VC-20 KERNAL");
+        CHECK_STR(vc20_desc.roms[7].role, "JiffyDOS 1541 ROM");
+        CHECK_STR(vc20_desc.roms[5].names[0], "jiffydos-vc20.bin");
+        CHECK_STR(vc20_desc.roms[7].names[0], "jiffydos-1541.bin");
         // S1: without the files: stock start, no error; the setting On changes nothing either
         {
             Rig r;
