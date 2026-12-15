@@ -100,3 +100,51 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+### amiga, amiga1200 (pkg034-amiga1200)
+
+- **P1, both cores, application only.** Row `System Mode` (`PAL`, `NTSC`; default `PAL`; a reset row; op `amiga.set_sysmode` in each core's lib),
+  right after the `Chipset` row. Why there: `regset_commit` (`coreapp/src/regset.cc:27`) writes the whole register, the OR of the rows bound to it,
+  so the Chipset row's commit writes CHIPSET_CFG b1 (ntsc) as 0; the reset rows are applied in table order by `boot_apply_settings` ->
+  `regset_apply` (`coreapp/src/boot.cc:117-122`), so the op, later, reads CHIPSET_CFG back (`amiga_regs.v:317`) and sets b1. minimig takes b1
+  only while the machine is in reset (`minimig.v`: `if (clk7_en && reset) ntsc <= chipset_config[1]`). The Chipset bind mask is 0x18 (was 0xFF,
+  the bytes are unchanged). The op calls `picture_set_system` (PAL50 / NTSC60). D6 by the key (`hostshare.h:29`): the host's `NTSC 60 Hz` gives
+  NTSC; `PAL 50 Hz`, `PAL 60 Hz`, `NTSC 50 Hz` and no host.cfg give PAL. `gateware.toml` (both): field `ntsc` (shift 1) of chipset_cfg;
+  `g_settings` 15 -> 16 rows.
+- **Q2 (A500; the coordinator accepted it, 2026-12-15):** in NTSC the application shows 462 rows (`Video::set_view(720, 462)`; PAL 720 x 540),
+  no gateware. Why 462: NTSC blanks vpos 0..20 (`agnus_beamcounter.v`: `vbl = vpos <= vbstop`, `VBSTOP_NTSC_VAL 20`); a long frame has 263 lines
+  (242 after the blanking), a short one 262 (241; the odd field of an interlaced pair). amiga_fb's fixed window starts 10 lines after the
+  blanking, so every NTSC frame writes window lines 0..230 = rows 0..461; the short field lacks line 231. Not the A1200's crop window (the A500
+  is told from the A1200 by FEAT_FBWIN = 0, and the port is registers, DIW taps and LUTs), not black rows.
+- **A1200 picture window in NTSC (coordinator, 2026-12-15: fix it in the lib if the pinned SDK allows).** fbwin's PAL spec (origin 27, 286
+  stream lines, largest window 270 lines) centred an NTSC picture 5 lines too high: NTSC blanks 5 lines fewer (`VBSTOP_PAL_VAL 25`,
+  `VBSTOP_NTSC_VAL 20`; the horizontal timing is the same). `fbwin_poll` reads `*desc->fbwin` at every call (`coreapp/src/fbwin.cc:126`, also in
+  the pinned SDK's source `4bcf94c0`), so `amiga1200.cc` keeps `picture_window_pal` and `picture_window_ntsc` and `op_sysmode` copies one into
+  the spec the descriptor points at. NTSC: origin 22, 241 stream lines (262 - 21), largest window 231 lines from line 10, so the bottom bound is
+  241 and no window reaches a line an NTSC frame does not write. The standard NTSC display window (lines 0x2C..0xF4) gives skip 7, 230 lines
+  (460 rows), centred; the PAL spec gave skip 0, 234 lines. No SDK change. Limit: that the service re-reads the spec is fbwin.cc's code, not
+  a promise of `fbwin.h`; an SDK that caches the spec would undo this without a unit failing (the unit checks the spec and `fbwin_compute`).
+- **P4:** `tools/hdmi_modes.py amiga-gen` writes row 5 (1280 x 1024 at 50 Hz) into both `hdmi_modes_amiga.vh`: 92.161862 MHz, CDCE 197/81,
+  -31.87 ppm, registers 0C 51 2A 6C; rows 3 and 4 stay out (hm_valid 0). The comments of `mode_req.v` and `hdmi_timing.v` (both copies) say
+  so. The application reaches row 5 only with P3: `app/video/edid.h:13` `EDID_ROW_MASK 0x0FC7` has no bit 5, and `app/video/edid.cc:298-300` gives a PC mode
+  no 50 Hz row (it runs row 11, 60 Hz): SDK code, the application package's. Until then the board reaches it through the overlay window (S5 board row).
+- **Evidence.**
+  - S1, S2 (A500): the 37 units of CA_GROUP=amiga, `tests/coreapp: 43 test programs passed`; unit `amiga500` again after the A1200 window
+    check went into the shared case: `test amiga500: PASS`, `test_amiga500: 112 checks, 0 failed`. `sysmode_case`
+    covers the five host cases (S2), the change at the next reset PAL -> NTSC -> PAL (S1), the Chipset bits kept, the family, the 462 / 540
+    rows. Goldens `ids_amiga.txt`, `menu_amiga.txt`, `keywalk_amiga.txt`: only the new row.
+  - S1, S2 (A1200): the 20 units of `cores/amiga1200/app/sdk.toml`, `tests/coreapp: 26 test programs passed`; `test a12: PASS`,
+    `test_a1200: 158 checks, 0 failed` (the same cases, plus `fbwin_std_check`: origin 22 / 27, the standard window skip 7 / 230 lines in NTSC,
+    10 / 270 in PAL, after every reset); `test a12_fbwin: PASS`. Golden `menu_amiga1200.txt`: only the new row.
+  - Q2: `cores/amiga/sim/run_fbntsc.sh` (tb_fbntsc.sv, the real amiga_fb): `PASS tb_fbntsc errors=0`: a long, a short and an interlaced NTSC
+    frame each write rows 0..461 once with their line and nothing below 463; the PAL control fills all 540 rows. CI `amiga_fbntsc`, tier 1.
+  - S5: `tools/hdmi_modes.py check`: `PASS hdmi_modes amiga: rows 0..11 are the host's (Frame follow Off, the default), row 5 the tool's
+    1280x1024 at 50 Hz (T316) ...`; selftest 9/9 and 31/31 (3 T316 mutations). Bench `cores/amiga/sim/hdmi_timing/run.sh` (both copies):
+    per copy (amiga, amiga1200) `PASS hdmi_timing amiga: 10 modes, 3 refused (FOLLOW 1)` and `PASS hdmi_timing amiga: 3 modes, 0 refused
+    (FOLLOW 0)`; row 5: `mode 5: 1688 x 1092 x1 = 1843296 clocks, 49.998 Hz (row 50.000), pixel clock 92161862 Hz`, exact geometry, sync
+    polarity and widths, no align (only rows 2, 8, 14 align); rows 3, 4, 15 refused (valid 0, nothing runs). 557 s / 590 s a copy on the Mac.
+    CI `amiga_hdmi_timing`, tier 1.
+  - Board (Alex), per core: F5 `System Mode` NTSC, Reset: Kickstart screen at 60 Hz, 0x4F07 a row of 6..8, the Picture page names NTSC; A500:
+    no stale rows below the picture, the picture centred; A1200: the picture centred; back to PAL. S5: 0x4F00 = 0x05 on a screen that takes
+    1280 x 1024 at 50 Hz: 0x4F07 = 5, 0x4F06 b7 = 0, the screen reports 1280 x 1024 at 50 Hz.
+- **Open:** Q1 (Frame follow On with NTSC) is Alex's; nothing is built for it.

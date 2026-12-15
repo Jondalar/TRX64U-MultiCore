@@ -238,7 +238,7 @@ a `rom.key` of the package maker must be converted by you first.
 11.7.1 The same folder and files as the Amiga. **Auto** takes Kickstart 3.1 first (version 40, the 512 KB A1200 image), else
 any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 
-11.7.2 Media: `.adf` and `.hdf`, as the Amiga. The settings differ in the defaults and values: `Chip RAM` default `2M`, `Slow RAM` default `None`, `Fast RAM` (`None`, `2M`, `4M`, `5.5M`, `32M (Zorro III)`; default `None`), `Chipset` (`OCS`, `ECS`, `AGA`; default `AGA`). `System Mode` has the Amiga's values and default.
+11.7.2 Media: `.adf` and `.hdf`, as the Amiga. The settings differ in the defaults and values: `Chip RAM` default `2M`, `Slow RAM` default `None`, `Fast RAM` (`None`, `2M`, `4M`, `5.5M`, `32M (Zorro III)`; default `None`), `Chipset` (`OCS`, `ECS`, `AGA`; default `AGA`). `System Mode` has the Amiga's values and default; in `NTSC` the picture window is at most 460 rows, the lines every NTSC frame fills.
 
 11.7.3 **Frame follow** as in 11.6.8 (default `Off`).
 
