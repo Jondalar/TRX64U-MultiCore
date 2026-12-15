@@ -1,5 +1,5 @@
-// T239.3 D17 part 2: the data tables of sections 7 .. 17 of the description record. (1) golden/desc_sections.toml holds the Amiga 1200's tables; it is compiled by the real tool, read by
-// the real reader and compared field by field with amiga1200_desc (reset writes, ID feature, report registers, raw keys, mouse, picture window, ROM set, window media, sector media).
+// T239.3 D17 part 2: the data tables of sections 7 .. 17 of the description record. (1) golden/desc_sections.toml holds the Amiga 1200's tables; this unit no longer reads it (main takes argv[1], the compiled
+// file, only as an argument count; no amiga1200_desc comparison runs here). Only parts (2) and (3) run:
 // (2) golden/desc_sections_extra.toml holds what no compiled-in descriptor has together: a ROM whose content the core's code checks, a second picture, a core that takes the keys that are
 // down, a ROM set whose format functions the code does not give, media slots with a replace action; its values are asserted here, and every hook the record names must be provided
 // by the code or the record is refused. (3) a damaged section is refused with a sentence that names the record and the section.
