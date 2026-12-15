@@ -264,6 +264,7 @@ c64scpu_mirror: large:c64scpu
 c64scpu_irq: large:c64scpu
 c64scpu_mdust: large:c64scpu
 c64scpu_crt: large:c64scpu
+c64scpu_sid: large:c64scpu
 c128_vicpic: large:c128
 c128_vicshow: large:c128
 c128_act: large:c128

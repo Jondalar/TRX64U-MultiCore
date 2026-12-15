@@ -349,6 +349,7 @@ c64scpu_mirror: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64sc
 c64scpu_irq: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_irq.py cores/nes/sim/ddr2c_model.v
 c64scpu_mdust: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_mdust.py cores/nes/sim/ddr2c_model.v
 c64scpu_crt: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_crt.py tools/c64_cart_sim.cc coreapp/cores/c64_cart.cc coreapp/cores/c64_cart.h coreapp/cores/c64_cart_desc.h coreapp/cores/c64_regs.h :(glob)coreapp/src/*.h app/loaders/kickstart.h tests/coreapp/fakes.h cores/nes/sim/ddr2c_model.v
+c64scpu_sid: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi
 c128_vicpic: cores/c128/mono/host/pix_layer.v cores/c128/mono/host/pal_ram.v cores/c128/mono/host/ddr2_port.v host/sim/pixlayer/tgl_client.v host/sim/mig_ui_model.v cores/c128/sim/run_vicpic.sh cores/c128/sim/tb_vicpic.v
 c128_vicshow: cores/c128/mono/host/pix_layer.v cores/c128/mono/host/pal_ram.v cores/c128/mono/host/ddr2_port.v host/sim/pixlayer/tgl_client.v host/sim/mig_ui_model.v cores/c128/sim/pixscale/model.py cores/common/trx_io.v cores/c128/sim/run_vicshow.sh cores/c128/sim/job_vicshow.sh cores/c128/sim/tb_vicshow.v
 c128_act: cores/c128/c128_act.v cores/c128/sim/run_act.sh cores/c128/sim/tb_act.v

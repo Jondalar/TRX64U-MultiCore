@@ -428,6 +428,18 @@ module tb_c64scpu;
     end
     // +MIRDBG (T309 S2) with +MDLO=<y> +MDHI=<y>: in raster lines MDLO..MDHI the mirrored 20 MHz stores (mst: the enable), their bus drive (mdr: ma_drv rises, mrt: driven again),
     // the clock the write buffer is free again (mfr: mir_busy falls) and the address arming of synchronous cycles (arm), each with the PHI2 position ph and the VIC's y/x
+`ifndef SCPU_FLATMAP
+    // T309 D6 guard: the BA hold of scpu_mem.v (ba_n == 4) holds only if the registered BA never falls before the fall of this cycle's PHI2 (past_n low = the fall is still to come).
+    reg bg_ba_q = 1'b1;
+    integer bg_bad = 0;
+    always @(posedge clk2x_r) if (!rst) begin
+        bg_ba_q <= dut.c64.cpu_0.smem.ba_q;
+        if (bg_ba_q && !dut.c64.cpu_0.smem.ba_q && !dut.c64.cpu_0.smem.past_n) begin
+            if (bg_bad < 4) $display("FAIL ba guard: BA fell before the PHI2 fall of its cycle (ph %0d, %0t)", dut.c64.cpu_0.smem.ph, $time);
+            bg_bad = bg_bad + 1; nbad = nbad + 1;
+        end
+    end
+`endif
     integer md_lo = 0, md_hi = -1;
     initial begin if ($value$plusargs("MDLO=%d", md_lo)) ; if ($value$plusargs("MDHI=%d", md_hi)) ; end
     reg md_drv_q = 1'b0, md_busy_q = 1'b0, md_ba_q = 1'b1, md_aec_q = 1'b1;
@@ -486,7 +498,7 @@ module tb_c64scpu;
             $display("whd|%0d|%0d|%0d|%0d|%06x %s|%b|%b%b%b%b%b%b%b%b|%b %b %0d %b|%0x|%0x|%0d", cyc, fr_n, pix_y, pix_x, dut.c64.cpu_0.smem.b_a, dut.c64.cpu_0.smem.b_wr ? "W" : "R",
                      dut.c64.cpu_0.smem.b_vpa, !dut.c64.cpu_0.smem.settled, !dut.c64.cpu_0.smem.rom_valid, dut.c64.cpu_0.smem.flushing,
                      dut.c64.cpu_0.smem.need_rd && !dut.c64.cpu_0.smem.hit, dut.c64.cpu_0.smem.need_wr && dut.c64.cpu_0.smem.wbusy,
-                     dut.c64.cpu_0.smem.need_mir && dut.c64.cpu_0.smem.mp_v, !dut.c64.cpu_0.smem.wbuf_ok, !dut.c64.cpu_0.smem.bus_go,
+                     dut.c64.cpu_0.smem.need_mir && dut.c64.cpu_0.smem.mp_v, !(dut.c64.cpu_0.smem.fast && dut.c64.cpu_0.smem.wb_busy && dut.c64.cpu_0.smem.wr_sram0), !dut.c64.cpu_0.smem.bus_go,
                      dut.c64.cpu_0.smem.cache.st_wait, dut.c64.cpu_0.smem.cache.pf_cur, dut.c64.cpu_0.smem.cache.quiet, dut.c64.cpu_0.smem.cache.wb,
                      dut.c64.cpu_0.smem.cache.s_req_line, dut.c64.cpu_0.smem.d_rp[24:4], c2x - wh_t0);
         end

@@ -135,3 +135,27 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 - **EasyFlash (S5 groundwork): not built.** The 65816's map (`scpu_cfgtab.txt`, from VICE) has the Ultimax class UM only with boot, dos and hw set (index
   0xF0-0xF7); with the boot map off an Ultimax cartridge's $8000-$9FFF reads R0 and $E000-$FFFF KT, so an EasyFlash (Ultimax at reset) would not see its
   reset vector. What "as on the original" is for S5 needs the board first.
+
+### Part 4: the c64scpu sims on the final branch (2026-12-15, `pkg034-c64scpu`)
+
+Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-line `ghdl` shim that runs the `a8-ghdl` container on the worktree; `flock` a no-op shim); the scripts unmodified.
+`tb_c64scpu.v` had a probe (`+WHOLD`, from T309) that read `smem.wbuf_ok`, which exists only without `SCPU_FLATMAP`: every `SCPU_FLATMAP` build (`run_base`, `run_emu`) failed at elaboration. Not part 3's change; the probe now reads `!(smem.fast && smem.wb_busy && smem.wr_sram0)`, the expression `wbuf_ok` is. Non-FLATMAP builds also carry the BA guard of T309 §5.
+
+| bench | result |
+|---|---|
+| `run_base.sh` | `PASS+PASS boot`, `PASS run_base` |
+| `run_emu.sh` | `PASS+PASS emu`, `PASS the 6510 reference takes the model's cycles in R1`, `PASS run_emu` |
+| `run_speed.sh` | `PASS speed`, `PASS regs (S11)`, `PASS run_speed` |
+| `run_irq.sh` | `PASS irq`, `PASS run_irq` |
+| `run_map.sh` | `PASS s1`, `PASS s1_held`, `PASS s6`, `PASS run_map` |
+| `run_mirror.sh` | `PASS mirror cycles`, `PASS+PASS+PASS mirror`, `PASS run_mirror` |
+| `run_mdust.sh` | `PASS` for scroll, hud, hudx, stz, smc, stars, stars60; `PASS run_mdust` |
+| `run_crt.sh` | `PASS normal16k_20`, `normal16k_1`, `magicdesk_20`, `magicdesk_1`, `PASS run_crt` |
+| `run_sid.sh` | `PASS tb_sid`, `PASS run_sid` (T308) |
+| `run_avout.sh` | `PASS run_avout` |
+| `tests/rtl_check/test_rtl_check.py` | `rtl_check tests: PASS` |
+| `run_irqmir.sh` | **FAIL** (rc 1), see below |
+| `run_prgrun.sh`, `run_real.sh`, `run_realscpu.sh` | not run: they need real ROM files |
+
+- **`run_irqmir.sh` FAIL.** Both programs (`simple`, `kernal`): `FAIL irqmir (cycles A0, cycles B0, irq A1, rule 1)`, e.g. `FAIL cycles A0: ... difference -28; first deviating pass: #1, ends at lev 1585, model 1584 (+1)` and `FAIL irq A1: vector pulls 130 against 47 underflows`. The bench is a T241 S2 diagnosis (its header: "not a regression bench"), is in no `ci/sims.txt` row, and its phases show cycle deviations of the RTL against its model, not a testbench fault (`PASS tb_c64scpu` in both runs, B1 `ok`). Not compared against a pre-branch run: whether T309's `scpu_mem.v` change moved these numbers is open (Alex: run it on `integration` if it matters).
+- `run_sid.sh` is registered (`ci/sims.txt` `c64scpu_sid`, `ci/sims.deps`, `ci/sims.lane` large:c64scpu).

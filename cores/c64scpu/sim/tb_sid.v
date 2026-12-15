@@ -2,7 +2,7 @@
 // CoreIo::wr does: address = 0xE000 + offset), the two ASYNC_REG flip-flops of c64_core_c64scpu.v (sc1 / sc), and c64scpu_redip_sid with the wires of c64_top_c64scpu.v
 // (sid_model = sc[1], sid_dual = sc[2], sid_pan = sc[3], sid_auto_mono = sc[4], fc1/fc2 = sc[44:5]). The rest of the machine is not instantiated; the CPU is the task wr.
 // Cases: 1 dual on: writes at $D50E/$D50F/$D512 move SID 2's osc3 only; 2 dual off: they reach SID 1 as well; 3 auto mono: a write at $D40F reaches SID 2 until a write
-// at $D520 (stereo), then SID 1 alone; 4 filter curve: total variation of SID 1's output, Follin differs from Extreme, Follin again equal within 1 %, no effect on an 8580;
+// at $D420 (stereo), then SID 1 alone; 4 filter curve: total variation of SID 1's output, Follin differs from Extreme, Follin again equal within 1 %, no effect on an 8580;
 // 5 pan: SID 1 silent, SID 2 playing: Stereo (hard) (pan 0) puts SID 2 on the right channel only, pan 1 gives 75 % / 25 %.
 `timescale 1ns/1ps
 module tb_sid;
@@ -125,7 +125,7 @@ module tb_sid;
     $display("INFO case1 SID1 moved %0d, SID2 moved %0d", m1, m2);
     check("case1 SID 2 osc3 moves", m2 > 8'd10);
     check("case1 SID 1 osc3 stays", m1 == 8'd0);
-    // case 2: dual off (reset value of b2 = 0): the SID 2 address includes $D400, every write reaches both
+    // case 2: dual off (SID_CFG written 0x00, b2 = 0; the reset value 0x1D has b2 = 1): the SID 2 address includes $D400, every write reaches both
     set_cfg(8'h00);
     wr(9'h10E, 8'h00); wr(9'h10F, 8'h10); wr(9'h112, 8'h21);
     move(400);
