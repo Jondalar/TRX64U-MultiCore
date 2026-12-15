@@ -14,7 +14,7 @@ use ieee.numeric_std.all;
 use work.vc20_testrom_pkg.all;
 
 entity tb_vc20_pixw is
-  generic (MUT_PIXW : integer := 0; FRAMES : integer := 3);
+  generic (MUT_PIXW : integer := 0; FRAMES : integer := 3; NTSC : integer := 0);
 end entity;
 
 architecture sim of tb_vc20_pixw is
@@ -66,6 +66,7 @@ architecture sim of tb_vc20_pixw is
   signal last_buf  : integer := -1;
   signal buf_ok    : boolean := true;
   signal lat_seen, seq_seen : std_logic_vector(7 downto 0) := (others => '0');
+  signal lines_pf  : integer := 0;                -- hblank falls between two frame starts (vblank falls)
 
   -- the bench's own palette (the 6561's colours, RGB444) and its RGB565
   type pal_t is array (0 to 15) of integer;
@@ -80,9 +81,12 @@ architecture sim of tb_vc20_pixw is
   end function;
 
   constant WIN_X0 : integer := 2;            -- the bench's window: the first frame buffer pixel is the third VIC-20 pixel of the line
-  constant NCOL   : integer := 224;
-  constant NROW   : integer := 283;
-  constant WPR    : integer := NCOL / 8;     -- words a row
+  -- T316: NTSC = 1 writes machine.system = 1 while the machine is held in reset: 200 x 244 pixels a frame, 261 lines of the 6561, rows still 224 pixels apart
+  constant NCOL   : integer := 224 - 24 * NTSC;
+  constant NROW   : integer := 283 - 39 * NTSC;
+  constant NROWX  : integer := 283;
+  constant WPR    : integer := 28;           -- words between two rows in the buffer (the stride is 224 pixels in both standards)
+  constant LPF    : integer := 312 - 51 * NTSC;   -- lines of the 6561 a frame
   constant BUFW   : integer := 16#4000#;     -- words a buffer (stride 0x40000 bytes)
 begin
   sys_clk <= not sys_clk after 15.859 ns when not done;     -- 31.5278 MHz
@@ -123,7 +127,7 @@ begin
   model : process
     type ddr_t is array (0 to 4 * BUFW - 1) of std_logic_vector(127 downto 0);
     variable ddr : ddr_t := (others => (others => 'U'));
-    type ref_t is array (0 to NROW - 1, 0 to 255) of integer range 0 to 15;
+    type ref_t is array (0 to NROWX - 1, 0 to 255) of integer range 0 to 15;
     variable ref : ref_t := (others => (others => 0));
     variable lfsr : unsigned(15 downto 0) := x"ACE1";
     variable lnr, pxi : integer := -1;
@@ -136,6 +140,8 @@ begin
     variable rep_n : integer := 0;
     variable nfail : integer := 0;
     variable shown : integer;
+    variable hb_l, vb_l : std_logic := '1';
+    variable lcnt : integer := 0;
   begin
     wait until rising_edge(sys_clk) or rising_edge(ui_clk);
     if rising_edge(ui_clk) then
@@ -153,6 +159,9 @@ begin
     if rising_edge(sys_clk) then
       -- the reference: what the 6561 shows at the pixel enable
       if x_ce = '1' then
+        if hb_l = '1' and x_hb = '0' then lcnt := lcnt + 1; end if;
+        if vb_l = '1' and x_vb = '0' then lines_pf <= lcnt; lcnt := 0; end if;
+        hb_l := x_hb; vb_l := x_vb;
         if x_vb = '1' then
           lnr := -1; pxi := 0;
         else
@@ -252,6 +261,10 @@ begin
     -- the program and a character set of patterns that do not repeat
     for i in 0 to 8191 loop pwrite('1', 16#2000# + i, KERNAL(i)); end loop;
     for i in 0 to 2047 loop pwrite('1', i, std_logic_vector(to_unsigned((i * 73 + 11 + i / 8) mod 256, 8))); end loop;
+    if NTSC /= 0 then
+      cwwrite(16#0A3#, x"01");
+      wait for 2 us;                                   -- through the synchroniser into sys_clk, while the machine is held
+    end if;
     reset_req <= '0';
     -- run until the core has reported FRAMES frames (the first is the one that starts at the first vblank, the picture
     -- of the program is stable from the second)
@@ -265,11 +278,14 @@ begin
     chk(not stuck, "the core reports " & integer'image(FRAMES) & " frames (" & integer'image(reports) & " in " & integer'image(cyc) & " ms)");
     chk(n_fail = 0, "every pixel of every reported frame equals the 6561's picture in the buffer the core names (" & integer'image(n_fail) & " frames differ)");
     chk(first_px = rgb565(PAL(3)), "the first pixel of the buffer is the border colour (cyan, RGB565 " & integer'image(to_integer(unsigned(first_px))) & ")");
+    cwread(16#0A3#, v); chk(v = std_logic_vector(to_unsigned(NTSC, 8)), "SYSTEM reads back " & integer'image(NTSC));
+    cwread(16#0A4#, v); chk((NTSC = 1 and v(2) = '1') or (NTSC = 0 and v(2) = '0'), "STATUS b2 is the standard in force (NTSC = " & integer'image(NTSC) & ")");
+    chk(lines_pf = LPF, "the 6561 runs " & integer'image(LPF) & " lines a frame (counted " & integer'image(lines_pf) & ")");
     chk(n_border > 10000 and n_back > 10000 and n_text > 5000,
         "the picture has border, background and text colours (" & integer'image(n_border) & ", " & integer'image(n_back) & ", " & integer'image(n_text) & ")");
     chk(buf_ok, "the buffers go round (first frame in buffer " & integer'image(first_buf) & ")");
     chk(bad_cmd = 0, "every command is a plain write: cmd 0, data with the command, mask 0, 16 byte aligned, inside the buffers");
-    chk(writes >= (reports) * NROW * WPR, "at least " & integer'image(reports * NROW * WPR) & " words written (" & integer'image(writes) & ")");
+    chk(writes >= (reports) * NROW * (NCOL / 8), "at least " & integer'image(reports * NROW * (NCOL / 8)) & " words written (" & integer'image(writes) & ")");
     chk(x_over = x"0000", "no line was late");
     cwread(16#0C0#, v); chk(v(7) = '1', "FB_LATEST: valid bit set after the first frame");
     cwread(16#0C1#, v); chk(v = x_seq, "FRAME_SEQ reads the writer's counter (" & integer'image(to_integer(unsigned(v))) & ")");

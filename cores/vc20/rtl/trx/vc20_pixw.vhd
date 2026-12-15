@@ -34,7 +34,7 @@ entity vc20_pixw is
   port (
     sys_clk  : in  std_logic;
     sys_rst  : in  std_logic;
-    pal      : in  std_logic := '1';                 -- T316: the standard in force; changes only while sys_rst is high
+    is_pal   : in  std_logic := '1';                 -- T316: the standard in force; changes only while sys_rst is high
     ce_pix   : in  std_logic;                        -- the machine's pixel enable; colour/hblank/vblank are those of this pixel
     colour   : in  std_logic_vector(3 downto 0);     -- the 6561's colour number
     hblank   : in  std_logic;
@@ -144,8 +144,8 @@ architecture rtl of vc20_pixw is
   attribute ASYNC_REG of ln_s : signal is "TRUE";
 begin
   assert COLS = 224 report "vc20_pixw: the row address is built for COLS = 224" severity failure;
-  nw_s  <= WORDS when pal = '1' else WORDS_N;
-  lns_s <= LINES when pal = '1' else LINES_N;
+  nw_s  <= WORDS when is_pal = '1' else WORDS_N;
+  lns_s <= LINES when is_pal = '1' else LINES_N;
   frame_tgl <= ftgl_i;
   seq       <= std_logic_vector(seq_i);
   overruns  <= std_logic_vector(over_i);

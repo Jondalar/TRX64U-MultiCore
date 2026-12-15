@@ -325,7 +325,7 @@ begin
   -- the picture: RGB565 into the frame buffer of the host's pixel layer (T119)
   pixw : entity work.vc20_pixw
     generic map (MUT_PIXW => MUT_PIXW)
-    port map (sys_clk => sys_clk, sys_rst => vid_rst, pal => pal_q, ce_pix => ce_pix, colour => colour, hblank => hblank, vblank => vblank,
+    port map (sys_clk => sys_clk, sys_rst => vid_rst, is_pal => pal_q, ce_pix => ce_pix, colour => colour, hblank => hblank, vblank => vblank,
               frame_tgl => frame_tgl, latest => fb_latest, seq => fb_seq, overruns => fb_over,
               fb_base => fb_base, fb_stride => fb_stride, ui_clk => ui_clk, ui_rst => ui_rst,
               e_addr => e_addr, e_cmd => e_cmd, e_en => e_en, e_rdy => e_rdy, e_wdf_data => e_wdf_data,
