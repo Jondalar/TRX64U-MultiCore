@@ -1,7 +1,7 @@
 # Building your own core
 
-**Every core is a large core from 0.4.x** ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md), discussion #233, T284). The 0.3.x partial cores
-(`atari800`, `apple2`, `coleco`, `defender`, `ti99`, `ddt_novic`) move to large cores (T284, #317-#322).
+**Every core is a large core from 0.4.x** ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md), discussion #233, T284). Of the 0.3.x partial cores,
+`atari800`, `apple2` and `ddt_novic` move to large cores (T284, #317-#319); `coleco`, `defender` and `ti99` go back to their author (T315, #372).
 
 **New cores do not go into this repository** ([CONTRIBUTING.md, New cores](../../CONTRIBUTING.md#new-cores)). A new core lives in a fork of
 [trx64-mc/core-example](https://github.com/trx64-mc/core-example). It is built and released there. It reaches the boards through the
