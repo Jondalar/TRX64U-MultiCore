@@ -202,10 +202,28 @@ static bool family_is(int sys)
     return video_unpack(video_current, &s, &h) && s == sys && video_row_sys(g_gw_row) == sys;   // the application's family and the row the host was given
 }
 
+// T316 P1, a core with a picture window (fbwin.h; the A1200): its spec follows the standard. NTSC: origin 22 (the beam counter blanks 5 lines fewer:
+// agnus_beamcounter.v VBSTOP_NTSC_VAL 20, VBSTOP_PAL_VAL 25), and the standard display window (DIWSTRT 0x2C81, DIWSTOP 0xF4C1 in NTSC, 0x2CC1 in PAL) gives a
+// window centred on it that ends inside the lines every frame of the standard writes (NTSC 241 after the blanking, PAL 286). PAL is the window test_fbwin.cc
+// knows (10, 270 lines).
+static void fbwin_std_check(const CoreDesc *desc, bool ntsc)
+{
+    if (!desc->fbwin) return;
+    const FbWinSpec &s = *desc->fbwin;
+    CHECK_EQ(s.y_origin, ntsc ? 22 : 27);
+    const int vs = 0x2C, ve = ntsc ? 0xF4 : 0x12C;
+    FbWin w;
+    CHECK(fbwin_compute(s, desc->video.w, desc->video.h / 2, 0x81, 0x1C1, (uint32_t)vs, (uint32_t)ve, &w));
+    CHECK_EQ(2 * w.skip_y + w.lines, (vs - s.y_origin) + (ve - s.y_origin));     // centred on the display window
+    CHECK(w.skip_y + w.lines <= (ntsc ? 241 : 286));
+    CHECK_EQ(w.skip_y, ntsc ? 7 : 10);
+    CHECK_EQ(w.lines, ntsc ? 230 : 270);
+}
+
 // S2 and D6: without a stored value the host's System decides where it names PAL 50 Hz or NTSC 60 Hz (HostCfgLayer and settings_start, the board's functions); no host.cfg
 // and the host values the Amiga has no machine for (PAL 60 Hz, NTSC 50 Hz) give PAL, the standard the core has always run. S1: a change takes effect at the next reset (the
 // steps of boot_cold_reset: hold, the reset rows, release); the Chipset bits stay; the Picture's family follows. ntsc_rows (T316 Q2): the rows the layer shows in NTSC (the
-// A500's fixed window: 462 of 540), 0 = the view is not the operation's (the A1200's picture window follows the display window).
+// A500's fixed window: 462 of 540), 0 = the view is not the operation's (the A1200's picture window follows the display window, fbwin_std_check).
 static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
 {
     const std::string cfg = "/sd/cores/amiga.cfg";
@@ -234,6 +252,7 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & AM_CHS_NTSC, k.b1);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG] & (uint8_t)~AM_CHS_NTSC, desc->settings[ch].bind->bytes[desc->settings[ch].def]);
         CHECK(family_is(k.b1 ? VID_SYS_NTSC60 : VID_SYS_PAL50));
+        fbwin_std_check(desc, k.b1 != 0);
         if (ntsc_rows) {
             CHECK_EQ(vid.view_w(), desc->video.w);
             CHECK_EQ(vid.view_h(), k.b1 ? ntsc_rows : desc->video.h);
@@ -257,6 +276,7 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
+        fbwin_std_check(desc, true);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
         OpResult res;
         memset(&res, 0, sizeof(res));
@@ -265,11 +285,13 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         CHECK_EQ(r.st->value(i), 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
+        fbwin_std_check(desc, true);
         desc->init(&r.c, 0, 0);                                                         // the cold reset: hold, the reset rows, release
         boot_apply_settings(&r.c, false);
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS);
         CHECK(family_is(VID_SYS_PAL50));
+        fbwin_std_check(desc, false);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), desc->video.h);
         r.st->set(i, 1);
         desc->init(&r.c, 0, 0);
@@ -277,6 +299,7 @@ static void sysmode_case(const CoreDesc *desc, uint32_t ntsc_rows)
         desc->release(&r.c, 0, 0);
         CHECK_EQ(r.io.regs[AM_CHIPSET_CFG], AM_CHS_ECS | AM_CHS_NTSC);
         CHECK(family_is(VID_SYS_NTSC60));
+        fbwin_std_check(desc, true);
         if (ntsc_rows) CHECK_EQ(vid.view_h(), ntsc_rows);
     }
 }

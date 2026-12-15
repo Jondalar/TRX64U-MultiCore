@@ -96,12 +96,23 @@ static const SectorMediaSpec hard_disks = {
 static const RawKeySpec rawkeys = { AM_RAWKEY, amk_hid, (uint8_t)sizeof(amk_hid), amk_mod, AMK_CAPS_USAGE, AMK_CAPS_CODE };   // T141
 static const MouseSinkSpec mouse = { AM_MOUSE_DX, AM_MOUSE_DY, AM_MOUSE_BTN, 4000, 127, 2, MOUSE_COUNTERS };
 // The picture window (fbwin.h): the full frame (the defaults below) centred on the middle of the display window the chipset has, smaller and still centred where it does not fit. 2 hires pixels per lores unit, origin 182, and 27 lines are what
-// cores/amiga/sim/run_fbwin.sh measured on the stripes picture; the stream holds 753 pixels and 286 lines (PAL) after its blanking; the
-// defaults are the fixed window of amiga_fb (36, 10, 90 words, 270 lines).
-static const FbWinSpec picture_window = {
+// cores/amiga/sim/run_fbwin.sh measured on the stripes picture (PAL); the stream holds 753 pixels and 286 lines after its blanking (the short PAL frame:
+// 312 lines, 26 blanked); the defaults are the fixed window of amiga_fb (36, 10, 90 words, 270 lines).
+static const FbWinSpec picture_window_pal = {
     AM_FEAT, AM_FEAT_FBWIN, AM_CTRL, AM_VIDEO_OFF, AM_DIW_H, AM_DIW_V, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_COLS, AM_FB_LINES,
     2, 182, 27, 753, 286, 36, 10, 90, 270, 100, 60, 1000, 2000,
 };
+// T316 P1, NTSC: the beam counter blanks vpos 0..20 instead of 0..25 (agnus_beamcounter.v: vbl = vpos <= vbstop, VBSTOP_NTSC_VAL 20, VBSTOP_PAL_VAL 25; the
+// horizontal timing is the same), so the stream starts 5 lines earlier: origin 22. The short NTSC frame has 241 lines after its blanking (262 - 21), and
+// the largest window is the 231 lines from line 10 (lines 10..240) that every NTSC frame writes, as the A500's 462 rows (tb_fbntsc.sv): no window reaches
+// a line an NTSC frame does not write, so no row of an earlier frame stays on the screen.
+static const FbWinSpec picture_window_ntsc = {
+    AM_FEAT, AM_FEAT_FBWIN, AM_CTRL, AM_VIDEO_OFF, AM_DIW_H, AM_DIW_V, AM_FB_SKIP_X, AM_FB_SKIP_Y, AM_FB_COLS, AM_FB_LINES,
+    2, 182, 22, 753, 241, 36, 10, 90, 231, 100, 60, 1000, 2000,
+};
+// The spec the core hands (CoreDesc::fbwin): fbwin_poll reads *desc->fbwin at every call (coreapp/src/fbwin.cc), so the reset row System Mode
+// (op_sysmode) switches it between the two above.
+static FbWinSpec picture_window = picture_window_pal;
 
 static const OpBind df0[] = { B_INT("slot", 0) }, df1[] = { B_INT("slot", 1) }, df2[] = { B_INT("slot", 2) }, df3[] = { B_INT("slot", 3) };
 static const OpBind hd0[] = { B_INT("unit", 0) }, hd1[] = { B_INT("unit", 1) }, hd2[] = { B_INT("unit", 2) };
@@ -195,7 +206,7 @@ static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 // ---- T316 P1: the machine's video standard ---------------------------------------------------------------------------------------------------------
 // minimig.v takes CHIPSET_CFG b1 (ntsc) only while the machine is in reset. The row is a reset row after the Chipset row: at a start and a cold reset the Chipset
 // row commits CHIPSET_CFG first (regset_commit writes the whole byte, b1 as 0), then this operation sets b1 in the byte the register holds. The Picture's family
-// follows the standard (picture_set_system), as pet.set_hz. The picture window (fbwin) follows the display window in NTSC as in PAL.
+// follows the standard (picture_set_system), as pet.set_hz, and so does the picture window's spec (picture_window_pal / _ntsc: origin, stream, largest window).
 enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
 static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -204,6 +215,7 @@ static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
     picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    picture_window = ntsc ? picture_window_ntsc : picture_window_pal;
     return OPE_OK;
 }
 static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
