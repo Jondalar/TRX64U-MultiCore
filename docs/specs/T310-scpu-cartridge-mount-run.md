@@ -62,6 +62,12 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
   - **D5:** the cartridge code is the core's own app using the unchanged `c64cart` library of the pinned SDK (no SDK release, nothing for the
     D24 ledger); what the library calls and this core lacks (the op `c64.fx_io`) is the core lib's.
   - **D6:** a machine bench `run_crt.sh` (T182 S12) with our own generated images proves S3 and S4 before the board.
+- **D7 (coordinator, 2026-12-15; Alex may overturn):** the two questions of part 2.
+  - **The physical port:** the core lib gets the C64 core's "Auto" bus setup: the host block `u64_sys` tells whether a cartridge is in the
+    port (`cart_detect`), then INTERNAL / EXTERNAL are written, in `c64.fx_io` and in the init hook. That is what D4 ("pass-through as in the C64
+    core") needs; S9 proves it on the board.
+  - **ROM_WR_EN** is set as trx64u sets it (writes reach a real cartridge's ROM), with the page-7 block in `gateware.toml` it needs: parity with
+    the C64 core.
 
 ## §4 Out
 

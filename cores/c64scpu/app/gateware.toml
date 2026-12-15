@@ -1,8 +1,8 @@
 # TOML A of the SuperCPU core (T239.3 D55, T239.5 D61): the gateware's registers as capabilities. The blocks and names are from cores/c64scpu/c64scpu_regs.v (the core's own register page E) and
 # cores/c64u/c64u_io.v (the C64U window the core keeps for the rest of the window: identity, interrupts). tools/rtl_check.py check proves every property against the RTL (the core window: the cw_*
 # ports of layer2_c64scpu; the host decodes 0x101A0000-0x101AFFFF to them, so the app's register offset is the address minus 0x101A0000; the drive window 0x10020000 is the drv_io_* port of the same module).
-# Not described: the pages of the C64U window that the core's code does not use (the cartridge page 4, the expansion port page 7, the streams, the UCI, the tape pages C and D, the reSID8 and socket
-# controls, the sampler window, the pixel layer on page 6) and the pin control 078 (the core has no cassette port, T249).
+# Not described: the pages of the C64U window that the core's code does not use (the expansion port page 7 beyond SLOT_CTRL, the streams, the UCI, the tape pages C and D, the reSID8 and socket
+# controls, the sampler window, the pixel layer on page 6) and the pin control 078 (the core has no cassette port, T249). The cartridge page 4 is the block c64cart (T310 D5).
 # desc.toml names a register of this file as "block.property" (tools/descrec.py, api.md 6.14.20), so the number stands once.
 [io]
 iobase = 0x10000000
@@ -169,6 +169,34 @@ size = 0x4
   offset = 0x3
   width = 8
   dir = "rw"
+
+# 4000-406F: the cartridge page of c64u_io.v (page 4, the reference core's layout): the registers of the SDK's map "c64cart" (app/sdkpkg/maps/c64cart.map.toml), which the
+# library c64cart (sdk.toml) uses at its fixed offsets (c64_regs.h C64_CART_*); with the block in the record the library takes the port as the core's (c64cart_lib_core, T310 D5)
+[[block]]
+name = "c64cart"
+module = "c64u_io"
+owner = "base"
+address = 0x101A4000
+size = 0x70
+map = "c64cart"
+
+# 7000: SLOT_CTRL of the expansion port (c64u_sys.v page 7, op_a 0x1C00): b1 ROM_WR_EN, ROML / ROMH may go low in a write cycle (reset 0). A 32-bit register: bytes 0-2 are
+# collected and byte 3 commits the word. The app sets ROM_WR_EN as the C64 core does, so writes reach a real cartridge's ROM (T310 D7)
+[[block]]
+name = "slot"
+module = "c64u_sys"
+owner = "core"
+address = 0x101A7000
+size = 0x4
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 32
+  dir = "rw"
+    [[block.property.field]]
+    name = "rom_wr_en"
+    shift = 1
+    bits = 1
 
 # E000-E004: the page's ID "SCPU" and layout version (c64scpu_regs.v)
 [[block]]
