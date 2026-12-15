@@ -85,3 +85,25 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 - **S1:** pending: pipeline build (the c64scpu flat bitstream job of the coordinator's push; read `utilization_hier.rpt` for no `c64_reu_0`, LUT and
   slices below 24,165 / 7,978, `timing.rpt` WNS >= 0, `route_status.rpt` 0 errors).
 
+
+### Part 3, D6: the machine bench `run_crt.sh` (2026-12-15, `pkg034-c64scpu-crt`)
+
+- **The bench.** `cores/c64scpu/sim/run_crt.sh` (registered: `ci/sims.txt` `c64scpu_crt`, `ci/sims.deps`, `ci/sims.lane` large:c64scpu). The machine of
+  `build_machine.sh` with the SuperCPU map (no `SCPU_FLATMAP`), plus `cart_fill_c64u.v`; `tb_c64scpu.v` adds the cartridge's DDR2 side as `layer2_c64scpu.v:434`
+  builds it (cart_fill in ui_clk, `ROM_BASE_BLOCK` word 0x0800000 = byte 0x01000000, the cart_slot's fill clock = ui_clk, a second DDR2 model from 0x00E00000).
+- **Loaded as the app loads it.** `tools/c64_cart_sim.cc` runs the unchanged library (`coreapp/cores/c64_cart.cc`, `c64_cart_run`) on the generated `.crt`
+  against a recording CoreIo (CAPS 0xD0, XPORT_CAPS 0x03 as `c64u_io.v` answers) and hands the bench CART_TYPE, ROM_SEL, the 43 descriptor bytes, the flash
+  registers (`mem/cart_regs.mem`) and every DDR2 byte the library wrote (`mem/cart_img.mem`). Library lines: Normal 16K `CART_TYPE 01|ROM_SEL 1|descriptor
+  valid 1|FL_ENABLE 0|81920 DDR2 bytes`; Magic Desk `CART_TYPE 28|ROM_SEL 1|descriptor valid 1|FL_ENABLE 0|4259840 DDR2 bytes` (2 MiB image mirrored to 4 MiB
+  plus the 64 KiB cartridge RAM).
+- **Our own images.** `tools/gen_c64scpu_crt.py`: a synthetic SuperCPU ROM (boot map -> SRAM tail: $D07E, $D0B6, $D07F, then the KERNAL's "CBM80" test and
+  JMP ($8000)); Normal 16K (CRT 0, EXROM 0 / GAME 0, program in ROML, data in ROMH); Magic Desk (CRT 19, 128 CHIPs of 8 KiB, 1,050,688 bytes). No third-party byte.
+- **S3 (sim part):** `normal16k_20`: `58 of 58 stored bytes right; markers 0 at PHI2 cycle 949, 1 at 2187, 2 at 3192`, `the RAM loop of 25125 65816 cycles
+  took 1238 PHI2 cycles (20 MHz: under a tenth)`, `PASS normal16k_20`; `normal16k_1`: `58 of 58`, `25125 65816 cycles took 25125 PHI2 cycles (1 MHz: within
+  2 %)`, `PASS normal16k_1`. 59 requests served by cart_fill_c64u each. Board part: pending (Alex).
+- **S4 (sim part):** `magicdesk_20`: `258 of 258 stored bytes right` (each bank's tag at $9F00 read right after its $DE00 write, a second line per bank,
+  $80 to $DE00 -> $8000 reads the SRAM's $77), 258 requests, `PASS magicdesk_20`; `magicdesk_1`: `258 of 258`, `PASS magicdesk_1`; `PASS run_crt`
+  (four cases, 15 s on the Mac). Space Harrier SCPU on the board: pending (Alex).
+- **EasyFlash (S5 groundwork): not built.** The 65816's map (`scpu_cfgtab.txt`, from VICE) has the Ultimax class UM only with boot, dos and hw set (index
+  0xF0-0xF7); with the boot map off an Ultimax cartridge's $8000-$9FFF reads R0 and $E000-$FFFF KT, so an EasyFlash (Ultimax at reset) would not see its
+  reset vector. What "as on the original" is for S5 needs the board first.
