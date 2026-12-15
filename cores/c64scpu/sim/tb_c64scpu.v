@@ -12,6 +12,8 @@
 //                             writes into the DDR2 (the SRAM), 2 addr byte writes into the C64 RAM window, 3 1 the CPU cache flush, 4 ms hex64 the key matrix
 //            +TRACE           print every CPU bus cycle
 //            (always)         "mark|n|cycle" for every write to $0B00+n (n = 0..3): the PHI2 cycle counter at that bus cycle (T182 step 2)
+//            (file)           T310 D6 (run_crt.sh): mem/cart_regs.mem and mem/cart_img.mem (tools/c64_cart_sim.cc) put a cartridge in the port, as the application's
+//                             c64cart library does: CART_TYPE, ROM_SEL, the descriptor and the flash registers before the reset, the image in the cartridge's DDR2
 `timescale 1ns / 1ps
 module tb_c64scpu;
 `include "tb_c64scpu_ports.vh"
@@ -23,7 +25,7 @@ module tb_c64scpu;
     // the machine's gate: gclk is clk through a BUFGCE whose CE (gate_ce) is latched while clk is low
     reg ce_l = 1'b1;
     always @(*) if (!clk_r) ce_l = dut.gate_ce;
-    always @(*) begin clk = clk_r; gclk = clk_r & ce_l; clk2x = clk2x_r; snd_clk = mclk_r; sid_cv_clk = clk_r; cart_wclk = clk_r; cart_ee_clk = clk_r; end
+    always @(*) begin clk = clk_r; gclk = clk_r & ce_l; clk2x = clk2x_r; snd_clk = mclk_r; sid_cv_clk = clk_r; cart_ee_clk = clk_r; end
 
     initial begin
         snd_rst = 1'b1;
@@ -72,6 +74,48 @@ module tb_c64scpu;
         .fill(x_fill), .owns(x_owns), .en(x_en), .cmd(x_cmd), .addr(x_addr), .wdata(x_wdata), .wmask(x_wmask), .rdy(x_rdy), .rd_valid(x_rdv), .rd_data(x_rd));
     ddr2c_model #(.BASE(32'h01C00000), .LAT_MIN(22), .LAT_RND(30), .DEPTH_LOG2(21)) ddr (.ui_clk(ui_clk_r), .c_addr(x_addr), .c_cmd(x_cmd), .c_en(x_en), .c_rdy(x_rdy),
         .c_wdf_data(x_wdata), .c_wdf_mask(x_wmask), .c_wdf_wren(x_en && x_cmd == 3'b000), .c_rd_data(x_rd), .c_rd_valid(x_rdv));
+    // T310 D6: the cartridge's DDR2 side as layer2_c64scpu.v builds it: cart_fill_c64u in ui_clk (ROM_BASE_BLOCK = REU_BASE, word 0x0800000 = byte 0x01000000; the
+    // cartridge RAM at its default 0x00EF0000) writes the cache of the core's cart_slot_c64u (fill clock = ui_clk) from a second DDR2 model (16 MiB from 0x00E00000).
+    // mem/cart_regs.mem (one byte per line: CART_TYPE, ROM_SEL, 43 descriptor bytes, FL_ENABLE, FL_MAGIC1/2, FL_MASK, FL_ID; tools/c64_cart_sim.cc) sets the
+    // application's registers before the reset; mem/cart_img.mem fills the model. Without mem/cart_regs.mem CART_TYPE stays 0: no cartridge.
+    always @(*) cart_wclk = ui_clk_r;
+    reg   [1:0] cart_rom_sel = 2'd0;
+    wire [26:0] cf_addr;
+    wire  [2:0] cf_cmd;
+    wire        cf_en, cf_rdy, cf_wren, cf_rdv, cf_ack;
+    wire [127:0] cf_wdata, cf_rd;
+    wire [15:0] cf_mask;
+    wire  [7:0] cf_be;
+    wire  [8:0] cf_caddr;
+    wire [63:0] cf_cdata;
+    cart_fill_c64u #(.ROM_BASE_BLOCK(27'h0800000)) cfill (.ui_clk(ui_clk_r), .ui_rst(1'b0), .rom_sel(cart_rom_sel),
+        .req_tgl(cart_req_tgl), .req_we(cart_req_we), .req_addr(cart_req_addr), .req_data(cart_req_data), .req_slot(cart_req_slot), .req_cached(cart_req_cached),
+        .ack_tgl(cf_ack), .c_be(cf_be), .c_addr(cf_caddr), .c_data(cf_cdata),
+        .app_addr(cf_addr), .app_cmd(cf_cmd), .app_en(cf_en), .app_rdy(cf_rdy), .app_wdf_data(cf_wdata), .app_wdf_mask(cf_mask), .app_wdf_wren(cf_wren),
+        .app_wdf_rdy(cf_rdy), .app_rd_data(cf_rd), .app_rd_data_valid(cf_rdv));
+    always @(*) begin cart_ack_tgl = cf_ack; cart_fill_be = cf_be; cart_fill_addr = cf_caddr; cart_fill_data = cf_cdata; end
+    ddr2c_model #(.BASE(32'h00E00000), .LAT_MIN(22), .LAT_RND(30), .SEED(7), .DEPTH_LOG2(20)) cddr (.ui_clk(ui_clk_r), .c_addr(cf_addr), .c_cmd(cf_cmd), .c_en(cf_en),
+        .c_rdy(cf_rdy), .c_wdf_data(cf_wdata), .c_wdf_mask(cf_mask), .c_wdf_wren(cf_wren), .c_rd_data(cf_rd), .c_rd_valid(cf_rdv));
+    reg  [7:0] creg [0:54];
+    reg        cart_on = 1'b0;
+    integer    cfd, ci;
+    initial begin
+        cfd = $fopen("mem/cart_regs.mem", "r");
+        if (cfd != 0) begin
+            $fclose(cfd);
+            $readmemh("mem/cart_regs.mem", creg);
+            cart_on = 1'b1;
+            cart_type = creg[0]; cart_rom_sel = creg[1][1:0];
+            for (ci = 0; ci < 43; ci = ci + 1) cart_desc[8 * ci +: 8] = creg[2 + ci];
+            cart_fl_enable = creg[45][0]; cart_fl_magic1 = {creg[47], creg[46]}; cart_fl_magic2 = {creg[49], creg[48]};
+            cart_fl_mask = {creg[51], creg[50]}; cart_fl_id = {creg[54], creg[53], creg[52]};
+            $readmemh("mem/cart_img.mem", cddr.mem);
+            $display("cart|CART_TYPE %02x|ROM_SEL %0d|descriptor valid %0d|flash responder %0d", cart_type, cart_rom_sel, cart_desc[8 * 36], cart_fl_enable);
+        end
+    end
+    reg     cf_ack_q = 1'b0;
+    integer cart_n_req = 0;
+    always @(posedge ui_clk_r) begin cf_ack_q <= cf_ack; if (cf_ack != cf_ack_q) cart_n_req <= cart_n_req + 1; end
     // the system ROM image (20 KiB: C64 BASIC, KERNAL, character ROM) into the DDR2 model at the ROM base
     reg [15:0] rimg [0:10239];
     integer rn, rk;
@@ -606,6 +650,7 @@ module tb_c64scpu;
                      ram_byte(dmp_a[15:0] + 12), ram_byte(dmp_a[15:0] + 13), ram_byte(dmp_a[15:0] + 14), ram_byte(dmp_a[15:0] + 15));
         end
         $display("scpu|hits %0d|misses %0d|dev_cyc %0d|boot %0d|hw %0d|dos %0d", scpu_n_hit, scpu_n_miss, scpu_dev_cyc, scpu_bootmap, scpu_hwenable, scpu_dosext);
+        if (cart_on) $display("cart|active %0d|%0d requests served by cart_fill_c64u (line fetches and byte writes)", cart_active, cart_n_req);
         $display("romc|%0d|%0d|%0d|%0d|bad %0d", dut.mem.romc.n_hit, dut.mem.romc.n_miss, dut.mem.romc.n_wait, dut.mem.romc.fill_max, rc_bad);
         if (rc_bad != 0) nbad = nbad + 1;
 `ifndef C64SCPU_CPU6510
