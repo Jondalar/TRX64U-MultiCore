@@ -20,6 +20,7 @@ module tb_fbload #(
     parameter integer FAIL_ON_LOSS = 0,
     parameter integer MODE = 2,                    // T316: the HDMI row of hdmi_modes_amiga.vh: 2 = 1080p50, 5 = 1280 x 1024 at 50 Hz, 11 = 1280 x 1024 at 60 Hz
     parameter integer SCALE = 1,                   // T316: the layer as the application lays it out for MODE (video_layout_aspect): 1 = Fit, 0 = Integer
+    parameter integer DBG = 0,                     // T316: 1 = a line per HDMI underrun (what the late line waited for)
     parameter integer LACE = 0,                    // T270 S14: 1 = an interlaced stream (field1 toggles every frame), spr held high: every block holds a sprite pixel (every block moving: the worst case of D8, D11)
     parameter integer WR_DLY = 700, parameter integer RD_DLY = 900
 );
@@ -254,7 +255,21 @@ module tb_fbload #(
     end
     // HDMI underruns (pix_layer: a line not in when it starts on screen), A/V lines not in when the window line starts
     integer under = 0, av_late = 0, av_lines = 0; reg ut_d = 1'b0;
-    always @(posedge pix_clk) begin ut_d <= pxl.under_tgl; if (pxl.under_tgl != ut_d) under = under + 1; end
+    // DBG 1 (T316): per underrun the late line's request, the A/V line in flight then, when its own reads began and landed (ns)
+    integer rq_t = 0, rq_av = 0, rq_avleft = 0, st_t = 0, dn_t = 0;
+    always @(posedge ui_clk) begin
+        if (pxl.rq_edge) begin rq_t = $time / 1000; rq_av = pxl.run && pxl.cur_a; rq_avleft = pxl.rcv_left; st_t = 0; dn_t = 0; end
+        if (pxl.nxt && !pxl.rq_edge && !pxl.run && pxl.out == 5'd0 && !pxl.v_rd_data_valid) st_t = $time / 1000;
+        if (pxl.v_rd_data_valid && pxl.run && !pxl.cur_a && pxl.rcv_left == 8'd1) dn_t = $time / 1000;
+    end
+    always @(posedge pix_clk) begin
+        ut_d <= pxl.under_tgl;
+        if (pxl.under_tgl != ut_d) begin
+            under = under + 1;
+            if (DBG != 0) $display("%0t ns: UNDER %0d at line %0d (m %0d): asked %0d ns ago, A/V line in flight then %0d (%0d words to land), own reads began +%0d ns, landed +%0d ns",
+                $time / 1000, under, vc, pxl.m, $time / 1000 - rq_t, rq_av, rq_avleft, st_t ? st_t - rq_t : -1, dn_t ? dn_t - rq_t : -1);
+        end
+    end
     // T316: the layer's place in the frame of the row: the output lines it is on in the last full HDMI frame, the first of them (from the active area's top), its width
     integer g_lines = 0, g_first = -1, g_n = 0, g_f = -1, g_frames = 0;
     always @(posedge pix_clk) if (hc == 12'd100) begin
