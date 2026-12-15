@@ -73,6 +73,7 @@ The row at video y~400 carries a dash in almost every frame.
 - **D5 (Alex, 2026-12-15, translated: "I marked it in the screenshots. It is guaranteed a timing problem, either in VIC+CPU+RAM or in our DDR2
   path"):** the cause is searched in the core's timing paths (VIC, CPU, RAM, the DDR2 path); the machine sim is brought to the board's worst case
   until it shows the late write.
+- **D6 (coordinator, 2026-12-15; Alex may overturn):** the BA hold goes by the cycle the write lands in: the 6510 may write in the three cycles after BA falls and stops at the fourth (AEC), as the machine sim's probe shows on sprite DMA and badlines; this replaces T208's hold of the third cycle. T208's benches (run_mirror, the nine Metal Dust runs) pass with it.
 
 ## §4 Out
 
