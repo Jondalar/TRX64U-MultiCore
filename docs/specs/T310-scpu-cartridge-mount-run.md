@@ -228,20 +228,22 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   36 `$DE00` writes, the last (`$00`) at `c816|5572155` (frame 47). `$DE02` is never written: mode 0 (8K) the whole run, the cartridge never in
   Ultimax. Every one of the 116,393 reads of `$8000-$9FFF` while ROML was mapped returned the byte of the CRT bank that `$DE00` had selected (a
   checker over the trace, outside the repository: `roml reads 116393 wrong 0`). The screen comes on at frame 93 (`$D011` = `$1B`), a raster-IRQ chain
-  multiplexes the sprites (`$FFFE` rewritten in every IRQ), and the intro runs: a planet with three comets (frame 440). At the end the 65816 waits for
-  a raster line (`$15F3: CMP $D012 / BNE`).
+  multiplexes the sprites (`$FFFE` rewritten in every IRQ), and the intro runs: a planet with three comets (frame 440); 30 s on this branch: the
+  Protovision logo screen (the atom, "PROTOVISION" fading in, frame 1480), still 36 `$DE00` writes and no `$DE02` write; the 65816 waits for a
+  raster line (`$1A33: CMP $D012 / BNE`).
 - **1 MHz:** the same, slower: the last `$DE00` write at frame 110, the screen on at frame 156, the intro at frame 440.
 - **Before and after:** 0be14498a (the board's RTL) and f3e35dff0 give the same 65816 trace, all 6,377,189 bus cycles of 1.5 s; f3e35dff0 and
   0dadf6a59 the same for all 12,739,495 bus cycles of 9 s (and the same frame 440). The EasyFlash fix (Part 6) and the review's BA hold touch only
   Ultimax, which Lykia never maps.
 - **The C64 (6510 reference):** the same 36 `$DE00` writes in the same order (`$7C`, `$7E`, `$00`, `$01`, 7 x `$0D`, 24 x `$0E`, `$00`), no `$DE02`
-  write, the screen on at frame 113, the same intro (frame 380).
+  write, the screen on at frame 113, the same intro (frame 380) and the same logo screen (frame 1420, the fade one step further: the boot of the
+  SCPU ROM puts the 65816 about 60 frames behind).
 - **Result:** in the sim Lykia starts behind the 65816 as on the C64, at both speeds, on the board's RTL too. The board's "does not start at all" is
   not reproduced, and the sim shows no wrong access to point at in `cores/c64scpu`. No code change and no bench case (nothing fails to prove).
 - **Not exercised:** Lykia's save (its routine at `$0F00`: `$03` to `$DE02`, Ultimax with flash write; unlock `$AA`/`$55` to `$8AAA`/`$8555`;
   program `$A0`, sector erase `$80`/`$30`; `$8000` polled for DQ7) needs a save in the game; with Part 6 its writes reach the flash responder.
 - **S5 (Megabyter):** sim passed; board pending (Alex): `Lykia.crt` from the Library on the next `c64scpu.cor`, at 20 MHz and at 1 MHz: the intro
-  (planet, comets) within about 3 s; a save in the game, reset, the save is there. If it still does not start: what the screen shows and what ran
+  (planet, comets) within about 3 s, the Protovision logo by about 30 s; a save in the game, reset, the save is there. If it still does not start: what the screen shows and what ran
   before it.
 
 ### Board and CI, 2026-12-15
