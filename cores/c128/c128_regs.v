@@ -26,7 +26,7 @@
 //   0D0-0D4 ACT_VIC, ACT_CRAM, ACT_VDC, ACT_FLAGS, ACT_SEQ  R   (T194, T140 section 18: which chip is being used; c128_act.v) the last complete VIC frame:
 //                     0D0 CPU writes to the VIC's registers $D000-$D02E, 0D1 to the colour RAM, 0D2 to the VDC's data register $D601 (8 bit each, saturating at 255),
 //                     0D3 b0 the VIC's DEN ($D011 b4) at the end of that frame, 0D4 the frame number (wraps): read it before and after the others, they belong together when it is the same
-//   0E0 SID_MODEL RW  b0 = 1: the SIDs are 8580 (reset 0: 6581)         (T308: 0E0-0EB live, no reset, a COLD write leaves them)
+//   0E0 SID_MODEL RW  b0 = 1: SID 1 is an 8580, b1 = 1: SID 2 is an 8580 (T308 D8) (reset 0: both 6581)   (T308: 0E0-0EB live, no reset, a COLD write leaves them)
 //   0E1 CIA_MODEL RW  b0 = 1: both CIAs are the 8521 (reset 1; 0 = 6526)
 //   0E2 SID2 RW       b0 the second SID on, b1 SID 1 left / SID 2 right, b2 auto mono (reset 7)
 //   0E4 F1_BASE, 0E6 F1_OFFSET, 0E8 F2_BASE, 0EA F2_OFFSET  RW  16 bit, the 6581 filter curve of SID 1 and SID 2: base 9 bit (reset 245), offset 11 bit signed (reset -780, read back sign-extended)
@@ -60,7 +60,7 @@ module c128_regs (
     output wire        boot64,
     output wire        joy_swap,
     output wire        vdc_en,
-    output wire [44:0] sid_cfg,              // T308 (cpu_clk, quasi-static): {f2 offset 11, f2 base 9, f1 offset 11, f1 base 9, auto mono, pan, dual, SID model, CIA model}
+    output wire [45:0] sid_cfg,              // T308 (cpu_clk, quasi-static): {SID 2 model (D8), f2 offset 11, f2 base 9, f1 offset 11, f1 base 9, auto mono, pan, dual, SID 1 model, CIA model}
     output reg  [17:0] vk_req = 18'd0,       // T257: the VDC read-back, to c128_x.v: {request toggle, 1 = VRAM / 0 = register, address or register number}
     input  wire  [8:0] vk_ans,               // {answer toggle, the byte} (sys_clk, three flip-flops here)
     output reg         rom_flush_tgl = 1'b0,
@@ -148,7 +148,8 @@ module c128_regs (
     wire [11:0] off  = addr[11:0];
     reg  [7:0]  irq_en = 8'd0, cause = 8'd0, q = 8'd0;
     reg         mon_r = 1'b0, d4080_r = 1'b0, caps_r = 1'b0, boot_r = 1'b0, vdc_r = 1'b1, ack_r = 1'b0, joy_r = 1'b0;
-    reg         sm_r = 1'b0, cm_r = 1'b1;                    // T308: SID model (1 = 8580), CIA model (1 = 8521)
+    reg  [1:0]  sm_r = 2'b00;                                // T308: b0 SID 1's model, b1 SID 2's (D8) (1 = 8580)
+    reg         cm_r = 1'b1;                                 // T308: CIA model (1 = 8521)
     reg  [2:0]  s2_r = 3'd7;                                 // dual, pan, auto mono
     reg  [8:0]  f1b_r = 9'd245, f2b_r = 9'd245;
     reg  [10:0] f1o_r = 11'h4F4, f2o_r = 11'h4F4;            // -780
@@ -193,7 +194,7 @@ module c128_regs (
     assign joy_swap = joy_r;
     assign vdc_en = vdc_r;
     assign x_usb = xk_r;
-    assign sid_cfg = {f2o_r, f2b_r, f1o_r, f1b_r, s2_r[2], s2_r[1], s2_r[0], sm_r, cm_r};
+    assign sid_cfg = {sm_r[1], f2o_r, f2b_r, f1o_r, f1b_r, s2_r[2], s2_r[1], s2_r[0], sm_r[0], cm_r};
     assign fb_base = base_r;
     assign fb_stride = stride_r;
     assign ack = ack_r;
@@ -267,7 +268,7 @@ module c128_regs (
                 R_VIDEO_VDC_CTRL: vdc_r <= wdata[0];
                 R_VDC_RB_PK_ADDR: pk_a[7:0] <= wdata;
                 R_VDC_RB_PK_ADDR + 12'd1: pk_a[15:8] <= wdata;
-                R_SID_MODEL: sm_r <= wdata[0];
+                R_SID_MODEL: sm_r <= wdata[1:0];
                 R_SID_CIA: cm_r <= wdata[0];
                 R_SID_SID2: s2_r <= wdata[2:0];
                 R_SID_F1_BASE: f1b_r[7:0] <= wdata;
@@ -348,7 +349,7 @@ module c128_regs (
                 R_CHR_ADDR: q <= ca[7:0];
                 R_CHR_ADDR + 12'd1: q <= {3'd0, ca[12:8]};
                 R_CHR_DATA: q <= chr_q;
-                R_SID_MODEL: q <= {7'd0, sm_r};
+                R_SID_MODEL: q <= {6'd0, sm_r};
                 R_SID_CIA: q <= {7'd0, cm_r};
                 R_SID_SID2: q <= {5'd0, s2_r};
                 R_SID_F1_BASE: q <= f1b_r[7:0];

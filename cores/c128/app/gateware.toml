@@ -527,7 +527,8 @@ size = 0x5
   width = 8
   dir = "r"
 
-# E0E0-E0EB (T308): the SID and CIA models and the 6581 filter curve of the two SIDs of the reDIP block (c128_regs.v), live, no reset; a cold start leaves them as they are. model b0 = 1: the SIDs are 8580 (reset 0: 6581); cia b0 = 1: both CIAs are the 8521 (reset 1; 0 = 6526);
+# E0E0-E0EB (T308): the SID and CIA models and the 6581 filter curve of the two SIDs of the reDIP block (c128_regs.v), live, no reset; a cold start leaves them as they are. model b0 sid1 = 1: SID 1 is an 8580,
+# b1 sid2 = 1: SID 2 is an 8580 (D8; reset 0: both 6581); cia b0 = 1: both CIAs are the 8521 (reset 1; 0 = 6526);
 # sid2 b0 dual: the second SID (D420/D500) is on, b1 pan: SID 1 left and SID 2 right, b2 auto_mono: SID 1 plays on both channels until a program writes SID 2 (reset 7). f1_base / f2_base (9 bit, reset 245) and f1_offset / f2_offset (11 bit, signed, read back
 # sign-extended to 16 bit, reset -780 = 0xFCF4) are reSID's FC base and offset of SID 1 and SID 2; they act on a 6581 only. A 16 bit value is two writes, low byte first (the core takes the page's bits as they stand, two flip-flops)
 [[block]]
@@ -541,6 +542,14 @@ size = 0xC
   offset = 0x0
   width = 8
   dir = "rw"
+    [[block.property.field]]
+    name = "sid1"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "sid2"
+    shift = 1
+    bits = 1
   [[block.property]]
   name = "cia"
   offset = 0x1

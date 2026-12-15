@@ -369,7 +369,7 @@ module layer2_c128 #(
     wire [23:0] x_usb, xk_layer;
     wire [63:0] keys_m;
     wire        sp_caps, sp_4080, sp_mon, rg_mon, rg_d4080, rg_capslk, rg_boot64, rg_vdc_en, rom_flush_tgl, rg_joy;
-    wire [44:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
+    wire [45:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
     wire [31:0] rg_fb_base, rg_fb_stride, rom_hits_w, rom_miss_w;
     wire  [7:0] c128_status, pw_latest, pw_seq;
     wire [15:0] pw_over;

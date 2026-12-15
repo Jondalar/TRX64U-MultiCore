@@ -22,8 +22,9 @@
 // by m1nl
 // ----------------------------------------------------------------------------
 
-// T308: a copy of vendor/icepi/c64_redip_sid/sid_api.sv (host-pinned, contract/host_pin.txt, so not edited) as module sid_api_c128, with four more
-// inputs: the 6581 filter curve (base, offset) of each SID, which the vendor text fixes to 245 / -780 and 240 / -785. Nothing else differs.
+// T308: a copy of vendor/icepi/c64_redip_sid/sid_api.sv (host-pinned, contract/host_pin.txt, so not edited) as module sid_api_c128, with five more
+// inputs: the 6581 filter curve (base, offset) of each SID, which the vendor text fixes to 245 / -780 and 240 / -785, and (D8) SID 2's own model
+// (sid2_model; sid_model is SID 1's), where the vendor text gives both engines sid_model. Nothing else differs.
 // (vendor) `default_nettype none
 `timescale 1 ns / 1 ps
 
@@ -59,7 +60,9 @@ module sid_api_c128 (
     input wire  [8:0]  sid1_fc_base,
     input wire signed [10:0] sid1_fc_offset,
     input wire  [8:0]  sid2_fc_base,
-    input wire signed [10:0] sid2_fc_offset
+    input wire signed [10:0] sid2_fc_offset,
+    // T308 D8: SID 2's model (1 = 8580); sid_model above is SID 1's
+    input wire         sid2_model
 );
 
     // Two SIDs: SID 1 is always located at D400, SID 2 at D420 / D500 (or
@@ -76,7 +79,7 @@ module sid_api_c128 (
     assign sid1_cfg.fc_base   = sid1_fc_base;
     assign sid1_cfg.fc_offset = sid1_fc_offset;
 
-    assign sid2_cfg.model     = sid_model ? sid::MOS8580 : sid::MOS6581;
+    assign sid2_cfg.model     = sid2_model ? sid::MOS8580 : sid::MOS6581;
     assign sid2_cfg.variant   = sid_variants ? sid::VARIANT_B : sid::VARIANT_A;
     assign sid2_cfg.addr      = sid_mono ? (sid::D400 | sid::D420 | sid::D500) : (sid::D420 | sid::D500);
     assign sid2_cfg.fc_base   = sid2_fc_base;
