@@ -84,3 +84,20 @@ Decided with D4 (Alex chose "keep reDIP", which names what is left out):
 - trx64u's volumes, pan steps, speaker and SID socket rows.
 
 ## §5 While building
+
+### c64scpu (pkg034-c64scpu)
+
+Gateware: block `sid` at 0x101AE0D0 (`cores/c64scpu/app/gateware.toml`), `cfg` b0 CIA, b1 model, b2 dual, b3 pan, b4 auto mono (reset 0x1D), `f1_base`/`f1_offset`/`f2_base`/`f2_offset` (reset 245 / 0xFCF4); a cold start leaves them; `c64_core_c64scpu.v` takes them through two ASYNC_REG flops into `flags[4:0]` and `sid_fc`; own copies `c64scpu_sid_api.sv` and `c64scpu_redip_sid.v` (PROVENANCE.md). `rtl_check` check of the core window: 17 blocks, 76 properties agree (before this change 16 and 71; `tests/rtl_check/test_rtl_check.py:348` still expects the old figures, a shared file: the coordinator changes it).
+
+App: the nine rows of D2/D4/D5/D7 in `cores/c64scpu/app/lib/c64scpu.cc` and `desc.toml`, same keys and labels as the C128. SID model, SID 2 and CIA model are operations that write the whole `sid.cfg` byte (own new value, the other two rows' stored values); a `reg_bind` is not possible: `coreapp/src/desc_check.cc` `REG_LIMIT 0x1000` refuses a register of page E (shared file, left as it is). The curve rows are operations as the C128's.
+
+| Scenario | Evidence |
+|---|---|
+| S1 (model) | `test c64scpu_sid: PASS`: model 8580 gives cfg 0x1F, 6581 0x1D, default row 6581. Bench `tb_sid` case 4: an 8580 ignores the curve (variation 1669680 for both curves). Board (Alex): pending |
+| S2 (curves) | `c64scpu_sid`: the presets write the pairs of `resid8_filter.h` for both SIDs, Custom takes the two rows, a preset wins over the rows, SID 1 untouched by SID 2's rows. `tb_sid` case 4, written over the register page: total variation of SID 1 (voice 1 saw 0x4000, LP, cutoff 0x200, 8192 cycles) Follin 1768560, Extreme 2040720, Follin again 1766640 (0.1 %). Board (Alex): pending |
+| S3 (SID 2) | `c64scpu_sid`: Off 0x01, Stereo 0x0D, Stereo (mono until used) 0x1D, Stereo (hard) 0x05 (D5, D7), default Stereo (mono until used). `tb_sid` case 1: dual on, writes at $D50E/$D50F/$D512 move SID 2's osc3 by 25 and SID 1's by 0; case 2: dual off, both by 25; case 3: auto mono, a $D40F write moves both by 25, after a $D420 write SID 1 by 50 and SID 2 by 25; case 5: SID 1 silent, SID 2 playing, Stereo (hard): left peak-to-peak 0, right 2133136; pan: left 494848 (23 %), right 1484544 (70 %), ratio 3 : 1. Board (Alex): pending |
+| S4 (CIA) | `c64scpu_sid`: 6526 clears b0 (cfg 0x1C), 8521 sets it, default 8521. Board (Alex): a CIA test program, pending |
+| S5 (acts at once, saved) | `c64scpu_sid`: every row writes at once (WHEN_LIVE); the `.cfg` round trip and `regset_apply` at the start write model 8580, SID 2 Stereo, CIA 6526 as cfg 0x0E and SID 1's curve (custom 321 / -222) and SID 2's Average. Board: change, power cycle by Alex, pending |
+| S6 (timing, LUT/FF) | pending: pipeline build (CI bitstream job of c64scpu, its report lines) |
+
+Also run once and green: `c64scpu`, `c64scpu_descgen` (12670 fields compared, 0 failed), `c64scpu_desc`, `c64scpu_keywalk`, `c64scpu_uicover`, `c64scpu_picture`, `c64scpu_hotkeys`, `c64scpu_ledcores`, `c64scpu_video`, `c64scpu_joyswap`, `c64scpu_usbmouse`; goldens `menu_c64scpu.txt`, `keywalk_c64scpu.txt`, `ids_c64scpu.txt` regenerated; `test_desc.cc` no longer forbids the word SID (as the C128's). Bench: `sh cores/c64scpu/sim/run_sid.sh` prints `PASS run_sid`.
