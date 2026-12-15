@@ -218,9 +218,9 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   start at `$8009`.
 - **How it ran:** `tools/c64_cart_sim.cc` starts it with the library (`cart|CART_TYPE 0f|ROM_SEL 1|descriptor valid 1|FL_ENABLE 1`) behind ROM 1.40
   (`scpu64.rom`) and the C64 ROMs, in the machine of `build_machine.sh` with the SuperCPU map, `+TRACE816`, the frame picture with `+PIXDUMP`.
-  Runs: 9 s at 20 MHz on this branch's RTL (0dadf6a59); 9 s at 20 MHz and at 1 MHz on f3e35dff0's; 1.5 s at 20 MHz on 0be14498a's (the RTL of the
+  Runs: 9 s and 30 s at 20 MHz on this branch's RTL (0dadf6a59); 9 s at 20 MHz and at 1 MHz on f3e35dff0's; 1.5 s at 20 MHz on 0be14498a's (the RTL of the
   board's `c64scpu.cor`, run 49596433142, branch at ec40c30ef: no file of `cores/` or `coreapp/` differs). The C64 as the reference: the same machine
-  with the 6510 and the flat map (`C64SCPU_CPU6510 SCPU_FLATMAP`; the C64 KERNAL starts the cartridge), 9 s.
+  with the 6510 and the flat map (`C64SCPU_CPU6510 SCPU_FLATMAP`; the C64 KERNAL starts the cartridge), 9 s and 30 s.
 - **What it does (20 MHz, this branch):** the SCPU ROM's jump through `$FFFC` reads the bank-1 KERNAL (`c816|4497212|00fffc|R|e2`,
   `c816|4497213|00fffd|R|fc`: `$FCE2`), whose "CBM80" test reads ROML (`c816|4497296|008004|R|c3`) and jumps to `$8009`
   (`c816|4497312|008009|R|78`). The cartridge reads its two save slots in banks `$7C` and `$7E` (`$DE00` = `$7C`, `$7E`; the version byte `$81` is
@@ -243,8 +243,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 - **Not exercised:** Lykia's save (its routine at `$0F00`: `$03` to `$DE02`, Ultimax with flash write; unlock `$AA`/`$55` to `$8AAA`/`$8555`;
   program `$A0`, sector erase `$80`/`$30`; `$8000` polled for DQ7) needs a save in the game; with Part 6 its writes reach the flash responder.
 - **S5 (Megabyter):** sim passed; board pending (Alex): `Lykia.crt` from the Library on the next `c64scpu.cor`, at 20 MHz and at 1 MHz: the intro
-  (planet, comets) within about 3 s, the Protovision logo by about 30 s; a save in the game, reset, the save is there. If it still does not start: what the screen shows and what ran
-  before it.
+  (planet, comets) within about 3 s, the Protovision logo by about 30 s; a save in the game, reset, the save is there. If it still does not
+  start: what the screen shows and what ran before it.
 
 ### Board and CI, 2026-12-15
 
