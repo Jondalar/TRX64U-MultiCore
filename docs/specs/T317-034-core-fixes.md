@@ -156,22 +156,31 @@ does and writes it to a file the tester sends back. Gateware in `cores/amiga1200
   keyboard reset, CPU reset, pause, paused), HEART (every 25 frames: frames, lost), CPU (every 100 ms: the address of the last opcode fetch), and
   APP (32 + code 0-31, 32-bit argument).
 - Ring: 1024 records, 2 RAMB36, sys_clk to cpu_clk. Sources never stall the machine: each has a one-deep holding register, a fixed-priority arbiter
-  moves one record per clock into the ring; a source whose register is full is counted in `lost`. The app's events come through an 8-deep queue.
+  moves one record per clock into the ring; a source whose register is full is counted in `lost`. The app's events come through an 8-deep queue; an
+  event the full queue refuses is counted in `lost` too (review 1). `lost != 0` is registered in sys_clk before the cpu_clk synchroniser of the status bit.
+- Block RAM (figure of review 1, 2026-12-15; its report line is not in this tree, the pipeline's utilization report of this branch gives the real one): the
+  A1200 stood at 71.5 of 75 tiles; the ring's 2 RAMB36 make 73.5, so 1.5 tiles stay. AW stays 10 (1024 records); if place fails, AW = 9 (1 RAMB36,
+  512 records) is the fallback, and the ring then overflows in half the time while the poll is stopped.
 - Page 2 of the core window (`2000-2003` "T232", `2004` status: b0 a record is there, b1 lost; `2005` write clears `lost`; `2010-2018` the oldest
   record, the read of `2018` takes it; `2020-2023` microsecond counter; `2030-2034` app event).
 - Lost flag (this change): `lost` counts what the ring lost since the last clear. The app reads the flag into the file header and writes `2005`
-  right after, and again at each machine reset (a new boot's records); so a file never carries an old overflow. Records lost between the read and the
-  clear are not counted (a few clocks). The file's own gaps (circular buffer) are shown by the decoder from the record sequence numbers, independent of
+  right after, and again at each machine reset (a new boot's records); so a file never carries an old overflow. Not at the reset that wrote an R4 file
+  (review 1): the file took 1-2 s without a drain, and what the ring lost then are the new boot's first records (the Gayle probe of H3), so the flag
+  stays for the new boot's file. Records lost between the read and the clear are not counted (a few clocks). The file's own gaps (circular buffer) are shown by the decoder from the record sequence numbers, independent of
   this flag.
 - App events: at the mailbox (SVC, LBA read by the Amiga's request, STAGED_BE/LE checksum of the staging sector after the read, DONE_WR, MOUNT_BEGIN/END,
   CTRL), LINKMAP (the fast-seek link map was built, microseconds) and SLOW (a file access over 2 ms), ALIVE, FILE, START. The poll drains the ring into a
   1 MiB heap buffer (65536 records: the first 16384 after the last reset are kept, the rest is circular, oldest first), drain bounded to 8192 per call.
-- Triggers: R1 a POST without DONE for 5 s; R2 15 s without ACC/DSUM/REP within 180 s of a boot with HD0 mounted; R3 the task "Save IDE trace" (op
+- Triggers: R1 a POST without its DONE for 5 s (only the DONE with the POST's tag closes it, so a late DONE of an earlier request does not hide an
+  H2 hang; review 1); R2 15 s without ACC/DSUM/REP within 180 s of a boot with HD0 mounted; R3 the task "Save IDE trace" (op
   `amiga.trace_save`); R4 a machine reset that ends a boot of at least 2 s that has no file yet. The 2 s rule (decision of the coordinator): the short
   hold and reset sequences of `am_init` are not boots and must not write a file. R1 and R2 count running time only: the time the machine is held
-  (CTRL hold, pause, paused) is subtracted.
+  (CTRL hold, pause, paused) is subtracted. R1, R2 and R4 write at most 20 files in one run of the app (a reset after every boot of 2 s would otherwise
+  leave about 1 MiB per reset); R3 is not counted. R3 over REST: the op runs on the executor under the core lock (`coreapp/src/exec.cc` execute) and
+  the poll under the same lock (`coreapp/src/service.cc`), so the two never run at once.
 - File: `a1200trc-NNN.trc` beside HD0's image (same folder, on the medium the tester can take out); if that folder refuses it, `/SD/debug/`. Header 32
-  bytes, the first part, the circular part, then the tail of the console log (16 KiB).
+  bytes, the first part, the circular part, then the tail of the console log (16 KiB). A file is written only when 64 MiB stay free on its medium after
+  it (`CoreFs::free_bytes`; a medium that cannot tell is written); else the notice says `IDE trace: not saved, less than 64 MiB would stay free`.
 - Budget: gateware about 2 RAMB36 plus an estimated 1500-2500 LUT and 1500 FF (estimate from the code only; the real figure comes from the pipeline's
   utilization report). App: 1 MiB + 16 KiB of heap, taken only when the core answers "T232" on page 2 (a normal build leaves the app untouched); the default
   heap is 0x7A0000.
@@ -180,15 +189,23 @@ does and writes it to a file the tester sends back. Gateware in `cores/amiga1200
 - Bench `nice -n 15 sh cores/amiga1200/sim/sdc/run.sh`: both size units `PASS tb_sdc errors=0`, `PASS amiga1200_sdc`; the decoder on each dump:
   `H1 SUPPORTED: ... LINKMAP 60 us ran inside the first out-of-order read`, `H2 NOT SUPPORTED: 4 late DONEs after a reset; each next request waited for its own DONE`,
   `H3 SUPPORTED: Kickstart probed Gayle ... before HD0 was announced`. Lost case t4: `ok  : t4: the ring overflowed: lost flag set (file 1)`,
-  `ok  : t4: after the clear and a drain the flag is down`, `ok  : t4: a clean stretch: the next file (file 2) reports no loss`.
+  `ok  : t4: after the clear and a drain the flag is down`, `ok  : t4: a clean stretch: the next file (file 2) reports no loss`. After review 1 (the
+  refused app event): `ok  : t5: cleared while the ring is full: nothing lost yet`, `ok  : t5: an event the full queue refused: lost flag set`, both
+  size units `PASS tb_sdc errors=0`, `PASS amiga1200_sdc`, the three verdicts unchanged.
 - Unit `CA_GROUP=amiga1200 CA_UNITS="a12trc" nice -n 15 tests/coreapp/run.sh`: `a12trc: 65946 checks, 0 failed`, `test a12trc: PASS` (S1 three reads, R3 and
   decoder verdicts; S2 R1 and R2; S3 70000 records with first part and circular part, header flag 1 once and cleared; S4 R4 with the 2 s rule, the flag
   cleared by the reset, the next file flag 0). Earlier in the same step the a12, a12_desc, a12_descgen (2328 fields), a12_descsec units passed.
   `tools/check_d24.py` rc 0, `tools/check_todo.py` ok.
+- After review 1, `CA_GROUP=amiga1200 CA_UNITS="a12 a12trc" nice -n 15 tests/coreapp/run.sh`: `a12trc: 66420 checks, 0 failed`, `test a12trc: PASS`,
+  `test a12: PASS` (S5 a late DONE of tag 4 leaves POST tag 5 open: R1; S6 the ring loses records while the R4 file is written: the flag survives the
+  reset, the next file says 1; S7 15 more R4 files make 20, the next reset writes none and says so, R3 still writes, below 64 MiB free nothing is
+  written, on HD0's folder or on `/SD/debug`). The render build's compile line for the A1200 (its own build, `-idirafter cores/amiga1200/app/tests`, so
+  `ff.h` is found) compiled by hand, `-c` only: `nm -m` shows `weak external` definitions of `diag_log_tail`, `fastseek_table`, `fm_fs_set_fastseek`, no
+  undefined reference; the shared render build does not compile the A1200's library.
 
 **Not proven.**
-- The lane build and the board: the weak references (`fastseek_table`, `fm_fs_set_fastseek`) and `__has_include("ff.h")` are proven only by the lane build
-  (the Mac unit uses stand-ins). If `ff.h` is not on the lib's include path there, the link map event (LINKMAP, SLOW) is compiled out silently: check
+- The lane build and the board: the weak references (`diag_log_tail`, `fastseek_table`, `fm_fs_set_fastseek`) and `__has_include("ff.h")` are proven only
+  by the lane build (on the Mac, where Mach-O links no undefined weak reference, the lib defines them weak under `__APPLE__`). If `ff.h` is not on the lib's include path there, the link map event (LINKMAP, SLOW) is compiled out silently: check
   the lane log for `fm_fs_set_fastseek`. Without it the file still shows requests, DONEs and the mount, not H1's 60 ms (on the board H1 is then read from
   the POST to DONE time).
 - The ops golden (`cores/amiga1200/app/tests/golden/ops_amiga1200.txt`) is edited by hand (`op amiga.trace_save` after `amiga.pad2_type`): its own tool needs
@@ -196,14 +213,20 @@ does and writes it to a file the tester sends back. Gateware in `cores/amiga1200
 - Timing and area of `amiga_trc` in the bitstream; the gateware ring (1024) overflows when the menu is open for more than about 100 s (CPU record 10 per
   second); the flag then says so, once.
 - Events from a FastSeek access on another task (RPC) could interleave with the poll's event writes; the poll is stopped while the menu is open.
-
+- The real taps (minimig `trc_g`, nanomig `trc_e` and `trc_c`, cpu_wrapper `trc_addr`, wired in `amiga_core.v` under `A1200_TRACE`) are in no bench:
+  `tb_sdc` drives `amiga_trc` from bench registers. Only synthesis (the pipeline) and the board prove them.
+- An R4 file is written at the reset, inside the poll, so the mailbox service stops for its length (1-2 s) at the start of the next boot: a request the
+  Amiga posts then waits. This can change what is measured; the file of that boot shows it (FILE, then the request's POST to DONE time).
+- The fallback to `/SD/debug/` when HD0's folder refuses the file: the unit sees it only refused as well (S7, both below the floor), never written there.
 **Tester steps (Alex).**
-1. Take the branch build's `amiga1200.cor` (the package of the run for `dbg232-amiga1200`) and copy it over `/SD/cores/amiga1200.cor` (a test build
-   overwrites the core file, no separate name). Load the core as usual.
+1. Install the `amiga1200.cor` you were given over `/SD/cores/amiga1200.cor` (a test build overwrites the core file, no separate name). A feature-branch
+   run makes no package: the .cor is the run's artifact `deliver-amiga1200`, which Alex hands to the tester. The console line `[a1200trc]` and the F1 row
+   "Save IDE trace" tell it apart from the release core (the version stays 0.5.0). Load the core as usual.
 2. Boot AmigaVision as usual (HDF as HD0). The console prints `[a1200trc] the IDE trace is on`.
-3. On a hang: wait 20 s (R1 fires after 5 s of an open request, R2 after 15 s without Gayle traffic); the notice `IDE trace saved: <path>` appears. Or open
-   the menu, Tasks, "Save IDE trace" (works at any time, also on a boot that works). A reset after a boot of at least 2 s without a file saves the boot
-   that just ended (R4).
+3. On a hang: wait 20 s (R1 fires after 5 s of an open request, R2 after 15 s without Gayle traffic); the notice `IDE trace saved: <path>` appears. If no
+   notice comes within 20 s, open the menu (F1 Home) and pick "Save IDE trace" (the row below HD2) before anything else; it works at any time, also on a
+   boot that works. Never reload the core or power off before a file is saved: the trace is in RAM only. A reset after a boot of at least 2 s without a
+   file saves the boot that just ended (R4).
 4. Send the newest `a1200trc-NNN.trc` from the folder of the HDF (or `/SD/debug/` if the notice says so). Mac: `python3 cores/amiga1200/tools/a1200trc.py
    --verdicts <file>` prints H1/H2/H3.
 5. Back to the normal core: copy the release package's `amiga1200.cor` over `/SD/cores/amiga1200.cor` again and reload the core.
