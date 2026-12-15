@@ -147,4 +147,9 @@ Parts:
   - Board (Alex), per core: F5 `System Mode` NTSC, Reset: Kickstart screen at 60 Hz, 0x4F07 a row of 6..8, the Picture page names NTSC; A500:
     no stale rows below the picture, the picture centred; A1200: the picture centred; back to PAL. S5: 0x4F00 = 0x05 on a screen that takes
     1280 x 1024 at 50 Hz: 0x4F07 = 5, 0x4F06 b7 = 0, the screen reports 1280 x 1024 at 50 Hz.
+- **Known, harmless (A1200, NTSC `fbwin`):** at the first poll `st->applied` already holds the NTSC default (231 lines) while the gateware's crop
+  still holds the power-up 270 lines. While `fbwin_compute` finds no display window, rows 462..539 of the 540-row frame stay black: nothing writes
+  them after `video->init`, so they are black, not stale. The next poll with a display window sets the crop.
+- **CI, no change:** `ci/sims.lane` maps `amiga_hdmi_timing` to `large:amiga`, so a change to the A1200's table alone fires no amiga lane; kept as
+  is, the same as `amiga_fbsel` and `amiga_fbstall`.
 - **Open:** Q1 (Frame follow On with NTSC) is Alex's; nothing is built for it.
