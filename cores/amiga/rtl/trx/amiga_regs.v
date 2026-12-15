@@ -11,7 +11,7 @@
 //   0A0 CTRL   b0 HOLD (machine in reset, cache flushed; 1 after power-up: load Kickstart / images, then write 0)
 //              b1 VIDEO_OFF (no frame writes)
 //   0A1 MEM_CFG (memory_config: [1:0] chip 0=512K 1=1M 2=1.5M 3=2M, [3:2] slow 0/512K/1M/1.5M)
-//   0A2 FAST_CFG (fastram_config)   0A3 CPU_CFG (0 = 68000)   0A4 CHIPSET_CFG ([3] ECS Agnus+Denise; bit 1 stays 0: PAL)
+//   0A2 FAST_CFG (fastram_config)   0A3 CPU_CFG (0 = 68000)   0A4 CHIPSET_CFG ([3] ECS Agnus+Denise; [1] NTSC, the row System Mode, minimig takes it at the machine's reset: T316 P1)
 //   0E0 RTC_EN (T191: b0 = the clock is on)   0E1 RTC_VAL (a nibble)   0E2 RTC_IDX (the write commits: 0-12 register, 14 loader hold, 15 zero the second + loaded)
 //   0E3 R b0 loaded (amiga_rtc.v)
 //   0A7 JOY_CFG (T157: b0 = 1 swaps the host's joystick ports 1 and 2 before the Amiga's two ports; written at once, no commit)
