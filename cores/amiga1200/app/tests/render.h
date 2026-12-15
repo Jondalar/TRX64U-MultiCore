@@ -71,6 +71,10 @@ static void a1200_menu(const char *out)
             {   // T212 (the drive rows and the machine line lengthen Home): the last row of Home stands inside the panel that holds it, at 480p and at the full canvas
                 char l[120], v[120]; bool ap;
                 int nr = r.m->rows();
+                select_row(r, nr - 1);                           // Home scrolls (T307 D6): a person reaches the last row with DOWN, and only then is it drawn (R1)
+                ui_menu_render(*r.m);
+                lv_timer_handler();
+                CHECK(r.m->selected() == nr - 1);
                 r.m->row(nr - 1, l, sizeof(l), v, sizeof(v), &ap);
                 lv_obj_t *lb = find_label(lv_screen_active(), l);
                 CHECK(lb != 0);
