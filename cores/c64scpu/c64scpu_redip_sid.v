@@ -26,8 +26,8 @@
 // T308 (TREX): the SuperCPU core's copy of cores/c64u/c64_redip_sid_pot.v (read by c64u, c64ref and the C128 too, so not edited there), module c64scpu_redip_sid.
 // That file is itself a copy of vendor/icepi/c64_redip_sid.v with two changes (T269 D1): (1) the output pot_dis carries sid_api's pot_discharge (sid_pot.sv: high for the
 // 256 cycles of the POT counter's discharge phase); (2) `ph` below: the bus is followed at the clock of phi2_n as well (the SID's reads and writes).
-// The change of this copy: the 6581 filter curve of each SID (fc1_base/fc1_offset, fc2_base/fc2_offset) is an input and goes to c64scpu_sid_api (the core's
-// copy of sid_api.sv), set by the register page (c64scpu_regs.v); everything else is the text of c64_redip_sid_pot.v.
+// The changes of this copy: the 6581 filter curve of each SID (fc1_base/fc1_offset, fc2_base/fc2_offset) and SID 2's model (sid2_model, T308 D8) are inputs and
+// go to c64scpu_sid_api (the core's copy of sid_api.sv), set by the register page (c64scpu_regs.v); everything else is the text of c64_redip_sid_pot.v.
 // (vendor) `default_nettype none
 `timescale 1 ns / 1 ps
 module c64scpu_redip_sid (
@@ -51,7 +51,8 @@ module c64scpu_redip_sid (
   output reg  signed [23:0] audio_sample_word_0,
   output reg  signed [23:0] audio_sample_word_1,
 
-  input wire sid_model,
+  input wire sid_model,       // SID 1's model (1 = 8580)
+  input wire sid2_model,      // T308 D8: SID 2's model (1 = 8580)
   input wire sid_dual,
   input wire sid_pan,
   input wire sid_auto_mono,
@@ -268,6 +269,7 @@ c64scpu_sid_api sid_api_0 (
   .audio_o_left(wave_0),
   .audio_o_right(wave_1),
   .sid_model(sid_model),
+  .sid2_model(sid2_model),
   .sid_mono(sid_mono),
   .sid_variants(1'b1),
   .pot_charged({pot_y, pot_x}),

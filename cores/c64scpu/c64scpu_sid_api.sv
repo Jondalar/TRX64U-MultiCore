@@ -24,8 +24,9 @@
 
 // ----------------------------------------------------------------------------
 // T308 (TREX): the SuperCPU core's copy of vendor/icepi/c64_redip_sid/sid_api.sv (read by c64u and c64ref too, so not edited there).
-// One change: the 6581 filter curve of each SID (fc_base, fc_offset) comes from the inputs fc1_base/fc1_offset and fc2_base/fc2_offset
-// (the core's register page, c64scpu_regs.v) in place of the constants 245/-780 and 240/-785. Module name c64scpu_sid_api.
+// Two changes: the 6581 filter curve of each SID (fc_base, fc_offset) comes from the inputs fc1_base/fc1_offset and fc2_base/fc2_offset
+// (the core's register page, c64scpu_regs.v) in place of the constants 245/-780 and 240/-785; SID 2's model comes from its own input sid2_model
+// (T308 D8; the vendor file takes sid_model for both). Module name c64scpu_sid_api.
 // ----------------------------------------------------------------------------
 
 // (vendor) `default_nettype none
@@ -56,7 +57,8 @@ module c64scpu_sid_api (
     output reg  [19:0] audio_o_left,
     output reg  [19:0] audio_o_right,
     // extra control
-    input wire         sid_model,
+    input wire         sid_model,                // SID 1's model (1 = 8580)
+    input wire         sid2_model,               // T308 D8: SID 2's model (1 = 8580); the vendor file has none
     input wire         sid_mono,
     input wire         sid_variants,
     // T308: the 6581 filter curve of SID 1 and SID 2 (base 0..511, offset -1024..1023); the curve acts on a 6581 only (sid_core)
@@ -80,7 +82,7 @@ module c64scpu_sid_api (
     assign sid1_cfg.fc_base   = fc1_base;                 // T308 (vendor: 9'd245)
     assign sid1_cfg.fc_offset = fc1_offset;               // T308 (vendor: -11'sd780)
 
-    assign sid2_cfg.model     = sid_model ? sid::MOS8580 : sid::MOS6581;
+    assign sid2_cfg.model     = sid2_model ? sid::MOS8580 : sid::MOS6581;   // T308 D8 (vendor: sid_model)
     assign sid2_cfg.variant   = sid_variants ? sid::VARIANT_B : sid::VARIANT_A;
     assign sid2_cfg.addr      = sid_mono ? (sid::D400 | sid::D420 | sid::D500) : (sid::D420 | sid::D500);
     assign sid2_cfg.fc_base   = fc2_base;                 // T308 (vendor: 9'd240)

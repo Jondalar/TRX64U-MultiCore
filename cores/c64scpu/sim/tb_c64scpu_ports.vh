@@ -5,7 +5,7 @@
     reg  rst = 0;
     reg  cold_req_tgl = 0;
     wire cold_busy;
-    reg  [44:0] sid_cfg = 0;
+    reg  [45:0] sid_cfg = 0;
     reg  halt_req = 0;
     wire halted;
     wire gate_shut;

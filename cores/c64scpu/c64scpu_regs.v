@@ -19,8 +19,8 @@
 //   0B8 DBG_CLR    W: any value clears FR_MIN / FR_MAX
 //   0C0-0C9 RAM_COUNTERS R   16 bit each (the RAM in the DDR2): 0C0 VIC reads answered $FF (no valid slot page), 0C2 CPU reads held by a
 //                     cache/slot miss, 0C4 DDR2 line reads, 0C6 writes that found the write FIFO full (must stay 0), 0C8 VIC reads of RAM block 1 (not mirrored: $FF; 0 here)
-//   0D0 SID_CFG RW    (T308) icepi's flag bits 0-4 for the reDIP SID and CIA blocks: b0 CIA model (1 = 8521, 0 = 6526), b1 SID model of both SIDs (1 = 8580, 0 = 6581),
-//                     b2 dual (SID 2 alone at $D420/$D500), b3 pan (75/25 mix), b4 auto mono; reset 0x1D. 0D2/0D3 F1_BASE (9 bit), 0D4/0D5 F1_OFFSET (11 bit, read back
+//   0D0 SID_CFG RW    (T308) icepi's flag bits 0-4 for the reDIP SID and CIA blocks: b0 CIA model (1 = 8521, 0 = 6526), b1 SID 1 model (1 = 8580, 0 = 6581),
+//                     b2 dual (SID 2 alone at $D420/$D500), b3 pan (75/25 mix), b4 auto mono; b5 SID 2 model (1 = 8580, D8); reset 0x1D (SID 2 a 6581). 0D2/0D3 F1_BASE (9 bit), 0D4/0D5 F1_OFFSET (11 bit, read back
 //                     sign-extended), 0D6-0D9 F2_BASE / F2_OFFSET: the 6581 filter curve of SID 1 and SID 2 (reset 245 / -780). Live; COLD leaves them
 //   080 COLD    W/R   W b0 = 1: cold start - every register of the machine goes to its power-on value (the core's reset line is pulsed and held
 //                     until the frame phase of the power-on start comes round, so the host scaler's lock still fits) and JOY_SWAP takes its reset value
@@ -37,7 +37,7 @@ module c64scpu_regs (
     output wire        irq,
     // state the core uses
     output wire        joy_swap,
-    output wire [44:0] sid_cfg,                 // T308 (cpu_clk, quasi static): {F2_OFFSET 11, F2_BASE 9, F1_OFFSET 11, F1_BASE 9, SID_CFG b4:0}
+    output wire [45:0] sid_cfg,                 // T308 (cpu_clk, quasi static): {F2_OFFSET 11, F2_BASE 9, F1_OFFSET 11, F1_BASE 9, SID_CFG b5:0}
     output reg         rom_flush_tgl = 1'b0,
     output wire        rom_valid_o,                // T10 ROM_VALID, SROM_LOG2, SCPU_SW (cpu_clk, quasi static)
     output wire  [4:0] srom_log2_o,
@@ -101,7 +101,7 @@ module c64scpu_regs (
     reg         rv_r = 1'b0;
     reg   [4:0] lg_r = 5'd17;
     reg   [1:0] sw_r = 2'b01;
-    reg   [4:0] sc_r = 5'h1D;                                   // T308: SID_CFG (8521, 6581, dual, pan, auto mono)
+    reg   [5:0] sc_r = 6'h1D;                                   // T308: SID_CFG (8521, SID 1 6581, dual, pan, auto mono, SID 2 6581)
     reg   [8:0] f1b_r = 9'd245, f2b_r = 9'd245;
     reg  [10:0] f1o_r = 11'h4F4, f2o_r = 11'h4F4;               // -780
     assign sid_cfg = {f2o_r, f2b_r, f1o_r, f1b_r, sc_r};
@@ -157,7 +157,7 @@ module c64scpu_regs (
                 R_ROM_SROM_LOG2: lg_r <= wdata[4:0];
                 R_ROM_ROM_VALID: rv_r <= wdata[0];
                 R_ROM_SW: sw_r <= wdata[1:0];
-                R_SID_CFG: sc_r <= wdata[4:0];
+                R_SID_CFG: sc_r <= wdata[5:0];
                 R_SID_F1_BASE: f1b_r[7:0] <= wdata;
                 R_SID_F1_BASE + 12'd1: f1b_r[8] <= wdata[0];
                 R_SID_F1_OFFSET: f1o_r[7:0] <= wdata;
@@ -211,7 +211,7 @@ module c64scpu_regs (
                 R_ROM_SROM_LOG2: q <= {3'd0, lg_r};
                 R_ROM_ROM_VALID: q <= {7'd0, rv_r};
                 R_ROM_SW: q <= {6'd0, sw_r};
-                R_SID_CFG: q <= {3'd0, sc_r};
+                R_SID_CFG: q <= {2'd0, sc_r};
                 R_SID_F1_BASE: q <= f1b_r[7:0];
                 R_SID_F1_BASE + 12'd1: q <= {7'd0, f1b_r[8]};
                 R_SID_F1_OFFSET: q <= f1o_r[7:0];

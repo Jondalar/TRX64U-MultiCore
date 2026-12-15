@@ -362,7 +362,7 @@ module layer2_c64scpu #(
     assign cw_ack   = pg_e ? rg_ack : io_ack;
     assign cw_irq   = io_irq | rg_irq;
     wire        rg_joy, rom_flush_tgl;
-    wire [44:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
+    wire [45:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
     wire  [7:0] core_status;
     wire [31:0] rom_hits_w, rom_miss_w;
     wire        rom_busy_w;
