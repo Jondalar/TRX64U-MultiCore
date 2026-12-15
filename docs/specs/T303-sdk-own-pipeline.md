@@ -1,7 +1,9 @@
 # T303 — The SDK is released by a pipeline of its own, decoupled from the release of the board package
 
 **Status:** BUILT 2026-12-14, in `integration` and `main` with 0.3.3 (PR #365, #366): D1-D9 built; S1, S2, S3 and S5 proven by the 0.3.3 runs (§5.3); S4 open:
-the run pushes the pin branch and starts its pipeline, but opens no pull request while the repository setting is off (§5.4).
+the run pushes the pin branch and starts its pipeline, but opened no pull request while the repository setting was off (§5.4). The setting
+"Allow GitHub Actions to create and approve pull requests" is on since 2026-12-15 (default workflow permissions stay `read`); S4's proof is the
+next SDK release, tracked in #370. #342 closed with 0.3.3 (Alex 2026-12-15, translated: "I want things to be finished").
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/matrix.yml` jobs "SDK (A)" and "SDK release (T261)", `ci/dispatch.py`, the SDK lane), the builds repository's
 SDK pre-releases; the example repository's pin (T279.1 D19).
 **Issue:** [#342](https://github.com/Jondalar/TRX64U-MultiCore/issues/342) (0.3.3)
