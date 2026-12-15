@@ -194,20 +194,27 @@ Parts:
     A/V late 0 of 330 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`; row 2 Fit `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3,
     writer line avg 2062 max 3929 ui clk (64 us = 4800), wait/word 4.71 | HDMI underruns 0 | A/V late 0 of 329 | ... | words 103680 (correction 0) bad 0
     | DRAM errors 0`; row 5 Integer `RESULT load 3 av 1 lines 340: lost 0, queue max 2 of 3, writer line avg 3105 max 8274 ui clk (64 us = 4800),
-    wait/word 7.61 | HDMI underruns 0 | A/V late 4 of 327 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`. The row 5 Integer run is of the
-    experiment copy of the same logic (its comment-stripped text equals this file's; the run on the committed file was stopped from outside the
-    session, see the report). "whole W of R": the 1 or 2 lines short are the last request's, still in flight when the run ends (A/V late 0). Row 11 Fit
-    after = the experiment's numbers to the line (the bench is deterministic).
-  - Row 5 Integer, reported, not a target: at Integer x1 every source line shows on one output line, so every HDMI line is tight and goes before the
-    frame writer; LOAD 3 then needs more of the DDR2 than it has: HDMI 95 -> 0 underruns, A/V late 1 -> 4 of 327 (pause only: 27; (c) brought it to
-    4), the writer's worst line 3,670 -> 8,274 clk and its queue 1 -> 2 of 3, no line lost. On the board this case needs Picture 1280 x 1024 with Scale
-    Integer and a heavy chip load.
+    wait/word 7.61 | HDMI underruns 0 | A/V late 4 of 327 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`, run on the committed file
+    (`8d3303a65`, after the review; the same line as the experiment copy's earlier run, `urgent 675758`). "whole W of R": the 1 or 2 lines short are the
+    last request's, still in flight when the run ends (A/V late 0). Row 11 Fit after = the experiment's numbers to the line (the bench is deterministic).
+  - Row 5 Integer, a trade-off open for Alex (review 2026-12-15: to be decided with him before the push): at Integer x1 every source line shows on
+    one output line, so every HDMI line is tight and goes before the frame writer; LOAD 3 then needs more of the DDR2 than it has: HDMI 95 -> 0
+    underruns, A/V late 1 -> 4 of 327 (pause only: 27; (c) brought it to 4), the writer's worst line 3,670 -> 8,274 clk and its queue 1 -> 2 of 3, no
+    line lost. The progress lines of the committed run show where (`Amiga line 96 ... avg 2081 ... urgent 119111` at 7,619,504 ns, `Amiga line 192 ...
+    avg 3813 ... urgent 541653` at 14,878,517 ns): over those 96 lines the writer's mean line is 5,545 clk (64 us = 4,800) and the video client is
+    urgent in 422,542 of 544,426 ui clk (78 %). The review's alternative, a tight line urgent only while it falls behind one word per 4 clk
+    (`(cur_tight && age[9:2] > h_got)` in place of `cur_tight`, `h_got` = the line's words landed since its start; an experiment copy, not committed), is worse on both other counts: `lost 0, queue max 3 of 3, writer line avg 3224
+    max 9396 ... HDMI underruns 0 | A/V late 11 of 327`, `AVLINES whole 657 of 658 requested, paused by an HDMI line 382, words out of place 0`, `PASS
+    tb_fbload` (the paced line runs longer, so the A/V line stays paused longer, and the writer still waits). On the board this case needs Picture
+    1280 x 1024 with Scale Integer and a heavy chip load.
   - A500 bench (`cores/amiga/sim/fbload/run.sh LOAD 1 285 1`: 1080p50, format 1, no tight line at 2 x): LOAD 3 `RESULT load 3 av 1 lines 285: lost 0,
     queue max 1 of 3, writer line avg 726 max 1566 ui clk (64 us = 4800), wait/word 3.00 | HDMI underruns 0 | A/V late 0 of 270 | ... | words 48600
     (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 540 of 540 requested, paused by an HDMI line 66, words out of place 0`, `PASS tb_fbload`
     (T259 S23 before: 712 / 1,260, 0, 0). LOAD 4 with the pause only: `lost 0, ... writer line avg 1315 max 2188 ... HDMI underruns 0 | A/V late 0 of
-    255`, `AVLINES whole 513 of 514 requested, paused by an HDMI line 146, words out of place 0`, `PASS tb_fbload`; LOAD 4 after: not run (see the
-    report).
+    255`, `AVLINES whole 513 of 514 requested, paused by an HDMI line 146, words out of place 0`, `PASS tb_fbload`; LOAD 4 on the committed file
+    (`8d3303a65`, after the review): `RESULT load 4 av 1 lines 285: lost 0, queue max 1 of 3, writer line avg 1444 max 2396 ui clk (64 us = 4800),
+    wait/word 6.99 | HDMI underruns 0 | A/V late 0 of 255 | ... | words 48600 (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 513 of 514
+    requested, paused by an HDMI line 144, words out of place 0`, `PASS tb_fbload`.
   - Cost (estimate; the pipeline's Vivado run of both cores measures it): yosys `synth_xilinx -family xc7` of `pix_layer` alone, before -> after:
     LUT 1,682 -> 1,726 (+44), FDRE 2,288 -> 2,348 (+60), CARRY4 213 -> 216 (+3), block RAM and DSP unchanged. Expect about +45..70 LUT and +55..60 FF
     a core: the A1200 at 82.08 % LUT (T270 S19: 26,757) goes to about 82.3 %, the A500 (78.63 %) to about 78.8 %. The new paths are one mux input
