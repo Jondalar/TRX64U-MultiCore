@@ -104,6 +104,27 @@ Checks of the app side, run once: `c128_descgen` PASS (15770 checks: the TOML re
 Board rows for Alex (load the `c128.cfw` of the pipeline's package; F5 Audio group; the `CIA model` row is in F5 Settings):
 - S1: play a 6581 tune (a C128 or C64 mode SID player), change `SID model` 6581 to 8580 and back while it plays: the sound changes at once, no reset.
 - S2: on a 6581 tune with a clear filter sweep, choose `SID 1 Filter Curve` 6581 Galway, then 6581 Extreme: the sweep differs. Custom: set `SID 1 6581 Base` / `Offset` and hear a third setting.
-- S3: `SID 2` Stereo with a stereo (two-SID) tune: left and right differ; with a mono tune under `Stereo (mono until used)`: both channels the same; `Stereo (hard)`: SID 1 left only, SID 2 right only (`Stereo` is the 75/25 blend; a mono tune plays on both channels); `Off`: only SID 1.
+- S3: `SID 2` Stereo with a stereo (two-SID) tune: left and right differ; with a mono tune under `Stereo (mono until used)`: both channels the same; `Stereo (hard)`: SID 1 left only, SID 2 right only (`Stereo` is the 75/25 blend; a mono tune plays on both channels); `Off`: a mono tune on both channels, SID 1 left and SID 2 (answering at $D400 too) right - the wrapper's mono (`sid_mono = !sid_dual || ...`, `c64_redip_sid_pot_c128.v:255`; no pan in mono, `:90-106`), so the line "only SID 1" of the first text was wrong.
 - S4: run the Lorenz CIA tests of disk 3 (the `Disk3.d64` set with `CIA model` 6526, `Disk3new.d64` with 8521; Alex's own images): each passes with its model and the other one shows the known difference. Missing in the repository: any CIA test program of ours.
 - S5: set `SID model` 8580, `SID 2` Off and `CIA model` 6526, power cycle (Alex), start the core: the three values are still set (F5) and heard, without a change.
+
+D8 (SID 2's own model, after the first board test): `SID_MODEL` (0xE0E0) b1 is SID 2's model, b0 stays SID 1's; `c128_regs.v` hands it out as `sid_cfg[45]`
+(46 bits now), `c64_core_c128.v` takes it through the same two `ASYNC_REG` flip-flops (`sc1`, `sc`) as the other bits and gives `sc[45]` to `c64_top_c128`'s new
+input `sid2_model`, which reaches `sid_api_c128`'s `sid2_cfg.model` through the C128's wrapper copy (`sid_model` drives SID 1 only now). The shared `c64u`
+and vendor files are not touched. App: the row `reDIP:SID 2 model` (key `SID 2 model`, `6581` / `8580`, default `6581`, live, group audio) right after
+`reDIP:SID 2`, in `desc.toml` and the table of `c128.cc`; both model rows write the whole byte (their own new value, the other row's stored value). TOML A:
+the property `model` has the fields `sid1` (b0) and `sid2` (b1). Evidence (commits a177446e8 gateware, c2016e8bb app):
+
+| Check | Evidence |
+|---|---|
+| row, default, bit, SID 1's bit kept, new session | unit `c128_sid`: the row is there after `SID 2` with label `reDIP:SID 2 model`, live, audio, values 6581 / 8580; default 6581; `SID 2 model` 8580 writes 2 with SID 1 on 6581, `SID model` 8580 then writes 3, `SID 2 model` 6581 writes 1, `SID model` 6581 writes 0; the `.cfg` holds `SID 2 model=8580`, a new session reads it back and `regset_apply` writes 3, and with SID 1 back on 6581 a further session writes 2. `test_c128_sid: 164 checks, 0 failed`, `test c128_sid: PASS`. |
+| register page | `cores/c128/sim/run_regs.sh`: `ok   SID_MODEL b1 sets SID 2's model only` (sid_cfg[45] = 1, sid_cfg[1] = 0 after 0x02), `ok   SID_MODEL 02 read back = 02`, `ok   SID_MODEL 01 read back = 01`, `ok   sid_cfg follows the writes`, `ok   sid_cfg untouched by COLD`, `PASS run_regs`. |
+| the engines | `cores/c128/sim/run_pot.sh` case 10 (the wrapper copy and `sid_api_c128` under Verilator): `PASS case10 SID 2 8580, SID 1 6581: engine models: got 2 expected 2`, `... SID 1 8580, SID 2 6581 ... got 1`, `... both 8580 ... got 3`, `... both 6581 ... got 0`, `PASS run_pot`. |
+| ports and widths | yosys `read_verilog -sv` (the core's defines) of `layer2_c128.v`, `c128_regs.v`, `c64_core_c128.v`, `c64_top_c128.v`, `c64_redip_sid_pot_c128.v`, `hierarchy -top layer2_c128`: rc 0, no error, no resized port. |
+| TOML A | `tools/rtl_check.py check` with the arguments of `tests/rtl_check/test_rtl_check.py`: `rtl_check: 21 block(s), 114 properties agree` (unchanged: b1 is a field of the existing property, so the test's expectation stays); `tools/toml_a_gen.py check c128`: `toml_a_gen: c128: PASS`; `tools/toml_a_list.py check c128`: `PASS (225 TOML A bytes, 316 decoded bytes)`. |
+| the other units | `c128`, `c128pic`, `c128_desc` (237 checks), `c128_descgen` (`descgen: 15830 checks, 0 failed`), `c128_report`, `c128_hotkeys`, `c128_ledcores`, `c128_joyswap`, `c128_usbmouse`, `c128_keywalk`, `c128_uicover` (76 checks), `c128_mounts`, `c128_romreq`: each `PASS`; goldens `menu_c128.txt`, `ids_c128.txt`, `keywalk_c128.txt` regenerated with `UPDATE_GOLDEN=1` (the one new row). `tools/check_d24.py` rc 0. |
+| route and timing | pending: pipeline build (the c128 bitstream job after the coordinator's push: WNS, LUT against 26843). |
+| board | pending: board (Alex), the row below. |
+
+- D8 board row: play a 6581 tune with `SID 2` `Stereo (hard)` and a two-SID tune (or a mono tune under `Off`, where SID 2 plays the same registers on the right channel): set
+  `reDIP:SID 2 model` to 8580 while `reDIP:SID model` stays 6581: the right channel (SID 2) changes at once, the left (SID 1) does not; then the other way round.
