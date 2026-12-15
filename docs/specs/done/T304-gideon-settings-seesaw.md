@@ -1,7 +1,7 @@
 # T304 — Each Gideon firmware keeps its own settings, although they all share the one flash store
 
-**Status:** BUILT on `t304-gideon-settings` (2026-12-13): S1-S6 host units, the S4 menu simulator pictures and the UX review (PASS); review fixes and D4
-(2026-12-13, 5.4); second review fixes (2026-12-13, 5.5); S1, S2 and S4 passed on the board 2026-12-14; open: the UX re-review of the `.ue2` overlay picture and the `CS_SAY` line (5.5 item 7).
+**Status:** DONE (2026-12-15, released in 0.3.3): S1-S6 proven (5.3), the UX re-review PASS with its wording (5.5 item 8). History: BUILT on `t304-gideon-settings` (2026-12-13): S1-S6 host units, the S4 menu simulator pictures and the UX review (PASS); review fixes and D4
+(2026-12-13, 5.4); second review fixes (2026-12-13, 5.5); S1, S2 and S4 passed on the board 2026-12-14; the UX re-review of the `.ue2` overlay picture and the wait line 2026-12-14 (5.5 item 8).
 Proposed 2026-12-13 (Alex, sprint refinement 0.3.3), design decided (D1-D4).
 **Repo:** TRX64U-MultiCore — the host application (`host/app/lib/`: the legacy start of a stock `.cor`, `legacy.cc`; the flash access), the host menu (the
 boot menu's config overlay).
