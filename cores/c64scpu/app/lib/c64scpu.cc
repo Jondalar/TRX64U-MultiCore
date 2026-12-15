@@ -9,6 +9,7 @@
 #include "ctx.h"
 #include "boot.h"
 #include "c64scpu_regs.h"
+#include "c64scpu_sid_ranges.h"
 #include "c64scpu_prg.h"
 #include "cbm1541.h"
 #include "d1541_drive.h"
@@ -65,13 +66,40 @@ static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" 
 // C64_VIDEOFORMAT per mode, as in the C128 descriptor: the host's mode controller (host/mode_ctl.v) is the same file.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[6 + CBM1541_NSETTINGS] = {
+// T308 (D4, D5, D7): the reDIP block's rows with trx64u's names and values (TRX64-Ultimate software/trx64u/base/menu.toml: the list `filters` without 8580; resid8_filter.h: the pairs). The curve acts on a 6581 only.
+// SID model, SID 2 and CIA model are bits of the register sid.cfg: their operations write the whole byte (the row's own new value, the other two rows' stored values; a reg_bind is not
+// possible here, the register is in page E and a bind reaches page 0 only, desc_check.cc REG_LIMIT); the curve rows are operations of their own (two 16 bit writes).
+#define KEY_SID_MODEL "SID model"
+#define KEY_SID2      "SID 2"
+#define KEY_CIA       "CIA model"
+static const char *const sid_model_names[] = { "6581", "8580" };
+static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)" };
+static const uint8_t sid2_bits[4]          = { 0x0, 0x3, 0x7, 0x1 };       // D5: dual b0, pan b1, auto mono b2 = 0/-/-, 1/1/0, 1/1/1, 1/0/0 (at shift 2 of sid.cfg)
+static const char *const cia_names[]       = { "6526", "8521" };
+static const char *const filter_names[]    = { "Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom" };
+#define FILTER_CUSTOM 6
+static const int16_t filter_base[FILTER_CUSTOM]   = { 245, 245, 280, 250, 260, 200 };
+static const int16_t filter_offset[FILTER_CUSTOM] = { -780, -780, -405, 0, 400, 760 };
+#define SID_BASE_DEF   245                 // the rows' default: the register's reset value (Chip model)
+#define SID_OFFSET_DEF (-780)
+#define SID_OFFSET_MIN (-1024)
+#define SID_FILTER_ROWS(n) \
+    { "SID " #n " Filter Curve", filter_names, 7, 0, WHEN_LIVE, "c64scpu.set_curve" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " filter curve" }, \
+    { "SID " #n " 6581 Base", sid_base_names, 512, SID_BASE_DEF, WHEN_LIVE, "c64scpu.set_base" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " 6581 base" }, \
+    { "SID " #n " 6581 Offset", sid_offset_names, 2048, SID_OFFSET_DEF - SID_OFFSET_MIN, WHEN_LIVE, "c64scpu.set_offset" #n, 0, SID_OFFSET_MIN, "audio", 0, 0, "reDIP:SID " #n " 6581 offset" },
+
+static const Setting settings[15 + CBM1541_NSETTINGS] = {
     { KEY_SPEED, speed_names, 2, 0, WHEN_LIVE, "c64scpu.set_speed", 0 },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_LIVE, "c64scpu.set_jiffy", 0 },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c64scpu.set_joy", 0, 0, "input" },
     { "USB Mouse", mouse_names, 3, 0, WHEN_LIVE, "mouse.mode", 0, 0, "input", 0, 0, "USB mouse as" },
     { "Mouse Sensitivity", mouse_sens_names, 16, 0, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c64scpu.set_sysmode", 0 },
+    { KEY_SID_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c64scpu.set_sid_model", 0, 0, "audio", 0, 0, "reDIP:SID model" },
+    { KEY_SID2, sid2_names, 4, 2, WHEN_LIVE, "c64scpu.set_sid2", 0, 0, "audio", 0, 0, "reDIP:SID 2" },
+    SID_FILTER_ROWS(1)
+    SID_FILTER_ROWS(2)
+    { KEY_CIA, cia_names, 2, 1, WHEN_LIVE, "c64scpu.set_cia", 0 },
     CBM1541_SETTINGS,
 };
 
@@ -104,6 +132,48 @@ static int op_set_joy(CoreCtx *c, const OpArgs &a, OpOut &)
     c->io->wr(SCPU_JOY, (uint8_t)(a.i(0) ? 1 : 0));
     return OPE_OK;
 }
+
+// The filter curve of SID n (1 or 2): the base and offset of the choice (a preset's pair, or the two rows' values under 6581 Custom) go to the register as two 16 bit values.
+// A row's operation gets its own new value; the others are read from the settings (their stored value; the default while a store is missing).
+static int sid_row(CoreCtx *c, const char *key, int def)
+{
+    int i = c->settings ? c->settings->find(key) : -1;
+    return i < 0 ? def : c->settings->value(i);
+}
+static void sid_curve(CoreCtx *c, int n, int curve, int base, int off)
+{
+    if (curve < 0 || curve > FILTER_CUSTOM) curve = 0;
+    if (curve < FILTER_CUSTOM) {
+        base = filter_base[curve];
+        off = filter_offset[curve];
+    }
+    uint32_t rb = n == 1 ? SCPU_SID_F1_BASE : SCPU_SID_F2_BASE, ro = n == 1 ? SCPU_SID_F1_OFFSET : SCPU_SID_F2_OFFSET;
+    c->io->wr(rb, (uint8_t)(base & 0xFF));
+    c->io->wr(rb + 1, (uint8_t)((base >> 8) & 0x01));
+    c->io->wr(ro, (uint8_t)(off & 0xFF));
+    c->io->wr(ro + 1, (uint8_t)((off >> 8) & 0x07));
+}
+static int sid_cfg_write(CoreCtx *c, int model, int sid2, int cia)
+{
+    c->io->wr(SCPU_SID_CFG, (uint8_t)((cia ? 1 : 0) | (model ? 2 : 0) | (sid2_bits[sid2 & 3] << 2)));
+    return OPE_OK;
+}
+static int sid_rows_curve(CoreCtx *c, int n) { return sid_row(c, n == 1 ? "SID 1 Filter Curve" : "SID 2 Filter Curve", 0); }
+static int sid_rows_base(CoreCtx *c, int n)  { return sid_row(c, n == 1 ? "SID 1 6581 Base" : "SID 2 6581 Base", SID_BASE_DEF); }
+static int sid_rows_off(CoreCtx *c, int n)   { return sid_row(c, n == 1 ? "SID 1 6581 Offset" : "SID 2 6581 Offset", SID_OFFSET_DEF - SID_OFFSET_MIN) + SID_OFFSET_MIN; }
+static int op_set_curve1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, a.i(0), sid_rows_base(c, 1), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_curve2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, a.i(0), sid_rows_base(c, 2), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_base1(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 1, sid_rows_curve(c, 1), a.i(0), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_base2(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 2, sid_rows_curve(c, 2), a.i(0), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_offset1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, sid_rows_curve(c, 1), sid_rows_base(c, 1), a.i(0)); return OPE_OK; }
+static int op_set_offset2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, sid_rows_curve(c, 2), sid_rows_base(c, 2), a.i(0)); return OPE_OK; }
+static int op_set_sid_model(CoreCtx *c, const OpArgs &a, OpOut &) { return sid_cfg_write(c, a.i(0), sid_row(c, KEY_SID2, 2), sid_row(c, KEY_CIA, 1)); }
+static int op_set_sid2(CoreCtx *c, const OpArgs &a, OpOut &)      { return sid_cfg_write(c, sid_row(c, KEY_SID_MODEL, 0), a.i(0), sid_row(c, KEY_CIA, 1)); }
+static int op_set_cia(CoreCtx *c, const OpArgs &a, OpOut &)       { return sid_cfg_write(c, sid_row(c, KEY_SID_MODEL, 0), sid_row(c, KEY_SID2, 2), a.i(0)); }
+static const ArgSpec sid2_arg[]    = { ARG_INT("value", 0, 3) };
+static const ArgSpec curve_arg[]   = { ARG_INT("value", 0, 6) };
+static const ArgSpec base_arg[]    = { ARG_INT("value", 0, 511) };
+static const ArgSpec offset_arg[]  = { ARG_INT("value", -1024, 1023) };
 
 static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
@@ -451,6 +521,15 @@ static void c64scpu_register(OpRegistry &r)
     r.add_op("c64scpu.set_speed", bit_arg, 1, op_set_speed);
     r.add_op("c64scpu.set_jiffy", bit_arg, 1, op_set_jiffy);
     r.add_op("c64scpu.set_joy", bit_arg, 1, op_set_joy);
+    r.add_op("c64scpu.set_sid_model", bit_arg, 1, op_set_sid_model);
+    r.add_op("c64scpu.set_sid2", sid2_arg, 1, op_set_sid2);
+    r.add_op("c64scpu.set_cia", bit_arg, 1, op_set_cia);
+    r.add_op("c64scpu.set_curve1", curve_arg, 1, op_set_curve1);
+    r.add_op("c64scpu.set_curve2", curve_arg, 1, op_set_curve2);
+    r.add_op("c64scpu.set_base1", base_arg, 1, op_set_base1);
+    r.add_op("c64scpu.set_base2", base_arg, 1, op_set_base2);
+    r.add_op("c64scpu.set_offset1", offset_arg, 1, op_set_offset1);
+    r.add_op("c64scpu.set_offset2", offset_arg, 1, op_set_offset2);
     r.add_op("c64scpu.set_sysmode", sysmode_arg, 1, op_set_sysmode);
     r.add_op("c64scpu.service", 0, 0, op_service);
     r.add_op("c64scpu.type_script", text_arg, 1, op_type);
@@ -480,7 +559,7 @@ const CoreDesc c64scpu_desc = {
     "C64SCPU Settings",
     1,
     roms, 8,
-    settings, 6 + CBM1541_NSETTINGS,
+    settings, 15 + CBM1541_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
     filetypes, 6,
     media, 1,

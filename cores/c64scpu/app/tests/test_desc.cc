@@ -374,8 +374,8 @@ int main(int, char **argv)
     // golden menu lists
     golden(&c64scpu_desc, "c64scpu");
 
-    // the whitelist as a property: every entry is one of the descriptor's own or a fixed one; nothing of the C64 machine anywhere
-    static const char *const forbidden[] = { "Drive A", "SID", "REU", "Monitor", "Printer", "Modem", "LED", "Power", "Stream",
+    // the whitelist as a property: every entry is one of the descriptor's own or a fixed one; nothing of the C64 machine anywhere (the word SID is not in the list: since T308 the core has the reDIP:SID rows)
+    static const char *const forbidden[] = { "Drive A", "REU", "Monitor", "Printer", "Modem", "LED", "Power", "Stream",
                                              "Assembly", ".u2a", "Flash Config", "Save to Flash", "Interface Type", "Tape", "Turbo", 0 };
     for (const CoreDesc *const *p0 = core_table; *p0; p0++) {
         const CoreDesc *d1 = *p0;

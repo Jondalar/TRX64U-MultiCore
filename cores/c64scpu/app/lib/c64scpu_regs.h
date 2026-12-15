@@ -41,6 +41,13 @@
 #define SCPU_SW_JIFFY    0x02
 #define SCPU_SW_RESET    0x01
 
+// T308: the SID and CIA settings (page E, block sid): live, a cold start leaves them. 16 bit values are two writes, low byte first
+#define SCPU_SID_CFG       SCPU_OFS(DRV_sid_cfg_ADDR)                 // b0 cia (1: 8521, 0: 6526), b1 model (1: 8580), b2 dual, b3 pan, b4 auto mono (reset 0x1D)
+#define SCPU_SID_F1_BASE   SCPU_OFS(DRV_sid_f1_base_ADDR)             // 9 bit, SID 1's 6581 filter curve (reset 245)
+#define SCPU_SID_F1_OFFSET SCPU_OFS(DRV_sid_f1_offset_ADDR)           // 11 bit two's complement (reset -780)
+#define SCPU_SID_F2_BASE   SCPU_OFS(DRV_sid_f2_base_ADDR)
+#define SCPU_SID_F2_OFFSET SCPU_OFS(DRV_sid_f2_offset_ADDR)
+
 #include "c64scpu_map.h"
 
 #endif

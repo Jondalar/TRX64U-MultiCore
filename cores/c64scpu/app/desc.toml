@@ -167,6 +167,87 @@ key = "System Mode"
 values = ["PAL", "NTSC", "PAL-60", "NTSC-50"]
 apply = "c64scpu.set_sysmode"
 
+# T308 (D2, D4, D5): the reDIP block's SID and CIA rows, the order and the names of the table in c64scpu.cc (trx64u's audio menu); every row acts at once. The filter curve acts on a 6581 only;
+# base and offset are the two values of "6581 Custom" (the presets' pairs are in c64scpu.cc).
+[[core_setting]]
+key = "SID model"
+label = "reDIP:SID model"
+group = "audio"
+values = ["6581", "8580"]
+default = 0
+when = "live"
+apply = "c64scpu.set_sid_model"
+
+[[core_setting]]
+key = "SID 2"
+label = "reDIP:SID 2"
+group = "audio"
+values = ["Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)"]
+default = 2
+when = "live"
+apply = "c64scpu.set_sid2"
+
+[[core_setting]]
+key = "SID 1 Filter Curve"
+label = "reDIP:SID 1 filter curve"
+group = "audio"
+values = ["Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom"]
+default = 0
+when = "live"
+apply = "c64scpu.set_curve1"
+
+[[core_setting]]
+key = "SID 1 6581 Base"
+label = "reDIP:SID 1 6581 base"
+group = "audio"
+range = [0, 511]
+default = 245
+when = "live"
+apply = "c64scpu.set_base1"
+
+[[core_setting]]
+key = "SID 1 6581 Offset"
+label = "reDIP:SID 1 6581 offset"
+group = "audio"
+range = [-1024, 1023]
+default = -780
+when = "live"
+apply = "c64scpu.set_offset1"
+
+[[core_setting]]
+key = "SID 2 Filter Curve"
+label = "reDIP:SID 2 filter curve"
+group = "audio"
+values = ["Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom"]
+default = 0
+when = "live"
+apply = "c64scpu.set_curve2"
+
+[[core_setting]]
+key = "SID 2 6581 Base"
+label = "reDIP:SID 2 6581 base"
+group = "audio"
+range = [0, 511]
+default = 245
+when = "live"
+apply = "c64scpu.set_base2"
+
+[[core_setting]]
+key = "SID 2 6581 Offset"
+label = "reDIP:SID 2 6581 offset"
+group = "audio"
+range = [-1024, 1023]
+default = -780
+when = "live"
+apply = "c64scpu.set_offset2"
+
+[[core_setting]]
+key = "CIA model"
+values = ["6526", "8521"]
+default = 1
+when = "live"
+apply = "c64scpu.set_cia"
+
 # drive A (cbm1541_desc.h CBM1541_SETTINGS): the names and the defaults are Gideon's (c1541.cc:46-62): drive on, bus ID 8, no extra RAM, 100 ms swap delay
 [[core_setting]]
 key = "Drive"
