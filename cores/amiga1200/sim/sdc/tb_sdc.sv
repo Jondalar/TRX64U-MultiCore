@@ -4,6 +4,9 @@
 // The A1200's own copy of cores/amiga/sim/tb_sdc.sv (T317 P1, #232): the hard disk mailbox runs through the A1200's real amiga_regs (cpu_clk) and the
 // application is a model of coreapp/src/sectors.cc serve_one (status, LBA, staging sector, DONE = status & done_tag_mask of cores/amiga1200/app/desc.toml).
 // T317 H2: a reset that gives up a hard disk request while the application still serves it; the late DONE must not answer the next request (cases H2 a-c).
+// T317 P1 (#232) measurement core: the IDE trace (amiga_trc) on register page 2 beside amiga_regs; the application model drains its ring and sends
+// its events through page 2 as the app lib does; a Gayle bus model (the CPU's task file writes, status polls, data words); cases t1-t3 at the end;
+// the drained records go to trc_bytes.trc / trc_sect.trc (the app's .trc layout) for cores/amiga1200/tools/a1200trc.py.
 `timescale 1ns/1ps
 module tb_sdc;
     // T102 D1: the size register in bytes (HDFSECT 0, the Amiga core) or in sectors (1, the A1200 core); what the machine must be told
@@ -75,7 +78,8 @@ module tb_sdc;
 
     // the application's side of the mailbox: the A1200's register block on cpu_clk
     reg cw_we = 0, cw_re = 0; reg [16:0] cw_addr = 0; reg [7:0] cw_wdata = 0; wire [7:0] cw_rdata;
-    amiga_regs #(.HDF_SECT(HDFSECT)) regs (.clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(), .irq(),
+    wire [7:0] regs_rdata, trc_rdata; wire trc_sel;
+    amiga_regs #(.HDF_SECT(HDFSECT)) regs (.clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(regs_rdata), .ack(), .irq(),
         .build(32'd0), .ddr_cal(64'd0), .px_we(), .px_re(), .px_rdata(8'd0), .ev_vsync(1'b0), .ev_flip(1'b0), .rtc_loaded(1'b0), .rk_room(1'b1),
         .mb_done_tgl(r_mbdone),
         .mb_done_tag(r_mbtag),
@@ -83,12 +87,79 @@ module tb_sdc;
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba),
         .mb_req_tag(mb_tag),
         .dlog_empty(1'b1), .dlog_head(10'd0), .dlog_ovf(1'b0), .diw(40'd0), .fbwin(), .dlog_pop(), .wb_idx());
-    task cw_wr(input [11:0] off, input [7:0] d);
-        begin @(posedge cpu_clk); cw_we <= 1'b1; cw_addr <= {5'd0, off}; cw_wdata <= d; @(posedge cpu_clk); cw_we <= 1'b0; @(posedge cpu_clk); @(posedge cpu_clk); end
+
+    // ---- T317 P1 (#232): the IDE trace, wired as amiga_core.v wires it under A1200_TRACE: the mailbox from amiga_sdc and amiga_regs (the DONE
+    // after mbd_s), the announcements, the machine vector from bench registers (flush is the keyboard reset, ce_hold the CTRL hold), the Gayle
+    // bus of the CPU model (g_acc), a vertical sync every 21 us, an opcode fetch address that moves, the engine's HD0 present once announced.
+    // TICK_100MS: 1 ms here; CPU_MHZ: cpu_clk is 94.3 MHz here.
+    reg gb_rst = 0, gb_irq = 0, gb_gay = 0, gb_ide = 0, gb_rd = 0, gb_wr = 0; reg [14:0] gb_ad = 0; reg [15:0] gb_d = 0;
+    reg m_voff = 0, m_req = 0, m_cpurst = 0, m_pause = 0, m_paused = 0;
+    reg vs = 1'b1;
+    always begin #20000 vs = 1'b0; #1000 vs = 1'b1; end
+    reg [6:0] eng_s = 7'd0;
+    always @(posedge sys_clk) if (mounted[4] === 1'b1) eng_s[2:1] <= 2'd3;
+    reg [31:0] pc_s = 32'h00F80000;
+    always @(posedge sys_clk) pc_s <= pc_s + 32'd2;
+    amiga_trc #(.CPU_MHZ(94), .TICK_100MS(31528)) trc (
+        .sys_clk(sys_clk), .ce28(ce28), .g({gb_rst, gb_irq, gb_gay, gb_ide, gb_rd, gb_wr, gb_ad, gb_d}),
+        .mb_tgl(mb_tgl), .mb_we(mb_we), .mb_drv(mb_drv), .mb_lba(mb_lba), .mb_tag(mb_tag), .mbd_tgl(mbd_s[2]), .mbd_tag(r_mbtag),
+        .mnt(mounted[6:4]), .mnt_size(img_size),
+        .mach({m_voff, gb_rst, sys_rst, ce_hold, m_req, flush, m_cpurst, m_pause, m_paused}),
+        .eng(eng_s), .vs(vs), .cpu({1'b1, 2'b00, pc_s}),
+        .cpu_clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(trc_rdata), .sel(trc_sel));
+    assign cw_rdata = trc_sel ? trc_rdata : regs_rdata;      // amiga_core.v: page 2 reads come from the trace
+
+    task cw_wr(input [16:0] a, input [7:0] d);
+        begin @(posedge cpu_clk); cw_we <= 1'b1; cw_addr <= a; cw_wdata <= d; @(posedge cpu_clk); cw_we <= 1'b0; @(posedge cpu_clk); @(posedge cpu_clk); end
     endtask
-    task cw_rd(input [11:0] off, output [7:0] d);
-        begin @(posedge cpu_clk); cw_re <= 1'b1; cw_addr <= {5'd0, off}; @(posedge cpu_clk); cw_re <= 1'b0; @(posedge cpu_clk); @(posedge cpu_clk); d = cw_rdata; end
+    task cw_rd(input [16:0] a, output [7:0] d);
+        begin @(posedge cpu_clk); cw_re <= 1'b1; cw_addr <= a; @(posedge cpu_clk); cw_re <= 1'b0; @(posedge cpu_clk); @(posedge cpu_clk); d = cw_rdata; end
     endtask
+
+    // the application's side of the trace, as the app lib does it: the ring drained through page 2 (2010-2018; byte 0 = 0: empty; the read of
+    // 2018 takes the record), its events (EV_ARG 2030-2033, EV_CODE 2034), the microsecond counter (2020 latches)
+    reg [71:0] trc_rec [0:8191]; integer trc_n = 0; reg trc_on = 0;
+    task trc_drain;
+        reg [7:0] b; reg [71:0] r; integer k; reg more;
+        begin
+            more = trc_on;
+            while (more) begin
+                cw_rd(17'h2010, b);
+                if (b == 8'd0) more = 1'b0;
+                else begin
+                    r = {b, 64'd0};
+                    for (k = 1; k < 9; k = k + 1) begin cw_rd(17'h2010 + k, b); r[71 - 8 * k -: 8] = b; end
+                    if (trc_n < 8192) trc_rec[trc_n] = r;
+                    trc_n = trc_n + 1;
+                end
+            end
+        end
+    endtask
+    task trc_ev(input [4:0] code, input [31:0] arg);
+        begin
+            if (trc_on) begin
+                cw_wr(17'h2030, arg[7:0]); cw_wr(17'h2031, arg[15:8]); cw_wr(17'h2032, arg[23:16]); cw_wr(17'h2033, arg[31:24]);
+                cw_wr(17'h2034, {3'd0, code});
+            end
+        end
+    endtask
+    task trc_us(output [31:0] t);
+        reg [7:0] b0, b1, b2, b3;
+        begin cw_rd(17'h2020, b0); cw_rd(17'h2021, b1); cw_rd(17'h2022, b2); cw_rd(17'h2023, b3); t = {b3, b2, b1, b0}; end
+    endtask
+    // the app's event codes (cores/amiga1200/tools/a1200trc.py APP_CODES)
+    localparam [4:0] EV_SVC = 5'd1, EV_LBA = 5'd2, EV_STG_BE = 5'd3, EV_STG_LE = 5'd4, EV_DONE = 5'd5, EV_LINKMAP = 5'd9;
+    // the trace's data checksum: rotl1 over 23 bits plus the word, from 0, over the sector's 256 words (word = byte 2i high, 2i+1 low, or swapped)
+    function [22:0] ck_words(input integer swap, input integer u, input [31:0] l);
+        integer k; reg [15:0] w;
+        begin
+            ck_words = 23'd0;
+            for (k = 0; k < 256; k = k + 1) begin
+                w = swap ? {hd_pat(u, l, 2 * k + 1), hd_pat(u, l, 2 * k)} : {hd_pat(u, l, 2 * k), hd_pat(u, l, 2 * k + 1)};
+                ck_words = {ck_words[21:0], ck_words[22]} + {7'd0, w};
+            end
+        end
+    endfunction
 
     // byte access to the DDR2 window (offsets in bytes; the model index is the burst number, window = 16 MB)
     function [7:0] mem8(input [23:0] off);
@@ -120,20 +191,36 @@ module tb_sdc;
     task app_take(output [7:0] st, output [31:0] lba);
         reg [7:0] b; integer k;
         begin
+            trc_drain;                                          // T317 P1: the poll drains the trace ring first
             cw_rd(12'h1A0, st);
             lba = 32'd0;
             for (k = 3; k >= 0; k = k - 1) begin cw_rd(12'h1A4 + k, b); lba = (lba << 8) | b; end
+            if (st[0]) begin trc_ev(EV_SVC, {24'd0, st}); trc_ev(EV_LBA, lba); end
         end
     endtask
+    // T317 P1 H1: the first read of a drive that is not the next sector of the read before it builds that drive's link map (the app's FastSeek
+    // wrapper reports the build with its duration); LM_NS is how long the build takes here
+    parameter integer LM_NS = 60000;
+    reg [2:0] lm_built = 0; reg rd_prev_v = 0; reg [1:0] rd_prev_u = 0; reg [31:0] rd_prev_l = 0;
     task app_answer(input [7:0] st, input [31:0] lba);
-        integer k;
+        integer k; reg [31:0] t0, t1;
         begin
             if (st[1]) begin
                 for (k = 0; k < 512; k = k + 1) wdisk[k] = mem8(24'hC80000 + k);
                 w_unit = st[3:2]; w_lba = lba; nwrites = nwrites + 1;
-            end else
+            end else begin
+                if (rd_prev_v && !lm_built[st[3:2]] && !(st[3:2] == rd_prev_u && lba == rd_prev_l + 1)) begin
+                    trc_us(t0); #(LM_NS); trc_us(t1);
+                    lm_built[st[3:2]] = 1'b1;
+                    trc_ev(EV_LINKMAP, t1 - t0);
+                end
+                rd_prev_v = 1'b1; rd_prev_u = st[3:2]; rd_prev_l = lba;
                 for (k = 0; k < 512; k = k + 1) poke8(24'hC80000 + k, hd_pat(st[3:2], lba, k));
+                trc_ev(EV_STG_BE, {9'd0, ck_words(0, st[3:2], lba)});
+                trc_ev(EV_STG_LE, {9'd0, ck_words(1, st[3:2], lba)});
+            end
             cw_wr(12'h1A8, st & DONE_MASK);
+            trc_ev(EV_DONE, {lba[23:0], st & DONE_MASK});
         end
     endtask
     // sec_service: serve while a request is pending
@@ -189,6 +276,60 @@ module tb_sdc;
             repeat (4) @(posedge sys_clk);
         end
     endtask
+    // ---- T317 P1: the CPU's side of Gayle (minimig.v trc_g): an access holds select, strobe, address and data for 4 ce28 clocks, then 2 idle.
+    // gay = 1: $DExxxx (sel_gayle), 0: $DAxxxx (sel_ide); task file register n at $DA0000 + 4n (gayle.v: addr[4:2], channel addr[12])
+    task ce_tick;
+        begin @(posedge sys_clk); while (ce28 !== 1'b1) @(posedge sys_clk); end
+    endtask
+    task g_acc(input rd, input gay, input [15:0] a, input [15:0] d);
+        begin
+            ce_tick;
+            gb_gay <= gay; gb_ide <= ~gay; gb_rd <= rd; gb_wr <= ~rd; gb_ad <= a[15:1]; gb_d <= d;
+            repeat (4) ce_tick;
+            gb_gay <= 1'b0; gb_ide <= 1'b0; gb_rd <= 1'b0; gb_wr <= 1'b0;
+            repeat (2) ce_tick;
+        end
+    endtask
+    // READ SECTORS of one sector: count, LBA in sector / cylinder / head, command $20
+    task cpu_cmd_read(input [31:0] l);
+        begin
+            g_acc(0, 0, 16'h0008, 16'h0001);
+            g_acc(0, 0, 16'h000C, {8'd0, l[7:0]});
+            g_acc(0, 0, 16'h0010, {8'd0, l[15:8]});
+            g_acc(0, 0, 16'h0014, {8'd0, l[23:16]});
+            g_acc(0, 0, 16'h0018, {12'h00E, l[27:24]});
+            g_acc(0, 0, 16'h001C, 16'h0020);
+        end
+    endtask
+    // status polls (BSY) until the Minimig has the sector; then the interrupt, Gayle's interrupt register, the status that clears it, the
+    // 256 data register words of the sector as the Minimig got it (byte 2i high), the final status
+    task cpu_poll_until_done;
+        begin #500; while (!seen_done) g_acc(1, 0, 16'h001C, 16'h0080); end
+    endtask
+    task cpu_take_data;
+        integer k;
+        begin
+            gb_irq <= 1'b1;
+            g_acc(1, 0, 16'h9000, 16'h0080);
+            g_acc(1, 0, 16'h001C, 16'h0058);
+            gb_irq <= 1'b0;
+            for (k = 0; k < 256; k = k + 1) g_acc(1, 0, 16'h0000, {got[2 * k], got[2 * k + 1]});
+            g_acc(1, 0, 16'h001C, 16'h0050);
+        end
+    endtask
+    // one sector read as the Amiga does it, the application serving it
+    task cpu_read(input [31:0] l);
+        begin
+            cpu_cmd_read(l);
+            fork
+                do_read(4, l);
+                cpu_poll_until_done;
+                app_until_done;
+            join
+            cpu_take_data;
+        end
+    endtask
+
     // a hard disk request that a reset gives up: posted, the application has read its status (it serves it), then the machine resets
     task given_up_read(input integer idx, input integer sec, output [7:0] st, output [31:0] lba);
         begin
@@ -222,8 +363,67 @@ module tb_sdc;
     always @(posedge sys_clk) begin mounted_d <= mounted; if (mounted[1] && !mounted_d[1]) nev1 <= nev1 + 1; if (mounted[4] && !mounted_d[4]) nev4 <= nev4 + 1; end
     always @(posedge sys_clk) if (dirty_wr) begin ndirty <= ndirty + 1; dv <= dirty_val; end
 
+    // ---- T317 P1: what the bench checks in the drained records
+    function integer trc_find(input integer from, input integer upto, input [5:0] ty);   // the first record of type ty in [from, upto), -1: none
+        integer k;
+        begin trc_find = -1; for (k = upto - 1; k >= from; k = k - 1) if (trc_rec[k][71:66] == ty) trc_find = k; end
+    endfunction
+    function [33:0] trc_pl(input integer k); begin trc_pl = trc_rec[k][33:0]; end endfunction
+    // the first POST of a read of lba l in [from, upto)
+    function integer trc_post(input integer from, input integer upto, input [31:0] l);
+        integer k;
+        begin
+            trc_post = -1;
+            for (k = upto - 1; k >= from; k = k - 1) if (trc_rec[k][71:66] == 6'd5 && trc_rec[k][29:0] == {1'b0, 2'd0, l[26:0]}) trc_post = k;
+        end
+    endfunction
+    // the first DONE with tag t in [from, upto)
+    function integer trc_done(input integer from, input integer upto, input [3:0] t);
+        integer k;
+        begin trc_done = -1; for (k = upto - 1; k >= from; k = k - 1) if (trc_rec[k][71:66] == 6'd6 && trc_rec[k][33:30] == t) trc_done = k; end
+    endfunction
+    // the first record of type ty with payload bits [33:0] & m == v in [from, upto)
+    function integer trc_match(input integer from, input integer upto, input [5:0] ty, input [33:0] m, input [33:0] v);
+        integer k;
+        begin trc_match = -1; for (k = upto - 1; k >= from; k = k - 1) if (trc_rec[k][71:66] == ty && (trc_rec[k][33:0] & m) == v) trc_match = k; end
+    endfunction
+    task put32(input integer fd, input [31:0] v);
+        begin $fwrite(fd, "%c%c%c%c", v[7:0], v[15:8], v[23:16], v[31:24]); end
+    endtask
+    // the dump: the app's .trc layout (header 32 bytes: "A12TRC" 1 0, header size, records, reason (0 = bench), microseconds now, flags
+    // (b0 records were lost), records of the kept first part; then 16 bytes per record: the 9 bytes as read from 2010-2018, 3 zero bytes,
+    // the record's sequence number; then text)
+    task trc_dump;
+        integer fd, k, j; reg [31:0] now; reg [7:0] s; reg [71:0] r;
+        begin
+            trc_us(now); cw_rd(17'h2004, s);
+            if (HDFSECT) fd = $fopen("trc_sect.trc", "wb"); else fd = $fopen("trc_bytes.trc", "wb");
+            $fwrite(fd, "A12TRC%c%c", 8'd1, 8'd0);
+            put32(fd, 32); put32(fd, trc_n); put32(fd, 0); put32(fd, now); put32(fd, {31'd0, s[1]}); put32(fd, trc_n);
+            for (k = 0; k < trc_n && k < 8192; k = k + 1) begin
+                r = trc_rec[k];
+                for (j = 0; j < 9; j = j + 1) $fwrite(fd, "%c", r[71 - 8 * j -: 8]);
+                $fwrite(fd, "%c%c%c", 8'd0, 8'd0, 8'd0);
+                put32(fd, k);
+            end
+            $fwrite(fd, "tb_sdc HDFSECT=%0d: the bench's records\n", HDFSECT);
+            $fclose(fd);
+        end
+    endtask
+    integer t_a, t_b, t_p, t_q, t_d, t_e, t_m;
+
     initial begin
         #20000;
+        // T317 P1: the application checks the trace's ID on page 2; then (H3) the CPU probes Gayle before any hard disk is announced: the Gayle
+        // ID register, the status of a channel without a drive
+        begin : trc_id
+            reg [7:0] b0, b1, b2, b3;
+            cw_rd(17'h2000, b0); cw_rd(17'h2001, b1); cw_rd(17'h2002, b2); cw_rd(17'h2003, b3);
+            check({b0, b1, b2, b3} == "T232", "trace: page 2 answers T232");
+            trc_on = 1'b1;
+        end
+        g_acc(1, 1, 16'h1000, 16'h0080);
+        g_acc(1, 0, 16'h001C, 16'h00FF);
         begin : fill_all
             integer d, s, k;
             for (d = 0; d < 4; d = d + 1) for (s = 0; s < 40; s = s + 1) for (k = 0; k < 512; k = k + 1)
@@ -401,6 +601,96 @@ module tb_sdc;
         check(bad == 0, "H2 c: the image gets the machine's data for lba 61, not the read data of lba 60");
         cw_rd(12'h1A0, st);
         check(!st[0], "H2 c: nothing is left pending");
+
+        // ---- T317 P1 (#232): the IDE trace
+        // (t1) the Amiga reads HD0 lba 100 through Gayle (task file, status polls, interrupt, 256 data words); the application serves it.
+        // The machine's records and the application's events come in one order: POST, the app's LBA and staged checksum, DONE (tag of the
+        // POST), the interrupt, the data words' checksum = the staged one
+        trc_drain; t_a = trc_n;
+        cpu_read(100);
+        #20000; trc_drain; t_b = trc_n;
+        bad = 0; for (i = 0; i < 512; i = i + 1) if (got[i] !== hd_pat(0, 100, i)) bad = bad + 1;
+        check(ngot == 512 && bad == 0, "t1: the Minimig got HD0 lba 100");
+        t_m = trc_match(t_a, t_b, 6'd1, 34'h1FFFFFFFF, {1'b0, 1'b0, 1'b0, 15'h000E, 16'h0020});
+        t_p = trc_post(t_a, t_b, 100);
+        check(t_m >= 0 && t_p > t_m, "t1: ACC of the command READ SECTORS ($DA001C = $20), then the POST of lba 100");
+        t_q = trc_match(t_p + 1, t_b, 6'd34, 34'h0FFFFFFFF, {2'b00, 32'd100});
+        t_e = trc_match(t_q + 1, t_b, 6'd35, 34'h0FFFFFFFF, {2'b00, 9'd0, ck_words(0, 0, 100)});
+        t_d = trc_done(t_e + 1, t_b, trc_pl(t_p) >> 30);
+        check(t_q > t_p && t_e > t_q && t_d > t_e, "t1: then the app's LBA 100 and its staged checksum, then the DONE with the POST's tag");
+        t_m = trc_match(t_p + 1, t_b, 6'd1, 34'h1FFFFFFFF, {1'b0, 1'b1, 1'b0, 15'h000E, 16'h0080});
+        check(t_m > t_p && t_m < t_d && trc_find(t_m + 1, t_b, 6'd2) > t_m, "t1: the status polls while the drive is busy are one ACC and a REP");
+        t_q = trc_match(t_d + 1, t_b, 6'd4, 34'h1, 34'h1);
+        t_e = trc_match(t_q + 1, t_b, 6'd4, 34'h1, 34'h0);
+        check(t_q > t_d && t_e > t_q, "t1: then the interrupt rises and falls");
+        t_m = trc_match(t_e + 1, t_b, 6'd3, 34'h3FFFFFFFF, {1'b1, 1'b0, 9'd256, ck_words(0, 0, 100)});
+        check(t_m > t_e, "t1: then DSUM read, 256 words, checksum = the staged one (byte 2i high)");
+
+        // (t2) a late DONE after a reset: the Amiga asked for lba 110, the application has it, the keyboard reset (with the Minimig's and the
+        // CPU's reset) gives it up; after the reset the Amiga asks for lba 111; the late DONE of lba 110 comes 30 us later, and amiga_sdc
+        // posts lba 111 only after it (measured: the records show DONE, then POST)
+        t_a = trc_n;
+        cpu_cmd_read(110);
+        ngot = 0; seen_done = 0;
+        @(posedge sys_clk); sdc_sector <= 110; sdc_rd[4] <= 1;
+        while (!busy) @(posedge sys_clk);
+        sdc_rd <= 0;
+        app_wait_pending(st, lba);
+        check(st[0] && !st[1] && lba == 110, "t2: the read of HD0 lba 110 is posted, the application has it");
+        flush = 1; gb_rst <= 1'b1; m_cpurst <= 1'b1; repeat (30) @(posedge sys_clk); flush = 0; gb_rst <= 1'b0; m_cpurst <= 1'b0;
+        #20000;
+        cpu_cmd_read(111);
+        fork
+            do_read(4, 111);
+            cpu_poll_until_done;
+            begin : late_t2
+                #30000;
+                app_answer(st, lba);
+                app_until_done;
+            end
+        join
+        cpu_take_data;
+        #20000; trc_drain; t_b = trc_n;
+        bad = 0; for (i = 0; i < 512; i = i + 1) if (got[i] !== hd_pat(0, 111, i)) bad = bad + 1;
+        check(ngot == 512 && bad == 0, "t2: the Minimig got HD0 lba 111");
+        t_p = trc_post(t_a, t_b, 110);
+        t_m = trc_match(t_p + 1, t_b, 6'd7, 34'h08C, 34'h08C);
+        t_d = trc_done(t_m + 1, t_b, trc_pl(t_p) >> 30);
+        t_q = trc_post(t_d + 1, t_b, 111);
+        check(t_p >= 0 && t_m > t_p && t_d > t_m && t_q > t_d,
+              "t2: POST lba 110, MACH Minimig + keyboard + CPU reset, the late DONE with lba 110's tag, then POST lba 111");
+        check((trc_pl(t_p) >> 30) != (trc_pl(t_q) >> 30), "t2: the two requests have different tags");
+        t_e = trc_done(t_q + 1, t_b, trc_pl(t_q) >> 30);
+        check(t_e > t_q, "t2: then the DONE with lba 111's tag");
+        t_m = trc_match(t_e + 1, t_b, 6'd3, 34'h3FFFFFFFF, {1'b1, 1'b0, 9'd256, ck_words(0, 0, 111)});
+        check(t_m > t_e, "t2: the Amiga's data words are lba 111's");
+
+        // (t3) the reset sources: each bit of the machine vector alone, on and off
+        trc_drain; t_a = trc_n;
+        m_voff = 1; #2000; m_voff = 0; #2000;
+        gb_rst <= 1'b1; #2000; gb_rst <= 1'b0; #2000;
+        ce_hold = 1; #2000; ce_hold = 0; #2000;
+        m_req = 1; #2000; m_req = 0; #2000;
+        flush = 1; #2000; flush = 0; #2000;
+        m_cpurst = 1; #2000; m_cpurst = 0; #2000;
+        m_pause = 1; #2000; m_pause = 0; #2000;
+        m_paused = 1; #2000; m_paused = 0; #2000;
+        trc_drain; t_b = trc_n;
+        begin : t3_bits
+            integer b, n;
+            n = 0;
+            for (b = 0; b < 9; b = b + 1) if (b != 6 && trc_match(t_a, t_b, 6'd7, 34'h1FF, 34'd1 << b) >= 0) n = n + 1;
+            check(n == 8, "t3: a MACH record for each source alone (video off, Minimig reset, CTRL hold, reset_req, keyboard, CPU, pause, paused)");
+        end
+        check(trc_match(0, 4, 6'd7, 34'h040, 34'h040) >= 0, "t3: sys_rst is the first MACH record");
+        // the whole run: nothing lost, heartbeats, CPU samples, HD0 announced with its size in sectors, the app's link map
+        cw_rd(17'h2004, st);
+        check(!st[1] && trc_n < 8192, "trace: no record lost");
+        check(trc_find(0, trc_n, 6'd10) >= 0 && trc_find(0, trc_n, 6'd11) >= 0, "trace: heartbeat and CPU records");
+        check(trc_match(0, trc_n, 6'd9, 34'h3FFFFFFFF, {2'd0, HSIZE_BYTES[40:9]}) >= 0, "trace: MNT of HD0 with its size in sectors");
+        check(trc_find(0, trc_n, 6'd41) >= 0, "trace: the app's link map event");
+        $display("trace: %0d records", trc_n);
+        trc_dump;
         #5000;
         $display("PASS tb_sdc errors=%0d", errors);
         $finish;
