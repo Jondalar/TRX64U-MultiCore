@@ -1,6 +1,6 @@
 # T308 — The C128 and the SuperCPU core set their reDIP:SID and CIA models from F5, at once, with the rows of trx64u
 
-**Status:** PROPOSED (2026-12-13, Alex). Design decided (D1-D6); nothing built.
+**Status:** IN PROGRESS (2026-12-15). Proposed 2026-12-13 (Alex), design decided (D1-D7). The SuperCPU part is built on branch `pkg034-c64scpu`, the C128 part on `pkg034-c128`; open: the board steps of both.
 **Repo:** TRX64U-MultiCore — the gateware of `cores/c128/` and `cores/c64scpu/` (a register in place of the constant `C64_FLAGS` bits, the 6581
 filter values of the reDIP block), their core apps (`app/desc.toml` rows, the register writes in `app/gateware.toml`).
 **Issue:** [#351](https://github.com/Jondalar/TRX64U-MultiCore/issues/351) (Backlog, no release yet)
@@ -87,7 +87,7 @@ Decided with D4 (Alex chose "keep reDIP", which names what is left out):
 
 ### c64scpu (pkg034-c64scpu)
 
-Gateware: block `sid` at 0x101AE0D0 (`cores/c64scpu/app/gateware.toml`), `cfg` b0 CIA, b1 model, b2 dual, b3 pan, b4 auto mono (reset 0x1D), `f1_base`/`f1_offset`/`f2_base`/`f2_offset` (reset 245 / 0xFCF4); a cold start leaves them; `c64_core_c64scpu.v` takes them through two ASYNC_REG flops into `flags[4:0]` and `sid_fc`; own copies `c64scpu_sid_api.sv` and `c64scpu_redip_sid.v` (PROVENANCE.md). `rtl_check` check of the core window: 17 blocks, 76 properties agree (before this change 16 and 71; `tests/rtl_check/test_rtl_check.py:348` still expects the old figures, a shared file: the coordinator changes it).
+Gateware: block `sid` at 0x101AE0D0 (`cores/c64scpu/app/gateware.toml`), `cfg` b0 CIA, b1 model, b2 dual, b3 pan, b4 auto mono (reset 0x1D), `f1_base`/`f1_offset`/`f2_base`/`f2_offset` (reset 245 / 0xFCF4); a cold start leaves them; `c64_core_c64scpu.v` takes them through two ASYNC_REG flops into `flags[4:0]` and `sid_fc`; own copies `c64scpu_sid_api.sv` and `c64scpu_redip_sid.v` (PROVENANCE.md). `rtl_check` check of the core window: 17 blocks, 76 properties agree (before this change 16 and 71; `tests/rtl_check/test_rtl_check.py` expects 19 blocks, 91 properties since T310 added its two blocks on the same branch).
 
 App: the nine rows of D2/D4/D5/D7 in `cores/c64scpu/app/lib/c64scpu.cc` and `desc.toml`, same keys and labels as the C128. SID model, SID 2 and CIA model are operations that write the whole `sid.cfg` byte (own new value, the other two rows' stored values); a `reg_bind` is not possible: `coreapp/src/desc_check.cc` `REG_LIMIT 0x1000` refuses a register of page E (shared file, left as it is). The curve rows are operations as the C128's.
 

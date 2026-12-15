@@ -277,7 +277,7 @@ module top #(
     wire         cart_rbw, ob_v;
     wire [14:0]  ob_addr;
     wire [7:0]   ob_old;
-    // cartridge: ROM image (from the app: DDR2 0x3C00000, the REU block 0x1000000 or the
+    // cartridge: ROM image (from the app: DDR2 0x3C00000, the expansion-port block 0x1000000 or the
     // built-in slot 0xF00000, trx_io ROM_SEL, cart_fill) and RAM (0xEF0000) in
     // DDR2; cart_fill serves the core's cache with them
     wire         cart_req_tgl, cart_req_we, cart_req_cached, cart_ack_tgl;
@@ -827,7 +827,7 @@ module top #(
         .done_rline(cpu_done_rline), .line(dc_line), .line_adr(dc_line_adr)
     );
 
-    // client 0: RISC-V, client 1: REU / JTAG, client 2: drive A; cart_fill
+    // client 0: RISC-V, client 1: the port (the REU client idles under NO_REU, sampler, JTAG), client 2: drive A; cart_fill
     // before them
     mig_arb arb (
         .ext_wr_tgl(dc_ext_tgl),

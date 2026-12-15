@@ -112,7 +112,7 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
   holds / releases the machine; SLOT_CTRL 0x2; the bus 15 / 0 for an empty port, 0 / 15 with GAME low, 15 / 0 while the `.crt` runs and after its
   Reset, 0 / 15 after Remove), `descgen: 12796 fields compared ... 0 failed`, `uicover: 68 checks, 0 failed`, `tests/coreapp: 19 test programs passed`.
   `toml_a_gen: c64scpu: PASS`. Menu simulator, F1: the row `Cartridge  Empty - RETURN to mount` below `Drive 8:`.
-- **S2:** passed (the units above). **S6, S7, S8, S9:** pending: board (Alex). **S3, S4, S5:** part 3 (`run_crt.sh`, D6).
+- **S2:** passed (the units above). **S6, S7, S8, S9:** pending: board (Alex). **S3, S4:** part 3 (sim). **S5:** open, the board first (part 3).
 
 ### Part 3, D6: the machine bench `run_crt.sh` (2026-12-15, `pkg034-c64scpu-crt`)
 
