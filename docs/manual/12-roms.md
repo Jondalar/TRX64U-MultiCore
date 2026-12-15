@@ -49,7 +49,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 |---|---|---|---|
 | TRX64 (`trx64u.cor`) | the board's flash `/flash/roms` (`trx64u.cor`: copied into `cores/trx64u/roms/`) | Kernal 8,192, Basic 8,192, Char 4,096 bytes | Already on the board |
 | VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin` | All three; the drive ROM and JiffyDOS are optional |
-| Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the drive ROM is optional |
+| Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); for System Mode NTSC: `kernal-ntsc.bin` 16,384 (also `kernal_ntsc.bin`, `kernal-318005-05.bin`, `kernal.318005-05.bin`, `318005-05.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the NTSC Kernal and the drive ROM are optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |
 | TI-99/4A | `cores/ti99/roms/` | `994a_rom_hb.u610`, `994a_rom_lb.u611` 4,096 each (console ROM, high and low bytes); `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` 6,144 each (MAME `ti99_4a` names) | All five |
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
@@ -75,7 +75,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 - VIC-20: PAL Kernal `901486-07`, Basic `901486-01`, character ROM `901460-03`. Rename them to `kernal.bin`, `basic.bin`,
   `char.bin`.
 - Plus/4: Kernal `318004-05`, Basic `318006-01`, function ROM `317053-01` (low) and `317054-01` (high). Rename them to
-  `kernal.bin`, `basic.bin`, `3plus1lo.bin`, `3plus1hi.bin`.
+  `kernal.bin`, `basic.bin`, `3plus1lo.bin`, `3plus1hi.bin`. For System Mode NTSC also the NTSC Kernal `kernal-318005-05.bin` (the core
+  takes VICE's name as it is; Basic and the function ROMs are the same in both standards).
 
 12.3.2 **Amiga Forever** (https://www.amigaforever.com/). Cloanto's licensed package with Kickstart 1.3 and 3.1.
 **C64 Forever** (https://www.c64forever.com/) is their C64 package. Use plain images (12.4.2).

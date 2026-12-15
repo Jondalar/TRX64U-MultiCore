@@ -45,13 +45,21 @@ reg_status = "c264_machine.status"
 mask = 0x02
 timeout_ms = 200
 
-# ---- ROMs: the names the old application tried (the VICE names and the Commodore part numbers); PAL images only. The two function ROMs are the Plus/4's 3-plus-1
+# ---- ROMs: the names the old application tried (the VICE names and the Commodore part numbers). The NTSC KERNAL is optional; System Mode NTSC takes it (T316 D8).
+# BASIC and the function ROMs are the same for both standards. The two function ROMs are the Plus/4's 3-plus-1
 [[rom]]
 role = "KERNAL"
 names = ["kernal.bin", "kernal", "kernal-318004-05.bin", "kernal.318004-05.bin", "318004-05.bin"]
 sizes = [16384]
 required = true
 put_op = "c264.put_kernal"
+
+# T316 D8: System Mode NTSC takes it at the reset, else the KERNAL above and a notice (c264.cc pick_kernal). VICE's name beside ours (T289)
+[[rom]]
+role = "NTSC KERNAL"
+names = ["kernal-ntsc.bin", "kernal_ntsc.bin", "kernal-318005-05.bin", "kernal.318005-05.bin", "318005-05.bin"]
+sizes = [16384]
+put_op = "c264.put_ntsc_kernal"
 
 [[rom]]
 role = "BASIC"
@@ -98,6 +106,7 @@ when = "reset"
 reg_bind = { reg = "c264_machine.ram_size", mask = 0x01 }
 
 # T316: the machine's standard. SYSMODE b0 (the TED's lines, the clock and the picture) is taken in the machine's reset; the op also tells the picture layer.
+# T316 D8: the op also puts the KERNAL of the standard (the NTSC KERNAL row, else the PAL one and a notice).
 [[core_setting]]
 key = "System Mode"
 values = ["PAL", "NTSC"]
