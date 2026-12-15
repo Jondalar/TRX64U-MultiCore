@@ -188,6 +188,26 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   program did not run to its end)`, the same for `easyflash_1`; `FAIL run_crt`. With `+TRACE816`: the ROM's `JMP ($FFFC)` reads `c816|5922|00fffc|R|00`,
   `c816|5923|00fffd|R|ff` - the bank-1 KERNAL page (class KT), not the cartridge's ROMH vector `$E000`; the page's "CBM80" test reads `c816|5929|008008|R|00`
   (class R0: the SRAM, not ROML) and stores `c816|5941|002100|W|ee`. The cartridge's code never runs.
+- **Cause.** `scpu_mem.v` looks its classes up in VICE's table (`scpu_cfgtab.txt`, `tools/scpu_cfgtab.py` from `scpu64meminit.c`). That table has the
+  Ultimax class UM only in row 15 (boot, dos and hw all set: the RAMLink path); with the boot map off an Ultimax cartridge's `$E000-$FFFF` reads KT (bank 1)
+  and `$8000-$9FFF` R0, and the CMD ROM's jump through `$FFFC` lands in the SuperCPU's KERNAL, which finds no "CBM80": BASIC starts with the VIC in
+  Ultimax. Leads (a), (b), (d) hold in the code: `$DE00-$DFFF` is class IO (`d_rk = RK_BUS`, never the cache) for `$01` with I/O on; a bus cycle waits
+  for the mirror queue (`arm_go` needs `!mir_busy`) and its enable waits for the bus, so `$DE00`/`$DE02` writes complete in program order before the next
+  read; `$DF00` is read and fetched over the bus (the bench's trampoline runs from it).
+- **Fix (a deviation from the oracle; Alex may overturn).** `scpu_mem.v` (`umx`, `cfg_idx`): with the boot map off and the cartridge in Ultimax (GAME
+  pulled, EXROM not) the 65816 sees the map the C64's PLA shows the 6510: areas 1-5 and 9 take the UM row (`$1000-$CFFF`, `$E000-$FFFF`: reads and writes
+  on the C64 bus, so ROML, ROMH and the flash writes reach the cartridge), areas 6-8 the I/O column whatever `$01` says, area 0 its own row (the SRAM).
+  Without an Ultimax cartridge the index is unchanged. No file of `cores/c64u`, `cores/common` or `host/` changed.
+- **After the fix:** `crt| 278 of 278 stored bytes right; markers 0 at PHI2 cycle 1240, 1 at PHI2 cycle 2922, 2 at PHI2 cycle 5316`, `PASS easyflash_20`;
+  `278 of 278 ... markers 0 at 7281, 1 at 9343, 2 at 13498`, `PASS easyflash_1`; `PASS normal16k_20`, `normal16k_1`, `magicdesk_20`, `magicdesk_1`
+  (same markers and bytes as before), `PASS run_crt`. Trace: `c816|5922|00fffc|R|00`, `c816|5923|00fffd|R|e0` (ROMH), then `00e000|R|78`.
+  The other benches of the map, once, their happy path (controls not run, agent rule 4): `run_map.sh` `PASS s1`, `PASS s1_held`, `PASS s6`;
+  `run_mirror.sh` `PASS mirror cycles`, `PASS+PASS+PASS mirror (RAM PASS, picture PASS, cycles PASS)`; `run_irq.sh` `PASS irq`.
+- **A real EasyFlash, outside the repository (evidence only, nothing committed):** `wasteland_ef_v1.0.1.crt` through `tools/c64_cart_sim.cc` behind ROM
+  1.40 and the C64 ROMs, 1200 ms at 20 MHz, after the fix: the ROM's vector read `c816|4497212|00fffc|R|00`, `c816|4497213|00fffd|R|ff` (ROMH bank 0:
+  `$FF00`), `$87` to `$DE02` (`c816|4499036`), 4 `$DE00` writes, `$04` to `$DE02` (`c816|4710312`), `JMP $0810`; at the end the 65816 loops at `$08EB`
+  (`LDA $2614 / BEQ`: the title waits for input, its raster IRQ at `$08FB`). Before the fix (300 ms) the ROM had not reached `$FFFC` yet; not rerun.
+- **S5:** sim passed (above); board pending (Alex). **S6:** board pending; before this fix a write in Ultimax never reached the flash (R0: the SRAM).
 
 ### Board and CI, 2026-12-15
 

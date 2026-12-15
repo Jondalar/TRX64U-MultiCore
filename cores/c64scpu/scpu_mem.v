@@ -15,6 +15,10 @@
 // `ifdef SCPU_FLATMAP: the C64's flat map of steps 1/2 (every cycle goes to the C64 bus, no hold) - only the old benches (run_base.sh, run_emu.sh) build it.
 // `ifdef SCPU_MUT_NOBOOTMAP (S1 control): bootmap resets to 0.  `ifdef SCPU_MUT_NOALIAS (S6 control): $F6/$F7 are two more SuperRAM banks, writes not gated.
 // `ifdef SCPU_MUT_ADDR23 (S6 control): bit 23 of a SuperRAM address is dropped on the way to the DDR2.
+// T310 S5 (a deviation from the oracle): VICE's table has the Ultimax class UM only with boot, dos and hw all set (the RAMLink path); with the boot map off an Ultimax
+// cartridge's ROMH ($E000-$FFFF) and ROML ($8000-$9FFF) would read the SRAM, its reset vector the bank-1 KERNAL (an EasyFlash never starts). Here, with the boot map
+// off and the cartridge in Ultimax (GAME pulled, EXROM not), the 65816 sees the map the C64's PLA shows the 6510: $0000-$0FFF as the table says, $1000-$CFFF and
+// $E000-$FFFF the cartridge's lines (class UM: reads and writes on the C64 bus), $D000-$DFFF I/O whatever the CPU port says.
 `timescale 1ns / 1ps
 module scpu_mem (
     input  wire         clk2x,
@@ -113,7 +117,12 @@ module scpu_mem (
     wire [3:0] area;
     wire [3:0] cls;
     scpu_area ar (.page(a_out[15:8]), .area(area));
-    wire [7:0] cfg_idx = {boot, dos, hw, ~game_pin, ~exrom_pin, pport};
+    // T310 S5: an Ultimax cartridge with the boot map off (header): areas 1-5 and 9 take the UM row (index {1,1,1,1,0,pport}: UM in every column), the I/O areas 6-8
+    // the CPU port's I/O column (111), area 0 its own row
+    wire umx = !boot && !game_pin && exrom_pin;
+    wire [7:0] cfg_idx = !umx || area == 4'd0 ? {boot, dos, hw, ~game_pin, ~exrom_pin, pport}
+                       : (area >= 4'd6 && area <= 4'd8) ? {boot, dos, hw, 2'b10, 3'b111}
+                       : {5'b11110, pport};
     scpu_cfgtab tab (.clk(clk2x), .a({area, cfg_idx}), .q(cls));
     reg b_vpb = 1'b1, b_vpa = 1'b0;
     always @(posedge clk2x) begin b_vpb <= vpb; b_vpa <= vpa; b_a <= a_out; b_bus <= bus_cyc; b_wr <= wr_cyc; b_d <= d_out; end
