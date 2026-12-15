@@ -435,7 +435,7 @@ module tb_c64scpu;
     always @(posedge clk2x_r) if (!rst) begin
         bg_ba_q <= dut.c64.cpu_0.smem.ba_q;
         if (bg_ba_q && !dut.c64.cpu_0.smem.ba_q && !dut.c64.cpu_0.smem.past_n) begin
-            if (bg_bad < 4) $display("FAIL ba guard: BA fell before the PHI2 fall of its cycle (ph %0d, %0t)", dut.c64.cpu_0.smem.ph, $time);
+            if (bg_bad < 4) $display("FAIL ba guard: BA fell before past_n (the PHI2 fall of its cycle + 2 clocks) (ph %0d, %0t)", dut.c64.cpu_0.smem.ph, $time);
             bg_bad = bg_bad + 1; nbad = nbad + 1;
         end
     end

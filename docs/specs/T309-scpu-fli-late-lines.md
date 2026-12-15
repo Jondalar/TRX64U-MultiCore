@@ -188,7 +188,7 @@ The row at video y~400 carries a dash in almost every frame.
 
 ### BA guard in the machine bench (2026-12-15, `pkg034-c64scpu`)
 
-`tb_c64scpu.v` (builds without `SCPU_FLATMAP`, no plusarg) counts a failure whenever the registered BA (`smem.ba_q`) falls while `!smem.past_n`, i.e. before the PHI2 fall of its cycle: the BA hold at `ba_n == 4` (`scpu_mem.v:379`) is right only if BA never falls earlier. Run on freshly built machines: `PASS run_mirror` (`PASS mirror cycles`), `PASS run_mdust` (scroll, hud, hudx, stz, smc, stars, stars60 all PASS), also `PASS run_map`, `PASS run_speed`, `PASS run_irq`, `PASS run_crt`; no `FAIL ba guard` line in any log.
+`tb_c64scpu.v` (builds without `SCPU_FLATMAP`, no plusarg) counts a failure whenever the registered BA (`smem.ba_q`) falls while `!smem.past_n`, i.e. before the PHI2 fall of its cycle plus 2 clocks (`past_n` rises at `n_d[1]`, `scpu_mem.v:342-343, 368`); shown clean by the runs below, not true by construction: the BA hold at `ba_n == 4` (`scpu_mem.v:379`) is right only if BA never falls earlier. Run on freshly built machines: `PASS run_mirror` (`PASS mirror cycles`), `PASS run_mdust` (scroll, hud, hudx, stz, smc, stars, stars60 all PASS), also `PASS run_map`, `PASS run_speed`, `PASS run_irq`, `PASS run_crt`; no `FAIL ba guard` line in any log.
 
 ### Regression found by run_irqmir (2026-12-15, `pkg034-c64scpu`)
 
