@@ -130,7 +130,7 @@ static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 #define KEY_SID2      "SID 2"
 #define KEY_CIA       "CIA model"
 static const char *const sid_model_names[] = { "6581", "8580" };
-static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Both centre" };
+static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)" };
 static const uint8_t sid2_bits[4]          = { 0x0, 0x3, 0x7, 0x1 };       // D5: dual b0, pan b1, auto mono b2 = 0/-/-, 1/1/0, 1/1/1, 1/0/0
 static const char *const cia_names[]       = { "6526", "8521" };
 static const char *const filter_names[]    = { "Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom" };
@@ -503,7 +503,7 @@ static void sid_curve(CoreCtx *c, int n, int curve, int base, int off)
     c->io->wr(ro + 1, (uint8_t)((off >> 8) & 0x07));
 }
 static int sid_rows_curve(CoreCtx *c, int n) { return sid_row(c, n == 1 ? "SID 1 Filter Curve" : "SID 2 Filter Curve", 0); }
-static int sid_rows_base(CoreCtx *c, int n)  { return sid_row(c, n == 1 ? "SID 1 6581 Base" : "SID 2 6581 Base", SID_BASE_DEF - 0); }
+static int sid_rows_base(CoreCtx *c, int n)  { return sid_row(c, n == 1 ? "SID 1 6581 Base" : "SID 2 6581 Base", SID_BASE_DEF); }
 static int sid_rows_off(CoreCtx *c, int n)   { return sid_row(c, n == 1 ? "SID 1 6581 Offset" : "SID 2 6581 Offset", SID_OFFSET_DEF - SID_OFFSET_MIN) + SID_OFFSET_MIN; }
 static int op_set_curve1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, a.i(0), sid_rows_base(c, 1), sid_rows_off(c, 1)); return OPE_OK; }
 static int op_set_curve2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, a.i(0), sid_rows_base(c, 2), sid_rows_off(c, 2)); return OPE_OK; }

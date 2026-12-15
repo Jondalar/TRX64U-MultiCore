@@ -76,7 +76,7 @@ set core_files [concat [trx_tree $core] [trx_tree $trxsid] [glob $c128/*.v] [glo
 set vdcdefs {}
 if {[info exists ::env(TRX_ROM)] && $::env(TRX_ROM) eq "ddr2"} { lappend vdcdefs -verilog_define ROM_DDR2 }
 if {$vdef ne ""} { lappend vdcdefs -verilog_define $vdef }
-# one SID (the reDIP block, sid_dual off), no turbo (NO_TURBO: the engine stays as the CPU's clock source), no REU
+# the reDIP SID block (sid_dual from the register page, reset on), no turbo (NO_TURBO: the engine stays as the CPU's clock source), no REU
 set core_synth [list -include_dirs [list $core $kawari $core/c64_redip_sid/reDIP-SID/gateware] \
   -verilog_define SID_REDIP -verilog_define NO_TURBO -verilog_define NO_REU {*}$vdcdefs]
 puts "=== c128 variant: VDC $vdcmode"

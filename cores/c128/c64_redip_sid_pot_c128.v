@@ -25,7 +25,7 @@
 
 // T269 D1: a copy of vendor/icepi/c64_redip_sid.v (host-pinned, contract/host_pin.txt, so not edited) with two changes: (1) the output pot_dis
 // carries sid_api's pot_discharge (sid_pot.sv: high for the 256 cycles of the POT counter's discharge phase), which the vendor wrapper drops; (2) `ph` below: the bus is followed at the clock of phi2_n as well (the SID's reads and writes).
-// The C128 and the C64SCPU instantiate this module (module c64_redip_sid_pot); everything else is the vendor file's text.
+// Everything else is the vendor file's text.
 // T308: the C128's own copy of that copy, as module c64_redip_sid_pot_c128 around sid_api_c128 (cores/c128/sid_api_c128.sv), with the four filter inputs (fc1_*, fc2_*) that the
 // register page (c128_regs.v, block sid) drives. Nothing else differs from cores/c64u/c64_redip_sid_pot.v.
 

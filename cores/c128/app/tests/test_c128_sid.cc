@@ -73,7 +73,7 @@ int main()
     t.put("SID model", 0); CHECK_EQ(t.reg(C128_SID_MODEL), 0);
     t.put("CIA model", 0); CHECK_EQ(t.reg(C128_SID_CIA), 0);
     t.put("CIA model", 1); CHECK_EQ(t.reg(C128_SID_CIA), 1);
-    // SID 2 (D5): Off 0, Stereo dual+pan 3, Stereo (mono until used) dual+pan+auto 7, Both centre dual only 1
+    // SID 2 (D5): Off 0, Stereo dual+pan 3, Stereo (mono until used) dual+pan+auto 7, Stereo (hard) dual only 1
     const int want_sid2[4] = { 0, 3, 7, 1 };
     for (int v = 0; v < 4; v++) { t.put("SID 2", v); CHECK_EQ(t.reg(C128_SID_SID2), want_sid2[v]); }
 

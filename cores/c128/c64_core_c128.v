@@ -304,8 +304,9 @@ module c64_core_c128 #(
 `else
     wire        cart_cfg = cart_type[4:0] != 5'd0;
 `endif
+    localparam [44:0] SC_RESET = {11'h4F4, 9'd245, 11'h4F4, 9'd245, 3'b111, 1'b0, 1'b1};
     // T308: the SID and CIA settings of the register page, two flip-flops into this clock (as the sockets' addressing above)
-    (* ASYNC_REG = "TRUE" *) reg [44:0] sc1 = 45'd0, sc = 45'd0;
+    (* ASYNC_REG = "TRUE" *) reg [44:0] sc1 = SC_RESET, sc = SC_RESET;   // the register page's reset values (c128_regs.v)
     always @(posedge clk) begin
         sc1 <= sid_cfg;
         sc  <= sc1;

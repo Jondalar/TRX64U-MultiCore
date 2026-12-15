@@ -24,7 +24,7 @@ module pot_port #(
 ) (
     input  wire       clk,
     input  wire       cyc,          // one clk per machine cycle (the SID's phi2_n strobe; the VC-20's phi2 edge)
-    input  wire       dis_i,        // VC20 = 0: the SID's discharge phase (c64_redip_sid_pot pot_dis), in clk
+    input  wire       dis_i,        // VC20 = 0: the SID's discharge phase (c64_redip_sid_pot_c128 pot_dis), in clk
     input  wire       sel1,         // port 1 is switched to the pot inputs (CIA 1 PA6, or the line is an input)
     input  wire       sel2,         // port 2 (CIA 1 PA7)
     input  wire [3:0] cmp,          // the comparators X1 Y1 X2 Y2, synchronised to clk; 1 = the line is above the threshold
