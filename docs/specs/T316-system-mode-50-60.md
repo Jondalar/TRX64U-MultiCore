@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D5; ROM pairing open; one part per core package (T317 D2)
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D6; ROM pairing open; one part per core package (T317 D2)
 
 ---
 
@@ -67,7 +67,7 @@ Parts:
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
 | S1 | P1 | For each core of P1: F5 System Mode PAL (50 Hz) -> NTSC (60 Hz) -> PAL. The machine's frame changes (lines per frame, read from the core), the Picture page names the rate ("follows NTSC"), the HDMI row the gateware runs (0x4F07) is of the new family. | the core's unit test of the row and its op; one board pass per core | `tests/coreapp`, the core's tests; board |
-| S2 | P1 | A core started without a stored System Mode runs the standard it runs today (the row's default is today's standard). | the core's unit test | the core's tests |
+| S2 | P1 | A core started without a stored System Mode runs the host's System Mode where it names one (D6), else the standard it runs today. | the core's unit test, with and without a host.cfg naming NTSC 60 Hz | the core's tests |
 | S3 | P2 | An EDID that names only 60 Hz rows, System Mode PAL: the core runs the 50 Hz row of the chosen resolution; an EDID with only 50 Hz rows and NTSC: the 60 Hz row. | unit test of the picture service with the two EDIDs | `tests/coreapp` |
 | S4 | P3 | Amiga 1200 with zildac's EDID (#314): the Picture list shows every resolution of the table; the ones the EDID names are marked; the foot explains the mark. | ue2emu picture with ux-review PASS | `tests/ui` |
 | S5 | P4 | `tools/hdmi_modes.py amiga-gen` emits the 1280 x 1024 50 Hz row; the hdmi_timing bench passes on it; on the board a screen that takes it shows 1280 x 1024 at 50 Hz. | the tool's check; the bench line; board (Alex, a tester) | CI; board |
@@ -88,6 +88,10 @@ Parts:
   its default is the standard the core runs today, so a stored config without the row behaves as before (S2); it acts at the machine's next
   reset (`when = "reset"`: the real machines had one standard per board); its op is the core's own (`cores/<id>/app/lib`, as `pet.set_hz`)
   and calls `picture_set_system`. Which ROM goes with which standard (the VC-20's and the C264's NTSC KERNAL) is not part of D5: open.
+- **D6 (coordinator, 2026-12-15; Alex may overturn):** the row's key is `System Mode`, which the host shares (`coreapp/src/hostshare.h:29`,
+  T294 D7): with no value in the core's own .cfg, the host's `[Video] System` is the default where its label matches (`NTSC 60 Hz` -> NTSC,
+  `PAL 50 Hz` -> PAL); else D5's default (today's standard). As the C128 and the SuperCPU core already do. A CPC's `50 Hz` / `60 Hz` match no
+  host label and keep 50 Hz.
 
 ## §4 Out
 
