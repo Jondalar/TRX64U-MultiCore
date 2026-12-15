@@ -27,6 +27,7 @@
 #include "menu_pictos.h"
 #include "host_core_ui.h"
 #include "host_core_wiz.h"
+#include "tour.h"
 #include "hostsetup.h"
 #include "host_core_model.h"
 #include "bootcfg.h"
@@ -171,7 +172,7 @@ enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET =
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
 #define ICON_PX 1024            // the bundle's icon: 32 x 32 RGB565, little endian
-#define BOOT_WAIT_MS 30000                // how long a missing core's medium is waited for at power-on (issue #14)
+#define BOOT_WAIT_MS DB_MEDIUM_WAIT_MS    // how long a missing core's medium is waited for at power-on (issue #14)
 
 // boot.cfg and the settings in it are the core's (host_core.h): the screen reads them here, read only, and changes them through hc_* only.
 #define cfg (hc_cfg())
@@ -890,8 +891,14 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
 }
 static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
+#ifdef HOSTUI_RENDER_TEST
+#define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
+#else
+#include "cfgseesaw.h"
+#define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
+#endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush };
+                                      core_record, core_record_flush, CORE_SEESAW };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -1463,7 +1470,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -1906,14 +1913,17 @@ enum { CMM_OFF = HCM_OFF, CMM_LIST = HCM_LIST, CMM_ASK1 = HCM_ASK1, CMM_ASK2 = H
 static int cm_rows_n = 1;                      // set by layout_counts() before any view is built
 static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note, *cm_pos;
 static lv_obj_t *cm_cell[CM_ROWS_MAX][3];       // the cells 1-3 of a tabbed line (host_core_cm.h); cell 0 is cm_row
-#define CM_COL_X(k) (((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)   // where cell k starts, in the room of the page
+// where cell k starts, in the room of the page; 480p: the ROMs and saves columns get the room of their longest text ("ROMs 12/14", "saves 123") in pixels,
+// the percentages of the larger modes put "ROMs 0/1" against "saves" there (T299 UX re-review)
+#define CM_COL_X(k) (COMPACT ? 36 * CW / 100 + ((k) == 1 ? 0 : (k) == 2 ? 88 : 162) : ((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)
 
 static uint32_t tone_col(int t);
 static const HcFlowEnv &flow_env_ref(void);
 static void cm_ask(void *, const char *text, int yes, int no) { hostapi_ask(text, yes, no); }
 static void update_settings(void);
 static bool abort_key(void);
-// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading and the screen is drawn at every step, ESC ends it.
+// S10: the scan of Cores and ROMs runs inside the key; the settings page's note (in the info area) says what it is reading, while a wizard page is up the key bar
+// does (T299 round 2 item 10); the screen is drawn at every step, ESC ends it.
 static bool cm_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t t0;
@@ -1926,8 +1936,14 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
         char tx[96];
         snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        hc_ui_note(tx, HCT_HOST);
-        update_settings();
+        if (hc_wiz_is_open()) {                                 // T299 round 2: under the wizard's panel the page's note is hidden or covered: the key bar says what runs
+            update_settings();
+            snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+            set_foot(foot_label, tx);
+        } else {
+            hc_ui_note(tx, HCT_HOST);
+            update_settings();
+        }
         trx_lv_handler();
         drawn = now_ms();
     }
@@ -1945,8 +1961,7 @@ static const HcCmEnv &cm_env_ref(void)
     return env;
 }
 
-// T294: the setup wizard - an opaque backdrop over the page (not the key bar, which shows the wizard's keys; D17: nothing of the page shows through) and one panel
-// in it: the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
+// T294: the setup wizard - one panel in the content area over the live page (T299 D17: rail and header show behind it; not the key bar, which shows the wizard's keys): the title "Setup n/N - ...", the step's text with the list's position at its right (the ROM page), the page's list (rows with a selection mark, a pictogram on
 // the ROM page, two columns), two foot lines and the note. Built in build_start (A_START) before the picture question's card, so the question lies over it. Every page
 // change is one TrxPage on wz_root; a cursor move or a note changes the labels in place.
 #define WZ_RP (COMPACT ? 22 : 26)
@@ -1954,28 +1969,32 @@ static const HcCmEnv &cm_env_ref(void)
 static lv_obj_t *wz_root, *wz_panel, *wz_title, *wz_text, *wz_a[HC_WIZ_ROWS], *wz_b[HC_WIZ_ROWS], *wz_pb[HC_WIZ_ROWS], *wz_pl[HC_WIZ_ROWS], *wz_mk[HC_WIZ_ROWS][4];
 static lv_obj_t *wz_foot1, *wz_foot2, *wz_note, *wz_pos;
 static int wz_w, wz_h;
+// T299 P6: the coach page - no backdrop: a transparent root over the screen (the live view and its key bar show through), the mark (four strips in the colour
+// of the header's "host" label: the lists' selection is the accent colour, R11), the connector and the small panel. One TrxPage on co_root per step.
+static lv_obj_t *co_root, *co_mk[4], *co_conn, *co_panel, *co_title, *co_pos, *co_text, *co_hint;
+#define CO_FRAME 3
 
-// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the panel's note says what it reads, drawn at most every 150 ms; ESC ends it.
-// The core's note is not touched (it holds what the step before did).
+// T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the key bar says what it reads (a coach step has no panel note, and the panel hides the
+// page's note), drawn at most every 150 ms; ESC ends it. The core's note is not touched (it holds what the step before did).
 static bool wz_progress(void *, const char *what, int done, int total, const char *file)
 {
     static uint32_t drawn;
     uint32_t t = now_ms();
-    if (wz_note && (done <= 1 || t - drawn >= 150 || done == total)) {
+    if (done <= 1 || t - drawn >= 150 || done == total) {
         char tx[120];
-        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
-        set_txt(wz_note, tx);
-        set_col(wz_note, tone_col(HCT_HOST));
+        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+        set_foot(foot_label, tx);                               // the key bar, for every scan of the wizard: the panel's note lies over the list's last row on a page without foot lines
         trx_lv_handler();
         drawn = now_ms();
     }
     return abort_key();
 }
-// Second review nit 8: hostfs_load says -1 for "no file" and for a read that failed; a file that is there but cannot be read is -2, so page 1 says so
-static int wz_flow_load(char *buf, int cap)
+// Second review nit 8: hostfs_load says -1 for "no file" and for a read that failed; a file that is there but cannot be read is -2, so page 1 says so.
+// T299: every file of the setup (the flows, the tours) by its path
+static int wz_file_load(void *, const char *path, char *buf, int cap)
 {
-    int n = hostfs_load(WZ_FLOW_PATH, buf, cap);
-    return n < 0 && hostfs_exists(WZ_FLOW_PATH) ? -2 : n;
+    int n = hostfs_load(path, buf, cap);
+    return n < 0 && hostfs_exists(path) ? -2 : n;
 }
 static void wz_log(const char *line) { printf("%s\n", line); }
 // D7: a host item the wizard sets; the host's picture reads its stored default again (the item may be [Video] System)
@@ -1992,7 +2011,8 @@ static const HcWizEnv &wiz_env_ref(void)
     static HcWizEnv env;
     env.cm = hostfs_cm();
     env.fo = hostfs_fo();
-    env.flow_load = wz_flow_load;
+    env.load = wz_file_load;
+    env.go = hc_ui_wiz_go;
     env.progress = wz_progress;
     env.log = wz_log;
     env.host_get = hs_item_get;
@@ -2031,7 +2051,7 @@ static void cm_update(void)
 {
     set_hidden(cm_root, nv.cm_mode == CMM_OFF);
     if (nv.cm_mode == CMM_OFF) {
-        set_foot(foot_label, hc_foot(HCF_SET));
+        set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: while the question of Power cycle / Power off stands the bar says its keys
         return;
     }
     hc_cm_clamp_top();
@@ -2183,14 +2203,15 @@ static void pm_update(void)
 static void build_settings(void)
 {
     lv_obj_t *p = bview(V_SET);
-    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to twelve rows (T163 S4: FTP service, T265 P4: Analogue out, Direct boot off adds two); the pitch below shrinks to what the canvas holds
+    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to fourteen rows (T163 S4: FTP service, T265 P4: Analogue out, T305: Power cycle and Power off); the pitch below shrinks to what the canvas holds
     int nw = 290, vx = 330;
     {                                               // S9 (R1, R2): all SET_SLOTS rows and the info area (four lines, the longest text at 480p; the note takes its place) fit the page; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         if (SET_SLOTS * pitch > avail) {
+            const int lh = lv_font_get_line_height(F_TEXT);
             pitch = avail / SET_SLOTS;
-            pitch = pitch < 20 ? 20 : pitch;            // not below the row text; a canvas this small is not a mode the host has
-            sh = pitch - 3;
+            pitch = pitch < lh + 1 ? lh + 1 : pitch;    // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
+            sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): at 480p (fourteen rows, pitch 19, T305) the gap gives
         }
     }
     if (COMPACT) {                                  // the label column is the width of the longest label (measured, as the File Browser's keys), the value takes the rest
@@ -2208,13 +2229,17 @@ static void build_settings(void)
         txt(p, CX0, COMPACT ? 8 : 14, page_title("settings"), F_TITLE, C_INK);
         sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
     }
-    int ty = (sh - lv_font_get_line_height(F_TEXT)) / 2;
+    // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
+    // where the inner height is below the line (480p, fourteen rows, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
+    // as before (720p, 1080p unchanged).
+    const int lh = lv_font_get_line_height(F_TEXT);
+    int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
             s_box[i] = box(p, CX0, y0 + i * pitch, CW, sh, C_PANEL, 1, C_LINE);
+            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);           // first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
             s_name[i] = fit1(txt(s_box[i], 14, ty, "", F_TEXT, C_INK, nw), nw);
             s_val[i] = fit1(txt(s_box[i], vx, ty, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
-            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);
         }
     }
     BSTEP {
@@ -3057,13 +3082,13 @@ static void build_start(void)
         cf_text = txt(cf_root, 20, 60, "", F_TEXT, C_INK, w - 40);
         cf_hint = txt(cf_root, 20, 160, "RETURN starts    any other key cancels", F_SMALL, C_MUTED, w - 40);
     }
-    wz_w = SW - 40 < 780 ? SW - 40 : 780;
-    wz_h = SH - FOOT_H - 20;
+    wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;       // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
+    wz_h = SH - TOP_H - FOOT_H - 12;
     BSTEP {
-        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the backdrop is the page's root: one TrxPage shows both
-        lv_obj_set_style_bg_opa(wz_root, LV_OPA_COVER, 0);
+        wz_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // transparent (as co_root): the live view under it is the backdrop, no dimmer
+        lv_obj_set_style_bg_opa(wz_root, LV_OPA_TRANSP, 0);
         trx_page_hide(wz_root);
-        wz_panel = box(wz_root, (SW - wz_w) / 2, 10, wz_w, wz_h, C_PANEL, 3, C_HOST);
+        wz_panel = box(wz_root, NAV_W + (SW - NAV_W - wz_w) / 2, TOP_H + 6, wz_w, wz_h, C_PANEL, 2, C_OK);   // the coach panel's look: 2 px frame in the mark's colour
         wz_title = fit1(txt(wz_panel, 20, 10, "", F_TITLE, C_INK, wz_w - 40), wz_w - 40);
         wz_text = txt(wz_panel, 20, 48, "", COMPACT ? F_SMALL : F_TEXT, C_INK, wz_w - 40);       // the step's lines; a line longer than the panel wraps
         wz_pos = txt(wz_panel, wz_w - 20 - 140, 48 + (COMPACT ? 0 : 2), "", F_SMALL, C_MUTED, 140);   // D15: "1-11 of 17", right-aligned on the text's first line
@@ -3087,6 +3112,21 @@ static void build_start(void)
         lv_obj_set_height(wz_foot1, 2 * lv_font_get_line_height(F_SMALL));                       // review S4: a third line is cut with "...", never drawn over foot2
         wz_foot2 = fit1(txt(wz_panel, 20, wz_h - 54, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
         wz_note = fit1(txt(wz_panel, 20, wz_h - 30, "", F_SMALL, C_MUTED, wz_w - 40), wz_w - 40);
+    }
+    BSTEP {
+        co_root = box(trx_overlay(), 0, 0, SW, SH, C_BG, 0);       // T299: transparent: the page under it is the subject (no dimmer, rule 6)
+        lv_obj_set_style_bg_opa(co_root, LV_OPA_TRANSP, 0);
+        trx_page_hide(co_root);
+        for (int k = 0; k < 4; k++) {
+            co_mk[k] = box(co_root, 0, 0, 1, 1, C_OK, 0);
+        }
+        co_conn = box(co_root, 0, 0, 1, 1, C_OK, 0);
+        co_panel = box(co_root, 0, 0, 100, 60, C_PANEL, 2, C_OK);
+        co_title = txt(co_panel, 12, 8, "", F_SMALL, C_INK, 300);
+        co_pos = txt(co_panel, 12, 8, "", F_SMALL, C_MUTED, 60);
+        lv_obj_set_style_text_align(co_pos, LV_TEXT_ALIGN_RIGHT, 0);
+        co_text = txt(co_panel, 12, 30, "", F_SMALL, C_INK, 300);
+        co_hint = txt(co_panel, 12, 60, "", F_SMALL, C_WARN, 300);
     }
     BSTEP {
         int qw = 560 < SW - 40 ? 560 : SW - 40;
@@ -3131,6 +3171,27 @@ static int wz_foot_chars(void)
     return 2 * per_line - 24;
 }
 
+static int co_rows(TRect *r, const char **name, int max, int *sel);
+
+// T299 round 2: the panel ends where a row of the page behind ends: the row its lower edge would cut is covered whole (a sliver of a row under the frame reads as a drawing error).
+// `bottom` and the result are screen y; the panel never grows into the key bar.
+static int wz_snap_bottom(int bottom)
+{
+    TRect r[24];
+    const char *nm[24];
+    int sel;
+    lv_obj_update_layout(lv_screen_active());
+    const int n = co_rows(r, nm, 24, &sel), limit = SH - FOOT_H;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < n; i++) {
+            if (r[i].y < bottom && r[i].y + r[i].h > bottom) {
+                bottom = r[i].y + r[i].h;
+            }
+        }
+    }
+    return bottom > limit ? limit : bottom;
+}
+
 // The wizard's page from the core's view (host_core_wiz.h). `v` holds the view asked with every row; the list's window is asked again once the text's height is known.
 static void wz_fill(HcWizView *v)
 {
@@ -3152,15 +3213,42 @@ static void wz_fill(HcWizView *v)
     int rows = (wz_h - 100 - top) / WZ_RP;
     rows = rows < 1 ? 1 : rows > HC_WIZ_ROWS ? HC_WIZ_ROWS : rows;
     hc_wiz_view(v, rows, wz_foot_chars());
+    if (!v->foot1[0] && !v->foot2[0] && !v->note[0] && !v->counted) {   // a page without foot lines keeps no room for them (D17: the panel lies in the content area, 480p is short)
+        const int more = (wz_h - 16 - top) / WZ_RP;
+        if (more > rows) {
+            rows = more > HC_WIZ_ROWS ? HC_WIZ_ROWS : more;
+            hc_wiz_view(v, rows, wz_foot_chars());
+        }
+    }
     bool pics = false;
     for (int i = 0; i < v->nrows; i++) {
         pics = pics || v->row[i].pic != HCW_PIC_NONE;
     }
-    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, xb = wz_w * (v->split > 0 ? v->split : 52) / 100;
+    // The columns come from the text, not from a share of the width (T299 round 2, T294 S11: nothing is cut at the right, 480p's panel is 482 px wide): the first column is as wide as
+    // its widest cell, at most 45 % of the panel (a longer cell wraps); the second takes the rest. A list with a window (the ROM page) keeps one line per row, the others (a flow's rows, the
+    // pick list) wrap a cell onto the next line, up to three, and the row grows with it.
+    const int xa = pics ? 24 + WZ_PIC_W + 10 : 24, right = wz_w - 24, lh = lv_font_get_line_height(F_SMALL);
+    int wa = 0, wb = 0;
+    for (int i = 0; i < v->nrows && i < HC_WIZ_ROWS; i++) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, v->row[i].a, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wa = sz.x > wa ? sz.x : wa;
+        lv_text_get_size(&sz, v->row[i].b, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        wb = sz.x > wb ? sz.x : wb;
+    }
+    int xb = xa + wa + 20;
+    if (!v->counted && xb > wz_w * 45 / 100) {
+        xb = wz_w * 45 / 100;
+    }
+    if (xb + wb > right) {                                      // the second column does not fit beside the first as wide as it is: it takes what the first leaves, down to its share
+        const int need = right - wb;
+        xb = need > xa + 80 ? need : xb;
+    }
+    const int cap = v->counted ? 1 : 3;
+    int y = top;
     for (int i = 0; i < HC_WIZ_ROWS; i++) {
         const HcWizRow &r = v->row[i];
         const bool on = i < v->nrows && r.a[0];
-        const int y = top + i * WZ_RP;
         set_hidden(wz_a[i], !on);
         set_hidden(wz_b[i], !(on && r.b[0]));
         set_hidden(wz_pb[i], !(on && r.pic != HCW_PIC_NONE));
@@ -3168,18 +3256,35 @@ static void wz_fill(HcWizView *v)
         if (!on) {
             continue;
         }
-        for (int k = 0; k < 4; k++) {
-            lv_obj_set_y(wz_mk[i][k], y + (k == 1 ? WZ_RP - 2 - MARK_T : 0));
+        const int wa_i = (r.b[0] ? xb - 12 : right) - xa, wb_i = right - xb;
+        lv_point_t sz;
+        int na = 1, nb = 1;
+        if (cap > 1) {
+            lv_text_get_size(&sz, r.a, F_SMALL, 0, 0, wa_i, LV_TEXT_FLAG_NONE);
+            na = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            if (r.b[0]) {
+                lv_text_get_size(&sz, r.b, F_SMALL, 0, 0, wb_i, LV_TEXT_FLAG_NONE);
+                nb = sz.y / lh < 1 ? 1 : sz.y / lh > cap ? cap : sz.y / lh;
+            }
         }
+        const int nl = na > nb ? na : nb, rh = WZ_RP + (nl - 1) * lh;
+        lv_obj_set_y(wz_mk[i][0], y);
+        lv_obj_set_y(wz_mk[i][1], y + rh - 2 - MARK_T);
+        lv_obj_set_y(wz_mk[i][2], y);
+        lv_obj_set_y(wz_mk[i][3], y);
+        lv_obj_set_height(wz_mk[i][2], rh - 2);
+        lv_obj_set_height(wz_mk[i][3], rh - 2);
         lv_obj_set_pos(wz_a[i], xa, y + 3);
-        lv_obj_set_width(wz_a[i], (r.b[0] ? xb - 8 : wz_w - 24) - xa);
-        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)((r.b[0] ? xb - 8 : wz_w - 24) - xa));
+        lv_obj_set_height(wz_a[i], na * lh);
+        lv_obj_set_width(wz_a[i], wa_i);
+        lv_obj_set_user_data(wz_a[i], (void *)(intptr_t)wa_i);
         set_txt(wz_a[i], r.a);
         set_col(wz_a[i], tone_col(r.tone));
         if (r.b[0]) {
             lv_obj_set_pos(wz_b[i], xb, y + 3);
-            lv_obj_set_width(wz_b[i], wz_w - 24 - xb);
-            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)(wz_w - 24 - xb));
+            lv_obj_set_height(wz_b[i], nb * lh);
+            lv_obj_set_width(wz_b[i], wb_i);
+            lv_obj_set_user_data(wz_b[i], (void *)(intptr_t)wb_i);
             set_txt(wz_b[i], r.b);
             set_col(wz_b[i], tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED));
         }
@@ -3188,14 +3293,557 @@ static void wz_fill(HcWizView *v)
             lv_obj_set_style_bg_color(wz_pb[i], lv_color_hex(r.pic == HCW_PIC_OK ? PIC_GREEN : PIC_RED), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
             set_txt(wz_pl[i], r.pic == HCW_PIC_OK ? "OK" : r.cnt);
         }
+        y += rh;
     }
+    const int rows_end = y;
     set_txt(wz_pos, v->pos);
     set_txt(wz_foot1, v->foot1);
     set_col(wz_foot1, tone_col(v->foot1_tone));
     set_txt(wz_foot2, v->foot2);
     set_txt(wz_note, v->note);
     set_col(wz_note, tone_col(v->note_tone));
-    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar under the dimmer
+    // R11 (T299 UX re-review): the frame as high as its content (the welcome page, a Done page); a paged list keeps the full height, its pages do not jump
+    const bool feet = v->foot1[0] || v->foot2[0] || v->note[0];
+    int ph = v->counted ? wz_h : rows_end + (feet ? 100 : 16);
+    ph = ph > wz_h ? wz_h : ph < 160 ? 160 : ph;
+    ph = wz_snap_bottom(TOP_H + 6 + ph) - (TOP_H + 6);
+    if (lv_obj_get_style_height(wz_panel, LV_PART_MAIN) != ph) {
+        lv_obj_set_height(wz_panel, ph);
+        lv_obj_set_y(wz_foot1, ph - 92);
+        lv_obj_set_y(wz_foot2, ph - 54);
+        lv_obj_set_y(wz_note, ph - 30);
+    }
+    set_foot(foot_label, v->keys);                          // one key line: the wizard's, in the key bar
+}
+
+// ---- T299 P6, P11: the coach page and the anchor resolver -------------------------------------------------------------------------------------------------
+static bool co_vis(lv_obj_t *o)
+{
+    for (; o; o = lv_obj_get_parent(o)) {
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool co_rect(lv_obj_t *o, TRect *r)
+{
+    if (!o || !co_vis(o)) {
+        return false;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    *r = { a.x1, a.y1, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1 };
+    return r->w > 1 && r->h > 1;
+}
+
+static TRect co_union(const TRect &a, const TRect &b)
+{
+    if (a.w <= 0) {
+        return b;
+    }
+    int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
+    int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+    return { x0, y0, x1 - x0, y1 - y0 };
+}
+
+// The container of the page that is up under the wizard (a page over the settings is a child of theirs)
+static lv_obj_t *co_page(void)
+{
+    if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
+        return cm_root;
+    }
+    return nv.view >= 0 && nv.view < 6 ? vwin[nv.view] : 0;
+}
+
+// The first title-font label of a page: its title (no per-page handle needed)
+static lv_obj_t *co_title_of(lv_obj_t *p)
+{
+    const uint32_t n = p ? lv_obj_get_child_count(p) : 0;
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(p, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_label_class) && lv_obj_get_style_text_font(c, LV_PART_MAIN) == F_TITLE && co_vis(c)) {
+            return c;
+        }
+    }
+    return 0;
+}
+
+static lv_obj_t *co_status(void)
+{
+    if (nv.view == V_SET) {
+        return nv.cm_mode != CMM_OFF ? cm_note : s_note;
+    }
+    return nv.view == V_MENU ? m_note : nv.view == V_EDIT ? e_note : nv.view == V_BROWSE ? b_note : 0;
+}
+
+// The visible rows of the page as rectangles, their names, and the selected one (-1 none). At most `max`. co_cmi[k]: the line of Cores and ROMs that row k is (-1 none),
+// whose other cells (ROMs, saves, missing) a `row:$missing` anchor reads too
+static int co_cmi[24];
+static int co_rows(TRect *r, const char **name, int max, int *sel)
+{
+    int n = 0;
+    *sel = -1;
+    for (int k = 0; k < 24; k++) {
+        co_cmi[k] = -1;
+    }
+    if (nv.view == V_MENU || nv.view == V_EDIT) {
+        Row *rows = nv.view == V_MENU ? mrow : erow;
+        for (int i = 0; i < MROWS_MAX && n < max; i++) {
+            if (co_rect(rows[i].box, &r[n])) {
+                name[n] = rows[i].a ? lv_label_get_text(rows[i].a) : "";
+                if (rows[i].mk[0] && co_vis(rows[i].mk[0])) {
+                    *sel = n;
+                }
+                n++;
+            }
+        }
+    } else if (nv.view == V_BROWSE) {
+        TRect hl = { 0, 0, 0, 0 }, t;
+        for (int k = 0; k < 4; k++) {
+            if (co_rect(b_hl[k], &t)) {
+                hl = co_union(hl, t);
+            }
+        }
+        for (int i = 0; i < BROWS_MAX && n < max; i++) {
+            TRect a = { 0, 0, 0, 0 };
+            if (!co_rect(b_name[i], &t)) {
+                continue;
+            }
+            a = t;
+            if (co_rect(b_mark[i], &t)) {
+                a = co_union(a, t);
+            }
+            if (co_rect(b_size[i], &t)) {
+                a = co_union(a, t);
+            }
+            if (hl.w > 0 && a.y >= hl.y && a.y < hl.y + hl.h) {
+                a = { hl.x, a.y, hl.w, a.h };                       // the list's width, as its selection
+                *sel = n;
+            }
+            r[n] = a;
+            name[n] = lv_label_get_text(b_name[i]);
+            n++;
+        }
+    } else if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
+        for (int i = 0; i < CM_ROWS && n < max; i++) {
+            TRect t;
+            if (co_rect(cm_row[i], &t) && lv_label_get_text(cm_row[i])[0]) {
+                r[n] = { t.x, t.y, CW, t.h };
+                name[n] = lv_label_get_text(cm_row[i]);
+                if (n < 24) {
+                    co_cmi[n] = i;
+                }
+                n++;
+            }
+        }
+        *sel = n ? 0 : -1;
+    } else if (nv.view == V_SET) {
+        for (int i = 0; i < SET_SLOTS && n < max; i++) {
+            if (co_rect(s_box[i], &r[n])) {
+                name[n] = s_name[i] ? lv_label_get_text(s_name[i]) : "";
+                if (s_mk[i][0] && co_vis(s_mk[i][0])) {
+                    *sel = n;
+                }
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+// A row's name as the page shows it, compared with the anchor's: the browser's folder may end in "/"
+static bool co_name_is(const char *shown, const char *want)
+{
+    size_t l = strlen(want);
+    return !strncmp(shown, want, l) && (shown[l] == 0 || (shown[l] == '/' && shown[l + 1] == 0));
+}
+
+// T299 P11: the anchor (kind:name) to the rectangle of the live element; false when it is not on the screen now (S14)
+static bool co_resolve(const char *anchor, const char *keys, TRect *out)
+{
+    char kind[16];
+    const char *name = "";
+    if (!anchor[0] || !tour_anchor_split(anchor, kind, sizeof(kind), &name)) {
+        return false;
+    }
+    lv_obj_update_layout(lv_screen_active());
+    if (!strcmp(kind, "nav")) {
+        static const char *const NAVN[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
+        for (int i = 0; i < NAV_N && i < 5; i++) {
+            if (!strcmp(name, NAVN[i])) {
+                return co_rect(nav_box[i], out);
+            }
+        }
+        return false;
+    }
+    if (!strcmp(kind, "key")) {                                // the segment of the bar that names the intent, measured line by line as set_foot wraps it
+        char seg[64];
+        if (!hc_seg_text(hc_ui_view_ctx(), hc_act_by_name(name), seg, sizeof(seg)) || !foot_label) {
+            return false;
+        }
+        const char *t = lv_label_get_text(foot_label);
+        const char *at = strstr(t, seg);
+        TRect fl;
+        if (!at || !co_rect(foot_label, &fl)) {
+            return false;
+        }
+        const char *ls = t;
+        int line = 0;
+        for (const char *c = t; c < at; c++) {
+            if (*c == '\n') {
+                ls = c + 1;
+                line++;
+            }
+        }
+        char pre[256];
+        int pl = (int)(at - ls) + (int)strlen(seg) < (int)sizeof(pre) - 1 ? (int)(at - ls) + (int)strlen(seg) : (int)sizeof(pre) - 1;
+        memcpy(pre, ls, (size_t)pl);                           // the line up to the segment's end: its spaces before the segment count (a trailing space would not)
+        pre[pl] = 0;
+        const lv_font_t *f = lv_obj_get_style_text_font(foot_label, LV_PART_MAIN);
+        lv_point_t a, b;
+        lv_text_get_size(&a, pre, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&b, seg, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int lh = lv_font_get_line_height(f);
+        *out = { fl.x + a.x - b.x, fl.y + line * lh, b.x, lh };
+        (void)keys;
+        return true;
+    }
+    if (!strcmp(kind, "title")) {
+        return co_rect(co_title_of(co_page()), out);
+    }
+    if (!strcmp(kind, "status")) {
+        return co_rect(co_status(), out);
+    }
+    TRect rows[24];
+    const char *names[24];
+    int sel;
+    const int n = co_rows(rows, names, 24, &sel);
+    if (!strcmp(kind, "row")) {
+        if (!strcmp(name, "sel")) {
+            if (sel < 0) {
+                return false;
+            }
+            *out = rows[sel];
+            return true;
+        }
+        if (name[0] == '#') {
+            const int k = atoi(name + 1);
+            if (k < 1 || k > n) {
+                return false;
+            }
+            *out = rows[k - 1];
+            return true;
+        }
+        for (int i = 0; i < n; i++) {
+            if (!strcmp(name, "$cells")) {                     // the first line that has cells (a core's), not the section heading above it
+                if (i < 24 && co_cmi[i] >= 0 && lv_label_get_text(cm_cell[co_cmi[i]][0])[0]) {
+                    *out = rows[i];
+                    return true;
+                }
+                continue;
+            }
+            bool miss = strstr(names[i], "missing") != 0;
+            for (int k = 0; !miss && i < 24 && co_cmi[i] >= 0 && k < 3; k++) {
+                miss = strstr(lv_label_get_text(cm_cell[co_cmi[i]][k]), "missing") != 0;    // the line's last cell names what it misses
+            }
+            if (!strcmp(name, "$missing") ? miss : co_name_is(names[i], name)) {
+                *out = rows[i];
+                return true;
+            }
+        }
+        return false;
+    }
+    if (!strcmp(kind, "part")) {                               // a part of the selected row of the boot menu or the Edit menu
+        if (!strcmp(name, "missing")) {                        // S24: on Cores and ROMs, the cell of the first line that names what it misses (the ROM tour's $romcore)
+            for (int i = 0; i < n && i < 24; i++) {
+                for (int k = 0; co_cmi[i] >= 0 && k < 3; k++) {
+                    lv_obj_t *c = cm_cell[co_cmi[i]][k];
+                    if (strstr(lv_label_get_text(c), "missing") && co_rect(c, out)) {
+                        lv_point_t ts;                         // the cell runs to the page's edge: the mark frames its words
+                        lv_text_get_size(&ts, lv_label_get_text(c), lv_obj_get_style_text_font(c, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                        out->w = ts.x + 2 < out->w ? ts.x + 2 : out->w;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if ((nv.view != V_MENU && nv.view != V_EDIT) || sel < 0) {
+            return false;
+        }
+        Row *rw = nv.view == V_MENU ? mrow : erow;
+        for (int i = 0; i < MROWS_MAX; i++) {
+            TRect t;
+            if (!co_rect(rw[i].box, &t) || t.y != rows[sel].y) {
+                continue;
+            }
+            lv_obj_t *o = !strcmp(name, "auto") ? rw[i].defb : !strcmp(name, "config") ? rw[i].cfb : !strcmp(name, "state") ? (rw[i].stb ? rw[i].stb : rw[i].ic)
+                        : !strcmp(name, "path") ? rw[i].b : 0;
+            return co_rect(o, out);
+        }
+        return false;
+    }
+    if (!strcmp(kind, "item")) {                               // an F8 row by its declared name
+        if (nv.view != V_SET || nv.cm_mode != CMM_OFF) {
+            return false;
+        }
+        int kinds[HC_SET_SLOTS];
+        const int k = hc_set_kinds(kinds);
+        for (int i = 0; i < k && i < SET_SLOTS; i++) {
+            char id[48];
+            snprintf(id, sizeof(id), "settings.%s", hc_set_id(kinds[i]));
+            if (!strcmp(id, name)) {
+                return co_rect(s_box[i], out);
+            }
+        }
+    }
+    return false;
+}
+
+// A one-line label's rectangle cut to its text (a cell is as wide as the rest of the line, a name label as wide as its row): what the panel would hide
+static void co_text_rect(lv_obj_t *c, TRect *r)
+{
+    lv_point_t sz;
+    const lv_font_t *f = lv_obj_get_style_text_font(c, LV_PART_MAIN);
+    lv_text_get_size(&sz, lv_label_get_text(c), f, lv_obj_get_style_text_letter_space(c, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x >= r->w || sz.y > lv_font_get_line_height(f) || sz.x <= 0) {
+        return;                                                     // wrapped, cut with dots or empty: the label's own rectangle
+    }
+    const lv_text_align_t al = lv_obj_get_style_text_align(c, LV_PART_MAIN);
+    r->x += al == LV_TEXT_ALIGN_RIGHT ? r->w - sz.x : al == LV_TEXT_ALIGN_CENTER ? (r->w - sz.x) / 2 : 0;
+    r->w = sz.x;
+}
+
+// The visible labels of the page, each cut to its text (rule 3: the panel covers the least of them)
+static int co_labels(lv_obj_t *p, TRect *out, int n, int max, int depth)
+{
+    const uint32_t cn = p && depth < 4 ? lv_obj_get_child_count(p) : 0;
+    for (uint32_t i = 0; i < cn && n < max; i++) {
+        lv_obj_t *c = lv_obj_get_child(p, (int32_t)i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) {
+            continue;
+        }
+        if (lv_obj_check_type(c, &lv_label_class)) {
+            if (lv_label_get_text(c)[0] && co_rect(c, &out[n])) {
+                co_text_rect(c, &out[n]);
+                n++;
+            }
+        } else {
+            n = co_labels(c, out, n, max, depth + 1);
+        }
+    }
+    return n;
+}
+
+// The text broken between words, as LVGL would break it at `W`, but only at a space: LVGL also breaks after a "." or a "-", which cut a file name ("kernal.|bin", T299 round 2
+// item 8). An explicit line break stays; a word wider than W is left to LVGL. A text longer than `out`, or with a word of more than 95 characters, comes back as
+// it is (LVGL breaks it then): never cut.
+static const char *co_wrap(const char *in, int W)
+{
+    static char out[640];
+    if (strlen(in) >= sizeof(out) - 2) {
+        return in;
+    }
+    for (const char *q = in, *w = in; ; q++) {
+        if (!*q || *q == ' ' || *q == '\n') {
+            if (q - w > 95) {
+                return in;
+            }
+            if (!*q) {
+                break;
+            }
+            w = q + 1;
+        }
+    }
+    int o = 0, line_start = 0;
+    const char *p = in;
+    while (*p && o < (int)sizeof(out) - 2) {
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\n') {
+            e++;
+        }
+        const int wl = (int)(e - p);
+        char word[96];                                          // copied by hand: the board's printf has no "%.*s" (small_printf reads the length as the string)
+        const int wn = wl < 95 ? wl : 95;
+        memcpy(word, p, wn);
+        word[wn] = 0;
+        lv_point_t sz;
+        char cand[640];
+        const int ln = o - line_start < (int)sizeof(cand) - 1 ? o - line_start : (int)sizeof(cand) - 1;
+        memcpy(cand, out + line_start, ln);
+        cand[ln] = 0;
+        const int clen = ln;
+        snprintf(cand + clen, sizeof(cand) - clen, "%s%s", clen ? " " : "", word);
+        lv_text_get_size(&sz, cand, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (clen && sz.x > W) {
+            out[o++] = '\n';
+            line_start = o;
+        } else if (clen) {
+            out[o++] = ' ';
+        }
+        for (const char *q = word; *q && o < (int)sizeof(out) - 2; q++) {
+            out[o++] = *q;
+        }
+        if (*e == '\n') {
+            out[o++] = '\n';
+            line_start = o;
+            e++;
+        } else if (*e == ' ') {
+            e++;
+            while (*e == ' ') {
+                e++;
+            }
+        }
+        p = e;
+    }
+    out[o] = 0;
+    return out;
+}
+
+// What co_draw measured and placed, for co_apply
+struct CoLay {
+    TourPlace pl;
+    const char *foot;
+    int lh;
+    lv_point_t ps, xs;
+};
+
+// The coach page's objects where co_draw placed them (inside a TrxPage when the step is new)
+static void co_apply(const HcWizView *v, const CoLay &L)
+{
+    const TourPlace &pl = L.pl;
+    // the mark: four strips of CO_FRAME px on the inside of the grown rectangle (rule 1)
+    const TRect &m = pl.mark;
+    const bool mk = m.w > 2 * CO_FRAME && m.h > 2 * CO_FRAME;
+    const TRect strips[4] = { { m.x, m.y, m.w, CO_FRAME }, { m.x, m.y + m.h - CO_FRAME, m.w, CO_FRAME }, { m.x, m.y, CO_FRAME, m.h }, { m.x + m.w - CO_FRAME, m.y, CO_FRAME, m.h } };
+    for (int k = 0; k < 4; k++) {
+        set_hidden(co_mk[k], !mk);
+        if (mk) {
+            lv_obj_set_pos(co_mk[k], strips[k].x, strips[k].y);
+            lv_obj_set_size(co_mk[k], strips[k].w, strips[k].h);
+        }
+    }
+    set_hidden(co_conn, pl.conn.w <= 0);
+    if (pl.conn.w > 0) {
+        lv_obj_set_pos(co_conn, pl.conn.x, pl.conn.y);
+        lv_obj_set_size(co_conn, pl.conn.w, pl.conn.h);
+    }
+    lv_obj_set_pos(co_panel, pl.panel.x, pl.panel.y);
+    lv_obj_set_size(co_panel, pl.panel.w, pl.panel.h);
+    const int iw = pl.panel.w - 24, lh = L.lh;
+    lv_obj_set_width(co_title, iw - L.ps.x - 12 > 20 ? iw - L.ps.x - 12 : 20);
+    set_txt(co_title, v->title);
+    lv_obj_set_pos(co_pos, pl.panel.w - 12 - L.ps.x - 4, 8);
+    lv_obj_set_width(co_pos, L.ps.x + 4);
+    set_txt(co_pos, v->tpos);
+    lv_obj_set_pos(co_text, 12, 8 + lh + 8);
+    lv_obj_set_width(co_text, iw);
+    set_txt(co_text, co_wrap(v->text, iw));
+    lv_obj_set_pos(co_hint, 12, 8 + lh + 8 + L.xs.y + 6);
+    lv_obj_set_width(co_hint, iw);
+    set_txt(co_hint, L.foot);
+    set_col(co_hint, v->hint ? tone_col(HCT_WARN) : C_MUTED);
+    set_hidden(co_hint, !L.foot[0]);
+}
+
+static void co_draw(const HcWizView *v)
+{
+    if (!co_root) {
+        return;
+    }
+    // the panel's size (rule 2): the text's widest line plus 24 px of padding, at most 400 px and at most the content less TOUR_INSET on both sides (480p:
+    // tour_place never trims a panel whose height was laid out for its width)
+    const int maxw = SW - NAV_W - 2 * TOUR_INSET < 400 ? SW - NAV_W - 2 * TOUR_INSET : 400;
+    char title[100];
+    snprintf(title, sizeof(title), "%s", v->title);
+    lv_point_t ts, ps, xs, hs;
+    lv_text_get_size(&ts, title, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&ps, v->tpos, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const char *foot = v->hint ? v->hint_text : "";                   // S16; S14: an anchor not on the page: no mark, the step's text carries the empty case
+    set_foot(foot_label, v->keys);                                      // S19: the keys that work in this step - before the resolve, which measures a key: anchor in this bar
+    TRect el = { 0, 0, 0, 0 };
+    const bool found = co_resolve(v->anchor, v->keys, &el);
+    const int lh = lv_font_get_line_height(F_SMALL);
+    const TRect content = { NAV_W, TOP_H, SW - NAV_W, SH - TOP_H - FOOT_H };
+    // the panel at most W wide: the widest line (the text, the title with its position, the hint) plus 24 px of padding
+    auto size_at = [&](int W) -> TourSize {
+        lv_text_get_size(&xs, co_wrap(v->text, W - 24), F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&hs, foot, F_SMALL, 0, 0, W - 24, LV_TEXT_FLAG_NONE);
+        int w = xs.x;
+        w = ts.x + 16 + ps.x > w ? ts.x + 16 + ps.x : w;
+        w = hs.x > w ? hs.x : w;
+        w = w + 24 > W ? W : w + 24;
+        return TourSize{ w, 8 + lh + 8 + xs.y + (foot[0] ? 6 + hs.y : 0) + 10 };
+    };
+    // R2: the natural size; at 480p the content's width (fewer lines); a narrow one that fits a gap between columns
+    TourSize sizes[TOUR_SIZES];
+    int ns = 0;
+    sizes[ns++] = size_at(maxw);
+    if (COMPACT) {
+        const TourSize wd = size_at(content.w - 2 * TOUR_INSET);
+        if (wd.h < sizes[0].h) {
+            sizes[ns++] = wd;
+        }
+    }
+    const int nw = ts.x + 16 + ps.x + 24 > 200 ? ts.x + 16 + ps.x + 24 : 200;
+    if (sizes[0].w > nw + 40) {
+        const TourSize nz = size_at(nw);
+        if (nz.h <= content.h - 2 * TOUR_INSET) {
+            sizes[ns++] = nz;
+        }
+    }
+    // rule 3: the content area, what the panel never meets (the selected row and the anchor's row too), the labels it may cover (the rows' text before the
+    // page's lines)
+    const TRect markarea = { 0, TOP_H, SW, SH - TOP_H };
+    TRect avoid[5];
+    int na = 0;
+    avoid[na++] = { 0, SH - FOOT_H, SW, FOOT_H };                       // the key bar
+    TRect st;
+    if (found && co_rect(co_status(), &st)) {                           // an unmarked step (nothing to point at) may lie over the info area so the rows stay readable (the core app keeps clear of its status line always)
+        avoid[na++] = { NAV_W, st.y, SW - NAV_W, st.h };                // the status line, its whole width
+    }
+    if (co_rect(chips_box, &st)) {
+        avoid[na++] = st;                                               // the header chips
+    }
+    TRect rows[24];
+    const char *names[24];
+    int sel;
+    const int nr = co_rows(rows, names, 24, &sel);
+    if (sel >= 0) {
+        avoid[na++] = rows[sel];                                        // the cursor's row
+    }
+    for (int i = 0; found && i < nr; i++) {
+        const int ey = el.y + el.h / 2;
+        if (i != sel && el.x >= content.x && ey >= rows[i].y && ey < rows[i].y + rows[i].h) {
+            avoid[na++] = rows[i];                                      // the row the anchor is in (a cell of it, its badge)
+            break;
+        }
+    }
+    static TRect labs[160];
+    static unsigned char pgl[160];
+    const int nl = co_labels(co_page(), labs, 0, 160, 0);
+    for (int i = 0; i < nl; i++) {                                      // a label in no row of the page is a page line: the title, the subtitle, a hint, an info line
+        const int x = labs[i].x + labs[i].w / 2, y = labs[i].y + labs[i].h / 2;
+        pgl[i] = 1;
+        for (int r = 0; r < nr && pgl[i]; r++) {
+            pgl[i] = !(y >= rows[r].y && y < rows[r].y + rows[r].h && x >= rows[r].x && x < rows[r].x + rows[r].w);
+        }
+    }
+    CoLay L;
+    tour_place(el, found, markarea, content, avoid, na, labs, pgl, nl, sizes, ns, &L.pl);
+    size_at(L.pl.panel.w);                                              // the text and the hint as the panel's width lays them out
+    L.foot = foot;
+    L.lh = lh;
+    L.ps = ps;
+    L.xs = xs;
+    if (lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(co_title), title) || strcmp(lv_label_get_text(co_pos), v->tpos)) {
+        TrxPage page(co_root);                                          // a new step: one page change
+        co_apply(v, L);
+    } else {
+        co_apply(v, L);                                                 // a hint or the mark following the view: the strips and labels in place (S30)
+    }
 }
 
 // Draws the wizard's state; a new page (another title) or a panel that is not up yet opens a TrxPage, a cursor move or a note does not.
@@ -3210,6 +3858,18 @@ static void wz_draw(void)
         return;
     }
     hc_wiz_view(v, HC_WIZ_ROWS, 0);
+    if (v->coach) {                                                // T299: a coach step: the live view, the mark and the small panel
+        if (!lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN)) {
+            trx_page_hide(wz_root);
+        }
+        co_draw(v);
+        free(v);
+        trx_lv_handler();
+        return;
+    }
+    if (co_root && !lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN)) {
+        trx_page_hide(co_root);
+    }
     if (lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN) || strcmp(lv_label_get_text(wz_title), v->title)) {
         TrxPage page(wz_root);
         wz_fill(v);
@@ -3226,6 +3886,8 @@ static void areas_forget(void)
     memset(vwin, 0, sizeof(vwin));
     rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = fm_root = 0;
     wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = wz_pos = 0;
+    co_root = co_conn = co_panel = co_title = co_pos = co_text = co_hint = 0;
+    memset(co_mk, 0, sizeof(co_mk));
     memset(wz_a, 0, sizeof(wz_a));
     memset(wz_b, 0, sizeof(wz_b));
     memset(wz_pb, 0, sizeof(wz_pb));
@@ -3495,7 +4157,9 @@ static int progress(int step, int pct, const char *msg, void *)
     st_pct = pct;
     snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
     hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
-    start_screen_update(false);                                // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once
+    // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once. T304 (UX review): a new line after the hand-over step is drawn at once:
+    // nothing follows it on the panel while the settings seesaw runs (its CS_SAY, its medium wait's line)
+    start_screen_update(step >= STEP_HANDOVER && st_msg[0] && strcmp(st_msg, st_shown_msg) != 0);
     static uint32_t last_poll;
     uint32_t t = now_ms();
     if (!newstep && t - last_poll < 50) {
@@ -3962,6 +4626,8 @@ static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
+static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
+static bool ue_power(void *, bool off, const char **why) { return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
 
 // T271 D2, D8, D16: the question before a start with a patch. True: go on (no question due, or yes). Y remembers the pair (patch, module version); N remembers nothing.
 static bool confirm_patch_esp(const char *file)
@@ -3997,7 +4663,7 @@ static const HcFlowEnv flow_env = { fe_draw, fe_getch_nowait, fe_getch, fe_idle,
 #else
                                     0,
 #endif
-                                    fe_note, fe_refused, fe_write_failed, fe_log, fe_now, fe_flash, fe_bit_buf, fe_app_buf, fe_open, fe_list, fe_power_cycle, 0 };
+                                    fe_note, fe_refused, fe_write_failed, fe_log, fe_now, fe_flash, fe_bit_buf, fe_app_buf, fe_open, fe_list, fe_power_cycle, 0, fe_updated };
 static const HcFlowEnv &flow_env_ref(void) { return flow_env; }
 
 // ---- the WiFi page's actions and modals: the screen's side (host_core_flow_wifi.cc runs them) ----
@@ -4564,12 +5230,18 @@ static void apply_updates(void)
     {                                                         // T294: the setup wizard's panel, from the core's state when it changed (a full redraw put the view's keys back: drawn again)
         static uint32_t wz_shown;
         if (have_ui && hc_wiz_is_open()) {
-            if (wz_shown != hc_wiz_rev() || was_full || (wz_root && lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN))) {
+            lv_obj_t *up = hc_wiz_coach() ? co_root : wz_root;       // T299 R8: a coach step hides the wizard's panel; its own root says whether it is up
+            if (wz_shown != hc_wiz_rev() || was_full || (up && lv_obj_has_flag(up, LV_OBJ_FLAG_HIDDEN))) {
                 wz_draw();
                 wz_shown = hc_wiz_rev();
             }
-        } else if (wz_root && !lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN)) {
-            trx_page_hide(wz_root);                           // the wizard ended: the view under it was drawn again (on_key's redraw)
+        } else if ((wz_root && !lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN)) || (co_root && !lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN))) {
+            if (wz_root && !lv_obj_has_flag(wz_root, LV_OBJ_FLAG_HIDDEN)) {
+                trx_page_hide(wz_root);                       // the wizard ended: the view under it was drawn again (on_key's redraw)
+            }
+            if (co_root && !lv_obj_has_flag(co_root, LV_OBJ_FLAG_HIDDEN)) {
+                trx_page_hide(co_root);                       // T299: a coach step was up
+            }
             trx_lv_handler();
             wz_shown = 0;
         }
@@ -4643,6 +5315,7 @@ static bool try_load_cfg(void)
 #define DIRECT_MEDIUM_WAIT_MS BOOT_WAIT_MS   // issue #14: a default on SD / USB whose file is not there yet: the medium may still be coming up (a USB stick takes many seconds)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
 static bool wiz_first;                   // T294 D6, D20: the first start of a new installation whose mark landed (directboot_setup_due): the wizard opens over the menu's first frame, once
+static int wiz_occ;                      // T299 P1: its occasion (tour.h TO_NEW, TO_UPDATE), read before the mark
 static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
 static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
 static char direct_cfg[CONFIG_NAME_MAX + 1];
@@ -4765,6 +5438,7 @@ static void direct_phase(void)
     in.dstate = DD_OK;
     // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
     // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
+    wiz_occ = hs_wizard_occasion();                     // T299 S2: new or update, read before the mark makes it none
     in.setup_due = directboot_setup_due(hs_wizard_due, hs_wizard_mark);
     wiz_first = in.setup_due;                           // the wizard opens over the menu's first frame, whatever brings the menu up
     // everything but the default's file says "start": the picture and the one line go up now, so the person sees what to hold during the window
@@ -5238,6 +5912,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
+    env.power = ue_power;
     return env;
 }
 
@@ -5360,7 +6035,7 @@ void hostui_run(void)
         }
         if (wiz_first && have_ui && nv.view == V_MENU && !hv_state()->pending) {
             wiz_first = false;                                    // T294 D6: the mark was written in direct_phase, so ESC, the last page and a power cycle all end it for good
-            hc_wiz_open();
+            hc_wiz_open(wiz_occ ? wiz_occ : TO_NEW);                // T299 P1: the flow of the occasion
             STARTLOG("first start: the setup wizard opens");
         }
         if (direct_ask_pending && have_ui && nv.view == V_MENU) {
@@ -5557,8 +6232,9 @@ void hostui_test_init(const char *cfgtext)
     hostui_test_init_lazy(cfgtext);
     hostui_test_lazy_drain();
     show_view(cur_view());
+    const int occ = hs_wizard_occasion();                       // T299: the occasion, read before the mark
     if (directboot_setup_due(hs_wizard_due, hs_wizard_mark)) {   // T294 D6: the first start (the rig's mark, the menu simulator's --first-start), as direct_phase and the main loop open it
-        hc_wiz_open();
+        hc_wiz_open(occ ? occ : TO_NEW);
         apply_updates();
     }
     lv_refr_now(NULL);
@@ -6231,6 +6907,28 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     lv_area_t a;
     lv_obj_get_coords(o, &a);
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
+    return true;
+}
+// T305 (third review): row i's name label (which 0) or value label (1) against its box, for the render bench: the label's rectangle (lab: x1, y1, x2, y2), the
+// box's (bx), the box's border width, and whether the label is drawn over every bar of the row's selection frame (a later child of the box); false when the
+// row is hidden.
+bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks)
+{
+    int x1, y1, x2, y2;
+    if (i < 0 || i >= SET_SLOTS || !hostui_test_set_geo(i, &x1, &y1, &x2, &y2)) {
+        return false;
+    }
+    lv_obj_t *l = which ? s_val[i] : s_name[i];
+    lv_obj_update_layout(l);
+    lv_area_t a;
+    lv_obj_get_coords(l, &a);
+    lab[0] = a.x1; lab[1] = a.y1; lab[2] = a.x2; lab[3] = a.y2;
+    bx[0] = x1; bx[1] = y1; bx[2] = x2; bx[3] = y2;
+    *bw = lv_obj_get_style_border_width(s_box[i], LV_PART_MAIN);
+    *over_marks = true;
+    for (int m = 0; m < 4; m++) {
+        *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_mk[i][m]);
+    }
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help) : which == -2 ? lv_label_get_text(s_note) : ""; }

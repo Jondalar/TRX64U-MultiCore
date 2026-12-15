@@ -68,8 +68,8 @@ Every row is a unit of `tests/coreapp/test_needs_program_hooks.cc` (a made-up ho
 
 ## §4 Deliberately out
 
-- A progress bar (`job`) for a file action such as loading a 16 MiB ROM (GameBoy audit A39): not planned; a wish of the GameBoy
-  session, to be decided separately.
+- A progress bar (`job`) for a file action such as loading a 16 MiB ROM (GameBoy audit A39): not in T298; decided 2026-12-14 as its own
+  spec, T312 (Alex: right after 0.3.3).
 - A step "load a program" in `core_round.sh`: the harness has no such step and the task forbids new CI infrastructure; S9 stays the existing wait round.
 - A program slot named explicitly in the TOML (a new record key would be a contract change): D3's rule decides; the GameBoy cores have one slot.
 
@@ -88,3 +88,9 @@ Built (2026-12-11), Status IN PROGRESS until the SDK package and a hooks core on
 - Review fixes (2026-12-11): the sync does nothing on a task without the core lock (M2, unit "M2"); the SNES control `pad_cfgkeys` is restored with the current line of `Settings::extra_key` (M3); `api.md` 9.7.14 and `core_hooks.h` say that `slot_mount` neither resets nor releases (M4); the flag is not set during `media_restoring`; a hooks core with no `[mount]` slots gets the S8 console line (unit asserts it).
 - Runs (2026-12-11): `needs_program_hooks` 100 checks PASS; `CA_GROUP=snes`: "every negative control failed as it must" (`pad_cfgkeys` fails as it must). The all-cores lane loop and the whole suite are left to the pipeline (Alex).
 - `app/sdkpkg/api.md` 9.7.14 documents the rule. `tools/sdk_api.py check` unchanged (no public header touched).
+
+### 2026-12-13, first end-to-end proof (GameBoy session)
+- Repository Jondalar/TRX64U-MC-GameBoy, commit `e9888f9`, pinned to `sdk-0.6.3-82e91ea1` (the tree of release 0.3.2), run 49101946464: the emulator round (their A40)
+  passes for both cores, "PASS gameboy alone: GBOY identified (Game Boy), waits for a program with its menu open", the same for gba (GBAD). The apps declare
+  `needs_program` and `program_ext` in desc.toml and one [mount] slot "Cartridge"; a mount into the empty slot does not start the machine by itself, a replace while
+  it runs does (api.md 9.7.14). Open: the board test with a hooks core (start without a module, persist, reset), Alex.
