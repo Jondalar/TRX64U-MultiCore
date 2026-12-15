@@ -23,7 +23,7 @@ RARGS="$BUN/app" c64scpuapp run c64scpu_descgen test_descgen.cc compiled_table.c
 c64scpuapp run c64scpu_hotkeys test_hotkeys.cc $C64SCPUD
 c64scpuapp run c64scpu_ledcores test_ledcores.cc $C64SCPUD
 c64scpuapp run c64scpu_joyswap test_joyswap.cc $C64SCPUD
-# T308: the SID and CIA rows of the reDIP block (page E, block sid): the register bits of model, SID 2 and CIA, the curve presets, Custom, the .cfg round trip
+# T308: the SID and CIA rows of the reDIP block (page E, block sid): the register bits of model, SID 2, SID 2 model (D8) and CIA, the curve presets, Custom, the .cfg round trip
 c64scpuapp run c64scpu_sid test_c64scpu_sid.cc $C64SCPUD
 # T269 D10: the USB Mouse row (1351 Port 1 / Port 2 / Off) and its effect on the POT registers
 c64scpuapp run c64scpu_usbmouse test_usbmouse.cc $C64SCPUD
