@@ -211,5 +211,6 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     Back in PAL: the PAL picture again. A descriptor without the shape stays 224 x 283 in both families. `tools/test_descrec.py`:
     `Ran 132 tests ... OK`; the 25-word section 2 and the 46-word section 12 compile back to the same bytes, and the bad shapes are refused.
     The A1200 units, with the new comparison: `a12_descgen` (`2308 fields compared ... 0 failed`) PASS, `a12_descsec` (303 fields) PASS.
+    The units of the code around it: `test descrec: PASS` (the reader's refusals), `test altfb: PASS` (`select_picture`).
 - `coreapp/src/picture.cc`: not touched. No layout of an existing core changes, so no golden changes. Board: nothing to test until the A1200
   and the VC-20 build against this SDK with the data above.
