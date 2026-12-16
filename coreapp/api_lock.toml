@@ -72,5 +72,5 @@ headers = "aaaf2d6430e3c68419def6854860fbb1ea435451680b51faa8f6d23173cae7a2"
 # the size and layout of 4.1). No other public header changes.
 [[lock]]
 version = "4.2"
-released = false
+released = true
 headers = "318e5523d99a992840638f23351bc923df0263b3b7bb81b2b9bf61bd25be3556"
