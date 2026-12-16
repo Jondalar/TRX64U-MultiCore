@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "ops_glue.h"
 #include "romfind.h"
+#include "menutree.h"
 
 const CoreDesc *const core_table[] = { 0 };
 
@@ -163,6 +164,46 @@ int main()
         none.nroms = 0;
         CHECK(!rom_choice_extend(&none, &out, store));
         CHECK_EQ(out.nsettings, 0);                                           // a core without ROMs gets no row
+    }
+
+    {   // UX R3: in the machine's tab the ROM rows stand last, after one heading "ROMs"; the machine's own rows stay above, without a heading of their own
+        static const char *const speed_values[] = { "1 MHz", "20 MHz" };
+        Setting machine[SETTINGS_MAX];
+        memset(machine, 0, sizeof(machine));
+        machine[0].key = "Speed";
+        machine[0].label = "Speed";
+        machine[0].values = speed_values;
+        machine[0].nvalues = 2;
+        CoreDesc d = make();
+        d.settings = machine;
+        d.nsettings = 1;
+        CoreDesc out;
+        Setting store[SETTINGS_MAX];
+        CHECK(!rom_choice_extend(&d, &out, store));
+        static MenuTree t;
+        menu_build(&out, &t, false);
+        int head = -1, first_rom = -1, speed = -1, last_machine = -1, nrom = 0, nhead = 0;
+        for (int i = 0; i < t.n; i++) {
+            const MenuEntry &e = t.e[i];
+            if (e.kind == EK_HEADING && !strcmp(e.label, "ROMs")) {
+                head = i;
+                nhead++;
+            } else if (e.kind == EK_SETTING && rom_choice_is(out.settings[e.index])) {
+                first_rom = first_rom < 0 ? i : first_rom;
+                nrom++;
+            } else if (e.kind == EK_SETTING && !strcmp(out.settings[e.index].key, "Speed")) {
+                speed = i;
+            }
+            if (e.kind == EK_SETTING && !rom_choice_is(out.settings[e.index])) {
+                last_machine = i;
+            }
+        }
+        CHECK_EQ(nhead, 1);
+        CHECK_EQ(nrom, 2);
+        CHECK(speed >= 0 && speed < head);
+        CHECK_EQ(first_rom, head + 1);                                        // the rows follow the heading at once
+        CHECK(last_machine < head);                                           // no machine row after it
+        CHECK(t.e[head - 1].kind != EK_HEADING);                              // the machine rows carry no heading of their own
     }
 
     {   // S2: the list of a role: every file of the core's roms folder of one of the role's sizes, under any name, sorted, each once; Auto is the first row of the pick list
