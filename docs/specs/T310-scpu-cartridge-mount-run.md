@@ -1,6 +1,6 @@
 # T310 — The SuperCPU core runs cartridges (.crt) behind the 65816 and starts programs with Mount & Run; the REU leaves the core
 
-**Status:** IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
+**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): built; board S5-S9 open. Before: IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
 **Repo:** TRX64U-MultiCore — `cores/c64scpu/` (gateware: the REU out, the 65816's hold for the app's DMA), its core app (`cores/c64scpu/app/`:
 `sdk.toml` takes the cartridge block, `gateware.toml` describes the cartridge page), the shared cartridge library (`coreapp/cores/c64_cart.cc`),
 benches under `cores/c64scpu/sim/`. Program and cartridge data of third parties never go into a repository.

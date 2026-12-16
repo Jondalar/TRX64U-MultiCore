@@ -1,6 +1,6 @@
 # T317 — The 0.3.4 core bugs without a spec of their own are found and fixed: the A1200 boots an HDF every time, Willy stands still, the SuperCPU core's sound does not pop, the diag delivery carries its EDID task
 
-**Status:** PROPOSED (2026-12-15, Alex: "lay down the specs and the missing issues with the 0.3.4 tag", translated).
+**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): P1, P3, P4 built; P2 and S1 on the board. Before: PROPOSED (2026-12-15, Alex: "lay down the specs and the missing issues with the 0.3.4 tag", translated).
 **Repo:** TRX64U-MultiCore: `cores/amiga1200/` (P1), `cores/zx/` (P2), `cores/c64scpu/` (P3), the diag core's delivery (P4). Gateware
 or app, wherever the cause is found; no per-core code in `coreapp/` or `uicore/` (T192 D24).
 **Number:** T317 (registry: the table in `TODO.md`).
@@ -10,7 +10,7 @@ the work is cut per core, not per spec (D2), so each part goes to the agent of i
 work on `amiga1200` and `zx`, same agents).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D4; #232 back to 0.3.4 (D4, cause from the traces); one part per core package
+Open (one line, as in the TODO table): 0.3.4 bundle (n034): P1 IDE reset, P3 fixed (#347), P4 text; P2 (#291) board; S1 5 boots (Alex)
 
 ---
 

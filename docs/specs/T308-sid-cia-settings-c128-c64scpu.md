@@ -1,6 +1,6 @@
 # T308 — The C128 and the SuperCPU core set their reDIP:SID and CIA models from F5, at once, with the rows of trx64u
 
-**Status:** IN PROGRESS (2026-12-15). Proposed 2026-12-13 (Alex), design decided (D1-D7). The SuperCPU part is built on branch `pkg034-c64scpu`, the C128 part on `pkg034-c128`; open: the board steps of both.
+**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): both cores built; board rows open. Before: IN PROGRESS (2026-12-15). Proposed 2026-12-13 (Alex), design decided (D1-D7). The SuperCPU part is built on branch `pkg034-c64scpu`, the C128 part on `pkg034-c128`; open: the board steps of both.
 **Repo:** TRX64U-MultiCore — the gateware of `cores/c128/` and `cores/c64scpu/` (a register in place of the constant `C64_FLAGS` bits, the 6581
 filter values of the reDIP block), their core apps (`app/desc.toml` rows, the register writes in `app/gateware.toml`).
 **Issue:** [#351](https://github.com/Jondalar/TRX64U-MultiCore/issues/351) (Backlog, no release yet)
