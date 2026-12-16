@@ -68,6 +68,7 @@
 #include "src/core/lv_refr_private.h"
 #include "lvgl.h"
 #include "trxview.h"
+#include "trxbrowse.h"
 #include "trxcanvas.h"
 #include "videomode.h"
 #include "hostvideo.h"
@@ -201,7 +202,6 @@ static bool have_ui;
 static bool snap_shown;       // T146: the saved menu picture is on the layer (no splash; LVGL's one buffer is the second)
 
 // browser
-static int rk_mode = -1;         // which labels the right panel's key column shows: 0 the manifest's, 1 the medium's
 static bool fmt_active;          // T111: a format page is open or a format runs: no start from anywhere
 // T139: copy and move pick their target folder with the browser itself
 enum BrMode { BM_NORMAL = HCB_NORMAL, BM_PICK = HCB_PICK, BM_INSPECT = HCB_INSPECT };      // BM_INSPECT (T152 D8): the browser picks a .cfw/.ue2 to look into
@@ -964,11 +964,8 @@ static int nav_shown = -1;                      // the navigation entry that is 
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
 static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_note2;
 static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
-static int b_lw;
-static lv_obj_t *b_left, *b_path, *b_pos, *b_empty, *b_note, *b_right, *b_sub;
-static lv_obj_t *b_hl[4];                       // the selection mark of the list (4 strips, see marks_build)
-static lv_obj_t *b_mark[BROWS_MAX], *b_name[BROWS_MAX], *b_size[BROWS_MAX];
-static lv_obj_t *r_title, *r_key[7], *r_val[7], *r_msg, *r_err;
+static TrxBrowse bw;                            // the file browser's list and panel (trxbrowse.h draws them)
+static lv_obj_t *b_note, *b_sub;
 static lv_obj_t *n_eth, *n_ftp, *n_media, *n_rest;
 static lv_obj_t *c_pat;                         // colour screen: solid / stripe layer
 
@@ -1631,76 +1628,29 @@ static void update_edit(void)
 static void build_browse(void)
 {
     lv_obj_t *p = bview(V_BROWSE);
-    // the list on the left, the file's panel on the right; the compact layout gives the panel less (a third) and the list the rest
-    int rw = COMPACT ? (CW - 16) / 2 : CW / 2 - 8;
-    int lw = COMPACT ? CW - 16 - rw : CW / 2 - 8;
-    int top = COMPACT ? 64 : 74;
-    int ph = CH - top - 30;                               // T223 R2: the panels end 4 px above the note line (CH - 26), not under it
-    // the value column of the right panel: compact, it starts after the longest key of either mode of the panel (a key is never cut to dots)
-    static const char *const key_words[] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status", "Size", "Contents", "Boot menu", "Access", "Format" };
-    int rk = 130;
-    if (COMPACT) {
-        int kw = 0;
-        for (const char *k : key_words) {
-            lv_point_t ksz;
-            lv_text_get_size(&ksz, k, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            kw = ksz.x > kw ? ksz.x : kw;
-        }
-        rk = 12 + kw + 10;
-    }
-    int szw = COMPACT ? 70 : 86;
+    const TrxBrowseGeo g = { CX0, CW, CH, COMPACT };
     BSTEP {
         txt(p, CX0, COMPACT ? 8 : 14, page_title("browse"), F_TITLE, C_INK);
         b_sub = sub1(p, "Media and files. A adds to the menu, C copy, M move, DEL delete, F format a medium.", "A adds to the menu, C copy, M move, DEL delete, F format.");
-        lv_obj_t *left = box(p, CX0, top, lw, ph, C_PANEL, 1);
-        b_left = left;
-        b_path = fit1(txt(left, 10, 6, "", F_TEXT, C_OK, lw - 20), lw - 20);
-        b_lw = lw;
-        b_pos = txt(left, lw - 10 - 130, 8, "", F_SMALL, C_MUTED, 130);      // ux-review R5: "13-24 of 784" on the path's line, right-aligned like the boot menu's
-        lv_obj_set_style_text_align(b_pos, LV_TEXT_ALIGN_RIGHT, 0);
-        b_empty = txt(left, 10, 40, "", F_SMALL, C_MUTED);
-        marks_build(b_hl, left, 4, 34, lw - 8, 24);
+        trx_browse_build_list(bw, p, g);
     }
     for (int i = 0; i < BROWS; i++) {
         BSTEP {
-            lv_obj_t *left = b_left;
-            int y = 36 + i * 26;
-            b_mark[i] = txt(left, 12, y, "", F_SMALL, C_MUTED);
-            b_name[i] = fit1(txt(left, 34, y, "", F_SMALL, C_INK, lw - 34 - szw - 20), lw - 34 - szw - 20);
-            b_size[i] = fit1(txt(left, lw - szw - 10, y, "", F_SMALL, C_MUTED, szw), szw);
+            trx_browse_build_row(bw, i);
         }
     }
     BSTEP {
-        b_right = box(p, CX0 + lw + 16, top, rw, ph, C_PANEL, 1);
-        r_title = fit1(txt(b_right, 12, COMPACT ? 8 : 10, "", F_TEXT, C_INK, rw - 24), rw - 24);
+        trx_browse_build_panel(bw, p);
     }
-    static const char *keys[7] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
-    int ky = COMPACT ? 36 : 44, kp = COMPACT ? 20 : 22;
-    for (int i0 = 0; i0 < 7; i0 += 2) {                   // T229 B: two rows of the panel per step (a step may take about 30 ms)
+    for (int i0 = 0; i0 < TRX_BROWSE_KV; i0 += 2) {       // T229 B: two rows of the panel per step (a step may take about 30 ms)
         BSTEP {
-            for (int i = i0; i < 7 && i < i0 + 2; i++) {
-                r_key[i] = fit1(txt(b_right, 12, ky + i * kp, keys[i], F_SMALL, C_MUTED, COMPACT ? rk - 12 : 0), COMPACT ? rk - 12 : 200);
-                r_val[i] = fit1(txt(b_right, rk, ky + i * kp, "", F_SMALL, C_INK, rw - rk - 12), rw - rk - 12);
-            }
+            trx_browse_build_kv(bw, i0, i0 + 2);
         }
     }
     BSTEP {
-        r_msg = txt(b_right, 12, ky + 7 * kp + 8, "", F_SMALL, C_OK, rw - 24);
-        r_err = txt(b_right, 12, 40, "", F_SMALL, C_MUTED, rw - 24);
+        trx_browse_build_msgs(bw);
         b_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
     }
-}
-
-static void set_rkeys(int mode)
-{
-    EN(A_BROWSE);
-    if (mode == rk_mode) {
-        return;
-    }
-    for (int i = 0; i < 7; i++) {
-        set_txt(r_key[i], hc_panel_key(mode, i));
-    }
-    rk_mode = mode;
 }
 
 // A cell of a page: its text when the core says it is to be written, its colour when it names one.
@@ -1720,39 +1670,26 @@ static void browse_right_update(void)
     EN(A_BROWSE);
     static HcPanel p;
     hc_browse_panel(&p);
-    set_rkeys(p.keys_mode);
-    for (int i = 0; i < 7; i++) {
-        set_hidden(r_key[i], !p.kv_vis[i]);
-        set_hidden(r_val[i], !p.kv_vis[i]);
+    static TrxBrowsePanel v;
+    v.keys_mode = p.keys_mode;
+    for (int i = 0; i < TRX_BROWSE_KV; i++) {
+        v.keys[i] = hc_panel_key(p.keys_mode, i);
+        v.kv_vis[i] = p.kv_vis[i];
+        v.val[i] = { p.val[i].set ? p.val[i].text : 0, p.val[i].tone != 0, p.val[i].tone ? tone_col(p.val[i].tone) : 0 };
     }
-    set_hidden(r_msg, !p.msg_vis);
-    set_hidden(r_err, !p.err_vis);
-    put_cell(r_title, p.title);
-    for (int i = 0; i < 7; i++) {
-        put_cell(r_val[i], p.val[i]);
-    }
-    put_cell(r_msg, p.msg);
-    put_cell(r_err, p.err);
+    v.msg_vis = p.msg_vis;
+    v.err_vis = p.err_vis;
+    v.title = { p.title.set ? p.title.text : 0, p.title.tone != 0, p.title.tone ? tone_col(p.title.tone) : 0 };
+    v.msg = { p.msg.set ? p.msg.text : 0, p.msg.tone != 0, p.msg.tone ? tone_col(p.msg.tone) : 0 };
+    v.err = { p.err.set ? p.err.text : 0, p.err.tone != 0, p.err.tone ? tone_col(p.err.tone) : 0 };
+    trx_browse_set_panel(bw, v);
 }
 
-// Whole list: path, the visible window of rows, mark, manifest panel. Only the labels whose text changes are touched; LVGL keeps
-// 128 invalid areas (lv_conf.h), enough for 13 rows of three labels, so no rectangle is saved first any more.
-// The mark follows the selection: its four strips move to the row (the old and the new place are redrawn, nothing else).
+// The mark follows the selection (trxbrowse.cc moves its four strips).
 static void browse_mark(void)
 {
     EN(A_BROWSE);
-    static int shown_y = 34;
-    int y = 36 + (nv.bsel - nv.bfirst) * 26 - 2;
-    for (int i = 0; i < 4; i++) {
-        set_hidden(b_hl[i], !nv.bn);
-    }
-    if (y != shown_y) {
-        static const int dy[4] = { 0, 22, 0, 0 };
-        for (int i = 0; i < 4; i++) {
-            lv_obj_set_y(b_hl[i], y + dy[i]);
-        }
-        shown_y = y;
-    }
+    trx_browse_set_mark(bw, nv.bn != 0, nv.bsel - nv.bfirst);
 }
 
 // The footer of the File Browser for what is selected (T111).
@@ -1791,28 +1728,15 @@ static void update_browse(void)
     char t[200];
     browse_sub_update();
     hc_nav_browse_first(BROWS);                              // T209 D3: scrolls while 2 rows are still hidden ahead of the selection (the model moves it; hc_nav() is const)
-    char pos[40];
+    char pos[40], empty[200];
     hc_browse_pos_text(pos, sizeof(pos), nv.bfirst, BROWS);
-    int pw = b_lw - 20 - (pos[0] ? 140 : 0);                 // the path gives way to the position
-    lv_obj_set_width(b_path, pw);
-    lv_obj_set_user_data(b_path, (void *)(intptr_t)pw);
-    set_txt(b_pos, pos);
     hc_browse_title(t, sizeof(t));
-    set_txt(b_path, t);
-    hc_browse_empty_text(t, sizeof(t));
-    set_txt(b_empty, t);
+    hc_browse_empty_text(empty, sizeof(empty));
+    trx_browse_set_head(bw, t, pos, empty);
     for (int i = 0; i < BROWS; i++) {
         HcBrowseRow r;
         bool on = hc_browse_row(nv.bfirst + i, &r);
-        set_hidden(b_mark[i], !on);
-        set_hidden(b_name[i], !on);
-        set_hidden(b_size[i], !on);
-        if (!on) {
-            continue;
-        }
-        set_txt(b_mark[i], r.mark);
-        set_txt_mid(b_name[i], r.name);                       // T209: a long name is cut in the middle
-        set_txt(b_size[i], r.size);
+        trx_browse_set_row(bw, i, on, on ? r.mark : "", on ? r.name : "", on ? r.size : "");
     }
     browse_mark();
     browse_right_update();
@@ -2317,14 +2241,13 @@ static void layout_counts(void)
     int e = (CH - 26 - ((COMPACT ? 64 : 74) + ED_PN_H + 12) + 4) / EROW_P;
     erows_n = e < 1 ? 1 : (e > MROWS_MAX ? MROWS_MAX : e);
     if (!COMPACT) {
-        brows_n = (CH - 74 - 30 - 40) / 26;                // T223 R2: the panel ends above the note line; the last row sits inside it
+        brows_n = trx_browse_rows(CH, false);              // T223 R2: the panel ends above the note line; the last row sits inside it
         cm_rows_n = (CH - 26 - 6 - 70 + 2) / 20;
         hc_nav_geometry(mrows_n, brows_n, cm_rows_n, erows_n);
         return;
     }
-    brows_n = (CH - 64 - 30 - 40) / 26;                  // the panel's height (see the browser builder) less its first row's offset
+    brows_n = trx_browse_rows(CH, true);                 // the panel's height less its first row's offset
     cm_rows_n = (CH - 26 - 6 - 60 + 2) / 20;
-    brows_n = brows_n < 1 ? 1 : (brows_n > BROWS_MAX ? BROWS_MAX : brows_n);
     cm_rows_n = cm_rows_n < 1 ? 1 : (cm_rows_n > CM_ROWS_MAX ? CM_ROWS_MAX : cm_rows_n);
     hc_nav_geometry(mrows_n, brows_n, cm_rows_n, erows_n);
 }
@@ -2353,7 +2276,7 @@ static void canvas_apply(const TrxCanvas &c)
     memset(erow, 0, sizeof(erow));
     areas_forget();                                  // T229: an area that is not built again yet has no widgets (its pointers would dangle)
     chips_sig[0] = 0;
-    rk_mode = -1;
+    bw.keys_mode = -1;
     nav_shown = -1;
     overlay_state_forget();
     build_ui();
@@ -3402,20 +3325,20 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
     } else if (nv.view == V_BROWSE) {
         TRect hl = { 0, 0, 0, 0 }, t;
         for (int k = 0; k < 4; k++) {
-            if (co_rect(b_hl[k], &t)) {
+            if (co_rect(bw.hl[k], &t)) {
                 hl = co_union(hl, t);
             }
         }
         for (int i = 0; i < BROWS_MAX && n < max; i++) {
             TRect a = { 0, 0, 0, 0 };
-            if (!co_rect(b_name[i], &t)) {
+            if (!co_rect(bw.name[i], &t)) {
                 continue;
             }
             a = t;
-            if (co_rect(b_mark[i], &t)) {
+            if (co_rect(bw.mark[i], &t)) {
                 a = co_union(a, t);
             }
-            if (co_rect(b_size[i], &t)) {
+            if (co_rect(bw.size[i], &t)) {
                 a = co_union(a, t);
             }
             if (hl.w > 0 && a.y >= hl.y && a.y < hl.y + hl.h) {
@@ -3423,7 +3346,7 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
                 *sel = n;
             }
             r[n] = a;
-            name[n] = lv_label_get_text(b_name[i]);
+            name[n] = lv_label_get_text(bw.name[i]);
             n++;
         }
     } else if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
@@ -3893,9 +3816,8 @@ static void areas_forget(void)
     memset(wz_pb, 0, sizeof(wz_pb));
     memset(wz_pl, 0, sizeof(wz_pl));
     memset(wz_mk, 0, sizeof(wz_mk));
-    b_left = b_right = c_pat = 0;
-    memset(b_mark, 0, sizeof(b_mark));
-    memset(b_hl, 0, sizeof(b_hl));
+    trx_browse_forget(bw);
+    c_pat = 0;
     memset(s_box, 0, sizeof(s_box));
     memset(s_mk, 0, sizeof(s_mk));
     cm_root = wm_root = pm_root = 0;
@@ -3903,12 +3825,7 @@ static void areas_forget(void)
     memset(n_smk, 0, sizeof(n_smk));
     // every other child of a lazy area: the canvas change deleted the objects, a pointer left behind would be written to
     e_def = e_menu = e_note = e_pos = 0;
-    b_path = b_pos = b_empty = b_note = b_sub = 0;
-    memset(b_name, 0, sizeof(b_name));
-    memset(b_size, 0, sizeof(b_size));
-    r_title = r_msg = r_err = 0;
-    memset(r_key, 0, sizeof(r_key));
-    memset(r_val, 0, sizeof(r_val));
+    b_note = b_sub = 0;
     n_eth = n_ftp = n_media = n_rest = n_wst = n_wnet = n_wip = n_wmac = n_note = 0;
     memset(n_snm, 0, sizeof(n_snm));
     memset(n_sval, 0, sizeof(n_sval));
@@ -6589,11 +6506,11 @@ const char *hostui_test_browse_sub(void) { return lv_label_get_text(b_sub); }
 
 int hostui_test_browse_right(char *out, int max)
 {
-    int n = snprintf(out, max, "title=%s|", lv_label_get_text(r_title));
+    int n = snprintf(out, max, "title=%s|", lv_label_get_text(bw.title));
     for (int i = 0; i < 7; i++) {
-        n += snprintf(out + n, max - n, "%s=%s|", lv_label_get_text(r_key[i]), lv_label_get_text(r_val[i]));
+        n += snprintf(out + n, max - n, "%s=%s|", lv_label_get_text(bw.key[i]), lv_label_get_text(bw.val[i]));
     }
-    n += snprintf(out + n, max - n, "msg=%s|err=%s|shown=%d", lv_label_get_text(r_msg), lv_label_get_text(r_err), !lv_obj_has_flag(r_msg, LV_OBJ_FLAG_HIDDEN));
+    n += snprintf(out + n, max - n, "msg=%s|err=%s|shown=%d", lv_label_get_text(bw.msg), lv_label_get_text(bw.err), !lv_obj_has_flag(bw.msg, LV_OBJ_FLAG_HIDDEN));
     return n;
 }
 
@@ -6938,10 +6855,10 @@ int hostui_test_browse_rows(char *out, int max)
 {
     int n = 0;
     for (int i = 0; i < BROWS; i++) {
-        if (lv_obj_has_flag(b_name[i], LV_OBJ_FLAG_HIDDEN)) {
+        if (lv_obj_has_flag(bw.name[i], LV_OBJ_FLAG_HIDDEN)) {
             continue;
         }
-        n += snprintf(out + n, max - n, "%s%s|%s\n", lv_label_get_text(b_mark[i]), lv_label_get_text(b_name[i]), lv_label_get_text(b_size[i]));
+        n += snprintf(out + n, max - n, "%s%s|%s\n", lv_label_get_text(bw.mark[i]), lv_label_get_text(bw.name[i]), lv_label_get_text(bw.size[i]));
     }
     return n;
 }
@@ -6980,14 +6897,14 @@ void hostui_test(int v, int sel_, int browse_sel, bool start)
 // Is the folder title in the font of the rest of the view (the photo of 2026-10-22 had it in a 16 px pixel font)?
 bool hostui_test_path_font_is_ui(void)
 {
-    return lv_obj_get_style_text_font(b_path, LV_PART_MAIN) == lv_obj_get_style_text_font(r_title, LV_PART_MAIN) &&
-           lv_obj_get_style_text_font(b_path, LV_PART_MAIN) == F_TEXT;
+    return lv_obj_get_style_text_font(bw.path, LV_PART_MAIN) == lv_obj_get_style_text_font(bw.title, LV_PART_MAIN) &&
+           lv_obj_get_style_text_font(bw.path, LV_PART_MAIN) == F_TEXT;
 }
 // Lines the hint under the manifest takes (the photo of 2026-10-22 had two long keys wrap into three).
 int hostui_test_msg_lines(void)
 {
-    lv_obj_update_layout(r_msg);
-    return (int)lv_obj_get_height(r_msg) / (int)lv_font_get_line_height(lv_obj_get_style_text_font(r_msg, LV_PART_MAIN));
+    lv_obj_update_layout(bw.msg);
+    return (int)lv_obj_get_height(bw.msg) / (int)lv_font_get_line_height(lv_obj_get_style_text_font(bw.msg, LV_PART_MAIN));
 }
 // The Add core view on `path` (selection 0).
 void hostui_test_browse_at(const char *path)
