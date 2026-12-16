@@ -84,6 +84,12 @@ R11 **Taken from Anthropic's frontend-design skill (Alex 2026-11-12: "yes", the 
    - one action keeps one name from the row to its confirmation; errors say what happened and what to do; empty states invite the
      action ("Not set" on an empty drive should say how to fill it);
    - focus always visible, contrast readable on every row state (R1).
+R12 **Every UI, always, and consistent between them (Alex 2026-12-16, translated: "The UX agent MUST always check all UIs *and* they must be
+   consistent"; after #377: the host still said "ESC" while the core app said "<-", T307 D4 had left the host out).** Every review covers every
+   UI that shows the same thing: host menu, boot menu, setup wizard and update flow, core app (SDK base and each core), overlays. The same key,
+   action, state or message has the same word and the same pictogram in all of them. A change scoped to one UI that leaves another one
+   different is a FAIL, even when the spec scoped it so; the reviewer reports the other UI's places (file:line) and the coordinator takes the
+   scope to Alex. Read the code first (the strings and where they are drawn), then take the pictures; no picture runs before the code is read.
 
 
 
