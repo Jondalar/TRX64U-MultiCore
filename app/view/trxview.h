@@ -258,6 +258,7 @@ lv_obj_t *trx_lbl_fit(lv_obj_t *l, int maxw);
 void trx_lbl_set(lv_obj_t *l, const char *s);
 void trx_lbl_col(lv_obj_t *l, uint32_t col);
 void trx_lbl_hide(lv_obj_t *o, bool hidden);
+lv_obj_t *trx_line1(lv_obj_t *l);                              // a label of one line: as high as its font's line, a wider text ends in dots
 void trx_lbl_set_mid(lv_obj_t *l, const char *s);            // a file name cut in the middle ("Long na...me.cor") to the label's room
 
 // ---- the page of a host-style view (T239.6 D19): head, lines, the selection strips, the info panel, the confirm panel -------------------------
@@ -348,17 +349,20 @@ struct TrxFlowData {
 };
 struct TrxFlowPage {
     lv_obj_t *root, *box, *title, *l[TRX_FLOW_LINES], *pctl, *inbox, *in, *msg, *bar, *key;
-    int w, pitch;
+    int w, pitch, h;                                // the box's width, the lines' pitch, the scrim's height
     bool up;
     uint32_t border_shown;
     TrxFlowData shown;
 };
-// x, y, w, h: the scrim (the content area); box_w: the page's width; pitch: the lines' pitch; box_h: the box's first height
+// Built in steps, one each (a step of the lazy build stays short): trx_flow_build makes the scrim (x, y, w, h: the content area), the box
+// (box_w wide, box_h its first height) and the title; trx_flow_build_line the line i (0 .. TRX_FLOW_LINES - 1, `pitch` apart); trx_flow_build_rest the rest.
 void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int pitch, int box_h);
+void trx_flow_build_line(TrxFlowPage *p, int i);
+void trx_flow_build_rest(TrxFlowPage *p);
 bool trx_flow_is_new(const TrxFlowPage *p, const TrxFlowData &d);      // true: the page changes (title, frame, input, bar, a tone), not only a tick
 void trx_flow_apply(TrxFlowPage *p, const TrxFlowData &d);              // draws it (a new page through TrxPage); the caller runs the LVGL handler
 void trx_flow_hide(TrxFlowPage *p);
-void trx_flow_forget(TrxFlowPage *p);                                   // the panels are gone (a frame rebuild): the next draw is a new page
+void trx_flow_forget(TrxFlowPage *p);                                   // the screen was cleaned: zeroes the page, the next draw is a new page
 
 // T167: the parent of every panel drawn over the screen (progress pages, questions, the splash). Not lv_layer_top(): see trxview.cc.
 // trx_overlay_gen() moves when the container is deleted (a frame rebuild with lv_obj_clean(scr) deletes it with its panels) and when it is made again.
@@ -416,7 +420,6 @@ bool trx_find_probe(int *panel_x, int *panel_w, int *panel_bottom);
 // passes: "RETURN yes, any other key no" (F3 replace, F8 power), "Y yes, RETURN or any key no" (the .txp register question), "Y only, twice" (the two delete
 // questions of Cores and ROMs, tones warn then bad), the arm note (the first of DEL DEL / F F: the note says what the second key does, tone as the caller
 // gives it). The picture question is a box (trx_qbox_*). Labels are one-line labels as wide as their text (trx_lbl_fit / trx_lbl_set).
-// A label of one line: its height is the font's line height, width at most maxw, kept in the label's user data (a short text then costs a small redraw).
 // The question's line: text and tone colour.
 void trx_question_line(lv_obj_t *line, const char *text, uint32_t col);
 // The question's key bar. A compact canvas has a two-line bar: a line breaks between two keys (four blanks), never inside a phrase; `maxw` is the width a line may take.

@@ -306,10 +306,6 @@ lv_obj_t *trx_host_nav_item(int i) { return g_host && g_content && i >= 0 && i <
 lv_obj_t *trx_host_chips_box(void) { return g_host && g_content ? g_chips_box : 0; }
 lv_obj_t *trx_host_foot_label(void) { return g_host && g_content ? g_foot_lbl : 0; }
 
-// A label of one line that follows its text: as wide as the text (at most its room, kept in the user data), because LVGL redraws a label's whole box when
-// its text changes (T101).
-
-
 static void host_chips(const TrxShellInfo &info)
 {
     const TrxTheme &t = trx_theme();
@@ -502,7 +498,7 @@ bool trx_strip_probe(int *right, int *room, int *ntabs)
 // The bench's look at the rail: where the label's text ends and where the key begins, in the rail item i (false: no such item).
 bool trx_nav_probe(int i, int *label_end, int *label_room, int *key_x)
 {
-    if (!g_content || i < 0 || i >= TRX_AREAS_MAX || !g_nav[i]) {
+    if (!g_content || g_host || i < 0 || i >= TRX_AREAS_MAX || !g_nav[i]) {     // the core app's rail item (label, key); the host's is another shape
         return false;
     }
     uint32_t n = lv_obj_get_child_count(g_nav[i]);
@@ -520,7 +516,7 @@ bool trx_nav_probe(int i, int *label_end, int *label_room, int *key_x)
 // The bench's look at the foot: the legend as drawn and how wide its text is (the line the canvas holds ends at the margin).
 bool trx_foot_probe(char *txt, int n, int *text_w)
 {
-    if (!g_content || !g_foot_lbl) {
+    if (!g_content || g_host || !g_foot_lbl) {      // the core app's foot; the host's legend is in its own font
         return false;
     }
     snprintf(txt, (size_t)n, "%s", lv_label_get_text(g_foot_lbl));
@@ -652,7 +648,9 @@ lv_obj_t *trx_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &rou
 #ifndef TRX_SHELL_FULL_REBUILD                                  // the bench's control: every area or tab key builds the whole frame again
     if (g_content && g_frame_scr == scr && g_k_static == ks && g_has_strip == strip) {
         frame_patch(info, route, area, tab);
-        lv_obj_clean(g_content);                    // the frame stands; only the pane is redrawn
+        if (!info.host) {                           // the host's pane holds nothing: cleaning it would invalidate the whole content area
+            lv_obj_clean(g_content);                // the frame stands; only the pane is redrawn
+        }
         return g_content;
     }
 #endif
@@ -661,7 +659,9 @@ lv_obj_t *trx_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &rou
     g_frame_scr = scr;
     g_frames++;
     g_host = 0;
-    lv_obj_clean(scr);
+    if (!info.host) {                               // the host cleans its screen itself (a new canvas) and keeps what lies on it at boot (the splash)
+        lv_obj_clean(scr);
+    }
     lv_obj_set_style_bg_color(scr, lv_color_hex(t.bg), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     if (info.host) {
@@ -1482,38 +1482,15 @@ void trx_cells_build(TrxCells *c, lv_obj_t *par, int x, int y, int w, const int 
     }
 }
 
+
 void trx_cells_set(TrxCells *c, int k, const char *text)
 {
-    lv_obj_t *l = k >= 0 && k < c->n ? c->cell[k] : 0;
-    if (!l || !strcmp(lv_label_get_text(l), text)) {
-        return;
-    }
-    const int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-    if (maxw > 0) {
-        lv_point_t sz;
-        lv_text_get_size(&sz, text, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-        if (w < 1) {
-            w = 1;
-        }
-        if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-            lv_obj_set_width(l, w);
-        }
-    }
-    lv_label_set_text(l, text);
+    trx_lbl_set(k >= 0 && k < c->n ? c->cell[k] : 0, text);
 }
 
 void trx_cells_color(TrxCells *c, int k, uint32_t color)
 {
-    lv_obj_t *l = k >= 0 && k < c->n ? c->cell[k] : 0;
-    if (!l) {
-        return;
-    }
-    lv_color_t n = lv_color_hex(color);
-    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != n.red || o.green != n.green || o.blue != n.blue) {
-        lv_obj_set_style_text_color(l, n, 0);
-    }
+    trx_lbl_col(k >= 0 && k < c->n ? c->cell[k] : 0, color);
 }
 
 // ---- the host's key/value panel and value-box row (declared next to trx_btn in trxview.h) ----------------------------------------------------
@@ -1636,6 +1613,12 @@ void trx_lbl_col(lv_obj_t *l, uint32_t col)
     }
 }
 
+lv_obj_t *trx_line1(lv_obj_t *l)
+{
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+    return l;
+}
+
 void trx_lbl_hide(lv_obj_t *o, bool hidden)
 {
     if (o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != hidden) {
@@ -1662,30 +1645,18 @@ lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *
 
 #define BROW_MARK_T 2
 #define BROW_MARK_BAR 5
-static void brow_marks(lv_obj_t *par, int w, int h, lv_obj_t **mk)
-{
-    const uint32_t a = trx_theme().accent;
-    mk[0] = trx_box(par, 0, 0, w, BROW_MARK_T, a, 0);
-    mk[1] = trx_box(par, 0, h - BROW_MARK_T, w, BROW_MARK_T, a, 0);
-    mk[2] = trx_box(par, 0, 0, BROW_MARK_BAR, h, a, 0);
-    mk[3] = trx_box(par, w - BROW_MARK_T, 0, BROW_MARK_T, h, a, 0);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
-        trx_lbl_hide(mk[i], true);
-    }
-}
 
 void trx_brow(lv_obj_t *par, int x, int y, int w, int h, int ty, int nw, int vx, int vw, const char *name, bool marks_first, TrxBoxRow *r)
 {
     const TrxTheme &t = trx_theme();
     r->box = trx_box(par, x, y, w, h, t.surface, 1, t.line);
     if (marks_first) {
-        brow_marks(r->box, w, h, r->mk);
+        trx_marks_build(r->mk, r->box, 0, 0, w, h, trx_theme().accent, BROW_MARK_T, BROW_MARK_BAR);
     }
     r->name = trx_lbl_fit(trx_txt(r->box, 14, ty, name, &lv_font_montserrat_16, t.ink, nw), nw);
     r->val = trx_lbl_fit(trx_txt(r->box, vx, ty, "", &lv_font_montserrat_16, t.ink, vw), vw);
     if (!marks_first) {
-        brow_marks(r->box, w, h, r->mk);
+        trx_marks_build(r->mk, r->box, 0, 0, w, h, trx_theme().accent, BROW_MARK_T, BROW_MARK_BAR);
     }
 }
 
@@ -2003,13 +1974,6 @@ void trx_pbar_set(lv_obj_t *bar, int value, int range)
 // A one-line label is as wide as its text, at most the width it was made with (LVGL redraws the label's whole box when its text changes).
 
 
-static void fl_set_hidden(lv_obj_t *o, bool h)
-{
-    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
-
 static void fl_place(lv_obj_t *o, int x, int y)
 {
     if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) {
@@ -2020,17 +1984,28 @@ static void fl_place(lv_obj_t *o, int x, int y)
 void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int pitch, int box_h)
 {
     const TrxTheme &t = trx_theme();
-    const lv_font_t *ft = &lv_font_montserrat_24, *fx = &lv_font_montserrat_16;
+    const lv_font_t *ft = &lv_font_montserrat_24;
     memset(p, 0, sizeof(*p));
     p->w = box_w;
     p->pitch = pitch;
+    p->h = h;
     p->root = trx_box(trx_overlay(), x, y, w, h, t.bg, 0, 0);
     trx_page_hide(p->root);
     p->box = trx_box(p->root, (w - box_w) / 2, 20, box_w, box_h, t.surface, 3, t.bad);
     p->title = trx_lbl_fit(trx_txt(p->box, 20, 12, "", ft, t.ink, box_w - 40), box_w - 40);
-    for (int i = 0; i < TRX_FLOW_LINES; i++) {
-        p->l[i] = trx_lbl_fit(trx_txt(p->box, 20, 58 + i * pitch, "", fx, t.ink, box_w - 40), box_w - 40);
-    }
+}
+
+void trx_flow_build_line(TrxFlowPage *p, int i)
+{
+    const int box_w = p->w;
+    p->l[i] = trx_lbl_fit(trx_txt(p->box, 20, 58 + i * p->pitch, "", &lv_font_montserrat_16, trx_theme().ink, box_w - 40), box_w - 40);
+}
+
+void trx_flow_build_rest(TrxFlowPage *p)
+{
+    const TrxTheme &t = trx_theme();
+    const lv_font_t *fx = &lv_font_montserrat_16;
+    const int box_w = p->w;
     p->pctl = trx_txt(p->box, box_w - 140, 58, "", fx, t.ink, 120);
     lv_obj_set_style_text_align(p->pctl, LV_TEXT_ALIGN_RIGHT, 0);
     p->inbox = trx_box(p->box, 20, 236, box_w - 40, 34, t.bg, 1, t.line);
@@ -2042,7 +2017,7 @@ void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int p
 
 void trx_flow_forget(TrxFlowPage *p)
 {
-    p->up = false;
+    memset(p, 0, sizeof(*p));                     // the screen was cleaned: the objects went with it
     p->border_shown = 0xFFFFFFFFu;
 }
 
@@ -2083,12 +2058,12 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
         fl_place(p->inbox, 20, y);
         y += 44;
     }
-    fl_set_hidden(p->inbox, !d.input);
+    trx_lbl_hide(p->inbox, !d.input);
     trx_lbl_set(p->in, d.typed);
     trx_lbl_set(p->pctl, d.pct);
     fl_place(p->pctl, p->w - 140, 58 + (n ? n - 1 : 0) * P);
-    fl_set_hidden(p->pctl, !d.pct[0]);
-    fl_set_hidden(p->bar, d.bar < 0);
+    trx_lbl_hide(p->pctl, !d.pct[0]);
+    trx_lbl_hide(p->bar, d.bar < 0);
     if (d.bar >= 0) {
         fl_place(p->bar, 20, y + 4);
         trx_pbar_set(p->bar, d.bar, 100);
@@ -2100,7 +2075,7 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
     if (d.msg[0] || d.bar >= 0) {
         y += 34;
     }
-    fl_set_hidden(p->key, !d.hint[0] || d.hint_foot);
+    trx_lbl_hide(p->key, !d.hint[0] || d.hint_foot);
     if (d.hint[0] && !d.hint_foot) {
         y += P;
         fl_place(p->key, 20, y);
@@ -2111,7 +2086,7 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
     if (lv_obj_get_height(p->box) != h) {
         lv_obj_set_height(p->box, h);
     }
-    fl_place(p->box, lv_obj_get_x(p->box), (lv_obj_get_height(p->root) - h) / 2);
+    fl_place(p->box, lv_obj_get_x(p->box), (p->h - h) / 2);      // the scrim's height as built (a new object has no laid-out height yet)
 }
 
 void trx_flow_apply(TrxFlowPage *p, const TrxFlowData &d)
@@ -2137,6 +2112,11 @@ void trx_flow_hide(TrxFlowPage *p)
 // ---- the start-up splash -------------------------------------------------------------------------------
 static lv_obj_t *sp_root, *sp_bar, *sp_label;
 static int sp_n;
+static void sp_gone(lv_event_t *)
+{
+    sp_root = sp_bar = sp_label = 0;  // the splash went with its screen (a clean): a later close or relayout finds nothing to delete
+}
+
 static char sp_product[48], sp_what[48], sp_version[96], sp_text[96];   // what the splash shows, to draw it again for another canvas
 static int sp_step;
 
@@ -2151,6 +2131,7 @@ void trx_splash_open(lv_obj_t *scr, const char *product, const char *what, const
     sp_text[0] = 0;
     sp_step = 0;
     sp_root = trx_box(scr, 0, 0, SW, SH, t.bg);
+    lv_obj_add_event_cb(sp_root, sp_gone, LV_EVENT_DELETE, 0);
     int oy = (SH - TRX_CANVAS_FULL_H) / 2;           // the splash block stays centred when the canvas is shorter or taller than 540
     int bw = SW < 480 ? SW - 40 : 400, bx = (SW - bw) / 2;
     int w = trx_text_w(product, t.title);
@@ -2348,7 +2329,6 @@ void trx_find_show(const TrxFindView &v)
 // ---- the questions (T239.6 D19) ----------------------------------------------------------------------------------------------------------
 
 
-
 void trx_question_line(lv_obj_t *line, const char *text, uint32_t col)
 {
     trx_lbl_set(line, text);
@@ -2401,12 +2381,6 @@ void trx_qbox_show(TrxQBox *b, int cw, int ch, const char *title, const char *l0
 }
 
 // ---- the start panel ------------------------------------------------------------------------------------------------
-static void sp_set(lv_obj_t *l, const char *s)
-{
-    if (l && strcmp(lv_label_get_text(l), s)) {
-        lv_label_set_text(l, s);
-    }
-}
 
 void trx_start_build(TrxStartPanel *p, int step)
 {
@@ -2433,11 +2407,11 @@ void trx_start_forget(TrxStartPanel *p)
 void trx_start_open(TrxStartPanel *p, const char *title, const char *text, const char *hint)
 {
     TrxPage page(p->root);
-    sp_set(p->title, title);
-    sp_set(p->err, "");
-    sp_set(p->text, text);
-    sp_set(p->pct, "");
-    sp_set(p->hint, hint);
+    trx_lbl_set(p->title, title);
+    trx_lbl_set(p->err, "");
+    trx_lbl_set(p->text, text);
+    trx_lbl_set(p->pct, "");
+    trx_lbl_set(p->hint, hint);
     trx_pbar_set(p->bar, 0, 100);
 }
 
@@ -2445,14 +2419,14 @@ void trx_start_step(TrxStartPanel *p, const char *text, const char *hint)
 {
     TrxPage page(p->root, p->bar);       // line and hint together: one redraw of the panel, its bar row stays as it is
     if (text) {
-        sp_set(p->text, text);
+        trx_lbl_set(p->text, text);
     }
-    sp_set(p->hint, hint);
+    trx_lbl_set(p->hint, hint);
 }
 
 void trx_start_text(TrxStartPanel *p, const char *text)
 {
-    sp_set(p->text, text);
+    trx_lbl_set(p->text, text);
 }
 
 void trx_start_bar(TrxStartPanel *p, int pct)
@@ -2460,13 +2434,13 @@ void trx_start_bar(TrxStartPanel *p, int pct)
     char sp[8];
     snprintf(sp, sizeof(sp), "%d", pct);
     strcat(sp, "%");                     // not through the format: the firmware's printf has no %%
-    sp_set(p->pct, sp);
+    trx_lbl_set(p->pct, sp);
     trx_pbar_set(p->bar, pct, 100);
 }
 
 void trx_start_error(TrxStartPanel *p, const char *text)
 {
-    sp_set(p->err, text);
+    trx_lbl_set(p->err, text);
 }
 
 void trx_start_close(TrxStartPanel *p)

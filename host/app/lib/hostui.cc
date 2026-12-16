@@ -281,20 +281,6 @@ struct FlowScope {
 // ---- small widget helpers ------------------------------------------------------------------------------------
 static lv_obj_t *scr;
 
-// A label of one line: its height is the font's line height, so LV_LABEL_LONG_MODE_DOTS (trx_txt, whenever a width is
-// given) cuts the text with "..." instead of wrapping into the row below (a label of automatic height wraps).
-static lv_obj_t *line1(lv_obj_t *l)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    return l;
-}
-
-// T101 areas: a one-line label that changes while the view stays (a name, a path, a note) is as wide as its
-// text, at most `maxw`: LVGL redraws the label's whole box when its text changes, and a box of the column's width costs
-// 2.2 ms per 1,000 px on the board whatever the text. The widest width is kept in the label's user data; trx_lbl_set() uses it.
-
-// returns the chip's width (lv_obj_get_width() is the last laid-out size, not the one just set)
-
 // ---- what the media look like ----------------------------------------------------------------------------------
 // What the header chips and the network page show. Read once a second in the main loop (a directory listing of
 // the mount points and the interface list cost real time: measured, they made every full redraw take about 1.5 s),
@@ -911,7 +897,6 @@ static int in_menu(const char *path) { return hc_in_menu(path); }
 // only the labels, colours and flags whose value changed. No lv_obj_clean + recreate on the hot path: the host CPU
 // has no data cache (a load from DDR2 is ~0.4 us), so object creation and layout cost hundreds of ms
 // (T24-ui-project-review.md 2.3). No animations, no opacity, no shadows: solid colours only.
-#define CHIPS_W (COMPACT ? SW - 130 : 770)      // the header's chip holder, right aligned
 #define CX0 (COMPACT ? 12 : 20)                 // content-relative geometry
 #define CW  (SW - NAV_W - 2 * CX0)
 #define CH  (SH - TOP_H - FOOT_H)
@@ -946,40 +931,20 @@ static lv_obj_t *b_note, *b_sub;
 static lv_obj_t *n_eth, *n_ftp, *n_media, *n_rest;
 
 
-// T209: a text that is wider than the label is cut in the middle ("Long na...me.cor"): the head and the end both stay readable. The label's room is
-// its fit1 width; the cut text goes through set_txt.
-
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
 static void set_foot(lv_obj_t *l, const char *s) { trx_lbl_keys(l, s, COMPACT, SW - 24); }
 
 
-static void set_hidden(lv_obj_t *o, bool h)
-{
-    if (!o) {
-        return;
-    }
-    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
 
 // T167: a panel over the screen sits in the overlay container (last child of the screen), where LVGL's search for the topmost covering
 // object finds it: a changed label inside it never draws the screen below into the picture that is being shown. Every page change of such a
 // panel (show, new page, hide) goes through TrxPage / trx_page_hide() (trxview.h, T167 5.9); tests/hostapp/pages_lint.sh keeps it so.
 
-// The selection is four thin objects (a frame and a wider bar on the left), shown or hidden: moving it redraws those strips
+// The wizard's selection (WizStyle, trx_marks_build): four thin strips, a frame and a wider bar on the left; moving it redraws those strips
 // and not the two rows, whose tinted background the first version restyled (84,000 px for one key press; T101 areas).
 #define MARK_T 2                                // frame thickness
 #define MARK_BAR 5                              // the bar on the left
-static void marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h)
-{
-    trx_marks_build(mk, par, x, y, w, h, C_HOST, MARK_T, MARK_BAR);
-}
 
-static void marks_show(lv_obj_t **mk, bool on)
-{
-    trx_marks_show(mk, on);
-}
 
 static void row_style(Row &r, bool on)
 {
@@ -1001,7 +966,6 @@ static void row_style(Row &r, bool on)
 #define LROW_P (LROW_H + 2)
 #define LROW_TX 70                                 // the name starts right of the 48 px logo tile (as before T209)
 #define PIC_GREEN TRX_PIC_GREEN
-#define PIC_YELLOW TRX_PIC_YELLOW
 #define PIC_RED TRX_PIC_RED
 static uint32_t pic_col(int g) { return trx_state_pic_color(g); }
 #define LROW_VER_W (COMPACT ? 96 : 150)           // the version's widest label ("0.3.0-dev+85acf2b0" of a test build, T221, cut to its SemVer at 480p so the name keeps its room; "full firmware"; "packaged firmware" of T254 D8 is cut with "..." at 480p); the label is as wide as its text (T209 D16)
@@ -1050,6 +1014,7 @@ static TrxLogoCfg logo_cfg(bool menu)
     c.type_ink = TB_INK;
     c.auto_w = DEF_W;
     c.cfg_w = menu ? CFGM_W : CFG_W;
+    c.cfg_room = CFG_W - 12;                        // as the rows always had it (the marker's label keeps the badge's room)
     if (menu) {
         const int bty = (BADGE_H - 2 - lv_font_get_line_height(F_SMALL)) / 2;
         c.badge_h = BADGE_H;
@@ -1172,7 +1137,7 @@ static lv_obj_t *view_box(int v)
 {
     lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH);
     vwin[v] = o;
-    set_hidden(o, true);
+    trx_lbl_hide(o, true);
     return o;
 }
 
@@ -1211,7 +1176,7 @@ static void build_menu(void)
     }
     m_note = trx_page_line(p, CX0, CH - 26, CW);
     m_note2 = trx_page_line(p, CX0, CH - 26, CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
-    lv_obj_set_width(m_note2, 1);                                           // as wide as its text (set_txt): empty, it invalidates nothing when it moves
+    lv_obj_set_width(m_note2, 1);                                           // as wide as its text (trx_lbl_set): empty, it invalidates nothing when it moves
 }
 
 // T209 D10/D14: the status line (the note slot) of the boot menu and of the editor shows the selected row's state word while there is no note
@@ -1241,7 +1206,7 @@ static void menu_status(void)
     }
     lv_point_t sz;
     lv_text_get_size(&sz, lv_label_get_text(m_note), lv_obj_get_style_text_font(m_note, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const int x = sz.x + 4;                                     // where the state word's label ends (set_txt makes it as wide as its text + 4)
+    const int x = sz.x + 4;                                     // where the state word's label ends (trx_lbl_set makes it as wide as its text + 4)
     if (lv_obj_get_x(m_note2) != CX0 + x) {
         lv_obj_set_pos(m_note2, CX0 + x, CH - 26);
     }
@@ -1257,13 +1222,13 @@ static void update_menu(void)
     HcMenuTexts t;
     vcol_w = ver_col_w();
     hc_menu_texts(nv.mfirst, total, &t);
-    set_hidden(m_hint, !t.hint_on);
+    trx_lbl_hide(m_hint, !t.hint_on);
     trx_lbl_set(m_hint, t.hint);
     trx_lbl_set(m_sub, t.sub);
     trx_lbl_set(m_pos, t.pos);
     for (int i = 0; i < mrows_full; i++) {
         if (i >= MROWS) {
-            set_hidden(mrow[i].box, true);
+            trx_lbl_hide(mrow[i].box, true);
             continue;
         }
         fill_logo_row(mrow[i], nv.mfirst + i, true);
@@ -1575,7 +1540,7 @@ static WizStyle wz_style(void)
 // T299 P6: the coach page - no backdrop: a transparent root over the screen (the live view and its key bar show through), the mark (four strips in the colour
 // of the header's "host" label: the lists' selection is the accent colour, R11), the connector and the small panel. One TrxPage on the coach root per step.
 static CoachObjs co_o;                                          // T239.6 D19: the coach's objects and drawing are coach.cc's, the same as the core app's
-static CoachStyle co_style(void) { return CoachStyle{ F_SMALL, C_PANEL, C_OK, C_INK, C_MUTED, C_WARN, true }; }
+static CoachStyle co_style(void) { return CoachStyle{ F_SMALL, C_PANEL, C_OK, C_INK, C_MUTED, C_WARN, true, false }; }
 
 // T294: a scan of the wizard (the cores' records, the ROM folders) runs inside the key: the key bar says what it reads (a coach step has no panel note, and the panel hides the
 // page's note), drawn at most every 150 ms; ESC ends it. The core's note is not touched (it holds what the step before did).
@@ -1628,10 +1593,10 @@ static void build_cm(lv_obj_t *p)
 {
     BSTEP {
         cm_root = trx_page_box(p, 0, 0, SW - NAV_W, CH);
-        set_hidden(cm_root, true);
+        trx_lbl_hide(cm_root, true);
         trx_page_title(cm_root, CX0, COMPACT ? 8 : 14, page_title("settings/cores"));
         cm_pos = trx_page_pos(cm_root, CX0 + CW - 160, COMPACT ? 18 : 24, 160);       // "1-16 of 70", right-aligned beside the title
-        line1(cm_pos);
+        trx_line1(cm_pos);
         cm_head = trx_page_line(cm_root, CX0, COMPACT ? 38 : 46, CW);
     }
     for (int i0 = 0; i0 < CM_ROWS; i0 += 4) {
@@ -1649,7 +1614,7 @@ static void build_cm(lv_obj_t *p)
 
 static void cm_update(void)
 {
-    set_hidden(cm_root, nv.cm_mode == CMM_OFF);
+    trx_lbl_hide(cm_root, nv.cm_mode == CMM_OFF);
     if (nv.cm_mode == CMM_OFF) {
         set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: while the question of Power cycle / Power off stands the bar says its keys
         return;
@@ -1693,7 +1658,7 @@ static void build_wm(lv_obj_t *p)
     int nw = 200, sx = 14 + nw + 10;
     BSTEP {
         wm_root = trx_page_box(p, 0, 0, SW - NAV_W, CH);
-        set_hidden(wm_root, true);
+        trx_lbl_hide(wm_root, true);
         trx_page_title(wm_root, CX0, COMPACT ? 8 : 14, page_title("settings/wifi"));
         sub1(wm_root, "Set here, saved at once. The cores show the WiFi and switch it on and off.", "Set here. The cores show it and switch it on and off.");
         const char *lab[3] = { item_title("settings/wifi", "state"), item_title("settings/wifi", "net"), item_title("settings/wifi", "addr") };
@@ -1713,7 +1678,7 @@ static void build_wm(lv_obj_t *p)
 
 static void wm_update(void)
 {
-    set_hidden(wm_root, !nv.wm_mode);
+    trx_lbl_hide(wm_root, !nv.wm_mode);
     if (!nv.wm_mode) {
         return;
     }
@@ -1842,7 +1807,7 @@ static void update_settings(void)
     hc_nav_clamp_ssel(n);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
-        set_hidden(s_row[i].box, i >= n);
+        trx_lbl_hide(s_row[i].box, i >= n);
         if (i >= n) {
             continue;
         }
@@ -2326,7 +2291,7 @@ static void show_view(View v)
     default: break;
     }
     for (int i = 0; i < 6; i++) {
-        set_hidden(vwin[i], i != (int)v);
+        trx_lbl_hide(vwin[i], i != (int)v);
     }
     update_nav();
     if (v != V_COLORS && v != V_BROWSE) {
@@ -2443,6 +2408,15 @@ static void build_start(void)
     BSTEP {
         wizpanel_build(&wz_o, trx_overlay(), SW, SH - FOOT_H, NAV_W + (SW - NAV_W - wz_w) / 2, TOP_H + 6, wz_w, wz_h, wz_style());
     }
+    static_assert(HC_WIZ_ROWS == WIZP_ROWS, "the panel holds the rows the wizard's page view gives (wz_fill reads them all)");
+    for (int i = 0; i < WIZP_ROWS; i++) {
+        BSTEP {
+            wizpanel_build_row(&wz_o, i, wz_style());
+        }
+    }
+    BSTEP {
+        wizpanel_build_foot(&wz_o, wz_style());
+    }
     BSTEP {
         coach_build(&co_o, trx_overlay(), SW, SH, co_style());
     }
@@ -2451,6 +2425,14 @@ static void build_start(void)
     }
     BSTEP {
         trx_flow_build(&fm, NAV_W, TOP_H, SW - NAV_W, CH, FM_W, FM_P, COMPACT ? CH - 20 : 440);
+    }
+    for (int i = 0; i < TRX_FLOW_LINES; i++) {
+        BSTEP {
+            trx_flow_build_line(&fm, i);
+        }
+    }
+    BSTEP {
+        trx_flow_build_rest(&fm);
     }
 }
 

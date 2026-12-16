@@ -17,19 +17,6 @@
 #define MARK_T 2                                            // selection mark: frame thickness, the bar on the left
 #define MARK_BAR 5
 
-// ---- the labels' small helpers (as the host's: a label is as wide as its text, at most the width it was built with) ------------------------
-
-
-// A text that is wider than the label is cut in the middle ("Long na...me.cor").
-
-
-static void set_hidden(lv_obj_t *o, bool h)
-{
-    if (o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
-
 static void put_cell(lv_obj_t *l, const TrxBrowseCell &c)
 {
     if (c.text) {
@@ -90,14 +77,7 @@ void trx_browse_build_list(TrxBrowse &b, lv_obj_t *p, const TrxBrowseGeo &g)
     lv_obj_set_style_text_align(b.pos, LV_TEXT_ALIGN_RIGHT, 0);
     b.empty = trx_txt(b.left, 10, 40, "", F_SMALL, C_MUTED);
     const int x = 4, y = 34, w = lw - 8, h = 24;
-    b.hl[0] = trx_box(b.left, x, y, w, MARK_T, C_HOST, 0);
-    b.hl[1] = trx_box(b.left, x, y + h - MARK_T, w, MARK_T, C_HOST, 0);
-    b.hl[2] = trx_box(b.left, x, y, MARK_BAR, h, C_HOST, 0);
-    b.hl[3] = trx_box(b.left, x + w - MARK_T, y, MARK_T, h, C_HOST, 0);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_set_flag(b.hl[i], LV_OBJ_FLAG_CLICKABLE, false);
-        set_hidden(b.hl[i], true);
-    }
+    trx_marks_build(b.hl, b.left, x, y, w, h, C_HOST, MARK_T, MARK_BAR);
     b.x = g.x;
 }
 
@@ -143,9 +123,9 @@ void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const 
 
 void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size)
 {
-    set_hidden(b.mark[i], !on);
-    set_hidden(b.name[i], !on);
-    set_hidden(b.size[i], !on);
+    trx_lbl_hide(b.mark[i], !on);
+    trx_lbl_hide(b.name[i], !on);
+    trx_lbl_hide(b.size[i], !on);
     if (!on) {
         return;
     }
@@ -159,7 +139,7 @@ void trx_browse_set_mark(TrxBrowse &b, bool on, int sel)
 {
     int y = ROW_Y0 + sel * ROW_P - 2;
     for (int i = 0; i < 4; i++) {
-        set_hidden(b.hl[i], !on);
+        trx_lbl_hide(b.hl[i], !on);
     }
     if (y != b.shown_y) {
         static const int dy[4] = { 0, 22, 0, 0 };
@@ -179,11 +159,11 @@ void trx_browse_set_panel(TrxBrowse &b, const TrxBrowsePanel &p)
         b.keys_mode = p.keys_mode;
     }
     for (int i = 0; i < TRX_BROWSE_KV; i++) {
-        set_hidden(b.key[i], !p.kv_vis[i]);
-        set_hidden(b.val[i], !p.kv_vis[i]);
+        trx_lbl_hide(b.key[i], !p.kv_vis[i]);
+        trx_lbl_hide(b.val[i], !p.kv_vis[i]);
     }
-    set_hidden(b.msg, !p.msg_vis);
-    set_hidden(b.err, !p.err_vis);
+    trx_lbl_hide(b.msg, !p.msg_vis);
+    trx_lbl_hide(b.err, !p.err_vis);
     put_cell(b.title, p.title);
     for (int i = 0; i < TRX_BROWSE_KV; i++) {
         put_cell(b.val[i], p.val[i]);

@@ -23,49 +23,8 @@
 #define MARK_BAR 5
 #define DEF_W (COMPACT ? 70 : 78)        // the width of a badge
 
-// ---- label helpers: a one-line label that is as wide as its text (at most the room it was given), as the host's lists draw ----
-static lv_obj_t *line1(lv_obj_t *l)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    return l;
-}
-
-// The widest width is kept in the label's user data; trx_lbl_set() narrows the box to the text (a box of the column's width costs a redraw of the whole column).
-
-
-
-static void set_hidden(lv_obj_t *o, bool h)
-{
-    if (!o) {
-        return;
-    }
-    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
-
 // The selection is four thin objects (a frame and a wider bar on the left), shown or hidden: moving it redraws those strips and not the two rows.
-static void marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h)
-{
-    mk[0] = trx_box(par, x, y, w, MARK_T, C_HOST);
-    mk[1] = trx_box(par, x, y + h - MARK_T, w, MARK_T, C_HOST);
-    mk[2] = trx_box(par, x, y, MARK_BAR, h, C_HOST);
-    mk[3] = trx_box(par, x + w - MARK_T, y, MARK_T, h, C_HOST);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
-        set_hidden(mk[i], true);
-    }
-}
 
-static void marks_show(lv_obj_t **mk, bool on)
-{
-    if (!mk[0]) {
-        return;
-    }
-    for (int i = 0; i < 4; i++) {
-        set_hidden(mk[i], !on);
-    }
-}
 
 // ---- the modal pick list ----
 struct PickGeo { int w, rp, hdr, ftr, rows, h, xb, xc, yb; };
@@ -101,7 +60,7 @@ void trx_pick_build_row(TrxPickList *p, int i)
 {
     const PickGeo g = pick_geo();
     const int y = g.hdr + i * g.rp;
-    marks_build(p->mk[i], p->root, 12, y, g.w - 24, g.rp - 2);
+    trx_marks_build(p->mk[i], p->root, 12, y, g.w - 24, g.rp - 2, C_HOST, MARK_T, MARK_BAR);
     p->a[i] = trx_lbl_fit(trx_txt(p->root, 24, y + (COMPACT ? 2 : 3), "", F_TEXT, C_INK, g.xb - 36), g.xb - 36);
     p->b[i] = trx_lbl_fit(trx_txt(p->root, g.xb, y + (COMPACT ? 3 : 4), "", F_SMALL, C_MUTED, 150), 150);
     p->c[i] = trx_lbl_fit(trx_txt(p->root, g.xc, y + (COMPACT ? 3 : 4), "", F_SMALL, C_INK, 80), 80);
@@ -112,7 +71,7 @@ void trx_pick_build_foot(TrxPickList *p)
 {
     const PickGeo g = pick_geo();
     p->msg = trx_lbl_fit(trx_txt(p->root, 20, g.yb, "", F_SMALL, C_WARN, g.w - 40), g.w - 40);
-    p->keys = line1(trx_txt(p->root, 20, g.yb + 22, "", F_SMALL, C_MUTED, g.w - 40));
+    p->keys = trx_line1(trx_txt(p->root, 20, g.yb + 22, "", F_SMALL, C_MUTED, g.w - 40));
 }
 
 void trx_pick_fill(TrxPickList *p, const TrxPickFill &f)
@@ -123,10 +82,10 @@ void trx_pick_fill(TrxPickList *p, const TrxPickFill &f)
     for (int i = 0; i < TRX_PICK_MAX; i++) {
         const int k = f.first + i;
         const bool on = i < p->rows && k < f.n;
-        set_hidden(p->a[i], !on);
-        set_hidden(p->b[i], !on);
-        set_hidden(p->c[i], !on);
-        marks_show(p->mk[i], on && k == f.sel);
+        trx_lbl_hide(p->a[i], !on);
+        trx_lbl_hide(p->b[i], !on);
+        trx_lbl_hide(p->c[i], !on);
+        trx_marks_show(p->mk[i], on && k == f.sel);
         if (on) {
             trx_lbl_set(p->a[i], f.item[k].a);
             trx_lbl_set(p->b[i], f.item[k].b);
@@ -168,15 +127,15 @@ void trx_cfgov_build_row(TrxCfgOv *o, int i)
 {
     cfgov_geo(o);
     const int ow = o->ow, y = o->hdr + i * o->rp;
-    marks_build(o->mk[i], o->panel, 12, y, ow - 24, o->rp - 2);
+    trx_marks_build(o->mk[i], o->panel, 12, y, ow - 24, o->rp - 2, C_HOST, MARK_T, MARK_BAR);
     o->a[i] = trx_lbl_fit(trx_txt(o->panel, 24, y + o->ay, "", F_TEXT, C_INK, ow - 48 - DEF_W - 8), ow - 48 - DEF_W - 8);
     o->df[i] = trx_box(o->panel, ow - 24 - DEF_W, y + (o->rp - 2 - 22) / 2, DEF_W, 22, C_HOST, 0);          // the boot menu row's "auto" badge
     lv_obj_set_style_text_align(trx_txt(o->df[i], 0, 2, "auto", F_SMALL, C_BG, DEF_W), LV_TEXT_ALIGN_CENTER, 0);
-    set_hidden(o->df[i], true);
+    trx_lbl_hide(o->df[i], true);
     o->pb[i] = trx_box(o->panel, ow - 24 - DEF_W, y + (o->rp - 2 - 22) / 2, DEF_W, 22, C_PANEL2, 1, C_HOST);   // a patch row's badge, in the look of the "N configs" badge
     o->pl[i] = trx_txt(o->pb[i], 0, 2, "", F_SMALL, C_HOST, DEF_W);
     lv_obj_set_style_text_align(o->pl[i], LV_TEXT_ALIGN_CENTER, 0);
-    set_hidden(o->pb[i], true);
+    trx_lbl_hide(o->pb[i], true);
 }
 
 void trx_cfgov_build_foot(TrxCfgOv *o)
@@ -198,11 +157,16 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
     {
         // the title is "<entry name> - start with": a name that does not fit is cut with "..." in front of the suffix, the suffix stays
         char t[96];
-        snprintf(t, sizeof(t), "%s", f.title);
-        const char *suf = strstr(f.title, " - start with");
+        const char *suf = strstr(f.title, " - start with");                // the suffix stays in f.title: the loop below writes it back behind the dots
+        const size_t sl = suf ? strlen(suf) : 0;
+        size_t head = suf ? (size_t)(suf - f.title) : strlen(f.title);
+        if (head + sl >= sizeof(t)) {                                       // a name too long for the buffer: its head, then the suffix
+            head = sizeof(t) - 1 - sl;
+        }
+        snprintf(t, sizeof(t), "%.*s%s", (int)head, f.title, suf ? suf : "");
         const lv_font_t *font = lv_obj_get_style_text_font(o->title, LV_PART_MAIN);
         const int room = (int)(intptr_t)lv_obj_get_user_data(o->title) - 4;
-        char *dots = t + (suf ? suf - f.title : (int)strlen(t));
+        char *dots = t + head;
         for (;;) {
             lv_point_t sz;
             lv_text_get_size(&sz, t, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -221,10 +185,10 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
     trx_lbl_col(o->sub, f.subcol);
     for (int i = 0; i < TRX_CFGOV_MAX; i++) {
         const bool on = i < f.n;
-        set_hidden(o->a[i], !on);
-        marks_show(o->mk[i], on && i == f.sel);
-        set_hidden(o->df[i], !(on && f.item[i].autob));
-        set_hidden(o->pb[i], !(on && f.item[i].patch));
+        trx_lbl_hide(o->a[i], !on);
+        trx_marks_show(o->mk[i], on && i == f.sel);
+        trx_lbl_hide(o->df[i], !(on && f.item[i].autob));
+        trx_lbl_hide(o->pb[i], !(on && f.item[i].patch));
         if (on) {
             trx_lbl_set(o->a[i], f.item[i].name);
             const bool grey = f.item[i].patch == 2;                         // a greyed patch (its firmware is another one now) shows its reason where the badge is
@@ -257,7 +221,7 @@ void trx_entry_build(TrxEntry *e, bool cursor, const char *keys)
     e->in = trx_lbl_fit(trx_txt(inbox, 10, 10, "", F_TEXT, C_INK, w - 80), w - 80);
     e->cur = cursor ? trx_box(inbox, 10, 7, 2, 24, C_HOST, 0) : 0;
     e->msg = trx_lbl_fit(trx_txt(e->root, 20, 128, "", F_SMALL, C_WARN, w - 40), w - 40);
-    e->keys = line1(trx_txt(e->root, 20, 168, keys ? keys : "", F_SMALL, C_MUTED, w - 40));
+    e->keys = trx_line1(trx_txt(e->root, 20, 168, keys ? keys : "", F_SMALL, C_MUTED, w - 40));
 }
 
 void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char *keys)
@@ -325,7 +289,7 @@ void trx_pickpage_build_row(TrxPickPage *pg, int i, const TrxPickPageGeo &g)
     pg->name[i] = trx_lbl_fit(trx_txt(pg->box[i], 14, p.ty, "", F_TEXT, C_INK, p.nw), p.nw);
     pg->hz[i] = trx_lbl_fit(trx_txt(pg->box[i], p.hx, p.ty, "", F_TEXT, C_MUTED, p.hw), p.hw);
     pg->tag[i] = trx_lbl_fit(trx_txt(pg->box[i], p.tx, p.ty, "", F_TEXT, C_HOST, g.w - p.tx - 16), g.w - p.tx - 16);
-    marks_build(pg->mk[i], pg->box[i], 0, 0, g.w, p.sh);
+    trx_marks_build(pg->mk[i], pg->box[i], 0, 0, g.w, p.sh, C_HOST, MARK_T, MARK_BAR);
 }
 
 void trx_pickpage_build_foot(TrxPickPage *pg, const TrxPickPageGeo &g)
@@ -333,19 +297,19 @@ void trx_pickpage_build_foot(TrxPickPage *pg, const TrxPickPageGeo &g)
     pg->note = trx_lbl_fit(trx_txt(pg->root, g.x0, g.y_note, "", F_SMALL, C_MUTED, g.w), g.w);
 }
 
-void trx_pickpage_show(TrxPickPage *pg, bool on) { set_hidden(pg->root, !on); }
+void trx_pickpage_show(TrxPickPage *pg, bool on) { trx_lbl_hide(pg->root, !on); }
 void trx_pickpage_info(TrxPickPage *pg, const char *text) { trx_lbl_set(pg->info, text); }
 
 void trx_pickpage_row(TrxPickPage *pg, int i, bool on, const char *name, const char *hz, const char *tag, bool selected)
 {
-    set_hidden(pg->box[i], !on);
+    trx_lbl_hide(pg->box[i], !on);
     if (!on) {
         return;
     }
     trx_lbl_set(pg->name[i], name);
     trx_lbl_set(pg->hz[i], hz);
     trx_lbl_set(pg->tag[i], tag);
-    marks_show(pg->mk[i], selected);
+    trx_marks_show(pg->mk[i], selected);
 }
 
 void trx_pickpage_note(TrxPickPage *pg, const char *text, uint32_t col)

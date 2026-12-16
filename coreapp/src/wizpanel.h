@@ -39,8 +39,12 @@ struct WizPageV {
     const WizRowV *row;
 };
 
-// A transparent root over the screen (w x h, minus the key bar the app leaves) in `parent`, and the panel of w x h at (x, y) in it; hidden. `nrows` <= WIZP_ROWS.
+// Built in steps, one each (a step of the lazy build stays short): wizpanel_build makes a transparent root of rootw x rooth in `parent`
+// (hidden) and the panel of w x h at (x, y) in it with its title, text and position; wizpanel_build_row the row i (0 .. WIZP_ROWS - 1);
+// wizpanel_build_foot the foot lines.
 void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, int y, int w, int h, const WizStyle &st);
+void wizpanel_build_row(WizPanel *p, int i, const WizStyle &st);
+void wizpanel_build_foot(WizPanel *p, const WizStyle &st);
 // The title and the text set; returns the y under the text, where the rows start.
 int wizpanel_head(WizPanel *p, const WizStyle &st, const char *title, const char *text, bool counted, int total);
 // How many rows fit under `top`: with room for the foot lines (the default) or without (a page that has none).

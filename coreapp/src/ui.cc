@@ -1286,7 +1286,7 @@ static uint32_t co_gen;
 static CoachStyle co_style(void)
 {
     const TrxTheme &t = trx_theme();
-    return CoachStyle{ t.caption, t.surface, t.ok, t.ink, t.muted, t.warn, false };
+    return CoachStyle{ t.caption, t.surface, t.ok, t.ink, t.muted, t.warn, false, true };
 }
 
 static void co_build(void)

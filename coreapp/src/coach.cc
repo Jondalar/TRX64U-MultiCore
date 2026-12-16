@@ -17,26 +17,16 @@ void coach_build(CoachObjs *o, lv_obj_t *parent, int w, int h, const CoachStyle 
     o->conn = trx_box(o->root, 0, 0, 1, 1, st.ok, 0);
     o->panel = trx_box(o->root, 0, 0, 100, 60, st.surface, 2, st.ok);
     o->title = trx_txt(o->panel, 12, 8, "", st.font, st.ink, 300);
-    lv_obj_set_height(o->title, lv_font_get_line_height(st.font));     // one line: a long title ends in dots, never over the text
+    if (st.title_one_line) {
+        lv_obj_set_height(o->title, lv_font_get_line_height(st.font));     // one line: a long title ends in dots, never over the text
+    }
     o->pos = trx_txt(o->panel, 12, 8, "", st.font, st.muted, 60);
     lv_obj_set_style_text_align(o->pos, LV_TEXT_ALIGN_RIGHT, 0);
     o->text = trx_txt(o->panel, 12, 30, "", st.font, st.ink, 300);
     o->hint = trx_txt(o->panel, 12, 60, "", st.font, st.muted, 300);
 }
 
-static void set_text(lv_obj_t *l, const char *s)
-{
-    if (strcmp(lv_label_get_text(l), s)) {
-        lv_label_set_text(l, s);
-    }
-}
 
-static void set_hidden(lv_obj_t *o, bool h)
-{
-    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
 
 bool coach_vis(lv_obj_t *o)
 {
@@ -192,13 +182,13 @@ static void apply(CoachObjs *o, const CoachStyle &st, const CoachIn &in, const L
     const TRect strips[4] = { { mk.x, mk.y, mk.w, CO_FRAME }, { mk.x, mk.y + mk.h - CO_FRAME, mk.w, CO_FRAME }, { mk.x, mk.y, CO_FRAME, mk.h },
                               { mk.x + mk.w - CO_FRAME, mk.y, CO_FRAME, mk.h } };
     for (int k = 0; k < 4; k++) {
-        set_hidden(o->mk[k], !mon);
+        trx_lbl_hide(o->mk[k], !mon);
         if (mon) {
             lv_obj_set_pos(o->mk[k], strips[k].x, strips[k].y);
             lv_obj_set_size(o->mk[k], strips[k].w, strips[k].h);
         }
     }
-    set_hidden(o->conn, pl.conn.w <= 0);
+    trx_lbl_hide(o->conn, pl.conn.w <= 0);
     if (pl.conn.w > 0) {
         lv_obj_set_pos(o->conn, pl.conn.x, pl.conn.y);
         lv_obj_set_size(o->conn, pl.conn.w, pl.conn.h);
@@ -207,22 +197,22 @@ static void apply(CoachObjs *o, const CoachStyle &st, const CoachIn &in, const L
     lv_obj_set_size(o->panel, pl.panel.w, pl.panel.h);
     const int iw = pl.panel.w - 24, lh = L.lh;
     lv_obj_set_width(o->title, iw - L.ps.x - 12 > 20 ? iw - L.ps.x - 12 : 20);
-    set_text(o->title, in.title);
+    trx_lbl_set(o->title, in.title);
     lv_obj_set_pos(o->pos, pl.panel.w - 12 - L.ps.x - 4, 8);
     lv_obj_set_width(o->pos, L.ps.x + 4);
-    set_text(o->pos, in.pos);
+    trx_lbl_set(o->pos, in.pos);
     lv_obj_set_pos(o->text, 12, 8 + lh + 8);
     lv_obj_set_width(o->text, iw);
-    set_text(o->text, text);
+    trx_lbl_set(o->text, text);
     lv_obj_set_pos(o->hint, 12, 8 + lh + 8 + L.xs.y + 6);
     lv_obj_set_width(o->hint, iw);
-    set_text(o->hint, in.hint);
+    trx_lbl_set(o->hint, in.hint);
     const lv_color_t hc = lv_color_hex(in.hinting ? st.warn : st.muted);
     const lv_color_t oc = lv_obj_get_style_text_color(o->hint, LV_PART_MAIN);
     if (oc.red != hc.red || oc.green != hc.green || oc.blue != hc.blue) {
         lv_obj_set_style_text_color(o->hint, hc, 0);
     }
-    set_hidden(o->hint, !in.hint[0]);
+    trx_lbl_hide(o->hint, !in.hint[0]);
 }
 
 void coach_draw(CoachObjs *o, const CoachStyle &st, const CoachIn &in)

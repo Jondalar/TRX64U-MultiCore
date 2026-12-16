@@ -5,28 +5,6 @@
 #include "wizpanel.h"
 #include "trxview.h"
 
-static void set_hidden(lv_obj_t *o, bool h)
-{
-    if (o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
-        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
-    }
-}
-
-// A label whose width follows its text, at most the width kept in its user data (a box of the column's width costs time on the board whatever the text)
-
-
-
-static void marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h, const WizStyle &st)
-{
-    mk[0] = trx_box(par, x, y, w, st.mark_t, st.mark, 0);
-    mk[1] = trx_box(par, x, y + h - st.mark_t, w, st.mark_t, st.mark, 0);
-    mk[2] = trx_box(par, x, y, st.mark_bar, h, st.mark, 0);
-    mk[3] = trx_box(par, x + w - st.mark_t, y, st.mark_t, h, st.mark, 0);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
-        set_hidden(mk[i], true);
-    }
-}
 
 void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, int y, int w, int h, const WizStyle &st)
 {
@@ -41,17 +19,25 @@ void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, 
     p->text = trx_txt(p->panel, 20, 48, "", st.text, st.ink, w - 40);   // the step's lines; a line longer than the panel wraps
     p->pos = trx_txt(p->panel, w - 20 - 140, 48 + (st.compact ? 0 : 2), "", st.small, st.muted, 140);   // "1-11 of 17", right-aligned on the text's first line
     lv_obj_set_style_text_align(p->pos, LV_TEXT_ALIGN_RIGHT, 0);
-    for (int i = 0; i < WIZP_ROWS; i++) {
-        marks_build(p->mk[i], p->panel, 12, 0, w - 24, st.row_h - 2, st);
-        p->pb[i] = trx_box(p->panel, 24, 0, st.pic_w, st.row_h - 8, st.pic_ok, 0);
-        p->pl[i] = trx_txt(p->pb[i], 0, st.compact ? 0 : 1, "", st.small, st.pic_ink, st.pic_w);
-        lv_obj_set_style_text_align(p->pl[i], LV_TEXT_ALIGN_CENTER, 0);
-        set_hidden(p->pb[i], true);
-        p->a[i] = trx_lbl_fit(trx_txt(p->panel, 24, 0, "", st.small, st.ink, w - 48), w - 48);
-        p->b[i] = trx_lbl_fit(trx_txt(p->panel, w / 2, 0, "", st.small, st.muted, w / 2 - 24), w / 2 - 24);
-        set_hidden(p->a[i], true);
-        set_hidden(p->b[i], true);
-    }
+}
+
+void wizpanel_build_row(WizPanel *p, int i, const WizStyle &st)
+{
+    const int w = p->w;
+    trx_marks_build(p->mk[i], p->panel, 12, 0, w - 24, st.row_h - 2, st.mark, st.mark_t, st.mark_bar);
+    p->pb[i] = trx_box(p->panel, 24, 0, st.pic_w, st.row_h - 8, st.pic_ok, 0);
+    p->pl[i] = trx_txt(p->pb[i], 0, st.compact ? 0 : 1, "", st.small, st.pic_ink, st.pic_w);
+    lv_obj_set_style_text_align(p->pl[i], LV_TEXT_ALIGN_CENTER, 0);
+    trx_lbl_hide(p->pb[i], true);
+    p->a[i] = trx_lbl_fit(trx_txt(p->panel, 24, 0, "", st.small, st.ink, w - 48), w - 48);
+    p->b[i] = trx_lbl_fit(trx_txt(p->panel, w / 2, 0, "", st.small, st.muted, w / 2 - 24), w / 2 - 24);
+    trx_lbl_hide(p->a[i], true);
+    trx_lbl_hide(p->b[i], true);
+}
+
+void wizpanel_build_foot(WizPanel *p, const WizStyle &st)
+{
+    const int w = p->w, h = p->h;
     p->foot1 = trx_txt(p->panel, 20, h - 92, "", st.small, st.muted, w - 40);                // two lines at most: the missing files of a core
     lv_obj_set_height(p->foot1, 2 * lv_font_get_line_height(st.small));                      // a third line is cut with "...", never drawn over foot2
     p->foot2 = trx_lbl_fit(trx_txt(p->panel, 20, h - 54, "", st.small, st.muted, w - 40), w - 40);
@@ -92,12 +78,6 @@ int wizpanel_foot_chars(const WizPanel *p, const WizStyle &st)
     return 2 * per_line - 24;
 }
 
-static void marks_show(lv_obj_t **mk, bool on)
-{
-    for (int i = 0; i < 4; i++) {
-        set_hidden(mk[i], !on);
-    }
-}
 
 void wizpanel_draw(WizPanel *p, const WizStyle &st, const WizPageV &v, int top, int (*snap)(int bottom))
 {
@@ -131,10 +111,10 @@ void wizpanel_draw(WizPanel *p, const WizStyle &st, const WizPageV &v, int top, 
     for (int i = 0; i < WIZP_ROWS; i++) {
         const WizRowV &r = v.row[i];
         const bool on = i < v.nrows && r.a[0];
-        set_hidden(p->a[i], !on);
-        set_hidden(p->b[i], !(on && r.b[0]));
-        set_hidden(p->pb[i], !(on && r.pic != WIZP_PIC_NONE));
-        marks_show(p->mk[i], on && r.sel);
+        trx_lbl_hide(p->a[i], !on);
+        trx_lbl_hide(p->b[i], !(on && r.b[0]));
+        trx_lbl_hide(p->pb[i], !(on && r.pic != WIZP_PIC_NONE));
+        trx_marks_show(p->mk[i], on && r.sel);
         if (!on) {
             continue;
         }

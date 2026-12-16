@@ -11,6 +11,7 @@ struct CoachStyle {
     const lv_font_t *font;
     uint32_t surface, ok, ink, muted, warn;          // the panel, the mark and its frame, the title and text, the position and the hint, the hint of a key that does nothing
     bool wrap_at_spaces;                             // the text is broken between words only (a file name stays whole: coach_wrap); false: LVGL's wrap
+    bool title_one_line;                             // the title is one line, a longer one ends in dots (the core app); false: it wraps (the host)
 };
 
 struct CoachObjs {
