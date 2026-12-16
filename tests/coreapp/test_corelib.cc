@@ -7,10 +7,11 @@
 //       library's account; (3) the mount slots: the spec buffer is the base's, 0 is empty, -1 is refused, a restore sets CTX_MEDIA_RESTORING, a self change is notified and stored,
 //       media_source answers, eject empties; (4) a missing library, a library without the export, the export at another major.
 //   (5) T312: a slot loaded in steps (SLOT_MORE while ctx.job_step() is true): the restore at the start with a screen (S3) shows "Loading" with the file and the percentage and
-//       takes <- (S4, D4: the slot is empty, the note says so), and stops a library that makes no progress (review 13); a config loaded as the menu's job (S3a, D6,
-//       config_load_job) answers `more` until the last chunk, a cancel leaves the slot empty and the settings as they were and stores nothing (D7), a load whose menu closed or
-//       whose job ended is dropped through the cancel path (review 2); config.load is one call whatever c->job_step says (S5, review 2c), and a SLOT_MORE the base did not
-//       ask for is a failure. Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks (tests/coreapp/run.sh).
+//       takes <- (S4, D4: the slot is empty, the note says so), and stops a library that makes no progress (review 13), but not one whose percentage starts again or whose
+//       path changes (second review 2); a config loaded as the menu's job (S3a, D6, config_load_job) answers `more` until the last chunk, a cancel leaves the slot empty and
+//       the settings as they were and stores nothing (D7), a load whose menu closed or whose job ended is dropped through the cancel path (review 2), config.save is refused
+//       while a load waits (second review 4); config.load is one call whatever c->job_step says (S5, review 2c), and a SLOT_MORE the base did not ask for is a failure.
+//       Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits (tests/coreapp/run.sh).
 //
 //   test_corelib FIXTURE_DIR
 #include <string>
@@ -55,6 +56,8 @@ static bool g_cancel_seen;                          // a call saw job_cancelled(
 static bool g_more_always;                          // answers SLOT_MORE whatever job_step() says (a library that breaks the contract)
 static int g_ignore_cancel;                         // the next n calls that see job_cancelled() load their chunk all the same (they clear the flag)
 static bool g_notify_letgo;                         // the first chunk marks the slot (ctx.mount_notify) when it lets go of the old medium
+static int g_prog_mode;                             // second review 2: 600 answers whose progress is no new maximum: 1 the percentage starts again every 100 answers,
+                                                    // 2 the percentage stays at 100 and the path names a new phase every 200 answers
 static uint32_t g_state_in_step;
 
 static int h_init(char *msg, int n)
@@ -116,6 +119,28 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
     if (g_api->ctx->job_step()) {
         g_step_calls++;
         g_state_in_step = g_api->ctx->state();
+    }
+    if (g_prog_mode && g_api->ctx->job_step()) {
+        if (g_api->ctx->job_cancelled()) {
+            g_cancel_seen = true;
+            g_chunk = 0;
+            g_slot[slot].clear();
+            return 0;
+        }
+        g_chunk++;
+        if (g_prog_mode == 1) {
+            g_api->ctx->job_progress(g_chunk % 100, 0);              // a second file, a second phase: the percentage from 0 again
+        } else {
+            char phase[16];
+            snprintf(phase, sizeof(phase), "phase%d", g_chunk / 200);
+            g_api->ctx->job_progress(100, phase);                    // the file is in, the library works on and names what it does
+        }
+        if (g_chunk < 600) {
+            return SLOT_MORE;
+        }
+        g_chunk = 0;
+        g_slot[slot] = spec;
+        return 0;
     }
     if (g_chunks > 0 && g_api->ctx->job_step()) {
         const bool cancel = g_api->ctx->job_cancelled();
@@ -705,6 +730,29 @@ int main(int argc, char **argv)
         CHECK(r.c.started && !r.c.media_restoring);
         hooks_detach();
     }
+    {   // second review 2: a restore whose percentage starts again every 100 answers (a second file, a phase) is progress, not a stall: 600 answers, more than 256 of them
+        // without a new maximum, and the slot is loaded
+        make_table();
+        g_chunks = 0;
+        g_chunk = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1].clear();
+        g_prog_mode = 1;
+        StepUi ui;
+        ui.max_ticks = 700;
+        g_log.clear();
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        g_prog_mode = 0;
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 600);
+        CHECK(!g_cancel_seen);
+        CHECK_EQ(count_of("slot_eject Cart"), 0);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big.gba");
+        CHECK(!r.c.notice_pending);
+        CHECK(!r.c.job_step && !r.c.job_cancel && r.c.job_pct == 0 && !r.c.job_path[0]);
+        hooks_detach();
+    }
     {   // S3a, D6: Load config as the menu's job (config_load_job, the operation config.load_job; the menu is open): `more` until the last chunk, then the settings and the reset
         make_table();
         g_chunks = 3;
@@ -733,6 +781,9 @@ int main(int argc, char **argv)
         CHECK_STR(r.c.config, "");
         CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg)), 1);             // config.load (REST, a key) while the job's load waits: refused
         CHECK(strstr(msg, "is being loaded") != 0);
+        CHECK_EQ(config_save(&r.c, "Mid", msg, sizeof(msg)), 1);             // second review 4: config.save (REST) while the load waits: refused, no file with the half-loaded slot
+        CHECK(strstr(msg, "is being loaded") != 0 && strstr(msg, "Save when it is in") != 0);
+        CHECK(!r.fs.has("/sd/cores/configs/Mid.cfg"));
         r.c.job_step = true;                                                 // review 2c: the menu's tick has set the flag for its own call when a queued config.load runs
         CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg)), 1);             // refused too, and nothing of the waiting load moved
         r.c.job_step = false;
@@ -748,6 +799,8 @@ int main(int argc, char **argv)
         CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
         CHECK_STR(r.c.config, "Big");
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        CHECK_EQ(config_save(&r.c, "Mid", msg, sizeof(msg)), 0);             // the contrast: nothing waits, the same save goes through and holds the loaded slot
+        CHECK(strstr(r.fs.text("/sd/cores/configs/Mid.cfg").c_str(), "Mount Cart=/usb0/games/big2.gba") != 0);
         // D4: <- while D1 loads: D1 stays empty, Cart is not touched, the config is not taken over and nothing is reset
         g_log.clear();
         CHECK_EQ(config_load_job(&r.c, "Two", false, msg, sizeof(msg), &more, &cancelled), 0);
@@ -757,7 +810,7 @@ int main(int argc, char **argv)
         CHECK(!more && cancelled);
         CHECK(g_cancel_seen);
         CHECK(!r.c.job_cancel);
-        CHECK(strstr(msg, "Config \"Two\" not loaded: D1 is empty") != 0 && strstr(msg, "nothing is stored") != 0);
+        CHECK_STR(msg, "");                                                  // second review 6: the reason only, and <- needs none (the details are on the console)
         CHECK(g_slot[0].empty());
         CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
         CHECK_STR(r.c.config, "Big");
@@ -810,7 +863,7 @@ int main(int argc, char **argv)
         r.c.menu_open = true;
         CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(!more && cancelled);
-        CHECK(strstr(msg, "the menu closed while it loaded") != 0);
+        CHECK_STR(msg, "the menu closed");
         CHECK_EQ(count_of("slot_mount Cart /usb0/b.gba"), 2);                // the chunk, then the call with the cancel: no call after the drop
         // review 2a: the job ended without its last call (a failed tick): config_load_abandon, and the next pass drops the load
         g_cancel_seen = false;
@@ -847,6 +900,37 @@ int main(int argc, char **argv)
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
         hooks_detach();
         g_chunks = 0;
+    }
+    {   // second review 2: a config job whose slot stays at 100 % and names a new phase in the path every 200 answers is progress, not a stall: 600 answers, the config loads
+        make_table();
+        g_chunks = 0;
+        g_chunk = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[0].clear();
+        g_slot[1].clear();
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        r.c.menu_open = true;
+        r.fs.put_text("/sd/cores/configs/Big.cfg", "[Model Core Settings]\nMount Cart=/usb0/games/big2.gba\n");
+        g_prog_mode = 2;
+        g_log.clear();
+        char msg[300];
+        bool more = false, cancelled = false;
+        CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
+        int calls = 1;
+        while (more && calls < 1000) {
+            CHECK_EQ(config_load_job(&r.c, "Big", true, msg, sizeof(msg), &more, &cancelled), 0);
+            calls++;
+        }
+        g_prog_mode = 0;
+        CHECK_EQ(calls, 600);
+        CHECK(!cancelled && !g_cancel_seen);
+        CHECK(strstr(msg, "Config \"Big\" loaded: 1 medium, core reset") != 0);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
+        CHECK_STR(r.c.config, "Big");
+        hooks_detach();
     }
     if (!g_fails) {
         printf("test_corelib: %d checks\n", g_checks);

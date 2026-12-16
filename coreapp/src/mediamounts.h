@@ -60,8 +60,8 @@ void mounts_engine_changed(CoreCtx *c, int n);
 void mounts_pass(CoreCtx *c);
 // boot_start: the stored mounts go in (item on), then later changes are stored. `ui` shows "Mounting the folder..." for a folder disk; may be null.
 // T312 S3: with a `ui`, a slot whose mount steps (MountSlots::steps) is loaded in chunks: "Loading" with "<file>: <pct>%" and "<- cancels" on the message, the board's
-// tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty and the note says "not mounted (cancelled)"; a mount whose percentage does not rise
-// for STEP_STALL_MAX answers is cancelled the same way ("not mounted (stopped: no progress)").
+// tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty and the note says "not mounted (cancelled)"; a mount whose reported progress (the
+// percentage and the path of ctx.job_progress) does not change for STEP_STALL_MAX answers is cancelled the same way ("not mounted (stopped: no progress)").
 void mounts_restore(CoreCtx *c, BootUi *ui);
 
 // ---- configs (T198, replaces the media sets of D5)
@@ -73,21 +73,24 @@ int configs_list(CoreCtx *c, ConfigList *l);
 int configs_cached(CoreCtx *c, const ConfigList **out);
 int configs_list_reads(void);                          // directory reads configs_list made so far (the bench counts them)
 // 0, or a reason in msg. Writes configs/<name>.cfg: every setting at the value in force and one Mount key per mounted slot. Never a half file.
+// T312: refused while the menu's job loads a config (config_load_job waits): its slots are half in.
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen);
 // Writes everything back (D4 of T180), mounts what the config holds and unmounts the rest, puts its settings in force, and from here on keeps the settings and the mounts in
 // the config's file (T198 D4, D5); resets the core once. 0 (msg tells what was left out), or a reason when nothing was done.
 // One call, never stepped (T312: c->job_step is cleared for its slots). Refused while the menu's job loads a config (config_load_job waits).
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen);
-// T312 S3a, D6: Load config as the menu's job, the operation CONFIG_JOB_OP (MenuCtl's JOB_CONFIG; nothing else steps a config). `next` false is the job's first call, true
-// every call after a `more`. While a slot's mount answers SLOT_MORE the call returns 0 with *more and the load waits for the next call (the same name); the settings and
-// the reset follow the last chunk. A call with c->job_cancel set while it waits cancels (*cancelled, 0, msg says why): the slot being loaded is empty, the slots after it
-// are not touched, the settings stay the run's, nothing is reset and nothing is stored (D7). A first call while an old load waits cancels that one first; a next call whose
-// load waits no more (dropped: the menu closed, config_load_abandon) answers *cancelled. Done, the operation's result carries one byte: CONFIG_JOB_LOADED or CONFIG_JOB_CANCELLED.
+// T312 S3a, D6: Load config as the menu's job, the operation CONFIG_JOB_OP (MenuCtl's JOB_CONFIG; nothing else steps a config). The operation refuses a call that is not
+// the menu's (the menu closed, or no call of the menu under way: CoreCtx::menu_open, CoreCtx::menu_op); this function does not ask. `next` false is the job's first call,
+// true every call after a `more`. While a slot's mount answers SLOT_MORE the call returns 0 with *more and the load waits for the next call (the same name); the settings
+// and the reset follow the last chunk. A call with c->job_cancel set while it waits cancels (*cancelled, 0): the slot being loaded is empty, the slots after it are not
+// touched, the settings stay the run's, nothing is reset and nothing is stored (D7); msg is the reason only ("" after <-, "no progress", "the menu closed", "the job
+// ended", "stopped"), the details go to the console. A first call while an old load waits cancels that one first; a next call whose load waits no more (dropped: the menu closed,
+// config_load_abandon) answers *cancelled. Done, the operation's result carries one byte: CONFIG_JOB_LOADED or CONFIG_JOB_CANCELLED.
 #define CONFIG_JOB_OP "config.load_job"
 enum { CONFIG_JOB_LOADED = 0, CONFIG_JOB_CANCELLED = 1 };
 int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled);
 // The menu's job of a config ended without its last call (a failed tick): the load that waits is dropped through its cancel path at the next pass under the core lock
-// (mounts_pass, any config call). Only a flag: callable without the lock.
+// (mounts_pass, any config call). Only a flag: callable without the lock; the start of the next load clears one that found nothing left to drop.
 void config_load_abandon(CoreCtx *c);
 // The start (D7): the host's hand-over page names a config (handover_config(), "" = none). Sets c->config and c->settings_path before the settings are read, or leaves the start plain with a notice.
 // Call after start_paths and with c->fs set.

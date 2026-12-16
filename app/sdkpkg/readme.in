@@ -272,7 +272,7 @@ Not released yet: the release that raises the SDK version names it. The base API
   line, `closes_menu` once the load is in); a `[[media]]` entry whose `mount` names it runs the same job. A hooks library's `slot_mount` may answer `SLOT_MORE`
   (`core_hooks.h`) while `ctx.job_step()` is true: the restore of the stored mounts at the start shows `Loading` on the boot screen, and `Load config...` runs as the
   menu's job (`config.load_job`; `config.load` still loads in one call). <- cancels on all three paths and leaves the slot empty; a cancelled config stores nothing.
-  A load that reports no progress for 256 answers is cancelled. A library answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`).
+  A stepped `slot_mount` whose reported progress (percentage or path) does not change for 256 answers is cancelled. A library answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`).
 
 ## What is new in 0.6.3 (base API 4.1)
 

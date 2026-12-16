@@ -2787,7 +2787,7 @@ bool MenuCtl::tick()
     OpResult r;
     const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
     const bool was_started = job_started_;
-    c_->job_step = true;
+    c_->job_step = job_kind_ != JOB_CONFIG;                          // T312 (second review 5): config.load_job sets the flag for its own slots; raised here, an operation queued ahead of it would run stepped
     job_started_ = true;
     int rc;
     if (job_kind_ == JOB_ACTION) {                                   // T312 S1: the file action's own call, with its file and asked value
@@ -2799,8 +2799,8 @@ bool MenuCtl::tick()
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
     }
     c_->job_step = false;
-    if (rc == OPE_BUSY && job_kind_ == JOB_CONFIG) {                 // T312 (review 2a): the executor's queue was full and config.load_job did not run (it answers OK or FAILED only):
-        job_started_ = was_started;                                  // the same call again at the next pass; the load that waits stays as it is
+    if (rc == OPE_BUSY) {                                            // T312 (review 2a, second review 3): the executor's queue was full and the handler did not run (exec.cc): the same call
+        job_started_ = was_started;                                  // again at the next pass, for every kind of job; what the job holds (a partial load, a file, a config that waits) stays as it is
         return false;
     }
     if (c_->job_pct > 0) {
@@ -2879,9 +2879,10 @@ bool MenuCtl::tick()
 }
 
 // T312 S1, S3a, S4: a load's job has ended (the operation answered done). After a cancel the slot is empty, the menu stays open and the status says "Cancelled: <label>",
-// with the operation's reason after it when it gives one (a config: which slot is empty and that nothing changed); else as the action without `job` ends
-// (run_action_inner): the folder of the file, the status "<label>: <file>" (a config: its message), a prompt the operation asked for, the menu closed - not while a core
-// that needs a program waits for one (closable: the pump's close does not ask).
+// with the operation's reason after it when it gives one: a file action's message after a full stop, a config's short reason in brackets ("Cancelled: Load config (no
+// progress)", second review 6: config.load_job answers the reason only, the details are on the console); else as the action without `job` ends (run_action_inner): the
+// folder of the file, the status "<label>: <file>" (a config: its message), a prompt the operation asked for, the menu closed - not while a core that needs a program
+// waits for one (closable: the pump's close does not ask).
 bool MenuCtl::load_end(const OpResult &r, bool cancelled)
 {
     const Task &t = *job_task_;
@@ -2889,7 +2890,7 @@ bool MenuCtl::load_end(const OpResult &r, bool cancelled)
     if (cancelled) {
         int w = snprintf(s, sizeof(s), "Cancelled: %s", t.label);
         if (r.msg[0] && w > 0 && w < (int)sizeof(s)) {
-            snprintf(s + w, sizeof(s) - w, ". %s", r.msg);
+            snprintf(s + w, sizeof(s) - w, job_kind_ == JOB_CONFIG ? " (%s)" : ". %s", r.msg);
         }
         set_status(s, false);
         return true;

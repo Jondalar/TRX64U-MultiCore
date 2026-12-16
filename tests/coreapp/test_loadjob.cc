@@ -4,10 +4,12 @@
 // S2 the media slot whose `mount` names Play: "Mount from Library..." and RETURN on the file run the same job.
 // S4 <- between two chunks: the next call carries CoreCtx::job_cancel, the job ends with "Cancelled: Play" and the menu stays open; <- before the first chunk calls nothing.
 // S5 the action without `job` on the same file runs at once, in one call, as before.
+//    A full executor queue (second review 3): the job's call did not run, the next pass makes it again, the load completes.
 // S3a (D6) "Load config..." on a core whose slot loads in steps runs as the menu's job (config.load_job): the same row and status, the config's message and the close at the
-//    end; <- ends it as "Cancelled: Load config" with the reason (review 8), also when the slot takes the cancel a call late (review 5); a core that needs a program and has
-//    none after the load keeps the menu open (review 5); a menu closed during the load (review 2b), a full executor queue (review 2a) and a config.load from another door
-//    while the job runs (review 2c) leave nothing stuck.
+//    end; <- ends it as "Cancelled: Load config" (review 8; the reason in brackets when there is one, second review 6: "(the menu closed)", "(no progress)"), also when the
+//    slot takes the cancel a call late (review 5); a core that needs a program and has none after the load keeps the menu open (review 5); a menu closed during the load
+//    (review 2b), a full executor queue (review 2a) and a config.load from another door while the job runs (review 2c) leave nothing stuck; config.load_job from another
+//    door is refused, with the menu closed and with the person's job waiting, and that job goes on (second review 1).
 // desc_check (review 7): `job` on the action, not with show, never on an inner action.
 #include <string>
 #include "check.h"
@@ -55,6 +57,8 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
     return OPE_OK;
 }
 static int op_plain(CoreCtx *, const OpArgs &a, OpOut &) { g_plain++; g_file = a.s(0); return OPE_OK; }
+static std::atomic<int> g_gate;                                      // an operation that holds the executor until the test lets it go (a full queue)
+static int op_gate(CoreCtx *, const OpArgs &, OpOut &) { while (!g_gate.load()) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return OPE_OK; }
 static const char *slot_state(CoreCtx *) { return g_loaded.empty() ? 0 : g_loaded.c_str(); }
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
 static const OpBind path_bind[] = { B_FILE("path") };
@@ -66,6 +70,7 @@ static void contribute(OpRegistry &r)
     testcore::contribute(r);
     r.add_op("lj.load", path_arg, 1, op_load);
     r.add_op("lj.plain", path_arg, 1, op_plain);
+    r.add_op("lj.gate", 0, 0, op_gate);
     r.add_state("lj.slot", slot_state);
 }
 
@@ -129,11 +134,15 @@ struct Rig {
 static std::string g_cart;
 static int g_cchunks = 3, g_cchunk, g_cmounts, g_cignore;
 static bool g_ccancel_seen;
+static bool g_cstuck;                                                // the slot answers SLOT_MORE and reports no progress until it is cancelled
 static const char *cs_spec(CoreCtx *, int) { return g_cart.empty() ? 0 : g_cart.c_str(); }
 static int cs_mount(CoreCtx *c, int, const char *spec, char *, int)
 {
     g_cmounts++;
     if (c->job_step) {
+        if (g_cstuck && !c->job_cancel) {
+            return SLOT_MORE;
+        }
         if (c->job_cancel && g_cignore > 0) {
             c->job_cancel = false;                                   // read and not taken: one more chunk (review 5)
             g_cignore--;
@@ -160,12 +169,13 @@ static int cs_mount(CoreCtx *c, int, const char *spec, char *, int)
 static int cs_eject(CoreCtx *, int, char *, int) { g_cart.clear(); return 0; }
 static const char *const cs_names[1] = { "Cart" };
 static MountSlots cslots = { 1, cs_names, cs_spec, cs_mount, cs_eject, true };
-static std::atomic<int> g_gate;
-static int op_gate(CoreCtx *, const OpArgs &, OpOut &) { while (!g_gate.load()) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return OPE_OK; }
+static std::atomic<int> g_probe_step;                                // what an operation queued ahead of the menu's call saw of CoreCtx::job_step (-1: it did not run)
+static int op_probe(CoreCtx *c, const OpArgs &, OpOut &) { g_probe_step = c->job_step ? 1 : 0; return OPE_OK; }
 static void contribute_cfg(OpRegistry &r)
 {
     testcore::contribute(r);
     r.add_op("lj.gate", 0, 0, op_gate);
+    r.add_op("lj.probe", 0, 0, op_probe);
 }
 
 struct CRig {
@@ -188,7 +198,7 @@ struct CRig {
         fs.put_text("/sd/cores/configs/Big.cfg", "[Test Settings]\nMount Cart=/usb0/games/big.gba\n");
         g_cart = "/usb0/games/old.gba";
         g_cchunk = g_cmounts = g_cignore = 0;
-        g_ccancel_seen = false;
+        g_ccancel_seen = g_cstuck = false;
         m = new MenuCtl(&c, &host);
         m->open();
     }
@@ -278,7 +288,7 @@ static void config_job_tests()
         CHECK(!r.m->busy());
         CHECK(g_ccancel_seen);
         CHECK(g_cart.empty());
-        CHECK(strncmp(r.m->status(), "Cancelled: Load config. Config \"Big\" not loaded: Cart is empty", 62) == 0);
+        CHECK_STR(r.m->status(), "Cancelled: Load config");           // second review 6: one short line; <- needs no reason, the details are on the console
         CHECK(!r.m->take_pump_close());
         CHECK_STR(r.c.config, "");
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
@@ -296,7 +306,7 @@ static void config_job_tests()
         r.m->tick();                                                 // config.load_job carries its cancel on: the slot lets go now
         CHECK(!r.m->busy());
         CHECK(g_ccancel_seen && g_cart.empty());
-        CHECK(strncmp(r.m->status(), "Cancelled: Load config", 22) == 0);
+        CHECK_STR(r.m->status(), "Cancelled: Load config");
         CHECK(!r.m->take_pump_close());
         CHECK_STR(r.c.config, "");
     }
@@ -323,7 +333,7 @@ static void config_job_tests()
         r.m->open();
         r.m->tick();
         CHECK(!r.m->busy());
-        CHECK(strstr(r.m->status(), "Cancelled: Load config") == r.m->status() && strstr(r.m->status(), "the menu closed while it loaded") != 0);
+        CHECK_STR(r.m->status(), "Cancelled: Load config (the menu closed)");
         CHECK(!r.m->take_pump_close());
         CHECK_EQ(g_cmounts, 2);                                      // the chunk and the call with the cancel; the job's last call mounts nothing
     }
@@ -366,7 +376,7 @@ static void config_job_tests()
         r.m->tick();
         OpResult rr;
         OpIn in[1] = { in_str("name", "Big") };
-        r.c.job_step = true;                                         // as MenuCtl::tick has it around its own call
+        r.c.job_step = true;                                         // as MenuCtl::tick has it around the call of a file action's or a task's job (not a config's, second review 5)
         CHECK_EQ(ops_call(&r.c, "config.load", in, 1, &rr), OPE_FAILED);
         CHECK(strstr(rr.msg, "is being loaded") != 0);
         r.c.job_step = false;
@@ -381,6 +391,94 @@ static void config_job_tests()
         CHECK(!rr.more);
         CHECK_EQ(g_cmounts, 1);
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
+    }
+    {   // second review 5: the tick does not raise CoreCtx::job_step for config.load_job (it raises it for its own slots), so an operation queued on the executor ahead
+        // of the menu's call does not run stepped
+        CRig r;
+        HostOs os;
+        CoreLock lock(&os);
+        Executor ex(&os, &lock, ops_of(&r.c), &r.c);
+        CHECK(ex.start("exec", 0, 1 << 16));
+        r.c.exec = &ex;
+        r.pick_big();
+        g_gate = 0;
+        g_probe_step = -1;
+        std::thread gate([&r] { OpResult rr; ops_call(&r.c, "lj.gate", 0, 0, &rr); });         // holds the executor
+        for (int w = 0; w < 1500 && ex.queued() < 1; w++) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        std::thread probe([&r] { OpResult rr; ops_call(&r.c, "lj.probe", 0, 0, &rr); });      // a REST call, queued first
+        for (int w = 0; w < 1500 && ex.queued() < 2; w++) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        std::thread menu([&r] { r.m->tick(); });                                                // the menu's call, queued behind it
+        for (int w = 0; w < 1500 && ex.queued() < 3; w++) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        CHECK_EQ(ex.queued(), 3);
+        g_gate = 1;
+        gate.join();
+        probe.join();
+        menu.join();
+        CHECK_EQ(g_probe_step.load(), 0);
+        CHECK_EQ(g_cmounts, 1);                                      // and the slot was stepped all the same
+        CHECK_EQ(r.m->progress(), 33);
+        CHECK(!r.c.job_step);
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();           // the load ends here: its state is the base's and outlives the rig
+        CHECK_EQ(g_cmounts, 3);
+        r.c.exec = 0;
+        ex.stop();
+        os.join_all();
+    }
+    {   // second review 1: config.load_job from another door (POST /v1/ops, the remote UI's op intent, a library): with the menu closed it is refused and touches nothing
+        CRig r;
+        r.c.menu_open = false;
+        OpResult rr;
+        OpIn in[2] = { in_str("name", "Big"), in_int("next", 0) };
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        CHECK_STR(rr.msg, "config.load_job is the menu's job; use config.load");
+        CHECK(!rr.more);
+        CHECK_EQ(g_cmounts, 0);
+        CHECK_STR(g_cart.c_str(), "/usb0/games/old.gba");            // the old cartridge is not let go
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        CHECK_STR(r.c.config, "");
+        r.c.menu_open = true;                                        // the contrast: the same call made by the menu's own job goes through
+        r.pick_big();
+        r.m->tick();
+        CHECK_EQ(g_cmounts, 1);
+        CHECK(r.m->busy());
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();
+        CHECK_STR(r.c.config, "Big");
+    }
+    {   // second review 1: the menu is open and the person's job waits; a first call from another door (no call of the menu under way) is refused, the job goes on
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        CHECK_EQ(g_cmounts, 1);
+        OpResult rr;
+        OpIn in[2] = { in_str("name", "Big"), in_int("next", 0) };
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        CHECK(strstr(rr.msg, "the menu's job") != 0);
+        in[1] = in_int("next", 1);                                   // nor can another door take the job's next chunk
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        CHECK_EQ(g_cmounts, 1);
+        CHECK(!g_ccancel_seen);
+        CHECK(r.c.media_restoring && !r.c.mounts_ready);             // the person's load still waits
+        r.m->tick();
+        CHECK_EQ(r.m->progress(), 66);
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 3);
+        CHECK_STR(g_cart.c_str(), "/usb0/games/big.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK(r.m->take_pump_close());
+    }
+    {   // second review 6: a slot that makes no progress is cancelled by the base (review 13); the status names the reason in one short line
+        CRig r;
+        g_cstuck = true;
+        r.pick_big();
+        while (r.m->busy() && g_cmounts < 600) r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 258);                                    // the first answer, 256 without progress, then the call with the cancel
+        CHECK(g_ccancel_seen && g_cart.empty());
+        CHECK_STR(r.m->status(), "Cancelled: Load config (no progress)");
+        CHECK(!r.m->take_pump_close());
+        CHECK_STR(r.c.config, "");
+        g_cstuck = false;
     }
 }
 
@@ -489,6 +587,46 @@ int main()
         CHECK_EQ(g_step_calls, 3);
         CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
         CHECK(r.m->take_pump_close());
+    }
+    // ---- second review 3: the executor's queue is full when a tick calls Play's operation: the handler did not run, the next pass calls again, the load completes (before,
+    // the job ended red and the library kept its partial load)
+    {
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        HostOs os;
+        CoreLock lock(&os);
+        Executor ex(&os, &lock, ops_of(&r.c), &r.c);
+        CHECK(ex.start("exec", 0, 1 << 16));
+        r.c.exec = &ex;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        CHECK(r.m->tick());
+        CHECK_EQ(g_calls, 1);
+        g_gate = 0;
+        std::vector<std::thread> callers;
+        for (int i = 0; i < EXEC_SLOTS; i++) {
+            callers.emplace_back([&r] { OpResult rr; ops_call(&r.c, "lj.gate", 0, 0, &rr); });
+            for (int w = 0; w < 1500 && ex.queued() < i + 1; w++) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        }
+        CHECK_EQ(ex.queued(), EXEC_SLOTS);
+        CHECK(!r.m->tick());                                         // OPE_BUSY: Play's operation did not run
+        CHECK(r.m->busy());
+        CHECK_EQ(g_calls, 1);
+        CHECK_STR(r.m->status(), "<- cancels");
+        CHECK(!r.m->status_bad());
+        g_gate = 1;
+        for (auto &t : callers) { t.join(); }
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        CHECK_EQ(g_calls, 3);                                        // the next call went on where the load was
+        CHECK_EQ(g_step_calls, 3);
+        CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
+        CHECK_STR(r.m->status(), "Play: big.gba");
+        CHECK(r.m->take_pump_close());
+        r.c.exec = 0;
+        ex.stop();
+        os.join_all();
     }
     config_job_tests();
     desc_check_tests();

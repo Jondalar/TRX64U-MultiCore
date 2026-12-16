@@ -247,13 +247,15 @@ python3 -I "$TST/gen_corelib.py" "$CL" "$ROOT"
 RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec" \
   run corelib test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
 # T312 (section 5 of test_corelib): the controls of the persistence of a stepped load (T174 D5.4: the stepping itself is control flow and has none): a restore cancelled
-# at the start keeps the slot empty (S4), a config load cancelled in the menu leaves its slot empty (D4) and stores nothing in the file the run is bound to (D7)
+# at the start keeps the slot empty (S4), a config load cancelled in the menu leaves its slot empty (D4) and stores nothing in the file the run is bound to (D7), and no
+# config is saved while a load waits (second review 4)
 CL_SRC="test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
 CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec"
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_cancel mediamounts.cc 's/        \*cancelled = \*cancelled || cancel;/        (void)cancel;/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/^    if (s_cl.cancel) {$/    if (false) {/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    const int e0 = nwin(c) + nsec(c);$/    store_all(c); const int e0 = nwin(c) + nsec(c);/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_marks mediamounts.cc 's/^        c->mounts_dirty\[k - e0\] = 0;$/        (void)k;/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_save_waits mediamounts.cc 's/^    if (loading) {/    if (false) {/' $CL_SRC     # second review 4: config.save while a load waits stores nothing
 # T164 WP11: the host's master volume for every core (the generic item, the register write, the toast on every page)
 # T104.1 Q10: the capability list the loader asks
 # a tab that silently drops the last of its entries: the golden would differ, and so must the count check
