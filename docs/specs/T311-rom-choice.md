@@ -1,6 +1,6 @@
 # T311 — A person chooses which ROM file a core loads for a ROM role, instead of the first name found
 
-**Status:** PROPOSED (2026-12-14, Alex). Design in progress (D1, D2 2026-12-16).
+**Status:** PROPOSED (2026-12-14, Alex). Design in progress (D1-D3 2026-12-16).
 **Repo:** TRX64U-MultiCore — the shared core app (`coreapp/`: the ROM table of the description record, `[[rom]]` rows; the ROM search and the
 settings), generic for every core with `[[rom]]` rows (T192 D24: no per-core code), the manual.
 **Issue:** [#359](https://github.com/Jondalar/TRX64U-MultiCore/issues/359) (0.3.4)
@@ -31,6 +31,10 @@ To be written with the design (one question at a time with Alex).
 - **D2 (Alex, 2026-12-16: "A"; asked: which files the list of a role offers - (A) every file in the core's `roms/` folder whose size is one of
   the role's `sizes`, or (B) only the role's `names`):** A. A file of a fitting size is offered under any name (`kernal-jiffy.bin`,
   `scpu64-v1.40.rom`), so two versions are compared without renaming (#347).
+- **D3 (Alex, 2026-12-16: "A"; asked: what holds without a choice or when the chosen file is gone - (A) the list's first row "Auto" is the
+  default and searches as today (the first known name); a chosen file that is gone falls back to Auto and the ROM check shows it yellow; or
+  (B) without a choice as today, a chosen file that is gone stops the core with the missing name):** A. Nothing changes for a person who does
+  not choose; a deleted file never blocks the core.
 
 ## §4 Out
 
