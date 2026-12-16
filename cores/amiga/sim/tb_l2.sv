@@ -712,9 +712,13 @@ module tb_l2;
                 np = (win_peek16(24'h000134) === 16'hFFFF) ? -1 : 4096 - win_peek16(24'h000134);
                 $display("IDE RESET: status before %02x, after %02x, polls %0d (-1: all 4096, still not ready)",
                          win_peek16(24'h000130) & 16'hFF, win_peek16(24'h000132) & 16'hFF, np);
+                $display("IDE RESET: sector number before %0d, after %0d", win_peek16(24'h00013A), win_peek16(24'h00013C));
                 check(win_peek16(24'h000130) === 16'h0040, "before the RESET instruction HD0 is ready (status $40)");
                 check(win_peek16(24'h000136) === 16'hD170 && np > 0 && win_peek16(24'h000132) === 16'h0040,
                       "after the RESET HD0 reports ready again within 4096 polls");
+                // (only Gayle's reset or the engine's answer to it, which needs the reset's request 110, moves the sector number from 7 to 1)
+                check(win_peek16(24'h00013A) === 16'h0007 && win_peek16(24'h00013C) === 16'h0001,
+                      "the RESET reached Gayle: sector number 7 before, 1 after");
                 bad3 = 0;
                 for (jj = 0; jj < 4; jj = jj + 1)
                     if (win_peek16(24'h000240 + 2 * jj) !== {hdf_byte(6, 2 * jj), hdf_byte(6, 2 * jj + 1)}) bad3 = bad3 + 1;
@@ -777,6 +781,13 @@ module tb_l2;
                 for (k3 = 0; k3 < 4; k3 = k3 + 1)
                     if (win_peek16(24'h000230 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;
                 check(bad3 == 0, "M1: ...and it reads HD0's LBA 5");
+                // T317 P1: the RESET came into channel 1's read multiple; that transaction's last register write cleared Gayle's 110, the
+                // engine's reset pass of channel 1 (ide_rr1) must still follow it
+                $display("IDE M1: channel 1 after the transaction the RESET came into: status %02x, sector number %0d, sector count %0d",
+                         win_peek16(24'h000140) & 16'hFF, win_peek16(24'h000142), win_peek16(24'h000144));
+                check(win_peek16(24'h000146) === 16'hD16E && win_peek16(24'h000140) === 16'h0040 && win_peek16(24'h000142) === 16'h0001 &&
+                      win_peek16(24'h000144) === 16'h0000,
+                      "M1: channel 1 after that read: status $40, sector 1, count 0");
                 bad3 = 0;
                 for (k3 = 0; k3 < 256; k3 = k3 + 1)
                     if (win_peek16(24'h070000 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;

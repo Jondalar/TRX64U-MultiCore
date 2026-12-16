@@ -175,12 +175,60 @@ line, and the failure after a reset during disk activity = H2 (fixed in this bui
     reset (error 0, size 1, sector 1, count 0, cylinder 0, drive 0, 16 sectors per block), the values a menu reset gives the channel. The
     register 5 write of the pass ends the 110. This and not a reset of the engine by `cpu_nrst_out`, because: the 110 is Gayle's own
     report that the channel was reset, whatever reset reached it; it stays until it is answered, so an idle engine cannot miss it; a
-    command written meanwhile (100) or the last register write of a transaction in progress replaces it, so the pass never overwrites a
-    command's answer; a transaction in progress is not cut (an engine reset during a write would stream Gayle's register 0 into the
-    sector). A menu reset and C= RUN/STOP R do what they did: the engine's reset clears `ide_reported`, `ide_rr0`/`ide_rr1` are 0, and
+    command written meanwhile (100) replaces it, so the pass never overwrites the answer to a command written after the reset (a 110
+    that the last register write of a transaction in progress ends is kept owed, see the RESET during a transaction below); a transaction
+    in progress is not cut (an engine reset during a write would stream Gayle's register 0 into the sector). A menu reset and C= RUN/STOP R do what they did: the engine's reset clears `ide_reported`, `ide_rr0`/`ide_rr1` are 0, and
     the pass runs as before.
-  - Not covered: a RESET while the engine works on a transaction of that channel. The last register write of the transaction ends the
-    110; the status is then the transaction's (not BSY), and the task file and multiple count stay the transaction's, as before the fix.
+  - A RESET while the engine works on a command transaction of that channel (left out at 2433b7615, built after the review). Gayle's
+    reset sets `ide_rst_seen`, but the transaction's own register 5 write at the end of its SET_REGS ends the 110, so `ide_rr0`/`ide_rr1`
+    never saw it: the channel kept the transaction's status ($48, DRDY and DRQ, after a block of a read multiple), task file and
+    multiple count. The fix (both copies, line numbers of `cores/amiga1200/rtl/nanomig.v`; the shared file is one line less):
+    `ide_rst_pend[1:0]` (`:670`) is set for the transaction's channel at the end of its SET_REGS when `ide_rst_seen` is set and the
+    activity is a command transaction (`:1293`); it is ORed into `ide_rr0`/`ide_rr1` (`:862-863`), so the reset pass (status $40, the
+    reset task file and multiple count) runs right after the transaction. The pass clears it (`:972`, `:987`); a command taken on the
+    channel clears it too (`:911`) and takes the pass's place, as a 100 does. `ide_cfg_regs` is now cleared when a command is taken
+    (`:910`), so SET_REGS tells a command transaction (0) from a presence pass (1). A presence pass does not set the latch: after a menu
+    reset or C= RUN/STOP R it runs with Gayle's 110 still posted, `ide_rst_seen` is set during it, and that 110 is the one the pass answers;
+    those resets still give one pass. The ide3 logs of the old and the new RTL differ only in the new lines below (the M2, L1, B1 and M-A
+    lines, their times and clock counts included).
+  - Bench for it: MODE=ide3 case M1 (the RESET during a read multiple of 20 sectors on channel 1; `gen_testrom.py`): after channel 0's
+    command, which waits for that transaction, the ROM reads channel 1's status, sector number and sector count ($DA101C, $DA100C,
+    $DA1008 to $140-$144, flag $D16E); `tb_l2.sv` wants $40, 1, 0. The block of 16 sectors from sector 1 ends on the next track, so the
+    sector number is 1 either way; the status and the count (4 against 0) tell the two apart. The pass of channel 1 is the `ide_rr1`
+    path, which no bench ran before. MODE=ide (the review's second point): the ROM reads Gayle's sector number register before the RESET
+    and after the poll (to $13A, $13C); 7 before (the read of sector 6 advanced it), 1 after (Gayle's own reset and the engine's pass,
+    which needs Gayle's 110, both set 1), so the pass of the check proves that the RESET reached Gayle.
+  - On the RTL of 2433b7615 (the engine files of that commit, the new bench), A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1
+    FRAMES=60 IDE=1 IDE2=2 MODE=ide3`) and A500 (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`) the same, 41 `ok`:
+
+```
+IDE M1: channel 1 after the transaction the RESET came into: status 48, sector number 1, sector count 4
+FAIL: M1: channel 1 after that read: status $40, sector 1, count 0
+PASS tb_l2 errors=1
+```
+
+  With `ide_rst_pend`, both cores, 42 `ok`:
+
+```
+IDE M1: channel 1 after the transaction the RESET came into: status 40, sector number 1, sector count 0
+ok  : M1: channel 1 after that read: status $40, sector 1, count 0
+PASS tb_l2 errors=0
+```
+
+  MODE=ide with `ide_rst_pend`, A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1 FRAMES=14 IDE=1 MODE=ide`) and A500 (`FRAMES=14
+  IDE=1 MODE=ide`) the same, 14 `ok`:
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+IDE RESET: sector number before 7, after 1
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : the RESET reached Gayle: sector number 7 before, 1 after
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+  `cores/amiga1200/rtl/nanomig.diff` written again (its hunks moved), `check_wrapper_fork.sh`: 12 lines `ok`.
   - Bench: `cores/amiga/sim/run_l2.sh` MODE=ide (`gen_testrom.py`: after the read of LBA 5 the ROM reads the rest of the sector,
     executes RESET while HD0 is ready, polls $DA001C at most 4096 times for DRDY without BSY, then reads LBA 6; `tb_l2.sv` `rst_check`;
     `run_l2check.sh` runs the mode for both cores in the tier-2 run). The A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1 FRAMES=14
@@ -266,3 +314,6 @@ PASS tb_l2 errors=0
 ```
 
 The same ide3 run on the A500 build with the fix (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`: M2, L1, M1): 41 checks `ok`, `PASS tb_l2 errors=0`.
+
+The RESET during a command transaction (`ide_rst_pend`, after the review) is in the shared `nanomig.v` too; the A500's runs (MODE=ide3
+on the old and the new RTL, MODE=ide with the sector number check) are recorded with the A1200's in `### amiga1200`.
