@@ -226,6 +226,18 @@ static Keyboard_C64 *matrix_kb;
 // T211 D1: the host's keys are our own names, F1-F8 are the navigation. Nothing is folded: a real Page Up / Page Down arrives as KEY_PAGEUP / KEY_PAGEDOWN
 // (no entry of the key map, so no action until T211 S3 is decided), F1/F3/F5/F7 arrive as KEY_F1/F3/F5/F7 from both keyboards.
 
+// T287 D1, D4: the F8 setting "Joystick in menus" decides whether the matrix scan reads a joystick line at all; Off (the default) is the keyboard-only scan the host has always had (T135 Q9).
+// Asked at every poll, so a change of the row acts at once.
+static void matrix_follow_setting(void)
+{
+    static int last = -1;
+    const int want = hs_joystick_menu() ? 1 : 0;
+    if (matrix_kb && want != last) {
+        matrix_kb->set_keyboard_only(!want);
+        last = want;
+    }
+}
+
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
 static int host_getch_nowait(void)
@@ -235,6 +247,7 @@ static int host_getch_nowait(void)
         return q;
     }
     int k = system_usb_keyboard.getch();
+    matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_kb->getch_nowait();
     }
@@ -253,6 +266,7 @@ static int host_getch(void)
         return q;
     }
     int k = system_usb_keyboard.getch();
+    matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_kb->getch();
     }
@@ -1539,7 +1553,7 @@ static const HcCmEnv &cm_env_ref(void)
 static WizPanel wz_o;                                          // T239.6 D19: the panel and its drawing are wizpanel.cc's (the SDK's)
 static WizStyle wz_style(void)
 {
-    return WizStyle{ F_TITLE, COMPACT ? F_SMALL : F_TEXT, F_SMALL, C_PANEL, C_OK, C_INK, C_MUTED, C_HOST, PIC_GREEN, PIC_RED, C_BG, COMPACT ? 22 : 26, 34, MARK_T, MARK_BAR, COMPACT };
+    return WizStyle{ F_TITLE, COMPACT ? F_SMALL : F_TEXT, F_SMALL, C_PANEL, C_OK, C_INK, C_MUTED, C_HOST, PIC_GREEN, PIC_RED, C_WARN, C_BG, COMPACT ? 22 : 26, 34, MARK_T, MARK_BAR, COMPACT };
 }
 #define wz_root (wz_o.root)
 #define wz_title (wz_o.title)
@@ -2484,7 +2498,7 @@ static void wz_fill(HcWizView *v)
     for (int i = 0; i < WIZP_ROWS; i++) {
         const HcWizRow &r = v->row[i];
         rv[i] = WizRowV{ r.a, r.b, tone_col(r.tone), tone_col(r.tone_b != HCT_NONE ? r.tone_b : HCT_MUTED), r.sel,
-                         r.pic == HCW_PIC_NONE ? WIZP_PIC_NONE : r.pic == HCW_PIC_OK ? WIZP_PIC_OK : WIZP_PIC_BAD, r.cnt };
+                         r.pic == HCW_PIC_NONE ? WIZP_PIC_NONE : r.pic == HCW_PIC_OK ? WIZP_PIC_OK : r.pic == HCW_PIC_UNKNOWN ? WIZP_PIC_UNKNOWN : WIZP_PIC_BAD, r.cnt };
     }
     const WizPageV pg = { v->title, v->text, v->pos, v->foot1, v->foot2, v->note, tone_col(v->foot1_tone), tone_col(v->note_tone), v->counted, v->total, v->nrows < WIZP_ROWS ? v->nrows : WIZP_ROWS, rv };
     wizpanel_draw(&wz_o, st, pg, top, wz_snap_bottom);
@@ -4552,7 +4566,7 @@ static void startup(void)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
-    matrix_kb->set_keyboard_only(true);                 // T135 Q9: the joystick never drives the host menu; port-1 fire is only the power-on key (menukeys.cc)
+    matrix_kb->set_keyboard_only(!hs_joystick_menu());  // T135 Q9, T287 D1: the joystick drives the host menu only when F8 says so (default Off); port-1 fire is the power-on key either way (menukeys.cc)
 
     have_ui = trx_lv_open();
     if (have_ui) {

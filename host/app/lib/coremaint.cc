@@ -370,6 +370,17 @@ static void rom_status(const CmReq *reqs, int nreq, const char *core, const CmEn
     }
 }
 
+// T318: the table has rows for the core named `core` (a manifest name; "" never has)
+static bool table_knows(const char *core)
+{
+    for (int i = 0; core[0] && i < CM_NREQ; i++) {
+        if (!strcasecmp(cm_reqs[i].core, core)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void cm_rom_status(const char *core_name, const CmEntry *entries, int n, int *need, int *have, char *missing, int missing_len)
 {
     rom_status(cm_reqs, CM_NREQ, core_name, entries, n, need, have, missing, missing_len);
@@ -666,8 +677,10 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         }
         CmRows &rows = g_rows;                           // a record core states its own needs (record 6); the table is for the cores that have none
         if (list.core_roms(path, &rows)) {
+            c.known = true;
             cm_rom_status_rows(rows, lroms, m, &c.need, &c.have, c.missing, sizeof(c.missing));
         } else {
+            c.known = table_knows(c.name);
             cm_rom_status(c.name, lroms, m, &c.need, &c.have, c.missing, sizeof(c.missing));
         }
         for (int k = 0; k < m; k++) {
@@ -895,8 +908,10 @@ bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
                 CmRows &rows = g_rows;
                 int need, have;
                 if (list.core_roms(path, &rows)) {
+                    c.known = true;
                     rom_status(rows.req, rows.n, 0, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
                 } else {
+                    c.known = table_knows(c.name);
                     rom_status(cm_reqs, CM_NREQ, c.name, lroms, m, &need, &have, c.missing, sizeof(c.missing), true);
                 }
                 c.need = (uint8_t)need;

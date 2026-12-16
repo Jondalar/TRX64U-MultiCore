@@ -37,6 +37,7 @@ struct StageCtx {
 };
 
 static bool stage_aborted;
+static bool start_joymenu;                     // T287 D3: the next jump hands over the F8 setting "Joystick in menus"
 static bool start_safe;                        // T224 D2: the next jump asks the core application for its safe video values
 static char start_config[CONFIG_NAME_MAX + 1];  // T198 D7: the config the jump hands over
 static char staged_path[HANDOVER_PATH_MAX];      // T93 D11: the bundle the staged application belongs to
@@ -231,6 +232,7 @@ __asm__(".pushsection .text.tb_copy, \"ax\", @progbits\n"
         ".popsection\n");
 
 void core_set_start_safe(bool on) { start_safe = on; }
+void core_set_start_joymenu(bool on) { start_joymenu = on; }
 
 void core_set_start_config(const char *name)
 {
@@ -265,6 +267,8 @@ void core_jump(const CorInfo *ci)
     handover_set_config((Handover *)HANDOVER_ADDR, start_config);
     handover_set_safe((Handover *)HANDOVER_ADDR, start_safe);
     start_safe = false;
+    handover_set_joymenu((Handover *)HANDOVER_ADDR, start_joymenu);
+    start_joymenu = false;
     handover_set_host_version((Handover *)HANDOVER_ADDR, APP_HOST_VERSION_STRING);
     if (rtc_time_valid()) {                          // T191: the core application has no SNTP; it sets its clock from this
         int wd, y, mo, d, h, mi, sec;

@@ -731,6 +731,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
     g_start_cfg[0] = 0;                                         // one-shot: a start that fails leaves nothing behind for the next one
     char reccfg[CONFIG_NAME_MAX + 1];
     snprintf(reccfg, sizeof(reccfg), "%s", cfgname);            // T290 D8: what boot behaviour Last starts with ("@<file>" for a patch: cfgname is cleared below)
+    const bool joymenu = hs_joystick_menu();                    // T287 D3: the F8 setting goes with the start: the page (core_set_start_joymenu) and the start file
     const bool safe = g_start_safe;                             // T224 D2: the same, for "Boot safe graphics mode"
     g_start_safe = false;
     const bool defaults = g_start_defaults;                     // T304 D3: the same, for "Start with default settings"
@@ -824,10 +825,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
             start_file_done = true;
             char text[STARTFILE_MAX];
-            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe);
+            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe, joymenu);
             bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
             char ln[200];
-            snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d: %s", e.path, cfgname, safe ? 1 : 0, ok ? "written" : "not written");
+            snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d, joymenu %d: %s", e.path, cfgname, safe ? 1 : 0, joymenu ? 1 : 0, ok ? "written" : "not written");
             if (g_plat.log) {
                 g_plat.log(ln);
             }
@@ -873,6 +874,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         legacy_jump(&plan);
     }
     core_set_start_safe(safe);
+    core_set_start_joymenu(joymenu);
     core_set_start_config(cfgname);                             // T198 D7: every core start sets what the jump hands over ("" = plain)
     CorInfo ci;
     if (!core_stage(e.path, &ci, &why, h.progress, h.ctx, e.trusted, direct)) {

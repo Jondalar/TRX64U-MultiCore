@@ -31,6 +31,7 @@ The host applies every change at once. The note shows the result in the place of
 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
+| `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
 | `Protect Flash from updates` | `on`, `off` | `off` | 8.5 |
 | `WiFi` | `open` | none | 8.10 |
 | `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
@@ -41,13 +42,15 @@ The host applies every change at once. The note shows the result in the place of
 | `Power cycle` | none; asks first | none | 8.12 |
 | `Power off` | none; asks first | none | 8.12 |
 
-8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
 menu is shown with two lines averaged into one, squeezed to 4:3. The line `Starting <name>` of a start at power-on is shown on HDMI only. The host switches it on at power-on. `S-Video` puts luma on the G pin, chroma on the B pin and composite on the R pin at the same time (T259 P5); a core's `Analog` setting `from Host` takes the value of this row.
 
 8.1.8 `A/V colour` (T259 D32) is the colour system of the A/V port, independent of the rate, for the host menu and for every picture that comes out of the frame-buffer scan-out. `Auto` is PAL at a 50 Hz raster and NTSC at 60 Hz and for the System Mode NTSC-50; `NTSC` and `PAL` force it (a 50 Hz raster in NTSC colour is NTSC-50; an NTSC-only TV such as a Commodore 1702 shows PAL in black and white). The rate is the machine's and does not change.
+
+8.1.9 `Joystick in menus` (T287) says whether a joystick, a mouse or a paddle in a control port may move a menu. `Off` (the default): the menus answer the keyboard only (the C64's own keys, a P7 keyboard, USB). `On`: the host menu and the menus of the cores also take the joystick lines, as before 0.3.4 for the cores; an Amiga mouse in a port then moves a menu too. The host applies a change to its own menu at once. A core reads the value at its start, from the hand-over page and the start file (the host writes it with every start), so a core that is running keeps what it had. The fire button of port 1 at power-on still shows the boot menu (8.2.1) whatever the row says. A diag test that switches the joystick off for its run keeps it off, also with `On`, and gives back the row's value after the test.
 
 ## 8.2 Boot behaviour
 
@@ -63,7 +66,7 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `SD card`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 measured 22.9 s against 35.2 s with `Flash`); every start reads its program from the SD card and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
 
-8.2.7 The REST service has one field for each setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward) and `settings.coreapp` (`sd` or `flash`; the action `set.coreapp` toggles it). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
+8.2.7 The REST service has one field for each setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward) and `settings.coreapp` (`sd` or `flash`; the action `set.coreapp` toggles it) and `settings.joymenu` (`off` or `on`; the action `set.joymenu` toggles it). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 
 ## 8.4 Picture
 

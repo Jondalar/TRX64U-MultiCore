@@ -904,7 +904,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu" };
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
@@ -918,6 +918,7 @@ int hc_set_kinds(int *k)
     k[n++] = SK_HDMI;
     k[n++] = SK_AV;
     k[n++] = SK_AVCOL;
+    k[n++] = SK_JOYMENU;                         // T287 D1: whether a joystick moves the menus
     if (HOSTAPP_FLASH_LOCK) {
         k[n++] = SK_PROTECT;                     // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
     }
@@ -965,18 +966,24 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         } else {
             snprintf(v, sizeof(v), "%s (not offered, %s up)", video_hdmi_name(hs->def_hdmi), up < 0 ? "?" : video_hdmi_name(up));
         }
-        help = "Only what the screen names is offered. A change asks for a key within 8 s, else it goes back. RETURN opens the modes the screen names; V opens them from every view. Nothing is applied while you browse.";
+        help = "Only the modes the screen names are offered. A change asks for a key within 8 s, else it goes back. RETURN or V opens the modes.";
         break;
     }
     case SK_AV:
         name = hc_set_name(SK_AV);
         snprintf(v, sizeof(v), "%s", cfg.vid_av == 2 ? "S-Video" : cfg.vid_av ? "RGB" : "Off");
-        help = "The A/V port: RGB for a SCART cable, S-Video (luma, chroma and composite) for a monitor or TV with Y/C or composite input, Off: nothing on the port. A core's Analog setting 'from Host' takes this one. Saved at once; RGB at power-on.";
+        help = "A/V port: RGB for SCART, S-Video for a monitor or TV, Off for no output. A core's Analog 'from Host' takes this. Saved at once.";
         break;
     case SK_AVCOL:
         name = hc_set_name(SK_AVCOL);
         snprintf(v, sizeof(v), "%s", cfg.vid_avcol == 2 ? "PAL" : cfg.vid_avcol == 1 ? "NTSC" : "Auto");
-        help = "The colour system of the analogue picture, whatever the rate: Auto is PAL at 50 Hz and NTSC at 60 Hz, NTSC and PAL force it (a TV that shows PAL in black and white needs NTSC). Saved at once; Auto at power-on.";
+        help = "Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.";
+        break;
+    case SK_JOYMENU:
+        name = hc_set_name(SK_JOYMENU);
+        snprintf(v, sizeof(v), "%s", hs_joystick_menu() ? "On" : "Off");
+        help = hs_joystick_menu() ? "On: a joystick in a control port moves the menus too, as an Amiga mouse in a port does. The host follows at once, a core at its next start."
+                                  : "Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.";
         break;
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
@@ -1044,7 +1051,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

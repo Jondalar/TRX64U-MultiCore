@@ -629,6 +629,22 @@ static void start_sequence()
         try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
         CHECK(stub_start_config.empty());
     }
+    // T287 S3: every start hands the F8 setting "Joystick in menus" over (the page's flag; the start file's line is the same value); Off is the default
+    {
+        extern bool stub_start_joymenu, stub_joymenu;
+        g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
+        static BootEntry be3;
+        HcStartEntry e = { "/SD/a.cor", false, &be3, false, "" };
+        HcStartOutcome oc;
+        stub_joymenu = false;
+        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+        CHECK(!stub_start_joymenu);
+        stub_joymenu = true;
+        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
+        CHECK(stub_start_joymenu);
+        stub_joymenu = false;
+        printf("T287 S3: the start hands the F8 joystick setting to the jump: Off, then On\n");
+    }
 }
 
 // ---- the entries' state and the lazy reader (T101 S10): in the order the loop meant it. The files are not there (a fake file system); the render bench

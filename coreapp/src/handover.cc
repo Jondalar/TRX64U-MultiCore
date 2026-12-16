@@ -127,6 +127,22 @@ bool handover_safe(const Handover *h)
     return h->safe_sum != 0 && h->safe_sum == handover_safe_sum(h);
 }
 
+static uint32_t handover_joymenu_sum(const Handover *h)
+{
+    uint32_t s = 0x4A6F7953u ^ h->sum ^ h->id_sum;      // "JoyS"
+    return s ? s : 1u;
+}
+
+void handover_set_joymenu(Handover *h, bool on)
+{
+    h->joymenu_sum = on ? handover_joymenu_sum(h) : 0;
+}
+
+bool handover_joymenu(const Handover *h)
+{
+    return h->joymenu_sum != 0 && h->joymenu_sum == handover_joymenu_sum(h);
+}
+
 static void put(char *dst, int cap, const char *src)
 {
     memset(dst, 0, cap);
@@ -220,17 +236,20 @@ bool startfile_path(const char *cor_path, char *out, int outlen)
     return true;
 }
 
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe)
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu)
 {
     if (!cor_path || !cor_path[0] || strlen(cor_path) >= HANDOVER_PATH_MAX || (config && strlen(config) > HANDOVER_CONFIG_MAX)) {
         return 0;
     }
-    int n = snprintf(out, outlen, "TRXSTART1\ncor=%s\nconfig=%s\nsafe=%d\n", cor_path, config ? config : "", safe ? 1 : 0);
+    int n = snprintf(out, outlen, "TRXSTART1\ncor=%s\nconfig=%s\nsafe=%d\njoymenu=%d\n", cor_path, config ? config : "", safe ? 1 : 0, joymenu ? 1 : 0);
     return n > 0 && n < outlen ? n : 0;
 }
 
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe)
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu)
 {
+    if (joymenu) {
+        *joymenu = false;
+    }
     static const char head[] = "TRXSTART1\n";
     cor[0] = config[0] = 0;
     *safe = false;
@@ -261,6 +280,8 @@ bool startfile_parse(const char *text, int len, char *cor, int corlen, char *con
             config[l - 7] = 0;
         } else if (l == 6 && !memcmp(ln, "safe=1", 6)) {
             *safe = true;
+        } else if (l == 9 && !memcmp(ln, "joymenu=1", 9) && joymenu) {
+            *joymenu = true;
         }
         i = j + 1;
     }

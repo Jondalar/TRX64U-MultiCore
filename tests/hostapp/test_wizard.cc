@@ -333,6 +333,15 @@ int main(int argc, char **argv)
         wz_rom_text(tf.step[1].text, nf, tx, sizeof(tx));
         printf("T299 S14 ROM tour step 2, no core with a folder: %s\n", tx);
         CHECK(strstr(tx, "No core with a folder misses") && strstr(tx, "no folder yet"));
+        static CmRomList uk;                                        // T318 S3: a core marked ? is not "OK": the count and the tour step say they do not check it
+        uk = rl;
+        for (int i = 0; i < uk.n; i++) { uk.core[i].need = uk.core[i].have = 0; }
+        uk.core[0].known = false;
+        wz_rom_text("$romcount", uk, tx, sizeof(tx));
+        CHECK(strstr(tx, "No ROM file is missing") && strstr(tx, "marked ?"));
+        wz_rom_text(tf.step[1].text, uk, tx, sizeof(tx));
+        CHECK(strstr(tx, "No core misses a ROM file now.") && strstr(tx, "marked ? is not checked"));
+        printf("T318 S3 ROM tour step 2, an unknown core: %s\n", tx);
         static CmRomList none;                                      // S25: no core misses a ROM: the step says so, the folder is the core's own
         none.n = 0;
         wz_rom_text(tf.step[1].text, none, tx, sizeof(tx));

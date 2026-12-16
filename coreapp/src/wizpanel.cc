@@ -150,8 +150,8 @@ void wizpanel_draw(WizPanel *p, const WizStyle &st, const WizPageV &v, int top, 
         }
         if (r.pic != WIZP_PIC_NONE) {
             lv_obj_set_y(p->pb[i], y + 3);
-            lv_obj_set_style_bg_color(p->pb[i], lv_color_hex(r.pic == WIZP_PIC_OK ? st.pic_ok : st.pic_bad), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
-            trx_lbl_set(p->pl[i], r.pic == WIZP_PIC_OK ? "OK" : r.cnt);
+            lv_obj_set_style_bg_color(p->pb[i], lv_color_hex(r.pic == WIZP_PIC_OK ? st.pic_ok : r.pic == WIZP_PIC_UNKNOWN ? st.pic_warn : st.pic_bad), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10); T318: yellow for UNKNOWN
+            trx_lbl_set(p->pl[i], r.pic == WIZP_PIC_OK ? "OK" : r.pic == WIZP_PIC_UNKNOWN ? "?" : r.cnt);
         }
         y += rh;
     }
