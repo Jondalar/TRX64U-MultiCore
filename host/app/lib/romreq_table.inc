@@ -26,6 +26,7 @@
     { "VIC-20", "vc20", "JiffyDOS VC-20 NTSC KERNAL", "jiffydos-vc20-ntsc.bin|jiffydos_vc20_ntsc.bin|jiffydos-vic20-ntsc.bin|jiffydos_vic20_ntsc.bin|jiffydos-kernal-vc20-ntsc.bin", { 8192, 0, 0 }, 0, 0 },
     { "VIC-20", "vc20", "JiffyDOS 1541 ROM", "jiffydos-1541.bin|jiffydos1541.bin|jiffydos_1541.bin|jiffydos-1541-ii.bin|jiffydos1541-ii.bin|jiffydos.bin", { 16384, 32768, 0 }, 0, 0 },
     { "Commodore 264 (C16, Plus/4)", "c16", "KERNAL", "kernal.bin|kernal|kernal-318004-05.bin|kernal.318004-05.bin|318004-05.bin", { 16384, 0, 0 }, 1, 0 },
+    { "Commodore 264 (C16, Plus/4)", "c16", "NTSC KERNAL", "kernal-ntsc.bin|kernal_ntsc.bin|kernal-318005-05.bin|kernal.318005-05.bin|318005-05.bin", { 16384, 0, 0 }, 0, 0 },
     { "Commodore 264 (C16, Plus/4)", "c16", "BASIC", "basic.bin|basic|basic-318006-01.bin|basic.318006-01.bin|318006-01.bin", { 16384, 0, 0 }, 1, 0 },
     { "Commodore 264 (C16, Plus/4)", "c16", "Function ROM low (Plus/4)", "3plus1lo.bin|3plus1-317053-01.bin|3-plus-1.317053-01.bin|func-lo.bin|317053-01.bin", { 16384, 0, 0 }, 0, 0 },
     { "Commodore 264 (C16, Plus/4)", "c16", "Function ROM high (Plus/4)", "3plus1hi.bin|3plus1-317054-01.bin|3-plus-1.317054-01.bin|func-hi.bin|317054-01.bin", { 16384, 0, 0 }, 0, 0 },

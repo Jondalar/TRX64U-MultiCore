@@ -81,7 +81,7 @@ set c16 ../cores/c264/rtl
 read_vhdl -library work [list \
   $c16/src/t65/T65_Pack.vhd $c16/src/t65/T65_ALU.vhd $c16/src/t65/T65_MCode.vhd $c16/src/t65/T65.vhd ]
 read_verilog [list $c16/src/ted.v $c16/src/colors_to_rgb.v \
-  $c16/trx/c264_nco.v $c16/trx/c264_keys.v $c16/trx/c264_audio.v $c16/trx/c264_mem.v $c16/trx/c264_win.v \
+  $c16/trx/c264_nco.v $c16/trx/c264_std.v $c16/trx/c264_keys.v $c16/trx/c264_audio.v $c16/trx/c264_mem.v $c16/trx/c264_win.v \
   $c16/trx/c264_regs.v $c16/trx/c264_pixw.v $c16/trx/c264_cpu.v $c16/trx/c264_core.v $bdir/layer2_mono.v ../cores/c1541/drive_leds_map.v]
 
 # T259 D30: the A/V port - the scan-out of the frame buffer (mono/host/av_rgb.v, read with the host files above, in hdmi_out.v) and the foundation block it drives

@@ -10,7 +10,8 @@
 //   0A1 MODEL    RW   b0 0 = C16 / C116, 1 = Plus/4 (the ROM bank register at $FDD0-$FDDF is live only in the Plus/4 model)
 //   0A2 RAM_SIZE RW   b0 0 = 16 KB mirrored (C16, C116), 1 = 64 KB; MODEL and RAM_SIZE are taken at the core's next reset
 //   0A3 JOY_SWAP RW   b0 swaps the host's joystick ports
-//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b2 the TED's PAL flag
+//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b2 the TED's NTSC flag (0 PAL, 1 NTSC)
+//   0A5 SYSMODE  RW   b0 0 = PAL, 1 = NTSC (the TED's lines, the clock and the picture); taken at the core's next reset (T316)
 //   0A8-0A9 FRAMES    R   TED frame counter (low 16 bits)
 //   0AC-0AD CPUADDR   R   the CPU's address bus (a sample, read twice to be sure)
 //   0B0 ROM_SEL  RW   b2:0 the array behind the app's 16 KB ROM aperture: 0 KERNAL, 1 BASIC, 2 function low, 3 function high,
@@ -49,6 +50,7 @@ module c264_regs #(
     output wire        model,
     output wire        ram64,
     output wire        joy_swap,
+    output wire        sysmode,
     output wire [2:0]  rom_sel,
     output wire [1:0]  cart,
     output wire [7:0]  tape_pin,
@@ -75,6 +77,7 @@ module c264_regs #(
     localparam [11:0] R_C264_MACHINE_RAM_SIZE = 12'h0A2;
     localparam [11:0] R_C264_MACHINE_JOY_SWAP = 12'h0A3;
     localparam [11:0] R_C264_MACHINE_STATUS = 12'h0A4;
+    localparam [11:0] R_C264_MACHINE_SYSMODE = 12'h0A5;
     localparam [11:0] R_C264_MACHINE_FRAMES = 12'h0A8;
     localparam [11:0] R_C264_MACHINE_CPUADDR = 12'h0AC;
     localparam [11:0] R_C264_MEDIA_ROM_SEL = 12'h0B0;
@@ -87,7 +90,7 @@ module c264_regs #(
     localparam [11:0] R_C264_VIDEO_FB_STRIDE = 12'h0C8;
     // <<< generated
     reg [7:0]  ctrl_r = 8'h00;
-    reg        model_r = 1'b0, ram64_r = 1'b0, swap_r = 1'b0;
+    reg        model_r = 1'b0, ram64_r = 1'b0, swap_r = 1'b0, sysm_r = 1'b0;
     reg [2:0]  sel_r = 3'd0;
     reg [1:0]  cart_r = 2'd0;
     reg [7:0]  tpin_r = 8'd0;
@@ -114,6 +117,7 @@ module c264_regs #(
     assign model = model_r;
     assign ram64 = ram64_r;
     assign joy_swap = swap_r;
+    assign sysmode = sysm_r;
     assign rom_sel = sel_r;
     assign cart = cart_r;
     assign tape_pin = tpin_r;
@@ -146,6 +150,7 @@ module c264_regs #(
                 R_C264_MACHINE_MODEL: model_r <= wdata[0];
                 R_C264_MACHINE_RAM_SIZE: ram64_r <= wdata[0];
                 R_C264_MACHINE_JOY_SWAP: swap_r <= wdata[0];
+                R_C264_MACHINE_SYSMODE: sysm_r <= wdata[0];
                 R_C264_MEDIA_ROM_SEL: sel_r <= wdata[2:0];
                 R_C264_MEDIA_CART: cart_r <= wdata[1:0];
                 R_C264_MEDIA_TAPE_PIN: tpin_r <= wdata;
@@ -188,6 +193,7 @@ module c264_regs #(
                 R_C264_MACHINE_MODEL: q <= {7'd0, model_r};
                 R_C264_MACHINE_RAM_SIZE: q <= {7'd0, ram64_r};
                 R_C264_MACHINE_JOY_SWAP: q <= {7'd0, swap_r};
+                R_C264_MACHINE_SYSMODE: q <= {7'd0, sysm_r};
                 R_C264_MACHINE_STATUS: q <= s_q;
                 R_C264_MACHINE_FRAMES: q <= f_q[7:0];
                 R_C264_MACHINE_FRAMES + 12'd1: q <= f_q[15:8];

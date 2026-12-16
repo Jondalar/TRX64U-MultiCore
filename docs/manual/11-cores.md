@@ -209,11 +209,13 @@ the stick mounts. After about 10 seconds the screen says what is missing.
 
 11.5.1 ROMs in `cores/c264/roms/`: `kernal.bin` and `basic.bin` (16,384 bytes each, PAL). The
 Plus/4 model also takes `3plus1lo.bin` and `3plus1hi.bin` (16,384 each). Without the two function ROMs the Plus/4
-model has BASIC and no built-in programs.
+model has BASIC and no built-in programs. For System Mode NTSC the core also takes the NTSC KERNAL `kernal-ntsc.bin`
+(16,384 bytes; VICE's `kernal-318005-05.bin` too): at the reset NTSC loads it, and without it the PAL KERNAL with a
+notice on the screen. BASIC and the function ROMs are the same for both standards.
 
 11.5.2 Media: `.prg` and `.p00` (`Run PRG`, `Load PRG (no reset, no start)`). A `.bin` of 16 or 32 KB has `Load as cartridge (Plus/4)`. Drive A is a 1541 as in 11.1.16 (`.d64`, `.g64`, optional `1541.rom`).
 
-11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `Joystick ports` (`Normal`, `Swapped`; at next reset, tab `Input`), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
+11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's System where it is `PAL 50 Hz` or `NTSC 60 Hz`, else `PAL`; at next reset; NTSC loads the NTSC KERNAL, 11.5.1), `Joystick ports` (`Normal`, `Swapped`; at next reset, tab `Input`), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
 
 ## 11.6 Amiga (OCS/ECS, 68000)
 

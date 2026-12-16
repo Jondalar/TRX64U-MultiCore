@@ -92,6 +92,7 @@ ti99: cores/ti99/sim cores/ti99/rtl
 ti99_core: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
+c264_std: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
 c264_tedsnd: cores/c264/sim cores/c264/rtl
 pet_boot: cores/pet/sim cores/pet/rtl
