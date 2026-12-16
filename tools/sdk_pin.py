@@ -230,7 +230,7 @@ def resolve(pin, lister=list_releases, sums_of=release_sums, token=""):
         return {"sdk_pin": tag, "sdk_pin_sha256": sha, "sdk_pin_source": "newer", "sdk_pin_moved": "yes",
                 "sdk_pin_note": "%s is newer than the committed sdk.pin %s" % (tag, pin["sdk_release"])}
     except (SystemExit, urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        return dict(base, sdk_pin_source="offline", sdk_pin_note="the builds repository could not be read (%s); the committed sdk.pin %s is used" % (str(e)[:120], pin["sdk_release"]))
+        return dict(base, sdk_pin_source="offline", sdk_pin_note="the builds repository could not be read (%s); the committed sdk.pin %s is used" % (" ".join(str(e).split())[:120], pin["sdk_release"]))
 
 
 def use(release, want_sha=None, pin_path=None):

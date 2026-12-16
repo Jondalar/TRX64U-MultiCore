@@ -1442,6 +1442,19 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           include-hidden-files: true
+      # T303 D10: a taken-over package keeps its SDK record (manifest.json sdk_release), so the next run on top of it is not counted as a new SDK release
+      - name: The SDK record of the taken-over package (T303 D10)
+        run: |
+          mkdir -p "$CI_TEMP/sdk-record"
+          m=$(find "$CI_WS/out" -name manifest.json | head -1)
+          r=$([ -n "$m" ] && python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sdk_release",""))' "$m" || true)
+          if [ -n "$r" ]; then printf '%s\n' "$r" > "$CI_TEMP/sdk-record/sdk_release"; else echo "no sdk_release in the taken-over package: no record (the next run counts the SDK as moved once)"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: sdk-record
+          path: ${{ env.CI_TEMP }}/sdk-record
+          retention-days: 14
+          if-no-files-found: ignore
       - name: The first red job ends the run (T239.5 D25)
         if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly and sims-long runs go on to the end
         env:

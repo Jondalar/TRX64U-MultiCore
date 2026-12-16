@@ -106,11 +106,12 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
   download `sdk-pinned` as `handoff/sdk`, and accept a skipped SDK lane; a core lane also takes the artifact `sdk` as `handoff/sdk-run` when the SDK lane ran (for the link
   map of `ci/lane.sh core compare`; without it that comparison is skipped and says so). `sdk-release`: main only, only when `dispatch.outputs.sdk_release`. New job `sdk-pin-push` (first built as `sdk-pin-prs`, pull requests; D10 replaced it).
   The package job still takes the SDK lane's `sdk` and `shared-app` (the package ships this run's SDK).
+- Since D10 the App's token is asked for `contents: write` alone (D9 named pull-requests write for the pull request that no longer exists).
 - `ci/sdk_pin_push.py` (new as `ci/sdk_pin_prs.py` with pull requests; D10 renamed and rewrote it): the example's commit alone, no pull request, no target of this repository. Clone of the example's `main`, `sync_from_multicore.py <sha> --multicore`
   and the example's `sdk_pin.py <release>`, one commit, push to `refs/heads/main` with the App token (D9, contents write only; the App's push starts the example's workflows). A push rejected as non-fast-forward is
   redone on the new head (fetch, reset, change, push), at most 3 times; any other refusal is red. Job `sdk-pin-push` (needs `contents: read` only).
-- `tools/sdk_pin.py --resolve` / `--use`, the dispatcher's step "SDK release of this run (T303 D10)" (outputs `sdk_pin`, `sdk_pin_sha256`, `sdk_pin_note`; env `SDK_PIN_MOVED`), `ci/plan.py` (env `SDK_PIN_MOVED=yes`:
-  the rows of `sdk.pin` in `ci/targets.txt` fire as for a changed file), `ci/dispatch.py` (a row in the summary's table 1), job `sdk-pin` (`--use` before `--stage`). `pipeline.yml`'s `matrix` job grants `contents: read`, `actions: write` again.
+- `tools/sdk_pin.py --resolve` / `--use`, the dispatcher's step "SDK release of this run (T303 D10)" (outputs `sdk_pin`, `sdk_pin_sha256`, `sdk_pin_note`; env `SDK_PIN`), `ci/plan.py` (`sdk_state`: the resolved release against the base package's
+  record, §5.5; when it differs the rows of `sdk.pin` in `ci/targets.txt` fire as for a changed file), `ci/dispatch.py` (a row in the summary's table 1), job `sdk-pin` (`--use` before `--stage`). `pipeline.yml`'s `matrix` job grants `contents: read`, `actions: write` again.
 - `tools/check_workflows.py`: `sdk-release` main only (selftest updated). `ci/lint.sh`: the two test lines below. `ci/lane.sh`, `ci/lib.sh`, `ci/dispatch.py`: comments.
 
 ### 5.3 Evidence
@@ -118,7 +119,7 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
 | S | Proof | Result |
 |---|---|---|
 | S1 | `ci/test_sdk_pipeline.py` Publish, Lanes.test_main_publishes; `ci/test_publish_sdk.py` test_publish_once | decision and publish pass; main run 49438640502 (0.3.3, 2026-12-15): job "SDK release (T303)" success, release `sdk-0.6.3` in `Jondalar/trx64mc-builds` (01:34Z). A second push to main with the same version: unit only |
-| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; integration run 49432689438 (0.3.3): the SDK lane ran, "SDK release (T303)" and "SDK pin pull requests (T303)" (now "SDK pin push") skipped |
+| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; integration run 49432689438 (0.3.3): the SDK lane ran, "SDK release (T303)" and "SDK pin (the example's commit) (T303)" (now "SDK pin push") skipped |
 | S3 | `Pin` tests (fetch with SHA-256 and VERSION check, staged `archives.sha256` in `sha256sum ./*.a` form), `test_matrix_wiring`, `test_sdk_lane_by_inputs` (host-only: no SDK lane); the real `sdk.pin` was written and `--stage` run against `sdk-0.6.3-e304aa5b` | unit pass; integration run 49432689438: job "SDK pin" (152163133115) fetched and staged `SDK 0.6.3 (sdk-0.6.3-e304aa5b, commit e304aa5b)` as the artifact `sdk-pinned`, which the core lanes download (c128 job 152175958374: `sdk-pinned`, sha256 de37bdc6...) |
 | S4 | D10: `Resolve` tests (newest by version, incomplete or draft releases ignored, committed pin as floor and when unreadable, `--use` one release with its SHA-256, the plan reads a newer release as a changed `sdk.pin`, dispatch wiring) | unit pass (5.5). pending: pipeline - the next SDK release; the run's summary row "SDK release of this run" |
 | S5 | D10: `Prs.test_example_commit_syncs_and_pins`, `test_example_retries_when_main_moved`, `test_current_pin_makes_no_commit`, `test_app_token_request`, `test_jwt` (signature verified by openssl) | unit pass (5.5). pending: pipeline - the first release run (the App now bypasses the example's ruleset). (Before D10, main run 49438640502: `trx64-mc/core-example` PR #5 by `app/trx64-mc-publisher`, checks green) |
@@ -133,7 +134,7 @@ Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T3
 - A core lane compares its copy of a shared library with the shared app's link map only when the SDK lane ran in that run (see 5.2).
 - `sdk-pin-push` has no "first red job ends the run" step: a failed push does not cancel the package or the pre-release.
 - **First push (bundle `rel-033`, 2026-12-14): `startup_failure`.** A called workflow's job gets no more than its caller grants, and `pipeline.yml`'s job `matrix`
-  granted `contents: read`, `actions: write`, while `sdk-pin-prs` asked for `contents: write` and `pull-requests: write`. The caller granted those three; since D10 it grants `contents: write` and `actions: write` (no pull requests);
+  granted `contents: read`, `actions: write`, while `sdk-pin-prs` asked for `contents: write` and `pull-requests: write`. The caller granted those three; since D10 it grants `contents: read` and `actions: write`, and `sdk-pin-push` asks for `contents: read` (the example's push uses the App's token, contents write only);
   every job of the matrix names its own permissions (`green` had none and now reads only), so no other job gets more than before.
 
 ### 5.5 D10 (2026-12-16, n034-sdkpin)
