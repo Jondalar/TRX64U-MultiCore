@@ -159,7 +159,8 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
         if (head + sl >= sizeof(t)) {                                       // a name too long for the buffer: its head, then the suffix
             head = sizeof(t) - 1 - sl;
         }
-        snprintf(t, sizeof(t), "%.*s%s", (int)head, title, suf ? suf : "");
+        memcpy(t, title, head);                                             // by hand: the board's printf (small_printf.cc) has no "%.*s", it reads the length as the string's address
+        snprintf(t + head, sizeof(t) - head, "%s", suf ? suf : "");
         const lv_font_t *font = lv_obj_get_style_text_font(o->title, LV_PART_MAIN);
         const int room = (int)(intptr_t)lv_obj_get_user_data(o->title) - 4;
         char *dots = t + head;
