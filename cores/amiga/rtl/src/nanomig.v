@@ -663,7 +663,8 @@ reg	   ide_open;
 // of register 5 at the end of SET_REGS clears the 110 before the idle check can see it, so the end of the transaction must not
 // leave ide_open set
 reg	   ide_rst_seen;
-// a presence pass writes the channel's registers (status) only when the channel goes from no drive to a drive or back
+// a presence pass writes the channel's registers (status) only when the channel goes from no drive to a drive or back, or when
+// Gayle has reset the channel (ide_rr0 / ide_rr1, T317 P1)
 reg	   ide_cfg_regs;
    
 // T295 D11 (L3): amiga_sdc takes one request per transfer: reads before writes, the lowest slot first (floppy 0-3, then IDE 4-6). A floppy and an
@@ -848,8 +849,15 @@ wire ide_ok0 = !(ide_open &&  ide_ch);
 wire ide_ok1 = !(ide_open && !ide_ch);
 wire ide_go0 = ide_rq0 && ide_ok0 && !ide_probe && !sdc_busy;
 wire ide_go1 = ide_rq1 && ide_ok1 && !ide_probe && !sdc_busy;
-wire ok0_cfg = ide_ok0 && !ide_rq0 && ide_reported[1:0] != ide_present[1:0];
-wire ok1_cfg = ide_ok1 && !ide_rq1 && ide_reported[2]   != ide_present[2];
+// T317 P1 (#232): Gayle has reset a channel that has a drive reported. Its reset (minimig's reset: the machine reset, and the CPU's
+// RESET instruction through _cpu_reset_in, which does not reset this engine) sets the channel's status to BSY and its request to 110,
+// and both stay until the channel's register 5 is written. The engine answers with the pass of a drive that came (status ready) and
+// the task file of its own reset. A command written meanwhile (100) or the last register write of a transaction in progress replaces
+// the 110 and takes the pass's place.
+wire ide_rr0 = ide_request[2:0] == 3'b110 && |ide_reported[1:0];
+wire ide_rr1 = ide_request[5:3] == 3'b110 &&  ide_reported[2];
+wire ok0_cfg = ide_ok0 && !ide_rq0 && (ide_reported[1:0] != ide_present[1:0] || ide_rr0);
+wire ok1_cfg = ide_ok1 && !ide_rq1 && (ide_reported[2]   != ide_present[2]   || ide_rr1);
 
 // IDE management signals   
 wire [15:0] ide_writedata;   
@@ -931,7 +939,7 @@ always @(posedge clk_sys, posedge reset) begin
 	      end
 	   end
 
-	   // check if the presence of drives has changed ... (channel 0 first, then channel 1; the engine is busy until the
+	   // check if the presence of drives has changed or Gayle has reset the channel ... (channel 0 first, then channel 1; the engine is busy until the
 	   // pass of the channel is over (its config word, and the registers when it has any), so that the second pass does not cut the first; only for a channel that
 	   // has no command posted, and not while the other channel's transaction is open)
 	   else if(ok0_cfg) begin
@@ -943,11 +951,15 @@ always @(posedge clk_sys, posedge reset) begin
 	      ide_exec_cnt <= 9'd0;
 
 	      // at least one drive on this channel? (the registers and the status only when that changes: a drive that comes or
-	      // goes beside the other one leaves the task file of a transfer the Amiga may be in alone)
-	      ide_cfg_regs <= (|ide_present[1:0]) != (|ide_reported[1:0]);
-	      if((|ide_present[1:0]) != (|ide_reported[1:0])) begin
+	      // goes beside the other one leaves the task file of a transfer the Amiga may be in alone; and after Gayle's reset, T317 P1)
+	      ide_cfg_regs <= (|ide_present[1:0]) != (|ide_reported[1:0]) || ide_rr0;
+	      if((|ide_present[1:0]) != (|ide_reported[1:0]) || ide_rr0) begin
 	         if(|ide_present[1:0]) ide_status <= 8'b0100_0000;  // drive ready
 	         else	      ide_status <= 8'b0000_0000;  // no drive ready ...
+	      end
+	      // T317 P1: after Gayle's reset the task file and the multiple count of this engine's reset (what a menu reset gives the channel)
+	      if(ide_rr0) begin
+	         ide_error <= 8'h00; ide_io_size <= 8'd1; ide_sector <= 8'd1; ide_sector_cnt <= 8'd0; ide_cylinder <= 16'd0; ide_drv <= 1'b0; ide_spb <= 8'd16;
 	      end
 
 	      ide_reported[1:0] <= ide_present[1:0];
@@ -960,6 +972,9 @@ always @(posedge clk_sys, posedge reset) begin
 	      ide_cfg_regs <= 1'b1;
 	      if(ide_present[2]) ide_status <= 8'b0100_0000;
 	      else	      ide_status <= 8'b0000_0000;
+	      if(ide_rr1) begin
+	         ide_error <= 8'h00; ide_io_size <= 8'd1; ide_sector <= 8'd1; ide_sector_cnt <= 8'd0; ide_cylinder <= 16'd0; ide_drv <= 1'b0; ide_spb <= 8'd16;
+	      end
 
 	      ide_reported[2] <= ide_present[2];
 	   end
@@ -968,7 +983,7 @@ always @(posedge clk_sys, posedge reset) begin
       case (ide_exec)
 
 	IDE_EXEC_SET_CONFIG: begin
-	   // reached when the presence of a drive of the channel has changed (a drive came or went: mounted, parsed or ejected)
+	   // reached when the presence of a drive of the channel has changed (a drive came or went: mounted, parsed or ejected), or Gayle has reset the channel
 	   
 	   // send just 1 register word
 	   if ( ide_exec_cnt != { 8'd0, 1'b1 } )

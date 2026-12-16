@@ -157,12 +157,58 @@ line, and the failure after a reset during disk activity = H2 (fixed in this bui
     status reads over 33 s return $80 (BSY), no command is written, the driver gives up: Kickstart screen.
   - 003 and 004 (menu resets keep RAM, the driver is resident, no RESET instruction): boot. POST-to-DONE median 4.6-5.0 ms, max 16 ms
     outside the one LINKMAP (1.5 s in 001, waited out); no late DONE, no request open at any reset: H1, H2 not the cause.
-  - Cause, from the code: the CPU's RESET reaches Gayle (`minimig.v:453` `reset = sys_reset | ~_cpu_reset_in`), the IDE goes busy
+  - Cause, from the code: the CPU's RESET reaches Gayle (`minimig.v:448` `reset = sys_reset | ~_cpu_reset_in`), the IDE goes busy
     (`ide.v:163` `status <= 8'h80`); the nanomig IDE engine is reset only by `hold | reset_kbd` (`amiga_core.v:228`), not by
-    `cpu_nrst_out`, so `ide_reported` stays equal to `ide_present` and the pass that writes status $40 (`nanomig.v:948-966`) never runs.
-    C= RUN/STOP R (`reset_kbd`) resets the engine, which matches Ezella-Garnie's "a second reset boots". Same wiring in 0.3.3.
-  - Next proof: a bench (nanomig + gayle, drive present, pulse `nresetout`, read $DA201C: $80 today, $40 with the fix); board: after a
-    good boot, anything that calls ColdReboot() hangs 33 s at BSY, then the Kickstart screen.
+    `cpu_nrst_out`, so `ide_reported` stays equal to `ide_present` and the pass that writes status $40 (`nanomig.v:938-954` at
+    0acdd2ef8) never runs. C= RUN/STOP R (`reset_kbd`) resets the engine, which matches Ezella-Garnie's "a second reset boots". Same
+    wiring in 0.3.3.
+- **P1, the cause read end to end and fixed (2026-12-16; ships with 0.3.4, T317 D4).** At 0acdd2ef8:
+  - The chain holds. The TG68K drives `nResetOut` low while it executes RESET (`rtl/tg68k/TG68KdotC_Kernel.vhd:443`); nanomig gives it
+    to minimig as `_cpu_reset_in` (`rtl/nanomig.v:1560`), whose reset goes to Gayle (`rtl/minimig.v:448`, `:858`). Gayle resets both
+    IDE channels for one clock at the rising edge of its reset (`cores/amiga/rtl/src/minimig-aga/gayle.v:74-76`, `:143`, `:177`):
+    status $80 and request 110 (`ide.v:163`, `:194`), and both stay until the engine writes the channel's register 5 (`ide.v:164`,
+    `:195`). `present` has no reset, so the Amiga reads $80, not $FF. The engine (`nanomig.v:859`, reset by `hold | reset_kbd`) uses a
+    110 only to end an open transaction (`:890`); its presence pass, the only writer of status $40 outside a command, waits for
+    `ide_reported != ide_present` (`:852-853`), which a CPU RESET does not change.
+  - The fix (`rtl/nanomig.v`): a channel with a drive reported and request 110 (`ide_rr0`, `ide_rr1`) also starts the presence pass
+    (`ok0_cfg`, `ok1_cfg`): the config word, then the registers with status $40 and the task file and multiple count of the engine's own
+    reset (error 0, size 1, sector 1, count 0, cylinder 0, drive 0, 16 sectors per block), the values a menu reset gives the channel. The
+    register 5 write of the pass ends the 110. This and not a reset of the engine by `cpu_nrst_out`, because: the 110 is Gayle's own
+    report that the channel was reset, whatever reset reached it; it stays until it is answered, so an idle engine cannot miss it; a
+    command written meanwhile (100) or the last register write of a transaction in progress replaces it, so the pass never overwrites a
+    command's answer; a transaction in progress is not cut (an engine reset during a write would stream Gayle's register 0 into the
+    sector). A menu reset and C= RUN/STOP R do what they did: the engine's reset clears `ide_reported`, `ide_rr0`/`ide_rr1` are 0, and
+    the pass runs as before.
+  - Not covered: a RESET while the engine works on a transaction of that channel. The last register write of the transaction ends the
+    110; the status is then the transaction's (not BSY), and the task file and multiple count stay the transaction's, as before the fix.
+  - Bench: `cores/amiga/sim/run_l2.sh` MODE=ide (`gen_testrom.py`: after the read of LBA 5 the ROM reads the rest of the sector,
+    executes RESET while HD0 is ready, polls $DA001C at most 4096 times for DRDY without BSY, then reads LBA 6; `tb_l2.sv` `rst_check`;
+    `run_l2check.sh` runs the mode for both cores in the tier-2 run). The A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1 FRAMES=14
+    IDE=1 MODE=ide`) on the RTL of 0acdd2ef8 (the bench prints `PASS` with the error count; `errors=1` is a failure):
+
+```
+IDE RESET: status before 40, after 80, polls -1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+FAIL: after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=1
+```
+
+  With the fix (the status is ready at the first poll after the RESET instruction):
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+  - The resets the engine already handled, on the fixed RTL (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`, A1200 build): the machine reset
+    while HD1's sector 0 is parsed (M2), C= RUN/STOP R in the clock a probe is accepted (L1), the RESET instruction during a read
+    multiple on channel 1 (M1): 41 checks `ok`, `PASS tb_l2 errors=0`.
+  - Board (S1, Alex): AmigaVision as in the traces, cold boot after a core start with the saved config: the boot after the startup's
+    RESET reaches Workbench; then the 20 boots of S1.
 
 ### amiga (pkg034-amiga1200)
 
@@ -193,3 +239,30 @@ PASS run_sdc (a500)
 Units (`CA_GROUP=amiga`): `test amiga_descgen: PASS` (2586 checks: the record compiled from `desc.toml` against the descriptor),
 `test amiga_sectors: PASS` (94 checks), `test amiga500: PASS` (54 checks). `amiga_l2` (tier 2, `tb_l2.sv` with the IDE modes) runs in
 the nightly or on demand, not here. Board: the A500 with an HDF, one boot by C= RUN/STOP R during disk activity, then the next boot.
+
+P1 (#232) in the Amiga 500: the same IDE engine (`cores/amiga/rtl/src/nanomig.v`; the A1200's copy differs only in the video and
+fast RAM lines, `cores/amiga1200/rtl/nanomig.diff`), the same Gayle, and the same reset into it (`minimig-aga/minimig.v:424`
+`reset = sys_reset | ~_cpu_reset_in`; fx68k drives `oRESETn` from its microcode for RESET, `fx68k.sv:381-391`): a 68000 RESET
+(ColdReboot) leaves the IDE at BSY in the same way. The same change as in `### amiga1200` is in the shared `nanomig.v`;
+`cores/amiga1200/rtl/nanomig.diff` is written again (its hunks moved), `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`.
+Bench `cores/amiga/sim/run_l2.sh` with `FRAMES=14 IDE=1 MODE=ide` (the A500's fx68k), on the RTL of 0acdd2ef8:
+
+```
+IDE RESET: status before 40, after 80, polls -1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+FAIL: after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=1
+```
+
+With the fix:
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+The same ide3 run on the A500 build with the fix (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`: M2, L1, M1): 41 checks `ok`, `PASS tb_l2 errors=0`.

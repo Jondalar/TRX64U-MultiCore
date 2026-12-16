@@ -1,7 +1,8 @@
 #!/bin/sh
 # T85: amiga_core behind the real mig_arb: frames, three buffers, picture position, keys; and with 4 MB fast RAM
 # (Zorro II autoconfig by the test ROM, the CPU's direct RAM port); and a track read by disk DMA from an ADF in the window
-# (Paula's MFM engine, the sector service, the DDR2), decoded and compared; and a hard disk sector read by the ROM through the Gayle IDE registers (PIO) via the mailbox.
+# (Paula's MFM engine, the sector service, the DDR2), decoded and compared; and a hard disk sector read by the ROM through the Gayle IDE registers (PIO) via the mailbox;
+# after the ROM's RESET instruction the drive reports ready again (MODE=ide, T317 P1).
 # PASS when all runs have errors=0.
 # run_l2check.sh [a500|a1200|all] (T100 D10: a bench belongs to one core's lane): a500 = the Amiga core (fx68k, OCS/ECS), a1200 = the Amiga 1200
 # core's build (TG68K, AGA, its own copies of paula_floppy.v / amiga_sdc.v; the same bench with its power-up configuration), all = both (by hand).

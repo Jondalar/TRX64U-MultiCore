@@ -235,6 +235,46 @@ if MODE in ('ide', 'ide2', 'ide3'):
     for _ in range(4):
         w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
     move_w_abs(0xD15D, 0x108)
+if MODE == 'ide':
+    # T317 P1 (#232): the RESET instruction while HD0 is idle and ready, as AmigaVision's startup does it (ColdReboot). The rest of the
+    # sector (252 words to $40000) ends the transfer: status $40 to $131. RESET, OVL off again (any write to CIA A), then poll the status
+    # until BSY is clear and DRDY set, at most 4096 times: the last status to $133, the polls left to $134 ($FFFF: none left, still busy),
+    # $D170 to $136. Then READ SECTORS of cyl 0 head 0 sector 7 (LBA 6): four words to $240, $D172 to $138.
+    for a in (0x130, 0x132, 0x134, 0x136, 0x138):
+        move_w_abs(0, a)
+    w(0x207C); l(0x40000)              # movea.l #$40000,a0
+    w(0x303C); w(251)                  # move.w #251,d0
+    lp = len(code)
+    w(0x30F9); l(0xDA0000)             # move.w $DA0000,(a0)+
+    w(0x51C8); w((lp - len(code)) & 0xFFFF)   # dbra d0,lp
+    w(0x1039); l(0xDA001C)             # move.b status,d0
+    w(0x13C0); l(0x131)                # move.b d0,$131
+    w(0x4E70)                          # RESET
+    move_b_abs(0x02, 0xBFE001)         # the RESET set OVL again (ROM at 0): chip RAM at 0 as at the start
+    w(0x323C); w(4095)                 # move.w #4095,d1
+    lp = len(code)
+    w(0x1439); l(0xDA001C)             # move.b status,d2
+    w(0x1002)                          # move.b d2,d0
+    w(0x0200); w(0x00C0)               # andi.b #$C0,d0
+    w(0x0C00); w(0x0040)               # cmpi.b #$40,d0   (DRDY, not BSY)
+    w(0x6704)                          # beq.s over the dbra
+    w(0x51C9); w((lp - len(code)) & 0xFFFF)   # dbra d1,lp
+    w(0x13C2); l(0x133)                # move.b d2,$133
+    w(0x33C1); l(0x134)                # move.w d1,$134
+    move_w_abs(0xD170, 0x136)
+    move_b_abs(0xA0, 0xDA0018)         # drive 0, head 0
+    move_b_abs(0x00, 0xDA0010)         # cylinder low
+    move_b_abs(0x00, 0xDA0014)         # cylinder high
+    move_b_abs(0x07, 0xDA000C)         # sector 7
+    move_b_abs(0x01, 0xDA0008)         # sector count 1
+    move_b_abs(0x20, 0xDA001C)         # READ SECTORS
+    w(0x1039); l(0xDA001C)             # move.b status,d0
+    w(0x0800); w(3)                    # btst #3,d0   (DRQ)
+    w(0x67F4)                          # beq.s back to the move.b
+    w(0x207C); l(0x240)                # movea.l #$240,a0
+    for _ in range(4):
+        w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
+    move_w_abs(0xD172, 0x138)
 if MODE in ('ide2', 'ide3'):
     # T295: the same through Gayle's second channel ($DA1000, HD2 = channel 1 master): cylinder 1, head 0, sector 3 (HD2's geometry in the bench's RDB is
     # 48 cylinders, 2 heads, 16 sectors: LBA (1 * 2 + 0) * 16 + 2 = 34; with HD0's geometry it would be 130), four words to $210, flag $D15E at $10A

@@ -706,6 +706,20 @@ module tb_l2;
                 if (win_peek16(24'h000200 + 2 * jj) !== {hdf_byte(5, 2 * jj), hdf_byte(5, 2 * jj + 1)}) bad3 = bad3 + 1;
             $display("IDE: %0d mailbox reads, first words %04x %04x", hdf_reads, win_peek16(24'h200), win_peek16(24'h202));
             check(bad3 == 0, "the four words read from the IDE data port are LBA 5's first bytes");
+            if (IDE2 == 0) begin : rst_check
+                // T317 P1 (#232), MODE=ide: the RESET instruction while HD0 is idle and ready, then the status polled at most 4096 times
+                integer np;
+                np = (win_peek16(24'h000134) === 16'hFFFF) ? -1 : 4096 - win_peek16(24'h000134);
+                $display("IDE RESET: status before %02x, after %02x, polls %0d (-1: all 4096, still not ready)",
+                         win_peek16(24'h000130) & 16'hFF, win_peek16(24'h000132) & 16'hFF, np);
+                check(win_peek16(24'h000130) === 16'h0040, "before the RESET instruction HD0 is ready (status $40)");
+                check(win_peek16(24'h000136) === 16'hD170 && np > 0 && win_peek16(24'h000132) === 16'h0040,
+                      "after the RESET HD0 reports ready again within 4096 polls");
+                bad3 = 0;
+                for (jj = 0; jj < 4; jj = jj + 1)
+                    if (win_peek16(24'h000240 + 2 * jj) !== {hdf_byte(6, 2 * jj), hdf_byte(6, 2 * jj + 1)}) bad3 = bad3 + 1;
+                check(win_peek16(24'h000138) === 16'hD172 && bad3 == 0, "after the RESET a read of HD0 LBA 6 is served");
+            end
             if (IDE2) begin
                 check(win_peek16(24'h00010A) === 16'hD15E, "the ROM read a sector from HD2 through channel 1 (PIO, DRQ seen)");
                 bad3 = 0;
