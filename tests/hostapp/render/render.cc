@@ -1530,7 +1530,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1559,6 +1559,15 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_LEFT);
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Core program=SD card|") && !g_rig_app_flash && has("Core program: SD card - no fast start for large cores"));
+    set_pick("Joystick in menus");                                     // T287 S1 (D1): every change key flips Off / On through hs_joystick_menu_set; the note says the effect
+    CHECK(!g_rig_joymenu && strstr(se, "Joystick in menus=Off|"));
+    hostui_test_key(KEY_RETURN);
+    hostui_test_settings(se, sizeof(se));
+    CHECK(strstr(se, "Joystick in menus=On|") && g_rig_joymenu && has("Joystick in menus: On"));
+    hostui_test_key(KEY_LEFT);
+    hostui_test_settings(se, sizeof(se));
+    CHECK(strstr(se, "Joystick in menus=Off|") && !g_rig_joymenu && has("Joystick in menus: Off - the menus answer the keyboard only"));
+    for (int k = 0; k < 3; k++) hostui_test_key(KEY_UP);              // back up to Picture (the row after A/V colour, T287 D1)
     set_pick("Picture");
     int v0 = g_vid_hdmi, st0 = g_hv_stores;
     hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_LEFT);               // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed Picture row do nothing
@@ -1648,7 +1657,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, ESC = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row
+                CHECK(strstr(se, r ? "sel=14|" : "sel=13|"));                    // still on the row
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1785,7 +1794,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=9|"));     // the tenth row: Core program (T297 D16) is the second
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));     // the eleventh row: Core program (T297 D16) is the second, Joystick in menus (T287) the sixth
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -3900,7 +3909,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -4000,14 +4009,14 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4); page("settings");
-        {   // S9 (R1, R2): the page's list (14 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program, T305: Power cycle, Power off); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        {   // S9 (R1, R2): the page's list (15 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program, T305: Power cycle, Power off, T287: Joystick in menus); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             hostui_test_key(KEY_RETURN);                                  // Boot behaviour Last: its note is up
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
             MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
-            MCHECK(nrows == 14);
+            MCHECK(nrows == 15);
             {   // T305 (third review): each row's name and value label lie inside its box. LVGL draws a child only inside its parent's rectangle (the
                 // 1 px border included), so a label that reaches past the box loses those pixel rows: the 480p cut of 57df8c159 (label 1 px below the box).
                 // And the labels are drawn over the row's selection frame, so its bottom bar hides no descender of the selected row.

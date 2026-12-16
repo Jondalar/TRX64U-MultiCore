@@ -85,11 +85,12 @@ static ConfigStore *boot(uint32_t id, const char *name, bool fresh_boot = true)
 }
 static void counters(void) { fake.reads = fake.writes = 0; fwrites = 0; }
 
-// T294, T297 D16: hostsetup_board.cc registers two stores; each case starts from none (register_store would hand back a store left over from the case before)
+// T294, T297 D16: hostsetup_board.cc registers three stores; each case starts from none (register_store would hand back a store left over from the case before)
 static void drop_host_stores(ConfigManager *cm)
 {
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
+if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
 }
 
 int main()
@@ -401,6 +402,32 @@ int main()
         CHECK(!hs_app_flash() && !has("[Start]"));                        // (the file is written once: [Setup] Version, T299 D15.1)
         drop_host_stores(cm);
         printf("T297 D16 [Start]: Core program SD card by default, Flash read back, a failed write keeps the value\n");
+    }
+
+    // T287 S1 (D1, D2): [Input] Joystick in menus: Off by default (a new file and an old one without the section), On written and read back at the next start;
+    // a write that does not land reports it and leaves the value as it was
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_joystick_menu() && has("[Input]") && has("Joystick in menus=Off"));
+        CHECK(hs_joystick_menu_set(true) && hs_joystick_menu() && has("Joystick in menus=On"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(hs_joystick_menu());
+        write_err = 1;
+        CHECK(!hs_joystick_menu_set(false) && hs_joystick_menu());      // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update from 0.3.3: no [Input], the default Off, no [Input] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_joystick_menu() && !has("[Input]"));
+        drop_host_stores(cm);
+        printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
     }
 
     // the page files of the original's fallback and the FileManager are never touched

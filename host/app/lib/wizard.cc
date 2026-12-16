@@ -496,15 +496,16 @@ static int rom_missing_total(const CmRomList &rl, int *cores, int *first)
 void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
 {
     const int fm = wz_rom_first_missing(rl);
-    bool nofolder = false, needfolder = false;                             // nofolder: a line says "no folder yet"; needfolder: such a core misses ROM files
+    bool nofolder = false, needfolder = false, unknown = false;            // unknown (T318): a core whose ROMs cannot be checked; nofolder: a line says "no folder yet"; needfolder: such a core misses ROM files
     for (int i = 0; i < rl.n; i++) {
         nofolder = nofolder || !rl.core[i].folder;
+        unknown = unknown || !rl.core[i].known;
         needfolder = needfolder || (!rl.core[i].folder && rl.core[i].need > rl.core[i].have);
     }
     if (fm < 0 && (strstr(in, "$romcore") || strstr(in, "$rommissing"))) {
         // S25: nothing to name, nothing to mark; S14: a core whose line says "no folder yet" has no `missing` part on the screen either
-        snprintf(out, cap, "%s", needfolder ? "No core with a folder misses a ROM file now. Make the folder of a core marked \"no folder yet\" first."
-                                          : "No core misses a ROM file now.");
+        snprintf(out, cap, "%s%s", needfolder ? "No core with a folder misses a ROM file now. Make the folder of a core marked \"no folder yet\" first."
+                                            : "No core misses a ROM file now.", unknown ? " A core marked ? is not checked." : "");
         return;
     }
     char name[56] = "", miss[CM_MISS_TEXT + 1] = "", dir[CM_PATH] = "the core's roms/ folder";
@@ -525,7 +526,7 @@ void wz_rom_text(const char *in, const CmRomList &rl, char *out, int cap)
     int ncores, first;
     const int total = rom_missing_total(rl, &ncores, &first);
     if (!total) {
-        snprintf(count, sizeof(count), "No ROM file is missing.");
+        snprintf(count, sizeof(count), "%s", unknown ? "No ROM file is missing (a core marked ? is not checked)." : "No ROM file is missing.");
     } else if (ncores == 1) {
         const CmRomCore &c = rl.core[first];
         snprintf(count, sizeof(count), "%d ROM file%s missing for %s.", total, total == 1 ? " is" : "s are", c.name[0] ? c.name : c.file);

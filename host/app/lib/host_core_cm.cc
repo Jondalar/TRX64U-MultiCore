@@ -86,6 +86,12 @@ void lines_build(void)
             cm_entry(HCT_MUTED, t);
             continue;
         }
+        if (!c.known) {
+            snprintf(rom, sizeof(rom), "ROMs ?\tsaves %d\tunknown core, can't check ROMs", c.saves);   // T318
+            snprintf(t, sizeof(t), "%s %s\t%s", c.medium, f, rom);
+            cm_entry(HCT_WARN, t);
+            continue;
+        }
         if (c.need == 0) {
             snprintf(rom, sizeof(rom), "no ROMs\tsaves %d", c.saves);
         } else if (c.have == c.need) {
