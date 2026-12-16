@@ -975,38 +975,7 @@ static void set_txt_mid(lv_obj_t *l, const char *s)
 }
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase.
-static void set_foot(lv_obj_t *l, const char *s)
-{
-    static char buf[256];
-    if (!COMPACT || strlen(s) >= sizeof(buf)) {
-        set_txt(l, s);
-        return;
-    }
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (sz.x <= SW - 24) {
-        set_txt(l, s);
-        return;
-    }
-    snprintf(buf, sizeof(buf), "%s", s);
-    char *cut = 0;
-    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
-        char keep = *c;
-        *c = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        *c = keep;
-        if (sz.x > SW - 24) {
-            break;
-        }
-        cut = c;
-    }
-    if (cut) {
-        *cut = '\n';
-        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
-    }
-    set_txt(l, buf);
-}
+static void set_foot(lv_obj_t *l, const char *s) { trx_question_keys(l, s, COMPACT, SW - 24); }
 
 static void set_col(lv_obj_t *l, uint32_t col)
 {
@@ -1289,8 +1258,7 @@ static void state_status(lv_obj_t *slot)
 {
     HcEntryRow v;
     if (nv.note[0] || !hc_row_entry(nv.sel, true, &v)) {
-        set_txt(slot, nv.note);
-        set_col(slot, note_color());
+        trx_question_line(slot, nv.note, note_color());      // the note: a question, the arm note of DEL DEL, or a message
         return;
     }
     set_txt(slot, v.badge);
@@ -1507,8 +1475,7 @@ static void update_browse(void)
     browse_mark();
     browse_right_update();
     browse_foot();
-    set_txt(b_note, nv.note);
-    set_col(b_note, note_color());
+    trx_question_line(b_note, nv.note, note_color());     // F3 replace question, DEL DEL arm note, or a message
 }
 
 // ---- T184: the network page (F7): the host app's Ethernet and FTP, and the board's WiFi state; the WiFi is set on the settings page (D3) ---------
@@ -1728,8 +1695,7 @@ static void cm_update(void)
     int hone;
     char h[HC_CM_LINE];
     hc_cm_head(h, sizeof(h), &hone);
-    set_txt(cm_head, h);
-    set_col(cm_head, tone_col(hone));
+    trx_question_line(cm_head, h, tone_col(hone));
     for (int i = 0; i < CM_ROWS; i++) {
         int t = HCT_INK;
         const char *l = hc_cm_line(nv.cm_top + i, &t);
@@ -1855,8 +1821,7 @@ static void pm_update(void)
         set_txt(pm_tag[i], tag);
         marks_show(pm_mk[i], i == pp.sel);
     }
-    set_txt(pm_note, nv.note);
-    set_col(pm_note, note_color());
+    trx_question_line(pm_note, nv.note, note_color());
     set_foot(foot_label, hv_state()->pending ? picmodes_confirm_keys() : foot_pm);       // T187 D9: while the question is up the bar says its keys
 }
 
@@ -1940,8 +1905,7 @@ static void update_settings(void)
     }
     trx_help_place(&s_help, n);
     set_txt(s_help.help, nv.note[0] ? "" : help);
-    set_txt(s_help.note, nv.note);
-    set_col(s_help.note, note_color());
+    trx_question_line(s_help.note, nv.note, note_color());      // F8 power question, or a message
 }
 
 // The menu canvas (SW x SH, laid out for 540 lines) in the mode that is up: a whole factor only, max(1, active height / 540), centred in the
@@ -2041,12 +2005,16 @@ static int pic_shown = -1;          // the second the question shows (picture_ti
 
 // T164 Q7 (amended 2026-11-04): the picture question is a box in the middle of the screen: the picture, the seconds left and, after a blank line, its key
 // (T152 D10). It is up as long as a change waits (hv_state()->pending) and goes with the key, the revert or a new question.
-static lv_obj_t *pq_root, *pq_title, *pq_l0, *pq_l1, *pq_key;
-#define PQ_P (COMPACT ? 24 : 28)
+static TrxQBox pq;
+#define pq_root (pq.root)
+#define pq_title (pq.title)
+#define pq_l0 (pq.l0)
+#define pq_l1 (pq.l1)
+#define pq_key (pq.keys)
 static void pq_hide(void)
 {
-    if (pq_root && !lv_obj_has_flag(pq_root, LV_OBJ_FLAG_HIDDEN)) {
-        trx_page_hide(pq_root);
+    if (trx_qbox_up(&pq)) {
+        trx_qbox_hide(&pq);
         trx_lv_handler();
     }
 }
@@ -2057,14 +2025,11 @@ static void pq_update(void)
         return;
     }
     EN(A_START);
-    if (!pq_root) {
+    if (!pq.root) {
         return;
     }
     char now[64], prev[64], body[240], l0[96], l1[96], keys[96];
     const HvState *hs = hv_state();
-    int w = SW - 40 < 560 ? SW - 40 : 560;
-    int h = 58 + 4 * PQ_P + 14;
-    bool fresh = lv_obj_has_flag(pq_root, LV_OBJ_FLAG_HIDDEN);
     picmodes_mode_text(hs->mask, hs->def_sys, hc_picture_hdmi(), now, sizeof(now));
     picmodes_mode_text(hs->mask, hs->def_sys, hs->prev_hdmi, prev, sizeof(prev));
     picmodes_confirm(hv_seconds_left(), now, prev, body, sizeof(body));     // T187 D5: the text both apps show; its lines: the mode, the seconds, a blank, the keys
@@ -2082,18 +2047,7 @@ static void pq_update(void)
         l1[n1] = 0;
     }
     snprintf(keys, sizeof(keys), "%s", p2 && p2[1] == '\n' ? p2 + 2 : "");
-    if (fresh) {
-        TrxPage page(pq_root);
-        lv_obj_set_size(pq_root, w, h);
-        lv_obj_set_pos(pq_root, (SW - w) / 2, (SH - h) / 2);
-        set_txt(pq_title, "Keep this picture?");
-        set_txt(pq_l0, l0);
-        set_txt(pq_l1, l1);
-        set_txt(pq_key, keys);
-    } else {
-        set_txt(pq_l0, l0);
-        set_txt(pq_l1, l1);
-    }
+    trx_qbox_show(&pq, SW, SH, "Keep this picture?", l0, l1, keys);
     trx_lv_handler();
 }
 static bool picture_set(int hdmi, const char *how)
@@ -2779,13 +2733,7 @@ static void build_start(void)
         co_hint = txt(co_panel, 12, 60, "", F_SMALL, C_WARN, 300);
     }
     BSTEP {
-        int qw = 560 < SW - 40 ? 560 : SW - 40;
-        pq_root = box(trx_overlay(), (SW - qw) / 2, 150, qw, 58 + 4 * PQ_P + 14, C_PANEL, 3, C_HOST);
-        trx_page_hide(pq_root);
-        pq_title = fit1(txt(pq_root, 20, 12, "", F_TITLE, C_INK, qw - 40), qw - 40);
-        pq_l0 = fit1(txt(pq_root, 20, 58, "", F_TEXT, C_INK, qw - 40), qw - 40);
-        pq_l1 = fit1(txt(pq_root, 20, 58 + PQ_P, "", F_TEXT, C_MUTED, qw - 40), qw - 40);
-        pq_key = fit1(txt(pq_root, 20, 58 + 3 * PQ_P, "", F_TEXT, C_HOST, qw - 40), qw - 40);
+        trx_qbox_build(&pq, SW);
     }
     BSTEP {
         trx_flow_build(&fm, NAV_W, TOP_H, SW - NAV_W, CH, FM_W, FM_P, COMPACT ? CH - 20 : 440);
