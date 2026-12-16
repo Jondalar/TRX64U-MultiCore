@@ -4,16 +4,21 @@
 // in spec T182 section 3); the gateware side is cores/c64scpu/c64scpu_regs.v.
 // Settings: the speed switch (20 MHz / 1 MHz, the cartridge's switch, D4), JiffyDOS (the switch bit the SuperCPU ROM reads, and the JiffyDOS ROM in
 // drive A when it was supplied, D5), the joystick ports, the System Mode. Drive A is the cbm1541 library with the 1541 and the 1581 (T182 D17, as the C128's).
-// Not in this descriptor: the cartridge port and the REU (D6: they need step 7 of the gateware, the pass-through), a Run PRG entry for a PRG file of the stick. Run Disk and the inner Mount & Run / Real Run run or type at READY (T206).
+// Programs: Load and Load + run of a .prg / .p00 of the stick (T217); Run Disk and the inner Mount & Run / Real Run run or type at READY (T206). No REU (T310 D3, T182 D18: a SuperCPU has none).
+// The cartridge (T310 D5, D7): a .crt runs behind the 65816 through the library c64cart (Run cartridge, Remove, Save cartridge, Save Changed Cartridge), and a real
+// cartridge in the C64U's port has the bus while no .crt runs (the C64 core's "Auto" bus setup, at every reset).
 #include "hk_defaults.h"
 #include "ctx.h"
 #include "boot.h"
 #include "c64scpu_regs.h"
+#include "c64scpu_sid_ranges.h"
 #include "c64scpu_prg.h"
 #include "cbm1541.h"
 #include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "cbm_run.h"
+#include "c64_cart.h"
+#include "c64_regs.h"
 #include "cores.h"
 #include "drive_rom_pick.h"
 #include "memops.h"
@@ -65,13 +70,44 @@ static const char *const sysmode_names[] = { "PAL", "NTSC", "PAL-60", "NTSC-50" 
 // C64_VIDEOFORMAT per mode, as in the C128 descriptor: the host's mode controller (host/mode_ctl.v) is the same file.
 static const uint8_t sysmode_fmt[4] = { 0x00, 0x2B, 0x2A, 0x01 };
 
-static const Setting settings[6 + CBM1541_NSETTINGS] = {
+// T308 (D4, D5, D7): the reDIP block's rows with trx64u's names and values (TRX64-Ultimate software/trx64u/base/menu.toml: the list `filters` without 8580; resid8_filter.h: the pairs). The curve acts on a 6581 only.
+// SID model, SID 2, SID 2 model (D8) and CIA model are bits of the register sid.cfg: their operations write the whole byte (the row's own new value, the other rows' stored values; a reg_bind is not
+// possible here, the register is in page E and a bind reaches page 0 only, desc_check.cc REG_LIMIT); the curve rows are operations of their own (two 16 bit writes).
+#define KEY_SID_MODEL "SID model"
+#define KEY_SID2      "SID 2"
+#define KEY_SID2_MODEL "SID 2 model"    // D8: SID 2's model of its own (sid.cfg b5); "SID model" is SID 1's (b1)
+#define KEY_CIA       "CIA model"
+static const char *const sid_model_names[] = { "6581", "8580" };
+static const char *const sid2_names[]      = { "Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)" };
+static const uint8_t sid2_bits[4]          = { 0x0, 0x3, 0x7, 0x1 };       // D5: dual b0, pan b1, auto mono b2 = 0/-/-, 1/1/0, 1/1/1, 1/0/0 (at shift 2 of sid.cfg)
+static const char *const cia_names[]       = { "6526", "8521" };
+static const char *const wb_names[]        = { "Off", "Ask", "Auto" };     // T310 D5: the values of writeback.mode (writeback.cc), the order of WB_OFF, WB_ASK, WB_AUTO
+static const char *const filter_names[]    = { "Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom" };
+#define FILTER_CUSTOM 6
+static const int16_t filter_base[FILTER_CUSTOM]   = { 245, 245, 280, 250, 260, 200 };
+static const int16_t filter_offset[FILTER_CUSTOM] = { -780, -780, -405, 0, 400, 760 };
+#define SID_BASE_DEF   245                 // the rows' default: the register's reset value (Chip model)
+#define SID_OFFSET_DEF (-780)
+#define SID_OFFSET_MIN (-1024)
+#define SID_FILTER_ROWS(n) \
+    { "SID " #n " Filter Curve", filter_names, 7, 0, WHEN_LIVE, "c64scpu.set_curve" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " filter curve" }, \
+    { "SID " #n " 6581 Base", sid_base_names, 512, SID_BASE_DEF, WHEN_LIVE, "c64scpu.set_base" #n, 0, 0, "audio", 0, 0, "reDIP:SID " #n " 6581 base" }, \
+    { "SID " #n " 6581 Offset", sid_offset_names, 2048, SID_OFFSET_DEF - SID_OFFSET_MIN, WHEN_LIVE, "c64scpu.set_offset" #n, 0, SID_OFFSET_MIN, "audio", 0, 0, "reDIP:SID " #n " 6581 offset" },
+
+static const Setting settings[17 + CBM1541_NSETTINGS] = {
     { KEY_SPEED, speed_names, 2, 0, WHEN_LIVE, "c64scpu.set_speed", 0 },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_LIVE, "c64scpu.set_jiffy", 0 },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "c64scpu.set_joy", 0, 0, "input" },
     { "USB Mouse", mouse_names, 3, 0, WHEN_LIVE, "mouse.mode", 0, 0, "input", 0, 0, "USB mouse as" },
     { "Mouse Sensitivity", mouse_sens_names, 16, 0, WHEN_LIVE, "mouse.sens", 0, 1, "input", 0, 0, "Mouse sensitivity" },
     { KEY_SYSMODE, sysmode_names, 4, 0, WHEN_LIVE, "c64scpu.set_sysmode", 0 },
+    { KEY_SID_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c64scpu.set_sid_model", 0, 0, "audio", 0, 0, "reDIP:SID model" },
+    { KEY_SID2, sid2_names, 4, 2, WHEN_LIVE, "c64scpu.set_sid2", 0, 0, "audio", 0, 0, "reDIP:SID 2" },
+    { KEY_SID2_MODEL, sid_model_names, 2, 0, WHEN_LIVE, "c64scpu.set_sid2_model", 0, 0, "audio", 0, 0, "reDIP:SID 2 model" },
+    SID_FILTER_ROWS(1)
+    SID_FILTER_ROWS(2)
+    { KEY_CIA, cia_names, 2, 1, WHEN_LIVE, "c64scpu.set_cia", 0 },
+    { "Save Changed Cartridge", wb_names, 3, 1, WHEN_LIVE, "writeback.mode", 0 },    // T310 D5: the flash write-back of a .crt (EasyFlash, GMod2 ...), as the C64 core's row
     CBM1541_SETTINGS,
 };
 
@@ -104,6 +140,49 @@ static int op_set_joy(CoreCtx *c, const OpArgs &a, OpOut &)
     c->io->wr(SCPU_JOY, (uint8_t)(a.i(0) ? 1 : 0));
     return OPE_OK;
 }
+
+// The filter curve of SID n (1 or 2): the base and offset of the choice (a preset's pair, or the two rows' values under 6581 Custom) go to the register as two 16 bit values.
+// A row's operation gets its own new value; the others are read from the settings (their stored value; the default while a store is missing).
+static int sid_row(CoreCtx *c, const char *key, int def)
+{
+    int i = c->settings ? c->settings->find(key) : -1;
+    return i < 0 ? def : c->settings->value(i);
+}
+static void sid_curve(CoreCtx *c, int n, int curve, int base, int off)
+{
+    if (curve < 0 || curve > FILTER_CUSTOM) curve = 0;
+    if (curve < FILTER_CUSTOM) {
+        base = filter_base[curve];
+        off = filter_offset[curve];
+    }
+    uint32_t rb = n == 1 ? SCPU_SID_F1_BASE : SCPU_SID_F2_BASE, ro = n == 1 ? SCPU_SID_F1_OFFSET : SCPU_SID_F2_OFFSET;
+    c->io->wr(rb, (uint8_t)(base & 0xFF));
+    c->io->wr(rb + 1, (uint8_t)((base >> 8) & 0x01));
+    c->io->wr(ro, (uint8_t)(off & 0xFF));
+    c->io->wr(ro + 1, (uint8_t)((off >> 8) & 0x07));
+}
+static int sid_cfg_write(CoreCtx *c, int model, int sid2, int cia, int model2)
+{
+    c->io->wr(SCPU_SID_CFG, (uint8_t)((cia ? 1 : 0) | (model ? 2 : 0) | (sid2_bits[sid2 & 3] << 2) | (model2 ? 0x20 : 0)));
+    return OPE_OK;
+}
+static int sid_rows_curve(CoreCtx *c, int n) { return sid_row(c, n == 1 ? "SID 1 Filter Curve" : "SID 2 Filter Curve", 0); }
+static int sid_rows_base(CoreCtx *c, int n)  { return sid_row(c, n == 1 ? "SID 1 6581 Base" : "SID 2 6581 Base", SID_BASE_DEF); }
+static int sid_rows_off(CoreCtx *c, int n)   { return sid_row(c, n == 1 ? "SID 1 6581 Offset" : "SID 2 6581 Offset", SID_OFFSET_DEF - SID_OFFSET_MIN) + SID_OFFSET_MIN; }
+static int op_set_curve1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, a.i(0), sid_rows_base(c, 1), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_curve2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, a.i(0), sid_rows_base(c, 2), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_base1(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 1, sid_rows_curve(c, 1), a.i(0), sid_rows_off(c, 1)); return OPE_OK; }
+static int op_set_base2(CoreCtx *c, const OpArgs &a, OpOut &)   { sid_curve(c, 2, sid_rows_curve(c, 2), a.i(0), sid_rows_off(c, 2)); return OPE_OK; }
+static int op_set_offset1(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 1, sid_rows_curve(c, 1), sid_rows_base(c, 1), a.i(0)); return OPE_OK; }
+static int op_set_offset2(CoreCtx *c, const OpArgs &a, OpOut &) { sid_curve(c, 2, sid_rows_curve(c, 2), sid_rows_base(c, 2), a.i(0)); return OPE_OK; }
+static int op_set_sid_model(CoreCtx *c, const OpArgs &a, OpOut &)  { return sid_cfg_write(c, a.i(0), sid_row(c, KEY_SID2, 2), sid_row(c, KEY_CIA, 1), sid_row(c, KEY_SID2_MODEL, 0)); }
+static int op_set_sid2(CoreCtx *c, const OpArgs &a, OpOut &)       { return sid_cfg_write(c, sid_row(c, KEY_SID_MODEL, 0), a.i(0), sid_row(c, KEY_CIA, 1), sid_row(c, KEY_SID2_MODEL, 0)); }
+static int op_set_sid2_model(CoreCtx *c, const OpArgs &a, OpOut &) { return sid_cfg_write(c, sid_row(c, KEY_SID_MODEL, 0), sid_row(c, KEY_SID2, 2), sid_row(c, KEY_CIA, 1), a.i(0)); }
+static int op_set_cia(CoreCtx *c, const OpArgs &a, OpOut &)        { return sid_cfg_write(c, sid_row(c, KEY_SID_MODEL, 0), sid_row(c, KEY_SID2, 2), a.i(0), sid_row(c, KEY_SID2_MODEL, 0)); }
+static const ArgSpec sid2_arg[]    = { ARG_INT("value", 0, 3) };
+static const ArgSpec curve_arg[]   = { ARG_INT("value", 0, 6) };
+static const ArgSpec base_arg[]    = { ARG_INT("value", 0, 511) };
+static const ArgSpec offset_arg[]  = { ARG_INT("value", -1024, 1023) };
 
 static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
@@ -293,11 +372,68 @@ static const RomSpec roms[8] = {
       { 32768, 0 }, false, 0, "c64scpu.put_jiffy_rom1581" },
 };
 
+// ---- the cartridge (T310 D5, D7) -----------------------------------------------------------------------------------------------
+// The expansion port as the C64 core sets it (its "Auto" choice; no setting here): ROM_WR_EN on, so writes reach a real cartridge's ROM; and while no .crt runs, a
+// cartridge in the C64U's port (EXROM and GAME not both high) has the bus (EXTERNAL all, INTERNAL none), else the internal side has it. A running .crt keeps what
+// c64_cart.cc wrote for it (INTERNAL all, EXTERNAL none). A host that cannot read the board block (read32 false) counts as an empty port.
+static void bus_setup(CoreCtx *c)
+{
+    CoreIo *io = c->io;
+    for (uint32_t i = 0; i < 4; i++) {
+        io->wr(SCPU_SLOT_CTRL + i, (uint8_t)(SCPU_SLOT_ROM_WR_EN >> (8 * i)));     // byte 3 last: it commits the word
+    }
+    if (c64_cart_active()) {
+        return;
+    }
+    uint32_t w = 0;
+    bool port = io->read32(SCPU_CART_DETECT, &w) && (w & 3) != 3;
+    io->bus_wr(C64_BUSREG_INTERNAL, port ? 0 : 15);
+    io->bus_wr(C64_BUSREG_EXTERNAL, port ? 15 : 0);
+}
+
+// c64.fx_io: the name the cartridge library calls after a remove (c64_cart.cc), for the port's modules of the C64 core; here the bus setup alone (the core has no REU,
+// no sampler, no UCI). The value is the library's and is not read.
+static int op_fx_io(CoreCtx *c, const OpArgs &, OpOut &)
+{
+    bus_setup(c);
+    return OPE_OK;
+}
+static const ArgSpec fx_arg[] = { ARG_INT("value", 0, 3) };
+
+static int op_run_crt(CoreCtx *c, const OpArgs &a, OpOut &o) { return c64_cart_run(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+static int op_remove_cart(CoreCtx *c, const OpArgs &, OpOut &o) { return c64_cart_remove(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+
+// Save cartridge: the name the person typed, placed where a new file of the menu goes (ctx_target_path), ".crt" added when it has no extension
+static int op_save_cart(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    char p[260];
+    if (!ctx_target_path(c, a.s(0), ".crt", p, sizeof(p))) {
+        snprintf(o.msg, o.msglen, "No medium to save to");
+        return OPE_FAILED;
+    }
+    return c64_cart_save(c, p, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+}
+static const ArgSpec name_arg[] = { ARG_STRING("name", 63) };
+
+static const char *state_cartridge(CoreCtx *) { return c64_cart_active() ? c64_cart_name() : 0; }
+static const char *state_suggest_cart(CoreCtx *) { return "cartridge"; }
+
+// the mount slots (MountSlots): 0 the drive library's Drive A, 1 the Cartridge (its spec is the path of the .crt in the port; a mount runs it, an eject removes it)
+static const char *slot_spec(CoreCtx *c, int i) { return i == 0 ? cbm1541_slot_spec(c) : c64_cart_path(); }
+static int slot_mount(CoreCtx *c, int i, const char *spec, char *msg, int msglen)
+{
+    return i == 0 ? cbm1541_slot_mount(c, spec, msg, msglen) : c64_cart_run(c, spec, msg, msglen);
+}
+static int slot_eject(CoreCtx *c, int i, char *msg, int msglen) { return i == 0 ? cbm1541_slot_eject(c, msg, msglen) : c64_cart_remove(c, msg, msglen); }
+static const char *const slot_names[] = { "Drive A", "Cartridge" };
+static const MountSlots c64scpu_mount_slots = { 2, slot_names, slot_spec, slot_mount, slot_eject };
+
 // ---- control -------------------------------------------------------------------------------------------------------------------
 static int c64scpu_init(CoreCtx *c, char *, int)
 {
     cbm_run_clear(&scpu_state(c)->run);                 // a reset ends a typed start that was still waiting for READY
     c->io->mode_reset(true);
+    bus_setup(c);                                       // T310 D7: the expansion port at every reset, while the machine is held
     if (c->drive) {
         ((CbmDrive *)c->drive)->machine_reset();        // T170 F1 (#278): drive A resets with the machine, also when the menu holds both (a reset from the menu)
     }
@@ -394,24 +530,32 @@ static const FileAction prg_actions[] = {
     { "Load", "c64scpu.load_prg", file_bind, 1, false, 0, 0 },
     { "Load + run", "c64scpu.run_prg", file_bind, 1, true, 0, 0 },
 };
-static const FileType filetypes[6] = {
+// T310 D5: a .crt of the Library starts as the cartridge in the port (c64_cart.cc); it stays there until Remove, a Reset starts it again
+static const FileAction crt_actions[] = {
+    { "Run cartridge", "c64scpu.run_crt", file_bind, 1, true, 0, 0 },
+};
+static const FileType filetypes[7] = {
     { ".rom", rom_actions, 1, 0, 0, 0 },
     { ".prg", prg_actions, 2, 0, 0, 0 },
     { ".p00", prg_actions, 2, 0, 0, 0 },
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },     // the files inside: Mount & Run (run_op) and Real Run (type_op)
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     { ".d81", c1581_disk_actions, 4, ".prg", c1541_inner_actions, 2 },
+    { ".crt", crt_actions, 1, 0, 0, 0 },
 };
 
-static const Task tasks[2 + CBM1541_NTASKS + CBM1581_NTASKS] = {
+static const OpBind name_bind[] = { B_TEXT("name") };
+static const Task tasks[3 + CBM1541_NTASKS + CBM1581_NTASKS] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     CBM1541_TASKS,
     CBM1581_TASKS,
+    { "Save cartridge", "c64scpu.save_cart", name_bind, 1, false, "Name of the cartridge file", "c64scpu.suggest.cart" },   // T310 D5: the image as it is now, a .crt
 };
 
 static const MediaSlot media[] = {
     CBM1541_1581_MEDIA,
+    { "Cartridge", "c64scpu.cartridge", "c64scpu.remove_cart", 0, 0, 0, ".crt", "Run cartridge", 0, "Save cartridge", true, 0 },   // T310 D5: Remove cold-starts the machine
 };
 
 // T250 D2, D3: machine.read_mem / machine.write_mem. The 65816's stores where scpu_mem.v puts them in the DDR2, and the C64 RAM above
@@ -451,10 +595,26 @@ static void c64scpu_register(OpRegistry &r)
     r.add_op("c64scpu.set_speed", bit_arg, 1, op_set_speed);
     r.add_op("c64scpu.set_jiffy", bit_arg, 1, op_set_jiffy);
     r.add_op("c64scpu.set_joy", bit_arg, 1, op_set_joy);
+    r.add_op("c64scpu.set_sid_model", bit_arg, 1, op_set_sid_model);
+    r.add_op("c64scpu.set_sid2", sid2_arg, 1, op_set_sid2);
+    r.add_op("c64scpu.set_sid2_model", bit_arg, 1, op_set_sid2_model);
+    r.add_op("c64scpu.set_cia", bit_arg, 1, op_set_cia);
+    r.add_op("c64scpu.set_curve1", curve_arg, 1, op_set_curve1);
+    r.add_op("c64scpu.set_curve2", curve_arg, 1, op_set_curve2);
+    r.add_op("c64scpu.set_base1", base_arg, 1, op_set_base1);
+    r.add_op("c64scpu.set_base2", base_arg, 1, op_set_base2);
+    r.add_op("c64scpu.set_offset1", offset_arg, 1, op_set_offset1);
+    r.add_op("c64scpu.set_offset2", offset_arg, 1, op_set_offset2);
     r.add_op("c64scpu.set_sysmode", sysmode_arg, 1, op_set_sysmode);
     r.add_op("c64scpu.service", 0, 0, op_service);
     r.add_op("c64scpu.type_script", text_arg, 1, op_type);
     r.add_op("c64scpu.run_prg", path_arg, 1, op_run);
+    r.add_op("c64scpu.run_crt", path_arg, 1, op_run_crt);
+    r.add_op("c64scpu.remove_cart", 0, 0, op_remove_cart);
+    r.add_op("c64scpu.save_cart", name_arg, 1, op_save_cart);
+    r.add_op("c64.fx_io", fx_arg, 1, op_fx_io);
+    r.add_state("c64scpu.cartridge", state_cartridge);
+    r.add_state("c64scpu.suggest.cart", state_suggest_cart);
     static const ArgSpec rd_[] = { ARG_INT("address", 0, 0x100FFFF), ARG_INT("length", 1, OP_DATA_MAX) };
     static const ArgSpec wr_[] = { ARG_INT("address", 0, 0x100FFFF), ARG_STRING("data", 254) };
     r.add_op("machine.read_mem", rd_, 2, mem_op_read<&scpu_mem>);
@@ -462,7 +622,7 @@ static void c64scpu_register(OpRegistry &r)
     cbm1541_register(r);
 }
 
-static const char *const caps[] = { "iec", "drive_a" };
+static const char *const caps[] = { "iec", "drive_a", "cartridge" };
 
 // T269: the POT lines of the joystick ports (desc.toml [[reset_write]] and [mouse], gateware.toml block pot). POT_PINS at every start: PADDLE_DIS driven low while
 // the SID discharges and driven high while it counts, PADDLE_ADJ released (0x31: the setting the diag core's measurement read a 1351 with, T277 D7; 0x0D until 2026-12-04 read none, #146). The USB mouse is a 1351 on port 1 or port 2 (setting "USB Mouse", operation mouse.mode, independent of Joystick ports): the mouse library writes POT_X1 /
@@ -480,10 +640,10 @@ const CoreDesc c64scpu_desc = {
     "C64SCPU Settings",
     1,
     roms, 8,
-    settings, 6 + CBM1541_NSETTINGS,
-    tasks, 2 + CBM1541_NTASKS + CBM1581_NTASKS,
-    filetypes, 6,
-    media, 1,
+    settings, 17 + CBM1541_NSETTINGS,
+    tasks, 3 + CBM1541_NTASKS + CBM1581_NTASKS,
+    filetypes, 7,
+    media, 2,
     // the picture goes through the host's scaler (the VIC-II), as the C64's: no buffers, no registers
     { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     { SCPU_STATUS, SCPU_ST_HELD, 200, false },
@@ -491,7 +651,7 @@ const CoreDesc c64scpu_desc = {
     "c64scpu.service", 20, false,
     0, 0,
     c64scpu_register,
-    caps, 2,
+    caps, 3,
     false, false, c64scpu_reset_writes, 1, 0, 0, 0, &c64scpu_mouse, 0,   // board_caps, id_shared, reset_writes (T269 POT_PINS), romset, window_media, sector_media, mouse (T269), fbwin
     "c64scpu.type_script",                              // type_op (T206: Run Disk)
     "c64scpu.run_prg",                                  // run_op (T206: Mount & Run of a file inside a disk image)
@@ -502,7 +662,7 @@ const CoreDesc c64scpu_desc = {
     0, 0,                                               // report_regs, n
     0, false, 0, 0, false,                              // rawkeys, own_volume, pad, live_ms, menu_first
     cbm1541_media_flush, cbm1541_media_pending,         // T180 D4: the drive's write-back
-    &cbm1541_mount_slots,                               // T180 D2, D5: Drive A
+    &c64scpu_mount_slots,                               // T180 D2, D5: Drive A; T310 D5: the Cartridge
     &hk_cbm,                               // T181: the default hotkey map (hk_defaults.h)
     0, false, 0,                                     // alt_video, no_tone, rom_key
     "SuperCPU speed",                          // T212 D13: machine_info

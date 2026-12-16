@@ -393,6 +393,10 @@
 1|c64scpu_irq|7200|sh cores/c64scpu/sim/run_irq.sh
 # T208 S1-S3 (Metal Dust): synthetic SuperCPU ROMs of our own (tools/gen_c64scpu_mdust.py) drive the game's write stream (mirror queue vs the VIC's copy, n_wlost), the HUD IRQ's I/O write spacing (cold and warm code, against a port of the VICE accounting) the crack menu's raster IRQ at 20 and 1 MHz (once per frame), the stars' raster IRQ chain against the VICE accounting on badlines (BA hold of I/O writes, chain runs every frame), and the code cache's next-line prefetch (S5: the HUD stage stays at writes + 1 with its code evicted every frame; self-modifying code that stores into the line being prefetched).
 1|c64scpu_mdust|3600|sh cores/c64scpu/sim/run_mdust.sh
+# T310 D6 (T182 S12, spec T310 S3, S4, S5): a cartridge behind the 65816: our own generated .crt images (tools/gen_c64scpu_crt.py) started by the application's c64cart library (tools/c64_cart_sim.cc runs coreapp/cores/c64_cart.cc: CART_TYPE, ROM_SEL, descriptor, image at DDR2 0x01000000) into the machine with cart_slot_c64u and cart_fill_c64u; a synthetic SuperCPU ROM leaves its boot map and jumps through $FFFC as ROM 1.40 does (its KERNAL page tests CBM80): Normal 16K (ROML code, ROMH data) at 20 and 1 MHz, Magic Desk 128 banks ($DE00 switches the bank the next ROML read shows, bit 7 off) at 20 and 1 MHz; an EasyFlash of 64 banks (Ultimax at reset, a $DF00 trampoline switches the banks, $DE02 to 16K and off) at 20 and 1 MHz
+1|c64scpu_crt|3600|sh cores/c64scpu/sim/run_crt.sh
+# T308: the SuperCPU core's SID block (tb_sid.v, Verilator): c64scpu_regs SID_CFG -> two flip-flops -> c64scpu_redip_sid; dual, auto mono, filter curve, pan
+1|c64scpu_sid|600|sh cores/c64scpu/sim/run_sid.sh
 # T194 S1/S2 (the C128's 40 columns through the pixel layer, cores/c128/mono/host/pix_layer.v format 3): the VIC capture with 13-word rows and three slots; the picture
 # at Integer / Fit / Fill in 1080p and 720p, 50 and 60 Hz. T140 section 18: c128_act.v (which chip is being used) and its registers.
 1|c128_vicpic|1800|sh cores/c128/sim/run_vicpic.sh
