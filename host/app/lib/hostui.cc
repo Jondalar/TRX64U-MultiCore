@@ -1826,48 +1826,31 @@ static void update_browse(void)
 // "WiFi Enabled"). The WiFi page of F8 (build_wm) holds Use DHCP and the four static addresses as rows you change, and Select AP from list, Enter AP
 // manually, Connect to last AP, Disconnect and Forget APs as keys (its footer). The module is only asked by the 3 s status refresh and by the modal
 // lists, and never while a view is built; connect, disconnect and forget run on a task of their own (wifinet.cc).
-static lv_obj_t *n_wst, *n_wnet, *n_wip, *n_wmac, *n_note, *n_snm[NS_N], *n_sval[NS_N];
-static lv_obj_t *n_smk[NS_N][4];
+static lv_obj_t *n_wst, *n_wnet, *n_wip, *n_wmac, *n_note;
+static TrxBoxRow wm_row[NS_N];                              // the WiFi page's rows: name, value, selection
 static lv_obj_t *wm_root, *wm_a, *wm_b, *wm_c, *wm_note;   // the WiFi page of the settings (F8): its root, the three state lines, its note
 
 static void build_net(void)
 {
     lv_obj_t *p = bview(V_NET);
-    int pitch = COMPACT ? 19 : 22, ph = 4 * pitch + (COMPACT ? 12 : 14), y0 = COMPACT ? 62 : 74;
-    int vx = COMPACT ? 126 : 160, vw = CW - vx - 12;
+    int y0 = COMPACT ? 62 : 74, ph = trx_kvp_h(4);
     BSTEP {
         txt(p, CX0, COMPACT ? 8 : 14, page_title("net"), F_TITLE, C_INK);
         sub1(p, "The host app's own stack (lwIP). Lets a PC copy .cor bundles onto SD, USB and the flash disk.", "A PC can copy .cor bundles onto SD, USB and flash.");
-        lv_obj_t *pn = box(p, CX0, y0, CW, ph, C_PANEL, 1);
-        int y = COMPACT ? 6 : 7;
-        txt(pn, 12, y, item_title("net", "ethernet"), F_SMALL, C_MUTED);
-        n_eth = fit1(txt(pn, vx, y, "", F_SMALL, C_OK, vw), vw);
-        y += pitch;
-        txt(pn, 12, y, item_title("net", "ftp"), F_SMALL, C_MUTED);
-        n_ftp = fit1(txt(pn, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pn, 12, y, item_title("net", "media"), F_SMALL, C_MUTED);
-        n_media = fit1(txt(pn, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pn, 12, y, "REST", F_SMALL, C_MUTED);
-        n_rest = fit1(txt(pn, vx, y, "", F_SMALL, C_INK, vw), vw);
+        const char *lab[4] = { item_title("net", "ethernet"), item_title("net", "ftp"), item_title("net", "media"), "REST" };
+        const uint32_t tn[4] = { C_OK, 0, 0, 0 };
+        lv_obj_t *v[4];
+        trx_kvp(p, CX0, y0, CW, 4, lab, tn, v);
+        n_eth = v[0]; n_ftp = v[1]; n_media = v[2]; n_rest = v[3];
     }
     BSTEP {
         int y1 = y0 + ph + (COMPACT ? 6 : 8);
-        lv_obj_t *pw = box(p, CX0, y1, CW, ph, C_PANEL, 1);
-        int y = COMPACT ? 6 : 7;
-        txt(pw, 12, y, item_title("net", "wifi_state"), F_SMALL, C_MUTED);
-        n_wst = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pw, 12, y, item_title("net", "wifi_net"), F_SMALL, C_MUTED);
-        n_wnet = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pw, 12, y, item_title("net", "wifi_addr"), F_SMALL, C_MUTED);
-        n_wip = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pw, 12, y, item_title("net", "wifi_mac"), F_SMALL, C_MUTED);
-        n_wmac = fit1(txt(pw, vx, y, "", F_SMALL, C_MUTED, vw), vw);
-        n_note = fit1(txt(p, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
+        const char *lab[4] = { item_title("net", "wifi_state"), item_title("net", "wifi_net"), item_title("net", "wifi_addr"), item_title("net", "wifi_mac") };
+        const uint32_t tn[4] = { 0, 0, 0, C_MUTED };
+        lv_obj_t *v[4];
+        trx_kvp(p, CX0, y1, CW, 4, lab, tn, v);
+        n_wst = v[0]; n_wnet = v[1]; n_wip = v[2]; n_wmac = v[3];
+        n_note = trx_lbl_fit(txt(p, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
     }
 }
 
@@ -1899,9 +1882,8 @@ static void update_net(void)
 // ---- T139 D4: the settings page (F8) ---------------------------------------------------------------------------------------
 // The boot behaviour (Auto, Last, Menu; T290 D8) and the picture, in one place. Every change is written to boot.cfg at once.
 #define SET_SLOTS HC_SET_SLOTS
-static lv_obj_t *s_box[SET_SLOTS], *s_name[SET_SLOTS], *s_val[SET_SLOTS], *s_help, *s_note;
-static int s_help_top, s_pitch, s_help_y = -1;             // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
-static lv_obj_t *s_mk[SET_SLOTS][4];
+static TrxBoxRow s_row[SET_SLOTS];
+static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static void fill_snapshot(WebSnapshot *w);
 
 // ---- T148 D7: the page "Cores and ROMs" in the settings (coremaint.cc does the reading and the removing) -----------------------
@@ -2089,8 +2071,7 @@ static void cm_update(void)
 // access point list, the manual entry, the last access point, disconnect and forget are its keys (foot_wm). Every change is written to the WiFi store.
 static void build_wm(lv_obj_t *p)
 {
-    int pitch = COMPACT ? 19 : 22, ph = 3 * pitch + (COMPACT ? 12 : 14), y0 = COMPACT ? 62 : 74;
-    int vx = COMPACT ? 126 : 160, vw = CW - vx - 12;
+    int y0 = COMPACT ? 62 : 74, ph = trx_kvp_h(3);
     int sh = COMPACT ? 24 : 26, sp = sh + 3, y2 = y0 + ph + (COMPACT ? 6 : 8);
     int nw = 200, sx = 14 + nw + 10;
     BSTEP {
@@ -2098,27 +2079,18 @@ static void build_wm(lv_obj_t *p)
         set_hidden(wm_root, true);
         txt(wm_root, CX0, COMPACT ? 8 : 14, page_title("settings/wifi"), F_TITLE, C_INK);
         sub1(wm_root, "Set here, saved at once. The cores show the WiFi and switch it on and off.", "Set here. The cores show it and switch it on and off.");
-        lv_obj_t *pw = box(wm_root, CX0, y0, CW, ph, C_PANEL, 1);
-        int y = COMPACT ? 6 : 7;
-        txt(pw, 12, y, item_title("settings/wifi", "state"), F_SMALL, C_MUTED);
-        wm_a = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pw, 12, y, item_title("settings/wifi", "net"), F_SMALL, C_MUTED);
-        wm_b = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
-        y += pitch;
-        txt(pw, 12, y, item_title("settings/wifi", "addr"), F_SMALL, C_MUTED);
-        wm_c = fit1(txt(pw, vx, y, "", F_SMALL, C_INK, vw), vw);
+        const char *lab[3] = { item_title("settings/wifi", "state"), item_title("settings/wifi", "net"), item_title("settings/wifi", "addr") };
+        lv_obj_t *v[3];
+        trx_kvp(wm_root, CX0, y0, CW, 3, lab, 0, v);
+        wm_a = v[0]; wm_b = v[1]; wm_c = v[2];
     }
     for (int i = 0; i < NS_N; i++) {
         BSTEP {
-            lv_obj_t *b = box(wm_root, CX0, y2 + i * sp, CW, sh, C_PANEL, 1, C_LINE);
-            n_snm[i] = fit1(txt(b, 14, COMPACT ? 2 : 3, hc_wifi_net_set_name(i), F_TEXT, C_INK, nw), nw);
-            n_sval[i] = fit1(txt(b, sx, COMPACT ? 2 : 3, "", F_TEXT, C_INK, CW - sx - 16), CW - sx - 16);
-            marks_build(n_smk[i], b, 0, 0, CW, sh);
+            trx_brow(wm_root, CX0, y2 + i * sp, CW, sh, COMPACT ? 2 : 3, nw, sx, CW - sx - 16, hc_wifi_net_set_name(i), false, &wm_row[i]);
         }
     }
     BSTEP {
-        wm_note = fit1(txt(wm_root, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
+        wm_note = trx_lbl_fit(txt(wm_root, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
     }
 }
 
@@ -2134,9 +2106,9 @@ static void wm_update(void)
     put_cell(wm_b, t.b);
     put_cell(wm_c, t.c);
     for (int i = 0; i < NS_N; i++) {
-        put_cell(n_sval[i], t.val[i]);
-        set_col(n_snm[i], t.name_dim[i] ? C_MUTED : C_INK);
-        marks_show(n_smk[i], i == nv.nsel);
+        put_cell(wm_row[i].val, t.val[i]);
+        set_col(wm_row[i].name, t.name_dim[i] ? C_MUTED : C_INK);
+        trx_brow_select(&wm_row[i], i == nv.nsel);
     }
     put_cell(wm_note, t.note);
     set_foot(foot_label, foot_wm);
@@ -2236,16 +2208,11 @@ static void build_settings(void)
     int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
-            s_box[i] = box(p, CX0, y0 + i * pitch, CW, sh, C_PANEL, 1, C_LINE);
-            marks_build(s_mk[i], s_box[i], 0, 0, CW, sh);           // first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
-            s_name[i] = fit1(txt(s_box[i], 14, ty, "", F_TEXT, C_INK, nw), nw);
-            s_val[i] = fit1(txt(s_box[i], vx, ty, "", F_TEXT, C_INK, CW - vx - 20), CW - vx - 20);
+            trx_brow(p, CX0, y0 + i * pitch, CW, sh, ty, nw, vx, CW - vx - 20, "", true, &s_row[i]);   // the strips first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
         }
     }
     BSTEP {
-        s_help_top = y0 + 4; s_pitch = pitch; s_help_y = y0 + SET_SLOTS * pitch + 4;
-        s_help = txt(p, CX0, s_help_y, "", F_SMALL, C_MUTED, CW);
-        s_note = fit1(txt(p, CX0, s_help_y, "", F_SMALL, C_MUTED, CW), CW);      // S9: the note is shown in the info area, in place of the info text
+        trx_help(p, CX0, CW, y0 + 4, pitch, y0 + SET_SLOTS * pitch + 4, &s_help);      // S9: the note is shown in the info area, in place of the info text
     }
     build_cm(p);
     build_wm(p);
@@ -2268,7 +2235,7 @@ static void update_settings(void)
     hc_nav_clamp_ssel(n);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
-        set_hidden(s_box[i], i >= n);
+        set_hidden(s_row[i].box, i >= n);
         if (i >= n) {
             continue;
         }
@@ -2279,18 +2246,14 @@ static void update_settings(void)
         if (i == nv.ssel) {
             help = row_help;
         }
-        set_txt(s_name[i], name);
-        set_txt(s_val[i], v);
-        marks_show(s_mk[i], i == nv.ssel);
+        set_txt(s_row[i].name, name);
+        set_txt(s_row[i].val, v);
+        trx_brow_select(&s_row[i], i == nv.ssel);
     }
-    if (s_help_top + n * s_pitch != s_help_y) {
-        s_help_y = s_help_top + n * s_pitch;
-        lv_obj_set_y(s_help, s_help_y);
-        lv_obj_set_y(s_note, s_help_y);
-    }
-    set_txt(s_help, nv.note[0] ? "" : help);
-    set_txt(s_note, nv.note);
-    set_col(s_note, note_color());
+    trx_help_place(&s_help, n);
+    set_txt(s_help.help, nv.note[0] ? "" : help);
+    set_txt(s_help.note, nv.note);
+    set_col(s_help.note, note_color());
 }
 
 // The menu canvas (SW x SH, laid out for 540 lines) in the mode that is up: a whole factor only, max(1, active height / 540), centred in the
@@ -3373,7 +3336,7 @@ static lv_obj_t *co_title_of(lv_obj_t *p)
 static lv_obj_t *co_status(void)
 {
     if (nv.view == V_SET) {
-        return nv.cm_mode != CMM_OFF ? cm_note : s_note;
+        return nv.cm_mode != CMM_OFF ? cm_note : s_help.note;
     }
     return nv.view == V_MENU ? m_note : nv.view == V_EDIT ? e_note : nv.view == V_BROWSE ? b_note : 0;
 }
@@ -3441,9 +3404,9 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
         *sel = n ? 0 : -1;
     } else if (nv.view == V_SET) {
         for (int i = 0; i < SET_SLOTS && n < max; i++) {
-            if (co_rect(s_box[i], &r[n])) {
-                name[n] = s_name[i] ? lv_label_get_text(s_name[i]) : "";
-                if (s_mk[i][0] && co_vis(s_mk[i][0])) {
+            if (co_rect(s_row[i].box, &r[n])) {
+                name[n] = s_row[i].name ? lv_label_get_text(s_row[i].name) : "";
+                if (s_row[i].mk[0] && co_vis(s_row[i].mk[0])) {
                     *sel = n;
                 }
                 n++;
@@ -3595,7 +3558,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             char id[48];
             snprintf(id, sizeof(id), "settings.%s", hc_set_id(kinds[i]));
             if (!strcmp(id, name)) {
-                return co_rect(s_box[i], out);
+                return co_rect(s_row[i].box, out);
             }
         }
     }
@@ -3896,11 +3859,10 @@ static void areas_forget(void)
     b_left = b_right = c_pat = 0;
     memset(b_mark, 0, sizeof(b_mark));
     memset(b_hl, 0, sizeof(b_hl));
-    memset(s_box, 0, sizeof(s_box));
-    memset(s_mk, 0, sizeof(s_mk));
+    memset(s_row, 0, sizeof(s_row));
     cm_root = wm_root = pm_root = 0;
     memset(pm_box, 0, sizeof(pm_box));
-    memset(n_smk, 0, sizeof(n_smk));
+    memset(wm_row, 0, sizeof(wm_row));
     // every other child of a lazy area: the canvas change deleted the objects, a pointer left behind would be written to
     e_def = e_menu = e_note = e_pos = 0;
     b_path = b_pos = b_empty = b_note = b_sub = 0;
@@ -3910,12 +3872,8 @@ static void areas_forget(void)
     memset(r_key, 0, sizeof(r_key));
     memset(r_val, 0, sizeof(r_val));
     n_eth = n_ftp = n_media = n_rest = n_wst = n_wnet = n_wip = n_wmac = n_note = 0;
-    memset(n_snm, 0, sizeof(n_snm));
-    memset(n_sval, 0, sizeof(n_sval));
     wm_a = wm_b = wm_c = wm_note = 0;
-    memset(s_name, 0, sizeof(s_name));
-    memset(s_val, 0, sizeof(s_val));
-    s_help = s_note = 0;
+    memset(&s_help, 0, sizeof(s_help));
     cm_head = cm_note = cm_pos = 0;
     memset(cm_row, 0, sizeof(cm_row));
     memset(cm_cell, 0, sizeof(cm_cell));
@@ -6328,7 +6286,7 @@ bool hostui_test_note2(char *text, int tn)
 }
 bool hostui_test_note_rect(int *x1, int *y1, int *x2, int *y2, char *text, int tn)
 {
-    lv_obj_t *o = nv.view == V_MENU ? m_note : nv.view == V_BROWSE ? b_note : nv.view == V_EDIT ? e_note : nv.view == V_SET ? (nv.pm_mode ? pm_note : s_note) : NULL;
+    lv_obj_t *o = nv.view == V_MENU ? m_note : nv.view == V_BROWSE ? b_note : nv.view == V_EDIT ? e_note : nv.view == V_SET ? (nv.pm_mode ? pm_note : s_help.note) : NULL;
     if (!o) {
         return false;
     }
@@ -6638,8 +6596,8 @@ int hostui_test_settings(char *out, int max)
 {
     int n = snprintf(out, max, "sel=%d|", nv.ssel);
     for (int i = 0; i < SET_SLOTS; i++) {
-        if (!lv_obj_has_flag(s_box[i], LV_OBJ_FLAG_HIDDEN)) {
-            n += snprintf(out + n, max - n, "%s=%s|", lv_label_get_text(s_name[i]), lv_label_get_text(s_val[i]));
+        if (!lv_obj_has_flag(s_row[i].box, LV_OBJ_FLAG_HIDDEN)) {
+            n += snprintf(out + n, max - n, "%s=%s|", lv_label_get_text(s_row[i].name), lv_label_get_text(s_row[i].val));
         }
     }
     return n;
@@ -6684,7 +6642,7 @@ const char *hostui_test_wl_sub(void) { return hc_wifi_last_sub(); }
 bool hostui_test_wf_op_run(void) { return hc_wifi_op_run(); }
 const char *hostui_test_net_text(int which)
 {
-    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 99 ? n_note : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : n_sval[which - 5];
+    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 99 ? n_note : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : wm_row[which - 5].val;
     return lv_label_get_text(l);
 }
 const char *hostui_test_net_label(int i) { return i < NS_N ? hc_wifi_net_set_name(i) : 0; }
@@ -6894,7 +6852,7 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
 // S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
 bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
 {
-    lv_obj_t *o = which == -1 ? s_help : which == -2 ? s_note : which == -3 ? (s_box[0] ? lv_obj_get_parent(s_box[0]) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_box[which] : NULL;
+    lv_obj_t *o = which == -1 ? s_help.help : which == -2 ? s_help.note : which == -3 ? (s_row[0].box ? lv_obj_get_parent(s_row[0].box) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_row[which].box : NULL;
     if (!o) {
         return false;
     }
@@ -6918,20 +6876,20 @@ bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, boo
     if (i < 0 || i >= SET_SLOTS || !hostui_test_set_geo(i, &x1, &y1, &x2, &y2)) {
         return false;
     }
-    lv_obj_t *l = which ? s_val[i] : s_name[i];
+    lv_obj_t *l = which ? s_row[i].val : s_row[i].name;
     lv_obj_update_layout(l);
     lv_area_t a;
     lv_obj_get_coords(l, &a);
     lab[0] = a.x1; lab[1] = a.y1; lab[2] = a.x2; lab[3] = a.y2;
     bx[0] = x1; bx[1] = y1; bx[2] = x2; bx[3] = y2;
-    *bw = lv_obj_get_style_border_width(s_box[i], LV_PART_MAIN);
+    *bw = lv_obj_get_style_border_width(s_row[i].box, LV_PART_MAIN);
     *over_marks = true;
     for (int m = 0; m < 4; m++) {
-        *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_mk[i][m]);
+        *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_row[i].mk[m]);
     }
     return true;
 }
-const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help) : which == -2 ? lv_label_get_text(s_note) : ""; }
+const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help.help) : which == -2 ? lv_label_get_text(s_help.note) : ""; }
 void hostui_test_pump(void) { web_pump(); picture_tick(); apply_updates(); lv_refr_now(NULL); }
 // The browser's rows as the person reads them: "name|size" per visible row.
 int hostui_test_browse_rows(char *out, int max)

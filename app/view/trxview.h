@@ -218,6 +218,32 @@ int trx_setting_row_h(void);                  // the height without the 1 px gap
 // A label at the left, a value at the right (the MACHINE panel of the C64 screen). Returns the y of the next one.
 int trx_kv_row(lv_obj_t *par, int x, int y, int w, const char *label, const char *value, TrxTone tone);
 
+// ---- the host's look of the key/value panel and of the value-box row (T239.6 D19: the F7 network page, the F8 settings and WiFi pages) ----------
+// A variant of trx_kv_row / trx_setting_row, not a replacement: the core applications keep theirs. Labels that change while the view stays are as wide as
+// their text (at most their room), the way the host has always drawn them: trx_lbl_fit() sets the room (kept in the label's user data), trx_lbl_set()
+// writes a text and narrows the label to it, trx_lbl_col() a colour (only when it differs).
+lv_obj_t *trx_lbl_fit(lv_obj_t *l, int maxw);
+void trx_lbl_set(lv_obj_t *l, const char *s);
+void trx_lbl_col(lv_obj_t *l, uint32_t col);
+void trx_lbl_hide(lv_obj_t *o, bool hidden);
+
+// The key/value panel: a bordered surface, one small muted label at the left and one value label at the column vx of each of `n` lines. The geometry
+// (pitch, first line, label column) is the host's and follows trx_compact(). `vals` gets the n value labels (room set; colours as `tones`: 0 ink, else the colour);
+// the labels' texts are written by trx_lbl_set(). Returns the panel; trx_kvp_h() is its height.
+lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *labels, const uint32_t *tones, lv_obj_t **vals);
+int trx_kvp_h(int n);
+
+// The value-box row: a bordered box with its name at nx and its value at vx (both one line), and the selection strips (a frame and a bar at the left; hidden).
+// `marks_first`: the strips are drawn under the labels (the settings list: a descender of the last row is not hidden by the frame), otherwise over them.
+struct TrxBoxRow { lv_obj_t *box, *name, *val, *mk[4]; };
+void trx_brow(lv_obj_t *par, int x, int y, int w, int h, int ty, int nw, int vx, int vw, const char *name, bool marks_first, TrxBoxRow *r);
+void trx_brow_select(TrxBoxRow *r, bool on);
+
+// The help area under a list: an info text and the note (which takes its place), two one-line labels at the same y under the `n` rows that are shown.
+struct TrxHelp { lv_obj_t *help, *note; int top, pitch, y; };
+void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxHelp *h);
+void trx_help_place(TrxHelp *h, int nrows);
+
 // ui_button.xml: secondary (outlined), primary (violet), warn (amber outline); `disabled` is the greyed one. Focusable like a row.
 enum TrxBtnStyle { TB_SECONDARY = 0, TB_PRIMARY, TB_WARN };
 int trx_btn_w(const char *label, char key = 0);
