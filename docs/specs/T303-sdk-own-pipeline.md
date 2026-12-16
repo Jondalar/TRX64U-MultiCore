@@ -30,8 +30,8 @@ from the general release."
 | S1 | P1 | A push to `main` whose `app/sdkpkg/SDK_VERSION` has no release yet publishes `sdk-<version>` once (D2, D3); the next push to `main` with the same version publishes nothing | the `main` run's summary; the release list of the builds repository |
 | S2 | P1 | A push to `integration` or a feature branch that changes the SDK builds and tests it in the SDK lane (D6) and publishes no SDK release | the run's summary; no new `sdk-*` release |
 | S3 | P1 | Our core lanes and the host lane build against the release named in `sdk.pin` (D4, D5: fetched, its SHA-256 and VERSION checked as in the example), not against the SDK lane's build; a change that does not touch the SDK runs no SDK lane | the run of a host-only change: no SDK job; a core lane's log names the pinned release |
-| S4 | P2 | The `main` run that publishes `sdk-<version>` opens a pull request into `integration` whose only change is `sdk.pin`, written by `tools/sdk_pin.py`; its run builds our cores against the new release | that pull request and its run |
-| S5 | P2 | The same run opens the pull request in `trx64-mc/core-example` with its `sdk.pin` and the sync from the same commit (D7); the example's pipeline runs on it | that pull request and its run |
+| S4 | P2 | The `main` run that publishes `sdk-<version>` commits `sdk.pin` onto `integration` (D10: one commit, only that file, written by `tools/sdk_pin.py`, no pull request) and starts the pipeline there; its run builds our cores against the new release; a commit that landed meanwhile is kept (retry); a pin that is current makes no commit | the commit on integration and its run |
+| S5 | P2 | The same run commits the sync from the same commit and the example's `sdk.pin` onto the `main` of `trx64-mc/core-example` (D10, D9: App token, one commit); the example's pipeline starts on that push | that commit and its run |
 
 ## §3 Decisions
 
@@ -93,13 +93,16 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
   a change of it starts no core lane (`lanes_of` ignores it); `sdk.pin` is `app:host app:core` (the pin's pull request builds our cores and the host app).
 - `tools/sdk_pin.py`, `sdk.pin` (new): the pin tool of the example without the trial override, plus `--stage DIR` (tarball and `archives.sha256`). `sdk.pin` names
   `sdk-0.6.3-e304aa5b`, the newest release of the builds repository (12-14 18:41, commit e304aa5b = integration's merge of PR #361, an ancestor of origin/integration). No
-  `sdk-0.6.3` exists yet: the first push to main publishes it and the first pin pull request moves the pin there.
+  `sdk-0.6.3` exists yet: the first push to main publishes it and the first pin push moves the pin there.
 - `.github/workflows/matrix.yml`: job `sdk-pin` (fetch, check, stage, artifact `sdk-pinned`; runs when the host lane or a core lane runs); host and core lanes `needs` it and
   download `sdk-pinned` as `handoff/sdk`, and accept a skipped SDK lane; a core lane also takes the artifact `sdk` as `handoff/sdk-run` when the SDK lane ran (for the link
-  map of `ci/lane.sh core compare`; without it that comparison is skipped and says so). `sdk-release`: main only, only when `dispatch.outputs.sdk_release`. New job `sdk-pin-prs`.
+  map of `ci/lane.sh core compare`; without it that comparison is skipped and says so). `sdk-release`: main only, only when `dispatch.outputs.sdk_release`. New job `sdk-pin-push` (first built as `sdk-pin-prs`, pull requests; D10 replaced it).
   The package job still takes the SDK lane's `sdk` and `shared-app` (the package ships this run's SDK).
-- `ci/sdk_pin_prs.py` (new): the two pull requests (the one into this repository is followed by a `workflow_dispatch` of the pipeline on its branch). Example: App token (D9), branch `sync/<release>`, one commit of `sync_from_multicore.py <sha> --multicore` and the example's
-  `sdk_pin.py <release>`, pull request into its `main`. This repository: branch `sdk-pin/<release>` from integration, `tools/sdk_pin.py <release>`, refused if more than `sdk.pin` moved.
+- `ci/sdk_pin_push.py` (new as `ci/sdk_pin_prs.py` with pull requests; D10 renamed and rewrote it): the two commits, no pull request. This repository: clone of `integration`, `tools/sdk_pin.py <release>`, refused if more
+  than `sdk.pin` moved, one commit of `sdk.pin` alone ("sdk.pin: <release> (T303 D10)", author and committer `github-actions[bot]`), push to `refs/heads/integration` with the run's `GITHUB_TOKEN`, then a
+  `workflow_dispatch` of the pipeline on `integration` (a push of that token starts no run). Example: App token (D9, contents write only), clone of `main`, one commit of `sync_from_multicore.py <sha> --multicore` and the
+  example's `sdk_pin.py <release>`, push to `refs/heads/main` (the App's push starts the example's workflows). A push rejected as non-fast-forward is redone on the new head (fetch, reset, change, push), at most 3 times; any other refusal is red.
+  The actors need a ruleset bypass: `github-actions[bot]` on `integration`, the App `trx64-mc-publisher` on the example's `main` (set on GitHub by the maintainer).
 - `tools/check_workflows.py`: `sdk-release` main only (selftest updated). `ci/lint.sh`: the two test lines below. `ci/lane.sh`, `ci/lib.sh`, `ci/dispatch.py`: comments.
 
 ### 5.3 Evidence
@@ -107,24 +110,27 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
 | S | Proof | Result |
 |---|---|---|
 | S1 | `ci/test_sdk_pipeline.py` Publish, Lanes.test_main_publishes; `ci/test_publish_sdk.py` test_publish_once | decision and publish pass; main run 49438640502 (0.3.3, 2026-12-15): job "SDK release (T303)" success, release `sdk-0.6.3` in `Jondalar/trx64mc-builds` (01:34Z). A second push to main with the same version: unit only |
-| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; integration run 49432689438 (0.3.3): the SDK lane ran, "SDK release (T303)" and "SDK pin pull requests (T303)" skipped |
+| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; integration run 49432689438 (0.3.3): the SDK lane ran, "SDK release (T303)" and "SDK pin pull requests (T303)" (now "SDK pin push") skipped |
 | S3 | `Pin` tests (fetch with SHA-256 and VERSION check, staged `archives.sha256` in `sha256sum ./*.a` form), `test_matrix_wiring`, `test_sdk_lane_by_inputs` (host-only: no SDK lane); the real `sdk.pin` was written and `--stage` run against `sdk-0.6.3-e304aa5b` | unit pass; integration run 49432689438: job "SDK pin" (152163133115) fetched and staged `SDK 0.6.3 (sdk-0.6.3-e304aa5b, commit e304aa5b)` as the artifact `sdk-pinned`, which the core lanes download (c128 job 152175958374: `sdk-pinned`, sha256 de37bdc6...) |
-| S4 | `Prs.test_self_pull_request_changes_only_the_pin` (local repositories) | the flow passes; main run 49438640502: branch `sdk-pin/sdk-0.6.3` pushed, its pipeline started by dispatch (run 49439477940), no pull request (the setting is off, the job's warning path); opened by hand as #367. **Open** until the setting is on (5.4) |
-| S5 | `Prs.test_example_pull_request_syncs_and_pins`, `test_app_token_request`, `test_jwt` (signature verified by openssl) | the flow passes; main run 49438640502: `trx64-mc/core-example` PR #5 "Sync from TRX64U-MultiCore 4bcf94c0, sdk.pin sdk-0.6.3" by `app/trx64-mc-publisher`, its checks green |
+| S4 | D10: `Prs.test_self_commit_changes_only_the_pin`, `test_self_retries_when_integration_moved`, `test_current_pin_makes_no_commit`, `test_rejected_push_that_is_not_a_race_is_red` (local bare repositories) | unit pass (5.5). pending: pipeline - the first release run after the ruleset bypass is set. (Before D10, main run 49438640502: branch `sdk-pin/sdk-0.6.3` pushed, no pull request because the setting was off; opened by hand as #367) |
+| S5 | D10: `Prs.test_example_commit_syncs_and_pins`, `test_app_token_request`, `test_jwt` (signature verified by openssl) | unit pass (5.5). pending: pipeline - the first release run after the App's bypass on the example's `main`. (Before D10, main run 49438640502: `trx64-mc/core-example` PR #5 by `app/trx64-mc-publisher`, checks green) |
 
 Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T303 D2, D3)" python3 -W ignore ci/test_publish_sdk.py` and
-`check "SDK pipeline: publish decision, lanes, pin, pin pull requests (T303)" python3 -W ignore ci/test_sdk_pipeline.py`.
+`check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py`.
 
 ### 5.4 Open points
 
-- The pull request into integration: it needs the repository setting "Allow GitHub Actions to create and approve pull requests". The coordinator's API call
-  to turn it on was refused by the session's auto mode on 2026-12-14 and Alex was asked to tick it; it was off when this was written (`gh api
-  repos/Jondalar/TRX64U-MultiCore/actions/permissions/workflow`: `can_approve_pull_request_reviews: false`). While it is off, `ci/sdk_pin_prs.py` pushes the branch
-  `sdk-pin/<release>`, starts its pipeline by `workflow_dispatch` and prints a warning with the compare link; the job stays green and a person opens the pull
-  request (`test_self_without_the_pr_setting_warns_and_still_runs`).
+- D10 (no pull requests): the pushes need a ruleset bypass on GitHub - `github-actions[bot]` (the run's `GITHUB_TOKEN`) for `integration`, the App `trx64-mc-publisher` for the
+  `main` of `trx64-mc/core-example`. Without it the push is refused and the job is red (the release stays); the repository setting "Allow GitHub Actions to create and approve pull requests" is no longer used.
 - The installation of the App `trx64-mc-publisher` on `trx64-mc/core-example` was done on 2026-12-14 (D9), so S5 needs no further step.
 - A core lane compares its copy of a shared library with the shared app's link map only when the SDK lane ran in that run (see 5.2).
-- `sdk-pin-prs` has no "first red job ends the run" step: a failed pull request does not cancel the package or the pre-release.
+- `sdk-pin-push` has no "first red job ends the run" step: a failed push does not cancel the package or the pre-release.
 - **First push (bundle `rel-033`, 2026-12-14): `startup_failure`.** A called workflow's job gets no more than its caller grants, and `pipeline.yml`'s job `matrix`
-  granted `contents: read`, `actions: write`, while `sdk-pin-prs` asks for `contents: write` and `pull-requests: write`. The caller now grants those three;
+  granted `contents: read`, `actions: write`, while `sdk-pin-prs` asked for `contents: write` and `pull-requests: write`. The caller granted those three; since D10 it grants `contents: write` and `actions: write` (no pull requests);
   every job of the matrix names its own permissions (`green` had none and now reads only), so no other job gets more than before.
+
+### 5.5 D10 (2026-12-16, n034-sdkpin)
+
+`ci/sdk_pin_prs.py` became `ci/sdk_pin_push.py`; job `sdk-pin-prs` became `sdk-pin-push` (permissions `contents: write`, `actions: write`; `pipeline.yml`'s `matrix` job no longer grants `pull-requests`).
+Evidence, `python3 ci/test_sdk_pipeline.py` (16 tests OK): "PASS T303 S4: the run commits sdk.pin and nothing else onto integration (github-actions[bot], no pull request) and starts the pipeline there", "PASS T303 S4: a commit that landed on integration meanwhile is kept; the pin is redone on top of it and pushed", "PASS T303 S4: a pin that already names the release makes no commit and starts no run", "PASS T303 S4: a refused push is an error of the job (red), not a retry", "PASS T303 S5: the example's main gets one commit: its sync from this commit and its sdk.pin, no pull request".
+The ruleset bypass is not set by this change (pending: maintainer on GitHub).

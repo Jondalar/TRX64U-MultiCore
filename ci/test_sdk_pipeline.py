@@ -5,8 +5,8 @@ S1/S2 the publish decision (ci/sdk_release.py): a push to main whose SDK version
 S2/S3 the lane rule (ci/dispatch.py): the SDK lane runs when the plan's apps.sdk is set (the SDK's inputs changed) or the host lane runs (T239.6 D20: the host app links
       this run's SDK package; its tests then only when its inputs changed: sdk_tests), not for a core-only change.
 S3    tools/sdk_pin.py: the pin file, the fetch with its SHA-256 and VERSION checks, the staged archives list.
-S4/S5 ci/sdk_pin_prs.py: the credential of each target, a target without one is skipped with a warning, and the branch it makes (the pin file the only change of the
-      pull request into integration) on local repositories.
+S4/S5 ci/sdk_pin_push.py (D10): the credential of each target, a target without one is skipped with a warning, and the commit it pushes (the pin file the only change on
+      integration; the sync and the pin on the example's main) on local repositories.
 
   python3 -I ci/test_sdk_pipeline.py
 """
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import dispatch as D  # noqa: E402
-import sdk_pin_prs as PR  # noqa: E402
+import sdk_pin_push as PR  # noqa: E402
 import sdk_release as SR  # noqa: E402
 import sdk_pin as SP  # noqa: E402
 
@@ -122,7 +122,7 @@ class Lanes(unittest.TestCase):
         self.assertNotIn("sdk-pinned", [s.get("with", {}).get("name") for s in jobs["package"]["steps"] if "download-artifact" in s.get("uses", "")])
         self.assertIn("refs/heads/main", jobs["sdk-release"]["if"])
         self.assertNotIn("refs/heads/integration", jobs["sdk-release"]["if"])
-        self.assertEqual(jobs["sdk-pin-prs"]["needs"], ["dispatch", "sdk-release"])
+        self.assertEqual(jobs["sdk-pin-push"]["needs"], ["dispatch", "sdk-release"])
 
 
 def make_sdk(version="0.6.4", archives=("libtrxbase.a", "liblvgl.a")):
@@ -200,6 +200,10 @@ def local_repo(files, branch):
     return bare
 
 
+def rev_count(bare, branch):
+    return int(subprocess.run(["git", "rev-list", "--count", branch], cwd=bare, capture_output=True, text=True, check=True).stdout)
+
+
 STUB = 'import sys\nopen("sdk.pin", "w").write("pinned " + sys.argv[1] + "\\n")\n'
 SHA = "c" * 40
 
@@ -219,8 +223,6 @@ class Prs(unittest.TestCase):
         self.assertIsNone(tok)
         self.assertIn("Not Found", why)
         self.assertIsNone(PR.credential("example", {"GITHUB_TOKEN": "g"})[0])
-        self.assertEqual(PR.branch_of("self", "sdk-0.6.4"), "sdk-pin/sdk-0.6.4")
-        self.assertEqual(PR.branch_of("example", "sdk-0.6.4"), "sync/sdk-0.6.4")
 
     def test_app_token_request(self):
         calls = []
@@ -232,7 +234,7 @@ class Prs(unittest.TestCase):
             self.assertEqual(PR.app_token("1", "pem", "trx64-mc/core-example", api="https://x"), "inst")
         self.assertEqual(calls[0][:2], ("GET", "https://x/repos/trx64-mc/core-example/installation"))
         self.assertEqual(calls[1], ("POST", "https://x/app/installations/9/access_tokens",
-                                    {"repositories": ["core-example"], "permissions": {"contents": "write", "pull_requests": "write"}}))
+                                    {"repositories": ["core-example"], "permissions": {"contents": "write"}}))
 
     def test_jwt(self):
         key = tempfile.NamedTemporaryFile(suffix=".pem", delete=False)
@@ -264,49 +266,82 @@ class Prs(unittest.TestCase):
         self.assertEqual(out.getvalue().count("::warning::"), 2)
         self.assertIn("The release sdk-0.6.4 is published", out.getvalue())
 
-    def test_self_pull_request_changes_only_the_pin(self):
+    def test_self_commit_changes_only_the_pin(self):
         bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "other.txt": "x\n"}, "integration")
-        opened, calls = [], []
-        with mock.patch.object(PR, "open_pr", lambda *a, **k: opened.append(a) or {"html_url": "https://example/pr/1"}), \
-                mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(io.StringIO()):
+        calls = []
+        with mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(io.StringIO()):
             rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
         self.assertEqual(rc, 0)
-        self.assertEqual(calls, [("POST", "https://api.github.com/repos/%s/actions/workflows/pipeline.yml/dispatches" % PR.SELF, "t", {"ref": "sdk-pin/sdk-0.6.4"})])
-        repo, token, head, base, title, body = opened[0][0], opened[0][1], opened[0][2], opened[0][3], opened[0][4], opened[0][5]
-        self.assertEqual((repo, head, base), (PR.SELF, "sdk-pin/sdk-0.6.4", "integration"))
-        self.assertEqual(title, "sdk.pin: sdk-0.6.4")
-        files = subprocess.run(["git", "diff", "--name-only", "integration", "sdk-pin/sdk-0.6.4"], cwd=bare, capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(calls, [("POST", "https://api.github.com/repos/%s/actions/workflows/pipeline.yml/dispatches" % PR.SELF, "t", {"ref": "integration"})])
+        self.assertEqual(rev_count(bare, "integration"), 2)
+        files = subprocess.run(["git", "diff", "--name-only", "integration~1", "integration"], cwd=bare, capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(files, ["sdk.pin"])
-        print("PASS T303 S4: the pull request into integration (branch sdk-pin/<release>) holds sdk.pin and nothing else, and the pipeline is dispatched on that branch")
+        msg = subprocess.run(["git", "log", "-1", "--format=%an|%ae|%cn|%ce|%B", "integration"], cwd=bare, capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(msg, "github-actions[bot]|41898282+github-actions[bot]@users.noreply.github.com|github-actions[bot]|41898282+github-actions[bot]@users.noreply.github.com|sdk.pin: sdk-0.6.4 (T303 D10)")
+        print("PASS T303 S4: the run commits sdk.pin and nothing else onto integration (github-actions[bot], no pull request) and starts the pipeline there")
 
-    def test_self_without_the_pr_setting_warns_and_still_runs(self):
-        """the setting "Allow GitHub Actions to create and approve pull requests" is off: the branch is pushed, its run dispatched, a warning names the compare link"""
+    def test_self_retries_when_integration_moved(self):
         bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB}, "integration")
-        calls, out = [], io.StringIO()
+        real, state = PR.git, {"n": 0}
 
-        def refuse(*a, **k):
-            raise PR.PrError("POST https://api.github.com/repos/x/pulls: HTTP 403 {\"message\":\"GitHub Actions is not permitted to create or approve pull requests.\"}")
-        with mock.patch.object(PR, "open_pr", refuse), mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(out):
+        def racing(*a, cwd, token=None):
+            if a[0] == "push" and state["n"] == 0:      # a commit lands on integration between the clone and the push
+                state["n"] = 1
+                w = tempfile.mkdtemp()
+                subprocess.run(["git", "clone", "-q", "--branch", "integration", bare, w], check=True, capture_output=True)
+                open(os.path.join(w, "other.txt"), "w").write("x\n")
+                subprocess.run(["git", "add", "other.txt"], cwd=w, check=True)
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "concurrent"], cwd=w, check=True)
+                subprocess.run(["git", "push", "-q", "origin", "integration"], cwd=w, check=True, capture_output=True)
+            return real(*a, cwd=cwd, token=token)
+        with mock.patch.object(PR, "git", racing), mock.patch.object(PR, "call", lambda *a, **k: {}), contextlib.redirect_stdout(io.StringIO()) as _o:
+            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
+        self.assertEqual(rc, 0, _o.getvalue())
+        self.assertEqual(rev_count(bare, "integration"), 3)       # base, the concurrent commit, the pin on top of it
+        files = subprocess.run(["git", "diff", "--name-only", "integration~1", "integration"], cwd=bare, capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(files, ["sdk.pin"])
+        show = subprocess.run(["git", "show", "integration:other.txt"], cwd=bare, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(show, "x\n")
+        print("PASS T303 S4: a commit that landed on integration meanwhile is kept; the pin is redone on top of it and pushed")
+
+    def test_current_pin_makes_no_commit(self):
+        bare = local_repo({"sdk.pin": "pinned sdk-0.6.4\n", "tools/sdk_pin.py": STUB}, "integration")
+        calls, out = [], io.StringIO()
+        with mock.patch.object(PR, "call", lambda *a, **k: calls.append(a) or {}), contextlib.redirect_stdout(out):
             rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
         self.assertEqual(rc, 0)
-        self.assertEqual(calls, [("POST", "https://api.github.com/repos/%s/actions/workflows/pipeline.yml/dispatches" % PR.SELF, "t", {"ref": "sdk-pin/sdk-0.6.4"})])
-        self.assertIn("compare/integration...sdk-pin/sdk-0.6.4", out.getvalue())
-        print("PASS T303 S4: without the repository setting the pin branch is pushed and run, and the pull request is left to a person (warning, green)")
+        self.assertEqual(rev_count(bare, "integration"), 1)
+        self.assertEqual(calls, [])
+        self.assertIn("nothing to commit, the pin is already sdk-0.6.4", out.getvalue())
+        print("PASS T303 S4: a pin that already names the release makes no commit and starts no run")
 
-    def test_example_pull_request_syncs_and_pins(self):
+    def test_rejected_push_that_is_not_a_race_is_red(self):
+        bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB}, "integration")
+        real = PR.git
+
+        def refused(*a, cwd, token=None):
+            if a[0] == "push":
+                raise PR.PrError("git push: ! [remote rejected] HEAD -> integration (protected branch hook declined)")
+            return real(*a, cwd=cwd, token=token)
+        out = io.StringIO()
+        with mock.patch.object(PR, "git", refused), contextlib.redirect_stdout(out):
+            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "self"], env={"GITHUB_TOKEN": "t"}, urls={"self": bare})
+        self.assertEqual(rc, 1)
+        self.assertIn("::error::sdk pin push to %s failed" % PR.SELF, out.getvalue())
+        print("PASS T303 S4: a refused push is an error of the job (red), not a retry")
+
+    def test_example_commit_syncs_and_pins(self):
         stub_sync = 'import sys\nopen("synced.txt", "w").write(" ".join(sys.argv[1:]))\n'
         bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": stub_sync}, "main")
-        opened = []
-        with mock.patch.object(PR, "open_pr", lambda *a, **k: opened.append(a) or {"html_url": "https://example/pr/2"}), contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()):
             rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--only", "example", "--checkout", "/mc"], env={"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k"}, urls={"example": bare}, mint=lambda i, k, r: "t")
         self.assertEqual(rc, 0)
-        self.assertEqual((opened[0][0], opened[0][2], opened[0][3]), (PR.EXAMPLE, "sync/sdk-0.6.4", "main"))
-        files = sorted(subprocess.run(["git", "diff", "--name-only", "main", "sync/sdk-0.6.4"], cwd=bare, capture_output=True, text=True, check=True).stdout.split())
+        files = sorted(subprocess.run(["git", "diff", "--name-only", "main~1", "main"], cwd=bare, capture_output=True, text=True, check=True).stdout.split())
         self.assertEqual(files, ["sdk.pin", "synced.txt"])         # the sync and the pin in one commit
-        shown = subprocess.run(["git", "show", "sync/sdk-0.6.4:synced.txt"], cwd=bare, capture_output=True, text=True, check=True).stdout
+        shown = subprocess.run(["git", "show", "main:synced.txt"], cwd=bare, capture_output=True, text=True, check=True).stdout
         self.assertEqual(shown, "%s --multicore /mc" % SHA)
-        self.assertEqual(subprocess.run(["git", "rev-list", "--count", "main..sync/sdk-0.6.4"], cwd=bare, capture_output=True, text=True).stdout.strip(), "1")
-        print("PASS T303 S5: the example's pull request is one commit: its sync from this commit and its sdk.pin")
+        self.assertEqual(rev_count(bare, "main"), 2)
+        print("PASS T303 S5: the example's main gets one commit: its sync from this commit and its sdk.pin, no pull request")
 
 
 if __name__ == "__main__":
