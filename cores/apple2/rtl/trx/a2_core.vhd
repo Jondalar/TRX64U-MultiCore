@@ -2,7 +2,8 @@
 -- others, GPL v3, see rtl/NOTICE) behind the host's layer-2 socket. This entity is what
 -- cores/apple2/layer2_apple2.v wraps; it has no C64 part in it.
 --
--- Clock: the machine counts 14.318 MHz enables (a2_nco: 7 of 16 sys_clk of the host's NTSC mode) and runs on sys_clk. `cpu_clk` is
+-- Clock: the machine counts 14M enables (a2_nco: a phase accumulator on sys_clk, whatever mode the host's clock is in; 14.318 MHz NTSC or
+-- 14.25045 MHz PAL by CFG b7, taken at the machine's reset, T316) and runs on sys_clk. `cpu_clk` is
 -- only the app's register bus (a2_regs); everything that crosses is a level (two flip-flops) or a toggle.
 -- Memory: main RAM 64 KB, the system ROM, the character ROM, the Disk II boot ROM and the track buffers are inferred block RAM
 -- (a2_ram) filled by the app through the DMA window (a2_win); the ROMs are not in the bitstream. The 64 KB of aux RAM is in the DDR2
@@ -29,6 +30,7 @@ entity a2_core is
   port (
     sys_clk    : in  std_logic;
     sys_rst    : in  std_logic;
+    vmode_sys  : in  std_logic_vector(1 downto 0) := "00";   -- the host's sys_clk mode (host/mode_ctl.v): the enable's step follows it
     cpu_clk    : in  std_logic;
     mclk       : in  std_logic;
     ui_clk     : in  std_logic;
@@ -144,6 +146,7 @@ architecture rtl of a2_core is
   signal ce, run, stall   : std_logic;
   signal hold_req, hold, held, held_q : std_logic := '0';
   signal m_reset, rst_m   : std_logic;
+  signal pal_l            : std_logic := '0';   -- the machine's standard: CFG b7 as it was at the last reset (1 = PAL, 312 lines, 50 Hz)
   signal rst_q            : std_logic := '1';
   signal cold_active      : std_logic := '1';
   signal cold_cnt         : integer range 0 to 8388607 := 0;
@@ -258,6 +261,7 @@ architecture rtl of a2_core is
   signal status8   : std_logic_vector(7 downto 0);
   signal dph       : unsigned(1 downto 0) := (others => '0');
   signal dx        : unsigned(9 downto 0) := (others => '0');
+  signal dx_last   : unsigned(9 downto 0) := to_unsigned(519, 10);
   signal dyy       : unsigned(8 downto 0) := (others => '0');
   signal jd        : std_logic_vector(31 downto 0);
   signal rom_q, vrom_q, t1_q, t2_q : std_logic_vector(7 downto 0);
@@ -319,13 +323,20 @@ begin
   mouse_p  <= tgl_s3(7) xor tgl_s2(7);
   pal_mono <= cfg_s2(1 downto 0);
   pal_sel  <= cfg_s2(3 downto 2);
+  -- T316: the standard changes the machine only at its reset (the cold start, a cold or a warm reset of the app); rst_m is high through the whole of it
+  process (sys_clk)
+  begin
+    if rising_edge(sys_clk) then
+      if rst_m = '1' then pal_l <= cfg_s2(7); end if;
+    end if;
+  end process;
 
   -- ================================================================ reset, pause, enable
   hold_req <= halt_req or ctrl_s2(1);
   m_reset  <= cold_active or '1' when warm_cnt /= 0 else cold_active;
   hold     <= hold_req and not m_reset;
   run      <= not hold and not stall;
-  nco : entity work.a2_nco port map (clk => sys_clk, rst => sys_rst, run => run, en => ce);
+  nco : entity work.a2_nco port map (clk => sys_clk, rst => sys_rst, run => run, pal => pal_l, hmode => vmode_sys, en => ce);
 
   process (sys_clk)
   begin
@@ -366,7 +377,7 @@ begin
   irq_n_m <= mouse_irq_n;
   machine : entity work.apple2
     port map (
-      CLK_14M => sys_clk, CE_14M => ce, PALMODE => '0', ROMSWITCH => cfg_s2(5),
+      CLK_14M => sys_clk, CE_14M => ce, PALMODE => pal_l, ROMSWITCH => cfg_s2(5),
       CLK_2M => clk_2m, Q3_RISE => q3_rise, CPU_WAIT => cpu_wait_h, CPU_STEP => cpu_step,
       PHASE_ZERO => phase_zero, PHASE_ZERO_R => phase_zero_r, PHASE_ZERO_F => phase_zero_f,
       FLASH_CLK => flash_cnt(22), reset => rst_m,
@@ -547,15 +558,21 @@ begin
               e_wdf_data => e_wdf_data, e_wdf_mask => e_wdf_mask, e_wdf_wren => e_wdf_wren);
   px_strobe <= ce and pv;
 
-  -- the raster the host's scaler locks to: 65 x 8 dots of 4 clocks, 263 lines, colour 0; not tied to the machine, never stops
+  -- T316: the line is 500 / 505 steps of 4 clocks on the host's 31.5 MHz clocks (mode 0, 3) and 520 / 524 on the 32.7 MHz ones (mode 1, 2), so the frame
+  -- (263 / 312 lines) is the Apple frame within 0.25 % on every clock: NTSC 2000 / 2080 clocks, PAL 2020 / 2096
+  dx_last <= to_unsigned(499, 10) when pal_l = '0' and vmode_sys(1) = vmode_sys(0) else
+             to_unsigned(519, 10) when pal_l = '0' else
+             to_unsigned(504, 10) when vmode_sys(1) = vmode_sys(0) else
+             to_unsigned(523, 10);
+  -- the raster the host's scaler locks to: 263 lines (NTSC) or 312 (PAL) of 4 clocks per step, the line length by the host's clock (below), colour 0; not tied to the machine, never stops
   process (sys_clk)
   begin
     if rising_edge(sys_clk) then
       dph <= dph + 1;
       if dph = 3 then
-        if dx = 519 then
+        if dx >= dx_last then
           dx <= (others => '0');
-          if dyy = 262 then dyy <= (others => '0'); else dyy <= dyy + 1; end if;
+          if (pal_l = '0' and dyy >= 262) or (pal_l = '1' and dyy >= 311) then dyy <= (others => '0'); else dyy <= dyy + 1; end if;
         else
           dx <= dx + 1;
         end if;

@@ -189,6 +189,7 @@
 2|apple2_video|2400|PROGS="text80 dhgr" sh cores/apple2/sim/run_video.sh
 2|apple2_video_text|1800|PROGS="text hgr lores" sh cores/apple2/sim/run_video.sh
 2|apple2_video_flip|1800|PROGS=flip EXTRA=scan sh cores/apple2/sim/run_video.sh
+2|apple2_video_pal|1800|PROGS=- EXTRA=pal sh cores/apple2/sim/run_video.sh
 2|apple2_auxlc|2400|sh cores/apple2/sim/run_auxlc.sh
 2|apple2_keys|2400|sh cores/apple2/sim/run_keys.sh
 2|apple2_pdl|1800|sh cores/apple2/sim/run_pdl.sh

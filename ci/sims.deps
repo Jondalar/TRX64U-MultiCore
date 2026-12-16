@@ -191,6 +191,7 @@ apple2_clk: @apple2
 apple2_video: @apple2
 apple2_video_text: @apple2
 apple2_video_flip: @apple2
+apple2_video_pal: @apple2
 apple2_auxlc: @apple2
 apple2_keys: @apple2
 apple2_pdl: @apple2

@@ -48,12 +48,13 @@ struct A2State {
     CoreFs *fs;                    // the file system the images were opened on (closed there)
     uint8_t diskrom[256];          // diskii.rom as the ROM manager found it (apple2.cc puts it into the core only while a disk is mounted)
     bool have_diskrom;
+    bool pal;                      // CFG b7 as the machine was last given it (apple2.set_sysmode): the standard the next reset takes (T316)
     bool caps_known;               // the CAPS register holds caps_last (apple2.cc)
     uint8_t caps_last;
     uint32_t diag_at;              // ms of the last release; the start diagnostics are printed twice after it (apple2.cc)
     uint8_t diag_stage;
     uint32_t last_report;          // ms of the last counter line (a2_report)
-    A2State() : fs(0), have_diskrom(false), caps_known(false), caps_last(0), diag_at(0), diag_stage(2), last_report(0)
+    A2State() : fs(0), have_diskrom(false), pal(false), caps_known(false), caps_last(0), diag_at(0), diag_stage(2), last_report(0)
     {
         memset(drive, 0, sizeof(drive));
         memset(unit, 0, sizeof(unit));

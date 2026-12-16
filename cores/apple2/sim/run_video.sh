@@ -1,6 +1,6 @@
 #!/bin/sh
 # T89 S5: the picture (tb_a2_video.vhd + check_video.py). PROGS = the programs to run (default: text text80 hgr lores dhgr flip), "-" for none.
-# EXTRA = "scan" (the scanline option); default "scan" when PROGS is not set. ci/sims.txt runs the parts as separate lines.
+# EXTRA = "scan" (the scanline option), "pal" (text and hgr on the PAL machine, T316); default "scan" when PROGS is not set. ci/sims.txt runs the parts as separate lines.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
@@ -31,5 +31,14 @@ case " $EXTRA " in *" scan "*)
   ( cd "$out" && ghdl -r $A2_GHDL_OPTS tb_a2_video -gDIR="$out" -gPROG=text.hex -gFRAMES=6 -gSCAN=1 --ieee-asserts=disable 2>&1 | sed -n 's/^.*(report note): /  /p' )
   mv "$out/frame.txt" "$out/frame_textscan.txt"; mv "$out/frame.ppm" "$out/frame_textscan.ppm"
   python3 "$here/check_video.py" text "$out/frame_textscan.txt" --scan ;;
+esac
+# T316: the same text and graphics screens on the PAL machine (312 lines): the frame writer completes a frame of the other length, the picture is the same
+case " $EXTRA " in *" pal "*)
+  for p in text hgr; do
+    python3 "$here/mkrom.py" "$here/asm/$p.s" "$out/$p.hex" > /dev/null
+    ( cd "$out" && ghdl -r $A2_GHDL_OPTS tb_a2_video -gDIR="$out" -gPROG="$p.hex" -gFRAMES=6 -gPAL=1 --ieee-asserts=disable 2>&1 | sed -n 's/^.*(report note): /  /p' )
+    mv "$out/frame.txt" "$out/frame_pal_$p.txt"; mv "$out/frame.ppm" "$out/frame_pal_$p.ppm"
+    python3 "$here/check_video.py" "$p" "$out/frame_pal_$p.txt"
+  done ;;
 esac
 echo "PASS video (PROGS=${PROGS:-all} EXTRA='$EXTRA': the benches pass)"
