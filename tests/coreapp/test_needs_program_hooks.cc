@@ -1,6 +1,7 @@
 // T298 (docs/specs/T298-needs-program-hooks-core.md, S1-S8): a hooks core (CoreDesc::hooks_lib) that declares needs_program starts once its program slot holds a program. The slot's three
 // calls and the operations that fill and empty it are the fixture's, as a library's are; the descriptor, the start, the configs and the operations are the real ones. S6: a core with its
 // own code (no hooks library) sets program_loaded itself and the base leaves the flag alone.
+// T312 (S4, D4; self-review S5): a stored program whose slot loads in steps, cancelled with <- at the start, leaves the core held (BOOT_WAITING_PROGRAM) and the stored key in place.
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -11,6 +12,7 @@
 #include "settings.h"
 #include "ops_glue.h"
 #include "mediamounts.h"
+#include "core_hooks.h"
 
 const CoreDesc *const core_table[] = { 0 };
 
@@ -24,6 +26,32 @@ static const char *fx_spec(CoreCtx *, int i) { g_spec_calls++; return g_slot[i].
 static int fx_mount(CoreCtx *c, int i, const char *spec, char *, int) { g_slot[i] = spec; mount_notify(c, i); return 0; }
 static int fx_eject(CoreCtx *c, int i, char *, int) { g_slot[i].clear(); mount_notify(c, i); return 0; }
 static const MountSlots slots1 = { 1, names1, fx_spec, fx_mount, fx_eject };
+// T312: a slot that loads in three chunks while c->job_step is set and lets go of its partial load on c->job_cancel (as a hooks library's slot_mount with slot_steps)
+static int g_chunk;
+static bool g_step_cancelled;
+static int fx_mount_step(CoreCtx *c, int i, const char *spec, char *, int)
+{
+    if (c->job_step) {
+        if (c->job_cancel) {
+            c->job_cancel = false;
+            g_step_cancelled = true;
+            g_chunk = 0;
+            g_slot[i].clear();
+            return 0;
+        }
+        if (g_chunk++ == 0) {
+            g_slot[i].clear();
+        }
+        c->job_pct = g_chunk * 100 / 3;
+        if (g_chunk < 3) {
+            return SLOT_MORE;
+        }
+        g_chunk = 0;
+    }
+    g_slot[i] = spec;
+    return 0;
+}
+static const MountSlots slots_step = { 1, names1, fx_spec, fx_mount_step, fx_eject, true };
 static const MountSlots slots2 = { 2, names2, fx_spec, fx_mount, fx_eject };
 static const MediaSlot media_cart[] = { { "Cartridge", "fx.cart", 0, 0, 0, 0, ".gb,.gbc", "Run", 0, 0 } };
 static const MediaSlot media_other[] = { { "Disk", "fx.disk", 0, 0, 0, 0, ".dsk", "Mount", 0, 0 } };
@@ -68,6 +96,15 @@ struct Ui : BootUi {
     void message(const char *, const char *, bool) { }
     void clear() { }
     void tick() { printf("FAIL boot_start waits for a ROM\n"); exit(1); }
+};
+
+// The boot screen of a stepped restore whose first key read is <- (BootUi::keys)
+struct CancelUi : BootUi {
+    int reads = 0;
+    void message(const char *, const char *, bool) { }
+    void clear() { }
+    void tick() { }
+    void keys(bool *leave, bool *cancel) { reads++; *leave = false; *cancel = true; }
 };
 
 struct Run {
@@ -188,6 +225,34 @@ int main()
         CHECK_EQ(g_releases, 1);
         CHECK_STR(g_slot[0].c_str(), "/usb0/a.gb");
         printf("needs_program_hooks: S3 a stored program starts the core once\n");
+    }
+    {   // T312 S4, D4: the stored program loads in steps at the start and <- cancels it: the slot stays empty, so the core is held (not started, the menu cannot close
+        // and opens at its Library: test_loadjob), and the stored key stays for the next start
+        g_slot[0].clear();
+        FakeFs fs;
+        {
+            Run a(fs, hooks);
+            a.set(PERSIST_KEY, "Yes");
+            CHECK_EQ(a.boot(), BOOT_WAITING_PROGRAM);
+            CHECK_EQ(a.run_file("/usb0/a.gb"), OPE_OK);
+        }
+        g_slot[0].clear();
+        g_chunk = 0;
+        g_step_cancelled = false;
+        const CoreDesc stepping = make(true, true, &slots_step, media_cart);
+        Run b(fs, stepping);
+        CancelUi ui;
+        CHECK_EQ(boot_start(&b.c, &ui), BOOT_WAITING_PROGRAM);
+        CHECK_EQ(ui.reads, 1);
+        CHECK(g_step_cancelled);
+        CHECK(g_slot[0].empty());
+        CHECK(!b.c.program_loaded);
+        CHECK(!b.c.started);
+        CHECK(!b.closable());
+        CHECK_EQ(g_releases, 0);
+        CHECK(b.c.notice_pending && strstr(b.c.notice, "Cartridge: not mounted (cancelled)") != 0);
+        CHECK(fs.text("/usb0/cores/fxg/fxg.cfg").find("Mount Cartridge=/usb0/a.gb") != std::string::npos);
+        printf("needs_program_hooks: T312 a stepped restore cancelled at the start leaves the core held\n");
     }
     {   // S4: a config with a program resets into it, a config without one waits
         g_slot[0].clear();

@@ -210,8 +210,8 @@ const char *s_spec(CoreCtx *, int i)
     return n == 0 ? 0 : g_spec;
 }
 
-// T312: SLOT_MORE goes through to the caller only when it steps (c->job_step, MountSlots::mount in desc.h); a caller that does not step takes it as the failure
-// any other non-zero answer is, so it never has to know the value.
+// T312: SLOT_MORE goes through to the caller only when it steps (c->job_step, MountSlots::mount in desc.h) and the library said it steps (CoreHooks::slot_steps,
+// MountSlots::steps); a caller that does not step takes it as the failure any other non-zero answer is, so it never has to know the value.
 int s_mount(CoreCtx *c, int i, const char *spec, char *msg, int msglen)
 {
     int (*f)(int, const char *, char *, int) = HOOK(slot_mount);
@@ -229,7 +229,7 @@ int s_mount(CoreCtx *c, int i, const char *spec, char *msg, int msglen)
     if (msg && msglen > 0) {
         msg[msglen - 1] = 0;
     }
-    if (rc == SLOT_MORE && c && c->job_step) {
+    if (rc == SLOT_MORE && g_slots.steps && c && c->job_step) {
         return SLOT_MORE;
     }
     return rc ? 1 : 0;
@@ -280,7 +280,8 @@ const char *hooks_bind(CoreDesc *d)
             g_slots.spec = s_spec;
             g_slots.mount = s_mount;
             g_slots.eject = s_eject;
-            g_slots.steps = true;                       // T312: the library's slot_mount may answer SLOT_MORE while the base steps it
+            g_slots.steps = HOOK(slot_steps) != 0;      // T312 (self-review S1): only a table of base 4.2 that says so (CoreHooks::slot_steps); a library built against 4.1
+                                                        // or earlier has a shorter table, is never stepped and never sees job_step() true inside slot_mount
             d->mount_slots = &g_slots;
         } else {
             d->mount_slots = 0;                         // a slot the code cannot serve is no row (R20)

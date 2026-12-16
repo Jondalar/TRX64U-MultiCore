@@ -56,12 +56,14 @@ void mounts_changed(CoreCtx *c, bool sector, int n);
 // CoreCtx::mount_changed (the application sets it): slot n of the core's own engine (desc.h MountSlots) changed.
 void mounts_engine_changed(CoreCtx *c, int n);
 // Stores the slots that SvcCtx::mount_notify marked (CoreCtx::mounts_dirty). A task that holds the core lock; writeback.poll calls it. T312: first it drops a stepped
-// config load whose menu job will not call again (the menu closed, config_load_abandon), through the load's cancel path.
+// config load whose menu job will not call again (the menu closed, config_load_abandon), through the load's cancel path, and cancels a file action's job whose menu
+// closed with its load half in (action_job_begin).
 void mounts_pass(CoreCtx *c);
 // boot_start: the stored mounts go in (item on), then later changes are stored. `ui` shows "Mounting the folder..." for a folder disk; may be null.
 // T312 S3: with a `ui`, a slot whose mount steps (MountSlots::steps) is loaded in chunks: "Loading" with "<file>: <pct>%" and "<- cancels" on the message, the board's
-// tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty and the note says "not mounted (cancelled)"; a mount whose reported progress (the
-// percentage and the path of ctx.job_progress) does not change for STEP_STALL_MAX answers is cancelled the same way ("not mounted (stopped: no progress)").
+// tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty (its mounts_dirty mark too) and the note says "not mounted (cancelled)" ("<spec>
+// (cancelled)" in a start with a config); a mount whose reported progress (the percentage and the path of ctx.job_progress) does not change for STEP_STALL_MAX answers
+// is cancelled the same way ("not mounted (stopped: no progress)", "<spec> (stopped: no progress)").
 void mounts_restore(CoreCtx *c, BootUi *ui);
 
 // ---- configs (T198, replaces the media sets of D5)
@@ -96,6 +98,13 @@ int32_t config_job_token(CoreCtx *c);
 // The menu's job of a config ended without its last call (a failed tick): the load that waits is dropped through its cancel path at the next pass under the core lock
 // (mounts_pass, any config call). Only a flag: callable without the lock; the start of the next load clears one that found nothing left to drop.
 void config_load_abandon(CoreCtx *c);
+// T312 (self-review S4): the menu's job of a file action with `job` (MenuCtl JOB_ACTION), from its first call that answered `more` to its end (the menu's task, the menu
+// open). Should the menu close while it is noted, the next caller under the core lock with the menu closed (mounts_pass, config_save, config_load) calls `op` with the
+// same bindings, c->job_step and c->job_cancel until it answers done or fails (at most STEP_STALL_MAX times); action_job_dropped is then true and the menu's next tick ends the
+// job as cancelled without a call. op and bind are the descriptor's (they outlive the job); file is copied.
+void action_job_begin(const char *op, const OpBind *bind, int nbind, const char *file, int32_t ask);
+bool action_job_dropped(void);
+void action_job_end(void);
 // The start (D7): the host's hand-over page names a config (handover_config(), "" = none). Sets c->config and c->settings_path before the settings are read, or leaves the start plain with a notice.
 // Call after start_paths and with c->fs set.
 void config_start(CoreCtx *c, const char *name);

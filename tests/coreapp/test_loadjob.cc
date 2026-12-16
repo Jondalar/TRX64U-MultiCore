@@ -14,6 +14,11 @@
 //    CoreCtx::menu_op up (queued right behind it) without the job's token (third review 3). Each check refuses on its own: the menu closed, no call of the menu under
 //    way (both with the newest token), a wrong token that is not 0 with both up (fourth review 4).
 // desc_check (review 7): `job` on the action, not with show, never on an inner action.
+// Self-review: S2 a library that takes the cancel one call late (it clears the flag, loads one more chunk, lets go in the next call) still ends as "Cancelled: Play",
+//    and the status keeps "Cancelling ..." meanwhile; S4 the menu closes while Play's load is half in: the next write-back pass (mounts_pass) calls Play with the cancel
+//    until it lets go, and the menu opened again ends the job as "Cancelled: Play (the menu closed)" without a call (with the menu open, or before the job's first call,
+//    the pass calls nothing); the job's end closes run_action's pend bracket: an /Online file still fetching at the last chunk makes Play pending and the menu runs it
+//    again, a cancel before the first chunk takes the flag and runs nothing again; a restore cancelled at the start leaves a core that needs a program at its Library.
 #include <string>
 #include "check.h"
 #include "fakes.h"
@@ -25,6 +30,8 @@
 #include "core_hooks.h"
 #include "desc_check.h"
 #include "hostos.h"
+#include "boot.h"
+#include "mediamounts.h"
 #include <atomic>
 #include <thread>
 #include <vector>
@@ -33,6 +40,9 @@ static int g_calls, g_step_calls, g_plain, g_chunk;
 static const int CHUNKS = 3;
 static bool g_cancel_seen;
 static std::string g_file, g_loaded;
+static int g_late;                                                   // self-review S2: the next n calls that see the cancel take it a call late (clear it, one more chunk)
+static bool g_late_pending;                                          // such a cancel was read: the next call lets go, with CoreCtx::job_cancel down
+static bool g_fetch_last;                                            // the last chunk opened a file below /Online still being fetched (CoreFs::file_loading)
 
 // the core's stepped load (newdisk.cc is the pattern of a stepped operation of the app's own code: it reads CoreCtx::job_step and job_cancel)
 static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -41,7 +51,18 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
     g_file = a.s(0);
     if (c->job_step) {
         g_step_calls++;
-        if (c->job_cancel) {                                         // <-: the partial load goes, the slot is empty
+        if (g_late_pending) {                                        // the cancel read a call ago: the partial load goes now
+            g_late_pending = false;
+            g_cancel_seen = true;
+            g_chunk = 0;
+            g_loaded.clear();
+            return OPE_OK;
+        }
+        if (c->job_cancel && g_late > 0) {                           // read (so cleared) and taken only in the next call: one more chunk first
+            g_late--;
+            c->job_cancel = false;
+            g_late_pending = true;
+        } else if (c->job_cancel) {                                  // <-: the partial load goes, the slot is empty
             c->job_cancel = false;
             g_cancel_seen = true;
             g_chunk = 0;
@@ -55,6 +76,9 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
             return OPE_OK;
         }
         g_chunk = 0;
+        if (g_fetch_last) {
+            ((FakeFs *)c->fs)->fl_ = true;                           // as FakeFs::open of its loading_path does
+        }
     }
     g_loaded = a.s(0);
     return OPE_OK;
@@ -232,6 +256,15 @@ struct CRig {
         CHECK(m->picking());
         CHECK_EQ(m->key(KEY_RETURN), MenuCtl::R_REDRAW);             // not R_CLOSE: the job closes the menu when the load is in
     }
+};
+
+// The boot screen of a restore whose first key read is <- (BootUi::keys)
+struct CancelUi : BootUi {
+    int reads = 0;
+    void message(const char *, const char *, bool) { }
+    void clear() { }
+    void tick() { }
+    void keys(bool *leave, bool *cancel) { reads++; *leave = false; *cancel = true; }
 };
 
 // review 7: desc_check takes `job` on a [[filetype.action]] (the Rig's "Play"), refuses it with show, and refuses it on every inner action (a file inside a disk image)
@@ -521,12 +554,32 @@ static void config_job_tests()
         r.pick_big();
         while (r.m->busy() && g_cmounts < 600) r.m->tick();
         CHECK(!r.m->busy());
-        CHECK_EQ(g_cmounts, 258);                                    // the first answer, 256 without progress, then the call with the cancel
+        CHECK_EQ(g_cmounts, 257);                                    // 256 answers without progress (the first counts, as at the start), then the call with the cancel
         CHECK(g_ccancel_seen && g_cart.empty());
         CHECK_STR(r.m->status(), "Cancelled: Load config (no progress)");
         CHECK(!r.m->take_pump_close());
         CHECK_STR(r.c.config, "");
         g_cstuck = false;
+    }
+    {   // S4, D4 (self-review S5): <- cancels the restore of the stored program at the start; the slot stays empty, so a core that needs a program has none
+        // (test_needs_program_hooks: BOOT_WAITING_PROGRAM, held) and the menu opens at its Library
+        CRig r;
+        r.d.needs_program = "Choose a .gba file in Library (F3)";
+        r.c.program_loaded = false;
+        r.c.mounts_ready = false;
+        snprintf(r.c.config, sizeof(r.c.config), "%s", "Big");           // a start with a config restores its mounts (persist_on); this core has no Persist row of its own
+        CHECK(r.st->mount_put("Mount Cart", "/usb0/games/big.gba"));
+        g_cart.clear();
+        CancelUi ui;
+        mounts_restore(&r.c, &ui);
+        CHECK_EQ(ui.reads, 1);
+        CHECK_EQ(g_cmounts, 2);                                      // the first chunk, then the call that lets go
+        CHECK(g_ccancel_seen && g_cart.empty());
+        CHECK(r.c.notice_pending && strstr(r.c.notice, "/usb0/games/big.gba (cancelled)") != 0);
+        CHECK(r.c.mounts_ready && !r.c.job_step && !r.c.job_cancel);
+        r.m->open();
+        CHECK(r.m->browsing());                                      // MenuCtl::open: a core that waits for a program opens in the browser
+        r.c.config[0] = 0;
     }
 }
 
@@ -706,6 +759,115 @@ int main()
             ex.stop();
             os.join_all();
         }
+    }
+    // ---- self-review S2: a cancel the operation takes one call late: still "Cancelled: Play", no close; the status says "Cancelling ..." until the job ends
+    {
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_cancel_seen = g_late_pending = false;
+        g_loaded.clear();
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.m->tick();
+        CHECK_EQ(r.m->key(KEY_ESCAPE), MenuCtl::R_REDRAW);
+        g_late = 1;
+        r.m->tick();                                                 // the flag read and cleared, one more chunk, `more`
+        CHECK(r.m->busy());
+        CHECK(!r.c.job_cancel);
+        CHECK_STR(r.m->status(), "Cancelling ...");                  // not "<- cancels": <- was pressed
+        r.m->tick();                                                 // lets go now; CoreCtx::job_cancel is down in this call
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 3);
+        CHECK(g_cancel_seen && g_loaded.empty());
+        CHECK_STR(r.m->status(), "Cancelled: Play");
+        CHECK(!r.m->take_pump_close());
+        g_late = 0;
+    }
+    // ---- self-review S4: the menu closes while Play's load is half in
+    {
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_cancel_seen = false;
+        g_loaded.clear();
+        r.c.menu_open = true;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.m->tick();
+        CHECK_EQ(g_calls, 1);
+        mounts_pass(&r.c);                                           // the contrast: with the menu open the pass calls nothing
+        CHECK_EQ(g_calls, 1);
+        r.c.menu_open = false;                                       // a library's exit_to_machine
+        mounts_pass(&r.c);                                           // writeback.poll
+        CHECK_EQ(g_calls, 2);
+        CHECK(g_cancel_seen && g_loaded.empty());                    // Play was called with the cancel and let go
+        CHECK(!r.c.job_step && !r.c.job_cancel);
+        mounts_pass(&r.c);                                           // once
+        CHECK_EQ(g_calls, 2);
+        r.c.menu_open = true;
+        r.m->open();
+        CHECK(r.m->busy());
+        CHECK(r.m->tick());
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 2);                                        // the job's end makes no call
+        CHECK_STR(r.m->status(), "Cancelled: Play (the menu closed)");
+        CHECK(!r.m->take_pump_close());
+        r.sheet();                                                   // a job whose first call has not run when the menu closes: nothing is half in, the pass calls nothing
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.c.menu_open = false;
+        mounts_pass(&r.c);
+        CHECK_EQ(g_calls, 2);
+        r.c.menu_open = true;
+        r.m->open();
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        CHECK_EQ(g_calls, 5);
+        CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
+        CHECK(r.m->take_pump_close());
+        r.c.menu_open = false;
+        mounts_pass(&r.c);                                           // the job is over: nothing noted any more
+        CHECK_EQ(g_calls, 5);
+    }
+    // ---- self-review: the end of Play's job closes run_action's pend bracket (pend_end)
+    {
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        g_fetch_last = true;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        g_fetch_last = false;
+        CHECK_EQ(g_calls, 3);
+        CHECK_STR(r.m->status(), "Downloading the file: open it again in a moment");   // pend_end: the action waits for its file
+        CHECK(!r.m->take_pump_close());
+        CHECK(!r.fs.fl_);                                            // the flag is taken
+        r.io.t += 400;
+        r.m->pump(true);                                             // pend_tick runs Play again: a new job
+        CHECK(r.m->busy());
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        CHECK_EQ(g_calls, 6);
+        CHECK_STR(r.m->status(), "Play: big.gba");
+        CHECK(r.m->take_pump_close());
+    }
+    {   // <- before the first chunk: the job's end takes the flag of a file being fetched (pend_end) and runs nothing again
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.fs.fl_ = true;                                             // a file below /Online began to be fetched since the job started
+        r.m->key(KEY_ESCAPE);
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_STR(r.m->status(), "Cancelled: Play");
+        CHECK(!r.fs.fl_);
+        r.io.t += 400;
+        r.m->pump(true);
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 0);
     }
     config_job_tests();
     desc_check_tests();

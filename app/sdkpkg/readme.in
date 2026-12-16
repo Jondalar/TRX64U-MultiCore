@@ -269,12 +269,15 @@ Not released yet: the release that raises the SDK version names it. The base API
 
 - **Progress while a core loads a large file (T312, `api.md` 6.8.7, 9.7.11, 4.14.9 to 4.14.11).** A `[[filetype.action]]` of the core's description takes `job = true`:
   the menu runs its operation as a job (called again while it answers `more`, the row `Loading <file name>` with the percentage and the bar, `<- cancels` in the status
-  line, `closes_menu` once the load is in); a `[[media]]` entry whose `mount` names it runs the same job. A hooks library's `slot_mount` may answer `SLOT_MORE`
+  line, `closes_menu` once the load is in); a `[[media]]` entry whose `mount` names it runs the same job; a menu that closes with the load half in has the base cancel
+  it at the next write-back pass. A hooks library whose `CoreHooks` table sets the new last member `slot_steps` may answer `SLOT_MORE` from `slot_mount`
   (`core_hooks.h`) while `ctx.job_step()` is true: the restore of the stored mounts at the start shows `Loading` on the boot screen, and `Load config...` runs as the
   menu's job (`config.load_job`; `config.load` still loads in one call). `config.load_job` is for the menu only: a call that is not the menu's job's (REST, the remote
   UI, a library) is refused, and a library calls `config.load`. While that load waits, `config.load` and `config.save` are refused (a save would store the half-loaded
   slots). <- cancels on all three paths and leaves the slot empty; a cancelled config stores nothing.
-  A stepped `slot_mount` whose reported progress (percentage or path) does not change for 256 answers is cancelled. A library answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`).
+  A stepped `slot_mount` whose reported progress (percentage or path) does not change for 256 answers is cancelled (`api.md` 4.14.11.4: the size of a chunk). A library
+  answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`). A library built against 4.1 or earlier (its table ends before `slot_steps`) or one that
+  leaves `slot_steps` 0 is never stepped: its `slot_mount` sees `ctx.job_step()` false and loads in one call, as on 4.1.
 - **`OpResult.queue_full` (`ops.h`, `api.md` 5.4.6, 4.14.9.4).** True when the executor did not queue a call because its queue was full (`OPE_BUSY`, the handler did not
   run); a handler's own `OPE_BUSY` leaves it false. The menu's job makes a call again only in the first case; an operation of a job that answers `OPE_BUSY` itself ends
   the job with its message. The member sits in the padding after `msg`: `OpResult` keeps its size and layout.

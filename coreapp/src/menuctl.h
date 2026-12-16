@@ -550,11 +550,13 @@ private:
     int job_kind_ = JOB_TASK;
     Task job_load_ = {};                                           // the Task such a load steps (job_task_ points here): its label, op, binds, closes_menu
     FileAction job_act_ = {};                                      // JOB_ACTION: a copy of the action (it may be one of filt_), for pend_end when the job ends
-    char job_label_[48] = "";                                      // job_load_.label and job_act_.label point here
+    char job_label_[48] = "";                                      // job_load_.label and job_act_.label point here; a longer label ends in "..." (start_load)
     int32_t job_ask_ = 0;                                          // JOB_ACTION: the asked value the action runs with (a vlist entry)
     int32_t job_token_ = 0;                                        // JOB_CONFIG: the job's token (config_job_token), passed with every call of config.load_job (third review 3)
     Result start_load(int kind, const FileAction *a, const char *label, const char *op, const char *file, int32_t ask);
+    bool job_cancel_seen_ = false;                                 // JOB_ACTION, JOB_CONFIG: <- was asked in this job (tick saw CoreCtx::job_cancel up before a call; start_job clears it)
     bool load_end(const OpResult &r, bool cancelled);              // tick: such a load's job has ended
+    void job_pend_close(bool cancelled);                           // JOB_ACTION: the job's end closes run_action's pend_begin (pend_end; a cancelled action is not run again)
     void note_last_dir(const char *file);                          // fm_.last_dir after a file action ran (run_action_inner, load_end)
     // the address prompt
     bool entry_;

@@ -12,7 +12,12 @@
 //       does not run stepped, third review 5), a cancel leaves the slot empty and
 //       the settings as they were and stores nothing (D7), a load whose menu closed or whose job ended is dropped through the cancel path (review 2), config.save is refused
 //       while a load waits (second review 4); config.load is one call whatever c->job_step says (S5, review 2c), and a SLOT_MORE the base did not ask for is a failure.
-//       Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits (tests/coreapp/run.sh).
+//       Self-review: a library built against base 4.1 (its table ends before CoreHooks::slot_steps) or one that leaves slot_steps 0 is never stepped (S1); a restore
+//       cancelled at the start drops the library's mark of the slot, so the stored key stays after the next writeback.poll (S3); a slot the library finished anyway
+//       after the cancel is ejected; a cancelled config load leaves the core's own .cfg as it was with Persist On and Off (D7), also through a write-back pass while it
+//       waits; boot_cancel_key (D4).
+//       Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits, mme_step_cancel_marks, mme_cfg_begin_ready,
+//       mme_cfg_cancel_ready, mme_pass_drop (tests/coreapp/run.sh).
 //
 //   test_corelib FIXTURE_DIR
 #include <string>
@@ -34,6 +39,7 @@
 #include "svc_settings.h"
 #include "ops.h"
 #include "exec.h"
+#include "keyboard.h"
 
 static std::string g_dir;
 
@@ -196,6 +202,7 @@ static void make_table(bool slots = true)
         g_table.slot_spec = h_spec;
         g_table.slot_mount = h_mount;
         g_table.slot_eject = h_eject;
+        g_table.slot_steps = 1;                                 // T312: base 4.2, the library's slot_mount loads in steps (h_mount does while job_step() is true)
     }
 }
 
@@ -960,6 +967,187 @@ int main(int argc, char **argv)
         CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
         CHECK_STR(r.c.config, "Big");
         hooks_detach();
+    }
+    // ---- (5) T312, self-review
+    {   // D4: the keys that cancel a stepped load on the boot screen: the C64's left arrow and the USB keyboard's ESC, no other (RUN/STOP, the board's leave key, is none)
+        CHECK(boot_cancel_key(KEY_ESCAPE));
+        CHECK(boot_cancel_key(0x60));
+        CHECK(!boot_cancel_key(KEY_BREAK));
+        CHECK(!boot_cancel_key(KEY_RETURN));
+        CHECK(!boot_cancel_key('a'));
+        CHECK(!boot_cancel_key(KEY_F10));
+    }
+    {   // S1: a library built against base 4.1 has a table that ends before slot_steps: its slots do not step, slot_mount never sees job_step() true, neither in the
+        // restore with a screen nor in a config job, and each mount is one call. The table's bytes past its size are not read (slot_steps set there all the same).
+        make_table();
+        g_table.size = (uint32_t)offsetof(CoreHooks, slot_steps);
+        g_table.slot_steps = 1;
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        CHECK(r.d.mount_slots && !r.d.mount_slots->steps);
+        g_slot[1].clear();
+        StepUi ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 1);
+        CHECK_EQ(g_step_calls, 0);
+        CHECK(ui.shown.empty());
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big.gba");
+        r.c.menu_open = true;
+        r.fs.put_text("/sd/cores/configs/Big.cfg", "[Model Core Settings]\nMount Cart=/usb0/games/big2.gba\n");
+        char msg[300];
+        bool more = false, cancelled = false;
+        CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && !cancelled);                                          // one call: the slot does not step, config_mount leaves job_step down
+        CHECK_EQ(g_step_calls, 0);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
+        hooks_detach();
+        make_table();                                                        // a table of base 4.2 that leaves slot_steps 0: no steps either
+        g_table.slot_steps = 0;
+        Run r2("[Model Core Settings]\nPersist medium mounts=Yes\n");
+        CHECK_EQ(r2.attach(), 0);
+        CHECK(r2.d.mount_slots && !r2.d.mount_slots->steps);
+        hooks_detach();
+        g_chunks = 0;
+    }
+    {   // S3 (self-review): <- at the start after the library marked the slot (ctx.mount_notify when it let go of the old medium): the cancel drops the mark, so the first
+        // writeback.poll after the start stores nothing and the stored key stays (S4: the next start tries again)
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        g_notify_letgo = true;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1].clear();
+        StepUi ui;
+        ui.cancel_at = 1;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        g_notify_letgo = false;
+        CHECK(g_cancel_seen && g_slot[1].empty());
+        CHECK(r.c.mounts_ready);
+        mounts_pass(&r.c);                                                   // writeback.poll
+        CHECK(strstr(r.fs.text("/sd/cores/modelcore.cfg").c_str(), "Mount Cart=/usb0/games/big.gba") != 0);
+        char val[Settings::MOUNT_VAL_LEN];
+        CHECK(r.st->mount_get("Mount Cart", val, sizeof(val)) && !strcmp(val, "/usb0/games/big.gba"));
+        hooks_detach();
+        g_chunks = 0;
+    }
+    {   // D7 with the run bound to the core's own .cfg (no config loaded), Persist On: a config load that waits stores nothing, through a write-back pass between two chunks
+        // too (mounts_ready is down while it waits), and its cancel leaves the .cfg as it was; the slot the library finished anyway after the cancel is ejected (D4)
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/old.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[0].clear();
+        g_slot[1].clear();
+        g_chunks = 0;                                                        // the start mounts old.gba in one call
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/old.gba");
+        CHECK_STR(r.c.config, "");
+        r.c.menu_open = true;
+        r.fs.put_text("/sd/cores/configs/B.cfg", "[Model Core Settings]\nMount Cart=/usb0/b.gba\n");
+        const std::string before = r.fs.text("/sd/cores/modelcore.cfg");
+        g_chunks = 3;
+        g_notify_letgo = true;
+        char msg[300];
+        bool more = false, cancelled = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more && g_slot[1].empty());                                    // old.gba is let go and the slot marked
+        g_notify_letgo = false;
+        mounts_pass(&r.c);                                                   // a write-back pass while the load waits (the menu open: nothing is dropped)
+        CHECK(r.c.media_restoring);
+        CHECK_STR(r.fs.text("/sd/cores/modelcore.cfg").c_str(), before.c_str());
+        r.c.job_cancel = true;
+        g_ignore_cancel = 2;                                                 // the library takes neither cancel and finishes the load
+        g_log.clear();
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more && !cancelled);
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled);
+        CHECK(!g_cancel_seen);
+        CHECK_EQ(count_of("slot_eject Cart"), 1);                            // config_cancelled ejects what the library finished anyway
+        CHECK(g_slot[1].empty());
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        mounts_pass(&r.c);
+        CHECK_STR(r.fs.text("/sd/cores/modelcore.cfg").c_str(), before.c_str());
+        CHECK_STR(r.c.config, "");
+        hooks_detach();
+        g_chunks = 0;
+        g_ignore_cancel = 0;
+    }
+    {   // D7 (self-review): the cancel drops only the marks of the slots the load went through. D1 was ejected by the library's own doing before the load (marked, not yet
+        // stored); the config names no D1 and the slot is empty, so the load does not touch it: the next pass after the cancel stores D1's change, and Cart's key stays
+        make_table();
+        g_chunks = 0;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount D1=/usb0/d.d64\nMount Cart=/usb0/old.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[0].clear();
+        g_slot[1].clear();
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_STR(g_slot[0].c_str(), "/usb0/d.d64");
+        g_slot[0].clear();                                                   // the library lets go of D1 by itself
+        g_api->ctx->mount_notify("D1");
+        CHECK_EQ(r.c.mounts_dirty[0], 1);
+        r.c.menu_open = true;
+        r.fs.put_text("/sd/cores/configs/B.cfg", "[Model Core Settings]\nMount Cart=/usb0/b.gba\n");
+        g_chunks = 3;
+        g_notify_letgo = true;
+        char msg[300];
+        bool more = false, cancelled = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        g_notify_letgo = false;
+        r.c.job_cancel = true;
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled && g_cancel_seen);
+        CHECK_EQ(r.c.mounts_dirty[0], 1);
+        CHECK_EQ(r.c.mounts_dirty[1], 0);
+        mounts_pass(&r.c);
+        const std::string cfg = r.fs.text("/sd/cores/modelcore.cfg");
+        CHECK(cfg.find("Mount D1=") == std::string::npos);                   // D1's own change is stored
+        CHECK(cfg.find("Mount Cart=/usb0/old.gba") != std::string::npos);    // the load's is not
+        hooks_detach();
+        g_chunks = 0;
+    }
+    {   // D7, Persist Off (the person's choice in the .cfg, with a key an earlier run with Persist On left): the cancelled config load leaves the .cfg as it was
+        make_table();
+        g_chunks = 0;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=No\nMount Cart=/usb0/old.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[0].clear();
+        g_slot[1].clear();
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK(g_slot[1].empty());                                            // Off: nothing is restored
+        char msg[300];
+        CHECK_EQ(r.d.mount_slots->mount(&r.c, 1, "/usb0/now.gba", msg, sizeof(msg)), 0);
+        r.c.menu_open = true;
+        r.fs.put_text("/sd/cores/configs/B.cfg", "[Model Core Settings]\nMount Cart=/usb0/b.gba\n");
+        const std::string before = r.fs.text("/sd/cores/modelcore.cfg");
+        g_chunks = 3;
+        g_notify_letgo = true;
+        bool more = false, cancelled = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        g_notify_letgo = false;
+        r.c.job_cancel = true;
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled && g_cancel_seen);
+        mounts_pass(&r.c);
+        CHECK_STR(r.fs.text("/sd/cores/modelcore.cfg").c_str(), before.c_str());
+        CHECK_STR(r.c.config, "");
+        hooks_detach();
+        g_chunks = 0;
     }
     if (!g_fails) {
         printf("test_corelib: %d checks\n", g_checks);

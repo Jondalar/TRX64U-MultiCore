@@ -247,14 +247,19 @@ python3 -I "$TST/gen_corelib.py" "$CL" "$ROOT"
 RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec" \
   run corelib test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
 # T312 (section 5 of test_corelib): the controls of the persistence of a stepped load (T174 D5.4: the stepping itself is control flow and has none): a restore cancelled
-# at the start keeps the slot empty (S4), a config load cancelled in the menu leaves its slot empty (D4) and stores nothing in the file the run is bound to (D7), and no
-# config is saved while a load waits (second review 4)
+# at the start keeps the slot empty (S4) and drops the library's mark of it, so the stored key stays (self-review S3); a config load cancelled in the menu leaves its slot
+# empty (D4) and stores nothing in the file the run is bound to (D7), nothing while it waits either (mounts_ready down from its first call), the run stores again after it
+# (mounts_ready back), a load whose menu closed is dropped at the write-back pass (self-review S6); and no config is saved while a load waits (second review 4)
 CL_SRC="test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
 CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec"
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_cancel mediamounts.cc 's/        \*cancelled = \*cancelled || cancel;/        (void)cancel;/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/^    if (s_cl.cancel) {$/    if (false) {/' $CL_SRC
-CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    const int e0 = nwin(c) + nsec(c);$/    store_all(c); const int e0 = nwin(c) + nsec(c);/' $CL_SRC
-CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_marks mediamounts.cc 's/^        c->mounts_dirty\[k - e0\] = 0;$/        (void)k;/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    for (int e = 0; e < 32; e++) {$/    store_all(c); for (int e = 0; e < 32; e++) {/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_marks mediamounts.cc 's/^            c->mounts_dirty\[e\] = 0;  /            (void)e;  /' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_cancel_marks mediamounts.cc 's/^            c->mounts_dirty\[eng_slot\] = 0;$/            (void)eng_slot;/' $CL_SRC     # self-review S3
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_begin_ready mediamounts.cc 's/^    c->mounts_ready = false;  *\/\/ nothing is stored while the slots change/    \/\/ nothing is stored while the slots change/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_ready mediamounts.cc 's/^    c->mounts_ready = s_cl.was_ready;  *\/\/ the run stores its mounts again/    \/\/ the run stores its mounts again/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_pass_drop mediamounts.cc 's/^    config_drop_due(c);  *\/\/ T312 (review 2)/    \/\/ T312 (review 2)/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_save_waits mediamounts.cc 's/^    if (loading) {/    if (false) {/' $CL_SRC     # second review 4: config.save while a load waits stores nothing
 # T164 WP11: the host's master volume for every core (the generic item, the register write, the toast on every page)
 # T104.1 Q10: the capability list the loader asks
