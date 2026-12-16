@@ -239,6 +239,12 @@ static uint32_t static_key(const TrxShellInfo &i, const TrxRoute &r)
     }
     h = (h ^ (uint32_t)r.app_mode) * 16777619u;
     h = (h ^ (uint32_t)trx_skin()) * 16777619u;
+    if (i.host) {                                   // the host's variant: its rail width and the canvas it is laid out on
+        h = (h ^ (uint32_t)i.host->nav_w) * 16777619u;
+        h = (h ^ (uint32_t)SW) * 16777619u;
+        h = (h ^ (uint32_t)SH) * 16777619u;
+        h = (h ^ 0x4F57u) * 16777619u;
+    }
     return h;
 }
 
@@ -248,6 +254,12 @@ static uint32_t top_key(const TrxShellInfo &i)
     h = fnv(h, i.activity);
     for (int k = 0; k < i.nchips && k < TRX_CHIPS_MAX; k++) {
         h = fnv(h, i.chips[k].label);
+    }
+    if (i.host) {
+        for (int k = 0; k < i.host->nchips && k < TRX_HOST_CHIPS_MAX; k++) {
+            h = fnv(h, i.host->chips[k].label);
+            h = (h ^ (uint32_t)i.host->chips[k].ok) * 16777619u;
+        }
     }
     return h;
 }
@@ -276,6 +288,189 @@ void trx_shell_forget(void)
 static bool route_has_strip(const TrxRoute &route, int area)
 {
     return area >= 0 && area < route.nareas && route.areas[area].ntabs;
+}
+
+// ---- the host application's frame (T239.6 row 0) ---------------------------------------------------------------------------
+// Geometry, colours and fonts are the host's own (hostui.cc had them as box()/txt() calls): top bar 40 / 34 px, rail 170 px (compact: the caller's
+// width), items 38 px at a pitch of 42, foot 30 / 40 px. The core application never gets here: TrxShellInfo::host is null for it.
+static const TrxHostLook *g_host;
+static lv_obj_t *g_chips_box;
+#define H_TITLE (&lv_font_montserrat_24)
+#define H_TEXT  (&lv_font_montserrat_16)
+#define H_SMALL (&lv_font_montserrat_14)
+static int host_top_h(void) { return trx_compact() ? 34 : 40; }
+static int host_foot_h(void) { return trx_compact() ? 40 : 30; }
+static int host_nav_w(const TrxShellInfo &i) { return trx_compact() ? i.host->nav_w : 170; }
+
+lv_obj_t *trx_host_nav_item(int i) { return g_host && g_content && i >= 0 && i < TRX_AREAS_MAX ? g_nav[i] : 0; }
+lv_obj_t *trx_host_chips_box(void) { return g_host && g_content ? g_chips_box : 0; }
+lv_obj_t *trx_host_foot_label(void) { return g_host && g_content ? g_foot_lbl : 0; }
+
+// A label of one line that follows its text: as wide as the text (at most its room, kept in the user data), because LVGL redraws a label's whole box when
+// its text changes (T101).
+static void host_lbl_set(lv_obj_t *l, const char *s)
+{
+    if (!l) {
+        return;
+    }
+    if (strcmp(lv_label_get_text(l), s)) {
+        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
+        if (maxw > 0) {
+            lv_point_t sz;
+            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
+            if (w < 1) {
+                w = 1;
+            }
+            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
+                lv_obj_set_width(l, w);
+            }
+        }
+        lv_label_set_text(l, s);
+    }
+}
+
+void trx_host_foot_set(lv_obj_t *l, const char *s)
+{
+    static char buf[256];
+    if (!trx_compact() || strlen(s) >= sizeof(buf)) {
+        host_lbl_set(l, s);
+        return;
+    }
+    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
+    lv_point_t sz;
+    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x <= SW - 24) {
+        host_lbl_set(l, s);
+        return;
+    }
+    snprintf(buf, sizeof(buf), "%s", s);
+    char *cut = 0;
+    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
+        char keep = *c;
+        *c = 0;
+        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        *c = keep;
+        if (sz.x > SW - 24) {
+            break;
+        }
+        cut = c;
+    }
+    if (cut) {
+        *cut = '\n';
+        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
+    }
+    host_lbl_set(l, buf);
+}
+
+static void host_chips(const TrxShellInfo &info)
+{
+    const TrxTheme &t = trx_theme();
+    lv_obj_clean(g_chips_box);
+    int xr = trx_compact() ? SW - 130 : 770;                        // the holder's width: the chips are right aligned in it
+    for (int i = 0; i < info.host->nchips && i < TRX_HOST_CHIPS_MAX; i++) {
+        const char *s = info.host->chips[i].label ? info.host->chips[i].label : "";
+        int w = trx_text_w(s, H_SMALL) + 18;
+        if (xr - w < 0) {
+            continue;                                               // not enough room left in the holder (a narrow canvas): the chip is left out
+        }
+        lv_obj_t *c = trx_box(g_chips_box, xr - w, trx_compact() ? 5 : 8, w, 24, t.surface2, 1);
+        lv_obj_t *l = trx_txt(c, 8, 2, s, H_SMALL, info.host->chips[i].ok ? t.ok : t.muted);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
+        lv_obj_set_width(l, trx_text_w(s, H_SMALL) + 2);
+        xr -= w + 6;
+    }
+}
+
+// the top bar: the product and its second word at the left, the chips' holder at the right
+static void host_draw_top(lv_obj_t *top, const TrxShellInfo &info)
+{
+    const TrxTheme &t = trx_theme();
+    bool cp = trx_compact();
+    trx_box(top, 0, host_top_h() - 1, SW, 1, t.line);
+    trx_txt(top, cp ? 10 : 14, cp ? 3 : 6, info.product, H_TITLE, t.ink);
+    int brand_x = cp ? 10 + trx_text_w(info.product, H_TITLE) + 6 : 100;       // compact: the second word follows the measured first one, at any canvas width
+    if (info.section) {
+        trx_txt(top, brand_x, cp ? 7 : 10, info.section, H_TEXT, t.ok);
+    }
+    int cw = cp ? SW - 130 : 770;
+    g_chips_box = trx_box(top, SW - cw - 10, 0, cw, host_top_h() - 1, 0);
+    lv_obj_set_style_bg_opa(g_chips_box, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(g_chips_box, 0, 0);
+    host_chips(info);
+}
+
+static void host_nav_style(int i, bool active)
+{
+    const TrxTheme &t = trx_theme();
+    if (!g_nav[i]) {
+        return;
+    }
+    lv_obj_set_style_bg_color(g_nav[i], lv_color_hex(active ? t.accent_soft : t.surface), 0);
+    lv_obj_set_flag(lv_obj_get_child(g_nav[i], 0), LV_OBJ_FLAG_HIDDEN, !active);
+}
+
+// A rail item: the accent bar (hidden unless current), the key in a box, the name. Only the two items that change are restyled (host_nav_style).
+static lv_obj_t *host_nav_item(lv_obj_t *par, int y, int w, const char *label, const char *key, bool active)
+{
+    const TrxTheme &t = trx_theme();
+    bool cp = trx_compact();
+    lv_obj_t *row = trx_box(par, 0, y, w, 38, active ? t.accent_soft : t.surface);
+    lv_obj_t *bar = trx_box(row, 0, 0, 3, 38, t.accent);
+    lv_obj_set_flag(bar, LV_OBJ_FLAG_HIDDEN, !active);
+    lv_obj_t *k = trx_box(row, cp ? 8 : 14, 8, cp ? 28 : 30, 22, t.surface, 1);
+    trx_txt(k, 4, 2, key, H_SMALL, t.muted);
+    lv_obj_t *nl = trx_txt(row, cp ? 42 : 54, cp ? 10 : 8, label, cp ? H_SMALL : H_TEXT, t.muted, cp ? w - 42 - 1 : 0);
+    if (cp) {
+        lv_obj_set_height(nl, lv_font_get_line_height(H_SMALL));    // one line: the name is cut with dots before it wraps into the entry below
+    }
+    return row;
+}
+
+// The whole host frame on `scr`; returns the (transparent, empty) pane beside the rail, in which the host's pages sit on their own container.
+static lv_obj_t *host_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &route, int area)
+{
+    const TrxTheme &t = trx_theme();
+    int th = host_top_h(), fh = host_foot_h(), nw = host_nav_w(info);
+    bool cp = trx_compact();
+    g_host = info.host;
+    g_top = trx_box(scr, 0, 0, SW, th, t.surface, 0);
+    host_draw_top(g_top, info);
+
+    for (int i = 0; i < TRX_AREAS_MAX; i++) {
+        g_nav[i] = 0;
+    }
+    g_rail = trx_box(scr, 0, th, nw, SH - th - fh, t.surface, 0);
+    trx_box(g_rail, nw - 1, 0, 1, SH - th - fh, t.line);
+    for (int i = 0; i < route.nareas && i < TRX_AREAS_MAX; i++) {
+        g_nav_y[i] = 14 + i * 42;
+        g_nav[i] = host_nav_item(g_rail, g_nav_y[i], nw - 1, route.areas[i].title, route.areas[i].key, i == area);
+    }
+    g_strip = 0;
+    g_has_strip = false;
+    g_area = area;
+    g_tab = 0;
+
+    lv_obj_t *foot = trx_box(scr, 0, SH - fh, SW, fh, t.surface, 0);
+    trx_box(foot, 0, 0, SW, 1, t.line);
+    if (cp) {                                       // two lines: the keys of a page are not cut to fit 640 pixels
+        g_foot_lbl = trx_txt(foot, 10, 4, "", H_SMALL, t.muted, SW - 20);
+        lv_label_set_long_mode(g_foot_lbl, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_height(g_foot_lbl, 2 * lv_font_get_line_height(H_SMALL));
+    } else {
+        g_foot_lbl = trx_txt(foot, 14, 6, "", H_SMALL, t.muted, SW - 28);
+        lv_obj_set_height(g_foot_lbl, lv_font_get_line_height(H_SMALL));
+        lv_obj_set_user_data(g_foot_lbl, (void *)(intptr_t)(SW - 28));
+        lv_label_set_long_mode(g_foot_lbl, LV_LABEL_LONG_MODE_DOTS);
+    }
+    g_k_foot = 0;
+
+    g_content_w = SW - nw;
+    g_content_h = SH - th - fh;
+    g_content = trx_box(scr, nw, th, g_content_w, g_content_h, 0);
+    lv_obj_set_style_bg_opa(g_content, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(g_content, 0, 0);
+    return g_content;
 }
 
 // the top bar: product, section, then the chips and the activity dot on the right
@@ -417,6 +612,10 @@ static void draw_nav(const TrxRoute &route, int i, bool active)
     if (!g_rail) {
         return;                                     // an application's screens have no rail
     }
+    if (g_host) {
+        host_nav_style(i, active);                  // the host restyles its items in place
+        return;
+    }
     if (g_nav[i]) {
         lv_obj_delete(g_nav[i]);
     }
@@ -444,11 +643,17 @@ static void foot_patch(const TrxShellInfo &info)
 
 static void frame_patch(const TrxShellInfo &info, const TrxRoute &route, int area, int tab)
 {
-    foot_patch(info);
+    if (!g_host) {
+        foot_patch(info);                           // the host writes its legend itself (trx_host_foot_set)
+    }
     uint32_t kt = top_key(info);
     if (kt != g_k_top) {
-        lv_obj_clean(g_top);
-        draw_top(g_top, info);
+        if (g_host) {
+            host_chips(info);                       // only the holder: the brand and its line stay
+        } else {
+            lv_obj_clean(g_top);
+            draw_top(g_top, info);
+        }
         g_k_top = kt;
         g_partials++;
     }
@@ -508,9 +713,13 @@ lv_obj_t *trx_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &rou
     g_k_top = top_key(info);
     g_frame_scr = scr;
     g_frames++;
+    g_host = 0;
     lv_obj_clean(scr);
     lv_obj_set_style_bg_color(scr, lv_color_hex(t.bg), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    if (info.host) {
+        return host_shell(scr, info, route, area);
+    }
 
     g_top = trx_box(scr, 0, 0, SW, t.topbar_h, t.bg, 1, t.line, LV_BORDER_SIDE_BOTTOM);
     draw_top(g_top, info);

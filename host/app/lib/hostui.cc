@@ -958,9 +958,8 @@ struct Row {
 };
 
 static lv_obj_t *vwin[6];                       // one container per view, VIEW order
-static lv_obj_t *chips_box, *nav_box[NAV_N], *nav_acc[NAV_N], *foot_label;
+static lv_obj_t *chips_box, *foot_label;       // the frame's parts (app/view trx_shell, host variant): kept for the life of the frame
 static char chips_sig[64];
-static int nav_shown = -1;                      // the navigation entry that is drawn as the current one
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
 static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_note2;
 static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
@@ -1034,38 +1033,10 @@ static void set_txt_mid(lv_obj_t *l, const char *s)
     set_txt(l, buf);
 }
 
-// T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase.
+// T209: the key legend; the SDK writes it (trx_host_foot_set): the compact foot has two lines, a line breaks between two keys, never inside a phrase.
 static void set_foot(lv_obj_t *l, const char *s)
 {
-    static char buf[256];
-    if (!COMPACT || strlen(s) >= sizeof(buf)) {
-        set_txt(l, s);
-        return;
-    }
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (sz.x <= SW - 24) {
-        set_txt(l, s);
-        return;
-    }
-    snprintf(buf, sizeof(buf), "%s", s);
-    char *cut = 0;
-    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
-        char keep = *c;
-        *c = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        *c = keep;
-        if (sz.x > SW - 24) {
-            break;
-        }
-        cut = c;
-    }
-    if (cut) {
-        *cut = '\n';
-        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
-    }
-    set_txt(l, buf);
+    trx_host_foot_set(l, s);
 }
 
 static void set_col(lv_obj_t *l, uint32_t col)
@@ -1414,21 +1385,37 @@ static void fill_erow(Row &r, int i)
 }
 
 // ---- header chips: rebuilt only when their text changed --------------------------------------------------------
-static int chip(lv_obj_t *par, int xr, const char *s, bool ok)
+// The frame of the host (T239.6 row 0): trx_shell's host variant draws the top bar, the rail and the foot and patches them in place (trx_shell's frame_patch).
+static const TrxRoute &host_route(void)
 {
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    int w = sz.x + 18;
-    if (xr - w < 0) {
-        return -6;                              // not enough room left in the holder (a narrow canvas): the chip is left out; the caller's `+ 6` gives the gap back
+    static TrxArea areas[NAV_N];
+    static TrxRoute route = { areas, NAV_N, false };
+    for (int i = 0; i < NAV_N; i++) {
+        areas[i] = { hc_nav_key(i), nav_title(i), 0, 0 };
     }
-    lv_obj_t *c = box(par, xr - w, COMPACT ? 5 : 8, w, 24, C_PANEL2, 1);
-    lv_obj_t *l = txt(c, 8, 2, s, F_SMALL, ok ? C_OK : C_MUTED);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
-    lv_obj_set_width(l, sz.x + 2);
-    return w;
+    return route;
 }
 
+static lv_obj_t *host_frame(void)
+{
+    static TrxHostLook look;
+    static TrxShellInfo info;
+    static HcChip ch[TRX_HOST_CHIPS_MAX];
+    memset(&info, 0, sizeof(info));
+    info.product = "TRX64";
+    info.section = "host";
+    info.host = &look;
+    look.nav_w = COMPACT ? nav_w_compact() : 170;
+    int n = hc_chips(ch, TRX_HOST_CHIPS_MAX);
+    for (int i = 0; i < n; i++) {
+        look.chips[i].label = ch[i].text;
+        look.chips[i].ok = ch[i].ok;
+    }
+    look.nchips = (uint8_t)n;
+    return trx_shell(scr, info, host_route(), (int)nv.view, 0);
+}
+
+// ---- header chips: the SDK's frame redraws them when their text changed ------------------------------------------
 static void update_chips(void)
 {
     char sig[64];
@@ -1437,13 +1424,7 @@ static void update_chips(void)
         return;
     }
     strcpy(chips_sig, sig);
-    lv_obj_clean(chips_box);
-    HcChip ch[8];
-    int n = hc_chips(ch, 8);
-    int xr = CHIPS_W;
-    for (int i = 0; i < n; i++) {
-        xr -= chip(chips_box, xr, ch[i].text, ch[i].ok) + 6;
-    }
+    host_frame();
 }
 
 // ---- views: build once ------------------------------------------------------------------------------------------------
@@ -2354,7 +2335,6 @@ static void canvas_apply(const TrxCanvas &c)
     areas_forget();                                  // T229: an area that is not built again yet has no widgets (its pointers would dangle)
     chips_sig[0] = 0;
     rk_mode = -1;
-    nav_shown = -1;
     overlay_state_forget();
     build_ui();
     if (!lazy_build) {
@@ -2861,50 +2841,16 @@ static void update_colors(void)
 // ---- shell and switching ------------------------------------------------------------------------------------------------
 static void build_ui(void)
 {
-    lv_obj_t *top = box(scr, 0, 0, SW, TOP_H, C_PANEL, 0);
-    box(top, 0, TOP_H - 1, SW, 1, C_LINE);
-    txt(top, COMPACT ? 10 : 14, COMPACT ? 3 : 6, "TRX64", F_TITLE, C_INK);
-    int brand_x = 100;                                                     // compact: "host" follows the measured word with a gap, at any canvas width
-    if (COMPACT) {
-        lv_point_t bsz;
-        lv_text_get_size(&bsz, "TRX64", F_TITLE, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        brand_x = 10 + bsz.x + 6;
+    trx_shell_forget();                             // the screen was cleaned: the frame is built again
+    memset(chips_sig, 0, sizeof(chips_sig));
+    {
+        char sig[64];
+        hc_chips_sig(sig, sizeof(sig));
+        strcpy(chips_sig, sig);
     }
-    txt(top, brand_x, COMPACT ? 7 : 10, "host", F_TEXT, C_OK);
-    chips_box = lv_obj_create(top);                // transparent holder for the chips, 300 wide at the right
-    lv_obj_set_flag(chips_box, LV_OBJ_FLAG_SCROLLABLE, false);
-    lv_obj_set_pos(chips_box, SW - CHIPS_W - 10, 0);
-    lv_obj_set_size(chips_box, CHIPS_W, TOP_H - 1);
-    lv_obj_set_style_pad_all(chips_box, 0, 0);
-    lv_obj_set_style_border_width(chips_box, 0, 0);
-    lv_obj_set_style_radius(chips_box, 0, 0);
-    lv_obj_set_style_bg_opa(chips_box, LV_OPA_TRANSP, 0);
-    chips_sig[0] = 0;
-    update_chips();
-
-    lv_obj_t *nav = box(scr, 0, TOP_H, NAV_W, SH - TOP_H - FOOT_H, C_PANEL, 0);
-    box(nav, NAV_W - 1, 0, 1, SH - TOP_H - FOOT_H, C_LINE);
-    for (int i = 0; i < NAV_N; i++) {
-        nav_box[i] = box(nav, 0, 14 + i * 42, NAV_W - 1, 38, C_PANEL, 0);
-        nav_acc[i] = box(nav_box[i], 0, 0, 3, 38, C_HOST, 0);
-        set_hidden(nav_acc[i], true);
-        lv_obj_t *k = box(nav_box[i], COMPACT ? 8 : 14, 8, COMPACT ? 28 : 30, 22, C_PANEL, 1);
-        txt(k, 4, 2, hc_nav_key(i), F_SMALL, C_MUTED);
-        lv_obj_t *nl = txt(nav_box[i], COMPACT ? 42 : 54, COMPACT ? 10 : 8, nav_title(i), COMPACT ? F_SMALL : F_TEXT, C_MUTED, COMPACT ? NAV_W - 42 - 2 : 0);
-        if (COMPACT) {
-            line1(nl);                              // one line: the name is cut with dots before it wraps into the entry below
-        }
-    }
-    lv_obj_t *foot = box(scr, 0, SH - FOOT_H, SW, FOOT_H, C_PANEL, 0);
-    box(foot, 0, 0, SW, 1, C_LINE);
-    if (COMPACT) {                                  // two lines: the keys of a page are not cut to fit 640 pixels
-        foot_label = txt(foot, 10, 4, "", F_SMALL, C_MUTED, SW - 20);
-        lv_label_set_long_mode(foot_label, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_height(foot_label, 2 * lv_font_get_line_height(F_SMALL));
-    } else {
-        foot_label = fit1(txt(foot, 14, 6, "", F_SMALL, C_MUTED, SW - 28), SW - 28);
-        lv_label_set_long_mode(foot_label, LV_LABEL_LONG_MODE_DOTS);
-    }
+    host_frame();
+    chips_box = trx_host_chips_box();
+    foot_label = trx_host_foot_label();
 
     vhold = lv_obj_create(scr);
     lv_obj_remove_style_all(vhold);
@@ -2923,15 +2869,7 @@ static void build_ui(void)
 
 static void update_nav(void)
 {
-    int &shown = nav_shown;                         // only the two entries that change are restyled
-    for (int i = 0; i < NAV_N; i++) {
-        bool cur = (int)nv.view == i;
-        if (cur != (shown == i) || shown < 0) {
-            lv_obj_set_style_bg_color(nav_box[i], lv_color_hex(cur ? C_HOSTSOFT : C_PANEL), 0);
-            set_hidden(nav_acc[i], !cur);
-        }
-    }
-    shown = (int)nv.view;
+    host_frame();                                   // only the two entries that change are restyled, the chips redrawn when they differ
 }
 
 // Brings the current view's widgets up to date (changes only what differs).
@@ -3473,7 +3411,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         static const char *const NAVN[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
         for (int i = 0; i < NAV_N && i < 5; i++) {
             if (!strcmp(name, NAVN[i])) {
-                return co_rect(nav_box[i], out);
+                return co_rect(trx_host_nav_item(i), out);
             }
         }
         return false;
