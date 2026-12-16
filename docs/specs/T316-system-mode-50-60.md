@@ -114,6 +114,8 @@ Parts:
 
 ## §5 Decisions taken while building
 
+Both SDK sections below ("app package (SDK)" and "app package (SDK), video") are now on branch `n034-sdk` from `integration` (picture `4b4514972`, `70a1851b4`; video `d6794f8c0`, `a8807215e`, `e26d26546`). Section 2 of the description record is one layout: 19 words, 21 with the pixel aspect, 22 with `picture_rows`, 25 with the 60 Hz shape (`w60 aspect_x60 aspect_y60` after the rows word; the rows word 0 only in the 25-word form); 76, 84, 88 or 100 bytes. No core's generated record changes (none sets the 60 Hz shape yet), so no golden was regenerated.
+
 ### app package (SDK)
 
 Branch `pkg034-app-picture` (from `pkg034-app`). Code of the SDK (`coreapp/`): the cores' lanes build against the pinned SDK (`sdk.pin`), so all of this reaches a core only with the
