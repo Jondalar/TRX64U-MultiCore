@@ -75,7 +75,9 @@ when we have 0.3.3, then right away that."
 - **Base API 4.2.** SDK 0.6.1 to 0.6.3 shipped base 4.1. `coreapp/api_lock.toml` 4.1 is `released = true` at `aaaf2d64…`, the hash the published sdk-0.6.3
   carries (its VERSION, commit `4bcf94c0`) and the base `6fad73777` gives (`sdk_api.py update` on that tree); `tour.h` and `coretour.h` shipped under 4.1 in that
   state. 4.2 changes `core_hooks.h` (`SLOT_MORE`), `libfmt.h` (`U2A_BASE_MINOR` 2) and `ops.h` (`OpResult::queue_full`, third review 2: in the padding after `msg`, so
-  `OpResult` keeps the size, 508 bytes, and the member offsets of 4.1: `static_assert`s against the old layout, on the Mac with `ops.h`, for rv32 on a copy of the struct); every other public header is as in 4.1. A library answers `SLOT_MORE`
+  `OpResult` keeps the size, 508 bytes, and the member offsets of 4.1: `more` 4, `msg` 5, `ndata` 248, `data` 252, with `queue_full` at 245. One `static_assert` on
+  the size and these offsets sits in `exec.cc`, which the rv32 image and the Mac tests both build, so `ops.h` and the lock hash stay as they are; fourth review 1);
+  every other public header is as in 4.1. A library answers `SLOT_MORE`
   only while `job_step()` is true and `api->abi_minor >= 2`; on base 4.1 it loads in one call. A record with the flag is refused by a 4.1 reader; record and base
   ship together in a `.cor`.
 - **The restore at the start (S3, D3, D5).** `mediamounts.cc` `mount_restore` steps a stepping engine slot only when there is a screen (`BootUi`); without one
@@ -100,9 +102,11 @@ when we have 0.3.3, then right away that."
   queued, so an operation queued ahead of it (REST) runs with `menu_op` up. So the job has an operation of its own, `config.load_job` (`CONFIG_JOB_OP`, args `name`,
   `next`, `token`), which `MenuCtl::tick`'s `JOB_CONFIG` calls; `config.load` (`config_load`) clears `job_step` around its mounts and loads in one call (2c).
   `config_load_job` sets `job_step` itself, and `tick` does not raise it for a `JOB_CONFIG` (second review 5: raised there, an operation queued ahead of the job's call
-  ran stepped; `tick` raises it for a file action's and a task's job only). It is up only around the slots: a next call raises it around `config_resume`, a first call
-  only around `config_slots` (`config_begin`), so the write-back before them (`media_writeback`, a library's `media_pending`/`media_flush`) runs with `job_step()` false
-  (third review 5; `test_corelib` checks it). `next` false starts the load; true continues the one that waits, under that name only.
+  ran stepped; `tick` raises it for a file action's and a task's job only). It is up only around a slot's mount (`config_mount` in `config_slots` and
+  `config_resume`, the loop of `config_cancel_slot`): `config_load_job` clears it for the rest of the call, whoever calls, so the write-back before the slots
+  (`media_writeback`, a library's `media_pending`/`media_flush`, third review 5), an eject, and the reset after the last slot (`config_finish`, `boot_cold_reset`: the
+  write-back again, `init`, `boot_apply_settings`, `release`; fourth review 2) run with `job_step()` false. `test_corelib` checks it after the first call, after the
+  last next call and for a first call whose slot loads in one chunk. `next` false starts the load; true continues the one that waits, under that name only.
   On `SLOT_MORE` it returns 0 with `more`, keeps its state (`s_cl`: name, path, slot, notes, count, `was_ready`) and the slots; `mounts_ready` stays false and
   `media_restoring` true from the first call to the last (no slot is stored into the old file, no mount resets, `program_sync` waits). The settings rebind,
   `boot_apply_settings` and the reset follow the last chunk. While a load waits, `config.load` is refused with a sentence, and so is `config.save` (second review 4:
@@ -121,7 +125,9 @@ when we have 0.3.3, then right away that."
   with `media_restoring` up until the menu closed. Closed by a token (third review 3): `MenuCtl::start_load` asks `config_job_token` (`mediamounts.cc`: a counter mixed
   with `CoreIo::now_ms`, never 0) for every config job and `tick` passes it as the third argument, `token` (`ARG_INT` 0 to 0x7FFFFFFF); `op_load_job` takes only the
   newest token. A call without the argument is refused by the registry (`OPE_ARG`, `"token" is missing`), one with another token by the operation as above
-  (`test_loadjob`: `menu_op` raised as while the menu's call runs, a first and a next call with token 0 and one without it, the person's load goes on).
+  (`test_loadjob`: `menu_op` raised as while the menu's call runs, a first and a next call with token 0 and one without it, the person's load goes on). Each check
+  refuses on its own (fourth review 4): with the newest token the menu closed (`menu_op` up) and no call of the menu under way (the menu open); with both up a token
+  that is not 0 and not the job's.
 - **A config job that is abandoned (review 2).** Every way out goes through the cancel path (`config_cancel_slot`: the slot's mount with `job_cancel`, at most
   256 times, then `config_cancelled`): (a) a tick whose call the executor did not queue (its queue is full: `OPE_BUSY` with `OpResult::queue_full`) did not run;
   `tick` keeps the job and calls again at the next pass (for every kind of job since the second review, 3, below; only on that flag since the third review, 2). Any other failure ends the job; `config_load_job` leaves no load waiting when it fails, and

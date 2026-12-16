@@ -816,8 +816,20 @@ void config_load_abandon(CoreCtx *)
     }
 }
 
-// The slots from `from` on. Stepped (`more`): a SLOT_MORE answer leaves the load waiting at that slot and answers *more; else one call loads each slot to its end (with
-// c->job_step clear no slot answers SLOT_MORE: a hooks slot takes it for a failure, hookhost.cc s_mount).
+// T312 (fourth review 2): slot i's mount, the one call of a config job that runs with c->job_step up (step: the job; config.load passes false). The write-back before the
+// slots, an eject, and the reset after the last slot (config_finish: boot_cold_reset writes back what is pending, then holds and releases the core) run with it down, so
+// a hooks library that writes in chunks while job_step() is true does its whole write there in one call.
+static int config_mount(CoreCtx *c, int i, bool step, char *m, int ml)
+{
+    const bool step_was = c->job_step;
+    c->job_step = step;
+    const int mr = mount_spec(c, i, s_val[i], 0, m, ml);
+    c->job_step = step_was;
+    return mr;
+}
+
+// The slots from `from` on. Stepped (`more`: config_mount raises c->job_step around each mount): a SLOT_MORE answer leaves the load waiting at that slot and answers
+// *more; else one call loads each slot to its end (with c->job_step clear no slot answers SLOT_MORE: a hooks slot takes it for a failure, hookhost.cc s_mount).
 static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
 {
     int rc = 0;
@@ -837,7 +849,7 @@ static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
             c->job_pct = 0;
             job_path_of(c, s_val[i]);
         }
-        int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
+        int mr = config_mount(c, i, more != 0, m, sizeof(m));
         if (mr == SLOT_MORE && more) {
             s_cl.on = true;
             s_cl.cancel = s_cl.stalled = false;
@@ -860,7 +872,7 @@ static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more, bool *ca
     c->job_cancel = s_cl.cancel;
     char m[160];
     m[0] = 0;
-    int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
+    int mr = config_mount(c, i, true, m, sizeof(m));
     if (mr == SLOT_MORE) {
         if (s_cl.watch.stalled(c)) {
             if (s_cl.cancel) {                                 // the cancel was not taken either: the base calls no more, the slot is ejected
@@ -912,14 +924,7 @@ static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, boo
     s_cl.notes[0] = 0;
     c->mounts_ready = false;                                  // nothing is stored while the slots change: the config's file is what it is (D12)
     c->media_restoring = true;                                // the machine is reset once, at the end: a mount does not reset it
-    if (!more) {
-        return config_slots(c, 0, msg, msglen, 0);            // config.load: one call (it cleared c->job_step)
-    }
-    const bool step_was = c->job_step;
-    c->job_step = true;                                       // config.load_job: the slots step, whoever calls; the write-back above did not (third review 5)
-    const int rc = config_slots(c, 0, msg, msglen, more);
-    c->job_step = step_was;
-    return rc;
+    return config_slots(c, 0, msg, msglen, more);             // config.load: one call (more is null); config.load_job: each slot's mount steps (config_mount)
 }
 
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
@@ -936,9 +941,9 @@ int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
     return rc;
 }
 
-int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled)
+// The call of config_load_job with c->job_step down
+static int config_job_call(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled)
 {
-    *more = *cancelled = false;
     config_drop_due(c);
     if (next && !(s_cl.on && name && !strcmp(name, s_cl.name))) {          // its load does not wait any more (config_drop_due, a new job): the job ends as cancelled
         snprintf(msg, msglen, "%s", s_cl.dropped[0] ? s_cl.dropped : "stopped");
@@ -951,10 +956,16 @@ int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msgl
         config_cancel_slot(c, m, sizeof(m));
     }
     s_cl.dropped[0] = 0;
+    return next ? config_resume(c, msg, msglen, more, cancelled) : config_begin(c, name, msg, msglen, more);
+}
+
+int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled)
+{
+    *more = *cancelled = false;
     const bool step_was = c->job_step;
-    c->job_step = next;                                       // a next call steps its slot, whoever calls; a first call steps only its slots (config_begin raises the flag
-                                                              // around them), not the write-back before them (third review 5)
-    const int rc = next ? config_resume(c, msg, msglen, more, cancelled) : config_begin(c, name, msg, msglen, more);
+    c->job_step = false;                                      // whoever calls, only a slot's mount steps (config_mount, config_cancel_slot): not the write-back before the
+                                                              // slots (third review 5), an eject, nor the reset after the last one (config_finish, fourth review 2)
+    const int rc = config_job_call(c, name, next, msg, msglen, more, cancelled);
     c->job_step = step_was;
     return rc;
 }

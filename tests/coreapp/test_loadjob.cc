@@ -11,7 +11,8 @@
 //    slot takes the cancel a call late (review 5); a core that needs a program and has none after the load keeps the menu open (review 5); a menu closed during the load
 //    (review 2b), a full executor queue (review 2a) and a config.load from another door while the job runs (review 2c) leave nothing stuck; config.load_job from another
 //    door is refused, with the menu closed and with the person's job waiting, and that job goes on (second review 1); so is a call that runs while the menu's call has
-//    CoreCtx::menu_op up (queued right behind it) without the job's token (third review 3).
+//    CoreCtx::menu_op up (queued right behind it) without the job's token (third review 3). Each check refuses on its own: the menu closed, no call of the menu under
+//    way (both with the newest token), a wrong token that is not 0 with both up (fourth review 4).
 // desc_check (review 7): `job` on the action, not with show, never on an inner action.
 #include <string>
 #include "check.h"
@@ -429,20 +430,33 @@ static void config_job_tests()
         ex.stop();
         os.join_all();
     }
-    {   // second review 1: config.load_job from another door (POST /v1/ops, the remote UI's op intent, a library): with the menu closed it is refused and touches nothing
+    {   // second review 1: config.load_job from another door (POST /v1/ops, the remote UI's op intent, a library): with the menu closed it is refused and touches nothing.
+        // Fourth review 4: every call carries the newest token, so only the guard of the menu (CoreCtx::menu_open, CoreCtx::menu_op) refuses it; then a wrong token
+        // with both up
         CRig r;
         r.c.menu_open = false;
+        const int32_t tok = config_job_token(&r.c);                  // the newest token: config.load_job takes no other
+        CHECK(tok != 0);
         OpResult rr;
-        OpIn in[3] = { in_str("name", "Big"), in_int("next", 0), in_int("token", 0) };   // no token the base gave (third review 3: it never gives 0)
-        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        OpIn in[3] = { in_str("name", "Big"), in_int("next", 0), in_int("token", tok) };
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);          // the menu closed, no call of the menu under way
         CHECK_STR(rr.msg, "config.load_job is the menu's job; use config.load");
         CHECK(!rr.more);
+        r.c.menu_op++;                                               // a call of the menu under way (as MenuOpScope has it), the menu closed: refused by CoreCtx::menu_open
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        r.c.menu_op--;
+        r.c.menu_open = true;                                        // the menu open, no call of the menu under way: refused by CoreCtx::menu_op
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        r.c.menu_op++;                                               // both up, a token that is not 0 and not the job's: refused by the token
+        in[2] = in_int("token", tok == 1 ? 2 : 1);
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        CHECK_STR(rr.msg, "config.load_job is the menu's job; use config.load");
+        r.c.menu_op--;
         CHECK_EQ(g_cmounts, 0);
         CHECK_STR(g_cart.c_str(), "/usb0/games/old.gba");            // the old cartridge is not let go
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
         CHECK_STR(r.c.config, "");
-        r.c.menu_open = true;                                        // the contrast: the same call made by the menu's own job goes through
-        r.pick_big();
+        r.pick_big();                                                // the contrast: the same call made by the menu's own job goes through
         r.m->tick();
         CHECK_EQ(g_cmounts, 1);
         CHECK(r.m->busy());

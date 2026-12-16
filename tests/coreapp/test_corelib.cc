@@ -60,11 +60,12 @@ static bool g_notify_letgo;                         // the first chunk marks the
 static int g_prog_mode;                             // second review 2: 600 answers whose progress is no new maximum: 1 the percentage starts again every 100 answers,
                                                     // 2 the percentage stays at 100 and the path names a new phase every 200 answers
 static uint32_t g_state_in_step;
-static bool g_step_in_wb;                           // third review 5: a write-back hook (media_pending, media_flush) saw job_step() true
+static bool g_step_off_mount;                       // third review 5, fourth review 2: a hook other than slot_mount (media_pending, media_flush, init, release, slot_eject) saw job_step() true
 
 static int h_init(char *msg, int n)
 {
     g_log.push_back("init");
+    g_step_off_mount = g_step_off_mount || (g_api->ctx && g_api->ctx->job_step());
     g_init_io = g_api->io != 0 && g_api->io->rd != 0;
     g_init_settings = g_api->settings != 0 && g_api->settings->find != 0;
     g_init_persist = g_init_settings && g_api->settings->find(PERSIST_KEY) >= 0;
@@ -75,7 +76,7 @@ static int h_init(char *msg, int n)
     (void)msg; (void)n;
     return 0;
 }
-static int h_release(char *, int) { g_log.push_back("release"); return 0; }
+static int h_release(char *, int) { g_log.push_back("release"); g_step_off_mount = g_step_off_mount || (g_api->ctx && g_api->ctx->job_step()); return 0; }
 static int h_warm(char *, int) { g_log.push_back("warm_reset"); return 0; }
 static int h_cold(char *msg, int n)
 {
@@ -86,7 +87,7 @@ static int h_cold(char *msg, int n)
 static int h_flush(char *msg, int n)
 {
     g_log.push_back("media_flush");
-    g_step_in_wb = g_step_in_wb || g_api->ctx->job_step();
+    g_step_off_mount = g_step_off_mount || g_api->ctx->job_step();
     if (g_flush_fail) {
         snprintf(msg, n, "the card refuses the write-back");
         return 1;
@@ -94,7 +95,7 @@ static int h_flush(char *msg, int n)
     g_pending = false;
     return 0;
 }
-static bool h_pending(void) { g_log.push_back("media_pending"); g_step_in_wb = g_step_in_wb || g_api->ctx->job_step(); return g_pending; }
+static bool h_pending(void) { g_log.push_back("media_pending"); g_step_off_mount = g_step_off_mount || g_api->ctx->job_step(); return g_pending; }
 static int h_spec(int slot, char *buf, int n)
 {
     if (slot < 0 || slot > 1) {
@@ -174,6 +175,7 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
 static int h_eject(int slot, char *msg, int n)
 {
     g_log.push_back(std::string("slot_eject ") + g_names[slot]);
+    g_step_off_mount = g_step_off_mount || g_api->ctx->job_step();
     (void)msg; (void)n;
     g_slot[slot].clear();
     return 0;
@@ -774,11 +776,11 @@ int main(int argc, char **argv)
         char msg[300];
         bool more = false, cancelled = false;
         g_log.clear();
-        g_step_in_wb = false;
+        g_step_off_mount = false;
         CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(more && !cancelled);
         CHECK_EQ(count_of("media_flush"), 1);                                // the write-back before the slots (T180 D4)
-        CHECK(!g_step_in_wb);                                                // third review 5: it does not run stepped, only the slots do
+        CHECK(!g_step_off_mount);                                            // third review 5: it does not run stepped, only the slot's mount does
         CHECK_EQ(g_step_calls, 1);                                           // the job steps the slot: job_step() is true inside it, whoever calls
         CHECK(!r.c.job_step);                                                // and is put back after the call
         CHECK_EQ(r.c.job_pct, 33);
@@ -797,11 +799,15 @@ int main(int argc, char **argv)
         CHECK_EQ(config_load_job(&r.c, "Big", true, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(more);
         CHECK_EQ(r.c.job_pct, 66);
+        g_step_off_mount = false;
         CHECK_EQ(config_load_job(&r.c, "Big", true, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(!more && !cancelled);
         CHECK(strstr(msg, "Config \"Big\" loaded: 1 medium, core reset") != 0);
         CHECK_EQ(count_of("slot_mount Cart /usb0/games/big2.gba"), 3);
         CHECK_EQ(count_of("init"), 1);                                       // one reset, after the last chunk
+        CHECK_EQ(count_of("media_flush"), 2);                                // and its write-back (boot_cold_reset: flush_first)
+        CHECK(!g_step_off_mount);                                            // fourth review 2: the reset after the last chunk, its write-back too, does not run stepped
+        CHECK(!r.c.job_step);
         CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
         CHECK_STR(r.c.config, "Big");
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
@@ -904,6 +910,23 @@ int main(int argc, char **argv)
         CHECK_EQ(count_of("slot_mount Cart /usb0/c.gba"), 1);
         CHECK_STR(r.c.config, "Two");
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        // fourth review 2: a first call whose slots all load in it (one chunk): done at once; only the slot's mount ran stepped, not the write-back before it, the
+        // eject of D1 (Big names no D1) nor the reset after it
+        g_chunks = 1;
+        g_log.clear();
+        g_step_calls = 0;
+        g_step_off_mount = false;
+        CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && !cancelled);
+        CHECK(strstr(msg, "Config \"Big\" loaded: 1 medium, core reset") != 0);
+        CHECK_EQ(g_step_calls, 1);                                           // the slot's mount was stepped
+        CHECK_EQ(count_of("slot_eject D1"), 1);
+        CHECK_EQ(count_of("media_flush"), 2);                                // the write-back before the slots and the reset's
+        CHECK_EQ(count_of("init"), 1);
+        CHECK(!g_step_off_mount);
+        CHECK(!r.c.job_step);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
+        CHECK_STR(r.c.config, "Big");
         hooks_detach();
         g_chunks = 0;
     }
