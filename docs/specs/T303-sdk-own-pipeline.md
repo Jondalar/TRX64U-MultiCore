@@ -44,7 +44,7 @@ from the general release."
   `main` as everything does, by a merge from `integration`.
 - **D4 (Alex, 2026-12-14):** our own cores build against a published SDK release, as outside cores do, not against the SDK that the SDK lane builds in the
   same run (today `ci/dispatch.py:255-299`: the core and host lanes link the SDK lane's build). Asked with the cost: every SDK change reaches our cores only
-  after its release on `main`. Answer: "against an SDK release".
+  after its release on `main`. Answer: "against an SDK release". The host since T239.6 D20 (Alex, 2026-12-16): the host lane links the run's SDK.
 - **D5 (Alex, 2026-12-14, "one pin, automatic"):** one `sdk.pin` in this repository for all our cores and the host, written by `tools/sdk_pin.py` as in the
   example; the run on `main` that publishes `sdk-<version>` opens the pull request into `integration` that moves the pin by itself.
 - **D6 (Alex, 2026-12-14, "the SDK lane is enough"):** an SDK change on `integration` is tested by the SDK lane as today (units, build, the emulator test with
