@@ -72,9 +72,9 @@ reached, and why: the last section.
 | BROWSE_COPY, BROWSE_MOVE | C, M, then the pick | fileops/copy-pick ... copy-third-replace-yes, game2-move-pick, game2-moved; walk/docs-copy-pick, docs-move-pick |
 | BROWSE_DELETE | DEL, DEL | fileops/game3-del-1, game3-del-2; walk/docs-del-armed, docs-del-cancelled |
 | BROWSE_CONVERT | P on a vendor .cfw; P on a .txp | fileops/convert-asked, convert-yes; txp/txp-c-registered ... txp-h-long-name; txp-nosd/txp-no-sd |
-| BROWSE_RESTORE | R | fileops/restore-asked, restore-no, restore-again, restore-again-no, mc-update-restore-asked, restore-final-asked, restore-final-yes |
+| BROWSE_RESTORE | R | fileops/restore-asked, restore-no, restore-again, restore-again-no, mc-update-restore-asked; fileops-format/restore-final-asked, restore-final-yes |
 | BROWSE_UPDATE | U | walk/docs-both-update-asked, docs-crc-update; fileops/update-asked, update-yes |
-| BROWSE_FORMAT | F on a medium | fileops/format-asked ... format-done |
+| BROWSE_FORMAT | F on a medium | fileops-format/format-asked ... format-done |
 | BROWSE_UNZIP | Z | fileops/zip-pack-asked, zip-pack-into-folder, zip-single-asked, zip-single-here, zip-usb0-not-installed |
 | BROWSE_PICK_CANCEL | ESC in a pick | walk/docs-copy-cancelled, docs-move-cancelled; walk/esp-pick-cancel |
 | BROWSE_REPLACE, BROWSE_REPLACE_CANCEL | RETURN / Y, other key | fileops/copy-third-replace-yes, copy-again-replace-no; txp/txp-c-replaced |
@@ -101,13 +101,13 @@ reached, and why: the last section.
 | First start of a new installation: the setup wizard (Welcome, Core folders + tour, ROMs + tour, Boot menu tour with its do-steps, Done) and the second start | wizard/welcome ... done, done-ended, second-start, second-start-esc |
 | System Mode page (a screen without 50 Hz): set PAL-60; F8 > Setup by hand: leave it | wizard-pal60/* |
 | F8 > Setup by hand, ESC ends | wizard/wizard-from-settings* |
-| The first start after an update: the update flow (What is new, ROMs, Done) | fileops/update-restart, update-flow-* |
+| The first start after an update: the update flow (What is new, ROMs, Done) | not in ue2emu: the both.txu of fileops is a test package whose host cannot boot; menu simulator A/B: tools/menusim/host_keys_misc.txt wiz_update, wiz_update_esc |
 | Rename an entry (HUF_RENAME) | walk/edit-rename-*; rest/intent-op-rename, intent-text-field |
 | Rename a config (HUF_CFGRENAME) | walk/menu-overlay-rename* |
 | Convert a vendor .cfw into a .cor (HUF_CONVERT) | fileops/convert-asked, convert-yes, convert-after |
-| Restore a backup .cor (HUF_RESTORE): refused (mc_update), cancelled, written | fileops/restore-*, mc-update-restore-*, restore-final-* |
+| Restore a backup .cor (HUF_RESTORE): refused (mc_update), cancelled, written | fileops/restore-*, mc-update-restore-*; fileops-format/restore-final-* |
 | Install a .txu (HUF_UPDATE): CRC refused, cancelled, written | walk/docs-crc-update, docs-both-update-*; fileops/update-asked, update-yes |
-| Format a medium (HUF_FORMAT): wrong name, the 10 s arm running out, confirmed | fileops/format-* |
+| Format a medium (HUF_FORMAT): wrong name, the 10 s arm running out, confirmed | fileops-format/format-* |
 | Inspect a .cfw/.ue2 for the ESP32 (HUF_INSPECT): v1.1.1, damaged, not a .cfw, cancelled | walk/settings-esp-pick, esp-pick-* |
 | Unzip (HUF_UNZIP): to a folder, here; unzip.u2a not installed | fileops/zip-* |
 | Patches (.txp, T271): registered, replace asked and done, no fit, damaged, needs ESP32 1.30, name too long, no SD card; the Config menu's patch rows, auto patch, a start that needs the ESP32 at another version (no, then yes: the ESP32 update over the ROM loader) | txp/*, txp-nosd/* |

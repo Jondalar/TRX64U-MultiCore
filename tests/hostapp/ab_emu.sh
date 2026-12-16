@@ -11,7 +11,7 @@
 # for the core round) and unzip.u2a (the File Browser's unzip, on the second stick's cores/apps): tests/hostapp/ab_emu_images.sh <branch> <dir>, run from
 # inside the checkout of that build, makes such a directory. --out: default
 # .ci/ab_emu (gitignored). --jobs 2: two emulators at a time (the Mac's limit is two heavy processes across all sessions; every emulator runs nice -n 15).
-# --only: the scenarios of tests/hostapp/emu/ab_emu.walk to run (rest, wizard, wizard-pal60, walk, fileops, core, many, usbkbd, screen720, screen480, txp,
+# --only: the scenarios of tests/hostapp/emu/ab_emu.walk to run (rest, wizard, wizard-pal60, walk, fileops, fileops-format, core, many, usbkbd, screen720, screen480, txp,
 # txp-nosd); default all.
 #
 # What runs (tests/hostapp/emu/ab_emu.walk, driven by tests/hostapp/emu/ab_emu.py): each scenario starts a fresh ue2emu (--board c64u --caps 24E40226

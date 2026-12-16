@@ -1354,21 +1354,10 @@ step after-update
 step after-update-key
   key runstop
   wait 3000
-step update-restart
-  restart
-  wait 3000
-step update-flow-2
-  key return
-  wait 2500
-step update-flow-3
-  key return
-  wait 2500
-step update-flow-end
-  key return
-  wait 2500
-step update-flow-closed
-  key runstop
-  wait 1500
+
+# ==== 4b. the format and the last restore of section 4, on a fresh start (section 4 ends with the update: the both.txu it writes is a test package, its host
+# cannot boot, so no start follows it in ue2emu; the first start after an update is in the menu simulator's A/B: tools/menusim/host_keys_misc.txt wiz_update*)
+scenario fileops-format stick=main,scratch sd=1
 step media-level
   key f3
   key left
