@@ -218,6 +218,7 @@ zx_snap: @zxrtl :(glob)cores/zx/sim/prog/page48.* :(glob)cores/zx/sim/prog/snap4
 zx_pause: @zxrtl :(glob)cores/zx/sim/prog/pause48.* :(glob)cores/zx/sim/prog/tape48.*
 zx_pixw: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
 zx_switch: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
+zx_sysmode: @zxrtl
 # the pin check reads the wrapper and the host's decoupler list (host/top.v), as apple2_pins does
 zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.py cores/zx/mono/host/top.v
 

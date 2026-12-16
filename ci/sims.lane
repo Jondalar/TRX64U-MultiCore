@@ -159,6 +159,7 @@ zx_snap: large:zx
 zx_pause: large:zx
 zx_pixw: large:zx
 zx_switch: large:zx
+zx_sysmode: large:zx
 zx_pins: large:zx
 cpc_cpu: large:cpc
 cpc_video: large:cpc

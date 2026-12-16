@@ -223,6 +223,7 @@
 # T119 5.10 (board 2026-10-24, 48K): the model changes at a reset in the middle of a run (128K -> 48K and back); the ULA has to start lines and the
 # writer to finish frames afterwards.
 2|zx_switch|3000|sh cores/zx/sim/run.sh sw48 sw128 swapp48 coldapp48
+2|zx_sysmode|1200|sh cores/zx/sim/run.sh hz hz128
 # T91 S12: the wrapper drives nothing on the slot and the IEC bus (reads host/top.v's decoupler list and layer2_zx.v; no simulator)
 1|zx_pins|120|sh cores/zx/sim/run_pins.sh
 
