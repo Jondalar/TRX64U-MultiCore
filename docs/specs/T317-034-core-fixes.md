@@ -105,7 +105,7 @@ core version is found and fixed with T308.**
   Premiere names "add second SID at $d500") writes both register sets into both engines, and the 8580 model (bit 1) plays a 6581 tune.
   This is the scratchy sound Alex hears with ROM 1.40 too (T308 §1). It does not explain a difference between core versions or ROMs.
   Fixed with T308 (D3, D6: SID 2 on, "Stereo (mono until used)", 6581) in this package.
-- Measurement Alex takes (board), to find the ROM-dependent part: Popel Premiere, the place of the reporter's video (near the end), HDMI
+- Measurement (no longer needed, see "P3 closed" below) that would have found the ROM-dependent part: Popel Premiere, the place of the reporter's video (near the end), HDMI
   audio capture of 30 s each, four runs: core 0.2.1 (release 0.3.2) with ROM 1.40 and with ROM 2.04, core 0.2.0 (release 0.3.1) with ROM
   2.04, and this package's core (0.3.4) with ROM 2.04 and the F5 defaults. Same SD card, same demo image, cold start each time. If only
   "0.2.1 + 2.04" pops, D6 is the cause and a Verilator machine run of that place with ROM 2.04 names the line; if "0.2.0 + 2.04" pops too,
