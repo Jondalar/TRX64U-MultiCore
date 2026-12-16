@@ -3009,9 +3009,9 @@ static int st_step, st_pct;
 static lv_obj_t *cf_root, *cf_title, *cf_text, *cf_hint;     // T115: the confirm panel of a full firmware
 // T111: the pages of the format (warning and name, last chance, progress, result): one resident panel, red while it asks, on the top layer
 #define FM_LINES 8
-// fm_root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm_box is the page,
-// sized to its lines and centred in it. A page change is one TrxPage on fm_root. The page's keys are the footer's text while it is up (fm_draw).
-static lv_obj_t *fm_root, *fm_box, *fm_title, *fm_l[FM_LINES], *fm_pctl, *fm_inbox, *fm_in, *fm_msg, *fm_bar, *fm_key;
+// fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
+// sized to its lines and centred in it. A page change is one TrxPage on fm.root. The page's keys are the footer's text while it is up (fm_draw).
+static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
@@ -3098,26 +3098,8 @@ static void build_start(void)
         pq_l1 = fit1(txt(pq_root, 20, 58 + PQ_P, "", F_TEXT, C_MUTED, qw - 40), qw - 40);
         pq_key = fit1(txt(pq_root, 20, 58 + 3 * PQ_P, "", F_TEXT, C_HOST, qw - 40), qw - 40);
     }
-    int fw = FM_W;
     BSTEP {
-        fm_root = box(trx_overlay(), NAV_W, TOP_H, SW - NAV_W, CH, C_BG, 0, 0);
-        trx_page_hide(fm_root);
-        fm_box = box(fm_root, (SW - NAV_W - fw) / 2, 20, fw, COMPACT ? CH - 20 : 440, C_PANEL, 3, C_BAD);
-        fm_title = fit1(txt(fm_box, 20, 12, "", F_TITLE, C_INK, fw - 40), fw - 40);
-    }
-    for (int i = 0; i < FM_LINES; i++) {
-        BSTEP {
-            fm_l[i] = fit1(txt(fm_box, 20, 58 + i * FM_P, "", F_TEXT, C_INK, fw - 40), fw - 40);
-        }
-    }
-    BSTEP {
-        fm_pctl = txt(fm_box, fw - 140, 58, "", F_TEXT, C_INK, 120);
-        lv_obj_set_style_text_align(fm_pctl, LV_TEXT_ALIGN_RIGHT, 0);
-        fm_inbox = box(fm_box, 20, 236, fw - 40, 34, C_BG, 1, C_LINE);
-        fm_in = fit1(txt(fm_inbox, 10, 6, "", F_TEXT, C_INK, fw - 60), fw - 60);
-        fm_msg = fit1(txt(fm_box, 20, 282, "", F_TEXT, C_WARN, fw - 40), fw - 40);
-        fm_bar = trx_pbar(fm_box, 20, 330, fw - 40, 10, C_PANEL2, C_HOST);
-        fm_key = fit1(txt(fm_box, 20, 380, "", F_TEXT, C_HOST, fw - 40), fw - 40);   // T152 D10: the page's keys, one blank line under what the page says
+        trx_flow_build(&fm, NAV_W, TOP_H, SW - NAV_W, CH, FM_W, FM_P, COMPACT ? CH - 20 : 440);
     }
 }
 
@@ -3845,7 +3827,7 @@ static void areas_forget(void)
 {
     vhold = 0;
     memset(vwin, 0, sizeof(vwin));
-    rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = fm_root = 0;
+    rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = 0;
     wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = wz_pos = 0;
     co_root = co_conn = co_panel = co_title = co_pos = co_text = co_hint = 0;
     memset(co_mk, 0, sizeof(co_mk));
@@ -3894,8 +3876,8 @@ static void areas_forget(void)
     memset(oc_mk, 0, sizeof(oc_mk));
     we_title = we_sub = we_in = we_msg = we_keys = 0;
     cf_title = cf_text = cf_hint = 0;
-    fm_box = fm_title = fm_pctl = fm_inbox = fm_in = fm_msg = fm_bar = fm_key = 0;
-    memset(fm_l, 0, sizeof(fm_l));
+    memset(&fm, 0, sizeof(fm));
+    trx_flow_forget(&fm);
     st_err = st_title = st_bar = st_text = st_pctl = st_hint = 0;
 }
 
@@ -3925,7 +3907,7 @@ static bool area_step(int a)
     for (int x = a + 1; x < A_N; x++) {
         later = later || (x >= A_RENAME && b_done[x]);
     }
-    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st_root, cf_root, wz_root, pq_root, fm_root };
+    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st_root, cf_root, wz_root, pq_root, fm.root };
     if (a >= A_RENAME && later) {
         for (lv_obj_t *o : ord) {
             if (o) {
@@ -4282,113 +4264,21 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
 // Reached from the media level of the File Browser with F. One modal loop in the UI task (like a core start): while it runs nothing else of
 // the UI runs, so no key starts a core; a command from the network is answered "busy" and dropped, never kept for later.
 // There is no route for it in webui.cc and no state of it in the snapshot (D9, S3).
-struct FmPage {
-    char title[72];
-    uint32_t border;
-    char line[FM_LINES][124];
-    uint32_t lcol[FM_LINES];
-    bool input;
-    char typed[FMTC_NAME_MAX + 4];
-    char msg[124];
-    uint32_t mcol;
-    int bar;                         // -1 = hidden
-    char hint[124];                  // the page's keys: the footer says them while the page is up
-    char pct[16];                    // "37 %", right-aligned on the last line (the one progress number, beside what is being done)
-    bool hint_foot;                  // the keys are in the footer only
-};
+typedef TrxFlowData FmPage;
 
 static FmPage fm_last;               // what the panel shows now (the bench reads it)
 static int fm_pages;                 // pages drawn, for the bench
 static uint32_t fm_last_draw;
-static uint32_t fm_border_shown;
 
 // A new page (T167 5.9) and a tick of the page that is up are told apart by what is drawn: the title, the frame colour, the input field, the bar
 // being there and the colour of any line are the page; the text of a line, the message, the hint and the bar's value are what a tick changes.
 // A page is drawn through TrxPage (one redraw of the panel); a tick changes its labels in place, so a number does not redraw 760x440 pixels.
-static bool fm_up;                   // the panel shows a page (fm_shown): false after fm_close()
 static void overlay_state_forget(void)
 {
     st_shown_step = -1;
     st_shown_pct = -2;
-    fm_up = false;
-    fm_border_shown = 0xFFFFFFFFu;
+    trx_flow_forget(&fm);
 }
-static FmPage fm_shown;
-static bool fm_is_new_page(const FmPage &pg)
-{
-    if (!fm_up || strcmp(fm_shown.title, pg.title) || fm_shown.border != pg.border || fm_shown.input != pg.input || (fm_shown.bar < 0) != (pg.bar < 0) ||
-        fm_shown.mcol != pg.mcol) {
-        return true;
-    }
-    for (int i = 0; i < FM_LINES; i++) {
-        if (fm_shown.lcol[i] != pg.lcol[i]) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// The page is as high as what it shows: title, the lines up to the last one, the input box, the bar, the message under it. A page with a bar keeps the
-// message row (it appears and goes within one page), so a tick never changes the height. The lines have their own rows; only the position of what comes
-// after them depends on how many there are.
-static void fm_place(lv_obj_t *o, int x, int y)
-{
-    if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) {
-        lv_obj_set_pos(o, x, y);
-    }
-}
-
-static void fm_apply(const FmPage &pg)
-{
-    if (fm_border_shown != pg.border) {
-        lv_obj_set_style_border_color(fm_box, lv_color_hex(pg.border), 0);
-        fm_border_shown = pg.border;
-    }
-    set_txt(fm_title, pg.title);
-    int n = 0;
-    for (int i = 0; i < FM_LINES; i++) {
-        set_txt(fm_l[i], pg.line[i]);
-        set_col(fm_l[i], pg.lcol[i]);
-        if (pg.line[i][0]) {
-            n = i + 1;
-        }
-    }
-    int y = 58 + n * FM_P + 6;
-    if (pg.input) {
-        fm_place(fm_inbox, 20, y);
-        y += 44;
-    }
-    set_hidden(fm_inbox, !pg.input);
-    set_txt(fm_in, pg.typed);
-    set_txt(fm_pctl, pg.pct);
-    fm_place(fm_pctl, FM_W - 140, 58 + (n ? n - 1 : 0) * FM_P);
-    set_hidden(fm_pctl, !pg.pct[0]);
-    set_hidden(fm_bar, pg.bar < 0);
-    if (pg.bar >= 0) {
-        fm_place(fm_bar, 20, y + 4);
-        trx_pbar_set(fm_bar, pg.bar, 100);
-        y += 26;
-    }
-    fm_place(fm_msg, 20, y);
-    set_txt(fm_msg, pg.msg);
-    set_col(fm_msg, pg.mcol);
-    if (pg.msg[0] || pg.bar >= 0) {
-        y += 34;
-    }
-    set_hidden(fm_key, !pg.hint[0] || pg.hint_foot);    // T152 D10: a page's keys end the box, one blank line apart (the footer says them too); hint_foot: the footer only
-    if (pg.hint[0] && !pg.hint_foot) {
-        y += FM_P;
-        fm_place(fm_key, 20, y);
-        set_txt(fm_key, pg.hint);
-        y += FM_P;
-    }
-    int h = y + 14 < 140 ? 140 : y + 14;
-    if (lv_obj_get_height(fm_box) != h) {
-        lv_obj_set_height(fm_box, h);
-    }
-    fm_place(fm_box, lv_obj_get_x(fm_box), (CH - h) / 2);
-}
-
 // The key a page takes as its "yes" (T192: the service answers a page's question with it); RETURN unless the page's flow sets another before it draws.
 static int fm_yes_key = KEY_RETURN;
 
@@ -4424,7 +4314,7 @@ static void fm_draw(const FmPage &pg, bool force = true)
     if (have_ui) {
         EN(A_START);
     }
-    if (!have_ui || !fm_root) {
+    if (!have_ui || !fm.root) {
         return;
     }
     uint32_t t = now_ms();
@@ -4432,8 +4322,8 @@ static void fm_draw(const FmPage &pg, bool force = true)
         return;
     }
     fm_last_draw = t;
-    bool newpage = fm_is_new_page(pg);
-    if (!fm_up) {                                       // the page comes up: its keys are the footer from now on
+    bool newpage = trx_flow_is_new(&fm, pg);
+    if (!fm.up) {                                       // the page comes up: its keys are the footer from now on
         snprintf(fm_foot_saved, sizeof(fm_foot_saved), "%s", lv_label_get_text(foot_label));
     }
     if (strcmp(lv_label_get_text(foot_label), pg.hint)) {
@@ -4442,14 +4332,7 @@ static void fm_draw(const FmPage &pg, bool force = true)
             trx_lv_handler();                           // the footer is its own small refresh, so that the page change below stays one area
         }
     }
-    if (newpage) {
-        TrxPage page(fm_root);
-        fm_apply(pg);
-    } else {
-        fm_apply(pg);
-    }
-    fm_shown = pg;
-    fm_up = true;
+    trx_flow_apply(&fm, pg);
     trx_lv_handler();
 }
 
@@ -4465,12 +4348,12 @@ static void fm_close(void)
         return;
     }
 #endif
-    if (fm_root) {
-        trx_page_hide(fm_root);
-        if (fm_up) {
+    if (fm.root) {
+        const bool was_up = fm.up;
+        trx_flow_hide(&fm);
+        if (was_up) {
             set_foot(foot_label, fm_foot_saved);
         }
-        fm_up = false;
         trx_lv_handler();
     }
 }
@@ -6752,35 +6635,35 @@ int hostui_test_fm_page(char *out, int max)
         n += snprintf(out + n, max - n, "l%d=%s|", i, fm_last.line[i]);
     }
     n += snprintf(out + n, max - n, "input=%d:%s|msg=%s|pct=%s|bar=%d|hint=%s|open=%d|foot=%s", (int)fm_last.input, fm_last.typed, fm_last.msg, fm_last.pct, fm_last.bar,
-                  fm_last.hint, (int)(fm_root && !lv_obj_has_flag(fm_root, LV_OBJ_FLAG_HIDDEN)), lv_label_get_text(foot_label));
+                  fm_last.hint, (int)(fm.root && !lv_obj_has_flag(fm.root, LV_OBJ_FLAG_HIDDEN)), lv_label_get_text(foot_label));
     return n;
 }
 // D11: where the scrim and the page are on the screen (x, y, w, h each), after a refresh
 void hostui_test_fm_geom(int *scrim, int *box_)
 {
     lv_area_t a;
-    lv_obj_get_coords(fm_root, &a);
+    lv_obj_get_coords(fm.root, &a);
     scrim[0] = a.x1; scrim[1] = a.y1; scrim[2] = a.x2 - a.x1 + 1; scrim[3] = a.y2 - a.y1 + 1;
-    lv_obj_get_coords(fm_box, &a);
+    lv_obj_get_coords(fm.box, &a);
     box_[0] = a.x1; box_[1] = a.y1; box_[2] = a.x2 - a.x1 + 1; box_[3] = a.y2 - a.y1 + 1;
 }
 // T152 D10: the key line inside the page: its text, its top, the bottom of what stands above it, the page's bottom (screen y; false = no key line shown)
 bool hostui_test_fm_key(char *text, int max, int *key_y, int *above_y2, int *box_y2)
 {
-    if (!fm_key || lv_obj_has_flag(fm_key, LV_OBJ_FLAG_HIDDEN)) {
+    if (!fm.key || lv_obj_has_flag(fm.key, LV_OBJ_FLAG_HIDDEN)) {
         return false;
     }
     lv_area_t a, k;
-    lv_obj_get_coords(fm_key, &k);
-    lv_obj_get_coords(fm_box, &a);
-    snprintf(text, max, "%s", lv_label_get_text(fm_key));
+    lv_obj_get_coords(fm.key, &k);
+    lv_obj_get_coords(fm.box, &a);
+    snprintf(text, max, "%s", lv_label_get_text(fm.key));
     *key_y = k.y1;
     *box_y2 = a.y2;
     int up = a.y1;
-    for (uint32_t i = 0; i < lv_obj_get_child_count(fm_box); i++) {
-        lv_obj_t *c = lv_obj_get_child(fm_box, i);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(fm.box); i++) {
+        lv_obj_t *c = lv_obj_get_child(fm.box, i);
         lv_area_t ca;
-        if (c == fm_key || lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || (lv_obj_check_type(c, &lv_label_class) && !lv_label_get_text(c)[0])) {
+        if (c == fm.key || lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || (lv_obj_check_type(c, &lv_label_class) && !lv_label_get_text(c)[0])) {
             continue;
         }
         lv_obj_get_coords(c, &ca);
