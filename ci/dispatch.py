@@ -11,8 +11,8 @@ report) whenever the whole package is made or the plan changes host/ or the aux 
 The whole package (D14) is made where the plan's scope is full (main, integration, integ-*, release/*, v* tags) or the update files are asked for (--update yes):
 every lane runs. On any other branch only the lanes the push touched start (the D2 addendum: an app change drags no core in): the core lanes of ci/orchestrate.py
 matrix_lanes (a core the plan names, its sources or its app; every core lane when the application tests changed or the plan has no base - the same rule names their
-bitstreams in the work order), the SDK lane when the inputs of the SDK package changed (plan apps.sdk) or a .cor leg needs the shared image (T303 D6: the core lanes and the host lane build against
-the pinned SDK release, sdk.pin, not against this run's SDK lane), the host menu lane when the host app changed or the lane of the core whose .cor it
+bitstreams in the work order), the SDK lane when the inputs of the SDK package changed (plan apps.sdk) or a .cor leg needs the shared image or the host lane runs (T303 D6: the core lanes build against
+the pinned SDK release, sdk.pin; T239.6 D20: the host lane links this run's SDK package), the host menu lane when the host app changed or the lane of the core whose .cor it
 runs (ci/orchestrate.py HOST_EMU_CORE) runs. The cores that have no lane of their own get their .cor from a cor leg on such a branch (cor_legs, ci/orchestrate.py order_cors).
 Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no lane, no lint leg, no package.
 
@@ -256,8 +256,8 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
 
 def touched(plan, lanes):
     """On a feature branch: the core lanes the push touched (ci/orchestrate.py matrix_lanes, the rule the work order uses too), and
-    whether the SDK lane and the host menu lane run: the SDK lane when the inputs of the SDK package changed (the plan's apps.sdk, T303 D6; the core and host lanes
-    build against the pinned release, sdk.pin, and need no SDK lane of this run), the host lane when the host app changed or the lane of the core that lane runs with starts."""
+    whether the SDK lane and the host menu lane run: the SDK lane when the inputs of the SDK package changed (the plan's apps.sdk, T303 D6; the core lanes
+    build against the pinned release, sdk.pin; main() adds it for the host lane, T239.6 D20), the host lane when the host app changed or the lane of the core that lane runs with starts."""
     run = O.matrix_lanes(plan, lanes)
     apps = plan.get("apps") or {}
     host = bool(apps.get("host") or O.HOST_EMU_CORE in [c for c, _ in run])
@@ -309,11 +309,14 @@ def main(argv, get=None, dl=None, sdk_lookup=SR.release_exists):
     else:
         run, sdk, host = touched(plan, lanes)
         sdk = sdk or bool(cor_legs)           # the cor jobs take the shared image of the SDK lane
-        sdk = sdk or host                     # T239.6 D20: the host lane links this run's SDK package (ci/lane.sh host build)
     # T303 D2, D3: the push to main that has to publish sdk-<version> builds the package, whatever else it takes over (the promoted package of the same tree has none of the
     # SDK lane's files), and says so to the job sdk-release
     sdk_release = SR.due_here(lookup=sdk_lookup)
     sdk = sdk or sdk_release
+    # T239.6 D20: the host lane links this run's SDK package, so the SDK lane builds it whenever the host lane runs; its tests (steps 2 and 7, the job ovtest-emu) run only
+    # where the SDK lane would have run without the host (Alex: no more emulator, sims and benches than needed)
+    sdk_tests = sdk
+    sdk = sdk or host
     cores = [c for c, _ in run]
     targets = [target(c, k) for c, k in run]
     # T265 P5: the host gateware (job host-bits): whenever the whole package is made (it carries the host) or the plan changes the host or aux designs; the target
@@ -351,7 +354,7 @@ def main(argv, get=None, dl=None, sdk_lookup=SR.release_exists):
     print("run_tests=%s" % ("false" if vonly else "true"))
     print("tree=%s" % tree)
     print("tested_by=%s" % (green["id"] if green else ""))
-    for k, v in (("sdk", sdk), ("sdk_release", sdk_release), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
+    for k, v in (("sdk", sdk), ("sdk_tests", sdk_tests), ("sdk_release", sdk_release), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
                  ("apptests", not docs and not vonly and (not green or bool(keep)) and O.wants_apptests(plan)),
                  ("fundamental", plan.get("fundamental", True))):      # §5.7: the marker of the job green records it (ci/render.sh runs the benches on it)
         print("%s=%s" % (k, "true" if v else "false"))

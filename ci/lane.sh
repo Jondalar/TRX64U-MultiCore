@@ -38,7 +38,7 @@ kind_of() {   # kind_of <id>: dfx or large (tools/core_toml.py lanes, T213.3 P5)
   [ -n "$k" ] || die "$1 is no core lane (tools/core_toml.py lanes: no TOML B of its own that names its descriptor)"
   echo "$k"
 }
-sdk_tarball() { ls "$HANDOFF"/sdk/trx64-sdk-*.tar.gz 2>/dev/null | head -1; }
+sdk_tarball() { ls "$HANDOFF"/sdk/trx64-sdk-*.tar.gz 2>/dev/null | head -1 || true; }
 differs() {   # differs <base> <pathspec>... : yes or no; a failing git diff (exit > 1) is red, not "yes"
   local rc=0; git -C "$ROOT" diff --quiet "$1" HEAD -- "${@:2}" || rc=$?
   case $rc in 0) echo no ;; 1) echo yes ;; *) die "git diff $1..HEAD failed (exit $rc)" ;; esac
@@ -77,16 +77,16 @@ sdk)
 host)
   case "$step" in
     unit) "$ROOT/ci/apptests.sh" --tier fast hostapp ;;
-    # 6: the recovery program (ci/trxapps.sh, its part host), then the host app linked from the pinned SDK package (sdk.pin, the artifact sdk-pinned of the job sdk-pin, T303 D4; T239.6 D8, tools/sdk_core_app.sh with host/app/sdk.toml)
-    # with the build for the emulator (hostapp_emu.elf, HOSTAPP_EMU_FLASH); the base archives it links are the pinned package's (S2); 13: the job's artifact `host`
+    # 6: the recovery program (ci/trxapps.sh, its part host), then the host app linked from this run's SDK package (the artifact sdk of the SDK lane, T239.6 D20;
+    # T239.6 D8, tools/sdk_core_app.sh with host/app/sdk.toml) with the build for the emulator (hostapp_emu.elf, HOSTAPP_EMU_FLASH); the base archives it links are that
+    # package's (S2); 13: the job's artifact `host`
     build)
       TRXAPPS_ONLY=host "$ROOT/ci/trxapps.sh"
       # T239.6 D20 (Alex 2026-12-16): the host app is linked from this run's SDK package (the artifact sdk of the SDK lane, $HANDOFF/sdk-run), which the
-      # dispatcher starts with every host lane; the pinned package only where that lane did not run
-      s="$HANDOFF/sdk-run"; t="$(ls "$s"/trx64-sdk-*.tar.gz 2>/dev/null | head -1)"
-      if [ -z "$t" ]; then s="$HANDOFF/sdk"; t="$(sdk_tarball)"; fi
-      [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk-run (this run's SDK lane) nor in $HANDOFF/sdk (the job sdk-pin's artifact, T303 D4)"
-      say "the host app links $(basename "$t") from $(basename "$s")"
+      # dispatcher starts with every host lane
+      s="$HANDOFF/sdk-run"; t="$(ls "$s"/trx64-sdk-*.tar.gz 2>/dev/null | head -1 || true)"
+      [ -n "$t" ] || die "no SDK package in $s: the host app links this run's SDK lane (T239.6 D20), and that lane did not deliver one"
+      say "the host app links $(basename "$t") of this run's SDK lane"
       o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
       link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$s/archives.sha256" || die "the link of the host app from the SDK package"
       # T265 P2: the recovery program for debugging; the host app carries its slot image itself
@@ -159,10 +159,11 @@ both = sorted(set(a) & set(b))
 print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for n in both if key(a[n]) != key(b[n])))' "$ROOT" "$tomlb" "$ROOT/coreapp/libs/shared.toml")"
       shared="$(sed -n 1p <<< "$libs")"; other="$(sed -n 2p <<< "$libs")"
       for lib in $other; do say "the library $lib has the shared app's name and other sources or headers: not compared"; done
-      # T303 D4, D6: the link map is the one of this run's SDK lane (the artifact sdk, $HANDOFF/sdk-run); that lane runs only when the inputs of the SDK package or the
-      # shared app changed, and on a run that makes the whole package. Without it the shared app is the one of the last run that built it, and nothing is compared here.
+      # T303 D4, D6: the link map is the one of this run's SDK lane (the artifact sdk, $HANDOFF/sdk-run); that lane runs when the inputs of the SDK package or the
+      # shared app changed, with the host lane (T239.6 D20), and on a run that makes the whole package. Without it the shared app is the one of the last run that built
+      # it, and nothing is compared here.
       for lib in $shared; do
-        if [ ! -s "$HANDOFF/sdk-run/coreapp.map" ]; then say "the library $lib is the shared app's, not compared: this run has no SDK lane (the shared app did not change)"; continue; fi
+        if [ ! -s "$HANDOFF/sdk-run/coreapp.map" ]; then say "the library $lib is the shared app's, not compared: this run has no SDK lane"; continue; fi
         python3 -I "$ROOT/tools/libtab.py" samelib "$ROOT/coreapp/libs/shared.toml" "$tomlb" "$lib" "$HANDOFF/sdk-run/coreapp.map" "$out/app/$id.map"
         say "the library $lib is the shared app's, and linked in both"
       done ;;

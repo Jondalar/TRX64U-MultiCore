@@ -3,7 +3,7 @@
 S1/S2 the publish decision (ci/sdk_release.py): a push to main whose SDK version has no release publishes, once; a release that is there, any other branch, a tag, a pull
       request publish nothing; a failed lookup on main publishes (the job asks again); the dispatcher starts the SDK lane for such a push whatever the plan says.
 S2/S3 the lane rule (ci/dispatch.py): the SDK lane runs when the plan's apps.sdk is set (the SDK's inputs changed) or the host lane runs (T239.6 D20: the host app links
-      this run's SDK package), not for a core-only change; the core lanes do not wait for it.
+      this run's SDK package; its tests then only when its inputs changed: sdk_tests), not for a core-only change.
 S3    tools/sdk_pin.py: the pin file, the fetch with its SHA-256 and VERSION checks, the staged archives list.
 S4/S5 ci/sdk_pin_prs.py: the credential of each target, a target without one is skipped with a warning, and the branch it makes (the pin file the only change of the
       pull request into integration) on local repositories.
@@ -86,11 +86,11 @@ def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
 class Lanes(unittest.TestCase):
     def test_sdk_lane_by_inputs(self):
         kv = dispatch({"host": True, "core": False, "ultimate": False, "sdk": False})
-        self.assertEqual((kv["sdk"], kv["host"], kv["sdk_release"]), ("true", "true", "false"))    # T239.6 D20: the host lane links this run's SDK
+        self.assertEqual((kv["sdk"], kv["sdk_tests"], kv["host"], kv["sdk_release"]), ("true", "false", "true", "false"))   # T239.6 D20: built for the host's link, not tested
         kv = dispatch({"host": False, "core": True, "ultimate": False, "sdk": False})
         self.assertEqual(kv["sdk"], "false")                                                         # the core app alone is not the SDK's input here
         kv = dispatch({"host": False, "core": True, "ultimate": False, "sdk": True})
-        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "false"))                         # the SDK changed: the lane runs, unpublished (a feature branch)
+        self.assertEqual((kv["sdk"], kv["sdk_tests"], kv["sdk_release"]), ("true", "true", "false"))   # the SDK changed: the lane runs and tests, unpublished
         kv = dispatch({"host": False, "core": True})                                                  # a plan from before the key: read as the core app's
         self.assertEqual(kv["sdk"], "true")
         print("PASS T303 S3: a core-only change runs no SDK lane; apps.sdk or the host lane (T239.6 D20) starts it, on a branch without a release")
@@ -100,6 +100,8 @@ class Lanes(unittest.TestCase):
         self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "true"))                          # even a run that takes a package over builds the SDK it must publish
         kv = dispatch({"host": False, "core": True, "sdk": False}, MAIN, lookup=lambda *a, **k: True)
         self.assertEqual((kv["sdk"], kv["sdk_release"]), ("false", "false"))
+        kv = dispatch({"host": True, "core": False, "sdk": False}, MAIN, lookup=lambda *a, **k: True)
+        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "false"))                          # the host's link builds the SDK; a release that is there is not published
         kv = dispatch({"host": False, "core": False, "sdk": True}, {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/integration"}, lookup=lambda *a, **k: False)
         self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "false"))                         # integration builds the SDK when it changed, publishes nothing
         print("PASS T303 S1, S2: the push to main without a release starts the SDK lane and names the release; integration builds and publishes nothing")
@@ -114,7 +116,9 @@ class Lanes(unittest.TestCase):
             self.assertIn("needs.sdk.result == 'skipped'", jobs[lane]["if"])
             steps = [s.get("with", {}).get("name") for s in jobs[lane]["steps"] if "download-artifact" in s.get("uses", "")]
             self.assertIn("sdk-pinned", steps)
-        self.assertIn("sdk", [s.get("with", {}).get("name") for s in jobs["host"]["steps"] if "download-artifact" in s.get("uses", "")])   # T239.6 D20
+        dl = [s for s in jobs["host"]["steps"] if "download-artifact" in s.get("uses", "") and s.get("with", {}).get("name") == "sdk"]   # T239.6 D20
+        self.assertTrue(dl and dl[0]["with"]["path"].endswith("/handoff/sdk-run") and "needs.sdk.result == 'success'" in dl[0]["if"])
+        self.assertIn("sdk_tests != 'false'", jobs["ovtest-emu"]["if"])
         self.assertNotIn("sdk-pinned", [s.get("with", {}).get("name") for s in jobs["package"]["steps"] if "download-artifact" in s.get("uses", "")])
         self.assertIn("refs/heads/main", jobs["sdk-release"]["if"])
         self.assertNotIn("refs/heads/integration", jobs["sdk-release"]["if"])

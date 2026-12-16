@@ -358,7 +358,7 @@ image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
 
 # T239.6 D8: the host app is linked from the SDK package (host/app/sdk.toml), no build of its own. link_host_app <package.tgz> <dir with recovery_slot.app> <out dir> <repo root> [archives reference]
 # writes <out dir>/hostapp.app (the boot ROM's record), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
-# accepted there, never packed, never flashed). The archives reference is the list of the base archives' sha256 of the package (S2; tools/sdk_pin.py --stage writes it).
+# accepted there, never packed, never flashed). The archives reference is the list of the base archives' sha256 of the package (S2; tools/sdk_pin.py --stage writes it, and the SDK lane's step package).
 link_host_app() {
   local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
   mkdir -p "$o"
