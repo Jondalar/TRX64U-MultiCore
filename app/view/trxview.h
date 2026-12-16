@@ -75,6 +75,17 @@ struct TrxRoute {
 #define TRX_CHIPS_MAX 4
 struct TrxChip { const char *label; uint32_t tone; };
 
+// T239.6 row 0: the host application's frame as a variant of the shell (hostui.cc is the only caller). The rail has no tab strip: five areas of
+// 38 px items with a key box and an accent bar, the top bar carries a second brand word (TrxShellInfo::section) and the host's own chip set in a
+// holder at the right, the foot is a left-aligned legend (one line cut with dots, two lines wrapped on a compact canvas) that the caller
+// writes through trx_host_foot_set(). Colours and fonts are the host's (surface panel, Montserrat), not the skin's.
+#define TRX_HOST_CHIPS_MAX 8
+struct TrxHostLook {
+    int nav_w;                       // the rail's width on a compact canvas (as wide as its longest name needs); 170 on the full canvas
+    struct { const char *label; bool ok; } chips[TRX_HOST_CHIPS_MAX];   // the first one stands rightmost
+    uint8_t nchips;
+};
+
 struct TrxShellInfo {
     const char *product;             // "TRX64"
     const char *section;             // "/ UI", "/ BOOT"
@@ -83,6 +94,7 @@ struct TrxShellInfo {
     uint8_t nchips;
     const char *footer_left;         // "R/S  CLOSE"
     const char *footer_right;        // "F1-F8 AREA  1-5 TAB  R/S CLOSE"
+    const TrxHostLook *host;         // null: the core application's frame; set: the host's variant (above)
 };
 
 // Draws the frame on `scr` and returns the content pane, whose origin is its own (0,0). The caller fills
@@ -93,6 +105,15 @@ struct TrxShellInfo {
 // is the difference between redrawing 960 x 540 and redrawing the list. The core application's menu used
 // to feel slow for exactly this kind of reason (T93 5.14).
 lv_obj_t *trx_shell(lv_obj_t *scr, const TrxShellInfo &info, const TrxRoute &route, int area, int tab);
+
+// The host variant's parts, for the caller's own writers and probes (null while no host frame stands). The rail items are restyled in place, the
+// chips holder and the foot label are kept for the life of the frame.
+lv_obj_t *trx_host_nav_item(int i);
+lv_obj_t *trx_host_chips_box(void);
+lv_obj_t *trx_host_foot_label(void);
+// Writes a legend into the host's foot label (any label made by the variant): on the compact canvas a line that is wider than the foot breaks between two keys
+// (four spaces), never inside a phrase; the label's width follows its text.
+void trx_host_foot_set(lv_obj_t *l, const char *s);
 
 // How often the frame was rebuilt rather than kept. For the benches; it only ever grows.
 uint32_t trx_shell_frames(void);
