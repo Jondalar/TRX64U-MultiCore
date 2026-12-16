@@ -176,8 +176,10 @@ void mounts_engine_changed(CoreCtx *c, int n)
 
 // SvcCtx::mount_notify: the slots a library marked since the last pass are stored, once each. Under the core lock. Marks wait until the start has mounted what the
 // .cfg stores (mounts_ready), as a change of the core's own engine does.
+static void config_drop_due(CoreCtx *c);
 void mounts_pass(CoreCtx *c)
 {
+    config_drop_due(c);                                             // T312 (review 2): a stepped config load whose menu closed or whose job ended goes through its cancel path
     if (!c->mounts_ready) {
         return;
     }
@@ -288,10 +290,35 @@ static const char *load_file_name(CoreCtx *c, const char *spec)
     return s ? s + 1 : p;
 }
 
+// T312 (review 13): a library that keeps answering SLOT_MORE with no progress would be called for ever (at the start: the core never starts). STEP_STALL_MAX answers in a
+// row without a rise of the percentage it reports (CoreCtx::job_pct, 0-100, ctx.job_progress): the load is cancelled as by <- (the next calls carry job_cancel); as many
+// again after the cancel: the base stops calling and the slot is ejected. 256: a 16 MiB cartridge that moves its percentage at least once in 256 chunks has chunks of
+// 655 bytes or more; at the start every answer renders the boot screen, so 256 answers without a change are seconds with nothing moving on it.
+static const int STEP_STALL_MAX = 256;
+struct StepWatch {
+    int pct = 0;                                      // the highest percentage seen (a load starts at 0)
+    int stall = 0;
+    // One SLOT_MORE answer seen with the percentage pct: true when the run without progress reached STEP_STALL_MAX (a new run starts)
+    bool stalled(int pct_now)
+    {
+        if (pct_now > pct) {
+            pct = pct_now;
+            stall = 0;
+            return false;
+        }
+        if (++stall < STEP_STALL_MAX) {
+            return false;
+        }
+        stall = 0;
+        return true;
+    }
+};
+
 // T312 S3, D3-D5: the restore at the start steps the mount of a slot that may answer SLOT_MORE (MountSlots::steps: a hooks library's slot_mount) when there is a screen.
 // Between two chunks the boot screen's message says "<file>: <pct>%" with the percentage the library reports, its last line the cancel key (the boot screen has no status
 // line), the board renders (BootUi::tick) and <- cancels (BootUi::keys): the next call carries c->job_cancel, the library lets go of the partial load and the slot is empty
-// (D4; one that finished anyway is ejected). A cancel answers 1 with *cancelled set. Any other slot, or no screen: one call, as before.
+// (D4; one that finished anyway is ejected). A cancel answers 1 with *cancelled set and msg "cancelled"; a load the base stopped (STEP_STALL_MAX) answers 1 with *cancelled
+// set and msg "stopped: no progress". Any other slot, or no screen: one call, as before.
 static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char *msg, int msglen, bool *cancelled)
 {
     *cancelled = false;
@@ -301,7 +328,8 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
     c->job_step = true;
     c->job_pct = 0;
     c->job_path[0] = 0;
-    bool shown = false;
+    bool shown = false, stalled = false;
+    StepWatch watch;
     int rc;
     for (;;) {
         c->job_cancel = *cancelled;                   // ctx.job_cancelled() reads and clears it: every call after <- carries it again
@@ -309,13 +337,19 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
         if (rc != SLOT_MORE) {
             break;
         }
+        if (watch.stalled(c->job_pct)) {
+            if (*cancelled) {
+                break;                                // the cancel was not taken either: no more calls, the slot is ejected below
+            }
+            *cancelled = stalled = true;              // no progress: cancelled as by <-
+        }
         char text[200];
         snprintf(text, sizeof(text), "%s: %d%s\n\n<- cancels", load_file_name(c, spec), c->job_pct, "%");     // the firmware's printf has no %%
         ui->message("Loading", text, false);
         shown = true;
         ui->tick();
         bool leave = false, cancel = false;
-        ui->keys(&leave, &cancel);
+        ui->keys(&leave, &cancel);                    // `leave` is no question here: the ROM wait, the only place that asks it, is over (boot_start step 4)
         *cancelled = *cancelled || cancel;
     }
     c->job_step = false;
@@ -330,7 +364,7 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
             char m[160];
             eject_idx(c, idx, m, sizeof(m));
         }
-        snprintf(msg, msglen, "cancelled");
+        snprintf(msg, msglen, "%s", stalled ? "stopped: no progress" : "cancelled");
         return 1;
     }
     return rc;
@@ -361,7 +395,9 @@ void mounts_restore(CoreCtx *c, BootUi *ui)
                     snprintf(why, sizeof(why), "%s (%s)", val, msg[0] ? msg : "not mounted");
                     add_note(notes, sizeof(notes), name, why);
                 } else {
-                    add_note(notes, sizeof(notes), name, cancelled ? "not mounted (cancelled)" : msg[0] ? msg : "not mounted");
+                    char why[200];
+                    snprintf(why, sizeof(why), "not mounted (%s)", msg);         // T312: "not mounted (cancelled)", "not mounted (stopped: no progress)"
+                    add_note(notes, sizeof(notes), name, cancelled ? why : msg[0] ? msg : "not mounted");
                 }
             } else {
                 printf("[core] stored medium %s = %s: mounted\n", name, val);
@@ -612,20 +648,25 @@ static bool config_resolve_file(CoreCtx *c, const char *name, char *path, int n)
     return true;
 }
 
-// T312 S3a, D6: a config load the menu steps (config.load as its job, c->job_step) waits here between two calls while a slot's mount answers SLOT_MORE. From the first
-// call to the last, c->mounts_ready stays false (no slot is stored: the config's file is what it is, D12) and c->media_restoring true (a mount does not reset, the
-// after-operation program_sync waits, as in one call); the slots, the notes and the count of what went in are kept here.
+// T312 S3a, D6: Load config as the menu's job. MenuCtl's JOB_CONFIG calls the operation config.load_job (CONFIG_JOB_OP, config_load_job) and nothing else steps a config:
+// config.load (REST, a key, a library) loads in one call, whatever c->job_step says (review 2c). Between two calls of the job the load waits at the slot whose mount answered
+// SLOT_MORE. From the first call to the last c->mounts_ready stays false (no slot is stored: the config's file is what it is, D12) and c->media_restoring true (a mount
+// does not reset, the after-operation program_sync waits), as in one call; the slots, the notes and the count of what went in are kept here.
 static char s_val[SLOTS_ALL][Settings::MOUNT_VAL_LEN];
 static bool s_has[SLOTS_ALL];
 static struct {
     bool on;                                  // a stepped load waits for its next call
     bool cancel;                              // <- was asked: every later call carries it to the mount (ctx.job_cancelled() clears the flag)
+    bool stalled;                             // the cancel was the base's own: the mount made no progress (StepWatch)
+    volatile bool abandon;                    // the job ended without its last call (config_load_abandon, the menu's task): config_drop_due drops the load
     char name[CONFIG_NAME_MAX + 1];
     char path[330];
     int i;                                    // the slot whose mount answered SLOT_MORE
     bool was_ready;
     int mounted;
     char notes[240];
+    StepWatch watch;                          // SLOT_MORE answers without progress (review 13)
+    char dropped[OP_MSG_MAX];                 // why the waiting load was dropped by another door than its job's next call (config_drop_due): that call answers it
 } s_cl;
 
 // The path in a spec ("ro /usb0/x.gba": "/usb0/x.gba"), for the menu's row until the library reports its own (ctx.job_progress)
@@ -685,8 +726,19 @@ static int config_finish(CoreCtx *c, int rc, char *msg, int msglen)
     return 0;
 }
 
-// T312 D4: <- while slot i loads. The slot is empty (one the library finished anyway is ejected), the slots before it hold what the config gave them, the slots after it
-// are not touched; the settings stay the run's (no rebind), c->config is unchanged and nothing is reset. The run's own file gets what is mounted now, as for any mount.
+// T312 D7 (Alex, 2026-12-16, "Ja, unverändert"): what a cancelled config load stores - nothing. The file the run is bound to (its config's, or the core's own .cfg) stays as
+// it was, with Persist medium mounts on or off: no store_all, no slot written. The marks a library set for the slots the load went through (ctx.mount_notify,
+// CoreCtx::mounts_dirty) go too, or the next writeback.poll (mounts_pass) would store what the load left in them. The one place of this rule.
+static void config_cancel_store(CoreCtx *c, int i)
+{
+    const int e0 = nwin(c) + nsec(c);
+    for (int k = e0; k <= i && k - e0 < 32; k++) {
+        c->mounts_dirty[k - e0] = 0;
+    }
+}
+
+// T312 D4: the end of a load cancelled at slot i. The slot is empty (one the library finished anyway is ejected), the slots before it hold what the config gave them, the
+// slots after it are not touched; the settings stay the run's (no rebind), c->config is unchanged, nothing is reset, and nothing is stored (D7: config_cancel_store).
 static int config_cancelled(CoreCtx *c, int i, char *msg, int msglen)
 {
     char slot[16], m[160];
@@ -698,15 +750,57 @@ static int config_cancelled(CoreCtx *c, int i, char *msg, int msglen)
     c->media_restoring = false;
     c->mounts_ready = s_cl.was_ready;
     program_sync_flag(c);                                       // a hooks core whose program slot is now empty is held (T298)
-    if (s_cl.was_ready && persist_on(c)) {
-        store_all(c);
-    }
-    snprintf(msg, msglen, "Config \"%s\": cancelled. %s is empty, the settings are the ones of this run, the core was not reset", s_cl.name, slot);
+    config_cancel_store(c, i);
+    snprintf(msg, msglen, "Config \"%s\" not loaded%s: %s is empty, the settings are this run's, nothing is stored, the core was not reset", s_cl.name,
+             s_cl.stalled ? " (the load made no progress)" : "", slot);
     printf("[core] %s\n", msg);
     return 0;
 }
 
-// The slots from `from` on. Stepped (`more`): a SLOT_MORE answer leaves the load waiting at that slot and answers *more; else one call loads each slot to its end.
+// The cancel of the waiting load from outside its job's next call: the slot's mount is called with the cancel until the library lets go of the partial load (it answers 0),
+// at most STEP_STALL_MAX times (review 13), then config_cancelled
+static int config_cancel_slot(CoreCtx *c, char *msg, int msglen)
+{
+    const int i = s_cl.i;
+    const bool step_was = c->job_step;
+    c->job_step = true;
+    for (int n = 0; n < STEP_STALL_MAX; n++) {
+        char m[160];
+        m[0] = 0;
+        c->job_cancel = true;
+        if (mount_spec(c, i, s_val[i], 0, m, sizeof(m)) != SLOT_MORE) {
+            break;
+        }
+    }
+    c->job_cancel = false;
+    c->job_step = step_was;
+    return config_cancelled(c, i, msg, msglen);
+}
+
+// T312 (review 2): a load that waits and whose job will not call again goes through the cancel path here: the menu closed (the menu's job runs only while it is open,
+// MenuCtl::pump: c->menu_open is down) or the job ended without its last call (config_load_abandon). Under the core lock: mounts_pass (writeback.poll) and every config
+// call ask it first. The job's next call (the menu opened again) answers "cancelled" with the reason kept in s_cl.dropped.
+static void config_drop_due(CoreCtx *c)
+{
+    if (!s_cl.on || (c->menu_open && !s_cl.abandon)) {
+        return;
+    }
+    const bool closed = !c->menu_open;
+    char m[OP_MSG_MAX];
+    config_cancel_slot(c, m, sizeof(m));
+    snprintf(s_cl.dropped, sizeof(s_cl.dropped), "%s (%s)", m, closed ? "the menu closed while it loaded" : "the job ended");
+    s_cl.abandon = false;
+}
+
+void config_load_abandon(CoreCtx *)
+{
+    if (s_cl.on) {
+        s_cl.abandon = true;
+    }
+}
+
+// The slots from `from` on. Stepped (`more`): a SLOT_MORE answer leaves the load waiting at that slot and answers *more; else one call loads each slot to its end (with
+// c->job_step clear no slot answers SLOT_MORE: a hooks slot takes it for a failure, hookhost.cc s_mount).
 static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
 {
     int rc = 0;
@@ -729,22 +823,20 @@ static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
         int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
         if (mr == SLOT_MORE && more) {
             s_cl.on = true;
-            s_cl.cancel = false;
+            s_cl.cancel = s_cl.stalled = false;
             s_cl.i = i;
+            s_cl.watch = StepWatch();
+            s_cl.watch.stalled(c->job_pct);                     // this answer is the first of the run
             *more = true;
             return 0;
-        }
-        while (mr == SLOT_MORE) {                                // a caller that does not step and still got it (c->job_step set by someone else): to the end
-            m[0] = 0;
-            mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
         }
         rc = config_slot_done(c, i, mr, m, sizeof(m), msg, msglen);
     }
     return config_finish(c, rc, msg, msglen);
 }
 
-// The next call of a load that waits: the same slot again (with c->job_cancel once <- was asked), then the slots after it
-static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more)
+// The next call of the load that waits: the same slot again (with c->job_cancel once <- was asked), then the slots after it. *cancelled: the load ended by its cancel.
+static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more, bool *cancelled)
 {
     const int i = s_cl.i;
     s_cl.cancel = s_cl.cancel || c->job_cancel;               // read before the call: the library's ctx.job_cancelled() clears it
@@ -753,30 +845,29 @@ static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more)
     m[0] = 0;
     int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
     if (mr == SLOT_MORE) {
+        if (s_cl.watch.stalled(c->job_pct)) {
+            if (s_cl.cancel) {                                 // the cancel was not taken either: the base calls no more, the slot is ejected
+                c->job_cancel = false;
+                *cancelled = true;
+                return config_cancelled(c, i, msg, msglen);
+            }
+            s_cl.cancel = s_cl.stalled = true;                 // no progress: cancelled as by <-
+        }
         *more = true;
         return 0;
     }
     if (s_cl.cancel) {
         c->job_cancel = false;
+        *cancelled = true;
         return config_cancelled(c, i, msg, msglen);
     }
     int rc = config_slot_done(c, i, mr, m, sizeof(m), msg, msglen);
     return rc ? config_finish(c, rc, msg, msglen) : config_slots(c, i + 1, msg, msglen, more);
 }
 
-int config_load(CoreCtx *c, const char *name, char *msg, int msglen, bool *more)
+// The first call: the config is read, what is pending is written back, then its slots (stepped with `more`)
+static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, bool *more)
 {
-    if (more) {
-        *more = false;
-    }
-    bool *step = more && c->job_step ? more : 0;              // T312 S3a: the menu steps this call
-    if (s_cl.on) {                                             // a stepped load waits for its next call: only that call goes on, and nothing else loads in between
-        if (step && name && !strcmp(name, s_cl.name)) {
-            return config_resume(c, msg, msglen, step);
-        }
-        snprintf(msg, msglen, "The config \"%s\" is being loaded. Wait until it is in, or cancel it.", s_cl.name);
-        return 1;
-    }
     char path[330];
     if (!config_name_ok(name) || !c->settings || !config_resolve_file(c, name, path, sizeof(path))) {
         snprintf(msg, msglen, name && name[0] ? "There is no config \"%s\"." : "Give the name of a config.", name ? name : "");
@@ -803,7 +894,43 @@ int config_load(CoreCtx *c, const char *name, char *msg, int msglen, bool *more)
     s_cl.notes[0] = 0;
     c->mounts_ready = false;                                  // nothing is stored while the slots change: the config's file is what it is (D12)
     c->media_restoring = true;                                // the machine is reset once, at the end: a mount does not reset it
-    return config_slots(c, 0, msg, msglen, step);
+    return config_slots(c, 0, msg, msglen, more);
+}
+
+int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
+{
+    config_drop_due(c);
+    if (s_cl.on) {                                             // the menu's job loads a config: nothing else loads in between
+        snprintf(msg, msglen, "The config \"%s\" is being loaded. Wait until it is in, or cancel it.", s_cl.name);
+        return 1;
+    }
+    const bool step_was = c->job_step;
+    c->job_step = false;                                      // one call: no slot steps here, even while the menu steps a job of its own (MenuCtl::tick sets c->job_step around its call)
+    const int rc = config_begin(c, name, msg, msglen, 0);
+    c->job_step = step_was;
+    return rc;
+}
+
+int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled)
+{
+    *more = *cancelled = false;
+    config_drop_due(c);
+    if (next && !(s_cl.on && name && !strcmp(name, s_cl.name))) {          // its load does not wait any more (config_drop_due, a new job): the job ends as cancelled
+        snprintf(msg, msglen, "%s", s_cl.dropped[0] ? s_cl.dropped : "The load was stopped");
+        s_cl.dropped[0] = 0;
+        *cancelled = true;
+        return 0;
+    }
+    if (!next && s_cl.on) {                                   // a new job while the load of an old one waits (its job never called again): that load is cancelled first
+        char m[OP_MSG_MAX];
+        config_cancel_slot(c, m, sizeof(m));
+    }
+    s_cl.dropped[0] = 0;
+    const bool step_was = c->job_step;
+    c->job_step = true;                                       // the slots step here, whoever calls
+    const int rc = next ? config_resume(c, msg, msglen, more, cancelled) : config_begin(c, name, msg, msglen, more);
+    c->job_step = step_was;
+    return rc;
 }
 
 // The start (T198 D7, P4): the host named a config in the hand-over page. The settings are read from its file instead of the .cfg, so the first frame already runs with its settings
@@ -834,8 +961,21 @@ void config_start(CoreCtx *c, const char *name)
 }
 
 static int op_save(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_save(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-// T312 S3a: stepped while the menu runs it as its job (c->job_step): `more` until the last chunk of a slot's mount is in
-static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_load(c, a.s(0), o.msg, o.msglen, &o.more) ? OPE_FAILED : OPE_OK; }
+static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_load(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+// T312 S3a: the menu's job (CONFIG_JOB_OP): `more` until the last chunk of a slot's mount is in; done, it says how it ended in one byte (review 5: the menu reads the cancel
+// here, not from CoreCtx::job_cancel)
+static int op_load_job(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    bool cancelled = false;
+    if (config_load_job(c, a.s(0), a.i(1) != 0, o.msg, o.msglen, &o.more, &cancelled)) {
+        return OPE_FAILED;
+    }
+    if (!o.more && o.datacap > 0) {
+        o.data[0] = cancelled ? CONFIG_JOB_CANCELLED : CONFIG_JOB_LOADED;
+        o.ndata = 1;
+    }
+    return OPE_OK;
+}
 
 static const char *state_count(CoreCtx *c)
 {
@@ -853,12 +993,14 @@ static const char *state_active(CoreCtx *c) { return c->config[0] ? c->config : 
 
 static const ArgSpec apply_args[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec name_args[] = { ARG_STRING("name", CONFIG_NAME_MAX) };
+static const ArgSpec job_args[] = { ARG_STRING("name", CONFIG_NAME_MAX), ARG_BOOL("next") };
 
 void mounts_register(OpRegistry &r)
 {
     r.add_op(PERSIST_OP, apply_args, 1, op_persist_apply);
     r.add_op("config.save", name_args, 1, op_save);
     r.add_op("config.load", name_args, 1, op_load);
+    r.add_op(CONFIG_JOB_OP, job_args, 2, op_load_job);
     r.add_state("config.count", state_count);
     r.add_state("config.active", state_active);
 }

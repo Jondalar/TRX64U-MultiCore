@@ -156,7 +156,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
       ask = "Start address"        # optional: the prompt; the typed address goes to the argument bound with `ask = true`, ask_off: where its default is read
       ask_off = 0
       size_in = [16384]            # optional
-      # job = true                 # optional (T312, flag bit 3): a stepped load the menu runs as its job ("Loading <file>", the percentage, <- cancels); not with ask, repeat_op or show
+      # job = true                 # optional (T312, flag bit 3): a stepped load the menu runs as its job ("Loading <file>", the percentage, <- cancels); not with ask, repeat_op or show, never in [[filetype.inner]]
       [[filetype.inner]]
       label = "Mount & Run"
       op = "drive.mount_run_file"
@@ -998,7 +998,7 @@ def compile_desc(doc, merged=(), app_base=False):
     seen_ft = set()
     sheet_keys = {}
     fact_labels = set()
-    def file_actions(lst, what):
+    def file_actions(lst, what, inner=False):
         first = len(t["fact"])
         for f in lst:
             fact_labels.add(f.get("label"))
@@ -1008,6 +1008,8 @@ def compile_desc(doc, merged=(), app_base=False):
             ask = text_key(f, "ask", w2)
             rep = text_key(f, "repeat_op", w2)                  # T228 R21: the action is offered once per N, N from this operation; the ask word holds its name
             job = _opt(f, "job", bool, w2, False)               # T312: the menu runs the operation as its job (called again while it answers `more`, the progress row, <- cancels)
+            if job and inner:
+                raise DescError("%s: job is a key of [[filetype.action]] only (api.md 6.8.7): an action on a file inside an image is no job" % w2)
             if job and (ask is not None or rep is not None or _opt(f, "show", bool, w2, False)):
                 raise DescError("%s: a job is a stepped load the menu runs with its progress row; it asks nothing (no ask), is offered once (no repeat_op) and shows no text (no show)" % w2)
             if rep is not None and (ask is not None or "ask_off" in f):
@@ -1060,7 +1062,7 @@ def compile_desc(doc, merged=(), app_base=False):
         if bool(inner) != (inner_ext is not None) or (inner_ext is not None and not inner_ext.startswith(".")):
             raise DescError("filetype %s: inner_ext (with a dot) and [[filetype.inner]] go together" % ext)
         fa, na = file_actions(acts, "filetype " + ext)
-        fi, ni = file_actions(inner, "filetype " + ext + " inner")
+        fi, ni = file_actions(inner, "filetype " + ext + " inner", inner=True)
         t["ftype"].append((st.add(ext), st.add(inner_ext), fa, na, fi, ni))
 
     # a media slot's drive list names its entries by label: a typo would silently drop the row, so every name has to exist
@@ -3080,7 +3082,8 @@ def parse_desc(blob):
     for ext, inner_ext, fa, na, fi, ni in tabs["ftype"]:
         e = s(ext)
         if not e or not e.startswith(".") or e in seen or na == 0 or fa + na > len(out["fact"]) or fi + ni > len(out["fact"]) or \
-                (ni == 0) != (inner_ext == NONE) or (inner_ext != NONE and not (s(inner_ext) or "").startswith(".")):
+                (ni == 0) != (inner_ext == NONE) or (inner_ext != NONE and not (s(inner_ext) or "").startswith(".")) or \
+                any(a["job"] for a in out["fact"][fi:fi + ni]):          # T312 (review 7): no inner action is a job
             raise DescError("description record: a bad file type")
         seen.add(e)
         out["ftype"].append({"ext": e, "inner_ext": s(inner_ext), "actions": out["fact"][fa:fa + na], "inner": out["fact"][fi:fi + ni]})

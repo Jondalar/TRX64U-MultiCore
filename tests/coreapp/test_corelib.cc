@@ -7,8 +7,10 @@
 //       library's account; (3) the mount slots: the spec buffer is the base's, 0 is empty, -1 is refused, a restore sets CTX_MEDIA_RESTORING, a self change is notified and stored,
 //       media_source answers, eject empties; (4) a missing library, a library without the export, the export at another major.
 //   (5) T312: a slot loaded in steps (SLOT_MORE while ctx.job_step() is true): the restore at the start with a screen (S3) shows "Loading" with the file and the percentage and
-//       takes <- (S4, D4: the slot is empty, the note says so); a config loaded as the menu's job (S3a, D6) answers `more` until the last chunk, a cancel leaves the slot empty and
-//       the settings as they were; without job_step one call, and a SLOT_MORE the base did not ask for is a failure (S5). Controls mme_step_* (tests/coreapp/run.sh).
+//       takes <- (S4, D4: the slot is empty, the note says so), and stops a library that makes no progress (review 13); a config loaded as the menu's job (S3a, D6,
+//       config_load_job) answers `more` until the last chunk, a cancel leaves the slot empty and the settings as they were and stores nothing (D7), a load whose menu closed or
+//       whose job ended is dropped through the cancel path (review 2); config.load is one call whatever c->job_step says (S5, review 2c), and a SLOT_MORE the base did not
+//       ask for is a failure. Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks (tests/coreapp/run.sh).
 //
 //   test_corelib FIXTURE_DIR
 #include <string>
@@ -51,6 +53,8 @@ static int g_chunk;                                 // the chunks of the load un
 static int g_step_calls;                            // calls that saw job_step() true
 static bool g_cancel_seen;                          // a call saw job_cancelled() true and let go
 static bool g_more_always;                          // answers SLOT_MORE whatever job_step() says (a library that breaks the contract)
+static int g_ignore_cancel;                         // the next n calls that see job_cancelled() load their chunk all the same (they clear the flag)
+static bool g_notify_letgo;                         // the first chunk marks the slot (ctx.mount_notify) when it lets go of the old medium
 static uint32_t g_state_in_step;
 
 static int h_init(char *msg, int n)
@@ -114,7 +118,10 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
         g_state_in_step = g_api->ctx->state();
     }
     if (g_chunks > 0 && g_api->ctx->job_step()) {
-        if (g_api->ctx->job_cancelled()) {                 // <-: the partial load goes, the slot is empty
+        const bool cancel = g_api->ctx->job_cancelled();
+        if (cancel && g_ignore_cancel > 0) {
+            g_ignore_cancel--;                             // read (so cleared) and not taken: one more chunk
+        } else if (cancel) {                               // <-: the partial load goes, the slot is empty
             g_cancel_seen = true;
             g_chunk = 0;
             g_slot[slot].clear();
@@ -122,6 +129,9 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
         }
         if (g_chunk == 0) {
             g_slot[slot].clear();                          // the old medium is let go first
+            if (g_notify_letgo) {
+                g_api->ctx->mount_notify(g_names[slot]);
+            }
         }
         g_chunk++;
         g_api->ctx->job_progress(g_chunk * 100 / g_chunks, 0);
@@ -256,10 +266,10 @@ struct Ui : BootUi {
 // T312: the boot screen of a stepped restore: what it showed, how often it rendered, and a <- from the given render on
 struct StepUi : BootUi {
     std::vector<std::string> shown;
-    int ticks = 0, clears = 0, key_reads = 0, cancel_at = -1;
+    int ticks = 0, clears = 0, key_reads = 0, cancel_at = -1, max_ticks = 50;
     void message(const char *title, const char *text, bool) { shown.push_back(std::string(title) + "|" + text); }
     void clear() { clears++; }
-    void tick() { if (++ticks > 50) { printf("FAIL the restore was still loading after %d renders\n", ticks); exit(1); } }
+    void tick() { if (++ticks > max_ticks) { printf("FAIL the restore was still loading after %d renders\n", ticks); exit(1); } }
     void keys(bool *leave, bool *cancel) { key_reads++; *leave = false; *cancel = cancel_at >= 0 && ticks >= cancel_at; }
 };
 
@@ -674,7 +684,28 @@ int main(int argc, char **argv)
         g_more_always = false;
         hooks_detach();
     }
-    {   // S3a, D6: config.load as the menu's job (c->job_step around each call, as MenuCtl::tick sets it): `more` until the last chunk, then the settings and the reset
+    {   // review 13: a library that answers SLOT_MORE for ever with no progress, and ignores the cancel too: the restore cancels it after STEP_STALL_MAX answers, stops after as
+        // many again, ejects the slot and starts; the note says why
+        make_table();
+        g_chunks = 0;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1] = "/usb0/games/big.gba";                                  // what h_spec reports: the base ejects it at the end
+        g_more_always = true;
+        StepUi ui;
+        ui.max_ticks = 600;
+        g_log.clear();
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        g_more_always = false;
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 512);        // 256 without progress, then 256 that carry the cancel, then no call
+        CHECK_EQ(count_of("slot_eject Cart"), 1);
+        CHECK(g_slot[1].empty());
+        CHECK(r.c.notice_pending && strstr(r.c.notice, "Cart: not mounted (stopped: no progress)") != 0);
+        CHECK(!r.c.job_step && !r.c.job_cancel);
+        CHECK(r.c.started && !r.c.media_restoring);
+        hooks_detach();
+    }
+    {   // S3a, D6: Load config as the menu's job (config_load_job, the operation config.load_job; the menu is open): `more` until the last chunk, then the settings and the reset
         make_table();
         g_chunks = 3;
         g_chunk = g_step_calls = 0;
@@ -685,29 +716,32 @@ int main(int argc, char **argv)
         g_slot[1].clear();
         Ui ui;
         CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        r.c.menu_open = true;                                                // the menu's job runs only while the menu is open
         r.fs.put_text("/sd/cores/configs/Big.cfg", "[Model Core Settings]\nMount Cart=/usb0/games/big2.gba\n");
         r.fs.put_text("/sd/cores/configs/Two.cfg", "[Model Core Settings]\nMount D1=/usb0/d.d64\nMount Cart=/usb0/c.gba\n");
+        r.fs.put_text("/sd/cores/configs/B.cfg", "[Model Core Settings]\nMount Cart=/usb0/b.gba\n");
         char msg[300];
-        bool more = false;
+        bool more = false, cancelled = false;
         g_log.clear();
-        r.c.job_step = true;
-        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
-        CHECK(more);
+        CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more && !cancelled);
+        CHECK_EQ(g_step_calls, 1);                                           // the job steps the slot: job_step() is true inside it, whoever calls
+        CHECK(!r.c.job_step);                                                // and is put back after the call
         CHECK_EQ(r.c.job_pct, 33);
         CHECK_STR(r.c.job_path, "/usb0/games/big2.gba");                     // the menu's row says "Loading big2.gba" until the library names its own path
         CHECK(r.c.media_restoring && !r.c.mounts_ready);                     // held from the first call to the last
         CHECK_STR(r.c.config, "");
-        r.c.job_step = false;
-        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg)), 1);             // a call the menu does not step, while the load waits: refused
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg)), 1);             // config.load (REST, a key) while the job's load waits: refused
         CHECK(strstr(msg, "is being loaded") != 0);
-        r.c.job_step = true;
-        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 1);      // another config while it waits: refused too
-        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
+        r.c.job_step = true;                                                 // review 2c: the menu's tick has set the flag for its own call when a queued config.load runs
+        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg)), 1);             // refused too, and nothing of the waiting load moved
+        r.c.job_step = false;
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big2.gba"), 1);
+        CHECK_EQ(config_load_job(&r.c, "Big", true, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(more);
         CHECK_EQ(r.c.job_pct, 66);
-        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
-        CHECK(!more);
-        r.c.job_step = false;
+        CHECK_EQ(config_load_job(&r.c, "Big", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && !cancelled);
         CHECK(strstr(msg, "Config \"Big\" loaded: 1 medium, core reset") != 0);
         CHECK_EQ(count_of("slot_mount Cart /usb0/games/big2.gba"), 3);
         CHECK_EQ(count_of("init"), 1);                                       // one reset, after the last chunk
@@ -716,30 +750,101 @@ int main(int argc, char **argv)
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
         // D4: <- while D1 loads: D1 stays empty, Cart is not touched, the config is not taken over and nothing is reset
         g_log.clear();
-        r.c.job_step = true;
-        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 0);
+        CHECK_EQ(config_load_job(&r.c, "Two", false, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(more);
         r.c.job_cancel = true;                                               // MenuCtl: MI_BUSY_CANCEL, then the next tick calls again
-        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 0);
-        r.c.job_step = false;
-        CHECK(!more);
+        CHECK_EQ(config_load_job(&r.c, "Two", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled);
         CHECK(g_cancel_seen);
         CHECK(!r.c.job_cancel);
-        CHECK(strstr(msg, "Config \"Two\": cancelled") != 0 && strstr(msg, "D1 is empty") != 0);
+        CHECK(strstr(msg, "Config \"Two\" not loaded: D1 is empty") != 0 && strstr(msg, "nothing is stored") != 0);
         CHECK(g_slot[0].empty());
         CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
         CHECK_STR(r.c.config, "Big");
         CHECK_EQ(count_of("init"), 0);
         CHECK_EQ(count_of("slot_mount Cart /usb0/c.gba"), 0);
         CHECK(!r.c.media_restoring && r.c.mounts_ready);
-        // S5: the same load not stepped (REST, a key): one call per slot, as before
+        // review 5: the cancel asked in one call and taken by the library only in the next (it loaded one more chunk first) still ends as cancelled
+        g_log.clear();
+        g_cancel_seen = false;
+        CHECK_EQ(config_load_job(&r.c, "Two", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        r.c.job_cancel = true;
+        g_ignore_cancel = 1;                                                 // the library clears the flag and loads its chunk anyway
+        CHECK_EQ(config_load_job(&r.c, "Two", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more && !cancelled && !r.c.job_cancel);                        // CoreCtx::job_cancel is down: the menu could not see the cancel from it
+        CHECK_EQ(config_load_job(&r.c, "Two", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled);
+        CHECK(g_cancel_seen && g_slot[0].empty());
+        CHECK_STR(r.c.config, "Big");
+        // D7 (Alex, 2026-12-16): the run is bound to Big.cfg (Cart = big2.gba, Persist with it); B's load lets go of big2.gba at its first chunk (the library marks the slot,
+        // mount_notify) and is cancelled: Big.cfg still names big2.gba, after the next writeback.poll too
+        g_log.clear();
+        g_cancel_seen = false;
+        g_notify_letgo = true;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        CHECK(g_slot[1].empty());                                            // big2.gba is let go
+        r.c.job_cancel = true;
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled && g_cancel_seen);
+        g_notify_letgo = false;
+        CHECK(g_slot[1].empty());                                            // D4: the slot stays empty in the running machine
+        mounts_pass(&r.c);                                                   // writeback.poll
+        CHECK(strstr(r.fs.text("/sd/cores/configs/Big.cfg").c_str(), "Mount Cart=/usb0/games/big2.gba") != 0);
+        CHECK_STR(r.c.config, "Big");
+        // the slot back for what follows
+        CHECK_EQ(r.d.mount_slots->mount(&r.c, 1, "/usb0/games/big2.gba", msg, sizeof(msg)), 0);
+        // review 2b: the menu closes while the job's load waits (a library's exit_to_machine): the next writeback.poll drops it through the cancel path (the library lets
+        // go, nothing is stored); the job's next call, with the menu open again, answers cancelled with the reason; config.load works again
+        g_log.clear();
+        g_cancel_seen = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        r.c.menu_open = false;
+        mounts_pass(&r.c);
+        CHECK(g_cancel_seen);
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        CHECK(!r.c.job_step && !r.c.job_cancel);
+        CHECK(strstr(r.fs.text("/sd/cores/configs/Big.cfg").c_str(), "Mount Cart=/usb0/games/big2.gba") != 0);
+        r.c.menu_open = true;
+        CHECK_EQ(config_load_job(&r.c, "B", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(!more && cancelled);
+        CHECK(strstr(msg, "the menu closed while it loaded") != 0);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/b.gba"), 2);                // the chunk, then the call with the cancel: no call after the drop
+        // review 2a: the job ended without its last call (a failed tick): config_load_abandon, and the next pass drops the load
+        g_cancel_seen = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        config_load_abandon(&r.c);
+        mounts_pass(&r.c);
+        CHECK(g_cancel_seen && !r.c.media_restoring && r.c.mounts_ready);
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg)), 0);             // nothing waits: config.load runs
+        // a first call of a new job while the old job's load still waits: that load is cancelled first, the new one starts
+        g_log.clear();
+        g_cancel_seen = false;
+        CHECK_EQ(config_load_job(&r.c, "B", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(more);
+        CHECK_EQ(config_load_job(&r.c, "Two", false, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(g_cancel_seen);
+        CHECK(more);                                                         // Two's D1, its first chunk
+        CHECK_EQ(count_of("slot_mount D1 /usb0/d.d64"), 1);
+        r.c.job_cancel = true;
+        CHECK_EQ(config_load_job(&r.c, "Two", true, msg, sizeof(msg), &more, &cancelled), 0);
+        CHECK(cancelled);
+        // review 2c: config.load while the menu's tick has c->job_step set for a job of its own: one call per slot, the library never sees job_step()
+        CHECK_EQ(r.d.mount_slots->mount(&r.c, 0, "/usb0/d.d64", msg, sizeof(msg)), 0);
         g_log.clear();
         g_step_calls = 0;
+        r.c.job_step = true;
         CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg)), 0);
+        CHECK(r.c.job_step);                                                 // the menu's flag is put back
+        r.c.job_step = false;
         CHECK_EQ(g_step_calls, 0);
         CHECK_EQ(count_of("slot_mount D1 /usb0/d.d64"), 1);
         CHECK_EQ(count_of("slot_mount Cart /usb0/c.gba"), 1);
         CHECK_STR(r.c.config, "Two");
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
         hooks_detach();
         g_chunks = 0;
     }

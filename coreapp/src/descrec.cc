@@ -1508,6 +1508,11 @@ int descrec_parse(const uint8_t *rec, uint32_t n, DescRecord *out, char *why, in
         d.nactions = (int)na;
         d.inner = ni ? out->facts + fi : 0;
         d.ninner = (int)ni;
+        for (uint32_t j = 0; j < ni; j++) {
+            if (d.inner[j].job) {                              // T312 (review 7): `job` is a [[filetype.action]]'s only (api.md 6.8.7), never an action on a file inside an image
+                return r.fail("description record: file type %s has an inner action that is a job", d.ext);
+            }
+        }
     }
     out->nftypes = (int)tb[Y].count;
     for (uint32_t i = 0; i < tb[Q].count; i++) {

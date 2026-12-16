@@ -1,6 +1,6 @@
 # T312 — The SDK shows progress while a core loads a large file (a file action, a media mount, the restore at start)
 
-**Status:** IN PROGRESS (2026-12-16, D2). D1-D6 decided; the SDK side is built on branch `t312-load-progress` (§5); open: the GameBoy cores' libraries (§4), the board test.
+**Status:** IN PROGRESS (2026-12-16, D2). D1-D7 decided; the SDK side is built on branch `t312-load-progress` (§5); open: the GameBoy cores' libraries (§4), the board test.
 **Repo:** TRX64U-MultiCore — the description record (`tools/descrec.py`, the record's flags), the base of the core app (the menu's
 stepped operation, the media mount, the restore of stored mounts at start), the SDK package (`app/sdkpkg/api.md`), the manual. Generic
 for every core (T192 D24: no per-core code).
@@ -39,7 +39,7 @@ when we have 0.3.3, then right away that."
   called again. The base shows `Loading <file name>: <pct>%` on the boot screen's message (`BootUi::message`), its last line `<- cancels`,
   and runs the board's tick between two calls (`BootUi::tick`). A library of an older SDK never sees `job_step()` true there and loads in
   one call, as before; a base of an older SDK never sets it.
-- **S3a A config loaded in the menu (D6).** `config.load` (`mediamounts.cc` `config_load`) mounts the config's slots with the same `slot_mount`; the menu runs it as its job, so `job_step()` is true there too and a `SLOT_MORE` makes `config.load` answer `more`. The row says `Loading <file name>`; the reset at the end follows the last chunk.
+- **S3a A config loaded in the menu (D6).** The menu's job calls `config.load_job` (`mediamounts.cc` `config_load_job`), which mounts the config's slots with the same `slot_mount` and `job_step()` true, and answers `more` on a `SLOT_MORE`. The row says `Loading <file name>`; the reset at the end follows the last chunk. `config.load` (REST, a key, a library) never steps.
 - **S4 Cancel (D4).** <- sets the job's cancel: the operation (or `slot_mount`) reads `ctx.job_cancelled()`, lets go of the partial load,
   leaves the slot empty and answers done. In the menu the status line says `Cancelled: <label>`; at start the restore notes the slot as
   not mounted (cancelled). A core with `needs_program` is then held and the menu opens at its Library (T298).
@@ -53,6 +53,7 @@ when we have 0.3.3, then right away that."
 - **D4 (Alex, 2026-12-16):** the load can be cancelled with <- on all three paths, the menu's cancel key of a job. A cancelled load leaves the slot empty (P3); a core that needs a program (T298) then stays held and the menu opens at its Library.
 - **D5 (Alex, 2026-12-16):** the progress says `Loading <file name>`, the percentage at its right and the bar under it (the job's row, `MenuCtl::job_text`); the cancel key stands apart, `<- cancels` in the status line at the bottom, not in the progress text (Alex: "Kann doch unten in der Statuszeile stehen"). On the boot screen, which has no status line, it is the message's last line.
 - **D6 (Alex, 2026-12-16):** a config loaded in the menu shows the progress too. It is the same mount as the restore at start (a config holds the slot's `Mount <slot>=<spec>` as the core's own settings file does, T198), only called from the menu: S3's stepped `slot_mount`, shown as the menu's job (S1's row and cancel).
+- **D7 (Alex, 2026-12-16):** a cancelled config load stores nothing; the file the run is bound to stays as it was ("Ja, unverändert").
 
 ## §4 Out
 
@@ -65,40 +66,69 @@ when we have 0.3.3, then right away that."
 
 - **Record (S1).** `job = true` is bit 3 of a file action's flags (`tools/descrec.py` `file_actions`, `coreapp/src/descrec.cc`), `FileAction::job` (`desc.h`).
   Refused with `ask`, `repeat_op` or `show` by the tool, by the reader (`fl & 8` with `fl & 6` or an ask word) and by `desc_check.cc`; `[[media]]` has no key.
+  `job` is a `[[filetype.action]]`'s only (api.md 6.8.7): on a `[[filetype.inner]]` the tool refuses the key, `tools/descrec.py` `parse_desc` and `descrec.cc` refuse
+  a record whose inner action has the flag, `desc_check.cc` refuses it too. The inner actions run through `start_action`, never `start_load`: a job there was never built.
 - **`SLOT_MORE` = `0x4D4F5245` (S3).** The ASCII of `MORE`. Safe: `hookhost.cc` `s_mount` passes it on only while the caller set `CoreCtx::job_step`; every
   other non-zero answer, and `SLOT_MORE` without `job_step`, is the failure 1 as before. A library's failure codes are 1, -1 or a negative `OPE_*`; no byte count
   or code of the existing libraries reaches 1.3e9. `MountSlots::steps` (appended, `desc.h`) is true for a hooks library's slots only, so an engine compiled into
   the app never gets `job_step` in a restore (the Neo Geo's operations read the flag).
-- **Base API 4.2.** SDK 0.6.1 to 0.6.3 shipped base 4.1 (`coreapp/api_lock.toml` 4.1 is now `released = true` at its 0.6.3 hash); `SLOT_MORE` changes the public
-  header `core_hooks.h`, so it is 4.2 (`U2A_BASE_MINOR` 2, `coreapp/version.toml`). A library answers `SLOT_MORE` only while `job_step()` is true and
-  `api->abi_minor >= 2`; on base 4.1 it loads in one call. A record with the flag is refused by a 4.1 reader; record and base ship together in a `.cor`.
+- **Base API 4.2.** SDK 0.6.1 to 0.6.3 shipped base 4.1. `coreapp/api_lock.toml` 4.1 is `released = true` at `aaaf2d64…`, the hash the published sdk-0.6.3
+  carries (its VERSION, commit `4bcf94c0`) and the base `6fad73777` gives (`sdk_api.py update` on that tree); `tour.h` and `coretour.h` shipped under 4.1 in that
+  state. 4.2 changes only `core_hooks.h` (`SLOT_MORE`) and `libfmt.h` (`U2A_BASE_MINOR` 2); every other public header is as in 4.1. A library answers `SLOT_MORE`
+  only while `job_step()` is true and `api->abi_minor >= 2`; on base 4.1 it loads in one call. A record with the flag is refused by a 4.1 reader; record and base
+  ship together in a `.cor`.
 - **The restore at the start (S3, D3, D5).** `mediamounts.cc` `mount_restore` steps a stepping engine slot only when there is a screen (`BootUi`); without one
   (`mounts_restore(c, 0)`) one call. Between two calls: `ui->message("Loading", "<file>: <pct>%\n\n<- cancels")`, `ui->tick()`, then `ui->keys()`. `<file>` is the
   last part of the path the library reports, else of the spec. `ui->clear()` once at the end. `job_step`, `job_cancel`, `job_pct`, `job_path` are cleared after the slot.
+- **A load that makes no progress (review 13).** `StepWatch` (`mediamounts.cc`, `STEP_STALL_MAX` 256) counts `SLOT_MORE` answers without a rise of the reported
+  percentage. After 256 the base cancels as <- does; after 256 more with the cancel it calls no more and ejects the slot. The restore notes
+  `<slot>: not mounted (stopped: no progress)`, a config says `not loaded (the load made no progress)`. An operation that ignores the cancel and finishes is
+  reported `Cancelled: Play` with the game loaded, as a task's job is.
 - **`BootUi::keys(leave, cancel)` (D4).** One read of the keys for both questions (the board's `BoardUi` drains `getch_nowait` once); the default asks
-  `leave_asked` and never cancels. `boot_cancel_key`: the C64's left arrow (0x60) and ESC.
+  `leave_asked` and never cancels. `boot_cancel_key`: the C64's left arrow (0x60) and the USB keyboard's ESC (`KEY_ESCAPE`), so USB ESC cancels the load.
+  `mount_restore` reads `keys` only between two chunks of a stepping slot. A held RUN/STOP repeats there as `KEY_BREAK`: it is no cancel key, and `leave` is
+  not acted on (the ROM wait, `boot_start` step 4, is the only place that asks it, and it is over before `mounts_restore`). F10, SCROLL LOCK and the Menu key
+  pressed during such a load are drained with the rest, so they no longer open the menu once the core runs (before, they stayed queued for the run loop,
+  `run.cc`); the case's menu button (`hw_menu_button_pressed`) is not a queued key and is not read here.
 - **Cancel at the start (S4, D4).** After <- every later call carries `job_cancel` (the library's `job_cancelled()` clears it); a slot that is loaded anyway is
   ejected. The note is `<slot>: not mounted (cancelled)` (a start with a config: `<spec> (cancelled)`). The stored `Mount` key stays, as for a missing medium: the
   next start tries again.
-- **Stepped `config.load` (S3a, D6).** `config_load(c, name, msg, msglen, more)`: stepped only with `more` and `job_step` (the menu's job; `op_load` passes
-  `&o.more`). On `SLOT_MORE` it returns 0 with `more`, keeps its state (`s_cl`: name, path, slot, notes, count, `was_ready`) and the slots; `mounts_ready` stays
-  false and `media_restoring` true from the first call to the last (no slot is stored into the old file, no mount resets, `program_sync` waits). The settings
-  rebind, `boot_apply_settings` and the reset follow the last chunk. While a load waits, any other call (another name, or not stepped) is refused with a sentence.
-  Without `job_step` it is the load of before, in one call (a `SLOT_MORE` it did not ask for cannot reach it; were it to, it loops to the end). `c->job_path` is set
-  to the spec's path for the row until the library reports its own.
-- **Cancel of a config (D4, decided here).** The slot being loaded is empty (ejected if the library finished anyway); the slots before it keep what the config gave
-  them, the slots after it are not touched; the settings are not rebound, `c->config` is unchanged, nothing is reset. With `Persist medium mounts` the run's own
-  file gets what is mounted now (as for any mount). Message: `Config "<name>": cancelled. <slot> is empty, the settings are the ones of this run, the core was not reset`.
-  So the config is never half applied: its settings and its reset come only with its last medium.
+- **The config job (S3a, D6, review 2).** `CoreCtx::menu_op` cannot tell the menu's own call: `MenuOpScope` raises it on the menu's task before the call is
+  queued, so an operation queued ahead of it (REST) runs with `menu_op` and `job_step` up. So the job has an operation of its own, `config.load_job`
+  (`CONFIG_JOB_OP`, args `name`, `next`), which only `MenuCtl::tick`'s `JOB_CONFIG` calls; `config.load` (`config_load`) clears `job_step` around its mounts and
+  loads in one call (2c). `config_load_job` sets `job_step` itself. `next` false starts the load; true continues the one that waits, under that name only.
+  On `SLOT_MORE` it returns 0 with `more`, keeps its state (`s_cl`: name, path, slot, notes, count, `was_ready`) and the slots; `mounts_ready` stays false and
+  `media_restoring` true from the first call to the last (no slot is stored into the old file, no mount resets, `program_sync` waits). The settings rebind,
+  `boot_apply_settings` and the reset follow the last chunk. While a load waits, `config.load` is refused with a sentence; a new job (`next` false) cancels the
+  waiting load first. `c->job_path` is set to the spec's path for the row until the library reports its own.
+- **A config job that is abandoned (review 2).** Every way out goes through the cancel path (`config_cancel_slot`: the slot's mount with `job_cancel`, at most
+  256 times, then `config_cancelled`): (a) a tick whose call gets `OPE_BUSY` (the executor's queue is full) did not run; `tick` keeps the job and calls again at
+  the next pass. Any other failure ends the job; `config_load_job` leaves no load waiting when it fails, and `tick` calls `config_load_abandon` as a net, which
+  `config_drop_due` acts on. (b) The menu closed (a library's `exit_to_machine`, the pump's close): `MenuCtl::tick` runs only while the menu is open, so
+  `config_drop_due`, asked first by `mounts_pass` (writeback.poll) and by every config call, drops a waiting load once `c->menu_open` is down. The job's next call
+  (the menu opened again) answers cancelled with the reason (`the menu closed while it loaded`). (c) `config.load` from another door never steps (above).
+- **Cancel of a config (D4, D7).** The slot being loaded is empty (ejected if the library finished anyway); the slots before it keep what the config gave them,
+  the slots after it are not touched; the settings are not rebound, `c->config` is unchanged, nothing is reset. Nothing is stored (D7): the one place is
+  `mediamounts.cc` `config_cancel_store`, called by `config_cancelled`. No `store_all`, no slot written, with `Persist medium mounts` on or off; the marks a library
+  set for the slots the load went through (`mounts_dirty`) are cleared, or the next `mounts_pass` would store them. Message: `Config "<name>" not loaded: <slot>
+  is empty, the settings are this run's, nothing is stored, the core was not reset`. `config.load_job` returns the outcome explicitly (`o.data[0]`,
+  `CONFIG_JOB_CANCELLED` or `CONFIG_JOB_LOADED`): a cancel the library takes one call late (the cancel flag already down) is still a cancel (review 5).
 - **The menu (S1, S2, S3a, D5).** `MenuCtl` remembers the kind of its job (`JOB_TASK`, `JOB_ACTION`, `JOB_CONFIG`) and, for a load, a copy of the action
   (`job_act_`, its label kept) and its asked value; `start_load` builds the job's Task (`job_load_`) and calls `start_job` bare. `tick` calls the action's operation
-  with its file (`m_run_bound`) or `config.load` with the name. Row: `Loading <file>` (the reported path, else the job's file or config name), the percentage, the
-  bar alone; status `<- cancels` at the start and after every `more`. End: after <- `Cancelled: <label>` and no close; else as the action without job (the folder of
-  the file, `<label>: <file>`, a prompt the operation asked for; a config: its message), then `closes_menu` closes (a config always: it reset the core). The other
-  jobs' texts are unchanged. `pend_begin`/`pend_end` wrap the whole job: `run_action` skips `pend_end` while an action's job runs, the job's end calls it.
+  with its file (`m_run_bound`) or `config.load_job` with the name and `next`. Row: `Loading <file>` (the reported path, else the job's file or config name), the
+  percentage, the bar alone; status `<- cancels` at the start and after every `more`. End: after <- `Cancelled: <label>` and no close; a config's cancel (by its
+  outcome, not by the key) says `Cancelled: Load config. <its message>`, as a task job's cancel carries its reason (review 8); else as the action without job (the
+  folder of the file, `<label>: <file>`, a prompt the operation asked for; a config: its message), then `closes_menu` closes (a config always, it reset the core),
+  only when `closable()` (a core that needs a program and has none keeps the menu). The other jobs' texts are unchanged. `pend_begin`/`pend_end` wrap the whole
+  job: `run_action` skips `pend_end` while an action's job runs, the job's end calls it.
+- **The screen (R12).** No new screen element: the job's row is the existing job row (`MenuCtl::job_text`, drawn by the busy page as a task's job is), its status
+  line the existing one. The page keeps its title (§4).
+- **Remote clients (review 9).** `MenuCtl::dialog()` gives a remote client the status line while busy (`<- cancels`); the progress itself reaches it through
+  `uiapp.cc` `jobs()` (row 0's text `Loading <file>`, the percentage, done/total), as for every job. Intended: `dialog()` is outside the job paths T312 may touch.
 - **The config pick.** `Load config...` runs as the job only when the core's slots step (`mount_slots->steps`); a core whose slots are compiled in keeps the direct
   call and its `R_CLOSE` (the Amiga's and the Apple's tests unchanged).
-- **Controls.** The repository allows negative controls only for flash and persistence tests (T174 D5.4, `ci/controls.allow.d/coreapp.allow`). The stepped restore
-  and the stepped config load are persistence (stored mounts): controls `mme_step_pass`, `mme_step_cancel`, `mme_step_config`, `mme_step_config_cancel`
-  (`tests/coreapp/run.sh`, allowed by `mme_.*`). The menu's job (`test_loadjob`) and the record (`test_descrec.py`, `test_deckeys`) are not persistence and have
-  none; each has a contrast case that must differ (the action without job, the damaged flags).
+- **Controls.** The repository allows negative controls only for flash and persistence tests (T174 D5.4, `ci/controls.allow.d/coreapp.allow`). The cancels touch
+  what is stored: `mme_step_cancel` (the restore's cancel), `mme_step_config_cancel` (the config's), `mme_cfg_cancel_stores` (a `store_all` put back on the cancel
+  path) and `mme_cfg_cancel_marks` (the library's marks kept) for D7 (`tests/coreapp/run.sh`, allowed by `mme_.*`). The stepping itself is control flow and has
+  none. The menu's job (`test_loadjob`) and the record (`test_descrec.py`, `test_deckeys`) are not persistence and have none; each has a contrast case that must
+  differ (the action without job, the damaged flags, the inner action's own type).

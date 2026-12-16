@@ -4,6 +4,11 @@
 // S2 the media slot whose `mount` names Play: "Mount from Library..." and RETURN on the file run the same job.
 // S4 <- between two chunks: the next call carries CoreCtx::job_cancel, the job ends with "Cancelled: Play" and the menu stays open; <- before the first chunk calls nothing.
 // S5 the action without `job` on the same file runs at once, in one call, as before.
+// S3a (D6) "Load config..." on a core whose slot loads in steps runs as the menu's job (config.load_job): the same row and status, the config's message and the close at the
+//    end; <- ends it as "Cancelled: Load config" with the reason (review 8), also when the slot takes the cancel a call late (review 5); a core that needs a program and has
+//    none after the load keeps the menu open (review 5); a menu closed during the load (review 2b), a full executor queue (review 2a) and a config.load from another door
+//    while the job runs (review 2c) leave nothing stuck.
+// desc_check (review 7): `job` on the action, not with show, never on an inner action.
 #include <string>
 #include "check.h"
 #include "fakes.h"
@@ -12,6 +17,12 @@
 #include "settings.h"
 #include "keyboard.h"
 #include "ops_glue.h"
+#include "core_hooks.h"
+#include "desc_check.h"
+#include "hostos.h"
+#include <atomic>
+#include <thread>
+#include <vector>
 
 static int g_calls, g_step_calls, g_plain, g_chunk;
 static const int CHUNKS = 3;
@@ -112,6 +123,266 @@ struct Rig {
         CHECK(m->chooser());
     }
 };
+
+// ---- T312 S3a, D6: "Load config..." as the menu's job, on a core whose one slot loads in steps (MountSlots::steps, as a hooks library's do): the real config.load_job
+// (mediamounts.cc) behind the real menu; the slot loads in g_cchunks chunks while CoreCtx::job_step is set and lets go of its partial load on CoreCtx::job_cancel.
+static std::string g_cart;
+static int g_cchunks = 3, g_cchunk, g_cmounts, g_cignore;
+static bool g_ccancel_seen;
+static const char *cs_spec(CoreCtx *, int) { return g_cart.empty() ? 0 : g_cart.c_str(); }
+static int cs_mount(CoreCtx *c, int, const char *spec, char *, int)
+{
+    g_cmounts++;
+    if (c->job_step) {
+        if (c->job_cancel && g_cignore > 0) {
+            c->job_cancel = false;                                   // read and not taken: one more chunk (review 5)
+            g_cignore--;
+        } else if (c->job_cancel) {
+            c->job_cancel = false;
+            g_ccancel_seen = true;
+            g_cchunk = 0;
+            g_cart.clear();
+            return 0;
+        }
+        if (g_cchunk == 0) {
+            g_cart.clear();                                          // the old medium is let go first
+        }
+        g_cchunk++;
+        c->job_pct = g_cchunk * 100 / g_cchunks;
+        if (g_cchunk < g_cchunks) {
+            return SLOT_MORE;
+        }
+        g_cchunk = 0;
+    }
+    g_cart = spec;
+    return 0;
+}
+static int cs_eject(CoreCtx *, int, char *, int) { g_cart.clear(); return 0; }
+static const char *const cs_names[1] = { "Cart" };
+static MountSlots cslots = { 1, cs_names, cs_spec, cs_mount, cs_eject, true };
+static std::atomic<int> g_gate;
+static int op_gate(CoreCtx *, const OpArgs &, OpOut &) { while (!g_gate.load()) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return OPE_OK; }
+static void contribute_cfg(OpRegistry &r)
+{
+    testcore::contribute(r);
+    r.add_op("lj.gate", 0, 0, op_gate);
+}
+
+struct CRig {
+    FakeIo io; FakeFs fs; CoreCtx c; Settings *st; CoreDesc d; MHost host; MenuCtl *m;
+    CRig()
+    {
+        memset(&c, 0, sizeof(c));
+        d = testcore::desc;
+        d.mount_slots = &cslots;
+        d.register_ops = contribute_cfg;
+        d.reset_ms = 1;
+        c.desc = &d; c.io = &io; c.fs = &fs; c.started = true;
+        c.menu_open = true;                                          // the run loop sets it while the menu is on the screen: the job runs only then
+        c.mounts_ready = true;
+        c.program_loaded = true;
+        snprintf(c.cfg_path, sizeof(c.cfg_path), "/sd/cores/cfgjob.cfg");
+        st = new Settings(d.settings, d.nsettings, d.store, &fs, "/sd/cores/cfgjob.cfg", 0);
+        st->load();
+        c.settings = st;
+        fs.put_text("/sd/cores/configs/Big.cfg", "[Test Settings]\nMount Cart=/usb0/games/big.gba\n");
+        g_cart = "/usb0/games/old.gba";
+        g_cchunk = g_cmounts = g_cignore = 0;
+        g_ccancel_seen = false;
+        m = new MenuCtl(&c, &host);
+        m->open();
+    }
+    std::string left(int i) { char l[200], r[100]; bool a; m->row(i, l, 200, r, 100, &a); return l; }
+    std::string right(int i) { char l[200], r[100]; bool a; m->row(i, l, 200, r, 100, &a); return r; }
+    std::string sub(int i) { char l[200], r[100], s[200]; bool a; m->row(i, l, 200, r, 100, &a, s, 200); return s; }
+    bool go_to(const char *s)
+    {
+        for (int i = 0; i < m->rows(); i++) {
+            if (left(i) == s) {
+                while (m->selected() > i) m->key(KEY_UP);
+                while (m->selected() < i) m->key(KEY_DOWN);
+                return true;
+            }
+        }
+        printf("FAIL no row %s\n", s);
+        g_fails++;
+        return false;
+    }
+    // F1 Home, "Load config...", RETURN on Big
+    void pick_big()
+    {
+        m->key(KEY_F1);
+        if (go_to("Load config...")) m->key(KEY_RETURN);
+        CHECK(m->picking());
+        CHECK_EQ(m->key(KEY_RETURN), MenuCtl::R_REDRAW);             // not R_CLOSE: the job closes the menu when the load is in
+    }
+};
+
+// review 7: desc_check takes `job` on a [[filetype.action]] (the Rig's "Play"), refuses it with show, and refuses it on every inner action (a file inside a disk image)
+static void desc_check_tests()
+{
+    Rig r;
+    CHECK(desc_check(&r.d) == 0);
+    FileAction inner[1];
+    memset(inner, 0, sizeof(inner));
+    inner[0].label = "Run"; inner[0].op = "lj.plain"; inner[0].bind = path_bind; inner[0].nbind = 1;
+    fts[0].inner_ext = ".prg"; fts[0].inner = inner; fts[0].ninner = 1;
+    CHECK(desc_check(&r.d) == 0);                                    // the contrast: the same inner action without job
+    inner[0].job = true;
+    const char *why = desc_check(&r.d);
+    CHECK(why != 0 && strstr(why, "inner action \"Run\" is a job") != 0);
+    inner[0].job = false;
+    fts[0].inner_ext = 0; fts[0].inner = 0; fts[0].ninner = 0;
+    acts[0].show = true;                                             // a job shows no text
+    why = desc_check(&r.d);
+    CHECK(why != 0 && strstr(why, "\"Play\" is a job") != 0);
+    acts[0].show = false;
+}
+
+static void config_job_tests()
+{
+    {   // S3a: the pick starts the job; each tick is one chunk; the row, the bar and the status line as for Play (D5); the config's message and the close at the end
+        CRig r;
+        r.pick_big();
+        CHECK(r.m->busy());
+        CHECK_EQ(g_cmounts, 0);                                      // the tick calls config.load_job
+        CHECK_STR(r.m->title(), "Load config");                      // the page keeps the action's label as its title (section 4)
+        CHECK_STR(r.m->status(), "<- cancels");
+        CHECK_STR(r.left(0).c_str(), "Loading Big");                 // nothing reported yet: the config's name
+        CHECK(r.m->tick());
+        CHECK_EQ(g_cmounts, 1);
+        CHECK_STR(r.left(0).c_str(), "Loading big.gba");             // the path in the config's spec (config_load_job sets job_path)
+        CHECK_STR(r.right(0).c_str(), "33%");
+        CHECK_STR(r.sub(0).c_str(), "[######--------------]");
+        CHECK_STR(r.m->status(), "<- cancels");
+        CHECK(r.c.media_restoring && !r.c.mounts_ready);             // held from the first chunk to the last
+        r.m->tick();
+        CHECK_EQ(r.m->progress(), 66);
+        CHECK(!r.m->take_pump_close());
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 3);
+        CHECK_STR(g_cart.c_str(), "/usb0/games/big.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        CHECK(strstr(r.m->status(), "Config \"Big\" loaded: 1 medium, core reset") != 0);
+        CHECK(!r.m->status_bad());
+        CHECK(r.m->take_pump_close());                               // the core was reset: the menu closes
+    }
+    {   // S4: <- between two chunks: "Cancelled: Load config" with the reason (review 8), the slot empty, no close, the config not taken over
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        CHECK_EQ(r.m->key(KEY_ESCAPE), MenuCtl::R_REDRAW);
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK(g_ccancel_seen);
+        CHECK(g_cart.empty());
+        CHECK(strncmp(r.m->status(), "Cancelled: Load config. Config \"Big\" not loaded: Cart is empty", 62) == 0);
+        CHECK(!r.m->take_pump_close());
+        CHECK_STR(r.c.config, "");
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        CHECK(!r.c.job_cancel && !r.c.job_step);
+    }
+    {   // review 5: the cancel the slot reads in one call and takes only in the next (CoreCtx::job_cancel is down by then): still "Cancelled", still no close
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        r.m->key(KEY_ESCAPE);
+        g_cignore = 1;
+        r.m->tick();                                                 // read, not taken: one more chunk, `more`
+        CHECK(r.m->busy());
+        CHECK(!r.c.job_cancel);
+        r.m->tick();                                                 // config.load_job carries its cancel on: the slot lets go now
+        CHECK(!r.m->busy());
+        CHECK(g_ccancel_seen && g_cart.empty());
+        CHECK(strncmp(r.m->status(), "Cancelled: Load config", 22) == 0);
+        CHECK(!r.m->take_pump_close());
+        CHECK_STR(r.c.config, "");
+    }
+    {   // review 5: a core that needs a program and has none after the load: the menu does not close onto the held machine (closable)
+        CRig r;
+        r.d.needs_program = ".gba";                                   // the program's extension (desc.h)
+        r.c.program_loaded = false;
+        r.pick_big();
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK(strstr(r.m->status(), "no program: the core waits for one") != 0);
+        CHECK(!r.m->take_pump_close());
+    }
+    {   // review 2b: the menu closes while the job's load waits (a library's exit_to_machine): the next writeback.poll drops the load through its cancel path; the menu opened
+        // again ends the job as cancelled, with the reason, and does not close
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        r.c.menu_open = false;
+        mounts_pass(&r.c);                                           // writeback.poll
+        CHECK(g_ccancel_seen && g_cart.empty());
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        r.c.menu_open = true;
+        r.m->open();
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK(strstr(r.m->status(), "Cancelled: Load config") == r.m->status() && strstr(r.m->status(), "the menu closed while it loaded") != 0);
+        CHECK(!r.m->take_pump_close());
+        CHECK_EQ(g_cmounts, 2);                                      // the chunk and the call with the cancel; the job's last call mounts nothing
+    }
+    {   // review 2a: the executor's queue is full when a tick calls config.load_job: the job goes on at the next pass, nothing is stuck, the load completes
+        CRig r;
+        HostOs os;
+        CoreLock lock(&os);
+        Executor ex(&os, &lock, ops_of(&r.c), &r.c);
+        CHECK(ex.start("exec", 0, 1 << 16));
+        r.c.exec = &ex;
+        r.pick_big();
+        CHECK(r.m->tick());
+        CHECK_EQ(r.m->progress(), 33);
+        g_gate = 0;
+        std::vector<std::thread> callers;
+        for (int i = 0; i < EXEC_SLOTS; i++) {
+            callers.emplace_back([&r] { OpResult rr; ops_call(&r.c, "lj.gate", 0, 0, &rr); });
+            for (int w = 0; w < 1500 && ex.queued() < i + 1; w++) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        }
+        CHECK_EQ(ex.queued(), EXEC_SLOTS);
+        CHECK(!r.m->tick());                                         // OPE_BUSY: config.load_job did not run
+        CHECK(r.m->busy());
+        CHECK_EQ(g_cmounts, 1);
+        CHECK_STR(r.m->status(), "<- cancels");
+        CHECK(r.c.media_restoring);                                  // the load still waits
+        g_gate = 1;
+        for (auto &t : callers) { t.join(); }
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();
+        CHECK_EQ(g_cmounts, 3);                                      // the next call went on where the load waited
+        CHECK_STR(g_cart.c_str(), "/usb0/games/big.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK(r.m->take_pump_close());
+        r.c.exec = 0;
+        ex.stop();
+        os.join_all();
+    }
+    {   // review 2c: a config.load from another door (REST) while the menu's job steps: refused while the job's load waits, and never stepped itself
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        OpResult rr;
+        OpIn in[1] = { in_str("name", "Big") };
+        r.c.job_step = true;                                         // as MenuCtl::tick has it around its own call
+        CHECK_EQ(ops_call(&r.c, "config.load", in, 1, &rr), OPE_FAILED);
+        CHECK(strstr(rr.msg, "is being loaded") != 0);
+        r.c.job_step = false;
+        CHECK_EQ(g_cmounts, 1);
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();
+        CHECK_EQ(g_cmounts, 3);
+        CHECK_STR(r.c.config, "Big");
+        g_cmounts = 0;
+        r.c.job_step = true;
+        CHECK_EQ(ops_call(&r.c, "config.load", in, 1, &rr), OPE_OK);  // nothing waits: one call, one mount, no `more`
+        r.c.job_step = false;
+        CHECK(!rr.more);
+        CHECK_EQ(g_cmounts, 1);
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+    }
+}
 
 int main()
 {
@@ -219,5 +490,7 @@ int main()
         CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
         CHECK(r.m->take_pump_close());
     }
+    config_job_tests();
+    desc_check_tests();
     DONE("test_loadjob");
 }

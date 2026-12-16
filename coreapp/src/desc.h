@@ -256,7 +256,7 @@ struct MountSlots {
     // cannot take the medium keeps what it held. While c->media_restoring is set the machine is held and is released later by the caller: no reset, no release.
     // T312: a slot that `steps` may answer SLOT_MORE (core_hooks.h) while c->job_step is set: one chunk is loaded, the caller calls again with the same slot and
     // spec; a call with c->job_cancel set lets go of the partial load, leaves the slot empty and answers 0. Only a caller that steps sets c->job_step (the restore
-    // at the start, mediamounts.cc mount_restore; a config load the menu steps, config_load): every other caller leaves it clear and never sees SLOT_MORE.
+    // at the start, mediamounts.cc mount_restore; the menu's config job, config_load_job): every other caller, config.load among them, leaves it clear and never sees SLOT_MORE.
     int (*mount)(CoreCtx *c, int i, const char *spec, char *msg, int msglen);
     // Empties slot i (written back first). 0, or 1 and the reason in msg (the medium stays).
     int (*eject)(CoreCtx *c, int i, char *msg, int msglen);

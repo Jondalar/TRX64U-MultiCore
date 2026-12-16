@@ -2499,8 +2499,8 @@ bool MenuCtl::pick_key(int k, Result *out)
         case KEY_RETURN:
         case KEY_SPACE: {
             pick_ = pick_sets_ = false;
-            if (c_->desc->mount_slots && c_->desc->mount_slots->steps) {      // T312 S3a, D6: a slot that loads in steps: the config loads as the menu's job (tick), which closes the menu once it is in
-                *out = start_load(JOB_CONFIG, 0, "Load config", menu_fixed(EK_LOAD_SET, 0)->op, sets_[pick_sel_], 0);
+            if (c_->desc->mount_slots && c_->desc->mount_slots->steps) {      // T312 S3a, D6: a slot that loads in steps: the config loads as the menu's job (tick, config.load_job), which closes the menu once it is in
+                *out = start_load(JOB_CONFIG, 0, "Load config", CONFIG_JOB_OP, sets_[pick_sel_], 0);
                 return true;
             }
             OpIn in[1] = { in_str("name", sets_[pick_sel_]) };
@@ -2684,9 +2684,9 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     return R_REDRAW;
 }
 
-// T312 S1-S4, D5: a load as the menu's job: a file action with `job` (a: the action, file: its file) or a config (a null, file: the config's name). The row says
-// "Loading <file>" with the percentage and the bar (job_text), the status line "<- cancels"; tick calls the operation again while it answers `more`, then closes the menu as
-// the action would (closes_menu; a config always, it reset the core), or says "Cancelled: <label>" after <-.
+// T312 S1-S4, D5: a load as the menu's job: a file action with `job` (a: the action, file: its file) or a config (a null, op CONFIG_JOB_OP, file: the config's name). The
+// row says "Loading <file>" with the percentage and the bar (job_text), the status line "<- cancels"; tick calls the operation again while it answers `more`, then load_end
+// closes the menu as the action would (closes_menu; a config always, it reset the core; not while a core that needs a program waits), or says "Cancelled: <label>".
 MenuCtl::Result MenuCtl::start_load(int kind, const FileAction *a, const char *label, const char *op, const char *file, int32_t ask)
 {
     snprintf(job_label_, sizeof(job_label_), "%s", label ? label : "");
@@ -2786,18 +2786,23 @@ bool MenuCtl::tick()
     const Task &t = *job_task_;
     OpResult r;
     const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
+    const bool was_started = job_started_;
     c_->job_step = true;
     job_started_ = true;
     int rc;
     if (job_kind_ == JOB_ACTION) {                                   // T312 S1: the file action's own call, with its file and asked value
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, job_name_, &r, job_ask_);
-    } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load with the name picked
-        OpIn in[1] = { in_str("name", job_name_) };
-        rc = m_call(c_, t.op, in, 1, &r);
+    } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load_job with the name picked; `next` from the second call on
+        OpIn in[2] = { in_str("name", job_name_), in_int("next", was_started ? 1 : 0) };
+        rc = m_call(c_, t.op, in, 2, &r);
     } else {
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
     }
     c_->job_step = false;
+    if (rc == OPE_BUSY && job_kind_ == JOB_CONFIG) {                 // T312 (review 2a): the executor's queue was full and config.load_job did not run (it answers OK or FAILED only):
+        job_started_ = was_started;                                  // the same call again at the next pass; the load that waits stays as it is
+        return false;
+    }
     if (c_->job_pct > 0) {
         job_seen_pct_ = true;
     }
@@ -2808,6 +2813,9 @@ bool MenuCtl::tick()
         set_status(r.msg[0] ? r.msg : "failed", true);
         if (job_kind_ == JOB_ACTION) {
             pend_end(job_act_, job_name_, job_ask_);                // T312: the action's pend_end comes when its job ends (an /Online file still fetching runs it again)
+        }
+        if (job_kind_ == JOB_CONFIG) {
+            config_load_abandon(c_);                                 // T312 (review 2a): a failed call leaves no load waiting (config.load_job ends it first); were one to, its cancel path drops it
         }
         if (job_kind_ == JOB_TASK && is_browser()) {                // a load wrote nothing: the folder stays as it is
             fm_.load_dir();
@@ -2838,6 +2846,9 @@ bool MenuCtl::tick()
     busy_ = false;
     const bool dropped = c_->job_cancel;
     c_->job_cancel = false;
+    if (job_kind_ == JOB_CONFIG) {                                   // T312 (review 5): config.load_job says how it ended; a cancel it carried over from an earlier call shows only there
+        return load_end(r, r.ndata > 0 && r.data[0] == CONFIG_JOB_CANCELLED);
+    }
     if (job_kind_ != JOB_TASK) {
         return load_end(r, cancel_asked || dropped);
     }
@@ -2867,14 +2878,19 @@ bool MenuCtl::tick()
     return true;
 }
 
-// T312 S1, S3a, S4: a load's job has ended (the operation answered done). After <- the slot is empty and the status says "Cancelled: <label>"; else as the action without
-// `job` ends (run_action_inner): the folder of the file, the status "<label>: <file>" (a config: its message), a prompt the operation asked for, the menu closed.
+// T312 S1, S3a, S4: a load's job has ended (the operation answered done). After a cancel the slot is empty, the menu stays open and the status says "Cancelled: <label>",
+// with the operation's reason after it when it gives one (a config: which slot is empty and that nothing changed); else as the action without `job` ends
+// (run_action_inner): the folder of the file, the status "<label>: <file>" (a config: its message), a prompt the operation asked for, the menu closed - not while a core
+// that needs a program waits for one (closable: the pump's close does not ask).
 bool MenuCtl::load_end(const OpResult &r, bool cancelled)
 {
     const Task &t = *job_task_;
     char s[OP_MSG_MAX];
     if (cancelled) {
-        snprintf(s, sizeof(s), "Cancelled: %s", t.label);
+        int w = snprintf(s, sizeof(s), "Cancelled: %s", t.label);
+        if (r.msg[0] && w > 0 && w < (int)sizeof(s)) {
+            snprintf(s + w, sizeof(s) - w, ". %s", r.msg);
+        }
         set_status(s, false);
         return true;
     }
@@ -2895,7 +2911,7 @@ bool MenuCtl::load_end(const OpResult &r, bool cancelled)
     } else {
         set_status(r.msg[0] ? r.msg : "done", false);
     }
-    if (t.closes_menu) {
+    if (t.closes_menu && closable()) {
         leave();
         (app_mode_ ? close_req_ : pump_close_) = true;
     }

@@ -124,8 +124,9 @@ int main(int argc, char **argv)
     CHECK(d->tasks[0].job && d->tasks[1].job && !d->tasks[2].job);
     CHECK(d->tasks[1].ask != 0);
     // ---- T312: the job flag of a file action (bit 3)
-    CHECK_EQ(d->nftypes, 1);
+    CHECK_EQ(d->nftypes, 2);
     CHECK_EQ(d->ftypes[0].nactions, 2);
+    CHECK(d->ftypes[1].ninner == 1 && !d->ftypes[1].inner[0].job);
     CHECK(d->ftypes[0].actions[0].job && d->ftypes[0].actions[0].closes_menu && !d->ftypes[0].actions[0].show && !d->ftypes[0].actions[0].ask);
     CHECK(!d->ftypes[0].actions[1].job);
 
@@ -268,6 +269,30 @@ int main(int argc, char **argv)
         wr(b, fa + 36 + 16, rd(b, fa + 36 + 16) | 8);                       // the plain action made a job: a job like the first
         CHECK_EQ(parse(b, x, why), 0);
         CHECK(x->ftypes[0].actions[1].job);
+        // review 14: a job asks nothing and is offered once. The Info action is given an ask word (its own label's string): with an ask, and as a repeat (bit 1, the ask
+        // word the counting operation), it reads; with the job flag as well it is refused
+        b = good;
+        wr(b, fa + 36 + 20, rd(b, fa + 36));                                // ask = "Info"
+        CHECK_EQ(parse(b, x, why), 0);
+        CHECK(x->ftypes[0].actions[1].ask != 0);
+        wr(b, fa + 36 + 16, rd(b, fa + 36 + 16) | 8);                       // ask with job
+        CHECK_EQ(parse(b, x, why), -1);
+        b = good;
+        wr(b, fa + 36 + 20, rd(b, fa + 36));
+        wr(b, fa + 36 + 16, rd(b, fa + 36 + 16) | 2);                       // a repeat: the ask word names the counting operation
+        CHECK_EQ(parse(b, x, why), 0);
+        CHECK(x->ftypes[0].actions[1].repeat_op != 0);
+        wr(b, fa + 36 + 16, rd(b, fa + 36 + 16) | 8);                       // repeat with job
+        CHECK_EQ(parse(b, x, why), -1);
+        // review 7: the .d64's inner action (the fourth action) with the job flag is refused; its own action with the flag reads
+        b = good;
+        wr(b, fa + 3 * 36 + 16, rd(b, fa + 3 * 36 + 16) | 8);
+        CHECK_EQ(parse(b, x, why), -1);
+        CHECK(strstr(why, "inner action that is a job") != 0);
+        b = good;
+        wr(b, fa + 2 * 36 + 16, rd(b, fa + 2 * 36 + 16) | 8);
+        CHECK_EQ(parse(b, x, why), 0);
+        CHECK(x->ftypes[1].actions[0].job && !x->ftypes[1].inner[0].job);
         delete x;
     }
     DONE("test_deckeys");

@@ -1272,6 +1272,19 @@ size = 0x14
             struct.pack_into("<I", x, f0 + 16, struct.unpack_from("<I", x, f0 + 16)[0] | add)
             with self.assertRaises(D.DescError, msg=what):
                 D.parse_desc(bytes(x))
+        # review 7: `job` is a [[filetype.action]]'s only (api.md 6.8.7): the tool refuses it on a [[filetype.inner]], and the reader refuses a record whose inner action has the flag
+        img = ('[[filetype]]\next = ".d64"\ninner_ext = ".prg"\n  [[filetype.action]]\n  label = "Mount"\n  op = "drive.mount"\n  bind = [ { arg = "path", file = true } ]\n'
+               '  [[filetype.inner]]\n  label = "Run"\n  op = "drive.run"\n  bind = [ { arg = "path", file = true } ]\n')
+        with self.assertRaisesRegex(D.DescError, "filetype .d64 inner action Run: job is a key of \\[\\[filetype.action\\]\\] only"):
+            D.compile_text(img + '  job = true\n')
+        bi = D.compile_text(img)
+        r = D.parse_desc(bi)
+        self.assertEqual([a["job"] for a in r["ftype"][0]["inner"]], [False])
+        fi = struct.unpack_from("<I", bi, 24 + 8 * D.ORDER.index("fact"))[0] + 36    # the inner action follows the one action
+        x = bytearray(bi)
+        struct.pack_into("<I", x, fi + 16, struct.unpack_from("<I", x, fi + 16)[0] | 8)
+        with self.assertRaisesRegex(D.DescError, "a bad file type$"):             # the file type, not the action: the action alone is a sound job
+            D.parse_desc(bytes(x))
 
     def test_the_key_rows_are_checked_against_what_the_application_exports(self):
         ops = "op\ttw.step\tvalue:int:-100:100:0:\nop\ttw.cancel\nop\tmon.key\tkey:int:0:8191:0:\nstate\tmon.stop\n"

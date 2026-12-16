@@ -246,13 +246,14 @@ CL="$T/corelib_fx"
 python3 -I "$TST/gen_corelib.py" "$CL" "$ROOT"
 RARGS="$CL" CC_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec" \
   run corelib test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL
-# T312 (section 5 of test_corelib): the stored mount restored in steps at the start (S3), its cancel (S4), a config loaded in steps as the menu's job and its cancel (S3a, D6)
+# T312 (section 5 of test_corelib): the controls of the persistence of a stepped load (T174 D5.4: the stepping itself is control flow and has none): a restore cancelled
+# at the start keeps the slot empty (S4), a config load cancelled in the menu leaves its slot empty (D4) and stores nothing in the file the run is bound to (D7)
 CL_SRC="test_corelib.cc overlay.cc libload.cc libmenu.cc descrec.cc libsvc.cc hooklib.cc $BASEL"
 CL_EXTRA="$CL/desc.rec $CL/desc_nohooks.rec $CL/desc_upper.rec $CL/desc_empty.rec $CL/desc_long.rec"
-CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_pass hookhost.cc 's/    if (rc == SLOT_MORE \&\& c \&\& c->job_step) {/    if (false) {/' $CL_SRC
 CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_cancel mediamounts.cc 's/        \*cancelled = \*cancelled || cancel;/        (void)cancel;/' $CL_SRC
-CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config mediamounts.cc 's/        if (mr == SLOT_MORE \&\& more) {/        if (false) {/' $CL_SRC
-CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/    if (s_cl.cancel) {/    if (false) {/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_step_config_cancel mediamounts.cc 's/^    if (s_cl.cancel) {$/    if (false) {/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_stores mediamounts.cc 's/^    const int e0 = nwin(c) + nsec(c);$/    store_all(c); const int e0 = nwin(c) + nsec(c);/' $CL_SRC
+CARGS="$CL" CC_EXTRA="$CL_EXTRA" control mme_cfg_cancel_marks mediamounts.cc 's/^        c->mounts_dirty\[k - e0\] = 0;$/        (void)k;/' $CL_SRC
 # T164 WP11: the host's master volume for every core (the generic item, the register write, the toast on every page)
 # T104.1 Q10: the capability list the loader asks
 # a tab that silently drops the last of its entries: the golden would differ, and so must the count check
@@ -499,7 +500,7 @@ run firststart test_firststart.cc ${BUNSRC/appindex_stub.cc/appindex.cc}   # TRX
 # T239.3 D17 part 2: the tables of the sections 7 .. 17 (the Amiga 1200's, from golden/desc_sections.toml, and what no descriptor has together, golden/desc_sections_extra.toml)
 CARGS="$BUN/desc_sections.bin $BUN/desc_sections_extra.bin" RARGS="$CARGS"
 run descsec test_descsec.cc $C64 $BASEL overlay.cc descrec.cc
-# T239.3 base 3.3: the key table, the register windows (and the registers the base drives itself) and the job flag of a task (T312: and of a file action), from golden/desc_keys.toml as the real tool compiles it
+# T239.3 base 3.3: the key table, the register windows (and the registers the base drives itself) and the job flag of a task (T312: and of a file action, refused with ask, repeat or on an inner action), from golden/desc_keys.toml as the real tool compiles it
 CARGS="$BUN/desc_keys.bin" RARGS="$CARGS"
 run deckeys test_deckeys.cc overlay.cc descrec.cc
 # T239.3 P1-1 (D30, D34): TOML A, the record of version 7, from golden/desc_toml_a.toml and the SDK's module maps as the real tool compiles them
