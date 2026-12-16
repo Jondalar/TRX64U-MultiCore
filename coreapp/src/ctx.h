@@ -85,7 +85,8 @@ struct CoreCtx {
     bool identity_refused;                // P1-4: the bitstream that runs is not the one TOML A names: no release path lets the core go, no poll starts (run.cc, boot.cc)
     char identity_why[240];               // the reason, as the start notice told it
     bool program_loaded;                  // a program the core needs (NES) is in; a hooks core's: what its program slot holds (program_sync, boot.h)
-    void (*after_op)(CoreCtx *c);         // T298: called by OpRegistry::run after every operation; program_sync (set by boot_start) does nothing on a task that does not hold the core lock (an operation a direct key row calls on the menu task)
+    void (*after_op)(CoreCtx *c);         // T298: called by OpRegistry::run after every operation that answers done (T312 final review A1: not while it answers `more`); program_sync (set by boot_start) does nothing on a task that does not hold the core lock (an operation a direct key row calls on the menu task)
+    int (*op_gate)(CoreCtx *c, const char *op, char *msg, int msglen);   // T312 (final review A5): asked by OpRegistry::run before every handler; non-zero (an OPE_* code, the reason in msg) refuses the call. boot_start sets mounts_op_gate (mediamounts.h)
     bool program_slot_told;               // T298: the console said that no [mount] slot takes the program type (once)
     char notice[200];                     // one line for the screen from a service (a failed write-back), told once
     bool notice_pending;
