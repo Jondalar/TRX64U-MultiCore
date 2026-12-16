@@ -19,6 +19,11 @@ Status: DONE (2026-12-07, spec sweep: shipped in 0.3.0-rc3 and in use). Before: 
 - D1 (Alex 11-12): F keys are the main navigation; our UI uses its own key names, Gideon's naming is translated at the edge.
 - D2 (Alex 2026-11-15, S3 = "A", after the mock-ups h4a/h4b): real Page Up / Page Down page every host list like `+` / `-` (browser, pick lists, boot menu: wherever `+`/`-` page). The F5 editor keeps no paging (T209 D7a: `+`/`-` move the entry there), so the page keys do nothing in the editor. The foot legend stays `+/- PAGE`.
 - D3 (coordinator, from Alex's 2026-11-12 statement): the core app follows D1/D2 - `map_key` in `coreapp/src/run.cc` is removed; real Page Up / Page Down page lists like `+`/`-` where those page.
+- D4 (Alex 2026-12-16, board test of the T239.6 host, translated: "ESC == '<-' .. on the C64 keyboard there is NO ESC key .. that is the '<-' .. it is
+  also top left. The ESC is only for USB keyboards"): the host reads the C64 keyboard's left arrow ('`' in Gideon's matrix key map) as KEY_ESCAPE
+  (`matrix_key()` in both matrix reads, `host_getch_nowait` and `host_getch`, `host/app/lib/hostui.cc`), so it cancels wherever ESC and RUN/STOP
+  do, a text entry included (WiFi SSID/password, rename: the left arrow cancels the entry, '`' is typed only from a USB keyboard). Shift + left
+  arrow stays '~'. A USB keyboard's '`' stays '`'. The core app already reads it so (`coreapp/src/menukeytab.cc`, KS_ALIAS). Issue #377.
 
 ## §4 Out
 - Open with Alex: paging keys in the host editor (none; editor +/- moves an entry). The boot menu pages with +/- since T209 D7 (`host_core.cc:47`); real Page Up/Down still arrive as F1/F7.

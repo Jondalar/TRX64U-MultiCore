@@ -226,6 +226,9 @@ static Keyboard_C64 *matrix_kb;
 // T211 D1: the host's keys are our own names, F1-F8 are the navigation. Nothing is folded: a real Page Up / Page Down arrives as KEY_PAGEUP / KEY_PAGEDOWN
 // (no entry of the key map, so no action until T211 S3 is decided), F1/F3/F5/F7 arrive as KEY_F1/F3/F5/F7 from both keyboards.
 
+// T211 D4: the C64 keyboard has no ESC key, its left arrow (top left, '`' in the matrix key map) is ESC; a USB keyboard has its own
+static int matrix_key(int k) { return k == '`' ? KEY_ESCAPE : k; }
+
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
 static int host_getch_nowait(void)
@@ -236,7 +239,7 @@ static int host_getch_nowait(void)
     }
     int k = system_usb_keyboard.getch();
     if (k < 0 && matrix_kb) {
-        k = matrix_kb->getch_nowait();
+        k = matrix_key(matrix_kb->getch_nowait());
     }
     if (k >= 0) {
         hostapi_local_key(k);
@@ -254,7 +257,7 @@ static int host_getch(void)
     }
     int k = system_usb_keyboard.getch();
     if (k < 0 && matrix_kb) {
-        k = matrix_kb->getch();
+        k = matrix_key(matrix_kb->getch());
     }
     if (k >= 0) {
         hostapi_local_key(k);
