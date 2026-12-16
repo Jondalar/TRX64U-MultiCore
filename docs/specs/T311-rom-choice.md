@@ -1,6 +1,6 @@
 # T311 — A person chooses which ROM file a core loads for a ROM role, instead of the first name found
 
-**Status:** PROPOSED (2026-12-14, Alex). Design questions open.
+**Status:** PROPOSED (2026-12-14, Alex). Design in progress (D1 2026-12-16).
 **Repo:** TRX64U-MultiCore — the shared core app (`coreapp/`: the ROM table of the description record, `[[rom]]` rows; the ROM search and the
 settings), generic for every core with `[[rom]]` rows (T192 D24: no per-core code), the manual.
 **Issue:** [#359](https://github.com/Jondalar/TRX64U-MultiCore/issues/359) (0.3.4)
@@ -23,6 +23,11 @@ settings), generic for every core with `[[rom]]` rows (T192 D24: no per-core cod
 To be written with the design (one question at a time with Alex).
 
 ## §3 Decisions
+
+- **D1 (Alex, 2026-12-16, translated: "A, definitely"; asked: where does a person choose the ROM file - (A) in the core's F5, one row per ROM
+  role, RETURN lists the files of the core's `roms/` folder, the choice kept per core; or (B) in the host's F8 > Cores and ROMs, per core and
+  role):** A. Each `[[rom]]` row of a core is a row in its F5 (machine settings, T212 R4); the choice is kept per core. Generic for every core
+  with `[[rom]]` rows (T192 D24).
 
 ## §4 Out
 
