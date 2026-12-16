@@ -1,7 +1,7 @@
 #include "ovtext.h"
 #include <string.h>
 #include <stdio.h>
-#ifndef OVTEXT_BENCH
+#if !defined(OVTEXT_BENCH) && !defined(VIDEOMODE_NO_BOARD)       // the board half; a native bench (OVTEXT_BENCH) or a build without the board has the layout and fill only
 #include "u64.h"
 #include "itu.h"
 #endif
@@ -53,7 +53,7 @@ void ovtext_fill(const char (*row)[41], int rows, uint8_t *scr, uint8_t *col)
     }
 }
 
-#ifndef OVTEXT_BENCH
+#if !defined(OVTEXT_BENCH) && !defined(VIDEOMODE_NO_BOARD)       // the board half; a native bench (OVTEXT_BENCH) or a build without the board has the layout and fill only
 static volatile uint8_t *ov(int off) { return (volatile uint8_t *)(U64II_OVERLAY_BASE + off); }
 
 static uint32_t ms_now(void) { return getMsTimer(); }

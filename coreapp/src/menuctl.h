@@ -334,6 +334,7 @@ private:
     bool pend_tick(uint32_t now);
     void pend_begin();
     void pend_end(const FileAction &a, const char *file, int32_t ask);
+    void pend_arm(const FileAction &a, const char *file, int32_t ask, bool fetching);     // pend_end with the flag given (T312 final review A8: a file action's job)
     FileAction pend_act_ = {};                                     // a copy: the action may be one of filt_, which the next action sheet fills anew (review)
     char pend_label_[48] = "";                                     // pend_act_.label points here: its text, kept
     bool pend_on_ = false;
@@ -544,6 +545,22 @@ private:
     bool pump_close_;
     const Task *job_task_;
     char job_name_[FS_PATH_MAX];
+    // T312 S1-S4: a load the menu runs as its job: a file action with `job` (JOB_ACTION; job_name_ is the file) or the config picked in "Load config" while the core's slots
+    // step (JOB_CONFIG; job_name_ is the config's name). Every other job (a task's, a node's, a file written) is JOB_TASK. start_job sets JOB_TASK; start_load the others.
+    enum { JOB_TASK = 0, JOB_ACTION, JOB_CONFIG };
+    int job_kind_ = JOB_TASK;
+    Task job_load_ = {};                                           // the Task such a load steps (job_task_ points here): its label, op, binds, closes_menu
+    FileAction job_act_ = {};                                      // JOB_ACTION: a copy of the action (it may be one of filt_), for pend_end when the job ends
+    char job_label_[48] = "";                                      // job_load_.label and job_act_.label point here; a longer label ends in "..." (start_load)
+    int32_t job_ask_ = 0;                                          // JOB_ACTION: the asked value the action runs with (a vlist entry)
+    int32_t job_token_ = 0;                                        // JOB_CONFIG: the job's token (config_job_token), passed with every call of config.load_job (third review 3)
+    Result start_load(int kind, const FileAction *a, const char *label, const char *op, const char *file, int32_t ask);
+    bool job_cancel_seen_ = false;                                 // JOB_ACTION, JOB_CONFIG: <- was asked in this job (tick saw CoreCtx::job_cancel up before a call; start_job clears it)
+    int job_cancel_calls_ = 0;                                     // JOB_ACTION: calls since <- that answered `more` (final review A2: STEP_STALL_MAX of them end the job)
+    bool job_fetch_ = false;                                       // JOB_ACTION: the first call found its file still being fetched (CoreFs::file_loading, final review A8)
+    bool load_end(const OpResult &r, bool cancelled);              // tick: such a load's job has ended
+    void job_pend_close(bool cancelled);                           // JOB_ACTION: the job's end closes run_action's pend_begin (pend_arm with job_fetch_; a cancelled action is not run again)
+    void note_last_dir(const char *file);                          // fm_.last_dir after a file action ran (run_action_inner, load_end)
     // the address prompt
     bool entry_;
     const FileAction *entry_act_;

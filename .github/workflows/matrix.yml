@@ -52,6 +52,7 @@ jobs:
       tested_by: ${{ steps.dispatch.outputs.tested_by }}
       fundamental: ${{ steps.dispatch.outputs.fundamental }}
       sdk: ${{ steps.dispatch.outputs.sdk }}
+      sdk_tests: ${{ steps.dispatch.outputs.sdk_tests }}     # T239.6 D20: the SDK lane's tests; false when it runs only for the host lane's link
       sdk_release: ${{ steps.dispatch.outputs.sdk_release }}
       host: ${{ steps.dispatch.outputs.host }}
       package: ${{ steps.dispatch.outputs.package }}
@@ -390,15 +391,15 @@ jobs:
           restore-keys: |
             ccache-
       - name: 2 Unit tests (the base and the shared libraries)
-        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
+        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false' && needs.dispatch.outputs.sdk_tests != 'false') }}
         run: ci/lane.sh sdk unit
       - name: 6 Build (the base, the shared libraries, the sub-apps, the package)
         run: ci/lane.sh sdk build
       - name: 7 Test (the package checks itself)
-        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
+        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false' && needs.dispatch.outputs.sdk_tests != 'false') }}
         run: ci/lane.sh sdk test
       - name: 7 Test (the overlay test app, the artifact ovtest-app of ovtest-emu)
-        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
+        if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false' && needs.dispatch.outputs.sdk_tests != 'false') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: ovtest-app
@@ -510,7 +511,7 @@ jobs:
           python3 -I ci/sdk_pin_prs.py --release "$RELEASE" --sha "$GITHUB_SHA" --checkout "$GITHUB_WORKSPACE" | tee pins.txt
           { echo "### SDK pin pull requests (T303)"; echo; sed 's/^/- /' pins.txt; } >> "$GITHUB_STEP_SUMMARY"
 
-  # T303 D4, D5: the SDK our core lanes and the host lane build against - the release sdk.pin names, fetched and checked (SHA-256 of the tarball, its VERSION against the pin) by
+  # T303 D4, D5: the SDK our core lanes build against (the host lane: this run's SDK, T239.6 D20) - the release sdk.pin names, fetched and checked (SHA-256 of the tarball, its VERSION against the pin) by
   # tools/sdk_pin.py; the artifact `sdk-pinned` is what ci/lane.sh reads as $CI_HANDOFF/sdk (the tarball and archives.sha256). No container: python and the network are all it needs.
   sdk-pin:
     name: SDK pin (the release the lanes build against)
@@ -600,6 +601,11 @@ jobs:
         with:
           name: sdk-pinned
           path: ${{ env.CI_TEMP }}/handoff/sdk
+      - if: ${{ needs.sdk.result == 'success' }}     # T239.6 D20: the host app links this run's SDK package (ci/lane.sh host build)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: sdk
+          path: ${{ env.CI_TEMP }}/handoff/sdk-run
       - name: 2 Unit tests (tests/hostapp)
         if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
         run: ci/lane.sh host unit
@@ -1004,7 +1010,7 @@ jobs:
       actions: write
     name: "12 Emulator tests: the overlay service (the SDK example with ovtest)"
     needs: [dispatch, sdk]
-    if: ${{ !cancelled() && (inputs.tests && needs.dispatch.outputs.run_tests != 'false') && needs.dispatch.result == 'success' && needs.sdk.result == 'success' }}
+    if: ${{ !cancelled() && (inputs.tests && needs.dispatch.outputs.run_tests != 'false') && needs.dispatch.outputs.sdk_tests != 'false' && needs.dispatch.result == 'success' && needs.sdk.result == 'success' }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-emu@sha256:250f08bb1a00e66fccec6c136e3e132ad542b430ab668cd98ccf87b541382281

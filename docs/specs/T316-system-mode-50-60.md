@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D8; NTSC KERNAL per standard (D8); one part per core package (T317 D2)
+Open (one line, as in the TODO table): Proposed 12-15 (Alex): D1-D9; NTSC KERNAL per standard (D8); one part per core package (T317 D2)
 
 ---
 
@@ -102,6 +102,9 @@ Parts:
   reset, where the ROMs are loaded anyway), Alex: "good, then do it that way". A core with System Mode NTSC loads the NTSC KERNAL from a
   ROM row of its own (VICE's file names beside ours, T289; JiffyDOS: its NTSC variant); without that file it loads the PAL KERNAL and says
   so. The VIC-20 and the C16/Plus4 (its NTSC KERNAL) both.
+- **D9 (Alex, 2026-12-16, translated; the fetch margin's row 5 Integer trade-off):** "HDMI before analog ... that makes sense" - an HDMI line
+  request goes before the A/V (15 kHz) line, also at Scale Integer x1 where every HDMI line is tight: HDMI underruns 95 -> 0, A/V late lines
+  1 -> 4 of 327, none lost (§5, amiga1200 fetch margin). The A/V line lasts 64 us, a 1280 x 1024 HDMI line about a quarter of that.
 
 ## §4 Out
 
