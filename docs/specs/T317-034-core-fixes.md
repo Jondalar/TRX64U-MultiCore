@@ -111,3 +111,7 @@ core version is found and fixed with T308.**
   "0.2.1 + 2.04" pops, D6 is the cause and a Verilator machine run of that place with ROM 2.04 names the line; if "0.2.0 + 2.04" pops too,
   the reporter's "0.2.0" is release 0.2.0 and the span is T241 D3/S2/D4 and the SID wrapper change. Asked of the reporter (#347): which
   "0.2.0" (the core version in the menu or the release), and HDMI or analogue audio.
+
+**P3 closed, 2026-12-16 (`n034-scpu`):** fixed. Elrondo46 on #347, 2026-12-15 20:39, on the test build of run 49596433142: "SID work is great and
+fully functionnal" and "poppel sound and image problem is FIXED". The pops came with the two-SID defect that T308 fixed; the four-capture measurement
+above is no longer needed and is not taken.

@@ -206,3 +206,12 @@ The row at video y~400 carries a dash in almost every frame.
 
 - Board, 2026-12-15 (Alex, `c64scpu.cor` of run 49596433142, branch `pkg034-c64scpu` at ec40c30ef): Popel Premiere (`Popel_Premiere_1999_Cyberpunx.d81`, ROM 1.40 as `scpu64.rom`): translated, "runs well, much better. No sound stutter ... no flickers"; Space Harrier SCPU (`Space_Harrier_scpu.crt`, Magic Desk, 1 MB) from the Library: "it runs and nothing lags"; overall: "So SCPU is green and super for everything".
   S3: the FLI picture shows no flicker on the board. No capture was measured with the S4 script; D3 (the criterion) stays as decided earlier.
+
+### Closed by the reporter and the board (2026-12-16, `n034-scpu`)
+
+- Elrondo46 on #353 (the same comment as on #347, 2026-12-15 20:39, on the test build of run 49596433142, translated): "poppel sound and image problem
+  is FIXED". With Alex's board pass of 2026-12-15 (Popel Premiere: no flicker) that is the proof of S3.
+- **D3 (what counts as fixed) is answered by the reporter's confirmation:** the image problem is fixed on the reporter's side and no flicker shows on
+  Alex's board. No capture needs a criterion in numbers.
+- **S4:** the measuring script `tools/video_linediff.py` is in the tree (it produced the measurement of §1) and is not needed for S3 now: the proof of S3
+  is the reporter and the board, not a new capture. No further measuring script is built.

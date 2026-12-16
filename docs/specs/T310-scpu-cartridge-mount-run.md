@@ -40,7 +40,7 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P3 | The routed build has no `c64_reu`; LUT and slices below 24,165 / 7,978 (integration's routed figures); WNS >= 0; 0 routing errors | the c64scpu bitstream job's reports (`utilization_hier.rpt`, `timing.rpt`, `route_status.rpt`) | CI |
+| S1 | P3 | The routed build has no `c64_reu` cell; 0 routing errors; WNS >= 0 (LUT 24,348, 183 over integration's 24,165 of 2026-12-13, accepted: see §5 "S1 and #331") | the c64scpu bitstream job's reports (`utilization_hier.rpt`, `timing.rpt`, `route_status.rpt`) | CI |
 | S2 | P1 | The Library offers Run on a `.crt`; F5/F8 shows the slot "Cartridge" with Remove; Save cartridge writes a `.crt` | the core's desc / uicover units; menu simulator picture | `cores/c64scpu/app/tests`; Mac |
 | S3 | P1 | Our own generated Normal 16K `.crt` (code in ROML, data in ROMH, CBM80) starts at 20 MHz and at 1 MHz | machine bench `run_crt.sh` (T182 S12, D6); board by hand | `cores/c64scpu/sim`; board |
 | S4 | P1 | Magic Desk, 128 banks: a `$DE00` write switches the bank the next ROML read shows; Space Harrier SCPU runs | the bench with a generated Magic Desk image; `Space_Harrier_scpu.crt` on the board by hand | sim; board |
@@ -267,3 +267,16 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 - **The app side is the board's too.** The sim starts the cartridge with the tree's `coreapp/cores/c64_cart.cc`; the board's core app builds against
   the pinned SDK 0.6.3 (`sdk.pin`, `source_commit=4bcf94c0`). `git diff 4bcf94c0 HEAD -- coreapp/cores/c64_cart.cc c64_cart_desc.h c64_cart.h` is empty,
   so library and descriptor are the same on both.
+
+### S1 and #331 (2026-12-16, `n034-scpu`)
+
+- **S1 (Alex, 2026-12-16, translated: "do it, build it, merge it", after the LUT breakdown):** the build stays at 24,348 LUT, 183 over integration's
+  24,165 of 2026-12-13. The difference by block: REU -783, reDIP:SID +407 (T308: model, filter and SID 2 at run time), CIAs +117 (T308: model at run
+  time), cartridge/flash +79 (this spec), VIC +371 with no VIC code change between the two builds (Vivado's placement; the VIC sources are equal). S1 is
+  therefore: no REU cell, 0 routing errors, WNS >= 0. Run 49596433142: WNS +0.021 ns, slices 7,897, no REU cell. The row of §2 says so.
+- **#331 (Space Harrier flicker), closed 2026-12-16 by Elrondo46 as solved:** the flicker is the game port's own; VICE shows the same (Elrondo46: "same
+  flickering of Vice ... Closing as solved"). Not a defect of the core; nothing to build for it.
+- Open on the board, Alex tests after the merge: S5 (EasyFlash, Lykia at 20 and 1 MHz), S6 (EasyFlash write-back and its negative control), S7 (remove),
+  S8 (`.prg`), S9 (a physical cartridge).
+- `n034-scpu`: `origin/integration` (e417306fa) merged into `pkg034-c64scpu` (1b5a564da) without a conflict; the merge touched no gateware or core file
+  (`cores/` differs from the merge base only by an Amiga golden), so no c64scpu sim was re-run; the unit group `c64scpu` ran once: `PASS`, 12 units, rc 0.
