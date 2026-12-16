@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""T303 D10: the commits that move the SDK pin after the run on main published a release (job sdk-pin-push of .github/workflows/matrix.yml).
-No pull request and no merge step (Alex, 2026-12-16: "When we make an SDK release, it shall apply automatically at the next build.").
+"""T303 D10: the commit that moves the SDK pin of trx64-mc/core-example after the run on main published a release (job sdk-pin-push of .github/workflows/matrix.yml).
+No pull request and no merge step (Alex, 2026-12-16: "When we make an SDK release, it shall apply automatically at the next build."). This repository has no such commit:
+its own builds take the newest published release (tools/sdk_pin.py --resolve, the dispatcher), because GitHub refuses GitHub Actions as a bypass actor of a personal repository.
 
-  ci/sdk_pin_push.py --release sdk-<version> --sha FULL-SHA [--checkout DIR] [--only self|example]
-    self     one commit on integration of this repository whose only change is sdk.pin, written by tools/sdk_pin.py <release> ("sdk.pin: <release> (T303 D10)", author
-             and committer github-actions[bot]); then the pipeline is started on integration (workflow_dispatch, no inputs: their defaults) - a push made with GITHUB_TOKEN
-             starts no run - and that run builds our cores and the host app against the new pin
-    example  one commit on main of trx64-mc/core-example: the sync from this commit (its tools/sync_from_multicore.py <sha> --multicore <checkout>; docs/upstream/upkeep.md
-             there) and its own tools/sdk_pin.py <release>. A push made with an App token starts the example's workflows by itself.
+  ci/sdk_pin_push.py --release sdk-<version> --sha FULL-SHA [--checkout DIR]
+    one commit on main of trx64-mc/core-example: the sync from this commit (its tools/sync_from_multicore.py <sha> --multicore <checkout>; docs/upstream/upkeep.md there) and
+    its own tools/sdk_pin.py <release>. A push made with an App token starts the example's workflows by itself.
     --checkout is this repository's checkout of the commit (default: the one this file sits in).
 
-The pushes (the actor must bypass the branch ruleset, set on GitHub by the maintainer):
-    self     the run's own GITHUB_TOKEN, i.e. the actor `github-actions[bot]`, to refs/heads/integration (the job has contents and actions write)
-    example  an installation token of the organization's GitHub App trx64-mc-publisher (REGISTRY_APP_ID, REGISTRY_APP_KEY; T303 D9) for trx64-mc/core-example alone, contents
-             write, minted as the registry's tools/publish_entry.py does (app_jwt, app_token); the actor is that App, to refs/heads/main
+The push: an installation token of the organization's GitHub App trx64-mc-publisher (REGISTRY_APP_ID, REGISTRY_APP_KEY; T303 D9) for trx64-mc/core-example alone, contents
+write, minted as the registry's tools/publish_entry.py does (app_jwt, app_token); the actor is that App, to refs/heads/main, which the App bypasses in that repository's ruleset.
 A push rejected as non-fast-forward (another commit landed meanwhile) is repeated on the new head: fetch, redo the change, push, at most 3 times.
-A target without a credential is skipped with a warning (and a line in the run's summary); a failure is an error: the release is published either way and the pin is
-moved by hand (tools/sdk_pin.py <release>). A pin that already names the release makes no commit. Exit 1 only when a target that had a credential failed.
+Without the App's credential the push is skipped with a warning (and a line in the run's summary); a failure is an error: the release is published either way and the pin
+is moved by hand (tools/sdk_pin.py <release>). A pin that already names the release makes no commit. Exit 1 only when the push had a credential and failed.
 """
 import argparse
 import base64
@@ -32,7 +28,6 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SELF = "Jondalar/TRX64U-MultiCore"
 EXAMPLE = "trx64-mc/core-example"
 RELEASE_OK = re.compile(r"^sdk-[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-f]{8})?$")
 API = "https://api.github.com"
@@ -93,11 +88,8 @@ def app_token(app_id, pem, repo, api=API):
     return tok["token"]
 
 
-def credential(target, env, mint=app_token):
-    """(token, where it came from) for the target, or (None, why not)"""
-    if target == "self":
-        t = env.get("GITHUB_TOKEN", "")
-        return (t, "the run's GITHUB_TOKEN") if t else (None, "no run token")
+def credential(env, mint=app_token):
+    """(token, where it came from), or (None, why not)"""
     if env.get("REGISTRY_APP_ID") and env.get("REGISTRY_APP_KEY"):
         try:
             return mint(env["REGISTRY_APP_ID"], env["REGISTRY_APP_KEY"], EXAMPLE), "the App trx64-mc-publisher (REGISTRY_APP_ID, REGISTRY_APP_KEY)"
@@ -134,52 +126,36 @@ def retry(fn, tries=4, wait=10):
             time.sleep(wait)
 
 
-def dispatch_pipeline(repo, token, branch, api=API):
-    """A push made with GITHUB_TOKEN starts no run; a workflow_dispatch made with it does. pipeline.yml's one input (extra) has a default: none are passed."""
-    call("POST", "%s/repos/%s/actions/workflows/pipeline.yml/dispatches" % (api, repo), token, {"ref": branch})
-
-
-BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 PIPELINE = ("trx64-pipeline", "trx64-pipeline@users.noreply.github.com")
 TRIES = 3
 
 
-def commit_text(target, release, sha):
-    if target == "self":
-        return "sdk.pin: %s (T303 D10)" % release
+def commit_text(release, sha):
     return ("Sync from TRX64U-MultiCore %s, sdk.pin %s\n\nThe run of the push to main of TRX64U-MultiCore (commit `%s`) published the SDK release `%s` (T303 D10). "
             "`tools/sync_from_multicore.py %s` and `tools/sdk_pin.py %s` in one commit (T279.1 D19)." % (sha[:8], release, sha, release, sha, release))
 
 
-def make_commit(target, release, sha, checkout, work):
-    """change the tree in work as the target needs; True when there is something to commit"""
-    if target == "self":
-        retry(lambda: run(sys.executable, "-I", "tools/sdk_pin.py", release, cwd=work))
-        changed = [l[3:] for l in git("status", "--porcelain", cwd=work).splitlines()]
-        if changed not in ([], ["sdk.pin"]):
-            raise PrError("the pin moved more than sdk.pin: %s" % changed)
-    else:
-        run(sys.executable, "-I", "tools/sync_from_multicore.py", sha, "--multicore", checkout, cwd=work)
-        retry(lambda: run(sys.executable, "-I", "tools/sdk_pin.py", release, cwd=work))
+def make_commit(release, sha, checkout, work):
+    """the sync and the pin in work; True when there is something to commit"""
+    run(sys.executable, "-I", "tools/sync_from_multicore.py", sha, "--multicore", checkout, cwd=work)
+    retry(lambda: run(sys.executable, "-I", "tools/sdk_pin.py", release, cwd=work))
     return bool(git("status", "--porcelain", cwd=work).strip())
 
 
-def push_commit(target, release, sha, token, checkout, url):
-    """commit on the head of the base branch and push it; True when pushed, False when the pin was current already"""
-    base = "integration" if target == "self" else "main"
-    who = BOT if target == "self" else PIPELINE
+def push_commit(release, sha, token, checkout, url):
+    """commit on the head of main and push it; True when pushed, False when the pin was current already"""
     work = tempfile.mkdtemp(prefix="sdkpin-push-")
-    git("clone", "--quiet", "--branch", base, "--depth", "50", url, work, cwd=tempfile.gettempdir(), token=token)
+    git("clone", "--quiet", "--branch", "main", "--depth", "50", url, work, cwd=tempfile.gettempdir(), token=token)
     for attempt in range(TRIES):
         if attempt:         # another commit landed on the branch: start again from its head
-            git("fetch", "--quiet", "--depth", "50", "origin", base, cwd=work, token=token)
+            git("fetch", "--quiet", "--depth", "50", "origin", "main", cwd=work, token=token)
             git("reset", "--quiet", "--hard", "FETCH_HEAD", cwd=work)
-        if not make_commit(target, release, sha, checkout, work):
+        if not make_commit(release, sha, checkout, work):
             return False
-        git("add", "sdk.pin" if target == "self" else "-A", cwd=work)
-        git("-c", "user.name=" + who[0], "-c", "user.email=" + who[1], "commit", "-q", "-m", commit_text(target, release, sha), cwd=work)
+        git("add", "-A", cwd=work)
+        git("-c", "user.name=" + PIPELINE[0], "-c", "user.email=" + PIPELINE[1], "commit", "-q", "-m", commit_text(release, sha), cwd=work)
         try:
-            git("push", "-q", "origin", "HEAD:refs/heads/" + base, cwd=work, token=token)
+            git("push", "-q", "origin", "HEAD:refs/heads/main", cwd=work, token=token)
             return True
         except PrError as e:
             if attempt == TRIES - 1 or not re.search(r"non-fast-forward|fetch first", e.full):
@@ -187,38 +163,29 @@ def push_commit(target, release, sha, token, checkout, url):
     return False
 
 
-def main(argv=None, env=None, urls=None, mint=app_token, api=API):
+def main(argv=None, env=None, url=None, mint=app_token):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", required=True)
     ap.add_argument("--sha", required=True)
     ap.add_argument("--checkout", default=ROOT)
-    ap.add_argument("--only", choices=("self", "example"))
     args = ap.parse_args(argv)
     if not RELEASE_OK.match(args.release) or not re.match(r"^[0-9a-f]{40}$", args.sha):
         raise PrError("release or commit is malformed")
-    red = False
-    for target in ([args.only] if args.only else ["self", "example"]):
-        repo = SELF if target == "self" else EXAMPLE
-        token, why = credential(target, env, mint)
-        if not token:
-            print("::warning::sdk pin push to %s skipped: %s. The release %s is published; move the pin by hand (tools/sdk_pin.py %s)." % (
-                repo, why, args.release, args.release))
-            print("skipped %s: %s" % (target, why))
-            continue
-        url = (urls or {}).get(target) or "https://github.com/%s.git" % repo
-        try:
-            if not push_commit(target, args.release, args.sha, token, args.checkout, url):
-                print("%s: nothing to commit, the pin is already %s" % (target, args.release))
-                continue
-            print("%s: the pin %s is committed to %s (credential: %s)" % (target, args.release, "integration" if target == "self" else "main", why))
-            if target == "self":
-                dispatch_pipeline(repo, token, "integration", api)
-                print("self: the pipeline is started on integration (workflow_dispatch)")
-        except PrError as e:
-            print("::error::sdk pin push to %s failed: %s" % (repo, e))
-            red = True
-    return 1 if red else 0
+    token, why = credential(env, mint)
+    if not token:
+        print("::warning::sdk pin push to %s skipped: %s. The release %s is published; move the pin by hand (tools/sdk_pin.py %s)." % (EXAMPLE, why, args.release, args.release))
+        print("skipped: %s" % why)
+        return 0
+    try:
+        if not push_commit(args.release, args.sha, token, args.checkout, url or "https://github.com/%s.git" % EXAMPLE):
+            print("nothing to commit, the pin is already %s" % args.release)
+            return 0
+        print("the sync and the pin %s are committed to main of %s (credential: %s)" % (args.release, EXAMPLE, why))
+    except PrError as e:
+        print("::error::sdk pin push to %s failed: %s" % (EXAMPLE, e))
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

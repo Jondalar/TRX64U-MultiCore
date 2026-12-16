@@ -9,6 +9,13 @@ against; nothing of the SDK is in git. The same file format and checks as the ex
                                           .sdk/trx64-sdk-<version>/; its VERSION must equal the pin
     python3 tools/sdk_pin.py --stage DIR  --fetch, then put the tarball and archives.sha256 (the SHA-256 of the base archives in its lib/, the list the app lanes
                                           link against, tools/sdk_core_app.sh SDK_ARCHIVES_REF) into DIR: what ci/lane.sh reads as $CI_HANDOFF/sdk
+    python3 tools/sdk_pin.py --resolve    (T303 D10) the SDK release this run builds against: the newest published `sdk-X.Y.Z` of the builds repository (by version, not by date;
+                                          its tarball and SHA256SUMS present) when it is newer than sdk.pin's sdk_version, else the one sdk.pin names; sdk.pin is the floor and
+                                          the fallback when the repository cannot be read. Prints key=value lines (sdk_pin, sdk_pin_sha256, sdk_pin_source committed|newer|offline,
+                                          sdk_pin_moved yes|no, sdk_pin_note); writes nothing
+    python3 tools/sdk_pin.py --use RELEASE [SHA256]
+                                          make this run's sdk.pin name RELEASE (the working tree only, no commit), checked against the tarball SHA-256 the dispatcher
+                                          resolved; a RELEASE sdk.pin names already changes nothing
     python3 tools/sdk_pin.py --path       print the unpacked SDK's folder (after --fetch)
     python3 tools/sdk_pin.py --built      print .sdk/BUILT.json: the SDK the last --fetch unpacked
 
@@ -17,10 +24,12 @@ The releases live in the repository sdk_repository (the builds repository); the 
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +41,8 @@ CURRENT = os.path.join(SDKDIR, "CURRENT")
 DEFAULT_REPO = "Jondalar/trx64mc-builds"
 KEYS = ["sdk_version", "sdk_release", "sdk_repository", "sdk_tarball", "sdk_tarball_sha256", "source_commit", "base_api", "abi_major",
         "api_headers_sha256", "base_archive_sha256"]
+API = "https://api.github.com"
+RELEASE_TAG = re.compile(r"^sdk-([0-9]+)\.([0-9]+)\.([0-9]+)$")
 # VERSION's key -> the pin's
 FROM_VERSION = {"sdk": "sdk_version", "commit": "source_commit", "base_api": "base_api", "abi_major": "abi_major",
                 "api_headers_sha256": "api_headers_sha256", "base_archive_sha256": "base_archive_sha256"}
@@ -118,7 +129,7 @@ def tarball_name(names):
 def pin_text(release, pin):
     lines = ["# The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py %s; not edited by hand." % release,
              "# tools/sdk_pin.py --fetch downloads the tarball, checks its SHA-256 and unpacks it into .sdk/ (not in git); the build checks",
-             "# the unpacked VERSION against every value below. The run on main that publishes an SDK release opens the pull request that moves this file."]
+             "# the unpacked VERSION against every value below. The floor: a run builds against a newer published release when there is one (tools/sdk_pin.py --resolve, T303 D10)."]
     return "\n".join(lines + ["%s=%s" % (k, pin[k]) for k in KEYS]) + "\n"
 
 
@@ -147,6 +158,93 @@ def pin_release(release, repo, pin_path=None):
                                                                                     pin["abi_major"], got))
     finally:
         shutil.rmtree(w, ignore_errors=True)
+
+
+def vtuple(v):
+    m = re.match(r"^([0-9]+)\.([0-9]+)\.([0-9]+)", v or "")
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
+def list_releases(repo, api=API, token=""):
+    """the releases of the builds repository (at most 300), as GitHub's API gives them; a token that is refused is dropped (a public repository)"""
+    out = []
+    for page in (1, 2, 3):
+        url = "%s/repos/%s/releases?per_page=100&page=%d" % (api, repo, page)
+        for tok in ([token, ""] if token else [""]):
+            hdr = {"Accept": "application/vnd.github+json", "User-Agent": "trx64-mc-sdk-pin"}
+            if tok:
+                hdr["Authorization"] = "Bearer " + tok
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+                    got = json.load(r)
+                break
+            except urllib.error.HTTPError as e:
+                if tok and e.code in (401, 403, 404):
+                    continue
+                raise
+        out += got
+        if len(got) < 100:
+            break
+    return out
+
+
+def newest_release(releases):
+    """(tag, (x, y, z)) of the newest published sdk-X.Y.Z (no draft; its tarball and SHA256SUMS among the assets), or None"""
+    best = None
+    for r in releases:
+        m = RELEASE_TAG.match(r.get("tag_name", ""))
+        names = [a.get("name", "") for a in r.get("assets", [])]
+        if not m or r.get("draft") or "SHA256SUMS" not in names or "trx64-sdk-%s.%s.%s.tar.gz" % m.groups() not in names:
+            continue
+        v = tuple(int(x) for x in m.groups())
+        if best is None or v > best[1]:
+            best = (r["tag_name"], v)
+    return best
+
+
+def release_sums(repo, tag):
+    w = tempfile.mkdtemp(prefix="sdkpin-")
+    try:
+        download(repo, tag, "SHA256SUMS", os.path.join(w, "SHA256SUMS"))
+        return sums(os.path.join(w, "SHA256SUMS"))
+    finally:
+        shutil.rmtree(w, ignore_errors=True)
+
+
+def resolve(pin, lister=list_releases, sums_of=release_sums, token=""):
+    """T303 D10: the release this run builds against, as {sdk_pin, sdk_pin_sha256, sdk_pin_source, sdk_pin_moved, sdk_pin_note}; never raises: sdk.pin is the floor and the
+    answer when the builds repository cannot be read or has nothing newer"""
+    repo = pin["sdk_repository"]
+    base = {"sdk_pin": pin["sdk_release"], "sdk_pin_sha256": pin["sdk_tarball_sha256"], "sdk_pin_moved": "no"}
+    try:
+        best = newest_release(lister(repo, token=token))
+        if best is None:
+            return dict(base, sdk_pin_source="committed", sdk_pin_note="the builds repository lists no complete sdk-X.Y.Z release; sdk.pin %s stays" % pin["sdk_release"])
+        tag, v = best
+        if v <= vtuple(pin["sdk_version"]):
+            return dict(base, sdk_pin_source="committed", sdk_pin_note="sdk.pin %s is the newest release (the repository's newest: %s)" % (pin["sdk_release"], tag))
+        name = "trx64-sdk-%d.%d.%d.tar.gz" % v
+        sha = sums_of(repo, tag).get(name)
+        if not sha:
+            return dict(base, sdk_pin_source="committed", sdk_pin_note="%s has no %s in its SHA256SUMS; sdk.pin %s stays" % (tag, name, pin["sdk_release"]))
+        return {"sdk_pin": tag, "sdk_pin_sha256": sha, "sdk_pin_source": "newer", "sdk_pin_moved": "yes",
+                "sdk_pin_note": "%s is newer than the committed sdk.pin %s" % (tag, pin["sdk_release"])}
+    except (SystemExit, urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        return dict(base, sdk_pin_source="offline", sdk_pin_note="the builds repository could not be read (%s); the committed sdk.pin %s is used" % (str(e)[:120], pin["sdk_release"]))
+
+
+def use(release, want_sha=None, pin_path=None):
+    """this run's sdk.pin names release (the working tree, no commit); its tarball must have the SHA-256 the dispatcher resolved"""
+    pin = read_pin(pin_path)
+    if release == pin["sdk_release"]:
+        if want_sha and want_sha != pin["sdk_tarball_sha256"]:
+            die("sdk.pin names %s with sha256 %s, the dispatcher resolved %s" % (release, pin["sdk_tarball_sha256"], want_sha))
+        print("sdk.pin already names %s" % release)
+        return
+    pin_release(release, pin["sdk_repository"], pin_path)
+    got = read_pin(pin_path)["sdk_tarball_sha256"]
+    if want_sha and got != want_sha:
+        die("%s has sha256 %s, the dispatcher resolved %s: the release changed during the run" % (release, got, want_sha))
 
 
 def archives_list(sdk):
@@ -200,6 +298,14 @@ def stage(dest):
 
 
 def main(argv):
+    if argv == ["--resolve"]:
+        res = resolve(read_pin(), token=os.environ.get("GH_TOKEN", ""))
+        for k in ("sdk_pin", "sdk_pin_sha256", "sdk_pin_source", "sdk_pin_moved", "sdk_pin_note"):
+            print("%s=%s" % (k, res[k]))
+        return 0
+    if len(argv) in (2, 3) and argv[0] == "--use":
+        use(argv[1], argv[2] if len(argv) == 3 else None)
+        return 0
     if argv == ["--fetch"]:
         fetch()
         return 0

@@ -77,6 +77,32 @@ def green_runs(get, tree, repo):
             yield run, a
 
 
+def sdk_record(commit, get=None, dl=None):
+    """T303 D10: the SDK release the core apps of the package built on <commit> were built against, from the artifact `sdk-record` of the newest run of the pipeline on that commit
+    that kept one. "" = that commit's run kept a package without the record (a package from before the record: counts as moved once); None = no run of it kept a package, or the
+    API could not say. get(path), dl(url): GitHub's API below /repos/<repo>/ and the artifact's zip (default: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL)."""
+    token, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    root = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    if not commit or commit == "none" or (get is None and (not token or not repo)):
+        return None
+    get = get or (lambda path: api("%s/repos/%s/%s" % (root, repo, path), token))
+    dl = dl or (lambda url: download(url, token))
+    try:
+        runs = get("actions/workflows/pipeline.yml/runs?head_sha=%s&per_page=30" % commit).get("workflow_runs", [])
+        runs.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+        package = False
+        for r in runs:
+            arts = [a for a in get("actions/runs/%d/artifacts?per_page=50" % r["id"]).get("artifacts", []) if not a.get("expired")]
+            rec = [a for a in arts if a.get("name") == "sdk-record"]
+            if rec:
+                z = zipfile.ZipFile(io.BytesIO(dl(rec[0]["archive_download_url"])))
+                return z.read("sdk_release").decode().strip()
+            package = package or any(a.get("name") == "package" for a in arts)
+        return "" if package else None
+    except (urllib.error.URLError, OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)

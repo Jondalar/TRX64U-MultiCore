@@ -314,7 +314,45 @@ def universe(root=None):
     return ref, dfx_all, large_all
 
 
-def make(base, head, source, files_out=None, branch=None):
+def committed_sdk_release():
+    for line in open(os.path.join(ROOT, "sdk.pin")):
+        if line.startswith("sdk_release="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def record_of(commit):
+    import base_cor
+    return base_cor.sdk_record(commit)
+
+
+def sdk_state(base, record=None):
+    """T303 D10: the SDK release of this run (env SDK_PIN, resolved once by the dispatcher) and whether it MOVED: differs from the release the base's core apps were built against
+    (the record of the base's package, else of the package of the merge-base with integration; a package without the record counts as moved once). No package found
+    anywhere: moved = differs from the committed sdk.pin. None when the run resolved no release (a local plan)."""
+    rel = os.environ.get("SDK_PIN", "")
+    if not rel:
+        return None
+    record = record or record_of
+    committed = committed_sdk_release()
+    cands = [base] if base != "none" else []
+    try:
+        mb = git("merge-base", "HEAD", "origin/integration").strip()
+        if mb and mb not in cands:
+            cands.append(mb)
+    except (subprocess.CalledProcessError, SystemExit, OSError):
+        pass
+    for c in cands:
+        rec = record(c)
+        if rec is not None:
+            if not rec:
+                return {"release": rel, "moved": True, "note": "the package of %s has no record of its SDK release: moved once" % c[:8]}
+            return {"release": rel, "moved": rel != rec, "note": ("built against %s in the package of %s: newer, the apps are built again" % (rec, c[:8])) if rel != rec
+                    else "the package of %s was built against %s too: unchanged" % (c[:8], rec)}
+    return {"release": rel, "moved": rel != committed, "note": "no package of the base found: compared with the committed sdk.pin %s" % committed}
+
+
+def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     limits, rows, expand = read_targets()
     ref, dfx_all, large_all = universe()
     cor_all = [c for c in core_toml("list-cor").split() if c]
@@ -333,6 +371,10 @@ def make(base, head, source, files_out=None, branch=None):
         if docs_only:
             notes.append("only documentation changed (docs/, specs, TODO, *.md): no stage is triggered (D2.1)")
     targets, reason = set(), {}
+    sdk = sdk_state(base, sdk_record)
+    if sdk and sdk["moved"]:
+        docs_only = version_only = False        # the run builds the apps against the new release, whatever else it changed
+        notes.append("the SDK release of this run (%s) is not the one the base was built against: the core and host apps are built (T303 D10)" % sdk["release"])
     packed = set()                  # large cores whose record 8 changed (their .cor is repacked, no Vivado)
 
     def add(t, why):
@@ -372,7 +414,10 @@ def make(base, head, source, files_out=None, branch=None):
                 add("package:cfw:" + c, f)
                 packed.add(c)
         for specs, tg in rows:
-            for f in sorted(changed_code(base, head, specs)):
+            files = sorted(changed_code(base, head, specs))
+            if sdk and sdk["moved"] and "sdk.pin" in specs and "sdk.pin" not in files:
+                files.append("sdk.pin")           # T303 D10: a newer SDK release than the committed pin is a changed sdk.pin
+            for f in files:
                 for t in tg:
                     add(t, f)
         for c in dfx_all + large_all:        # a core's own bench source: its bench runs, nothing is built for it
@@ -482,7 +527,7 @@ def make(base, head, source, files_out=None, branch=None):
     # T264 S3: the optional interpreter's own tests run only when it or they change (lint group rtlchk); no lane or lint leg runs it as a gate
     rtlchk = everything or bool(changed_code(base, head, ["tools/rtl_check.py", "tests/rtl_check"]))
     plan = {
-        "version": 1, "branch": branch, "scope": "branch" if scoped else "full", "fundamental": fundamental, "tests": tests, "rtlchk": rtlchk, "docs_only": docs_only, "version_only": version_only, "head": head if re.match(r"^[0-9a-f]{40}$", head) else git("rev-parse", head).strip(),
+        "version": 1, "sdk": sdk, "branch": branch, "scope": "branch" if scoped else "full", "fundamental": fundamental, "tests": tests, "rtlchk": rtlchk, "docs_only": docs_only, "version_only": version_only, "head": head if re.match(r"^[0-9a-f]{40}$", head) else git("rev-parse", head).strip(),
         "base": {"commit": base, "source": source}, "all": everything, "changed": len(changed),
         "host": host, "aux": "aux" in targets, "dfx": named_dfx, "large": named_large,
         "apps": {"host": "app:host" in targets, "core": "app:core" in targets, "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets},
