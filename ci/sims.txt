@@ -80,7 +80,7 @@
 # T85 (Amiga core): the iverilog benches in tier 1; the Verilator benches in tier 2 until the CI image has run them once
 # T100 D10: a bench belongs to one core (ci/sims.lane); run_sdc.sh / run_dskchg.sh / run_l2check.sh take a500 or a1200
 1|amiga_sdc|900|sh cores/amiga/sim/run_sdc.sh a500
-1|amiga1200_sdc|900|sh cores/amiga/sim/run_sdc.sh a1200
+1|amiga1200_sdc|900|sh cores/amiga1200/sim/sdc/run.sh
 1|amiga_input|600|sh cores/amiga/sim/run_input.sh
 # T191: the Amiga's MSM6242B clock (amiga_rtc.v): time load, ticks and carries, HOLD, Test Kit's probe, the enable
 1|amiga_rtc|600|sh cores/amiga/sim/run_rtc.sh
@@ -113,6 +113,8 @@
 2|pixscale|7200|sh host/sim/pixscale/run.sh
 # T164 WP18: the mode timing generator as a large core builds it (cores/<core>/mono/host, its copy of the host files): host_hdmi_timing with HOSTDIR. The A1200 rows (amiga1200_hdmi_timing, amiga1200_modepath) are out (T234, Alex 2026-11-18): they tested T188's first layout; tools/hdmi_modes.py check (lint) and the board cover the A1200
 1|c128_hdmi_timing|1800|HOSTDIR=cores/c128/mono/host sh host/sim/hdmi_timing/run.sh
+# T316 P4 / S5: the Amiga copies' hdmi_timing.v on hdmi_modes_amiga.vh (both copies): rows 0..2, 5 (1280 x 1024 at 50 Hz), 6..11 with FOLLOW 1, rows 12..14 with FOLLOW 0, rows 3, 4, 15 refused (557 s / 590 s a copy on the Mac, 2026-12-15)
+1|amiga_hdmi_timing|2400|sh cores/amiga/sim/hdmi_timing/run.sh
 # T164 WP4 (S4): the host HDMI encoder fork (host/hdmi_enc: ce, runtime frame, AVI, ACR, 3 packets) decoded in the 9 rows of hdmi_modes.vh on 576p
 1|hdmi_enc|3000|sh host/sim/hdmi_enc/run.sh
 2|amiga_fuzz|900|sh cores/amiga/sim/run_fuzz_suite.sh
@@ -167,6 +169,8 @@
 1|amiga_fbsel|300|sh cores/amiga/sim/run_fbsel.sh
 1|amiga_fbstall|600|sh cores/amiga/sim/run_fbstall.sh
 1|amiga1200_fbweave|300|sh cores/amiga1200/sim/fbweave/run.sh
+# T316 Q2: the A500's frame writer on NTSC frames: every NTSC frame (long, short, interlaced pair) writes rows 0..461, none writes 464..539
+1|amiga_fbntsc|600|sh cores/amiga/sim/run_fbntsc.sh
 # T270 D6-D8, D11 S10-S12, S17: motion-adaptive weave (motion = the sprite flag) against a model, both copies, long and short line (A500 about 8 minutes a run, measured on the builder 2026-12-06: 455 s long, A1200 50 s)
 1|amiga_madi|2400|sh cores/amiga/sim/run_madi.sh
 # T123 S1 (iverilog, seconds): the null core answers what the host boot app reads

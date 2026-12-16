@@ -123,7 +123,7 @@ amiga_fuzz: cores/amiga/sim cores/amiga/rtl/trx host/sim/mig_ui_model.v
 amiga_wide: cores/amiga/sim cores/amiga/rtl/trx host/sim/mig_ui_model.v
 amiga1200_wide: cores/amiga1200/sim/wide cores/amiga1200/rtl/amiga_mem.v cores/amiga/rtl/trx/trx_afifo.v host/sim/mig_ui_model.v
 amiga_sdc: cores/amiga/sim cores/amiga/rtl/trx cores/amiga/rtl/a500/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga/mono/host/ddr2_port.v
-amiga1200_sdc: cores/amiga/sim cores/amiga/rtl/trx cores/amiga1200/rtl/amiga_sdc.v cores/amiga1200/rtl/amiga_eport.v cores/amiga1200/rtl/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga1200/mono/host/ddr2_port.v
+amiga1200_sdc: cores/amiga1200/sim/sdc cores/amiga1200/rtl/amiga_sdc.v cores/amiga1200/rtl/amiga_regs.v cores/amiga1200/rtl/amiga_eport.v cores/amiga1200/rtl/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga1200/mono/host/ddr2_port.v
 amiga_input: cores/amiga/sim cores/amiga/rtl/trx
 amiga_dskchg: cores/amiga/sim cores/amiga/rtl/src/minimig-aga cores/amiga/rtl/a500 cores/amiga1200/tools
 amiga1200_dskchg: cores/amiga/sim cores/amiga/rtl/src/minimig-aga cores/amiga1200/rtl cores/amiga1200/tools
@@ -139,6 +139,7 @@ amiga_fbwin: cores/amiga/sim cores/amiga/rtl cores/amiga1200 host/sim/mig_ui_mod
 amiga_z3: cores/amiga/sim cores/amiga/rtl cores/amiga1200 host/sim/mig_ui_model.v
 pixscale: host/sim/pixscale/run.sh host/sim/pixscale/tb_pixscale.v host/sim/pixscale/model.py host/sim/pixscale/mutate.py host/pix_layer.v host/sim/pixlayer/tgl_client.v cores/common/trx_io.v @mig
 c128_hdmi_timing: host/sim/hdmi_timing cores/c128/mono/host/hdmi_timing.v cores/c128/mono/host/hdmi_modes.vh
+amiga_hdmi_timing: cores/amiga/sim/hdmi_timing cores/amiga/mono/host/hdmi_timing.v cores/amiga/mono/host/hdmi_modes_amiga.vh cores/amiga1200/mono/host/hdmi_timing.v cores/amiga1200/mono/host/hdmi_modes_amiga.vh
 hdmi_enc: host/sim/hdmi_enc host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi
 amiga_audio: cores/amiga/sim cores/amiga/rtl/trx/amiga_audio.v
 amiga_rtc: cores/amiga/sim/tb_rtc.sv cores/amiga/sim/run_rtc.sh cores/amiga/rtl/trx/amiga_rtc.v
@@ -176,6 +177,7 @@ amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
 amiga_fbstall: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
+amiga_fbntsc: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_madi: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh

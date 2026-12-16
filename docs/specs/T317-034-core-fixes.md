@@ -151,3 +151,266 @@ RAM 33881, 32875, 32878).
 - **P4, read 2026-12-15.** The delivery zildac used is the pre-release `main-eaf3714b` of `Jondalar/trx64mc-builds` (the link of the #314 answer: "Download `diag.cor` ... copy it into the folder with your other cores"). That pre-release holds `diag.cor` (3176624 bytes) and `SD.zip` (22930 bytes); `SD.zip` lists 24 entries `cores/diag/...`, among them `cores/diag/tests/edid.toml` (343 bytes). `unzip -Z1` of that `SD.zip` against `find cores/diag/sd` of the source tree: the same 24 paths. `main-4bcf94c0` (the commit of 0.3.3) carries the same `SD.zip` (22930 bytes, `cores/diag/tests/edid.toml` listed). The release bundles `trx64mc-0.3.2.zip` / `0.3.3.zip` and their `v0.3.x-<sha8>` pre-releases hold no diag file at all (0 entries; by design, `tools/make_release_mc.sh`, T239.5 D21).
 - **Cause:** not the delivery step. `diag.cor` does not contain `tests/` (`cores/diag/mono/core.toml` excludes `cores/diag/sd`); the files are only in `SD.zip`, and the answer in #314 named `diag.cor` alone and not `SD.zip`, so the card had no `cores/diag/tests/edid.toml` until he copied it from the source. No file is missing from the delivery; nothing in `ci/` or `tools/` changes.
 - **S4:** the listing of the current delivery's `SD.zip` above shows `tests/edid.toml`; the unpacked-delivery task run is board (Alex): unzip `SD.zip` at the card root beside `cores/diag.cor`, run "Save the screen's EDID".
+
+### amiga1200 (pkg034-amiga1200)
+
+P1 (#232). Three causes read in the code (H1-H3); H2 is fixed here, H1 is shared code and goes to the app package.
+
+- **H1 (the most likely cause of "the first boot after a core load or a config load hangs"; not fixed here).** The first sector read
+  after a mount that does not continue the previous one builds the fast-seek link map, inside the Amiga's IDE command
+  (`coreapp/src/fastseek.cc:68-71`; the probe reads sector 0, so the Kickstart's read of the RDB at block 0 is out of order).
+  `f_lseek(CREATE_LINKMAP)` calls `get_fat` once per cluster (`vendor/gideon/software/chan_fat/ff14/source/ff.c:4431-4449`); on exFAT each
+  call does a 64-bit division in software (`-mno-div`, `host-app/target/u64ii/riscv/coreapp/Makefile:308-309`). 10 GB are 78k (128 KiB)
+  to 313k (32 KiB) clusters. Meanwhile the IDE command waits in `S_MBOX_WAIT` and the machine runs. A config load opens the file again
+  (`coreapp/src/sectors.cc:70-76`, `coreapp/src/mediamounts.cc:583-625`) and the map is built again. The fix (build the map at the mount,
+  while the machine is held) is shared code: the coordinator gives it to the app package with T312.
+- **H2 (a defect in the gateware; fixed here): a late DONE answers the next hard disk request.** At 4ef564251: a reset (HOLD, or the
+  keyboard reset C= RUN/STOP R) during a hard disk request puts `amiga_sdc` back to idle and does not tell the mailbox
+  (`rtl/amiga_sdc.v:252`); `mb_pend` in `amiga_regs` stays set (`rtl/amiga_regs.v:370-374`), so the application serves the old request
+  after the release. Its DONE sets the sticky `md_seen` (`amiga_sdc.v:121-123`); the next post clears it one clock later
+  (`:187-188`), but `S_MBOX_WAIT` takes the stale flag in the clock after the post when ce28 is high there (9 clocks of 10)
+  (`:192-195`). A DONE that comes after the next post answers that post and clears `mb_pend`, so the application never serves it. Either
+  way the next request gets the staging sector of the request given up, and the next one after it the same (case a). The A1200 had no
+  request tag (`app/desc.toml` `done_tag_mask = 0x0`). The poll does not run while the menu is open (`coreapp/src/service.cc:5-8`), so a
+  request posted when the menu opens stays pending through the menu's Reset, Reload Kickstart and Config load. This agrees with PFS3
+  errors ("Wrong index block id"), a boot that starts and then hangs, and a later reset that boots.
+- **H3 (unlikely; no change).** The Kickstart can probe Gayle before the application announces the drive at core start
+  (`cores/amiga1200/rtl/nanomig.v:731`; `coreapp/src/run.cc:858` against `:901-908`).
+
+The H2 fix (in `cores/amiga1200/` only):
+
+- `rtl/amiga_sdc.v`: each post (read and write) counts the 4-bit request tag `mb_req_tag` on. The DONE brings back the tag of the request
+  it answers (`mb_done_tag`, taken at the toggle into `ans_tag`). A request is open while `ans_tag != mb_req_tag`; `S_MBOX_WAIT` ends only
+  at the DONE of its own tag (`md_seen` and `md_clear` are removed). A reset does not close an open request. A hard disk request waits in
+  `S_ACC` until the open request is answered, before it uses the staging sector: the staging sector holds one request at a time, so the
+  tag cannot wrap onto an open request. Without the wait, a write that is the first request after the reset puts its data into the
+  staging sector while the application writes the read data of the request given up into the same sector (case c).
+- `rtl/amiga_regs.v`: MBOX_STATUS b7:4 is the request's tag (`tg_q`, taken at the post with the LBA). MBOX_DONE counts only while a
+  request is pending and only with that request's tag in b7:4; then it gives the tag and the toggle to `amiga_sdc`. Pending is
+  `tg_q != mb_done_tag`: no flag that a toggle clears one clock late.
+- `rtl/amiga_core.v`: the two tag buses between `amiga_regs` and `amiga_sdc` (taken at their toggles, as the LBA is).
+- `app/desc.toml`, `app/lib/amiga1200.cc` (`hard_disks`), `app/tests/golden/desc_sections.toml`: `done_tag_mask = 0xF0`. The generic
+  application writes `status & done_tag_mask` to MBOX_DONE (`coreapp/src/sectors.cc:359`), as it does for the ZX Spectrum Next.
+- `rtl/amiga_sdc.diff`, `amiga_regs.diff`, `amiga_core.diff` written again; `tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0.
+
+Bench `cores/amiga1200/sim/sdc/run.sh` (`tb_sdc.sv`, the A1200's own copy of `cores/amiga/sim/tb_sdc.sv`): the mailbox runs through
+the A1200's `amiga_regs`, and the application is a model of `serve_one` (status, LBA, staging sector, DONE = status & 0xF0). Case a: a
+read posted, the application has its status, reset, the late DONE while the machine is idle, then two reads. Case b: the next read is
+posted before the late DONE. Case c: the next request is a write. Before the fix (the bench against the gateware of 4ef564251 with its
+two tag port connections removed, sectors):
+
+```
+      32 of 512 bytes wrong, 32 bytes are lba 40's sector
+FAIL: H2 a: the next read gets lba 41, not the staging sector of the read given up
+      48 of 512 bytes wrong, 48 bytes are lba 41's sector
+FAIL: H2 a: and the read after that gets lba 42
+      512 of 512 bytes wrong, 512 bytes are lba 50's sector
+FAIL: H2 b: the read posted after the reset gets lba 51, not lba 50
+FAIL: H2 c: the write of HD0 lba 61 reaches the application
+FAIL: H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=5
+```
+
+(The model writes the staging sector at once; on the board the file read takes longer and more of the 512 bytes are stale.) After the
+fix, both size units (bytes and sectors), all 37 checks of each:
+
+```
+ok  : H2 a: the next read gets lba 41, not the staging sector of the read given up
+ok  : H2 a: and the read after that gets lba 42
+ok  : H2 b: the read posted after the reset gets lba 51, not lba 50
+ok  : H2 c: the write of HD0 lba 61 reaches the application
+ok  : H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=0
+PASS amiga1200_sdc
+```
+
+Shared files this needs (the coordinator's): `cores/amiga/sim/tb_l2.sv:241` answers the mailbox with `cw_write(17'h1A8, 8'h01)`
+(b7:4 = 0), so the A1200's IDE modes of `amiga1200_l2` wait for ever at the first request; it must read MBOX_STATUS when it starts a
+request and write `status & 0xF0`. `ci/sims.txt:81` and `ci/sims.deps:124` (`amiga1200_sdc`) name `cores/amiga1200/sim/sdc/run.sh`;
+`cores/amiga/sim/run_sdc.sh a1200` calls it (the shared bench has no `mb_done_tag`, the A1200's `amiga_sdc` would wait for ever).
+
+Board measurement (Alex; S1, with this package's build): the reporters' setup, AmigaVision.hdf as HD0 only, on exFAT. Capture the
+application's console of the first boot after power-on and core load, of the first boot after a Config load, and of one boot by
+C= RUN/STOP R. The lines: `[core] fast seek: <name>, link map of N fragment(s)` and `[sectors] unit 0: sector X read took Y ms`
+(20 ms and more, at most 20 lines, `coreapp/src/sectors.cc:351-357`). Y of hundreds of ms or seconds on the boot that fails = H1; no slow
+line, and the failure after a reset during disk activity = H2 (fixed in this build). Then the 20 boots of S1.
+
+- **P1, traces of agent725 (2026-12-15, issue comment 7747323177, measurement core `dbg232-amiga1200` at 53025fea0, host 0.3.0).**
+  Six files of one session (each ends at the next reset): 000 core start with no config, 001 config load (cold), 002 after the 68020's
+  own RESET, 003 and 004 menu "Reset Amiga", 005 Kickstart reload. Boots that end at the Kickstart screen: 000, 002 (after 001), and the
+  boot after 005.
+  - 000: no HDF configured at start (no MOUNT, FILE or LINKMAP before 17.39 s); the Kickstart reads status $FFFF (`ide.v:86`, no drive).
+    No race; H3's verdict is true in the letter only.
+  - 001 and 005: the cold boot reads the same first 395 requests as a good boot, then the startup writes and executes a RESET
+    (26.433752: `cpu_reset minimig_reset`, no reset_req, ctrl_hold or kbd_reset; 005 the same at 183.913286). After it (002) all 131
+    status reads over 33 s return $80 (BSY), no command is written, the driver gives up: Kickstart screen.
+  - 003 and 004 (menu resets keep RAM, the driver is resident, no RESET instruction): boot. POST-to-DONE median 4.6-5.0 ms, max 16 ms
+    outside the one LINKMAP (1.5 s in 001, waited out); no late DONE, no request open at any reset: H1, H2 not the cause.
+  - Cause, from the code: the CPU's RESET reaches Gayle (`minimig.v:448` `reset = sys_reset | ~_cpu_reset_in`), the IDE goes busy
+    (`ide.v:163` `status <= 8'h80`); the nanomig IDE engine is reset only by `hold | reset_kbd` (`amiga_core.v:228`), not by
+    `cpu_nrst_out`, so `ide_reported` stays equal to `ide_present` and the pass that writes status $40 (`nanomig.v:938-954` at
+    0acdd2ef8) never runs. C= RUN/STOP R (`reset_kbd`) resets the engine, which matches Ezella-Garnie's "a second reset boots". Same
+    wiring in 0.3.3.
+- **P1, the cause read end to end and fixed (2026-12-16; ships with 0.3.4, T317 D4).** At 0acdd2ef8:
+  - The chain holds. The TG68K drives `nResetOut` low while it executes RESET (`rtl/tg68k/TG68KdotC_Kernel.vhd:443`); nanomig gives it
+    to minimig as `_cpu_reset_in` (`rtl/nanomig.v:1560`), whose reset goes to Gayle (`rtl/minimig.v:448`, `:858`). Gayle resets both
+    IDE channels for one clock at the rising edge of its reset (`cores/amiga/rtl/src/minimig-aga/gayle.v:74-76`, `:143`, `:177`):
+    status $80 and request 110 (`ide.v:163`, `:194`), and both stay until the engine writes the channel's register 5 (`ide.v:164`,
+    `:195`). `present` has no reset, so the Amiga reads $80, not $FF. The engine (`nanomig.v:859`, reset by `hold | reset_kbd`) uses a
+    110 only to end an open transaction (`:890`); its presence pass, the only writer of status $40 outside a command, waits for
+    `ide_reported != ide_present` (`:852-853`), which a CPU RESET does not change.
+  - The fix (`rtl/nanomig.v`): a channel with a drive reported and request 110 (`ide_rr0`, `ide_rr1`) also starts the presence pass
+    (`ok0_cfg`, `ok1_cfg`): the config word, then the registers with status $40 and the task file and multiple count of the engine's own
+    reset (error 0, size 1, sector 1, count 0, cylinder 0, drive 0, 16 sectors per block), the values a menu reset gives the channel. The
+    register 5 write of the pass ends the 110. This and not a reset of the engine by `cpu_nrst_out`, because: the 110 is Gayle's own
+    report that the channel was reset, whatever reset reached it; it stays until it is answered, so an idle engine cannot miss it; a
+    command written meanwhile (100) replaces it, so the pass never overwrites the answer to a command written after the reset (a 110
+    that the last register write of a transaction in progress ends is kept owed, see the RESET during a transaction below); a transaction
+    in progress is not cut (an engine reset during a write would stream Gayle's register 0 into the sector). A menu reset and C= RUN/STOP R do what they did: the engine's reset clears `ide_reported`, `ide_rr0`/`ide_rr1` are 0, and
+    the pass runs as before.
+  - A RESET while the engine works on a command transaction of that channel (left out at 2433b7615, built after the review). Gayle's
+    reset sets `ide_rst_seen`, but the transaction's own register 5 write at the end of its SET_REGS ends the 110, so `ide_rr0`/`ide_rr1`
+    never saw it: the channel kept the transaction's status ($48, DRDY and DRQ, after a block of a read multiple), task file and
+    multiple count. The fix (both copies, line numbers of `cores/amiga1200/rtl/nanomig.v`; the shared file is one line less):
+    `ide_rst_pend[1:0]` (`:670`) is set for the transaction's channel at the end of its SET_REGS when `ide_rst_seen` is set and the
+    activity is a command transaction (`:1293`); it is ORed into `ide_rr0`/`ide_rr1` (`:862-863`), so the reset pass (status $40, the
+    reset task file and multiple count) runs right after the transaction. The pass clears it (`:972`, `:987`); a command taken on the
+    channel clears it too (`:911`) and takes the pass's place, as a 100 does. `ide_cfg_regs` is now cleared when a command is taken
+    (`:910`), so SET_REGS tells a command transaction (0) from a presence pass (1). A presence pass does not set the latch: after a menu
+    reset or C= RUN/STOP R it runs with Gayle's 110 still posted, `ide_rst_seen` is set during it, and that 110 is the one the pass answers;
+    those resets still give one pass. The ide3 logs of the old and the new RTL differ only in the new lines below (the M2, L1, B1 and M-A
+    lines, their times and clock counts included).
+  - Bench for it: MODE=ide3 case M1 (the RESET during a read multiple of 20 sectors on channel 1; `gen_testrom.py`): after channel 0's
+    command, which waits for that transaction, the ROM reads channel 1's status, sector number and sector count ($DA101C, $DA100C,
+    $DA1008 to $140-$144, flag $D16E); `tb_l2.sv` wants $40, 1, 0. The block of 16 sectors from sector 1 ends on the next track, so the
+    sector number is 1 either way; the status and the count (4 against 0) tell the two apart. The pass of channel 1 is the `ide_rr1`
+    path, which no bench ran before. MODE=ide (the review's second point): the ROM reads Gayle's sector number register before the RESET
+    and after the poll (to $13A, $13C); 7 before (the read of sector 6 advanced it), 1 after (Gayle's own reset and the engine's pass,
+    which needs Gayle's 110, both set 1), so the pass of the check proves that the RESET reached Gayle.
+  - On the RTL of 2433b7615 (the engine files of that commit, the new bench), A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1
+    FRAMES=60 IDE=1 IDE2=2 MODE=ide3`) and A500 (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`) the same, 41 `ok`:
+
+```
+IDE M1: channel 1 after the transaction the RESET came into: status 48, sector number 1, sector count 4
+FAIL: M1: channel 1 after that read: status $40, sector 1, count 0
+PASS tb_l2 errors=1
+```
+
+  With `ide_rst_pend`, both cores, 42 `ok`:
+
+```
+IDE M1: channel 1 after the transaction the RESET came into: status 40, sector number 1, sector count 0
+ok  : M1: channel 1 after that read: status $40, sector 1, count 0
+PASS tb_l2 errors=0
+```
+
+  MODE=ide with `ide_rst_pend`, A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1 FRAMES=14 IDE=1 MODE=ide`) and A500 (`FRAMES=14
+  IDE=1 MODE=ide`) the same, 14 `ok`:
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+IDE RESET: sector number before 7, after 1
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : the RESET reached Gayle: sector number 7 before, 1 after
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+  `cores/amiga1200/rtl/nanomig.diff` written again (its hunks moved), `check_wrapper_fork.sh`: 12 lines `ok`.
+  - Bench: `cores/amiga/sim/run_l2.sh` MODE=ide (`gen_testrom.py`: after the read of LBA 5 the ROM reads the rest of the sector,
+    executes RESET while HD0 is ready, polls $DA001C at most 4096 times for DRDY without BSY, then reads LBA 6; `tb_l2.sv` `rst_check`;
+    `run_l2check.sh` runs the mode for both cores in the tier-2 run). The A1200 (`TG68K=1 CHS_INIT=16 MEM_INIT=3 HDF_SECT=1 FRAMES=14
+    IDE=1 MODE=ide`) on the RTL of 0acdd2ef8 (the bench prints `PASS` with the error count; `errors=1` is a failure):
+
+```
+IDE RESET: status before 40, after 80, polls -1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+FAIL: after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=1
+```
+
+  With the fix (the status is ready at the first poll after the RESET instruction):
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+  - The resets the engine already handled, on the fixed RTL (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`, A1200 build): the machine reset
+    while HD1's sector 0 is parsed (M2), C= RUN/STOP R in the clock a probe is accepted (L1), the RESET instruction during a read
+    multiple on channel 1 (M1): 41 checks `ok`, `PASS tb_l2 errors=0`.
+  - Board (S1, Alex): AmigaVision as in the traces, cold boot after a core start with the saved config: the boot after the startup's
+    RESET reaches Workbench; then the 20 boots of S1.
+
+### amiga (pkg034-amiga1200)
+
+P1 H2 in the Amiga 500 (the same request and DONE code as the A1200 had; one agent builds both Amiga cores in 0.3.4, T317 D2): the
+A1200's fix is repeated in the shared files the A500 builds, `cores/amiga/rtl/trx/amiga_sdc.v`, `amiga_regs.v` (the register names
+`R_AM_MBOX_*`) and `amiga_core.v`; `cores/amiga/app/desc.toml`, `app/lib/amiga.cc` (`hard_disks`) `done_tag_mask = 0xF0`;
+`app/gateware.toml` names b7:4 of MBOX_STATUS and MBOX_DONE. The shared `amiga_sdc.v` is now the A1200's text: its
+`cores/amiga1200/rtl/amiga_sdc.diff` is empty, `amiga_core.diff` and `amiga_regs.diff` hold the A1200's own changes and the register names (the tag lines differ
+from the shared ones only there); `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`, rc 0. `cores/amiga/sim/tb_l2.sv` answers with
+`status & 0xF0` for both cores.
+
+Bench `cores/amiga/sim/run_sdc.sh a500` (`tb_sdc.sv` is now the A1200 bench's text on the A500's `amiga_regs`, which has no display or
+crop window; cases H2 a-c). The before-fix run against the A500 gateware (origin/integration c0f484869, tag port connections
+removed) was not made; the A1200's own before-fix result is in `### amiga1200` above (same request and DONE code, same bench cases).
+
+After the fix, both size units (bytes and sectors), every check `ok`:
+
+```
+ok  : H2 a: the next read gets lba 41, not the staging sector of the read given up
+ok  : H2 a: and the read after that gets lba 42
+ok  : H2 b: the read posted after the reset gets lba 51, not lba 50
+ok  : H2 c: the write of HD0 lba 61 reaches the application
+ok  : H2 c: the image gets the machine's data for lba 61, not the read data of lba 60
+PASS tb_sdc errors=0
+PASS run_sdc (a500)
+```
+
+Units (`CA_GROUP=amiga`): `test amiga_descgen: PASS` (2586 checks: the record compiled from `desc.toml` against the descriptor),
+`test amiga_sectors: PASS` (94 checks), `test amiga500: PASS` (54 checks). `amiga_l2` (tier 2, `tb_l2.sv` with the IDE modes) runs in
+the nightly or on demand, not here. Board: the A500 with an HDF, one boot by C= RUN/STOP R during disk activity, then the next boot.
+
+P1 (#232) in the Amiga 500: the same IDE engine (`cores/amiga/rtl/src/nanomig.v`; the A1200's copy differs only in the video and
+fast RAM lines, `cores/amiga1200/rtl/nanomig.diff`), the same Gayle, and the same reset into it (`minimig-aga/minimig.v:424`
+`reset = sys_reset | ~_cpu_reset_in`; fx68k drives `oRESETn` from its microcode for RESET, `fx68k.sv:381-391`): a 68000 RESET
+(ColdReboot) leaves the IDE at BSY in the same way. The same change as in `### amiga1200` is in the shared `nanomig.v`;
+`cores/amiga1200/rtl/nanomig.diff` is written again (its hunks moved), `cores/amiga1200/tools/check_wrapper_fork.sh`: 12 lines `ok`.
+Bench `cores/amiga/sim/run_l2.sh` with `FRAMES=14 IDE=1 MODE=ide` (the A500's fx68k), on the RTL of 0acdd2ef8:
+
+```
+IDE RESET: status before 40, after 80, polls -1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+FAIL: after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=1
+```
+
+With the fix:
+
+```
+IDE RESET: status before 40, after 40, polls 1 (-1: all 4096, still not ready)
+ok  : before the RESET instruction HD0 is ready (status $40)
+ok  : after the RESET HD0 reports ready again within 4096 polls
+ok  : after the RESET a read of HD0 LBA 6 is served
+PASS tb_l2 errors=0
+```
+
+The same ide3 run on the A500 build with the fix (`FRAMES=60 IDE=1 IDE2=2 MODE=ide3`: M2, L1, M1): 41 checks `ok`, `PASS tb_l2 errors=0`.
+
+The RESET during a command transaction (`ide_rst_pend`, after the review) is in the shared `nanomig.v` too; the A500's runs (MODE=ide3
+on the old and the new RTL, MODE=ide with the sector number check) are recorded with the A1200's in `### amiga1200`.
+
+### amiga (n034-amiga)
+
+The Amiga package of 0.3.4: branch `n034-amiga` = `pkg034-amiga1200-ide` (T317 P1 with `ide_rst_pend`) + `pkg034-amiga1200-fetch` (T316 D9 fetch margin) + `origin/integration`. The two sibling branches touch disjoint files (the IDE branch the engine, `nanomig.v`/`amiga_sdc.v`/`amiga_regs.v` and their benches; the fetch branch `pix_layer.v`, `tb_fbload.sv` and the `FROM` stamps), so both merges were clean: no conflict line, no resolution. The merge of integration kept D4 and D5 as they stand above. `a06e2233b` (the Amiga's opt-in to the SDK's table) is not applied; the libs keep `sysmode_picture` until the SDK release.
+
+- **H1 (the fast-seek link map, shared code `coreapp/src/fastseek.cc`): not needed for #232.** The traces of agent725 (§5, `### amiga1200`) show the cold boot reading the same first 395 requests as a good boot, the one LINKMAP (1.5 s in 001) waited out by the mailbox, no late DONE, no open request at any reset; the failing boots (002, after the 68020's RESET) sit at status $80 on all 131 reads with no command written, which `ide_rst_pend` / the 110 pass now answers (MODE=ide: status before 40, after 40, polls 1; without the fix after 80, polls -1). The link map's cost on a first read is real (up to 1.5 s, more on a 313k-cluster exFAT) but is not the cause the machine measured, so no change to the app package is requested for #232. A latent slow first read stays H1's own matter, not built, not needed for S1.
+- **Benches on the merged tree (`n034-amiga`, nice -n 15, one after the other), A1200 and A500 `run_l2check.sh`:** `PASS amiga_l2 (a1200)` and `PASS amiga_l2 (a500)`, every `tb_l2` line `errors=0`; MODE=ide `IDE RESET: status before 40, after 40, polls 1`, `IDE RESET: sector number before 7, after 1`; MODE=ide3 `IDE M1: channel 1 after the transaction the RESET came into: status 40, sector number 1, sector count 0`, `ok  : M1: channel 1 after that read: status $40, sector 1, count 0`. `run_sdc.sh a500` `PASS run_sdc (a500)`, `cores/amiga1200/sim/sdc/run.sh` `PASS amiga1200_sdc`. Fetch margin (`cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 <scale>`, LOAD 3, A/V on), the same numbers as T316 §5: row 5 Fit `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`; row 5 Integer `HDMI underruns 0 | A/V late 4 of 327`, writer avg 3105 max 8274, queue 2 of 3, `AVLINES whole 656 of 658 ..., paused 366`; both `PASS tb_fbload`. Unit groups `CA_GROUP=amiga1200` (26 test programs passed) and `CA_GROUP=amiga` (43 test programs passed, 49 controls failed as they must).
+- **Pending:** pipeline bitstream of both Amiga cores (LUT and WNS: the IDE branch adds `ide_rst_pend` and the second presence pass to `nanomig.v`, the fetch branch the `cur_tight` priority in `pix_layer.v`; neither was built yet, no Vivado here); board S1 (5 AmigaVision boots by Alex, then Ezella-Garnie and agent725, D5).

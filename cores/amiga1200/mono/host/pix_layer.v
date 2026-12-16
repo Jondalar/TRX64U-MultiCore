@@ -29,14 +29,20 @@
 // pixel chain reaches the first pixel of a word, into two 128-bit holding registers, so the one port serves both.
 // When source line m starts on screen the fetcher is asked for the next line (line 0 at the frame start, cy = 0, and with vertical
 // smoothing line 1 at cy = 1): ceil(W / 8) MIG reads back to back (120 at W = 960 in format 1, 1.6 us of the 14.8 us an output line
-// of 1080p has; in mig_arb the video client takes turns with the RISC-V/REU pair, and goes before them once a line fetch is 5.3 us
-// old: v_urgent). A request that comes while the previous line is still being read stops that one (it is late anyway); the new
-// one starts once the reads in flight have landed.
+// of 1080p has; in mig_arb the video client waits for the engine client (e_) and takes turns with the RISC-V/REU pair, and goes
+// before both once a line fetch is 5.3 us old: v_urgent). A request that comes while the previous line is still being read stops
+// that one (it is late anyway); the new one starts once the reads in flight have landed. T316 (the Amiga copies only): a line that
+// is shown from the next output line on
+// (the line before it shows on one output line only: a picture shown less than twice its height, e.g. 540 lines at 1280 x 1024)
+// is urgent from its first read (rq_tight), since one output line is all it has.
 // A/V port (T265 P4): a second requester in the same fetcher serves host/av_rgb.v (the 15 kHz scan-out of the shown buffer): it
 // asks for one source line, or for two lines one stride apart (a_rq_two), ceil(W / 8) reads each, and writes them into av_rgb's own
 // line RAMs (a_we_a for the first line, a_we_b for the second; a_wa = {pair, word}); a_done_tgl toggles when the request is complete.
-// An HDMI request waits for an RGB line in flight (at most 2 x 120 reads), an RGB request for the HDMI line in flight; the HDMI line
-// is stopped by a newer HDMI request exactly as before. The registers are exported for av_rgb (av_*, clk_sys).
+// An A/V request waits for the HDMI line in flight. An HDMI request pauses an A/V line in flight (T316, the Amiga copies only; host/
+// lets the HDMI request wait for the whole A/V line, which under load can take longer than a 1280 x 1024 output line leaves): the A/V
+// line issues no more reads, the ones in flight land, its next address, reads left and word are kept (a_res), the HDMI line is read,
+// and the A/V line goes on from that word before the next A/V line starts. The HDMI line is stopped by a newer HDMI request exactly
+// as before. The registers are exported for av_rgb (av_*, clk_sys).
 // Page flip: a write of PX_BACK (its byte 3) asks for a flip; at the next
 // frame start the shown buffer (PX_FRONT's, which does not follow: write-only) becomes
 // PX_BACK's and the flip-done cause is raised.
@@ -321,6 +327,7 @@ module pix_layer #(
     reg [1:0]  rq_slot;                 // the slot the line goes to: nearest 0 / 1, vertical smoothing the line number mod 4
     reg        rq_sm = 1'b0;            // vertical smoothing: four slots of 128 words, else two of 256
     reg [11:0] rq_tag;                  // {frame parity, line}
+    reg        rq_tight = 1'b0;         // T316: the line is shown from the next output line on (vq != 0 when it is asked for)
     reg [31:0] la;                      // address of the last line asked for; with rq_tgl it is the request's address
 
     // fetch done (ui_clk), into the line tags
@@ -400,12 +407,12 @@ module pix_layer #(
         if (p_back[2] != p_back[1]) begin c_back <= r_back; flip_req <= 1'b1; end
         if (cy_in == 11'd0 && cx_in == 12'd12 && f_en) begin
             rq_n <= f_fmt2 ? {f_w[9:2]} + (f_w[1:0] != 2'd0) : {1'b0, f_w[9:3]} + (f_w[2:0] != 3'd0);
-            rq_slot <= 2'd0; rq_sm <= f_vsm; rq_tag <= {par, 11'd0}; rq_tgl <= ~rq_tgl;
+            rq_slot <= 2'd0; rq_sm <= f_vsm; rq_tag <= {par, 11'd0}; rq_tight <= 1'b0; rq_tgl <= ~rq_tgl;
         end
         // vertical smoothing needs lines 0 and 1 before the first row (a line after the frame start's, the fetches go one at a time)
         if (cy_in == 11'd1 && cx_in == 12'd12 && f_en && f_vsm && f_hm1 != 11'd0) begin
             la <= la + f_stride;
-            rq_slot <= 2'd1; rq_sm <= 1'b1; rq_tag <= {par, 11'd1}; rq_tgl <= ~rq_tgl;
+            rq_slot <= 2'd1; rq_sm <= 1'b1; rq_tag <= {par, 11'd1}; rq_tight <= 1'b0; rq_tgl <= ~rq_tgl;
         end
 
         // per output line: the accumulator says whether it shows the next source line (and which: 1 or 2 on)
@@ -436,7 +443,7 @@ module pix_layer #(
                     if (!(sm_ok_t && sm_ok_b)) under_tgl <= ~under_tgl;
                     if (m_ok) begin
                         la <= la + la_inc;
-                        rq_slot <= m_next[1:0]; rq_sm <= 1'b1; rq_tag <= {par, m_next}; rq_tgl <= ~rq_tgl;
+                        rq_slot <= m_next[1:0]; rq_sm <= 1'b1; rq_tag <= {par, m_next}; rq_tight <= vq != 2'd0; rq_tgl <= ~rq_tgl;
                     end
                 end else begin
                     line_ok  <= vtag[{1'b0, sl_new}] == {par, m};
@@ -444,7 +451,7 @@ module pix_layer #(
                     if (vtag[{1'b0, sl_new}] != {par, m}) under_tgl <= ~under_tgl;
                     if (m_ok) begin
                         la <= la + la_inc;
-                        rq_slot <= {1'b0, ~sl_new}; rq_sm <= 1'b0; rq_tag <= {par, m_next}; rq_tgl <= ~rq_tgl;
+                        rq_slot <= {1'b0, ~sl_new}; rq_sm <= 1'b0; rq_tag <= {par, m_next}; rq_tight <= vq != 2'd0; rq_tgl <= ~rq_tgl;
                     end
                 end
             end
@@ -711,7 +718,7 @@ module pix_layer #(
     reg [31:0] n_addr;                  // the request, taken on its toggle
     reg [7:0]  n_n;
     reg [1:0]  n_slot;
-    reg        n_sm;
+    reg        n_sm, n_tight;
     reg [11:0] n_tag;
     reg [26:0] rd_a;                    // MIG address of the next read
     reg [7:0]  n_left;                  // reads still to issue
@@ -719,7 +726,7 @@ module pix_layer #(
     reg [4:0]  out = 5'd0;              // reads in flight
     reg [7:0]  wa;                      // word of the line in its slot
     reg [1:0]  cur_slot;
-    reg        cur_sm;
+    reg        cur_sm, cur_tight = 1'b0;
     reg [9:0]  age;                     // ui_clk since the line's fetch began
     reg [11:0] cur_tag;
     reg        done_tgl = 1'b0;
@@ -743,9 +750,13 @@ module pix_layer #(
     reg  [15:0]  q_stride;
     reg  [7:0]   q_n;
     reg          q_two, q_pair;
+    reg          a_res = 1'b0;          // T316: an A/V line paused by an HDMI request, to go on from a_sv_*
+    reg  [26:0]  a_sv_a;                // its next read's address, its reads left (= words still to land: it was paused with none in flight), its next word
+    reg  [7:0]   a_sv_n, a_sv_wa;
+    reg  [9:0]   a_age = 10'd0;         // T316: ui_clk since the A/V line in flight or paused began, its pauses included
 
-    // an A/V line is never stopped, so while one runs the HDMI request waits in nxt and the reads go on
-    wire issue = run && (cur_a || !nxt) && n_left != 8'd0;
+    // a pending HDMI request stops the reads of either kind of line: an HDMI line it replaces, an A/V line it pauses
+    wire issue = run && !nxt && n_left != 8'd0;
     assign v_en       = st_pend || issue;
     assign v_cmd      = st_pend ? 3'b000 : 3'b001;
     assign v_addr     = st_pend ? {1'b0, st_a, 3'b000} : rd_a;
@@ -758,6 +769,7 @@ module pix_layer #(
     assign a_we_b = v_rd_data_valid && cur_a && cur_ln;
     assign a_wa   = {q_pair, wa};
     wire rq_edge = u_rq[2] != u_rq[1];
+    wire h_go = nxt && !rq_edge && (!run || cur_a) && out == 5'd0 && !v_rd_data_valid;   // the HDMI line starts (and pauses an A/V line in flight)
 
     always @(posedge ui_clk) begin
         u_rq  <= {u_rq[1:0], rq_tgl};
@@ -765,7 +777,7 @@ module pix_layer #(
         u_st  <= {u_st[0], st_tgl};
         if (rq_edge) begin
             nxt <= 1'b1; if (!cur_a) run <= 1'b0;
-            n_addr <= la; n_n <= rq_n; n_slot <= rq_slot; n_sm <= rq_sm; n_tag <= rq_tag;
+            n_addr <= la; n_n <= rq_n; n_slot <= rq_slot; n_sm <= rq_sm; n_tag <= rq_tag; n_tight <= rq_tight;
         end
         if (u_aq[2] != u_aq[1]) begin
             a_pend <= 1'b1; a_ln <= 1'b0;
@@ -791,8 +803,11 @@ module pix_layer #(
                 end
             end
         end
-        // the next line once the last one's reads have landed: the HDMI request first, then the A/V request (a line at a time)
-        if (nxt && !rq_edge && !run && out == 5'd0 && !v_rd_data_valid) begin
+        if (((run && cur_a) || a_res) && a_age != 10'h3FF) a_age <= a_age + 10'd1;      // set to 0 when an A/V line starts, below
+        // the next line once the last one's reads have landed: the HDMI request first (over an A/V line in flight, which it pauses), then
+        // a paused A/V line, then the A/V request (a line at a time)
+        if (h_go) begin
+            if (run) begin a_res <= 1'b1; a_sv_a <= rd_a; a_sv_n <= n_left; a_sv_wa <= wa; end
             nxt      <= 1'b0;
             cur_a    <= 1'b0;
             run      <= n_n != 8'd0;
@@ -803,6 +818,16 @@ module pix_layer #(
             cur_slot <= n_slot;
             cur_sm   <= n_sm;
             cur_tag  <= n_tag;
+            cur_tight <= n_tight;
+        end else if (!nxt && a_res && !run && out == 5'd0 && !v_rd_data_valid) begin
+            // cur_ln and cur_last are the paused line's still: the HDMI line does not touch them
+            cur_a    <= 1'b1;
+            run      <= a_sv_n != 8'd0;
+            rd_a     <= a_sv_a;
+            n_left   <= a_sv_n;
+            rcv_left <= a_sv_n;
+            wa       <= a_sv_wa;
+            a_res    <= 1'b0;
         end else if (!nxt && a_pend && !run && out == 5'd0 && !v_rd_data_valid) begin
             cur_a    <= 1'b1;
             run      <= q_n != 8'd0;
@@ -814,14 +839,17 @@ module pix_layer #(
             cur_last <= a_ln || !q_two;
             a_ln     <= 1'b1;
             if (a_ln || !q_two) a_pend <= 1'b0;
+            a_age    <= 10'd0;
             if (q_n == 8'd0 && (a_ln || !q_two)) a_done_tgl <= ~a_done_tgl;
         end
-        // a line not in after 400 clocks (5.3 us) goes before the RISC-V and the REU in mig_arb
-        if (!run) age <= 10'd0;
+        // a line not in after 400 clocks (5.3 us) goes before the engine client (e_: in the Amiga the frame writer) and the RISC-V/REU pair in
+        // mig_arb (age: since this HDMI line began; an A/V line counts a_age, its pauses included); T316: an HDMI line from its start when it is
+        // tight, and while it holds up a paused A/V line that old
+        if (!run || h_go) age <= 10'd0;
         else if (age != 10'h3FF) age <= age + 10'd1;
-        v_urgent <= run && age >= 10'd400;
+        v_urgent <= run && (cur_a ? a_age >= 10'd400 : (cur_tight || age >= 10'd400 || (a_res && a_age >= 10'd400)));
         if (ui_rst) begin
-            nxt <= 1'b0; run <= 1'b0; out <= 5'd0; a_pend <= 1'b0; cur_a <= 1'b0;
+            nxt <= 1'b0; run <= 1'b0; out <= 5'd0; a_pend <= 1'b0; cur_a <= 1'b0; a_res <= 1'b0;
         end
     end
 

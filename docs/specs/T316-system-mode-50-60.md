@@ -411,3 +411,144 @@ D8 (NTSC KERNAL, app only; settles "which ROM goes with which standard" above). 
 - **Vivado effect (expected):** a 24 bit adder with a step mux (about 30 LUT, 30 FF), one latch bit, a wider compare in the dummy raster; no BRAM, no new clock. Timing: the adder runs in sys_clk, one carry chain of 24 bits.
 - **Pipeline:** the PAL video run is registered in `ci/sims.txt` (`apple2_video_pal`), `ci/sims.deps` (`@apple2`) and `ci/sims.lane` (`core:apple2`); the line is `PROGS=- EXTRA=pal sh cores/apple2/sim/run_video.sh` (build folder `video___pal`). Run 2026-12-15: GHDL part in the a8-ghdl container (no python there, so mkrom/mkchr and `check_video.py` ran on the Mac): PASS check_video text and hgr with PAL=1.
 - **Board (pending: Alex), S1:** load apple2.cor, F5 System Mode PAL, cold start; read the frame register (`a2_machine.frames`) twice one second apart: about 50 per second; NTSC about 60; the Picture page names the family (follows PAL / NTSC), 0x4F07 is of the new family. S2: a core without a stored value, with host.cfg `[Video] System=NTSC 60 Hz` (or no host.cfg), runs NTSC (with `PAL 50 Hz` there the Apple starts PAL by D6), about 60 frames per second (about 3.7 % faster than 0.3.3).
+
+### amiga, amiga1200 (pkg034-amiga1200)
+
+- **P1, both cores, application only.** Row `System Mode` (`PAL`, `NTSC`; default `PAL`; a reset row; op `amiga.set_sysmode` in each core's lib),
+  right after the `Chipset` row. Why there: `regset_commit` (`coreapp/src/regset.cc:27`) writes the whole register, the OR of the rows bound to it,
+  so the Chipset row's commit writes CHIPSET_CFG b1 (ntsc) as 0; the reset rows are applied in table order by `boot_apply_settings` ->
+  `regset_apply` (`coreapp/src/boot.cc:117-122`), so the op, later, reads CHIPSET_CFG back (`amiga_regs.v:317`) and sets b1. minimig takes b1
+  only while the machine is in reset (`minimig.v`: `if (clk7_en && reset) ntsc <= chipset_config[1]`). The Chipset bind mask is 0x18 (was 0xFF,
+  the bytes are unchanged). The op calls `picture_set_system` (PAL50 / NTSC60). D6 by the key (`hostshare.h:29`): the host's `NTSC 60 Hz` gives
+  NTSC; `PAL 50 Hz`, `PAL 60 Hz`, `NTSC 50 Hz` and no host.cfg give PAL. `gateware.toml` (both): field `ntsc` (shift 1) of chipset_cfg;
+  `g_settings` 15 -> 16 rows.
+- **Q2 (A500; the coordinator accepted it, 2026-12-15):** in NTSC the application shows 462 rows (`Video::set_view(720, 462)`; PAL 720 x 540),
+  no gateware. Why 462: NTSC blanks vpos 0..20 (`agnus_beamcounter.v`: `vbl = vpos <= vbstop`, `VBSTOP_NTSC_VAL 20`); a long frame has 263 lines
+  (242 after the blanking), a short one 262 (241; the odd field of an interlaced pair). amiga_fb's fixed window starts 10 lines after the
+  blanking, so every NTSC frame writes window lines 0..230 = rows 0..461; the short field lacks line 231. Not the A1200's crop window (the A500
+  is told from the A1200 by FEAT_FBWIN = 0, and the port is registers, DIW taps and LUTs), not black rows.
+- **A1200 picture window in NTSC (coordinator, 2026-12-15: fix it in the lib if the pinned SDK allows).** fbwin's PAL spec (origin 27, 286
+  stream lines, largest window 270 lines) centred an NTSC picture 5 lines too high: NTSC blanks 5 lines fewer (`VBSTOP_PAL_VAL 25`,
+  `VBSTOP_NTSC_VAL 20`; the horizontal timing is the same). `fbwin_poll` reads `*desc->fbwin` at every call (`coreapp/src/fbwin.cc:126`, also in
+  the pinned SDK's source `4bcf94c0`), so `amiga1200.cc` keeps `picture_window_pal` and `picture_window_ntsc` and `op_sysmode` copies one into
+  the spec the descriptor points at. NTSC: origin 22, 241 stream lines (262 - 21), largest window 231 lines from line 10, so the bottom bound is
+  241 and no window reaches a line an NTSC frame does not write. The standard NTSC display window (lines 0x2C..0xF4) gives skip 7, 230 lines
+  (460 rows), centred; the PAL spec gave skip 0, 234 lines. No SDK change. Limit: that the service re-reads the spec is fbwin.cc's code, not
+  a promise of `fbwin.h`; an SDK that caches the spec would undo this without a unit failing (the unit checks the spec and `fbwin_compute`).
+- **P4:** `tools/hdmi_modes.py amiga-gen` writes row 5 (1280 x 1024 at 50 Hz) into both `hdmi_modes_amiga.vh`: 92.161862 MHz, CDCE 197/81,
+  -31.87 ppm, registers 0C 51 2A 6C; rows 3 and 4 stay out (hm_valid 0). The comments of `mode_req.v` and `hdmi_timing.v` (both copies) say
+  so. The Picture item reaches row 5 only with P3: `app/video/edid.h:13` `EDID_ROW_MASK 0x0FC7` has no bit 5, and `app/video/edid.cc:298-300` gives a PC mode
+  no 50 Hz row (it runs row 11, 60 Hz): SDK code, the application package's. Until then the board reaches it through the overlay window (S5 board row).
+  (Corrected 2026-12-15: the System Mode op did reach it - see "Row 5 at every reset" below.)
+- **Row 5 at every reset (board, 2026-12-15; fixed).** Alex, package 0.5.0-dev+20cc19f8, A1200, Picture 1280 x 1024, Scale Fit, host PAL 50 Hz:
+  dark lines across the width, more with Analog On; after a reset the Workbench sat small in the middle. 0.3.3 had none (translated: "everything
+  worked, and now with 1280 x 1024 it no longer does"). Cause: `op_sysmode` called `picture_set_system(PAL50)` at every start and reset
+  (`coreapp/src/picture.cc:668-697`), which re-applies the mode in force in the PAL family; for 1280 x 1024 that is row 5, which the gateware now
+  accepts (P4), while the Picture item picks row 11. Native probe (a12_scale with print lines): start `row 11, row 5 (System Mode), row 11 (Picture)`,
+  after the cold reset `row 5`. Bench `cores/amiga1200/sim/fbload` `run.sh 3 1 340 0 0 <row> <scale>` (LOAD 3, A/V on): row 2 Fit `HDMI underruns 0`,
+  row 5 Fit `7`, row 5 Integer `95` (layer 720 x 540 at 280, 242, the board picture), row 11 Fit `24`. Fix (both libs, `sysmode_picture`): the
+  System Mode moves the HDMI only to a row `EDID_ROW_MASK` offers; otherwise it keeps the row and sets the capture's family
+  (`Video::set_machine_sys`). Units: `a12_scale` and `amiga_scale` case `pal_1280x1024`: `ok   PAL with Picture 1280 x 1024: start and reset stay
+  on row 11 at Fit, no request of row 5`, `scale: 301 checks, 0 failed`; `a12` 158 checks and `amiga500` 112 checks, 0 failed. Open: why the board ran
+  row 5 at Integer is not found (every modelled path writes Fit); the fetch margin of Fit at 1280 x 1024 with the A/V line in flight (row 11 Fit
+  24, row 5 Fit 7 underruns under LOAD 3) is a bench finding older than this change, for P3 (built since: "Fetch margin at 1280 x 1024" below). Left out by the skip (review): `picture_set_system` also sets the Picture page's system name and
+  list family (`g_sysmode`, `set_machine_sys`, static in `picture.cc`): after NTSC -> PAL with 1280 x 1024 the page names NTSC while the machine runs PAL
+  (the 60 Hz row that runs is still right); the generic fix, `picture_set_system` moving only to an offered row, is SDK code for P3, and then the two
+  libs go back to the one call. Board: Picture 1280 x 1024, Analog On, F5 Reset: no
+  dark lines, the picture fills the height.
+- **Fetch margin at 1280 x 1024 (gateware, both Amiga cores; coordinator's brief 2026-12-15, branch `pkg034-amiga1200-fetch`).** The pixel layer's
+  line fetch must fit one output line while an A/V line is in flight, so 1280 x 1024 with Analog On shows no dark lines.
+  - Cause, read from the code and measured (bench `cores/amiga1200/sim/fbload`, `run.sh 3 1 340 0 0 <row> <scale>`: LOAD 3, A/V on).
+    (1) A picture shown less than twice its height (Fit at 1280 x 1024: 540 source lines on 960 output lines) has source lines that show on one
+    output line only; the next line is asked for when the current one starts (`pix_layer.v` cx 24 block, `rq_tgl`) and then has one output line
+    (18.3 us at row 5, 15.8 us at row 11 in the bench's raster). (2) An A/V line in flight was never stopped (before: `wire issue = run && (cur_a ||
+    !nxt) && ...`, and the HDMI line started only at `!run`) and under LOAD 3 held the HDMI line 6.5-13.8 us: DBG 1 (2327282a5), row 5 Fit, all 7
+    underruns `asked 18292 ns ago, A/V line in flight then 1 (101..180 words to land), own reads began +6495..+13802 ns`. (3) An HDMI line that is
+    not urgent waits behind the engine client, through which the A1200's frame writer streams its lines, for up to 400 ui_clk (5.3 us)
+    (`mono/host/ddr2_port.v:151-152`: `eng = ... && !(v_ok && v_urgent)`, `vid = v_ok && !eng && ...`). With (2) fixed alone, row 11 Fit kept one
+    underrun with no A/V line in its way: `UNDER 1 at line 668 (m 342): asked 15823 ns ago, A/V line in flight then 0 (0 words to land), own reads
+    began +14 ns`.
+  - Change: `cores/amiga1200/mono/host/pix_layer.v` and `cores/amiga/mono/host/pix_layer.v`, the same file (each `mono/host/FROM` says so);
+    `host/`, `cores/common/` and the other cores are unchanged. (a) Pause: a pending HDMI request stops an A/V line's reads (`:759` `issue = run &&
+    !nxt && ...`); the HDMI line starts once the reads in flight have landed, also over an A/V line in flight (`:772` `h_go`); that line's next
+    address, reads left and next word are kept (`:810`, `a_res`, `a_sv_*`; reads left = words still to land, since none is in flight), and it goes on
+    from that word before a new A/V line starts (`:822-830`), with its own `cur_ln` / `cur_last`, which the HDMI line does not write. (b) Tight lines:
+    the pixel side marks a request whose line shows from the next output line on (`:446`, `:454` `rq_tight <= vq != 2'd0`; the frame-start requests
+    `:410`, `:415` 0); such an HDMI line is urgent from its first read. (c) Urgency per line (`:848-850`): `age` restarts at every HDMI line start,
+    also a pausing one; an A/V line counts `a_age` from its start through its pauses (`:806`, `:842`); an HDMI line that holds up a paused A/V line
+    older than 400 clocks is urgent too. Both `tb_fbload.sv` (A1200 and A500) now check every A/V word: word k of a line from the line's first
+    address + 8 k, the words in order, the fetcher's last word = word `q_n - 1`; they print `AVLINES whole W of R requested, paused by an HDMI line P,
+    words out of place B`, and B != 0 is a FAIL (`cores/amiga1200/sim/fbload/tb_fbload.sv:274-305, 370-372`).
+  - Before / after, `run.sh 3 1 340 0 0 <row> <scale>` (before: the pix_layer of `dd432fcbc`; pause only = (a) without (b) and (c); after = this
+    commit's file; Mac, iverilog, 13-14 min a run):
+
+    | Row, scale | Before: HDMI underruns / A/V late | Pause only | After: HDMI underruns / A/V late / lost / writer clk a line, mean / max / queue max | After: AVLINES |
+    |---|---|---|---|---|
+    | 5 Fit (1280 x 1024 at 50 Hz) | 7 / 0 of 328 | 0 / 0 | **0 / 0 of 328 / 0** / 2,096 / 4,081 / 1 of 3 | whole 658 of 658, paused 228, out of place 0 |
+    | 11 Fit (1280 x 1024 at 60 Hz, 0.3.3's row) | 24 / 0 of 330 | 1 / 0 | **0 / 0 of 330 / 0** / 2,281 / 4,610 / 1 of 3 | whole 662 of 662, paused 275, out of place 0 |
+    | 2 Fit (1080p50) | 0 / 0 of 329 | 0 / 0 | **0 / 0 of 329 / 0** / 2,062 / 3,929 / 1 of 3 | whole 659 of 660, paused 209, out of place 0 |
+    | 5 Integer (720 x 540 at 280, 242) | 95 / 1 of 327 | 0 / 27 | 0 / **4 of 327** / 0 / 3,105 / 8,274 / **2 of 3** | whole 656 of 658, paused 366, out of place 0 |
+
+    After-lines, verbatim (each `PASS tb_fbload`): row 5 Fit `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3, writer line avg 2096 max 4081 ui
+    clk (64 us = 4800), wait/word 4.81 | HDMI underruns 0 | A/V late 0 of 328 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`; row 11 Fit
+    `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3, writer line avg 2281 max 4610 ui clk (64 us = 4800), wait/word 5.32 | HDMI underruns 0 |
+    A/V late 0 of 330 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`; row 2 Fit `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3,
+    writer line avg 2062 max 3929 ui clk (64 us = 4800), wait/word 4.71 | HDMI underruns 0 | A/V late 0 of 329 | ... | words 103680 (correction 0) bad 0
+    | DRAM errors 0`; row 5 Integer `RESULT load 3 av 1 lines 340: lost 0, queue max 2 of 3, writer line avg 3105 max 8274 ui clk (64 us = 4800),
+    wait/word 7.61 | HDMI underruns 0 | A/V late 4 of 327 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`, run on the committed file
+    (`8d3303a65`, after the review; the same line as the experiment copy's earlier run, `urgent 675758`). "whole W of R": the 1 or 2 lines short are the
+    last request's, still in flight when the run ends (A/V late 0). Row 11 Fit after = the experiment's numbers to the line (the bench is deterministic).
+  - Row 5 Integer, a trade-off accepted by Alex (D9, 2026-12-16; the review of 2026-12-15 had left it to him): at Integer x1 every source line shows on
+    one output line, so every HDMI line is tight and goes before the frame writer; LOAD 3 then needs more of the DDR2 than it has: HDMI 95 -> 0
+    underruns, A/V late 1 -> 4 of 327 (pause only: 27; (c) brought it to 4), the writer's worst line 3,670 -> 8,274 clk and its queue 1 -> 2 of 3, no
+    line lost. The progress lines of the committed run show where (`Amiga line 96 ... avg 2081 ... urgent 119111` at 7,619,504 ns, `Amiga line 192 ...
+    avg 3813 ... urgent 541653` at 14,878,517 ns): over those 96 lines the writer's mean line is 5,545 clk (64 us = 4,800) and the video client is
+    urgent in 422,542 of 544,426 ui clk (78 %). The review's alternative, a tight line urgent only while it falls behind one word per 4 clk
+    (`(cur_tight && age[9:2] > h_got)` in place of `cur_tight`, `h_got` = the line's words landed since its start; an experiment copy, not committed), is worse on both other counts: `lost 0, queue max 3 of 3, writer line avg 3224
+    max 9396 ... HDMI underruns 0 | A/V late 11 of 327`, `AVLINES whole 657 of 658 requested, paused by an HDMI line 382, words out of place 0`, `PASS
+    tb_fbload` (the paced line runs longer, so the A/V line stays paused longer, and the writer still waits). On the board this case needs Picture
+    1280 x 1024 with Scale Integer and a heavy chip load.
+  - A500 bench (`cores/amiga/sim/fbload/run.sh LOAD 1 285 1`: 1080p50, format 1, no tight line at 2 x): LOAD 3 `RESULT load 3 av 1 lines 285: lost 0,
+    queue max 1 of 3, writer line avg 726 max 1566 ui clk (64 us = 4800), wait/word 3.00 | HDMI underruns 0 | A/V late 0 of 270 | ... | words 48600
+    (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 540 of 540 requested, paused by an HDMI line 66, words out of place 0`, `PASS tb_fbload`
+    (T259 S23 before: 712 / 1,260, 0, 0). LOAD 4 with the pause only: `lost 0, ... writer line avg 1315 max 2188 ... HDMI underruns 0 | A/V late 0 of
+    255`, `AVLINES whole 513 of 514 requested, paused by an HDMI line 146, words out of place 0`, `PASS tb_fbload`; LOAD 4 on the committed file
+    (`8d3303a65`, after the review): `RESULT load 4 av 1 lines 285: lost 0, queue max 1 of 3, writer line avg 1444 max 2396 ui clk (64 us = 4800),
+    wait/word 6.99 | HDMI underruns 0 | A/V late 0 of 255 | ... | words 48600 (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 513 of 514
+    requested, paused by an HDMI line 144, words out of place 0`, `PASS tb_fbload`.
+  - Cost (estimate; the pipeline's Vivado run of both cores measures it): yosys `synth_xilinx -family xc7` of `pix_layer` alone, before -> after:
+    LUT 1,682 -> 1,726 (+44), FDRE 2,288 -> 2,348 (+60), CARRY4 213 -> 216 (+3), block RAM and DSP unchanged. Expect about +45..70 LUT and +55..60 FF
+    a core: the A1200 at 82.08 % LUT (T270 S19: 26,757) goes to about 82.3 %, the A500 (78.63 %) to about 78.8 %. The new paths are one mux input
+    more on `rd_a`, `n_left`, `rcv_left`, `wa` in ui_clk (75 MHz); no new clock crossing (`rq_tight` crosses with the request's other fields).
+  - Board (Alex), after the pipeline's build: A1200, Picture 1280 x 1024, Scale Fit, Analog On, at PAL (row 11 today, row 5 with P3) and NTSC, a busy
+    demo (Spaceballs): no dark lines on HDMI, the A/V picture whole; the same at 1080p50; A500 the same at its default.
+- **Evidence.**
+  - S1, S2 (A500): the 37 units of CA_GROUP=amiga, `tests/coreapp: 43 test programs passed`; unit `amiga500` again after the A1200 window
+    check went into the shared case: `test amiga500: PASS`, `test_amiga500: 112 checks, 0 failed`. `sysmode_case`
+    covers the five host cases (S2), the change at the next reset PAL -> NTSC -> PAL (S1), the Chipset bits kept, the family, the 462 / 540
+    rows. Goldens `ids_amiga.txt`, `menu_amiga.txt`, `keywalk_amiga.txt`: only the new row.
+  - S1, S2 (A1200): the 20 units of `cores/amiga1200/app/sdk.toml`, `tests/coreapp: 26 test programs passed`; `test a12: PASS`,
+    `test_a1200: 158 checks, 0 failed` (the same cases, plus `fbwin_std_check`: origin 22 / 27, the standard window skip 7 / 230 lines in NTSC,
+    10 / 270 in PAL, after every reset); `test a12_fbwin: PASS`. Golden `menu_amiga1200.txt`: only the new row.
+  - Q2: `cores/amiga/sim/run_fbntsc.sh` (tb_fbntsc.sv, the real amiga_fb): `PASS tb_fbntsc errors=0`: a long, a short and an interlaced NTSC
+    frame each write rows 0..461 once with their line and nothing below 463; the PAL control fills all 540 rows. CI `amiga_fbntsc`, tier 1.
+  - S5: `tools/hdmi_modes.py check`: `PASS hdmi_modes amiga: rows 0..11 are the host's (Frame follow Off, the default), row 5 the tool's
+    1280x1024 at 50 Hz (T316) ...`; selftest 9/9 and 31/31 (3 T316 mutations). Bench `cores/amiga/sim/hdmi_timing/run.sh` (both copies):
+    per copy (amiga, amiga1200) `PASS hdmi_timing amiga: 10 modes, 3 refused (FOLLOW 1)` and `PASS hdmi_timing amiga: 3 modes, 0 refused
+    (FOLLOW 0)`; row 5: `mode 5: 1688 x 1092 x1 = 1843296 clocks, 49.998 Hz (row 50.000), pixel clock 92161862 Hz`, exact geometry, sync
+    polarity and widths, no align (only rows 2, 8, 14 align); rows 3, 4, 15 refused (valid 0, nothing runs). 557 s / 590 s a copy on the Mac.
+    CI `amiga_hdmi_timing`, tier 1.
+  - Board (Alex), per core: F5 `System Mode` NTSC, Reset: Kickstart screen at 60 Hz, 0x4F07 a row of 6..8, the Picture page names NTSC; A500:
+    no stale rows below the picture, the picture centred; A1200: the picture centred; back to PAL. S5: 0x4F00 = 0x05 on a screen that takes
+    1280 x 1024 at 50 Hz: 0x4F07 = 5, 0x4F06 b7 = 0, the screen reports 1280 x 1024 at 50 Hz.
+- **Known, harmless (A1200, NTSC `fbwin`):** at the first poll `st->applied` already holds the NTSC default (231 lines) while the gateware's crop
+  still holds the power-up 270 lines. While `fbwin_compute` finds no display window, rows 462..539 of the 540-row frame stay black: nothing writes
+  them after `video->init`, so they are black, not stale. The next poll with a display window sets the crop.
+- **CI, no change:** `ci/sims.lane` maps `amiga_hdmi_timing` to `large:amiga`, so a change to the A1200's table alone fires no amiga lane; kept as
+  is, the same as `amiga_fbsel` and `amiga_fbstall`.
+- **Open:** Q1 (Frame follow On with NTSC) is Alex's; nothing is built for it.
+
+### amiga, amiga1200 (n034-amiga)
+
+The merged tree `n034-amiga` (IDE reset branch + fetch margin branch + `origin/integration`, no conflict) was benched once: the fetch-margin numbers are unchanged to the line. `cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 1` (row 5 Fit): `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue max 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`, `PASS tb_fbload`. `... 5 0` (row 5 Integer, D9's trade-off): `HDMI underruns 0 | A/V late 4 of 327`, writer line avg 3105 max 8274, queue max 2 of 3, `AVLINES whole 656 of 658 requested, paused by an HDMI line 366`, `PASS tb_fbload`. The IDE RESET benches of T317 P1 on the same tree (`run_l2check.sh a1200` and `a500`, both PASS) show the two changes do not interfere. `a06e2233b` (SDK table opt-in) is not applied; `sysmode_picture` stays in the libs.
+- **Pending:** pipeline bitstream (LUT and WNS of both Amiga cores); board S5 (a screen taking 1280x1024@50, row 5 of `hdmi_modes_amiga.vh`).

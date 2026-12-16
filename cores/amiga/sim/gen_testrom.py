@@ -235,6 +235,53 @@ if MODE in ('ide', 'ide2', 'ide3'):
     for _ in range(4):
         w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
     move_w_abs(0xD15D, 0x108)
+if MODE == 'ide':
+    # T317 P1 (#232): the RESET instruction while HD0 is idle and ready, as AmigaVision's startup does it (ColdReboot). The rest of the
+    # sector (252 words to $40000) ends the transfer: status $40 to $131, the sector number register to $13A (7: the read of sector 6 advanced
+    # it). RESET, OVL off again (any write to CIA A), then poll the status until BSY is clear and DRDY set, at most 4096 times: the last
+    # status to $133, the polls left to $134 ($FFFF: none left, still busy), the sector number register to $13C (1 when Gayle was reset),
+    # $D170 to $136. Then READ SECTORS of cyl 0 head 0 sector 7 (LBA 6): four words to $240, $D172 to $138.
+    for a in (0x130, 0x132, 0x134, 0x136, 0x138, 0x13A, 0x13C):
+        move_w_abs(0, a)
+    w(0x207C); l(0x40000)              # movea.l #$40000,a0
+    w(0x303C); w(251)                  # move.w #251,d0
+    lp = len(code)
+    w(0x30F9); l(0xDA0000)             # move.w $DA0000,(a0)+
+    w(0x51C8); w((lp - len(code)) & 0xFFFF)   # dbra d0,lp
+    w(0x1039); l(0xDA001C)             # move.b status,d0
+    w(0x13C0); l(0x131)                # move.b d0,$131
+    w(0x7000)                          # moveq #0,d0
+    w(0x1039); l(0xDA000C)             # move.b sector number,d0
+    w(0x33C0); l(0x13A)                # move.w d0,$13A
+    w(0x4E70)                          # RESET
+    move_b_abs(0x02, 0xBFE001)         # the RESET set OVL again (ROM at 0): chip RAM at 0 as at the start
+    w(0x323C); w(4095)                 # move.w #4095,d1
+    lp = len(code)
+    w(0x1439); l(0xDA001C)             # move.b status,d2
+    w(0x1002)                          # move.b d2,d0
+    w(0x0200); w(0x00C0)               # andi.b #$C0,d0
+    w(0x0C00); w(0x0040)               # cmpi.b #$40,d0   (DRDY, not BSY)
+    w(0x6704)                          # beq.s over the dbra
+    w(0x51C9); w((lp - len(code)) & 0xFFFF)   # dbra d1,lp
+    w(0x13C2); l(0x133)                # move.b d2,$133
+    w(0x33C1); l(0x134)                # move.w d1,$134
+    w(0x7000)                          # moveq #0,d0
+    w(0x1039); l(0xDA000C)             # move.b sector number,d0
+    w(0x33C0); l(0x13C)                # move.w d0,$13C
+    move_w_abs(0xD170, 0x136)
+    move_b_abs(0xA0, 0xDA0018)         # drive 0, head 0
+    move_b_abs(0x00, 0xDA0010)         # cylinder low
+    move_b_abs(0x00, 0xDA0014)         # cylinder high
+    move_b_abs(0x07, 0xDA000C)         # sector 7
+    move_b_abs(0x01, 0xDA0008)         # sector count 1
+    move_b_abs(0x20, 0xDA001C)         # READ SECTORS
+    w(0x1039); l(0xDA001C)             # move.b status,d0
+    w(0x0800); w(3)                    # btst #3,d0   (DRQ)
+    w(0x67F4)                          # beq.s back to the move.b
+    w(0x207C); l(0x240)                # movea.l #$240,a0
+    for _ in range(4):
+        w(0x30F9); l(0xDA0000)         # move.w $DA0000,(a0)+
+    move_w_abs(0xD172, 0x138)
 if MODE in ('ide2', 'ide3'):
     # T295: the same through Gayle's second channel ($DA1000, HD2 = channel 1 master): cylinder 1, head 0, sector 3 (HD2's geometry in the bench's RDB is
     # 48 cylinders, 2 heads, 16 sectors: LBA (1 * 2 + 0) * 16 + 2 = 34; with HD0's geometry it would be 130), four words to $210, flag $D15E at $10A
@@ -315,6 +362,14 @@ if MODE == 'ide3':
     move_b_abs(0x02, 0xBFE001)                         # the RESET set OVL again (ROM at 0): chip RAM at 0 as at the start
     delay(); delay()
     ide_cmd(0, 0, 0, 0, 6, 1, 0x20); wait_drq(0); read_words(0, 0x230, 4); move_w_abs(0xD168, 0x11E)
+    # T317 P1: channel 1 after the transaction the RESET came into (that transaction is over: channel 0's command waited for it). Its status to $140,
+    # its sector number to $142 and its sector count to $144 (words); flag $D16E at $146. The transaction left status $48, sector 1 (16 sectors from
+    # sector 1 end on the next track), count 4; the engine's reset pass leaves $40, sector 1, count 0
+    for reg_, buf in ((0x1C, 0x140), (0x0C, 0x142), (0x08, 0x144)):
+        w(0x7000)                                      # moveq #0,d0
+        w(0x1039); l(0xDA1000 + reg_)                  # move.b register,d0
+        w(0x33C0); l(buf)                              # move.w d0,buf
+    move_w_abs(0xD16E, 0x146)
     # T295 D11 M-A (ii): HD1 ejected by the bench at flag $D168; a read of one sector of HD0 (LBA 5); flag $D169 at $120 after DRQ, before the words;
     # the bench mounts HD1 on that flag; two delays so the probe, the parse and the presence pass run; then 256 words to $70000; flag $D16A at $122
     delay(); delay()

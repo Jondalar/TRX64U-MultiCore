@@ -3,7 +3,8 @@
 // amiga_eport + amiga_fb (A500, RGB565, FB_BASE_W / BUF_STRIDE_W as amiga_core.v sets them) on the e_ port, pix_layer (format 1, 720 x 540 -> 1440 x 1080,
 // smoothing off) and av_rgb (PORT 1, FMT2 0, RGB) on the v_ port, at 1080p50. Stimulus: a PAL Denise raster at ce28, the HDMI raster, a chip bus load per 7 MHz cycle
 // (LOAD 0..3 as the A1200's bench, LOAD 4 the bus full). The bench MEASURES the writer's lost lines (`overruns`), queue depth, time per line, HDMI underruns, A/V late lines and the
-// DDR2 command mix, and checks every word the writer hands the arbiter (row and line data: the colour of a pixel encodes the Denise line it came from).
+// DDR2 command mix, and checks every word the writer hands the arbiter (row and line data: the colour of a pixel encodes the Denise line it came from) and every
+// A/V word (T316: from its line's address, in order, also across a pause of the A/V line for an HDMI line).
 // Not interlaced (the weave is checked by run_fbweave.sh and run_fbeq.sh).
 //   run.sh [LOAD 0..4] [AV 0|1] [LINES] [FAIL_ON_LOSS 0|1]
 `timescale 1ps/1ps
@@ -232,6 +233,38 @@ module tb_fbload #(
             if (bad_words < 5) $display("%0t ns: BAD word addr %h (row %0d col %0d) data %h want pixel %h", $time / 1000, e_addr, wrow, wcol, e_wdf_data, wpx);
         end
     end
+    // T316 (fetch margin): every A/V line lands whole and in order, also across a pause (pix_layer a_res: an HDMI request took the fetcher and
+    // the A/V line went on from its word afterwards): word k of a line comes from the line's first address + 8 k, the words follow each other,
+    // and the word the fetcher counts as the line's last is word q_n - 1. The reads in flight are matched to their data in order (MIG returns
+    // reads in order). Pauses and whole lines are counted; the lines requested too (a two-line request asks for two). The A1200's bench has the same.
+    reg [26:0] vq [0:63];
+    integer vq_w = 0, vq_r = 0, av_k = -1, av_bad = 0, av_whole = 0, av_pause = 0, av_req = 0;
+    reg [26:0] av_base = 27'd0, av_ra = 27'd0; reg ares_d = 1'b0;
+    always @(posedge ui_clk) begin
+        ares_d <= pxl.a_res;
+        if (pxl.a_res && !ares_d) av_pause = av_pause + 1;
+        if (pxl.u_aq[2] != pxl.u_aq[1]) av_req = av_req + (a_rq_two ? 2 : 1);
+        if (v_en && v_rdy && v_cmd == 3'b001) begin vq[vq_w % 64] = v_addr; vq_w = vq_w + 1; end
+        if (pxl.v_rd_data_valid) begin
+            av_ra = vq[vq_r % 64]; vq_r = vq_r + 1;
+            if (pxl.a_we_a || pxl.a_we_b) begin
+                if (pxl.a_wa[7:0] == 8'd0) av_base = av_ra;
+                else if (pxl.a_wa[7:0] != av_k + 1 || av_ra != av_base + {pxl.a_wa[7:0], 3'b000}) begin
+                    av_bad = av_bad + 1;
+                    if (av_bad < 5) $display("%0t ns: A/V word %0d (line %0s, pair %0d) from %h, the word before %0d, the line from %h", $time / 1000,
+                        pxl.a_wa[7:0], pxl.a_we_b ? "B" : "A", pxl.a_wa[8], av_ra, av_k, av_base);
+                end
+                av_k = pxl.a_wa[7:0];
+                if (pxl.run && pxl.rcv_left == 8'd1) begin
+                    if (av_k == pxl.q_n - 1) av_whole = av_whole + 1;
+                    else begin
+                        av_bad = av_bad + 1;
+                        if (av_bad < 5) $display("%0t ns: A/V line ends at word %0d of %0d", $time / 1000, av_k, pxl.q_n);
+                    end
+                end
+            end
+        end
+    end
     // HDMI underruns (pix_layer: a line not in when it starts on screen), A/V lines not in when the window line starts
     integer under = 0, av_late = 0, av_lines = 0; reg ut_d = 1'b0;
     always @(posedge pix_clk) begin ut_d <= pxl.under_tgl; if (pxl.under_tgl != ut_d) under = under + 1; end
@@ -291,7 +324,9 @@ module tb_fbload #(
         $display("RESULT load %0d av %0d lines %0d: lost %0d, queue max %0d of 3, writer line avg %0d max %0d ui clk (64 us = 4800), wait/word %0d.%02d | HDMI underruns %0d | A/V late %0d of %0d | DDR2 rd %0d wr %0d turn %0d ref %0d (%0d ui clk) | cmds c %0d e %0d v %0d still %0d urgent %0d | words %0d (correction %0d) bad %0d | DRAM errors %0d",
             LOAD, AV, amiga_lines, fb_over, infl_max, ln_n ? ln_sum / ln_n : 0, ln_max, words ? put_wait / words : 0, words ? (put_wait * 100 / words) % 100 : 0,
             under, av_late, av_lines, d_rd, d_wr, d_turn, d_ref, ncyc, k_c, k_e, k_v, k_vw, urg, wr_words, c_words, bad_words, board.dram.errors);
-        if (bad_words != 0 || (FAIL_ON_LOSS != 0 && (fb_over != 16'd0 || under != 0))) $display("FAIL tb_fbload lost %0d underruns %0d", fb_over, under);
+        $display("AVLINES whole %0d of %0d requested, paused by an HDMI line %0d, words out of place %0d", av_whole, av_req, av_pause, av_bad);
+        if (bad_words != 0 || av_bad != 0 || (FAIL_ON_LOSS != 0 && (fb_over != 16'd0 || under != 0)))
+            $display("FAIL tb_fbload lost %0d underruns %0d A/V words out of place %0d", fb_over, under, av_bad);
         else $display("PASS tb_fbload");
         $finish;
     end

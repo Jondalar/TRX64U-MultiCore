@@ -25,6 +25,7 @@ area F5 AMIGA
     setting Slow RAM = None | 512K | 1M | 1.5M (default 512K, at next reset)
     setting Fast RAM = None | 2M | 4M (default None, at next reset)
     setting Chipset = OCS | ECS (default OCS, at next reset)
+    setting System Mode = PAL | NTSC (default PAL, at next reset)
     setting Floppy drives = 1 | 2 | 3 | 4 (default 2, at next reset)
     setting Floppy write protect = No | Yes (default No, at next reset)
     setting Real-time clock = Off | On (default Off, at next reset)
