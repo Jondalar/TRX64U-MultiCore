@@ -197,6 +197,7 @@
     reg  x_capslk = 0;
     reg  x_d4080 = 0;
     reg  x_boot64 = 0;
+    reg  [45:0] sid_cfg = 0;
     reg  vd_clk = 0;
     reg  [15:0] vd_addr = 0;
     reg  vd_we = 0;

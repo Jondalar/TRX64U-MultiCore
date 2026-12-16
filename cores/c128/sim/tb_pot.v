@@ -1,4 +1,4 @@
-// T277 part 2 step 1: the C128's POT path, digital side. The real slice: c64_redip_sid_pot (sid_api + sid_pot, as core_sources.tcl reads it),
+// T277 part 2 step 1: the C128's POT path, digital side. The real slice: c64_redip_sid_pot_c128 (sid_api_c128 + sid_pot, as core_sources.tcl reads it),
 // pot_port #(.VC20(0)) and pot_pins with POT_PINS = 0x31 (the value c128/desc.toml writes), the comparator synchroniser of layer2_c128.v
 // (two flip-flops), the strobe cyc = vic_phi2_n && !vic_stall. c64_top_c128.v is not instantiated (the whole C128); its two select assigns
 // are copied below (pot_sel1 / pot_sel2) and the wiring of pot_port_0 is the same port list. SWAPSEL (negative check) uses PA7 for port 1.
@@ -40,9 +40,11 @@ module tb_pot;
   reg use_io = 1'b0;
   assign {sid_pot_y, sid_pot_x} = use_io ? ch_io : ch_gen;
   wire signed [23:0] aw0, aw1;
-  c64_redip_sid_pot sid0 (.clk(clk), .reset(reset), .clk_phi(phi), .phi2_n(strobe), .clk_sample(tmds), .reset_sample(reset_s),
+  reg m1 = 1'b0, m2 = 1'b0;                    // T308 D8: SID 1's and SID 2's model (1 = 8580)
+  c64_redip_sid_pot_c128 sid0 (.clk(clk), .reset(reset), .clk_phi(phi), .phi2_n(strobe), .clk_sample(tmds), .reset_sample(reset_s),
     .cen(sid_cen), .we(sid_we), .addr(sid_addr), .din(sid_din), .dout(sid_dout), .audio_sample_en(1'b0),
-    .audio_sample_word_0(aw0), .audio_sample_word_1(aw1), .sid_model(1'b0), .sid_dual(1'b0), .sid_pan(1'b0), .sid_auto_mono(1'b0),
+    .audio_sample_word_0(aw0), .audio_sample_word_1(aw1), .sid_model(m1), .sid2_model(m2), .sid_dual(1'b0), .sid_pan(1'b0), .sid_auto_mono(1'b0),
+    .fc1_base(9'd245), .fc1_offset(-11'sd780), .fc2_base(9'd245), .fc2_offset(-11'sd780),
     .pot_x(sid_pot_x), .pot_y(sid_pot_y), .pot_dis(pot_dis));
 
   // the board: comparators from the pins
@@ -284,6 +286,11 @@ module tb_pot;
     check("case5 pins checked over >= 2 periods (clk)", pin_chk >= 2*512*CPC, 1);
     check("case5 skew discharge edge (2 FF + register)", sk_r, 3);
     check("case5 skew count edge (2 FF + register)", sk_f, 3);
+    // ---- case 10 (T308 D8): each model input reaches its own engine of the reDIP block ({SID 2, SID 1}, MOS6581 = 0, MOS8580 = 1)
+    m1 = 1'b0; m2 = 1'b1; #1; check("case10 SID 2 8580, SID 1 6581: engine models", sid0.sid_api_0.model, 2);
+    m1 = 1'b1; m2 = 1'b0; #1; check("case10 SID 1 8580, SID 2 6581: engine models", sid0.sid_api_0.model, 1);
+    m1 = 1'b1; m2 = 1'b1; #1; check("case10 both 8580: engine models", sid0.sid_api_0.model, 3);
+    m1 = 1'b0; m2 = 1'b0; #1; check("case10 both 6581: engine models", sid0.sid_api_0.model, 0);
     if (fails == 0) $display("PASS tb_pot"); else $display("FAIL tb_pot: %0d checks", fails);
     $finish;
   end
