@@ -81,7 +81,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | Unzip flow and its one-file picker (Z on a .zip) | No tree of `mktree.py` has a .zip; Z on another file is played (browse:unzip_not_zip). The flow's screens are for the ue2emu stage. |
 | Recovery guard / repair flow (T265) | hostsim's `guard_info()` reports a start by something else (no guard block from the boot ROM): the flow never opens. |
 | The writing pages of restore, .txu update and ESP32 flashing (erase, program, verify, result) | The simulator has no flash chip: the flows stop at "This board: none" / the refusal page. ue2emu stage. |
-| Direct start text ("Starting <name> - hold C= for the menu") | Drawn on the hardware text layer (ovtext.cc), not into the LVGL frame, and only by the power-on direct phase, which `hostui_test_init` does not run. |
+| Direct start text ("Starting <name> - hold C= for the menu") | Drawn on the hardware text layer (app/video/ovtext.cc, SDK base), not into the LVGL frame, and only by the power-on direct phase, which `hostui_test_init` does not run. |
 | Splash and the saved menu picture at power-on | Power-on path (`startup`), not run by `hostui_test_init`. |
 | A running flow cancelled with ESC in the middle (format, copy of a big file) | Keys reach a job only when it waits for the person; the copy of the 8.3 GiB file would write 8.3 GiB to the Mac's disk and is not played. |
 | Copy / move progress notes ("Copying x: 37%    ESC cancels") | The files of the trees copy in one pass; no note is drawn between two steps. |

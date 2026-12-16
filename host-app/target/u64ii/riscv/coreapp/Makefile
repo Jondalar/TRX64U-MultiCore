@@ -226,6 +226,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			trxbrowse.cc \
 			videomode.cc \
 			edid.cc \
+			ovtext.cc \
 			run.cc \
 			$(PRJ).cc
 

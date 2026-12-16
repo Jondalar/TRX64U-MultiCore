@@ -959,7 +959,6 @@ static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
 static TrxBrowse bw;                            // the file browser's list and panel (trxbrowse.h draws them)
 static lv_obj_t *b_note, *b_sub;
 static lv_obj_t *n_eth, *n_ftp, *n_media, *n_rest;
-static lv_obj_t *c_pat;                         // colour screen: solid / stripe layer
 
 static void set_txt(lv_obj_t *l, const char *s)
 {
@@ -2415,59 +2414,21 @@ static int wifi_entry_vis(void)
 // ---- layer proof (colour screen), built when first used ---------------------------------------------------------
 static void buffer_report(void);
 static void buffers_mode(bool single);
+static TrxColorTest ctest;
 static void build_colors(void)
 {
-    static const uint32_t sw[] = { 0x000000, 0x070a12, 0x0d1220, 0x111827, 0x273047, 0x404040, 0x808080, 0xc0c0c0, 0xffffff,
-                                   0xff0000, 0x00ff00, 0x0000ff, 0x800000, 0x008000, 0x000080, 0x8376ff, 0x6de7ff, 0xff7a72, 0xffc15a };
-    BSTEP {
-        vwin[V_COLORS] = box(vhold ? vhold : scr, 0, 0, SW, SH, C_BG, 0);
-        set_hidden(vwin[V_COLORS], true);
-    }
-    lv_obj_t *p = vwin[V_COLORS];
-    for (int i0 = 0; i0 < (int)(sizeof(sw) / sizeof(sw[0])); i0 += 5) {
+    for (int i = 0; i < TRX_COLORTEST_STEPS; i++) {
         BSTEP {
-            for (int i = i0; i < (int)(sizeof(sw) / sizeof(sw[0])) && i < i0 + 5; i++) {
-                int cols = COMPACT ? 4 : 5, pitch = COMPACT ? 150 : 180, bw = COMPACT ? 134 : 160, bh = COMPACT ? 62 : 90, py = COMPACT ? 76 : 110;
-                int x = 20 + (i % cols) * pitch, y = (COMPACT ? 48 : 60) + (i / cols) * py;
-                box(p, x, y, bw, bh, sw[i], 0);
-                char t[16];
-                snprintf(t, sizeof(t), "%06x", (unsigned)sw[i]);
-                txt(p, x, y + bh + 2, t, F_SMALL, C_INK);
-            }
+            trx_colortest_build(&ctest, vhold ? vhold : scr, i, HC_COLORS_TEXT);
+            vwin[V_COLORS] = ctest.screen;
         }
-    }
-    BSTEP {
-        lv_obj_t *ct = txt(p, 20, 12, HC_COLORS_TEXT, F_TEXT, C_INK, COMPACT ? SW - 40 : 0);
-        if (COMPACT) {
-            line1(ct);
-        }
-        c_pat = box(p, 0, 0, SW, SH, 0x000000, 0);
-        set_hidden(c_pat, true);
     }
 }
 
 static void update_colors(void)
 {
     EN(A_COLORS);
-    if (!nv.cpat) {
-        set_hidden(c_pat, true);
-        return;
-    }
-    lv_obj_clean(c_pat);
-    static const uint32_t col[] = { 0xff0000, 0x00ff00, 0x0000ff, 0x000000 };
-    static const char names[] = "rgbk";
-    const char *f = strchr(names, nv.cpat);
-    if (f) {
-        lv_obj_set_style_bg_color(c_pat, lv_color_hex(col[f - names]), 0);
-    } else {
-        lv_obj_set_style_bg_color(c_pat, lv_color_hex(0x000000), 0);
-        if (nv.cpat == 'v') {
-            for (int x = 0; x < SW; x += 2) box(c_pat, x, 0, 1, SH, 0xff0000, 0);
-        } else if (nv.cpat == 'h') {
-            for (int y = 0; y < SH; y += 2) box(c_pat, 0, y, SW, 1, 0xff0000, 0);
-        }
-    }
-    set_hidden(c_pat, false);
+    trx_colortest_pattern(&ctest, nv.cpat);
 }
 
 // ---- shell and switching ------------------------------------------------------------------------------------------------
@@ -2624,7 +2585,7 @@ static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.ro
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
-static lv_obj_t *st_root, *st_text, *st_pctl, *st_hint, *st_err, *st_title, *st_bar;      // T297 D12: one line of text, one bar over the whole start
+static TrxStartPanel st;      // T297 D12: one line of text, one bar over the whole start; drawn by the SDK's start panel (T239.6 row 21)
 static DrawGate st_gate;
 static uint32_t st_first_draw_ms;
 static char st_msg[72], st_shown_msg[72];     // T297 D6/D12: the line of text while a step runs (the message of progress()); empty: the step's own words
@@ -2634,16 +2595,10 @@ static void build_start(void)
 {
     int w = 600;
     BSTEP {
-        st_root = box(trx_overlay(), (SW - 600) / 2, 130 + (SH - 540) / 2, 600, 190, C_PANEL, 1);
-        trx_page_hide(st_root);
-        st_title = txt(st_root, 20, 14, "", F_TITLE, C_INK, w - 40);
+        trx_start_build(&st, 0);
     }
     BSTEP {
-        st_text = txt(st_root, 20, 66, "", F_TEXT, C_INK, w - 110);
-        st_pctl = txt(st_root, w - 80, 66, "", F_TEXT, C_MUTED);
-        st_bar = trx_pbar(st_root, 20, 104, w - 40, 6, C_PANEL2, C_HOST);
-        st_hint = txt(st_root, 20, 126, "", F_SMALL, C_MUTED, w - 40);
-        st_err = txt(st_root, 20, 146, "", F_SMALL, C_BAD, w - 40);
+        trx_start_build(&st, 1);
     }
     BSTEP {
         cf_root = box(trx_overlay(), (SW - 600) / 2, 150 + (SH - 540) / 2, 600, 200, C_PANEL, 1, C_HOST);
@@ -3430,7 +3385,7 @@ static void areas_forget(void)
 {
     vhold = 0;
     memset(vwin, 0, sizeof(vwin));
-    rn_root = wl_root = oc_root = we_root = st_root = cf_root = wz_root = pq_root = 0;
+    rn_root = wl_root = oc_root = we_root = cf_root = wz_root = pq_root = 0;
     wz_panel = wz_title = wz_text = wz_foot1 = wz_foot2 = wz_note = wz_pos = 0;
     co_root = co_conn = co_panel = co_title = co_pos = co_text = co_hint = 0;
     memset(co_mk, 0, sizeof(co_mk));
@@ -3440,7 +3395,7 @@ static void areas_forget(void)
     memset(wz_pl, 0, sizeof(wz_pl));
     memset(wz_mk, 0, sizeof(wz_mk));
     trx_browse_forget(bw);
-    c_pat = 0;
+    memset(&ctest, 0, sizeof(ctest));
     memset(s_row, 0, sizeof(s_row));
     cm_root = wm_root = pm_root = 0;
     memset(pm_box, 0, sizeof(pm_box));
@@ -3475,7 +3430,7 @@ static void areas_forget(void)
     cf_title = cf_text = cf_hint = 0;
     memset(&fm, 0, sizeof(fm));
     trx_flow_forget(&fm);
-    st_err = st_title = st_bar = st_text = st_pctl = st_hint = 0;
+    trx_start_forget(&st);
 }
 
 // One step of an area; true when the area is complete.
@@ -3504,7 +3459,7 @@ static bool area_step(int a)
     for (int x = a + 1; x < A_N; x++) {
         later = later || (x >= A_RENAME && b_done[x]);
     }
-    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st_root, cf_root, wz_root, pq_root, fm.root };
+    lv_obj_t *const ord[] = { rn_root, wl_root, oc_root, we_root, st.root, cf_root, wz_root, pq_root, fm.root };
     if (a >= A_RENAME && later) {
         for (lv_obj_t *o : ord) {
             if (o) {
@@ -3589,15 +3544,7 @@ static void start_screen_open(const char *title, bool full = false)
         return;
     }
     EN(A_START);
-    {
-        TrxPage page(st_root);
-        set_txt(st_title, title);
-        set_txt(st_err, "");
-        set_txt(st_text, full ? step_name_full[0] : step_name[0]);
-        set_txt(st_pctl, "");
-        set_txt(st_hint, "RUN/STOP or ESC stops the start");
-        trx_pbar_set(st_bar, 0, 100);
-    }
+    trx_start_open(&st, title, full ? step_name_full[0] : step_name[0], "RUN/STOP or ESC stops the start");
     st_shown_step = -1;
     st_shown_pct = -2;
     st_msg[0] = st_shown_msg[0] = 0;
@@ -3620,7 +3567,7 @@ static void start_screen_update(bool force)
     if (have_ui) {
         EN(A_START);
     }
-    if (!have_ui || !st_root) {
+    if (!have_ui || !st.root) {
         return;
     }
     if (!dg_due(st_gate, now_ms(), force)) {
@@ -3629,24 +3576,17 @@ static void start_screen_update(bool force)
     // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
     const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
     if (st_shown_step != st_step) {
-        TrxPage page(st_root, st_bar);       // a new step changes the line and the hint together: one redraw of the panel (its bar row stays as it is), not label by label
+        trx_start_step(&st, line, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");     // line and hint together: one redraw of the panel
         if (line) {
-            set_txt(st_text, line);
             snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
         }
-        set_txt(st_hint, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");
         st_shown_step = st_step;
     } else if (line && strcmp(st_msg, st_shown_msg)) {
-        set_txt(st_text, line);              // only the line changes within a step: one label, no page change
+        trx_start_text(&st, line);           // only the line changes within a step: one label, no page change
         snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
     }
     if (st_shown_pct != st_pct && st_step < STEPS) {
-        char sp[8];
-        int bp = start_bar_pct(st_step, st_pct);
-        snprintf(sp, sizeof(sp), "%d", bp);
-        strcat(sp, "%");             // not through the format: the firmware's printf has no %%
-        set_txt(st_pctl, sp);
-        trx_pbar_set(st_bar, bp, 100);
+        trx_start_bar(&st, start_bar_pct(st_step, st_pct));
         st_shown_pct = st_pct;
     }
     trx_lv_handler();
@@ -3655,17 +3595,13 @@ static void start_screen_update(bool force)
 // The bench: the start bar's fill in pixels (0: hidden) and the track's width.
 int hostui_test_start_bar(int *track_w)
 {
-    lv_obj_t *f = st_bar ? lv_obj_get_child(st_bar, 0) : NULL;
-    if (track_w) {
-        *track_w = st_bar ? lv_obj_get_width(st_bar) : 0;
-    }
-    return f && !lv_obj_has_flag(f, LV_OBJ_FLAG_HIDDEN) ? lv_obj_get_width(f) : 0;
+    return trx_start_bar_px(&st, track_w);
 }
 
 static void start_screen_close(void)
 {
-    if (st_root) {
-        trx_page_hide(st_root);
+    trx_start_close(&st);
+    if (st.root) {
         trx_lv_handler();
     }
 }
@@ -3718,8 +3654,8 @@ static void start_fail(const char *why, bool hint_r = false)
     snprintf(em, sizeof(em), "%s. %sAny key returns to the menu.", why ? why : "failed",
              hint_r ? "Press R on the entry in the menu to check it again. " : "");
     snprintf(st_err_last, sizeof(st_err_last), "%s", em);
-    if (st_err) {
-        set_txt(st_err, em);
+    if (st.err) {
+        trx_start_error(&st, em);
         start_screen_update(true);
     }
     hostapi_ask(em, KEY_RETURN, KEY_RETURN);                   // any key leaves: the service answers either way with RETURN
@@ -5794,7 +5730,7 @@ void hostui_test_mode(int sys, int hdmi)
 void hostui_test_panels_hide(void)
 {
     build_rest_all();
-    trx_page_hide(st_root);
+    trx_page_hide(st.root);
     trx_page_hide(cf_root);
     trx_page_hide(rn_root);
     trx_page_hide(wl_root);
