@@ -1360,6 +1360,128 @@ void trx_cells_color(TrxCells *c, int k, uint32_t color)
     }
 }
 
+// ---- the host's key/value panel and value-box row (declared next to trx_btn in trxview.h) ----------------------------------------------------
+lv_obj_t *trx_lbl_fit(lv_obj_t *l, int maxw)
+{
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+    lv_obj_set_width(l, maxw);
+    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
+    return l;
+}
+
+void trx_lbl_set(lv_obj_t *l, const char *s)
+{
+    if (!l) {
+        return;
+    }
+    if (strcmp(lv_label_get_text(l), s)) {
+        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
+        if (maxw > 0) {
+            lv_point_t sz;
+            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
+            if (w < 1) {
+                w = 1;
+            }
+            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
+                lv_obj_set_width(l, w);
+            }
+        }
+        lv_label_set_text(l, s);
+    }
+}
+
+void trx_lbl_col(lv_obj_t *l, uint32_t col)
+{
+    if (!l) {
+        return;
+    }
+    lv_color_t c = lv_color_hex(col);
+    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
+    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
+        lv_obj_set_style_text_color(l, c, 0);
+    }
+}
+
+void trx_lbl_hide(lv_obj_t *o, bool hidden)
+{
+    if (o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != hidden) {
+        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, hidden);
+    }
+}
+
+int trx_kvp_h(int n) { return n * (trx_compact() ? 19 : 22) + (trx_compact() ? 12 : 14); }
+
+lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *labels, const uint32_t *tones, lv_obj_t **vals)
+{
+    const TrxTheme &t = trx_theme();
+    const bool c = trx_compact();
+    const int pitch = c ? 19 : 22, vx = c ? 126 : 160, vw = w - vx - 12;
+    lv_obj_t *pn = trx_box(par, x, y, w, trx_kvp_h(n), t.surface, 1);
+    int ly = c ? 6 : 7;
+    for (int i = 0; i < n; i++) {
+        trx_txt(pn, 12, ly, labels[i], &lv_font_montserrat_14, t.muted);
+        vals[i] = trx_lbl_fit(trx_txt(pn, vx, ly, "", &lv_font_montserrat_14, tones && tones[i] ? tones[i] : t.ink, vw), vw);
+        ly += pitch;
+    }
+    return pn;
+}
+
+#define BROW_MARK_T 2
+#define BROW_MARK_BAR 5
+static void brow_marks(lv_obj_t *par, int w, int h, lv_obj_t **mk)
+{
+    const uint32_t a = trx_theme().accent;
+    mk[0] = trx_box(par, 0, 0, w, BROW_MARK_T, a, 0);
+    mk[1] = trx_box(par, 0, h - BROW_MARK_T, w, BROW_MARK_T, a, 0);
+    mk[2] = trx_box(par, 0, 0, BROW_MARK_BAR, h, a, 0);
+    mk[3] = trx_box(par, w - BROW_MARK_T, 0, BROW_MARK_T, h, a, 0);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
+        trx_lbl_hide(mk[i], true);
+    }
+}
+
+void trx_brow(lv_obj_t *par, int x, int y, int w, int h, int ty, int nw, int vx, int vw, const char *name, bool marks_first, TrxBoxRow *r)
+{
+    const TrxTheme &t = trx_theme();
+    r->box = trx_box(par, x, y, w, h, t.surface, 1, t.line);
+    if (marks_first) {
+        brow_marks(r->box, w, h, r->mk);
+    }
+    r->name = trx_lbl_fit(trx_txt(r->box, 14, ty, name, &lv_font_montserrat_16, t.ink, nw), nw);
+    r->val = trx_lbl_fit(trx_txt(r->box, vx, ty, "", &lv_font_montserrat_16, t.ink, vw), vw);
+    if (!marks_first) {
+        brow_marks(r->box, w, h, r->mk);
+    }
+}
+
+void trx_brow_select(TrxBoxRow *r, bool on)
+{
+    for (int i = 0; i < 4; i++) {
+        trx_lbl_hide(r->mk[i], !on);
+    }
+}
+
+void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxHelp *h)
+{
+    const uint32_t m = trx_theme().muted;
+    h->top = top;
+    h->pitch = pitch;
+    h->y = first_y;
+    h->help = trx_txt(par, x, first_y, "", &lv_font_montserrat_14, m, w);
+    h->note = trx_lbl_fit(trx_txt(par, x, first_y, "", &lv_font_montserrat_14, m, w), w);
+}
+
+void trx_help_place(TrxHelp *h, int nrows)
+{
+    if (h->top + nrows * h->pitch != h->y) {
+        h->y = h->top + nrows * h->pitch;
+        lv_obj_set_y(h->help, h->y);
+        lv_obj_set_y(h->note, h->y);
+    }
+}
+
 int trx_btn_h(void) { return 28; }
 
 int trx_btn_w(const char *label, char key)
