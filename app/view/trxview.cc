@@ -2415,13 +2415,13 @@ void trx_start_build(TrxStartPanel *p, int step)
     if (step == 0) {
         p->root = trx_box(trx_overlay(), (SW - w) / 2, 130 + (SH - TRX_CANVAS_FULL_H) / 2, w, 190, t.surface, 1);
         trx_page_hide(p->root);
-        p->title = trx_txt(p->root, 20, 14, "", t.title, t.ink, w - 40);
+        p->title = trx_txt(p->root, 20, 14, "", &lv_font_montserrat_24, t.ink, w - 40);
     } else if (p->root) {
-        p->text = trx_txt(p->root, 20, 66, "", t.body, t.ink, w - 110);
-        p->pct = trx_txt(p->root, w - 80, 66, "", t.body, t.muted);
+        p->text = trx_txt(p->root, 20, 66, "", H_TEXT, t.ink, w - 110);
+        p->pct = trx_txt(p->root, w - 80, 66, "", H_TEXT, t.muted);
         p->bar = trx_pbar(p->root, 20, 104, w - 40, 6, t.surface2, t.accent);
-        p->hint = trx_txt(p->root, 20, 126, "", t.caption, t.muted, w - 40);
-        p->err = trx_txt(p->root, 20, 146, "", t.caption, t.bad, w - 40);
+        p->hint = trx_txt(p->root, 20, 126, "", H_SMALL, t.muted, w - 40);
+        p->err = trx_txt(p->root, 20, 146, "", H_SMALL, t.bad, w - 40);
     }
 }
 
@@ -2504,10 +2504,10 @@ void trx_colortest_build(TrxColorTest *c, lv_obj_t *par, int step, const char *t
             trx_box(c->screen, x, y, bw, bh, sw[i], 0);
             char b[16];
             snprintf(b, sizeof(b), "%06x", (unsigned)sw[i]);
-            trx_txt(c->screen, x, y + bh + 2, b, t.caption, t.ink);
+            trx_txt(c->screen, x, y + bh + 2, b, H_SMALL, t.ink);
         }
     } else if (c->screen) {
-        lv_obj_t *ct = trx_txt(c->screen, 20, 12, text, t.body, t.ink, compact ? SW - 40 : 0);
+        lv_obj_t *ct = trx_txt(c->screen, 20, 12, text, H_TEXT, t.ink, compact ? SW - 40 : 0);
         if (compact) {
             lv_obj_set_height(ct, lv_font_get_line_height(lv_obj_get_style_text_font(ct, LV_PART_MAIN)));
         }
