@@ -21,8 +21,9 @@ Status: DONE (2026-12-07, spec sweep: shipped in 0.3.0-rc3 and in use). Before: 
 - D3 (coordinator, from Alex's 2026-11-12 statement): the core app follows D1/D2 - `map_key` in `coreapp/src/run.cc` is removed; real Page Up / Page Down page lists like `+`/`-` where those page.
 - D4 (Alex 2026-12-16, board test of the T239.6 host, translated: "ESC == '<-' .. on the C64 keyboard there is NO ESC key .. that is the '<-' .. it is
   also top left. The ESC is only for USB keyboards"): the host reads the C64 keyboard's left arrow ('`' in Gideon's matrix key map) as KEY_ESCAPE
-  (`host_getch_nowait`, `host/app/lib/hostui.cc`), so it cancels wherever ESC and RUN/STOP do; a USB keyboard's '`' stays '`'. The core app
-  already reads it so (`coreapp/src/menukeytab.cc`, KS_ALIAS). Issue #377.
+  (`matrix_key()` in both matrix reads, `host_getch_nowait` and `host_getch`, `host/app/lib/hostui.cc`), so it cancels wherever ESC and RUN/STOP
+  do, a text entry included (WiFi SSID/password, rename: the left arrow cancels the entry, '`' is typed only from a USB keyboard). Shift + left
+  arrow stays '~'. A USB keyboard's '`' stays '`'. The core app already reads it so (`coreapp/src/menukeytab.cc`, KS_ALIAS). Issue #377.
 
 ## §4 Out
 - Open with Alex: paging keys in the host editor (none; editor +/- moves an entry). The boot menu pages with +/- since T209 D7 (`host_core.cc:47`); real Page Up/Down still arrive as F1/F7.
