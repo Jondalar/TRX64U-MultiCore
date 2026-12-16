@@ -263,9 +263,9 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
 
-## What is new since 0.6.3 (T312; base API 4.2)
+## What is new in 0.6.4 (base API 4.2, T312)
 
-Not released yet: the release that raises the SDK version names it. The base API is 4.2 (4.1 is released with SDK 0.6.1 to 0.6.3 and stays as it was). A library built against 4.0 or 4.1 loads and runs on 4.2 unchanged.
+The base API is 4.2 (4.1 is released with SDK 0.6.1 to 0.6.3 and stays as it was). A library built against 4.0 or 4.1 loads and runs on 4.2 unchanged.
 
 - **Progress while a core loads a large file (T312, `api.md` 6.8.7, 9.7.11, 4.14.9 to 4.14.11).** A `[[filetype.action]]` of the core's description takes `job = true`:
   the menu runs its operation as a job (called again while it answers `more`, the row `Loading <file name>` with the percentage and the bar, `<- cancels` in the status

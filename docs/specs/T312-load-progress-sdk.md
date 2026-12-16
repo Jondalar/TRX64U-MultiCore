@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS (2026-12-16, D2). D1-D8 decided; the SDK side is built on branch `t312-load-progress` (§5), reviewed four times, self-reviewed and given a
 final review (2026-12-16: A1-A10, B1-B4, C1-C8); open: the board run (§2: S3 and S4 on the real boot screen), the known gaps of §5 (the `job_step` race, final review
 A10; a task's job that ignores the cancel; the operations the slot gate does not know). The GameBoy cores' libraries are out of this spec (§4).
-Open (one line, as in the TODO table): SDK built (base 4.2), final-reviewed; open: board run; gaps (§5): job_step race, task job cancel, op gate; GB libs §4
+Open (one line, as in the TODO table): In integration (#382), SDK 0.6.4; open: board run; gaps (§5): job_step race, task job cancel, op gate; GB libs §4
 **Repo:** TRX64U-MultiCore — the description record (`tools/descrec.py`, the record's flags), the base of the core app (the menu's
 stepped operation, the media mount, the restore of stored mounts at start), the SDK package (`app/sdkpkg/api.md`), the manual. Generic
 for every core (T192 D24: no per-core code).
