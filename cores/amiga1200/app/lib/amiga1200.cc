@@ -13,7 +13,6 @@
 #include "picture.h"
 #include "video.h"
 #include "videomode.h"
-#include "edid.h"
 #include "amiga1200_regs.h"
 #include "amiga1200_keys.h"
 #include "rawkeys.h"
