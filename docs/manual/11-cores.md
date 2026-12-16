@@ -190,16 +190,18 @@ backup `.cor`, chapter 13).
 ## 11.4 VIC-20
 
 11.4.1 ROMs in `cores/vc20/roms/`: `kernal.bin` (8,192 bytes, PAL), `basic.bin` (8,192), `char.bin` (4,096). All three are
-needed. The core is PAL only. Other names that it takes are in 12.4.4.
+needed. For System Mode NTSC the core also takes the NTSC KERNAL `kernal-ntsc.bin` (8,192 bytes; VICE's `kernal.901486-06.bin` too):
+at the reset NTSC loads it, and without it the PAL KERNAL with a notice on the screen (the picture then sits right of and below the
+centre). Other names that it takes are in 12.4.4.
 
 11.4.2 The application reads only this folder; a file that lies in an old place (12.2.3) is copied there once. It keeps trying while
 the stick mounts. After about 10 seconds the screen says what is missing.
 
 11.4.3 Media: `.prg` and `.p00`: `Run PRG` resets and runs, `Load PRG (no reset, no start)` loads into the running machine without typing. Drive A is a 1541 on the IEC bus (11.1.16): `.d64` and `.g64`. Home slots: `Program` and `Drive 8:`.
 
-11.4.4 Settings (F5): `Memory Expansion` (`Unexpanded`, `+3K`, `+8K`, `+16K`, `+24K`, `+3K +24K`, `+3K +24K +8K at $A000`; default `Unexpanded`, at next reset), `Block 5 ($A000), when expanded` (`RAM`, `ROM (read only)`; default `RAM`, at next reset), `JiffyDOS` (`Off`, `On`; default `Off`, at next reset), `Datasette port` (11.1.15) and the drive rows (11.1.16). F7: `Reset`, `Reload ROMs, reset`, and the drive tasks.
+11.4.4 Settings (F5): `Memory Expansion` (`Unexpanded`, `+3K`, `+8K`, `+16K`, `+24K`, `+3K +24K`, `+3K +24K +8K at $A000`; default `Unexpanded`, at next reset), `Block 5 ($A000), when expanded` (`RAM`, `ROM (read only)`; default `RAM`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's System where it names one, else `PAL`, at next reset; NTSC loads the NTSC KERNAL, 11.4.1), `JiffyDOS` (`Off`, `On`; default `Off`, at next reset), `Datasette port` (11.1.15) and the drive rows (11.1.16). F7: `Reset`, `Reload ROMs, reset`, and the drive tasks.
 
-11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`).
+11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`). With System Mode NTSC the JiffyDOS KERNAL is the NTSC one (`jiffydos-vc20-ntsc.bin`; also `jiffydos_vc20_ntsc.bin`, `jiffydos-vic20-ntsc.bin`, `jiffydos_vic20_ntsc.bin`, `jiffydos-kernal-vc20-ntsc.bin`); without it NTSC takes the PAL JiffyDOS KERNAL and the screen says so.
 
 11.4.6 The VIC-20 is a large core since 2026-12-04 (T284 G7): its `.cor` carries a flat bitstream for the whole device, not a partial one for layer 2; its menu and files are as above.
 

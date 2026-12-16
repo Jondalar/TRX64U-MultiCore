@@ -40,6 +40,7 @@ avguard: host
 dma_bus: host
 vc20: large:vc20
 vc20_pixw: large:vc20
+vc20_pixw_ntsc: large:vc20
 hdmigeom: large:vc20
 ti99: core:ti99
 ti99_core: core:ti99

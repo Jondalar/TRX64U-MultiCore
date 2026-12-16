@@ -16,6 +16,7 @@
 #define VC20_RAM_RO     VC20_OFS(DRV_machine_ram_ro_ADDR)         // the same bits: the block is read only (b4: the $A000 block as a ROM)
 #define VC20_TAPE_PIN   VC20_OFS(DRV_tape_tape_pin_ADDR)
 #define VC20_POT_PINS   VC20_OFS(DRV_pot_pot_pins_ADDR)         // T269: PADDLE_DIS / PADDLE_ADJ per phase of the core's POT counter (gateware.toml block pot)
+#define VC20_SYSTEM     VC20_OFS(DRV_machine_system_ADDR)         // T316: b0 NTSC, taken by the core while the machine is held in reset
 #define VC20_STATUS     VC20_OFS(DRV_machine_status_ADDR)
 #define VC20_ST_HELD    DRV_machine_status_held_MASK
 #define VC20_FB_LATEST  VC20_OFS(DRV_video_fb_latest_ADDR)
