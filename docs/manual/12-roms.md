@@ -67,6 +67,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Showcase demos, Port Diagnostics | - | none | Nothing |
 | Amstrad CPC | `cores/cpc/roms/` | `os464.rom`, `basic464.rom`; `os664.rom`, `basic664.rom`, `amsdos.rom`; `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 each) | The files of one model |
 
+12.2.8 **Choosing the file of a ROM.** Every ROM of a core with a file of its own (the KERNAL, the SuperCPU ROM, a drive ROM ...) is a row in the core's machine settings (F5), named by its role, with the value `Auto`. `Auto` is the search of 12.2.3: the first of the names listed above. **RETURN** on the row lists `Auto` and every file in the core's `roms/` folder whose size fits the role, under any name (`scpu64-v1.40.rom`, `kernal-jiffy.bin`); choose one and the core loads it at once and starts again, as at its start, without loading the core again. The choice is kept per core in its settings file. A role with a content check (the SuperCPU ROM) checks the chosen file as it checks any other. When the chosen file is gone, has the wrong size or fails the check, the core uses `Auto` for that role and says so: the row shows `chosen file missing, Auto used` (or the reason) in yellow, and so does the line `ROMs` under F8 Status. The choice stays in the settings; put the file back and it is used again.
+
 ## 12.3 Legal sources
 
 12.3.1 **VICE** (https://vice-emu.sourceforge.io/). The distribution holds the Commodore ROM images in `data/VIC20/`,

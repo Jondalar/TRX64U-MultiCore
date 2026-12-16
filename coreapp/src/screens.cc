@@ -11,6 +11,12 @@
 
 typedef MenuCtl::Item Item;
 
+// T311 D3: a setting row whose value is amber says its value was not used (a chosen ROM file that is gone); a switch keeps its own colour (muted: the theme's accent).
+static TrxTone value_tone(const MenuCtl::Item &it)
+{
+    return !it.toggle && it.tone == 3 ? TT_AMBER : TT_MUTED;
+}
+
 #define MAXI 128                                  // items of one tab that a screen draws
 #define MAXW 24                                   // rows of the library's window
 #define X0 18                                     // the pane's margin (space_lg)
@@ -406,7 +412,7 @@ static int rows_of(lv_obj_t *card, int x, int y, int w, const char *slot, int se
             const Item &it = g_it[i];
             bool focus = it.kind != MenuCtl::IK_INFO && it.kind != MenuCtl::IK_VALUE;         // a line that only shows something takes no focus
             if (it.kind == MenuCtl::IK_SETTING) {
-                TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == sel, it.dim, it.reset, TT_MUTED };
+                TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == sel, it.dim, it.reset, value_tone(it) };
                 o = trx_setting_row(card, x, y, w, r, &y);
             } else {
                 TrxStatusRow r = { it.title, it.kind == MenuCtl::IK_MEDIA ? (it.value[0] ? it.value : 0) : (it.chip[0] ? it.chip : (it.value[0] ? it.value : 0)), tone_of(it), focus && i == sel, it.dim };
@@ -489,7 +495,7 @@ static bool retext_rows(void)
         const int w = lv_obj_get_width(o);
         bool ok;
         if (it.kind == MenuCtl::IK_SETTING) {
-            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, TT_MUTED };
+            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, value_tone(it) };
             ok = trx_setting_row_retext(o, r, w);
         } else {
             const char *meta = row_meta(it);
@@ -771,7 +777,7 @@ static bool scroll_rows(int n, int avail)
         const int w = lv_obj_get_width(o);
         bool ok;
         if (it.kind == MenuCtl::IK_SETTING) {
-            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, TT_MUTED };
+            TrxSettingRow r = { it.title, it.toggle ? 0 : it.value, it.toggle, it.on, focus && i == g_sel, it.dim, it.reset, value_tone(it) };
             ok = trx_setting_row_retext(o, r, w);
         } else {
             const char *meta = row_meta(it);

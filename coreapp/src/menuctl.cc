@@ -11,6 +11,7 @@
 #include "picmodes.h"
 #include "picture.h"
 #include "romfind.h"
+#include "boot.h"
 #include "listwin.h"
 #include "rawkeys.h"
 #include "coretour.h"                 // T299: the core's tour (tour.h, the shared player)
@@ -1220,6 +1221,18 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
             }
             break;
         }
+        if (rom_choice_is(s)) {                                        // T311 D1: a ROM role's file: its name, Auto when none is chosen; the foot says when the chosen file was not used
+            const char *t = c_->settings->text(e.index);
+            while (*t == ' ') {
+                t++;
+            }
+            const char *nt = rom_choice_note(c_->desc, s);
+            snprintf(right, rn, "%s", nt[0] ? nt : *t ? t : s.values[1]);          // a chosen file that was not used: the row says so (amber) in place of the name
+            if (sub && sn) {
+                snprintf(sub, sn, "%s", nt[0] ? nt : "RETURN lists the files of the core's roms folder that fit");
+            }
+            break;
+        }
         if (s.kind) {                                                  // a text: RETURN edits it
             const char *t = c_->settings->text(e.index);
             while (*t == ' ') {
@@ -1263,6 +1276,14 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
     }
     case EK_INFO:
         h_->info(e.index, right, rn);
+        if (e.index == 4) {                                            // T311 D3: "ROMs": a role whose chosen file was not used is told first, with the role
+            char warn[120];
+            if (rom_choice_warning(c_->desc, warn, sizeof(warn))) {
+                char all[160];
+                snprintf(all, sizeof(all), "%s; %s", warn, right);
+                snprintf(right, rn, "%s", all);
+            }
+        }
         *active = false;
         break;
     case EK_NODE: {
@@ -1330,6 +1351,20 @@ bool MenuCtl::row_reset(int i) const
     }
     const MenuEntry &e = tree_.e[cur().first + i];
     return e.kind == EK_SETTING && c_->desc->settings[e.index].when == WHEN_RESET && !c_->desc->settings[e.index].kind;
+}
+
+bool MenuCtl::row_warn(int i) const
+{
+    if (busy_page() || wizard() || pick_ || entry_ || is_browser() || i < 0 || i >= cur().count) {
+        return false;
+    }
+    const MenuEntry &e = tree_.e[cur().first + i];
+    if (e.kind == EK_SETTING) {
+        const Setting &s = c_->desc->settings[e.index];
+        return rom_choice_is(s) && rom_choice_note(c_->desc, s)[0];
+    }
+    char w[120];
+    return e.kind == EK_INFO && e.index == 4 && rom_choice_warning(c_->desc, w, sizeof(w));
 }
 
 // The line that explains the mark: shown at the foot of a list that has marked rows while the status row says nothing else.
@@ -1943,6 +1978,9 @@ void MenuCtl::begin_pick_list(const char *title, const char *src, const char *op
     pl_last_ = c_->io->now_ms();
     picklist_free(&pl_);
     pick_sel_ = 0;
+    if (setting >= 0 && rom_choice_is(c_->desc->settings[setting])) {
+        rom_choice_list(c_, setting, true);
+    }
     pick_list_refresh();
     pick_sel_ = 0;
     if (setting >= 0) {                                              // the cursor starts on the value in force
@@ -1954,7 +1992,7 @@ void MenuCtl::begin_pick_list(const char *title, const char *src, const char *op
         if (f < 0 && !v[0]) {
             f = picklist_find(pl_, "");
         }
-        pick_sel_ = f >= 0 ? f : v[0] ? pl_.n : 0;                 // a value that is in no row was typed: the cursor on "Enter manually"
+        pick_sel_ = f >= 0 ? f : (v[0] && pick_manual()) ? pl_.n : 0;                 // a value that is in no row was typed: the cursor on "Enter manually" (a ROM role's choice that is gone: Auto)
     }
     for (int k = 0; k < pl_.n && pick_sel_ < pl_.n; k++) {
         PickRow pr;
@@ -2002,7 +2040,7 @@ void MenuCtl::begin_list_view(const char *title, const char *src, const char *op
 // The rows come from the state's text each time: a scan that finishes fills the list while it is up. The cursor stays on the same value.
 bool MenuCtl::pick_list_refresh()
 {
-    const char *t = ops_state(c_, pl_src_);
+    const char *t = pl_set_ >= 0 && rom_choice_is(c_->desc->settings[pl_set_]) ? rom_choice_list(c_, pl_set_, false) : ops_state(c_, pl_src_);       // T311 D2: a ROM role's files are listed once, when the list opens
     if (picklist_same(pl_, t)) {
         return false;
     }
@@ -2119,9 +2157,11 @@ MenuCtl::Result MenuCtl::pick_list_take()
         return node->closes_menu ? R_CLOSE : R_REDRAW;
     }
     if (set >= 0) {                                                  // a setting: the same operation a REST client calls (a blank text clears it)
+        const bool rom = rom_choice_is(c_->desc->settings[set]);
+        const uint32_t gen = boot_rom_generation();
         rc = settings_set(c_, c_->desc->settings[set].key, value[0] ? value : " ", &r);
         set_status(r.msg, rc != 0);
-        return R_REDRAW;
+        return rom && !rc && gen != boot_rom_generation() && closable() ? R_CLOSE : R_REDRAW;       // T311 D4: the machine was reset with the new ROM: the menu closes as after any reset
     }
     OpIn in[2] = { in_int("phase", phase), in_str("answer", value) };
     rc = m_call(c_, op, in, 2, &r);
@@ -3869,6 +3909,11 @@ MenuCtl::Result MenuCtl::activate(bool primary, bool all)
             begin_pick_file(e.index);
             return R_REDRAW;
         }
+        if (rom_choice_is(c_->desc->settings[e.index])) {              // T311 D2: RETURN on a ROM role's row lists the files of the core's roms folder that fit it, Auto first
+            const Setting &rs = c_->desc->settings[e.index];
+            begin_pick_list(rs.label ? rs.label : rs.key, "", "", 0, e.index);
+            return R_REDRAW;
+        }
         if (c_->desc->settings[e.index].kind == 1 && c_->desc->settings[e.index].nvalues > 2) {       // a text with a pick list: values[2] names the state that holds the rows
             const Setting &ps = c_->desc->settings[e.index];
             begin_pick_list(ps.label ? ps.label : ps.key, ps.values[2], "", 0, e.index);
@@ -5015,6 +5060,9 @@ void MenuCtl::item(int i, Item *it)
         it->on = it->toggle && c_->settings->value(e.index) == 1;
         snprintf(it->group, sizeof(it->group), "%s", s.group ? s.group : "");
         it->hidden = s.show_state && !cond_holds(s.show_state, node_state_text, c_);       // a row of a feature that is off is not listed
+        if (rom_choice_is(s) && rom_choice_note(c_->desc, s)[0]) {
+            it->tone = 3;                                                  // T311 D3: amber, the chosen file was not used
+        }
         break;
     }
     case EK_TASK: {
@@ -5032,6 +5080,10 @@ void MenuCtl::item(int i, Item *it)
         break;
     case EK_INFO:
         it->kind = IK_INFO;
+        char warn[120];
+        if (e.index == 4 && rom_choice_warning(c_->desc, warn, sizeof(warn))) {
+            it->tone = 3;                                              // T311 D3: amber
+        }
         snprintf(it->value, sizeof(it->value), "%s", right);
         it->enabled = false;
         break;

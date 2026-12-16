@@ -504,7 +504,7 @@ static uint32_t list_signature(MenuCtl &m)
         m.row(w.first + i, left, sizeof(left), right, sizeof(right), &active, 0, 0);
         h = sig_str(h, left);
         h = sig_str(h, right);
-        h = (h ^ (uint32_t)active ^ ((uint32_t)m.row_reset(w.first + i) << 4)) * 16777619u;
+        h = (h ^ (uint32_t)active ^ ((uint32_t)m.row_reset(w.first + i) << 4) ^ ((uint32_t)m.row_warn(w.first + i) << 5)) * 16777619u;
     }
     return h;
 }
@@ -614,7 +614,7 @@ static bool list_inplace(MenuCtl &m, TrxWindow *w_out, uint32_t *rowh, uint32_t 
         h = sig_str(h, left);
         h = sig_str(h, right);
         h = (h ^ (uint32_t)active ^ (uint32_t)((w.first + i == m.selected()) << 1) ^ (uint32_t)(m.title_row(w.first + i) << 2) ^
-             (uint32_t)(m.row_reset(w.first + i) << 3)) * 16777619u;      // a heading proper and a ring are drawn another way (trx_row_retext)
+             (uint32_t)(m.row_reset(w.first + i) << 3) ^ (uint32_t)(m.row_warn(w.first + i) << 5)) * 16777619u;      // a heading proper and a ring are drawn another way (trx_row_retext)
         rowh[i] = h;
     }
     *w_out = w;
@@ -1118,6 +1118,7 @@ static void ui_menu_render_page(MenuCtl &m)
                     r.selected = r.strong = (w.first + i == m.selected());
                     r.dim = !active;
                     r.mark = m.row_reset(w.first + i);
+                    r.warn = m.row_warn(w.first + i);
                     r.heading = m.title_row(w.first + i);                // an information line is a row with its value, only a heading proper is drawn quiet
                     if (made) {                                          // the window is longer now: the row is built as the pane's build makes it, below the last
                         r.selected = r.strong = r.selected && !m.heading(w.first + i);
@@ -1213,6 +1214,7 @@ static void ui_menu_render_page(MenuCtl &m)
         r.strong = (idx == sel);
         r.dim = !active;
         r.mark = m.row_reset(idx);
+        r.warn = m.row_warn(idx);
         r.heading = m.title_row(idx);                         // an information line is a row with its value (it takes no focus), only a heading proper is drawn quiet
         r.selected = r.strong = r.selected && !m.heading(idx);
         lv_obj_t *row = trx_row_at(c, x, y, trx_content_w() - 2 * x, r, &y);

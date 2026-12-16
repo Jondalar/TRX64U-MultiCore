@@ -24,6 +24,7 @@
 #include "trxcanvas.h"
 #include "ui.h"
 #include "menuctl.h"
+#include "boot.h"
 #include "settings.h"
 #include "video.h"
 #include "fakes.h"
@@ -707,6 +708,23 @@ int main(int argc, char **argv)
             }
             if (!k.compare(0, 5, "PUMP:")) {                    // n passes of the controller's own clock (the run loop's pass: the relist of the Library, a job's chunk); each pass lets the rig's clock run 100 ms first
                 for (int i = 0, n = atoi(k.c_str() + 5); i < n; i++) { g_rig->c.io->delay_ms(100); if (g_rig->m->pump(true)) { ui_menu_render(*g_rig->m); } }
+                ui_menu_render(*g_rig->m);
+                lv_timer_handler();
+                continue;
+            }
+            if (!k.compare(0, 7, "RMFILE:")) {                   // T311: a file leaves the stick (a chosen ROM file that is gone); the next ROMSCAN sees it
+                printf("%s -> %s\n", k.c_str(), g_rig->fs.remove(k.c_str() + 7) ? "removed" : "not there");
+                continue;
+            }
+            if (k == "ROMSCAN") {                               // T311: the start's scan of the ROM files with the person's choice (boot.cc rom_scan_chosen): the notes of the rows and of the ROMs status
+                RomResult res[ROMS_MAX];
+                char sum[400];
+                const RomStatus st = rom_scan_chosen(&g_rig->c, res, sum, sizeof(sum));
+                printf("ROMSCAN -> status %d\n", (int)st);
+                for (int i = 0; i < g_rig->c.desc->nroms; i++) {
+                    printf("  %-16s %s%s%s%s\n", g_rig->c.desc->roms[i].role, res[i].status == ROM_FOUND ? res[i].hit.name : "-", res[i].chosen ? " (chosen)" : "", res[i].fell[0] ? "  fell: " : "", res[i].fell);
+                }
+                g_rig->m->rebuild();
                 ui_menu_render(*g_rig->m);
                 lv_timer_handler();
                 continue;

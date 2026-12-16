@@ -8,6 +8,7 @@
 #include "home.h"
 #include "hotkeys.h"
 #include "baseset.h"
+#include "romfind.h"
 #include <string.h>
 #include <strings.h>
 
@@ -68,7 +69,14 @@ static void menu_pick_fill(Setting *store, int n)
 const char *menu_build(const CoreDesc *desc, CoreDesc *out, Setting *store, const PictureEnv *env)
 {
     const char *first = 0;
-    const char *why = picture_extend(desc, out, store, env);
+    const char *why = rom_choice_extend(desc, out, store);   // T311 D1: one row per ROM role, the file the person chooses; after the core's own rows
+    if (why) {
+        printf("[core] %s: %s\n", desc->cor_name, why);
+        *out = *desc;
+        first = why;
+    }
+    const CoreDesc *picin = out->settings == store ? out : desc;
+    why = picture_extend(picin, out, store, env);
     if (why) {
         printf("[core] %s: %s\n", desc->cor_name, why);   // desc_check names it in the bench; here the original runs without it
         *out = *desc;

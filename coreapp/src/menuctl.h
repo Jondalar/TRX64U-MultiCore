@@ -16,6 +16,7 @@
 #include "menuflows.h"
 #include "menuvlist.h"
 #include "picklist.h"
+#include "romfind.h"
 #include "filemgr.h"
 #include "hotkeys.h"
 #include "find.h"
@@ -88,6 +89,7 @@ public:
     int rows();                                                    // rows of the current view
     int selected() const;
     bool row_reset(int i) const;                                   // T187 D9: row i is a setting that takes effect at the next reset
+    bool row_warn(int i) const;                                    // T311 D3: the value of row i is drawn amber: a ROM role's chosen file was not used (its row, and the ROMs line of the status)
     bool ring_listed() const;
     const char *foot_line();                                 // T187 F4: status, then the ring legend when a ring row is in the list
     const char *sel_detail();                                      // T209 S3: what the selected row says about itself (why it is greyed, what RETURN does), "" when nothing
@@ -508,7 +510,7 @@ private:
     Result list_call(const char *op, int index, const char *answer);   // the operation of a list row: it gets the arguments it declares (index, answer)
     bool pl_row_at(int i, PickRow *r) const { if (i < 0 || i >= pl_.n) return false; picklist_get(pl_, i, r); return true; }
     // T228 R21, FW config_menu.h:118-125: the drop-down of a setting ends with "Enter Manually" (the text editor of the same setting); an operation's list has no such row
-    bool pick_manual() const { return pick_dyn_ && pl_set_ >= 0; }
+    bool pick_manual() const { return pick_dyn_ && pl_set_ >= 0 && !rom_choice_is(c_->desc->settings[pl_set_]); }      // T311: a ROM role takes a file of the list or Auto, no typed name
     int pick_dyn_rows() const { return pick_manual() ? pl_.n + 1 : (pl_.n ? pl_.n : 1); }
     // T228 R21: the text prompt of an operation (ops_ask_text): RETURN calls the operation again with the text
     bool prompt_ = false, prompt_secret_ = false, prompt_any_ = false;

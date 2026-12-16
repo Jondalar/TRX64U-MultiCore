@@ -774,7 +774,7 @@ static void set_label_w(lv_obj_t *lab, const char *s, const lv_font_t *f, int ro
 }
 
 // The row's user data: what the row was last given, so a change can be written without reading LVGL's styles back.
-enum { ROW_VAL = 1, ROW_SEL = 2, ROW_DIM = 4, ROW_STRONG = 8, ROW_MARK = 16, ROW_HEAD = 32, ROW_TOGGLE = 64 };
+enum { ROW_VAL = 1, ROW_SEL = 2, ROW_DIM = 4, ROW_STRONG = 8, ROW_MARK = 16, ROW_HEAD = 32, ROW_TOGGLE = 64, ROW_WARN = 128 };
 
 // T187 D9: a ring with a gap at the top right, 10 px, beside a label: "takes effect at the next reset". One object (its notch is a child of it, not of the row).
 #define RESET_MARK_D 10
@@ -944,10 +944,10 @@ lv_obj_t *trx_row_at(lv_obj_t *par, int x, int y, int w, const TrxRow &r_in, int
         trx_reset_mark(row, t.space_md + lwid + t.space_sm, ROW_TOP + (lv_font_get_line_height(t.body) - RESET_MARK_D) / 2 + 1, t.muted, t.bg);
     }
     if (r.value) {
-        trx_txt(row, w - vw - t.space_md, value_y(t), r.value, t.caption, r.strong ? t.accent : t.muted);
+        trx_txt(row, w - vw - t.space_md, value_y(t), r.value, t.caption, r.warn ? t.warn : r.strong ? t.accent : t.muted);
     }
     lv_obj_set_user_data(row, (void *)(uintptr_t)((r.value ? ROW_VAL : 0u) | (r.selected ? ROW_SEL : 0u) | (r.dim ? ROW_DIM : 0u) |
-                                                  (r.strong ? ROW_STRONG : 0u) | (r.mark ? ROW_MARK : 0u)));
+                                                  (r.strong ? ROW_STRONG : 0u) | (r.mark ? ROW_MARK : 0u) | (r.warn ? ROW_WARN : 0u)));
     if (next_y) {
         *next_y = y + h + 1;
     }
@@ -982,7 +982,7 @@ void trx_row_select(lv_obj_t *row, bool on)
         uint32_t n = lv_obj_get_child_count(row);
         lv_obj_t *val = n ? lv_obj_get_child(row, (int32_t)n - 1) : 0;
         if (val) {
-            lv_obj_set_style_text_color(val, lv_color_hex(on ? t.accent : t.muted), 0);
+            lv_obj_set_style_text_color(val, lv_color_hex((ud & ROW_WARN) ? t.warn : on ? t.accent : t.muted), 0);
         }
     }
 }
@@ -1087,8 +1087,8 @@ bool trx_row_retext(lv_obj_t *row, const TrxRow &r_in, int w)
         has_val = false;
     } else if (!has_val && r.value) {
         int nvw = trx_text_w(r.value, t.caption);
-        trx_txt(row, w - nvw - t.space_md, value_y(t), r.value, t.caption, r.strong ? t.accent : t.muted);
-        ud |= ROW_VAL | (r.strong ? ROW_STRONG : 0u);
+        trx_txt(row, w - nvw - t.space_md, value_y(t), r.value, t.caption, r.warn ? t.warn : r.strong ? t.accent : t.muted);
+        ud |= ROW_VAL | (r.strong ? ROW_STRONG : 0u) | (r.warn ? ROW_WARN : 0u);
         lv_obj_set_user_data(row, (void *)ud);
         has_val = true;
     }
@@ -1125,9 +1125,10 @@ bool trx_row_retext(lv_obj_t *row, const TrxRow &r_in, int w)
         if (lv_obj_get_x(val) != w - vw - t.space_md) {
             lv_obj_set_x(val, w - vw - t.space_md);
         }
-        if (((ud & ROW_STRONG) != 0) != r.strong) {
-            lv_obj_set_style_text_color(val, lv_color_hex(r.strong ? t.accent : t.muted), 0);
+        if (((ud & ROW_STRONG) != 0) != r.strong || ((ud & ROW_WARN) != 0) != r.warn) {
+            lv_obj_set_style_text_color(val, lv_color_hex(r.warn ? t.warn : r.strong ? t.accent : t.muted), 0);
             ud = r.strong ? (ud | ROW_STRONG) : (ud & ~(uintptr_t)ROW_STRONG);
+            ud = r.warn ? (ud | ROW_WARN) : (ud & ~(uintptr_t)ROW_WARN);
         }
     }
     lv_obj_set_user_data(row, (void *)ud);
@@ -1416,7 +1417,7 @@ bool trx_setting_row_retext(lv_obj_t *row, const TrxSettingRow &r, int w)
         if (lv_obj_get_x(vl) != w - cw - t.space_md) {
             lv_obj_set_x(vl, w - cw - t.space_md);
         }
-        lv_obj_set_style_text_color(vl, lv_color_hex(r.dim ? t.muted : t.ink), 0);
+        lv_obj_set_style_text_color(vl, lv_color_hex(r.dim ? t.muted : r.tone == TT_MUTED ? t.ink : trx_tone_color(r.tone)), 0);
     }
     return true;
 }
@@ -1448,7 +1449,7 @@ lv_obj_t *trx_setting_row(lv_obj_t *par, int x, int y, int w, const TrxSettingRo
         lv_obj_t *tr = trx_box(row, w - 34 - t.space_md, (h - 1 - 18) / 2, 34, 18, r.on ? on_col : t.line);
         trx_box(tr, r.on ? 34 - 16 : 2, 2, 14, 14, t.ink);
     } else if (val) {
-        trx_txt(row, w - cw - t.space_md, ty, val, t.body, r.dim ? t.muted : t.ink);
+        trx_txt(row, w - cw - t.space_md, ty, val, t.body, r.dim ? t.muted : r.tone == TT_MUTED ? t.ink : trx_tone_color(r.tone));
     }
     lv_obj_set_user_data(row, (void *)(uintptr_t)((r.selected ? ROW_SEL | ROW_STRONG : 0u) | (r.toggle ? ROW_TOGGLE : 0u)));
     if (next_y) {

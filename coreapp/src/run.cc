@@ -69,6 +69,9 @@ extern "C" bool rtc_time_valid(void);
 #include <stdio.h>
 #include <string.h>
 
+static uint32_t rom_names_gen;                      // boot_rom_generation() the ROM names were collected at (T311)
+static void collect_rom_names(void);
+
 namespace {
 
 // ---- keys (the host app's way: USB first, then what the matrix timer scan queued) -------------------------------------------
@@ -464,6 +467,9 @@ public:
             break;
         }
         case 4:
+            if (rom_names_gen != boot_rom_generation()) {          // T311 D4: the ROMs were put again (a new choice): the names of the files in the machine now
+                collect_rom_names();
+            }
             snprintf(out, n, "%s", rom_names[0] ? rom_names : ((ctx.desc->nroms || ctx.desc->romset) ? "(not loaded)" : "none needed"));
             break;
         case 5:
@@ -479,6 +485,7 @@ public:
 static void collect_rom_names(void)
 {
     rom_names[0] = 0;
+    rom_names_gen = boot_rom_generation();
     if (ctx.desc->romset && ctx.eng) {
         snprintf(rom_names, sizeof(rom_names), "%s", ctx.eng->rs.loaded);       // the member of the ROM set that went into the window
     }
@@ -487,9 +494,7 @@ static void collect_rom_names(void)
     }
     RomResult res[ROMS_MAX];
     char sum[240];
-    char own[96];
-    rom_scan(ctx.fs, ctx.desc->folder, ctx.desc->roms, ctx.desc->nroms, res, sum, sizeof(sum), ctx.board ? ctx.board->rom_dir : 0,
-             rom_own_dir(ctx.cor_path, own, sizeof(own)) ? own : 0);
+    rom_scan_chosen(&ctx, res, sum, sizeof(sum));         // T311: the same choice the start read
     int parts = 0;
     for (int i = 0; i < ctx.desc->nroms; i++) {
         const int of = ctx.desc->roms[i].into;                 // T258 D11: an image made from its parts is one value, "VICE parts (n)" (n = the parts used); a part of an image that is not made so is not listed
