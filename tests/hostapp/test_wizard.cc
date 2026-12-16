@@ -108,10 +108,10 @@ int main(int argc, char **argv)
 {
     static WzFlow fl;
     char why[120];
-    {   // S5 (T294), T299 D4: the built-in flow is six steps; the tours replace the explaining text of pages 3-5 (folders and ROMs keep their page, the menu tour is a step)
+    {   // S5 (T294), T299 D4, T314 D1: the built-in flow is six steps; the folders step keeps its page, the ROMs and the menu tour are steps without a page of their own
         wz_flow_default(&fl);
         CHECK(fl.n == 6);
-        const int types[6] = { WZT_INFO, WZT_PICTURE, WZT_FOLDERS, WZT_ROMS, WZT_TOUR, WZT_INFO };
+        const int types[6] = { WZT_INFO, WZT_PICTURE, WZT_FOLDERS, WZT_TOUR, WZT_TOUR, WZT_INFO };   // T314 S1: no WZT_ROMS in the whole run
         for (int i = 0; i < 6 && i < fl.n; i++) CHECK(fl.step[i].type == types[i]);
         CHECK_STR(fl.step[0].title, "Welcome");
         CHECK(fl.n == 6 && !strcmp(fl.step[1].setting, "System Mode") && !strcmp(fl.step[1].value, "PAL-60") && fl.step[1].yes[0] && fl.step[1].no[0]);

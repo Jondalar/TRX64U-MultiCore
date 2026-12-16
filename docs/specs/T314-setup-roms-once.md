@@ -1,6 +1,6 @@
 # T314 — The whole setup run checks the ROMs once: the ROMs tour over F8 > Cores and ROMs, without the wizard's own ROM page
 
-**Status:** PROPOSED (2026-12-15, Alex), for 0.3.4.
+**Status:** BUILT 2026-12-15 (pkg034-app), S2 pending the board (Alex); for 0.3.4.
 **Repo:** TRX64U-MultiCore — the host's setup flow (`host/app/wizardFlow.toml`, compiled by `tools/gen_wizflow.py` into
 `host/app/lib/wizflow_default.inc`), its tests and the manual (3.2).
 **Issue:** [#369](https://github.com/Jondalar/TRX64U-MultiCore/issues/369) (0.3.4).
@@ -41,3 +41,9 @@ Parts:
 - The update flow's own ROM page (`host/app/updateFlow.toml`, "Update 2/3"): not part of D1.
 
 ## §5 Decisions taken while building
+
+- Built: the step `ROMs` of `host/app/wizardFlow.toml` is `type = "tour"`, `tour = "roms"` (as the boot menu step is), without a page; `wizflow_default.inc` regenerated.
+  The tour reads the ROM list itself (`enter()` in `host_core_wiz.cc`), once. Manual 3.2.5 row ROMs and the keys table say that the ROM page is the update flow's.
+- S1: `tests/hostapp/test_wizard.cc` S5 block (step types INFO, PICTURE, FOLDERS, TOUR, TOUR, INFO; `test_wizard: PASS (0 failed)`); menusim picture
+  `scratchpad/pkg034-app/t314/t299-08-rtour1_720p.png`: after the folder tour the next RETURN shows F8 > Cores and ROMs with "Setup 3/5 - ROMs"; `shoot_host.sh` lost the `t299-07-roms` shot.
+- S2: pending: board (Alex): F8 > Setup > Whole setup, step ROMs.
