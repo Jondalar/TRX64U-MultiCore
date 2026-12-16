@@ -116,6 +116,8 @@ Parts:
 
 ### vc20 (pkg034-vc20)
 
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
 - Register: `machine.system` at 0x101A00A3, field `ntsc` (b0, reset 0 = PAL); STATUS b2 = the standard in force since the last reset (`vc20_regs.vhd`, `gateware.toml`, regenerated with `toml_a_gen`). `vc20_core.vhd` takes the bit through an ASYNC_REG pair into sys_clk only while `rst_q` is high (a write counts from the next reset, D5); a change resets the 6561, the dot-clock divider and the frame writer once (`chg`).
 - Clock: sys_clk stays the host's fixed PAL clock. `vc20_nco` steps +71 mod 252 (PAL, unchanged) or +648 mod 2497 (NTSC) = 90/11 MHz, i.e. pixel clock 4.0909 MHz, CPU 1,022,727 Hz, frame 60.285 Hz (the exact 6561 NTSC values, within ppm). The 6561 gets `i_pal` from `pal_q`. The mode request takes the family as is (frame-buffer core), so the app does not call `video_format`.
 - Frame writer (`vc20_pixw.vhd`): PAL 28 words x 283 lines, NTSC 25 words x 244 lines (200 columns from X0 = 2); each line carries its word count to the ui side; row stride stays 224 pixels.
@@ -129,6 +131,8 @@ Parts:
 - Board (pending: Alex), D8: VICE's `kernal.901486-06.bin` in `cores/vc20/roms/`, System Mode NTSC, Reset: the console says `[core] NTSC KERNAL: .../kernal.901486-06.bin`, the picture is centred without POKEs; the file removed and the core started again: the notice line names the file, the picture sits right of and below the centre. (A file removed while the core runs stays in use until the core is started again: the app keeps what it loaded, as for the JiffyDOS files of T199.)
 
 ### zx (pkg034-zx)
+
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
 
 Built 2026-12-15 on `pkg034-zx` (P1 for `cores/zx`).
 
@@ -182,6 +186,8 @@ Built 2026-12-15 on `pkg034-zx` (P1 for `cores/zx`).
 
 ### cpc (pkg034-cpc)
 
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
 Built 2026-12-15 on `pkg034-cpc` (P1 for `cores/cpc`).
 
 - **What the CPC needs (read from the code).** The 50 / 60 Hz choice of a real CPC is the link LK4 on PPI port B bit 4; the firmware reads it at its start
@@ -227,6 +233,8 @@ Built 2026-12-15 on `pkg034-cpc` (P1 for `cores/cpc`).
 
 ### c264 (pkg034-c264)
 
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
 Design (P1, the C16 / Plus/4 core). The row `System Mode` PAL / NTSC (default the host's System where it maps, D6 (`NTSC 60 Hz` -> NTSC, `PAL 50 Hz` and the other two -> PAL), else PAL; `when = "reset"`, apply `c264.set_sysmode`) writes SYSMODE (`c264_machine.sysmode`, 0x0A5 b0) and calls `picture_set_system`; it does not call `video_format`.
 The host's `sys_clk` stays the PAL clock in both standards, so NTSC lives in the core:
 - `c264_nco.v`: a modulo accumulator, PAL 9/10 (28,375,000 Hz, the sequence as before), NTSC 2268/2497 of the PAL `sys_clk` = 28,636,364 Hz (3.579545 MHz x 8, exact); a change of the bit restarts it.
@@ -258,6 +266,8 @@ D8 (NTSC KERNAL, app only; settles "which ROM goes with which standard" above). 
 | D8 board | pending: board (Alex): VICE's `kernal-318005-05.bin` in the core's ROM folder, System Mode NTSC, Reset: the console says `[core] NTSC KERNAL: .../kernal-318005-05.bin` and `[c264] KERNAL: NTSC`, the machine comes up to READY; the file not there and the core started again: the notice names the file, the PAL KERNAL runs. (A file removed while the core runs stays in use until the core is started again: the app keeps what it loaded.) |
 
 ### apple2 (pkg034-apple2)
+
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
 
 - **Cause of the speed error (read from code, 2026-12-15):** the Apple runs on the host's `sys_clk`, which the host keeps in mode 0 (PAL, 31,527,777.78 Hz; `host/mode_ctl.v`,
   set only by `C64_VIDEOFORMAT`, which the host app never writes). `a2_nco` made 7 of 16 sys_clk, so the machine ran at 13.793 MHz instead of 14.318 MHz (3.66 % slow, 57.7 Hz frames).

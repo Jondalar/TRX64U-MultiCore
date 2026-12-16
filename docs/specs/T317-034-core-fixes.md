@@ -69,6 +69,8 @@ Parts: P1-P4 above, one per core; each is found and fixed in its core's package.
 
 ### zx (pkg034-zx)
 
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
 **P2 (#291), 2026-12-15: cause not found from the code; the board decides.**
 - The games' jump test (SkoolKit disassemblies, no image read): Manic Miner 35927-35961 jumps on any key of half-rows A8 or A15
   (`LD BC,32510; IN A,(C); AND 31; CP 31`), on '0' or '7' (`LD B,239 ... AND 9`), or on Kempston fire (`IN (31)` bit 4) when its Kempston
@@ -94,6 +96,8 @@ eight rows and 0 for port 31 with nothing touched. Clean reads while Willy jumps
 RAM 33881, 32875, 32878).
 
 ### diag (pkg034-diag)
+
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
 
 - **P4, read 2026-12-15.** The delivery zildac used is the pre-release `main-eaf3714b` of `Jondalar/trx64mc-builds` (the link of the #314 answer: "Download `diag.cor` ... copy it into the folder with your other cores"). That pre-release holds `diag.cor` (3176624 bytes) and `SD.zip` (22930 bytes); `SD.zip` lists 24 entries `cores/diag/...`, among them `cores/diag/tests/edid.toml` (343 bytes). `unzip -Z1` of that `SD.zip` against `find cores/diag/sd` of the source tree: the same 24 paths. `main-4bcf94c0` (the commit of 0.3.3) carries the same `SD.zip` (22930 bytes, `cores/diag/tests/edid.toml` listed). The release bundles `trx64mc-0.3.2.zip` / `0.3.3.zip` and their `v0.3.x-<sha8>` pre-releases hold no diag file at all (0 entries; by design, `tools/make_release_mc.sh`, T239.5 D21).
 - **Cause:** not the delivery step. `diag.cor` does not contain `tests/` (`cores/diag/mono/core.toml` excludes `cores/diag/sd`); the files are only in `SD.zip`, and the answer in #314 named `diag.cor` alone and not `SD.zip`, so the card had no `cores/diag/tests/edid.toml` until he copied it from the source. No file is missing from the delivery; nothing in `ci/` or `tools/` changes.
