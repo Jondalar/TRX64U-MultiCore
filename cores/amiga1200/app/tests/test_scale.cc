@@ -273,7 +273,7 @@ static void items_and_apply()
     }
     // T107 5.10, T259 D12: every Picture value of the core through the item's own path (Settings, regset_apply_setting, the operation, picture_apply): the byte the
     // application writes to the gateware's request register (0x4F00) is the row the value names - the list is the six resolutions, no rate in it; the rate is the machine's family
-    // (the 50 Hz row on a PAL machine, the 60 Hz row on an NTSC one), a PC mode has its 60 Hz row only
+    // (the 50 Hz row on a PAL machine, the 60 Hz row on an NTSC one), a PC mode has its 60 Hz row only unless the core's table offers its 50 Hz row (T316 D2: picture_rows, row 5)
     for (int sys = VID_SYS_PAL50; sys <= VID_SYS_NTSC60; sys++) {
         for (int h = 0; h < VID_HDMI_COUNT; h++) {
             Rig r(&SC_REC);
@@ -284,7 +284,10 @@ static void items_and_apply()
             CHECK_EQ(r.ext.settings[idx].nvalues, PIC_DEFAULT_ROWS + VID_HDMI_COUNT);
             CHECK(r.st->set(idx, pv(h)));
             regset_apply_setting(&r.c, idx);
-            int want = (h >= VID_HDMI_800x600 ? VID_SYS_NTSC60 : sys) * 6 + h;
+            int want = sys * 6 + h;
+            if (h >= VID_HDMI_800x600 && !((SC_REC.picture_rows >> want) & 1u)) {
+                want = VID_SYS_NTSC60 * 6 + h;
+            }
             if (want == sys * 6 + VID_HDMI_1080P) {
                 CHECK_EQ(g_gw.size(), before);                       // the mode that is up: nothing is written
             } else {
@@ -361,9 +364,9 @@ static void menu_places()
     // a core on a host without the gateware keeps the layer the way it was: no place at all
 }
 
-// T316 (board, 2026-12-15): a PAL machine with the stored Picture 1280 x 1024 at Fit, on a gateware that runs row 5 (1280 x 1024 at 50 Hz). The Picture
-// item resolves 1280 x 1024 to row 11 (EDID_ROW_MASK has no bit 5). The System Mode op moves the HDMI only to a row the list offers: no request of row 5
-// at the start or at a reset; the HDMI stays on row 11 with the layer at Fit, 1280 x 960 at 0, 32 (before: every reset left row 5).
+// T316 D2/P4: a PAL machine with the stored Picture 1280 x 1024 at Fit, on a gateware that runs row 5 (1280 x 1024 at 50 Hz). The core's table offers row 5
+// (picture_rows), so the start runs it with the layer at Fit, 1280 x 960 at 0, 32, and a reset requests nothing again (2026-12-15 the libs kept row 11 while the
+// list did not offer row 5; the fetch margin of T317 made row 5 clean).
 static void pal_1280x1024()
 {
 #ifdef SC_REC
@@ -384,17 +387,17 @@ static void pal_1280x1024()
     const auto row5 = [&]() { for (const auto &r : g_gw) { if (r.first == VID_SYS_PAL50 && r.second == VID_HDMI_1280x1024) { return true; } } return false; };
     picture_start(&c, VID_SYS_PAL50, VID_HDMI_1080P);
     boot_apply_settings(&c, true);                                                  // the start: every row in table order
-    CHECK_EQ(g_gw_row, 11);
-    CHECK(!row5());
+    CHECK_EQ(g_gw_row, 5);
+    CHECK(row5());
     CHECK_EQ(px.last(PX_OSIZE), (960u << 16) | 1280u);
     CHECK_EQ(px.last(PX_POS), 32u << 16);
     g_gw.clear();
     d->init(&c, 0, 0); boot_apply_settings(&c, false); d->release(&c, 0, 0);       // a cold reset (boot_cold_reset's steps: hold, the reset rows, release)
-    CHECK_EQ(g_gw_row, 11);
+    CHECK_EQ(g_gw_row, 5);
     CHECK(g_gw.empty());
     CHECK_EQ(px.last(PX_OSIZE), (960u << 16) | 1280u);
     CHECK_EQ(px.last(PX_POS), 32u << 16);
-    printf("ok   PAL with Picture 1280 x 1024: start and reset stay on row 11 at Fit, no request of row 5\n");
+    printf("ok   PAL with Picture 1280 x 1024: the start runs row 5 (50 Hz) at Fit, a reset requests nothing again\n");
 #endif
 }
 

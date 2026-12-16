@@ -212,28 +212,12 @@ static const ArgSpec mount_reset_arg[] = { ARG_PATH("path") };
 // follows the standard (picture_set_system), as pet.set_hz, and so does the picture window's spec (picture_window_pal / _ntsc: origin, stream, largest window).
 enum { SYSMODE_PAL = 0, SYSMODE_NTSC };
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
-// T316 (board, 2026-12-15): the System Mode moves the HDMI only to a row the Picture list offers (EDID_ROW_MASK, the rows video_modes_resolve picks
-// from). 1280 x 1024 has no 50 Hz row there (the gateware's row 5 waits for P3), so in PAL it stays on the 60 Hz row 11 the Picture item picked, as in 0.3.3.
-// Before, every reset moved it to row 5, where the layer ran with dark lines (bench fbload: row 5 Integer 95 HDMI underruns). Without the move the
-// capture's family still follows the machine; the Picture page's system name and list family are picture.cc's and stay as they were (NTSC -> PAL
-// with 1280 x 1024 keeps showing the 60 Hz family that runs). The generic fix, picture_set_system honouring the offered rows, is the SDK's (T316 P3).
-static void sysmode_picture(CoreCtx *c, int sys)
-{
-    int now_sys = -1, now_hdmi = -1;
-    if (video_unpack(video_current, &now_sys, &now_hdmi) && now_hdmi >= 0 && !((EDID_ROW_MASK >> video_mode_index(now_hdmi, sys)) & 1u)) {
-        if (c->video) {
-            c->video->set_machine_sys(sys);
-        }
-        return;
-    }
-    picture_set_system(c, sys);
-}
 static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
 {
     const bool ntsc = a.i(0) == SYSMODE_NTSC;
     const uint8_t v = c->io->rd(AM_CHIPSET_CFG);
     c->io->wr(AM_CHIPSET_CFG, (uint8_t)((v & ~AM_CHS_NTSC) | (ntsc ? AM_CHS_NTSC : 0)));
-    sysmode_picture(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    picture_set_system(c, ntsc ? VID_SYS_NTSC60 : VID_SYS_PAL50);   // T316 P2: the HDMI moves only to a row of the Picture list (picture_rows: row 5 = 1280 x 1024 at 50 Hz)
     picture_window = ntsc ? picture_window_ntsc : picture_window_pal;
     return OPE_OK;
 }
