@@ -250,6 +250,40 @@ TrxWindow trx_window_h(int total, int sel, int first, int room, int (*h)(int idx
 lv_obj_t *trx_pbar(lv_obj_t *par, int x, int y, int w, int h, uint32_t track, uint32_t fill);
 void trx_pbar_set(lv_obj_t *bar, int value, int range);
 
+// ---- the flow page (T239.6 row 18): the page every host flow draws (rename, convert, restore, update, format, copy, ...) ------------------------
+// A scrim over the content area with a framed box in it, sized to its lines and centred: title, up to TRX_FLOW_LINES toned lines, a percentage right-aligned
+// on the last line, an input box, a bar, a message and the key line (the page's keys, one blank line under what it says). The page is data (TrxFlowData);
+// a new page (title, frame, input, bar being there, a line's tone) is one TrxPage on the scrim, a tick changes the labels in place.
+#define TRX_FLOW_LINES 8
+#define TRX_FLOW_TYPED 28
+struct TrxFlowData {
+    char title[72];
+    uint32_t border;                 // the frame colour
+    char line[TRX_FLOW_LINES][124];
+    uint32_t lcol[TRX_FLOW_LINES];   // the colour of each line
+    bool input;
+    char typed[TRX_FLOW_TYPED];
+    char msg[124];
+    uint32_t mcol;
+    int bar;                         // -1 = hidden, else 0..100
+    char hint[124];                  // the key line
+    char pct[16];                    // "37 %", right-aligned on the last line
+    bool hint_foot;                  // the keys are not repeated at the end of the box (the footer says them)
+};
+struct TrxFlowPage {
+    lv_obj_t *root, *box, *title, *l[TRX_FLOW_LINES], *pctl, *inbox, *in, *msg, *bar, *key;
+    int w, pitch;
+    bool up;
+    uint32_t border_shown;
+    TrxFlowData shown;
+};
+// x, y, w, h: the scrim (the content area); box_w: the page's width; pitch: the lines' pitch; box_h: the box's first height
+void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int pitch, int box_h);
+bool trx_flow_is_new(const TrxFlowPage *p, const TrxFlowData &d);      // true: the page changes (title, frame, input, bar, a tone), not only a tick
+void trx_flow_apply(TrxFlowPage *p, const TrxFlowData &d);              // draws it (a new page through TrxPage); the caller runs the LVGL handler
+void trx_flow_hide(TrxFlowPage *p);
+void trx_flow_forget(TrxFlowPage *p);                                   // the panels are gone (a frame rebuild): the next draw is a new page
+
 // T167: the parent of every panel drawn over the screen (progress pages, questions, the splash). Not lv_layer_top(): see trxview.cc.
 // trx_overlay_gen() moves when the container is deleted (a frame rebuild with lv_obj_clean(scr) deletes it with its panels) and when it is made again.
 lv_obj_t *trx_overlay(void);

@@ -1593,6 +1593,175 @@ void trx_pbar_set(lv_obj_t *bar, int value, int range)
     }
 }
 
+// ---- the flow page (T239.6 row 18): the look of the host's flow pages, moved here from hostui.cc unchanged ----------------------------------------
+static lv_obj_t *fl_fit1(lv_obj_t *l, int maxw)
+{
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+    lv_obj_set_width(l, maxw);
+    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
+    return l;
+}
+
+// A one-line label is as wide as its text, at most the width it was made with (LVGL redraws the label's whole box when its text changes).
+static void fl_set_txt(lv_obj_t *l, const char *s)
+{
+    if (strcmp(lv_label_get_text(l), s)) {
+        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
+        if (maxw > 0) {
+            lv_point_t sz;
+            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
+            if (w < 1) {
+                w = 1;
+            }
+            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
+                lv_obj_set_width(l, w);
+            }
+        }
+        lv_label_set_text(l, s);
+    }
+}
+
+static void fl_set_col(lv_obj_t *l, uint32_t col)
+{
+    lv_color_t c = lv_color_hex(col);
+    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
+    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
+        lv_obj_set_style_text_color(l, c, 0);
+    }
+}
+
+static void fl_set_hidden(lv_obj_t *o, bool h)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != h) {
+        lv_obj_set_flag(o, LV_OBJ_FLAG_HIDDEN, h);
+    }
+}
+
+static void fl_place(lv_obj_t *o, int x, int y)
+{
+    if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) {
+        lv_obj_set_pos(o, x, y);
+    }
+}
+
+void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int pitch, int box_h)
+{
+    const TrxTheme &t = trx_theme();
+    const lv_font_t *ft = &lv_font_montserrat_24, *fx = &lv_font_montserrat_16;
+    memset(p, 0, sizeof(*p));
+    p->w = box_w;
+    p->pitch = pitch;
+    p->root = trx_box(trx_overlay(), x, y, w, h, t.bg, 0, 0);
+    trx_page_hide(p->root);
+    p->box = trx_box(p->root, (w - box_w) / 2, 20, box_w, box_h, t.surface, 3, t.bad);
+    p->title = fl_fit1(trx_txt(p->box, 20, 12, "", ft, t.ink, box_w - 40), box_w - 40);
+    for (int i = 0; i < TRX_FLOW_LINES; i++) {
+        p->l[i] = fl_fit1(trx_txt(p->box, 20, 58 + i * pitch, "", fx, t.ink, box_w - 40), box_w - 40);
+    }
+    p->pctl = trx_txt(p->box, box_w - 140, 58, "", fx, t.ink, 120);
+    lv_obj_set_style_text_align(p->pctl, LV_TEXT_ALIGN_RIGHT, 0);
+    p->inbox = trx_box(p->box, 20, 236, box_w - 40, 34, t.bg, 1, t.line);
+    p->in = fl_fit1(trx_txt(p->inbox, 10, 6, "", fx, t.ink, box_w - 60), box_w - 60);
+    p->msg = fl_fit1(trx_txt(p->box, 20, 282, "", fx, t.warn, box_w - 40), box_w - 40);
+    p->bar = trx_pbar(p->box, 20, 330, box_w - 40, 10, t.surface2, t.accent);
+    p->key = fl_fit1(trx_txt(p->box, 20, 380, "", fx, t.accent, box_w - 40), box_w - 40);
+}
+
+void trx_flow_forget(TrxFlowPage *p)
+{
+    p->up = false;
+    p->border_shown = 0xFFFFFFFFu;
+}
+
+bool trx_flow_is_new(const TrxFlowPage *p, const TrxFlowData &d)
+{
+    const TrxFlowData &s = p->shown;
+    if (!p->up || strcmp(s.title, d.title) || s.border != d.border || s.input != d.input || (s.bar < 0) != (d.bar < 0) || s.mcol != d.mcol) {
+        return true;
+    }
+    for (int i = 0; i < TRX_FLOW_LINES; i++) {
+        if (s.lcol[i] != d.lcol[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The page is as high as what it shows: title, the lines up to the last one, the input box, the bar, the message under it. A page with a bar keeps the
+// message row (it appears and goes within one page), so a tick never changes the height.
+static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
+{
+    const int P = p->pitch;
+    if (p->border_shown != d.border) {
+        lv_obj_set_style_border_color(p->box, lv_color_hex(d.border), 0);
+        p->border_shown = d.border;
+    }
+    fl_set_txt(p->title, d.title);
+    int n = 0;
+    for (int i = 0; i < TRX_FLOW_LINES; i++) {
+        fl_set_txt(p->l[i], d.line[i]);
+        fl_set_col(p->l[i], d.lcol[i]);
+        if (d.line[i][0]) {
+            n = i + 1;
+        }
+    }
+    int y = 58 + n * P + 6;
+    if (d.input) {
+        fl_place(p->inbox, 20, y);
+        y += 44;
+    }
+    fl_set_hidden(p->inbox, !d.input);
+    fl_set_txt(p->in, d.typed);
+    fl_set_txt(p->pctl, d.pct);
+    fl_place(p->pctl, p->w - 140, 58 + (n ? n - 1 : 0) * P);
+    fl_set_hidden(p->pctl, !d.pct[0]);
+    fl_set_hidden(p->bar, d.bar < 0);
+    if (d.bar >= 0) {
+        fl_place(p->bar, 20, y + 4);
+        trx_pbar_set(p->bar, d.bar, 100);
+        y += 26;
+    }
+    fl_place(p->msg, 20, y);
+    fl_set_txt(p->msg, d.msg);
+    fl_set_col(p->msg, d.mcol);
+    if (d.msg[0] || d.bar >= 0) {
+        y += 34;
+    }
+    fl_set_hidden(p->key, !d.hint[0] || d.hint_foot);
+    if (d.hint[0] && !d.hint_foot) {
+        y += P;
+        fl_place(p->key, 20, y);
+        fl_set_txt(p->key, d.hint);
+        y += P;
+    }
+    int h = y + 14 < 140 ? 140 : y + 14;
+    if (lv_obj_get_height(p->box) != h) {
+        lv_obj_set_height(p->box, h);
+    }
+    fl_place(p->box, lv_obj_get_x(p->box), (lv_obj_get_height(p->root) - h) / 2);
+}
+
+void trx_flow_apply(TrxFlowPage *p, const TrxFlowData &d)
+{
+    if (trx_flow_is_new(p, d)) {
+        TrxPage page(p->root);
+        fl_layout(p, d);
+    } else {
+        fl_layout(p, d);
+    }
+    p->shown = d;
+    p->up = true;
+}
+
+void trx_flow_hide(TrxFlowPage *p)
+{
+    if (p->root) {
+        trx_page_hide(p->root);
+    }
+    p->up = false;
+}
+
 // ---- the start-up splash -------------------------------------------------------------------------------
 static lv_obj_t *sp_root, *sp_bar, *sp_label;
 static int sp_n;
