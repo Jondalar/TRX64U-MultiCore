@@ -57,6 +57,10 @@ from the general release."
   `secrets.REGISTRY_APP_KEY` already; the token is minted as the registry's `tools/publish_entry.py` does it (JWT RS256 by `openssl dgst -sha256 -sign`, the key in a 0600 file,
   `GET repos/trx64-mc/core-example/installation`, `POST app/installations/<id>/access_tokens` for `core-example` alone, contents and pull-requests write).
 - **D8 (Alex, 2026-12-14, asked whether T303 and T239.4.5 still go into 0.3.3: "Both into 0.3.3"):** 0.3.3 waits until this spec is built and proven.
+- **D10 (Alex, 2026-12-16, translated: "When we make an SDK release, it shall apply automatically at the next build."; after asking why the pin goes
+  through pull requests):** no pull request and no merge step for the pin. The run on `main` that publishes `sdk-<version>` commits the new `sdk.pin` itself
+  onto `integration` (on top of its head, `tools/sdk_pin.py <release>`) and starts the pipeline there; in `trx64-mc/core-example` it commits the sync with
+  the new `sdk.pin` onto `main` the same way. Replaces D5's and D7's pull requests ("Alex merges"); the pin file and the build's checks stay (D4, D5).
 
 ## §4 Out
 
