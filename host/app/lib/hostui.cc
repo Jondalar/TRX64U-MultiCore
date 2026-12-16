@@ -68,6 +68,7 @@
 #include "src/core/lv_refr_private.h"
 #include "lvgl.h"
 #include "trxview.h"
+#include "trxlogorow.h"
 #include "trxcanvas.h"
 #include "videomode.h"
 #include "hostvideo.h"
@@ -947,15 +948,7 @@ static lv_obj_t *sub1(lv_obj_t *p, const char *text, const char *compact_text = 
 }
 
 
-struct Row {
-    lv_obj_t *box, *a, *b, *ic, *icl, *img, *defb, *defl, *stb, *stl, *cfb, *cfl, *vl, *tb, *tl;   // vl: the editor row's version (the menu row's is b)
-    int w;                                      // the row's width (T198: the text lines' room depends on the badge)
-    lv_obj_t *mk[4];                            // the selection mark: top, bottom, left bar, right (T101 areas)
-    lv_draw_buf_t dsc;                          // the icon image's source (T101 D5)
-    const uint16_t *ip;
-    int gen;
-    int pcs;                                    // the boot menu row's pictogram group (HCP_*) as drawn
-};
+typedef TrxLogoRow Row;                    // the boot menu's and the editor's entry row: the SDK's logo row (app/view/trxlogorow.h)
 
 static lv_obj_t *vwin[6];                       // one container per view, VIEW order
 static lv_obj_t *chips_box, *nav_box[NAV_N], *nav_acc[NAV_N], *foot_label;
@@ -974,64 +967,14 @@ static lv_obj_t *c_pat;                         // colour screen: solid / stripe
 
 static void set_txt(lv_obj_t *l, const char *s)
 {
-    if (!l) {
-        return;                                 // an area that is not built yet (T229): its view draws everything when it is built and shown
-    }
-    if (strcmp(lv_label_get_text(l), s)) {
-        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            if (w < 1) {
-                w = 1;
-            }
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
+    trx_label_set(l, s);                        // an area that is not built yet (T229) is a null label: its view draws everything when it is built and shown
 }
 
 // T209: a text that is wider than the label is cut in the middle ("Long na...me.cor"): the head and the end both stay readable. The label's room is
 // its fit1 width; the cut text goes through set_txt.
 static void set_txt_mid(lv_obj_t *l, const char *s)
 {
-    static char buf[256];
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    const int room = (int)(intptr_t)lv_obj_get_user_data(l) - 4;
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (room <= 0 || sz.x <= room || strlen(s) >= sizeof(buf) - 4) {
-        set_txt(l, s);
-        return;
-    }
-    const int n = (int)strlen(s);
-    int head = n / 2, tail = n - head;                 // start from the whole text and take one character off the longer side per step
-    for (;;) {
-        int h = head, t = tail;
-        while (h > 0 && ((unsigned char)s[h] & 0xC0) == 0x80) {
-            h--;                                       // never cut inside a UTF-8 sequence
-        }
-        while (t < n && ((unsigned char)s[n - t] & 0xC0) == 0x80) {
-            t--;
-        }
-        memcpy(buf, s, (size_t)h);
-        memcpy(buf + h, "...", 3);
-        memcpy(buf + h + 3, s + n - t, (size_t)t);
-        buf[h + 3 + t] = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (sz.x <= room || h + t <= 2) {
-            break;
-        }
-        if (head >= tail) {
-            head--;
-        } else {
-            tail--;
-        }
-    }
-    set_txt(l, buf);
+    trx_label_set_mid(l, s);
 }
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase.
@@ -1122,10 +1065,9 @@ static void marks_show(lv_obj_t **mk, bool on)
 
 static void row_style(Row &r, bool on)
 {
-    marks_show(r.mk, on);
+    trx_logo_row_select(r, on);
 }
 
-#define BADGE_W (COMPACT ? 112 : 150)
 #define DEF_W (COMPACT ? 70 : 78)
 #ifdef HC_CFG_MARKER_LONG
 #define CFGM_W (COMPACT ? 52 : 60)         // T223 D6: the boot menu's config column ("config")
@@ -1136,36 +1078,16 @@ static void row_style(Row &r, bool on)
 
 // T209 D6 (Alex 2026-11-12): the boot menu row is the mock-up's: the logo at its full size (32 x 32, as before T209) on the left, then the name, then the
 // version right-aligned on the same line, then the badges. No path in the row (it is the detail line under the list). The row is as high as the logo needs.
+// T239.6 D19: the row is the SDK's logo row (trxlogorow.h); what stays here is the host's geometry and the mapping from HcEntryRow.
 #define LROW_H 38                                  // 32 px logo + 3 px above and below inside the 1 px frame
 #define LROW_P (LROW_H + 2)
 #define LROW_TX 70                                 // the name starts right of the 48 px logo tile (as before T209)
-#define PIC_D 22                                    // T209 D10: the pictogram (menu_pictos.h, 22 x 22)
-#define PIC_GREEN 0x35C25F
-#define PIC_YELLOW 0xF2B01E
-#define PIC_RED 0xE5484D
-static lv_draw_buf_t pic_buf[3];
-static void pic_init(void)
-{
-    static const uint8_t *const d[3] = { PICTO_OK, PICTO_CHECK, PICTO_BAD };
-    if (!pic_buf[0].data) {
-        for (int k = 0; k < 3; k++) {
-            lv_draw_buf_init(&pic_buf[k], PIC_D, PIC_D, LV_COLOR_FORMAT_A8, 24, (void *)d[k], 24 * PIC_D);
-        }
-    }
-}
-static uint32_t pic_col(int g) { return g == HCP_OK ? PIC_GREEN : g == HCP_CHECK ? PIC_YELLOW : PIC_RED; }
+#define PIC_GREEN TRX_PIC_GREEN
+#define PIC_YELLOW TRX_PIC_YELLOW
+#define PIC_RED TRX_PIC_RED
+static uint32_t pic_col(int g) { return trx_state_pic_color(g); }
 #define LROW_VER_W (COMPACT ? 96 : 150)           // the version's widest label ("0.3.0-dev+85acf2b0" of a test build, T221, cut to its SemVer at 480p so the name keeps its room; "full firmware"; "packaged firmware" of T254 D8 is cut with "..." at 480p); the label is as wide as its text (T209 D16)
 #define RGRP_GAP 6                                // left of the version: to the config marker (boot row, T223 D7) or the pictogram (editor row)
-// T209 D16: the width the version text takes (label width as set_txt would give it), 0 for none
-static int ver_w(const char *s)
-{
-    if (!s[0]) {
-        return 0;
-    }
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return sz.x + 4 < LROW_VER_W ? sz.x + 4 : LROW_VER_W;
-}
 // T209 D20: one version column for the whole list (the widest version of any entry, not of the visible page: it does not jump while scrolling); the pictograms stand left of it
 static int ver_col_w(void)
 {
@@ -1173,7 +1095,7 @@ static int ver_col_w(void)
     for (int i = 0; i < cfg.n; i++) {
         char b[24];
         hc_entry_ver(i, b, sizeof(b));
-        const int w = ver_w(b);
+        const int w = trx_logo_ver_w(b, F_SMALL, LROW_VER_W);
         m = w > m ? w : m;
     }
     return m;
@@ -1185,232 +1107,76 @@ static int ver_col_w(void)
 #define TB_GAP 6
 #define TB_BG 0x5B49C8
 #define TB_INK 0xEDE9FF
-static int vcol_w;                                  // set by update_menu / update_edit before the rows are filled
-static void build_mrow(Row &r, lv_obj_t *par, int x, int y, int w, int h)
-{
-    r.box = box(par, x, y, w, h, C_PANEL, 1, C_LINE);
-    r.w = w;
-    r.ic = box(r.box, 10, (h - 2 - ICON_W) / 2, ICON_TILE_W, ICON_W, C_PANEL2, 0);
-    r.icl = fit1(txt(r.ic, 4, (ICON_W - lv_font_get_line_height(F_SMALL)) / 2, "", F_SMALL, C_MUTED, 40), 40);
-    r.img = lv_image_create(r.ic);
-    lv_obj_set_pos(r.img, 0, 0);
-    lv_obj_set_size(r.img, ICON_W, ICON_W);       // the picture's own size: no bars, no fractional zoom
-    lv_image_set_scale(r.img, 256);               // 1:1 in the 960 x 540 layer; the pixel layer's own x2 (PX_CTRL 0x22) is whole
-    set_hidden(r.img, true);
-    const int ty = (h - 2 - lv_font_get_line_height(F_TEXT)) / 2;
-    r.a = fit1(txt(r.box, LROW_TX, ty, "", F_TEXT, C_INK, w - LROW_TX - 10), w - LROW_TX - 10);
-    r.b = fit1(txt(r.box, w - 10, (h - 2 - lv_font_get_line_height(F_SMALL)) / 2, "", F_SMALL, C_MUTED, LROW_VER_W), LROW_VER_W);       // the version; x is set by fill_mrow
-    lv_obj_set_style_text_align(r.b, LV_TEXT_ALIGN_RIGHT, 0);
-    const int by = (h - 2 - BADGE_H) / 2;
-    const int bty = (BADGE_H - 2 - lv_font_get_line_height(F_SMALL)) / 2;
-    // T209 D10: the state is a round pictogram (A8 mask, tinted: a disc with the glyph cut out), all the same size; x is set by fill_mrow
-    pic_init();
-    r.stb = lv_image_create(r.box);
-    lv_obj_set_pos(r.stb, w - 10 - PIC_D, (h - 2 - PIC_D) / 2);             // x is set by fill_mrow
-    lv_obj_set_size(r.stb, PIC_D, PIC_D);
-    lv_image_set_src(r.stb, &pic_buf[HCP_OK]);
-    lv_obj_set_style_image_recolor_opa(r.stb, LV_OPA_COVER, 0);
-    lv_obj_set_style_image_recolor(r.stb, lv_color_hex(PIC_GREEN), 0);
-    r.pcs = HCP_OK;
-    r.stl = NULL;
-    r.tb = box(r.box, w - 10 - TB_W, (h - 2 - TB_W) / 2, TB_W, TB_W, TB_BG, 0);
-    r.tl = txt(r.tb, 0, (TB_W - lv_font_get_line_height(F_SMALL)) / 2, "", F_SMALL, TB_INK, TB_W);
-    lv_obj_set_style_text_align(r.tl, LV_TEXT_ALIGN_CENTER, 0);
-    r.defb = box(r.box, w - 10 - BADGE_W - DEF_W - 6, by, DEF_W, BADGE_H, C_HOST, 0);
-    r.defl = txt(r.defb, 0, bty + 1, "auto", F_SMALL, C_BG, DEF_W);
-    lv_obj_set_style_text_align(r.defl, LV_TEXT_ALIGN_CENTER, 0);
-    r.cfb = box(r.box, w - 10 - BADGE_W - CFG_W - 6, by, CFG_W, BADGE_H, C_PANEL2, 1, C_HOST);
-    r.cfl = fit1(txt(r.cfb, 6, bty, "", F_SMALL, C_HOST, CFG_W - 12), CFG_W - 12);
-    marks_build(r.mk, r.box, -1, -1, w, h);          // last: on top of the row's own widgets
-}
-
-// Row i of the boot menu: logo (or the text tile), name, version, badges.
-static void fill_mrow(Row &r, int i)
-{
-    HcEntryRow v;
-    if (!hc_row_entry(i, true, &v)) {
-        set_hidden(r.box, true);
-        return;
-    }
-    set_hidden(r.box, false);
-    const uint16_t *icon = icon_c_ok[i] ? icon_c[i] : 0;
-    {   // T209 D15: the tile text is centred in the tile and shortened by whole letters until it fits (never cut by dots)
-        char tl[sizeof(v.tile)];
-        snprintf(tl, sizeof(tl), "%s", v.tile);
-        lv_point_t tsz = { 0, 0 };
-        for (int n = (int)strlen(tl); n > 0; n--) {
-            lv_text_get_size(&tsz, tl, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            if (tsz.x + 4 <= 40) break;           // the label box is 40 wide (set_txt adds 4)
-            tl[n - 1] = 0;
-        }
-        set_txt(r.icl, tl);
-        lv_obj_set_x(r.icl, (ICON_TILE_W - tsz.x - 4) / 2);
-    }
-    if (icon) {
-        if (r.ip != icon || r.gen != icons_gen) {
-            lv_draw_buf_init(&r.dsc, 32, 32, LV_COLOR_FORMAT_RGB565, 64, (void *)icon, ICON_PX * 2);
-            lv_image_set_src(r.img, &r.dsc);
-            lv_obj_invalidate(r.img);
-            r.ip = icon;
-            r.gen = icons_gen;
-        }
-    } else {
-        r.ip = 0;
-    }
-    set_hidden(r.img, !icon);
-    set_hidden(r.icl, icon != 0);
-    // a picture sits in a box of exactly its size (the 48 wide box is the text tile's); the text column stays where it is
-    const int ix = icon ? 10 + (ICON_TILE_W - ICON_W) / 2 : 10, iw = icon ? ICON_W : ICON_TILE_W;
-    const int iy = (LROW_H - 2 - ICON_W) / 2;       // not the live height: a row hidden at its first fill has none yet, which put the tile 17 px above the row
-    if (lv_obj_get_x(r.ic) != ix) {
-        lv_obj_set_pos(r.ic, ix, iy);
-    }
-    if (lv_obj_get_style_width(r.ic, LV_PART_MAIN) != iw) {
-        lv_obj_set_width(r.ic, iw);
-    }
-    // from the right (T209 D16, T223 D7, Alex 2026-11-16: "the tick pictograms at the far right edge"): the pictogram at the right edge, the type badge
-    // left of it, the version left of that (as wide as its text); then "auto", the config marker; the name takes what is left
-    const int vw = vcol_w;
-    const int px = r.w - 10 - PIC_D;
-    const int tx = px - TB_GAP - TB_W;
-    const int vx = tx - TB_GAP - vw;
-    const int lx = vx - (vw ? RGRP_GAP : 0);
-    if (lv_obj_get_x(r.b) != vx) {
-        lv_obj_set_x(r.b, vx);
-    }
-    if (lv_obj_get_x(r.stb) != px) {
-        lv_obj_set_x(r.stb, px);
-    }
-    if (lv_obj_get_x(r.tb) != tx) {
-        lv_obj_set_x(r.tb, tx);
-    }
-    {
-        const char lt[2] = { v.ctype, 0 };
-        set_txt(r.tl, lt);                         // the label is the square's width at x 0 and centred (build_mrow): the letter sits in the middle
-        set_hidden(r.tb, !v.ctype);
-    }
-    // T223 D5/D6: a table, the columns keep their place whether the row has a mark or not: name | auto | config | pictogram | version
-    const int cx = lx - 6 - CFGM_W;
-    const int dx = cx - 6 - DEF_W;
-    const int nleft = dx - 8;
-    if (lv_obj_get_x(r.defb) != dx) {
-        lv_obj_set_x(r.defb, dx);
-    }
-    if (lv_obj_get_x(r.cfb) != cx) {
-        lv_obj_set_x(r.cfb, cx);
-    }
-    if (lv_obj_get_width(r.cfb) != CFGM_W) {
-        lv_obj_set_width(r.cfb, CFGM_W);
-    }
-    const int want = nleft - LROW_TX;
-    if (want != (int)(intptr_t)lv_obj_get_user_data(r.a)) {
-        lv_obj_set_width(r.a, want);
-        lv_obj_set_user_data(r.a, (void *)(intptr_t)want);
-    }
-    set_txt_mid(r.a, v.name);
-    set_txt(r.b, v.ver);
-    if (vw && lv_obj_get_style_width(r.b, LV_PART_MAIN) != vw) {   // the label is the column's width; its text stands at the right (D20)
-        lv_obj_set_width(r.b, vw);
-    }
-    if (r.pcs != v.pic) {
-        lv_image_set_src(r.stb, &pic_buf[v.pic]);
-        lv_obj_set_style_image_recolor(r.stb, lv_color_hex(pic_col(v.pic)), 0);
-        r.pcs = v.pic;
-    }
-    set_hidden(r.defb, !v.def);
-    set_txt(r.cfl, v.cfgmark);
-    {
-        lv_point_t msz = { 0, 0 };
-        lv_text_get_size(&msz, v.cfgmark, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        lv_obj_set_x(r.cfl, (CFGM_W - 2 - (msz.x + 4)) / 2);
-    }
-    set_hidden(r.cfb, !v.cfgmark[0]);
-}
-
 // T209 D8 (Alex 2026-11-12): the editor row is the boot menu's row as it was before T209 (fcd8abd9a^1), copied, without the logo: the name (F_TEXT), under it the
 // path (F_SMALL), the version, the pictogram and the badges at the right (D16). Same row height (56) as that row; the pitch is 60 so five rows fit above the status line on the full canvas.
 #define EROW_H 56
 #define EROW_P 60
 #define EROW_TX 12                            // the text starts at 12 (no logo)
-static void build_erow(Row &r, lv_obj_t *par, int x, int y, int w, int h)
+static int vcol_w;                                  // set by update_menu / update_edit before the rows are filled
+// The host's numbers for the SDK's logo row: the boot menu's (logo, table) or the editor's (no logo, flow).
+static TrxLogoCfg logo_cfg(bool menu)
 {
-    r.box = box(par, x, y, w, h, C_PANEL, 1, C_LINE);
-    r.w = w;
-    const int tx = EROW_TX, room = w - tx - 10;        // the widest the name can be; fill_erow sets what the right group leaves (T209 D16)
-    r.a = fit1(txt(r.box, tx, 6, "", F_TEXT, C_INK, room), room);
-    r.b = fit1(txt(r.box, tx, 30, "", F_SMALL, C_MUTED, room), room);
-    r.vl = fit1(txt(r.box, w - 10, (h - 2 - lv_font_get_line_height(F_SMALL)) / 2, "", F_SMALL, C_MUTED, LROW_VER_W), LROW_VER_W);   // x set by fill_erow
-    lv_obj_set_style_text_align(r.vl, LV_TEXT_ALIGN_RIGHT, 0);
-    const int by = 17;
-    // T209 D12: the state is the boot menu's pictogram, at the right end, no word box
-    pic_init();
-    r.stb = lv_image_create(r.box);
-    lv_obj_set_pos(r.stb, w - 10 - PIC_D, (h - 2 - PIC_D) / 2);
-    lv_obj_set_size(r.stb, PIC_D, PIC_D);
-    lv_image_set_src(r.stb, &pic_buf[HCP_OK]);
-    lv_obj_set_style_image_recolor_opa(r.stb, LV_OPA_COVER, 0);
-    lv_obj_set_style_image_recolor(r.stb, lv_color_hex(PIC_GREEN), 0);
-    r.pcs = HCP_OK;
-    r.stl = NULL;
-    r.defb = box(r.box, w - 10 - PIC_D - DEF_W - 6, by, DEF_W, 22, C_HOST, 0);
-    r.defl = txt(r.defb, 0, 2, "auto", F_SMALL, C_BG, DEF_W);
-    lv_obj_set_style_text_align(r.defl, LV_TEXT_ALIGN_CENTER, 0);
-    r.cfb = box(r.box, w - 10 - PIC_D - CFG_W - 6, by, CFG_W, 22, C_PANEL2, 1, C_HOST);
-    r.cfl = fit1(txt(r.cfb, 6, 2, "", F_SMALL, C_HOST, CFG_W - 12), CFG_W - 12);
-    marks_build(r.mk, r.box, -1, -1, w, h);          // last: on top of the row's own widgets
+    TrxLogoCfg c = {};
+    c.logo = menu;
+    c.h = menu ? LROW_H : EROW_H;
+    c.logo_w = ICON_W;
+    c.tile_w = ICON_TILE_W;
+    c.name_x = menu ? LROW_TX : EROW_TX;
+    c.f_name = F_TEXT;
+    c.f_small = F_SMALL;
+    c.ver_max = LROW_VER_W;
+    c.ver_gap = RGRP_GAP;
+    c.type_w = TB_W;
+    c.type_gap = TB_GAP;
+    c.type_bg = TB_BG;
+    c.type_ink = TB_INK;
+    c.auto_w = DEF_W;
+    c.cfg_w = menu ? CFGM_W : CFG_W;
+    if (menu) {
+        const int bty = (BADGE_H - 2 - lv_font_get_line_height(F_SMALL)) / 2;
+        c.badge_h = BADGE_H;
+        c.badge_y = (LROW_H - 2 - BADGE_H) / 2;
+        c.auto_ly = bty + 1;
+        c.cfg_ly = bty;
+    } else {
+        c.badge_h = 22;
+        c.badge_y = 17;
+        c.auto_ly = 2;
+        c.cfg_ly = 2;
+        c.name_y = 6;
+        c.sub_y = 30;
+    }
+    c.ink = C_INK;
+    c.muted = C_MUTED;
+    c.panel = C_PANEL;
+    c.panel2 = C_PANEL2;
+    c.line = C_LINE;
+    c.accent = C_HOST;
+    c.bg = C_BG;
+    return c;
 }
 
-// Row i of the editor: the same entries as the menu, the subline is the path. Right group as in the menu (T209 D16): version (far right), the pictogram directly
-// beside it, "auto", "N configs"; the name and the path take what is left of the row.
-static void fill_erow(Row &r, int i)
+// Row i of the boot menu (logo or text tile, name, version, badges) and of the editor (the same entries, the path as the second line): the entry's texts into the logo row.
+static void fill_logo_row(Row &r, int i, bool menu)
 {
     HcEntryRow v;
     if (!hc_row_entry(i, true, &v)) {
-        set_hidden(r.box, true);
+        trx_logo_row_fill(r, 0);
         return;
     }
-    set_hidden(r.box, false);
-    const int vw = vcol_w;
-    const int vx = r.w - 10 - vw;
-    const int px = vx - (vw ? RGRP_GAP : 0) - PIC_D;
-    const int dx = px - 6 - DEF_W;
-    const int cx = (v.def ? dx : px) - 6 - CFG_W;
-    const int nleft = (v.cfgbadge[0] ? cx : v.def ? dx : px) - 8;
-    {
-        const int want = nleft - EROW_TX;
-        if (want != (int)(intptr_t)lv_obj_get_user_data(r.a)) {
-            lv_obj_set_width(r.a, want);
-            lv_obj_set_user_data(r.a, (void *)(intptr_t)want);
-            lv_obj_set_width(r.b, want);
-            lv_obj_set_user_data(r.b, (void *)(intptr_t)want);
-        }
-    }
-    set_txt_mid(r.a, v.name);
-    set_txt(r.b, v.sub);
-    set_txt(r.vl, v.ver);
-    if (vw && lv_obj_get_style_width(r.vl, LV_PART_MAIN) != vw) {
-        lv_obj_set_width(r.vl, vw);
-    }
-    if (lv_obj_get_x(r.vl) != vx) {
-        lv_obj_set_x(r.vl, vx);
-    }
-    if (lv_obj_get_x(r.stb) != px) {
-        lv_obj_set_x(r.stb, px);
-    }
-    if (r.pcs != v.pic) {
-        lv_image_set_src(r.stb, &pic_buf[v.pic]);
-        lv_obj_set_style_image_recolor(r.stb, lv_color_hex(pic_col(v.pic)), 0);
-        r.pcs = v.pic;
-    }
-    set_hidden(r.defb, !v.def);
-    if (lv_obj_get_x(r.defb) != dx) {
-        lv_obj_set_x(r.defb, dx);
-    }
-    if (lv_obj_get_x(r.cfb) != cx) {
-        lv_obj_set_x(r.cfb, cx);
-    }
-    set_txt(r.cfl, v.cfgbadge);
-    set_hidden(r.cfb, !v.cfgbadge[0]);
+    TrxLogoData d = {};
+    d.name = v.name;
+    d.sub = v.sub;
+    d.ver = v.ver;
+    d.tile = v.tile;
+    d.badge = menu ? v.cfgmark : v.cfgbadge;
+    d.pic = v.pic;
+    d.is_auto = v.def;
+    d.type = v.ctype;
+    d.icon = menu && icon_c_ok[i] ? icon_c[i] : 0;
+    d.icon_gen = icons_gen;
+    d.ver_w = vcol_w;
+    trx_logo_row_fill(r, &d);
 }
 
 // ---- header chips: rebuilt only when their text changed --------------------------------------------------------
@@ -1514,7 +1280,7 @@ static void build_menu(void)
     lv_obj_set_style_text_align(m_pos, LV_TEXT_ALIGN_RIGHT, 0);
     m_hint = txt(p, CX0, 100, HC_NO_CORES_HINT, F_TEXT, C_MUTED);
     for (int i = 0; i < mrows_full; i++) {
-        build_mrow(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, LROW_H);
+        trx_logo_row_build(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, logo_cfg(true));
     }
     m_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
     m_note2 = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
@@ -1574,7 +1340,7 @@ static void update_menu(void)
             set_hidden(mrow[i].box, true);
             continue;
         }
-        fill_mrow(mrow[i], nv.mfirst + i);
+        fill_logo_row(mrow[i], nv.mfirst + i, true);
         if (nv.mfirst + i < total) {
             row_style(mrow[i], nv.mfirst + i == nv.sel);
         }
@@ -1600,7 +1366,7 @@ static void build_edit(void)
     }
     for (int i = 0; i < EROWS; i++) {
         BSTEP {
-            build_erow(erow[i], p, CX0, (COMPACT ? 64 : 74) + ED_PN_H + 12 + i * EROW_P, CW, EROW_H);
+            trx_logo_row_build(erow[i], p, CX0, (COMPACT ? 64 : 74) + ED_PN_H + 12 + i * EROW_P, CW, logo_cfg(false));
         }
     }
     BSTEP {
@@ -1619,7 +1385,7 @@ static void update_edit(void)
     set_txt(e_menu, t.menu);
     set_txt(e_pos, t.pos);
     for (int i = 0; i < EROWS; i++) {
-        fill_erow(erow[i], nv.efirst + i);
+        fill_logo_row(erow[i], nv.efirst + i, false);
         if (nv.efirst + i < cfg.n) {
             row_style(erow[i], nv.efirst + i == nv.sel);
         }
@@ -3392,8 +3158,8 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
         Row *rows = nv.view == V_MENU ? mrow : erow;
         for (int i = 0; i < MROWS_MAX && n < max; i++) {
             if (co_rect(rows[i].box, &r[n])) {
-                name[n] = rows[i].a ? lv_label_get_text(rows[i].a) : "";
-                if (rows[i].mk[0] && co_vis(rows[i].mk[0])) {
+                name[n] = rows[i].name ? lv_label_get_text(rows[i].name) : "";
+                if (co_vis(trx_logo_row_mark(rows[i]))) {
                     *sel = n;
                 }
                 n++;
@@ -3579,8 +3345,8 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             if (!co_rect(rw[i].box, &t) || t.y != rows[sel].y) {
                 continue;
             }
-            lv_obj_t *o = !strcmp(name, "auto") ? rw[i].defb : !strcmp(name, "config") ? rw[i].cfb : !strcmp(name, "state") ? (rw[i].stb ? rw[i].stb : rw[i].ic)
-                        : !strcmp(name, "path") ? rw[i].b : 0;
+            lv_obj_t *o = !strcmp(name, "auto") ? rw[i].auto_box : !strcmp(name, "config") ? rw[i].cfg_box : !strcmp(name, "state") ? rw[i].pic
+                        : !strcmp(name, "path") ? (nv.view == V_EDIT ? rw[i].sub : rw[i].ver) : 0;
             return co_rect(o, out);
         }
         return false;
@@ -6530,9 +6296,9 @@ int hostui_test_dump(char *out, int max)
         if (b > bottom) bottom = b;
         char ic[24] = "tag";                            // the menu's rows carry the logo (T209 D6), the editor's rows none
         char subb[200];
-        const char *sub = lv_label_get_text(rows[r].b);   // the menu: the version; the editor: the path, then its right group's version (D16)
-        if (nv.view == V_EDIT && lv_label_get_text(rows[r].vl)[0]) {
-            snprintf(subb, sizeof(subb), "%s  %s", sub, lv_label_get_text(rows[r].vl));
+        const char *sub = lv_label_get_text(nv.view == V_EDIT ? rows[r].sub : rows[r].ver);   // the menu: the version; the editor: the path, then its right group's version (D16)
+        if (nv.view == V_EDIT && lv_label_get_text(rows[r].ver)[0]) {
+            snprintf(subb, sizeof(subb), "%s  %s", sub, lv_label_get_text(rows[r].ver));
             sub = subb;
         }
         if (nv.view != V_EDIT && !lv_obj_has_flag(rows[r].img, LV_OBJ_FLAG_HIDDEN)) {
@@ -6543,15 +6309,15 @@ int hostui_test_dump(char *out, int max)
         if (hc_row_entry(first + r, true, &er)) {
             word = er.badge;
         }
-        n += snprintf(out + n, max - n, "row %d|%s|%s|%s|%s|%s|%s\n", first + r, lv_label_get_text(rows[r].a), sub, word,
-                      lv_obj_has_flag(rows[r].defb, LV_OBJ_FLAG_HIDDEN) ? "" : "auto", first + r == nv.sel ? "SEL" : "", ic);
+        n += snprintf(out + n, max - n, "row %d|%s|%s|%s|%s|%s|%s\n", first + r, lv_label_get_text(rows[r].name), sub, word,
+                      lv_obj_has_flag(rows[r].auto_box, LV_OBJ_FLAG_HIDDEN) ? "" : "auto", first + r == nv.sel ? "SEL" : "", ic);
         {                                                                  // T209 D10/D11/D12: the pictogram as drawn (group, tint, size) and the marker's text
-            n += snprintf(out + n, max - n, "pic %d|%s|%06x|%dx%d|%s\n", first + r, rows[r].pcs == HCP_OK ? "ok" : rows[r].pcs == HCP_CHECK ? "check" : "bad",
-                          (unsigned)lv_color_to_u32(lv_obj_get_style_image_recolor(rows[r].stb, LV_PART_MAIN)) & 0xffffff,
-                          (int)lv_obj_get_width(rows[r].stb), (int)lv_obj_get_height(rows[r].stb), lv_label_get_text(rows[r].defl));
+            n += snprintf(out + n, max - n, "pic %d|%s|%06x|%dx%d|%s\n", first + r, trx_state_pic_group(rows[r].pic) == HCP_OK ? "ok" : trx_state_pic_group(rows[r].pic) == HCP_CHECK ? "check" : "bad",
+                          (unsigned)lv_color_to_u32(lv_obj_get_style_image_recolor(rows[r].pic, LV_PART_MAIN)) & 0xffffff,
+                          (int)lv_obj_get_width(rows[r].pic), (int)lv_obj_get_height(rows[r].pic), lv_label_get_text(rows[r].auto_l));
         }
-        if (!lv_obj_has_flag(rows[r].cfb, LV_OBJ_FLAG_HIDDEN)) {           // T198 D15: the "N configs" badge as drawn, a line of its own (the row line above is matched by prefix)
-            n += snprintf(out + n, max - n, "cfgbadge %d|%s\n", first + r, lv_label_get_text(rows[r].cfl));
+        if (!lv_obj_has_flag(rows[r].cfg_box, LV_OBJ_FLAG_HIDDEN)) {           // T198 D15: the "N configs" badge as drawn, a line of its own (the row line above is matched by prefix)
+            n += snprintf(out + n, max - n, "cfgbadge %d|%s\n", first + r, lv_label_get_text(rows[r].cfg_l));
         }
     }
     int note_y = lv_obj_get_y(nv.view == V_EDIT ? e_note : m_note);
