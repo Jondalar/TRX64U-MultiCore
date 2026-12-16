@@ -11,8 +11,8 @@
 # for the core round) and unzip.u2a (the File Browser's unzip, on the second stick's cores/apps): tests/hostapp/ab_emu_images.sh <branch> <dir>, run from
 # inside the checkout of that build, makes such a directory. --out: default
 # .ci/ab_emu (gitignored). --jobs 2: two emulators at a time (the Mac's limit is two heavy processes across all sessions; every emulator runs nice -n 15).
-# --only: the scenarios of tests/hostapp/emu/ab_emu.walk to run (rest, wizard, wizard-pal60, walk, fileops, fileops-format, core, many, usbkbd, screen720, screen480, txp,
-# txp-nosd); default all.
+# --only: the scenarios of tests/hostapp/emu/ab_emu.walk to run (rest, wizard, wizard-pal60, walk, fileops, fileops-format, update-flow, core, many, usbkbd,
+# screen720, screen480, txp, txp-nosd); default all.
 #
 # What runs (tests/hostapp/emu/ab_emu.walk, driven by tests/hostapp/emu/ab_emu.py): each scenario starts a fresh ue2emu (--board c64u --caps 24E40226
 # --trx-io=on --icap, --speed realtime, --net user with a forward to the host's port 80, the control protocol on a TCP port) from the same fixtures for both
@@ -46,7 +46,8 @@
 #   c64-cursor: a frame whose differing pixels all lie in one character cell outside the host canvas (the top-left 960 x 540 of a 1920 x 1080 frame) is
 #            the C64's blinking cursor behind the host UI, not the host (parity_walk.py cursor_cell_only); counted and said, not a difference.
 #   emu-time: in a log line (the console, the log in the bug report, a text file the host writes such as REPORT/STARTLOG.TXT) a duration the app
-#            measured in emulated time (N ms, t+N, at +N ms, and the "+N" after a t+<ms> in the menu timing, REPORT/MENUTIME.TXT) is <ms>, and the lines that exist only because such a duration crossed a limit are
+#            measured in emulated time (N ms, t+N, at +N ms, and the "+N" after a t+<ms> in the menu timing, REPORT/MENUTIME.TXT) is <ms>,
+#            and the lines that exist only because such a duration crossed a limit are
 #            dropped: hostui.cc "[host] render N ms, N px invalid" (from 5 ms), "[host] long pass" (above 100 ms), "[host] status refresh took" and
 #            "[host] build step ... took" (from 20 ms); sectors.cc "[sectors] ... took" (from 20 ms). The harness drives ue2emu in real time (its control
 #            protocol does not stop the machine between commands), so where a key lands in emulated time moves by milliseconds from run to run.

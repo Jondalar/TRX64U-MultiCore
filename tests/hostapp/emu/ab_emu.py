@@ -41,7 +41,8 @@ NORMS = {
     'c64-cursor': 'the frame: a difference whose pixels all lie in one character cell outside the host canvas (the top-left 960 x 540) is the blinking C64 '
                   'cursor behind the host UI (parity_walk.py cursor_cell_only), not counted',
     'emu-time': 'in a log line (the console, the bug report\'s log, a text file the host writes such as REPORT/STARTLOG.TXT): a duration the app measured in '
-                'emulated time (N ms, t+N, at +N ms, the "+N" after a t+<ms> in REPORT/MENUTIME.TXT) is <ms>, and the lines that exist only because such a duration crossed a limit are dropped (hostui.cc: '
+                'emulated time (N ms, t+N, at +N ms, the "+N" after a t+<ms> in REPORT/MENUTIME.TXT) is <ms>, '
+                'and the lines that exist only because such a duration crossed a limit are dropped (hostui.cc: '
                 '"[host] render N ms" from 5 ms, "[host] long pass" above 100 ms, "[host] status refresh took" and "[host] build step ... took" from 20 ms; '
                 'sectors.cc "[sectors] ... took" from 20 ms). The harness drives the emulator in real time, so where a key lands in emulated time moves by '
                 'milliseconds from run to run',
@@ -538,18 +539,20 @@ class Fixtures:
 
     @_locked
     def flash(self, kind):
-        """installed: the kit's flash with /Flash/trx/host.cfg [Setup] Wizard=none Version=STAMP (an installed host, emu_host.sh installed_flash); new: the
-        kit's flash as it is (a new installation: the setup wizard)."""
+        """installed: the kit's flash with /Flash/trx/host.cfg [Setup] Wizard=none Version=STAMP (an installed host, emu_host.sh installed_flash); updated:
+        the same with Wizard=update (the first start after an update, hostsetup_board.cc occasion TO_UPDATE); new: the kit's flash as it is (a new
+        installation: the setup wizard)."""
         p = os.path.join(self.d, 'flash-%s.bin' % kind)
         if os.path.exists(p):
             return p
         os.makedirs(self.d, exist_ok=True)
         tmp = p + '.tmp'
         shutil.copy(os.path.join(self.kit, 'flash.bin'), tmp)
-        if kind == 'installed':
-            run_py(os.path.join(ROOT, 'tests', 'updater', 'fatwrite.py'), 'section', tmp, 'trx/host.cfg', 'Setup', 'Wizard=none', 'Version=' + STAMP)
+        if kind in ('installed', 'updated'):
+            run_py(os.path.join(ROOT, 'tests', 'updater', 'fatwrite.py'), 'section', tmp, 'trx/host.cfg', 'Setup',
+                   'Wizard=%s' % ('none' if kind == 'installed' else 'update'), 'Version=' + STAMP)
         elif kind != 'new':
-            raise SystemExit('walk: flash=%s is neither installed nor new' % kind)
+            raise SystemExit('walk: flash=%s is neither installed, updated nor new' % kind)
         os.rename(tmp, p)
         return p
 
@@ -1455,6 +1458,33 @@ def selftest():
     check(norm_log('220 C64 Ultimate FTP: IP = 10.0.2.15. Hello 10.0.2.2:33750') == '220 C64 Ultimate FTP: IP = 10.0.2.15. Hello 10.0.2.2:<port>', 'slirp-port')
     check(norm_log('[host] Copied game1.prg to /USB0/docs (read back, SHA-256 equal)') == '[host] Copied game1.prg to /USB0/docs (read back, SHA-256 equal)',
           'emu-time: a line without a duration stays')
+    check(norm_log('  t+2365 +635 build_ui: menu view') == '  t+<ms> +<ms> build_ui: menu view' and norm_log('x +635 y') == 'x +635 y',
+          'emu-time: the menu timing\'s +N after a t+N, no other +N')
+    check(norm_log('[TRX UI] LVGL 9.6.0 on the pixel layer: buffers at 004D7AC0, 005D4CF0, heap free 5662400')
+          == '[TRX UI] LVGL 9.6.0 on the pixel layer: buffers at <ptr>, <ptr>, heap free 5662400', 'heap-ptr: LVGL\'s two buffers, the heap stays')
+    mbr = bytearray(512)
+    mbr[510:512] = b'\x55\xaa'
+    mbr[0x1BE + 4] = 0x07
+    struct.pack_into('<II', mbr, 0x1BE + 8, 2048, 4096)
+    check(mbr_partition(mbr) == (2048 * 512, 4096 * 512), 'rtc-vsn: the exFAT partition (type 07) of the format is found')
+    img = bytearray(64 * 512)                                        # FAT12: 1 reserved sector, one FAT, 16 root entries, folder SUB at cluster 2
+    img[0:3] = b'\xeb\x3c\x90'
+    struct.pack_into('<HBHBHHBH', img, 11, 512, 1, 1, 1, 16, 64, 0xF8, 1)
+    img[512:515] = b'\xf8\xff\xff'
+    img[515:517] = b'\xff\x0f'                                       # cluster 2: end of chain
+    rt, sub = 2 * 512, 3 * 512
+    tm = (8 << 11) | (15 << 5) | 15
+    img[rt:rt + 11] = b'SUB        '
+    img[rt + 11] = 0x10
+    struct.pack_into('<H', img, rt + 26, 2)
+    for i, n in enumerate((b'.          ', b'..         ')):
+        e = sub + 32 * i
+        img[e:e + 11] = n
+        img[e + 11] = 0x10
+        struct.pack_into('<HH', img, e + 22, tm, ((2026 - 1980) << 9) | (12 << 5) | 16)
+    offs = []
+    list_volume(Walker(bytes(img)), [], 'x', offs, hash_files=False)
+    check(all((sub + 32 * i + k, 2) in offs for i in (0, 1) for k in (22, 24)), 'rtc-fat: the stamps of "." and ".." are zero in the hash')
     d = ((2026 - 1980) << 9) | (12 << 5) | 16
     check(fat_stamp_text(d, (8 << 11) | (15 << 5) | 15) == '<rtc>', 'rtc-fat: a FAT time of the run is <rtc>')
     d0 = ((2020 - 1980) << 9) | (1 << 5) | 1

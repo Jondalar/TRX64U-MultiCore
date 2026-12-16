@@ -1,6 +1,7 @@
 # The walk of tests/hostapp/ab_emu.sh (T239.6 D17): the same key presses and REST calls on the golden host app and on its rebuild from the SDK's building
 # blocks. `scenario NAME key=value...` starts a fresh emulator from the fixtures (tests/hostapp/emu/ab_emu.py, class Fixtures):
 #   flash=installed (default; an installed host: /Flash/trx/host.cfg [Setup] Wizard=none) | new (the kit's flash: a new installation, the setup wizard)
+#         | updated (host.cfg [Setup] Wizard=update: the first start after an update, the update tour)
 #   stick=main,scratch,... the USB sticks in hub order (USB0, USB1, ...); main = cores/vc20.cor (+ roms, 3 configs), docs/ (.txu, a .cfw that is none, text),
 #         esp/ (.ue2 with and without an ESP32 image set), fw/ (vendor .cfw/.ue2, a backup .cor, a foreign .cor), games/, many/ (80 files), zips/
 #   sd=1 an SD card (64 MiB FAT32)   usbkbd=1 a USB keyboard (usbkey lines)   screen=480p60|720p60|... the monitor's one mode   max=SECONDS
@@ -1348,6 +1349,9 @@ step update-asked
   wait 5000
 step update-yes
   key y
+  wait 3000
+step update-write
+  key y
   wait 60000
 step after-update
   wait 5000
@@ -1355,8 +1359,9 @@ step after-update-key
   key runstop
   wait 3000
 
-# ==== 4b. the format and the last restore of section 4, on a fresh start (section 4 ends with the update: the both.txu it writes is a test package, its host
-# cannot boot, so no start follows it in ue2emu; the first start after an update is in the menu simulator's A/B: tools/menusim/host_keys_misc.txt wiz_update*)
+# ==== 4b. the format and the last restore of section 4, on a fresh start: section 4 put the vendor .cfw into the boot menu (vendor-cfw-add), and the first
+# start after it is a direct boot into that full firmware, which ue2emu cannot run. A write ends with a power cycle the emulator records and does not do:
+# the page says the restart did not happen, a key returns to the File Browser. The first start after an update is the scenario update-flow.
 scenario fileops-format stick=main,scratch sd=1
 step media-level
   key f3
@@ -1422,9 +1427,49 @@ step restore-final-asked
   wait 6000
 step restore-final-yes
   key y
-  wait 30000
+  wait 3000
+step restore-write
+  key y
+  wait 60000
 step after-restore
   wait 5000
+step after-restore-key
+  key runstop
+  wait 3000
+
+# ==== 4c. the first start after an update (T299 D15: host.cfg [Setup] Wizard=update): the update tour, page by page, to the host menu =====
+scenario update-flow flash=updated stick=main
+step update-flow-1
+  wait 3000
+step update-flow-2
+  key return
+  wait 2500
+step update-flow-3
+  key return
+  wait 2500
+step update-flow-4
+  key return
+  wait 2500
+step update-flow-end
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+  key return
+  wait 2500
+step update-flow-closed
+  key f1
+  wait 2500
 
 # ==== 5. the core round: a core started from the boot menu and from F3, its menu, back to the host; the config overlay's start ======================================
 scenario core stick=main max=1800
