@@ -1267,10 +1267,23 @@ size = 0x14
             D.compile_text(head + '  job = "yes"\n')
         with self.assertRaisesRegex(D.DescError, "job"):
             D.compile_text(head + '[[media]]\nname = "Cartridge"\nstate = "gba.loaded"\nmount = "Play"\njob = true\n')
-        for what, add in (("a job that shows a text", 4), ("a job that repeats", 2), ("an unknown flag", 16)):
+        for what, add in (("a job that shows a text", 4), ("an unknown flag", 16)):
             x = bytearray(b)
             struct.pack_into("<I", x, f0 + 16, struct.unpack_from("<I", x, f0 + 16)[0] | add)
             with self.assertRaises(D.DescError, msg=what):
+                D.parse_desc(bytes(x))
+        # final review B3: a job asks nothing and is offered once, refused by the job's own rule (`fl & 8` with `fl & 6` or an ask word), as test_deckeys does it. The Info
+        # action (the second, f0 + 36) is given an ask word at +20 (its own label's string): as an ask, and as a repeat (bit 1: the word names the counting operation),
+        # it reads; with the job flag on top it is refused. Bit 1 goes with the word, so the repeat rule (bit 1 without a word) is not what refuses it
+        info = f0 + 36
+        for bits, key in ((0, "ask"), (2, "repeat_op")):
+            x = bytearray(b)
+            struct.pack_into("<I", x, info + 20, struct.unpack_from("<I", x, info)[0])
+            struct.pack_into("<I", x, info + 16, struct.unpack_from("<I", x, info + 16)[0] | bits)
+            a = D.parse_desc(bytes(x))["ftype"][0]["actions"][1]
+            self.assertEqual((a[key], a["job"]), ("Info", False), msg=key)
+            struct.pack_into("<I", x, info + 16, struct.unpack_from("<I", x, info + 16)[0] | 8)
+            with self.assertRaisesRegex(D.DescError, "a bad file type action$", msg=key):
                 D.parse_desc(bytes(x))
         # review 7: `job` is a [[filetype.action]]'s only (api.md 6.8.7): the tool refuses it on a [[filetype.inner]], and the reader refuses a record whose inner action has the flag
         img = ('[[filetype]]\next = ".d64"\ninner_ext = ".prg"\n  [[filetype.action]]\n  label = "Mount"\n  op = "drive.mount"\n  bind = [ { arg = "path", file = true } ]\n'

@@ -2664,6 +2664,8 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     job_task_ = &t;
     job_kind_ = JOB_TASK;                                            // start_load sets its own kind after this
     job_cancel_seen_ = false;
+    job_cancel_calls_ = 0;
+    job_fetch_ = false;
     action_job_end();                                                // T312 (self-review S4): a new job; nothing of an earlier file action's job is noted as half in
     c_->job_pct = 0;
     c_->job_path[0] = 0;
@@ -2712,6 +2714,9 @@ MenuCtl::Result MenuCtl::start_load(int kind, const FileAction *a, const char *l
     job_kind_ = kind;
     job_ask_ = ask;
     job_token_ = kind == JOB_CONFIG ? config_job_token(c_) : 0;    // third review 3: config.load_job takes only this job's calls
+    if (kind == JOB_ACTION) {                                        // final review A3: noted from here, before the first call: config.save, config.load and the Persist apply wait
+        action_job_begin(op, job_load_.bind, job_load_.nbind, job_name_, ask);    // for its end (a call queued right behind the first one would see the slot half in)
+    }
     set_status("<- cancels", false);                                 // D5: the cancel key stands in the status line, not in the row
     return R_REDRAW;
 }
@@ -2790,6 +2795,7 @@ bool MenuCtl::tick()
         sf_after_ = -1;
         c_->job_cancel = false;
         if (job_kind_ == JOB_ACTION) {
+            action_job_end();                                        // final review A3: noted since start_load
             job_pend_close(true);                                    // self-review: the job's end closes run_action's pend_begin here too
         }
         if (job_bare_ && job_task_->label && job_task_->label[0]) {                       // the operation names its own target: say the task, not a file
@@ -2811,6 +2817,9 @@ bool MenuCtl::tick()
     job_started_ = true;
     int rc;
     if (job_kind_ == JOB_ACTION) {                                   // T312 S1: the file action's own call, with its file and asked value
+        if (!was_started) {
+            c_->fs->file_loading(true);                              // final review A8: the flag of a file still being fetched is this first call's (taken below)
+        }
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, job_name_, &r, job_ask_);
     } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load_job with the name picked; `next` from the second call on; the job's token
         OpIn in[3] = { in_str("name", job_name_), in_int("next", was_started ? 1 : 0), in_int("token", job_token_) };
@@ -2823,6 +2832,9 @@ bool MenuCtl::tick()
         job_started_ = was_started;                                  // Executor::call): the same call again at the next pass, for every kind of job; what the job holds (a partial load, a file,
         return false;                                                // a config that waits) stays as it is. A handler's own OPE_BUSY is a refusal: the job ends below, red, with its reason
     }
+    if (job_kind_ == JOB_ACTION && !was_started) {
+        job_fetch_ = c_->fs->file_loading(true);                     // final review A8: the first call opened the file; an open on another task later does not make the action pending
+    }
     if (c_->job_pct > 0) {
         job_seen_pct_ = true;
     }
@@ -2833,7 +2845,7 @@ bool MenuCtl::tick()
         set_status(r.msg[0] ? r.msg : "failed", true);
         if (job_kind_ == JOB_ACTION) {
             action_job_end();
-            job_pend_close(false);                                   // T312: the action's pend_end comes when its job ends (an /Online file still fetching runs it again)
+            job_pend_close(job_cancel_seen_);                        // T312: the action's pend_end comes when its job ends (an /Online file still fetching runs it again); not after <- (final review A7)
         }
         if (job_kind_ == JOB_CONFIG) {
             config_load_abandon(c_);                                 // T312 (review 2a): a failed call leaves no load waiting (config.load_job ends it first); were one to, its cancel path drops it
@@ -2846,7 +2858,17 @@ bool MenuCtl::tick()
     }
     if (r.more && job_kind_ != JOB_TASK) {
         if (job_kind_ == JOB_ACTION && !was_started) {               // T312 (self-review S4): the load is half in from here; should the menu close, the base cancels it
-            action_job_begin(t.op, t.bind, t.nbind, job_name_, job_ask_);
+            action_job_loading();
+        }
+        if (job_kind_ == JOB_ACTION && job_cancel_seen_ && ++job_cancel_calls_ >= STEP_STALL_MAX) {
+            busy_ = false;                                           // final review A2: an operation that answers `more` to STEP_STALL_MAX calls since <- ignores the cancel; KS_BUSY takes every
+            c_->job_cancel = false;                                  // key, so without this end nobody could leave the menu. The base knows no slot and ejects nothing: what the operation
+            action_job_end();                                        // holds stays with it (a config's load has its own bound, StepWatch)
+            job_pend_close(true);
+            char cm[OP_MSG_MAX];
+            snprintf(cm, sizeof(cm), "Cancelled: %s (no answer to the cancel)", t.label);
+            set_status(cm, false);
+            return true;
         }
         set_status(job_cancel_seen_ ? "Cancelling ..." : "<- cancels", false);   // T312 D5: the row carries the file and the percentage; after <- the status keeps saying so
         return true;
@@ -2947,15 +2969,15 @@ bool MenuCtl::load_end(const OpResult &r, bool cancelled)
     return true;
 }
 
-// T312: every end of a file action's job closes what run_action's pend_begin opened (run_action skips its own pend_end while the job runs): pend_end takes the flag of a
-// file still being fetched and, after a load that ran to its end or failed, makes the action pending (pend_tick runs it again, as without job). After a cancel
-// (self-review nit: the early cancel, <-, the menu closed) the action the person cancelled does not run again: a pending run pend_end arms is dropped.
+// T312: every end of a file action's job closes what run_action's pend_begin opened (run_action skips its own pend_end while the job runs): after a load that ran to its
+// end or failed, the action is pending (pend_tick runs it again, as without job) when its first call found the file still being fetched (job_fetch_, final review A8:
+// the flag of that call only; an /Online open on another task during the job does not count). The flag that stands now is taken all the same, as pend_end takes it. After
+// a cancel (self-review nit: the early cancel, <-, the menu closed, no answer to the cancel; final review A7: also a failed call after <-) the action the person
+// cancelled does not run again.
 void MenuCtl::job_pend_close(bool cancelled)
 {
-    pend_end(job_act_, job_name_, job_ask_);
-    if (cancelled) {
-        pend_on_ = false;
-    }
+    c_->fs->file_loading(true);
+    pend_arm(job_act_, job_name_, job_ask_, job_fetch_ && !cancelled);
 }
 
 bool MenuCtl::text_key(int k, Result *out)
@@ -3328,7 +3350,13 @@ void MenuCtl::pend_begin()
 
 void MenuCtl::pend_end(const FileAction &a, const char *file, int32_t ask)
 {
-    if (c_->fs->file_loading(true) && strlen(file) < sizeof(pend_file_) && strlen(fm_.path) < sizeof(pend_dir_)) {
+    pend_arm(a, file, ask, c_->fs->file_loading(true));
+}
+
+// The action waits for its file (fetching: the file is still being fetched) and runs again from pend_tick
+void MenuCtl::pend_arm(const FileAction &a, const char *file, int32_t ask, bool fetching)
+{
+    if (fetching && strlen(file) < sizeof(pend_file_) && strlen(fm_.path) < sizeof(pend_dir_)) {
         pend_act_ = a;
         if (a.label && a.label != pend_label_) {                         // the label may be a repeated entry's (chooser_lbl_), which the next sheet refills
             snprintf(pend_label_, sizeof(pend_label_), "%s", a.label);

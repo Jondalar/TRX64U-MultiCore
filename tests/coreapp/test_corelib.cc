@@ -15,9 +15,9 @@
 //       Self-review: a library built against base 4.1 (its table ends before CoreHooks::slot_steps) or one that leaves slot_steps 0 is never stepped (S1); a restore
 //       cancelled at the start drops the library's mark of the slot, so the stored key stays after the next writeback.poll (S3); a slot the library finished anyway
 //       after the cancel is ejected; a cancelled config load leaves the core's own .cfg as it was with Persist On and Off (D7), also through a write-back pass while it
-//       waits; boot_cancel_key (D4).
-//       Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits, mme_step_cancel_marks, mme_cfg_begin_ready,
-//       mme_cfg_cancel_ready, mme_pass_drop (tests/coreapp/run.sh).
+//       waits; boot_cancel_key (D4). Final review A9: a restore whose library ignores <- but moves its progress stops after STEP_STALL_MAX calls with the cancel.
+//       Controls mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits, mme_step_cancel_marks, mme_cfg_begin_ready,
+//       mme_cfg_cancel_ready (tests/coreapp/run.sh).
 //
 //   test_corelib FIXTURE_DIR
 #include <string>
@@ -64,7 +64,8 @@ static bool g_more_always;                          // answers SLOT_MORE whateve
 static int g_ignore_cancel;                         // the next n calls that see job_cancelled() load their chunk all the same (they clear the flag)
 static bool g_notify_letgo;                         // the first chunk marks the slot (ctx.mount_notify) when it lets go of the old medium
 static int g_prog_mode;                             // second review 2: 600 answers whose progress is no new maximum: 1 the percentage starts again every 100 answers,
-                                                    // 2 the percentage stays at 100 and the path names a new phase every 200 answers
+                                                    // 2 the percentage stays at 100 and the path names a new phase every 200 answers; final review A9: 3 the percentage moves on
+                                                    // every answer, SLOT_MORE for ever, the cancel read and ignored
 static uint32_t g_state_in_step;
 static bool g_step_off_mount;                       // third review 5, fourth review 2: a hook other than slot_mount (media_pending, media_flush, init, release, slot_eject) saw job_step() true
 
@@ -129,6 +130,12 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
     if (g_api->ctx->job_step()) {
         g_step_calls++;
         g_state_in_step = g_api->ctx->state();
+    }
+    if (g_prog_mode == 3 && g_api->ctx->job_step()) {
+        g_api->ctx->job_cancelled();                     // read (so cleared) and ignored
+        g_chunk++;
+        g_api->ctx->job_progress(g_chunk % 100, 0);
+        return SLOT_MORE;
     }
     if (g_prog_mode && g_api->ctx->job_step()) {
         if (g_api->ctx->job_cancelled()) {
@@ -738,6 +745,27 @@ int main(int argc, char **argv)
         CHECK_EQ(count_of("slot_eject Cart"), 1);
         CHECK(g_slot[1].empty());
         CHECK(r.c.notice_pending && strstr(r.c.notice, "Cart: not mounted (stopped: no progress)") != 0);
+        CHECK(!r.c.job_step && !r.c.job_cancel);
+        CHECK(r.c.started && !r.c.media_restoring);
+        hooks_detach();
+    }
+    {   // final review A9: <- after the first chunk, and the library ignores the cancel but moves its percentage on every answer: from the cancel on every answer counts, so
+        // the restore stops after STEP_STALL_MAX calls with the cancel (before, progress started the count again and it never ended); the slot is noted as cancelled
+        make_table();
+        g_chunks = 0;
+        g_chunk = 0;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1].clear();
+        g_prog_mode = 3;
+        StepUi ui;
+        ui.cancel_at = 1;
+        ui.max_ticks = 600;
+        g_log.clear();
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        g_prog_mode = 0;
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 1 + STEP_STALL_MAX);    // the first chunk, then 256 calls with the cancel, then no call
+        CHECK(r.c.notice_pending && strstr(r.c.notice, "Cart: not mounted (cancelled)") != 0);
         CHECK(!r.c.job_step && !r.c.job_cancel);
         CHECK(r.c.started && !r.c.media_restoring);
         hooks_detach();

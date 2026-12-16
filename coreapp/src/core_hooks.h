@@ -66,6 +66,9 @@ typedef struct CoreHooks {
     // `slot` is the position of the name in the [mount] list of the core's API TOML; the base calls these for "Persist medium mounts", the media sets, ctx.media_source and
     // the menu's slot rows. The meaning is MountSlots': a spec is the words the file uses for what is in the slot ("ro /usb0/x.d64"), and a path in it starts with '/'.
     //   - slot_spec writes the spec of what is in the slot to buf, terminated, and returns its length; 0 when the slot is empty; -1 when it does not fit in n - 1 bytes.
+    //     Base 4.2 (T312): a load in steps that is half in (slot_mount answered SLOT_MORE, or the operation of a file action's job answered `more`) is no medium yet:
+    //     0 until its last chunk is in. The base stores what slot_spec answers (Persist medium mounts, config.save) and takes a filled program slot for a program to
+    //     start (needs_program); it reads the slot after the last chunk, but a write from another door can come between two chunks.
     //   - slot_mount mounts `spec`, replacing what is there (the old medium is written back and let go first): 0, or non-zero and the reason; a slot that cannot take
     //     the medium keeps what it held. Base 4.2 (T312), for a table that sets slot_steps (below): while ctx.job_step() is true the base steps the load (the restore
     //     at the start with its boot screen, a config the menu loads as its job): the call may load one chunk, report ctx.job_progress(pct, path) and answer SLOT_MORE;

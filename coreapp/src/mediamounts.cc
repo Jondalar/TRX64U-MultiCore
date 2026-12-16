@@ -179,12 +179,22 @@ void mounts_engine_changed(CoreCtx *c, int n)
 // .cfg stores (mounts_ready), as a change of the core's own engine does.
 static void config_drop_due(CoreCtx *c);
 static void action_drop_due(CoreCtx *c);
+static const char *load_under_way(bool *config);
+static void store_all(CoreCtx *c);
+static bool s_persist_due;                                          // T312 (final review A3, A5): an apply of "Persist medium mounts" came while the menu's job loaded
 void mounts_pass(CoreCtx *c)
 {
     config_drop_due(c);                                             // T312 (review 2): a stepped config load whose menu closed or whose job ended goes through its cancel path
-    action_drop_due(c);                                             // T312 (self-review S4): a file action's job whose menu closed with its load half in is cancelled
+    action_drop_due(c);                                             // T312 (self-review S4): a file action's job whose menu closed is ended (a load half in is cancelled first)
     if (!c->mounts_ready) {
         return;
+    }
+    bool cfg;
+    if (s_persist_due && !load_under_way(&cfg)) {                   // T312 (final review A3): the store_all the apply left for the end of the load
+        s_persist_due = false;
+        if (mounts_have_slots(c->desc)) {
+            store_all(c);
+        }
     }
     for (int i = 0; i < 32 && i < neng(c); i++) {
         if (c->mounts_dirty[i]) {
@@ -295,28 +305,35 @@ static const char *load_file_name(CoreCtx *c, const char *spec)
 
 // T312 (review 13): a library that keeps answering SLOT_MORE with no progress would be called for ever (at the start: the core never starts). STEP_STALL_MAX answers in a
 // row in which the progress it reports does not change (ctx.job_progress(pct, path): CoreCtx::job_pct, 0-100, and CoreCtx::job_path): the load is cancelled as by <- (the
-// next calls carry job_cancel); as many again after the cancel: the base stops calling and the slot is ejected. Any change is progress (second review 2): a percentage
-// that starts again from 0 for a second file or phase, a new path, a percentage that goes down. One rule for the restore and the config job (self-review): the count
-// starts with the first answer, which is compared with the progress the base set before the first call (begin: 0 and no path at the start, 0 and the spec's path in a
-// config job), so a library that never reports anything is cancelled after its 256th answer. 256: a 16 MiB cartridge that moves its percentage at least once in 256
-// chunks has chunks of 656 bytes or more (a 32 MiB image: 1,311); at the start every answer renders the boot screen, so 256 answers without a change are seconds with
-// nothing moving on it.
-static const int STEP_STALL_MAX = 256;
+// next calls carry job_cancel); as many again after the cancel: the base stops calling and the slot is ejected. Before the cancel any change is progress (second review 2):
+// a percentage that starts again from 0 for a second file or phase, a new path, a percentage that goes down. After the cancel (<- or the base's own) every SLOT_MORE
+// answer counts, progress or not (final review A9): a library that ignores the cancel but moves its progress is stopped all the same. One rule for the restore and the
+// config job (self-review): the count starts with the first answer, which is compared with the progress the base set before the first call (begin: 0 and no path at the
+// start, 0 and the spec's path in a config job), so a library that never reports anything is cancelled after its 256th answer. 256: a 16 MiB cartridge that moves its
+// percentage at least once in 256 chunks has chunks of 656 bytes or more (a 32 MiB image: 1,311); at the start every answer renders the boot screen, so 256 answers
+// without a change are seconds with nothing moving on it. STEP_STALL_MAX is in mediamounts.h (the menu bounds a file action's job after <- with it, final review A2).
 struct StepWatch {
     int pct = 0;                                      // the progress of the last answer, or the one the base set before the first call (begin)
     char path[sizeof(CoreCtx::job_path)] = "";
     int stall = 0;
+    bool cut = false;                                 // the load is cancelled: every answer counts (final review A9)
     // Before a slot's first call: the progress the base set for it (the first answer that reports nothing new counts)
     void begin(const CoreCtx *c)
     {
         pct = c->job_pct;
         snprintf(path, sizeof(path), "%s", c->job_path);
         stall = 0;
+        cut = false;
     }
-    // One SLOT_MORE answer seen with the progress c reports: true when the run of answers without a change reached STEP_STALL_MAX (a new run starts)
-    bool stalled(const CoreCtx *c)
+    // One SLOT_MORE answer seen with the progress c reports, `cancelled`: the call carried the cancel. True when the run of answers without a change reached
+    // STEP_STALL_MAX (a new run starts); from the first answer to a call with the cancel on, the run counts every answer and starts again at that answer
+    bool stalled(const CoreCtx *c, bool cancelled)
     {
-        if (c->job_pct != pct || strcmp(c->job_path, path)) {
+        if (cancelled && !cut) {
+            cut = true;
+            stall = 0;
+        }
+        if (!cut && (c->job_pct != pct || strcmp(c->job_path, path))) {
             pct = c->job_pct;
             snprintf(path, sizeof(path), "%s", c->job_path);
             stall = 0;
@@ -354,7 +371,7 @@ static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char
         if (rc != SLOT_MORE) {
             break;
         }
-        if (watch.stalled(c)) {
+        if (watch.stalled(c, *cancelled)) {           // *cancelled: this call carried the cancel
             if (*cancelled) {
                 break;                                // the cancel was not taken either: no more calls, the slot is ejected below
             }
@@ -438,9 +455,17 @@ void mounts_restore(CoreCtx *c, BootUi *ui)
 }
 
 // ---- the item's operation
+// T312 (final review A3, A5): while the menu's job loads (load_under_way) the store_all waits for the load's end (mounts_pass after it, or the next apply): it would
+// store the slot half in (coordinator 2026-12-16: a write that would store a half-loaded slot is refused). The setting itself is stored by settings.set as always.
 static int op_persist_apply(CoreCtx *c, const OpArgs &, OpOut &)
 {
+    bool cfg;
+    if (load_under_way(&cfg)) {
+        s_persist_due = true;
+        return OPE_OK;
+    }
     if (c->mounts_ready && mounts_have_slots(c->desc)) {
+        s_persist_due = false;
         store_all(c);
     }
     return OPE_OK;
@@ -542,14 +567,13 @@ int configs_cached(CoreCtx *c, const ConfigList **out)
     return core_folder(c, cf, sizeof(cf)) ? s_cache.n : -1;
 }
 
-static const char *config_waiting(void);
+static bool load_refused(char *msg, int msglen, const char *then);
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen)
 {
     config_drop_due(c);
-    action_drop_due(c);                                             // T312 (self-review S4): nor a file action's load that the closed menu left half in
-    const char *loading = config_waiting();
-    if (loading) {                                                  // T312 (second review 4): the menu's job loads a config and its slots are half in: a save would store them
-        snprintf(msg, msglen, "The config \"%s\" is being loaded. Save when it is in, or cancel it.", loading);
+    action_drop_due(c);                                             // T312 (self-review S4): nor a file action's job that the closed menu left
+    const bool loading = load_refused(msg, msglen, "Save when it is in, or cancel it.");
+    if (loading) {                                                  // T312 (second review 4, final review A3): the menu's job loads and its slot is half in: a save would store it
         return 1;
     }
     if (!config_name_ok(name) || config_name_patch(name)) {
@@ -717,9 +741,6 @@ static void config_touch(CoreCtx *c, int i)
     }
 }
 
-// The name of the config whose load waits for the job's next call, null when none waits
-static const char *config_waiting(void) { return s_cl.on ? s_cl.name : 0; }
-
 // The path in a spec ("ro /usb0/x.gba": "/usb0/x.gba"), for the menu's row until the library reports its own (ctx.job_progress)
 static void job_path_of(CoreCtx *c, const char *spec)
 {
@@ -777,7 +798,7 @@ static int config_finish(CoreCtx *c, int rc, char *msg, int msglen)
     return 0;
 }
 
-// T312 D7 (Alex, 2026-12-16, "Ja, unverändert"): what a cancelled config load stores - nothing. The file the run is bound to (its config's, or the core's own .cfg) stays as
+// T312 D7 (Alex, 2026-12-16, "Yes, unchanged"): what a cancelled config load stores - nothing. The file the run is bound to (its config's, or the core's own .cfg) stays as
 // it was, with Persist medium mounts on or off: no store_all, no slot written. The marks a library set for the slots the load went through (ctx.mount_notify,
 // CoreCtx::mounts_dirty) go too, or the next writeback.poll (mounts_pass) would store what the load left in them; a slot the load did not touch keeps its mark. The
 // one place of this rule.
@@ -793,21 +814,26 @@ static void config_cancel_store(CoreCtx *c)
 // T312 D4: the end of a load cancelled at slot i. The slot is empty (one the library finished anyway is ejected), the slots before it hold what the config gave them, the
 // slots after it are not touched; the settings stay the run's (no rebind), c->config is unchanged, nothing is reset, and nothing is stored (D7: config_cancel_store).
 // msg is the reason only, for the menu's one short line "Cancelled: Load config (<reason>)" (second review 6): "no progress" when the base cancelled (StepWatch), "" after
-// <-; the details go to the console.
+// <-; the details go to the console. An eject that fails (final review A6) leaves the medium in slot i: 1 and the eject's reason, as config_slot_done answers it.
 static int config_cancelled(CoreCtx *c, int i, char *msg, int msglen)
 {
     char slot[16], m[160];
+    m[0] = 0;
     mounts_slot_name(c, i, slot, sizeof(slot));
-    if (slot_mounted(c, i)) {
-        eject_idx(c, i, m, sizeof(m));                          // the library finished anyway: the slot is empty all the same (D4)
-    }
+    const bool kept = slot_mounted(c, i) && eject_idx(c, i, m, sizeof(m));   // the library finished anyway: the slot is empty all the same (D4), unless the eject fails
     s_cl.on = false;
     c->media_restoring = false;
+    program_sync(c);                                            // T298: a hooks core whose program slot is now empty is held; one the load filled (a slot before i) and that
+                                                                // never started is released here (final review A4), before mounts_ready is up again: its settings store nothing (D7)
     c->mounts_ready = s_cl.was_ready;                           // the run stores its mounts again as before the load (the marks of the load go below)
-    program_sync_flag(c);                                       // a hooks core whose program slot is now empty is held (T298)
     config_cancel_store(c);
-    printf("[core] config %s: not loaded%s: %s is empty, the slots before it keep what the config gave them, the settings are this run's, nothing is stored, "
-           "the core was not reset\n", s_cl.name, s_cl.stalled ? " (the load made no progress)" : " (cancelled)", slot);
+    printf("[core] config %s: not loaded%s: %s is %s, the slots before it keep what the config gave them, the settings are this run's, nothing is stored, "
+           "the core was not reset\n", s_cl.name, s_cl.stalled ? " (the load made no progress)" : " (cancelled)", slot, kept ? "not emptied" : "empty");
+    if (kept) {
+        printf("[core] config %s: %s keeps the medium: %s\n", s_cl.name, slot, m);
+        snprintf(msg, msglen, "%s", m[0] ? m : "the slot cannot be emptied");
+        return 1;
+    }
     snprintf(msg, msglen, "%s", s_cl.stalled ? "no progress" : "");
     return 0;
 }
@@ -859,16 +885,20 @@ void config_load_abandon(CoreCtx *)
     }
 }
 
-// T312 (self-review S4): the menu's job of a file action with `job` (MenuCtl JOB_ACTION) is called only while the menu is open (MenuCtl::tick, pump). From the first call
-// that answered `more` to the job's end the menu notes it here (action_job_begin, action_job_end): what its tick binds (ops_glue.cc ops_run_bound: the file and the asked
-// value). A menu that closes with the load half in (a library's exit_to_machine; keys do not close a busy menu) would leave it to the library until the menu opens again.
-// So the next caller under the core lock while the menu is closed (mounts_pass at writeback.poll, config_save, config_load) calls the operation with c->job_step and
-// c->job_cancel until it answers done or fails, at most STEP_STALL_MAX times (review 13): the library lets go of the partial load. The base does not know the action's slot
-// and ejects nothing (an operation that ignores the cancel and finishes keeps the medium, as on <-). The menu's next tick ends the job without a call: "Cancelled: <label>
-// (the menu closed)". Written by the menu's task while the menu is open and read here only while it is closed: run.cc open_menu raises `frozen` and passes the core lock
-// before the menu's first tick, so the two never overlap on a core that runs (a core that has not started runs no writeback.poll).
+// T312 (self-review S4): the menu's job of a file action with `job` (MenuCtl JOB_ACTION) is called only while the menu is open (MenuCtl::tick, pump). From the job's start
+// (MenuCtl::start_load, before its first call; final review A3) to its end the menu notes it here (action_job_begin, action_job_end): what its tick binds (ops_glue.cc
+// ops_run_bound: the file and the asked value); action_job_loading once the first call answered `more`. While it is noted, config_save and config_load are refused and the
+// store_all of "Persist medium mounts" waits (load_under_way): the slot is half in, or will be. A menu that closes while the job is noted (a library's exit_to_machine; keys
+// do not close a busy menu) would leave a load half in to the library until the menu opens again. So the next caller under the core lock while the menu is closed
+// (mounts_pass at writeback.poll, config_save, config_load) ends the job: a load half in first gets the operation called with c->job_step and c->job_cancel until it
+// answers done or fails, at most STEP_STALL_MAX times (review 13), and the library lets go of it; a job whose first call has not run is not called (nothing is loaded).
+// The base does not know the action's slot and ejects nothing (an operation that ignores the cancel and finishes keeps the medium, as on <-). The menu's next tick ends
+// the job without a call: "Cancelled: <label> (the menu closed)". Written by the menu's task while the menu is open and read here only while it is closed: run.cc
+// open_menu raises `frozen` and passes the core lock before the menu's first tick, so the two never overlap on a core that runs (a core that has not started runs no
+// writeback.poll).
 static struct {
-    volatile bool on;                         // a job's load is half in
+    volatile bool on;                         // a job is noted: from its start to its end
+    volatile bool half;                       // its first call answered `more`: the load is half in
     volatile bool dropped;                    // the drop ran: the job's next tick ends it
     const char *op;                           // the action's operation and bindings (the descriptor's: they live as long as the run)
     const OpBind *bind;
@@ -886,20 +916,29 @@ void action_job_begin(const char *op, const OpBind *bind, int nbind, const char 
     snprintf(s_aj.file, sizeof(s_aj.file), "%s", file ? file : "");
     s_aj.ask = ask;
     s_aj.dropped = false;
+    s_aj.half = false;
     s_aj.on = true;
 }
+
+void action_job_loading(void) { s_aj.half = s_aj.on; }
 
 bool action_job_dropped(void) { return s_aj.on && s_aj.dropped; }
 
 void action_job_end(void)
 {
     s_aj.on = false;
+    s_aj.half = false;
     s_aj.dropped = false;
 }
 
 static void action_drop_due(CoreCtx *c)
 {
     if (!s_aj.on || s_aj.dropped || c->menu_open || !s_aj.op || (c->lock && !c->lock->mine())) {
+        return;
+    }
+    if (!s_aj.half) {                         // its first call has not run: nothing is loaded, nothing is called; the job ends all the same
+        printf("[core] the menu closed before its job loaded %s: the job ends\n", s_aj.file);
+        s_aj.dropped = true;
         return;
     }
     printf("[core] the menu closed while its job loaded %s: the load is cancelled\n", s_aj.file);
@@ -926,6 +965,77 @@ static void action_drop_due(CoreCtx *c)
     c->job_step = step_was;
     c->job_cancel = cancel_was;
     s_aj.dropped = true;
+}
+
+// T312 (final review A3, A5; coordinator 2026-12-16: a write that would store a half-loaded slot is refused): what the menu's job is loading, null when nothing: the config
+// whose load waits for the job's next call (*config true) or the file of a file action's job, noted from its start to its end and not yet dropped (*config false).
+static const char *load_under_way(bool *config)
+{
+    *config = s_cl.on;
+    if (s_cl.on) {
+        return s_cl.name;
+    }
+    return s_aj.on && !s_aj.dropped ? s_aj.file : 0;
+}
+
+// The refusal of config_save and config_load while the menu's job loads: "The config "<name>" is being loaded. <then>", or "<file> is being loaded. <then>"
+static bool load_refused(char *msg, int msglen, const char *then)
+{
+    bool cfg;
+    const char *what = load_under_way(&cfg);
+    if (!what) {
+        return false;
+    }
+    const char *base = strrchr(what, '/');
+    if (cfg) {
+        snprintf(msg, msglen, "The config \"%s\" is being loaded. %s", what, then);
+    } else {
+        snprintf(msg, msglen, "%s is being loaded. %s", base ? base + 1 : what, then);
+    }
+    return true;
+}
+
+// An operation the descriptor changes a slot with: the window and sector operations of the base, every file action (a library's declared ones are merged into the file
+// types, contrib.cc), every media slot's eject
+static bool slot_op(const CoreDesc *d, const char *op)
+{
+    static const char *const base_ops[] = { "window.mount", "window.eject", "sectors.mount", "sectors.eject", "sectors.mount_folder" };
+    for (unsigned k = 0; k < sizeof(base_ops) / sizeof(base_ops[0]); k++) {
+        if (!strcmp(op, base_ops[k])) {
+            return true;
+        }
+    }
+    for (int t = 0; d && t < d->nfiletypes; t++) {
+        const FileType &f = d->filetypes[t];
+        for (int k = 0; k < f.nactions; k++) {
+            if (f.actions[k].op && !strcmp(op, f.actions[k].op)) {
+                return true;
+            }
+        }
+        for (int k = 0; k < f.ninner; k++) {
+            if (f.inner[k].op && !strcmp(op, f.inner[k].op)) {
+                return true;
+            }
+        }
+    }
+    for (int m = 0; d && m < d->nmedia; m++) {
+        if (d->media[m].eject_op && !strcmp(op, d->media[m].eject_op)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// CoreCtx::op_gate (final review A5): while a config load waits, a slot it has not reached or the one it loads would change under it: after a cancel the slot would hold
+// the other door's medium while the file keeps the old key (a window or sector change carries no mark the cancel could drop). The file action's own job is not refused
+// here: its operation is the one the menu calls; config_save, config_load and the Persist apply wait for it (load_under_way).
+int mounts_op_gate(CoreCtx *c, const char *op, char *msg, int msglen)
+{
+    if (!s_cl.on || !op || !c || !slot_op(c->desc, op)) {
+        return OPE_OK;
+    }
+    snprintf(msg, msglen, "The config \"%s\" is being loaded. Wait until it is in, or cancel it.", s_cl.name);
+    return OPE_FAILED;
 }
 
 // T312 (fourth review 2): slot i's mount, the one call of a config job that runs with c->job_step up (step: the job; config.load passes false). The write-back before the
@@ -972,7 +1082,7 @@ static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
             s_cl.cancel = s_cl.stalled = false;
             s_cl.i = i;
             s_cl.watch = watch;
-            s_cl.watch.stalled(c);                              // this answer is the first of the run and counts as the restore's first does (STEP_STALL_MAX > 1: not the last)
+            s_cl.watch.stalled(c, false);                       // this answer is the first of the run and counts as the restore's first does (STEP_STALL_MAX > 1: not the last)
             *more = true;
             return 0;
         }
@@ -991,7 +1101,7 @@ static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more, bool *ca
     m[0] = 0;
     int mr = config_mount(c, i, true, m, sizeof(m));
     if (mr == SLOT_MORE) {
-        if (s_cl.watch.stalled(c)) {
+        if (s_cl.watch.stalled(c, s_cl.cancel)) {             // s_cl.cancel: this call carried the cancel (final review A9: from then on every answer counts)
             if (s_cl.cancel) {                                 // the cancel was not taken either: the base calls no more, the slot is ejected
                 c->job_cancel = false;
                 *cancelled = true;
@@ -1048,9 +1158,8 @@ static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, boo
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
 {
     config_drop_due(c);
-    action_drop_due(c);                                             // T312 (self-review S4): a file action's load that the closed menu left half in goes first
-    if (s_cl.on) {                                             // the menu's job loads a config: nothing else loads in between
-        snprintf(msg, msglen, "The config \"%s\" is being loaded. Wait until it is in, or cancel it.", s_cl.name);
+    action_drop_due(c);                                             // T312 (self-review S4): a file action's job that the closed menu left goes first
+    if (load_refused(msg, msglen, "Wait until it is in, or cancel it.")) {     // the menu's job loads (a config, final review A3: a file action's): nothing else loads in between
         return 1;
     }
     const bool step_was = c->job_step;

@@ -56,9 +56,16 @@ void mounts_changed(CoreCtx *c, bool sector, int n);
 // CoreCtx::mount_changed (the application sets it): slot n of the core's own engine (desc.h MountSlots) changed.
 void mounts_engine_changed(CoreCtx *c, int n);
 // Stores the slots that SvcCtx::mount_notify marked (CoreCtx::mounts_dirty). A task that holds the core lock; writeback.poll calls it. T312: first it drops a stepped
-// config load whose menu job will not call again (the menu closed, config_load_abandon), through the load's cancel path, and cancels a file action's job whose menu
-// closed with its load half in (action_job_begin).
+// config load whose menu job will not call again (the menu closed, config_load_abandon), through the load's cancel path, and ends a file action's job whose menu
+// closed (action_job_begin; the operation is called with the cancel when its load is half in); then it does the store_all of "Persist medium mounts" that an apply
+// left for the end of a load (op_persist_apply, final review A3).
 void mounts_pass(CoreCtx *c);
+// T312 (review 13; final review A2): the bound of a stepped load that makes no progress or ignores the cancel: STEP_STALL_MAX calls (mediamounts.cc StepWatch, MenuCtl::tick).
+enum { STEP_STALL_MAX = 256 };
+// T312 (final review A5; coordinator 2026-12-16: a write that would store a half-loaded slot is refused): CoreCtx::op_gate, set by boot_start. While the menu's config job
+// waits (config_load_job answered `more`), an operation that changes a slot is refused with OPE_FAILED and the reason in msg: window.mount, window.eject, sectors.mount,
+// sectors.eject, sectors.mount_folder, the operation of every file action of the descriptor (a library's declared ones included) and of every media slot's eject. 0: go on.
+int mounts_op_gate(CoreCtx *c, const char *op, char *msg, int msglen);
 // boot_start: the stored mounts go in (item on), then later changes are stored. `ui` shows "Mounting the folder..." for a folder disk; may be null.
 // T312 S3: with a `ui`, a slot whose mount steps (MountSlots::steps) is loaded in chunks: "Loading" with "<file>: <pct>%" and "<- cancels" on the message, the board's
 // tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty (its mounts_dirty mark too) and the note says "not mounted (cancelled)" ("<spec>
@@ -75,11 +82,11 @@ int configs_list(CoreCtx *c, ConfigList *l);
 int configs_cached(CoreCtx *c, const ConfigList **out);
 int configs_list_reads(void);                          // directory reads configs_list made so far (the bench counts them)
 // 0, or a reason in msg. Writes configs/<name>.cfg: every setting at the value in force and one Mount key per mounted slot. Never a half file.
-// T312: refused while the menu's job loads a config (config_load_job waits): its slots are half in.
+// T312: refused while the menu's job loads (a config whose load waits, a file action's job from its start to its end, final review A3): its slot is half in.
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen);
 // Writes everything back (D4 of T180), mounts what the config holds and unmounts the rest, puts its settings in force, and from here on keeps the settings and the mounts in
 // the config's file (T198 D4, D5); resets the core once. 0 (msg tells what was left out), or a reason when nothing was done.
-// One call, never stepped (T312: c->job_step is cleared for its slots). Refused while the menu's job loads a config (config_load_job waits).
+// One call, never stepped (T312: c->job_step is cleared for its slots). Refused while the menu's job loads, as config_save is.
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen);
 // T312 S3a, D6: Load config as the menu's job, the operation CONFIG_JOB_OP (MenuCtl's JOB_CONFIG; nothing else steps a config). The operation refuses a call that is not
 // the menu's (the menu closed, no call of the menu under way: CoreCtx::menu_open, CoreCtx::menu_op; or its `token` is not the one config_job_token gave the menu's job,
@@ -98,11 +105,14 @@ int32_t config_job_token(CoreCtx *c);
 // The menu's job of a config ended without its last call (a failed tick): the load that waits is dropped through its cancel path at the next pass under the core lock
 // (mounts_pass, any config call). Only a flag: callable without the lock; the start of the next load clears one that found nothing left to drop.
 void config_load_abandon(CoreCtx *c);
-// T312 (self-review S4): the menu's job of a file action with `job` (MenuCtl JOB_ACTION), from its first call that answered `more` to its end (the menu's task, the menu
-// open). Should the menu close while it is noted, the next caller under the core lock with the menu closed (mounts_pass, config_save, config_load) calls `op` with the
-// same bindings, c->job_step and c->job_cancel until it answers done or fails (at most STEP_STALL_MAX times); action_job_dropped is then true and the menu's next tick ends the
-// job as cancelled without a call. op and bind are the descriptor's (they outlive the job); file is copied.
+// T312 (self-review S4, final review A3): the menu's job of a file action with `job` (MenuCtl JOB_ACTION), noted from its start (MenuCtl::start_load, before its first
+// call) to its end, on the menu's task. While it is noted config_save and config_load are refused and the store_all of "Persist medium mounts" waits for its end.
+// action_job_loading: its first call answered `more`, the load is half in. Should the menu close while it is noted, the next caller under the core lock with the menu
+// closed (mounts_pass, config_save, config_load) ends it: a load half in is cancelled first (`op` is called with the same bindings, c->job_step and c->job_cancel until it
+// answers done or fails, at most STEP_STALL_MAX times), a job whose first call has not run is not called. action_job_dropped is then true and the menu's next tick
+// ends the job as cancelled without a call. op and bind are the descriptor's (they outlive the job); file is copied.
 void action_job_begin(const char *op, const OpBind *bind, int nbind, const char *file, int32_t ask);
+void action_job_loading(void);
 bool action_job_dropped(void);
 void action_job_end(void);
 // The start (D7): the host's hand-over page names a config (handover_config(), "" = none). Sets c->config and c->settings_path before the settings are read, or leaves the start plain with a notice.

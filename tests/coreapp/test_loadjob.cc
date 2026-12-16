@@ -17,8 +17,15 @@
 // Self-review: S2 a library that takes the cancel one call late (it clears the flag, loads one more chunk, lets go in the next call) still ends as "Cancelled: Play",
 //    and the status keeps "Cancelling ..." meanwhile; S4 the menu closes while Play's load is half in: the next write-back pass (mounts_pass) calls Play with the cancel
 //    until it lets go, and the menu opened again ends the job as "Cancelled: Play (the menu closed)" without a call (with the menu open, or before the job's first call,
-//    the pass calls nothing); the job's end closes run_action's pend bracket: an /Online file still fetching at the last chunk makes Play pending and the menu runs it
-//    again, a cancel before the first chunk takes the flag and runs nothing again; a restore cancelled at the start leaves a core that needs a program at its Library.
+//    the pass calls nothing); the job's end closes run_action's pend bracket: a first call that finds its /Online file still being fetched makes Play pending and the
+//    menu runs it again, a cancel before the first chunk takes the flag and runs nothing again; a restore cancelled at the start leaves a core that needs a program at
+//    its Library.
+// Final review: A2 an operation that ignores <- and keeps answering `more` is called STEP_STALL_MAX times after it, then the job ends as "Cancelled: Play (no answer to the
+//    cancel)" and the menu takes keys again. A3 config.save and config.load are refused from Play's start (before its first call) to its end. A6 a config load whose
+//    cancel cannot empty the slot ends red with the eject's reason. A7 a call that fails after <- does not make Play pending. A8 only the first call's fetch flag makes Play
+//    pending (an /Online open on another task later does not). A9 a slot that ignores <- but moves its progress is stopped after STEP_STALL_MAX calls with the cancel.
+//    B2 the restore cancelled at the start is the real start (config_start, boot_start) and the config's file keeps its key. The menu closed before Play's first call
+//    ends the job without a call.
 #include <string>
 #include "check.h"
 #include "fakes.h"
@@ -42,7 +49,11 @@ static bool g_cancel_seen;
 static std::string g_file, g_loaded;
 static int g_late;                                                   // self-review S2: the next n calls that see the cancel take it a call late (clear it, one more chunk)
 static bool g_late_pending;                                          // such a cancel was read: the next call lets go, with CoreCtx::job_cancel down
-static bool g_fetch_last;                                            // the last chunk opened a file below /Online still being fetched (CoreFs::file_loading)
+static bool g_fetch_last;                                            // a file below /Online still being fetched was opened during the last chunk (on another task: not Play's own file)
+static bool g_fetch_first;                                           // final review A8: the first call finds its file still being fetched (CoreFs::file_loading) and fails
+static bool g_fetch_more;                                            // final review A7: the first call opens a file still being fetched and answers `more` all the same
+static bool g_deaf;                                                  // final review A2: <- is read and ignored, and every call answers `more`
+static bool g_fail_cancel;                                           // final review A7: the call that reads <- fails
 
 // the core's stepped load (newdisk.cc is the pattern of a stepped operation of the app's own code: it reads CoreCtx::job_step and job_cancel)
 static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -51,6 +62,23 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
     g_file = a.s(0);
     if (c->job_step) {
         g_step_calls++;
+        if (g_deaf) {
+            c->job_cancel = false;
+            g_chunk++;
+            o.more = true;
+            return OPE_OK;
+        }
+        if (g_fail_cancel && c->job_cancel) {
+            c->job_cancel = false;
+            snprintf(o.msg, o.msglen, "the card was removed");
+            return OPE_FAILED;
+        }
+        if (g_fetch_first) {                                         // as an operation whose file below /Online is not there yet: FakeFs::open of its loading_path
+            g_fetch_first = false;
+            ((FakeFs *)c->fs)->fl_ = true;
+            snprintf(o.msg, o.msglen, "the file is not there yet");
+            return OPE_FAILED;
+        }
         if (g_late_pending) {                                        // the cancel read a call ago: the partial load goes now
             g_late_pending = false;
             g_cancel_seen = true;
@@ -71,6 +99,9 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
         }
         g_chunk++;
         c->job_pct = g_chunk * 100 / CHUNKS;
+        if (g_chunk == 1 && g_fetch_more) {
+            ((FakeFs *)c->fs)->fl_ = true;
+        }
         if (g_chunk < CHUNKS) {
             o.more = true;
             return OPE_OK;
@@ -196,7 +227,16 @@ static int cs_mount(CoreCtx *c, int, const char *spec, char *, int)
     g_cart = spec;
     return 0;
 }
-static int cs_eject(CoreCtx *, int, char *, int) { g_cart.clear(); return 0; }
+static bool g_ceject_fail;                                           // final review A6: the slot cannot be emptied
+static int cs_eject(CoreCtx *, int, char *m, int n)
+{
+    if (g_ceject_fail) {
+        snprintf(m, n, "the cartridge is locked");
+        return 1;
+    }
+    g_cart.clear();
+    return 0;
+}
 static const char *const cs_names[1] = { "Cart" };
 static MountSlots cslots = { 1, cs_names, cs_spec, cs_mount, cs_eject, true };
 static std::atomic<int> g_probe_step;                                // what an operation queued ahead of the menu's call saw of CoreCtx::job_step (-1: it did not run)
@@ -228,7 +268,8 @@ struct CRig {
         fs.put_text("/sd/cores/configs/Big.cfg", "[Test Settings]\nMount Cart=/usb0/games/big.gba\n");
         g_cart = "/usb0/games/old.gba";
         g_cchunk = g_cmounts = g_cignore = 0;
-        g_ccancel_seen = g_cstuck = false;
+        g_cchunks = 3;
+        g_ccancel_seen = g_cstuck = g_ceject_fail = false;
         m = new MenuCtl(&c, &host);
         m->open();
     }
@@ -561,25 +602,73 @@ static void config_job_tests()
         CHECK_STR(r.c.config, "");
         g_cstuck = false;
     }
-    {   // S4, D4 (self-review S5): <- cancels the restore of the stored program at the start; the slot stays empty, so a core that needs a program has none
-        // (test_needs_program_hooks: BOOT_WAITING_PROGRAM, held) and the menu opens at its Library
+    {   // S4, D4 (self-review S5; final review B2): the start with the config Big (config_start, the settings read from its file, boot_start): <- cancels the restore
+        // of its stored program; the slot stays empty, so a core that needs a program has none (test_needs_program_hooks: BOOT_WAITING_PROGRAM, held), the menu opens at
+        // its Library, and the config's file keeps its key (after a write-back pass too)
         CRig r;
         r.d.needs_program = "Choose a .gba file in Library (F3)";
+        r.d.nroms = 0;                                               // no ROM to wait for: boot_start goes straight to the settings and the mounts
         r.c.program_loaded = false;
+        r.c.started = false;
         r.c.mounts_ready = false;
-        snprintf(r.c.config, sizeof(r.c.config), "%s", "Big");           // a start with a config restores its mounts (persist_on); this core has no Persist row of its own
-        CHECK(r.st->mount_put("Mount Cart", "/usb0/games/big.gba"));
+        config_start(&r.c, "Big");                                   // as the host's hand-over page names it (T198 D7)
+        CHECK_STR(r.c.config, "Big");
+        CHECK_STR(r.c.settings_path, "/sd/cores/configs/Big.cfg");
+        Settings *cs = new Settings(r.d.settings, r.d.nsettings, r.d.store, &r.fs, r.c.settings_path, 0);     // the settings of the run are the config's file (run.cc)
+        cs->load();
+        r.c.settings = cs;
         g_cart.clear();
         CancelUi ui;
-        mounts_restore(&r.c, &ui);
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_WAITING_PROGRAM);
         CHECK_EQ(ui.reads, 1);
         CHECK_EQ(g_cmounts, 2);                                      // the first chunk, then the call that lets go
         CHECK(g_ccancel_seen && g_cart.empty());
-        CHECK(r.c.notice_pending && strstr(r.c.notice, "/usb0/games/big.gba (cancelled)") != 0);
+        CHECK(!r.c.program_loaded && !r.c.started);
+        CHECK(r.c.notice_pending && strstr(r.c.notice, "Cart: /usb0/games/big.gba (cancelled)") != 0);
         CHECK(r.c.mounts_ready && !r.c.job_step && !r.c.job_cancel);
+        CHECK(r.fs.text("/sd/cores/configs/Big.cfg").find("Mount Cart=/usb0/games/big.gba") != std::string::npos);
+        mounts_pass(&r.c);                                           // writeback.poll
+        CHECK(r.fs.text("/sd/cores/configs/Big.cfg").find("Mount Cart=/usb0/games/big.gba") != std::string::npos);
         r.m->open();
         CHECK(r.m->browsing());                                      // MenuCtl::open: a core that waits for a program opens in the browser
+        r.c.settings = r.st;
+        delete cs;
         r.c.config[0] = 0;
+    }
+    {   // final review A6: the slot finishes its load after <- (it ignores two cancels) and cannot be emptied: the job ends red with the eject's reason, as a slot the config
+        // cannot let go does (config_slot_done); the config is not taken over
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        r.m->key(KEY_ESCAPE);
+        g_cignore = 2;
+        g_ceject_fail = true;
+        while (r.m->busy() && g_cmounts < 10) r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 3);
+        CHECK_STR(g_cart.c_str(), "/usb0/games/big.gba");            // the slot keeps the medium
+        CHECK_STR(r.m->status(), "the cartridge is locked");
+        CHECK(r.m->status_bad());
+        CHECK(!r.m->take_pump_close());
+        CHECK_STR(r.c.config, "");
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        g_ceject_fail = false;
+    }
+    {   // final review A9: a slot that reads <- and ignores it, but moves its percentage on every few chunks, is stopped all the same: after <- every SLOT_MORE answer counts
+        CRig r;
+        g_cchunks = 1000;                                            // the percentage moves every 10 chunks: progress, so no stall before <-
+        r.pick_big();
+        r.m->tick();
+        r.m->key(KEY_ESCAPE);
+        g_cignore = 100000;
+        while (r.m->busy() && g_cmounts < 2000) r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 1 + STEP_STALL_MAX);                     // the first chunk, then 256 calls with the cancel
+        CHECK_STR(r.m->status(), "Cancelled: Load config");
+        CHECK(g_cart.empty());
+        CHECK_STR(r.c.config, "");
+        g_cignore = 0;
+        g_cchunks = 3;
     }
 }
 
@@ -814,13 +903,20 @@ int main()
         CHECK_STR(r.m->status(), "Cancelled: Play (the menu closed)");
         CHECK(!r.m->take_pump_close());
         r.sheet();                                                   // a job whose first call has not run when the menu closes: nothing is half in, the pass calls nothing
-        CHECK(r.go_to("Play"));
+        CHECK(r.go_to("Play"));                                      // and ends the job (final review A3: noted from its start): the menu opened again says so
         r.m->key(KEY_RETURN);
         r.c.menu_open = false;
         mounts_pass(&r.c);
         CHECK_EQ(g_calls, 2);
         r.c.menu_open = true;
         r.m->open();
+        CHECK(r.m->tick());
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 2);
+        CHECK_STR(r.m->status(), "Cancelled: Play (the menu closed)");
+        r.sheet();                                                   // Play again runs to its end
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
         while (r.m->busy() && g_calls < 10) r.m->tick();
         CHECK_EQ(g_calls, 5);
         CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
@@ -829,8 +925,32 @@ int main()
         mounts_pass(&r.c);                                           // the job is over: nothing noted any more
         CHECK_EQ(g_calls, 5);
     }
-    // ---- self-review: the end of Play's job closes run_action's pend bracket (pend_end)
+    // ---- self-review, final review A8: the end of Play's job closes run_action's pend bracket. Its first call finds its file still being fetched (an /Online file)
+    // and fails: Play is pending and the menu runs it again
     {
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        g_fetch_first = true;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        CHECK(r.m->tick());
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 1);
+        CHECK_STR(r.m->status(), "Downloading the file: open it again in a moment");   // the action waits for its file
+        CHECK(!r.m->take_pump_close());
+        CHECK(!r.fs.fl_);                                            // the flag is taken
+        r.io.t += 400;
+        r.m->pump(true);                                             // pend_tick runs Play again: a new job
+        CHECK(r.m->busy());
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        CHECK_EQ(g_calls, 4);
+        CHECK_STR(r.m->status(), "Play: big.gba");
+        CHECK(r.m->take_pump_close());
+    }
+    {   // final review A8: an /Online file opened on another task while Play's job loads (the flag goes up during its last chunk) is not Play's: the load ends, the menu
+        // closes, nothing is run again
         Rig r;
         g_calls = g_step_calls = g_chunk = 0;
         g_loaded.clear();
@@ -841,16 +961,92 @@ int main()
         while (r.m->busy() && g_calls < 10) r.m->tick();
         g_fetch_last = false;
         CHECK_EQ(g_calls, 3);
-        CHECK_STR(r.m->status(), "Downloading the file: open it again in a moment");   // pend_end: the action waits for its file
-        CHECK(!r.m->take_pump_close());
-        CHECK(!r.fs.fl_);                                            // the flag is taken
-        r.io.t += 400;
-        r.m->pump(true);                                             // pend_tick runs Play again: a new job
-        CHECK(r.m->busy());
-        while (r.m->busy() && g_calls < 10) r.m->tick();
-        CHECK_EQ(g_calls, 6);
         CHECK_STR(r.m->status(), "Play: big.gba");
         CHECK(r.m->take_pump_close());
+        CHECK(!r.fs.fl_);                                            // taken at the job's end all the same
+        r.io.t += 400;
+        r.m->pump(true);
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 3);
+    }
+    {   // final review A7: the first call opened a file still being fetched and answered `more`; <-, and the next call fails: the job ends red and Play is not run again
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        g_fetch_more = true;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.m->tick();
+        g_fetch_more = false;
+        CHECK(r.m->busy());
+        r.m->key(KEY_ESCAPE);
+        g_fail_cancel = true;
+        r.m->tick();
+        g_fail_cancel = false;
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 2);
+        CHECK_STR(r.m->status(), "the card was removed");
+        CHECK(r.m->status_bad());
+        CHECK(!r.m->action_pending());
+        r.io.t += 400;
+        r.m->pump(true);
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 2);                                        // not run again
+        g_chunk = 0;
+    }
+    {   // final review A2: Play reads <- and ignores it, and answers `more` on every call: after STEP_STALL_MAX calls since <- the job ends, the menu stays open and takes
+        // keys again (KS_BUSY swallowed every key, the Menu key too)
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        g_deaf = true;
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        r.m->tick();
+        CHECK_EQ(r.m->key(KEY_MENU), MenuCtl::R_NONE);               // busy: no key leaves
+        r.m->key(KEY_ESCAPE);
+        while (r.m->busy() && g_calls < 1000) r.m->tick();
+        g_deaf = false;
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 1 + STEP_STALL_MAX);
+        CHECK_STR(r.m->status(), "Cancelled: Play (no answer to the cancel)");
+        CHECK(!r.m->take_pump_close());
+        CHECK(!r.c.job_cancel && !r.c.job_step);
+        CHECK(r.m->key(KEY_F1) != MenuCtl::R_NONE);                  // keys work again
+        r.io.t += 400;
+        r.m->pump(true);
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_calls, 1 + STEP_STALL_MAX);
+        g_chunk = 0;
+    }
+    {   // final review A3: from Play's start (before its first call) to its end, config.save and config.load from another door are refused: the slot is half in, or will
+        // be; after the end the same save goes through
+        Rig r;
+        g_calls = g_step_calls = g_chunk = 0;
+        g_loaded.clear();
+        r.c.menu_open = true;                                        // the run loop's flag while the menu is on the screen (a closed menu would end the job)
+        snprintf(r.c.cfg_path, sizeof(r.c.cfg_path), "/sd/cores/loadjob.cfg");
+        r.fs.put_text("/sd/cores/configs/Other.cfg", "[Test Settings]\n");
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        OpResult rr;
+        OpIn save[1] = { in_str("name", "Mid") }, load[1] = { in_str("name", "Other") };
+        CHECK_EQ(ops_call(&r.c, "config.save", save, 1, &rr), OPE_FAILED);        // before the first call
+        CHECK_STR(rr.msg, "big.gba is being loaded. Save when it is in, or cancel it.");
+        r.m->tick();
+        CHECK_EQ(ops_call(&r.c, "config.save", save, 1, &rr), OPE_FAILED);        // half in
+        CHECK_EQ(ops_call(&r.c, "config.load", load, 1, &rr), OPE_FAILED);
+        CHECK_STR(rr.msg, "big.gba is being loaded. Wait until it is in, or cancel it.");
+        CHECK(!r.fs.has("/sd/cores/configs/Mid.cfg"));
+        CHECK_STR(r.c.config, "");
+        while (r.m->busy() && g_calls < 10) r.m->tick();
+        CHECK_EQ(g_calls, 3);
+        CHECK_STR(g_loaded.c_str(), "/usb0/games/big.gba");
+        CHECK_EQ(ops_call(&r.c, "config.save", save, 1, &rr), OPE_OK);            // the contrast: the job is over
+        CHECK(r.fs.has("/sd/cores/configs/Mid.cfg"));
     }
     {   // <- before the first chunk: the job's end takes the flag of a file being fetched (pend_end) and runs nothing again
         Rig r;
