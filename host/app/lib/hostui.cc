@@ -68,6 +68,7 @@
 #include "src/core/lv_refr_private.h"
 #include "lvgl.h"
 #include "trxview.h"
+#include "trxpick.h"
 #include "trxcanvas.h"
 #include "videomode.h"
 #include "hostvideo.h"
@@ -2146,57 +2147,47 @@ static void wm_update(void)
 // The modes the screen names, one row each (Auto first): name, refresh, and at the end the tags "now" / "native". The same rows, texts, cursor and keys as the core's
 // page (picmodes.cc). Browsing applies nothing; RETURN uses the mode under the cursor and the 8-second question comes up (pq_*).
 #define PM_ROWS (1 + VID_HDMI_COUNT)
-static lv_obj_t *pm_root, *pm_info, *pm_note;
-static lv_obj_t *pm_box[PM_ROWS], *pm_name[PM_ROWS], *pm_hz[PM_ROWS], *pm_tag[PM_ROWS], *pm_mk[PM_ROWS][4];
+static TrxPickPage pm;                                 // drawn by the SDK's pick page (app/view/trxpick.h)
+#define pm_root (pm.root)
+#define pm_info (pm.info)
+#define pm_note (pm.note)
+#define pm_box (pm.box)
 
 static void build_pm(lv_obj_t *p)
 {
-    int sh = COMPACT ? 24 : 30, sp = sh + (COMPACT ? 3 : 4), y0 = COMPACT ? 76 : 96;
-    int nw = COMPACT ? 250 : 330, hx = 14 + nw + 10, hw = COMPACT ? 90 : 120, tx = hx + hw + 10;
+    const TrxPickPageGeo g = { CX0, CW, SW - NAV_W, CH, CH - 26 };     // the note stands where the settings rows put theirs
     BSTEP {
-        pm_root = box(p, 0, 0, SW - NAV_W, CH, C_BG, 0);
-        set_hidden(pm_root, true);
-        txt(pm_root, CX0, COMPACT ? 8 : 14, "Settings > Picture", F_TITLE, C_INK);
-        pm_info = txt(pm_root, CX0, COMPACT ? 40 : 48, "", F_SMALL, C_MUTED, CW);
+        trx_pickpage_build_head(&pm, p, g, "Settings > Picture");
     }
     for (int i = 0; i < PM_ROWS; i++) {
         BSTEP {
-            pm_box[i] = box(pm_root, CX0, y0 + i * sp, CW, sh, C_PANEL, 1, C_LINE);
-            pm_name[i] = fit1(txt(pm_box[i], 14, COMPACT ? 2 : 4, "", F_TEXT, C_INK, nw), nw);
-            pm_hz[i] = fit1(txt(pm_box[i], hx, COMPACT ? 2 : 4, "", F_TEXT, C_MUTED, hw), hw);
-            pm_tag[i] = fit1(txt(pm_box[i], tx, COMPACT ? 2 : 4, "", F_TEXT, C_HOST, CW - tx - 16), CW - tx - 16);
-            marks_build(pm_mk[i], pm_box[i], 0, 0, CW, sh);
+            trx_pickpage_build_row(&pm, i, g);
         }
     }
     BSTEP {
-        pm_note = fit1(txt(pm_root, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // where the settings rows put theirs
+        trx_pickpage_build_foot(&pm, g);
     }
 }
 
 static void pm_update(void)
 {
-    set_hidden(pm_root, !nv.pm_mode);
+    trx_pickpage_show(&pm, nv.pm_mode);
     if (!nv.pm_mode) {
         return;
     }
     const PicPage &pp = hc_ui_pm();
-    char s[160], hz[24], tag[24];
+    char s[160], hz[24] = "", tag[24] = "";
     picmodes_info(&pp.pm, s, sizeof(s));
-    set_txt(pm_info, s);
+    trx_pickpage_info(&pm, s);
     for (int i = 0; i < PM_ROWS; i++) {
-        set_hidden(pm_box[i], i >= pp.pm.n);
-        if (i >= pp.pm.n) {
-            continue;
+        const bool on = i < pp.pm.n;
+        if (on) {
+            picmodes_refresh_text(&pp.pm, i, hz, sizeof(hz));
+            picmodes_tag_text(&pp.pm, i, tag, sizeof(tag));
         }
-        picmodes_refresh_text(&pp.pm, i, hz, sizeof(hz));
-        picmodes_tag_text(&pp.pm, i, tag, sizeof(tag));
-        set_txt(pm_name[i], pp.pm.row[i].name);
-        set_txt(pm_hz[i], hz);
-        set_txt(pm_tag[i], tag);
-        marks_show(pm_mk[i], i == pp.sel);
+        trx_pickpage_row(&pm, i, on, on ? pp.pm.row[i].name : "", hz, tag, i == pp.sel);
     }
-    set_txt(pm_note, nv.note);
-    set_col(pm_note, note_color());
+    trx_pickpage_note(&pm, nv.note, note_color());
     set_foot(foot_label, hv_state()->pending ? picmodes_confirm_keys() : foot_pm);       // T187 D9: while the question is up the bar says its keys
 }
 
@@ -2515,22 +2506,14 @@ static void picture_tick(void)
 static void go(View v);
 
 // ---- T139 D3: rename an entry ---------------------------------------------------------------------------------------------
-static lv_obj_t *rn_root, *rn_head, *rn_sub, *rn_in, *rn_cur, *rn_msg;
+static TrxEntry rn;                                           // drawn by the SDK's text entry (app/view/trxpick.h)
+#define rn_root (rn.root)
 static char rn_for_path[sizeof(((BootEntry *)0)->path)];      // the entry being renamed, for the service's entry modal
 
 static void build_rename(void)
 {
-    int w = SW - 40 < 700 ? SW - 40 : 700;
     BSTEP {
-        rn_root = box(trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
-        trx_page_hide(rn_root);
-        rn_head = txt(rn_root, 20, 12, "Rename menu entry", F_TITLE, C_INK, w - 40);
-        rn_sub = fit1(txt(rn_root, 20, 46, "", F_SMALL, C_MUTED, w - 40), w - 40);
-        lv_obj_t *inbox = box(rn_root, 20, 76, w - 40, 40, C_BG, 1, C_LINE);
-        rn_in = fit1(txt(inbox, 10, 10, "", F_TEXT, C_INK, w - 80), w - 80);
-        rn_cur = box(inbox, 10, 7, 2, 24, C_HOST, 0);
-        rn_msg = fit1(txt(rn_root, 20, 128, "", F_SMALL, C_WARN, w - 40), w - 40);
-        line1(txt(rn_root, 20, 168, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank", F_SMALL, C_MUTED, w - 40));
+        trx_entry_build(&rn, true, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
     }
 }
 
@@ -2538,26 +2521,17 @@ static void build_rename(void)
 static void rename_set(const HcRenamePage &p)
 {
     EN(A_RENAME);
-    set_txt(rn_head, p.head);
+    trx_entry_head(&rn, p.head, 0, 0);
     hostapi_entry(p.head, rn_for_path, p.typed, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
-    set_txt(rn_in, p.typed);
-    char left[LE_MAX + 1];
-    memcpy(left, p.typed, p.cur);
-    left[p.cur] = 0;
-    lv_point_t sz;
-    sz.x = 0;
-    if (p.cur) {
-        lv_text_get_size(&sz, left, F_TEXT, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    }
-    lv_obj_set_x(rn_cur, 10 + sz.x);
-    set_txt(rn_msg, p.msg);
+    trx_entry_input(&rn, p.typed, p.cur);
+    trx_entry_msg(&rn, p.msg);
 }
 static void rn_draw(void *, const HcRenamePage &p, bool first)
 {
     if (first) {
         {
             TrxPage page(rn_root);
-            set_txt(rn_sub, p.sub);
+            trx_entry_head(&rn, 0, p.sub, 0);
             snprintf(rn_for_path, sizeof(rn_for_path), "%s", p.sub);
             rename_set(p);
         }
@@ -2579,91 +2553,50 @@ static const HcRenameEnv rename_env = { rn_draw, rn_end, rn_history, 0 };
 // ---- T184: the WiFi flows of the network page ---------------------------------------------------------------------------------
 // Two panels over the screen, both built once: a pick list (the access points, the authentication) and an entry field (SSID, password, the static
 // addresses). Modal like rename_flow: each returns when the person has chosen or cancelled. A password is masked, and its buffer is wiped after use.
-#define WL_MAX 10
-#define WL_APS 32
-static lv_obj_t *wl_root, *wl_title, *wl_sub, *wl_a[WL_MAX], *wl_b[WL_MAX], *wl_c[WL_MAX], *wl_msg, *wl_keys;
-static lv_obj_t *wl_mk[WL_MAX][4];
-// T198: the config overlay - its own panel (two-line rows, a height that follows the row count) under a dimmer that covers the page but not the key bar
-#define OC_MAX HC_CFGOV_ROWS
-#define OC_MIN 5
-static lv_obj_t *oc_root, *oc_panel, *oc_title, *oc_sub, *oc_msg, *oc_a[OC_MAX], *oc_df[OC_MAX], *oc_mk[OC_MAX][4], *oc_pb[OC_MAX], *oc_pl[OC_MAX];       // T271: oc_pb / oc_pl the "Patch" badge, or the reason a patch is greyed
-static int oc_ow;
-static int oc_rp, oc_hdr, oc_ftr, oc_h, oc_ay;           // oc_ay: the name's offset inside its row (centred)
-static int wl_rows;                               // the rows this canvas holds
-static lv_obj_t *we_root, *we_title, *we_sub, *we_in, *we_msg, *we_keys;
+#define WL_MAX TRX_PICK_MAX
+static TrxPickList wl;                                // the access point list, the config overlay and the entry: the SDK's pick list and text entry (app/view/trxpick.h)
+static TrxCfgOv oc;
+static TrxEntry we;
+#define OC_MAX TRX_CFGOV_MAX
+static_assert(HC_CFGOV_ROWS == TRX_CFGOV_MAX, "the overlay holds the rows the config overlay of the core lists");
+#define wl_root (wl.root)
+#define wl_rows (wl.rows)
+#define oc_root (oc.root)
+#define oc_panel (oc.panel)
+#define oc_title (oc.title)
+#define oc_msg (oc.msg)
+#define oc_a (oc.a)
+#define oc_mk (oc.mk)
+#define oc_rp (oc.rp)
+#define oc_ay (oc.ay)
+#define we_root (we.root)
 
 static void build_wifi_panels(void)
 {
-    int w = SW - 40 < 700 ? SW - 40 : 700;
-    int rp = COMPACT ? 22 : 26, hdr = 76, ftr = 54;
-    wl_rows = (SH - 24 - hdr - ftr) / rp;
-    wl_rows = wl_rows > WL_MAX ? WL_MAX : (wl_rows < 3 ? 3 : wl_rows);
-    int h = hdr + wl_rows * rp + ftr;
-    int xb = w - 20 - 250, xc = w - 20 - 90;
-    int yb = hdr + wl_rows * rp + 6;
     BSTEP {
-        wl_root = box(trx_overlay(), (SW - w) / 2, (SH - h) / 2, w, h, C_PANEL, 3, C_HOST);
-        trx_page_hide(wl_root);
-        wl_title = fit1(txt(wl_root, 20, 12, "", F_TITLE, C_INK, w - 40), w - 40);
-        wl_sub = fit1(txt(wl_root, 20, 46, "", F_SMALL, C_MUTED, w - 40), w - 40);
+        trx_pick_build_panel(&wl);
     }
     for (int i = 0; i < WL_MAX; i++) {
         BSTEP {
-            int y = hdr + i * rp;
-            marks_build(wl_mk[i], wl_root, 12, y, w - 24, rp - 2);
-            wl_a[i] = fit1(txt(wl_root, 24, y + (COMPACT ? 2 : 3), "", F_TEXT, C_INK, xb - 36), xb - 36);
-            wl_b[i] = fit1(txt(wl_root, xb, y + (COMPACT ? 3 : 4), "", F_SMALL, C_MUTED, 150), 150);
-            wl_c[i] = fit1(txt(wl_root, xc, y + (COMPACT ? 3 : 4), "", F_SMALL, C_INK, 80), 80);
-            lv_obj_set_style_text_align(wl_c[i], LV_TEXT_ALIGN_RIGHT, 0);
+            trx_pick_build_row(&wl, i);
         }
     }
     BSTEP {
-        wl_msg = fit1(txt(wl_root, 20, yb, "", F_SMALL, C_WARN, w - 40), w - 40);
-        wl_keys = line1(txt(wl_root, 20, yb + 22, "", F_SMALL, C_MUTED, w - 40));
+        trx_pick_build_foot(&wl);
     }
-    // T198: the config overlay. The dimmer comes first (below the panel); it stops above the key bar, which shows the overlay's keys and stays bright.
-    const int ow = SW - 40 < 600 ? SW - 40 : 600;
-    oc_hdr = 76;
-    oc_ftr = 34;
-    oc_rp = (SH - FOOT_H - 24 - oc_hdr - oc_ftr) / OC_MAX;
-    oc_rp = oc_rp > (COMPACT ? 26 : 32) ? (COMPACT ? 26 : 32) : oc_rp;            // one line per row (T198 D16), T209 D2: closer
-    oc_ay = (oc_rp - 2 - lv_font_get_line_height(F_TEXT)) / 2;
-    oc_h = oc_hdr + OC_MIN * oc_rp + oc_ftr;
     BSTEP {
-        oc_root = box(trx_overlay(), 0, 0, SW, SH - FOOT_H, 0x05080e, 0);        // the dimmer is the page's root: one TrxPage shows both
-        lv_obj_set_style_bg_opa(oc_root, 184, 0);                                 // 72 %, as the mock-up's dimmer
-        trx_page_hide(oc_root);
-        oc_panel = box(oc_root, (SW - ow) / 2, (SH - FOOT_H - oc_h) / 2, ow, oc_h, C_PANEL, 3, C_HOST);
-        oc_title = fit1(txt(oc_panel, 20, 12, "", F_TITLE, C_INK, ow - 40), ow - 40);
-        oc_sub = fit1(txt(oc_panel, 20, 46, "", F_SMALL, C_MUTED, ow - 40), ow - 40);
+        trx_cfgov_build_panel(&oc, FOOT_H);           // the dimmer covers the page but not the key bar
     }
     for (int i = 0; i < OC_MAX; i++) {
         BSTEP {
-            int y = oc_hdr + i * oc_rp;
-            marks_build(oc_mk[i], oc_panel, 12, y, ow - 24, oc_rp - 2);
-            oc_a[i] = fit1(txt(oc_panel, 24, y + oc_ay, "", F_TEXT, C_INK, ow - 48 - DEF_W - 8), ow - 48 - DEF_W - 8);
-            oc_df[i] = box(oc_panel, ow - 24 - DEF_W, y + (oc_rp - 2 - 22) / 2, DEF_W, 22, C_HOST, 0);      // the boot menu row's "auto" badge
-            lv_obj_set_style_text_align(txt(oc_df[i], 0, 2, "auto", F_SMALL, C_BG, DEF_W), LV_TEXT_ALIGN_CENTER, 0);
-            set_hidden(oc_df[i], true);
-            oc_pb[i] = box(oc_panel, ow - 24 - DEF_W, y + (oc_rp - 2 - 22) / 2, DEF_W, 22, C_PANEL2, 1, C_HOST);       // T271: a patch row's badge, in the look of the "N configs" badge
-            oc_pl[i] = txt(oc_pb[i], 0, 2, "", F_SMALL, C_HOST, DEF_W);
-            lv_obj_set_style_text_align(oc_pl[i], LV_TEXT_ALIGN_CENTER, 0);
-            set_hidden(oc_pb[i], true);
-            oc_ow = ow;
+            trx_cfgov_build_row(&oc, i);
         }
     }
     BSTEP {
-        oc_msg = fit1(txt(oc_panel, 20, oc_hdr + OC_MIN * oc_rp + 6, "", F_SMALL, C_WARN, ow - 40), ow - 40);
+        trx_cfgov_build_foot(&oc);
     }
     BSTEP {
-        we_root = box(trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
-        trx_page_hide(we_root);
-        we_title = fit1(txt(we_root, 20, 12, "", F_TITLE, C_INK, w - 40), w - 40);
-        we_sub = fit1(txt(we_root, 20, 46, "", F_SMALL, C_MUTED, w - 40), w - 40);
-        lv_obj_t *inbox = box(we_root, 20, 76, w - 40, 40, C_BG, 1, C_LINE);
-        we_in = fit1(txt(inbox, 10, 10, "", F_TEXT, C_INK, w - 80), w - 80);
-        we_msg = fit1(txt(we_root, 20, 128, "", F_SMALL, C_WARN, w - 40), w - 40);
-        we_keys = line1(txt(we_root, 20, 168, "", F_SMALL, C_MUTED, w - 40));
+        trx_entry_build(&we, false, "");
     }
 }
 
@@ -2672,89 +2605,32 @@ static const HcWifiEnv &wifi_env_ref(void);       // the flows' environment (hos
 static void wl_fill(const HcWifiPick &p)
 {
     EN(A_WIFI);
-    const HcWifiItem *it = p.item;
-    set_txt(wl_title, p.title);
-    set_txt(wl_sub, p.sub);
-    set_col(wl_sub, tone_col(p.subtone));
-    for (int i = 0; i < WL_MAX; i++) {
-        int k = p.first + i;
-        bool on = i < wl_rows && k < p.n;
-        set_hidden(wl_a[i], !on);
-        set_hidden(wl_b[i], !on);
-        set_hidden(wl_c[i], !on);
-        marks_show(wl_mk[i], on && k == p.sel);
-        if (on) {
-            set_txt(wl_a[i], it[k].a);
-            set_txt(wl_b[i], it[k].b);
-            set_txt(wl_c[i], it[k].c);
-            set_col(wl_c[i], tone_col(it[k].ctone));
-        }
+    TrxPickItem it[HCW_PICK_MAX];
+    const int n = p.n < HCW_PICK_MAX ? p.n : HCW_PICK_MAX;
+    for (int i = 0; i < n; i++) {
+        it[i].a = p.item[i].a;
+        it[i].b = p.item[i].b;
+        it[i].c = p.item[i].c;
+        it[i].ccol = tone_col(p.item[i].ctone);
     }
-    set_txt(wl_msg, p.msg);
-    set_col(wl_msg, tone_col(p.msgtone));
-    set_txt(wl_keys, p.keys);
+    const TrxPickFill f = { p.title, p.sub, tone_col(p.subtone), it, n, p.sel, p.first, p.msg, tone_col(p.msgtone), p.keys };
+    trx_pick_fill(&wl, f);
 }
 
-// T198: the config overlay's page. Rows: one line (the name), the "default" badge right; the panel is as high as its rows (OC_MIN..OC_MAX).
+// T198: the config overlay's page. Rows: one line (the name), the "default" badge right; the panel is as high as its rows.
 static void oc_fill(const HcWifiPick &p)
 {
     EN(A_WIFI);
-    const int rows = p.n < OC_MIN ? OC_MIN : (p.n > OC_MAX ? OC_MAX : p.n);
-    const int h = oc_hdr + rows * oc_rp + oc_ftr;
-    if (h != oc_h) {
-        oc_h = h;
-        lv_obj_set_height(oc_panel, h);
-        lv_obj_set_y(oc_panel, (SH - FOOT_H - h) / 2);
-        lv_obj_set_y(oc_msg, oc_hdr + rows * oc_rp + 6);
+    TrxCfgItem it[OC_MAX];
+    const int n = p.n < OC_MAX ? p.n : OC_MAX;
+    for (int i = 0; i < n; i++) {
+        it[i].name = p.item[i].a;
+        it[i].autob = p.item[i].c[0] != 0;
+        it[i].patch = p.item[i].patch;
+        it[i].patch_text = p.item[i].b;
     }
-    {
-        // the title is "<entry name> - start with": a name that does not fit is cut with "..." in front of the suffix, the suffix stays
-        char t[sizeof(p.title)];
-        snprintf(t, sizeof(t), "%s", p.title);
-        const char *suf = strstr(p.title, " - start with");
-        const lv_font_t *f = lv_obj_get_style_text_font(oc_title, LV_PART_MAIN);
-        const int room = (int)(intptr_t)lv_obj_get_user_data(oc_title) - 4;
-        char *dots = t + (suf ? suf - p.title : (int)strlen(t));
-        for (;;) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, t, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            if (sz.x <= room || dots - t <= 1) {
-                break;
-            }
-            dots--;                                                         // drop one more character of the name (UTF-8 continuation bytes with it)
-            while (dots > t + 1 && ((unsigned char)*dots & 0xC0) == 0x80) {
-                dots--;
-            }
-            snprintf(dots, sizeof(t) - (size_t)(dots - t), "...%s", suf ? suf : "");
-        }
-        set_txt(oc_title, t);
-    }
-    set_txt(oc_sub, p.sub);
-    set_col(oc_sub, tone_col(p.subtone));
-    for (int i = 0; i < OC_MAX; i++) {
-        const bool on = i < p.n;
-        set_hidden(oc_a[i], !on);
-        marks_show(oc_mk[i], on && i == p.sel);
-        set_hidden(oc_df[i], !(on && p.item[i].c[0]));
-        set_hidden(oc_pb[i], !(on && p.item[i].patch));
-        if (on) {
-            set_txt(oc_a[i], p.item[i].a);
-            const bool grey = p.item[i].patch == 2;                         // T271: a greyed patch (its firmware is another one now) shows its reason where the badge is
-            set_col(oc_a[i], grey ? C_MUTED : C_INK);
-            if (p.item[i].patch) {
-                const int bw = grey ? (COMPACT ? 190 : 214) : DEF_W;
-                lv_obj_set_width(oc_pb[i], bw);
-                lv_obj_set_x(oc_pb[i], oc_ow - 24 - bw);
-                lv_obj_set_style_border_color(oc_pb[i], lv_color_hex(grey ? C_WARN : C_HOST), 0);
-                lv_obj_set_width(oc_pl[i], bw);
-                set_col(oc_pl[i], grey ? C_WARN : C_HOST);
-                set_txt(oc_pl[i], p.item[i].b);
-            }
-            lv_obj_set_x(oc_df[i], oc_ow - 24 - DEF_W - (p.item[i].patch ? DEF_W + 6 : 0));
-        }
-    }
-    set_txt(oc_msg, p.msg);
-    set_col(oc_msg, tone_col(p.msgtone));
+    const TrxCfgFill f = { p.title, p.sub, tone_col(p.subtone), it, n, p.sel, p.msg, tone_col(p.msgtone) };
+    trx_cfgov_fill(&oc, f);
     set_foot(foot_label, p.keys);                          // one key line: the screen's, as the mock-up
 }
 
@@ -2788,8 +2664,8 @@ static void we_draw(const HcWifiEntry &e)
 {
     EN(A_WIFI);
     hostapi_entry(e.title, e.sub, e.shown, e.keys);
-    set_txt(we_in, e.row);
-    set_txt(we_msg, e.msg);
+    trx_entry_input(&we, e.row, -1);
+    trx_entry_msg(&we, e.msg);
 }
 
 static int wifi_entry_vis(void)
@@ -3899,7 +3775,7 @@ static void areas_forget(void)
     memset(s_box, 0, sizeof(s_box));
     memset(s_mk, 0, sizeof(s_mk));
     cm_root = wm_root = pm_root = 0;
-    memset(pm_box, 0, sizeof(pm_box));
+    memset(&pm, 0, sizeof(pm));
     memset(n_smk, 0, sizeof(n_smk));
     // every other child of a lazy area: the canvas change deleted the objects, a pointer left behind would be written to
     e_def = e_menu = e_note = e_pos = 0;
@@ -3919,25 +3795,11 @@ static void areas_forget(void)
     cm_head = cm_note = cm_pos = 0;
     memset(cm_row, 0, sizeof(cm_row));
     memset(cm_cell, 0, sizeof(cm_cell));
-    pm_info = pm_note = 0;
-    memset(pm_name, 0, sizeof(pm_name));
-    memset(pm_hz, 0, sizeof(pm_hz));
-    memset(pm_tag, 0, sizeof(pm_tag));
-    memset(pm_mk, 0, sizeof(pm_mk));
     pq_title = pq_l0 = pq_l1 = pq_key = 0;
-    rn_head = rn_sub = rn_in = rn_cur = rn_msg = 0;
-    wl_title = wl_sub = wl_msg = wl_keys = 0;
-    memset(wl_a, 0, sizeof(wl_a));
-    memset(wl_b, 0, sizeof(wl_b));
-    memset(wl_c, 0, sizeof(wl_c));
-    memset(wl_mk, 0, sizeof(wl_mk));
-    oc_panel = oc_title = oc_sub = oc_msg = 0;
-    memset(oc_a, 0, sizeof(oc_a));
-    memset(oc_df, 0, sizeof(oc_df));
-    memset(oc_pb, 0, sizeof(oc_pb));
-    memset(oc_pl, 0, sizeof(oc_pl));
-    memset(oc_mk, 0, sizeof(oc_mk));
-    we_title = we_sub = we_in = we_msg = we_keys = 0;
+    memset(&rn, 0, sizeof(rn));
+    memset(&wl, 0, sizeof(wl));
+    memset(&oc, 0, sizeof(oc));
+    memset(&we, 0, sizeof(we));
     cf_title = cf_text = cf_hint = 0;
     fm_box = fm_title = fm_pctl = fm_inbox = fm_in = fm_msg = fm_bar = fm_key = 0;
     memset(fm_l, 0, sizeof(fm_l));
@@ -4706,9 +4568,7 @@ static void ww_draw_entry(void *, const HcWifiEntry &e, bool first)
 {
     if (first) {
         TrxPage page(we_root);
-        set_txt(we_title, e.title);
-        set_txt(we_sub, e.sub);
-        set_txt(we_keys, e.keys);
+        trx_entry_head(&we, e.title, e.sub, e.keys);
         we_draw(e);
     } else {
         we_draw(e);
@@ -6659,7 +6519,7 @@ void hostui_test_rename_panel(bool show, const char *name, int cur, const char *
     e.cur = cur < e.len ? cur : e.len;
     {
         TrxPage page(rn_root);
-        set_txt(rn_sub, "/SD/cores/amiga1200.cor");
+        trx_entry_head(&rn, 0, "/SD/cores/amiga1200.cor", 0);
         HcRenamePage p;
         memset(&p, 0, sizeof(p));
         memcpy(p.typed, e.buf, sizeof(p.typed));
@@ -6724,21 +6584,15 @@ void hostui_test_wifi_panel(int what, int sel_)
         int vis = wifi_entry_vis();
         if (what == 2) {
             le_init(&e, "correct horse battery", 62, "");
-            set_txt(we_title, "Password");
-            set_txt(we_sub, "Home WLAN    WPA2 PSK");
-            set_txt(we_keys, "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
+            trx_entry_head(&we, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
             hc_wifi_entry_make(&en, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, true, "", vis);
         } else if (what == 3) {
             le_init(&e, "Cafe Lumiere", 32, "");
-            set_txt(we_title, "Enter access point");
-            set_txt(we_sub, "The name of the network (SSID)");
-            set_txt(we_keys, "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
+            trx_entry_head(&we, "Enter access point", "The name of the network (SSID)", "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
             hc_wifi_entry_make(&en, "Enter access point", "The name of the network (SSID)", "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, false, "", vis);
         } else {
             le_init(&e, "192.168.2.", 15, "");
-            set_txt(we_title, hc_wifi_net_set_name(NS_IP));
-            set_txt(we_sub, "Static IP, used when DHCP is disabled");
-            set_txt(we_keys, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
+            trx_entry_head(&we, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
             hc_wifi_entry_make(&en, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, false, hc_wifi_check_ipv4(e.buf), vis);
         }
         we_draw(en);
