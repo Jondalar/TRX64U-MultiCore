@@ -930,6 +930,49 @@ bd:     dec a
 btab:   db %(tab)s
 """ % dict(n=BARS_LINES, tab=", ".join("0x%02X" % (0x40 | BARS_INKS[k % 16]) for k in range(BARS_LINES)))) + GA_HELP + CRTC_INIT + "\n        org 0x38\n        jp bars\n"
 
+# ------------------------------------------------------------------------------------------------ hz (T316: the System Mode)
+# What the firmware does at its start, in short: read PPI port B ($F5xx) and take its bit 4, the link LK4 (set = 50 Hz, clear = 60 Hz), program the
+# CRTC with that standard's values (50 Hz: CRTC_STD; 60 Hz: 32 character rows and 6 lines = 262 lines, vertical sync at row 27, the rest as at 50 Hz).
+# Pen 0 white (hardware ink $0B), the border blue ($04), mode 1; the screen memory is the bench's (all 0: pen 0, the paper is one white block).
+# The port B byte goes to $9000, then the end marker.
+CRTC_60 = [63, 40, 46, 0x8E, 31, 6, 25, 27, 0, 7, 0, 0, 0x30, 0]
+HZ = build_z80_boot("""\
+start:  ld sp, 0xBFF0
+        ld bc, 0xF500
+        in a, (c)
+        ld (0x9000), a
+        ld hl, crtc50
+        bit 4, a
+        jr nz, hz1
+        ld hl, crtc60
+hz1:    ld e, 0
+hz2:    ld b, 0xBC
+        out (c), e
+        ld a, (hl)
+        ld b, 0xBD
+        out (c), a
+        inc hl
+        inc e
+        ld a, e
+        cp 14
+        jr nz, hz2
+        ld a, 0x00
+        call gaout
+        ld a, 0x4B
+        call gaout
+        ld a, 0x10
+        call gaout
+        ld a, 0x44
+        call gaout
+        ld a, 0x81
+        call gaout
+        ld a, 0xA5
+        ld (0x9FFF), a
+spin:   jr spin
+crtc50: db %(c50)s
+crtc60: db %(c60)s
+""" % dict(c50=", ".join(str(x) for x in CRTC_STD), c60=", ".join(str(x) for x in CRTC_60))) + GA_HELP
+
 
 PROGRAMS = {}      # name -> image function
 
@@ -955,6 +998,7 @@ import cpc_slots  # noqa: E402
 register("slots", lambda: assemble(cpc_slots.full_program()[0]))
 register("anim", lambda: assemble(ANIM + "\n        org 0x38\n        jp isr\n"))
 register("disk", lambda: assemble(DISK_CPC))
+register("hz", lambda: assemble(HZ))
 
 
 def write_hex(path, data):

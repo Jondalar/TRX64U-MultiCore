@@ -226,7 +226,7 @@ zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.p
 @cpcrtl = cores/cpc/rtl cores/cpc/gen cores/cpc/trx cores/cpc/sim/run.sh cores/cpc/sim/tb_cpc.v cores/cpc/sim/hw_rgb.vh cores/cpc/sim/ddr2c_model.v cores/zx/rtl/ym2149.sv cores/zx/gen/t80pa.v cores/zx/shared
 cpc_cpu: @cpcrtl :(glob)cores/cpc/sim/prog/page.* :(glob)cores/cpc/sim/prog/page664.* :(glob)cores/cpc/sim/prog/page464.* :(glob)cores/cpc/sim/prog/slots.*
   :(glob)cores/zx/sim/prog/z80s.* tools/cpc_slots.py
-cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.*
+cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.* :(glob)cores/cpc/sim/prog/hz.*
 cpc_io: @cpcrtl :(glob)cores/cpc/sim/prog/audio.* :(glob)cores/cpc/sim/prog/keys.* tools/zxcpc_keys.py
 cpc_media: @cpcrtl :(glob)cores/cpc/sim/prog/tape.* :(glob)cores/cpc/sim/prog/disk.* :(glob)cores/zx/sim/prog/tape48.* tools/cpc_progs.py
 cpc_fdcscan: @cpcrtl cores/cpc/sim/tb_fdcscan.v tools/cpc_progs.py
