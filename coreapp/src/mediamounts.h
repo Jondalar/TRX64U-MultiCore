@@ -58,6 +58,8 @@ void mounts_engine_changed(CoreCtx *c, int n);
 // Stores the slots that SvcCtx::mount_notify marked (CoreCtx::mounts_dirty). A task that holds the core lock; writeback.poll calls it.
 void mounts_pass(CoreCtx *c);
 // boot_start: the stored mounts go in (item on), then later changes are stored. `ui` shows "Mounting the folder..." for a folder disk; may be null.
+// T312 S3: with a `ui`, a slot whose mount steps (MountSlots::steps) is loaded in chunks: "Loading" with "<file>: <pct>%" and "<- cancels" on the message, the board's
+// tick between two chunks, and <- (BootUi::keys) cancels: the slot stays empty and the note says "not mounted (cancelled)".
 void mounts_restore(CoreCtx *c, BootUi *ui);
 
 // ---- configs (T198, replaces the media sets of D5)
@@ -72,7 +74,10 @@ int configs_list_reads(void);                          // directory reads config
 int config_save(CoreCtx *c, const char *name, char *msg, int msglen);
 // Writes everything back (D4 of T180), mounts what the config holds and unmounts the rest, puts its settings in force, and from here on keeps the settings and the mounts in
 // the config's file (T198 D4, D5); resets the core once. 0 (msg tells what was left out), or a reason when nothing was done.
-int config_load(CoreCtx *c, const char *name, char *msg, int msglen);
+// T312 S3a: with `more` and c->job_step set (config.load as the menu's job) the load is stepped: while a slot's mount answers SLOT_MORE the call returns 0 with *more true
+// and the load waits for its next call (the same name); the settings and the reset follow the last chunk. A call with c->job_cancel set while it waits cancels: the slot
+// being loaded is empty, the slots after it are not touched, the settings stay the run's and nothing is reset (0, msg says so). While a load waits, any other call is refused.
+int config_load(CoreCtx *c, const char *name, char *msg, int msglen, bool *more = 0);
 // The start (D7): the host's hand-over page names a config (handover_config(), "" = none). Sets c->config and c->settings_path before the settings are read, or leaves the start plain with a notice.
 // Call after start_paths and with c->fs set.
 void config_start(CoreCtx *c, const char *name);

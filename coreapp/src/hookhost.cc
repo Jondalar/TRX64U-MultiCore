@@ -210,7 +210,9 @@ const char *s_spec(CoreCtx *, int i)
     return n == 0 ? 0 : g_spec;
 }
 
-int s_mount(CoreCtx *, int i, const char *spec, char *msg, int msglen)
+// T312: SLOT_MORE goes through to the caller only when it steps (c->job_step, MountSlots::mount in desc.h); a caller that does not step takes it as the failure
+// any other non-zero answer is, so it never has to know the value.
+int s_mount(CoreCtx *c, int i, const char *spec, char *msg, int msglen)
 {
     int (*f)(int, const char *, char *, int) = HOOK(slot_mount);
     if (msg && msglen > 0) {
@@ -226,6 +228,9 @@ int s_mount(CoreCtx *, int i, const char *spec, char *msg, int msglen)
     }
     if (msg && msglen > 0) {
         msg[msglen - 1] = 0;
+    }
+    if (rc == SLOT_MORE && c && c->job_step) {
+        return SLOT_MORE;
     }
     return rc ? 1 : 0;
 }
@@ -275,6 +280,7 @@ const char *hooks_bind(CoreDesc *d)
             g_slots.spec = s_spec;
             g_slots.mount = s_mount;
             g_slots.eject = s_eject;
+            g_slots.steps = true;                       // T312: the library's slot_mount may answer SLOT_MORE while the base steps it
             d->mount_slots = &g_slots;
         } else {
             d->mount_slots = 0;                         // a slot the code cannot serve is no row (R20)

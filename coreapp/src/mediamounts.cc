@@ -5,6 +5,7 @@
 #include "cfgfile.h"
 #include "configlist.h"
 #include "ops_glue.h"
+#include "core_hooks.h"                 // SLOT_MORE (T312)
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -279,6 +280,62 @@ static void add_note(char *notes, int n, const char *slot, const char *why)
     }
 }
 
+// T312: the file a progress line names: the base name of the path the library reported (ctx.job_progress), else of the spec ("ro /usb0/x.gba": x.gba)
+static const char *load_file_name(CoreCtx *c, const char *spec)
+{
+    const char *p = c->job_path[0] ? c->job_path : spec;
+    const char *s = strrchr(p, '/');
+    return s ? s + 1 : p;
+}
+
+// T312 S3, D3-D5: the restore at the start steps the mount of a slot that may answer SLOT_MORE (MountSlots::steps: a hooks library's slot_mount) when there is a screen.
+// Between two chunks the boot screen's message says "<file>: <pct>%" with the percentage the library reports, its last line the cancel key (the boot screen has no status
+// line), the board renders (BootUi::tick) and <- cancels (BootUi::keys): the next call carries c->job_cancel, the library lets go of the partial load and the slot is empty
+// (D4; one that finished anyway is ejected). A cancel answers 1 with *cancelled set. Any other slot, or no screen: one call, as before.
+static int mount_restore(CoreCtx *c, int idx, const char *spec, BootUi *ui, char *msg, int msglen, bool *cancelled)
+{
+    *cancelled = false;
+    if (!ui || idx < nwin(c) + nsec(c) || !c->desc->mount_slots->steps) {
+        return mount_spec(c, idx, spec, ui, msg, msglen);
+    }
+    c->job_step = true;
+    c->job_pct = 0;
+    c->job_path[0] = 0;
+    bool shown = false;
+    int rc;
+    for (;;) {
+        c->job_cancel = *cancelled;                   // ctx.job_cancelled() reads and clears it: every call after <- carries it again
+        rc = mount_spec(c, idx, spec, ui, msg, msglen);
+        if (rc != SLOT_MORE) {
+            break;
+        }
+        char text[200];
+        snprintf(text, sizeof(text), "%s: %d%s\n\n<- cancels", load_file_name(c, spec), c->job_pct, "%");     // the firmware's printf has no %%
+        ui->message("Loading", text, false);
+        shown = true;
+        ui->tick();
+        bool leave = false, cancel = false;
+        ui->keys(&leave, &cancel);
+        *cancelled = *cancelled || cancel;
+    }
+    c->job_step = false;
+    c->job_cancel = false;
+    c->job_pct = 0;
+    c->job_path[0] = 0;
+    if (shown) {
+        ui->clear();
+    }
+    if (*cancelled) {
+        if (slot_mounted(c, idx)) {
+            char m[160];
+            eject_idx(c, idx, m, sizeof(m));
+        }
+        snprintf(msg, msglen, "cancelled");
+        return 1;
+    }
+    return rc;
+}
+
 void mounts_restore(CoreCtx *c, BootUi *ui)
 {
     if (!mounts_have_slots(c->desc)) {
@@ -296,14 +353,15 @@ void mounts_restore(CoreCtx *c, BootUi *ui)
             }
             mounts_slot_name(c, i, name, sizeof(name));
             msg[0] = 0;
-            if (mount_spec(c, i, val, ui, msg, sizeof(msg))) {
+            bool cancelled = false;
+            if (mount_restore(c, i, val, ui, msg, sizeof(msg), &cancelled)) {
                 printf("[core] stored medium %s = %s: not mounted: %s\n", name, val, msg);
                 if (c->config[0]) {                                   // T198 D12: the note names the medium that is missing
                     char why[240];
                     snprintf(why, sizeof(why), "%s (%s)", val, msg[0] ? msg : "not mounted");
                     add_note(notes, sizeof(notes), name, why);
                 } else {
-                    add_note(notes, sizeof(notes), name, msg[0] ? msg : "not mounted");
+                    add_note(notes, sizeof(notes), name, cancelled ? "not mounted (cancelled)" : msg[0] ? msg : "not mounted");
                 }
             } else {
                 printf("[core] stored medium %s = %s: mounted\n", name, val);
@@ -554,61 +612,54 @@ static bool config_resolve_file(CoreCtx *c, const char *name, char *path, int n)
     return true;
 }
 
-int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
-{
+// T312 S3a, D6: a config load the menu steps (config.load as its job, c->job_step) waits here between two calls while a slot's mount answers SLOT_MORE. From the first
+// call to the last, c->mounts_ready stays false (no slot is stored: the config's file is what it is, D12) and c->media_restoring true (a mount does not reset, the
+// after-operation program_sync waits, as in one call); the slots, the notes and the count of what went in are kept here.
+static char s_val[SLOTS_ALL][Settings::MOUNT_VAL_LEN];
+static bool s_has[SLOTS_ALL];
+static struct {
+    bool on;                                  // a stepped load waits for its next call
+    bool cancel;                              // <- was asked: every later call carries it to the mount (ctx.job_cancelled() clears the flag)
+    char name[CONFIG_NAME_MAX + 1];
     char path[330];
-    if (!config_name_ok(name) || !c->settings || !config_resolve_file(c, name, path, sizeof(path))) {
-        snprintf(msg, msglen, name && name[0] ? "There is no config \"%s\"." : "Give the name of a config.", name ? name : "");
-        return 1;
-    }
-    static char buf[16384];
-    int got = c->fs->load(path, buf, sizeof(buf));
-    if (got < 0) {
-        snprintf(msg, msglen, "There is no config \"%s\".", name);
-        return 1;
-    }
-    enum { SLOTS = WIN_SLOTS_MAX + SEC_UNITS_MAX + MOUNT_SLOTS_MAX };
-    static char val[SLOTS][Settings::MOUNT_VAL_LEN];
-    bool has[SLOTS];
-    memset(val, 0, sizeof(val));
-    memset(has, 0, sizeof(has));
-    SetRead r = { c, val, has };
-    cfgfile_parse(buf, got, set_item, &r);
-    // D4 of T180: what the machine has pending goes to its media before any of them is let go; one that cannot be written keeps everything as it is, and no reset follows
-    if (media_writeback(c, WB_WHY_RESET, msg, msglen)) {
-        return 1;
-    }
-    bool was_ready = c->mounts_ready;
-    c->mounts_ready = false;                                  // nothing is stored while the slots change: the config's file is what it is (D12)
-    c->media_restoring = true;                                // the machine is reset once, at the end: a mount does not reset it
+    int i;                                    // the slot whose mount answered SLOT_MORE
+    bool was_ready;
+    int mounted;
     char notes[240];
-    notes[0] = 0;
-    int rc = 0;
-    int mounted = 0;
-    for (int i = 0; i < mounts_slots(c) && i < SLOTS && !rc; i++) {
-        char slot[16], m[160];
-        mounts_slot_name(c, i, slot, sizeof(slot));
-        m[0] = 0;
-        if (!has[i]) {
-            if (slot_mounted(c, i)) {
-                rc = eject_idx(c, i, m, sizeof(m));
-            }
-        } else if (mount_spec(c, i, val[i], 0, m, sizeof(m))) {
-            char why[200];
-            snprintf(why, sizeof(why), "%s (%s)", val[i], m[0] ? m : "not mounted");
-            add_note(notes, sizeof(notes), slot, why);
-            if (slot_mounted(c, i)) {
-                rc = eject_idx(c, i, m, sizeof(m));            // the config names a medium that is not there: the slot is empty, not what it held before
-            }
-        } else {
-            mounted++;
-        }
-        if (rc) {
-            snprintf(msg, msglen, "%s", m);
-        }
+} s_cl;
+
+// The path in a spec ("ro /usb0/x.gba": "/usb0/x.gba"), for the menu's row until the library reports its own (ctx.job_progress)
+static void job_path_of(CoreCtx *c, const char *spec)
+{
+    const char *p = strchr(spec, '/');
+    snprintf(c->job_path, sizeof(c->job_path), "%s", p ? p : spec);
+}
+
+// The answer of slot i's mount: a medium that is not there leaves the slot empty with a note; 0, or the slot would not be let go (msg says why)
+static int config_slot_done(CoreCtx *c, int i, int mr, char *m, int ml, char *msg, int msglen)
+{
+    if (!mr) {
+        s_cl.mounted++;
+        return 0;
     }
+    char slot[16], why[200];
+    mounts_slot_name(c, i, slot, sizeof(slot));
+    snprintf(why, sizeof(why), "%s (%s)", s_val[i], m[0] ? m : "not mounted");
+    add_note(s_cl.notes, sizeof(s_cl.notes), slot, why);
+    if (slot_mounted(c, i) && eject_idx(c, i, m, ml)) {        // the config names a medium that is not there: the slot is empty, not what it held before
+        snprintf(msg, msglen, "%s", m);
+        return 1;
+    }
+    return 0;
+}
+
+// The settings and the reset, after the last slot (rc: a slot would not be let go)
+static int config_finish(CoreCtx *c, int rc, char *msg, int msglen)
+{
+    const char *name = s_cl.name, *path = s_cl.path;
+    s_cl.on = false;
     c->media_restoring = false;
-    c->mounts_ready = was_ready;
+    c->mounts_ready = s_cl.was_ready;
     program_sync_flag(c);                                       // T298: a hooks core's program is what its slot holds now; before any operation can see the change (the reset below releases)
     if (rc) {
         return 1;                                               // a medium that would not be let go: the machine is not reset
@@ -626,11 +677,133 @@ int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
         snprintf(msg, msglen, "Config \"%s\" is loaded, but the core did not reset: %s", name, rm);
         return 1;
     }
+    const int mounted = s_cl.mounted;
     int w = snprintf(msg, msglen, "Config \"%s\" loaded: %d medi%s, %s", name, mounted, mounted == 1 ? "um" : "a", waits ? "no program: the core waits for one" : "core reset");
-    if (notes[0] && w < msglen) {
-        snprintf(msg + w, msglen - w, ". Left empty - %s. The config is not changed: put the medium back and load it again", notes);
+    if (s_cl.notes[0] && w < msglen) {
+        snprintf(msg + w, msglen - w, ". Left empty - %s. The config is not changed: put the medium back and load it again", s_cl.notes);
     }
     return 0;
+}
+
+// T312 D4: <- while slot i loads. The slot is empty (one the library finished anyway is ejected), the slots before it hold what the config gave them, the slots after it
+// are not touched; the settings stay the run's (no rebind), c->config is unchanged and nothing is reset. The run's own file gets what is mounted now, as for any mount.
+static int config_cancelled(CoreCtx *c, int i, char *msg, int msglen)
+{
+    char slot[16], m[160];
+    mounts_slot_name(c, i, slot, sizeof(slot));
+    if (slot_mounted(c, i)) {
+        eject_idx(c, i, m, sizeof(m));
+    }
+    s_cl.on = false;
+    c->media_restoring = false;
+    c->mounts_ready = s_cl.was_ready;
+    program_sync_flag(c);                                       // a hooks core whose program slot is now empty is held (T298)
+    if (s_cl.was_ready && persist_on(c)) {
+        store_all(c);
+    }
+    snprintf(msg, msglen, "Config \"%s\": cancelled. %s is empty, the settings are the ones of this run, the core was not reset", s_cl.name, slot);
+    printf("[core] %s\n", msg);
+    return 0;
+}
+
+// The slots from `from` on. Stepped (`more`): a SLOT_MORE answer leaves the load waiting at that slot and answers *more; else one call loads each slot to its end.
+static int config_slots(CoreCtx *c, int from, char *msg, int msglen, bool *more)
+{
+    int rc = 0;
+    for (int i = from; i < mounts_slots(c) && i < SLOTS_ALL && !rc; i++) {
+        char m[160];
+        m[0] = 0;
+        if (!s_has[i]) {
+            if (slot_mounted(c, i)) {
+                rc = eject_idx(c, i, m, sizeof(m));
+                if (rc) {
+                    snprintf(msg, msglen, "%s", m);
+                }
+            }
+            continue;
+        }
+        if (more && i >= nwin(c) + nsec(c)) {
+            c->job_pct = 0;
+            job_path_of(c, s_val[i]);
+        }
+        int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
+        if (mr == SLOT_MORE && more) {
+            s_cl.on = true;
+            s_cl.cancel = false;
+            s_cl.i = i;
+            *more = true;
+            return 0;
+        }
+        while (mr == SLOT_MORE) {                                // a caller that does not step and still got it (c->job_step set by someone else): to the end
+            m[0] = 0;
+            mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
+        }
+        rc = config_slot_done(c, i, mr, m, sizeof(m), msg, msglen);
+    }
+    return config_finish(c, rc, msg, msglen);
+}
+
+// The next call of a load that waits: the same slot again (with c->job_cancel once <- was asked), then the slots after it
+static int config_resume(CoreCtx *c, char *msg, int msglen, bool *more)
+{
+    const int i = s_cl.i;
+    s_cl.cancel = s_cl.cancel || c->job_cancel;               // read before the call: the library's ctx.job_cancelled() clears it
+    c->job_cancel = s_cl.cancel;
+    char m[160];
+    m[0] = 0;
+    int mr = mount_spec(c, i, s_val[i], 0, m, sizeof(m));
+    if (mr == SLOT_MORE) {
+        *more = true;
+        return 0;
+    }
+    if (s_cl.cancel) {
+        c->job_cancel = false;
+        return config_cancelled(c, i, msg, msglen);
+    }
+    int rc = config_slot_done(c, i, mr, m, sizeof(m), msg, msglen);
+    return rc ? config_finish(c, rc, msg, msglen) : config_slots(c, i + 1, msg, msglen, more);
+}
+
+int config_load(CoreCtx *c, const char *name, char *msg, int msglen, bool *more)
+{
+    if (more) {
+        *more = false;
+    }
+    bool *step = more && c->job_step ? more : 0;              // T312 S3a: the menu steps this call
+    if (s_cl.on) {                                             // a stepped load waits for its next call: only that call goes on, and nothing else loads in between
+        if (step && name && !strcmp(name, s_cl.name)) {
+            return config_resume(c, msg, msglen, step);
+        }
+        snprintf(msg, msglen, "The config \"%s\" is being loaded. Wait until it is in, or cancel it.", s_cl.name);
+        return 1;
+    }
+    char path[330];
+    if (!config_name_ok(name) || !c->settings || !config_resolve_file(c, name, path, sizeof(path))) {
+        snprintf(msg, msglen, name && name[0] ? "There is no config \"%s\"." : "Give the name of a config.", name ? name : "");
+        return 1;
+    }
+    static char buf[16384];
+    int got = c->fs->load(path, buf, sizeof(buf));
+    if (got < 0) {
+        snprintf(msg, msglen, "There is no config \"%s\".", name);
+        return 1;
+    }
+    memset(s_val, 0, sizeof(s_val));
+    memset(s_has, 0, sizeof(s_has));
+    SetRead r = { c, s_val, s_has };
+    cfgfile_parse(buf, got, set_item, &r);
+    // D4 of T180: what the machine has pending goes to its media before any of them is let go; one that cannot be written keeps everything as it is, and no reset follows
+    if (media_writeback(c, WB_WHY_RESET, msg, msglen)) {
+        return 1;
+    }
+    snprintf(s_cl.name, sizeof(s_cl.name), "%s", name);
+    snprintf(s_cl.path, sizeof(s_cl.path), "%s", path);
+    s_cl.was_ready = c->mounts_ready;
+    s_cl.mounted = 0;
+    s_cl.notes[0] = 0;
+    c->mounts_ready = false;                                  // nothing is stored while the slots change: the config's file is what it is (D12)
+    c->media_restoring = true;                                // the machine is reset once, at the end: a mount does not reset it
+    return config_slots(c, 0, msg, msglen, step);
 }
 
 // The start (T198 D7, P4): the host named a config in the hand-over page. The settings are read from its file instead of the .cfg, so the first frame already runs with its settings
@@ -661,7 +834,8 @@ void config_start(CoreCtx *c, const char *name)
 }
 
 static int op_save(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_save(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
-static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_load(c, a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
+// T312 S3a: stepped while the menu runs it as its job (c->job_step): `more` until the last chunk of a slot's mount is in
+static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_load(c, a.s(0), o.msg, o.msglen, &o.more) ? OPE_FAILED : OPE_OK; }
 
 static const char *state_count(CoreCtx *c)
 {

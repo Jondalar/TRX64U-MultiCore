@@ -544,6 +544,17 @@ private:
     bool pump_close_;
     const Task *job_task_;
     char job_name_[FS_PATH_MAX];
+    // T312 S1-S4: a load the menu runs as its job: a file action with `job` (JOB_ACTION; job_name_ is the file) or the config picked in "Load config" while the core's slots
+    // step (JOB_CONFIG; job_name_ is the config's name). Every other job (a task's, a node's, a file written) is JOB_TASK. start_job sets JOB_TASK; start_load the others.
+    enum { JOB_TASK = 0, JOB_ACTION, JOB_CONFIG };
+    int job_kind_ = JOB_TASK;
+    Task job_load_ = {};                                           // the Task such a load steps (job_task_ points here): its label, op, binds, closes_menu
+    FileAction job_act_ = {};                                      // JOB_ACTION: a copy of the action (it may be one of filt_), for pend_end when the job ends
+    char job_label_[48] = "";                                      // job_load_.label and job_act_.label point here
+    int32_t job_ask_ = 0;                                          // JOB_ACTION: the asked value the action runs with (a vlist entry)
+    Result start_load(int kind, const FileAction *a, const char *label, const char *op, const char *file, int32_t ask);
+    bool load_end(const OpResult &r, bool cancelled);              // tick: such a load's job has ended
+    void note_last_dir(const char *file);                          // fm_.last_dir after a file action ran (run_action_inner, load_end)
     // the address prompt
     bool entry_;
     const FileAction *entry_act_;

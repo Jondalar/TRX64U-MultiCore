@@ -97,7 +97,7 @@ is a call the base makes itself. The library that is the whole code of a core is
 This package is base API @ABI_MAJOR@.@ABI_MINOR@. The same number is `U2A_ABI_MAJOR` and `U2A_BASE_MINOR` in `include/libfmt.h`, the `base_api` line of
 `base/version.toml` (the base of this package), and the `base_api` line of `VERSION`. A file says in `LIB_NEEDS` (`APP_NEEDS`)
 (`base>=@ABI_MAJOR@.@ABI_MINOR@`) which base API it needs; the loader refuses a file that needs a newer base, with a message that names both versions
-("needs base 4.2, this base is 4.1"), and a file built for another major (a file of major 3 is refused: build it again against this package).
+("needs base 4.3, this base is 4.2"), and a file built for another major (a file of major 3 is refused: build it again against this package).
 
 The public headers of this package are the files of `include/`. Their content hash, comments and blanks left out, starts with `@API_HASH@`.
 In the source repository a lock file holds that hash for every version, and the lint is red when the headers of a released version change. There is one base minor per SDK release: what is added before the release stays under the coming minor (SDK 0.2.0 is base 3.2).
@@ -263,9 +263,15 @@ Base API 4.0 is a new major. A library or an application of major 3 is refused: 
   time. A test builds its own class derived from `CoreDialogs` and scripts the answers (`api.md` 9.8.13).
 
 
-## What is new since 0.6.3 (T305)
+## What is new since 0.6.3 (T305, T312; base API 4.2)
 
-Not released yet: the release that raises the SDK version names it.
+Not released yet: the release that raises the SDK version names it. The base API is 4.2 (4.1 is released with SDK 0.6.1 to 0.6.3 and stays as it was). A library built against 4.0 or 4.1 loads and runs on 4.2 unchanged.
+
+- **Progress while a core loads a large file (T312, `api.md` 6.8.7, 9.7.11, 4.14.9 to 4.14.11).** A `[[filetype.action]]` of the core's description takes `job = true`:
+  the menu runs its operation as a job (called again while it answers `more`, the row `Loading <file name>` with the percentage and the bar, `<- cancels` in the status
+  line, `closes_menu` once the load is in); a `[[media]]` entry whose `mount` names it runs the same job. A hooks library's `slot_mount` may answer `SLOT_MORE`
+  (`core_hooks.h`) while `ctx.job_step()` is true: the restore of the stored mounts at the start shows `Loading` on the boot screen, and `Load config...` runs as the
+  menu's job. <- cancels on all three paths and leaves the slot empty. A library answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`).
 
 - **Power cycle and Power off of every core (`api.md` 4.16.4.5, 6.15.1a).** The base registers the operations `board.power_cycle` and `board.power_off`: the ESP32 control
   module has to answer first, the mounted media are written back, then the board is switched off and on, or off. F8 System > Actions has both rows after `Return to host menu`,

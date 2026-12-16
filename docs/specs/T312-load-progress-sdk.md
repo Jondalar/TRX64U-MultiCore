@@ -1,6 +1,6 @@
 # T312 — The SDK shows progress while a core loads a large file (a file action, a media mount, the restore at start)
 
-**Status:** IN PROGRESS (2026-12-16, D2). Design questions open (§2, with Alex).
+**Status:** IN PROGRESS (2026-12-16, D2). D1-D6 decided; the SDK side is built on branch `t312-load-progress` (§5); open: the GameBoy cores' libraries (§4), the board test.
 **Repo:** TRX64U-MultiCore — the description record (`tools/descrec.py`, the record's flags), the base of the core app (the menu's
 stepped operation, the media mount, the restore of stored mounts at start), the SDK package (`app/sdkpkg/api.md`), the manual. Generic
 for every core (T192 D24: no per-core code).
@@ -56,4 +56,49 @@ when we have 0.3.3, then right away that."
 
 ## §4 Out
 
+- **The libraries of the GameBoy cores.** This spec builds the SDK side (record, base, menu, boot screen, docs). The GBA/GB libraries answer `SLOT_MORE`
+  and set `job = true` on their `Play` action in the GameBoy repository, against an SDK of base 4.2; until then they load in one call, as before (S5).
+- **No `job` on a library's `LibFileActionDecl`.** The struct is not changed (that would be a change of a `Lib*Decl`); an action a library declares runs in one call.
+- **No title change.** The page of the job keeps its title (the action's label, `Load config` for a config): `MenuCtl::title` is shared screen code (D2).
+
 ## §5 While building
+
+- **Record (S1).** `job = true` is bit 3 of a file action's flags (`tools/descrec.py` `file_actions`, `coreapp/src/descrec.cc`), `FileAction::job` (`desc.h`).
+  Refused with `ask`, `repeat_op` or `show` by the tool, by the reader (`fl & 8` with `fl & 6` or an ask word) and by `desc_check.cc`; `[[media]]` has no key.
+- **`SLOT_MORE` = `0x4D4F5245` (S3).** The ASCII of `MORE`. Safe: `hookhost.cc` `s_mount` passes it on only while the caller set `CoreCtx::job_step`; every
+  other non-zero answer, and `SLOT_MORE` without `job_step`, is the failure 1 as before. A library's failure codes are 1, -1 or a negative `OPE_*`; no byte count
+  or code of the existing libraries reaches 1.3e9. `MountSlots::steps` (appended, `desc.h`) is true for a hooks library's slots only, so an engine compiled into
+  the app never gets `job_step` in a restore (the Neo Geo's operations read the flag).
+- **Base API 4.2.** SDK 0.6.1 to 0.6.3 shipped base 4.1 (`coreapp/api_lock.toml` 4.1 is now `released = true` at its 0.6.3 hash); `SLOT_MORE` changes the public
+  header `core_hooks.h`, so it is 4.2 (`U2A_BASE_MINOR` 2, `coreapp/version.toml`). A library answers `SLOT_MORE` only while `job_step()` is true and
+  `api->abi_minor >= 2`; on base 4.1 it loads in one call. A record with the flag is refused by a 4.1 reader; record and base ship together in a `.cor`.
+- **The restore at the start (S3, D3, D5).** `mediamounts.cc` `mount_restore` steps a stepping engine slot only when there is a screen (`BootUi`); without one
+  (`mounts_restore(c, 0)`) one call. Between two calls: `ui->message("Loading", "<file>: <pct>%\n\n<- cancels")`, `ui->tick()`, then `ui->keys()`. `<file>` is the
+  last part of the path the library reports, else of the spec. `ui->clear()` once at the end. `job_step`, `job_cancel`, `job_pct`, `job_path` are cleared after the slot.
+- **`BootUi::keys(leave, cancel)` (D4).** One read of the keys for both questions (the board's `BoardUi` drains `getch_nowait` once); the default asks
+  `leave_asked` and never cancels. `boot_cancel_key`: the C64's left arrow (0x60) and ESC.
+- **Cancel at the start (S4, D4).** After <- every later call carries `job_cancel` (the library's `job_cancelled()` clears it); a slot that is loaded anyway is
+  ejected. The note is `<slot>: not mounted (cancelled)` (a start with a config: `<spec> (cancelled)`). The stored `Mount` key stays, as for a missing medium: the
+  next start tries again.
+- **Stepped `config.load` (S3a, D6).** `config_load(c, name, msg, msglen, more)`: stepped only with `more` and `job_step` (the menu's job; `op_load` passes
+  `&o.more`). On `SLOT_MORE` it returns 0 with `more`, keeps its state (`s_cl`: name, path, slot, notes, count, `was_ready`) and the slots; `mounts_ready` stays
+  false and `media_restoring` true from the first call to the last (no slot is stored into the old file, no mount resets, `program_sync` waits). The settings
+  rebind, `boot_apply_settings` and the reset follow the last chunk. While a load waits, any other call (another name, or not stepped) is refused with a sentence.
+  Without `job_step` it is the load of before, in one call (a `SLOT_MORE` it did not ask for cannot reach it; were it to, it loops to the end). `c->job_path` is set
+  to the spec's path for the row until the library reports its own.
+- **Cancel of a config (D4, decided here).** The slot being loaded is empty (ejected if the library finished anyway); the slots before it keep what the config gave
+  them, the slots after it are not touched; the settings are not rebound, `c->config` is unchanged, nothing is reset. With `Persist medium mounts` the run's own
+  file gets what is mounted now (as for any mount). Message: `Config "<name>": cancelled. <slot> is empty, the settings are the ones of this run, the core was not reset`.
+  So the config is never half applied: its settings and its reset come only with its last medium.
+- **The menu (S1, S2, S3a, D5).** `MenuCtl` remembers the kind of its job (`JOB_TASK`, `JOB_ACTION`, `JOB_CONFIG`) and, for a load, a copy of the action
+  (`job_act_`, its label kept) and its asked value; `start_load` builds the job's Task (`job_load_`) and calls `start_job` bare. `tick` calls the action's operation
+  with its file (`m_run_bound`) or `config.load` with the name. Row: `Loading <file>` (the reported path, else the job's file or config name), the percentage, the
+  bar alone; status `<- cancels` at the start and after every `more`. End: after <- `Cancelled: <label>` and no close; else as the action without job (the folder of
+  the file, `<label>: <file>`, a prompt the operation asked for; a config: its message), then `closes_menu` closes (a config always: it reset the core). The other
+  jobs' texts are unchanged. `pend_begin`/`pend_end` wrap the whole job: `run_action` skips `pend_end` while an action's job runs, the job's end calls it.
+- **The config pick.** `Load config...` runs as the job only when the core's slots step (`mount_slots->steps`); a core whose slots are compiled in keeps the direct
+  call and its `R_CLOSE` (the Amiga's and the Apple's tests unchanged).
+- **Controls.** The repository allows negative controls only for flash and persistence tests (T174 D5.4, `ci/controls.allow.d/coreapp.allow`). The stepped restore
+  and the stepped config load are persistence (stored mounts): controls `mme_step_pass`, `mme_step_cancel`, `mme_step_config`, `mme_step_config_cancel`
+  (`tests/coreapp/run.sh`, allowed by `mme_.*`). The menu's job (`test_loadjob`) and the record (`test_descrec.py`, `test_deckeys`) are not persistence and have
+  none; each has a contrast case that must differ (the action without job, the damaged flags).

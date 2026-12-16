@@ -60,8 +60,14 @@ released = true
 headers = "908e382622e163388b76e59e0b2ec821228618ba3c12675202a18d8da03d4e4a"
 #
 # 4.1 (T268 B8, SDK 0.6.1): SvcNet::token_ok (svctab.h), the UI service's token for a library's own socket (TRX64-Ultimate U24 T2); tour.h and coretour.h, the player of
-# a core's own tour (T299 P3).
+# a core's own tour (T299 P3). Released: SDK 0.6.1 to 0.6.3 carried it, 0.6.3 (release 0.3.3) in this state; the hash is fixed (T312).
 [[lock]]
 version = "4.1"
-released = false
+released = true
 headers = "c9d210490ce15e68a02b5b0b90fcd3d964ecc023e07d9b414eacfe0ab3995900"
+#
+# 4.2 (T312): SLOT_MORE (core_hooks.h), a hooks library's slot_mount loaded in steps while ctx.job_step() is true (the restore at the start, a config the menu loads).
+[[lock]]
+version = "4.2"
+released = false
+headers = "d64e20ce81f354585e17a0370428d45fc34b89bb105a3265454585411c7d9f41"

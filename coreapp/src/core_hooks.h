@@ -22,6 +22,10 @@
 extern "C" {
 #endif
 
+// T312, base 4.2: slot_mount's answer "one chunk is loaded, call me again" (only while ctx.job_step() is true). The ASCII of "MORE": no error code of a library is
+// this number by accident (a failure is 1, -1 or a negative OPE_* code), and the base takes it as a failure when it did not step the call (hookhost.cc s_mount).
+#define SLOT_MORE 0x4D4F5245
+
 typedef struct CoreHooks {
     uint32_t size;
     // ---- the hooks of the descriptor today, same meaning (desc.h) ------------------------------------------------------------------------------------------------
@@ -62,7 +66,10 @@ typedef struct CoreHooks {
     // the menu's slot rows. The meaning is MountSlots': a spec is the words the file uses for what is in the slot ("ro /usb0/x.d64"), and a path in it starts with '/'.
     //   - slot_spec writes the spec of what is in the slot to buf, terminated, and returns its length; 0 when the slot is empty; -1 when it does not fit in n - 1 bytes.
     //   - slot_mount mounts `spec`, replacing what is there (the old medium is written back and let go first): 0, or non-zero and the reason; a slot that cannot take
-    //     the medium keeps what it held.
+    //     the medium keeps what it held. Base 4.2 (T312): while ctx.job_step() is true the base steps the load (the restore at the start, a config the menu loads):
+    //     the call may load one chunk, report ctx.job_progress(pct, path) and answer SLOT_MORE; the base then calls again with the same slot and spec. When
+    //     ctx.job_cancelled() is true the call lets go of the partial load, leaves the slot empty and answers 0. With job_step() false it loads in one call. A base 4.1
+    //     never sets job_step() here and takes every non-zero answer as a failure: a library that runs there answers SLOT_MORE only when api->abi_minor >= 2.
     //   - slot_eject empties the slot after the write-back: 0, or non-zero and the reason (the medium stays).
     // While ctx.state has CTX_MEDIA_RESTORING the base mounts what a start or a media set stores: the machine is held and the base releases it later, so slot_mount
     // neither resets nor releases it.

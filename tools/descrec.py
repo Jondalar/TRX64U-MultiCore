@@ -156,6 +156,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
       ask = "Start address"        # optional: the prompt; the typed address goes to the argument bound with `ask = true`, ask_off: where its default is read
       ask_off = 0
       size_in = [16384]            # optional
+      # job = true                 # optional (T312, flag bit 3): a stepped load the menu runs as its job ("Loading <file>", the percentage, <- cancels); not with ask, repeat_op or show
       [[filetype.inner]]
       label = "Mount & Run"
       op = "drive.mount_run_file"
@@ -1001,11 +1002,14 @@ def compile_desc(doc, merged=(), app_base=False):
         first = len(t["fact"])
         for f in lst:
             fact_labels.add(f.get("label"))
-            _only(f, {"label", "op", "bind", "closes_menu", "ask", "ask_off", "size_in", "key", "show_state", "repeat_op", "show"}, what)
+            _only(f, {"label", "op", "bind", "closes_menu", "ask", "ask_off", "size_in", "key", "show_state", "repeat_op", "show", "job"}, what)
             label = _need(f, "label", str, what)
             w2 = "%s action %s" % (what, label)
             ask = text_key(f, "ask", w2)
             rep = text_key(f, "repeat_op", w2)                  # T228 R21: the action is offered once per N, N from this operation; the ask word holds its name
+            job = _opt(f, "job", bool, w2, False)               # T312: the menu runs the operation as its job (called again while it answers `more`, the progress row, <- cancels)
+            if job and (ask is not None or rep is not None or _opt(f, "show", bool, w2, False)):
+                raise DescError("%s: a job is a stepped load the menu runs with its progress row; it asks nothing (no ask), is offered once (no repeat_op) and shows no text (no show)" % w2)
             if rep is not None and (ask is not None or "ask_off" in f):
                 raise DescError("%s: repeat_op and ask do not go together" % w2)
             if rep is not None:
@@ -1035,7 +1039,7 @@ def compile_desc(doc, merged=(), app_base=False):
                 if so >= 0x10000:
                     raise DescError("%s: show_state lies beyond the first 64 KB of the strings" % w2)
                 fl |= so << 16
-            fl |= (2 if rep is not None else 0) | (4 if _opt(f, "show", bool, w2, False) else 0)       # bit 1 repeat (ask = the count's op), bit 2 shows the op's text
+            fl |= (2 if rep is not None else 0) | (4 if _opt(f, "show", bool, w2, False) else 0) | (8 if job else 0)       # bit 1 repeat (ask = the count's op), bit 2 shows the op's text, bit 3 a job (T312)
             t["fact"].append((st.add(label), st.add(_need(f, "op", str, w2)), fb, nb, fl, st.add(ask),
                               off & 0xFFFFFFFF, fz, len(sizes)))
         return first, len(lst)
@@ -3066,10 +3070,11 @@ def parse_desc(blob):
     out["fact"] = []
     for label, op, fb, nb, fl, ask, off, fz, nz in tabs["fact"]:
         off = off - 2 ** 32 if off >= 2 ** 31 else off
-        if not s(label) or not s(op) or fl & 0xFFFF & ~0xFF07 or fb + nb > len(out["bind"]) or fz + nz > len(out["size"]) or not -32768 <= off <= 32767 or (s(ask) is None and (off or fl & 2)) or (fl & 2 and off):
+        if not s(label) or not s(op) or fl & 0xFFFF & ~0xFF0F or fb + nb > len(out["bind"]) or fz + nz > len(out["size"]) or not -32768 <= off <= 32767 or (s(ask) is None and (off or fl & 2)) or (fl & 2 and off) or \
+                (fl & 8 and (fl & 6 or s(ask) is not None)):
             raise DescError("description record: a bad file type action")
         out["fact"].append({"label": s(label), "op": s(op), "bind": out["bind"][fb:fb + nb], "closes_menu": bool(fl & 1), "key": chr((fl >> 8) & 0xFF) if (fl >> 8) & 0xFF else "", "ask": None if fl & 2 else s(ask), "ask_off": off,
-                            "size_in": out["size"][fz:fz + nz], "show_state": s((fl >> 16) - 1) if fl >> 16 else None, "repeat_op": s(ask) if fl & 2 else None, "show": bool(fl & 4)})
+                            "size_in": out["size"][fz:fz + nz], "show_state": s((fl >> 16) - 1) if fl >> 16 else None, "repeat_op": s(ask) if fl & 2 else None, "show": bool(fl & 4), "job": bool(fl & 8)})
     out["ftype"] = []
     seen = set()
     for ext, inner_ext, fa, na, fi, ni in tabs["ftype"]:
@@ -3295,6 +3300,8 @@ def decoded_to_doc(rec):
                     d["repeat_op"] = a["repeat_op"]
                 if a.get("show"):
                     d["show"] = True
+                if a.get("job"):
+                    d["job"] = True                      # bit 3 of the flags (T312)
                 if a["size_in"]:
                     d["size_in"] = a["size_in"]
                 if a.get("key"):

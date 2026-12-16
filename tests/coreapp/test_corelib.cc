@@ -6,6 +6,9 @@
 //   (2) the first reset (boot_start, after the libraries are loaded): init sees api->io and the settings group filled; the hooks run in the order of the descriptor's; a hook runs on the
 //       library's account; (3) the mount slots: the spec buffer is the base's, 0 is empty, -1 is refused, a restore sets CTX_MEDIA_RESTORING, a self change is notified and stored,
 //       media_source answers, eject empties; (4) a missing library, a library without the export, the export at another major.
+//   (5) T312: a slot loaded in steps (SLOT_MORE while ctx.job_step() is true): the restore at the start with a screen (S3) shows "Loading" with the file and the percentage and
+//       takes <- (S4, D4: the slot is empty, the note says so); a config loaded as the menu's job (S3a, D6) answers `more` until the last chunk, a cancel leaves the slot empty and
+//       the settings as they were; without job_step one call, and a SLOT_MORE the base did not ask for is a failure (S5). Controls mme_step_* (tests/coreapp/run.sh).
 //
 //   test_corelib FIXTURE_DIR
 #include <string>
@@ -42,6 +45,13 @@ static std::string g_slot[2];                       // what the engine holds in 
 static bool g_pending, g_flush_fail, g_refuse_next;
 static uint32_t g_state_at_mount;
 static const char *const g_names[2] = { "D1", "Cart" };
+// T312: a load in chunks while the base steps the call (ctx.job_step())
+static int g_chunks;                                // > 0: slot_mount loads in that many chunks while job_step() is true, else in one call
+static int g_chunk;                                 // the chunks of the load under way
+static int g_step_calls;                            // calls that saw job_step() true
+static bool g_cancel_seen;                          // a call saw job_cancelled() true and let go
+static bool g_more_always;                          // answers SLOT_MORE whatever job_step() says (a library that breaks the contract)
+static uint32_t g_state_in_step;
 
 static int h_init(char *msg, int n)
 {
@@ -95,6 +105,30 @@ static int h_mount(int slot, const char *spec, char *msg, int n)
         g_refuse_next = false;
         snprintf(msg, n, "no such medium");
         return 1;
+    }
+    if (g_more_always) {
+        return SLOT_MORE;
+    }
+    if (g_api->ctx->job_step()) {
+        g_step_calls++;
+        g_state_in_step = g_api->ctx->state();
+    }
+    if (g_chunks > 0 && g_api->ctx->job_step()) {
+        if (g_api->ctx->job_cancelled()) {                 // <-: the partial load goes, the slot is empty
+            g_cancel_seen = true;
+            g_chunk = 0;
+            g_slot[slot].clear();
+            return 0;
+        }
+        if (g_chunk == 0) {
+            g_slot[slot].clear();                          // the old medium is let go first
+        }
+        g_chunk++;
+        g_api->ctx->job_progress(g_chunk * 100 / g_chunks, 0);
+        if (g_chunk < g_chunks) {
+            return SLOT_MORE;
+        }
+        g_chunk = 0;
     }
     g_slot[slot] = spec;
     return 0;
@@ -218,6 +252,25 @@ struct Ui : BootUi {
     void clear() { }
     void tick() { if (++n > 50) { printf("FAIL boot_start was still waiting after %d passes\n", n); exit(1); } }
 };
+
+// T312: the boot screen of a stepped restore: what it showed, how often it rendered, and a <- from the given render on
+struct StepUi : BootUi {
+    std::vector<std::string> shown;
+    int ticks = 0, clears = 0, key_reads = 0, cancel_at = -1;
+    void message(const char *title, const char *text, bool) { shown.push_back(std::string(title) + "|" + text); }
+    void clear() { clears++; }
+    void tick() { if (++ticks > 50) { printf("FAIL the restore was still loading after %d renders\n", ticks); exit(1); } }
+    void keys(bool *leave, bool *cancel) { key_reads++; *leave = false; *cancel = cancel_at >= 0 && ticks >= cancel_at; }
+};
+
+static int count_of(const std::string &what)
+{
+    int n = 0;
+    for (size_t i = 0; i < g_log.size(); i++) {
+        n += g_log[i] == what;
+    }
+    return n;
+}
 
 static std::string joined()
 {
@@ -549,6 +602,146 @@ int main(int argc, char **argv)
         CoreDesc plain;
         memset(&plain, 0, sizeof(plain));
         CHECK(hooks_bind(&plain) == 0 && plain.init == 0 && plain.mount_slots == 0);
+    }
+    // ---- (5) T312: a slot loaded in steps
+    {   // S3: the restore at the start with a screen steps the library's slot_mount; the boot screen says "Loading", the file, the percentage, and <- cancels
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        CHECK(r.d.mount_slots->steps);                                       // a library's slots may step; an engine compiled into the app does not (desc.h)
+        g_slot[1].clear();
+        StepUi ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 3);        // three chunks, the same slot and spec each time
+        CHECK_EQ(g_step_calls, 3);
+        CHECK((g_state_in_step & CTX_MEDIA_RESTORING) != 0);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big.gba");
+        CHECK_EQ((int)ui.shown.size(), 2);                                   // between two calls: after the first and the second chunk
+        if (ui.shown.size() == 2) {
+            CHECK_STR(ui.shown[0].c_str(), "Loading|big.gba: 33%\n\n<- cancels");
+            CHECK_STR(ui.shown[1].c_str(), "Loading|big.gba: 66%\n\n<- cancels");
+        }
+        CHECK_EQ(ui.ticks, 2);                                               // the board renders between two calls
+        CHECK_EQ(ui.key_reads, 2);
+        CHECK_EQ(ui.clears, 1);
+        CHECK(!r.c.job_step && !r.c.job_cancel && r.c.job_pct == 0 && !r.c.job_path[0]);    // nothing of the restore is left for the menu's next job
+        CHECK(!r.c.notice_pending);
+        CHECK(r.c.started && !r.c.media_restoring);
+        hooks_detach();
+    }
+    {   // S4, D4: <- after the first chunk: the next call carries the cancel, the library lets go, the slot stays empty, the note says so, the stored key stays
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1].clear();
+        StepUi ui;
+        ui.cancel_at = 1;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        CHECK(g_cancel_seen);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big.gba"), 2);        // the chunk, then the call that lets go
+        CHECK(g_slot[1].empty());
+        CHECK_EQ((int)ui.shown.size(), 1);
+        CHECK_EQ(ui.clears, 1);
+        CHECK(r.c.notice_pending && strstr(r.c.notice, "Cart: not mounted (cancelled)") != 0);
+        char val[Settings::MOUNT_VAL_LEN];
+        CHECK(r.st->mount_get("Mount Cart", val, sizeof(val)) && !strcmp(val, "/usb0/games/big.gba"));     // the next start tries again, as for a medium that is missing
+        CHECK(!r.c.job_step && !r.c.job_cancel);
+        hooks_detach();
+    }
+    {   // S5: no screen (a restore without a ui): one call without job_step, as before; a SLOT_MORE the base did not ask for is a failure
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\nMount Cart=/usb0/games/big.gba\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[1].clear();
+        g_log.clear();
+        mounts_restore(&r.c, 0);
+        CHECK_STR(joined().c_str(), "slot_mount Cart /usb0/games/big.gba");
+        CHECK_EQ(g_step_calls, 0);
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big.gba");
+        char msg[200];
+        g_more_always = true;
+        CHECK_EQ(r.d.mount_slots->mount(&r.c, 1, "/usb0/x.gba", msg, sizeof(msg)), 1);
+        r.c.job_step = true;
+        CHECK_EQ(r.d.mount_slots->mount(&r.c, 1, "/usb0/x.gba", msg, sizeof(msg)), SLOT_MORE);
+        r.c.job_step = false;
+        g_more_always = false;
+        hooks_detach();
+    }
+    {   // S3a, D6: config.load as the menu's job (c->job_step around each call, as MenuCtl::tick sets it): `more` until the last chunk, then the settings and the reset
+        make_table();
+        g_chunks = 3;
+        g_chunk = g_step_calls = 0;
+        g_cancel_seen = false;
+        Run r("[Model Core Settings]\nPersist medium mounts=Yes\n");
+        CHECK_EQ(r.attach(), 0);
+        g_slot[0].clear();
+        g_slot[1].clear();
+        Ui ui;
+        CHECK_EQ(boot_start(&r.c, &ui), BOOT_RUNNING);
+        r.fs.put_text("/sd/cores/configs/Big.cfg", "[Model Core Settings]\nMount Cart=/usb0/games/big2.gba\n");
+        r.fs.put_text("/sd/cores/configs/Two.cfg", "[Model Core Settings]\nMount D1=/usb0/d.d64\nMount Cart=/usb0/c.gba\n");
+        char msg[300];
+        bool more = false;
+        g_log.clear();
+        r.c.job_step = true;
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
+        CHECK(more);
+        CHECK_EQ(r.c.job_pct, 33);
+        CHECK_STR(r.c.job_path, "/usb0/games/big2.gba");                     // the menu's row says "Loading big2.gba" until the library names its own path
+        CHECK(r.c.media_restoring && !r.c.mounts_ready);                     // held from the first call to the last
+        CHECK_STR(r.c.config, "");
+        r.c.job_step = false;
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg)), 1);             // a call the menu does not step, while the load waits: refused
+        CHECK(strstr(msg, "is being loaded") != 0);
+        r.c.job_step = true;
+        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 1);      // another config while it waits: refused too
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
+        CHECK(more);
+        CHECK_EQ(r.c.job_pct, 66);
+        CHECK_EQ(config_load(&r.c, "Big", msg, sizeof(msg), &more), 0);
+        CHECK(!more);
+        r.c.job_step = false;
+        CHECK(strstr(msg, "Config \"Big\" loaded: 1 medium, core reset") != 0);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/games/big2.gba"), 3);
+        CHECK_EQ(count_of("init"), 1);                                       // one reset, after the last chunk
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        // D4: <- while D1 loads: D1 stays empty, Cart is not touched, the config is not taken over and nothing is reset
+        g_log.clear();
+        r.c.job_step = true;
+        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 0);
+        CHECK(more);
+        r.c.job_cancel = true;                                               // MenuCtl: MI_BUSY_CANCEL, then the next tick calls again
+        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg), &more), 0);
+        r.c.job_step = false;
+        CHECK(!more);
+        CHECK(g_cancel_seen);
+        CHECK(!r.c.job_cancel);
+        CHECK(strstr(msg, "Config \"Two\": cancelled") != 0 && strstr(msg, "D1 is empty") != 0);
+        CHECK(g_slot[0].empty());
+        CHECK_STR(g_slot[1].c_str(), "/usb0/games/big2.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK_EQ(count_of("init"), 0);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/c.gba"), 0);
+        CHECK(!r.c.media_restoring && r.c.mounts_ready);
+        // S5: the same load not stepped (REST, a key): one call per slot, as before
+        g_log.clear();
+        g_step_calls = 0;
+        CHECK_EQ(config_load(&r.c, "Two", msg, sizeof(msg)), 0);
+        CHECK_EQ(g_step_calls, 0);
+        CHECK_EQ(count_of("slot_mount D1 /usb0/d.d64"), 1);
+        CHECK_EQ(count_of("slot_mount Cart /usb0/c.gba"), 1);
+        CHECK_STR(r.c.config, "Two");
+        hooks_detach();
+        g_chunks = 0;
     }
     if (!g_fails) {
         printf("test_corelib: %d checks\n", g_checks);

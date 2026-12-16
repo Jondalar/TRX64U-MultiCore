@@ -265,6 +265,12 @@ bool boot_leave_key(int key)
     return key == KEY_BREAK || key == KEY_ESCAPE;
 }
 
+bool boot_cancel_key(int key)
+{
+    const int left_arrow = 0x60;                  // the C64 matrix's left arrow (the menu aliases it to ESC, its job's cancel)
+    return key == KEY_ESCAPE || key == left_arrow;
+}
+
 BootResult boot_start(CoreCtx *c, BootUi *ui)
 {
     const CoreDesc *d = c->desc;

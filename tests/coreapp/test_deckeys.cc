@@ -123,6 +123,11 @@ int main(int argc, char **argv)
     CHECK_EQ(d->ntasks, 3);
     CHECK(d->tasks[0].job && d->tasks[1].job && !d->tasks[2].job);
     CHECK(d->tasks[1].ask != 0);
+    // ---- T312: the job flag of a file action (bit 3)
+    CHECK_EQ(d->nftypes, 1);
+    CHECK_EQ(d->ftypes[0].nactions, 2);
+    CHECK(d->ftypes[0].actions[0].job && d->ftypes[0].actions[0].closes_menu && !d->ftypes[0].actions[0].show && !d->ftypes[0].actions[0].ask);
+    CHECK(!d->ftypes[0].actions[1].job);
 
     // ---- damage: every truncation, a duplicate name, and rows that break a rule of the reader
     const uint32_t win = section(good, 19);
@@ -244,6 +249,25 @@ int main(int argc, char **argv)
         b = good;
         wr(b, tk + 16, rd(b, tk + 16) | 8);                                 // an unknown flag
         CHECK_EQ(parse(b, x, why), -1);
+        delete x;
+    }
+    // T312: a file action that is a job neither shows a text nor repeats; a flag above bit 3 is unknown
+    {
+        Bytes b = good;
+        const uint32_t fa = rd(b, 24 + 8 * 15);                              // the file action table (K = 15): label op first_bind nbind flags ...
+        CHECK(fa != 0);
+        CHECK_EQ(rd(b, fa + 16) & 0xFFu, 9u);                                // closes_menu, job
+        DescRecord *x = new DescRecord;
+        CHECK_EQ(parse(b, x, why), 0);
+        wr(b, fa + 16, rd(b, fa + 16) | 4);                                 // show with job
+        CHECK_EQ(parse(b, x, why), -1);
+        b = good;
+        wr(b, fa + 16, rd(b, fa + 16) | 16);                                // an unknown flag
+        CHECK_EQ(parse(b, x, why), -1);
+        b = good;
+        wr(b, fa + 36 + 16, rd(b, fa + 36 + 16) | 8);                       // the plain action made a job: a job like the first
+        CHECK_EQ(parse(b, x, why), 0);
+        CHECK(x->ftypes[0].actions[1].job);
         delete x;
     }
     DONE("test_deckeys");

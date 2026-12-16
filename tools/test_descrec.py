@@ -1248,6 +1248,31 @@ size = 0x14
             with self.assertRaises(D.DescError, msg=what):
                 D.parse_desc(bytes(x))
 
+    def test_a_job_file_action(self):
+        # T312 S1: `job = true` on a [[filetype.action]] is bit 3 of the action's flags; a job asks nothing, is offered once and shows no text; [[media]] has no job key (S2)
+        head = '[[filetype]]\next = ".gba"\n  [[filetype.action]]\n  label = "Play"\n  op = "gba.load"\n  bind = [ { arg = "path", file = true } ]\n  closes_menu = true\n'
+        b = D.compile_text(head + '  job = true\n  [[filetype.action]]\n  label = "Info"\n  op = "gba.info"\n  bind = [ { arg = "path", file = true } ]\n'
+                           '[[media]]\nname = "Cartridge"\nstate = "gba.loaded"\nmount = "Play"\nexts = ".gba"\n')
+        r = D.parse_desc(b)
+        self.assertEqual([a["job"] for a in r["ftype"][0]["actions"]], [True, False])
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        import struct
+        f0 = struct.unpack_from("<I", b, 24 + 8 * D.ORDER.index("fact"))[0]
+        self.assertEqual(struct.unpack_from("<I", b, f0 + 16)[0] & 0xFF, 1 | 8)       # closes_menu, job
+        self.assertEqual(struct.unpack_from("<I", b, f0 + 36 + 16)[0] & 0xFF, 0)      # the plain action: no flag
+        for text in (head + '  job = true\n  ask = "Start address"\n', head + '  job = true\n  repeat_op = "gba.count"\n', head + '  job = true\n  show = true\n'):
+            with self.assertRaisesRegex(D.DescError, "a job is a stepped load", msg=text):
+                D.compile_text(text)
+        with self.assertRaises(D.DescError):
+            D.compile_text(head + '  job = "yes"\n')
+        with self.assertRaisesRegex(D.DescError, "job"):
+            D.compile_text(head + '[[media]]\nname = "Cartridge"\nstate = "gba.loaded"\nmount = "Play"\njob = true\n')
+        for what, add in (("a job that shows a text", 4), ("a job that repeats", 2), ("an unknown flag", 16)):
+            x = bytearray(b)
+            struct.pack_into("<I", x, f0 + 16, struct.unpack_from("<I", x, f0 + 16)[0] | add)
+            with self.assertRaises(D.DescError, msg=what):
+                D.parse_desc(bytes(x))
+
     def test_the_key_rows_are_checked_against_what_the_application_exports(self):
         ops = "op\ttw.step\tvalue:int:-100:100:0:\nop\ttw.cancel\nop\tmon.key\tkey:int:0:8191:0:\nstate\tmon.stop\n"
         o, st = D.load_ops(ops)
