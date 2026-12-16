@@ -1,6 +1,6 @@
 # T298 — A hooks core that needs a program starts once its program slot holds one
 
-**Status:** IN PROGRESS (2026-12-11, Alex): built, unit-proven and merged into integration (#323); the SDK package and a real hooks core on the board are still to come.
+**Status:** IN PROGRESS (2026-12-11, Alex): built, unit-proven and merged into integration (#323); in the SDK package since sdk-0.6.3 (source 4bcf94c0, 2026-12-15, contains the merge cc3474748); a real hooks core on the board is still to come (the GameBoy session's, 2026-12-16).
 **Repo:** TRX64U-MultiCore — the core-app base (`coreapp/src`), shipped to external cores in the SDK package.
 **Number:** T298 (registry: `TODO.md`).
 **Origin:** audit finding A37 of the GameBoy session (repository Jondalar/TRX64U-MC-GameBoy, `docs/coreexample-audit.md`, A34-A40),
