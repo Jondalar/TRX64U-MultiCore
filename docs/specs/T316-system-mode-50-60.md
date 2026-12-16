@@ -249,3 +249,8 @@ Parts:
 - **CI, no change:** `ci/sims.lane` maps `amiga_hdmi_timing` to `large:amiga`, so a change to the A1200's table alone fires no amiga lane; kept as
   is, the same as `amiga_fbsel` and `amiga_fbstall`.
 - **Open:** Q1 (Frame follow On with NTSC) is Alex's; nothing is built for it.
+
+### amiga, amiga1200 (n034-amiga)
+
+The merged tree `n034-amiga` (IDE reset branch + fetch margin branch + `origin/integration`, no conflict) was benched once: the fetch-margin numbers are unchanged to the line. `cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 1` (row 5 Fit): `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue max 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`, `PASS tb_fbload`. `... 5 0` (row 5 Integer, D9's trade-off): `HDMI underruns 0 | A/V late 4 of 327`, writer line avg 3105 max 8274, queue max 2 of 3, `AVLINES whole 656 of 658 requested, paused by an HDMI line 366`, `PASS tb_fbload`. The IDE RESET benches of T317 P1 on the same tree (`run_l2check.sh a1200` and `a500`, both PASS) show the two changes do not interfere. `a06e2233b` (SDK table opt-in) is not applied; `sysmode_picture` stays in the libs.
+- **Pending:** pipeline bitstream (LUT and WNS of both Amiga cores); board S5 (a screen taking 1280x1024@50, row 5 of `hdmi_modes_amiga.vh`).
