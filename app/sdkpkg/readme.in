@@ -295,6 +295,7 @@ The description record (TOML A, `tools/descrec.py`) is new: an application built
   of its gateware's HDMI table; the rows the screen's EDID names are tagged `EDID`. `picture_set_system` moves the HDMI only to a row the list offers (P2).
 - **Picture per standard (T316, video).** `[video]` takes `w60`, `h60` (at most `h`) and `aspect_x60` / `aspect_y60` (section 2, words 23 to 25) for the NTSC
   form of the picture window and its pixel shape; the Home panel's video line is the view the core set.
+  The table `[fbwin60]` (the keys of `[fbwin]`, only beside it; section 12 of 184 bytes) is the 60 Hz family's picture-window spec.
 - **Host hand-over (T287).** The start file and the hand-over carry the host's F8 "Joystick in menus" (`joymenu`); the menu follows it (default Off).
 - **Unknown core (T318).** `wizpanel` has the picture state `WIZP_PIC_UNKNOWN` (a yellow "?").
 
