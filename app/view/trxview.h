@@ -218,6 +218,17 @@ int trx_setting_row_h(void);                  // the height without the 1 px gap
 // A label at the left, a value at the right (the MACHINE panel of the C64 screen). Returns the y of the next one.
 int trx_kv_row(lv_obj_t *par, int x, int y, int w, const char *label, const char *value, TrxTone tone);
 
+// A list row of text cells at fixed columns (the host's Cores and ROMs page: a proportional font does not line up with spaces). Cell k is a
+// one-line label at x + col_x[k], as wide as its text at most up to the row's right edge; the cells are children of `par`, no frame.
+#define TRX_CELLS_MAX 4
+struct TrxCells {
+    lv_obj_t *cell[TRX_CELLS_MAX];
+    int n;
+};
+void trx_cells_build(TrxCells *c, lv_obj_t *par, int x, int y, int w, const int *col_x, int n, const lv_font_t *font, uint32_t color);
+void trx_cells_set(TrxCells *c, int k, const char *text);       // in place; the label keeps its width to the text's (T101)
+void trx_cells_color(TrxCells *c, int k, uint32_t color);
+
 // ui_button.xml: secondary (outlined), primary (violet), warn (amber outline); `disabled` is the greyed one. Focusable like a row.
 enum TrxBtnStyle { TB_SECONDARY = 0, TB_PRIMARY, TB_WARN };
 int trx_btn_w(const char *label, char key = 0);

@@ -1911,8 +1911,8 @@ enum { CMM_OFF = HCM_OFF, CMM_LIST = HCM_LIST, CMM_ASK1 = HCM_ASK1, CMM_ASK2 = H
 #define CM_ROWS_MAX 24
 #define CM_ROWS (cm_rows_n)                    // layout_counts(): what the canvas height holds (22 on 960x540)
 static int cm_rows_n = 1;                      // set by layout_counts() before any view is built
-static lv_obj_t *cm_root, *cm_head, *cm_row[CM_ROWS_MAX], *cm_note, *cm_pos;
-static lv_obj_t *cm_cell[CM_ROWS_MAX][3];       // the cells 1-3 of a tabbed line (host_core_cm.h); cell 0 is cm_row
+static lv_obj_t *cm_root, *cm_head, *cm_note, *cm_pos;
+static TrxCells cm_cells[CM_ROWS_MAX];          // a line's cells (host_core_cm.h): cell 0 the name, 1-3 at their columns (trx_cells_build)
 // where cell k starts, in the room of the page; 480p: the ROMs and saves columns get the room of their longest text ("ROMs 12/14", "saves 123") in pixels,
 // the percentages of the larger modes put "ROMs 0/1" against "saves" there (T299 UX re-review)
 #define CM_COL_X(k) (COMPACT ? 36 * CW / 100 + ((k) == 1 ? 0 : (k) == 2 ? 88 : 162) : ((k) == 1 ? 38 : (k) == 2 ? 52 : 66) * CW / 100)
@@ -2035,10 +2035,8 @@ static void build_cm(lv_obj_t *p)
     for (int i0 = 0; i0 < CM_ROWS; i0 += 4) {
         BSTEP {
             for (int i = i0; i < CM_ROWS && i < i0 + 4; i++) {
-                cm_row[i] = fit1(txt(cm_root, CX0, (COMPACT ? 60 : 70) + i * 20, "", F_SMALL, C_INK, CW), CW);
-                for (int k = 0; k < 3; k++) {
-                    cm_cell[i][k] = fit1(txt(cm_root, CX0 + CM_COL_X(k + 1), (COMPACT ? 60 : 70) + i * 20, "", F_SMALL, C_INK, CW - CM_COL_X(k + 1)), CW - CM_COL_X(k + 1));
-                }
+                const int cols[4] = { 0, CM_COL_X(1), CM_COL_X(2), CM_COL_X(3) };
+                trx_cells_build(&cm_cells[i], cm_root, CX0, (COMPACT ? 60 : 70) + i * 20, CW, cols, 4, F_SMALL, C_INK);
             }
         }
     }
@@ -2065,13 +2063,13 @@ static void cm_update(void)
         const char *l = hc_cm_line(nv.cm_top + i, &t);
         char cell[HC_CM_LINE];
         const bool tabbed = strchr(l, '\t') != 0;
-        set_txt(cm_row[i], tabbed ? hc_cm_cell(l, 0, cell, sizeof(cell)) : l);
-        set_col(cm_row[i], nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
+        trx_cells_set(&cm_cells[i], 0, tabbed ? hc_cm_cell(l, 0, cell, sizeof(cell)) : l);
+        trx_cells_color(&cm_cells[i], 0, nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
         for (int k = 0; k < 3; k++) {                   // the other cells, each at its own column (a proportional font does not line up with spaces)
             char c2[HC_CM_LINE];
             const char *c = tabbed ? hc_cm_cell(l, k + 1, c2, sizeof(c2)) : 0;
-            set_txt(cm_cell[i][k], c ? c : "");
-            set_col(cm_cell[i][k], nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
+            trx_cells_set(&cm_cells[i], k + 1, c ? c : "");
+            trx_cells_color(&cm_cells[i], k + 1, nv.cm_top + i < hc_cm_lines() ? tone_col(t) : C_INK);
         }
     }
     char pos[24];
@@ -3429,9 +3427,9 @@ static int co_rows(TRect *r, const char **name, int max, int *sel)
     } else if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
         for (int i = 0; i < CM_ROWS && n < max; i++) {
             TRect t;
-            if (co_rect(cm_row[i], &t) && lv_label_get_text(cm_row[i])[0]) {
+            if (co_rect(cm_cells[i].cell[0], &t) && lv_label_get_text(cm_cells[i].cell[0])[0]) {
                 r[n] = { t.x, t.y, CW, t.h };
-                name[n] = lv_label_get_text(cm_row[i]);
+                name[n] = lv_label_get_text(cm_cells[i].cell[0]);
                 if (n < 24) {
                     co_cmi[n] = i;
                 }
@@ -3538,7 +3536,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         }
         for (int i = 0; i < n; i++) {
             if (!strcmp(name, "$cells")) {                     // the first line that has cells (a core's), not the section heading above it
-                if (i < 24 && co_cmi[i] >= 0 && lv_label_get_text(cm_cell[co_cmi[i]][0])[0]) {
+                if (i < 24 && co_cmi[i] >= 0 && lv_label_get_text(cm_cells[co_cmi[i]].cell[1])[0]) {
                     *out = rows[i];
                     return true;
                 }
@@ -3546,7 +3544,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
             }
             bool miss = strstr(names[i], "missing") != 0;
             for (int k = 0; !miss && i < 24 && co_cmi[i] >= 0 && k < 3; k++) {
-                miss = strstr(lv_label_get_text(cm_cell[co_cmi[i]][k]), "missing") != 0;    // the line's last cell names what it misses
+                miss = strstr(lv_label_get_text(cm_cells[co_cmi[i]].cell[k + 1]), "missing") != 0;    // the line's last cell names what it misses
             }
             if (!strcmp(name, "$missing") ? miss : co_name_is(names[i], name)) {
                 *out = rows[i];
@@ -3559,7 +3557,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         if (!strcmp(name, "missing")) {                        // S24: on Cores and ROMs, the cell of the first line that names what it misses (the ROM tour's $romcore)
             for (int i = 0; i < n && i < 24; i++) {
                 for (int k = 0; co_cmi[i] >= 0 && k < 3; k++) {
-                    lv_obj_t *c = cm_cell[co_cmi[i]][k];
+                    lv_obj_t *c = cm_cells[co_cmi[i]].cell[k + 1];
                     if (strstr(lv_label_get_text(c), "missing") && co_rect(c, out)) {
                         lv_point_t ts;                         // the cell runs to the page's edge: the mark frames its words
                         lv_text_get_size(&ts, lv_label_get_text(c), lv_obj_get_style_text_font(c, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -3917,8 +3915,7 @@ static void areas_forget(void)
     memset(s_val, 0, sizeof(s_val));
     s_help = s_note = 0;
     cm_head = cm_note = cm_pos = 0;
-    memset(cm_row, 0, sizeof(cm_row));
-    memset(cm_cell, 0, sizeof(cm_cell));
+    memset(cm_cells, 0, sizeof(cm_cells));
     pm_info = pm_note = 0;
     memset(pm_name, 0, sizeof(pm_name));
     memset(pm_hz, 0, sizeof(pm_hz));

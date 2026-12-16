@@ -1310,6 +1310,56 @@ int trx_kv_row(lv_obj_t *par, int x, int y, int w, const char *label, const char
     return y + 24;
 }
 
+void trx_cells_build(TrxCells *c, lv_obj_t *par, int x, int y, int w, const int *col_x, int n, const lv_font_t *font, uint32_t color)
+{
+    c->n = n < TRX_CELLS_MAX ? n : TRX_CELLS_MAX;
+    for (int k = 0; k < TRX_CELLS_MAX; k++) {
+        c->cell[k] = 0;
+    }
+    for (int k = 0; k < c->n; k++) {
+        const int cw = w - col_x[k];
+        lv_obj_t *l = trx_txt(par, x + col_x[k], y, "", font, color, cw);
+        lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+        lv_obj_set_width(l, cw);
+        lv_obj_set_user_data(l, (void *)(intptr_t)cw);
+        c->cell[k] = l;
+    }
+}
+
+void trx_cells_set(TrxCells *c, int k, const char *text)
+{
+    lv_obj_t *l = k >= 0 && k < c->n ? c->cell[k] : 0;
+    if (!l || !strcmp(lv_label_get_text(l), text)) {
+        return;
+    }
+    const int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
+    if (maxw > 0) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, text, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
+        if (w < 1) {
+            w = 1;
+        }
+        if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
+            lv_obj_set_width(l, w);
+        }
+    }
+    lv_label_set_text(l, text);
+}
+
+void trx_cells_color(TrxCells *c, int k, uint32_t color)
+{
+    lv_obj_t *l = k >= 0 && k < c->n ? c->cell[k] : 0;
+    if (!l) {
+        return;
+    }
+    lv_color_t n = lv_color_hex(color);
+    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
+    if (o.red != n.red || o.green != n.green || o.blue != n.blue) {
+        lv_obj_set_style_text_color(l, n, 0);
+    }
+}
+
 int trx_btn_h(void) { return 28; }
 
 int trx_btn_w(const char *label, char key)
