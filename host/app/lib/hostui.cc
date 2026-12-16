@@ -1076,22 +1076,26 @@ static const TrxRoute &host_route(void)
     return route;
 }
 
+// The header chips as they were last read: hc_chips runs only when the screen is built and when update_chips sees their signature change; a frame drawn
+// for another reason (update_nav) shows the chips it has.
+static HcChip s_chips[TRX_HOST_CHIPS_MAX];
+static int s_nchips;
+static void chips_read(void) { s_nchips = hc_chips(s_chips, TRX_HOST_CHIPS_MAX); }
+
 static lv_obj_t *host_frame(void)
 {
     static TrxHostLook look;
     static TrxShellInfo info;
-    static HcChip ch[TRX_HOST_CHIPS_MAX];
     memset(&info, 0, sizeof(info));
     info.product = "TRX64";
     info.section = "host";
     info.host = &look;
     look.nav_w = COMPACT ? nav_w_compact() : 170;
-    int n = hc_chips(ch, TRX_HOST_CHIPS_MAX);
-    for (int i = 0; i < n; i++) {
-        look.chips[i].label = ch[i].text;
-        look.chips[i].ok = ch[i].ok;
+    for (int i = 0; i < s_nchips; i++) {
+        look.chips[i].label = s_chips[i].text;
+        look.chips[i].ok = s_chips[i].ok;
     }
-    look.nchips = (uint8_t)n;
+    look.nchips = (uint8_t)s_nchips;
     return trx_shell(scr, info, host_route(), (int)nv.view, 0);
 }
 
@@ -1104,6 +1108,7 @@ static void update_chips(void)
         return;
     }
     strcpy(chips_sig, sig);
+    chips_read();
     host_frame();
 }
 
@@ -2240,6 +2245,7 @@ static void build_ui(void)
         hc_chips_sig(sig, sizeof(sig));
         strcpy(chips_sig, sig);
     }
+    chips_read();
     host_frame();
     chips_box = trx_host_chips_box();
     foot_label = trx_host_foot_label();
