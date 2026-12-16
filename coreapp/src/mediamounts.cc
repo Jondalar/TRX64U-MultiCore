@@ -912,7 +912,14 @@ static int config_begin(CoreCtx *c, const char *name, char *msg, int msglen, boo
     s_cl.notes[0] = 0;
     c->mounts_ready = false;                                  // nothing is stored while the slots change: the config's file is what it is (D12)
     c->media_restoring = true;                                // the machine is reset once, at the end: a mount does not reset it
-    return config_slots(c, 0, msg, msglen, more);
+    if (!more) {
+        return config_slots(c, 0, msg, msglen, 0);            // config.load: one call (it cleared c->job_step)
+    }
+    const bool step_was = c->job_step;
+    c->job_step = true;                                       // config.load_job: the slots step, whoever calls; the write-back above did not (third review 5)
+    const int rc = config_slots(c, 0, msg, msglen, more);
+    c->job_step = step_was;
+    return rc;
 }
 
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen)
@@ -945,10 +952,22 @@ int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msgl
     }
     s_cl.dropped[0] = 0;
     const bool step_was = c->job_step;
-    c->job_step = true;                                       // the slots step here, whoever calls
+    c->job_step = next;                                       // a next call steps its slot, whoever calls; a first call steps only its slots (config_begin raises the flag
+                                                              // around them), not the write-back before them (third review 5)
     const int rc = next ? config_resume(c, msg, msglen, more, cancelled) : config_begin(c, name, msg, msglen, more);
     c->job_step = step_was;
     return rc;
+}
+
+// T312 (third review 3): the token of the menu's config job. A counter mixed with the clock, so a caller that is not the menu does not hit it by chance; never 0.
+static volatile int32_t s_job_token;
+int32_t config_job_token(CoreCtx *c)
+{
+    static uint32_t n;
+    uint32_t t = (++n * 0x9E3779B1u) ^ ((c && c->io ? c->io->now_ms() : 0) * 0x85EBCA6Bu);
+    t &= 0x7FFFFFFFu;
+    s_job_token = (int32_t)(t ? t : 1);
+    return s_job_token;
 }
 
 // The start (T198 D7, P4): the host named a config in the hand-over page. The settings are read from its file instead of the .cfg, so the first frame already runs with its settings
@@ -984,11 +1003,12 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return config_load(c
 // here, not from CoreCtx::job_cancel). Second review 1: the operation is registered as any other (GET /v1/ops lists it), so it refuses every call that is not the menu's:
 // the menu must be on the screen (CoreCtx::menu_open, the run loop's: MenuCtl::tick runs only then) and a call the menu made must be under way (CoreCtx::menu_op, raised by
 // MenuOpScope on the menu's task around its call). POST /v1/ops (the REST task), the remote UI's op intent (rest_op_exec on the UI task, outside MenuOpScope) and a
-// library outside an operation the menu called find one of them down. Left open: a call queued on the executor ahead of the menu's own runs while menu_op is up, and so
-// does a library's operation the menu called.
+// library outside an operation the menu called find one of them down. menu_op does not tell the menu's own call: a call queued on the executor just ahead of it or just
+// behind it (the executor runs at the UI's priority and takes the next request before ~MenuOpScope) runs with it up, and so does a library's operation the menu called.
+// So the call must also carry the token config_job_token gave the menu's job (third review 3); a caller without the argument is refused by the registry (OPE_ARG).
 static int op_load_job(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
-    if (!c->menu_open || !c->menu_op) {
+    if (!c->menu_open || !c->menu_op || !s_job_token || a.i(2) != s_job_token) {
         snprintf(o.msg, o.msglen, "%s is the menu's job; use config.load", CONFIG_JOB_OP);
         return OPE_FAILED;
     }
@@ -1019,14 +1039,14 @@ static const char *state_active(CoreCtx *c) { return c->config[0] ? c->config : 
 
 static const ArgSpec apply_args[] = { ARG_INT("value", 0, 1) };
 static const ArgSpec name_args[] = { ARG_STRING("name", CONFIG_NAME_MAX) };
-static const ArgSpec job_args[] = { ARG_STRING("name", CONFIG_NAME_MAX), ARG_BOOL("next") };
+static const ArgSpec job_args[] = { ARG_STRING("name", CONFIG_NAME_MAX), ARG_BOOL("next"), ARG_INT("token", 0, 0x7FFFFFFF) };
 
 void mounts_register(OpRegistry &r)
 {
     r.add_op(PERSIST_OP, apply_args, 1, op_persist_apply);
     r.add_op("config.save", name_args, 1, op_save);
     r.add_op("config.load", name_args, 1, op_load);
-    r.add_op(CONFIG_JOB_OP, job_args, 2, op_load_job);
+    r.add_op(CONFIG_JOB_OP, job_args, 3, op_load_job);
     r.add_state("config.count", state_count);
     r.add_state("config.active", state_active);
 }

@@ -4,12 +4,14 @@
 // S2 the media slot whose `mount` names Play: "Mount from Library..." and RETURN on the file run the same job.
 // S4 <- between two chunks: the next call carries CoreCtx::job_cancel, the job ends with "Cancelled: Play" and the menu stays open; <- before the first chunk calls nothing.
 // S5 the action without `job` on the same file runs at once, in one call, as before.
-//    A full executor queue (second review 3): the job's call did not run, the next pass makes it again, the load completes.
+//    A full executor queue (second review 3): the job's call did not run, the next pass makes it again, the load completes. A handler's own OPE_BUSY (third review 2)
+//    ends the job red with its reason and is not called again.
 // S3a (D6) "Load config..." on a core whose slot loads in steps runs as the menu's job (config.load_job): the same row and status, the config's message and the close at the
 //    end; <- ends it as "Cancelled: Load config" (review 8; the reason in brackets when there is one, second review 6: "(the menu closed)", "(no progress)"), also when the
 //    slot takes the cancel a call late (review 5); a core that needs a program and has none after the load keeps the menu open (review 5); a menu closed during the load
 //    (review 2b), a full executor queue (review 2a) and a config.load from another door while the job runs (review 2c) leave nothing stuck; config.load_job from another
-//    door is refused, with the menu closed and with the person's job waiting, and that job goes on (second review 1).
+//    door is refused, with the menu closed and with the person's job waiting, and that job goes on (second review 1); so is a call that runs while the menu's call has
+//    CoreCtx::menu_op up (queued right behind it) without the job's token (third review 3).
 // desc_check (review 7): `job` on the action, not with show, never on an inner action.
 #include <string>
 #include "check.h"
@@ -57,6 +59,8 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
     return OPE_OK;
 }
 static int op_plain(CoreCtx *, const OpArgs &a, OpOut &) { g_plain++; g_file = a.s(0); return OPE_OK; }
+static int g_busy_calls;
+static int op_busy(CoreCtx *, const OpArgs &, OpOut &o) { g_busy_calls++; snprintf(o.msg, o.msglen, "the drive is busy"); return OPE_BUSY; }   // a handler's own OPE_BUSY
 static std::atomic<int> g_gate;                                      // an operation that holds the executor until the test lets it go (a full queue)
 static int op_gate(CoreCtx *, const OpArgs &, OpOut &) { while (!g_gate.load()) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return OPE_OK; }
 static const char *slot_state(CoreCtx *) { return g_loaded.empty() ? 0 : g_loaded.c_str(); }
@@ -70,6 +74,7 @@ static void contribute(OpRegistry &r)
     testcore::contribute(r);
     r.add_op("lj.load", path_arg, 1, op_load);
     r.add_op("lj.plain", path_arg, 1, op_plain);
+    r.add_op("lj.busy", path_arg, 1, op_busy);
     r.add_op("lj.gate", 0, 0, op_gate);
     r.add_state("lj.slot", slot_state);
 }
@@ -428,8 +433,8 @@ static void config_job_tests()
         CRig r;
         r.c.menu_open = false;
         OpResult rr;
-        OpIn in[2] = { in_str("name", "Big"), in_int("next", 0) };
-        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        OpIn in[3] = { in_str("name", "Big"), in_int("next", 0), in_int("token", 0) };   // no token the base gave (third review 3: it never gives 0)
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
         CHECK_STR(rr.msg, "config.load_job is the menu's job; use config.load");
         CHECK(!rr.more);
         CHECK_EQ(g_cmounts, 0);
@@ -450,15 +455,44 @@ static void config_job_tests()
         r.m->tick();
         CHECK_EQ(g_cmounts, 1);
         OpResult rr;
-        OpIn in[2] = { in_str("name", "Big"), in_int("next", 0) };
-        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        OpIn in[3] = { in_str("name", "Big"), in_int("next", 0), in_int("token", 0) };
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
         CHECK(strstr(rr.msg, "the menu's job") != 0);
         in[1] = in_int("next", 1);                                   // nor can another door take the job's next chunk
-        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_FAILED);
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
         CHECK_EQ(g_cmounts, 1);
         CHECK(!g_ccancel_seen);
         CHECK(r.c.media_restoring && !r.c.mounts_ready);             // the person's load still waits
         r.m->tick();
+        CHECK_EQ(r.m->progress(), 66);
+        r.m->tick();
+        CHECK(!r.m->busy());
+        CHECK_EQ(g_cmounts, 3);
+        CHECK_STR(g_cart.c_str(), "/usb0/games/big.gba");
+        CHECK_STR(r.c.config, "Big");
+        CHECK(r.m->take_pump_close());
+    }
+    {   // third review 3: a call queued on the executor right behind the menu's own runs while CoreCtx::menu_op is still up (the executor runs at the UI's priority and
+        // takes the next request before ~MenuOpScope), the menu open: without the job's token it is refused, first or next, and the person's load goes on
+        CRig r;
+        r.pick_big();
+        r.m->tick();
+        CHECK_EQ(g_cmounts, 1);
+        r.c.menu_op++;                                               // as MenuOpScope has it while that call runs
+        OpResult rr;
+        OpIn in[3] = { in_str("name", "Big"), in_int("next", 0), in_int("token", 0) };
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        CHECK_STR(rr.msg, "config.load_job is the menu's job; use config.load");
+        in[1] = in_int("next", 1);
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 3, &rr), OPE_FAILED);
+        CHECK_EQ(ops_call(&r.c, CONFIG_JOB_OP, in, 2, &rr), OPE_ARG);   // no token at all: the registry refuses, the handler does not run
+        CHECK(strstr(rr.msg, "\"token\" is missing") != 0);
+        r.c.menu_op--;
+        CHECK_EQ(g_cmounts, 1);
+        CHECK(!g_ccancel_seen);
+        CHECK(r.c.media_restoring && !r.c.mounts_ready);             // the person's load still waits
+        CHECK(r.m->busy());
+        r.m->tick();                                                 // the menu's own call carries the token
         CHECK_EQ(r.m->progress(), 66);
         r.m->tick();
         CHECK(!r.m->busy());
@@ -627,6 +661,37 @@ int main()
         r.c.exec = 0;
         ex.stop();
         os.join_all();
+    }
+    // ---- third review 2: a job's handler that answers OPE_BUSY itself (a refusal, as app.open's) ends the job red with its reason and is not called again; only the
+    // executor's own full queue (OpResult::queue_full) is made again. Without an executor (the registry's call) and through the executor's queue.
+    for (int with_exec = 0; with_exec < 2; with_exec++) {
+        Rig r;
+        g_busy_calls = 0;
+        HostOs os;
+        CoreLock lock(&os);
+        Executor ex(&os, &lock, ops_of(&r.c), &r.c);
+        if (with_exec) {
+            CHECK(ex.start("exec", 0, 1 << 16));
+            r.c.exec = &ex;
+        }
+        acts[0].op = "lj.busy";                                      // Play's operation refuses with OPE_BUSY
+        r.sheet();
+        CHECK(r.go_to("Play"));
+        r.m->key(KEY_RETURN);
+        CHECK(r.m->busy());
+        CHECK(r.m->tick());
+        CHECK_EQ(g_busy_calls, 1);
+        CHECK(!r.m->busy());
+        CHECK_STR(r.m->status(), "the drive is busy");
+        CHECK(r.m->status_bad());
+        CHECK(!r.m->take_pump_close());
+        CHECK(!r.m->tick());                                         // the job is over: nothing is called again
+        CHECK_EQ(g_busy_calls, 1);
+        if (with_exec) {
+            r.c.exec = 0;
+            ex.stop();
+            os.join_all();
+        }
     }
     config_job_tests();
     desc_check_tests();

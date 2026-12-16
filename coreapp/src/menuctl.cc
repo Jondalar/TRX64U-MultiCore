@@ -2707,6 +2707,7 @@ MenuCtl::Result MenuCtl::start_load(int kind, const FileAction *a, const char *l
     start_job(job_load_, file, true);                               // bare: job_name_ is the file (or the config's name) as given
     job_kind_ = kind;
     job_ask_ = ask;
+    job_token_ = kind == JOB_CONFIG ? config_job_token(c_) : 0;    // third review 3: config.load_job takes only this job's calls
     set_status("<- cancels", false);                                 // D5: the cancel key stands in the status line, not in the row
     return R_REDRAW;
 }
@@ -2785,6 +2786,7 @@ bool MenuCtl::tick()
     }
     const Task &t = *job_task_;
     OpResult r;
+    r.queue_full = false;                                            // only Executor::call sets it: a call that does not reach the executor (no executor, a binding refused) is no full queue
     const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
     const bool was_started = job_started_;
     c_->job_step = job_kind_ != JOB_CONFIG;                          // T312 (second review 5): config.load_job sets the flag for its own slots; raised here, an operation queued ahead of it would run stepped
@@ -2792,16 +2794,16 @@ bool MenuCtl::tick()
     int rc;
     if (job_kind_ == JOB_ACTION) {                                   // T312 S1: the file action's own call, with its file and asked value
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, job_name_, &r, job_ask_);
-    } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load_job with the name picked; `next` from the second call on
-        OpIn in[2] = { in_str("name", job_name_), in_int("next", was_started ? 1 : 0) };
-        rc = m_call(c_, t.op, in, 2, &r);
+    } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load_job with the name picked; `next` from the second call on; the job's token
+        OpIn in[3] = { in_str("name", job_name_), in_int("next", was_started ? 1 : 0), in_int("token", job_token_) };
+        rc = m_call(c_, t.op, in, 3, &r);
     } else {
         rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
     }
     c_->job_step = false;
-    if (rc == OPE_BUSY) {                                            // T312 (review 2a, second review 3): the executor's queue was full and the handler did not run (exec.cc): the same call
-        job_started_ = was_started;                                  // again at the next pass, for every kind of job; what the job holds (a partial load, a file, a config that waits) stays as it is
-        return false;
+    if (rc == OPE_BUSY && r.queue_full) {                            // T312 (review 2a, second review 3, third review 2): the executor's queue was full and the handler did not run (exec.cc
+        job_started_ = was_started;                                  // Executor::call): the same call again at the next pass, for every kind of job; what the job holds (a partial load, a file,
+        return false;                                                // a config that waits) stays as it is. A handler's own OPE_BUSY is a refusal: the job ends below, red, with its reason
     }
     if (c_->job_pct > 0) {
         job_seen_pct_ = true;

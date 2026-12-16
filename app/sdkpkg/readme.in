@@ -271,8 +271,13 @@ Not released yet: the release that raises the SDK version names it. The base API
   the menu runs its operation as a job (called again while it answers `more`, the row `Loading <file name>` with the percentage and the bar, `<- cancels` in the status
   line, `closes_menu` once the load is in); a `[[media]]` entry whose `mount` names it runs the same job. A hooks library's `slot_mount` may answer `SLOT_MORE`
   (`core_hooks.h`) while `ctx.job_step()` is true: the restore of the stored mounts at the start shows `Loading` on the boot screen, and `Load config...` runs as the
-  menu's job (`config.load_job`; `config.load` still loads in one call). <- cancels on all three paths and leaves the slot empty; a cancelled config stores nothing.
+  menu's job (`config.load_job`; `config.load` still loads in one call). `config.load_job` is for the menu only: a call that is not the menu's job's (REST, the remote
+  UI, a library) is refused, and a library calls `config.load`. While that load waits, `config.load` and `config.save` are refused (a save would store the half-loaded
+  slots). <- cancels on all three paths and leaves the slot empty; a cancelled config stores nothing.
   A stepped `slot_mount` whose reported progress (percentage or path) does not change for 256 answers is cancelled. A library answers `SLOT_MORE` only on a base of 4.2 or later (`api->abi_minor >= 2`).
+- **`OpResult.queue_full` (`ops.h`, `api.md` 5.4.6, 4.14.9.4).** True when the executor did not queue a call because its queue was full (`OPE_BUSY`, the handler did not
+  run); a handler's own `OPE_BUSY` leaves it false. The menu's job makes a call again only in the first case; an operation of a job that answers `OPE_BUSY` itself ends
+  the job with its message. The member sits in the padding after `msg`: `OpResult` keeps its size and layout.
 
 ## What is new in 0.6.3 (base API 4.1)
 

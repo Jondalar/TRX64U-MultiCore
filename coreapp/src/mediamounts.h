@@ -80,15 +80,19 @@ int config_save(CoreCtx *c, const char *name, char *msg, int msglen);
 // One call, never stepped (T312: c->job_step is cleared for its slots). Refused while the menu's job loads a config (config_load_job waits).
 int config_load(CoreCtx *c, const char *name, char *msg, int msglen);
 // T312 S3a, D6: Load config as the menu's job, the operation CONFIG_JOB_OP (MenuCtl's JOB_CONFIG; nothing else steps a config). The operation refuses a call that is not
-// the menu's (the menu closed, or no call of the menu under way: CoreCtx::menu_open, CoreCtx::menu_op); this function does not ask. `next` false is the job's first call,
-// true every call after a `more`. While a slot's mount answers SLOT_MORE the call returns 0 with *more and the load waits for the next call (the same name); the settings
-// and the reset follow the last chunk. A call with c->job_cancel set while it waits cancels (*cancelled, 0): the slot being loaded is empty, the slots after it are not
-// touched, the settings stay the run's, nothing is reset and nothing is stored (D7); msg is the reason only ("" after <-, "no progress", "the menu closed", "the job
-// ended", "stopped"), the details go to the console. A first call while an old load waits cancels that one first; a next call whose load waits no more (dropped: the menu closed,
-// config_load_abandon) answers *cancelled. Done, the operation's result carries one byte: CONFIG_JOB_LOADED or CONFIG_JOB_CANCELLED.
+// the menu's (the menu closed, no call of the menu under way: CoreCtx::menu_open, CoreCtx::menu_op; or its `token` is not the one config_job_token gave the menu's job,
+// third review 3); this function does not ask. `next` false is the job's first call, true every call after a `more`. While a slot's mount answers SLOT_MORE the call
+// returns 0 with *more and the load waits for the next call (the same name); the settings and the reset follow the last chunk. A call with c->job_cancel set while it
+// waits cancels (*cancelled, 0): the slot being loaded is empty, the slots after it are not touched, the settings stay the run's, nothing is reset and nothing is
+// stored (D7); msg is the reason only ("" after <-, "no progress", "the menu closed", "the job ended", "stopped"), the details go to the console. A first call while an
+// old load waits cancels that one first; a next call whose load waits no more (dropped: the menu closed, config_load_abandon) answers *cancelled. Done, the
+// operation's result carries one byte: CONFIG_JOB_LOADED or CONFIG_JOB_CANCELLED.
 #define CONFIG_JOB_OP "config.load_job"
 enum { CONFIG_JOB_LOADED = 0, CONFIG_JOB_CANCELLED = 1 };
 int config_load_job(CoreCtx *c, const char *name, bool next, char *msg, int msglen, bool *more, bool *cancelled);
+// T312 (third review 3): the token of a new config job, for MenuCtl::start_load (the menu's task; no lock needed). CONFIG_JOB_OP accepts only the newest token, never 0,
+// so a call queued on the executor right behind the menu's own (which runs while CoreCtx::menu_op is still up) is refused unless it carries the job's token.
+int32_t config_job_token(CoreCtx *c);
 // The menu's job of a config ended without its last call (a failed tick): the load that waits is dropped through its cancel path at the next pass under the core lock
 // (mounts_pass, any config call). Only a flag: callable without the lock; the start of the next load clears one that found nothing left to drop.
 void config_load_abandon(CoreCtx *c);
@@ -96,7 +100,7 @@ void config_load_abandon(CoreCtx *c);
 // Call after start_paths and with c->fs set.
 void config_start(CoreCtx *c, const char *name);
 
-// The operations: media.persist_apply (the item's apply), config.save(name), config.load(name), config.load_job(name, next) (T312, the menu's job); the states config.count and config.active.
+// The operations: media.persist_apply (the item's apply), config.save(name), config.load(name), config.load_job(name, next, token) (T312, the menu's job); the states config.count and config.active.
 void mounts_register(OpRegistry &r);
 
 #endif

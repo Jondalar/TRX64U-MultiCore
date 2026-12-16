@@ -8,7 +8,8 @@
 //       media_source answers, eject empties; (4) a missing library, a library without the export, the export at another major.
 //   (5) T312: a slot loaded in steps (SLOT_MORE while ctx.job_step() is true): the restore at the start with a screen (S3) shows "Loading" with the file and the percentage and
 //       takes <- (S4, D4: the slot is empty, the note says so), and stops a library that makes no progress (review 13), but not one whose percentage starts again or whose
-//       path changes (second review 2); a config loaded as the menu's job (S3a, D6, config_load_job) answers `more` until the last chunk, a cancel leaves the slot empty and
+//       path changes (second review 2); a config loaded as the menu's job (S3a, D6, config_load_job) answers `more` until the last chunk (its write-back before the slots
+//       does not run stepped, third review 5), a cancel leaves the slot empty and
 //       the settings as they were and stores nothing (D7), a load whose menu closed or whose job ended is dropped through the cancel path (review 2), config.save is refused
 //       while a load waits (second review 4); config.load is one call whatever c->job_step says (S5, review 2c), and a SLOT_MORE the base did not ask for is a failure.
 //       Controls mme_step_cancel, mme_step_config_cancel, mme_cfg_cancel_stores, mme_cfg_cancel_marks, mme_cfg_save_waits (tests/coreapp/run.sh).
@@ -59,6 +60,7 @@ static bool g_notify_letgo;                         // the first chunk marks the
 static int g_prog_mode;                             // second review 2: 600 answers whose progress is no new maximum: 1 the percentage starts again every 100 answers,
                                                     // 2 the percentage stays at 100 and the path names a new phase every 200 answers
 static uint32_t g_state_in_step;
+static bool g_step_in_wb;                           // third review 5: a write-back hook (media_pending, media_flush) saw job_step() true
 
 static int h_init(char *msg, int n)
 {
@@ -84,6 +86,7 @@ static int h_cold(char *msg, int n)
 static int h_flush(char *msg, int n)
 {
     g_log.push_back("media_flush");
+    g_step_in_wb = g_step_in_wb || g_api->ctx->job_step();
     if (g_flush_fail) {
         snprintf(msg, n, "the card refuses the write-back");
         return 1;
@@ -91,7 +94,7 @@ static int h_flush(char *msg, int n)
     g_pending = false;
     return 0;
 }
-static bool h_pending(void) { g_log.push_back("media_pending"); return g_pending; }
+static bool h_pending(void) { g_log.push_back("media_pending"); g_step_in_wb = g_step_in_wb || g_api->ctx->job_step(); return g_pending; }
 static int h_spec(int slot, char *buf, int n)
 {
     if (slot < 0 || slot > 1) {
@@ -771,8 +774,11 @@ int main(int argc, char **argv)
         char msg[300];
         bool more = false, cancelled = false;
         g_log.clear();
+        g_step_in_wb = false;
         CHECK_EQ(config_load_job(&r.c, "Big", false, msg, sizeof(msg), &more, &cancelled), 0);
         CHECK(more && !cancelled);
+        CHECK_EQ(count_of("media_flush"), 1);                                // the write-back before the slots (T180 D4)
+        CHECK(!g_step_in_wb);                                                // third review 5: it does not run stepped, only the slots do
         CHECK_EQ(g_step_calls, 1);                                           // the job steps the slot: job_step() is true inside it, whoever calls
         CHECK(!r.c.job_step);                                                // and is put back after the call
         CHECK_EQ(r.c.job_pct, 33);

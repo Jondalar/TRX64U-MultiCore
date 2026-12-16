@@ -74,7 +74,8 @@ when we have 0.3.3, then right away that."
   the app never gets `job_step` in a restore (the Neo Geo's operations read the flag).
 - **Base API 4.2.** SDK 0.6.1 to 0.6.3 shipped base 4.1. `coreapp/api_lock.toml` 4.1 is `released = true` at `aaaf2d64…`, the hash the published sdk-0.6.3
   carries (its VERSION, commit `4bcf94c0`) and the base `6fad73777` gives (`sdk_api.py update` on that tree); `tour.h` and `coretour.h` shipped under 4.1 in that
-  state. 4.2 changes only `core_hooks.h` (`SLOT_MORE`) and `libfmt.h` (`U2A_BASE_MINOR` 2); every other public header is as in 4.1. A library answers `SLOT_MORE`
+  state. 4.2 changes `core_hooks.h` (`SLOT_MORE`), `libfmt.h` (`U2A_BASE_MINOR` 2) and `ops.h` (`OpResult::queue_full`, third review 2: in the padding after `msg`, so
+  `OpResult` keeps the size, 508 bytes, and the member offsets of 4.1: `static_assert`s against the old layout, on the Mac with `ops.h`, for rv32 on a copy of the struct); every other public header is as in 4.1. A library answers `SLOT_MORE`
   only while `job_step()` is true and `api->abi_minor >= 2`; on base 4.1 it loads in one call. A record with the flag is refused by a 4.1 reader; record and base
   ship together in a `.cor`.
 - **The restore at the start (S3, D3, D5).** `mediamounts.cc` `mount_restore` steps a stepping engine slot only when there is a screen (`BootUi`); without one
@@ -97,25 +98,33 @@ when we have 0.3.3, then right away that."
   next start tries again.
 - **The config job (S3a, D6, review 2).** `CoreCtx::menu_op` cannot tell the menu's own call: `MenuOpScope` raises it on the menu's task before the call is
   queued, so an operation queued ahead of it (REST) runs with `menu_op` up. So the job has an operation of its own, `config.load_job` (`CONFIG_JOB_OP`, args `name`,
-  `next`), which `MenuCtl::tick`'s `JOB_CONFIG` calls; `config.load` (`config_load`) clears `job_step` around its mounts and loads in one call (2c).
+  `next`, `token`), which `MenuCtl::tick`'s `JOB_CONFIG` calls; `config.load` (`config_load`) clears `job_step` around its mounts and loads in one call (2c).
   `config_load_job` sets `job_step` itself, and `tick` does not raise it for a `JOB_CONFIG` (second review 5: raised there, an operation queued ahead of the job's call
-  ran stepped; `tick` raises it for a file action's and a task's job only). `next` false starts the load; true continues the one that waits, under that name only.
+  ran stepped; `tick` raises it for a file action's and a task's job only). It is up only around the slots: a next call raises it around `config_resume`, a first call
+  only around `config_slots` (`config_begin`), so the write-back before them (`media_writeback`, a library's `media_pending`/`media_flush`) runs with `job_step()` false
+  (third review 5; `test_corelib` checks it). `next` false starts the load; true continues the one that waits, under that name only.
   On `SLOT_MORE` it returns 0 with `more`, keeps its state (`s_cl`: name, path, slot, notes, count, `was_ready`) and the slots; `mounts_ready` stays false and
   `media_restoring` true from the first call to the last (no slot is stored into the old file, no mount resets, `program_sync` waits). The settings rebind,
   `boot_apply_settings` and the reset follow the last chunk. While a load waits, `config.load` is refused with a sentence, and so is `config.save` (second review 4:
   `config_save` asks `config_drop_due` first, then refuses with `The config "<name>" is being loaded. Save when it is in, or cancel it.`; a REST save would otherwise
   write the half-loaded slot into the named config; control `mme_cfg_save_waits`); a new job (`next` false) cancels the waiting load first. `c->job_path` is set to
   the spec's path for the row until the library reports its own.
-- **Only the menu calls `config.load_job` (second review 1).** The operation is registered as any other (`GET /v1/ops` lists it), so `op_load_job` refuses every
+- **Only the menu calls `config.load_job` (second review 1, third review 3).** The operation is registered as any other (`GET /v1/ops` lists it), so `op_load_job` refuses every
   call that is not the menu's: `OPE_FAILED`, `config.load_job is the menu's job; use config.load`, unless `CoreCtx::menu_open` (set by the run loop while the menu is on
-  the screen, `run.cc` `open_menu`/`close_menu`; `MenuCtl::pump`, and with it `tick`, runs only then) and `CoreCtx::menu_op` are both up. `POST /v1/ops` runs on the
+  the screen, `run.cc` `open_menu`/`close_menu`; `MenuCtl::pump`, and with it `tick`, runs only then) and `CoreCtx::menu_op` are both up and the call carries the
+  job's token (below). `POST /v1/ops` runs on the
   REST task and the remote UI's `op` intent through `rest_op_exec` on the UI task, both outside `MenuOpScope`; a library outside an operation the menu called finds
   `menu_op` down too. Refused, the call touches nothing: no write-back, no slot, the person's waiting load goes on (`test_loadjob`: the menu closed; the menu open with
-  the job waiting and a first and a next call from another door). Left open, by the reason above: a call queued on the executor ahead of the menu's own call runs while
-  `menu_op` is up, and so does a library's operation the menu called; as a first call it cancels a waiting load first, as a new job of the menu does.
+  the job waiting and a first and a next call from another door). `menu_op` does not tell the menu's own call: a call queued on the executor just ahead of it, or just
+  behind it, runs with `menu_op` up (the executor, `run.cc` `executor.start("Core ops", 0, ...)`, runs at the UI's priority and takes the next request before the menu's
+  task leaves `~MenuOpScope`), and so does a library's operation the menu called; as a first call it would cancel the person's load and start its own, which would wait
+  with `media_restoring` up until the menu closed. Closed by a token (third review 3): `MenuCtl::start_load` asks `config_job_token` (`mediamounts.cc`: a counter mixed
+  with `CoreIo::now_ms`, never 0) for every config job and `tick` passes it as the third argument, `token` (`ARG_INT` 0 to 0x7FFFFFFF); `op_load_job` takes only the
+  newest token. A call without the argument is refused by the registry (`OPE_ARG`, `"token" is missing`), one with another token by the operation as above
+  (`test_loadjob`: `menu_op` raised as while the menu's call runs, a first and a next call with token 0 and one without it, the person's load goes on).
 - **A config job that is abandoned (review 2).** Every way out goes through the cancel path (`config_cancel_slot`: the slot's mount with `job_cancel`, at most
-  256 times, then `config_cancelled`): (a) a tick whose call gets `OPE_BUSY` (the executor's queue is full) did not run; `tick` keeps the job and calls again at
-  the next pass (for every kind of job since the second review, 3, below). Any other failure ends the job; `config_load_job` leaves no load waiting when it fails, and
+  256 times, then `config_cancelled`): (a) a tick whose call the executor did not queue (its queue is full: `OPE_BUSY` with `OpResult::queue_full`) did not run;
+  `tick` keeps the job and calls again at the next pass (for every kind of job since the second review, 3, below; only on that flag since the third review, 2). Any other failure ends the job; `config_load_job` leaves no load waiting when it fails, and
   `tick` calls `config_load_abandon` as a net, which `config_drop_due` acts on. `config_load_abandon` runs on the menu's task without the lock: a flag it sets after
   the load it was meant for has ended stays, and would drop the next healthy load at its first `mounts_pass`; `config_begin` clears it (second review 7). The other
   flags of a waiting load: `s_cl.dropped` is cleared by every first call; `cancel`, `stalled` and the `StepWatch` start again where a slot's first `SLOT_MORE` starts a run
@@ -147,10 +156,13 @@ when we have 0.3.3, then right away that."
   outcome, not by the key) says `Cancelled: Load config` with its reason in brackets when it has one (above), a file action's cancel its message after a full stop,
   as a task job's cancel carries its reason (review 8); else as the action without job (the folder of the file, `<label>: <file>`, a prompt the operation asked for; a config: its message), then `closes_menu` closes (a config always, it reset the core),
   only when `closable()` (a core that needs a program and has none keeps the menu). The other jobs' texts are unchanged. `pend_begin`/`pend_end` wrap the whole
-  job: `run_action` skips `pend_end` while an action's job runs, the job's end calls it. A call that gets `OPE_BUSY` (the executor's queue was full, `exec.cc`
+  job: `run_action` skips `pend_end` while an action's job runs, the job's end calls it. A call the executor did not queue (its queue was full, `exec.cc`
   `Executor::call`: the handler did not run) is made again at the next pass for every kind of job (second review 3; before, a file action's job ended red and the
-  library kept its partial load). Two handlers answer `OPE_BUSY` themselves (`apphost.cc` `AppHost::request` for `app.open`, the diag core's `portdiag.cc` `start`);
-  neither is a job today. One that were would be called again at every pass, as a job that answers `more` for ever is (below); <- before its first chunk ends it.
+  library kept its partial load). Only that refusal (third review 2): `Executor::call` clears `OpResult::queue_full` on every call and sets it on its queue-full path,
+  and `tick` retries on `OPE_BUSY` with the flag only. A handler's own `OPE_BUSY` (`apphost.cc` `AppHost::request` for `app.open`, the diag core's `portdiag.cc`
+  `start`, a hooks library's operation that refuses so) ends the job red with its message, as any failure and as before T312 (`test_loadjob`: Play's operation
+  answers `OPE_BUSY`, with and without the executor; the queue-full case still retries). `tick` clears the flag before its call, so a call that never reaches the
+  executor (no executor, a binding refused) is no full queue.
 - **A file action's job has no step bound (second review 10).** `StepWatch` guards only the stepped `slot_mount` (the restore, the config job). A file action with
   `job = true` (S1, S2) is called by `MenuCtl::tick` while it answers `more`, without a bound, as a task's job (`[[task]]` `job = true`) always was; <- is the way out.
 - **The screen (R12).** No new screen element: the job's row is the existing job row (`MenuCtl::job_text`, drawn by the busy page as a task's job is), its status
@@ -159,6 +171,12 @@ when we have 0.3.3, then right away that."
   `uiapp.cc` `jobs()` (row 0's text `Loading <file>`, the percentage, done/total), as for every job. Intended: `dialog()` is outside the job paths T312 may touch.
 - **The config pick.** `Load config...` runs as the job only when the core's slots step (`mount_slots->steps`); a core whose slots are compiled in keeps the direct
   call and its `R_CLOSE` (the Amiga's and the Apple's tests unchanged).
+- **Known and open, not new (third review 4): `job_step` raised before a file action's or a task's call is queued.** For a `JOB_ACTION` and a `JOB_TASK`
+  `MenuCtl::tick` raises `CoreCtx::job_step` on the menu's task before the call is queued (as for a task's job since T122), so an operation queued on the executor
+  ahead of it (REST, which calls once and does not follow `more`) runs with `job_step()` true: `newdisk.cc` `op_create` begins the image and answers `more` after its
+  first chunk (only a caller that does not step runs the loop to the end), `libfiles.cc` `run_job` begins a copy (or does one step of it) and answers `more` likewise,
+  and a hooks library's `slot_mount` may answer `SLOT_MORE`, which `hookhost.cc` `s_mount` then passes on to a caller that does not step. Not fixed in T312; the fix
+  would be the config job's (second review 5): the operation that steps raises the flag itself, or the flag travels with the call.
 - **Known and open, not part of T312 (second review 8).** Neither `config_finish` nor a failed eject (`config_slot_done`) clears `CoreCtx::mounts_dirty`; only the
   cancel does (`config_cancel_store`, D7). A library that calls `ctx.mount_notify` inside `slot_mount` or `slot_eject` while a config loads leaves its mark, and once
   `config_finish` has set `mounts_ready` again and bound the settings to the config's file, the next `mounts_pass` stores the marked slot: a slot the config left empty

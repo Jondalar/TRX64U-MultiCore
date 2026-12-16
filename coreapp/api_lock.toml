@@ -68,8 +68,9 @@ released = true
 headers = "aaaf2d6430e3c68419def6854860fbb1ea435451680b51faa8f6d23173cae7a2"
 #
 # 4.2 (T312): SLOT_MORE (core_hooks.h), a hooks library's slot_mount loaded in steps while ctx.job_step() is true (the restore at the start, a config the menu loads);
-# U2A_BASE_MINOR 2 (libfmt.h). No other public header changes.
+# U2A_BASE_MINOR 2 (libfmt.h); OpResult::queue_full (ops.h), the executor's full queue told from a handler's own OPE_BUSY, in the padding after msg (the struct keeps
+# the size and layout of 4.1). No other public header changes.
 [[lock]]
 version = "4.2"
 released = false
-headers = "d64e20ce81f354585e17a0370428d45fc34b89bb105a3265454585411c7d9f41"
+headers = "552a003b4d18cbc7cdef21c01f782200adaa527b74646828b7e759c5cf28ca6b"

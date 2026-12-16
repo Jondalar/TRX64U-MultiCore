@@ -70,6 +70,7 @@ void Executor::execute(Slot &s)
 
 int Executor::call(const char *name, const OpIn *in, int nin, OpResult *r)
 {
+    r->queue_full = false;
     const OpDef *d = reg_->find_op(name);
     if (!d) {
         return reg_->call(c_, name, in, nin, r);                  // names the missing operation
@@ -95,6 +96,7 @@ int Executor::call(const char *name, const OpIn *in, int nin, OpResult *r)
     if (!nfree_) {
         os_->unlock(qmutex_);
         snprintf(r->msg, sizeof(r->msg), "%s: the executor queue is full", name);
+        r->queue_full = true;                                    // T312 (third review 2): not queued, the handler did not run; a caller may make the same call again
         return r->code = OPE_BUSY;
     }
     uint8_t si = free_[--nfree_];
