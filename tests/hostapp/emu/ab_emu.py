@@ -50,6 +50,8 @@ NORMS = {
     'heap-ptr': 'a memory address the host prints with %p (usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =", "Parent =", '
                 '"bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to true..") is <ptr>: '
                 'where the heap puts a block depends on the order of the allocations, and a rebuilt binary has another layout',
+    'sntp-time': 'the line "--> Time Received: <unix seconds> (current TZ = ...)" is dropped: the network time the host gets from the user-mode network '
+                 'is the Mac\'s clock, and the line comes whenever that answer arrives',
     'slirp-port': 'the source port of a connection from the Mac (10.0.2.2:N, the user-mode network\'s address) in an FTP reply or a console line is <port>',
     'emu-run': 'in the emulator\'s own lines: the run\'s directory is <run>, the output directory (fixtures) <out>, the build\'s copy of its images '
                '<out>/img-<side>, a stick\'s work image <name>-<hash>, the ports picked for it <port>; its closing statistics lines (instructions, emulated '
@@ -100,7 +102,8 @@ STAMP_RES = [
 
 
 LOG_DROP = re.compile(r'^\[host\] render \d+ ms, \d+ px invalid$|^\[host\] long pass \d+ ms: |^\[host\] status refresh took \d+ ms$|'
-                      r'^\[host\] build step: area \d+ stage \d+ took \d+ ms$|^\[sectors\] unit \d+: sector \d+ (read|write) took \d+ ms$')
+                      r'^\[host\] build step: area \d+ stage \d+ took \d+ ms$|^\[sectors\] unit \d+: sector \d+ (read|write) took \d+ ms$|'
+                      r'^--> Time Received: \d+ ')                                  # sntp-time: the Mac's clock, when its answer comes
 LOG_MS = re.compile(r'(?<![\w.])\d+(?= ?ms\b)')
 LOG_T = re.compile(r'\bt\+\d+\b')
 SLIRP_PORT = re.compile(r'\b10\.0\.2\.2:\d+')

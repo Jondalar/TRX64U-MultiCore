@@ -55,6 +55,8 @@
 #   heap-ptr: a memory address the host prints with %p is <ptr>: usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =",
 #            "Parent =", "bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to
 #            true..". Where the heap puts a block follows the order of the allocations, and a rebuilt binary has another layout.
+#   sntp-time: the line "--> Time Received: <unix seconds> (current TZ = ...)" is dropped: the network time the host gets over the user-mode
+#            network is the Mac's clock, and the line comes whenever that answer arrives.
 #   slirp-port: the source port of a connection from the Mac (10.0.2.2:N, the user-mode network's side) in an FTP reply or a console line is <port>.
 #   emu-run: in ue2emu's own lines, the run's directory is <run>, the output directory (where the fixtures are) <out>, the build's copy of its images
 #            <out>/img-<side>, a stick's work image (named after a hash of its path) <name>-<hash>, a port picked for the run <port>; its closing

@@ -877,7 +877,6 @@ step wifi-static-ip-open
   key return
   wait 1000
 step wifi-static-ip-typed
-  key end
   key del
   key del
   key del
@@ -904,7 +903,6 @@ step wifi-static-dns
   key down
   key return
   wait 1000
-  key end
   key del
   key del
   key del
