@@ -2546,3 +2546,88 @@ void trx_colortest_pattern(TrxColorTest *c, char pat)
         lv_obj_set_flag(l, LV_OBJ_FLAG_HIDDEN, false);
     }
 }
+
+// ---- the page of a host-style view (T239.6 D19) --------------------------------------------------------------------------------------------
+lv_obj_t *trx_page_title(lv_obj_t *p, int x, int y, const char *s)
+{
+    return trx_txt(p, x, y, s, &lv_font_montserrat_24, trx_theme().ink);
+}
+
+lv_obj_t *trx_page_sub(lv_obj_t *p, int x, int y, int w, const char *s, bool compact)
+{
+    lv_obj_t *l = trx_txt(p, x, y, s, &lv_font_montserrat_14, trx_theme().muted, compact ? w : 0);
+    if (compact) {
+        lv_obj_set_height(l, lv_font_get_line_height(&lv_font_montserrat_14));
+    }
+    return l;
+}
+
+lv_obj_t *trx_page_line(lv_obj_t *p, int x, int y, int w)
+{
+    return trx_lbl_fit(trx_txt(p, x, y, "", &lv_font_montserrat_14, trx_theme().muted, w), w);
+}
+
+lv_obj_t *trx_page_pos(lv_obj_t *p, int x, int y, int w)
+{
+    lv_obj_t *l = trx_txt(p, x, y, "", &lv_font_montserrat_14, trx_theme().muted, w);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+    return l;
+}
+
+lv_obj_t *trx_page_hint(lv_obj_t *p, int x, int y, const char *s)
+{
+    return trx_txt(p, x, y, s, &lv_font_montserrat_16, trx_theme().muted);
+}
+
+lv_obj_t *trx_page_box(lv_obj_t *p, int x, int y, int w, int h)
+{
+    return trx_box(p, x, y, w, h, trx_theme().bg, 0);
+}
+
+void trx_marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h, uint32_t col, int t, int bar)
+{
+    mk[0] = trx_box(par, x, y, w, t, col, 0);
+    mk[1] = trx_box(par, x, y + h - t, w, t, col, 0);
+    mk[2] = trx_box(par, x, y, bar, h, col, 0);
+    mk[3] = trx_box(par, x + w - t, y, t, h, col, 0);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
+        lv_obj_add_flag(mk[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void trx_marks_show(lv_obj_t **mk, bool on)
+{
+    if (!mk[0]) {
+        return;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (lv_obj_has_flag(mk[i], LV_OBJ_FLAG_HIDDEN) == on) {   // only a change invalidates the strip
+            if (on) {
+                lv_obj_remove_flag(mk[i], LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_obj_add_flag(mk[i], LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+    }
+}
+
+lv_obj_t *trx_info_panel(lv_obj_t *p, int x, int y, int w, int h, lv_obj_t **lines, int n, int pitch)
+{
+    const TrxTheme &t = trx_theme();
+    lv_obj_t *pn = trx_box(p, x, y, w, h, t.surface, 1);
+    for (int i = 0; i < n; i++) {
+        lines[i] = trx_lbl_fit(trx_txt(pn, 12, 8 + i * pitch, "", &lv_font_montserrat_14, t.ink, w - 24), w - 24);
+    }
+    return pn;
+}
+
+void trx_confirm_build(TrxConfirm *c, lv_obj_t *par, int x, int y, int w, int h, const char *hint)
+{
+    const TrxTheme &t = trx_theme();
+    c->root = trx_box(par, x, y, w, h, t.surface, 1, t.accent);
+    trx_page_hide(c->root);
+    c->title = trx_txt(c->root, 20, 14, "", &lv_font_montserrat_24, t.ink, w - 40);
+    c->text = trx_txt(c->root, 20, 60, "", &lv_font_montserrat_16, t.ink, w - 40);
+    c->hint = trx_txt(c->root, 20, 160, hint, &lv_font_montserrat_14, t.muted, w - 40);
+}

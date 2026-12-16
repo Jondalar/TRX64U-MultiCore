@@ -281,16 +281,6 @@ struct FlowScope {
 // ---- small widget helpers ------------------------------------------------------------------------------------
 static lv_obj_t *scr;
 
-static lv_obj_t *box(lv_obj_t *par, int x, int y, int w, int h, uint32_t bg, int border = 0, uint32_t bcol = 0)
-{
-    return trx_box(par, x, y, w, h, bg, border, bcol);
-}
-
-static lv_obj_t *txt(lv_obj_t *par, int x, int y, const char *s, const lv_font_t *f, uint32_t col, int w = 0)
-{
-    return trx_txt(par, x, y, s, f, col, w);
-}
-
 // A label of one line: its height is the font's line height, so LV_LABEL_LONG_MODE_DOTS (trx_txt, whenever a width is
 // given) cuts the text with "..." instead of wrapping into the row below (a label of automatic height wraps).
 static lv_obj_t *line1(lv_obj_t *l)
@@ -939,8 +929,7 @@ static lv_obj_t *sub1(lv_obj_t *p, const char *text, const char *compact_text = 
     if (COMPACT && compact_text) {                             // a shorter sentence that fits the narrow column whole, not one ending in dots
         text = compact_text;
     }
-    lv_obj_t *l = txt(p, CX0, COMPACT ? 38 : 46, text, F_SMALL, C_MUTED, COMPACT ? CW : 0);
-    return COMPACT ? line1(l) : l;
+    return trx_page_sub(p, CX0, COMPACT ? 38 : 46, CW, text, COMPACT);
 }
 
 
@@ -984,24 +973,12 @@ static void set_hidden(lv_obj_t *o, bool h)
 #define MARK_BAR 5                              // the bar on the left
 static void marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h)
 {
-    mk[0] = box(par, x, y, w, MARK_T, C_HOST, 0);
-    mk[1] = box(par, x, y + h - MARK_T, w, MARK_T, C_HOST, 0);
-    mk[2] = box(par, x, y, MARK_BAR, h, C_HOST, 0);
-    mk[3] = box(par, x + w - MARK_T, y, MARK_T, h, C_HOST, 0);
-    for (int i = 0; i < 4; i++) {
-        lv_obj_set_flag(mk[i], LV_OBJ_FLAG_CLICKABLE, false);
-        set_hidden(mk[i], true);
-    }
+    trx_marks_build(mk, par, x, y, w, h, C_HOST, MARK_T, MARK_BAR);
 }
 
 static void marks_show(lv_obj_t **mk, bool on)
 {
-    if (!mk[0]) {
-        return;
-    }
-    for (int i = 0; i < 4; i++) {
-        set_hidden(mk[i], !on);
-    }
+    trx_marks_show(mk, on);
 }
 
 static void row_style(Row &r, bool on)
@@ -1193,7 +1170,7 @@ static lv_obj_t *vhold;                         // T229: the views built after t
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
 static lv_obj_t *view_box(int v)
 {
-    lv_obj_t *o = box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH, C_BG, 0);
+    lv_obj_t *o = trx_page_box(vhold ? vhold : scr, NAV_W, TOP_H, SW - NAV_W, CH);
     vwin[v] = o;
     set_hidden(o, true);
     return o;
@@ -1225,16 +1202,15 @@ static lv_obj_t *bview(int v)
 static void build_menu(void)
 {
     lv_obj_t *p = view_box(V_MENU);
-    txt(p, CX0, COMPACT ? 8 : 14, page_title("menu"), F_TITLE, C_INK);
-    m_sub = trx_lbl_fit(txt(p, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
-    m_pos = txt(p, CX0 + CW - 200, COMPACT ? 14 : 22, "", F_SMALL, C_MUTED, 200);      // T209: on the title's line, so the subtitle has the whole column
-    lv_obj_set_style_text_align(m_pos, LV_TEXT_ALIGN_RIGHT, 0);
-    m_hint = txt(p, CX0, 100, HC_NO_CORES_HINT, F_TEXT, C_MUTED);
+    trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("menu"));
+    m_sub = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+    m_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);      // T209: on the title's line, so the subtitle has the whole column
+    m_hint = trx_page_hint(p, CX0, 100, HC_NO_CORES_HINT);
     for (int i = 0; i < mrows_full; i++) {
         trx_logo_row_build(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, logo_cfg(true));
     }
-    m_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
-    m_note2 = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
+    m_note = trx_page_line(p, CX0, CH - 26, CW);
+    m_note2 = trx_page_line(p, CX0, CH - 26, CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
     lv_obj_set_width(m_note2, 1);                                           // as wide as its text (set_txt): empty, it invalidates nothing when it moves
 }
 
@@ -1305,14 +1281,14 @@ static void build_edit(void)
 {
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
-        txt(p, CX0, COMPACT ? 8 : 14, page_title("edit"), F_TITLE, C_INK);
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("edit"));
         sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Boot behaviour: F8.", "Order, auto entry and names (boot.cfg). Boot behaviour: F8.");
-        e_pos = txt(p, CX0 + CW - 200, COMPACT ? 14 : 22, "", F_SMALL, C_MUTED, 200);
-        lv_obj_set_style_text_align(e_pos, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_t *pn = box(p, CX0, COMPACT ? 64 : 74, CW, ED_PN_H, C_PANEL, 1);
+        e_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
-        e_def = trx_lbl_fit(txt(pn, 12, 8, "", F_SMALL, C_INK, CW - 24), CW - 24);
-        e_menu = trx_lbl_fit(txt(pn, 12, 30, "", F_SMALL, C_INK, CW - 24), CW - 24);
+        lv_obj_t *ed_lines[2];
+        trx_info_panel(p, CX0, COMPACT ? 64 : 74, CW, ED_PN_H, ed_lines, 2, 22);
+        e_def = ed_lines[0];
+        e_menu = ed_lines[1];
     }
     for (int i = 0; i < EROWS; i++) {
         BSTEP {
@@ -1320,7 +1296,7 @@ static void build_edit(void)
         }
     }
     BSTEP {
-        e_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        e_note = trx_page_line(p, CX0, CH - 26, CW);
     }
 }
 
@@ -1349,7 +1325,7 @@ static void build_browse(void)
     lv_obj_t *p = bview(V_BROWSE);
     const TrxBrowseGeo g = { CX0, CW, CH, COMPACT };
     BSTEP {
-        txt(p, CX0, COMPACT ? 8 : 14, page_title("browse"), F_TITLE, C_INK);
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("browse"));
         b_sub = sub1(p, "Media and files. A adds to the menu, C copy, M move, DEL delete, F format a medium.", "A adds to the menu, C copy, M move, DEL delete, F format.");
         trx_browse_build_list(bw, p, g);
     }
@@ -1368,7 +1344,7 @@ static void build_browse(void)
     }
     BSTEP {
         trx_browse_build_msgs(bw);
-        b_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        b_note = trx_page_line(p, CX0, CH - 26, CW);
     }
 }
 
@@ -1477,7 +1453,7 @@ static void build_net(void)
     lv_obj_t *p = bview(V_NET);
     int y0 = COMPACT ? 62 : 74, ph = trx_kvp_h(4);
     BSTEP {
-        txt(p, CX0, COMPACT ? 8 : 14, page_title("net"), F_TITLE, C_INK);
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("net"));
         sub1(p, "The host app's own stack (lwIP). Lets a PC copy .cor bundles onto SD, USB and the flash disk.", "A PC can copy .cor bundles onto SD, USB and flash.");
         const char *lab[4] = { item_title("net", "ethernet"), item_title("net", "ftp"), item_title("net", "media"), "REST" };
         const uint32_t tn[4] = { C_OK, 0, 0, 0 };
@@ -1492,7 +1468,7 @@ static void build_net(void)
         lv_obj_t *v[4];
         trx_kvp(p, CX0, y1, CW, 4, lab, tn, v);
         n_wst = v[0]; n_wnet = v[1]; n_wip = v[2]; n_wmac = v[3];
-        n_note = trx_lbl_fit(txt(p, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
+        n_note = trx_page_line(p, CX0, CH - (COMPACT ? 20 : 24), CW);
     }
 }
 
@@ -1651,13 +1627,12 @@ static const HcWizEnv &wiz_env_ref(void)
 static void build_cm(lv_obj_t *p)
 {
     BSTEP {
-        cm_root = box(p, 0, 0, SW - NAV_W, CH, C_BG, 0);
+        cm_root = trx_page_box(p, 0, 0, SW - NAV_W, CH);
         set_hidden(cm_root, true);
-        txt(cm_root, CX0, COMPACT ? 8 : 14, page_title("settings/cores"), F_TITLE, C_INK);
-        cm_pos = txt(cm_root, CX0 + CW - 160, COMPACT ? 18 : 24, "", F_SMALL, C_MUTED, 160);       // "1-16 of 70", right-aligned beside the title
+        trx_page_title(cm_root, CX0, COMPACT ? 8 : 14, page_title("settings/cores"));
+        cm_pos = trx_page_pos(cm_root, CX0 + CW - 160, COMPACT ? 18 : 24, 160);       // "1-16 of 70", right-aligned beside the title
         line1(cm_pos);
-        lv_obj_set_style_text_align(cm_pos, LV_TEXT_ALIGN_RIGHT, 0);
-        cm_head = trx_lbl_fit(txt(cm_root, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
+        cm_head = trx_page_line(cm_root, CX0, COMPACT ? 38 : 46, CW);
     }
     for (int i0 = 0; i0 < CM_ROWS; i0 += 4) {
         BSTEP {
@@ -1668,7 +1643,7 @@ static void build_cm(lv_obj_t *p)
         }
     }
     BSTEP {
-        cm_note = trx_lbl_fit(txt(cm_root, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        cm_note = trx_page_line(cm_root, CX0, CH - 26, CW);
     }
 }
 
@@ -1717,9 +1692,9 @@ static void build_wm(lv_obj_t *p)
     int sh = COMPACT ? 24 : 26, sp = sh + 3, y2 = y0 + ph + (COMPACT ? 6 : 8);
     int nw = 200, sx = 14 + nw + 10;
     BSTEP {
-        wm_root = box(p, 0, 0, SW - NAV_W, CH, C_BG, 0);
+        wm_root = trx_page_box(p, 0, 0, SW - NAV_W, CH);
         set_hidden(wm_root, true);
-        txt(wm_root, CX0, COMPACT ? 8 : 14, page_title("settings/wifi"), F_TITLE, C_INK);
+        trx_page_title(wm_root, CX0, COMPACT ? 8 : 14, page_title("settings/wifi"));
         sub1(wm_root, "Set here, saved at once. The cores show the WiFi and switch it on and off.", "Set here. The cores show it and switch it on and off.");
         const char *lab[3] = { item_title("settings/wifi", "state"), item_title("settings/wifi", "net"), item_title("settings/wifi", "addr") };
         lv_obj_t *v[3];
@@ -1732,7 +1707,7 @@ static void build_wm(lv_obj_t *p)
         }
     }
     BSTEP {
-        wm_note = trx_lbl_fit(txt(wm_root, CX0, CH - (COMPACT ? 20 : 24), "", F_SMALL, C_MUTED, CW), CW);
+        wm_note = trx_page_line(wm_root, CX0, CH - (COMPACT ? 20 : 24), CW);
     }
 }
 
@@ -1830,7 +1805,7 @@ static void build_settings(void)
         vx = 14 + nw + 12;
     }
     BSTEP {
-        txt(p, CX0, COMPACT ? 8 : 14, page_title("settings"), F_TITLE, C_INK);
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("settings"));
         sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
     }
     // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
@@ -2432,7 +2407,11 @@ static const char *step_name_full[STEPS] = { "Checking the firmware image...", "
                                              "Core ready in the flash drive", "Handing over...", "Restarting..." };
 static bool st_full;
 static int st_step, st_pct;
-static lv_obj_t *cf_root, *cf_title, *cf_text, *cf_hint;     // T115: the confirm panel of a full firmware
+static TrxConfirm cf;     // T115: the confirm panel of a full firmware
+#define cf_root (cf.root)
+#define cf_title (cf.title)
+#define cf_text (cf.text)
+#define cf_hint (cf.hint)
 // T111: the pages of the format (warning and name, last chance, progress, result): one resident panel, red while it asks, on the top layer
 #define FM_LINES 8
 // fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
@@ -2457,11 +2436,7 @@ static void build_start(void)
         trx_start_build(&st, 1);
     }
     BSTEP {
-        cf_root = box(trx_overlay(), (SW - 600) / 2, 150 + (SH - 540) / 2, 600, 200, C_PANEL, 1, C_HOST);
-        trx_page_hide(cf_root);
-        cf_title = txt(cf_root, 20, 14, "", F_TITLE, C_INK, w - 40);
-        cf_text = txt(cf_root, 20, 60, "", F_TEXT, C_INK, w - 40);
-        cf_hint = txt(cf_root, 20, 160, "RETURN starts    any other key cancels", F_SMALL, C_MUTED, w - 40);
+        trx_confirm_build(&cf, trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 200, "RETURN starts    any other key cancels");
     }
     const int wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;     // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
     const int wz_h = SH - TOP_H - FOOT_H - 12;

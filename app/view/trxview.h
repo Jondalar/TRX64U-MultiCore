@@ -260,6 +260,23 @@ void trx_lbl_col(lv_obj_t *l, uint32_t col);
 void trx_lbl_hide(lv_obj_t *o, bool hidden);
 void trx_lbl_set_mid(lv_obj_t *l, const char *s);            // a file name cut in the middle ("Long na...me.cor") to the label's room
 
+// ---- the page of a host-style view (T239.6 D19): head, lines, the selection strips, the info panel, the confirm panel -------------------------
+// The geometry is the caller's; fonts are the host's (title 24, text 16, small 14), colours the theme's ink / muted / surface / accent.
+lv_obj_t *trx_page_title(lv_obj_t *p, int x, int y, const char *s);                  // the page's title
+lv_obj_t *trx_page_sub(lv_obj_t *p, int x, int y, int w, const char *s, bool compact);   // the explanatory line: in compact one line as wide as the column (dots), else its own width
+lv_obj_t *trx_page_line(lv_obj_t *p, int x, int y, int w);                           // a one-line muted label written by trx_lbl_set (a note, a status or head line)
+lv_obj_t *trx_page_pos(lv_obj_t *p, int x, int y, int w);                            // "a-b of n", right-aligned in its w
+lv_obj_t *trx_page_hint(lv_obj_t *p, int x, int y, const char *s);                   // a muted text line in the text font (an empty list's hint)
+lv_obj_t *trx_page_box(lv_obj_t *p, int x, int y, int w, int h);                     // a page's container in the background colour
+// The selection of a row: four strips (a frame `t` thick, a bar `bar` wide on the left) in `col`, built hidden; shown and hidden by trx_marks_show.
+void trx_marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h, uint32_t col, int t, int bar);
+void trx_marks_show(lv_obj_t **mk, bool on);
+// A framed panel of n one-line ink labels at x 12, the first at y 8, `pitch` apart, each written by trx_lbl_set.
+lv_obj_t *trx_info_panel(lv_obj_t *p, int x, int y, int w, int h, lv_obj_t **lines, int n, int pitch);
+// A confirm panel over the screen: title, text and a key hint, w x h at (x, y) with an accent frame, hidden (shown through TrxPage).
+struct TrxConfirm { lv_obj_t *root, *title, *text, *hint; };
+void trx_confirm_build(TrxConfirm *c, lv_obj_t *par, int x, int y, int w, int h, const char *hint);
+
 // The key/value panel: a bordered surface, one small muted label at the left and one value label at the column vx of each of `n` lines. The geometry
 // (pitch, first line, label column) is the host's and follows trx_compact(). `vals` gets the n value labels (room set; colours as `tones`: 0 ink, else the colour);
 // the labels' texts are written by trx_lbl_set(). Returns the panel; trx_kvp_h() is its height.
