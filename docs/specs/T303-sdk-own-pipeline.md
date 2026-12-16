@@ -1,6 +1,9 @@
 # T303 — The SDK is released by a pipeline of its own, decoupled from the release of the board package
 
-**Status:** BUILT 2026-12-14 (branch t303-sdk-pipeline, not pushed): D1-D9 built, unit proofs pass; S1, S4 and S5 are proven at the 0.3.3 release (§5.3).
+**Status:** BUILT 2026-12-14, in `integration` and `main` with 0.3.3 (PR #365, #366): D1-D9 built; S1, S2, S3 and S5 proven by the 0.3.3 runs (§5.3); S4 open:
+the run pushes the pin branch and starts its pipeline, but opened no pull request while the repository setting was off (§5.4). The setting
+"Allow GitHub Actions to create and approve pull requests" is on since 2026-12-15 (default workflow permissions stay `read`); S4's proof is the
+next SDK release, tracked in #370. #342 closed with 0.3.3 (Alex 2026-12-15, translated: "I want things to be finished").
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/matrix.yml` jobs "SDK (A)" and "SDK release (T261)", `ci/dispatch.py`, the SDK lane), the builds repository's
 SDK pre-releases; the example repository's pin (T279.1 D19).
 **Issue:** [#342](https://github.com/Jondalar/TRX64U-MultiCore/issues/342) (0.3.3)
@@ -99,11 +102,11 @@ Nothing was left out of D1-D9. The two things the build could not decide are in 
 
 | S | Proof | Result |
 |---|---|---|
-| S1 | `ci/test_sdk_pipeline.py` Publish, Lanes.test_main_publishes; `ci/test_publish_sdk.py` test_publish_once | decision and publish pass; the real release `sdk-<version>` on a push to main: **proven at the 0.3.3 release** |
-| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; the run summary of an integration push at 0.3.3 |
-| S3 | `Pin` tests (fetch with SHA-256 and VERSION check, staged `archives.sha256` in `sha256sum ./*.a` form), `test_matrix_wiring`, `test_sdk_lane_by_inputs` (host-only: no SDK lane); the real `sdk.pin` was written and `--stage` run against `sdk-0.6.3-e304aa5b` | unit pass; the log of a core lane naming the pin: first run of this branch |
-| S4 | `Prs.test_self_pull_request_changes_only_the_pin` (local repositories) | the flow passes; the real pull request and its run: **proven at the 0.3.3 release**, see 5.4 |
-| S5 | `Prs.test_example_pull_request_syncs_and_pins`, `test_app_token_request`, `test_jwt` (signature verified by openssl) | the flow passes; the real pull request: **proven at the 0.3.3 release**, needs the App installed on core-example (D9) |
+| S1 | `ci/test_sdk_pipeline.py` Publish, Lanes.test_main_publishes; `ci/test_publish_sdk.py` test_publish_once | decision and publish pass; main run 49438640502 (0.3.3, 2026-12-15): job "SDK release (T303)" success, release `sdk-0.6.3` in `Jondalar/trx64mc-builds` (01:34Z). A second push to main with the same version: unit only |
+| S2 | the same tests: integration, feature branch, tag, pull request, dispatch publish nothing; `test_sdk_lane_by_inputs`: the SDK lane starts on `apps.sdk` | unit pass; integration run 49432689438 (0.3.3): the SDK lane ran, "SDK release (T303)" and "SDK pin pull requests (T303)" skipped |
+| S3 | `Pin` tests (fetch with SHA-256 and VERSION check, staged `archives.sha256` in `sha256sum ./*.a` form), `test_matrix_wiring`, `test_sdk_lane_by_inputs` (host-only: no SDK lane); the real `sdk.pin` was written and `--stage` run against `sdk-0.6.3-e304aa5b` | unit pass; integration run 49432689438: job "SDK pin" (152163133115) fetched and staged `SDK 0.6.3 (sdk-0.6.3-e304aa5b, commit e304aa5b)` as the artifact `sdk-pinned`, which the core lanes download (c128 job 152175958374: `sdk-pinned`, sha256 de37bdc6...) |
+| S4 | `Prs.test_self_pull_request_changes_only_the_pin` (local repositories) | the flow passes; main run 49438640502: branch `sdk-pin/sdk-0.6.3` pushed, its pipeline started by dispatch (run 49439477940), no pull request (the setting is off, the job's warning path); opened by hand as #367. **Open** until the setting is on (5.4) |
+| S5 | `Prs.test_example_pull_request_syncs_and_pins`, `test_app_token_request`, `test_jwt` (signature verified by openssl) | the flow passes; main run 49438640502: `trx64-mc/core-example` PR #5 "Sync from TRX64U-MultiCore 4bcf94c0, sdk.pin sdk-0.6.3" by `app/trx64-mc-publisher`, its checks green |
 
 Test lines of `ci/lint.sh`: `check "SDK release: once per version, from main (T303 D2, D3)" python3 -W ignore ci/test_publish_sdk.py` and
 `check "SDK pipeline: publish decision, lanes, pin, pin pull requests (T303)" python3 -W ignore ci/test_sdk_pipeline.py`.

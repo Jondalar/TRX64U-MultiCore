@@ -1,6 +1,6 @@
 # T300 — The application tests of a branch finish in a few minutes and stop at the first red test
 
-**Status:** PROPOSED (2026-12-13, Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5), review findings fixed the same day (§5.1); S2-S5 measured, S1 needs a CI branch run after the merge.
+**Status:** DONE (2026-12-15): S1-S6 proven (§5.3; S1 by the host-only branch run 49403327484). Proposed 2026-12-13 (Alex). Built 2026-12-13 on branch `t300-fast-apptests` (D1-D4, §5), review findings fixed the same day (§5.1); S2-S5 measured.
 D6 built 2026-12-13 on the same branch (§5.5): S6 proven by a unit test. The same day (§5.6, coordinator): D1's cache follows D6's marker, and only runs of
 this repository count for D6. Review findings of D6 fixed the same day (§5.7): the marker records whether its run ran the apptests job and the benches.
 Second review the same day (§5.8): the marker records the apptests tier too, and a run that kept the apptests job leaves a marker.
@@ -200,7 +200,7 @@ outside apptests and the selftest, as in the next row), not printed.
 ### 5.3 Scenarios
 | S | evidence |
 |---|---|
-| S1 | open: needs a CI branch push after the merge and a green integration run that uploaded `apptests-cache` (fetch line "N files from integration run ...", `from the cache N` > 0 in every touched suite) |
+| S1 | branch run 49403327484 (`t299-version-check`, host code and host tests only, 2026-12-14), job Apptests: `apptests cache: 3440 files from run 49351561771 (push of t299-ux, aa698067), which tested the tree of integration run 49360068036 (e304aa5b) green (T300 D6), 0 already here`; `units (dyn)` from the cache 3 (loader), 1 (coreapp:cross), 69 (coreapp, ran 1), 49 (hostapp, ran 13); `apptests ok (tier fast) in 95s` (783 s in the first reading) |
 | S2 | cold run: 3876 source compiles through ccache, 716 of them compiled (misses), 3160 served (2370 direct, 790 preprocessed hits); every unit PASS as before; the selftest line above |
 | S3 | cold run: the five suites side by side, 147 s = hostapp alone (sum of the suites 301 s) |
 | S4 | the S4 row: apptests ended 1 s after the red suite, its log printed whole; lint (2e) in `ci/test_apptests.sh` |

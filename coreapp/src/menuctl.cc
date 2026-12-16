@@ -2499,6 +2499,10 @@ bool MenuCtl::pick_key(int k, Result *out)
         case KEY_RETURN:
         case KEY_SPACE: {
             pick_ = pick_sets_ = false;
+            if (c_->desc->mount_slots && c_->desc->mount_slots->steps) {      // T312 S3a, D6: a slot that loads in steps: the config loads as the menu's job (tick, config.load_job), which closes the menu once it is in
+                *out = start_load(JOB_CONFIG, 0, "Load config", CONFIG_JOB_OP, sets_[pick_sel_], 0);
+                return true;
+            }
             OpIn in[1] = { in_str("name", sets_[pick_sel_]) };
             OpResult r;
             int rc = m_call(c_, menu_fixed(EK_LOAD_SET, 0)->op, in, 1, &r);
@@ -2658,6 +2662,11 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     busy_ = true;
     job_started_ = false;
     job_task_ = &t;
+    job_kind_ = JOB_TASK;                                            // start_load sets its own kind after this
+    job_cancel_seen_ = false;
+    job_cancel_calls_ = 0;
+    job_fetch_ = false;
+    action_job_end();                                                // T312 (self-review S4): a new job; nothing of an earlier file action's job is noted as half in
     c_->job_pct = 0;
     c_->job_path[0] = 0;
     c_->job_note[0] = 0;
@@ -2679,6 +2688,39 @@ MenuCtl::Result MenuCtl::start_job(const Task &t, const char *name, bool bare)
     return R_REDRAW;
 }
 
+// T312 S1-S4, D5: a load as the menu's job: a file action with `job` (a: the action, file: its file) or a config (a null, op CONFIG_JOB_OP, file: the config's name). The
+// row says "Loading <file>" with the percentage and the bar (job_text), the status line "<- cancels"; tick calls the operation again while it answers `more`, then load_end
+// closes the menu as the action would (closes_menu; a config always, it reset the core; not while a core that needs a program waits), or says "Cancelled: <label>".
+MenuCtl::Result MenuCtl::start_load(int kind, const FileAction *a, const char *label, const char *op, const char *file, int32_t ask)
+{
+    if (snprintf(job_label_, sizeof(job_label_), "%s", label ? label : "") >= (int)sizeof(job_label_)) {
+        memcpy(job_label_ + sizeof(job_label_) - 4, "...", 4);       // a label longer than the copy (the record sets no limit) is cut where it shows (self-review)
+    }
+    job_load_ = Task();
+    job_load_.label = job_label_;
+    job_load_.op = op;
+    job_load_.job = true;
+    job_act_ = FileAction();
+    if (a) {
+        job_act_ = *a;
+        job_act_.label = job_label_;
+        job_load_.bind = a->bind;
+        job_load_.nbind = a->nbind;
+        job_load_.closes_menu = menu_action_closes(c_, *a);
+    } else {
+        job_load_.closes_menu = true;
+    }
+    start_job(job_load_, file, true);                               // bare: job_name_ is the file (or the config's name) as given
+    job_kind_ = kind;
+    job_ask_ = ask;
+    job_token_ = kind == JOB_CONFIG ? config_job_token(c_) : 0;    // third review 3: config.load_job takes only this job's calls
+    if (kind == JOB_ACTION) {                                        // final review A3: noted from here, before the first call: config.save, config.load and the Persist apply wait
+        action_job_begin(op, job_load_.bind, job_load_.nbind, job_name_, ask);    // for its end (a call queued right behind the first one would see the slot half in)
+    }
+    set_status("<- cancels", false);                                 // D5: the cancel key stands in the status line, not in the row
+    return R_REDRAW;
+}
+
 // T262 P4: what a node's job is called while it runs: the node's `busy` text (a spec, resolved now), else the node's label.
 void MenuCtl::job_busy(char *out, int n) const
 {
@@ -2693,6 +2735,20 @@ void MenuCtl::job_busy(char *out, int n) const
 
 void MenuCtl::job_text(char *left, int ln, char *right, int rn, char *sub, int sn) const
 {
+    if (job_kind_ != JOB_TASK) {                                     // T312 D5: "Loading <file>" (the path the operation reports, else the job's file or config), the percentage, the bar
+        snprintf(left, ln, "Loading %s", base_name_of(c_->job_path[0] ? c_->job_path : job_name_));
+        snprintf(right, rn, "%d%s", c_->job_pct, "%");              // the firmware's printf has no %%
+        if (sub && sn) {
+            char bar[24];
+            int fill = c_->job_pct * 20 / 100;
+            for (int i = 0; i < 20; i++) {
+                bar[i] = i < fill ? '#' : '-';
+            }
+            bar[20] = 0;
+            snprintf(sub, sn, "[%s]", bar);
+        }
+        return;
+    }
     const bool pct = !job_node_ || job_seen_pct_ || c_->job_pct > 0;         // a node's job shows a percentage once the operation reports one; a file written by a task always does
     if (c_->job_path[0]) {
         snprintf(left, ln, "Writing %s", c_->job_path);
@@ -2724,10 +2780,24 @@ bool MenuCtl::tick()
     if (!busy_) {
         return false;
     }
+    if (job_kind_ == JOB_ACTION && action_job_dropped()) {          // T312 (self-review S4): the menu closed with the load half in and the base cancelled it (mediamounts.cc
+        busy_ = false;                                               // action_drop_due): the job ends here, without a call
+        c_->job_cancel = false;
+        action_job_end();
+        job_pend_close(true);
+        char cm[96];
+        snprintf(cm, sizeof(cm), "Cancelled: %s (the menu closed)", job_task_->label);
+        set_status(cm, false);
+        return true;
+    }
     if (!job_started_ && c_->job_cancel) {                          // cancelled before the first chunk: nothing exists yet
         busy_ = false;
         sf_after_ = -1;
         c_->job_cancel = false;
+        if (job_kind_ == JOB_ACTION) {
+            action_job_end();                                        // final review A3: noted since start_load
+            job_pend_close(true);                                    // self-review: the job's end closes run_action's pend_begin here too
+        }
         if (job_bare_ && job_task_->label && job_task_->label[0]) {                       // the operation names its own target: say the task, not a file
             char cm[64];
             snprintf(cm, sizeof(cm), "Cancelled: %s", job_task_->label);
@@ -2739,11 +2809,32 @@ bool MenuCtl::tick()
     }
     const Task &t = *job_task_;
     OpResult r;
+    r.queue_full = false;                                            // only Executor::call sets it: a call that does not reach the executor (no executor, a binding refused) is no full queue
     const bool cancel_asked = c_->job_cancel;                        // the operation clears it when it drops the job
-    c_->job_step = true;
+    job_cancel_seen_ = job_cancel_seen_ || cancel_asked;             // T312 (self-review S2): a load that takes the cancel a call late still ends as cancelled
+    const bool was_started = job_started_;
+    c_->job_step = job_kind_ != JOB_CONFIG;                          // T312 (second review 5): config.load_job sets the flag for its own slots; raised here, an operation queued ahead of it would run stepped
     job_started_ = true;
-    int rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
+    int rc;
+    if (job_kind_ == JOB_ACTION) {                                   // T312 S1: the file action's own call, with its file and asked value
+        if (!was_started) {
+            c_->fs->file_loading(true);                              // final review A8: the flag of a file still being fetched is this first call's (taken below)
+        }
+        rc = m_run_bound(c_, t.op, t.bind, t.nbind, job_name_, &r, job_ask_);
+    } else if (job_kind_ == JOB_CONFIG) {                            // T312 S3a: config.load_job with the name picked; `next` from the second call on; the job's token
+        OpIn in[3] = { in_str("name", job_name_), in_int("next", was_started ? 1 : 0), in_int("token", job_token_) };
+        rc = m_call(c_, t.op, in, 3, &r);
+    } else {
+        rc = m_run_bound(c_, t.op, t.bind, t.nbind, 0, &r, 0, job_name_);
+    }
     c_->job_step = false;
+    if (rc == OPE_BUSY && r.queue_full) {                            // T312 (review 2a, second review 3, third review 2): the executor's queue was full and the handler did not run (exec.cc
+        job_started_ = was_started;                                  // Executor::call): the same call again at the next pass, for every kind of job; what the job holds (a partial load, a file,
+        return false;                                                // a config that waits) stays as it is. A handler's own OPE_BUSY is a refusal: the job ends below, red, with its reason
+    }
+    if (job_kind_ == JOB_ACTION && !was_started) {
+        job_fetch_ = c_->fs->file_loading(true);                     // final review A8: the first call opened the file; an open on another task later does not make the action pending
+    }
     if (c_->job_pct > 0) {
         job_seen_pct_ = true;
     }
@@ -2752,10 +2843,34 @@ bool MenuCtl::tick()
         sf_after_ = -1;
         c_->job_cancel = false;
         set_status(r.msg[0] ? r.msg : "failed", true);
-        if (is_browser()) {
+        if (job_kind_ == JOB_ACTION) {
+            action_job_end();
+            job_pend_close(job_cancel_seen_);                        // T312: the action's pend_end comes when its job ends (an /Online file still fetching runs it again); not after <- (final review A7)
+        }
+        if (job_kind_ == JOB_CONFIG) {
+            config_load_abandon(c_);                                 // T312 (review 2a): a failed call leaves no load waiting (config.load_job ends it first); were one to, its cancel path drops it
+        }
+        if (job_kind_ == JOB_TASK && is_browser()) {                // a load wrote nothing: the folder stays as it is
             fm_.load_dir();
             fm_.up_while_gone();
         }
+        return true;
+    }
+    if (r.more && job_kind_ != JOB_TASK) {
+        if (job_kind_ == JOB_ACTION && !was_started) {               // T312 (self-review S4): the load is half in from here; should the menu close, the base cancels it
+            action_job_loading();
+        }
+        if (job_kind_ == JOB_ACTION && job_cancel_seen_ && ++job_cancel_calls_ >= STEP_STALL_MAX) {
+            busy_ = false;                                           // final review A2: an operation that answers `more` to STEP_STALL_MAX calls since <- ignores the cancel; KS_BUSY takes every
+            c_->job_cancel = false;                                  // key, so without this end nobody could leave the menu. The base knows no slot and ejects nothing: what the operation
+            action_job_end();                                        // holds stays with it (a config's load has its own bound, StepWatch)
+            job_pend_close(true);
+            char cm[OP_MSG_MAX];
+            snprintf(cm, sizeof(cm), "Cancelled: %s (no answer to the cancel)", t.label);
+            set_status(cm, false);
+            return true;
+        }
+        set_status(job_cancel_seen_ ? "Cancelling ..." : "<- cancels", false);   // T312 D5: the row carries the file and the percentage; after <- the status keeps saying so
         return true;
     }
     if (r.more) {
@@ -2777,6 +2892,13 @@ bool MenuCtl::tick()
     busy_ = false;
     const bool dropped = c_->job_cancel;
     c_->job_cancel = false;
+    if (job_kind_ == JOB_CONFIG) {                                   // T312 (review 5): config.load_job says how it ended; a cancel it carried over from an earlier call shows only there
+        return load_end(r, r.ndata > 0 && r.data[0] == CONFIG_JOB_CANCELLED);
+    }
+    if (job_kind_ != JOB_TASK) {
+        action_job_end();
+        return load_end(r, job_cancel_seen_ || dropped);             // self-review S2: <- in any call of the job, not only this one
+    }
     c_->lib.nmarked = c_->lib.marked_cut = 0;                                            // a job used the marks up
     if (is_browser()) {
         fm_.load_dir();
@@ -2801,6 +2923,61 @@ bool MenuCtl::tick()
         (app_mode_ ? close_req_ : pump_close_) = true;
     }
     return true;
+}
+
+// T312 S1, S3a, S4: a load's job has ended (the operation answered done). After a cancel the slot is empty, the menu stays open and the status says "Cancelled: <label>",
+// with the operation's reason after it when it gives one: a file action's message after a full stop, a config's short reason in brackets ("Cancelled: Load config (no
+// progress)", second review 6: config.load_job answers the reason only, the details are on the console); else as the action without `job` ends (run_action_inner): the
+// folder of the file, the status "<label>: <file>" (a config: its message), a prompt the operation asked for, the menu closed - not while a core that needs a program
+// waits for one (closable: the pump's close does not ask).
+bool MenuCtl::load_end(const OpResult &r, bool cancelled)
+{
+    const Task &t = *job_task_;
+    char s[OP_MSG_MAX];
+    if (cancelled) {
+        if (job_kind_ == JOB_ACTION) {
+            job_pend_close(true);
+        }
+        int w = snprintf(s, sizeof(s), "Cancelled: %s", t.label);
+        if (r.msg[0] && w > 0 && w < (int)sizeof(s)) {
+            snprintf(s + w, sizeof(s) - w, job_kind_ == JOB_CONFIG ? " (%s)" : ". %s", r.msg);
+        }
+        set_status(s, false);
+        return true;
+    }
+    if (job_kind_ == JOB_ACTION) {
+        job_pend_close(false);
+        if (pend_on_) {
+            return true;                                             // an /Online file still fetching: pend_tick runs the action again
+        }
+        if (take_prompt()) {                                         // the operation asks which one (a zip of several): the menu stays up until the choice loads
+            pl_close_ = t.closes_menu;
+            return true;
+        }
+        note_last_dir(job_name_);
+        char lb[120];
+        media_action_label(c_, t.label, lb, sizeof(lb));
+        snprintf(s, sizeof(s), "%s: %s", lb, base_name_of(job_name_));
+        set_status(s, false);
+    } else {
+        set_status(r.msg[0] ? r.msg : "done", false);
+    }
+    if (t.closes_menu && closable()) {
+        leave();
+        (app_mode_ ? close_req_ : pump_close_) = true;
+    }
+    return true;
+}
+
+// T312: every end of a file action's job closes what run_action's pend_begin opened (run_action skips its own pend_end while the job runs): after a load that ran to its
+// end or failed, the action is pending (pend_tick runs it again, as without job) when its first call found the file still being fetched (job_fetch_, final review A8:
+// the flag of that call only; an /Online open on another task during the job does not count). The flag that stands now is taken all the same, as pend_end takes it. After
+// a cancel (self-review nit: the early cancel, <-, the menu closed, no answer to the cancel; final review A7: also a failed call after <-) the action the person
+// cancelled does not run again.
+void MenuCtl::job_pend_close(bool cancelled)
+{
+    c_->fs->file_loading(true);
+    pend_arm(job_act_, job_name_, job_ask_, job_fetch_ && !cancelled);
 }
 
 bool MenuCtl::text_key(int k, Result *out)
@@ -3159,7 +3336,9 @@ MenuCtl::Result MenuCtl::run_action(const FileAction &a, const char *file, int32
 {
     pend_begin();
     const Result r = run_action_inner(a, file, ask);
-    pend_end(a, file, ask);
+    if (!(busy_ && job_kind_ == JOB_ACTION)) {                      // T312: a job's pend_end comes when the job ends (load_end, tick)
+        pend_end(a, file, ask);
+    }
     return r;
 }
 
@@ -3171,7 +3350,13 @@ void MenuCtl::pend_begin()
 
 void MenuCtl::pend_end(const FileAction &a, const char *file, int32_t ask)
 {
-    if (c_->fs->file_loading(true) && strlen(file) < sizeof(pend_file_) && strlen(fm_.path) < sizeof(pend_dir_)) {
+    pend_arm(a, file, ask, c_->fs->file_loading(true));
+}
+
+// The action waits for its file (fetching: the file is still being fetched) and runs again from pend_tick
+void MenuCtl::pend_arm(const FileAction &a, const char *file, int32_t ask, bool fetching)
+{
+    if (fetching && strlen(file) < sizeof(pend_file_) && strlen(fm_.path) < sizeof(pend_dir_)) {
         pend_act_ = a;
         if (a.label && a.label != pend_label_) {                         // the label may be a repeated entry's (chooser_lbl_), which the next sheet refills
             snprintf(pend_label_, sizeof(pend_label_), "%s", a.label);
@@ -3209,6 +3394,17 @@ bool MenuCtl::pend_tick(uint32_t now)
     return true;
 }
 
+// The folder of the last file the menu mounted or ran: where a Create task's folder browser starts when the menu has no folder of its own
+void MenuCtl::note_last_dir(const char *file)
+{
+    const char *src = fm_.image_ft >= 0 ? fm_.path : file;          // inside a disk image: the image's own folder
+    const char *sl = strrchr(src, '/');
+    if (sl && sl != src && (size_t)(sl - src) < sizeof(fm_.last_dir)) {
+        memcpy(fm_.last_dir, src, (size_t)(sl - src));
+        fm_.last_dir[sl - src] = 0;
+    }
+}
+
 MenuCtl::Result MenuCtl::run_action_inner(const FileAction &a, const char *file, int32_t ask)
 {
     if (a.op && !strncmp(a.op, "ui.", 3)) {
@@ -3234,6 +3430,10 @@ MenuCtl::Result MenuCtl::run_action_inner(const FileAction &a, const char *file,
     if (a.index) {
         ask = a.index;                                                    // T228 R21: the number of the repeated entry goes to the bound asked value
     }
+    if (a.job) {                                                          // T312 S1, S2: a stepped load: the menu's job calls the operation (tick, load_end)
+        chooser_ = false;
+        return start_load(JOB_ACTION, &a, a.label, a.op, file, ask);
+    }
     int rc = m_run_bound(c_, a.op, a.bind, a.nbind, file, &r, ask);
     if (rc) {
         set_status(r.msg[0] ? r.msg : "failed", true);
@@ -3250,14 +3450,7 @@ MenuCtl::Result MenuCtl::run_action_inner(const FileAction &a, const char *file,
         return R_REDRAW;
     }
     const char *slash = strrchr(file, '/');
-    {   // the folder of the last file the menu mounted or ran: where a Create task's folder browser starts when the menu has no folder of its own
-        const char *src = fm_.image_ft >= 0 ? fm_.path : file;      // inside a disk image: the image's own folder
-        const char *sl = strrchr(src, '/');
-        if (sl && sl != src && (size_t)(sl - src) < sizeof(fm_.last_dir)) {
-            memcpy(fm_.last_dir, src, (size_t)(sl - src));
-            fm_.last_dir[sl - src] = 0;
-        }
-    }
+    note_last_dir(file);
     char s[200], lb[120];
     media_action_label(c_, a.label, lb, sizeof(lb));                      // T292 D3: "Mount Disk to Drive 9"
     snprintf(s, sizeof(s), "%s: %s", lb, slash ? slash + 1 : file);

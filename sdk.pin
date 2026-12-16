@@ -1,13 +1,13 @@
-# The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py sdk-0.6.3-e304aa5b; not edited by hand.
+# The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py sdk-0.6.3; not edited by hand.
 # tools/sdk_pin.py --fetch downloads the tarball, checks its SHA-256 and unpacks it into .sdk/ (not in git); the build checks
 # the unpacked VERSION against every value below. The run on main that publishes an SDK release opens the pull request that moves this file.
 sdk_version=0.6.3
-sdk_release=sdk-0.6.3-e304aa5b
+sdk_release=sdk-0.6.3
 sdk_repository=Jondalar/trx64mc-builds
 sdk_tarball=trx64-sdk-0.6.3.tar.gz
-sdk_tarball_sha256=3b0fe727bb630794847de5ce5c0ff756658607688171f12d2c9f653e0efab7b6
-source_commit=e304aa5b
+sdk_tarball_sha256=a23d372c025856a072f6f6439b1b4f9f1162ae91a764c6c0a4994edf25c534f5
+source_commit=4bcf94c0
 base_api=4.1
 abi_major=4
 api_headers_sha256=aaaf2d6430e3c68419def6854860fbb1ea435451680b51faa8f6d23173cae7a2
-base_archive_sha256=15538f047606e5ded91f6e175ecd90ce33a5fcf85dfeb706e6ba5b5997df1b01
+base_archive_sha256=4fdf19871057b3db7c3fe2522784b74e896c779a04731734b82c83b1596196d8

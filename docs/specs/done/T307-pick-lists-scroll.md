@@ -1,7 +1,7 @@
 # T307 — A pick screen opened from Home (Load config...) is drawn with its window: the selected row is always on the screen
 
-**Status:** BUILT (2026-12-13), in `integration` since 2026-12-14 (PR #354, branch run 49260532319 green): D1, D5, D6 built; S1-S4, S6 (every core's render
-build), S7 green; D4 built on branch `t307-d4-back-key` (§5), not yet merged; S5 passed on the board 2026-12-14 (41 configs).
+**Status:** DONE (2026-12-15, released in 0.3.3): S1-S7 proven, D4 merged with the 0.3.3 bundle (PR #365). History: BUILT (2026-12-13), in `integration` since 2026-12-14 (PR #354, branch run 49260532319 green): D1, D5, D6 built; S1-S4, S6 (every core's render
+build), S7 green; D4 built on branch `t307-d4-back-key` (§5), merged 2026-12-15 (#365); S5 passed on the board 2026-12-14 (41 configs).
 **Repo:** TRX64U-MultiCore — the generic core app (`coreapp/src/menuctl.cc`, `coreapp/src/ui.cc` draws by it; `coreapp/src/configlist.h` the limit of D5, shared
 with the host's `host/app/lib/host_core_cfgov.cc`), the render bench (`tests/coreapp/render/render.cc`, every core's render build) and the Amiga 1200's render build
 (`cores/amiga1200/app/tests/render.h`).
