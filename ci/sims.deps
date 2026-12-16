@@ -84,6 +84,7 @@ dma_bus: host/sim/dma_bus host/sim/usb/unisim_sim.vhd @bt_vhdl @gideon
 # T83: the VC-20 core boots a hand-written test program under GHDL
 vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
+vc20_pixw_ntsc: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
 hdmigeom: cores/vc20/sim cores/vc20/rtl cores/vc20/mono/host/vic_scaler.v cores/vc20/mono/host/pal_ram.v
 # T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
@@ -91,6 +92,7 @@ ti99: cores/ti99/sim cores/ti99/rtl
 ti99_core: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
+c264_std: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
 c264_tedsnd: cores/c264/sim cores/c264/rtl
 pet_boot: cores/pet/sim cores/pet/rtl
@@ -189,6 +191,7 @@ apple2_clk: @apple2
 apple2_video: @apple2
 apple2_video_text: @apple2
 apple2_video_flip: @apple2
+apple2_video_pal: @apple2
 apple2_auxlc: @apple2
 apple2_keys: @apple2
 apple2_pdl: @apple2
@@ -225,7 +228,7 @@ zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.p
 @cpcrtl = cores/cpc/rtl cores/cpc/gen cores/cpc/trx cores/cpc/sim/run.sh cores/cpc/sim/tb_cpc.v cores/cpc/sim/hw_rgb.vh cores/cpc/sim/ddr2c_model.v cores/zx/rtl/ym2149.sv cores/zx/gen/t80pa.v cores/zx/shared
 cpc_cpu: @cpcrtl :(glob)cores/cpc/sim/prog/page.* :(glob)cores/cpc/sim/prog/page664.* :(glob)cores/cpc/sim/prog/page464.* :(glob)cores/cpc/sim/prog/slots.*
   :(glob)cores/zx/sim/prog/z80s.* tools/cpc_slots.py
-cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.*
+cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.* :(glob)cores/cpc/sim/prog/hz.*
 cpc_io: @cpcrtl :(glob)cores/cpc/sim/prog/audio.* :(glob)cores/cpc/sim/prog/keys.* tools/zxcpc_keys.py
 cpc_media: @cpcrtl :(glob)cores/cpc/sim/prog/tape.* :(glob)cores/cpc/sim/prog/disk.* :(glob)cores/zx/sim/prog/tape48.* tools/cpc_progs.py
 cpc_fdcscan: @cpcrtl cores/cpc/sim/tb_fdcscan.v tools/cpc_progs.py

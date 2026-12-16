@@ -115,3 +115,39 @@ core version is found and fixed with T308.**
 **P3 closed, 2026-12-16 (`n034-scpu`):** fixed. Elrondo46 on #347, 2026-12-15 20:39, on the test build of run 49596433142: "SID work is great and
 fully functionnal" and "poppel sound and image problem is FIXED". The pops came with the two-SID defect that T308 fixed; the four-capture measurement
 above is no longer needed and is not taken.
+
+### zx (pkg034-zx)
+
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
+**P2 (#291), 2026-12-15: cause not found from the code; the board decides.**
+- The games' jump test (SkoolKit disassemblies, no image read): Manic Miner 35927-35961 jumps on any key of half-rows A8 or A15
+  (`LD BC,32510; IN A,(C); AND 31; CP 31`), on '0' or '7' (`LD B,239 ... AND 9`), or on Kempston fire (`IN (31)` bit 4) when its Kempston
+  indicator (33881) is 1; Jet Set Willy 36717-36749 the same. Both set the indicator by reading port 31 256 times (1 when bit 5 is never set).
+- With no input the core answers "no jump": the half-row AND over `zx_mat | inj_l | joymat(...)` (`cores/zx/trx/zx_core.v:262-269`), port FE
+  `{1, tape_level, 1, kbd}` (`:312`), Kempston gated by the mode register, 0x00 with "None" (`:270-274`); port 0x1F is an exact low-byte
+  match, FE is A0 = 0, nothing else answers (`:312-313`). `cores/zx/sim/tb_zx.v:922-960` (mode `keys48`) covers keys = 0, both modes None with
+  every joystick line pressed, and inject. `tools/zxcpc_keys.py --check` passes; no jump key is set unless its C64 key is down.
+- Ruled out: INJECT is written only on page 0 (`zx_regs.v:183, :198`) and the app never writes it; the joystick mode registers cross into the
+  machine clock correctly (`zx_core.v:117, :124-125`); the joystick pins have pull-ups and are inverted to active high
+  (`mono/host/pins.xdc:126`, `mono/host/top.v:948`); the keyboard path in `mono/host` equals `host/` apart from the T181 hotkey mask.
+- One way a key stays held untouched: SHIFT LOCK. `bling_keyboard.v` holds `keys[15]` while locked (`assign keys = down | lock<<15`); SHIFT
+  alone becomes CAPS SHIFT (`zx_keys.v`, `shift & ~other`), which is a jump key. Unproven.
+- Port 0x1F answers bits 7:5 = 000 in every mode (`zx_core.v:273`), so both games always see a Kempston interface (MiSTer does the same);
+  harmless while no fire bit reaches the core.
+- Side finding (not P2): the 48K extended mode (CAPS + SYM together) cannot be typed: SHIFT + C= gives SYM only (`tools/zxcpc_keys.py:140`).
+
+**Board measurement (Alex):** (1) Manic Miner `.sna`, ENTER: does Willy jump; with both joystick ports None; is the SHIFT LOCK LED lit?
+(2) While he jumps, the host debug registers 3/4 (`keys_s2`) and 5 (`pins_s2`) over JTAG (`cores/zx/mono/host/top.v:1142-1144`): a set bit is a
+held key (col*8+row) or pin. (3) In 128K BASIC:
+`10 FOR r=0 TO 7: PRINT AT r,0;IN (254+256*(255-2^r));"   ": NEXT r: PRINT AT 8,0;IN 31;"   ": GO TO 10` — a correct core shows 191 on all
+eight rows and 0 for port 31 with nothing touched. Clean reads while Willy jumps: the cause is not input (look at the snapshot and CPU path,
+RAM 33881, 32875, 32878).
+
+### diag (pkg034-diag)
+
+- Merged into `n034-cores` (2026-12-16) on today's integration; unit group passed there; pipeline bitstream (LUT, WNS) and board rows still pending.
+
+- **P4, read 2026-12-15.** The delivery zildac used is the pre-release `main-eaf3714b` of `Jondalar/trx64mc-builds` (the link of the #314 answer: "Download `diag.cor` ... copy it into the folder with your other cores"). That pre-release holds `diag.cor` (3176624 bytes) and `SD.zip` (22930 bytes); `SD.zip` lists 24 entries `cores/diag/...`, among them `cores/diag/tests/edid.toml` (343 bytes). `unzip -Z1` of that `SD.zip` against `find cores/diag/sd` of the source tree: the same 24 paths. `main-4bcf94c0` (the commit of 0.3.3) carries the same `SD.zip` (22930 bytes, `cores/diag/tests/edid.toml` listed). The release bundles `trx64mc-0.3.2.zip` / `0.3.3.zip` and their `v0.3.x-<sha8>` pre-releases hold no diag file at all (0 entries; by design, `tools/make_release_mc.sh`, T239.5 D21).
+- **Cause:** not the delivery step. `diag.cor` does not contain `tests/` (`cores/diag/mono/core.toml` excludes `cores/diag/sd`); the files are only in `SD.zip`, and the answer in #314 named `diag.cor` alone and not `SD.zip`, so the card had no `cores/diag/tests/edid.toml` until he copied it from the source. No file is missing from the delivery; nothing in `ci/` or `tools/` changes.
+- **S4:** the listing of the current delivery's `SD.zip` above shows `tests/edid.toml`; the unpacked-delivery task run is board (Alex): unzip `SD.zip` at the card root beside `cores/diag.cor`, run "Save the screen's EDID".

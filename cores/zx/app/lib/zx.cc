@@ -1,4 +1,4 @@
-// The ZX Spectrum descriptor (T91 D11, T93 D3, T104): ROMs from roms/zx, the model and the joystick settings, snapshots (.sna, .z80) and
+// The ZX Spectrum descriptor (T91 D11, T93 D3, T104): ROMs from roms/zx, the model, System Mode (T316) and joystick settings, snapshots (.sna, .z80) and
 // tapes (.tap, .tzx) from the file browser. The register block is cores/zx/trx/zx_regs.v; the picture is an RGB565 frame
 // buffer the core writes into the DDR2 for the host's pixel layer (T119, as the C264's), so the descriptor has the buffers and the application
 // sets the layer up; the host's scaler path is idle. Tape and snapshot formats are tape_pulses.cc and zx_snap.cc.
@@ -10,6 +10,7 @@
 #include "zx_snap.h"
 #include "tape_deck.h"
 #include "cores.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -43,9 +44,10 @@ static void write_ctrl(CoreCtx *c)
 }
 
 // ---- settings ------------------------------------------------------------------------------------------------------------
-enum { S_MODEL = 0, S_JOY1, S_JOY2, S_EAR, S_COUNT };
+enum { S_MODEL = 0, S_SYS, S_JOY1, S_JOY2, S_EAR, S_COUNT };
 
 static const char *const model_names[] = { "48K", "128K" };
+static const char *const sys_names[]   = { "PAL", "NTSC" };   // T316 D5: the ULA's 50 Hz frame (312 / 311 lines) or its 60 Hz frame (264 lines)
 static const char *const joy_names[]   = { "None", "Kempston", "Sinclair 1 (keys 6-0)", "Sinclair 2 (keys 1-5)", "Cursor (5 6 7 8 0)" };
 static const char *const ear_names[]   = { "Off", "On" };
 
@@ -96,6 +98,15 @@ static int op_model(CoreCtx *c, const OpArgs &a, OpOut &o)
     int got;
     return select_model(c, a.i(0), &got, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
+// T316 D5: the System Mode. The ULA's frame (the core takes SYSMODE in reset: 264 lines at NTSC, 312 / 311 at PAL) and the HDMI family of the
+// picture (60 Hz or 50 Hz rows), as pet.set_hz. The Spectrum's clock is the same for both: no format byte for the host's mode controller.
+static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0) ? 1 : 0;
+    c->io->wr(ZX_SYSMODE, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    return OPE_OK;
+}
 static int op_joy1(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(ZX_JOY1, (uint8_t)a.i(0)); return OPE_OK; }
 static int op_joy2(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(ZX_JOY2, (uint8_t)a.i(0)); return OPE_OK; }
 static int op_ear(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -110,6 +121,7 @@ static const ArgSpec ear_arg[]   = { ARG_INT("value", 0, 1) };
 
 static const Setting settings[S_COUNT] = {
     { "Model",              model_names, 2, 0, WHEN_RESET, "zx.set_model" },
+    { "System Mode",        sys_names,   2, 0, WHEN_RESET, "zx.set_sysmode" },
     { "Joystick port 1", joy_names, 5, 0, WHEN_LIVE, "zx.set_joy1", 0, 0, "input" },
     { "Joystick port 2", joy_names, 5, 1, WHEN_LIVE, "zx.set_joy2", 0, 0, "input" },
     { "Tape sound",         ear_names,   2, 0, WHEN_LIVE,  "zx.set_ear" },
@@ -308,6 +320,7 @@ static void zx_register(OpRegistry &r)
     r.contributor("zx");
     MEM_OPS(r, zx_mem, 0x1FFFF);
     r.add_op("zx.set_model", model_arg, 1, op_model);
+    r.add_op("zx.set_sysmode", model_arg, 1, op_sysmode);
     r.add_op("zx.set_joy1", joy_arg, 1, op_joy1);
     r.add_op("zx.set_joy2", joy_arg, 1, op_joy2);
     r.add_op("zx.set_ear", ear_arg, 1, op_ear);

@@ -1,6 +1,6 @@
 -- T89 benches: the Apple //e core with its clocks and a model of the host's two DDR2 ports around it, so that a bench only drives
 -- what the app and the C64U drive (registers, DMA window, keys, joysticks, the pause) and reads what comes out.
---   clocks     sys_clk 32.7273 MHz (the host's NTSC clock, 7/16 of it is the Apple's 14.318 MHz), cpu_clk 100 MHz, ui_clk 75 MHz (the MIG's, host/top.v),
+--   clocks     sys_clk of the host's mode `hmode` (1: 32.7257 MHz, SYS_HALF 15.2784 ns; 0: 31.5278 MHz, SYS_HALF 15.859 ns), cpu_clk 100 MHz, ui_clk 75 MHz (the MIG's, host/top.v),
 --              mclk 12.288 MHz
 --   e port     the frame writer's: every write lands in `emem` (the four frame buffers, 4 MB from FB_BASE); e_rdy is 1 except for
 --              the clocks a throttle pattern takes it away (E_BUSY of 8: one in eight clocks)
@@ -20,12 +20,14 @@ entity a2_harness is
     REPEAT_RATE  : integer := 91000;
     C_LAT      : integer := 40;           -- ui_clk cycles from the read command to the data: 0.53 us, inside the 0.4-0.7 us the aux RAM has to live with
     E_BUSY     : integer := 8;
+    SYS_HALF   : time := 15.2784 ns;       -- half the sys_clk period of the host's mode `hmode`
     FB_BASE_W  : integer := 16#E80000#;       -- 16-bit word address of 0x01D00000
     AUX_BASE_W : integer := 16#880000#        -- 0x01100000
   );
   port (
     sys_clk, cpu_clk, ui_clk, mclk : out std_logic;
     sys_rst    : in  std_logic;
+    hmode      : in  std_logic_vector(1 downto 0) := "01";
     halt_req   : in  std_logic := '0';
     reset_req  : in  std_logic := '0';
     halted, running : out std_logic;
@@ -95,7 +97,7 @@ architecture sim of a2_harness is
   shared variable cmem : mem_c := (others => (others => '0'));
   signal ecnt : unsigned(2 downto 0) := (others => '0');
 begin
-  sclk <= not sclk after 15.278 ns;          -- 32.7273 MHz
+  sclk <= not sclk after SYS_HALF;
   pclk <= not pclk after 5 ns;
   uclk <= not uclk after 6.667 ns;
   mck  <= not mck after 40.69 ns;
@@ -106,7 +108,7 @@ begin
   core : entity work.a2_core
     generic map (AUX_DDR => AUX_DDR, MOUSE => MOUSE, COLD_CLKS => COLD_CLKS, WARM_CLKS => WARM_CLKS, REPEAT_DELAY => REPEAT_DELAY, REPEAT_RATE => REPEAT_RATE)
     port map (
-      sys_clk => sclk, sys_rst => sys_rst, cpu_clk => pclk, mclk => mck, ui_clk => uclk, ui_rst => ui_rst,
+      sys_clk => sclk, sys_rst => sys_rst, vmode_sys => hmode, cpu_clk => pclk, mclk => mck, ui_clk => uclk, ui_rst => ui_rst,
       reset_req => reset_req, halt_req => halt_req, halted => a_halted, running => a_running,
       keys => keys, joy1 => joy1, joy2 => joy2, restore => restore,
       dma_req_tgl => dma_req_tgl, dma_addr => dma_addr, dma_we => dma_we, dma_wdata => dma_wdata, dma_rom => dma_rom,

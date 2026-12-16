@@ -40,11 +40,13 @@ avguard: host
 dma_bus: host
 vc20: large:vc20
 vc20_pixw: large:vc20
+vc20_pixw_ntsc: large:vc20
 hdmigeom: large:vc20
 ti99: core:ti99
 ti99_core: core:ti99
 c264_glue: large:c264
 c264_pixw: large:c264
+c264_std: large:c264
 c264_colors: large:c264
 c264_tedsnd: large:c264
 pet_boot: large:pet
@@ -137,6 +139,7 @@ apple2_clk: core:apple2
 apple2_video: core:apple2
 apple2_video_text: core:apple2
 apple2_video_flip: core:apple2
+apple2_video_pal: core:apple2
 apple2_auxlc: core:apple2
 apple2_keys: core:apple2
 apple2_pdl: core:apple2

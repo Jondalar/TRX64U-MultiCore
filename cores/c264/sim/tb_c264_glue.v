@@ -17,7 +17,7 @@ module tb_c264_glue;
     // ------------------------------------------------------------ S3: the enable
     reg hold = 0;
     wire en;
-    c264_nco nco (.clk(sys_clk), .hold(hold), .en(en));
+    c264_nco nco (.clk(sys_clk), .hold(hold), .ntsc(1'b0), .en(en));
     integer en_cnt = 0, clk_cnt = 0, run = 0;
     always @(posedge sys_clk) if (run) begin clk_cnt <= clk_cnt + 1; if (en) en_cnt <= en_cnt + 1; end
 
@@ -99,14 +99,14 @@ module tb_c264_glue;
     wire rg_ack, rg_irq, px_we, px_re;
     reg ev_vsync = 0, ev_flip = 0, ev_frame = 0;
     wire [7:0] ctrl;
-    wire model, ram64, jswap;
+    wire model, ram64, jswap, sysm;
     wire [2:0] rsel;
     wire [1:0] cart;
     wire [31:0] fbb, fbs;
     c264_regs regs (.clk(cpu_clk), .we(rg_we), .re(rg_re), .addr(rg_addr), .wdata(rg_wd), .rdata(rg_rd), .ack(rg_ack), .irq(rg_irq),
         .build(32'h12345678), .ddr_cal(64'h0123456789ABCDEF), .px_we(px_we), .px_re(px_re), .px_rdata(8'h5A),
         .ev_vsync(ev_vsync), .ev_flip(ev_flip), .ev_frame(ev_frame),
-        .ctrl(ctrl), .model(model), .ram64(ram64), .joy_swap(jswap), .rom_sel(rsel), .cart(cart), .fb_base(fbb), .fb_stride(fbs),
+        .ctrl(ctrl), .model(model), .ram64(ram64), .joy_swap(jswap), .sysmode(sysm), .rom_sel(rsel), .cart(cart), .fb_base(fbb), .fb_stride(fbs),
         .status(8'h02), .frames(16'h1234), .cpuaddr(16'hE000), .fb_latest(8'h82), .fb_seq(8'h07), .fb_over(16'h0003));
     task rwr(input [16:0] a, input [7:0] d);
         begin @(posedge cpu_clk); rg_addr <= a; rg_wd <= d; rg_we <= 1; @(posedge cpu_clk); rg_we <= 0; end
@@ -248,6 +248,8 @@ module tb_c264_glue;
         rrd(17'h008, r); rrd(17'h00B, r2); check(r == 8'h78 && r2 == 8'h12, "S11 BUILD");
         rwr(17'h0A1, 8'h01); rrd(17'h0A1, r); check(r == 8'h01 && model == 1, "S11 MODEL");
         rwr(17'h0A2, 8'h01); rrd(17'h0A2, r); check(r == 8'h01 && ram64 == 1, "S11 RAM_SIZE");
+        rwr(17'h0A5, 8'h01); rrd(17'h0A5, r); check(r == 8'h01 && sysm == 1, "S11 SYSMODE");
+        rwr(17'h0A5, 8'h00); rrd(17'h0A5, r); check(r == 8'h00 && sysm == 0, "S11 SYSMODE back to PAL");
         rwr(17'h0B0, 8'h05); rrd(17'h0B0, r); check(r == 8'h05 && rsel == 5, "S11 ROM_SEL");
         rwr(17'h0B1, 8'h03); @(posedge cpu_clk); #1 check(cart == 3, "S11 CART");
         rwr(17'h0C4, 8'h00); rwr(17'h0C5, 8'h00); rwr(17'h0C6, 8'hD0); rwr(17'h0C7, 8'h01);

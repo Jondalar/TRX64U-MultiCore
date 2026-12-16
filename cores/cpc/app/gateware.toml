@@ -93,8 +93,8 @@ size = 0x8
   width = 32
   dir = "r"
 
-# 030-038: the picture's geometry. frame_clks is the sys_clk count per CPC frame (628,992 = 0x99900, 32 bit at 030-033); src_w and src_h are the frame
-# buffer's pixels per line (720) and line count (540), both 16 bit; bufs is the number of frame buffers (3)
+# 030-038: the picture's geometry. frame_clks is the sys_clk count per CPC frame of the standard running (T316: 50 Hz 628,992 = 0x99900, 312 lines; 60 Hz 528,192 =
+# 0x80F40, 262 lines; 32 bit at 030-033); src_w and src_h are the frame buffer's pixels per line (720) and line count (540), both 16 bit; bufs is the number of frame buffers (3)
 [[block]]
 name = "geom"
 module = "cpc_regs"
@@ -123,7 +123,9 @@ size = 0x9
   dir = "r"
 
 # 0A0-0AD: the machine. ctrl b0 holds the core in reset, b1 halts it (Freeze); model is 0 = 464, 1 = 664, 2 = 6128 (taken in reset); joy b0 swaps the host's two joystick ports; crtc b0 is the CRTC type
-# (0 HD6845S / UM6845, 1 UM6845R); status b0 in reset, b1 held, b3:2 the model running; frames is the CPC's frame counter, cpuaddr a sample of the CPU's address bus
+# (0 HD6845S / UM6845, 1 UM6845R); sysmode b0 is the System Mode (T316): 0 = 50 Hz, 1 = 60 Hz, the link LK4 (PPI port B bit 4 reads 1 at 50 Hz, 0 at 60 Hz), taken in reset;
+# status b0 in reset, b1 held, b3:2 the model running, b4 the System Mode running (1 = 60 Hz); lines is the Gate Array's line count of the last frame (HSYNC between two
+# VSYNC: 312 with the firmware's 50 Hz CRTC values, 262 with its 60 Hz ones); frames is the CPC's frame counter, cpuaddr a sample of the CPU's address bus
 [[block]]
 name = "machine"
 module = "cpc_regs"
@@ -175,6 +177,24 @@ size = 0xE
     name = "model"
     shift = 2
     bits = 2
+    [[block.property.field]]
+    name = "hz60"
+    shift = 4
+    bits = 1
+  [[block.property]]
+  name = "sysmode"
+  offset = 0x5
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "hz60"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "lines"
+  offset = 0x6
+  width = 16
+  dir = "r"
   [[block.property]]
   name = "frames"
   offset = 0x8

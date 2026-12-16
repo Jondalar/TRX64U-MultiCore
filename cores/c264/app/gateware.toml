@@ -89,7 +89,7 @@ size = 0x08
   dir = "r"
 
 # 0A0-0AD: the machine. ctrl b0 reset hold, b1 halt (Freeze); model b0 0 C16 / C116, 1 Plus/4, ram_size b0 0 16 KB mirrored, 1 64 KB, joy_swap b0 swaps the host's two joystick ports (all three taken at the
-# core's next reset); status b0 in reset, b1 held (Freeze), b2 the TED's PAL flag; frames the frame counter (low 16 bits); cpuaddr the CPU's address bus (a sample)
+# core's next reset); status b0 in reset, b1 held (Freeze), b2 the TED's NTSC flag (0 PAL, 1 NTSC); sysmode b0 the standard, 0 PAL, 1 NTSC, taken in the machine's reset (T316); frames the frame counter (low 16 bits); cpuaddr the CPU's address bus (a sample)
 [[block]]
 name = "c264_machine"
 module = "c264_regs"
@@ -138,9 +138,14 @@ size = 0x0E
     shift = 1
     bits = 1
     [[block.property.field]]
-    name = "pal"
+    name = "ntsc"
     shift = 2
     bits = 1
+  [[block.property]]
+  name = "sysmode"
+  offset = 0x5
+  width = 8
+  dir = "rw"
   [[block.property]]
   name = "frames"
   offset = 0x8

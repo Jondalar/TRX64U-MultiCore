@@ -6,12 +6,16 @@
 //
 // Clock (D4): everything runs on sys_clk (the host's C64 clock, 31.527778 MHz PAL) with clock enables from one accumulator
 // (zxcpc_nco). ce_7mn is the pixel clock (7 MHz class), ce_7mp the same enable two clocks later (the ULA wants both phases of its 7 MHz
-// clock; its CPU-clock enables come from it with the contention). The rate is fitted so that one Spectrum frame is exactly the
+// clock; its CPU-clock enables come from it with the contention). The rate is fitted so that one 50 Hz Spectrum frame is exactly the
 // scaler's frame of 628,992 sys_clk: 48K pixel x 2/9 (139,776 pixel clocks), 128K x 5909/26208 (141,816). The machine runs
 // +0.089 % (48K) and +0.207 % (128K) fast; its video, the AY and the tape follow the same enable.
+// System Mode (T316): SYSMODE b0, taken in reset like the model, gives the ULA its 60 Hz frame of 264 lines (m60, rtl/ula.sv). The clock
+// stays: 48K 118,272 pixel clocks = 532,224 sys_clk a frame (59.24 Hz), 128K 120,384 (59.05 Hz); a 60 Hz frame is no multiple of the
+// scaler's frame.
 // Freeze (D12): the request is taken at the next frame boundary (the ULA's VSync rising edge); all enables then stop together. The
 // resume waits for the frame counter `fc` to be at the value it had at the stop, so the machine restarts on the very clock a
-// never-paused run would have had it, and the scaler's lock holds.
+// never-paused run would have had it, and the scaler's lock holds (at 60 Hz the resume waits for the same count; the machine's frame is not
+// tied to it then).
 // Picture (T119): the ULA's I,G,R,B of every pixel enable (ce_7mp) as RGB565 into a DDR2 frame buffer of the host's pixel layer through
 // the general port e_* (zx_pixw: 344 x 280, the ULA's visible raster, four buffers). The host's VIC-II raster input (pix_*) gets a dummy
 // raster of the scaler's size (504 dots of 4 clocks, 312 lines, colour 0, never stops: the scaler locks to it, as for the C264).
@@ -97,7 +101,7 @@ module zx_core #(
 );
     // ================================================================ the app's settings (cpu_clk) into sys_clk
     wire [7:0]  r_ctrl;
-    wire        r_model, r_snapgo, r_tplay, r_tseek;
+    wire        r_model, r_snapgo, r_tplay, r_tseek, r_sys;
     wire [2:0]  r_winpage;
     wire [2:0]  r_j1, r_j2, r_border;
     wire [215:0] r_dir;
@@ -108,13 +112,13 @@ module zx_core #(
     wire [24:0] r_tpos;
     wire [39:0] r_inject;
     (* ASYNC_REG = "TRUE" *) reg [7:0] ctrl_s1 = 8'd0, ctrl_s2 = 8'd0;
-    (* ASYNC_REG = "TRUE" *) reg [10:0] set_s1 = 11'd0, set_s2 = 11'd0;     // {tape play, win page and ROM bank, joy2 mode, joy1 mode, model}
+    (* ASYNC_REG = "TRUE" *) reg [11:0] set_s1 = 12'd0, set_s2 = 12'd0;     // {System Mode, tape play, win page and ROM bank, joy2 mode, joy1 mode, model}
     (* ASYNC_REG = "TRUE" *) reg [2:0] go_s = 3'b000, sk_s = 3'b000;
     reg [39:0] inj_l = 40'd0;
     always @(posedge sys_clk) begin
         ctrl_s1 <= r_ctrl;
         ctrl_s2 <= ctrl_s1;
-        set_s1 <= {r_tplay, r_winpage, r_j2, r_j1, r_model};
+        set_s1 <= {r_sys, r_tplay, r_winpage, r_j2, r_j1, r_model};
         set_s2 <= set_s1;
         go_s <= {go_s[1:0], r_snapgo};
         sk_s <= {sk_s[1:0], r_tseek};
@@ -125,6 +129,7 @@ module zx_core #(
     wire [2:0] joy2_mode = set_s2[6:4];
     wire [2:0] winpage_s = set_s2[9:7];
     wire       tplay_s   = set_s2[10];
+    wire       sys_s     = set_s2[11];
     wire       go_ev     = go_s[2] ^ go_s[1];
 
     // ================================================================ reset
@@ -133,9 +138,10 @@ module zx_core #(
     reg        rst_q = 1'b1;
     reg [7:0]  rcnt = 8'd0;
     reg        m128_l = 1'b0;
+    reg        m60_l = 1'b0;                        // T316: the System Mode running, 1 = NTSC (the ULA's 60 Hz frame)
     always @(posedge sys_clk) begin
         rst_q <= rst_core;
-        if (rst_core) begin rcnt <= 8'd0; m128_l <= model_s; end
+        if (rst_core) begin rcnt <= 8'd0; m128_l <= model_s; m60_l <= sys_s; end
         else if (rcnt != 8'hFF) rcnt <= snap_mask ? 8'hFF : rcnt + 8'd1;   // a snapshot load ends the stretch at once (the CPU's reset is released by its FSM)
     end
     reg        snap_cpu_hold = 1'b0, snap_blk = 1'b0, snap_dirset = 1'b0, snap_busy = 1'b0;
@@ -217,7 +223,7 @@ module zx_core #(
         .vram_addr(vram_addr), .vram_dout(vram_dout), .port_ff(port_ff),
         .ulap_avail(1'b0), .ulap_sel(), .ulap_dout(), .ulap_ena(), .ulap_mono(), .ulap_color(),
         .tmx_avail(1'b0), .mode512(),
-        .snow_ena(1'b0), .mZX(1'b1), .m128(m128_l), .scorp_tim(1'b0), .page_scr(page_scr), .page_ram(page_ram),
+        .snow_ena(1'b0), .mZX(1'b1), .m128(m128_l), .m60(m60_l), .scorp_tim(1'b0), .page_scr(page_scr), .page_ram(page_ram),
         .border_color(border_color), .wide(2'b00), .overscan(2'b00),
         .HSync(HSync), .VSync(VSync), .HBlank(HBlank), .VBlank(VBlank), .I(I), .R(R), .G(G), .B(B)
     );
@@ -372,7 +378,8 @@ module zx_core #(
     // ================================================================ picture
     // The pixel of every ce_7mp, with the blanking of the same clock: the frame buffer window starts at the first pixel after HBlank
     // (zx_pixw). y0 is the number of lines between the end of VBlank and the first row: the 128K has a line less in the frame, so the
-    // window starts a line earlier and the paper sits at row 44 in both models (tb_zx pixw).
+    // window starts a line earlier and the paper sits at row 44 in both models (tb_zx pixw). T316: the 60 Hz frame (both models) shows 24
+    // lines above the paper and 24 below: its first line goes to row 20 (ytop), rows 0-19 and 260-279 (ybot) are written black (tb_zx hz).
     wire       HBlank_s = HBlank;
     reg        hb_p = 1'b1;
     wire       line_start = hb_p & ~HBlank_s;
@@ -392,7 +399,8 @@ module zx_core #(
     wire [31:0] fb_base, fb_stride;
     wire [15:0] fb_lines, fb_acc, fb_uidbg;
     zx_pixw pixw (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(ce_7mp), .y0(m128_l ? 10'd2 : 10'd3), .rgb565(rgb_w), .hblank(HBlank_s), .vblank(VBlank),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(ce_7mp), .y0(m60_l ? 10'd0 : m128_l ? 10'd2 : 10'd3),
+        .ytop(m60_l ? 10'd20 : 10'd0), .ybot(m60_l ? 10'd260 : 10'd280), .rgb565(rgb_w), .hblank(HBlank_s), .vblank(VBlank),
         .quiet(pw_quiet), .frame_tgl(fb_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over),
         .lines_out(fb_lines), .e_acc(fb_acc), .ui_dbg(fb_uidbg),
         .fb_base(fb_base), .fb_stride(fb_stride),
@@ -463,7 +471,7 @@ module zx_core #(
     (* ASYNC_REG = "TRUE" *) reg [2:0] ft_s = 3'b000;
     always @(posedge cpu_clk) ft_s <= {ft_s[1:0], frame_tgl};
     wire ev_frame = ft_s[2] ^ ft_s[1];
-    wire [7:0] status = {4'd0, m128_l, snap_busy, hold_q, rst_q | (rcnt != 8'hFF)};
+    wire [7:0] status = {3'd0, m60_l, m128_l, snap_busy, hold_q, rst_q | (rcnt != 8'hFF)};
     // the tape's status crosses as a few quasi static bits
     (* ASYNC_REG = "TRUE" *) reg [3:0] ts1 = 4'd0, ts2 = 4'd0;
     always @(posedge cpu_clk) begin ts1 <= {tape_err, tape_stop, tape_eof, tape_playing}; ts2 <= ts1; end
@@ -471,7 +479,7 @@ module zx_core #(
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(r_ctrl), .model(r_model), .joy1_mode(r_j1), .joy2_mode(r_j2), .win_page(r_winpage), .snap_go_tgl(r_snapgo),
+        .ctrl(r_ctrl), .model(r_model), .sysmode(r_sys), .joy1_mode(r_j1), .joy2_mode(r_j2), .win_page(r_winpage), .snap_go_tgl(r_snapgo),
         .snap_dir(r_dir), .snap_7ffd(r_7ffd), .snap_border(r_border), .snap_ay(r_ay), .snap_aysel(r_aysel),
         .tape_play(r_tplay), .tape_base(r_tbase), .tape_seek_pos(r_tpos), .tape_seek_tgl(r_tseek), .inject(r_inject),
         .status(status), .frames(frames), .cpuaddr(cpu_a),

@@ -18,11 +18,13 @@
 #define ZX_MODEL        ZX_OFS(DRV_machine_model_ADDR)                // b0: 0 = 48K, 1 = 128K, taken in reset
 #define ZX_JOY1         ZX_OFS(DRV_machine_joy1_ADDR)                 // what the host's port 1 acts as
 #define ZX_JOY2         ZX_OFS(DRV_machine_joy2_ADDR)                 // ... and port 2: 0 none, 1 Kempston, 2 Sinclair 1 (keys 6-0), 3 Sinclair 2 (keys 1-5), 4 Cursor (5 6 7 8 0)
-#define ZX_STATUS       ZX_OFS(DRV_machine_status_ADDR)               // b0 in reset, b1 held (Freeze), b2 snapshot load busy, b3 128K running
+#define ZX_STATUS       ZX_OFS(DRV_machine_status_ADDR)               // b0 in reset, b1 held (Freeze), b2 snapshot load busy, b3 128K running, b4 NTSC running
 #define ZX_ST_RESET     DRV_machine_status_in_reset_MASK
 #define ZX_ST_HELD      DRV_machine_status_held_MASK
 #define ZX_ST_SNAPBUSY  DRV_machine_status_snap_busy_MASK
 #define ZX_ST_M128      DRV_machine_status_m128_MASK
+#define ZX_ST_NTSC      DRV_machine_status_ntsc_MASK
+#define ZX_SYSMODE      ZX_OFS(DRV_machine_sysmode_ADDR)              // T316: b0 the System Mode, 0 = PAL (50 Hz), 1 = NTSC (the ULA's 264 lines, 60 Hz); taken in reset
 #define ZX_SNAP_GO      ZX_OFS(DRV_machine_snap_go_ADDR)              // any write starts the snapshot load while CTRL.b0 holds the reset
 #define ZX_FRAMES       ZX_OFS(DRV_machine_frames_ADDR)               // 16 bit
 #define ZX_FB_LATEST    ZX_OFS(DRV_video_fb_latest_ADDR)              // b7 valid, b1:0 the buffer of the newest complete frame (T119)

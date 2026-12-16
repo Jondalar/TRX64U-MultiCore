@@ -42,11 +42,13 @@
 1|dma_bus|600|sh host/sim/dma_bus/run.sh
 1|vc20|900|sh cores/vc20/sim/run.sh
 1|vc20_pixw|1200|sh cores/vc20/sim/run_pixw.sh
+1|vc20_pixw_ntsc|1200|NTSC=1 sh cores/vc20/sim/run_pixw.sh
 2|hdmigeom|1500|sh cores/vc20/sim/run_hdmigeom.sh
 1|ti99|300|sh cores/ti99/sim/run.sh
 1|ti99_core|300|sh cores/ti99/sim/run_core.sh
 1|c264_glue|600|sh cores/c264/sim/run_glue.sh
 1|c264_pixw|900|sh cores/c264/sim/run_pixw.sh
+1|c264_std|450|sh cores/c264/sim/run_std.sh
 1|c264_colors|300|sh cores/c264/sim/run_colors.sh
 1|c264_tedsnd|900|sh cores/c264/sim/run_tedsnd.sh
 1|pet_boot|900|sh cores/pet/sim/run_boot.sh
@@ -187,6 +189,7 @@
 2|apple2_video|2400|PROGS="text80 dhgr" sh cores/apple2/sim/run_video.sh
 2|apple2_video_text|1800|PROGS="text hgr lores" sh cores/apple2/sim/run_video.sh
 2|apple2_video_flip|1800|PROGS=flip EXTRA=scan sh cores/apple2/sim/run_video.sh
+2|apple2_video_pal|1800|PROGS=- EXTRA=pal sh cores/apple2/sim/run_video.sh
 2|apple2_auxlc|2400|sh cores/apple2/sim/run_auxlc.sh
 2|apple2_keys|2400|sh cores/apple2/sim/run_keys.sh
 2|apple2_pdl|1800|sh cores/apple2/sim/run_pdl.sh
@@ -226,7 +229,7 @@
 # T92 (Amstrad CPC core, Gate Array/CRTC/PPI/MMU/FDC of Amstrad_MiSTer, cores/cpc; the Z80 and the AY from cores/zx): Verilator benches of cores/cpc/sim,
 # programs of our own (tools/cpc_progs.py, tools/cpc_slots.py), no ROM.
 2|cpc_cpu|1800|sh cores/cpc/sim/run.sh z80s page page664 page464 model slots
-2|cpc_video|2400|sh cores/cpc/sim/run.sh clk video bars
+2|cpc_video|2540|sh cores/cpc/sim/run.sh clk video bars hz
 # cpc_io ran into its 2400 s in run 128 with all seven modes; the media modes are their own bench now
 2|cpc_io|2400|sh cores/cpc/sim/run.sh audio keys
 2|cpc_media|3600|sh cores/cpc/sim/run.sh tape disk

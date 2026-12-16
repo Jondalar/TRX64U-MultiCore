@@ -15,15 +15,23 @@
 #include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "cores.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
 // ---- the machine's state in the application ----------------------------------------------------------------------------------
+// T316 D8: the KERNAL comes in a PAL and an NTSC form: both are kept here and System Mode, taken at reset, chooses the one the KERNAL array gets
+// (pick_kernal). `kernal_applied` is what the array holds now (KA_*).
+enum { KA_NONE = 0, KA_PAL, KA_NTSC };
 struct C264State {
     CbmRun run;
     uint8_t cart_bits;                                  // which cartridge halves are in the core (they stay across resets)
     char cart_name[56];
     char cart_path[FS_PATH_MAX];                                // T180 D2: where the image came from, for the stored mounts
+    uint8_t ntsc;                                       // the setting System Mode (1 = NTSC)
+    uint8_t have_k, have_nk;                            // supplied: the PAL / the NTSC KERNAL
+    uint8_t kernal_applied;
+    uint8_t kernal[C264_ROM_BYTES], nkernal[C264_ROM_BYTES];
 };
 
 static C264State *c264_state(CoreCtx *c)
@@ -41,9 +49,23 @@ static C264State *c264_state(CoreCtx *c)
 #define KEY_MODEL "Model (at next reset)"
 #define KEY_RAM   "RAM (at next reset)"
 #define KEY_JOY   "Joystick ports (at next reset)"
+#define KEY_SYSMODE "System Mode"
 static const char *const model_names[] = { "C16 / C116", "Plus/4" };
 static const char *const ram_names[]   = { "16 KB (C16, C116)", "64 KB" };
 static const char *const joy_names[]   = { "Normal", "Swapped" };
+static const char *const sysmode_names[] = { "PAL", "NTSC" };
+static int pick_kernal(CoreCtx *c, OpOut &o);
+// T316: the standard the TED runs (SYSMODE, taken in the machine's reset) and the picture layer's system. No video_format: the host's clock stays the PAL one, the NTSC clock is made inside the core.
+// T316 D8: the KERNAL of the standard goes in with it (pick_kernal).
+static int op_set_sysmode(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    int v = a.i(0) ? 1 : 0;
+    c264_state(c)->ntsc = (uint8_t)v;
+    c->io->wr(C264_SYSMODE, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    return pick_kernal(c, o);
+}
+static const ArgSpec sysmode_arg[] = { ARG_INT("value", 0, 1) };
 static const RegBind b_model = { C264_MODEL, 0, 1, 0 };
 static const RegBind b_ram   = { C264_RAM_SIZE, 0, 1, 0 };
 static const RegBind b_joy   = { C264_JOY_SWAP, 0, 1, 0 };
@@ -53,9 +75,10 @@ static const RegBind b_joy   = { C264_JOY_SWAP, 0, 1, 0 };
 static const char *const dset_names[] = { "Off (file only)", "External datasette" };
 static const uint8_t dset_bytes[2] = { 0x00, 0x13 };
 static const RegBind b_dset = { C264_TAPE_PIN, 0, 0x13, dset_bytes };
-static const Setting settings[4 + CBM1541_NSETTINGS] = {
+static const Setting settings[5 + CBM1541_NSETTINGS] = {
     { KEY_MODEL, model_names, 2, 1, WHEN_RESET, 0, &b_model, 0, 0, 0, 0, "Model" },
     { KEY_RAM,   ram_names,   2, 1, WHEN_RESET, 0, &b_ram, 0, 0, 0, 0, "RAM" },
+    { KEY_SYSMODE, sysmode_names, 2, 0, WHEN_RESET, "c264.set_sysmode", 0, 0, 0, 0, 0, 0 },
     { KEY_JOY, joy_names, 2, 0, WHEN_RESET, 0, &b_joy, 0, "input", 0, 0, "Joystick ports" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, 0, &b_dset },
     CBM1541_SETTINGS,
@@ -92,10 +115,62 @@ template <int ARR> static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
-// The names the old application tried (the VICE names and the Commodore part numbers); PAL images only. The two function ROMs are the Plus/4's
-// 3-plus-1: without them the Plus/4 model has its BASIC and no built-in programs.
-static const RomSpec roms[5] = {
+// The PAL KERNAL goes in at once (as always); System Mode NTSC swaps it at the reset (pick_kernal). The NTSC KERNAL is only kept.
+static int op_put_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    if (put_array(c, C264_ARR_KERNAL, a.p(0), a.len(0), "KERNAL", o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    C264State *st = c264_state(c);
+    memcpy(st->kernal, a.p(0), C264_ROM_BYTES);
+    st->have_k = 1;
+    st->kernal_applied = KA_PAL;
+    return OPE_OK;
+}
+static int op_put_ntsc_kernal(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    if (a.len(0) != C264_ROM_BYTES) {
+        snprintf(o.msg, o.msglen, "NTSC KERNAL: %u bytes, the machine takes %u", (unsigned)a.len(0), (unsigned)C264_ROM_BYTES);
+        return OPE_FAILED;
+    }
+    C264State *st = c264_state(c);
+    memcpy(st->nkernal, a.p(0), C264_ROM_BYTES);
+    st->have_nk = 1;
+    return OPE_OK;
+}
+
+// T316 D8: the file the notice names: VICE's NTSC KERNAL (its data/PLUS4, the NTSC models' in plus4model.c)
+#define NTSC_KERNAL_FILE "kernal-318005-05.bin"
+
+// T316 D8: the KERNAL the array holds after the reset (written while the core is held, WHEN_RESET): System Mode NTSC takes the NTSC KERNAL and, without its
+// file, the PAL one and a notice; PAL the PAL one.
+static int pick_kernal(CoreCtx *c, OpOut &o)
+{
+    C264State *st = c264_state(c);
+    uint8_t k = st->ntsc && st->have_nk ? KA_NTSC : KA_PAL;
+    static const char note[] = "NTSC KERNAL (" NTSC_KERNAL_FILE ") not found - using PAL";
+    if (st->ntsc && !st->have_nk && !(c->notice_pending && !strcmp(c->notice, note))) {
+        snprintf(c->notice, sizeof(c->notice), "%s", note);
+        c->notice_pending = true;
+        printf("[c264] %s\n", note);
+    }
+    if (k == st->kernal_applied || (k == KA_PAL && !st->have_k)) {
+        return OPE_OK;
+    }
+    if (put_array(c, C264_ARR_KERNAL, k == KA_NTSC ? st->nkernal : st->kernal, C264_ROM_BYTES, k == KA_NTSC ? "NTSC KERNAL" : "KERNAL", o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    st->kernal_applied = k;
+    printf("[c264] KERNAL: %s\n", k == KA_NTSC ? "NTSC" : "PAL");
+    return OPE_OK;
+}
+
+// The names the old application tried (the VICE names and the Commodore part numbers). The NTSC KERNAL is optional; System Mode NTSC takes it (T316 D8).
+// The two function ROMs are the Plus/4's 3-plus-1: without them the Plus/4 model has its BASIC and no built-in programs. BASIC and the function ROMs are
+// the same for both standards (VICE's plus4model.c gives every model the same ones).
+static const RomSpec roms[6] = {
     { "KERNAL", { "kernal.bin", "kernal", "kernal-318004-05.bin", "kernal.318004-05.bin", "318004-05.bin", 0 }, { C264_ROM_BYTES, 0 }, true, 0, "c264.put_kernal" },
+    { "NTSC KERNAL", { "kernal-ntsc.bin", "kernal_ntsc.bin", NTSC_KERNAL_FILE, "kernal.318005-05.bin", "318005-05.bin", 0 }, { C264_ROM_BYTES, 0 }, false, 0, "c264.put_ntsc_kernal" },
     { "BASIC", { "basic.bin", "basic", "basic-318006-01.bin", "basic.318006-01.bin", "318006-01.bin", 0 }, { C264_ROM_BYTES, 0 }, true, 0, "c264.put_basic" },
     { "Function ROM low (Plus/4)", { "3plus1lo.bin", "3plus1-317053-01.bin", "3-plus-1.317053-01.bin", "func-lo.bin", "317053-01.bin", 0 },
       { C264_ROM_BYTES, 0 }, false, 0, "c264.put_func_lo" },
@@ -289,7 +364,9 @@ static void c264_register(OpRegistry &r)
 {
     r.contributor("c264");
     MEM_OPS(r, c264_mem, 0xFFFF);
-    r.add_op("c264.put_kernal", rom_arg, 1, op_put_rom<C264_ARR_KERNAL>);
+    r.add_op("c264.set_sysmode", sysmode_arg, 1, op_set_sysmode);
+    r.add_op("c264.put_kernal", rom_arg, 1, op_put_kernal);
+    r.add_op("c264.put_ntsc_kernal", rom_arg, 1, op_put_ntsc_kernal);
     r.add_op("c264.put_basic", rom_arg, 1, op_put_rom<C264_ARR_BASIC>);
     r.add_op("c264.put_func_lo", rom_arg, 1, op_put_rom<C264_ARR_FUNC_LO>);
     r.add_op("c264.put_func_hi", rom_arg, 1, op_put_rom<C264_ARR_FUNC_HI>);
@@ -317,8 +394,8 @@ const CoreDesc c264_desc = {
     "c16",
     "C16 Settings",
     1,
-    roms, 5,
-    settings, 4 + CBM1541_NSETTINGS,
+    roms, 6,
+    settings, 5 + CBM1541_NSETTINGS,
     tasks, 3 + CBM1541_NTASKS,
     filetypes, 3 + CBM1541_NFILETYPES,
     media, 3,

@@ -7,6 +7,9 @@
 #include "drive_model.h"
 #include "d1541_fs.h"
 #include "d1541_drive.h"
+#include "picture.h"
+#include "settings.h"
+#include "hostshare.h"
 
 extern const CoreDesc c264_desc;                // no shared header declares it: the Commodore 264 is its own app (cores/c264/app/lib)
 
@@ -15,6 +18,7 @@ extern const CoreDesc c264_desc;                // no shared header declares it:
 #define T264_RAM_SIZE   0x0A2
 #define T264_JOY_SWAP   0x0A3
 #define T264_STATUS     0x0A4
+#define T264_SYSMODE    0x0A5
 #define T264_ST_HELD    0x02
 #define T264_ROM_SEL    0x0B0
 #define T264_CART       0x0B1
@@ -43,7 +47,7 @@ struct C264Io : CbmIo {
     C264Io() : CbmIo(T264_STATUS, T264_KBD_COUNT)
     {
         for (auto &a : arr) a.assign(T264_ROM_BYTES, 0);
-        taken_in_reset = { T264_MODEL, T264_RAM_SIZE, T264_JOY_SWAP };
+        taken_in_reset = { T264_MODEL, T264_RAM_SIZE, T264_JOY_SWAP, T264_SYSMODE };
     }
     uint8_t rd(uint32_t reg) { return (sel_stuck && reg == T264_ROM_SEL) ? 0xFF : CbmIo::rd(reg); }
     void latch() { model_latched = regs[T264_MODEL]; ram_latched = regs[T264_RAM_SIZE]; }
@@ -90,11 +94,15 @@ struct Rig {
     Settings *st;
     Video *vid;
     CbmMenu menu;
-    Rig()
+    HostCfgLayer *hl = 0;
+    // hostcfg / corecfg: the text of the host's host.cfg and of the core's own .cfg before the start (T316 D6); the layer is the one the board has
+    Rig(const char *hostcfg = 0, const char *corecfg = 0)
     {
         memset(&c, 0, sizeof(c));
         c.desc = &c264_desc; c.io = &io; c.fs = &fs;
-        st = new Settings(c264_desc.settings, c264_desc.nsettings, c264_desc.store, &fs, "/sd/cores/c264.cfg", 0);
+        if (hostcfg) { fs.put_text(HOSTSHARE_CFG_PATH, hostcfg); hl = new HostCfgLayer(&fs); }
+        if (corecfg) fs.put_text("/sd/cores/c264.cfg", corecfg);
+        st = new Settings(c264_desc.settings, c264_desc.nsettings, c264_desc.store, &fs, "/sd/cores/c264.cfg", hl);
         st->load();
         c.settings = st;
         vid = new Video(c264_desc.video, &px, &io);
@@ -229,10 +237,99 @@ int main()
         Rig q;
         q.roms();
         q.fs.put("/usb0/roms/c16/kernal.bin", Bytes(8192, 1));
-        RomResult rr[4];
+        RomResult rr[ROMS_MAX];
         char summary[300];
         CHECK_EQ(rom_scan(&q.fs, c264_desc.folder, c264_desc.roms, c264_desc.nroms, rr, summary, sizeof(summary), 0), ROM_WRONG_SIZE);
         CHECK(strstr(summary, "KERNAL") != 0 && strstr(summary, "16384") != 0);
+    }
+
+    // ---- T316 S2: the start's System Mode (the stored value, else the host's System where it maps, D6, else PAL); the start writes SYSMODE and the picture family
+    {
+        const std::string st_ntsc = std::string("[") + c264_desc.store + "]\nSystem Mode=NTSC\n", st_pal = std::string("[") + c264_desc.store + "]\nSystem Mode=PAL\n";
+        struct Case { const char *host, *core; int sysmode; } cases[] = {
+            { 0, st_ntsc.c_str(), 1 },                  // a stored NTSC, no host.cfg
+            { "[Video]\nSystem=NTSC 60 Hz\n", 0, 1 },                // no core value: the host's System
+            { "[Video]\nSystem=PAL 50 Hz\n", 0, 0 },
+            { "[Video]\nSystem=PAL 60 Hz\n", 0, 0 },                 // maps to nothing of this core: PAL
+            { "[Video]\nSystem=NTSC 60 Hz\n", st_pal.c_str(), 0 },   // the core's own value wins
+        };
+        for (const Case &k : cases) {
+            Rig r(k.host, k.core);
+            r.roms();
+            CHECK(r.st->find("System Mode") >= 0);
+            CHECK(r.boot());
+            CHECK_EQ(r.io.regs[T264_SYSMODE], k.sysmode);
+            PictureModes pm;
+            memset(&pm, 0, sizeof(pm));
+            picture_modes(&r.c, &pm);
+            CHECK_EQ(pm.sys60 ? 1 : 0, k.sysmode);
+        }
+    }
+
+    // ---- T316 D8: System Mode NTSC puts the NTSC KERNAL (a row of its own, VICE's name beside ours, T289); without its file the PAL KERNAL and a notice that
+    // names the file; PAL puts the PAL KERNAL as before; BASIC is the same file in both. Synthetic bytes only.
+    {
+        const Bytes pal_k = pattern(1, T264_ROM_BYTES), ntsc_k = pattern(11, T264_ROM_BYTES), basic = pattern(2, T264_ROM_BYTES);
+        // the ROM list names the new row, with VICE's name
+        CHECK_STR(c264_desc.roms[1].role, "NTSC KERNAL");
+        CHECK_STR(c264_desc.roms[1].put_op, "c264.put_ntsc_kernal");
+        CHECK(vice_name(c264_desc, "NTSC KERNAL", "kernal-318005-05.bin") && vice_name(c264_desc, "NTSC KERNAL", "kernal-ntsc.bin"));
+        CHECK(vice_name(c264_desc, "KERNAL", "kernal-318004-05.bin") && vice_name(c264_desc, "BASIC", "basic-318006-01.bin"));
+        // NTSC with VICE's file: the start puts the NTSC KERNAL, no notice
+        {
+            Rig r;
+            r.roms();
+            r.fs.put("/usb0/roms/c16/kernal-318005-05.bin", ntsc_k);
+            r.set("System Mode", 1);
+            CHECK(r.boot());
+            CHECK(r.io.arr[T264_ARR_KERNAL] == ntsc_k);
+            CHECK(r.io.arr[T264_ARR_BASIC] == basic);
+            CHECK(!r.c.notice_pending);
+            CHECK_EQ(r.io.bad_writes, 0);
+            printf("NTSC KERNAL: NTSC, kernal-318005-05.bin there -> the NTSC KERNAL\n");
+        }
+        // NTSC with our name
+        {
+            Rig r;
+            r.roms();
+            r.fs.put("/usb0/roms/c16/kernal-ntsc.bin", ntsc_k);
+            r.set("System Mode", 1);
+            CHECK(r.boot());
+            CHECK(r.io.arr[T264_ARR_KERNAL] == ntsc_k);
+        }
+        // NTSC without the file: the PAL KERNAL, and the notice names the file
+        {
+            Rig r;
+            r.roms();
+            r.set("System Mode", 1);
+            CHECK(r.boot());
+            CHECK(r.io.arr[T264_ARR_KERNAL] == pal_k);
+            CHECK(r.c.notice_pending);
+            CHECK(strstr(r.c.notice, "NTSC KERNAL (kernal-318005-05.bin) not found - using PAL") != 0);
+            printf("NTSC KERNAL: NTSC, no file -> PAL KERNAL, notice \"%s\"\n", r.c.notice);
+        }
+        // PAL unchanged: the PAL KERNAL though the NTSC file is there, no notice; the switch acts at the reset, both ways, and after Reload ROMs
+        {
+            Rig r;
+            r.roms();
+            r.fs.put("/usb0/roms/c16/kernal-318005-05.bin", ntsc_k);
+            CHECK(r.boot());
+            CHECK(r.io.arr[T264_ARR_KERNAL] == pal_k);
+            CHECK(!r.c.notice_pending);
+            r.set("System Mode", 1);
+            CHECK(r.io.arr[T264_ARR_KERNAL] == pal_k);                     // taken at the reset, not live
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.arr[T264_ARR_KERNAL] == ntsc_k);
+            CHECK_EQ(r.io.regs[T264_SYSMODE], 1);
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &res), OPE_OK);   // the PAL file goes in first, the reset puts the NTSC one again
+            CHECK(r.io.arr[T264_ARR_KERNAL] == ntsc_k);
+            r.set("System Mode", 0);
+            CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
+            CHECK(r.io.arr[T264_ARR_KERNAL] == pal_k);
+            CHECK(r.io.arr[T264_ARR_BASIC] == basic);
+            CHECK(!r.c.notice_pending);
+            printf("NTSC KERNAL: PAL -> PAL KERNAL; reset in NTSC -> NTSC KERNAL (also after Reload ROMs); PAL again -> PAL KERNAL\n");
+        }
     }
 
     // ---- the settings are registers of the core, taken with a reset and written only in the hold
@@ -243,6 +340,15 @@ int main()
         r.quiet();
         CHECK_EQ(r.io.regs[T264_MODEL], 1);                         // the start wrote the defaults: Plus/4, 64 KB
         CHECK_EQ(r.io.regs[T264_RAM_SIZE], 1);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // T316: the standard the core ran before, PAL, written at the start
+        {
+            PictureModes pm;
+            memset(&pm, 0, sizeof(pm));
+            picture_modes(&r.c, &pm);
+            CHECK(!pm.sys60);                                       // and the picture layer's family follows it
+        }
+        r.set("System Mode", 1);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // choosing writes nothing (when = reset)
         r.set("Model (at next reset)", 0);
         r.set("RAM (at next reset)", 0);
         r.set("Joystick ports (at next reset)", 1);
@@ -261,6 +367,13 @@ int main()
                 CHECK_EQ(r.io.regs[T264_MODEL], 0);
                 CHECK_EQ(r.io.regs[T264_RAM_SIZE], 0);
                 CHECK_EQ(r.io.regs[T264_JOY_SWAP], 1);
+                CHECK_EQ(r.io.regs[T264_SYSMODE], 1);               // T316: NTSC, written in the hold
+                {
+                    PictureModes pm;
+                    memset(&pm, 0, sizeof(pm));
+                    picture_modes(&r.c, &pm);
+                    CHECK(pm.sys60);                                // the picture layer is the 60 Hz family
+                }
                 CHECK_EQ(r.io.model_latched, 0);                    // what the core took at the release
                 CHECK_EQ(r.io.ram_latched, 0);
                 CHECK_EQ(r.io.bad_writes, 0);
@@ -269,9 +382,12 @@ int main()
         r.set("Model (at next reset)", 1);
         r.set("RAM (at next reset)", 1);
         r.set("Joystick ports (at next reset)", 0);
+        r.set("System Mode", 0);
         CHECK_EQ(r.io.regs[T264_MODEL], 0);                         // still the last reset's
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 1);
         CHECK_EQ(boot_cold_reset(&r.c, msg, sizeof(msg)), 0);
         CHECK(r.io.regs[T264_MODEL] == 1 && r.io.regs[T264_RAM_SIZE] == 1 && r.io.regs[T264_JOY_SWAP] == 0);
+        CHECK_EQ(r.io.regs[T264_SYSMODE], 0);                       // back to PAL with the next reset
         // Reset leaves the ROMs, Reload ROMs puts them again
         r.quiet();
         CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &res), OPE_OK);
@@ -457,14 +573,14 @@ int main()
         f.put("/usb1/roms/c16/basic.bin", pattern(2, T264_ROM_BYTES));
         f.put("/usb1/roms/kernal.bin", pattern(1, T264_ROM_BYTES));
         f.put("/usb1/roms/kernal-901227-03.bin", pattern(1, T264_ROM_BYTES));
-        RomResult rr[8];
+        RomResult rr[ROMS_MAX];
         CHECK_EQ(rom_scan(&f, c264_desc.folder, c264_desc.roms, c264_desc.nroms, rr, msg, sizeof(msg), 0), ROM_MISSING);
         CHECK_EQ(rr[0].status, ROM_MISSING);
         CHECK(strstr(msg, "KERNAL") != 0);
         f.put("/usb1/roms/1541.bin", pattern(5, 16384));
         CHECK_EQ(rom_scan(&f, c264_desc.folder, c264_desc.roms, c264_desc.nroms, rr, msg, sizeof(msg), 0), ROM_MISSING);   // still no KERNAL
-        CHECK_EQ(rr[4].status, ROM_FOUND);
-        CHECK_STR(rr[4].hit.dir, "/usb1/roms");
+        CHECK_EQ(rr[5].status, ROM_FOUND);
+        CHECK_STR(rr[5].hit.dir, "/usb1/roms");
         f.put("/usb1/roms/c16/kernal.bin", pattern(1, T264_ROM_BYTES));
         CHECK_EQ(rom_scan(&f, c264_desc.folder, c264_desc.roms, c264_desc.nroms, rr, msg, sizeof(msg), 0), ROM_FOUND);
         CHECK_STR(rr[0].hit.dir, "/usb1/roms/c16");
@@ -474,16 +590,16 @@ int main()
     {
         CHECK_STR(c264_desc.folder, "c16");
         CHECK_STR(c264_desc.cor_name, "Commodore 264 (C16, Plus/4)");
-        CHECK_EQ(c264_desc.nroms, 5);                                   // KERNAL, BASIC, two function ROMs and the 1541's (cbm1541, optional)
-        CHECK(!c264_desc.roms[4].required);
-        CHECK_EQ(c264_desc.nsettings, 9);                               // four of the core (the Datasette port, T214), the four of the drive and the LED Load Indicator (T159)
+        CHECK_EQ(c264_desc.nroms, 6);                                   // KERNAL, NTSC KERNAL (T316 D8, optional), BASIC, two function ROMs and the 1541's (cbm1541, optional)
+        CHECK(!c264_desc.roms[1].required && !c264_desc.roms[5].required);
+        CHECK_EQ(c264_desc.nsettings, 10);                              // five of the core (System Mode T316, the Datasette port, T214), the four of the drive and the LED Load Indicator (T159)
         CHECK(c264_desc.tasks[0].closes_menu && c264_desc.tasks[1].closes_menu && c264_desc.tasks[2].closes_menu);
         CHECK(desc_has_capability(&c264_desc, "drive_a") && desc_has_capability(&c264_desc, "iec"));
         CHECK(!desc_has_capability(&c264_desc, "tape") && !desc_has_capability(&c264_desc, "sid_sockets"));
         CHECK_EQ(c264_desc.freeze.reg_status, T264_STATUS);
         CHECK_EQ(c264_desc.freeze.mask, T264_ST_HELD);
-        CHECK(!c264_desc.roms[0].check && c264_desc.roms[0].required && c264_desc.roms[1].required);
-        CHECK(!c264_desc.roms[2].required && !c264_desc.roms[3].required);        // the 3-plus-1 is optional
+        CHECK(!c264_desc.roms[0].check && c264_desc.roms[0].required && c264_desc.roms[2].required);
+        CHECK(!c264_desc.roms[3].required && !c264_desc.roms[4].required);        // the 3-plus-1 is optional
         CHECK_EQ(c264_desc.video.w, 384);
         CHECK_EQ(c264_desc.video.h, 288);
         CHECK_EQ(c264_desc.video.scale, 3);

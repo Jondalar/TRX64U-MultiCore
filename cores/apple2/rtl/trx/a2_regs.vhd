@@ -4,7 +4,7 @@
 --   004 CAPS 0xC0     b6 page 6 (pixel layer), b7 RGB565 pixel layer: the host's, forwarded below
 --   005 CAPS2 0x02    b1 BUILD is there
 --   006 CONTRACT      the contract version the core was written for (contract/VERSION)
---   007 CAPS3 0x0F    b0 pixel layer video, b1 mono audio, b2 two joysticks, b3 wants the host's NTSC clock (sys_clk 32.7273 MHz)
+--   007 CAPS3 0x0F    b0 pixel layer video, b1 mono audio, b2 two joysticks, b3 set (the machine follows the host's sys_clk in any mode, T316)
 --   008-00B BUILD     the bitstream's build stamp (USR_ACCESS)
 --   010 IRQ_EN, 014 IRQ_CAUSE (W1C)   b7 page flip done (px_ev_flip), b6 video frame start (px_ev_vsync), b5 an Apple frame is complete,
 --                                     b3 a drive wants a track (either drive)
@@ -12,7 +12,8 @@
 --   005 CAPS2 0x06   b1 BUILD is there, b2 the bit level Disk II engine and the slot 7 card (T89.1): an application written for the byte engine must refuse
 --   0A0 CTRL     RW   b0 warm reset hold (CTRL-RESET), b1 halt (Freeze), b2 write 1: cold reset (the power-up byte is written, as the Nano does)
 --   0A1 CFG      RW   b1:0 monitor (0 colour 1 B&W 2 green 3 amber), b3:2 palette (0 original 1 IIgs 2 AppleWin 3 custom 100-12F),
---                     b4 scanlines, b5 character set (the ROMSWITCH pin: 0 first 4 KB of the character ROM file, 1 second), b6 swap the joystick ports
+--                     b4 scanlines, b5 character set (the ROMSWITCH pin: 0 first 4 KB of the character ROM file, 1 second), b6 swap the joystick ports,
+--                     b7 the machine's standard (T316): 1 PAL (312 lines, 14.25045 MHz), 0 NTSC (262 lines, 14.31818 MHz); taken while the machine is in reset
 --   0A2 CAPS     RW   b0 CAPS LOCK as the app knows it (the C64U's SHIFT LOCK, bling_io 0x10100802 b1); 1 at power-up, so letters are capitals until the app says otherwise
 --   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b2 cold reset running, b3 CAPS LOCK, b4 aux RAM waits for the DDR2 now
 --   0A8-0A9 FRAMES    R   Apple frame counter (low 16 bits)
@@ -30,7 +31,7 @@
 --   0F1 DISK_CMD W    b0 image changed 1, b1 image changed 2 (the buffer is invalid), b2 flush 1, b3 flush 2 (write a dirty track back now)
 --   0F2 DISK_CFG RW   b0 while a track loads keep playing the old one (default: random flux)
 --   0F3 DISK_CLR W    any value: clear the counters below
---   160-163 LAT_MAX1, 164-167 LAT_MAX2  R  the longest a track request stayed open, sys_clk clocks (32.7 MHz)
+--   160-163 LAT_MAX1, 164-167 LAT_MAX2  R  the longest a track request stayed open, sys_clk clocks (31.5-32.8 MHz by the host's mode)
 --   168-169 REQS1, 16A-16B REQS2, 16C-16D STARVED  R  requests opened; reads of the data latch while the mounted drive's track was not in; 170-173 NOISE_CELLS R
 --   180 HDD_STATUS R  b0 a block is wanted (the CPU waits), b1 it is a write (the app takes 512 bytes out of RAM), b2 unit 2, b3 language card bank 1 was selected when the command was issued (the CPU sees $D000-$DFFF at the RAM $C000-$CFFF)
 --   182-183 HDD_BLOCK R, 184-185 HDD_MEM R (the buffer in main RAM), 186 HDD_RESULT W (0 ok; 1 error; the CPU gets it as the command's result), 187 HDD_ACK W

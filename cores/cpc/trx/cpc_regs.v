@@ -6,13 +6,16 @@
 //   008-00B BUILD     the bitstream's build stamp (USR_ACCESS)
 //   010 IRQ_EN, 014 IRQ_CAUSE (W1C)   b7 page flip done (px_ev_flip), b6 video frame start (px_ev_vsync), b5 a CPC frame is complete
 //   020-027 DDR_CAL   the host's DDR2 calibration, as for the C64 core
-//   030-033 FRAME_CLKS  sys_clk per standard CPC frame (628,992: 312 lines of 1,024 Gate Array clocks at 16 MHz x 32/63 of sys_clk, D4)
+//   030-033 FRAME_CLKS  sys_clk per CPC frame of the standard running (STATUS b4; 1,024 Gate Array clocks a line at 16 MHz x 32/63 of sys_clk, D4):
+//                       50 Hz 628,992 (312 lines), 60 Hz 528,192 (262 lines, T316)
 //   034-035 SRC_W 720, 036-037 SRC_H 540 (the frame buffer: every CPC line twice)    038 BUFS 3
 //   0A0 CTRL     RW   b0 reset hold, b1 halt (Freeze)
 //   0A1 MODEL    RW   0 = CPC 464 (64 KB, no FDC), 1 = 664 (64 KB), 2 = 6128 (128 KB); taken in reset
 //   0A2 JOY      RW   b0 swaps the host's two joystick ports (default: port 2 is joystick 0, port 1 is joystick 1)
 //   0A3 CRTC     RW   b0 CRTC type (0 HD6845S/UM6845, 1 UM6845R)
-//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b3:2 the model running
+//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b3:2 the model running, b4 the System Mode running (1 = 60 Hz)
+//   0A5 SYSMODE  RW   b0 the System Mode (T316): 0 = 50 Hz, 1 = 60 Hz: the link LK4 on PPI port B bit 4 (reads 1 at 50 Hz); taken in reset
+//   0A6-0A7 LINES     R   the Gate Array's lines (HSYNC) between the last two VSYNC: the frame length the program set up in the CRTC
 //   0A8-0A9 FRAMES    R   CPC frame counter (CRTC vertical syncs, low 16 bits)
 //   0AC-0AD CPUADDR   R   the CPU's address bus (a sample)
 //   0D4 WIN_PAGE RW   b0 the 64 KB page of the RAM window (cpc_win): 0 the base RAM, 1 the extension RAM; b2:1 the 16 KB bank the ROM window
@@ -79,6 +82,8 @@ module cpc_regs #(
     output wire        dirty_clr_tgl,
     output wire [2:0]  dirty_clr_i,
     input  wire [7:0]  status,
+    output wire        hz60,                        // SYSMODE b0 (the caller takes it in reset)
+    input  wire [9:0]  lines,
     input  wire [15:0] frames,
     input  wire [15:0] cpuaddr,
     input  wire [7:0]  fb_latest,
@@ -108,6 +113,8 @@ module cpc_regs #(
     localparam [11:0] R_MACHINE_JOY = 12'h0A2;
     localparam [11:0] R_MACHINE_CRTC = 12'h0A3;
     localparam [11:0] R_MACHINE_STATUS = 12'h0A4;
+    localparam [11:0] R_MACHINE_SYSMODE = 12'h0A5;
+    localparam [11:0] R_MACHINE_LINES = 12'h0A6;
     localparam [11:0] R_MACHINE_FRAMES = 12'h0A8;
     localparam [11:0] R_MACHINE_CPUADDR = 12'h0AC;
     localparam [11:0] R_VIDEO_FB_LATEST = 12'h0C0;
@@ -132,7 +139,7 @@ module cpc_regs #(
     localparam [11:0] R_DIRTY0_MAP = 12'h1A0;
     localparam [11:0] R_DIRTY1_MAP = 12'h1B0;
     // <<< generated
-    reg [7:0]  ctrl_r = 8'h00, model_r = 8'h02, joy_r = 8'h00, crtc_r = 8'h01;
+    reg [7:0]  ctrl_r = 8'h00, model_r = 8'h02, joy_r = 8'h00, crtc_r = 8'h01, sys_r = 8'h00;
     reg [2:0]  page_r = 3'b000;
     reg [31:0] base_r = 32'h01D00000;
     reg [31:0] stride_r = 32'h00100000;
@@ -160,6 +167,7 @@ module cpc_regs #(
     assign model = model_r[1:0];
     assign joy_swap = joy_r[0];
     assign crtc_type = crtc_r[0];
+    assign hz60 = sys_r[0];
     assign win_page = page_r;
     assign fb_base = base_r;
     assign fb_stride = stride_r;
@@ -192,6 +200,7 @@ module cpc_regs #(
                 R_MACHINE_MODEL: model_r <= wdata;
                 R_MACHINE_JOY: joy_r <= wdata;
                 R_MACHINE_CRTC: crtc_r <= wdata;
+                R_MACHINE_SYSMODE: sys_r <= wdata;
                 R_WIN_WIN_PAGE: page_r <= wdata[2:0];
                 R_VIDEO_FB_BASE: base_r[7:0] <= wdata;
                 R_VIDEO_FB_BASE + 12'd1: base_r[15:8] <= wdata;
@@ -267,9 +276,9 @@ module cpc_regs #(
                 R_DDR_CAL_DDR_CAL1 + 12'd1: q <= ddr_cal[47:40];
                 R_DDR_CAL_DDR_CAL1 + 12'd2: q <= ddr_cal[55:48];
                 R_DDR_CAL_DDR_CAL1 + 12'd3: q <= ddr_cal[63:56];
-                R_GEOM_FRAME_CLKS: q <= 8'h00;          // 628,992 = 0x99900
-                R_GEOM_FRAME_CLKS + 12'd1: q <= 8'h99;
-                R_GEOM_FRAME_CLKS + 12'd2: q <= 8'h09;
+                R_GEOM_FRAME_CLKS: q <= status[4] ? 8'h40 : 8'h00;          // 60 Hz 528,192 = 0x80F40, 50 Hz 628,992 = 0x99900
+                R_GEOM_FRAME_CLKS + 12'd1: q <= status[4] ? 8'h0F : 8'h99;
+                R_GEOM_FRAME_CLKS + 12'd2: q <= status[4] ? 8'h08 : 8'h09;
                 R_GEOM_FRAME_CLKS + 12'd3: q <= 8'h00;
                 R_GEOM_SRC_W: q <= 8'hD0;          // 720 = 0x2D0
                 R_GEOM_SRC_W + 12'd1: q <= 8'h02;
@@ -281,6 +290,9 @@ module cpc_regs #(
                 R_MACHINE_JOY: q <= joy_r;
                 R_MACHINE_CRTC: q <= crtc_r;
                 R_MACHINE_STATUS: q <= status;
+                R_MACHINE_SYSMODE: q <= sys_r;
+                R_MACHINE_LINES: q <= lines[7:0];
+                R_MACHINE_LINES + 12'd1: q <= {6'd0, lines[9:8]};
                 R_MACHINE_FRAMES: q <= frames[7:0];
                 R_MACHINE_FRAMES + 12'd1: q <= frames[15:8];
                 R_MACHINE_CPUADDR: q <= cpuaddr[7:0];

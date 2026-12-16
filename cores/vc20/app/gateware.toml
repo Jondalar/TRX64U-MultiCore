@@ -93,7 +93,7 @@ size = 0x08
   width = 32
   dir = "r"
 
-# 0A0-0AF: the machine. ram_ext and ram_ro have the bits 0 3K at $0400, 1 8K at $2000, 2 8K at $4000, 3 8K at $6000, 4 8K at $A000 (vic20.vhd ramex0 .. ramex4)
+# 0A0-0AF: the machine. 0A3 SYSTEM b0 = NTSC (T316: the standard of the machine, taken at its reset; STATUS b2 = the standard in force). ram_ext and ram_ro have the bits 0 3K at $0400, 1 8K at $2000, 2 8K at $4000, 3 8K at $6000, 4 8K at $A000 (vic20.vhd ramex0 .. ramex4)
 [[block]]
 name = "machine"
 module = "vc20_regs"
@@ -164,6 +164,15 @@ size = 0x10
     shift = 4
     bits = 1
   [[block.property]]
+  name = "system"
+  offset = 0x03
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "ntsc"
+    shift = 0
+    bits = 1
+  [[block.property]]
   name = "status"
   offset = 0x04
   width = 8
@@ -175,6 +184,10 @@ size = 0x10
     [[block.property.field]]
     name = "held"
     shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "ntsc"
+    shift = 2
     bits = 1
   [[block.property]]
   name = "frames"
