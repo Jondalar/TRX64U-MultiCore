@@ -1,6 +1,6 @@
 # T312 — The SDK shows progress while a core loads a large file (a file action, a media mount, the restore at start)
 
-**Status:** PROPOSED (2026-12-14, Alex). To be built right after release 0.3.3. Design questions open.
+**Status:** IN PROGRESS (2026-12-16, D2). Design questions open (§2, with Alex).
 **Repo:** TRX64U-MultiCore — the description record (`tools/descrec.py`, the record's flags), the base of the core app (the menu's
 stepped operation, the media mount, the restore of stored mounts at start), the SDK package (`app/sdkpkg/api.md`), the manual. Generic
 for every core (T192 D24: no per-core code).
@@ -33,6 +33,7 @@ To be written with the design (one question at a time with Alex).
 ## §3 Decisions
 
 - **D1 (Alex, 2026-12-14):** an SDK change, not a per-core workaround; built right after release 0.3.3.
+- **D2 (Alex, 2026-12-16):** built now, in parallel with T239.6 ("Jetzt parallel"), by the GameBoy session on branch `t312-load-progress` from `integration`. Its files: `tools/descrec.py`, the core app base's paths of the file action, the media mount and the restore at start (`coreapp/src`), the SDK API doc, the manual's section and this spec; not `host/app/` and not the shared screen and pattern code (T239.6's).
 
 ## §4 Out
 
