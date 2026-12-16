@@ -223,6 +223,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			appindex.cc \
 			apphost.cc \
 			trxview.cc \
+			trxbrowse.cc \
 			videomode.cc \
 			edid.cc \
 			run.cc \
