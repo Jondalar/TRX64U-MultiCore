@@ -197,7 +197,7 @@ Parts:
     wait/word 7.61 | HDMI underruns 0 | A/V late 4 of 327 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`, run on the committed file
     (`8d3303a65`, after the review; the same line as the experiment copy's earlier run, `urgent 675758`). "whole W of R": the 1 or 2 lines short are the
     last request's, still in flight when the run ends (A/V late 0). Row 11 Fit after = the experiment's numbers to the line (the bench is deterministic).
-  - Row 5 Integer, a trade-off open for Alex (review 2026-12-15: to be decided with him before the push): at Integer x1 every source line shows on
+  - Row 5 Integer, a trade-off accepted by Alex (D9, 2026-12-16; the review of 2026-12-15 had left it to him): at Integer x1 every source line shows on
     one output line, so every HDMI line is tight and goes before the frame writer; LOAD 3 then needs more of the DDR2 than it has: HDMI 95 -> 0
     underruns, A/V late 1 -> 4 of 327 (pause only: 27; (c) brought it to 4), the writer's worst line 3,670 -> 8,274 clk and its queue 1 -> 2 of 3, no
     line lost. The progress lines of the committed run show where (`Amiga line 96 ... avg 2081 ... urgent 119111` at 7,619,504 ns, `Amiga line 192 ...
