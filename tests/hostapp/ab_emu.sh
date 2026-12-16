@@ -32,6 +32,7 @@
 #   rtc-fat: a FAT directory entry's create, write or access time that lies in the runs' wall-clock window (+-15 h for any time zone) is <rtc> in the
 #            listing and zero in the flash image's hash. The emulated RTC counts the Mac's UTC seconds (ue2-core misc.rs RtcTimer) and FatFs stamps files
 #            with it, so a file the host writes carries the hour of the run. Any other time (the fixtures' 2020-01-01, a time the host copies) is compared.
+#            The "." and ".." entries of a folder carry the stamps of its creation: not listed, zero in the hash when they lie in the window.
 #   rtc-vsn: a FAT or exFAT volume's serial number that is a time in that window, as a FAT date-time (FatFs f_mkfs takes it from GET_FATTIME) or as Unix
 #            seconds (ue2-vfat image.rs gives the USB stick's volume the Mac's clock): <rtc>, zero in a hash; on exFAT also the two boot checksum
 #            sectors (11 and 23) that cover it are zero in the partition's hash.
@@ -45,7 +46,7 @@
 #   c64-cursor: a frame whose differing pixels all lie in one character cell outside the host canvas (the top-left 960 x 540 of a 1920 x 1080 frame) is
 #            the C64's blinking cursor behind the host UI, not the host (parity_walk.py cursor_cell_only); counted and said, not a difference.
 #   emu-time: in a log line (the console, the log in the bug report, a text file the host writes such as REPORT/STARTLOG.TXT) a duration the app
-#            measured in emulated time (N ms, t+N, at +N ms) is <ms>, and the lines that exist only because such a duration crossed a limit are
+#            measured in emulated time (N ms, t+N, at +N ms, and the "+N" after a t+<ms> in the menu timing, REPORT/MENUTIME.TXT) is <ms>, and the lines that exist only because such a duration crossed a limit are
 #            dropped: hostui.cc "[host] render N ms, N px invalid" (from 5 ms), "[host] long pass" (above 100 ms), "[host] status refresh took" and
 #            "[host] build step ... took" (from 20 ms); sectors.cc "[sectors] ... took" (from 20 ms). The harness drives ue2emu in real time (its control
 #            protocol does not stop the machine between commands), so where a key lands in emulated time moves by milliseconds from run to run.
@@ -54,7 +55,9 @@
 #            next step's record; its place in the stream is the same). Every other line is compared step by step.
 #   heap-ptr: a memory address the host prints with %p is <ptr>: usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =",
 #            "Parent =", "bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to
-#            true..". Where the heap puts a block follows the order of the allocations, and a rebuilt binary has another layout.
+#            true..", and the two of "[TRX UI] LVGL ... buffers at A, B". Where the heap puts a block follows the order of the allocations, and a rebuilt
+#            binary has another layout.
+#   norm-size: a text file whose content one of these normalisations changed is listed with the length of the normalised text (size=<norm N>).
 #   sntp-time: the line "--> Time Received: <unix seconds> (current TZ = ...)" is dropped: the network time the host gets over the user-mode
 #            network is the Mac's clock, and the line comes whenever that answer arrives.
 #   slirp-port: the source port of a connection from the Mac (10.0.2.2:N, the user-mode network's side) in an FTP reply or a console line is <port>.

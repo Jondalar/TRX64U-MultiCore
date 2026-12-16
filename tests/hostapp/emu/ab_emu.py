@@ -27,7 +27,8 @@ KEYWAIT, SETTLE = 450, 900             # ms emulated after a key line, and at th
 # ---- the normalisations (ab_emu.sh lists the same ids in its header; the selftest checks it) ------------------------------------------------------------------
 NORMS = {
     'rtc-fat': 'a FAT directory entry\'s create / write / access time that lies in the run\'s wall-clock window (+-15 h): the emulated RTC counts the Mac\'s '
-               'UTC seconds (ue2-core misc.rs RtcTimer), FatFs stamps with it; shown as <rtc>, zero in the flash hash. A fixture\'s 2020-01-01 is compared',
+               'UTC seconds (ue2-core misc.rs RtcTimer), FatFs stamps with it; shown as <rtc>, zero in the flash hash. A fixture\'s 2020-01-01 is compared. '
+               'The "." and ".." entries of a folder carry the stamps of its creation: not listed, zero in the hash',
     'rtc-vsn': 'the volume serial number of a FAT or exFAT volume when it is a time in the window: as a FAT date-time (FatFs f_mkfs takes it from GET_FATTIME, '
                'the RTC) or as Unix seconds (ue2-vfat image.rs gives the USB stick\'s volume the Mac\'s clock); for exFAT also the two boot checksum sectors '
                'that cover it are zero in the hash',
@@ -40,7 +41,7 @@ NORMS = {
     'c64-cursor': 'the frame: a difference whose pixels all lie in one character cell outside the host canvas (the top-left 960 x 540) is the blinking C64 '
                   'cursor behind the host UI (parity_walk.py cursor_cell_only), not counted',
     'emu-time': 'in a log line (the console, the bug report\'s log, a text file the host writes such as REPORT/STARTLOG.TXT): a duration the app measured in '
-                'emulated time (N ms, t+N, at +N ms) is <ms>, and the lines that exist only because such a duration crossed a limit are dropped (hostui.cc: '
+                'emulated time (N ms, t+N, at +N ms, the "+N" after a t+<ms> in REPORT/MENUTIME.TXT) is <ms>, and the lines that exist only because such a duration crossed a limit are dropped (hostui.cc: '
                 '"[host] render N ms" from 5 ms, "[host] long pass" above 100 ms, "[host] status refresh took" and "[host] build step ... took" from 20 ms; '
                 'sectors.cc "[sectors] ... took" from 20 ms). The harness drives the emulator in real time, so where a key lands in emulated time moves by '
                 'milliseconds from run to run',
@@ -48,8 +49,10 @@ NORMS = {
     'console-stream': 'console and emulator lines are compared as one stream per scenario, not step by step: a line that arrives a moment later belongs to the '
                       'next step\'s record, but its place in the stream is the same',
     'heap-ptr': 'a memory address the host prints with %p (usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =", "Parent =", '
-                '"bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to true..") is <ptr>: '
+                '"bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to true..", '
+                'the two of "[TRX UI] LVGL ... buffers at A, B") is <ptr>: '
                 'where the heap puts a block depends on the order of the allocations, and a rebuilt binary has another layout',
+    'norm-size': 'a text file whose content one of these normalisations changed is listed with the length of the normalised text (size=<norm N>)',
     'sntp-time': 'the line "--> Time Received: <unix seconds> (current TZ = ...)" is dropped: the network time the host gets from the user-mode network '
                  'is the Mac\'s clock, and the line comes whenever that answer arrives',
     'slirp-port': 'the source port of a connection from the Mac (10.0.2.2:N, the user-mode network\'s address) in an FTP reply or a console line is <port>',
@@ -106,6 +109,8 @@ LOG_DROP = re.compile(r'^\[host\] render \d+ ms, \d+ px invalid$|^\[host\] long 
                       r'^--> Time Received: \d+ ')                                  # sntp-time: the Mac's clock, when its answer comes
 LOG_MS = re.compile(r'(?<![\w.])\d+(?= ?ms\b)')
 LOG_T = re.compile(r'\bt\+\d+\b')
+LOG_DELTA = re.compile(r'(?<=t\+<ms> )\+\d+\b')                               # menu timing (T229): "t+2365 +635 build_ui: menu view"
+LOG_BUFS = re.compile(r'(buffers at )[0-9A-Fa-f]{8}, [0-9A-Fa-f]{8}')            # LVGL's draw buffers: where a build's data ends
 SLIRP_PORT = re.compile(r'\b10\.0\.2\.2:\d+')
 LOG_PTR = re.compile(r'((?:Path Dev|Queue =|This =|this =|partition_list is|Partition created!|Parent =|opened flash:|bytes loaded from|initialized to true\.\.)'
                      r' )([0-9A-Fa-f]{8})(?: ([0-9A-Fa-f]{8}))?')
@@ -117,7 +122,8 @@ def norm_log(l):
     if LOG_DROP.search(l):
         return None
     l = LOG_PTR.sub(lambda m: m.group(1) + '<ptr>' + (' <ptr>' if m.group(3) else ''), l)
-    return SLIRP_PORT.sub('10.0.2.2:<port>', LOG_T.sub('t+<ms>', LOG_MS.sub('<ms>', l)))
+    l = LOG_BUFS.sub(r'\1<ptr>, <ptr>', l)
+    return SLIRP_PORT.sub('10.0.2.2:<port>', LOG_DELTA.sub('+<ms>', LOG_T.sub('t+<ms>', LOG_MS.sub('<ms>', l))))
 
 
 def norm_log_text(t):
@@ -169,7 +175,8 @@ class Walker(Fat):
             return [(o, self.rootn * 32)]
         return [((self.datastart + (x - 2) * self.spc) * self.bps, self.spc * self.bps) for x in self.chain(c or self.rootcl)]
 
-    def raw_entries(self, c=0):
+    def raw_entries(self, c=0, dots=None):
+        """The entries of a folder; `dots` (a list) collects the offsets of its "." and ".." entries, which carry the folder's RTC stamps."""
         out, lfn = [], []
         for off, n in self.dir_spans(c):
             raw = self.d[off:off + n]
@@ -189,6 +196,8 @@ class Walker(Fat):
                     continue
                 sn = e[:8].decode('latin1').rstrip() + ('.' + e[8:11].decode('latin1').rstrip() if e[8:11].strip() else '')
                 if sn in ('.', '..'):
+                    if dots is not None:
+                        dots.append(off + i)
                     lfn = []
                     continue
                 hi, lo = struct.unpack_from('<H', e, 20)[0], struct.unpack_from('<H', e, 26)[0]
@@ -220,7 +229,18 @@ def list_volume(w, lines, prefix, rtc_offsets, hash_files=True):
         if depth > 12:
             lines.append('%s %s/ (deeper than 12 levels: not listed)' % (prefix, path))
             return
-        for e in sorted(w.raw_entries(c), key=lambda e: e['name'].lower()):
+        dots = []
+        ents = w.raw_entries(c, dots)
+        for o in dots:                                               # "." and "..": not listed, their RTC stamps zero in the hash (rtc-fat)
+            for do, to in ((16, 14), (24, 22), (18, None)):
+                d, t = struct.unpack_from('<H', w.d[o + do:o + do + 2])[0], (struct.unpack_from('<H', w.d[o + to:o + to + 2])[0] if to else 0)
+                if fat_stamp_text(d, t) == '<rtc>':
+                    rtc_offsets.append((o + do, 2))
+                    if to is not None:
+                        rtc_offsets.append((o + to, 2))
+                    if do == 16:
+                        rtc_offsets.append((o + 13, 1))
+        for e in sorted(ents, key=lambda e: e['name'].lower()):
             p = path + '/' + norm_text(e['name'])
             stamps = []
             for k, (d, t, do, to) in (('c', (e['cd'], e['ct'], 16, 14)), ('w', (e['wd'], e['wt'], 24, 22)), ('a', (e['ad'], 0, 18, None))):
@@ -238,18 +258,20 @@ def list_volume(w, lines, prefix, rtc_offsets, hash_files=True):
                 lines.append('%s %s/ attr=%02x %s' % (prefix, p, e['attr'], ' '.join(stamps)))
                 walk(e['cl'], p, depth + 1)
             else:
-                h = '-'
+                h, size = '-', '%d' % e['size']
                 if hash_files:
                     try:
-                        data = w.read(e)
+                        data = raw = w.read(e)
                         if name_is_text(e['name']):
                             data = norm_log_text(norm_text(data.decode('latin1'))).encode('latin1')
                         if tok_now():
                             data = data.replace(tok_now().encode(), b'<token>')
+                        if data != raw:                              # a normalised text (times, pointers): its length is the normalised one
+                            size = '<norm %d>' % len(data)
                         h = hashlib.sha256(data).hexdigest()[:24]
                     except Exception as ex:
                         h = 'unreadable(%s)' % type(ex).__name__
-                lines.append('%s %s size=%d sha=%s attr=%02x %s' % (prefix, p, e['size'], h, e['attr'], ' '.join(stamps)))
+                lines.append('%s %s size=%s sha=%s attr=%02x %s' % (prefix, p, size, h, e['attr'], ' '.join(stamps)))
     walk(0, '', 0)
 
 
@@ -268,9 +290,10 @@ def name_is_text(n):
 
 
 def mbr_partition(buf):
-    """(offset, size) of the first FAT partition of a disk image with an MBR, or (0, len) for a superfloppy."""
+    """(offset, size) of the first FAT or exFAT partition of a disk image with an MBR, or (0, len) for a superfloppy. Type 07 is the exFAT partition
+    the File Browser's format writes (FatFs f_mkfs)."""
     b = bytes(buf[:512])
-    if b[510:512] == b'\x55\xaa' and b[0x1BE + 4] in (0x01, 0x04, 0x06, 0x0B, 0x0C, 0x0E):
+    if b[510:512] == b'\x55\xaa' and b[0x1BE + 4] in (0x01, 0x04, 0x06, 0x07, 0x0B, 0x0C, 0x0E):
         lba, n = struct.unpack_from('<II', b, 0x1BE + 8)
         return lba * 512, n * 512
     return 0, len(buf)
