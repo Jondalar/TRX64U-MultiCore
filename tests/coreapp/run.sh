@@ -378,6 +378,8 @@ MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
 # T298: a hooks core that needs a program follows its program slot (S1-S8)
 run needs_program_hooks test_needs_program_hooks.cc $MMEL start.cc handover.cc
+# T311: the choice of a ROM file per role (S1-S9): the rows, the list, Auto, the fall back, the persistence, the put operation and the reset at once
+run romchoice test_romchoice.cc $MMEL start.cc handover.cc
 # T312 final review A1: the program slot synced after a call that answers `more` releases the held core and stores the slot half in (Persist medium mounts)
 control mme_after_op_more ops.cc 's/^    if (c && c->after_op && !o.more) {$/    if (c \&\& c->after_op) {/' test_needs_program_hooks.cc $MMEL start.cc handover.cc
 control mme_c64_cart c64_cart.cc 's/^    mount_notify_name(c, "Cartridge"); *\/\/ T180 D2$/    (void)0;/' $MME

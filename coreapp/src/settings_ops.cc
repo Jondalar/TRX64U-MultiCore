@@ -1,4 +1,5 @@
 #include "settings_ops.h"
+#include "boot.h"
 #include "regset.h"
 #include "ops_glue.h"
 #include "cfgfile.h"
@@ -47,6 +48,18 @@ static int op_set(CoreCtx *c, const OpArgs &a, OpOut &o)
             regset_apply_setting(c, i);
         }
         snprintf(o.msg, o.msglen, "%s: %s", s.label ? s.label : s.key, s.kind == 2 ? "set" : a.s(1));
+        if (ok && rom_choice_is(s)) {                             // T311 D4: a new choice of a ROM file acts at once (put operation, reset), unless the core has not started
+            char why[OP_MSG_MAX];
+            why[0] = 0;
+            if (boot_rom_choice_changed(c, why, sizeof(why))) {
+                snprintf(o.msg, o.msglen, "%s", why[0] ? why : "the machine could not take the ROM");
+                return OPE_FAILED;
+            }
+            const char *note = rom_choice_note(c->desc, s);
+            if (note[0]) {
+                snprintf(o.msg, o.msglen, "%s: %s", s.label ? s.label : s.key, note);
+            }
+        }
         return ok ? OPE_OK : OPE_IO;
     }
     int v = find_value(s, a.s(1));

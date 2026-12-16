@@ -141,6 +141,7 @@ struct TrxRow {
     bool dim;
     bool mark;                       // T187 D9: a small ring beside the label (a setting that takes effect at the next reset)
     bool heading;                    // T187 D1: a quiet divider that names the group below it: small muted capitals, never selected
+    bool warn;                       // T311: the value is drawn amber, selected or not (a chosen ROM file that was not used); last, so the positional initialisers stay as they are
 };
 
 // y of the next row. `w` 0 = the full content width. The object is returned by `trx_row_at` so a
@@ -230,7 +231,7 @@ struct TrxSettingRow {
     const char *title, *value;
     bool toggle, on, selected, dim;
     bool reset;                      // T187 D9: the ring beside the label (the value takes effect at the next reset)
-    TrxTone tone;                    // the switch's colour when on (violet; amber for a risky setting)
+    TrxTone tone;                    // the switch's colour when on (violet; amber for a risky setting); a value row: the value's colour (T311: amber for a value that was not used), muted = ink
 };
 lv_obj_t *trx_setting_row(lv_obj_t *par, int x, int y, int w, const TrxSettingRow &r, int *next_y);
 bool trx_setting_row_retext(lv_obj_t *row, const TrxSettingRow &r, int w);   // T262 P9: in place; false: built again (a ring, or another kind of control)
