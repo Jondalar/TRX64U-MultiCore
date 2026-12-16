@@ -600,6 +600,11 @@ jobs:
         with:
           name: sdk-pinned
           path: ${{ env.CI_TEMP }}/handoff/sdk
+      - if: ${{ needs.sdk.result == 'success' }}     # T239.6 D20: the host app links this run's SDK package (ci/lane.sh host build)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: sdk
+          path: ${{ env.CI_TEMP }}/handoff/sdk-run
       - name: 2 Unit tests (tests/hostapp)
         if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
         run: ci/lane.sh host unit

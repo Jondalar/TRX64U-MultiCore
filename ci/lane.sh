@@ -81,9 +81,14 @@ host)
     # with the build for the emulator (hostapp_emu.elf, HOSTAPP_EMU_FLASH); the base archives it links are the pinned package's (S2); 13: the job's artifact `host`
     build)
       TRXAPPS_ONLY=host "$ROOT/ci/trxapps.sh"
-      t="$(sdk_tarball)"; [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk (the job sdk-pin's artifact, T303 D4)"
+      # T239.6 D20 (Alex 2026-12-16): the host app is linked from this run's SDK package (the artifact sdk of the SDK lane, $HANDOFF/sdk-run), which the
+      # dispatcher starts with every host lane; the pinned package only where that lane did not run
+      s="$HANDOFF/sdk-run"; t="$(ls "$s"/trx64-sdk-*.tar.gz 2>/dev/null | head -1)"
+      if [ -z "$t" ]; then s="$HANDOFF/sdk"; t="$(sdk_tarball)"; fi
+      [ -n "$t" ] || die "no SDK package in $HANDOFF/sdk-run (this run's SDK lane) nor in $HANDOFF/sdk (the job sdk-pin's artifact, T303 D4)"
+      say "the host app links $(basename "$t") from $(basename "$s")"
       o="$HANDOFF/host"; rm -rf "$o"; mkdir -p "$o"
-      link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$HANDOFF/sdk/archives.sha256" || die "the link of the host app from the SDK package"
+      link_host_app "$t" "$HANDOFF/trxapps" "$o" "$ROOT" "$s/archives.sha256" || die "the link of the host app from the SDK package"
       # T265 P2: the recovery program for debugging; the host app carries its slot image itself
       cp "$HANDOFF/trxapps/hostrecovery.app" "$HANDOFF/trxapps/hostrecovery.elf" "$o/"
       # T265 D14: the recovery slot image the host app carries; the installer writes the same bytes (package, ci/update.sh)

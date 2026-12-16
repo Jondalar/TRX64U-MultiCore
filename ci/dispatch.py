@@ -309,6 +309,7 @@ def main(argv, get=None, dl=None, sdk_lookup=SR.release_exists):
     else:
         run, sdk, host = touched(plan, lanes)
         sdk = sdk or bool(cor_legs)           # the cor jobs take the shared image of the SDK lane
+        sdk = sdk or host                     # T239.6 D20: the host lane links this run's SDK package (ci/lane.sh host build)
     # T303 D2, D3: the push to main that has to publish sdk-<version> builds the package, whatever else it takes over (the promoted package of the same tree has none of the
     # SDK lane's files), and says so to the job sdk-release
     sdk_release = SR.due_here(lookup=sdk_lookup)
