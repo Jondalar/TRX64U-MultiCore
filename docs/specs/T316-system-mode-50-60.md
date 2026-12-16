@@ -150,11 +150,77 @@ Parts:
   (`Video::set_machine_sys`). Units: `a12_scale` and `amiga_scale` case `pal_1280x1024`: `ok   PAL with Picture 1280 x 1024: start and reset stay
   on row 11 at Fit, no request of row 5`, `scale: 301 checks, 0 failed`; `a12` 158 checks and `amiga500` 112 checks, 0 failed. Open: why the board ran
   row 5 at Integer is not found (every modelled path writes Fit); the fetch margin of Fit at 1280 x 1024 with the A/V line in flight (row 11 Fit
-  24, row 5 Fit 7 underruns under LOAD 3) is a bench finding older than this change, for P3. Left out by the skip (review): `picture_set_system` also sets the Picture page's system name and
+  24, row 5 Fit 7 underruns under LOAD 3) is a bench finding older than this change, for P3 (built since: "Fetch margin at 1280 x 1024" below). Left out by the skip (review): `picture_set_system` also sets the Picture page's system name and
   list family (`g_sysmode`, `set_machine_sys`, static in `picture.cc`): after NTSC -> PAL with 1280 x 1024 the page names NTSC while the machine runs PAL
   (the 60 Hz row that runs is still right); the generic fix, `picture_set_system` moving only to an offered row, is SDK code for P3, and then the two
   libs go back to the one call. Board: Picture 1280 x 1024, Analog On, F5 Reset: no
   dark lines, the picture fills the height.
+- **Fetch margin at 1280 x 1024 (gateware, both Amiga cores; coordinator's brief 2026-12-15, branch `pkg034-amiga1200-fetch`).** The pixel layer's
+  line fetch must fit one output line while an A/V line is in flight, so 1280 x 1024 with Analog On shows no dark lines.
+  - Cause, read from the code and measured (bench `cores/amiga1200/sim/fbload`, `run.sh 3 1 340 0 0 <row> <scale>`: LOAD 3, A/V on).
+    (1) A picture shown less than twice its height (Fit at 1280 x 1024: 540 source lines on 960 output lines) has source lines that show on one
+    output line only; the next line is asked for when the current one starts (`pix_layer.v` cx 24 block, `rq_tgl`) and then has one output line
+    (18.3 us at row 5, 15.8 us at row 11 in the bench's raster). (2) An A/V line in flight was never stopped (before: `wire issue = run && (cur_a ||
+    !nxt) && ...`, and the HDMI line started only at `!run`) and under LOAD 3 held the HDMI line 6.5-13.8 us: DBG 1 (2327282a5), row 5 Fit, all 7
+    underruns `asked 18292 ns ago, A/V line in flight then 1 (101..180 words to land), own reads began +6495..+13802 ns`. (3) An HDMI line that is
+    not urgent waits behind the engine client, through which the A1200's frame writer streams its lines, for up to 400 ui_clk (5.3 us)
+    (`mono/host/ddr2_port.v:151-152`: `eng = ... && !(v_ok && v_urgent)`, `vid = v_ok && !eng && ...`). With (2) fixed alone, row 11 Fit kept one
+    underrun with no A/V line in its way: `UNDER 1 at line 668 (m 342): asked 15823 ns ago, A/V line in flight then 0 (0 words to land), own reads
+    began +14 ns`.
+  - Change: `cores/amiga1200/mono/host/pix_layer.v` and `cores/amiga/mono/host/pix_layer.v`, the same file (each `mono/host/FROM` says so);
+    `host/`, `cores/common/` and the other cores are unchanged. (a) Pause: a pending HDMI request stops an A/V line's reads (`:759` `issue = run &&
+    !nxt && ...`); the HDMI line starts once the reads in flight have landed, also over an A/V line in flight (`:772` `h_go`); that line's next
+    address, reads left and next word are kept (`:810`, `a_res`, `a_sv_*`; reads left = words still to land, since none is in flight), and it goes on
+    from that word before a new A/V line starts (`:822-830`), with its own `cur_ln` / `cur_last`, which the HDMI line does not write. (b) Tight lines:
+    the pixel side marks a request whose line shows from the next output line on (`:446`, `:454` `rq_tight <= vq != 2'd0`; the frame-start requests
+    `:410`, `:415` 0); such an HDMI line is urgent from its first read. (c) Urgency per line (`:848-850`): `age` restarts at every HDMI line start,
+    also a pausing one; an A/V line counts `a_age` from its start through its pauses (`:806`, `:842`); an HDMI line that holds up a paused A/V line
+    older than 400 clocks is urgent too. Both `tb_fbload.sv` (A1200 and A500) now check every A/V word: word k of a line from the line's first
+    address + 8 k, the words in order, the fetcher's last word = word `q_n - 1`; they print `AVLINES whole W of R requested, paused by an HDMI line P,
+    words out of place B`, and B != 0 is a FAIL (`cores/amiga1200/sim/fbload/tb_fbload.sv:274-305, 370-372`).
+  - Before / after, `run.sh 3 1 340 0 0 <row> <scale>` (before: the pix_layer of `dd432fcbc`; pause only = (a) without (b) and (c); after = this
+    commit's file; Mac, iverilog, 13-14 min a run):
+
+    | Row, scale | Before: HDMI underruns / A/V late | Pause only | After: HDMI underruns / A/V late / lost / writer clk a line, mean / max / queue max | After: AVLINES |
+    |---|---|---|---|---|
+    | 5 Fit (1280 x 1024 at 50 Hz) | 7 / 0 of 328 | 0 / 0 | **0 / 0 of 328 / 0** / 2,096 / 4,081 / 1 of 3 | whole 658 of 658, paused 228, out of place 0 |
+    | 11 Fit (1280 x 1024 at 60 Hz, 0.3.3's row) | 24 / 0 of 330 | 1 / 0 | **0 / 0 of 330 / 0** / 2,281 / 4,610 / 1 of 3 | whole 662 of 662, paused 275, out of place 0 |
+    | 2 Fit (1080p50) | 0 / 0 of 329 | 0 / 0 | **0 / 0 of 329 / 0** / 2,062 / 3,929 / 1 of 3 | whole 659 of 660, paused 209, out of place 0 |
+    | 5 Integer (720 x 540 at 280, 242) | 95 / 1 of 327 | 0 / 27 | 0 / **4 of 327** / 0 / 3,105 / 8,274 / **2 of 3** | whole 656 of 658, paused 366, out of place 0 |
+
+    After-lines, verbatim (each `PASS tb_fbload`): row 5 Fit `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3, writer line avg 2096 max 4081 ui
+    clk (64 us = 4800), wait/word 4.81 | HDMI underruns 0 | A/V late 0 of 328 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`; row 11 Fit
+    `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3, writer line avg 2281 max 4610 ui clk (64 us = 4800), wait/word 5.32 | HDMI underruns 0 |
+    A/V late 0 of 330 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`; row 2 Fit `RESULT load 3 av 1 lines 340: lost 0, queue max 1 of 3,
+    writer line avg 2062 max 3929 ui clk (64 us = 4800), wait/word 4.71 | HDMI underruns 0 | A/V late 0 of 329 | ... | words 103680 (correction 0) bad 0
+    | DRAM errors 0`; row 5 Integer `RESULT load 3 av 1 lines 340: lost 0, queue max 2 of 3, writer line avg 3105 max 8274 ui clk (64 us = 4800),
+    wait/word 7.61 | HDMI underruns 0 | A/V late 4 of 327 | ... | words 103680 (correction 0) bad 0 | DRAM errors 0`, run on the committed file
+    (`8d3303a65`, after the review; the same line as the experiment copy's earlier run, `urgent 675758`). "whole W of R": the 1 or 2 lines short are the
+    last request's, still in flight when the run ends (A/V late 0). Row 11 Fit after = the experiment's numbers to the line (the bench is deterministic).
+  - Row 5 Integer, a trade-off accepted by Alex (D9, 2026-12-16; the review of 2026-12-15 had left it to him): at Integer x1 every source line shows on
+    one output line, so every HDMI line is tight and goes before the frame writer; LOAD 3 then needs more of the DDR2 than it has: HDMI 95 -> 0
+    underruns, A/V late 1 -> 4 of 327 (pause only: 27; (c) brought it to 4), the writer's worst line 3,670 -> 8,274 clk and its queue 1 -> 2 of 3, no
+    line lost. The progress lines of the committed run show where (`Amiga line 96 ... avg 2081 ... urgent 119111` at 7,619,504 ns, `Amiga line 192 ...
+    avg 3813 ... urgent 541653` at 14,878,517 ns): over those 96 lines the writer's mean line is 5,545 clk (64 us = 4,800) and the video client is
+    urgent in 422,542 of 544,426 ui clk (78 %). The review's alternative, a tight line urgent only while it falls behind one word per 4 clk
+    (`(cur_tight && age[9:2] > h_got)` in place of `cur_tight`, `h_got` = the line's words landed since its start; an experiment copy, not committed), is worse on both other counts: `lost 0, queue max 3 of 3, writer line avg 3224
+    max 9396 ... HDMI underruns 0 | A/V late 11 of 327`, `AVLINES whole 657 of 658 requested, paused by an HDMI line 382, words out of place 0`, `PASS
+    tb_fbload` (the paced line runs longer, so the A/V line stays paused longer, and the writer still waits). On the board this case needs Picture
+    1280 x 1024 with Scale Integer and a heavy chip load.
+  - A500 bench (`cores/amiga/sim/fbload/run.sh LOAD 1 285 1`: 1080p50, format 1, no tight line at 2 x): LOAD 3 `RESULT load 3 av 1 lines 285: lost 0,
+    queue max 1 of 3, writer line avg 726 max 1566 ui clk (64 us = 4800), wait/word 3.00 | HDMI underruns 0 | A/V late 0 of 270 | ... | words 48600
+    (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 540 of 540 requested, paused by an HDMI line 66, words out of place 0`, `PASS tb_fbload`
+    (T259 S23 before: 712 / 1,260, 0, 0). LOAD 4 with the pause only: `lost 0, ... writer line avg 1315 max 2188 ... HDMI underruns 0 | A/V late 0 of
+    255`, `AVLINES whole 513 of 514 requested, paused by an HDMI line 146, words out of place 0`, `PASS tb_fbload`; LOAD 4 on the committed file
+    (`8d3303a65`, after the review): `RESULT load 4 av 1 lines 285: lost 0, queue max 1 of 3, writer line avg 1444 max 2396 ui clk (64 us = 4800),
+    wait/word 6.99 | HDMI underruns 0 | A/V late 0 of 255 | ... | words 48600 (correction 0) bad 0 | DRAM errors 0`, `AVLINES whole 513 of 514
+    requested, paused by an HDMI line 144, words out of place 0`, `PASS tb_fbload`.
+  - Cost (estimate; the pipeline's Vivado run of both cores measures it): yosys `synth_xilinx -family xc7` of `pix_layer` alone, before -> after:
+    LUT 1,682 -> 1,726 (+44), FDRE 2,288 -> 2,348 (+60), CARRY4 213 -> 216 (+3), block RAM and DSP unchanged. Expect about +45..70 LUT and +55..60 FF
+    a core: the A1200 at 82.08 % LUT (T270 S19: 26,757) goes to about 82.3 %, the A500 (78.63 %) to about 78.8 %. The new paths are one mux input
+    more on `rd_a`, `n_left`, `rcv_left`, `wa` in ui_clk (75 MHz); no new clock crossing (`rq_tight` crosses with the request's other fields).
+  - Board (Alex), after the pipeline's build: A1200, Picture 1280 x 1024, Scale Fit, Analog On, at PAL (row 11 today, row 5 with P3) and NTSC, a busy
+    demo (Spaceballs): no dark lines on HDMI, the A/V picture whole; the same at 1080p50; A500 the same at its default.
 - **Evidence.**
   - S1, S2 (A500): the 37 units of CA_GROUP=amiga, `tests/coreapp: 43 test programs passed`; unit `amiga500` again after the A1200 window
     check went into the shared case: `test amiga500: PASS`, `test_amiga500: 112 checks, 0 failed`. `sysmode_case`

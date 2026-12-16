@@ -1,7 +1,7 @@
 Copy of the host files cores/amiga1200/mono/build_mono.tcl reads, taken from host/ at commit aa45528c2 (branch t164, T164 hdmi_timing fix included).
 T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move this core's cache key or its build; a host fix reaches
 this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
-The set is the same as cores/amiga/mono/host (T164 WP18: the A1200 dropped its forks of top, overlay, pix_layer, bling_io, hdmi_timing, cdce_mode, hdmi_modes and the encoder; nothing here differs from that copy but this file).
+The set is the same as cores/amiga/mono/host (T164 WP18: the A1200 dropped its forks of top, overlay, pix_layer, bling_io, hdmi_timing, cdce_mode, hdmi_modes and the encoder; the copies differ in hdmi_out.v (av_rgb with AW 8 and FMT2 1: the A1200's buffer is format 2), in top.v (the same A/V wiring in another order and other comments) and in this file).
 Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/). hdmi_modes_amiga.vh (T234, 2026-11-17; was hdmi_modes.vh): the Amiga edition (rows 0..11 the host's, rows 12..14 T188's Amiga rows for Frame follow On), made by `python3 tools/hdmi_modes.py amiga-gen`, not a copy of host/ (`amiga-check` in lint catches a re-copy). Its own name because Vivado runs in host/ and an `include "hdmi_modes.vh"` found host/hdmi_modes.vh first: rows 12..14 had no CDCE word there (board 11-17: GTP down).
 T195 (2026-11-09): ui_buttons.v added (copied from host/); top.v, ultimate_sys.vhd and pins.xdc carry the same UI_BUTTON change as host/ (Menu: left and middle, Reset: right, ITU bit 5/7 move).
 
@@ -17,6 +17,12 @@ status 0x4F06 bit 6 set, version byte 4 (T234). hdmi_out.v: av_rgb with .r_mode(
 (balls: ../avid_pins.xdc) driven by hout, AVID_CLK forwarded from sys_clk, av_v60 counted on layer 2's raw av_hs / av_vs (mono/core.toml layer2_extra); no av_guard, no machine-raster path.
 
 T259 D32 (2026-12-01): the A/V colour system as a setting. av_rgb.v: input r_col (0 Auto, 1 NTSC, 2 PAL) crosses into sys_clk with r_std / r_mode and selects av_port's colour system (Auto = the rate's rule as before); mode_req.v: 0x4F0A b6:5 = av_col, b4 stays dropped, status 0x4F06 bit 5 = the colour setting is present; hdmi_out.v: av_col from mode_req to av_rgb. Same text as host/ (the host files' D32 change), the line buffer RAM style of this core as before.
+
+T316 (2026-12-15, fetch margin at 1280 x 1024): pix_layer.v: an HDMI line request pauses an A/V line in flight (its reads stop, the reads in flight land,
+its next address, reads left and word are kept: a_res, a_sv_*), the HDMI line is read, then the A/V line goes on from that word; host/pix_layer.v lets the
+HDMI request wait for the whole A/V line. A line request whose line shows from the next output line on is urgent from its first read (rq_tight), an
+A/V line's urgency counts its pauses (a_age). Both Amiga copies of pix_layer.v carry this and are the same file; apart from it they are host/pix_layer.v as it was
+before host's T283 D4 timing registers (f_hsm_ch, f_fmt2_c, ys_hit), which they do not have. docs/specs/T316-system-mode-50-60.md §5 "Fetch margin at 1280 x 1024".
 
 Files:
 app_i2c.v
