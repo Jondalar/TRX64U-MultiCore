@@ -57,7 +57,7 @@ core_excl() {   # core_excl KEEP : exclude pathspecs for the files of every core
 suite_specs() {
   case "$1" in
     # hostapp and loader link no core's files (T174 D3): the sources of the cores are out of their key, as of the shared coreapp group
-    hostapp) printf '%s\n' "${common[@]}" tests/hostapp tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py; core_excl "" ;;
+    hostapp) printf '%s\n' "${common[@]}" tests/hostapp tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
     coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
     coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;
@@ -66,7 +66,7 @@ suite_specs() {
     # the render benches draw with LVGL, the view layer and the board build's source list (the Makefile); their units carry the exact reads, this is the plan's scope
     view)           printf '%s\n' "${common[@]}" tests/view app/view app/video ;;
     coreapp_render) printf '%s\n' "${common[@]}" tests/coreapp app/view app/video app/loaders app/lib app/edit host-app/target/u64ii/riscv/coreapp ;;
-    hostapp_render) printf '%s\n' "${common[@]}" tests/hostapp app/view app/video ;;
+    hostapp_render) printf '%s\n' "${common[@]}" tests/hostapp app/view app/video tools/app_build.py ;;
     # emulator scripts (ue2emu through ci/ue2emu.sh, T174 D2.8): they run on the built RISC-V images; a PASS is cached for the content below
     # the round of the old pipeline is the VIC-20's: its profile and description are read by tools/ue2emu_core.py
     hostapp_emu)    printf '%s\n' "${common[@]}" tests/hostapp ci/ue2emu.sh ci/emu_kit.sh tools/ue2emu_kit.sh tools/ue2emu_core.py ;;

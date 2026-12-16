@@ -148,8 +148,10 @@ A core does not see the board. It sees the contract. The host files of the core'
   1280x1024 at 60 Hz. The core never makes a sync or a TMDS word.
 - **Two ways to deliver a picture** (ADR-0059). (a) A **frame buffer**: the core writes RGB565 lines into buffers in the DDR2 through the `e_*` port. It
   reports them in `FB_LATEST` (0x0C0) and `FRAME_SEQ` (0x0C1) of its register block. The host's pixel layer (`pix_layer.v`, up to 960 x 1080 source
-  pixels) reads them. The application sets size and position (`VideoDesc`). The frame writer is the core's (section 6). The core also drives a dummy
-  raster on `pix_color`/`pix_x`/`pix_y` that the scaler locks to. (b) The **VIC path**: a 4-bit colour index with raster x/y goes into `vic_scaler.v`,
+  pixels) reads them. The application sets size and position (`VideoDesc`). The frame writer is the core's (section 6). The HDMI output runs at the
+  Picture setting's rate and shows the newest complete frame, whatever rate the machine runs at; nothing on HDMI locks to a core on this path. The core
+  also drives a fixed raster on `pix_color`/`pix_x`/`pix_y` (host wiring, not the machine's raster): the A/V port on Auto counts its lines per frame
+  (288 or more = 50 Hz, fewer = 60 Hz, `av_rgb.v`) and the pixel layer's still reads it; 312 lines for a 50 Hz machine, 263 for a 60 Hz one. (b) The **VIC path**: a 4-bit colour index with raster x/y goes into `vic_scaler.v`,
   frame-locked to the core (the C64 family). Page 6 of the register window (0x6000-0x6FFF) is forwarded to the pixel layer's registers
   (`cores/ddt_mandel/trx/ddt_regs.v`).
 - **Overlay and menu.** The application draws the menu into the pixel layer and the text overlay (`overlay.v`), over the core's picture. Freeze stops the
@@ -254,7 +256,7 @@ from the SD card (T297 D14). The setting `[Start] Core program` decides the rest
 | TRX modules | `cores/common/` (`trx_io`, `trx_sys`, `dma_win`, `trx_engine`, `drv_dbg`) | read in place by the host and the large cores |
 | Register block | `cores/ddt_mandel/trx/ddt_regs.v`; the example's `rtl/example_regs.v` | ID, caps, contract, build stamp, frame-buffer registers, page-6 forward. A core's `sources` may name another core's file |
 | Frame writers | `cpc_pixw.v`, `c264_pixw.v`, `c128_pixw.v`, `ddt_pixw.v`; the example's `rtl/example_pixw.v` | one per core family; copy and adapt, do not edit another core's |
-| Dummy raster | `ddt_dots.v`; the example's `rtl/example_dots.v` | the raster the scaler locks to |
+| Raster signal | `ddt_dots.v`; the example's in `layer2_example.v` (`rtl/example_dots.v` is its machine's raster) | fixed 312 / 263 lines on `pix_x`/`pix_y`: the A/V port's 50 / 60 Hz on Auto and the still read it; HDMI does not lock to it |
 | The host | `cores/<id>/mono/host/` | a copy (section 5) |
 | The core application | the TRX64 SDK | [The TRX64 SDK, step by step](sdk-guide.md) |
 

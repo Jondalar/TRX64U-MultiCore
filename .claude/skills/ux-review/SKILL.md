@@ -84,6 +84,13 @@ R11 **Taken from Anthropic's frontend-design skill (Alex 2026-11-12: "yes", the 
    - one action keeps one name from the row to its confirmation; errors say what happened and what to do; empty states invite the
      action ("Not set" on an empty drive should say how to fill it);
    - focus always visible, contrast readable on every row state (R1).
+R12 **One standard, stored once; a review checks the change against it (Alex 2026-12-16, translated: "there is 1 standard and it is stored
+   once"; "UI/UX are patterns, it only has to be checked whether a change/enhancement violates or deviates from an existing pattern or needs a
+   new one. For that you never have to check everything always!!!"; "The SDK is the pattern library").** The patterns (key names, foot, rows,
+   dialogs, states and their words) live in the SDK. A review reads what the change touches and answers: does it take the library's pattern,
+   deviate from one, or need a new one (a new pattern goes into the library, and its shape is Alex's question). A UI that writes a pattern by
+   hand instead of taking it from the library is a finding (#377: the host wrote "ESC" by hand about 50 times while the core app said "<-").
+   Code first, then pictures of the changed screens only.
 
 
 

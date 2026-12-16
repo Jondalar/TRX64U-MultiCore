@@ -108,12 +108,18 @@ public:
     void tick() { ui_poll(); }
     bool leave_asked()
     {
-        bool leave = false;
+        bool leave = false, cancel = false;
+        keys(&leave, &cancel);
+        return leave;
+    }
+    void keys(bool *leave, bool *cancel)          // T312: one pass over the keys for both questions
+    {
+        *leave = *cancel = false;
         int k;
         while ((k = getch_nowait()) > 0) {
-            leave |= boot_leave_key(k);
+            *leave |= boot_leave_key(k);
+            *cancel |= boot_cancel_key(k);
         }
-        return leave;
     }
     bool return_to_host(char *msg, int n)
     {
