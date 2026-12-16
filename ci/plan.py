@@ -330,6 +330,9 @@ def make(base, head, source, files_out=None, branch=None):
         changed = set(p for p in all_changed if not is_noncode(p))
         docs_only = bool(all_changed) and not changed
         version_only = is_version_only(base, head, all_changed)
+        if os.environ.get("SDK_PIN_MOVED") == "yes":          # T303 D10: the run builds against a newer SDK release than the committed sdk.pin: the same as a changed sdk.pin
+            docs_only = version_only = False
+            notes.append("the SDK release of this run is newer than the committed sdk.pin: the core and host apps are built against it (T303 D10)")
         if docs_only:
             notes.append("only documentation changed (docs/, specs, TODO, *.md): no stage is triggered (D2.1)")
     targets, reason = set(), {}
@@ -372,7 +375,10 @@ def make(base, head, source, files_out=None, branch=None):
                 add("package:cfw:" + c, f)
                 packed.add(c)
         for specs, tg in rows:
-            for f in sorted(changed_code(base, head, specs)):
+            files = sorted(changed_code(base, head, specs))
+            if os.environ.get("SDK_PIN_MOVED") == "yes" and "sdk.pin" in specs and "sdk.pin" not in files:
+                files.append("sdk.pin")           # T303 D10: a newer SDK release than the committed pin is a changed sdk.pin
+            for f in files:
                 for t in tg:
                     add(t, f)
         for c in dfx_all + large_all:        # a core's own bench source: its bench runs, nothing is built for it
