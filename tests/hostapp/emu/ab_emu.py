@@ -39,8 +39,21 @@ NORMS = {
              'and in the flash hash',
     'c64-cursor': 'the frame: a difference whose pixels all lie in one character cell outside the host canvas (the top-left 960 x 540) is the blinking C64 '
                   'cursor behind the host UI (parity_walk.py cursor_cell_only), not counted',
-    'emu-run': 'in the emulator\'s own lines: the run\'s directory is <run>, the output directory (fixtures) <out>, the ports picked for it <port>; its '
-               'closing statistics lines (instructions, emulated seconds, MIPS, % of realtime) are dropped',
+    'emu-time': 'in a log line (the console, the bug report\'s log, a text file the host writes such as REPORT/STARTLOG.TXT): a duration the app measured in '
+                'emulated time (N ms, t+N, at +N ms) is <ms>, and the lines that exist only because such a duration crossed a limit are dropped (hostui.cc: '
+                '"[host] render N ms" from 5 ms, "[host] long pass" above 100 ms, "[host] status refresh took" and "[host] build step ... took" from 20 ms; '
+                'sectors.cc "[sectors] ... took" from 20 ms). The harness drives the emulator in real time, so where a key lands in emulated time moves by '
+                'milliseconds from run to run',
+    'usb-idle': 'the "@" that usb_base.cc prints after every 5 s without a USB event is taken off the line it lands on (the line itself is kept)',
+    'console-stream': 'console and emulator lines are compared as one stream per scenario, not step by step: a line that arrives a moment later belongs to the '
+                      'next step\'s record, but its place in the stream is the same',
+    'heap-ptr': 'a memory address the host prints with %p (usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =", "Parent =", '
+                '"bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to true..") is <ptr>: '
+                'where the heap puts a block depends on the order of the allocations, and a rebuilt binary has another layout',
+    'slirp-port': 'the source port of a connection from the Mac (10.0.2.2:N, the user-mode network\'s address) in an FTP reply or a console line is <port>',
+    'emu-run': 'in the emulator\'s own lines: the run\'s directory is <run>, the output directory (fixtures) <out>, the build\'s copy of its images '
+               '<out>/img-<side>, a stick\'s work image <name>-<hash>, the ports picked for it <port>; its closing statistics lines (instructions, emulated '
+               'seconds, MIPS, % of realtime) are dropped',
 }
 
 
@@ -84,6 +97,29 @@ STAMP_RES = [
     (re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +(\d{1,2}) +(\d\d):(\d\d)\b'),                                # FTP LIST, this year
      lambda m: mkdt((WIN.lo or datetime.datetime.now(datetime.timezone.utc)).year, MONTHS.index(m.group(1)) + 1, int(m.group(2)), int(m.group(3)), int(m.group(4)))),
 ]
+
+
+LOG_DROP = re.compile(r'^\[host\] render \d+ ms, \d+ px invalid$|^\[host\] long pass \d+ ms: |^\[host\] status refresh took \d+ ms$|'
+                      r'^\[host\] build step: area \d+ stage \d+ took \d+ ms$|^\[sectors\] unit \d+: sector \d+ (read|write) took \d+ ms$')
+LOG_MS = re.compile(r'(?<![\w.])\d+(?= ?ms\b)')
+LOG_T = re.compile(r'\bt\+\d+\b')
+SLIRP_PORT = re.compile(r'\b10\.0\.2\.2:\d+')
+LOG_PTR = re.compile(r'((?:Path Dev|Queue =|This =|this =|partition_list is|Partition created!|Parent =|opened flash:|bytes loaded from|initialized to true\.\.)'
+                     r' )([0-9A-Fa-f]{8})(?: ([0-9A-Fa-f]{8}))?')
+
+
+def norm_log(l):
+    """emu-time, usb-idle, slirp-port on one log line; None when the line is dropped."""
+    l = l.lstrip('@')
+    if LOG_DROP.search(l):
+        return None
+    l = LOG_PTR.sub(lambda m: m.group(1) + '<ptr>' + (' <ptr>' if m.group(3) else ''), l)
+    return SLIRP_PORT.sub('10.0.2.2:<port>', LOG_T.sub('t+<ms>', LOG_MS.sub('<ms>', l)))
+
+
+def norm_log_text(t):
+    """norm_log over every line of a text (a log file's content, the bug report)."""
+    return '\n'.join(x for x in (norm_log(l) for l in t.split('\n')) if x is not None)
 
 
 def norm_text(s):
@@ -204,7 +240,7 @@ def list_volume(w, lines, prefix, rtc_offsets, hash_files=True):
                     try:
                         data = w.read(e)
                         if name_is_text(e['name']):
-                            data = norm_text(data.decode('latin1')).encode('latin1')
+                            data = norm_log_text(norm_text(data.decode('latin1'))).encode('latin1')
                         if tok_now():
                             data = data.replace(tok_now().encode(), b'<token>')
                         h = hashlib.sha256(data).hexdigest()[:24]
@@ -392,7 +428,7 @@ def body_lines(ctype, body, prefix):
         return json_lines(t, prefix)
     if 'html' in ctype:
         return html_lines(t, prefix)
-    return ['%s %s' % (prefix, l) for l in norm_text(t).splitlines()] or ['%s (empty)' % prefix]
+    return ['%s %s' % (prefix, l) for l in norm_log_text(norm_text(t)).splitlines()] or ['%s (empty)' % prefix]     # the bug report holds the log
 
 
 # ---- the walk ---------------------------------------------------------------------------------------------------------------------------------------
@@ -535,8 +571,9 @@ class Fixtures:
     def stick_main(self, d):
         """The stick of the main walk: the VIC-20 .cor (@VC20@: put in per build), its roms and three configs, the docs (update packages, a vendor file
         that is no update, plain files), games, a folder of 80 files, a zip, firmware files for convert / restore / ESP32."""
-        for sub in ('cores/vc20/roms', 'cores/vc20/configs', 'docs', 'games', 'many', 'zips', 'fw', 'esp'):
+        for sub in ('cores/vc20/roms', 'cores/vc20/configs', 'cores/zzold/roms', 'docs', 'games', 'many', 'zips', 'fw', 'esp'):
             os.makedirs(os.path.join(d, sub))
+        open(os.path.join(d, 'cores', 'zzold', 'roms', 'old.rom'), 'wb').write(bytes(range(256)) * 4)   # a folder of no core (Cores and ROMs deletes it); after vc20.cor
         for n, sz in (('basic.bin', 8192), ('kernal.bin', 8192), ('char.bin', 4096)):
             open(os.path.join(d, 'cores/vc20/roms', n), 'wb').write(bytes(sz))
         for n in ('Alpha', 'Bravo', 'Charlie'):
@@ -889,6 +926,8 @@ def norm_emu_line(l, work):
     out = os.path.dirname(os.path.dirname(work))                # <out>: the fixtures (the bitstream the cores hand back to) live there
     l = l.replace(os.path.realpath(out), '<out>').replace(out, '<out>')
     l = re.sub(r'127\.0\.0\.1:\d+', '127.0.0.1:<port>', l)
+    l = re.sub(r'(usbwork/[^/ ]+)-[0-9a-f]{10}(?=/)', r'\1-<hash>', l)       # ue2emu names a stick's work image after a hash of its path
+    l = l.replace('/img-before/', '/img-<side>/').replace('/img-after/', '/img-<side>/')   # the build's own copy of the images
     l = re.sub(r'(?<=[ :])\d{4,5}(?= ->|->)', '<port>', l)
     return norm_text(l)
 
@@ -1144,7 +1183,7 @@ def do_ftp(e, c):
         out.append('  ' + f.quit())
     except Exception as ex:
         out.append('  quit: %s %s' % (type(ex).__name__, ex))
-    return out
+    return [SLIRP_PORT.sub('10.0.2.2:<port>', norm_text(l)) for l in out]
 
 
 def do_ws(e, c):
@@ -1265,20 +1304,30 @@ def png_diff(pa, pb):
     return '%d pixels differ in the box x %d-%d, y %d-%d' % (cnt, box[0], box[2], box[1], box[3]), False
 
 
+STREAM = ('console | ', 'emulator | ')
+
+
 def norm_console(l):
-    """The normalisations of a console line (applied when it is recorded and again at the compare, so a record made by an older harness compares
-    the same way): none so far beyond rtc-text and token."""
-    return l
+    """A console line 'console | TEXT' after emu-time, usb-idle and slirp-port (applied when it is recorded and again at the compare); None: dropped."""
+    x = norm_log(l[len('console | '):])
+    return None if x is None else 'console | ' + x
 
 
 def cmp_lines(text):
+    """A record's lines as the compare sees them: the line normalisations applied again (idempotent), so a record made by an older harness compares
+    the way a new one would."""
     out = []
     for l in text.splitlines():
         if l.startswith('console | '):
             l = norm_console(l)
-            if l is None:
-                continue
-        out.append(l)
+        elif l.startswith('  body '):
+            x = norm_log(l[7:])
+            l = None if x is None else '  body ' + x
+        elif l.startswith('emulator | '):
+            l = re.sub(r'(usbwork/[^/ ]+)-[0-9a-f]{10}(?=/)', r'\1-<hash>', l).replace('/img-before/', '/img-<side>/').replace('/img-after/', '/img-<side>/')
+        if l is None:
+            continue
+        out.append(SLIRP_PORT.sub('10.0.2.2:<port>', l))
     return out
 
 
@@ -1302,6 +1351,7 @@ def compare(out, ta='before', tb='after', quiet=False):
                     ndiff += 1
                     print('DIFF ' + msg)
         stems = sorted(set(n[:-4] for n in os.listdir(sa) if n.endswith('.txt')) | set(n[:-4] for n in os.listdir(sb) if n.endswith('.txt')))
+        stream = {ta: [], tb: []}                                 # console-stream: (step, line) per side
         for stem in stems:
             nsteps += 1
             fa, fb = os.path.join(sa, stem + '.txt'), os.path.join(sb, stem + '.txt')
@@ -1309,6 +1359,9 @@ def compare(out, ta='before', tb='after', quiet=False):
                 msg = '%s %s: the step is only in %s' % (scen, stem, ta if os.path.exists(fa) else tb)
             else:
                 la, lb = cmp_lines(open(fa).read()), cmp_lines(open(fb).read())
+                stream[ta] += [(stem, l) for l in la if l.startswith(STREAM)]
+                stream[tb] += [(stem, l) for l in lb if l.startswith(STREAM)]
+                la, lb = [l for l in la if not l.startswith(STREAM)], [l for l in lb if not l.startswith(STREAM)]
                 msg = None
                 for i in range(max(len(la), len(lb))):
                     x = la[i] if i < len(la) else '(end of record)'
@@ -1328,6 +1381,17 @@ def compare(out, ta='before', tb='after', quiet=False):
                     print('DIFF ' + msg)
             elif not quiet and os.environ.get('AB_EMU_LIST'):
                 print('same %s %s' % (scen, stem))
+        xa, xb = stream[ta], stream[tb]
+        for i in range(max(len(xa), len(xb))):
+            a_ = xa[i] if i < len(xa) else ('-', '(end of the stream)')
+            b_ = xb[i] if i < len(xb) else ('-', '(end of the stream)')
+            if a_[1] != b_[1]:
+                msg = '%s console stream, line %d (%s at step %s, %s at step %s):\n      %s: %s\n      %s: %s' % (scen, i + 1, ta, a_[0], tb, b_[0], ta, a_[1], tb, b_[1])
+                ndiff += 1
+                first = first or msg
+                if not quiet:
+                    print('DIFF ' + msg)
+                break
     print('compare %s vs %s: %d steps, %d differ%s' % (ta, tb, nsteps, ndiff, ', %d frame(s) equal but for the C64 cursor cell (c64-cursor)' % masked if masked else ''))
     return ndiff, first, nsteps
 
@@ -1351,6 +1415,20 @@ def selftest():
     check(norm_text('-rw-rw-rw-   1 user     ftp        12 Dec 16 08:15 a.txt') == '-rw-rw-rw-   1 user     ftp        12 <rtc> a.txt',
           'rtc-text: an FTP LIST time of the run is <rtc>')
     check(norm_text('12 Jan 01  2020 game1.prg') == '12 Jan 01  2020 game1.prg', 'rtc-text: an FTP LIST date of another year stays')
+    check(norm_log('[host] render 58 ms, 1 px invalid') is None and norm_log('[host] long pass 135 ms: keys+status 135, build 0') is None,
+          'emu-time: the lines a duration over a limit makes are dropped')
+    check(norm_log('@[host] legacy: read from the SD card once in 620 ms') == '[host] legacy: read from the SD card once in <ms> ms',
+          'emu-time, usb-idle: the duration is <ms>, the idle mark goes')
+    check(norm_log('[t+265 ms] phase core app run') == '[t+<ms> ms] phase core app run' and norm_log('[mt] t+16445 first key handled') == '[mt] t+<ms> first key handled',
+          'emu-time: start log and [mt] times')
+    check(norm_log('[host] key 04 (1 queued): update 1 ms, render+flush 116 ms, key to screen 131 ms, area 394848 px')
+          == '[host] key 04 (1 queued): update <ms> ms, render+flush <ms> ms, key to screen <ms> ms, area 394848 px', 'emu-time: the key line keeps its area')
+    check(norm_log('Path Dev 006D2DAC 006F0870. Current lun 0. BS = 512. CAP = 524288') == 'Path Dev <ptr> <ptr>. Current lun 0. BS = 512. CAP = 524288',
+          'heap-ptr: the two addresses of the USB disk line')
+    check(norm_log('*** FPGA Capabilities: 24E40226 ***') == '*** FPGA Capabilities: 24E40226 ***', 'heap-ptr: other hex values stay')
+    check(norm_log('220 C64 Ultimate FTP: IP = 10.0.2.15. Hello 10.0.2.2:33750') == '220 C64 Ultimate FTP: IP = 10.0.2.15. Hello 10.0.2.2:<port>', 'slirp-port')
+    check(norm_log('[host] Copied game1.prg to /USB0/docs (read back, SHA-256 equal)') == '[host] Copied game1.prg to /USB0/docs (read back, SHA-256 equal)',
+          'emu-time: a line without a duration stays')
     d = ((2026 - 1980) << 9) | (12 << 5) | 16
     check(fat_stamp_text(d, (8 << 11) | (15 << 5) | 15) == '<rtc>', 'rtc-fat: a FAT time of the run is <rtc>')
     d0 = ((2020 - 1980) << 9) | (1 << 5) | 1

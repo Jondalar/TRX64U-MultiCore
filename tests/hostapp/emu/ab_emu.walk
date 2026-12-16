@@ -291,16 +291,16 @@ step menu-tour-boot-asked
 step menu-tour-boot-right
   key right
   wait 2500
-step menu-tour-cbm
-  key return
-  wait 1500
-step menu-tour-find
+step menu-tour-marks
   key return
   wait 1500
 step done
   key return
+  wait 1500
+step done-ended
+  key return
   wait 2500
-step after-done
+step after-done-boot-row
   key return
   wait 3000
 step second-start
@@ -877,6 +877,23 @@ step wifi-static-ip-open
   key return
   wait 1000
 step wifi-static-ip-typed
+  key end
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
   type 192.168.1.50
 step wifi-static-ip-done
   key return
@@ -887,6 +904,23 @@ step wifi-static-dns
   key down
   key return
   wait 1000
+  key end
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
   type 192.168.1.1
   key return
   wait 1500

@@ -21,11 +21,12 @@
 # and ftpd's first 24 passive ports are forwarded). The coverage list is
 # tests/hostapp/ab_emu_coverage.md.
 #
-# Recorded after every step, <out>/<before|after>/<scenario>/NN_<step>.png and .txt: the frame (ue2emu png); the REST answers of the step's own requests
-# (status, Content-Type, Content-Disposition, the body as one value per line) and of GET /v1/ui/state and GET /v1/status; the WebSocket replies; the host's
-# console lines of the step (the UART, ue2emu's stdout); ue2emu's own lines (stderr: ICAP / IPROG of a core start, the USB sticks); every file and folder of
-# every emulated medium (USB sticks from the image the guest writes, the SD card image: path, size, SHA-256, attributes, times); the flash image (the
-# SHA-256 of the whole image and every file of its /flash volume). The compare: the .txt line by line, then the .png pixel by pixel.
+# Recorded after every step, <out>/<before|after>/<scenario>/NN_<step>.png and .txt: the frame (ue2emu png); the REST answers of the step's own
+# requests (status, Content-Type, Content-Disposition, the body as one value per line) and of GET /v1/ui/state and GET /v1/status; the WebSocket replies;
+# the FTP replies and listings; the host's console lines (the UART, ue2emu's stdout); ue2emu's own lines (stderr: ICAP / IPROG of a core start, the USB
+# sticks); every file and folder of every emulated medium (USB sticks from the image the guest writes, the SD card image: path, size, SHA-256, attributes,
+# times; an exFAT volume as its geometry, root entries and hash); the flash image (the SHA-256 of the whole image and every file of its /flash volume).
+# The compare: the .txt line by line (console and ue2emu lines as one stream per scenario), then the .png pixel by pixel.
 #
 # Normalisations (all of them; nothing else is changed before the compare; ab_emu.py NORMS, the selftest checks that this list names every one):
 #   rtc-fat: a FAT directory entry's create, write or access time that lies in the runs' wall-clock window (+-15 h for any time zone) is <rtc> in the
@@ -43,8 +44,21 @@
 #            ui.token, and a fixed string in the flash image's hash.
 #   c64-cursor: a frame whose differing pixels all lie in one character cell outside the host canvas (the top-left 960 x 540 of a 1920 x 1080 frame) is
 #            the C64's blinking cursor behind the host UI, not the host (parity_walk.py cursor_cell_only); counted and said, not a difference.
-#   emu-run: in ue2emu's own lines, the run's directory is <run>, the output directory (where the fixtures are) <out> and a port picked for the run
-#            <port>; its closing statistics lines (instructions, emulated seconds, MIPS, % of realtime: the Mac's speed) are dropped.
+#   emu-time: in a log line (the console, the log in the bug report, a text file the host writes such as REPORT/STARTLOG.TXT) a duration the app
+#            measured in emulated time (N ms, t+N, at +N ms) is <ms>, and the lines that exist only because such a duration crossed a limit are
+#            dropped: hostui.cc "[host] render N ms, N px invalid" (from 5 ms), "[host] long pass" (above 100 ms), "[host] status refresh took" and
+#            "[host] build step ... took" (from 20 ms); sectors.cc "[sectors] ... took" (from 20 ms). The harness drives ue2emu in real time (its control
+#            protocol does not stop the machine between commands), so where a key lands in emulated time moves by milliseconds from run to run.
+#   usb-idle: the "@" usb_base.cc prints after every 5 s without a USB event is taken off the line it lands on; the line is kept.
+#   console-stream: console and ue2emu lines are compared as one stream per scenario, not step by step (a line that comes a moment later lands in the
+#            next step's record; its place in the stream is the same). Every other line is compared step by step.
+#   heap-ptr: a memory address the host prints with %p is <ptr>: usb_scsi.cc / usb_ms_cbi.cc "Path Dev", usb_base.cc "Queue =", "This =", "this =",
+#            "Parent =", "bytes loaded from", disk.cc "partition_list is", "Partition created!", config.cc "opened flash:", sd_card.cc "initialized to
+#            true..". Where the heap puts a block follows the order of the allocations, and a rebuilt binary has another layout.
+#   slirp-port: the source port of a connection from the Mac (10.0.2.2:N, the user-mode network's side) in an FTP reply or a console line is <port>.
+#   emu-run: in ue2emu's own lines, the run's directory is <run>, the output directory (where the fixtures are) <out>, the build's copy of its images
+#            <out>/img-<side>, a stick's work image (named after a hash of its path) <name>-<hash>, a port picked for the run <port>; its closing
+#            statistics lines (instructions, emulated seconds, MIPS, % of realtime: the Mac's speed) are dropped.
 # Fixed inputs, not normalisations (both builds get the same bytes): every version field of both images is stamped 0.3.3-dev+ab0e0000 (TRXVSTAMP,
 # TRXHSTAMP, TRXBSTAMP, the VIC-20 app's): a build's commit is no behaviour; every fixture file has the mtime 2020-01-01 12:00; the flash, stick and SD images
 # are made once per invocation and copied for each run.
