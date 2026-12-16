@@ -456,6 +456,6 @@ Shared files and how they stay conflict-free:
 ## Paths
 
 - Design: this file.
-- Inventory: `.../scratchpad/t2396/inventory.md`.
+- Inventory: `docs/todo/T239.6/inventory.md`.
 - Spec: `docs/specs/T239.6-host-on-sdk.md` (D16, D17).
 - Code read: tools/app_build.py, app/lib/appbuild.mk, tools/sdk_core_app.sh, tools/descrec.py, coreapp/src/{descrec.h, menutree.h, menutree.cc, menuctl.h, menuctl.cc, menuintent.h, apphost.cc, coreapp.cc, run.cc, ui.cc, screens.h, screens.cc, picklist.h, filemgr.h, ops.h, core_hooks.h}, app/view/{trxview.h, trxview.cc}, host/app/sdk.toml, host/app/lib/{hostui.cc, hostapp.cc, host_core.h, host_core.cc, host_core_ui.h, host_core_nav.h, host_core_nav.cc, host_core_rows.h, host_core_flow.h, host_core_job.h, hostdecl.h, hostmodel.h, host_core_model.cc}, tools/menusim/{run.sh, same_pictures.sh, hostsim.cc}, tests/hostapp/emu_host.sh.

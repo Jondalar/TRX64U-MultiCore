@@ -1,8 +1,7 @@
 # T239.6 (reopened, D16) - inventory: the host menu against the SDK's pattern library
 
 Read-only, code only. Tree: `integration` at 6fad73777 (2026-12-16). No build, test, emulator or simulation was run.
-Counts of key words come from a script that reads C/C++ string literals outside comments (and TOML strings outside `#` lines):
-`.../scratchpad/t2396/keywords.py` and `kw2.py` (same folder as this file).
+Counts of key words come from a one-off script that read C/C++ string literals outside comments (and TOML strings outside `#` lines); it was not kept.
 
 Terms: "SDK" = what the core app's base compiles (`coreapp/src`, `uicore/`, `app/view`, `app/edit`). "Host menu" = `host/app/lib/hostui.cc`
 (drawing) plus the host's headless model `host_core*.cc` (what it draws), `hostdecl.cc`, `menurows.cc`, `menukeys.cc`.
