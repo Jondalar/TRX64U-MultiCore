@@ -113,3 +113,128 @@ Parts:
 - The System Mode rows of `c128`, `c64scpu`, `atari800`, `neogeo`, `nes`, `snes`: unchanged.
 
 ## §5 Decisions taken while building
+
+Both SDK sections below ("app package (SDK)" and "app package (SDK), video") are now on branch `n034-sdk` from `integration` (picture `4b4514972`, `70a1851b4`; video `d6794f8c0`, `a8807215e`, `e26d26546`). Section 2 of the description record is one layout: 19 words, 21 with the pixel aspect, 22 with `picture_rows`, 25 with the 60 Hz shape (`w60 aspect_x60 aspect_y60` after the rows word; the rows word 0 only in the 25-word form); 76, 84, 88 or 100 bytes. No core's generated record changes (none sets the 60 Hz shape yet), so no golden was regenerated.
+
+### app package (SDK)
+
+Branch `pkg034-app-picture` (from `pkg034-app`). Code of the SDK (`coreapp/`): the cores' lanes build against the pinned SDK (`sdk.pin`), so all of this reaches a core only with the
+next SDK release and its pin move; the units below build the tree's `coreapp`.
+
+- **(1) P3 / D2: a core opts into its table.** `CoreDesc::picture_rows` (`coreapp/src/desc.h:402`, last in the record): bit m = row m of the core's gateware HDMI mode table
+  (rows 0 .. 11, numbered as `EDID_ROW_MASK`). A record sets it with `[video] picture_rows = [rows]`: section 2's 22nd word (`tools/descrec.py` writer and reader,
+  `coreapp/src/descrec.cc:512`, `:1727`; the aspect words are 0 0 for a square pixel, a section of 19 or 21 words reads as 0). `desc_check` refuses a row above 11 and a table on a
+  core with its own picture (`coreapp/src/desc_check.cc:269-270`). No core name in `coreapp/`. In `picture.cc` the table applies to a frame-buffer core on the gateware (`:191`):
+  - the list is every resolution of the table (`:127`, `table_row`): the System Mode's family where the table has the row, else the other family's (800 x 600 and 1024 x 768 at 60 Hz
+    in PAL); the value texts stay the resolutions' names, so a stored choice keeps its text when the screen changes;
+  - a chosen resolution runs the table's row whatever the EDID names (`:359`): PAL 1280 x 1024 is row 5; the 8-second question is the safety and names the row's rate
+    ("1280 x 1024, 50.0 Hz", `mode_text`). The two defaults stay the screen's (T259 D12): they resolve through the EDID's names, so a start never lands on a row the screen did not name;
+  - the page marks a row the EDID names with the tag `EDID` (`picmodes_set_row_at`, `coreapp/src/picmodes.cc:49`; `picmodes_tag_text` `:92` and the page row in
+    `coreapp/src/menuctl.cc:993`, where T235's unused `*` was); the mark is beside the rate, not in the label, so the label stays one short line. The foot explains it:
+    "EDID marks the modes your screen names. The rate follows the System Mode: PAL 50 Hz. 800 x 600 and 1024 x 768 run at 60 Hz." (127 characters, the status line holds 159;
+    no EDID: "The screen did not name its modes.", `picmodes.cc:134`);
+  - the rate of a 50 Hz PC row: the host's row table (`app/video/edid.cc` `k_rows`) has no rows 3, 4, 5, so `picmodes_row_dhz` gives them 500 (`picmodes.cc:10`): the rasters of
+    `tools/hdmi_modes.py` `MODES[(0, 3..5)]` are 1040 x 672, 1344 x 806 and 1688 x 1092 at exactly 50.000 Hz each.
+- **(2) `picture_set_system` moves the HDMI only to a row the Picture list offers** (`coreapp/src/picture.cc:744-794`). Off the VIC path the row of the current resolution in the
+  new family must be in `EDID_ROW_MASK`, or, with the table, in the table while the choice in force is a resolution of the list (a default keeps to `EDID_ROW_MASK`: a reset asks
+  nothing, so it must not move a default onto a row the screen never named). Otherwise the row stays, and the System Mode the page names (`g_sysmode`), the list's family
+  (`set_machine_sys`), the menu's notice (`g_list_dirty`, now also when only the System Mode's name changed) and the capture's family (`Video::set_machine_sys`) still follow. The
+  VIC path is unchanged (its gateware runs the System Mode's family itself, `mode_req.v`). The local workaround of the Amiga libs, `sysmode_picture` (branch `pkg034-amiga1200`,
+  commit `dd432fcbc`, `cores/amiga1200/app/lib/amiga1200.cc` and `cores/amiga/app/lib/amiga.cc`), is this rule for `EDID_ROW_MASK`; it goes away when the Amiga cores' SDK pin
+  carries this change: the two libs then call `picture_set_system` again, and the page names the System Mode after NTSC -> PAL with 1280 x 1024 (the workaround left it on NTSC).
+- **(3) The foot names the rate alone for a System Mode whose values are rates** (`picture.cc:58`, `:421`): a choice row of the core's own whose values are "50 Hz" and "60 Hz" and
+  nothing else (the PET's Refresh rate "60 Hz" / "50 Hz", the CPC's System Mode "50 Hz" / "60 Hz") makes the page say "The rate follows the System Mode: 60 Hz." (the family of the System
+  Mode in force, not the row's value, which may wait for the next reset). Decided by the value texts, no core name; "MHz" values, other rates (a sample rate "44100 Hz" / "48000 Hz": the review of 12-15 found that the first
+  rule, any "<digits> Hz", took such a row for the System Mode) and PAL / NTSC keep the full name.
+- **(4) The Home panel's video line is the view the core set** (`picture.cc:835-846`, `Video::view_w` / `view_h`): the VC-20 in NTSC says 200 x 244 (its `set_view`), not the
+  descriptor's 224 x 283; an Amiga 1200 says the picture window it shows. Without a Video it is the descriptor's.
+- **Evidence.**
+  - Units, run once, `CA_GROUP=shared CA_UNITS="picture scale descsec" tests/coreapp/run.sh`: `test_picture: 401 checks, 0 failed`, `test picture: PASS`;
+    `scale: 159 checks, 0 failed`, `test scale: PASS`; `descsec: 139 checks, 0 failed`, `test descsec: PASS`; `tests/coreapp: 9 test programs passed`.
+    After the review fix of (3) and the 800 x 600 case of (2), run once, `CA_GROUP=shared CA_UNITS="picture scale"`: `test_picture: 404 checks, 0 failed`,
+    `test picture: PASS`; `scale: 162 checks, 0 failed`, `test scale: PASS`; `tests/coreapp: 8 test programs passed`.
+  - (1) `tests/coreapp/test_scale.cc` `table_list`: a core with rows 0x0FE7 and a screen naming rows 1, 8, 11 lists all six resolutions with the rates 50.1, 50.1, 50.1, 60.0,
+    60.0, 50.0 Hz in PAL, the tag `EDID` on 720p alone, the foot text above (and the NTSC one); picking 1280 x 1024 asks the gateware for PAL 1280 x 1024 (row 5), the
+    question says "1280 x 1024, 50.0 Hz"; 800 x 600 goes to its 60 Hz row; without the table the same screen lists 720p and 1280 x 1024 and runs the latter at 60 Hz; no table
+    without the gateware; `desc_check` refuses rows above 11. Record: `test_descsec.cc` reads the 22-word section of `golden/desc_sections_extra.toml` (320 x 200, aspect 0 0,
+    `picture_rows` 0x0FE7); `tools/test_descrec.py` (`python3 -m unittest test_descrec`: `Ran 131 tests ... OK`) reads it back to the same bytes and refuses `[]`, `[12]`,
+    `[0, 0]`, `[true]`, a string and the key in `[alt_video]`.
+  - (2) `test_scale.cc` `set_system_rows`: without a table, NTSC 1280 x 1024 (row 11) -> PAL: no request, row 11 stays, the page says "PAL 50 Hz" and lists the 50 Hz family with
+    60.0 Hz on that row, `picture_service` reports `PS_LIST_CHANGED`, the stored value stays; 1920 x 1080 moves row 2 -> row 8; 800 x 600 runs row 9 in NTSC and stays on row 9 in PAL with no request (row 3 is no
+    row of the list). With the table: a chosen 1280 x 1024 moves row 11
+    -> row 5 -> row 11 (a second PAL call asks nothing); "Default from Host" with the host's 1280 x 1024 keeps row 11 in PAL.
+  - (3) `test_picture.cc` `rate_named_system`: a row "Picture rate" of "60 Hz" / "50 Hz": "The rate follows the System Mode: 60 Hz.", after `picture_set_system(PAL)` "50 Hz";
+    "20 MHz" / "1 MHz" and the test core without such a row: "NTSC 60 Hz"; "44100 Hz" / "48000 Hz" after `picture_set_system(PAL)`: "PAL 50 Hz" and "The rate
+    follows the System Mode: PAL 50 Hz."
+  - (4) `test_picture.cc` `home_video_line`: `video.line` is "320 x 200, scale 2", after `set_view(300, 180)` "300 x 180, scale 2", after `set_view(0, 0)` the whole picture again.
+- **The Amiga cores' opt-in** (`cores/amiga/app/lib/amiga.cc`, `cores/amiga1200/app/lib/amiga1200.cc`: `d.picture_rows = 0x0FE7`; both `desc.toml`: `[video] picture_rows =
+  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own, AMIGA_COMMIT: the core apps build against the pinned SDK, which has neither the
+  field nor the record word (an old reader refuses a section 2 of 88 bytes), so it waits for the pin move, and for P4 (row 5 in the gateware, `pkg034-amiga1200`): without row 5 the
+  gateware refuses the request and the previous mode stays.
+- **Open.** S4's picture (ue2emu with zildac's EDID, ux-review): not made here (no `tools/dev.sh`); the coordinator's, after the Amiga commit. Row 5 is never marked: the EDID parse
+  (`app/video/edid.cc:250`, `& EDID_ROW_MASK`) keeps no bit 5, so a screen that names 1280 x 1024 at 50 Hz shows no mark there. A start (T288 D5) asks only when the EDID names
+  no row of the family that runs: a stored 1280 x 1024 at 50 Hz on a screen that names 50 Hz television rows starts without the question.
+
+### app package (SDK), video (pkg034-app-video)
+
+- **Picture window per family (the A1200 NTSC note).** `CoreDesc::fbwin60` (`coreapp/src/desc.h:409`, last field) is the 60 Hz family's
+  `FbWinSpec`. `fbwin_spec` (`coreapp/src/fbwin.cc`) returns it while `Video::machine_sys()` (`coreapp/src/video.h`: the family
+  `set_machine_sys` was told, else the HDMI row's) is NTSC 60 or PAL 60, else `fbwin`; `fbwin_poll` takes it at every call, and the comment
+  of `fbwin_poll` in `fbwin.h` now says that the service never keeps a spec. The HDMI row's family stands in only until the family is told:
+  `picture_apply` (`coreapp/src/picture.cc`) calls `set_machine_sys(g_msys)` before every `set_mode`, and `picture_start` sets `g_msys` from
+  the environment or the running mode; the comment of `fbwin_spec` in `fbwin.h` says so (read from the code, no unit for that window).
+  A descriptor without `fbwin60` keeps its one spec in both families. `desc_check` checks `fbwin60` as `fbwin` and refuses it without
+  `fbwin` (`check_engines` in `desc_check.cc`). Data: `[fbwin60]` (the keys of `[fbwin]`) makes section 12 46 words (`tools/descrec.py`,
+  the section 12 case of `parse_sections` in `coreapp/src/descrec.cc`, `descrec.h`); `tests/coreapp/desc_tables_cmp.h` compares it between
+  a core's code and its TOML.
+  - The reader is stricter now: section 12 is 92 or 184 bytes, where `NEED(23)` took any length from 92 bytes up. It refuses nothing a tool
+    wrote: the one writer of section 12, `tools/descrec.py` (`_sec_fields(..., FBWIN_FIELDS, ...)`, one word per field), has written the 23
+    fields of `FBWIN_FIELDS` since the section came (`0ccba01b7`, 2026-11-22; `git log -L` on `FBWIN_FIELDS`: that commit only), and its
+    decoder refused every other length (`5edd85e8e:tools/descrec.py:2660`, `len(p) != 4 * len(fields)`). No other tool writes the section
+    (`grep -rl fbwin tools ci app`: `descrec.py`, its test, and the sims lists, which name the sim `amiga_fbwin`).
+  - What the A1200 must say when it builds against this SDK: `d.fbwin = &picture_window_pal; d.fbwin60 = &picture_window_ntsc;` (both
+    `const`), and `[fbwin60]` in `desc.toml` (`y_origin = 22`, `src_h = 241`, `def_lines = 231`, the rest as `[fbwin]`). `op_sysmode` then
+    has no `picture_window = ...` line; `sysmode_picture` stays, because it tells the family (`picture_set_system` or `set_machine_sys`).
+    Until then the copy in its library keeps working: `fbwin_poll` reads `c->desc` at every call.
+  - Proof: unit `fbwin_family` (`tests/coreapp/test_fbwin_family.cc`), `test fbwin_family: PASS 4s`. The display window of the standard
+    NTSC screen (0x81..0x1C1 x 0x2C..0xF4) moves the crop window to skip 0 / 234 lines in PAL, to 7 / 230 after `set_machine_sys(NTSC60)`
+    and back to 0 / 234 in PAL. With one spec, the same change writes no register. The record of `tests/coreapp/golden/desc_fam60.toml`,
+    compiled by the real tool and read by the real reader, gives both specs. A service that keeps the spec of its first poll stays at
+    0 / 234 and fails the NTSC checks. This is read from the code, not run: negative controls are only for flash and persistence (T174 D5.4).
+- **Picture shape per family (the VC-20 NTSC picture).** `VideoDesc::w60`, `aspect_x60`, `aspect_y60` (`coreapp/src/desc.h`, after
+  `aspect_x, aspect_y`) come with `h60`, which only an alternative picture used before. While the machine's family is a 60 Hz one, `Video` lays the core's own picture out for w60 x h60
+  with that pixel; w60 x h60 is the top left of the buffers, whose rows stay w pixels apart. The layer shows all of that picture
+  (`Video::family`, `lay_w`, `lay_h`, `lay_aspect` in `coreapp/src/video.cc`). `Video::set_machine_sys` lays the picture out again when
+  the descriptor has the shape. A descriptor without the shape is laid out as before. `desc_check` refuses a shape larger than the buffers
+  or a pixel with only one of its two numbers (the T316 lines of the video block of `desc_check_with`). Data: the `[video]` keys `w60`,
+  `aspect_x60`, `aspect_y60` make section 2 25 words, after the rows word of the Picture list's table (one record layout: 19 words, 21 with the aspect, 22 with picture_rows, 25 with the 60 Hz shape; the 22 and 25 forms have the aspect 0 0 for a square pixel; the section 2 case of `parse_sections` in `descrec.cc`).
+  - `h60` alone is a 60 Hz shape too (`has_shape60` in `video.cc`): the picture is shorter in that family, its width and pixel the same.
+    It is word 14 of every form of section 2, so `tools/descrec.py` writes it in the 19, 21 or 22 words; the 25-word form is there for `w60` or
+    the 60 Hz pixel and carries one of them, as each longer form says something the shorter one cannot (the 21-word form refuses 0 : 0).
+    The writer (`_sec_video`), its decoder and the reader (`parse_sections`) refuse `h60` taller than `h` in every form, as `desc_check`
+    does, so a record the reader takes is not refused later for its shape.
+  - The VC-20 today (`origin/pkg034-vc20:cores/vc20/app/lib/vc20.cc`, `op_set_sysmode`): `picture_set_system`, then `set_view(200, 244)` in
+    NTSC and `set_view(224, 283)` in PAL. The layout stays the one for 224 x 283 at 5 : 3, so at 1080p Integer the NTSC view shows at
+    1000 x 732 (x5 / x3).
+  - What the VC-20 data must say when it builds against this SDK: `[video]` `w60 = 200`, `h60 = 244`, `aspect_x60 = 3`, `aspect_y60 = 2`,
+    and the descriptor in its library `{ 224, 283, 3, 400, 115, ..., 0, 0, 244, 5, 3, 200, 3, 2 }`. The `set_view` lines of
+    `op_set_sysmode` can then go; if they stay, they set the same view. Result: 1200 x 976 (x6 / x4) at 1080p Integer, at 360, 52. The 3 : 2
+    is the figure the brief gives. Arithmetic: the NTSC dot clock is 4 x 1.022727 = 4.0909 MHz, a square pixel at 240 lines is
+    12.2727 / 2 = 6.1364 MHz, so the pixel is 1.5 wide. PAL: 4 x 1.108405 = 4.4336 MHz against 7.375 MHz = 1.66 (the 5 : 3 of T272).
+  - Proof: unit `scale` (`tests/coreapp/test_scale.cc:324` `family_shape`), `test scale: PASS 5s`. PAL: 1120 x 849 at 400, 115, with
+    PX_SIZE 224 x 283. After `picture_set_system(NTSC60)`: view 200 x 244, PX_STRIDE 448, 1200 x 976 at 360, 52; Fit gives 1327 x 1080.
+    Back in PAL: the PAL picture again. A descriptor without the shape stays 224 x 283 in both families. `tools/test_descrec.py`:
+    `Ran 132 tests ... OK`; the 25-word section 2 and the 46-word section 12 compile back to the same bytes, and the bad shapes are refused.
+    The A1200 units, with the new comparison: `a12_descgen` (`2308 fields compared ... 0 failed`) PASS, `a12_descsec` (303 fields) PASS.
+    The units of the code around it: `test descrec: PASS` (the reader's refusals), `test altfb: PASS` (`select_picture`).
+  - Proof of the review fixes (h60 alone, h60 at most h, section 12's lengths): unit `fbwin_family` reads a second record,
+    `desc_h60.bin` (`tests/coreapp/gen_bundle.py`: `golden/desc_fam60.toml` without `w60` and the 60 Hz pixel). The real tool writes its
+    section 2 in 21 words with word 14 = 244; the real reader makes a descriptor with h60 244 and w60, aspect_x60, aspect_y60 0; a `Video`
+    on it shows 224 x 244 after `set_machine_sys(NTSC60)` and 224 x 283 after `PAL50`. The reader refuses the 24-word record of
+    `desc_fam60.bin` by the section's name with w60 255, with h60 300 (taller than 283), and with w60 and the 60 Hz pixel 0 (h60 alone in
+    24 words). `test fbwin_family: PASS 4s`, `test descrec: PASS 1s`, `test descsec: PASS 3s`. `tools/test_descrec.py`: `Ran 133 tests
+    ... OK` (`test_h60_alone_is_a_60_hz_shape_in_the_21_words`: 84 bytes, the same bytes back, h60 300 refused by the writer and, in a
+    record, by the decoder; the 24 words with h60 alone refused by the decoder). The records of the cores still load:
+    `vc20_descgen` (`1756 fields compared ... 0 failed`) PASS, `a12_descgen` (`2308 fields compared ... 0 failed`) PASS.
+- `coreapp/src/picture.cc`: not touched. No layout of an existing core changes, so no golden changes. Board: nothing to test until the A1200
+  and the VC-20 build against this SDK with the data above.

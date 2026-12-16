@@ -725,8 +725,71 @@ static void set_system_same_family()
     CHECK_EQ(r.st->value(pi), 4);
 }
 
+// T316 (3): a core whose System Mode values are rates ("50 Hz", "60 Hz": the CPC's System Mode, the PET's Refresh rate) has the rate alone on the page's foot. The value text decides,
+// not the core: a row of "MHz" values, of other rates ("44100 Hz" / "48000 Hz") or of PAL / NTSC keeps the System Mode's full name.
+static void rate_named_system()
+{
+    static const char *const hz[2] = { "60 Hz", "50 Hz" };
+    static const char *const mhz[2] = { "20 MHz", "1 MHz" };
+    static Setting own[3] = { testcore::settings[0], testcore::settings[1], { "Picture rate", hz, 2, 0, WHEN_LIVE, "test.set_a" } };
+    CoreDesc d = testcore::desc;
+    d.settings = own; d.nsettings = 3;
+    PictureEnv env = { EDID_ROW_MASK, 0, false, VID_SYS_NTSC60, false, false, false, false, false, false };
+    Rig r(&d, 0, "/usb0/cores/hz.cfg", &env);
+    CHECK(!r.why);
+    PictureModes pm;
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&r.c, &pm);
+    CHECK_STR(pm.msys_name, "60 Hz");
+    char b[200];
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(strstr(b, "The rate follows the System Mode: 60 Hz.") != 0);
+    picture_set_system(&r.c, VID_SYS_PAL50);
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&r.c, &pm);
+    CHECK_STR(pm.msys_name, "50 Hz");
+    own[2].values = mhz;                                                   // a clock, not a rate of the picture
+    Rig m(&d, 0, "/usb0/cores/mhz.cfg", &env);
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&m.c, &pm);
+    CHECK_STR(pm.msys_name, "NTSC 60 Hz");
+    static const char *const sample[2] = { "44100 Hz", "48000 Hz" };
+    own[2].values = sample;                                                // rates, but not the two a System Mode has (a sample rate)
+    Rig s(&d, 0, "/usb0/cores/sr.cfg", &env);
+    CHECK(!s.why);
+    picture_set_system(&s.c, VID_SYS_PAL50);
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&s.c, &pm);
+    CHECK_STR(pm.msys_name, "PAL 50 Hz");
+    picmodes_info(&pm, b, sizeof(b));
+    CHECK(strstr(b, "The rate follows the System Mode: PAL 50 Hz.") != 0);
+    own[2].values = hz;
+    Rig t(&testcore::desc, 0, "/usb0/cores/t.cfg", &env);                  // PAL / NTSC values (no such row at all here): the full name
+    memset(&pm, 0, sizeof(pm));
+    picture_modes(&t.c, &pm);
+    CHECK_STR(pm.msys_name, "NTSC 60 Hz");
+}
+
+// T316 (4): the Home panel's video line is the view the core set (Video::set_view, the VC-20's NTSC 200 x 244 of its 224 x 283), not the descriptor's size
+static void home_video_line()
+{
+    Rig r(&testcore::desc, 0, "/usb0/cores/v.cfg");
+    OpRegistry reg;
+    picture_register(reg);
+    const StateDef *sd = reg.find_state("video.line");
+    CHECK(sd != 0);
+    if (!sd) { return; }
+    CHECK_STR(sd->get(&r.c), "320 x 200, scale 2");
+    r.vid->set_view(300, 180);
+    CHECK_STR(sd->get(&r.c), "300 x 180, scale 2");
+    r.vid->set_view(0, 0);                                                 // the whole picture again
+    CHECK_STR(sd->get(&r.c), "320 x 200, scale 2");
+}
+
 int main()
 {
+    rate_named_system();
+    home_video_line();
     set_system_same_family();
     layout_table();
     fixed_frame();

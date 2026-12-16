@@ -487,8 +487,8 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             }
             out->has_core = true;
         } else if (id == 2) {
-            if (len != 76 && len != 84) {                                     // 19 words, or 21 with the pixel aspect (T272)
-                return r.fail("description record, section %s: %u bytes, 76 or 84 expected", nm, (unsigned)len);
+            if (len != 76 && len != 84 && len != 88 && len != 100) {          // 19 words, 21 with the pixel aspect (T272), 22 with the Picture list's table rows (T316 D2), 25 with the 60 Hz shape (T316)
+                return r.fail("description record, section %s: %u bytes, 76, 84, 88 or 100 expected", nm, (unsigned)len);
             }
             VideoDesc &v = out->sec->video;
             memset(&v, 0, sizeof(v));
@@ -500,14 +500,23 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             FreezeDesc &f = out->sec->freeze;
             memset(&f, 0, sizeof(f));
             uint32_t fr = SW(15), fm = SW(16), ft = SW(17), fw = SW(18);
-            uint32_t ax = len == 84 ? SW(19) : 0, ay = len == 84 ? SW(20) : 0;
+            uint32_t ax = len >= 84 ? SW(19) : 0, ay = len >= 84 ? SW(20) : 0, rows = len >= 88 ? SW(21) : 0;
+            uint32_t w60 = len == 100 ? SW(22) : 0, ax60 = len == 100 ? SW(23) : 0, ay60 = len == 100 ? SW(24) : 0;   // T316: the 60 Hz shape (VideoDesc w60, aspect_x60 : aspect_y60)
             bool no_pic = scale == 0 && !(v.w | v.h | (uint32_t)v.x0 | (uint32_t)v.y0 | v.fb_base | v.fb_stride | nbuf | bpp | pxfmt | h60 | reg[0] | reg[1] | reg[2] | reg[3]);   // no picture of the core's own: the host's scaler shows it, the record holds a freeze alone
-            if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
-                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len == 84 && (no_pic || ax < 1 || ax > 15 || ay < 1 || ay > 15))) {
+            // the pixel aspect: 1 .. 15 each in the 21-word form; the 22- and 25-word forms may say 0 : 0 (square) before the rows word and the 60 Hz shape, whose pixel is both or neither too.
+            // T316: h60 is word 14 of every form and a 60 Hz shape by itself (Video's has_shape60); at most h in every form, as desc_check. The 25-word form is
+            // there for w60 or the 60 Hz pixel, so it carries one of them, as each longer form says something the shorter one cannot (the 21-word form no
+            // 0 : 0); tools/descrec.py writes h60 alone in the 19 or 21-word form.
+            const bool asp_ok = len == 76 || (ax >= 1 && ax <= 15 && ay >= 1 && ay <= 15) || (len >= 88 && ax == 0 && ay == 0);
+            const bool fam_ok = len != 100 || (w60 <= v.w && !ax60 == !ay60 && ax60 <= 15 && ay60 <= 15 && (w60 || ax60));
+            if ((!no_pic && (scale < 1 || scale > 3)) || nbuf > 8 || (bpp != 0 && bpp != 2 && bpp != 4) || pxfmt > 4 || h60 > 65535 || h60 > v.h || reg[0] > 65535 || reg[1] > 65535 || reg[2] > 65535 ||
+                reg[3] > 65535 || fr > 65535 || fm > 255 || ft > 65535 || fw > 1 || (len != 76 && no_pic) || !asp_ok || !fam_ok || rows > 0x0FFFu || (len == 88 && !rows)) {
                 return r.fail("description record, section %s: a number is out of range", nm);
             }
             v.scale = (uint8_t)scale; v.nbuf = (uint8_t)nbuf; v.bpp = (uint8_t)bpp; v.pxfmt = (uint8_t)pxfmt; v.h60 = (uint16_t)h60;
             v.aspect_x = (uint8_t)ax; v.aspect_y = (uint8_t)ay;
+            out->sec->picture_rows = (uint16_t)rows;
+            v.w60 = (uint16_t)w60; v.aspect_x60 = (uint8_t)ax60; v.aspect_y60 = (uint8_t)ay60;
             v.reg_latest = (uint16_t)reg[0]; v.reg_seq = (uint16_t)reg[1]; v.reg_fb_base = (uint16_t)reg[2]; v.reg_fb_stride = (uint16_t)reg[3];
             f.reg_status = (uint16_t)fr; f.mask = (uint8_t)fm; f.timeout_ms = (uint16_t)ft; f.word = fw != 0;
             out->sec->has_video = true;
@@ -745,31 +754,36 @@ static int parse_sections(Rd &r, uint32_t off, uint32_t size, DescRecord *out, u
             v.reg_latest = (uint16_t)reg[0]; v.reg_seq = (uint16_t)reg[1]; v.reg_fb_base = (uint16_t)reg[2]; v.reg_fb_stride = (uint16_t)reg[3];
             out->sec->has_alt_video = true;
         } else if (id == 12) {
-            NEED(23);
-            FbWinSpec &f = out->sec->fbwin;
-            memset(&f, 0, sizeof(f));
-            uint32_t w[23];
-            for (int i = 0; i < 23; i++) {
-                w[i] = SW(i);
+            if (len != 92 && len != 184) {                                    // one spec of 23 words, or 46: then the 60 Hz family's (T316, CoreDesc::fbwin60)
+                return r.fail("description record, section %s: %u bytes, 92 or 184 expected", nm, (unsigned)len);
             }
-            bool ok = w[1] < 256 && w[3] < 256;
-            for (int i = 0; i < 23; i++) {
-                if (i >= 10 && i <= 14) {                      // the signed ones
-                    ok = ok && ((int32_t)w[i] >= -32768 && (int32_t)w[i] <= 32767);
-                } else if (i != 1 && i != 3) {
-                    ok = ok && w[i] <= 65535;
+            for (uint32_t k = 0; k < len / 92; k++) {
+                FbWinSpec &f = k ? out->sec->fbwin60 : out->sec->fbwin;
+                memset(&f, 0, sizeof(f));
+                uint32_t w[23];
+                for (int i = 0; i < 23; i++) {
+                    w[i] = SW(23 * k + i);
                 }
+                bool ok = w[1] < 256 && w[3] < 256;
+                for (int i = 0; i < 23; i++) {
+                    if (i >= 10 && i <= 14) {                  // the signed ones
+                        ok = ok && ((int32_t)w[i] >= -32768 && (int32_t)w[i] <= 32767);
+                    } else if (i != 1 && i != 3) {
+                        ok = ok && w[i] <= 65535;
+                    }
+                }
+                if (!ok) {
+                    return r.fail("description record, section %s: a number is out of range", nm);
+                }
+                f.reg_feat = (uint16_t)w[0]; f.feat_bit = (uint8_t)w[1]; f.reg_ctrl = (uint16_t)w[2]; f.ctrl_video_off = (uint8_t)w[3];
+                f.reg_diw_h = (uint16_t)w[4]; f.reg_diw_v = (uint16_t)w[5]; f.reg_skip_x = (uint16_t)w[6]; f.reg_skip_y = (uint16_t)w[7];
+                f.reg_cols = (uint16_t)w[8]; f.reg_lines = (uint16_t)w[9];
+                f.x_per_unit = (int16_t)w[10]; f.x_origin = (int16_t)w[11]; f.y_origin = (int16_t)w[12]; f.src_w = (int16_t)w[13]; f.src_h = (int16_t)w[14];
+                f.def_skip_x = (uint16_t)w[15]; f.def_skip_y = (uint16_t)w[16]; f.def_cols = (uint16_t)w[17]; f.def_lines = (uint16_t)w[18];
+                f.interval_ms = (uint16_t)w[19]; f.settle_ms = (uint16_t)w[20]; f.frames_ms = (uint16_t)w[21]; f.min_apply_ms = (uint16_t)w[22];
             }
-            if (!ok) {
-                return r.fail("description record, section %s: a number is out of range", nm);
-            }
-            f.reg_feat = (uint16_t)w[0]; f.feat_bit = (uint8_t)w[1]; f.reg_ctrl = (uint16_t)w[2]; f.ctrl_video_off = (uint8_t)w[3];
-            f.reg_diw_h = (uint16_t)w[4]; f.reg_diw_v = (uint16_t)w[5]; f.reg_skip_x = (uint16_t)w[6]; f.reg_skip_y = (uint16_t)w[7];
-            f.reg_cols = (uint16_t)w[8]; f.reg_lines = (uint16_t)w[9];
-            f.x_per_unit = (int16_t)w[10]; f.x_origin = (int16_t)w[11]; f.y_origin = (int16_t)w[12]; f.src_w = (int16_t)w[13]; f.src_h = (int16_t)w[14];
-            f.def_skip_x = (uint16_t)w[15]; f.def_skip_y = (uint16_t)w[16]; f.def_cols = (uint16_t)w[17]; f.def_lines = (uint16_t)w[18];
-            f.interval_ms = (uint16_t)w[19]; f.settle_ms = (uint16_t)w[20]; f.frames_ms = (uint16_t)w[21]; f.min_apply_ms = (uint16_t)w[22];
             out->sec->has_fbwin = true;
+            out->sec->has_fbwin60 = len == 184;
         } else if (id == 13) {
             NEED(7);
             MouseSinkSpec &m = out->sec->mouse;
@@ -1728,6 +1742,7 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
     if (rec->sec->has_video) {
         out->video = rec->sec->video;
         out->freeze = rec->sec->freeze;
+        out->picture_rows = rec->sec->picture_rows;   // T316 D2
     }
     out->reset_ms = (uint16_t)rec->sec->ident.reset_ms;
     out->service_op = rec->sec->ident.service_op;
@@ -1777,6 +1792,7 @@ int descrec_core(DescRecord *rec, const DescCode *hooks, CoreDesc *out, char *wh
     out->nreport_regs = rec->sec->nreport_regs;
     out->alt_video = rec->sec->has_alt_video ? &rec->sec->alt_video : 0;
     out->fbwin = rec->sec->has_fbwin ? &rec->sec->fbwin : 0;
+    out->fbwin60 = rec->sec->has_fbwin60 ? &rec->sec->fbwin60 : 0;
     out->mouse = rec->sec->has_mouse ? &rec->sec->mouse : 0;
     out->window_media = rec->sec->has_winmedia ? &rec->sec->winmedia : 0;
     out->sector_media = rec->sec->has_secmedia ? &rec->sec->secmedia : 0;

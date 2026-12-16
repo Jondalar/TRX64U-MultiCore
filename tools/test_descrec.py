@@ -830,6 +830,51 @@ class CoreSections(unittest.TestCase):
         with self.assertRaises(D.DescError, msg="scale 4"):
             D.compile_text(self.text.replace("scale = 3", "scale = 4"))
 
+    def test_the_60_hz_shape_of_the_picture_is_three_words_behind_the_aspect(self):
+        # T316 (app package, video): [video] w60 and aspect_x60 : aspect_y60 next to h60, the VIC-20's NTSC picture (200 x 244, a pixel 3 : 2) in its PAL buffers
+        import struct
+        text = self.text.replace("aspect_y = 3\n", "aspect_y = 3\nw60 = 200\nh60 = 244\naspect_x60 = 3\naspect_y60 = 2\n", 1)
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        self.assertEqual(tuple(r["video"][k] for k in ("w", "h", "aspect_x", "aspect_y", "w60", "h60", "aspect_x60", "aspect_y60")), (224, 283, 5, 3, 200, 244, 3, 2))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0]
+        self.assertEqual((struct.unpack_from("<II", b, at)), (D.SEC_CORE, struct.unpack_from("<I", b, at + 4)[0]))
+        at += 8 + struct.unpack_from("<I", b, at + 4)[0]
+        self.assertEqual(struct.unpack_from("<II", b, at), (D.SEC_VIDEO, 100))                    # 25 words
+        self.assertEqual(struct.unpack_from("<6I", b, at + 8 + 4 * 19), (5, 3, 0, 200, 3, 2))   # aspect, no rows (0), the 60 Hz shape
+        square = D.parse_desc(D.compile_text(text.replace("aspect_x = 5\naspect_y = 3\n", "")))  # a square pixel in front of the shape: 0 0, read as no aspect
+        self.assertTrue("aspect_x" not in square["video"] and square["video"]["aspect_x60"] == 3)
+        self.assertNotIn("w60", D.parse_desc(self.blob)["video"])                                 # without the shape: the 21 words as before
+        for what, t in (("w60 wider than w", text.replace("w60 = 200", "w60 = 300")), ("one number of the pixel", text.replace("aspect_y60 = 2\n", "")),
+                        ("h60 taller than h", text.replace("h60 = 244", "h60 = 300")), ("a pixel of 16", text.replace("aspect_x60 = 3", "aspect_x60 = 16"))):
+            with self.assertRaises(D.DescError, msg=what):
+                D.compile_text(t)
+        bad = bytearray(b)                                                                         # the reader: 24 words that carry neither w60 nor the 60 Hz pixel
+        struct.pack_into("<3I", bad, at + 8 + 4 * 21, 0, 0, 0)
+        with self.assertRaises(D.DescError, msg="24 words with h60 alone"):
+            D.parse_desc(bytes(bad))
+
+    def test_h60_alone_is_a_60_hz_shape_in_the_21_words(self):
+        # T316 (app package, video): h60 alone (the picture shorter in the 60 Hz family, same width and pixel) is word 14 of the 21 words; at most h in every form
+        import struct
+        text = self.text.replace("aspect_y = 3\n", "aspect_y = 3\nh60 = 244\n", 1)
+        b = D.compile_text(text)
+        r = D.parse_desc(b)
+        self.assertEqual((r["video"]["h"], r["video"]["h60"]), (283, 244))
+        self.assertTrue(all(k not in r["video"] for k in ("w60", "aspect_x60", "aspect_y60")))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0]
+        at += 8 + struct.unpack_from("<I", b, at + 4)[0]
+        self.assertEqual(struct.unpack_from("<II", b, at), (D.SEC_VIDEO, 84))                     # 21 words
+        self.assertEqual(struct.unpack_from("<I", b, at + 8 + 4 * 14)[0], 244)
+        with self.assertRaises(D.DescError, msg="h60 taller than h"):
+            D.compile_text(text.replace("h60 = 244", "h60 = 300"))
+        bad = bytearray(b)                                                                         # the reader: h60 taller than h in the 21 words
+        struct.pack_into("<I", bad, at + 8 + 4 * 14, 300)
+        with self.assertRaises(D.DescError, msg="a record with h60 taller than h"):
+            D.parse_desc(bytes(bad))
+
     def test_a_core_with_no_picture_has_an_empty_video_and_still_a_freeze_timeout(self):
         head = '[core]\nid = "NOPI"\nname = "N"\ntitle = "N"\nshort_title = "N"\nfolder = "n"\nstore = "N"\n'
         r = D.parse_desc(D.compile_text(head + "[video]\n[freeze]\nreg_status = 0\nmask = 0\ntimeout_ms = 200\n"))
@@ -875,6 +920,20 @@ class MoreSections(unittest.TestCase):
         self.assertEqual((r["window_media"]["prefix"], r["window_media"]["nslots"], r["sector_media"]["nunits"]), ("DF", 4, 2))
         self.assertEqual((r["pad"]["regs"], r["pad"]["per_pad"]), ([464, 0], True))
 
+    def test_the_60_hz_picture_window_is_the_second_half_of_section_12(self):
+        # T316 (app package, video): [fbwin60] beside [fbwin], the A1200's NTSC spec (origin 22, 241 stream lines, the largest window 231 lines)
+        fb = self.a_text[self.a_text.index("[fbwin]"):]
+        fb = fb[:fb.index("\n\n") + 1]
+        ntsc = fb.replace("[fbwin]", "[fbwin60]").replace("y_origin = 27", "y_origin = 22").replace("src_h = 286", "src_h = 241").replace("def_lines = 270", "def_lines = 231")
+        b = D.compile_text(self.a_text + "\n" + ntsc)
+        r = D.parse_desc(b)
+        self.assertEqual((r["fbwin"]["y_origin"], r["fbwin"]["src_h"], r["fbwin"]["def_lines"]), (27, 286, 270))
+        self.assertEqual((r["fbwin60"]["y_origin"], r["fbwin60"]["src_h"], r["fbwin60"]["def_lines"], r["fbwin60"]["x_origin"]), (22, 241, 231, 182))
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertNotIn("fbwin60", D.parse_desc(self.a))
+        with self.assertRaises(D.DescError):                                                     # the 60 Hz family's spec alone
+            D.compile_text(self.a_text.replace(fb, "") + "\n" + ntsc)
+
     def test_what_no_descriptor_has_together(self):
         r = D.parse_desc(self.x)
         self.assertTrue(r["rom"][0]["check"] and not r["rom"][1]["check"])
@@ -882,6 +941,15 @@ class MoreSections(unittest.TestCase):
         self.assertEqual(r["rawkeys"], {"held": True, "caps_usage": 255})
         self.assertEqual([m.get("replace") for m in r["media"]], ["Replace Cartridge", None, "Replace Disk"])
         self.assertEqual((r["romset"]["version"], r["romset"]["pick"]), (False, False))
+        self.assertEqual(r["video"]["picture_rows"], [0, 1, 2, 5, 6, 7, 8, 9, 10, 11])     # T316 D2: 22 words, a square pixel (no aspect keys)
+        self.assertNotIn("aspect_x", r["video"])
+
+    def test_picture_rows_only_rows_of_the_table(self):     # T316 D2
+        for bad in ("[]", "[12]", "[0, 0]", "[true]", '"0x0FE7"'):
+            with self.assertRaises(D.DescError, msg=bad):
+                D.compile_text(self.x_text.replace("picture_rows = [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]", "picture_rows = " + bad))
+        with self.assertRaises(D.DescError):                # [alt_video] has no table
+            D.compile_text(self.x_text.replace("[alt_video]\n", "[alt_video]\npicture_rows = [0]\n"))
 
     CHOICE = '\n[[core_setting]]\nkey = "Kickstart file (at reload)"\nlabel = "Kickstart file"\nwhen = "reset"\nromset_choice = true\n'
 

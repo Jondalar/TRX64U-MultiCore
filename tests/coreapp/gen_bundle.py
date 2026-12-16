@@ -9,7 +9,8 @@ board are tested against what the tools write (T104.1 D9, D12).
                               tour.cor (T299: the test core with its tour, tours/menu.toml, in record 8),
                               nofiles.cor (the same fixture core without record 8), subapp.cor (record 8 holds apps/probe.u2a), app/index.txt, app/<id>.bin, app/<id>.cor, app/<id>_old.cor (the
                               data description of every cores/*/app/desc.toml, its bundle and the same bundle without the record, T239.3 D17),
-                              desc_sections.bin and desc_sections_extra.bin (the tables of the sections 7 .. 17), desc_keys.bin (base 3.3: key rows, windows, job tasks), desc_toml_a.bin (P1-1: TOML A, record version 7), desc_places.bin (D32: routes and places)
+                              desc_sections.bin and desc_sections_extra.bin (the tables of the sections 7 .. 17), desc_keys.bin (base 3.3: key rows, windows, job tasks), desc_toml_a.bin (P1-1: TOML A, record version 7), desc_places.bin (D32: routes and places),
+                              desc_fam60.bin (T316: the 60 Hz shape of [video] and [fbwin60]), desc_h60.bin (the same with h60 alone)
 """
 import glob
 import os
@@ -81,6 +82,12 @@ def main(out):
     open(os.path.join(out, "desc_elements.bin"), "wb").write(descrec.compile_text(open(os.path.join(gold, "desc_elements.toml")).read()))
     open(os.path.join(out, "desc_pick.bin"), "wb").write(descrec.compile_text(open(os.path.join(gold, "desc_pick.toml")).read()))   # a core row with a pick and one value (T239.3 D32)
     open(os.path.join(out, "desc_default.bin"), "wb").write(descrec.compile_text(open(os.path.join(gold, "desc_default.toml")).read()))
+    # T316 (app package, video): the 60 Hz shape of [video] and [fbwin60] (tests/coreapp/test_fbwin_family.cc)
+    fam60 = open(os.path.join(gold, "desc_fam60.toml")).read()
+    open(os.path.join(out, "desc_fam60.bin"), "wb").write(descrec.compile_text(fam60))
+    # and its h60 alone, without w60 and the 60 Hz pixel: the 21 words of section 2
+    h60 = "".join(l for l in fam60.splitlines(True) if l.split("=")[0].strip() not in ("w60", "aspect_x60", "aspect_y60"))
+    open(os.path.join(out, "desc_h60.bin"), "wb").write(descrec.compile_text(h60))
     app = bytes(0x60 for _ in range(64))
     kw = dict(version="0.1", partial=bit_file(), app=app, load=0x30000, entry=0x30000, host_key="820eded2")
     menu_alpha = descrec.compile_text(open(os.path.join(gold, "menu_alpha.toml")).read())
