@@ -1803,3 +1803,150 @@ void trx_find_show(const TrxFindView &v)
         trx_txt(pn, iw - 14 - trx_text_w(f, t.caption), fy + 9, f, t.caption, t.ink);
     }
 }
+
+// ---- the start panel ------------------------------------------------------------------------------------------------
+static void sp_set(lv_obj_t *l, const char *s)
+{
+    if (l && strcmp(lv_label_get_text(l), s)) {
+        lv_label_set_text(l, s);
+    }
+}
+
+void trx_start_build(TrxStartPanel *p, int step)
+{
+    const TrxTheme &t = trx_theme();
+    const int w = 600;
+    if (step == 0) {
+        p->root = trx_box(trx_overlay(), (SW - w) / 2, 130 + (SH - TRX_CANVAS_FULL_H) / 2, w, 190, t.surface, 1);
+        trx_page_hide(p->root);
+        p->title = trx_txt(p->root, 20, 14, "", t.title, t.ink, w - 40);
+    } else if (p->root) {
+        p->text = trx_txt(p->root, 20, 66, "", t.body, t.ink, w - 110);
+        p->pct = trx_txt(p->root, w - 80, 66, "", t.body, t.muted);
+        p->bar = trx_pbar(p->root, 20, 104, w - 40, 6, t.surface2, t.accent);
+        p->hint = trx_txt(p->root, 20, 126, "", t.caption, t.muted, w - 40);
+        p->err = trx_txt(p->root, 20, 146, "", t.caption, t.bad, w - 40);
+    }
+}
+
+void trx_start_forget(TrxStartPanel *p)
+{
+    p->root = p->title = p->text = p->pct = p->bar = p->hint = p->err = 0;
+}
+
+void trx_start_open(TrxStartPanel *p, const char *title, const char *text, const char *hint)
+{
+    TrxPage page(p->root);
+    sp_set(p->title, title);
+    sp_set(p->err, "");
+    sp_set(p->text, text);
+    sp_set(p->pct, "");
+    sp_set(p->hint, hint);
+    trx_pbar_set(p->bar, 0, 100);
+}
+
+void trx_start_step(TrxStartPanel *p, const char *text, const char *hint)
+{
+    TrxPage page(p->root, p->bar);       // line and hint together: one redraw of the panel, its bar row stays as it is
+    if (text) {
+        sp_set(p->text, text);
+    }
+    sp_set(p->hint, hint);
+}
+
+void trx_start_text(TrxStartPanel *p, const char *text)
+{
+    sp_set(p->text, text);
+}
+
+void trx_start_bar(TrxStartPanel *p, int pct)
+{
+    char sp[8];
+    snprintf(sp, sizeof(sp), "%d", pct);
+    strcat(sp, "%");                     // not through the format: the firmware's printf has no %%
+    sp_set(p->pct, sp);
+    trx_pbar_set(p->bar, pct, 100);
+}
+
+void trx_start_error(TrxStartPanel *p, const char *text)
+{
+    sp_set(p->err, text);
+}
+
+void trx_start_close(TrxStartPanel *p)
+{
+    if (p->root) {
+        trx_page_hide(p->root);
+    }
+}
+
+int trx_start_bar_px(const TrxStartPanel *p, int *track_w)
+{
+    lv_obj_t *f = p->bar ? lv_obj_get_child(p->bar, 0) : NULL;
+    if (track_w) {
+        *track_w = p->bar ? lv_obj_get_width(p->bar) : 0;
+    }
+    return f && !lv_obj_has_flag(f, LV_OBJ_FLAG_HIDDEN) ? lv_obj_get_width(f) : 0;
+}
+
+// ---- the colour test ------------------------------------------------------------------------------------------------
+void trx_colortest_build(TrxColorTest *c, lv_obj_t *par, int step, const char *text)
+{
+    static const uint32_t sw[] = { 0x000000, 0x070a12, 0x0d1220, 0x111827, 0x273047, 0x404040, 0x808080, 0xc0c0c0, 0xffffff,
+                                   0xff0000, 0x00ff00, 0x0000ff, 0x800000, 0x008000, 0x000080, 0x8376ff, 0x6de7ff, 0xff7a72, 0xffc15a };
+    const TrxTheme &t = trx_theme();
+    const int n = (int)(sizeof(sw) / sizeof(sw[0]));
+    const bool compact = trx_compact();
+    if (step == 0) {
+        c->screen = trx_box(par, 0, 0, SW, SH, t.bg, 0);
+        lv_obj_set_flag(c->screen, LV_OBJ_FLAG_HIDDEN, true);
+        c->layer = 0;
+    } else if (step <= 4 && c->screen) {
+        for (int i = (step - 1) * 5; i < n && i < step * 5; i++) {
+            int cols = compact ? 4 : 5, pitch = compact ? 150 : 180, bw = compact ? 134 : 160, bh = compact ? 62 : 90, py = compact ? 76 : 110;
+            int x = 20 + (i % cols) * pitch, y = (compact ? 48 : 60) + (i / cols) * py;
+            trx_box(c->screen, x, y, bw, bh, sw[i], 0);
+            char b[16];
+            snprintf(b, sizeof(b), "%06x", (unsigned)sw[i]);
+            trx_txt(c->screen, x, y + bh + 2, b, t.caption, t.ink);
+        }
+    } else if (c->screen) {
+        lv_obj_t *ct = trx_txt(c->screen, 20, 12, text, t.body, t.ink, compact ? SW - 40 : 0);
+        if (compact) {
+            lv_obj_set_height(ct, lv_font_get_line_height(lv_obj_get_style_text_font(ct, LV_PART_MAIN)));
+        }
+        c->layer = trx_box(c->screen, 0, 0, SW, SH, 0x000000, 0);
+        lv_obj_set_flag(c->layer, LV_OBJ_FLAG_HIDDEN, true);
+    }
+}
+
+void trx_colortest_pattern(TrxColorTest *c, char pat)
+{
+    lv_obj_t *l = c->layer;
+    if (!l) {
+        return;
+    }
+    if (!pat) {
+        if (!lv_obj_has_flag(l, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_set_flag(l, LV_OBJ_FLAG_HIDDEN, true);
+        }
+        return;
+    }
+    lv_obj_clean(l);
+    static const uint32_t col[] = { 0xff0000, 0x00ff00, 0x0000ff, 0x000000 };
+    static const char names[] = "rgbk";
+    const char *f = strchr(names, pat);
+    if (f) {
+        lv_obj_set_style_bg_color(l, lv_color_hex(col[f - names]), 0);
+    } else {
+        lv_obj_set_style_bg_color(l, lv_color_hex(0x000000), 0);
+        if (pat == 'v') {
+            for (int x = 0; x < SW; x += 2) trx_box(l, x, 0, 1, SH, 0xff0000, 0);
+        } else if (pat == 'h') {
+            for (int y = 0; y < SH; y += 2) trx_box(l, 0, y, SW, 1, 0xff0000, 0);
+        }
+    }
+    if (lv_obj_has_flag(l, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_set_flag(l, LV_OBJ_FLAG_HIDDEN, false);
+    }
+}

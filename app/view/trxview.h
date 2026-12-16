@@ -301,4 +301,29 @@ bool trx_find_up(void);
 // bench: where the panel's rows end (x of the label column's right edge) and the first row's text width, to see that nothing overflows
 bool trx_find_probe(int *panel_x, int *panel_w, int *panel_bottom);
 
+// ---- the start panel (T239.6 D19 row 21): the steps of a core start, one bar over the whole start, the stop hint ---------
+// Resident on the overlay container, hidden until opened. The two build steps are one each (an area is built step by step, a step is one pass of the loop).
+// trx_start_open / trx_start_update change labels only; the bar's row stays while a step changes (TrxPage keep).
+struct TrxStartPanel {
+    lv_obj_t *root, *title, *text, *pct, *bar, *hint, *err;
+};
+void trx_start_build(TrxStartPanel *p, int step);                       // step 0: the panel and its title, step 1: line, number, bar, hint, error line
+void trx_start_forget(TrxStartPanel *p);                                // the objects are gone with the frame
+void trx_start_open(TrxStartPanel *p, const char *title, const char *text, const char *hint);   // shown at 0 percent
+void trx_start_step(TrxStartPanel *p, const char *text, const char *hint);                      // a new step: line and hint together, one page change
+void trx_start_text(TrxStartPanel *p, const char *text);                                        // the line changes within a step: one label
+void trx_start_bar(TrxStartPanel *p, int pct);                                                  // the number beside the line and the bar's fill
+void trx_start_error(TrxStartPanel *p, const char *text);                                      // the failure line under the hint
+void trx_start_close(TrxStartPanel *p);
+int trx_start_bar_px(const TrxStartPanel *p, int *track_w);              // bench: the fill in pixels (0: hidden) and the track's width
+
+// ---- the colour test (row 24): swatches with their RGB, a text line, and a full-screen layer for the pattern the display is checked with ----
+// 'r' 'g' 'b' 'k': a solid screen; 'v' / 'h': red lines every second column / row on black; anything else: nothing (the layer hidden).
+struct TrxColorTest {
+    lv_obj_t *screen, *layer;
+};
+#define TRX_COLORTEST_STEPS 6                                            // build steps: the screen, four of swatches, the text and the layer
+void trx_colortest_build(TrxColorTest *c, lv_obj_t *par, int step, const char *text);   // a step needs the earlier ones; the screen is made hidden
+void trx_colortest_pattern(TrxColorTest *c, char pat);
+
 #endif
