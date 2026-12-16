@@ -35,7 +35,6 @@ void trx_pick_build_panel(TrxPickList *p);
 void trx_pick_build_row(TrxPickList *p, int i);
 void trx_pick_build_foot(TrxPickList *p);
 void trx_pick_fill(TrxPickList *p, const TrxPickFill &f);                     // the caller opens the page (TrxPage) around it
-int trx_pick_rows(const TrxPickList *p);
 
 // ---- the config overlay: a dimmer over the page (not over the key bar, `foot_h` high) and a panel in it, one line a row, an "auto" badge and a patch badge at the right ----
 #define TRX_CFGOV_MAX 8
@@ -72,7 +71,6 @@ void trx_entry_build(TrxEntry *e, bool cursor, const char *keys);
 void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char *keys);   // null: that line stays
 void trx_entry_input(TrxEntry *e, const char *text, int cur);                              // cur < 0: no cursor move
 void trx_entry_msg(TrxEntry *e, const char *text);
-int trx_entry_width(const TrxEntry *e);
 
 // ---- a page of framed rows with up to three columns (the Picture page): a title, an info line, the rows, a note line at the foot ----
 #define TRX_PICKPAGE_MAX 8

@@ -1274,7 +1274,7 @@ static void ui_find_sync(MenuCtl &m)
 }
 
 // ---- T299 P6, P11: the coach of a core's tour (MenuCtl::tour_view) over the live menu ---------------------------------------------------------------------------
-// The host's coach page (host/app/lib/hostui.cc co_draw, co_apply) in the core app's view: no backdrop - a transparent root over the screen in the overlay container,
+// The coach page (coreapp/src/coach.cc, the host's too) in the core app's view: no backdrop - a transparent root over the screen in the overlay container,
 // the mark (four strips in the theme's `ok` colour, the colour of the core chip in the top bar: the lists' selection is the accent, R11), the connector and the small
 // panel (the title, the step's position at its right, the text, the hint). One TrxPage on the coach root per step; a hint or the mark following the page writes the strips and
 // labels in place (S30). A frame rebuild deletes the container and the objects with it (trx_overlay_gen): they are made again. The anchor is resolved again whenever

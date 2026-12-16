@@ -5,7 +5,6 @@
 #include "wizpanel.h"
 #include "trxview.h"
 
-
 void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, int y, int w, int h, const WizStyle &st)
 {
     p->w = w;
@@ -77,7 +76,6 @@ int wizpanel_foot_chars(const WizPanel *p, const WizStyle &st)
     const int per_line = sz.x > 0 ? (p->w - 40) * (int)(sizeof(sample) - 1) / sz.x : 80;
     return 2 * per_line - 24;
 }
-
 
 void wizpanel_draw(WizPanel *p, const WizStyle &st, const WizPageV &v, int top, int (*snap)(int bottom))
 {

@@ -19,12 +19,9 @@
 #define F_TITLE (&lv_font_montserrat_24)
 #define F_TEXT (&lv_font_montserrat_16)
 #define F_SMALL (&lv_font_montserrat_14)
-#define MARK_T 2                         // the selection: a frame this thick and a bar on the left
+#define MARK_T 2                         // the selection (trx_marks_build): a frame this thick and a bar on the left
 #define MARK_BAR 5
 #define DEF_W (COMPACT ? 70 : 78)        // the width of a badge
-
-// The selection is four thin objects (a frame and a wider bar on the left), shown or hidden: moving it redraws those strips and not the two rows.
-
 
 // ---- the modal pick list ----
 struct PickGeo { int w, rp, hdr, ftr, rows, h, xb, xc, yb; };
@@ -43,8 +40,6 @@ static PickGeo pick_geo(void)
     g.yb = g.hdr + g.rows * g.rp + 6;
     return g;
 }
-
-int trx_pick_rows(const TrxPickList *p) { return p->rows; }
 
 void trx_pick_build_panel(TrxPickList *p)
 {
@@ -157,13 +152,14 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
     {
         // the title is "<entry name> - start with": a name that does not fit is cut with "..." in front of the suffix, the suffix stays
         char t[96];
-        const char *suf = strstr(f.title, " - start with");                // the suffix stays in f.title: the loop below writes it back behind the dots
+        const char *title = f.title ? f.title : "";
+        const char *suf = strstr(title, " - start with");                // the suffix stays in the title: the loop below writes it back behind the dots
         const size_t sl = suf ? strlen(suf) : 0;
-        size_t head = suf ? (size_t)(suf - f.title) : strlen(f.title);
+        size_t head = suf ? (size_t)(suf - title) : strlen(title);
         if (head + sl >= sizeof(t)) {                                       // a name too long for the buffer: its head, then the suffix
             head = sizeof(t) - 1 - sl;
         }
-        snprintf(t, sizeof(t), "%.*s%s", (int)head, f.title, suf ? suf : "");
+        snprintf(t, sizeof(t), "%.*s%s", (int)head, title, suf ? suf : "");
         const lv_font_t *font = lv_obj_get_style_text_font(o->title, LV_PART_MAIN);
         const int room = (int)(intptr_t)lv_obj_get_user_data(o->title) - 4;
         char *dots = t + head;
@@ -239,10 +235,15 @@ void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char 
 
 void trx_entry_input(TrxEntry *e, const char *text, int cur)
 {
+    if (!text) {
+        text = "";
+    }
     trx_lbl_set(e->in, text);
     if (e->cur && cur >= 0) {
         char left[256];
-        const int n = cur < (int)sizeof(left) - 1 ? cur : (int)sizeof(left) - 1;
+        const int len = (int)strlen(text);
+        int n = cur < len ? cur : len;                                   // the cursor never past the text's end
+        n = n < (int)sizeof(left) - 1 ? n : (int)sizeof(left) - 1;
         memcpy(left, text, (size_t)n);
         left[n] = 0;
         lv_point_t sz;
@@ -255,8 +256,6 @@ void trx_entry_input(TrxEntry *e, const char *text, int cur)
 }
 
 void trx_entry_msg(TrxEntry *e, const char *text) { trx_lbl_set(e->msg, text); }
-
-int trx_entry_width(const TrxEntry *e) { return (int)lv_obj_get_width(e->root); }
 
 // ---- the page of framed rows ----
 struct PageGeo { int sh, sp, y0, nw, hx, hw, tx, ty; };

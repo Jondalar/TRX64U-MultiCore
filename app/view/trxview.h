@@ -284,13 +284,13 @@ void trx_confirm_build(TrxConfirm *c, lv_obj_t *par, int x, int y, int w, int h,
 lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *labels, const uint32_t *tones, lv_obj_t **vals);
 int trx_kvp_h(int n);
 
-// The value-box row: a bordered box with its name at nx and its value at vx (both one line), and the selection strips (a frame and a bar at the left; hidden).
+// The value-box row: a bordered box with its name at x 14 (nw wide) and its value at vx (vw wide), both one line, and the selection strips (a frame and a bar at the left; hidden).
 // `marks_first`: the strips are drawn under the labels (the settings list: a descender of the last row is not hidden by the frame), otherwise over them.
 struct TrxBoxRow { lv_obj_t *box, *name, *val, *mk[4]; };
 void trx_brow(lv_obj_t *par, int x, int y, int w, int h, int ty, int nw, int vx, int vw, const char *name, bool marks_first, TrxBoxRow *r);
 void trx_brow_select(TrxBoxRow *r, bool on);
 
-// The help area under a list: an info text and the note (which takes its place), two one-line labels at the same y under the `n` rows that are shown.
+// The help area under a list: an info text that wraps (up to four lines at 480p) and a one-line note in its place, at the same y under the `n` rows that are shown.
 struct TrxHelp { lv_obj_t *help, *note; int top, pitch, y; };
 void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxHelp *h);
 void trx_help_place(TrxHelp *h, int nrows);

@@ -26,8 +26,6 @@ void coach_build(CoachObjs *o, lv_obj_t *parent, int w, int h, const CoachStyle 
     o->hint = trx_txt(o->panel, 12, 60, "", st.font, st.muted, 300);
 }
 
-
-
 bool coach_vis(lv_obj_t *o)
 {
     for (; o; o = lv_obj_get_parent(o)) {

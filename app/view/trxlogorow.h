@@ -3,7 +3,7 @@
 // path in two lines, pictogram + version, the "auto" and "N configs" badges). Nothing here knows what a core is: a caller gives the
 // geometry (TrxLogoCfg) once and each row's texts (TrxLogoData) when it fills the row. Header only (like find.h): no build list changes.
 //
-// Built on trxview.h: the selection is trx_row_select's four strips (children 0..3 of the row, drawn at the caller's thickness), the
+// Built on trxview.h: the selection is trx_row_select's four strips (children 0..3 of the row, drawn at the caller's thickness: TrxLogoCfg mark_t, mark_bar), the
 // state pictogram is trx_state_pic (A8 masks of menu_pictos.h, tinted green / yellow / red).
 #ifndef TRX_LOGOROW_H
 #define TRX_LOGOROW_H
@@ -13,10 +13,6 @@
 #include <string.h>
 #include "trxview.h"
 #include "menu_pictos.h"
-
-
-
-
 
 // ---- the state pictogram: a disc with the glyph cut out (A8 mask), tinted: 0 usable (green), 1 check (yellow), 2 not usable (red) ----------
 #define TRX_PIC_D 22
@@ -76,6 +72,7 @@ struct TrxLogoCfg {
     int type_w, type_gap;    // the core-type square and the gap left of the pictogram (logo variant)
     uint32_t type_bg, type_ink;
     int auto_w, cfg_w;       // the "auto" badge and the configs marker / badge widths
+    int mark_t, mark_bar;    // the selection: its frame's thickness and the bar on the left
     int cfg_room;            // the configs label's room (0: cfg_w - 12); the host's menu row keeps the badge's room under its narrower marker
     int badge_h, badge_y;    // the badges' height and top (both variants)
     int auto_ly, cfg_ly;     // the labels' tops inside the badges
@@ -116,7 +113,7 @@ inline void trx_logo_row_build(TrxLogoRow &r, lv_obj_t *par, int x, int y, int w
     r.w = w;
     const int h = c.h;
     r.box = trx_box(par, x, y, w, h, c.panel, 1, c.line);
-    trx_logo_row_marks(r.box, w, h, 2, 5, c.accent);
+    trx_logo_row_marks(r.box, w, h, c.mark_t, c.mark_bar, c.accent);
     r.ic = r.icl = r.img = r.type_box = r.type_l = r.sub = 0;
     r.ip = 0;
     r.gen = 0;

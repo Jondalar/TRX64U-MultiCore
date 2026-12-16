@@ -1035,6 +1035,8 @@ static TrxLogoCfg logo_cfg(bool menu)
     c.panel2 = C_PANEL2;
     c.line = C_LINE;
     c.accent = C_HOST;
+    c.mark_t = MARK_T;
+    c.mark_bar = MARK_BAR;
     c.bg = C_BG;
     return c;
 }
@@ -1700,6 +1702,7 @@ static void wm_update(void)
 // The modes the screen names, one row each (Auto first): name, refresh, and at the end the tags "now" / "native". The same rows, texts, cursor and keys as the core's
 // page (picmodes.cc). Browsing applies nothing; RETURN uses the mode under the cursor and the 8-second question comes up (pq_*).
 #define PM_ROWS (1 + VID_HDMI_COUNT)
+static_assert(PM_ROWS <= TRX_PICKPAGE_MAX, "the Picture page component holds a row for Auto and each HDMI mode");
 static TrxPickPage pm;                                 // drawn by the SDK's pick page (app/view/trxpick.h)
 #define pm_root (pm.root)
 #define pm_info (pm.info)

@@ -1482,7 +1482,6 @@ void trx_cells_build(TrxCells *c, lv_obj_t *par, int x, int y, int w, const int 
     }
 }
 
-
 void trx_cells_set(TrxCells *c, int k, const char *text)
 {
     trx_lbl_set(k >= 0 && k < c->n ? c->cell[k] : 0, text);
@@ -1971,9 +1970,6 @@ void trx_pbar_set(lv_obj_t *bar, int value, int range)
 
 // ---- the flow page (T239.6 row 18): the look of the host's flow pages, moved here from hostui.cc unchanged ----------------------------------------
 
-// A one-line label is as wide as its text, at most the width it was made with (LVGL redraws the label's whole box when its text changes).
-
-
 static void fl_place(lv_obj_t *o, int x, int y)
 {
     if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) {
@@ -1986,6 +1982,7 @@ void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int p
     const TrxTheme &t = trx_theme();
     const lv_font_t *ft = &lv_font_montserrat_24;
     memset(p, 0, sizeof(*p));
+    p->border_shown = 0xFFFFFFFFu;                // no frame colour set yet: the first draw sets it, whatever its tone (as after trx_flow_forget)
     p->w = box_w;
     p->pitch = pitch;
     p->h = h;
@@ -2182,7 +2179,6 @@ void trx_splash_close(void)
     sp_root = sp_bar = sp_label = 0;
 }
 
-
 // ---- the search overlay (T192.4) ---------------------------------------------------------------------
 #define FIND_QSHOW 31
 static lv_obj_t *g_find, *g_find_pn;                 // the backdrop (kept across keys) and the panel (made again per state)
@@ -2328,13 +2324,11 @@ void trx_find_show(const TrxFindView &v)
 
 // ---- the questions (T239.6 D19) ----------------------------------------------------------------------------------------------------------
 
-
 void trx_question_line(lv_obj_t *line, const char *text, uint32_t col)
 {
     trx_lbl_set(line, text);
     trx_lbl_col(line, col);
 }
-
 
 #define QB_P(compact) ((compact) ? 24 : 28)
 void trx_qbox_build(TrxQBox *b, int cw)
