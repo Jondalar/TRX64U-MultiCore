@@ -39,6 +39,7 @@ when we have 0.3.3, then right away that."
   called again. The base shows `Loading <file name>: <pct>%` on the boot screen's message (`BootUi::message`), its last line `<- cancels`,
   and runs the board's tick between two calls (`BootUi::tick`). A library of an older SDK never sees `job_step()` true there and loads in
   one call, as before; a base of an older SDK never sets it.
+- **S3a A config loaded in the menu (D6).** `config.load` (`mediamounts.cc` `config_load`) mounts the config's slots with the same `slot_mount`; the menu runs it as its job, so `job_step()` is true there too and a `SLOT_MORE` makes `config.load` answer `more`. The row says `Loading <file name>`; the reset at the end follows the last chunk.
 - **S4 Cancel (D4).** <- sets the job's cancel: the operation (or `slot_mount`) reads `ctx.job_cancelled()`, lets go of the partial load,
   leaves the slot empty and answers done. In the menu the status line says `Cancelled: <label>`; at start the restore notes the slot as
   not mounted (cancelled). A core with `needs_program` is then held and the menu opens at its Library (T298).
@@ -51,6 +52,7 @@ when we have 0.3.3, then right away that."
 - **D3 (Alex, 2026-12-16):** the progress shows on all three paths: the Library's file action ("Play"), the media slot's mount in the menu, and the restore of the stored mount at start (the boot screen's message, `BootUi::message`, as the folder mount has it, `coreapp/src/mediamounts.cc` `mount_spec`; no change to the shared screen code).
 - **D4 (Alex, 2026-12-16):** the load can be cancelled with <- on all three paths, the menu's cancel key of a job. A cancelled load leaves the slot empty (P3); a core that needs a program (T298) then stays held and the menu opens at its Library.
 - **D5 (Alex, 2026-12-16):** the progress says `Loading <file name>`, the percentage at its right and the bar under it (the job's row, `MenuCtl::job_text`); the cancel key stands apart, `<- cancels` in the status line at the bottom, not in the progress text (Alex: "Kann doch unten in der Statuszeile stehen"). On the boot screen, which has no status line, it is the message's last line.
+- **D6 (Alex, 2026-12-16):** a config loaded in the menu shows the progress too. It is the same mount as the restore at start (a config holds the slot's `Mount <slot>=<spec>` as the core's own settings file does, T198), only called from the menu: S3's stepped `slot_mount`, shown as the menu's job (S1's row and cancel).
 
 ## §4 Out
 
