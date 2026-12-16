@@ -16,73 +16,8 @@
 
 // ---- one label: as wide as its text (up to its room), so a changed text repaints its own extent, not the row's ----------------------------
 // The room is the label's user data (set by trx_label_fit1). `s` cut in the middle ("Long na...me.cor") by trx_label_set_mid.
-inline lv_obj_t *trx_label_fit1(lv_obj_t *l, int maxw)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
 
-inline void trx_label_set(lv_obj_t *l, const char *s)
-{
-    if (!l) {
-        return;
-    }
-    if (strcmp(lv_label_get_text(l), s)) {
-        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            if (w < 1) {
-                w = 1;
-            }
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
-}
 
-inline void trx_label_set_mid(lv_obj_t *l, const char *s)
-{
-    static char buf[256];
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    const int room = (int)(intptr_t)lv_obj_get_user_data(l) - 4;
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (room <= 0 || sz.x <= room || strlen(s) >= sizeof(buf) - 4) {
-        trx_label_set(l, s);
-        return;
-    }
-    const int n = (int)strlen(s);
-    int head = n / 2, tail = n - head;                 // start from the whole text and take one character off the longer side per step
-    for (;;) {
-        int h = head, t = tail;
-        while (h > 0 && ((unsigned char)s[h] & 0xC0) == 0x80) {
-            h--;                                       // never cut inside a UTF-8 sequence
-        }
-        while (t < n && ((unsigned char)s[n - t] & 0xC0) == 0x80) {
-            t--;
-        }
-        memcpy(buf, s, (size_t)h);
-        memcpy(buf + h, "...", 3);
-        memcpy(buf + h + 3, s + n - t, (size_t)t);
-        buf[h + 3 + t] = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (sz.x <= room || h + t <= 2) {
-            break;
-        }
-        if (head >= tail) {
-            head--;
-        } else {
-            tail--;
-        }
-    }
-    trx_label_set(l, buf);
-}
 
 inline void trx_obj_hidden(lv_obj_t *o, bool h)
 {
@@ -202,20 +137,20 @@ inline void trx_logo_row_build(TrxLogoRow &r, lv_obj_t *par, int x, int y, int w
     const int lh = lv_font_get_line_height(c.f_small);
     if (c.logo) {
         r.ic = trx_box(r.box, 10, (h - 2 - c.logo_w) / 2, c.tile_w, c.logo_w, c.panel2, 0);
-        r.icl = trx_label_fit1(trx_txt(r.ic, 4, (c.logo_w - lh) / 2, "", c.f_small, c.muted, 40), 40);
+        r.icl = trx_lbl_fit(trx_txt(r.ic, 4, (c.logo_w - lh) / 2, "", c.f_small, c.muted, 40), 40);
         r.img = lv_image_create(r.ic);
         lv_obj_set_pos(r.img, 0, 0);
         lv_obj_set_size(r.img, c.logo_w, c.logo_w);   // the picture's own size: no bars, no fractional zoom
         lv_image_set_scale(r.img, 256);               // 1:1 in the 960 x 540 layer; the pixel layer's own x2 (PX_CTRL 0x22) is whole
         trx_obj_hidden(r.img, true);
         const int ty = (h - 2 - lv_font_get_line_height(c.f_name)) / 2;
-        r.name = trx_label_fit1(trx_txt(r.box, c.name_x, ty, "", c.f_name, c.ink, w - c.name_x - 10), w - c.name_x - 10);
+        r.name = trx_lbl_fit(trx_txt(r.box, c.name_x, ty, "", c.f_name, c.ink, w - c.name_x - 10), w - c.name_x - 10);
     } else {
         const int room = w - c.name_x - 10;           // the widest the name can be; the fill sets what the right group leaves
-        r.name = trx_label_fit1(trx_txt(r.box, c.name_x, c.name_y, "", c.f_name, c.ink, room), room);
-        r.sub = trx_label_fit1(trx_txt(r.box, c.name_x, c.sub_y, "", c.f_small, c.muted, room), room);
+        r.name = trx_lbl_fit(trx_txt(r.box, c.name_x, c.name_y, "", c.f_name, c.ink, room), room);
+        r.sub = trx_lbl_fit(trx_txt(r.box, c.name_x, c.sub_y, "", c.f_small, c.muted, room), room);
     }
-    r.ver = trx_label_fit1(trx_txt(r.box, w - 10, (h - 2 - lh) / 2, "", c.f_small, c.muted, c.ver_max), c.ver_max);   // x is set by the fill
+    r.ver = trx_lbl_fit(trx_txt(r.box, w - 10, (h - 2 - lh) / 2, "", c.f_small, c.muted, c.ver_max), c.ver_max);   // x is set by the fill
     lv_obj_set_style_text_align(r.ver, LV_TEXT_ALIGN_RIGHT, 0);
     r.pic = trx_state_pic(r.box, w - 10 - TRX_PIC_D, (h - 2 - TRX_PIC_D) / 2);
     if (c.logo) {
@@ -230,7 +165,7 @@ inline void trx_logo_row_build(TrxLogoRow &r, lv_obj_t *par, int x, int y, int w
     }
     r.auto_l = trx_txt(r.auto_box, 0, c.auto_ly, "auto", c.f_small, c.bg, c.auto_w);
     lv_obj_set_style_text_align(r.auto_l, LV_TEXT_ALIGN_CENTER, 0);
-    r.cfg_l = trx_label_fit1(trx_txt(r.cfg_box, 6, c.cfg_ly, "", c.f_small, c.accent, c.cfg_w - 12), c.cfg_w - 12);
+    r.cfg_l = trx_lbl_fit(trx_txt(r.cfg_box, 6, c.cfg_ly, "", c.f_small, c.accent, c.cfg_w - 12), c.cfg_w - 12);
 }
 
 // A hidden row is the caller's list running out; false then.
@@ -253,7 +188,7 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
             if (tsz.x + 4 <= 40) break;               // the label box is 40 wide (trx_label_set adds 4)
             tl[n - 1] = 0;
         }
-        trx_label_set(r.icl, tl);
+        trx_lbl_set(r.icl, tl);
         lv_obj_set_x(r.icl, (c.tile_w - tsz.x - 4) / 2);
         const uint16_t *icon = d->icon;
         if (icon) {
@@ -293,7 +228,7 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
             lv_obj_set_x(r.type_box, tx);
         }
         const char lt[2] = { d->type, 0 };
-        trx_label_set(r.type_l, lt);                  // the label is the square's width at x 0 and centred: the letter sits in the middle
+        trx_lbl_set(r.type_l, lt);                  // the label is the square's width at x 0 and centred: the letter sits in the middle
         trx_obj_hidden(r.type_box, !d->type);
         const int cx = lx - 6 - c.cfg_w;
         const int dx = cx - 6 - c.auto_w;
@@ -312,14 +247,14 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
             lv_obj_set_width(r.name, want);
             lv_obj_set_user_data(r.name, (void *)(intptr_t)want);
         }
-        trx_label_set_mid(r.name, d->name);
-        trx_label_set(r.ver, d->ver);
+        trx_lbl_set_mid(r.name, d->name);
+        trx_lbl_set(r.ver, d->ver);
         if (vw && lv_obj_get_style_width(r.ver, LV_PART_MAIN) != vw) {   // the label is the column's width; its text stands at the right
             lv_obj_set_width(r.ver, vw);
         }
         trx_state_pic_set(r.pic, d->pic);
         trx_obj_hidden(r.auto_box, !d->is_auto);
-        trx_label_set(r.cfg_l, d->badge);
+        trx_lbl_set(r.cfg_l, d->badge);
         lv_point_t msz = { 0, 0 };
         lv_text_get_size(&msz, d->badge, c.f_small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lv_obj_set_x(r.cfg_l, (c.cfg_w - 2 - (msz.x + 4)) / 2);
@@ -337,9 +272,9 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
             lv_obj_set_width(r.sub, want);
             lv_obj_set_user_data(r.sub, (void *)(intptr_t)want);
         }
-        trx_label_set_mid(r.name, d->name);
-        trx_label_set(r.sub, d->sub);
-        trx_label_set(r.ver, d->ver);
+        trx_lbl_set_mid(r.name, d->name);
+        trx_lbl_set(r.sub, d->sub);
+        trx_lbl_set(r.ver, d->ver);
         if (vw && lv_obj_get_style_width(r.ver, LV_PART_MAIN) != vw) {
             lv_obj_set_width(r.ver, vw);
         }
@@ -357,7 +292,7 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
         if (lv_obj_get_x(r.cfg_box) != cx) {
             lv_obj_set_x(r.cfg_box, cx);
         }
-        trx_label_set(r.cfg_l, d->badge);
+        trx_lbl_set(r.cfg_l, d->badge);
         trx_obj_hidden(r.cfg_box, !d->badge[0]);
     }
     return true;

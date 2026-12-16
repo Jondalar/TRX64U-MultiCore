@@ -13,38 +13,8 @@ static void set_hidden(lv_obj_t *o, bool h)
 }
 
 // A label whose width follows its text, at most the width kept in its user data (a box of the column's width costs time on the board whatever the text)
-static void set_txt(lv_obj_t *l, const char *s)
-{
-    if (strcmp(lv_label_get_text(l), s)) {
-        const int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            w = w < 1 ? 1 : w;
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
-}
 
-static void set_col(lv_obj_t *l, uint32_t col)
-{
-    const lv_color_t c = lv_color_hex(col), o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
-        lv_obj_set_style_text_color(l, c, 0);
-    }
-}
 
-static lv_obj_t *fit1(lv_obj_t *l, int maxw)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
 
 static void marks_build(lv_obj_t **mk, lv_obj_t *par, int x, int y, int w, int h, const WizStyle &st)
 {
@@ -67,7 +37,7 @@ void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, 
     lv_obj_set_style_bg_opa(p->root, LV_OPA_TRANSP, 0);
     trx_page_hide(p->root);
     p->panel = trx_box(p->root, x, y, w, h, st.surface, 2, st.frame);   // the coach panel's look: 2 px frame in the mark's colour
-    p->title = fit1(trx_txt(p->panel, 20, 10, "", st.title, st.ink, w - 40), w - 40);
+    p->title = trx_lbl_fit(trx_txt(p->panel, 20, 10, "", st.title, st.ink, w - 40), w - 40);
     p->text = trx_txt(p->panel, 20, 48, "", st.text, st.ink, w - 40);   // the step's lines; a line longer than the panel wraps
     p->pos = trx_txt(p->panel, w - 20 - 140, 48 + (st.compact ? 0 : 2), "", st.small, st.muted, 140);   // "1-11 of 17", right-aligned on the text's first line
     lv_obj_set_style_text_align(p->pos, LV_TEXT_ALIGN_RIGHT, 0);
@@ -77,20 +47,20 @@ void wizpanel_build(WizPanel *p, lv_obj_t *parent, int rootw, int rooth, int x, 
         p->pl[i] = trx_txt(p->pb[i], 0, st.compact ? 0 : 1, "", st.small, st.pic_ink, st.pic_w);
         lv_obj_set_style_text_align(p->pl[i], LV_TEXT_ALIGN_CENTER, 0);
         set_hidden(p->pb[i], true);
-        p->a[i] = fit1(trx_txt(p->panel, 24, 0, "", st.small, st.ink, w - 48), w - 48);
-        p->b[i] = fit1(trx_txt(p->panel, w / 2, 0, "", st.small, st.muted, w / 2 - 24), w / 2 - 24);
+        p->a[i] = trx_lbl_fit(trx_txt(p->panel, 24, 0, "", st.small, st.ink, w - 48), w - 48);
+        p->b[i] = trx_lbl_fit(trx_txt(p->panel, w / 2, 0, "", st.small, st.muted, w / 2 - 24), w / 2 - 24);
         set_hidden(p->a[i], true);
         set_hidden(p->b[i], true);
     }
     p->foot1 = trx_txt(p->panel, 20, h - 92, "", st.small, st.muted, w - 40);                // two lines at most: the missing files of a core
     lv_obj_set_height(p->foot1, 2 * lv_font_get_line_height(st.small));                      // a third line is cut with "...", never drawn over foot2
-    p->foot2 = fit1(trx_txt(p->panel, 20, h - 54, "", st.small, st.muted, w - 40), w - 40);
-    p->note = fit1(trx_txt(p->panel, 20, h - 30, "", st.small, st.muted, w - 40), w - 40);
+    p->foot2 = trx_lbl_fit(trx_txt(p->panel, 20, h - 54, "", st.small, st.muted, w - 40), w - 40);
+    p->note = trx_lbl_fit(trx_txt(p->panel, 20, h - 30, "", st.small, st.muted, w - 40), w - 40);
 }
 
 int wizpanel_head(WizPanel *p, const WizStyle &st, const char *title, const char *text, bool counted, int total)
 {
-    set_txt(p->title, title);
+    trx_lbl_set(p->title, title);
     int tw = p->w - 40;
     if (counted) {                                           // D15: the text gives way to the list's position (its widest form for this list)
         char w[32];
@@ -102,7 +72,7 @@ int wizpanel_head(WizPanel *p, const WizStyle &st, const char *title, const char
     if (lv_obj_get_style_width(p->text, LV_PART_MAIN) != tw) {
         lv_obj_set_width(p->text, tw);
     }
-    set_txt(p->text, text);
+    trx_lbl_set(p->text, text);
     lv_obj_update_layout(p->text);
     return lv_obj_get_y(p->text) + lv_obj_get_height(p->text) + 12;
 }
@@ -190,30 +160,30 @@ void wizpanel_draw(WizPanel *p, const WizStyle &st, const WizPageV &v, int top, 
         lv_obj_set_height(p->a[i], na * lh);
         lv_obj_set_width(p->a[i], wa_i);
         lv_obj_set_user_data(p->a[i], (void *)(intptr_t)wa_i);
-        set_txt(p->a[i], r.a);
-        set_col(p->a[i], r.ca);
+        trx_lbl_set(p->a[i], r.a);
+        trx_lbl_col(p->a[i], r.ca);
         if (r.b[0]) {
             lv_obj_set_pos(p->b[i], xb, y + 3);
             lv_obj_set_height(p->b[i], nb * lh);
             lv_obj_set_width(p->b[i], wb_i);
             lv_obj_set_user_data(p->b[i], (void *)(intptr_t)wb_i);
-            set_txt(p->b[i], r.b);
-            set_col(p->b[i], r.cb);
+            trx_lbl_set(p->b[i], r.b);
+            trx_lbl_col(p->b[i], r.cb);
         }
         if (r.pic != WIZP_PIC_NONE) {
             lv_obj_set_y(p->pb[i], y + 3);
             lv_obj_set_style_bg_color(p->pb[i], lv_color_hex(r.pic == WIZP_PIC_OK ? st.pic_ok : st.pic_bad), 0);   // D5: green and red, the boot menu's pictogram pair (T209 D10)
-            set_txt(p->pl[i], r.pic == WIZP_PIC_OK ? "OK" : r.cnt);
+            trx_lbl_set(p->pl[i], r.pic == WIZP_PIC_OK ? "OK" : r.cnt);
         }
         y += rh;
     }
     const int rows_end = y;
-    set_txt(p->pos, v.pos);
-    set_txt(p->foot1, v.foot1);
-    set_col(p->foot1, v.foot1_col);
-    set_txt(p->foot2, v.foot2);
-    set_txt(p->note, v.note);
-    set_col(p->note, v.note_col);
+    trx_lbl_set(p->pos, v.pos);
+    trx_lbl_set(p->foot1, v.foot1);
+    trx_lbl_col(p->foot1, v.foot1_col);
+    trx_lbl_set(p->foot2, v.foot2);
+    trx_lbl_set(p->note, v.note);
+    trx_lbl_col(p->note, v.note_col);
     // R11 (T299 UX re-review): the frame as high as its content (the welcome page, a Done page); a paged list keeps the full height, its pages do not jump
     const bool feet = v.foot1[0] || v.foot2[0] || v.note[0];
     int ph = v.counted ? h : rows_end + (feet ? 100 : 16);

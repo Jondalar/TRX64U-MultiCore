@@ -308,60 +308,7 @@ lv_obj_t *trx_host_foot_label(void) { return g_host && g_content ? g_foot_lbl : 
 
 // A label of one line that follows its text: as wide as the text (at most its room, kept in the user data), because LVGL redraws a label's whole box when
 // its text changes (T101).
-static void host_lbl_set(lv_obj_t *l, const char *s)
-{
-    if (!l) {
-        return;
-    }
-    if (strcmp(lv_label_get_text(l), s)) {
-        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            if (w < 1) {
-                w = 1;
-            }
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
-}
 
-void trx_host_foot_set(lv_obj_t *l, const char *s)
-{
-    static char buf[256];
-    if (!trx_compact() || strlen(s) >= sizeof(buf)) {
-        host_lbl_set(l, s);
-        return;
-    }
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (sz.x <= SW - 24) {
-        host_lbl_set(l, s);
-        return;
-    }
-    snprintf(buf, sizeof(buf), "%s", s);
-    char *cut = 0;
-    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
-        char keep = *c;
-        *c = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        *c = keep;
-        if (sz.x > SW - 24) {
-            break;
-        }
-        cut = c;
-    }
-    if (cut) {
-        *cut = '\n';
-        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
-    }
-    host_lbl_set(l, buf);
-}
 
 static void host_chips(const TrxShellInfo &info)
 {
@@ -1580,7 +1527,7 @@ lv_obj_t *trx_lbl_fit(lv_obj_t *l, int maxw)
 
 void trx_lbl_set(lv_obj_t *l, const char *s)
 {
-    if (!l) {
+    if (!l || !s) {
         return;
     }
     if (strcmp(lv_label_get_text(l), s)) {
@@ -1598,6 +1545,83 @@ void trx_lbl_set(lv_obj_t *l, const char *s)
         }
         lv_label_set_text(l, s);
     }
+}
+
+void trx_lbl_set_mid(lv_obj_t *l, const char *s)
+{
+    static char buf[256];
+    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
+    const int room = (int)(intptr_t)lv_obj_get_user_data(l) - 4;
+    lv_point_t sz;
+    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (room <= 0 || sz.x <= room || strlen(s) >= sizeof(buf) - 4) {
+        trx_lbl_set(l, s);
+        return;
+    }
+    const int n = (int)strlen(s);
+    int head = n / 2, tail = n - head;                 // start from the whole text and take one character off the longer side per step
+    for (;;) {
+        int h = head, t = tail;
+        while (h > 0 && ((unsigned char)s[h] & 0xC0) == 0x80) {
+            h--;                                       // never cut inside a UTF-8 sequence
+        }
+        while (t < n && ((unsigned char)s[n - t] & 0xC0) == 0x80) {
+            t--;
+        }
+        memcpy(buf, s, (size_t)h);
+        memcpy(buf + h, "...", 3);
+        memcpy(buf + h + 3, s + n - t, (size_t)t);
+        buf[h + 3 + t] = 0;
+        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (sz.x <= room || h + t <= 2) {
+            break;
+        }
+        if (head >= tail) {
+            head--;
+        } else {
+            tail--;
+        }
+    }
+    trx_lbl_set(l, buf);
+}
+
+void trx_lbl_keys(lv_obj_t *bar, const char *keys, bool compact, int maxw)
+{
+    static char buf[256];
+    if (!compact || strlen(keys) >= sizeof(buf)) {
+        trx_lbl_set(bar, keys);
+        return;
+    }
+    const lv_font_t *f = lv_obj_get_style_text_font(bar, LV_PART_MAIN);
+    lv_point_t sz;
+    lv_text_get_size(&sz, keys, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x <= maxw) {
+        trx_lbl_set(bar, keys);
+        return;
+    }
+    snprintf(buf, sizeof(buf), "%s", keys);
+    char *cut = 0;
+    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
+        char keep = *c;
+        *c = 0;
+        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        *c = keep;
+        if (sz.x > maxw) {
+            break;
+        }
+        cut = c;
+    }
+    if (cut) {
+        *cut = '\n';
+        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
+    }
+    trx_lbl_set(bar, buf);
+}
+
+// The host's key legend in the frame's foot: two lines in compact, broken between two keys (T209).
+void trx_host_foot_set(lv_obj_t *l, const char *s)
+{
+    trx_lbl_keys(l, s, trx_compact(), SW - 24);
 }
 
 void trx_lbl_col(lv_obj_t *l, uint32_t col)
@@ -1975,42 +1999,9 @@ void trx_pbar_set(lv_obj_t *bar, int value, int range)
 }
 
 // ---- the flow page (T239.6 row 18): the look of the host's flow pages, moved here from hostui.cc unchanged ----------------------------------------
-static lv_obj_t *fl_fit1(lv_obj_t *l, int maxw)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
 
 // A one-line label is as wide as its text, at most the width it was made with (LVGL redraws the label's whole box when its text changes).
-static void fl_set_txt(lv_obj_t *l, const char *s)
-{
-    if (strcmp(lv_label_get_text(l), s)) {
-        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            if (w < 1) {
-                w = 1;
-            }
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
-}
 
-static void fl_set_col(lv_obj_t *l, uint32_t col)
-{
-    lv_color_t c = lv_color_hex(col);
-    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
-        lv_obj_set_style_text_color(l, c, 0);
-    }
-}
 
 static void fl_set_hidden(lv_obj_t *o, bool h)
 {
@@ -2036,17 +2027,17 @@ void trx_flow_build(TrxFlowPage *p, int x, int y, int w, int h, int box_w, int p
     p->root = trx_box(trx_overlay(), x, y, w, h, t.bg, 0, 0);
     trx_page_hide(p->root);
     p->box = trx_box(p->root, (w - box_w) / 2, 20, box_w, box_h, t.surface, 3, t.bad);
-    p->title = fl_fit1(trx_txt(p->box, 20, 12, "", ft, t.ink, box_w - 40), box_w - 40);
+    p->title = trx_lbl_fit(trx_txt(p->box, 20, 12, "", ft, t.ink, box_w - 40), box_w - 40);
     for (int i = 0; i < TRX_FLOW_LINES; i++) {
-        p->l[i] = fl_fit1(trx_txt(p->box, 20, 58 + i * pitch, "", fx, t.ink, box_w - 40), box_w - 40);
+        p->l[i] = trx_lbl_fit(trx_txt(p->box, 20, 58 + i * pitch, "", fx, t.ink, box_w - 40), box_w - 40);
     }
     p->pctl = trx_txt(p->box, box_w - 140, 58, "", fx, t.ink, 120);
     lv_obj_set_style_text_align(p->pctl, LV_TEXT_ALIGN_RIGHT, 0);
     p->inbox = trx_box(p->box, 20, 236, box_w - 40, 34, t.bg, 1, t.line);
-    p->in = fl_fit1(trx_txt(p->inbox, 10, 6, "", fx, t.ink, box_w - 60), box_w - 60);
-    p->msg = fl_fit1(trx_txt(p->box, 20, 282, "", fx, t.warn, box_w - 40), box_w - 40);
+    p->in = trx_lbl_fit(trx_txt(p->inbox, 10, 6, "", fx, t.ink, box_w - 60), box_w - 60);
+    p->msg = trx_lbl_fit(trx_txt(p->box, 20, 282, "", fx, t.warn, box_w - 40), box_w - 40);
     p->bar = trx_pbar(p->box, 20, 330, box_w - 40, 10, t.surface2, t.accent);
-    p->key = fl_fit1(trx_txt(p->box, 20, 380, "", fx, t.accent, box_w - 40), box_w - 40);
+    p->key = trx_lbl_fit(trx_txt(p->box, 20, 380, "", fx, t.accent, box_w - 40), box_w - 40);
 }
 
 void trx_flow_forget(TrxFlowPage *p)
@@ -2078,11 +2069,11 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
         lv_obj_set_style_border_color(p->box, lv_color_hex(d.border), 0);
         p->border_shown = d.border;
     }
-    fl_set_txt(p->title, d.title);
+    trx_lbl_set(p->title, d.title);
     int n = 0;
     for (int i = 0; i < TRX_FLOW_LINES; i++) {
-        fl_set_txt(p->l[i], d.line[i]);
-        fl_set_col(p->l[i], d.lcol[i]);
+        trx_lbl_set(p->l[i], d.line[i]);
+        trx_lbl_col(p->l[i], d.lcol[i]);
         if (d.line[i][0]) {
             n = i + 1;
         }
@@ -2093,8 +2084,8 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
         y += 44;
     }
     fl_set_hidden(p->inbox, !d.input);
-    fl_set_txt(p->in, d.typed);
-    fl_set_txt(p->pctl, d.pct);
+    trx_lbl_set(p->in, d.typed);
+    trx_lbl_set(p->pctl, d.pct);
     fl_place(p->pctl, p->w - 140, 58 + (n ? n - 1 : 0) * P);
     fl_set_hidden(p->pctl, !d.pct[0]);
     fl_set_hidden(p->bar, d.bar < 0);
@@ -2104,8 +2095,8 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
         y += 26;
     }
     fl_place(p->msg, 20, y);
-    fl_set_txt(p->msg, d.msg);
-    fl_set_col(p->msg, d.mcol);
+    trx_lbl_set(p->msg, d.msg);
+    trx_lbl_col(p->msg, d.mcol);
     if (d.msg[0] || d.bar >= 0) {
         y += 34;
     }
@@ -2113,7 +2104,7 @@ static void fl_layout(TrxFlowPage *p, const TrxFlowData &d)
     if (d.hint[0] && !d.hint_foot) {
         y += P;
         fl_place(p->key, 20, y);
-        fl_set_txt(p->key, d.hint);
+        trx_lbl_set(p->key, d.hint);
         y += P;
     }
     int h = y + 14 < 140 ? 140 : y + 14;
@@ -2355,84 +2346,15 @@ void trx_find_show(const TrxFindView &v)
 }
 
 // ---- the questions (T239.6 D19) ----------------------------------------------------------------------------------------------------------
-lv_obj_t *trx_fit_label(lv_obj_t *l, int maxw)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
 
-void trx_fit_text(lv_obj_t *l, const char *s)
-{
-    if (!l || !strcmp(lv_label_get_text(l), s)) {
-        return;
-    }
-    int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-    if (maxw > 0) {
-        lv_point_t sz;
-        lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-        if (w < 1) {
-            w = 1;
-        }
-        if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-            lv_obj_set_width(l, w);
-        }
-    }
-    lv_label_set_text(l, s);
-}
 
-void trx_text_colour(lv_obj_t *l, uint32_t col)
-{
-    if (!l) {
-        return;
-    }
-    lv_color_t c = lv_color_hex(col);
-    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
-        lv_obj_set_style_text_color(l, c, 0);
-    }
-}
 
 void trx_question_line(lv_obj_t *line, const char *text, uint32_t col)
 {
-    trx_fit_text(line, text);
-    trx_text_colour(line, col);
+    trx_lbl_set(line, text);
+    trx_lbl_col(line, col);
 }
 
-void trx_question_keys(lv_obj_t *bar, const char *keys, bool compact, int maxw)
-{
-    static char buf[256];
-    if (!compact || strlen(keys) >= sizeof(buf)) {
-        trx_fit_text(bar, keys);
-        return;
-    }
-    const lv_font_t *f = lv_obj_get_style_text_font(bar, LV_PART_MAIN);
-    lv_point_t sz;
-    lv_text_get_size(&sz, keys, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (sz.x <= maxw) {
-        trx_fit_text(bar, keys);
-        return;
-    }
-    snprintf(buf, sizeof(buf), "%s", keys);
-    char *cut = 0;
-    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
-        char keep = *c;
-        *c = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        *c = keep;
-        if (sz.x > maxw) {
-            break;
-        }
-        cut = c;
-    }
-    if (cut) {
-        *cut = '\n';
-        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
-    }
-    trx_fit_text(bar, buf);
-}
 
 #define QB_P(compact) ((compact) ? 24 : 28)
 void trx_qbox_build(TrxQBox *b, int cw)
@@ -2443,10 +2365,10 @@ void trx_qbox_build(TrxQBox *b, int cw)
     const lv_font_t *ft = &lv_font_montserrat_24, *fx = &lv_font_montserrat_16;
     b->root = trx_box(trx_overlay(), (cw - qw) / 2, 150, qw, 58 + 4 * p + 14, t.surface, 3, t.accent);
     trx_page_hide(b->root);
-    b->title = trx_fit_label(trx_txt(b->root, 20, 12, "", ft, t.ink, qw - 40), qw - 40);
-    b->l0 = trx_fit_label(trx_txt(b->root, 20, 58, "", fx, t.ink, qw - 40), qw - 40);
-    b->l1 = trx_fit_label(trx_txt(b->root, 20, 58 + p, "", fx, t.muted, qw - 40), qw - 40);
-    b->keys = trx_fit_label(trx_txt(b->root, 20, 58 + 3 * p, "", fx, t.accent, qw - 40), qw - 40);
+    b->title = trx_lbl_fit(trx_txt(b->root, 20, 12, "", ft, t.ink, qw - 40), qw - 40);
+    b->l0 = trx_lbl_fit(trx_txt(b->root, 20, 58, "", fx, t.ink, qw - 40), qw - 40);
+    b->l1 = trx_lbl_fit(trx_txt(b->root, 20, 58 + p, "", fx, t.muted, qw - 40), qw - 40);
+    b->keys = trx_lbl_fit(trx_txt(b->root, 20, 58 + 3 * p, "", fx, t.accent, qw - 40), qw - 40);
 }
 
 bool trx_qbox_up(const TrxQBox *b) { return b->root && !lv_obj_has_flag(b->root, LV_OBJ_FLAG_HIDDEN); }
@@ -2468,13 +2390,13 @@ void trx_qbox_show(TrxQBox *b, int cw, int ch, const char *title, const char *l0
         TrxPage page(b->root);
         lv_obj_set_size(b->root, qw, h);
         lv_obj_set_pos(b->root, (cw - qw) / 2, (ch - h) / 2);
-        trx_fit_text(b->title, title);
-        trx_fit_text(b->l0, l0);
-        trx_fit_text(b->l1, l1);
-        trx_fit_text(b->keys, keys);
+        trx_lbl_set(b->title, title);
+        trx_lbl_set(b->l0, l0);
+        trx_lbl_set(b->l1, l1);
+        trx_lbl_set(b->keys, keys);
     } else {
-        trx_fit_text(b->l0, l0);
-        trx_fit_text(b->l1, l1);
+        trx_lbl_set(b->l0, l0);
+        trx_lbl_set(b->l1, l1);
     }
 }
 

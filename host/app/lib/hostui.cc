@@ -301,14 +301,7 @@ static lv_obj_t *line1(lv_obj_t *l)
 
 // T101 areas: a one-line label that changes while the view stays (a name, a path, a note) is as wide as its
 // text, at most `maxw`: LVGL redraws the label's whole box when its text changes, and a box of the column's width costs
-// 2.2 ms per 1,000 px on the board whatever the text. The widest width is kept in the label's user data; set_txt() uses it.
-static lv_obj_t *fit1(lv_obj_t *l, int maxw)
-{
-    line1(l);
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
+// 2.2 ms per 1,000 px on the board whatever the text. The widest width is kept in the label's user data; trx_lbl_set() uses it.
 
 // returns the chip's width (lv_obj_get_width() is the last laid-out size, not the one just set)
 
@@ -963,32 +956,13 @@ static TrxBrowse bw;                            // the file browser's list and p
 static lv_obj_t *b_note, *b_sub;
 static lv_obj_t *n_eth, *n_ftp, *n_media, *n_rest;
 
-static void set_txt(lv_obj_t *l, const char *s)
-{
-    trx_label_set(l, s);                        // an area that is not built yet (T229) is a null label: its view draws everything when it is built and shown
-}
 
 // T209: a text that is wider than the label is cut in the middle ("Long na...me.cor"): the head and the end both stay readable. The label's room is
 // its fit1 width; the cut text goes through set_txt.
-static void set_txt_mid(lv_obj_t *l, const char *s)
-{
-    trx_label_set_mid(l, s);
-}
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
-static void set_foot(lv_obj_t *l, const char *s) { trx_question_keys(l, s, COMPACT, SW - 24); }
+static void set_foot(lv_obj_t *l, const char *s) { trx_lbl_keys(l, s, COMPACT, SW - 24); }
 
-static void set_col(lv_obj_t *l, uint32_t col)
-{
-    if (!l) {
-        return;
-    }
-    lv_color_t c = lv_color_hex(col);
-    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
-        lv_obj_set_style_text_color(l, c, 0);
-    }
-}
 
 static void set_hidden(lv_obj_t *o, bool h)
 {
@@ -1252,15 +1226,15 @@ static void build_menu(void)
 {
     lv_obj_t *p = view_box(V_MENU);
     txt(p, CX0, COMPACT ? 8 : 14, page_title("menu"), F_TITLE, C_INK);
-    m_sub = fit1(txt(p, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
+    m_sub = trx_lbl_fit(txt(p, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
     m_pos = txt(p, CX0 + CW - 200, COMPACT ? 14 : 22, "", F_SMALL, C_MUTED, 200);      // T209: on the title's line, so the subtitle has the whole column
     lv_obj_set_style_text_align(m_pos, LV_TEXT_ALIGN_RIGHT, 0);
     m_hint = txt(p, CX0, 100, HC_NO_CORES_HINT, F_TEXT, C_MUTED);
     for (int i = 0; i < mrows_full; i++) {
         trx_logo_row_build(mrow[i], p, CX0, MENU_ROW0 + i * LROW_P, CW, logo_cfg(true));
     }
-    m_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
-    m_note2 = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
+    m_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+    m_note2 = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);      // T290 D10: after the state word, "- RETURN starts with: <config>"
     lv_obj_set_width(m_note2, 1);                                           // as wide as its text (set_txt): empty, it invalidates nothing when it moves
 }
 
@@ -1272,8 +1246,8 @@ static void state_status(lv_obj_t *slot)
         trx_question_line(slot, nv.note, note_color());      // the note: a question, the arm note of DEL DEL, or a message
         return;
     }
-    set_txt(slot, v.badge);
-    set_col(slot, pic_col(v.pic));
+    trx_lbl_set(slot, v.badge);
+    trx_lbl_col(slot, pic_col(v.pic));
 }
 static void menu_status(void)
 {
@@ -1296,8 +1270,8 @@ static void menu_status(void)
         lv_obj_set_pos(m_note2, CX0 + x, CH - 26);
     }
     lv_obj_set_user_data(m_note2, (void *)(intptr_t)(CW - x));
-    set_txt(m_note2, t);
-    set_col(m_note2, C_MUTED);
+    trx_lbl_set(m_note2, t);
+    trx_lbl_col(m_note2, C_MUTED);
 }
 
 static void update_menu(void)
@@ -1308,9 +1282,9 @@ static void update_menu(void)
     vcol_w = ver_col_w();
     hc_menu_texts(nv.mfirst, total, &t);
     set_hidden(m_hint, !t.hint_on);
-    set_txt(m_hint, t.hint);
-    set_txt(m_sub, t.sub);
-    set_txt(m_pos, t.pos);
+    trx_lbl_set(m_hint, t.hint);
+    trx_lbl_set(m_sub, t.sub);
+    trx_lbl_set(m_pos, t.pos);
     for (int i = 0; i < mrows_full; i++) {
         if (i >= MROWS) {
             set_hidden(mrow[i].box, true);
@@ -1337,8 +1311,8 @@ static void build_edit(void)
         lv_obj_set_style_text_align(e_pos, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_t *pn = box(p, CX0, COMPACT ? 64 : 74, CW, ED_PN_H, C_PANEL, 1);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
-        e_def = fit1(txt(pn, 12, 8, "", F_SMALL, C_INK, CW - 24), CW - 24);
-        e_menu = fit1(txt(pn, 12, 30, "", F_SMALL, C_INK, CW - 24), CW - 24);
+        e_def = trx_lbl_fit(txt(pn, 12, 8, "", F_SMALL, C_INK, CW - 24), CW - 24);
+        e_menu = trx_lbl_fit(txt(pn, 12, 30, "", F_SMALL, C_INK, CW - 24), CW - 24);
     }
     for (int i = 0; i < EROWS; i++) {
         BSTEP {
@@ -1346,7 +1320,7 @@ static void build_edit(void)
         }
     }
     BSTEP {
-        e_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        e_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
     }
 }
 
@@ -1357,9 +1331,9 @@ static void update_edit(void)
     HcEditTexts t;
     vcol_w = ver_col_w();
     hc_edit_texts(nv.efirst, &t);
-    set_txt_mid(e_def, t.autol);
-    set_txt(e_menu, t.menu);
-    set_txt(e_pos, t.pos);
+    trx_lbl_set_mid(e_def, t.autol);
+    trx_lbl_set(e_menu, t.menu);
+    trx_lbl_set(e_pos, t.pos);
     for (int i = 0; i < EROWS; i++) {
         fill_logo_row(erow[i], nv.efirst + i, false);
         if (nv.efirst + i < cfg.n) {
@@ -1394,7 +1368,7 @@ static void build_browse(void)
     }
     BSTEP {
         trx_browse_build_msgs(bw);
-        b_note = fit1(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        b_note = trx_lbl_fit(txt(p, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
     }
 }
 
@@ -1402,10 +1376,10 @@ static void build_browse(void)
 static void put_cell(lv_obj_t *l, const HcCell &c)
 {
     if (c.set) {
-        set_txt(l, c.text);
+        trx_lbl_set(l, c.text);
     }
     if (c.tone) {
-        set_col(l, tone_col(c.tone));
+        trx_lbl_col(l, tone_col(c.tone));
     }
 }
 
@@ -1464,7 +1438,7 @@ static void browse_sub_update(void)
             t = z;
         }
     }
-    set_txt(b_sub, t);
+    trx_lbl_set(b_sub, t);
 }
 
 static void update_browse(void)
@@ -1683,7 +1657,7 @@ static void build_cm(lv_obj_t *p)
         cm_pos = txt(cm_root, CX0 + CW - 160, COMPACT ? 18 : 24, "", F_SMALL, C_MUTED, 160);       // "1-16 of 70", right-aligned beside the title
         line1(cm_pos);
         lv_obj_set_style_text_align(cm_pos, LV_TEXT_ALIGN_RIGHT, 0);
-        cm_head = fit1(txt(cm_root, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
+        cm_head = trx_lbl_fit(txt(cm_root, CX0, COMPACT ? 38 : 46, "", F_SMALL, C_MUTED, CW), CW);
     }
     for (int i0 = 0; i0 < CM_ROWS; i0 += 4) {
         BSTEP {
@@ -1694,7 +1668,7 @@ static void build_cm(lv_obj_t *p)
         }
     }
     BSTEP {
-        cm_note = fit1(txt(cm_root, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
+        cm_note = trx_lbl_fit(txt(cm_root, CX0, CH - 26, "", F_SMALL, C_MUTED, CW), CW);
     }
 }
 
@@ -1726,11 +1700,11 @@ static void cm_update(void)
     }
     char pos[24];
     hc_cm_pos(pos, sizeof(pos), nv.cm_top, CM_ROWS);
-    set_txt(cm_pos, pos);
+    trx_lbl_set(cm_pos, pos);
     int mt;
     const char *m = hc_cm_msg(&mt);
-    set_txt(cm_note, nv.cm_mode == CMM_LIST ? m : "");
-    set_col(cm_note, tone_col(mt));
+    trx_lbl_set(cm_note, nv.cm_mode == CMM_LIST ? m : "");
+    trx_lbl_col(cm_note, tone_col(mt));
     set_foot(foot_label, hc_cm_foot());
 }
 
@@ -1775,7 +1749,7 @@ static void wm_update(void)
     put_cell(wm_c, t.c);
     for (int i = 0; i < NS_N; i++) {
         put_cell(wm_row[i].val, t.val[i]);
-        set_col(wm_row[i].name, t.name_dim[i] ? C_MUTED : C_INK);
+        trx_lbl_col(wm_row[i].name, t.name_dim[i] ? C_MUTED : C_INK);
         trx_brow_select(&wm_row[i], i == nv.nsel);
     }
     put_cell(wm_note, t.note);
@@ -1904,12 +1878,12 @@ static void update_settings(void)
         if (i == nv.ssel) {
             help = row_help;
         }
-        set_txt(s_row[i].name, name);
-        set_txt(s_row[i].val, v);
+        trx_lbl_set(s_row[i].name, name);
+        trx_lbl_set(s_row[i].val, v);
         trx_brow_select(&s_row[i], i == nv.ssel);
     }
     trx_help_place(&s_help, n);
-    set_txt(s_help.help, nv.note[0] ? "" : help);
+    trx_lbl_set(s_help.help, nv.note[0] ? "" : help);
     trx_question_line(s_help.note, nv.note, note_color());      // F8 power question, or a message
 }
 
@@ -3236,8 +3210,8 @@ static bool confirm_full(const char *title)
     if (cf_root) {
         {
             TrxPage page(cf_root);
-            set_txt(cf_title, "Start full firmware?");
-            set_txt(cf_text, last_confirm);
+            trx_lbl_set(cf_title, "Start full firmware?");
+            trx_lbl_set(cf_text, last_confirm);
         }
         trx_lv_handler();
     }
@@ -3616,8 +3590,8 @@ static void fo_progress_ui(void *, int pct, const char *label, const char *text)
     hostapi_flow_progress(pct, 100, label);
     if (text) {
         hc_note_set(text, HCT_MUTED);
-        set_txt(b_note, nv.note);
-        set_col(b_note, note_color());
+        trx_lbl_set(b_note, nv.note);
+        trx_lbl_col(b_note, note_color());
         trx_lv_handler();
     }
 }
@@ -5441,8 +5415,8 @@ void hostui_test_confirm_panel(bool show)
     if (show) {
         snprintf(last_confirm, sizeof(last_confirm), "%s replaces the host. The way back is to switch the power off and on.", "u64_mk2_artix 2026/09/10 11:00:57");
         TrxPage page(cf_root);
-        set_txt(cf_title, "Start full firmware?");
-        set_txt(cf_text, last_confirm);
+        trx_lbl_set(cf_title, "Start full firmware?");
+        trx_lbl_set(cf_text, last_confirm);
     } else {
         trx_page_hide(cf_root);
     }

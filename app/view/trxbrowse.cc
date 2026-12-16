@@ -18,86 +18,10 @@
 #define MARK_BAR 5
 
 // ---- the labels' small helpers (as the host's: a label is as wide as its text, at most the width it was built with) ------------------------
-static lv_obj_t *fit1(lv_obj_t *l, int maxw)
-{
-    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-    lv_obj_set_width(l, maxw);
-    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
-    return l;
-}
 
-static void set_txt(lv_obj_t *l, const char *s)
-{
-    if (!l) {
-        return;
-    }
-    if (strcmp(lv_label_get_text(l), s)) {
-        int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
-        if (maxw > 0) {
-            lv_point_t sz;
-            lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-            int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
-            if (w < 1) {
-                w = 1;
-            }
-            if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
-                lv_obj_set_width(l, w);
-            }
-        }
-        lv_label_set_text(l, s);
-    }
-}
 
 // A text that is wider than the label is cut in the middle ("Long na...me.cor").
-static void set_txt_mid(lv_obj_t *l, const char *s)
-{
-    static char buf[256];
-    const lv_font_t *f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
-    const int room = (int)(intptr_t)lv_obj_get_user_data(l) - 4;
-    lv_point_t sz;
-    lv_text_get_size(&sz, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (room <= 0 || sz.x <= room || strlen(s) >= sizeof(buf) - 4) {
-        set_txt(l, s);
-        return;
-    }
-    const int n = (int)strlen(s);
-    int head = n / 2, tail = n - head;
-    for (;;) {
-        int h = head, t = tail;
-        while (h > 0 && ((unsigned char)s[h] & 0xC0) == 0x80) {
-            h--;
-        }
-        while (t < n && ((unsigned char)s[n - t] & 0xC0) == 0x80) {
-            t--;
-        }
-        memcpy(buf, s, (size_t)h);
-        memcpy(buf + h, "...", 3);
-        memcpy(buf + h + 3, s + n - t, (size_t)t);
-        buf[h + 3 + t] = 0;
-        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (sz.x <= room || h + t <= 2) {
-            break;
-        }
-        if (head >= tail) {
-            head--;
-        } else {
-            tail--;
-        }
-    }
-    set_txt(l, buf);
-}
 
-static void set_col(lv_obj_t *l, uint32_t col)
-{
-    if (!l) {
-        return;
-    }
-    lv_color_t c = lv_color_hex(col);
-    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
-    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
-        lv_obj_set_style_text_color(l, c, 0);
-    }
-}
 
 static void set_hidden(lv_obj_t *o, bool h)
 {
@@ -109,10 +33,10 @@ static void set_hidden(lv_obj_t *o, bool h)
 static void put_cell(lv_obj_t *l, const TrxBrowseCell &c)
 {
     if (c.text) {
-        set_txt(l, c.text);
+        trx_lbl_set(l, c.text);
     }
     if (c.has_col) {
-        set_col(l, c.col);
+        trx_lbl_col(l, c.col);
     }
 }
 
@@ -161,7 +85,7 @@ void trx_browse_build_list(TrxBrowse &b, lv_obj_t *p, const TrxBrowseGeo &g)
     const int lw = b.lw;
     b.left = trx_box(p, g.x, b.top, lw, b.ph, C_PANEL, 1);
     b.right = 0;
-    b.path = fit1(trx_txt(b.left, 10, 6, "", F_TEXT, C_OK, lw - 20), lw - 20);
+    b.path = trx_lbl_fit(trx_txt(b.left, 10, 6, "", F_TEXT, C_OK, lw - 20), lw - 20);
     b.pos = trx_txt(b.left, lw - 10 - 130, 8, "", F_SMALL, C_MUTED, 130);      // "13-24 of 784" on the path's line, right-aligned
     lv_obj_set_style_text_align(b.pos, LV_TEXT_ALIGN_RIGHT, 0);
     b.empty = trx_txt(b.left, 10, 40, "", F_SMALL, C_MUTED);
@@ -181,22 +105,22 @@ void trx_browse_build_row(TrxBrowse &b, int i)
 {
     const int y = ROW_Y0 + i * ROW_P, lw = b.lw, szw = b.szw;
     b.mark[i] = trx_txt(b.left, 12, y, "", F_SMALL, C_MUTED);
-    b.name[i] = fit1(trx_txt(b.left, 34, y, "", F_SMALL, C_INK, lw - 34 - szw - 20), lw - 34 - szw - 20);
-    b.size[i] = fit1(trx_txt(b.left, lw - szw - 10, y, "", F_SMALL, C_MUTED, szw), szw);
+    b.name[i] = trx_lbl_fit(trx_txt(b.left, 34, y, "", F_SMALL, C_INK, lw - 34 - szw - 20), lw - 34 - szw - 20);
+    b.size[i] = trx_lbl_fit(trx_txt(b.left, lw - szw - 10, y, "", F_SMALL, C_MUTED, szw), szw);
 }
 
 void trx_browse_build_panel(TrxBrowse &b, lv_obj_t *p)
 {
     b.right = trx_box(p, b.x + b.lw + 16, b.top, b.rw, b.ph, C_PANEL, 1);
-    b.title = fit1(trx_txt(b.right, 12, b.compact ? 8 : 10, "", F_TEXT, C_INK, b.rw - 24), b.rw - 24);
+    b.title = trx_lbl_fit(trx_txt(b.right, 12, b.compact ? 8 : 10, "", F_TEXT, C_INK, b.rw - 24), b.rw - 24);
 }
 
 void trx_browse_build_kv(TrxBrowse &b, int i0, int i1)
 {
     static const char *keys[TRX_BROWSE_KV] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
     for (int i = i0; i < TRX_BROWSE_KV && i < i1; i++) {
-        b.key[i] = fit1(trx_txt(b.right, 12, b.ky + i * b.kp, keys[i], F_SMALL, C_MUTED, b.compact ? b.rk - 12 : 0), b.compact ? b.rk - 12 : 200);
-        b.val[i] = fit1(trx_txt(b.right, b.rk, b.ky + i * b.kp, "", F_SMALL, C_INK, b.rw - b.rk - 12), b.rw - b.rk - 12);
+        b.key[i] = trx_lbl_fit(trx_txt(b.right, 12, b.ky + i * b.kp, keys[i], F_SMALL, C_MUTED, b.compact ? b.rk - 12 : 0), b.compact ? b.rk - 12 : 200);
+        b.val[i] = trx_lbl_fit(trx_txt(b.right, b.rk, b.ky + i * b.kp, "", F_SMALL, C_INK, b.rw - b.rk - 12), b.rw - b.rk - 12);
     }
 }
 
@@ -212,9 +136,9 @@ void trx_browse_set_head(TrxBrowse &b, const char *path, const char *pos, const 
     int pw = b.lw - 20 - (pos[0] ? 140 : 0);                  // the path gives way to the position
     lv_obj_set_width(b.path, pw);
     lv_obj_set_user_data(b.path, (void *)(intptr_t)pw);
-    set_txt(b.pos, pos);
-    set_txt(b.path, path);
-    set_txt(b.empty, empty);
+    trx_lbl_set(b.pos, pos);
+    trx_lbl_set(b.path, path);
+    trx_lbl_set(b.empty, empty);
 }
 
 void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const char *name, const char *size)
@@ -225,9 +149,9 @@ void trx_browse_set_row(TrxBrowse &b, int i, bool on, const char *mark, const ch
     if (!on) {
         return;
     }
-    set_txt(b.mark[i], mark);
-    set_txt_mid(b.name[i], name);                             // a long name is cut in the middle
-    set_txt(b.size[i], size);
+    trx_lbl_set(b.mark[i], mark);
+    trx_lbl_set_mid(b.name[i], name);                             // a long name is cut in the middle
+    trx_lbl_set(b.size[i], size);
 }
 
 // The mark follows the selection: its four strips move to the row (the old and the new place are redrawn, nothing else).
@@ -250,7 +174,7 @@ void trx_browse_set_panel(TrxBrowse &b, const TrxBrowsePanel &p)
 {
     if (p.keys_mode != b.keys_mode) {
         for (int i = 0; i < TRX_BROWSE_KV; i++) {
-            set_txt(b.key[i], p.keys[i]);
+            trx_lbl_set(b.key[i], p.keys[i]);
         }
         b.keys_mode = p.keys_mode;
     }
