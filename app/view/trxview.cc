@@ -1803,3 +1803,127 @@ void trx_find_show(const TrxFindView &v)
         trx_txt(pn, iw - 14 - trx_text_w(f, t.caption), fy + 9, f, t.caption, t.ink);
     }
 }
+
+// ---- the questions (T239.6 D19) ----------------------------------------------------------------------------------------------------------
+lv_obj_t *trx_fit_label(lv_obj_t *l, int maxw)
+{
+    lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
+    lv_obj_set_width(l, maxw);
+    lv_obj_set_user_data(l, (void *)(intptr_t)maxw);
+    return l;
+}
+
+void trx_fit_text(lv_obj_t *l, const char *s)
+{
+    if (!l || !strcmp(lv_label_get_text(l), s)) {
+        return;
+    }
+    int maxw = (int)(intptr_t)lv_obj_get_user_data(l);
+    if (maxw > 0) {
+        lv_point_t sz;
+        lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int w = sz.x + 4 < maxw ? sz.x + 4 : maxw;
+        if (w < 1) {
+            w = 1;
+        }
+        if (lv_obj_get_style_width(l, LV_PART_MAIN) != w) {
+            lv_obj_set_width(l, w);
+        }
+    }
+    lv_label_set_text(l, s);
+}
+
+void trx_text_colour(lv_obj_t *l, uint32_t col)
+{
+    if (!l) {
+        return;
+    }
+    lv_color_t c = lv_color_hex(col);
+    lv_color_t o = lv_obj_get_style_text_color(l, LV_PART_MAIN);
+    if (o.red != c.red || o.green != c.green || o.blue != c.blue) {
+        lv_obj_set_style_text_color(l, c, 0);
+    }
+}
+
+void trx_question_line(lv_obj_t *line, const char *text, uint32_t col)
+{
+    trx_fit_text(line, text);
+    trx_text_colour(line, col);
+}
+
+void trx_question_keys(lv_obj_t *bar, const char *keys, bool compact, int maxw)
+{
+    static char buf[256];
+    if (!compact || strlen(keys) >= sizeof(buf)) {
+        trx_fit_text(bar, keys);
+        return;
+    }
+    const lv_font_t *f = lv_obj_get_style_text_font(bar, LV_PART_MAIN);
+    lv_point_t sz;
+    lv_text_get_size(&sz, keys, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x <= maxw) {
+        trx_fit_text(bar, keys);
+        return;
+    }
+    snprintf(buf, sizeof(buf), "%s", keys);
+    char *cut = 0;
+    for (char *c = strstr(buf, "    "); c; c = strstr(c + 4, "    ")) {
+        char keep = *c;
+        *c = 0;
+        lv_text_get_size(&sz, buf, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        *c = keep;
+        if (sz.x > maxw) {
+            break;
+        }
+        cut = c;
+    }
+    if (cut) {
+        *cut = '\n';
+        memmove(cut + 1, cut + 4, strlen(cut + 4) + 1);
+    }
+    trx_fit_text(bar, buf);
+}
+
+#define QB_P(compact) ((compact) ? 24 : 28)
+void trx_qbox_build(TrxQBox *b, int cw)
+{
+    const TrxTheme &t = trx_theme();
+    const bool cp = trx_compact();
+    const int qw = 560 < cw - 40 ? 560 : cw - 40, p = QB_P(cp);
+    const lv_font_t *ft = &lv_font_montserrat_24, *fx = &lv_font_montserrat_16;
+    b->root = trx_box(trx_overlay(), (cw - qw) / 2, 150, qw, 58 + 4 * p + 14, t.surface, 3, t.accent);
+    trx_page_hide(b->root);
+    b->title = trx_fit_label(trx_txt(b->root, 20, 12, "", ft, t.ink, qw - 40), qw - 40);
+    b->l0 = trx_fit_label(trx_txt(b->root, 20, 58, "", fx, t.ink, qw - 40), qw - 40);
+    b->l1 = trx_fit_label(trx_txt(b->root, 20, 58 + p, "", fx, t.muted, qw - 40), qw - 40);
+    b->keys = trx_fit_label(trx_txt(b->root, 20, 58 + 3 * p, "", fx, t.accent, qw - 40), qw - 40);
+}
+
+bool trx_qbox_up(const TrxQBox *b) { return b->root && !lv_obj_has_flag(b->root, LV_OBJ_FLAG_HIDDEN); }
+
+void trx_qbox_hide(TrxQBox *b)
+{
+    if (trx_qbox_up(b)) {
+        trx_page_hide(b->root);
+    }
+}
+
+void trx_qbox_show(TrxQBox *b, int cw, int ch, const char *title, const char *l0, const char *l1, const char *keys)
+{
+    if (!b->root) {
+        return;
+    }
+    const int qw = 560 < cw - 40 ? 560 : cw - 40, h = 58 + 4 * QB_P(trx_compact()) + 14;
+    if (!trx_qbox_up(b)) {
+        TrxPage page(b->root);
+        lv_obj_set_size(b->root, qw, h);
+        lv_obj_set_pos(b->root, (cw - qw) / 2, (ch - h) / 2);
+        trx_fit_text(b->title, title);
+        trx_fit_text(b->l0, l0);
+        trx_fit_text(b->l1, l1);
+        trx_fit_text(b->keys, keys);
+    } else {
+        trx_fit_text(b->l0, l0);
+        trx_fit_text(b->l1, l1);
+    }
+}

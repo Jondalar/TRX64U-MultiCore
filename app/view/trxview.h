@@ -301,4 +301,24 @@ bool trx_find_up(void);
 // bench: where the panel's rows end (x of the label column's right edge) and the first row's text width, to see that nothing overflows
 bool trx_find_probe(int *panel_x, int *panel_w, int *panel_bottom);
 
+// ---- the questions (T239.6 D19): one component for what the host asks and arms --------------------------------------------------------------------
+// A question is a line (the note slot or a page's head line: its text in a tone) and the key bar (the legend of its keys); the caller names the variant by what it
+// passes: "RETURN yes, any other key no" (F3 replace, F8 power), "Y yes, RETURN or any key no" (the .txp register question), "Y only, twice" (the two delete
+// questions of Cores and ROMs, tones warn then bad), the arm note (the first of DEL DEL / F F: the note says what the second key does, tone as the caller
+// gives it). The picture question is a box (trx_qbox_*). Labels are one-line labels as wide as their text (trx_fit_label / trx_fit_text).
+// A label of one line: its height is the font's line height, width at most maxw, kept in the label's user data (a short text then costs a small redraw).
+lv_obj_t *trx_fit_label(lv_obj_t *l, int maxw);
+void trx_fit_text(lv_obj_t *l, const char *s);                       // text of a label made by trx_fit_label: as wide as the text (+4), at most maxw; null label: nothing
+void trx_text_colour(lv_obj_t *l, uint32_t col);                     // only when it changes; null label: nothing
+// The question's line: text and tone colour.
+void trx_question_line(lv_obj_t *line, const char *text, uint32_t col);
+// The question's key bar. A compact canvas has a two-line bar: a line breaks between two keys (four blanks), never inside a phrase; `maxw` is the width a line may take.
+void trx_question_keys(lv_obj_t *bar, const char *keys, bool compact, int maxw);
+// The picture question (T164 Q7): a box in the middle of the content: the title, two lines, a blank, the keys. Built hidden; shown with the seconds left.
+struct TrxQBox { lv_obj_t *root, *title, *l0, *l1, *keys; };
+void trx_qbox_build(TrxQBox *b, int cw);                             // under trx_overlay(), hidden; as wide as 560 or cw - 40
+void trx_qbox_show(TrxQBox *b, int cw, int ch, const char *title, const char *l0, const char *l1, const char *keys);   // a second call only changes the two lines
+void trx_qbox_hide(TrxQBox *b);
+bool trx_qbox_up(const TrxQBox *b);
+
 #endif
