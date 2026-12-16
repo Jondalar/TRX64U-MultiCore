@@ -195,7 +195,7 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
            "| %s | aux designs (ddr2_test, hdmi_test) | |" % mark(plan.get("aux")),
            "| %s | host menu app | |" % mark(apps.get("host")),
            "| %s | core app (every core's .cor carries it) | |" % mark(apps.get("core")),
-           ] + (["| %s | SDK release of this run: %s | %s |" % (mark(os.environ.get("SDK_PIN_MOVED") == "yes"), os.environ["SDK_PIN"], os.environ.get("SDK_PIN_NOTE", ""))] if os.environ.get("SDK_PIN") else []) + [
+           ] + (["| %s | SDK release of this run: %s | %s |" % (mark(plan["sdk"]["moved"]), plan["sdk"]["release"], plan["sdk"]["note"])] if plan.get("sdk") else []) + [
            "| %s | application tests | every core lane runs when they change |" % mark(plan.get("tests"))]
     for c, k in lanes:
         why = "its own sources" if c in named else ""

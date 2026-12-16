@@ -388,18 +388,63 @@ class Resolve(unittest.TestCase):
                 SP.use("sdk-0.6.5", "0" * 64, pin_path=pin)        # the release holds another tarball than the dispatcher resolved: the run stops
         print("PASS T303 D10: a job takes the release and tarball SHA-256 the dispatcher resolved into its sdk.pin, and refuses a release that changed meanwhile")
 
-    def test_a_newer_release_is_a_changed_pin_for_the_plan(self):
-        """the key: a newer release makes the plan name the core and host apps as a changed sdk.pin does; an unchanged one names nothing"""
+    def plan(self, resolved, record):
+        """the plan of a push that changes nothing (base = head), the run resolved `resolved`, the base's package recorded `record` (None: no package found)"""
         import plan as PL
-        env = {k: v for k, v in os.environ.items() if k != "SDK_PIN_MOVED"}
+        env = {k: v for k, v in os.environ.items() if k != "SDK_PIN"}
+        with mock.patch.dict(os.environ, dict(env, SDK_PIN=resolved), clear=True):
+            return PL.make("HEAD", "HEAD", "", branch="integration", sdk_record=lambda commit: record)
+
+    def test_moved_once_after_a_new_release_then_quiet(self):
+        """moved = newer than what the base was built against, not newer than the committed file: the apps are built once, the package then carries the new record"""
+        first = self.plan("sdk-0.6.5", "sdk-0.6.4")
+        self.assertTrue(first["sdk"]["moved"] and first["apps"]["core"] and first["apps"]["host"])
+        self.assertFalse(first["docs_only"])
+        quiet = self.plan("sdk-0.6.5", "sdk-0.6.5")          # the next run: its base's package (built by the run above) carries sdk-0.6.5 while sdk.pin still says 0.6.4
+        self.assertFalse(quiet["sdk"]["moved"] or quiet["apps"]["core"] or quiet["apps"]["host"])
+        self.assertEqual(quiet["sdk"]["release"], "sdk-0.6.5")
+        print("PASS T303 D10: a new release moves once (core and host apps built, as a changed sdk.pin), the next run whose base carries the record is quiet")
+
+    def test_base_without_a_record_moves_once(self):
+        p = self.plan("sdk-0.6.4", "")
+        self.assertTrue(p["sdk"]["moved"] and p["apps"]["core"])
+        self.assertIn("moved once", p["sdk"]["note"])
+        print("PASS T303 D10: a base package without the SDK record moves once")
+
+    def test_without_any_base_package_the_committed_pin_decides(self):
+        committed = SP.read_pin()["sdk_release"]
+        self.assertFalse(self.plan(committed, None)["sdk"]["moved"])
+        self.assertTrue(self.plan(committed + "9", None)["sdk"]["moved"])
+        import plan as PL
+        env = {k: v for k, v in os.environ.items() if k != "SDK_PIN"}
         with mock.patch.dict(os.environ, env, clear=True):
-            quiet = PL.make("HEAD", "HEAD", "", branch="integration")
-        with mock.patch.dict(os.environ, dict(env, SDK_PIN_MOVED="yes"), clear=True):
-            moved = PL.make("HEAD", "HEAD", "", branch="integration")
-        self.assertFalse(quiet["apps"]["core"] or quiet["apps"]["host"])
-        self.assertTrue(moved["apps"]["core"] and moved["apps"]["host"])
-        self.assertFalse(moved["docs_only"])
-        print("PASS T303 D10: a newer release enters the plan like a changed sdk.pin (core and host apps built); an unchanged one does not")
+            self.assertIsNone(PL.make("HEAD", "HEAD", "", branch="integration")["sdk"])         # a local plan resolves no release
+        print("PASS T303 D10: no package of the base found: moved = differs from the committed sdk.pin")
+
+    def test_sdk_record_of_a_base(self):
+        import base_cor
+        zips = {}
+
+        def zipped(text):
+            b = io.BytesIO()
+            with __import__("zipfile").ZipFile(b, "w") as z:
+                z.writestr("sdk_release", text)
+            return b.getvalue()
+
+        def getter(runs, arts):
+            def get(path):
+                if "/runs?" in path or path.startswith("actions/workflows"):
+                    return {"workflow_runs": [{"id": i, "created_at": "2026-12-%02d" % i} for i in runs]}
+                return {"artifacts": [dict(a, archive_download_url="u%s" % a["name"]) for a in arts[int(path.split("/")[2])]]}
+            return get
+        dl = lambda url: zipped("sdk-0.6.5\n")      # noqa: E731
+        rec = {"name": "sdk-record"}
+        self.assertEqual(base_cor.sdk_record("c" * 40, get=getter([1], {1: [{"name": "package"}, rec]}), dl=dl), "sdk-0.6.5")
+        self.assertEqual(base_cor.sdk_record("c" * 40, get=getter([1], {1: [{"name": "package"}]}), dl=dl), "")          # a package from before the record
+        self.assertIsNone(base_cor.sdk_record("c" * 40, get=getter([1], {1: []}), dl=dl))                                   # no package
+        self.assertIsNone(base_cor.sdk_record("c" * 40, get=getter([1], {1: [dict(rec, expired=True)]}), dl=dl))
+        self.assertIsNone(base_cor.sdk_record("none", get=getter([], {})))
+        print("PASS T303 D10: the record of a base is read from the artifact sdk-record of its newest run; a package without it is \"\", no package is None")
 
     def test_dispatch_wiring(self):
         import yaml
@@ -410,6 +455,9 @@ class Resolve(unittest.TestCase):
         use = [s for s in jobs["sdk-pin"]["steps"] if "--use" in s.get("run", "")]
         self.assertTrue(use and "needs.dispatch.outputs.sdk_pin" in use[0]["env"]["SDK_PIN"])
         self.assertNotIn("pull-requests", json.dumps(jobs["sdk-pin-push"]))
+        self.assertIn("sdk_pin", jobs["package"]["env"]["SDK_PIN"])          # the package records the release its core apps were built against
+        self.assertTrue([st for st in jobs["package"]["steps"] if "sdk-record" in json.dumps(st.get("with", {}))])
+        self.assertIn('"sdk_release": os.environ.get("SDK_PIN"', open(os.path.join(ROOT, "ci", "package.sh")).read())
 
 
 if __name__ == "__main__":
