@@ -3,7 +3,7 @@
 # (tools/zx_progs.py, tools/zx_snap.py), no ROM. A mode ends with one PASS or FAIL line.
 #   sh cores/zx/sim/run.sh [mode ...]        default: all modes (about 25 minutes on a Mac); ZX_REBUILD=1 rebuilds the binaries
 #   modes: z80s z80 (the long one, 430 frames) page48 page128 model clk48 clk128 cont48 cont128 video48 shadow128 audio128 keys48 tape48
-#          snap48_sna snap48_z80 snapint snap128_sna snap128_z80 pause pixw pixw128 pixwhost
+#          snap48_sna snap48_z80 snapint snap128_sna snap128_z80 pause pixw pixw128 pixwhost hz hz128
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -36,7 +36,7 @@ sim() { # sim <binary dir> <log name> <tb mode> <args...>: runs, prints the verd
   bd=$1; ln=$2; tm=$3; shift 3
   "$bd/Vtb_zx" +MODE="$tm" "$@" $ZX_PLUSARGS > "$here/build/$ln.log" 2>&1 || true
 }
-verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  snap128|video48|shadow128|audio128|clk|scaler|tape48|pixw|sw)" "$here/build/$1.log" || true; }
+verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  snap128|  hz |video48|shadow128|audio128|clk|scaler|tape48|pixw|sw)" "$here/build/$1.log" || true; }
 snapargs() { # snapargs <snapshot file> <prefix>
   mkdir -p "$snaps"
   [ -f "$snaps/snap48.sna" ] || python3 "$root/tools/zx_snap.py" make "$snaps"
@@ -45,7 +45,7 @@ snapargs() { # snapargs <snapshot file> <prefix>
   for b in $(sed -n 's/^BANKS=//p' "$snaps/$2.meta" | tr ',' ' '); do eval "B$nb=$b"; nb=$((nb + 1)); done
   echo "+RAM=$snaps/$2.ram.hex +REGS=$snaps/$2.regs.hex +NB=$nb +B0=$B0 +B1=${B1:-0} +B2=${B2:-0}"
 }
-modes=${*:-"z80s page48 page128 model clk48 clk128 cont48 cont128 video48 scaler scaler128 shadow128 audio128 keys48 tape48 snap48_sna snap48_z80 snapint snap128_sna snap128_z80 pause pixw pixw128 pixwhost sw48 sw128 swapp48 coldapp48"}
+modes=${*:-"z80s page48 page128 model clk48 clk128 cont48 cont128 video48 scaler scaler128 shadow128 audio128 keys48 tape48 snap48_sna snap48_z80 snapint snap128_sna snap128_z80 pause pixw pixw128 pixwhost sw48 sw128 swapp48 coldapp48 hz hz128"}
 mkdir -p "$here/build"
 rc=0
 for m in $modes; do
@@ -71,6 +71,7 @@ for m in $modes; do
     sw128)     args="+ROM=$here/prog/video48.hex +ROM2=$here/prog/shadow128.hex" ;;
     swapp48)   args="+ROM=$here/prog/shadow128.hex +ROM2=$here/prog/video48.hex" ;;
     coldapp48) args="+ROM2=$here/prog/video48.hex" ;;
+    hz|hz128)  args="+ROM=$here/prog/hz48.hex" ;;      # T316: the System Mode PAL / NTSC / PAL at a reset (48K, 128K)
     shadow128) args="+ROM=$here/prog/shadow128.hex" ;;
     audio128)  args="+ROM=$here/prog/audio128.hex $(sed 's/^/+/' "$here/prog/audio128.meta" | tr '\n' ' ')" ;;
     keys48)    python3 "$root/tools/zxcpc_keys.py" zx-vectors > "$here/build/keys.vec"; args="+ROM=$here/prog/keys48.hex +VEC=$here/build/keys.vec" ;;

@@ -291,7 +291,7 @@ enough. If the **Model** setting names the model whose file is missing, the othe
 11.11.2 Media: `.sna` and `.z80` (`Run snapshot`: the machine starts where the snapshot was taken). `.tap` and `.tzx` (`Insert tape`, `Insert tape and play`, or the task **Tape: Play**; real speed). Tapes with pulses shorter than 16 T-states are refused. There is no
 tape SAVE. The tasks also include `Tape: Stop`, `Tape: Rewind`, `Tape: Previous block`, `Tape: Next block`, `Tape: Eject`, `Reset`, `Reload ROMs, reset`.
 
-11.11.3 Settings (F5): `Model` (`48K`, `128K`; default `48K`, at next reset), `Joystick port 1` (`None`, `Kempston`, `Sinclair 1 (keys 6-0)`, `Sinclair 2 (keys 1-5)`, `Cursor (5 6 7 8 0)`; default `None`), `Joystick port 2` (same values; default `Kempston`), `Tape sound` (`Off`, `On`; default `Off`).
+11.11.3 Settings (F5): `Model` (`48K`, `128K`; default `48K`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's `System`, 8.4.1, where it is `PAL 50 Hz` or `NTSC 60 Hz`, else `PAL`; at next reset; `NTSC` is the 60 Hz Spectrum: 264 lines a frame, the interrupt 40 lines before the screen, the picture has 24 border lines above and below it and black bands at the top and the bottom), `Joystick port 1` (`None`, `Kempston`, `Sinclair 1 (keys 6-0)`, `Sinclair 2 (keys 1-5)`, `Cursor (5 6 7 8 0)`; default `None`), `Joystick port 2` (same values; default `Kempston`), `Tape sound` (`Off`, `On`; default `Off`).
 
 ## 11.12 ZX Spectrum Next
 

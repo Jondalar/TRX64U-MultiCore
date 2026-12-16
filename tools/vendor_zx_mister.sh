@@ -1,6 +1,6 @@
 #!/bin/sh
 # T91 D2: copy the parts of MiSTer-devel/ZX-Spectrum_MiSTer (https://github.com/MiSTer-devel/ZX-Spectrum_MiSTer) that the ZX
-# Spectrum core uses into cores/zx/rtl, unchanged but for tools/zx_ula.patch (T119 5.15: applied to ula.sv after the copy), from the commit the spec was written against (docs/specs/T91 header,
+# Spectrum core uses into cores/zx/rtl, unchanged but for tools/zx_ula.patch (T119 5.15, T316: applied to ula.sv after the copy), from the commit the spec was written against (docs/specs/T91 header,
 # 33774ad of 2026-10-12): the ULA (rtl/ula.sv, GPL v3), the AY (rtl/ym2149.sv, BSD wording) and the Z80 (rtl/T80, BSD wording;
 # only the six files T80pa needs). Out: everything else of the repository, above all rtl/keyboard.sv (non-commercial clause),
 # tape.sv, tzxplayer, snap_loader, turbosound, the disk, SDRAM and sound extras, sys/ and every ROM.

@@ -4,9 +4,9 @@ Rights holders who see a problem with any part listed here: please contact us, a
 
 What is here. These files are MiSTer-devel/ZX-Spectrum_MiSTer (https://github.com/MiSTer-devel/ZX-Spectrum_MiSTer), commit 33774ad
 (2026-10-12), copied by tools/vendor_zx_mister.sh, unchanged except ula.sv, which gets tools/zx_ula.patch (the HBlank / HSync
-statements of the 48K and the 128K in one pair, T119 5.15; the file says so at the place; SHA256SUMS lists the files as built). The terms are the ones written in each file's header:
+statements of the 48K and the 128K in one pair, T119 5.15; the 60 Hz frame of 264 lines on the input m60, T316; the file says so at the places; SHA256SUMS lists the files as built). The terms are the ones written in each file's header:
 
-  ula.sv            GPL v3 or later (Sorgelig, 2016)                       built with that one change (Timex, ULA+, Pentagon and the snow effect are
+  ula.sv            GPL v3 or later (Sorgelig, 2016)                       built with those changes (Timex, ULA+, Pentagon and the snow effect are
                                                                             tied off by the instance in cores/zx/trx/zx_core.v)
   ym2149.sv         BSD wording (MikeJ 2005, Sorgelig 2016-2019), no extra clause     built as it is
   T80/*.vhd         BSD wording (Daniel Wallner 2001-2002, MikeJ, Sorgelig 2018), no extra clause   source of cores/zx/gen/t80pa.v (below)

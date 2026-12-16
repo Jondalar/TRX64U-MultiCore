@@ -59,6 +59,14 @@ values = ["48K", "128K"]
 when = "reset"
 apply = "zx.set_model"
 
+# T316 D5: the ULA's frame (SYSMODE, taken in reset: 312 / 311 lines at PAL, 264 at NTSC) and the picture's 50 / 60 Hz family
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC"]
+default = 0
+when = "reset"
+apply = "zx.set_sysmode"
+
 [[core_setting]]
 key = "Joystick port 1"
 group = "input"
