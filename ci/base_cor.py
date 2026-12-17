@@ -48,14 +48,14 @@ def download(url, token):
         return r.read()
 
 
-GREEN = "green-tree-"      # T300 D6: the artifact the matrix job green leaves on a run whose lint, key tests and apptests were green, by its tree
+GREEN = "green-tree2-"     # T300 D6, T325: the artifact the matrix job green leaves on a run that tested its tree green (lint, key tests, apptests, lanes, emulator tests), by its tree; the name of before T325 (green-tree-) was left after lint, key tests and apptests only, so it is not read
 
 
 GREEN_EVENTS = ("push", "workflow_dispatch")     # T300 D6: the runs of this repository that run the matrix (pipeline.yml; a pull request only from a fork)
 
 
 def green_runs(get, tree, repo):
-    """T300 D6: (run, artifact) of the runs that left the artifact green-tree-<tree>, newest first (get: GitHub's API below /repos/<repo>/). The repository's
+    """T300 D6: (run, artifact) of the runs that left the artifact green-tree2-<tree>, newest first (get: GitHub's API below /repos/<repo>/). The repository's
     artifacts by name, any branch (not the actions cache, which a run restores only from its own branch or main). A marker counts only when GitHub's own record
     of its run has this tree (head_commit.tree_id: a run cannot stand for a tree it did not check out), the run ran in <repo> (head_repository.full_name), ran the
     workflow file pipeline.yml and was a push or a dispatch (GREEN_EVENTS, as ci/plan.sh pick_base): a fork's pull-request run runs the fork's workflow files,

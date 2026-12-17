@@ -59,26 +59,37 @@ Nothing deliberately left out.
 
 ## §5 Decisions taken while building
 
-- **`ci/dispatch.py`:** `green_run` (line 86) takes the newest marker of the tree, no reading of its lines; `merge_parents` (102) is the clean-merge test
+- **`ci/dispatch.py`:** `green_run` takes the newest marker of the tree, no reading of its lines; `merge_parents` is the clean-merge test
   (`git rev-list --parents`: exactly two parents; the second parent is merged into the first in a temporary worktree outside the checkout (removed and pruned in a `finally`); the merge must exit 0 and `git write-tree` must give HEAD's tree; then the trees of both parents);
-  `tested_runs` (126) is the one decision: own tree first, else both parents' trees, else nothing and a reason (stderr line "dispatch: T325: ...").
-  `main` turns it into `tested`: `lint_groups` `[]` (312), `run_tests` false (319), `tested_by` the run ids separated by a space (321), `apptests` false (323).
-  `overview` (153, 203) leaves every test cell white and lists the runs, one line each, with their parent role. Gone: `keeps_apptests`, `integration_tier`,
+  `tested_runs` is the one decision: own tree first, else both parents' trees, else nothing and a reason (stderr line "dispatch: T325: ...").
+  `main` turns it into `tested`: `lint_groups` `[]`, `run_tests` false, `tested_by` the run ids separated by a space, `apptests` false (the output block of `main`).
+  `overview` leaves every test cell white and lists the runs, one line each, with their parent role. Gone: `keeps_apptests`, `integration_tier`,
   `INTEGRATION_TIERS`, `marker_of` (nobody reads the marker's lines any more), the `dl` and `keep` parameters, `fundamental_specs` import.
-- **Checkout depth:** the dispatch job already checks out with `fetch-depth: 0` (matrix.yml:78); depth 2 would not do, because the merge needs the merge
+- **Checkout depth:** the dispatch job already checks out with `fetch-depth: 0` (job `dispatch`, step checkout in `matrix.yml`); depth 2 would not do, because the merge needs the merge
   base, which a shallow clone lacks. Left at 0, comment added. A failing `git worktree add` or merge means the run tests as before, with the reason on stderr.
 - **Dead path removed with D4:** `apptests.yml` input `tested_by` and its cache-first fetch, `ci/apptests_cache.py fetch --run` and `find(first=)`. An
-  integration run that took the result of two parents (S2) has no marker of a tree that tested, so `apptests_cache.py find` does not follow it to a cache; it
-  goes on to the next older integration run's cache. Open, no scenario of this spec: the cache only matters to a run that runs the apptests.
-- **`matrix.yml` job `green` (328-352):** `needs` is every job that builds or tests (lint, keys, apptests, sims, sdk, host, host-bits, bits, core, emu, host-emu,
+  integration run that took the result of two parents (S2) ran no apptests job, so it kept no cache, and the only marker of its own tree is the one it leaves
+  itself, which `apptests_cache.py find` skips (the same run); no run before it tested that merged tree. So `find` does not stand for the cache of its parents'
+  runs; it goes on to the next older integration run's cache. Written down, not built (Alex's coordinator, review): the cache only matters to a run that runs the
+  apptests, and a run of an identical tree (S1) is followed as before.
+- **`matrix.yml` job `green`:** `needs` is every job that builds or tests (lint, keys, apptests, sims, sdk, host, host-bits, bits, core, emu, host-emu,
   ovtest-emu, cor, collect, package, update). It runs when none failed or was cancelled, the package is green where one is made, and either the run tested
   itself (lint, keys green; apptests green or not wanted: as before) or took a result (`tested_by` set; lint, keys, apptests all skipped). It is also the
   rule for the first case now: a marker means the lanes' test steps and the emulator tests were green, because a run that takes the marker no longer repeats them.
-  The step writes the old lines and, when `tested_by` is set, `inherited <run ids>` (349). `ci/base_cor.py green_runs` and `ci/apptests_cache.py` read the
+  The step writes the old lines and, when `tested_by` is set, `inherited <run ids>` (step `The marker`). `ci/base_cor.py green_runs` and `ci/apptests_cache.py` read the
   artifact's name and run only, so the new line breaks no reader.
 - **Tests (`ci/test_dispatch_green.py`):** S1 `GreenTree.test_found`, `test_found_on_a_branch_plan_too`, `test_not_found`, `test_fork`,
   `test_version_only_and_docs_keep_working`, `MarkerOfTheGreenJob.test_every_test_job_follows_run_tests`; S2 `MergeOfTested.test_s2_clean_merge_of_two_tested_trees`;
   S3 `test_s3_one_parent_untested`, `test_s3_hand_resolved` (an extra line by hand, and a conflict resolved by hand), `test_not_a_merge`;
   S4 `MarkerOfTheGreenJob.test_inherited_line` (runs the step's script), `test_job_waits_for_what_it_vouches_for`. The D1 cache test of T300 stays.
   The tests of the §5.7/§5.8 behaviour are gone with it. The step of the job `green` and the `if` of the test jobs are checked as text of the YAML, not run on GitHub.
+- **Marker name (review A):** the artifact is now `green-tree2-<tree>` (`GREEN` in `ci/base_cor.py`, the upload in `matrix.yml` job `green`; the file inside stays
+  `green-tree.txt`). Markers of the name `green-tree-` were left after lint, key tests and apptests only, possibly on a run whose lanes or emulator tests then
+  went red; with this change a marker also means those were green, so the old ones must not count. Consequence: the first runs after this lands find no marker and
+  test in full once; their markers are the first of the new name.
+- **D6 (coordinator, review): a clean merge is checked across branches.** A clean merge of two tested trees skips the whole lint, so a rule that only the merge
+  breaks (two branches that took the same T number, a children row twice) would pass. When the result of a clean merge would be taken, the dispatcher first runs
+  `tools/check_todo.py` and `ci/orchestrate.py check` on the checkout (`merge_checks`); if either fails, the result is not taken, everything is tested as before,
+  and the reason is on stderr and in the summary ("T325 D6: ..."). Not for the result of an identical tree (S1: the same content that was checked). Tests:
+  `MergeOfTested.test_d6_whole_tree_checks_refuse_the_merge`, `test_d6_merge_checks_run_the_two_checks`.
 - **S5** is open: it needs the integration run of the next merge of a branch that went green.

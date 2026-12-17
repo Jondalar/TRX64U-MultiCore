@@ -14,7 +14,7 @@ run-name: "matrix @${{ github.event.pull_request.head.sha || github.sha }}"
 # no lane. Input tests (T239.1 D51): false on a push to main or a v* tag, where no test runs - the lanes build, pack and deliver; their test steps (1 lint, 2, 4, 7 of
 # the SDK, 8-10), the jobs keys, apptests and sims and the emulator jobs (12) are left out. The same holds, per run, where the dispatcher's output
 # run_tests is false (T293: a push of version files only; lint stays). T300 D6, T325: a test result belongs to the tree - the job green leaves the artifact
-# green-tree-<tree> when the run's lint, key tests, apptests, lanes and emulator tests were green, or when it took such a result itself and its lanes and package are
+# green-tree2-<tree> when the run's lint, key tests, apptests, lanes and emulator tests were green, or when it took such a result itself and its lanes and package are
 # green (the line `inherited <run ids>`); a later run of the same tree, or the merge of two such trees that git merges without a conflict (ci/dispatch.py merge_parents),
 # finds it in the dispatcher (output tested_by) and runs nothing that tests: run_tests is false, no lint leg, no key tests, no apptests; the lanes build and the package is made.
 permissions:
@@ -121,7 +121,7 @@ jobs:
       - name: Dispatcher (the lanes and steps of this push)
         id: dispatch
         env:
-          GH_TOKEN: ${{ github.token }}     # T239.5 D24: ci/base_cor.py reads the base's run and its package; T300 D6: the artifact green-tree-<tree>
+          GH_TOKEN: ${{ github.token }}     # T239.5 D24: ci/base_cor.py reads the base's run and its package; T300 D6: the artifact green-tree2-<tree>
           CI_TESTS: ${{ inputs.tests }}     # D23: the overview marks the test cells of a run without tests
           SIMS_INPUT: ${{ contains(github.event.inputs.extra, 'sims') }}
           UPDATE_FORCE: ${{ contains(github.event.inputs.extra, 'update') }}
@@ -319,7 +319,7 @@ jobs:
     uses: ./.github/workflows/apptests.yml
 
   # T300 D6, T325: a test result belongs to the tree. Lint (every leg), the key tests, the apptests (skipped only where the plan wants none), the lanes with their test
-  # steps, the emulator jobs and any sims green on this run's tree: the artifact green-tree-<tree>; a later run of the same tree, or the clean merge of two such trees,
+  # steps, the emulator jobs and any sims green on this run's tree: the artifact green-tree2-<tree>; a later run of the same tree, or the clean merge of two such trees,
   # finds it (ci/dispatch.py tested_runs; only a marker of a push or a dispatch of this repository counts) and tests nothing. The marker records what this run did
   # (plan's fundamental, apptests job, benches, tier: lines nobody reads but a person). A run that took such a result (tested_by) tests nothing itself: it leaves the
   # marker too, once every job it started is green (none failed or cancelled, the package green where one is made), with the line `inherited <run ids>`, so the next
@@ -351,7 +351,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         continue-on-error: true
         with:
-          name: green-tree-${{ needs.dispatch.outputs.tree }}
+          name: green-tree2-${{ needs.dispatch.outputs.tree }}
           path: ${{ runner.temp }}/green-tree.txt
           retention-days: 90
           if-no-files-found: error

@@ -27,7 +27,7 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
       T300 D6, T325: tree (git rev-parse HEAD^{tree}), tested_by (run ids, space separated, or empty) and fundamental (the plan's). A run that would test asks GitHub
-      for the artifact green-tree-<tree> (env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_RUN_ID; the matrix job green leaves it when the run's lint, key tests,
+      for the artifact green-tree2-<tree> (env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_RUN_ID; the matrix job green leaves it when the run's lint, key tests,
       apptests, lanes and emulator tests were green on that tree, or when it took such a result itself). Found on a push or a dispatch of this repository, or - T325 D3 -
       when HEAD is a merge of two parents whose trees each have one and merging the two parents in a temporary worktree gives HEAD's own tree (a clean merge, nothing
       resolved by hand): the run tests nothing - lint_groups [], run_tests false, apptests false, tested_by the run id(s), the summary names them. The lanes still build,
@@ -86,8 +86,8 @@ def gh_get():
 
 
 def green_run(get, tree, repo):
-    """T300 D6: (run, "") - the newest run of <repo> (GITHUB_REPOSITORY) that left the artifact green-tree-<tree> with this tree checked out (ci/base_cor.py
-    green_runs: any branch; only a push or a dispatch of this repository's pipeline.yml counts, so a fork's pull request runs everything) - or (None, why).
+    """T300 D6: (run, "") - the newest run of <repo> (GITHUB_REPOSITORY) that left the artifact green-tree2-<tree> with this tree checked out (ci/base_cor.py
+    green_runs: any branch; only a push or a dispatch of this repository's pipeline.yml counts: the markers of a fork's pull-request run are ignored) - or (None, why).
     Never raises: an API error or an answer of the wrong shape is (None, the error)."""
     if not tree:
         return None, "the tree of HEAD is unknown"
@@ -137,31 +137,48 @@ def merge_parents(root=None):
     return t1, t2, ""
 
 
+def merge_checks(root=None):
+    """T325 D6: "" when the two quick whole-tree checks that a clean merge of tested trees would skip with the lint pass on this checkout - tools/check_todo.py (TODO
+    rows, spec numbers) and ci/orchestrate.py check (the children table against the workflows) - else what failed. A rule across branches (two branches that took the
+    same T number, a children row twice) is broken by no single tree and only by their merge."""
+    root = root or ROOT
+    for argv in (["tools/check_todo.py"], ["ci/orchestrate.py", "check"]):
+        cmd = [sys.executable] + (["-I"] if argv[0].startswith("tools/") else []) + argv
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        if r.returncode != 0:
+            said = (r.stdout + r.stderr).strip().splitlines()
+            return "%s failed on the merge: %s" % (" ".join(argv), said[0] if said else "rc %d" % r.returncode)
+    return ""
+
+
 def tested_runs(get, tree, repo):
-    """T325 D1: ([(what, run)], "") - the runs whose result this tree takes: the run that tested the tree itself, else (a clean merge, merge_parents) the runs that
-    tested both parents' trees - or ([], why)"""
+    """T325 D1: ([(what, run)], why, refused) - the runs whose result this tree takes: the run that tested the tree itself, else (a clean merge, merge_parents) the runs
+    that tested both parents' trees, but only when merge_checks passes (D6; else refused is the reason and nothing is taken) - or ([], why, "")"""
     run, why = green_run(get, tree, repo)
     if run:
-        return [("this tree", run)], ""
+        return [("this tree", run)], "", ""
     t1, t2, mwhy = merge_parents()
     if t1 is None:
-        return [], "%s; %s" % (why, mwhy)
+        return [], "%s; %s" % (why, mwhy), ""
     found = []
     for what, t in (("first parent", t1), ("second parent", t2)):
         r, w = green_run(get, t, repo)
         if not r:
-            return [], "%s; a clean merge, but the %s tree: %s" % (why, what, w)
+            return [], "%s; a clean merge, but the %s tree: %s" % (why, what, w), ""
         found.append((what, r))
-    return found, ""
+    bad = merge_checks()
+    if bad:
+        return [], "a clean merge of two tested trees, but %s" % bad, bad
+    return found, "", ""
 
 
 ON, OFF = "\U0001F7E2", "\u26AA"      # T239.5 D23: green = changed / runs, white = unchanged / not in this run
 
 
-def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False, vonly=False, green=()):
+def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests, promote=False, vonly=False, green=(), refused=""):
     """T239.5 D23: tables 1 (what changed) and 2 (where this run goes) of the run's summary; the summary job adds table 3 (the result).
     green (T300 D6, T325): [(what, run)] - the run(s) whose result this run takes (tested_runs): no lint, no test job of any kind, every test cell is white, a line names
-    the run(s)."""
+    the run(s). refused (T325 D6): why a clean merge of two tested trees was not taken (merge_checks), or empty."""
     mark = lambda b: ON if b else OFF
     lint_on = tests and not green        # T293: lint stays on a version-only push; the tests do not. T300 D6: no lint on a tree tested green
     tests = tests and not vonly and not green
@@ -221,6 +238,8 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
             out.append("- %s (tree %s): run [%d](%s) (%s of %s, commit %s)" % (
                 what, (g.get("head_commit") or {}).get("tree_id", "")[:12], g["id"], g.get("html_url", ""), g.get("event", "?"), g.get("head_branch", "?"),
                 (g.get("head_sha") or "")[:8]))
+    if refused:
+        out += ["", "T325 D6: this is a clean merge of two tested trees, but its result is not taken, everything is tested: %s." % refused]
     src = (plan.get("base") or {}).get("source") or ""
     if vonly and promote:
         pass
@@ -312,13 +331,13 @@ def main(argv, get=None, sdk_lookup=SR.release_exists):
     # T300 D6, T325: a test result belongs to the tree. A run that would lint and test asks for a green run of the same tree, or (a clean merge) of both parents' trees;
     # found, it runs nothing that tests (a push to main or a v* tag tests nothing anyway, T239.1 D51; a version-only push no test, T293)
     tests_on = os.environ.get("CI_TESTS", "true") != "false"
-    tree, green = tree_of(), []
+    tree, green, refused = tree_of(), [], ""
     if not docs and not vonly and tests_on:
         if get is None:
             get = gh_get()
         why = "no token or repository"
         if get:
-            green, why = tested_runs(get, tree, os.environ.get("GITHUB_REPOSITORY", ""))
+            green, why, refused = tested_runs(get, tree, os.environ.get("GITHUB_REPOSITORY", ""))
         print("dispatch: T325: " + ("the tree %s takes the result of run(s) %s (%s): nothing that tests runs" % (
             tree[:12], " ".join(str(g["id"]) for _, g in green), ", ".join(w for w, _ in green)) if green else "%s: lint, the tests and the apptests run" % why), file=sys.stderr)
     tested = bool(green)
@@ -340,7 +359,7 @@ def main(argv, get=None, sdk_lookup=SR.release_exists):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as fh:
-            fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests_on, promote, vonly, green) + "\n")
+            fh.write(overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, docs, tests_on, promote, vonly, green, refused) + "\n")
     return 0
 
 

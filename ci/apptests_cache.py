@@ -5,12 +5,12 @@ run's own branch or from main, and main runs no tests (T239.1 D51): without this
   ci/apptests_cache.py pack <ci-cache dir> <out.tgz>
       Packs the folders of the test cache that exist in <ci-cache dir> (DIRS: the suite markers, the unit entries, the key texts) into <out.tgz>,
       with their times (tests/ctlcache.sh drops entries by age). The apptests job of every green pipeline run of this repository (a push or a dispatch on any
-      branch, not a fork's pull request) uploads it as the artifact `apptests-cache`: the run that leaves green-tree-<tree> (T300 D6) has left its cache too
+      branch, not a fork's pull request) uploads it as the artifact `apptests-cache`: the run that leaves green-tree2-<tree> (T300 D6) has left its cache too
       when its apptests job ran (a run whose plan wants no apptests leaves the marker and no cache).
       The archive is written beside <out.tgz> and renamed when whole; a pack that fails leaves no <out.tgz> and exits 1 (the job then uploads nothing).
   ci/apptests_cache.py fetch <ci-cache dir>
       Takes that artifact from the newest green push run of the pipeline on integration that has one, itself or - when that run took its tree's result from
-      the run that left green-tree-<tree> (T300 D6: it ran no apptests job, so it kept no cache) - from that run of this repository (the same tree: the same
+      the run that left green-tree2-<tree> (T300 D6: it ran no apptests job, so it kept no cache) - from that run of this repository (the same tree: the same
       units). Runs older than the artifact's life (KEEP_DAYS) are not read. (T325: an integration run that took its result from the runs of its two parents' trees
       - a clean merge - has no marker of a tree that tested; its cache is not found through it, the search goes on to the next older integration run.)
       It unpacks the artifact into a temp directory beside <ci-cache dir>;
@@ -75,7 +75,7 @@ def cache_of(get, rid):
 
 def find(get, repo):
     """(artifact, run whose artifact it is, the integration run it stands for, number of runs read) - the cache of the newest green integration run that has one.
-    T300 D6: an integration run whose tree a run before it had tested green (green-tree-<tree>) ran no apptests job and kept no cache; it stands for the cache of
+    T300 D6: an integration run whose tree a run before it had tested green (green-tree2-<tree>) ran no apptests job and kept no cache; it stands for the cache of
     the run of this repository that left the marker (the same tree: the same units). Runs older than the artifact's life (KEEP_DAYS) are not read."""
     since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     # event=push: a fork's pull request can name its branch integration too, its runs are never taken

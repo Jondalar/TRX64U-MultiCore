@@ -95,7 +95,7 @@ jobs:
           case "$t" in fast|integration|nightly) ;; *) t=unknown ;; esac
           echo "tier=$t" >> "$GITHUB_OUTPUT"
           echo "apptests tier: $t"
-      # every green run of this repository, not only integration's: a run that leaves green-tree-<tree> (matrix job green, D6) and ran this job leaves its cache
+      # every green run of this repository, not only integration's: a run that leaves green-tree2-<tree> (matrix job green, D6) and ran this job leaves its cache
       # too, so an integration run that takes that result points the branches at it (ci/apptests_cache.py fetch); a run whose plan wants no apptests leaves the
       # marker and no cache. A fork's pull request uploads none (its cache is never taken).
       - name: Pack the test cache for the branches (T300 D1)

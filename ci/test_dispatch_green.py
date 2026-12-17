@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """T300 S6 (D6), T325: a tree tested green is not tested again - the dispatcher's decision against a fake of GitHub's artifacts API (no network), and the job
 green's marker. Happy path:
-S1 a push of this repository's pipeline.yml with the same tree left green-tree-<tree> (beside markers whose run has another tree, was a pull request, ran another
+S1 a push of this repository's pipeline.yml with the same tree left green-tree2-<tree> (beside markers whose run has another tree, was a pull request, ran another
 workflow or is this run, none of which is taken) = run_tests false, no lint leg, no key tests, no apptests, tested_by names the run and the summary links it;
 no such artifact, or one left only by a fork's pull-request run = everything as before.
 S2 a merge commit whose two parents' trees each have a marker and whose tree is what `git merge` of the parents gives (a two-branch git fixture) = the same,
 tested_by names both runs.
-S3 the same merge with one parent untested, or hand-resolved (its tree differs from the merge result), tests as before.
+S3 the same merge with one parent untested, or hand-resolved (its tree differs from the merge result), tests as before. D6: a clean merge of two
+tested trees whose merged TODO/children table fails tools/check_todo.py or ci/orchestrate.py check tests as before.
 S4 the job green's marker (the script of matrix.yml, run here) of a run that took such a result names the runs in the line `inherited <ids>`; a run that tested
 itself writes no such line; the job waits for the lanes and the package.
 D1 with D6: an integration run that took its tree's result from a branch run kept no apptests-cache; the fetch takes the branch run's (ci/apptests_cache.py).
@@ -79,7 +80,7 @@ def art(run_id, tree, created, expired=False, name=None):
 
 
 def marker_zip(**fields):
-    """the artifact green-tree-<tree> as GitHub serves it: a zip holding green-tree.txt (matrix.yml job green)"""
+    """the artifact green-tree2-<tree> as GitHub serves it: a zip holding green-tree.txt (matrix.yml job green)"""
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w") as zf:
         zf.writestr("green-tree.txt", "".join("%s %s\n" % kv for kv in fields.items()))
@@ -296,6 +297,32 @@ class MergeOfTested(unittest.TestCase):
             self.assertNotIn("actions/artifacts?name=%s%s&per_page=100" % (D.GREEN, t1), fake.reads)    # the parents' markers are not even asked for
             self.assertIn(said, err, what)
         print("PASS T325 S3 merge with a line added by hand and merge with a conflict resolved by hand: everything tests as before, no marker of a parent read")
+
+    def test_d6_whole_tree_checks_refuse_the_merge(self):
+        # D6: the merge is clean and both parents are tested, but the merged TODO breaks a rule across branches (check_todo) or the children table is off:
+        # the result is not taken and the run tests everything, with the reason on stderr and in the summary
+        t1, t2 = self.parents(self.clean)
+        for bad in ("tools/check_todo.py failed on the merge: TODO.md: T400 twice", "ci/orchestrate.py check failed on the merge: ci/children.txt: child x twice"):
+            fake = Fake([art(11, t1, "2026-12-17T10:00:00Z"), art(12, t2, "2026-12-17T11:00:00Z")], {11: t1, 12: t2})
+            with mock.patch.object(D, "merge_checks", return_value=bad):
+                rc, kv, sm, err = self.run_at(self.clean, fake)
+            self.assertEqual(rc, 0)
+            asserts_tests_as_before(self, kv)
+            self.assertIn(bad, err)
+            self.assertIn("T325 D6: this is a clean merge of two tested trees, but its result is not taken, everything is tested: " + bad, sm)
+        print("PASS T325 D6 clean merge of two tested trees whose whole-tree check fails (check_todo, orchestrate check): the result is not taken, all tests run, reason on stderr and in the summary")
+
+    def test_d6_merge_checks_run_the_two_checks(self):
+        self.assertEqual(D.merge_checks(), "")         # this checkout passes both
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd[-2:] if cmd[-1] == "check" else cmd[-1:])
+            return subprocess.CompletedProcess(cmd, 1 if "check_todo.py" in cmd[-1] else 0, "", "TODO.md: T400 twice\n")
+        with mock.patch.object(D.subprocess, "run", fake_run):
+            self.assertEqual(D.merge_checks(), "tools/check_todo.py failed on the merge: TODO.md: T400 twice")
+        self.assertEqual(calls, [["tools/check_todo.py"]])
+        print("PASS T325 D6 merge_checks: passes on this checkout; a failing check_todo is named and stops before the second check")
 
     def test_not_a_merge(self):
         git(self.r, "checkout", "-q", "--detach", "one")
