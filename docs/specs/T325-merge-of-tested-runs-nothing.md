@@ -88,8 +88,9 @@ Nothing deliberately left out.
   went red; with this change a marker also means those were green, so the old ones must not count. Consequence: the first runs after this lands find no marker and
   test in full once; their markers are the first of the new name.
 - **D6 (coordinator, review): a clean merge is checked across branches.** A clean merge of two tested trees skips the whole lint, so a rule that only the merge
-  breaks (two branches that took the same T number, a children row twice) would pass. When the result of a clean merge would be taken, the dispatcher first runs
-  `tools/check_todo.py` and `ci/orchestrate.py check` on the checkout (`merge_checks`); if either fails, the result is not taken, everything is tested as before,
+  breaks (two branches that took the same T number) would pass. When the result of a clean merge would be taken, the dispatcher first runs
+  `tools/check_todo.py` on the checkout (`merge_checks`); if it fails, the result is not taken, everything is tested as before,
   and the reason is on stderr and in the summary ("T325 D6: ..."). Not for the result of an identical tree (S1: the same content that was checked). Tests:
-  `MergeOfTested.test_d6_whole_tree_checks_refuse_the_merge`, `test_d6_merge_checks_run_the_two_checks`.
+  `MergeOfTested.test_d6_whole_tree_checks_refuse_the_merge`, `test_d6_merge_checks_runs_check_todo`. Not `ci/orchestrate.py check`: it needs PyYAML, which the dispatch job's image
+  (`trx64u-build`) does not have, so it would refuse every merge; a children row added twice is a conflict of the same lines anyway.
 - **S5** is open: it needs the integration run of the next merge of a branch that went green.

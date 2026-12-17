@@ -138,16 +138,15 @@ def merge_parents(root=None):
 
 
 def merge_checks(root=None):
-    """T325 D6: "" when the two quick whole-tree checks that a clean merge of tested trees would skip with the lint pass on this checkout - tools/check_todo.py (TODO
-    rows, spec numbers) and ci/orchestrate.py check (the children table against the workflows) - else what failed. A rule across branches (two branches that took the
-    same T number, a children row twice) is broken by no single tree and only by their merge."""
+    """T325 D6: "" when tools/check_todo.py (TODO rows, spec numbers: a rule across branches - two branches that took the same T number - that no single tree
+    breaks, only their merge) passes on this checkout, else what failed. The only whole-tree check run here: ci/orchestrate.py check needs PyYAML, which the
+    dispatch job's image does not have, and a children row added twice is a conflict of the same lines anyway."""
     root = root or ROOT
-    for argv in (["tools/check_todo.py"], ["ci/orchestrate.py", "check"]):
-        cmd = [sys.executable] + (["-I"] if argv[0].startswith("tools/") else []) + argv
-        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
-        if r.returncode != 0:
-            said = (r.stdout + r.stderr).strip().splitlines()
-            return "%s failed on the merge: %s" % (" ".join(argv), said[0] if said else "rc %d" % r.returncode)
+    argv = ["tools/check_todo.py"]
+    r = subprocess.run([sys.executable, "-I"] + argv, cwd=root, capture_output=True, text=True)
+    if r.returncode != 0:
+        said = (r.stdout + r.stderr).strip().splitlines()
+        return "%s failed on the merge: %s" % (" ".join(argv), said[0] if said else "rc %d" % r.returncode)
     return ""
 
 
