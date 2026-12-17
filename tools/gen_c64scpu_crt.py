@@ -19,11 +19,13 @@ cases:
              $FE80 (ROMH at $E000) to $0440+b; JSR $0200 (the same from the SRAM, the 65816 at its own speed, to $0480+b / $04C0+b); bank 0; $07 to $DE02 (16K):
              $9F00 to $0500, $BE80 (ROMH at $A000) to $0501, $FFFC/$FFFD (the KERNAL again) to $0502/$0503; $04 to $DE02 (the cartridge off): $77 to $8000 and back
              to $0504 (the SRAM under ROML); $5A to $0505, marker 2. Every store in Ultimax goes below $1000 (the C64 maps nothing else there).
-The SuperCPU ROM (128 KiB, pattern-filled) does what the CMD ROM's reset does ($F880C1-$F88147 of ROM 1.40): it puts a KERNAL into the SRAM of bank 1 (here one
-page, $01:FF00, whose reset vector $FF00 runs what the C64 KERNAL's reset does with a cartridge, $FCE2 / $FD02: "CBM80" at $8004-$8008 -> JMP ($8000); none ->
-$EE at $2100 and a halt), turns hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's registers - and jumps through $FFFC in bank 0
-as the map then shows it (the CMD ROM: LDA $FFFC, RTL). Its reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF, scpu_cfgtab.txt); the code there
-copies the tail to $0300 and runs it from the SRAM.
+The SuperCPU ROM (128 KiB, pattern-filled) does what the CMD ROM's reset does (SuperCPU DOS 1.40 and 2.04, read with tools/dis65816 outside the repository:
+reset $FC90 -> JML $F800FC, the code runs in the ROM's own bank; the KERNAL is read from the SRAM of bank 1 (class KT); it writes $D0B6 and hands over with
+JML $00FCE2, the KERNAL's reset routine; its boot reads no $FFFC of bank 0): its reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF,
+scpu_cfgtab.txt), whose JML goes on in bank $F8; it puts a KERNAL into the SRAM of bank 1 (here one page, $01:FF00, whose routine at $FF00 does what the C64
+KERNAL's reset does with a cartridge, $FCE2 / $FD02: "CBM80" at $8004-$8008 -> JMP ($8000); none -> $EE at $2100 and a halt; its vectors are $FF00), turns
+hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's registers - and hands over with JML $00FF00. An Ultimax cartridge's own
+vector is taken only by scpu_mem.v's restart at that hand-over (T310 Part 8), as the 6510 reads it at a C64 reset.
 """
 import json
 import os
@@ -84,7 +86,7 @@ def rom_pat(k):
 
 
 def scpu_rom():
-    """The SuperCPU ROM image: head at $8000 (boot map), tail run at $0300 (SRAM)."""
+    """The SuperCPU ROM image: the reset code at $8000 (boot map), run on in bank $F8; the KERNAL page at $8200."""
     k = Asm(0xFF00)                                          # the KERNAL page, run at $FF00 of bank 0 through the class KT (bank 1's SRAM)
     k.e(LDX_I, 4)
     k.label("ck"); k.abs_(LDA_AX, 0x8004); k.abs_lab(CMP_AX, "sig"); k.br(BNE, "no"); k.e(DEX); k.br(BPL, "ck")
@@ -94,24 +96,19 @@ def scpu_rom():
     k.label("sig"); k.e(*CBM80)
     kpage = bytearray(k.done().ljust(0x100, b"\0"))
     kpage[0xFA:0x100] = bytes([0x00, 0xFF] * 3)              # NMI, reset, IRQ: $FF00
-    t = Asm(0x0300)
-    t.abs_(STA_A, 0xD07E); t.abs_(STA_A, 0xD0B6); t.abs_(STA_A, 0xD07F)
-    t.e(0x6C, 0xFC, 0xFF)                                    # JMP ($FFFC): the reset vector as the map shows it now
-    tail = t.done()
     a = Asm(0x8000)
+    a.e(0x5C, 0x04, 0x80, 0xF8)                              # JML $F88004: on in the ROM's bank, which the boot map going off does not move (CMD: JML $F800FC)
     a.e(SEI, CLD); a.e(LDX_I, 0xFF); a.e(TXS)
     a.e(LDX_I, 0)
-    a.label("cp"); a.abs_(LDA_AX, 0x8100); a.abs_(STA_AX, 0x0300); a.e(INX); a.br(BNE, "cp")
-    a.e(LDX_I, 0)
-    a.label("kp"); a.abs_(LDA_AX, 0x8200); a.e(0x9F, 0x00, 0xFF, 0x01); a.e(INX); a.br(BNE, "kp")   # STA $01FF00,X
-    a.abs_(0x4C, 0x0300)
+    a.label("kp"); a.e(0xBF, 0x00, 0x82, 0xF8); a.e(0x9F, 0x00, 0xFF, 0x01); a.e(INX); a.br(BNE, "kp")   # LDA $F88200,X / STA $01FF00,X
+    a.abs_(STA_A, 0xD07E); a.abs_(STA_A, 0xD0B6); a.abs_(STA_A, 0xD07F)
+    a.e(0x5C, 0x00, 0xFF, 0x00)                              # JML $00FF00: the hand-over into the KERNAL's reset routine (CMD: JML $00FCE2), $FFFC unread
     head = a.done()
     f = bytearray(rom_pat(k) for k in range(ROM_SIZE))
     for v in (0xFFFC, 0x1FFFC):
         f[v:v + 2] = bytes([0x00, 0x80])
-    assert len(head) <= 0x100 and len(tail) <= 0x100
+    assert len(head) <= 0x100
     f[0x8000:0x8000 + len(head)] = head
-    f[0x8100:0x8100 + len(tail)] = tail
     f[0x8200:0x8300] = kpage
     return f
 
