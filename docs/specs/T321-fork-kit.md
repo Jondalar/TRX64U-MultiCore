@@ -70,11 +70,13 @@ core-example main e6d295c and registry main on 2026-12-17:
   examples of sound, input, a ROM in DDR2, a save file or mounts (A6, A38) in this spec.
 - D3 (Alex, 2026-12-17, translated): forks get their builder logs: "I think that is no problem, because with the Hetzner server we see the logs
   too."
+- D4 (Alex, 2026-12-17, translated): no emulator round with a game ROM for forks (A40): "The board is enough. It is only experimental anyway."
 
 ## §4 Out
 
 - Worked examples beyond the minimal template (D2). Alex has a different idea for this, a gateware generator; it is discussed separately.
-- The emulator round with a cartridge and a stepped load (A40): open, waiting for Alex.
+- The emulator round with a cartridge (a console's game ROM) and a stepped load (A40). Alex (2026-12-17, translated): "The board is enough. It is only
+  experimental anyway."
 - The load speed of large ROMs from SD/USB: T322.
 - The fork's boot ROM: T320.
 
