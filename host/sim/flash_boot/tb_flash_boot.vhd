@@ -8,8 +8,8 @@
 -- BUILD). The run ends when the console prints "Waiting for JTAG image." or
 -- "Lock", when the test app's marker appears at 0xFFB0, or at the time limit.
 -- g_out gets the console, the result block, the marker, the flash model's
--- counters and the words of [g_cmp_addr, g_cmp_addr + 4 * g_cmp_words) for
--- run.py to check.
+-- counters, the fast-start marker words (0xFF40, 0xFF44; T320) and the words of
+-- [g_cmp_addr, g_cmp_addr + 4 * g_cmp_words) for run.py to check.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -280,6 +280,8 @@ begin
         write(l, string'("FLASH ") & integer'image(viol) & " " & integer'image(n_xfer) & " " &
                  integer'image(n_read));
         writeline(fo, l);
+        write(l, string'("FSMARK ")); hwrite(l, mem.get(16#FF40#)); write(l, string'(" "));
+        hwrite(l, mem.get(16#FF44#)); writeline(fo, l);
         for i in 0 to g_cmp_words - 1 loop
             hwrite(l, mem.get(g_cmp_addr + 4 * i));
             writeline(fo, l);

@@ -74,7 +74,7 @@ drive_mem: host/sim/drive_mem cores/common/drive_mem.vhd @mig @gideon
 uci: host/sim/uci/run.sh host/sim/uci/tb_uci.vhd host/uci_unit.vhd @gideon
 flash_gate: host/sim/flash_gate host/flash_gate.vhd host/bootrom_pkg.vhd host/sim/usb/tl_string_util_pkg.vhd
   tools/flashgate_test.py tools/flashgate @gideon
-flash_boot: host/sim/flash_boot host/bootrom_pkg.vhd host/sim/usb/tl_string_util_pkg.vhd @gideon
+flash_boot: host/sim/flash_boot host/bootrom_pkg.vhd host/bootrom_core_pkg.vhd host/sim/usb/tl_string_util_pkg.vhd @gideon
 eth: host/sim/eth @bt_vhdl @gideon
 input: host/sim/input host/app_input.v @bt_vhdl @gideon
 hotkey: host/sim/hotkey host/app_input.v
